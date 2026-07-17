@@ -1,0 +1,95 @@
+from __future__ import annotations
+import copy
+import json
+from pathlib import Path
+
+from openinterests.read import read_from_dict, load_read
+from openinterests.validate import (
+    validate_structure, validate_provenance, validate_reconciliation, validate_read,
+)
+
+FIX = Path(__file__).resolve().parent / "fixtures"
+STATE = json.loads((FIX / "2026-07-16-1228Z-state.json").read_text(encoding="utf-8"))
+
+GOOD = {
+    "meta": {"asset": "BTC", "timestamp": "2026-07-16T12:28Z", "lens": "auction-market",
+             "cadence": "daily-pre-asia", "state_path": "data/x-state.json",
+             "lexicon_version": "0.4", "datetime_display": "d", "frame_note": "AMT frame"},
+    "bias": "Balance",
+    "validity": {"snapshot": "S.", "horizon": "H.", "spot_display": "Spot $64,146."},
+    "verdict": {"prose": "Balancing on the weekly point of control at 64,100.",
+                "atoms": [{"value": 64100, "display": "64,100", "pointer": "structure.vp_week.poc"}]},
+    "story": [
+        {"prose": "Dip to 63,843 held.",
+         "atoms": [{"value": 63843, "display": "63,843", "pointer": "structure.day_low"}]},
+        {"prose": "OI down 3.1% in 24h.",
+         "atoms": [{"value": 3.1, "display": "3.1", "pointer": "perps.oi_d24h_pct"}]},
+    ],
+    "levels": [
+        {"direction": "up",
+         "trigger": {"value": 65450, "display": "65,450", "pointer": "levels.bull_trigger_usd"},
+         "distance_pct": {"value": 2.0, "display": "2.0", "pointer": "derived.dist_up_pct"},
+         "spot_ref": {"value": 64146, "display": "64,146", "pointer": "structure.spot_usd"},
+         "prose_chain": "Buying >= 1,000 BTC.",
+         "guardrail": "4-hour candle close.",
+         "atoms": [{"value": 1000, "display": "1,000", "pointer": "levels.spot_buy_confirm_btc"}]},
+        {"direction": "down",
+         "trigger": {"value": 63700, "display": "63,700", "pointer": "levels.bear_trigger_usd"},
+         "distance_pct": {"value": 0.7, "display": "0.7", "pointer": "derived.dist_dn_pct"},
+         "spot_ref": {"value": 64146, "display": "64,146", "pointer": "structure.spot_usd"},
+         "prose_chain": "Stops near 63,700.",
+         "guardrail": "A magnet is not a target.",
+         "atoms": []},
+    ],
+    "visuals": [],
+}
+
+
+def test_good_read_passes():
+    read = read_from_dict(GOOD)
+    assert validate_structure(read) == []
+    assert validate_provenance(read, STATE) == []
+    assert validate_reconciliation(read) == []
+    assert validate_read(read, STATE) == []
+
+
+def test_missing_down_level_fails_structure():
+    d = copy.deepcopy(GOOD)
+    d["levels"] = [d["levels"][0]]  # only "up"
+    errs = validate_structure(read_from_dict(d))
+    assert any("down" in e for e in errs)
+
+
+def test_mislabeled_atom_fails_provenance():
+    d = copy.deepcopy(GOOD)
+    # value 64100 is real, but point it at a field holding a different value
+    d["verdict"]["atoms"][0]["pointer"] = "structure.pdh"  # 65590, not 64100
+    errs = validate_provenance(read_from_dict(d), STATE)
+    assert any("trace" in e for e in errs)
+
+
+def test_rendered_display_not_in_state_fails_provenance():
+    d = copy.deepcopy(GOOD)
+    # value 64100 matches the pointer, but the RENDERED display "63,000" is not in state
+    d["verdict"]["atoms"][0] = {"value": 64100, "display": "63,000", "pointer": "structure.vp_week.poc"}
+    errs = validate_provenance(read_from_dict(d), STATE)
+    assert any("trace" in e for e in errs)
+
+
+def test_unresolvable_pointer_fails_provenance():
+    d = copy.deepcopy(GOOD)
+    d["verdict"]["atoms"][0]["pointer"] = "structure.does_not_exist"
+    errs = validate_provenance(read_from_dict(d), STATE)
+    assert any("does not resolve" in e for e in errs)
+
+
+def test_undeclared_prose_number_fails_reconciliation():
+    d = copy.deepcopy(GOOD)
+    d["story"][0]["prose"] = "Dip to 63,843 held; funding 0.0044% per 8h."  # 0.0044 not declared
+    errs = validate_reconciliation(read_from_dict(d))
+    assert any("0.0044" in e for e in errs)
+
+
+def test_golden_read_is_valid():
+    read = load_read(FIX / "2026-07-16-1228Z-read.json")
+    assert validate_read(read, STATE) == []

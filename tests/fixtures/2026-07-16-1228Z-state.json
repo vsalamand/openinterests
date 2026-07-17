@@ -1,0 +1,101 @@
+{
+  "ts": "2026-07-16T12:28Z",
+  "bias": "balance into the print, map unchanged",
+  "horizon": "retail sales print 12:30 UTC (8:30am ET) reaction, then Jul-17 weekly expiry 08:00 UTC",
+  "dominant_block": "structure/AMT",
+  "promotion_check": "AMT default, 2nd consecutive AMT lead (allowed; 3-day same-block rule watched). Options not promoted: expiry <24h eligible but no >1sigma anomaly and AMT is the day's frame",
+  "lead": "morning dip 63,843 held above 63,700, rotation back to weekly POC 64,100; funding cooled 0.0086->0.0044; market balanced into the print",
+  "structure": {
+    "spot_usd": 64146,
+    "pdh": 65590,
+    "pdl": 64451,
+    "vp_week": {
+      "poc": 64100,
+      "val": 63400,
+      "vah": 65400
+    },
+    "vp_session_poc": 64100,
+    "vp_comp30": {
+      "poc": 62700,
+      "val": 60300,
+      "vah": 66000
+    },
+    "day_low": 63843,
+    "day_high": 64750,
+    "last_4h_closes": [
+      64200,
+      64227,
+      64121
+    ],
+    "ema_1d": {
+      "20": 63337,
+      "50": 65082,
+      "200": 75455
+    }
+  },
+  "perps": {
+    "oi_btc": 102094,
+    "oi_d24h_pct": -3.1,
+    "funding_8h_pct": 0.0044,
+    "funding_pct90d": 63,
+    "funding_morning_spike_pct": 0.0086,
+    "taker_4h": 0.96,
+    "cvd_perps_7d_btc": 11323,
+    "cvd_perps_24h_btc": 2449,
+    "cohort_7d": {
+      "btc": 27519,
+      "entry": 63673
+    },
+    "liq_est": {
+      "longs_below": {
+        "62000-62250": 2600
+      },
+      "label": "estimate"
+    }
+  },
+  "spot": {
+    "cvd_24h_btc": -1115,
+    "cvd_7d_btc": -3584,
+    "coinbase_premium_pct": -0.072,
+    "etf": "conflicting Jul14 / unpublished Jul15: not scored"
+  },
+  "options": {
+    "max_pain_jul17": 63000,
+    "oi_jul17_btc": 19508,
+    "gex_musd_1pct": 148.6,
+    "flip_usd": 61420,
+    "flip_display": 61400,
+    "iv_front_pct": 37.4,
+    "iv_30d_pct": 34.3,
+    "breakeven_1d_pct": 1.96,
+    "skew_7d_pts": 2.9,
+    "skew_30d_pts": 4.1,
+    "skew_d16h_pts": -0.3
+  },
+  "macro": {
+    "active": true,
+    "corr_nq": -0.02,
+    "corr_dxy": -0.08,
+    "events": "Jul 16 12:30 UTC retail sales (cons +0.2%, prior +0.9%) + claims (prior 215k); Jul 17 08:00 UTC weekly expiry"
+  },
+  "levels": {
+    "bull_trigger_usd": 65450,
+    "bear_trigger_usd": 63700,
+    "spot_buy_confirm_btc": 1000,
+    "best_4h_candle_close_jul15": 65392
+  },
+  "derived": {
+    "dist_up_pct": 2.0,
+    "dist_up_usd": 1304,
+    "dist_dn_pct": 0.7,
+    "dist_dn_usd": 446,
+    "dip_to_trigger_usd": 143,
+    "breakeven_display_pct": 2.0,
+    "rounding_rule": "half-unit at displayed precision (decimals, else trailing zeros); abs values"
+  },
+  "referentiels": {
+    "this week": "7-day OI build window (cohort 27,519 BTC); week VP window",
+    "all week": "spot CVD 7d = -3,584 BTC (Binance)",
+    "this morning": "dip 63,843 and funding spike 0.0086 from the 07:20Z-08:31Z states"
+  }
+}

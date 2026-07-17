@@ -1,0 +1,25 @@
+from __future__ import annotations
+from pathlib import Path
+
+from openinterests.read import load_read
+from openinterests.renderers.long_form import render_long_form
+from openinterests.pointers import prose_number_tokens, num_key
+
+FIX = Path(__file__).resolve().parent / "fixtures"
+
+
+def _body(md: str) -> str:
+    return md.split("Under the hood")[0]
+
+
+def test_rendered_covers_original_numbers_and_sections():
+    original = (FIX / "2026-07-16-1228Z-original-brief.md").read_text(encoding="utf-8")
+    rendered = render_long_form(load_read(FIX / "2026-07-16-1228Z-read.json"))
+
+    orig_keys = {num_key(t) for t in prose_number_tokens(_body(original))}
+    rend_keys = {num_key(t) for t in prose_number_tokens(_body(rendered))}
+    missing = orig_keys - rend_keys
+    assert not missing, f"numbers in original brief missing from render: {sorted(missing)}"
+
+    for section in ("The story", "The levels that matter"):
+        assert section in rendered
