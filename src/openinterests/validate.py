@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from openinterests.read import Read, Level
 from openinterests.pointers import (
-    resolve_pointer, matches, num_key, prose_number_tokens,
+    resolve_pointer, matches, num_key, prose_number_tokens, display_value,
 )
 
 
@@ -54,10 +54,15 @@ def validate_provenance(read: Read, state: dict) -> list:
         except (KeyError, IndexError, ValueError):
             v.append(f"[provenance] pointer «{atom.pointer}» does not resolve in state")
             continue
-        if not matches(atom.display, atom.value, sv):
+        dv = display_value(atom.display)
+        if not matches(atom.display, dv, sv):
             v.append(
-                f"[provenance] atom «{atom.display}» value mismatch: "
-                f"pointer «{atom.pointer}» holds {sv}"
+                f"[provenance] display «{atom.display}» does not trace to state at «{atom.pointer}» "
+                f"(state holds {sv})"
+            )
+        if not matches(atom.display, atom.value, dv):
+            v.append(
+                f"[provenance] atom value {atom.value} inconsistent with display «{atom.display}»"
             )
     return v
 

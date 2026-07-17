@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from openinterests.pointers import (
-    resolve_pointer, tolerance, matches, num_key, prose_number_tokens,
+    resolve_pointer, tolerance, matches, num_key, prose_number_tokens, display_value,
 )
 
 FIX = Path(__file__).resolve().parent / "fixtures"
@@ -47,6 +47,13 @@ def test_num_key_normalizes():
     assert num_key("−1.1k") == "1.1k"
     assert num_key("+1,000") == "1000"
     assert num_key("±2.0%") == "2.0"
+
+
+def test_display_value_parses_magnitude():
+    assert display_value("64,100") == 64100.0
+    assert display_value("27.5k") == 27500.0
+    assert display_value("−1.1k") == 1100.0
+    assert display_value("0.07") == 0.07
 
 
 def test_prose_number_tokens_skips_times_and_durations():

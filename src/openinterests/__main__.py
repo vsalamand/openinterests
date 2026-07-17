@@ -38,6 +38,7 @@ def _cmd_render(args, input_fn) -> int:
     print(res.stdout.strip())
     if res.returncode != 0:
         print("LINT FAILED — brief not marked ready")
+        out.unlink(missing_ok=True)
         return 1
 
     if not args.no_rate:

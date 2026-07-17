@@ -40,6 +40,14 @@ def tolerance(display: str) -> float:
     return (unit * mult) / 2
 
 
+def display_value(display: str) -> float:
+    """Numeric magnitude of a display token: '64,100'->64100.0, '27.5k'->27500.0, '−1.1k'->1100.0, '0.07'->0.07."""
+    s = num_key(display)          # keeps digits, '.', 'k'
+    mult = 1000 if s.endswith("k") else 1
+    s = s.rstrip("k")
+    return float(s) * mult if s and s != "." else 0.0
+
+
 def matches(display: str, value: float, state_value) -> bool:
     try:
         sv = float(state_value)

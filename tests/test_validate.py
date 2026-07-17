@@ -65,7 +65,15 @@ def test_mislabeled_atom_fails_provenance():
     # value 64100 is real, but point it at a field holding a different value
     d["verdict"]["atoms"][0]["pointer"] = "structure.pdh"  # 65590, not 64100
     errs = validate_provenance(read_from_dict(d), STATE)
-    assert any("mismatch" in e for e in errs)
+    assert any("trace" in e for e in errs)
+
+
+def test_rendered_display_not_in_state_fails_provenance():
+    d = copy.deepcopy(GOOD)
+    # value 64100 matches the pointer, but the RENDERED display "63,000" is not in state
+    d["verdict"]["atoms"][0] = {"value": 64100, "display": "63,000", "pointer": "structure.vp_week.poc"}
+    errs = validate_provenance(read_from_dict(d), STATE)
+    assert any("trace" in e for e in errs)
 
 
 def test_unresolvable_pointer_fails_provenance():

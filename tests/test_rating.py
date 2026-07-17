@@ -25,6 +25,16 @@ def test_prompt_read_rating_captures_scores():
     assert rec["run_id"] == "2026-07-16T12:28Z"
 
 
+def test_invalid_score_reprompts_until_valid():
+    rec = rating.prompt_read_rating(
+        "r1", "BTC", "daily-pre-asia",
+        input_fn=_inputs(["x", "9", "4", "3", ""]), now=NOW,
+    )
+    assert rec["worth_reading"] == 4
+    assert rec["trust"] == 3
+    assert rec["note"] is None
+
+
 def test_blank_score_is_skipped():
     rec = rating.prompt_read_rating(
         "r1", "BTC", "daily-pre-asia", input_fn=_inputs(["", "", ""]), now=NOW,

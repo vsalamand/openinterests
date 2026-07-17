@@ -13,13 +13,17 @@ def _now_iso(now=None) -> str:
 
 
 def _ask_score(prompt: str, input_fn) -> "int | None":
-    raw = input_fn(prompt).strip()
-    if not raw:
-        return None
-    val = int(raw)
-    if not 1 <= val <= 5:
-        raise ValueError(f"score {val} out of range 1-5")
-    return val
+    while True:
+        raw = input_fn(prompt).strip()
+        if not raw:
+            return None
+        try:
+            val = int(raw)
+        except ValueError:
+            continue
+        if not 1 <= val <= 5:
+            continue
+        return val
 
 
 def prompt_read_rating(run_id, asset, cadence, input_fn=input, now=None) -> dict:
