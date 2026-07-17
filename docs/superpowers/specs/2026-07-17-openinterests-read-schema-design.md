@@ -215,9 +215,21 @@ TDD throughout: failing test first, minimal code, green, commit.
 ## 9. Schema gaps (living list)
 
 Populated during the build when the original brief contains something the schema can't yet
-express. Empty at design time. Each entry: *what the brief had* → *proposed schema change*.
+express. Each entry: *what the brief had* → *proposed schema change*.
 
-*(none yet)*
+- **Schema expressiveness:** none found. The coverage test (Task 8) confirmed the rendered
+  brief reproduces every number and section of the reference brief — zero gaps.
+
+**Validation-coverage follow-up (from the final whole-branch review — next plan, not a
+schema-expressiveness gap):** `validate_read` is not yet a true superset of the vendored
+lint. The renderer emits `bias`, `validity.*` (e.g. `spot_display` carries a price), and
+each level's `guardrail` into the *linted body*, but `validate_reconciliation` only covers
+`verdict`/`story`/`prose_chain`. A number typed into those fields today passes
+`validate_read` and is caught only by the vendored lint (which the CLI does re-run, so
+nothing unsafe ships). Fix when the schema is next extended: give those fields atoms (or
+reconcile them) so `validate_read` alone implies a lint pass. *(Provenance's display-vs-
+state gap — the sibling half of this finding — was already fixed on the spike branch in
+commit `2eac8b4`.)*
 
 ---
 
