@@ -3,7 +3,7 @@ import copy
 import json
 from pathlib import Path
 
-from openinterests.read import read_from_dict
+from openinterests.read import read_from_dict, load_read
 from openinterests.validate import (
     validate_structure, validate_provenance, validate_reconciliation, validate_read,
 )
@@ -80,3 +80,8 @@ def test_undeclared_prose_number_fails_reconciliation():
     d["story"][0]["prose"] = "Dip to 63,843 held; funding 0.0044% per 8h."  # 0.0044 not declared
     errs = validate_reconciliation(read_from_dict(d))
     assert any("0.0044" in e for e in errs)
+
+
+def test_golden_read_is_valid():
+    read = load_read(FIX / "2026-07-16-1228Z-read.json")
+    assert validate_read(read, STATE) == []

@@ -1,0 +1,88 @@
+{
+  "meta": {
+    "asset": "BTC",
+    "timestamp": "2026-07-16T12:28Z",
+    "lens": "auction-market",
+    "cadence": "daily-pre-asia",
+    "state_path": "data/2026-07-16-1228Z-state.json",
+    "lexicon_version": "0.4",
+    "datetime_display": "Jul 16, 2026, 12:28 UTC (8:28am ET)",
+    "frame_note": "AMT frame"
+  },
+  "validity": {
+    "snapshot": "Snapshot taken minutes before the US retail sales print (12:30 UTC, 8:30am ET).",
+    "horizon": "Valid through the print reaction, then tomorrow's weekly options expiry at 08:00 UTC.",
+    "spot_display": "Spot $64,146 (Binance)."
+  },
+  "bias": "Balance into the print, map unchanged",
+  "verdict": {
+    "prose": "The auction spent the morning balancing on the weekly point of control at 64,100. The dip to 63,843 held above the 63,700 trigger, leverage pressure eased, and the market goes into the catalyst balanced, with ±2.0% priced.",
+    "atoms": [
+      {"value": 64100, "display": "64,100", "pointer": "structure.vp_week.poc"},
+      {"value": 63843, "display": "63,843", "pointer": "structure.day_low"},
+      {"value": 63700, "display": "63,700", "pointer": "levels.bear_trigger_usd"},
+      {"value": 2.0, "display": "2.0", "pointer": "derived.breakeven_display_pct"}
+    ]
+  },
+  "story": [
+    {
+      "prose": "The morning tested the balance and resolved nothing. A dip to 63,843 held above the 63,700 stops and rotated back into value: tested, not broken. The last three 4-hour candle closes all sit on top of the weekly POC (64,200 · 64,227 · 64,121).",
+      "atoms": [
+        {"value": 63843, "display": "63,843", "pointer": "structure.day_low"},
+        {"value": 63700, "display": "63,700", "pointer": "levels.bear_trigger_usd"},
+        {"value": 64200, "display": "64,200", "pointer": "structure.last_4h_closes.0"},
+        {"value": 64227, "display": "64,227", "pointer": "structure.last_4h_closes.1"},
+        {"value": 64121, "display": "64,121", "pointer": "structure.last_4h_closes.2"}
+      ]
+    },
+    {
+      "prose": "Pressure eased into the catalyst. Funding cooled from this morning's spike to 0.0044% per 8h, taker buy/sell is near even at 0.96, and open interest is down 3.1% in 24h: trimming, not adding. Spot still sells (CVD −1.1k BTC / 24h) and the US discount persists at −0.07%. Whichever way the print resolves, the map is unchanged: below, the 63,700 stops, the 63,400 value-area low, the 63,000 max pain (the settlement price that costs option holders the most, the magnet into tomorrow's expiry), then the 61,400 gamma flip; above, the 65,400 weekly value-area high and the 65,450 trigger.",
+      "atoms": [
+        {"value": 0.0044, "display": "0.0044", "pointer": "perps.funding_8h_pct"},
+        {"value": 0.96, "display": "0.96", "pointer": "perps.taker_4h"},
+        {"value": 3.1, "display": "3.1", "pointer": "perps.oi_d24h_pct"},
+        {"value": 1100, "display": "−1.1k", "pointer": "spot.cvd_24h_btc"},
+        {"value": 0.07, "display": "−0.07", "pointer": "spot.coinbase_premium_pct"},
+        {"value": 63700, "display": "63,700", "pointer": "levels.bear_trigger_usd"},
+        {"value": 63400, "display": "63,400", "pointer": "structure.vp_week.val"},
+        {"value": 63000, "display": "63,000", "pointer": "options.max_pain_jul17"},
+        {"value": 61400, "display": "61,400", "pointer": "options.flip_display"},
+        {"value": 65400, "display": "65,400", "pointer": "structure.vp_week.vah"},
+        {"value": 65450, "display": "65,450", "pointer": "levels.bull_trigger_usd"}
+      ]
+    }
+  ],
+  "levels": [
+    {
+      "direction": "up",
+      "trigger": {"value": 65450, "display": "65,450", "pointer": "levels.bull_trigger_usd"},
+      "distance_pct": {"value": 2.0, "display": "2.0", "pointer": "derived.dist_up_pct"},
+      "spot_ref": {"value": 64146, "display": "64,146", "pointer": "structure.spot_usd"},
+      "prose_chain": "4-hour candle close above + net spot buying ≥ +1,000 BTC on the day. Yesterday topped at 65,392: tested, not broken.",
+      "guardrail": "Evaluated on the 4-hour candle close. A wick doesn't count.",
+      "atoms": [
+        {"value": 1000, "display": "1,000", "pointer": "levels.spot_buy_confirm_btc"},
+        {"value": 65392, "display": "65,392", "pointer": "levels.best_4h_candle_close_jul15"}
+      ]
+    },
+    {
+      "direction": "down",
+      "trigger": {"value": 63700, "display": "63,700", "pointer": "levels.bear_trigger_usd"},
+      "distance_pct": {"value": 0.7, "display": "0.7", "pointer": "derived.dist_dn_pct"},
+      "spot_ref": {"value": 64146, "display": "64,146", "pointer": "structure.spot_usd"},
+      "prose_chain": "The stops of the 27.5k BTC of longs opened this week near 63,700; this morning's dip came within 143 dollars and held. Below: forced selling, the 63,400 value-area low as the only shelf, the 63,000 magnet, then the 61,400 gamma flip.",
+      "guardrail": "A magnet is not a target: it only pulls into tomorrow's settlement.",
+      "atoms": [
+        {"value": 27500, "display": "27.5k", "pointer": "perps.cohort_7d.btc"},
+        {"value": 143, "display": "143", "pointer": "derived.dip_to_trigger_usd"},
+        {"value": 63400, "display": "63,400", "pointer": "structure.vp_week.val"},
+        {"value": 63000, "display": "63,000", "pointer": "options.max_pain_jul17"},
+        {"value": 61400, "display": "61,400", "pointer": "options.flip_display"}
+      ]
+    }
+  ],
+  "visuals": [
+    {"kind": "structure-levels", "source": ["structure.spot_usd", "structure.vp_week.poc"], "caption": "30-day price with key levels"},
+    {"kind": "perps-panel", "source": ["perps.oi_btc", "perps.funding_8h_pct"], "caption": "OI and funding"}
+  ]
+}
