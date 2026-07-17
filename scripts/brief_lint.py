@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""Edge Brief generation lint (v11). The lexicon lives in docs/LEXICON.md.
+
+Rounding rule (declared, unique): a body number matches the state if some
+state number (absolute value) is within HALF A UNIT of the body number's
+displayed precision. Precision = decimals if any, else trailing zeros
+(61,400 -> hundreds). Direction is carried by words, not signs.
+
+Checks, in order:
+  1. BAN terms (lexicon registers + global bans + v11.1 "tradeable")
+  2. Predictive / first-person phrasing (lexicon section 8-9)
+  3. Out-of-lexicon domain acronyms (heuristic: uppercase acronyms in body)
+  4. "initiative" outside explicit auction framing (amt register, v11 rule 3)
+  5. Bridge terms: mandatory translation in same sentence, max 2 per brief
+  6. Bare "close" without "candle" (v9)
+  7. Temporal referents verbatim in state.referentiels (v8)
+  8. NARRATIVE-vs-STATE NUMBER DIFF: every number in the body must exist in
+     the state. Rounding rule (declared, unique): a body number matches if
+     some state number is within HALF A UNIT of the body number's displayed
+     precision. Divergence = block.
+  9. Footer must carry the lexicon version and the state path.
+
+Usage: python3 scripts/brief_lint.py <file.html|md> [--state <state.json>]
+Body = everything before "Under the hood". Exit 1 on any violation.
+"""
+import json
+import re
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+LEXICON_PATH = REPO / "docs" / "LEXICON.md"
+
+
+def load_lexicon():
+    text = LEXICON_PATH.read_text(encoding="utf-8")
+    version = re.search(r"LEXICON v([\d.]+)", text).group(1)
+    reg = {"core": set(), "amt": set(), "bridge": set(), "flag": set(), "BAN": set()}
+    for m in re.finditer(r"^\|\s*([^|]+?)\s*\|[^|]*\|\s*(core|amt|bridge|flag|BAN)\s*\|", text, re.M):
+        cell, register = m.group(1), m.group(2)
+        for t in re.split(r"[/,]", cell):
+            t = re.sub(r"\(.*?\)", "", t).strip().lower()
+            if t and t not in ("term",):
+                reg[register].add(t)
+    bans = set(reg["BAN"])
+    for m in re.finditer(r"^- BAN: (.+)$", text, re.M):
+        for t in re.findall(r'"([^"]+)"', m.group(1)):
+            bans.add(t.lower())
+    # known lexicon acronyms (abbreviation rule + tables)
+    acronyms = set(re.findall(r"\b([A-Z]{2,5})\b", text))
+    return version, reg, bans, acronyms
+
+
+PREDICTIVE = [r"\bwill break\b", r"\bgoing to\b", r"\bshould\b", r"\bprobably\b",
+              r"\bhigh probability\b", r"\bexpect a sweep\b", r"\bstop hunt\b"]
+FIRST_PERSON = [r"\bI lean\b", r"\bI'm leaning\b", r"\bmy bias\b", r"\bI am leaning\b", r"\bfavor (?:longs|shorts)\b"]
+EXTRA_BAN = ["tradeable"]  # v11.1 rule 8: signal-drift word
+
+BARE_CLOSE = re.compile(r"(?<!candle )(?<!candle-)\bclose[sd]?\b", re.I)
+TEMPORAL_PATTERNS = [
+    r"(?:past|last) (?:\w+ )?(?:months?|weeks?|days?|quarters?|years?)",
+    r"all (?:week|month|year)", r"this (?:week|month|quarter|year)", r"since \w+",
+    r"(?:richest|cheapest|highest|lowest|biggest|largest|first|worst) [\w% ]{0,25}?(?:of the (?:past|last) [\w ]+)",
+]
+
+# number diff: skips for times/dates/durations/windows
+NUM_SKIP = [
+    r"\d{1,2}:\d{2}", r"\d{1,2}(?::\d{2})?\s*(?:am|pm)", r"\b20\d\d\b",
+    r"\d+[\-‑]?(?:hour|day|week|month|minute)s?\b", r"\b\d+[hdwm]\b",
+    r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2}",
+    r"\b\d{1,2}[dD]\b", r"\bv\d[\d.]*\b", r"\b\d+x\b",
+]
+NUM_RE = re.compile(r"[±$+\-]?\d[\d,]*(?:\.\d+)?k?%?")
+
+
+def body_numbers(txt):
+    masked = txt
+    for pat in NUM_SKIP:
+        masked = re.sub(pat, " ", masked, flags=re.I)
+    out = []
+    for m in NUM_RE.finditer(masked):
+        raw = m.group(0)
+        s = raw.lstrip("±$+-").rstrip("%")
+        mult = 1000 if s.endswith("k") else 1
+        s = s.rstrip("k").replace(",", "")
+        if not s or s == ".":
+            continue
+        try:
+            val = float(s) * mult
+        except ValueError:
+            continue
+        if "." in s:
+            unit = 10 ** -len(s.split(".")[1])
+        else:
+            tz = len(s) - len(s.rstrip("0")) if s.rstrip("0") else 0
+            unit = 10 ** tz
+        out.append((raw, abs(val), (unit * mult) / 2))
+    return out
+
+
+def state_numbers(state_text):
+    vals = set()
+    for m in re.finditer(r"-?\d[\d,]*(?:\.\d+)?", state_text):
+        try:
+            vals.add(float(m.group(0).replace(",", "")))
+        except ValueError:
+            pass
+    return vals
+
+
+def sentences(txt):
+    return re.split(r"(?<=[.!?])\s+", txt)
+
+
+def lint(path, state_text):
+    version, reg, bans, lex_acronyms = load_lexicon()
+    text = open(path, encoding="utf-8").read()
+    content = re.sub(r"<style>.*?</style>", "", text, flags=re.S)
+    body = content.split("Under the hood")[0] if "Under the hood" in content else content
+    body_txt = re.sub(r"<[^>]+>", " ", body)
+    low = body_txt.lower()
+    v = []
+
+    # 1-2. bans + predictive + first person
+    for t in sorted(bans | set(EXTRA_BAN)) + ["percentile", "decile", "quartile"]:
+        if re.search(rf"\b{re.escape(t)}\b", low):
+            v.append(f"[BAN] «{t}» in body (lexicon register BAN / global bans)")
+    for pat in PREDICTIVE + FIRST_PERSON:
+        m = re.search(pat, body_txt, re.I)
+        if m:
+            v.append(f"[style] banned phrasing «{m.group(0)}» (predictive / first-person)")
+
+    # 3. out-of-lexicon domain acronyms
+    for ac in sorted(set(re.findall(r"\b([A-Z]{2,5})\b", body_txt))):
+        if ac in ("UTC", "ET", "BTC", "USD", "US") or ac in lex_acronyms:
+            continue
+        v.append(f"[lexicon] acronym «{ac}» not in docs/LEXICON.md: flag for human review")
+
+    # 4. "initiative" needs auction framing in the sentence (amt register)
+    for s in sentences(body_txt):
+        sl = s.lower()
+        if "initiative" in sl and not any(w in sl for w in ("auction", "value", "poc", "balance", "responsive", "rotation")):
+            v.append(f"[register] «initiative» outside auction framing (amt only; default: pressure/aggression/in control)\n      …{s.strip()[:90]}…")
+
+    # 5. bridge terms: translation in same sentence + max 2 per brief
+    used_bridges = []
+    for bt in sorted(reg["bridge"]):
+        for s in sentences(body_txt):
+            if bt in s.lower():
+                used_bridges.append(bt)
+                if "(" not in s and ":" not in s:
+                    v.append(f"[bridge] «{bt}» without mechanical translation in the sentence")
+                break
+    if len(set(used_bridges)) > 2:
+        v.append(f"[bridge] {len(set(used_bridges))} bridge terms used, max 2 per brief")
+
+    # 6. bare close
+    for m in BARE_CLOSE.finditer(body_txt):
+        seg = body_txt[max(0, m.start() - 20):m.end() + 20].replace("\n", " ")
+        v.append(f"[close] bare «{m.group(0)}»: say «4-hour candle close»\n      …{seg}…")
+
+    # 7. temporal referents
+    found = set()
+    for pat in TEMPORAL_PATTERNS:
+        for m in re.finditer(pat, low):
+            found.add(m.group(0).strip())
+    for ref in sorted(found):
+        if state_text is None:
+            v.append(f"[referent] «{ref}» unverifiable: pass --state")
+        elif ref not in state_text.lower():
+            v.append(f"[referent] «{ref}» missing from state.referentiels")
+
+    # 8. narrative-vs-state number diff
+    if state_text is not None:
+        svals = state_numbers(state_text)
+        for raw, val, tol in body_numbers(body_txt):
+            if not any(abs(abs(s) - val) <= tol for s in svals):
+                v.append(f"[state-diff] «{raw}» not found in state (half-unit rule at displayed precision): "
+                         "every body number must live in state.json")
+    # 9. footer: lexicon version + state path
+    if f"Lexicon v{version}" not in content and f"LEXICON v{version}" not in content:
+        v.append(f"[footer] missing lexicon version reference «Lexicon v{version}»")
+    if "state.json" not in content and not re.search(r"data/[\w\-]+state\.json", content):
+        v.append("[footer] missing state path reference")
+    return v, version
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    state_text = None
+    if "--state" in args:
+        i = args.index("--state")
+        state_text = open(args[i + 1], encoding="utf-8").read()
+        args = args[:i] + args[i + 2:]
+    if not args:
+        sys.exit("usage: brief_lint.py <file> [--state <state.json>]")
+    failed = False
+    for path in args:
+        errs, version = lint(path, state_text)
+        if errs:
+            failed = True
+            print(f"FAIL {path} ({len(errs)} violation(s), LEXICON v{version}):")
+            for x in errs:
+                print("  -", x)
+        else:
+            print(f"PASS {path} (LEXICON v{version})")
+    sys.exit(1 if failed else 0)

@@ -1,0 +1,21 @@
+# Edge Brief · Jul 16, 2026, 12:28 UTC (8:28am ET)
+
+## Balance into the print, map unchanged
+*Snapshot taken minutes before the US retail sales print (12:30 UTC, 8:30am ET). Valid through the print reaction, then tomorrow's weekly options expiry at 08:00 UTC. Spot $64,146 (Binance).*
+
+**The auction spent the morning balancing on the weekly point of control at 64,100. The dip to 63,843 held above the 63,700 trigger, leverage pressure eased, and the market goes into the catalyst balanced, with ±2.0% priced.**
+
+### The story
+The morning tested the balance and resolved nothing. A dip to 63,843 held above the 63,700 stops and rotated back into value: tested, not broken. The last three 4-hour candle closes all sit on top of the weekly POC (64,200 · 64,227 · 64,121).
+
+Pressure eased into the catalyst. Funding cooled from this morning's spike to 0.0044% per 8h, taker buy/sell is near even at 0.96, and open interest is down 3.1% in 24h: trimming, not adding. Spot still sells (CVD −1.1k BTC / 24h) and the US discount persists at −0.07%. Whichever way the print resolves, the map is unchanged: below, the 63,700 stops, the 63,400 value-area low, the 63,000 max pain (the settlement price that costs option holders the most, the magnet into tomorrow's expiry), then the 61,400 gamma flip; above, the 65,400 weekly value-area high and the 65,450 trigger.
+
+### The levels that matter
+**↑ 65,450 · 2.0% away ($64,146 vs $65,450).** 4-hour candle close above + net spot buying ≥ +1,000 BTC on the day. Yesterday topped at 65,392: tested, not broken. *Evaluated on the 4-hour candle close. A wick doesn't count.*
+
+**↓ 63,700 · 0.7% away ($64,146 vs $63,700).** The stops of the 27.5k BTC of longs opened this week near 63,700; this morning's dip came within 143 dollars and held. Below: forced selling, the 63,400 value-area low as the only shelf, the 63,000 magnet, then the 61,400 gamma flip. *A magnet is not a target: it only pulls into tomorrow's settlement.*
+
+### Under the hood
+5 sentences + 4 fixed visuals in the artifact (Structure / Perps / Spot / Options / Macro-active). Full data audit table at the bottom.
+
+Lexicon v0.4 · state: `data/2026-07-16-1228Z-state.json` · AMT frame (2nd consecutive, within the 3-day rule). *Descriptive, not investment advice.*
