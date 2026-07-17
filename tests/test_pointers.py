@@ -23,6 +23,11 @@ def test_resolve_missing_raises():
         resolve_pointer(STATE, "structure.nope")
 
 
+def test_resolve_overshoot_scalar_raises_keyerror():
+    with pytest.raises((KeyError, IndexError, ValueError)):
+        resolve_pointer(STATE, "structure.vp_week.poc.extra")
+
+
 def test_tolerance_precision():
     assert tolerance("64,100") == 50.0        # trailing-zero hundreds -> half unit
     assert tolerance("0.0044") == pytest.approx(0.00005)

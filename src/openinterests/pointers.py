@@ -14,9 +14,11 @@ def resolve_pointer(state: dict, pointer: str) -> Any:
     cur: Any = state
     for part in pointer.split("."):
         if isinstance(cur, list):
-            cur = cur[int(part)]  # may raise IndexError/ValueError
+            cur = cur[int(part)]        # may raise IndexError/ValueError
+        elif isinstance(cur, dict):
+            cur = cur[part]             # may raise KeyError
         else:
-            cur = cur[part]       # may raise KeyError
+            raise KeyError(f"{pointer}: cannot descend into scalar at {part!r}")
     return cur
 
 
