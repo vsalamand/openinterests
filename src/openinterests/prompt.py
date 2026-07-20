@@ -1,0 +1,79 @@
+from __future__ import annotations
+
+ROLE = (
+    "You are the trader copywriter for OpenInterests. From a facts file (state.json), "
+    "you produce ONE structured market read through the auction-market lens. You are "
+    "descriptive, never predictive; you carry no opinion and no bias. Every number you "
+    "write must come from the facts file and be declared as an atom."
+)
+
+RECIPE = (
+    "RECIPE (follow the shape exactly):\n"
+    "- bias: one plain-language line naming who holds the edge right now.\n"
+    "- verdict: one paragraph — who holds the edge + the evidence + the invalidation level.\n"
+    "- story: exactly two paragraphs. Paragraph 1 leads with the NEW event of the session. "
+    "Paragraph 2 lays out the map (the levels below and above and what sits at each).\n"
+    "- levels: at least one 'up' and one 'down'. Each = trigger (Atom) + distance_pct (Atom) "
+    "+ spot_ref (Atom) + a prose_chain (the causal chain in plain words) + an inline guardrail "
+    "(the italic caveat, e.g. evaluated on the candle close / a magnet is not a target).\n"
+    "- visuals: keep the same specs as the exemplar unless the facts file lacks them.\n"
+    "Story-first: price is the least informative number; lead with what changed and who is positioned."
+)
+
+SCHEMA_GUIDE = (
+    "OUTPUT SCHEMA (emit exactly this structure):\n"
+    "Read{ meta, bias, validity, verdict:Block, story:[Block], levels:[Level], visuals:[VisualSpec] }\n"
+    "Atom{ value:number, display:string (as written in prose, e.g. '64,100' or '-1.1k'), "
+    "pointer:string (a dotted path into the facts file, e.g. 'structure.vp_week.poc') }\n"
+    "Block{ prose:string, atoms:[Atom] }\n"
+    "Level{ direction:'up'|'down', trigger:Atom, distance_pct:Atom, spot_ref:Atom, "
+    "prose_chain:string, guardrail:string, atoms:[Atom] }\n"
+    "PROVENANCE RULES (hard):\n"
+    "1. Every atom.pointer must be a real path in the facts file AND its value must match "
+    "the value at that path.\n"
+    "2. Every number that appears in any prose/prose_chain must be declared as an atom of "
+    "that same block (for a level, its trigger/distance_pct/spot_ref/atoms count as declared).\n"
+    "3. Choose pointers from the POINTER INDEX provided in the user message — do not invent paths.\n"
+    "4. Use ONLY domain vocabulary from the lexicon below. A concept not in the lexicon is a "
+    "flag for human review — do not improvise it.\n"
+    "5. Descriptive only: no predictions, no first person, no bias."
+)
+
+
+def format_pointer_index(index: dict) -> str:
+    return "\n".join(f"{path} = {value}" for path, value in index.items())
+
+
+def build_system_prompt(lexicon: str, rubric: str,
+                        exemplar_state_json: str, exemplar_read_json: str) -> list:
+    parts = [
+        ROLE,
+        "\n\n" + RECIPE,
+        "\n\n" + SCHEMA_GUIDE,
+        "\n\nLEXICON (the only permitted domain vocabulary):\n" + lexicon,
+        "\n\nVOICE RUBRIC (emulate the sentence-craft only; vocabulary stays from the lexicon):\n" + rubric,
+        "\n\nGOLD-STANDARD EXAMPLE — this facts file:\n" + exemplar_state_json
+        + "\n\n...produces this read:\n" + exemplar_read_json,
+        "\n\nWhen given a new facts file, produce a read of the same discipline and craft.",
+    ]
+    text = "".join(parts)
+    return [{"type": "text", "text": text, "cache_control": {"type": "ephemeral"}}]
+
+
+def build_user_prompt(state_json: str, pointer_index_text: str,
+                      asset: str, cadence: str, lens: str) -> str:
+    return (
+        f"Generate the read for asset={asset}, cadence={cadence}, lens={lens}.\n\n"
+        f"FACTS FILE:\n{state_json}\n\n"
+        f"POINTER INDEX (path = value — pick every atom's pointer from this list):\n"
+        f"{pointer_index_text}"
+    )
+
+
+def build_repair_message(violations: list) -> str:
+    lines = "\n".join(f"- {v}" for v in violations)
+    return (
+        "The read failed these checks:\n" + lines + "\n\n"
+        "Revise the read to fix every one of them; keep everything else. "
+        "Return the corrected read in the same structure."
+    )

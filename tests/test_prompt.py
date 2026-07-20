@@ -1,0 +1,31 @@
+from openinterests.prompt import (
+    RECIPE, SCHEMA_GUIDE, ROLE,
+    format_pointer_index, build_system_prompt, build_user_prompt, build_repair_message,
+)
+
+
+def test_system_prompt_has_single_trailing_cache_breakpoint():
+    blocks = build_system_prompt("LEXICON-TEXT", "RUBRIC-TEXT", '{"s": 1}', '{"r": 2}')
+    assert isinstance(blocks, list) and blocks
+    caches = [i for i, b in enumerate(blocks) if b.get("cache_control")]
+    assert caches == [len(blocks) - 1], "exactly one cache_control, on the last block"
+    joined = "".join(b["text"] for b in blocks)
+    for needle in (ROLE, RECIPE, SCHEMA_GUIDE, "LEXICON-TEXT", "RUBRIC-TEXT", '{"s": 1}', '{"r": 2}'):
+        assert needle in joined
+
+
+def test_format_pointer_index_lists_paths():
+    txt = format_pointer_index({"a.b": 1, "c": 2.5})
+    assert "a.b = 1" in txt and "c = 2.5" in txt
+
+
+def test_user_prompt_carries_state_index_and_directive():
+    u = build_user_prompt('{"ts": "x"}', "a.b = 1", "BTC", "daily-pre-asia", "auction-market")
+    assert '{"ts": "x"}' in u and "a.b = 1" in u
+    assert "BTC" in u and "daily-pre-asia" in u and "auction-market" in u
+
+
+def test_repair_message_lists_violations():
+    m = build_repair_message(["[provenance] bad", "[reconcile] worse"])
+    assert "[provenance] bad" in m and "[reconcile] worse" in m
+    assert "keep everything else" in m.lower()
