@@ -210,6 +210,7 @@ exists to catch real-world drift on demand.
 | Quality eval | **LLM-judge vs gold + Vincent's rating gate** | Fast iteration + ground-truth; the measurable-quality lever |
 | Model | **Opus 4.8, adaptive thinking, effort high** | Quality-first, low volume |
 | Testing | **Mock the API boundary; opt-in live smoke** | Deterministic tests for a stochastic component |
+| Meta fields provenance | **Outside atom-provenance system** | Meta (`datetime_display`, `frame_note`, `lexicon_version`, `state_path`) carry display/version strings, governed by lint skip-list; lint invoked with real `state_path` arg, never `meta.state_path`, so wrong meta cannot corrupt gating |
 
 ---
 

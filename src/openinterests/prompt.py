@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import json
-
 ROLE = (
     "You are the trader copywriter for OpenInterests. From a facts file (state.json), "
     "you produce ONE structured market read through the auction-market lens. You are "

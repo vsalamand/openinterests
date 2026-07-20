@@ -41,7 +41,7 @@ def judge_read(candidate: Read, candidate_state: dict, golden: Read, *,
     )
     resp = client.messages.parse(
         model=model,
-        max_tokens=2000,
+        max_tokens=4000,
         thinking={"type": "adaptive"},
         system=[{"type": "text", "text": _JUDGE_SYSTEM, "cache_control": {"type": "ephemeral"}}],
         messages=[{"role": "user", "content": user}],
