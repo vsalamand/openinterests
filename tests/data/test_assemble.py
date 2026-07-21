@@ -1,0 +1,167 @@
+from __future__ import annotations
+import json
+from pathlib import Path
+
+from openinterests.data.assemble import assemble_state
+from openinterests.data.http import HttpError
+
+FIX = Path(__file__).resolve().parent / "fixtures"
+NOW = 1721043200
+
+
+def _load(name):
+    return json.loads((FIX / name).read_text())
+
+
+def _getter(url, headers=None, timeout=25):
+    if "/openInterestHist" in url:
+        return _load("binance_oi_1d.json")
+    if "/fundingRate" in url:
+        return _load("binance_funding.json")
+    if "api.binance.com/api/v3/klines" in url:    # spot market 1h -> spot-block CVD
+        return _load("binance_klines_1h_spot.json")
+    if "fapi.binance.com" in url and "/klines" in url:
+        if "interval=1d" in url:
+            return _load("binance_klines_1d.json")
+        if "interval=4h" in url:
+            return _load("binance_klines_4h.json")
+        if "interval=1h" in url:
+            return _load("binance_klines_1h.json")
+    if "/candles" in url:                     # coinbase premium
+        return _load("coinbase_candles.json")
+    if "get_book_summary_by_currency" in url:
+        return _load("deribit_options.json")
+    raise AssertionError(url)
+
+
+def _poster(url, body, headers=None, timeout=25):
+    return _load("hyperliquid_ctx.json")
+
+
+def test_core_blocks_no_gaps_and_hl_fields():
+    state = assemble_state(now_ts=NOW, getter=_getter, poster=_poster)
+    assert state["ts"].startswith("20")
+    for b in ("structure", "perps", "spot", "levels", "derived", "referentiels"):
+        assert b in state, state.get("_gaps")
+    assert "_gaps" not in state
+    p = state["perps"]
+    for f in ("funding_8h_pct_hl", "funding_divergence_pts", "oi_btc_hl", "oi_btc_total"):
+        assert f in p
+
+
+def test_funding_failure_drops_only_perps():
+    def bad(url, headers=None, timeout=25):
+        if "/fundingRate" in url:
+            raise HttpError("boom")
+        return _getter(url, headers, timeout)
+
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    assert "perps" not in state
+    assert "structure" in state and "spot" in state and "levels" in state
+    assert any("funding" in g for g in state["_gaps"])
+
+
+def test_hyperliquid_failure_is_non_critical():
+    def bad_poster(url, body, headers=None, timeout=25):
+        raise HttpError("hl down")
+
+    state = assemble_state(now_ts=NOW, getter=_getter, poster=bad_poster)
+    assert "perps" in state                    # Binance-only perps survives
+    p = state["perps"]
+    assert "oi_btc" in p and "funding_8h_pct" in p
+    assert "funding_8h_pct_hl" not in p         # the 4 cross-venue fields are dropped
+    assert "oi_btc_total" not in p
+    assert "funding_divergence_pts" not in p
+    assert "oi_btc_hl" not in p
+    assert any("hyperliquid" in g for g in state["_gaps"])
+
+
+def test_candles_1d_failure_keeps_referentiels():
+    def bad(url, headers=None, timeout=25):
+        if "fapi.binance.com" in url and "/klines" in url and "interval=1d" in url:
+            raise HttpError("boom")
+        return _getter(url, headers, timeout)
+
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    assert "structure" not in state
+    assert "levels" not in state
+    assert "perps" in state
+    assert "spot" in state
+    assert "referentiels" in state              # perps+spot were available, unaffected by candles_1d
+    assert any("candles_1d" in g or "structure" in g for g in state["_gaps"])
+
+
+def test_malformed_funding_payload_drops_only_perps():
+    def bad(url, headers=None, timeout=25):
+        if "/fundingRate" in url:
+            return [{"wrong": 1}]
+        return _getter(url, headers, timeout)
+
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    assert "perps" not in state
+    assert "structure" in state and "spot" in state
+    assert any("funding" in g for g in state["_gaps"])
+
+
+def test_futures_1h_failure_keeps_spot_via_spot_klines():
+    def bad(url, headers=None, timeout=25):
+        if "fapi.binance.com" in url and "/klines" in url and "interval=1h" in url:
+            raise HttpError("boom")
+        return _getter(url, headers, timeout)
+
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    assert "spot" in state                      # built from spot-market klines despite futures 1h failure
+    assert state["spot"]["cvd_24h_btc"] is not None
+    assert "structure" not in state             # structure needs futures c1h, correctly absent
+    assert any("candles_1h" in g for g in state["_gaps"])
+
+
+def test_options_block_present_with_deribit_fixture():
+    state = assemble_state(now_ts=NOW, getter=_getter, poster=_poster)
+    assert "options" in state, state.get("_gaps")
+    o = state["options"]
+    assert "max_pain" in o and "flip_display" in o
+    assert set(o) == {
+        "max_pain", "flip_usd", "flip_display", "gex_musd_1pct", "oi_front_btc",
+        "iv_front_pct", "iv_30d_pct", "breakeven_1d_pct", "skew_7d_pts", "skew_30d_pts",
+    }
+
+
+def test_deribit_failure_drops_only_options():
+    def bad(url, headers=None, timeout=25):
+        if "get_book_summary_by_currency" in url:
+            raise HttpError("deribit down")
+        return _getter(url, headers, timeout)
+
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    assert "options" not in state
+    assert "structure" in state and "perps" in state and "spot" in state
+    assert any("options" in g for g in state["_gaps"])
+
+
+def test_options_compute_failure_drops_only_options():
+    def bad(url, headers=None, timeout=25):
+        if "get_book_summary_by_currency" in url:
+            # Return a chain with ONE instrument carrying an invalid month code
+            # that matches regex BTC-(\d+[A-Z]{3}\d+)-(\d+)-([CP])$ but fails
+            # parse_expiry with KeyError on MONTHS["XYZ"]
+            return {
+                "result": [
+                    {
+                        "instrument_name": "BTC-17XYZ26-65000-C",
+                        "mark_iv": 40,
+                        "underlying_price": 66000,
+                        "open_interest": 5,
+                    }
+                ]
+            }
+        return _getter(url, headers, timeout)
+
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    # assemble_state should NOT raise; compute failure is caught
+    assert "options" not in state  # options block is omitted on compute failure
+    # Other blocks should be intact
+    assert "structure" in state
+    assert "perps" in state
+    # A gap mentioning options_compute should be recorded
+    assert any("options_compute" in g for g in state.get("_gaps", []))

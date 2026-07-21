@@ -1,0 +1,54 @@
+from __future__ import annotations
+import json
+from pathlib import Path
+
+from openinterests.__main__ import main
+
+FIX = Path(__file__).resolve().parent / "fixtures"
+
+
+def _load(name):
+    return json.loads((FIX / name).read_text())
+
+
+def _getter(url, headers=None, timeout=25):
+    if "/openInterestHist" in url:
+        return _load("binance_oi_1d.json")
+    if "/fundingRate" in url:
+        return _load("binance_funding.json")
+    if "api.binance.com/api/v3/klines" in url:    # spot market 1h -> spot-block CVD
+        return _load("binance_klines_1h_spot.json")
+    if "fapi.binance.com" in url and "/klines" in url:
+        if "interval=1d" in url:
+            return _load("binance_klines_1d.json")
+        if "interval=4h" in url:
+            return _load("binance_klines_4h.json")
+        if "interval=1h" in url:
+            return _load("binance_klines_1h.json")
+    if "/candles" in url:
+        return _load("coinbase_candles.json")
+    if "get_book_summary_by_currency" in url:
+        return _load("deribit_options.json")
+    raise AssertionError(url)
+
+
+def _poster(url, body, headers=None, timeout=25):
+    return _load("hyperliquid_ctx.json")
+
+
+def test_fetch_writes_state(tmp_path):
+    out = tmp_path / "state.json"
+    rc = main(["fetch", "--asset", "BTC", "--out", str(out), "--now", "1721043200"],
+              getter=_getter, poster=_poster)
+    assert rc == 0
+    state = json.loads(out.read_text())
+    assert state["ts"].startswith("20")
+    assert "structure" in state and "levels" in state
+
+
+def test_fetch_creates_missing_out_parent_dir(tmp_path):
+    out = tmp_path / "nested" / "state.json"
+    rc = main(["fetch", "--asset", "BTC", "--out", str(out), "--now", "1721043200"],
+              getter=_getter, poster=_poster)
+    assert rc == 0
+    assert out.exists()
