@@ -29,3 +29,17 @@ def test_live_fetch_produces_microstructure():
         assert 10 <= o["iv_front_pct"] <= 200                  # plausible IV %
     else:
         assert any("options" in g for g in state.get("_gaps", []))
+    # macro is non-critical: sane correlations (or a gap explains its absence)
+    if "macro" in state:
+        m = state["macro"]
+        for k in ("corr_nq", "corr_dxy"):
+            assert m[k] is None or (-1.0 <= m[k] <= 1.0)
+        assert m["events"] is None or isinstance(m["events"], str)
+    else:
+        assert any(g.startswith(("macro_nq", "macro_dxy", "macro_compute")) for g in state.get("_gaps", []))
+
+    # stablecoins is non-critical: plausible total supply (or a gap)
+    if "stablecoins" in state:
+        assert state["stablecoins"]["total_usd"] > 1e11      # ~$100B+ total supply
+    else:
+        assert any("stablecoins" in g for g in state.get("_gaps", []))
