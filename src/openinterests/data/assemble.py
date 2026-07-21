@@ -47,11 +47,14 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json) -> dict:
     else:
         gaps.append("perps: missing oi/funding/candles")
 
-    if c1h and spot is not None:
+    if (c1h_spot or c1h) and spot is not None:
         # spot-block CVD prefers Binance spot-market klines; falls back to futures 1h only
-        # if the spot fetch failed (the gap is already recorded by safe()). The `spot` price
-        # for the ratio still comes from the last futures close (unchanged).
-        sp = c1h_spot or [c for c in c1h if c["t"] >= now_ts - _DAY] or c1h[-24:]
+        # if the spot fetch failed. The `spot` price for the ratio still comes from the
+        # last futures close (unchanged).
+        if c1h_spot:
+            sp = c1h_spot
+        else:
+            sp = [c for c in c1h if c["t"] >= now_ts - _DAY] or c1h[-24:]
         cb = safe("coinbase", lambda: coinbase.fetch_candles(getter=getter))
         state["spot"] = build_spot(sp, spot, coinbase_candles_24h=cb)
 
@@ -59,6 +62,8 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json) -> dict:
         lv = build_levels(state["structure"])
         state["levels"] = lv
         state["derived"] = build_derived(state["structure"], lv)
+
+    if "perps" in state or "spot" in state:
         state["referentiels"] = build_referentiels(state.get("perps", {}), state.get("spot", {}))
 
     if gaps:

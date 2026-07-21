@@ -69,4 +69,34 @@ def test_hyperliquid_failure_is_non_critical():
     assert "oi_btc" in p and "funding_8h_pct" in p
     assert "funding_8h_pct_hl" not in p         # the 4 cross-venue fields are dropped
     assert "oi_btc_total" not in p
+    assert "funding_divergence_pts" not in p
+    assert "oi_btc_hl" not in p
     assert any("hyperliquid" in g for g in state["_gaps"])
+
+
+def test_candles_1d_failure_keeps_referentiels():
+    def bad(url, headers=None, timeout=25):
+        if "fapi.binance.com" in url and "/klines" in url and "interval=1d" in url:
+            raise HttpError("boom")
+        return _getter(url, headers, timeout)
+
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    assert "structure" not in state
+    assert "levels" not in state
+    assert "perps" in state
+    assert "spot" in state
+    assert "referentiels" in state              # perps+spot were available, unaffected by candles_1d
+    assert any("candles_1d" in g or "structure" in g for g in state["_gaps"])
+
+
+def test_futures_1h_failure_keeps_spot_via_spot_klines():
+    def bad(url, headers=None, timeout=25):
+        if "fapi.binance.com" in url and "/klines" in url and "interval=1h" in url:
+            raise HttpError("boom")
+        return _getter(url, headers, timeout)
+
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    assert "spot" in state                      # built from spot-market klines despite futures 1h failure
+    assert state["spot"]["cvd_24h_btc"] is not None
+    assert "structure" not in state             # structure needs futures c1h, correctly absent
+    assert any("candles_1h" in g for g in state["_gaps"])
