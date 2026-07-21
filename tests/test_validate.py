@@ -14,7 +14,7 @@ STATE = json.loads((FIX / "2026-07-16-1228Z-state.json").read_text(encoding="utf
 GOOD = {
     "meta": {"asset": "BTC", "timestamp": "2026-07-16T12:28Z", "lens": "auction-market",
              "cadence": "daily-pre-asia", "state_path": "data/x-state.json",
-             "lexicon_version": "0.4", "datetime_display": "d", "frame_note": "AMT frame"},
+             "lexicon_version": "0.5", "datetime_display": "d", "frame_note": "AMT frame"},
     "bias": "Balance",
     "validity": {"snapshot": "S.", "horizon": "H.", "spot_display": "Spot $64,146."},
     "verdict": {"prose": "Balancing on the weekly point of control at 64,100.",

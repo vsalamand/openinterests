@@ -18,4 +18,4 @@ Pressure eased into the catalyst. Funding cooled from this morning's spike to 0.
 ### Under the hood
 5 sentences + 4 fixed visuals in the artifact (Structure / Perps / Spot / Options / Macro-active). Full data audit table at the bottom.
 
-Lexicon v0.4 · state: `data/2026-07-16-1228Z-state.json` · AMT frame (2nd consecutive, within the 3-day rule). *Descriptive, not investment advice.*
+Lexicon v0.5 · state: `data/2026-07-16-1228Z-state.json` · AMT frame (2nd consecutive, within the 3-day rule). *Descriptive, not investment advice.*

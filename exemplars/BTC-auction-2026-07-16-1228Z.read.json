@@ -5,7 +5,7 @@
     "lens": "auction-market",
     "cadence": "daily-pre-asia",
     "state_path": "data/2026-07-16-1228Z-state.json",
-    "lexicon_version": "0.4",
+    "lexicon_version": "0.5",
     "datetime_display": "Jul 16, 2026, 12:28 UTC (8:28am ET)",
     "frame_note": "AMT frame"
   },

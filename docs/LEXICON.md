@@ -1,4 +1,9 @@
-# EDGE BRIEF LEXICON v0.4
+# EDGE BRIEF LEXICON v0.5
+Changelog vs v0.4:
+- Section 2: NEW term "funding divergence (CeFi vs DeFi)" (core) — descriptive cross-venue funding read (Binance vs Hyperliquid).
+- Section 2: NEW term "aggregate / cross-venue open interest" (core) — total BTC OI across both venues.
+- Section 2: NEW term "Hyperliquid" (amt) — the on-chain (DeFi) perp venue, named like Binance/Coinbase.
+- Section 2: NEW term "CeFi / DeFi" (bridge) — centralized vs on-chain venue descriptors.
 Changelog vs v0.3:
 - NEW register: bridge (ICT entry points with mandatory mechanical translation)
 - Section 1bis added (ICT bridge vocabulary, 5 terms, max 2 per brief)
@@ -67,6 +72,10 @@ Rule: mandatory mechanical translation in the same or next sentence at first use
 | resting vs aggressive liquidity | "resting bids vs aggressive sellers" | core |
 | stop hunt | predictive/narrative connotation | BAN |
 | whales | anecdotal framing | BAN |
+| funding divergence (CeFi vs DeFi) | "Binance funding richer than Hyperliquid: leverage on the centralized venue" | core |
+| aggregate / cross-venue open interest | "OI 139k BTC across Binance and Hyperliquid" | core |
+| Hyperliquid | the on-chain (DeFi) perp venue, named like Binance/Coinbase | amt |
+| CeFi / DeFi | centralized vs on-chain venue descriptors | bridge |
 
 ## 3. Options
 | Term | Usage | Register |
@@ -136,6 +145,14 @@ BAN: first person ("I lean short"), imperatives ("favor shorts"), forecasts ("sh
 ## 10. Reference corpus
 ### Non-X core (vocabulary + style baseline)
 Deribit Insights · Kaiko Research · Glassnode Week On-Chain · Amberdata Derivatives.
+
+### v0.5 cross-venue citations (§11: 2+ occurrences per concept)
+Funding divergence (CeFi vs DeFi):
+- NeuralArb — "When Hyperliquid's perp trades rich to Binance's (positive funding on HL, lower on Binance), you can short HL / long Binance and collect the spread every funding window — with no directional exposure." (https://www.neuralarb.com/2026/04/24/hyperliquid-vs-cexs-perp-arbitrage-after-fees-funding-slippage/)
+- Coin Metrics, "State of the Network" — "Hyperliquid-BTC perpetual funding rate is 1.95x more volatile than the Binance-BTC perpetual and 3.32x more volatile than the Deribit-BTC perpetual" (https://coinmetrics.substack.com/p/state-of-the-network-issue-368)
+Aggregate / cross-venue open interest:
+- CoinGlass (API docs) — "This endpoint provides aggregated open interest data across exchanges in OHLC (open, high, low, close) candlestick format." (https://docs.coinglass.com/reference/oi-ohlc-aggregated-history)
+- Amberdata — "Tracking real-time OI changes across multiple venues—Bybit, Deribit, OKEx, Lyra, Thylex, etc.—helps you confirm whether the surge is exchange-specific or market-wide." (https://blog.amberdata.io/using-open-interest-to-gauge-participation-and-price-potential)
 
 ### CT accounts (from Grok curation + Vincent). Status: VERIFIED = click-checked by Vincent · PENDING = to verify before corpus tooling uses it.
 | Handle | Framework | Corpus | Style model | Status |

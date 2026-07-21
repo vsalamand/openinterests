@@ -6,7 +6,7 @@ MINIMAL = {
     "meta": {
         "asset": "BTC", "timestamp": "2026-07-16T12:28Z", "lens": "auction-market",
         "cadence": "daily-pre-asia", "state_path": "data/x-state.json",
-        "lexicon_version": "0.4", "datetime_display": "Jul 16, 2026, 12:28 UTC",
+        "lexicon_version": "0.5", "datetime_display": "Jul 16, 2026, 12:28 UTC",
         "frame_note": "AMT frame",
     },
     "bias": "Balance into the print",

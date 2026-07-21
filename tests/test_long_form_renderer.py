@@ -21,7 +21,7 @@ def test_renders_required_sections_and_content():
     assert "**↑ 65,450 · 2.0% away ($64,146 vs $65,450).**" in md
     assert "**↓ 63,700 · 0.7% away ($64,146 vs $63,700).**" in md
     # footer carries lexicon version + state path (lint requirement)
-    assert "Lexicon v0.4" in md
+    assert "Lexicon v0.5" in md
     assert "data/2026-07-16-1228Z-state.json" in md
     assert md.endswith("\n") and not md.endswith("\n\n")
 
