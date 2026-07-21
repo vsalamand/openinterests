@@ -34,15 +34,18 @@ The prior branch (`data-adapters`, closed PR #2) holds reviewed, green implement
 source-agnostic modules. They are **ported forward unchanged** onto the fresh `free-sources`
 branch (via `git checkout data-adapters -- <path>`), *not* rewritten:
 
-**Reused as-is:**
-- `src/openinterests/data/http.py` — stdlib-urllib `get_json` seam + `HttpError`.
+**Reused as-is (or near-as-is):**
+- `src/openinterests/data/http.py` — stdlib-urllib `get_json` seam + `HttpError` (**one edit:**
+  add a `post_json(url, body, headers, timeout)` sibling — Hyperliquid's `info` endpoint is
+  POST-JSON; same mock seam).
 - `src/openinterests/data/compute/structure.py` — volume-profile POC/VA, EMAs, PDH/PDL,
-  `last_4h_closes`, `day_low/high`, `spot_usd`.
-- `src/openinterests/data/compute/flow.py` — `build_perps`, `build_spot` (**one edit:** drop
-  the now-sourceless `liq_24h` from `build_perps` — YAGNI, no read uses it, no free source).
-- `src/openinterests/data/levels.py` — `build_levels/build_derived/build_referentiels`.
-- `src/openinterests/data/assemble.py` — orchestration + honest gaps (**repointed** to the
-  new adapters; the fetch-window logic is unchanged).
+  `last_4h_closes`, `day_low/high`, `spot_usd` (unchanged).
+- `src/openinterests/data/compute/flow.py` — `build_perps`, `build_spot` (**edits:** (a) drop
+  the now-sourceless `liq_24h`; (b) `build_perps` gains an optional `hl` arg → additive
+  cross-venue fields, see §3.4).
+- `src/openinterests/data/levels.py` — `build_levels/build_derived/build_referentiels` (unchanged).
+- `src/openinterests/data/assemble.py` — orchestration + honest gaps (**repointed** to the new
+  adapters; adds a `safe()`-guarded Hyperliquid fetch threaded as `hl`; fetch-window logic unchanged).
 - `src/openinterests/__main__.py` — the `fetch` subcommand (unchanged; already source-agnostic).
 - The conformance test (`tests/data/test_conformance.py`) — unchanged; still proves the
   assembled spine resolves the exemplar's pointers (with the legacy-suffix normalizer).
@@ -52,9 +55,9 @@ branch (via `git checkout data-adapters -- <path>`), *not* rewritten:
 `tests/data/test_mmt.py`, and the `tests/data/conftest.py` `MMT_API_KEY` autouse fixture (no
 key needed anymore).
 
-**New (this design):** the two free adapter modules + their recorded fixtures + tests. The
-assembler imports and calls `binance`/`coinbase` in place of `mmt` — the same direct-call
-pattern, no new indirection.
+**New (this design):** three free adapter modules (`binance`, `coinbase`, `hyperliquid`) +
+recorded fixtures + tests. The assembler imports and calls them in place of `mmt` — the same
+direct-call pattern, no new indirection.
 
 ---
 
@@ -66,8 +69,10 @@ pattern, no new indirection.
 | open interest | Binance futures | `fapi.binance.com/futures/data/openInterestHist` | `[{t,c}]` |
 | funding | Binance futures | `fapi.binance.com/fapi/v1/fundingRate` | `[{fr}]` |
 | coinbase premium | Coinbase | `api.exchange.coinbase.com/products/BTC-USD/candles` | `[{c}]` (24× 1h closes) |
+| cross-venue funding + OI | Hyperliquid | `POST api.hyperliquid.xyz/info` `{"type":"metaAndAssetCtxs"}` | `{funding, open_interest_btc, mark_px}` (BTC assetCtx) |
 
-Symbols: Binance `BTCUSDT` (spot + perp), Coinbase `BTC-USD`. All public, no auth header.
+Symbols: Binance `BTCUSDT` (spot + perp), Coinbase `BTC-USD`, Hyperliquid coin `BTC`. All
+public, no auth header.
 
 ### 3.1 Field/unit normalization — the adapter's real job (and the live-check trap)
 
@@ -98,6 +103,36 @@ as the MMT adapter did. The BTCEdge scripts are the reference for correctness.
 `build_perps`/`build_spot` from the OI window and 24× 1h candle deltas — no source-specific
 change. The assembler already fetches the ~8-day OI window and the 7-day 1h window.
 
+### 3.3 Hyperliquid (cross-venue funding + OI)
+
+`POST https://api.hyperliquid.xyz/info`, body `{"type":"metaAndAssetCtxs"}`, returns
+`[universe_meta, [assetCtx, …]]`. Locate BTC by its index in `universe_meta.universe` (match
+`name == "BTC"`), then read that asset's context:
+- `funding` — the **hourly** funding rate (fraction). Hyperliquid funds every hour; Binance
+  every 8h — so to compare, the adapter/compute normalizes HL to an **8h-equivalent**:
+  `funding_8h_pct_hl = funding × 8 × 100`.
+- `openInterest` — in **BTC** (base units). Emit `open_interest_btc = float(openInterest)`.
+- `markPx` — HL mark price (float), carried for reference / USD conversion if needed.
+
+The adapter emits a single dict `{funding, open_interest_btc, mark_px}` (not a series — this is
+a point-in-time context snapshot).
+
+### 3.4 Cross-venue fields added to `perps` (additive, honest-gap-safe)
+
+`build_perps(candles_4h, oi_1d, funding, spot, *, hl=None)` keeps every existing Binance-derived
+field byte-for-byte (so conformance and the read are untouched) and, **only when `hl` is
+present**, adds:
+- `funding_8h_pct_hl` = `round(hl.funding × 8 × 100, 6)` — HL funding on Binance's 8h basis.
+- `funding_divergence_pts` = `round(funding_8h_pct_hl − funding_8h_pct, 6)` — DeFi vs CeFi.
+- `oi_btc_hl` = `round(hl.open_interest_btc)`.
+- `oi_btc_total` = `oi_btc + oi_btc_hl` — the recovered cross-venue aggregate.
+
+If the Hyperliquid fetch fails, the assembler's `safe()` guard records a `_gaps` entry and
+passes `hl=None`; `perps` still builds from Binance with the four cross-venue fields simply
+absent. No existing field changes. These fields are **not yet consumed by any read** — they
+wait for a copywriter lexicon/exemplar update (tracked as the fast-follow), and that is an
+accepted, logged YAGNI exception justified by "recover aggregation now that it's free."
+
 ---
 
 ## 4. Honest gaps (unchanged contract)
@@ -107,7 +142,9 @@ Each fetch stays wrapped in the assembler's `safe(...)` guard: a failing source 
 absent when empty. `build_*` compute still runs after the gate that guarantees its inputs are
 present. No new exception type may escape the guarded fetch. (The prior review's accepted
 note — compute runs outside `safe()`, so a *200-OK-but-malformed* payload could raise — is
-carried over as a known minor, still in-spec.)
+carried over as a known minor, still in-spec.) **Hyperliquid is a non-critical add-on:** its
+`safe()` failure drops only the four cross-venue fields (§3.4) — the whole `perps` block and
+every read-consumed metric survive on Binance alone.
 
 ---
 
@@ -115,7 +152,8 @@ carried over as a known minor, still in-spec.)
 
 **In scope (this plan):** the microstructure **spine** —
 `structure`, `perps`, `spot`, `levels`, `derived`, `referentiels`, `ts` — from Binance +
-Coinbase. This is the exact set the gold read consumes (minus `options`).
+Coinbase, plus **Hyperliquid cross-venue funding/OI fields** on `perps` (§3.4). This covers the
+exact set the gold read consumes (minus `options`) and additively recovers cross-venue aggregation.
 
 **Out of scope (still deferred, each its own later plan):** Deribit options
 (`options.*` — the read *does* use `flip`/`max_pain`, so this is the next plan), Yahoo macro,
@@ -131,9 +169,11 @@ Same discipline as the MMT build — mock the `http` boundary; no network in the
 |---|---|
 | `binance` adapter | mock `get_json` with **recorded** Binance kline/OI/funding JSON fixtures; assert the `{t,o,h,l,c,vb,vs}` / `{t,c}` / `{fr}` normalization incl. the ms→s and USD-OI unit conversions |
 | `coinbase` adapter | recorded Coinbase candle fixture → `[{c}]` oldest-last |
-| compute/levels/assemble | reused tests, repointed to Binance/Coinbase fixtures |
+| `hyperliquid` adapter | mock `post_json` with a recorded `metaAndAssetCtxs` fixture; assert BTC-by-index lookup + `{funding, open_interest_btc, mark_px}` extraction |
+| `flow` cross-venue | `build_perps` with `hl=None` → no cross-venue fields (existing fields unchanged); with `hl` → asserts `funding_8h_pct_hl` (×8), `funding_divergence_pts`, `oi_btc_hl`, `oi_btc_total` |
+| compute/levels/assemble | reused tests, repointed to Binance/Coinbase fixtures; assemble test asserts a Hyperliquid failure drops only the cross-venue fields |
 | conformance | unchanged — assembled spine resolves the exemplar's spine pointers |
-| **live smoke** | now **network-gated, not key-gated** — the sources are free, so a marked opt-in test can fetch real BTC and assert conformance + sane units. This is the reality check MMT couldn't give without billing. |
+| **live smoke** | now **network-gated, not key-gated** — the sources are free, so a marked opt-in test can fetch real BTC (incl. Hyperliquid) and assert conformance + sane units. This is the reality check MMT couldn't give without billing. |
 
 **Recorded fixtures** are captured once from the live endpoints (a small dev script) and
 trimmed, so the default suite is deterministic and offline.
@@ -144,16 +184,17 @@ trimmed, so the default suite is deterministic and offline.
 
 ```
 src/openinterests/data/
-  http.py                     # reused
+  http.py                     # reused + post_json (for Hyperliquid POST)
   adapters/
     binance.py                # NEW: fetch_candles/fetch_oi/fetch_funding -> normalized raw blocks
     coinbase.py               # NEW: fetch_candles -> [{c}] for the premium
-  compute/{structure,flow}.py # reused (flow: drop liq_24h)
+    hyperliquid.py            # NEW: fetch_perp_ctx -> {funding, open_interest_btc, mark_px}
+  compute/{structure,flow}.py # reused (flow: drop liq_24h; build_perps gains optional hl)
   levels.py                   # reused
-  assemble.py                 # reused, repointed to binance/coinbase
+  assemble.py                 # reused, repointed to binance/coinbase + safe() Hyperliquid fetch
 tests/data/
-  fixtures/                   # NEW recorded Binance/Coinbase JSON
-  test_binance.py test_coinbase.py   # NEW
+  fixtures/                   # NEW recorded Binance/Coinbase/Hyperliquid JSON
+  test_binance.py test_coinbase.py test_hyperliquid.py   # NEW
   test_structure.py test_flow.py test_levels.py test_assemble.py test_conformance.py  # ported
   test_fetch_cli.py           # ported
   test_fetch_live.py          # ported, re-gated on network (opt-in) instead of MMT_API_KEY
@@ -168,8 +209,10 @@ scripts/
 
 | Decision | Choice | Rationale |
 |---|---|---|
-| Sourcing | **Free direct (Binance + Coinbase); MMT dropped** | No paid subscription before the product is used; free sources cover the entire read-needed spine |
-| Aggregation | **Single-venue (Binance)** | Dominant venue; aggregation not worth a paid API for a daily read |
+| Sourcing | **Free direct (Binance + Coinbase + Hyperliquid); MMT dropped** | No paid subscription before the product is used; free sources cover the entire read-needed spine |
+| Aggregation | **Binance primary + Hyperliquid cross-venue add-on** | Free way to recover multi-venue OI/funding + a CeFi-vs-DeFi funding signal, without a paid aggregator |
+| Hyperliquid role | **Funding + OI only (additive fields); Binance stays the reference** | HL candles lack a taker split (no CVD/taker); its clean, free contribution is funding + OI |
+| Cross-venue fields unused by any read yet | **Ship anyway; logged YAGNI exception** | Recovering aggregation while it's free is cheap; a fast-follow teaches the copywriter to narrate it |
 | Observed liquidations | **Omit (drop `liq_24h`)** | No free source; no read atom uses it; YAGNI |
 | Reuse strategy | **Port the reviewed source-agnostic modules; swap only the fetch** | The seam made the fetch the only source-specific part; regenerating identical code is waste |
 | Branch | **Fresh `free-sources` off `main`; PR #2 closed** | Clean history with no MMT adapter on `main` |
