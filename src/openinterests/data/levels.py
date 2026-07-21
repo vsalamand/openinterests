@@ -39,6 +39,6 @@ def build_referentiels(perps: dict, spot_block: dict) -> dict:
     return {
         "this week": f"7-day OI build window (cohort {cohort:,} BTC); week VP window"
         if cohort is not None else "7-day window",
-        "all week": f"spot CVD 7d ~ {cvd:,} BTC" if cvd is not None else "7-day CVD window",
+        "all week": f"spot CVD 24h ~ {cvd:,} BTC" if cvd is not None else "24h CVD window",
         "this morning": "morning dip and funding spike from the pre-session candles",
     }

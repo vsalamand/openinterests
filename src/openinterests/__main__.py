@@ -60,7 +60,9 @@ def _cmd_fetch(args, getter, poster) -> int:
         return 2
     now_ts = args.now if args.now is not None else int(time.time())
     state = assemble_state(now_ts=now_ts, getter=getter, poster=poster)
-    Path(args.out).write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+    out_path = Path(args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
     gaps = state.get("_gaps") or []
     print(f"WROTE {args.out}  blocks={[k for k in state if not k.startswith('_') and k!='ts']}  gaps={len(gaps)}")
     for g in gaps:

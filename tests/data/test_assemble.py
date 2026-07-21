@@ -89,6 +89,18 @@ def test_candles_1d_failure_keeps_referentiels():
     assert any("candles_1d" in g or "structure" in g for g in state["_gaps"])
 
 
+def test_malformed_funding_payload_drops_only_perps():
+    def bad(url, headers=None, timeout=25):
+        if "/fundingRate" in url:
+            return [{"wrong": 1}]
+        return _getter(url, headers, timeout)
+
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    assert "perps" not in state
+    assert "structure" in state and "spot" in state
+    assert any("funding" in g for g in state["_gaps"])
+
+
 def test_futures_1h_failure_keeps_spot_via_spot_klines():
     def bad(url, headers=None, timeout=25):
         if "fapi.binance.com" in url and "/klines" in url and "interval=1h" in url:

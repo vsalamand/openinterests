@@ -42,3 +42,11 @@ def test_fetch_writes_state(tmp_path):
     state = json.loads(out.read_text())
     assert state["ts"].startswith("20")
     assert "structure" in state and "levels" in state
+
+
+def test_fetch_creates_missing_out_parent_dir(tmp_path):
+    out = tmp_path / "nested" / "state.json"
+    rc = main(["fetch", "--asset", "BTC", "--out", str(out), "--now", "1721043200"],
+              getter=_getter, poster=_poster)
+    assert rc == 0
+    assert out.exists()

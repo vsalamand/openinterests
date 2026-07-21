@@ -22,8 +22,8 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json) -> dict:
     def safe(label, fn):
         try:
             return fn()
-        except HttpError as e:
-            gaps.append(f"{label}: {e}")
+        except (HttpError, ValueError, KeyError, IndexError, TypeError, StopIteration) as e:
+            gaps.append(f"{label}: {type(e).__name__}: {e}")
             return None
 
     c1d = safe("candles_1d", lambda: binance.fetch_candles("1d", now_ts - 210 * _DAY, now_ts, getter=getter))
