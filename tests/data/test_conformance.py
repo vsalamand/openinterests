@@ -59,8 +59,8 @@ def _poster(url, body, headers=None, timeout=25):
     return _load("hyperliquid_ctx.json")
 
 
-# blocks this spine produces; options/macro/stablecoins are Plan 2
-SPINE_BLOCKS = {"structure", "perps", "spot", "levels", "derived"}
+# blocks this spine produces; macro/stablecoins are Plan 2
+SPINE_BLOCKS = {"structure", "perps", "spot", "levels", "derived", "options"}
 
 
 def _exemplar_pointers():
@@ -96,3 +96,10 @@ def test_assembled_state_resolves_spine_pointers():
         except (KeyError, IndexError, ValueError):
             missing.append(p)
     assert not missing, f"spine state missing pointers the copywriter needs: {missing}"
+
+
+def test_options_pointers_resolve():
+    state = assemble_state(now_ts=1721043200, getter=_getter, poster=_poster)
+    assert "options" in state, state.get("_gaps")
+    resolve_pointer(state, _norm("options.max_pain_jul17"))   # -> options.max_pain
+    resolve_pointer(state, "options.flip_display")
