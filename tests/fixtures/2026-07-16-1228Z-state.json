@@ -82,6 +82,11 @@
     "corr_dxy": -0.08,
     "events": "Jul 16 12:30 UTC retail sales (cons +0.2%, prior +0.9%) + claims (prior 215k); Jul 17 08:00 UTC weekly expiry"
   },
+  "stablecoins": {
+    "total_usd": 250000000000,
+    "change_7d_pct": 0.4,
+    "change_30d_pct": 2.1
+  },
   "levels": {
     "bull_trigger_usd": 65450,
     "bear_trigger_usd": 63700,

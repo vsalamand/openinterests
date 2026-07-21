@@ -26,13 +26,17 @@
   },
   "story": [
     {
-      "prose": "The morning tested the balance and resolved nothing new. A dip to 63,843 held above the 63,700 stops and rotated straight back into value: tested, not broken. The last three 4-hour candle closes stack directly on top of the weekly POC (64,200 · 64,227 · 64,121), confirming the range holds.",
+      "prose": "The morning tested the balance and resolved nothing new. A dip to 63,843 held above the 63,700 stops and rotated straight back into value: tested, not broken. The last three 4-hour candle closes stack directly on top of the weekly POC (64,200 · 64,227 · 64,121), confirming the range holds. The tape stays decorrelated from the macro session — NQ correlation −0.02, dollar-index correlation −0.08 — a crypto-specific bid into the 12:30 retail sales catalyst. Stablecoin supply is up 0.4% on the week and 2.1% on the 30-day: dry powder building.",
       "atoms": [
         {"value": 63843, "display": "63,843", "pointer": "structure.day_low"},
         {"value": 63700, "display": "63,700", "pointer": "levels.bear_trigger_usd"},
         {"value": 64200, "display": "64,200", "pointer": "structure.last_4h_closes.0"},
         {"value": 64227, "display": "64,227", "pointer": "structure.last_4h_closes.1"},
-        {"value": 64121, "display": "64,121", "pointer": "structure.last_4h_closes.2"}
+        {"value": 64121, "display": "64,121", "pointer": "structure.last_4h_closes.2"},
+        {"value": 0.02, "display": "−0.02", "pointer": "macro.corr_nq"},
+        {"value": 0.08, "display": "−0.08", "pointer": "macro.corr_dxy"},
+        {"value": 0.4, "display": "0.4", "pointer": "stablecoins.change_7d_pct"},
+        {"value": 2.1, "display": "2.1", "pointer": "stablecoins.change_30d_pct"}
       ]
     },
     {

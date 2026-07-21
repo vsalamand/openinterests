@@ -26,6 +26,11 @@ RECIPE = (
     "regime around the flip, the 25d skew, and the IV term structure, descriptively (define "
     "GEX once; say the print is 'priced as an event' only when front IV is above the 30-day — "
     "never a directional call). If those fields are absent, omit the greeks.\n"
+    "If — and only if — the facts file carries macro/stablecoin context (macro.corr_nq/macro.corr_dxy, "
+    "stablecoins.change_7d_pct), note the correlation regime (decorrelated vs risk-on/off) and any "
+    "scheduled catalyst, and the stablecoin-supply liquidity direction (dry powder building/shrinking "
+    "via the change %, not the absolute total), descriptively — never a directional call. If those "
+    "fields are absent, omit them.\n"
     "Story-first: price is the least informative number; lead with what changed and who is positioned."
 )
 
