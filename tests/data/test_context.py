@@ -88,6 +88,22 @@ def test_build_macro_events_none_when_all_filtered():
     assert out["events"] is None
 
 
+def test_build_macro_naive_datetime_excluded_determinism():
+    # Naive (offset-less) datetime should be excluded to avoid non-deterministic .astimezone()
+    events = [
+        {"title": "Naive Event", "country": "USD",
+         "date": "2026-07-23T08:30:00", "impact": "High",
+         "forecast": "211K", "previous": "208K"},             # naive -> skipped
+        {"title": "Valid Event", "country": "USD",
+         "date": "2026-07-23T08:30:00-04:00", "impact": "High",
+         "forecast": "211K", "previous": "208K"},             # valid -> kept
+    ]
+    out = C.build_macro([1, 2], [1, 2], [1, 2], events, NOW)
+    # Should only include the valid event
+    assert "Valid Event" in out["events"]
+    assert "Naive Event" not in out["events"]
+
+
 # ---------------- build_stablecoins ----------------
 def _hist():
     rows = [{"totalCirculating": {"peggedUSD": 150e9}} for _ in range(31)]

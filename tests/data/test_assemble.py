@@ -219,3 +219,21 @@ def test_defillama_failure_drops_only_stablecoins():
     assert "macro" in state                     # unaffected
     assert "structure" in state and "options" in state
     assert any("stablecoins" in g for g in state["_gaps"])
+
+
+def test_stablecoins_malformed_payload_drops_only_stablecoins():
+    def bad(url, headers=None, timeout=25):
+        if "stablecoins.llama.fi" in url:
+            # Malformed history: last row has totalCirculating = None
+            # This causes build_stablecoins to call .get() on None -> AttributeError
+            return [{"totalCirculating": {"peggedUSD": 1e11}}] * 30 + [{"totalCirculating": None}]
+        return _getter(url, headers, timeout)
+
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    # assemble_state should NOT raise; compute failure is caught by safe()
+    assert "stablecoins" not in state          # stablecoins block is omitted on compute failure
+    # Other blocks should be intact
+    assert "macro" in state
+    assert "structure" in state
+    # A gap mentioning stablecoins_compute should be recorded
+    assert any("stablecoins_compute" in g for g in state.get("_gaps", []))

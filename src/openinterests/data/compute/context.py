@@ -45,7 +45,10 @@ def _format_events(ff_events, now_ts):
                 continue
             if ev.get("country") != "USD" or ev.get("impact") not in _KEEP_IMPACT:
                 continue
-            dt = datetime.fromisoformat(ev["date"]).astimezone(timezone.utc)
+            dt = datetime.fromisoformat(ev["date"])
+            if dt.tzinfo is None:
+                continue
+            dt = dt.astimezone(timezone.utc)
             if dt < now or dt > horizon:
                 continue
             label = f"{dt:%b %d %H:%M} UTC {ev.get('title', '')}"

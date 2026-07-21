@@ -24,7 +24,7 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json) -> dict:
     def safe(label, fn):
         try:
             return fn()
-        except (HttpError, ValueError, KeyError, IndexError, TypeError, StopIteration) as e:
+        except (HttpError, ValueError, KeyError, IndexError, TypeError, StopIteration, AttributeError) as e:
             gaps.append(f"{label}: {type(e).__name__}: {e}")
             return None
 
