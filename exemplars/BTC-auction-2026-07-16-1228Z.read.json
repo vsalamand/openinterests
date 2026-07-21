@@ -36,7 +36,7 @@
       ]
     },
     {
-      "prose": "Pressure eased into the catalyst. Funding cooled from this morning's spike to 0.0044% per 8h on Binance against 0.0012% on Hyperliquid — the centralized venue carries the richer funding — with taker buy/sell near even at 0.96 and Binance open interest down 3.1% in 24h against 139k aggregate across both venues: trimming, not adding. Spot still sells, with CVD at −1.1k BTC over 24h, while the US discount persists at −0.07%. Whichever way the print resolves, the map underneath holds: below, the 63,700 stops give way to the 63,400 value-area low, then the 63,000 max pain (the settlement price that costs option holders the most, the magnet into tomorrow's expiry), before the 61,400 gamma flip; above, the 65,400 weekly value-area high sits under the 65,450 trigger.",
+      "prose": "Pressure eased into the catalyst. Funding cooled from this morning's spike to 0.0044% per 8h on Binance against 0.0012% on Hyperliquid — the centralized venue carries the richer funding — with taker buy/sell near even at 0.96 and Binance open interest down 3.1% in 24h against 139k aggregate across both venues: trimming, not adding. Spot still sells, with CVD at −1.1k BTC over 24h, while the US discount persists at −0.07%. On the options side the surface leans defensive: 25d skew is put-bid at +2.9 points on the 7-day, steepening to +4.1 on the 30-day, and front implied vol at 37.4% sits above the 34.3% 30-day — the print is priced as an event. Whichever way the print resolves, the map underneath holds: below, the 63,700 stops give way to the 63,400 value-area low, then the 63,000 max pain (the settlement price that costs option holders the most, the magnet into tomorrow's expiry), before the 61,400 gamma flip — above it, positive dealer gamma exposure (GEX) of +148.6 million has dealers long gamma, dampening moves; below it, GEX turns negative and dealer hedging pushes with the move; above, the 65,400 weekly value-area high sits under the 65,450 trigger.",
       "atoms": [
         {"value": 0.0044, "display": "0.0044", "pointer": "perps.funding_8h_pct"},
         {"value": 0.96, "display": "0.96", "pointer": "perps.taker_4h"},
@@ -50,7 +50,12 @@
         {"value": 65400, "display": "65,400", "pointer": "structure.vp_week.vah"},
         {"value": 65450, "display": "65,450", "pointer": "levels.bull_trigger_usd"},
         {"value": 0.0012, "display": "0.0012", "pointer": "perps.funding_8h_pct_hl"},
-        {"value": 139000, "display": "139k", "pointer": "perps.oi_btc_total"}
+        {"value": 139000, "display": "139k", "pointer": "perps.oi_btc_total"},
+        {"value": 148.6, "display": "148.6", "pointer": "options.gex_musd_1pct"},
+        {"value": 2.9, "display": "2.9", "pointer": "options.skew_7d_pts"},
+        {"value": 4.1, "display": "4.1", "pointer": "options.skew_30d_pts"},
+        {"value": 37.4, "display": "37.4", "pointer": "options.iv_front_pct"},
+        {"value": 34.3, "display": "34.3", "pointer": "options.iv_30d_pct"}
       ]
     }
   ],
