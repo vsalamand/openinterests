@@ -36,7 +36,7 @@
       ]
     },
     {
-      "prose": "Pressure eased into the catalyst. Funding cooled from this morning's spike to 0.0044% per 8h, taker buy/sell sits near even at 0.96, and open interest is down 3.1% in 24h: trimming, not adding. Spot still sells, with CVD at −1.1k BTC over 24h, while the US discount persists at −0.07%. Whichever way the print resolves, the map underneath holds: below, the 63,700 stops give way to the 63,400 value-area low, then the 63,000 max pain (the settlement price that costs option holders the most, the magnet into tomorrow's expiry), before the 61,400 gamma flip; above, the 65,400 weekly value-area high sits under the 65,450 trigger.",
+      "prose": "Pressure eased into the catalyst. Funding cooled from this morning's spike to 0.0044% per 8h on Binance against 0.0012% on Hyperliquid — the centralized venue carries the richer funding — with taker buy/sell near even at 0.96 and Binance open interest down 3.1% in 24h against 139k aggregate across both venues: trimming, not adding. Spot still sells, with CVD at −1.1k BTC over 24h, while the US discount persists at −0.07%. Whichever way the print resolves, the map underneath holds: below, the 63,700 stops give way to the 63,400 value-area low, then the 63,000 max pain (the settlement price that costs option holders the most, the magnet into tomorrow's expiry), before the 61,400 gamma flip; above, the 65,400 weekly value-area high sits under the 65,450 trigger.",
       "atoms": [
         {"value": 0.0044, "display": "0.0044", "pointer": "perps.funding_8h_pct"},
         {"value": 0.96, "display": "0.96", "pointer": "perps.taker_4h"},
@@ -48,7 +48,9 @@
         {"value": 63000, "display": "63,000", "pointer": "options.max_pain_jul17"},
         {"value": 61400, "display": "61,400", "pointer": "options.flip_display"},
         {"value": 65400, "display": "65,400", "pointer": "structure.vp_week.vah"},
-        {"value": 65450, "display": "65,450", "pointer": "levels.bull_trigger_usd"}
+        {"value": 65450, "display": "65,450", "pointer": "levels.bull_trigger_usd"},
+        {"value": 0.0012, "display": "0.0012", "pointer": "perps.funding_8h_pct_hl"},
+        {"value": 139000, "display": "139k", "pointer": "perps.oi_btc_total"}
       ]
     }
   ],
