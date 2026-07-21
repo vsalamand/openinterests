@@ -48,10 +48,14 @@ def assemble_state(symbol: str = SYMBOL, *, now_ts: int, getter=get_json) -> dic
     else:
         gaps.append("perps: missing oi/stats/candles")
 
-    # --- spot (needs 1h) ---
+    # --- spot (needs 1h; coinbase candles give the premium, gap-tolerant) ---
     if c1h and spot is not None:
         c24 = [c for c in c1h if c["t"] >= now_ts - _DAY]
-        state["spot"] = build_spot(c24 or c1h[-24:], spot)
+        cb = safe(
+            "candles_coinbase",
+            lambda: mmt.fetch_candles(symbol, "1h", now_ts - _DAY, now_ts, exchange="coinbase", getter=getter),
+        )
+        state["spot"] = build_spot(c24 or c1h[-24:], spot, coinbase_candles_24h=cb)
 
     # --- rules (need structure) ---
     if "structure" in state:
