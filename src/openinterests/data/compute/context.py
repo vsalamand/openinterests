@@ -1,0 +1,88 @@
+from __future__ import annotations
+
+import math
+from datetime import datetime, timedelta, timezone
+
+_HORIZON = timedelta(hours=72)
+_KEEP_IMPACT = {"High", "Medium"}
+
+
+# --- ported verbatim from BTCEdge/scripts/macro_and_premium.py ---
+def rets(closes, n):
+    c = closes[-(n + 1):]
+    return [c[i] / c[i - 1] - 1 for i in range(1, len(c))]
+
+
+def pearson(a, b):
+    n = min(len(a), len(b))
+    a, b = a[-n:], b[-n:]
+    ma, mb = sum(a) / n, sum(b) / n
+    cov = sum((x - ma) * (y - mb) for x, y in zip(a, b))
+    va = math.sqrt(sum((x - ma) ** 2 for x in a))
+    vb = math.sqrt(sum((y - mb) ** 2 for y in b))
+    return cov / (va * vb) if va and vb else float("nan")
+
+
+def _corr(btc_closes, series):
+    if not series:
+        return None
+    try:
+        c = pearson(rets(btc_closes, 30), rets(series, 30))
+    except (ZeroDivisionError, ValueError):
+        return None
+    if c is None or math.isnan(c):
+        return None
+    return round(c, 2)
+
+
+def _format_events(ff_events, now_ts):
+    now = datetime.fromtimestamp(now_ts, tz=timezone.utc)
+    horizon = now + _HORIZON
+    out = []
+    for ev in ff_events or []:
+        try:
+            if not isinstance(ev, dict):
+                continue
+            if ev.get("country") != "USD" or ev.get("impact") not in _KEEP_IMPACT:
+                continue
+            dt = datetime.fromisoformat(ev["date"]).astimezone(timezone.utc)
+            if dt < now or dt > horizon:
+                continue
+            label = f"{dt:%b %d %H:%M} UTC {ev.get('title', '')}"
+            bits = []
+            if ev.get("forecast"):
+                bits.append(f"cons {ev['forecast']}")
+            if ev.get("previous"):
+                bits.append(f"prior {ev['previous']}")
+            if bits:
+                label += f" ({', '.join(bits)})"
+            out.append(label)
+        except Exception:
+            continue
+    return "; ".join(out) if out else None
+
+
+def build_macro(btc_closes, nq_closes, dxy_closes, ff_events, now_ts) -> dict:
+    return {
+        "corr_nq": _corr(btc_closes, nq_closes),
+        "corr_dxy": _corr(btc_closes, dxy_closes),
+        "events": _format_events(ff_events, now_ts),
+    }
+
+
+# --- ported from BTCEdge/scripts/stablecoins.py ---
+def _total(row):
+    return row["totalCirculating"].get("peggedUSD", 0)
+
+
+def build_stablecoins(history) -> "dict | None":
+    if not history or len(history) < 31:
+        return None
+    cur, d7, d30 = _total(history[-1]), _total(history[-8]), _total(history[-31])
+    if not d7 or not d30:
+        return None
+    return {
+        "total_usd": round(cur),
+        "change_7d_pct": round(100 * (cur / d7 - 1), 2),
+        "change_30d_pct": round(100 * (cur / d30 - 1), 2),
+    }
