@@ -4,12 +4,15 @@ import argparse
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from openinterests.read import load_read
 from openinterests.validate import validate_read
 from openinterests.renderers.long_form import render_long_form
 from openinterests import rating
+from openinterests.data.assemble import assemble_state
+from openinterests.data.http import get_json as _default_getter
 
 REPO = Path(__file__).resolve().parent.parent.parent  # openinterests/ root
 LINT = REPO / "scripts" / "brief_lint.py"
@@ -51,7 +54,19 @@ def _cmd_render(args, input_fn) -> int:
     return 0
 
 
-def main(argv=None, input_fn=input) -> int:
+def _cmd_fetch(args, getter) -> int:
+    import json
+    now_ts = args.now if args.now is not None else int(time.time())
+    state = assemble_state(symbol="btc/usd", now_ts=now_ts, getter=getter)
+    Path(args.out).write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+    gaps = state.get("_gaps") or []
+    print(f"WROTE {args.out}  blocks={[k for k in state if not k.startswith('_') and k!='ts']}  gaps={len(gaps)}")
+    for g in gaps:
+        print("  -", g)
+    return 0
+
+
+def main(argv=None, input_fn=input, getter=_default_getter) -> int:
     parser = argparse.ArgumentParser(prog="openinterests")
     sub = parser.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("render")
@@ -59,10 +74,16 @@ def main(argv=None, input_fn=input) -> int:
     r.add_argument("--state", required=True)
     r.add_argument("--out", required=True)
     r.add_argument("--no-rate", action="store_true")
+    f = sub.add_parser("fetch")
+    f.add_argument("--asset", default="BTC")
+    f.add_argument("--out", required=True)
+    f.add_argument("--now", type=int, default=None)
 
     args = parser.parse_args(argv)
     if args.cmd == "render":
         return _cmd_render(args, input_fn)
+    if args.cmd == "fetch":
+        return _cmd_fetch(args, getter)
     return 2
 
 
