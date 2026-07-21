@@ -1,0 +1,32 @@
+from __future__ import annotations
+
+from openinterests.data.http import get_json
+
+FAPI = "https://fapi.binance.com/fapi/v1/klines"
+SPOT = "https://api.binance.com/api/v3/klines"
+FAPI_HOST = "https://fapi.binance.com"
+
+
+def fetch_candles(interval, from_ts, to_ts, *, symbol="BTCUSDT", market="fapi", getter=get_json) -> list:
+    base = SPOT if market == "spot" else FAPI
+    url = (f"{base}?symbol={symbol}&interval={interval}"
+           f"&startTime={from_ts * 1000}&endTime={to_ts * 1000}&limit=1500")
+    out = []
+    for r in getter(url):
+        vol = float(r[5]); tbb = float(r[9])
+        out.append({"t": int(r[0]) // 1000, "o": float(r[1]), "h": float(r[2]),
+                    "l": float(r[3]), "c": float(r[4]), "vb": tbb, "vs": vol - tbb})
+    return out
+
+
+def fetch_oi(period, from_ts, to_ts, *, symbol="BTCUSDT", getter=get_json) -> list:
+    url = (f"{FAPI_HOST}/futures/data/openInterestHist?symbol={symbol}&period={period}"
+           f"&startTime={from_ts * 1000}&endTime={to_ts * 1000}&limit=500")
+    return [{"t": int(x["timestamp"]) // 1000, "c": float(x["sumOpenInterestValue"])}
+            for x in getter(url)]
+
+
+def fetch_funding(from_ts, to_ts, *, symbol="BTCUSDT", getter=get_json) -> list:
+    url = (f"{FAPI}/fapi/v1/fundingRate?symbol={symbol}"
+           f"&startTime={from_ts * 1000}&endTime={to_ts * 1000}&limit=1000")
+    return [{"fr": float(x["fundingRate"])} for x in getter(url)]
