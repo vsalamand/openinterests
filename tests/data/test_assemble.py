@@ -31,6 +31,12 @@ def _getter(url, headers=None, timeout=25):
         return _load("coinbase_candles.json")
     if "get_book_summary_by_currency" in url:
         return _load("deribit_options.json")
+    if "finance.yahoo.com" in url:
+        return _load("yahoo_nq.json") if "NQ" in url else _load("yahoo_dxy.json")
+    if "faireconomy.media" in url:
+        return _load("forexfactory_calendar.json")
+    if "stablecoins.llama.fi" in url:
+        return _load("defillama_stablecoins.json")
     raise AssertionError(url)
 
 
@@ -165,3 +171,51 @@ def test_options_compute_failure_drops_only_options():
     assert "perps" in state
     # A gap mentioning options_compute should be recorded
     assert any("options_compute" in g for g in state.get("_gaps", []))
+
+
+def test_macro_and_stablecoins_blocks_present():
+    state = assemble_state(now_ts=NOW, getter=_getter, poster=_poster)
+    assert "macro" in state, state.get("_gaps")
+    assert set(state["macro"]) == {"corr_nq", "corr_dxy", "events"}
+    assert "stablecoins" in state, state.get("_gaps")
+    assert set(state["stablecoins"]) == {"total_usd", "change_7d_pct", "change_30d_pct"}
+    assert state["stablecoins"]["total_usd"] > 1e11
+
+
+def test_yahoo_failure_drops_only_macro():
+    def bad(url, headers=None, timeout=25):
+        if "finance.yahoo.com" in url:
+            raise HttpError("yahoo down")
+        return _getter(url, headers, timeout)
+
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    assert "macro" not in state                 # both series gone -> no macro
+    assert "stablecoins" in state               # unaffected
+    assert "structure" in state and "perps" in state and "options" in state
+    assert any("macro_nq" in g or "macro_dxy" in g for g in state["_gaps"])
+
+
+def test_forexfactory_failure_keeps_macro_with_events_none():
+    def bad(url, headers=None, timeout=25):
+        if "faireconomy.media" in url:
+            raise HttpError("ff down")
+        return _getter(url, headers, timeout)
+
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    assert "macro" in state                     # correlations still compute
+    assert state["macro"]["events"] is None     # sub-gap: events dropped only
+    assert state["macro"]["corr_nq"] is not None or state["macro"]["corr_dxy"] is not None
+    assert any("macro_events" in g for g in state["_gaps"])
+
+
+def test_defillama_failure_drops_only_stablecoins():
+    def bad(url, headers=None, timeout=25):
+        if "stablecoins.llama.fi" in url:
+            raise HttpError("llama down")
+        return _getter(url, headers, timeout)
+
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    assert "stablecoins" not in state
+    assert "macro" in state                     # unaffected
+    assert "structure" in state and "options" in state
+    assert any("stablecoins" in g for g in state["_gaps"])

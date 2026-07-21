@@ -29,6 +29,12 @@ def _getter(url, headers=None, timeout=25):
         return _load("coinbase_candles.json")
     if "get_book_summary_by_currency" in url:
         return _load("deribit_options.json")
+    if "finance.yahoo.com" in url:
+        return _load("yahoo_nq.json") if "NQ" in url else _load("yahoo_dxy.json")
+    if "faireconomy.media" in url:
+        return _load("forexfactory_calendar.json")
+    if "stablecoins.llama.fi" in url:
+        return _load("defillama_stablecoins.json")
     raise AssertionError(url)
 
 

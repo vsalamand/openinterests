@@ -3,10 +3,11 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from openinterests.data.http import get_json, post_json, HttpError
-from openinterests.data.adapters import binance, coinbase, hyperliquid, deribit
+from openinterests.data.adapters import binance, coinbase, hyperliquid, deribit, yahoo, forexfactory, defillama
 from openinterests.data.compute.structure import build_structure
 from openinterests.data.compute.flow import build_perps, build_spot
 from openinterests.data.compute.options import build_options
+from openinterests.data.compute.context import build_macro, build_stablecoins
 from openinterests.data.levels import build_levels, build_derived, build_referentiels
 
 _DAY = 86400
@@ -36,6 +37,10 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json) -> dict:
     funding = safe("funding", lambda: binance.fetch_funding(now_ts - 3 * _DAY, now_ts, getter=getter))
     hl = safe("hyperliquid", lambda: hyperliquid.fetch_perp_ctx(poster=poster))
     chain = safe("options", lambda: deribit.fetch_option_chain(getter=getter))
+    nq = safe("macro_nq", lambda: yahoo.fetch_closes("NQ=F", getter=getter))
+    dxy = safe("macro_dxy", lambda: yahoo.fetch_closes("DX-Y.NYB", getter=getter))
+    ff = safe("macro_events", lambda: forexfactory.fetch_calendar(getter=getter))
+    stbl = safe("stablecoins", lambda: defillama.fetch_stablecoin_history(getter=getter))
 
     spot = float(c4h[-1]["c"]) if c4h else (float(c1h[-1]["c"]) if c1h else None)
 
@@ -72,6 +77,17 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json) -> dict:
         opt = safe("options_compute", lambda: build_options(chain, spot, now_ts))
         if opt:
             state["options"] = opt
+
+    if c1d and (nq or dxy):
+        btc_closes = [float(c["c"]) for c in c1d]
+        macro = safe("macro_compute", lambda: build_macro(btc_closes, nq or [], dxy or [], ff or [], now_ts))
+        if macro:
+            state["macro"] = macro
+
+    if stbl:
+        stab = safe("stablecoins_compute", lambda: build_stablecoins(stbl))
+        if stab:
+            state["stablecoins"] = stab
 
     if gaps:
         state["_gaps"] = gaps
