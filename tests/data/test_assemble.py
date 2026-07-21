@@ -137,3 +137,31 @@ def test_deribit_failure_drops_only_options():
     assert "options" not in state
     assert "structure" in state and "perps" in state and "spot" in state
     assert any("options" in g for g in state["_gaps"])
+
+
+def test_options_compute_failure_drops_only_options():
+    def bad(url, headers=None, timeout=25):
+        if "get_book_summary_by_currency" in url:
+            # Return a chain with ONE instrument carrying an invalid month code
+            # that matches regex BTC-(\d+[A-Z]{3}\d+)-(\d+)-([CP])$ but fails
+            # parse_expiry with KeyError on MONTHS["XYZ"]
+            return {
+                "result": [
+                    {
+                        "instrument_name": "BTC-17XYZ26-65000-C",
+                        "mark_iv": 40,
+                        "underlying_price": 66000,
+                        "open_interest": 5,
+                    }
+                ]
+            }
+        return _getter(url, headers, timeout)
+
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    # assemble_state should NOT raise; compute failure is caught
+    assert "options" not in state  # options block is omitted on compute failure
+    # Other blocks should be intact
+    assert "structure" in state
+    assert "perps" in state
+    # A gap mentioning options_compute should be recorded
+    assert any("options_compute" in g for g in state.get("_gaps", []))

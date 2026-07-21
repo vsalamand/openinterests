@@ -69,7 +69,9 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json) -> dict:
         state["referentiels"] = build_referentiels(state.get("perps", {}), state.get("spot", {}))
 
     if chain and chain.get("options") and spot is not None:
-        state["options"] = build_options(chain, spot, now_ts)
+        opt = safe("options_compute", lambda: build_options(chain, spot, now_ts))
+        if opt:
+            state["options"] = opt
 
     if gaps:
         state["_gaps"] = gaps
