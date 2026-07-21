@@ -72,3 +72,27 @@ def test_fetch_funding_maps_rate():
     raw = _fix("binance_funding.json")
     out = binance.fetch_funding(0, 1, getter=_getter_for("binance_funding.json"))
     assert out[0]["fr"] == float(raw[0]["fundingRate"])
+
+
+def test_fetch_funding_builds_correct_url():
+    seen = {}
+
+    def g(url, headers=None, timeout=25):
+        seen["url"] = url
+        return []
+
+    binance.fetch_funding(1000, 2000, getter=g)
+    assert "https://fapi.binance.com/fapi/v1/fundingRate?" in seen["url"]
+    assert "klines" not in seen["url"]
+
+
+def test_fetch_oi_builds_correct_url():
+    seen = {}
+
+    def g(url, headers=None, timeout=25):
+        seen["url"] = url
+        return []
+
+    binance.fetch_oi("1d", 1000, 2000, getter=g)
+    assert "https://fapi.binance.com/futures/data/openInterestHist?" in seen["url"]
+    assert "klines" not in seen["url"]
