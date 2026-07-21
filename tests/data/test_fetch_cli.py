@@ -27,6 +27,8 @@ def _getter(url, headers=None, timeout=25):
             return _load("binance_klines_1h.json")
     if "/candles" in url:
         return _load("coinbase_candles.json")
+    if "get_book_summary_by_currency" in url:
+        return _load("deribit_options.json")
     raise AssertionError(url)
 
 

@@ -29,6 +29,8 @@ def _getter(url, headers=None, timeout=25):
             return _load("binance_klines_1h.json")
     if "/candles" in url:                     # coinbase premium
         return _load("coinbase_candles.json")
+    if "get_book_summary_by_currency" in url:
+        return _load("deribit_options.json")
     raise AssertionError(url)
 
 
@@ -112,3 +114,26 @@ def test_futures_1h_failure_keeps_spot_via_spot_klines():
     assert state["spot"]["cvd_24h_btc"] is not None
     assert "structure" not in state             # structure needs futures c1h, correctly absent
     assert any("candles_1h" in g for g in state["_gaps"])
+
+
+def test_options_block_present_with_deribit_fixture():
+    state = assemble_state(now_ts=NOW, getter=_getter, poster=_poster)
+    assert "options" in state, state.get("_gaps")
+    o = state["options"]
+    assert "max_pain" in o and "flip_display" in o
+    assert set(o) == {
+        "max_pain", "flip_usd", "flip_display", "gex_musd_1pct", "oi_front_btc",
+        "iv_front_pct", "iv_30d_pct", "breakeven_1d_pct", "skew_7d_pts", "skew_30d_pts",
+    }
+
+
+def test_deribit_failure_drops_only_options():
+    def bad(url, headers=None, timeout=25):
+        if "get_book_summary_by_currency" in url:
+            raise HttpError("deribit down")
+        return _getter(url, headers, timeout)
+
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    assert "options" not in state
+    assert "structure" in state and "perps" in state and "spot" in state
+    assert any("options" in g for g in state["_gaps"])

@@ -3,9 +3,10 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from openinterests.data.http import get_json, post_json, HttpError
-from openinterests.data.adapters import binance, coinbase, hyperliquid
+from openinterests.data.adapters import binance, coinbase, hyperliquid, deribit
 from openinterests.data.compute.structure import build_structure
 from openinterests.data.compute.flow import build_perps, build_spot
+from openinterests.data.compute.options import build_options
 from openinterests.data.levels import build_levels, build_derived, build_referentiels
 
 _DAY = 86400
@@ -34,6 +35,7 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json) -> dict:
     oi = safe("oi", lambda: binance.fetch_oi("1d", now_ts - 8 * _DAY, now_ts, getter=getter))
     funding = safe("funding", lambda: binance.fetch_funding(now_ts - 3 * _DAY, now_ts, getter=getter))
     hl = safe("hyperliquid", lambda: hyperliquid.fetch_perp_ctx(poster=poster))
+    chain = safe("options", lambda: deribit.fetch_option_chain(getter=getter))
 
     spot = float(c4h[-1]["c"]) if c4h else (float(c1h[-1]["c"]) if c1h else None)
 
@@ -65,6 +67,9 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json) -> dict:
 
     if "perps" in state or "spot" in state:
         state["referentiels"] = build_referentiels(state.get("perps", {}), state.get("spot", {}))
+
+    if chain and chain.get("options") and spot is not None:
+        state["options"] = build_options(chain, spot, now_ts)
 
     if gaps:
         state["_gaps"] = gaps
