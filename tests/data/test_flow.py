@@ -26,3 +26,19 @@ def test_build_spot_zero_spot_is_safe():
     out = build_spot([{"c": 0, "vb": 1, "vs": 1}], spot=0, coinbase_candles_24h=[{"c": 63954}])
     assert out.get("cvd_24h_btc") is None
     assert "coinbase_premium_pct" not in out  # guarded, not computed
+
+
+def test_build_perps_cohort_7d_is_multiday_build():
+    # OI rising across the window: base 6.0e9 -> now 6.8e9; spot 64000
+    oi = [{"t": i, "c": c} for i, c in enumerate([6.0e9, 6.1e9, 6.2e9, 6.3e9, 6.4e9, 6.5e9, 6.7e9, 6.8e9])]
+    p = build_perps([{"vb": 100, "vs": 100, "c": 64000}], oi, [{"fr": 0.0001, "lb": 0, "ls": 0}], 64000)
+    # net build = (6.8e9 - 6.0e9)/64000 = 12500
+    assert p["cohort_7d"]["btc"] == 12500
+    # oi_d24h_pct stays the 1-day delta (6.8 vs 6.7)
+    assert p["oi_d24h_pct"] == round((6.8e9 - 6.7e9) / 6.7e9 * 100, 2)
+
+
+def test_build_perps_cohort_7d_clamps_on_net_decline():
+    oi = [{"t": i, "c": c} for i, c in enumerate([6.8e9, 6.5e9])]
+    p = build_perps([{"vb": 1, "vs": 1, "c": 64000}], oi, [{"fr": 0.0, "lb": 0, "ls": 0}], 64000)
+    assert p["cohort_7d"]["btc"] == 0

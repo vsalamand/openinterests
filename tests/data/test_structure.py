@@ -32,4 +32,4 @@ def test_build_structure_shape():
     assert s["day_low"] == 63843 and s["day_high"] == 64750  # latest day
     assert s["last_4h_closes"] == [64000, 64001, 64002]
     assert set(s["vp_week"]) == {"poc", "val", "vah"}
-    assert set(s["ema_1d"]) == {"20", "50", "200"} or "20" in s["ema_1d"]
+    assert set(s["ema_1d"]) == {"20", "50", "200"}

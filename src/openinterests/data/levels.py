@@ -20,13 +20,15 @@ def build_derived(structure: dict, levels: dict) -> dict:
     bull = levels["bull_trigger_usd"]
     bear = levels["bear_trigger_usd"]
     day_low = structure.get("day_low")
+    up_pct = round((bull - spot) / spot * 100, 1) if spot else None
+    dn_pct = round((spot - bear) / spot * 100, 1) if spot else None
     return {
-        "dist_up_pct": round((bull - spot) / spot * 100, 1),
+        "dist_up_pct": up_pct,
         "dist_up_usd": round(bull - spot),
-        "dist_dn_pct": round((spot - bear) / spot * 100, 1),
+        "dist_dn_pct": dn_pct,
         "dist_dn_usd": round(spot - bear),
         "dip_to_trigger_usd": round(day_low - bear) if day_low is not None else None,
-        "breakeven_display_pct": round((bull - spot) / spot * 100, 1),
+        "breakeven_display_pct": up_pct,
         "rounding_rule": ROUNDING_RULE,
     }
 

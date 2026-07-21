@@ -35,5 +35,7 @@ def test_honest_gap_when_a_source_fails():
     # stats fails -> perps liq/funding gap recorded, no crash, other blocks present
     st = assemble_state(now_ts=1721043200, getter=_dispatch(MAP, fail=("/stats?",)))
     assert "structure" in st
+    assert "spot" in st and "levels" in st   # independent blocks survive the stats failure
+    assert "perps" not in st                  # only the stats-dependent block is dropped
     assert st.get("_gaps"), "a failing source must record a gap"
     assert any("stats" in g or "perps" in g for g in st["_gaps"])

@@ -55,7 +55,9 @@ def _cmd_render(args, input_fn) -> int:
 
 
 def _cmd_fetch(args, getter) -> int:
-    import json
+    if args.asset.upper() != "BTC":
+        print(f"unsupported asset {args.asset!r}: only BTC is available in this MVP")
+        return 2
     now_ts = args.now if args.now is not None else int(time.time())
     state = assemble_state(symbol="btc/usd", now_ts=now_ts, getter=getter)
     Path(args.out).write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
