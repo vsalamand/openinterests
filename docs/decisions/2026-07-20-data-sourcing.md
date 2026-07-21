@@ -1,8 +1,33 @@
 # Decision Record — Market-Data Sourcing Strategy (MMT hybrid)
 
 **Date:** 2026-07-20
-**Status:** Recommended — *build deferred* until the copywriter spike proves read quality (see Sequencing).
+**Status:** ⚠️ **SUPERSEDED 2026-07-21** — reverted to free direct sources; MMT dropped. See the amendment below.
 **Scope:** How the future data-adapter layer (`sources → state.json`) fetches market data. Not part of the read-schema spike, which consumes a fixture `state.json`.
+
+---
+
+## Amendment (2026-07-21) — reverted to free direct sources
+
+The MMT hybrid was built (MMT-spine plan, subagent-driven, reviewed, green) as PR #2 but
+**never merged**. On going to run the live check, two things surfaced:
+
+1. **The Market Data REST API is a paid subscription** Vincent does not want to commit to
+   before the product is in real use. The key he holds is the `m5_mcp_` **full-control
+   workspace/MCP token** — a *different* surface that 401s against the `/api/v1` Market Data
+   REST API (and is wrong on least-privilege grounds). That token has been **revoked**.
+2. MMT's two exclusive wins — 20-exchange aggregation and *observed* liquidations — **are not
+   needed for the read**: Binance is the dominant venue, and no read surfaces a liquidation
+   atom.
+
+**New decision: drop MMT entirely; fetch from the free, keyless public sources** the BTCEdge
+prototype already proved (Binance spot+futures for candles/OI/funding, Coinbase for the
+premium; Deribit/Yahoo/DefiLlama for the deferred options/macro/stablecoin blocks). The data
+layer's fetch seam makes this a fetch-module swap — all compute/rules/assembler/conformance/CLI
+is reused unchanged. Observed liquidations are omitted (no free source, no read uses them).
+MMT stays on the shelf; revisit **only if** real usage justifies the paid aggregation +
+observed-liquidations upgrade. See **[free-source data-adapter design](../superpowers/specs/2026-07-21-free-sources-data-adapter.md)**.
+
+*Everything below is the original 2026-07-20 MMT recommendation, retained for history.*
 
 ---
 
