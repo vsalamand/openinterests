@@ -22,6 +22,10 @@ CB = "https://api.exchange.coinbase.com"
 HL = "https://api.hyperliquid.xyz/info"
 DERIBIT = "https://www.deribit.com/api/v2/public/get_book_summary_by_currency"
 UA = {"User-Agent": "openinterests/0.1"}
+YAHOO = "https://query1.finance.yahoo.com/v8/finance/chart"
+FF_CAL = "https://nfs.faireconomy.media/ff_calendar_thisweek.json"
+LLAMA_STBL = "https://stablecoins.llama.fi/stablecoincharts/all"
+BROWSER_UA = {"User-Agent": "Mozilla/5.0"}
 
 MONTHS = {m: i + 1 for i, m in enumerate(
     ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"])}
@@ -90,6 +94,17 @@ def main():
            _get(f"{CB}/products/BTC-USD/candles?granularity=3600", headers=UA))
     _write("hyperliquid_ctx.json",
            _post(HL, {"type": "metaAndAssetCtxs"}))
+
+    _write("yahoo_nq.json",
+           _get(f"{YAHOO}/NQ%3DF?range=3mo&interval=1d", headers=BROWSER_UA))
+    _write("yahoo_dxy.json",
+           _get(f"{YAHOO}/DX-Y.NYB?range=3mo&interval=1d", headers=BROWSER_UA))
+    _write("forexfactory_calendar.json",
+           _get(FF_CAL, headers=BROWSER_UA))
+    stbl_hist = _get(LLAMA_STBL)
+    _write("defillama_stablecoins.json", stbl_hist[-40:])
+    print(f"  stablecoins: kept last 40 of {len(stbl_hist)} rows; "
+          f"latest peggedUSD ~ {stbl_hist[-1]['totalCirculating'].get('peggedUSD')}")
 
     deribit_full = _get(f"{DERIBIT}?currency=BTC&kind=option")
     trimmed = _trim_deribit(deribit_full, datetime.now(timezone.utc))
