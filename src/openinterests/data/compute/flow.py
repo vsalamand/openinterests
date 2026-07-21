@@ -29,8 +29,11 @@ def build_perps(candles_4h: list, oi_1d: list, funding: list, spot: float, *, hl
 
 
 def build_spot(candles_1h_24h: list, spot: float, coinbase_candles_24h=None) -> dict:
+    # vb/vs are base-asset (BTC) taker volumes from Binance klines, so the net is already a
+    # BTC figure: cumulative volume delta in BTC, no price division. (spot is still needed
+    # for the coinbase premium below.)
     net = sum(float(c.get("vb", 0)) - float(c.get("vs", 0)) for c in candles_1h_24h)
-    out = {"cvd_24h_btc": round(net / spot, 1) if spot else None}
+    out = {"cvd_24h_btc": round(net, 1)}
     if coinbase_candles_24h and spot:
         cb = float(coinbase_candles_24h[-1]["c"])
         out["coinbase_premium_pct"] = round((cb / spot - 1) * 100, 3)

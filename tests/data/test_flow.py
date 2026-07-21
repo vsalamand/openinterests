@@ -39,11 +39,11 @@ def test_build_perps_adds_hl_cross_venue_fields():
 def test_build_spot_cvd_sign_and_premium():
     c1h = [{"c": 100, "vb": 100, "vs": 50}, {"c": 100, "vb": 80, "vs": 30}]  # net = +100
     s = build_spot(c1h, spot=100, coinbase_candles_24h=[{"c": 101}])
-    assert s["cvd_24h_btc"] == round(100 / 100, 1)          # +1.0, positive sign
+    assert s["cvd_24h_btc"] == round(100, 1)                # +100.0, positive sign, no /spot
     assert s["coinbase_premium_pct"] == round((101 / 100 - 1) * 100, 3)      # 1.0
 
 
 def test_build_spot_zero_spot_is_safe():
-    out = build_spot([{"c": 0, "vb": 1, "vs": 1}], spot=0, coinbase_candles_24h=[{"c": 101}])
-    assert out.get("cvd_24h_btc") is None
+    out = build_spot([{"c": 0, "vb": 3, "vs": 1}], spot=0, coinbase_candles_24h=[{"c": 101}])
+    assert out["cvd_24h_btc"] == 2.0                        # net = 2, no division by spot
     assert "coinbase_premium_pct" not in out                # guarded, not computed
