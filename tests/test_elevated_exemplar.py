@@ -2,6 +2,7 @@ import json
 import subprocess
 import sys
 import tempfile
+from collections import Counter
 from pathlib import Path
 
 from openinterests.read import load_read
@@ -29,7 +30,15 @@ def _atom_multiset(read):
 def test_elevated_preserves_atoms_and_passes_gates():
     original = load_read(FIX / "2026-07-16-1228Z-read.json")
     elevated = load_read(EXEMPLAR)
-    assert _atom_multiset(elevated) == _atom_multiset(original), "atoms must be identical"
+    # was: assert _atom_multiset(elevated) == _atom_multiset(original), "atoms must be identical"
+    # elevation preserves every original atom; the exemplar may ALSO carry new cross-venue atoms
+    # (perps.funding_8h_pct_hl, perps.oi_btc_total) the v0.4 snapshot predates.
+    # Counter's rich comparisons (<=) require Python 3.10+; this repo targets >=3.9 (pyproject.toml),
+    # so the multiset-subset check is expressed via Counter subtraction (equivalent semantics: if
+    # `original - elevated` is empty, every original atom's count is covered by elevated).
+    assert not (Counter(_atom_multiset(original)) - Counter(_atom_multiset(elevated))), (
+        "elevation must preserve every original v0.4 atom (subset), new atoms allowed"
+    )
     assert validate_read(elevated, STATE) == []
     brief = render_long_form(elevated)
     with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as f:

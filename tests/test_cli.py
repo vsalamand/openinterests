@@ -16,7 +16,7 @@ def test_render_no_rate_writes_brief_and_passes(tmp_path):
     assert rc == 0
     text = out.read_text(encoding="utf-8")
     assert text.startswith("# Edge Brief ·")
-    assert "Lexicon v0.4" in text
+    assert "Lexicon v0.5" in text
 
 
 def test_lint_failure_deletes_out_file(tmp_path, capsys):

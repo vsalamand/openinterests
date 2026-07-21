@@ -17,6 +17,10 @@ RECIPE = (
     "+ spot_ref (Atom) + a prose_chain (the causal chain in plain words) + an inline guardrail "
     "(the italic caveat, e.g. evaluated on the candle close / a magnet is not a target).\n"
     "- visuals: keep the same specs as the exemplar unless the facts file lacks them.\n"
+    "If — and only if — the facts file carries cross-venue funding/OI (perps.funding_8h_pct_hl, "
+    "perps.oi_btc_total), note the CeFi/DeFi funding split and the aggregate OI in the positioning "
+    "paragraph, descriptively (where leverage sits — never a convergence call). If those fields are "
+    "absent, omit the cross-venue read entirely.\n"
     "Story-first: price is the least informative number; lead with what changed and who is positioned."
 )
 
