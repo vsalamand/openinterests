@@ -22,7 +22,7 @@ def build_perps(candles_4h: list, oi_1d: list, stats_8h: list, spot: float) -> d
 def build_spot(candles_1h_24h: list, spot: float, coinbase_candles_24h=None) -> dict:
     net_usd = sum(float(c.get("vb", 0)) - float(c.get("vs", 0)) for c in candles_1h_24h)
     out = {"cvd_24h_btc": round(net_usd / spot, 1) if spot else None}
-    if coinbase_candles_24h:
+    if coinbase_candles_24h and spot:
         cb = float(coinbase_candles_24h[-1]["c"])
         out["coinbase_premium_pct"] = round((cb / spot - 1) * 100, 3)
     return out

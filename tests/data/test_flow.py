@@ -20,3 +20,9 @@ def test_build_spot_cvd_and_premium():
     s = build_spot(c1h, spot=64000, coinbase_candles_24h=[{"c": 63954}])
     assert s["cvd_24h_btc"] == round((sum(c["vb"] - c["vs"] for c in c1h)) / 64000, 1)
     assert round(s["coinbase_premium_pct"], 3) == round((63954 / 64000 - 1) * 100, 3)
+
+
+def test_build_spot_zero_spot_is_safe():
+    out = build_spot([{"c": 0, "vb": 1, "vs": 1}], spot=0, coinbase_candles_24h=[{"c": 63954}])
+    assert out.get("cvd_24h_btc") is None
+    assert "coinbase_premium_pct" not in out  # guarded, not computed
