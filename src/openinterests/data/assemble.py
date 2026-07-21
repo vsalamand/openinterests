@@ -1,0 +1,66 @@
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+from openinterests.data.http import get_json, post_json, HttpError
+from openinterests.data.adapters import binance, coinbase, hyperliquid
+from openinterests.data.compute.structure import build_structure
+from openinterests.data.compute.flow import build_perps, build_spot
+from openinterests.data.levels import build_levels, build_derived, build_referentiels
+
+_DAY = 86400
+
+
+def _iso(now_ts: int) -> str:
+    return datetime.fromtimestamp(now_ts, tz=timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
+
+
+def assemble_state(*, now_ts: int, getter=get_json, poster=post_json) -> dict:
+    gaps: list = []
+    state: dict = {"ts": _iso(now_ts)}
+
+    def safe(label, fn):
+        try:
+            return fn()
+        except HttpError as e:
+            gaps.append(f"{label}: {e}")
+            return None
+
+    c1d = safe("candles_1d", lambda: binance.fetch_candles("1d", now_ts - 210 * _DAY, now_ts, getter=getter))
+    c4h = safe("candles_4h", lambda: binance.fetch_candles("4h", now_ts - 3 * _DAY, now_ts, getter=getter))
+    c1h = safe("candles_1h", lambda: binance.fetch_candles("1h", now_ts - 7 * _DAY, now_ts, getter=getter))
+    c1h_spot = safe("candles_spot_1h",
+                    lambda: binance.fetch_candles("1h", now_ts - _DAY, now_ts, market="spot", getter=getter))
+    oi = safe("oi", lambda: binance.fetch_oi("1d", now_ts - 8 * _DAY, now_ts, getter=getter))
+    funding = safe("funding", lambda: binance.fetch_funding(now_ts - 3 * _DAY, now_ts, getter=getter))
+    hl = safe("hyperliquid", lambda: hyperliquid.fetch_perp_ctx(poster=poster))
+
+    spot = float(c4h[-1]["c"]) if c4h else (float(c1h[-1]["c"]) if c1h else None)
+
+    if c1d and c4h and c1h and spot is not None:
+        state["structure"] = build_structure(spot, c1d, c4h, c1h)
+    else:
+        gaps.append("structure: insufficient candle data")
+
+    if c4h and oi and funding and spot is not None:
+        state["perps"] = build_perps(c4h, oi, funding, spot, hl=hl)
+    else:
+        gaps.append("perps: missing oi/funding/candles")
+
+    if c1h and spot is not None:
+        # spot-block CVD prefers Binance spot-market klines; falls back to futures 1h only
+        # if the spot fetch failed (the gap is already recorded by safe()). The `spot` price
+        # for the ratio still comes from the last futures close (unchanged).
+        sp = c1h_spot or [c for c in c1h if c["t"] >= now_ts - _DAY] or c1h[-24:]
+        cb = safe("coinbase", lambda: coinbase.fetch_candles(getter=getter))
+        state["spot"] = build_spot(sp, spot, coinbase_candles_24h=cb)
+
+    if "structure" in state:
+        lv = build_levels(state["structure"])
+        state["levels"] = lv
+        state["derived"] = build_derived(state["structure"], lv)
+        state["referentiels"] = build_referentiels(state.get("perps", {}), state.get("spot", {}))
+
+    if gaps:
+        state["_gaps"] = gaps
+    return state
