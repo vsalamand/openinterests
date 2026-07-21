@@ -26,7 +26,7 @@ def test_fetch_candles_returns_points_and_hits_right_endpoint():
     pts = mmt.fetch_candles("btc/usd", "4h", 1721000000, 1721043200, getter=getter)
     assert len(pts) == 3
     assert pts[-1]["c"] == 64121
-    assert "/candles?" in seen["url"] and "tf=4h" in seen["url"] and "symbol=btc%2Fusd" in seen["url"]
+    assert "/candles?" in seen["url"] and "tf=4h" in seen["url"] and "symbol=btc/usd" in seen["url"]
     assert seen["hdr"]["X-API-Key"] == "test-key"  # from MMT_API_KEY (see conftest below)
 
 

@@ -16,7 +16,8 @@ def _headers() -> dict:
 def _fetch(path: str, symbol: str, tf: str, from_ts: int, to_ts: int,
            exchange: str, getter) -> list:
     q = urllib.parse.urlencode(
-        {"exchange": exchange, "symbol": symbol, "tf": tf, "from": from_ts, "to": to_ts}
+        {"exchange": exchange, "symbol": symbol, "tf": tf, "from": from_ts, "to": to_ts},
+        safe="/"
     )
     url = f"{MMT_BASE}/{path}?{q}"
     payload = getter(url, headers=_headers())
