@@ -119,7 +119,8 @@ def test_generate_effort_threaded_into_output_config(tmp_path):
     assert client.messages.calls[0]["output_config"] == {"effort": "low"}
 
 
-def test_generate_no_effort_flag_omits_output_config(tmp_path):
+def test_generate_default_effort_is_medium(tmp_path):
+    # --effort defaults to medium (the cost/quality sweet spot: 5/5/4 PASS at ~40% less than high).
     client = _FakeClient([_golden_model()])
     out = tmp_path / "brief.md"
     rc = main(
@@ -128,7 +129,7 @@ def test_generate_no_effort_flag_omits_output_config(tmp_path):
         client=client,
     )
     assert rc == 0
-    assert "output_config" not in client.messages.calls[0]
+    assert client.messages.calls[0].get("output_config") == {"effort": "medium"}
 
 
 def test_generate_judge_stays_on_opus_even_with_sonnet_model(tmp_path, capsys):
