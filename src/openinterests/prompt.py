@@ -13,6 +13,12 @@ RECIPE = (
     "- verdict: one paragraph — who holds the edge + the evidence + the invalidation level.\n"
     "- story: exactly two paragraphs. Paragraph 1 leads with the NEW event of the session. "
     "Paragraph 2 lays out the map (the levels below and above and what sits at each).\n"
+    "- bias_check: at least 2 counter-arguments to your own verdict — the strongest cases the "
+    "other way, stated descriptively (what in the facts could flip the edge). Each is a Block "
+    "(prose + atoms); every number traces, exactly like the story. Never a prediction; a genuine "
+    "self-challenge.\n"
+    "- meta.dominant_block: one line — which lens/block holds the read today and why. "
+    "meta.promotion_check: one line — what data would promote a different block tomorrow.\n"
     "- levels: at least one 'up' and one 'down'. Each = trigger (Atom) + distance_pct (Atom) "
     "+ spot_ref (Atom) + a prose_chain (the causal chain in plain words) + an inline guardrail "
     "(the italic caveat, e.g. evaluated on the candle close / a magnet is not a target).\n"
@@ -36,7 +42,7 @@ RECIPE = (
 
 SCHEMA_GUIDE = (
     "OUTPUT SCHEMA (emit exactly this structure):\n"
-    "Read{ meta, bias, validity, verdict:Block, story:[Block], levels:[Level], visuals:[VisualSpec] }\n"
+    "Read{ meta, bias, validity, verdict:Block, bias_check:[Block], story:[Block], levels:[Level], visuals:[VisualSpec] }\n"
     "Atom{ value:number, display:string (as written in prose, e.g. '64,100' or '-1.1k'), "
     "pointer:string (a dotted path into the facts file, e.g. 'structure.vp_week.poc') }\n"
     "Block{ prose:string, atoms:[Atom] }\n"

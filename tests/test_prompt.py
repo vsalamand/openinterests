@@ -29,3 +29,14 @@ def test_repair_message_lists_violations():
     m = build_repair_message(["[provenance] bad", "[reconcile] worse"])
     assert "[provenance] bad" in m and "[reconcile] worse" in m
     assert "keep everything else" in m.lower()
+
+
+def test_recipe_teaches_bias_check_and_frame_reasoning():
+    assert "bias_check" in RECIPE
+    assert "at least 2 counter-arguments" in RECIPE
+    assert "meta.dominant_block" in RECIPE
+    assert "meta.promotion_check" in RECIPE
+
+
+def test_schema_guide_lists_bias_check_block():
+    assert "bias_check:[Block]" in SCHEMA_GUIDE
