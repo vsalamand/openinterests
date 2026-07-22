@@ -29,8 +29,10 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json) -> dict:
             return None
 
     c1d = safe("candles_1d", lambda: binance.fetch_candles("1d", now_ts - 210 * _DAY, now_ts, getter=getter))
-    c4h = safe("candles_4h", lambda: binance.fetch_candles("4h", now_ts - 3 * _DAY, now_ts, getter=getter))
-    c1h = safe("candles_1h", lambda: binance.fetch_candles("1h", now_ts - 7 * _DAY, now_ts, getter=getter))
+    c4h = safe("candles_4h", lambda: binance.fetch_candles("4h", now_ts - 47 * _DAY, now_ts, getter=getter))
+    c1h = safe("candles_1h", lambda: binance.fetch_candles("1h", now_ts - 31 * _DAY, now_ts, getter=getter))
+    c1w = safe("candles_1w", lambda: binance.fetch_candles("1w", now_ts - 3 * 7 * _DAY, now_ts, getter=getter))
+    c1M = safe("candles_1M", lambda: binance.fetch_candles("1M", now_ts - 3 * 31 * _DAY, now_ts, getter=getter))
     c1h_spot = safe("candles_spot_1h",
                     lambda: binance.fetch_candles("1h", now_ts - _DAY, now_ts, market="spot", getter=getter))
     oi = safe("oi", lambda: binance.fetch_oi("1d", now_ts - 8 * _DAY, now_ts, getter=getter))
@@ -45,7 +47,7 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json) -> dict:
     spot = float(c4h[-1]["c"]) if c4h else (float(c1h[-1]["c"]) if c1h else None)
 
     if c1d and c4h and c1h and spot is not None:
-        state["structure"] = build_structure(spot, c1d, c4h, c1h)
+        state["structure"] = build_structure(spot, c1d, c4h, c1h, c1w, c1M, now_ts)
     else:
         gaps.append("structure: insufficient candle data")
 

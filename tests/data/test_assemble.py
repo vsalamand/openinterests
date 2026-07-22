@@ -27,6 +27,10 @@ def _getter(url, headers=None, timeout=25):
             return _load("binance_klines_4h.json")
         if "interval=1h" in url:
             return _load("binance_klines_1h.json")
+        if "interval=1w" in url:
+            return _load("binance_klines_1w.json")
+        if "interval=1M" in url:
+            return _load("binance_klines_1M.json")
     if "/candles" in url:                     # coinbase premium
         return _load("coinbase_candles.json")
     if "get_book_summary_by_currency" in url:
@@ -219,6 +223,47 @@ def test_defillama_failure_drops_only_stablecoins():
     assert "macro" in state                     # unaffected
     assert "structure" in state and "options" in state
     assert any("stablecoins" in g for g in state["_gaps"])
+
+
+def test_structure_gains_multi_tf_fields_on_happy_path():
+    state = assemble_state(now_ts=NOW, getter=_getter, poster=_poster)
+    assert "structure" in state, state.get("_gaps")
+    s = state["structure"]
+    for f in ("pwh", "pwl", "pmh", "pml", "ema_4h", "vp_session", "vp_comp30"):
+        assert f in s
+    assert s["pwh"] is not None and s["pwl"] is not None
+    assert s["pmh"] is not None and s["pml"] is not None
+    assert set(s["ema_4h"]) == {"20", "50", "200"}
+
+
+def test_weekly_fetch_failure_omits_only_pwh_pwl():
+    def bad(url, headers=None, timeout=25):
+        if "fapi.binance.com" in url and "/klines" in url and "interval=1w" in url:
+            raise HttpError("boom")
+        return _getter(url, headers, timeout)
+
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    assert "structure" in state, state.get("_gaps")
+    s = state["structure"]
+    assert s["pwh"] is None and s["pwl"] is None
+    # the rest of structure survives untouched
+    assert s["pmh"] is not None and s["pml"] is not None
+    assert set(s["ema_4h"]) == {"20", "50", "200"}
+    assert any("candles_1w" in g for g in state["_gaps"])
+
+
+def test_monthly_fetch_failure_omits_only_pmh_pml():
+    def bad(url, headers=None, timeout=25):
+        if "fapi.binance.com" in url and "/klines" in url and "interval=1M" in url:
+            raise HttpError("boom")
+        return _getter(url, headers, timeout)
+
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    assert "structure" in state, state.get("_gaps")
+    s = state["structure"]
+    assert s["pmh"] is None and s["pml"] is None
+    assert s["pwh"] is not None and s["pwl"] is not None
+    assert any("candles_1M" in g for g in state["_gaps"])
 
 
 def test_stablecoins_malformed_payload_drops_only_stablecoins():

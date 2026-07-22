@@ -48,6 +48,10 @@ def _getter(url, headers=None, timeout=25):
             return _load("binance_klines_4h.json")
         if "interval=1h" in url:
             return _load("binance_klines_1h.json")
+        if "interval=1w" in url:
+            return _load("binance_klines_1w.json")
+        if "interval=1M" in url:
+            return _load("binance_klines_1M.json")
     if "/candles" in url:
         return _load("coinbase_candles.json")
     if "get_book_summary_by_currency" in url:

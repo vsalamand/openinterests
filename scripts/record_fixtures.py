@@ -81,9 +81,13 @@ def main():
     _write("binance_klines_1d.json",
            _get(f"{FAPI}/fapi/v1/klines?symbol=BTCUSDT&interval=1d&limit=60"))
     _write("binance_klines_4h.json",
-           _get(f"{FAPI}/fapi/v1/klines?symbol=BTCUSDT&interval=4h&limit=18"))
+           _get(f"{FAPI}/fapi/v1/klines?symbol=BTCUSDT&interval=4h&limit=282"))
     _write("binance_klines_1h.json",
-           _get(f"{FAPI}/fapi/v1/klines?symbol=BTCUSDT&interval=1h&limit=48"))
+           _get(f"{FAPI}/fapi/v1/klines?symbol=BTCUSDT&interval=1h&limit=744"))
+    _write("binance_klines_1w.json",
+           _get(f"{FAPI}/fapi/v1/klines?symbol=BTCUSDT&interval=1w&limit=10"))
+    _write("binance_klines_1M.json",
+           _get(f"{FAPI}/fapi/v1/klines?symbol=BTCUSDT&interval=1M&limit=6"))
     _write("binance_klines_1h_spot.json",
            _get(f"{SPOT}/api/v3/klines?symbol=BTCUSDT&interval=1h&limit=48"))
     _write("binance_oi_1d.json",
