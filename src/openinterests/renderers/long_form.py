@@ -30,6 +30,11 @@ def render_long_form(read: Read, state: dict | None = None) -> str:
     for block in read.story:
         out.append(block.prose)
         out.append("")
+    if read.bias_check:
+        out.append("### Bias check")
+        for block in read.bias_check:
+            out.append(block.prose)
+            out.append("")
     out.append("### The levels that matter")
     for lv in read.levels:
         out.append(_level_line(lv))
@@ -43,6 +48,10 @@ def render_long_form(read: Read, state: dict | None = None) -> str:
     if state is not None:
         out.append("")
         out.append(render_full_data(state))
+    out.append("")
+    out.append(
+        f"**Frame.** {m.dominant_block} Promotes otherwise: {m.promotion_check}"
+    )
     out.append("")
     out.append(
         f"Lexicon v{m.lexicon_version} · state: `{m.state_path}` · {m.frame_note}. "
