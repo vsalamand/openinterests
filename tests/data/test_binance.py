@@ -206,3 +206,40 @@ def test_fetch_futures_prices_builds_correct_url():
 
     binance.fetch_futures_prices(getter=g)
     assert seen["url"] == "https://fapi.binance.com/fapi/v1/ticker/price"
+
+
+def test_fetch_depth_parses_bids_and_asks():
+    raw = _fix("binance_depth.json")
+    out = binance.fetch_depth(getter=_getter_for("binance_depth.json"))
+    assert out == {"bids": raw["bids"], "asks": raw["asks"]}
+
+
+def test_fetch_depth_builds_correct_url():
+    seen = {}
+
+    def g(url, headers=None, timeout=25):
+        seen["url"] = url
+        return {"bids": [], "asks": []}
+
+    binance.fetch_depth(getter=g)
+    assert seen["url"] == "https://api.binance.com/api/v3/depth?symbol=BTCUSDT&limit=5000"
+
+
+def test_fetch_depth_samples_returns_requested_length():
+    calls = []
+
+    def g(url, headers=None, timeout=25):
+        return {"bids": [["100", "1"]], "asks": [["101", "1"]]}
+
+    out = binance.fetch_depth_samples(samples=3, getter=g, sleeper=calls.append)
+    assert len(out) == 3
+
+
+def test_fetch_depth_samples_sleeps_between_but_not_after_last():
+    calls = []
+
+    def g(url, headers=None, timeout=25):
+        return {"bids": [["100", "1"]], "asks": [["101", "1"]]}
+
+    binance.fetch_depth_samples(samples=3, interval_s=2, getter=g, sleeper=calls.append)
+    assert calls == [2, 2]

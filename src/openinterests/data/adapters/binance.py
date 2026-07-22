@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import time
+
 from openinterests.data.http import get_json
 
 FAPI = "https://fapi.binance.com/fapi/v1/klines"
 SPOT = "https://api.binance.com/api/v3/klines"
 FAPI_HOST = "https://fapi.binance.com"
+SPOT_HOST = "https://api.binance.com"
 
 
 def fetch_candles(interval, from_ts, to_ts, *, symbol="BTCUSDT", market="fapi", getter=get_json) -> list:
@@ -57,3 +60,18 @@ def fetch_long_short(period="4h", *, symbol="BTCUSDT", getter=get_json) -> dict:
 
 def fetch_futures_prices(*, getter=get_json) -> list:
     return getter(f"{FAPI_HOST}/fapi/v1/ticker/price")
+
+
+def fetch_depth(*, symbol="BTCUSDT", limit=5000, getter=get_json) -> dict:
+    d = getter(f"{SPOT_HOST}/api/v3/depth?symbol={symbol}&limit={limit}")
+    return {"bids": d["bids"], "asks": d["asks"]}
+
+
+def fetch_depth_samples(samples=5, interval_s=2, *, symbol="BTCUSDT", limit=5000,
+                        getter=get_json, sleeper=time.sleep) -> list:
+    out = []
+    for i in range(samples):
+        out.append(fetch_depth(symbol=symbol, limit=limit, getter=getter))
+        if i < samples - 1:
+            sleeper(interval_s)
+    return out
