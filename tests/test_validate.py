@@ -21,6 +21,12 @@ GOOD = {
     "validity": {"snapshot": "S.", "horizon": "H.", "spot_display": "Spot $64,146."},
     "verdict": {"prose": "Balancing on the weekly point of control at 64,100.",
                 "atoms": [{"value": 64100, "display": "64,100", "pointer": "structure.vp_week.poc"}]},
+    "bias_check": [
+        {"prose": "Bear case: funding still reads rich at 0.0044% per 8h.",
+         "atoms": [{"value": 0.0044, "display": "0.0044", "pointer": "perps.funding_8h_pct"}]},
+        {"prose": "Bull case: the dip to 63,843 held above the trigger.",
+         "atoms": [{"value": 63843, "display": "63,843", "pointer": "structure.day_low"}]},
+    ],
     "story": [
         {"prose": "Dip to 63,843 held.",
          "atoms": [{"value": 63843, "display": "63,843", "pointer": "structure.day_low"}]},
@@ -95,3 +101,25 @@ def test_undeclared_prose_number_fails_reconciliation():
 def test_golden_read_is_valid():
     read = load_read(FIX / "2026-07-16-1228Z-read.json")
     assert validate_read(read, STATE) == []
+
+
+def test_too_few_bias_check_fails_structure():
+    d = copy.deepcopy(GOOD)
+    d["bias_check"] = [d["bias_check"][0]]  # only one
+    errs = validate_structure(read_from_dict(d))
+    assert any("bias_check" in e and ">= 2" in e for e in errs)
+
+
+def test_bias_check_atom_unresolvable_fails_provenance():
+    d = copy.deepcopy(GOOD)
+    d["bias_check"][0]["atoms"][0]["pointer"] = "perps.does_not_exist"
+    errs = validate_provenance(read_from_dict(d), STATE)
+    assert any("does not resolve" in e for e in errs)
+
+
+def test_untraced_number_in_counter_argument_fails_reconciliation():
+    d = copy.deepcopy(GOOD)
+    # 0.0012 appears in prose but is not a declared atom of this block
+    d["bias_check"][0]["prose"] = "Bear case: funding 0.0044% vs 0.0012% on the venue."
+    errs = validate_reconciliation(read_from_dict(d))
+    assert any("0.0012" in e and "bias_check[0]" in e for e in errs)

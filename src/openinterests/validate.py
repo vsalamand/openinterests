@@ -13,6 +13,9 @@ def _level_atoms(level: Level) -> list:
 def _iter_atoms(read: Read):
     for a in read.verdict.atoms:
         yield a
+    for b in read.bias_check:
+        for a in b.atoms:
+            yield a
     for b in read.story:
         for a in b.atoms:
             yield a
@@ -23,6 +26,8 @@ def _iter_atoms(read: Read):
 
 def _iter_blocks(read: Read):
     yield "verdict", read.verdict.prose, read.verdict.atoms
+    for i, b in enumerate(read.bias_check):
+        yield f"bias_check[{i}]", b.prose, b.atoms
     for i, b in enumerate(read.story):
         yield f"story[{i}]", b.prose, b.atoms
     for i, l in enumerate(read.levels):
@@ -33,6 +38,8 @@ def validate_structure(read: Read) -> list:
     v = []
     if len(read.story) < 2:
         v.append(f"[structure] story has {len(read.story)} block(s), need >= 2")
+    if len(read.bias_check) < 2:
+        v.append(f"[structure] bias_check has {len(read.bias_check)} block(s), need >= 2")
     dirs = [l.direction for l in read.levels]
     if "up" not in dirs:
         v.append("[structure] no 'up' level")
