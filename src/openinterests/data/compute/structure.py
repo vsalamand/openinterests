@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from datetime import datetime, timezone
 
 
 def ema(vals: list, n: int) -> list:
@@ -47,13 +48,44 @@ def _ema_last(closes: list, n: int):
     return round(e[-1]) if e else None
 
 
+def _start_of_utc_day(now_ts: int) -> int:
+    """Epoch seconds for 00:00 UTC of the day containing `now_ts` (clock-free)."""
+    dt = datetime.fromtimestamp(now_ts, tz=timezone.utc)
+    floor = dt.replace(hour=0, minute=0, second=0, microsecond=0)
+    return int(floor.timestamp())
+
+
 def build_structure(spot: float, candles_1d: list, candles_4h: list,
-                    candles_1h_week: list) -> dict:
+                    candles_1h: list, candles_1w: list = None,
+                    candles_1M: list = None, now_ts: int = None) -> dict:
     """Assemble the `structure` block from MMT candles."""
     prior_day = candles_1d[-2] if len(candles_1d) >= 2 else candles_1d[-1]
     latest_day = candles_1d[-1]
     closes_1d = [float(c["c"]) for c in candles_1d]
-    vp = vprofile(candles_1h_week, bucket=100, va=0.70)
+    closes_4h = [float(c["c"]) for c in candles_4h]
+    # vp_week keeps its original semantics (the trailing 7d/168h of hourly candles)
+    # even though candles_1h is now a longer (~31d) window feeding vp_comp30 too.
+    vp = vprofile(candles_1h[-168:], bucket=100, va=0.70)
+
+    pwh = pwl = None
+    if candles_1w and len(candles_1w) >= 2:
+        prior_week = candles_1w[-2]
+        pwh, pwl = float(prior_week["h"]), float(prior_week["l"])
+
+    pmh = pml = None
+    if candles_1M and len(candles_1M) >= 2:
+        prior_month = candles_1M[-2]
+        pmh, pml = float(prior_month["h"]), float(prior_month["l"])
+
+    vp_session = None
+    if now_ts is not None and candles_1h:
+        day_start = _start_of_utc_day(now_ts)
+        today = [c for c in candles_1h if c["t"] >= day_start]
+        if today:
+            vp_session = vprofile(today, bucket=100, va=0.70)
+
+    vp_comp30 = vprofile(candles_1h, bucket=100, va=0.70) if candles_1h else None
+
     return {
         "spot_usd": spot,
         "pdh": float(prior_day["h"]),
@@ -65,4 +97,13 @@ def build_structure(spot: float, candles_1d: list, candles_4h: list,
         "ema_1d": {"20": _ema_last(closes_1d, 20),
                    "50": _ema_last(closes_1d, 50),
                    "200": _ema_last(closes_1d, 200)},
+        "pwh": pwh,
+        "pwl": pwl,
+        "pmh": pmh,
+        "pml": pml,
+        "ema_4h": {"20": _ema_last(closes_4h, 20),
+                   "50": _ema_last(closes_4h, 50),
+                   "200": _ema_last(closes_4h, 200)},
+        "vp_session": vp_session,
+        "vp_comp30": vp_comp30,
     }
