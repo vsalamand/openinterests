@@ -76,12 +76,29 @@ def format_pointer_index(index: dict) -> str:
     return "\n".join(f"{path} = {value}" for path, value in index.items())
 
 
+WORD_RULES = (
+    "WORD RULES (HARD — the output lint mechanically rejects these, so never emit them):\n"
+    "1. Never write a bare 'close', 'closes', or 'closed'. The word 'close' must ALWAYS be "
+    "immediately preceded by 'candle' — write 'a 4-hour candle close above 66,000', "
+    "'the candle closes above', 'the daily candle close'. For nearness, use 'near', "
+    "'approaching', or a distance — never 'close to'. This is the single most common failure; "
+    "scan every sentence for it before finishing.\n"
+    "2. No predictive words anywhere: never 'will break', 'going to', 'should', 'probably', "
+    "'expect', 'likely', 'target'. State what IS, descriptively.\n"
+    "3. No first person: never 'I lean', 'my bias', 'I'm leaning', 'favor longs/shorts'.\n"
+    "4. Never the words 'tradeable' or 'initiative' (unless 'initiative' is inside an explicit "
+    "auction-market framing in the same sentence).\n"
+    "5. Only lexicon vocabulary; no out-of-lexicon uppercase acronyms in the body (define GEX once).\n"
+)
+
+
 def build_system_prompt(lexicon: str, rubric: str,
                         exemplar_state_json: str, exemplar_read_json: str) -> list:
     parts = [
         ROLE,
         "\n\n" + RECIPE,
         "\n\n" + SCHEMA_GUIDE,
+        "\n\n" + WORD_RULES,
         "\n\nLEXICON (the only permitted domain vocabulary):\n" + lexicon,
         "\n\nVOICE RUBRIC (emulate the sentence-craft only; vocabulary stays from the lexicon):\n" + rubric,
         "\n\nGOLD-STANDARD EXAMPLE — this facts file:\n" + exemplar_state_json
@@ -107,5 +124,8 @@ def build_repair_message(violations: list) -> str:
     return (
         "The read failed these checks:\n" + lines + "\n\n"
         "Revise the read to fix every one of them; keep everything else. "
+        "Fix the EXACT word or number the check names — do not paraphrase around it or "
+        "reintroduce the same pattern elsewhere. In particular, any flagged 'close' must "
+        "become 'candle close' (e.g. '4-hour candle close') or be reworded with 'near'. "
         "Return the corrected read in the same structure."
     )

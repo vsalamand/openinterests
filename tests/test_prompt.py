@@ -1,7 +1,22 @@
 from openinterests.prompt import (
-    RECIPE, SCHEMA_GUIDE, ROLE,
+    RECIPE, SCHEMA_GUIDE, ROLE, WORD_RULES,
     format_pointer_index, build_system_prompt, build_user_prompt, build_repair_message,
 )
+
+
+def test_word_rules_surface_the_bare_close_lint_trap():
+    # The copywriter must be told the mechanical bans the lint enforces, or it
+    # produces bare 'close' and burns money on failed self-repair.
+    blocks = build_system_prompt("LEX", "RUB", "{}", "{}")
+    joined = "".join(b["text"] for b in blocks)
+    assert WORD_RULES in joined
+    assert "candle close" in WORD_RULES
+    assert "closes" in WORD_RULES and "closed" in WORD_RULES
+
+
+def test_repair_message_names_the_close_fix():
+    m = build_repair_message(["[close] bare «closes»: say «4-hour candle close»"])
+    assert "candle close" in m
 
 
 def test_system_prompt_has_single_trailing_cache_breakpoint():
