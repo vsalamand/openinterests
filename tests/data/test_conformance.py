@@ -62,6 +62,14 @@ def _getter(url, headers=None, timeout=25):
         return _load("forexfactory_calendar.json")
     if "stablecoins.llama.fi" in url:
         return _load("defillama_stablecoins.json")
+    if "/futures/data/topLongShortAccountRatio" in url:
+        return _load("binance_ls_account.json")
+    if "/futures/data/topLongShortPositionRatio" in url:
+        return _load("binance_ls_position.json")
+    if "/futures/data/globalLongShortAccountRatio" in url:
+        return _load("binance_ls_global.json")
+    if "fapi.binance.com/fapi/v1/ticker/price" in url:
+        return _load("binance_futures_prices.json")
     raise AssertionError(url)
 
 

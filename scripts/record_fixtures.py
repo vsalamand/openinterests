@@ -94,6 +94,18 @@ def main():
            _get(f"{FAPI}/futures/data/openInterestHist?symbol=BTCUSDT&period=1d&limit=10"))
     _write("binance_funding.json",
            _get(f"{FAPI}/fapi/v1/fundingRate?symbol=BTCUSDT&limit=10"))
+    _write("binance_ls_account.json",
+           _get(f"{FAPI}/futures/data/topLongShortAccountRatio?symbol=BTCUSDT&period=4h&limit=2"))
+    _write("binance_ls_position.json",
+           _get(f"{FAPI}/futures/data/topLongShortPositionRatio?symbol=BTCUSDT&period=4h&limit=2"))
+    _write("binance_ls_global.json",
+           _get(f"{FAPI}/futures/data/globalLongShortAccountRatio?symbol=BTCUSDT&period=4h&limit=2"))
+    futures_prices = _get(f"{FAPI}/fapi/v1/ticker/price")
+    trimmed_prices = [p for p in futures_prices
+                       if p["symbol"] == "BTCUSDT" or re.match(r"BTCUSDT_\d{6}$", p["symbol"])]
+    _write("binance_futures_prices.json", trimmed_prices)
+    print(f"  futures_prices: kept {len(trimmed_prices)} of {len(futures_prices)} "
+          f"(BTCUSDT + BTCUSDT_* quarterlies only)")
     _write("coinbase_candles.json",
            _get(f"{CB}/products/BTC-USD/candles?granularity=3600", headers=UA))
     _write("hyperliquid_ctx.json",

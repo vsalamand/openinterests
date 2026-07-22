@@ -138,6 +138,22 @@ def _supply_delta_reading(v: float) -> str:
     return "dry powder steady"
 
 
+def _ls_reading(v: float) -> str:
+    return "net long" if v > 1 else "net short"
+
+
+def _divergence_reading(v: bool) -> str:
+    return "accounts vs big capital split" if v else "aligned"
+
+
+def _basis_reading(v: float) -> str:
+    if v > 0:
+        return "contango, carry positive"
+    if v < 0:
+        return "backwardation"
+    return "flat"
+
+
 # Each block: (state key, display title, [(pointer suffix, label, formatter, reading)]).
 # `derived` and `referentiels` are internal rendering aids, intentionally skipped.
 STRUCTURE = [
@@ -217,6 +233,14 @@ LEVELS = [
     ("best_4h_candle_close", "Best 4h close", _usd, None),
 ]
 
+POSITIONING = [
+    ("ls_account", "Top L/S (accounts)", _plain, _ls_reading),
+    ("ls_position", "Top L/S (positions)", _plain, _ls_reading),
+    ("ls_global", "Global L/S", _plain, _ls_reading),
+    ("ls_divergence", "L/S divergence", _plain, _divergence_reading),
+    ("basis_annualized_pct", "Quarterly basis", _pct, _basis_reading),
+]
+
 READINGS = [
     ("structure", "Structure", STRUCTURE),
     ("perps", "Perps", PERPS),
@@ -225,6 +249,7 @@ READINGS = [
     ("macro", "Macro", MACRO),
     ("stablecoins", "Stablecoins", STABLECOINS),
     ("levels", "Levels", LEVELS),
+    ("positioning", "Positioning", POSITIONING),
 ]
 
 # Coverage line only surveys the primary data blocks (matches the roadmap's

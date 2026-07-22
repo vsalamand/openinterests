@@ -41,6 +41,14 @@ def _getter(url, headers=None, timeout=25):
         return _load("forexfactory_calendar.json")
     if "stablecoins.llama.fi" in url:
         return _load("defillama_stablecoins.json")
+    if "/futures/data/topLongShortAccountRatio" in url:
+        return _load("binance_ls_account.json")
+    if "/futures/data/topLongShortPositionRatio" in url:
+        return _load("binance_ls_position.json")
+    if "/futures/data/globalLongShortAccountRatio" in url:
+        return _load("binance_ls_global.json")
+    if "fapi.binance.com/fapi/v1/ticker/price" in url:
+        return _load("binance_futures_prices.json")
     raise AssertionError(url)
 
 
@@ -264,6 +272,60 @@ def test_monthly_fetch_failure_omits_only_pmh_pml():
     assert s["pmh"] is None and s["pml"] is None
     assert s["pwh"] is not None and s["pwl"] is not None
     assert any("candles_1M" in g for g in state["_gaps"])
+
+
+def test_positioning_block_present_on_happy_path():
+    state = assemble_state(now_ts=NOW, getter=_getter, poster=_poster)
+    assert "positioning" in state, state.get("_gaps")
+    p = state["positioning"]
+    assert set(p) == {
+        "ls_account", "ls_position", "ls_global", "ls_divergence",
+        "basis_annualized_pct", "basis_days", "basis_symbol",
+    }
+    assert p["ls_account"] is not None and p["ls_position"] is not None and p["ls_global"] is not None
+    assert isinstance(p["ls_divergence"], bool)
+
+
+def test_long_short_failure_omits_only_positioning():
+    def bad(url, headers=None, timeout=25):
+        if "/futures/data/topLongShortAccountRatio" in url:
+            raise HttpError("boom")
+        return _getter(url, headers, timeout)
+
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    assert "positioning" not in state
+    assert "structure" in state and "perps" in state and "spot" in state
+    assert any("ls" in g for g in state["_gaps"])
+
+
+def test_futures_prices_failure_leaves_ls_but_no_basis():
+    def bad(url, headers=None, timeout=25):
+        if "fapi.binance.com/fapi/v1/ticker/price" in url:
+            raise HttpError("boom")
+        return _getter(url, headers, timeout)
+
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    assert "positioning" in state, state.get("_gaps")
+    p = state["positioning"]
+    assert p["ls_account"] is not None and p["ls_position"] is not None and p["ls_global"] is not None
+    assert p["basis_annualized_pct"] is None
+    assert p["basis_days"] is None
+    assert p["basis_symbol"] is None
+    assert any("futures_prices" in g for g in state["_gaps"])
+
+
+def test_positioning_compute_failure_omits_only_positioning():
+    def bad(url, headers=None, timeout=25):
+        if "fapi.binance.com/fapi/v1/ticker/price" in url:
+            # quarterly symbol present but missing "price" -> KeyError inside
+            # build_positioning's basis scan (ls fetch itself still succeeds)
+            return [{"symbol": "BTCUSDT_260925"}]
+        return _getter(url, headers, timeout)
+
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    assert "positioning" not in state
+    assert "structure" in state and "perps" in state
+    assert any("positioning_compute" in g for g in state["_gaps"])
 
 
 def test_stablecoins_malformed_payload_drops_only_stablecoins():

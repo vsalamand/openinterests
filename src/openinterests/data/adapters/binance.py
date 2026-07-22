@@ -30,3 +30,20 @@ def fetch_funding(from_ts, to_ts, *, symbol="BTCUSDT", getter=get_json) -> list:
     url = (f"{FAPI_HOST}/fapi/v1/fundingRate?symbol={symbol}"
            f"&startTime={from_ts * 1000}&endTime={to_ts * 1000}&limit=1000")
     return [{"fr": float(x["fundingRate"])} for x in getter(url)]
+
+
+def fetch_long_short(period="4h", *, symbol="BTCUSDT", getter=get_json) -> dict:
+    def ratio(endpoint):
+        url = (f"{FAPI_HOST}/futures/data/{endpoint}?symbol={symbol}"
+               f"&period={period}&limit=2")
+        return float(getter(url)[-1]["longShortRatio"])
+
+    return {
+        "account": ratio("topLongShortAccountRatio"),
+        "position": ratio("topLongShortPositionRatio"),
+        "global": ratio("globalLongShortAccountRatio"),
+    }
+
+
+def fetch_futures_prices(*, getter=get_json) -> list:
+    return getter(f"{FAPI_HOST}/fapi/v1/ticker/price")

@@ -80,6 +80,15 @@ STATE = {
         "bear_trigger_usd": 63700,
         "best_4h_candle_close": 65392,
     },
+    "positioning": {
+        "ls_account": 1.21,
+        "ls_position": 1.46,
+        "ls_global": 1.07,
+        "ls_divergence": False,
+        "basis_annualized_pct": 4.43,
+        "basis_days": 64,
+        "basis_symbol": "BTCUSDT_260925",
+    },
 }
 
 
@@ -305,6 +314,49 @@ def test_render_full_data_skips_none_field_in_block():
     # But other options rows should still render
     assert "Max pain" in md
     assert "#### Options" in md
+
+
+def test_render_full_data_includes_positioning_block():
+    md = render_full_data(STATE)
+    assert "#### Positioning" in md
+    assert "Top L/S (accounts)" in md
+    assert "| Top L/S (accounts) | 1.21 | net long |" in md
+    assert "Top L/S (positions)" in md
+    assert "| Top L/S (positions) | 1.46 | net long |" in md
+    assert "Global L/S" in md
+    assert "| Global L/S | 1.07 | net long |" in md
+    assert "L/S divergence" in md
+    assert "Quarterly basis" in md
+    assert "| Quarterly basis | 4.43% | contango, carry positive |" in md
+
+
+def test_positioning_ls_net_short_reading():
+    md = render_full_data({"positioning": {"ls_account": 0.8}})
+    assert "| Top L/S (accounts) | 0.8 | net short |" in md
+
+
+def test_positioning_divergence_true_reading():
+    md = render_full_data({"positioning": {"ls_divergence": True}})
+    assert "accounts vs big capital split" in md
+
+
+def test_positioning_divergence_false_still_renders_row():
+    md = render_full_data({"positioning": {"ls_divergence": False}})
+    assert "L/S divergence" in md
+    assert "| L/S divergence | False |" in md
+
+
+def test_positioning_basis_backwardation_reading():
+    md = render_full_data({"positioning": {"basis_annualized_pct": -2.1}})
+    assert "backwardation" in md
+
+
+def test_render_full_data_skips_positioning_when_absent():
+    state = json.loads(json.dumps(STATE))
+    del state["positioning"]
+    md = render_full_data(state)
+    assert "#### Positioning" not in md
+    assert "#### Structure" in md
 
 
 def test_render_full_data_all_none_block_no_header():

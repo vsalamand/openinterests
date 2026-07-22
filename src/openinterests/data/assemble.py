@@ -8,6 +8,7 @@ from openinterests.data.compute.structure import build_structure
 from openinterests.data.compute.flow import build_perps, build_spot
 from openinterests.data.compute.options import build_options
 from openinterests.data.compute.context import build_macro, build_stablecoins
+from openinterests.data.compute.positioning import build_positioning
 from openinterests.data.levels import build_levels, build_derived, build_referentiels
 
 _DAY = 86400
@@ -43,6 +44,8 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json) -> dict:
     dxy = safe("macro_dxy", lambda: yahoo.fetch_closes("DX-Y.NYB", getter=getter))
     ff = safe("macro_events", lambda: forexfactory.fetch_calendar(getter=getter))
     stbl = safe("stablecoins", lambda: defillama.fetch_stablecoin_history(getter=getter))
+    ls = safe("ls", lambda: binance.fetch_long_short(getter=getter))
+    fut = safe("futures_prices", lambda: binance.fetch_futures_prices(getter=getter))
 
     spot = float(c4h[-1]["c"]) if c4h else (float(c1h[-1]["c"]) if c1h else None)
 
@@ -90,6 +93,11 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json) -> dict:
         stab = safe("stablecoins_compute", lambda: build_stablecoins(stbl))
         if stab:
             state["stablecoins"] = stab
+
+    if ls:
+        p = safe("positioning_compute", lambda: build_positioning(ls, fut or [], spot, now_ts))
+        if p:
+            state["positioning"] = p
 
     if gaps:
         state["_gaps"] = gaps

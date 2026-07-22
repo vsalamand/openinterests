@@ -96,3 +96,78 @@ def test_fetch_oi_builds_correct_url():
     binance.fetch_oi("1d", 1000, 2000, getter=g)
     assert "https://fapi.binance.com/futures/data/openInterestHist?" in seen["url"]
     assert "klines" not in seen["url"]
+
+
+def _ls_getter():
+    fixtures = {
+        "topLongShortAccountRatio": "binance_ls_account.json",
+        "topLongShortPositionRatio": "binance_ls_position.json",
+        "globalLongShortAccountRatio": "binance_ls_global.json",
+    }
+
+    def g(url, headers=None, timeout=25):
+        for key, name in fixtures.items():
+            if key in url:
+                return _fix(name)
+        raise AssertionError(url)
+    return g
+
+
+def test_fetch_long_short_returns_account_position_global_floats():
+    acc = _fix("binance_ls_account.json")
+    pos = _fix("binance_ls_position.json")
+    glob = _fix("binance_ls_global.json")
+    out = binance.fetch_long_short(getter=_ls_getter())
+    assert out == {
+        "account": float(acc[-1]["longShortRatio"]),
+        "position": float(pos[-1]["longShortRatio"]),
+        "global": float(glob[-1]["longShortRatio"]),
+    }
+
+
+def test_fetch_long_short_builds_correct_urls_with_period():
+    seen = []
+
+    def g(url, headers=None, timeout=25):
+        seen.append(url)
+        return [{"longShortRatio": "1.0"}]
+
+    binance.fetch_long_short(period="1h", getter=g)
+    assert len(seen) == 3
+    for url in seen:
+        assert "fapi.binance.com/futures/data/" in url
+        assert "symbol=BTCUSDT" in url
+        assert "period=1h" in url
+        assert "limit=2" in url
+    joined = " ".join(seen)
+    assert "topLongShortAccountRatio" in joined
+    assert "topLongShortPositionRatio" in joined
+    assert "globalLongShortAccountRatio" in joined
+
+
+def test_fetch_long_short_default_period_is_4h():
+    seen = []
+
+    def g(url, headers=None, timeout=25):
+        seen.append(url)
+        return [{"longShortRatio": "1.0"}]
+
+    binance.fetch_long_short(getter=g)
+    assert all("period=4h" in url for url in seen)
+
+
+def test_fetch_futures_prices_returns_raw_list():
+    raw = _fix("binance_futures_prices.json")
+    out = binance.fetch_futures_prices(getter=_getter_for("binance_futures_prices.json"))
+    assert out == raw
+
+
+def test_fetch_futures_prices_builds_correct_url():
+    seen = {}
+
+    def g(url, headers=None, timeout=25):
+        seen["url"] = url
+        return []
+
+    binance.fetch_futures_prices(getter=g)
+    assert seen["url"] == "https://fapi.binance.com/fapi/v1/ticker/price"
