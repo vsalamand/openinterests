@@ -92,6 +92,8 @@ def main():
            _get(f"{SPOT}/api/v3/klines?symbol=BTCUSDT&interval=1h&limit=48"))
     _write("binance_oi_1d.json",
            _get(f"{FAPI}/futures/data/openInterestHist?symbol=BTCUSDT&period=1d&limit=10"))
+    _write("binance_oi_1h.json",
+           _get(f"{FAPI}/futures/data/openInterestHist?symbol=BTCUSDT&period=1h&limit=170"))
     _write("binance_funding.json",
            _get(f"{FAPI}/fapi/v1/fundingRate?symbol=BTCUSDT&limit=10"))
     _write("binance_ls_account.json",

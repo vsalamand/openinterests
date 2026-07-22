@@ -43,3 +43,16 @@ def test_live_fetch_produces_microstructure():
         assert state["stablecoins"]["total_usd"] > 1e11      # ~$100B+ total supply
     else:
         assert any("stablecoins" in g for g in state.get("_gaps", []))
+
+    # liquidations is a non-critical ESTIMATE (not observed): sane clusters
+    # (longs below spot, shorts above), or a gap explains its absence. The
+    # honesty flag must always be True when the block is present.
+    if "liquidations" in state:
+        liq = state["liquidations"]
+        assert liq["estimate"] is True
+        for cluster in liq["long_clusters"]:
+            assert cluster["price"] < spot
+        for cluster in liq["short_clusters"]:
+            assert cluster["price"] > spot
+    else:
+        assert any("oi_1h" in g or "liquidations" in g for g in state.get("_gaps", []))
