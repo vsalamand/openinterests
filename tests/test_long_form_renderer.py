@@ -83,8 +83,9 @@ def test_single_full_data_sentinel_before_the_table():
     md = render_long_form(read, state)
     assert md.count("<!-- FULL-DATA-TABLE -->") == 1
     assert md.index("<!-- FULL-DATA-TABLE -->") < md.index("### Full data")
-    # frame line stays ABOVE the sentinel, inside the collapsed section
-    assert md.index("**Frame.**") < md.index("<!-- FULL-DATA-TABLE -->")
+    # frame line sits BELOW the sentinel — it's part of the excluded appendix,
+    # so its IV/GEX/POC acronyms are never lint-scanned.
+    assert md.index("<!-- FULL-DATA-TABLE -->") < md.index("**Frame.**")
 
 
 def test_sentinel_present_even_when_state_is_none():

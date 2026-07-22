@@ -15,9 +15,11 @@ def _level_line(lv: Level) -> str:
     return f"{head} {lv.prose_chain} *{lv.guardrail}*"
 
 
-#: Sentinel emitted immediately before the Full-data table. The output lint
-#: (scripts/brief_lint.py) scans everything BEFORE it (narrative, incl. the
-#: bias-check <details> body + change_note) and excludes the raw table onward.
+#: Sentinel marking the narrative/appendix boundary. The output lint
+#: (scripts/brief_lint.py) scans everything BEFORE it (verdict + levels +
+#: change_note + story + the bias-check <details> body) and excludes
+#: everything from it onward — the whole "Under the hood" appendix: coverage,
+#: the Frame line (IV/GEX/POC acronyms), and the raw data table.
 FULL_DATA_SENTINEL = "<!-- FULL-DATA-TABLE -->"
 
 
@@ -54,8 +56,12 @@ def render_long_form(read: Read, state: dict | None = None) -> str:
             out.append("")
         out.append("</details>")
         out.append("")
-    # Under the hood collapses: coverage + frame line stay ABOVE the sentinel
-    # (inside the collapsed section); the raw data table sits below it.
+    # Sentinel = the narrative/appendix boundary. Everything from here down is
+    # the collapsed "Under the hood" appendix, excluded from the output lint's
+    # number-reconciliation and acronym scan. Always emitted (the lint boundary)
+    # even when state is None — no false table claim, boundary preserved.
+    out.append(FULL_DATA_SENTINEL)
+    out.append("")
     out.append("<details>")
     out.append("<summary>Under the hood — full data</summary>")
     out.append("")
@@ -70,9 +76,6 @@ def render_long_form(read: Read, state: dict | None = None) -> str:
         f"**Frame.** {m.dominant_block} Promotes otherwise: {m.promotion_check}"
     )
     out.append("")
-    # Sentinel always emitted (the lint boundary), even when state is None and
-    # there is no table to render — no false table claim, boundary preserved.
-    out.append(FULL_DATA_SENTINEL)
     if state is not None:
         out.append(render_full_data(state))
     out.append("</details>")
