@@ -1,0 +1,166 @@
+from __future__ import annotations
+
+import importlib.util
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+from openinterests.judge import JudgeVerdict
+from openinterests.read_model import ReadModel
+from openinterests import metrics as metrics_mod
+from openinterests import rating as rating_mod
+
+FIX = Path(__file__).resolve().parent.parent / "fixtures"
+STATE_PATH = str(FIX / "2026-07-16-1228Z-state.json")
+GOLDEN = json.loads((FIX / "2026-07-16-1228Z-read.json").read_text(encoding="utf-8"))
+NOW = 1784701800  # 2026-07-22 06:30 UTC
+
+
+def _load_daily_brief():
+    path = Path(__file__).resolve().parent.parent.parent / "scripts" / "daily_brief.py"
+    spec = importlib.util.spec_from_file_location("daily_brief", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _usage(**over):
+    base = dict(input_tokens=100, output_tokens=50,
+                cache_creation_input_tokens=0, cache_read_input_tokens=0)
+    base.update(over)
+    return SimpleNamespace(**base)
+
+
+class _SeqMessages:
+    def __init__(self, seq):
+        self.seq = list(seq)
+        self.calls = []
+
+    def parse(self, **kw):
+        self.calls.append(kw)
+        obj = self.seq[len(self.calls) - 1]
+        return SimpleNamespace(parsed_output=obj, usage=_usage())
+
+
+class _FakeClient:
+    def __init__(self, seq):
+        self.messages = _SeqMessages(seq)
+
+
+def _env(**over):
+    base = {
+        "ANTHROPIC_API_KEY": "sk-test",
+        "TELEGRAM_BOT_TOKEN": "123:SECRET-token",
+        "TELEGRAM_CHAT_ID": "42",
+        "OI_STATE_PATH": STATE_PATH,
+    }
+    base.update(over)
+    return base
+
+
+def _run_kwargs(tmp_path, client, sends, updates):
+    def telegram_send(token, chat_id, text):
+        sends.append((token, chat_id, text))
+        return {"ok": True}
+
+    def telegram_get(token, offset=None):
+        return updates
+
+    return dict(
+        getter=None, poster=None, client=client,
+        telegram_send=telegram_send, telegram_get=telegram_get,
+        now_ts=NOW, env=_env(),
+        metrics_path=tmp_path / "metrics.jsonl",
+        offset_path=tmp_path / "telegram_offset.json",
+        ratings_path=tmp_path / "ratings.jsonl",
+        briefs_dir=tmp_path / "briefs",
+    )
+
+
+def test_happy_path_sends_logs_metrics_and_ingests_rating(tmp_path):
+    db = _load_daily_brief()
+    verdict = JudgeVerdict(accuracy=5, recipe=5, voice=4, notes="ok")
+    client = _FakeClient([ReadModel(**GOLDEN), verdict])
+    sends = []
+    updates = [{"update_id": 7, "message": {"text": "4 5 nice", "date": 1721600000}}]
+    rc = db.run(**_run_kwargs(tmp_path, client, sends, updates))
+    assert rc == 0
+
+    # Sent a message (captured), and it's the narrative + rate prompt.
+    assert len(sends) == 1
+    _, chat_id, text = sends[0]
+    assert chat_id == "42"
+    assert "Reply to rate" in text
+    assert "held N" in text
+
+    # Metrics line logged and well-formed.
+    rows = metrics_mod.load_metrics(tmp_path / "metrics.jsonl")
+    assert len(rows) == 1
+    assert rows[0]["passed"] is True and rows[0]["lint_pass"] is True
+    assert rows[0]["judge_accuracy"] == 5
+
+    # Ingested the canned rating reply.
+    ratings = rating_mod.load_ratings(tmp_path / "ratings.jsonl")
+    assert len(ratings) == 1
+    assert ratings[0]["worth"] == 4 and ratings[0]["trust"] == 5
+
+    # Offset persisted.
+    off = json.loads((tmp_path / "telegram_offset.json").read_text())
+    assert off["offset"] == 7
+
+    # Brief written.
+    assert (tmp_path / "briefs" / "2026-07-22-BTC.md").exists()
+
+
+def test_no_secret_token_in_captured_output(tmp_path, capsys):
+    db = _load_daily_brief()
+    verdict = JudgeVerdict(accuracy=5, recipe=5, voice=4, notes="ok")
+    client = _FakeClient([ReadModel(**GOLDEN), verdict])
+    sends = []
+    db.run(**_run_kwargs(tmp_path, client, sends, []))
+    out = capsys.readouterr().out
+    assert "SECRET-token" not in out
+
+
+def test_missing_env_returns_2(tmp_path, capsys):
+    db = _load_daily_brief()
+    client = _FakeClient([ReadModel(**GOLDEN)])
+    kwargs = _run_kwargs(tmp_path, client, [], [])
+    kwargs["env"] = {"ANTHROPIC_API_KEY": "sk-test"}  # missing telegram creds
+    rc = db.run(**kwargs)
+    assert rc == 2
+    out = capsys.readouterr().out
+    assert "TELEGRAM_BOT_TOKEN" in out
+    assert "sk-test" not in out
+
+
+def test_gate_failure_sends_warning_logs_fail_exits_0(tmp_path):
+    db = _load_daily_brief()
+    bad = json.loads(json.dumps(GOLDEN))
+    bad["verdict"]["atoms"][0]["display"] = "63,000"  # wrong pointer -> gate rejects
+    client = _FakeClient([ReadModel(**bad)] * 6)  # exhausts both generate attempts
+    sends = []
+    rc = db.run(**_run_kwargs(tmp_path, client, sends, []))
+    assert rc == 0
+    assert len(sends) == 1
+    assert "failed the quality gate" in sends[0][2]
+    rows = metrics_mod.load_metrics(tmp_path / "metrics.jsonl")
+    assert rows[0]["passed"] is False and rows[0]["lint_pass"] is False
+    assert not (tmp_path / "briefs" / "2026-07-22-BTC.md").exists()
+
+
+def test_telegram_send_failure_still_logs_metrics(tmp_path):
+    db = _load_daily_brief()
+    verdict = JudgeVerdict(accuracy=5, recipe=5, voice=4, notes="ok")
+    client = _FakeClient([ReadModel(**GOLDEN), verdict])
+
+    def boom_send(token, chat_id, text):
+        raise RuntimeError("telegram down")
+
+    kwargs = _run_kwargs(tmp_path, client, [], [])
+    kwargs["telegram_send"] = boom_send
+    rc = db.run(**kwargs)
+    assert rc == 0  # a Telegram outage doesn't crash the schedule
+    rows = metrics_mod.load_metrics(tmp_path / "metrics.jsonl")
+    assert len(rows) == 1
+    assert rows[0]["passed"] is True  # brief was generated + judged fine

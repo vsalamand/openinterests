@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""Daily Telegram delivery + rating pipeline (operate phase).
+
+Runs unattended from GitHub Actions Mon-Fri before the UK session:
+  1. Ingest rating replies since the last run (dedup via stored offset).
+  2. Generate the brief (reuse the `generate` path), retry once on gate fail.
+  3. Send the narrative + a rate prompt to Telegram.
+  4. Judge (Sonnet) for the quality score, log a metrics line, save the .md.
+
+The core logic lives in `run(...)` with injectable seams so the smoke test can
+drive it with a fake Anthropic client + fake Telegram poster/getter and no
+network. `main()` wires the real ones. Secrets are NEVER printed or logged.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from openinterests import rating
+from openinterests.metrics import append_metrics, last_run_ids
+from openinterests.cost import CostTracker, cost as _cost
+from openinterests.data.assemble import assemble_state
+from openinterests.data.http import get_json as _default_getter, post_json as _default_poster
+from openinterests.copywriter import build_prompts_for, generate_read
+from openinterests.judge import judge_read, verdict_passed
+from openinterests.read import load_read
+from openinterests.renderers.long_form import render_long_form
+from openinterests.notify import telegram
+from openinterests.notify import ratings_ingest
+from openinterests.notify.format import brief_to_telegram
+
+REPO = Path(__file__).resolve().parent.parent
+DATA = REPO / "data"
+BRIEFS = REPO / "briefs"
+OFFSET_PATH = DATA / "telegram_offset.json"
+RATINGS_PATH = DATA / "ratings.jsonl"
+METRICS_PATH = DATA / "metrics.jsonl"
+EXEMPLAR_READ = REPO / "exemplars" / "BTC-auction-2026-07-16-1228Z.read.json"
+
+GEN_MODEL = "claude-opus-4-8"
+JUDGE_MODEL = "claude-sonnet-5"  # cost trim: scoring doesn't need Opus
+GEN_EFFORT = "medium"
+
+FOOTER = (
+    "\n\n—\nReply to rate: <worth 1-5> <trust 1-5> [note] · "
+    'e.g. "4 5 story too long"\n'
+    "Did yesterday's read hold up? reply: held N"
+)
+
+
+def _load_offset(path=OFFSET_PATH) -> "int | None":
+    p = Path(path)
+    if not p.exists():
+        return None
+    try:
+        return json.loads(p.read_text(encoding="utf-8")).get("offset")
+    except (ValueError, OSError):
+        return None
+
+
+def _write_offset(offset, path=OFFSET_PATH) -> None:
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps({"offset": offset}), encoding="utf-8")
+
+
+def _iso(now_ts: int) -> str:
+    return datetime.fromtimestamp(now_ts, timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
+
+
+def _blocks_present(state: dict) -> list:
+    return [k for k in state if not k.startswith("_") and k != "ts"]
+
+
+def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
+        sleeper=None, metrics_path=METRICS_PATH, offset_path=OFFSET_PATH,
+        ratings_path=RATINGS_PATH, briefs_dir=BRIEFS) -> int:
+    """Execute one daily run. Returns a process exit code."""
+    missing = [k for k in ("ANTHROPIC_API_KEY", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID")
+               if not env.get(k)]
+    if missing:
+        print("missing required env: " + ", ".join(missing) + " (no values shown)")
+        return 2
+
+    token = env["TELEGRAM_BOT_TOKEN"]
+    chat_id = env["TELEGRAM_CHAT_ID"]
+    date = datetime.fromtimestamp(now_ts, timezone.utc).strftime("%Y-%m-%d")
+    ts = _iso(now_ts)
+
+    # 1. Ingest rating replies (best-effort; a Telegram hiccup must not abort the brief).
+    latest_run_id, prev_run_id = last_run_ids(metrics_path)
+    offset = _load_offset(offset_path)
+    try:
+        records, new_offset = ratings_ingest.ingest(
+            token, since_offset=offset, latest_run_id=latest_run_id,
+            prev_run_id=prev_run_id, ts=ts, getter=telegram_get,
+        )
+        for rec in records:
+            rating.append_rating(rec, path=ratings_path)
+        _write_offset(new_offset, offset_path)
+        print(f"ingest: {len(records)} rating(s), offset {offset} -> {new_offset}")
+    except Exception as e:  # noqa: BLE001 — never let ingest crash the schedule
+        print(f"ingest failed ({type(e).__name__}); continuing")
+
+    # 2. Generate (reuse the generate path). Cost tracked across the whole run.
+    tracked = CostTracker(client)
+    state_path = env.get("OI_STATE_PATH")
+    if state_path:
+        state = json.loads(Path(state_path).read_text(encoding="utf-8"))
+    else:
+        state = assemble_state(now_ts=now_ts, getter=getter, poster=poster, sleeper=sleeper)
+        tmp = briefs_dir / f".{date}-state.tmp.json"
+        tmp.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+        state_path = str(tmp)
+
+    system_blocks, user_text = build_prompts_for(state, state_path, asset="BTC")
+
+    def _generate():
+        g0 = len(tracked.usages)
+        res = generate_read(
+            state, state_path, client=tracked, system_blocks=system_blocks,
+            user_text=user_text, model=GEN_MODEL, effort=GEN_EFFORT,
+        )
+        return res, _cost(tracked.usages[g0:], model=GEN_MODEL)
+
+    result, gen_cost = _generate()
+    total_cost = gen_cost
+    if not result.ok:
+        result, gen_cost2 = _generate()  # retry once, fresh
+        total_cost += gen_cost2
+
+    blocks = _blocks_present(state)
+    gaps = len(state.get("_gaps") or [])
+
+    if not result.ok:
+        first = result.violations[0] if result.violations else "unknown"
+        warn = f"⚠️ OpenInterests brief failed the quality gate today: {first}"
+        try:
+            telegram_send(token, chat_id, warn)
+        except Exception as e:  # noqa: BLE001
+            print(f"telegram warn send failed ({type(e).__name__})")
+        append_metrics({
+            "ts": ts, "date": date, "asset": "BTC", "run_id": f"{date}-BTC",
+            "judge_accuracy": None, "judge_recipe": None, "judge_voice": None,
+            "passed": False, "lint_pass": False, "cost_usd": round(total_cost, 4),
+            "attempts": result.attempts, "blocks_present": blocks, "gaps": gaps,
+        }, path=metrics_path)
+        print(f"GATE FAILED after retry: {first}  cost=${total_cost:.4f}")
+        return 0
+
+    read = result.read
+    run_id = read.meta.timestamp
+
+    # 3. Render + persist the brief (.md plus read/state siblings for the $0 dev loop).
+    brief_md = render_long_form(read, state)
+    briefs_dir.mkdir(parents=True, exist_ok=True)
+    out_path = briefs_dir / f"{date}-BTC.md"
+    out_path.write_text(brief_md, encoding="utf-8")
+    out_path.with_suffix(".read.json").write_text(
+        json.dumps(result.transcript[-1], ensure_ascii=False, indent=2), encoding="utf-8")
+    out_path.with_suffix(".state.json").write_text(
+        json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    # 4. Judge with Sonnet for the quality score.
+    gold = load_read(EXEMPLAR_READ)
+    j0 = len(tracked.usages)
+    verdict = judge_read(read, state, gold, client=tracked, model=JUDGE_MODEL)
+    total_cost += _cost(tracked.usages[j0:], model=JUDGE_MODEL)
+    passed = verdict_passed(verdict)
+
+    # 5. Send the narrative + rate prompt (best-effort; still log metrics on failure).
+    sent_ok = False
+    try:
+        telegram_send(token, chat_id, brief_to_telegram(brief_md) + FOOTER)
+        sent_ok = True
+    except Exception as e:  # noqa: BLE001
+        print(f"telegram send failed ({type(e).__name__}); brief saved, metrics logged")
+
+    # 6. Metrics.
+    append_metrics({
+        "ts": ts, "date": date, "asset": "BTC", "run_id": run_id,
+        "judge_accuracy": verdict.accuracy, "judge_recipe": verdict.recipe,
+        "judge_voice": verdict.voice, "passed": passed, "lint_pass": True,
+        "cost_usd": round(total_cost, 4), "attempts": result.attempts,
+        "blocks_present": blocks, "gaps": gaps,
+    }, path=metrics_path)
+
+    print(
+        f"run: sent={sent_ok} judge acc={verdict.accuracy} recipe={verdict.recipe} "
+        f"voice={verdict.voice} {'PASS' if passed else 'FAIL'}  "
+        f"cost=${total_cost:.4f}  wrote {out_path.name}"
+    )
+    return 0
+
+
+def main(argv=None) -> int:
+    env = dict(os.environ)
+    # Build the real client only when the key is present; run() reports any
+    # missing env (all three) and exits 2 before touching the network.
+    client = None
+    if env.get("ANTHROPIC_API_KEY"):
+        import anthropic
+        client = anthropic.Anthropic()
+    return run(
+        getter=_default_getter, poster=_default_poster, client=client,
+        telegram_send=telegram.send_message, telegram_get=telegram.get_updates,
+        now_ts=int(time.time()), env=env, sleeper=time.sleep,
+    )
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

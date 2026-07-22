@@ -2,8 +2,13 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .DS_Store
-data/ratings.jsonl
 data/etf_manual.json
+
+# Committed by the daily-brief Action (the operate-phase quality track) —
+# keep these tracked; do NOT ignore them.
+!data/ratings.jsonl
+!data/metrics.jsonl
+!data/telegram_offset.json
 
 # secrets — never commit API keys
 .env
