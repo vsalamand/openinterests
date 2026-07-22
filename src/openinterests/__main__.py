@@ -145,6 +145,13 @@ def _cmd_generate(args, getter, poster, client, sleeper) -> int:
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(brief, encoding="utf-8")
         _write_html_sibling(result.read, state, out_path)
+        # Persist read + state next to the brief so it can be re-rendered for
+        # $0 (no fetch, no LLM) via `render <out>.read.json --state <out>.state.json`
+        # — the dev loop for iterating on renderers/charts against real data.
+        out_path.with_suffix(".read.json").write_text(
+            json.dumps(result.transcript[-1], ensure_ascii=False, indent=2), encoding="utf-8")
+        out_path.with_suffix(".state.json").write_text(
+            json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
 
         print(f"generate: ok=True attempts={result.attempts}  cost=${gen_cost:.4f}")
 

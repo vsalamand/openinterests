@@ -109,6 +109,28 @@ def test_generate_writes_brief_with_fake_client_no_judge(tmp_path):
     assert client.messages.calls[0]["model"] == "claude-opus-4-8"  # default
 
 
+def test_generate_saves_read_and_state_siblings_for_free_rerender(tmp_path):
+    # On success, generate persists <out>.read.json + <out>.state.json so the
+    # brief can be re-rendered for $0 (no LLM) — the dev loop.
+    from openinterests.read import load_read
+    from openinterests.renderers.long_form import render_long_form
+    client = _FakeClient([_golden_model()])
+    out = tmp_path / "brief.md"
+    rc = main(
+        ["generate", "--asset", "BTC", "--state", STATE_PATH,
+         "--out", str(out), "--no-judge"],
+        client=client,
+    )
+    assert rc == 0
+    read_json = out.with_suffix(".read.json")
+    state_json = out.with_suffix(".state.json")
+    assert read_json.exists() and state_json.exists()
+    # the saved read.json round-trips through load_read and re-renders offline
+    read = load_read(read_json)
+    state = json.loads(state_json.read_text(encoding="utf-8"))
+    assert render_long_form(read, state).startswith("# Edge Brief ·")
+
+
 def test_generate_model_sonnet_maps_to_model_id(tmp_path):
     client = _FakeClient([_golden_model()])
     out = tmp_path / "brief.md"
@@ -198,9 +220,11 @@ def test_generate_without_state_fetches_live_via_getter_poster(tmp_path):
     assert not out.exists()
     assert client.messages.calls  # generate_read actually ran against the fetched state
 
-    # the temp facts file used for the gate/lint subprocess must not leak
-    state_path_used = client.messages.calls[0]["messages"][0]["content"]
-    assert "structure" in state_path_used  # the fetched state's JSON was embedded in the prompt
+    # the facts message is a cache-controlled content block (list), not a bare
+    # string — the state JSON is embedded in its text.
+    facts_block = client.messages.calls[0]["messages"][0]["content"][0]
+    assert facts_block["cache_control"] == {"type": "ephemeral"}
+    assert "structure" in facts_block["text"]  # the fetched state's JSON was embedded in the prompt
 
 
 def test_generate_missing_api_key_exits_nonzero(tmp_path, monkeypatch, capsys):

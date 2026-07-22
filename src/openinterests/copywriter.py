@@ -80,7 +80,14 @@ def build_prompts_for(state: dict, state_path: str, *, asset: str = "BTC",
 def generate_read(state: dict, state_path: str, *, client, system_blocks, user_text,
                   model: str = "claude-opus-4-8", effort: "str | None" = None,
                   max_attempts: int = 3) -> CopywriterResult:
-    messages = [{"role": "user", "content": user_text}]
+    # The facts message (state.json + pointer index) is large and identical
+    # across every self-repair attempt, so mark it as a cache breakpoint: the
+    # system prompt is already cached (prompt.build_system_prompt), and caching
+    # the facts too means attempts 2..N read both the system AND the facts at
+    # 0.1x instead of re-paying full input price on each repair round.
+    messages = [{"role": "user", "content": [
+        {"type": "text", "text": user_text, "cache_control": {"type": "ephemeral"}},
+    ]}]
     best: "Read | None" = None
     violations: list = []
     transcript: list = []
