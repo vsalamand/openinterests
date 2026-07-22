@@ -9,6 +9,7 @@ from openinterests.data.compute.flow import build_perps, build_spot
 from openinterests.data.compute.options import build_options
 from openinterests.data.compute.context import build_macro, build_stablecoins
 from openinterests.data.compute.positioning import build_positioning
+from openinterests.data.compute.liquidations import build_liquidations
 from openinterests.data.levels import build_levels, build_derived, build_referentiels
 
 _DAY = 86400
@@ -46,6 +47,7 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json) -> dict:
     stbl = safe("stablecoins", lambda: defillama.fetch_stablecoin_history(getter=getter))
     ls = safe("ls", lambda: binance.fetch_long_short(getter=getter))
     fut = safe("futures_prices", lambda: binance.fetch_futures_prices(getter=getter))
+    oi_1h = safe("oi_1h", lambda: binance.fetch_oi_hist("1h", now_ts - 7 * _DAY, now_ts, getter=getter))
 
     spot = float(c4h[-1]["c"]) if c4h else (float(c1h[-1]["c"]) if c1h else None)
 
@@ -98,6 +100,11 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json) -> dict:
         p = safe("positioning_compute", lambda: build_positioning(ls, fut or [], spot, now_ts))
         if p:
             state["positioning"] = p
+
+    if oi_1h and c1h:
+        liq = safe("liquidations_compute", lambda: build_liquidations(oi_1h, c1h, spot))
+        if liq:
+            state["liquidations"] = liq
 
     if gaps:
         state["_gaps"] = gaps

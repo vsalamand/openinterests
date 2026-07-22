@@ -22,7 +22,7 @@ def _load_data_fixture(name):
 
 def _live_getter(url, headers=None, timeout=25):
     if "/openInterestHist" in url:
-        return _load_data_fixture("binance_oi_1d.json")
+        return _load_data_fixture("binance_oi_1h.json") if "period=1h" in url else _load_data_fixture("binance_oi_1d.json")
     if "/fundingRate" in url:
         return _load_data_fixture("binance_funding.json")
     if "api.binance.com/api/v3/klines" in url:

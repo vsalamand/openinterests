@@ -36,7 +36,7 @@ def _load(name):
 
 def _getter(url, headers=None, timeout=25):
     if "/openInterestHist" in url:
-        return _load("binance_oi_1d.json")
+        return _load("binance_oi_1h.json") if "period=1h" in url else _load("binance_oi_1d.json")
     if "/fundingRate" in url:
         return _load("binance_funding.json")
     if "api.binance.com/api/v3/klines" in url:    # spot market 1h -> spot-block CVD

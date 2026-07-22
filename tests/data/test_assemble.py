@@ -15,7 +15,7 @@ def _load(name):
 
 def _getter(url, headers=None, timeout=25):
     if "/openInterestHist" in url:
-        return _load("binance_oi_1d.json")
+        return _load("binance_oi_1h.json") if "period=1h" in url else _load("binance_oi_1d.json")
     if "/fundingRate" in url:
         return _load("binance_funding.json")
     if "api.binance.com/api/v3/klines" in url:    # spot market 1h -> spot-block CVD
@@ -344,3 +344,39 @@ def test_stablecoins_malformed_payload_drops_only_stablecoins():
     assert "structure" in state
     # A gap mentioning stablecoins_compute should be recorded
     assert any("stablecoins_compute" in g for g in state.get("_gaps", []))
+
+
+def test_liquidations_block_present_on_happy_path():
+    state = assemble_state(now_ts=NOW, getter=_getter, poster=_poster)
+    assert "liquidations" in state, state.get("_gaps")
+    liq = state["liquidations"]
+    assert liq["estimate"] is True
+    assert set(liq) == {
+        "estimate", "spot", "long_clusters", "short_clusters",
+        "top_long_price", "top_long_btc", "top_short_price", "top_short_btc",
+    }
+
+
+def test_oi_hist_failure_omits_only_liquidations():
+    def bad(url, headers=None, timeout=25):
+        if "/openInterestHist" in url and "period=1h" in url:
+            raise HttpError("boom")
+        return _getter(url, headers, timeout)
+
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    assert "liquidations" not in state
+    # perps/spot use the untouched period=1d oi fetch -- unaffected
+    assert "structure" in state and "perps" in state and "spot" in state
+    assert any("oi_1h" in g for g in state["_gaps"])
+
+
+def test_liquidations_compute_failure_omits_only_liquidations():
+    def bad(url, headers=None, timeout=25):
+        if "/openInterestHist" in url and "period=1h" in url:
+            return [{"bogus": "row"}]  # missing timestamp/sumOpenInterest -> KeyError in fetch_oi_hist
+        return _getter(url, headers, timeout)
+
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    assert "liquidations" not in state
+    assert "structure" in state and "perps" in state and "spot" in state
+    assert any("oi_1h" in g for g in state["_gaps"])
