@@ -7,3 +7,6 @@ data/ratings.jsonl
 # secrets — never commit API keys
 .env
 .env.*
+
+# generated briefs (runtime output)
+briefs/
