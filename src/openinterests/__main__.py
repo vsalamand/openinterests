@@ -172,7 +172,7 @@ def main(argv=None, input_fn=input, getter=_default_getter, poster=_default_post
     g.add_argument("--state", default=None)
     g.add_argument("--out", required=True)
     g.add_argument("--model", choices=sorted(_MODEL_ALIASES), default="opus")
-    g.add_argument("--effort", choices=["high", "medium", "low"], default=None)
+    g.add_argument("--effort", choices=["high", "medium", "low"], default="medium")
     g.add_argument("--no-judge", action="store_true")
 
     args = parser.parse_args(argv)
