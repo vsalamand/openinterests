@@ -55,6 +55,8 @@ def _getter(url, headers=None, timeout=25):
         return _load("binance_ls_global.json")
     if "fapi.binance.com/fapi/v1/ticker/price" in url:
         return _load("binance_futures_prices.json")
+    if "farside.co.uk" in url:
+        return None                       # ETF auto-fetch: best-effort, degrades to None
     raise AssertionError(url)
 
 
@@ -71,6 +73,26 @@ def test_core_blocks_no_gaps_and_hl_fields():
     p = state["perps"]
     for f in ("funding_8h_pct_hl", "funding_divergence_pts", "oi_btc_hl", "oi_btc_total"):
         assert f in p
+
+
+def test_etf_block_always_present_and_unavailable_without_manual():
+    # No data/etf_manual.json in the test env + Farside auto degrades to None
+    # -> the block is still present, honestly marked unavailable, no crash.
+    state = assemble_state(now_ts=NOW, getter=_getter, poster=_poster, sleeper=lambda _: None)
+    assert "etf" in state
+    assert state["etf"]["status"] == "unavailable"
+    assert state["etf"]["net_musd"] is None
+    assert "_gaps" not in state          # honest degrade, not a fetch gap
+
+
+def test_etf_manual_override_flows_through(monkeypatch):
+    import openinterests.data.assemble as asm
+    manual = {"date": "2024-07-14", "net_musd": 181.0, "source": "Farside", "status": "confirmed"}
+    monkeypatch.setattr(asm, "_read_etf_manual", lambda: manual)
+    # NOW -> 2024-07-15; 2024-07-14 is 1 day old -> still scored
+    state = assemble_state(now_ts=NOW, getter=_getter, poster=_poster, sleeper=lambda _: None)
+    assert state["etf"]["status"] == "confirmed"
+    assert state["etf"]["net_musd"] == 181.0
 
 
 def test_funding_failure_drops_only_perps():

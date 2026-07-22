@@ -47,6 +47,11 @@ RECIPE = (
     "scheduled catalyst, and the stablecoin-supply liquidity direction (dry powder building/shrinking "
     "via the change %, not the absolute total), descriptively — never a directional call. If those "
     "fields are absent, omit them.\n"
+    "If — and only if — the facts file carries `etf` with a scored `net_musd` (etf.status confirmed "
+    "or manual), note the ETF net flow descriptively (institutional demand direction: inflow vs "
+    "outflow), never a prediction. If `etf.status` is conflicting/unpublished/stale/unavailable, "
+    "state that the ETF flow is not scored and why — never invent a number. If the `etf` block is "
+    "absent, omit it.\n"
     "Story-first: price is the least informative number; lead with what changed and who is positioned."
 )
 

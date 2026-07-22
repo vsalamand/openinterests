@@ -162,6 +162,24 @@ def _wall_stable_reading(v: bool) -> str:
     return "stable across snapshots" if v else "unstable — possible spoofing"
 
 
+def _etf_flow_reading(v: float) -> str:
+    if v > 0:
+        return "net inflow — institutional demand"
+    if v < 0:
+        return "net outflow — institutional supply"
+    return "flat"
+
+
+def _etf_status_reading(v: str) -> str:
+    if v in ("confirmed", "manual"):
+        return "scored"
+    return f"not scored — {v}"
+
+
+def _musd(v: Any) -> str:
+    return f"${_num(v)}M"
+
+
 # Each block: (state key, display title, [(pointer suffix, label, formatter, reading)]).
 # `derived` and `referentiels` are internal rendering aids, intentionally skipped.
 STRUCTURE = [
@@ -279,8 +297,17 @@ ORDERBOOK = [
     ("top_ask_wall_stable", "  ask-wall persistence", _plain, _wall_stable_reading),
 ]
 
+# ETF net flow. `net_musd` renders only when scored (confirmed/manual); when
+# not scored it is absent/None (audit skips None fields) so no fake number
+# shows -- only `status` renders, honestly echoing "not scored — <reason>".
+ETF = [
+    ("net_musd", "ETF net flow", _musd, _etf_flow_reading),
+    ("status", "ETF status", _raw, _etf_status_reading),
+]
+
 READINGS = [
     ("structure", "Structure", STRUCTURE),
+    ("etf", "ETF", ETF),
     ("perps", "Perps", PERPS),
     ("spot", "Spot", SPOT),
     ("options", "Options", OPTIONS),

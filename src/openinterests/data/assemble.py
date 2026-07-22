@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import json
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 
 from openinterests.data.http import get_json, post_json, HttpError
 from openinterests.data.adapters import binance, coinbase, hyperliquid, deribit, yahoo, forexfactory, defillama
+from openinterests.data.adapters import etf as etf_adapter
+from openinterests.data.compute.etf import build_etf
 from openinterests.data.compute.structure import build_structure
 from openinterests.data.compute.swings import recent_swings
 from openinterests.data.compute.avwap import avwap_from
@@ -17,10 +21,19 @@ from openinterests.data.compute.orderbook import build_orderbook_walls
 from openinterests.data.levels import build_levels, build_derived, build_referentiels
 
 _DAY = 86400
+_REPO = Path(__file__).resolve().parents[3]
+_ETF_MANUAL = _REPO / "data" / "etf_manual.json"
 
 
 def _iso(now_ts: int) -> str:
     return datetime.fromtimestamp(now_ts, tz=timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
+
+
+def _read_etf_manual():
+    """Return the operator's git-ignored ETF override dict, or None if absent."""
+    if not _ETF_MANUAL.exists():
+        return None
+    return json.loads(_ETF_MANUAL.read_text(encoding="utf-8"))
 
 
 def assemble_state(*, now_ts: int, getter=get_json, poster=post_json, sleeper=None) -> dict:
@@ -147,6 +160,12 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json, sleeper=No
         ob = safe("orderbook_compute", lambda: build_orderbook_walls(depth))
         if ob:
             state["orderbook"] = ob
+
+    # ETF net flow: manual override is primary, best-effort auto is fallback,
+    # honest `unavailable` when neither is present. Always set (never crashes).
+    manual = safe("etf_manual", lambda: _read_etf_manual())
+    auto = safe("etf_auto", lambda: etf_adapter.fetch_etf_flow(getter=getter))
+    state["etf"] = build_etf(manual, auto, now_ts)
 
     if gaps:
         state["_gaps"] = gaps

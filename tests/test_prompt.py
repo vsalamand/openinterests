@@ -61,6 +61,19 @@ def test_schema_guide_lists_change_note_in_meta():
     assert "change_note" in SCHEMA_GUIDE
 
 
+def test_recipe_carries_etf_conditional_instruction():
+    assert "`etf`" in RECIPE
+    low = RECIPE.lower()
+    assert "etf net flow" in low
+    assert "not scored" in low
+    # honesty: never invent a number when the flow is not scored
+    assert "never invent a number" in low
+    # present in the assembled system prompt too
+    blocks = build_system_prompt("LEX", "RUB", "{}", "{}")
+    joined = "".join(b["text"] for b in blocks)
+    assert "ETF net flow" in joined
+
+
 def test_recipe_carries_change_note_and_voice_contract():
     assert "meta.change_note" in RECIPE
     low = RECIPE.lower()

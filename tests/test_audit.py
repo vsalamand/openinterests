@@ -223,6 +223,28 @@ def test_directional_reading_skew_puts_bid_vs_neutral():
     assert "neutral" in neutral
 
 
+def test_etf_row_renders_when_scored():
+    md = render_full_data({"etf": {"net_musd": 181.0, "date": "2026-07-22",
+                                   "source": "Farside", "status": "confirmed"}})
+    assert "#### ETF" in md
+    assert "| ETF net flow | $181M | net inflow — institutional demand |" in md
+    assert "| ETF status | confirmed | scored |" in md
+
+
+def test_etf_row_renders_outflow_when_negative():
+    md = render_full_data({"etf": {"net_musd": -259.0, "status": "confirmed"}})
+    assert "net outflow — institutional supply" in md
+
+
+def test_etf_row_renders_when_not_scored_no_fake_number():
+    md = render_full_data({"etf": {"status": "unavailable", "source": None,
+                                   "net_musd": None, "note": "no verified free source"}})
+    assert "#### ETF" in md
+    assert "| ETF status | unavailable | not scored — unavailable |" in md
+    # no fabricated flow number when not scored
+    assert "ETF net flow" not in md
+
+
 def test_render_long_form_with_state_includes_full_data_section():
     read = load_read(FIX / "2026-07-16-1228Z-read.json")
     md = render_long_form(read, STATE)
