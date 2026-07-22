@@ -35,6 +35,8 @@ def _load(name):
 
 
 def _getter(url, headers=None, timeout=25):
+    if "/api/v3/depth" in url:
+        return _load("binance_depth.json")
     if "/openInterestHist" in url:
         return _load("binance_oi_1h.json") if "period=1h" in url else _load("binance_oi_1d.json")
     if "/fundingRate" in url:
@@ -104,7 +106,7 @@ def test_normalizer_strips_only_legacy_date_suffix():
 
 
 def test_assembled_state_resolves_spine_pointers():
-    state = assemble_state(now_ts=1721043200, getter=_getter, poster=_poster)
+    state = assemble_state(now_ts=1721043200, getter=_getter, poster=_poster, sleeper=lambda _: None)
     spine_ptrs = [p for p in _exemplar_pointers() if p.split(".")[0] in SPINE_BLOCKS]
     assert spine_ptrs, "expected some spine pointers in the exemplar"
     missing = []
@@ -117,7 +119,7 @@ def test_assembled_state_resolves_spine_pointers():
 
 
 def test_options_pointers_resolve():
-    state = assemble_state(now_ts=1721043200, getter=_getter, poster=_poster)
+    state = assemble_state(now_ts=1721043200, getter=_getter, poster=_poster, sleeper=lambda _: None)
     assert "options" in state, state.get("_gaps")
     resolve_pointer(state, _norm("options.max_pain_jul17"))   # -> options.max_pain
     resolve_pointer(state, "options.flip_display")

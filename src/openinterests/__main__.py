@@ -63,12 +63,12 @@ def _cmd_render(args, input_fn) -> int:
     return 0
 
 
-def _cmd_fetch(args, getter, poster) -> int:
+def _cmd_fetch(args, getter, poster, sleeper) -> int:
     if args.asset.upper() != "BTC":
         print(f"unsupported asset {args.asset!r}: only BTC is available in this MVP")
         return 2
     now_ts = args.now if args.now is not None else int(time.time())
-    state = assemble_state(now_ts=now_ts, getter=getter, poster=poster)
+    state = assemble_state(now_ts=now_ts, getter=getter, poster=poster, sleeper=sleeper)
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -79,7 +79,7 @@ def _cmd_fetch(args, getter, poster) -> int:
     return 0
 
 
-def _cmd_generate(args, getter, poster, client) -> int:
+def _cmd_generate(args, getter, poster, client, sleeper) -> int:
     if not args.state and args.asset.upper() != "BTC":
         print(f"unsupported asset {args.asset!r}: only BTC is available in this MVP")
         return 2
@@ -102,7 +102,7 @@ def _cmd_generate(args, getter, poster, client) -> int:
             state = json.loads(Path(state_path).read_text(encoding="utf-8"))
         else:
             now_ts = int(time.time())
-            state = assemble_state(now_ts=now_ts, getter=getter, poster=poster)
+            state = assemble_state(now_ts=now_ts, getter=getter, poster=poster, sleeper=sleeper)
             tmp = tempfile.NamedTemporaryFile(
                 "w", suffix=".json", delete=False, encoding="utf-8",
             )
@@ -155,7 +155,7 @@ def _cmd_generate(args, getter, poster, client) -> int:
 
 
 def main(argv=None, input_fn=input, getter=_default_getter, poster=_default_poster,
-         client=None) -> int:
+         client=None, sleeper=None) -> int:
     parser = argparse.ArgumentParser(prog="openinterests")
     sub = parser.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("render")
@@ -179,9 +179,9 @@ def main(argv=None, input_fn=input, getter=_default_getter, poster=_default_post
     if args.cmd == "render":
         return _cmd_render(args, input_fn)
     if args.cmd == "fetch":
-        return _cmd_fetch(args, getter, poster)
+        return _cmd_fetch(args, getter, poster, sleeper)
     if args.cmd == "generate":
-        return _cmd_generate(args, getter, poster, client)
+        return _cmd_generate(args, getter, poster, client, sleeper)
     return 2
 
 

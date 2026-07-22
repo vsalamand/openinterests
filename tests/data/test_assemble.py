@@ -14,6 +14,8 @@ def _load(name):
 
 
 def _getter(url, headers=None, timeout=25):
+    if "/api/v3/depth" in url:
+        return _load("binance_depth.json")
     if "/openInterestHist" in url:
         return _load("binance_oi_1h.json") if "period=1h" in url else _load("binance_oi_1d.json")
     if "/fundingRate" in url:
@@ -57,7 +59,7 @@ def _poster(url, body, headers=None, timeout=25):
 
 
 def test_core_blocks_no_gaps_and_hl_fields():
-    state = assemble_state(now_ts=NOW, getter=_getter, poster=_poster)
+    state = assemble_state(now_ts=NOW, getter=_getter, poster=_poster, sleeper=lambda _: None)
     assert state["ts"].startswith("20")
     for b in ("structure", "perps", "spot", "levels", "derived", "referentiels"):
         assert b in state, state.get("_gaps")
@@ -73,7 +75,7 @@ def test_funding_failure_drops_only_perps():
             raise HttpError("boom")
         return _getter(url, headers, timeout)
 
-    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster, sleeper=lambda _: None)
     assert "perps" not in state
     assert "structure" in state and "spot" in state and "levels" in state
     assert any("funding" in g for g in state["_gaps"])
@@ -83,7 +85,7 @@ def test_hyperliquid_failure_is_non_critical():
     def bad_poster(url, body, headers=None, timeout=25):
         raise HttpError("hl down")
 
-    state = assemble_state(now_ts=NOW, getter=_getter, poster=bad_poster)
+    state = assemble_state(now_ts=NOW, getter=_getter, poster=bad_poster, sleeper=lambda _: None)
     assert "perps" in state                    # Binance-only perps survives
     p = state["perps"]
     assert "oi_btc" in p and "funding_8h_pct" in p
@@ -100,7 +102,7 @@ def test_candles_1d_failure_keeps_referentiels():
             raise HttpError("boom")
         return _getter(url, headers, timeout)
 
-    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster, sleeper=lambda _: None)
     assert "structure" not in state
     assert "levels" not in state
     assert "perps" in state
@@ -115,7 +117,7 @@ def test_malformed_funding_payload_drops_only_perps():
             return [{"wrong": 1}]
         return _getter(url, headers, timeout)
 
-    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster, sleeper=lambda _: None)
     assert "perps" not in state
     assert "structure" in state and "spot" in state
     assert any("funding" in g for g in state["_gaps"])
@@ -127,7 +129,7 @@ def test_futures_1h_failure_keeps_spot_via_spot_klines():
             raise HttpError("boom")
         return _getter(url, headers, timeout)
 
-    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster, sleeper=lambda _: None)
     assert "spot" in state                      # built from spot-market klines despite futures 1h failure
     assert state["spot"]["cvd_24h_btc"] is not None
     assert "structure" not in state             # structure needs futures c1h, correctly absent
@@ -135,7 +137,7 @@ def test_futures_1h_failure_keeps_spot_via_spot_klines():
 
 
 def test_options_block_present_with_deribit_fixture():
-    state = assemble_state(now_ts=NOW, getter=_getter, poster=_poster)
+    state = assemble_state(now_ts=NOW, getter=_getter, poster=_poster, sleeper=lambda _: None)
     assert "options" in state, state.get("_gaps")
     o = state["options"]
     assert "max_pain" in o and "flip_display" in o
@@ -151,7 +153,7 @@ def test_deribit_failure_drops_only_options():
             raise HttpError("deribit down")
         return _getter(url, headers, timeout)
 
-    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster, sleeper=lambda _: None)
     assert "options" not in state
     assert "structure" in state and "perps" in state and "spot" in state
     assert any("options" in g for g in state["_gaps"])
@@ -175,7 +177,7 @@ def test_options_compute_failure_drops_only_options():
             }
         return _getter(url, headers, timeout)
 
-    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster, sleeper=lambda _: None)
     # assemble_state should NOT raise; compute failure is caught
     assert "options" not in state  # options block is omitted on compute failure
     # Other blocks should be intact
@@ -186,7 +188,7 @@ def test_options_compute_failure_drops_only_options():
 
 
 def test_macro_and_stablecoins_blocks_present():
-    state = assemble_state(now_ts=NOW, getter=_getter, poster=_poster)
+    state = assemble_state(now_ts=NOW, getter=_getter, poster=_poster, sleeper=lambda _: None)
     assert "macro" in state, state.get("_gaps")
     assert set(state["macro"]) == {"corr_nq", "corr_dxy", "events"}
     assert "stablecoins" in state, state.get("_gaps")
@@ -200,7 +202,7 @@ def test_yahoo_failure_drops_only_macro():
             raise HttpError("yahoo down")
         return _getter(url, headers, timeout)
 
-    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster, sleeper=lambda _: None)
     assert "macro" not in state                 # both series gone -> no macro
     assert "stablecoins" in state               # unaffected
     assert "structure" in state and "perps" in state and "options" in state
@@ -213,7 +215,7 @@ def test_forexfactory_failure_keeps_macro_with_events_none():
             raise HttpError("ff down")
         return _getter(url, headers, timeout)
 
-    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster, sleeper=lambda _: None)
     assert "macro" in state                     # correlations still compute
     assert state["macro"]["events"] is None     # sub-gap: events dropped only
     assert state["macro"]["corr_nq"] is not None or state["macro"]["corr_dxy"] is not None
@@ -226,7 +228,7 @@ def test_defillama_failure_drops_only_stablecoins():
             raise HttpError("llama down")
         return _getter(url, headers, timeout)
 
-    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster, sleeper=lambda _: None)
     assert "stablecoins" not in state
     assert "macro" in state                     # unaffected
     assert "structure" in state and "options" in state
@@ -234,7 +236,7 @@ def test_defillama_failure_drops_only_stablecoins():
 
 
 def test_structure_gains_multi_tf_fields_on_happy_path():
-    state = assemble_state(now_ts=NOW, getter=_getter, poster=_poster)
+    state = assemble_state(now_ts=NOW, getter=_getter, poster=_poster, sleeper=lambda _: None)
     assert "structure" in state, state.get("_gaps")
     s = state["structure"]
     for f in ("pwh", "pwl", "pmh", "pml", "ema_4h", "vp_session", "vp_comp30"):
@@ -250,7 +252,7 @@ def test_weekly_fetch_failure_omits_only_pwh_pwl():
             raise HttpError("boom")
         return _getter(url, headers, timeout)
 
-    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster, sleeper=lambda _: None)
     assert "structure" in state, state.get("_gaps")
     s = state["structure"]
     assert s["pwh"] is None and s["pwl"] is None
@@ -266,7 +268,7 @@ def test_monthly_fetch_failure_omits_only_pmh_pml():
             raise HttpError("boom")
         return _getter(url, headers, timeout)
 
-    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster, sleeper=lambda _: None)
     assert "structure" in state, state.get("_gaps")
     s = state["structure"]
     assert s["pmh"] is None and s["pml"] is None
@@ -275,7 +277,7 @@ def test_monthly_fetch_failure_omits_only_pmh_pml():
 
 
 def test_positioning_block_present_on_happy_path():
-    state = assemble_state(now_ts=NOW, getter=_getter, poster=_poster)
+    state = assemble_state(now_ts=NOW, getter=_getter, poster=_poster, sleeper=lambda _: None)
     assert "positioning" in state, state.get("_gaps")
     p = state["positioning"]
     assert set(p) == {
@@ -292,7 +294,7 @@ def test_long_short_failure_omits_only_positioning():
             raise HttpError("boom")
         return _getter(url, headers, timeout)
 
-    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster, sleeper=lambda _: None)
     assert "positioning" not in state
     assert "structure" in state and "perps" in state and "spot" in state
     assert any("ls" in g for g in state["_gaps"])
@@ -304,7 +306,7 @@ def test_futures_prices_failure_leaves_ls_but_no_basis():
             raise HttpError("boom")
         return _getter(url, headers, timeout)
 
-    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster, sleeper=lambda _: None)
     assert "positioning" in state, state.get("_gaps")
     p = state["positioning"]
     assert p["ls_account"] is not None and p["ls_position"] is not None and p["ls_global"] is not None
@@ -322,7 +324,7 @@ def test_positioning_compute_failure_omits_only_positioning():
             return [{"symbol": "BTCUSDT_260925"}]
         return _getter(url, headers, timeout)
 
-    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster, sleeper=lambda _: None)
     assert "positioning" not in state
     assert "structure" in state and "perps" in state
     assert any("positioning_compute" in g for g in state["_gaps"])
@@ -336,7 +338,7 @@ def test_stablecoins_malformed_payload_drops_only_stablecoins():
             return [{"totalCirculating": {"peggedUSD": 1e11}}] * 30 + [{"totalCirculating": None}]
         return _getter(url, headers, timeout)
 
-    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster, sleeper=lambda _: None)
     # assemble_state should NOT raise; compute failure is caught by safe()
     assert "stablecoins" not in state          # stablecoins block is omitted on compute failure
     # Other blocks should be intact
@@ -347,7 +349,7 @@ def test_stablecoins_malformed_payload_drops_only_stablecoins():
 
 
 def test_liquidations_block_present_on_happy_path():
-    state = assemble_state(now_ts=NOW, getter=_getter, poster=_poster)
+    state = assemble_state(now_ts=NOW, getter=_getter, poster=_poster, sleeper=lambda _: None)
     assert "liquidations" in state, state.get("_gaps")
     liq = state["liquidations"]
     assert liq["estimate"] is True
@@ -363,7 +365,7 @@ def test_oi_hist_failure_omits_only_liquidations():
             raise HttpError("boom")
         return _getter(url, headers, timeout)
 
-    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster, sleeper=lambda _: None)
     assert "liquidations" not in state
     # perps/spot use the untouched period=1d oi fetch -- unaffected
     assert "structure" in state and "perps" in state and "spot" in state
@@ -376,7 +378,56 @@ def test_liquidations_compute_failure_omits_only_liquidations():
             return [{"bogus": "row"}]  # missing timestamp/sumOpenInterest -> KeyError in fetch_oi_hist
         return _getter(url, headers, timeout)
 
-    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster)
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster, sleeper=lambda _: None)
     assert "liquidations" not in state
     assert "structure" in state and "perps" in state and "spot" in state
     assert any("oi_1h" in g for g in state["_gaps"])
+
+
+def test_orderbook_block_present_on_happy_path():
+    state = assemble_state(now_ts=NOW, getter=_getter, poster=_poster, sleeper=lambda _: None)
+    assert "orderbook" in state, state.get("_gaps")
+    ob = state["orderbook"]
+    assert set(ob) == {
+        "mid", "samples", "bid_walls", "ask_walls",
+        "top_bid_wall_price", "top_bid_wall_btc", "top_bid_wall_stable",
+        "top_ask_wall_price", "top_ask_wall_btc", "top_ask_wall_stable",
+    }
+    # the fake getter serves the same depth fixture for every sample -> every
+    # wall present is stable (seen == samples) -- the anti-spoofing signal.
+    assert ob["samples"] == 5
+    assert ob["top_bid_wall_stable"] is True
+    assert ob["top_ask_wall_stable"] is True
+
+
+def test_depth_fetch_failure_omits_only_orderbook():
+    def bad(url, headers=None, timeout=25):
+        if "/api/v3/depth" in url:
+            raise HttpError("boom")
+        return _getter(url, headers, timeout)
+
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster, sleeper=lambda _: None)
+    assert "orderbook" not in state
+    assert "structure" in state and "perps" in state and "spot" in state
+    assert any("depth" in g for g in state["_gaps"])
+
+
+def test_orderbook_compute_failure_omits_only_orderbook():
+    def bad(url, headers=None, timeout=25):
+        if "/api/v3/depth" in url:
+            return {"bids": [], "asks": []}  # empty book -> IndexError computing mid
+        return _getter(url, headers, timeout)
+
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster, sleeper=lambda _: None)
+    assert "orderbook" not in state
+    assert "structure" in state and "perps" in state and "spot" in state
+
+
+def test_depth_samples_use_injected_sleeper_not_real_time_sleep():
+    # assemble_state's own `sleeper` kwarg must reach fetch_depth_samples: 5
+    # samples -> 4 sleeper calls (between snapshots, not after the last).
+    # This proves the plumbing is wired -- and that the default (real
+    # time.sleep) is NOT used when a sleeper is supplied, so tests never hang.
+    calls = []
+    assemble_state(now_ts=NOW, getter=_getter, poster=_poster, sleeper=calls.append)
+    assert calls == [2, 2, 2, 2]

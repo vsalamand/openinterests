@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 from datetime import datetime, timezone
 
 from openinterests.data.http import get_json, post_json, HttpError
@@ -10,6 +11,7 @@ from openinterests.data.compute.options import build_options
 from openinterests.data.compute.context import build_macro, build_stablecoins
 from openinterests.data.compute.positioning import build_positioning
 from openinterests.data.compute.liquidations import build_liquidations
+from openinterests.data.compute.orderbook import build_orderbook_walls
 from openinterests.data.levels import build_levels, build_derived, build_referentiels
 
 _DAY = 86400
@@ -19,7 +21,8 @@ def _iso(now_ts: int) -> str:
     return datetime.fromtimestamp(now_ts, tz=timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
 
 
-def assemble_state(*, now_ts: int, getter=get_json, poster=post_json) -> dict:
+def assemble_state(*, now_ts: int, getter=get_json, poster=post_json, sleeper=None) -> dict:
+    _sleep = sleeper if sleeper is not None else time.sleep
     gaps: list = []
     state: dict = {"ts": _iso(now_ts)}
 
@@ -105,6 +108,12 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json) -> dict:
         liq = safe("liquidations_compute", lambda: build_liquidations(oi_1h, c1h, spot))
         if liq:
             state["liquidations"] = liq
+
+    depth = safe("depth", lambda: binance.fetch_depth_samples(getter=getter, sleeper=_sleep))
+    if depth:
+        ob = safe("orderbook_compute", lambda: build_orderbook_walls(depth))
+        if ob:
+            state["orderbook"] = ob
 
     if gaps:
         state["_gaps"] = gaps

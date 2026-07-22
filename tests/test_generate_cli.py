@@ -21,6 +21,8 @@ def _load_data_fixture(name):
 
 
 def _live_getter(url, headers=None, timeout=25):
+    if "/api/v3/depth" in url:
+        return _load_data_fixture("binance_depth.json")
     if "/openInterestHist" in url:
         return _load_data_fixture("binance_oi_1h.json") if "period=1h" in url else _load_data_fixture("binance_oi_1d.json")
     if "/fundingRate" in url:
@@ -190,7 +192,7 @@ def test_generate_without_state_fetches_live_via_getter_poster(tmp_path):
     out = tmp_path / "brief.md"
     rc = main(
         ["generate", "--asset", "BTC", "--out", str(out), "--no-judge"],
-        getter=_live_getter, poster=_live_poster, client=client,
+        getter=_live_getter, poster=_live_poster, client=client, sleeper=lambda _: None,
     )
     assert rc == 1  # golden read doesn't match the freshly-fetched state's atoms
     assert not out.exists()
@@ -248,7 +250,7 @@ def test_generate_cleans_up_temp_state_file(tmp_path, monkeypatch):
     out = tmp_path / "brief_success.md"
     rc = main(
         ["generate", "--asset", "BTC", "--out", str(out), "--no-judge"],
-        getter=_live_getter, poster=_live_poster, client=client,
+        getter=_live_getter, poster=_live_poster, client=client, sleeper=lambda _: None,
     )
     # Golden model won't match fetched state, so gate fails
     assert rc == 1
@@ -267,7 +269,7 @@ def test_generate_cleans_up_temp_state_file(tmp_path, monkeypatch):
     out = tmp_path / "brief_failure.md"
     rc = main(
         ["generate", "--asset", "BTC", "--out", str(out), "--no-judge"],
-        getter=_live_getter, poster=_live_poster, client=client,
+        getter=_live_getter, poster=_live_poster, client=client, sleeper=lambda _: None,
     )
     assert rc == 1
     assert not out.exists()

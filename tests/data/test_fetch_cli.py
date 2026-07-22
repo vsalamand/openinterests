@@ -12,6 +12,8 @@ def _load(name):
 
 
 def _getter(url, headers=None, timeout=25):
+    if "/api/v3/depth" in url:
+        return _load("binance_depth.json")
     if "/openInterestHist" in url:
         return _load("binance_oi_1h.json") if "period=1h" in url else _load("binance_oi_1d.json")
     if "/fundingRate" in url:
@@ -57,7 +59,7 @@ def _poster(url, body, headers=None, timeout=25):
 def test_fetch_writes_state(tmp_path):
     out = tmp_path / "state.json"
     rc = main(["fetch", "--asset", "BTC", "--out", str(out), "--now", "1721043200"],
-              getter=_getter, poster=_poster)
+              getter=_getter, poster=_poster, sleeper=lambda _: None)
     assert rc == 0
     state = json.loads(out.read_text())
     assert state["ts"].startswith("20")
@@ -67,6 +69,6 @@ def test_fetch_writes_state(tmp_path):
 def test_fetch_creates_missing_out_parent_dir(tmp_path):
     out = tmp_path / "nested" / "state.json"
     rc = main(["fetch", "--asset", "BTC", "--out", str(out), "--now", "1721043200"],
-              getter=_getter, poster=_poster)
+              getter=_getter, poster=_poster, sleeper=lambda _: None)
     assert rc == 0
     assert out.exists()
