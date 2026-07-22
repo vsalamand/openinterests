@@ -98,6 +98,41 @@ def test_fetch_oi_builds_correct_url():
     assert "klines" not in seen["url"]
 
 
+def test_fetch_oi_hist_emits_btc_open_interest():
+    raw = _fix("binance_oi_1h.json")
+    out = binance.fetch_oi_hist("1h", 0, 1, getter=_getter_for("binance_oi_1h.json"))
+    x0 = raw[0]
+    assert out[0]["oi_btc"] == float(x0["sumOpenInterest"])   # BTC, NOT the USD notional
+    assert out[0]["t"] == int(x0["timestamp"]) // 1000
+    assert len(out) == len(raw)
+
+
+def test_fetch_oi_hist_builds_correct_url_with_period():
+    seen = {}
+
+    def g(url, headers=None, timeout=25):
+        seen["url"] = url
+        return []
+
+    binance.fetch_oi_hist("1h", 1000, 2000, getter=g)
+    assert "https://fapi.binance.com/futures/data/openInterestHist?" in seen["url"]
+    assert "period=1h" in seen["url"]
+    assert "startTime=1000000" in seen["url"]
+    assert "endTime=2000000" in seen["url"]
+    assert "symbol=BTCUSDT" in seen["url"]
+
+
+def test_fetch_oi_hist_default_period_is_1h():
+    seen = {}
+
+    def g(url, headers=None, timeout=25):
+        seen["url"] = url
+        return []
+
+    binance.fetch_oi_hist(from_ts=1000, to_ts=2000, getter=g)
+    assert "period=1h" in seen["url"]
+
+
 def _ls_getter():
     fixtures = {
         "topLongShortAccountRatio": "binance_ls_account.json",

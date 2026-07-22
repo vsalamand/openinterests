@@ -26,6 +26,16 @@ def fetch_oi(period, from_ts, to_ts, *, symbol="BTCUSDT", getter=get_json) -> li
             for x in getter(url)]
 
 
+def fetch_oi_hist(period="1h", from_ts=None, to_ts=None, *, symbol="BTCUSDT", getter=get_json) -> list:
+    """Same openInterestHist endpoint as fetch_oi, but emitting sumOpenInterest
+    (BTC) instead of sumOpenInterestValue (USD) -- feeds the liquidation estimate,
+    which needs BTC size, not USD notional."""
+    url = (f"{FAPI_HOST}/futures/data/openInterestHist?symbol={symbol}&period={period}"
+           f"&startTime={from_ts * 1000}&endTime={to_ts * 1000}&limit=500")
+    return [{"t": int(x["timestamp"]) // 1000, "oi_btc": float(x["sumOpenInterest"])}
+            for x in getter(url)]
+
+
 def fetch_funding(from_ts, to_ts, *, symbol="BTCUSDT", getter=get_json) -> list:
     url = (f"{FAPI_HOST}/fapi/v1/fundingRate?symbol={symbol}"
            f"&startTime={from_ts * 1000}&endTime={to_ts * 1000}&limit=1000")
