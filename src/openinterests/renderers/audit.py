@@ -243,7 +243,7 @@ def render_full_data(state: dict) -> str:
         rows = []
         for suffix, label, fmt, reading in fields:
             pointer = f"{block_key}.{suffix}"
-            if pointer not in flat:
+            if pointer not in flat or flat[pointer] is None:
                 continue
             value = flat[pointer]
             display = fmt(value)

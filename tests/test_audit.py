@@ -176,3 +176,124 @@ def test_full_brief_with_state_passes_lint():
     )
     Path(tmp).unlink()
     assert res.returncode == 0, res.stdout + res.stderr
+
+
+# Boundary and reading threshold tests
+def test_taker_4h_buyers_lifting():
+    md = render_full_data({"perps": {"taker_4h": 1.5}})
+    assert "buyers lifting the offer" in md
+
+
+def test_taker_4h_sellers_hitting():
+    md = render_full_data({"perps": {"taker_4h": 0.5}})
+    assert "sellers hitting the bid" in md
+
+
+def test_taker_4h_balanced():
+    md = render_full_data({"perps": {"taker_4h": 1.0}})
+    assert "balanced" in md
+
+
+def test_oi_d24h_pct_building():
+    md = render_full_data({"perps": {"oi_d24h_pct": 2.5}})
+    assert "positions building" in md
+
+
+def test_oi_d24h_pct_closing():
+    md = render_full_data({"perps": {"oi_d24h_pct": -1.2}})
+    assert "positions closing" in md
+
+
+def test_cvd_24h_btc_buying():
+    md = render_full_data({"spot": {"cvd_24h_btc": 500}})
+    assert "spot buying" in md
+
+
+def test_cvd_24h_btc_selling():
+    md = render_full_data({"spot": {"cvd_24h_btc": -800}})
+    assert "spot selling" in md
+
+
+def test_coinbase_premium_us_bid():
+    md = render_full_data({"spot": {"coinbase_premium_pct": 0.15}})
+    assert "US bid" in md
+
+
+def test_coinbase_premium_us_discount():
+    md = render_full_data({"spot": {"coinbase_premium_pct": -0.25}})
+    assert "US discount" in md
+
+
+def test_corr_nq_decorrelated():
+    md = render_full_data({"macro": {"corr_nq": 0.05}})
+    assert "decorrelated from equities" in md
+
+
+def test_corr_nq_correlated():
+    md = render_full_data({"macro": {"corr_nq": 0.6}})
+    assert "correlated to equities" in md
+
+
+def test_corr_dxy_decorrelated():
+    md = render_full_data({"macro": {"corr_dxy": -0.15}})
+    assert "decorrelated from the dollar" in md
+
+
+def test_corr_dxy_correlated():
+    md = render_full_data({"macro": {"corr_dxy": 0.85}})
+    assert "tracking the dollar" in md
+
+
+def test_supply_delta_building():
+    md = render_full_data({"stablecoins": {"change_7d_pct": 1.2}})
+    assert "dry powder building" in md
+
+
+def test_supply_delta_shrinking():
+    md = render_full_data({"stablecoins": {"change_7d_pct": -0.8}})
+    assert "dry powder shrinking" in md
+
+
+def test_skew_calls_bid_negative_boundary():
+    md = render_full_data({"options": {"skew_7d_pts": -0.6}})
+    assert "calls bid" in md
+
+
+def test_skew_puts_bid_positive_boundary():
+    md = render_full_data({"options": {"skew_7d_pts": 0.8}})
+    assert "puts bid" in md
+
+
+def test_render_full_data_skips_none_field_in_block():
+    """Test that a None-valued field in an otherwise-present block is skipped."""
+    state = json.loads(json.dumps(STATE))
+    state["options"]["gex_musd_1pct"] = None  # One field is None
+    md = render_full_data(state)
+    # GEX row should not appear
+    assert "GEX" not in md
+    # But other options rows should still render
+    assert "Max pain" in md
+    assert "#### Options" in md
+
+
+def test_render_full_data_all_none_block_no_header():
+    """Test that a block with all None fields does not emit the block header."""
+    state = {
+        "options": {
+            "max_pain": None,
+            "flip_display": None,
+            "gex_musd_1pct": None,
+            "oi_front_btc": None,
+            "iv_front_pct": None,
+            "iv_30d_pct": None,
+            "breakeven_1d_pct": None,
+            "skew_7d_pts": None,
+            "skew_30d_pts": None,
+        }
+    }
+    md = render_full_data(state)
+    # Should not crash
+    assert "### Full data" in md
+    # Should not emit Options header or any options rows
+    assert "#### Options" not in md
+    assert "Max pain" not in md
