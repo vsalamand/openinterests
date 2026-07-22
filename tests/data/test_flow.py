@@ -1,5 +1,5 @@
 from __future__ import annotations
-from openinterests.data.compute.flow import build_perps, build_spot
+from openinterests.data.compute.flow import build_perps, build_spot, cvd_series
 
 
 def test_build_perps_hl_none_has_exactly_binance_fields():
@@ -47,3 +47,34 @@ def test_build_spot_zero_spot_is_safe():
     out = build_spot([{"c": 0, "vb": 3, "vs": 1}], spot=0, coinbase_candles_24h=[{"c": 101}])
     assert out["cvd_24h_btc"] == 2.0                        # net = 2, no division by spot
     assert "coinbase_premium_pct" not in out                # guarded, not computed
+
+
+def test_cvd_series_cumulative_and_aligned():
+    candles = [
+        {"t": 100, "vb": 10, "vs": 4},    # +6  -> running 6
+        {"t": 200, "vb": 3, "vs": 8},     # -5  -> running 1
+        {"t": 300, "vb": 5, "vs": 5},     # 0   -> running 1
+        {"t": 400, "vb": 2, "vs": 0},     # +2  -> running 3
+    ]
+    out = cvd_series(candles)
+    assert out == [
+        {"t": 100, "cvd": 6.0},
+        {"t": 200, "cvd": 1.0},
+        {"t": 300, "cvd": 1.0},
+        {"t": 400, "cvd": 3.0},
+    ]
+    assert len(out) == len(candles)
+
+
+def test_cvd_series_missing_vb_vs_defaults_to_zero():
+    candles = [{"t": 1, "vb": 5}, {"t": 2, "vs": 2}, {"t": 3}]
+    out = cvd_series(candles)
+    assert out == [
+        {"t": 1, "cvd": 5.0},
+        {"t": 2, "cvd": 3.0},
+        {"t": 3, "cvd": 3.0},
+    ]
+
+
+def test_cvd_series_empty_input():
+    assert cvd_series([]) == []

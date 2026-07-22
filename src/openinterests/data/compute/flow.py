@@ -28,6 +28,17 @@ def build_perps(candles_4h: list, oi_1d: list, funding: list, spot: float, *, hl
     return out
 
 
+def cvd_series(candles: list) -> list:
+    """Cumulative volume delta over an ordered candle list carrying vb/vs (taker
+    buy/sell base volume, BTC). Same length as input, aligned 1:1 by timestamp."""
+    out = []
+    running = 0.0
+    for c in candles:
+        running += float(c.get("vb", 0)) - float(c.get("vs", 0))
+        out.append({"t": c["t"], "cvd": running})
+    return out
+
+
 def build_spot(candles_1h_24h: list, spot: float, coinbase_candles_24h=None) -> dict:
     # vb/vs are base-asset (BTC) taker volumes from Binance klines, so the net is already a
     # BTC figure: cumulative volume delta in BTC, no price division. (spot is still needed
