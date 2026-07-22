@@ -154,6 +154,10 @@ def _basis_reading(v: float) -> str:
     return "flat"
 
 
+def _wall_stable_reading(v: bool) -> str:
+    return "stable across snapshots" if v else "unstable — possible spoofing"
+
+
 # Each block: (state key, display title, [(pointer suffix, label, formatter, reading)]).
 # `derived` and `referentiels` are internal rendering aids, intentionally skipped.
 STRUCTURE = [
@@ -259,6 +263,18 @@ LIQUIDATIONS = [
      "projected from OI builds — estimate"),
 ]
 
+# Persistence (`stable`) is the anti-spoofing signal: a wall present in every
+# sampled snapshot is real liquidity; one seen in only some snapshots is
+# probable spoofing. Never present an unstable wall as firm liquidity.
+ORDERBOOK = [
+    ("top_bid_wall_price", "Largest bid wall (support)", _usd, None),
+    ("top_bid_wall_btc", "  ~size (BTC, time-weighted)", _btc, None),
+    ("top_bid_wall_stable", "  bid-wall persistence", _plain, _wall_stable_reading),
+    ("top_ask_wall_price", "Largest ask wall (resistance)", _usd, None),
+    ("top_ask_wall_btc", "  ~size (BTC, time-weighted)", _btc, None),
+    ("top_ask_wall_stable", "  ask-wall persistence", _plain, _wall_stable_reading),
+]
+
 READINGS = [
     ("structure", "Structure", STRUCTURE),
     ("perps", "Perps", PERPS),
@@ -269,6 +285,7 @@ READINGS = [
     ("levels", "Levels", LEVELS),
     ("positioning", "Positioning", POSITIONING),
     ("liquidations", "Liquidations", LIQUIDATIONS),
+    ("orderbook", "Order book", ORDERBOOK),
 ]
 
 # Coverage line only surveys the primary data blocks (matches the roadmap's

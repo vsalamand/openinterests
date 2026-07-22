@@ -99,6 +99,18 @@ STATE = {
         "top_short_price": 65750,
         "top_short_btc": 260,
     },
+    "orderbook": {
+        "mid": 64146,
+        "samples": 5,
+        "bid_walls": [{"price": 63900, "btc": 42.0, "seen": 5, "stable": True}],
+        "ask_walls": [{"price": 64400, "btc": 18.0, "seen": 2, "stable": False}],
+        "top_bid_wall_price": 63900,
+        "top_bid_wall_btc": 42.0,
+        "top_bid_wall_stable": True,
+        "top_ask_wall_price": 64400,
+        "top_ask_wall_btc": 18.0,
+        "top_ask_wall_stable": False,
+    },
 }
 
 
@@ -409,6 +421,34 @@ def test_render_full_data_skips_liquidations_when_absent():
     del state["liquidations"]
     md = render_full_data(state)
     assert "#### Liquidations" not in md
+    assert "#### Structure" in md
+
+
+def test_render_full_data_includes_orderbook_block():
+    md = render_full_data(STATE)
+    assert "#### Order book" in md
+    assert "Largest bid wall (support)" in md
+    assert "| Largest bid wall (support) | $63,900 |" in md
+    assert "~size (BTC, time-weighted)" in md
+    assert "Largest ask wall (resistance)" in md
+    assert "| Largest ask wall (resistance) | $64,400 |" in md
+
+
+def test_orderbook_stable_reading_says_stable():
+    md = render_full_data({"orderbook": {"top_bid_wall_stable": True}})
+    assert "stable across snapshots" in md
+
+
+def test_orderbook_unstable_reading_flags_possible_spoofing():
+    md = render_full_data({"orderbook": {"top_ask_wall_stable": False}})
+    assert "unstable — possible spoofing" in md
+
+
+def test_render_full_data_skips_orderbook_when_absent():
+    state = json.loads(json.dumps(STATE))
+    del state["orderbook"]
+    md = render_full_data(state)
+    assert "#### Order book" not in md
     assert "#### Structure" in md
 
 
