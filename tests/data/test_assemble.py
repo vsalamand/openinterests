@@ -17,7 +17,11 @@ def _getter(url, headers=None, timeout=25):
     if "/api/v3/depth" in url:
         return _load("binance_depth.json")
     if "/openInterestHist" in url:
-        return _load("binance_oi_1h.json") if "period=1h" in url else _load("binance_oi_1d.json")
+        if "period=1h" in url:
+            return _load("binance_oi_1h.json")
+        if "period=4h" in url:
+            return _load("binance_oi_4h.json")
+        return _load("binance_oi_1d.json")
     if "/fundingRate" in url:
         return _load("binance_funding.json")
     if "api.binance.com/api/v3/klines" in url:    # spot market 1h -> spot-block CVD
@@ -484,6 +488,69 @@ def test_series_absent_when_candles_4h_fetch_fails():
     # but blocks that don't depend on c4h must survive.
     assert "spot" in state
     assert any("candles_4h" in g for g in state["_gaps"])
+
+
+def test_series_oi_4h_present_on_happy_path():
+    state = assemble_state(now_ts=NOW, getter=_getter, poster=_poster, sleeper=lambda _: None)
+    assert "series" in state, state.get("_gaps")
+    oi_4h = state["series"]["oi_4h"]
+    assert 0 < len(oi_4h) <= 120
+    for row in oi_4h:
+        assert set(row) == {"t", "oi_btc"}
+        assert isinstance(row["t"], int)
+        assert isinstance(row["oi_btc"], float)
+
+
+def test_series_oi_4h_absent_when_fetch_fails():
+    def bad(url, headers=None, timeout=25):
+        if "/openInterestHist" in url and "period=4h" in url:
+            raise HttpError("boom")
+        return _getter(url, headers, timeout)
+
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster, sleeper=lambda _: None)
+    assert "series" in state, state.get("_gaps")
+    assert "oi_4h" not in state["series"]
+    # rest of series survives
+    assert "candles_4h" in state["series"]
+    assert any("oi_4h" in g for g in state["_gaps"])
+
+
+def test_series_funding_hist_present_on_happy_path():
+    state = assemble_state(now_ts=NOW, getter=_getter, poster=_poster, sleeper=lambda _: None)
+    assert "series" in state, state.get("_gaps")
+    fh = state["series"]["funding_hist"]
+    assert len(fh) > 0
+    for row in fh:
+        assert set(row) == {"t", "fr"}
+        assert isinstance(row["t"], int)
+        assert isinstance(row["fr"], float)
+
+
+def test_series_funding_hist_absent_when_fetch_fails():
+    def bad(url, headers=None, timeout=25):
+        if "/fundingRate" in url:
+            raise HttpError("boom")
+        return _getter(url, headers, timeout)
+
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster, sleeper=lambda _: None)
+    assert "series" in state, state.get("_gaps")
+    assert "funding_hist" not in state["series"]
+    assert "candles_4h" in state["series"]
+    # build_perps also depends on funding -- perps drops too, but series survives
+    assert "perps" not in state
+    assert any("funding_hist" in g for g in state["_gaps"])
+
+
+def test_series_cvd_4h_present_and_aligned_to_candles_4h():
+    state = assemble_state(now_ts=NOW, getter=_getter, poster=_poster, sleeper=lambda _: None)
+    assert "series" in state, state.get("_gaps")
+    candles = state["series"]["candles_4h"]
+    cvd = state["series"]["cvd_4h"]
+    assert len(cvd) == len(candles)
+    for c, v in zip(candles, cvd):
+        assert v["t"] == c["t"]
+        assert set(v) == {"t", "cvd"}
+        assert isinstance(v["cvd"], float)
 
 
 def test_depth_samples_use_injected_sleeper_not_real_time_sleep():

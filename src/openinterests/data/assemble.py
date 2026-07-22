@@ -8,7 +8,7 @@ from openinterests.data.adapters import binance, coinbase, hyperliquid, deribit,
 from openinterests.data.compute.structure import build_structure
 from openinterests.data.compute.swings import recent_swings
 from openinterests.data.compute.avwap import avwap_from
-from openinterests.data.compute.flow import build_perps, build_spot
+from openinterests.data.compute.flow import build_perps, build_spot, cvd_series
 from openinterests.data.compute.options import build_options
 from openinterests.data.compute.context import build_macro, build_stablecoins
 from openinterests.data.compute.positioning import build_positioning
@@ -74,6 +74,18 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json, sleeper=No
                 })
                 if avwap:
                     state["series"]["avwap"] = avwap
+
+            oi_4h = safe("oi_4h", lambda: binance.fetch_oi_hist("4h", now_ts - 20 * _DAY, now_ts, getter=getter))
+            if oi_4h:
+                state["series"]["oi_4h"] = oi_4h
+
+            funding_hist = safe("funding_hist", lambda: binance.fetch_funding(now_ts - 20 * _DAY, now_ts, getter=getter))
+            if funding_hist:
+                state["series"]["funding_hist"] = funding_hist
+
+            cvd_4h = safe("cvd_4h", lambda: cvd_series(c4h[-120:]))
+            if cvd_4h:
+                state["series"]["cvd_4h"] = cvd_4h
 
     if c1d and c4h and c1h and spot is not None:
         state["structure"] = build_structure(spot, c1d, c4h, c1h, c1w, c1M, now_ts)

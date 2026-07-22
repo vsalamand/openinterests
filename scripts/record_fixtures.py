@@ -94,6 +94,8 @@ def main():
            _get(f"{FAPI}/futures/data/openInterestHist?symbol=BTCUSDT&period=1d&limit=10"))
     _write("binance_oi_1h.json",
            _get(f"{FAPI}/futures/data/openInterestHist?symbol=BTCUSDT&period=1h&limit=170"))
+    _write("binance_oi_4h.json",
+           _get(f"{FAPI}/futures/data/openInterestHist?symbol=BTCUSDT&period=4h&limit=120"))
     _write("binance_funding.json",
            _get(f"{FAPI}/fapi/v1/fundingRate?symbol=BTCUSDT&limit=10"))
     depth = _get(f"{SPOT}/api/v3/depth?symbol=BTCUSDT&limit=5000")

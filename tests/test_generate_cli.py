@@ -24,7 +24,11 @@ def _live_getter(url, headers=None, timeout=25):
     if "/api/v3/depth" in url:
         return _load_data_fixture("binance_depth.json")
     if "/openInterestHist" in url:
-        return _load_data_fixture("binance_oi_1h.json") if "period=1h" in url else _load_data_fixture("binance_oi_1d.json")
+        if "period=1h" in url:
+            return _load_data_fixture("binance_oi_1h.json")
+        if "period=4h" in url:
+            return _load_data_fixture("binance_oi_4h.json")
+        return _load_data_fixture("binance_oi_1d.json")
     if "/fundingRate" in url:
         return _load_data_fixture("binance_funding.json")
     if "api.binance.com/api/v3/klines" in url:
