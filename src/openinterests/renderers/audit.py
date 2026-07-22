@@ -1,0 +1,265 @@
+"""The "Full data" audit table + coverage line (roadmap item A).
+
+`render_coverage` gives a one-line summary of which state blocks are present
+(and any fetch gaps). `render_full_data` renders every field the generator's
+narrative is allowed to draw from, grouped by block, as label / value /
+plain-English reading rows -- so a human can audit the numbers behind a brief
+without re-deriving them from state.json by hand.
+
+Labels and readings are restricted to `docs/LEXICON.md` vocabulary (see
+scripts/brief_lint.py's out-of-lexicon acronym check): notably "dollar-index",
+never "DXY".
+"""
+from __future__ import annotations
+
+from typing import Any, Callable, Union
+
+from openinterests.pointer_index import flatten_state
+
+Reading = Union[None, str, Callable[[Any], str]]
+
+
+def _num(v: Any) -> str:
+    """Render a number the way it's stored in state: commas, original decimals."""
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return f"{v:,}"
+    if isinstance(v, float):
+        if v.is_integer():
+            return f"{int(v):,}"
+        s = repr(v)
+        decimals = len(s.split(".")[1]) if "." in s else 0
+        return f"{v:,.{decimals}f}"
+    return str(v)
+
+
+def _usd(v: Any) -> str:
+    return f"${_num(v)}"
+
+
+def _usd_billions(v: Any) -> str:
+    return f"${v / 1e9:,.1f}B"
+
+
+def _btc(v: Any) -> str:
+    return f"{_num(v)} BTC"
+
+
+def _pct(v: Any) -> str:
+    return f"{_num(v)}%"
+
+
+def _pts(v: Any) -> str:
+    return f"{_num(v)} pts"
+
+
+def _gex(v: Any) -> str:
+    return f"${_num(v)}M/1%"
+
+
+def _plain(v: Any) -> str:
+    return _num(v)
+
+
+def _raw(v: Any) -> str:
+    return str(v)
+
+
+def _oi_delta_reading(v: float) -> str:
+    if v > 0:
+        return "positions building"
+    if v < 0:
+        return "positions closing"
+    return "positions steady"
+
+
+def _funding_reading(v: float) -> str:
+    if v >= 0.01:
+        return "longs paying up, rich"
+    if v > 0:
+        return "longs paying, mild"
+    return "shorts paying"
+
+
+def _taker_reading(v: float) -> str:
+    if v > 1:
+        return "buyers lifting the offer"
+    if v < 1:
+        return "sellers hitting the bid"
+    return "balanced"
+
+
+def _cvd_reading(v: float) -> str:
+    if v > 0:
+        return "spot buying"
+    if v < 0:
+        return "spot selling"
+    return "balanced"
+
+
+def _premium_reading(v: float) -> str:
+    if v > 0:
+        return "US bid"
+    if v < 0:
+        return "US discount"
+    return "balanced"
+
+
+def _gex_reading(v: float) -> str:
+    if v > 0:
+        return "dealers long gamma, pinning"
+    if v < 0:
+        return "short gamma, amplifying"
+    return "neutral gamma"
+
+
+def _skew_reading(v: float) -> str:
+    if v > 0.5:
+        return "puts bid"
+    if v < -0.5:
+        return "calls bid"
+    return "neutral"
+
+
+def _corr_nq_reading(v: float) -> str:
+    return "decorrelated from equities" if abs(v) < 0.2 else "correlated to equities"
+
+
+def _corr_dxy_reading(v: float) -> str:
+    return "decorrelated from the dollar" if abs(v) < 0.2 else "tracking the dollar"
+
+
+def _supply_delta_reading(v: float) -> str:
+    if v > 0:
+        return "dry powder building"
+    if v < 0:
+        return "dry powder shrinking"
+    return "dry powder steady"
+
+
+# Each block: (state key, display title, [(pointer suffix, label, formatter, reading)]).
+# `derived` and `referentiels` are internal rendering aids, intentionally skipped.
+STRUCTURE = [
+    ("spot_usd", "Spot", _usd, None),
+    ("day_low", "Day low", _usd, None),
+    ("day_high", "Day high", _usd, None),
+    ("pdh", "Prior-day high", _usd, None),
+    ("pdl", "Prior-day low", _usd, None),
+    ("vp_week.poc", "Weekly POC", _usd, "fairest price"),
+    ("vp_week.val", "Weekly VAL", _usd, "value-area low"),
+    ("vp_week.vah", "Weekly VAH", _usd, "value-area high"),
+    ("ema_1d.20", "EMA20 1D", _usd, None),
+    ("ema_1d.50", "EMA50 1D", _usd, None),
+    ("ema_1d.200", "EMA200 1D", _usd, None),
+    ("last_4h_closes.0", "Last 4h close #1", _usd, None),
+    ("last_4h_closes.1", "Last 4h close #2", _usd, None),
+    ("last_4h_closes.2", "Last 4h close #3", _usd, None),
+]
+
+PERPS = [
+    ("oi_btc", "Open interest", _btc, None),
+    ("oi_d24h_pct", "OI Δ24h", _pct, _oi_delta_reading),
+    ("funding_8h_pct", "Funding 8h (Binance)", _pct, _funding_reading),
+    ("funding_8h_pct_hl", "Funding 8h (Hyperliquid)", _pct, "DeFi venue"),
+    ("funding_divergence_pts", "Funding divergence", _pts, "DeFi vs CeFi"),
+    ("taker_4h", "Taker 4h", _plain, _taker_reading),
+    ("cohort_7d.btc", "7d OI build", _btc, "fresh cohort"),
+    ("oi_btc_hl", "OI (Hyperliquid)", _btc, None),
+    ("oi_btc_total", "OI aggregate", _btc, "Binance + Hyperliquid"),
+]
+
+SPOT = [
+    ("cvd_24h_btc", "CVD 24h", _btc, _cvd_reading),
+    ("coinbase_premium_pct", "Coinbase premium", _pct, _premium_reading),
+]
+
+OPTIONS = [
+    ("max_pain", "Max pain", _usd, "settlement magnet"),
+    ("flip_display", "Gamma flip", _usd, "above = dealers long gamma"),
+    ("gex_musd_1pct", "GEX", _gex, _gex_reading),
+    ("oi_front_btc", "Front-expiry OI", _btc, None),
+    ("iv_front_pct", "IV front", _pct, None),
+    ("iv_30d_pct", "IV 30d", _pct, None),
+    ("breakeven_1d_pct", "Straddle breakeven 1d", _pct, None),
+    ("skew_7d_pts", "25d skew 7d", _pts, _skew_reading),
+    ("skew_30d_pts", "25d skew 30d", _pts, None),
+]
+
+MACRO = [
+    ("corr_nq", "Corr NQ", _plain, _corr_nq_reading),
+    ("corr_dxy", "Corr dollar-index", _plain, _corr_dxy_reading),
+    ("events", "Catalyst", _raw, None),
+]
+
+STABLECOINS = [
+    ("total_usd", "Stablecoin supply", _usd_billions, None),
+    ("change_7d_pct", "Supply Δ7d", _pct, _supply_delta_reading),
+    ("change_30d_pct", "Supply Δ30d", _pct, None),
+]
+
+LEVELS = [
+    ("bull_trigger_usd", "Bull trigger", _usd, None),
+    ("bear_trigger_usd", "Bear trigger", _usd, None),
+    ("best_4h_candle_close", "Best 4h close", _usd, None),
+]
+
+READINGS = [
+    ("structure", "Structure", STRUCTURE),
+    ("perps", "Perps", PERPS),
+    ("spot", "Spot", SPOT),
+    ("options", "Options", OPTIONS),
+    ("macro", "Macro", MACRO),
+    ("stablecoins", "Stablecoins", STABLECOINS),
+    ("levels", "Levels", LEVELS),
+]
+
+# Coverage line only surveys the primary data blocks (matches the roadmap's
+# worked example); `levels` is derived from `structure` so it's not a
+# fetch-coverage concern of its own.
+_COVERAGE_BLOCKS = ["structure", "perps", "spot", "options", "macro", "stablecoins"]
+
+
+def render_coverage(state: dict) -> str:
+    """One line: which data blocks are present, and any fetch gaps."""
+    present = [b for b in _COVERAGE_BLOCKS if b in state]
+    missing = [b for b in _COVERAGE_BLOCKS if b not in state]
+    line = f"Coverage: {' · '.join(present)}"
+    if missing:
+        line += f" — missing: {', '.join(missing)}."
+    else:
+        line += " — all present."
+    gaps = state.get("_gaps")
+    if gaps:
+        line += " Gaps: " + "; ".join(gaps)
+    return line
+
+
+def render_full_data(state: dict) -> str:
+    """Grouped label / value / reading rows for every field present in state."""
+    flat = flatten_state(state)
+    lines = ["### Full data"]
+    for block_key, title, fields in READINGS:
+        rows = []
+        for suffix, label, fmt, reading in fields:
+            pointer = f"{block_key}.{suffix}"
+            if pointer not in flat:
+                continue
+            value = flat[pointer]
+            display = fmt(value)
+            if reading is None:
+                read_txt = ""
+            elif callable(reading):
+                read_txt = reading(value)
+            else:
+                read_txt = reading
+            rows.append((label, display, read_txt))
+        if not rows:
+            continue
+        lines.append("")
+        lines.append(f"#### {title}")
+        lines.append("| Label | Value | Reading |")
+        lines.append("|---|---|---|")
+        for label, display, read_txt in rows:
+            lines.append(f"| {label} | {display} | {read_txt} |")
+    return "\n".join(lines)
