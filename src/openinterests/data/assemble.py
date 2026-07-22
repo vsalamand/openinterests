@@ -6,6 +6,8 @@ from datetime import datetime, timezone
 from openinterests.data.http import get_json, post_json, HttpError
 from openinterests.data.adapters import binance, coinbase, hyperliquid, deribit, yahoo, forexfactory, defillama
 from openinterests.data.compute.structure import build_structure
+from openinterests.data.compute.swings import recent_swings
+from openinterests.data.compute.avwap import avwap_from
 from openinterests.data.compute.flow import build_perps, build_spot
 from openinterests.data.compute.options import build_options
 from openinterests.data.compute.context import build_macro, build_stablecoins
@@ -55,13 +57,23 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json, sleeper=No
     spot = float(c4h[-1]["c"]) if c4h else (float(c1h[-1]["c"]) if c1h else None)
 
     if c4h:
-        state["series"] = safe("series", lambda: {
-            "candles_4h": [
-                {"t": c["t"], "o": float(c["o"]), "h": float(c["h"]), "l": float(c["l"]),
-                 "c": float(c["c"]), "v": float(c.get("vb", 0)) + float(c.get("vs", 0))}
-                for c in c4h[-120:]
-            ]
-        }) or state.get("series")
+        trimmed_4h = [
+            {"t": c["t"], "o": float(c["o"]), "h": float(c["h"]), "l": float(c["l"]),
+             "c": float(c["c"]), "v": float(c.get("vb", 0)) + float(c.get("vs", 0))}
+            for c in c4h[-120:]
+        ]
+        state["series"] = safe("series", lambda: {"candles_4h": trimmed_4h}) or state.get("series")
+        if state.get("series"):
+            sw = safe("swings", lambda: recent_swings(trimmed_4h))
+            if sw:
+                avwap = safe("avwap", lambda: {
+                    "from_swing_low": avwap_from(trimmed_4h, sw["low"]["index"]),
+                    "from_swing_high": avwap_from(trimmed_4h, sw["high"]["index"]),
+                    "anchor_low_t": sw["low"]["t"], "anchor_low_price": sw["low"]["price"],
+                    "anchor_high_t": sw["high"]["t"], "anchor_high_price": sw["high"]["price"],
+                })
+                if avwap:
+                    state["series"]["avwap"] = avwap
 
     if c1d and c4h and c1h and spot is not None:
         state["structure"] = build_structure(spot, c1d, c4h, c1h, c1w, c1M, now_ts)

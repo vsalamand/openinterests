@@ -435,6 +435,43 @@ def test_series_candles_4h_present_on_happy_path():
             assert isinstance(c[k], float)
 
 
+def test_series_avwap_present_and_aligned_to_candles_4h():
+    state = assemble_state(now_ts=NOW, getter=_getter, poster=_poster, sleeper=lambda _: None)
+    assert "series" in state, state.get("_gaps")
+    candles = state["series"]["candles_4h"]
+    assert "avwap" in state["series"], state.get("_gaps")
+    av = state["series"]["avwap"]
+    assert set(av) == {
+        "from_swing_low", "from_swing_high",
+        "anchor_low_t", "anchor_low_price", "anchor_high_t", "anchor_high_price",
+    }
+    assert len(av["from_swing_low"]) == len(candles)
+    assert len(av["from_swing_high"]) == len(candles)
+    assert isinstance(av["anchor_low_t"], int)
+    assert isinstance(av["anchor_high_t"], int)
+    assert isinstance(av["anchor_low_price"], float)
+    assert isinstance(av["anchor_high_price"], float)
+
+
+def test_series_avwap_absent_when_too_short_for_swings_but_candles_4h_survive():
+    # Fabricate a 4h response with only 5 candles -- shorter than 2*k+1=11, so
+    # recent_swings() returns None and avwap must be an honest gap, not a crash.
+    short_raw = [
+        [i * 4 * 3600 * 1000, "100", "110", "90", "105", "10", 0, 0, 0, "5", 0, 0]
+        for i in range(5)
+    ]
+
+    def few_candles(url, headers=None, timeout=25):
+        if "fapi.binance.com" in url and "/klines" in url and "interval=4h" in url:
+            return short_raw
+        return _getter(url, headers, timeout)
+
+    state = assemble_state(now_ts=NOW, getter=few_candles, poster=_poster, sleeper=lambda _: None)
+    assert "series" in state, state.get("_gaps")
+    assert len(state["series"]["candles_4h"]) == 5
+    assert "avwap" not in state["series"]
+
+
 def test_series_absent_when_candles_4h_fetch_fails():
     def bad(url, headers=None, timeout=25):
         if "fapi.binance.com" in url and "/klines" in url and "interval=4h" in url:
