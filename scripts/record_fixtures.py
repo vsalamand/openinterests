@@ -96,6 +96,10 @@ def main():
            _get(f"{FAPI}/futures/data/openInterestHist?symbol=BTCUSDT&period=1h&limit=170"))
     _write("binance_funding.json",
            _get(f"{FAPI}/fapi/v1/fundingRate?symbol=BTCUSDT&limit=10"))
+    depth = _get(f"{SPOT}/api/v3/depth?symbol=BTCUSDT&limit=5000")
+    depth["bids"] = depth["bids"][:500]   # trim -- top levels are nearest mid,
+    depth["asks"] = depth["asks"][:500]   # well within the +/-5% bucketing range
+    _write("binance_depth.json", depth)
     _write("binance_ls_account.json",
            _get(f"{FAPI}/futures/data/topLongShortAccountRatio?symbol=BTCUSDT&period=4h&limit=2"))
     _write("binance_ls_position.json",
