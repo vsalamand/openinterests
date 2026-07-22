@@ -10,6 +10,11 @@ The morning tested the balance and resolved nothing. A dip to 63,843 held above 
 
 Pressure eased into the catalyst. Funding cooled from this morning's spike to 0.0044% per 8h, taker buy/sell is near even at 0.96, and open interest is down 3.1% in 24h: trimming, not adding. Spot still sells (CVD −1.1k BTC / 24h) and the US discount persists at −0.07%. Whichever way the print resolves, the map is unchanged: below, the 63,700 stops, the 63,400 value-area low, the 63,000 max pain (the settlement price that costs option holders the most, the magnet into tomorrow's expiry), then the 61,400 gamma flip; above, the 65,400 weekly value-area high and the 65,450 trigger.
 
+### Bias check
+The bear case: centralized funding still reads rich at 0.0044% per 8h against 0.0012% on Hyperliquid, and the 25d skew is put-bid at +2.9 points on the 7-day — a rejection at the 64,100 point of control turns the 63,700 stops into the first domino.
+
+The bull case: the morning dip to 63,843 held above the 63,700 trigger and rotated straight back to value, and open interest trimmed 3.1% in 24h — leverage flushed, not built, leaving the 65,450 breakout the lighter path from here.
+
 ### The levels that matter
 **↑ 65,450 · 2.0% away ($64,146 vs $65,450).** 4-hour candle close above + net spot buying ≥ +1,000 BTC on the day. Yesterday topped at 65,392: tested, not broken. *Evaluated on the 4-hour candle close. A wick doesn't count.*
 

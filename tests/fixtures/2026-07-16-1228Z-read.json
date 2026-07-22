@@ -26,6 +26,27 @@
       {"value": 2.0, "display": "2.0", "pointer": "derived.breakeven_display_pct"}
     ]
   },
+  "bias_check": [
+    {
+      "prose": "The bear case: centralized funding still reads rich at 0.0044% per 8h against 0.0012% on Hyperliquid, and the 25d skew is put-bid at +2.9 points on the 7-day — a rejection at the 64,100 point of control turns the 63,700 stops into the first domino.",
+      "atoms": [
+        {"value": 0.0044, "display": "0.0044", "pointer": "perps.funding_8h_pct"},
+        {"value": 0.0012, "display": "0.0012", "pointer": "perps.funding_8h_pct_hl"},
+        {"value": 2.9, "display": "2.9", "pointer": "options.skew_7d_pts"},
+        {"value": 64100, "display": "64,100", "pointer": "structure.vp_week.poc"},
+        {"value": 63700, "display": "63,700", "pointer": "levels.bear_trigger_usd"}
+      ]
+    },
+    {
+      "prose": "The bull case: the morning dip to 63,843 held above the 63,700 trigger and rotated straight back to value, and open interest trimmed 3.1% in 24h — leverage flushed, not built, leaving the 65,450 breakout the lighter path from here.",
+      "atoms": [
+        {"value": 63843, "display": "63,843", "pointer": "structure.day_low"},
+        {"value": 63700, "display": "63,700", "pointer": "levels.bear_trigger_usd"},
+        {"value": 3.1, "display": "3.1", "pointer": "perps.oi_d24h_pct"},
+        {"value": 65450, "display": "65,450", "pointer": "levels.bull_trigger_usd"}
+      ]
+    }
+  ],
   "story": [
     {
       "prose": "The morning tested the balance and resolved nothing. A dip to 63,843 held above the 63,700 stops and rotated back into value: tested, not broken. The last three 4-hour candle closes all sit on top of the weekly POC (64,200 · 64,227 · 64,121).",

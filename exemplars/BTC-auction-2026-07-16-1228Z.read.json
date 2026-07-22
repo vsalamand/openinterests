@@ -26,6 +26,34 @@
       {"value": 2.0, "display": "2.0", "pointer": "derived.breakeven_display_pct"}
     ]
   },
+  "bias_check": [
+    {
+      "prose": "The break risk sits below: taker flow already leans sell at 0.96, Binance open interest is down 3.1% in 24h, and Binance funding at 0.0044% still runs richer than Hyperliquid's 0.0012% — a slip under the 63,400 weekly value-area low turns balance into breakdown, not rotation.",
+      "atoms": [
+        {"value": 0.96, "display": "0.96", "pointer": "perps.taker_4h"},
+        {"value": 3.1, "display": "3.1", "pointer": "perps.oi_d24h_pct"},
+        {"value": 0.0044, "display": "0.0044", "pointer": "perps.funding_8h_pct"},
+        {"value": 0.0012, "display": "0.0012", "pointer": "perps.funding_8h_pct_hl"},
+        {"value": 63400, "display": "63,400", "pointer": "structure.vp_week.val"}
+      ]
+    },
+    {
+      "prose": "The dip that held argues up: 63,843 found the bid and rotated back into value, with front implied vol rich at 37.4% over the 34.3% 30-day pricing an event that could resolve higher, not just hold the range.",
+      "atoms": [
+        {"value": 63843, "display": "63,843", "pointer": "structure.day_low"},
+        {"value": 37.4, "display": "37.4", "pointer": "options.iv_front_pct"},
+        {"value": 34.3, "display": "34.3", "pointer": "options.iv_30d_pct"}
+      ]
+    },
+    {
+      "prose": "The stabilizing mechanism has a boundary, not a floor: dealer gamma exposure is positive at 148.6 million only above the 61,400 flip, and the 63,000 max pain sits as a magnet into tomorrow's expiry — together they argue the balance holds only inside a narrow band, not indefinitely.",
+      "atoms": [
+        {"value": 148.6, "display": "148.6", "pointer": "options.gex_musd_1pct"},
+        {"value": 61400, "display": "61,400", "pointer": "options.flip_display"},
+        {"value": 63000, "display": "63,000", "pointer": "options.max_pain_jul17"}
+      ]
+    }
+  ],
   "story": [
     {
       "prose": "The morning tested the balance and resolved nothing new. A dip to 63,843 held above the 63,700 stops and rotated straight back into value: tested, not broken. The last three 4-hour candle closes stack directly on top of the weekly POC (64,200 · 64,227 · 64,121), confirming the range holds. The tape stays decorrelated from the macro session — NQ correlation −0.02, dollar-index correlation −0.08 — a crypto-specific bid into the 12:30 retail sales catalyst. Stablecoin supply is up 0.4% on the week and 2.1% on the 30-day: dry powder building.",

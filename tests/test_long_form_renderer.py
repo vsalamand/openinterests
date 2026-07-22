@@ -1,7 +1,7 @@
 from __future__ import annotations
 from pathlib import Path
 
-from openinterests.read import Block, load_read
+from openinterests.read import load_read
 from openinterests.renderers.long_form import render_long_form
 
 FIX = Path(__file__).resolve().parent / "fixtures"
@@ -32,29 +32,11 @@ def test_render_is_deterministic():
 
 
 def test_renders_bias_check_and_frame_line():
-    # The shared golden fixture's bias_check content lands in a later task
-    # (exemplar authoring); here we mutate an in-memory copy so this test can
-    # exercise the render logic without depending on that fixture edit or
-    # perturbing the other fixture-driven tests (coverage/lint/cli/elevated).
+    # The golden fixture now carries its real bias_check counter-arguments
+    # (authored alongside the exemplar); this exercises the render logic
+    # against the actual fixture content.
     read = load_read(FIX / "2026-07-16-1228Z-read.json")
-    read.bias_check = [
-        Block(
-            prose=(
-                "The bear case: centralized funding still reads rich at 0.0044% per 8h "
-                "against 0.0012% on Hyperliquid, and the 25d skew is put-bid at +2.9 points "
-                "on the 7-day — a rejection at the 64,100 point of control turns the 63,700 "
-                "stops into the first domino."
-            ),
-        ),
-        Block(
-            prose=(
-                "The bull case: the morning dip to 63,843 held above the 63,700 trigger and "
-                "rotated straight back to value, and open interest trimmed 3.1% in 24h — "
-                "leverage flushed, not built, leaving the 65,450 breakout the lighter path "
-                "if the print surprises."
-            ),
-        ),
-    ]
+    assert len(read.bias_check) >= 2
     md = render_long_form(read)
     # bias check section is in the body, before the levels
     assert "### Bias check" in md
@@ -68,7 +50,9 @@ def test_renders_bias_check_and_frame_line():
 
 
 def test_empty_bias_check_renders_no_heading():
+    # Mutate an in-memory copy to exercise the empty-bias_check render branch
+    # without depending on the golden fixture's (now non-empty) bias_check.
     read = load_read(FIX / "2026-07-16-1228Z-read.json")
-    assert read.bias_check == []
+    read.bias_check = []
     md = render_long_form(read)
     assert "### Bias check" not in md
