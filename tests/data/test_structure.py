@@ -21,6 +21,11 @@ def test_vprofile_poc_and_value_area():
     vp = vprofile(candles, bucket=10, va=0.70)
     assert vp["poc"] == 100
     assert vp["val"] <= 100 <= vp["vah"]
+    assert vp["buckets"] == [
+        {"price": 90, "vol": 10},
+        {"price": 100, "vol": 180},
+        {"price": 110, "vol": 10},
+    ]
 
 
 def test_vprofile_hvn_lvn_known_distribution():
@@ -41,13 +46,27 @@ def test_vprofile_hvn_lvn_known_distribution():
         {"h": 141, "l": 139, "c": 140, "vb": 1, "vs": 2},     # vol 3 @ 140 (outside)
     ]
     vp = vprofile(candles, bucket=10, va=0.70)
-    assert vp == {"poc": 100, "val": 90, "vah": 120, "hvn": 130, "lvn": 110}
+    assert vp == {
+        "poc": 100, "val": 90, "vah": 120, "hvn": 130, "lvn": 110,
+        "buckets": [
+            {"price": 80, "vol": 2},
+            {"price": 90, "vol": 60},
+            {"price": 100, "vol": 100},
+            {"price": 110, "vol": 5},
+            {"price": 120, "vol": 20},
+            {"price": 130, "vol": 70},
+            {"price": 140, "vol": 3},
+        ],
+    }
 
 
 def test_vprofile_hvn_lvn_none_for_single_bucket_profile():
     candles = [{"h": 101, "l": 99, "c": 100, "vb": 10, "vs": 10}]
     vp = vprofile(candles, bucket=10, va=0.70)
-    assert vp == {"poc": 100, "val": 100, "vah": 100, "hvn": None, "lvn": None}
+    assert vp == {
+        "poc": 100, "val": 100, "vah": 100, "hvn": None, "lvn": None,
+        "buckets": [{"price": 100, "vol": 20}],
+    }
 
 
 def test_vprofile_hvn_none_when_value_area_spans_whole_range():
@@ -65,11 +84,12 @@ def test_vprofile_hvn_none_when_value_area_spans_whole_range():
     assert vp["vah"] == 100
     assert vp["hvn"] is None
     assert vp["lvn"] == 90
+    assert vp["buckets"] == [{"price": 90, "vol": 50}, {"price": 100, "vol": 50}]
 
 
 def test_vprofile_empty_candles_returns_none_for_all_keys():
     vp = vprofile([], bucket=10, va=0.70)
-    assert vp == {"poc": None, "val": None, "vah": None, "hvn": None, "lvn": None}
+    assert vp == {"poc": None, "val": None, "vah": None, "hvn": None, "lvn": None, "buckets": []}
 
 
 def test_build_structure_shape():
@@ -82,7 +102,7 @@ def test_build_structure_shape():
     assert s["pdh"] == 65590 and s["pdl"] == 64451           # prior day's H/L
     assert s["day_low"] == 63843 and s["day_high"] == 64750  # latest day
     assert s["last_4h_closes"] == [64000, 64001, 64002]
-    assert set(s["vp_week"]) == {"poc", "val", "vah", "hvn", "lvn"}
+    assert set(s["vp_week"]) == {"poc", "val", "vah", "hvn", "lvn", "buckets"}
     assert set(s["ema_1d"]) == {"20", "50", "200"}
 
 

@@ -423,6 +423,32 @@ def test_orderbook_compute_failure_omits_only_orderbook():
     assert "structure" in state and "perps" in state and "spot" in state
 
 
+def test_series_candles_4h_present_on_happy_path():
+    state = assemble_state(now_ts=NOW, getter=_getter, poster=_poster, sleeper=lambda _: None)
+    assert "series" in state, state.get("_gaps")
+    candles = state["series"]["candles_4h"]
+    assert 0 < len(candles) <= 120
+    for c in candles:
+        assert set(c) == {"t", "o", "h", "l", "c", "v"}
+        assert isinstance(c["t"], int)
+        for k in ("o", "h", "l", "c", "v"):
+            assert isinstance(c[k], float)
+
+
+def test_series_absent_when_candles_4h_fetch_fails():
+    def bad(url, headers=None, timeout=25):
+        if "fapi.binance.com" in url and "/klines" in url and "interval=4h" in url:
+            raise HttpError("boom")
+        return _getter(url, headers, timeout)
+
+    state = assemble_state(now_ts=NOW, getter=bad, poster=_poster, sleeper=lambda _: None)
+    assert "series" not in state
+    # rest of state intact -- structure/perps use c4h too, so they also drop,
+    # but blocks that don't depend on c4h must survive.
+    assert "spot" in state
+    assert any("candles_4h" in g for g in state["_gaps"])
+
+
 def test_depth_samples_use_injected_sleeper_not_real_time_sleep():
     # assemble_state's own `sleeper` kwarg must reach fetch_depth_samples: 5
     # samples -> 4 sleeper calls (between snapshots, not after the last).

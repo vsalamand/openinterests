@@ -24,7 +24,7 @@ def vprofile(candles: list, bucket: int = 100, va: float = 0.70) -> dict:
         vol = float(c.get("vb", 0)) + float(c.get("vs", 0))
         buckets[round(tp / bucket) * bucket] += vol
     if not buckets:
-        return {"poc": None, "val": None, "vah": None, "hvn": None, "lvn": None}
+        return {"poc": None, "val": None, "vah": None, "hvn": None, "lvn": None, "buckets": []}
     total = sum(buckets.values())
     poc = max(buckets, key=buckets.get)
     keys = sorted(buckets)
@@ -48,7 +48,10 @@ def vprofile(candles: list, bucket: int = 100, va: float = 0.70) -> dict:
     inside = [k for k in keys if val <= k <= vah and k != poc]
     lvn = min(inside, key=buckets.get) if inside else None
 
-    return {"poc": poc, "val": val, "vah": vah, "hvn": hvn, "lvn": lvn}
+    return {
+        "poc": poc, "val": val, "vah": vah, "hvn": hvn, "lvn": lvn,
+        "buckets": [{"price": p, "vol": v} for p, v in sorted(buckets.items())],
+    }
 
 
 def _ema_last(closes: list, n: int):

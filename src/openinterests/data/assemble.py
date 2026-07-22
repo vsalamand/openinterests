@@ -54,6 +54,15 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json, sleeper=No
 
     spot = float(c4h[-1]["c"]) if c4h else (float(c1h[-1]["c"]) if c1h else None)
 
+    if c4h:
+        state["series"] = safe("series", lambda: {
+            "candles_4h": [
+                {"t": c["t"], "o": float(c["o"]), "h": float(c["h"]), "l": float(c["l"]),
+                 "c": float(c["c"]), "v": float(c.get("vb", 0)) + float(c.get("vs", 0))}
+                for c in c4h[-120:]
+            ]
+        }) or state.get("series")
+
     if c1d and c4h and c1h and spot is not None:
         state["structure"] = build_structure(spot, c1d, c4h, c1h, c1w, c1M, now_ts)
     else:
