@@ -81,3 +81,21 @@ def test_recipe_carries_change_note_and_voice_contract():
     assert "one idea per sentence" in low
     assert "start each new idea on a new line" in low
     assert "keep it tight" in low
+
+
+def test_copywriter_view_strips_chart_series_and_buckets():
+    # The copywriter never narrates chart series / VP buckets — stripping them
+    # keeps the facts + pointer index small (the main per-call cost driver).
+    from openinterests.copywriter import copywriter_view
+    state = {
+        "series": {"candles_4h": [{"t": 1, "o": 2}], "avwap": {"from_swing_low": [1, 2]}},
+        "structure": {"vp_week": {"poc": 64100, "vah": 66100, "val": 63700,
+                                  "buckets": [{"price": 64000, "vol": 9}]}},
+        "perps": {"oi_btc": 100000},
+    }
+    v = copywriter_view(state)
+    assert "series" not in v                          # chart series gone
+    assert "buckets" not in v["structure"]["vp_week"]  # VP histogram gone
+    assert v["structure"]["vp_week"]["poc"] == 64100   # scalars kept
+    assert v["perps"]["oi_btc"] == 100000              # other blocks untouched
+    assert "series" in state                            # original not mutated

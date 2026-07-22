@@ -55,6 +55,30 @@ def gate(read: Read, state: dict, state_path: str) -> list:
     return validate_read(read, state) + run_lint(read, state_path)
 
 
+def copywriter_view(state: dict) -> dict:
+    """The state minus chart-only bulk the copywriter never narrates.
+
+    The `series` block (120 candles + OI/funding/CVD/AVWAP arrays) and the
+    volume-profile `buckets` exist for the chart renderer, not the read. Left
+    in, they explode the facts JSON and — worse — the pointer index into
+    thousands of `series.candles_4h.N.o = ...` lines, roughly tripling the
+    per-call input tokens for data the copywriter ignores. Strip them here so
+    the prompt stays small and cheap; the chart renderer still gets the full
+    state elsewhere. The copywriter narrates only scalars (vp_week.poc, etc.),
+    so no atom ever points into what we drop.
+    """
+    st = {k: v for k, v in state.items() if k != "series"}
+    struct = st.get("structure")
+    if isinstance(struct, dict):
+        struct = dict(struct)
+        for vpk in ("vp_week", "vp_session", "vp_comp30"):
+            vp = struct.get(vpk)
+            if isinstance(vp, dict) and "buckets" in vp:
+                struct[vpk] = {k: v for k, v in vp.items() if k != "buckets"}
+        st["structure"] = struct
+    return st
+
+
 def build_prompts_for(state: dict, state_path: str, *, asset: str = "BTC",
                       cadence: str = "daily-pre-asia", lens: str = "auction-market"):
     """Assemble (system_blocks, user_text) for a copywriter call from a facts file.
@@ -62,16 +86,18 @@ def build_prompts_for(state: dict, state_path: str, *, asset: str = "BTC",
     Single source of truth for both the `generate` CLI and scripts/eval_copywriter.py —
     reads the lexicon, voice rubric, and gold-standard exemplar (state + read) off disk
     and builds the cached system prompt plus the per-request user prompt (facts file +
-    pointer index).
+    pointer index). The facts/pointer-index are built from the copywriter_view (chart
+    series stripped) to keep the call small and cheap.
     """
     lexicon = LEXICON_PATH.read_text(encoding="utf-8")
     rubric = RUBRIC_PATH.read_text(encoding="utf-8")
     exemplar_state = EXEMPLAR_STATE_PATH.read_text(encoding="utf-8")
     exemplar_read = EXEMPLAR_READ_PATH.read_text(encoding="utf-8")
     system_blocks = build_system_prompt(lexicon, rubric, exemplar_state, exemplar_read)
-    index_text = format_pointer_index(flatten_state(state))
+    view = copywriter_view(state)
+    index_text = format_pointer_index(flatten_state(view))
     user_text = build_user_prompt(
-        json.dumps(state, ensure_ascii=False), index_text,
+        json.dumps(view, ensure_ascii=False), index_text,
         asset=asset, cadence=cadence, lens=lens,
     )
     return system_blocks, user_text
