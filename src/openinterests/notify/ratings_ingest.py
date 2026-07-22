@@ -1,0 +1,65 @@
+from __future__ import annotations
+
+import re
+
+from openinterests.notify import telegram
+
+_HELD = re.compile(r"^held(?:\s+up)?\s+([1-5])\b", re.IGNORECASE)
+_WORTH = re.compile(r"^([1-5])\s+([1-5])\b\s*(.*)$", re.DOTALL)
+
+
+def parse_rating(text) -> "dict | None":
+    """Parse a Telegram reply into a rating record, or None if it isn't one.
+
+    - "held N" / "held up N"  -> {"heldup": N}          (N in 1..5)
+    - "A B [note]"            -> {"worth": A, "trust": B, "note": note|None}
+    """
+    if not isinstance(text, str):
+        return None
+    s = text.strip()
+    if not s:
+        return None
+
+    m = _HELD.match(s)
+    if m:
+        return {"heldup": int(m.group(1))}
+
+    m = _WORTH.match(s)
+    if m:
+        note = m.group(3).strip()
+        return {"worth": int(m.group(1)), "trust": int(m.group(2)), "note": note or None}
+
+    return None
+
+
+def _update_ts(update, fallback):
+    msg = (update or {}).get("message") or {}
+    ts = msg.get("date")
+    return ts if ts is not None else fallback
+
+
+def ingest(token, *, since_offset, latest_run_id, prev_run_id,
+           ts=None, getter=telegram.get_updates_getter) -> tuple:
+    """Pull new replies and build rating records (pure; caller persists them).
+
+    Returns (records, new_offset). `heldup` replies attach the prior run_id
+    (they rate yesterday's read); worth/trust replies attach the latest run_id.
+    new_offset is the max update_id seen (or since_offset if nothing new).
+    """
+    offset = (since_offset + 1) if since_offset else None
+    updates = getter(token, offset=offset) or []
+
+    records: list = []
+    new_offset = since_offset or 0
+    for upd in updates:
+        uid = upd.get("update_id")
+        if uid is not None:
+            new_offset = max(new_offset, uid)
+        msg = upd.get("message") or {}
+        parsed = parse_rating(msg.get("text"))
+        if parsed is None:
+            continue
+        run_id = prev_run_id if "heldup" in parsed else latest_run_id
+        records.append({**parsed, "run_id": run_id, "ts": _update_ts(upd, ts)})
+
+    return records, new_offset
