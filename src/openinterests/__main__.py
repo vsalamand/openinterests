@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -13,9 +15,16 @@ from openinterests.renderers.long_form import render_long_form
 from openinterests import rating
 from openinterests.data.assemble import assemble_state
 from openinterests.data.http import get_json as _default_getter, post_json as _default_poster
+from openinterests.copywriter import build_prompts_for, generate_read
+from openinterests.judge import judge_read, verdict_passed
+from openinterests.cost import CostTracker, cost as _cost
 
 REPO = Path(__file__).resolve().parent.parent.parent  # openinterests/ root
 LINT = REPO / "scripts" / "brief_lint.py"
+EXEMPLAR_READ = REPO / "exemplars" / "BTC-auction-2026-07-16-1228Z.read.json"
+
+_MODEL_ALIASES = {"opus": "claude-opus-4-8", "sonnet": "claude-sonnet-5"}
+_JUDGE_MODEL = "claude-opus-4-8"  # judge always runs on Opus, regardless of --model
 
 
 def _cmd_render(args, input_fn) -> int:
@@ -70,7 +79,82 @@ def _cmd_fetch(args, getter, poster) -> int:
     return 0
 
 
-def main(argv=None, input_fn=input, getter=_default_getter, poster=_default_poster) -> int:
+def _cmd_generate(args, getter, poster, client) -> int:
+    if not args.state and args.asset.upper() != "BTC":
+        print(f"unsupported asset {args.asset!r}: only BTC is available in this MVP")
+        return 2
+
+    tmp_state_path = None
+    if args.state:
+        state_path = args.state
+        state = json.loads(Path(state_path).read_text(encoding="utf-8"))
+    else:
+        now_ts = int(time.time())
+        state = assemble_state(now_ts=now_ts, getter=getter, poster=poster)
+        tmp = tempfile.NamedTemporaryFile(
+            "w", suffix=".json", delete=False, encoding="utf-8",
+        )
+        tmp.write(json.dumps(state, ensure_ascii=False))
+        tmp.close()
+        tmp_state_path = tmp.name
+        state_path = tmp_state_path
+
+    try:
+        if client is None:
+            if not os.environ.get("ANTHROPIC_API_KEY"):
+                print(
+                    "ANTHROPIC_API_KEY is not set — generate needs it to call the "
+                    "Anthropic API. Set the env var (or `ant auth login`) and retry."
+                )
+                return 1
+            import anthropic
+            client = anthropic.Anthropic()
+
+        model = _MODEL_ALIASES[args.model]
+        tracked = CostTracker(client)
+        system_blocks, user_text = build_prompts_for(state, state_path, asset=args.asset)
+
+        g0 = len(tracked.usages)
+        result = generate_read(
+            state, state_path, client=tracked, system_blocks=system_blocks,
+            user_text=user_text, model=model, effort=args.effort,
+        )
+        gen_cost = _cost(tracked.usages[g0:], model=model)
+
+        if not result.ok:
+            print("GENERATE FAILED:")
+            for v in result.violations:
+                print("  -", v)
+            print(f"cost=${gen_cost:.4f}")
+            return 1
+
+        brief = render_long_form(result.read)
+        out_path = Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(brief, encoding="utf-8")
+
+        print(f"generate: ok=True attempts={result.attempts}  cost=${gen_cost:.4f}")
+
+        if not args.no_judge:
+            gold = load_read(EXEMPLAR_READ)
+            j0 = len(tracked.usages)
+            verdict = judge_read(result.read, state, gold, client=tracked, model=_JUDGE_MODEL)
+            judge_cost = _cost(tracked.usages[j0:], model=_JUDGE_MODEL)
+            passed = "PASS" if verdict_passed(verdict) else "FAIL"
+            print(
+                f"judge: accuracy={verdict.accuracy} recipe={verdict.recipe} "
+                f"voice={verdict.voice}  {passed}  cost=${judge_cost:.4f}"
+            )
+
+        print(f"WROTE {args.out}")
+        return 0
+    finally:
+        if tmp_state_path:
+            Path(tmp_state_path).unlink(missing_ok=True)
+
+
+def main(argv=None, input_fn=input, getter=_default_getter, poster=_default_poster,
+         client=None) -> int:
     parser = argparse.ArgumentParser(prog="openinterests")
     sub = parser.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("render")
@@ -82,12 +166,21 @@ def main(argv=None, input_fn=input, getter=_default_getter, poster=_default_post
     f.add_argument("--asset", default="BTC")
     f.add_argument("--out", required=True)
     f.add_argument("--now", type=int, default=None)
+    g = sub.add_parser("generate")
+    g.add_argument("--asset", default="BTC")
+    g.add_argument("--state", default=None)
+    g.add_argument("--out", required=True)
+    g.add_argument("--model", choices=sorted(_MODEL_ALIASES), default="opus")
+    g.add_argument("--effort", choices=["high", "medium", "low"], default=None)
+    g.add_argument("--no-judge", action="store_true")
 
     args = parser.parse_args(argv)
     if args.cmd == "render":
         return _cmd_render(args, input_fn)
     if args.cmd == "fetch":
         return _cmd_fetch(args, getter, poster)
+    if args.cmd == "generate":
+        return _cmd_generate(args, getter, poster, client)
     return 2
 
 

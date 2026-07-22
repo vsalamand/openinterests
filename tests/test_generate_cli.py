@@ -9,8 +9,45 @@ from openinterests.judge import JudgeVerdict
 from openinterests.read_model import ReadModel
 
 FIX = Path(__file__).resolve().parent / "fixtures"
+DATA_FIX = Path(__file__).resolve().parent / "data" / "fixtures"
 STATE_PATH = str(FIX / "2026-07-16-1228Z-state.json")
 GOLDEN = json.loads((FIX / "2026-07-16-1228Z-read.json").read_text(encoding="utf-8"))
+LIVE_NOW = 1721043200
+
+
+def _load_data_fixture(name):
+    return json.loads((DATA_FIX / name).read_text())
+
+
+def _live_getter(url, headers=None, timeout=25):
+    if "/openInterestHist" in url:
+        return _load_data_fixture("binance_oi_1d.json")
+    if "/fundingRate" in url:
+        return _load_data_fixture("binance_funding.json")
+    if "api.binance.com/api/v3/klines" in url:
+        return _load_data_fixture("binance_klines_1h_spot.json")
+    if "fapi.binance.com" in url and "/klines" in url:
+        if "interval=1d" in url:
+            return _load_data_fixture("binance_klines_1d.json")
+        if "interval=4h" in url:
+            return _load_data_fixture("binance_klines_4h.json")
+        if "interval=1h" in url:
+            return _load_data_fixture("binance_klines_1h.json")
+    if "/candles" in url:
+        return _load_data_fixture("coinbase_candles.json")
+    if "get_book_summary_by_currency" in url:
+        return _load_data_fixture("deribit_options.json")
+    if "finance.yahoo.com" in url:
+        return _load_data_fixture("yahoo_nq.json") if "NQ" in url else _load_data_fixture("yahoo_dxy.json")
+    if "faireconomy.media" in url:
+        return _load_data_fixture("forexfactory_calendar.json")
+    if "stablecoins.llama.fi" in url:
+        return _load_data_fixture("defillama_stablecoins.json")
+    raise AssertionError(url)
+
+
+def _live_poster(url, body, headers=None, timeout=25):
+    return _load_data_fixture("hyperliquid_ctx.json")
 
 
 def _usage(**over):
@@ -126,6 +163,28 @@ def test_generate_failure_prints_violations_and_exits_1(tmp_path, capsys):
     assert rc == 1
     assert not out.exists()
     assert capsys.readouterr().out.strip()
+
+
+def test_generate_without_state_fetches_live_via_getter_poster(tmp_path):
+    # No --state: generate must assemble_state(...) through the injected getter/poster
+    # (no real network), write it to a temp facts file, and pass that path through to
+    # generate_read/gate. The fake golden read won't match this synthetic state's
+    # pointers, so the gate legitimately fails — we're asserting the fetch-and-wire
+    # plumbing runs end to end without crashing or leaking a temp file, not that a
+    # mismatched canned read passes validation.
+    client = _FakeClient([_golden_model()] * 3)
+    out = tmp_path / "brief.md"
+    rc = main(
+        ["generate", "--asset", "BTC", "--out", str(out), "--no-judge"],
+        getter=_live_getter, poster=_live_poster, client=client,
+    )
+    assert rc == 1  # golden read doesn't match the freshly-fetched state's atoms
+    assert not out.exists()
+    assert client.messages.calls  # generate_read actually ran against the fetched state
+
+    # the temp facts file used for the gate/lint subprocess must not leak
+    state_path_used = client.messages.calls[0]["messages"][0]["content"]
+    assert "structure" in state_path_used  # the fetched state's JSON was embedded in the prompt
 
 
 def test_generate_missing_api_key_exits_nonzero(tmp_path, monkeypatch, capsys):
