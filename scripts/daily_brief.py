@@ -45,7 +45,8 @@ EXEMPLAR_READ = REPO / "exemplars" / "BTC-auction-2026-07-16-1228Z.read.json"
 
 GEN_MODEL = "claude-opus-4-8"
 JUDGE_MODEL = "claude-sonnet-5"  # cost trim: scoring doesn't need Opus
-GEN_EFFORT = "medium"
+GEN_PROFILE = "lite"  # the operate run is the cost-cut lite brief
+GEN_EFFORT = "low"    # lite's cheaper thinking
 
 FOOTER = (
     "\n\n—\nReply to rate: <worth 1-5> <trust 1-5> [note] · "
@@ -120,13 +121,14 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
         tmp.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
         state_path = str(tmp)
 
-    system_blocks, user_text = build_prompts_for(state, state_path, asset="BTC")
+    system_blocks, user_text = build_prompts_for(
+        state, state_path, asset="BTC", profile=GEN_PROFILE)
 
     def _generate():
         g0 = len(tracked.usages)
         res = generate_read(
             state, state_path, client=tracked, system_blocks=system_blocks,
-            user_text=user_text, model=GEN_MODEL, effort=GEN_EFFORT,
+            user_text=user_text, model=GEN_MODEL, effort=GEN_EFFORT, profile=GEN_PROFILE,
         )
         return res, _cost(tracked.usages[g0:], model=GEN_MODEL)
 

@@ -97,13 +97,28 @@ WORD_RULES = (
 )
 
 
+LITE_OVERRIDE = (
+    "LITE MODE — produce a shorter daily read: OMIT bias_check entirely (empty list). "
+    "Leave meta.dominant_block and meta.promotion_check as empty strings. "
+    "Keep any conditional enrichment (greeks/macro/positioning/stablecoins/etf) to ONE "
+    "clause each, only the single most salient — not a paragraph. story = 3–4 short blocks. "
+    "Everything else (verdict, the two levels, meta.change_note, provenance rules, word "
+    "rules) is unchanged."
+)
+
+
 def build_system_prompt(lexicon: str, rubric: str,
-                        exemplar_state_json: str, exemplar_read_json: str) -> list:
+                        exemplar_state_json: str, exemplar_read_json: str,
+                        profile: str = "full") -> list:
     parts = [
         ROLE,
         "\n\n" + RECIPE,
         "\n\n" + SCHEMA_GUIDE,
         "\n\n" + WORD_RULES,
+    ]
+    if profile == "lite":
+        parts.append("\n\n" + LITE_OVERRIDE)
+    parts += [
         "\n\nLEXICON (the only permitted domain vocabulary):\n" + lexicon,
         "\n\nVOICE RUBRIC (emulate the sentence-craft only; vocabulary stays from the lexicon):\n" + rubric,
         "\n\nGOLD-STANDARD EXAMPLE — this facts file:\n" + exemplar_state_json

@@ -1,7 +1,20 @@
 from openinterests.prompt import (
-    RECIPE, SCHEMA_GUIDE, ROLE, WORD_RULES,
+    RECIPE, SCHEMA_GUIDE, ROLE, WORD_RULES, LITE_OVERRIDE,
     format_pointer_index, build_system_prompt, build_user_prompt, build_repair_message,
 )
+
+
+def test_lite_profile_appends_override_full_does_not():
+    lite = "".join(b["text"] for b in build_system_prompt("L", "R", "{}", "{}", profile="lite"))
+    assert "OMIT bias_check" in lite
+    assert LITE_OVERRIDE in lite
+    # full (explicit) and default carry no lite override
+    full = "".join(b["text"] for b in build_system_prompt("L", "R", "{}", "{}", profile="full"))
+    default = "".join(b["text"] for b in build_system_prompt("L", "R", "{}", "{}"))
+    assert "OMIT bias_check" not in full
+    assert LITE_OVERRIDE not in full
+    assert "OMIT bias_check" not in default
+    assert LITE_OVERRIDE not in default
 
 
 def test_word_rules_surface_the_bare_close_lint_trap():

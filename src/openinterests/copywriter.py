@@ -51,8 +51,8 @@ def run_lint(read: Read, state_path: str) -> list:
     return lines or [res.stdout.strip() or "lint failed"]
 
 
-def gate(read: Read, state: dict, state_path: str) -> list:
-    return validate_read(read, state) + run_lint(read, state_path)
+def gate(read: Read, state: dict, state_path: str, profile: str = "full") -> list:
+    return validate_read(read, state, profile) + run_lint(read, state_path)
 
 
 def copywriter_view(state: dict) -> dict:
@@ -80,7 +80,8 @@ def copywriter_view(state: dict) -> dict:
 
 
 def build_prompts_for(state: dict, state_path: str, *, asset: str = "BTC",
-                      cadence: str = "daily-pre-asia", lens: str = "auction-market"):
+                      cadence: str = "daily-pre-asia", lens: str = "auction-market",
+                      profile: str = "full"):
     """Assemble (system_blocks, user_text) for a copywriter call from a facts file.
 
     Single source of truth for both the `generate` CLI and scripts/eval_copywriter.py —
@@ -93,7 +94,8 @@ def build_prompts_for(state: dict, state_path: str, *, asset: str = "BTC",
     rubric = RUBRIC_PATH.read_text(encoding="utf-8")
     exemplar_state = EXEMPLAR_STATE_PATH.read_text(encoding="utf-8")
     exemplar_read = EXEMPLAR_READ_PATH.read_text(encoding="utf-8")
-    system_blocks = build_system_prompt(lexicon, rubric, exemplar_state, exemplar_read)
+    system_blocks = build_system_prompt(lexicon, rubric, exemplar_state, exemplar_read,
+                                         profile=profile)
     view = copywriter_view(state)
     index_text = format_pointer_index(flatten_state(view))
     user_text = build_user_prompt(
@@ -105,7 +107,7 @@ def build_prompts_for(state: dict, state_path: str, *, asset: str = "BTC",
 
 def generate_read(state: dict, state_path: str, *, client, system_blocks, user_text,
                   model: str = "claude-opus-4-8", effort: "str | None" = None,
-                  max_attempts: int = 3) -> CopywriterResult:
+                  max_attempts: int = 3, profile: str = "full") -> CopywriterResult:
     # The facts message (state.json + pointer index) is large and identical
     # across every self-repair attempt, so mark it as a cache breakpoint: the
     # system prompt is already cached (prompt.build_system_prompt), and caching
@@ -136,7 +138,7 @@ def generate_read(state: dict, state_path: str, *, client, system_blocks, user_t
         read = read_from_model(model_out)
         best = read
         transcript.append(model_out.model_dump())
-        violations = gate(read, state, state_path)
+        violations = gate(read, state, state_path, profile)
         if not violations:
             return CopywriterResult(read=read, ok=True, attempts=attempt,
                                     violations=[], transcript=transcript)

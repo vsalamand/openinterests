@@ -103,6 +103,20 @@ def test_frame_line_renders_inside_under_the_hood():
     assert md.index("<summary>Under the hood — full data</summary>") < md.index("**Frame.**")
 
 
+def test_empty_dominant_block_omits_frame_line():
+    read = load_read(FIX / "2026-07-16-1228Z-read.json")
+    read.meta.dominant_block = ""  # lite leaves it empty
+    md = render_long_form(read)
+    assert "**Frame.**" not in md
+
+
+def test_nonempty_dominant_block_renders_frame_line():
+    read = load_read(FIX / "2026-07-16-1228Z-read.json")
+    assert read.meta.dominant_block.strip()  # fixture has it set
+    md = render_long_form(read)
+    assert "**Frame.**" in md
+
+
 def test_empty_bias_check_renders_no_details_block():
     read = load_read(FIX / "2026-07-16-1228Z-read.json")
     read.bias_check = []

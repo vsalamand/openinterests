@@ -174,6 +174,50 @@ def test_generate_default_effort_is_medium(tmp_path):
     assert client.messages.calls[0].get("output_config") == {"effort": "medium"}
 
 
+def test_generate_lite_profile_threads_override_and_low_effort(tmp_path):
+    from openinterests.prompt import LITE_OVERRIDE
+    client = _FakeClient([_golden_model()])
+    out = tmp_path / "brief.md"
+    rc = main(
+        ["generate", "--asset", "BTC", "--state", STATE_PATH,
+         "--out", str(out), "--no-judge", "--profile", "lite"],
+        client=client,
+    )
+    assert rc == 0
+    call = client.messages.calls[0]
+    system_text = "".join(b["text"] for b in call["system"])
+    assert LITE_OVERRIDE in system_text  # lite override carried to the client
+    assert call["output_config"] == {"effort": "low"}  # lite defaults effort to low
+
+
+def test_generate_full_profile_default_no_override_medium_effort(tmp_path):
+    from openinterests.prompt import LITE_OVERRIDE
+    client = _FakeClient([_golden_model()])
+    out = tmp_path / "brief.md"
+    rc = main(
+        ["generate", "--asset", "BTC", "--state", STATE_PATH,
+         "--out", str(out), "--no-judge"],  # profile defaults to full
+        client=client,
+    )
+    assert rc == 0
+    call = client.messages.calls[0]
+    system_text = "".join(b["text"] for b in call["system"])
+    assert LITE_OVERRIDE not in system_text
+    assert call["output_config"] == {"effort": "medium"}
+
+
+def test_generate_explicit_effort_overrides_lite_default(tmp_path):
+    client = _FakeClient([_golden_model()])
+    out = tmp_path / "brief.md"
+    rc = main(
+        ["generate", "--asset", "BTC", "--state", STATE_PATH, "--out", str(out),
+         "--no-judge", "--profile", "lite", "--effort", "high"],
+        client=client,
+    )
+    assert rc == 0
+    assert client.messages.calls[0]["output_config"] == {"effort": "high"}
+
+
 def test_generate_judge_stays_on_opus_even_with_sonnet_model(tmp_path, capsys):
     verdict = JudgeVerdict(accuracy=5, recipe=5, voice=5, notes="solid")
     client = _FakeClient([_golden_model(), verdict])

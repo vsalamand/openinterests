@@ -112,6 +112,19 @@ def test_happy_path_sends_logs_metrics_and_ingests_rating(tmp_path):
     assert (tmp_path / "briefs" / "2026-07-22-BTC.md").exists()
 
 
+def test_daily_run_uses_lite_profile_and_low_effort(tmp_path):
+    from openinterests.prompt import LITE_OVERRIDE
+    db = _load_daily_brief()
+    verdict = JudgeVerdict(accuracy=5, recipe=5, voice=4, notes="ok")
+    client = _FakeClient([ReadModel(**GOLDEN), verdict])
+    rc = db.run(**_run_kwargs(tmp_path, client, [], []))
+    assert rc == 0
+    gen_call = client.messages.calls[0]  # first call is the generate call
+    system_text = "".join(b["text"] for b in gen_call["system"])
+    assert LITE_OVERRIDE in system_text  # operate run is lite
+    assert gen_call["output_config"] == {"effort": "low"}
+
+
 def test_no_secret_token_in_captured_output(tmp_path, capsys):
     db = _load_daily_brief()
     verdict = JudgeVerdict(accuracy=5, recipe=5, voice=4, notes="ok")

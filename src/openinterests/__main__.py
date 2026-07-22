@@ -123,13 +123,17 @@ def _cmd_generate(args, getter, poster, client, sleeper) -> int:
             state_path = tmp_state_path
 
         model = _MODEL_ALIASES[args.model]
+        # Effort resolution: an explicit --effort always wins; otherwise lite
+        # defaults to "low" (its cheaper thinking) and full to "medium".
+        effort = args.effort or ("low" if args.profile == "lite" else "medium")
         tracked = CostTracker(client)
-        system_blocks, user_text = build_prompts_for(state, state_path, asset=args.asset)
+        system_blocks, user_text = build_prompts_for(
+            state, state_path, asset=args.asset, profile=args.profile)
 
         g0 = len(tracked.usages)
         result = generate_read(
             state, state_path, client=tracked, system_blocks=system_blocks,
-            user_text=user_text, model=model, effort=args.effort,
+            user_text=user_text, model=model, effort=effort, profile=args.profile,
         )
         gen_cost = _cost(tracked.usages[g0:], model=model)
 
@@ -191,7 +195,10 @@ def main(argv=None, input_fn=input, getter=_default_getter, poster=_default_post
     g.add_argument("--state", default=None)
     g.add_argument("--out", required=True)
     g.add_argument("--model", choices=sorted(_MODEL_ALIASES), default="opus")
-    g.add_argument("--effort", choices=["high", "medium", "low"], default="medium")
+    # default None so _cmd_generate can tell "not passed" from an explicit choice
+    # and resolve the profile-dependent default (full->medium, lite->low).
+    g.add_argument("--effort", choices=["high", "medium", "low"], default=None)
+    g.add_argument("--profile", choices=["full", "lite"], default="full")
     g.add_argument("--no-judge", action="store_true")
 
     args = parser.parse_args(argv)

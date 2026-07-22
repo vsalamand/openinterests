@@ -72,10 +72,13 @@ def render_long_form(read: Read, state: dict | None = None) -> str:
         kinds = " · ".join(vs.kind for vs in read.visuals)
         out.append(f"Fixed visuals: {kinds}.")
         out.append("")
-    out.append(
-        f"**Frame.** {m.dominant_block} Promotes otherwise: {m.promotion_check}"
-    )
-    out.append("")
+    # Frame reasoning is optional (lite leaves dominant_block empty) — guard it
+    # so lite never prints "**Frame.**  Promotes otherwise: " with empty fields.
+    if m.dominant_block.strip():
+        out.append(
+            f"**Frame.** {m.dominant_block} Promotes otherwise: {m.promotion_check}"
+        )
+        out.append("")
     if state is not None:
         out.append(render_full_data(state))
     out.append("</details>")

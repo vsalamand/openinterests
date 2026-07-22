@@ -38,11 +38,11 @@ def _iter_blocks(read: Read):
         yield f"level[{i}]", l.prose_chain, _level_atoms(l)
 
 
-def validate_structure(read: Read) -> list:
+def validate_structure(read: Read, profile: str = "full") -> list:
     v = []
     if len(read.story) < 2:
         v.append(f"[structure] story has {len(read.story)} block(s), need >= 2")
-    if len(read.bias_check) < 2:
+    if profile == "full" and len(read.bias_check) < 2:
         v.append(f"[structure] bias_check has {len(read.bias_check)} block(s), need >= 2")
     dirs = [l.direction for l in read.levels]
     if "up" not in dirs:
@@ -96,9 +96,9 @@ def validate_reconciliation(read: Read) -> list:
     return v
 
 
-def validate_read(read: Read, state: dict) -> list:
+def validate_read(read: Read, state: dict, profile: str = "full") -> list:
     return (
-        validate_structure(read)
+        validate_structure(read, profile)
         + validate_provenance(read, state)
         + validate_reconciliation(read)
     )

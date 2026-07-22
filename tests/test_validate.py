@@ -141,6 +141,38 @@ def test_change_note_number_matching_no_atom_fails_reconciliation():
     assert any("62,222" in e and "change_note" in e for e in errs)
 
 
+def test_lite_profile_allows_empty_bias_check_full_rejects():
+    d = copy.deepcopy(GOOD)
+    d["bias_check"] = []  # zero blocks; everything else valid
+    read = read_from_dict(d)
+    # full (default) still requires >= 2 bias_check blocks
+    assert any("bias_check" in e and ">= 2" in e for e in validate_read(read, STATE))
+    assert any("bias_check" in e and ">= 2" in e for e in validate_read(read, STATE, profile="full"))
+    # lite skips only that check -> valid
+    assert validate_read(read, STATE, profile="lite") == []
+    assert not any("bias_check" in e for e in validate_structure(read, profile="lite"))
+
+
+def test_lite_profile_still_enforces_provenance():
+    d = copy.deepcopy(GOOD)
+    d["bias_check"] = []
+    d["verdict"]["atoms"][0]["pointer"] = "structure.does_not_exist"  # unresolvable
+    read = read_from_dict(d)
+    errs = validate_read(read, STATE, profile="lite")
+    assert any("does not resolve" in e for e in errs)
+
+
+def test_lite_profile_validates_present_bias_check_atoms():
+    # bias_check present in lite: count not required, but atoms still validated.
+    d = copy.deepcopy(GOOD)
+    d["bias_check"] = [d["bias_check"][0]]  # a single block (would fail count under full)
+    d["bias_check"][0]["atoms"][0]["pointer"] = "perps.does_not_exist"
+    read = read_from_dict(d)
+    errs = validate_read(read, STATE, profile="lite")
+    assert not any(">= 2" in e for e in errs)  # count relaxed
+    assert any("does not resolve" in e for e in errs)  # atoms still traced
+
+
 def test_change_note_number_matching_any_atom_passes_reconciliation():
     d = copy.deepcopy(GOOD)
     # 65,450 is declared as the up-level trigger — union reconciliation accepts it
