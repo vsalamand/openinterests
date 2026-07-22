@@ -74,6 +74,14 @@ def test_fetch_funding_maps_rate():
     assert out[0]["fr"] == float(raw[0]["fundingRate"])
 
 
+def test_fetch_funding_maps_timestamp_from_funding_time():
+    raw = _fix("binance_funding.json")
+    out = binance.fetch_funding(0, 1, getter=_getter_for("binance_funding.json"))
+    assert out[0]["t"] == int(raw[0]["fundingTime"]) // 1000     # ms -> s
+    assert len(out) == len(raw)
+    assert set(out[0]) == {"t", "fr"}
+
+
 def test_fetch_funding_builds_correct_url():
     seen = {}
 

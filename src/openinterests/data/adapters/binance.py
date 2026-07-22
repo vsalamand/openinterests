@@ -42,7 +42,7 @@ def fetch_oi_hist(period="1h", from_ts=None, to_ts=None, *, symbol="BTCUSDT", ge
 def fetch_funding(from_ts, to_ts, *, symbol="BTCUSDT", getter=get_json) -> list:
     url = (f"{FAPI_HOST}/fapi/v1/fundingRate?symbol={symbol}"
            f"&startTime={from_ts * 1000}&endTime={to_ts * 1000}&limit=1000")
-    return [{"fr": float(x["fundingRate"])} for x in getter(url)]
+    return [{"t": int(x["fundingTime"]) // 1000, "fr": float(x["fundingRate"])} for x in getter(url)]
 
 
 def fetch_long_short(period="4h", *, symbol="BTCUSDT", getter=get_json) -> dict:
