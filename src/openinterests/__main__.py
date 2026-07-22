@@ -12,6 +12,16 @@ from pathlib import Path
 from openinterests.read import load_read
 from openinterests.validate import validate_read
 from openinterests.renderers.long_form import render_long_form
+from openinterests.renderers.interactive import render_interactive_html
+
+
+def _write_html_sibling(read, state, out_path: Path) -> None:
+    """Write the interactive charted brief next to the .md output."""
+    if state is None:
+        return
+    html_path = out_path.with_suffix(".html")
+    html_path.write_text(render_interactive_html(read, state), encoding="utf-8")
+    print(f"WROTE {html_path}")
 from openinterests import rating
 from openinterests.data.assemble import assemble_state
 from openinterests.data.http import get_json as _default_getter, post_json as _default_poster
@@ -59,6 +69,7 @@ def _cmd_render(args, input_fn) -> int:
         )
         rating.append_rating(rec, path=REPO / "data" / "ratings.jsonl")
 
+    _write_html_sibling(read, state, out)
     print(f"READY: {out}")
     return 0
 
@@ -133,6 +144,7 @@ def _cmd_generate(args, getter, poster, client, sleeper) -> int:
         out_path = Path(args.out)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(brief, encoding="utf-8")
+        _write_html_sibling(result.read, state, out_path)
 
         print(f"generate: ok=True attempts={result.attempts}  cost=${gen_cost:.4f}")
 
