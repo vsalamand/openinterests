@@ -29,6 +29,13 @@ STATE = {
         "day_high": 64750,
         "last_4h_closes": [64200, 64227, 64121],
         "ema_1d": {"20": 63337, "50": 65082, "200": 75455},
+        "pwh": 66500,
+        "pwl": 61200,
+        "pmh": 70200,
+        "pml": 58900,
+        "ema_4h": {"20": 64510, "50": 64890, "200": 66120},
+        "vp_session": {"poc": 64150, "val": 63900, "vah": 64400},
+        "vp_comp30": {"poc": 63700, "val": 61800, "vah": 65600},
     },
     "perps": {
         "oi_btc": 102094,
@@ -85,6 +92,30 @@ def test_render_full_data_groups_by_block_and_renders_known_field():
     # known field: perps.funding_8h_pct at 0.0044 -> "mild" rich reading (0 < v < 0.01)
     assert "Funding 8h (Binance)" in md
     assert "| Funding 8h (Binance) | 0.0044% | longs paying, mild |" in md
+
+
+def test_render_full_data_includes_multi_tf_structure_rows():
+    md = render_full_data(STATE)
+    assert "Prior-week high" in md
+    assert "| Prior-week high | $66,500 |" in md
+    assert "Prior-week low" in md
+    assert "| Prior-week low | $61,200 |" in md
+    assert "Prior-month high" in md
+    assert "| Prior-month high | $70,200 |" in md
+    assert "Prior-month low" in md
+    assert "| Prior-month low | $58,900 |" in md
+    assert "EMA20 4h" in md
+    assert "| EMA20 4h | $64,510 |" in md
+    assert "EMA50 4h" in md
+    assert "EMA200 4h" in md
+    assert "Session POC" in md
+    assert "| Session POC | $64,150 |" in md
+    assert "Session VAL" in md
+    assert "Session VAH" in md
+    assert "30d-composite POC" in md
+    assert "| 30d-composite POC | $63,700 |" in md
+    assert "30d-composite VAL" in md
+    assert "30d-composite VAH" in md
 
 
 def test_render_full_data_skips_absent_field():
