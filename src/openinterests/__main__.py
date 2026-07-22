@@ -38,7 +38,7 @@ def _cmd_render(args, input_fn) -> int:
             print("  -", v)
         return 1
 
-    brief = render_long_form(read)
+    brief = render_long_form(read, state)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(brief, encoding="utf-8")
@@ -129,7 +129,7 @@ def _cmd_generate(args, getter, poster, client) -> int:
             print(f"cost=${gen_cost:.4f}")
             return 1
 
-        brief = render_long_form(result.read)
+        brief = render_long_form(result.read, state)
         out_path = Path(args.out)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(brief, encoding="utf-8")

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from openinterests.read import Read, Level
+from openinterests.renderers.audit import render_coverage, render_full_data
 
 _ARROW = {"up": "↑", "down": "↓"}
 
@@ -14,7 +15,7 @@ def _level_line(lv: Level) -> str:
     return f"{head} {lv.prose_chain} *{lv.guardrail}*"
 
 
-def render_long_form(read: Read) -> str:
+def render_long_form(read: Read, state: dict | None = None) -> str:
     m, v = read.meta, read.validity
     out = [
         f"# Edge Brief · {m.datetime_display}",
@@ -34,11 +35,14 @@ def render_long_form(read: Read) -> str:
         out.append(_level_line(lv))
         out.append("")
     out.append("### Under the hood")
+    if state is not None:
+        out.append(render_coverage(state))
     if read.visuals:
         kinds = " · ".join(vs.kind for vs in read.visuals)
-        out.append(f"Fixed visuals: {kinds}. Full data audit table at the bottom.")
-    else:
-        out.append("Full data audit table at the bottom.")
+        out.append(f"Fixed visuals: {kinds}.")
+    if state is not None:
+        out.append("")
+        out.append(render_full_data(state))
     out.append("")
     out.append(
         f"Lexicon v{m.lexicon_version} · state: `{m.state_path}` · {m.frame_note}. "
