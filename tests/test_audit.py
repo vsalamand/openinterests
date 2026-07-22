@@ -473,3 +473,17 @@ def test_render_full_data_all_none_block_no_header():
     # Should not emit Options header or any options rows
     assert "#### Options" not in md
     assert "Max pain" not in md
+
+
+def test_num_caps_computed_float_noise():
+    """Computed float sums (liq/wall BTC totals) must not leak 12-digit
+    float-representation noise into the audit table, while legitimate
+    precision (funding rates) is preserved and trailing zeros trimmed."""
+    from openinterests.renderers.audit import _num
+    assert _num(1048.530399999996) == "1,048.5304"   # noise capped at 6 decimals
+    assert _num(940.4868999999948) == "940.4869"
+    assert _num(0.005448) == "0.005448"              # funding precision kept
+    assert _num(0.13) == "0.13"                       # clean value unchanged
+    assert _num(66000.0) == "66,000"                  # integer-valued float
+    assert _num(63.5) == "63.5"                        # short decimal unchanged
+    assert _num(-442.0) == "-442"

@@ -28,9 +28,13 @@ def _num(v: Any) -> str:
     if isinstance(v, float):
         if v.is_integer():
             return f"{int(v):,}"
+        # Render at the stored precision, but cap decimals so computed float
+        # sums (e.g. a liq/wall BTC total = 1048.530399999996) don't leak
+        # float-representation noise. Six decimals preserves legitimate
+        # precision (funding rates like 0.005448) while killing the noise.
         s = repr(v)
-        decimals = len(s.split(".")[1]) if "." in s else 0
-        return f"{v:,.{decimals}f}"
+        decimals = min(len(s.split(".")[1]), 6) if "." in s else 0
+        return f"{v:,.{decimals}f}".rstrip("0").rstrip(".") if "." in s else f"{v:,}"
     return str(v)
 
 
