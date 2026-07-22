@@ -89,6 +89,16 @@ STATE = {
         "basis_days": 64,
         "basis_symbol": "BTCUSDT_260925",
     },
+    "liquidations": {
+        "estimate": True,
+        "spot": 64146,
+        "long_clusters": [{"price": 62500, "btc": 410}],
+        "short_clusters": [{"price": 65750, "btc": 260}],
+        "top_long_price": 62500,
+        "top_long_btc": 410,
+        "top_short_price": 65750,
+        "top_short_btc": 260,
+    },
 }
 
 
@@ -368,6 +378,37 @@ def test_render_full_data_skips_positioning_when_absent():
     del state["positioning"]
     md = render_full_data(state)
     assert "#### Positioning" not in md
+    assert "#### Structure" in md
+
+
+def test_render_full_data_includes_liquidations_block():
+    md = render_full_data(STATE)
+    assert "#### Liquidations" in md
+    assert "| Largest long-liq cluster (est) | $62,500 |" in md
+    assert "~size (est BTC)" in md
+    assert "| Largest short-liq cluster (est) | $65,750 |" in md
+
+
+def test_liquidations_readings_all_say_estimate():
+    """CRITICAL HONESTY CONSTRAINT: this is an estimate, not observed
+    liquidations. Every rendered liquidation reading must say so."""
+    md = render_full_data(STATE)
+    lines = md.splitlines()
+    start = next(i for i, l in enumerate(lines) if l == "#### Liquidations")
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("####")), len(lines))
+    block_lines = lines[start:end]
+    row_lines = [l for l in block_lines if l.startswith("| ")][1:]  # skip header row
+    assert row_lines, "expected at least one liquidations row"
+    for row in row_lines:
+        reading = row.split("|")[3]
+        assert "estimate" in reading.lower(), f"reading missing 'estimate': {row}"
+
+
+def test_render_full_data_skips_liquidations_when_absent():
+    state = json.loads(json.dumps(STATE))
+    del state["liquidations"]
+    md = render_full_data(state)
+    assert "#### Liquidations" not in md
     assert "#### Structure" in md
 
 

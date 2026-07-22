@@ -245,6 +245,20 @@ POSITIONING = [
     ("basis_annualized_pct", "Quarterly basis", _pct, _basis_reading),
 ]
 
+# CRITICAL HONESTY CONSTRAINT: liquidations is an ESTIMATE, not an observed
+# feed (no free observed source exists). Every reading below must say
+# "estimate" -- never present these clusters as observed liquidations.
+LIQUIDATIONS = [
+    ("top_long_price", "Largest long-liq cluster (est)", _usd,
+     "longs liquidate below spot — estimate, not observed"),
+    ("top_long_btc", "  ~size (est BTC)", _btc,
+     "projected from OI builds — estimate"),
+    ("top_short_price", "Largest short-liq cluster (est)", _usd,
+     "shorts liquidate above spot — estimate, not observed"),
+    ("top_short_btc", "  ~size (est BTC)", _btc,
+     "projected from OI builds — estimate"),
+]
+
 READINGS = [
     ("structure", "Structure", STRUCTURE),
     ("perps", "Perps", PERPS),
@@ -254,6 +268,7 @@ READINGS = [
     ("stablecoins", "Stablecoins", STABLECOINS),
     ("levels", "Levels", LEVELS),
     ("positioning", "Positioning", POSITIONING),
+    ("liquidations", "Liquidations", LIQUIDATIONS),
 ]
 
 # Coverage line only surveys the primary data blocks (matches the roadmap's
