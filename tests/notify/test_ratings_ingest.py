@@ -6,16 +6,16 @@ from openinterests.notify.ratings_ingest import parse_rating
 
 def test_parse_worth_trust_note():
     assert parse_rating("4 5 story too long") == {
-        "worth": 4, "trust": 5, "note": "story too long"}
+        "worth_reading": 4, "trust": 5, "note": "story too long"}
 
 
 def test_parse_worth_trust_no_note():
-    assert parse_rating("3 2") == {"worth": 3, "trust": 2, "note": None}
+    assert parse_rating("3 2") == {"worth_reading": 3, "trust": 2, "note": None}
 
 
 def test_parse_held():
-    assert parse_rating("held 4") == {"heldup": 4}
-    assert parse_rating("held up 5") == {"heldup": 5}
+    assert parse_rating("held 4") == {"held_up": 4}
+    assert parse_rating("held up 5") == {"held_up": 5}
 
 
 def test_parse_junk_returns_none():
@@ -53,8 +53,8 @@ def test_ingest_two_replies_correct_run_ids_and_offset():
     )
     assert new_offset == 101
     assert len(records) == 2
-    worth = [r for r in records if "worth" in r][0]
-    held = [r for r in records if "heldup" in r][0]
+    worth = [r for r in records if "worth_reading" in r][0]
+    held = [r for r in records if "held_up" in r][0]
     assert worth["run_id"] == "RUN_TODAY"
     assert worth["ts"] == 1700000000
     assert held["run_id"] == "RUN_YDAY"

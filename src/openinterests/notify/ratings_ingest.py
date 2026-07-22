@@ -11,8 +11,8 @@ _WORTH = re.compile(r"^([1-5])\s+([1-5])\b\s*(.*)$", re.DOTALL)
 def parse_rating(text) -> "dict | None":
     """Parse a Telegram reply into a rating record, or None if it isn't one.
 
-    - "held N" / "held up N"  -> {"heldup": N}          (N in 1..5)
-    - "A B [note]"            -> {"worth": A, "trust": B, "note": note|None}
+    - "held N" / "held up N"  -> {"held_up": N}         (N in 1..5)
+    - "A B [note]"            -> {"worth_reading": A, "trust": B, "note": note|None}
     """
     if not isinstance(text, str):
         return None
@@ -22,12 +22,12 @@ def parse_rating(text) -> "dict | None":
 
     m = _HELD.match(s)
     if m:
-        return {"heldup": int(m.group(1))}
+        return {"held_up": int(m.group(1))}
 
     m = _WORTH.match(s)
     if m:
         note = m.group(3).strip()
-        return {"worth": int(m.group(1)), "trust": int(m.group(2)), "note": note or None}
+        return {"worth_reading": int(m.group(1)), "trust": int(m.group(2)), "note": note or None}
 
     return None
 
@@ -42,7 +42,7 @@ def ingest(token, *, since_offset, latest_run_id, prev_run_id,
            ts=None, getter=telegram.get_updates_getter) -> tuple:
     """Pull new replies and build rating records (pure; caller persists them).
 
-    Returns (records, new_offset). `heldup` replies attach the prior run_id
+    Returns (records, new_offset). `held_up` replies attach the prior run_id
     (they rate yesterday's read); worth/trust replies attach the latest run_id.
     new_offset is the max update_id seen (or since_offset if nothing new).
     """
@@ -59,7 +59,7 @@ def ingest(token, *, since_offset, latest_run_id, prev_run_id,
         parsed = parse_rating(msg.get("text"))
         if parsed is None:
             continue
-        run_id = prev_run_id if "heldup" in parsed else latest_run_id
+        run_id = prev_run_id if "held_up" in parsed else latest_run_id
         records.append({**parsed, "run_id": run_id, "ts": _update_ts(upd, ts)})
 
     return records, new_offset

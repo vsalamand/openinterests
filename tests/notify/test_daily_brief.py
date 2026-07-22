@@ -102,7 +102,7 @@ def test_happy_path_sends_logs_metrics_and_ingests_rating(tmp_path):
     # Ingested the canned rating reply.
     ratings = rating_mod.load_ratings(tmp_path / "ratings.jsonl")
     assert len(ratings) == 1
-    assert ratings[0]["worth"] == 4 and ratings[0]["trust"] == 5
+    assert ratings[0]["worth_reading"] == 4 and ratings[0]["trust"] == 5
 
     # Offset persisted.
     off = json.loads((tmp_path / "telegram_offset.json").read_text())
