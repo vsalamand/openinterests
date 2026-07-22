@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -197,3 +198,67 @@ def test_generate_missing_api_key_exits_nonzero(tmp_path, monkeypatch, capsys):
     assert rc != 0
     assert not out.exists()
     assert "ANTHROPIC_API_KEY" in capsys.readouterr().out
+
+
+def test_generate_missing_key_fails_before_fetch(tmp_path, monkeypatch, capsys):
+    """Verify key check happens BEFORE assemble_state (live fetch), not after."""
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+
+    def boom(*a, **k):
+        raise AssertionError("must not fetch before key check")
+
+    out = tmp_path / "brief.md"
+    rc = main(
+        ["generate", "--asset", "BTC", "--out", str(out)],  # NO --state, triggers live fetch
+        getter=boom, poster=boom,
+    )
+    assert rc == 1
+    assert not out.exists()
+    assert "ANTHROPIC_API_KEY" in capsys.readouterr().out
+
+
+def test_generate_cleans_up_temp_state_file(tmp_path, monkeypatch):
+    """Verify temp state file is cleaned up after main() returns (both success & gate-failure)."""
+    temp_paths_created = []
+
+    original_named_temp = tempfile.NamedTemporaryFile
+    def capture_temp(*args, **kwargs):
+        tmp = original_named_temp(*args, **kwargs)
+        temp_paths_created.append(tmp.name)
+        return tmp
+
+    monkeypatch.setattr(tempfile, "NamedTemporaryFile", capture_temp)
+
+    # Test 1: Golden model run with live fetch (gate will fail because golden doesn't match
+    # freshly-fetched state, but temp file should still be cleaned up)
+    client = _FakeClient([_golden_model()] * 3)
+    out = tmp_path / "brief_success.md"
+    rc = main(
+        ["generate", "--asset", "BTC", "--out", str(out), "--no-judge"],
+        getter=_live_getter, poster=_live_poster, client=client,
+    )
+    # Golden model won't match fetched state, so gate fails
+    assert rc == 1
+    assert not out.exists()
+    # Check that any temp file created during the run was cleaned up
+    assert len(temp_paths_created) > 0, "Expected at least one temp file to be created"
+    for temp_path in temp_paths_created:
+        assert not Path(temp_path).exists(), f"Temp file {temp_path} was not cleaned up"
+
+    temp_paths_created.clear()
+
+    # Test 2: Gate-failure run (injected client returns invalid read that fails validation)
+    bad = json.loads(json.dumps(GOLDEN))
+    bad["verdict"]["atoms"][0]["display"] = "63,000"  # gate rejects
+    client = _FakeClient([ReadModel(**bad)] * 3)
+    out = tmp_path / "brief_failure.md"
+    rc = main(
+        ["generate", "--asset", "BTC", "--out", str(out), "--no-judge"],
+        getter=_live_getter, poster=_live_poster, client=client,
+    )
+    assert rc == 1
+    assert not out.exists()
+    # Verify cleanup
+    assert len(temp_paths_created) > 0, "Expected at least one temp file to be created"
+    for temp_path in temp_paths_created:
+        assert not Path(temp_path).exists(), f"Temp file {temp_path} was not cleaned up"

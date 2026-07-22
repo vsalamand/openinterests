@@ -84,31 +84,32 @@ def _cmd_generate(args, getter, poster, client) -> int:
         print(f"unsupported asset {args.asset!r}: only BTC is available in this MVP")
         return 2
 
-    tmp_state_path = None
-    if args.state:
-        state_path = args.state
-        state = json.loads(Path(state_path).read_text(encoding="utf-8"))
-    else:
-        now_ts = int(time.time())
-        state = assemble_state(now_ts=now_ts, getter=getter, poster=poster)
-        tmp = tempfile.NamedTemporaryFile(
-            "w", suffix=".json", delete=False, encoding="utf-8",
-        )
-        tmp.write(json.dumps(state, ensure_ascii=False))
-        tmp.close()
-        tmp_state_path = tmp.name
-        state_path = tmp_state_path
+    # Check API key BEFORE any network I/O (like assemble_state)
+    if client is None:
+        if not os.environ.get("ANTHROPIC_API_KEY"):
+            print(
+                "ANTHROPIC_API_KEY is not set — generate needs it to call the "
+                "Anthropic API. Set the env var (or `ant auth login`) and retry."
+            )
+            return 1
+        import anthropic
+        client = anthropic.Anthropic()
 
+    tmp_state_path = None
     try:
-        if client is None:
-            if not os.environ.get("ANTHROPIC_API_KEY"):
-                print(
-                    "ANTHROPIC_API_KEY is not set — generate needs it to call the "
-                    "Anthropic API. Set the env var (or `ant auth login`) and retry."
-                )
-                return 1
-            import anthropic
-            client = anthropic.Anthropic()
+        if args.state:
+            state_path = args.state
+            state = json.loads(Path(state_path).read_text(encoding="utf-8"))
+        else:
+            now_ts = int(time.time())
+            state = assemble_state(now_ts=now_ts, getter=getter, poster=poster)
+            tmp = tempfile.NamedTemporaryFile(
+                "w", suffix=".json", delete=False, encoding="utf-8",
+            )
+            tmp.write(json.dumps(state, ensure_ascii=False))
+            tmp.close()
+            tmp_state_path = tmp.name
+            state_path = tmp_state_path
 
         model = _MODEL_ALIASES[args.model]
         tracked = CostTracker(client)
