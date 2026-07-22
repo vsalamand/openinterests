@@ -23,6 +23,55 @@ def test_vprofile_poc_and_value_area():
     assert vp["val"] <= 100 <= vp["vah"]
 
 
+def test_vprofile_hvn_lvn_known_distribution():
+    # Hand-built bucket volumes (bucket=10), by price:
+    #   80:2  90:60  100:100(POC)  110:5  120:20  130:70  140:3
+    # Value-area expansion (va=0.70, total=260, threshold=182) walks:
+    #   start {100}=100 -> +90(60)=160 -> +110(5)=165 -> +120(20)=185 (>=182) stop
+    # => val=90, vah=120, poc=100.
+    # Outside VA: {80:2, 130:70, 140:3} -> HVN (max outside) = 130.
+    # Inside VA excl. POC: {90:60, 110:5, 120:20} -> LVN (min inside) = 110.
+    candles = [
+        {"h": 101, "l": 99, "c": 100, "vb": 50, "vs": 50},    # vol 100 @ 100 (POC)
+        {"h": 91, "l": 89, "c": 90, "vb": 30, "vs": 30},      # vol 60 @ 90
+        {"h": 111, "l": 109, "c": 110, "vb": 2, "vs": 3},     # vol 5 @ 110 (LVN, inside gap)
+        {"h": 121, "l": 119, "c": 120, "vb": 10, "vs": 10},   # vol 20 @ 120 (vah)
+        {"h": 81, "l": 79, "c": 80, "vb": 1, "vs": 1},        # vol 2 @ 80 (outside)
+        {"h": 131, "l": 129, "c": 130, "vb": 35, "vs": 35},   # vol 70 @ 130 (HVN, outside shelf)
+        {"h": 141, "l": 139, "c": 140, "vb": 1, "vs": 2},     # vol 3 @ 140 (outside)
+    ]
+    vp = vprofile(candles, bucket=10, va=0.70)
+    assert vp == {"poc": 100, "val": 90, "vah": 120, "hvn": 130, "lvn": 110}
+
+
+def test_vprofile_hvn_lvn_none_for_single_bucket_profile():
+    candles = [{"h": 101, "l": 99, "c": 100, "vb": 10, "vs": 10}]
+    vp = vprofile(candles, bucket=10, va=0.70)
+    assert vp == {"poc": 100, "val": 100, "vah": 100, "hvn": None, "lvn": None}
+
+
+def test_vprofile_hvn_none_when_value_area_spans_whole_range():
+    # Two equal-volume buckets (POC's share is under the 70% va threshold, so
+    # expansion pulls in the only other bucket) -- the whole range becomes the
+    # value area, so nothing sits outside [val, vah] -> hvn is None. lvn is
+    # still defined (the lone non-POC bucket inside VA).
+    candles = [
+        {"h": 101, "l": 99, "c": 100, "vb": 25, "vs": 25},   # vol 50 @ 100 (POC, tie-break winner)
+        {"h": 91, "l": 89, "c": 90, "vb": 25, "vs": 25},      # vol 50 @ 90
+    ]
+    vp = vprofile(candles, bucket=10, va=0.70)
+    assert vp["poc"] == 100
+    assert vp["val"] == 90
+    assert vp["vah"] == 100
+    assert vp["hvn"] is None
+    assert vp["lvn"] == 90
+
+
+def test_vprofile_empty_candles_returns_none_for_all_keys():
+    vp = vprofile([], bucket=10, va=0.70)
+    assert vp == {"poc": None, "val": None, "vah": None, "hvn": None, "lvn": None}
+
+
 def test_build_structure_shape():
     c4 = [{"t": i, "o": 1, "h": 2, "l": 0.5, "c": 64000 + i, "vb": 1, "vs": 1} for i in range(3)]
     c1d = [{"t": 0, "o": 1, "h": 65590, "l": 64451, "c": 64500, "vb": 1, "vs": 1},
@@ -33,7 +82,7 @@ def test_build_structure_shape():
     assert s["pdh"] == 65590 and s["pdl"] == 64451           # prior day's H/L
     assert s["day_low"] == 63843 and s["day_high"] == 64750  # latest day
     assert s["last_4h_closes"] == [64000, 64001, 64002]
-    assert set(s["vp_week"]) == {"poc", "val", "vah"}
+    assert set(s["vp_week"]) == {"poc", "val", "vah", "hvn", "lvn"}
     assert set(s["ema_1d"]) == {"20", "50", "200"}
 
 

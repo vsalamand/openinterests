@@ -24,7 +24,7 @@ STATE = {
         "spot_usd": 64146,
         "pdh": 65590,
         "pdl": 64451,
-        "vp_week": {"poc": 64100, "val": 63400, "vah": 65400},
+        "vp_week": {"poc": 64100, "val": 63400, "vah": 65400, "hvn": 66200, "lvn": 63900},
         "day_low": 63843,
         "day_high": 64750,
         "last_4h_closes": [64200, 64227, 64121],
@@ -35,7 +35,7 @@ STATE = {
         "pml": 58900,
         "ema_4h": {"20": 64510, "50": 64890, "200": 66120},
         "vp_session": {"poc": 64150, "val": 63900, "vah": 64400},
-        "vp_comp30": {"poc": 63700, "val": 61800, "vah": 65600},
+        "vp_comp30": {"poc": 63700, "val": 61800, "vah": 65600, "hvn": 60900, "lvn": 63200},
     },
     "perps": {
         "oi_btc": 102094,
@@ -125,6 +125,18 @@ def test_render_full_data_includes_multi_tf_structure_rows():
     assert "| 30d-composite POC | $63,700 |" in md
     assert "30d-composite VAL" in md
     assert "30d-composite VAH" in md
+
+
+def test_render_full_data_includes_volume_node_rows():
+    md = render_full_data(STATE)
+    assert "Weekly HVN shelf" in md
+    assert "| Weekly HVN shelf | $66,200 |" in md
+    assert "Weekly LVN gap" in md
+    assert "| Weekly LVN gap | $63,900 |" in md
+    assert "30d HVN shelf" in md
+    assert "| 30d HVN shelf | $60,900 |" in md
+    assert "30d LVN gap" in md
+    assert "| 30d LVN gap | $63,200 |" in md
 
 
 def test_render_full_data_skips_absent_field():
