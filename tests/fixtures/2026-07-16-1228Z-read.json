@@ -9,7 +9,8 @@
     "datetime_display": "Jul 16, 2026, 12:28 UTC (8:28am ET)",
     "frame_note": "AMT frame",
     "dominant_block": "Auction-market holds: balance at the weekly POC into the print.",
-    "promotion_check": "Options promotes on an IV inversion or a negative gamma flip."
+    "promotion_check": "Options promotes on an IV inversion or a negative gamma flip.",
+    "change_note": "Open interest trimmed 3.1% in 24h and the dip to 63,843 held above the 63,700 stops: leverage flushed, not built."
   },
   "validity": {
     "snapshot": "Snapshot taken minutes before the US retail sales print (12:30 UTC, 8:30am ET).",

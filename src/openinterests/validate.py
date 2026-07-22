@@ -6,6 +6,10 @@ from openinterests.pointers import (
 )
 
 
+def _all_atoms(read: Read) -> list:
+    return list(_iter_atoms(read))
+
+
 def _level_atoms(level: Level) -> list:
     return [level.trigger, level.distance_pct, level.spot_ref] + list(level.atoms)
 
@@ -50,6 +54,8 @@ def validate_structure(read: Read) -> list:
             v.append(f"[structure] level[{i}] missing prose_chain")
         if not l.guardrail.strip():
             v.append(f"[structure] level[{i}] missing guardrail")
+    if not read.meta.change_note.strip():
+        v.append("[structure] meta.change_note is empty")
     return v
 
 
@@ -81,6 +87,12 @@ def validate_reconciliation(read: Read) -> list:
         for tok in prose_number_tokens(prose):
             if num_key(tok) not in declared:
                 v.append(f"[reconcile] number «{tok}» in {label} prose is not a declared atom")
+    # change_note summarizes existing facts: reconcile against the UNION of all
+    # declared atoms in the read, not a single block's atom list.
+    declared_all = {num_key(a.display) for a in _all_atoms(read)}
+    for tok in prose_number_tokens(read.meta.change_note):
+        if num_key(tok) not in declared_all:
+            v.append(f"[reconcile] number «{tok}» in change_note prose is not a declared atom")
     return v
 
 

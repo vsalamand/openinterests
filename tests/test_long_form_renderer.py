@@ -14,12 +14,14 @@ def test_renders_required_sections_and_content():
     assert "## Balance into the print, map unchanged" in md
     assert "### The story" in md
     assert "### The levels that matter" in md
-    assert "### Under the hood" in md
+    assert "<summary>Under the hood — full data</summary>" in md
     # verdict is bold
     assert "**The auction spent the morning balancing" in md
     # level head line, verbatim shape
     assert "**↑ 65,450 · 2.0% away ($64,146 vs $65,450).**" in md
     assert "**↓ 63,700 · 0.7% away ($64,146 vs $63,700).**" in md
+    # what-changed line carries the change_note
+    assert "**What changed:** Open interest trimmed 3.1% in 24h" in md
     # footer carries lexicon version + state path (lint requirement)
     assert "Lexicon v0.5" in md
     assert "data/2026-07-16-1228Z-state.json" in md
@@ -31,28 +33,77 @@ def test_render_is_deterministic():
     assert render_long_form(read) == render_long_form(read)
 
 
-def test_renders_bias_check_and_frame_line():
-    # The golden fixture now carries its real bias_check counter-arguments
-    # (authored alongside the exemplar); this exercises the render logic
-    # against the actual fixture content.
+def test_levels_render_before_the_story():
+    read = load_read(FIX / "2026-07-16-1228Z-read.json")
+    md = render_long_form(read)
+    assert md.index("### The levels that matter") < md.index("### The story")
+
+
+def test_story_is_visible_not_collapsed():
+    read = load_read(FIX / "2026-07-16-1228Z-read.json")
+    md = render_long_form(read)
+    # The story heading is a plain visible heading, not inside a <details>
+    story_i = md.index("### The story")
+    # No <details> opens before the story section
+    assert "<details>" not in md[:story_i]
+
+
+def test_bias_check_and_data_are_collapsed():
     read = load_read(FIX / "2026-07-16-1228Z-read.json")
     assert len(read.bias_check) >= 2
     md = render_long_form(read)
-    # bias check section is in the body, before the levels
-    assert "### Bias check" in md
+    assert "<details>\n<summary>Bias check</summary>" in md
+    assert "<details>\n<summary>Under the hood — full data</summary>" in md
+    # bias-check content lives inside its collapsed block
     assert "The bear case: centralized funding still reads rich" in md
-    assert "The bull case: the morning dip to 63,843 held" in md
-    assert md.index("### Bias check") < md.index("### The levels that matter")
-    # frame reasoning renders after Under the hood (not in the linted body)
+    # bias check collapses AFTER the visible story
+    assert md.index("### The story") < md.index("<summary>Bias check</summary>")
+
+
+def test_story_blocks_each_their_own_spaced_paragraph():
+    read = load_read(FIX / "2026-07-16-1228Z-read.json")
+    md = render_long_form(read)
+    b0, b1 = read.story[0].prose, read.story[1].prose
+    # the two story blocks are separated by a blank line (own paragraphs)
+    assert f"{b0}\n\n{b1}" in md
+
+
+def test_bias_check_blocks_each_their_own_spaced_paragraph():
+    read = load_read(FIX / "2026-07-16-1228Z-read.json")
+    md = render_long_form(read)
+    b0, b1 = read.bias_check[0].prose, read.bias_check[1].prose
+    assert f"{b0}\n\n{b1}" in md
+
+
+def test_single_full_data_sentinel_before_the_table():
+    read = load_read(FIX / "2026-07-16-1228Z-read.json")
+    # with state, the table renders after the sentinel
+    import json
+    state = json.loads((FIX / "2026-07-16-1228Z-state.json").read_text(encoding="utf-8"))
+    md = render_long_form(read, state)
+    assert md.count("<!-- FULL-DATA-TABLE -->") == 1
+    assert md.index("<!-- FULL-DATA-TABLE -->") < md.index("### Full data")
+    # frame line stays ABOVE the sentinel, inside the collapsed section
+    assert md.index("**Frame.**") < md.index("<!-- FULL-DATA-TABLE -->")
+
+
+def test_sentinel_present_even_when_state_is_none():
+    read = load_read(FIX / "2026-07-16-1228Z-read.json")
+    md = render_long_form(read)  # state None
+    assert md.count("<!-- FULL-DATA-TABLE -->") == 1
+    assert "### Full data" not in md  # no false table claim
+
+
+def test_frame_line_renders_inside_under_the_hood():
+    read = load_read(FIX / "2026-07-16-1228Z-read.json")
+    md = render_long_form(read)
     assert "**Frame.**" in md
     assert "Auction-market holds: balance at the weekly POC" in md
-    assert md.index("### Under the hood") < md.index("**Frame.**")
+    assert md.index("<summary>Under the hood — full data</summary>") < md.index("**Frame.**")
 
 
-def test_empty_bias_check_renders_no_heading():
-    # Mutate an in-memory copy to exercise the empty-bias_check render branch
-    # without depending on the golden fixture's (now non-empty) bias_check.
+def test_empty_bias_check_renders_no_details_block():
     read = load_read(FIX / "2026-07-16-1228Z-read.json")
     read.bias_check = []
     md = render_long_form(read)
-    assert "### Bias check" not in md
+    assert "<summary>Bias check</summary>" not in md

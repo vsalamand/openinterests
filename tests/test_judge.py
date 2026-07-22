@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 from openinterests.read import load_read
-from openinterests.judge import JudgeVerdict, verdict_passed, judge_read
+from openinterests.judge import JudgeVerdict, verdict_passed, judge_read, _JUDGE_SYSTEM
 
 FIX = Path(__file__).resolve().parent / "fixtures"
 GOLDEN = load_read(FIX / "2026-07-16-1228Z-read.json")
@@ -25,6 +25,14 @@ class _Client:
 def test_verdict_passed_threshold():
     assert verdict_passed(JudgeVerdict(accuracy=4, recipe=5, voice=4, notes="ok")) is True
     assert verdict_passed(JudgeVerdict(accuracy=4, recipe=3, voice=5, notes="thin")) is False
+
+
+def test_voice_rubric_carries_simple_sentence_criteria():
+    low = _JUDGE_SYSTEM.lower()
+    assert "one idea per sentence" in low
+    assert "scannable" in low
+    assert "run-on" in low
+    assert "number-stuffing" in low
 
 
 def test_judge_read_returns_parsed_verdict():

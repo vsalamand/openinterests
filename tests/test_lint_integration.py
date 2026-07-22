@@ -35,3 +35,33 @@ def test_rendered_golden_brief_passes_lint(tmp_path):
     res = _run_lint(out, FIX / "2026-07-16-1228Z-state.json")
     assert res.returncode == 0, res.stdout + res.stderr
     assert "PASS" in res.stdout
+
+
+def test_banned_term_inside_collapsed_bias_check_is_caught(tmp_path):
+    # The scanned region now extends past the bias-check <details> body (it ends
+    # at the sentinel), so a banned term hidden inside it must still be caught.
+    read = load_read(FIX / "2026-07-16-1228Z-read.json")
+    brief = render_long_form(read)
+    assert "<!-- FULL-DATA-TABLE -->" in brief
+    tampered = brief.replace("The bear case:", "The bear case: tradeable setup;", 1)
+    out = tmp_path / "tampered.md"
+    out.write_text(tampered, encoding="utf-8")
+    res = _run_lint(out, FIX / "2026-07-16-1228Z-state.json")
+    assert res.returncode == 1
+    assert "tradeable" in res.stdout
+
+
+def test_number_after_sentinel_is_excluded_from_reconciliation(tmp_path):
+    # A number living only in the raw-data-table region (after the sentinel) is
+    # not reconciled against state — the brief still passes.
+    read = load_read(FIX / "2026-07-16-1228Z-read.json")
+    brief = render_long_form(read)
+    injected = brief.replace(
+        "<!-- FULL-DATA-TABLE -->",
+        "<!-- FULL-DATA-TABLE -->\n| Bogus | $918,273 | not-in-state |",
+        1,
+    )
+    out = tmp_path / "injected.md"
+    out.write_text(injected, encoding="utf-8")
+    res = _run_lint(out, FIX / "2026-07-16-1228Z-state.json")
+    assert res.returncode == 0, res.stdout + res.stderr

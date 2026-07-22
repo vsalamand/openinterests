@@ -9,7 +9,8 @@
     "datetime_display": "Jul 16, 2026, 12:28 UTC (8:28am ET)",
     "frame_note": "AMT frame",
     "dominant_block": "Auction-market holds the read: price is balancing at the weekly point of control at 64,100 and structure dominates flow into the print.",
-    "promotion_check": "Options promotes a different frame if front implied vol inverts through the 30-day or dealer gamma flips negative; macro promotes if the tape re-correlates to the NQ session."
+    "promotion_check": "Options promotes a different frame if front implied vol inverts through the 30-day or dealer gamma flips negative; macro promotes if the tape re-correlates to the NQ session.",
+    "change_note": "Open interest trimmed 3.1% in 24h and the dip to 63,843 held above the 63,700 stops: leverage flushed, not built."
   },
   "validity": {
     "snapshot": "Snapshot taken minutes before the US retail sales print (12:30 UTC, 8:30am ET).",
@@ -99,7 +100,7 @@
       "trigger": {"value": 65450, "display": "65,450", "pointer": "levels.bull_trigger_usd"},
       "distance_pct": {"value": 2.0, "display": "2.0", "pointer": "derived.dist_up_pct"},
       "spot_ref": {"value": 64146, "display": "64,146", "pointer": "structure.spot_usd"},
-      "prose_chain": "Confirmation needs two things at once: a 4-hour candle close above the trigger, and net spot buying of at least 1,000 BTC on the day. Yesterday's best 4-hour candle close reached 65,392 before fading: tested, not broken.",
+      "prose_chain": "A 4-hour candle close above, with net spot buying of at least 1,000 BTC on the day. Yesterday stalled at 65,392: tested, not broken.",
       "guardrail": "The 4-hour candle close decides it: a wick doesn't count.",
       "atoms": [
         {"value": 1000, "display": "1,000", "pointer": "levels.spot_buy_confirm_btc"},
@@ -111,7 +112,7 @@
       "trigger": {"value": 63700, "display": "63,700", "pointer": "levels.bear_trigger_usd"},
       "distance_pct": {"value": 0.7, "display": "0.7", "pointer": "derived.dist_dn_pct"},
       "spot_ref": {"value": 64146, "display": "64,146", "pointer": "structure.spot_usd"},
-      "prose_chain": "The stops of 27.5k BTC in longs opened this week cluster at 63,700; this morning's dip came within 143 dollars and held. A break below opens forced selling toward the 63,400 value-area low, the only shelf, then the 63,000 magnet, before the 61,400 gamma flip takes over.",
+      "prose_chain": "The stops of 27.5k BTC in longs cluster at 63,700; today's dip came within 143 dollars and held. Below sits the 63,400 value-area low, then the 63,000 magnet, then the 61,400 gamma flip.",
       "guardrail": "A magnet is not a target: it draws price toward tomorrow's settlement, nothing more.",
       "atoms": [
         {"value": 27500, "display": "27.5k", "pointer": "perps.cohort_7d.btc"},

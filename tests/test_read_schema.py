@@ -10,6 +10,7 @@ MINIMAL = {
         "frame_note": "AMT frame",
         "dominant_block": "Auction-market holds today.",
         "promotion_check": "Options promotes on an IV inversion.",
+        "change_note": "OI trimmed 3.1% in 24h.",
     },
     "bias": "Balance into the print",
     "validity": {"snapshot": "S.", "horizon": "H.", "spot_display": "Spot $64,146."},

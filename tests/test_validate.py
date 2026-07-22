@@ -16,7 +16,8 @@ GOOD = {
              "cadence": "daily-pre-asia", "state_path": "data/x-state.json",
              "lexicon_version": "0.5", "datetime_display": "d", "frame_note": "AMT frame",
              "dominant_block": "Auction-market holds today.",
-             "promotion_check": "Options promotes on an IV inversion."},
+             "promotion_check": "Options promotes on an IV inversion.",
+             "change_note": "Dip to 63,843 held above the 63,700 trigger."},
     "bias": "Balance",
     "validity": {"snapshot": "S.", "horizon": "H.", "spot_display": "Spot $64,146."},
     "verdict": {"prose": "Balancing on the weekly point of control at 64,100.",
@@ -123,3 +124,26 @@ def test_untraced_number_in_counter_argument_fails_reconciliation():
     d["bias_check"][0]["prose"] = "Bear case: funding 0.0044% vs 0.0012% on the venue."
     errs = validate_reconciliation(read_from_dict(d))
     assert any("0.0012" in e and "bias_check[0]" in e for e in errs)
+
+
+def test_empty_change_note_fails_structure():
+    d = copy.deepcopy(GOOD)
+    d["meta"]["change_note"] = "   "
+    errs = validate_structure(read_from_dict(d))
+    assert any("change_note" in e for e in errs)
+
+
+def test_change_note_number_matching_no_atom_fails_reconciliation():
+    d = copy.deepcopy(GOOD)
+    # 62,222 is not any declared atom anywhere in the read
+    d["meta"]["change_note"] = "OI trimmed as price probed 62,222."
+    errs = validate_reconciliation(read_from_dict(d))
+    assert any("62,222" in e and "change_note" in e for e in errs)
+
+
+def test_change_note_number_matching_any_atom_passes_reconciliation():
+    d = copy.deepcopy(GOOD)
+    # 65,450 is declared as the up-level trigger — union reconciliation accepts it
+    d["meta"]["change_note"] = "The 65,450 breakout became the lighter path."
+    errs = validate_reconciliation(read_from_dict(d))
+    assert not any("change_note" in e for e in errs)

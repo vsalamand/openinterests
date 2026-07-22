@@ -40,3 +40,16 @@ def test_recipe_teaches_bias_check_and_frame_reasoning():
 
 def test_schema_guide_lists_bias_check_block():
     assert "bias_check:[Block]" in SCHEMA_GUIDE
+
+
+def test_schema_guide_lists_change_note_in_meta():
+    assert "change_note" in SCHEMA_GUIDE
+
+
+def test_recipe_carries_change_note_and_voice_contract():
+    assert "meta.change_note" in RECIPE
+    low = RECIPE.lower()
+    assert "simple sentences" in low
+    assert "one idea per sentence" in low
+    assert "start each new idea on a new line" in low
+    assert "keep it tight" in low

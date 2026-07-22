@@ -29,6 +29,7 @@ class MetaModel(_Base):
     frame_note: str
     dominant_block: str
     promotion_check: str
+    change_note: str
 
 
 class ValidityModel(_Base):

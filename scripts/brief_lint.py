@@ -21,7 +21,8 @@ Checks, in order:
   9. Footer must carry the lexicon version and the state path.
 
 Usage: python3 scripts/brief_lint.py <file.html|md> [--state <state.json>]
-Body = everything before "Under the hood". Exit 1 on any violation.
+Body = everything before the <!-- FULL-DATA-TABLE --> sentinel. Exit 1 on any
+violation.
 """
 import json
 import re
@@ -30,6 +31,10 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 LEXICON_PATH = REPO / "docs" / "LEXICON.md"
+
+# Renderer emits this immediately before the Full-data table (renderers/
+# long_form.FULL_DATA_SENTINEL). The lint body is everything before it.
+FULL_DATA_SENTINEL = "<!-- FULL-DATA-TABLE -->"
 
 
 def load_lexicon():
@@ -116,7 +121,11 @@ def lint(path, state_text):
     version, reg, bans, lex_acronyms = load_lexicon()
     text = open(path, encoding="utf-8").read()
     content = re.sub(r"<style>.*?</style>", "", text, flags=re.S)
-    body = content.split("Under the hood")[0] if "Under the hood" in content else content
+    # Scan everything BEFORE the Full-data-table sentinel: verdict + levels +
+    # change_note + story + the bias-check <details> body. Everything from the
+    # sentinel onward (coverage + frame line + raw table) is excluded. If the
+    # sentinel is absent, fail safe and scan the whole content.
+    body = content.split(FULL_DATA_SENTINEL)[0] if FULL_DATA_SENTINEL in content else content
     body_txt = re.sub(r"<[^>]+>", " ", body)
     low = body_txt.lower()
     v = []

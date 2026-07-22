@@ -14,7 +14,10 @@ _JUDGE_SYSTEM = (
     "- recipe: does it follow the required shape (bias; verdict = edge+evidence+invalidation; "
     "story = new-event-first then the map; each level = trigger+chain+guardrail)?\n"
     "- voice: sentence craft vs the gold standard (leads with the finding, one idea per "
-    "sentence, evidence adjacent, plain connective tissue, ends on consequence).\n"
+    "sentence, evidence adjacent, plain connective tissue, ends on consequence). Reward "
+    "simple, scannable, well-spaced prose — one idea per sentence, a new line per new idea; "
+    "penalize run-on multi-clause sentences and number-stuffing (more than one number per "
+    "clause).\n"
     "Return only the structured verdict with a short notes string."
 )
 
