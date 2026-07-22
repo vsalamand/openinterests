@@ -56,3 +56,20 @@ def test_live_fetch_produces_microstructure():
             assert cluster["price"] > spot
     else:
         assert any("oi_1h" in g or "liquidations" in g for g in state.get("_gaps", []))
+
+    # orderbook walls: non-critical, samples the real ~8s window (5x2s
+    # default). Walls must sit within +/-5% of mid, sizes must be sane, and
+    # the persistence (stability) flags must be present when a wall exists.
+    if "orderbook" in state:
+        ob = state["orderbook"]
+        assert ob["mid"] and ob["mid"] > 0
+        for wall in ob["bid_walls"] + ob["ask_walls"]:
+            assert abs(wall["price"] - ob["mid"]) / ob["mid"] <= 0.06  # +/-5% w/ bucket slack
+            assert wall["btc"] >= 0
+            assert isinstance(wall["stable"], bool)
+        if ob["top_bid_wall_price"] is not None:
+            assert isinstance(ob["top_bid_wall_stable"], bool)
+        if ob["top_ask_wall_price"] is not None:
+            assert isinstance(ob["top_ask_wall_stable"], bool)
+    else:
+        assert any("depth" in g or "orderbook" in g for g in state.get("_gaps", []))
