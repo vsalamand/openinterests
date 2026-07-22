@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 import tempfile
@@ -10,10 +11,17 @@ from openinterests.read import Read
 from openinterests.read_model import ReadModel, read_from_model
 from openinterests.validate import validate_read
 from openinterests.renderers.long_form import render_long_form
-from openinterests.prompt import build_repair_message
+from openinterests.pointer_index import flatten_state
+from openinterests.prompt import (
+    build_repair_message, build_system_prompt, build_user_prompt, format_pointer_index,
+)
 
 REPO = Path(__file__).resolve().parent.parent.parent
 LINT = REPO / "scripts" / "brief_lint.py"
+LEXICON_PATH = REPO / "docs" / "LEXICON.md"
+RUBRIC_PATH = REPO / "docs" / "voice-rubric.md"
+EXEMPLAR_STATE_PATH = REPO / "tests" / "fixtures" / "2026-07-16-1228Z-state.json"
+EXEMPLAR_READ_PATH = REPO / "exemplars" / "BTC-auction-2026-07-16-1228Z.read.json"
 
 
 @dataclass
@@ -47,14 +55,37 @@ def gate(read: Read, state: dict, state_path: str) -> list:
     return validate_read(read, state) + run_lint(read, state_path)
 
 
+def build_prompts_for(state: dict, state_path: str, *, asset: str = "BTC",
+                      cadence: str = "daily-pre-asia", lens: str = "auction-market"):
+    """Assemble (system_blocks, user_text) for a copywriter call from a facts file.
+
+    Single source of truth for both the `generate` CLI and scripts/eval_copywriter.py —
+    reads the lexicon, voice rubric, and gold-standard exemplar (state + read) off disk
+    and builds the cached system prompt plus the per-request user prompt (facts file +
+    pointer index).
+    """
+    lexicon = LEXICON_PATH.read_text(encoding="utf-8")
+    rubric = RUBRIC_PATH.read_text(encoding="utf-8")
+    exemplar_state = EXEMPLAR_STATE_PATH.read_text(encoding="utf-8")
+    exemplar_read = EXEMPLAR_READ_PATH.read_text(encoding="utf-8")
+    system_blocks = build_system_prompt(lexicon, rubric, exemplar_state, exemplar_read)
+    index_text = format_pointer_index(flatten_state(state))
+    user_text = build_user_prompt(
+        json.dumps(state, ensure_ascii=False), index_text,
+        asset=asset, cadence=cadence, lens=lens,
+    )
+    return system_blocks, user_text
+
+
 def generate_read(state: dict, state_path: str, *, client, system_blocks, user_text,
-                  model: str = "claude-opus-4-8", max_attempts: int = 3) -> CopywriterResult:
+                  model: str = "claude-opus-4-8", effort: "str | None" = None,
+                  max_attempts: int = 3) -> CopywriterResult:
     messages = [{"role": "user", "content": user_text}]
     best: "Read | None" = None
     violations: list = []
     transcript: list = []
     for attempt in range(1, max_attempts + 1):
-        resp = client.messages.parse(
+        kwargs = dict(
             model=model,
             max_tokens=16000,
             thinking={"type": "adaptive"},
@@ -62,6 +93,12 @@ def generate_read(state: dict, state_path: str, *, client, system_blocks, user_t
             messages=messages,
             output_format=ReadModel,
         )
+        if effort is not None:
+            # output_config.effort is merged with output_format's schema by
+            # client.messages.parse() (see anthropic SDK's Messages.parse) — the two
+            # kwargs compose cleanly, they don't conflict.
+            kwargs["output_config"] = {"effort": effort}
+        resp = client.messages.parse(**kwargs)
         model_out: ReadModel = resp.parsed_output
         read = read_from_model(model_out)
         best = read
