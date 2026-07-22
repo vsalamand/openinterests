@@ -36,31 +36,31 @@ def _num(v) -> str:
 # --- chart data (pure, testable) ------------------------------------------
 
 def chart_levels(state: dict) -> list[dict]:
-    """Build the overlay price-lines from state. role drives colour in JS."""
-    st = state.get("structure", {}) or {}
-    vp = st.get("vp_week", {}) or {}
-    lv = state.get("levels", {}) or {}
+    """Overlay price-lines OTHER than the value area (walls / liq / options).
+
+    The weekly value area (VAH=breakout, VAL=breakdown, POC) is handled
+    separately in chart_data — the triggers ARE the value-area edges
+    (levels.py: bull_trigger=vah, bear_trigger=val), so drawing them again
+    here would just duplicate those lines. Each line carries its `source`
+    so the legend can explain where it comes from (no 'magic lines').
+    """
     ob = state.get("orderbook", {}) or {}
     lq = state.get("liquidations", {}) or {}
     op = state.get("options", {}) or {}
     candidates = [
-        (lv.get("bull_trigger_usd"), "Bull trigger", "trigger", False),
-        (lv.get("bear_trigger_usd"), "Bear trigger", "trigger", False),
-        (vp.get("poc"), "Weekly POC", "value", False),
-        (vp.get("vah"), "Weekly VAH", "value", False),
-        (vp.get("val"), "Weekly VAL", "value", False),
-        (ob.get("top_bid_wall_price"), "Bid wall", "wall", False),
-        (ob.get("top_ask_wall_price"), "Ask wall", "wall", False),
-        (lq.get("top_long_price"), "Long liq (est)", "liq", True),
-        (lq.get("top_short_price"), "Short liq (est)", "liq", True),
-        (op.get("max_pain"), "Max pain", "option", False),
-        (op.get("flip_usd"), "Gamma flip", "option", False),
+        (ob.get("top_bid_wall_price"), "Bid wall", "wall", False, "order book"),
+        (ob.get("top_ask_wall_price"), "Ask wall", "wall", False, "order book"),
+        (lq.get("top_long_price"), "Long liq (est)", "liq", True, "leverage estimate"),
+        (lq.get("top_short_price"), "Short liq (est)", "liq", True, "leverage estimate"),
+        (op.get("max_pain"), "Max pain", "option", False, "options"),
+        (op.get("flip_usd"), "Gamma flip", "option", False, "options"),
     ]
     out = []
-    for price, title, role, dashed in candidates:
+    for price, title, role, dashed, source in candidates:
         if price is None:
             continue
-        out.append({"price": float(price), "title": title, "role": role, "dashed": dashed})
+        out.append({"price": float(price), "title": title, "role": role,
+                    "dashed": dashed, "source": source})
     return out
 
 
@@ -82,6 +82,10 @@ def chart_data(state: dict) -> dict | None:
         "candles": [{"t": c["t"], "o": c["o"], "h": c["h"], "l": c["l"], "c": c["c"], "v": c["v"]}
                     for c in series],
         "vp": vp_out,
+        # the value area: breakout (VAH) / breakdown (VAL) / POC — the folded triggers
+        "va": {"val": vp.get("val"), "vah": vp.get("vah"), "poc": vp.get("poc")},
+        # two anchored VWAPs (from the recent swing low & high), aligned to candles
+        "avwap": (state.get("series") or {}).get("avwap"),
         "levels": chart_levels(state),
     }
 
@@ -132,6 +136,24 @@ def _md_table_to_html(md: str) -> str:
     return "\n".join(out)
 
 
+def _legend_html(data: dict) -> str:
+    """A legend naming every line AND its source — so nothing is a 'magic line'."""
+    rows = [
+        ("up", "Breakout", "top of weekly value"),
+        ("down", "Breakdown", "bottom of weekly value"),
+        ("value", "POC", "volume profile"),
+    ]
+    rows += [(lv["role"], lv["title"], lv["source"]) for lv in data.get("levels", [])]
+    if data.get("avwap"):
+        rows.append(("avwap1", "AVWAP", "from recent swing low"))
+        rows.append(("avwap2", "AVWAP", "from recent swing high"))
+    items = "".join(
+        f'<span class="lg"><i class="sw {r}"></i>{_esc(n)} <em>{_esc(s)}</em></span>'
+        for r, n, s in rows
+    )
+    return f'<div class="legend">{items}</div>'
+
+
 def render_interactive_html(read: Read, state: dict | None = None) -> str:
     m, v = read.meta, read.validity
     data = chart_data(state) if state else None
@@ -145,9 +167,13 @@ def render_interactive_html(read: Read, state: dict | None = None) -> str:
         f'<p class="verdict">{_esc(read.verdict.prose)}</p>',
     ]
     if data:
-        parts.append('<figure class="chart"><div id="lwc"></div>'
-                     '<canvas id="vp"></canvas>'
-                     '<figcaption>BTC 4h · pinch/scroll to zoom · levels on the right axis</figcaption></figure>')
+        parts.append(
+            '<figure class="chart">'
+            '<div class="chart-wrap"><div id="lwc"></div>'
+            '<canvas id="vp"></canvas>'
+            '<span class="sym">BTC · 4h</span></div>'
+            + _legend_html(data)
+            + '<figcaption>Pinch/scroll to zoom · the value-area band is the breakout/breakdown structure</figcaption></figure>')
     else:
         parts.append('<p class="chart-missing">Chart unavailable — no candle series in this facts file.</p>')
     parts.append('<h3>The levels that matter</h3>')
@@ -185,18 +211,18 @@ const DATA = {data_json};
 _CSS = """
 :root{
   --bg:#f7f7f5; --panel:#fff; --fg:#1a1c1e; --muted:#5b6066; --line:#e3e2dd;
-  --accent:#b7791f; --value:#3b6ea5; --wall:#2a9d8f; --liq:#c0504d; --option:#7b5ea7;
-  --up:#2f9e6f; --down:#c0504d;
+  --accent:#b7791f; --value:#8a7a52; --wall:#2a9d8f; --liq:#c0504d; --option:#7b5ea7;
+  --avwap1:#2f77c0; --avwap2:#c06a2f; --up:#2f9e6f; --down:#c0504d;
 }
 @media (prefers-color-scheme:dark){
   :root{ --bg:#131517; --panel:#1a1d20; --fg:#e8e6e1; --muted:#9aa0a6; --line:#2a2e33;
-    --accent:#e0a458; --value:#6ea3d8; --wall:#4fd1b8; --liq:#e07a77; --option:#b295d6;
-    --up:#43c58a; --down:#e07a77; }
+    --accent:#e0a458; --value:#c2b08a; --wall:#4fd1b8; --liq:#e07a77; --option:#b295d6;
+    --avwap1:#5c9fe0; --avwap2:#e0955c; --up:#43c58a; --down:#e07a77; }
 }
 :root[data-theme="light"]{ --bg:#f7f7f5; --panel:#fff; --fg:#1a1c1e; --muted:#5b6066; --line:#e3e2dd;
-  --accent:#b7791f; --value:#3b6ea5; --wall:#2a9d8f; --liq:#c0504d; --option:#7b5ea7; --up:#2f9e6f; --down:#c0504d; }
+  --accent:#b7791f; --value:#8a7a52; --wall:#2a9d8f; --liq:#c0504d; --option:#7b5ea7; --avwap1:#2f77c0; --avwap2:#c06a2f; --up:#2f9e6f; --down:#c0504d; }
 :root[data-theme="dark"]{ --bg:#131517; --panel:#1a1d20; --fg:#e8e6e1; --muted:#9aa0a6; --line:#2a2e33;
-  --accent:#e0a458; --value:#6ea3d8; --wall:#4fd1b8; --liq:#e07a77; --option:#b295d6; --up:#43c58a; --down:#e07a77; }
+  --accent:#e0a458; --value:#c2b08a; --wall:#4fd1b8; --liq:#e07a77; --option:#b295d6; --avwap1:#5c9fe0; --avwap2:#e0955c; --up:#43c58a; --down:#e07a77; }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);
   font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
@@ -207,10 +233,20 @@ header h1{font-size:.82rem;font-weight:600;letter-spacing:.04em;text-transform:u
 .snap{color:var(--muted);font-size:.9rem;font-style:italic;margin:0 0 18px}
 .verdict{font-size:1.06rem;font-weight:600;background:var(--panel);border:1px solid var(--line);
   border-left:3px solid var(--accent);border-radius:8px;padding:14px 16px;margin:0 0 22px}
-figure.chart{margin:0 0 24px;position:relative}
-#lwc{width:100%;height:420px;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
-#vp{position:absolute;top:0;right:1px;height:420px;width:24%;pointer-events:none}
-figcaption{color:var(--muted);font-size:.8rem;margin-top:6px;text-align:center}
+figure.chart{margin:0 0 24px}
+.chart-wrap{position:relative}
+#lwc{width:100%;height:440px;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+#vp{position:absolute;top:0;right:1px;height:440px;width:22%;pointer-events:none}
+.sym{position:absolute;top:10px;left:12px;font-size:.82rem;font-weight:700;letter-spacing:.03em;
+  color:var(--fg);background:color-mix(in srgb,var(--panel) 78%,transparent);padding:2px 8px;border-radius:5px;pointer-events:none}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin:10px 2px 0;font-size:.78rem}
+.legend .lg{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.legend .lg em{color:var(--muted);font-style:normal}
+.legend .sw{width:12px;height:3px;border-radius:2px;display:inline-block;flex:none}
+.sw.up{background:var(--up)} .sw.down{background:var(--down)} .sw.value{background:var(--value)}
+.sw.wall{background:var(--wall)} .sw.liq{background:var(--liq);height:0;border-top:2px dashed var(--liq)}
+.sw.option{background:var(--option)} .sw.avwap1{background:var(--avwap1)} .sw.avwap2{background:var(--avwap2)}
+figcaption{color:var(--muted);font-size:.8rem;margin-top:10px;text-align:center}
 .chart-missing{color:var(--muted);font-style:italic;padding:20px;border:1px dashed var(--line);border-radius:8px;text-align:center;margin:0 0 24px}
 h3{font-size:.8rem;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);
   border-bottom:1px solid var(--line);padding-bottom:6px;margin:26px 0 12px}
@@ -243,8 +279,8 @@ if (DATA) {
     const g = getComputedStyle(document.documentElement);
     const p = n => g.getPropertyValue(n).trim();
     return { bg:p('--panel'), fg:p('--fg'), line:p('--line'), muted:p('--muted'),
-      up:p('--up'), down:p('--down'),
-      role:{trigger:p('--accent'), value:p('--value'), wall:p('--wall'), liq:p('--liq'), option:p('--option')} };
+      up:p('--up'), down:p('--down'), avwap1:p('--avwap1'), avwap2:p('--avwap2'),
+      role:{value:p('--value'), wall:p('--wall'), liq:p('--liq'), option:p('--option')} };
   }
   let P = palette();
   const el = document.getElementById('lwc');
@@ -263,9 +299,29 @@ if (DATA) {
   vol.priceScale().applyOptions({ scaleMargins:{top:0.82, bottom:0} });
   vol.setData(DATA.candles.map(k=>({time:k.t, value:k.v, color:(k.c>=k.o?P.up:P.down)+'66'})));
 
+  // Anchored VWAPs from the recent swing low & high (aligned to candles by index).
+  const avw = DATA.avwap;
+  let avLow=null, avHigh=null;
+  if (avw) {
+    avLow = chart.addSeries(LC.LineSeries, {color:P.avwap1, lineWidth:2,
+      priceLineVisible:false, lastValueVisible:false, crosshairMarkerVisible:false});
+    avLow.setData(DATA.candles.map((k,i)=>({time:k.t, value:avw.from_swing_low[i]})).filter(p=>p.value!=null));
+    avHigh = chart.addSeries(LC.LineSeries, {color:P.avwap2, lineWidth:2,
+      priceLineVisible:false, lastValueVisible:false, crosshairMarkerVisible:false});
+    avHigh.setData(DATA.candles.map((k,i)=>({time:k.t, value:avw.from_swing_high[i]})).filter(p=>p.value!=null));
+  }
+
   let priceLines = [];
   function drawLevels(){
     priceLines.forEach(pl=>candle.removePriceLine(pl)); priceLines = [];
+    // Value area = the folded triggers: VAH is the breakout, VAL the breakdown.
+    const va = DATA.va || {};
+    if (va.vah!=null) priceLines.push(candle.createPriceLine({price:va.vah, color:P.up,
+      lineWidth:2, lineStyle:LC.LineStyle.Solid, axisLabelVisible:true, title:'Breakout'}));
+    if (va.val!=null) priceLines.push(candle.createPriceLine({price:va.val, color:P.down,
+      lineWidth:2, lineStyle:LC.LineStyle.Solid, axisLabelVisible:true, title:'Breakdown'}));
+    if (va.poc!=null) priceLines.push(candle.createPriceLine({price:va.poc, color:P.role.value,
+      lineWidth:1, lineStyle:LC.LineStyle.Dotted, axisLabelVisible:true, title:'POC'}));
     DATA.levels.forEach(L=>{
       priceLines.push(candle.createPriceLine({ price:L.price, color:P.role[L.role]||P.muted,
         lineWidth:1, lineStyle:(L.dashed?LC.LineStyle.Dashed:LC.LineStyle.Solid),
@@ -310,6 +366,8 @@ if (DATA) {
       rightPriceScale:{borderColor:P.line}, timeScale:{borderColor:P.line} });
     candle.applyOptions({upColor:P.up,downColor:P.down,wickUpColor:P.up,wickDownColor:P.down});
     vol.setData(DATA.candles.map(k=>({time:k.t, value:k.v, color:(k.c>=k.o?P.up:P.down)+'66'})));
+    if(avLow) avLow.applyOptions({color:P.avwap1});
+    if(avHigh) avHigh.applyOptions({color:P.avwap2});
     drawLevels(); drawVP();
   }
   window.matchMedia('(prefers-color-scheme:dark)').addEventListener('change', retheme);

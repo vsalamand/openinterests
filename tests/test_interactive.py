@@ -20,7 +20,11 @@ def _state():
         "series": {"candles_4h": [
             {"t": 1784736000, "o": 66014.8, "h": 66363.6, "l": 65877.0, "c": 66035.2, "v": 10131.0},
             {"t": 1784750400, "o": 66035.2, "h": 66500.0, "l": 65900.0, "c": 66400.0, "v": 9000.0},
-        ]},
+        ], "avwap": {
+            "from_swing_low": [None, 66200.0], "from_swing_high": [66100.0, 66150.0],
+            "anchor_low_t": 1784750400, "anchor_low_price": 65877.0,
+            "anchor_high_t": 1784736000, "anchor_high_price": 66363.6,
+        }},
         "structure": {"vp_week": {"poc": 64100, "val": 63700, "vah": 66100,
                                   "buckets": [{"price": 63700, "vol": 100},
                                               {"price": 64100, "vol": 300},
@@ -32,17 +36,38 @@ def _state():
     }
 
 
-def test_chart_levels_reads_correct_fields_and_skips_none():
+def test_chart_levels_are_walls_liq_options_with_sources_no_triggers():
     lv = chart_levels(_state())
     titles = {x["title"]: x for x in lv}
     assert titles["Gamma flip"]["price"] == 61719.0   # from flip_usd, NOT gamma_flip
     assert titles["Max pain"]["price"] == 65500.0
     assert titles["Long liq (est)"]["dashed"] is True
-    assert titles["Long liq (est)"]["role"] == "liq"
+    assert titles["Long liq (est)"]["source"] == "leverage estimate"
+    # triggers/value area are NOT drawn as separate lines here (folded into the VPVR)
+    assert "Bull trigger" not in titles and "Bear trigger" not in titles
+    assert "Weekly VAH" not in titles and "Weekly VAL" not in titles
+    # every line names its source (no 'magic lines')
+    assert all(x.get("source") for x in lv)
     # a missing field is skipped, not rendered as None
     st = _state()
     del st["options"]["flip_usd"]
     assert "Gamma flip" not in {x["title"] for x in chart_levels(st)}
+
+
+def test_chart_data_carries_value_area_and_avwap():
+    d = chart_data(_state())
+    assert d["va"] == {"val": 63700, "vah": 66100, "poc": 64100}
+    assert d["avwap"]["from_swing_low"] == [None, 66200.0]
+    assert d["avwap"]["anchor_high_price"] == 66363.6
+
+
+def test_render_has_legend_symbol_avwap_and_no_trigger_wording():
+    html = render_interactive_html(READ, _state())
+    assert 'class="legend"' in html and 'class="sym">BTC · 4h' in html
+    assert "Breakout" in html and "Breakdown" in html and "POC" in html
+    assert "addSeries(LC.LineSeries" in html          # AVWAP line series
+    assert "from recent swing low" in html            # legend source line
+    assert "Bull trigger" not in html and "Bear trigger" not in html
 
 
 def test_chart_data_none_without_series():

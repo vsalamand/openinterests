@@ -240,9 +240,9 @@ STABLECOINS = [
 ]
 
 LEVELS = [
-    ("bull_trigger_usd", "Bull trigger", _usd, None),
-    ("bear_trigger_usd", "Bear trigger", _usd, None),
-    ("best_4h_candle_close", "Best 4h close", _usd, None),
+    ("bull_trigger_usd", "Breakout", _usd, "top of weekly value (VAH)"),
+    ("bear_trigger_usd", "Breakdown", _usd, "bottom of weekly value (VAL)"),
+    ("best_4h_candle_close", "Best 4h candle close", _usd, None),
 ]
 
 POSITIONING = [
