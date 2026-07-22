@@ -98,12 +98,20 @@ WORD_RULES = (
 
 
 LITE_OVERRIDE = (
-    "LITE MODE — produce a shorter daily read: OMIT bias_check entirely (empty list). "
-    "Leave meta.dominant_block and meta.promotion_check as empty strings. "
-    "Keep any conditional enrichment (greeks/macro/positioning/stablecoins/etf) to ONE "
-    "clause each, only the single most salient — not a paragraph. story = 3–4 short blocks. "
-    "Everything else (verdict, the two levels, meta.change_note, provenance rules, word "
-    "rules) is unchanged."
+    "=== LITE MODE — THIS OVERRIDES THE RECIPE AND THE GOLD-STANDARD EXAMPLE ABOVE ===\n"
+    "You are producing a SHORT daily read, not the full brief. The example above and the "
+    "recipe describe the FULL brief; for THIS read you MUST change the following, and they "
+    "take precedence over anything above:\n"
+    "1. bias_check: return an EMPTY list []. Do NOT write any counter-argument blocks, even "
+    "though the recipe and the example include them.\n"
+    "2. meta.dominant_block AND meta.promotion_check: set BOTH to the empty string \"\". Write "
+    "no frame reasoning.\n"
+    "3. story: 3–4 short blocks (not 5–8).\n"
+    "4. Any conditional enrichment (greeks / macro / positioning / stablecoins / etf): ONE "
+    "clause each at most, only the single most salient — never a paragraph.\n"
+    "Everything else stays the same: verdict, the two levels, meta.change_note, and ALL the "
+    "provenance rules + word rules still apply exactly. Do not copy the example's bias_check "
+    "or frame lines."
 )
 
 
@@ -115,16 +123,17 @@ def build_system_prompt(lexicon: str, rubric: str,
         "\n\n" + RECIPE,
         "\n\n" + SCHEMA_GUIDE,
         "\n\n" + WORD_RULES,
-    ]
-    if profile == "lite":
-        parts.append("\n\n" + LITE_OVERRIDE)
-    parts += [
         "\n\nLEXICON (the only permitted domain vocabulary):\n" + lexicon,
         "\n\nVOICE RUBRIC (emulate the sentence-craft only; vocabulary stays from the lexicon):\n" + rubric,
         "\n\nGOLD-STANDARD EXAMPLE — this facts file:\n" + exemplar_state_json
         + "\n\n...produces this read:\n" + exemplar_read_json,
         "\n\nWhen given a new facts file, produce a read of the same discipline and craft.",
     ]
+    # Lite override goes LAST — after the exemplar — so its instruction to drop
+    # bias_check/frame wins on recency and explicitly countermands the full
+    # example (placed before the exemplar, it was silently overridden by it).
+    if profile == "lite":
+        parts.append("\n\n" + LITE_OVERRIDE)
     text = "".join(parts)
     return [{"type": "text", "text": text, "cache_control": {"type": "ephemeral"}}]
 

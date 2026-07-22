@@ -6,14 +6,14 @@ from openinterests.prompt import (
 
 def test_lite_profile_appends_override_full_does_not():
     lite = "".join(b["text"] for b in build_system_prompt("L", "R", "{}", "{}", profile="lite"))
-    assert "OMIT bias_check" in lite
+    assert "LITE MODE" in lite
     assert LITE_OVERRIDE in lite
     # full (explicit) and default carry no lite override
     full = "".join(b["text"] for b in build_system_prompt("L", "R", "{}", "{}", profile="full"))
     default = "".join(b["text"] for b in build_system_prompt("L", "R", "{}", "{}"))
-    assert "OMIT bias_check" not in full
+    assert "LITE MODE" not in full
     assert LITE_OVERRIDE not in full
-    assert "OMIT bias_check" not in default
+    assert "LITE MODE" not in default
     assert LITE_OVERRIDE not in default
 
 
