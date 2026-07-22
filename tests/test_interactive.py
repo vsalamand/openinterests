@@ -36,22 +36,39 @@ def _state():
     }
 
 
-def test_chart_levels_are_walls_liq_options_with_sources_no_triggers():
+def test_chart_levels_are_walls_and_options_no_triggers_no_liq():
     lv = chart_levels(_state())
     titles = {x["title"]: x for x in lv}
     assert titles["Gamma flip"]["price"] == 61719.0   # from flip_usd, NOT gamma_flip
     assert titles["Max pain"]["price"] == 65500.0
-    assert titles["Long liq (est)"]["dashed"] is True
-    assert titles["Long liq (est)"]["source"] == "leverage estimate"
-    # triggers/value area are NOT drawn as separate lines here (folded into the VPVR)
-    assert "Bull trigger" not in titles and "Bear trigger" not in titles
-    assert "Weekly VAH" not in titles and "Weekly VAL" not in titles
+    assert titles["Bid wall"]["source"] == "order book"
+    # liq clusters relocated to the perps panel — NOT on the price chart
+    assert "Long liq (est)" not in titles and "Short liq (est)" not in titles
+    # triggers/value area are folded into the VPVR, not separate lines here
+    assert "Bull trigger" not in titles and "Weekly VAH" not in titles
     # every line names its source (no 'magic lines')
     assert all(x.get("source") for x in lv)
     # a missing field is skipped, not rendered as None
     st = _state()
     del st["options"]["flip_usd"]
     assert "Gamma flip" not in {x["title"] for x in chart_levels(st)}
+
+
+def test_perps_panel_data_and_liq_relocation():
+    st = _state()
+    st["series"]["oi_4h"] = [{"t": 1784736000, "oi_btc": 100000.0}, {"t": 1784750400, "oi_btc": 101000.0}]
+    st["series"]["funding_hist"] = [{"t": 1784736000, "fr": 1e-5}]
+    st["series"]["cvd_4h"] = [{"t": 1784736000, "cvd": 10.0}, {"t": 1784750400, "cvd": -5.0}]
+    st["liquidations"] = {"top_long_price": 63750, "top_long_btc": 1049.0,
+                          "top_short_price": 67000, "top_short_btc": 940.0}
+    d = chart_data(st)
+    assert [p["v"] for p in d["perps"]["oi"]] == [100000.0, 101000.0]
+    assert [p["v"] for p in d["perps"]["cvd"]] == [10.0, -5.0]
+    assert d["perps"]["liq"]["long_price"] == 63750
+    html = render_interactive_html(READ, st)
+    assert "}, 1)" in html and "}, 2)" in html          # OI/CVD pane 1, funding pane 2
+    assert "setStretchFactor" in html
+    assert "Liquidation estimate" in html and "63,750" in html  # relocated caption
 
 
 def test_chart_data_carries_value_area_and_avwap():

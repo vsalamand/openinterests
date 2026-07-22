@@ -45,13 +45,13 @@ def chart_levels(state: dict) -> list[dict]:
     so the legend can explain where it comes from (no 'magic lines').
     """
     ob = state.get("orderbook", {}) or {}
-    lq = state.get("liquidations", {}) or {}
     op = state.get("options", {}) or {}
+    # Liquidation clusters relocate to the perps panel; options magnets to the
+    # options panel (a later cycle). The price chart keeps only genuine price
+    # structure: order-book walls (plus the value-area band + AVWAP elsewhere).
     candidates = [
         (ob.get("top_bid_wall_price"), "Bid wall", "wall", False, "order book"),
         (ob.get("top_ask_wall_price"), "Ask wall", "wall", False, "order book"),
-        (lq.get("top_long_price"), "Long liq (est)", "liq", True, "leverage estimate"),
-        (lq.get("top_short_price"), "Short liq (est)", "liq", True, "leverage estimate"),
         (op.get("max_pain"), "Max pain", "option", False, "options"),
         (op.get("flip_usd"), "Gamma flip", "option", False, "options"),
     ]
@@ -87,6 +87,22 @@ def chart_data(state: dict) -> dict | None:
         # two anchored VWAPs (from the recent swing low & high), aligned to candles
         "avwap": (state.get("series") or {}).get("avwap"),
         "levels": chart_levels(state),
+        # perps subpanel: OI / funding / CVD time-series + the relocated liq estimate
+        "perps": _perps_data(state),
+    }
+
+
+def _perps_data(state: dict) -> dict:
+    s = state.get("series", {}) or {}
+    lq = state.get("liquidations", {}) or {}
+    return {
+        "oi": [{"t": x["t"], "v": x["oi_btc"]} for x in (s.get("oi_4h") or [])],
+        "funding": [{"t": x["t"], "v": x["fr"]} for x in (s.get("funding_hist") or [])],
+        "cvd": [{"t": x["t"], "v": x["cvd"]} for x in (s.get("cvd_4h") or [])],
+        "liq": {
+            "long_price": lq.get("top_long_price"), "long_btc": lq.get("top_long_btc"),
+            "short_price": lq.get("top_short_price"), "short_btc": lq.get("top_short_btc"),
+        },
     }
 
 
@@ -147,11 +163,32 @@ def _legend_html(data: dict) -> str:
     if data.get("avwap"):
         rows.append(("avwap1", "AVWAP", "from recent swing low"))
         rows.append(("avwap2", "AVWAP", "from recent swing high"))
+    pp = data.get("perps") or {}
+    if pp.get("oi"):
+        rows.append(("wall", "OI", "perps panel — open interest"))
+        rows.append(("avwap1", "CVD", "perps panel — spot cumulative"))
+    if pp.get("funding"):
+        rows.append(("up", "Funding", "perps panel — Binance"))
     items = "".join(
         f'<span class="lg"><i class="sw {r}"></i>{_esc(n)} <em>{_esc(s)}</em></span>'
         for r, n, s in rows
     )
     return f'<div class="legend">{items}</div>'
+
+
+def _liq_caption(data: dict) -> str:
+    """The relocated liquidation-estimate clusters, labelled as an estimate."""
+    liq = (data.get("perps") or {}).get("liq") or {}
+    lp, sp = liq.get("long_price"), liq.get("short_price")
+    if lp is None and sp is None:
+        return ""
+    bits = []
+    if lp is not None:
+        bits.append(f'longs ~{_num(lp)} ({_num(liq.get("long_btc"))} BTC)')
+    if sp is not None:
+        bits.append(f'shorts ~{_num(sp)} ({_num(liq.get("short_btc"))} BTC)')
+    return ('<p class="liqcap"><strong>Liquidation estimate</strong> '
+            '(leverage map, not observed): ' + ' · '.join(bits) + '</p>')
 
 
 def render_interactive_html(read: Read, state: dict | None = None) -> str:
@@ -173,6 +210,7 @@ def render_interactive_html(read: Read, state: dict | None = None) -> str:
             '<canvas id="vp"></canvas>'
             '<span class="sym">BTC · 4h</span></div>'
             + _legend_html(data)
+            + _liq_caption(data)
             + '<figcaption>Pinch/scroll to zoom · the value-area band is the breakout/breakdown structure</figcaption></figure>')
     else:
         parts.append('<p class="chart-missing">Chart unavailable — no candle series in this facts file.</p>')
@@ -235,8 +273,10 @@ header h1{font-size:.82rem;font-weight:600;letter-spacing:.04em;text-transform:u
   border-left:3px solid var(--accent);border-radius:8px;padding:14px 16px;margin:0 0 22px}
 figure.chart{margin:0 0 24px}
 .chart-wrap{position:relative}
-#lwc{width:100%;height:440px;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
-#vp{position:absolute;top:0;right:1px;height:440px;width:22%;pointer-events:none}
+#lwc{width:100%;height:560px;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+#vp{position:absolute;top:0;right:1px;height:330px;width:22%;pointer-events:none}
+.liqcap{font-size:.8rem;color:var(--muted);margin:8px 2px 0}
+.liqcap strong{color:var(--liq)}
 .sym{position:absolute;top:10px;left:12px;font-size:.82rem;font-weight:700;letter-spacing:.03em;
   color:var(--fg);background:color-mix(in srgb,var(--panel) 78%,transparent);padding:2px 8px;border-radius:5px;pointer-events:none}
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin:10px 2px 0;font-size:.78rem}
@@ -311,6 +351,29 @@ if (DATA) {
     avHigh.setData(DATA.candles.map((k,i)=>({time:k.t, value:avw.from_swing_high[i]})).filter(p=>p.value!=null));
   }
 
+  // Perps subpanel — OI + CVD in pane 1 (dual scale), funding in pane 2.
+  // LWC v5 native panes share the price chart's time axis.
+  const pp = DATA.perps;
+  let oiS=null, cvdS=null, fundS=null;
+  if (pp && pp.oi && pp.oi.length) {
+    oiS = chart.addSeries(LC.LineSeries, {color:P.role.wall, lineWidth:2,
+      priceLineVisible:false, lastValueVisible:true,
+      priceFormat:{type:'volume'}, title:'OI'}, 1);
+    oiS.setData(pp.oi.map(x=>({time:x.t, value:x.v})));
+    cvdS = chart.addSeries(LC.LineSeries, {color:P.avwap1, lineWidth:2, priceScaleId:'cvd',
+      priceLineVisible:false, lastValueVisible:false, title:'CVD'}, 1);
+    cvdS.priceScale().applyOptions({scaleMargins:{top:0.15, bottom:0.15}});
+    cvdS.setData(pp.cvd.map(x=>({time:x.t, value:x.v})));
+    if (pp.funding && pp.funding.length) {
+      fundS = chart.addSeries(LC.HistogramSeries, {priceFormat:{type:'percent'}, title:'Funding'}, 2);
+      fundS.setData(pp.funding.map(x=>({time:x.t, value:x.v*100, color:(x.v>=0?P.up:P.down)+'aa'})));
+    }
+    const panes = chart.panes();
+    if (panes[0]) panes[0].setStretchFactor(3.0);
+    if (panes[1]) panes[1].setStretchFactor(1.2);
+    if (panes[2]) panes[2].setStretchFactor(0.9);
+  }
+
   let priceLines = [];
   function drawLevels(){
     priceLines.forEach(pl=>candle.removePriceLine(pl)); priceLines = [];
@@ -368,6 +431,8 @@ if (DATA) {
     vol.setData(DATA.candles.map(k=>({time:k.t, value:k.v, color:(k.c>=k.o?P.up:P.down)+'66'})));
     if(avLow) avLow.applyOptions({color:P.avwap1});
     if(avHigh) avHigh.applyOptions({color:P.avwap2});
+    if(oiS) oiS.applyOptions({color:P.role.wall});
+    if(cvdS) cvdS.applyOptions({color:P.avwap1});
     drawLevels(); drawVP();
   }
   window.matchMedia('(prefers-color-scheme:dark)').addEventListener('change', retheme);
