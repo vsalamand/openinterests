@@ -27,6 +27,8 @@ class MetaModel(_Base):
     lexicon_version: str
     datetime_display: str
     frame_note: str
+    dominant_block: str
+    promotion_check: str
 
 
 class ValidityModel(_Base):
@@ -61,6 +63,7 @@ class ReadModel(_Base):
     bias: str
     validity: ValidityModel
     verdict: BlockModel
+    bias_check: list[BlockModel] = []
     story: list[BlockModel] = []
     levels: list[LevelModel] = []
     visuals: list[VisualSpecModel] = []

@@ -22,6 +22,8 @@ class Meta:
     lexicon_version: str
     datetime_display: str
     frame_note: str
+    dominant_block: str
+    promotion_check: str
 
 
 @dataclass
@@ -61,6 +63,7 @@ class Read:
     bias: str
     validity: Validity
     verdict: Block
+    bias_check: list = field(default_factory=list)  # list[Block]
     story: list = field(default_factory=list)   # list[Block]
     levels: list = field(default_factory=list)  # list[Level]
     visuals: list = field(default_factory=list)  # list[VisualSpec]
@@ -92,6 +95,7 @@ def read_from_dict(d: dict) -> Read:
         bias=d["bias"],
         validity=Validity(**d["validity"]),
         verdict=_block(d["verdict"]),
+        bias_check=[_block(b) for b in d.get("bias_check", [])],
         story=[_block(b) for b in d.get("story", [])],
         levels=[_level(l) for l in d.get("levels", [])],
         visuals=[VisualSpec(kind=v["kind"], source=list(v.get("source", [])),

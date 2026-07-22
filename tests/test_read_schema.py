@@ -8,11 +8,14 @@ MINIMAL = {
         "cadence": "daily-pre-asia", "state_path": "data/x-state.json",
         "lexicon_version": "0.5", "datetime_display": "Jul 16, 2026, 12:28 UTC",
         "frame_note": "AMT frame",
+        "dominant_block": "Auction-market holds today.",
+        "promotion_check": "Options promotes on an IV inversion.",
     },
     "bias": "Balance into the print",
     "validity": {"snapshot": "S.", "horizon": "H.", "spot_display": "Spot $64,146."},
     "verdict": {"prose": "V at 64,100.",
                 "atoms": [{"value": 64100, "display": "64,100", "pointer": "structure.vp_week.poc"}]},
+    "bias_check": [],
     "story": [{"prose": "P1.", "atoms": []}, {"prose": "P2.", "atoms": []}],
     "levels": [{
         "direction": "up",
@@ -30,4 +33,7 @@ def test_round_trip_dict():
     assert isinstance(read, Read)
     assert read.verdict.atoms[0] == Atom(64100, "64,100", "structure.vp_week.poc")
     assert read.levels[0].trigger.value == 65450
+    assert read.meta.dominant_block == "Auction-market holds today."
+    assert read.meta.promotion_check == "Options promotes on an IV inversion."
+    assert read.bias_check == []
     assert read_to_dict(read) == MINIMAL

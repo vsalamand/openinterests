@@ -7,7 +7,9 @@
     "state_path": "data/2026-07-16-1228Z-state.json",
     "lexicon_version": "0.5",
     "datetime_display": "Jul 16, 2026, 12:28 UTC (8:28am ET)",
-    "frame_note": "AMT frame"
+    "frame_note": "AMT frame",
+    "dominant_block": "Auction-market holds the read: price is balancing at the weekly point of control at 64,100 and structure dominates flow into the print.",
+    "promotion_check": "Options promotes a different frame if front implied vol inverts through the 30-day or dealer gamma flips negative; macro promotes if the tape re-correlates to the NQ session."
   },
   "validity": {
     "snapshot": "Snapshot taken minutes before the US retail sales print (12:30 UTC, 8:30am ET).",
