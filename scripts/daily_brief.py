@@ -128,6 +128,9 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
         tmp.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
         state_path = str(tmp)
 
+    print("DIAG blocks:", _blocks_present(state))
+    print("DIAG gaps:", json.dumps(state.get("_gaps") or [])[:1200])
+
     system_blocks, user_text = build_prompts_for(
         state, state_path, asset="BTC", profile=GEN_PROFILE)
 
