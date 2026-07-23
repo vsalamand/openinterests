@@ -15,8 +15,8 @@ def test_renders_required_sections_and_content():
     assert "### The story" in md
     assert "### The levels that matter" in md
     assert "<summary>Under the hood — full data</summary>" in md
-    # verdict is bold
-    assert "**The auction spent the morning balancing" in md
+    # verdict is the airy TL;DR (plain lines, no bold blob)
+    assert "The auction spent the morning balancing" in md
     # level head line, verbatim shape
     assert "**↑ 65,450 · 2.0% away ($64,146 vs $65,450).**" in md
     assert "**↓ 63,700 · 0.7% away ($64,146 vs $63,700).**" in md

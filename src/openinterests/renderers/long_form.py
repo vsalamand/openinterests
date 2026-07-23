@@ -91,7 +91,9 @@ def render_long_form(read: Read, state: dict | None = None) -> str:
         f"## {read.bias}",
         validity,
         "",
-        f"**{read.verdict.prose}**",
+        # The verdict is the TL;DR: render its short sentences as airy lines
+        # (preserve the line breaks) rather than one dense bold blob.
+        read.verdict.prose.replace("\n", "  \n"),
         "",
         # Levels promoted above the story — the 10-second scan.
         "### The levels that matter",
