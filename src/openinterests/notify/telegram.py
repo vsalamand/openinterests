@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import urllib.error
 import urllib.request
 
@@ -22,6 +23,14 @@ def _post(url: str, payload: dict, *, timeout: float = 25) -> dict:
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.load(r)
+    except urllib.error.HTTPError as e:
+        # The response BODY carries Telegram's reason (e.g. "can't parse
+        # entities") and never the token — safe to surface for diagnosis.
+        try:
+            desc = json.loads(e.read().decode("utf-8", "ignore")).get("description", "")
+        except Exception:
+            desc = ""
+        raise TelegramError(f"telegram POST {e.code}: {desc}") from None
     except (urllib.error.URLError, OSError, ValueError) as e:
         # Deliberately omit the URL (it embeds the token) from the message.
         raise TelegramError(f"telegram POST failed: {type(e).__name__}") from None
@@ -69,17 +78,28 @@ def _split_chunks(text: str, limit: int = _MAX) -> list:
     return chunks
 
 
+def _strip_html(text: str) -> str:
+    """Drop our <b> tags + unescape entities → safe plain text (never 400s)."""
+    text = re.sub(r"</?b>", "", text)
+    return text.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+
+
 def send_message(token: str, chat_id, text: str, *, poster=_post) -> dict:
-    """Send `text` to `chat_id`, splitting over the length cap. Return last result."""
+    """Send `text` to `chat_id`, splitting over the length cap. Return last result.
+
+    Delivery is the priority: if a chunk's HTML is rejected by Telegram (a stray
+    entity, an unbalanced tag), retry that chunk as PLAIN text — which can never
+    fail on parsing — so a brief always gets through, just without the bold.
+    """
     url = f"{API}/bot{token}/sendMessage"
     result: dict = {}
     for chunk in _split_chunks(text):
-        result = poster(url, {
-            "chat_id": chat_id,
-            "text": chunk,
-            "parse_mode": "HTML",
-            "disable_web_page_preview": True,
-        })
+        base = {"chat_id": chat_id, "disable_web_page_preview": True}
+        try:
+            result = poster(url, {**base, "text": chunk, "parse_mode": "HTML"})
+        except TelegramError:
+            # HTML rejected — fall back to plain text (no parse_mode).
+            result = poster(url, {**base, "text": _strip_html(chunk)})
     return result
 
 

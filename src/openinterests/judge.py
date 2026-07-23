@@ -34,8 +34,19 @@ def verdict_passed(v: JudgeVerdict, threshold: int = 4) -> bool:
     return v.accuracy >= threshold and v.recipe >= threshold and v.voice >= threshold
 
 
+_LITE_NOTE = (
+    "\n\nNOTE — the CANDIDATE is a LITE read. By design it OMITS bias_check and the frame "
+    "reasoning (meta.dominant_block / meta.promotion_check), keeps the story to 3–4 short "
+    "blocks, and covers any enrichment (greeks/macro/positioning/stablecoins/etf) in one "
+    "clause each. Judge 'recipe' against the LITE shape — bias, verdict, the two levels, "
+    "meta.change_note, and a tight story — and do NOT penalize those intentional omissions "
+    "or the terser coverage. The gold standard is a FULL read, shown for VOICE reference only."
+)
+
+
 def judge_read(candidate: Read, candidate_state: dict, golden: Read, *,
-               client, model: str = "claude-opus-4-8") -> JudgeVerdict:
+               client, model: str = "claude-opus-4-8", profile: str = "full") -> JudgeVerdict:
+    system_text = _JUDGE_SYSTEM + (_LITE_NOTE if profile == "lite" else "")
     user = (
         "CANDIDATE facts file:\n" + json.dumps(candidate_state, ensure_ascii=False)
         + "\n\nCANDIDATE read:\n" + json.dumps(read_to_dict(candidate), ensure_ascii=False)
@@ -46,7 +57,7 @@ def judge_read(candidate: Read, candidate_state: dict, golden: Read, *,
         model=model,
         max_tokens=4000,
         thinking={"type": "adaptive"},
-        system=[{"type": "text", "text": _JUDGE_SYSTEM, "cache_control": {"type": "ephemeral"}}],
+        system=[{"type": "text", "text": system_text, "cache_control": {"type": "ephemeral"}}],
         messages=[{"role": "user", "content": user}],
         output_format=JudgeVerdict,
     )

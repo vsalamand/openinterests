@@ -94,6 +94,13 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
     date = datetime.fromtimestamp(now_ts, timezone.utc).strftime("%Y-%m-%d")
     ts = _iso(now_ts)
 
+    # Ensure the committed data files exist so the workflow's `git add` never
+    # fails on a missing pathspec (ratings.jsonl only appears once there's a
+    # first rating; without this the whole add — and the metrics commit — is
+    # silently dropped).
+    ratings_path.parent.mkdir(parents=True, exist_ok=True)
+    ratings_path.touch(exist_ok=True)
+
     # 1. Ingest rating replies (best-effort; a Telegram hiccup must not abort the brief).
     latest_run_id, prev_run_id = last_run_ids(metrics_path)
     offset = _load_offset(offset_path)
@@ -173,7 +180,7 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
     # 4. Judge with Sonnet for the quality score.
     gold = load_read(EXEMPLAR_READ)
     j0 = len(tracked.usages)
-    verdict = judge_read(read, state, gold, client=tracked, model=JUDGE_MODEL)
+    verdict = judge_read(read, state, gold, client=tracked, model=JUDGE_MODEL, profile=GEN_PROFILE)
     total_cost += _cost(tracked.usages[j0:], model=JUDGE_MODEL)
     passed = verdict_passed(verdict)
 
