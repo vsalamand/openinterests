@@ -147,6 +147,28 @@ def test_missing_env_returns_2(tmp_path, capsys):
     assert "sk-test" not in out
 
 
+def test_starved_state_aborts_without_calling_the_llm(tmp_path):
+    # Core blocks missing (e.g. Binance geo-blocked -> HTTP 451) => no brief:
+    # send a "data unavailable" notice, log an aborted metric, never spend on the LLM.
+    import json as _json
+    starved = tmp_path / "starved-state.json"
+    starved.write_text(_json.dumps({
+        "ts": NOW, "stablecoins": {"supply_usd": 3e11}, "etf": {"status": "unavailable"},
+        "_gaps": ["candles_4h: HTTP Error 451", "oi: HTTP Error 451", "spot: HTTP Error 451"],
+    }), encoding="utf-8")
+    db = _load_daily_brief()
+    client = _FakeClient([])  # if the LLM is called, _SeqMessages will IndexError
+    sends = []
+    kwargs = _run_kwargs(tmp_path, client, sends, [])
+    kwargs["env"] = _env(OI_STATE_PATH=str(starved))
+    rc = db.run(**kwargs)
+    assert rc == 0
+    assert client.messages.calls == []                    # never called the model
+    assert any("no brief" in s[2].lower() for s in sends)  # notice was sent
+    metrics = (tmp_path / "metrics.jsonl").read_text(encoding="utf-8")
+    assert '"aborted": "core-data-missing"' in metrics
+
+
 def test_gate_failure_sends_warning_logs_fail_exits_0(tmp_path):
     db = _load_daily_brief()
     bad = json.loads(json.dumps(GOLDEN))

@@ -128,8 +128,34 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
         tmp.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
         state_path = str(tmp)
 
-    print("DIAG blocks:", _blocks_present(state))
-    print("DIAG gaps:", json.dumps(state.get("_gaps") or [])[:1200])
+    present = _blocks_present(state)
+    gap_list = state.get("_gaps") or []
+    print(f"assembled blocks={present} gaps={len(gap_list)}")
+
+    # Data-integrity guard: NEVER generate a confident brief from a starved
+    # state. If the core market blocks are missing (e.g. Binance geo-blocks the
+    # runner → HTTP 451 → no price/OI/levels), send a clear "no brief today"
+    # notice and stop — a professional-looking read with no data is worse than
+    # none, and cheaper too (no LLM spend).
+    _CORE = ("structure", "spot", "perps")
+    missing_core = [b for b in _CORE if b not in present]
+    if missing_core:
+        note = ("⚠️ OpenInterests — no brief today. Core market data unavailable "
+                f"(missing: {', '.join(missing_core)}; {len(gap_list)} source(s) failed). "
+                "Likely a data-source geo-block on the runner.")
+        try:
+            telegram_send(token, chat_id, note)
+        except Exception as e:  # noqa: BLE001
+            print(f"telegram notice send failed ({type(e).__name__})")
+        append_metrics({
+            "ts": ts, "date": date, "asset": "BTC", "run_id": f"{date}-BTC",
+            "judge_accuracy": None, "judge_recipe": None, "judge_voice": None,
+            "passed": False, "lint_pass": False, "cost_usd": 0.0, "attempts": 0,
+            "blocks_present": present, "gaps": len(gap_list),
+            "aborted": "core-data-missing",
+        }, path=metrics_path)
+        print(f"ABORTED: core data missing {missing_core}; {len(gap_list)} gaps")
+        return 0
 
     system_blocks, user_text = build_prompts_for(
         state, state_path, asset="BTC", profile=GEN_PROFILE)
