@@ -4,11 +4,16 @@ __pycache__/
 .DS_Store
 data/etf_manual.json
 
-# Committed by the daily-brief Action (the operate-phase quality track) —
-# keep these tracked; do NOT ignore them.
-!data/ratings.jsonl
-!data/metrics.jsonl
-!data/telegram_offset.json
+# Runtime data — kept LOCAL on the runner (the VPS), never committed, so the
+# VPS can `git reset --hard origin/main` each run to pick up code changes with
+# zero conflicts. Metrics/ratings accumulate on the VPS; pull them off when back.
+data/metrics.jsonl
+data/ratings.jsonl
+data/telegram_offset.json
+data/cron.log
+
+# python venv (created on the VPS)
+.venv/
 
 # secrets — never commit API keys
 .env
@@ -16,4 +21,3 @@ data/etf_manual.json
 
 # generated briefs (runtime output)
 briefs/
-data/cron.log
