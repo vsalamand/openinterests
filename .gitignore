@@ -16,3 +16,4 @@ data/etf_manual.json
 
 # generated briefs (runtime output)
 briefs/
+data/cron.log
