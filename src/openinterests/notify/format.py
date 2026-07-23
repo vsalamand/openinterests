@@ -5,6 +5,7 @@ import re
 from openinterests.renderers.long_form import FULL_DATA_SENTINEL
 
 _BOLD = re.compile(r"\*\*(.+?)\*\*", re.DOTALL)
+_ITALIC = re.compile(r"(?<!\*)\*([^*\n]+)\*(?!\*)")
 _SUMMARY = re.compile(r"<summary>(.*?)</summary>", re.DOTALL | re.IGNORECASE)
 _HEADING = re.compile(r"^\s{0,3}#{1,3}\s+(.*)$")
 
@@ -44,6 +45,9 @@ def brief_to_telegram(md: str) -> str:
     # Now convert the light markdown / placeholders into real Telegram tags.
     text = text.replace("__BOLD__", "<b>").replace("__ENDBOLD__", "</b>")
     text = _BOLD.sub(lambda m: f"<b>{m.group(1)}</b>", text)
+    # Single-star italics (e.g. the validity note, level guardrails) — after
+    # bold, so only genuine single-star pairs remain.
+    text = _ITALIC.sub(lambda m: f"<i>{m.group(1)}</i>", text)
 
     # Collapse the runs of blank lines the unwrapping can leave behind.
     text = re.sub(r"\n{3,}", "\n\n", text)

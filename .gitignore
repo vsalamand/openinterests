@@ -21,3 +21,7 @@ data/cron.log
 
 # generated briefs (runtime output)
 briefs/
+
+*.egg-info/
+uv.lock
+.venv/

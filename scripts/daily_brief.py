@@ -29,7 +29,7 @@ from openinterests.data.assemble import assemble_state
 from openinterests.data.http import get_json as _default_getter, post_json as _default_poster
 from openinterests.copywriter import build_prompts_for, generate_read
 from openinterests.judge import judge_read, verdict_passed
-from openinterests.read import load_read
+from openinterests.read import load_read, read_from_dict
 from openinterests.renderers.long_form import render_long_form
 from openinterests.notify import telegram
 from openinterests.notify import ratings_ingest
@@ -117,16 +117,39 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
         print(f"ingest failed ({type(e).__name__}); continuing")
 
     # 2. Generate (reuse the generate path). Cost tracked across the whole run.
+    # Same-day cache: a re-run today (format iteration from mobile, a crashed
+    # send, a manual re-trigger) reuses this morning's saved state and read
+    # instead of re-fetching the data and re-paying Opus + the judge.
+    # OI_FORCE_FRESH=1 bypasses both caches.
     tracked = CostTracker(client)
+    force_fresh = env.get("OI_FORCE_FRESH") == "1"
+    out_path = briefs_dir / f"{date}-BTC.md"
+    read_cache_path = out_path.with_suffix(".read.json")
+    state_cache_path = out_path.with_suffix(".state.json")
+    tmp_state_path = briefs_dir / f".{date}-state.tmp.json"
+
     state_path = env.get("OI_STATE_PATH")
     if state_path:
         state = json.loads(Path(state_path).read_text(encoding="utf-8"))
     else:
-        state = assemble_state(now_ts=now_ts, getter=getter, poster=poster, sleeper=sleeper)
-        tmp = briefs_dir / f".{date}-state.tmp.json"
-        tmp.parent.mkdir(parents=True, exist_ok=True)
-        tmp.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
-        state_path = str(tmp)
+        state = None
+        if not force_fresh:
+            # The .tmp state survives a gate-failed run, so even the retry-later
+            # path skips the re-fetch and pays for the LLM only.
+            for cand in (state_cache_path, tmp_state_path):
+                if cand.exists():
+                    try:
+                        state = json.loads(cand.read_text(encoding="utf-8"))
+                        state_path = str(cand)
+                        print(f"state cache hit: {cand.name} (no data re-fetch)")
+                        break
+                    except ValueError:
+                        state = None
+        if state is None:
+            state = assemble_state(now_ts=now_ts, getter=getter, poster=poster, sleeper=sleeper)
+            tmp_state_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp_state_path.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+            state_path = str(tmp_state_path)
 
     present = _blocks_present(state)
     gap_list = state.get("_gaps") or []
@@ -156,6 +179,38 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
         }, path=metrics_path)
         print(f"ABORTED: core data missing {missing_core}; {len(gap_list)} gaps")
         return 0
+
+    # Read cache: today's read already exists (it passed the gate when it was
+    # generated) — re-render it with the current code and re-send. $0 LLM spend:
+    # no generation, no judge. This is the loop that makes format iteration
+    # from mobile free.
+    if not force_fresh and read_cache_path.exists():
+        cached_read = None
+        try:
+            cached_read = read_from_dict(
+                json.loads(read_cache_path.read_text(encoding="utf-8")))
+        except Exception as e:  # noqa: BLE001 — corrupt cache -> regenerate
+            print(f"read cache unreadable ({type(e).__name__}); regenerating")
+        if cached_read is not None:
+            brief_md = render_long_form(cached_read, state)
+            briefs_dir.mkdir(parents=True, exist_ok=True)
+            out_path.write_text(brief_md, encoding="utf-8")
+            sent_ok = False
+            try:
+                telegram_send(token, chat_id, brief_to_telegram(brief_md) + FOOTER)
+                sent_ok = True
+            except Exception as e:  # noqa: BLE001
+                print(f"telegram send failed ({type(e).__name__}); brief saved")
+            append_metrics({
+                "ts": ts, "date": date, "asset": "BTC",
+                "run_id": cached_read.meta.timestamp,
+                "judge_accuracy": None, "judge_recipe": None, "judge_voice": None,
+                "passed": True, "lint_pass": True, "cost_usd": 0.0, "attempts": 0,
+                "blocks_present": present, "gaps": len(gap_list), "cached": True,
+            }, path=metrics_path)
+            print(f"run: cached read reused, sent={sent_ok} cost=$0.0000 "
+                  f"wrote {out_path.name}")
+            return 0
 
     system_blocks, user_text = build_prompts_for(
         state, state_path, asset="BTC", profile=GEN_PROFILE)
@@ -199,7 +254,6 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
     # 3. Render + persist the brief (.md plus read/state siblings for the $0 dev loop).
     brief_md = render_long_form(read, state)
     briefs_dir.mkdir(parents=True, exist_ok=True)
-    out_path = briefs_dir / f"{date}-BTC.md"
     out_path.write_text(brief_md, encoding="utf-8")
     out_path.with_suffix(".read.json").write_text(
         json.dumps(result.transcript[-1], ensure_ascii=False, indent=2), encoding="utf-8")

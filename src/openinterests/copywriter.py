@@ -33,8 +33,10 @@ class CopywriterResult:
     transcript: list = field(default_factory=list)
 
 
-def run_lint(read: Read, state_path: str) -> list:
-    brief = render_long_form(read)
+def run_lint(read: Read, state_path: str, state: "dict | None" = None) -> list:
+    # Render WITH the state so the lint scans the brief actually delivered —
+    # including the deterministic key-levels ladder built from the facts file.
+    brief = render_long_form(read, state)
     with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as f:
         f.write(brief)
         tmp = f.name
@@ -52,7 +54,7 @@ def run_lint(read: Read, state_path: str) -> list:
 
 
 def gate(read: Read, state: dict, state_path: str, profile: str = "full") -> list:
-    return validate_read(read, state, profile) + run_lint(read, state_path)
+    return validate_read(read, state, profile) + run_lint(read, state_path, state)
 
 
 def copywriter_view(state: dict) -> dict:

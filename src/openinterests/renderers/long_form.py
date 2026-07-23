@@ -5,6 +5,58 @@ from openinterests.renderers.audit import render_coverage, render_full_data
 
 _ARROW = {"up": "↑", "down": "↓"}
 
+#: Ladder candidates: (path under `structure`, label). Order = dedupe priority —
+#: when two levels sit within _LADDER_DEDUPE_PCT of each other the earlier
+#: (more-watched) entry wins. Labels stay lexicon vocabulary, lowercase, no
+#: acronyms, so the ladder passes the output lint unchanged.
+_LADDER_CANDIDATES = [
+    (("vp_week", "vah"), "weekly value-area high"),
+    (("vp_week", "poc"), "weekly point of control"),
+    (("vp_week", "val"), "weekly value-area low"),
+    (("pdh",), "prior day high"),
+    (("pdl",), "prior day low"),
+    (("vp_comp30", "vah"), "30-day value-area high"),
+    (("vp_comp30", "poc"), "30-day point of control"),
+    (("vp_comp30", "val"), "30-day value-area low"),
+]
+_LADDER_DEDUPE_PCT = 0.15
+_LADDER_PER_SIDE = 3
+
+
+def render_key_levels(state: dict | None) -> list[str]:
+    """The scannable price ladder that opens the brief: spot + nearby levels.
+
+    Built deterministically from the facts file, not the LLM read, so spot and
+    the map are always visible even when the narrative buries them. Returns []
+    when the state carries no spot (the brief then falls back to the validity
+    line's spot display).
+    """
+    struct = (state or {}).get("structure") or {}
+    spot = struct.get("spot_usd")
+    if not isinstance(spot, (int, float)) or not spot:
+        return []
+    picked: list = []
+    for path, label in _LADDER_CANDIDATES:
+        node = struct
+        for key in path:
+            node = node.get(key) if isinstance(node, dict) else None
+        if not isinstance(node, (int, float)):
+            continue
+        if any(abs(node - price) / spot * 100 < _LADDER_DEDUPE_PCT
+               for price, _ in picked):
+            continue
+        picked.append((node, label))
+    above = sorted((p for p in picked if p[0] > spot))[:_LADDER_PER_SIDE]
+    below = sorted((p for p in picked if p[0] <= spot), reverse=True)[:_LADDER_PER_SIDE]
+    lines = ["### Key levels"]
+    for price, label in reversed(above):
+        lines.append(f"↑ {price:,.0f} · {label}")
+    lines.append(f"**● {spot:,.0f} · spot**")
+    for price, label in below:
+        lines.append(f"↓ {price:,.0f} · {label}")
+    lines.append("")
+    return lines
+
 
 def _level_line(lv: Level) -> str:
     arrow = _ARROW.get(lv.direction, "•")
@@ -25,11 +77,19 @@ FULL_DATA_SENTINEL = "<!-- FULL-DATA-TABLE -->"
 
 def render_long_form(read: Read, state: dict | None = None) -> str:
     m, v = read.meta, read.validity
-    out = [
-        f"# Edge Brief · {m.datetime_display}",
-        "",
+    ladder = render_key_levels(state)
+    # The ladder already shows spot prominently; repeating the LLM's spot
+    # display in the validity note would just re-bury it in italics. Keep the
+    # spot display only as the no-state fallback.
+    validity = (f"*{v.snapshot} {v.horizon}*" if ladder
+                else f"*{v.snapshot} {v.horizon} {v.spot_display}*")
+    # The ladder sits flush under the title — no blank lines inside the top
+    # block, so the whole map + spot fits one phone screen.
+    out = [f"# Edge Brief · {m.datetime_display}"]
+    out += ladder if ladder else [""]
+    out += [
         f"## {read.bias}",
-        f"*{v.snapshot} {v.horizon} {v.spot_display}*",
+        validity,
         "",
         f"**{read.verdict.prose}**",
         "",
