@@ -18,8 +18,11 @@ on:
   # deploy/.trigger (n'importe quelle branche) lance aussi le brief. C'est le
   # canal qu'utilise Claude Code, dont l'intégration ne peut pas appeler
   # workflow_dispatch.
+  # branches-ignore: sans lui, le commit de MERGE d'une PR contenant un
+  # changement du marqueur re-déclenche un envoi en doublon depuis main.
   push:
     paths: ["deploy/.trigger"]
+    branches-ignore: ["main"]
 jobs:
   trigger:
     runs-on: ubuntu-latest
