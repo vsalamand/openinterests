@@ -23,6 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from openinterests import rating
+from openinterests import levels_tracker
 from openinterests.metrics import append_metrics, last_run_ids
 from openinterests.cost import CostTracker, cost as _cost
 from openinterests.data.assemble import assemble_state
@@ -41,6 +42,7 @@ BRIEFS = REPO / "briefs"
 OFFSET_PATH = DATA / "telegram_offset.json"
 RATINGS_PATH = DATA / "ratings.jsonl"
 METRICS_PATH = DATA / "metrics.jsonl"
+OUTCOMES_PATH = DATA / "levels_outcomes.jsonl"
 EXEMPLAR_READ = REPO / "exemplars" / "BTC-auction-2026-07-16-1228Z.read.json"
 
 GEN_MODEL = "claude-opus-4-8"
@@ -81,7 +83,8 @@ def _blocks_present(state: dict) -> list:
 
 def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
         sleeper=None, metrics_path=METRICS_PATH, offset_path=OFFSET_PATH,
-        ratings_path=RATINGS_PATH, briefs_dir=BRIEFS) -> int:
+        ratings_path=RATINGS_PATH, briefs_dir=BRIEFS,
+        outcomes_path=OUTCOMES_PATH) -> int:
     """Execute one daily run. Returns a process exit code."""
     missing = [k for k in ("ANTHROPIC_API_KEY", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID")
                if not env.get(k)]
@@ -180,6 +183,21 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
         print(f"ABORTED: core data missing {missing_core}; {len(gap_list)} gaps")
         return 0
 
+    # Level-outcome tracking: score the PREVIOUS brief's triggers against the
+    # 4h candle closes that actually printed (the exact rule its guardrail
+    # states — a wick doesn't count). Deterministic, $0, appended once per
+    # brief to data/levels_outcomes.jsonl; the verdict rides along in today's
+    # Telegram message. Never blocks the run.
+    map_note = ""
+    try:
+        outcome_rec = levels_tracker.track(briefs_dir, date, state, now_ts, outcomes_path)
+        if outcome_rec:
+            map_note = "\n\n" + levels_tracker.outcome_line(outcome_rec)
+            print(f"map check: {outcome_rec['outcome']} "
+                  f"follow={outcome_rec['follow_pct']}")
+    except Exception as e:  # noqa: BLE001 — tracking must never block delivery
+        print(f"level tracking failed ({type(e).__name__}); continuing")
+
     # Read cache: today's read already exists (it passed the gate when it was
     # generated) — re-render it with the current code and re-send. $0 LLM spend:
     # no generation, no judge. This is the loop that makes format iteration
@@ -197,7 +215,7 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
             out_path.write_text(brief_md, encoding="utf-8")
             sent_ok = False
             try:
-                telegram_send(token, chat_id, brief_to_telegram(brief_md) + FOOTER)
+                telegram_send(token, chat_id, brief_to_telegram(brief_md) + map_note + FOOTER)
                 sent_ok = True
             except Exception as e:  # noqa: BLE001
                 print(f"telegram send failed ({type(e).__name__}); brief saved")
@@ -279,7 +297,7 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
     # 5. Send the narrative + rate prompt (best-effort; still log metrics on failure).
     sent_ok = False
     try:
-        telegram_send(token, chat_id, brief_to_telegram(brief_md) + FOOTER)
+        telegram_send(token, chat_id, brief_to_telegram(brief_md) + map_note + FOOTER)
         sent_ok = True
     except Exception as e:  # noqa: BLE001
         print(f"telegram send failed ({type(e).__name__}); brief saved, metrics logged")
