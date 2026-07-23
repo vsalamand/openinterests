@@ -22,7 +22,8 @@ set -euo pipefail
 echo "→ timezone UTC + packages"
 sudo timedatectl set-timezone UTC || true
 sudo apt-get update -y
-sudo apt-get install -y python3 python3-venv git
+sudo apt-get install -y python3 python3-venv git cron
+sudo systemctl enable --now cron || true
 
 REPO="$HOME/openinterests"
 if [ ! -d "$REPO/.git" ]; then
