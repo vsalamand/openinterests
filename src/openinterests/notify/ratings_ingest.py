@@ -5,14 +5,18 @@ import re
 from openinterests.notify import telegram
 
 _HELD = re.compile(r"^held(?:\s+up)?\s+([1-5])\b", re.IGNORECASE)
-_WORTH = re.compile(r"^([1-5])\s+([1-5])\b\s*(.*)$", re.DOTALL)
+_RATE = re.compile(r"^([1-5])\b\s*(.*)$", re.DOTALL)
+# Legacy "A B [note]" format: a second lone 1-5 at the start of the note is
+# the old trust score — drop it so old-habit replies still parse cleanly.
+_LEGACY_TRUST = re.compile(r"^[1-5]\b\s*")
 
 
 def parse_rating(text) -> "dict | None":
     """Parse a Telegram reply into a rating record, or None if it isn't one.
 
-    - "held N" / "held up N"  -> {"held_up": N}         (N in 1..5)
-    - "A B [note]"            -> {"worth_reading": A, "trust": B, "note": note|None}
+    - "held N" / "held up N"  -> {"held_up": N}          (N in 1..5)
+    - "N [note]"              -> {"rating": N, "note": note|None}
+    - legacy "A B [note]"     -> {"rating": A, "note": note|None} (B ignored)
     """
     if not isinstance(text, str):
         return None
@@ -24,10 +28,10 @@ def parse_rating(text) -> "dict | None":
     if m:
         return {"held_up": int(m.group(1))}
 
-    m = _WORTH.match(s)
+    m = _RATE.match(s)
     if m:
-        note = m.group(3).strip()
-        return {"worth_reading": int(m.group(1)), "trust": int(m.group(2)), "note": note or None}
+        note = _LEGACY_TRUST.sub("", m.group(2).strip()).strip()
+        return {"rating": int(m.group(1)), "note": note or None}
 
     return None
 

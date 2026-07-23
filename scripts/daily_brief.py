@@ -23,6 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from openinterests import rating
+from openinterests import levels_tracker
 from openinterests.metrics import append_metrics, last_run_ids
 from openinterests.cost import CostTracker, cost as _cost
 from openinterests.data.assemble import assemble_state
@@ -41,6 +42,7 @@ BRIEFS = REPO / "briefs"
 OFFSET_PATH = DATA / "telegram_offset.json"
 RATINGS_PATH = DATA / "ratings.jsonl"
 METRICS_PATH = DATA / "metrics.jsonl"
+OUTCOMES_PATH = DATA / "levels_outcomes.jsonl"
 EXEMPLAR_READ = REPO / "exemplars" / "BTC-auction-2026-07-16-1228Z.read.json"
 
 GEN_MODEL = "claude-opus-4-8"
@@ -49,8 +51,8 @@ GEN_PROFILE = "lite"  # the operate run is the cost-cut lite brief
 GEN_EFFORT = "low"    # lite's cheaper thinking
 
 FOOTER = (
-    "\n\n—\nReply to rate: <worth 1-5> <trust 1-5> [note] · "
-    'e.g. "4 5 story too long"\n'
+    "\n\n—\nReply to rate: <1-5> [note] · "
+    'e.g. "4 story too long"\n'
     "Did yesterday's read hold up? reply: held N"
 )
 
@@ -81,7 +83,8 @@ def _blocks_present(state: dict) -> list:
 
 def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
         sleeper=None, metrics_path=METRICS_PATH, offset_path=OFFSET_PATH,
-        ratings_path=RATINGS_PATH, briefs_dir=BRIEFS) -> int:
+        ratings_path=RATINGS_PATH, briefs_dir=BRIEFS,
+        outcomes_path=OUTCOMES_PATH) -> int:
     """Execute one daily run. Returns a process exit code."""
     missing = [k for k in ("ANTHROPIC_API_KEY", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID")
                if not env.get(k)]
@@ -180,6 +183,21 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
         print(f"ABORTED: core data missing {missing_core}; {len(gap_list)} gaps")
         return 0
 
+    # Level-outcome tracking: score the PREVIOUS brief's triggers against the
+    # 4h candle closes that actually printed (the exact rule its guardrail
+    # states — a wick doesn't count). Deterministic, $0, appended once per
+    # brief to data/levels_outcomes.jsonl; the verdict rides along in today's
+    # Telegram message. Never blocks the run.
+    map_note = ""
+    try:
+        outcome_rec = levels_tracker.track(briefs_dir, date, state, now_ts, outcomes_path)
+        if outcome_rec:
+            map_note = "\n\n" + levels_tracker.outcome_line(outcome_rec)
+            print(f"map check: {outcome_rec['outcome']} "
+                  f"follow={outcome_rec['follow_pct']}")
+    except Exception as e:  # noqa: BLE001 — tracking must never block delivery
+        print(f"level tracking failed ({type(e).__name__}); continuing")
+
     # Read cache: today's read already exists (it passed the gate when it was
     # generated) — re-render it with the current code and re-send. $0 LLM spend:
     # no generation, no judge. This is the loop that makes format iteration
@@ -197,7 +215,7 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
             out_path.write_text(brief_md, encoding="utf-8")
             sent_ok = False
             try:
-                telegram_send(token, chat_id, brief_to_telegram(brief_md) + FOOTER)
+                telegram_send(token, chat_id, brief_to_telegram(brief_md) + map_note + FOOTER)
                 sent_ok = True
             except Exception as e:  # noqa: BLE001
                 print(f"telegram send failed ({type(e).__name__}); brief saved")
@@ -260,17 +278,26 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
     out_path.with_suffix(".state.json").write_text(
         json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    # 4. Judge with Sonnet for the quality score.
+    # 4. Judge with Sonnet for the quality score. The judge is a scorer, not a
+    # gate: any failure here (truncated JSON, API hiccup) must NEVER block the
+    # delivery — the read already passed the real gate (validate + lint).
     gold = load_read(EXEMPLAR_READ)
     j0 = len(tracked.usages)
-    verdict = judge_read(read, state, gold, client=tracked, model=JUDGE_MODEL, profile=GEN_PROFILE)
+    try:
+        verdict = judge_read(read, state, gold, client=tracked, model=JUDGE_MODEL,
+                             profile=GEN_PROFILE)
+        acc, rec, voi = verdict.accuracy, verdict.recipe, verdict.voice
+        passed = verdict_passed(verdict)
+    except Exception as e:  # noqa: BLE001 — judge failure: send anyway, score as unknown
+        print(f"judge failed ({type(e).__name__}); sending anyway")
+        acc = rec = voi = None
+        passed = None
     total_cost += _cost(tracked.usages[j0:], model=JUDGE_MODEL)
-    passed = verdict_passed(verdict)
 
     # 5. Send the narrative + rate prompt (best-effort; still log metrics on failure).
     sent_ok = False
     try:
-        telegram_send(token, chat_id, brief_to_telegram(brief_md) + FOOTER)
+        telegram_send(token, chat_id, brief_to_telegram(brief_md) + map_note + FOOTER)
         sent_ok = True
     except Exception as e:  # noqa: BLE001
         print(f"telegram send failed ({type(e).__name__}); brief saved, metrics logged")
@@ -278,15 +305,15 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
     # 6. Metrics.
     append_metrics({
         "ts": ts, "date": date, "asset": "BTC", "run_id": run_id,
-        "judge_accuracy": verdict.accuracy, "judge_recipe": verdict.recipe,
-        "judge_voice": verdict.voice, "passed": passed, "lint_pass": True,
+        "judge_accuracy": acc, "judge_recipe": rec,
+        "judge_voice": voi, "passed": passed, "lint_pass": True,
         "cost_usd": round(total_cost, 4), "attempts": result.attempts,
         "blocks_present": blocks, "gaps": gaps,
     }, path=metrics_path)
 
+    outcome = "PASS" if passed else ("JUDGE-FAILED" if passed is None else "FAIL")
     print(
-        f"run: sent={sent_ok} judge acc={verdict.accuracy} recipe={verdict.recipe} "
-        f"voice={verdict.voice} {'PASS' if passed else 'FAIL'}  "
+        f"run: sent={sent_ok} judge acc={acc} recipe={rec} voice={voi} {outcome}  "
         f"cost=${total_cost:.4f}  wrote {out_path.name}"
     )
     return 0

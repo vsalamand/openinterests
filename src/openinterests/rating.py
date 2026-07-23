@@ -27,12 +27,11 @@ def _ask_score(prompt: str, input_fn) -> "int | None":
 
 
 def prompt_read_rating(run_id, asset, cadence, input_fn=input, now=None) -> dict:
-    wr = _ask_score("Worth reading (1-5, blank to skip): ", input_fn)
-    tr = _ask_score("Trust (1-5, blank to skip): ", input_fn)
+    score = _ask_score("Rating (1-5, blank to skip): ", input_fn)
     note = input_fn("Note (optional): ").strip()
     return {
         "ts": _now_iso(now), "run_id": run_id, "asset": asset, "cadence": cadence,
-        "worth_reading": wr, "trust": tr, "held_up": None, "note": note or None,
+        "rating": score, "held_up": None, "note": note or None,
     }
 
 
@@ -66,9 +65,18 @@ def rolling_summary(path=DEFAULT_RATINGS, window_days=14, now=None) -> dict:
             return False
         return t >= cutoff
 
+    def quality_score(r) -> "int | None":
+        if r.get("rating") is not None:
+            return r["rating"]
+        # Legacy two-score records (worth_reading + trust): the stricter of
+        # the pair, so old history keeps counting in the rolling summary.
+        if r.get("worth_reading") is not None and r.get("trust") is not None:
+            return min(r["worth_reading"], r["trust"])
+        return None
+
     recs = [r for r in load_ratings(path) if in_window(r)]
-    quality = [r for r in recs if r.get("worth_reading") is not None and r.get("trust") is not None]
-    quality_ok = [r for r in quality if r["worth_reading"] >= 4 and r["trust"] >= 4]
+    quality = [s for s in (quality_score(r) for r in recs) if s is not None]
+    quality_ok = [s for s in quality if s >= 4]
     held = [r for r in recs if r.get("held_up") is not None]
     held_ok = [r for r in held if r["held_up"] >= 4]
     return {

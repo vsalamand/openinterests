@@ -53,9 +53,12 @@ def judge_read(candidate: Read, candidate_state: dict, golden: Read, *,
         + "\n\nGOLD-STANDARD read (voice/recipe reference):\n"
         + json.dumps(read_to_dict(golden), ensure_ascii=False)
     )
+    # 4000 was too tight: with adaptive thinking the reasoning tokens count
+    # toward max_tokens, and a long think left the verdict JSON truncated
+    # mid-string (ValidationError in production on 2026-07-23).
     resp = client.messages.parse(
         model=model,
-        max_tokens=4000,
+        max_tokens=12000,
         thinking={"type": "adaptive"},
         system=[{"type": "text", "text": system_text, "cache_control": {"type": "ephemeral"}}],
         messages=[{"role": "user", "content": user}],
