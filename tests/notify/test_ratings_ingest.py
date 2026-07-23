@@ -4,13 +4,21 @@ from openinterests.notify import ratings_ingest
 from openinterests.notify.ratings_ingest import parse_rating
 
 
-def test_parse_worth_trust_note():
-    assert parse_rating("4 5 story too long") == {
-        "worth_reading": 4, "trust": 5, "note": "story too long"}
+def test_parse_rating_note():
+    assert parse_rating("4 story too long") == {"rating": 4, "note": "story too long"}
 
 
-def test_parse_worth_trust_no_note():
-    assert parse_rating("3 2") == {"worth_reading": 3, "trust": 2, "note": None}
+def test_parse_rating_no_note():
+    assert parse_rating("3") == {"rating": 3, "note": None}
+
+
+def test_parse_legacy_two_scores_keeps_first_drops_second():
+    assert parse_rating("4 5 story too long") == {"rating": 4, "note": "story too long"}
+    assert parse_rating("3 2") == {"rating": 3, "note": None}
+
+
+def test_parse_note_starting_with_big_number_is_kept():
+    assert parse_rating("4 2026 vibes") == {"rating": 4, "note": "2026 vibes"}
 
 
 def test_parse_held():
@@ -26,7 +34,7 @@ def test_parse_junk_returns_none():
 
 
 def test_parse_out_of_range_returns_none():
-    assert parse_rating("6 5 nope") is None
+    assert parse_rating("6 nope") is None
     assert parse_rating("0 3") is None
     assert parse_rating("held 6") is None
     assert parse_rating("held 0") is None
@@ -53,7 +61,7 @@ def test_ingest_two_replies_correct_run_ids_and_offset():
     )
     assert new_offset == 101
     assert len(records) == 2
-    worth = [r for r in records if "worth_reading" in r][0]
+    worth = [r for r in records if "rating" in r][0]
     held = [r for r in records if "held_up" in r][0]
     assert worth["run_id"] == "RUN_TODAY"
     assert worth["ts"] == 1700000000

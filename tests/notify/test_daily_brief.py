@@ -82,7 +82,7 @@ def test_happy_path_sends_logs_metrics_and_ingests_rating(tmp_path):
     verdict = JudgeVerdict(accuracy=5, recipe=5, voice=4, notes="ok")
     client = _FakeClient([ReadModel(**GOLDEN), verdict])
     sends = []
-    updates = [{"update_id": 7, "message": {"text": "4 5 nice", "date": 1721600000}}]
+    updates = [{"update_id": 7, "message": {"text": "4 nice", "date": 1721600000}}]
     rc = db.run(**_run_kwargs(tmp_path, client, sends, updates))
     assert rc == 0
 
@@ -102,7 +102,7 @@ def test_happy_path_sends_logs_metrics_and_ingests_rating(tmp_path):
     # Ingested the canned rating reply.
     ratings = rating_mod.load_ratings(tmp_path / "ratings.jsonl")
     assert len(ratings) == 1
-    assert ratings[0]["worth_reading"] == 4 and ratings[0]["trust"] == 5
+    assert ratings[0]["rating"] == 4 and ratings[0]["note"] == "nice"
 
     # Offset persisted.
     off = json.loads((tmp_path / "telegram_offset.json").read_text())
