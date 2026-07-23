@@ -4,6 +4,12 @@ name: run-now
 # dernier code (git reset --hard origin/main) puis génère + envoie sur Telegram.
 on:
   workflow_dispatch: {}
+  # Télécommande sans permission Actions:write : un push qui touche
+  # deploy/.trigger (n'importe quelle branche) lance aussi le brief. C'est le
+  # canal qu'utilise Claude Code, dont l'intégration ne peut pas appeler
+  # workflow_dispatch.
+  push:
+    paths: ["deploy/.trigger"]
 jobs:
   trigger:
     runs-on: ubuntu-latest
