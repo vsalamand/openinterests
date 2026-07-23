@@ -249,3 +249,26 @@ def test_state_cache_skips_data_refetch_on_rerun(tmp_path):
     kwargs["env"] = env
     assert db.run(**kwargs) == 0                 # no crash: never re-fetched
     assert len(client.messages.calls) == 2       # generated from cached state
+
+
+def test_judge_failure_never_blocks_the_send(tmp_path):
+    # The judge is a scorer, not a gate: a crash there (e.g. truncated JSON ->
+    # pydantic ValidationError) must still deliver the brief to Telegram.
+    db = _load_daily_brief()
+
+    class _JudgeBoomMessages(_SeqMessages):
+        def parse(self, **kw):
+            self.calls.append(kw)
+            if len(self.calls) == 1:
+                return SimpleNamespace(parsed_output=ReadModel(**GOLDEN), usage=_usage())
+            raise ValueError("Invalid JSON: EOF while parsing a string")
+
+    client = _FakeClient([])
+    client.messages = _JudgeBoomMessages([])
+    sends = []
+    rc = db.run(**_run_kwargs(tmp_path, client, sends, []))
+    assert rc == 0
+    assert len(sends) == 1                       # brief WAS sent
+    assert "Reply to rate" in sends[0][2]
+    rows = metrics_mod.load_metrics(tmp_path / "metrics.jsonl")
+    assert rows[0]["judge_accuracy"] is None and rows[0]["passed"] is None

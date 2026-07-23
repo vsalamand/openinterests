@@ -260,12 +260,21 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
     out_path.with_suffix(".state.json").write_text(
         json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    # 4. Judge with Sonnet for the quality score.
+    # 4. Judge with Sonnet for the quality score. The judge is a scorer, not a
+    # gate: any failure here (truncated JSON, API hiccup) must NEVER block the
+    # delivery — the read already passed the real gate (validate + lint).
     gold = load_read(EXEMPLAR_READ)
     j0 = len(tracked.usages)
-    verdict = judge_read(read, state, gold, client=tracked, model=JUDGE_MODEL, profile=GEN_PROFILE)
+    try:
+        verdict = judge_read(read, state, gold, client=tracked, model=JUDGE_MODEL,
+                             profile=GEN_PROFILE)
+        acc, rec, voi = verdict.accuracy, verdict.recipe, verdict.voice
+        passed = verdict_passed(verdict)
+    except Exception as e:  # noqa: BLE001 — judge failure: send anyway, score as unknown
+        print(f"judge failed ({type(e).__name__}); sending anyway")
+        acc = rec = voi = None
+        passed = None
     total_cost += _cost(tracked.usages[j0:], model=JUDGE_MODEL)
-    passed = verdict_passed(verdict)
 
     # 5. Send the narrative + rate prompt (best-effort; still log metrics on failure).
     sent_ok = False
@@ -278,15 +287,15 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
     # 6. Metrics.
     append_metrics({
         "ts": ts, "date": date, "asset": "BTC", "run_id": run_id,
-        "judge_accuracy": verdict.accuracy, "judge_recipe": verdict.recipe,
-        "judge_voice": verdict.voice, "passed": passed, "lint_pass": True,
+        "judge_accuracy": acc, "judge_recipe": rec,
+        "judge_voice": voi, "passed": passed, "lint_pass": True,
         "cost_usd": round(total_cost, 4), "attempts": result.attempts,
         "blocks_present": blocks, "gaps": gaps,
     }, path=metrics_path)
 
+    outcome = "PASS" if passed else ("JUDGE-FAILED" if passed is None else "FAIL")
     print(
-        f"run: sent={sent_ok} judge acc={verdict.accuracy} recipe={verdict.recipe} "
-        f"voice={verdict.voice} {'PASS' if passed else 'FAIL'}  "
+        f"run: sent={sent_ok} judge acc={acc} recipe={rec} voice={voi} {outcome}  "
         f"cost=${total_cost:.4f}  wrote {out_path.name}"
     )
     return 0
