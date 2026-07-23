@@ -6,9 +6,14 @@ set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
 # Pick up the latest code before running, so changes you push (e.g. from Claude
-# Code on mobile) take effect on the next brief. Runtime data + .env are
-# gitignored, so a hard reset never touches them.
+# Code on mobile) take effect on the next brief. briefs/ and .env are gitignored,
+# but the runtime data files (metrics/ratings/offset) are TRACKED in git — a
+# hard reset would wipe the rows appended by previous local runs. Carry them
+# across the code update: the local copy wins.
+DATA_KEEP="data/metrics.jsonl data/ratings.jsonl data/telegram_offset.json"
+for f in $DATA_KEEP; do [ -f "$f" ] && cp -f "$f" "$f.keep"; done
 git fetch --quiet origin main && git reset --hard --quiet origin/main || echo "code update skipped"
+for f in $DATA_KEEP; do [ -f "$f.keep" ] && mv -f "$f.keep" "$f"; done
 
 # Secrets: ANTHROPIC_API_KEY / TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID
 set -a
