@@ -122,3 +122,66 @@ def test_empty_bias_check_renders_no_details_block():
     read.bias_check = []
     md = render_long_form(read)
     assert "<summary>Bias check</summary>" not in md
+
+
+def _fixture_state():
+    import json
+    return json.loads((FIX / "2026-07-16-1228Z-state.json").read_text(encoding="utf-8"))
+
+
+def test_key_levels_ladder_opens_the_brief_with_spot():
+    read = load_read(FIX / "2026-07-16-1228Z-read.json")
+    md = render_long_form(read, _fixture_state())
+    assert "### Key levels" in md
+    # spot is prominent (bold) and the ladder sits before the bias headline
+    assert "**● 64,146 · spot**" in md
+    assert md.index("### Key levels") < md.index("## Balance into the print")
+    # named levels around spot, arrows relative to spot
+    assert "↑ 65,400 · weekly value-area high" in md
+    assert "↓ 64,100 · weekly point of control" in md
+    assert "↓ 63,400 · weekly value-area low" in md
+
+
+def test_key_levels_ladder_sorted_descending():
+    read = load_read(FIX / "2026-07-16-1228Z-read.json")
+    md = render_long_form(read, _fixture_state())
+    ladder = md.split("### Key levels", 1)[1].split("\n\n", 1)[0]
+    import re
+    prices = [float(p.replace(",", ""))
+              for p in re.findall(r"[↑↓●] ([\d,]+) ·", ladder)]
+    assert prices == sorted(prices, reverse=True)
+
+
+def test_key_levels_ladder_absent_without_state_keeps_spot_display():
+    read = load_read(FIX / "2026-07-16-1228Z-read.json")
+    md = render_long_form(read)  # no state
+    assert "### Key levels" not in md
+    # fallback: the validity line still carries the LLM's spot display
+    assert "Spot $64,146 (Binance)." in md
+
+
+def test_spot_display_dropped_from_validity_when_ladder_present():
+    read = load_read(FIX / "2026-07-16-1228Z-read.json")
+    md = render_long_form(read, _fixture_state())
+    assert "Spot $64,146 (Binance)." not in md  # spot lives in the ladder now
+
+
+def test_key_levels_ladder_dedupes_near_identical_levels():
+    from openinterests.renderers.long_form import render_key_levels
+    state = {"structure": {
+        "spot_usd": 64000,
+        "vp_week": {"vah": 65400, "poc": 64100, "val": 63400},
+        "pdh": 65420,  # within 0.15% of the weekly VAH -> deduped away
+    }}
+    lines = render_key_levels(state)
+    joined = "\n".join(lines)
+    assert "weekly value-area high" in joined
+    assert "prior day high" not in joined
+
+
+def test_key_levels_ladder_caps_at_three_per_side():
+    from openinterests.renderers.long_form import render_key_levels
+    lines = render_key_levels(_fixture_state())
+    ups = [l for l in lines if l.startswith("↑")]
+    downs = [l for l in lines if l.startswith("↓")]
+    assert len(ups) <= 3 and len(downs) <= 3

@@ -57,3 +57,18 @@ def test_escapes_raw_angle_brackets_in_prose_but_keeps_own_tags():
 def test_output_is_nonempty_narrative():
     out = brief_to_telegram(_sample_brief())
     assert len(out.strip()) > 100
+
+
+def test_key_levels_ladder_survives_to_telegram():
+    out = brief_to_telegram(_sample_brief())
+    assert "<b>Key levels</b>" in out
+    assert "<b>● 64,146 · spot</b>" in out
+    # ladder appears before the bias headline
+    assert out.index("<b>Key levels</b>") < out.index("Balance into the print")
+
+
+def test_single_star_italics_become_html_italic():
+    md = "## H\n\n*Snapshot taken minutes before the print.*\n\n" + FULL_DATA_SENTINEL
+    out = brief_to_telegram(md)
+    assert "<i>Snapshot taken minutes before the print.</i>" in out
+    assert "*Snapshot" not in out
