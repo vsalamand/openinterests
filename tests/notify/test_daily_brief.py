@@ -199,3 +199,53 @@ def test_telegram_send_failure_still_logs_metrics(tmp_path):
     rows = metrics_mod.load_metrics(tmp_path / "metrics.jsonl")
     assert len(rows) == 1
     assert rows[0]["passed"] is True  # brief was generated + judged fine
+
+
+def test_second_run_same_day_reuses_read_and_spends_zero(tmp_path):
+    db = _load_daily_brief()
+    verdict = JudgeVerdict(accuracy=5, recipe=5, voice=4, notes="ok")
+    sends = []
+    # First run: pays generate + judge (2 LLM calls), writes the read cache.
+    client1 = _FakeClient([ReadModel(**GOLDEN), verdict])
+    assert db.run(**_run_kwargs(tmp_path, client1, sends, [])) == 0
+    assert len(client1.messages.calls) == 2
+    assert (tmp_path / "briefs" / "2026-07-22-BTC.read.json").exists()
+    # Second run same day: an empty client — any LLM call would IndexError.
+    client2 = _FakeClient([])
+    assert db.run(**_run_kwargs(tmp_path, client2, sends, [])) == 0
+    assert client2.messages.calls == []          # $0: no generate, no judge
+    assert len(sends) == 2                       # still re-sent to Telegram
+    rows = metrics_mod.load_metrics(tmp_path / "metrics.jsonl")
+    assert len(rows) == 2
+    assert rows[1].get("cached") is True
+    assert rows[1]["cost_usd"] == 0.0
+
+
+def test_force_fresh_bypasses_the_read_cache(tmp_path):
+    db = _load_daily_brief()
+    verdict = JudgeVerdict(accuracy=5, recipe=5, voice=4, notes="ok")
+    client1 = _FakeClient([ReadModel(**GOLDEN), verdict])
+    assert db.run(**_run_kwargs(tmp_path, client1, [], [])) == 0
+    # Re-run with OI_FORCE_FRESH=1: the model IS called again.
+    client2 = _FakeClient([ReadModel(**GOLDEN), verdict])
+    kwargs = _run_kwargs(tmp_path, client2, [], [])
+    kwargs["env"] = _env(OI_FORCE_FRESH="1")
+    assert db.run(**kwargs) == 0
+    assert len(client2.messages.calls) == 2
+
+
+def test_state_cache_skips_data_refetch_on_rerun(tmp_path):
+    import shutil
+    db = _load_daily_brief()
+    verdict = JudgeVerdict(accuracy=5, recipe=5, voice=4, notes="ok")
+    # Seed today's state cache; no OI_STATE_PATH — assemble_state would need a
+    # real getter, so getter=None crashing proves the cache was used instead.
+    briefs = tmp_path / "briefs"
+    briefs.mkdir(parents=True)
+    shutil.copy(STATE_PATH, briefs / "2026-07-22-BTC.state.json")
+    client = _FakeClient([ReadModel(**GOLDEN), verdict])
+    kwargs = _run_kwargs(tmp_path, client, [], [])
+    env = _env(); env.pop("OI_STATE_PATH")
+    kwargs["env"] = env
+    assert db.run(**kwargs) == 0                 # no crash: never re-fetched
+    assert len(client.messages.calls) == 2       # generated from cached state
