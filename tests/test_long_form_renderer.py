@@ -185,3 +185,13 @@ def test_key_levels_ladder_caps_at_three_per_side():
     ups = [l for l in lines if l.startswith("↑")]
     downs = [l for l in lines if l.startswith("↓")]
     assert len(ups) <= 3 and len(downs) <= 3
+
+
+def test_key_levels_block_is_compact_no_blank_lines():
+    read = load_read(FIX / "2026-07-16-1228Z-read.json")
+    md = render_long_form(read, _fixture_state())
+    top = md[:md.index("\n## ")]  # title through the ladder, up to the bias
+    lines = top.rstrip("\n").split("\n")
+    assert lines[0].startswith("# Edge Brief")
+    assert lines[1] == "### Key levels"  # flush under the title
+    assert all(l.strip() for l in lines)  # no blank line inside the block

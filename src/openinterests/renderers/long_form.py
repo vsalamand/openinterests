@@ -83,10 +83,11 @@ def render_long_form(read: Read, state: dict | None = None) -> str:
     # spot display only as the no-state fallback.
     validity = (f"*{v.snapshot} {v.horizon}*" if ladder
                 else f"*{v.snapshot} {v.horizon} {v.spot_display}*")
-    out = [
-        f"# Edge Brief · {m.datetime_display}",
-        "",
-        *ladder,
+    # The ladder sits flush under the title — no blank lines inside the top
+    # block, so the whole map + spot fits one phone screen.
+    out = [f"# Edge Brief · {m.datetime_display}"]
+    out += ladder if ladder else [""]
+    out += [
         f"## {read.bias}",
         validity,
         "",
