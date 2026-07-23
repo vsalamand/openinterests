@@ -1,1 +1,2 @@
 {"ts": "2026-07-23T07:08Z", "date": "2026-07-23", "asset": "BTC", "run_id": "2026-07-23T07:08Z", "judge_accuracy": 5, "judge_recipe": 5, "judge_voice": 5, "passed": true, "lint_pass": true, "cost_usd": 0.2426, "attempts": 2, "blocks_present": ["stablecoins", "etf"], "gaps": 14}
+{"ts": "2026-07-23T07:14Z", "date": "2026-07-23", "asset": "BTC", "run_id": "2026-07-23T07:14Z", "judge_accuracy": 5, "judge_recipe": 4, "judge_voice": 4, "passed": true, "lint_pass": true, "cost_usd": 0.2283, "attempts": 3, "blocks_present": ["stablecoins", "etf"], "gaps": 14}
