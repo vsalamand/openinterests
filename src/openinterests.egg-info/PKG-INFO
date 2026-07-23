@@ -1,7 +1,0 @@
-Metadata-Version: 2.4
-Name: openinterests
-Version: 0.1.0
-Summary: Configurable market-read engine
-Requires-Python: >=3.9
-Requires-Dist: anthropic>=0.40
-Requires-Dist: pydantic>=2
