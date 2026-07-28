@@ -140,7 +140,9 @@ def test_key_levels_ladder_opens_the_brief_with_spot():
     # hierarchy headers + named levels with a %-distance shown once
     assert "**Resistance**" in md and "**Support**" in md
     assert "65,400 · weekly value-area high (+2.0%)" in md
-    assert "64,100 · weekly point of control (-0.1%)" in md
+    # a non-trigger level hugging spot (weekly POC at -0.1%) is filtered as noise
+    assert "weekly point of control" not in md.split("### Key levels")[1].split("\n\n")[0]
+    assert "63,400 · weekly value-area low (-1.2%)" in md
 
 
 def test_key_levels_ladder_includes_the_read_triggers():

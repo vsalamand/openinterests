@@ -79,6 +79,10 @@ def render_key_levels(state: dict | None, read: "Read | None" = None) -> list[st
 
     def side_rows(rows):
         # Nearest N to spot, triggers always kept, displayed top-down.
+        # A non-trigger level hugging spot (<0.2%) is noise, not a level.
+        rows = [r for r in rows
+                if r[2] or r[1].endswith("trigger")
+                or abs(r[0] - spot) / spot * 100 >= 0.2]
         rows = sorted(rows, key=lambda r: abs(r[0] - spot))
         kept = rows[:_LADDER_PER_SIDE]
         for row in rows[_LADDER_PER_SIDE:]:
@@ -93,7 +97,7 @@ def render_key_levels(state: dict | None, read: "Read | None" = None) -> list[st
         pct = (price - spot) / spot * 100
         return f"{price:,.0f} · {label} ({pct:+.1f}%){note}"
 
-    lines = [f"**Spot {spot:,.0f}**", "### Key levels"]
+    lines = [f"**Spot {spot:,.0f}**", "", "### Key levels"]
     if above:
         lines.append("**Resistance**")
         lines.extend(fmt(*r) for r in above)
@@ -150,15 +154,16 @@ def render_long_form(read: Read, state: dict | None = None) -> str:
     # The ladder already shows spot prominently; repeating the LLM's spot
     # display in the validity note would just re-bury it in italics. Keep the
     # spot display only as the no-state fallback.
-    validity = (f"*{v.snapshot} {v.horizon}*" if ladder
-                else f"*{v.snapshot} {v.horizon} {v.spot_display}*")
+    validity = (f"*{v.horizon}*" if ladder
+                else f"*{v.horizon} {v.spot_display}*")
     # Mockup order (reader's target look): title → Bias line → validity →
     # Spot → Key levels → verdict (the "so what" after the map) → Trade plan.
     # The top block stays flush — no blank lines — so it fits one phone screen.
     out = [f"# Edge Brief · {m.datetime_display}",
            f"## Bias: {read.bias}",
-           validity]
-    out += ladder if ladder else [""]
+           validity,
+           ""]
+    out += ladder if ladder else []
     out += [
         # The verdict is the TL;DR after the map: short airy lines
         # (preserve the line breaks), never one dense bold blob.
