@@ -39,7 +39,7 @@ def test_exemplar_carries_the_trade_plan_recipe_and_passes_gates():
     for lv in exemplar.levels:
         chain = lv.prose_chain
         assert chain.startswith("Trigger:"), chain
-        assert "Then:" in chain and "target" in chain.lower(), chain
+        assert "Then:" in chain and "→" in chain, chain  # arrow-chain targets
         assert "Invalidation:" in chain, chain
     # story = the fixed metric walk, regime named first, one trap block at most
     assert "regime" in exemplar.story[0].prose.lower()

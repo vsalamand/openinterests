@@ -94,16 +94,19 @@ def render_key_levels(state: dict | None, read: "Read | None" = None) -> list[st
     below = side_rows([r for r in picked if r[0] <= spot])
 
     def fmt(price, label, note):
-        pct = (price - spot) / spot * 100
-        return f"{price:,.0f} · {label} ({pct:+.1f}%){note}"
+        pct = f"({(price - spot) / spot * 100:+.1f}%)"
+        return f"{price:>7,.0f}  {label:<27}{pct:>8}{note}"
 
-    lines = [f"**Spot {spot:,.0f}**", "", "### Key levels"]
+    # Aligned columns need monospace: the ladder lives in a fenced block
+    # (rendered as <pre> in Telegram), headers and spot stay outside it.
+    lines = [f"**Spot {spot:,.0f}**", "", "### Key levels", "```"]
     if above:
-        lines.append("**Resistance**")
+        lines.append("Resistance")
         lines.extend(fmt(*r) for r in above)
     if below:
-        lines.append("**Support**")
+        lines.append("Support")
         lines.extend(fmt(*r) for r in below)
+    lines.append("```")
     # One plain-English line for the densest concept on the map (reader ask).
     if any(label == "gamma flip" for _, label, _ in above + below):
         lines.append("*gamma flip ≈ where dealer hedging turns from dampening "
@@ -112,7 +115,7 @@ def render_key_levels(state: dict | None, read: "Read | None" = None) -> list[st
     return lines
 
 
-_PATH = {"up": "Bullish path", "down": "Bearish path"}
+_PATH = {"up": "Bullish", "down": "Bearish"}
 
 
 def _level_line(lv: Level) -> str:
@@ -135,8 +138,7 @@ def _level_line(lv: Level) -> str:
         trig = float(lv.trigger.value)
         risk = (float(lv.invalidation.value) - trig) / trig * 100
         target = (float(lv.first_target.value) - trig) / trig * 100
-        rr = (f"Risk to invalidation ({risk:+.1f}%) · "
-              f"first target ({target:+.1f}%)  \n")
+        rr = f"Risk ({risk:+.1f}%) · Target ({target:+.1f}%)  \n"
     return f"{head}  \n{chain}  \n{rr}*{lv.guardrail}*"
 
 

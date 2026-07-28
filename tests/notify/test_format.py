@@ -72,3 +72,12 @@ def test_single_star_italics_become_html_italic():
     out = brief_to_telegram(md)
     assert "<i>Snapshot taken minutes before the print.</i>" in out
     assert "*Snapshot" not in out
+
+
+def test_fenced_ladder_becomes_pre_block():
+    out = brief_to_telegram(_sample_brief())
+    assert "<pre>" in out and "</pre>" in out
+    assert "```" not in out
+    # aligned rows survive inside the pre block
+    pre = out.split("<pre>", 1)[1].split("</pre>", 1)[0]
+    assert "Resistance" in pre and "Support" in pre

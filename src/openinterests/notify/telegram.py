@@ -107,8 +107,8 @@ def _balance_tags(chunks: list) -> list:
 
 
 def _strip_html(text: str) -> str:
-    """Drop our <b>/<i> tags + unescape entities → safe plain text (never 400s)."""
-    text = re.sub(r"</?[bi]>", "", text)
+    """Drop our <b>/<i>/<pre> tags + unescape entities → safe plain text (never 400s)."""
+    text = re.sub(r"</?(?:b|i|pre)>", "", text)
     return text.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
 
 
