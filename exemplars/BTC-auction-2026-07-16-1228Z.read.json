@@ -210,7 +210,7 @@
         "display": "64,146",
         "pointer": "structure.spot_usd"
       },
-      "prose_chain": "If a 4-hour candle closes above 65,450 with net spot buying of at least 1,000 BTC on the day, the first target is the 65,590 prior day high, then the 66,000 30-day value-area high. Invalidation: a 4-hour candle close back below the 65,400 weekly value-area high.",
+      "prose_chain": "Trigger: a 4-hour candle close above 65,450.\nThen: first target the 65,590 prior day high, then the 66,000 30-day value-area high.\nConfirmation: net spot buying of at least 1,000 BTC on the day.\nInvalidation: a 4-hour candle close back below the 65,400 weekly value-area high.",
       "guardrail": "Evaluated on the 4-hour candle close. A wick doesn't count.",
       "atoms": [
         {
@@ -252,7 +252,7 @@
         "display": "64,146",
         "pointer": "structure.spot_usd"
       },
-      "prose_chain": "If a 4-hour candle closes below 63,700, the stops unwind first: the first target is the 63,400 weekly value-area low, then the 63,000 max pain (the settlement price that costs option holders the most) into tomorrow's expiry. Invalidation: a reclaim of the 64,100 weekly point of control.",
+      "prose_chain": "Trigger: a 4-hour candle close below 63,700.\nThen: first target the 63,400 weekly value-area low, then the 63,000 max pain (the settlement price that costs option holders the most) into tomorrow's expiry.\nInvalidation: a reclaim of the 64,100 weekly point of control.",
       "guardrail": "Evaluated on the 4-hour candle close. A wick doesn't count.",
       "atoms": [
         {

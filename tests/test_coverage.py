@@ -16,8 +16,15 @@ def test_rendered_covers_original_numbers_and_sections():
     original = (FIX / "2026-07-16-1228Z-original-brief.md").read_text(encoding="utf-8")
     rendered = render_long_form(load_read(FIX / "2026-07-16-1228Z-read.json"))
 
-    orig_keys = {num_key(t) for t in prose_number_tokens(_body(original))}
-    rend_keys = {num_key(t) for t in prose_number_tokens(_body(rendered))}
+    # Strip parentheses first: the renderer's "(±x.x%)" distance form is
+    # skip-listed for the lint, but the number is still displayed — coverage
+    # should count it.
+    def keys(txt):
+        txt = txt.replace("(", " ").replace(")", " ")
+        return {num_key(t) for t in prose_number_tokens(txt)}
+
+    orig_keys = keys(_body(original))
+    rend_keys = keys(_body(rendered))
     missing = orig_keys - rend_keys
     assert not missing, f"numbers in original brief missing from render: {sorted(missing)}"
 
