@@ -72,6 +72,7 @@ def _run_kwargs(tmp_path, client, sends, updates):
         now_ts=NOW, env=_env(),
         metrics_path=tmp_path / "metrics.jsonl",
         offset_path=tmp_path / "telegram_offset.json",
+        cards_path=tmp_path / "cards.jsonl",
         ratings_path=tmp_path / "ratings.jsonl",
         briefs_dir=tmp_path / "briefs",
     )

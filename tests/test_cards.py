@@ -1,0 +1,180 @@
+"""Setup Card v1 — acceptance criteria (SPEC §9)."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from openinterests.cards import emit, journal, report, resolver
+from openinterests.cards.schema import (
+    CardSource, EntryZone, SetupCard, canonical_hash, new_card_id,
+)
+
+SRC = dict(brief_id="2026-07-28T06:30Z", brief_hash="x" * 64,
+           lexicon_version="0.6", model_id="claude-opus-4-8")
+
+
+def _card(direction="long", entry=64000.0, inv=63400.0, targets=(65900.0,),
+          timeframe="swing", created="2026-07-28T06:30:00Z",
+          expiry="2026-08-02T06:30:00Z", confidence="mod"):
+    return SetupCard(
+        card_id=new_card_id(), created_at=created, source=CardSource(**SRC),
+        asset="BTC", timeframe=timeframe, direction=direction,
+        entry_zone=None if direction == "flat" else EntryZone(min=entry, max=entry),
+        invalidation=None if direction == "flat" else inv,
+        targets=None if direction == "flat" else list(targets),
+        horizon_expiry=expiry, confidence=confidence,
+    )
+
+
+def _candle(t, low, high, close=None):
+    return {"t": t, "o": close if close is not None else (low + high) / 2,
+            "h": high, "l": low, "c": close if close is not None else (low + high) / 2}
+
+
+T0 = 1785223800  # 2026-07-28T07:30Z — 1h after creation, well inside the horizon
+H = 3600
+
+
+# --- Criterion 1: invalid card rejected with an explicit error ---------------
+
+def test_incoherent_levels_rejected_at_emission():
+    with pytest.raises(ValueError, match="long ordering violated"):
+        _card(direction="long", entry=64000, inv=65000, targets=(65900,))
+    with pytest.raises(ValueError, match="short ordering violated"):
+        _card(direction="short", entry=64000, inv=63000, targets=(62000,))
+    with pytest.raises(ValueError, match="horizon_expiry out of bounds"):
+        _card(expiry="2026-07-28T12:30:00Z")  # 6h horizon on a swing card
+    with pytest.raises(ValueError, match="flat card"):
+        SetupCard(card_id=new_card_id(), created_at="2026-07-28T06:30:00Z",
+                  source=CardSource(**SRC), asset="BTC", timeframe="swing",
+                  direction="flat", entry_zone=EntryZone(min=1, max=2),
+                  invalidation=None, targets=None,
+                  horizon_expiry="2026-08-02T06:30:00Z", confidence="mod")
+
+
+# --- Criterion 2: invalidation + target in the SAME candle -> invalidated ----
+
+def test_same_candle_invalidation_and_target_resolves_invalidated():
+    card = _card().model_dump()
+    candles = [
+        _candle(T0, 63900, 64100),            # fill at the zone
+        _candle(T0 + H, 63300, 66000),        # touches BOTH inv and target
+    ]
+    evs = resolver.resolve_card(card, candles, now_ts=T0 + 10 * H)
+    final = evs[-1]
+    assert final["status"] == "invalidated"
+    assert final["r"] == -1.0                 # integrity: invalidated == -1R
+
+
+# --- Criterion 3: flat card -> expired at horizon, R = 0 ---------------------
+
+def test_flat_card_expires_with_zero_r():
+    card = _card(direction="flat").model_dump()
+    assert resolver.resolve_card(card, [], now_ts=T0) == []  # before expiry
+    evs = resolver.resolve_card(card, [], now_ts=T0 + 10 * 86400)
+    assert evs[-1]["status"] == "expired" and evs[-1]["r"] == 0.0
+
+
+# --- Criterion 4: no_fill separated from expectancy in the report ------------
+
+def test_no_fill_rate_reported_separately(tmp_path):
+    jp = tmp_path / "cards.jsonl"
+    hit, miss = _card(), _card()
+    journal.emit_event(hit, "2026-07-28T06:30Z", jp)
+    journal.emit_event(miss, "2026-07-28T06:30Z", jp)
+    # hit: fill then clean target; miss: price never reaches the zone
+    for ev in resolver.resolve_card(hit.model_dump(), [
+            _candle(T0, 63900, 64100), _candle(T0 + H, 64500, 66000)],
+            now_ts=T0 + 10 * H):
+        journal.append_event(ev, jp)
+    for ev in resolver.resolve_card(miss.model_dump(), [
+            _candle(T0, 64500, 64800)], now_ts=T0 + 10 * 86400):
+        journal.append_event(ev, jp)
+    md = report.render_report(jp)
+    assert "no_fill: 1/2 (50%)" in md and "excluded from expectancy" in md
+    assert "hit rate: 1/1 (100%)" in md
+
+
+# --- Criterion 5: determinism ------------------------------------------------
+
+def test_replaying_resolver_is_deterministic():
+    card = _card().model_dump()
+    candles = [_candle(T0, 64200, 64600), _candle(T0 + H, 63900, 64100),
+               _candle(T0 + 2 * H, 63300, 64050), _candle(T0 + 3 * H, 63000, 63500)]
+    a = resolver.resolve_card(card, candles, now_ts=T0 + 10 * H)
+    b = resolver.resolve_card(card, candles, now_ts=T0 + 10 * H)
+    assert a == b and a[-1]["status"] == "invalidated"
+
+
+def test_run_resolver_never_duplicates_events(tmp_path):
+    jp = tmp_path / "cards.jsonl"
+    card = _card()
+    journal.emit_event(card, "2026-07-28T06:30Z", jp)
+    candles = [_candle(T0, 63900, 64100), _candle(T0 + H, 64500, 66000)]
+
+    def fetcher(coin, interval, s, e, poster=None):
+        return candles
+
+    n1 = resolver.run_resolver(jp, poster=None, now_ts=T0 + 10 * H, fetcher=fetcher)
+    n2 = resolver.run_resolver(jp, poster=None, now_ts=T0 + 10 * H, fetcher=fetcher)
+    assert n1 == 2 and n2 == 0  # filled + resolved once, never again
+    st = journal.cards_state(journal.load_events(jp))[card.card_id]
+    assert st["status"] == "target_hit"
+    assert st["r"] == pytest.approx((65900 - 64000) / (64000 - 63400), abs=1e-3)
+
+
+# --- Criterion 6: hash verifiable a posteriori -------------------------------
+
+def test_emitted_hash_is_verifiable(tmp_path):
+    jp = tmp_path / "cards.jsonl"
+    card = _card()
+    h = journal.emit_event(card, "2026-07-28T06:30Z", jp)
+    assert h == canonical_hash(card)
+    assert journal.verify_hash(card.card_id, jp) is True
+    # tamper: rewrite the journaled card's target -> verification fails
+    lines = jp.read_text().splitlines()
+    ev = json.loads(lines[0])
+    ev["card"]["targets"] = [70000.0]
+    jp.write_text(json.dumps(ev) + "\n")
+    assert journal.verify_hash(card.card_id, jp) is False
+
+
+# --- Criterion 7: one-command cohort report ----------------------------------
+
+def test_report_cli_one_command(tmp_path, capsys):
+    jp = tmp_path / "cards.jsonl"
+    journal.emit_event(_card(), "2026-07-28T06:30Z", jp)
+    rc = report.main(["--journal", str(jp), "--sqlite"])
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "cohort report" in out and "BTC · swing · lexicon 0.6" in out
+    assert (tmp_path / "cards.sqlite").exists()
+
+
+# --- Emission from a gated read ---------------------------------------------
+
+def test_cards_derived_from_swing_exemplar_read():
+    from openinterests.read import load_read
+    read = load_read(Path("exemplars/BTC-swing-2026-07-16-1228Z.read.json"))
+    cards, errors = emit.cards_from_read(read, "brief text", "claude-opus-4-8")
+    assert errors == []
+    assert len(cards) == 2
+    by_dir = {c.direction: c for c in cards}
+    assert by_dir["long"].entry_zone.min == 65450
+    assert by_dir["long"].invalidation == 64100
+    assert by_dir["long"].targets == [66000]
+    assert by_dir["short"].targets == [60300]
+    assert all(c.timeframe == "swing" for c in cards)
+
+
+def test_no_fill_edge_conservative_entry_ref():
+    # short card: zone touched -> entry_ref is zone.min (worst bound for shorts)
+    card = _card(direction="short", entry=63000.0, inv=63400.0,
+                 targets=(62000.0,)).model_dump()
+    candles = [_candle(T0, 62900, 63100), _candle(T0 + H, 61900, 62500)]
+    evs = resolver.resolve_card(card, candles, now_ts=T0 + 10 * H)
+    assert evs[0]["event"] == "filled" and evs[0]["entry_ref"] == 63000.0
+    assert evs[-1]["status"] == "target_hit"
+    assert evs[-1]["r"] == pytest.approx((63000 - 62000) / (63400 - 63000), abs=1e-3)

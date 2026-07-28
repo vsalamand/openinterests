@@ -25,6 +25,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from openinterests import rating
 from openinterests import levels_tracker
 from openinterests import weekly_report
+from openinterests.cards import emit as cards_emit
+from openinterests.cards import resolver as cards_resolver
 from openinterests.metrics import append_metrics, last_run_ids
 from openinterests.cost import CostTracker, cost as _cost
 from openinterests.data.assemble import assemble_state
@@ -44,6 +46,7 @@ OFFSET_PATH = DATA / "telegram_offset.json"
 RATINGS_PATH = DATA / "ratings.jsonl"
 METRICS_PATH = DATA / "metrics.jsonl"
 OUTCOMES_PATH = DATA / "levels_outcomes.jsonl"
+CARDS_PATH = DATA / "cards.jsonl"
 EXEMPLAR_READ = REPO / "exemplars" / "BTC-auction-2026-07-16-1228Z.read.json"
 SWING_EXEMPLAR_READ = REPO / "exemplars" / "BTC-swing-2026-07-16-1228Z.read.json"
 
@@ -153,7 +156,7 @@ def _maybe_send_weekly(token, chat_id, telegram_send, now_ts, *,
 def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
         sleeper=None, metrics_path=METRICS_PATH, offset_path=OFFSET_PATH,
         ratings_path=RATINGS_PATH, briefs_dir=BRIEFS,
-        outcomes_path=OUTCOMES_PATH) -> int:
+        outcomes_path=OUTCOMES_PATH, cards_path=CARDS_PATH) -> int:
     """Execute one daily run. Returns a process exit code."""
     missing = [k for k in ("ANTHROPIC_API_KEY", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID")
                if not env.get(k)]
@@ -272,6 +275,15 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
     except Exception as e:  # noqa: BLE001 — tracking must never block delivery
         print(f"level tracking failed ({type(e).__name__}); continuing")
 
+    # Setup-card resolver (SPEC §5): deterministic over candle history, so a
+    # daily cadence never changes an outcome, only its latency. Never blocks.
+    try:
+        n_ev = cards_resolver.run_resolver(cards_path, poster=poster, now_ts=now_ts)
+        if n_ev:
+            print(f"cards: {n_ev} resolution event(s)")
+    except Exception as e:  # noqa: BLE001
+        print(f"card resolver failed ({type(e).__name__}); continuing")
+
     # Non-swing weekday: deterministic $0 check-in — one line if the standing
     # swing bias holds; falls through to a fresh full brief when there is no
     # swing brief yet or a daily candle close broke a trigger.
@@ -379,6 +391,18 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
         json.dumps(result.transcript[-1], ensure_ascii=False, indent=2), encoding="utf-8")
     out_path.with_suffix(".state.json").write_text(
         json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    # Setup cards (SPEC §8.2): derived deterministically from the gated read,
+    # validated, hashed and journaled. A bad card never blocks the narrative.
+    try:
+        n_cards, card_errors = cards_emit.emit_cards(read, brief_md, GEN_MODEL,
+                                                     cards_path, ts)
+        msg = f"cards: emitted {n_cards}"
+        if card_errors:
+            msg += ", rejected: " + " | ".join(card_errors)
+        print(msg)
+    except Exception as e:  # noqa: BLE001
+        print(f"card emission failed ({type(e).__name__}); continuing")
 
     # 4. Judge with Sonnet for the quality score. The judge is a scorer, not a
     # gate: any failure here (truncated JSON, API hiccup) must NEVER block the

@@ -10,7 +10,7 @@ cd "$(dirname "$0")/.." || exit 1
 # but the runtime data files (metrics/ratings/offset) are TRACKED in git — a
 # hard reset would wipe the rows appended by previous local runs. Carry them
 # across the code update: the local copy wins.
-DATA_KEEP="data/metrics.jsonl data/ratings.jsonl data/telegram_offset.json data/levels_outcomes.jsonl"
+DATA_KEEP="data/metrics.jsonl data/ratings.jsonl data/telegram_offset.json data/levels_outcomes.jsonl data/cards.jsonl"
 for f in $DATA_KEEP; do [ -f "$f" ] && cp -f "$f" "$f.keep"; done
 git fetch --quiet origin main && git reset --hard --quiet origin/main || echo "code update skipped"
 for f in $DATA_KEEP; do [ -f "$f.keep" ] && mv -f "$f.keep" "$f"; done
