@@ -1,7 +1,7 @@
 """Deterministic weekly report — what the data says, sent Fridays after the brief.
 
-Pure aggregation of the three feedback files (metrics, ratings, levels
-outcomes) over a rolling window. No LLM, $0, never blocks the daily run.
+Pure aggregation of the feedback files (metrics, ratings, levels outcomes,
+setup cards) over a rolling window. No LLM, $0, never blocks the daily run.
 """
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 TS_FMT = "%Y-%m-%dT%H:%MZ"
+_TS_FMTS = (TS_FMT, "%Y-%m-%dT%H:%M:%SZ")  # metrics format, card format
 _DAY = 86400
 
 
@@ -32,10 +33,12 @@ def _ts_num(v) -> "float | None":
     if isinstance(v, (int, float)):
         return float(v)
     if isinstance(v, str):
-        try:
-            return datetime.strptime(v, TS_FMT).replace(tzinfo=timezone.utc).timestamp()
-        except ValueError:
-            return None
+        for fmt in _TS_FMTS:
+            try:
+                return datetime.strptime(v, fmt).replace(
+                    tzinfo=timezone.utc).timestamp()
+            except ValueError:
+                continue
     return None
 
 
@@ -56,8 +59,38 @@ def _fmt_day(ts: float) -> str:
     return datetime.fromtimestamp(ts, timezone.utc).strftime("%b %d")
 
 
+def _cards_line(cards_path, since: float, until: float) -> str:
+    """One-line status of the setup cards journal over the window.
+
+    Emissions are counted by created_at, resolutions by resolved_ts; open
+    cards are counted regardless of age (they are live exposure, not history).
+    """
+    from openinterests.cards import journal as journal_mod
+
+    states = list(journal_mod.cards_state(
+        journal_mod.load_events(cards_path)).values())
+    if not states:
+        return "Cards: none yet"
+    emitted = [s for s in states
+               if _in_window(s["card"]["created_at"], since, until)]
+    resolved = [s for s in states
+                if _in_window(s.get("resolved_ts"), since, until)]
+    n_open = sum(1 for s in states if s["status"] in ("open", "filled"))
+    parts = [f"{len(emitted)} emitted", f"{n_open} open"]
+    if resolved:
+        by_status: dict = {}
+        for s in resolved:
+            by_status[s["status"]] = by_status.get(s["status"], 0) + 1
+        detail = ", ".join(f"{n} {st}" for st, n in sorted(by_status.items()))
+        parts.append(f"resolved: {detail}")
+        rs = [s["r"] for s in resolved if s.get("r") is not None]
+        if rs:
+            parts.append(f"{sum(rs) / len(rs):+.2f}R avg")
+    return "Cards: " + " · ".join(parts)
+
+
 def build_report(*, metrics_path, ratings_path, outcomes_path,
-                 now_ts: int, window_days: int = 7) -> str:
+                 cards_path=None, now_ts: int, window_days: int = 7) -> str:
     since, until = now_ts - window_days * _DAY, now_ts
 
     # Trigger outcomes.
@@ -111,10 +144,13 @@ def build_report(*, metrics_path, ratings_path, outcomes_path,
     cost_line = (f"Cost: ${total:.2f} total · {len(rows)} run(s)"
                  + (f" · {attempts:.1f} gen attempts avg" if gens else ""))
 
-    return "\n".join([
+    lines = [
         f"Weekly report · {_fmt_day(since)} – {_fmt_day(until)}",
         calls_line,
         reader_line,
         judge_line,
         cost_line,
-    ])
+    ]
+    if cards_path is not None:
+        lines.insert(2, _cards_line(cards_path, since, until))
+    return "\n".join(lines)

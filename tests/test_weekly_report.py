@@ -56,3 +56,43 @@ def test_report_handles_empty_files(tmp_path):
     assert "Calls scored: none this week" in text
     assert "no replies this week" in text
     assert "no scored runs this week" in text
+    assert "Cards:" not in text  # no cards_path -> no cards line
+
+
+def test_report_cards_section(tmp_path):
+    from openinterests.cards import journal
+    from openinterests.cards.schema import CardSource, EntryZone, SetupCard, new_card_id
+
+    src = CardSource(brief_id="2026-07-28T06:30Z", brief_hash="x" * 64,
+                     lexicon_version="0.6", model_id="claude-opus-4-8")
+
+    def card(direction="long", entry=64000.0, inv=63400.0, target=65900.0):
+        return SetupCard(
+            card_id=new_card_id(), created_at="2026-07-28T06:30:00Z", source=src,
+            asset="BTC", timeframe="swing", direction=direction,
+            entry_zone=EntryZone(min=entry, max=entry), invalidation=inv,
+            targets=[target], horizon_expiry="2026-08-02T06:30:00Z",
+            confidence="mod")
+
+    jp = tmp_path / "cards.jsonl"
+    a, b, c = card(), card(), card(direction="short", entry=61000.0,
+                                   inv=61600.0, target=60300.0)
+    for x in (a, b, c):
+        journal.emit_event(x, "2026-07-28T06:30Z", jp)
+    journal.append_event({"event": "resolved", "card_id": a.card_id,
+                          "status": "target_hit", "ts": "2026-07-30T10:00:00Z",
+                          "entry_ref": 64000.0, "exit_price": 65900.0,
+                          "r": 3.1667}, jp)
+    journal.append_event({"event": "resolved", "card_id": c.card_id,
+                          "status": "no_fill", "ts": "2026-07-30T10:00:00Z",
+                          "entry_ref": None, "exit_price": None, "r": None}, jp)
+
+    text = build_report(now_ts=NOW, cards_path=jp, **_paths(tmp_path))
+    assert ("Cards: 3 emitted · 1 open · resolved: 1 no_fill, 1 target_hit "
+            "· +3.17R avg") in text
+
+
+def test_report_cards_empty_journal(tmp_path):
+    text = build_report(now_ts=NOW, cards_path=tmp_path / "cards.jsonl",
+                        **_paths(tmp_path))
+    assert "Cards: none yet" in text
