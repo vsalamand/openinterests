@@ -1,0 +1,107 @@
+"""Append-only card journal (SPEC §7): JSONL source of truth + SQLite mirror.
+
+One line per EVENT — emission, fill, resolution. No mutation ever: the JSONL
+is the record, the SQLite file is a disposable query mirror rebuilt from it.
+The emission event embeds the card and its canonical hash (proof of
+anteriority, verifiable a posteriori with `verify_hash`).
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+from pathlib import Path
+
+from openinterests.cards.schema import SetupCard, canonical_hash
+
+DEFAULT_JOURNAL = Path("data/cards.jsonl")
+
+
+def append_event(event: dict, path=DEFAULT_JOURNAL) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(event, ensure_ascii=False, sort_keys=True) + "\n")
+
+
+def load_events(path=DEFAULT_JOURNAL) -> list:
+    path = Path(path)
+    if not path.exists():
+        return []
+    out = []
+    for ln in path.read_text(encoding="utf-8").splitlines():
+        if ln.strip():
+            try:
+                out.append(json.loads(ln))
+            except ValueError:
+                continue
+    return out
+
+
+def emit_event(card: SetupCard, ts: str, path=DEFAULT_JOURNAL) -> str:
+    h = canonical_hash(card)
+    append_event({"event": "emitted", "ts": ts, "card_id": card.card_id,
+                  "card": card.model_dump(), "hash": h}, path)
+    return h
+
+
+def verify_hash(card_id: str, path=DEFAULT_JOURNAL) -> bool:
+    """Recompute the emitted card's canonical hash and compare to the record."""
+    for ev in load_events(path):
+        if ev.get("event") == "emitted" and ev.get("card_id") == card_id:
+            card = SetupCard(**ev["card"])
+            return canonical_hash(card) == ev.get("hash")
+    return False
+
+
+def cards_state(events: list) -> dict:
+    """Fold the event log into the current view of every card.
+
+    Returns {card_id: {"card": dict, "hash": str, "status": str,
+                       "entry_ref": float|None, "exit_price": float|None,
+                       "r": float|None, "resolved_ts": str|None}}.
+    Later events win; unknown events are ignored (forward compatibility).
+    """
+    state: dict = {}
+    for ev in events:
+        cid = ev.get("card_id")
+        if not cid:
+            continue
+        kind = ev.get("event")
+        if kind == "emitted":
+            state[cid] = {"card": ev["card"], "hash": ev.get("hash"),
+                          "status": "open", "entry_ref": None,
+                          "exit_price": None, "r": None, "resolved_ts": None}
+        elif cid in state and kind == "filled":
+            state[cid]["status"] = "filled"
+            state[cid]["entry_ref"] = ev.get("entry_ref")
+        elif cid in state and kind == "resolved":
+            state[cid]["status"] = ev.get("status")
+            state[cid]["entry_ref"] = ev.get("entry_ref", state[cid]["entry_ref"])
+            state[cid]["exit_price"] = ev.get("exit_price")
+            state[cid]["r"] = ev.get("r")
+            state[cid]["resolved_ts"] = ev.get("ts")
+    return state
+
+
+def build_sqlite(journal_path=DEFAULT_JOURNAL, db_path=None) -> Path:
+    """Rebuild the SQLite mirror from the JSONL. The mirror is disposable."""
+    journal_path = Path(journal_path)
+    db_path = Path(db_path) if db_path else journal_path.with_suffix(".sqlite")
+    if db_path.exists():
+        db_path.unlink()
+    con = sqlite3.connect(db_path)
+    con.execute("""CREATE TABLE cards (
+        card_id TEXT PRIMARY KEY, created_at TEXT, asset TEXT, timeframe TEXT,
+        direction TEXT, confidence TEXT, lexicon_version TEXT, model_id TEXT,
+        status TEXT, entry_ref REAL, exit_price REAL, r REAL, resolved_ts TEXT,
+        hash TEXT)""")
+    for cid, st in cards_state(load_events(journal_path)).items():
+        c = st["card"]
+        con.execute("INSERT OR REPLACE INTO cards VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
+            cid, c["created_at"], c["asset"], c["timeframe"], c["direction"],
+            c["confidence"], c["source"]["lexicon_version"], c["source"]["model_id"],
+            st["status"], st["entry_ref"], st["exit_price"], st["r"],
+            st["resolved_ts"], st["hash"]))
+    con.commit()
+    con.close()
+    return db_path
