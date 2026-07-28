@@ -49,6 +49,10 @@ class Level:
     prose_chain: str
     guardrail: str
     atoms: list = field(default_factory=list)  # list[Atom]
+    # Structured trade-plan endpoints (optional): let the renderer compute the
+    # deterministic risk/reward line without parsing prose.
+    first_target: "Atom | None" = None
+    invalidation: "Atom | None" = None
 
 
 @dataclass
@@ -87,6 +91,8 @@ def _level(d: dict) -> Level:
         prose_chain=d["prose_chain"],
         guardrail=d["guardrail"],
         atoms=[_atom(a) for a in d.get("atoms", [])],
+        first_target=_atom(d["first_target"]) if d.get("first_target") else None,
+        invalidation=_atom(d["invalidation"]) if d.get("invalidation") else None,
     )
 
 
@@ -105,7 +111,13 @@ def read_from_dict(d: dict) -> Read:
 
 
 def read_to_dict(read: Read) -> dict:
-    return asdict(read)
+    d = asdict(read)
+    # Optional endpoints: omit when unset so dict round-trips stay exact.
+    for lv in d.get("levels", []):
+        for key in ("first_target", "invalidation"):
+            if lv.get(key) is None:
+                lv.pop(key, None)
+    return d
 
 
 def load_read(path) -> Read:

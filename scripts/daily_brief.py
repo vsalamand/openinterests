@@ -50,10 +50,7 @@ JUDGE_MODEL = "claude-sonnet-5"  # cost trim: scoring doesn't need Opus
 GEN_PROFILE = "lite"  # the operate run is the cost-cut lite brief
 GEN_EFFORT = "low"    # lite's cheaper thinking
 
-FOOTER = (
-    "\n\n—\nRate this brief: <1-5> [note] · "
-    "Yesterday's read: reply \"held <1-5>\""
-)
+FOOTER = "\n\n—\nRate 1-5 [note]"
 
 
 def _load_offset(path=OFFSET_PATH) -> "int | None":

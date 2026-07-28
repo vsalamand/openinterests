@@ -233,7 +233,17 @@
           "display": "65,400",
           "pointer": "structure.vp_week.vah"
         }
-      ]
+      ],
+      "first_target": {
+        "value": 65590,
+        "display": "65,590",
+        "pointer": "structure.pdh"
+      },
+      "invalidation": {
+        "value": 65400,
+        "display": "65,400",
+        "pointer": "structure.vp_week.vah"
+      }
     },
     {
       "direction": "down",
@@ -270,7 +280,17 @@
           "display": "64,100",
           "pointer": "structure.vp_week.poc"
         }
-      ]
+      ],
+      "first_target": {
+        "value": 63400,
+        "display": "63,400",
+        "pointer": "structure.vp_week.val"
+      },
+      "invalidation": {
+        "value": 64100,
+        "display": "64,100",
+        "pointer": "structure.vp_week.poc"
+      }
     }
   ],
   "visuals": [

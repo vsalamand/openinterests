@@ -62,9 +62,9 @@ def test_output_is_nonempty_narrative():
 def test_key_levels_ladder_survives_to_telegram():
     out = brief_to_telegram(_sample_brief())
     assert "<b>Key levels</b>" in out
-    assert "<b>● 64,146 · spot</b>" in out
+    assert "<b>Spot 64,146</b>" in out
     # ladder appears before the bias headline
-    assert out.index("<b>Key levels</b>") < out.index("Balance into the print")
+    assert out.index("Bias: Balance into the print") < out.index("<b>Key levels</b>")
 
 
 def test_single_star_italics_become_html_italic():

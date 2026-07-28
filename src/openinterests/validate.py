@@ -11,7 +11,8 @@ def _all_atoms(read: Read) -> list:
 
 
 def _level_atoms(level: Level) -> list:
-    return [level.trigger, level.distance_pct, level.spot_ref] + list(level.atoms)
+    extra = [a for a in (level.first_target, level.invalidation) if a is not None]
+    return [level.trigger, level.distance_pct, level.spot_ref] + extra + list(level.atoms)
 
 
 def _iter_atoms(read: Read):

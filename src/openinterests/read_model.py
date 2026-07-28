@@ -51,6 +51,8 @@ class LevelModel(_Base):
     prose_chain: str
     guardrail: str
     atoms: list[AtomModel] = []
+    first_target: "AtomModel | None" = None
+    invalidation: "AtomModel | None" = None
 
 
 class VisualSpecModel(_Base):
