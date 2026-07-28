@@ -75,12 +75,40 @@ def _split_chunks(text: str, limit: int = _MAX) -> list:
                 cur = piece
     if cur:
         chunks.append(cur)
-    return chunks
+    return _balance_tags(chunks)
+
+
+_TAG = re.compile(r"<(/?)(b|i)>")
+
+
+def _balance_tags(chunks: list) -> list:
+    """Close any <b>/<i> left open at a chunk boundary and reopen it in the next.
+
+    _split_chunks can cut inside a tag pair; Telegram then rejects BOTH chunks'
+    HTML and the plain-text fallback shows literal tags (seen in production:
+    '<i>' printed raw). Balancing per chunk keeps every chunk valid HTML.
+    """
+    out, carry = [], []
+    for chunk in chunks:
+        prefix = "".join(f"<{t}>" for t in carry)
+        chunk = prefix + chunk
+        stack = []
+        for m in _TAG.finditer(chunk):
+            closing, tag = m.group(1), m.group(2)
+            if closing:
+                if stack and stack[-1] == tag:
+                    stack.pop()
+            else:
+                stack.append(tag)
+        chunk += "".join(f"</{t}>" for t in reversed(stack))
+        out.append(chunk)
+        carry = stack
+    return out
 
 
 def _strip_html(text: str) -> str:
-    """Drop our <b> tags + unescape entities → safe plain text (never 400s)."""
-    text = re.sub(r"</?b>", "", text)
+    """Drop our <b>/<i> tags + unescape entities → safe plain text (never 400s)."""
+    text = re.sub(r"</?[bi]>", "", text)
     return text.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
 
 

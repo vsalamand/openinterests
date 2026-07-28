@@ -88,8 +88,13 @@ def test_no_closed_candles_returns_none():
 def test_outcome_lines():
     up = {"up_trigger": 65450.0, "down_trigger": 63700.0, "outcome": "up_break",
           "break_close": 65600.0, "break_ts": "2026-07-16T20:00Z", "follow_pct": 0.61}
-    assert "up trigger 65,450 broke" in lt.outcome_line(up)
-    assert "+0.61% since" in lt.outcome_line(up)
+    assert lt.outcome_line(up) == (
+        "Previous call: 65,450 up trigger broke and worked (+0.61% since).")
+    dn_worked = {"up_trigger": 66500.0, "down_trigger": 64700.0, "outcome": "down_break",
+                 "break_close": 64517.0, "break_ts": "x", "follow_pct": -1.87}
+    assert "64,700 down trigger broke and worked (-1.87% since)" in lt.outcome_line(dn_worked)
+    dn_faded = {**dn_worked, "follow_pct": 1.87}
+    assert "broke and faded (+1.87% since)" in lt.outcome_line(dn_faded)
     rng = {"up_trigger": 65450.0, "down_trigger": 63700.0, "outcome": "range"}
     assert "range held" in lt.outcome_line(rng)
     assert "65,450 / 63,700" in lt.outcome_line(rng)

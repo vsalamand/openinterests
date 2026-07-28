@@ -1,4 +1,8 @@
-# EDGE BRIEF LEXICON v0.5
+# EDGE BRIEF LEXICON v0.6
+Changelog vs v0.5:
+- PIVOT (product decision, 2026-07-28): the brief now ends on an explicit CONDITIONAL trade plan. NEW section 8bis (trade-plan vocabulary): "target / objective", "stop / invalidation", "bullish trigger / bearish trigger", "trap", "time decay". Every price must exist in state.json (provenance rules unchanged); every branch is "if [trigger] then [levels]" — conditional plans allowed, unconditional forecasts still banned.
+- Section 3: "magnet" note updated — "target" is now allowed for state-backed levels (see 8bis).
+- Section 1: NEW term "regime: trending / ranging / mean-reverting" (core) — the story's structure block names the regime explicitly (reader request, 2026-07-23).
 Changelog vs v0.4:
 - Section 2: NEW term "funding divergence (CeFi vs DeFi)" (core) — descriptive cross-venue funding read (Binance vs Hyperliquid).
 - Section 2: NEW term "aggregate / cross-venue open interest" (core) — total BTC OI across both venues.
@@ -20,6 +24,7 @@ Full term at first occurrence per brief, abbreviation afterwards: value-area hig
 ## 1. Auction / Structure (AMT)
 | Term | Usage | Register |
 |---|---|---|
+| regime: trending / ranging / mean-reverting | name it explicitly, evidence adjacent: "the regime is ranging — three 4h candle closes stacked at value" | core |
 | value area (VA), VAH, VAL | "price poked over the weekly VAH" | core |
 | point of control (POC) | "balancing on the weekly POC" | core |
 | naked POC (nPOC) | untested prior POC: "naked POC left behind at 62,672" | core |
@@ -81,7 +86,7 @@ Rule: mandatory mechanical translation in the same or next sentence at first use
 | Term | Usage | Register |
 |---|---|---|
 | max pain | define once per brief; "magnet" allowed after definition | core |
-| magnet | "the magnet sits below spot"; never "target" | core |
+| magnet | "the magnet sits below spot" ("target" allowed for state-backed levels, see 8bis) | core |
 | gamma / long gamma / short gamma | "dealers are long gamma, dampening moves" | core |
 | gamma flip | "below 61,400 dealer hedging pushes with the move" | core |
 | GEX | define once: "dealer gamma exposure" | core |
@@ -132,6 +137,16 @@ The brief may state where the market leans, as an observed condition with explic
 ACCEPTED: "Sellers hold the edge below 65,450: rich funding, negative spot CVD, taker sell dominance."
 ACCEPTED: "Leaning short as a market state: the burden of proof is on buyers above 65,450."
 BAN: first person ("I lean short"), imperatives ("favor shorts"), forecasts ("should break down"), any target absent from state.json.
+
+## 8bis. Trade plan (conditional, state-backed)
+The brief ends on an explicit conditional plan. This is allowed BECAUSE it is conditional: every branch reads "if [trigger] then [next levels]", never a naked forecast. Every price must exist in state.json (provenance rules apply unchanged).
+| Term | Usage | Register |
+|---|---|---|
+| target / objective | a state-backed level in play if the trigger fires: "first target the 66,250 short cluster" | core |
+| stop / invalidation (of the plan) | where the branch is wrong: "invalidation: a 4h candle close back inside value" | core |
+| bullish trigger / bearish trigger | the if-clause: "bullish trigger: a 4h candle close above 66,500 with net spot buying of at least 1,000 BTC" | core |
+| trap | the crowded wrong-way setup, stated from data: "the trap is fading every push toward 66,000 while dealers stay long gamma" | core |
+| time decay (of the bias) | the read expires at a known catalyst: "this read expires after the FOMC decision" | core |
 
 ## 9. Global bans
 - BAN: percentile, decile, quartile (anywhere in body; audit table only)

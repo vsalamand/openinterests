@@ -100,18 +100,22 @@ def _fmt(v: float) -> str:
 
 
 def outcome_line(rec: dict) -> str:
-    """One deterministic sentence for the Telegram delivery."""
+    """One short deterministic sentence for the Telegram delivery.
+
+    'worked' = the break continued in its own direction; 'faded' = price came
+    back the other way after the break (a fakeout).
+    """
     up, dn = rec.get("up_trigger"), rec.get("down_trigger")
-    levels = " / ".join(_fmt(v) for v in (up, dn) if v is not None)
     if rec["outcome"] == "range":
-        return (f"Map check (prev brief): range held — no 4h candle close "
-                f"beyond {levels}.")
-    side = "up trigger" if rec["outcome"] == "up_break" else "down trigger"
-    trigger = up if rec["outcome"] == "up_break" else dn
-    sign = "+" if rec["follow_pct"] >= 0 else ""
-    return (f"Map check (prev brief): {side} {_fmt(trigger)} broke "
-            f"(4h candle close {_fmt(rec['break_close'])} at {rec['break_ts']}); "
-            f"{sign}{rec['follow_pct']}% since.")
+        levels = " / ".join(_fmt(v) for v in (up, dn) if v is not None)
+        return f"Previous call: range held — no 4h candle close beyond {levels}."
+    is_up = rec["outcome"] == "up_break"
+    trigger = up if is_up else dn
+    follow = rec["follow_pct"]
+    worked = (follow >= 0) if is_up else (follow <= 0)
+    verdict = "worked" if worked else "faded"
+    return (f"Previous call: {_fmt(trigger)} {'up' if is_up else 'down'} trigger "
+            f"broke and {verdict} ({follow:+.2f}% since).")
 
 
 def _load_run_ids(path: Path) -> set:

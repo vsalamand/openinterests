@@ -5,55 +5,102 @@ from openinterests.renderers.audit import render_coverage, render_full_data
 
 _ARROW = {"up": "↑", "down": "↓"}
 
-#: Ladder candidates: (path under `structure`, label). Order = dedupe priority —
-#: when two levels sit within _LADDER_DEDUPE_PCT of each other the earlier
-#: (more-watched) entry wins. Labels stay lexicon vocabulary, lowercase, no
-#: acronyms, so the ladder passes the output lint unchanged.
+#: Ladder candidates: (path from the STATE ROOT, label). Order = dedupe
+#: priority — when two levels sit within _LADDER_DEDUPE_PCT of each other the
+#: earlier (more-watched) entry wins. Labels stay lexicon vocabulary,
+#: lowercase, no acronyms, so the ladder passes the output lint unchanged.
+#: A list value (e.g. the anchored-vwap series) contributes its last non-None
+#: element.
 _LADDER_CANDIDATES = [
-    (("vp_week", "vah"), "weekly value-area high"),
-    (("vp_week", "poc"), "weekly point of control"),
-    (("vp_week", "val"), "weekly value-area low"),
-    (("pdh",), "prior day high"),
-    (("pdl",), "prior day low"),
-    (("vp_comp30", "vah"), "30-day value-area high"),
-    (("vp_comp30", "poc"), "30-day point of control"),
-    (("vp_comp30", "val"), "30-day value-area low"),
+    (("structure", "vp_week", "vah"), "weekly value-area high"),
+    (("structure", "vp_week", "poc"), "weekly point of control"),
+    (("structure", "vp_week", "val"), "weekly value-area low"),
+    (("structure", "pdh"), "prior day high"),
+    (("structure", "pdl"), "prior day low"),
+    (("orderbook", "top_bid_wall_price"), "bid wall"),
+    (("orderbook", "top_ask_wall_price"), "ask wall"),
+    (("options", "flip_display"), "gamma flip"),
+    (("series", "avwap", "from_swing_low"), "anchored vwap (swing low)"),
+    (("series", "avwap", "from_swing_high"), "anchored vwap (swing high)"),
+    (("structure", "vp_comp30", "vah"), "30-day value-area high"),
+    (("structure", "vp_comp30", "poc"), "30-day point of control"),
+    (("structure", "vp_comp30", "val"), "30-day value-area low"),
 ]
 _LADDER_DEDUPE_PCT = 0.15
-_LADDER_PER_SIDE = 3
+_LADDER_PER_SIDE = 4
+_TRIGGER_MATCH_PCT = 0.05
 
 
-def render_key_levels(state: dict | None) -> list[str]:
-    """The scannable price ladder that opens the brief: spot + nearby levels.
+def _resolve_level(state: dict, path: tuple) -> "float | None":
+    node = state
+    for key in path:
+        node = node.get(key) if isinstance(node, dict) else None
+    if isinstance(node, list):
+        node = next((x for x in reversed(node) if isinstance(x, (int, float))), None)
+    return float(node) if isinstance(node, (int, float)) else None
 
-    Built deterministically from the facts file, not the LLM read, so spot and
-    the map are always visible even when the narrative buries them. Returns []
-    when the state carries no spot (the brief then falls back to the validity
-    line's spot display).
+
+def render_key_levels(state: dict | None, read: "Read | None" = None) -> list[str]:
+    """The hierarchical price ladder that opens the brief.
+
+    Built deterministically from the facts file, not the LLM, so spot and the
+    map are always visible. Shape (per the reader feedback): Resistance block,
+    bold spot line, Support block; each level shows its %-distance once (the
+    parenthesized signed form is lint-exempt — it is computed from two state
+    prices, never invented); the day's read triggers are annotated in place
+    (`← up trigger` / `← down trigger`) or force-included when no named level
+    matches them. Returns [] when the state carries no spot.
     """
-    struct = (state or {}).get("structure") or {}
-    spot = struct.get("spot_usd")
+    spot = ((state or {}).get("structure") or {}).get("spot_usd")
     if not isinstance(spot, (int, float)) or not spot:
         return []
     picked: list = []
     for path, label in _LADDER_CANDIDATES:
-        node = struct
-        for key in path:
-            node = node.get(key) if isinstance(node, dict) else None
-        if not isinstance(node, (int, float)):
+        price = _resolve_level(state, path)
+        if price is None:
             continue
-        if any(abs(node - price) / spot * 100 < _LADDER_DEDUPE_PCT
-               for price, _ in picked):
+        if any(abs(price - p) / spot * 100 < _LADDER_DEDUPE_PCT
+               for p, _, _ in picked):
             continue
-        picked.append((node, label))
-    above = sorted((p for p in picked if p[0] > spot))[:_LADDER_PER_SIDE]
-    below = sorted((p for p in picked if p[0] <= spot), reverse=True)[:_LADDER_PER_SIDE]
+        picked.append((price, label, ""))
+
+    # Annotate the day's triggers in place, or add them as their own rows.
+    triggers = {}
+    for lv in (read.levels if read is not None else []):
+        triggers.setdefault(lv.direction, float(lv.trigger.value))
+    for direction, t_price in triggers.items():
+        note = " ← up trigger" if direction == "up" else " ← down trigger"
+        for i, (price, label, old_note) in enumerate(picked):
+            if abs(price - t_price) / spot * 100 < _TRIGGER_MATCH_PCT:
+                picked[i] = (price, label, old_note or note)
+                break
+        else:
+            picked.append((t_price, note.split(" ← ")[1], ""))
+
+    def side_rows(rows):
+        # Nearest N to spot, triggers always kept, displayed top-down.
+        rows = sorted(rows, key=lambda r: abs(r[0] - spot))
+        kept = rows[:_LADDER_PER_SIDE]
+        for row in rows[_LADDER_PER_SIDE:]:
+            if row[2] or row[1].endswith("trigger"):
+                kept[-1] = row
+        return sorted(kept, key=lambda r: -r[0])
+
+    above = side_rows([r for r in picked if r[0] > spot])
+    below = side_rows([r for r in picked if r[0] <= spot])
+
+    def fmt(price, label, note):
+        pct = (price - spot) / spot * 100
+        return f"{price:,.0f} · {label} ({pct:+.1f}%){note}"
+
     lines = ["### Key levels"]
-    for price, label in reversed(above):
-        lines.append(f"↑ {price:,.0f} · {label}")
+    if above:
+        lines.append("**Resistance**")
+        lines.extend(fmt(*r) for r in above)
     lines.append(f"**● {spot:,.0f} · spot**")
-    for price, label in below:
-        lines.append(f"↓ {price:,.0f} · {label}")
+    if below:
+        lines.append("**Support**")
+        lines.extend(fmt(*r) for r in below)
     lines.append("")
     return lines
 
@@ -77,7 +124,7 @@ FULL_DATA_SENTINEL = "<!-- FULL-DATA-TABLE -->"
 
 def render_long_form(read: Read, state: dict | None = None) -> str:
     m, v = read.meta, read.validity
-    ladder = render_key_levels(state)
+    ladder = render_key_levels(state, read)
     # The ladder already shows spot prominently; repeating the LLM's spot
     # display in the validity note would just re-bury it in italics. Keep the
     # spot display only as the no-state fallback.
@@ -96,7 +143,7 @@ def render_long_form(read: Read, state: dict | None = None) -> str:
         read.verdict.prose.replace("\n", "  \n"),
         "",
         # Levels promoted above the story — the 10-second scan.
-        "### The levels that matter",
+        "### Trade plan",
     ]
     for lv in read.levels:
         out.append(_level_line(lv))
