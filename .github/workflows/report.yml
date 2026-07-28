@@ -1,0 +1,21 @@
+name: report
+# Lecture seule : affiche les données de feedback du VPS (metrics, ratings,
+# levels_outcomes, cron.log) dans les logs du job. N'envoie rien sur Telegram.
+# Déclenché par un push touchant deploy/.report (canal Claude Code).
+on:
+  workflow_dispatch: {}
+  push:
+    paths: ["deploy/.report"]
+    branches-ignore: ["main"]
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - name: SSH to the VPS and dump feedback data
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh -o StrictHostKeyChecking=accept-new -i ~/.ssh/id_ed25519 \
+            "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
+            'cd ~/openinterests/data && for f in metrics.jsonl ratings.jsonl levels_outcomes.jsonl; do echo "=== $f ==="; tail -n 40 "$f" 2>/dev/null || echo "(absent)"; done; echo "=== cron.log (tail) ==="; tail -n 30 cron.log 2>/dev/null'

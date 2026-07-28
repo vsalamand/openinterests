@@ -37,4 +37,4 @@ Fixed visuals: structure-levels · perps-panel.
 
 </details>
 
-Lexicon v0.5 · state: `data/2026-07-16-1228Z-state.json` · AMT frame. *Descriptive, not investment advice.*
+Lexicon v0.6 · state: `data/2026-07-16-1228Z-state.json` · AMT frame. *Descriptive, not investment advice.*

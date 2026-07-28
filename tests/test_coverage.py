@@ -21,5 +21,5 @@ def test_rendered_covers_original_numbers_and_sections():
     missing = orig_keys - rend_keys
     assert not missing, f"numbers in original brief missing from render: {sorted(missing)}"
 
-    for section in ("The story", "The levels that matter"):
+    for section in ("The story", "Trade plan"):
         assert section in rendered

@@ -265,12 +265,18 @@ def test_full_brief_with_state_passes_lint():
     with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as f:
         f.write(md)
         tmp = f.name
-    state_path = FIX / "2026-07-16-1228Z-state.json"
+    # Lint against the SAME state the brief was rendered with (in production
+    # they are always the same object): the ladder now surfaces state prices
+    # (bid wall, gamma flip) that only exist in this test's richer STATE.
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
+        json.dump({**json.loads((FIX / "2026-07-16-1228Z-state.json").read_text(encoding="utf-8")), **STATE}, f)
+        state_tmp = f.name
     res = subprocess.run(
-        [sys.executable, str(LINT), tmp, "--state", str(state_path)],
+        [sys.executable, str(LINT), tmp, "--state", state_tmp],
         capture_output=True, text=True,
     )
     Path(tmp).unlink()
+    Path(state_tmp).unlink()
     assert res.returncode == 0, res.stdout + res.stderr
 
 

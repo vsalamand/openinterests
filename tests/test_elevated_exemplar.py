@@ -27,20 +27,25 @@ def _atom_multiset(read):
     return sorted(out)
 
 
-def test_elevated_preserves_atoms_and_passes_gates():
-    original = load_read(FIX / "2026-07-16-1228Z-read.json")
-    elevated = load_read(EXEMPLAR)
-    # was: assert _atom_multiset(elevated) == _atom_multiset(original), "atoms must be identical"
-    # elevation preserves every original atom; the exemplar may ALSO carry new cross-venue atoms
-    # (perps.funding_8h_pct_hl, perps.oi_btc_total) the v0.4 snapshot predates.
-    # Counter's rich comparisons (<=) require Python 3.10+; this repo targets >=3.9 (pyproject.toml),
-    # so the multiset-subset check is expressed via Counter subtraction (equivalent semantics: if
-    # `original - elevated` is empty, every original atom's count is covered by elevated).
-    assert not (Counter(_atom_multiset(original)) - Counter(_atom_multiset(elevated))), (
-        "elevation must preserve every original v0.4 atom (subset), new atoms allowed"
-    )
-    assert validate_read(elevated, STATE) == []
-    brief = render_long_form(elevated)
+def test_exemplar_carries_the_trade_plan_recipe_and_passes_gates():
+    # The atom-subset guard vs the v0.4 snapshot was retired with the
+    # 2026-07-28 trade-plan pivot: the exemplar is now a deliberate rewrite,
+    # not an elevation of the old read. What we guard instead is the SHAPE the
+    # copywriter imitates.
+    exemplar = load_read(EXEMPLAR)
+    # bias = conditional thesis (carries its own condition level)
+    assert any(ch.isdigit() for ch in exemplar.bias), "bias must name its condition level"
+    # levels = conditional branches: if-trigger, target, invalidation
+    for lv in exemplar.levels:
+        chain = lv.prose_chain
+        assert chain.startswith("If "), chain
+        assert "target" in chain.lower(), chain
+        assert "Invalidation:" in chain, chain
+    # story = the fixed metric walk, regime named first, one trap block at most
+    assert "regime" in exemplar.story[0].prose.lower()
+    assert sum(b.prose.lower().startswith("the trap") for b in exemplar.story) <= 1
+    assert validate_read(exemplar, STATE) == []
+    brief = render_long_form(exemplar)
     with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as f:
         f.write(brief); tmp = f.name
     res = subprocess.run([sys.executable, str(LINT), tmp, "--state",

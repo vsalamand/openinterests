@@ -74,6 +74,9 @@ NUM_SKIP = [
     r"\d+[\-‑]?(?:hour|day|week|month|minute)s?\b", r"\b\d+[hdwm]\b",
     r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2}",
     r"\b\d{1,2}[dD]\b", r"\bv\d[\d.]*\b", r"\b\d+x\b",
+    # Ladder distances: parenthesized signed %, computed by the renderer
+    # from two state prices (deterministic, never LLM-invented).
+    r"\([+\-−]\d+(?:\.\d+)?%\)",
 ]
 NUM_RE = re.compile(r"[±$+\-]?\d[\d,]*(?:\.\d+)?k?%?")
 

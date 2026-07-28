@@ -96,3 +96,20 @@ def test_get_updates_no_offset_omits_offset_param():
 
 def test_get_updates_missing_result_returns_empty():
     assert telegram.get_updates(TOKEN, getter=lambda url: {}) == []
+
+
+def test_chunks_balance_tags_across_split():
+    from openinterests.notify.telegram import _split_chunks
+    # An italic pair straddling the split boundary: each chunk must be valid.
+    long_para = "x" * 3990
+    text = long_para + "\n\n<i>caveat spanning far " + "y" * 100 + "</i>"
+    chunks = _split_chunks(text)
+    assert len(chunks) >= 2
+    for ch in chunks:
+        assert ch.count("<i>") == ch.count("</i>")
+        assert ch.count("<b>") == ch.count("</b>")
+
+
+def test_strip_html_removes_italics_too():
+    from openinterests.notify.telegram import _strip_html
+    assert _strip_html("<b>x</b> <i>y</i>") == "x y"

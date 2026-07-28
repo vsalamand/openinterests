@@ -274,7 +274,7 @@ def test_judge_failure_never_blocks_the_send(tmp_path):
     assert rows[0]["judge_accuracy"] is None and rows[0]["passed"] is None
 
 
-def test_map_check_line_rides_along_in_telegram(tmp_path):
+def test_previous_call_line_rides_along_in_telegram(tmp_path):
     # Yesterday's saved read gets scored against today's 4h closes and the
     # verdict line is appended to the Telegram message (before the footer).
     db = _load_daily_brief()
@@ -300,8 +300,8 @@ def test_map_check_line_rides_along_in_telegram(tmp_path):
     assert db.run(**kwargs) == 0
     assert len(sends) == 1
     text = sends[0][2]
-    assert "Map check (prev brief): up trigger 65,450 broke" in text
-    assert text.index("Map check") < text.index("Reply to rate")
+    assert "Previous call: 65,450 up trigger broke" in text
+    assert text.index("Previous call") < text.index("Reply to rate")
     rows = (tmp_path / "levels_outcomes.jsonl").read_text().splitlines()
     assert len(rows) == 1
     assert json.loads(rows[0])["outcome"] == "up_break"
