@@ -9,7 +9,8 @@ MIN_TRIGGER_DIST_PCT = 0.2
 
 
 def build_levels(structure: dict, options: "dict | None" = None,
-                 orderbook: "dict | None" = None) -> dict:
+                 orderbook: "dict | None" = None,
+                 profile: str = "tactical") -> dict:
     """Position-aware triggers: the FIRST real decision either side of spot.
 
     Inside the weekly value area the triggers are its edges (VAH up, VAL
@@ -27,13 +28,18 @@ def build_levels(structure: dict, options: "dict | None" = None,
     bull, bear = vah, val
 
     def shelves():
-        return [x for x in (
-            structure.get("pdh"), structure.get("pdl"),
-            comp.get("vah"), comp.get("poc"), comp.get("val"),
-            (orderbook or {}).get("top_bid_wall_price"),
-            (orderbook or {}).get("top_ask_wall_price"),
-            (options or {}).get("flip_usd"),
-        ) if isinstance(x, (int, float))]
+        # Swing triggers never sit on intraday furniture: no prior-day
+        # extremes, no order-book walls — only multi-day structure.
+        if profile == "swing":
+            candidates = (comp.get("vah"), comp.get("poc"), comp.get("val"),
+                          (options or {}).get("flip_usd"))
+        else:
+            candidates = (structure.get("pdh"), structure.get("pdl"),
+                          comp.get("vah"), comp.get("poc"), comp.get("val"),
+                          (orderbook or {}).get("top_bid_wall_price"),
+                          (orderbook or {}).get("top_ask_wall_price"),
+                          (options or {}).get("flip_usd"))
+        return [x for x in candidates if isinstance(x, (int, float))]
 
     if spot is not None and val is not None and spot < val:
         bull = val  # the first reclaim, not the far VAH

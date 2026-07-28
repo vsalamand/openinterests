@@ -156,6 +156,37 @@ WORD_RULES = (
 )
 
 
+SWING_OVERRIDE = (
+    "=== SWING MODE — THIS OVERRIDES THE RECIPE AND THE GOLD-STANDARD EXAMPLE ABOVE ===\n"
+    "You are producing the SWING BRIEF: a multi-day structural read for a swing trader, "
+    "not an intraday execution plan. These rules take precedence over anything above:\n"
+    "1. TIMEFRAME: every trigger, invalidation and guardrail is evaluated on the DAILY "
+    "candle close — never the 4-hour. Write 'a daily candle close above/below X'.\n"
+    "2. bias: starts with 'Swing bias:' — who controls on the multi-day horizon + the "
+    "level that keeps it true. validity.horizon covers the coming 2–5 sessions and names "
+    "the main event risk.\n"
+    "3. LEVELS THAT MATTER: weekly value area, 30-day composite, gamma flip, significant "
+    "anchored vwap. NEVER build the plan on intraday furniture: no session levels, no "
+    "prior day high/low, no order-book walls, no short-term liquidation clusters.\n"
+    "4. trade plan: first MEANINGFUL target at a swing distance (typically 3%+ when the "
+    "map offers it — state the honest distance if it does not); invalidation wide enough "
+    "to survive normal multi-day noise. If the plan is a tactical expression of the swing "
+    "bias rather than the bias itself, say so in one clause.\n"
+    "5. flow & structure: higher-timeframe only — acceptance vs the weekly value area, "
+    "the open-interest TREND with price, spot vs perp divergence if meaningful on the "
+    "daily, dealer-gamma context, and how the next big event is priced. NO intraday CVD "
+    "prints, NO taker ratios, NO venue funding micro-differences, NO session profile.\n"
+    "6. tone: calmer, wider, structural. 'accepted below the weekly value area', "
+    "'daily closes remaining below' — never 'morning dip', 'pinned', 'starts the plan' "
+    "(write 'shifts the swing bias').\n"
+    "7. bias_check: 1–2 blocks — what would flip the swing bias (this is core swing "
+    "value, keep it). meta.dominant_block and meta.promotion_check: empty strings.\n"
+    "8. story: 4–5 one-sentence blocks in the metric order, higher-timeframe lenses only.\n"
+    "Everything else stays: verdict one compact paragraph, the two levels with "
+    "first_target/invalidation atoms, ALL provenance and word rules."
+)
+
+
 LITE_OVERRIDE = (
     "=== LITE MODE — THIS OVERRIDES THE RECIPE AND THE GOLD-STANDARD EXAMPLE ABOVE ===\n"
     "You are producing a SHORT daily read, not the full brief. The example above and the "
@@ -192,11 +223,13 @@ def build_system_prompt(lexicon: str, rubric: str,
         + "\n\n...produces this read:\n" + exemplar_read_json,
         "\n\nWhen given a new facts file, produce a read of the same discipline and craft.",
     ]
-    # Lite override goes LAST — after the exemplar — so its instruction to drop
-    # bias_check/frame wins on recency and explicitly countermands the full
-    # example (placed before the exemplar, it was silently overridden by it).
+    # Profile override goes LAST — after the exemplar — so its instructions win
+    # on recency and explicitly countermand the full example (placed before the
+    # exemplar, they were silently overridden by it).
     if profile == "lite":
         parts.append("\n\n" + LITE_OVERRIDE)
+    elif profile == "swing":
+        parts.append("\n\n" + SWING_OVERRIDE)
     text = "".join(parts)
     return [{"type": "text", "text": text, "cache_control": {"type": "ephemeral"}}]
 

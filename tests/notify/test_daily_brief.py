@@ -111,8 +111,10 @@ def test_happy_path_sends_logs_metrics_and_ingests_rating(tmp_path):
     assert (tmp_path / "briefs" / "2026-07-22-BTC.md").exists()
 
 
-def test_daily_run_uses_lite_profile_and_low_effort(tmp_path):
-    from openinterests.prompt import LITE_OVERRIDE
+def test_daily_run_uses_swing_profile_and_low_effort(tmp_path):
+    # No prior swing read in briefs_dir -> even a non-swing weekday generates
+    # a full Swing Brief (the check-in has nothing to check against).
+    from openinterests.prompt import SWING_OVERRIDE
     db = _load_daily_brief()
     verdict = JudgeVerdict(accuracy=5, recipe=5, voice=4, notes="ok")
     client = _FakeClient([ReadModel(**GOLDEN), verdict])
@@ -120,8 +122,66 @@ def test_daily_run_uses_lite_profile_and_low_effort(tmp_path):
     assert rc == 0
     gen_call = client.messages.calls[0]  # first call is the generate call
     system_text = "".join(b["text"] for b in gen_call["system"])
-    assert LITE_OVERRIDE in system_text  # operate run is lite
+    assert SWING_OVERRIDE in system_text  # the operate run is the swing brief
     assert gen_call["output_config"] == {"effort": "low"}
+
+
+def _swing_read_dict(up=65450, dn=63700):
+    d = json.loads(json.dumps(GOLDEN))
+    d["meta"]["cadence"] = "swing-2x-week"
+    d["levels"][0]["trigger"]["value"] = up
+    d["levels"][1]["trigger"]["value"] = dn
+    return d
+
+
+def _candles_4h_full_day(day_start, close):
+    return [{"t": day_start + i * 14400, "o": close, "h": close, "l": close,
+             "c": close, "v": 1.0} for i in range(6)]
+
+
+def test_checkin_day_with_valid_swing_bias_sends_one_liner_no_llm(tmp_path):
+    db = _load_daily_brief()
+    briefs = tmp_path / "briefs"
+    briefs.mkdir(parents=True)
+    (briefs / "2026-07-20-BTC.read.json").write_text(
+        json.dumps(_swing_read_dict()), encoding="utf-8")
+    state = json.loads(Path(STATE_PATH).read_text(encoding="utf-8"))
+    # Jul 21 full UTC day of closes INSIDE the triggers -> bias intact.
+    state["series"] = {"candles_4h": _candles_4h_full_day(1784592000, 64500)}
+    st = tmp_path / "state.json"
+    st.write_text(json.dumps(state), encoding="utf-8")
+    client = _FakeClient([])  # any LLM call would IndexError
+    sends = []
+    kwargs = _run_kwargs(tmp_path, client, sends, [])  # NOW = Wednesday
+    kwargs["env"] = _env(OI_STATE_PATH=str(st))
+    kwargs["outcomes_path"] = tmp_path / "o.jsonl"
+    assert db.run(**kwargs) == 0
+    assert client.messages.calls == []
+    assert len(sends) == 1
+    assert "Swing check" in sends[0][2] and "Still valid" in sends[0][2]
+    assert "Next full brief: Thursday" in sends[0][2]
+
+
+def test_checkin_day_with_broken_trigger_generates_full_brief(tmp_path):
+    db = _load_daily_brief()
+    briefs = tmp_path / "briefs"
+    briefs.mkdir(parents=True)
+    (briefs / "2026-07-20-BTC.read.json").write_text(
+        json.dumps(_swing_read_dict()), encoding="utf-8")
+    state = json.loads(Path(STATE_PATH).read_text(encoding="utf-8"))
+    # Jul 21 daily close ABOVE the 65,450 up trigger -> bias broke.
+    state["series"] = {"candles_4h": _candles_4h_full_day(1784592000, 65600)}
+    st = tmp_path / "state.json"
+    st.write_text(json.dumps(state), encoding="utf-8")
+    verdict = JudgeVerdict(accuracy=5, recipe=5, voice=4, notes="ok")
+    client = _FakeClient([ReadModel(**GOLDEN), verdict])
+    sends = []
+    kwargs = _run_kwargs(tmp_path, client, sends, [])
+    kwargs["env"] = _env(OI_STATE_PATH=str(st))
+    kwargs["outcomes_path"] = tmp_path / "o.jsonl"
+    assert db.run(**kwargs) == 0
+    assert len(client.messages.calls) == 2  # full generation + judge
+    assert any("Rate 1-5" in s[2] for s in sends)
 
 
 def test_no_secret_token_in_captured_output(tmp_path, capsys):

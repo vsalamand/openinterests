@@ -24,6 +24,28 @@ from pathlib import Path
 
 TS_FMT = "%Y-%m-%dT%H:%MZ"
 _4H = 4 * 3600
+_1D = 24 * 3600
+
+
+def daily_closes_from_4h(candles_4h: list) -> list:
+    """Aggregate 4h candles into completed UTC daily candles (t=open, c=close).
+
+    A day counts only when its LAST 4h candle (opening 20:00 UTC) is present —
+    swing triggers are evaluated on the daily close, and a partial day has no
+    close yet.
+    """
+    days: dict = {}
+    for c in candles_4h:
+        day = int(c["t"] // _1D) * _1D
+        cur = days.setdefault(day, {"t": day, "c": None, "last_open": -1})
+        if c["t"] > cur["last_open"]:
+            cur["last_open"] = c["t"]
+            cur["c"] = float(c["c"])
+    out = []
+    for day, cur in sorted(days.items()):
+        if cur["last_open"] == day + 5 * _4H:  # 20:00 UTC candle seen -> complete day
+            out.append({"t": day, "c": cur["c"]})
+    return out
 
 
 def _parse_ts(ts: str) -> int:
@@ -50,11 +72,13 @@ def triggers_of(read_dict: dict) -> "dict | None":
     return {"up": up, "down": dn}
 
 
-def evaluate(read_dict: dict, candles_4h: list, until_ts: int) -> "dict | None":
-    """Score one read's triggers against the 4h closes printed after it.
+def evaluate(read_dict: dict, candles_4h: list, until_ts: int,
+             rule: str = "4h") -> "dict | None":
+    """Score one read's triggers against the closes printed after it.
 
-    Only fully-closed candles count (close time = t + 4h, within (snapshot,
-    until_ts]) — the same "candle close decides it" rule the brief states.
+    rule="4h": fully-closed 4h candles (tactical briefs). rule="daily": the
+    read's own timeframe for swing briefs — only completed UTC daily closes
+    count. Same principle either way: the candle close decides, a wick doesn't.
     Returns None when the read has no triggers or no candle has closed yet.
     """
     trig = triggers_of(read_dict)
@@ -62,8 +86,14 @@ def evaluate(read_dict: dict, candles_4h: list, until_ts: int) -> "dict | None":
     if not trig or not snap or not candles_4h:
         return None
     since = _parse_ts(snap)
-    closed = [c for c in candles_4h
-              if since < c["t"] + _4H <= until_ts]
+    if rule == "daily":
+        candles = daily_closes_from_4h(candles_4h)
+        span = _1D
+    else:
+        candles = candles_4h
+        span = _4H
+    closed = [c for c in candles
+              if since < c["t"] + span <= until_ts]
     if not closed:
         return None
 
@@ -72,10 +102,10 @@ def evaluate(read_dict: dict, candles_4h: list, until_ts: int) -> "dict | None":
     for c in closed:
         close = float(c["c"])
         if up is not None and close > up:
-            outcome, break_ts, break_close = "up_break", c["t"] + _4H, close
+            outcome, break_ts, break_close = "up_break", c["t"] + span, close
             break
         if dn is not None and close < dn:
-            outcome, break_ts, break_close = "down_break", c["t"] + _4H, close
+            outcome, break_ts, break_close = "down_break", c["t"] + span, close
             break
 
     last_close = float(closed[-1]["c"])
@@ -83,6 +113,7 @@ def evaluate(read_dict: dict, candles_4h: list, until_ts: int) -> "dict | None":
                   if break_close else None)
     return {
         "run_id": snap,
+        "rule": rule,
         "up_trigger": up,
         "down_trigger": dn,
         "outcome": outcome,
@@ -159,8 +190,12 @@ def track(briefs_dir, today_date: str, state: dict, now_ts: int,
     prior = latest_prior_read(Path(briefs_dir), today_date)
     if prior is None:
         return None
+    cadence = ((prior.get("meta") or {}).get("cadence")) or ""
+    rule = "daily" if "swing" in cadence else "4h"
     candles = ((state.get("series") or {}).get("candles_4h")) or []
-    rec = evaluate(prior, candles, now_ts)
+    rec = evaluate(prior, candles, now_ts, rule=rule)
+    if rec is not None:
+        rec["profile"] = "swing" if "swing" in cadence else "tactical"
     if rec is None:
         return None
     if rec["run_id"] in _load_run_ids(outcomes_path):

@@ -36,7 +36,7 @@ def _read_etf_manual():
     return json.loads(_ETF_MANUAL.read_text(encoding="utf-8"))
 
 
-def assemble_state(*, now_ts: int, getter=get_json, poster=post_json, sleeper=None) -> dict:
+def assemble_state(*, now_ts: int, getter=get_json, poster=post_json, sleeper=None, trigger_profile="tactical") -> dict:
     _sleep = sleeper if sleeper is not None else time.sleep
     gaps: list = []
     state: dict = {"ts": _iso(now_ts)}
@@ -159,7 +159,8 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json, sleeper=No
     # Triggers are position-aware (nearest shelf can be a wall or the gamma
     # flip), so build them AFTER options + orderbook exist.
     if "structure" in state:
-        lv = build_levels(state["structure"], state.get("options"), state.get("orderbook"))
+        lv = build_levels(state["structure"], state.get("options"), state.get("orderbook"),
+                          profile=trigger_profile)
         state["levels"] = lv
         state["derived"] = build_derived(state["structure"], lv)
 
