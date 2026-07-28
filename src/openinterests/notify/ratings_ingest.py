@@ -5,7 +5,7 @@ import re
 from openinterests.notify import telegram
 
 _HELD = re.compile(r"^held(?:\s+up)?\s+([1-5])\b", re.IGNORECASE)
-_RATE = re.compile(r"^([1-5])\b\s*(.*)$", re.DOTALL)
+_RATE = re.compile(r"^([1-5](?:\.5)?)\b\s*(.*)$", re.DOTALL)
 # Legacy "A B [note]" format: a second lone 1-5 at the start of the note is
 # the old trust score — drop it so old-habit replies still parse cleanly.
 _LEGACY_TRUST = re.compile(r"^[1-5]\b\s*")
@@ -31,7 +31,8 @@ def parse_rating(text) -> "dict | None":
     m = _RATE.match(s)
     if m:
         note = _LEGACY_TRUST.sub("", m.group(2).strip()).strip()
-        return {"rating": int(m.group(1)), "note": note or None}
+        return {"rating": float(m.group(1)) if "." in m.group(1)
+                else int(m.group(1)), "note": note or None}
 
     return None
 

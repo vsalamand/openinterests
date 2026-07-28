@@ -108,3 +108,8 @@ def test_ingest_skips_junk_replies():
     assert len(records) == 1
     assert records[0]["ts"] == "2026-07-22T06:30Z"  # fallback ts when no date
     assert new_offset == 6
+
+
+def test_parse_half_scores():
+    assert parse_rating("3.5 getting close") == {"rating": 3.5, "note": "getting close"}
+    assert parse_rating("4.5") == {"rating": 4.5, "note": None}
