@@ -52,9 +52,20 @@ _LITE_NOTE = (
 )
 
 
+_SWING_NOTE = (
+    "\n\nNOTE — the CANDIDATE is a SWING brief: triggers and invalidation on the DAILY "
+    "candle close, weekly/30-day structure only (no session levels, no order-book walls, "
+    "no intraday flow prints), bias prefixed 'Swing bias:', story of 4–5 one-sentence "
+    "higher-timeframe blocks, 1–2 bias_check blocks, empty frame fields. Judge 'recipe' "
+    "against THAT shape and do NOT penalize the absence of intraday detail — its removal "
+    "is the point."
+)
+
+
 def judge_read(candidate: Read, candidate_state: dict, golden: Read, *,
                client, model: str = "claude-opus-4-8", profile: str = "full") -> JudgeVerdict:
-    system_text = _JUDGE_SYSTEM + (_LITE_NOTE if profile == "lite" else "")
+    system_text = _JUDGE_SYSTEM + (_LITE_NOTE if profile == "lite"
+                                   else _SWING_NOTE if profile == "swing" else "")
     user = (
         "CANDIDATE facts file:\n" + json.dumps(candidate_state, ensure_ascii=False)
         + "\n\nCANDIDATE read:\n" + json.dumps(read_to_dict(candidate), ensure_ascii=False)

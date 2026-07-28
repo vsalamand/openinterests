@@ -22,6 +22,7 @@ LEXICON_PATH = REPO / "docs" / "LEXICON.md"
 RUBRIC_PATH = REPO / "docs" / "voice-rubric.md"
 EXEMPLAR_STATE_PATH = REPO / "tests" / "fixtures" / "2026-07-16-1228Z-state.json"
 EXEMPLAR_READ_PATH = REPO / "exemplars" / "BTC-auction-2026-07-16-1228Z.read.json"
+SWING_EXEMPLAR_READ_PATH = REPO / "exemplars" / "BTC-swing-2026-07-16-1228Z.read.json"
 
 
 @dataclass
@@ -95,7 +96,8 @@ def build_prompts_for(state: dict, state_path: str, *, asset: str = "BTC",
     lexicon = LEXICON_PATH.read_text(encoding="utf-8")
     rubric = RUBRIC_PATH.read_text(encoding="utf-8")
     exemplar_state = EXEMPLAR_STATE_PATH.read_text(encoding="utf-8")
-    exemplar_read = EXEMPLAR_READ_PATH.read_text(encoding="utf-8")
+    read_path = SWING_EXEMPLAR_READ_PATH if profile == "swing" else EXEMPLAR_READ_PATH
+    exemplar_read = read_path.read_text(encoding="utf-8")
     system_blocks = build_system_prompt(lexicon, rubric, exemplar_state, exemplar_read,
                                          profile=profile)
     view = copywriter_view(state)

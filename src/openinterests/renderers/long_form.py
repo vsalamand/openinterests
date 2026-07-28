@@ -40,7 +40,12 @@ def _resolve_level(state: dict, path: tuple) -> "float | None":
     return float(node) if isinstance(node, (int, float)) else None
 
 
-def render_key_levels(state: dict | None, read: "Read | None" = None) -> list[str]:
+#: Intraday furniture excluded from the swing ladder.
+_INTRADAY_LABELS = {"prior day high", "prior day low", "bid wall", "ask wall"}
+
+
+def render_key_levels(state: dict | None, read: "Read | None" = None,
+                      profile: str = "tactical") -> list[str]:
     """The hierarchical price ladder that opens the brief.
 
     Built deterministically from the facts file, not the LLM, so spot and the
@@ -56,6 +61,8 @@ def render_key_levels(state: dict | None, read: "Read | None" = None) -> list[st
         return []
     picked: list = []
     for path, label in _LADDER_CANDIDATES:
+        if profile == "swing" and label in _INTRADAY_LABELS:
+            continue
         price = _resolve_level(state, path)
         if price is None:
             continue
@@ -152,7 +159,8 @@ FULL_DATA_SENTINEL = "<!-- FULL-DATA-TABLE -->"
 
 def render_long_form(read: Read, state: dict | None = None) -> str:
     m, v = read.meta, read.validity
-    ladder = render_key_levels(state, read)
+    profile = "swing" if "swing" in (m.cadence or "") else "tactical"
+    ladder = render_key_levels(state, read, profile)
     # The ladder already shows spot prominently; repeating the LLM's spot
     # display in the validity note would just re-bury it in italics. Keep the
     # spot display only as the no-state fallback.
@@ -161,8 +169,12 @@ def render_long_form(read: Read, state: dict | None = None) -> str:
     # Mockup order (reader's target look): title → Bias line → validity →
     # Spot → Key levels → verdict (the "so what" after the map) → Trade plan.
     # The top block stays flush — no blank lines — so it fits one phone screen.
-    out = [f"# Edge Brief · {m.datetime_display}",
-           f"## Bias: {read.bias}",
+    title = "Swing Brief" if profile == "swing" else "Edge Brief"
+    # The swing bias already carries its own "Swing bias:" label.
+    bias_line = (read.bias if read.bias.lower().startswith(("bias:", "swing bias:"))
+                 else f"Bias: {read.bias}")
+    out = [f"# {title} · {m.datetime_display}",
+           f"## {bias_line}",
            validity,
            ""]
     out += ladder if ladder else []

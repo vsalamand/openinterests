@@ -45,11 +45,16 @@ RATINGS_PATH = DATA / "ratings.jsonl"
 METRICS_PATH = DATA / "metrics.jsonl"
 OUTCOMES_PATH = DATA / "levels_outcomes.jsonl"
 EXEMPLAR_READ = REPO / "exemplars" / "BTC-auction-2026-07-16-1228Z.read.json"
+SWING_EXEMPLAR_READ = REPO / "exemplars" / "BTC-swing-2026-07-16-1228Z.read.json"
 
 GEN_MODEL = "claude-opus-4-8"
 JUDGE_MODEL = "claude-sonnet-5"  # cost trim: scoring doesn't need Opus
-GEN_PROFILE = "lite"  # the operate run is the cost-cut lite brief
-GEN_EFFORT = "low"    # lite's cheaper thinking
+GEN_EFFORT = "low"
+#: The reader is a swing trader (product decision, 2026-07-28): full Swing
+#: Brief on these UTC weekdays, deterministic $0 "bias still valid" check-in
+#: on the others — unless the standing swing triggers broke on a daily candle
+#: close, in which case a fresh full brief is generated immediately.
+SWING_DAYS = (0, 3)  # Monday, Thursday
 
 FOOTER = "\n\n—\nRate 1-5 [note]"
 
@@ -77,6 +82,45 @@ def _iso(now_ts: int) -> str:
 def _blocks_present(state: dict) -> list:
     return [k for k in state if not k.startswith("_") and k != "ts"]
 
+
+
+
+def _next_swing_day_name(weekday: int) -> str:
+    names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+    for off in range(1, 8):
+        if (weekday + off) % 7 in SWING_DAYS:
+            return names[(weekday + off) % 7]
+    return "Monday"
+
+
+def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int) -> "str | None":
+    """$0 check-in for non-swing days: one line if the standing swing bias holds.
+
+    Returns the Telegram text when the latest prior brief is a swing brief and
+    no daily candle close broke its triggers; None otherwise (no swing brief
+    yet, or a trigger broke -> the caller generates a fresh full brief).
+    """
+    prior = levels_tracker.latest_prior_read(briefs_dir, date)
+    if prior is None or "swing" not in ((prior.get("meta") or {}).get("cadence") or ""):
+        return None
+    trig = levels_tracker.triggers_of(prior)
+    if not trig:
+        return None
+    candles = ((state.get("series") or {}).get("candles_4h")) or []
+    rec = levels_tracker.evaluate(prior, candles, now_ts, rule="daily")
+    if rec is not None and rec.get("outcome") != "range":
+        print(f"swing check-in: trigger broke ({rec['outcome']}) -> fresh full brief")
+        return None
+    spot = ((state.get("structure") or {}).get("spot_usd"))
+    weekday = datetime.fromtimestamp(now_ts, timezone.utc).weekday()
+    lines = [f"Swing check · {prior.get('bias', 'bias unchanged')}"]
+    up, dn = trig.get("up"), trig.get("down")
+    bounds = " / ".join(f"{v:,.0f}" for v in (up, dn) if v is not None)
+    lines.append(f"Still valid: no daily candle close beyond {bounds} since the last Swing Brief.")
+    if isinstance(spot, (int, float)):
+        lines.append(f"Spot {spot:,.0f}.")
+    lines.append(f"Next full brief: {_next_swing_day_name(weekday)}.")
+    return "\n".join(lines)
 
 
 def _maybe_send_weekly(token, chat_id, telegram_send, now_ts, *,
@@ -151,6 +195,10 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
     # OI_FORCE_FRESH=1 bypasses both caches.
     tracked = CostTracker(client)
     force_fresh = env.get("OI_FORCE_FRESH") == "1"
+    weekday = datetime.fromtimestamp(now_ts, timezone.utc).weekday()
+    gen_profile = env.get("OI_PROFILE") or "swing"
+    checkin_day = (env.get("OI_PROFILE") is None and not force_fresh
+                   and weekday not in SWING_DAYS)
     out_path = briefs_dir / f"{date}-BTC.md"
     read_cache_path = out_path.with_suffix(".read.json")
     state_cache_path = out_path.with_suffix(".state.json")
@@ -174,7 +222,8 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
                     except ValueError:
                         state = None
         if state is None:
-            state = assemble_state(now_ts=now_ts, getter=getter, poster=poster, sleeper=sleeper)
+            state = assemble_state(now_ts=now_ts, getter=getter, poster=poster, sleeper=sleeper,
+                                   trigger_profile="swing" if gen_profile == "swing" else "tactical")
             tmp_state_path.parent.mkdir(parents=True, exist_ok=True)
             tmp_state_path.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
             state_path = str(tmp_state_path)
@@ -223,6 +272,30 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
     except Exception as e:  # noqa: BLE001 — tracking must never block delivery
         print(f"level tracking failed ({type(e).__name__}); continuing")
 
+    # Non-swing weekday: deterministic $0 check-in — one line if the standing
+    # swing bias holds; falls through to a fresh full brief when there is no
+    # swing brief yet or a daily candle close broke a trigger.
+    if checkin_day:
+        note = _swing_checkin(briefs_dir, date, state, now_ts)
+        if note is not None:
+            sent_ok = False
+            try:
+                telegram_send(token, chat_id, note)
+                sent_ok = True
+            except Exception as e:  # noqa: BLE001
+                print(f"telegram send failed ({type(e).__name__})")
+            append_metrics({
+                "ts": ts, "date": date, "asset": "BTC", "run_id": f"{date}-checkin",
+                "judge_accuracy": None, "judge_recipe": None, "judge_voice": None,
+                "passed": True, "lint_pass": True, "cost_usd": 0.0, "attempts": 0,
+                "blocks_present": present, "gaps": len(gap_list), "checkin": True,
+            }, path=metrics_path)
+            print(f"run: swing check-in sent={sent_ok} cost=$0.0000")
+            _maybe_send_weekly(token, chat_id, telegram_send, now_ts,
+                               metrics_path=metrics_path, ratings_path=ratings_path,
+                               outcomes_path=outcomes_path, env=env)
+            return 0
+
     # Read cache: today's read already exists (it passed the gate when it was
     # generated) — re-render it with the current code and re-send. $0 LLM spend:
     # no generation, no judge. This is the loop that makes format iteration
@@ -258,14 +331,15 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
                                outcomes_path=outcomes_path, env=env)
             return 0
 
+    cadence = "swing-2x-week" if gen_profile == "swing" else "daily-pre-asia"
     system_blocks, user_text = build_prompts_for(
-        state, state_path, asset="BTC", profile=GEN_PROFILE)
+        state, state_path, asset="BTC", cadence=cadence, profile=gen_profile)
 
     def _generate():
         g0 = len(tracked.usages)
         res = generate_read(
             state, state_path, client=tracked, system_blocks=system_blocks,
-            user_text=user_text, model=GEN_MODEL, effort=GEN_EFFORT, profile=GEN_PROFILE,
+            user_text=user_text, model=GEN_MODEL, effort=GEN_EFFORT, profile=gen_profile,
         )
         return res, _cost(tracked.usages[g0:], model=GEN_MODEL)
 
@@ -309,11 +383,11 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
     # 4. Judge with Sonnet for the quality score. The judge is a scorer, not a
     # gate: any failure here (truncated JSON, API hiccup) must NEVER block the
     # delivery — the read already passed the real gate (validate + lint).
-    gold = load_read(EXEMPLAR_READ)
+    gold = load_read(SWING_EXEMPLAR_READ if gen_profile == "swing" else EXEMPLAR_READ)
     j0 = len(tracked.usages)
     try:
         verdict = judge_read(read, state, gold, client=tracked, model=JUDGE_MODEL,
-                             profile=GEN_PROFILE)
+                             profile=gen_profile)
         acc, rec, voi = verdict.accuracy, verdict.recipe, verdict.voice
         notes = verdict.notes
         passed = verdict_passed(verdict)
