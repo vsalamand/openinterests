@@ -17,11 +17,12 @@ def test_renders_required_sections_and_content():
     assert "<summary>Under the hood — full data</summary>" in md
     # verdict is the airy TL;DR (plain lines, no bold blob)
     assert "The auction spent the morning balancing" in md
-    # level head line, verbatim shape
-    assert "**↑ 65,450 · 2.0% away ($64,146 vs $65,450).**" in md
-    assert "**↓ 63,700 · 0.7% away ($64,146 vs $63,700).**" in md
-    # what-changed line carries the change_note
-    assert "**What changed:** Open interest trimmed 3.1% in 24h" in md
+    # trade-plan branch heads, verbatim shape
+    assert "**↑ Bullish path · 65,450 (+2.0%)**" in md
+    assert "**↓ Bearish path · 63,700 (-0.7%)**" in md
+    # change_note lives in the appendix now, not the narrative
+    assert "**What changed.** Open interest trimmed 3.1% in 24h" in md
+    assert md.index("<!-- FULL-DATA-TABLE -->") < md.index("**What changed.**")
     # footer carries lexicon version + state path (lint requirement)
     assert "Lexicon v0.6" in md
     assert "data/2026-07-16-1228Z-state.json" in md

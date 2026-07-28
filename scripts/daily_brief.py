@@ -51,9 +51,8 @@ GEN_PROFILE = "lite"  # the operate run is the cost-cut lite brief
 GEN_EFFORT = "low"    # lite's cheaper thinking
 
 FOOTER = (
-    "\n\n—\nReply to rate: <1-5> [note] · "
-    'e.g. "4 story too long"\n'
-    "Did yesterday's read hold up? reply: held N"
+    "\n\n—\nRate this brief: <1-5> [note] · "
+    "Yesterday's read: reply \"held <1-5>\""
 )
 
 

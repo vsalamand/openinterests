@@ -101,17 +101,30 @@ def render_key_levels(state: dict | None, read: "Read | None" = None) -> list[st
     if below:
         lines.append("**Support**")
         lines.extend(fmt(*r) for r in below)
+    # One plain-English line for the densest concept on the map (reader ask).
+    if any(label == "gamma flip" for _, label, _ in above + below):
+        lines.append("*gamma flip ≈ where dealer hedging turns from dampening "
+                     "moves to amplifying them*")
     lines.append("")
     return lines
 
 
+_PATH = {"up": "Bullish path", "down": "Bearish path"}
+
+
 def _level_line(lv: Level) -> str:
+    """One trade-plan branch: labeled head + the chain's own line breaks.
+
+    The head shows the trigger and its signed distance once (the parenthesized
+    form is lint-exempt); the old '$spot vs $trigger' repetition is gone —
+    spot already leads the ladder.
+    """
     arrow = _ARROW.get(lv.direction, "•")
-    head = (
-        f"**{arrow} {lv.trigger.display} · {lv.distance_pct.display}% away "
-        f"(${lv.spot_ref.display} vs ${lv.trigger.display}).**"
-    )
-    return f"{head} {lv.prose_chain} *{lv.guardrail}*"
+    sign = "+" if lv.direction == "up" else "-"
+    head = (f"**{arrow} {_PATH.get(lv.direction, lv.direction)} · "
+            f"{lv.trigger.display} ({sign}{lv.distance_pct.display}%)**")
+    chain = lv.prose_chain.replace("\n", "  \n")
+    return f"{head}  \n{chain}  \n*{lv.guardrail}*"
 
 
 #: Sentinel marking the narrative/appendix boundary. The output lint
@@ -148,8 +161,6 @@ def render_long_form(read: Read, state: dict | None = None) -> str:
     for lv in read.levels:
         out.append(_level_line(lv))
         out.append("")
-    out.append(f"**What changed:** {m.change_note}")
-    out.append("")
     # Story stays VISIBLE; each block is its own well-spaced paragraph.
     out.append("### The story")
     for block in read.story:
@@ -174,6 +185,11 @@ def render_long_form(read: Read, state: dict | None = None) -> str:
     out.append("<details>")
     out.append("<summary>Under the hood — full data</summary>")
     out.append("")
+    # change_note lives here now: in the narrative it only restated the bias
+    # (reader feedback); it stays recorded for the judge and the metrics.
+    if m.change_note.strip():
+        out.append(f"**What changed.** {m.change_note}")
+        out.append("")
     if state is not None:
         out.append(render_coverage(state))
         out.append("")

@@ -121,11 +121,6 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json, sleeper=No
         cb = safe("coinbase", lambda: coinbase.fetch_candles(getter=getter))
         state["spot"] = build_spot(sp, spot, coinbase_candles_24h=cb)
 
-    if "structure" in state:
-        lv = build_levels(state["structure"])
-        state["levels"] = lv
-        state["derived"] = build_derived(state["structure"], lv)
-
     if "perps" in state or "spot" in state:
         state["referentiels"] = build_referentiels(state.get("perps", {}), state.get("spot", {}))
 
@@ -160,6 +155,13 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json, sleeper=No
         ob = safe("orderbook_compute", lambda: build_orderbook_walls(depth))
         if ob:
             state["orderbook"] = ob
+
+    # Triggers are position-aware (nearest shelf can be a wall or the gamma
+    # flip), so build them AFTER options + orderbook exist.
+    if "structure" in state:
+        lv = build_levels(state["structure"], state.get("options"), state.get("orderbook"))
+        state["levels"] = lv
+        state["derived"] = build_derived(state["structure"], lv)
 
     # ETF net flow: manual override is primary, best-effort auto is fallback,
     # honest `unavailable` when neither is present. Always set (never crashes).
