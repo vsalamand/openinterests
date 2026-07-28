@@ -283,10 +283,12 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
         verdict = judge_read(read, state, gold, client=tracked, model=JUDGE_MODEL,
                              profile=GEN_PROFILE)
         acc, rec, voi = verdict.accuracy, verdict.recipe, verdict.voice
+        notes = verdict.notes
         passed = verdict_passed(verdict)
     except Exception as e:  # noqa: BLE001 — judge failure: send anyway, score as unknown
         print(f"judge failed ({type(e).__name__}); sending anyway")
         acc = rec = voi = None
+        notes = None
         passed = None
     total_cost += _cost(tracked.usages[j0:], model=JUDGE_MODEL)
 
@@ -302,7 +304,7 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
     append_metrics({
         "ts": ts, "date": date, "asset": "BTC", "run_id": run_id,
         "judge_accuracy": acc, "judge_recipe": rec,
-        "judge_voice": voi, "passed": passed, "lint_pass": True,
+        "judge_voice": voi, "judge_notes": notes, "passed": passed, "lint_pass": True,
         "cost_usd": round(total_cost, 4), "attempts": result.attempts,
         "blocks_present": blocks, "gaps": gaps,
     }, path=metrics_path)
