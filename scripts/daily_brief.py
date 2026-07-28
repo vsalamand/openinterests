@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from openinterests import rating
 from openinterests import levels_tracker
+from openinterests import weekly_report
 from openinterests.metrics import append_metrics, last_run_ids
 from openinterests.cost import CostTracker, cost as _cost
 from openinterests.data.assemble import assemble_state
@@ -75,6 +76,34 @@ def _iso(now_ts: int) -> str:
 
 def _blocks_present(state: dict) -> list:
     return [k for k in state if not k.startswith("_") and k != "ts"]
+
+
+
+def _maybe_send_weekly(token, chat_id, telegram_send, now_ts, *,
+                       metrics_path, ratings_path, outcomes_path, env) -> None:
+    """Friday only (or OI_FORCE_WEEKLY=1): send the deterministic weekly report
+    as a second Telegram message. Marker file dedupes same-day re-runs.
+    Never blocks the daily run."""
+    dt = datetime.fromtimestamp(now_ts, timezone.utc)
+    if dt.weekday() != 4 and env.get("OI_FORCE_WEEKLY") != "1":
+        return
+    marker = Path(outcomes_path).parent / "last_weekly_report.txt"
+    today = dt.strftime("%Y-%m-%d")
+    try:
+        if marker.exists() and marker.read_text(encoding="utf-8").strip() == today:
+            return
+    except OSError:
+        pass
+    try:
+        text = weekly_report.build_report(
+            metrics_path=metrics_path, ratings_path=ratings_path,
+            outcomes_path=outcomes_path, now_ts=now_ts)
+        telegram_send(token, chat_id, text)
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text(today, encoding="utf-8")
+        print("weekly report sent")
+    except Exception as e:  # noqa: BLE001 — the report must never block the brief
+        print(f"weekly report failed ({type(e).__name__}); continuing")
 
 
 def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
@@ -224,6 +253,9 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
             }, path=metrics_path)
             print(f"run: cached read reused, sent={sent_ok} cost=$0.0000 "
                   f"wrote {out_path.name}")
+            _maybe_send_weekly(token, chat_id, telegram_send, now_ts,
+                               metrics_path=metrics_path, ratings_path=ratings_path,
+                               outcomes_path=outcomes_path, env=env)
             return 0
 
     system_blocks, user_text = build_prompts_for(
@@ -314,6 +346,9 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
         f"run: sent={sent_ok} judge acc={acc} recipe={rec} voice={voi} {outcome}  "
         f"cost=${total_cost:.4f}  wrote {out_path.name}"
     )
+    _maybe_send_weekly(token, chat_id, telegram_send, now_ts,
+                       metrics_path=metrics_path, ratings_path=ratings_path,
+                       outcomes_path=outcomes_path, env=env)
     return 0
 
 

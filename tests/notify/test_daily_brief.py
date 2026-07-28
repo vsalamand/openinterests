@@ -304,3 +304,38 @@ def test_previous_call_line_rides_along_in_telegram(tmp_path):
     rows = (tmp_path / "levels_outcomes.jsonl").read_text().splitlines()
     assert len(rows) == 1
     assert json.loads(rows[0])["outcome"] == "up_break"
+
+
+FRIDAY = 1785479400  # 2026-07-31 06:30 UTC (a Friday)
+
+
+def test_friday_sends_the_weekly_report_once(tmp_path):
+    db = _load_daily_brief()
+    verdict = JudgeVerdict(accuracy=5, recipe=5, voice=4, notes="ok")
+    client = _FakeClient([ReadModel(**GOLDEN), verdict])
+    sends = []
+    kwargs = _run_kwargs(tmp_path, client, sends, [])
+    kwargs["now_ts"] = FRIDAY
+    kwargs["outcomes_path"] = tmp_path / "levels_outcomes.jsonl"
+    assert db.run(**kwargs) == 0
+    assert len(sends) == 2                       # brief + weekly report
+    assert "Weekly report ·" in sends[1][2]
+    # same-day re-run (cache): brief resent, weekly deduped by the marker
+    client2 = _FakeClient([])
+    kwargs2 = _run_kwargs(tmp_path, client2, sends, [])
+    kwargs2["now_ts"] = FRIDAY
+    kwargs2["outcomes_path"] = tmp_path / "levels_outcomes.jsonl"
+    assert db.run(**kwargs2) == 0
+    assert len(sends) == 3                       # only the cached brief
+    assert "Weekly report" not in sends[2][2]
+
+
+def test_non_friday_sends_no_weekly_report(tmp_path):
+    db = _load_daily_brief()
+    verdict = JudgeVerdict(accuracy=5, recipe=5, voice=4, notes="ok")
+    client = _FakeClient([ReadModel(**GOLDEN), verdict])
+    sends = []
+    kwargs = _run_kwargs(tmp_path, client, sends, [])  # NOW = a Wednesday
+    kwargs["outcomes_path"] = tmp_path / "levels_outcomes.jsonl"
+    assert db.run(**kwargs) == 0
+    assert len(sends) == 1
