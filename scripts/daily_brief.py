@@ -127,7 +127,8 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int) -> "str | No
 
 
 def _maybe_send_weekly(token, chat_id, telegram_send, now_ts, *,
-                       metrics_path, ratings_path, outcomes_path, env) -> None:
+                       metrics_path, ratings_path, outcomes_path,
+                       cards_path, env) -> None:
     """Friday only (or OI_FORCE_WEEKLY=1): send the deterministic weekly report
     as a second Telegram message. Marker file dedupes same-day re-runs.
     Never blocks the daily run."""
@@ -144,7 +145,7 @@ def _maybe_send_weekly(token, chat_id, telegram_send, now_ts, *,
     try:
         text = weekly_report.build_report(
             metrics_path=metrics_path, ratings_path=ratings_path,
-            outcomes_path=outcomes_path, now_ts=now_ts)
+            outcomes_path=outcomes_path, cards_path=cards_path, now_ts=now_ts)
         telegram_send(token, chat_id, text)
         marker.parent.mkdir(parents=True, exist_ok=True)
         marker.write_text(today, encoding="utf-8")
@@ -305,7 +306,8 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
             print(f"run: swing check-in sent={sent_ok} cost=$0.0000")
             _maybe_send_weekly(token, chat_id, telegram_send, now_ts,
                                metrics_path=metrics_path, ratings_path=ratings_path,
-                               outcomes_path=outcomes_path, env=env)
+                               outcomes_path=outcomes_path, cards_path=cards_path,
+                               env=env)
             return 0
 
     # Read cache: today's read already exists (it passed the gate when it was
@@ -340,7 +342,8 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
                   f"wrote {out_path.name}")
             _maybe_send_weekly(token, chat_id, telegram_send, now_ts,
                                metrics_path=metrics_path, ratings_path=ratings_path,
-                               outcomes_path=outcomes_path, env=env)
+                               outcomes_path=outcomes_path, cards_path=cards_path,
+                               env=env)
             return 0
 
     cadence = "swing-2x-week" if gen_profile == "swing" else "daily-pre-asia"
@@ -446,7 +449,7 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
     )
     _maybe_send_weekly(token, chat_id, telegram_send, now_ts,
                        metrics_path=metrics_path, ratings_path=ratings_path,
-                       outcomes_path=outcomes_path, env=env)
+                       outcomes_path=outcomes_path, cards_path=cards_path, env=env)
     return 0
 
 
