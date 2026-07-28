@@ -11,8 +11,8 @@ def test_renders_required_sections_and_content():
     read = load_read(FIX / "2026-07-16-1228Z-read.json")
     md = render_long_form(read)
     assert md.startswith("# Edge Brief · Jul 16, 2026, 12:28 UTC (8:28am ET)")
-    assert "## Balance into the print, map unchanged" in md
-    assert "### The story" in md
+    assert "## Bias: Balance into the print, map unchanged" in md
+    assert "### Flow & structure" in md
     assert "### Trade plan" in md
     assert "<summary>Under the hood — full data</summary>" in md
     # verdict is the airy TL;DR (plain lines, no bold blob)
@@ -37,14 +37,14 @@ def test_render_is_deterministic():
 def test_levels_render_before_the_story():
     read = load_read(FIX / "2026-07-16-1228Z-read.json")
     md = render_long_form(read)
-    assert md.index("### Trade plan") < md.index("### The story")
+    assert md.index("### Trade plan") < md.index("### Flow & structure")
 
 
 def test_story_is_visible_not_collapsed():
     read = load_read(FIX / "2026-07-16-1228Z-read.json")
     md = render_long_form(read)
     # The story heading is a plain visible heading, not inside a <details>
-    story_i = md.index("### The story")
+    story_i = md.index("### Flow & structure")
     # No <details> opens before the story section
     assert "<details>" not in md[:story_i]
 
@@ -58,7 +58,7 @@ def test_bias_check_and_data_are_collapsed():
     # bias-check content lives inside its collapsed block
     assert "The bear case: centralized funding still reads rich" in md
     # bias check collapses AFTER the visible story
-    assert md.index("### The story") < md.index("<summary>Bias check</summary>")
+    assert md.index("### Flow & structure") < md.index("<summary>Bias check</summary>")
 
 
 def test_story_blocks_each_their_own_spaced_paragraph():
@@ -135,8 +135,8 @@ def test_key_levels_ladder_opens_the_brief_with_spot():
     md = render_long_form(read, _fixture_state())
     assert "### Key levels" in md
     # spot is prominent (bold) and the ladder sits before the bias headline
-    assert "**● 64,146 · spot**" in md
-    assert md.index("### Key levels") < md.index("## Balance into the print")
+    assert "**Spot 64,146**" in md
+    assert md.index("## Bias: Balance into the print") < md.index("### Key levels")
     # hierarchy headers + named levels with a %-distance shown once
     assert "**Resistance**" in md and "**Support**" in md
     assert "65,400 · weekly value-area high (+2.0%)" in md

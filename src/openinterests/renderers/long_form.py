@@ -93,11 +93,10 @@ def render_key_levels(state: dict | None, read: "Read | None" = None) -> list[st
         pct = (price - spot) / spot * 100
         return f"{price:,.0f} · {label} ({pct:+.1f}%){note}"
 
-    lines = ["### Key levels"]
+    lines = [f"**Spot {spot:,.0f}**", "### Key levels"]
     if above:
         lines.append("**Resistance**")
         lines.extend(fmt(*r) for r in above)
-    lines.append(f"**● {spot:,.0f} · spot**")
     if below:
         lines.append("**Support**")
         lines.extend(fmt(*r) for r in below)
@@ -124,7 +123,17 @@ def _level_line(lv: Level) -> str:
     head = (f"**{arrow} {_PATH.get(lv.direction, lv.direction)} · "
             f"{lv.trigger.display} ({sign}{lv.distance_pct.display}%)**")
     chain = lv.prose_chain.replace("\n", "  \n")
-    return f"{head}  \n{chain}  \n*{lv.guardrail}*"
+    # Deterministic risk/reward line from the structured endpoints (reader
+    # ask): signed moves from the trigger, in the lint-exempt parenthesized
+    # form since both are computed from state-backed atom values.
+    rr = ""
+    if lv.first_target is not None and lv.invalidation is not None:
+        trig = float(lv.trigger.value)
+        risk = (float(lv.invalidation.value) - trig) / trig * 100
+        target = (float(lv.first_target.value) - trig) / trig * 100
+        rr = (f"Risk to invalidation ({risk:+.1f}%) · "
+              f"first target ({target:+.1f}%)  \n")
+    return f"{head}  \n{chain}  \n{rr}*{lv.guardrail}*"
 
 
 #: Sentinel marking the narrative/appendix boundary. The output lint
@@ -143,26 +152,25 @@ def render_long_form(read: Read, state: dict | None = None) -> str:
     # spot display only as the no-state fallback.
     validity = (f"*{v.snapshot} {v.horizon}*" if ladder
                 else f"*{v.snapshot} {v.horizon} {v.spot_display}*")
-    # The ladder sits flush under the title — no blank lines inside the top
-    # block, so the whole map + spot fits one phone screen.
-    out = [f"# Edge Brief · {m.datetime_display}"]
+    # Mockup order (reader's target look): title → Bias line → validity →
+    # Spot → Key levels → verdict (the "so what" after the map) → Trade plan.
+    # The top block stays flush — no blank lines — so it fits one phone screen.
+    out = [f"# Edge Brief · {m.datetime_display}",
+           f"## Bias: {read.bias}",
+           validity]
     out += ladder if ladder else [""]
     out += [
-        f"## {read.bias}",
-        validity,
-        "",
-        # The verdict is the TL;DR: render its short sentences as airy lines
-        # (preserve the line breaks) rather than one dense bold blob.
+        # The verdict is the TL;DR after the map: short airy lines
+        # (preserve the line breaks), never one dense bold blob.
         read.verdict.prose.replace("\n", "  \n"),
         "",
-        # Levels promoted above the story — the 10-second scan.
         "### Trade plan",
     ]
     for lv in read.levels:
         out.append(_level_line(lv))
         out.append("")
     # Story stays VISIBLE; each block is its own well-spaced paragraph.
-    out.append("### The story")
+    out.append("### Flow & structure")
     for block in read.story:
         out.append(block.prose)
         out.append("")

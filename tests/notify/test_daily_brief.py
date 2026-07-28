@@ -90,9 +90,8 @@ def test_happy_path_sends_logs_metrics_and_ingests_rating(tmp_path):
     assert len(sends) == 1
     _, chat_id, text = sends[0]
     assert chat_id == "42"
-    assert "Rate this brief" in text
-    assert "held" in text
-
+    assert "Rate 1-5" in text
+    
     # Metrics line logged and well-formed.
     rows = metrics_mod.load_metrics(tmp_path / "metrics.jsonl")
     assert len(rows) == 1
@@ -269,7 +268,7 @@ def test_judge_failure_never_blocks_the_send(tmp_path):
     rc = db.run(**_run_kwargs(tmp_path, client, sends, []))
     assert rc == 0
     assert len(sends) == 1                       # brief WAS sent
-    assert "Rate this brief" in sends[0][2]
+    assert "Rate 1-5" in sends[0][2]
     rows = metrics_mod.load_metrics(tmp_path / "metrics.jsonl")
     assert rows[0]["judge_accuracy"] is None and rows[0]["passed"] is None
 
@@ -301,7 +300,7 @@ def test_previous_call_line_rides_along_in_telegram(tmp_path):
     assert len(sends) == 1
     text = sends[0][2]
     assert "Previous call: 65,450 up trigger broke" in text
-    assert text.index("Previous call") < text.index("Rate this brief")
+    assert text.index("Previous call") < text.index("Rate 1-5")
     rows = (tmp_path / "levels_outcomes.jsonl").read_text().splitlines()
     assert len(rows) == 1
     assert json.loads(rows[0])["outcome"] == "up_break"
