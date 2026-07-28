@@ -18,8 +18,8 @@ def test_renders_required_sections_and_content():
     # verdict is the airy TL;DR (plain lines, no bold blob)
     assert "The auction spent the morning balancing" in md
     # trade-plan branch heads, verbatim shape
-    assert "**↑ Bullish path · 65,450 (+2.0%)**" in md
-    assert "**↓ Bearish path · 63,700 (-0.7%)**" in md
+    assert "**↑ Bullish · 65,450 (+2.0%)**" in md
+    assert "**↓ Bearish · 63,700 (-0.7%)**" in md
     # change_note lives in the appendix now, not the narrative
     assert "**What changed.** Open interest trimmed 3.1% in 24h" in md
     assert md.index("<!-- FULL-DATA-TABLE -->") < md.index("**What changed.**")
@@ -125,6 +125,19 @@ def test_empty_bias_check_renders_no_details_block():
     assert "<summary>Bias check</summary>" not in md
 
 
+
+
+import re as _re
+
+
+def _has_row(text, price, label, pct=None, note=None):
+    pat = _re.escape(price) + r"\s+" + _re.escape(label)
+    if pct is not None:
+        pat += r"\s+\(" + _re.escape(pct) + r"%\)"
+    if note is not None:
+        pat += r".*" + _re.escape(note)
+    return _re.search(pat, text) is not None
+
 def _fixture_state():
     import json
     return json.loads((FIX / "2026-07-16-1228Z-state.json").read_text(encoding="utf-8"))
@@ -137,20 +150,20 @@ def test_key_levels_ladder_opens_the_brief_with_spot():
     # spot is prominent (bold) and the ladder sits before the bias headline
     assert "**Spot 64,146**" in md
     assert md.index("## Bias: Balance into the print") < md.index("### Key levels")
-    # hierarchy headers + named levels with a %-distance shown once
-    assert "**Resistance**" in md and "**Support**" in md
-    assert "65,400 · weekly value-area high (+2.0%)" in md
+    # hierarchy headers + named levels with a %-distance shown once, aligned
+    assert "Resistance" in md and "Support" in md
+    assert _has_row(md, "65,400", "weekly value-area high", "+2.0")
     # a non-trigger level hugging spot (weekly POC at -0.1%) is filtered as noise
     assert "weekly point of control" not in md.split("### Key levels")[1].split("\n\n")[0]
-    assert "63,400 · weekly value-area low (-1.2%)" in md
+    assert _has_row(md, "63,400", "weekly value-area low", "-1.2")
 
 
 def test_key_levels_ladder_includes_the_read_triggers():
     read = load_read(FIX / "2026-07-16-1228Z-read.json")
     md = render_long_form(read, _fixture_state())
     # fixture triggers match no named level -> rendered as their own rows
-    assert "65,450 · up trigger (+2.0%)" in md
-    assert "63,700 · down trigger (-0.7%)" in md
+    assert _has_row(md, "65,450", "up trigger", "+2.0")
+    assert _has_row(md, "63,700", "down trigger", "-0.7")
 
 
 def test_key_levels_trigger_annotated_in_place_when_it_matches_a_level():
@@ -160,17 +173,16 @@ def test_key_levels_trigger_annotated_in_place_when_it_matches_a_level():
     read.levels[0].trigger.value = 65400  # == weekly VAH
     lines = render_key_levels(_fixture_state(), read)
     joined = "\n".join(lines)
-    assert "weekly value-area high (+2.0%) ← up trigger" in joined
-    assert "65,400 · up trigger" not in joined  # no duplicate row
+    assert _has_row(joined, "65,400", "weekly value-area high", "+2.0", "← up trigger")
+    assert not _has_row(joined, "65,400", "up trigger")  # no duplicate row
 
 
 def test_key_levels_ladder_sorted_descending():
     read = load_read(FIX / "2026-07-16-1228Z-read.json")
     md = render_long_form(read, _fixture_state())
     ladder = md.split("### Key levels", 1)[1].split("\n\n", 1)[0]
-    import re
     prices = [float(p.replace(",", ""))
-              for p in re.findall(r"^(?:\*\*● )?([\d,]+) ·", ladder, re.M)]
+              for p in _re.findall(r"^\s*([\d,]+)  ", ladder, _re.M)]
     assert prices == sorted(prices, reverse=True)
 
 
@@ -204,11 +216,9 @@ def test_key_levels_ladder_dedupes_near_identical_levels():
 def test_key_levels_ladder_caps_per_side():
     from openinterests.renderers.long_form import render_key_levels
     lines = render_key_levels(_fixture_state())
-    body = [l for l in lines if " · " in l and "spot" not in l]
-    resistance_i = lines.index("**Resistance**")
-    support_i = lines.index("**Support**")
-    above = [l for l in lines[resistance_i + 1:] if " · " in l and "spot" not in l and lines.index(l) < support_i]
-    assert len(above) <= 4 and len(body) <= 9
+    rows = [l for l in lines if _re.match(r"\s*[\d,]+\s\s", l)]
+    above = lines[lines.index("Resistance") + 1:lines.index("Support")]
+    assert len(above) <= 4 and len(rows) <= 8
 
 
 def test_key_levels_gamma_flip_and_walls_when_present():
@@ -221,7 +231,7 @@ def test_key_levels_gamma_flip_and_walls_when_present():
         "series": {"avwap": {"from_swing_low": [None, 63800.4]}},
     }
     joined = "\n".join(render_key_levels(state))
-    assert "63,000 · gamma flip" in joined
-    assert "63,500 · bid wall" in joined
-    assert "66,000 · ask wall" in joined
-    assert "63,800 · anchored vwap (swing low)" in joined
+    assert _has_row(joined, "63,000", "gamma flip")
+    assert _has_row(joined, "63,500", "bid wall")
+    assert _has_row(joined, "66,000", "ask wall")
+    assert _has_row(joined, "63,800", "anchored vwap (swing low)")

@@ -8,6 +8,7 @@ _BOLD = re.compile(r"\*\*(.+?)\*\*", re.DOTALL)
 _ITALIC = re.compile(r"(?<!\*)\*([^*\n]+)\*(?!\*)")
 _SUMMARY = re.compile(r"<summary>(.*?)</summary>", re.DOTALL | re.IGNORECASE)
 _HEADING = re.compile(r"^\s{0,3}#{1,3}\s+(.*)$")
+_FENCE = re.compile(r"^```[a-z]*\n(.*?)^```$", re.DOTALL | re.MULTILINE)
 
 
 def _escape(text: str) -> str:
@@ -48,6 +49,9 @@ def brief_to_telegram(md: str) -> str:
     # Single-star italics (e.g. the validity note, level guardrails) — after
     # bold, so only genuine single-star pairs remain.
     text = _ITALIC.sub(lambda m: f"<i>{m.group(1)}</i>", text)
+
+    # Fenced blocks (the aligned key-levels ladder) become monospace <pre>.
+    text = _FENCE.sub(lambda m: f"<pre>{m.group(1).rstrip()}</pre>", text)
 
     # Collapse the runs of blank lines the unwrapping can leave behind.
     text = re.sub(r"\n{3,}", "\n\n", text)
