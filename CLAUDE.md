@@ -1,0 +1,90 @@
+# OpenInterests — project memory
+
+Automated BTC market-brief system. One reader: Vincent (swing trader, speaks
+French — reply in French; code, briefs and commits in English). Production
+runs unattended on an EU VPS; this repo is the whole system.
+
+## Product decisions (do not re-litigate)
+
+- **Swing-first** (2026-07-28): the reader trades swing. Full Swing Brief on
+  Monday/Thursday (UTC); every other day a $0 deterministic check-in; a daily
+  candle CLOSE beyond a standing trigger regenerates a full brief same-day.
+- **Explicit trade plan is allowed** (2026-07-27): conditional only
+  (Trigger/Then/Confirmation/Invalidation), every number state-backed and
+  gate-checked. No sizing, no unconditional calls.
+- **Setup Cards** (SPEC-setup-card-v1.md): every gated brief emits immutable,
+  hashed prediction cards derived from the read (never LLM-extracted), auto-
+  resolved against Hyperliquid 1h candles. Falsifiability layer — no capital.
+- **Two semantics coexist on purpose**: brief triggers act on the daily candle
+  CLOSE ("a wick doesn't count"); cards fill on TOUCH. `Previous call`
+  measures the brief's rule, cards measure the touched plan.
+- **Journal private during calibration** (~2-3 weeks from 2026-07-28), then
+  decide on publication; hashes prove anteriority retroactively.
+- **VALIDATION.md (pre-registered H0/H1 protocol) is deferred** until the end
+  of calibration — swing verdict needs ~6 months; do not freeze the read yet.
+- **Trade execution will be a separate app/process.** `data/cards.jsonl` is
+  the one-way interface; an executor may import `cards/schema.py` only.
+- Deterministic beats generated: anything computable from state (ladder, R/R
+  line, check-ins, cards, weekly report) is rendered in code, never by the LLM.
+
+## Architecture (src/openinterests)
+
+assemble_state (Binance/Deribit/HL… via getter/poster seams) → Opus generates
+a structured Read (`claude-opus-4-8`, effort low) → gate = provenance check +
+`brief_lint` → render_long_form → brief_to_telegram → judge (`claude-sonnet-5`,
+scorer only, never blocks the send) → metrics. Entry point:
+`scripts/daily_brief.py:run()` with injectable seams; tests drive it with
+fakes, zero network.
+
+- Profiles: `full` / `lite` / `swing` (SWING_OVERRIDE prompt + own exemplar
+  `exemplars/BTC-swing-*.read.json`). `OI_PROFILE` env overrides.
+- Cards: `src/openinterests/cards/{schema,emit,resolver,journal,report}.py`.
+  Resolver is a pure function of candle history — cadence only affects latency.
+- Lint: every number in the body must exist in state (half-unit tolerance);
+  parenthesized signed percentages `(+1.0%)` are renderer-computed and
+  skipped; "close" must follow "candle"; footer carries the lexicon version.
+
+## Operations
+
+- **VPS EU is the only place the pipeline runs.** This dev container and
+  GitHub runners are geo-blocked by Binance and api.hyperliquid.xyz. Never
+  "test" market APIs from here — delegate to the VPS.
+- Cron 06:30 UTC daily → `deploy/run-daily.sh`: hard-resets to origin/main
+  (DATA_KEEP preserves data/*.jsonl + offset), loads .env, runs the brief.
+- **Remote control via marker files** (Claude's GitHub integration cannot
+  call workflow_dispatch — 403):
+  - push touching `deploy/.trigger` → run-now workflow → SSH → full run.
+    `[fresh]` in the commit message sets OI_FORCE_FRESH=1 (bypasses the
+    same-day cache — costs one Opus generation, ~$0.45).
+  - push touching `deploy/.report` → report workflow → read-only dump of
+    metrics/ratings/outcomes/cards + resolver check + cohort report + today's
+    brief into the job logs. Green on check-in days (prints a notice).
+  - Both ignore pushes to main (merge commits must not double-fire).
+- Same-day caches `briefs/{date}-BTC.{state,read}.json`: a non-fresh re-run
+  re-renders and resends for $0.
+- Check-in days: the state cache means the spot shown is the 06:30 snapshot.
+- Secrets (.env on VPS; VPS_SSH_KEY etc. in Actions) are never printed.
+
+## Dev workflow
+
+- Tests: `uv run --with pytest python -m pytest tests -q` (system python has
+  no pytest/pydantic). All green before any push.
+- Ship loop (standing, user-authorized): commit per task → push
+  `claude/conversation-continuation-2b575u` → PR to main → self-merge →
+  rebase branch on main → optional validation trigger → report results in
+  French. See `.claude/skills/ship/SKILL.md`.
+- Reading Actions runs from the container: `actions_list` responses overflow
+  context — save to file, then `python3 scripts/dev/gh_run_status.py <file>`.
+- Iteration style: Vincent sends screenshots/feedback notes with ratings;
+  implement the feedback, ship, fire a resend, show the rendered result.
+  Brief went 2/5 → 9/10 and check-in 6.5 → 9/10 through this loop.
+
+## Current state (2026-07-29)
+
+- 2 cards live (emitted 2026-07-28 19:24Z): long 64,000 filled 22:00Z
+  (target 65,900 / inv 62,700), short 62,653 open. Expiry Aug 2.
+- Cost per trade (analysis/cost_per_trade.py): swing ≈ 0.08–0.15R,
+  intraday ≈ 0.19–0.21R (hypotheses listed in the script) — input for H1.
+- Weekly report (Fridays, after the brief) includes a `Cards:` line.
+- Lexicon v0.6; cohort = (lexicon_version, model_id, timeframe, asset) —
+  bumping the model or lexicon opens a new cohort automatically.
