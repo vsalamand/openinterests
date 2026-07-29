@@ -138,18 +138,25 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int) -> "str | No
         elif dn is not None and spot < dn:
             breach = ("below", dn)
 
+    tilt = _bias_side(bias)
+    # What each daily close means depends on the standing bias: closing WITH
+    # the bias is continuation, closing AGAINST it flips the bias.
+    up_means = {"bearish": "bias flips neutral/bullish",
+                "bullish": "bullish continuation"}.get(tilt, "bullish branch activates")
+    dn_means = {"bullish": "bias flips neutral/bearish",
+                "bearish": "bearish continuation"}.get(tilt, "bearish branch activates")
+
     if breach:
         side, level = breach
         who = "sellers" if side == "above" else "buyers"
         gap = 100 * abs(spot - level) / level
-        status = ["Status: bias under pressure",
+        status = ["Status: Bias under pressure",
                   f"Spot {spot:,.0f} (+{gap:.1f}% {side} {level:,.0f}, intraday)"]
-        reading = ["Swing bias still technically valid — no daily candle close "
-                   "beyond a trigger yet.",
-                   f"But price now trades {side} the key level: {who} no "
+        reading = ["Bias still technically valid (no daily close yet),",
+                   f"but price is already {side} the key level — {who} no "
                    "longer in control intraday."]
     else:
-        status = ["Status: bias intact"]
+        status = ["Status: Bias intact"]
         if have_spot:
             status.append(f"Spot {spot:,.0f} (inside the triggers)")
         reading = [f"Bias: {bias}",
@@ -162,23 +169,36 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int) -> "str | No
 
     triggers = ["Triggers"]
     if up is not None:
-        note = " (spot already above)" if breach and breach[0] == "above" \
-            else _away(up)
-        triggers.append(f"↑ Daily close > {up:,.0f}{note} → bullish branch activates")
+        note = "" if breach and breach[0] == "above" else _away(up)
+        triggers.append(f"↑ Daily close > {up:,.0f}{note} → {up_means}")
     if dn is not None:
-        note = " (spot already below)" if breach and breach[0] == "below" \
-            else _away(dn)
-        triggers.append(f"↓ Daily close < {dn:,.0f}{note} → bearish branch activates")
+        note = "" if breach and breach[0] == "below" else _away(dn)
+        triggers.append(f"↓ Daily close < {dn:,.0f}{note} → {dn_means}")
+    if breach:
+        side, level = breach
+        back = "below" if side == "above" else "above"
+        triggers.append(f"Close back {back} {level:,.0f} today = pressure "
+                        "relieved, bias restored.")
 
     parts = [f"Swing Check · {dt.strftime('%b %d %H:%M')} UTC", "",
              *status, "", *reading, "", *triggers, "",
-             _today_focus(state, dt), "",
+             *_today_focus(state, dt), "",
              f"Next full brief: {_next_swing_day_name(dt.weekday())}."]
     return "\n".join(parts)
 
 
-def _today_focus(state: dict, dt: datetime) -> str:
-    """One line: today's event risk from the macro calendar, else the close.
+def _bias_side(bias: str) -> "str | None":
+    """'bearish' | 'bullish' from the bias wording — earliest cue wins."""
+    b = bias.lower()
+    hits = [(b.find(w), s) for w, s in
+            (("seller", "bearish"), ("bear", "bearish"), ("downside", "bearish"),
+             ("buyer", "bullish"), ("bull", "bullish"), ("upside", "bullish"))
+            if b.find(w) >= 0]
+    return min(hits)[1] if hits else None
+
+
+def _today_focus(state: dict, dt: datetime) -> list:
+    """Today's event risk from the macro calendar, then the close rule.
 
     macro.events is free text like "Jul 29 18:00 UTC FOMC decision (cons ...);
     Jul 31 08:00 UTC weekly expiry" — segments split on ';', matched on
@@ -191,9 +211,13 @@ def _today_focus(state: dict, dt: datetime) -> str:
         for p in prefixes:
             if seg.startswith(p):
                 ev = seg[len(p):].strip().split(" (")[0].strip()
+                m = re.match(r"^(\d{1,2}:\d{2} UTC)\s+(.+)$", ev)
+                if m:  # "18:00 UTC FOMC decision" -> "FOMC decision 18:00 UTC"
+                    ev = f"{m.group(2)} {m.group(1)}"
                 if ev:
-                    return f"Today: {ev} is the main event risk — the daily close decides."
-    return "Today: the daily close decides."
+                    return [f"Today: {ev} is the main event risk.",
+                            "The daily close decides everything."]
+    return ["Today: the daily close decides everything."]
 
 
 def _maybe_send_weekly(token, chat_id, telegram_send, now_ts, *,
