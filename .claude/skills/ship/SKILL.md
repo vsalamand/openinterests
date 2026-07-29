@@ -8,7 +8,10 @@ description: Ship the current OpenInterests change - tests, commit, PR, self-mer
 One commit per task. Never push to main directly; never reuse a merged PR.
 
 1. **Tests**: `uv run --with pytest python -m pytest tests -q` — all green or stop.
-2. **Commit** on `claude/conversation-continuation-2b575u` with a descriptive
+2. **CLAUDE.md**: if this change alters a product decision, a convention, or
+   the live state (cards, lexicon, cadence), update CLAUDE.md in the same
+   commit — project memory is maintained as part of shipping, not on request.
+3. **Commit** on `claude/conversation-continuation-2b575u` with a descriptive
    message ending in the Claude trailers (Co-Authored-By + Claude-Session).
 3. **Push**: `git push --force-with-lease -u origin <branch>`.
 4. **PR to main** (mcp github create_pull_request), body = what/why/tests.
