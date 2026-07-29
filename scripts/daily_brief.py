@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import time
 from datetime import datetime, timezone
@@ -96,12 +97,22 @@ def _next_swing_day_name(weekday: int) -> str:
     return "Monday"
 
 
+#: Trailing relative-time clause in a bias sentence ("..., into tomorrow's
+#: FOMC decision"). Correct on brief day, stale on later check-in days.
+_DATED_CLAUSE = re.compile(
+    r",\s*(?:into|ahead of|before|after)\s+"
+    r"(?:today|tomorrow|tonight|this week)[’']s?\b[^,.]*", re.IGNORECASE)
+
+
 def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int) -> "str | None":
-    """$0 check-in for non-swing days: one line if the standing swing bias holds.
+    """$0 check-in for non-swing days: short status while the swing bias holds.
 
     Returns the Telegram text when the latest prior brief is a swing brief and
-    no daily candle close broke its triggers; None otherwise (no swing brief
-    yet, or a trigger broke -> the caller generates a fresh full brief).
+    no daily candle CLOSE broke its triggers; None otherwise (no swing brief
+    yet, or a close broke a trigger -> the caller generates a fresh full
+    brief). When spot trades beyond a trigger intraday without a close, the
+    check-in must say so — claiming "still valid" with price past the level
+    reads as ignoring the market (reader feedback, 2026-07-29).
     """
     prior = levels_tracker.latest_prior_read(briefs_dir, date)
     if prior is None or "swing" not in ((prior.get("meta") or {}).get("cadence") or ""):
@@ -115,14 +126,32 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int) -> "str | No
         print(f"swing check-in: trigger broke ({rec['outcome']}) -> fresh full brief")
         return None
     spot = ((state.get("structure") or {}).get("spot_usd"))
-    weekday = datetime.fromtimestamp(now_ts, timezone.utc).weekday()
-    lines = [f"Swing check · {prior.get('bias', 'bias unchanged')}"]
+    dt = datetime.fromtimestamp(now_ts, timezone.utc)
+    bias = _DATED_CLAUSE.sub("", prior.get("bias") or "bias unchanged")
+    lines = [f"Swing check · {dt.strftime('%b %d')}", f"Bias: {bias}"]
     up, dn = trig.get("up"), trig.get("down")
-    bounds = " / ".join(f"{v:,.0f}" for v in (up, dn) if v is not None)
-    lines.append(f"Still valid: no daily candle close beyond {bounds} since the last Swing Brief.")
+
+    breach = None
     if isinstance(spot, (int, float)):
-        lines.append(f"Spot {spot:,.0f}.")
-    lines.append(f"Next full brief: {_next_swing_day_name(weekday)}.")
+        if up is not None and spot > up:
+            breach = ("above", up, "Down", dn)
+        elif dn is not None and spot < dn:
+            breach = ("below", dn, "Up", up)
+    if breach:
+        side, level, other_name, other = breach
+        lines.append(f"Spot {spot:,.0f} — {side} the {level:,.0f} trigger "
+                     "intraday, no daily candle close yet.")
+        watch = (f"Watching today's close: a daily candle close {side} "
+                 f"{level:,.0f} flips the bias.")
+        if other is not None:
+            watch += f" {other_name} trigger unchanged: {other:,.0f}."
+        lines.append(watch)
+    else:
+        if isinstance(spot, (int, float)):
+            lines.append(f"Spot {spot:,.0f}.")
+        bounds = " / ".join(f"{v:,.0f}" for v in (up, dn) if v is not None)
+        lines.append(f"Still valid: no daily candle close beyond {bounds}.")
+    lines.append(f"Next full brief: {_next_swing_day_name(dt.weekday())}.")
     return "\n".join(lines)
 
 
