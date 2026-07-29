@@ -165,17 +165,18 @@ def test_checkin_day_with_valid_swing_bias_sends_one_liner_no_llm(tmp_path):
     assert len(sends) == 1
     txt = sends[0][2]
     assert "Swing Check ·" in txt
-    assert "Status: bias intact" in txt
+    assert "Status: Bias intact" in txt
     assert "Spot 64,500 (inside the triggers)" in txt
     assert "Still valid: no daily candle close beyond a trigger." in txt
     # Stale relative-time clause stripped from the quoted bias.
     assert "Bias: sellers hold the edge below 65,450" in txt
     assert "tomorrow" not in txt
-    # Both triggers with distances, arrow lines.
-    assert "↑ Daily close > 65,450 (+1.5% away) → bullish branch activates" in txt
-    assert "↓ Daily close < 63,700 (-1.2% away) → bearish branch activates" in txt
+    # Both triggers with distances; bearish bias -> up close flips, down continues.
+    assert "↑ Daily close > 65,450 (+1.5% away) → bias flips neutral/bullish" in txt
+    assert "↓ Daily close < 63,700 (-1.2% away) → bearish continuation" in txt
+    assert "pressure relieved" not in txt  # no breach, no relief line
     # No macro event on the (fixture) date -> generic focus line.
-    assert "Today: the daily close decides." in txt
+    assert "Today: the daily close decides everything." in txt
     assert "Next full brief: Thursday" in txt
 
 
@@ -203,12 +204,14 @@ def test_checkin_intraday_breach_switches_to_watching_wording(tmp_path):
     assert db.run(**kwargs) == 0
     assert client.messages.calls == []
     txt = sends[0][2]
-    assert "Status: bias under pressure" in txt
+    assert "Status: Bias under pressure" in txt
     assert "Spot 65,830 (+0.6% above 65,450, intraday)" in txt
-    assert "no daily candle close beyond a trigger yet" in txt
-    assert "sellers no longer in control intraday" in txt
-    assert "↑ Daily close > 65,450 (spot already above) → bullish branch activates" in txt
-    assert "↓ Daily close < 63,700 (-3.2% away) → bearish branch activates" in txt
+    assert "Bias still technically valid (no daily close yet)," in txt
+    assert ("but price is already above the key level — sellers no longer "
+            "in control intraday.") in txt
+    assert "↑ Daily close > 65,450 → bias flips neutral/bullish" in txt
+    assert "↓ Daily close < 63,700 (-3.2% away) → bearish continuation" in txt
+    assert "Close back below 65,450 today = pressure relieved, bias restored." in txt
     assert "Still valid" not in txt
     assert "tomorrow" not in txt
 
