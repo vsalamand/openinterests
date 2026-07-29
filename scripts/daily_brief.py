@@ -128,31 +128,72 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int) -> "str | No
     spot = ((state.get("structure") or {}).get("spot_usd"))
     dt = datetime.fromtimestamp(now_ts, timezone.utc)
     bias = _DATED_CLAUSE.sub("", prior.get("bias") or "bias unchanged")
-    lines = [f"Swing check · {dt.strftime('%b %d')}", f"Bias: {bias}"]
     up, dn = trig.get("up"), trig.get("down")
+    have_spot = isinstance(spot, (int, float))
 
-    breach = None
-    if isinstance(spot, (int, float)):
+    breach = None  # (side, breached level) when spot is past a trigger intraday
+    if have_spot:
         if up is not None and spot > up:
-            breach = ("above", up, "Down", dn)
+            breach = ("above", up)
         elif dn is not None and spot < dn:
-            breach = ("below", dn, "Up", up)
+            breach = ("below", dn)
+
     if breach:
-        side, level, other_name, other = breach
-        lines.append(f"Spot {spot:,.0f} — {side} the {level:,.0f} trigger "
-                     "intraday, no daily candle close yet.")
-        watch = (f"Watching today's close: a daily candle close {side} "
-                 f"{level:,.0f} flips the bias.")
-        if other is not None:
-            watch += f" {other_name} trigger unchanged: {other:,.0f}."
-        lines.append(watch)
+        side, level = breach
+        who = "sellers" if side == "above" else "buyers"
+        gap = 100 * abs(spot - level) / level
+        status = ["Status: bias under pressure",
+                  f"Spot {spot:,.0f} (+{gap:.1f}% {side} {level:,.0f}, intraday)"]
+        reading = ["Swing bias still technically valid — no daily candle close "
+                   "beyond a trigger yet.",
+                   f"But price now trades {side} the key level: {who} no "
+                   "longer in control intraday."]
     else:
-        if isinstance(spot, (int, float)):
-            lines.append(f"Spot {spot:,.0f}.")
-        bounds = " / ".join(f"{v:,.0f}" for v in (up, dn) if v is not None)
-        lines.append(f"Still valid: no daily candle close beyond {bounds}.")
-    lines.append(f"Next full brief: {_next_swing_day_name(dt.weekday())}.")
-    return "\n".join(lines)
+        status = ["Status: bias intact"]
+        if have_spot:
+            status.append(f"Spot {spot:,.0f} (inside the triggers)")
+        reading = [f"Bias: {bias}",
+                   "Still valid: no daily candle close beyond a trigger."]
+
+    def _away(level: float) -> str:
+        if not have_spot:
+            return ""
+        return f" ({100 * (level - spot) / spot:+.1f}% away)"
+
+    triggers = ["Triggers"]
+    if up is not None:
+        note = " (spot already above)" if breach and breach[0] == "above" \
+            else _away(up)
+        triggers.append(f"↑ Daily close > {up:,.0f}{note} → bullish branch activates")
+    if dn is not None:
+        note = " (spot already below)" if breach and breach[0] == "below" \
+            else _away(dn)
+        triggers.append(f"↓ Daily close < {dn:,.0f}{note} → bearish branch activates")
+
+    parts = [f"Swing Check · {dt.strftime('%b %d %H:%M')} UTC", "",
+             *status, "", *reading, "", *triggers, "",
+             _today_focus(state, dt), "",
+             f"Next full brief: {_next_swing_day_name(dt.weekday())}."]
+    return "\n".join(parts)
+
+
+def _today_focus(state: dict, dt: datetime) -> str:
+    """One line: today's event risk from the macro calendar, else the close.
+
+    macro.events is free text like "Jul 29 18:00 UTC FOMC decision (cons ...);
+    Jul 31 08:00 UTC weekly expiry" — segments split on ';', matched on
+    today's date prefix, trimmed at the first parenthetical.
+    """
+    events = str(((state.get("macro") or {}).get("events")) or "")
+    prefixes = (dt.strftime("%b %d"), f"{dt.strftime('%b')} {dt.day}")
+    for seg in events.split(";"):
+        seg = seg.strip()
+        for p in prefixes:
+            if seg.startswith(p):
+                ev = seg[len(p):].strip().split(" (")[0].strip()
+                if ev:
+                    return f"Today: {ev} is the main event risk — the daily close decides."
+    return "Today: the daily close decides."
 
 
 def _maybe_send_weekly(token, chat_id, telegram_send, now_ts, *,

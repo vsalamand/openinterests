@@ -144,11 +144,15 @@ def test_checkin_day_with_valid_swing_bias_sends_one_liner_no_llm(tmp_path):
     db = _load_daily_brief()
     briefs = tmp_path / "briefs"
     briefs.mkdir(parents=True)
+    read = _swing_read_dict()
+    read["bias"] = ("sellers hold the edge below 65,450, "
+                    "into tomorrow's FOMC decision")
     (briefs / "2026-07-20-BTC.read.json").write_text(
-        json.dumps(_swing_read_dict()), encoding="utf-8")
+        json.dumps(read), encoding="utf-8")
     state = json.loads(Path(STATE_PATH).read_text(encoding="utf-8"))
     # Jul 21 full UTC day of closes INSIDE the triggers -> bias intact.
     state["series"] = {"candles_4h": _candles_4h_full_day(1784592000, 64500)}
+    state["structure"]["spot_usd"] = 64500.0
     st = tmp_path / "state.json"
     st.write_text(json.dumps(state), encoding="utf-8")
     client = _FakeClient([])  # any LLM call would IndexError
@@ -159,9 +163,20 @@ def test_checkin_day_with_valid_swing_bias_sends_one_liner_no_llm(tmp_path):
     assert db.run(**kwargs) == 0
     assert client.messages.calls == []
     assert len(sends) == 1
-    assert "Swing check" in sends[0][2] and "Still valid" in sends[0][2]
-    assert "Bias:" in sends[0][2]
-    assert "Next full brief: Thursday" in sends[0][2]
+    txt = sends[0][2]
+    assert "Swing Check ·" in txt
+    assert "Status: bias intact" in txt
+    assert "Spot 64,500 (inside the triggers)" in txt
+    assert "Still valid: no daily candle close beyond a trigger." in txt
+    # Stale relative-time clause stripped from the quoted bias.
+    assert "Bias: sellers hold the edge below 65,450" in txt
+    assert "tomorrow" not in txt
+    # Both triggers with distances, arrow lines.
+    assert "↑ Daily close > 65,450 (+1.5% away) → bullish branch activates" in txt
+    assert "↓ Daily close < 63,700 (-1.2% away) → bearish branch activates" in txt
+    # No macro event on the (fixture) date -> generic focus line.
+    assert "Today: the daily close decides." in txt
+    assert "Next full brief: Thursday" in txt
 
 
 def test_checkin_intraday_breach_switches_to_watching_wording(tmp_path):
@@ -188,14 +203,14 @@ def test_checkin_intraday_breach_switches_to_watching_wording(tmp_path):
     assert db.run(**kwargs) == 0
     assert client.messages.calls == []
     txt = sends[0][2]
-    assert "Spot 65,830 — above the 65,450 trigger intraday" in txt
-    assert "no daily candle close yet" in txt
-    assert "Watching today's close" in txt and "flips the bias" in txt
-    assert "Down trigger unchanged: 63,700." in txt
+    assert "Status: bias under pressure" in txt
+    assert "Spot 65,830 (+0.6% above 65,450, intraday)" in txt
+    assert "no daily candle close beyond a trigger yet" in txt
+    assert "sellers no longer in control intraday" in txt
+    assert "↑ Daily close > 65,450 (spot already above) → bullish branch activates" in txt
+    assert "↓ Daily close < 63,700 (-3.2% away) → bearish branch activates" in txt
     assert "Still valid" not in txt
-    # The stale relative-time clause is stripped from the quoted bias.
     assert "tomorrow" not in txt
-    assert "Bias: sellers hold the edge below 65,450" in txt
 
 
 def test_checkin_day_with_broken_trigger_generates_full_brief(tmp_path):
