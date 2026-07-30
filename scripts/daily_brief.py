@@ -31,6 +31,7 @@ from openinterests.cards import resolver as cards_resolver
 from openinterests.metrics import append_metrics, last_run_ids
 from openinterests.cost import CostTracker, cost as _cost
 from openinterests.data.assemble import assemble_state
+from openinterests.data.levels import build_derived
 from openinterests.data.http import get_json as _default_getter, post_json as _default_poster
 from openinterests.copywriter import build_prompts_for, generate_read
 from openinterests.judge import judge_read, verdict_passed
@@ -248,6 +249,44 @@ def _cards_note(cards_path) -> str:
     return ""
 
 
+def _freeze_session_levels(state: dict, cache_path: Path) -> dict:
+    """Same-day regenerations reuse the session's decision levels (product
+    decision 2026-07-30: freeze levels per session — a hashed card must
+    resolve against the plan of record, not against levels that drift from
+    run to run). Fresh data (spot, OI, funding, IV) stays live; only the
+    level-bearing blocks are pinned to the day's first brief, and the derived
+    distances are recomputed from the frozen levels at the new spot."""
+    if not cache_path.exists():
+        return state
+    try:
+        cached = json.loads(cache_path.read_text(encoding="utf-8"))
+    except (ValueError, OSError):
+        return state
+    frozen = []
+    if cached.get("levels"):
+        state["levels"] = cached["levels"]
+        frozen.append("levels")
+    for key in ("vp_week", "vp_comp30"):
+        if (cached.get("structure") or {}).get(key) and state.get("structure"):
+            state["structure"][key] = cached["structure"][key]
+            frozen.append(key)
+    for key in ("flip_usd", "flip_display"):
+        if (cached.get("options") or {}).get(key) is not None and state.get("options"):
+            state["options"][key] = cached["options"][key]
+            frozen.append(key)
+    if (cached.get("series") or {}).get("avwap") and state.get("series"):
+        state["series"]["avwap"] = cached["series"]["avwap"]
+        frozen.append("avwap")
+    if frozen:
+        if state.get("structure") and state.get("levels"):
+            try:
+                state["derived"] = build_derived(state["structure"], state["levels"])
+            except (KeyError, TypeError):
+                pass
+        print("levels frozen to the session's first brief: " + ", ".join(frozen))
+    return state
+
+
 def _maybe_send_weekly(token, chat_id, telegram_send, now_ts, *,
                        metrics_path, ratings_path, outcomes_path,
                        cards_path, env) -> None:
@@ -350,6 +389,9 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
         if state is None:
             state = assemble_state(now_ts=now_ts, getter=getter, poster=poster, sleeper=sleeper,
                                    trigger_profile="swing" if gen_profile == "swing" else "tactical")
+            # Same-day regen (force_fresh with an existing session cache):
+            # pin the decision levels to the day's first brief.
+            state = _freeze_session_levels(state, state_cache_path)
             tmp_state_path.parent.mkdir(parents=True, exist_ok=True)
             tmp_state_path.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
             state_path = str(tmp_state_path)

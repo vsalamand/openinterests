@@ -26,6 +26,11 @@ runs unattended on an EU VPS; this repo is the whole system.
 - **Two semantics coexist on purpose**: brief triggers act on the daily candle
   CLOSE ("a wick doesn't count"); cards fill on TOUCH. `Previous call`
   measures the brief's rule, cards measure the touched plan.
+- **Levels are frozen per session** (2026-07-30, Vincent): a same-day
+  regeneration reuses the day's first brief's decision levels (levels block,
+  weekly/30d value edges, gamma flip, AVWAP) — hashed cards must resolve
+  against the plan of record, not levels that drift run-to-run. Live data
+  (spot, OI, funding, IV) stays fresh; derived distances are recomputed.
 - **Journal private during calibration** (~2-3 weeks from 2026-07-28), then
   decide on publication; hashes prove anteriority retroactively.
 - **VALIDATION.md (pre-registered H0/H1 protocol) is deferred** until the end

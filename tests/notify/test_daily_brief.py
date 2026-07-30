@@ -453,3 +453,39 @@ def test_non_friday_sends_no_weekly_report(tmp_path):
     kwargs["outcomes_path"] = tmp_path / "levels_outcomes.jsonl"
     assert db.run(**kwargs) == 0
     assert len(sends) == 1
+
+
+def test_freeze_session_levels_pins_levels_recomputes_derived(tmp_path):
+    db = _load_daily_brief()
+    cache = tmp_path / "2026-07-30-BTC.state.json"
+    cache.write_text(json.dumps({
+        "levels": {"bull_trigger_usd": 64800, "bear_trigger_usd": 63100},
+        "structure": {"vp_week": {"poc": 64300, "val": 63100, "vah": 64800}},
+        "options": {"flip_usd": 63200, "flip_display": 63200},
+        "series": {"avwap": {"from_swing_low": 63920}},
+    }), encoding="utf-8")
+    fresh = {
+        "levels": {"bull_trigger_usd": 64900, "bear_trigger_usd": 63000},
+        "structure": {"spot_usd": 64500.0, "day_low": 63900,
+                      "vp_week": {"poc": 64100, "val": 63000, "vah": 64900}},
+        "options": {"flip_usd": 63300, "flip_display": 63300, "iv_front_pct": 26.2},
+        "series": {"avwap": {"from_swing_low": 63990}},
+    }
+    out = db._freeze_session_levels(fresh, cache)
+    # Decision levels pinned to the session's first brief...
+    assert out["levels"]["bull_trigger_usd"] == 64800
+    assert out["structure"]["vp_week"]["vah"] == 64800
+    assert out["options"]["flip_usd"] == 63200
+    assert out["series"]["avwap"]["from_swing_low"] == 63920
+    # ...while live data stays fresh and derived is recomputed at the new spot.
+    assert out["options"]["iv_front_pct"] == 26.2
+    assert out["structure"]["spot_usd"] == 64500.0
+    assert out["derived"]["dist_up_usd"] == 300   # 64,800 - 64,500
+    assert out["derived"]["dist_dn_usd"] == 1400  # 64,500 - 63,100
+
+
+def test_freeze_session_levels_noop_without_cache(tmp_path):
+    db = _load_daily_brief()
+    fresh = {"levels": {"bull_trigger_usd": 64900, "bear_trigger_usd": 63000}}
+    out = db._freeze_session_levels(dict(fresh), tmp_path / "absent.json")
+    assert out["levels"]["bull_trigger_usd"] == 64900
