@@ -90,6 +90,14 @@ RECORDED RESULTS (all runs 2026-07-30 on the VPS, 3y of Binance 4h data):
 - V1: tradable net -0.240R (n=65); observation net +0.027R; base rate 37%.
 - V2: best IS cell touch/pct1/retest +0.183R net -> OOS -0.660R. Nothing
   passes the bar. The IS "edge" was noise — the split caught it.
+- V4: first family with ALL in-sample cells net-positive (wickfail
+  +0.090R n=152, closefail +0.234R n=98, accept2 +0.146R n=41) — but the
+  selected cell (closefail) reads -0.160R net OOS (n=92, gross -0.040R).
+  Not promoted. The AMT rotation grammar is the least-bad mechanical
+  family (gross breakeven OOS) yet still fails the bar net of costs:
+  it survives as prompt/grade discipline for the selection layer, not
+  as a standalone rule. Price-level mechanical search CLOSED after four
+  protocols.
 - V3: no cell net-positive even in-sample (best: mr/cedge/trending
   -0.049R net IS, -0.304R OOS). The regime hypothesis inverted (MR worse
   in ranging). CONCLUSION, closing the mechanical search: structure
