@@ -11,6 +11,7 @@ on:
 jobs:
   report:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: SSH to the VPS and dump feedback data
         run: |

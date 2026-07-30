@@ -26,6 +26,7 @@ on:
 jobs:
   trigger:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: SSH to the VPS and run the brief
         env:
