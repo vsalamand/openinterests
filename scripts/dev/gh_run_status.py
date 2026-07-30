@@ -23,8 +23,8 @@ def main() -> int:
         print("no workflow runs in file")
         return 1
     for r in runs[:n]:
-        print(f"{r['id']}  {r['status']:<11} {str(r['conclusion']):<9} "
-              f"{r['head_sha'][:7]}  {r['created_at']}  {r.get('name', '')}")
+        print(f"{r['id']}  {r.get('status', '?'):<11} {str(r.get('conclusion')):<9} "
+              f"{r.get('head_sha', '')[:7]}  {r.get('created_at', '')}  {r.get('name', '')}")
     return 0
 
 
