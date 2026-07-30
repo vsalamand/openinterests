@@ -51,6 +51,13 @@ fakes, zero network.
 
 - Profiles: `full` / `lite` / `swing` (SWING_OVERRIDE prompt + own exemplar
   `exemplars/BTC-swing-*.read.json`). `OI_PROFILE` env overrides.
+- Multi-asset (2026-07-30): `OI_ASSETS` (default "BTC,ETH") drives one
+  `_run_asset` pass per asset — per-asset briefs/caches/check-ins/metrics/
+  history rows; shared journal, ingest, resolver (once) and weekly report.
+  ETH doubles the cohort N and is the generalization test. All adapters are
+  symbol-parametrized; ETF-flow block is BTC-only (farside), honest
+  "unavailable" for ETH. BTC exemplars serve as format gold for every asset.
+  One asset's crash never blocks the next.
 - Cards: `src/openinterests/cards/{schema,emit,resolver,journal,report}.py`.
   Resolver is a pure function of candle history — cadence only affects latency.
   Emission dedupes against still-open cards with an identical plan (same-day

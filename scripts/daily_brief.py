@@ -61,6 +61,10 @@ GEN_EFFORT = "low"
 #: on the others — unless the standing swing triggers broke on a daily candle
 #: close, in which case a fresh full brief is generated immediately.
 SWING_DAYS = (0, 3)  # Monday, Thursday
+#: Assets covered by the daily run (ETH cohort added 2026-07-30: same
+#: pipeline, doubled sample for the selection-layer verdict, generalization
+#: test for free). Override with OI_ASSETS="BTC" etc.
+DEFAULT_ASSETS = "BTC,ETH"
 
 FOOTER = "\n\n—\nRate 1-5 [note]"
 
@@ -106,7 +110,8 @@ _DATED_CLAUSE = re.compile(
     r"(?:today|tomorrow|tonight|this week)[’']s?\b[^,.]*", re.IGNORECASE)
 
 
-def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int) -> "str | None":
+def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
+                   asset: str = "BTC") -> "str | None":
     """$0 check-in for non-swing days: short status while the swing bias holds.
 
     Returns the Telegram text when the latest prior brief is a swing brief and
@@ -116,7 +121,7 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int) -> "str | No
     check-in must say so — claiming "still valid" with price past the level
     reads as ignoring the market (reader feedback, 2026-07-29).
     """
-    prior = levels_tracker.latest_prior_read(briefs_dir, date)
+    prior = levels_tracker.latest_prior_read(briefs_dir, date, asset=asset)
     if prior is None or "swing" not in ((prior.get("meta") or {}).get("cadence") or ""):
         return None
     trig = levels_tracker.triggers_of(prior)
@@ -182,7 +187,7 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int) -> "str | No
         triggers.append(f"Close back {back} {level:,.0f} today = pressure "
                         "relieved, bias restored.")
 
-    parts = [f"Swing Check · {dt.strftime('%b %d %H:%M')} UTC", "",
+    parts = [f"Swing Check · {asset} · {dt.strftime('%b %d %H:%M')} UTC", "",
              *status, "", *reading, "", *triggers, "",
              *_today_focus(state, dt), "",
              f"Next full brief: {_next_swing_day_name(dt.weekday())}."]
@@ -250,7 +255,8 @@ def _cards_note(cards_path) -> str:
     return ""
 
 
-def _append_market_history(state: dict, date: str, ts: str, history_path) -> None:
+def _append_market_history(state: dict, date: str, ts: str, history_path,
+                           asset: str = "BTC") -> None:
     """One deterministic market-fingerprint line per day, from the assembled
     state — the local archive the six-month analysis (and any future flow
     backtest) will need: analytics APIs only serve 30-90d of OI/positioning
@@ -261,7 +267,8 @@ def _append_market_history(state: dict, date: str, ts: str, history_path) -> Non
         if path.exists():
             for line in path.read_text(encoding="utf-8").splitlines():
                 try:
-                    if json.loads(line).get("date") == date:
+                    row = json.loads(line)
+                    if row.get("date") == date and row.get("asset", "BTC") == asset:
                         return
                 except ValueError:
                     continue
@@ -270,7 +277,7 @@ def _append_market_history(state: dict, date: str, ts: str, history_path) -> Non
         opts = state.get("options") or {}
         row = {
             **cards_emit._extremes(state),
-            "date": date, "ts": ts, "asset": "BTC",
+            "date": date, "ts": ts, "asset": asset,
             "spot": (state.get("structure") or {}).get("spot_usd"),
             "regime": cards_emit._regime_from_state(state),
             "funding_8h_pct": perps.get("funding_8h_pct"),
@@ -291,7 +298,7 @@ def _append_market_history(state: dict, date: str, ts: str, history_path) -> Non
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
-        print(f"market history: appended {date}")
+        print(f"market history: appended {date} {asset}")
     except Exception as e:  # noqa: BLE001 — archiving must never block the brief
         print(f"market history append failed ({type(e).__name__}); continuing")
 
@@ -401,6 +408,45 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
     except Exception as e:  # noqa: BLE001 — never let ingest crash the schedule
         print(f"ingest failed ({type(e).__name__}); continuing")
 
+
+    # Setup-card resolver (SPEC §5): once per run — the journal spans all
+    # assets and resolution is deterministic over candle history.
+    try:
+        n_ev = cards_resolver.run_resolver(cards_path, poster=poster, now_ts=now_ts)
+        if n_ev:
+            print(f"cards: {n_ev} resolution event(s)")
+    except Exception as e:  # noqa: BLE001
+        print(f"card resolver failed ({type(e).__name__}); continuing")
+
+    assets = [a.strip().upper()
+              for a in (env.get("OI_ASSETS") or DEFAULT_ASSETS).split(",") if a.strip()]
+    for asset in assets:
+        try:
+            _run_asset(asset, getter=getter, poster=poster, client=client,
+                       telegram_send=telegram_send, now_ts=now_ts, env=env,
+                       sleeper=sleeper, metrics_path=metrics_path,
+                       briefs_dir=briefs_dir, outcomes_path=outcomes_path,
+                       cards_path=cards_path, history_path=history_path,
+                       token=token, chat_id=chat_id, date=date, ts=ts)
+        except Exception as e:  # noqa: BLE001 — one asset never blocks the next
+            print(f"{asset}: asset run failed ({type(e).__name__}); continuing")
+
+    _maybe_send_weekly(token, chat_id, telegram_send, now_ts,
+                       metrics_path=metrics_path, ratings_path=ratings_path,
+                       outcomes_path=outcomes_path, cards_path=cards_path, env=env)
+    return 0
+
+
+
+def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env,
+               sleeper, metrics_path, briefs_dir, outcomes_path, cards_path,
+               history_path, token, chat_id, date, ts) -> None:
+    """One asset's full flow: state -> (check-in | cached | generate) -> send.
+
+    Extracted 2026-07-30 for the ETH cohort: the pipeline is asset-agnostic,
+    the loop in run() drives one call per asset in OI_ASSETS. A failure here
+    must never block the other assets (caller catches).
+    """
     # 2. Generate (reuse the generate path). Cost tracked across the whole run.
     # Same-day cache: a re-run today (format iteration from mobile, a crashed
     # send, a manual re-trigger) reuses this morning's saved state and read
@@ -412,10 +458,10 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
     gen_profile = env.get("OI_PROFILE") or "swing"
     checkin_day = (env.get("OI_PROFILE") is None and not force_fresh
                    and weekday not in SWING_DAYS)
-    out_path = briefs_dir / f"{date}-BTC.md"
+    out_path = briefs_dir / f"{date}-{asset}.md"
     read_cache_path = out_path.with_suffix(".read.json")
     state_cache_path = out_path.with_suffix(".state.json")
-    tmp_state_path = briefs_dir / f".{date}-state.tmp.json"
+    tmp_state_path = briefs_dir / f".{date}-{asset}-state.tmp.json"
 
     state_path = env.get("OI_STATE_PATH")
     if state_path:
@@ -436,7 +482,8 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
                         state = None
         if state is None:
             state = assemble_state(now_ts=now_ts, getter=getter, poster=poster, sleeper=sleeper,
-                                   trigger_profile="swing" if gen_profile == "swing" else "tactical")
+                                   trigger_profile="swing" if gen_profile == "swing" else "tactical",
+                                   asset=asset)
             # Same-day regen (force_fresh with an existing session cache):
             # pin the decision levels to the day's first brief.
             state = _freeze_session_levels(state, state_cache_path)
@@ -456,7 +503,7 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
     _CORE = ("structure", "spot", "perps")
     missing_core = [b for b in _CORE if b not in present]
     if missing_core:
-        note = ("⚠️ OpenInterests — no brief today. Core market data unavailable "
+        note = (f"⚠️ OpenInterests {asset} — no brief today. Core market data unavailable "
                 f"(missing: {', '.join(missing_core)}; {len(gap_list)} source(s) failed). "
                 "Likely a data-source geo-block on the runner.")
         try:
@@ -464,18 +511,18 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
         except Exception as e:  # noqa: BLE001
             print(f"telegram notice send failed ({type(e).__name__})")
         append_metrics({
-            "ts": ts, "date": date, "asset": "BTC", "run_id": f"{date}-BTC",
+            "ts": ts, "date": date, "asset": asset, "run_id": f"{date}-{asset}",
             "judge_accuracy": None, "judge_recipe": None, "judge_voice": None,
             "passed": False, "lint_pass": False, "cost_usd": 0.0, "attempts": 0,
             "blocks_present": present, "gaps": len(gap_list),
             "aborted": "core-data-missing",
         }, path=metrics_path)
-        print(f"ABORTED: core data missing {missing_core}; {len(gap_list)} gaps")
-        return 0
+        print(f"ABORTED: {asset} core data missing {missing_core}; {len(gap_list)} gaps")
+        return
 
     # Daily market-fingerprint archive (runs on check-in days too — that is
     # the point: an unbroken daily series regardless of brief cadence).
-    _append_market_history(state, date, ts, history_path)
+    _append_market_history(state, date, ts, history_path, asset)
 
     # Level-outcome tracking: score the PREVIOUS brief's triggers against the
     # 4h candle closes that actually printed (the exact rule its guardrail
@@ -484,7 +531,8 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
     # Telegram message. Never blocks the run.
     map_note = ""
     try:
-        outcome_rec = levels_tracker.track(briefs_dir, date, state, now_ts, outcomes_path)
+        outcome_rec = levels_tracker.track(briefs_dir, date, state, now_ts, outcomes_path,
+                                           asset=asset)
         if outcome_rec:
             map_note = "\n\n" + levels_tracker.outcome_line(outcome_rec)
             print(f"map check: {outcome_rec['outcome']} "
@@ -492,21 +540,13 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
     except Exception as e:  # noqa: BLE001 — tracking must never block delivery
         print(f"level tracking failed ({type(e).__name__}); continuing")
 
-    # Setup-card resolver (SPEC §5): deterministic over candle history, so a
-    # daily cadence never changes an outcome, only its latency. Never blocks.
-    try:
-        n_ev = cards_resolver.run_resolver(cards_path, poster=poster, now_ts=now_ts)
-        if n_ev:
-            print(f"cards: {n_ev} resolution event(s)")
-    except Exception as e:  # noqa: BLE001
-        print(f"card resolver failed ({type(e).__name__}); continuing")
     map_note += _cards_note(cards_path)
 
     # Non-swing weekday: deterministic $0 check-in — one line if the standing
     # swing bias holds; falls through to a fresh full brief when there is no
     # swing brief yet or a daily candle close broke a trigger.
     if checkin_day:
-        note = _swing_checkin(briefs_dir, date, state, now_ts)
+        note = _swing_checkin(briefs_dir, date, state, now_ts, asset=asset)
         if note is not None:
             sent_ok = False
             try:
@@ -515,17 +555,13 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
             except Exception as e:  # noqa: BLE001
                 print(f"telegram send failed ({type(e).__name__})")
             append_metrics({
-                "ts": ts, "date": date, "asset": "BTC", "run_id": f"{date}-checkin",
+                "ts": ts, "date": date, "asset": asset, "run_id": f"{date}-{asset}-checkin",
                 "judge_accuracy": None, "judge_recipe": None, "judge_voice": None,
                 "passed": True, "lint_pass": True, "cost_usd": 0.0, "attempts": 0,
                 "blocks_present": present, "gaps": len(gap_list), "checkin": True,
             }, path=metrics_path)
-            print(f"run: swing check-in sent={sent_ok} cost=$0.0000")
-            _maybe_send_weekly(token, chat_id, telegram_send, now_ts,
-                               metrics_path=metrics_path, ratings_path=ratings_path,
-                               outcomes_path=outcomes_path, cards_path=cards_path,
-                               env=env)
-            return 0
+            print(f"{asset}: swing check-in sent={sent_ok} cost=$0.0000")
+            return
 
     # Read cache: today's read already exists (it passed the gate when it was
     # generated) — re-render it with the current code and re-send. $0 LLM spend:
@@ -549,23 +585,19 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
             except Exception as e:  # noqa: BLE001
                 print(f"telegram send failed ({type(e).__name__}); brief saved")
             append_metrics({
-                "ts": ts, "date": date, "asset": "BTC",
+                "ts": ts, "date": date, "asset": asset,
                 "run_id": cached_read.meta.timestamp,
                 "judge_accuracy": None, "judge_recipe": None, "judge_voice": None,
                 "passed": True, "lint_pass": True, "cost_usd": 0.0, "attempts": 0,
                 "blocks_present": present, "gaps": len(gap_list), "cached": True,
             }, path=metrics_path)
-            print(f"run: cached read reused, sent={sent_ok} cost=$0.0000 "
+            print(f"{asset}: cached read reused, sent={sent_ok} cost=$0.0000 "
                   f"wrote {out_path.name}")
-            _maybe_send_weekly(token, chat_id, telegram_send, now_ts,
-                               metrics_path=metrics_path, ratings_path=ratings_path,
-                               outcomes_path=outcomes_path, cards_path=cards_path,
-                               env=env)
-            return 0
+            return
 
     cadence = "swing-2x-week" if gen_profile == "swing" else "daily-pre-asia"
     system_blocks, user_text = build_prompts_for(
-        state, state_path, asset="BTC", cadence=cadence, profile=gen_profile)
+        state, state_path, asset=asset, cadence=cadence, profile=gen_profile)
 
     def _generate():
         """One generation attempt, resilient to transient API failures
@@ -600,45 +632,45 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
             total_cost += gen_cost2
     except Exception as e:  # noqa: BLE001 — last resort: notify, never silence
         if read_cache_path.exists():
-            note = ("⚠️ OpenInterests — regeneration failed (generation API "
+            note = (f"⚠️ OpenInterests {asset} — regeneration failed (generation API "
                     f"kept failing: {type(e).__name__}). This morning's brief "
                     "stands.")
         else:
-            note = (f"⚠️ OpenInterests — no brief today: the generation API kept "
+            note = (f"⚠️ OpenInterests {asset} — no brief today: the generation API kept "
                     f"failing ({type(e).__name__}). Will retry at the next run.")
         try:
             telegram_send(token, chat_id, note)
         except Exception:  # noqa: BLE001
             pass
         append_metrics({
-            "ts": ts, "date": date, "asset": "BTC", "run_id": f"{date}-BTC",
+            "ts": ts, "date": date, "asset": asset, "run_id": f"{date}-{asset}",
             "judge_accuracy": None, "judge_recipe": None, "judge_voice": None,
             "passed": False, "lint_pass": False, "cost_usd": 0.0, "attempts": 0,
             "blocks_present": _blocks_present(state),
             "gaps": len(state.get("_gaps") or []),
             "aborted": f"generation-api:{type(e).__name__}",
         }, path=metrics_path)
-        print(f"ABORTED: generation API failed after retries ({type(e).__name__})")
-        return 0
+        print(f"ABORTED: {asset} generation API failed after retries ({type(e).__name__})")
+        return
 
     blocks = _blocks_present(state)
     gaps = len(state.get("_gaps") or [])
 
     if not result.ok:
         first = result.violations[0] if result.violations else "unknown"
-        warn = f"⚠️ OpenInterests brief failed the quality gate today: {first}"
+        warn = f"⚠️ OpenInterests {asset} brief failed the quality gate today: {first}"
         try:
             telegram_send(token, chat_id, warn)
         except Exception as e:  # noqa: BLE001
             print(f"telegram warn send failed ({type(e).__name__})")
         append_metrics({
-            "ts": ts, "date": date, "asset": "BTC", "run_id": f"{date}-BTC",
+            "ts": ts, "date": date, "asset": asset, "run_id": f"{date}-{asset}",
             "judge_accuracy": None, "judge_recipe": None, "judge_voice": None,
             "passed": False, "lint_pass": False, "cost_usd": round(total_cost, 4),
             "attempts": result.attempts, "blocks_present": blocks, "gaps": gaps,
         }, path=metrics_path)
-        print(f"GATE FAILED after retry: {first}  cost=${total_cost:.4f}")
-        return 0
+        print(f"{asset}: GATE FAILED after retry: {first}  cost=${total_cost:.4f}")
+        return
 
     read = result.read
     run_id = read.meta.timestamp
@@ -692,7 +724,7 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
 
     # 6. Metrics.
     append_metrics({
-        "ts": ts, "date": date, "asset": "BTC", "run_id": run_id,
+        "ts": ts, "date": date, "asset": asset, "run_id": run_id,
         "judge_accuracy": acc, "judge_recipe": rec,
         "judge_voice": voi, "judge_notes": notes, "passed": passed, "lint_pass": True,
         "cost_usd": round(total_cost, 4), "attempts": result.attempts,
@@ -701,13 +733,9 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
 
     outcome = "PASS" if passed else ("JUDGE-FAILED" if passed is None else "FAIL")
     print(
-        f"run: sent={sent_ok} judge acc={acc} recipe={rec} voice={voi} {outcome}  "
+        f"{asset}: sent={sent_ok} judge acc={acc} recipe={rec} voice={voi} {outcome}  "
         f"cost=${total_cost:.4f}  wrote {out_path.name}"
     )
-    _maybe_send_weekly(token, chat_id, telegram_send, now_ts,
-                       metrics_path=metrics_path, ratings_path=ratings_path,
-                       outcomes_path=outcomes_path, cards_path=cards_path, env=env)
-    return 0
 
 
 def main(argv=None) -> int:

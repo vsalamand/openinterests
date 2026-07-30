@@ -10,14 +10,16 @@ from __future__ import annotations
 import re
 from datetime import datetime, timezone
 
-_QUARTERLY = re.compile(r"BTCUSDT_(\d{6})$")
+def _quarterly_re(symbol: str):
+    return re.compile(re.escape(symbol) + r"_(\d{6})$")
 
 
 def _divergence(account: float, position: float) -> bool:
     return (account > 1) != (position > 1) or abs(account - position) > 0.5
 
 
-def _nearest_quarterly(futures_prices: list, spot: "float | None", now_ts: int):
+def _nearest_quarterly(futures_prices: list, spot: "float | None", now_ts: int,
+                       symbol_base: str = "BTCUSDT"):
     """Return (symbol, days, annualized_pct) for the nearest quarterly >3 days
     out, or (None, None, None) if none qualify."""
     if not spot:
@@ -26,7 +28,7 @@ def _nearest_quarterly(futures_prices: list, spot: "float | None", now_ts: int):
     candidates = []
     for row in futures_prices or []:
         symbol = row.get("symbol", "")
-        m = _QUARTERLY.match(symbol)
+        m = _quarterly_re(symbol_base).match(symbol)
         if not m:
             continue
         expiry = datetime.strptime(m.group(1), "%y%m%d").replace(tzinfo=timezone.utc)
@@ -42,12 +44,14 @@ def _nearest_quarterly(futures_prices: list, spot: "float | None", now_ts: int):
     return symbol, days, round(100 * ann, 2)
 
 
-def build_positioning(ls: dict, futures_prices: list, spot: "float | None", now_ts: int) -> dict:
+def build_positioning(ls: dict, futures_prices: list, spot: "float | None", now_ts: int,
+                      symbol_base: str = "BTCUSDT") -> dict:
     account = ls.get("account")
     position = ls.get("position")
     glob = ls.get("global")
 
-    symbol, days, basis_pct = _nearest_quarterly(futures_prices, spot, now_ts)
+    symbol, days, basis_pct = _nearest_quarterly(futures_prices, spot, now_ts,
+                                                 symbol_base=symbol_base)
 
     return {
         "ls_account": round(account, 2) if account is not None else None,
