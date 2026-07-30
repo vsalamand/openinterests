@@ -160,6 +160,13 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json, sleeper=No
         p = safe("positioning_compute", lambda: build_positioning(ls, fut or [], spot, now_ts))
         if p:
             state["positioning"] = p
+            # Positioning baseline (same pattern as funding/OI): percentile of
+            # the current global L/S ratio within the ~30d the endpoint serves.
+            ls_hist = safe("ls_hist", lambda: binance.fetch_long_short_hist(getter=getter))
+            if ls_hist and len(ls_hist) >= 20:
+                cur = ls_hist[-1]
+                state["positioning"]["ls_pctile_30d"] = round(
+                    100 * sum(1 for v in ls_hist if v <= cur) / len(ls_hist))
 
     if oi_1h and c1h:
         liq = safe("liquidations_compute", lambda: build_liquidations(oi_1h, c1h, spot))

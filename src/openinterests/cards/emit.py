@@ -16,6 +16,7 @@ import hashlib
 from datetime import timedelta
 
 from openinterests.cards import journal as journal_mod
+from openinterests.read import effective_grade
 from openinterests.cards.schema import (
     CardSource, EntryZone, SetupCard, iso, new_card_id, parse_iso,
 )
@@ -58,10 +59,11 @@ def cards_from_read(read, brief_md: str, model_id: str) -> tuple:
                 invalidation=float(lv.invalidation.value),
                 targets=[float(lv.first_target.value)],
                 horizon_expiry=iso(created + HORIZON[timeframe]),
-                # Confidence = the branch's declared setup grade (calibration
-                # hook): A -> high, B -> mod, C -> low; ungraded reads keep mod.
+                # Confidence = the branch's EFFECTIVE setup grade (declared,
+                # demoted to C when the computed R:R is under the 2:1
+                # minimum): A -> high, B -> mod, C -> low; ungraded keep mod.
                 confidence={"A": "high", "B": "mod", "C": "low"}.get(
-                    lv.grade or "", "mod"),
+                    effective_grade(lv) or "", "mod"),
             ))
         except ValueError as e:
             errors.append(f"{lv.direction}: {e}")
