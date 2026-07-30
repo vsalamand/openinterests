@@ -46,7 +46,8 @@ TAKER_PCT = 0.045 + 0.01   # fee + slippage, per side
 MAKER_PCT = 0.015          # per side, no slippage assumed
 RETEST_DEPTH = 0.382       # of the trigger->invalidation distance
 
-POLICIES = ("touch", "retest0", "retest38")
+POLICIES = ("touch", "retest0", "retest38", "morning")
+MORNING_UTC_S = 6 * 3600 + 1800  # 06:30 UTC — the brief's publication time
 
 
 def _cost_r(entry: float, exit_px: float, inv: float,
@@ -69,6 +70,44 @@ def simulate_policy(card: dict, candles: list, policy: str) -> dict:
     created = parse_iso(card["created_at"]).timestamp()
     expiry = parse_iso(card["horizon_expiry"]).timestamp()
     window = [c for c in candles if created <= c["t"] and c["t"] < expiry]
+
+    if policy == "morning":
+        # The human-latency policy: the trigger touches while the reader
+        # sleeps; entry is a market order at the OPEN of the first candle at
+        # or after the NEXT 06:30 UTC (the brief's publication time),
+        # whatever the price has drifted to. Prices the gap between the
+        # plan's touch and the reader's morning. Taker both sides.
+        touched_at = None
+        for c in window:
+            hit_inv = c["l"] <= inv <= c["h"]
+            hit_tgt = c["l"] <= target <= c["h"]
+            if touched_at is None:
+                if c["l"] <= trigger <= c["h"]:
+                    touched_at = c["t"]
+                elif hit_inv:
+                    return {"status": "no_fill"}
+                continue
+            day = touched_at - touched_at % 86400
+            wake = day + MORNING_UTC_S
+            if wake <= touched_at:
+                wake += 86400
+            if c["t"] < wake:
+                # still asleep: the plan can die or run without us
+                if hit_inv or hit_tgt:
+                    return {"status": "no_fill"}
+                continue
+            entry = float(c["o"])
+            if (entry <= inv if long else entry >= inv):
+                return {"status": "no_fill"}  # gapped past the stop overnight
+            if hit_inv:  # same-candle rule after entry: conservative
+                return _exit(entry, inv, inv, sign, TAKER_PCT, TAKER_PCT,
+                             "invalidated")
+            if hit_tgt:
+                return _exit(entry, target, inv, sign, TAKER_PCT, TAKER_PCT,
+                             "target_hit")
+            return _walk(window, c, entry, inv, target, long, sign,
+                         TAKER_PCT)
+        return {"status": "no_fill"}
 
     if policy == "touch":
         limit, needs_touch_first, in_pct = trigger, False, TAKER_PCT
@@ -116,6 +155,24 @@ def simulate_policy(card: dict, candles: list, policy: str) -> dict:
             return _exit(entry, target, inv, sign, in_pct, TAKER_PCT, "target_hit")
     if entry is None:
         return {"status": "no_fill"}
+    last = window[-1]["c"] if window else entry
+    return _exit(entry, float(last), inv, sign, in_pct, TAKER_PCT, "expired")
+
+
+def _walk(window, entry_candle, entry, inv, target, long, sign,
+          in_pct) -> dict:
+    """Walk the candles after an entry candle to the exit (morning policy)."""
+    started = False
+    for c in window:
+        if not started:
+            started = c["t"] == entry_candle["t"]
+            if not started:
+                continue
+            continue  # entry candle itself already checked by the caller
+        if c["l"] <= inv <= c["h"]:
+            return _exit(entry, inv, inv, sign, in_pct, TAKER_PCT, "invalidated")
+        if c["l"] <= target <= c["h"]:
+            return _exit(entry, target, inv, sign, in_pct, TAKER_PCT, "target_hit")
     last = window[-1]["c"] if window else entry
     return _exit(entry, float(last), inv, sign, in_pct, TAKER_PCT, "expired")
 

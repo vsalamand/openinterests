@@ -11,9 +11,105 @@ import argparse
 import statistics
 from pathlib import Path
 
+from datetime import datetime, timezone
+
 from openinterests.cards import journal as journal_mod
 
 RESOLVED = ("no_fill", "invalidated", "target_hit", "expired")
+
+#: Minimum filled-card count before a slice section renders. The sections
+#: below APPEAR AUTOMATICALLY in the weekly/report dumps once the journal
+#: crosses these bars — nothing to remember, nothing to re-request.
+SLICE_MIN = 8
+
+#: NYSE full-closure days 2025-2027 (thin NY sessions — the reader's note
+#: 2026-07-30: holidays gut the session they fall in, so a "NY" fill on one
+#: of these is not a real NY fill). Weekends are classified directly.
+US_HOLIDAYS = {
+    "2025-01-01", "2025-01-20", "2025-02-17", "2025-04-18", "2025-05-26",
+    "2025-06-19", "2025-07-04", "2025-09-01", "2025-11-27", "2025-12-25",
+    "2026-01-01", "2026-01-19", "2026-02-16", "2026-04-03", "2026-05-25",
+    "2026-06-19", "2026-07-03", "2026-09-07", "2026-11-26", "2026-12-25",
+    "2027-01-01", "2027-01-18", "2027-02-15", "2027-03-26", "2027-05-31",
+    "2027-06-18", "2027-07-05", "2027-09-06", "2027-11-25", "2027-12-24",
+}
+
+
+def fill_session(ts: "str | None") -> "str | None":
+    """UTC session bucket of a fill timestamp — crypto trades 24/7 but
+    liquidity does not: thin tape (weekend/US holiday) is its own bucket."""
+    if not ts:
+        return None
+    try:
+        dt = datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+    if dt.weekday() >= 5:
+        return "weekend"
+    if dt.strftime("%Y-%m-%d") in US_HOLIDAYS:
+        return "us_holiday"
+    h = dt.hour
+    if h < 7:
+        return "asia"
+    if h < 13:
+        return "london"
+    if h < 21:
+        return "ny"
+    return "late"
+
+
+def _slice_lines(filled: list, label: str, key_fn) -> list:
+    """One line per bucket: n, hit rate, avg R. Buckets keep journal order
+    of first appearance; None keys are skipped."""
+    buckets: dict = {}
+    for st in filled:
+        k = key_fn(st)
+        if k is None or st["r"] is None:
+            continue
+        buckets.setdefault(k, []).append(st)
+    if not buckets:
+        return []
+    out = [f"- {label}:"]
+    for k, group in sorted(buckets.items(), key=lambda kv: -len(kv[1])):
+        rs = [s["r"] for s in group]
+        hits = sum(1 for s in group if s["status"] == "target_hit")
+        out.append(f"    {k}: n={len(rs)} · {statistics.mean(rs):+.2f}R avg · "
+                   f"hit {hits}/{len(rs)}")
+    return out
+
+
+def _ctx(st: dict, field: str):
+    return (st["card"].get("context") or {}).get(field)
+
+
+def _funding_bucket(st: dict) -> "str | None":
+    p = _ctx(st, "funding_pctile_90d")
+    if p is None:
+        return None
+    return "funding<30" if p < 30 else ("funding>70" if p > 70 else "funding 30-70")
+
+
+def context_sections(filled: list) -> list:
+    """Context/session/excursion slices — the six-month questions, rendered
+    as soon as the data can carry them (guarded by SLICE_MIN)."""
+    out: list = []
+    mfes = [s["mfe_r"] for s in filled if s.get("mfe_r") is not None]
+    maes = [s["mae_r"] for s in filled if s.get("mae_r") is not None]
+    if mfes:
+        out.append(f"- excursions: MFE med {statistics.median(mfes):+.2f}R "
+                   f"(runner value) · MAE med {statistics.median(maes):+.2f}R "
+                   "(retest depth)")
+    if len(filled) >= SLICE_MIN:
+        out += _slice_lines(filled, "fill session",
+                            lambda s: fill_session(s.get("filled_ts")))
+    with_ctx = [s for s in filled if s["card"].get("context")]
+    if len(with_ctx) >= SLICE_MIN:
+        out += _slice_lines(with_ctx, "regime", lambda s: _ctx(s, "regime"))
+        out += _slice_lines(with_ctx, "funding pctile", _funding_bucket)
+    elif filled:
+        out.append(f"- context slices: pending ({len(with_ctx)} filled cards "
+                   f"carry context, section renders at {SLICE_MIN})")
+    return out
 
 
 def cohort_rows(journal_path) -> dict:
@@ -74,6 +170,7 @@ def render_report(journal_path) -> str:
                     v = by_conf[conf]
                     out.append(f"- confidence {conf}: n={len(v)}, "
                                f"{statistics.mean(v):+.2f}R avg")
+            out += context_sections(filled)
         out.append("")
     return "\n".join(out).rstrip() + "\n"
 

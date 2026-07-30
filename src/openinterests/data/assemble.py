@@ -194,12 +194,12 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json, sleeper=No
 
     # ETF net flow: manual override is primary, best-effort auto is fallback,
     # honest `unavailable` when neither is present. Always set (never crashes).
-    if asset == "BTC":
-        manual = safe("etf_manual", lambda: _read_etf_manual())
-        auto = safe("etf_auto", lambda: etf_adapter.fetch_etf_flow(getter=getter))
-        state["etf"] = build_etf(manual, auto, now_ts)
-    else:  # farside table is spot-BTC-ETF only
-        state["etf"] = build_etf(None, None, now_ts)
+    # Farside serves per-asset flow tables (BTC and ETH); the git-ignored
+    # manual override stays a BTC file.
+    manual = safe("etf_manual", lambda: _read_etf_manual()) if asset == "BTC" else None
+    auto = safe("etf_auto",
+                lambda: etf_adapter.fetch_etf_flow(getter=getter, asset=asset))
+    state["etf"] = build_etf(manual, auto, now_ts)
 
     if gaps:
         state["_gaps"] = gaps

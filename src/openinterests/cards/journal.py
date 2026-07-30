@@ -71,10 +71,11 @@ def cards_state(events: list) -> dict:
             state[cid] = {"card": ev["card"], "hash": ev.get("hash"),
                           "status": "open", "entry_ref": None,
                           "exit_price": None, "r": None, "resolved_ts": None,
-                          "mfe_r": None, "mae_r": None}
+                          "mfe_r": None, "mae_r": None, "filled_ts": None}
         elif cid in state and kind == "filled":
             state[cid]["status"] = "filled"
             state[cid]["entry_ref"] = ev.get("entry_ref")
+            state[cid]["filled_ts"] = ev.get("ts")  # session-of-fill slicing
         elif cid in state and kind == "resolved":
             state[cid]["status"] = ev.get("status")
             state[cid]["entry_ref"] = ev.get("entry_ref", state[cid]["entry_ref"])
