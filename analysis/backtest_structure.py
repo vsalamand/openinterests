@@ -68,6 +68,24 @@ family, conditioned on an explicit regime classifier:
   halves). Direction split is reported as a diagnostic, never used for
   selection.
 
+--- PROTOCOL V4 (declared 2026-07-30; FOURTH protocol on this data, count
+stated. Hypotheses come from an EXTERNAL framework written before our
+results — Tradingriot's auction-market rules — not mined from our own
+grids: Rule 1 (re-acceptance into balance -> rotation to the other side),
+Rule 5 (real breakouts show time+volume acceptance at the edge first)) ---
+Three cells, touch semantics, 5-day expiry, no R:R filter (distributions
+reported), one open trade per direction:
+- "wickfail":  day's extreme pokes beyond the weekly value edge but the day
+  CLOSES back inside -> trade the rotation toward the OPPOSITE value edge;
+  entry = the close, invalidation = the poke extreme.
+- "closefail": yesterday closed OUTSIDE its weekly value edge, today closes
+  back INSIDE -> same rotation trade; invalidation = the two-day extreme.
+- "accept2":   two CONSECUTIVE daily closes beyond the edge (acceptance)
+  -> breakout entry at the second close, target = comp30 edge,
+  invalidation = the value edge itself (re-entry into value = wrong).
+Same discipline: IS exploration, every cell reported, single OOS read of
+the best eligible cell (n >= 30 IS), promotion bar net > 0 in both halves.
+
 RECORDED RESULTS (all runs 2026-07-30 on the VPS, 3y of Binance 4h data):
 - V1: tradable net -0.240R (n=65); observation net +0.027R; base rate 37%.
 - V2: best IS cell touch/pct1/retest +0.183R net -> OOS -0.660R. Nothing
@@ -334,6 +352,100 @@ def run_backtest_mr(candles: list, inv_mode: str = "cedge") -> dict:
     return {"trades": trades, "observations": [], "base": []}
 
 
+def run_backtest_v4(candles: list, mode: str) -> dict:
+    """PROTOCOL V4 cells: AMT failure-rotation and acceptance-breakout."""
+    candles = sorted(candles, key=lambda c: c["t"])
+    index = {c["t"]: i for i, c in enumerate(candles)}
+    days = daily_groups(candles)
+
+    trades = []
+    open_dir: dict = {}
+    prev = None  # (close, vah, val, day_high, day_low)
+    for day_start, day_candles in days:
+        close_candle = day_candles[-1]
+        i_close = index[close_candle["t"]]
+        hist = candles[max(0, i_close + 1 - COMP_CANDLES):i_close + 1]
+        if len(hist) < COMP_CANDLES:
+            continue
+        vp_w = vprofile(hist[-WEEK_CANDLES:])
+        vp_c = vprofile(hist)
+        if None in (vp_w["val"], vp_w["vah"], vp_c["val"], vp_c["vah"]):
+            prev = None
+            continue
+        close = float(close_candle["c"])
+        day_high = max(float(c["h"]) for c in day_candles)
+        day_low = min(float(c["l"]) for c in day_candles)
+        vah, val = vp_w["vah"], vp_w["val"]
+        inside = val < close < vah
+
+        sig = None  # (direction, entry, target, inv)
+        if mode == "wickfail" and inside:
+            if day_high > vah and close < vah:
+                sig = ("short", close, val, day_high)
+            elif day_low < val and close > val:
+                sig = ("long", close, vah, day_low)
+        elif mode == "closefail" and inside and prev:
+            p_close, p_vah, p_val, p_high, p_low = prev
+            if p_close > p_vah:      # was accepted-out above, now back inside
+                sig = ("short", close, val, max(p_high, day_high))
+            elif p_close < p_val:
+                sig = ("long", close, vah, min(p_low, day_low))
+        elif mode == "accept2" and prev:
+            p_close, p_vah, p_val, _, _ = prev
+            if close > vah and p_close > p_vah:
+                sig = ("long", close, vp_c["vah"], vah)
+            elif close < val and p_close < p_val:
+                sig = ("short", close, vp_c["val"], val)
+        prev = (close, vah, val, day_high, day_low)
+
+        if sig is None:
+            continue
+        direction, entry, target, inv = sig
+        ok = (inv < entry < target) if direction == "long" else (target < entry < inv)
+        if not ok or not abs(entry - inv):
+            continue
+        if open_dir.get(direction) and open_dir[direction] > close_candle["t"]:
+            continue
+        rec = _simulate(candles, i_close + 1, direction, entry, target, inv,
+                        exit_mode="touch")
+        rec.update({"day": day_start,
+                    "rr_at_entry": round(abs(target - entry) / abs(entry - inv), 2),
+                    "flags": {}, "regime": None})
+        trades.append(rec)
+        open_dir[direction] = rec["exit_t"]
+    return {"trades": trades, "observations": [], "base": []}
+
+
+def run_protocol_v4(candles: list) -> str:
+    """PROTOCOL V4: externally-motivated AMT cells, same IS/OOS discipline."""
+    out = ["# Structural backtest — PROTOCOL V4 (AMT: failure rotation & acceptance)",
+           "", "## In-sample cells (trades before 2025-01-01) — every cell"]
+    cells = []
+    for mode in ("wickfail", "closefail", "accept2"):
+        trades = run_backtest_v4(candles, mode)["trades"]
+        is_t = [t for t in trades if t["day"] < SPLIT_TS]
+        oos_t = [t for t in trades if t["day"] >= SPLIT_TS]
+        cells.append((mode, is_t, oos_t))
+        out.append(f"- {mode:10} IS {_stats([t['r'] for t in is_t])}")
+    eligible = [c for c in cells if len(c[1]) >= 30]
+    if not eligible:
+        out.append("\nNo cell reaches n>=30 in-sample — nothing selectable.")
+        return "\n".join(out)
+    mode, best_is, best_oos = max(eligible,
+                                  key=lambda c: _net([t["r"] for t in c[1]]))
+    hits = sum(1 for t in best_is if t["status"] == "target_hit")
+    out += ["", f"## Selected in-sample cell: {mode}",
+            f"- IS {_stats([t['r'] for t in best_is])} · hit rate "
+            f"{hits}/{len(best_is)}", "",
+            f"## OUT-OF-SAMPLE — single read: {mode}",
+            f"- OOS {_stats([t['r'] for t in best_oos])}", "",
+            "Promotion bar: net > 0 in BOTH halves, n >= 30 IS / >= 15 OOS. "
+            "FOURTH protocol on this data; hypotheses from an external "
+            "framework (Tradingriot AMT rules), not mined from our grids.",
+            f"Costs {COST_R}R/trade."]
+    return "\n".join(out)
+
+
 def run_protocol_v3(candles: list) -> str:
     """PROTOCOL V3: momentum (V1 config) vs mean-reversion, by regime."""
     fams = [("momentum(V1)", run_backtest(candles)["trades"]),
@@ -549,6 +661,7 @@ def main(argv=None) -> int:
     ap.add_argument("--years", type=int, default=3)
     ap.add_argument("--grid", action="store_true", help="run PROTOCOL V2")
     ap.add_argument("--v3", action="store_true", help="run PROTOCOL V3")
+    ap.add_argument("--v4", action="store_true", help="run PROTOCOL V4")
     args = ap.parse_args(argv)
     funding = None
     if args.candles:
@@ -561,7 +674,9 @@ def main(argv=None) -> int:
             print(f"fetched {len(funding)} funding settlements")
     else:
         ap.error("need --candles or --fetch")
-    if args.v3:
+    if args.v4:
+        print(run_protocol_v4(candles))
+    elif args.v3:
         print(run_protocol_v3(candles))
     elif args.grid:
         print(run_protocol(candles, funding))
