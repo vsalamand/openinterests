@@ -44,6 +44,26 @@ def _regime_from_state(state: dict) -> "str | None":
     return "trending" if net / path > 0.3 else "ranging"
 
 
+def _extremes(state: dict) -> dict:
+    """Asymmetry markers: where spot sits vs the recent extremes (post-purge?
+    in extension?). The 4h series carries ~20 days — 7d and 20d windows."""
+    spot = (state.get("structure") or {}).get("spot_usd")
+    candles = ((state.get("series") or {}).get("candles_4h")) or []
+    out: dict = {}
+    if not spot or not candles:
+        return out
+    for label, n in (("7d", 42), ("20d", 120)):
+        window = candles[-n:]
+        try:
+            hi = max(float(c["h"]) for c in window)
+            lo = min(float(c["l"]) for c in window)
+        except (KeyError, TypeError, ValueError):
+            continue
+        out[f"dist_{label}_high_pct"] = round(100 * (hi - spot) / spot, 2)
+        out[f"dist_{label}_low_pct"] = round(100 * (spot - lo) / spot, 2)
+    return out
+
+
 def _context(state: "dict | None", lv, rr: "float | None") -> "dict | None":
     """The market's fingerprint at emission — deterministic, from state only.
 
@@ -60,6 +80,7 @@ def _context(state: "dict | None", lv, rr: "float | None") -> "dict | None":
     spot = (state.get("structure") or {}).get("spot_usd")
     trigger = float(lv.trigger.value)
     return {
+        **_extremes(state),
         "spot": spot,
         "trigger_dist_pct": (round(100 * (trigger - spot) / spot, 2)
                              if spot else None),
