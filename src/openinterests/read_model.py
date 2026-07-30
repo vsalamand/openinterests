@@ -3,7 +3,7 @@
 No `from __future__ import annotations` here — Pydantic v2 resolves the
 `list[...]` generics at runtime cleanly without it on Python 3.9.
 """
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
 
 from openinterests.read import Read, read_from_dict, read_to_dict
 
@@ -53,6 +53,14 @@ class LevelModel(_Base):
     atoms: list[AtomModel] = []
     first_target: "AtomModel | None" = None
     invalidation: "AtomModel | None" = None
+    grade: "str | None" = None  # 'A' | 'B' | 'C' setup grade -> card confidence
+
+    @field_validator("grade")
+    @classmethod
+    def _grade_ok(cls, v):
+        if v is not None and v not in ("A", "B", "C"):
+            raise ValueError("grade must be A, B or C")
+        return v
 
 
 class VisualSpecModel(_Base):

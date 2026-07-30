@@ -203,3 +203,23 @@ def test_cards_note_track_record(tmp_path):
     note = db._cards_note(jp)
     assert "Track record (last cards): target hit +3.17R." in note
     assert "1 live." in note
+
+
+def test_emit_dedupes_identical_open_plan(tmp_path):
+    from openinterests.read import load_read
+    read = load_read(Path("exemplars/BTC-swing-2026-07-16-1228Z.read.json"))
+    jp = tmp_path / "cards.jsonl"
+    n1, e1 = emit.emit_cards(read, "brief", "claude-opus-4-8", jp, "2026-07-30T06:30Z")
+    n2, e2 = emit.emit_cards(read, "brief again", "claude-opus-4-8", jp, "2026-07-30T07:24Z")
+    assert n1 == 2 and e1 == []
+    assert n2 == 0 and len(e2) == 2 and "skipped" in e2[0]
+
+
+def test_grade_drives_card_confidence():
+    from openinterests.read import load_read
+    read = load_read(Path("exemplars/BTC-swing-2026-07-16-1228Z.read.json"))
+    cards, errors = emit.cards_from_read(read, "brief text", "claude-opus-4-8")
+    assert errors == []
+    by_dir = {c.direction: c for c in cards}
+    assert by_dir["long"].confidence == "low"    # grade C
+    assert by_dir["short"].confidence == "mod"   # grade B

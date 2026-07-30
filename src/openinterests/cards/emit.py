@@ -58,7 +58,10 @@ def cards_from_read(read, brief_md: str, model_id: str) -> tuple:
                 invalidation=float(lv.invalidation.value),
                 targets=[float(lv.first_target.value)],
                 horizon_expiry=iso(created + HORIZON[timeframe]),
-                confidence="mod",
+                # Confidence = the branch's declared setup grade (calibration
+                # hook): A -> high, B -> mod, C -> low; ungraded reads keep mod.
+                confidence={"A": "high", "B": "mod", "C": "low"}.get(
+                    lv.grade or "", "mod"),
             ))
         except ValueError as e:
             errors.append(f"{lv.direction}: {e}")
@@ -72,8 +75,29 @@ def _norm_ts(ts: str) -> str:
 
 def emit_cards(read, brief_md: str, model_id: str, journal_path,
                now_iso: str) -> tuple:
-    """Validate + journal the cards for one brief. Returns (n_emitted, errors)."""
+    """Validate + journal the cards for one brief. Returns (n_emitted, errors).
+
+    A same-day regeneration often re-issues the SAME plan (observed
+    2026-07-30: the 07:24 regen duplicated the 06:30 pair). An identical
+    prediction journaled twice would double-count in the cohort stats, so a
+    card whose plan matches a still-open card is skipped, not re-emitted.
+    """
     cards, errors = cards_from_read(read, brief_md, model_id)
+    state = journal_mod.cards_state(journal_mod.load_events(journal_path))
+    open_plans = {
+        (c["direction"], c["entry_zone"]["min"], c["entry_zone"]["max"],
+         c["invalidation"], tuple(c["targets"]))
+        for s in state.values() if s["status"] in ("open", "filled")
+        for c in [s["card"]] if c["direction"] != "flat"
+    }
+    n = 0
     for card in cards:
+        key = (card.direction, card.entry_zone.min, card.entry_zone.max,
+               card.invalidation, tuple(card.targets))
+        if key in open_plans:
+            errors.append(f"{card.direction}: identical open card already "
+                          "journaled, skipped")
+            continue
         journal_mod.emit_event(card, now_iso, journal_path)
-    return len(cards), errors
+        n += 1
+    return n, errors
