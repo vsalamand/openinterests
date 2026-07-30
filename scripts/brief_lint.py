@@ -79,6 +79,8 @@ NUM_SKIP = [
     r"\([+\-−]\d+(?:\.\d+)?%\)",
     # R:R ratio: renderer-computed from two state-backed distances.
     r"R:R \(\d+(?:\.\d+)?\)",
+    # Entry cap: renderer-solved from target/invalidation ((T + 2I) / 3).
+    r"Entry cap:[^\n]*",
 ]
 NUM_RE = re.compile(r"[±$+\-]?\d[\d,]*(?:\.\d+)?k?%?")
 

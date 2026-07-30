@@ -114,6 +114,28 @@ def read_from_dict(d: dict) -> Read:
     )
 
 
+def branch_rr(lv: Level) -> "float | None":
+    """First-target reward/risk ratio from the structured endpoints."""
+    if lv.first_target is None or lv.invalidation is None:
+        return None
+    trig = float(lv.trigger.value)
+    risk = abs(float(lv.invalidation.value) - trig)
+    if not risk:
+        return None
+    return abs(float(lv.first_target.value) - trig) / risk
+
+
+def effective_grade(lv: Level) -> "str | None":
+    """The declared grade, demoted to C when the computed R:R is under the
+    2:1 minimum — the rubric says C in that case, and the deterministic
+    number outranks the model's declaration (observed slip 2026-07-30:
+    'Setup B' printed on a 0.7 R:R branch)."""
+    rr = branch_rr(lv)
+    if lv.grade in ("A", "B") and rr is not None and rr < 2.0:
+        return "C"
+    return lv.grade
+
+
 def read_to_dict(read: Read) -> dict:
     d = asdict(read)
     # Optional endpoints: omit when unset so dict round-trips stay exact.

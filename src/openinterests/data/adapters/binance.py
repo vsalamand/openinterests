@@ -45,6 +45,15 @@ def fetch_funding(from_ts, to_ts, *, symbol="BTCUSDT", getter=get_json) -> list:
     return [{"t": int(x["fundingTime"]) // 1000, "fr": float(x["fundingRate"])} for x in getter(url)]
 
 
+def fetch_long_short_hist(period="1d", limit=30, *, symbol="BTCUSDT",
+                          getter=get_json) -> list:
+    """Global long/short account ratio history (~30d max served) — feeds the
+    positioning percentile baseline."""
+    url = (f"{FAPI_HOST}/futures/data/globalLongShortAccountRatio?symbol={symbol}"
+           f"&period={period}&limit={limit}")
+    return [float(x["longShortRatio"]) for x in getter(url)]
+
+
 def fetch_long_short(period="4h", *, symbol="BTCUSDT", getter=get_json) -> dict:
     def ratio(endpoint):
         url = (f"{FAPI_HOST}/futures/data/{endpoint}?symbol={symbol}"

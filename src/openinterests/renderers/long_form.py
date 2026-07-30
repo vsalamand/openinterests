@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from openinterests.read import Read, Level
+from openinterests.read import Read, Level, branch_rr, effective_grade
 from openinterests.renderers.audit import render_coverage, render_full_data
 
 _ARROW = {"up": "↑", "down": "↓"}
@@ -124,6 +124,27 @@ def render_key_levels(state: dict | None, read: "Read | None" = None,
 
 _PATH = {"up": "Bullish", "down": "Bearish"}
 
+_GRADE_WORD = {"A": "strong", "B": "moderate", "C": "observation only"}
+
+
+def _bottom_line(read: Read) -> str:
+    """One deterministic closing line (reader ask): posture + best grade on
+    offer. Composed from the triggers and effective grades only — no new
+    facts, so it cannot contradict the narrative."""
+    ups = [lv for lv in read.levels if lv.direction == "up"]
+    dns = [lv for lv in read.levels if lv.direction == "down"]
+    if not ups or not dns:
+        return ""
+    up = float(ups[0].trigger.value)
+    dn = float(dns[0].trigger.value)
+    grades = [g for g in (effective_grade(lv) for lv in read.levels) if g]
+    best = min(grades) if grades else None  # 'A' < 'B' < 'C'
+    line = (f"**Bottom line.** No edge inside {dn:,.0f}–{up:,.0f} — patience. "
+            "A daily candle close beyond a trigger activates its plan")
+    if best:
+        line += f" (best setup on offer: {best}, {_GRADE_WORD[best]})"
+    return line + "."
+
 
 def _level_line(lv: Level) -> str:
     """One trade-plan branch: labeled head + the chain's own line breaks.
@@ -134,7 +155,8 @@ def _level_line(lv: Level) -> str:
     """
     arrow = _ARROW.get(lv.direction, "•")
     sign = "+" if lv.direction == "up" else "-"
-    grade = f" · Setup {lv.grade}" if lv.grade else ""
+    eff = effective_grade(lv)
+    grade = f" · Setup {eff}" if eff else ""
     head = (f"**{arrow} {_PATH.get(lv.direction, lv.direction)} · "
             f"{lv.trigger.display} ({sign}{lv.distance_pct.display}%){grade}**")
     chain = lv.prose_chain.replace("\n", "  \n")
@@ -152,9 +174,20 @@ def _level_line(lv: Level) -> str:
             rr += f" · R:R ({ratio:.1f})"
             # Publishing a thin R:R as tradable kills credibility (reader
             # panel 2026-07-30; minimum set to 2 by Vincent): flag it,
-            # never dress it.
+            # never dress it — and say plainly that it is NOT a trade.
             if ratio < 2.0:
-                rr += " — **observation only: R:R below the 2:1 minimum**"
+                rr += (" — **observation only: R:R below the 2:1 minimum**  \n"
+                       "No swing entry under current risk parameters — levels "
+                       "kept for observation until the structure improves.")
+            else:
+                # Entry cap: the close price at which the ratio falls back to
+                # exactly 2:1 — solve |target - E| = 2 |E - inv| for E. A
+                # triggering close past it voids the published minimum (the
+                # shown R:R assumes entry AT the trigger).
+                cap = (float(lv.first_target.value)
+                       + 2 * float(lv.invalidation.value)) / 3
+                rr += (f"  \nEntry cap: a triggering candle close past "
+                       f"{cap:,.0f} breaks the 2:1 minimum.")
         rr += "  \n"
     return f"{head}  \n{chain}  \n{rr}*{lv.guardrail}*"
 
@@ -238,6 +271,10 @@ def render_long_form(read: Read, state: dict | None = None) -> str:
             out.append(block.prose)
             out.append("")
         out.append("</details>")
+        out.append("")
+    bottom = _bottom_line(read)
+    if bottom:
+        out.append(bottom)
         out.append("")
     # Sentinel = the narrative/appendix boundary. Everything from here down is
     # the collapsed "Under the hood" appendix, excluded from the output lint's

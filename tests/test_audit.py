@@ -562,3 +562,36 @@ def test_baseline_helpers():
     hist[-1]["totalCirculating"]["peggedUSD"] = 900.0  # sharp 7d drain
     st = build_stablecoins(hist)
     assert st["change_7d_z"] < -3  # far outside normal variance
+
+
+def test_observation_branch_entry_cap_and_bottom_line():
+    """Panel round 3: sub-2 branches say 'no swing entry' explicitly; tradable
+    branches carry a computed entry cap; the narrative closes on a Bottom line."""
+    from pathlib import Path
+    from openinterests.read import load_read, effective_grade
+    from openinterests.renderers.long_form import render_long_form
+    read = load_read(Path("exemplars/BTC-swing-2026-07-16-1228Z.read.json"))
+    md = render_long_form(read)
+    # Long branch (R:R 0.4): explicit non-trade sentence, no entry cap.
+    assert "No swing entry under current risk parameters" in md
+    # Short branch (R:R 8.5): entry cap at (60,300 + 2*64,100)/3 = 62,833.
+    assert "Entry cap: a triggering candle close past 62,833" in md
+    # Bottom line composed from the triggers + best effective grade (B).
+    assert ("**Bottom line.** No edge inside 63,700–65,450 — patience. "
+            "A daily candle close beyond a trigger activates its plan "
+            "(best setup on offer: B, moderate).") in md
+
+
+def test_effective_grade_demotes_thin_rr_to_c():
+    from pathlib import Path
+    from openinterests.read import load_read, effective_grade
+    read = load_read(Path("exemplars/BTC-swing-2026-07-16-1228Z.read.json"))
+    by_dir = {lv.direction: lv for lv in read.levels}
+    up = by_dir["up"]
+    assert up.grade == "C" and effective_grade(up) == "C"
+    # Force a declared B on the thin branch: the deterministic number wins.
+    object.__setattr__(up, "grade", "B") if hasattr(up, "__dataclass_fields__") else None
+    up.grade = "B"
+    assert effective_grade(up) == "C"
+    dn = by_dir["down"]
+    assert dn.grade == "B" and effective_grade(dn) == "B"  # R:R 8.5 keeps B

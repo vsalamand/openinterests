@@ -52,9 +52,19 @@ fakes, zero network.
   regenerations must not double-count in the cohort).
 - Baselines come straight from analytics history at assemble time (no local
   accumulation): `perps.funding_pctile_90d` (Binance funding, 90d),
-  `perps.oi_pctile_30d` (Binance OI, 30d max served), and
-  `stablecoins.change_7d_z` (DefiLlama history). Prompt rule: "elevated"
-  claims must cite the baseline; |z| < 1 or 30-70th percentile is noise.
+  `perps.oi_pctile_30d` (Binance OI, 30d max served),
+  `positioning.ls_pctile_30d` (global L/S ratio, 30d) and
+  `stablecoins.change_7d_z` (DefiLlama history). Prompt rules: "elevated"
+  claims must cite the baseline; |z| < 1 or 30-70th percentile is noise;
+  funding below the 0.01%/8h neutral convention is never "rich" on its
+  level alone; IV level is event context, never a directional argument.
+- `effective_grade` (read.py) demotes a declared A/B to C when the computed
+  R:R is under 2 — the deterministic number outranks the model everywhere
+  (renderer display AND card confidence). Sub-2 branches render "No swing
+  entry under current risk parameters"; tradable branches carry a computed
+  Entry cap ((target + 2*inv)/3 — the close where R:R falls to 2.0); the
+  narrative ends on a deterministic "Bottom line" (no-trade zone + best
+  grade on offer).
 - Lint: every number in the body must exist in state (half-unit tolerance);
   parenthesized signed percentages `(+1.0%)` and `R:R (x.x)` are renderer-
   computed and skipped; "close" must follow "candle"; footer carries the
