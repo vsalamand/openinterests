@@ -70,7 +70,8 @@ def cards_state(events: list) -> dict:
         if kind == "emitted":
             state[cid] = {"card": ev["card"], "hash": ev.get("hash"),
                           "status": "open", "entry_ref": None,
-                          "exit_price": None, "r": None, "resolved_ts": None}
+                          "exit_price": None, "r": None, "resolved_ts": None,
+                          "mfe_r": None, "mae_r": None}
         elif cid in state and kind == "filled":
             state[cid]["status"] = "filled"
             state[cid]["entry_ref"] = ev.get("entry_ref")
@@ -80,6 +81,9 @@ def cards_state(events: list) -> dict:
             state[cid]["exit_price"] = ev.get("exit_price")
             state[cid]["r"] = ev.get("r")
             state[cid]["resolved_ts"] = ev.get("ts")
+            # Excursion bounds (absent on pre-2026-07-30 resolutions).
+            state[cid]["mfe_r"] = ev.get("mfe_r")
+            state[cid]["mae_r"] = ev.get("mae_r")
     return state
 
 

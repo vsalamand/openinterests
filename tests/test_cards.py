@@ -233,7 +233,8 @@ def _fake_state():
     for d in range(20):
         px = 60000 + d * 300
         for _ in range(6):
-            candles.append({"t": t, "c": px}); t += 14400
+            candles.append({"t": t, "c": px, "h": px + 100, "l": px - 100})
+            t += 14400
     return {
         "structure": {"spot_usd": 64500.0},
         "series": {"candles_4h": candles},
@@ -266,6 +267,9 @@ def test_context_snapshot_captured_and_hashed(tmp_path):
     # R:R at emission: (66,000-65,450)/(65,450-64,100) = 0.41 -> effective C.
     assert lc["rr_at_emit"] == 0.41
     assert lc["effective_grade"] == "C"
+    # Asymmetry markers: spot 64,500 vs 20d high 65,800 / 7d low 63,800.
+    assert lc["dist_20d_high_pct"] == 2.02
+    assert lc["dist_7d_low_pct"] == 1.09
     # The context is part of the hashed payload (anteriority covers it) and
     # survives the journal round-trip.
     jp = tmp_path / "cards.jsonl"
@@ -281,3 +285,60 @@ def test_context_absent_without_state():
     cards, errors = emit.cards_from_read(read, "brief", "claude-opus-4-8")
     assert errors == []
     assert all(c.context is None for c in cards)
+
+
+# --- MFE/MAE excursion bounds on resolution (added 2026-07-30) ----------------
+
+def test_mfe_mae_conservative_bounds_on_target_hit():
+    # Long 64,000 / inv 63,400 (risk 600) / target 65,900.
+    card = _card().model_dump()
+    candles = [
+        _candle(T0, 63900, 64200),          # fill candle: adverse only (-0.17R)
+        _candle(T0 + H, 63800, 65000),      # middle: fav +1.67R / adv -0.33R
+        _candle(T0 + 2 * H, 65000, 66000),  # exit: target hit; extremes NOT counted
+    ]
+    evs = resolver.resolve_card(card, candles, now_ts=T0 + 10 * H)
+    done = evs[-1]
+    assert done["status"] == "target_hit"
+    assert done["r"] == pytest.approx(3.1667, abs=1e-3)
+    # MFE folds in the exit price (3.17R > the middle candle's 1.67R)...
+    assert done["mfe_r"] == pytest.approx(3.1667, abs=1e-3)
+    # ...but NOT the exit candle's 66,000 high (would be 3.33R — unprovable).
+    assert done["mfe_r"] < 3.3
+    # MAE: worst of fill-candle low 63,900 and middle-candle low 63,800.
+    assert done["mae_r"] == pytest.approx((63800 - 64000) / 600, abs=1e-3)
+
+
+def test_mfe_mae_on_invalidation_and_same_candle_fill():
+    card = _card().model_dump()
+    # Fill, run +1.67R without exiting, then die at the stop: MFE must record
+    # the paper profit that was on the table before the -1R.
+    candles = [
+        _candle(T0, 63900, 64200),
+        _candle(T0 + H, 64500, 65000),
+        _candle(T0 + 2 * H, 63300, 64600),  # touches inv 63,400
+    ]
+    done = resolver.resolve_card(card, candles, now_ts=T0 + 10 * H)[-1]
+    assert done["status"] == "invalidated" and done["r"] == -1.0
+    assert done["mfe_r"] == pytest.approx((65000 - 64000) / 600, abs=1e-3)
+    assert done["mae_r"] == -1.0
+
+    # Fill and target in the SAME candle: no counted candles -> both equal r.
+    one = [_candle(T0, 63900, 66000)]
+    done = resolver.resolve_card(card, one, now_ts=T0 + 10 * H)[-1]
+    assert done["status"] == "target_hit"
+    assert done["mfe_r"] == done["r"] and done["mae_r"] == done["r"]
+
+
+def test_mfe_mae_flow_through_cards_state(tmp_path):
+    card = _card()
+    jp = tmp_path / "cards.jsonl"
+    journal.emit_event(card, "2026-07-28T06:30Z", jp)
+    st = journal.cards_state(journal.load_events(jp))[card.card_id]
+    assert st["mfe_r"] is None and st["mae_r"] is None  # open card
+    journal.append_event({"event": "resolved", "card_id": card.card_id,
+                          "status": "target_hit", "ts": "2026-07-30T10:00:00Z",
+                          "entry_ref": 64000.0, "exit_price": 65900.0,
+                          "r": 3.1667, "mfe_r": 3.1667, "mae_r": -0.33}, jp)
+    st = journal.cards_state(journal.load_events(jp))[card.card_id]
+    assert st["mfe_r"] == 3.1667 and st["mae_r"] == -0.33

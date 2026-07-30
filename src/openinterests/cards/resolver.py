@@ -79,6 +79,31 @@ def resolve_card(card: dict, candles: list, now_ts: int) -> list:
     def _r(exit_price: float) -> float:
         return round(sign * (exit_price - entry_ref) / abs(entry_ref - inv), 4)
 
+    # MFE/MAE (added 2026-07-30): the excursion bounds the cohort analysis
+    # needs to price scale-outs/runners (was there more than the target?) and
+    # retest entries (how far did price breathe against the fill?). Same
+    # conservatism as SPEC §5.6 at candle granularity: the FILL candle
+    # contributes only its adverse extreme (its favorable side may pre-date
+    # the fill), the EXIT candle contributes only the exit price (ordering
+    # inside it is unprovable) — MFE is never overstated, MAE never understated.
+    mfe = mae = None
+
+    def _acc(fav=None, adv=None):
+        nonlocal mfe, mae
+        if fav is not None:
+            r = _r(fav)
+            mfe = r if mfe is None else max(mfe, r)
+        if adv is not None:
+            r = _r(adv)
+            mae = r if mae is None else min(mae, r)
+
+    def _resolved(status: str, ts: str, exit_price: float) -> dict:
+        r = _r(exit_price)
+        return {"event": "resolved", "card_id": cid, "status": status, "ts": ts,
+                "entry_ref": entry_ref, "exit_price": exit_price, "r": r,
+                "mfe_r": r if mfe is None else max(mfe, r),
+                "mae_r": r if mae is None else min(mae, r)}
+
     filled_ts = None
     events: list = []
     for c in usable:
@@ -90,33 +115,27 @@ def resolve_card(card: dict, candles: list, now_ts: int) -> list:
                 # Same-candle rule at fill time: candle granularity cannot
                 # prove fill happened before the adverse move -> conservative.
                 if _touches(c, inv):
-                    events.append({"event": "resolved", "card_id": cid,
-                                   "status": "invalidated", "ts": iso_from_epoch(filled_ts),
-                                   "entry_ref": entry_ref, "exit_price": inv, "r": _r(inv)})
+                    events.append(_resolved("invalidated", iso_from_epoch(filled_ts), inv))
                     return events
                 if _touches(c, target):
                     # Fill and target in one candle but NOT invalidation: the
                     # favorable ordering is still unproven for the target, yet
                     # no adverse level was touched — resolve target_hit.
-                    events.append({"event": "resolved", "card_id": cid,
-                                   "status": "target_hit", "ts": iso_from_epoch(filled_ts),
-                                   "entry_ref": entry_ref, "exit_price": target,
-                                   "r": _r(target)})
+                    events.append(_resolved("target_hit", iso_from_epoch(filled_ts), target))
                     return events
+                _acc(adv=c["l"] if sign > 0 else c["h"])
             continue
         hit_inv = _touches(c, inv)
         hit_tgt = _touches(c, target)
         end = c["t"] + span
         if hit_inv:  # same-candle rule (SPEC §5.6): invalidated wins over target
-            events.append({"event": "resolved", "card_id": cid, "status": "invalidated",
-                           "ts": iso_from_epoch(end), "entry_ref": entry_ref,
-                           "exit_price": inv, "r": _r(inv)})
+            events.append(_resolved("invalidated", iso_from_epoch(end), inv))
             return events
         if hit_tgt:
-            events.append({"event": "resolved", "card_id": cid, "status": "target_hit",
-                           "ts": iso_from_epoch(end), "entry_ref": entry_ref,
-                           "exit_price": target, "r": _r(target)})
+            events.append(_resolved("target_hit", iso_from_epoch(end), target))
             return events
+        _acc(fav=c["h"] if sign > 0 else c["l"],
+             adv=c["l"] if sign > 0 else c["h"])
 
     # No terminal level hit: expire once the horizon is fully past.
     if now_ts >= expiry:
@@ -126,9 +145,7 @@ def resolve_card(card: dict, candles: list, now_ts: int) -> list:
                            "exit_price": None, "r": None})
         else:
             last_close = usable[-1]["c"] if usable else entry_ref
-            events.append({"event": "resolved", "card_id": cid, "status": "expired",
-                           "ts": card["horizon_expiry"], "entry_ref": entry_ref,
-                           "exit_price": last_close, "r": _r(last_close)})
+            events.append(_resolved("expired", card["horizon_expiry"], last_close))
     return events
 
 

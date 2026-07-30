@@ -63,7 +63,11 @@ fakes, zero network.
   archives one fingerprint line per day (check-in days included, dedupe by
   date, never blocks) because analytics APIs only serve 30-90d of history —
   the 6-month cohort slicing (regime/flows) is unrecoverable if not captured
-  daily. In DATA_KEEP.
+  daily. In DATA_KEEP. Resolution events carry `mfe_r`/`mae_r` (excursion
+  bounds, conservative at candle granularity: fill candle counts adverse only,
+  exit candle counts the exit price only) — MFE prices scale-outs/runners,
+  MAE prices retest entries; context + history rows carry `dist_7d/20d_
+  high/low_pct` asymmetry markers (post-purge/extension detection).
 - Baselines come straight from analytics history at assemble time (no local
   accumulation): `perps.funding_pctile_90d` (Binance funding, 90d),
   `perps.oi_pctile_30d` (Binance OI, 30d max served),
