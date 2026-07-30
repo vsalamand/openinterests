@@ -86,6 +86,28 @@ reported), one open trade per direction:
 Same discipline: IS exploration, every cell reported, single OOS read of
 the best eligible cell (n >= 30 IS), promotion bar net > 0 in both halves.
 
+--- PROTOCOL V5 (declared 2026-07-30; FIFTH protocol on this data, count
+stated. This is the FLOW family explicitly reserved when the price-level
+search closed — a different data axis (funding), not a fifth mining pass on
+the same price levels. External economic hypothesis, older than this repo:
+extreme funding = crowded carry; the crowd pays to stay, its position is
+fragile, fading the extreme captures the unwind) ---
+Signal, evaluated once per completed UTC day at its close, from the LAST
+funding settlement's trailing-90d percentile (270 prints):
+  pctile >= p          -> SHORT at the daily close (crowded longs)
+  pctile <= 100 - p    -> LONG  at the daily close (crowded shorts)
+Risk unit = ATR14 (daily true ranges) at signal — flow signals carry no
+natural structural level, so R is ATR-normalized by construction.
+Cells: p in {90, 97.5} x exit in {h3, h5, brkt} = 6:
+  h3 / h5 : time exit at the daily close 3 / 5 days later, R = move/ATR14.
+  brkt    : bracket, target +2*ATR / stop -1*ATR, touch semantics, 5-day
+            expiry (mirrors the product's swing R:R-2 geometry).
+One position at a time (a persistent extreme must not pyramid: while a
+trade is open, signals are skipped). Direction split reported as a
+diagnostic, never used for selection. Same discipline: IS exploration,
+every cell reported, single OOS read of the best eligible cell (n >= 30
+IS), promotion bar net > 0 in both halves after 0.12R costs.
+
 RECORDED RESULTS (all runs 2026-07-30 on the VPS, 3y of Binance 4h data):
 - V1: tradable net -0.240R (n=65); observation net +0.027R; base rate 37%.
 - V2: best IS cell touch/pct1/retest +0.183R net -> OOS -0.660R. Nothing
@@ -494,6 +516,113 @@ def run_protocol_v3(candles: list) -> str:
     return "\n".join(out)
 
 
+V5_CELLS = [{"p": p, "exit": e} for p in (90.0, 97.5) for e in ("h3", "h5", "brkt")]
+
+
+def _atr14(days: list, i: int) -> "float | None":
+    """ATR over the 14 complete days before days[i] (true range vs prior
+    close). None until 15 days of history exist — no look-ahead."""
+    if i < 15:
+        return None
+    trs = []
+    for j in range(i - 14, i):
+        _, dc = days[j]
+        hi = max(float(c["h"]) for c in dc)
+        lo = min(float(c["l"]) for c in dc)
+        pc = float(days[j - 1][1][-1]["c"])
+        trs.append(max(hi - lo, abs(hi - pc), abs(lo - pc)))
+    return sum(trs) / 14
+
+
+def run_backtest_v5(candles: list, funding: list, cell: dict) -> list:
+    """PROTOCOL V5 engine: funding-extreme fade, one position at a time.
+
+    Returns trades [{t, dir, r, status, pct}] with r in ATR14 units.
+    """
+    candles = sorted(candles, key=lambda c: c["t"])
+    index = {c["t"]: i for i, c in enumerate(candles)}
+    days = daily_groups(candles)
+    fp = rolling_funding_pctile(funding)
+    trades: list = []
+    open_until = -1  # day index until which a position blocks new signals
+    for i, (d0, dc) in enumerate(days):
+        if i < 15 or i <= open_until or i + 1 >= len(days):
+            continue
+        pct = _funding_pct_at(fp, d0 + DAY - 1)  # last settlement known at close
+        if pct is None:
+            continue
+        if pct >= cell["p"]:
+            direction, sign = "short", -1.0
+        elif pct <= 100 - cell["p"]:
+            direction, sign = "long", 1.0
+        else:
+            continue
+        atr = _atr14(days, i)
+        if not atr:
+            continue
+        entry = float(dc[-1]["c"])
+        start = index.get(dc[-1]["t"])
+        if start is None:
+            continue
+        start += 1  # first candle after the signal close
+        if cell["exit"] == "brkt":
+            res = _simulate(candles, start, direction, entry,
+                            entry + sign * 2 * atr, entry - sign * atr, "touch")
+            r, status = res["r"], res["status"]
+            open_until = i + 5  # the bracket owns its 5-day expiry window
+        else:
+            n = 3 if cell["exit"] == "h3" else 5
+            j = min(i + n, len(days) - 1)
+            exit_px = float(days[j][1][-1]["c"])
+            r = round(sign * (exit_px - entry) / atr, 4)
+            status = cell["exit"]
+            open_until = j
+        trades.append({"t": d0, "dir": direction, "r": r,
+                       "status": status, "pct": pct})
+    return trades
+
+
+def run_protocol_v5(candles: list, funding: list) -> str:
+    """IS exploration over the 6 pre-registered cells, single OOS read."""
+    out = ["# Structural backtest — PROTOCOL V5 (funding extremes, flow family)",
+           f"(fifth protocol on this data — split {SPLIT_TS} — bar: net > 0 "
+           "in BOTH halves after 0.12R costs)", "", "## In-sample cells", ""]
+    best = None
+    for cell in V5_CELLS:
+        trades = run_backtest_v5(candles, funding, cell)
+        is_rs = [t["r"] for t in trades if t["t"] < SPLIT_TS]
+        name = f"p{cell['p']:g}/{cell['exit']}"
+        out.append(f"- {name}: {_stats(is_rs)}")
+        for d in ("long", "short"):
+            drs = [t["r"] for t in trades if t["t"] < SPLIT_TS and t["dir"] == d]
+            if drs:
+                out.append(f"    {d}: {_stats(drs)}")
+        if len(is_rs) >= 30:
+            net = statistics.mean(is_rs) - COST_R
+            if best is None or net > best[1]:
+                best = (cell, net, name)
+    out.append("")
+    if best is None:
+        out.append("No cell reaches n >= 30 in-sample: family not testable "
+                   "at this cadence — recorded, closed.")
+        return "\n".join(out)
+    cell, is_net, name = best
+    out.append(f"## Selected (best IS net, n >= 30): {name} ({is_net:+.3f}R net)")
+    oos_rs = [t["r"] for t in run_backtest_v5(candles, funding, cell)
+              if t["t"] >= SPLIT_TS]
+    out.append(f"## OOS single read: {_stats(oos_rs)}")
+    oos_net = (statistics.mean(oos_rs) - COST_R) if len(oos_rs) >= 15 else None
+    if oos_net is not None and is_net > 0 and oos_net > 0:
+        out.append(f"VERDICT: PROMOTED (IS {is_net:+.3f}R, OOS {oos_net:+.3f}R "
+                   "net) — still only a hypothesis until forward cards confirm.")
+    else:
+        out.append("VERDICT: NOT promoted "
+                   + (f"(OOS {oos_net:+.3f}R net)" if oos_net is not None
+                      else f"(OOS n={len(oos_rs)} < 15)")
+                   + " — the flow family joins the price families: recorded, closed.")
+    return "\n".join(out)
+
+
 def _race(candles, start, direction, target, inv) -> bool:
     """Did price TOUCH the comp edge before touching the weekly POC?"""
     for c in candles[start:start + EXPIRY_CANDLES]:
@@ -670,6 +799,7 @@ def main(argv=None) -> int:
     ap.add_argument("--grid", action="store_true", help="run PROTOCOL V2")
     ap.add_argument("--v3", action="store_true", help="run PROTOCOL V3")
     ap.add_argument("--v4", action="store_true", help="run PROTOCOL V4")
+    ap.add_argument("--v5", action="store_true", help="run PROTOCOL V5 (funding)")
     args = ap.parse_args(argv)
     funding = None
     if args.candles:
@@ -677,12 +807,14 @@ def main(argv=None) -> int:
     elif args.fetch:
         candles = fetch_candles(args.years)
         print(f"fetched {len(candles)} x 4h candles")
-        if args.grid:
+        if args.grid or args.v5:
             funding = fetch_funding_all(args.years)
             print(f"fetched {len(funding)} funding settlements")
     else:
         ap.error("need --candles or --fetch")
-    if args.v4:
+    if args.v5:
+        print(run_protocol_v5(candles, funding or []))
+    elif args.v4:
         print(run_protocol_v4(candles))
     elif args.v3:
         print(run_protocol_v3(candles))
