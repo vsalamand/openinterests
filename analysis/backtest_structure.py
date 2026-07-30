@@ -120,6 +120,14 @@ RECORDED RESULTS (all runs 2026-07-30 on the VPS, 3y of Binance 4h data):
   it survives as prompt/grade discipline for the selection layer, not
   as a standalone rule. Price-level mechanical search CLOSED after four
   protocols.
+- V5 (run 15:10Z): best IS cell p97.5/brkt +0.067R net -> OOS -0.293R net
+  (n=33). NOT promoted. Diagnostic (not a selector, pre-registered): the
+  LONG side (fading crowded shorts) was IS-positive in 5/6 cells while
+  shorts dragged — noted for the record only; selecting on it post-hoc
+  would be exactly the V2 mining trap. The flow family is now recorded
+  and closed: ALL mechanical families on this data (price V1-V4, flow V5)
+  fail the promotion bar net of costs. The edge burden is entirely on the
+  forward selection layer.
 - V3: no cell net-positive even in-sample (best: mr/cedge/trending
   -0.049R net IS, -0.304R OOS). The regime hypothesis inverted (MR worse
   in ranging). CONCLUSION, closing the mechanical search: structure
