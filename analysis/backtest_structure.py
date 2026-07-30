@@ -68,6 +68,19 @@ family, conditioned on an explicit regime classifier:
   halves). Direction split is reported as a diagnostic, never used for
   selection.
 
+RECORDED RESULTS (all runs 2026-07-30 on the VPS, 3y of Binance 4h data):
+- V1: tradable net -0.240R (n=65); observation net +0.027R; base rate 37%.
+- V2: best IS cell touch/pct1/retest +0.183R net -> OOS -0.660R. Nothing
+  passes the bar. The IS "edge" was noise — the split caught it.
+- V3: no cell net-positive even in-sample (best: mr/cedge/trending
+  -0.049R net IS, -0.304R OOS). The regime hypothesis inverted (MR worse
+  in ranging). CONCLUSION, closing the mechanical search: structure
+  levels alone — breakout or fade, any stop, any entry, any regime —
+  carry NO edge net of costs on BTC at the swing horizon. The edge, if
+  any, must come from the selection layer (read, flows, gamma, OI),
+  which only the forward cards can measure. Further families would only
+  harvest false positives (three protocols already ran on this data).
+
 Usage:
   python analysis/backtest_structure.py --candles FILE.json         # V1
   python analysis/backtest_structure.py --fetch --years 3           # V1

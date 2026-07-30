@@ -122,6 +122,13 @@ fakes, zero network.
   (target 65,900 / inv 62,700), short 62,653 open. Expiry Aug 2.
 - Cost per trade (analysis/cost_per_trade.py): swing ≈ 0.08–0.15R,
   intraday ≈ 0.19–0.21R (hypotheses listed in the script) — input for H1.
+- Backtests (analysis/backtest_structure.py, 3 pre-registered protocols,
+  results in its header, 2026-07-30): structure levels alone carry NO edge
+  net of costs on BTC swing (~-0.2R), in any config or regime; V2's
+  in-sample "edge" died out-of-sample (data-mining lesson recorded). The
+  edge burden is 100% on the selection layer — forward cards only. Do NOT
+  run further mechanical families on this data without acknowledging the
+  compounding false-discovery count.
 - Weekly report (Fridays, after the brief) includes a `Cards:` line.
 - Lexicon v0.6; cohort = (lexicon_version, model_id, timeframe, asset) —
   bumping the model or lexicon opens a new cohort automatically.
