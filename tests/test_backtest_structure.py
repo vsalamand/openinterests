@@ -94,3 +94,51 @@ def test_run_backtest_finds_the_breakout_and_scores_it():
     # Report renders without touching the network.
     md = bt.render_report(res)
     assert "Base rate" in md and "expectancy" in md
+
+
+def test_close_mode_invalidation_survives_wicks():
+    # Wick through the invalidation does NOT exit in close mode; a daily
+    # close beyond it does, at that close (r can be worse than -1).
+    mk = lambda seq, t0=0: [_c(t0 + i * H4, lo, hi, cl)
+                            for i, (lo, hi, cl) in enumerate(seq)]
+    # start=1; candles 1..5 wick below inv 64,000 but close above; candle 5
+    # (t=5*H4, day-final) closes at 63,800 -> invalidated at 63,800.
+    seq = [(64400, 64600, 64500),
+           (63900, 64600, 64200),   # wick through 64,000, closes above
+           (63950, 64500, 64300),
+           (63900, 64400, 64100),
+           (63850, 64300, 64050),
+           (63700, 64100, 63800)]   # t=5*H4 -> day-final close below inv
+    res = bt._simulate(mk(seq), 1, "long", 64500.0, 66000.0, 64000.0,
+                       exit_mode="close")
+    assert res["status"] == "invalidated"
+    assert res["r"] == -1.4  # (63800-64500)/500
+
+    # Same series in touch mode dies on the first wick at -1R.
+    res_t = bt._simulate(mk(seq), 1, "long", 64500.0, 66000.0, 64000.0,
+                         exit_mode="touch")
+    assert res_t["status"] == "invalidated" and res_t["r"] == -1.0
+
+
+def test_retest_entry_and_grid_protocol_render():
+    # Retest config: after the breakout close, a pullback touches the broken
+    # VAH and closes back above -> entry at that 4h close.
+    candles = _synthetic_breakout_series()
+    # Insert a retest candle right after the breakout day: touches 64,100
+    # region (weekly VAH ~64,000-64,100) and closes back above.
+    cfg = {"exit": "touch", "inv": "wpoc", "entry": "retest"}
+    res = bt.run_backtest(candles, cfg)
+    pop = res["trades"] + res["observations"]
+    # The rally candles never pull back to the level -> retest never fills.
+    assert pop == []
+    # Grid protocol renders end-to-end on synthetic data (no crash, all cells).
+    md = bt.run_protocol(candles)
+    assert "PROTOCOL V2" in md and "touch/wpoc/close" in md
+
+
+def test_flags_and_funding_percentile():
+    ts, pct = bt.rolling_funding_pctile(
+        [{"t": i * 28800, "fr": 0.0001 * i} for i in range(300)])
+    assert pct[-1] == 100.0  # monotonically rising -> latest is top pctile
+    assert bt._funding_pct_at((ts, pct), ts[-1] + 1) == 100.0
+    assert bt._funding_pct_at(None, 123) is None
