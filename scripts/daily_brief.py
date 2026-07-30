@@ -49,6 +49,7 @@ RATINGS_PATH = DATA / "ratings.jsonl"
 METRICS_PATH = DATA / "metrics.jsonl"
 OUTCOMES_PATH = DATA / "levels_outcomes.jsonl"
 CARDS_PATH = DATA / "cards.jsonl"
+HISTORY_PATH = DATA / "market_history.jsonl"
 EXEMPLAR_READ = REPO / "exemplars" / "BTC-auction-2026-07-16-1228Z.read.json"
 SWING_EXEMPLAR_READ = REPO / "exemplars" / "BTC-swing-2026-07-16-1228Z.read.json"
 
@@ -249,6 +250,51 @@ def _cards_note(cards_path) -> str:
     return ""
 
 
+def _append_market_history(state: dict, date: str, ts: str, history_path) -> None:
+    """One deterministic market-fingerprint line per day, from the assembled
+    state — the local archive the six-month analysis (and any future flow
+    backtest) will need: analytics APIs only serve 30-90d of OI/positioning
+    history, so what is not captured daily is unrecoverable. Dedupes by date
+    (same-day regens keep the 06:30 snapshot); never blocks the run."""
+    try:
+        path = Path(history_path)
+        if path.exists():
+            for line in path.read_text(encoding="utf-8").splitlines():
+                try:
+                    if json.loads(line).get("date") == date:
+                        return
+                except ValueError:
+                    continue
+        perps = state.get("perps") or {}
+        posi = state.get("positioning") or {}
+        opts = state.get("options") or {}
+        row = {
+            "date": date, "ts": ts, "asset": "BTC",
+            "spot": (state.get("structure") or {}).get("spot_usd"),
+            "regime": cards_emit._regime_from_state(state),
+            "funding_8h_pct": perps.get("funding_8h_pct"),
+            "funding_pctile_90d": perps.get("funding_pctile_90d"),
+            "oi_btc": perps.get("oi_btc"),
+            "oi_d24h_pct": perps.get("oi_d24h_pct"),
+            "oi_pctile_30d": perps.get("oi_pctile_30d"),
+            "ls_global": posi.get("ls_global"),
+            "ls_pctile_30d": posi.get("ls_pctile_30d"),
+            "iv_front_pct": opts.get("iv_front_pct"),
+            "iv_30d_pct": opts.get("iv_30d_pct"),
+            "gex_musd_1pct": opts.get("gex_musd_1pct"),
+            "flip_usd": opts.get("flip_usd", opts.get("flip_display")),
+            "taker_4h": perps.get("taker_4h"),
+            "cvd_24h_btc": (state.get("spot") or {}).get("cvd_24h_btc"),
+            "stablecoin_7d_z": (state.get("stablecoins") or {}).get("change_7d_z"),
+        }
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
+        print(f"market history: appended {date}")
+    except Exception as e:  # noqa: BLE001 — archiving must never block the brief
+        print(f"market history append failed ({type(e).__name__}); continuing")
+
+
 def _freeze_session_levels(state: dict, cache_path: Path) -> dict:
     """Same-day regenerations reuse the session's decision levels (product
     decision 2026-07-30: freeze levels per session — a hashed card must
@@ -318,7 +364,8 @@ def _maybe_send_weekly(token, chat_id, telegram_send, now_ts, *,
 def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
         sleeper=None, metrics_path=METRICS_PATH, offset_path=OFFSET_PATH,
         ratings_path=RATINGS_PATH, briefs_dir=BRIEFS,
-        outcomes_path=OUTCOMES_PATH, cards_path=CARDS_PATH) -> int:
+        outcomes_path=OUTCOMES_PATH, cards_path=CARDS_PATH,
+        history_path=HISTORY_PATH) -> int:
     """Execute one daily run. Returns a process exit code."""
     missing = [k for k in ("ANTHROPIC_API_KEY", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID")
                if not env.get(k)]
@@ -424,6 +471,10 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
         }, path=metrics_path)
         print(f"ABORTED: core data missing {missing_core}; {len(gap_list)} gaps")
         return 0
+
+    # Daily market-fingerprint archive (runs on check-in days too — that is
+    # the point: an unbroken daily series regardless of brief cadence).
+    _append_market_history(state, date, ts, history_path)
 
     # Level-outcome tracking: score the PREVIOUS brief's triggers against the
     # 4h candle closes that actually printed (the exact rule its guardrail
@@ -604,7 +655,7 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
     # validated, hashed and journaled. A bad card never blocks the narrative.
     try:
         n_cards, card_errors = cards_emit.emit_cards(read, brief_md, GEN_MODEL,
-                                                     cards_path, ts)
+                                                     cards_path, ts, state=state)
         msg = f"cards: emitted {n_cards}"
         if card_errors:
             msg += ", rejected: " + " | ".join(card_errors)

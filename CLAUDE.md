@@ -55,6 +55,15 @@ fakes, zero network.
   Resolver is a pure function of candle history — cadence only affects latency.
   Emission dedupes against still-open cards with an identical plan (same-day
   regenerations must not double-count in the cohort).
+- Selection-layer instrumentation (2026-07-30): each card carries a `context`
+  snapshot at emission (~20 deterministic fields: spot, trigger distance,
+  ER regime, funding/OI/LS percentiles, IV, GEX, flip, taker/CVD, stablecoin
+  z, declared vs effective grade, R:R) — hashed with the card, ignored by the
+  resolver, optional (pre-existing cards carry None). `data/market_history.jsonl`
+  archives one fingerprint line per day (check-in days included, dedupe by
+  date, never blocks) because analytics APIs only serve 30-90d of history —
+  the 6-month cohort slicing (regime/flows) is unrecoverable if not captured
+  daily. In DATA_KEEP.
 - Baselines come straight from analytics history at assemble time (no local
   accumulation): `perps.funding_pctile_90d` (Binance funding, 90d),
   `perps.oi_pctile_30d` (Binance OI, 30d max served),

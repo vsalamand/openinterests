@@ -16,7 +16,7 @@ import hashlib
 from datetime import timedelta
 
 from openinterests.cards import journal as journal_mod
-from openinterests.read import effective_grade
+from openinterests.read import branch_rr, effective_grade
 from openinterests.cards.schema import (
     CardSource, EntryZone, SetupCard, iso, new_card_id, parse_iso,
 )
@@ -25,7 +25,67 @@ from openinterests.cards.schema import (
 HORIZON = {"swing": timedelta(days=5), "intraday": timedelta(hours=12)}
 
 
-def cards_from_read(read, brief_md: str, model_id: str) -> tuple:
+def _regime_from_state(state: dict) -> "str | None":
+    """Kaufman-ER regime over the state's 4h series (~20 daily closes)."""
+    candles = ((state.get("series") or {}).get("candles_4h")) or []
+    days: dict = {}
+    for c in candles:
+        days.setdefault(c["t"] - (c["t"] % 86400), []).append(c)
+    closes = [float(sorted(cs, key=lambda x: x["t"])[-1]["c"])
+              for d, cs in sorted(days.items()) if len(cs) == 6]
+    if len(closes) < 15:
+        return None
+    n = min(20, len(closes) - 1)
+    net = abs(closes[-1] - closes[-1 - n])
+    path = sum(abs(closes[i] - closes[i - 1])
+               for i in range(len(closes) - n, len(closes)))
+    if not path:
+        return None
+    return "trending" if net / path > 0.3 else "ranging"
+
+
+def _context(state: "dict | None", lv, rr: "float | None") -> "dict | None":
+    """The market's fingerprint at emission — deterministic, from state only.
+
+    These are the slicers the six-month cohort analysis will need (does the
+    read outperform in ranging regimes? with funding below the 70th pctile?
+    on rotations vs breakouts?). Unrecoverable later if not captured now.
+    """
+    if not state:
+        return None
+    perps = state.get("perps") or {}
+    posi = state.get("positioning") or {}
+    opts = state.get("options") or {}
+    spot_blk = state.get("spot") or {}
+    spot = (state.get("structure") or {}).get("spot_usd")
+    trigger = float(lv.trigger.value)
+    return {
+        "spot": spot,
+        "trigger_dist_pct": (round(100 * (trigger - spot) / spot, 2)
+                             if spot else None),
+        "regime": _regime_from_state(state),
+        "funding_8h_pct": perps.get("funding_8h_pct"),
+        "funding_pctile_90d": perps.get("funding_pctile_90d"),
+        "oi_btc": perps.get("oi_btc"),
+        "oi_d24h_pct": perps.get("oi_d24h_pct"),
+        "oi_pctile_30d": perps.get("oi_pctile_30d"),
+        "ls_global": posi.get("ls_global"),
+        "ls_pctile_30d": posi.get("ls_pctile_30d"),
+        "iv_front_pct": opts.get("iv_front_pct"),
+        "iv_30d_pct": opts.get("iv_30d_pct"),
+        "gex_musd_1pct": opts.get("gex_musd_1pct"),
+        "flip_usd": opts.get("flip_usd", opts.get("flip_display")),
+        "taker_4h": perps.get("taker_4h"),
+        "cvd_24h_btc": spot_blk.get("cvd_24h_btc"),
+        "stablecoin_7d_z": (state.get("stablecoins") or {}).get("change_7d_z"),
+        "declared_grade": lv.grade,
+        "effective_grade": effective_grade(lv),
+        "rr_at_emit": round(rr, 2) if rr else None,
+    }
+
+
+def cards_from_read(read, brief_md: str, model_id: str,
+                    state: "dict | None" = None) -> tuple:
     """Derive setup cards from a gated read. Returns (cards, errors).
 
     A branch missing its structured endpoints (first_target/invalidation) is
@@ -64,6 +124,7 @@ def cards_from_read(read, brief_md: str, model_id: str) -> tuple:
                 # minimum): A -> high, B -> mod, C -> low; ungraded keep mod.
                 confidence={"A": "high", "B": "mod", "C": "low"}.get(
                     effective_grade(lv) or "", "mod"),
+                context=_context(state, lv, branch_rr(lv)),
             ))
         except ValueError as e:
             errors.append(f"{lv.direction}: {e}")
@@ -76,7 +137,7 @@ def _norm_ts(ts: str) -> str:
 
 
 def emit_cards(read, brief_md: str, model_id: str, journal_path,
-               now_iso: str) -> tuple:
+               now_iso: str, state: "dict | None" = None) -> tuple:
     """Validate + journal the cards for one brief. Returns (n_emitted, errors).
 
     A same-day regeneration often re-issues the SAME plan (observed
@@ -84,12 +145,12 @@ def emit_cards(read, brief_md: str, model_id: str, journal_path,
     prediction journaled twice would double-count in the cohort stats, so a
     card whose plan matches a still-open card is skipped, not re-emitted.
     """
-    cards, errors = cards_from_read(read, brief_md, model_id)
-    state = journal_mod.cards_state(journal_mod.load_events(journal_path))
+    cards, errors = cards_from_read(read, brief_md, model_id, state=state)
+    jstate = journal_mod.cards_state(journal_mod.load_events(journal_path))
     open_plans = {
         (c["direction"], c["entry_zone"]["min"], c["entry_zone"]["max"],
          c["invalidation"], tuple(c["targets"]))
-        for s in state.values() if s["status"] in ("open", "filled")
+        for s in jstate.values() if s["status"] in ("open", "filled")
         for c in [s["card"]] if c["direction"] != "flat"
     }
     n = 0

@@ -223,3 +223,61 @@ def test_grade_drives_card_confidence():
     by_dir = {c.direction: c for c in cards}
     assert by_dir["long"].confidence == "low"    # grade C
     assert by_dir["short"].confidence == "mod"   # grade B
+
+
+# --- Context snapshot at emission (added 2026-07-30) --------------------------
+
+def _fake_state():
+    # 20 full days of monotonically rising 4h closes -> regime "trending".
+    candles, t = [], 0
+    for d in range(20):
+        px = 60000 + d * 300
+        for _ in range(6):
+            candles.append({"t": t, "c": px}); t += 14400
+    return {
+        "structure": {"spot_usd": 64500.0},
+        "series": {"candles_4h": candles},
+        "perps": {"funding_8h_pct": 0.004, "funding_pctile_90d": 38.0,
+                  "oi_btc": 80000.0, "oi_d24h_pct": 1.2, "oi_pctile_30d": 55.0,
+                  "taker_4h": 0.97},
+        "positioning": {"ls_global": 1.3, "ls_pctile_30d": 41.0},
+        "options": {"iv_front_pct": 38.0, "iv_30d_pct": 42.0,
+                    "gex_musd_1pct": 25.0, "flip_usd": 64200.0},
+        "spot": {"cvd_24h_btc": -1200.0},
+        "stablecoins": {"change_7d_z": 0.4},
+    }
+
+
+def test_context_snapshot_captured_and_hashed(tmp_path):
+    from openinterests.read import load_read
+    read = load_read(Path("exemplars/BTC-swing-2026-07-16-1228Z.read.json"))
+    cards, errors = emit.cards_from_read(read, "brief", "claude-opus-4-8",
+                                         state=_fake_state())
+    assert errors == []
+    ctx = {c.direction: c.context for c in cards}
+    lc = ctx["long"]
+    assert lc["spot"] == 64500.0
+    assert lc["regime"] == "trending"
+    assert lc["funding_pctile_90d"] == 38.0
+    assert lc["ls_pctile_30d"] == 41.0
+    assert lc["stablecoin_7d_z"] == 0.4
+    # Long trigger 65,450 vs spot 64,500 -> +1.47% away.
+    assert lc["trigger_dist_pct"] == 1.47
+    # R:R at emission: (66,000-65,450)/(65,450-64,100) = 0.41 -> effective C.
+    assert lc["rr_at_emit"] == 0.41
+    assert lc["effective_grade"] == "C"
+    # The context is part of the hashed payload (anteriority covers it) and
+    # survives the journal round-trip.
+    jp = tmp_path / "cards.jsonl"
+    journal.emit_event(cards[0], "2026-07-30T06:30Z", jp)
+    ev = json.loads(jp.read_text(encoding="utf-8").splitlines()[0])
+    assert ev["card"]["context"]["regime"] == "trending"
+    assert ev["hash"] == canonical_hash(cards[0])
+
+
+def test_context_absent_without_state():
+    from openinterests.read import load_read
+    read = load_read(Path("exemplars/BTC-swing-2026-07-16-1228Z.read.json"))
+    cards, errors = emit.cards_from_read(read, "brief", "claude-opus-4-8")
+    assert errors == []
+    assert all(c.context is None for c in cards)

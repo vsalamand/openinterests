@@ -75,6 +75,7 @@ def _run_kwargs(tmp_path, client, sends, updates):
         cards_path=tmp_path / "cards.jsonl",
         ratings_path=tmp_path / "ratings.jsonl",
         briefs_dir=tmp_path / "briefs",
+        history_path=tmp_path / "market_history.jsonl",
     )
 
 
@@ -517,3 +518,37 @@ def test_generation_api_failure_notifies_and_never_crashes(tmp_path):
     assert sleeps == [30, 60]  # backoff attempted before giving up
     rows = metrics_mod.load_metrics(tmp_path / "metrics.jsonl")
     assert rows[-1]["aborted"].startswith("generation-api:")
+
+
+def test_market_history_one_line_per_day(tmp_path):
+    # A full run appends the day's fingerprint; a same-day re-run (cached
+    # read, $0) must NOT duplicate it — the archive keeps the 06:30 snapshot.
+    db = _load_daily_brief()
+    verdict = JudgeVerdict(accuracy=5, recipe=5, voice=4, notes="ok")
+    client = _FakeClient([ReadModel(**GOLDEN), verdict])
+    kwargs = _run_kwargs(tmp_path, client, [], [])
+    kwargs["outcomes_path"] = tmp_path / "levels_outcomes.jsonl"
+    assert db.run(**kwargs) == 0
+    hp = tmp_path / "market_history.jsonl"
+    rows = [json.loads(l) for l in hp.read_text(encoding="utf-8").splitlines()]
+    assert len(rows) == 1
+    assert rows[0]["date"] == "2026-07-22"
+    assert rows[0]["spot"] == json.loads(
+        Path(STATE_PATH).read_text(encoding="utf-8"))["structure"]["spot_usd"]
+    assert "funding_pctile_90d" in rows[0] and "regime" in rows[0]
+
+    # Second run same day: cached-read path, still exactly one line.
+    kwargs2 = _run_kwargs(tmp_path, _FakeClient([]), [], [])
+    kwargs2["outcomes_path"] = tmp_path / "levels_outcomes.jsonl"
+    assert db.run(**kwargs2) == 0
+    assert len(hp.read_text(encoding="utf-8").splitlines()) == 1
+
+
+def test_market_history_never_blocks(tmp_path, capsys):
+    # An unwritable path must be swallowed with a notice, never raised.
+    db = _load_daily_brief()
+    blocker = tmp_path / "blocker"
+    blocker.write_text("", encoding="utf-8")  # a FILE where a dir is needed
+    db._append_market_history({}, "2026-07-22", "2026-07-22T06:30:00Z",
+                              blocker / "market_history.jsonl")
+    assert "market history append failed" in capsys.readouterr().out
