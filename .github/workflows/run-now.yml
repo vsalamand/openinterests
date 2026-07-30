@@ -36,6 +36,6 @@ jobs:
           printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
           if [ "$FRESH" = "true" ]; then FLAG="OI_FORCE_FRESH=1 "; else FLAG=""; fi
-          ssh -o StrictHostKeyChecking=accept-new -i ~/.ssh/id_ed25519 \
+          ssh -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=20 -i ~/.ssh/id_ed25519 \
             "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
             "${FLAG}~/openinterests/deploy/run-daily.sh; tail -4 ~/openinterests/data/cron.log"
