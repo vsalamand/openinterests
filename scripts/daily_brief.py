@@ -516,18 +516,53 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
         state, state_path, asset="BTC", cadence=cadence, profile=gen_profile)
 
     def _generate():
+        """One generation attempt, resilient to transient API failures
+        (529 Overloaded, 5xx): up to 3 tries with 30/60s backoff. An
+        uncaught API error used to crash the whole run with no Telegram
+        notice at all (observed 2026-07-30 08:49Z).
+        """
         g0 = len(tracked.usages)
-        res = generate_read(
-            state, state_path, client=tracked, system_blocks=system_blocks,
-            user_text=user_text, model=GEN_MODEL, effort=GEN_EFFORT, profile=gen_profile,
-        )
-        return res, _cost(tracked.usages[g0:], model=GEN_MODEL)
+        last_err = None
+        for delay in (30, 60, None):
+            try:
+                res = generate_read(
+                    state, state_path, client=tracked, system_blocks=system_blocks,
+                    user_text=user_text, model=GEN_MODEL, effort=GEN_EFFORT,
+                    profile=gen_profile,
+                )
+                return res, _cost(tracked.usages[g0:], model=GEN_MODEL)
+            except Exception as e:  # noqa: BLE001 — API transients must not kill the run
+                last_err = e
+                if delay is None:
+                    break
+                print(f"generation API error ({type(e).__name__}); "
+                      f"retrying in {delay}s")
+                (sleeper or time.sleep)(delay)
+        raise last_err
 
-    result, gen_cost = _generate()
-    total_cost = gen_cost
-    if not result.ok:
-        result, gen_cost2 = _generate()  # retry once, fresh
-        total_cost += gen_cost2
+    try:
+        result, gen_cost = _generate()
+        total_cost = gen_cost
+        if not result.ok:
+            result, gen_cost2 = _generate()  # retry once, fresh
+            total_cost += gen_cost2
+    except Exception as e:  # noqa: BLE001 — last resort: notify, never silence
+        note = (f"⚠️ OpenInterests — no brief today: the generation API kept "
+                f"failing ({type(e).__name__}). Will retry at the next run.")
+        try:
+            telegram_send(token, chat_id, note)
+        except Exception:  # noqa: BLE001
+            pass
+        append_metrics({
+            "ts": ts, "date": date, "asset": "BTC", "run_id": f"{date}-BTC",
+            "judge_accuracy": None, "judge_recipe": None, "judge_voice": None,
+            "passed": False, "lint_pass": False, "cost_usd": 0.0, "attempts": 0,
+            "blocks_present": _blocks_present(state),
+            "gaps": len(state.get("_gaps") or []),
+            "aborted": f"generation-api:{type(e).__name__}",
+        }, path=metrics_path)
+        print(f"ABORTED: generation API failed after retries ({type(e).__name__})")
+        return 0
 
     blocks = _blocks_present(state)
     gaps = len(state.get("_gaps") or [])

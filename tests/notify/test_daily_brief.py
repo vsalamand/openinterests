@@ -489,3 +489,31 @@ def test_freeze_session_levels_noop_without_cache(tmp_path):
     fresh = {"levels": {"bull_trigger_usd": 64900, "bear_trigger_usd": 63000}}
     out = db._freeze_session_levels(dict(fresh), tmp_path / "absent.json")
     assert out["levels"]["bull_trigger_usd"] == 64900
+
+
+def test_generation_api_failure_notifies_and_never_crashes(tmp_path):
+    # A client that raises on every generate call (e.g. 529 Overloaded):
+    # the run must send a clear notice, log an aborted metrics row, exit 0.
+    db = _load_daily_brief()
+
+    class _Boom:
+        def __init__(self):
+            self.calls = []
+
+        def parse(self, **kw):
+            self.calls.append(kw)
+            raise RuntimeError("overloaded")
+
+    class _BoomClient:
+        def __init__(self):
+            self.messages = _Boom()
+
+    sleeps = []
+    sends = []
+    kwargs = _run_kwargs(tmp_path, _BoomClient(), sends, [])
+    kwargs["sleeper"] = sleeps.append
+    assert db.run(**kwargs) == 0
+    assert any("no brief today" in s[2] for s in sends)
+    assert sleeps == [30, 60]  # backoff attempted before giving up
+    rows = metrics_mod.load_metrics(tmp_path / "metrics.jsonl")
+    assert rows[-1]["aborted"].startswith("generation-api:")
