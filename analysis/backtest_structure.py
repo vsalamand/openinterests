@@ -42,10 +42,37 @@ at the end. All cells are reported, selected or not. Survival bar: net of
 0.12R costs, n >= 30 in-sample, positive in BOTH halves to be promoted.
 Anything promoted is still only a hypothesis until forward cards confirm.
 
+--- PROTOCOL V3 (declared 2026-07-30 after V2's recorded OOS failure; third
+hypothesis family — the false-discovery risk COMPOUNDS with each protocol,
+so the same bar applies and the count is stated) ---
+Motivation from V1's recorded numbers, not from V2's cells: 63% of value-
+area breakout closes returned to the weekly POC before reaching the comp
+edge, and the near-target observation cohort hit 67% — the market mean-
+reverts more than it follows through. V3 therefore tests the OPPOSITE
+family, conditioned on an explicit regime classifier:
+- Mean-reversion signal: daily close ABOVE the weekly VAH -> SHORT back to
+  the weekly POC (mirrored for closes below the VAL). Entry at the close;
+  target = weekly POC; invalidation "cedge" = the comp30 edge (the level
+  that proves a real breakout) or "pct15" = 1.5% beyond the entry. TOUCH
+  semantics; 5-day expiry. NO R:R >= 2 filter — the MR geometry is
+  high-hit-rate/low-R by construction; the R distribution is reported.
+- Momentum representative: the V1 config itself (the product's actual
+  mechanical rule) — NOT re-selected from the V2 grid, to avoid re-mining.
+- Regime classifier (history-only, no look-ahead): Kaufman efficiency
+  ratio over 20 daily closes; a day is "trending" when its ER sits above
+  the median of the trailing 90 ER values, else "ranging". Hypothesis:
+  momentum earns in trending regimes, mean-reversion in ranging ones.
+- Cells: 3 configs x {all, trending, ranging} = 9, explored IN-SAMPLE
+  (pre-2025) only; every cell reported; single OOS read for the best
+  eligible cell (n >= 30 IS); promotion bar unchanged (net > 0 both
+  halves). Direction split is reported as a diagnostic, never used for
+  selection.
+
 Usage:
   python analysis/backtest_structure.py --candles FILE.json         # V1
   python analysis/backtest_structure.py --fetch --years 3           # V1
   python analysis/backtest_structure.py --fetch --years 3 --grid    # V2
+  python analysis/backtest_structure.py --fetch --years 3 --v3      # V3
 """
 from __future__ import annotations
 
@@ -105,6 +132,34 @@ def _day_stats(days: list) -> tuple:
     return vols, takers, closes, emas
 
 
+def efficiency_ratio(closes: list, n: int = 20) -> list:
+    """Kaufman ER per day: |net change over n| / sum(|daily changes|) over n.
+    1.0 = pure trend, ~0 = pure chop. None until n+1 closes exist."""
+    out = []
+    for i in range(len(closes)):
+        if i < n:
+            out.append(None)
+            continue
+        net = abs(closes[i] - closes[i - n])
+        path = sum(abs(closes[j] - closes[j - 1]) for j in range(i - n + 1, i + 1))
+        out.append(net / path if path else 0.0)
+    return out
+
+
+def regimes(closes: list, n: int = 20, window: int = 90) -> list:
+    """'trending' | 'ranging' | None per day: ER vs the median of its own
+    trailing `window` values (history-only — no look-ahead)."""
+    er = efficiency_ratio(closes, n)
+    out = []
+    for i, v in enumerate(er):
+        past = [x for x in er[max(0, i - window):i] if x is not None]
+        if v is None or len(past) < 30:
+            out.append(None)
+        else:
+            out.append("trending" if v > statistics.median(past) else "ranging")
+    return out
+
+
 def rolling_funding_pctile(funding: list, window: int = 270) -> tuple:
     """(sorted settlement ts, pctile of each settlement vs its trailing window)."""
     rows = sorted(funding, key=lambda f: f["t"])
@@ -133,6 +188,7 @@ def run_backtest(candles: list, config: dict = V1_CONFIG,
     index = {c["t"]: i for i, c in enumerate(candles)}
     days = daily_groups(candles)
     vols, takers, closes, emas = _day_stats(days)
+    reg = regimes(closes)
 
     trades, observations, base = [], [], []
     open_dir: dict = {}
@@ -209,13 +265,100 @@ def run_backtest(candles: list, config: dict = V1_CONFIG,
         rec = _simulate(candles, start, direction, entry, target, inv,
                         exit_mode=config["exit"])
         rec.update({"day": day_start, "rr_at_entry": round(rr, 2),
-                    "flags": flags})
+                    "flags": flags, "regime": reg[di]})
         if tradable:
             trades.append(rec)
             open_dir[direction] = rec["exit_t"]
         else:
             observations.append(rec)
     return {"trades": trades, "observations": observations, "base": base}
+
+
+def run_backtest_mr(candles: list, inv_mode: str = "cedge") -> dict:
+    """PROTOCOL V3 mean-reversion family: fade the value-area breakout back
+    to the weekly POC. Touch semantics, no R:R filter (reported instead)."""
+    candles = sorted(candles, key=lambda c: c["t"])
+    index = {c["t"]: i for i, c in enumerate(candles)}
+    days = daily_groups(candles)
+    _, _, closes, _ = _day_stats(days)
+    reg = regimes(closes)
+
+    trades = []
+    open_dir: dict = {}
+    for di, (day_start, day_candles) in enumerate(days):
+        close_candle = day_candles[-1]
+        i_close = index[close_candle["t"]]
+        hist = candles[max(0, i_close + 1 - COMP_CANDLES):i_close + 1]
+        if len(hist) < COMP_CANDLES:
+            continue
+        vp_w = vprofile(hist[-WEEK_CANDLES:])
+        vp_c = vprofile(hist)
+        if None in (vp_w["val"], vp_w["vah"], vp_w["poc"],
+                    vp_c["val"], vp_c["vah"]):
+            continue
+        close = float(close_candle["c"])
+        if close > vp_w["vah"]:      # extension up -> fade it short
+            direction, target = "short", vp_w["poc"]
+            inv = vp_c["vah"] if inv_mode == "cedge" else close * 1.015
+            ok = target < close < inv
+        elif close < vp_w["val"]:    # extension down -> fade it long
+            direction, target = "long", vp_w["poc"]
+            inv = vp_c["val"] if inv_mode == "cedge" else close * 0.985
+            ok = inv < close < target
+        else:
+            continue
+        if not ok or not abs(close - inv):
+            continue
+        if open_dir.get(direction) and open_dir[direction] > close_candle["t"]:
+            continue
+        rec = _simulate(candles, i_close + 1, direction, close, target, inv,
+                        exit_mode="touch")
+        rr = abs(target - close) / abs(close - inv)
+        rec.update({"day": day_start, "rr_at_entry": round(rr, 2),
+                    "flags": {}, "regime": reg[di]})
+        trades.append(rec)
+        open_dir[direction] = rec["exit_t"]
+    return {"trades": trades, "observations": [], "base": []}
+
+
+def run_protocol_v3(candles: list) -> str:
+    """PROTOCOL V3: momentum (V1 config) vs mean-reversion, by regime."""
+    fams = [("momentum(V1)", run_backtest(candles)["trades"]),
+            ("mr/cedge", run_backtest_mr(candles, "cedge")["trades"]),
+            ("mr/pct15", run_backtest_mr(candles, "pct15")["trades"])]
+    out = ["# Structural backtest — PROTOCOL V3 (regime: momentum vs mean-reversion)",
+           "", "## In-sample cells (trades before 2025-01-01) — every cell"]
+    cells = []
+    for fname, trades in fams:
+        is_t = [t for t in trades if t["day"] < SPLIT_TS]
+        oos_t = [t for t in trades if t["day"] >= SPLIT_TS]
+        for bucket in ("all", "trending", "ranging"):
+            sub_is = (is_t if bucket == "all"
+                      else [t for t in is_t if t["regime"] == bucket])
+            sub_oos = (oos_t if bucket == "all"
+                       else [t for t in oos_t if t["regime"] == bucket])
+            cells.append(((fname, bucket), sub_is, sub_oos))
+            out.append(f"- {fname:13} {bucket:9} "
+                       f"IS {_stats([t['r'] for t in sub_is])}")
+    eligible = [c for c in cells if len(c[1]) >= 30]
+    if not eligible:
+        out.append("\nNo cell reaches n>=30 in-sample — nothing selectable.")
+        return "\n".join(out)
+    (fname, bucket), best_is, best_oos = max(
+        eligible, key=lambda c: _net([t["r"] for t in c[1]]))
+    longs = [t["r"] for t in best_is if t["dir"] == "long"]
+    shorts = [t["r"] for t in best_is if t["dir"] == "short"]
+    out += ["", f"## Selected in-sample cell: {fname} / {bucket}",
+            f"- IS {_stats([t['r'] for t in best_is])}",
+            f"- IS by direction (diagnostic): long {_stats(longs)} · "
+            f"short {_stats(shorts)}", "",
+            f"## OUT-OF-SAMPLE — single read: {fname} / {bucket}",
+            f"- OOS {_stats([t['r'] for t in best_oos])}", "",
+            "Promotion bar: net > 0 in BOTH halves, n >= 30 IS / >= 15 OOS. "
+            "Third protocol on this data — the false-discovery risk compounds; "
+            "anything promoted remains a hypothesis for the forward cards.",
+            f"Costs {COST_R}R/trade."]
+    return "\n".join(out)
 
 
 def _race(candles, start, direction, target, inv) -> bool:
@@ -392,6 +535,7 @@ def main(argv=None) -> int:
     ap.add_argument("--fetch", action="store_true", help="fetch from Binance (VPS)")
     ap.add_argument("--years", type=int, default=3)
     ap.add_argument("--grid", action="store_true", help="run PROTOCOL V2")
+    ap.add_argument("--v3", action="store_true", help="run PROTOCOL V3")
     args = ap.parse_args(argv)
     funding = None
     if args.candles:
@@ -404,7 +548,9 @@ def main(argv=None) -> int:
             print(f"fetched {len(funding)} funding settlements")
     else:
         ap.error("need --candles or --fetch")
-    if args.grid:
+    if args.v3:
+        print(run_protocol_v3(candles))
+    elif args.grid:
         print(run_protocol(candles, funding))
     else:
         print(render_report(run_backtest(candles)))
