@@ -150,8 +150,11 @@ fakes, zero network.
   run further mechanical families on this data without acknowledging the
   compounding false-discovery count. V4 (Tradingriot AMT cells): all
   IS-positive, OOS fails net of costs — rotation grammar kept as prompt
-  discipline only. Remaining untested family: flow-based (funding
-  extremes; OI needs local archiving to build history).
+  discipline only. V5 (funding extremes, 2026-07-30): best IS cell
+  +0.067R net → OOS -0.293R — flow family closed too. ALL mechanical
+  families (price V1-V4, flow V5) now fail the bar: the edge burden is
+  100% on the forward selection layer. Mechanical search on this data is
+  finished — do not reopen without new data axes.
 - Weekly report (Fridays, after the brief) includes a `Cards:` line.
 - Lexicon v0.6; cohort = (lexicon_version, model_id, timeframe, asset) —
   bumping the model or lexicon opens a new cohort automatically.
