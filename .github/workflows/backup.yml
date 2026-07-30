@@ -1,0 +1,49 @@
+name: backup
+# Sauvegarde hors site des données du VPS (journal des cartes, archive
+# marché, métriques…) vers la branche dédiée `vps-data-backup`. Le VPS est
+# sinon l'UNIQUE copie de ces fichiers — DATA_KEEP les protège d'un hard
+# reset, pas d'une perte du disque. Les hashes des cartes prouvent
+# l'antériorité seulement si le fichier survit.
+#
+# Tourne chaque jour après le brief (07:15 UTC) + sur push touchant
+# deploy/.backup (canal Claude Code). Restauration : copier les fichiers de
+# la branche vps-data-backup vers ~/openinterests/data/ sur le nouveau VPS.
+on:
+  workflow_dispatch: {}
+  schedule:
+    - cron: "15 7 * * *"
+  push:
+    paths: ["deploy/.backup"]
+    branches-ignore: ["main"]
+permissions:
+  contents: write
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch data files from the VPS
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          mkdir -p backup
+          ssh -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=20 -i ~/.ssh/id_ed25519 \
+            "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
+            'cd ~/openinterests/data && tar czf - --ignore-failed-read metrics.jsonl ratings.jsonl telegram_offset.json levels_outcomes.jsonl cards.jsonl market_history.jsonl 2>/dev/null' \
+            | tar xzf - -C backup
+          ls -la backup
+      - name: Commit to the vps-data-backup branch
+        run: |
+          git config user.name "openinterests-backup"
+          git config user.email "backup@users.noreply.github.com"
+          git fetch origin vps-data-backup:vps-data-backup 2>/dev/null \
+            && git checkout vps-data-backup \
+            || git checkout --orphan vps-data-backup && git rm -rf --quiet . 2>/dev/null || true
+          mkdir -p data
+          cp -f backup/* data/ 2>/dev/null || true
+          git add -f data/
+          git diff --cached --quiet && { echo "nothing new to back up"; exit 0; }
+          git commit -m "backup: VPS data $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push origin vps-data-backup
