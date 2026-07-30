@@ -142,3 +142,29 @@ def test_flags_and_funding_percentile():
     assert pct[-1] == 100.0  # monotonically rising -> latest is top pctile
     assert bt._funding_pct_at((ts, pct), ts[-1] + 1) == 100.0
     assert bt._funding_pct_at(None, 123) is None
+
+
+def test_efficiency_ratio_and_regimes():
+    trend = [100.0 + i for i in range(130)]           # straight line -> ER 1.0
+    chop = [100.0 + (i % 2) for i in range(130)]      # pure chop -> ER ~0
+    assert bt.efficiency_ratio(trend)[-1] == 1.0
+    assert bt.efficiency_ratio(chop)[-1] <= 0.05
+    # Regime needs 30 trailing ER values; a chop tail after a trend flips it.
+    mixed = trend + [trend[-1] + (i % 2) for i in range(60)]
+    reg = bt.regimes(mixed)
+    assert reg[129] in (None, "trending", "ranging")
+    assert reg[-1] == "ranging"
+
+
+def test_mr_family_fades_the_breakout():
+    # Same synthetic series: close above weekly VAH -> MR shorts back to the
+    # weekly POC; the subsequent rally through the comp edge invalidates it.
+    candles = _synthetic_breakout_series()
+    res = bt.run_backtest_mr(candles, "cedge")
+    assert res["trades"], "MR family should fade the breakout close"
+    tr = res["trades"][0]
+    assert tr["dir"] == "short"
+    assert tr["status"] == "invalidated" and tr["r"] == -1.0
+    # V3 protocol report renders end-to-end.
+    md = bt.run_protocol_v3(candles)
+    assert "PROTOCOL V3" in md and "momentum(V1)" in md and "mr/cedge" in md

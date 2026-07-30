@@ -19,4 +19,4 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519
           ssh -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=20 -i ~/.ssh/id_ed25519 \
             "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
-            'cd ~/openinterests && git fetch --quiet origin main && git checkout --quiet origin/main -- analysis/backtest_structure.py && PYTHONPATH=src ./.venv/bin/python analysis/backtest_structure.py --fetch --years 3 --grid 2>&1'
+            'cd ~/openinterests && git fetch --quiet origin main && git checkout --quiet origin/main -- analysis/backtest_structure.py && PYTHONPATH=src ./.venv/bin/python analysis/backtest_structure.py --fetch --years 3 --v3 2>&1'
