@@ -58,6 +58,11 @@ class SetupCard(_Base):
     horizon_expiry: str
     confidence: str                  # low | mod | high
     status: str = "open"
+    # Deterministic market-context snapshot at emission (added 2026-07-30):
+    # the research payload that lets the cohort analysis slice outcomes by
+    # regime/flows six months from now. Free-form dict, hashed with the card,
+    # never used by the resolver. Optional — pre-existing cards carry None.
+    context: "dict | None" = None
 
     @model_validator(mode="after")
     def _validate(self):
