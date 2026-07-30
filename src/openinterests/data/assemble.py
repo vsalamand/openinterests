@@ -56,11 +56,15 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json, sleeper=No
     c1M = safe("candles_1M", lambda: binance.fetch_candles("1M", now_ts - 3 * 31 * _DAY, now_ts, getter=getter))
     c1h_spot = safe("candles_spot_1h",
                     lambda: binance.fetch_candles("1h", now_ts - _DAY, now_ts, market="spot", getter=getter))
-    # Windows sized for baselines (reader panel 2026-07-30): 30d of daily OI is
-    # the most the Binance endpoint serves; 90d of funding is 270 rows, well
-    # under the 1000-row limit. build_perps still reads only the tail.
-    oi = safe("oi", lambda: binance.fetch_oi("1d", now_ts - 30 * _DAY, now_ts, getter=getter))
-    funding = safe("funding", lambda: binance.fetch_funding(now_ts - 90 * _DAY, now_ts, getter=getter))
+    oi = safe("oi", lambda: binance.fetch_oi("1d", now_ts - 8 * _DAY, now_ts, getter=getter))
+    funding = safe("funding", lambda: binance.fetch_funding(now_ts - 3 * _DAY, now_ts, getter=getter))
+    # Baseline windows fetched SEPARATELY (reader panel 2026-07-30): the core
+    # perps block must never depend on them — widening the shared window
+    # aborted the 07:39Z run when the long-history call failed. Binance serves
+    # ~30d of openInterestHist (ask for 29 to stay inside the boundary) and
+    # 1000 rows of funding history (90d = 270 rows).
+    oi_30d = safe("oi_30d", lambda: binance.fetch_oi("1d", now_ts - 29 * _DAY, now_ts, getter=getter))
+    funding_90d = safe("funding_90d", lambda: binance.fetch_funding(now_ts - 90 * _DAY, now_ts, getter=getter))
     hl = safe("hyperliquid", lambda: hyperliquid.fetch_perp_ctx(poster=poster))
     chain = safe("options", lambda: deribit.fetch_option_chain(getter=getter))
     nq = safe("macro_nq", lambda: yahoo.fetch_closes("NQ=F", getter=getter))
@@ -112,8 +116,9 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json, sleeper=No
     if c4h and oi and funding and spot is not None:
         state["perps"] = build_perps(c4h, oi, funding, spot, hl=hl)
         # Baselines pulled straight from the fetched history — no local
-        # accumulation needed (analytics APIs already serve it).
-        fp, op = funding_pctile(funding), oi_pctile(oi)
+        # accumulation needed (analytics APIs already serve it). None-safe:
+        # a failed baseline fetch just omits the field.
+        fp, op = funding_pctile(funding_90d or []), oi_pctile(oi_30d or [])
         if fp is not None:
             state["perps"]["funding_pctile_90d"] = fp
         if op is not None:
