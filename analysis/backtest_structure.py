@@ -1,50 +1,56 @@
 #!/usr/bin/env python3
-"""Backtest of the brief's MECHANICAL skeleton — pre-registered protocol.
+"""Backtest of the brief's MECHANICAL skeleton — pre-registered protocols.
 
 WHAT THIS TESTS (and what it does not). The full product (LLM read, flow
 confluence, grades) cannot be backtested honestly: the model's training
-covers the test period (look-ahead contamination) and the flow inputs
-(order book, option chains, L/S) are not archived. This script tests the
-DETERMINISTIC trade-plan skeleton only, on reconstructable data (Binance
-futures 4h klines). Forward cards remain the only validation of the full
-read; this provides the mechanical baseline and the base rates.
+covers the test period (look-ahead contamination) and several flow inputs
+(order book, option chains, L/S beyond 30d, OPEN INTEREST beyond 30d) are
+not archived — those stay forward-only, measured by the cards. This script
+tests the deterministic skeleton and the confirmations that ARE
+reconstructable from history: price/volume/taker-delta (Binance klines)
+and funding (full history served).
 
-PRE-REGISTERED RULES (frozen 2026-07-30, BEFORE first run on real data —
-any change after seeing results restarts the protocol):
+--- PROTOCOL V1 (frozen 2026-07-30, first run 12:08Z, results recorded) ---
+Single config: entry at the daily close beyond the weekly value edge,
+target = comp30 edge, invalidation = weekly POC, TOUCH semantics, R:R >= 2
++ entry cap, 5-day expiry. Result: tradable n=65, -0.120R gross / -0.240R
+net; observation n=107, +0.147R gross; base rate 37%.
 
-- Data: Binance BTCUSDT perpetual (fapi) 4h klines. Daily close = the last
-  4h candle of the UTC day. One source for everything, stated limitation:
-  live briefs use spot for the daily close.
-- Levels, recomputed each day D from candles strictly BEFORE day D+1's
-  open (no look-ahead), with the production `vprofile` (bucket 100, VA 70%):
-  weekly VP over the trailing 42 4h candles (7d), composite VP over the
-  trailing 180 4h candles (30d).
-- Signal at day D's close C: C > weekly VAH -> long; C < weekly VAL ->
-  short. Entry price = C (you can only act on a printed close).
-- Plan: target = comp30 VAH (long) / comp30 VAL (short); invalidation =
-  weekly POC. R risk unit = |entry - invalidation|.
-- Tradable filter (the product's rule): R:R at entry >= 2 AND the entry
-  cap respected (entry not past (target + 2*invalidation) / 3). Signals
-  failing the filter are tracked separately as the "observation" cohort.
-- Management, card semantics on subsequent 4h candles (touch-based):
-  invalidation touched -> exit at invalidation (-1R by construction);
-  target touched -> exit at target; both in the SAME candle ->
-  invalidated (conservative); neither within 5 days (30 candles) ->
-  exit at the last close ("expired").
-- One open trade per direction at a time; opposite-direction signals may
-  coexist (mirrors the two conditional card branches).
-- Costs: net R subtracts 0.12R per trade (analysis/cost_per_trade.py
-  swing midpoint).
-- Base rate (no filter): every daily close outside the weekly VA — did
-  price touch the comp30 edge before touching the weekly POC?
+--- PROTOCOL V2 (grid; declared 2026-07-30 AFTER seeing V1 — a separate,
+pre-registered hypothesis set, not a silent retuning) ---
+Grid of 12 structural configs, each with an economic rationale:
+- exit:  "touch" (card semantics) vs "close" (invalidation only on a daily
+  close beyond the level — the brief's own reader rule; hypothesis: touch
+  stops die on wicks, V1's dominant loss mode).
+- inv:   "wpoc" (weekly POC, tight), "cpoc" (comp30 POC, structural, wider),
+  "pct1" (1% beyond the broken level — survives typical wick noise).
+- entry: "close" (act on the printed daily close) vs "retest" (first 4h
+  candle that touches the broken level and closes back beyond it within 2
+  days; no retest -> no trade. Hypothesis: better price, fewer chases).
+Selection filters, evaluated per signal and applied ONE at a time:
+- taker:  breakout day's taker-buy share > 50% for longs (< for shorts) —
+  a breakout nobody aggressed is suspect.
+- volume: breakout day volume above the median of the prior 20 days —
+  participation confirms acceptance.
+- trend:  daily close on the trade's side of the EMA50(1d) — don't fade
+  the higher timeframe.
+- funding_ok: skip longs with funding above the 90th trailing percentile
+  (shorts below the 10th) — crowded carry fades breakouts.
+DISCIPLINE: exploration on the IN-SAMPLE half (trades before 2025-01-01);
+the OUT-OF-SAMPLE half is read ONCE, for the single selected config+filter,
+at the end. All cells are reported, selected or not. Survival bar: net of
+0.12R costs, n >= 30 in-sample, positive in BOTH halves to be promoted.
+Anything promoted is still only a hypothesis until forward cards confirm.
 
 Usage:
-  python analysis/backtest_structure.py --candles FILE.json   # offline
-  python analysis/backtest_structure.py --fetch --years 3     # on the VPS
+  python analysis/backtest_structure.py --candles FILE.json         # V1
+  python analysis/backtest_structure.py --fetch --years 3           # V1
+  python analysis/backtest_structure.py --fetch --years 3 --grid    # V2
 """
 from __future__ import annotations
 
 import argparse
+import bisect
 import json
 import statistics
 import sys
@@ -62,6 +68,15 @@ COMP_CANDLES = 180    # 30d of 4h
 EXPIRY_CANDLES = 30   # 5 days
 COST_R = 0.12         # round-trip cost, swing midpoint (cost_per_trade.py)
 RR_MIN = 2.0
+RETEST_WINDOW = 12    # 4h candles (2 days) to wait for a retest entry
+SPLIT_TS = 1735689600  # 2025-01-01T00:00Z — in-sample before, out-of-sample after
+
+V1_CONFIG = {"exit": "touch", "inv": "wpoc", "entry": "close"}
+CONFIGS = [{"exit": e, "inv": i, "entry": en}
+           for e in ("touch", "close")
+           for i in ("wpoc", "cpoc", "pct1")
+           for en in ("close", "retest")]
+FILTER_NAMES = ("taker", "volume", "trend", "funding_ok")
 
 
 def daily_groups(candles: list) -> list:
@@ -73,16 +88,56 @@ def daily_groups(candles: list) -> list:
             for d, cs in sorted(groups.items()) if len(cs) == 6]
 
 
-def run_backtest(candles: list) -> dict:
-    """Pure engine: candles -> {trades, observations, base_rates}."""
+def _day_stats(days: list) -> tuple:
+    """Per-day (volumes, taker-buy shares, EMA50 of daily closes), aligned."""
+    vols, takers, closes, emas = [], [], [], []
+    k = 2 / 51
+    ema = None
+    for _, dc in days:
+        vol = sum(float(c.get("vb", 0)) + float(c.get("vs", 0)) for c in dc)
+        vb = sum(float(c.get("vb", 0)) for c in dc)
+        close = float(dc[-1]["c"])
+        vols.append(vol)
+        takers.append(vb / vol if vol else 0.5)
+        closes.append(close)
+        ema = close if ema is None else close * k + ema * (1 - k)
+        emas.append(ema)
+    return vols, takers, closes, emas
+
+
+def rolling_funding_pctile(funding: list, window: int = 270) -> tuple:
+    """(sorted settlement ts, pctile of each settlement vs its trailing window)."""
+    rows = sorted(funding, key=lambda f: f["t"])
+    ts = [r["t"] for r in rows]
+    rates = [float(r["fr"]) for r in rows]
+    pct = []
+    for i, cur in enumerate(rates):
+        lo = max(0, i + 1 - window)
+        win = rates[lo:i + 1]
+        pct.append(100 * sum(1 for r in win if r <= cur) / len(win))
+    return ts, pct
+
+
+def _funding_pct_at(fp: "tuple | None", ts: int) -> "float | None":
+    if not fp:
+        return None
+    fts, fpct = fp
+    i = bisect.bisect_right(fts, ts) - 1
+    return fpct[i] if i >= 0 else None
+
+
+def run_backtest(candles: list, config: dict = V1_CONFIG,
+                 funding_pct: "tuple | None" = None) -> dict:
+    """Pure engine: candles + config -> {trades, observations, base}."""
     candles = sorted(candles, key=lambda c: c["t"])
     index = {c["t"]: i for i, c in enumerate(candles)}
     days = daily_groups(candles)
+    vols, takers, closes, emas = _day_stats(days)
 
     trades, observations, base = [], [], []
-    open_dir: dict = {}  # direction -> trade in flight
+    open_dir: dict = {}
 
-    for day_start, day_candles in days:
+    for di, (day_start, day_candles) in enumerate(days):
         close_candle = day_candles[-1]
         i_close = index[close_candle["t"]]
         hist = candles[max(0, i_close + 1 - COMP_CANDLES):i_close + 1]
@@ -90,42 +145,71 @@ def run_backtest(candles: list) -> dict:
             continue
         vp_w = vprofile(hist[-WEEK_CANDLES:])
         vp_c = vprofile(hist)
-        if None in (vp_w["val"], vp_w["vah"], vp_w["poc"], vp_c["val"], vp_c["vah"]):
+        if None in (vp_w["val"], vp_w["vah"], vp_w["poc"],
+                    vp_c["val"], vp_c["vah"], vp_c["poc"]):
             continue
         close = float(close_candle["c"])
 
-        sig = None
         if close > vp_w["vah"]:
-            sig = ("long", vp_c["vah"], vp_w["poc"])
+            direction, level, target = "long", vp_w["vah"], vp_c["vah"]
         elif close < vp_w["val"]:
-            sig = ("short", vp_c["val"], vp_w["poc"])
-        if sig is None:
+            direction, level, target = "short", vp_w["val"], vp_c["val"]
+        else:
             continue
-        direction, target, inv = sig
 
-        # Base rate (unfiltered): comp edge before weekly POC, touch-based.
-        base.append(_race(candles, i_close + 1, direction, target, inv))
+        inv = {"wpoc": vp_w["poc"], "cpoc": vp_c["poc"],
+               "pct1": level * (0.99 if direction == "long" else 1.01)}[config["inv"]]
 
-        # Card geometry must hold at entry (inv < entry < target for longs,
-        # mirrored for shorts) — otherwise the plan is degenerate (the close
-        # already sits past the target or through the POC) and no card
-        # would validate. Base rate above still counted.
-        if direction == "long" and not (inv < close < target):
+        # Base rate (unfiltered, V1 semantics) — only for the V1 config so the
+        # number stays comparable across runs.
+        if config == V1_CONFIG:
+            base.append(_race(candles, i_close + 1, direction, target, vp_w["poc"]))
+
+        # Entry mechanics.
+        if config["entry"] == "close":
+            entry, start = close, i_close + 1
+        else:  # retest: touch the broken level, close back beyond it
+            entry = start = None
+            for j in range(i_close + 1,
+                           min(i_close + 1 + RETEST_WINDOW, len(candles))):
+                c = candles[j]
+                touched = (c["l"] <= level if direction == "long"
+                           else c["h"] >= level)
+                held = (float(c["c"]) > level if direction == "long"
+                        else float(c["c"]) < level)
+                if touched and held:
+                    entry, start = float(c["c"]), j + 1
+                    break
+            if entry is None:
+                continue  # no retest -> no trade (measured policy)
+
+        if direction == "long" and not (inv < entry < target):
             continue
-        if direction == "short" and not (target < close < inv):
+        if direction == "short" and not (target < entry < inv):
             continue
-        risk = abs(close - inv)
-        reward = abs(target - close)
+        risk = abs(entry - inv)
         if not risk:
             continue
-        rr = reward / risk
+        rr = abs(target - entry) / risk
         cap = (target + 2 * inv) / 3
-        tradable = rr >= RR_MIN and (close <= cap if direction == "long"
-                                     else close >= cap)
+        tradable = rr >= RR_MIN and (entry <= cap if direction == "long"
+                                     else entry >= cap)
         if open_dir.get(direction) and open_dir[direction] > close_candle["t"]:
-            continue  # one open trade per direction
-        rec = _simulate(candles, i_close + 1, direction, close, target, inv)
-        rec.update({"day": day_start, "rr_at_entry": round(rr, 2)})
+            continue
+
+        fpct = _funding_pct_at(funding_pct, day_start + DAY)
+        vol_med = statistics.median(vols[max(0, di - 20):di]) if di >= 5 else None
+        flags = {
+            "taker": (takers[di] > 0.5) == (direction == "long"),
+            "volume": vol_med is not None and vols[di] > vol_med,
+            "trend": (close > emas[di]) == (direction == "long"),
+            "funding_ok": fpct is None or (
+                fpct <= 90 if direction == "long" else fpct >= 10),
+        }
+        rec = _simulate(candles, start, direction, entry, target, inv,
+                        exit_mode=config["exit"])
+        rec.update({"day": day_start, "rr_at_entry": round(rr, 2),
+                    "flags": flags})
         if tradable:
             trades.append(rec)
             open_dir[direction] = rec["exit_t"]
@@ -148,7 +232,8 @@ def _race(candles, start, direction, target, inv) -> bool:
     return False
 
 
-def _simulate(candles, start, direction, entry, target, inv) -> dict:
+def _simulate(candles, start, direction, entry, target, inv,
+              exit_mode: str = "touch") -> dict:
     sign = 1.0 if direction == "long" else -1.0
     risk = abs(entry - inv)
 
@@ -158,9 +243,16 @@ def _simulate(candles, start, direction, entry, target, inv) -> dict:
     window = candles[start:start + EXPIRY_CANDLES]
     for c in window:
         hit_t = c["l"] <= target <= c["h"]
-        hit_i = c["l"] <= inv <= c["h"]
+        if exit_mode == "touch":
+            hit_i = c["l"] <= inv <= c["h"]
+            exit_px = inv
+        else:  # close: invalidation only on a DAILY close beyond the level
+            day_final = c["t"] % DAY == 5 * H4
+            cl = float(c["c"])
+            hit_i = day_final and (cl < inv if direction == "long" else cl > inv)
+            exit_px = float(c["c"])
         if hit_i:  # same-candle rule folds in here: invalidation wins
-            return {"dir": direction, "status": "invalidated", "r": r_of(inv),
+            return {"dir": direction, "status": "invalidated", "r": r_of(exit_px),
                     "exit_t": c["t"]}
         if hit_t:
             return {"dir": direction, "status": "target_hit", "r": r_of(target),
@@ -213,6 +305,55 @@ def render_report(res: dict) -> str:
     return "\n".join(out)
 
 
+def _cfg_name(cfg: dict) -> str:
+    return f"{cfg['exit']}/{cfg['inv']}/{cfg['entry']}"
+
+
+def _net(rs: list) -> float:
+    return (statistics.mean(rs) - COST_R) if rs else float("-inf")
+
+
+def run_protocol(candles: list, funding: "list | None" = None) -> str:
+    """PROTOCOL V2: grid in-sample, filters one at a time, single OOS read."""
+    fp = rolling_funding_pctile(funding) if funding else None
+    out = ["# Structural backtest — PROTOCOL V2 (grid)", "",
+           "## In-sample grid (trades before 2025-01-01) — every cell"]
+    cells = []
+    for cfg in CONFIGS:
+        res = run_backtest(candles, cfg, fp)
+        is_t = [t for t in res["trades"] if t["day"] < SPLIT_TS]
+        oos_t = [t for t in res["trades"] if t["day"] >= SPLIT_TS]
+        cells.append((cfg, is_t, oos_t))
+        out.append(f"- {_cfg_name(cfg):22} IS {_stats([t['r'] for t in is_t])}")
+    eligible = [(cfg, is_t, oos_t) for cfg, is_t, oos_t in cells
+                if len(is_t) >= 30]
+    if not eligible:
+        out.append("\nNo config reaches n>=30 in-sample — nothing selectable.")
+        return "\n".join(out)
+    best_cfg, best_is, best_oos = max(
+        eligible, key=lambda c: _net([t["r"] for t in c[1]]))
+    out += ["", f"## Selected in-sample config: {_cfg_name(best_cfg)}",
+            f"- IS {_stats([t['r'] for t in best_is])}", "",
+            "## Filters, one at a time, on the selected config (in-sample)"]
+    best_filter, best_filter_net = None, _net([t["r"] for t in best_is])
+    for fname in FILTER_NAMES:
+        sub = [t for t in best_is if t["flags"].get(fname)]
+        out.append(f"- {fname:11} IS {_stats([t['r'] for t in sub])}")
+        if len(sub) >= 20 and _net([t["r"] for t in sub]) > best_filter_net:
+            best_filter, best_filter_net = fname, _net([t["r"] for t in sub])
+    sel = f"{_cfg_name(best_cfg)}" + (f" + {best_filter}" if best_filter else
+                                      " (no filter improves)")
+    final_oos = ([t for t in best_oos if t["flags"].get(best_filter)]
+                 if best_filter else best_oos)
+    out += ["", f"## OUT-OF-SAMPLE — single read: {sel}",
+            f"- OOS {_stats([t['r'] for t in final_oos])}", "",
+            "Promotion bar: net > 0 in BOTH halves with n >= 30 IS / >= 15 OOS. "
+            "Anything promoted is a hypothesis until the forward cards confirm.",
+            f"Costs {COST_R}R/trade. OI confirmation is NOT in this grid "
+            "(no history served) — forward-only via the cards."]
+    return "\n".join(out)
+
+
 def fetch_candles(years: int, getter=None) -> list:
     from openinterests.data.adapters import binance
     from openinterests.data.http import get_json
@@ -229,20 +370,44 @@ def fetch_candles(years: int, getter=None) -> list:
     return out
 
 
+def fetch_funding_all(years: int, getter=None) -> list:
+    from openinterests.data.adapters import binance
+    from openinterests.data.http import get_json
+    getter = getter or get_json
+    now = int(time.time())
+    out, frm = [], now - years * 365 * DAY
+    while frm < now:
+        chunk = binance.fetch_funding(frm, now, getter=getter)  # <=1000 rows
+        chunk = [r for r in chunk if not out or r["t"] > out[-1]["t"]]
+        if not chunk:
+            break
+        out.extend(chunk)
+        frm = out[-1]["t"] + 1
+    return out
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--candles", help="JSON file of 4h candles (offline mode)")
     ap.add_argument("--fetch", action="store_true", help="fetch from Binance (VPS)")
     ap.add_argument("--years", type=int, default=3)
+    ap.add_argument("--grid", action="store_true", help="run PROTOCOL V2")
     args = ap.parse_args(argv)
+    funding = None
     if args.candles:
         candles = json.loads(Path(args.candles).read_text(encoding="utf-8"))
     elif args.fetch:
         candles = fetch_candles(args.years)
         print(f"fetched {len(candles)} x 4h candles")
+        if args.grid:
+            funding = fetch_funding_all(args.years)
+            print(f"fetched {len(funding)} funding settlements")
     else:
         ap.error("need --candles or --fetch")
-    print(render_report(run_backtest(candles)))
+    if args.grid:
+        print(run_protocol(candles, funding))
+    else:
+        print(render_report(run_backtest(candles)))
     return 0
 
 
