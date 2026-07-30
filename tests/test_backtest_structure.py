@@ -168,3 +168,37 @@ def test_mr_family_fades_the_breakout():
     # V3 protocol report renders end-to-end.
     md = bt.run_protocol_v3(candles)
     assert "PROTOCOL V3" in md and "momentum(V1)" in md and "mr/cedge" in md
+
+
+def test_v4_wickfail_rotation():
+    # Poke above the weekly VAH that closes back inside -> short toward the
+    # VAL, invalidated at the poke extreme; here the market rotates -> target.
+    candles = []
+    t = 0
+    # 30 days accepted across TWO buckets (63,900 / 64,100) so the weekly
+    # value area has width: VAL 63,900 / VAH 64,100.
+    for d in range(30):
+        px = 63900 if d % 2 == 0 else 64100
+        for _ in range(6):
+            candles.append(_c(t, px - 100, px + 100, px, vol=500)); t += H4
+    # Poke day: high 64,600 (beyond VAH), closes back at 64,000 (inside).
+    for i in range(5):
+        candles.append(_c(t, 63950, 64050, 64000, vol=100)); t += H4
+    candles.append(_c(t, 63950, 64600, 64000, vol=100)); t += H4
+    # Rotation: drifts to the VAL region without touching 64,600.
+    for _ in range(4):
+        candles.append(_c(t, 63850, 64050, 63900, vol=100)); t += H4
+    res = bt.run_backtest_v4(candles, "wickfail")
+    assert res["trades"], "wickfail should fire on the failed poke"
+    tr = res["trades"][0]
+    assert tr["dir"] == "short"
+    assert tr["status"] == "target_hit"
+    assert tr["r"] > 0
+    md = bt.run_protocol_v4(candles)
+    assert "PROTOCOL V4" in md and "wickfail" in md
+
+
+def test_v4_accept2_requires_two_consecutive_closes():
+    # One close outside is a poke -> no accept2 trade; two closes -> trade.
+    candles = _synthetic_breakout_series()  # single breakout close only
+    assert bt.run_backtest_v4(candles, "accept2")["trades"] == []
