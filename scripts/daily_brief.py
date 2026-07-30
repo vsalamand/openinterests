@@ -547,8 +547,13 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
             result, gen_cost2 = _generate()  # retry once, fresh
             total_cost += gen_cost2
     except Exception as e:  # noqa: BLE001 — last resort: notify, never silence
-        note = (f"⚠️ OpenInterests — no brief today: the generation API kept "
-                f"failing ({type(e).__name__}). Will retry at the next run.")
+        if read_cache_path.exists():
+            note = ("⚠️ OpenInterests — regeneration failed (generation API "
+                    f"kept failing: {type(e).__name__}). This morning's brief "
+                    "stands.")
+        else:
+            note = (f"⚠️ OpenInterests — no brief today: the generation API kept "
+                    f"failing ({type(e).__name__}). Will retry at the next run.")
         try:
             telegram_send(token, chat_id, note)
         except Exception:  # noqa: BLE001
