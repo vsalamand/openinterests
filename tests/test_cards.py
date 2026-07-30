@@ -342,3 +342,47 @@ def test_mfe_mae_flow_through_cards_state(tmp_path):
                           "r": 3.1667, "mfe_r": 3.1667, "mae_r": -0.33}, jp)
     st = journal.cards_state(journal.load_events(jp))[card.card_id]
     assert st["mfe_r"] == 3.1667 and st["mae_r"] == -0.33
+
+
+# --- Context/session cohort slices (auto-render when the data exists) ---------
+
+def test_fill_session_buckets_weekends_and_us_holidays():
+    assert report.fill_session("2026-07-29T04:00:00Z") == "asia"
+    assert report.fill_session("2026-07-29T09:00:00Z") == "london"
+    assert report.fill_session("2026-07-29T15:00:00Z") == "ny"
+    assert report.fill_session("2026-07-29T22:00:00Z") == "late"
+    assert report.fill_session("2026-08-01T15:00:00Z") == "weekend"   # Saturday
+    assert report.fill_session("2026-11-26T15:00:00Z") == "us_holiday"  # Thanksgiving
+    assert report.fill_session(None) is None
+
+
+def test_cohort_report_context_slices_render_when_data_arrives(tmp_path):
+    jp = tmp_path / "cards.jsonl"
+    # Below SLICE_MIN: the report says the section is pending, not silent.
+    a = _card()
+    journal.emit_event(a, "2026-07-28T06:30Z", jp)
+    journal.append_event({"event": "filled", "card_id": a.card_id,
+                          "ts": "2026-07-28T09:00:00Z", "entry_ref": 64000.0}, jp)
+    journal.append_event({"event": "resolved", "card_id": a.card_id,
+                          "status": "target_hit", "ts": "2026-07-29T10:00:00Z",
+                          "entry_ref": 64000.0, "exit_price": 65900.0,
+                          "r": 3.1667, "mfe_r": 3.1667, "mae_r": -0.2}, jp)
+    md = report.render_report(jp)
+    assert "excursions: MFE med +3.17R" in md
+    assert "context slices: pending" in md
+
+    # At SLICE_MIN filled cards: the session slice appears on its own.
+    for i in range(report.SLICE_MIN - 1):
+        c = _card()
+        journal.emit_event(c, "2026-07-28T06:30Z", jp)
+        journal.append_event({"event": "filled", "card_id": c.card_id,
+                              "ts": f"2026-07-28T{15 + (i % 2):02d}:00:00Z",
+                              "entry_ref": 64000.0}, jp)
+        journal.append_event({"event": "resolved", "card_id": c.card_id,
+                              "status": "invalidated",
+                              "ts": "2026-07-29T10:00:00Z",
+                              "entry_ref": 64000.0, "exit_price": 63400.0,
+                              "r": -1.0}, jp)
+    md = report.render_report(jp)
+    assert "fill session:" in md
+    assert "ny: n=7" in md and "london: n=1" in md

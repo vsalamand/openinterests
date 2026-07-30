@@ -101,3 +101,34 @@ def test_run_reports_per_signal_expectancy(tmp_path):
     assert "per-signal expectancy" in md
     assert "fills 1/1" in md          # touch and retest0 fill
     assert "fills 0/1" in md          # retest38 starves
+
+
+def test_morning_policy_prices_the_overnight_drift():
+    # Trigger touches at 22:30 UTC; the reader wakes at 06:30. Price drifted
+    # to 64,600 by then: the morning entry carries less R:R than the touch.
+    card = _card().model_dump()
+    t_touch = 1785277800  # 2026-07-28T22:30:00Z
+    t_wake = 1785306600   # 2026-07-29T06:30:00Z
+    candles = [
+        {"t": t_touch, "o": 63950.0, "h": 64100.0, "l": 63950.0, "c": 64050.0},
+        {"t": t_touch + 4 * H, "o": 64200.0, "h": 64500.0, "l": 64100.0, "c": 64400.0},
+        {"t": t_wake, "o": 64600.0, "h": 64700.0, "l": 64500.0, "c": 64650.0},
+        {"t": t_wake + H, "o": 64700.0, "h": 65950.0, "l": 64600.0, "c": 65900.0},
+    ]
+    touch = pe.simulate_policy(card, candles, "touch")
+    morning = pe.simulate_policy(card, candles, "morning")
+    assert touch["status"] == morning["status"] == "target_hit"
+    assert morning["entry"] == 64600.0
+    # Same target, worse entry, bigger risk denominator -> lower realized R.
+    assert morning["r_net"] < touch["r_net"]
+
+
+def test_morning_policy_misses_the_move_that_runs_overnight():
+    # Target trades before 06:30: the sleeping reader never enters.
+    card = _card().model_dump()
+    t_touch = 1785277800  # 22:30Z
+    candles = [
+        {"t": t_touch, "o": 63950.0, "h": 64100.0, "l": 63950.0, "c": 64050.0},
+        {"t": t_touch + 2 * H, "o": 64500.0, "h": 65950.0, "l": 64400.0, "c": 65900.0},
+    ]
+    assert pe.simulate_policy(card, candles, "morning")["status"] == "no_fill"

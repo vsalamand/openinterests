@@ -18,6 +18,9 @@ from html.parser import HTMLParser
 from openinterests.data.http import get_json
 
 FARSIDE_URL = "https://farside.co.uk/btc/"
+#: Farside serves the same Date/Total table shape per asset (ETH page
+#: confirmed by the reader, 2026-07-30) — the parser is column-generic.
+FARSIDE_URLS = {"BTC": FARSIDE_URL, "ETH": "https://farside.co.uk/eth/"}
 
 _DATE_FORMATS = ("%d %b %Y", "%Y-%m-%d")
 
@@ -109,9 +112,12 @@ def _parse_table(html: str) -> "dict | None":
     return best
 
 
-def fetch_etf_flow(getter=get_json) -> "dict | None":
+def fetch_etf_flow(getter=get_json, asset: str = "BTC") -> "dict | None":
+    url = FARSIDE_URLS.get(asset)
+    if url is None:
+        return None
     try:
-        raw = getter(FARSIDE_URL)
+        raw = getter(url)
         if not isinstance(raw, str) or not raw.strip():
             return None
         return _parse_table(raw)

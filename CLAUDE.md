@@ -55,9 +55,17 @@ fakes, zero network.
   `_run_asset` pass per asset — per-asset briefs/caches/check-ins/metrics/
   history rows; shared journal, ingest, resolver (once) and weekly report.
   ETH doubles the cohort N and is the generalization test. All adapters are
-  symbol-parametrized; ETF-flow block is BTC-only (farside), honest
-  "unavailable" for ETH. BTC exemplars serve as format gold for every asset.
-  One asset's crash never blocks the next.
+  symbol-parametrized, including ETF flow (farside serves per-asset tables;
+  the manual override file stays BTC). BTC exemplars serve as format gold
+  for every asset. One asset's crash never blocks the next.
+- Cohort report auto-extends (2026-07-30): excursion medians (MFE/MAE),
+  fill-session slices (asia/london/ny/late + weekend/US-holiday "thin tape"
+  buckets, NYSE closures 2025-27 embedded) and context slices (regime,
+  funding pctile) render THEMSELVES in the weekly/report dumps once the
+  journal crosses SLICE_MIN=8 filled cards — no one has to remember to ask.
+  Paper executor policies: touch / retest0 / retest38 / morning (entry at
+  the first candle open after 06:30 UTC following the touch — prices the
+  reader's overnight latency); comparator = per-signal expectancy.
 - Cards: `src/openinterests/cards/{schema,emit,resolver,journal,report}.py`.
   Resolver is a pure function of candle history — cadence only affects latency.
   Emission dedupes against still-open cards with an identical plan (same-day
