@@ -515,3 +515,21 @@ def test_num_caps_computed_float_noise():
     assert _num(66000.0) == "66,000"                  # integer-valued float
     assert _num(63.5) == "63.5"                        # short decimal unchanged
     assert _num(-442.0) == "-442"
+
+
+def test_trade_plan_execution_block_and_rr_flag():
+    """Reader panel (2026-07-30): the plan opens with the no-trade zone and
+    what each close activates; sub-1 R:R branches are flagged, never dressed."""
+    from pathlib import Path
+    from openinterests.read import load_read
+    from openinterests.renderers.long_form import render_long_form
+    md = render_long_form(load_read(Path("exemplars/BTC-swing-2026-07-16-1228Z.read.json")))
+    assert "Inside 63,700–65,450 → no swing trade, stay flat." in md
+    assert "A daily candle close above 65,450: bullish plan." in md
+    assert "A daily candle close below 63,700: bearish plan." in md
+    assert "Neither prints while this brief is valid" in md
+    assert "*The daily candle close = 00:00 UTC, Binance spot.*" in md
+    # Long branch: reward 0.8% vs risk 2.1% -> flagged observation-only.
+    assert "R:R (0.4) — **observation only: reward < risk to first target**" in md
+    # Short branch: healthy ratio, no flag on that line.
+    assert "R:R (8.5)" in md and "R:R (8.5) —" not in md

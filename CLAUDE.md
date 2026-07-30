@@ -41,8 +41,15 @@ fakes, zero network.
 - Cards: `src/openinterests/cards/{schema,emit,resolver,journal,report}.py`.
   Resolver is a pure function of candle history — cadence only affects latency.
 - Lint: every number in the body must exist in state (half-unit tolerance);
-  parenthesized signed percentages `(+1.0%)` are renderer-computed and
-  skipped; "close" must follow "candle"; footer carries the lexicon version.
+  parenthesized signed percentages `(+1.0%)` and `R:R (x.x)` are renderer-
+  computed and skipped; "close" must follow "candle"; footer carries the
+  lexicon version.
+- Trade plan renders a deterministic Execution block (no-trade zone between
+  the triggers, what each candle close activates, time stop, candle spec =
+  00:00 UTC Binance spot) and an R:R ratio per branch — sub-1 R:R is auto-
+  flagged "observation only", never silently published (reader panel
+  2026-07-30). The Telegram message carries `Previous call` plus a
+  `Track record` line from the cards journal.
 
 ## Operations
 
@@ -79,7 +86,7 @@ fakes, zero network.
   implement the feedback, ship, fire a resend, show the rendered result.
   Brief went 2/5 → 9/10 and check-in 6.5 → 9/10 through this loop.
 
-## Current state (2026-07-29)
+## Current state (2026-07-30)
 
 - 2 cards live (emitted 2026-07-28 19:24Z): long 64,000 filled 22:00Z
   (target 65,900 / inv 62,700), short 62,653 open. Expiry Aug 2.

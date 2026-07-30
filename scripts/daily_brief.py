@@ -220,6 +220,34 @@ def _today_focus(state: dict, dt: datetime) -> list:
     return ["Today: the daily close decides everything."]
 
 
+def _cards_note(cards_path) -> str:
+    """Track record from the cards journal — what makes the brief credible
+    over time (reader panel, 2026-07-30). Deterministic, $0, rides along the
+    Telegram message like `Previous call`; never blocks the run."""
+    try:
+        from openinterests.cards import journal as cards_journal
+        states = cards_journal.cards_state(cards_journal.load_events(cards_path))
+        resolved = sorted((s for s in states.values() if s.get("resolved_ts")),
+                          key=lambda s: s["resolved_ts"])
+        live = sum(1 for s in states.values() if s["status"] in ("open", "filled"))
+        if resolved:
+            parts = []
+            for s in resolved[-3:]:
+                r = s.get("r")
+                parts.append(s["status"].replace("_", " ")
+                             + (f" {r:+.2f}R" if r is not None else ""))
+            note = "Track record (last cards): " + " · ".join(parts) + "."
+            if live:
+                note += f" {live} live."
+            return "\n" + note
+        if live:
+            return (f"\nCards: {live} live, none resolved yet — journal "
+                    "hashed since Jul 28.")
+    except Exception:  # noqa: BLE001 — the note must never block delivery
+        pass
+    return ""
+
+
 def _maybe_send_weekly(token, chat_id, telegram_send, now_ts, *,
                        metrics_path, ratings_path, outcomes_path,
                        cards_path, env) -> None:
@@ -378,6 +406,7 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
             print(f"cards: {n_ev} resolution event(s)")
     except Exception as e:  # noqa: BLE001
         print(f"card resolver failed ({type(e).__name__}); continuing")
+    map_note += _cards_note(cards_path)
 
     # Non-swing weekday: deterministic $0 check-in — one line if the standing
     # swing bias holds; falls through to a fresh full brief when there is no
