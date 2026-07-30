@@ -37,10 +37,14 @@ def _read_etf_manual():
     return json.loads(_ETF_MANUAL.read_text(encoding="utf-8"))
 
 
-def assemble_state(*, now_ts: int, getter=get_json, poster=post_json, sleeper=None, trigger_profile="tactical") -> dict:
+def assemble_state(*, now_ts: int, getter=get_json, poster=post_json, sleeper=None,
+                   trigger_profile="tactical", asset: str = "BTC") -> dict:
     _sleep = sleeper if sleeper is not None else time.sleep
+    # One pipeline, N assets (2026-07-30): every adapter is symbol-
+    # parametrized; only the ETF-flow block is BTC-only (farside table).
+    sym = f"{asset}USDT"
     gaps: list = []
-    state: dict = {"ts": _iso(now_ts)}
+    state: dict = {"ts": _iso(now_ts), "asset": asset}
 
     def safe(label, fn):
         try:
@@ -49,31 +53,31 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json, sleeper=No
             gaps.append(f"{label}: {type(e).__name__}: {e}")
             return None
 
-    c1d = safe("candles_1d", lambda: binance.fetch_candles("1d", now_ts - 210 * _DAY, now_ts, getter=getter))
-    c4h = safe("candles_4h", lambda: binance.fetch_candles("4h", now_ts - 47 * _DAY, now_ts, getter=getter))
-    c1h = safe("candles_1h", lambda: binance.fetch_candles("1h", now_ts - 31 * _DAY, now_ts, getter=getter))
-    c1w = safe("candles_1w", lambda: binance.fetch_candles("1w", now_ts - 3 * 7 * _DAY, now_ts, getter=getter))
-    c1M = safe("candles_1M", lambda: binance.fetch_candles("1M", now_ts - 3 * 31 * _DAY, now_ts, getter=getter))
+    c1d = safe("candles_1d", lambda: binance.fetch_candles("1d", now_ts - 210 * _DAY, now_ts, symbol=sym, getter=getter))
+    c4h = safe("candles_4h", lambda: binance.fetch_candles("4h", now_ts - 47 * _DAY, now_ts, symbol=sym, getter=getter))
+    c1h = safe("candles_1h", lambda: binance.fetch_candles("1h", now_ts - 31 * _DAY, now_ts, symbol=sym, getter=getter))
+    c1w = safe("candles_1w", lambda: binance.fetch_candles("1w", now_ts - 3 * 7 * _DAY, now_ts, symbol=sym, getter=getter))
+    c1M = safe("candles_1M", lambda: binance.fetch_candles("1M", now_ts - 3 * 31 * _DAY, now_ts, symbol=sym, getter=getter))
     c1h_spot = safe("candles_spot_1h",
-                    lambda: binance.fetch_candles("1h", now_ts - _DAY, now_ts, market="spot", getter=getter))
-    oi = safe("oi", lambda: binance.fetch_oi("1d", now_ts - 8 * _DAY, now_ts, getter=getter))
-    funding = safe("funding", lambda: binance.fetch_funding(now_ts - 3 * _DAY, now_ts, getter=getter))
+                    lambda: binance.fetch_candles("1h", now_ts - _DAY, now_ts, symbol=sym, market="spot", getter=getter))
+    oi = safe("oi", lambda: binance.fetch_oi("1d", now_ts - 8 * _DAY, now_ts, symbol=sym, getter=getter))
+    funding = safe("funding", lambda: binance.fetch_funding(now_ts - 3 * _DAY, now_ts, symbol=sym, getter=getter))
     # Baseline windows fetched SEPARATELY (reader panel 2026-07-30): the core
     # perps block must never depend on them — widening the shared window
     # aborted the 07:39Z run when the long-history call failed. Binance serves
     # ~30d of openInterestHist (ask for 29 to stay inside the boundary) and
     # 1000 rows of funding history (90d = 270 rows).
-    oi_30d = safe("oi_30d", lambda: binance.fetch_oi("1d", now_ts - 29 * _DAY, now_ts, getter=getter))
-    funding_90d = safe("funding_90d", lambda: binance.fetch_funding(now_ts - 90 * _DAY, now_ts, getter=getter))
-    hl = safe("hyperliquid", lambda: hyperliquid.fetch_perp_ctx(poster=poster))
-    chain = safe("options", lambda: deribit.fetch_option_chain(getter=getter))
+    oi_30d = safe("oi_30d", lambda: binance.fetch_oi("1d", now_ts - 29 * _DAY, now_ts, symbol=sym, getter=getter))
+    funding_90d = safe("funding_90d", lambda: binance.fetch_funding(now_ts - 90 * _DAY, now_ts, symbol=sym, getter=getter))
+    hl = safe("hyperliquid", lambda: hyperliquid.fetch_perp_ctx(coin=asset, poster=poster))
+    chain = safe("options", lambda: deribit.fetch_option_chain(currency=asset, getter=getter))
     nq = safe("macro_nq", lambda: yahoo.fetch_closes("NQ=F", getter=getter))
     dxy = safe("macro_dxy", lambda: yahoo.fetch_closes("DX-Y.NYB", getter=getter))
     ff = safe("macro_events", lambda: forexfactory.fetch_calendar(getter=getter))
     stbl = safe("stablecoins", lambda: defillama.fetch_stablecoin_history(getter=getter))
-    ls = safe("ls", lambda: binance.fetch_long_short(getter=getter))
+    ls = safe("ls", lambda: binance.fetch_long_short(symbol=sym, getter=getter))
     fut = safe("futures_prices", lambda: binance.fetch_futures_prices(getter=getter))
-    oi_1h = safe("oi_1h", lambda: binance.fetch_oi_hist("1h", now_ts - 7 * _DAY, now_ts, getter=getter))
+    oi_1h = safe("oi_1h", lambda: binance.fetch_oi_hist("1h", now_ts - 7 * _DAY, now_ts, symbol=sym, getter=getter))
 
     spot = float(c4h[-1]["c"]) if c4h else (float(c1h[-1]["c"]) if c1h else None)
 
@@ -96,11 +100,11 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json, sleeper=No
                 if avwap:
                     state["series"]["avwap"] = avwap
 
-            oi_4h = safe("oi_4h", lambda: binance.fetch_oi_hist("4h", now_ts - 20 * _DAY, now_ts, getter=getter))
+            oi_4h = safe("oi_4h", lambda: binance.fetch_oi_hist("4h", now_ts - 20 * _DAY, now_ts, symbol=sym, getter=getter))
             if oi_4h:
                 state["series"]["oi_4h"] = oi_4h
 
-            funding_hist = safe("funding_hist", lambda: binance.fetch_funding(now_ts - 20 * _DAY, now_ts, getter=getter))
+            funding_hist = safe("funding_hist", lambda: binance.fetch_funding(now_ts - 20 * _DAY, now_ts, symbol=sym, getter=getter))
             if funding_hist:
                 state["series"]["funding_hist"] = funding_hist
 
@@ -134,7 +138,8 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json, sleeper=No
             sp = c1h_spot
         else:
             sp = [c for c in c1h if c["t"] >= now_ts - _DAY] or c1h[-24:]
-        cb = safe("coinbase", lambda: coinbase.fetch_candles(getter=getter))
+        cb = safe("coinbase", lambda: coinbase.fetch_candles(
+            product=f"{asset}-USD", getter=getter))
         state["spot"] = build_spot(sp, spot, coinbase_candles_24h=cb)
 
     if "perps" in state or "spot" in state:
@@ -146,8 +151,8 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json, sleeper=No
             state["options"] = opt
 
     if c1d and (nq or dxy):
-        btc_closes = [float(c["c"]) for c in c1d]
-        macro = safe("macro_compute", lambda: build_macro(btc_closes, nq or [], dxy or [], ff or [], now_ts))
+        asset_closes = [float(c["c"]) for c in c1d]
+        macro = safe("macro_compute", lambda: build_macro(asset_closes, nq or [], dxy or [], ff or [], now_ts))
         if macro:
             state["macro"] = macro
 
@@ -157,12 +162,12 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json, sleeper=No
             state["stablecoins"] = stab
 
     if ls:
-        p = safe("positioning_compute", lambda: build_positioning(ls, fut or [], spot, now_ts))
+        p = safe("positioning_compute", lambda: build_positioning(ls, fut or [], spot, now_ts, symbol_base=sym))
         if p:
             state["positioning"] = p
             # Positioning baseline (same pattern as funding/OI): percentile of
             # the current global L/S ratio within the ~30d the endpoint serves.
-            ls_hist = safe("ls_hist", lambda: binance.fetch_long_short_hist(getter=getter))
+            ls_hist = safe("ls_hist", lambda: binance.fetch_long_short_hist(symbol=sym, getter=getter))
             if ls_hist and len(ls_hist) >= 20:
                 cur = ls_hist[-1]
                 state["positioning"]["ls_pctile_30d"] = round(
@@ -173,7 +178,7 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json, sleeper=No
         if liq:
             state["liquidations"] = liq
 
-    depth = safe("depth", lambda: binance.fetch_depth_samples(getter=getter, sleeper=_sleep))
+    depth = safe("depth", lambda: binance.fetch_depth_samples(symbol=sym, getter=getter, sleeper=_sleep))
     if depth:
         ob = safe("orderbook_compute", lambda: build_orderbook_walls(depth))
         if ob:
@@ -189,9 +194,12 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json, sleeper=No
 
     # ETF net flow: manual override is primary, best-effort auto is fallback,
     # honest `unavailable` when neither is present. Always set (never crashes).
-    manual = safe("etf_manual", lambda: _read_etf_manual())
-    auto = safe("etf_auto", lambda: etf_adapter.fetch_etf_flow(getter=getter))
-    state["etf"] = build_etf(manual, auto, now_ts)
+    if asset == "BTC":
+        manual = safe("etf_manual", lambda: _read_etf_manual())
+        auto = safe("etf_auto", lambda: etf_adapter.fetch_etf_flow(getter=getter))
+        state["etf"] = build_etf(manual, auto, now_ts)
+    else:  # farside table is spot-BTC-ETF only
+        state["etf"] = build_etf(None, None, now_ts)
 
     if gaps:
         state["_gaps"] = gaps

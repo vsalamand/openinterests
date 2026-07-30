@@ -53,6 +53,7 @@ def _env(**over):
         "TELEGRAM_BOT_TOKEN": "123:SECRET-token",
         "TELEGRAM_CHAT_ID": "42",
         "OI_STATE_PATH": STATE_PATH,
+        "OI_ASSETS": "BTC",  # single-asset harness; multi-asset has its own test
     }
     base.update(over)
     return base
@@ -552,3 +553,46 @@ def test_market_history_never_blocks(tmp_path, capsys):
     db._append_market_history({}, "2026-07-22", "2026-07-22T06:30:00Z",
                               blocker / "market_history.jsonl")
     assert "market history append failed" in capsys.readouterr().out
+
+
+def test_multi_asset_run_produces_one_brief_per_asset(tmp_path):
+    # OI_ASSETS="BTC,ETH": two full flows off the same seams — two briefs,
+    # two sends, two metrics rows, one market-history row per asset.
+    db = _load_daily_brief()
+    verdict = JudgeVerdict(accuracy=5, recipe=5, voice=4, notes="ok")
+    client = _FakeClient([ReadModel(**GOLDEN), verdict,
+                          ReadModel(**GOLDEN), verdict])
+    sends = []
+    kwargs = _run_kwargs(tmp_path, client, sends, [])
+    kwargs["env"] = _env(OI_ASSETS="BTC,ETH")
+    kwargs["outcomes_path"] = tmp_path / "levels_outcomes.jsonl"
+    assert db.run(**kwargs) == 0
+    assert (tmp_path / "briefs" / "2026-07-22-BTC.md").exists()
+    assert (tmp_path / "briefs" / "2026-07-22-ETH.md").exists()
+    assert len(sends) == 2
+    rows = metrics_mod.load_metrics(tmp_path / "metrics.jsonl")
+    assert [r["asset"] for r in rows] == ["BTC", "ETH"]
+    hist = [json.loads(l) for l in
+            (tmp_path / "market_history.jsonl").read_text().splitlines()]
+    assert [h["asset"] for h in hist] == ["BTC", "ETH"]
+
+
+def test_one_asset_failure_never_blocks_the_next(tmp_path, capsys):
+    # BTC's generation crashing (empty client seq -> IndexError) must not
+    # prevent ETH from running.
+    db = _load_daily_brief()
+    verdict = JudgeVerdict(accuracy=5, recipe=5, voice=4, notes="ok")
+    # First read raises (IndexError past the end); provide only ETH's pair.
+    client = _FakeClient([])
+    sends = []
+    kwargs = _run_kwargs(tmp_path, client, sends, [])
+    kwargs["env"] = _env(OI_ASSETS="BTC,ETH")
+    kwargs["outcomes_path"] = tmp_path / "levels_outcomes.jsonl"
+    kwargs["sleeper"] = lambda s: None
+    assert db.run(**kwargs) == 0
+    out = capsys.readouterr().out
+    # Both assets attempted; each aborted through the retry path, notified,
+    # and neither killed the run.
+    assert out.count("ABORTED") == 2
+    assert any("BTC" in s[2] and "no brief today" in s[2] for s in sends)
+    assert any("ETH" in s[2] and "no brief today" in s[2] for s in sends)

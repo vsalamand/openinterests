@@ -162,13 +162,14 @@ def _load_run_ids(path: Path) -> set:
     return out
 
 
-def latest_prior_read(briefs_dir: Path, today_date: str) -> "dict | None":
+def latest_prior_read(briefs_dir: Path, today_date: str,
+                      asset: str = "BTC") -> "dict | None":
     """The most recent saved read from a day BEFORE today_date (YYYY-MM-DD)."""
     briefs_dir = Path(briefs_dir)
     if not briefs_dir.is_dir():
         return None
     candidates = sorted(
-        p for p in briefs_dir.glob("*-BTC.read.json")
+        p for p in briefs_dir.glob(f"*-{asset}.read.json")
         if p.name[:10] < today_date
     )
     if not candidates:
@@ -180,14 +181,14 @@ def latest_prior_read(briefs_dir: Path, today_date: str) -> "dict | None":
 
 
 def track(briefs_dir, today_date: str, state: dict, now_ts: int,
-          outcomes_path) -> "dict | None":
+          outcomes_path, asset: str = "BTC") -> "dict | None":
     """Evaluate the latest prior brief once and append its outcome record.
 
     Returns the record (fresh or already-known None). Never raises on missing
     inputs — no prior read, no candles, already tracked -> None.
     """
     outcomes_path = Path(outcomes_path)
-    prior = latest_prior_read(Path(briefs_dir), today_date)
+    prior = latest_prior_read(Path(briefs_dir), today_date, asset=asset)
     if prior is None:
         return None
     cadence = ((prior.get("meta") or {}).get("cadence")) or ""
