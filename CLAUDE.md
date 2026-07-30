@@ -128,7 +128,10 @@ fakes, zero network.
   in-sample "edge" died out-of-sample (data-mining lesson recorded). The
   edge burden is 100% on the selection layer — forward cards only. Do NOT
   run further mechanical families on this data without acknowledging the
-  compounding false-discovery count.
+  compounding false-discovery count. V4 (Tradingriot AMT cells): all
+  IS-positive, OOS fails net of costs — rotation grammar kept as prompt
+  discipline only. Remaining untested family: flow-based (funding
+  extremes; OI needs local archiving to build history).
 - Weekly report (Fridays, after the brief) includes a `Cards:` line.
 - Lexicon v0.6; cohort = (lexicon_version, model_id, timeframe, asset) —
   bumping the model or lexicon opens a new cohort automatically.
