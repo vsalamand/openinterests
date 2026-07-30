@@ -202,3 +202,39 @@ def test_v4_accept2_requires_two_consecutive_closes():
     # One close outside is a poke -> no accept2 trade; two closes -> trade.
     candles = _synthetic_breakout_series()  # single breakout close only
     assert bt.run_backtest_v4(candles, "accept2")["trades"] == []
+
+
+def test_v5_funding_extreme_fades_and_blocks_pyramiding():
+    # 40 flat days then a steady decline; funding monotonically rising ->
+    # the trailing percentile pins at 100 -> p97.5 short signals fire.
+    candles, t = [], 0
+    for d in range(40):
+        for _ in range(6):
+            candles.append(_c(t, 63900, 64100, 64000)); t += H4
+    px = 64000.0
+    for d in range(15):
+        px -= 300
+        for _ in range(6):
+            candles.append(_c(t, px - 100, px + 100, px)); t += H4
+    funding = [{"t": i * 28800, "fr": 0.0001 * (i + 1)}
+               for i in range(3 * 55)]
+
+    trades = bt.run_backtest_v5(candles, funding, {"p": 97.5, "exit": "h5"})
+    shorts = [tr for tr in trades if tr["dir"] == "short"]
+    assert shorts, "rising funding percentile must fire short signals"
+    assert all(tr["pct"] >= 97.5 for tr in shorts)
+    # One position at a time: h5 trades are >= 5 days apart.
+    ts = [tr["t"] for tr in trades]
+    assert all(b - a >= 5 * 86400 for a, b in zip(ts, ts[1:]))
+    # The decline makes the fade profitable in ATR units.
+    assert sum(tr["r"] for tr in trades if tr["t"] >= 40 * 86400 - 15 * 86400) != 0
+    decline = [tr["r"] for tr in trades if tr["t"] >= 39 * 86400]
+    assert all(r > 0 for r in decline)
+
+    # Bracket cell resolves through _simulate (target 2 ATR below entry).
+    brk = bt.run_backtest_v5(candles, funding, {"p": 97.5, "exit": "brkt"})
+    assert any(tr["status"] in ("target_hit", "invalidated", "expired")
+               for tr in brk)
+    # Protocol report renders end-to-end (small n -> not-testable path is fine).
+    md = bt.run_protocol_v5(candles, funding)
+    assert "PROTOCOL V5" in md and "p97.5/h5" in md
