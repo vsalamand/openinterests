@@ -134,8 +134,9 @@ def _level_line(lv: Level) -> str:
     """
     arrow = _ARROW.get(lv.direction, "•")
     sign = "+" if lv.direction == "up" else "-"
+    grade = f" · Setup {lv.grade}" if lv.grade else ""
     head = (f"**{arrow} {_PATH.get(lv.direction, lv.direction)} · "
-            f"{lv.trigger.display} ({sign}{lv.distance_pct.display}%)**")
+            f"{lv.trigger.display} ({sign}{lv.distance_pct.display}%){grade}**")
     chain = lv.prose_chain.replace("\n", "  \n")
     # Deterministic risk/reward line from the structured endpoints (reader
     # ask): signed moves from the trigger, in the lint-exempt parenthesized
@@ -149,10 +150,11 @@ def _level_line(lv: Level) -> str:
         if risk:
             ratio = abs(target) / abs(risk)
             rr += f" · R:R ({ratio:.1f})"
-            # Publishing a sub-1 R:R as tradable kills credibility (reader
-            # panel, 2026-07-30): flag it, never dress it.
-            if ratio < 1.0:
-                rr += " — **observation only: reward < risk to first target**"
+            # Publishing a thin R:R as tradable kills credibility (reader
+            # panel 2026-07-30; minimum set to 2 by Vincent): flag it,
+            # never dress it.
+            if ratio < 2.0:
+                rr += " — **observation only: R:R below the 2:1 minimum**"
         rr += "  \n"
     return f"{head}  \n{chain}  \n{rr}*{lv.guardrail}*"
 

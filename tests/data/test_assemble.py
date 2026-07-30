@@ -218,7 +218,7 @@ def test_macro_and_stablecoins_blocks_present():
     assert "macro" in state, state.get("_gaps")
     assert set(state["macro"]) == {"corr_nq", "corr_dxy", "events"}
     assert "stablecoins" in state, state.get("_gaps")
-    assert set(state["stablecoins"]) == {"total_usd", "change_7d_pct", "change_30d_pct"}
+    assert set(state["stablecoins"]) == {"total_usd", "change_7d_pct", "change_30d_pct", "change_7d_z"}
     assert state["stablecoins"]["total_usd"] > 1e11
 
 

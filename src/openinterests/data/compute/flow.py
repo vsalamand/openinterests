@@ -28,6 +28,27 @@ def build_perps(candles_4h: list, oi_1d: list, funding: list, spot: float, *, hl
     return out
 
 
+def funding_pctile(funding: list, min_n: int = 90) -> "int | None":
+    """Percentile rank of the LATEST funding rate within the fetched history
+    (3 settlements/day on Binance — 90 days ≈ 270 rows). Baseline context the
+    reader panel asked for: 'elevated' means nothing without the distribution."""
+    rates = [float(f["fr"]) for f in funding]
+    if len(rates) < min_n:
+        return None
+    cur = rates[-1]
+    return round(100 * sum(1 for r in rates if r <= cur) / len(rates))
+
+
+def oi_pctile(oi_1d: list, min_n: int = 20) -> "int | None":
+    """Percentile rank of the LATEST daily OI value within the fetched window
+    (Binance serves at most ~30 days of openInterestHist)."""
+    vals = [float(r["c"]) for r in oi_1d]
+    if len(vals) < min_n:
+        return None
+    cur = vals[-1]
+    return round(100 * sum(1 for v in vals if v <= cur) / len(vals))
+
+
 def cvd_series(candles: list) -> list:
     """Cumulative volume delta over an ordered candle list carrying vb/vs (taker
     buy/sell base volume, BTC). Same length as input, aligned 1:1 by timestamp."""

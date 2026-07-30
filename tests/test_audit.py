@@ -529,7 +529,36 @@ def test_trade_plan_execution_block_and_rr_flag():
     assert "A daily candle close below 63,700: bearish plan." in md
     assert "Neither prints while this brief is valid" in md
     assert "*The daily candle close = 00:00 UTC, Binance spot.*" in md
-    # Long branch: reward 0.8% vs risk 2.1% -> flagged observation-only.
-    assert "R:R (0.4) — **observation only: reward < risk to first target**" in md
+    # Long branch: reward 0.8% vs risk 2.1% -> flagged below the 2:1 minimum.
+    assert "R:R (0.4) — **observation only: R:R below the 2:1 minimum**" in md
     # Short branch: healthy ratio, no flag on that line.
     assert "R:R (8.5)" in md and "R:R (8.5) —" not in md
+
+
+def test_setup_grade_renders_in_branch_head():
+    from pathlib import Path
+    from openinterests.read import load_read
+    from openinterests.renderers.long_form import render_long_form
+    md = render_long_form(load_read(Path("exemplars/BTC-swing-2026-07-16-1228Z.read.json")))
+    assert "· Setup C**" in md   # long branch, R:R 0.4
+    assert "· Setup B**" in md   # short branch
+
+
+def test_baseline_helpers():
+    from openinterests.data.compute.flow import funding_pctile, oi_pctile
+    from openinterests.data.compute.context import build_stablecoins
+
+    funding = [{"t": i, "fr": 0.0001 * (i % 10)} for i in range(270)]
+    funding[-1]["fr"] = 0.001  # above every other value -> 100th pctile
+    assert funding_pctile(funding) == 100
+    assert funding_pctile(funding[:50]) is None  # window too short
+
+    oi = [{"t": i, "c": 100.0 + i} for i in range(30)]  # rising -> top pctile
+    assert oi_pctile(oi) == 100
+    oi[-1]["c"] = 100.0  # back at the low end
+    assert oi_pctile(oi) <= 7
+
+    hist = [{"totalCirculating": {"peggedUSD": 1000.0 + i * 0.1}} for i in range(120)]
+    hist[-1]["totalCirculating"]["peggedUSD"] = 900.0  # sharp 7d drain
+    st = build_stablecoins(hist)
+    assert st["change_7d_z"] < -3  # far outside normal variance

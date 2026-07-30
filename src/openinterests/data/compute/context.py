@@ -84,8 +84,29 @@ def build_stablecoins(history) -> "dict | None":
     cur, d7, d30 = _total(history[-1]), _total(history[-8]), _total(history[-31])
     if not d7 or not d30:
         return None
-    return {
+    out = {
         "total_usd": round(cur),
         "change_7d_pct": round(100 * (cur / d7 - 1), 2),
         "change_30d_pct": round(100 * (cur / d30 - 1), 2),
     }
+    z = _change_7d_z(history)
+    if z is not None:
+        out["change_7d_z"] = z
+    return out
+
+
+def _change_7d_z(history) -> "float | None":
+    """Z-score of the current 7-day supply drift against the trailing ~90 days
+    of 7-day drifts — is this week's move signal or normal variance? (Reader
+    panel: a raw -0.87% carries no meaning without the distribution.)"""
+    import statistics
+
+    totals = [_total(h) for h in history[-98:]]
+    changes = [100 * (totals[i] / totals[i - 7] - 1)
+               for i in range(7, len(totals)) if totals[i - 7]]
+    if len(changes) < 30:
+        return None
+    sd = statistics.pstdev(changes[:-1])
+    if not sd:
+        return None
+    return round((changes[-1] - statistics.mean(changes[:-1])) / sd, 2)

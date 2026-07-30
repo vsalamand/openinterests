@@ -12,6 +12,14 @@ runs unattended on an EU VPS; this repo is the whole system.
 - **Explicit trade plan is allowed** (2026-07-27): conditional only
   (Trigger/Then/Confirmation/Invalidation), every number state-backed and
   gate-checked. No sizing, no unconditional calls.
+- **R:R minimum is 2** (2026-07-30, Vincent): a branch whose first-target
+  R:R is under 2 renders with an "observation only" flag; the prompt asks
+  for structural invalidations targeting R:R >= 2. Never dress a ratio.
+- **Setup grades A/B/C** (2026-07-30): each branch declares a grade under a
+  fixed rubric (confluence + R:R >= 2 + flow confirmation); it renders in the
+  branch head and maps to card confidence (A high / B mod / C low) — the
+  calibration breakdown in the cohort report tests whether grades order
+  outcomes. No subjective probabilities — grades are the falsifiable form.
 - **Setup Cards** (SPEC-setup-card-v1.md): every gated brief emits immutable,
   hashed prediction cards derived from the read (never LLM-extracted), auto-
   resolved against Hyperliquid 1h candles. Falsifiability layer — no capital.
@@ -40,6 +48,13 @@ fakes, zero network.
   `exemplars/BTC-swing-*.read.json`). `OI_PROFILE` env overrides.
 - Cards: `src/openinterests/cards/{schema,emit,resolver,journal,report}.py`.
   Resolver is a pure function of candle history — cadence only affects latency.
+  Emission dedupes against still-open cards with an identical plan (same-day
+  regenerations must not double-count in the cohort).
+- Baselines come straight from analytics history at assemble time (no local
+  accumulation): `perps.funding_pctile_90d` (Binance funding, 90d),
+  `perps.oi_pctile_30d` (Binance OI, 30d max served), and
+  `stablecoins.change_7d_z` (DefiLlama history). Prompt rule: "elevated"
+  claims must cite the baseline; |z| < 1 or 30-70th percentile is noise.
 - Lint: every number in the body must exist in state (half-unit tolerance);
   parenthesized signed percentages `(+1.0%)` and `R:R (x.x)` are renderer-
   computed and skipped; "close" must follow "candle"; footer carries the
