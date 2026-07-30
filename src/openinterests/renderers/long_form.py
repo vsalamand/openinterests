@@ -145,8 +145,41 @@ def _level_line(lv: Level) -> str:
         trig = float(lv.trigger.value)
         risk = (float(lv.invalidation.value) - trig) / trig * 100
         target = (float(lv.first_target.value) - trig) / trig * 100
-        rr = f"Risk ({risk:+.1f}%) · Target ({target:+.1f}%)  \n"
+        rr = f"Risk ({risk:+.1f}%) · Target ({target:+.1f}%)"
+        if risk:
+            ratio = abs(target) / abs(risk)
+            rr += f" · R:R ({ratio:.1f})"
+            # Publishing a sub-1 R:R as tradable kills credibility (reader
+            # panel, 2026-07-30): flag it, never dress it.
+            if ratio < 1.0:
+                rr += " — **observation only: reward < risk to first target**"
+        rr += "  \n"
     return f"{head}  \n{chain}  \n{rr}*{lv.guardrail}*"
+
+
+def _execution_block(read: Read, profile: str) -> list:
+    """The plan compressed to the lines a trader checks first: the no-trade
+    zone between the triggers, what each candle close activates, the time
+    stop, and the exact candle being judged (venue + hour — without it two
+    venues can give opposite verdicts on the same trigger)."""
+    ups = [lv for lv in read.levels if lv.direction == "up"]
+    dns = [lv for lv in read.levels if lv.direction == "down"]
+    if not ups or not dns:
+        return []
+    up = float(ups[0].trigger.value)
+    dn = float(dns[0].trigger.value)
+    candle = "daily candle close" if profile == "swing" else "4-hour candle close"
+    spec = ("*The daily candle close = 00:00 UTC, Binance spot.*"
+            if profile == "swing" else "*Candle closes = Binance spot, UTC.*")
+    trade = "swing trade" if profile == "swing" else "trade"
+    return [
+        f"Inside {dn:,.0f}–{up:,.0f} → no {trade}, stay flat.  \n"
+        f"A {candle} above {up:,.0f}: bullish plan. "
+        f"A {candle} below {dn:,.0f}: bearish plan.  \n"
+        "Neither prints while this brief is valid → stand aside; the next "
+        "full brief supersedes it.  \n" + spec,
+        "",
+    ]
 
 
 #: Sentinel marking the narrative/appendix boundary. The output lint
@@ -185,6 +218,7 @@ def render_long_form(read: Read, state: dict | None = None) -> str:
         "",
         "### Trade plan",
     ]
+    out += _execution_block(read, profile)
     for lv in read.levels:
         out.append(_level_line(lv))
         out.append("")

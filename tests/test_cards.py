@@ -178,3 +178,28 @@ def test_no_fill_edge_conservative_entry_ref():
     assert evs[0]["event"] == "filled" and evs[0]["entry_ref"] == 63000.0
     assert evs[-1]["status"] == "target_hit"
     assert evs[-1]["r"] == pytest.approx((63000 - 62000) / (63400 - 63000), abs=1e-3)
+
+
+# --- Track-record line in the Telegram message --------------------------------
+
+def test_cards_note_track_record(tmp_path):
+    import importlib.util, sys
+    spec = importlib.util.spec_from_file_location(
+        "db_cards_note", Path("scripts/daily_brief.py"))
+    db = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(db)
+
+    jp = tmp_path / "cards.jsonl"
+    assert db._cards_note(jp) == ""  # empty journal -> silent
+    a, b = _card(), _card()
+    journal.emit_event(a, "2026-07-28T06:30Z", jp)
+    journal.emit_event(b, "2026-07-28T06:30Z", jp)
+    note = db._cards_note(jp)
+    assert "Cards: 2 live, none resolved yet" in note
+    journal.append_event({"event": "resolved", "card_id": a.card_id,
+                          "status": "target_hit", "ts": "2026-07-30T10:00:00Z",
+                          "entry_ref": 64000.0, "exit_price": 65900.0,
+                          "r": 3.1667}, jp)
+    note = db._cards_note(jp)
+    assert "Track record (last cards): target hit +3.17R." in note
+    assert "1 live." in note

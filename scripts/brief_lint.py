@@ -77,6 +77,8 @@ NUM_SKIP = [
     # Ladder distances: parenthesized signed %, computed by the renderer
     # from two state prices (deterministic, never LLM-invented).
     r"\([+\-−]\d+(?:\.\d+)?%\)",
+    # R:R ratio: renderer-computed from two state-backed distances.
+    r"R:R \(\d+(?:\.\d+)?\)",
 ]
 NUM_RE = re.compile(r"[±$+\-]?\d[\d,]*(?:\.\d+)?k?%?")
 
