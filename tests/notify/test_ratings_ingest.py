@@ -113,3 +113,51 @@ def test_ingest_skips_junk_replies():
 def test_parse_half_scores():
     assert parse_rating("3.5 getting close") == {"rating": 3.5, "note": "getting close"}
     assert parse_rating("4.5") == {"rating": 4.5, "note": None}
+
+
+# --- Multi-asset attribution (2026-07-31: one chat, many briefs) --------------
+
+def _upd(uid, text, reply_to=None):
+    msg = {"text": text, "date": 1785479400}
+    if reply_to is not None:
+        msg["reply_to_message"] = {"message_id": reply_to}
+    return {"update_id": uid, "message": msg}
+
+
+def test_reply_to_attributes_the_exact_brief():
+    records, off = ratings_ingest.ingest(
+        "t", since_offset=None, latest_run_id="2026-07-31-ETH",
+        prev_run_id="2026-07-31-BTC-checkin",
+        message_map={42: "2026-07-31-BTC-checkin", 43: "2026-07-31-ETH"},
+        getter=lambda token, offset=None: [_upd(9, "4 clean check", reply_to=42)])
+    assert records[0]["run_id"] == "2026-07-31-BTC-checkin"
+    assert records[0]["rating"] == 4 and off == 9
+
+
+def test_asset_prefix_routes_to_that_assets_latest_run():
+    by_asset = {"BTC": ("2026-07-31-BTC-checkin", "2026-07-30-BTC"),
+                "ETH": ("2026-07-31-ETH", None)}
+    records, _ = ratings_ingest.ingest(
+        "t", since_offset=None, latest_run_id="2026-07-31-ETH",
+        prev_run_id="2026-07-31-BTC-checkin", run_ids_by_asset=by_asset,
+        getter=lambda token, offset=None: [
+            _upd(1, "eth 3 collapsed VA"),
+            _upd(2, "BTC held 4"),          # held -> that asset's PREV run
+            _upd(3, "5 great"),             # bare -> latest overall
+        ])
+    assert [r["run_id"] for r in records] == [
+        "2026-07-31-ETH", "2026-07-30-BTC", "2026-07-31-ETH"]
+    assert records[0]["note"] == "collapsed VA"
+    assert records[1]["held_up"] == 4
+
+
+def test_unknown_prefix_falls_through_to_plain_parse():
+    # "held 4" starts with a word too — it must stay the held path, and an
+    # unknown token ("sol 4") is not silently mis-attributed.
+    records, _ = ratings_ingest.ingest(
+        "t", since_offset=None, latest_run_id="L", prev_run_id="P",
+        run_ids_by_asset={"BTC": ("b", None)},
+        getter=lambda token, offset=None: [
+            _upd(1, "held 4"), _upd(2, "sol 4 nice")])
+    assert records[0]["run_id"] == "P" and records[0]["held_up"] == 4
+    assert len(records) == 1  # "sol 4 nice" parses as no rating -> skipped

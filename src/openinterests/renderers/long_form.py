@@ -241,7 +241,9 @@ def render_long_form(read: Read, state: dict | None = None) -> str:
     # The swing bias already carries its own "Swing bias:" label.
     bias_line = (read.bias if read.bias.lower().startswith(("bias:", "swing bias:"))
                  else f"Bias: {read.bias}")
-    out = [f"# {title} · {m.datetime_display}",
+    # One chat carries every asset's briefs (multi-asset 2026-07-31): the
+    # title names the asset so a rating reply knows what it rates.
+    out = [f"# {title} · {m.asset} · {m.datetime_display}",
            f"## {bias_line}",
            validity,
            ""]

@@ -43,16 +43,28 @@ def _update_ts(update, fallback):
     return ts if ts is not None else fallback
 
 
+#: Optional leading asset token ("eth 4 solid", "BTC held 3") — resolved
+#: against the assets actually present in the metrics log.
+_ASSET_PREFIX = re.compile(r"^([A-Za-z]{2,6})\s+(.+)$", re.DOTALL)
+
+
 def ingest(token, *, since_offset, latest_run_id, prev_run_id,
+           run_ids_by_asset=None, message_map=None,
            ts=None, getter=telegram.get_updates_getter) -> tuple:
     """Pull new replies and build rating records (pure; caller persists them).
 
-    Returns (records, new_offset). `held_up` replies attach the prior run_id
-    (they rate yesterday's read); worth/trust replies attach the latest run_id.
-    new_offset is the max update_id seen (or since_offset if nothing new).
+    Returns (records, new_offset). One chat carries every asset's briefs
+    (multi-asset, 2026-07-31), so attribution goes, in order:
+    1. a Telegram REPLY to a specific brief -> that message's run_id
+       (message_map: {message_id: run_id}, persisted at send time);
+    2. an asset prefix ("eth 4 note") -> that asset's latest run_id
+       (prev for held_up);
+    3. otherwise the latest run overall (held_up -> the previous one).
     """
     offset = (since_offset + 1) if since_offset else None
     updates = getter(token, offset=offset) or []
+    message_map = message_map or {}
+    by_asset = {k.upper(): v for k, v in (run_ids_by_asset or {}).items()}
 
     records: list = []
     new_offset = since_offset or 0
@@ -61,10 +73,25 @@ def ingest(token, *, since_offset, latest_run_id, prev_run_id,
         if uid is not None:
             new_offset = max(new_offset, uid)
         msg = upd.get("message") or {}
-        parsed = parse_rating(msg.get("text"))
+        text = msg.get("text")
+
+        asset_ids = None
+        if isinstance(text, str):
+            m = _ASSET_PREFIX.match(text.strip())
+            if m and m.group(1).upper() in by_asset:
+                asset_ids = by_asset[m.group(1).upper()]
+                text = m.group(2)
+        parsed = parse_rating(text)
         if parsed is None:
             continue
-        run_id = prev_run_id if "held_up" in parsed else latest_run_id
+
+        reply_mid = ((msg.get("reply_to_message") or {}).get("message_id"))
+        if reply_mid is not None and reply_mid in message_map:
+            run_id = message_map[reply_mid]
+        elif asset_ids is not None:
+            run_id = asset_ids[1] if "held_up" in parsed else asset_ids[0]
+        else:
+            run_id = prev_run_id if "held_up" in parsed else latest_run_id
         records.append({**parsed, "run_id": run_id, "ts": _update_ts(upd, ts)})
 
     return records, new_offset
