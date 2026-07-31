@@ -10,7 +10,7 @@ FIX = Path(__file__).resolve().parent / "fixtures"
 def test_renders_required_sections_and_content():
     read = load_read(FIX / "2026-07-16-1228Z-read.json")
     md = render_long_form(read)
-    assert md.startswith("# Edge Brief · Jul 16, 2026, 12:28 UTC (8:28am ET)")
+    assert md.startswith("# Edge Brief · BTC · Jul 16, 2026, 12:28 UTC (8:28am ET)")
     assert "## Bias: Balance into the print, map unchanged" in md
     assert "### Flow & structure" in md
     assert "### Trade plan" in md

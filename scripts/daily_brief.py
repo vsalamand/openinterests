@@ -28,7 +28,7 @@ from openinterests import levels_tracker
 from openinterests import weekly_report
 from openinterests.cards import emit as cards_emit
 from openinterests.cards import resolver as cards_resolver
-from openinterests.metrics import append_metrics, last_run_ids
+from openinterests.metrics import append_metrics, last_run_ids, last_run_ids_by_asset
 from openinterests.cost import CostTracker, cost as _cost
 from openinterests.data.assemble import assemble_state
 from openinterests.data.compute.context import last_friday_of_month
@@ -51,6 +51,7 @@ METRICS_PATH = DATA / "metrics.jsonl"
 OUTCOMES_PATH = DATA / "levels_outcomes.jsonl"
 CARDS_PATH = DATA / "cards.jsonl"
 HISTORY_PATH = DATA / "market_history.jsonl"
+MESSAGES_PATH = DATA / "telegram_messages.jsonl"
 EXEMPLAR_READ = REPO / "exemplars" / "BTC-auction-2026-07-16-1228Z.read.json"
 SWING_EXEMPLAR_READ = REPO / "exemplars" / "BTC-swing-2026-07-16-1228Z.read.json"
 
@@ -67,7 +68,7 @@ SWING_DAYS = (0, 3)  # Monday, Thursday
 #: test for free). Override with OI_ASSETS="BTC" etc.
 DEFAULT_ASSETS = "BTC,ETH"
 
-FOOTER = "\n\n—\nRate 1-5 [note]"
+FOOTER = "\n\n—\nRate 1-5 [note] · reply to a brief or prefix BTC/ETH"
 
 
 def _load_offset(path=OFFSET_PATH) -> "int | None":
@@ -109,6 +110,41 @@ def _next_swing_day_name(weekday: int) -> str:
 _DATED_CLAUSE = re.compile(
     r",\s*(?:into|ahead of|before|after)\s+"
     r"(?:today|tomorrow|tonight|this week)[’']s?\b[^,.]*", re.IGNORECASE)
+
+
+def _record_message(res, run_id: str, ts: str, messages_path) -> None:
+    """Persist {message_id -> run_id} at send time so a Telegram REPLY can be
+    attributed to the exact brief it rates (one chat, many assets). The seam
+    may return no message_id (tests, plain {"ok": True}) — then skip."""
+    try:
+        mid = ((res or {}).get("result") or {}).get("message_id")
+        if mid is None:
+            return
+        p = Path(messages_path)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        with p.open("a", encoding="utf-8") as f:
+            f.write(json.dumps({"message_id": mid, "run_id": run_id,
+                                "ts": ts}) + "\n")
+    except Exception:  # noqa: BLE001 — bookkeeping must never block delivery
+        pass
+
+
+def _load_message_map(messages_path) -> dict:
+    """{message_id: run_id} from the recent send log (last 300 sends)."""
+    p = Path(messages_path)
+    if not p.exists():
+        return {}
+    out: dict = {}
+    try:
+        for ln in p.read_text(encoding="utf-8").splitlines()[-300:]:
+            try:
+                row = json.loads(ln)
+                out[row["message_id"]] = row["run_id"]
+            except (ValueError, KeyError):
+                continue
+    except OSError:
+        return {}
+    return out
 
 
 def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
@@ -441,7 +477,7 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
         sleeper=None, metrics_path=METRICS_PATH, offset_path=OFFSET_PATH,
         ratings_path=RATINGS_PATH, briefs_dir=BRIEFS,
         outcomes_path=OUTCOMES_PATH, cards_path=CARDS_PATH,
-        history_path=HISTORY_PATH) -> int:
+        history_path=HISTORY_PATH, messages_path=MESSAGES_PATH) -> int:
     """Execute one daily run. Returns a process exit code."""
     missing = [k for k in ("ANTHROPIC_API_KEY", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID")
                if not env.get(k)]
@@ -467,7 +503,10 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
     try:
         records, new_offset = ratings_ingest.ingest(
             token, since_offset=offset, latest_run_id=latest_run_id,
-            prev_run_id=prev_run_id, ts=ts, getter=telegram_get,
+            prev_run_id=prev_run_id,
+            run_ids_by_asset=last_run_ids_by_asset(metrics_path),
+            message_map=_load_message_map(messages_path),
+            ts=ts, getter=telegram_get,
         )
         for rec in records:
             rating.append_rating(rec, path=ratings_path)
@@ -495,6 +534,7 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
                        sleeper=sleeper, metrics_path=metrics_path,
                        briefs_dir=briefs_dir, outcomes_path=outcomes_path,
                        cards_path=cards_path, history_path=history_path,
+                       messages_path=messages_path,
                        token=token, chat_id=chat_id, date=date, ts=ts)
         except Exception as e:  # noqa: BLE001 — one asset never blocks the next
             print(f"{asset}: asset run failed ({type(e).__name__}); continuing")
@@ -508,7 +548,7 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
 
 def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env,
                sleeper, metrics_path, briefs_dir, outcomes_path, cards_path,
-               history_path, token, chat_id, date, ts) -> None:
+               history_path, messages_path, token, chat_id, date, ts) -> None:
     """One asset's full flow: state -> (check-in | cached | generate) -> send.
 
     Extracted 2026-07-30 for the ETH cohort: the pipeline is asset-agnostic,
@@ -621,8 +661,9 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
             note += _cards_note(cards_path)
             sent_ok = False
             try:
-                telegram_send(token, chat_id, note)
+                res = telegram_send(token, chat_id, note)
                 sent_ok = True
+                _record_message(res, f"{date}-{asset}-checkin", ts, messages_path)
             except Exception as e:  # noqa: BLE001
                 print(f"telegram send failed ({type(e).__name__})")
             append_metrics({
@@ -651,8 +692,9 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
             out_path.write_text(brief_md, encoding="utf-8")
             sent_ok = False
             try:
-                telegram_send(token, chat_id, brief_to_telegram(brief_md) + map_note + FOOTER)
+                res = telegram_send(token, chat_id, brief_to_telegram(brief_md) + map_note + FOOTER)
                 sent_ok = True
+                _record_message(res, cached_read.meta.timestamp, ts, messages_path)
             except Exception as e:  # noqa: BLE001
                 print(f"telegram send failed ({type(e).__name__}); brief saved")
             append_metrics({
@@ -788,8 +830,9 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
     # 5. Send the narrative + rate prompt (best-effort; still log metrics on failure).
     sent_ok = False
     try:
-        telegram_send(token, chat_id, brief_to_telegram(brief_md) + map_note + FOOTER)
+        res = telegram_send(token, chat_id, brief_to_telegram(brief_md) + map_note + FOOTER)
         sent_ok = True
+        _record_message(res, run_id, ts, messages_path)
     except Exception as e:  # noqa: BLE001
         print(f"telegram send failed ({type(e).__name__}); brief saved, metrics logged")
 
