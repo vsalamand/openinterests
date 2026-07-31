@@ -169,7 +169,7 @@ def test_checkin_day_with_valid_swing_bias_sends_one_liner_no_llm(tmp_path):
     assert "Swing Check ·" in txt
     assert "Status: Bias intact" in txt
     assert "Spot 64,500 (inside the triggers)" in txt
-    assert "Still valid: no daily candle close beyond a trigger." in txt
+    assert "Still valid: no daily candle close beyond 63,700 / 65,450." in txt
     # Stale relative-time clause stripped from the quoted bias.
     assert "Bias: sellers hold the edge below 65,450" in txt
     assert "tomorrow" not in txt
@@ -177,8 +177,13 @@ def test_checkin_day_with_valid_swing_bias_sends_one_liner_no_llm(tmp_path):
     assert "↑ Daily close > 65,450 (+1.5% away) → bias flips neutral/bullish" in txt
     assert "↓ Daily close < 63,700 (-1.2% away) → bearish continuation" in txt
     assert "pressure relieved" not in txt  # no breach, no relief line
-    # No macro event on the (fixture) date -> generic focus line.
-    assert "Today: the daily close decides everything." in txt
+    # No macro event on the (fixture) date, not an expiry Friday -> the
+    # posture line alone carries the close rule.
+    assert ("Posture: flat — no change unless today's daily candle closes "
+            "beyond a trigger.") in txt
+    assert "Deribit" not in txt and "Weekend:" not in txt
+    # No prior state cache in briefs_dir -> no flow-delta line, no crash.
+    assert "Flow since brief" not in txt
     assert "Next full brief: Thursday" in txt
 
 
@@ -596,3 +601,66 @@ def test_one_asset_failure_never_blocks_the_next(tmp_path, capsys):
     assert out.count("ABORTED") == 2
     assert any("BTC" in s[2] and "no brief today" in s[2] for s in sends)
     assert any("ETH" in s[2] and "no brief today" in s[2] for s in sends)
+
+
+def test_friday_expiry_checkin_flow_delta_weekend_and_cards(tmp_path):
+    # Friday Jul 31 2026 = the month's last Friday: the check must carry the
+    # Deribit monthly expiry, the flow deltas vs the brief's cached state,
+    # the weekend coverage rule and the cards line (panel 2026-07-31).
+    db = _load_daily_brief()
+    now_fri = 1785479400  # 2026-07-31 06:30 UTC
+    briefs = tmp_path / "briefs"
+    briefs.mkdir(parents=True)
+    read = _swing_read_dict(up=64800, dn=63100)
+    read["bias"] = "Swing bias: balance between 63,100 and 64,800"
+    (briefs / "2026-07-30-BTC.read.json").write_text(
+        json.dumps(read), encoding="utf-8")
+    state = json.loads(Path(STATE_PATH).read_text(encoding="utf-8"))
+    prior = json.loads(json.dumps(state))
+    prior["perps"]["funding_8h_pct"] = 0.0085
+    prior["perps"]["oi_btc"] = 104300.0
+    prior["positioning"] = {"ls_global": 1.56}
+    (briefs / "2026-07-30-BTC.state.json").write_text(
+        json.dumps(prior), encoding="utf-8")
+    # Jul 30 full UTC day of closes inside the triggers -> bias intact.
+    state["series"] = {"candles_4h": _candles_4h_full_day(1785369600, 64400)}
+    state["structure"]["spot_usd"] = 64424.0
+    state["perps"]["funding_8h_pct"] = 0.0071
+    state["perps"]["oi_btc"] = 103100.0
+    state["positioning"] = {"ls_global": 1.42}
+    st = tmp_path / "state.json"
+    st.write_text(json.dumps(state), encoding="utf-8")
+
+    # A live card in the journal -> the check carries the cards line.
+    from openinterests.cards import journal as cards_journal
+    from openinterests.cards.schema import CardSource, EntryZone, SetupCard, new_card_id
+    card = SetupCard(
+        card_id=new_card_id(), created_at="2026-07-30T06:30:00Z",
+        source=CardSource(brief_id="2026-07-30T06:30Z", brief_hash="x" * 64,
+                          lexicon_version="0.6", model_id="claude-opus-4-8"),
+        asset="BTC", timeframe="swing", direction="long",
+        entry_zone=EntryZone(min=64800.0, max=64800.0), invalidation=64300.0,
+        targets=[66200.0], horizon_expiry="2026-08-04T06:30:00Z",
+        confidence="mod")
+    cards_journal.emit_event(card, "2026-07-30T06:30Z", tmp_path / "cards.jsonl")
+
+    sends = []
+    kwargs = _run_kwargs(tmp_path, _FakeClient([]), sends, [])
+    kwargs["now_ts"] = now_fri
+    kwargs["env"] = _env(OI_STATE_PATH=str(st))
+    kwargs["outcomes_path"] = tmp_path / "o.jsonl"
+    assert db.run(**kwargs) == 0
+    # Friday: the check-in AND the weekly report both go out.
+    assert len(sends) == 2
+    txt = sends[0][2]
+    # No doubled "Bias: Swing bias:" prefix.
+    assert "Bias: balance between 63,100 and 64,800" in txt
+    assert "Swing bias:" not in txt
+    assert ("Flow since brief: funding 0.0085 → 0.0071%/8h · "
+            "L/S 1.56 → 1.42 · OI 104.3k → 103.1k BTC") in txt
+    assert ("Deribit monthly expiry 08:00 UTC — the gamma flip can shift "
+            "after settlement.") in txt
+    assert ("Weekend: checks continue daily; a trigger break on any close "
+            "→ full brief next morning 06:30 UTC.") in txt
+    assert "Cards: 1 live, none resolved yet" in txt
+    assert "Next full brief: Monday" in txt
