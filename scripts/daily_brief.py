@@ -31,6 +31,7 @@ from openinterests.cards import resolver as cards_resolver
 from openinterests.metrics import append_metrics, last_run_ids
 from openinterests.cost import CostTracker, cost as _cost
 from openinterests.data.assemble import assemble_state
+from openinterests.data.compute.context import last_friday_of_month
 from openinterests.data.levels import build_derived
 from openinterests.data.http import get_json as _default_getter, post_json as _default_poster
 from openinterests.copywriter import build_prompts_for, generate_read
@@ -124,6 +125,7 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
     prior = levels_tracker.latest_prior_read(briefs_dir, date, asset=asset)
     if prior is None or "swing" not in ((prior.get("meta") or {}).get("cadence") or ""):
         return None
+    prior_state = _latest_prior_state(briefs_dir, date, asset)
     trig = levels_tracker.triggers_of(prior)
     if not trig:
         return None
@@ -135,6 +137,9 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
     spot = ((state.get("structure") or {}).get("spot_usd"))
     dt = datetime.fromtimestamp(now_ts, timezone.utc)
     bias = _DATED_CLAUSE.sub("", prior.get("bias") or "bias unchanged")
+    # The renderer's own heading prefix must not double when quoted back
+    # ("Bias: Swing bias: ..." — reader panel 2026-07-31).
+    bias = re.sub(r"^\s*(?:swing\s+)?bias\s*:\s*", "", bias, flags=re.IGNORECASE)
     up, dn = trig.get("up"), trig.get("down")
     have_spot = isinstance(spot, (int, float))
 
@@ -166,8 +171,10 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
         status = ["Status: Bias intact"]
         if have_spot:
             status.append(f"Spot {spot:,.0f} (inside the triggers)")
+        levels_txt = " / ".join(f"{v:,.0f}" for v in (dn, up) if v is not None)
         reading = [f"Bias: {bias}",
-                   "Still valid: no daily candle close beyond a trigger."]
+                   "Still valid: no daily candle close beyond "
+                   + (levels_txt if levels_txt else "a trigger") + "."]
 
     def _away(level: float) -> str:
         if not have_spot:
@@ -187,11 +194,57 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
         triggers.append(f"Close back {back} {level:,.0f} today = pressure "
                         "relieved, bias restored.")
 
+    today = _today_focus(state, dt)
+    # Friday: the reader must know the weekend is covered, not guess (panel
+    # 2026-07-31) — the cron runs daily, so a close through a trigger tonight
+    # or over the weekend produces a full brief the next morning.
+    if dt.weekday() == 4:
+        today.append("Weekend: checks continue daily; a trigger break on any "
+                     "close → full brief next morning 06:30 UTC.")
     parts = [f"Swing Check · {asset} · {dt.strftime('%b %d %H:%M')} UTC", "",
              *status, "", *reading, "", *triggers, "",
-             *_today_focus(state, dt), "",
+             *_flow_delta(prior_state, state, asset),
+             *today,
+             "Posture: flat — no change unless today's daily candle closes "
+             "beyond a trigger.", "",
              f"Next full brief: {_next_swing_day_name(dt.weekday())}."]
     return "\n".join(parts)
+
+
+def _latest_prior_state(briefs_dir, date: str, asset: str) -> "dict | None":
+    """The state cached alongside the most recent prior brief (any day before
+    today) — the numbers the standing bias was built on."""
+    briefs_dir = Path(briefs_dir)
+    if not briefs_dir.is_dir():
+        return None
+    cands = sorted(p for p in briefs_dir.glob(f"*-{asset}.state.json")
+                   if p.name[:10] < date)
+    if not cands:
+        return None
+    try:
+        return json.loads(cands[-1].read_text(encoding="utf-8"))
+    except (ValueError, OSError):
+        return None
+
+
+def _flow_delta(prior_state: "dict | None", state: dict, asset: str) -> list:
+    """One line: how the flow metrics that carried the bias have moved since
+    the brief (panel 2026-07-31: a check without them is a status, not a
+    check). Best-effort — pairs missing on either side are skipped."""
+    if not prior_state:
+        return []
+    parts = []
+    a, b = (prior_state.get("perps") or {}), (state.get("perps") or {})
+    if a.get("funding_8h_pct") is not None and b.get("funding_8h_pct") is not None:
+        parts.append(f"funding {a['funding_8h_pct']:.4f} → "
+                     f"{b['funding_8h_pct']:.4f}%/8h")
+    pa, pb = (prior_state.get("positioning") or {}), (state.get("positioning") or {})
+    if pa.get("ls_global") is not None and pb.get("ls_global") is not None:
+        parts.append(f"L/S {pa['ls_global']:.2f} → {pb['ls_global']:.2f}")
+    if a.get("oi_btc") is not None and b.get("oi_btc") is not None:
+        parts.append(f"OI {a['oi_btc'] / 1000:.1f}k → {b['oi_btc'] / 1000:.1f}k "
+                     f"{asset}")
+    return [f"Flow since brief: {' · '.join(parts)}", ""] if parts else []
 
 
 def _bias_side(bias: str) -> "str | None":
@@ -213,6 +266,7 @@ def _today_focus(state: dict, dt: datetime) -> list:
     """
     events = str(((state.get("macro") or {}).get("events")) or "")
     prefixes = (dt.strftime("%b %d"), f"{dt.strftime('%b')} {dt.day}")
+    out = []
     for seg in events.split(";"):
         seg = seg.strip()
         for p in prefixes:
@@ -221,10 +275,16 @@ def _today_focus(state: dict, dt: datetime) -> list:
                 m = re.match(r"^(\d{1,2}:\d{2} UTC)\s+(.+)$", ev)
                 if m:  # "18:00 UTC FOMC decision" -> "FOMC decision 18:00 UTC"
                     ev = f"{m.group(2)} {m.group(1)}"
-                if ev:
-                    return [f"Today: {ev} is the main event risk.",
-                            "The daily close decides everything."]
-    return ["Today: the daily close decides everything."]
+                if ev and not out and "Deribit" not in ev:
+                    out.append(f"Today: {ev} is the main event risk.")
+                break
+    # Monthly options expiry is date-computable — never depends on the feed
+    # (panel 2026-07-31: the check missed expiry day; the flip it quotes can
+    # be stale by settlement).
+    if dt.date() == last_friday_of_month(dt).date():
+        out.append("Deribit monthly expiry 08:00 UTC — the gamma flip can "
+                   "shift after settlement.")
+    return out
 
 
 def _cards_note(cards_path) -> str:
@@ -548,6 +608,9 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
     if checkin_day:
         note = _swing_checkin(briefs_dir, date, state, now_ts, asset=asset)
         if note is not None:
+            # The cards line is the continuity proof — it rides EVERY
+            # artefact, checks included (panel 2026-07-31).
+            note += _cards_note(cards_path)
             sent_ok = False
             try:
                 telegram_send(token, chat_id, note)

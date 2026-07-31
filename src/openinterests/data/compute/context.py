@@ -65,11 +65,42 @@ def _format_events(ff_events, now_ts):
     return "; ".join(out) if out else None
 
 
+def last_friday_of_month(dt: datetime) -> datetime:
+    """Deribit monthly options expiry day: the month's last Friday, 08:00 UTC."""
+    if dt.month == 12:
+        nxt = dt.replace(year=dt.year + 1, month=1, day=1)
+    else:
+        nxt = dt.replace(month=dt.month + 1, day=1)
+    d = nxt - timedelta(days=1)
+    while d.weekday() != 4:
+        d -= timedelta(days=1)
+    return d.replace(hour=8, minute=0, second=0, microsecond=0)
+
+
+def _expiry_event(now_ts) -> "str | None":
+    """Deterministic calendar fact the ForexFactory feed does not carry: the
+    Deribit MONTHLY expiry recomposes the dealers' gamma landscape at
+    settlement, so the flip quoted the same morning can be stale by 08:00 UTC
+    (reader panel 2026-07-31 caught a brief missing it on expiry day)."""
+    now = datetime.fromtimestamp(now_ts, tz=timezone.utc)
+    exp = last_friday_of_month(now)
+    days = (exp.date() - now.date()).days
+    if not 0 <= days <= 2:
+        return None
+    label = f"{exp.strftime('%b')} {exp.day}"
+    return (f"{label} 08:00 UTC Deribit monthly options expiry "
+            "(gamma repositioning after settlement)")
+
+
 def build_macro(btc_closes, nq_closes, dxy_closes, ff_events, now_ts) -> dict:
+    events = _format_events(ff_events, now_ts)
+    expiry = _expiry_event(now_ts)
+    if expiry:
+        events = f"{events}; {expiry}" if events else expiry
     return {
         "corr_nq": _corr(btc_closes, nq_closes),
         "corr_dxy": _corr(btc_closes, dxy_closes),
-        "events": _format_events(ff_events, now_ts),
+        "events": events,
     }
 
 
