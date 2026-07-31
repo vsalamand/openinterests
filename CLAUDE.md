@@ -98,6 +98,13 @@ fakes, zero network.
   Entry cap ((target + 2*inv)/3 — the close where R:R falls to 2.0); the
   narrative ends on a deterministic "Bottom line" (no-trade zone + best
   grade on offer).
+- Integrity gate (2026-07-31, first ETH brief panel): validate_integrity
+  rejects pre-publication — identical up/down triggers (zero-width no-trade
+  zone), a trigger the last daily close already satisfied, BTC units in a
+  non-BTC brief. Volume-profile bins are price-proportional
+  (structure.auto_bucket, ~0.16%, nice steps — BTC stays $100; the $100
+  fixed bin collapsed ETH's weekly VA to one price). Regenerated plans must
+  look forward of the breaking close.
 - Lint: every number in the body must exist in state (half-unit tolerance);
   parenthesized signed percentages `(+1.0%)` and `R:R (x.x)` are renderer-
   computed and skipped; "close" must follow "candle"; footer carries the

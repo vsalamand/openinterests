@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from openinterests.read import Read, Level
 from openinterests.pointers import (
     resolve_pointer, matches, num_key, prose_number_tokens, display_value,
@@ -97,9 +99,54 @@ def validate_reconciliation(read: Read) -> list:
     return v
 
 
+def _last_daily_close(state: dict) -> "float | None":
+    """Final 4h close of the last COMPLETE UTC day in the state's series."""
+    candles = ((state.get("series") or {}).get("candles_4h")) or []
+    days: dict = {}
+    for c in candles:
+        days.setdefault(c["t"] - (c["t"] % 86400), []).append(c)
+    closes = [float(sorted(cs, key=lambda x: x["t"])[-1]["c"])
+              for d, cs in sorted(days.items()) if len(cs) == 6]
+    return closes[-1] if closes else None
+
+
+def validate_integrity(read: Read, state: dict) -> list:
+    """Pre-publication integrity — the checks a paying reader would run
+    (panel 2026-07-31, first ETH brief: BTC units in an ETH read, both
+    triggers on the same collapsed level, a trigger the market had already
+    satisfied). A failure regenerates; it must never publish."""
+    v = []
+    ups = [l for l in read.levels if l.direction == "up"]
+    dns = [l for l in read.levels if l.direction == "down"]
+    tu = float(ups[0].trigger.value) if ups else None
+    td = float(dns[0].trigger.value) if dns else None
+    if tu is not None and td is not None and tu == td:
+        v.append(f"[integrity] up and down triggers are the same level ({tu:g}) "
+                 "— zero-width no-trade zone; a single pivot needs distinct "
+                 "acceptance and rejection levels")
+    last_close = _last_daily_close(state)
+    if last_close is not None:
+        if tu is not None and last_close > tu:
+            v.append(f"[integrity] bullish trigger {tu:g} is already satisfied: "
+                     f"the last daily close printed {last_close:g} above it — "
+                     "the plan must look forward, not describe the past")
+        if td is not None and last_close < td:
+            v.append(f"[integrity] bearish trigger {td:g} is already satisfied: "
+                     f"the last daily close printed {last_close:g} below it — "
+                     "the plan must look forward, not describe the past")
+    if read.meta.asset != "BTC":
+        for label, prose, _atoms in _iter_blocks(read):
+            if re.search(r"\bBTC\b", prose):
+                v.append(f"[integrity] {label} prose quotes BTC units in a "
+                         f"{read.meta.asset} brief — flow quantities are "
+                         f"denominated in {read.meta.asset}")
+    return v
+
+
 def validate_read(read: Read, state: dict, profile: str = "full") -> list:
     return (
         validate_structure(read, profile)
         + validate_provenance(read, state)
         + validate_reconciliation(read)
+        + validate_integrity(read, state)
     )
