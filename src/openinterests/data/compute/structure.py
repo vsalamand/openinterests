@@ -1,7 +1,25 @@
 from __future__ import annotations
 
+import math
 from collections import Counter
 from datetime import datetime, timezone
+
+
+def auto_bucket(px: "float | None") -> float:
+    """Price-proportional volume-profile bin (~0.16% of price, nice-number
+    step). The historical $100 bin was calibrated for BTC around 64k; on the
+    first ETH brief (2026-07-31) it swallowed the whole weekly range into one
+    bin and collapsed the value area to a single price — zero-width no-trade
+    zone, both triggers at the same level. BTC at current prices still
+    resolves to 100, so BTC levels are unchanged."""
+    if not px or px <= 0:
+        return 100.0
+    raw = px * 0.0016
+    base = 10.0 ** math.floor(math.log10(raw))
+    for m in (5.0, 2.5, 1.0):
+        if base * m <= raw:
+            return base * m
+    return base
 
 
 def ema(vals: list, n: int) -> list:
@@ -15,7 +33,7 @@ def ema(vals: list, n: int) -> list:
     return out
 
 
-def vprofile(candles: list, bucket: int = 100, va: float = 0.70) -> dict:
+def vprofile(candles: list, bucket: float = 100, va: float = 0.70) -> dict:
     """Volume profile POC + value-area boundaries. Typical price = (h+l+c)/3,
     weighted by total volume (buy+sell). Ported from BTCEdge structure.py."""
     buckets: Counter = Counter()
@@ -76,7 +94,8 @@ def build_structure(spot: float, candles_1d: list, candles_4h: list,
     closes_4h = [float(c["c"]) for c in candles_4h]
     # vp_week keeps its original semantics (the trailing 7d/168h of hourly candles)
     # even though candles_1h is now a longer (~31d) window feeding vp_comp30 too.
-    vp = vprofile(candles_1h[-168:], bucket=100, va=0.70)
+    bkt = auto_bucket(spot)
+    vp = vprofile(candles_1h[-168:], bucket=bkt, va=0.70)
 
     pwh = pwl = None
     if candles_1w and len(candles_1w) >= 2:
@@ -93,9 +112,9 @@ def build_structure(spot: float, candles_1d: list, candles_4h: list,
         day_start = _start_of_utc_day(now_ts)
         today = [c for c in candles_1h if c["t"] >= day_start]
         if today:
-            vp_session = vprofile(today, bucket=100, va=0.70)
+            vp_session = vprofile(today, bucket=bkt, va=0.70)
 
-    vp_comp30 = vprofile(candles_1h, bucket=100, va=0.70) if candles_1h else None
+    vp_comp30 = vprofile(candles_1h, bucket=bkt, va=0.70) if candles_1h else None
 
     return {
         "spot_usd": spot,

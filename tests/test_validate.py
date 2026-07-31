@@ -179,3 +179,42 @@ def test_change_note_number_matching_any_atom_passes_reconciliation():
     d["meta"]["change_note"] = "The 65,450 breakout became the lighter path."
     errs = validate_reconciliation(read_from_dict(d))
     assert not any("change_note" in e for e in errs)
+
+
+# --- Integrity gate (panel 2026-07-31, first ETH brief) -----------------------
+
+def _six(day, close):
+    return [{"t": day + i * 14400, "c": close, "h": close, "l": close}
+            for i in range(6)]
+
+
+def test_integrity_rejects_identical_triggers():
+    from openinterests.validate import validate_integrity
+    bad = copy.deepcopy(GOOD)
+    bad["levels"][1]["trigger"] = dict(bad["levels"][0]["trigger"])
+    v = validate_integrity(read_from_dict(bad), STATE)
+    assert any("same level" in x and "[integrity]" in x for x in v)
+
+
+def test_integrity_rejects_trigger_already_closed_beyond():
+    from openinterests.validate import validate_integrity
+    state = copy.deepcopy(STATE)
+    # Last complete UTC day closes at 66,000 — above the 65,450 up trigger.
+    state["series"] = {"candles_4h": _six(0, 64000) + _six(86400, 66000)}
+    v = validate_integrity(read_from_dict(GOOD), state)
+    assert any("already satisfied" in x for x in v)
+    # Closes inside the triggers -> clean.
+    state["series"] = {"candles_4h": _six(0, 64000) + _six(86400, 64500)}
+    assert validate_integrity(read_from_dict(GOOD), state) == []
+
+
+def test_integrity_rejects_btc_units_in_non_btc_brief():
+    from openinterests.validate import validate_integrity
+    eth = copy.deepcopy(GOOD)
+    eth["meta"]["asset"] = "ETH"
+    eth["story"][1]["prose"] = "Spot CVD sits at -689.6 BTC over 24h."
+    v = validate_integrity(read_from_dict(eth), STATE)
+    assert any("BTC units" in x for x in v)
+    # The same sentence in a BTC brief is fine.
+    v_btc = validate_integrity(read_from_dict(GOOD), STATE)
+    assert not any("BTC units" in x for x in v_btc)

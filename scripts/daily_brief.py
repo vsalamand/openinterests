@@ -304,6 +304,14 @@ def _cards_note(cards_path) -> str:
                 parts.append(s["status"].replace("_", " ")
                              + (f" {r:+.2f}R" if r is not None else ""))
             note = "Track record (last cards): " + " · ".join(parts) + "."
+            # Aggregate the moment it means something (panel 2026-07-31:
+            # a raw event list builds less trust than W/L + expectancy).
+            rs = [s["r"] for s in resolved if s.get("r") is not None
+                  and s["status"] != "no_fill"]
+            if len(rs) >= 3:
+                wins = sum(1 for r in rs if r > 0)
+                note += (f" Overall {wins}W/{len(rs) - wins}L, "
+                         f"avg {sum(rs) / len(rs):+.2f}R.")
             if live:
                 note += f" {live} live."
             return "\n" + note

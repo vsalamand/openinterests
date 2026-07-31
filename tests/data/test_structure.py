@@ -230,3 +230,26 @@ def test_vp_comp30_none_when_no_1h_candles():
     c4, c1d, _ = _minimal_args()
     s = build_structure(64146, c1d, c4, [])
     assert s["vp_comp30"] is None
+
+
+def test_auto_bucket_scales_with_price():
+    from openinterests.data.compute.structure import auto_bucket
+    assert auto_bucket(64000) == 100.0   # BTC levels unchanged
+    assert auto_bucket(1900) == 2.5      # ETH: ~0.13% bins, not 5.3%
+    assert auto_bucket(None) == 100.0    # defensive default
+
+
+def test_eth_weekly_value_area_has_width():
+    # A realistic ETH week (prices 1,880-1,930) must NOT collapse to a
+    # single-price value area — the 2026-07-31 first-ETH-brief bug.
+    from openinterests.data.compute.structure import auto_bucket, vprofile
+    import random
+    rnd = random.Random(7)
+    candles = []
+    for i in range(168):
+        px = 1905 + 25 * rnd.uniform(-1, 1)
+        candles.append({"t": i * 3600, "h": px + 3, "l": px - 3, "c": px,
+                        "vb": 50, "vs": 50})
+    vp = vprofile(candles, bucket=auto_bucket(1905))
+    assert vp["vah"] > vp["val"]
+    assert (vp["vah"] - vp["val"]) >= 10  # several bins wide

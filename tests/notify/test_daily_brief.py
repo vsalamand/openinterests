@@ -228,10 +228,13 @@ def test_checkin_day_with_broken_trigger_generates_full_brief(tmp_path):
     briefs = tmp_path / "briefs"
     briefs.mkdir(parents=True)
     (briefs / "2026-07-20-BTC.read.json").write_text(
-        json.dumps(_swing_read_dict()), encoding="utf-8")
+        json.dumps(_swing_read_dict(up=64800, dn=63700)), encoding="utf-8")
     state = json.loads(Path(STATE_PATH).read_text(encoding="utf-8"))
-    # Jul 21 daily close ABOVE the 65,450 up trigger -> bias broke.
-    state["series"] = {"candles_4h": _candles_4h_full_day(1784592000, 65600)}
+    # Jul 21 daily close ABOVE the prior brief's 64,800 up trigger -> bias
+    # broke -> fresh full brief. The fresh (GOLDEN) read's triggers at
+    # 65,450/63,700 straddle that close, so the integrity gate passes — a
+    # regenerated plan must look forward of the breaking close.
+    state["series"] = {"candles_4h": _candles_4h_full_day(1784592000, 64900)}
     st = tmp_path / "state.json"
     st.write_text(json.dumps(state), encoding="utf-8")
     verdict = JudgeVerdict(accuracy=5, recipe=5, voice=4, notes="ok")
