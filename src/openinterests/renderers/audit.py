@@ -278,6 +278,8 @@ OPTIONS = [
     ("flip_display", "Gamma flip", _usd, "above = dealers long gamma"),
     ("gex_musd_1pct", "GEX", _gex, _gex_reading),
     ("oi_front_btc", "Front-expiry OI", _btc, None),
+    ("front_expiry_date", "Front expiry", _raw, "nearest settlement, 08:00 UTC"),
+    ("front_expiry_days", "Front expiry in", _plain, "days until settlement"),
     ("iv_front_pct", "IV front", _pct, None),
     ("iv_30d_pct", "IV 30d", _pct, None),
     ("breakeven_1d_pct", "Straddle breakeven 1d", _pct, None),

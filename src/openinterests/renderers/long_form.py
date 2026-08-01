@@ -149,8 +149,10 @@ def _bottom_line(read: Read) -> str:
     dn = float(dns[0].trigger.value)
     grades = [g for g in (effective_grade(lv) for lv in read.levels) if g]
     best = min(grades) if grades else None  # 'A' < 'B' < 'C'
-    line = (f"**Bottom line.** No edge inside {_px(dn)}–{_px(up)} — patience. "
-            "A daily candle close beyond a trigger activates its plan")
+    # "Action:" verdict head (panel 2026-08-01, all three personas): the
+    # brief ends on what to DO, in bold, not on an analyst's shrug.
+    line = (f"**Action: flat inside {_px(dn)}–{_px(up)}.** A daily candle "
+            "close beyond a trigger activates its plan — until then, patience")
     if best:
         line += f" (best setup on offer: {best}, {_GRADE_WORD[best]})"
     return line + "."

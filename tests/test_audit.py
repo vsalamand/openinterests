@@ -582,9 +582,9 @@ def test_observation_branch_entry_cap_and_bottom_line():
     assert "No swing entry under current risk parameters" in md
     # Short branch (R:R 8.5): entry cap at (60,300 + 2*64,100)/3 = 62,833.
     assert "Entry cap: a triggering candle close past 62,833" in md
-    # Bottom line composed from the triggers + best effective grade (B).
-    assert ("**Bottom line.** No edge inside 63,700–65,450 — patience. "
-            "A daily candle close beyond a trigger activates its plan "
+    # Action verdict composed from the triggers + best effective grade (B).
+    assert ("**Action: flat inside 63,700–65,450.** A daily candle close "
+            "beyond a trigger activates its plan — until then, patience "
             "(best setup on offer: B, moderate).") in md
 
 

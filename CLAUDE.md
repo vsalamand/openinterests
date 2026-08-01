@@ -123,8 +123,8 @@ fakes, zero network.
   (renderer display AND card confidence). Sub-2 branches render "No swing
   entry under current risk parameters"; tradable branches carry a computed
   Entry cap ((target + 2*inv)/3 — the close where R:R falls to 2.0); the
-  narrative ends on a deterministic "Bottom line" (no-trade zone + best
-  grade on offer).
+  narrative ends on a deterministic "Action: flat inside X–Y" verdict
+  (no-trade zone + best grade on offer; panel round 5 renamed Bottom line).
 - Integrity gate (2026-07-31, first ETH brief panel): validate_integrity
   rejects pre-publication — identical up/down triggers (zero-width no-trade
   zone), a trigger the last daily close already satisfied, BTC units in a
@@ -156,6 +156,12 @@ fakes, zero network.
   (latest_prior_read include_today) instead of re-sending it.
 - Cron 06:30 UTC daily → `deploy/run-daily.sh`: hard-resets to origin/main
   (DATA_KEEP preserves data/*.jsonl + offset), loads .env, runs the brief.
+  Auto-panel (2026-08-01, Vincent): after the run, any FULL brief published
+  today (event-driven overnight ones included) gets the multi-AI review
+  automatically — results in briefs/{date}-panel-{asset}.md + cron.log,
+  dumped by the report workflow ("panel du jour"). Check-in days: $0, no
+  panel. Vendors live: Fable + Grok (grok-4); ChatGPT pending OpenAI
+  credits. Throttle when quality plateaus (Vincent).
 - **Remote control via marker files** (Claude's GitHub integration cannot
   call workflow_dispatch — 403):
   - push touching `deploy/.trigger` → run-now workflow → SSH → full run.
