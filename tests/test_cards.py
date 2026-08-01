@@ -386,3 +386,22 @@ def test_cohort_report_context_slices_render_when_data_arrives(tmp_path):
     md = report.render_report(jp)
     assert "fill session:" in md
     assert "ny: n=7" in md and "london: n=1" in md
+
+
+def test_context_carries_observed_liq_zones():
+    from openinterests.read import load_read
+    read = load_read(Path("exemplars/BTC-swing-2026-07-16-1228Z.read.json"))
+    state = _fake_state()
+    state["liquidations_hl"] = {
+        "observed": True, "long_zones": [{"px": 61300.0, "musd": 11.0}],
+        "short_zones": [{"px": 68900.0, "musd": 2.6}]}
+    cards, errors = emit.cards_from_read(read, "brief", "claude-opus-4-8",
+                                         state=state)
+    assert errors == []
+    ctx = cards[0].context
+    assert ctx["liq_below_px"] == 61300.0 and ctx["liq_below_musd"] == 11.0
+    assert ctx["liq_above_px"] == 68900.0
+    # Absent block -> fields absent (not None-noise in the hash).
+    cards2, _ = emit.cards_from_read(read, "brief", "claude-opus-4-8",
+                                     state=_fake_state())
+    assert "liq_below_px" not in cards2[0].context

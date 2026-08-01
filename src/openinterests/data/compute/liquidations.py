@@ -64,3 +64,40 @@ def build_liquidations(oi_1h: list, candles_1h: list, spot: float) -> "dict | No
         "top_short_price": short_clusters[0]["price"] if short_clusters else None,
         "top_short_btc": short_clusters[0]["btc"] if short_clusters else None,
     }
+
+
+def build_hl_liquidations(positions: list, spot: "float | None",
+                          top: int = 3) -> "dict | None":
+    """OBSERVED whale liquidation zones (Hyperliquid clearinghouse).
+
+    Unlike build_liquidations above, nothing here is modeled: each input row
+    carries the exchange's own liquidationPx for a real open position of a
+    top-leaderboard account. Long liquidations sit below spot, shorts above.
+    Zones cluster on a 0.5%-of-spot grid, ranked by notional at risk."""
+    if not positions or not spot:
+        return None
+    step = spot * 0.005
+    below: Counter = Counter()
+    above: Counter = Counter()
+    for p in positions:
+        usd = p.get("value_usd") or 0
+        px = p.get("px")
+        if not usd or not px:
+            continue
+        key = round(round(px / step) * step, 2)
+        (below if px < spot else above)[key] += usd
+
+    def _zones(counter: Counter) -> list:
+        return [{"px": p, "musd": round(v / 1e6, 1)}
+                for p, v in sorted(counter.items(), key=lambda x: -x[1])[:top]]
+
+    return {
+        "observed": True,
+        "source": "hyperliquid clearinghouse, top leaderboard accounts",
+        "spot": spot,
+        "n_positions": len(positions),
+        "long_zones": _zones(below),
+        "short_zones": _zones(above),
+        "total_below_musd": round(sum(below.values()) / 1e6, 1),
+        "total_above_musd": round(sum(above.values()) / 1e6, 1),
+    }

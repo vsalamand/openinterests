@@ -83,6 +83,16 @@ fakes, zero network.
   exit candle counts the exit price only) — MFE prices scale-outs/runners,
   MAE prices retest entries; context + history rows carry `dist_7d/20d_
   high/low_pct` asymmetry markers (post-purge/extension detection).
+- Liquidation zones (2026-07-31, reader request): two blocks coexist.
+  `liquidations` = modeled estimate (OI builds x leverage tiers), excluded
+  from swing narration. `liquidations_hl` = OBSERVED whale zones — HL
+  positions are on-chain, clearinghouseState serves the engine's own
+  liquidationPx for top-leaderboard accounts (~31 requests, safe()-wrapped,
+  never blocks; leaderboard endpoint unverifiable from the dev container —
+  validated on the VPS cron). Zones cluster on a 0.5% grid by notional;
+  narrated in flow & structure as magnet context ONLY (never a plan level);
+  biggest zone per side rides card context + market_history
+  (liq_below/above_px/musd).
 - Baselines come straight from analytics history at assemble time (no local
   accumulation): `perps.funding_pctile_90d` (Binance funding, 90d),
   `perps.oi_pctile_30d` (Binance OI, 30d max served),
