@@ -1,0 +1,40 @@
+name: envsync
+# Écrit les variables per-asset-bot dans le .env du VPS depuis les secrets
+# GitHub Actions — le chemin mobile : ajouter le secret dans l'UI GitHub
+# suffit, aucun terminal SSH nécessaire. Le token ne touche jamais le git ;
+# les logs Actions masquent les secrets automatiquement.
+#
+# Secrets lus (ceux qui existent sont écrits, les absents ignorés) :
+#   OI_TG_TOKEN_ETH  — token BotFather du bot ETH
+#   OI_TG_CHAT_ETH   — optionnel : absent, reprend TELEGRAM_CHAT_ID du VPS
+# Déclenché par push touchant deploy/.envsync (canal Claude Code).
+on:
+  workflow_dispatch: {}
+  push:
+    paths: ["deploy/.envsync"]
+    branches-ignore: ["main"]
+jobs:
+  envsync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Write per-asset bot vars into the VPS .env
+        env:
+          TOKEN_ETH: ${{ secrets.OI_TG_TOKEN_ETH }}
+          CHAT_ETH: ${{ secrets.OI_TG_CHAT_ETH }}
+        run: |
+          if [ -z "$TOKEN_ETH" ]; then
+            echo "OI_TG_TOKEN_ETH secret not set yet — nothing to sync."
+            exit 0
+          fi
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=20 -i ~/.ssh/id_ed25519 \
+            "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
+            "cd ~/openinterests && touch .env && \
+             upsert() { grep -q \"^\$1=\" .env && sed -i \"s|^\$1=.*|\$1=\$2|\" .env || echo \"\$1=\$2\" >> .env; } && \
+             upsert OI_TG_TOKEN_ETH '$TOKEN_ETH' && \
+             CHAT='$CHAT_ETH'; [ -z \"\$CHAT\" ] && CHAT=\$(grep '^TELEGRAM_CHAT_ID=' .env | cut -d= -f2); \
+             [ -n \"\$CHAT\" ] && upsert OI_TG_CHAT_ETH \"\$CHAT\"; \
+             echo 'env sync done:' \$(grep -c '^OI_TG_' .env) 'OI_TG_ var(s) present (values not shown)'"
