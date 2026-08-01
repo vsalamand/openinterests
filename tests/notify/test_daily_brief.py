@@ -667,3 +667,35 @@ def test_friday_expiry_checkin_flow_delta_weekend_and_cards(tmp_path):
             "→ full brief next morning 06:30 UTC.") in txt
     assert "Cards: 1 live, none resolved yet" in txt
     assert "Next full brief: Monday" in txt
+
+
+def test_per_asset_bots_route_sends_and_ratings(tmp_path):
+    # OI_TG_TOKEN_ETH/OI_TG_CHAT_ETH set: ETH traffic moves to its own bot
+    # with its own ingest offset; BTC stays on the default bot.
+    db = _load_daily_brief()
+    verdict = JudgeVerdict(accuracy=5, recipe=5, voice=4, notes="ok")
+    client = _FakeClient([ReadModel(**GOLDEN), verdict,
+                          ReadModel(**GOLDEN), verdict])
+    sends, polls = [], []
+
+    def telegram_send(token, chat_id, text):
+        sends.append((token, chat_id))
+        return {"ok": True}
+
+    def telegram_get(token, offset=None):
+        polls.append(token)
+        return []
+
+    kwargs = _run_kwargs(tmp_path, client, [], [])
+    kwargs["telegram_send"] = telegram_send
+    kwargs["telegram_get"] = telegram_get
+    kwargs["env"] = _env(OI_ASSETS="BTC,ETH",
+                         OI_TG_TOKEN_ETH="999:ETH-token", OI_TG_CHAT_ETH="77")
+    kwargs["outcomes_path"] = tmp_path / "levels_outcomes.jsonl"
+    assert db.run(**kwargs) == 0
+    # Both bots polled for ratings; ETH offset lives in its own file.
+    assert set(polls) == {"123:SECRET-token", "999:ETH-token"}
+    assert (tmp_path / "telegram_offset_ETH.json").exists()
+    # BTC brief on the default bot/chat, ETH brief on its own.
+    assert ("123:SECRET-token", "42") in sends
+    assert ("999:ETH-token", "77") in sends

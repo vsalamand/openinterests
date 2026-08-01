@@ -31,6 +31,11 @@ runs unattended on an EU VPS; this repo is the whole system.
   weekly/30d value edges, gamma flip, AVWAP) — hashed cards must resolve
   against the plan of record, not levels that drift run-to-run. Live data
   (spot, OI, funding, IV) stays fresh; derived distances are recomputed.
+- **One asset per Telegram chat** (2026-08-01, Vincent): per-asset bots via
+  OI_TG_TOKEN_<ASSET> / OI_TG_CHAT_<ASSET> in the VPS .env (BotFather-made;
+  absent -> default bot, fully backward-compatible). Each bot has its own
+  ratings-ingest offset file; a rating on an asset bot defaults to that
+  asset's latest run. Weekly report stays on the default bot.
 - **Journal private during calibration** (~2-3 weeks from 2026-07-28), then
   decide on publication; hashes prove anteriority retroactively.
 - **VALIDATION.md (pre-registered H0/H1 protocol) is deferred** until the end
