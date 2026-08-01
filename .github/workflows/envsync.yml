@@ -7,6 +7,8 @@ name: envsync
 # Secrets lus (ceux qui existent sont écrits, les absents ignorés) :
 #   OI_TG_TOKEN_ETH  — token BotFather du bot ETH
 #   OI_TG_CHAT_ETH   — optionnel : absent, reprend TELEGRAM_CHAT_ID du VPS
+#   OPENAI_API_KEY   — optionnel : active le reviewer ChatGPT du panel
+#   XAI_API_KEY      — optionnel : active le reviewer Grok du panel
 # Déclenché par push touchant deploy/.envsync (canal Claude Code).
 on:
   workflow_dispatch: {}
@@ -22,9 +24,11 @@ jobs:
         env:
           TOKEN_ETH: ${{ secrets.OI_TG_TOKEN_ETH }}
           CHAT_ETH: ${{ secrets.OI_TG_CHAT_ETH }}
+          OPENAI_KEY: ${{ secrets.OPENAI_API_KEY }}
+          XAI_KEY: ${{ secrets.XAI_API_KEY }}
         run: |
-          if [ -z "$TOKEN_ETH" ]; then
-            echo "OI_TG_TOKEN_ETH secret not set yet — nothing to sync."
+          if [ -z "$TOKEN_ETH" ] && [ -z "$OPENAI_KEY" ] && [ -z "$XAI_KEY" ]; then
+            echo "no syncable secret set yet — nothing to do."
             exit 0
           fi
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
@@ -34,7 +38,9 @@ jobs:
             "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
             "cd ~/openinterests && touch .env && \
              upsert() { grep -q \"^\$1=\" .env && sed -i \"s|^\$1=.*|\$1=\$2|\" .env || echo \"\$1=\$2\" >> .env; } && \
-             upsert OI_TG_TOKEN_ETH '$TOKEN_ETH' && \
+             [ -n '$TOKEN_ETH' ] && upsert OI_TG_TOKEN_ETH '$TOKEN_ETH'; \
              CHAT='$CHAT_ETH'; [ -z \"\$CHAT\" ] && CHAT=\$(grep '^TELEGRAM_CHAT_ID=' .env | cut -d= -f2); \
-             [ -n \"\$CHAT\" ] && upsert OI_TG_CHAT_ETH \"\$CHAT\"; \
-             echo 'env sync done:' \$(grep -c '^OI_TG_' .env) 'OI_TG_ var(s) present (values not shown)'"
+             [ -n '$TOKEN_ETH' ] && [ -n \"\$CHAT\" ] && upsert OI_TG_CHAT_ETH \"\$CHAT\"; \
+             [ -n '$OPENAI_KEY' ] && upsert OPENAI_API_KEY '$OPENAI_KEY'; \
+             [ -n '$XAI_KEY' ] && upsert XAI_API_KEY '$XAI_KEY'; \
+             echo 'env sync done:' \$(grep -c '^OI_TG_\\|^OPENAI_API_KEY\\|^XAI_API_KEY' .env) 'synced var(s) present (values not shown)'"
