@@ -194,16 +194,19 @@ def emit_cards(read, brief_md: str, model_id: str, journal_path,
     """
     cards, errors = cards_from_read(read, brief_md, model_id, state=state)
     jstate = journal_mod.cards_state(journal_mod.load_events(journal_path))
+    # timeframe is part of the plan identity: a swing card and an intraday
+    # card CAN legitimately share the same levels (two products, two cohorts,
+    # different fill/expiry semantics) — they must not dedupe each other.
     open_plans = {
-        (c["direction"], c["entry_zone"]["min"], c["entry_zone"]["max"],
-         c["invalidation"], tuple(c["targets"]))
+        (c["timeframe"], c["direction"], c["entry_zone"]["min"],
+         c["entry_zone"]["max"], c["invalidation"], tuple(c["targets"]))
         for s in jstate.values() if s["status"] in ("open", "filled")
         for c in [s["card"]] if c["direction"] != "flat"
     }
     n = 0
     for card in cards:
-        key = (card.direction, card.entry_zone.min, card.entry_zone.max,
-               card.invalidation, tuple(card.targets))
+        key = (card.timeframe, card.direction, card.entry_zone.min,
+               card.entry_zone.max, card.invalidation, tuple(card.targets))
         if key in open_plans:
             errors.append(f"{card.direction}: identical open card already "
                           "journaled, skipped")

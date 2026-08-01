@@ -124,15 +124,24 @@ def validate_integrity(read: Read, state: dict) -> list:
         v.append(f"[integrity] up and down triggers are the same level ({tu:g}) "
                  "— zero-width no-trade zone; a single pivot needs distinct "
                  "acceptance and rejection levels")
-    last_close = _last_daily_close(state)
+    # The reference candle matches the brief's own trigger rule: swing acts
+    # on the daily close, tactical/intraday on the 4-hour close — judging an
+    # intraday trigger against yesterday's daily close would false-reject
+    # every plan built after an overnight move.
+    if "swing" in (read.meta.cadence or ""):
+        last_close, candle = _last_daily_close(state), "daily"
+    else:
+        closes = ((state.get("structure") or {}).get("last_4h_closes")) or []
+        last_close = float(closes[-1]) if closes else _last_daily_close(state)
+        candle = "4-hour"
     if last_close is not None:
         if tu is not None and last_close > tu:
             v.append(f"[integrity] bullish trigger {tu:g} is already satisfied: "
-                     f"the last daily close printed {last_close:g} above it — "
+                     f"the last {candle} close printed {last_close:g} above it — "
                      "the plan must look forward, not describe the past")
         if td is not None and last_close < td:
             v.append(f"[integrity] bearish trigger {td:g} is already satisfied: "
-                     f"the last daily close printed {last_close:g} below it — "
+                     f"the last {candle} close printed {last_close:g} below it — "
                      "the plan must look forward, not describe the past")
     if read.meta.asset != "BTC":
         for label, prose, _atoms in _iter_blocks(read):

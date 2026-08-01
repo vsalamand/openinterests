@@ -699,3 +699,47 @@ def test_per_asset_bots_route_sends_and_ratings(tmp_path):
     # BTC brief on the default bot/chat, ETH brief on its own.
     assert ("123:SECRET-token", "42") in sends
     assert ("999:ETH-token", "77") in sends
+
+
+def test_intraday_profile_routes_to_tactical_artifacts(tmp_path):
+    """OI_PROFILE=intraday (Tactical Brief v1, 2026-08-01): '-tactical'
+    artifact suffix (never collides with the swing session's caches), no
+    check-in short-circuit, Tactical Brief title, intraday cards cohort."""
+    db = _load_daily_brief()
+    verdict = JudgeVerdict(accuracy=5, recipe=5, voice=4, notes="ok")
+    # The swing exemplar carries the structured first_target/invalidation
+    # atoms cards need; only the cadence differs for the tactical run.
+    golden = json.loads(
+        (FIX.parent.parent / "exemplars" / "BTC-swing-2026-07-16-1228Z.read.json")
+        .read_text(encoding="utf-8"))
+    golden["meta"] = {**golden["meta"], "cadence": "intraday-pre-newyork"}
+    client = _FakeClient([ReadModel(**golden), verdict])
+    sends = []
+    kw = _run_kwargs(tmp_path, client, sends, [])
+    kw["env"] = _env(OI_PROFILE="intraday")
+    rc = db.run(**kw)
+    assert rc == 0
+
+    briefs = kw["briefs_dir"]
+    md_path = briefs / "2026-07-22-BTC-tactical.md"
+    assert md_path.exists()
+    assert (briefs / "2026-07-22-BTC-tactical.state.json").exists()
+    assert not (briefs / "2026-07-22-BTC.md").exists()  # swing namespace untouched
+    assert md_path.read_text(encoding="utf-8").startswith("# Tactical Brief · BTC")
+    assert len(sends) == 1  # full brief sent, no check-in short-circuit
+
+    rows = [json.loads(ln) for ln in
+            (tmp_path / "cards.jsonl").read_text(encoding="utf-8").splitlines()]
+    emitted = [r for r in rows if r.get("event") == "emitted"]
+    assert emitted and all(r["card"]["timeframe"] == "intraday" for r in emitted)
+
+
+def test_intraday_brief_invisible_to_swing_tooling(tmp_path):
+    """The '-tactical' suffix must not match the swing globs: check-ins,
+    event check and the panel all look for *-{asset}.{md,read.json}."""
+    from openinterests.levels_tracker import latest_prior_read
+    briefs = tmp_path / "briefs"
+    briefs.mkdir(parents=True)
+    (briefs / "2026-07-21-BTC-tactical.read.json").write_text(
+        json.dumps(GOLDEN), encoding="utf-8")
+    assert latest_prior_read(briefs, "2026-07-22", asset="BTC") is None

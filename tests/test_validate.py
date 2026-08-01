@@ -198,14 +198,26 @@ def test_integrity_rejects_identical_triggers():
 
 def test_integrity_rejects_trigger_already_closed_beyond():
     from openinterests.validate import validate_integrity
+    # Tactical cadence (GOOD is daily-pre-asia): judged on the last 4-HOUR
+    # close — 66,000 above the 65,450 up trigger rejects.
     state = copy.deepcopy(STATE)
-    # Last complete UTC day closes at 66,000 — above the 65,450 up trigger.
-    state["series"] = {"candles_4h": _six(0, 64000) + _six(86400, 66000)}
+    state["structure"]["last_4h_closes"] = [64200, 64227, 66000]
     v = validate_integrity(read_from_dict(GOOD), state)
-    assert any("already satisfied" in x for x in v)
-    # Closes inside the triggers -> clean.
-    state["series"] = {"candles_4h": _six(0, 64000) + _six(86400, 64500)}
-    assert validate_integrity(read_from_dict(GOOD), state) == []
+    assert any("already satisfied" in x and "4-hour" in x for x in v)
+    # Swing cadence: judged on the last complete DAILY close.
+    swing = copy.deepcopy(GOOD)
+    swing["meta"]["cadence"] = "swing-2x-week"
+    state2 = copy.deepcopy(STATE)
+    state2["series"] = {"candles_4h": _six(0, 64000) + _six(86400, 66000)}
+    v2 = validate_integrity(read_from_dict(swing), state2)
+    assert any("already satisfied" in x and "daily" in x for x in v2)
+    # An overnight daily close beyond the trigger must NOT reject a tactical
+    # plan whose 4h closes are back inside — the false-reject the cadence
+    # split exists to avoid.
+    state3 = copy.deepcopy(STATE)
+    state3["series"] = {"candles_4h": _six(0, 64000) + _six(86400, 66000)}
+    state3["structure"]["last_4h_closes"] = [64200, 64227, 64121]
+    assert validate_integrity(read_from_dict(GOOD), state3) == []
 
 
 def test_integrity_rejects_btc_units_in_non_btc_brief():

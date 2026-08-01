@@ -250,9 +250,15 @@ def render_long_form(read: Read, state: dict | None = None,
     # Mockup order (reader's target look): title → Bias line → validity →
     # Spot → Key levels → verdict (the "so what" after the map) → Trade plan.
     # The top block stays flush — no blank lines — so it fits one phone screen.
-    title = "Swing Brief" if profile == "swing" else "Edge Brief"
-    # The swing bias already carries its own "Swing bias:" label.
-    bias_line = (read.bias if read.bias.lower().startswith(("bias:", "swing bias:"))
+    if profile == "swing":
+        title = "Swing Brief"
+    elif "intraday" in (m.cadence or ""):
+        title = "Tactical Brief"
+    else:
+        title = "Edge Brief"
+    # The swing/session bias already carries its own label.
+    bias_line = (read.bias if read.bias.lower().startswith(
+        ("bias:", "swing bias:", "session bias:"))
                  else f"Bias: {read.bias}")
     # One chat carries every asset's briefs (multi-asset 2026-07-31): the
     # title names the asset so a rating reply knows what it rates.
