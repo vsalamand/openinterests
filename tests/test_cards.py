@@ -424,3 +424,46 @@ def test_context_carries_orderflow_and_whale_posture():
     assert ctx["cvd_divergence"] == "bearish"
     assert "oi_flush_24h_pct" not in ctx      # detector didn't fire
     assert ctx["whale_net_musd"] == -42.5
+
+
+def test_dedupe_is_per_timeframe(tmp_path):
+    """A swing card and an intraday card may share the exact same plan —
+    two products, two cohorts; they must not dedupe each other."""
+    import json as _json
+    from openinterests.cards import emit as E
+
+    class _Atom:
+        def __init__(self, v):
+            self.value, self.display = v, f"{v:,}"
+
+    class _Lv:
+        direction = "up"
+        trigger = _Atom(64000)
+        first_target = _Atom(65900)
+        invalidation = _Atom(63300)
+        grade = "B"
+        guardrail = "a wick doesn't count"
+        prose_chain = "Trigger: ..."
+        distance_pct = _Atom(1.0)
+
+    def _read(cadence):
+        class _Meta:
+            timestamp = "2026-08-01T13:00Z"
+            asset = "BTC"
+            lexicon_version = "0.6"
+        _Meta.cadence = cadence
+        class _R:
+            meta = _Meta
+            levels = [_Lv()]
+        return _R
+
+    p = tmp_path / "cards.jsonl"
+    n1, e1 = E.emit_cards(_read("swing-2x-week"), "md", "m", p, "2026-08-01T13:00:00Z")
+    n2, e2 = E.emit_cards(_read("intraday-pre-newyork"), "md", "m", p, "2026-08-01T13:00:10Z")
+    assert n1 == 1 and n2 == 1, (e1, e2)
+    rows = [_json.loads(ln) for ln in p.read_text(encoding="utf-8").splitlines()]
+    tfs = sorted(r["card"]["timeframe"] for r in rows if r.get("event") == "emitted")
+    assert tfs == ["intraday", "swing"]
+    # Same plan, same timeframe -> still deduped.
+    n3, e3 = E.emit_cards(_read("swing-2x-week"), "md", "m", p, "2026-08-01T13:00:20Z")
+    assert n3 == 0 and any("identical open card" in x for x in e3)

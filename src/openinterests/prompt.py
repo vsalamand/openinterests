@@ -289,6 +289,36 @@ SWING_OVERRIDE = (
 )
 
 
+INTRADAY_OVERRIDE = (
+    "=== INTRADAY MODE — THIS OVERRIDES THE RECIPE AND THE GOLD-STANDARD EXAMPLE ABOVE ===\n"
+    "You are producing the TACTICAL BRIEF: a session execution read published at 13:00 UTC, "
+    "just before the United States cash open, for a trader acting within the next ~12 hours. "
+    "These rules take precedence over anything above:\n"
+    "1. TIMEFRAME: every trigger, invalidation and guardrail is evaluated on the 4-HOUR "
+    "candle close — write 'a 4-hour candle close above/below X'. validity.horizon covers "
+    "the New York session and the hand-off into Asia (~12 hours) and names the session's "
+    "event risk (US data, options settlement). Never abbreviate New York.\n"
+    "2. bias: starts with 'Session bias:' — who controls TODAY and the level that keeps "
+    "it true.\n"
+    "3. LEVELS THAT MATTER: session and prior-day structure is legitimate here — prior "
+    "day high/low, session value area, order-book walls, the gamma flip, liquidation "
+    "clusters near spot. Weekly structure frames the session; session structure is the "
+    "plan.\n"
+    "4. trade plan: targets at honest session distances (typically 1–2% when the map "
+    "offers them); invalidation structural, never a round number for its own sake. "
+    "Intraday friction runs about 0.2R per trade: a plan that cannot clear the 2:1 "
+    "minimum with that cost is an observation — say so plainly.\n"
+    "5. flow & structure: session lenses ARE welcome — intraday spot CVD, taker ratio, "
+    "funding prints, session profile — each tied to a plan level, never listed for "
+    "their own sake.\n"
+    "6. bias_check: exactly 1 block — the single strongest case against the session "
+    "bias. meta.dominant_block and meta.promotion_check: empty strings.\n"
+    "7. story: 4–5 one-sentence blocks in the metric order, session lenses first.\n"
+    "Everything else stays: verdict one compact paragraph, the two levels with "
+    "first_target/invalidation atoms, ALL provenance and word rules."
+)
+
+
 LITE_OVERRIDE = (
     "=== LITE MODE — THIS OVERRIDES THE RECIPE AND THE GOLD-STANDARD EXAMPLE ABOVE ===\n"
     "You are producing a SHORT daily read, not the full brief. The example above and the "
@@ -332,6 +362,8 @@ def build_system_prompt(lexicon: str, rubric: str,
         parts.append("\n\n" + LITE_OVERRIDE)
     elif profile == "swing":
         parts.append("\n\n" + SWING_OVERRIDE)
+    elif profile == "intraday":
+        parts.append("\n\n" + INTRADAY_OVERRIDE)
     text = "".join(parts)
     return [{"type": "text", "text": text, "cache_control": {"type": "ephemeral"}}]
 

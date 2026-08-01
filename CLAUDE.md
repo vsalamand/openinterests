@@ -31,6 +31,20 @@ runs unattended on an EU VPS; this repo is the whole system.
   weekly/30d value edges, gamma flip, AVWAP) — hashed cards must resolve
   against the plan of record, not levels that drift run-to-run. Live data
   (spot, OI, funding, IV) stays fresh; derived distances are recomputed.
+- **Intraday product v1: Tactical Brief** (2026-08-01, Vincent — "je préfère
+  lancer l'intraday le plus rapidement"): BTC-only session brief at 13:00 UTC
+  (pre-New York), on the SAME BTC bot as the swing brief (one bot per ASSET,
+  both horizons — Vincent's UX call; reply-based rating attribution
+  disambiguates). OI_PROFILE=intraday → INTRADAY_OVERRIDE prompt (4h-candle-
+  close triggers, session furniture legitimate, ~12h horizon, 0.2R friction
+  honesty), "-tactical" artifact suffix (never collides with swing caches or
+  the swing-only globs: check-ins/event check/panel), integrity gate judges
+  triggers on the last 4h close (not daily), cards emit in the "intraday"
+  cohort (12h expiry, 5m resolution; dedupe is per-timeframe), track-record
+  lines are cohort-filtered. Fired by .github/workflows/intraday.yml (cron
+  13:00 UTC → SSH → deploy/run-intraday.sh; marker deploy/.intraday for
+  manual runs). Tactical exemplar = the auction gold for v1; the intraday
+  cohort answers the selection-layer question in weeks, not months.
 - **One asset per Telegram chat** (2026-08-01, Vincent): per-asset bots via
   OI_TG_TOKEN_<ASSET> / OI_TG_CHAT_<ASSET> in the VPS .env (BotFather-made;
   absent -> default bot, fully backward-compatible). Each bot has its own

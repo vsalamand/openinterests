@@ -333,13 +333,18 @@ def _today_focus(state: dict, dt: datetime) -> list:
     return out
 
 
-def _cards_note(cards_path) -> str:
+def _cards_note(cards_path, timeframe: "str | None" = None) -> str:
     """Track record from the cards journal — what makes the brief credible
     over time (reader panel, 2026-07-30). Deterministic, $0, rides along the
-    Telegram message like `Previous call`; never blocks the run."""
+    Telegram message like `Previous call`; never blocks the run.
+    `timeframe` restricts the note to one cohort — the tactical brief must
+    not claim the swing cards' record, and vice versa."""
     try:
         from openinterests.cards import journal as cards_journal
         states = cards_journal.cards_state(cards_journal.load_events(cards_path))
+        if timeframe:
+            states = {k: s for k, s in states.items()
+                      if (s.get("card") or {}).get("timeframe") == timeframe}
         resolved = sorted((s for s in states.values() if s.get("resolved_ts")),
                           key=lambda s: s["resolved_ts"])
         live = sum(1 for s in states.values() if s["status"] in ("open", "filled"))
@@ -593,10 +598,15 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
     gen_profile = env.get("OI_PROFILE") or "swing"
     checkin_day = (env.get("OI_PROFILE") is None and not force_fresh
                    and weekday not in SWING_DAYS)
-    out_path = briefs_dir / f"{date}-{asset}.md"
+    # Intraday artifacts carry a "-tactical" suffix: the 13:00 tactical run
+    # must never collide with the swing session's caches/briefs, and the
+    # swing-only tooling (check-ins, event check, panel) globs "*-{asset}.*"
+    # which the suffix deliberately does not match.
+    stem = f"{date}-{asset}" + ("-tactical" if gen_profile == "intraday" else "")
+    out_path = briefs_dir / f"{stem}.md"
     read_cache_path = out_path.with_suffix(".read.json")
     state_cache_path = out_path.with_suffix(".state.json")
-    tmp_state_path = briefs_dir / f".{date}-{asset}-state.tmp.json"
+    tmp_state_path = briefs_dir / f".{stem}-state.tmp.json"
 
     state_path = env.get("OI_STATE_PATH")
     if state_path:
@@ -675,7 +685,9 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
     except Exception as e:  # noqa: BLE001 — tracking must never block delivery
         print(f"level tracking failed ({type(e).__name__}); continuing")
 
-    map_note += _cards_note(cards_path)
+    # Each product cites its own cohort's record only.
+    card_tf = "swing" if gen_profile == "swing" else "intraday"
+    map_note += _cards_note(cards_path, timeframe=card_tf)
 
     # Non-swing weekday: deterministic $0 check-in — one line if the standing
     # swing bias holds; falls through to a fresh full brief when there is no
@@ -685,7 +697,7 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
         if note is not None:
             # The cards line is the continuity proof — it rides EVERY
             # artefact, checks included (panel 2026-07-31).
-            note += _cards_note(cards_path)
+            note += _cards_note(cards_path, timeframe="swing")
             sent_ok = False
             try:
                 res = telegram_send(token, chat_id, note)
@@ -715,7 +727,7 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
             print(f"read cache unreadable ({type(e).__name__}); regenerating")
         if cached_read is not None:
             brief_md = render_long_form(cached_read, state,
-                                        track_record=_cards_note(cards_path).strip() or None)
+                                        track_record=_cards_note(cards_path, timeframe=card_tf).strip() or None)
             briefs_dir.mkdir(parents=True, exist_ok=True)
             out_path.write_text(brief_md, encoding="utf-8")
             sent_ok = False
@@ -736,7 +748,8 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
                   f"wrote {out_path.name}")
             return
 
-    cadence = "swing-2x-week" if gen_profile == "swing" else "daily-pre-asia"
+    cadence = {"swing": "swing-2x-week",
+               "intraday": "intraday-pre-newyork"}.get(gen_profile, "daily-pre-asia")
     system_blocks, user_text = build_prompts_for(
         state, state_path, asset=asset, cadence=cadence, profile=gen_profile)
 
@@ -818,7 +831,7 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
 
     # 3. Render + persist the brief (.md plus read/state siblings for the $0 dev loop).
     brief_md = render_long_form(read, state,
-                                track_record=_cards_note(cards_path).strip() or None)
+                                track_record=_cards_note(cards_path, timeframe=card_tf).strip() or None)
     briefs_dir.mkdir(parents=True, exist_ok=True)
     out_path.write_text(brief_md, encoding="utf-8")
     out_path.with_suffix(".read.json").write_text(
