@@ -180,6 +180,13 @@ fakes, zero network.
   French. See `.claude/skills/ship/SKILL.md`.
 - Reading Actions runs from the container: `actions_list` responses overflow
   context — save to file, then `python3 scripts/dev/gh_run_status.py <file>`.
+- Automated review panel (2026-08-01): analysis/panel.py reproduces the
+  reader's manual loop (paste the brief into Claude/Grok/ChatGPT). Vendors
+  from keys in the VPS .env (ANTHROPIC always; OPENAI_API_KEY/XAI_API_KEY
+  optional via envsync); several vendors -> same hybrid prompt to each,
+  Anthropic alone -> 3 personas (data auditor / paying trader / product
+  editor). Fired by deploy/.panel marker; output in job logs only —
+  read-only input for iteration, never an action.
 - Iteration style: Vincent sends screenshots/feedback notes with ratings;
   implement the feedback, ship, fire a resend, show the rendered result.
   Brief went 2/5 → 9/10 and check-in 6.5 → 9/10 through this loop.

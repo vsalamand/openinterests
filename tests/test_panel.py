@@ -1,0 +1,70 @@
+"""Automated review panel — vendor selection and consolidation (no network)."""
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+spec = importlib.util.spec_from_file_location("panel", REPO / "analysis" / "panel.py")
+panel = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(panel)
+
+
+def test_single_vendor_runs_three_personas():
+    calls = []
+
+    def fake_reviewers(env):
+        return [("claude", lambda p, b: calls.append((p, b)) or f"review of {b[:10]}")]
+
+    md = panel.run_panel("BRIEF BODY", {"ANTHROPIC_API_KEY": "x"},
+                         reviewers_fn=fake_reviewers)
+    assert len(calls) == 3                      # persona diversity stands in
+    assert "claude · auditeur data" in md
+    assert "claude · trader payant" in md
+    assert "claude · éditeur produit" in md
+
+
+def test_multi_vendor_sends_the_same_hybrid_prompt_to_each():
+    seen = {}
+
+    def fake_reviewers(env):
+        return [("claude", lambda p, b: seen.setdefault("claude", p) or "ok"),
+                ("chatgpt", lambda p, b: seen.setdefault("chatgpt", p) or "ok"),
+                ("grok", lambda p, b: seen.setdefault("grok", p) or "ok")]
+
+    md = panel.run_panel("BRIEF", {}, reviewers_fn=fake_reviewers)
+    assert set(seen) == {"claude", "chatgpt", "grok"}
+    assert len(set(seen.values())) == 1         # identical ask, model diversity
+    assert "## claude" in md and "## grok" in md
+
+
+def test_one_vendor_failure_never_kills_the_panel():
+    def fake_reviewers(env):
+        return [("claude", lambda p, b: "fine"),
+                ("grok", lambda p, b: (_ for _ in ()).throw(RuntimeError("boom")))]
+
+    md = panel.run_panel("BRIEF", {}, reviewers_fn=fake_reviewers)
+    assert "fine" in md
+    assert "review failed: RuntimeError" in md
+
+
+def test_reviewers_from_env_keys():
+    assert [l for l, _ in panel.reviewers({"ANTHROPIC_API_KEY": "a"})] == ["claude"]
+    labels = [l for l, _ in panel.reviewers(
+        {"ANTHROPIC_API_KEY": "a", "OPENAI_API_KEY": "o", "XAI_API_KEY": "x"})]
+    assert labels == ["claude", "chatgpt", "grok"]
+    assert panel.reviewers({}) == []
+
+
+def test_main_reports_missing_brief(tmp_path, capsys):
+    rc = panel.main(["--assets", "BTC"], env={"ANTHROPIC_API_KEY": "x"},
+                    briefs_dir=tmp_path,
+                    reviewers_fn=lambda env: [("claude", lambda p, b: "ok")])
+    out = capsys.readouterr().out
+    assert rc == 0 and "(no brief found)" in out
+    (tmp_path / "2026-08-01-BTC.md").write_text("# Brief", encoding="utf-8")
+    panel.main(["--assets", "BTC"], env={"ANTHROPIC_API_KEY": "x"},
+               briefs_dir=tmp_path,
+               reviewers_fn=lambda env: [("claude", lambda p, b: "solid")])
+    out = capsys.readouterr().out
+    assert "2026-08-01-BTC.md" in out and "solid" in out

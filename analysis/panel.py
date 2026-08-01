@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""Automated review panel (2026-08-01, reader workflow made repeatable).
+
+The reader's highest-yield iteration loop was manual: paste the day's brief
+into Claude, Grok and ChatGPT and collect three independent critiques — it
+caught the CVD-units bug, the collapsed value area, the missed expiry.
+This automates the paste.
+
+Vendors come from the keys present in the environment:
+  ANTHROPIC_API_KEY  (always there on the VPS)
+  OPENAI_API_KEY     (optional — adds a ChatGPT reviewer)
+  XAI_API_KEY        (optional — adds a Grok reviewer)
+With several vendors, each gets the SAME hybrid reviewer prompt (that is
+the reader's manual protocol: identical ask, model diversity does the
+work). With Anthropic alone, three distinct personas replace the vendor
+diversity: data-integrity auditor, paying swing trader, product editor.
+
+Output is markdown on stdout — the panel workflow dumps it into the job
+logs, where the reader and the dev session both read it. The panel NEVER
+modifies anything: it produces input for the next iteration, not actions.
+
+Usage (VPS): PYTHONPATH=src python analysis/panel.py [--assets BTC,ETH]
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from openinterests.data.http import post_json
+
+REPO = Path(__file__).resolve().parent.parent
+BRIEFS = REPO / "briefs"
+
+ANTHROPIC_MODEL = "claude-sonnet-5"
+OPENAI_MODEL = "gpt-5.2"
+XAI_MODEL = "grok-4"
+
+HYBRID = (
+    "Tu es un trader swing exigeant qui PAIE pour ce brief crypto quotidien. "
+    "Note-le sur 5 et justifie. Vérifie d'abord l'intégrité des données "
+    "(unités cohérentes avec l'actif, géométrie des triggers, R:R, niveaux "
+    "présents dans la table), puis l'utilité de décision (event risk du jour, "
+    "zone d'attente, invalidations), puis la forme. Liste les défauts par "
+    "sévérité décroissante, puis 3 améliorations concrètes maximum. "
+    "Sois direct, pas de flatterie. 400 mots maximum, en français."
+)
+PERSONAS = [
+    ("auditeur data", (
+        "Tu es un auditeur d'intégrité de données impitoyable. Ce brief crypto "
+        "est généré automatiquement : cherche les bugs de données — unités "
+        "incohérentes avec l'actif, value area de largeur nulle, trigger déjà "
+        "rempli par les clôtures récentes, R:R mal calculé, niveau utilisé "
+        "dans le plan mais absent de la table, chiffre incohérent entre "
+        "sections. Liste UNIQUEMENT les problèmes trouvés avec leur sévérité, "
+        "ou dis explicitement qu'il n'y en a pas. 250 mots max, en français.")),
+    ("trader payant", HYBRID),
+    ("éditeur produit", (
+        "Tu es un éditeur produit exigeant. Ce brief est lu sur mobile en "
+        "moins de 2 minutes par un trader swing. Juge la clarté, les "
+        "redondances, la hiérarchie de l'information, ce qui manque et ce qui "
+        "est superflu. Note /5 + 3 améliorations concrètes max. "
+        "250 mots max, en français.")),
+]
+
+
+def _anthropic_call(prompt: str, brief: str, *, client=None,
+                    model: str = ANTHROPIC_MODEL) -> str:
+    if client is None:
+        import anthropic
+        client = anthropic.Anthropic()
+    resp = client.messages.create(
+        model=model, max_tokens=1200,
+        system=prompt,
+        messages=[{"role": "user", "content": brief}],
+    )
+    return "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
+
+
+def _openai_compat_call(prompt: str, brief: str, *, url: str, key: str,
+                        model: str, poster=post_json) -> str:
+    resp = poster(url, {
+        "model": model,
+        "messages": [{"role": "system", "content": prompt},
+                     {"role": "user", "content": brief}],
+        "max_tokens": 1200,
+    }, headers={"Authorization": f"Bearer {key}"}, timeout=120)
+    return resp["choices"][0]["message"]["content"]
+
+
+def reviewers(env: dict) -> list:
+    """[(label, callable(prompt, brief) -> str)] from the keys present."""
+    out = []
+    if env.get("ANTHROPIC_API_KEY"):
+        out.append(("claude", lambda p, b: _anthropic_call(p, b)))
+    if env.get("OPENAI_API_KEY"):
+        out.append(("chatgpt", lambda p, b: _openai_compat_call(
+            p, b, url="https://api.openai.com/v1/chat/completions",
+            key=env["OPENAI_API_KEY"], model=env.get("OI_OPENAI_MODEL", OPENAI_MODEL))))
+    if env.get("XAI_API_KEY"):
+        out.append(("grok", lambda p, b: _openai_compat_call(
+            p, b, url="https://api.x.ai/v1/chat/completions",
+            key=env["XAI_API_KEY"], model=env.get("OI_XAI_MODEL", XAI_MODEL))))
+    return out
+
+
+def latest_brief(briefs_dir: Path, asset: str) -> "Path | None":
+    cands = sorted(briefs_dir.glob(f"*-{asset}.md"))
+    return cands[-1] if cands else None
+
+
+def run_panel(brief_md: str, env: dict, *, reviewers_fn=reviewers) -> str:
+    """One brief -> consolidated panel markdown. Failures per reviewer are
+    reported, never raised — a panel must not break on one vendor."""
+    revs = reviewers_fn(env)
+    if not revs:
+        return "(no reviewer API key available)"
+    # Manual-protocol equivalence: several vendors -> same prompt to each;
+    # single vendor -> persona diversity stands in for vendor diversity.
+    jobs = ([(label, HYBRID) for label, _ in revs] if len(revs) > 1
+            else [(f"{revs[0][0]} · {name}", prompt) for name, prompt in PERSONAS])
+    callers = dict(revs)
+    out = []
+    for label, prompt in jobs:
+        vendor = label.split(" · ")[0]
+        try:
+            text = callers[vendor](prompt, brief_md)
+            out.append(f"## {label}\n\n{text.strip()}\n")
+        except Exception as e:  # noqa: BLE001 — one vendor never kills the panel
+            out.append(f"## {label}\n\n(review failed: {type(e).__name__})\n")
+    return "\n".join(out)
+
+
+def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers) -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--assets", default=None)
+    args = ap.parse_args(argv)
+    env = dict(os.environ) if env is None else env
+    assets = [a.strip().upper() for a in
+              (args.assets or env.get("OI_ASSETS") or "BTC,ETH").split(",") if a.strip()]
+    date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    print(f"# Panel automatique · {date}\n")
+    for asset in assets:
+        path = latest_brief(briefs_dir, asset)
+        if path is None:
+            print(f"# {asset}\n\n(no brief found)\n")
+            continue
+        print(f"# {asset} — {path.name}\n")
+        print(run_panel(path.read_text(encoding="utf-8"), env,
+                        reviewers_fn=reviewers_fn))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
