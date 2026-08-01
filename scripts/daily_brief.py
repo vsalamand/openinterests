@@ -158,7 +158,8 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
     check-in must say so — claiming "still valid" with price past the level
     reads as ignoring the market (reader feedback, 2026-07-29).
     """
-    prior = levels_tracker.latest_prior_read(briefs_dir, date, asset=asset)
+    prior = levels_tracker.latest_prior_read(briefs_dir, date, asset=asset,
+                                             include_today=True)
     if prior is None or "swing" not in ((prior.get("meta") or {}).get("cadence") or ""):
         return None
     prior_state = _latest_prior_state(briefs_dir, date, asset)
@@ -254,7 +255,7 @@ def _latest_prior_state(briefs_dir, date: str, asset: str) -> "dict | None":
     if not briefs_dir.is_dir():
         return None
     cands = sorted(p for p in briefs_dir.glob(f"*-{asset}.state.json")
-                   if p.name[:10] < date)
+                   if p.name[:10] <= date)
     if not cands:
         return None
     try:
