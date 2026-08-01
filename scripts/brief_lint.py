@@ -146,9 +146,11 @@ def lint(path, state_text):
         if m:
             v.append(f"[style] banned phrasing «{m.group(0)}» (predictive / first-person)")
 
-    # 3. out-of-lexicon domain acronyms
+    # 3. out-of-lexicon domain acronyms. Covered-asset tickers are exempt:
+    # the brief must be able to name its own asset (multi-asset 2026-08-01 —
+    # the first ETH event-driven brief burned two generations on «ETH»).
     for ac in sorted(set(re.findall(r"\b([A-Z]{2,5})\b", body_txt))):
-        if ac in ("UTC", "ET", "BTC", "USD", "US") or ac in lex_acronyms:
+        if ac in ("UTC", "ET", "BTC", "ETH", "USD", "US") or ac in lex_acronyms:
             continue
         v.append(f"[lexicon] acronym «{ac}» not in docs/LEXICON.md: flag for human review")
 
