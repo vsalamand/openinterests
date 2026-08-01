@@ -585,3 +585,14 @@ def test_depth_samples_use_injected_sleeper_not_real_time_sleep():
     calls = []
     assemble_state(now_ts=NOW, getter=_getter, poster=_poster, sleeper=calls.append)
     assert calls == [2, 2, 2, 2]
+
+
+def test_avwap_scalars_mirrored_into_structure():
+    # The narrative cites the current AVWAP values: they must exist as
+    # scalars the audit table can render (panel 2026-08-01, orphan numbers).
+    state = assemble_state(now_ts=NOW, getter=_getter, poster=_poster, sleeper=lambda _: None)
+    av = state["series"]["avwap"]
+    last_low = next(x for x in reversed(av["from_swing_low"]) if x is not None)
+    last_high = next(x for x in reversed(av["from_swing_high"]) if x is not None)
+    assert state["structure"]["avwap_low_usd"] == round(last_low, 1)
+    assert state["structure"]["avwap_high_usd"] == round(last_high, 1)

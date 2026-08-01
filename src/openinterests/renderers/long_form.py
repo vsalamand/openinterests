@@ -15,6 +15,8 @@ _LADDER_CANDIDATES = [
     (("structure", "vp_week", "vah"), "weekly value-area high"),
     (("structure", "vp_week", "poc"), "weekly point of control"),
     (("structure", "vp_week", "val"), "weekly value-area low"),
+    (("structure", "pwh"), "prior week high"),
+    (("structure", "pwl"), "prior week low"),
     (("structure", "pdh"), "prior day high"),
     (("structure", "pdl"), "prior day low"),
     (("orderbook", "top_bid_wall_price"), "bid wall"),
@@ -29,6 +31,14 @@ _LADDER_CANDIDATES = [
 _LADDER_DEDUPE_PCT = 0.15
 _LADDER_PER_SIDE = 4
 _TRIGGER_MATCH_PCT = 0.05
+
+
+def _px(v: float) -> str:
+    """Price display that keeps sub-unit precision: ETH triggers live on a
+    2.5-step grid, and `:,.0f` silently rounded 1,872.5 to 1,872 — the plan
+    and the setup head showed two different triggers (panel catch
+    2026-08-01). One source of truth: the value's own precision."""
+    return f"{v:,.1f}" if v % 1 else f"{v:,.0f}"
 
 
 def _resolve_level(state: dict, path: tuple) -> "float | None":
@@ -102,7 +112,7 @@ def render_key_levels(state: dict | None, read: "Read | None" = None,
 
     def fmt(price, label, note):
         pct = f"({(price - spot) / spot * 100:+.1f}%)"
-        return f"{price:>7,.0f}  {label:<27}{pct:>8}{note}"
+        return f"{_px(price):>9}  {label:<27}{pct:>8}{note}"
 
     # Aligned columns need monospace: the ladder lives in a fenced block
     # (rendered as <pre> in Telegram), headers and spot stay outside it.
@@ -139,7 +149,7 @@ def _bottom_line(read: Read) -> str:
     dn = float(dns[0].trigger.value)
     grades = [g for g in (effective_grade(lv) for lv in read.levels) if g]
     best = min(grades) if grades else None  # 'A' < 'B' < 'C'
-    line = (f"**Bottom line.** No edge inside {dn:,.0f}–{up:,.0f} — patience. "
+    line = (f"**Bottom line.** No edge inside {_px(dn)}–{_px(up)} — patience. "
             "A daily candle close beyond a trigger activates its plan")
     if best:
         line += f" (best setup on offer: {best}, {_GRADE_WORD[best]})"
@@ -208,9 +218,9 @@ def _execution_block(read: Read, profile: str) -> list:
             if profile == "swing" else "*Candle closes = Binance spot, UTC.*")
     trade = "swing trade" if profile == "swing" else "trade"
     return [
-        f"Inside {dn:,.0f}–{up:,.0f} → no {trade}, stay flat.  \n"
-        f"A {candle} above {up:,.0f}: bullish plan. "
-        f"A {candle} below {dn:,.0f}: bearish plan.  \n"
+        f"Inside {_px(dn)}–{_px(up)} → no {trade}, stay flat.  \n"
+        f"A {candle} above {_px(up)}: bullish plan. "
+        f"A {candle} below {_px(dn)}: bearish plan.  \n"
         "Neither prints while this brief is valid → stand aside; the next "
         "full brief supersedes it.  \n" + spec,
         "",
@@ -225,7 +235,8 @@ def _execution_block(read: Read, profile: str) -> list:
 FULL_DATA_SENTINEL = "<!-- FULL-DATA-TABLE -->"
 
 
-def render_long_form(read: Read, state: dict | None = None) -> str:
+def render_long_form(read: Read, state: dict | None = None,
+                     track_record: "str | None" = None) -> str:
     m, v = read.meta, read.validity
     profile = "swing" if "swing" in (m.cadence or "") else "tactical"
     ladder = render_key_levels(state, read, profile)
@@ -247,6 +258,12 @@ def render_long_form(read: Read, state: dict | None = None) -> str:
            f"## {bias_line}",
            validity,
            ""]
+    # The scorecard opens the brief (panel levier n°1, 2026-08-01): the
+    # public track record is the reason to open it every morning. Rendered
+    # from the cards journal in code, never by the LLM; brief_lint exempts
+    # the line (its numbers are journal outcomes, not state facts).
+    if track_record:
+        out += [f"*{track_record.strip()}*", ""]
     out += ladder if ladder else []
     out += [
         # The verdict is the TL;DR after the map: short airy lines

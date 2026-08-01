@@ -81,6 +81,9 @@ NUM_SKIP = [
     r"R:R \(\d+(?:\.\d+)?\)",
     # Entry cap: renderer-solved from target/invalidation ((T + 2I) / 3).
     r"Entry cap:[^\n]*",
+    # Track record scorecard: rendered in code from the cards journal —
+    # its numbers are card outcomes (W/L, ±R), not state facts.
+    r"Track record[^\n]*", r"Cards: \d+ live[^\n]*",
 ]
 NUM_RE = re.compile(r"[±$+\-]?\d[\d,]*(?:\.\d+)?k?%?")
 
