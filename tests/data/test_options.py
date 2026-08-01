@@ -97,6 +97,7 @@ def test_empty_chain_all_none():
     out = O.build_options(_chain([]), SPOT, NOW)
     assert set(out) == {
         "max_pain", "flip_usd", "flip_display", "gex_musd_1pct", "oi_front_btc",
+        "front_expiry_date", "front_expiry_days",
         "iv_front_pct", "iv_30d_pct", "breakeven_1d_pct", "skew_7d_pts", "skew_30d_pts",
     }
     assert all(v is None for v in out.values())
@@ -107,3 +108,18 @@ def test_all_expired_chain_all_none():
     opts = [_opt(100000, "10JUL26", 0.5, 5, True)]
     out = O.build_options(_chain(opts), SPOT, NOW)
     assert all(v is None for v in out.values())
+
+
+def test_front_expiry_date_and_days():
+    # Front expiry 17JUL26 08:00 UTC, now 2026-07-15 08:00 -> 2 days out.
+    opts = [_opt(100000, "17JUL26", 0.55, 5, True),
+            _opt(100000, "25JUL26", 0.55, 5, True)]
+    out = O.build_options(_chain(opts), SPOT, NOW)
+    assert out["front_expiry_date"] == "2026-07-17"
+    assert out["front_expiry_days"] == 2
+
+
+def test_front_expiry_none_when_no_chain():
+    out = O.build_options(_chain([]), SPOT, NOW)
+    assert out["front_expiry_date"] is None
+    assert out["front_expiry_days"] is None

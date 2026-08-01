@@ -23,3 +23,13 @@ set +a
 mkdir -p data
 echo "=== $(date -u +%Y-%m-%dT%H:%MZ) run ===" >> data/cron.log
 PYTHONPATH=src ./.venv/bin/python scripts/daily_brief.py >> data/cron.log 2>&1
+
+# Auto-panel (2026-08-01, Vincent): every FULL brief published today gets the
+# multi-AI review automatically — no marker needed. Conclusions persist in
+# briefs/{date}-panel-{asset}.md (delta vs the prior round) and cron.log.
+# Check-in days write no brief .md for today -> skipped, $0. Throttle later
+# once quality plateaus ("on limitera le panel auto quand la qualité sera là").
+if ls briefs/"$(date -u +%F)"-*.md 2>/dev/null | grep -v -- '-panel-' | grep -q .; then
+  echo "--- auto-panel $(date -u +%H:%MZ) ---" >> data/cron.log
+  PYTHONPATH=src ./.venv/bin/python analysis/panel.py >> data/cron.log 2>&1 || true
+fi

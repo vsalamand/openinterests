@@ -171,6 +171,7 @@ def test_options_block_present_with_deribit_fixture():
     assert "max_pain" in o and "flip_display" in o
     assert set(o) == {
         "max_pain", "flip_usd", "flip_display", "gex_musd_1pct", "oi_front_btc",
+        "front_expiry_date", "front_expiry_days",
         "iv_front_pct", "iv_30d_pct", "breakeven_1d_pct", "skew_7d_pts", "skew_30d_pts",
     }
 

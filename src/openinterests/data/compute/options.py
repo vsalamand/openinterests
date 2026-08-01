@@ -8,6 +8,7 @@ MONTHS = {m: i + 1 for i, m in enumerate(
 
 _FIELDS = (
     "max_pain", "flip_usd", "flip_display", "gex_musd_1pct", "oi_front_btc",
+    "front_expiry_date", "front_expiry_days",
     "iv_front_pct", "iv_30d_pct", "breakeven_1d_pct", "skew_7d_pts", "skew_30d_pts",
 )
 
@@ -122,6 +123,10 @@ def build_options(chain: dict, spot: float, now_ts: int) -> dict:
         "flip_display": round(flip / 100) * 100 if flip is not None else None,
         "gex_musd_1pct": round(net_gex(spot) / 1e6, 1),
         "oi_front_btc": round(oi_front),
+        # The front-expiry OI was shown without its settlement date — the
+        # panel could not decide whether to wait for the pin (2026-08-01).
+        "front_expiry_date": parse_expiry(front).strftime("%Y-%m-%d"),
+        "front_expiry_days": max(0, int((parse_expiry(front) - now).total_seconds() // 86400)),
         "iv_front_pct": _r1(iv_front),
         "iv_30d_pct": _r1(atm_iv(e30)),
         "breakeven_1d_pct": _r2(breakeven),
