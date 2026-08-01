@@ -112,6 +112,15 @@ _DATED_CLAUSE = re.compile(
     r"(?:today|tomorrow|tonight|this week)[’']s?\b[^,.]*", re.IGNORECASE)
 
 
+def _asset_creds(env: dict, asset: str) -> tuple:
+    """(token, chat_id) for one asset's Telegram bot. Per-asset bots (reader
+    UX 2026-08-01: several assets in one chat is too much) come from
+    OI_TG_TOKEN_<ASSET> / OI_TG_CHAT_<ASSET>; absent -> the default bot,
+    fully backward-compatible."""
+    return (env.get(f"OI_TG_TOKEN_{asset}") or env["TELEGRAM_BOT_TOKEN"],
+            env.get(f"OI_TG_CHAT_{asset}") or env["TELEGRAM_CHAT_ID"])
+
+
 def _record_message(res, run_id: str, ts: str, messages_path) -> None:
     """Persist {message_id -> run_id} at send time so a Telegram REPLY can be
     attributed to the exact brief it rates (one chat, many assets). The seam
@@ -492,6 +501,8 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
     chat_id = env["TELEGRAM_CHAT_ID"]
     date = datetime.fromtimestamp(now_ts, timezone.utc).strftime("%Y-%m-%d")
     ts = _iso(now_ts)
+    assets = [a.strip().upper()
+              for a in (env.get("OI_ASSETS") or DEFAULT_ASSETS).split(",") if a.strip()]
 
     # Ensure the committed data files exist so the workflow's `git add` never
     # fails on a missing pathspec (ratings.jsonl only appears once there's a
@@ -500,23 +511,37 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
     ratings_path.parent.mkdir(parents=True, exist_ok=True)
     ratings_path.touch(exist_ok=True)
 
-    # 1. Ingest rating replies (best-effort; a Telegram hiccup must not abort the brief).
+    # 1. Ingest rating replies (best-effort; a Telegram hiccup must not abort
+    # the brief). One poll per DISTINCT bot: per-asset bots (reader UX
+    # 2026-08-01: one asset per chat) each carry their own offset file, and a
+    # rating on an asset bot defaults to that asset's latest run.
+    by_asset = last_run_ids_by_asset(metrics_path)
+    message_map = _load_message_map(messages_path)
     latest_run_id, prev_run_id = last_run_ids(metrics_path)
-    offset = _load_offset(offset_path)
-    try:
-        records, new_offset = ratings_ingest.ingest(
-            token, since_offset=offset, latest_run_id=latest_run_id,
-            prev_run_id=prev_run_id,
-            run_ids_by_asset=last_run_ids_by_asset(metrics_path),
-            message_map=_load_message_map(messages_path),
-            ts=ts, getter=telegram_get,
-        )
-        for rec in records:
-            rating.append_rating(rec, path=ratings_path)
-        _write_offset(new_offset, offset_path)
-        print(f"ingest: {len(records)} rating(s), offset {offset} -> {new_offset}")
-    except Exception as e:  # noqa: BLE001 — never let ingest crash the schedule
-        print(f"ingest failed ({type(e).__name__}); continuing")
+    polled: set = set()
+    for asset in [None] + assets:  # None = the default/main bot
+        bot_token, _ = _asset_creds(env, asset) if asset else (token, chat_id)
+        if bot_token in polled:
+            continue
+        polled.add(bot_token)
+        off_path = (Path(offset_path).with_name(f"telegram_offset_{asset}.json")
+                    if asset else offset_path)
+        latest, prev = by_asset.get(asset, (latest_run_id, prev_run_id)) \
+            if asset else (latest_run_id, prev_run_id)
+        offset = _load_offset(off_path)
+        try:
+            records, new_offset = ratings_ingest.ingest(
+                bot_token, since_offset=offset, latest_run_id=latest,
+                prev_run_id=prev, run_ids_by_asset=by_asset,
+                message_map=message_map, ts=ts, getter=telegram_get,
+            )
+            for rec in records:
+                rating.append_rating(rec, path=ratings_path)
+            _write_offset(new_offset, off_path)
+            print(f"ingest{'/' + asset if asset else ''}: {len(records)} "
+                  f"rating(s), offset {offset} -> {new_offset}")
+        except Exception as e:  # noqa: BLE001 — never let ingest crash the schedule
+            print(f"ingest failed ({type(e).__name__}); continuing")
 
 
     # Setup-card resolver (SPEC §5): once per run — the journal spans all
@@ -528,9 +553,8 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
     except Exception as e:  # noqa: BLE001
         print(f"card resolver failed ({type(e).__name__}); continuing")
 
-    assets = [a.strip().upper()
-              for a in (env.get("OI_ASSETS") or DEFAULT_ASSETS).split(",") if a.strip()]
     for asset in assets:
+        a_token, a_chat = _asset_creds(env, asset)
         try:
             _run_asset(asset, getter=getter, poster=poster, client=client,
                        telegram_send=telegram_send, now_ts=now_ts, env=env,
@@ -538,7 +562,7 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
                        briefs_dir=briefs_dir, outcomes_path=outcomes_path,
                        cards_path=cards_path, history_path=history_path,
                        messages_path=messages_path,
-                       token=token, chat_id=chat_id, date=date, ts=ts)
+                       token=a_token, chat_id=a_chat, date=date, ts=ts)
         except Exception as e:  # noqa: BLE001 — one asset never blocks the next
             print(f"{asset}: asset run failed ({type(e).__name__}); continuing")
 
