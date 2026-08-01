@@ -65,3 +65,16 @@ def test_number_after_sentinel_is_excluded_from_reconciliation(tmp_path):
     out.write_text(injected, encoding="utf-8")
     res = _run_lint(out, FIX / "2026-07-16-1228Z-state.json")
     assert res.returncode == 0, res.stdout + res.stderr
+
+
+def test_track_record_line_is_lint_exempt(tmp_path):
+    # The scorecard's numbers are journal outcomes (W/L, ±R), not state
+    # facts — the state-diff check must skip the line entirely.
+    read = load_read(FIX / "2026-07-16-1228Z-read.json")
+    brief = render_long_form(
+        read, track_record="Track record (last cards): target hit +1.20R · "
+                           "invalidated -1.00R. Overall 2W/1L, avg +0.47R. 3 live.")
+    out = tmp_path / "with-track-record.md"
+    out.write_text(brief, encoding="utf-8")
+    res = _run_lint(out, FIX / "2026-07-16-1228Z-state.json")
+    assert res.returncode == 0, res.stdout + res.stderr

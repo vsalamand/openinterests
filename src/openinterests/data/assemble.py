@@ -122,6 +122,16 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json, sleeper=No
 
     if c1d and c4h and c1h and spot is not None:
         state["structure"] = build_structure(spot, c1d, c4h, c1h, c1w, c1M, now_ts)
+        # Current AVWAP values as scalars: the narrative cites them and the
+        # ladder plots them, but only the raw series lived in state — the
+        # audit table showed nothing (orphan numbers, panel catch 2026-08-01).
+        av = (state.get("series") or {}).get("avwap") or {}
+        for series_key, field in (("from_swing_low", "avwap_low_usd"),
+                                  ("from_swing_high", "avwap_high_usd")):
+            last = next((x for x in reversed(av.get(series_key) or [])
+                         if isinstance(x, (int, float))), None)
+            if last is not None:
+                state["structure"][field] = round(last, 1)
     else:
         gaps.append("structure: insufficient candle data")
 

@@ -234,4 +234,38 @@ def test_key_levels_gamma_flip_and_walls_when_present():
     assert _has_row(joined, "63,000", "gamma flip")
     assert _has_row(joined, "63,500", "bid wall")
     assert _has_row(joined, "66,000", "ask wall")
-    assert _has_row(joined, "63,800", "anchored vwap (swing low)")
+    assert _has_row(joined, "63,800.4", "anchored vwap (swing low)")
+
+
+def test_track_record_line_opens_the_brief():
+    read = load_read(FIX / "2026-07-16-1228Z-read.json")
+    md = render_long_form(read, _fixture_state(),
+                          track_record="Track record (last cards): target hit +1.20R.")
+    assert "*Track record (last cards): target hit +1.20R.*" in md
+    # It opens the brief: before the ladder, after the bias headline.
+    assert md.index("## Bias:") < md.index("*Track record") < md.index("### Key levels")
+    # Omitted cleanly when there is nothing to show.
+    assert "Track record" not in render_long_form(read, _fixture_state())
+
+
+def test_half_point_triggers_keep_their_precision():
+    # ETH triggers live on a 2.5 grid: the plan said "above 1,872" while the
+    # setup head said "1,872.5" — two triggers for one plan (panel 2026-08-01).
+    read = load_read(FIX / "2026-07-16-1228Z-read.json")
+    for lv in read.levels:
+        if lv.direction == "up":
+            lv.trigger.value = 65450.5
+    md = render_long_form(read)
+    assert "above 65,450.5" in md          # execution block
+    assert "above 65,450" + "." not in md.replace("65,450.5", "")  # no rounded twin
+
+
+def test_prior_week_levels_appear_in_the_swing_ladder():
+    from openinterests.renderers.long_form import render_key_levels
+    state = {
+        "structure": {"spot_usd": 64000, "pwh": 66500, "pwl": 63666,
+                      "vp_week": {"vah": 65400, "val": 63400}},
+    }
+    joined = "\n".join(render_key_levels(state, None, profile="swing"))
+    assert _has_row(joined, "63,666", "prior week low")
+    assert _has_row(joined, "66,500", "prior week high")

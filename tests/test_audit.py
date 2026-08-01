@@ -333,7 +333,13 @@ def test_corr_nq_decorrelated():
 
 def test_corr_nq_correlated():
     md = render_full_data({"macro": {"corr_nq": 0.6}})
-    assert "correlated to equities" in md
+    assert "moving with equities" in md
+
+
+def test_corr_nq_inverse_sign_aware():
+    # -0.27 must never read "correlated to equities" (panel catch 2026-08-01).
+    md = render_full_data({"macro": {"corr_nq": -0.27}})
+    assert "moving inverse to equities" in md
 
 
 def test_corr_dxy_decorrelated():
@@ -595,3 +601,69 @@ def test_effective_grade_demotes_thin_rr_to_c():
     assert effective_grade(up) == "C"
     dn = by_dir["down"]
     assert dn.grade == "B" and effective_grade(dn) == "B"  # R:R 8.5 keeps B
+
+
+def test_trigger_reading_names_the_actual_structure():
+    # Reclaim scenario (spot below value): bull trigger IS the VAL — the old
+    # fixed label called it "top of weekly value (VAH)" (panel 2026-08-01).
+    md = render_full_data({
+        "structure": {"spot_usd": 63000, "vp_week": {"vah": 65400, "val": 63400}},
+        "levels": {"bull_trigger_usd": 63400, "bear_trigger_usd": 62500},
+    })
+    assert "weekly VAL reclaim — spot trades below value" in md
+    assert "| Breakout | $63,400 |" in md
+    # The bear trigger matches no known structure -> generic, not a wrong name.
+    assert "structural trigger" in md
+
+
+def test_trigger_reading_inside_value_keeps_vah_val_labels():
+    md = render_full_data({
+        "structure": {"spot_usd": 64000, "vp_week": {"vah": 65400, "val": 63400}},
+        "levels": {"bull_trigger_usd": 65400, "bear_trigger_usd": 63400},
+    })
+    assert "top of weekly value (VAH)" in md
+    assert "bottom of weekly value (VAL)" in md
+
+
+def test_liquidation_estimate_sizes_render_whole_coins():
+    md = render_full_data({
+        "liquidations": {"top_long_price": 61000, "top_long_btc": 198497.5447}})
+    assert "198,498 BTC" in md
+    assert "198,497.5447" not in md
+
+
+def test_liquidations_hl_block_renders_observed_zones():
+    md = render_full_data({
+        "liquidations_hl": {
+            "observed": True, "n_positions": 28,
+            "long_zones": [{"px": 61000.0, "musd": 3018.0},
+                           {"px": 60500.0, "musd": 120.5}],
+            "short_zones": [{"px": 66000.0, "musd": 210.0}],
+            "total_below_musd": 3138.5, "total_above_musd": 210.0,
+            "whale_long_musd": 900.0, "whale_short_musd": 1400.0,
+            "whale_net_musd": -500.0,
+        }})
+    assert "#### Whale liquidations (observed)" in md
+    assert "| Top whale long-liq zone | $61,000 |" in md
+    assert "$3,018M" in md            # the once-orphan zone size is visible
+    assert "whales net short" in md
+    assert "| Whale positions sampled | 28 |" in md
+
+
+def test_baseline_ranks_render_in_appendix():
+    md = render_full_data({
+        "perps": {"funding_pctile_90d": 85, "oi_pctile_30d": 50},
+        "positioning": {"ls_pctile_30d": 12},
+        "stablecoins": {"change_7d_z": 0.4},
+    })
+    assert "| Funding rank (90d) | 85 | elevated vs baseline |" in md
+    assert "| OI rank (30d) | 50 | mid-range — noise, not a signal |" in md
+    assert "| Global L/S rank (30d) | 12 | depressed vs baseline |" in md
+    assert "| Supply Δ7d z-score | 0.4 | within normal variation |" in md
+
+
+def test_avwap_scalars_render_in_structure():
+    md = render_full_data({
+        "structure": {"avwap_low_usd": 1896.0, "avwap_high_usd": 1885.3}})
+    assert "| AVWAP (swing low) | $1,896 |" in md
+    assert "| AVWAP (swing high) | $1,885.3 |" in md

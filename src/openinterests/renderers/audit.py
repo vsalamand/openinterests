@@ -127,11 +127,17 @@ def _skew_reading(v: float) -> str:
 
 
 def _corr_nq_reading(v: float) -> str:
-    return "decorrelated from equities" if abs(v) < 0.2 else "correlated to equities"
+    # Sign-aware: -0.27 read as "correlated to equities" contradicted the
+    # number one row over (panel catch 2026-08-01).
+    if abs(v) < 0.2:
+        return "decorrelated from equities"
+    return "moving with equities" if v > 0 else "moving inverse to equities"
 
 
 def _corr_dxy_reading(v: float) -> str:
-    return "decorrelated from the dollar" if abs(v) < 0.2 else "tracking the dollar"
+    if abs(v) < 0.2:
+        return "decorrelated from the dollar"
+    return "tracking the dollar" if v > 0 else "moving inverse to the dollar"
 
 
 def _supply_delta_reading(v: float) -> str:
@@ -180,6 +186,34 @@ def _musd(v: Any) -> str:
     return f"${_num(v)}M"
 
 
+def _btc_round(v: Any) -> str:
+    """Estimates render as whole coins: four decimals on a projected size
+    ("198,497.5447") is false precision that undermines the honest-estimate
+    framing (panel catch 2026-08-01)."""
+    return f"{round(v):,} BTC"
+
+
+def _pctile_reading(v: float) -> str:
+    # Mirrors the prompt's baseline rule: 30-70 is noise, never "elevated".
+    if v >= 70:
+        return "elevated vs baseline"
+    if v <= 30:
+        return "depressed vs baseline"
+    return "mid-range — noise, not a signal"
+
+
+def _z_reading(v: float) -> str:
+    return "within normal variation" if abs(v) < 1 else "outside normal variation"
+
+
+def _whale_net_reading(v: float) -> str:
+    if v > 0:
+        return "whales net long"
+    if v < 0:
+        return "whales net short"
+    return "whales balanced"
+
+
 # Each block: (state key, display title, [(pointer suffix, label, formatter, reading)]).
 # `derived` and `referentiels` are internal rendering aids, intentionally skipped.
 STRUCTURE = [
@@ -214,6 +248,8 @@ STRUCTURE = [
     ("last_4h_closes.0", "Last 4h close #1", _usd, None),
     ("last_4h_closes.1", "Last 4h close #2", _usd, None),
     ("last_4h_closes.2", "Last 4h close #3", _usd, None),
+    ("avwap_low_usd", "AVWAP (swing low)", _usd, "anchored vwap from the recent swing low"),
+    ("avwap_high_usd", "AVWAP (swing high)", _usd, "anchored vwap from the recent swing high"),
 ]
 
 PERPS = [
@@ -226,6 +262,10 @@ PERPS = [
     ("cohort_7d.btc", "7d OI build", _btc, "fresh cohort"),
     ("oi_btc_hl", "OI (Hyperliquid)", _btc, None),
     ("oi_btc_total", "OI aggregate", _btc, "Binance + Hyperliquid"),
+    # Baselines the narrative cites ("85th of the 90-day range") were absent
+    # from this table — orphan numbers (panel catch 2026-08-01).
+    ("funding_pctile_90d", "Funding rank (90d)", _plain, _pctile_reading),
+    ("oi_pctile_30d", "OI rank (30d)", _plain, _pctile_reading),
 ]
 
 SPOT = [
@@ -254,20 +294,55 @@ MACRO = [
 STABLECOINS = [
     ("total_usd", "Stablecoin supply", _usd_billions, None),
     ("change_7d_pct", "Supply Δ7d", _pct, _supply_delta_reading),
+    ("change_7d_z", "Supply Δ7d z-score", _plain, _z_reading),
     ("change_30d_pct", "Supply Δ30d", _pct, None),
 ]
 
+#: Readings for the two triggers are resolved dynamically in
+#: render_full_data (_trigger_reading): the old fixed "top of weekly value
+#: (VAH)" string was wrong whenever the position-aware levels fold a reclaim
+#: — the VAL printed labeled as the VAH (panel catch 2026-08-01).
 LEVELS = [
-    ("bull_trigger_usd", "Breakout", _usd, "top of weekly value (VAH)"),
-    ("bear_trigger_usd", "Breakdown", _usd, "bottom of weekly value (VAL)"),
+    ("bull_trigger_usd", "Breakout", _usd, None),
+    ("bear_trigger_usd", "Breakdown", _usd, None),
     ("best_4h_candle_close", "Best 4h candle close", _usd, None),
 ]
+
+#: Structures a trigger can sit on, in naming priority (mirrors
+#: data/levels.py's candidate shelves).
+_TRIGGER_SOURCES = [
+    ("structure.vp_week.vah", "top of weekly value (VAH)"),
+    ("structure.vp_week.val", "bottom of weekly value (VAL)"),
+    ("structure.vp_comp30.vah", "30d-composite VAH"),
+    ("structure.vp_comp30.poc", "30d-composite POC"),
+    ("structure.vp_comp30.val", "30d-composite VAL"),
+    ("options.flip_usd", "gamma flip"),
+    ("structure.pdh", "prior-day high"),
+    ("structure.pdl", "prior-day low"),
+    ("orderbook.top_bid_wall_price", "bid wall"),
+    ("orderbook.top_ask_wall_price", "ask wall"),
+]
+
+
+def _trigger_reading(flat: dict, px: float, side: str) -> str:
+    """Name the structure the trigger actually sits on, reclaim-aware."""
+    name = next((n for ptr, n in _TRIGGER_SOURCES
+                 if isinstance(flat.get(ptr), (int, float))
+                 and abs(flat[ptr] - px) < 0.5), None)
+    spot = flat.get("structure.spot_usd")
+    if isinstance(spot, (int, float)):
+        if side == "bull" and name == "bottom of weekly value (VAL)":
+            return "weekly VAL reclaim — spot trades below value"
+        if side == "bear" and name == "top of weekly value (VAH)":
+            return "weekly VAH loss — spot trades above value"
+    return name or "structural trigger"
 
 POSITIONING = [
     ("ls_account", "Top L/S (accounts)", _plain, _ls_reading),
     ("ls_position", "Top L/S (positions)", _plain, _ls_reading),
     ("ls_global", "Global L/S", _plain, _ls_reading),
     ("ls_divergence", "L/S divergence", _plain, _divergence_reading),
+    ("ls_pctile_30d", "Global L/S rank (30d)", _plain, _pctile_reading),
     ("basis_annualized_pct", "Quarterly basis", _pct, _basis_reading),
 ]
 
@@ -277,12 +352,35 @@ POSITIONING = [
 LIQUIDATIONS = [
     ("top_long_price", "Largest long-liq cluster (est)", _usd,
      "longs liquidate below spot — estimate, not observed"),
-    ("top_long_btc", "  ~size (est BTC)", _btc,
+    ("top_long_btc", "  ~size (est BTC)", _btc_round,
      "projected from OI builds — estimate"),
     ("top_short_price", "Largest short-liq cluster (est)", _usd,
      "shorts liquidate above spot — estimate, not observed"),
-    ("top_short_btc", "  ~size (est BTC)", _btc,
+    ("top_short_btc", "  ~size (est BTC)", _btc_round,
      "projected from OI builds — estimate"),
+]
+
+# OBSERVED whale liquidation zones (Hyperliquid clearinghouse). The narrative
+# may cite them as magnet context only; every zone it names must be visible
+# here — the first ETH brief carried an "orphan" $3,018M zone that passed
+# provenance but appeared nowhere in the table (panel catch 2026-08-01).
+LIQUIDATIONS_HL = [
+    ("long_zones.0.px", "Top whale long-liq zone", _usd,
+     "observed — longs liquidate below spot"),
+    ("long_zones.0.musd", "  zone notional", _musd, "at risk in the zone"),
+    ("long_zones.1.px", "2nd whale long-liq zone", _usd, "observed"),
+    ("long_zones.1.musd", "  zone notional", _musd, None),
+    ("short_zones.0.px", "Top whale short-liq zone", _usd,
+     "observed — shorts liquidate above spot"),
+    ("short_zones.0.musd", "  zone notional", _musd, "at risk in the zone"),
+    ("short_zones.1.px", "2nd whale short-liq zone", _usd, "observed"),
+    ("short_zones.1.musd", "  zone notional", _musd, None),
+    ("total_below_musd", "Whale liq notional below spot", _musd, "sum of observed zones"),
+    ("total_above_musd", "Whale liq notional above spot", _musd, "sum of observed zones"),
+    ("whale_long_musd", "Whale long exposure", _musd, "top leaderboard accounts"),
+    ("whale_short_musd", "Whale short exposure", _musd, "top leaderboard accounts"),
+    ("whale_net_musd", "Whale net exposure", _musd, _whale_net_reading),
+    ("n_positions", "Whale positions sampled", _plain, "hyperliquid clearinghouse"),
 ]
 
 # Persistence (`stable`) is the anti-spoofing signal: a wall present in every
@@ -316,6 +414,7 @@ READINGS = [
     ("levels", "Levels", LEVELS),
     ("positioning", "Positioning", POSITIONING),
     ("liquidations", "Liquidations", LIQUIDATIONS),
+    ("liquidations_hl", "Whale liquidations (observed)", LIQUIDATIONS_HL),
     ("orderbook", "Order book", ORDERBOOK),
 ]
 
@@ -361,7 +460,11 @@ def render_full_data(state: dict) -> str:
             if coin != "BTC":
                 display = display.replace(" BTC", f" {coin}")
                 label = label.replace("BTC", coin)
-            if reading is None:
+            if pointer == "levels.bull_trigger_usd":
+                read_txt = _trigger_reading(flat, value, "bull")
+            elif pointer == "levels.bear_trigger_usd":
+                read_txt = _trigger_reading(flat, value, "bear")
+            elif reading is None:
                 read_txt = ""
             elif callable(reading):
                 read_txt = reading(value)

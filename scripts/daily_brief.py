@@ -714,7 +714,8 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
         except Exception as e:  # noqa: BLE001 — corrupt cache -> regenerate
             print(f"read cache unreadable ({type(e).__name__}); regenerating")
         if cached_read is not None:
-            brief_md = render_long_form(cached_read, state)
+            brief_md = render_long_form(cached_read, state,
+                                        track_record=_cards_note(cards_path).strip() or None)
             briefs_dir.mkdir(parents=True, exist_ok=True)
             out_path.write_text(brief_md, encoding="utf-8")
             sent_ok = False
@@ -816,7 +817,8 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
     run_id = read.meta.timestamp
 
     # 3. Render + persist the brief (.md plus read/state siblings for the $0 dev loop).
-    brief_md = render_long_form(read, state)
+    brief_md = render_long_form(read, state,
+                                track_record=_cards_note(cards_path).strip() or None)
     briefs_dir.mkdir(parents=True, exist_ok=True)
     out_path.write_text(brief_md, encoding="utf-8")
     out_path.with_suffix(".read.json").write_text(

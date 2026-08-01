@@ -186,7 +186,25 @@ fakes, zero network.
   optional via envsync); several vendors -> same hybrid prompt to each,
   Anthropic alone -> 3 personas (data auditor / paying trader / product
   editor). Fired by deploy/.panel marker; output in job logs only —
-  read-only input for iteration, never an action.
+  read-only input for iteration, never an action. `--vendors x,y` =
+  diagnostic run (restricted reviewers, no panel-file persistence); vendor
+  HTTP error bodies surface in HttpError. Fable (`claude-fable-5`) reviews
+  first, Sonnet fallback; delta mode feeds the prior panel back so only NEW
+  findings appear. All marker workflows skip force-push events
+  (`!github.event.forced`) — the post-merge rebase force-push must not
+  re-fire them.
+- Panel round 4 fixes (2026-08-01): audit trigger readings are reclaim-aware
+  (bull trigger == VAL renders "weekly VAL reclaim", never a wrong VAH
+  label); corr readings sign-aware ("moving inverse to equities");
+  liquidation-estimate sizes render whole coins; appendix gained
+  liquidations_hl (observed whale zones), baseline ranks (funding/OI/L-S
+  pctile, stablecoin z) and AVWAP scalars (mirrored into
+  structure.avwap_{low,high}_usd at assemble); pwh/pwl ride the swing
+  ladder; `_px` keeps half-point trigger precision everywhere (ETH 2.5
+  grid); the .md brief opens with the cards Track record line (lint-exempt
+  — journal outcomes, not state facts); prompt: table-consistency rules
+  (CVD sign, catalyst claims, L/S divergence clause, wall-at-trigger
+  confluence).
 - Iteration style: Vincent sends screenshots/feedback notes with ratings;
   implement the feedback, ship, fire a resend, show the rendered result.
   Brief went 2/5 → 9/10 and check-in 6.5 → 9/10 through this loop.
