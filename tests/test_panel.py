@@ -91,3 +91,18 @@ def test_delta_mode_and_panel_files_never_reviewed(tmp_path, capsys):
     # Today's result persisted for the NEXT round's delta.
     assert (tmp_path / "2026-08-01-panel-BTC.md").read_text(
         encoding="utf-8").strip().endswith("better")
+
+
+def test_vendors_flag_filters_and_never_persists(tmp_path, capsys):
+    (tmp_path / "2026-08-01-BTC.md").write_text("# Brief", encoding="utf-8")
+
+    def fake_reviewers(env):
+        return [("claude", lambda p, b: "claude ok"),
+                ("grok", lambda p, b: "grok ok")]
+
+    panel.main(["--assets", "BTC", "--vendors", "grok"], env={},
+               briefs_dir=tmp_path, reviewers_fn=fake_reviewers)
+    out = capsys.readouterr().out
+    assert "grok ok" in out and "claude ok" not in out
+    # Diagnostic runs must not overwrite the day's panel file.
+    assert not list(tmp_path.glob("*-panel-*"))

@@ -189,15 +189,22 @@ def run_panel(brief_md: str, env: dict, *, reviewers_fn=reviewers,
             out.append(f"## {label}\n\n{text.strip()}\n")
         except Exception as e:  # noqa: BLE001 — one vendor never kills the panel
             out.append(f"## {label}\n\n(review failed: {type(e).__name__}: "
-                       f"{str(e)[:200]})\n")
+                       f"{str(e)[:400]})\n")
     return "\n".join(out)
 
 
 def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--assets", default=None)
+    ap.add_argument("--vendors", default=None,
+                    help="comma list (claude,chatgpt,grok) — diagnostic runs: "
+                         "restricts reviewers and skips panel-file persistence")
     args = ap.parse_args(argv)
     env = dict(os.environ) if env is None else env
+    if args.vendors:
+        keep = {v.strip().lower() for v in args.vendors.split(",") if v.strip()}
+        base_fn = reviewers_fn
+        reviewers_fn = lambda e: [r for r in base_fn(e) if r[0] in keep]  # noqa: E731
     assets = [a.strip().upper() for a in
               (args.assets or env.get("OI_ASSETS") or "BTC,ETH").split(",") if a.strip()]
     date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -216,6 +223,8 @@ def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers) -> i
         result = run_panel(path.read_text(encoding="utf-8"), env,
                            reviewers_fn=reviewers_fn, previous=previous)
         print(result)
+        if args.vendors:
+            continue  # diagnostic run — never pollute the delta chain
         try:  # persist for the next round's delta review
             (briefs_dir / f"{date}-panel-{asset}.md").write_text(
                 result, encoding="utf-8")
