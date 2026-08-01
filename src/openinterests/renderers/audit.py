@@ -341,7 +341,13 @@ def render_coverage(state: dict) -> str:
 
 
 def render_full_data(state: dict) -> str:
-    """Grouped label / value / reading rows for every field present in state."""
+    """Grouped label / value / reading rows for every field present in state.
+
+    Coin-denominated quantities render in the STATE'S asset — the `_btc`
+    field-name suffix is historical; on the first ETH brief the appendix
+    printed "2,303,264 BTC" for ETH open interest (panel catch, 2026-08-01).
+    """
+    coin = state.get("asset") or "BTC"
     flat = flatten_state(state)
     lines = ["### Full data"]
     for block_key, title, fields in READINGS:
@@ -352,6 +358,9 @@ def render_full_data(state: dict) -> str:
                 continue
             value = flat[pointer]
             display = fmt(value)
+            if coin != "BTC":
+                display = display.replace(" BTC", f" {coin}")
+                label = label.replace("BTC", coin)
             if reading is None:
                 read_txt = ""
             elif callable(reading):

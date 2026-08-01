@@ -36,9 +36,30 @@ from openinterests.data.http import post_json
 REPO = Path(__file__).resolve().parent.parent
 BRIEFS = REPO / "briefs"
 
-ANTHROPIC_MODEL = "claude-sonnet-5"
+#: Fable first (the reader's standing preference: maximum intelligence on
+#: judgment tasks), Sonnet as fallback when the key lacks Fable access.
+ANTHROPIC_MODELS = ("claude-fable-5", "claude-sonnet-5")
 OPENAI_MODEL = "gpt-5.2"
 XAI_MODEL = "grok-4"
+
+#: Product constraints prepended to every reviewer prompt: without them the
+#: panels re-litigate settled decisions (probabilities, sizing, intraday
+#: levels) instead of finding new problems.
+CONTEXT = (
+    "CONTEXTE PRODUIT (contraintes actées, ne les remets pas en cause) : brief "
+    "SWING (horizon 2-5 sessions), triggers évalués sur la clôture daily 00:00 "
+    "UTC (une mèche ne compte pas), R:R minimum 2:1 sinon 'observation only', "
+    "plans conditionnels uniquement (jamais de prédiction ni de sizing), pas "
+    "de probabilités subjectives (grades A/B/C), chaque chiffre doit exister "
+    "dans les données sources. FORMAT DE SORTIE OBLIGATOIRE : "
+    "1) BUGS DONNÉES (cite la ligne exacte + le fix ; si aucun, dis-le en une "
+    "ligne) ; 2) AMÉLIORATIONS (chacune : citation, problème, fix concret) ; "
+    "3) DONNÉES MANQUANTES : quelles infos/timeframes/indicateurs manquent "
+    "pour améliorer LA PERFORMANCE DE TRADING du lecteur — pour chaque ajout, "
+    "précise la décision qu'il changerait (un ajout qui ne change aucune "
+    "décision ne vaut rien) ; 4) LE LEVIER N°1 : l'unique changement au plus "
+    "fort impact. Pas de flatterie, pas de remplissage.\n\n"
+)
 
 #: The reader's own manual protocol, verbatim spirit (2026-08-01): "place
 #: yourself as a crypto trader, evaluate the analysis AND the copywriting,
@@ -77,16 +98,27 @@ PERSONAS = [
 
 
 def _anthropic_call(prompt: str, brief: str, *, client=None,
-                    model: str = ANTHROPIC_MODEL) -> str:
+                    models: tuple = ANTHROPIC_MODELS) -> str:
     if client is None:
         import anthropic
         client = anthropic.Anthropic()
-    resp = client.messages.create(
-        model=model, max_tokens=1200,
-        system=prompt,
-        messages=[{"role": "user", "content": brief}],
-    )
-    return "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
+    last = None
+    for model in models:
+        try:
+            resp = client.messages.create(
+                model=model, max_tokens=4000,  # 1200 starved thinking models
+                system=prompt,
+                messages=[{"role": "user", "content": brief}],
+            )
+            text = "".join(b.text for b in resp.content
+                           if getattr(b, "type", "") == "text").strip()
+            if text:
+                return f"[{model}]\n{text}"
+        except Exception as e:  # noqa: BLE001 — try the fallback model
+            last = e
+    if last:
+        raise last
+    return "(empty response from all models)"
 
 
 def _openai_compat_call(prompt: str, brief: str, *, url: str, key: str,
@@ -117,11 +149,13 @@ def reviewers(env: dict) -> list:
 
 
 def latest_brief(briefs_dir: Path, asset: str) -> "Path | None":
-    cands = sorted(briefs_dir.glob(f"*-{asset}.md"))
+    cands = sorted(p for p in briefs_dir.glob(f"*-{asset}.md")
+                   if "-panel-" not in p.name)  # never panel the panel
     return cands[-1] if cands else None
 
 
-def run_panel(brief_md: str, env: dict, *, reviewers_fn=reviewers) -> str:
+def run_panel(brief_md: str, env: dict, *, reviewers_fn=reviewers,
+              previous: "str | None" = None) -> str:
     """One brief -> consolidated panel markdown. Failures per reviewer are
     reported, never raised — a panel must not break on one vendor."""
     revs = reviewers_fn(env)
@@ -132,11 +166,16 @@ def run_panel(brief_md: str, env: dict, *, reviewers_fn=reviewers) -> str:
     jobs = ([(label, HYBRID) for label, _ in revs] if len(revs) > 1
             else [(f"{revs[0][0]} · {name}", prompt) for name, prompt in PERSONAS])
     callers = dict(revs)
+    if previous:
+        brief_md = (brief_md + "\n\n---\nPANEL PRECEDENT (deja traite — ne "
+                    "repete que ce qui reste vrai ou ce qui est NOUVEAU, et "
+                    "note en une ligne ce qui s'est ameliore) :\n"
+                    + previous[:6000])
     out = []
     for label, prompt in jobs:
         vendor = label.split(" · ")[0]
         try:
-            text = callers[vendor](prompt, brief_md)
+            text = callers[vendor](CONTEXT + prompt, brief_md)
             out.append(f"## {label}\n\n{text.strip()}\n")
         except Exception as e:  # noqa: BLE001 — one vendor never kills the panel
             out.append(f"## {label}\n\n(review failed: {type(e).__name__})\n")
@@ -157,9 +196,20 @@ def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers) -> i
         if path is None:
             print(f"# {asset}\n\n(no brief found)\n")
             continue
-        print(f"# {asset} — {path.name}\n")
-        print(run_panel(path.read_text(encoding="utf-8"), env,
-                        reviewers_fn=reviewers_fn))
+        prior_panels = sorted(briefs_dir.glob(f"*-panel-{asset}.md"))
+        previous = (prior_panels[-1].read_text(encoding="utf-8")
+                    if prior_panels else None)
+        print(f"# {asset} — {path.name}"
+              + (f" (delta vs {prior_panels[-1].name})" if prior_panels else "")
+              + "\n")
+        result = run_panel(path.read_text(encoding="utf-8"), env,
+                           reviewers_fn=reviewers_fn, previous=previous)
+        print(result)
+        try:  # persist for the next round's delta review
+            (briefs_dir / f"{date}-panel-{asset}.md").write_text(
+                result, encoding="utf-8")
+        except OSError:
+            pass
     return 0
 
 
