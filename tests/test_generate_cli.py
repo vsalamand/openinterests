@@ -62,6 +62,8 @@ def _live_getter(url, headers=None, timeout=25):
         return _load_data_fixture("binance_ls_global.json")
     if "fapi.binance.com/fapi/v1/ticker/price" in url:
         return _load_data_fixture("binance_futures_prices.json")
+    if "stats-data.hyperliquid.xyz" in url:
+        return None                       # whale leaderboard: best-effort, degrades
     if "farside.co.uk" in url:
         return None                       # ETF auto-fetch: best-effort, degrades to None
     raise AssertionError(url)

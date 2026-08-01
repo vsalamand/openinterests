@@ -17,7 +17,7 @@ from openinterests.data.compute.flow import (build_perps, build_spot, cvd_series
 from openinterests.data.compute.options import build_options
 from openinterests.data.compute.context import build_macro, build_stablecoins
 from openinterests.data.compute.positioning import build_positioning
-from openinterests.data.compute.liquidations import build_liquidations
+from openinterests.data.compute.liquidations import build_liquidations, build_hl_liquidations
 from openinterests.data.compute.orderbook import build_orderbook_walls
 from openinterests.data.levels import build_levels, build_derived, build_referentiels
 
@@ -177,6 +177,16 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json, sleeper=No
         liq = safe("liquidations_compute", lambda: build_liquidations(oi_1h, c1h, spot))
         if liq:
             state["liquidations"] = liq
+
+    # Observed whale liquidation zones (HL clearinghouse): real engine
+    # liquidationPx of the largest on-chain accounts — the one venue where a
+    # liquidation map is data, not a model. ~top_n+1 requests; never blocks.
+    whales = safe("hl_whales", lambda: hyperliquid.fetch_whale_positions(
+        coin=asset, getter=getter, poster=poster, sleeper=_sleep))
+    if whales and spot is not None:
+        hl_liq = safe("hl_liq_compute", lambda: build_hl_liquidations(whales, spot))
+        if hl_liq:
+            state["liquidations_hl"] = hl_liq
 
     depth = safe("depth", lambda: binance.fetch_depth_samples(symbol=sym, getter=getter, sleeper=_sleep))
     if depth:

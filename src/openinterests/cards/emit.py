@@ -64,6 +64,19 @@ def _extremes(state: dict) -> dict:
     return out
 
 
+def _liq_zones(state: dict) -> dict:
+    """Observed whale liquidation magnets (HL clearinghouse): the biggest
+    zone by notional on each side of spot. Absent when the block is."""
+    hl = state.get("liquidations_hl") or {}
+    out: dict = {}
+    for side, key in (("long_zones", "liq_below"), ("short_zones", "liq_above")):
+        zones = hl.get(side) or []
+        if zones:
+            out[f"{key}_px"] = zones[0].get("px")
+            out[f"{key}_musd"] = zones[0].get("musd")
+    return out
+
+
 def _context(state: "dict | None", lv, rr: "float | None") -> "dict | None":
     """The market's fingerprint at emission — deterministic, from state only.
 
@@ -99,6 +112,7 @@ def _context(state: "dict | None", lv, rr: "float | None") -> "dict | None":
         "taker_4h": perps.get("taker_4h"),
         "cvd_24h_btc": spot_blk.get("cvd_24h_btc"),
         "stablecoin_7d_z": (state.get("stablecoins") or {}).get("change_7d_z"),
+        **_liq_zones(state),
         "declared_grade": lv.grade,
         "effective_grade": effective_grade(lv),
         "rr_at_emit": round(rr, 2) if rr else None,
