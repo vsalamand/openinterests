@@ -11,6 +11,9 @@ on:
     branches-ignore: ["main"]
 jobs:
   panel:
+    # A rebase force-push re-touches marker paths already merged to
+    # main — skip those, only genuine marker pushes (and dispatch) fire.
+    if: ${{ !github.event.forced }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -21,4 +24,4 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519
           ssh -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=20 -i ~/.ssh/id_ed25519 \
             "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
-            'cd ~/openinterests && git fetch --quiet origin main && git checkout --quiet origin/main -- analysis/panel.py src/openinterests/data/http.py && set -a && . ./.env && set +a && PYTHONPATH=src ./.venv/bin/python analysis/panel.py --assets BTC --vendors chatgpt,grok 2>&1'
+            'cd ~/openinterests && git fetch --quiet origin main && git checkout --quiet origin/main -- analysis/panel.py src/openinterests/data/http.py && set -a && . ./.env && set +a && PYTHONPATH=src ./.venv/bin/python analysis/panel.py 2>&1'

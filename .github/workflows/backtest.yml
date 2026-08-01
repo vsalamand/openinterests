@@ -9,6 +9,9 @@ on:
     branches-ignore: ["main"]
 jobs:
   backtest:
+    # A rebase force-push re-touches marker paths already merged to
+    # main — skip those, only genuine marker pushes (and dispatch) fire.
+    if: ${{ !github.event.forced }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
