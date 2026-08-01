@@ -68,3 +68,26 @@ def test_main_reports_missing_brief(tmp_path, capsys):
                reviewers_fn=lambda env: [("claude", lambda p, b: "solid")])
     out = capsys.readouterr().out
     assert "2026-08-01-BTC.md" in out and "solid" in out
+
+
+def test_delta_mode_and_panel_files_never_reviewed(tmp_path, capsys):
+    (tmp_path / "2026-08-01-BTC.md").write_text("# Brief v2", encoding="utf-8")
+    (tmp_path / "2026-07-31-panel-BTC.md").write_text("OLD PANEL FINDINGS",
+                                                      encoding="utf-8")
+    seen = {}
+
+    def fake_reviewers(env):
+        return [("claude",
+                 lambda p, b: (seen.setdefault("brief", b), "better")[1])]
+
+    panel.main(["--assets", "BTC"], env={"ANTHROPIC_API_KEY": "x"},
+               briefs_dir=tmp_path, reviewers_fn=fake_reviewers)
+    out = capsys.readouterr().out
+    # The BRIEF (not the old panel file) was reviewed, with the previous
+    # panel included as delta context.
+    assert seen["brief"].startswith("# Brief v2")
+    assert "OLD PANEL FINDINGS" in seen["brief"]
+    assert "delta vs 2026-07-31-panel-BTC.md" in out
+    # Today's result persisted for the NEXT round's delta.
+    assert (tmp_path / "2026-08-01-panel-BTC.md").read_text(
+        encoding="utf-8").strip().endswith("better")
