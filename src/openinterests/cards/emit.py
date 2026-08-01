@@ -66,7 +66,8 @@ def _extremes(state: dict) -> dict:
 
 def _liq_zones(state: dict) -> dict:
     """Observed whale liquidation magnets (HL clearinghouse): the biggest
-    zone by notional on each side of spot. Absent when the block is."""
+    zone by notional on each side of spot, plus the aggregate whale posture.
+    Absent when the block is."""
     hl = state.get("liquidations_hl") or {}
     out: dict = {}
     for side, key in (("long_zones", "liq_below"), ("short_zones", "liq_above")):
@@ -74,7 +75,17 @@ def _liq_zones(state: dict) -> dict:
         if zones:
             out[f"{key}_px"] = zones[0].get("px")
             out[f"{key}_musd"] = zones[0].get("musd")
+    if hl.get("whale_net_musd") is not None:
+        out["whale_net_musd"] = hl["whale_net_musd"]
     return out
+
+
+def _orderflow(state: dict) -> dict:
+    """Orderflow proxies at emission (absorption / delta divergence / OI
+    flush) — present only when the assemble-time detector fired."""
+    ofl = state.get("orderflow") or {}
+    return {k: ofl[k] for k in
+            ("absorption_px", "cvd_divergence", "oi_flush_24h_pct") if k in ofl}
 
 
 def _context(state: "dict | None", lv, rr: "float | None") -> "dict | None":
@@ -113,6 +124,7 @@ def _context(state: "dict | None", lv, rr: "float | None") -> "dict | None":
         "cvd_24h_btc": spot_blk.get("cvd_24h_btc"),
         "stablecoin_7d_z": (state.get("stablecoins") or {}).get("change_7d_z"),
         **_liq_zones(state),
+        **_orderflow(state),
         "declared_grade": lv.grade,
         "effective_grade": effective_grade(lv),
         "rr_at_emit": round(rr, 2) if rr else None,

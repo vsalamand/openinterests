@@ -83,6 +83,18 @@ fakes, zero network.
   exit candle counts the exit price only) — MFE prices scale-outs/runners,
   MAE prices retest entries; context + history rows carry `dist_7d/20d_
   high/low_pct` asymmetry markers (post-purge/extension detection).
+- Orderflow proxies (2026-07-31, reader request): `orderflow` block, present
+  only when a signal fires — absorption (volume >= 2.5x 20d median inside
+  <= 0.6x median range, effort-vs-result), delta divergence (5d price
+  extreme unconfirmed by spot CVD), OI flush (-4%/24h). True footprint
+  absorption needs tick data we don't have — never faked. Signals inform
+  grades and the failure-rotation case via the prompt, NEVER triggers.
+  Fields ride card context + market_history. Lexicon already covers
+  "absorption"/"delta divergence" (no bump). `liquidations_hl` also carries
+  the aggregate whale posture (whale_long/short/net_musd) — a no-recoverable-
+  history data axis archived daily from ship date; a whale-positioning
+  backtest (V6) is legitimate under the "new data axes" clause once months
+  of archive exist.
 - Liquidation zones (2026-07-31, reader request): two blocks coexist.
   `liquidations` = modeled estimate (OI builds x leverage tiers), excluded
   from swing narration. `liquidations_hl` = OBSERVED whale zones — HL
