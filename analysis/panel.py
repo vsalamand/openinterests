@@ -123,12 +123,22 @@ def _anthropic_call(prompt: str, brief: str, *, client=None,
 
 def _openai_compat_call(prompt: str, brief: str, *, url: str, key: str,
                         model: str, poster=post_json) -> str:
-    resp = poster(url, {
+    body = {
         "model": model,
         "messages": [{"role": "system", "content": prompt},
                      {"role": "user", "content": brief}],
-        "max_tokens": 1200,
-    }, headers={"Authorization": f"Bearer {key}"}, timeout=120)
+        # OpenAI's newer models reject max_tokens; xAI accepts either.
+        "max_completion_tokens": 4000,
+    }
+    try:
+        resp = poster(url, body, headers={"Authorization": f"Bearer {key}"},
+                      timeout=120)
+    except Exception:
+        # Older-style endpoints want max_tokens — one retry, then surface.
+        body.pop("max_completion_tokens")
+        body["max_tokens"] = 4000
+        resp = poster(url, body, headers={"Authorization": f"Bearer {key}"},
+                      timeout=120)
     return resp["choices"][0]["message"]["content"]
 
 
@@ -178,7 +188,8 @@ def run_panel(brief_md: str, env: dict, *, reviewers_fn=reviewers,
             text = callers[vendor](CONTEXT + prompt, brief_md)
             out.append(f"## {label}\n\n{text.strip()}\n")
         except Exception as e:  # noqa: BLE001 — one vendor never kills the panel
-            out.append(f"## {label}\n\n(review failed: {type(e).__name__})\n")
+            out.append(f"## {label}\n\n(review failed: {type(e).__name__}: "
+                       f"{str(e)[:200]})\n")
     return "\n".join(out)
 
 
