@@ -23,4 +23,4 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519
           ssh -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=20 -i ~/.ssh/id_ed25519 \
             "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
-            'chmod +x ~/openinterests/deploy/run-eventcheck.sh 2>/dev/null; ~/openinterests/deploy/run-eventcheck.sh; tail -8 ~/openinterests/data/cron.log'
+            'cd ~/openinterests && git fetch --quiet origin main && git checkout --quiet origin/main -- deploy/run-eventcheck.sh scripts/event_check.py && chmod +x deploy/run-eventcheck.sh && deploy/run-eventcheck.sh; tail -8 ~/openinterests/data/cron.log'
