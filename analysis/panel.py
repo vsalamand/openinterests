@@ -40,14 +40,21 @@ ANTHROPIC_MODEL = "claude-sonnet-5"
 OPENAI_MODEL = "gpt-5.2"
 XAI_MODEL = "grok-4"
 
+#: The reader's own manual protocol, verbatim spirit (2026-08-01): "place
+#: yourself as a crypto trader, evaluate the analysis AND the copywriting,
+#: and say what would make it 10x better and more engaging".
 HYBRID = (
-    "Tu es un trader swing exigeant qui PAIE pour ce brief crypto quotidien. "
-    "Note-le sur 5 et justifie. Vérifie d'abord l'intégrité des données "
-    "(unités cohérentes avec l'actif, géométrie des triggers, R:R, niveaux "
-    "présents dans la table), puis l'utilité de décision (event risk du jour, "
-    "zone d'attente, invalidations), puis la forme. Liste les défauts par "
-    "sévérité décroissante, puis 3 améliorations concrètes maximum. "
-    "Sois direct, pas de flatterie. 400 mots maximum, en français."
+    "Place-toi comme un trader crypto expérimenté qui reçoit ce brief chaque "
+    "matin. Évalue deux choses : (1) L'ANALYSE — note /5 : intégrité des "
+    "données (unités cohérentes avec l'actif, géométrie des triggers, R:R, "
+    "niveaux du plan présents dans la table), qualité de lecture du marché, "
+    "utilité de décision (event risk, zone d'attente, invalidations). "
+    "(2) LE COPYWRITING — note /5 : clarté, rythme, engagement, ce qui donne "
+    "envie de le lire chaque jour vs ce qui ennuie. Puis la partie la plus "
+    "importante : QUE FAUDRAIT-IL POUR LE RENDRE 10x MEILLEUR ET PLUS "
+    "ENGAGEANT ? Sois ambitieux et concret — format, contenu, angle, ce que "
+    "les meilleures newsletters de trading font et que celle-ci ne fait pas. "
+    "Direct, pas de flatterie. 450 mots maximum, en français."
 )
 PERSONAS = [
     ("auditeur data", (
@@ -60,11 +67,12 @@ PERSONAS = [
         "ou dis explicitement qu'il n'y en a pas. 250 mots max, en français.")),
     ("trader payant", HYBRID),
     ("éditeur produit", (
-        "Tu es un éditeur produit exigeant. Ce brief est lu sur mobile en "
-        "moins de 2 minutes par un trader swing. Juge la clarté, les "
-        "redondances, la hiérarchie de l'information, ce qui manque et ce qui "
-        "est superflu. Note /5 + 3 améliorations concrètes max. "
-        "250 mots max, en français.")),
+        "Tu es un copywriter de newsletters financières à succès. Ce brief "
+        "est lu sur mobile en moins de 2 minutes par un trader swing. Juge "
+        "le copywriting : clarté, rythme, hiérarchie, engagement — qu'est-ce "
+        "qui donnerait envie de le lire chaque matin et de le recommander ? "
+        "Note /5 + ce qu'il faudrait pour le rendre 10x plus engageant. "
+        "300 mots max, en français.")),
 ]
 
 
