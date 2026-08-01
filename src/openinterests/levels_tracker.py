@@ -162,15 +162,21 @@ def _load_run_ids(path: Path) -> set:
     return out
 
 
-def latest_prior_read(briefs_dir: Path, today_date: str,
-                      asset: str = "BTC") -> "dict | None":
-    """The most recent saved read from a day BEFORE today_date (YYYY-MM-DD)."""
+def latest_prior_read(briefs_dir: Path, today_date: str, asset: str = "BTC",
+                      include_today: bool = False) -> "dict | None":
+    """The most recent saved read from a day BEFORE today_date (YYYY-MM-DD).
+
+    include_today=True also accepts a read generated earlier TODAY — the
+    event-driven path (2026-08-01) can publish a full brief minutes after
+    the 00:00 close, and the 06:30 check must reference THAT brief instead
+    of re-sending it."""
     briefs_dir = Path(briefs_dir)
     if not briefs_dir.is_dir():
         return None
     candidates = sorted(
         p for p in briefs_dir.glob(f"*-{asset}.read.json")
-        if p.name[:10] < today_date
+        if (p.name[:10] <= today_date if include_today
+            else p.name[:10] < today_date)
     )
     if not candidates:
         return None

@@ -143,6 +143,12 @@ fakes, zero network.
 - **VPS EU is the only place the pipeline runs.** This dev container and
   GitHub runners are geo-blocked by Binance and api.hyperliquid.xyz. Never
   "test" market APIs from here — delegate to the VPS.
+- Event-driven regen (2026-08-01): eventcheck workflow ~00:10 UTC SSHes
+  the VPS and runs scripts/event_check.py — if the just-completed daily
+  close broke a standing swing trigger, the FULL pipeline fires immediately
+  for the broken assets only (quiet nights: $0, silent). The 06:30 run then
+  sends the Swing Check referencing the overnight brief
+  (latest_prior_read include_today) instead of re-sending it.
 - Cron 06:30 UTC daily → `deploy/run-daily.sh`: hard-resets to origin/main
   (DATA_KEEP preserves data/*.jsonl + offset), loads .env, runs the brief.
 - **Remote control via marker files** (Claude's GitHub integration cannot
