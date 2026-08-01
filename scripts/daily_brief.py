@@ -382,6 +382,7 @@ def _append_market_history(state: dict, date: str, ts: str, history_path,
         row = {
             **cards_emit._extremes(state),
             **cards_emit._liq_zones(state),
+            **cards_emit._orderflow(state),
             "date": date, "ts": ts, "asset": asset,
             "spot": (state.get("structure") or {}).get("spot_usd"),
             "regime": cards_emit._regime_from_state(state),

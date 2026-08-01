@@ -91,6 +91,13 @@ def build_hl_liquidations(positions: list, spot: "float | None",
         return [{"px": p, "musd": round(v / 1e6, 1)}
                 for p, v in sorted(counter.items(), key=lambda x: -x[1])[:top]]
 
+    # Aggregate whale posture (szi sign = side): a daily archive of what the
+    # largest visible accounts actually hold — a data axis with NO recoverable
+    # history, so capture starts the day it ships (2026-07-31).
+    long_musd = sum(p.get("value_usd") or 0 for p in positions
+                    if (p.get("szi") or 0) > 0) / 1e6
+    short_musd = sum(p.get("value_usd") or 0 for p in positions
+                     if (p.get("szi") or 0) < 0) / 1e6
     return {
         "observed": True,
         "source": "hyperliquid clearinghouse, top leaderboard accounts",
@@ -100,4 +107,7 @@ def build_hl_liquidations(positions: list, spot: "float | None",
         "short_zones": _zones(above),
         "total_below_musd": round(sum(below.values()) / 1e6, 1),
         "total_above_musd": round(sum(above.values()) / 1e6, 1),
+        "whale_long_musd": round(long_musd, 1),
+        "whale_short_musd": round(short_musd, 1),
+        "whale_net_musd": round(long_musd - short_musd, 1),
     }

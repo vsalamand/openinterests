@@ -18,6 +18,7 @@ from openinterests.data.compute.options import build_options
 from openinterests.data.compute.context import build_macro, build_stablecoins
 from openinterests.data.compute.positioning import build_positioning
 from openinterests.data.compute.liquidations import build_liquidations, build_hl_liquidations
+from openinterests.data.compute.orderflow import build_orderflow
 from openinterests.data.compute.orderbook import build_orderbook_walls
 from openinterests.data.levels import build_levels, build_derived, build_referentiels
 
@@ -111,6 +112,13 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json, sleeper=No
             cvd_4h = safe("cvd_4h", lambda: cvd_series(c4h[-120:]))
             if cvd_4h:
                 state["series"]["cvd_4h"] = cvd_4h
+
+            # Orderflow proxies (absorption / delta divergence / OI flush):
+            # block present only when a signal fires — the prompt's
+            # conditional rule omits it otherwise.
+            ofl = safe("orderflow", lambda: build_orderflow(c4h, oi_4h))
+            if ofl:
+                state["orderflow"] = ofl
 
     if c1d and c4h and c1h and spot is not None:
         state["structure"] = build_structure(spot, c1d, c4h, c1h, c1w, c1M, now_ts)

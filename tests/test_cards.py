@@ -405,3 +405,22 @@ def test_context_carries_observed_liq_zones():
     cards2, _ = emit.cards_from_read(read, "brief", "claude-opus-4-8",
                                      state=_fake_state())
     assert "liq_below_px" not in cards2[0].context
+
+
+def test_context_carries_orderflow_and_whale_posture():
+    from openinterests.read import load_read
+    read = load_read(Path("exemplars/BTC-swing-2026-07-16-1228Z.read.json"))
+    state = _fake_state()
+    state["orderflow"] = {"absorption_px": 64850.0, "absorption_vol_x": 3.1,
+                          "cvd_divergence": "bearish"}
+    state["liquidations_hl"] = {
+        "observed": True, "long_zones": [{"px": 61300.0, "musd": 11.0}],
+        "short_zones": [], "whale_net_musd": -42.5}
+    cards, errors = emit.cards_from_read(read, "brief", "claude-opus-4-8",
+                                         state=state)
+    assert errors == []
+    ctx = cards[0].context
+    assert ctx["absorption_px"] == 64850.0
+    assert ctx["cvd_divergence"] == "bearish"
+    assert "oi_flush_24h_pct" not in ctx      # detector didn't fire
+    assert ctx["whale_net_musd"] == -42.5
