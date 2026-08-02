@@ -154,11 +154,13 @@ def iso_from_epoch(epoch: float) -> str:
 
 
 def run_resolver(journal_path, *, poster=post_json, now_ts: int,
-                 fetcher=fetch_hl_candles) -> int:
+                 fetcher=fetch_hl_candles, events_out: "list | None" = None) -> int:
     """Resolve every open card in the journal. Returns the number of new events.
 
     Already-journaled fill events are not duplicated (resolve_card recomputes
     the full history deterministically; only unseen events are appended).
+    `events_out`, when given, collects the newly appended events — the
+    caller notifies the reader per resolution (reader UX, 2026-08-02).
     """
     events = journal_mod.load_events(journal_path)
     state = journal_mod.cards_state(events)
@@ -181,5 +183,7 @@ def run_resolver(journal_path, *, poster=post_json, now_ts: int,
                 continue
             journal_mod.append_event(ev, journal_path)
             seen.add((ev["card_id"], ev["event"]))
+            if events_out is not None:
+                events_out.append(ev)
             appended += 1
     return appended

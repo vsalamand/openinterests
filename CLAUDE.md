@@ -79,6 +79,12 @@ runs unattended on an EU VPS; this repo is the whole system.
 - Telegram messages carry a "Live cards" status block (one line per open
   card of the asset: side, entry, waiting/filled + distance, target, stop,
   expiry) — reader ask 2026-08-02 ("difficile de suivre les cards").
+- **Card lifecycle notifications** (2026-08-02, reader UX): every card
+  fill/resolution sends one compact line on the asset's bot at the next
+  resolver pass (📥 filled / ✅ TP hit / ❌ SL hit / ⌛ expired / ⚪ no
+  fill, with ±R) — the reader no longer learns a card's fate at the next
+  brief. Filled cards also draw a blue "IN long/short" line on the plan
+  chart (position tracker). resolver.run_resolver gained events_out.
 - **Plan chart** (2026-08-02, reader ask "un chart pour afficher le trade,
   TradingView le standard"): every full brief is followed by a PNG of the
   plan — TradingView Lightweight Charts (vendored), 48×4h candles, trigger/

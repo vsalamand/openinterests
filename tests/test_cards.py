@@ -492,3 +492,54 @@ def test_live_card_status_lines_ride_the_telegram_note(tmp_path):
     # The renderer-facing variant (include_live=False) stays single-line.
     md_note = db._cards_note(jp, timeframe="swing")
     assert "Live cards:" not in md_note
+
+
+def test_resolver_events_out_collects_new_events(tmp_path):
+    jp = tmp_path / "cards.jsonl"
+    card = _card()  # long 64,000 / TP 65,900 / SL 63,400
+    journal.emit_event(card, "2026-07-28T06:30Z", jp)
+    candles = [_candle(T0, 63900, 64100), _candle(T0 + 3600, 65000, 66200)]
+    got: list = []
+    n = resolver.run_resolver(jp, poster=None, now_ts=T0 + 10 * 3600,
+                              fetcher=lambda *a, **k: candles, events_out=got)
+    assert n == len(got) == 2                     # filled + resolved
+    assert {ev["event"] for ev in got} == {"filled", "resolved"}
+    # Second pass: nothing new, collector stays empty.
+    got2: list = []
+    assert resolver.run_resolver(jp, poster=None, now_ts=T0 + 10 * 3600,
+                                 fetcher=lambda *a, **k: candles,
+                                 events_out=got2) == 0
+    assert got2 == []
+
+
+def test_card_event_notifications_reach_the_asset_bot(tmp_path):
+    """Reader UX 2026-08-02: fills and resolutions notify immediately, on
+    the card's asset bot, one compact line each."""
+    import importlib.util
+    from pathlib import Path as _P
+    spec = importlib.util.spec_from_file_location(
+        "db_notify", _P("scripts/daily_brief.py"))
+    db = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(db)
+
+    jp = tmp_path / "cards.jsonl"
+    card = _card()
+    journal.emit_event(card, "2026-07-28T06:30Z", jp)
+    events = [
+        {"event": "filled", "card_id": card.card_id, "ts": "2026-08-02T15:00:00Z"},
+        {"event": "resolved", "card_id": card.card_id, "status": "target_hit",
+         "r": 3.1667, "ts": "2026-08-02T18:00:00Z"},
+    ]
+    sends = []
+    env = {"TELEGRAM_BOT_TOKEN": "tok", "TELEGRAM_CHAT_ID": "42",
+           "OI_TG_TOKEN_BTC": "btc-tok", "OI_TG_CHAT_BTC": "99"}
+    db._notify_card_events(events, jp, env,
+                           lambda t, c, txt: sends.append((t, c, txt)))
+    assert len(sends) == 1                        # batched per asset
+    tok, chat, txt = sends[0]
+    assert (tok, chat) == ("btc-tok", "99")       # the BTC bot, not default
+    assert "📥 Card LONG 64,000 [swing] — entry filled." in txt
+    assert "✅ Card LONG 64,000 [swing] — TP hit · +3.17R." in txt
+    # A crashing sender never raises out.
+    db._notify_card_events(events, jp, env,
+                           lambda t, c, txt: (_ for _ in ()).throw(OSError()))

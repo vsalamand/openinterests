@@ -420,7 +420,73 @@ def _cards_note(cards_path, timeframe: "str | None" = None,
     return ""
 
 
-def _send_plan_chart(state, read, token, chat_id, send_photo, out_path) -> None:
+_EVENT_ICON = {"target_hit": "✅", "invalidated": "❌", "expired": "⌛",
+               "no_fill": "⚪"}
+
+
+def _notify_card_events(events, cards_path, env, telegram_send) -> None:
+    """One short Telegram line per card fill/resolution, on the card's asset
+    bot — the reader used to learn a card's fate only at the next brief
+    (reader UX, 2026-08-02). Deterministic, $0, never blocks the run."""
+    if not events:
+        return
+    try:
+        from openinterests.cards import journal as cards_journal
+        states = cards_journal.cards_state(cards_journal.load_events(cards_path))
+        by_asset: dict = {}
+        for ev in events:
+            st = states.get(ev.get("card_id"))
+            card = (st or {}).get("card") or {}
+            if not card:
+                continue
+            asset = card.get("asset", "BTC")
+            tf = {"swing": "swing", "intraday": "day"}.get(card.get("timeframe"), "?")
+            side = "LONG" if card.get("direction") == "long" else "SHORT"
+            entry = (card.get("entry_zone") or {}).get("min")
+            head = f"{side} {entry:,.10g} [{tf}]" if entry is not None else side
+            if ev.get("event") == "filled":
+                line = f"📥 Card {head} — entry filled."
+            elif ev.get("event") == "resolved":
+                icon = _EVENT_ICON.get(ev.get("status"), "•")
+                what = {"target_hit": "TP hit", "invalidated": "SL hit",
+                        "expired": "expired", "no_fill": "expired, no fill"}.get(
+                    ev.get("status"), ev.get("status", ""))
+                r = ev.get("r")
+                line = (f"{icon} Card {head} — {what}"
+                        + (f" · {r:+.2f}R" if r is not None else "") + ".")
+            else:
+                continue
+            by_asset.setdefault(asset, []).append(line)
+        for asset, lines in by_asset.items():
+            token, chat = _asset_creds(env, asset)
+            try:
+                telegram_send(token, chat, "\n".join(lines))
+            except Exception as e:  # noqa: BLE001
+                print(f"card notification send failed ({type(e).__name__})")
+    except Exception as e:  # noqa: BLE001 — notifications never block the run
+        print(f"card notifications failed ({type(e).__name__}); continuing")
+
+
+def _filled_cards(cards_path, asset: str, timeframe: str) -> list:
+    """Live FILLED cards of one asset+cohort, for the chart's IN lines."""
+    try:
+        from openinterests.cards import journal as cards_journal
+        states = cards_journal.cards_state(cards_journal.load_events(cards_path))
+        out = []
+        for st in states.values():
+            card = st.get("card") or {}
+            if (st.get("status") == "filled" and card.get("asset") == asset
+                    and card.get("timeframe") == timeframe):
+                out.append({"direction": card.get("direction"),
+                            "entry": (card.get("entry_zone") or {}).get("min"),
+                            "ts": st.get("filled_ts")})
+        return out
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _send_plan_chart(state, read, token, chat_id, send_photo, out_path,
+                     filled: "list | None" = None) -> None:
     """Render the plan as a TradingView-style PNG and attach it under the
     brief (reader ask 2026-08-02: 'un chart pour afficher le trade').
     Best-effort at every step — no browser, no sender, any error: the brief
@@ -430,7 +496,7 @@ def _send_plan_chart(state, read, token, chat_id, send_photo, out_path) -> None:
     try:
         from openinterests.renderers.plan_chart import (
             plan_chart_html, plan_caption, screenshot_html)
-        html = plan_chart_html(state, read)
+        html = plan_chart_html(state, read, filled=filled)
         if html is None:
             return
         png = Path(out_path).with_suffix(".png")
@@ -622,9 +688,12 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
     # Setup-card resolver (SPEC §5): once per run — the journal spans all
     # assets and resolution is deterministic over candle history.
     try:
-        n_ev = cards_resolver.run_resolver(cards_path, poster=poster, now_ts=now_ts)
+        new_events: list = []
+        n_ev = cards_resolver.run_resolver(cards_path, poster=poster,
+                                           now_ts=now_ts, events_out=new_events)
         if n_ev:
             print(f"cards: {n_ev} resolution event(s)")
+            _notify_card_events(new_events, cards_path, env, telegram_send)
     except Exception as e:  # noqa: BLE001
         print(f"card resolver failed ({type(e).__name__}); continuing")
 
@@ -822,7 +891,8 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
                 sent_ok = True
                 _record_message(res, cached_read.meta.timestamp, ts, messages_path)
                 _send_plan_chart(state, cached_read, token, chat_id,
-                                 send_photo, out_path)
+                                 send_photo, out_path,
+                                 filled=_filled_cards(cards_path, asset, card_tf))
             except Exception as e:  # noqa: BLE001
                 print(f"telegram send failed ({type(e).__name__}); brief saved")
             append_metrics({
@@ -963,7 +1033,8 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
         res = telegram_send(token, chat_id, brief_to_telegram(brief_md) + map_note + FOOTER)
         sent_ok = True
         _record_message(res, run_id, ts, messages_path)
-        _send_plan_chart(state, read, token, chat_id, send_photo, out_path)
+        _send_plan_chart(state, read, token, chat_id, send_photo, out_path,
+                         filled=_filled_cards(cards_path, asset, card_tf))
     except Exception as e:  # noqa: BLE001
         print(f"telegram send failed ({type(e).__name__}); brief saved, metrics logged")
 
