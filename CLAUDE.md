@@ -62,6 +62,23 @@ runs unattended on an EU VPS; this repo is the whole system.
   of calibration — swing verdict needs ~6 months; do not freeze the read yet.
 - **Trade execution will be a separate app/process.** `data/cards.jsonl` is
   the one-way interface; an executor may import `cards/schema.py` only.
+- **Scope freeze until the first cohort verdict** (2026-08-02, Vincent): no
+  new data axes, no new products for ~3-4 weeks — only bugs, editorial
+  SUBTRACTION, and reader-requested UX. Explicitly refused for now: SOL/3rd
+  asset, real or paper-live execution, 1h/scalping product.
+- **Editorial direction: "une histoire, une décision"** (2026-08-02,
+  Vincent "100% d'accord, y compris pour le swing"): both products move to
+  the short narrative format (opening tension line, one level that matters,
+  flat→position condition, Action verdict; tables to the appendix). All
+  panel reviewers converged on this.
+- **Panel vendors** (2026-08-02): ChatGPT cut (valid key, no API credits —
+  re-enable with OI_PANEL_CHATGPT=1 once funded); Gemini recommended as 3rd
+  voice (GEMINI_API_KEY via envsync, free tier, OpenAI-compatible endpoint).
+- **Budget cap ~50$/month** (2026-08-02): surface real costs per product in
+  the weekly report, auto-throttle panels beyond the cap (to implement).
+- Telegram messages carry a "Live cards" status block (one line per open
+  card of the asset: side, entry, waiting/filled + distance, target, stop,
+  expiry) — reader ask 2026-08-02 ("difficile de suivre les cards").
 - Deterministic beats generated: anything computable from state (ladder, R/R
   line, check-ins, cards, weekly report) is rendered in code, never by the LLM.
 

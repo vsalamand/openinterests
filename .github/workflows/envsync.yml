@@ -9,6 +9,7 @@ name: envsync
 #   OI_TG_CHAT_ETH   — optionnel : absent, reprend TELEGRAM_CHAT_ID du VPS
 #   OPENAI_API_KEY   — optionnel : active le reviewer ChatGPT du panel
 #   XAI_API_KEY      — optionnel : active le reviewer Grok du panel
+#   GEMINI_API_KEY   — optionnel : active le reviewer Gemini du panel
 # Déclenché par push touchant deploy/.envsync (canal Claude Code).
 on:
   workflow_dispatch: {}
@@ -29,8 +30,9 @@ jobs:
           CHAT_ETH: ${{ secrets.OI_TG_CHAT_ETH }}
           OPENAI_KEY: ${{ secrets.OPENAI_API_KEY }}
           XAI_KEY: ${{ secrets.XAI_API_KEY }}
+          GEMINI_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
-          if [ -z "$TOKEN_ETH" ] && [ -z "$OPENAI_KEY" ] && [ -z "$XAI_KEY" ]; then
+          if [ -z "$TOKEN_ETH" ] && [ -z "$OPENAI_KEY" ] && [ -z "$XAI_KEY" ] && [ -z "$GEMINI_KEY" ]; then
             echo "no syncable secret set yet — nothing to do."
             exit 0
           fi
@@ -46,4 +48,5 @@ jobs:
              [ -n '$TOKEN_ETH' ] && [ -n \"\$CHAT\" ] && upsert OI_TG_CHAT_ETH \"\$CHAT\"; \
              [ -n '$OPENAI_KEY' ] && upsert OPENAI_API_KEY '$OPENAI_KEY'; \
              [ -n '$XAI_KEY' ] && upsert XAI_API_KEY '$XAI_KEY'; \
-             echo 'env sync done:' \$(grep -c '^OI_TG_\\|^OPENAI_API_KEY\\|^XAI_API_KEY' .env) 'synced var(s) present (values not shown)'"
+             [ -n '$GEMINI_KEY' ] && upsert GEMINI_API_KEY '$GEMINI_KEY'; \
+             echo 'env sync done:' \$(grep -c '^OI_TG_\\|^OPENAI_API_KEY\\|^XAI_API_KEY\\|^GEMINI_API_KEY' .env) 'synced var(s) present (values not shown)'"

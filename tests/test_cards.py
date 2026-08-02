@@ -467,3 +467,28 @@ def test_dedupe_is_per_timeframe(tmp_path):
     # Same plan, same timeframe -> still deduped.
     n3, e3 = E.emit_cards(_read("swing-2x-week"), "md", "m", p, "2026-08-01T13:00:20Z")
     assert n3 == 0 and any("identical open card" in x for x in e3)
+
+
+def test_live_card_status_lines_ride_the_telegram_note(tmp_path):
+    """Vincent 2026-08-02: following the open cards was hard — each Telegram
+    message now carries one status line per live card of the asset."""
+    import importlib.util
+    from pathlib import Path as _P
+    spec = importlib.util.spec_from_file_location(
+        "db_live_cards", _P("scripts/daily_brief.py"))
+    db = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(db)
+    from openinterests.cards import journal
+
+    jp = tmp_path / "cards.jsonl"
+    a = _card()  # long 64,000 -> 65,900, inv 63,400 (helper defaults)
+    journal.emit_event(a, "2026-08-02T13:00Z", jp)
+    note = db._cards_note(jp, timeframe="swing", spot=63500.0, asset="BTC",
+                          include_live=True)
+    assert "Live cards:" in note
+    assert "LONG 64,000" in note
+    assert "waiting (+0.8% to entry)" in note
+    assert "target 65,900" in note and "stop 63,400" in note
+    # The renderer-facing variant (include_live=False) stays single-line.
+    md_note = db._cards_note(jp, timeframe="swing")
+    assert "Live cards:" not in md_note
