@@ -24,4 +24,4 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519
           ssh -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=20 -i ~/.ssh/id_ed25519 \
             "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
-            'cd ~/openinterests && git fetch --quiet origin claude/conversation-continuation-2b575u && git checkout --quiet FETCH_HEAD -- scripts/dev/ask_grok.py && set -a && . ./.env && set +a && PYTHONPATH=src ./.venv/bin/python scripts/dev/ask_grok.py 2>&1'
+            'cd ~/openinterests && git fetch --quiet origin main && git checkout --quiet origin/main -- analysis/panel.py src/openinterests/data/http.py && set -a && . ./.env && set +a && PYTHONPATH=src ./.venv/bin/python analysis/panel.py 2>&1'
