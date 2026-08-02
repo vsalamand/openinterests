@@ -24,4 +24,23 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519
           ssh -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=20 -i ~/.ssh/id_ed25519 \
             "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
-            'cd ~/openinterests && git fetch --quiet origin main && git checkout --quiet origin/main -- analysis/panel.py src/openinterests/data/http.py && set -a && . ./.env && set +a && PYTHONPATH=src ./.venv/bin/python analysis/panel.py 2>&1'
+            'cd ~/openinterests && set -a && . ./.env && set +a && PYTHONPATH=src ./.venv/bin/python -c "
+import os
+from openinterests.data.http import post_json
+q = (\"Contexte produit : un brief crypto BTC intraday (Day Trade Brief) publie a 13:00 UTC un plan \"
+     \"conditionnel : no-trade zone, trigger long et trigger short evalues sur les CLOTURES de bougie 4h \"
+     \"(16:00, 20:00, 00:00 UTC), TP/SL/R:R fixes, cards de suivi automatiques qui mesurent le plan \"
+     \"meme si personne ne trade. Le lecteur est un trader particulier francais, mobile-first, qui a \"
+     \"deja recu le plan a 13:00 avec un chart. QUESTION : faut-il lui envoyer une ALERTE Telegram \"
+     \"quand une cloture 4h casse un trigger et active le plan (ex: alerte 20:04 UTC : 4h close sous \"
+     \"62,877, plan short actif, TP 62,229, SL 63,100) ? Reponds en te placant comme un day trader \"
+     \"experimente : 1) le use case reel (que fait le trader entre 13:00 et la cassure ?) ; 2) cette \"
+     \"alerte est-elle ESSENTIELLE, utile ou du bruit pour l UX ? sois tranchant ; 3) le format/timing \"
+     \"ideal de l alerte ; 4) les pieges (faux sentiment d urgence, sur-notification, FOMO). \"
+     \"350 mots max, en francais, direct.\")
+body = {\"model\": os.environ.get(\"OI_XAI_MODEL\", \"grok-4\"),
+        \"messages\": [{\"role\": \"user\", \"content\": q}], \"max_tokens\": 2000}
+resp = post_json(\"https://api.x.ai/v1/chat/completions\", body,
+                 headers={\"Authorization\": \"Bearer \" + os.environ[\"XAI_API_KEY\"]}, timeout=120)
+print(resp[\"choices\"][0][\"message\"][\"content\"])
+" 2>&1'
