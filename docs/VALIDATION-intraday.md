@@ -1,4 +1,4 @@
-# VALIDATION — intraday (Tactical Brief) cohort
+# VALIDATION — intraday (Day Trade Brief) cohort
 
 **Pre-registered 2026-08-02, before the first intraday card was emitted.**
 This file is the protocol of record for judging the intraday product. It is
@@ -10,7 +10,7 @@ swing cohort keeps its own (deferred) protocol; this one is separate.
 ## Cohort under test
 
 - Key: (lexicon v0.6, claude-opus-4-8, timeframe "intraday", asset "BTC").
-- Instrument: setup cards emitted by the 13:00 UTC Tactical Brief —
+- Instrument: setup cards emitted by the 13:00 UTC Day Trade Brief —
   touch-fill, 12h expiry, 5m resolution, immutable and hashed at emission.
 - Friction constant: **0.20R per filled trade** (hypotheses documented in
   `analysis/cost_per_trade.py`). Fixed for the whole round — not revisable
@@ -28,8 +28,9 @@ context, not the decision metric.
 
 ## Decision rule — evaluated ONCE at N = 40 filled cards
 
-At current cadence (1 brief/day, 7/7, 0–2 cards/day) N=40 is expected in
-roughly 4–8 weeks.
+At current cadence (1 brief/day on weekdays — 7/7 for the first two days,
+weekdays-only from 2026-08-03, reader decision — 0–2 cards/day) N=40 is
+expected in roughly 5–10 weeks.
 
 - **Net expectancy ≤ 0** → H0 stands. The selection layer has no intraday
   edge in its current form. Outcome: iterate the selection layer (grades,

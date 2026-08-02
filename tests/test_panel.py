@@ -128,7 +128,7 @@ def test_products_scope_and_tactical_context(tmp_path, capsys):
     tact_prompts = [p for p, b in seen if b.startswith("# Tactical")]
     assert swing_prompts and tact_prompts
     assert all("SWING" in p for p in swing_prompts)
-    assert all("TACTIQUE INTRADAY" in p and "bougie 4h" in p for p in tact_prompts)
+    assert all("DAY TRADE" in p and "bougie 4h" in p for p in tact_prompts)
     assert "# BTC · swing" in out and "# BTC · tactical" in out
     # Separate delta chains persisted (under the run date).
     from datetime import datetime, timezone as _tz

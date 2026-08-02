@@ -17,14 +17,22 @@ if ! flock -n 9; then
   exit 0
 fi
 
-# Self-install the VPS crontab entry (idempotent). GitHub's schedule fired
-# 1h39 late on day one — a pre-New York brief that lands after the 13:30
-# UTC open misses its window. The VPS cron (like the 06:30 swing run) is
-# punctual; the GitHub schedule stays as a $0 fallback (skip-if-published).
-CRON_LINE="0 13 * * * \$HOME/openinterests/deploy/run-intraday.sh --skip-if-published >> \$HOME/openinterests/data/cron.log 2>&1"
-if ! crontab -l 2>/dev/null | grep -q "run-intraday.sh"; then
-  ( crontab -l 2>/dev/null; echo "$CRON_LINE" ) | crontab - \
-    && echo "vps crontab entry installed: intraday 13:00 UTC"
+# Weekdays only (Vincent 2026-08-02): weekend tape is thin and the reader
+# does not day-trade it. Hard guard so stale crons and fallbacks obey too.
+if [ "$(date -u +%u)" -gt 5 ]; then
+  echo "weekend — day trade brief paused"
+  exit 0
+fi
+
+# Self-install/refresh the VPS crontab entry (idempotent). GitHub's
+# schedule fired 1h39 late on day one — a pre-New York brief that lands
+# after the 13:30 UTC open misses its window. The VPS cron (like the 06:30
+# swing run) is punctual; the GitHub schedule stays as a $0 fallback
+# (skip-if-published). Any older run-intraday line is replaced.
+CRON_LINE="0 13 * * 1-5 \$HOME/openinterests/deploy/run-intraday.sh --skip-if-published >> \$HOME/openinterests/data/cron.log 2>&1"
+if ! crontab -l 2>/dev/null | grep -qF "$CRON_LINE"; then
+  ( crontab -l 2>/dev/null | grep -v "run-intraday.sh"; echo "$CRON_LINE" ) | crontab - \
+    && echo "vps crontab entry updated: intraday 13:00 UTC weekdays"
 fi
 
 # --skip-if-published (cron fires pass it): a delayed schedule must not

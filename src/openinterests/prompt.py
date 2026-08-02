@@ -291,8 +291,8 @@ SWING_OVERRIDE = (
 
 INTRADAY_OVERRIDE = (
     "=== INTRADAY MODE — THIS OVERRIDES THE RECIPE AND THE GOLD-STANDARD EXAMPLE ABOVE ===\n"
-    "You are producing the TACTICAL BRIEF: a session execution read published at 13:00 UTC, "
-    "just before the United States cash open, for a trader acting within the next ~12 hours. "
+    "You are producing the DAY TRADE BRIEF: a session execution read published at 13:00 UTC "
+    "on weekdays, just before the United States cash open, for a trader acting within the next ~12 hours. "
     "These rules take precedence over anything above:\n"
     "1. TIMEFRAME: every trigger, invalidation and guardrail is evaluated on the 4-HOUR "
     "candle close — write 'a 4-hour candle close above/below X'. validity.horizon covers "

@@ -69,8 +69,8 @@ CONTEXT = (
 
 CONTEXT_TACTICAL = (
     "CONTEXTE PRODUIT (contraintes actées, ne les remets pas en cause) : brief "
-    "TACTIQUE INTRADAY (horizon ~12h, publié 13:00 UTC avant l'ouverture de "
-    "New York), triggers évalués sur la clôture de bougie 4h (une mèche ne "
+    "DAY TRADE (intraday, horizon ~12h, publié 13:00 UTC avant l'ouverture de "
+    "New York, jours de semaine), triggers évalués sur la clôture de bougie 4h (une mèche ne "
     "compte pas), structure de session légitime comme niveau de plan (plus "
     "haut/bas de la veille, murs d'ordres, value area de session), friction "
     "~0.2R par trade intraday assumée dans le texte, R:R minimum 2:1 sinon "

@@ -725,7 +725,7 @@ def test_intraday_profile_routes_to_tactical_artifacts(tmp_path):
     assert md_path.exists()
     assert (briefs / "2026-07-22-BTC-tactical.state.json").exists()
     assert not (briefs / "2026-07-22-BTC.md").exists()  # swing namespace untouched
-    assert md_path.read_text(encoding="utf-8").startswith("# Tactical Brief · BTC")
+    assert md_path.read_text(encoding="utf-8").startswith("# Day Trade Brief · BTC")
     assert len(sends) == 1  # full brief sent, no check-in short-circuit
 
     rows = [json.loads(ln) for ln in
