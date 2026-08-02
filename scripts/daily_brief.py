@@ -570,6 +570,16 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
                        token=a_token, chat_id=a_chat, date=date, ts=ts)
         except Exception as e:  # noqa: BLE001 — one asset never blocks the next
             print(f"{asset}: asset run failed ({type(e).__name__}); continuing")
+            # Project review 2026-08-02: gate and generation-API failures
+            # already alert; a crash anywhere else was the one path where
+            # the reader silently received nothing. Never raises.
+            try:
+                telegram_send(a_token, a_chat,
+                              f"⚠️ OpenInterests {asset} — run crashed "
+                              f"({type(e).__name__}). No brief or check-in "
+                              "this run; next scheduled run will retry.")
+            except Exception:  # noqa: BLE001
+                pass
 
     _maybe_send_weekly(token, chat_id, telegram_send, now_ts,
                        metrics_path=metrics_path, ratings_path=ratings_path,

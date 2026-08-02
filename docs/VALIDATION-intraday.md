@@ -1,0 +1,65 @@
+# VALIDATION — intraday (Tactical Brief) cohort
+
+**Pre-registered 2026-08-02, before the first intraday card was emitted.**
+This file is the protocol of record for judging the intraday product. It is
+written BEFORE the data exists, precisely because the mechanical backtests
+(V1–V5) taught us what post-hoc thresholds are worth: V2's in-sample "edge"
+died out-of-sample, and the false-discovery count compounds silently. The
+swing cohort keeps its own (deferred) protocol; this one is separate.
+
+## Cohort under test
+
+- Key: (lexicon v0.6, claude-opus-4-8, timeframe "intraday", asset "BTC").
+- Instrument: setup cards emitted by the 13:00 UTC Tactical Brief —
+  touch-fill, 12h expiry, 5m resolution, immutable and hashed at emission.
+- Friction constant: **0.20R per filled trade** (hypotheses documented in
+  `analysis/cost_per_trade.py`). Fixed for the whole round — not revisable
+  after data.
+
+## Hypotheses
+
+- **H0**: net expectancy per filled card ≤ 0 at 0.20R friction.
+- **H1**: net expectancy per filled card > 0 at 0.20R friction.
+
+Primary metric: mean realized R per **filled** card (no_fill excluded),
+minus 0.20R, under the `touch` policy (the card's own semantics). The paper
+executor's other policies (retest0/retest38/morning) are descriptive
+context, not the decision metric.
+
+## Decision rule — evaluated ONCE at N = 40 filled cards
+
+At current cadence (1 brief/day, 7/7, 0–2 cards/day) N=40 is expected in
+roughly 4–8 weeks.
+
+- **Net expectancy ≤ 0** → H0 stands. The selection layer has no intraday
+  edge in its current form. Outcome: iterate the selection layer (grades,
+  context features) and open a NEW pre-registered round — or kill the
+  product. No silent continuation.
+- **Net > 0, bootstrap 90% CI on the mean includes 0** → inconclusive.
+  Continue, re-evaluate once at N = 80. One extension only.
+- **Net > 0, CI lower bound > 0** → H1. Promote: ETH tactical cohort
+  (generalization test), and session expansion IF the fill-session slices
+  show fills clustering outside the covered window.
+
+Interim looks before N=40 are DESCRIPTIVE ONLY (weekly report, cohort
+slices). No parameter, threshold or emission-logic change may be justified
+by an interim look.
+
+## Secondary observables (non-decisional)
+
+Grade ordering (does A ≥ B ≥ C order outcomes?), fill-session slices
+(asia/london/ny/late, weekend/us_holiday), MFE/MAE medians, declared vs
+effective grade gap, alternative executor policies. These inform the NEXT
+round's selection hypotheses; they never rescue this round.
+
+## Contamination clauses
+
+- A lexicon or generation-model bump opens a new cohort → the count
+  restarts. The lexicon stays frozen during the round.
+- Any change to card emission or selection logic (grades rubric, R:R
+  minimum, dedupe, expiry, resolution) mid-round marks the round
+  contaminated → the count restarts from the change.
+- Renderer/copywriting changes do NOT contaminate (cards are derived from
+  the read's structured endpoints, not from prose).
+- If this file is edited after data exists, the diff itself is the record
+  of protocol deviation — git history is the audit trail.

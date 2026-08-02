@@ -743,3 +743,34 @@ def test_intraday_brief_invisible_to_swing_tooling(tmp_path):
     (briefs / "2026-07-21-BTC-tactical.read.json").write_text(
         json.dumps(GOLDEN), encoding="utf-8")
     assert latest_prior_read(briefs, "2026-07-22", asset="BTC") is None
+
+
+def test_asset_crash_alerts_the_reader(tmp_path):
+    """Project review 2026-08-02: a crash outside the gate/API paths used to
+    fail silently — the reader had to wonder why nothing arrived."""
+    db = _load_daily_brief()
+    client = _FakeClient([])
+    sends = []
+    kw = _run_kwargs(tmp_path, client, sends, [])
+    kw["env"] = _env(OI_STATE_PATH=str(tmp_path / "missing-state.json"))
+    rc = db.run(**kw)
+    assert rc == 0                       # the run itself survives
+    assert any("run crashed" in text and "BTC" in text
+               for _, _, text in sends)
+
+
+def test_asset_crash_alert_failure_never_raises(tmp_path):
+    db = _load_daily_brief()
+    client = _FakeClient([])
+
+    calls = {"n": 0}
+
+    def broken_send(token, chat_id, text):
+        calls["n"] += 1
+        raise RuntimeError("telegram down")
+
+    kw = _run_kwargs(tmp_path, client, [], [])
+    kw["telegram_send"] = broken_send
+    kw["env"] = _env(OI_STATE_PATH=str(tmp_path / "missing-state.json"))
+    assert db.run(**kw) == 0
+    assert calls["n"] >= 1               # it tried; failure stayed contained
