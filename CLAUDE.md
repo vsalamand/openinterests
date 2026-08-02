@@ -79,6 +79,18 @@ runs unattended on an EU VPS; this repo is the whole system.
 - Telegram messages carry a "Live cards" status block (one line per open
   card of the asset: side, entry, waiting/filled + distance, target, stop,
   expiry) — reader ask 2026-08-02 ("difficile de suivre les cards").
+- **THE AGENT IS THE LEARNER, not the reader** (2026-08-02, Vincent: "je
+  ne cherche pas à devenir meilleur trader, je cherche à construire un
+  meilleur agent de trade — c'est lui qui doit apprendre, optimiser et
+  améliorer son edge"): UX serves the BUILDER (transparency, judgment,
+  falsification), never trader-training. The pre-verdict reader question
+  was removed same day it shipped. The agent's learning loop: cards =
+  its commit-then-check; context instrumentation (setup_type, regime,
+  grades, funding pctile…) = its memory; learning lands BETWEEN
+  pre-registered rounds (round verdict → selection-layer v2 → new round),
+  never mid-round (adaptive drift would contaminate the measurement).
+  Continuous improvement is allowed only for data quality/integrity
+  (panel loop) and form — the EDGE updates at round boundaries.
 - **LEARNING PHASE, both products** (2026-08-02, Vincent: "pour l'instant
   c'est de l'apprentissage, y compris pour le swing"): the reader does NOT
   execute yet — UX serves learning + judging the system. 4h-activation

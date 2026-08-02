@@ -68,8 +68,7 @@ SWING_DAYS = (0, 3)  # Monday, Thursday
 #: test for free). Override with OI_ASSETS="BTC" etc.
 DEFAULT_ASSETS = "BTC,ETH"
 
-FOOTER = ("\n\n—\nYour read before the verdict: which branch do you favor, and why?\n"
-          "Rate 1-5 [note] · reply to a brief or prefix BTC/ETH")
+FOOTER = "\n\n—\nRate 1-5 [note] · reply to a brief or prefix BTC/ETH"
 
 
 def _load_offset(path=OFFSET_PATH) -> "int | None":
