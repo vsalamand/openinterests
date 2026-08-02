@@ -4,6 +4,7 @@ import json
 import re
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 API = "https://api.telegram.org"
 _MAX = 4000  # Telegram caps a message at 4096 chars; stay under with headroom.
@@ -129,6 +130,40 @@ def send_message(token: str, chat_id, text: str, *, poster=_post) -> dict:
             # HTML rejected — fall back to plain text (no parse_mode).
             result = poster(url, {**base, "text": _strip_html(chunk)})
     return result
+
+
+def send_photo(token: str, chat_id, png_path, caption: str = "",
+               *, opener=None) -> dict:
+    """sendPhoto via multipart/form-data (the plan chart, reader ask
+    2026-08-02). Raises TelegramError WITHOUT the token on failure."""
+    import urllib.request as _rq
+    import uuid
+    data = Path(png_path).read_bytes()
+    boundary = uuid.uuid4().hex
+    parts = []
+    for name, value in (("chat_id", str(chat_id)), ("caption", caption[:1000])):
+        parts.append(f"--{boundary}\r\nContent-Disposition: form-data; "
+                     f"name=\"{name}\"\r\n\r\n{value}\r\n".encode())
+    parts.append(f"--{boundary}\r\nContent-Disposition: form-data; "
+                 f"name=\"photo\"; filename=\"plan.png\"\r\n"
+                 f"Content-Type: image/png\r\n\r\n".encode())
+    body = b"".join(parts) + data + f"\r\n--{boundary}--\r\n".encode()
+    req = _rq.Request(
+        f"{API}/bot{token}/sendPhoto", data=body,
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        method="POST")
+    open_fn = opener or _rq.urlopen
+    try:
+        with open_fn(req, timeout=60) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        try:
+            desc = json.loads(e.read().decode("utf-8", "ignore")).get("description", "")
+        except Exception:
+            desc = ""
+        raise TelegramError(f"telegram sendPhoto {e.code}: {desc}") from None
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        raise TelegramError(f"telegram sendPhoto failed: {type(e).__name__}") from None
 
 
 def get_updates(token: str, offset=None, *, getter=_get) -> list:

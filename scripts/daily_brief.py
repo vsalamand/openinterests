@@ -420,6 +420,29 @@ def _cards_note(cards_path, timeframe: "str | None" = None,
     return ""
 
 
+def _send_plan_chart(state, read, token, chat_id, send_photo, out_path) -> None:
+    """Render the plan as a TradingView-style PNG and attach it under the
+    brief (reader ask 2026-08-02: 'un chart pour afficher le trade').
+    Best-effort at every step — no browser, no sender, any error: the brief
+    already shipped, the chart never blocks."""
+    if send_photo is None:
+        return
+    try:
+        from openinterests.renderers.plan_chart import (
+            plan_chart_html, plan_caption, screenshot_html)
+        html = plan_chart_html(state, read)
+        if html is None:
+            return
+        png = Path(out_path).with_suffix(".png")
+        if not screenshot_html(html, png):
+            print("plan chart skipped (no headless browser on this host)")
+            return
+        send_photo(token, chat_id, png, caption=plan_caption(read))
+        print("plan chart sent")
+    except Exception as e:  # noqa: BLE001
+        print(f"plan chart failed ({type(e).__name__}); continuing")
+
+
 def _append_market_history(state: dict, date: str, ts: str, history_path,
                            asset: str = "BTC") -> None:
     """One deterministic market-fingerprint line per day, from the assembled
@@ -540,7 +563,8 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
         sleeper=None, metrics_path=METRICS_PATH, offset_path=OFFSET_PATH,
         ratings_path=RATINGS_PATH, briefs_dir=BRIEFS,
         outcomes_path=OUTCOMES_PATH, cards_path=CARDS_PATH,
-        history_path=HISTORY_PATH, messages_path=MESSAGES_PATH) -> int:
+        history_path=HISTORY_PATH, messages_path=MESSAGES_PATH,
+        send_photo=None) -> int:
     """Execute one daily run. Returns a process exit code."""
     missing = [k for k in ("ANTHROPIC_API_KEY", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID")
                if not env.get(k)]
@@ -613,7 +637,8 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
                        briefs_dir=briefs_dir, outcomes_path=outcomes_path,
                        cards_path=cards_path, history_path=history_path,
                        messages_path=messages_path,
-                       token=a_token, chat_id=a_chat, date=date, ts=ts)
+                       token=a_token, chat_id=a_chat, date=date, ts=ts,
+                       send_photo=send_photo)
         except Exception as e:  # noqa: BLE001 — one asset never blocks the next
             print(f"{asset}: asset run failed ({type(e).__name__}); continuing")
             # Project review 2026-08-02: gate and generation-API failures
@@ -636,7 +661,8 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
 
 def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env,
                sleeper, metrics_path, briefs_dir, outcomes_path, cards_path,
-               history_path, messages_path, token, chat_id, date, ts) -> None:
+               history_path, messages_path, token, chat_id, date, ts,
+               send_photo=None) -> None:
     """One asset's full flow: state -> (check-in | cached | generate) -> send.
 
     Extracted 2026-07-30 for the ETH cohort: the pipeline is asset-agnostic,
@@ -795,6 +821,8 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
                 res = telegram_send(token, chat_id, brief_to_telegram(brief_md) + map_note + FOOTER)
                 sent_ok = True
                 _record_message(res, cached_read.meta.timestamp, ts, messages_path)
+                _send_plan_chart(state, cached_read, token, chat_id,
+                                 send_photo, out_path)
             except Exception as e:  # noqa: BLE001
                 print(f"telegram send failed ({type(e).__name__}); brief saved")
             append_metrics({
@@ -935,6 +963,7 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
         res = telegram_send(token, chat_id, brief_to_telegram(brief_md) + map_note + FOOTER)
         sent_ok = True
         _record_message(res, run_id, ts, messages_path)
+        _send_plan_chart(state, read, token, chat_id, send_photo, out_path)
     except Exception as e:  # noqa: BLE001
         print(f"telegram send failed ({type(e).__name__}); brief saved, metrics logged")
 
@@ -966,6 +995,7 @@ def main(argv=None) -> int:
         getter=_default_getter, poster=_default_poster, client=client,
         telegram_send=telegram.send_message, telegram_get=telegram.get_updates,
         now_ts=int(time.time()), env=env, sleeper=time.sleep,
+        send_photo=telegram.send_photo,
     )
 
 
