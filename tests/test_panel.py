@@ -88,8 +88,11 @@ def test_delta_mode_and_panel_files_never_reviewed(tmp_path, capsys):
     assert seen["brief"].startswith("# Brief v2")
     assert "OLD PANEL FINDINGS" in seen["brief"]
     assert "delta vs 2026-07-31-panel-BTC.md" in out
-    # Today's result persisted for the NEXT round's delta.
-    assert (tmp_path / "2026-08-01-panel-BTC.md").read_text(
+    # Today's result persisted for the NEXT round's delta (dated TODAY —
+    # the panel writes under the run date, not the brief's date).
+    from datetime import datetime, timezone as _tz
+    today = datetime.now(_tz.utc).strftime("%Y-%m-%d")
+    assert (tmp_path / f"{today}-panel-BTC.md").read_text(
         encoding="utf-8").strip().endswith("better")
 
 
@@ -106,3 +109,66 @@ def test_vendors_flag_filters_and_never_persists(tmp_path, capsys):
     assert "grok ok" in out and "claude ok" not in out
     # Diagnostic runs must not overwrite the day's panel file.
     assert not list(tmp_path.glob("*-panel-*"))
+
+
+def test_products_scope_and_tactical_context(tmp_path, capsys):
+    (tmp_path / "2026-08-02-BTC.md").write_text("# Swing Brief", encoding="utf-8")
+    (tmp_path / "2026-08-02-BTC-tactical.md").write_text("# Tactical Brief",
+                                                         encoding="utf-8")
+    seen = []
+
+    def fake_reviewers(env):
+        return [("claude", lambda p, b: seen.append((p, b)) or "ok")]
+
+    panel.main(["--assets", "BTC"], env={"ANTHROPIC_API_KEY": "x"},
+               briefs_dir=tmp_path, reviewers_fn=fake_reviewers)
+    out = capsys.readouterr().out
+    # Both products reviewed, each against its own context.
+    swing_prompts = [p for p, b in seen if b.startswith("# Swing")]
+    tact_prompts = [p for p, b in seen if b.startswith("# Tactical")]
+    assert swing_prompts and tact_prompts
+    assert all("SWING" in p for p in swing_prompts)
+    assert all("TACTIQUE INTRADAY" in p and "bougie 4h" in p for p in tact_prompts)
+    assert "# BTC · swing" in out and "# BTC · tactical" in out
+    # Separate delta chains persisted (under the run date).
+    from datetime import datetime, timezone as _tz
+    today = datetime.now(_tz.utc).strftime("%Y-%m-%d")
+    assert (tmp_path / f"{today}-panel-BTC.md").exists()
+    assert (tmp_path / f"{today}-panel-BTC-tactical.md").exists()
+
+
+def test_products_flag_scopes_the_run(tmp_path, capsys):
+    (tmp_path / "2026-08-02-BTC.md").write_text("# Swing Brief", encoding="utf-8")
+    (tmp_path / "2026-08-02-BTC-tactical.md").write_text("# Tactical Brief",
+                                                         encoding="utf-8")
+    seen = []
+
+    def fake_reviewers(env):
+        return [("claude", lambda p, b: seen.append(b) or "ok")]
+
+    panel.main(["--assets", "BTC", "--products", "tactical"], env={},
+               briefs_dir=tmp_path, reviewers_fn=fake_reviewers)
+    assert seen and all(b.startswith("# Tactical") for b in seen)
+    # Only the tactical delta file is written by a tactical-scoped run.
+    from datetime import datetime, timezone as _tz
+    today = datetime.now(_tz.utc).strftime("%Y-%m-%d")
+    assert not (tmp_path / f"{today}-panel-BTC.md").exists()
+    assert (tmp_path / f"{today}-panel-BTC-tactical.md").exists()
+
+
+def test_tactical_delta_never_reads_swing_panels(tmp_path):
+    (tmp_path / "2026-08-02-BTC-tactical.md").write_text("# Tactical v2",
+                                                         encoding="utf-8")
+    (tmp_path / "2026-08-01-panel-BTC.md").write_text("SWING FINDINGS",
+                                                      encoding="utf-8")
+    (tmp_path / "2026-08-01-panel-BTC-tactical.md").write_text("TACTICAL FINDINGS",
+                                                               encoding="utf-8")
+    seen = {}
+
+    def fake_reviewers(env):
+        return [("claude", lambda p, b: (seen.setdefault("brief", b), "ok")[1])]
+
+    panel.main(["--assets", "BTC", "--products", "tactical"], env={},
+               briefs_dir=tmp_path, reviewers_fn=fake_reviewers)
+    assert "TACTICAL FINDINGS" in seen["brief"]
+    assert "SWING FINDINGS" not in seen["brief"]
