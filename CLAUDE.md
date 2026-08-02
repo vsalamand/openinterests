@@ -31,9 +31,15 @@ runs unattended on an EU VPS; this repo is the whole system.
   weekly/30d value edges, gamma flip, AVWAP) — hashed cards must resolve
   against the plan of record, not levels that drift run-to-run. Live data
   (spot, OI, funding, IV) stays fresh; derived distances are recomputed.
-- **Intraday product v1: Tactical Brief** (2026-08-01, Vincent — "je préfère
-  lancer l'intraday le plus rapidement"): BTC-only session brief at 13:00 UTC
-  (pre-New York), on the SAME BTC bot as the swing brief (one bot per ASSET,
+- **Intraday product v1: Day Trade Brief** (2026-08-01, Vincent — "je préfère
+  lancer l'intraday le plus rapidement"; renamed from "Tactical" 2026-08-02:
+  "tactical ne veut rien dire pour un trader" — the -tactical artifact suffix
+  stays as internal identifier): BTC-only session brief at 13:00 UTC
+  (pre-New York), WEEKDAYS ONLY (2026-08-02, Vincent — weekend tape is thin;
+  hard weekend guard in the runner + crons 1-5; primary fire = VPS crontab,
+  self-installed/refreshed by run-intraday.sh — GitHub schedule fired 1h39
+  late on day one and is now a $0 fallback behind flock + skip-if-published),
+  on the SAME BTC bot as the swing brief (one bot per ASSET,
   both horizons — Vincent's UX call; reply-based rating attribution
   disambiguates). OI_PROFILE=intraday → INTRADAY_OVERRIDE prompt (4h-candle-
   close triggers, session furniture legitimate, ~12h horizon, 0.2R friction

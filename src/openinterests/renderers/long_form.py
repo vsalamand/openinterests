@@ -260,7 +260,10 @@ def render_long_form(read: Read, state: dict | None = None,
     if profile == "swing":
         title = "Swing Brief"
     elif "intraday" in (m.cadence or ""):
-        title = "Tactical Brief"
+        # "Day Trade" is the reader-facing name (Vincent 2026-08-02:
+        # "tactical ne veut rien dire pour un trader"); the -tactical
+        # artifact suffix stays as the internal identifier.
+        title = "Day Trade Brief"
     else:
         title = "Edge Brief"
     # The swing/session bias already carries its own label.

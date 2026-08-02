@@ -1,14 +1,15 @@
 name: intraday
-# Tactical Brief (produit intraday v1, 2026-08-01) : brief de session BTC
-# publié ~13:00 UTC avant l'ouverture de New York, sur le bot BTC existant
-# (un bot par asset, les deux horizons dedans — décision lecteur).
+# Day Trade Brief (produit intraday v1, 2026-08-01) : brief de session BTC
+# publié 13:00 UTC avant l'ouverture de New York, jours de semaine seulement
+# (décision lecteur 2026-08-02), sur le bot BTC existant (un bot par asset,
+# les deux horizons dedans — décision lecteur).
 # Cron GitHub → SSH → deploy/run-intraday.sh sur le VPS (même mécanique que
 # eventcheck : le runner + les scripts sont récupérés depuis origin/main).
 # Déclenchement manuel : push touchant deploy/.intraday, ou workflow_dispatch.
 on:
   workflow_dispatch: {}
   schedule:
-    - cron: "0 13 * * *"
+    - cron: "0 13 * * 1-5"
   push:
     paths: ["deploy/.intraday"]
     branches-ignore: ["main"]
