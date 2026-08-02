@@ -68,7 +68,8 @@ SWING_DAYS = (0, 3)  # Monday, Thursday
 #: test for free). Override with OI_ASSETS="BTC" etc.
 DEFAULT_ASSETS = "BTC,ETH"
 
-FOOTER = "\n\n—\nRate 1-5 [note] · reply to a brief or prefix BTC/ETH"
+FOOTER = ("\n\n—\nYour read before the verdict: which branch do you favor, and why?\n"
+          "Rate 1-5 [note] · reply to a brief or prefix BTC/ETH")
 
 
 def _load_offset(path=OFFSET_PATH) -> "int | None":
@@ -424,10 +425,61 @@ _EVENT_ICON = {"target_hit": "✅", "invalidated": "❌", "expired": "⌛",
                "no_fill": "⚪"}
 
 
-def _notify_card_events(events, cards_path, env, telegram_send) -> None:
-    """One short Telegram line per card fill/resolution, on the card's asset
-    bot — the reader used to learn a card's fate only at the next brief
-    (reader UX, 2026-08-02). Deterministic, $0, never blocks the run."""
+def _excursion_line(status, mfe, mae) -> str:
+    """One deterministic sentence on HOW the trade went — the cause→result
+    link Grok's UX review found missing (2026-08-02). Excursions only, no
+    invented narrative."""
+    if mfe is None or mae is None:
+        return ""
+    if status == "invalidated":
+        if mfe < 0.25:
+            return (f"Never advanced (MFE {mfe:+.2f}R): the trigger broke "
+                    "with no follow-through.")
+        return (f"Advanced {mfe:+.2f}R before reversing all the way to "
+                "the stop.")
+    if status == "target_hit":
+        if mae > -0.35:
+            return (f"Clean run: shallow drawdown (MAE {mae:+.2f}R) on the "
+                    "way to the target.")
+        return (f"Survived a deep pullback (MAE {mae:+.2f}R) before "
+                "reaching the target.")
+    if status == "expired":
+        return (f"No resolution either way (MFE {mfe:+.2f}R / MAE "
+                f"{mae:+.2f}R) — the plan ran out of time.")
+    return ""
+
+
+def _after_exit_line(card, ev, poster, now_ts) -> str:
+    """'What the market did next' — last close since the exit, from HL
+    candles (VPS-side fetch; omitted silently anywhere it fails)."""
+    try:
+        from openinterests.cards.resolver import fetch_hl_candles, parse_iso
+        exit_price = ev.get("exit_price")
+        ts = ev.get("ts")
+        if exit_price is None or not ts or poster is None:
+            return ""
+        start_ms = int(parse_iso(ts).timestamp() * 1000)
+        if now_ts * 1000 - start_ms < 3600 * 1000:
+            return ""  # too fresh to say anything
+        candles = fetch_hl_candles(card.get("asset", "BTC"), "1h",
+                                   start_ms, now_ts * 1000, poster=poster)
+        if not candles:
+            return ""
+        last = float(candles[-1]["c"])
+        pct = (last - exit_price) / exit_price * 100
+        word = "up" if pct >= 0 else "down"
+        return f"Since the exit: {word} {abs(pct):.1f}% to {last:,.10g}."
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _notify_card_events(events, cards_path, env, telegram_send,
+                        poster=None, now_ts: int = 0) -> None:
+    """A 3-line POST-MORTEM per card resolution, on the card's asset bot —
+    outcome, how the trade actually travelled (MFE/MAE), and what the market
+    did after the exit. Fills are silent (UX v2, 2026-08-02: in a learning
+    phase only the outcome teaches; the Live cards block already tracks
+    open positions). Deterministic, never blocks the run."""
     if not events:
         return
     try:
@@ -435,6 +487,8 @@ def _notify_card_events(events, cards_path, env, telegram_send) -> None:
         states = cards_journal.cards_state(cards_journal.load_events(cards_path))
         by_asset: dict = {}
         for ev in events:
+            if ev.get("event") != "resolved":
+                continue
             st = states.get(ev.get("card_id"))
             card = (st or {}).get("card") or {}
             if not card:
@@ -444,23 +498,24 @@ def _notify_card_events(events, cards_path, env, telegram_send) -> None:
             side = "LONG" if card.get("direction") == "long" else "SHORT"
             entry = (card.get("entry_zone") or {}).get("min")
             head = f"{side} {entry:,.10g} [{tf}]" if entry is not None else side
-            if ev.get("event") == "filled":
-                line = f"📥 Card {head} — entry filled."
-            elif ev.get("event") == "resolved":
-                icon = _EVENT_ICON.get(ev.get("status"), "•")
-                what = {"target_hit": "TP hit", "invalidated": "SL hit",
-                        "expired": "expired", "no_fill": "expired, no fill"}.get(
-                    ev.get("status"), ev.get("status", ""))
-                r = ev.get("r")
-                line = (f"{icon} Card {head} — {what}"
-                        + (f" · {r:+.2f}R" if r is not None else "") + ".")
-            else:
-                continue
-            by_asset.setdefault(asset, []).append(line)
-        for asset, lines in by_asset.items():
+            icon = _EVENT_ICON.get(ev.get("status"), "•")
+            what = {"target_hit": "TP hit", "invalidated": "SL hit",
+                    "expired": "expired", "no_fill": "expired, no fill"}.get(
+                ev.get("status"), ev.get("status", ""))
+            r = ev.get("r")
+            lines = [f"{icon} Card {head} — {what}"
+                     + (f" · {r:+.2f}R" if r is not None else "") + "."]
+            exc = _excursion_line(ev.get("status"), ev.get("mfe_r"), ev.get("mae_r"))
+            if exc:
+                lines.append(exc)
+            after = _after_exit_line(card, ev, poster, now_ts)
+            if after:
+                lines.append(after)
+            by_asset.setdefault(asset, []).append("\n".join(lines))
+        for asset, blocks in by_asset.items():
             token, chat = _asset_creds(env, asset)
             try:
-                telegram_send(token, chat, "\n".join(lines))
+                telegram_send(token, chat, "\n\n".join(blocks))
             except Exception as e:  # noqa: BLE001
                 print(f"card notification send failed ({type(e).__name__})")
     except Exception as e:  # noqa: BLE001 — notifications never block the run
@@ -693,7 +748,8 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
                                            now_ts=now_ts, events_out=new_events)
         if n_ev:
             print(f"cards: {n_ev} resolution event(s)")
-            _notify_card_events(new_events, cards_path, env, telegram_send)
+            _notify_card_events(new_events, cards_path, env, telegram_send,
+                                poster=poster, now_ts=now_ts)
     except Exception as e:  # noqa: BLE001
         print(f"card resolver failed ({type(e).__name__}); continuing")
 

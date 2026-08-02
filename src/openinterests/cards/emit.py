@@ -128,7 +128,40 @@ def _context(state: "dict | None", lv, rr: "float | None") -> "dict | None":
         "declared_grade": lv.grade,
         "effective_grade": effective_grade(lv),
         "rr_at_emit": round(rr, 2) if rr else None,
+        "setup_type": _setup_type(state, lv),
     }
+
+
+def _setup_type(state: dict, lv) -> "str | None":
+    """Deterministic plan-geometry class (UX v2, 2026-08-02, Grok's mentor
+    review): does the success rate differ by setup shape? Classified against
+    the weekly value area at emission — descriptive instrumentation for the
+    cohort report, NEVER decisional.
+
+    - reclaim:  the trigger re-enters value from outside (long at/below the
+      VAL, short at/above the VAH);
+    - breakout: the trigger leaves value (long at/above the VAH, short
+      at/below the VAL);
+    - structural: anything else (flip, composite shelf, session level).
+    """
+    vp = ((state or {}).get("structure") or {}).get("vp_week") or {}
+    vah, val = vp.get("vah"), vp.get("val")
+    spot = ((state or {}).get("structure") or {}).get("spot_usd")
+    if vah is None or val is None or not spot:
+        return None
+    trigger = float(lv.trigger.value)
+    tol = spot * 0.001
+    if lv.direction == "up":
+        if trigger <= val + tol:
+            return "reclaim"
+        if trigger >= vah - tol:
+            return "breakout"
+    else:
+        if trigger >= vah - tol:
+            return "reclaim"
+        if trigger <= val + tol:
+            return "breakout"
+    return "structural"
 
 
 def cards_from_read(read, brief_md: str, model_id: str,

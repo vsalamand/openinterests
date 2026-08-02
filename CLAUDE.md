@@ -79,12 +79,22 @@ runs unattended on an EU VPS; this repo is the whole system.
 - Telegram messages carry a "Live cards" status block (one line per open
   card of the asset: side, entry, waiting/filled + distance, target, stop,
   expiry) — reader ask 2026-08-02 ("difficile de suivre les cards").
-- **Card lifecycle notifications** (2026-08-02, reader UX): every card
-  fill/resolution sends one compact line on the asset's bot at the next
-  resolver pass (📥 filled / ✅ TP hit / ❌ SL hit / ⌛ expired / ⚪ no
-  fill, with ±R) — the reader no longer learns a card's fate at the next
-  brief. Filled cards also draw a blue "IN long/short" line on the plan
-  chart (position tracker). resolver.run_resolver gained events_out.
+- **LEARNING PHASE, both products** (2026-08-02, Vincent: "pour l'instant
+  c'est de l'apprentissage, y compris pour le swing"): the reader does NOT
+  execute yet — UX serves learning + judging the system. 4h-activation
+  alerts SHELVED until execution (Grok spec on file: one alert per plan at
+  close+2min, TP/SL/R:R, no intermediate notifs, no FOMO tone).
+- **UX v2 — post-mortem loop** (2026-08-02, from Grok's mentor review "le
+  lien cause→résultat manque"): resolutions send a 3-line POST-MORTEM on
+  the asset bot (outcome ±R; deterministic excursion story from MFE/MAE —
+  "never advanced" / "reversed from +0.6R" / "clean run" / "deep pullback";
+  "Since the exit: ±x% to P" from HL 1h candles). FILLS ARE SILENT (only
+  the outcome teaches; Live cards tracks positions). Full-brief FOOTER asks
+  the reader to pick a branch BEFORE the verdict (commit-then-check).
+  Cards context carries deterministic `setup_type` (reclaim/breakout/
+  structural vs weekly value area, ±0.1% tol) — cohort report slices by it
+  at SLICE_MIN (descriptive only). resolver.run_resolver has events_out.
+  Filled cards draw a blue "IN long/short" line on the plan chart.
 - **Plan chart** (2026-08-02, reader ask "un chart pour afficher le trade,
   TradingView le standard"): every full brief is followed by a PNG of the
   plan — TradingView Lightweight Charts (vendored), 48×4h candles, trigger/

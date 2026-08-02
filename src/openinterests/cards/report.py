@@ -106,6 +106,7 @@ def context_sections(filled: list) -> list:
     if len(with_ctx) >= SLICE_MIN:
         out += _slice_lines(with_ctx, "regime", lambda s: _ctx(s, "regime"))
         out += _slice_lines(with_ctx, "funding pctile", _funding_bucket)
+        out += _slice_lines(with_ctx, "setup type", lambda s: _ctx(s, "setup_type"))
     elif filled:
         out.append(f"- context slices: pending ({len(with_ctx)} filled cards "
                    f"carry context, section renders at {SLICE_MIN})")

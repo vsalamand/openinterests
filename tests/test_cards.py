@@ -512,9 +512,9 @@ def test_resolver_events_out_collects_new_events(tmp_path):
     assert got2 == []
 
 
-def test_card_event_notifications_reach_the_asset_bot(tmp_path):
-    """Reader UX 2026-08-02: fills and resolutions notify immediately, on
-    the card's asset bot, one compact line each."""
+def test_resolution_postmortem_reaches_the_asset_bot(tmp_path):
+    """UX v2 2026-08-02: resolutions send a 3-line post-mortem (outcome,
+    excursion story, what the market did after); fills are silent."""
     import importlib.util
     from pathlib import Path as _P
     spec = importlib.util.spec_from_file_location(
@@ -527,19 +527,57 @@ def test_card_event_notifications_reach_the_asset_bot(tmp_path):
     journal.emit_event(card, "2026-07-28T06:30Z", jp)
     events = [
         {"event": "filled", "card_id": card.card_id, "ts": "2026-08-02T15:00:00Z"},
-        {"event": "resolved", "card_id": card.card_id, "status": "target_hit",
-         "r": 3.1667, "ts": "2026-08-02T18:00:00Z"},
+        {"event": "resolved", "card_id": card.card_id, "status": "invalidated",
+         "r": -1.0, "mfe_r": 0.09, "mae_r": -1.0,
+         "exit_price": 63400.0, "ts": "2026-08-02T18:00:00Z"},
     ]
     sends = []
     env = {"TELEGRAM_BOT_TOKEN": "tok", "TELEGRAM_CHAT_ID": "42",
            "OI_TG_TOKEN_BTC": "btc-tok", "OI_TG_CHAT_BTC": "99"}
+    fake_poster_calls = []
+
+    def fake_poster(url, body, **kw):
+        fake_poster_calls.append(url)
+        # HL candleSnapshot shape: last close 64,000 = +0.9% since exit
+        return [{"t": 0, "o": "63400", "h": "64100", "l": "63300", "c": "64000"}]
+
     db._notify_card_events(events, jp, env,
-                           lambda t, c, txt: sends.append((t, c, txt)))
-    assert len(sends) == 1                        # batched per asset
+                           lambda t, c, txt: sends.append((t, c, txt)),
+                           poster=fake_poster, now_ts=1785780000)
+    assert len(sends) == 1
     tok, chat, txt = sends[0]
     assert (tok, chat) == ("btc-tok", "99")       # the BTC bot, not default
-    assert "📥 Card LONG 64,000 [swing] — entry filled." in txt
-    assert "✅ Card LONG 64,000 [swing] — TP hit · +3.17R." in txt
+    assert "entry filled" not in txt              # fills are silent now
+    assert "❌ Card LONG 64,000 [swing] — SL hit · -1.00R." in txt
+    assert "Never advanced (MFE +0.09R)" in txt   # excursion story
+    assert "Since the exit: up 0.9% to 64,000." in txt
+    # Excursion phrasing branches.
+    assert "reversing all the way" in db._excursion_line("invalidated", 0.61, -1.0)
+    assert "Clean run" in db._excursion_line("target_hit", 3.0, -0.2)
+    assert "deep pullback" in db._excursion_line("target_hit", 3.0, -0.8)
+    assert "ran out of time" in db._excursion_line("expired", 0.4, -0.3)
     # A crashing sender never raises out.
     db._notify_card_events(events, jp, env,
                            lambda t, c, txt: (_ for _ in ()).throw(OSError()))
+
+
+def test_setup_type_classification():
+    from openinterests.cards.emit import _setup_type
+
+    class _Lv2:
+        def __init__(self, direction, trig):
+            self.direction = direction
+
+            class _A:
+                value = trig
+            self.trigger = _A()
+
+    state = {"structure": {"spot_usd": 64000.0,
+                           "vp_week": {"vah": 65400.0, "val": 63400.0}}}
+    assert _setup_type(state, _Lv2("up", 63400.0)) == "reclaim"    # VAL from below
+    assert _setup_type(state, _Lv2("up", 65400.0)) == "breakout"   # leaves value up
+    assert _setup_type(state, _Lv2("down", 65400.0)) == "reclaim"  # VAH from above
+    assert _setup_type(state, _Lv2("down", 63400.0)) == "breakout" # leaves value down
+    assert _setup_type(state, _Lv2("down", 62877.0)) == "breakout" # below the VAL
+    assert _setup_type(state, _Lv2("up", 64100.0)) == "structural" # mid-value shelf
+    assert _setup_type({}, _Lv2("up", 64100.0)) is None            # no value area
