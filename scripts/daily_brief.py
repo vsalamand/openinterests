@@ -333,28 +333,67 @@ def _today_focus(state: dict, dt: datetime) -> list:
     return out
 
 
-def _cards_note(cards_path, timeframe: "str | None" = None) -> str:
+def _live_card_lines(states: dict, spot: "float | None",
+                     asset: "str | None") -> list:
+    """One status line per live card — the reader could not follow the open
+    cards from raw journal dumps (Vincent, 2026-08-02: 'difficile de suivre
+    les cards, comment rendre ça plus fluide'). Deterministic, per card:
+    side, entry, waiting/filled, distance from spot, target, invalidation,
+    expiry. Capped at 4 lines."""
+    live = [s for s in states.values() if s["status"] in ("open", "filled")
+            and (asset is None or (s.get("card") or {}).get("asset") == asset)]
+    live.sort(key=lambda s: (s.get("card") or {}).get("horizon_expiry") or "")
+    out = []
+    for s in live[:4]:
+        c = s.get("card") or {}
+        entry = (c.get("entry_zone") or {}).get("min")
+        target = (c.get("targets") or [None])[0]
+        inv = c.get("invalidation")
+        if entry is None or target is None or inv is None:
+            continue
+        tf = {"swing": "swing", "intraday": "day"}.get(c.get("timeframe"), "?")
+        if s["status"] == "open" and spot:
+            status = f"waiting ({(entry - spot) / spot * 100:+.1f}% to entry)"
+        elif s["status"] == "open":
+            status = "waiting"
+        else:
+            status = "filled"
+        exp = (c.get("horizon_expiry") or "")[5:16].replace("T", " ")
+        out.append(f"• {c.get('direction', '?').upper()} {entry:,.10g} [{tf}] "
+                   f"— {status} · target {target:,.10g} · stop {inv:,.10g}"
+                   + (f" · exp {exp}Z" if exp else ""))
+    return out
+
+
+def _cards_note(cards_path, timeframe: "str | None" = None,
+                spot: "float | None" = None,
+                asset: "str | None" = None,
+                include_live: bool = False) -> str:
     """Track record from the cards journal — what makes the brief credible
     over time (reader panel, 2026-07-30). Deterministic, $0, rides along the
     Telegram message like `Previous call`; never blocks the run.
-    `timeframe` restricts the note to one cohort — the tactical brief must
-    not claim the swing cards' record, and vice versa."""
+    `timeframe` restricts the RECORD to one cohort — the day trade brief
+    must not claim the swing cards' record, and vice versa. The live-card
+    status lines cover BOTH cohorts of the asset (one bot per asset, both
+    horizons — the reader follows all their open cards in one place)."""
     try:
         from openinterests.cards import journal as cards_journal
-        states = cards_journal.cards_state(cards_journal.load_events(cards_path))
+        all_states = cards_journal.cards_state(cards_journal.load_events(cards_path))
+        states = all_states
         if timeframe:
-            states = {k: s for k, s in states.items()
+            states = {k: s for k, s in all_states.items()
                       if (s.get("card") or {}).get("timeframe") == timeframe}
         resolved = sorted((s for s in states.values() if s.get("resolved_ts")),
                           key=lambda s: s["resolved_ts"])
         live = sum(1 for s in states.values() if s["status"] in ("open", "filled"))
+        note = ""
         if resolved:
             parts = []
             for s in resolved[-3:]:
                 r = s.get("r")
                 parts.append(s["status"].replace("_", " ")
                              + (f" {r:+.2f}R" if r is not None else ""))
-            note = "Track record (last cards): " + " · ".join(parts) + "."
+            note = "\nTrack record (last cards): " + " · ".join(parts) + "."
             # Aggregate the moment it means something (panel 2026-07-31:
             # a raw event list builds less trust than W/L + expectancy).
             rs = [s["r"] for s in resolved if s.get("r") is not None
@@ -365,10 +404,17 @@ def _cards_note(cards_path, timeframe: "str | None" = None) -> str:
                          f"avg {sum(rs) / len(rs):+.2f}R.")
             if live:
                 note += f" {live} live."
-            return "\n" + note
-        if live:
-            return (f"\nCards: {live} live, none resolved yet — journal "
-                    "hashed since Jul 28.")
+        elif live:
+            note = ("\nCards: {n} live, none resolved yet — journal "
+                    "hashed since Jul 28.").format(n=live)
+        # Telegram only (include_live): the .md track-record line is
+        # lint-exempt as ONE line — multi-line card statuses would put
+        # journal prices in the linted narrative.
+        if include_live:
+            lines = _live_card_lines(all_states, spot, asset)
+            if lines:
+                note += "\nLive cards:\n" + "\n".join(lines)
+        return note
     except Exception:  # noqa: BLE001 — the note must never block delivery
         pass
     return ""
@@ -697,7 +743,9 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
 
     # Each product cites its own cohort's record only.
     card_tf = "swing" if gen_profile == "swing" else "intraday"
-    map_note += _cards_note(cards_path, timeframe=card_tf)
+    map_note += _cards_note(cards_path, timeframe=card_tf, asset=asset,
+                            spot=(state.get("structure") or {}).get("spot_usd"),
+                            include_live=True)
 
     # Non-swing weekday: deterministic $0 check-in — one line if the standing
     # swing bias holds; falls through to a fresh full brief when there is no
@@ -707,7 +755,9 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
         if note is not None:
             # The cards line is the continuity proof — it rides EVERY
             # artefact, checks included (panel 2026-07-31).
-            note += _cards_note(cards_path, timeframe="swing")
+            note += _cards_note(cards_path, timeframe="swing", asset=asset,
+                                spot=(state.get("structure") or {}).get("spot_usd"),
+                                include_live=True)
             sent_ok = False
             try:
                 res = telegram_send(token, chat_id, note)

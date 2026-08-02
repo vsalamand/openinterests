@@ -50,9 +50,15 @@ def test_one_vendor_failure_never_kills_the_panel():
 
 def test_reviewers_from_env_keys():
     assert [l for l, _ in panel.reviewers({"ANTHROPIC_API_KEY": "a"})] == ["claude"]
+    # ChatGPT is opt-in (cut 2026-08-02: valid key, no API credits) — the
+    # key alone no longer enables it.
     labels = [l for l, _ in panel.reviewers(
         {"ANTHROPIC_API_KEY": "a", "OPENAI_API_KEY": "o", "XAI_API_KEY": "x"})]
-    assert labels == ["claude", "chatgpt", "grok"]
+    assert labels == ["claude", "grok"]
+    labels = [l for l, _ in panel.reviewers(
+        {"ANTHROPIC_API_KEY": "a", "OPENAI_API_KEY": "o", "OI_PANEL_CHATGPT": "1",
+         "XAI_API_KEY": "x", "GEMINI_API_KEY": "g"})]
+    assert labels == ["claude", "chatgpt", "gemini", "grok"]
     assert panel.reviewers({}) == []
 
 

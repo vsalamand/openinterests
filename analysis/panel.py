@@ -41,6 +41,7 @@ BRIEFS = REPO / "briefs"
 ANTHROPIC_MODELS = ("claude-fable-5", "claude-sonnet-5")
 OPENAI_MODEL = "gpt-5.2"
 XAI_MODEL = "grok-4"
+GEMINI_MODEL = "gemini-2.5-pro"
 
 #: Mandatory output format, shared by every product context.
 _FORMAT = (
@@ -168,10 +169,21 @@ def reviewers(env: dict) -> list:
     out = []
     if env.get("ANTHROPIC_API_KEY"):
         out.append(("claude", lambda p, b: _anthropic_call(p, b)))
-    if env.get("OPENAI_API_KEY"):
+    # ChatGPT cut 2026-08-02 (Vincent: "coupons pour l'instant") — the key
+    # is valid but the account has no API credits; configured-but-failing
+    # was the worst state. Re-enable with OI_PANEL_CHATGPT=1 once funded.
+    if env.get("OPENAI_API_KEY") and env.get("OI_PANEL_CHATGPT") == "1":
         out.append(("chatgpt", lambda p, b: _openai_compat_call(
             p, b, url="https://api.openai.com/v1/chat/completions",
             key=env["OPENAI_API_KEY"], model=env.get("OI_OPENAI_MODEL", OPENAI_MODEL))))
+    if env.get("GEMINI_API_KEY"):
+        # Third voice (recommended 2026-08-02): real training-corpus
+        # diversity, OpenAI-compatible endpoint, free tier covers our volume.
+        out.append(("gemini", lambda p, b: _openai_compat_call(
+            p, b,
+            url="https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+            key=env["GEMINI_API_KEY"],
+            model=env.get("OI_GEMINI_MODEL", GEMINI_MODEL))))
     if env.get("XAI_API_KEY"):
         out.append(("grok", lambda p, b: _openai_compat_call(
             p, b, url="https://api.x.ai/v1/chat/completions",
