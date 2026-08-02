@@ -79,6 +79,16 @@ runs unattended on an EU VPS; this repo is the whole system.
 - Telegram messages carry a "Live cards" status block (one line per open
   card of the asset: side, entry, waiting/filled + distance, target, stop,
   expiry) — reader ask 2026-08-02 ("difficile de suivre les cards").
+- **Plan chart** (2026-08-02, reader ask "un chart pour afficher le trade,
+  TradingView le standard"): every full brief is followed by a PNG of the
+  plan — TradingView Lightweight Charts (vendored), 48×4h candles, trigger/
+  target/stop price lines per branch (shared stops merged), no-trade zone
+  in the header, candle rule in the footer, caption = plan in one line.
+  renderers/plan_chart.py → Playwright + headless Chromium screenshot (the
+  chromium CLI applies a phantom ~0.9 zoom — probed; playwright only), 
+  telegram.send_photo (multipart). Best-effort at every step: no browser/
+  no playwright -> brief ships without chart. VPS needs `.venv pip install
+  playwright` + `playwright install chromium` (one-time).
 - Deterministic beats generated: anything computable from state (ladder, R/R
   line, check-ins, cards, weekly report) is rendered in code, never by the LLM.
 

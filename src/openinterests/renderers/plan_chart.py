@@ -1,0 +1,209 @@
+"""Plan chart: the trade card as ONE image, attached to the Telegram brief.
+
+Reader ask (2026-08-02): a chart to SEE the card's trade — TradingView being
+the standard, this renders with TradingView's open-source Lightweight Charts
+(vendored, same lib as renderers/interactive.py), then a headless Chromium
+screenshot turns it into a PNG for Telegram sendPhoto.
+
+UX contract (mobile, dark, 2-second read):
+  - last ~8 days of 4h candles for context, nothing else — no volume, no
+    indicators; the PLAN is the story;
+  - the two triggers as solid lines (green up / red down), each branch's
+    first target dashed in its side's color, stops dotted gray;
+  - header: asset · product · timestamp, and the no-trade zone in words;
+  - footer: the candle rule ("4-hour candle close · a wick doesn't count").
+
+Everything is deterministic from (state, read) — the LLM never touches it.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+from pathlib import Path
+
+_VENDOR = Path(__file__).parent / "vendor" / "lightweight-charts.standalone.production.js"
+
+#: 3:2 renders well inline in Telegram; scale factor 2 keeps text crisp.
+WIDTH, HEIGHT = 1080, 720
+_CANDLES = 48  # 8 days of 4h — enough structure, not a wall of wicks
+
+
+def _branches(read) -> list:
+    """[(direction, trigger, target, inv), ...] — structured endpoints only."""
+    out = []
+    for lv in read.levels:
+        if lv.first_target is None or lv.invalidation is None:
+            continue
+        out.append((lv.direction, float(lv.trigger.value),
+                    float(lv.first_target.value), float(lv.invalidation.value)))
+    return out
+
+
+def plan_caption(read) -> str:
+    """Compact Telegram caption under the image — the plan in one line."""
+    ups = [b for b in _branches(read) if b[0] == "up"]
+    dns = [b for b in _branches(read) if b[0] == "down"]
+    parts = []
+    if ups and dns:
+        parts.append(f"Flat inside {dns[0][1]:,.10g}–{ups[0][1]:,.10g}")
+    for d, trig, tgt, inv in ups + dns:
+        arrow = "▲" if d == "up" else "▼"
+        side = "long" if d == "up" else "short"
+        cmp_ = ">" if d == "up" else "<"
+        parts.append(f"{arrow} {side} {cmp_} {trig:,.10g} → {tgt:,.10g} "
+                     f"(stop {inv:,.10g})")
+    return " · ".join(parts)
+
+
+def plan_chart_html(state: dict, read) -> "str | None":
+    candles = ((state.get("series") or {}).get("candles_4h")) or []
+    branches = _branches(read)
+    if len(candles) < 10 or not branches:
+        return None
+    rows = [{"time": c["t"], "open": c["o"], "high": c["h"],
+             "low": c["l"], "close": c["c"]} for c in candles[-_CANDLES:]]
+
+    lines = []
+    for d, trig, tgt, inv in branches:
+        side = "#43c58a" if d == "up" else "#e07a77"
+        word = "long" if d == "up" else "short"
+        lines.append({"price": trig, "color": side, "style": 0, "width": 2,
+                      "title": f"{word} trigger {trig:,.10g}"})
+        lines.append({"price": tgt, "color": side, "style": 2, "width": 1,
+                      "title": f"{word} target {tgt:,.10g}"})
+        lines.append({"price": inv, "color": "#9aa0a6", "style": 1, "width": 1,
+                      "title": f"{word} stop {inv:,.10g}"})
+    # Both branches often share a stop level — one line, one merged label,
+    # instead of two stacked boxes.
+    stops = [ln for ln in lines if "stop" in ln["title"]]
+    if len(stops) == 2 and stops[0]["price"] == stops[1]["price"]:
+        stops[0]["title"] = f"stops {stops[0]['price']:,.10g}"
+        lines.remove(stops[1])
+
+    ups = [b for b in branches if b[0] == "up"]
+    dns = [b for b in branches if b[0] == "down"]
+    zone = (f"No trade inside {dns[0][1]:,.10g}–{ups[0][1]:,.10g}"
+            if ups and dns else "")
+    m = read.meta
+    cadence = m.cadence or ""
+    if "intraday" in cadence:
+        profile, candle_rule = "Day Trade", "4-hour candle close"
+    elif "swing" in cadence:
+        profile, candle_rule = "Swing", "daily candle close"
+    else:
+        profile, candle_rule = "Edge", "4-hour candle close"
+
+    lib = _VENDOR.read_text(encoding="utf-8")
+    data = json.dumps({"rows": rows, "lines": lines})
+    return f"""<!doctype html><meta charset="utf-8">
+<style>
+  html,body{{margin:0;background:#131517;color:#e8e6e1;
+    font:14px/1.4 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}}
+  #wrap{{position:fixed;inset:0}}
+  header{{position:absolute;top:0;left:0;right:0;height:44px;
+    display:flex;justify-content:space-between;align-items:center;
+    padding:0 18px;box-sizing:border-box}}
+  header b{{font-size:19px;letter-spacing:.02em}}
+  header span{{color:#9aa0a6;font-size:15px}}
+  #zone{{color:#e0a458;font-size:15px;font-weight:600}}
+  #lwc{{position:absolute;top:44px;bottom:32px;left:0;right:0}}
+  footer{{position:absolute;bottom:0;left:0;right:0;height:32px;
+    color:#9aa0a6;font-size:13px;padding:0 18px;box-sizing:border-box;
+    display:flex;justify-content:space-between;align-items:center}}
+</style>
+<div id="wrap">
+  <header><span><b>{m.asset}</b> · {profile} plan</span>
+    <span id="zone">{zone}</span>
+    <span>{m.datetime_display}</span></header>
+  <div id="lwc"></div>
+  <footer><span>Triggers on the {candle_rule} — a wick doesn't count.</span>
+    <span>Descriptive, not investment advice</span></footer>
+</div>
+<script>{lib}</script>
+<script>
+const D = {data};
+const LC = LightweightCharts;
+const chart = LC.createChart(document.getElementById('lwc'), {{
+  autoSize: true,
+  layout: {{ background: {{type: LC.ColorType.Solid, color: '#131517'}},
+            textColor: '#e8e6e1', fontSize: 13 }},
+  grid: {{ vertLines: {{color: '#2a2e33'}}, horzLines: {{color: '#2a2e33'}} }},
+  rightPriceScale: {{ borderColor: '#2a2e33' }},
+  timeScale: {{ borderColor: '#2a2e33', timeVisible: true, secondsVisible: false }},
+  handleScroll: false, handleScale: false,
+}});
+// The scale must include the plan lines, not just the candles — the first
+// render clipped both targets out of view. A line farther than 8% from the
+// last close would squash the candles into a ribbon: it stays off-scale
+// (the caption still carries its number).
+const last = D.rows[D.rows.length - 1].close;
+const near = D.lines.filter(l => Math.abs(l.price - last) / last <= 0.08);
+const lo = Math.min(...D.rows.map(r => r.low), ...near.map(l => l.price));
+const hi = Math.max(...D.rows.map(r => r.high), ...near.map(l => l.price));
+const pad = (hi - lo) * 0.04;
+const s = chart.addSeries(LC.CandlestickSeries, {{
+  upColor: '#43c58a', downColor: '#e07a77', borderVisible: false,
+  wickUpColor: '#43c58a', wickDownColor: '#e07a77',
+  autoscaleInfoProvider: () => ({{
+    priceRange: {{ minValue: lo - pad, maxValue: hi + pad }},
+  }}),
+}});
+s.setData(D.rows);
+for (const ln of D.lines) s.createPriceLine({{
+  price: ln.price, color: ln.color, lineWidth: ln.width,
+  lineStyle: ln.style, axisLabelVisible: true, title: ln.title,
+}});
+chart.timeScale().fitContent();
+</script>
+"""
+
+
+def _find_chromium(env: "dict | None" = None) -> "str | None":
+    env = env or dict(os.environ)
+    cand = env.get("OI_CHROMIUM")
+    if cand and Path(cand).exists():
+        return cand
+    for name in ("chromium", "chromium-browser", "google-chrome", "chrome"):
+        p = shutil.which(name)
+        if p:
+            return p
+    # Playwright-style installs (dev container, or `playwright install`).
+    for root in (env.get("PLAYWRIGHT_BROWSERS_PATH"), "~/.cache/ms-playwright"):
+        if not root:
+            continue
+        for hit in sorted(Path(root).expanduser().glob("chromium-*/chrome-linux/chrome")):
+            return str(hit)
+    return None
+
+
+def screenshot_html(html: str, png_path, *, env: "dict | None" = None) -> bool:
+    """Render the HTML to a PNG via Playwright + headless Chromium.
+
+    Playwright (not the chromium CLI) because only it gives an EXACT
+    viewport: the CLI's --window-size applies a phantom ~0.9 zoom that
+    clipped the time axis and footer (probed empirically, 2026-08-02).
+    Returns False (never raises) when the browser stack is missing — the
+    brief must ship regardless."""
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        return False
+    png_path = Path(png_path)
+    png_path.parent.mkdir(parents=True, exist_ok=True)
+    exe = _find_chromium(env)
+    try:
+        with sync_playwright() as p:
+            kwargs = {"args": ["--no-sandbox", "--disable-gpu"]}
+            if exe:
+                kwargs["executable_path"] = exe
+            browser = p.chromium.launch(**kwargs)
+            page = browser.new_page(viewport={"width": WIDTH, "height": HEIGHT},
+                                    device_scale_factor=2)
+            page.set_content(html, wait_until="load")
+            page.wait_for_timeout(400)  # let Lightweight Charts paint
+            page.screenshot(path=str(png_path))
+            browser.close()
+    except Exception:  # noqa: BLE001 — a chart failure never blocks the brief
+        return False
+    return png_path.exists()
