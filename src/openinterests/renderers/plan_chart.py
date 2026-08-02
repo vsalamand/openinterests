@@ -30,29 +30,37 @@ _CANDLES = 48  # 8 days of 4h — enough structure, not a wall of wicks
 
 
 def _branches(read) -> list:
-    """[(direction, trigger, target, inv), ...] — structured endpoints only."""
+    """[(direction, trigger, target, inv, grade, rr), ...] — structured
+    endpoints only; grade = the EFFECTIVE grade (deterministic demotion)."""
+    from openinterests.read import branch_rr, effective_grade
     out = []
     for lv in read.levels:
         if lv.first_target is None or lv.invalidation is None:
             continue
+        rr = branch_rr(lv)
         out.append((lv.direction, float(lv.trigger.value),
-                    float(lv.first_target.value), float(lv.invalidation.value)))
+                    float(lv.first_target.value), float(lv.invalidation.value),
+                    effective_grade(lv), round(rr, 1) if rr else None))
     return out
 
 
 def plan_caption(read) -> str:
-    """Compact Telegram caption under the image — the plan in one line."""
-    ups = [b for b in _branches(read) if b[0] == "up"]
-    dns = [b for b in _branches(read) if b[0] == "down"]
+    """Compact Telegram caption under the image — the plan in one line,
+    in trader vocabulary (TP/SL/R:R, setup grade)."""
+    br = _branches(read)
+    ups = [b for b in br if b[0] == "up"]
+    dns = [b for b in br if b[0] == "down"]
     parts = []
     if ups and dns:
-        parts.append(f"Flat inside {dns[0][1]:,.10g}–{ups[0][1]:,.10g}")
-    for d, trig, tgt, inv in ups + dns:
+        parts.append(f"No-trade zone {dns[0][1]:,.10g}–{ups[0][1]:,.10g}")
+    for d, trig, tgt, inv, grade, rr in ups + dns:
         arrow = "▲" if d == "up" else "▼"
-        side = "long" if d == "up" else "short"
+        side = "Long" if d == "up" else "Short"
         cmp_ = ">" if d == "up" else "<"
-        parts.append(f"{arrow} {side} {cmp_} {trig:,.10g} → {tgt:,.10g} "
-                     f"(stop {inv:,.10g})")
+        head = f"{arrow} {side}" + (f" {grade}" if grade else "")
+        tail = f" · R:R {rr:g}" if rr else ""
+        parts.append(f"{head} {cmp_} {trig:,.10g} · TP {tgt:,.10g} · "
+                     f"SL {inv:,.10g}{tail}")
     return " · ".join(parts)
 
 
@@ -64,26 +72,31 @@ def plan_chart_html(state: dict, read) -> "str | None":
     rows = [{"time": c["t"], "open": c["o"], "high": c["h"],
              "low": c["l"], "close": c["c"]} for c in candles[-_CANDLES:]]
 
+    # Trader vocabulary on the lines (reader ask 2026-08-02: "les textes
+    # doivent être au niveau attendu par un trader"): the axis chip already
+    # carries the exact price, so titles carry the SEMANTICS — side + setup
+    # grade on the trigger, TP / SL with their side.
     lines = []
-    for d, trig, tgt, inv in branches:
+    for d, trig, tgt, inv, grade, rr in branches:
         side = "#43c58a" if d == "up" else "#e07a77"
-        word = "long" if d == "up" else "short"
+        word = "LONG" if d == "up" else "SHORT"
+        g = f" · {grade}" if grade else ""
         lines.append({"price": trig, "color": side, "style": 0, "width": 2,
-                      "title": f"{word} trigger {trig:,.10g}"})
+                      "title": f"{word}{g}"})
         lines.append({"price": tgt, "color": side, "style": 2, "width": 1,
-                      "title": f"{word} target {tgt:,.10g}"})
+                      "title": f"TP {word.lower()}"})
         lines.append({"price": inv, "color": "#9aa0a6", "style": 1, "width": 1,
-                      "title": f"{word} stop {inv:,.10g}"})
+                      "title": f"SL {word.lower()}"})
     # Both branches often share a stop level — one line, one merged label,
     # instead of two stacked boxes.
-    stops = [ln for ln in lines if "stop" in ln["title"]]
+    stops = [ln for ln in lines if ln["title"].startswith("SL")]
     if len(stops) == 2 and stops[0]["price"] == stops[1]["price"]:
-        stops[0]["title"] = f"stops {stops[0]['price']:,.10g}"
+        stops[0]["title"] = "SL both"
         lines.remove(stops[1])
 
     ups = [b for b in branches if b[0] == "up"]
     dns = [b for b in branches if b[0] == "down"]
-    zone = (f"No trade inside {dns[0][1]:,.10g}–{ups[0][1]:,.10g}"
+    zone = (f"No-trade zone {dns[0][1]:,.10g}–{ups[0][1]:,.10g}"
             if ups and dns else "")
     m = read.meta
     cadence = m.cadence or ""
@@ -94,8 +107,19 @@ def plan_chart_html(state: dict, read) -> "str | None":
     else:
         profile, candle_rule = "Edge", "4-hour candle close"
 
+    # Axis precision a trader expects: BTC ticks whole dollars ("65,450",
+    # never "65450.00"); mid-priced assets keep the half-point grid.
+    last_close = float(candles[-1]["c"])
+    if last_close >= 5000:
+        precision, minmove = 0, 1
+    elif last_close >= 100:
+        precision, minmove = 1, 0.5
+    else:
+        precision, minmove = 2, 0.01
+
     lib = _VENDOR.read_text(encoding="utf-8")
-    data = json.dumps({"rows": rows, "lines": lines})
+    data = json.dumps({"rows": rows, "lines": lines,
+                       "precision": precision, "minmove": minmove})
     return f"""<!doctype html><meta charset="utf-8">
 <style>
   html,body{{margin:0;background:#131517;color:#e8e6e1;
@@ -117,7 +141,7 @@ def plan_chart_html(state: dict, read) -> "str | None":
     <span id="zone">{zone}</span>
     <span>{m.datetime_display}</span></header>
   <div id="lwc"></div>
-  <footer><span>Triggers on the {candle_rule} — a wick doesn't count.</span>
+  <footer><span>Triggers on the {candle_rule} — a wick doesn't count. Times UTC.</span>
     <span>Descriptive, not investment advice</span></footer>
 </div>
 <script>{lib}</script>
@@ -145,6 +169,7 @@ const pad = (hi - lo) * 0.04;
 const s = chart.addSeries(LC.CandlestickSeries, {{
   upColor: '#43c58a', downColor: '#e07a77', borderVisible: false,
   wickUpColor: '#43c58a', wickDownColor: '#e07a77',
+  priceFormat: {{ type: 'price', precision: D.precision, minMove: D.minmove }},
   autoscaleInfoProvider: () => ({{
     priceRange: {{ minValue: lo - pad, maxValue: hi + pad }},
   }}),

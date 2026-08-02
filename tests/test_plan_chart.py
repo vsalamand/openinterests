@@ -32,12 +32,14 @@ def _fixture_state_with_candles():
 def test_html_carries_the_full_plan_geometry():
     html = plan_chart_html(_fixture_state_with_candles(), _fixture_read())
     assert html is not None
-    assert "long trigger 65,450" in html
-    assert "short trigger 63,700" in html
-    assert "long target 66,000" in html and "short target 60,300" in html
-    # Shared stop level -> ONE merged line, not two stacked labels.
-    assert "stops 64,100" in html and "long stop" not in html
-    assert "No trade inside 63,700–65,450" in html
+    # Trader vocabulary: side + effective grade on triggers, TP/SL labels
+    # (the axis chip carries the exact price), merged shared stop.
+    assert '"title": "LONG' in html and '"title": "SHORT' in html
+    assert "TP long" in html and "TP short" in html
+    assert "SL both" in html and "SL long" not in html
+    assert "No-trade zone 63,700–65,450" in html
+    # BTC axis precision: whole dollars.
+    assert '"precision": 0' in html and '"minmove": 1' in html
     assert "daily candle close" in html  # swing cadence -> daily rule
     assert "LightweightCharts" in html   # vendored TradingView lib inlined
 
@@ -54,9 +56,10 @@ def test_html_none_without_candles_or_plan():
 
 def test_caption_is_the_plan_in_one_line():
     cap = plan_caption(_fixture_read())
-    assert cap.startswith("Flat inside 63,700–65,450")
-    assert "▲ long > 65,450 → 66,000 (stop 64,100)" in cap
-    assert "▼ short < 63,700 → 60,300 (stop 64,100)" in cap
+    assert cap.startswith("No-trade zone 63,700–65,450")
+    assert "▲ Long" in cap and "> 65,450 · TP 66,000 · SL 64,100" in cap
+    assert "▼ Short" in cap and "< 63,700 · TP 60,300 · SL 64,100" in cap
+    assert "R:R" in cap
 
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
@@ -91,7 +94,7 @@ def test_chart_wiring_sends_photo_with_caption(tmp_path, monkeypatch):
     assert len(sent) == 1
     chat, png, caption = sent[0]
     assert chat == "42" and png.endswith("2026-08-02-BTC.png")
-    assert caption.startswith("Flat inside")
+    assert caption.startswith("No-trade zone")
     # A crashing sender never raises out.
     def boom(t, c, p, caption):
         raise RuntimeError("down")
