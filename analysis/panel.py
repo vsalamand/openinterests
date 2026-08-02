@@ -42,16 +42,9 @@ ANTHROPIC_MODELS = ("claude-fable-5", "claude-sonnet-5")
 OPENAI_MODEL = "gpt-5.2"
 XAI_MODEL = "grok-4"
 
-#: Product constraints prepended to every reviewer prompt: without them the
-#: panels re-litigate settled decisions (probabilities, sizing, intraday
-#: levels) instead of finding new problems.
-CONTEXT = (
-    "CONTEXTE PRODUIT (contraintes actées, ne les remets pas en cause) : brief "
-    "SWING (horizon 2-5 sessions), triggers évalués sur la clôture daily 00:00 "
-    "UTC (une mèche ne compte pas), R:R minimum 2:1 sinon 'observation only', "
-    "plans conditionnels uniquement (jamais de prédiction ni de sizing), pas "
-    "de probabilités subjectives (grades A/B/C), chaque chiffre doit exister "
-    "dans les données sources. FORMAT DE SORTIE OBLIGATOIRE : "
+#: Mandatory output format, shared by every product context.
+_FORMAT = (
+    "FORMAT DE SORTIE OBLIGATOIRE : "
     "1) BUGS DONNÉES (cite la ligne exacte + le fix ; si aucun, dis-le en une "
     "ligne) ; 2) AMÉLIORATIONS (chacune : citation, problème, fix concret) ; "
     "3) DONNÉES MANQUANTES : quelles infos/timeframes/indicateurs manquent "
@@ -59,6 +52,31 @@ CONTEXT = (
     "précise la décision qu'il changerait (un ajout qui ne change aucune "
     "décision ne vaut rien) ; 4) LE LEVIER N°1 : l'unique changement au plus "
     "fort impact. Pas de flatterie, pas de remplissage.\n\n"
+)
+
+#: Product constraints prepended to every reviewer prompt: without them the
+#: panels re-litigate settled decisions (probabilities, sizing, timeframe
+#: choices) instead of finding new problems. One context per product — a
+#: tactical brief judged against swing constraints produces noise.
+CONTEXT = (
+    "CONTEXTE PRODUIT (contraintes actées, ne les remets pas en cause) : brief "
+    "SWING (horizon 2-5 sessions), triggers évalués sur la clôture daily 00:00 "
+    "UTC (une mèche ne compte pas), R:R minimum 2:1 sinon 'observation only', "
+    "plans conditionnels uniquement (jamais de prédiction ni de sizing), pas "
+    "de probabilités subjectives (grades A/B/C), chaque chiffre doit exister "
+    "dans les données sources. " + _FORMAT
+)
+
+CONTEXT_TACTICAL = (
+    "CONTEXTE PRODUIT (contraintes actées, ne les remets pas en cause) : brief "
+    "TACTIQUE INTRADAY (horizon ~12h, publié 13:00 UTC avant l'ouverture de "
+    "New York), triggers évalués sur la clôture de bougie 4h (une mèche ne "
+    "compte pas), structure de session légitime comme niveau de plan (plus "
+    "haut/bas de la veille, murs d'ordres, value area de session), friction "
+    "~0.2R par trade intraday assumée dans le texte, R:R minimum 2:1 sinon "
+    "'observation only', plans conditionnels uniquement (jamais de sizing), "
+    "pas de probabilités subjectives (grades A/B/C), chaque chiffre doit "
+    "exister dans les données sources. " + _FORMAT
 )
 
 #: The reader's own manual protocol, verbatim spirit (2026-08-01): "place
@@ -158,14 +176,17 @@ def reviewers(env: dict) -> list:
     return out
 
 
-def latest_brief(briefs_dir: Path, asset: str) -> "Path | None":
-    cands = sorted(p for p in briefs_dir.glob(f"*-{asset}.md")
+def latest_brief(briefs_dir: Path, asset: str,
+                 product: str = "swing") -> "Path | None":
+    pattern = (f"*-{asset}.md" if product == "swing"
+               else f"*-{asset}-tactical.md")
+    cands = sorted(p for p in briefs_dir.glob(pattern)
                    if "-panel-" not in p.name)  # never panel the panel
     return cands[-1] if cands else None
 
 
 def run_panel(brief_md: str, env: dict, *, reviewers_fn=reviewers,
-              previous: "str | None" = None) -> str:
+              previous: "str | None" = None, context: str = CONTEXT) -> str:
     """One brief -> consolidated panel markdown. Failures per reviewer are
     reported, never raised — a panel must not break on one vendor."""
     revs = reviewers_fn(env)
@@ -185,7 +206,7 @@ def run_panel(brief_md: str, env: dict, *, reviewers_fn=reviewers,
     for label, prompt in jobs:
         vendor = label.split(" · ")[0]
         try:
-            text = callers[vendor](CONTEXT + prompt, brief_md)
+            text = callers[vendor](context + prompt, brief_md)
             out.append(f"## {label}\n\n{text.strip()}\n")
         except Exception as e:  # noqa: BLE001 — one vendor never kills the panel
             out.append(f"## {label}\n\n(review failed: {type(e).__name__}: "
@@ -196,6 +217,9 @@ def run_panel(brief_md: str, env: dict, *, reviewers_fn=reviewers,
 def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--assets", default=None)
+    ap.add_argument("--products", default="swing,tactical",
+                    help="comma list (swing,tactical) — the runners scope to "
+                         "their own product; marker runs review everything")
     ap.add_argument("--vendors", default=None,
                     help="comma list (claude,chatgpt,grok) — diagnostic runs: "
                          "restricts reviewers and skips panel-file persistence")
@@ -207,29 +231,36 @@ def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers) -> i
         reviewers_fn = lambda e: [r for r in base_fn(e) if r[0] in keep]  # noqa: E731
     assets = [a.strip().upper() for a in
               (args.assets or env.get("OI_ASSETS") or "BTC,ETH").split(",") if a.strip()]
+    products = [p.strip().lower() for p in args.products.split(",") if p.strip()]
     date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     print(f"# Panel automatique · {date}\n")
     for asset in assets:
-        path = latest_brief(briefs_dir, asset)
-        if path is None:
-            print(f"# {asset}\n\n(no brief found)\n")
-            continue
-        prior_panels = sorted(briefs_dir.glob(f"*-panel-{asset}.md"))
-        previous = (prior_panels[-1].read_text(encoding="utf-8")
-                    if prior_panels else None)
-        print(f"# {asset} — {path.name}"
-              + (f" (delta vs {prior_panels[-1].name})" if prior_panels else "")
-              + "\n")
-        result = run_panel(path.read_text(encoding="utf-8"), env,
-                           reviewers_fn=reviewers_fn, previous=previous)
-        print(result)
-        if args.vendors:
-            continue  # diagnostic run — never pollute the delta chain
-        try:  # persist for the next round's delta review
-            (briefs_dir / f"{date}-panel-{asset}.md").write_text(
-                result, encoding="utf-8")
-        except OSError:
-            pass
+        for product in products:
+            # Per-product suffix keeps the delta chains separate: a tactical
+            # review must diff against the previous TACTICAL round.
+            suffix = f"{asset}" if product == "swing" else f"{asset}-tactical"
+            path = latest_brief(briefs_dir, asset, product=product)
+            if path is None:
+                print(f"# {asset} · {product}\n\n(no brief found)\n")
+                continue
+            prior_panels = sorted(briefs_dir.glob(f"*-panel-{suffix}.md"))
+            previous = (prior_panels[-1].read_text(encoding="utf-8")
+                        if prior_panels else None)
+            print(f"# {asset} · {product} — {path.name}"
+                  + (f" (delta vs {prior_panels[-1].name})" if prior_panels else "")
+                  + "\n")
+            result = run_panel(
+                path.read_text(encoding="utf-8"), env,
+                reviewers_fn=reviewers_fn, previous=previous,
+                context=CONTEXT if product == "swing" else CONTEXT_TACTICAL)
+            print(result)
+            if args.vendors:
+                continue  # diagnostic run — never pollute the delta chain
+            try:  # persist for the next round's delta review
+                (briefs_dir / f"{date}-panel-{suffix}.md").write_text(
+                    result, encoding="utf-8")
+            except OSError:
+                pass
     return 0
 
 

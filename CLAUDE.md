@@ -175,7 +175,13 @@ fakes, zero network.
   automatically — results in briefs/{date}-panel-{asset}.md + cron.log,
   dumped by the report workflow ("panel du jour"). Check-in days: $0, no
   panel. Vendors live: Fable + Grok (grok-4); ChatGPT pending OpenAI
-  credits. Throttle when quality plateaus (Vincent).
+  credits. Throttle when quality plateaus (Vincent). The panel covers BOTH
+  products (2026-08-02, Vincent: "le panel doit tout couvrir"): per-product
+  CONTEXT (CONTEXT_TACTICAL = 4h close, session structure, 0.2R friction),
+  `--products` scopes runners (run-daily → swing at 06:30, run-intraday →
+  tactical at ~13:05), separate delta chains ({date}-panel-{asset}[-
+  tactical].md). Cost order-of-magnitude: intraday gen ~14$/mo, panels
+  ~20-25$/mo all-in — real costs to be surfaced in metrics.
 - **Remote control via marker files** (Claude's GitHub integration cannot
   call workflow_dispatch — 403):
   - push touching `deploy/.trigger` → run-now workflow → SSH → full run.
