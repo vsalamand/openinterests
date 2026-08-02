@@ -17,6 +17,16 @@ if ! flock -n 9; then
   exit 0
 fi
 
+# Self-install the VPS crontab entry (idempotent). GitHub's schedule fired
+# 1h39 late on day one — a pre-New York brief that lands after the 13:30
+# UTC open misses its window. The VPS cron (like the 06:30 swing run) is
+# punctual; the GitHub schedule stays as a $0 fallback (skip-if-published).
+CRON_LINE="0 13 * * * \$HOME/openinterests/deploy/run-intraday.sh --skip-if-published >> \$HOME/openinterests/data/cron.log 2>&1"
+if ! crontab -l 2>/dev/null | grep -q "run-intraday.sh"; then
+  ( crontab -l 2>/dev/null; echo "$CRON_LINE" ) | crontab - \
+    && echo "vps crontab entry installed: intraday 13:00 UTC"
+fi
+
 # --skip-if-published (cron fires pass it): a delayed schedule must not
 # regenerate/resend a tactical brief already published today. Manual marker
 # fires omit it — a resend is exactly what they are for.
