@@ -64,7 +64,11 @@ def plan_caption(read) -> str:
     return " · ".join(parts)
 
 
-def plan_chart_html(state: dict, read) -> "str | None":
+def plan_chart_html(state: dict, read,
+                    filled: "list | None" = None) -> "str | None":
+    """`filled`: [{"direction","entry","ts"}] — live FILLED cards of this
+    cohort; each draws an IN line so the chart doubles as position tracker
+    (reader UX, 2026-08-02)."""
     candles = ((state.get("series") or {}).get("candles_4h")) or []
     branches = _branches(read)
     if len(candles) < 10 or not branches:
@@ -93,6 +97,15 @@ def plan_chart_html(state: dict, read) -> "str | None":
     if len(stops) == 2 and stops[0]["price"] == stops[1]["price"]:
         stops[0]["title"] = "SL both"
         lines.remove(stops[1])
+    # Live filled positions: an IN line in blue — the chart is also the
+    # position tracker, not only the plan.
+    for f in (filled or []):
+        entry = f.get("entry")
+        if entry is None:
+            continue
+        word = "long" if f.get("direction") == "long" else "short"
+        lines.append({"price": float(entry), "color": "#5c9fe0", "style": 3,
+                      "width": 2, "title": f"IN {word}"})
 
     ups = [b for b in branches if b[0] == "up"]
     dns = [b for b in branches if b[0] == "down"]
