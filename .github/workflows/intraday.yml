@@ -27,4 +27,4 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519
           ssh -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=20 -i ~/.ssh/id_ed25519 \
             "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
-            'cd ~/openinterests && git fetch --quiet origin main && git checkout --quiet origin/main -- deploy/run-intraday.sh && chmod +x deploy/run-intraday.sh && ./deploy/run-intraday.sh && tail -n 25 data/cron.log'
+            'cd ~/openinterests && git fetch --quiet origin main && git checkout --quiet origin/main -- deploy/run-intraday.sh && chmod +x deploy/run-intraday.sh && ./deploy/run-intraday.sh ${{ github.event_name == 'schedule' && '--skip-if-published' || '' }} && tail -n 25 data/cron.log'

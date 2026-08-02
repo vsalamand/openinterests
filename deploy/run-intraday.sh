@@ -8,6 +8,24 @@
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
+# Serialize runs: the first live day (2026-08-02) saw the delayed 13:00 cron
+# land 3 minutes after a manual marker fire — two concurrent generations,
+# a duplicate Telegram brief and a near-duplicate card. One at a time.
+exec 9>/tmp/oi-intraday.lock
+if ! flock -n 9; then
+  echo "another intraday run is active — skipping"
+  exit 0
+fi
+
+# --skip-if-published (cron fires pass it): a delayed schedule must not
+# regenerate/resend a tactical brief already published today. Manual marker
+# fires omit it — a resend is exactly what they are for.
+if [ "${1:-}" = "--skip-if-published" ] \
+   && ls "briefs/$(date -u +%F)"-*-tactical.md >/dev/null 2>&1; then
+  echo "tactical brief already published today — schedule fire skipped"
+  exit 0
+fi
+
 DATA_KEEP="data/metrics.jsonl data/ratings.jsonl data/telegram_offset.json data/levels_outcomes.jsonl data/cards.jsonl data/market_history.jsonl data/telegram_messages.jsonl data/telegram_offset_BTC.json data/telegram_offset_ETH.json"
 for f in $DATA_KEEP; do [ -f "$f" ] && cp -f "$f" "$f.keep"; done
 git fetch --quiet origin main && git reset --hard --quiet origin/main || echo "code update skipped"
