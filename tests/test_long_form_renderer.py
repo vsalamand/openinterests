@@ -269,3 +269,30 @@ def test_prior_week_levels_appear_in_the_swing_ladder():
     joined = "\n".join(render_key_levels(state, None, profile="swing"))
     assert _has_row(joined, "63,666", "prior week low")
     assert _has_row(joined, "66,500", "prior week high")
+
+
+def test_action_line_candle_word_follows_the_profile():
+    # The first tactical brief closed on "daily candle close" in a
+    # 4-hour-rule plan (grok catch, 2026-08-02).
+    read = load_read(FIX / "2026-07-16-1228Z-read.json")
+    md = render_long_form(read)  # tactical cadence fixture
+    assert "**Action: flat inside" in md
+    assert md.split("**Action:")[1].split("\n")[0].count("4-hour candle") == 1
+    read.meta.cadence = "swing-2x-week"
+    md_swing = render_long_form(read)
+    assert "A daily candle close beyond a trigger" in md_swing
+
+
+def test_trigger_annotated_row_shows_the_exact_trigger_price():
+    # Gamma flip display 62,900 vs trigger 62,877: the annotated ladder row
+    # must carry the trigger's exact price, not the rounded display.
+    from openinterests.renderers.long_form import render_key_levels
+    from openinterests.read import load_read as _lr
+    read = _lr(FIX / "2026-07-16-1228Z-read.json")
+    for lv in read.levels:
+        if lv.direction == "down":
+            lv.trigger.value = 63377  # within 0.05% of the 63,400 weekly VAL
+    state = _fixture_state()
+    joined = "\n".join(render_key_levels(state, read))
+    assert _has_row(joined, "63,377", "weekly value-area low", note="← down trigger")
+    assert "63,400" not in joined

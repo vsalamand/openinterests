@@ -89,7 +89,11 @@ def render_key_levels(state: dict | None, read: "Read | None" = None,
         note = " ← up trigger" if direction == "up" else " ← down trigger"
         for i, (price, label, old_note) in enumerate(picked):
             if abs(price - t_price) / spot * 100 < _TRIGGER_MATCH_PCT:
-                picked[i] = (price, label, old_note or note)
+                # The row takes the trigger's EXACT price: the gamma flip
+                # showed 62,900 (display rounding) as the down-trigger row
+                # while the plan said 62,877 — two prices for one level
+                # (grok catch, 2026-08-02).
+                picked[i] = (t_price, label, old_note or note)
                 break
         else:
             picked.append((t_price, note.split(" ← ")[1], ""))
@@ -137,7 +141,7 @@ _PATH = {"up": "Bullish", "down": "Bearish"}
 _GRADE_WORD = {"A": "strong", "B": "moderate", "C": "observation only"}
 
 
-def _bottom_line(read: Read) -> str:
+def _bottom_line(read: Read, profile: str = "swing") -> str:
     """One deterministic closing line (reader ask): posture + best grade on
     offer. Composed from the triggers and effective grades only — no new
     facts, so it cannot contradict the narrative."""
@@ -150,8 +154,11 @@ def _bottom_line(read: Read) -> str:
     grades = [g for g in (effective_grade(lv) for lv in read.levels) if g]
     best = min(grades) if grades else None  # 'A' < 'B' < 'C'
     # "Action:" verdict head (panel 2026-08-01, all three personas): the
-    # brief ends on what to DO, in bold, not on an analyst's shrug.
-    line = (f"**Action: flat inside {_px(dn)}–{_px(up)}.** A daily candle "
+    # brief ends on what to DO, in bold, not on an analyst's shrug. The
+    # candle word follows the profile — the first tactical brief closed on
+    # "daily candle close" in a 4-hour-rule plan (grok catch, 2026-08-02).
+    candle = "daily candle" if profile == "swing" else "4-hour candle"
+    line = (f"**Action: flat inside {_px(dn)}–{_px(up)}.** A {candle} "
             "close beyond a trigger activates its plan — until then, patience")
     if best:
         line += f" (best setup on offer: {best}, {_GRADE_WORD[best]})"
@@ -299,7 +306,7 @@ def render_long_form(read: Read, state: dict | None = None,
             out.append("")
         out.append("</details>")
         out.append("")
-    bottom = _bottom_line(read)
+    bottom = _bottom_line(read, profile)
     if bottom:
         out.append(bottom)
         out.append("")

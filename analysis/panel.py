@@ -124,7 +124,10 @@ def _anthropic_call(prompt: str, brief: str, *, client=None,
     for model in models:
         try:
             resp = client.messages.create(
-                model=model, max_tokens=4000,  # 1200 starved thinking models
+                # 1200 starved thinking models; 4000 still returned an empty
+                # tactical review from BOTH models (2026-08-02) — reasoning
+                # can consume the whole budget before any text.
+                model=model, max_tokens=8000,
                 system=prompt,
                 messages=[{"role": "user", "content": brief}],
             )
