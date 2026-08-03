@@ -41,7 +41,9 @@ BRIEFS = REPO / "briefs"
 ANTHROPIC_MODELS = ("claude-fable-5", "claude-sonnet-5")
 OPENAI_MODEL = "gpt-5.2"
 XAI_MODEL = "grok-4"
-GEMINI_MODEL = "gemini-2.5-flash"  # 2.5-pro returns 429 quota-zero on the free tier (probe 2026-08-03); flash is the free-tier voice, OI_GEMINI_MODEL overrides once billing exists
+GEMINI_MODEL = "gemini-3.6-flash"  # probed 2026-08-03: the free tier closed the 2.5 family to new
+# accounts (2.5-pro 429 quota-zero, 2.5-flash 404 "no longer available to new
+# users"); the key serves the Gemini 3.x family. OI_GEMINI_MODEL overrides.
 
 #: Mandatory output format, shared by every product context.
 _FORMAT = (
