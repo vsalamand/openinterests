@@ -166,14 +166,3 @@ def send_photo(token: str, chat_id, png_path, caption: str = "",
         raise TelegramError(f"telegram sendPhoto failed: {type(e).__name__}") from None
 
 
-def get_updates(token: str, offset=None, *, getter=_get) -> list:
-    """Poll getUpdates (timeout=0) and return the `result` list (or [])."""
-    url = f"{API}/bot{token}/getUpdates?timeout=0"
-    if offset is not None:
-        url += f"&offset={offset}"
-    data = getter(url) or {}
-    return data.get("result", []) or []
-
-
-# Named seam so ratings_ingest can default to (token, offset=...) -> updates list.
-get_updates_getter = get_updates

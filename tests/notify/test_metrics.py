@@ -35,12 +35,3 @@ def test_append_metrics_appends(tmp_path):
     metrics.append_metrics(_record(run_id="RUN_B"), path=path)
     rows = metrics.load_metrics(path)
     assert [r["run_id"] for r in rows] == ["RUN_A", "RUN_B"]
-
-
-def test_last_run_ids(tmp_path):
-    path = tmp_path / "metrics.jsonl"
-    assert metrics.last_run_ids(path) == (None, None)
-    metrics.append_metrics(_record(run_id="RUN_A"), path=path)
-    assert metrics.last_run_ids(path) == ("RUN_A", None)
-    metrics.append_metrics(_record(run_id="RUN_B"), path=path)
-    assert metrics.last_run_ids(path) == ("RUN_B", "RUN_A")

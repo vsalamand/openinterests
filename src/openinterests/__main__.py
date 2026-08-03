@@ -22,7 +22,6 @@ def _write_html_sibling(read, state, out_path: Path) -> None:
     html_path = out_path.with_suffix(".html")
     html_path.write_text(render_interactive_html(read, state), encoding="utf-8")
     print(f"WROTE {html_path}")
-from openinterests import rating
 from openinterests.data.assemble import assemble_state
 from openinterests.data.http import get_json as _default_getter, post_json as _default_poster
 from openinterests.copywriter import build_prompts_for, generate_read
@@ -37,7 +36,7 @@ _MODEL_ALIASES = {"opus": "claude-opus-4-8", "sonnet": "claude-sonnet-5"}
 _JUDGE_MODEL = "claude-opus-4-8"  # judge always runs on Opus, regardless of --model
 
 
-def _cmd_render(args, input_fn) -> int:
+def _cmd_render(args) -> int:
     read = load_read(args.read)
     state = json.loads(Path(args.state).read_text(encoding="utf-8"))
 
@@ -62,12 +61,6 @@ def _cmd_render(args, input_fn) -> int:
         print("LINT FAILED — brief not marked ready")
         out.unlink(missing_ok=True)
         return 1
-
-    if not args.no_rate:
-        rec = rating.prompt_read_rating(
-            read.meta.timestamp, read.meta.asset, read.meta.cadence, input_fn=input_fn,
-        )
-        rating.append_rating(rec, path=REPO / "data" / "ratings.jsonl")
 
     _write_html_sibling(read, state, out)
     print(f"READY: {out}")
@@ -177,7 +170,7 @@ def _cmd_generate(args, getter, poster, client, sleeper) -> int:
             Path(tmp_state_path).unlink(missing_ok=True)
 
 
-def main(argv=None, input_fn=input, getter=_default_getter, poster=_default_poster,
+def main(argv=None, getter=_default_getter, poster=_default_poster,
          client=None, sleeper=None) -> int:
     parser = argparse.ArgumentParser(prog="openinterests")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -185,7 +178,6 @@ def main(argv=None, input_fn=input, getter=_default_getter, poster=_default_post
     r.add_argument("read")
     r.add_argument("--state", required=True)
     r.add_argument("--out", required=True)
-    r.add_argument("--no-rate", action="store_true")
     f = sub.add_parser("fetch")
     f.add_argument("--asset", default="BTC")
     f.add_argument("--out", required=True)
@@ -203,7 +195,7 @@ def main(argv=None, input_fn=input, getter=_default_getter, poster=_default_post
 
     args = parser.parse_args(argv)
     if args.cmd == "render":
-        return _cmd_render(args, input_fn)
+        return _cmd_render(args)
     if args.cmd == "fetch":
         return _cmd_fetch(args, getter, poster, sleeper)
     if args.cmd == "generate":

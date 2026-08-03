@@ -6,12 +6,12 @@ from openinterests.__main__ import main
 FIX = Path(__file__).resolve().parent / "fixtures"
 
 
-def test_render_no_rate_writes_brief_and_passes(tmp_path):
+def test_render_writes_brief_and_passes(tmp_path):
     out = tmp_path / "brief.md"
     rc = main(
         ["render", str(FIX / "2026-07-16-1228Z-read.json"),
          "--state", str(FIX / "2026-07-16-1228Z-state.json"),
-         "--out", str(out), "--no-rate"],
+         "--out", str(out)],
     )
     assert rc == 0
     text = out.read_text(encoding="utf-8")
@@ -31,7 +31,7 @@ def test_lint_failure_deletes_out_file(tmp_path, capsys):
     out = tmp_path / "brief.md"
     rc = main(
         ["render", str(bad), "--state", str(FIX / "2026-07-16-1228Z-state.json"),
-         "--out", str(out), "--no-rate"],
+         "--out", str(out)],
     )
     assert rc == 1
     assert not out.exists()
@@ -46,7 +46,7 @@ def test_invalid_read_returns_1(tmp_path):
     out = tmp_path / "brief.md"
     rc = main(
         ["render", str(bad), "--state", str(FIX / "2026-07-16-1228Z-state.json"),
-         "--out", str(out), "--no-rate"],
+         "--out", str(out)],
     )
     assert rc == 1
     assert not out.exists()

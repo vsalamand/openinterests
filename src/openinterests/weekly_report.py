@@ -1,7 +1,9 @@
 """Deterministic weekly report — what the data says, sent Fridays after the brief.
 
-Pure aggregation of the feedback files (metrics, ratings, levels outcomes,
-setup cards) over a rolling window. No LLM, $0, never blocks the daily run.
+Pure aggregation of the feedback files (metrics, levels outcomes, setup
+cards) over a rolling window. No LLM, $0, never blocks the daily run.
+Manual reader ratings were retired 2026-08-03 (judge + panel + cards cover
+quality; feedback arrives in the build conversation).
 """
 from __future__ import annotations
 
@@ -47,14 +49,6 @@ def _in_window(v, since: float, until: float) -> bool:
     return t is not None and since <= t <= until
 
 
-def _rating_score(r: dict) -> "float | None":
-    if r.get("rating") is not None:
-        return float(r["rating"])
-    if r.get("worth_reading") is not None and r.get("trust") is not None:
-        return float(min(r["worth_reading"], r["trust"]))
-    return None
-
-
 def _fmt_day(ts: float) -> str:
     return datetime.fromtimestamp(ts, timezone.utc).strftime("%b %d")
 
@@ -89,7 +83,7 @@ def _cards_line(cards_path, since: float, until: float) -> str:
     return "Cards: " + " · ".join(parts)
 
 
-def build_report(*, metrics_path, ratings_path, outcomes_path,
+def build_report(*, metrics_path, outcomes_path,
                  cards_path=None, now_ts: int, window_days: int = 7) -> str:
     since, until = now_ts - window_days * _DAY, now_ts
 
@@ -115,15 +109,6 @@ def build_report(*, metrics_path, ratings_path, outcomes_path,
     else:
         calls_line = "Calls scored: none this week"
 
-    # Reader ratings vs judge.
-    scores = [s for s in (_rating_score(r) for r in _load_jsonl(ratings_path)
-                          if _in_window(r.get("ts"), since, until)
-                          and r.get("held_up") is None)
-              if s is not None]
-    reader_line = (f"Reader rating: {sum(scores) / len(scores):.1f} avg "
-                   f"over {len(scores)} repl{'y' if len(scores) == 1 else 'ies'}"
-                   if scores else "Reader rating: no replies this week")
-
     rows = [m for m in _load_jsonl(metrics_path)
             if _in_window(m.get("ts"), since, until)]
     judged = [m for m in rows if m.get("judge_accuracy") is not None]
@@ -147,7 +132,6 @@ def build_report(*, metrics_path, ratings_path, outcomes_path,
     lines = [
         f"Weekly report · {_fmt_day(since)} – {_fmt_day(until)}",
         calls_line,
-        reader_line,
         judge_line,
         cost_line,
     ]

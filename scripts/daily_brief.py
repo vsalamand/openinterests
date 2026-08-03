@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
-"""Daily Telegram delivery + rating pipeline (operate phase).
+"""Daily Telegram delivery pipeline (operate phase).
 
-Runs unattended from GitHub Actions Mon-Fri before the UK session:
-  1. Ingest rating replies since the last run (dedup via stored offset).
+Runs unattended from the VPS cron before the UK session:
+  1. Resolve open setup cards (product + silent shadow cohort).
   2. Generate the brief (reuse the `generate` path), retry once on gate fail.
-  3. Send the narrative + a rate prompt to Telegram.
+  3. Send the narrative (+ plan chart) to Telegram.
   4. Judge (Sonnet) for the quality score, log a metrics line, save the .md.
+
+Manual 1-5 ratings were removed 2026-08-03 (Vincent: overkill and subjective
+once the automated loops existed — judge score, multi-AI panel, cards).
+data/ratings.jsonl stays as a frozen archive; feedback now arrives directly
+in the build conversation.
 
 The core logic lives in `run(...)` with injectable seams so the smoke test can
 drive it with a fake Anthropic client + fake Telegram poster/getter and no
@@ -23,12 +28,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from openinterests import rating
 from openinterests import levels_tracker
 from openinterests import weekly_report
 from openinterests.cards import emit as cards_emit
 from openinterests.cards import resolver as cards_resolver
-from openinterests.metrics import append_metrics, last_run_ids, last_run_ids_by_asset
+from openinterests.metrics import append_metrics
 from openinterests.cost import CostTracker, cost as _cost
 from openinterests.data.assemble import assemble_state
 from openinterests.data.compute.context import last_friday_of_month
@@ -39,19 +43,15 @@ from openinterests.judge import judge_read, verdict_passed
 from openinterests.read import load_read, read_from_dict
 from openinterests.renderers.long_form import render_long_form
 from openinterests.notify import telegram
-from openinterests.notify import ratings_ingest
 from openinterests.notify.format import brief_to_telegram
 
 REPO = Path(__file__).resolve().parent.parent
 DATA = REPO / "data"
 BRIEFS = REPO / "briefs"
-OFFSET_PATH = DATA / "telegram_offset.json"
-RATINGS_PATH = DATA / "ratings.jsonl"
 METRICS_PATH = DATA / "metrics.jsonl"
 OUTCOMES_PATH = DATA / "levels_outcomes.jsonl"
 CARDS_PATH = DATA / "cards.jsonl"
 HISTORY_PATH = DATA / "market_history.jsonl"
-MESSAGES_PATH = DATA / "telegram_messages.jsonl"
 SHADOW_PATH = DATA / "shadow_cards.jsonl"
 EXEMPLAR_READ = REPO / "exemplars" / "BTC-auction-2026-07-16-1228Z.read.json"
 SWING_EXEMPLAR_READ = REPO / "exemplars" / "BTC-swing-2026-07-16-1228Z.read.json"
@@ -68,24 +68,6 @@ SWING_DAYS = (0, 3)  # Monday, Thursday
 #: pipeline, doubled sample for the selection-layer verdict, generalization
 #: test for free). Override with OI_ASSETS="BTC" etc.
 DEFAULT_ASSETS = "BTC,ETH"
-
-FOOTER = "\n\n—\nRate 1-5 [note] · reply to a brief or prefix BTC/ETH"
-
-
-def _load_offset(path=OFFSET_PATH) -> "int | None":
-    p = Path(path)
-    if not p.exists():
-        return None
-    try:
-        return json.loads(p.read_text(encoding="utf-8")).get("offset")
-    except (ValueError, OSError):
-        return None
-
-
-def _write_offset(offset, path=OFFSET_PATH) -> None:
-    p = Path(path)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps({"offset": offset}), encoding="utf-8")
 
 
 def _iso(now_ts: int) -> str:
@@ -120,41 +102,6 @@ def _asset_creds(env: dict, asset: str) -> tuple:
     fully backward-compatible."""
     return (env.get(f"OI_TG_TOKEN_{asset}") or env["TELEGRAM_BOT_TOKEN"],
             env.get(f"OI_TG_CHAT_{asset}") or env["TELEGRAM_CHAT_ID"])
-
-
-def _record_message(res, run_id: str, ts: str, messages_path) -> None:
-    """Persist {message_id -> run_id} at send time so a Telegram REPLY can be
-    attributed to the exact brief it rates (one chat, many assets). The seam
-    may return no message_id (tests, plain {"ok": True}) — then skip."""
-    try:
-        mid = ((res or {}).get("result") or {}).get("message_id")
-        if mid is None:
-            return
-        p = Path(messages_path)
-        p.parent.mkdir(parents=True, exist_ok=True)
-        with p.open("a", encoding="utf-8") as f:
-            f.write(json.dumps({"message_id": mid, "run_id": run_id,
-                                "ts": ts}) + "\n")
-    except Exception:  # noqa: BLE001 — bookkeeping must never block delivery
-        pass
-
-
-def _load_message_map(messages_path) -> dict:
-    """{message_id: run_id} from the recent send log (last 300 sends)."""
-    p = Path(messages_path)
-    if not p.exists():
-        return {}
-    out: dict = {}
-    try:
-        for ln in p.read_text(encoding="utf-8").splitlines()[-300:]:
-            try:
-                row = json.loads(ln)
-                out[row["message_id"]] = row["run_id"]
-            except (ValueError, KeyError):
-                continue
-    except OSError:
-        return {}
-    return out
 
 
 def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
@@ -635,7 +582,7 @@ def _freeze_session_levels(state: dict, cache_path: Path) -> dict:
 
 
 def _maybe_send_weekly(token, chat_id, telegram_send, now_ts, *,
-                       metrics_path, ratings_path, outcomes_path,
+                       metrics_path, outcomes_path,
                        cards_path, env) -> None:
     """Friday only (or OI_FORCE_WEEKLY=1): send the deterministic weekly report
     as a second Telegram message. Marker file dedupes same-day re-runs.
@@ -652,7 +599,7 @@ def _maybe_send_weekly(token, chat_id, telegram_send, now_ts, *,
         pass
     try:
         text = weekly_report.build_report(
-            metrics_path=metrics_path, ratings_path=ratings_path,
+            metrics_path=metrics_path,
             outcomes_path=outcomes_path, cards_path=cards_path, now_ts=now_ts)
         telegram_send(token, chat_id, text)
         marker.parent.mkdir(parents=True, exist_ok=True)
@@ -662,11 +609,10 @@ def _maybe_send_weekly(token, chat_id, telegram_send, now_ts, *,
         print(f"weekly report failed ({type(e).__name__}); continuing")
 
 
-def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
-        sleeper=None, metrics_path=METRICS_PATH, offset_path=OFFSET_PATH,
-        ratings_path=RATINGS_PATH, briefs_dir=BRIEFS,
+def run(*, getter, poster, client, telegram_send, now_ts, env,
+        sleeper=None, metrics_path=METRICS_PATH, briefs_dir=BRIEFS,
         outcomes_path=OUTCOMES_PATH, cards_path=CARDS_PATH,
-        history_path=HISTORY_PATH, messages_path=MESSAGES_PATH,
+        history_path=HISTORY_PATH,
         send_photo=None, shadow_path=SHADOW_PATH) -> int:
     """Execute one daily run. Returns a process exit code."""
     missing = [k for k in ("ANTHROPIC_API_KEY", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID")
@@ -681,46 +627,6 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
     ts = _iso(now_ts)
     assets = [a.strip().upper()
               for a in (env.get("OI_ASSETS") or DEFAULT_ASSETS).split(",") if a.strip()]
-
-    # Ensure the committed data files exist so the workflow's `git add` never
-    # fails on a missing pathspec (ratings.jsonl only appears once there's a
-    # first rating; without this the whole add — and the metrics commit — is
-    # silently dropped).
-    ratings_path.parent.mkdir(parents=True, exist_ok=True)
-    ratings_path.touch(exist_ok=True)
-
-    # 1. Ingest rating replies (best-effort; a Telegram hiccup must not abort
-    # the brief). One poll per DISTINCT bot: per-asset bots (reader UX
-    # 2026-08-01: one asset per chat) each carry their own offset file, and a
-    # rating on an asset bot defaults to that asset's latest run.
-    by_asset = last_run_ids_by_asset(metrics_path)
-    message_map = _load_message_map(messages_path)
-    latest_run_id, prev_run_id = last_run_ids(metrics_path)
-    polled: set = set()
-    for asset in [None] + assets:  # None = the default/main bot
-        bot_token, _ = _asset_creds(env, asset) if asset else (token, chat_id)
-        if bot_token in polled:
-            continue
-        polled.add(bot_token)
-        off_path = (Path(offset_path).with_name(f"telegram_offset_{asset}.json")
-                    if asset else offset_path)
-        latest, prev = by_asset.get(asset, (latest_run_id, prev_run_id)) \
-            if asset else (latest_run_id, prev_run_id)
-        offset = _load_offset(off_path)
-        try:
-            records, new_offset = ratings_ingest.ingest(
-                bot_token, since_offset=offset, latest_run_id=latest,
-                prev_run_id=prev, run_ids_by_asset=by_asset,
-                message_map=message_map, ts=ts, getter=telegram_get,
-            )
-            for rec in records:
-                rating.append_rating(rec, path=ratings_path)
-            _write_offset(new_offset, off_path)
-            print(f"ingest{'/' + asset if asset else ''}: {len(records)} "
-                  f"rating(s), offset {offset} -> {new_offset}")
-        except Exception as e:  # noqa: BLE001 — never let ingest crash the schedule
-            print(f"ingest failed ({type(e).__name__}); continuing")
-
 
     # Setup-card resolver (SPEC §5): once per run — the journal spans all
     # assets and resolution is deterministic over candle history.
@@ -752,7 +658,6 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
                        sleeper=sleeper, metrics_path=metrics_path,
                        briefs_dir=briefs_dir, outcomes_path=outcomes_path,
                        cards_path=cards_path, history_path=history_path,
-                       messages_path=messages_path,
                        token=a_token, chat_id=a_chat, date=date, ts=ts,
                        send_photo=send_photo, shadow_path=shadow_path)
         except Exception as e:  # noqa: BLE001 — one asset never blocks the next
@@ -769,7 +674,7 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
                 pass
 
     _maybe_send_weekly(token, chat_id, telegram_send, now_ts,
-                       metrics_path=metrics_path, ratings_path=ratings_path,
+                       metrics_path=metrics_path,
                        outcomes_path=outcomes_path, cards_path=cards_path, env=env)
     return 0
 
@@ -777,7 +682,7 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
 
 def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env,
                sleeper, metrics_path, briefs_dir, outcomes_path, cards_path,
-               history_path, messages_path, token, chat_id, date, ts,
+               history_path, token, chat_id, date, ts,
                send_photo=None, shadow_path=SHADOW_PATH) -> None:
     """One asset's full flow: state -> (check-in | cached | generate) -> send.
 
@@ -902,9 +807,8 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
                                 include_live=True)
             sent_ok = False
             try:
-                res = telegram_send(token, chat_id, note)
+                telegram_send(token, chat_id, note)
                 sent_ok = True
-                _record_message(res, f"{date}-{asset}-checkin", ts, messages_path)
             except Exception as e:  # noqa: BLE001
                 print(f"telegram send failed ({type(e).__name__})")
             append_metrics({
@@ -934,9 +838,8 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
             out_path.write_text(brief_md, encoding="utf-8")
             sent_ok = False
             try:
-                res = telegram_send(token, chat_id, brief_to_telegram(brief_md) + map_note + FOOTER)
+                telegram_send(token, chat_id, brief_to_telegram(brief_md) + map_note)
                 sent_ok = True
-                _record_message(res, cached_read.meta.timestamp, ts, messages_path)
                 _send_plan_chart(state, cached_read, token, chat_id,
                                  send_photo, out_path,
                                  filled=_filled_cards(cards_path, asset, card_tf))
@@ -1086,12 +989,11 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
         passed = None
     total_cost += _cost(tracked.usages[j0:], model=JUDGE_MODEL)
 
-    # 5. Send the narrative + rate prompt (best-effort; still log metrics on failure).
+    # 5. Send the narrative (best-effort; still log metrics on failure).
     sent_ok = False
     try:
-        res = telegram_send(token, chat_id, brief_to_telegram(brief_md) + map_note + FOOTER)
+        telegram_send(token, chat_id, brief_to_telegram(brief_md) + map_note)
         sent_ok = True
-        _record_message(res, run_id, ts, messages_path)
         _send_plan_chart(state, read, token, chat_id, send_photo, out_path,
                          filled=_filled_cards(cards_path, asset, card_tf))
     except Exception as e:  # noqa: BLE001
@@ -1123,7 +1025,7 @@ def main(argv=None) -> int:
         client = anthropic.Anthropic()
     return run(
         getter=_default_getter, poster=_default_poster, client=client,
-        telegram_send=telegram.send_message, telegram_get=telegram.get_updates,
+        telegram_send=telegram.send_message,
         now_ts=int(time.time()), env=env, sleeper=time.sleep,
         send_photo=telegram.send_photo,
     )

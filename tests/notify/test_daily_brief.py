@@ -8,7 +8,6 @@ from types import SimpleNamespace
 from openinterests.judge import JudgeVerdict
 from openinterests.read_model import ReadModel
 from openinterests import metrics as metrics_mod
-from openinterests import rating as rating_mod
 
 FIX = Path(__file__).resolve().parent.parent / "fixtures"
 STATE_PATH = str(FIX / "2026-07-16-1228Z-state.json")
@@ -59,57 +58,45 @@ def _env(**over):
     return base
 
 
-def _run_kwargs(tmp_path, client, sends, updates):
+def _run_kwargs(tmp_path, client, sends, updates=None):
+    # `updates` kept for call-site compatibility; the rating ingest that
+    # consumed it was removed 2026-08-03 (manual ratings retired).
     def telegram_send(token, chat_id, text):
         sends.append((token, chat_id, text))
         return {"ok": True}
 
-    def telegram_get(token, offset=None):
-        return updates
-
     return dict(
         getter=None, poster=None, client=client,
-        telegram_send=telegram_send, telegram_get=telegram_get,
+        telegram_send=telegram_send,
         now_ts=NOW, env=_env(),
         metrics_path=tmp_path / "metrics.jsonl",
-        offset_path=tmp_path / "telegram_offset.json",
         cards_path=tmp_path / "cards.jsonl",
-        ratings_path=tmp_path / "ratings.jsonl",
         briefs_dir=tmp_path / "briefs",
         history_path=tmp_path / "market_history.jsonl",
         shadow_path=tmp_path / "shadow_cards.jsonl",
     )
 
 
-def test_happy_path_sends_logs_metrics_and_ingests_rating(tmp_path):
+def test_happy_path_sends_logs_metrics(tmp_path):
     db = _load_daily_brief()
     verdict = JudgeVerdict(accuracy=5, recipe=5, voice=4, notes="ok")
     client = _FakeClient([ReadModel(**GOLDEN), verdict])
     sends = []
-    updates = [{"update_id": 7, "message": {"text": "4 nice", "date": 1721600000}}]
-    rc = db.run(**_run_kwargs(tmp_path, client, sends, updates))
+    rc = db.run(**_run_kwargs(tmp_path, client, sends))
     assert rc == 0
 
-    # Sent a message (captured), and it's the narrative + rate prompt.
+    # Sent a message (captured): the narrative, no rate footer (manual
+    # ratings retired 2026-08-03).
     assert len(sends) == 1
     _, chat_id, text = sends[0]
     assert chat_id == "42"
-    assert "Rate 1-5" in text
-    
+    assert "Rate 1-5" not in text
+
     # Metrics line logged and well-formed.
     rows = metrics_mod.load_metrics(tmp_path / "metrics.jsonl")
     assert len(rows) == 1
     assert rows[0]["passed"] is True and rows[0]["lint_pass"] is True
     assert rows[0]["judge_accuracy"] == 5
-
-    # Ingested the canned rating reply.
-    ratings = rating_mod.load_ratings(tmp_path / "ratings.jsonl")
-    assert len(ratings) == 1
-    assert ratings[0]["rating"] == 4 and ratings[0]["note"] == "nice"
-
-    # Offset persisted.
-    off = json.loads((tmp_path / "telegram_offset.json").read_text())
-    assert off["offset"] == 7
 
     # Brief written.
     assert (tmp_path / "briefs" / "2026-07-22-BTC.md").exists()
@@ -246,7 +233,7 @@ def test_checkin_day_with_broken_trigger_generates_full_brief(tmp_path):
     kwargs["outcomes_path"] = tmp_path / "o.jsonl"
     assert db.run(**kwargs) == 0
     assert len(client.messages.calls) == 2  # full generation + judge
-    assert any("Rate 1-5" in s[2] for s in sends)
+    assert sends  # the fresh full brief went out
 
 
 def test_no_secret_token_in_captured_output(tmp_path, capsys):
@@ -393,7 +380,6 @@ def test_judge_failure_never_blocks_the_send(tmp_path):
     rc = db.run(**_run_kwargs(tmp_path, client, sends, []))
     assert rc == 0
     assert len(sends) == 1                       # brief WAS sent
-    assert "Rate 1-5" in sends[0][2]
     rows = metrics_mod.load_metrics(tmp_path / "metrics.jsonl")
     assert rows[0]["judge_accuracy"] is None and rows[0]["passed"] is None
 
@@ -425,7 +411,6 @@ def test_previous_call_line_rides_along_in_telegram(tmp_path):
     assert len(sends) == 1
     text = sends[0][2]
     assert "Previous call: 65,450 up trigger broke" in text
-    assert text.index("Previous call") < text.index("Rate 1-5")
     rows = (tmp_path / "levels_outcomes.jsonl").read_text().splitlines()
     assert len(rows) == 1
     assert json.loads(rows[0])["outcome"] == "up_break"
@@ -670,33 +655,25 @@ def test_friday_expiry_checkin_flow_delta_weekend_and_cards(tmp_path):
     assert "Next full brief: Monday" in txt
 
 
-def test_per_asset_bots_route_sends_and_ratings(tmp_path):
-    # OI_TG_TOKEN_ETH/OI_TG_CHAT_ETH set: ETH traffic moves to its own bot
-    # with its own ingest offset; BTC stays on the default bot.
+def test_per_asset_bots_route_sends(tmp_path):
+    # OI_TG_TOKEN_ETH/OI_TG_CHAT_ETH set: ETH traffic moves to its own bot;
+    # BTC stays on the default bot.
     db = _load_daily_brief()
     verdict = JudgeVerdict(accuracy=5, recipe=5, voice=4, notes="ok")
     client = _FakeClient([ReadModel(**GOLDEN), verdict,
                           ReadModel(**GOLDEN), verdict])
-    sends, polls = [], []
+    sends = []
 
     def telegram_send(token, chat_id, text):
         sends.append((token, chat_id))
         return {"ok": True}
 
-    def telegram_get(token, offset=None):
-        polls.append(token)
-        return []
-
-    kwargs = _run_kwargs(tmp_path, client, [], [])
+    kwargs = _run_kwargs(tmp_path, client, [])
     kwargs["telegram_send"] = telegram_send
-    kwargs["telegram_get"] = telegram_get
     kwargs["env"] = _env(OI_ASSETS="BTC,ETH",
                          OI_TG_TOKEN_ETH="999:ETH-token", OI_TG_CHAT_ETH="77")
     kwargs["outcomes_path"] = tmp_path / "levels_outcomes.jsonl"
     assert db.run(**kwargs) == 0
-    # Both bots polled for ratings; ETH offset lives in its own file.
-    assert set(polls) == {"123:SECRET-token", "999:ETH-token"}
-    assert (tmp_path / "telegram_offset_ETH.json").exists()
     # BTC brief on the default bot/chat, ETH brief on its own.
     assert ("123:SECRET-token", "42") in sends
     assert ("999:ETH-token", "77") in sends

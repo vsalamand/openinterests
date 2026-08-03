@@ -52,8 +52,7 @@ runs unattended on an EU VPS; this repo is the whole system.
   self-installed/refreshed by run-intraday.sh — GitHub schedule fired 1h39
   late on day one and is now a $0 fallback behind flock + skip-if-published),
   on the SAME BTC bot as the swing brief (one bot per ASSET,
-  both horizons — Vincent's UX call; reply-based rating attribution
-  disambiguates). OI_PROFILE=intraday → INTRADAY_OVERRIDE prompt (4h-candle-
+  both horizons — Vincent's UX call). OI_PROFILE=intraday → INTRADAY_OVERRIDE prompt (4h-candle-
   close triggers, session furniture legitimate, ~12h horizon, 0.2R friction
   honesty), "-tactical" artifact suffix (never collides with swing caches or
   the swing-only globs: check-ins/event check/panel), integrity gate judges
@@ -65,9 +64,16 @@ runs unattended on an EU VPS; this repo is the whole system.
   cohort answers the selection-layer question in weeks, not months.
 - **One asset per Telegram chat** (2026-08-01, Vincent): per-asset bots via
   OI_TG_TOKEN_<ASSET> / OI_TG_CHAT_<ASSET> in the VPS .env (BotFather-made;
-  absent -> default bot, fully backward-compatible). Each bot has its own
-  ratings-ingest offset file; a rating on an asset bot defaults to that
-  asset's latest run. Weekly report stays on the default bot.
+  absent -> default bot, fully backward-compatible). Weekly report stays on
+  the default bot.
+- **Manual ratings retired** (2026-08-03, Vincent: "overkill et trop
+  subjectif" once the automated loops existed): the whole 1-5 Telegram
+  rating loop is gone — footer ask, ratings ingest + per-bot offsets,
+  message-id map, weekly-report reader line, CLI rate prompt. Quality
+  feedback = judge score + multi-AI panel + cards; reader feedback arrives
+  directly in the build conversation. data/ratings.jsonl stays as a frozen
+  archive (in DATA_KEEP/backup). The two-layers principle stands for any
+  future reader-feedback channel: brief-layer only, never a trading signal.
 - **Journal private during calibration** (~2-3 weeks from 2026-07-28), then
   decide on publication; hashes prove anteriority retroactively.
 - **VALIDATION.md (pre-registered H0/H1 protocol) is deferred** until the end
@@ -334,9 +340,10 @@ fakes, zero network.
   — journal outcomes, not state facts); prompt: table-consistency rules
   (CVD sign, catalyst claims, L/S divergence clause, wall-at-trigger
   confluence).
-- Iteration style: Vincent sends screenshots/feedback notes with ratings;
-  implement the feedback, ship, fire a resend, show the rendered result.
-  Brief went 2/5 → 9/10 and check-in 6.5 → 9/10 through this loop.
+- Iteration style: Vincent sends screenshots/feedback notes in the build
+  conversation; implement the feedback, ship, fire a resend, show the
+  rendered result. Brief went 2/5 → 9/10 and check-in 6.5 → 9/10 through
+  this loop (scores from the retired manual-rating era).
 
 ## Current state (2026-07-30)
 
