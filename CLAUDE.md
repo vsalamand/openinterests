@@ -96,8 +96,14 @@ runs unattended on an EU VPS; this repo is the whole system.
   the 2.5 family to new accounts: 2.5-pro 429 quota-zero, 2.5-flash 404;
   the key serves the Gemini 3.x family — probed live). OI_GEMINI_MODEL
   overrides. Diagnostic runs (`--vendors`) = ONE call per vendor.
-- **Budget cap ~50$/month** (2026-08-02): surface real costs per product in
-  the weekly report, auto-throttle panels beyond the cap (to implement).
+- **Budget cap ~50$/month** (2026-08-02): the Friday weekly report is the
+  SYSTEM DASHBOARD (2026-08-03, reader ask "comment suivre facilement les
+  performances ?") — 4 sections: PRODUITS (judge per product, calls),
+  AGENT (per-cohort fill progress toward N=40, W/L, avg R, shadow count;
+  intraday counts from the 2026-08-03 restart), OPS (health-check line,
+  data gaps), COÛTS (per-product spend vs cap, monthly extrapolation;
+  panels not yet instrumented). Metrics rows carry `product` since
+  2026-08-03. Auto-throttle beyond the cap: still to implement.
 - Telegram messages carry a "Live cards" status block (one line per open
   card of the asset: side, entry, waiting/filled + distance, target, stop,
   expiry) — reader ask 2026-08-02 ("difficile de suivre les cards").
