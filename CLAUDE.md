@@ -89,9 +89,13 @@ runs unattended on an EU VPS; this repo is the whole system.
   the short narrative format (opening tension line, one level that matters,
   flat→position condition, Action verdict; tables to the appendix). All
   panel reviewers converged on this.
-- **Panel vendors** (2026-08-02): ChatGPT cut (valid key, no API credits —
-  re-enable with OI_PANEL_CHATGPT=1 once funded); Gemini recommended as 3rd
-  voice (GEMINI_API_KEY via envsync, free tier, OpenAI-compatible endpoint).
+- **Panel vendors** (2026-08-02; Gemini LIVE 2026-08-03): ChatGPT cut
+  (valid key, no API credits — re-enable with OI_PANEL_CHATGPT=1 once
+  funded); Gemini live as 3rd voice — GEMINI_API_KEY via envsync,
+  OpenAI-compatible endpoint, model `gemini-3.6-flash` (free tier closed
+  the 2.5 family to new accounts: 2.5-pro 429 quota-zero, 2.5-flash 404;
+  the key serves the Gemini 3.x family — probed live). OI_GEMINI_MODEL
+  overrides. Diagnostic runs (`--vendors`) = ONE call per vendor.
 - **Budget cap ~50$/month** (2026-08-02): surface real costs per product in
   the weekly report, auto-throttle panels beyond the cap (to implement).
 - Telegram messages carry a "Live cards" status block (one line per open
