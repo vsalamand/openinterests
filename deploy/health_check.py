@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""Deterministic invariant checks — the mechanical 80% of the 2026-08-03 audit.
+
+A green job must mean the SYSTEM did its job, not merely that a script
+exited 0 (the intraday workflow ran a leftover debug probe for two days,
+green the whole time). This script asserts the resulting STATE:
+
+  static checks (any checkout):
+    - every scheduled/marker workflow still calls its production runner
+      (catches temp probe edits left behind);
+    - marker workflows keep their forced-push guard;
+    - every runtime-written journal is in every runner's DATA_KEEP list
+      AND gitignored (a tracked journal is a reset-wipe hazard);
+  VPS checks (auto-detected via data/cron.log):
+    - the two crontab entries are installed (daily 06:30, intraday 13:00);
+    - a run logged today produced today's market_history row per asset;
+    - a full brief published today produced shadow-journal activity.
+
+Read-only, $0, no network. Exit 0 = all green; exit 1 = at least one FAIL
+(warnings don't fail). Run by the report workflow and the weekly review.
+"""
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+WF = REPO / ".github" / "workflows"
+
+#: workflow file -> substring its SSH command must contain (the runner).
+RUNNER_OF = {
+    "intraday.yml": "run-intraday.sh",
+    "run-now.yml": "run-daily.sh",
+    "eventcheck.yml": "run-eventcheck.sh",
+    "panel.yml": "analysis/panel.py",
+    "report.yml": "resolver_check.py",
+}
+MARKER_WORKFLOWS = ["intraday.yml", "run-now.yml", "report.yml", "panel.yml",
+                    "envsync.yml", "backup.yml"]
+#: journals written at runtime — each must ride DATA_KEEP and be gitignored.
+JOURNALS = ["data/metrics.jsonl", "data/cards.jsonl", "data/shadow_cards.jsonl",
+            "data/market_history.jsonl", "data/levels_outcomes.jsonl",
+            "data/ratings.jsonl"]
+RUNNERS = ["deploy/run-daily.sh", "deploy/run-eventcheck.sh",
+           "deploy/run-intraday.sh"]
+
+fails: list = []
+warns: list = []
+
+
+def check(ok: bool, label: str, warn: bool = False) -> None:
+    print(f"{'PASS' if ok else ('WARN' if warn else 'FAIL')}  {label}")
+    if not ok:
+        (warns if warn else fails).append(label)
+
+
+def static_checks() -> None:
+    for wf, runner in RUNNER_OF.items():
+        p = WF / wf
+        check(p.exists() and runner in p.read_text(encoding="utf-8"),
+              f"{wf} calls {runner} (no leftover probe edit)")
+    for wf in MARKER_WORKFLOWS:
+        p = WF / wf
+        check(p.exists() and "!github.event.forced" in p.read_text(encoding="utf-8"),
+              f"{wf} keeps the forced-push guard")
+    for sh in RUNNERS:
+        text = (REPO / sh).read_text(encoding="utf-8")
+        m = re.search(r'^DATA_KEEP="([^"]*)"', text, re.MULTILINE)
+        kept = m.group(1).split() if m else []
+        for j in JOURNALS:
+            check(j in kept, f"{sh} DATA_KEEP carries {j}")
+    for j in JOURNALS:
+        r = subprocess.run(["git", "check-ignore", "-q", j], cwd=REPO)
+        check(r.returncode == 0, f"{j} is gitignored (reset-proof)")
+        r = subprocess.run(["git", "ls-files", "--error-unmatch", j],
+                           cwd=REPO, capture_output=True)
+        check(r.returncode != 0, f"{j} is not git-tracked")
+
+
+def vps_checks(today: str) -> None:
+    cron = subprocess.run(["crontab", "-l"], capture_output=True, text=True).stdout
+    check("run-daily.sh" in cron, "crontab: daily 06:30 entry installed")
+    check(bool(re.search(r"^30 6 \* \* \* .*run-daily\.sh", cron, re.MULTILINE)),
+          "crontab: daily entry fires 7/7 (weekend archives)")
+    check("run-intraday.sh" in cron, "crontab: intraday weekday entry installed")
+
+    ran_today = f"=== {today}" in (REPO / "data" / "cron.log").read_text(
+        encoding="utf-8", errors="ignore")[-20000:]
+    if not ran_today:
+        check(True, "no run logged today yet — journal effect checks skipped",
+              warn=False)
+        return
+    hist = (REPO / "data" / "market_history.jsonl")
+    rows = [ln for ln in (hist.read_text(encoding="utf-8").splitlines()
+                          if hist.exists() else []) if f'"date": "{today}"' in ln
+            or f'"date":"{today}"' in ln]
+    check(bool(rows), f"market_history has today's row ({today})")
+
+    briefs = [p for p in (REPO / "briefs").glob(f"{today}-*.md")
+              if "-panel-" not in p.name and "-tactical" not in p.name]
+    if briefs:
+        sh = REPO / "data" / "shadow_cards.jsonl"
+        shadow_today = sh.exists() and today in sh.read_text(encoding="utf-8")
+        # Dedupe against a still-open identical pair is legitimate — warn,
+        # don't fail, but make the silence visible.
+        check(shadow_today, "full brief today -> shadow journal activity today",
+              warn=True)
+
+
+def main() -> int:
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    static_checks()
+    if (REPO / "data" / "cron.log").exists():
+        vps_checks(today)
+    else:
+        print("SKIP  VPS checks (no data/cron.log — static checkout)")
+    print(f"\nhealth: {len(fails)} failure(s), {len(warns)} warning(s)")
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

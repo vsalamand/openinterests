@@ -1,0 +1,56 @@
+# Weekly review — standing protocol
+
+Fired by Vincent's claude.ai Routine (created 2026-08-03 from the web UI;
+session-local crons are deprecated — they died twice in-memory). The
+Routine's prompt should simply say: *run the weekly review per
+docs/WEEKLY-REVIEW.md and report in French* — this file is the protocol of
+record, so the prompt never needs editing when the protocol evolves.
+
+The 2026-08-03 audit found ~25 real defects, almost all introduced in the
+72 hours before it ran. Lesson: at this build velocity, debt compounds in
+days — a weekly adversarial pass keeps it near zero. Agent finds/fixes/
+ships alone; Vincent arbitrates anything that touches protocols, products
+or budgets (the two-layers governance rule).
+
+## The run, in order
+
+1. **Mechanical invariants first** — read the latest report-workflow dump
+   (fire `deploy/.report` if stale) and check the `health check` section:
+   `deploy/health_check.py` asserts workflows→runners wiring, forced-push
+   guards, DATA_KEEP/gitignore coherence, crontab presence, and journal
+   effects (today's market_history row, shadow activity after a full
+   brief). Any FAIL is the week's first work item.
+2. **Four-angle adversarial audit** — spawn independent read-only
+   auditors, each hunting real defects with file:line + concrete failure
+   scenario + severity (no style nits):
+   - *pipeline/ops*: runners, workflows, crons, DATA_KEEP, failure
+     degradation, silent-green paths;
+   - *measurement*: cards/resolver/journal/shadow semantics, dedupe,
+     hashes/anteriority, capture completeness vs the pre-registered
+     hypotheses' needs;
+   - *generation/delivery*: gate/lint contracts, prompt/profile routing,
+     Telegram/chart delivery, panel vendors;
+   - *project coherence*: tests vs recent features, CLAUDE.md/docs vs
+     code, data tracking policy, exemplar validity.
+3. **Fix and ship** — everything actionable goes through the standard
+   ship loop (tests green → PR → merge → rebase). Genuinely ambiguous or
+   protocol-touching findings are NOT fixed silently: they go to Vincent
+   with a recommendation.
+4. **Process/docs/tests review** (Vincent's original ask): stale docs,
+   untested new paths, CLAUDE.md accuracy, backlog grooming.
+5. **Report in French**: what was found, what shipped, what waits on
+   arbitrage, cohort/journal status (N per cohort, shadow count), cost
+   check vs the ~50$/month cap.
+
+## Standing discipline rules (recorded after the audit)
+
+- **Temp workflow edits revert in the SAME ship loop.** A production
+  workflow repurposed for a one-off probe left the intraday product
+  without its fallback for two days, green the whole time. Probe → read
+  logs → revert, one sitting, never "later".
+- **A green job must assert its effect.** Any new automation gets an
+  effect check (artifact exists, journal grew) in health_check.py, not
+  just an exit code.
+- **New wiring gets an end-to-end test.** The shadow cohort shipped with
+  unit tests but no test that a full run writes the journal — that class
+  of gap is what the coherence auditor hunts.
