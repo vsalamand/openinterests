@@ -36,10 +36,18 @@ or budgets (the two-layers governance rule).
    ship loop (tests green → PR → merge → rebase). Genuinely ambiguous or
    protocol-touching findings are NOT fixed silently: they go to Vincent
    with a recommendation.
-4. **Process/docs/tests review** (Vincent's original ask): stale docs,
+4. **Panel digestion** — read the week's `briefs/*-panel-*.md` (the
+   report-workflow dump carries the day's; older ones live on the VPS):
+   triage every finding into fixed-this-week / fixable-now (data quality
+   and form: ship it) / prompt-editorial (queue with the editorial work) /
+   product-protocol (→ Vincent). The delta mode means the LATEST panel
+   file per product lists exactly the still-open findings — a finding that
+   reappears round after round is a process failure, not a backlog item.
+5. **Process/docs/tests review** (Vincent's original ask): stale docs,
    untested new paths, CLAUDE.md accuracy, backlog grooming.
-5. **Report in French**: what was found, what shipped, what waits on
-   arbitrage, cohort/journal status (N per cohort, shadow count), cost
+6. **Report in French**: what was found, what shipped, what waits on
+   arbitrage, the panel scorecard (findings fixed vs still open per
+   product), cohort/journal status (N per cohort, shadow count), cost
    check vs the ~50$/month cap.
 
 ## Standing discipline rules (recorded after the audit)
