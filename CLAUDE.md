@@ -318,6 +318,20 @@ fakes, zero network.
   `claude/conversation-continuation-2b575u` → PR to main → self-merge →
   rebase branch on main → optional validation trigger → report results in
   French. See `.claude/skills/ship/SKILL.md`.
+- **Guardrails (post-audit 2026-08-03, standing rules)**: (1) a TEMP edit
+  to a production workflow (probe, diagnostic) reverts in the SAME ship
+  loop — never "later" (the intraday workflow ran a leftover playwright
+  probe for two days, green); (2) a green job must assert its EFFECT —
+  new automations add an effect check to deploy/health_check.py
+  (workflows→runners wiring, forced guards, DATA_KEEP/gitignore
+  coherence, crontabs, journal effects; run by report.yml + the weekly
+  review); (3) new wiring ships with an end-to-end test, not just units.
+- **Weekly review** = Vincent's claude.ai Routine (web-created
+  2026-08-03; session crons deprecated — died twice in-memory) → its
+  prompt points at docs/WEEKLY-REVIEW.md, the protocol of record:
+  health check first, then 4-angle adversarial audit
+  (ops/measurement/delivery/coherence), fix+ship, French report. Agent
+  fixes alone; protocol/product/budget findings go to Vincent.
 - Reading Actions runs from the container: `actions_list` responses overflow
   context — save to file, then `python3 scripts/dev/gh_run_status.py <file>`.
 - Automated review panel (2026-08-01): analysis/panel.py reproduces the
