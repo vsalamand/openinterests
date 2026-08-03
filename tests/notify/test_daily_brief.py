@@ -455,7 +455,7 @@ def test_friday_sends_the_weekly_report_once(tmp_path):
     kwargs["outcomes_path"] = tmp_path / "levels_outcomes.jsonl"
     assert db.run(**kwargs) == 0
     assert len(sends) == 2                       # brief + weekly report
-    assert "Weekly report ·" in sends[1][2]
+    assert "📊 System weekly ·" in sends[1][2]
     # same-day re-run (cache): brief resent, weekly deduped by the marker
     client2 = _FakeClient([])
     kwargs2 = _run_kwargs(tmp_path, client2, sends, [])

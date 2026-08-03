@@ -589,9 +589,23 @@ def _freeze_session_levels(state: dict, cache_path: Path) -> dict:
     return state
 
 
+def _health_summary() -> "str | None":
+    """Last line of deploy/health_check.py ('health: N failure(s), ...') —
+    the OPS line of the weekly dashboard. Best-effort, never raises."""
+    try:
+        import subprocess
+        res = subprocess.run(
+            [sys.executable, str(REPO / "deploy" / "health_check.py")],
+            capture_output=True, text=True, timeout=60)
+        tail = (res.stdout or "").strip().splitlines()
+        return f"Health check: {tail[-1].removeprefix('health: ')}" if tail else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def _maybe_send_weekly(token, chat_id, telegram_send, now_ts, *,
                        metrics_path, outcomes_path,
-                       cards_path, env) -> None:
+                       cards_path, shadow_path=None, env) -> None:
     """Friday only (or OI_FORCE_WEEKLY=1): send the deterministic weekly report
     as a second Telegram message. Marker file dedupes same-day re-runs.
     Never blocks the daily run."""
@@ -608,7 +622,9 @@ def _maybe_send_weekly(token, chat_id, telegram_send, now_ts, *,
     try:
         text = weekly_report.build_report(
             metrics_path=metrics_path,
-            outcomes_path=outcomes_path, cards_path=cards_path, now_ts=now_ts)
+            outcomes_path=outcomes_path, cards_path=cards_path,
+            shadow_path=shadow_path, health_line=_health_summary(),
+            now_ts=now_ts)
         telegram_send(token, chat_id, text)
         marker.parent.mkdir(parents=True, exist_ok=True)
         marker.write_text(today, encoding="utf-8")
@@ -683,7 +699,8 @@ def run(*, getter, poster, client, telegram_send, now_ts, env,
 
     _maybe_send_weekly(token, chat_id, telegram_send, now_ts,
                        metrics_path=metrics_path,
-                       outcomes_path=outcomes_path, cards_path=cards_path, env=env)
+                       outcomes_path=outcomes_path, cards_path=cards_path,
+                       shadow_path=shadow_path, env=env)
     return 0
 
 
@@ -707,6 +724,7 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
     force_fresh = env.get("OI_FORCE_FRESH") == "1"
     weekday = datetime.fromtimestamp(now_ts, timezone.utc).weekday()
     gen_profile = env.get("OI_PROFILE") or "swing"
+    product = "intraday" if gen_profile == "intraday" else "swing"
     # `not env.get(...)` (not `is None`): an EMPTY OI_PROFILE= in the .env
     # must behave like an absent one — it used to force a full generation
     # on every check-in day (audit 2026-08-03).
@@ -771,6 +789,7 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
             print(f"telegram notice send failed ({type(e).__name__})")
         append_metrics({
             "ts": ts, "date": date, "asset": asset, "run_id": f"{date}-{asset}",
+            "product": product,
             "judge_accuracy": None, "judge_recipe": None, "judge_voice": None,
             "passed": False, "lint_pass": False, "cost_usd": 0.0, "attempts": 0,
             "blocks_present": present, "gaps": len(gap_list),
@@ -824,6 +843,7 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
                 print(f"telegram send failed ({type(e).__name__})")
             append_metrics({
                 "ts": ts, "date": date, "asset": asset, "run_id": f"{date}-{asset}-checkin",
+                "product": product,
                 "judge_accuracy": None, "judge_recipe": None, "judge_voice": None,
                 "passed": True, "lint_pass": True, "cost_usd": 0.0, "attempts": 0,
                 "blocks_present": present, "gaps": len(gap_list), "checkin": True,
@@ -858,7 +878,7 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
                 print(f"telegram send failed ({type(e).__name__}); brief saved")
             append_metrics({
                 "ts": ts, "date": date, "asset": asset,
-                "run_id": cached_read.meta.timestamp,
+                "run_id": cached_read.meta.timestamp, "product": product,
                 "judge_accuracy": None, "judge_recipe": None, "judge_voice": None,
                 "passed": True, "lint_pass": True, "cost_usd": 0.0, "attempts": 0,
                 "blocks_present": present, "gaps": len(gap_list), "cached": True,
@@ -917,6 +937,7 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
             pass
         append_metrics({
             "ts": ts, "date": date, "asset": asset, "run_id": f"{date}-{asset}",
+            "product": product,
             "judge_accuracy": None, "judge_recipe": None, "judge_voice": None,
             "passed": False, "lint_pass": False, "cost_usd": 0.0, "attempts": 0,
             "blocks_present": _blocks_present(state),
@@ -938,6 +959,7 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
             print(f"telegram warn send failed ({type(e).__name__})")
         append_metrics({
             "ts": ts, "date": date, "asset": asset, "run_id": f"{date}-{asset}",
+            "product": product,
             "judge_accuracy": None, "judge_recipe": None, "judge_voice": None,
             "passed": False, "lint_pass": False, "cost_usd": round(total_cost, 4),
             "attempts": result.attempts, "blocks_present": blocks, "gaps": gaps,
@@ -1012,7 +1034,7 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
 
     # 6. Metrics.
     append_metrics({
-        "ts": ts, "date": date, "asset": asset, "run_id": run_id,
+        "ts": ts, "date": date, "asset": asset, "run_id": run_id, "product": product,
         "judge_accuracy": acc, "judge_recipe": rec,
         "judge_voice": voi, "judge_notes": notes, "passed": passed, "lint_pass": True,
         "cost_usd": round(total_cost, 4), "attempts": result.attempts,
