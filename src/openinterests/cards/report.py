@@ -72,6 +72,13 @@ def _slice_lines(filled: list, label: str, key_fn) -> list:
     out = [f"- {label}:"]
     for k, group in sorted(buckets.items(), key=lambda kv: -len(kv[1])):
         rs = [s["r"] for s in group]
+        # Per-bucket gate (audit 2026-08-03, matches ROUND-1-HYPOTHESES:
+        # "fewer than SLICE_MIN on either side is insufficient N, not a
+        # result"): a n=1 bucket must not render with the same visual
+        # weight as an n=20 line — tiny-N averages read as signal.
+        if len(rs) < SLICE_MIN:
+            out.append(f"    {k}: n={len(rs)} (insufficient, <{SLICE_MIN})")
+            continue
         hits = sum(1 for s in group if s["status"] == "target_hit")
         out.append(f"    {k}: n={len(rs)} · {statistics.mean(rs):+.2f}R avg · "
                    f"hit {hits}/{len(rs)}")
@@ -95,7 +102,7 @@ def context_sections(filled: list) -> list:
     out: list = []
     mfes = [s["mfe_r"] for s in filled if s.get("mfe_r") is not None]
     maes = [s["mae_r"] for s in filled if s.get("mae_r") is not None]
-    if mfes:
+    if mfes and maes:
         out.append(f"- excursions: MFE med {statistics.median(mfes):+.2f}R "
                    f"(runner value) · MAE med {statistics.median(maes):+.2f}R "
                    "(retest depth)")

@@ -64,3 +64,14 @@ round's selection hypotheses; they never rescue this round.
   the read's structured endpoints, not from prose).
 - If this file is edited after data exists, the diff itself is the record
   of protocol deviation — git history is the audit trail.
+
+## Protocol notes
+
+- 2026-08-03 (N=2 emitted, 0 boundary looks): the audit found the intraday
+  gold exemplar predates setup grades, so intraday branches omitted them
+  and every intraday card fell back to confidence "mod" — H-G and the
+  grade-ordering observable were structurally unevaluable. The
+  INTRADAY_OVERRIDE prompt now requires grades. This touches the grades
+  rubric's reach → per the clause above the filled-card count RESTARTS
+  from this change (cost: the 2 pre-change cards drop out of the N=40
+  decision count; they stay journaled).

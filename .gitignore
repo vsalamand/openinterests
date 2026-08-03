@@ -9,7 +9,10 @@ data/etf_manual.json
 # zero conflicts. Metrics/ratings accumulate on the VPS; pull them off when back.
 data/metrics.jsonl
 data/ratings.jsonl
-data/telegram_offset.json
+data/cards.jsonl
+data/shadow_cards.jsonl
+data/market_history.jsonl
+data/levels_outcomes.jsonl
 data/cron.log
 
 # python venv (created on the VPS)

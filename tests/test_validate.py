@@ -193,7 +193,23 @@ def test_integrity_rejects_identical_triggers():
     bad = copy.deepcopy(GOOD)
     bad["levels"][1]["trigger"] = dict(bad["levels"][0]["trigger"])
     v = validate_integrity(read_from_dict(bad), STATE)
-    assert any("same level" in x and "[integrity]" in x for x in v)
+    assert any("no real no-trade zone" in x and "[integrity]" in x for x in v)
+
+
+def test_integrity_rejects_inverted_and_near_zero_zones():
+    # Audit 2026-08-03: exact equality was the only check — an INVERTED pair
+    # (down trigger above the up trigger) or a 0.01%-wide zone slipped through.
+    from openinterests.validate import validate_integrity
+    inverted = copy.deepcopy(GOOD)
+    up = float(inverted["levels"][0]["trigger"]["value"])
+    inverted["levels"][1]["trigger"]["value"] = up + 100  # down above up
+    v = validate_integrity(read_from_dict(inverted), STATE)
+    assert any("no real no-trade zone" in x for x in v)
+
+    near = copy.deepcopy(GOOD)
+    near["levels"][1]["trigger"]["value"] = up - 0.5  # collapsed width
+    v = validate_integrity(read_from_dict(near), STATE)
+    assert any("no real no-trade zone" in x for x in v)
 
 
 def test_integrity_rejects_trigger_already_closed_beyond():

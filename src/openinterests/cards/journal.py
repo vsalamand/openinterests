@@ -7,6 +7,7 @@ anteriority, verifiable a posteriori with `verify_hash`).
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 from pathlib import Path
@@ -45,11 +46,19 @@ def emit_event(card: SetupCard, ts: str, path=DEFAULT_JOURNAL) -> str:
 
 
 def verify_hash(card_id: str, path=DEFAULT_JOURNAL) -> bool:
-    """Recompute the emitted card's canonical hash and compare to the record."""
+    """Recompute the emitted card's canonical hash and compare to the record.
+
+    Hashes the STORED dict exactly as journaled — never a model round-trip.
+    Round-tripping through SetupCard injects fields added to the schema
+    since emission (audit 2026-08-03: `context: null` on pre-2026-07-30
+    rows) and would flag every legitimate old card as tampered. The stored
+    dict IS what was hashed at emit time; new schema fields never
+    retroactively break anteriority proofs."""
     for ev in load_events(path):
         if ev.get("event") == "emitted" and ev.get("card_id") == card_id:
-            card = SetupCard(**ev["card"])
-            return canonical_hash(card) == ev.get("hash")
+            payload = json.dumps(ev["card"], sort_keys=True,
+                                 separators=(",", ":"), ensure_ascii=False)
+            return hashlib.sha256(payload.encode("utf-8")).hexdigest() == ev.get("hash")
     return False
 
 

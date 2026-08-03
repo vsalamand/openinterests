@@ -178,8 +178,21 @@ def run_resolver(journal_path, *, poster=post_json, now_ts: int,
                              now_ts) * 1000)
             candles = fetcher(card["asset"], INTERVAL.get(card["timeframe"], "1h"),
                               start_ms, end_ms, poster=poster)
+            if not candles:
+                # A 200 with an empty candle window is a DATA GAP, not
+                # evidence: it cannot prove no_fill (audit 2026-08-03 — an
+                # empty response at expiry used to rewrite a filled card to
+                # no_fill, deleting a real outcome from the cohort). Defer;
+                # the next cron retries.
+                continue
         for ev in resolve_card(card, candles, now_ts):
             if (ev["card_id"], ev["event"]) in seen:
+                continue
+            if (ev["event"] == "resolved" and ev.get("status") == "no_fill"
+                    and st["status"] == "filled"):
+                # The journal already proved the fill; the fetched window
+                # just missed it (partial data). Never contradict a
+                # journaled fill with a no_fill — defer to a later run.
                 continue
             journal_mod.append_event(ev, journal_path)
             seen.add((ev["card_id"], ev["event"]))

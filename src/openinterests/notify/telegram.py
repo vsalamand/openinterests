@@ -37,16 +37,6 @@ def _post(url: str, payload: dict, *, timeout: float = 25) -> dict:
         raise TelegramError(f"telegram POST failed: {type(e).__name__}") from None
 
 
-def _get(url: str, *, timeout: float = 25) -> dict:
-    """GET JSON. On failure raise TelegramError WITHOUT the url/token."""
-    req = urllib.request.Request(url)
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return json.load(r)
-    except (urllib.error.URLError, OSError, ValueError) as e:
-        raise TelegramError(f"telegram GET failed: {type(e).__name__}") from None
-
-
 def _split_chunks(text: str, limit: int = _MAX) -> list:
     """Split on paragraph (double-newline) boundaries into <=limit-char chunks.
 

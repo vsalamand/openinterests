@@ -190,7 +190,7 @@ def main(argv=None, getter=_default_getter, poster=_default_poster,
     # default None so _cmd_generate can tell "not passed" from an explicit choice
     # and resolve the profile-dependent default (full->medium, lite->low).
     g.add_argument("--effort", choices=["high", "medium", "low"], default=None)
-    g.add_argument("--profile", choices=["full", "lite"], default="full")
+    g.add_argument("--profile", choices=["full", "lite", "swing", "intraday"], default="full")
     g.add_argument("--no-judge", action="store_true")
 
     args = parser.parse_args(argv)

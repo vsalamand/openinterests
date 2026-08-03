@@ -119,8 +119,9 @@ runs unattended on an EU VPS; this repo is the whole system.
   the asset bot (outcome ±R; deterministic excursion story from MFE/MAE —
   "never advanced" / "reversed from +0.6R" / "clean run" / "deep pullback";
   "Since the exit: ±x% to P" from HL 1h candles). FILLS ARE SILENT (only
-  the outcome teaches; Live cards tracks positions). Full-brief FOOTER asks
-  the reader to pick a branch BEFORE the verdict (commit-then-check).
+  the outcome teaches; Live cards tracks positions). The pre-verdict
+  reader question shipped then was REMOVED same day (agent-is-the-learner
+  decision); manual ratings followed on 2026-08-03.
   Cards context carries deterministic `setup_type` (reclaim/breakout/
   structural vs weekly value area, ±0.1% tol) — cohort report slices by it
   at SLICE_MIN (descriptive only). resolver.run_resolver has events_out.
@@ -345,10 +346,14 @@ fakes, zero network.
   rendered result. Brief went 2/5 → 9/10 and check-in 6.5 → 9/10 through
   this loop (scores from the retired manual-rating era).
 
-## Current state (2026-07-30)
+## Current state (2026-08-03)
 
-- 2 cards live (emitted 2026-07-28 19:24Z): long 64,000 filled 22:00Z
-  (target 65,900 / inv 62,700), short 62,653 open. Expiry Aug 2.
+- Journals live on the VPS (not tracked): swing cohort since 2026-07-28
+  (first pair resolved at the Aug 2 expiry), intraday cohort since
+  2026-08-02 (grade capture enabled 2026-08-03 → intraday N restarts, see
+  VALIDATION-intraday Protocol notes), shadow control journal collecting
+  from 2026-08-03. Round-1 hypotheses pre-registered (5, H-S amended
+  pre-data).
 - Cost per trade (analysis/cost_per_trade.py): swing ≈ 0.08–0.15R,
   intraday ≈ 0.19–0.21R (hypotheses listed in the script) — input for H1.
 - Backtests (analysis/backtest_structure.py, 3 pre-registered protocols,

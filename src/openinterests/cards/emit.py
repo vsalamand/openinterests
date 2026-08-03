@@ -192,21 +192,30 @@ def _setup_type(state: dict, lv) -> "str | None":
         return None
     trigger = float(lv.trigger.value)
     tol = spot * 0.001
+    near = spot * 0.015  # the trigger must sit AT the edge, not far past it
+    if vah - val < 2 * tol:
+        return "structural"  # degenerate one-price value week: unclassifiable
+    # Audit 2026-08-03 (pre-data, before the first classified card): the
+    # original rule had no distance bound — a trigger 5% below the VAL (a
+    # breakdown retest) classified as "reclaim" identically to one on the
+    # edge, and a collapsed value area matched both branches. H-S/H-R ride
+    # on this label, so it must mean what the auction words mean.
     if lv.direction == "up":
-        if trigger <= val + tol:
+        if val - near <= trigger <= val + tol:
             return "reclaim"
-        if trigger >= vah - tol:
+        if vah - tol <= trigger <= vah + near:
             return "breakout"
     else:
-        if trigger >= vah - tol:
+        if vah - tol <= trigger <= vah + near:
             return "reclaim"
-        if trigger <= val + tol:
+        if val - near <= trigger <= val + tol:
             return "breakout"
     return "structural"
 
 
 def cards_from_read(read, brief_md: str, model_id: str,
-                    state: "dict | None" = None) -> tuple:
+                    state: "dict | None" = None,
+                    now_iso: "str | None" = None) -> tuple:
     """Derive setup cards from a gated read. Returns (cards, errors).
 
     A branch missing its structured endpoints (first_target/invalidation) is
@@ -216,6 +225,17 @@ def cards_from_read(read, brief_md: str, model_id: str,
     cadence = read.meta.cadence or ""
     timeframe = "swing" if "swing" in cadence else "intraday"
     created = parse_iso(_norm_ts(read.meta.timestamp))
+    # Anteriority guard (audit 2026-08-03): read.meta.timestamp is
+    # LLM-emitted and unvalidated — a model echoing the exemplar's date
+    # would mint a BACKDATED, hash-stamped "prediction" that then resolves
+    # against price action that already happened. The journal clock is the
+    # authority: any drift beyond 2h snaps created_at (and therefore the
+    # fill window and expiry) to emission time. Normal runs are unaffected
+    # (the read timestamp is the assemble timestamp, minutes before emit).
+    if now_iso is not None:
+        now_dt = parse_iso(_norm_ts(now_iso))
+        if abs((now_dt - created).total_seconds()) > 2 * 3600:
+            created = now_dt
     source = CardSource(
         brief_id=read.meta.timestamp,
         brief_hash=hashlib.sha256(brief_md.encode("utf-8")).hexdigest(),
@@ -266,7 +286,8 @@ def emit_cards(read, brief_md: str, model_id: str, journal_path,
     prediction journaled twice would double-count in the cohort stats, so a
     card whose plan matches a still-open card is skipped, not re-emitted.
     """
-    cards, errors = cards_from_read(read, brief_md, model_id, state=state)
+    cards, errors = cards_from_read(read, brief_md, model_id, state=state,
+                                    now_iso=now_iso)
     jstate = journal_mod.cards_state(journal_mod.load_events(journal_path))
     # timeframe is part of the plan identity: a swing card and an intraday
     # card CAN legitimately share the same levels (two products, two cohorts,

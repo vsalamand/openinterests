@@ -315,7 +315,9 @@ INTRADAY_OVERRIDE = (
     "bias. meta.dominant_block and meta.promotion_check: empty strings.\n"
     "7. story: 4–5 one-sentence blocks in the metric order, session lenses first.\n"
     "Everything else stays: verdict one compact paragraph, the two levels with "
-    "first_target/invalidation atoms, ALL provenance and word rules."
+    "first_target/invalidation atoms AND a setup grade (A/B/C, same rubric — "
+    "the gold-standard example predates grades, declare them anyway), ALL "
+    "provenance and word rules."
 )
 
 

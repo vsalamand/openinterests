@@ -75,6 +75,7 @@ Cohorte = (lexicon_version, model_id, timeframe, asset). Rapport : n résolues, 
 3. `src/openinterests/cards/resolver.py` — fetch candles Hyperliquid + machine à états pure + journalisation.
 4. `src/openinterests/cards/journal.py` — JSONL + SQLite + hashing.
 5. `src/openinterests/cards/report.py` — CLI : `python -m openinterests.cards.report [--journal …] [--sqlite]`.
+5b. `src/openinterests/cards/shadow.py` — cohorte contrôle mécanique 2R (ajout 2026-08-02, règles pré-enregistrées dans docs/SHADOW-CARDS.md).
 6. `tests/test_cards.py` — les 7 critères d'acceptance (§9), chandelles synthétiques.
 
 ## 9. Acceptance criteria — tous couverts par tests
@@ -99,6 +100,6 @@ Cohorte = (lexicon_version, model_id, timeframe, asset). Rapport : n résolues, 
 ## Réponses aux open questions (§10)
 
 1. **Granularité HL** : `candleSnapshot` sert 1m/5m/15m/1h/4h/1d (≈5 000 chandelles max/req) → 1h swing et 5m intraday OK. À confirmer en conditions réelles au premier run VPS (l'API est geo-inaccessible depuis l'environnement de dev).
-2. **Cards intraday** : aucune émission intraday planifiée en v1 — le produit est swing-first (cards émises par les Swing Briefs lundi/jeudi + régénérations sur cassure). Le support intraday est câblé (timeframe, 5m, bornes d'horizon) pour un futur brief tactique.
+2. **Cards intraday** : LIVE depuis le 2026-08-02 — le Day Trade Brief (13:00 UTC, jours de semaine) émet dans la cohorte "intraday" (expiry 12h, résolution 5m), protocole pré-enregistré dans docs/VALIDATION-intraday.md. (v1 était swing-first ; ce paragraphe est historisé.)
 3. **ETH** : BTC only (le pipeline est BTC only). Le schéma accepte déjà ETH.
-4. **Publication** : privé pendant la calibration (journal dans `data/`, non commité). Décision publique à reprendre avec 2-3 semaines d'historique hashé — l'antériorité sera prouvable rétroactivement.
+4. **Publication** : privé pendant la calibration (journaux dans `data/`, gitignorés — sauvegardés par backup.yml). Décision publique à reprendre avec 2-3 semaines d'historique hashé — l'antériorité sera prouvable rétroactivement.

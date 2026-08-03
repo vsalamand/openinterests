@@ -13,7 +13,7 @@ data/ratings.jsonl stays as a frozen archive; feedback now arrives directly
 in the build conversation.
 
 The core logic lives in `run(...)` with injectable seams so the smoke test can
-drive it with a fake Anthropic client + fake Telegram poster/getter and no
+drive it with a fake Anthropic client + fake Telegram poster and no
 network. `main()` wires the real ones. Secrets are NEVER printed or logged.
 """
 from __future__ import annotations
@@ -175,13 +175,16 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
             return ""
         return f" ({100 * (level - spot) / spot:+.1f}% away)"
 
+    # HTML-escaped comparators: the message ships with parse_mode=HTML and a
+    # raw "<" made Telegram 400 on EVERY check-in (silently retried as plain
+    # text — two API calls a day per asset, audit 2026-08-03).
     triggers = ["Triggers"]
     if up is not None:
         note = "" if breach and breach[0] == "above" else _away(up)
-        triggers.append(f"↑ Daily close > {up:,.0f}{note} → {up_means}")
+        triggers.append(f"↑ Daily close &gt; {up:,.0f}{note} → {up_means}")
     if dn is not None:
         note = "" if breach and breach[0] == "below" else _away(dn)
-        triggers.append(f"↓ Daily close < {dn:,.0f}{note} → {dn_means}")
+        triggers.append(f"↓ Daily close &lt; {dn:,.0f}{note} → {dn_means}")
     if breach:
         side, level = breach
         back = "below" if side == "above" else "above"
@@ -321,9 +324,11 @@ def _cards_note(cards_path, timeframe: "str | None" = None,
     over time (reader panel, 2026-07-30). Deterministic, $0, rides along the
     Telegram message like `Previous call`; never blocks the run.
     `timeframe` restricts the RECORD to one cohort — the day trade brief
-    must not claim the swing cards' record, and vice versa. The live-card
-    status lines cover BOTH cohorts of the asset (one bot per asset, both
-    horizons — the reader follows all their open cards in one place)."""
+    must not claim the swing cards' record, and vice versa; `asset` scopes
+    it too (audit 2026-08-03: per-asset bots — the BTC bot's record must
+    not include ETH outcomes). The live-card status lines cover BOTH
+    cohorts of the asset (one bot per asset, both horizons — the reader
+    follows all their open cards in one place)."""
     try:
         from openinterests.cards import journal as cards_journal
         all_states = cards_journal.cards_state(cards_journal.load_events(cards_path))
@@ -331,6 +336,9 @@ def _cards_note(cards_path, timeframe: "str | None" = None,
         if timeframe:
             states = {k: s for k, s in all_states.items()
                       if (s.get("card") or {}).get("timeframe") == timeframe}
+        if asset:
+            states = {k: s for k, s in states.items()
+                      if (s.get("card") or {}).get("asset") == asset}
         resolved = sorted((s for s in states.values() if s.get("resolved_ts")),
                           key=lambda s: s["resolved_ts"])
         live = sum(1 for s in states.values() if s["status"] in ("open", "filled"))
@@ -699,7 +707,10 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
     force_fresh = env.get("OI_FORCE_FRESH") == "1"
     weekday = datetime.fromtimestamp(now_ts, timezone.utc).weekday()
     gen_profile = env.get("OI_PROFILE") or "swing"
-    checkin_day = (env.get("OI_PROFILE") is None and not force_fresh
+    # `not env.get(...)` (not `is None`): an EMPTY OI_PROFILE= in the .env
+    # must behave like an absent one — it used to force a full generation
+    # on every check-in day (audit 2026-08-03).
+    checkin_day = (not env.get("OI_PROFILE") and not force_fresh
                    and weekday not in SWING_DAYS)
     # Intraday artifacts carry a "-tactical" suffix: the 13:00 tactical run
     # must never collide with the swing session's caches/briefs, and the
@@ -833,7 +844,7 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
             print(f"read cache unreadable ({type(e).__name__}); regenerating")
         if cached_read is not None:
             brief_md = render_long_form(cached_read, state,
-                                        track_record=_cards_note(cards_path, timeframe=card_tf).strip() or None)
+                                        track_record=_cards_note(cards_path, timeframe=card_tf, asset=asset).strip() or None)
             briefs_dir.mkdir(parents=True, exist_ok=True)
             out_path.write_text(brief_md, encoding="utf-8")
             sent_ok = False
@@ -939,7 +950,7 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
 
     # 3. Render + persist the brief (.md plus read/state siblings for the $0 dev loop).
     brief_md = render_long_form(read, state,
-                                track_record=_cards_note(cards_path, timeframe=card_tf).strip() or None)
+                                track_record=_cards_note(cards_path, timeframe=card_tf, asset=asset).strip() or None)
     briefs_dir.mkdir(parents=True, exist_ok=True)
     out_path.write_text(brief_md, encoding="utf-8")
     out_path.with_suffix(".read.json").write_text(

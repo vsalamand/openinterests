@@ -67,10 +67,24 @@ _SWING_NOTE = (
 )
 
 
+_INTRADAY_NOTE = (
+    "\n\nNOTE — the CANDIDATE is an INTRADAY (Day Trade) brief: triggers and "
+    "invalidation on the 4-HOUR candle close, ~12h horizon, session furniture "
+    "(session VWAP/levels, order-book walls, intraday flow) is LEGITIMATE and "
+    "expected, story compressed to the session's decision. Judge 'recipe' "
+    "against THAT shape — do NOT demand the full swing metric walk, the "
+    "populated frame fields, or 2+ bias_check blocks; their absence is the "
+    "product's design, not an omission. The gold standard is shown for VOICE "
+    "reference."
+)
+
+
 def judge_read(candidate: Read, candidate_state: dict, golden: Read, *,
                client, model: str = "claude-opus-4-8", profile: str = "full") -> JudgeVerdict:
     system_text = _JUDGE_SYSTEM + (_LITE_NOTE if profile == "lite"
-                                   else _SWING_NOTE if profile == "swing" else "")
+                                   else _SWING_NOTE if profile == "swing"
+                                   else _INTRADAY_NOTE if profile == "intraday"
+                                   else "")
     user = (
         "CANDIDATE facts file:\n" + json.dumps(candidate_state, ensure_ascii=False)
         + "\n\nCANDIDATE read:\n" + json.dumps(read_to_dict(candidate), ensure_ascii=False)
