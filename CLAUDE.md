@@ -6,6 +6,18 @@ runs unattended on an EU VPS; this repo is the whole system.
 
 ## Product decisions (do not re-litigate)
 
+- **TWO LAYERS, THREE ROLES — the reading grid for every feature**
+  (2026-08-02, Vincent, confirmed twice): the BRIEF layer has two users —
+  the reader (prose, chart, post-mortems, judging) and the agent (the
+  structured read its measurement machinery consumes); the TRADING layer
+  has ONE user — the agent (plans, cards, journal, executor). Every new
+  feature must answer "which user, which layer" before existing.
+  Confirmed boundaries: (1) reader ratings 1-5 evaluate the BRIEF layer
+  only and NEVER become a trading-layer signal; (2) governance at round
+  boundaries = the agent PROPOSES (slice analysis, selection-v2
+  hypotheses, next round pre-registered), Vincent ARBITRATES (go/no-go,
+  budget, risk) — agent autonomy grows only as its rounds prove
+  convergence.
 - **Swing-first** (2026-07-28): the reader trades swing. Full Swing Brief on
   Monday/Thursday (UTC); every other day a $0 deterministic check-in; a daily
   candle CLOSE beyond a standing trigger regenerates a full brief same-day.
