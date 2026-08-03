@@ -195,8 +195,11 @@ fakes, zero network.
   Instrumentation-only = non-contaminating under the VALIDATION clauses.
 - **Round-1 hypotheses pre-registered** (2026-08-03,
   docs/ROUND-1-HYPOTHESES.md): 5 fixed directional hypotheses (H-C product
-  beats shadow control; H-G grades order outcomes; H-S reclaim > breakout;
-  H-R regime interaction; H-F crowded-side fills underperform), evaluated
+  beats shadow control; H-G grades order outcomes; H-S unconfirmed
+  breakouts underperform reclaims — momentum-conditional form, amended
+  same-day pre-data on Vincent's arbitrage, taker+CVD alignment fixed as
+  the confirmation rule; H-R regime interaction; H-F crowded-side fills
+  underperform), evaluated
   once per product at its round boundary, SLICE_MIN=8 per side,
   sign-confirmation + descriptive CI. Non-decisional (VALIDATION H0/H1
   decides product life). Anything not listed is exploratory and can only
