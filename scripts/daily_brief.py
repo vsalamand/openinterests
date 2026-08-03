@@ -581,30 +581,12 @@ def _append_market_history(state: dict, date: str, ts: str, history_path,
                         return
                 except ValueError:
                     continue
-        perps = state.get("perps") or {}
-        posi = state.get("positioning") or {}
-        opts = state.get("options") or {}
+        # One shared field list with card context (emit.market_fingerprint):
+        # the capture audit (2026-08-03) found the two hand-maintained twins
+        # one drift away from diverging — now they cannot.
         row = {
-            **cards_emit._extremes(state),
-            **cards_emit._liq_zones(state),
-            **cards_emit._orderflow(state),
+            **cards_emit.market_fingerprint(state),
             "date": date, "ts": ts, "asset": asset,
-            "spot": (state.get("structure") or {}).get("spot_usd"),
-            "regime": cards_emit._regime_from_state(state),
-            "funding_8h_pct": perps.get("funding_8h_pct"),
-            "funding_pctile_90d": perps.get("funding_pctile_90d"),
-            "oi_btc": perps.get("oi_btc"),
-            "oi_d24h_pct": perps.get("oi_d24h_pct"),
-            "oi_pctile_30d": perps.get("oi_pctile_30d"),
-            "ls_global": posi.get("ls_global"),
-            "ls_pctile_30d": posi.get("ls_pctile_30d"),
-            "iv_front_pct": opts.get("iv_front_pct"),
-            "iv_30d_pct": opts.get("iv_30d_pct"),
-            "gex_musd_1pct": opts.get("gex_musd_1pct"),
-            "flip_usd": opts.get("flip_usd", opts.get("flip_display")),
-            "taker_4h": perps.get("taker_4h"),
-            "cvd_24h_btc": (state.get("spot") or {}).get("cvd_24h_btc"),
-            "stablecoin_7d_z": (state.get("stablecoins") or {}).get("change_7d_z"),
         }
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("a", encoding="utf-8") as f:

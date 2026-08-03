@@ -66,8 +66,9 @@ def _extremes(state: dict) -> dict:
 
 def _liq_zones(state: dict) -> dict:
     """Observed whale liquidation magnets (HL clearinghouse): the biggest
-    zone by notional on each side of spot, plus the aggregate whale posture.
-    Absent when the block is."""
+    zone by notional on each side of spot, plus the aggregate whale posture
+    (net + gross sides — crowding reads differently at net -5 = 100-105 than
+    at net -5 = 5-10). Absent when the block is."""
     hl = state.get("liquidations_hl") or {}
     out: dict = {}
     for side, key in (("long_zones", "liq_below"), ("short_zones", "liq_above")):
@@ -75,8 +76,27 @@ def _liq_zones(state: dict) -> dict:
         if zones:
             out[f"{key}_px"] = zones[0].get("px")
             out[f"{key}_musd"] = zones[0].get("musd")
-    if hl.get("whale_net_musd") is not None:
-        out["whale_net_musd"] = hl["whale_net_musd"]
+    for k in ("whale_net_musd", "whale_long_musd", "whale_short_musd"):
+        if hl.get(k) is not None:
+            out[k] = hl[k]
+    return out
+
+
+def _orderbook_walls(state: dict) -> dict:
+    """Top resting walls at emission. Depth snapshots are the one axis that
+    is gone the second after it is sampled — no API serves order-book
+    history — so this is captured or lost. `stable` = the wall survived all
+    depth samples (a spoof filter, computed at assemble). Absent when the
+    block is."""
+    ob = state.get("orderbook") or {}
+    out: dict = {}
+    for side in ("bid", "ask"):
+        px = ob.get(f"top_{side}_wall_price")
+        if px is None:
+            continue
+        out[f"wall_{side}_px"] = px
+        out[f"wall_{side}_btc"] = ob.get(f"top_{side}_wall_btc")
+        out[f"wall_{side}_stable"] = ob.get(f"top_{side}_wall_stable")
     return out
 
 
@@ -88,26 +108,25 @@ def _orderflow(state: dict) -> dict:
             ("absorption_px", "cvd_divergence", "oi_flush_24h_pct") if k in ofl}
 
 
-def _context(state: "dict | None", lv, rr: "float | None") -> "dict | None":
-    """The market's fingerprint at emission — deterministic, from state only.
+def market_fingerprint(state: dict) -> dict:
+    """The market-level snapshot shared by card context AND the daily
+    market_history archive — ONE field list, so the two journals can never
+    drift apart (capture audit 2026-08-03; they were hand-maintained twins
+    before). Deterministic, from state only.
 
-    These are the slicers the six-month cohort analysis will need (does the
-    read outperform in ranging regimes? with funding below the 70th pctile?
-    on rotations vs breakouts?). Unrecoverable later if not captured now.
+    These are the slicers the six-month cohort analysis and the round-2
+    selection policy will need. The ephemeral axes — depth walls, options
+    skew, quarterly basis, top-trader L/S divergence, whale gross sides —
+    ride along because no API serves their history: what is not captured at
+    emission is unrecoverable.
     """
-    if not state:
-        return None
     perps = state.get("perps") or {}
     posi = state.get("positioning") or {}
     opts = state.get("options") or {}
     spot_blk = state.get("spot") or {}
-    spot = (state.get("structure") or {}).get("spot_usd")
-    trigger = float(lv.trigger.value)
     return {
         **_extremes(state),
-        "spot": spot,
-        "trigger_dist_pct": (round(100 * (trigger - spot) / spot, 2)
-                             if spot else None),
+        "spot": (state.get("structure") or {}).get("spot_usd"),
         "regime": _regime_from_state(state),
         "funding_8h_pct": perps.get("funding_8h_pct"),
         "funding_pctile_90d": perps.get("funding_pctile_90d"),
@@ -116,15 +135,37 @@ def _context(state: "dict | None", lv, rr: "float | None") -> "dict | None":
         "oi_pctile_30d": perps.get("oi_pctile_30d"),
         "ls_global": posi.get("ls_global"),
         "ls_pctile_30d": posi.get("ls_pctile_30d"),
+        "ls_divergence": posi.get("ls_divergence"),
+        "basis_annualized_pct": posi.get("basis_annualized_pct"),
         "iv_front_pct": opts.get("iv_front_pct"),
         "iv_30d_pct": opts.get("iv_30d_pct"),
+        "skew_7d_pts": opts.get("skew_7d_pts"),
+        "skew_30d_pts": opts.get("skew_30d_pts"),
         "gex_musd_1pct": opts.get("gex_musd_1pct"),
         "flip_usd": opts.get("flip_usd", opts.get("flip_display")),
         "taker_4h": perps.get("taker_4h"),
         "cvd_24h_btc": spot_blk.get("cvd_24h_btc"),
+        "coinbase_premium_pct": spot_blk.get("coinbase_premium_pct"),
+        "etf_net_musd": (state.get("etf") or {}).get("net_musd"),
         "stablecoin_7d_z": (state.get("stablecoins") or {}).get("change_7d_z"),
         **_liq_zones(state),
         **_orderflow(state),
+        **_orderbook_walls(state),
+    }
+
+
+def _context(state: "dict | None", lv, rr: "float | None") -> "dict | None":
+    """The fingerprint plus the card-specific facts (trigger distance,
+    grades, R:R, setup class) — hashed with the card, ignored by the
+    resolver."""
+    if not state:
+        return None
+    spot = (state.get("structure") or {}).get("spot_usd")
+    trigger = float(lv.trigger.value)
+    return {
+        **market_fingerprint(state),
+        "trigger_dist_pct": (round(100 * (trigger - spot) / spot, 2)
+                             if spot else None),
         "declared_grade": lv.grade,
         "effective_grade": effective_grade(lv),
         "rr_at_emit": round(rr, 2) if rr else None,
