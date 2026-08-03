@@ -426,6 +426,44 @@ def test_context_carries_orderflow_and_whale_posture():
     assert ctx["whale_net_musd"] == -42.5
 
 
+def test_context_carries_ephemeral_axes_and_shares_history_fingerprint():
+    """Capture audit 2026-08-03: skew/basis/L-S divergence/premium/ETF flow/
+    depth walls are unrecoverable if not archived at emission — and card
+    context + market_history must draw from ONE shared field list."""
+    from openinterests.read import load_read
+    read = load_read(Path("exemplars/BTC-swing-2026-07-16-1228Z.read.json"))
+    state = _fake_state()
+    state["options"].update({"skew_7d_pts": -2.1, "skew_30d_pts": 1.4})
+    state["positioning"].update({"ls_divergence": "accounts_long_positions_short",
+                                 "basis_annualized_pct": 6.2})
+    state["spot"]["coinbase_premium_pct"] = -0.031
+    state["etf"] = {"status": "ok", "net_musd": 210.0}
+    state["orderbook"] = {
+        "top_bid_wall_price": 63200.0, "top_bid_wall_btc": 420.0,
+        "top_bid_wall_stable": True, "top_ask_wall_price": 66400.0,
+        "top_ask_wall_btc": 150.0, "top_ask_wall_stable": False}
+    cards, errors = emit.cards_from_read(read, "brief", "claude-opus-4-8",
+                                         state=state)
+    assert errors == []
+    ctx = cards[0].context
+    assert ctx["skew_7d_pts"] == -2.1 and ctx["skew_30d_pts"] == 1.4
+    assert ctx["ls_divergence"] == "accounts_long_positions_short"
+    assert ctx["basis_annualized_pct"] == 6.2
+    assert ctx["coinbase_premium_pct"] == -0.031
+    assert ctx["etf_net_musd"] == 210.0
+    assert ctx["wall_bid_px"] == 63200.0 and ctx["wall_bid_btc"] == 420.0
+    assert ctx["wall_ask_stable"] is False
+    # Every fingerprint field rides the card verbatim — context is a
+    # superset, so market_history (fingerprint + date/ts/asset) can never
+    # drift from what cards capture.
+    fp = emit.market_fingerprint(state)
+    assert all(ctx[k] == v for k, v in fp.items())
+    # Absent orderbook block -> wall fields absent (no None-noise in hash).
+    cards2, _ = emit.cards_from_read(read, "brief", "claude-opus-4-8",
+                                     state=_fake_state())
+    assert "wall_bid_px" not in cards2[0].context
+
+
 def test_dedupe_is_per_timeframe(tmp_path):
     """A swing card and an intraday card may share the exact same plan —
     two products, two cohorts; they must not dedupe each other."""

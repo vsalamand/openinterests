@@ -186,6 +186,22 @@ fakes, zero network.
   exit candle counts the exit price only) — MFE prices scale-outs/runners,
   MAE prices retest entries; context + history rows carry `dist_7d/20d_
   high/low_pct` asymmetry markers (post-purge/extension detection).
+  Capture audit 2026-08-03: card context and market_history now draw from
+  ONE shared field list (`emit.market_fingerprint` — they were drifting
+  twins), extended with the ephemeral no-history axes (options skew,
+  quarterly basis, top-trader L/S divergence, coinbase premium, ETF net
+  flow, whale gross sides, top depth walls px/size/stable). Recomputable
+  axes (VA edges, AVWAP, EMAs, NQ/DXY corr) knowingly NOT captured.
+  Instrumentation-only = non-contaminating under the VALIDATION clauses.
+- **Round-1 hypotheses pre-registered** (2026-08-03,
+  docs/ROUND-1-HYPOTHESES.md): 5 fixed directional hypotheses (H-C product
+  beats shadow control; H-G grades order outcomes; H-S reclaim > breakout;
+  H-R regime interaction; H-F crowded-side fills underperform), evaluated
+  once per product at its round boundary, SLICE_MIN=8 per side,
+  sign-confirmation + descriptive CI. Non-decisional (VALIDATION H0/H1
+  decides product life). Anything not listed is exploratory and can only
+  graduate by pre-registration for round 2. Edits after data = recorded
+  protocol deviation.
 - Orderflow proxies (2026-07-31, reader request): `orderflow` block, present
   only when a signal fires — absorption (volume >= 2.5x 20d median inside
   <= 0.6x median range, effort-vs-result), delta divergence (5d price
