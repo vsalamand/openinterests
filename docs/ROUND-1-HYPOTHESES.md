@@ -50,13 +50,23 @@ of the product's fixed friction, under the `touch` policy.
   filled cards, both products pooled. Corollary: cards demoted by the
   deterministic R:R check (declared ≠ effective) underperform cards whose
   declared grade survived.
-- **H-S (setup type).** `reclaim` setups outperform `breakout` setups
-  (auction logic: re-entry into accepted value has structure behind it;
-  initiative continuation pays only when it trends immediately).
-- **H-R (regime interaction).** H-S reverses or vanishes in `trending`
-  regime: breakout cards do relatively better when the Kaufman-ER regime
-  at emission is trending than when it is ranging. This is the only
-  interaction hypothesis; it is expected to be the least powered.
+- **H-S (setup × momentum).** Breakout cards WITHOUT momentum
+  confirmation at emission underperform reclaim cards; breakout cards
+  WITH momentum confirmation close or reverse that gap. Momentum
+  confirmation is deterministic and fixed now: `taker_4h` AND
+  `cvd_24h_btc` both aligned with the card's direction (long: taker_4h
+  ≥ 1.0 and cvd_24h > 0; short: taker_4h ≤ 1.0 and cvd_24h < 0). GEX
+  sign, OI delta and news proximity are exploratory momentum axes for
+  round 2, not part of this rule.
+  *Amended 2026-08-03, same day as registration, pre-data (reader
+  arbitrage, Vincent): the original unconditional "reclaim > breakout"
+  ignored that initiative trade quality depends on regime or momentum,
+  not on setup class alone. Recorded here rather than silently rewritten.*
+- **H-R (regime interaction).** The reclaim-vs-breakout ordering reverses
+  or vanishes in `trending` regime: breakout cards do relatively better
+  when the Kaufman-ER regime at emission is trending than when it is
+  ranging. This is the only regime-interaction hypothesis; it is expected
+  to be the least powered.
 - **H-F (crowding).** Fills taken WITH the crowded side underperform:
   cards whose direction matches an extreme funding percentile at emission
   (long with funding_pctile_90d ≥ 90, short with ≤ 10) do worse than the
