@@ -77,6 +77,7 @@ def _run_kwargs(tmp_path, client, sends, updates):
         ratings_path=tmp_path / "ratings.jsonl",
         briefs_dir=tmp_path / "briefs",
         history_path=tmp_path / "market_history.jsonl",
+        shadow_path=tmp_path / "shadow_cards.jsonl",
     )
 
 

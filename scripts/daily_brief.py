@@ -52,6 +52,7 @@ OUTCOMES_PATH = DATA / "levels_outcomes.jsonl"
 CARDS_PATH = DATA / "cards.jsonl"
 HISTORY_PATH = DATA / "market_history.jsonl"
 MESSAGES_PATH = DATA / "telegram_messages.jsonl"
+SHADOW_PATH = DATA / "shadow_cards.jsonl"
 EXEMPLAR_READ = REPO / "exemplars" / "BTC-auction-2026-07-16-1228Z.read.json"
 SWING_EXEMPLAR_READ = REPO / "exemplars" / "BTC-swing-2026-07-16-1228Z.read.json"
 
@@ -684,7 +685,7 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
         ratings_path=RATINGS_PATH, briefs_dir=BRIEFS,
         outcomes_path=OUTCOMES_PATH, cards_path=CARDS_PATH,
         history_path=HISTORY_PATH, messages_path=MESSAGES_PATH,
-        send_photo=None) -> int:
+        send_photo=None, shadow_path=SHADOW_PATH) -> int:
     """Execute one daily run. Returns a process exit code."""
     missing = [k for k in ("ANTHROPIC_API_KEY", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID")
                if not env.get(k)]
@@ -752,6 +753,15 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
     except Exception as e:  # noqa: BLE001
         print(f"card resolver failed ({type(e).__name__}); continuing")
 
+    # Shadow control cohort (docs/SHADOW-CARDS.md): resolved silently — no
+    # notifications, never published; read at round boundaries only.
+    try:
+        n_sh = cards_resolver.run_resolver(shadow_path, poster=poster, now_ts=now_ts)
+        if n_sh:
+            print(f"shadow cards: {n_sh} resolution event(s)")
+    except Exception as e:  # noqa: BLE001
+        print(f"shadow resolver failed ({type(e).__name__}); continuing")
+
     for asset in assets:
         a_token, a_chat = _asset_creds(env, asset)
         try:
@@ -762,7 +772,7 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
                        cards_path=cards_path, history_path=history_path,
                        messages_path=messages_path,
                        token=a_token, chat_id=a_chat, date=date, ts=ts,
-                       send_photo=send_photo)
+                       send_photo=send_photo, shadow_path=shadow_path)
         except Exception as e:  # noqa: BLE001 — one asset never blocks the next
             print(f"{asset}: asset run failed ({type(e).__name__}); continuing")
             # Project review 2026-08-02: gate and generation-API failures
@@ -786,7 +796,7 @@ def run(*, getter, poster, client, telegram_send, telegram_get, now_ts, env,
 def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env,
                sleeper, metrics_path, briefs_dir, outcomes_path, cards_path,
                history_path, messages_path, token, chat_id, date, ts,
-               send_photo=None) -> None:
+               send_photo=None, shadow_path=SHADOW_PATH) -> None:
     """One asset's full flow: state -> (check-in | cached | generate) -> send.
 
     Extracted 2026-07-30 for the ETH cohort: the pipeline is asset-agnostic,
@@ -1063,6 +1073,18 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
         print(msg)
     except Exception as e:  # noqa: BLE001
         print(f"card emission failed ({type(e).__name__}); continuing")
+
+    # Shadow control pair (docs/SHADOW-CARDS.md): same state, no LLM —
+    # the forward baseline the round verdict compares against.
+    try:
+        from openinterests.cards import shadow as cards_shadow
+        n_sc = cards_shadow.emit_control_cards(
+            state, asset=asset, timeframe=card_tf, now_iso=ts,
+            lexicon_version=read.meta.lexicon_version, shadow_path=shadow_path)
+        if n_sc:
+            print(f"shadow: emitted {n_sc} control card(s)")
+    except Exception as e:  # noqa: BLE001
+        print(f"shadow emission failed ({type(e).__name__}); continuing")
 
     # 4. Judge with Sonnet for the quality score. The judge is a scorer, not a
     # gate: any failure here (truncated JSON, API hiccup) must NEVER block the
