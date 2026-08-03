@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import pytest
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -74,6 +75,7 @@ def _run_kwargs(tmp_path, client, sends, updates=None):
         briefs_dir=tmp_path / "briefs",
         history_path=tmp_path / "market_history.jsonl",
         shadow_path=tmp_path / "shadow_cards.jsonl",
+        outcomes_path=tmp_path / "levels_outcomes.jsonl",
     )
 
 
@@ -100,6 +102,30 @@ def test_happy_path_sends_logs_metrics(tmp_path):
 
     # Brief written.
     assert (tmp_path / "briefs" / "2026-07-22-BTC.md").exists()
+
+
+def test_full_brief_run_emits_shadow_control_pair(tmp_path):
+    """End-to-end wiring of the shadow cohort (audit 2026-08-03: the
+    emission call site was untested — a broken kwarg would have silently
+    cost unbackfillable control data). A fresh full-brief run must journal
+    the mechanical control pair alongside the product cards."""
+    from openinterests.cards import journal as journal_mod
+    db = _load_daily_brief()
+    verdict = JudgeVerdict(accuracy=5, recipe=5, voice=4, notes="ok")
+    client = _FakeClient([ReadModel(**GOLDEN), verdict])
+    rc = db.run(**_run_kwargs(tmp_path, client, []))
+    assert rc == 0
+    states = journal_mod.cards_state(
+        journal_mod.load_events(tmp_path / "shadow_cards.jsonl"))
+    cards = [s["card"] for s in states.values()]
+    assert len(cards) == 2
+    assert {c["direction"] for c in cards} == {"long", "short"}
+    assert all(c["source"]["model_id"] == "control-2R" for c in cards)
+    # 2R geometry: |target - entry| == 2 * |entry - stop| on both sides.
+    for c in cards:
+        entry, stop = c["entry_zone"]["min"], c["invalidation"]
+        assert abs(c["targets"][0] - entry) == pytest.approx(
+            2 * abs(entry - stop), rel=1e-9)
 
 
 def test_daily_run_uses_swing_profile_and_low_effort(tmp_path):
@@ -162,8 +188,8 @@ def test_checkin_day_with_valid_swing_bias_sends_one_liner_no_llm(tmp_path):
     assert "Bias: sellers hold the edge below 65,450" in txt
     assert "tomorrow" not in txt
     # Both triggers with distances; bearish bias -> up close flips, down continues.
-    assert "↑ Daily close > 65,450 (+1.5% away) → bias flips neutral/bullish" in txt
-    assert "↓ Daily close < 63,700 (-1.2% away) → bearish continuation" in txt
+    assert "↑ Daily close &gt; 65,450 (+1.5% away) → bias flips neutral/bullish" in txt
+    assert "↓ Daily close &lt; 63,700 (-1.2% away) → bearish continuation" in txt
     assert "pressure relieved" not in txt  # no breach, no relief line
     # No macro event on the (fixture) date, not an expiry Friday -> the
     # posture line alone carries the close rule.
@@ -204,8 +230,8 @@ def test_checkin_intraday_breach_switches_to_watching_wording(tmp_path):
     assert "Bias still technically valid (no daily close yet)," in txt
     assert ("but price is already above the key level — sellers no longer "
             "in control intraday.") in txt
-    assert "↑ Daily close > 65,450 → bias flips neutral/bullish" in txt
-    assert "↓ Daily close < 63,700 (-3.2% away) → bearish continuation" in txt
+    assert "↑ Daily close &gt; 65,450 → bias flips neutral/bullish" in txt
+    assert "↓ Daily close &lt; 63,700 (-3.2% away) → bearish continuation" in txt
     assert "Close back below 65,450 today = pressure relieved, bias restored." in txt
     assert "Still valid" not in txt
     assert "tomorrow" not in txt

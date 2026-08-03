@@ -208,7 +208,7 @@ def render_interactive_html(read: Read, state: dict | None = None) -> str:
             '<figure class="chart">'
             '<div class="chart-wrap"><div id="lwc"></div>'
             '<canvas id="vp"></canvas>'
-            '<span class="sym">BTC · 4h</span></div>'
+            f'<span class="sym">{_esc(m.asset)} · 4h</span></div>'
             + _legend_html(data)
             + _liq_caption(data)
             + '<figcaption>Pinch/scroll to zoom · the value-area band is the breakout/breakdown structure</figcaption></figure>')
@@ -233,7 +233,7 @@ def render_interactive_html(read: Read, state: dict | None = None) -> str:
     body = "\n".join(parts)
 
     data_json = json.dumps(data) if data else "null"
-    return f"""<title>Edge Brief · BTC · {_esc(m.datetime_display)}</title>
+    return f"""<title>Edge Brief · {_esc(m.asset)} · {_esc(m.datetime_display)}</title>
 <style>{_CSS}</style>
 <main>
 {body}

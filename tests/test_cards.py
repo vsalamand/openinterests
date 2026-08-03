@@ -663,3 +663,69 @@ def test_shadow_skips_without_trigger_geometry(tmp_path):
                                      now_iso="2026-08-02T13:00Z",
                                      lexicon_version="0.6", shadow_path=sp) == 0
     assert not sp.exists()
+
+
+# --- Audit 2026-08-03: resolver data-gap guards + hash backward compat --------
+
+def test_resolver_defers_on_empty_candle_window(tmp_path):
+    """A 200 with zero candles is a data gap, not evidence: the card must
+    stay open (retried next run), never resolve no_fill."""
+    jp = tmp_path / "cards.jsonl"
+    journal.emit_event(_card(), "2026-07-28T06:30Z", jp)
+    n = resolver.run_resolver(
+        jp, now_ts=T0 + 10 * 24 * 3600,  # far past expiry
+        fetcher=lambda *a, **k: [])
+    assert n == 0
+    st = list(journal.cards_state(journal.load_events(jp)).values())[0]
+    assert st["status"] == "open"
+
+
+def test_resolver_never_rewrites_filled_to_no_fill(tmp_path):
+    """A journaled fill is proof; a later fetch that misses the fill candle
+    must not contradict it with a terminal no_fill."""
+    card = _card()
+    jp = tmp_path / "cards.jsonl"
+    journal.emit_event(card, "2026-07-28T06:30Z", jp)
+    journal.append_event({"event": "filled", "card_id": card.card_id,
+                          "ts": "2026-07-28T09:00:00Z", "entry_ref": 64000.0}, jp)
+    # Candles present but never touching the 64,000 entry: recomputed state
+    # says "never filled" — the journal knows better.
+    far = [_candle(T0 + i * H, 66000, 66500) for i in range(3)]
+    n = resolver.run_resolver(jp, now_ts=T0 + 10 * 24 * 3600,
+                              fetcher=lambda *a, **k: far)
+    st = journal.cards_state(journal.load_events(jp))[card.card_id]
+    assert st["status"] == "filled"  # still awaiting a trustworthy window
+    assert n == 0
+
+
+def test_verify_hash_survives_schema_growth(tmp_path):
+    """Rows journaled before a SetupCard field existed must still verify:
+    the stored dict is what was hashed, not a model round-trip (which would
+    inject the new field and flag every old card as tampered)."""
+    import hashlib as _hl
+    jp = tmp_path / "cards.jsonl"
+    old = _card().model_dump()
+    old.pop("context")  # simulate a pre-2026-07-30 emission (no context field)
+    payload = json.dumps(old, sort_keys=True, separators=(",", ":"),
+                         ensure_ascii=False)
+    journal.append_event({"event": "emitted", "ts": old["created_at"],
+                          "card_id": old["card_id"], "card": old,
+                          "hash": _hl.sha256(payload.encode()).hexdigest()}, jp)
+    assert journal.verify_hash(old["card_id"], jp) is True
+
+
+def test_created_at_snaps_to_emission_clock_on_drift():
+    """read.meta.timestamp is LLM-emitted: a model echoing the exemplar's
+    date would mint a backdated, hash-stamped 'prediction'. Beyond 2h of
+    drift the journal clock wins."""
+    from openinterests.read import load_read
+    read = load_read(Path("exemplars/BTC-swing-2026-07-16-1228Z.read.json"))
+    # Exemplar timestamp is 2026-07-16; emission clock says 2026-07-30.
+    cards, errors = emit.cards_from_read(read, "brief", "claude-opus-4-8",
+                                         now_iso="2026-07-30T06:30:00Z")
+    assert errors == []
+    assert all(c.created_at == "2026-07-30T06:30:00Z" for c in cards)
+    # Within 2h: the read timestamp stands (normal operation unchanged).
+    cards2, _ = emit.cards_from_read(read, "brief", "claude-opus-4-8",
+                                     now_iso="2026-07-16T12:40:00Z")
+    assert all(c.created_at == "2026-07-16T12:28:00Z" for c in cards2)

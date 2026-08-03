@@ -31,7 +31,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from openinterests.data.http import post_json
+from openinterests.data.http import HttpError, post_json
 
 REPO = Path(__file__).resolve().parent.parent
 BRIEFS = REPO / "briefs"
@@ -41,7 +41,7 @@ BRIEFS = REPO / "briefs"
 ANTHROPIC_MODELS = ("claude-fable-5", "claude-sonnet-5")
 OPENAI_MODEL = "gpt-5.2"
 XAI_MODEL = "grok-4"
-GEMINI_MODEL = "gemini-2.5-pro"
+GEMINI_MODEL = "gemini-2.5-flash"  # 2.5-pro returns 429 quota-zero on the free tier (probe 2026-08-03); flash is the free-tier voice, OI_GEMINI_MODEL overrides once billing exists
 
 #: Mandatory output format, shared by every product context.
 _FORMAT = (
@@ -150,18 +150,34 @@ def _openai_compat_call(prompt: str, brief: str, *, url: str, key: str,
         "messages": [{"role": "system", "content": prompt},
                      {"role": "user", "content": brief}],
         # OpenAI's newer models reject max_tokens; xAI accepts either.
-        "max_completion_tokens": 4000,
+        # 8000, same as Anthropic: 4000 starved reasoning models before any
+        # text (2026-08-02 empty-review incident; Gemini thinks by default).
+        "max_completion_tokens": 8000,
     }
     try:
         resp = poster(url, body, headers={"Authorization": f"Bearer {key}"},
                       timeout=120)
-    except Exception:
-        # Older-style endpoints want max_tokens — one retry, then surface.
+    except HttpError as e:
+        # Only a 400 means "this endpoint wants max_tokens instead" — a 429/
+        # 5xx/timeout retried with different params would mask the real error
+        # (audit 2026-08-03: the first exception body carried the actual
+        # diagnosis and was discarded).
+        if "400" not in str(e):
+            raise
         body.pop("max_completion_tokens")
-        body["max_tokens"] = 4000
+        body["max_tokens"] = 8000
         resp = poster(url, body, headers={"Authorization": f"Bearer {key}"},
                       timeout=120)
-    return resp["choices"][0]["message"]["content"]
+    choices = resp.get("choices") or []
+    msg = (choices[0].get("message") or {}) if choices else {}
+    text = msg.get("content")
+    if not text:
+        # Surface WHY instead of crashing on None.strip() downstream.
+        raise RuntimeError(
+            f"empty completion from {model} "
+            f"(finish_reason={choices[0].get('finish_reason') if choices else 'no choices'}, "
+            f"usage={resp.get('usage')})")
+    return text
 
 
 def reviewers(env: dict) -> list:
@@ -201,7 +217,8 @@ def latest_brief(briefs_dir: Path, asset: str,
 
 
 def run_panel(brief_md: str, env: dict, *, reviewers_fn=reviewers,
-              previous: "str | None" = None, context: str = CONTEXT) -> str:
+              previous: "str | None" = None, context: str = CONTEXT,
+              diagnostic: bool = False) -> str:
     """One brief -> consolidated panel markdown. Failures per reviewer are
     reported, never raised — a panel must not break on one vendor."""
     revs = reviewers_fn(env)
@@ -209,7 +226,11 @@ def run_panel(brief_md: str, env: dict, *, reviewers_fn=reviewers,
         return "(no reviewer API key available)"
     # Manual-protocol equivalence: several vendors -> same prompt to each;
     # single vendor -> persona diversity stands in for vendor diversity.
-    jobs = ([(label, HYBRID) for label, _ in revs] if len(revs) > 1
+    # Diagnostic runs (--vendors) stay at ONE call per vendor: the persona
+    # fan-out tripled the API cost of a wiring check (probe 2026-08-03,
+    # 3× Gemini 429s where one would have answered the question).
+    jobs = ([(label, HYBRID) for label, _ in revs]
+            if len(revs) > 1 or diagnostic
             else [(f"{revs[0][0]} · {name}", prompt) for name, prompt in PERSONAS])
     callers = dict(revs)
     if previous:
@@ -236,8 +257,9 @@ def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers) -> i
                     help="comma list (swing,tactical) — the runners scope to "
                          "their own product; marker runs review everything")
     ap.add_argument("--vendors", default=None,
-                    help="comma list (claude,chatgpt,grok) — diagnostic runs: "
-                         "restricts reviewers and skips panel-file persistence")
+                    help="comma list (claude,chatgpt,grok,gemini) — diagnostic "
+                         "runs: restricts reviewers, ONE call per vendor, "
+                         "skips panel-file persistence")
     args = ap.parse_args(argv)
     env = dict(os.environ) if env is None else env
     if args.vendors:
@@ -267,7 +289,8 @@ def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers) -> i
             result = run_panel(
                 path.read_text(encoding="utf-8"), env,
                 reviewers_fn=reviewers_fn, previous=previous,
-                context=CONTEXT if product == "swing" else CONTEXT_TACTICAL)
+                context=CONTEXT if product == "swing" else CONTEXT_TACTICAL,
+                diagnostic=bool(args.vendors))
             print(result)
             if args.vendors:
                 continue  # diagnostic run — never pollute the delta chain

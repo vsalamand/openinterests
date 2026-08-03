@@ -114,6 +114,20 @@ def body_numbers(txt):
 
 
 def state_numbers(state_text):
+    # Drop the raw candle/AVWAP series before harvesting numbers (audit
+    # 2026-08-03): ~120 candles × OHLCV ≈ 600 price values made the
+    # every-number-must-exist check nearly a no-op — any 4-6 digit price
+    # matched SOMETHING within half-unit tolerance. The narrative may only
+    # cite decision values (structure/perps/levels...), which all live
+    # outside `series`; its scalars (AVWAP, last closes) are mirrored into
+    # `structure` at assemble time precisely so they are citable.
+    try:
+        obj = json.loads(state_text)
+        if isinstance(obj, dict) and "series" in obj:
+            obj = {k: v for k, v in obj.items() if k != "series"}
+            state_text = json.dumps(obj, ensure_ascii=False)
+    except ValueError:
+        pass
     vals = set()
     for m in re.finditer(r"-?\d[\d,]*(?:\.\d+)?", state_text):
         try:

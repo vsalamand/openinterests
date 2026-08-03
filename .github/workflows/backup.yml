@@ -34,16 +34,23 @@ jobs:
           mkdir -p backup
           ssh -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=20 -i ~/.ssh/id_ed25519 \
             "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
-            'cd ~/openinterests/data && tar czf - --ignore-failed-read metrics.jsonl ratings.jsonl levels_outcomes.jsonl cards.jsonl market_history.jsonl shadow_cards.jsonl 2>/dev/null' \
+            'cd ~/openinterests/data && tar czf - --ignore-failed-read metrics.jsonl ratings.jsonl levels_outcomes.jsonl cards.jsonl market_history.jsonl shadow_cards.jsonl last_weekly_report.txt 2>/dev/null' \
             | tar xzf - -C backup
           ls -la backup
       - name: Commit to the vps-data-backup branch
         run: |
           git config user.name "openinterests-backup"
           git config user.email "backup@users.noreply.github.com"
-          git fetch origin vps-data-backup:vps-data-backup 2>/dev/null \
-            && git checkout vps-data-backup \
-            || git checkout --orphan vps-data-backup && git rm -rf --quiet . 2>/dev/null || true
+          # Explicit if/else (audit 2026-08-03): the old && / || chain was
+          # left-associative, so `git rm -rf .` also ran on the NORMAL path,
+          # emptying the branch tip before cp repopulated it — a short tar
+          # (missing file on the VPS) would then commit deletions offsite.
+          if git fetch origin vps-data-backup:vps-data-backup 2>/dev/null; then
+            git checkout vps-data-backup
+          else
+            git checkout --orphan vps-data-backup
+            git rm -rf --quiet . 2>/dev/null || true
+          fi
           mkdir -p data
           cp -f backup/* data/ 2>/dev/null || true
           git add -f data/

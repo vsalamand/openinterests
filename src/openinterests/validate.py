@@ -120,10 +120,13 @@ def validate_integrity(read: Read, state: dict) -> list:
     dns = [l for l in read.levels if l.direction == "down"]
     tu = float(ups[0].trigger.value) if ups else None
     td = float(dns[0].trigger.value) if dns else None
-    if tu is not None and td is not None and tu == td:
-        v.append(f"[integrity] up and down triggers are the same level ({tu:g}) "
-                 "— zero-width no-trade zone; a single pivot needs distinct "
-                 "acceptance and rejection levels")
+    # Width check covers equal, INVERTED (td > tu — every price satisfies
+    # both plans) and near-zero zones (audit 2026-08-03; was exact float
+    # equality only). Threshold: 0.05% of the up trigger.
+    if tu is not None and td is not None and tu - td <= abs(tu) * 0.0005:
+        v.append(f"[integrity] up/down triggers {tu:g}/{td:g} leave no real "
+                 "no-trade zone (inverted or collapsed) — a single pivot needs "
+                 "distinct acceptance and rejection levels")
     # The reference candle matches the brief's own trigger rule: swing acts
     # on the daily close, tactical/intraday on the 4-hour close — judging an
     # intraday trigger against yesterday's daily close would false-reject
@@ -145,7 +148,11 @@ def validate_integrity(read: Read, state: dict) -> list:
                      "the plan must look forward, not describe the past")
     if read.meta.asset != "BTC":
         for label, prose, _atoms in _iter_blocks(read):
-            if re.search(r"\bBTC\b", prose):
+            # Quantity-in-BTC patterns only ("12.3k BTC", "1,200 BTC") — a
+            # blanket \bBTC\b ban also hit legitimate cross-asset context
+            # ("ETH lagging BTC into the expiry") and forced 3 repair
+            # rounds over a correct word (audit 2026-08-03).
+            if re.search(r"\d[\d,.]*\s*k?\s*BTC\b", prose):
                 v.append(f"[integrity] {label} prose quotes BTC units in a "
                          f"{read.meta.asset} brief — flow quantities are "
                          f"denominated in {read.meta.asset}")

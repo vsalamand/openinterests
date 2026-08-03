@@ -5,11 +5,31 @@
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
+# Serialize runs (audit 2026-08-03): a marker fire landing minutes from the
+# 06:30 cron would race the DATA_KEEP cp/mv dance below and silently drop
+# rows appended by the other run. Same flock pattern as run-intraday.sh.
+exec 9>/tmp/oi-daily.lock
+if ! flock -n 9; then
+  echo "another daily run is active — skipping"
+  exit 0
+fi
+
+# Self-install/refresh the VPS crontab entry (idempotent, audit 2026-08-03):
+# vps-setup.sh used to install a weekdays-only line while the product
+# promises daily check-ins ("checks continue daily") — after a VPS rebuild
+# the weekend archive rows and check-ins would silently vanish. Like
+# run-intraday.sh, the runner heals its own schedule on every fire.
+CRON_LINE="30 6 * * * \$HOME/openinterests/deploy/run-daily.sh >> \$HOME/openinterests/data/cron.log 2>&1"
+if ! crontab -l 2>/dev/null | grep -qF "$CRON_LINE"; then
+  ( crontab -l 2>/dev/null | grep -v "run-daily.sh"; echo "$CRON_LINE" ) | crontab - \
+    && echo "vps crontab entry updated: daily 06:30 UTC"
+fi
+
 # Pick up the latest code before running, so changes you push (e.g. from Claude
 # Code on mobile) take effect on the next brief. briefs/ and .env are gitignored,
-# but the runtime data files (metrics/ratings/offset) are TRACKED in git — a
-# hard reset would wipe the rows appended by previous local runs. Carry them
-# across the code update: the local copy wins.
+# but some runtime data files are TRACKED in git — a hard reset would wipe the
+# rows appended by previous local runs. Carry them across the code update: the
+# local copy wins.
 DATA_KEEP="data/metrics.jsonl data/ratings.jsonl data/levels_outcomes.jsonl data/cards.jsonl data/market_history.jsonl data/shadow_cards.jsonl"
 for f in $DATA_KEEP; do [ -f "$f" ] && cp -f "$f" "$f.keep"; done
 git fetch --quiet origin main && git reset --hard --quiet origin/main || echo "code update skipped"

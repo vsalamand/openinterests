@@ -122,7 +122,18 @@ def build_structure(spot: float, candles_1d: list, candles_4h: list,
         "pdl": float(prior_day["l"]),
         "day_low": float(latest_day["l"]),
         "day_high": float(latest_day["h"]),
-        "last_4h_closes": [round(float(c["c"])) for c in candles_4h[-3:]],
+        # Completed candles ONLY (audit 2026-08-03): Binance returns the
+        # currently-forming candle as the LAST row, so the raw [-3:] put a
+        # live tick under a "close" label — the intraday integrity gate then
+        # rejected briefs on a wick ("a wick doesn't count" is the product's
+        # own rule), and the audit table printed a non-close to the reader.
+        # Only the final row can be forming; drop it iff its 4h window is
+        # still open at now_ts.
+        "last_4h_closes": [round(float(c["c"])) for c in (
+            candles_4h[:-1]
+            if now_ts is not None and candles_4h
+            and candles_4h[-1]["t"] + 4 * 3600 > now_ts
+            else candles_4h)[-3:]],
         "vp_week": vp,
         "ema_1d": {"20": _ema_last(closes_1d, 20),
                    "50": _ema_last(closes_1d, 50),
