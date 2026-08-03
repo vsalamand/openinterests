@@ -581,3 +581,47 @@ def test_setup_type_classification():
     assert _setup_type(state, _Lv2("down", 62877.0)) == "breakout" # below the VAL
     assert _setup_type(state, _Lv2("up", 64100.0)) == "structural" # mid-value shelf
     assert _setup_type({}, _Lv2("up", 64100.0)) is None            # no value area
+
+
+def test_shadow_control_cards_geometry_and_dedupe(tmp_path):
+    """docs/SHADOW-CARDS.md: mechanical 2R control pair, separate journal,
+    same-day dedupe, silent resolver compatibility."""
+    from openinterests.cards import shadow
+
+    state = {"levels": {"bull_trigger_usd": 63500.0, "bear_trigger_usd": 62877.0},
+             "structure": {"spot_usd": 63129.0,
+                           "vp_week": {"vah": 64900.0, "val": 63400.0}}}
+    sp = tmp_path / "shadow_cards.jsonl"
+    n = shadow.emit_control_cards(state, asset="BTC", timeframe="intraday",
+                                  now_iso="2026-08-02T13:00Z",
+                                  lexicon_version="0.6", shadow_path=sp)
+    assert n == 2
+    rows = [__import__("json").loads(ln) for ln in
+            sp.read_text(encoding="utf-8").splitlines()]
+    longs = [r["card"] for r in rows if r["card"]["direction"] == "long"]
+    shorts = [r["card"] for r in rows if r["card"]["direction"] == "short"]
+    # Mechanical 2R: risk = zone width (623), target = entry ± 2*risk.
+    assert longs[0]["entry_zone"]["min"] == 63500.0
+    assert longs[0]["invalidation"] == 62877.0
+    assert longs[0]["targets"] == [64746.0]
+    assert shorts[0]["targets"] == [61631.0]
+    assert all(r["card"]["source"]["model_id"] == "control-2R" for r in rows)
+    assert all(r["card"]["context"] is not None for r in rows)
+    # Same-day re-emission (regen) dedupes to zero.
+    assert shadow.emit_control_cards(state, asset="BTC", timeframe="intraday",
+                                     now_iso="2026-08-02T14:00Z",
+                                     lexicon_version="0.6", shadow_path=sp) == 0
+    # The standard resolver runs on the shadow journal unchanged.
+    candles = [_candle(1785675600, 63000, 63600)]  # touches the long entry
+    n_ev = resolver.run_resolver(sp, poster=None, now_ts=1785675600 + 3600,
+                                 fetcher=lambda *a, **k: candles)
+    assert n_ev >= 1
+
+
+def test_shadow_skips_without_trigger_geometry(tmp_path):
+    from openinterests.cards import shadow
+    sp = tmp_path / "s.jsonl"
+    assert shadow.emit_control_cards({}, asset="BTC", timeframe="swing",
+                                     now_iso="2026-08-02T13:00Z",
+                                     lexicon_version="0.6", shadow_path=sp) == 0
+    assert not sp.exists()

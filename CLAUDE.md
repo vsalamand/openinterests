@@ -129,6 +129,17 @@ runs unattended on an EU VPS; this repo is the whole system.
   telegram.send_photo (multipart). Best-effort at every step: no browser/
   no playwright -> brief ships without chart. VPS needs `.venv pip install
   playwright` + `playwright install chromium` (one-time).
+- **Shadow control cohort** (2026-08-02, Vincent "pourquoi ne pas commencer
+  tout de suite ?" — collection cannot be backfilled): every published full
+  brief silently emits a mechanical 2R control pair (entry = one trigger,
+  stop = the other, target = entry ± 2×zone width) into
+  data/shadow_cards.jsonl (own journal, own dedupe, same resolver, same
+  context snapshot, model_id "control-2R"). NEVER published, NEVER in
+  product-cohort stats; read at ROUND BOUNDARIES to answer "does the read
+  beat bare structure?" forward. Rules pre-registered in
+  docs/SHADOW-CARDS.md — a rule change restarts the shadow count. What
+  still WAITS for round 1: policy fitting (selection-v2 rules) — fitting
+  on tiny N is instant curve-fitting.
 - Deterministic beats generated: anything computable from state (ladder, R/R
   line, check-ins, cards, weekly report) is rendered in code, never by the LLM.
 
