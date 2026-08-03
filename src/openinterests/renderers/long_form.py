@@ -271,7 +271,7 @@ def render_long_form(read: Read, state: dict | None = None,
         ("bias:", "swing bias:", "session bias:"))
                  else f"Bias: {read.bias}")
     # One chat carries every asset's briefs (multi-asset 2026-07-31): the
-    # title names the asset so a rating reply knows what it rates.
+    # title names the asset (one chat can carry several assets' briefs).
     out = [f"# {title} · {m.asset} · {m.datetime_display}",
            f"## {bias_line}",
            validity,

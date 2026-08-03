@@ -70,34 +70,6 @@ def test_default_post_error_omits_token():
     assert TOKEN not in str(ei.value)
 
 
-def test_get_updates_returns_result_list_and_threads_offset():
-    seen = []
-
-    def getter(url):
-        seen.append(url)
-        return {"ok": True, "result": [{"update_id": 5}]}
-
-    out = telegram.get_updates(TOKEN, offset=10, getter=getter)
-    assert out == [{"update_id": 5}]
-    assert "offset=10" in seen[0]
-    assert "getUpdates?timeout=0" in seen[0]
-
-
-def test_get_updates_no_offset_omits_offset_param():
-    seen = []
-
-    def getter(url):
-        seen.append(url)
-        return {"result": []}
-
-    assert telegram.get_updates(TOKEN, getter=getter) == []
-    assert "offset=" not in seen[0]
-
-
-def test_get_updates_missing_result_returns_empty():
-    assert telegram.get_updates(TOKEN, getter=lambda url: {}) == []
-
-
 def test_chunks_balance_tags_across_split():
     from openinterests.notify.telegram import _split_chunks
     # An italic pair straddling the split boundary: each chunk must be valid.
