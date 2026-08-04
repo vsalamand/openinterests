@@ -324,6 +324,17 @@ fakes, zero network.
   `claude/conversation-continuation-2b575u` → PR to main → self-merge →
   rebase branch on main → optional validation trigger → report results in
   French. See `.claude/skills/ship/SKILL.md`.
+- **Method changes are explicit decisions** (2026-08-03, Vincent, after
+  the silent spec-first drift): any change to the WAY we work that
+  touches quality or traceability (dropping/reviving the spec cycle,
+  review process, ship loop) is surfaced when it happens, gets a dated
+  line here, and needs Vincent's go. Execution micro-choices (task
+  order, dev tooling) stay with the agent. Retroactive entry: the
+  superpowers spec-first cycle (docs/superpowers/, 28 specs + 10 plans,
+  2026-07-17→23) was PAUSED ~2026-07-23 for the reader-iteration phase —
+  rigor moved to pre-registered protocols + ship loop + audits; the
+  full brainstorm→spec→plan cycle RESUMES for heavy design work
+  (selection-policy v2 at the round-1 boundary, the executor app).
 - **Guardrails (post-audit 2026-08-03, standing rules)**: (1) a TEMP edit
   to a production workflow (probe, diagnostic) reverts in the SAME ship
   loop — never "later" (the intraday workflow ran a leftover playwright
