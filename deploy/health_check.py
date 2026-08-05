@@ -38,9 +38,10 @@ RUNNER_OF = {
     "eventcheck.yml": "run-eventcheck.sh",
     "panel.yml": "analysis/panel.py",
     "report.yml": "resolver_check.py",
+    "probe.yml": "deploy/.probe",
 }
 MARKER_WORKFLOWS = ["intraday.yml", "run-now.yml", "report.yml", "panel.yml",
-                    "envsync.yml", "backup.yml"]
+                    "envsync.yml", "backup.yml", "probe.yml"]
 #: journals written at runtime — each must ride DATA_KEEP and be gitignored.
 JOURNALS = ["data/metrics.jsonl", "data/cards.jsonl", "data/shadow_cards.jsonl",
             "data/market_history.jsonl", "data/levels_outcomes.jsonl",
