@@ -612,7 +612,7 @@ def test_trigger_reading_names_the_actual_structure():
         "levels": {"bull_trigger_usd": 63400, "bear_trigger_usd": 62500},
     })
     assert "weekly VAL reclaim — spot trades below value" in md
-    assert "| Breakout | $63,400 |" in md
+    assert "| Structure breakout (suggested) | $63,400 |" in md
     # The bear trigger matches no known structure -> generic, not a wrong name.
     assert "structural trigger" in md
 

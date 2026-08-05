@@ -159,6 +159,14 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json, sleeper=No
         cb = safe("coinbase", lambda: coinbase.fetch_candles(
             product=f"{asset}-USD", getter=getter))
         state["spot"] = build_spot(sp, spot, coinbase_candles_24h=cb)
+        # Per-candle spot CVD deltas, last three 4h candles (panel ask,
+        # recurring: a divergence claim needs a SERIES, and the narrative
+        # may only cite numbers outside `series` — so the scalars live in
+        # the spot block, citable and linted).
+        seq = (state.get("series") or {}).get("cvd_4h") or []
+        if len(seq) >= 4:
+            state["spot"]["cvd_4h_delta_last3"] = [
+                round(seq[i]["cvd"] - seq[i - 1]["cvd"], 1) for i in (-3, -2, -1)]
 
     if "perps" in state or "spot" in state:
         state["referentiels"] = build_referentiels(state.get("perps", {}), state.get("spot", {}))

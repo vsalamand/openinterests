@@ -253,7 +253,7 @@ STRUCTURE = [
 ]
 
 PERPS = [
-    ("oi_btc", "Open interest", _btc, None),
+    ("oi_btc", "Open interest (Binance)", _btc, None),
     ("oi_d24h_pct", "OI Δ24h", _pct, _oi_delta_reading),
     ("funding_8h_pct", "Funding 8h (Binance)", _pct, _funding_reading),
     ("funding_8h_pct_hl", "Funding 8h (Hyperliquid)", _pct, "DeFi venue"),
@@ -268,8 +268,14 @@ PERPS = [
     ("oi_pctile_30d", "OI rank (30d)", _plain, _pctile_reading),
 ]
 
+def _cvd_seq(v) -> str:
+    return " \u2192 ".join(f"{x:+,.0f}" for x in v) if isinstance(v, list) else str(v)
+
+
 SPOT = [
     ("cvd_24h_btc", "CVD 24h", _btc, _cvd_reading),
+    ("cvd_4h_delta_last3", "CVD per 4h (last 3)", _cvd_seq,
+     "spot taker delta per candle \u2014 the series a divergence claim needs"),
     ("coinbase_premium_pct", "Coinbase premium", _pct, _premium_reading),
 ]
 
@@ -305,8 +311,10 @@ STABLECOINS = [
 #: (VAH)" string was wrong whenever the position-aware levels fold a reclaim
 #: — the VAL printed labeled as the VAH (panel catch 2026-08-01).
 LEVELS = [
-    ("bull_trigger_usd", "Breakout", _usd, None),
-    ("bear_trigger_usd", "Breakdown", _usd, None),
+    ("bull_trigger_usd", "Structure breakout (suggested)", _usd,
+     "pre-read suggestion — the plan's own triggers rule"),
+    ("bear_trigger_usd", "Structure breakdown (suggested)", _usd,
+     "pre-read suggestion — the plan's own triggers rule"),
     ("best_4h_candle_close", "Best 4h candle close", _usd, None),
 ]
 
@@ -358,6 +366,10 @@ LIQUIDATIONS = [
      "projected from OI builds — estimate"),
     ("top_short_price", "Largest short-liq cluster (est)", _usd,
      "shorts liquidate above spot — estimate, not observed"),
+    ("long_clusters.1.price", "2nd long-liq cluster (est)", _usd, "estimate"),
+    ("long_clusters.2.price", "3rd long-liq cluster (est)", _usd, "estimate"),
+    ("short_clusters.1.price", "2nd short-liq cluster (est)", _usd, "estimate"),
+    ("short_clusters.2.price", "3rd short-liq cluster (est)", _usd, "estimate"),
     ("top_short_btc", "  ~size (est BTC)", _btc_round,
      "projected from OI builds — estimate"),
 ]
