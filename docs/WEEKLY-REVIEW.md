@@ -44,7 +44,9 @@ or budgets (the two-layers governance rule).
    file per product lists exactly the still-open findings — a finding that
    reappears round after round is a process failure, not a backlog item.
 5. **Process/docs/tests review** (Vincent's original ask): stale docs,
-   untested new paths, CLAUDE.md accuracy, backlog grooming.
+   untested new paths, CLAUDE.md accuracy — and groom `docs/BACKLOG.md`
+   (the durable queue: prune done items, re-rank, pull round-boundary
+   items forward when a verdict lands).
 6. **Report in French**: what was found, what shipped, what waits on
    arbitrage, the panel scorecard (findings fixed vs still open per
    product), cohort/journal status (N per cohort, shadow count), cost
