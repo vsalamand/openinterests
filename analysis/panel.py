@@ -118,6 +118,52 @@ PERSONAS = [
 ]
 
 
+#: Chart legibility review (reader ask 2026-08-05: "les charts ne sont pas
+#: assez lisibles" — the text panels never SAW the PNG). One vision call per
+#: product panel, on the day's plan-chart image.
+CHART_PROMPT = (
+    "Tu es un trader qui reçoit ce chart de plan de trade sur MOBILE via "
+    "Telegram, en thème sombre. Juge uniquement la LISIBILITÉ et l'UX du "
+    "chart (pas la qualité du plan) : hiérarchie visuelle, collisions ou "
+    "empilements d'étiquettes, tailles de texte, visibilité de la zone "
+    "no-trade, distinction triggers/TP/SL/positions, ce qui manque ou ce "
+    "qui est en trop pour comprendre le plan en 2 secondes. Liste les "
+    "problèmes CONCRETS avec leur fix, du plus grave au plus mineur, puis "
+    "note /5. Si c'est bon, dis-le. 200 mots max, en français."
+)
+
+
+def chart_review(png_path: Path, *, client=None,
+                 models: tuple = ANTHROPIC_MODELS) -> str:
+    """Vision review of the day's plan-chart PNG. Never raises."""
+    import base64
+    try:
+        if client is None:
+            import anthropic
+            client = anthropic.Anthropic()
+        b64 = base64.standard_b64encode(Path(png_path).read_bytes()).decode()
+        last = None
+        for model in models:
+            try:
+                resp = client.messages.create(
+                    model=model, max_tokens=2000,
+                    messages=[{"role": "user", "content": [
+                        {"type": "image", "source": {
+                            "type": "base64", "media_type": "image/png",
+                            "data": b64}},
+                        {"type": "text", "text": CHART_PROMPT}]}],
+                )
+                text = "".join(b.text for b in resp.content
+                               if getattr(b, "type", "") == "text").strip()
+                if text:
+                    return f"[{model}]\n{text}"
+            except Exception as e:  # noqa: BLE001 — try the fallback model
+                last = e
+        return f"(chart review failed: {type(last).__name__}: {str(last)[:200]})"
+    except Exception as e:  # noqa: BLE001 — a chart review never kills the panel
+        return f"(chart review failed: {type(e).__name__}: {str(e)[:200]})"
+
+
 def _anthropic_call(prompt: str, brief: str, *, client=None,
                     models: tuple = ANTHROPIC_MODELS) -> str:
     if client is None:
@@ -252,7 +298,8 @@ def run_panel(brief_md: str, env: dict, *, reviewers_fn=reviewers,
     return "\n".join(out)
 
 
-def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers) -> int:
+def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers,
+         chart_review_fn=chart_review) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--assets", default=None)
     ap.add_argument("--products", default="swing,tactical",
@@ -293,6 +340,11 @@ def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers) -> i
                 reviewers_fn=reviewers_fn, previous=previous,
                 context=CONTEXT if product == "swing" else CONTEXT_TACTICAL,
                 diagnostic=bool(args.vendors))
+            # The text reviewers never SEE the PNG the reader sees — one
+            # vision pass on the day's chart covers the visual layer too.
+            png = path.with_suffix(".png")
+            if png.exists() and not args.vendors:
+                result += "\n## chart\n\n" + chart_review_fn(png) + "\n"
             print(result)
             if args.vendors:
                 continue  # diagnostic run — never pollute the delta chain

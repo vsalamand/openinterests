@@ -178,3 +178,32 @@ def test_tactical_delta_never_reads_swing_panels(tmp_path):
                briefs_dir=tmp_path, reviewers_fn=fake_reviewers)
     assert "TACTICAL FINDINGS" in seen["brief"]
     assert "SWING FINDINGS" not in seen["brief"]
+
+
+def test_chart_review_rides_the_panel_when_png_exists(tmp_path, capsys):
+    """Reader ask 2026-08-05: the text reviewers never SAW the chart PNG.
+    A '## chart' vision section joins the panel when the day's image exists
+    — and stays out of diagnostic (--vendors) runs."""
+    (tmp_path / "2026-08-02-BTC.md").write_text("# Swing Brief", encoding="utf-8")
+    (tmp_path / "2026-08-02-BTC.png").write_bytes(b"\x89PNG fake")
+
+    def fake_reviewers(env):
+        return [("claude", lambda p, b: "ok")]
+
+    calls = []
+    panel.main(["--assets", "BTC", "--products", "swing"],
+               env={"ANTHROPIC_API_KEY": "x"}, briefs_dir=tmp_path,
+               reviewers_fn=fake_reviewers,
+               chart_review_fn=lambda png: calls.append(png) or "lisible 4/5")
+    out = capsys.readouterr().out
+    assert "## chart" in out and "lisible 4/5" in out
+    assert calls and calls[0].name == "2026-08-02-BTC.png"
+
+    # No PNG -> no chart section, no call.
+    (tmp_path / "2026-08-02-BTC.png").unlink()
+    calls.clear()
+    panel.main(["--assets", "BTC", "--products", "swing"],
+               env={"ANTHROPIC_API_KEY": "x"}, briefs_dir=tmp_path,
+               reviewers_fn=fake_reviewers,
+               chart_review_fn=lambda png: calls.append(png) or "x")
+    assert calls == []

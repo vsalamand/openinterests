@@ -80,22 +80,27 @@ def plan_chart_html(state: dict, read,
     # doivent être au niveau attendu par un trader"): the axis chip already
     # carries the exact price, so titles carry the SEMANTICS — side + setup
     # grade on the trigger, TP / SL with their side.
+    # Legibility rules (reader screenshot 2026-08-05: six stacked axis chips
+    # were unreadable on mobile): only TRIGGERS and IN lines get an axis
+    # chip; TP/SL keep their colored line with an in-chart title that
+    # carries the price instead. The no-trade zone is shaded as a band, not
+    # just named in the header.
     lines = []
     for d, trig, tgt, inv, grade, rr in branches:
         side = "#43c58a" if d == "up" else "#e07a77"
         word = "LONG" if d == "up" else "SHORT"
         g = f" · {grade}" if grade else ""
         lines.append({"price": trig, "color": side, "style": 0, "width": 2,
-                      "title": f"{word}{g}"})
+                      "title": f"{word}{g}", "axis": True})
         lines.append({"price": tgt, "color": side, "style": 2, "width": 1,
-                      "title": f"TP {word.lower()}"})
+                      "title": f"TP {word.lower()} {tgt:,.10g}", "axis": False})
         lines.append({"price": inv, "color": "#9aa0a6", "style": 1, "width": 1,
-                      "title": f"SL {word.lower()}"})
+                      "title": f"SL {word.lower()} {inv:,.10g}", "axis": False})
     # Both branches often share a stop level — one line, one merged label,
     # instead of two stacked boxes.
     stops = [ln for ln in lines if ln["title"].startswith("SL")]
     if len(stops) == 2 and stops[0]["price"] == stops[1]["price"]:
-        stops[0]["title"] = "SL both"
+        stops[0]["title"] = f"SL both {stops[0]['price']:,.10g}"
         lines.remove(stops[1])
     # Live filled positions: an IN line in blue — the chart is also the
     # position tracker, not only the plan.
@@ -105,7 +110,7 @@ def plan_chart_html(state: dict, read,
             continue
         word = "long" if f.get("direction") == "long" else "short"
         lines.append({"price": float(entry), "color": "#5c9fe0", "style": 3,
-                      "width": 2, "title": f"IN {word}"})
+                      "width": 2, "title": f"IN {word}", "axis": True})
 
     ups = [b for b in branches if b[0] == "up"]
     dns = [b for b in branches if b[0] == "down"]
@@ -130,8 +135,9 @@ def plan_chart_html(state: dict, read,
     else:
         precision, minmove = 2, 0.01
 
+    zone_px = ([dns[0][1], ups[0][1]] if ups and dns else None)
     lib = _VENDOR.read_text(encoding="utf-8")
-    data = json.dumps({"rows": rows, "lines": lines,
+    data = json.dumps({"rows": rows, "lines": lines, "zone": zone_px,
                        "precision": precision, "minmove": minmove})
     return f"""<!doctype html><meta charset="utf-8">
 <style>
@@ -164,7 +170,7 @@ const LC = LightweightCharts;
 const chart = LC.createChart(document.getElementById('lwc'), {{
   autoSize: true,
   layout: {{ background: {{type: LC.ColorType.Solid, color: '#131517'}},
-            textColor: '#e8e6e1', fontSize: 13 }},
+            textColor: '#e8e6e1', fontSize: 15 }},
   grid: {{ vertLines: {{color: '#2a2e33'}}, horzLines: {{color: '#2a2e33'}} }},
   rightPriceScale: {{ borderColor: '#2a2e33' }},
   timeScale: {{ borderColor: '#2a2e33', timeVisible: true, secondsVisible: false }},
@@ -190,9 +196,45 @@ const s = chart.addSeries(LC.CandlestickSeries, {{
 s.setData(D.rows);
 for (const ln of D.lines) s.createPriceLine({{
   price: ln.price, color: ln.color, lineWidth: ln.width,
-  lineStyle: ln.style, axisLabelVisible: true, title: ln.title,
+  lineStyle: ln.style, axisLabelVisible: !!ln.axis, title: ln.title,
 }});
 chart.timeScale().fitContent();
+// Post-layout overlays (reader 2026-08-05): the library only renders line
+// titles inside axis chips, and six stacked chips were unreadable on
+// mobile. So: TP/SL lines carry NO axis chip — an in-chart label at the
+// line's left end names them instead — and the no-trade zone is SHADED,
+// not just named in the header.
+requestAnimationFrame(() => {{
+  const lwc = document.getElementById('lwc');
+  const w = chart.timeScale().width();
+  if (D.zone) {{
+    const y1 = s.priceToCoordinate(D.zone[1]);
+    const y2 = s.priceToCoordinate(D.zone[0]);
+    if (y1 !== null && y2 !== null) {{
+      const band = document.createElement('div');
+      const top = Math.min(y1, y2), h = Math.abs(y2 - y1);
+      band.style.cssText = 'position:absolute;left:0;top:' + top + 'px;height:'
+        + h + 'px;width:' + w
+        + 'px;background:rgba(224,164,88,.14);pointer-events:none;'
+        + 'border-top:1px dashed rgba(224,164,88,.45);'
+        + 'border-bottom:1px dashed rgba(224,164,88,.45);'
+        + 'box-sizing:border-box;z-index:3';
+      lwc.appendChild(band);
+    }}
+  }}
+  for (const ln of D.lines) {{
+    if (ln.axis) continue;  // trigger/IN chips already carry the name
+    const y = s.priceToCoordinate(ln.price);
+    if (y === null) continue;  // off-scale line: caption carries its number
+    const tag = document.createElement('div');
+    tag.textContent = ln.title;
+    tag.style.cssText = 'position:absolute;left:10px;top:' + (y - 22)
+      + 'px;color:' + ln.color + ';font-size:14px;font-weight:600;'
+      + 'text-shadow:0 1px 3px #131517,0 0 6px #131517;'
+      + 'pointer-events:none;z-index:4';
+    lwc.appendChild(tag);
+  }}
+}});
 </script>
 """
 

@@ -24,4 +24,4 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519
           ssh -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=20 -i ~/.ssh/id_ed25519 \
             "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
-            'cd ~/openinterests && grep -a "plan chart\|=== 2026-08" data/cron.log | tail -50; ls -la briefs/*.png 2>/dev/null | tail -10'
+            'cd ~/openinterests && git fetch --quiet origin main && git checkout --quiet origin/main -- analysis/panel.py src/openinterests/data/http.py && set -a && . ./.env && set +a && PYTHONPATH=src ./.venv/bin/python analysis/panel.py 2>&1'
