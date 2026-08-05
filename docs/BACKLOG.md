@@ -17,6 +17,21 @@ products or budget still needs Vincent's go before it starts.
 - **Debrief the first full-stack Day Trade** (13:00 brief + 13:05 panels
   incl. the vision chart review) — findings feed the round-2 queue, not
   the frozen geometry.
+- **Chart legibility v2.1** (vision review 2026-08-05, 3/5 — render-only,
+  reader-requested UX, not frozen): fix right-edge label collisions
+  (SHORT/spot/trigger stacking), make SL lines visible, label the
+  no-trade band inside the chart, round display prices (62,228.8 →
+  62,230), move TP/SL labels near their lines.
+- **Data bugs from the 2026-08-05 tactical panel** (data quality, not
+  frozen): "Front expiry in 0 days" vs "tomorrow" (recurring day-rounding
+  bug); 4h CVD deltas cited in prose but absent from the audit table
+  (check the _cvd_seq row actually renders); "Largest bid wall (support)"
+  above spot reads wrong (label it by side vs spot at render time); drop
+  the "Fixed visuals: …" pipeline meta-noise from the reader product.
+- **Billing-aware abort notice**: distinguish credit/billing API errors
+  from transients in daily_brief's abort path so the Telegram alert says
+  "API credits exhausted — recharge the console" instead of a generic
+  exception name (and skip the pointless 30/60s retries on billing).
 - **Panel cost instrumentation + auto-throttle** at the ~50$/month cap
   (approved 2026-08-02; the dashboard's COÛTS line says "non
   instrumentés" until then).
@@ -46,7 +61,13 @@ products or budget still needs Vincent's go before it starts.
   (docs/superpowers/ resumes — recorded method decision).
 - **Frozen-geometry findings queue**: every plan-geometry improvement
   the panels raise during the freeze lands here, pre-registered for
-  round 2 — never mid-round.
+  round 2 — never mid-round. From the 2026-08-05 tactical panel:
+  (a) confirmation/target logic conflict — a confirmation that clears
+  the 65,000 wall for a target at 64,900 below it (Gemini's lever);
+  (b) pre-defined upgrade condition for grade-C setups during a brief's
+  validity (Fable's lever); (c) ΔOI on the trigger candle as a
+  continuation-vs-purge read; (d) macro-print guard when the release
+  lands inside the first evaluable 4h candle (ISM/JOLTS 14:00 UTC).
 - **PRD v1 rewrite** (PRD.md banner points here).
 - **Swing VALIDATION.md pre-registration** (end of calibration).
 - **ETH intraday cohort**: pre-registered promotion IF H1 with CI > 0.
