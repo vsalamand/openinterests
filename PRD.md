@@ -1,5 +1,21 @@
 # OpenInterests — Product Requirements Document (PRD)
 
+> **STATUS: FOUNDING DOCUMENT — SUPERSEDED (2026-08-05, Vincent's call).**
+> This v0.3 (2026-07-16) is the archive of what the project set out to be;
+> it is deliberately NOT kept in sync. The living record is:
+> **CLAUDE.md** (every product decision, dated, with Vincent's arbitrage) +
+> **docs/VALIDATION-intraday.md / ROUND-1-HYPOTHESES.md / SHADOW-CARDS.md**
+> (pre-registered measurement protocols) + **docs/WEEKLY-REVIEW.md**.
+> Where this document and those disagree, those win. Major divergences
+> since v0.3: the 1–5 read rating (§6) is retired (judge + multi-AI panel +
+> setup cards replaced it); the X/thread output path never shipped; the
+> product is TWO dated briefs (Swing Mon/Thu + Day Trade weekdays 13:00
+> UTC), BTC+ETH, on Telegram only; the falsifiability layer (hashed setup
+> cards, shadow control cohort, pre-registered rounds) and the
+> agent-is-the-learner model post-date this document entirely.
+> **PRD v1 rewrite is scheduled at the round-1 verdict boundary**, when the
+> spec-first cycle resumes (selection-policy v2, executor app).
+
 > A configurable market-read engine. It researches market data, hands it to a
 > "trader copywriter" that writes a market read, and delivers that read in whatever
 > format the moment calls for — a post, a thread, an email, a script — with a hard rule
