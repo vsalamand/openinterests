@@ -1,0 +1,3 @@
+# Probe: exact installed versions, to pin deploy/requirements.txt (CTO rec 3).
+./.venv/bin/pip freeze
+./.venv/bin/python --version

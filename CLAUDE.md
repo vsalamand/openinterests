@@ -355,10 +355,11 @@ fakes, zero network.
   rigor moved to pre-registered protocols + ship loop + audits; the
   full brainstorm→spec→plan cycle RESUMES for heavy design work
   (selection-policy v2 at the round-1 boundary, the executor app).
-- **Guardrails (post-audit 2026-08-03, standing rules)**: (1) a TEMP edit
-  to a production workflow (probe, diagnostic) reverts in the SAME ship
-  loop — never "later" (the intraday workflow ran a leftover playwright
-  probe for two days, green); (2) a green job must assert its EFFECT —
+- **Guardrails (post-audit 2026-08-03, standing rules)**: (1) NEVER edit a
+  production workflow for a probe — write the command into deploy/.probe
+  and push (probe.yml runs it on the VPS, logs in the job; CTO review
+  2026-08-05 — the old temp-edit pattern left the intraday workflow
+  running a leftover playwright probe for two days, green); (2) a green job must assert its EFFECT —
   new automations add an effect check to deploy/health_check.py
   (workflows→runners wiring, forced guards, DATA_KEEP/gitignore
   coherence, crontabs, journal effects; run by report.yml + the weekly
