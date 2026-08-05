@@ -79,6 +79,7 @@ NUM_SKIP = [
     r"\([+\-−]\d+(?:\.\d+)?%\)",
     # R:R ratio: renderer-computed from two state-backed distances.
     r"R:R \(\d+(?:\.\d+)?\)",
+    r"net \(-?\d+(?:\.\d+)?\)",  # renderer-computed net-of-friction ratio
     # Entry cap: renderer-solved from target/invalidation ((T + 2I) / 3).
     r"Entry cap:[^\n]*",
     # Track record scorecard: rendered in code from the cards journal —

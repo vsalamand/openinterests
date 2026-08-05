@@ -67,6 +67,19 @@ round's selection hypotheses; they never rescue this round.
 
 ## Protocol notes
 
+- 2026-08-05 — **ROUND-1 GEOMETRY FREEZE** (Vincent's go, "go sur tout"):
+  one final batch of plan-geometry changes ships together, and the count
+  RESTARTS from this date (cards before it stay journaled, out of the
+  N=40 decision count). The batch: (1) placement discipline — targets in
+  front of observed liquidation zones/walls, sequenced paths, crossings
+  named; (2) target selection — nearest meaningful sourced level, farther
+  sourced level when the nearest fails the minimum; (3) the 2:1 minimum,
+  grades and entry cap evaluated NET of the product friction (0.2R
+  intraday / 0.1R swing, constants in `read.FRICTION_R`). Excluded BY
+  DESIGN: any emission filtering (momentum/grade/regime/crowding) — those
+  are round-1 hypotheses and must keep both comparison arms. AFTER this
+  batch the plan geometry is FROZEN until the round-1 verdict: further
+  panel findings queue for round 2, whatever they say.
 - 2026-08-03 (N=2 emitted, 0 boundary looks): the audit found the intraday
   gold exemplar predates setup grades, so intraday branches omitted them
   and every intraday card fell back to confidence "mod" — H-G and the

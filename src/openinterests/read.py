@@ -125,13 +125,27 @@ def branch_rr(lv: Level) -> "float | None":
     return abs(float(lv.first_target.value) - trig) / risk
 
 
-def effective_grade(lv: Level) -> "str | None":
-    """The declared grade, demoted to C when the computed R:R is under the
-    2:1 minimum — the rubric says C in that case, and the deterministic
-    number outranks the model's declaration (observed slip 2026-07-30:
-    'Setup B' printed on a 0.7 R:R branch)."""
+#: Assumed execution friction per product, in R (hypotheses documented in
+#: analysis/cost_per_trade.py; FIXED for round 1 — geometry freeze
+#: 2026-08-05). The 2:1 minimum is evaluated NET of it: an intraday branch
+#: showing a 2.1 geometric ratio is 1.9 after the friction its own text
+#: assumes — publishing that as tradable lies (panel 2026-08-05).
+FRICTION_R = {"swing": 0.1, "intraday": 0.2}
+
+
+def friction_for(cadence: "str | None") -> float:
+    """Friction constant for a read's cadence string."""
+    return FRICTION_R["swing"] if "swing" in (cadence or "") else FRICTION_R["intraday"]
+
+
+def effective_grade(lv: Level, friction: float = 0.0) -> "str | None":
+    """The declared grade, demoted to C when the computed R:R — net of the
+    product's friction — is under the 2:1 minimum. The rubric says C in
+    that case, and the deterministic number outranks the model's
+    declaration (observed slip 2026-07-30: 'Setup B' on a 0.7 R:R
+    branch)."""
     rr = branch_rr(lv)
-    if lv.grade in ("A", "B") and rr is not None and rr < 2.0:
+    if lv.grade in ("A", "B") and rr is not None and rr - friction < 2.0:
         return "C"
     return lv.grade
 

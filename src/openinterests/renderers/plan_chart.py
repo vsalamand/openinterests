@@ -32,7 +32,8 @@ _CANDLES = 48  # 8 days of 4h — enough structure, not a wall of wicks
 def _branches(read) -> list:
     """[(direction, trigger, target, inv, grade, rr), ...] — structured
     endpoints only; grade = the EFFECTIVE grade (deterministic demotion)."""
-    from openinterests.read import branch_rr, effective_grade
+    from openinterests.read import branch_rr, effective_grade, friction_for
+    friction = friction_for(read.meta.cadence)
     out = []
     for lv in read.levels:
         if lv.first_target is None or lv.invalidation is None:
@@ -40,7 +41,7 @@ def _branches(read) -> list:
         rr = branch_rr(lv)
         out.append((lv.direction, float(lv.trigger.value),
                     float(lv.first_target.value), float(lv.invalidation.value),
-                    effective_grade(lv), round(rr, 1) if rr else None))
+                    effective_grade(lv, friction), round(rr, 1) if rr else None))
     return out
 
 
