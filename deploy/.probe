@@ -1,3 +1,4 @@
-# Probe: exact installed versions, to pin deploy/requirements.txt (CTO rec 3).
-./.venv/bin/pip freeze
-./.venv/bin/python --version
+# One-off VPS diagnostic channel (see .github/workflows/probe.yml).
+# Write the command(s) here, push, read the job logs. Read-only by
+# convention. Default payload: a harmless no-op.
+echo "probe ok — write your diagnostic here"

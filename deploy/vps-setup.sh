@@ -32,9 +32,11 @@ if [ ! -d "$REPO/.git" ]; then
 fi
 cd "$REPO"
 
-echo "→ python venv + deps (stdlib data layer; only anthropic + pydantic needed)"
+echo "→ python venv + deps (PINNED — deploy/requirements.txt is the record)"
 python3 -m venv .venv
-./.venv/bin/pip install --quiet --upgrade pip anthropic pydantic
+./.venv/bin/pip install --quiet -r deploy/requirements.txt
+# Playwright's chromium is a separate one-time download (plan charts).
+./.venv/bin/playwright install chromium >/dev/null 2>&1 || true
 
 echo "→ writing .env (chmod 600, gitignored)"
 umask 077
