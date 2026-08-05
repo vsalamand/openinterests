@@ -536,9 +536,9 @@ def test_trade_plan_execution_block_and_rr_flag():
     assert "Neither prints while this brief is valid" in md
     assert "*The daily candle close = 00:00 UTC, Binance spot.*" in md
     # Long branch: reward 0.8% vs risk 2.1% -> flagged below the 2:1 minimum.
-    assert "R:R (0.4) — **observation only: R:R below the 2:1 minimum**" in md
+    assert ("R:R (0.4) · net (0.3) — **observation only: R:R below the 2:1 minimum net of friction**" in md)
     # Short branch: healthy ratio, no flag on that line.
-    assert "R:R (8.5)" in md and "R:R (8.5) —" not in md
+    assert "R:R (8.5) · net (8.4)" in md and "net (8.4) —" not in md
 
 
 def test_setup_grade_renders_in_branch_head():
@@ -579,9 +579,10 @@ def test_observation_branch_entry_cap_and_bottom_line():
     read = load_read(Path("exemplars/BTC-swing-2026-07-16-1228Z.read.json"))
     md = render_long_form(read)
     # Long branch (R:R 0.4): explicit non-trade sentence, no entry cap.
-    assert "No swing entry under current risk parameters" in md
-    # Short branch (R:R 8.5): entry cap at (60,300 + 2*64,100)/3 = 62,833.
-    assert "Entry cap: a triggering candle close past 62,833" in md
+    assert "No entry under current risk parameters" in md
+    # Short branch (R:R 8.5): NET entry cap (swing friction 0.1R) at
+    # (60,300 + 2.1*64,100)/3.1 = 62,874.
+    assert "Entry cap: a triggering candle close past 62,874" in md
     # Action verdict composed from the triggers + best effective grade (B).
     assert ("**Action: flat inside 63,700–65,450.** A daily candle close "
             "beyond a trigger activates its plan — until then, patience "

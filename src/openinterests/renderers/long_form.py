@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from openinterests.read import Read, Level, branch_rr, effective_grade
+from openinterests.read import Read, Level, branch_rr, effective_grade, friction_for
 from openinterests.renderers.audit import render_coverage, render_full_data
 
 _ARROW = {"up": "↑", "down": "↓"}
@@ -142,6 +142,7 @@ _GRADE_WORD = {"A": "strong", "B": "moderate", "C": "observation only"}
 
 
 def _bottom_line(read: Read, profile: str = "swing") -> str:
+    friction = friction_for(read.meta.cadence)
     """One deterministic closing line (reader ask): posture + best grade on
     offer. Composed from the triggers and effective grades only — no new
     facts, so it cannot contradict the narrative."""
@@ -151,7 +152,7 @@ def _bottom_line(read: Read, profile: str = "swing") -> str:
         return ""
     up = float(ups[0].trigger.value)
     dn = float(dns[0].trigger.value)
-    grades = [g for g in (effective_grade(lv) for lv in read.levels) if g]
+    grades = [g for g in (effective_grade(lv, friction) for lv in read.levels) if g]
     best = min(grades) if grades else None  # 'A' < 'B' < 'C'
     # "Action:" verdict head (panel 2026-08-01, all three personas): the
     # brief ends on what to DO, in bold, not on an analyst's shrug. The
@@ -165,19 +166,27 @@ def _bottom_line(read: Read, profile: str = "swing") -> str:
     return line + "."
 
 
-def _level_line(lv: Level) -> str:
+def _level_line(lv: Level, friction: float = 0.0,
+                spot: "float | None" = None) -> str:
     """One trade-plan branch: labeled head + the chain's own line breaks.
 
-    The head shows the trigger and its signed distance once (the parenthesized
-    form is lint-exempt); the old '$spot vs $trigger' repetition is gone —
-    spot already leads the ladder.
+    The head shows the trigger and its signed distance once (the
+    parenthesized form is lint-exempt). The distance is COMPUTED from spot
+    (audit 2026-08-05: the model quoted the levels-block trigger's distance
+    for a different plan trigger — "1,905 (+0.3%)" when the truth was
+    +2.5%; deterministic beats generated). Falls back to the atom when
+    spot is missing.
     """
     arrow = _ARROW.get(lv.direction, "•")
-    sign = "+" if lv.direction == "up" else "-"
-    eff = effective_grade(lv)
+    eff = effective_grade(lv, friction)
     grade = f" · Setup {eff}" if eff else ""
+    trig_v = float(lv.trigger.value)
+    if spot:
+        dist = f"{(trig_v - spot) / spot * 100:+.1f}"
+    else:
+        dist = ("+" if lv.direction == "up" else "-") + lv.distance_pct.display
     head = (f"**{arrow} {_PATH.get(lv.direction, lv.direction)} · "
-            f"{lv.trigger.display} ({sign}{lv.distance_pct.display}%){grade}**")
+            f"{lv.trigger.display} ({dist}%){grade}**")
     chain = lv.prose_chain.replace("\n", "  \n")
     # Deterministic risk/reward line from the structured endpoints (reader
     # ask): signed moves from the trigger, in the lint-exempt parenthesized
@@ -190,21 +199,27 @@ def _level_line(lv: Level) -> str:
         rr = f"Risk ({risk:+.1f}%) · Target ({target:+.1f}%)"
         if risk:
             ratio = abs(target) / abs(risk)
-            rr += f" · R:R ({ratio:.1f})"
+            net = ratio - friction
+            rr += f" · R:R ({ratio:.1f}) · net ({net:.1f})"
             # Publishing a thin R:R as tradable kills credibility (reader
-            # panel 2026-07-30; minimum set to 2 by Vincent): flag it,
-            # never dress it — and say plainly that it is NOT a trade.
-            if ratio < 2.0:
-                rr += (" — **observation only: R:R below the 2:1 minimum**  \n"
-                       "No swing entry under current risk parameters — levels "
+            # panel 2026-07-30; minimum set to 2 by Vincent). Judged NET of
+            # the product's assumed friction (geometry freeze 2026-08-05):
+            # a 2.1 geometric intraday ratio is 1.9 after the 0.2R the
+            # brief's own text assumes — flag it, never dress it.
+            if net < 2.0:
+                rr += (" — **observation only: R:R below the 2:1 minimum "
+                       "net of friction**  \n"
+                       "No entry under current risk parameters — levels "
                        "kept for observation until the structure improves.")
             else:
-                # Entry cap: the close price at which the ratio falls back to
-                # exactly 2:1 — solve |target - E| = 2 |E - inv| for E. A
-                # triggering close past it voids the published minimum (the
-                # shown R:R assumes entry AT the trigger).
+                # Entry cap: the close price at which the NET ratio falls
+                # back to exactly 2:1 — solve |target - E| =
+                # (2 + friction) |E - inv| for E. A triggering close past
+                # it voids the published minimum (the shown R:R assumes
+                # entry AT the trigger).
+                k = 2.0 + friction
                 cap = (float(lv.first_target.value)
-                       + 2 * float(lv.invalidation.value)) / 3
+                       + k * float(lv.invalidation.value)) / (1 + k)
                 rr += (f"  \nEntry cap: a triggering candle close past "
                        f"{cap:,.0f} breaks the 2:1 minimum.")
         rr += "  \n"
@@ -291,8 +306,11 @@ def render_long_form(read: Read, state: dict | None = None,
         "### Trade plan",
     ]
     out += _execution_block(read, profile)
+    friction = friction_for(read.meta.cadence)
+    spot = ((state.get("structure") or {}).get("spot_usd")
+            if isinstance(state, dict) else None)
     for lv in read.levels:
-        out.append(_level_line(lv))
+        out.append(_level_line(lv, friction, spot))
         out.append("")
     # Story stays VISIBLE; each block is its own well-spaced paragraph.
     out.append("### Flow & structure")

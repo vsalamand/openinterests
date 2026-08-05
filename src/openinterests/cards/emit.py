@@ -16,7 +16,7 @@ import hashlib
 from datetime import timedelta
 
 from openinterests.cards import journal as journal_mod
-from openinterests.read import branch_rr, effective_grade
+from openinterests.read import FRICTION_R, branch_rr, effective_grade
 from openinterests.cards.schema import (
     CardSource, EntryZone, SetupCard, iso, new_card_id, parse_iso,
 )
@@ -154,7 +154,8 @@ def market_fingerprint(state: dict) -> dict:
     }
 
 
-def _context(state: "dict | None", lv, rr: "float | None") -> "dict | None":
+def _context(state: "dict | None", lv, rr: "float | None",
+             friction: float = 0.0) -> "dict | None":
     """The fingerprint plus the card-specific facts (trigger distance,
     grades, R:R, setup class) — hashed with the card, ignored by the
     resolver."""
@@ -167,7 +168,7 @@ def _context(state: "dict | None", lv, rr: "float | None") -> "dict | None":
         "trigger_dist_pct": (round(100 * (trigger - spot) / spot, 2)
                              if spot else None),
         "declared_grade": lv.grade,
-        "effective_grade": effective_grade(lv),
+        "effective_grade": effective_grade(lv, friction),
         "rr_at_emit": round(rr, 2) if rr else None,
         "setup_type": _setup_type(state, lv),
     }
@@ -264,8 +265,9 @@ def cards_from_read(read, brief_md: str, model_id: str,
                 # demoted to C when the computed R:R is under the 2:1
                 # minimum): A -> high, B -> mod, C -> low; ungraded keep mod.
                 confidence={"A": "high", "B": "mod", "C": "low"}.get(
-                    effective_grade(lv) or "", "mod"),
-                context=_context(state, lv, branch_rr(lv)),
+                    effective_grade(lv, FRICTION_R[timeframe]) or "", "mod"),
+                context=_context(state, lv, branch_rr(lv),
+                                 FRICTION_R[timeframe]),
             ))
         except ValueError as e:
             errors.append(f"{lv.direction}: {e}")

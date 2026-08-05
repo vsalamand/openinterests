@@ -210,6 +210,19 @@ fakes, zero network.
   flow, whale gross sides, top depth walls px/size/stable). Recomputable
   axes (VA edges, AVWAP, EMAs, NQ/DXY corr) knowingly NOT captured.
   Instrumentation-only = non-contaminating under the VALIDATION clauses.
+- **ROUND-1 GEOMETRY FREEZE** (2026-08-05, Vincent "go sur tout"): one
+  final batch of plan-geometry changes, then the geometry is FROZEN until
+  the round-1 verdict (panel findings queue for round 2). The batch:
+  placement discipline in the prompt (targets in FRONT of observed
+  liquidation zones/walls, sequenced paths, named crossings of walls/
+  flip/max pain; modeled clusters citable as estimates only); target
+  selection (nearest meaningful sourced level, farther sourced level when
+  the nearest fails the minimum); R:R minimum/grades/entry cap evaluated
+  NET of product friction (read.FRICTION_R: 0.2R intraday, 0.1R swing);
+  branch-head distances computed from spot (deterministic beats
+  generated). Explicitly EXCLUDED: any emission filtering (momentum/
+  grade/regime/crowding) — those are the round-1 hypotheses' comparison
+  arms. Intraday count restarts 2026-08-05 (VALIDATION Protocol notes).
 - **Round-1 hypotheses pre-registered** (2026-08-03,
   docs/ROUND-1-HYPOTHESES.md): 5 fixed directional hypotheses (H-C product
   beats shadow control; H-G grades order outcomes; H-S unconfirmed

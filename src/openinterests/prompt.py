@@ -232,6 +232,32 @@ SCHEMA_GUIDE = (
 )
 
 
+PLACEMENT_RULES = (
+    "PLACEMENT DISCIPLINE (hard — round-1 geometry, frozen 2026-08-05):\n"
+    "1. TARGETS: first_target is the nearest MEANINGFUL level sourced in the "
+    "facts file. If that level fails the net R:R minimum but a FARTHER "
+    "sourced level clears it, take the farther level and SEQUENCE the path "
+    "in the Then-line (level → level), naming what each stage crosses.\n"
+    "2. MAGNETS: observed liquidation zones (liquidations_hl) and persistent "
+    "order-book walls act as price magnets/frictions. Place a target in "
+    "FRONT of a magnet, never just beyond it; never park an invalidation "
+    "where an adjacent magnet makes a tag likely. Modeled liquidation "
+    "clusters (liquidations block) are ESTIMATES — citable only as "
+    "estimates, never load-bearing for a level.\n"
+    "3. CROSSINGS: a trigger whose path immediately crosses a documented "
+    "wall, the gamma flip, or max pain SAYS SO — in the branch's "
+    "confirmation or guardrail line, with the level named.\n"
+    "4. R:R HONESTY: the 2:1 minimum is judged NET of the product's assumed "
+    "friction (~0.2R intraday, ~0.1R swing). The renderer computes and "
+    "flags this deterministically — build plans that clear it net, or "
+    "expect the observation-only flag.\n"
+    "5. QUOTED READINGS: z-scores and baseline ranks are quoted with the "
+    "table's own reading verbatim (|z| >= 1 is 'outside normal variation') "
+    "— never re-interpreted. When spot is more than 5% from the daily "
+    "EMA200, one line names the macro-trend regime.\n"
+)
+
+
 def format_pointer_index(index: dict) -> str:
     return "\n".join(f"{path} = {value}" for path, value in index.items())
 
@@ -351,6 +377,7 @@ def build_system_prompt(lexicon: str, rubric: str,
         "\n\n" + RECIPE,
         "\n\n" + SCHEMA_GUIDE,
         "\n\n" + WORD_RULES,
+        "\n\n" + PLACEMENT_RULES,
         "\n\nLEXICON (the only permitted domain vocabulary):\n" + lexicon,
         "\n\nVOICE RUBRIC (emulate the sentence-craft only; vocabulary stays from the lexicon):\n" + rubric,
         "\n\nGOLD-STANDARD EXAMPLE — this facts file:\n" + exemplar_state_json
