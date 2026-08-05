@@ -151,7 +151,11 @@ def lint(path, state_text):
     # sentinel onward (coverage + frame line + raw table) is excluded. If the
     # sentinel is absent, fail safe and scan the whole content.
     body = content.split(FULL_DATA_SENTINEL)[0] if FULL_DATA_SENTINEL in content else content
-    body_txt = re.sub(r"<[^>]+>", " ", body)
+    # Tags start with a letter or slash and never span lines: a raw "<" in
+    # prose (the Decision Box's "Candle close < 63,700") must NOT open a
+    # "tag" that swallows everything to the next ">" — that blinded the
+    # BAN/number scans to the whole verdict (caught 2026-08-05).
+    body_txt = re.sub(r"</?[A-Za-z][^>\n]*>", " ", body)
     low = body_txt.lower()
     v = []
 

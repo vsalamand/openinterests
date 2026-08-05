@@ -26,10 +26,19 @@ def brief_to_telegram(md: str) -> str:
     """
     narrative = md.split(FULL_DATA_SENTINEL, 1)[0]
 
-    # Unwrap <details> wrappers and turn the <summary> label into a bold line.
-    # Do this on the raw markdown (before escaping) so the tags are recognised.
+    # The editorial-v2 appendix becomes a Telegram EXPANDABLE BLOCKQUOTE —
+    # genuinely collapsed on mobile, one tap to open (2026-08-05). Marked
+    # with placeholders here, turned into real tags after escaping.
+    narrative = re.sub(
+        r'<details class="appendix">\s*<summary>(.*?)</summary>(.*?)</details>',
+        lambda m: ("__BQ____BOLD__" + m.group(1).strip() + "__ENDBOLD__\n"
+                   + m.group(2).strip() + "__ENDBQ__"),
+        narrative, flags=re.DOTALL | re.IGNORECASE)
+
+    # Unwrap remaining <details> wrappers; the <summary> label becomes bold.
+    # Done on the raw markdown (before escaping) so the tags are recognised.
     narrative = _SUMMARY.sub(lambda m: f"__BOLD__{m.group(1).strip()}__ENDBOLD__", narrative)
-    narrative = re.sub(r"</?details>", "", narrative, flags=re.IGNORECASE)
+    narrative = re.sub(r"</?details[^>]*>", "", narrative, flags=re.IGNORECASE)
 
     out_lines = []
     for line in narrative.splitlines():
@@ -50,8 +59,13 @@ def brief_to_telegram(md: str) -> str:
     # bold, so only genuine single-star pairs remain.
     text = _ITALIC.sub(lambda m: f"<i>{m.group(1)}</i>", text)
 
-    # Fenced blocks (the aligned key-levels ladder) become monospace <pre>.
+    # Fenced blocks (Decision Box, key-levels ladder) become monospace <pre>.
     text = _FENCE.sub(lambda m: f"<pre>{m.group(1).rstrip()}</pre>", text)
+
+    # Appendix placeholders -> the expandable blockquote (after escaping,
+    # so the tags survive; the chunk balancer knows how to split it).
+    text = (text.replace("__BQ__", "<blockquote expandable>")
+                .replace("__ENDBQ__", "</blockquote>"))
 
     # Collapse the runs of blank lines the unwrapping can leave behind.
     text = re.sub(r"\n{3,}", "\n\n", text)

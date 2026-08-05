@@ -259,6 +259,70 @@ def _execution_block(read: Read, profile: str) -> list:
 FULL_DATA_SENTINEL = "<!-- FULL-DATA-TABLE -->"
 
 
+
+def _regime_line(state) -> "str | None":
+    """One deterministic positioning line for the Decision Box: spot vs the
+    weekly value area — the auction fact the whole plan hangs on."""
+    if not isinstance(state, dict):
+        return None
+    st = state.get("structure") or {}
+    spot = st.get("spot_usd")
+    vp = st.get("vp_week") or {}
+    vah, val = vp.get("vah"), vp.get("val")
+    if not spot or vah is None or val is None:
+        return None
+    pos = ("Below" if spot < val else ("Above" if spot > vah else "Inside"))
+    return f"{pos} the weekly value area ({_px(val)}\u2013{_px(vah)})"
+
+
+def _decision_box(read: Read, state, profile: str) -> list:
+    """The plan as a 5-line card readable in 8 seconds (editorial v2,
+    2026-08-05 — 'one story, one decision'; Decision Box shape from the
+    panel convergence). Deterministic: composed from the structured atoms
+    and the same net-of-friction math as the branch cards."""
+    ups = [lv for lv in read.levels if lv.direction == "up"]
+    dns = [lv for lv in read.levels if lv.direction == "down"]
+    if not ups or not dns:
+        return []
+    friction = friction_for(read.meta.cadence)
+    rows = []
+    regime = _regime_line(state)
+    if regime:
+        rows.append(f"Regime  {regime}")
+    up_t, dn_t = ups[0].trigger, dns[0].trigger
+    rows.append(f"Action  Flat between {dn_t.display} and {up_t.display}")
+    for lv in (ups[0], dns[0]):
+        arrow = "\u25b2" if lv.direction == "up" else "\u25bc"
+        cmp_ = ">" if lv.direction == "up" else "<"
+        side = "long" if lv.direction == "up" else "short"
+        head = f"{arrow} Candle close {cmp_} {lv.trigger.display}"
+        if lv.first_target is None or lv.invalidation is None:
+            rows.append(f"{head} \u2192 {side} plan (see below)")
+            continue
+        trig = float(lv.trigger.value)
+        risk = abs(float(lv.invalidation.value) - trig)
+        ratio = (abs(float(lv.first_target.value) - trig) / risk) if risk else None
+        eff = effective_grade(lv, friction)
+        if ratio is None:
+            rows.append(f"{head} \u2192 {side} plan (see below)")
+            continue
+        net = ratio - friction
+        if net < 2.0:
+            rows.append(f"{head} \u2192 observation only \u2014 "
+                        f"R:R ({ratio:.1f}) \u00b7 net ({net:.1f}) under the 2:1 minimum")
+        else:
+            row = (f"{head} \u2192 {side} toward {lv.first_target.display} "
+                   f"\u00b7 stop {lv.invalidation.display} "
+                   f"\u00b7 R:R ({ratio:.1f}) \u00b7 net ({net:.1f})")
+            if eff:
+                row += f" \u00b7 Setup {eff}"
+            rows.append(row)
+    candle = ("Daily candle close, 00:00 UTC Binance spot"
+              if profile == "swing" else "4-hour candle close, Binance spot, UTC")
+    rows.append(f"Rule    {candle} \u2014 a wick doesn't count")
+    return ["```", *rows, "```", ""]
+
+
 def render_long_form(read: Read, state: dict | None = None,
                      track_record: "str | None" = None) -> str:
     m, v = read.meta, read.validity
@@ -297,14 +361,25 @@ def render_long_form(read: Read, state: dict | None = None,
     # the line (its numbers are journal outcomes, not state facts).
     if track_record:
         out += [f"*{track_record.strip()}*", ""]
-    out += ladder if ladder else []
+    # Editorial v2 ("one story, one decision", Vincent 2026-08-02, shipped
+    # 2026-08-05): Decision Box up top (8-second read), then the narrative
+    # verdict, then the Action close. Ladder, branch cards, flow and bias
+    # check move to a collapsed appendix — moved, not deleted: still linted,
+    # one tap away (Telegram renders it as an expandable quote).
+    out += _decision_box(read, state, profile)
     out += [
-        # The verdict is the TL;DR after the map: short airy lines
-        # (preserve the line breaks), never one dense bold blob.
         read.verdict.prose.replace("\n", "  \n"),
         "",
-        "### Trade plan",
     ]
+    bottom = _bottom_line(read, profile)
+    if bottom:
+        out.append(bottom)
+        out.append("")
+    out.append('<details class="appendix">')
+    out.append("<summary>Full picture — levels, plan detail & flow</summary>")
+    out.append("")
+    out += ladder if ladder else []
+    out.append("### Trade plan")
     out += _execution_block(read, profile)
     friction = friction_for(read.meta.cadence)
     spot = ((state.get("structure") or {}).get("spot_usd")
@@ -312,25 +387,20 @@ def render_long_form(read: Read, state: dict | None = None,
     for lv in read.levels:
         out.append(_level_line(lv, friction, spot))
         out.append("")
-    # Story stays VISIBLE; each block is its own well-spaced paragraph.
     out.append("### Flow & structure")
     for block in read.story:
         out.append(block.prose)
         out.append("")
-    # Bias check collapses; each block its own spaced paragraph.
+    # Bias check: flattened inside the appendix (nested <details> would
+    # break the single-block Telegram blockquote conversion).
     if read.bias_check:
-        out.append("<details>")
-        out.append("<summary>Bias check</summary>")
+        out.append("**Bias check**")
         out.append("")
         for block in read.bias_check:
             out.append(block.prose)
             out.append("")
-        out.append("</details>")
-        out.append("")
-    bottom = _bottom_line(read, profile)
-    if bottom:
-        out.append(bottom)
-        out.append("")
+    out.append("</details>")
+    out.append("")
     # Sentinel = the narrative/appendix boundary. Everything from here down is
     # the collapsed "Under the hood" appendix, excluded from the output lint's
     # number-reconciliation and acronym scan. Always emitted (the lint boundary)
