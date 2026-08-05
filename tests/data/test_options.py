@@ -119,6 +119,15 @@ def test_front_expiry_date_and_days():
     assert out["front_expiry_days"] == 2
 
 
+def test_front_expiry_days_is_calendar_not_seconds_floor():
+    # 19h to settlement used to floor to "0 days" while the prose said
+    # "tomorrow" (recurring panel catch, fixed 2026-08-05): now 15 Jul
+    # 13:00 UTC vs expiry 16 Jul 08:00 UTC = 1 calendar day.
+    opts = [_opt(100000, "16JUL26", 0.55, 5, True)]
+    out = O.build_options(_chain(opts), SPOT, NOW + 5 * 3600)  # 15 Jul 13:00
+    assert out["front_expiry_days"] == 1
+
+
 def test_front_expiry_none_when_no_chain():
     out = O.build_options(_chain([]), SPOT, NOW)
     assert out["front_expiry_date"] is None

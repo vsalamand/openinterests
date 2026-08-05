@@ -418,10 +418,9 @@ def render_long_form(read: Read, state: dict | None = None,
     if state is not None:
         out.append(render_coverage(state))
         out.append("")
-    if read.visuals:
-        kinds = " · ".join(vs.kind for vs in read.visuals)
-        out.append(f"Fixed visuals: {kinds}.")
-        out.append("")
+    # The "Fixed visuals: …" line was pipeline meta-noise in a reader
+    # product (panel catch 2026-08-05) — the visuals record stays in the
+    # read JSON for the judge/metrics, it just no longer renders.
     # Frame reasoning is optional (lite leaves dominant_block empty) — guard it
     # so lite never prints "**Frame.**  Promotes otherwise: " with empty fields.
     if m.dominant_block.strip():

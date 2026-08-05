@@ -285,7 +285,8 @@ OPTIONS = [
     ("gex_musd_1pct", "GEX", _gex, _gex_reading),
     ("oi_front_btc", "Front-expiry OI", _btc, None),
     ("front_expiry_date", "Front expiry", _raw, "nearest settlement, 08:00 UTC"),
-    ("front_expiry_days", "Front expiry in", _plain, "days until settlement"),
+    ("front_expiry_days", "Front expiry in", _plain,
+     "calendar days to settlement — 0 = settles today"),
     ("iv_front_pct", "IV front", _pct, None),
     ("iv_30d_pct", "IV 30d", _pct, None),
     ("breakeven_1d_pct", "Straddle breakeven 1d", _pct, None),
@@ -401,13 +402,30 @@ LIQUIDATIONS_HL = [
 # sampled snapshot is real liquidity; one seen in only some snapshots is
 # probable spoofing. Never present an unstable wall as firm liquidity.
 ORDERBOOK = [
-    ("top_bid_wall_price", "Largest bid wall (support)", _usd, None),
+    # The (support)/(resistance) parenthetical is resolved against spot at
+    # render time (_wall_label): a bid wall printed ABOVE spot labeled
+    # "support" reads wrong — spot crossed the level between snapshots
+    # (panel catch 2026-08-05, bid wall 64,300 vs spot 64,286).
+    ("top_bid_wall_price", "Largest bid wall", _usd, None),
     ("top_bid_wall_btc", "  ~size (BTC, time-weighted)", _btc, None),
     ("top_bid_wall_stable", "  bid-wall persistence", _plain, _wall_stable_reading),
-    ("top_ask_wall_price", "Largest ask wall (resistance)", _usd, None),
+    ("top_ask_wall_price", "Largest ask wall", _usd, None),
     ("top_ask_wall_btc", "  ~size (BTC, time-weighted)", _btc, None),
     ("top_ask_wall_stable", "  ask-wall persistence", _plain, _wall_stable_reading),
 ]
+
+_WALL_ROLE = {"orderbook.top_bid_wall_price": ("support", -1),
+              "orderbook.top_ask_wall_price": ("resistance", +1)}
+
+
+def _wall_label(pointer: str, label: str, px, spot) -> tuple:
+    """(label, reading) for a wall row, side-checked against spot."""
+    role, sign = _WALL_ROLE[pointer]
+    if not isinstance(spot, (int, float)) or not isinstance(px, (int, float)):
+        return label, ""
+    if (px - spot) * sign >= 0:
+        return f"{label} ({role})", ""
+    return label, f"prints through spot — crossed since snapshot, not {role} here"
 
 # ETF net flow. `net_musd` renders only when scored (confirmed/manual); when
 # not scored it is absent/None (audit skips None fields) so no fake number
@@ -467,9 +485,19 @@ def render_full_data(state: dict) -> str:
         rows = []
         for suffix, label, fmt, reading in fields:
             pointer = f"{block_key}.{suffix}"
-            if pointer not in flat or flat[pointer] is None:
+            value = flat.get(pointer)
+            if value is None:
+                # Flat-list fields (cvd_4h_delta_last3) flatten to indexed
+                # children (pointer.0, .1, …), so the exact pointer never
+                # exists — the CVD-per-4h row silently never rendered and
+                # the narrative's deltas looked orphaned (panel catch
+                # 2026-08-05). Rebuild the list from its children.
+                kids = []
+                while f"{pointer}.{len(kids)}" in flat:
+                    kids.append(flat[f"{pointer}.{len(kids)}"])
+                value = kids or None
+            if value is None:
                 continue
-            value = flat[pointer]
             display = fmt(value)
             if coin != "BTC":
                 display = display.replace(" BTC", f" {coin}")
@@ -478,6 +506,9 @@ def render_full_data(state: dict) -> str:
                 read_txt = _trigger_reading(flat, value, "bull")
             elif pointer == "levels.bear_trigger_usd":
                 read_txt = _trigger_reading(flat, value, "bear")
+            elif pointer in _WALL_ROLE:
+                label, read_txt = _wall_label(
+                    pointer, label, value, flat.get("structure.spot_usd"))
             elif reading is None:
                 read_txt = ""
             elif callable(reading):

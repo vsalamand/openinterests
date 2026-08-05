@@ -473,6 +473,32 @@ def test_orderbook_stable_reading_says_stable():
     assert "stable across snapshots" in md
 
 
+def test_bid_wall_above_spot_not_labeled_support():
+    # Panel catch 2026-08-05: a bid wall printed ABOVE spot ("64,300" vs
+    # spot 64,286) labeled "(support)" reads wrong — spot crossed the
+    # level between snapshots. The parenthetical resolves against spot.
+    state = json.loads(json.dumps(STATE))
+    state["orderbook"]["top_bid_wall_price"] = 64300
+    state["structure"]["spot_usd"] = 64286
+    md = render_full_data(state)
+    assert "Largest bid wall (support)" not in md
+    assert "| Largest bid wall | $64,300 | prints through spot" in md
+    # the ask wall (64,400, above spot) keeps its role
+    assert "Largest ask wall (resistance)" in md
+
+
+def test_cvd_per_4h_list_row_renders():
+    # Panel catch 2026-08-05: flatten_state indexes list leaves
+    # (spot.cvd_4h_delta_last3.0 …) so the exact pointer never matched and
+    # the row silently never rendered — the narrative's per-candle deltas
+    # looked like orphan numbers.
+    state = json.loads(json.dumps(STATE))
+    state["spot"]["cvd_4h_delta_last3"] = [100.0, -818.0, -65.0]
+    md = render_full_data(state)
+    assert "CVD per 4h (last 3)" in md
+    assert "+100 → -818 → -65" in md
+
+
 def test_orderbook_unstable_reading_flags_possible_spoofing():
     md = render_full_data({"orderbook": {"top_ask_wall_stable": False}})
     assert "unstable — possible spoofing" in md
