@@ -126,7 +126,10 @@ def build_options(chain: dict, spot: float, now_ts: int) -> dict:
         # The front-expiry OI was shown without its settlement date — the
         # panel could not decide whether to wait for the pin (2026-08-01).
         "front_expiry_date": parse_expiry(front).strftime("%Y-%m-%d"),
-        "front_expiry_days": max(0, int((parse_expiry(front) - now).total_seconds() // 86400)),
+        # Calendar days, not elapsed-seconds floor: a 08:00 UTC settlement
+        # read at 13:00 the day before is "tomorrow", yet 19h//86400 printed
+        # "0 days" against the prose (recurring panel catch, 2026-08-05).
+        "front_expiry_days": max(0, (parse_expiry(front).date() - now.date()).days),
         "iv_front_pct": _r1(iv_front),
         "iv_30d_pct": _r1(atm_iv(e30)),
         "breakeven_1d_pct": _r2(breakeven),

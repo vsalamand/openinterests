@@ -65,6 +65,17 @@ def plan_caption(read) -> str:
     return " · ".join(parts)
 
 
+def _fmt_px(px: float, scale: float) -> str:
+    """Chart-label price: display rounding at the asset's scale — the
+    vision review (2026-08-05) flagged "62,228.8" as noise on a BTC chart.
+    The line itself stays at the exact price; only the LABEL rounds."""
+    if scale >= 5000:
+        return f"{px:,.0f}"
+    if scale >= 100:
+        return f"{px:,.10g}"
+    return f"{px:,.2f}"
+
+
 def plan_chart_html(state: dict, read,
                     filled: "list | None" = None) -> "str | None":
     """`filled`: [{"direction","entry","ts"}] — live FILLED cards of this
@@ -76,6 +87,7 @@ def plan_chart_html(state: dict, read,
         return None
     rows = [{"time": c["t"], "open": c["o"], "high": c["h"],
              "low": c["l"], "close": c["c"]} for c in candles[-_CANDLES:]]
+    scale = float(candles[-1]["c"])
 
     # Trader vocabulary on the lines (reader ask 2026-08-02: "les textes
     # doivent être au niveau attendu par un trader"): the axis chip already
@@ -86,6 +98,8 @@ def plan_chart_html(state: dict, read,
     # chip; TP/SL keep their colored line with an in-chart title that
     # carries the price instead. The no-trade zone is shaded as a band, not
     # just named in the header.
+    # Vision review 2026-08-05 (3/5): SL lines were "quasi invisible"
+    # (thin gray dotted, lost in the candles) — brighter + width 2 now.
     lines = []
     for d, trig, tgt, inv, grade, rr in branches:
         side = "#43c58a" if d == "up" else "#e07a77"
@@ -94,14 +108,16 @@ def plan_chart_html(state: dict, read,
         lines.append({"price": trig, "color": side, "style": 0, "width": 2,
                       "title": f"{word}{g}", "axis": True})
         lines.append({"price": tgt, "color": side, "style": 2, "width": 1,
-                      "title": f"TP {word.lower()} {tgt:,.10g}", "axis": False})
-        lines.append({"price": inv, "color": "#9aa0a6", "style": 1, "width": 1,
-                      "title": f"SL {word.lower()} {inv:,.10g}", "axis": False})
+                      "title": f"TP {word.lower()} {_fmt_px(tgt, scale)}",
+                      "axis": False})
+        lines.append({"price": inv, "color": "#c9ced4", "style": 1, "width": 2,
+                      "title": f"SL {word.lower()} {_fmt_px(inv, scale)}",
+                      "axis": False})
     # Both branches often share a stop level — one line, one merged label,
     # instead of two stacked boxes.
     stops = [ln for ln in lines if ln["title"].startswith("SL")]
     if len(stops) == 2 and stops[0]["price"] == stops[1]["price"]:
-        stops[0]["title"] = f"SL both {stops[0]['price']:,.10g}"
+        stops[0]["title"] = f"SL both {_fmt_px(stops[0]['price'], scale)}"
         lines.remove(stops[1])
     # Live filled positions: an IN line in blue — the chart is also the
     # position tracker, not only the plan.
@@ -112,6 +128,16 @@ def plan_chart_html(state: dict, read,
         word = "long" if f.get("direction") == "long" else "short"
         lines.append({"price": float(entry), "color": "#5c9fe0", "style": 3,
                       "width": 2, "title": f"IN {word}", "axis": True})
+    # A fill sits AT its trigger: two axis chips at one price stacked
+    # unreadably (vision review) — merge the IN chip into the trigger's.
+    chips = [ln for ln in lines if ln["axis"]]
+    for in_ln in [ln for ln in chips if ln["title"].startswith("IN ")]:
+        twin = next((ln for ln in chips if ln is not in_ln
+                     and ln["price"] == in_ln["price"]), None)
+        if twin is not None:
+            twin["title"] += " · IN"
+            twin["color"] = "#5c9fe0"
+            lines.remove(in_ln)
 
     ups = [b for b in branches if b[0] == "up"]
     dns = [b for b in branches if b[0] == "down"]
@@ -137,6 +163,11 @@ def plan_chart_html(state: dict, read,
         precision, minmove = 2, 0.01
 
     zone_px = ([dns[0][1], ups[0][1]] if ups and dns else None)
+    # Spot moved off the price axis into the header: its last-value chip
+    # stacked on the trigger chip whenever price sat at the trigger
+    # (vision review 2026-08-05 — "LONG·C / 64300 / 64286 empilés").
+    spot_usd = (state.get("structure") or {}).get("spot_usd") or last_close
+    spot_line = f"spot {_fmt_px(float(spot_usd), scale)}"
     lib = _VENDOR.read_text(encoding="utf-8")
     data = json.dumps({"rows": rows, "lines": lines, "zone": zone_px,
                        "precision": precision, "minmove": minmove})
@@ -157,7 +188,7 @@ def plan_chart_html(state: dict, read,
     display:flex;justify-content:space-between;align-items:center}}
 </style>
 <div id="wrap">
-  <header><span><b>{m.asset}</b> · {profile} plan</span>
+  <header><span><b>{m.asset}</b> · {profile} plan · {spot_line}</span>
     <span id="zone">{zone}</span>
     <span>{m.datetime_display}</span></header>
   <div id="lwc"></div>
@@ -189,6 +220,9 @@ const pad = (hi - lo) * 0.04;
 const s = chart.addSeries(LC.CandlestickSeries, {{
   upColor: '#43c58a', downColor: '#e07a77', borderVisible: false,
   wickUpColor: '#43c58a', wickDownColor: '#e07a77',
+  // Spot lives in the header now — the last-value chip stacked on the
+  // trigger chip whenever price traded at the trigger (vision review).
+  lastValueVisible: false, priceLineVisible: false,
   priceFormat: {{ type: 'price', precision: D.precision, minMove: D.minmove }},
   autoscaleInfoProvider: () => ({{
     priceRange: {{ minValue: lo - pad, maxValue: hi + pad }},
@@ -221,16 +255,36 @@ requestAnimationFrame(() => {{
         + 'border-bottom:1px dashed rgba(224,164,88,.45);'
         + 'box-sizing:border-box;z-index:3';
       lwc.appendChild(band);
+      // Name the band inside the chart — the header title alone was "too
+      // far from the zone" on mobile (vision review 2026-08-05).
+      if (h >= 20) {{
+        const zl = document.createElement('div');
+        zl.textContent = 'no-trade zone';
+        zl.style.cssText = 'position:absolute;left:10px;top:'
+          + (top + h / 2 - 9) + 'px;color:rgba(224,164,88,.9);'
+          + 'font-size:13px;font-weight:600;pointer-events:none;z-index:4;'
+          + 'text-shadow:0 1px 3px #131517';
+        lwc.appendChild(zl);
+      }}
     }}
   }}
-  for (const ln of D.lines) {{
-    if (ln.axis) continue;  // trigger/IN chips already carry the name
-    const y = s.priceToCoordinate(ln.price);
-    if (y === null) continue;  // off-scale line: caption carries its number
+  // TP/SL labels sit right-aligned NEXT TO the price axis, on their own
+  // line, with a vertical nudge when two land within a line-height —
+  // the v2 left-edge labels forced a full-width eye scan (vision review).
+  const placed = [];
+  const tags = D.lines.filter(l => !l.axis)
+    .map(l => ({{ l, y: s.priceToCoordinate(l.price) }}))
+    .filter(t => t.y !== null)   // off-scale line: caption carries its number
+    .sort((a, b) => a.y - b.y);
+  for (const t of tags) {{
+    let top = t.y - 20;
+    while (placed.some(p => Math.abs(p - top) < 18)) top += 18;
+    placed.push(top);
     const tag = document.createElement('div');
-    tag.textContent = ln.title;
-    tag.style.cssText = 'position:absolute;left:10px;top:' + (y - 22)
-      + 'px;color:' + ln.color + ';font-size:14px;font-weight:600;'
+    tag.textContent = t.l.title;
+    tag.style.cssText = 'position:absolute;left:0;top:' + top
+      + 'px;width:' + (w - 8) + 'px;text-align:right;color:' + t.l.color
+      + ';font-size:14px;font-weight:600;'
       + 'text-shadow:0 1px 3px #131517,0 0 6px #131517;'
       + 'pointer-events:none;z-index:4';
     lwc.appendChild(tag);
