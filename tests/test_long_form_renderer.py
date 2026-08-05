@@ -45,20 +45,25 @@ def test_story_is_visible_not_collapsed():
     md = render_long_form(read)
     # The story heading is a plain visible heading, not inside a <details>
     story_i = md.index("### Flow & structure")
-    # No <details> opens before the story section
-    assert "<details>" not in md[:story_i]
+    # v2: the story lives INSIDE the collapsed appendix (one tap away on
+    # Telegram); the visible narrative is the Decision Box + verdict.
+    assert md.index('<details class="appendix">') < story_i
 
 
 def test_bias_check_and_data_are_collapsed():
     read = load_read(FIX / "2026-07-16-1228Z-read.json")
     assert len(read.bias_check) >= 2
     md = render_long_form(read)
-    assert "<details>\n<summary>Bias check</summary>" in md
+    # v2: the bias check is flattened inside the collapsed appendix (a
+    # nested <details> would break the Telegram blockquote conversion).
+    assert '<details class="appendix">' in md
+    assert "**Bias check**" in md
+    assert md.index('<details class="appendix">') < md.index("**Bias check**")
     assert "<details>\n<summary>Under the hood — full data</summary>" in md
-    # bias-check content lives inside its collapsed block
+    # bias-check content lives inside the appendix
     assert "The bear case: centralized funding still reads rich" in md
-    # bias check collapses AFTER the visible story
-    assert md.index("### Flow & structure") < md.index("<summary>Bias check</summary>")
+    # bias check comes AFTER the flow section, inside the appendix
+    assert md.index("### Flow & structure") < md.index("**Bias check**")
 
 
 def test_story_blocks_each_their_own_spaced_paragraph():

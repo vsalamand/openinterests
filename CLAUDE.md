@@ -85,10 +85,17 @@ runs unattended on an EU VPS; this repo is the whole system.
   SUBTRACTION, and reader-requested UX. Explicitly refused for now: SOL/3rd
   asset, real or paper-live execution, 1h/scalping product.
 - **Editorial direction: "une histoire, une décision"** (2026-08-02,
-  Vincent "100% d'accord, y compris pour le swing"): both products move to
-  the short narrative format (opening tension line, one level that matters,
-  flat→position condition, Action verdict; tables to the appendix). All
-  panel reviewers converged on this.
+  Vincent "100% d'accord, y compris pour le swing"; SHIPPED 2026-08-05,
+  English, render-only = non-contaminating): both products open on a
+  deterministic Decision Box (Regime / Action / the two candle-close
+  branches with net R:R + Setup grade / Rule line), then the verdict
+  prose and the Action close; ladder, branch cards, flow and bias check
+  move to a collapsed appendix — <details class="appendix"> in the .md,
+  an EXPANDABLE BLOCKQUOTE on Telegram (format.py converts; telegram.py
+  balances blockquote tags across chunk splits). Still linted (the
+  appendix sits before the sentinel). Lint hardening the same day: a raw
+  "<" in prose (Decision Box comparators) no longer opens a fake "tag"
+  that blinded the BAN/number scans to the verdict.
 - **Panel vendors** (2026-08-02; Gemini LIVE 2026-08-03): ChatGPT cut
   (valid key, no API credits — re-enable with OI_PANEL_CHATGPT=1 once
   funded); Gemini live as 3rd voice — GEMINI_API_KEY via envsync,

@@ -79,5 +79,8 @@ def test_fenced_ladder_becomes_pre_block():
     assert "<pre>" in out and "</pre>" in out
     assert "```" not in out
     # aligned rows survive inside the pre block
-    pre = out.split("<pre>", 1)[1].split("</pre>", 1)[0]
-    assert "Resistance" in pre and "Support" in pre
+    # Editorial v2: the FIRST fence is the Decision Box; the ladder is a
+    # later <pre> inside the appendix blockquote.
+    pres = [p.split("</pre>", 1)[0] for p in out.split("<pre>")[1:]]
+    assert any("Resistance" in p and "Support" in p for p in pres)
+    assert any("Action  Flat between" in p for p in pres)

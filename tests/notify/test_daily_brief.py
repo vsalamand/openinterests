@@ -69,6 +69,7 @@ def _run_kwargs(tmp_path, client, sends, updates=None):
     return dict(
         getter=None, poster=None, client=client,
         telegram_send=telegram_send,
+        sleeper=lambda _s: None,  # retry sleeps must not slow the suite
         now_ts=NOW, env=_env(),
         metrics_path=tmp_path / "metrics.jsonl",
         cards_path=tmp_path / "cards.jsonl",

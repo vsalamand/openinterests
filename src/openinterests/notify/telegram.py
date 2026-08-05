@@ -69,7 +69,7 @@ def _split_chunks(text: str, limit: int = _MAX) -> list:
     return _balance_tags(chunks)
 
 
-_TAG = re.compile(r"<(/?)(b|i)>")
+_TAG = re.compile(r"<(/?)(b|i|blockquote(?: expandable)?)>")
 
 
 def _balance_tags(chunks: list) -> list:
@@ -87,11 +87,13 @@ def _balance_tags(chunks: list) -> list:
         for m in _TAG.finditer(chunk):
             closing, tag = m.group(1), m.group(2)
             if closing:
-                if stack and stack[-1] == tag:
+                # A closing tag carries no attributes ("</blockquote>"), so
+                # match on the base tag name.
+                if stack and stack[-1].split()[0] == tag.split()[0]:
                     stack.pop()
             else:
                 stack.append(tag)
-        chunk += "".join(f"</{t}>" for t in reversed(stack))
+        chunk += "".join(f"</{t.split()[0]}>" for t in reversed(stack))
         out.append(chunk)
         carry = stack
     return out
@@ -99,7 +101,7 @@ def _balance_tags(chunks: list) -> list:
 
 def _strip_html(text: str) -> str:
     """Drop our <b>/<i>/<pre> tags + unescape entities → safe plain text (never 400s)."""
-    text = re.sub(r"</?(?:b|i|pre)>", "", text)
+    text = re.sub(r"</?(?:b|i|pre|blockquote(?: expandable)?)>", "", text)
     return text.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
 
 
