@@ -74,6 +74,25 @@ runs unattended on an EU VPS; this repo is the whole system.
   directly in the build conversation. data/ratings.jsonl stays as a frozen
   archive (in DATA_KEEP/backup). The two-layers principle stands for any
   future reader-feedback channel: brief-layer only, never a trading signal.
+- **Comex review package** (2026-08-05, Vincent "go sur tout"): (1)
+  docs/VICTORY-CONDITIONS.md — the three verdict outcomes (H1 fort / H0
+  persistant / zone grise) pre-committed BEFORE any verdict, incl. the
+  two-H0-rounds sunk-cost guard; (2) docs/CAPITAL-RULES.md — engagement
+  rules pre-committed at zero capital (verdict + paper-live before any
+  euro, tiny initial size, −10R kill-switch, one lever at a time,
+  model-change resets size); both are agent DRAFTS — Vincent amends,
+  edits after the triggering events are recorded deviations; (3)
+  fill-overlap independence disclosure pre-registered in
+  ROUND-1-HYPOTHESES.md (N effectif < N nominal; cluster bootstrap at
+  the readout — analysis-only); (4) **Friday reader-value ritual**: each
+  Friday after the dashboard, the agent asks ONE open reader-value
+  question in the build conversation (brief-layer only, NEVER a trading
+  signal — replaces the retired ratings as the reader-feedback channel).
+  **Comex cadence** (Vincent asked for a weekly comex): folded as a
+  weekly checkpoint into the Sunday review (WEEKLY-REVIEW.md step 6,
+  one line per seat incl. a standing CRO/revenue seat — revenue is 0 by
+  design during calibration, the seat tracks revenue READINESS); the
+  full comex review re-runs at round boundaries.
 - **Journal private during calibration** (~2-3 weeks from 2026-07-28), then
   decide on publication; hashes prove anteriority retroactively.
 - **VALIDATION.md (pre-registered H0/H1 protocol) is deferred** until the end

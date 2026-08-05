@@ -27,10 +27,11 @@ _TS_FMTS = (TS_FMT, "%Y-%m-%dT%H:%M:%SZ")  # metrics format, card format
 _DAY = 86400
 #: Monthly budget cap (Vincent, 2026-08-02).
 COST_CAP_USD = 50.0
-#: The intraday filled-card count restarted when grade capture was enabled
-#: (VALIDATION-intraday.md Protocol notes, 2026-08-03) — cards created
-#: before this date stay journaled but leave the N=40 decision count.
-INTRADAY_COUNT_FROM = "2026-08-03"
+#: The intraday filled-card count restarted at the round-1 geometry freeze
+#: (VALIDATION-intraday.md Protocol notes, 2026-08-05; superseding the
+#: 2026-08-03 grade-capture restart) — cards created before this date stay
+#: journaled but leave the N=40 decision count.
+INTRADAY_COUNT_FROM = "2026-08-05"
 #: Decision N per product protocol (swing's VALIDATION is deferred; its
 #: fills render without a /40 target until the protocol is registered).
 VERDICT_N = {"intraday": 40}
