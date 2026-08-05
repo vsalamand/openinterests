@@ -106,16 +106,16 @@ def test_dashboard_agent_section_swing_and_shadow(tmp_path):
 
 
 def test_dashboard_intraday_count_restart(tmp_path):
-    # Intraday cards created BEFORE the 2026-08-03 restart leave the N=40
-    # count (VALIDATION-intraday Protocol notes) — the dashboard must not
-    # count them toward the verdict.
-    jp = _mk_cards(tmp_path, created="2026-08-02T14:36:00Z",
-                   expiry="2026-08-03T02:36:00Z", timeframe="intraday")
+    # Intraday cards created BEFORE the 2026-08-05 geometry-freeze restart
+    # leave the N=40 count (VALIDATION-intraday Protocol notes) — the
+    # dashboard must not count them toward the verdict.
+    jp = _mk_cards(tmp_path, created="2026-08-04T14:36:00Z",
+                   expiry="2026-08-05T02:36:00Z", timeframe="intraday")
     text = build_report(now_ts=NOW, cards_path=jp, **_paths(tmp_path))
     assert "Day Trade" not in text.split("AGENT")[1].split("OPS")[0]
 
-    jp2 = _mk_cards(tmp_path / "post", created="2026-08-03T13:00:00Z",
-                    expiry="2026-08-04T01:00:00Z", timeframe="intraday")
+    jp2 = _mk_cards(tmp_path / "post", created="2026-08-05T13:00:00Z",
+                    expiry="2026-08-06T01:00:00Z", timeframe="intraday")
     text = build_report(now_ts=NOW, cards_path=jp2, **_paths(tmp_path))
     assert "Day Trade: 1/40 fills toward verdict" in text
 

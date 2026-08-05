@@ -47,10 +47,27 @@ or budgets (the two-layers governance rule).
    untested new paths, CLAUDE.md accuracy — and groom `docs/BACKLOG.md`
    (the durable queue: prune done items, re-rank, pull round-boundary
    items forward when a verdict lands).
-6. **Report in French**: what was found, what shipped, what waits on
+6. **Comex checkpoint** (added 2026-08-05, Vincent's ask for a weekly
+   comex — folded into this review rather than a second ritual: same
+   cadence, no meeting inflation; the FULL comex review re-runs at round
+   boundaries only). One line per seat, only escalate what changed:
+   - *CEO*: are we still inside docs/VICTORY-CONDITIONS.md, or is scope
+     drifting toward an outcome nobody pre-committed to?
+   - *CPO (reader value)*: the latest Friday reader-value answer
+     (brief-layer only — never a trading signal), and what it changes.
+   - *Risk*: docs/CAPITAL-RULES.md untouched? any exposure creep
+     (execution-flavored features shipping before their phase)?
+   - *CRO (revenue)*: standing seat, added 2026-08-05. Revenue is 0 BY
+     DESIGN during calibration (journal private, no monetization) — the
+     seat tracks revenue READINESS: evidence of willingness-to-pay,
+     what the journal publication decision waits on, what a first
+     paying reader would need that we don't measure.
+   - *CFO*: spend vs the ~50$/month cap (the dashboard's COÛTS line).
+   Protocol/product/budget findings → Vincent, as always.
+7. **Report in French**: what was found, what shipped, what waits on
    arbitrage, the panel scorecard (findings fixed vs still open per
    product), cohort/journal status (N per cohort, shadow count), cost
-   check vs the ~50$/month cap.
+   check vs the ~50$/month cap, and the comex checkpoint lines.
 
 ## Standing discipline rules (recorded after the audit)
 

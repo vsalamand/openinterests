@@ -89,6 +89,20 @@ of the product's fixed friction, under the `touch` policy.
   constant per product; control pairs from briefs that emitted no product
   card (or vice versa) stay in their cohort — the comparison is
   cohort-level, not per-brief matching.
+- **Fill-overlap disclosure (pre-registered 2026-08-05, comex review,
+  before any overlapping fills exist in the restarted intraday cohort).**
+  Filled cards are not independent draws: two cards whose open intervals
+  (fill → resolution) overlap in time share the same market move, and
+  BTC/ETH cards overlap through correlation on top of that. N nominal
+  therefore overstates N effectif, and every CI in this file is optimistic
+  to that degree. The round-boundary readout MUST include: (a) the count
+  and share of filled cards whose open interval overlaps another filled
+  card of the same cohort, and cross-asset; (b) a cluster view — fills
+  grouped by temporal overlap (transitive closure), mean R reported per
+  cluster alongside per card, and the descriptive bootstrap resampled by
+  CLUSTER, not by card. Analysis-only and non-decisional: it changes no
+  emission, resolution or dedupe logic (non-contaminating under the
+  VALIDATION clauses); it changes how honestly the same numbers are read.
 
 ## Feature inventory (what round-2 policy fitting will have)
 
