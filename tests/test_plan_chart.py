@@ -35,9 +35,14 @@ def test_html_carries_the_full_plan_geometry():
     # Trader vocabulary: side + effective grade on triggers, TP/SL labels
     # (the axis chip carries the exact price), merged shared stop.
     assert '"title": "LONG' in html and '"title": "SHORT' in html
-    assert "TP long" in html and "TP short" in html
-    assert "SL both" in html and "SL long" not in html
+    # TP/SL: no axis chip (mobile de-clutter, 2026-08-05) — the in-chart
+    # title carries the price instead; triggers keep their axis chip.
+    assert "TP long 66,000" in html and "TP short" in html
+    assert "SL both 64,100" in html and "SL long" not in html
+    assert '"axis": false' in html and '"axis": true' in html
     assert "No-trade zone 63,700–65,450" in html
+    # The zone is shaded as a band, not only named in the header.
+    assert '"zone": [63700.0, 65450.0]' in html
     # BTC axis precision: whole dollars.
     assert '"precision": 0' in html and '"minmove": 1' in html
     assert "daily candle close" in html  # swing cadence -> daily rule
