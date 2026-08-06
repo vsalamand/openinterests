@@ -738,11 +738,13 @@ def run(*, getter, poster, client, telegram_send, now_ts, env,
     except Exception as e:  # noqa: BLE001
         print(f"shadow resolver failed ({type(e).__name__}); continuing")
 
+    agent_msgs: list = []
     for asset in assets:
         a_token, a_chat = _asset_creds(env, asset)
         try:
             _run_asset(asset, getter=getter, poster=poster, client=client,
                        telegram_send=telegram_send, now_ts=now_ts, env=env,
+                       agent_out=agent_msgs,
                        sleeper=sleeper, metrics_path=metrics_path,
                        briefs_dir=briefs_dir, outcomes_path=outcomes_path,
                        cards_path=cards_path, history_path=history_path,
@@ -761,6 +763,16 @@ def run(*, getter, poster, client, telegram_send, now_ts, env,
             except Exception:  # noqa: BLE001
                 pass
 
+    # The trading-agent product speaks once per run, covering both assets —
+    # the portfolio view its user needs, and one notification instead of two.
+    if agent_msgs:
+        try:
+            ag_token, ag_chat = _agent_creds(env, assets[0])
+            telegram_send(ag_token, ag_chat,
+                          "<b>Trading agent</b>\n\n" + "\n\n".join(agent_msgs))
+        except Exception as e:  # noqa: BLE001 — never blocks the run
+            print(f"agent digest send failed ({type(e).__name__})")
+
     _maybe_send_weekly(token, chat_id, telegram_send, now_ts,
                        metrics_path=metrics_path,
                        outcomes_path=outcomes_path, cards_path=cards_path,
@@ -770,6 +782,7 @@ def run(*, getter, poster, client, telegram_send, now_ts, env,
 
 
 def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env,
+               agent_out: "list | None" = None,
                sleeper, metrics_path, briefs_dir, outcomes_path, cards_path,
                history_path, token, chat_id, date, ts,
                send_photo=None, shadow_path=SHADOW_PATH) -> None:
@@ -913,6 +926,12 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
                 _send_plan_chart(state, read_for_chart, agent_token, agent_chat,
                                  send_photo, out_path, filled=live,
                                  variant="agent")
+            # One notification for the whole book, not one per asset
+            # (reader 2026-08-06 on notification count): the caller sends
+            # the collected sections once, after every asset has run.
+            if agent_out is not None:
+                agent_out.append(f"<b>{asset}</b>\n" + note.strip())
+                return
             telegram_send(agent_token, agent_chat,
                           f"<b>Trading agent · {asset}</b>\n" + note.strip())
         except Exception as e:  # noqa: BLE001 — never blocks the brief

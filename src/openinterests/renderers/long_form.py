@@ -246,7 +246,12 @@ def _level_line(lv: Level, friction: float = 0.0,
                 rr += (f"  \nEntry cap: a triggering candle close past "
                        f"{cap:,.0f} breaks the 2:1 minimum.")
         rr += "  \n"
-    return f"{head}  \n{chain}  \n{rr}*{lv.guardrail}*"
+    # The branch's own guardrail line repeated the candle rule under every
+    # branch; it renders only when it says something the Rule line doesn't.
+    tail = lv.guardrail.strip()
+    generic = ("candle close" in tail.lower() and "wick" in tail.lower()
+               and len(tail) < 80)
+    return f"{head}  \n{chain}  \n{rr}" + ("" if generic else f"*{tail}*")
 
 
 def _execution_block(read: Read, profile: str) -> list:
@@ -261,15 +266,15 @@ def _execution_block(read: Read, profile: str) -> list:
     up = float(ups[0].trigger.value)
     dn = float(dns[0].trigger.value)
     candle = "daily candle close" if profile == "swing" else "4-hour candle close"
-    spec = ("*The daily candle close = 00:00 UTC, Binance spot.*"
-            if profile == "swing" else "*Candle closes = Binance spot, UTC.*")
     trade = "swing trade" if profile == "swing" else "trade"
+    # The candle spec used to be restated here, and again under every branch,
+    # and again in the chart footer — five statements of one rule (guardrail
+    # audit 2026-08-06). The Decision Box states it once, at the top, where
+    # the decision is made; the chart repeats it because it travels alone.
     return [
         f"Inside {_px(dn)}–{_px(up)} → no {trade}, stay flat.  \n"
         f"A {candle} above {_px(up)}: bullish plan. "
-        f"A {candle} below {_px(dn)}: bearish plan.  \n"
-        "Neither prints while this brief is valid → stand aside; the next "
-        "full brief supersedes it.  \n" + spec,
+        f"A {candle} below {_px(dn)}: bearish plan.",
         "",
     ]
 
