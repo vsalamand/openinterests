@@ -18,6 +18,9 @@ def _level_atoms(level: Level) -> list:
 
 
 def _iter_atoms(read: Read):
+    if read.hook is not None:
+        for a in read.hook.atoms:
+            yield a
     for a in read.verdict.atoms:
         yield a
     for b in read.bias_check:
@@ -32,6 +35,8 @@ def _iter_atoms(read: Read):
 
 
 def _iter_blocks(read: Read):
+    if read.hook is not None:
+        yield "hook", read.hook.prose, read.hook.atoms
     yield "verdict", read.verdict.prose, read.verdict.atoms
     for i, b in enumerate(read.bias_check):
         yield f"bias_check[{i}]", b.prose, b.atoms

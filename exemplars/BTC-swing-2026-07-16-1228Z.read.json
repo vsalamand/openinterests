@@ -1,235 +1,255 @@
 {
- "meta": {
-  "asset": "BTC",
-  "timestamp": "2026-07-16T12:28Z",
-  "lens": "auction-market",
-  "cadence": "swing-2x-week",
-  "state_path": "data/2026-07-16-1228Z-state.json",
-  "lexicon_version": "0.6",
-  "datetime_display": "Jul 16, 2026, 12:28 UTC (8:28am ET)",
-  "frame_note": "AMT frame",
-  "dominant_block": "",
-  "promotion_check": "",
-  "change_note": "Open interest trimmed 3.1% in 24h inside an unchanged weekly balance: leverage flushed, no directional shift."
- },
- "bias": "Swing bias: balance between 63,700 and 65,450, into tomorrow's weekly options expiry",
- "validity": {
-  "snapshot": "Snapshot taken minutes before the US retail sales print (12:30 UTC, 8:30am ET).",
-  "horizon": "Valid for the coming sessions, until a daily candle close beyond a trigger. Main event risk: tomorrow's weekly options expiry at 08:00 UTC.",
-  "spot_display": "Spot $64,146 (Binance)."
- },
- "verdict": {
-  "prose": "Price holds the middle of the weekly value area at the 64,100 weekly point of control. Open interest trimmed 3.1% in 24h while price held its ground: leverage thinning inside balance, not directional pressure. A daily candle close beyond 63,700 or 65,450 shifts the swing bias.",
-  "atoms": [
-   {
-    "value": 64100,
-    "display": "64,100",
-    "pointer": "structure.vp_week.poc"
-   },
-   {
-    "value": 3.1,
-    "display": "3.1",
-    "pointer": "perps.oi_d24h_pct"
-   },
-   {
-    "value": 63700,
-    "display": "63,700",
-    "pointer": "levels.bear_trigger_usd"
-   },
-   {
-    "value": 65450,
-    "display": "65,450",
-    "pointer": "levels.bull_trigger_usd"
-   }
-  ]
- },
- "bias_check": [
-  {
-   "prose": "The downside flip: spot sold -3.6k BTC on the 7-day while price held. If the weekly value-area low gives way on a daily candle close, that supply has no bid under it until the 30-day point of control.",
-   "atoms": [
+  "meta": {
+    "asset": "BTC",
+    "timestamp": "2026-07-16T12:28Z",
+    "lens": "auction-market",
+    "cadence": "swing-2x-week",
+    "state_path": "data/2026-07-16-1228Z-state.json",
+    "lexicon_version": "0.6",
+    "datetime_display": "Jul 16, 2026, 12:28 UTC (8:28am ET)",
+    "frame_note": "AMT frame",
+    "dominant_block": "",
+    "promotion_check": "",
+    "change_note": "Open interest trimmed 3.1% in 24h inside an unchanged weekly balance: leverage flushed, no directional shift."
+  },
+  "bias": "Swing bias: balance between 63,700 and 65,450, into tomorrow's weekly options expiry",
+  "validity": {
+    "snapshot": "Snapshot taken minutes before the US retail sales print (12:30 UTC, 8:30am ET).",
+    "horizon": "Valid for the coming sessions, until a daily candle close beyond a trigger. Main event risk: tomorrow's weekly options expiry at 08:00 UTC.",
+    "spot_display": "Spot $64,146 (Binance)."
+  },
+  "verdict": {
+    "prose": "Price holds the middle of the weekly value area at the 64,100 weekly point of control. Open interest trimmed 3.1% in 24h while price held its ground: leverage thinning inside balance, not directional pressure. A daily candle close beyond 63,700 or 65,450 shifts the swing bias.",
+    "atoms": [
+      {
+        "value": 64100,
+        "display": "64,100",
+        "pointer": "structure.vp_week.poc"
+      },
+      {
+        "value": 3.1,
+        "display": "3.1",
+        "pointer": "perps.oi_d24h_pct"
+      },
+      {
+        "value": 63700,
+        "display": "63,700",
+        "pointer": "levels.bear_trigger_usd"
+      },
+      {
+        "value": 65450,
+        "display": "65,450",
+        "pointer": "levels.bull_trigger_usd"
+      }
+    ]
+  },
+  "bias_check": [
     {
-     "value": -3584,
-     "display": "-3.6k",
-     "pointer": "spot.cvd_7d_btc"
+      "prose": "The downside flip: spot sold -3.6k BTC on the 7-day while price held. If the weekly value-area low gives way on a daily candle close, that supply has no bid under it until the 30-day point of control.",
+      "atoms": [
+        {
+          "value": -3584,
+          "display": "-3.6k",
+          "pointer": "spot.cvd_7d_btc"
+        }
+      ]
     }
-   ]
+  ],
+  "story": [
+    {
+      "prose": "The regime is ranging on the daily: every session this week has printed its daily candle close back inside the weekly value area.",
+      "atoms": []
+    },
+    {
+      "prose": "The 30-day composite centers at 62,700 with value from 60,300 to 66,000: the weekly range sits in the upper half of the bigger balance.",
+      "atoms": [
+        {
+          "value": 62700,
+          "display": "62,700",
+          "pointer": "structure.vp_comp30.poc"
+        },
+        {
+          "value": 60300,
+          "display": "60,300",
+          "pointer": "structure.vp_comp30.val"
+        },
+        {
+          "value": 66000,
+          "display": "66,000",
+          "pointer": "structure.vp_comp30.vah"
+        }
+      ]
+    },
+    {
+      "prose": "Open interest sits at 102.1k BTC with funding cooled to 0.0044% per 8h: no leverage build behind either side.",
+      "atoms": [
+        {
+          "value": 102094,
+          "display": "102.1k",
+          "pointer": "perps.oi_btc"
+        },
+        {
+          "value": 0.0044,
+          "display": "0.0044",
+          "pointer": "perps.funding_8h_pct"
+        }
+      ]
+    },
+    {
+      "prose": "Dealers are long gamma with the flip far below at 61,400: moves stay dampened into the expiry.",
+      "atoms": [
+        {
+          "value": 61400,
+          "display": "61,400",
+          "pointer": "options.flip_display"
+        }
+      ]
+    },
+    {
+      "prose": "Front IV at 37.4% sits above the 30-day at 34.3%: the US retail sales print is priced as a high-volatility event.",
+      "atoms": [
+        {
+          "value": 37.4,
+          "display": "37.4",
+          "pointer": "options.iv_front_pct"
+        },
+        {
+          "value": 34.3,
+          "display": "34.3",
+          "pointer": "options.iv_30d_pct"
+        }
+      ]
+    }
+  ],
+  "levels": [
+    {
+      "direction": "up",
+      "trigger": {
+        "value": 65450,
+        "display": "65,450",
+        "pointer": "levels.bull_trigger_usd"
+      },
+      "distance_pct": {
+        "value": 2.0,
+        "display": "2.0",
+        "pointer": "derived.dist_up_pct"
+      },
+      "spot_ref": {
+        "value": 64146,
+        "display": "64,146",
+        "pointer": "structure.spot_usd"
+      },
+      "prose_chain": "Trigger: a daily candle close above 65,450.\nThen: 66,000 30-day value-area high, the top of the bigger balance. The map offers no meaningful swing target beyond it; this branch is a tactical expression of the swing bias, not a fresh swing leg.\nInvalidation: a daily candle close back below the 64,100 weekly point of control.",
+      "guardrail": "Evaluated on the daily candle close. A wick doesn't count.",
+      "atoms": [
+        {
+          "value": 66000,
+          "display": "66,000",
+          "pointer": "structure.vp_comp30.vah"
+        },
+        {
+          "value": 64100,
+          "display": "64,100",
+          "pointer": "structure.vp_week.poc"
+        }
+      ],
+      "first_target": {
+        "value": 66000,
+        "display": "66,000",
+        "pointer": "structure.vp_comp30.vah"
+      },
+      "invalidation": {
+        "value": 64100,
+        "display": "64,100",
+        "pointer": "structure.vp_week.poc"
+      },
+      "grade": "C"
+    },
+    {
+      "direction": "down",
+      "trigger": {
+        "value": 63700,
+        "display": "63,700",
+        "pointer": "levels.bear_trigger_usd"
+      },
+      "distance_pct": {
+        "value": 0.7,
+        "display": "0.7",
+        "pointer": "derived.dist_dn_pct"
+      },
+      "spot_ref": {
+        "value": 64146,
+        "display": "64,146",
+        "pointer": "structure.spot_usd"
+      },
+      "prose_chain": "Trigger: a daily candle close below 63,700.\nThen: 62,700 30-day point of control (minor) → 60,300 30-day value-area low.\nInvalidation: a daily candle close back above the 64,100 weekly point of control.",
+      "guardrail": "Evaluated on the daily candle close. A wick doesn't count.",
+      "atoms": [
+        {
+          "value": 62700,
+          "display": "62,700",
+          "pointer": "structure.vp_comp30.poc"
+        },
+        {
+          "value": 60300,
+          "display": "60,300",
+          "pointer": "structure.vp_comp30.val"
+        },
+        {
+          "value": 64100,
+          "display": "64,100",
+          "pointer": "structure.vp_week.poc"
+        }
+      ],
+      "first_target": {
+        "value": 60300,
+        "display": "60,300",
+        "pointer": "structure.vp_comp30.val"
+      },
+      "invalidation": {
+        "value": 64100,
+        "display": "64,100",
+        "pointer": "structure.vp_week.poc"
+      },
+      "grade": "B"
+    }
+  ],
+  "visuals": [
+    {
+      "kind": "structure-levels",
+      "source": [
+        "structure.spot_usd",
+        "structure.vp_week.poc"
+      ],
+      "caption": "30-day price with key levels"
+    },
+    {
+      "kind": "perps-panel",
+      "source": [
+        "perps.oi_btc",
+        "perps.funding_8h_pct"
+      ],
+      "caption": "OI and funding"
+    }
+  ],
+  "hook": {
+    "prose": "Spot 64,146 sits pinned between the 63,700 and 65,450 triggers: five sessions of balance, and one daily candle close ends it.",
+    "atoms": [
+      {
+        "value": 64146,
+        "display": "64,146",
+        "pointer": "structure.spot_usd"
+      },
+      {
+        "value": 63700,
+        "display": "63,700",
+        "pointer": "levels.bear_trigger_usd"
+      },
+      {
+        "value": 65450,
+        "display": "65,450",
+        "pointer": "levels.bull_trigger_usd"
+      }
+    ]
   }
- ],
- "story": [
-  {
-   "prose": "The regime is ranging on the daily: every session this week has printed its daily candle close back inside the weekly value area.",
-   "atoms": []
-  },
-  {
-   "prose": "The 30-day composite centers at 62,700 with value from 60,300 to 66,000: the weekly range sits in the upper half of the bigger balance.",
-   "atoms": [
-    {
-     "value": 62700,
-     "display": "62,700",
-     "pointer": "structure.vp_comp30.poc"
-    },
-    {
-     "value": 60300,
-     "display": "60,300",
-     "pointer": "structure.vp_comp30.val"
-    },
-    {
-     "value": 66000,
-     "display": "66,000",
-     "pointer": "structure.vp_comp30.vah"
-    }
-   ]
-  },
-  {
-   "prose": "Open interest sits at 102.1k BTC with funding cooled to 0.0044% per 8h: no leverage build behind either side.",
-   "atoms": [
-    {
-     "value": 102094,
-     "display": "102.1k",
-     "pointer": "perps.oi_btc"
-    },
-    {
-     "value": 0.0044,
-     "display": "0.0044",
-     "pointer": "perps.funding_8h_pct"
-    }
-   ]
-  },
-  {
-   "prose": "Dealers are long gamma with the flip far below at 61,400: moves stay dampened into the expiry.",
-   "atoms": [
-    {
-     "value": 61400,
-     "display": "61,400",
-     "pointer": "options.flip_display"
-    }
-   ]
-  },
-  {
-   "prose": "Front IV at 37.4% sits above the 30-day at 34.3%: the US retail sales print is priced as a high-volatility event.",
-   "atoms": [
-    {
-     "value": 37.4,
-     "display": "37.4",
-     "pointer": "options.iv_front_pct"
-    },
-    {
-     "value": 34.3,
-     "display": "34.3",
-     "pointer": "options.iv_30d_pct"
-    }
-   ]
-  }
- ],
- "levels": [
-  {
-   "direction": "up",
-   "trigger": {
-    "value": 65450,
-    "display": "65,450",
-    "pointer": "levels.bull_trigger_usd"
-   },
-   "distance_pct": {
-    "value": 2.0,
-    "display": "2.0",
-    "pointer": "derived.dist_up_pct"
-   },
-   "spot_ref": {
-    "value": 64146,
-    "display": "64,146",
-    "pointer": "structure.spot_usd"
-   },
-   "prose_chain": "Trigger: a daily candle close above 65,450.\nThen: 66,000 30-day value-area high, the top of the bigger balance. The map offers no meaningful swing target beyond it; this branch is a tactical expression of the swing bias, not a fresh swing leg.\nInvalidation: a daily candle close back below the 64,100 weekly point of control.",
-   "guardrail": "Evaluated on the daily candle close. A wick doesn't count.",
-   "atoms": [
-    {
-     "value": 66000,
-     "display": "66,000",
-     "pointer": "structure.vp_comp30.vah"
-    },
-    {
-     "value": 64100,
-     "display": "64,100",
-     "pointer": "structure.vp_week.poc"
-    }
-   ],
-   "first_target": {
-    "value": 66000,
-    "display": "66,000",
-    "pointer": "structure.vp_comp30.vah"
-   },
-   "invalidation": {
-    "value": 64100,
-    "display": "64,100",
-    "pointer": "structure.vp_week.poc"
-   },
-   "grade": "C"
-  },
-  {
-   "direction": "down",
-   "trigger": {
-    "value": 63700,
-    "display": "63,700",
-    "pointer": "levels.bear_trigger_usd"
-   },
-   "distance_pct": {
-    "value": 0.7,
-    "display": "0.7",
-    "pointer": "derived.dist_dn_pct"
-   },
-   "spot_ref": {
-    "value": 64146,
-    "display": "64,146",
-    "pointer": "structure.spot_usd"
-   },
-   "prose_chain": "Trigger: a daily candle close below 63,700.\nThen: 62,700 30-day point of control (minor) → 60,300 30-day value-area low.\nInvalidation: a daily candle close back above the 64,100 weekly point of control.",
-   "guardrail": "Evaluated on the daily candle close. A wick doesn't count.",
-   "atoms": [
-    {
-     "value": 62700,
-     "display": "62,700",
-     "pointer": "structure.vp_comp30.poc"
-    },
-    {
-     "value": 60300,
-     "display": "60,300",
-     "pointer": "structure.vp_comp30.val"
-    },
-    {
-     "value": 64100,
-     "display": "64,100",
-     "pointer": "structure.vp_week.poc"
-    }
-   ],
-   "first_target": {
-    "value": 60300,
-    "display": "60,300",
-    "pointer": "structure.vp_comp30.val"
-   },
-   "invalidation": {
-    "value": 64100,
-    "display": "64,100",
-    "pointer": "structure.vp_week.poc"
-   },
-   "grade": "B"
-  }
- ],
- "visuals": [
-  {
-   "kind": "structure-levels",
-   "source": [
-    "structure.spot_usd",
-    "structure.vp_week.poc"
-   ],
-   "caption": "30-day price with key levels"
-  },
-  {
-   "kind": "perps-panel",
-   "source": [
-    "perps.oi_btc",
-    "perps.funding_8h_pct"
-   ],
-   "caption": "OI and funding"
-  }
- ]
 }

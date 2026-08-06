@@ -75,6 +75,11 @@ class Read:
     story: list = field(default_factory=list)   # list[Block]
     levels: list = field(default_factory=list)  # list[Level]
     visuals: list = field(default_factory=list)  # list[VisualSpec]
+    # Optional one-sentence tension opener (CDO decision 2026-08-06,
+    # Vincent's go): the day's conflict staged from two state facts,
+    # rendered above the Decision Box. A Block like any other — its
+    # numbers gate and lint identically. None on pre-existing reads.
+    hook: "Block | None" = None
 
 
 def _atom(d: dict) -> Atom:
@@ -111,6 +116,7 @@ def read_from_dict(d: dict) -> Read:
         levels=[_level(l) for l in d.get("levels", [])],
         visuals=[VisualSpec(kind=v["kind"], source=list(v.get("source", [])),
                             caption=v.get("caption", "")) for v in d.get("visuals", [])],
+        hook=_block(d["hook"]) if d.get("hook") else None,
     )
 
 
@@ -157,6 +163,8 @@ def read_to_dict(read: Read) -> dict:
         for key in ("first_target", "invalidation", "grade"):
             if lv.get(key) is None:
                 lv.pop(key, None)
+    if d.get("hook") is None:
+        d.pop("hook", None)
     return d
 
 
