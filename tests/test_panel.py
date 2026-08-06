@@ -207,3 +207,65 @@ def test_chart_review_rides_the_panel_when_png_exists(tmp_path, capsys):
                reviewers_fn=fake_reviewers,
                chart_review_fn=lambda png: calls.append(png) or "x")
     assert calls == []
+
+
+# --- Vision fallback across vendors (2026-08-06) ---------------------------
+def test_chart_review_falls_back_to_another_vendor_when_anthropic_is_dead(tmp_path):
+    """An exhausted Anthropic balance used to take the whole visual half of
+    the audit down, with two other vendor keys sitting right there."""
+    from analysis.panel import chart_review
+    png = tmp_path / "plan.png"
+    png.write_bytes(b"\x89PNG\r\n\x1a\n fake")
+
+    class _Dead:
+        class messages:
+            @staticmethod
+            def create(**kw):
+                raise RuntimeError("credit balance is too low")
+
+    seen = {}
+
+    def poster(url, body, headers=None):
+        seen["url"] = url
+        seen["model"] = body["model"]
+        assert body["messages"][0]["content"][0]["image_url"]["url"].startswith(
+            "data:image/png;base64,")
+        return {"choices": [{"message": {"content": "lisible 4/5"}}]}
+
+    out = chart_review(png, client=_Dead(), env={"GEMINI_API_KEY": "k"},
+                       poster=poster)
+    assert "lisible 4/5" in out
+    assert "gemini:" in out
+    assert "generativelanguage" in seen["url"]
+    # the operator must learn WHY the primary died, and that it is billing
+    assert "anthropic vision unavailable" in out and "credits" in out
+
+
+def test_chart_review_reports_billing_when_every_vendor_is_out(tmp_path):
+    from analysis.panel import chart_review
+    png = tmp_path / "plan.png"
+    png.write_bytes(b"\x89PNG\r\n\x1a\n fake")
+
+    class _Dead:
+        class messages:
+            @staticmethod
+            def create(**kw):
+                raise RuntimeError("insufficient quota")
+
+    def poster(url, body, headers=None):
+        raise RuntimeError("insufficient quota")
+
+    out = chart_review(png, client=_Dead(), env={"XAI_API_KEY": "k"},
+                       poster=poster)
+    assert out.startswith("(chart review failed")
+    assert "recharge the console" in out
+
+
+def test_chart_review_skips_anthropic_without_a_key(tmp_path):
+    from analysis.panel import chart_review
+    png = tmp_path / "plan.png"
+    png.write_bytes(b"\x89PNG\r\n\x1a\n fake")
+    out = chart_review(png, env={"GEMINI_API_KEY": "k"},
+                       poster=lambda u, b, headers=None: {
+                           "choices": [{"message": {"content": "ok 5/5"}}]})
+    assert "ok 5/5" in out and "unavailable" not in out

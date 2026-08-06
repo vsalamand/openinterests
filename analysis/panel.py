@@ -143,17 +143,62 @@ CHART_PROMPT = (
 )
 
 
-def chart_review(png_path: Path, *, client=None,
-                 models: tuple = ANTHROPIC_MODELS) -> str:
-    """Vision review of the day's plan-chart PNG. Never raises."""
+def _billing_hint(err) -> str:
+    """Name the failure class the operator must ACT on: an exhausted
+    balance is not a transient, and no retry or model swap fixes it."""
+    s = f"{type(err).__name__}: {err}".lower()
+    if any(w in s for w in ("credit", "billing", "quota", "insufficient",
+                            "payment", "429")):
+        return " (looks like exhausted credits/quota — recharge the console)"
+    return ""
+
+
+def _vision_compat_call(png_bytes: bytes, prompt: str, *, url: str, key: str,
+                        model: str, poster=post_json) -> str:
+    """Vision review through an OpenAI-compatible endpoint (Gemini, xAI).
+
+    The chart review used to be Anthropic-only: an exhausted Anthropic
+    balance took the visual half of the audit down with it, even though
+    two other vendor keys were sitting right there (2026-08-06).
+    """
     import base64
+    b64 = base64.standard_b64encode(png_bytes).decode()
+    body = {
+        "model": model,
+        "messages": [{"role": "user", "content": [
+            {"type": "image_url",
+             "image_url": {"url": f"data:image/png;base64,{b64}"}},
+            {"type": "text", "text": prompt}]}],
+        "max_completion_tokens": 2000,
+    }
+    data = poster(url, body, headers={"Authorization": f"Bearer {key}"})
+    choices = data.get("choices") or []
+    text = ((choices[0].get("message") or {}).get("content") or "").strip() if choices else ""
+    if not text:
+        raise HttpError(f"empty completion from {model}")
+    return text
+
+
+def chart_review(png_path: Path, *, client=None,
+                 models: tuple = ANTHROPIC_MODELS,
+                 env: "dict | None" = None, poster=post_json) -> str:
+    """Vision review of the day's plan-chart PNG. Never raises.
+
+    Anthropic first (Fable, then Sonnet), then the other vendor keys —
+    a model fallback inside ONE provider does not survive that provider
+    running out of credit.
+    """
+    import base64
+    import os
+    env = env if env is not None else dict(os.environ)
     try:
-        if client is None:
+        png_bytes = Path(png_path).read_bytes()
+        b64 = base64.standard_b64encode(png_bytes).decode()
+        last = None
+        if client is None and env.get("ANTHROPIC_API_KEY"):
             import anthropic
             client = anthropic.Anthropic()
-        b64 = base64.standard_b64encode(Path(png_path).read_bytes()).decode()
-        last = None
-        for model in models:
+        for model in (models if client is not None else ()):
             try:
                 resp = client.messages.create(
                     model=model, max_tokens=2000,
@@ -169,9 +214,29 @@ def chart_review(png_path: Path, *, client=None,
                     return f"[{model}]\n{text}"
             except Exception as e:  # noqa: BLE001 — try the fallback model
                 last = e
-        return f"(chart review failed: {type(last).__name__}: {str(last)[:200]})"
+        # Cross-vendor fallback: the other panel keys are vision-capable.
+        for label, url, key_env, model_env, default in (
+                ("gemini", "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+                 "GEMINI_API_KEY", "OI_GEMINI_MODEL", GEMINI_MODEL),
+                ("grok", "https://api.x.ai/v1/chat/completions",
+                 "XAI_API_KEY", "OI_XAI_MODEL", XAI_MODEL)):
+            if not env.get(key_env):
+                continue
+            model = env.get(model_env, default)
+            try:
+                text = _vision_compat_call(
+                    png_bytes, CHART_PROMPT, url=url, key=env[key_env],
+                    model=model, poster=poster)
+                note = (f"\n(anthropic vision unavailable: "
+                        f"{type(last).__name__}{_billing_hint(last)})" if last else "")
+                return f"[{label}:{model}]\n{text}{note}"
+            except Exception as e:  # noqa: BLE001 — try the next vendor
+                last = e
+        return (f"(chart review failed: {type(last).__name__}: "
+                f"{str(last)[:200]}{_billing_hint(last)})")
     except Exception as e:  # noqa: BLE001 — a chart review never kills the panel
-        return f"(chart review failed: {type(e).__name__}: {str(e)[:200]})"
+        return (f"(chart review failed: {type(e).__name__}: "
+                f"{str(e)[:200]}{_billing_hint(e)})")
 
 
 def _anthropic_call(prompt: str, brief: str, *, client=None,

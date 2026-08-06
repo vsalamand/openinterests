@@ -320,6 +320,15 @@ def _live_card_lines(states: dict, spot: "float | None",
     return out
 
 
+def _is_billing_error(err) -> bool:
+    """An exhausted balance is not a transient: no retry and no model swap
+    fixes it, and the operator must be told what to DO (reader question
+    2026-08-06: "que se passe-t-il quand je suis à court de crédit ?")."""
+    s = f"{type(err).__name__}: {err}".lower()
+    return any(w in s for w in ("credit", "billing", "quota", "insufficient",
+                                "payment required", "402"))
+
+
 def _cards_note(cards_path, timeframe: "str | None" = None,
                 spot: "float | None" = None,
                 asset: "str | None" = None,
@@ -912,11 +921,15 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
         """One generation attempt, resilient to transient API failures
         (529 Overloaded, 5xx): up to 3 tries with 30/60s backoff. An
         uncaught API error used to crash the whole run with no Telegram
-        notice at all (observed 2026-07-30 08:49Z).
+        notice at all (observed 2026-07-30 08:49Z). An exhausted balance
+        is NOT transient: it breaks out immediately (no 90s of pointless
+        waiting) and the notice names the fix.
         """
         g0 = len(tracked.usages)
         last_err = None
         for delay in (30, 60, None):
+            if last_err is not None and _is_billing_error(last_err):
+                break
             try:
                 res = generate_read(
                     state, state_path, client=tracked, system_blocks=system_blocks,
@@ -947,6 +960,10 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
         else:
             note = (f"⚠️ OpenInterests {asset} — no brief today: the generation API kept "
                     f"failing ({type(e).__name__}). Will retry at the next run.")
+        if _is_billing_error(e):
+            note += (" API credits look exhausted — recharge the Anthropic "
+                     "console; the deterministic layer (check-ins, card "
+                     "resolution, journals) keeps running meanwhile.")
         try:
             telegram_send(token, chat_id, note)
         except Exception:  # noqa: BLE001
