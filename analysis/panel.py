@@ -91,8 +91,15 @@ HYBRID = (
     "données (unités cohérentes avec l'actif, géométrie des triggers, R:R, "
     "niveaux du plan présents dans la table), qualité de lecture du marché, "
     "utilité de décision (event risk, zone d'attente, invalidations). "
-    "(2) LE COPYWRITING — note /5 : clarté, rythme, engagement, ce qui donne "
-    "envie de le lire chaque jour vs ce qui ennuie. Puis la partie la plus "
+    "(2) LE COPYWRITING — note /5 : le test premier est la LISIBILITÉ pour "
+    "un lecteur intelligent non professionnel — un ami malin qui ne trade "
+    "pas doit comprendre chaque phrase en une seule lecture (2026-08-06 : "
+    "« le brief doit être facile à lire au quotidien ; s'il se travaille, "
+    "on fait fausse route »). Ensuite : clarté, rythme, engagement, ce qui "
+    "donne envie de le lire chaque jour vs ce qui ennuie. Toute phrase qui "
+    "exige un dictionnaire de trading coûte des points, SAUF le vocabulaire "
+    "porteur du plan (trigger, invalidation, R:R, candle close, value area, "
+    "wall). Puis la partie la plus "
     "importante : QUE FAUDRAIT-IL POUR LE RENDRE 10x MEILLEUR ET PLUS "
     "ENGAGEANT ? Sois ambitieux et concret — format, contenu, angle, ce que "
     "les meilleures newsletters de trading font et que celle-ci ne fait pas. "
@@ -110,9 +117,12 @@ PERSONAS = [
     ("trader payant", HYBRID),
     ("éditeur produit", (
         "Tu es un copywriter de newsletters financières à succès. Ce brief "
-        "est lu sur mobile en moins de 2 minutes par un trader swing. Juge "
-        "le copywriting : clarté, rythme, hiérarchie, engagement — qu'est-ce "
-        "qui donnerait envie de le lire chaque matin et de le recommander ? "
+        "est lu sur mobile en moins de 2 minutes, chaque jour — le test : "
+        "un lecteur intelligent qui ne trade pas professionnellement doit "
+        "comprendre chaque phrase en une lecture, sans dictionnaire. Juge "
+        "le copywriting : lisibilité d'abord, puis clarté, rythme, "
+        "hiérarchie, engagement — qu'est-ce qui donnerait envie de le lire "
+        "chaque matin et de le recommander ? "
         "Note /5 + ce qu'il faudrait pour le rendre 10x plus engageant. "
         "300 mots max, en français.")),
 ]
