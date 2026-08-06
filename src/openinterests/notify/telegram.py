@@ -45,6 +45,12 @@ def _split_chunks(text: str, limit: int = _MAX) -> list:
     """
     if len(text) <= limit:
         return [text]
+    # Prefer the appendix boundary (reader 2026-08-06): when a brief must be
+    # split, message 1 should be the complete DECISION and message 2 the
+    # collapsed detail — not an arbitrary cut in the middle of the plan.
+    head, sep, tail = text.partition("<blockquote expandable>")
+    if sep and len(head.rstrip()) <= limit and len(sep + tail) <= limit:
+        return _balance_tags([head.rstrip(), sep + tail])
     chunks: list = []
     cur = ""
     for para in text.split("\n\n"):

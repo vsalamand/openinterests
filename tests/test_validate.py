@@ -246,3 +246,25 @@ def test_integrity_rejects_btc_units_in_non_btc_brief():
     # The same sentence in a BTC brief is fine.
     v_btc = validate_integrity(read_from_dict(GOOD), STATE)
     assert not any("BTC units" in x for x in v_btc)
+
+
+def test_generation_artefacts_are_rejected_before_publication():
+    """2026-08-06: a published brief carried '…between the two walls.query.fo
+    removeme'. Every gate check asked 'is this number real?'; none asked
+    'is this text?'."""
+    from openinterests.validate import validate_artefacts
+    from openinterests.read import read_from_dict
+    import json as _json
+    base = _json.loads(_json.dumps(GOOD))
+    base["verdict"]["prose"] = ("The session is coiled between the two "
+                                "walls.query.fo removeme")
+    v = validate_artefacts(read_from_dict(base))
+    assert v and "artefact" in v[0]
+    assert "removeme" in " ".join(v) or "query.fo" in " ".join(v)
+
+
+def test_clean_prose_passes_the_artefact_check():
+    from openinterests.validate import validate_artefacts
+    from openinterests.read import read_from_dict
+    import json as _json
+    assert validate_artefacts(read_from_dict(_json.loads(_json.dumps(GOOD)))) == []
