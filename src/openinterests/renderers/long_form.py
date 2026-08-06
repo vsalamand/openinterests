@@ -230,10 +230,12 @@ def _level_line(lv: Level, friction: float = 0.0,
             # a 2.1 geometric intraday ratio is 1.9 after the 0.2R the
             # brief's own text assumes — flag it, never dress it.
             if net < 2.0:
-                rr += (" — **observation only: R:R below the 2:1 minimum "
-                       "net of friction**  \n"
-                       "No entry under current risk parameters — levels "
-                       "kept for observation until the structure improves.")
+                # One flag, once. The second sentence ("No entry under
+                # current risk parameters — levels kept for observation
+                # until the structure improves") said nothing the flag did
+                # not, and "observation only" then appeared seven times in
+                # one brief (prose audit 2026-08-06).
+                rr += " — **observation only: net R:R under the 2:1 minimum**"
             else:
                 # Entry cap: the close price at which the NET ratio falls
                 # back to exactly 2:1 — solve |target - E| =
