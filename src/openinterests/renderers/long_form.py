@@ -336,7 +336,6 @@ def _decision_box(read: Read, state, profile: str) -> list:
         trig = float(lv.trigger.value)
         risk = abs(float(lv.invalidation.value) - trig)
         ratio = (abs(float(lv.first_target.value) - trig) / risk) if risk else None
-        eff = effective_grade(lv, friction)
         if ratio is None:
             rows.append(f"{arrow} candle close {cmp_} {trig_d}")
             rows.append(f"   {side} · plan below")
@@ -352,8 +351,12 @@ def _decision_box(read: Read, state, profile: str) -> list:
             rows.append(f"   {side} \u00b7 target "
                         f"{_disp(float(lv.first_target.value), scale)} \u00b7 stop "
                         f"{_disp(float(lv.invalidation.value), scale)}")
-            rows.append(f"   net ({net:.1f})"
-                        + (f" \u00b7 Setup {eff}" if eff else ""))
+            # The A/B/C grade is a TRADING-layer rating (it feeds card
+            # confidence and hypothesis H-G) — it left the brief with the
+            # product split (2026-08-06). The net-of-friction ratio and the
+            # observation-only flag STAY: those are brief-layer honesty,
+            # they stop a dressed-up ratio from being published.
+            rows.append(f"   net ({net:.1f})")
     candle = ("Daily candle close, 00:00 UTC"
               if profile == "swing" else "4-hour candle close, UTC")
     rows.append(f"Rule    {candle}")

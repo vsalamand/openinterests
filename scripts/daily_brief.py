@@ -95,6 +95,33 @@ _DATED_CLAUSE = re.compile(
     r"(?:today|tomorrow|tonight|this week)[’']s?\b[^,.]*", re.IGNORECASE)
 
 
+def _brief_track_record(cards_path, card_tf, asset, env) -> "str | None":
+    """The cards scorecard rides the BRIEF only while there is no trading-
+    agent bot: cards are the other product, judged on a different rule
+    (touch vs candle close). With the agent bot live, the brief keeps its
+    OWN scorecard — the `Previous call` line — and nothing else."""
+    if env.get("OI_TG_TOKEN_AGENT"):
+        return None
+    return _cards_note(cards_path, timeframe=card_tf, asset=asset).strip() or None
+
+
+def _agent_creds(env: dict, asset: str) -> tuple:
+    """(token, chat_id) for the TRADING-AGENT bot — the second product.
+
+    Two layers, two products (Vincent, 2026-08-06): the BRIEF bot carries
+    the brief and its own scorecard (`Previous call`, judged on the candle
+    close); the AGENT bot carries everything about cards — live positions,
+    fills, post-mortems, the cards track record (judged on the touch).
+    Mixing them put "Action: flat" next to "LONG — filled" in one screen.
+    Absent token -> the asset's brief bot, exactly as before."""
+    token = env.get("OI_TG_TOKEN_AGENT")
+    if not token:
+        return _asset_creds(env, asset)
+    # A private chat_id is the USER's id: the same across every bot they
+    # talk to, so the default chat works unless overridden.
+    return token, (env.get("OI_TG_CHAT_AGENT") or env["TELEGRAM_CHAT_ID"])
+
+
 def _asset_creds(env: dict, asset: str) -> tuple:
     """(token, chat_id) for one asset's Telegram bot. Per-asset bots (reader
     UX 2026-08-01: several assets in one chat is too much) come from
@@ -493,7 +520,7 @@ def _notify_card_events(events, cards_path, env, telegram_send,
                 lines.append(after)
             by_asset.setdefault(asset, []).append("\n".join(lines))
         for asset, blocks in by_asset.items():
-            token, chat = _asset_creds(env, asset)
+            token, chat = _agent_creds(env, asset)
             try:
                 telegram_send(token, chat, "\n\n".join(blocks))
             except Exception as e:  # noqa: BLE001
@@ -845,9 +872,34 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
 
     # Each product cites its own cohort's record only.
     card_tf = "swing" if gen_profile == "swing" else "intraday"
-    map_note += _cards_note(cards_path, timeframe=card_tf, asset=asset,
-                            spot=(state.get("structure") or {}).get("spot_usd"),
-                            include_live=True, include_record=False)
+    # Product split (2026-08-06): the cards block leaves the brief message.
+    # It ships to the AGENT bot instead — one message, one product. When no
+    # agent bot is configured it rides the brief exactly as before.
+    agent_token, agent_chat = _agent_creds(env, asset)
+    if not env.get("OI_TG_TOKEN_AGENT"):
+        map_note += _cards_note(cards_path, timeframe=card_tf, asset=asset,
+                                spot=(state.get("structure") or {}).get("spot_usd"),
+                                include_live=True, include_record=False)
+
+    def _send_agent_note():
+        """The trading-agent product's own message: positions and record.
+
+        Read at CALL time, not before: today's cards are emitted after the
+        brief is generated, so a note built earlier described yesterday's
+        book and never showed the plan the reader had just been sent.
+        """
+        if not env.get("OI_TG_TOKEN_AGENT"):
+            return
+        note = _cards_note(cards_path, timeframe=card_tf, asset=asset,
+                           spot=(state.get("structure") or {}).get("spot_usd"),
+                           include_live=True)
+        if not note.strip():
+            return
+        try:
+            telegram_send(agent_token, agent_chat,
+                          f"<b>Trading agent · {asset}</b>\n" + note.strip())
+        except Exception as e:  # noqa: BLE001 — never blocks the brief
+            print(f"agent note send failed ({type(e).__name__})")
 
     # Non-swing weekday: deterministic $0 check-in — one line if the standing
     # swing bias holds; falls through to a fresh full brief when there is no
@@ -857,9 +909,15 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
         if note is not None:
             # The cards line is the continuity proof — it rides EVERY
             # artefact, checks included (panel 2026-07-31).
-            note += _cards_note(cards_path, timeframe="swing", asset=asset,
-                                spot=(state.get("structure") or {}).get("spot_usd"),
-                                include_live=True)
+            # Check-ins are the BRIEF product too: the cards block rides
+            # the agent bot when one is configured (product split
+            # 2026-08-06), and the check-in stays a single clean line.
+            if env.get("OI_TG_TOKEN_AGENT"):
+                _send_agent_note()
+            else:
+                note += _cards_note(cards_path, timeframe="swing", asset=asset,
+                                    spot=(state.get("structure") or {}).get("spot_usd"),
+                                    include_live=True)
             sent_ok = False
             try:
                 telegram_send(token, chat_id, note)
@@ -889,7 +947,7 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
             print(f"read cache unreadable ({type(e).__name__}); regenerating")
         if cached_read is not None:
             brief_md = render_long_form(cached_read, state,
-                                        track_record=_cards_note(cards_path, timeframe=card_tf, asset=asset).strip() or None)
+                                        track_record=_brief_track_record(cards_path, card_tf, asset, env))
             briefs_dir.mkdir(parents=True, exist_ok=True)
             out_path.write_text(brief_md, encoding="utf-8")
             sent_ok = False
@@ -902,6 +960,7 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
                                  filled=_filled_cards(cards_path, asset, card_tf))
                 telegram_send(token, chat_id, brief_to_telegram(brief_md) + map_note)
                 sent_ok = True
+                _send_agent_note()
             except Exception as e:  # noqa: BLE001
                 print(f"telegram send failed ({type(e).__name__}); brief saved")
             append_metrics({
@@ -1008,7 +1067,7 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
 
     # 3. Render + persist the brief (.md plus read/state siblings for the $0 dev loop).
     brief_md = render_long_form(read, state,
-                                track_record=_cards_note(cards_path, timeframe=card_tf, asset=asset).strip() or None)
+                                track_record=_brief_track_record(cards_path, card_tf, asset, env))
     briefs_dir.mkdir(parents=True, exist_ok=True)
     out_path.write_text(brief_md, encoding="utf-8")
     out_path.with_suffix(".read.json").write_text(
@@ -1066,6 +1125,7 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
                          filled=_filled_cards(cards_path, asset, card_tf))
         telegram_send(token, chat_id, brief_to_telegram(brief_md) + map_note)
         sent_ok = True
+        _send_agent_note()
     except Exception as e:  # noqa: BLE001
         print(f"telegram send failed ({type(e).__name__}); brief saved, metrics logged")
 
