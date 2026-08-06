@@ -62,6 +62,22 @@ runs unattended on an EU VPS; this repo is the whole system.
   13:00 UTC → SSH → deploy/run-intraday.sh; marker deploy/.intraday for
   manual runs). Tactical exemplar = the auction gold for v1; the intraday
   cohort answers the selection-layer question in weeks, not months.
+- **TWO PRODUCTS, TWO CHANNELS** (2026-08-06, Vincent: "ce sont 2 produits
+  différents"): the two-layers grid applied to DELIVERY. The BRIEF bots
+  (one per asset) carry the brief and its own scorecard — the `Previous
+  call` line, judged on the candle close, the brief's own rule. The
+  TRADING-AGENT bot (one, both assets — the portfolio view answers
+  "another correlated position?") carries every card artefact: live
+  positions, cards track record, resolution post-mortems. Wiring:
+  OI_TG_TOKEN_AGENT / OI_TG_CHAT_AGENT (envsync secret TG_TRADING_AGENT;
+  a private chat_id is the user's own id, so TELEGRAM_CHAT_ID serves).
+  Absent the token, everything renders as before. The A/B/C grade left
+  the brief with the split (a setup rating is trading-layer; it still
+  rides the cards and H-G); net-of-friction R:R and the observation-only
+  flag STAY — brief-layer honesty. Chart delivery: chart FIRST, then the
+  text (the image is the entry point). Next: a brief chart carrying
+  deterministic STRUCTURE (weekly value area, AVWAP — 2-3 elements max)
+  vs an agent chart carrying card geometry.
 - **One asset per Telegram chat** (2026-08-01, Vincent): per-asset bots via
   OI_TG_TOKEN_<ASSET> / OI_TG_CHAT_<ASSET> in the VPS .env (BotFather-made;
   absent -> default bot, fully backward-compatible). Weekly report stays on
