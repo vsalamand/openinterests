@@ -1,4 +1,18 @@
-# Idle. Write a read-only diagnostic command here and push to run it on the
-# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
-# that fired it — never left armed.
-echo "probe idle"
+cd ~/openinterests
+set -a; . ./.env; set +a
+# The panel gained the agent lens after the VPS last reset: pull just that file.
+git fetch --quiet origin main && git checkout --quiet origin/main -- analysis/panel.py
+# The message AS RECEIVED today (transcribed from the reader's screenshot;
+# persistence shipped after it was sent).
+cat > briefs/2026-08-06-agent.md <<'MSG'
+<b>Trading agent</b>
+
+<b>BTC</b>
+Track record (last cards): no fill · invalidated -1.00R · no fill. Overall 1W/3L, avg -0.51R. 2 live.
+Live cards (they fill on touch; the brief's own plans wait for the candle close):
+• LONG 64,800 [day] — waiting (+0.6% to entry) · target 65,200 · stop 64,600 · exp 08-07 01:00Z
+• SHORT 63,200 [day] — waiting (-1.8% to entry) · target 62,800 · stop 63,700 · exp 08-07 01:00Z
+• SHORT 62,500 [swing] — waiting (-2.9% to entry) · target 57,759 · stop 62,800 · exp 08-10 03:28Z
+• LONG 64,900 [swing] — filled · target 66,924 · stop 64,000 · exp 08-11 03:31Z
+MSG
+PYTHONPATH=src ./.venv/bin/python analysis/panel.py --products agent --assets BTC 2>&1
