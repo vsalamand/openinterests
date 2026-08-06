@@ -84,6 +84,11 @@ products or budget still needs Vincent's go before it starts.
 - **EMA-distance selection feature**: recomputable retroactively from
   candle history — deliberately not captured; build it the day a round
   pre-registers it.
+- **MVRV Z-score axis** (candidate, 2026-08-05, from a Market Owl ETH
+  post Vincent shared): on-chain valuation — orthogonal to every axis we
+  capture (flow/structure/derivatives). Under the scope freeze (no new
+  data axes before the verdict); needs a free reliable source + history
+  check, and pre-registration for a future round like any new axis.
 - **Journal publication decision** (private during calibration; hashes
   prove anteriority retroactively).
 - **Scope-freeze exits** (explicitly refused for now, revisit at the
