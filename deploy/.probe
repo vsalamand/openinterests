@@ -18,3 +18,4 @@ MSG
 PYTHONPATH=src ./.venv/bin/python analysis/panel.py --products agent --assets BTC 2>&1
 
 # re-fire Thu Aug  6 17:58:26 UTC 2026 (previous run was cancelled after 15min queued)
+# retry 180121
