@@ -1,14 +1,8 @@
 cd ~/openinterests
-echo "=== 13:00 run: sends and agent wiring ==="
-grep -a "2026-08-06" data/cron.log | tail -60 | grep -aiE "plan chart sent|agent|telegram|sent=|cards: emitted|=== 2026-08-06 1" | tail -25
-echo "=== tactical brief head (as sent) ==="
-sed -n '1,24p' briefs/2026-08-06-BTC-tactical.md
-echo "=== message length check ==="
-PYTHONPATH=src python3 - <<'PY'
-from pathlib import Path
-from openinterests.notify.format import brief_to_telegram
-p = Path("briefs/2026-08-06-BTC-tactical.md")
-if p.exists():
-    body = brief_to_telegram(p.read_text(encoding="utf-8"))
-    print("telegram body chars:", len(body), "| chunks at 4096:", -(-len(body)//4096))
-PY
+echo "=== 13:00 block, unfiltered ==="
+tail -120 data/cron.log | grep -aiE "chart sent|agent|=== 20|cards: emitted|shadow:" | tail -20
+echo "=== agent chart file ==="
+ls -la briefs/2026-08-06-BTC-tactical*.png 2>/dev/null
+echo "=== artefact in the read? ==="
+grep -ao "removeme[^\"]\{0,30\}" briefs/2026-08-06-BTC-tactical.read.json | head -3
+grep -ao "removeme[^\"]\{0,30\}" briefs/2026-08-06-BTC-tactical.state.json | head -3
