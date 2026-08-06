@@ -1,8 +1,4 @@
-cd ~/openinterests
-echo "=== 13:00 block, unfiltered ==="
-tail -120 data/cron.log | grep -aiE "chart sent|agent|=== 20|cards: emitted|shadow:" | tail -20
-echo "=== agent chart file ==="
-ls -la briefs/2026-08-06-BTC-tactical*.png 2>/dev/null
-echo "=== artefact in the read? ==="
-grep -ao "removeme[^\"]\{0,30\}" briefs/2026-08-06-BTC-tactical.read.json | head -3
-grep -ao "removeme[^\"]\{0,30\}" briefs/2026-08-06-BTC-tactical.state.json | head -3
+# Idle. Write a read-only diagnostic command here and push to run it on the
+# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
+# that fired it — never left armed.
+echo "probe idle"

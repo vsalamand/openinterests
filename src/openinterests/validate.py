@@ -46,6 +46,29 @@ def _iter_blocks(read: Read):
         yield f"level[{i}]", l.prose_chain, _level_atoms(l)
 
 
+#: Generation artefacts that must never reach a reader. On 2026-08-06 a
+#: published Day Trade brief carried "…between the two walls.query.fo
+#: removeme" — model junk that passed the gate AND the lint, because every
+#: check asked "is this number real?" and none asked "is this text?".
+_ARTEFACT = re.compile(
+    r"(?:\bremoveme\b|\bTODO\b|\bFIXME\b|\blorem ipsum\b"
+    r"|\bplaceholder\b|<\|[^>]*\|>|\{\{.*?\}\}"
+    r"|https?://|\w+\.(?:com|net|org|io|fo)\b"
+    r"|[a-z]{2,}\.[a-z]{2,}\s+\w+\b(?<!\bvs\b))", re.IGNORECASE)
+
+
+def validate_artefacts(read: Read) -> list:
+    """Reject machine junk in reader-facing prose — a separate question from
+    'does every number trace', which is what every other check asks."""
+    v = []
+    for label, prose, _ in _iter_blocks(read):
+        for m in _ARTEFACT.finditer(prose or ""):
+            frag = (prose[max(0, m.start() - 30):m.end() + 20]).replace("\n", " ")
+            v.append(f"[artefact] {label}: «{m.group(0)}» — generation junk "
+                     f"in reader prose …{frag}…")
+    return v
+
+
 def validate_structure(read: Read, profile: str = "full") -> list:
     v = []
     if len(read.story) < 2:
@@ -170,4 +193,5 @@ def validate_read(read: Read, state: dict, profile: str = "full") -> list:
         + validate_provenance(read, state)
         + validate_reconciliation(read)
         + validate_integrity(read, state)
+        + validate_artefacts(read)
     )

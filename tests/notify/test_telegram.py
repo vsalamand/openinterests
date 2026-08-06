@@ -85,3 +85,16 @@ def test_chunks_balance_tags_across_split():
 def test_strip_html_removes_italics_too():
     from openinterests.notify.telegram import _strip_html
     assert _strip_html("<b>x</b> <i>y</i>") == "x y"
+
+
+def test_long_brief_splits_at_the_appendix_not_mid_sentence():
+    """Reader 2026-08-06: a brief over the cap used to be cut at an
+    arbitrary paragraph, so message 1 ended mid-plan. When an expandable
+    appendix exists, the decision travels whole in message 1."""
+    from openinterests.notify.telegram import _split_chunks
+    body = ("A" * 3500 + "\n\nAction: flat.\n\n"
+            "<blockquote expandable>detail " + "B" * 900 + "</blockquote>")
+    chunks = _split_chunks(body)
+    assert len(chunks) == 2
+    assert chunks[0].endswith("Action: flat.")
+    assert chunks[1].startswith("<blockquote expandable>")
