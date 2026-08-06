@@ -523,7 +523,7 @@ def test_live_card_status_lines_ride_the_telegram_note(tmp_path):
     journal.emit_event(a, "2026-08-02T13:00Z", jp)
     note = db._cards_note(jp, timeframe="swing", spot=63500.0, asset="BTC",
                           include_live=True)
-    assert "Live cards:" in note
+    assert "Live cards (they fill on touch" in note
     assert "LONG 64,000" in note
     assert "waiting (+0.8% to entry)" in note
     assert "target 65,900" in note and "stop 63,400" in note

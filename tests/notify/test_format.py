@@ -83,4 +83,4 @@ def test_fenced_ladder_becomes_pre_block():
     # later <pre> inside the appendix blockquote.
     pres = [p.split("</pre>", 1)[0] for p in out.split("<pre>")[1:]]
     assert any("Resistance" in p and "Support" in p for p in pres)
-    assert any("Action  Flat between" in p for p in pres)
+    assert any("Action  Flat " in p for p in pres)

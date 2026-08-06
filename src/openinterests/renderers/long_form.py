@@ -41,6 +41,14 @@ def _px(v: float) -> str:
     return f"{v:,.1f}" if v % 1 else f"{v:,.0f}"
 
 
+def _disp(v: float, scale: float) -> str:
+    """Display rounding at the asset's scale for DENSE surfaces (ladder,
+    decision box): on a BTC-scale chart "62,228.8" is decimal noise
+    (reader 2026-08-06); the lint's half-unit tolerance covers the
+    rounding. ETH-scale prices keep their half-point grid via _px."""
+    return f"{v:,.0f}" if scale >= 5000 else _px(v)
+
+
 def _resolve_level(state: dict, path: tuple) -> "float | None":
     node = state
     for key in path:
@@ -96,7 +104,7 @@ def render_key_levels(state: dict | None, read: "Read | None" = None,
                 picked[i] = (t_price, label, old_note or note)
                 break
         else:
-            picked.append((t_price, note.split(" ← ")[1], ""))
+            picked.append((t_price, "plan trigger", note))
 
     def side_rows(rows):
         # Nearest N to spot, triggers always kept, displayed top-down.
@@ -114,12 +122,25 @@ def render_key_levels(state: dict | None, read: "Read | None" = None,
     above = side_rows([r for r in picked if r[0] > spot])
     below = side_rows([r for r in picked if r[0] <= spot])
 
-    def fmt(price, label, note):
-        pct = f"({(price - spot) / spot * 100:+.1f}%)"
-        return f"{_px(price):>9}  {label:<27}{pct:>8}{note}"
+    # Mobile-width rows (reader screenshots 2026-08-06: the old padded
+    # columns hit ~46 chars and double-wrapped on a ~38-char phone <pre>,
+    # destroying the alignment monospace was for). Trigger annotation is a
+    # 2-char ▲/▼ prefix now, prices display-round at asset scale, and the
+    # price column width adapts to the widest price actually shown.
+    pw = max((len(_disp(p, spot)) for p, _, _ in above + below), default=6)
 
-    # Aligned columns need monospace: the ladder lives in a fenced block
-    # (rendered as <pre> in Telegram), headers and spot stay outside it.
+    def fmt(price, label, note):
+        mark = ("▲ " if "up trigger" in note
+                else ("▼ " if "down trigger" in note else "  "))
+        pct = f"({(price - spot) / spot * 100:+.1f}%)"
+        # Display-only compaction so the row fits the phone budget at every
+        # asset scale (ETH prices carry a half-point decimal). The prose keeps
+        # the full lexicon names — an abbreviation is not a second framing.
+        label = (label.replace("anchored vwap (swing low)", "vwap from swing low")
+                 .replace("anchored vwap (swing high)", "vwap from swing high")
+                 .replace("30-day ", "30d "))
+        return f"{mark}{_disp(price, spot):>{pw}} {label} {pct}"
+
     lines = [f"**Spot {spot:,.0f}**", "", "### Key levels", "```"]
     if above:
         lines.append("Resistance")
@@ -128,6 +149,8 @@ def render_key_levels(state: dict | None, read: "Read | None" = None,
         lines.append("Support")
         lines.extend(fmt(*r) for r in below)
     lines.append("```")
+    if any(r[2] for r in above + below):
+        lines.append("*▲ ▼ mark the plan's trigger levels*")
     # One plain-English line for the densest concept on the map (reader ask).
     if any(label == "gamma flip" for _, label, _ in above + below):
         lines.append("*gamma flip ≈ where dealer hedging turns from dampening "
@@ -285,41 +308,56 @@ def _decision_box(read: Read, state, profile: str) -> list:
     if not ups or not dns:
         return []
     friction = friction_for(read.meta.cadence)
+    scale = float(ups[0].trigger.value)
     rows = []
     regime = _regime_line(state)
     if regime:
-        rows.append(f"Regime  {regime}")
+        # Two short rows rather than one 52-char row that wrapped on a phone.
+        head, _, zone = regime.partition(" (")
+        rows.append(f"Regime  {head}")
+        if zone:
+            rows.append(f"        {zone.rstrip(')')}")
     up_t, dn_t = ups[0].trigger, dns[0].trigger
-    rows.append(f"Action  Flat between {dn_t.display} and {up_t.display}")
+    rows.append(f"Action  Flat {_disp(float(dn_t.value), scale)}"
+                f"\u2013{_disp(float(up_t.value), scale)}")
+    # MOBILE WIDTH (reader screenshots 2026-08-06): every row must fit a
+    # ~38-char phone <pre>. A branch reads as TWO short lines \u2014 the
+    # condition, then its numbers \u2014 instead of one 70-char line that
+    # wrapped twice and broke prices mid-number.
     for lv in (ups[0], dns[0]):
         arrow = "\u25b2" if lv.direction == "up" else "\u25bc"
         cmp_ = ">" if lv.direction == "up" else "<"
         side = "long" if lv.direction == "up" else "short"
-        head = f"{arrow} Candle close {cmp_} {lv.trigger.display}"
+        trig_d = _disp(float(lv.trigger.value), scale)
         if lv.first_target is None or lv.invalidation is None:
-            rows.append(f"{head} \u2192 {side} plan (see below)")
+            rows.append(f"{arrow} candle close {cmp_} {trig_d}")
+            rows.append(f"   {side} · plan below")
             continue
         trig = float(lv.trigger.value)
         risk = abs(float(lv.invalidation.value) - trig)
         ratio = (abs(float(lv.first_target.value) - trig) / risk) if risk else None
         eff = effective_grade(lv, friction)
         if ratio is None:
-            rows.append(f"{head} \u2192 {side} plan (see below)")
+            rows.append(f"{arrow} candle close {cmp_} {trig_d}")
+            rows.append(f"   {side} · plan below")
             continue
         net = ratio - friction
+        rows.append(f"{arrow} candle close {cmp_} {trig_d}")
         if net < 2.0:
-            rows.append(f"{head} \u2192 observation only \u2014 "
-                        f"R:R ({ratio:.1f}) \u00b7 net ({net:.1f}) under the 2:1 minimum")
+            rows.append(f"   {side} \u00b7 observation only")
+            rows.append(f"   net ({net:.1f}) under the 2:1 minimum")
         else:
-            row = (f"{head} \u2192 {side} toward {lv.first_target.display} "
-                   f"\u00b7 stop {lv.invalidation.display} "
-                   f"\u00b7 R:R ({ratio:.1f}) \u00b7 net ({net:.1f})")
-            if eff:
-                row += f" \u00b7 Setup {eff}"
-            rows.append(row)
-    candle = ("Daily candle close, 00:00 UTC Binance spot"
-              if profile == "swing" else "4-hour candle close, Binance spot, UTC")
-    rows.append(f"Rule    {candle} \u2014 a wick doesn't count")
+            # Plain words, not TP/SL: the box is linted (no out-of-lexicon
+            # acronyms) and plain-first is the reader rule (2026-08-06).
+            rows.append(f"   {side} \u00b7 target "
+                        f"{_disp(float(lv.first_target.value), scale)} \u00b7 stop "
+                        f"{_disp(float(lv.invalidation.value), scale)}")
+            rows.append(f"   net ({net:.1f})"
+                        + (f" \u00b7 Setup {eff}" if eff else ""))
+    candle = ("Daily candle close, 00:00 UTC"
+              if profile == "swing" else "4-hour candle close, UTC")
+    rows.append(f"Rule    {candle}")
+    rows.append("        Binance spot \u2014 wicks ignored")
     return ["```", *rows, "```", ""]
 
 
