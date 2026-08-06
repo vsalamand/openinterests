@@ -1,4 +1,14 @@
-# Idle. Write a read-only diagnostic command here and push to run it on the
-# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
-# that fired it — never left armed.
-echo "probe idle"
+cd ~/openinterests
+echo "=== 13:00 run: sends and agent wiring ==="
+grep -a "2026-08-06" data/cron.log | tail -60 | grep -aiE "plan chart sent|agent|telegram|sent=|cards: emitted|=== 2026-08-06 1" | tail -25
+echo "=== tactical brief head (as sent) ==="
+sed -n '1,24p' briefs/2026-08-06-BTC-tactical.md
+echo "=== message length check ==="
+PYTHONPATH=src python3 - <<'PY'
+from pathlib import Path
+from openinterests.notify.format import brief_to_telegram
+p = Path("briefs/2026-08-06-BTC-tactical.md")
+if p.exists():
+    body = brief_to_telegram(p.read_text(encoding="utf-8"))
+    print("telegram body chars:", len(body), "| chunks at 4096:", -(-len(body)//4096))
+PY
