@@ -398,7 +398,14 @@ fakes, zero network.
   new automations add an effect check to deploy/health_check.py
   (workflows→runners wiring, forced guards, DATA_KEEP/gitignore
   coherence, crontabs, journal effects; run by report.yml + the weekly
-  review); (3) new wiring ships with an end-to-end test, not just units.
+  review); (3) new wiring ships with an end-to-end test, not just units;
+  (4) **a renderer change ships with a RENDER assertion, not only a
+  content one** (2026-08-06: the Decision Box and ladder wrapped twice on
+  mobile for days with a fully green suite — nothing tested WIDTH).
+  Monospace blocks are budgeted at 40 columns
+  (`test_monospace_blocks_fit_a_phone_column_budget`, both BTC and ETH
+  price scales); `scripts/dev/render_preview.py` shows the phone view
+  (+ `--telegram` for the converted body) before shipping.
 - **Weekly review** = Vincent's claude.ai Routine (web-created
   2026-08-03; session crons deprecated — died twice in-memory) → its
   prompt points at docs/WEEKLY-REVIEW.md, the protocol of record:

@@ -66,10 +66,19 @@ or budgets (the two-layers governance rule).
      READING experience end-to-end: Decision Box hierarchy, chart
      legibility, Telegram rendering (blockquote/chunk constraints).
      Instruments: the vision chart-review score, the panel copywriting
-     score, reader screenshots. Standing question: can the reader decide
-     in 10 seconds on mobile? Guard: design serves the DECISION, never
-     engagement — no proof-looking aesthetics that imply authority the
-     data doesn't carry (the Market Owl lesson, 2026-08-05).
+     score, reader screenshots, and the RENDER AUDIT below. Standing
+     question: can the reader decide in 10 seconds on mobile? Guard:
+     design serves the DECISION, never engagement — no proof-looking
+     aesthetics that imply authority the data doesn't carry (the Market
+     Owl lesson, 2026-08-05).
+     **Render audit** (added 2026-08-06 after mobile rows wrapped for
+     days under a fully green suite): run
+     `python3 scripts/dev/render_preview.py --telegram` on the week's
+     latest real read and READ THE OUTPUT — width flags, blockquote
+     conversion, duplicated blocks. The mechanical half is already a
+     test (`test_monospace_blocks_fit_a_phone_column_budget`); this step
+     catches what no assertion states, which is exactly the class of
+     defect that produced it.
    - *CFO*: spend vs the ~50$/month cap (the dashboard's COÛTS line).
    Protocol/product/budget findings → Vincent, as always.
 7. **Report in French**: what was found, what shipped, what waits on

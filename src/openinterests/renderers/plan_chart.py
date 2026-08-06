@@ -52,16 +52,18 @@ def plan_caption(read) -> str:
     ups = [b for b in br if b[0] == "up"]
     dns = [b for b in br if b[0] == "down"]
     parts = []
+    scale = max((b[1] for b in br), default=0.0)  # display rounding scale
     if ups and dns:
-        parts.append(f"No-trade zone {dns[0][1]:,.10g}–{ups[0][1]:,.10g}")
+        parts.append(f"No-trade zone {_fmt_px(dns[0][1], scale)}"
+                     f"–{_fmt_px(ups[0][1], scale)}")
     for d, trig, tgt, inv, grade, rr in ups + dns:
         arrow = "▲" if d == "up" else "▼"
         side = "Long" if d == "up" else "Short"
         cmp_ = ">" if d == "up" else "<"
         head = f"{arrow} {side}" + (f" {grade}" if grade else "")
         tail = f" · R:R {rr:g}" if rr else ""
-        parts.append(f"{head} {cmp_} {trig:,.10g} · TP {tgt:,.10g} · "
-                     f"SL {inv:,.10g}{tail}")
+        parts.append(f"{head} {cmp_} {_fmt_px(trig, scale)} · "
+                     f"TP {_fmt_px(tgt, scale)} · SL {_fmt_px(inv, scale)}{tail}")
     return " · ".join(parts)
 
 

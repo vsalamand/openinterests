@@ -167,8 +167,11 @@ def test_key_levels_ladder_includes_the_read_triggers():
     read = load_read(FIX / "2026-07-16-1228Z-read.json")
     md = render_long_form(read, _fixture_state())
     # fixture triggers match no named level -> rendered as their own rows
-    assert _has_row(md, "65,450", "up trigger", "+2.0")
-    assert _has_row(md, "63,700", "down trigger", "-0.7")
+    # Mobile format 2026-08-06: triggers carry a ▲/▼ prefix, own rows read
+    # "plan trigger"; the old "← up trigger" suffix pushed rows past the
+    # phone <pre> width.
+    assert "▲ 65,450 plan trigger (+2.0%)" in md
+    assert "▼ 63,700 plan trigger (-0.7%)" in md
 
 
 def test_key_levels_trigger_annotated_in_place_when_it_matches_a_level():
@@ -178,8 +181,10 @@ def test_key_levels_trigger_annotated_in_place_when_it_matches_a_level():
     read.levels[0].trigger.value = 65400  # == weekly VAH
     lines = render_key_levels(_fixture_state(), read)
     joined = "\n".join(lines)
-    assert _has_row(joined, "65,400", "weekly value-area high", "+2.0", "← up trigger")
-    assert not _has_row(joined, "65,400", "up trigger")  # no duplicate row
+    assert "▲ 65,400 weekly value-area high (+2.0%)" in joined
+    # annotated in place: no duplicate 65,400 row (the down trigger keeps
+    # its own row — it matches no named level)
+    assert joined.count("65,400") == 1
 
 
 def test_key_levels_ladder_sorted_descending():
@@ -239,7 +244,8 @@ def test_key_levels_gamma_flip_and_walls_when_present():
     assert _has_row(joined, "63,000", "gamma flip")
     assert _has_row(joined, "63,500", "bid wall")
     assert _has_row(joined, "66,000", "ask wall")
-    assert _has_row(joined, "63,800.4", "anchored vwap (swing low)")
+    # display-rounded at BTC scale, label shortened for phone width
+    assert _has_row(joined, "63,800", "vwap from swing low")
 
 
 def test_track_record_line_opens_the_brief():
@@ -299,5 +305,57 @@ def test_trigger_annotated_row_shows_the_exact_trigger_price():
             lv.trigger.value = 63377  # within 0.05% of the 63,400 weekly VAL
     state = _fixture_state()
     joined = "\n".join(render_key_levels(state, read))
-    assert _has_row(joined, "63,377", "weekly value-area low", note="← down trigger")
+    assert "▼ 63,377 weekly value-area low" in joined
     assert "63,400" not in joined
+
+
+# --- Mobile render audit (reader screenshots 2026-08-06) -------------------
+# The Decision Box and the ladder are monospace blocks: Telegram renders them
+# as <pre>, which does NOT reflow — a row wider than the phone viewport wraps
+# mid-number and destroys the alignment the monospace was for. The reader saw
+# a 70-char decision row wrap twice. This is the mechanical guard: every line
+# inside a fenced block must fit a phone column budget.
+PHONE_COLS = 40
+
+
+def _fenced_lines(md):
+    out, inside = [], False
+    for ln in md.splitlines():
+        if ln.startswith("```"):
+            inside = not inside
+            continue
+        if inside:
+            out.append(ln)
+    return out
+
+
+def _too_wide(md):
+    return [(len(l), l) for l in _fenced_lines(md) if len(l) > PHONE_COLS]
+
+
+def test_monospace_blocks_fit_a_phone_column_budget():
+    read = load_read(FIX / "2026-07-16-1228Z-read.json")
+    for profile_state in (_fixture_state(), None):
+        md = render_long_form(read, profile_state)
+        assert not _too_wide(md), _too_wide(md)
+
+
+def test_monospace_budget_holds_for_eth_scale_prices():
+    # ETH keeps half-point precision (longer labels + decimals) — the widest
+    # realistic case. Coherent ETH-scale state, not BTC levels under an ETH spot.
+    from openinterests.read import load_read as _lr
+    read = _lr(FIX / "2026-07-16-1228Z-read.json")
+    read.meta.asset = "ETH"
+    for lv in read.levels:
+        lv.trigger.value = 1872.5 if lv.direction == "down" else 1905.5
+        if lv.first_target:
+            lv.first_target.value = 1955.5 if lv.direction == "up" else 1820.5
+        if lv.invalidation:
+            lv.invalidation.value = 1865.5 if lv.direction == "up" else 1912.5
+    state = {"structure": {"spot_usd": 1880.5,
+                           "vp_week": {"vah": 1905.5, "poc": 1880.0, "val": 1872.5},
+                           "vp_comp30": {"vah": 1955.5, "poc": 1850.5, "val": 1790.5},
+                           "pwh": 1962.5, "pwl": 1780.5},
+             "options": {"flip_display": 1845.5}}
+    md = render_long_form(read, state)
+    assert not _too_wide(md), _too_wide(md)

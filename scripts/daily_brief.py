@@ -310,8 +310,12 @@ def _live_card_lines(states: dict, spot: "float | None",
         else:
             status = "filled"
         exp = (c.get("horizon_expiry") or "")[5:16].replace("T", " ")
-        out.append(f"• {c.get('direction', '?').upper()} {entry:,.10g} [{tf}] "
-                   f"— {status} · target {target:,.10g} · stop {inv:,.10g}"
+        # Display rounding at the asset's scale: "62,228.8" was decimal
+        # noise on a BTC-scale line (reader 2026-08-06).
+        def d(v):
+            return f"{v:,.0f}" if entry >= 5000 else f"{v:,.10g}"
+        out.append(f"• {c.get('direction', '?').upper()} {d(entry)} [{tf}] "
+                   f"— {status} · target {d(target)} · stop {d(inv)}"
                    + (f" · exp {exp}Z" if exp else ""))
     return out
 
@@ -319,7 +323,8 @@ def _live_card_lines(states: dict, spot: "float | None",
 def _cards_note(cards_path, timeframe: "str | None" = None,
                 spot: "float | None" = None,
                 asset: "str | None" = None,
-                include_live: bool = False) -> str:
+                include_live: bool = False,
+                include_record: bool = True) -> str:
     """Track record from the cards journal — what makes the brief credible
     over time (reader panel, 2026-07-30). Deterministic, $0, rides along the
     Telegram message like `Previous call`; never blocks the run.
@@ -343,6 +348,12 @@ def _cards_note(cards_path, timeframe: "str | None" = None,
                           key=lambda s: s["resolved_ts"])
         live = sum(1 for s in states.values() if s["status"] in ("open", "filled"))
         note = ""
+        # A full brief already opens on the scorecard (render_long_form's
+        # track_record): repeating it in the trailing status block read as
+        # duplication on mobile (reader screenshots 2026-08-06).
+        if not include_record:
+            resolved = []
+            live = 0
         if resolved:
             parts = []
             for s in resolved[-3:]:
@@ -369,7 +380,12 @@ def _cards_note(cards_path, timeframe: "str | None" = None,
         if include_live:
             lines = _live_card_lines(all_states, spot, asset)
             if lines:
-                note += "\nLive cards:\n" + "\n".join(lines)
+                # The two semantics coexist on purpose, but nothing said so
+                # AT the point where the reader sees "Action: flat" above
+                # "LONG — filled" (reader 2026-08-06).
+                note += ("\nLive cards (they fill on touch; the brief's own "
+                         "plans wait for the candle close):\n"
+                         + "\n".join(lines))
         return note
     except Exception:  # noqa: BLE001 — the note must never block delivery
         pass
@@ -822,7 +838,7 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
     card_tf = "swing" if gen_profile == "swing" else "intraday"
     map_note += _cards_note(cards_path, timeframe=card_tf, asset=asset,
                             spot=(state.get("structure") or {}).get("spot_usd"),
-                            include_live=True)
+                            include_live=True, include_record=False)
 
     # Non-swing weekday: deterministic $0 check-in — one line if the standing
     # swing bias holds; falls through to a fresh full brief when there is no
