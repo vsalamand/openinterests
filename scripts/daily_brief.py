@@ -548,9 +548,17 @@ def _filled_cards(cards_path, asset: str, timeframe: str) -> list:
 
 
 def _send_plan_chart(state, read, token, chat_id, send_photo, out_path,
-                     filled: "list | None" = None) -> None:
-    """Render the plan as a TradingView-style PNG and attach it under the
-    brief (reader ask 2026-08-02: 'un chart pour afficher le trade').
+                     filled: "list | None" = None,
+                     variant: str = "brief") -> None:
+    """Render the plan as a TradingView-style PNG and send it (reader ask
+    2026-08-02: 'un chart pour afficher le trade').
+
+    One chart per PRODUCT since the split (2026-08-06): the BRIEF variant
+    shows the plan a reader decides on plus the deterministic structure
+    behind it (weekly value area, anchored VWAP) and no positions; the
+    AGENT variant adds the IN lines of filled cards — the book. The PNGs
+    are written side by side so neither overwrites the other.
+
     Best-effort at every step — no browser, no sender, any error: the brief
     already shipped, the chart never blocks."""
     if send_photo is None:
@@ -558,15 +566,19 @@ def _send_plan_chart(state, read, token, chat_id, send_photo, out_path,
     try:
         from openinterests.renderers.plan_chart import (
             plan_chart_html, plan_caption, screenshot_html)
-        html = plan_chart_html(state, read, filled=filled)
+        html = plan_chart_html(state, read, filled=filled, variant=variant)
         if html is None:
             return
-        png = Path(out_path).with_suffix(".png")
+        base = Path(out_path)
+        png = (base.with_suffix(".png") if variant == "brief"
+               else base.with_suffix(".agent.png"))
         if not screenshot_html(html, png):
             print("plan chart skipped (no headless browser on this host)")
             return
-        send_photo(token, chat_id, png, caption=plan_caption(read))
-        print("plan chart sent")
+        caption = (plan_caption(read) if variant == "brief"
+                   else "Open cards on the plan of record.")
+        send_photo(token, chat_id, png, caption=caption)
+        print(f"plan chart sent ({variant})")
     except Exception as e:  # noqa: BLE001
         print(f"plan chart failed ({type(e).__name__}); continuing")
 
@@ -881,7 +893,7 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
                                 spot=(state.get("structure") or {}).get("spot_usd"),
                                 include_live=True, include_record=False)
 
-    def _send_agent_note():
+    def _send_agent_note(read_for_chart=None):
         """The trading-agent product's own message: positions and record.
 
         Read at CALL time, not before: today's cards are emitted after the
@@ -896,6 +908,11 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
         if not note.strip():
             return
         try:
+            live = _filled_cards(cards_path, asset, card_tf)
+            if live and read_for_chart is not None:
+                _send_plan_chart(state, read_for_chart, agent_token, agent_chat,
+                                 send_photo, out_path, filled=live,
+                                 variant="agent")
             telegram_send(agent_token, agent_chat,
                           f"<b>Trading agent · {asset}</b>\n" + note.strip())
         except Exception as e:  # noqa: BLE001 — never blocks the brief
@@ -960,7 +977,7 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
                                  filled=_filled_cards(cards_path, asset, card_tf))
                 telegram_send(token, chat_id, brief_to_telegram(brief_md) + map_note)
                 sent_ok = True
-                _send_agent_note()
+                _send_agent_note(cached_read)
             except Exception as e:  # noqa: BLE001
                 print(f"telegram send failed ({type(e).__name__}); brief saved")
             append_metrics({
@@ -1125,7 +1142,7 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
                          filled=_filled_cards(cards_path, asset, card_tf))
         telegram_send(token, chat_id, brief_to_telegram(brief_md) + map_note)
         sent_ok = True
-        _send_agent_note()
+        _send_agent_note(read)
     except Exception as e:  # noqa: BLE001
         print(f"telegram send failed ({type(e).__name__}); brief saved, metrics logged")
 

@@ -108,3 +108,41 @@ def test_chart_wiring_sends_photo_with_caption(tmp_path, monkeypatch):
     # send_photo=None -> silently skipped.
     db._send_plan_chart(_fixture_state_with_candles(), _fixture_read(),
                         "tok", "42", None, tmp_path / "y.md")
+
+
+# --- Product split: two charts, two products (2026-08-06) -----------------
+def test_brief_variant_carries_structure_and_no_positions():
+    """The brief chart answers 'where are we and why does this level
+    matter' — deterministic structure, no book."""
+    state = _fixture_state_with_candles()
+    state["structure"]["avwap_low_usd"] = 64050.0
+    html = plan_chart_html(state, _fixture_read(),
+                           filled=[{"direction": "long", "entry": 64200}],
+                           variant="brief")
+    assert '"va"' in html                      # weekly value area outline
+    assert "avwap 64,050" in html              # nearest anchored vwap
+    assert "IN long" not in html               # positions are the other product
+
+
+def test_agent_variant_carries_the_book_and_no_structure():
+    state = _fixture_state_with_candles()
+    state["structure"]["avwap_low_usd"] = 64050.0
+    html = plan_chart_html(state, _fixture_read(),
+                           filled=[{"direction": "long", "entry": 64200}],
+                           variant="agent")
+    assert "IN long" in html
+    assert "avwap" not in html
+    assert '"va": null' in html
+
+
+def test_value_area_is_skipped_when_it_duplicates_the_no_trade_zone():
+    """No clutter rule: when the triggers ARE the value-area edges, the
+    band would be drawn twice."""
+    state = _fixture_state_with_candles()
+    read = _fixture_read()
+    state["structure"]["vp_week"] = {
+        "val": float(min(lv.trigger.value for lv in read.levels)),
+        "vah": float(max(lv.trigger.value for lv in read.levels)),
+        "poc": 64100}
+    html = plan_chart_html(state, read, variant="brief")
+    assert '"va": null' in html

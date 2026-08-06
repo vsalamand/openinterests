@@ -83,11 +83,43 @@ def _fmt_px(px: float, scale: float) -> str:
     return f"{px:,.2f}"
 
 
+def _structure_lines(state: dict, spot: float, zone: "list | None",
+                     scale: float) -> list:
+    """Deterministic STRUCTURE for the brief chart (Vincent 2026-08-06,
+    from a chart whose hand-drawn channel showed WHY a level mattered):
+    our equivalent has to be computed, not drawn — the weekly value area
+    and the anchored VWAPs. Two rules keep it from becoming clutter: the
+    value area is skipped when it duplicates the no-trade band, and only
+    the anchored VWAP nearest spot is drawn."""
+    st = (state or {}).get("structure") or {}
+    out = []
+    vp = st.get("vp_week") or {}
+    val, vah = vp.get("val"), vp.get("vah")
+    if isinstance(val, (int, float)) and isinstance(vah, (int, float)):
+        dup = (zone and abs(float(zone[0]) - val) / spot < 0.0015
+               and abs(float(zone[1]) - vah) / spot < 0.0015)
+        if not dup:
+            out.append({"band": [float(val), float(vah)],
+                        "label": "weekly value area"})
+    avwaps = [v for v in (st.get("avwap_low_usd"), st.get("avwap_high_usd"))
+              if isinstance(v, (int, float))]
+    if avwaps:
+        px = min(avwaps, key=lambda v: abs(v - spot))
+        out.append({"price": float(px), "color": "#8f86c9", "style": 2,
+                    "width": 1, "title": f"avwap {_fmt_px(px, scale)}",
+                    "axis": False})
+    return out
+
+
 def plan_chart_html(state: dict, read,
-                    filled: "list | None" = None) -> "str | None":
-    """`filled`: [{"direction","entry","ts"}] — live FILLED cards of this
-    cohort; each draws an IN line so the chart doubles as position tracker
-    (reader UX, 2026-08-02)."""
+                    filled: "list | None" = None,
+                    variant: str = "brief") -> "str | None":
+    """`filled`: [{"direction","entry","ts"}] — live FILLED cards.
+
+    `variant` follows the product split (2026-08-06): "brief" draws the
+    plan a reader decides on — triggers, targets, stops and the
+    deterministic structure behind them, no positions; "agent" draws the
+    book — the same plan plus the IN lines of filled cards."""
     candles = ((state.get("series") or {}).get("candles_4h")) or []
     branches = _branches(read)
     if len(candles) < 10 or not branches:
@@ -136,7 +168,7 @@ def plan_chart_html(state: dict, read,
         lines.remove(stops[1])
     # Live filled positions: an IN line in blue — the chart is also the
     # position tracker, not only the plan.
-    for f in (filled or []):
+    for f in (filled or []) if variant == "agent" else []:
         entry = f.get("entry")
         if entry is None:
             continue
@@ -177,6 +209,11 @@ def plan_chart_html(state: dict, read,
         precision, minmove = 2, 0.01
 
     zone_px = ([dns[0][1], ups[0][1]] if ups and dns else None)
+    spot_ref = float((state.get("structure") or {}).get("spot_usd") or last_close)
+    struct = (_structure_lines(state, spot_ref, zone_px, scale)
+              if variant == "brief" else [])
+    lines += [s for s in struct if "price" in s]
+    va_band = next((s["band"] for s in struct if "band" in s), None)
     # Spot moved off the price axis into the header: its last-value chip
     # stacked on the trigger chip whenever price sat at the trigger
     # (vision review 2026-08-05 — "LONG·C / 64300 / 64286 empilés").
@@ -185,10 +222,11 @@ def plan_chart_html(state: dict, read,
     # The A/B/C grade and the IN marker read as unexplained codes on the
     # axis chips (vision review 2026-08-06) — one legend line in the footer.
     legend = "A/B/C = setup grade."
-    if filled:
+    if filled and variant == "agent":
         legend += " IN = position filled."
     lib = _VENDOR.read_text(encoding="utf-8")
     data = json.dumps({"rows": rows, "lines": lines, "zone": zone_px,
+                       "va": va_band,
                        "precision": precision, "minmove": minmove})
     return f"""<!doctype html><meta charset="utf-8">
 <style>
@@ -270,6 +308,27 @@ chart.timeScale().fitContent();
 requestAnimationFrame(() => {{
   const lwc = document.getElementById('lwc');
   const w = chart.timeScale().width();
+  // Weekly value area: a faint outline behind the plan, drawn only when it
+  // is NOT the same band as the no-trade zone (structure, brief variant).
+  if (D.va) {{
+    const a = s.priceToCoordinate(D.va[1]), b = s.priceToCoordinate(D.va[0]);
+    if (a !== null && b !== null) {{
+      const top = Math.min(a, b), h = Math.abs(b - a);
+      const el = document.createElement('div');
+      el.style.cssText = 'position:absolute;left:0;top:' + top + 'px;height:'
+        + h + 'px;width:' + w + 'px;border-top:1px solid rgba(143,134,201,.5);'
+        + 'border-bottom:1px solid rgba(143,134,201,.5);'
+        + 'background:rgba(143,134,201,.05);box-sizing:border-box;'
+        + 'pointer-events:none;z-index:2';
+      lwc.appendChild(el);
+      const lab = document.createElement('div');
+      lab.textContent = 'weekly value area';
+      lab.style.cssText = 'position:absolute;left:10px;top:' + (top + 2)
+        + 'px;color:rgba(143,134,201,.9);font-size:13px;pointer-events:none;'
+        + 'z-index:4;text-shadow:0 1px 3px #131517';
+      lwc.appendChild(lab);
+    }}
+  }}
   if (D.zone) {{
     const y1 = s.priceToCoordinate(D.zone[1]);
     const y2 = s.priceToCoordinate(D.zone[0]);
