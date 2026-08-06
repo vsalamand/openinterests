@@ -311,39 +311,67 @@ def _today_focus(state: dict, dt: datetime) -> list:
     return out
 
 
+def _rel_time(expiry: str, now_ts: int) -> str:
+    """'10h left' / '4d left' — a human tracks a countdown, not an absolute
+    UTC timestamp (reader 2026-08-06)."""
+    try:
+        exp = datetime.strptime(expiry[:19], "%Y-%m-%dT%H:%M:%S").replace(
+            tzinfo=timezone.utc)
+    except (ValueError, TypeError):
+        return ""
+    hours = (exp.timestamp() - now_ts) / 3600
+    if hours <= 0:
+        return "expiring"
+    return f"{hours / 24:.0f}d left" if hours >= 48 else f"{hours:.0f}h left"
+
+
 def _live_card_lines(states: dict, spot: "float | None",
-                     asset: "str | None") -> list:
-    """One status line per live card — the reader could not follow the open
-    cards from raw journal dumps (Vincent, 2026-08-02: 'difficile de suivre
-    les cards, comment rendre ça plus fluide'). Deterministic, per card:
-    side, entry, waiting/filled, distance from spot, target, invalidation,
-    expiry. Capped at 4 lines."""
+                     asset: "str | None", now_ts: int = 0) -> list:
+    """The trading agent's book, ordered by what matters (reader review
+    2026-08-06: "l'UX lecteur n'est pas bonne").
+
+    Open POSITIONS first — the only lines carrying live exposure — then the
+    waiting cards, nearest entry first, because that is the next thing to
+    happen. Two short lines per card instead of one that wrapped three
+    times, relative countdowns instead of UTC stamps.
+    """
     live = [s for s in states.values() if s["status"] in ("open", "filled")
             and (asset is None or (s.get("card") or {}).get("asset") == asset)]
-    live.sort(key=lambda s: (s.get("card") or {}).get("horizon_expiry") or "")
-    out = []
-    for s in live[:4]:
+
+    def _dist(s):
         c = s.get("card") or {}
         entry = (c.get("entry_zone") or {}).get("min")
-        target = (c.get("targets") or [None])[0]
-        inv = c.get("invalidation")
-        if entry is None or target is None or inv is None:
+        return abs(entry - spot) / spot if (entry and spot) else 9e9
+
+    filled = [s for s in live if s["status"] == "filled"]
+    waiting = sorted([s for s in live if s["status"] != "filled"], key=_dist)
+    out = []
+    for group, title in ((filled, "IN POSITION"), (waiting[:4], "WAITING")):
+        if not group:
             continue
-        tf = {"swing": "swing", "intraday": "day"}.get(c.get("timeframe"), "?")
-        if s["status"] == "open" and spot:
-            status = f"waiting ({(entry - spot) / spot * 100:+.1f}% to entry)"
-        elif s["status"] == "open":
-            status = "waiting"
-        else:
-            status = "filled"
-        exp = (c.get("horizon_expiry") or "")[5:16].replace("T", " ")
-        # Display rounding at the asset's scale: "62,228.8" was decimal
-        # noise on a BTC-scale line (reader 2026-08-06).
-        def d(v):
-            return f"{v:,.0f}" if entry >= 5000 else f"{v:,.10g}"
-        out.append(f"• {c.get('direction', '?').upper()} {d(entry)} [{tf}] "
-                   f"— {status} · target {d(target)} · stop {d(inv)}"
-                   + (f" · exp {exp}Z" if exp else ""))
+        out.append(f"<b>{title}</b>")
+        for s in group:
+            c = s.get("card") or {}
+            entry = (c.get("entry_zone") or {}).get("min")
+            target = (c.get("targets") or [None])[0]
+            inv = c.get("invalidation")
+            if entry is None or target is None or inv is None:
+                continue
+
+            def d(v):
+                return f"{v:,.0f}" if entry >= 5000 else f"{v:,.10g}"
+
+            arrow = "\u25b2" if c.get("direction") == "long" else "\u25bc"
+            side = (c.get("direction") or "?").upper()
+            tf = {"swing": "swing", "intraday": "day"}.get(c.get("timeframe"), "?")
+            head = f"{arrow} {side} {d(entry)} \u00b7 {tf}"
+            if s["status"] != "filled" and spot:
+                head += f"   {(entry - spot) / spot * 100:+.1f}% to entry"
+            left = _rel_time(c.get("horizon_expiry") or "", now_ts)
+            out.append(head)
+            out.append(f"   target {d(target)} \u00b7 stop {d(inv)}"
+                       + (f" \u00b7 {left}" if left else ""))
+        out.append("")
     return out
 
 
@@ -360,7 +388,8 @@ def _cards_note(cards_path, timeframe: "str | None" = None,
                 spot: "float | None" = None,
                 asset: "str | None" = None,
                 include_live: bool = False,
-                include_record: bool = True) -> str:
+                include_record: bool = True,
+                now_ts: int = 0) -> str:
     """Track record from the cards journal — what makes the brief credible
     over time (reader panel, 2026-07-30). Deterministic, $0, rides along the
     Telegram message like `Previous call`; never blocks the run.
@@ -397,6 +426,12 @@ def _cards_note(cards_path, timeframe: "str | None" = None,
                 parts.append(s["status"].replace("_", " ")
                              + (f" {r:+.2f}R" if r is not None else ""))
             note = "\nTrack record (last cards): " + " · ".join(parts) + "."
+            if include_live:
+                # The agent product shows the AGGREGATE plus the last
+                # resolution; three "no fill" non-events in a row taught the
+                # reader nothing (review 2026-08-06). The full history lives
+                # in the weekly report.
+                note = "\nRecord: " + parts[-1]
             # Aggregate the moment it means something (panel 2026-07-31:
             # a raw event list builds less trust than W/L + expectancy).
             rs = [s["r"] for s in resolved if s.get("r") is not None
@@ -405,7 +440,7 @@ def _cards_note(cards_path, timeframe: "str | None" = None,
                 wins = sum(1 for r in rs if r > 0)
                 note += (f" Overall {wins}W/{len(rs) - wins}L, "
                          f"avg {sum(rs) / len(rs):+.2f}R.")
-            if live:
+            if live and not include_live:
                 note += f" {live} live."
         elif live:
             note = ("\nCards: {n} live, none resolved yet — journal "
@@ -414,14 +449,12 @@ def _cards_note(cards_path, timeframe: "str | None" = None,
         # lint-exempt as ONE line — multi-line card statuses would put
         # journal prices in the linted narrative.
         if include_live:
-            lines = _live_card_lines(all_states, spot, asset)
+            lines = _live_card_lines(all_states, spot, asset, now_ts=now_ts)
             if lines:
-                # The two semantics coexist on purpose, but nothing said so
-                # AT the point where the reader sees "Action: flat" above
-                # "LONG — filled" (reader 2026-08-06).
-                note += ("\nLive cards (they fill on touch; the brief's own "
-                         "plans wait for the candle close):\n"
-                         + "\n".join(lines))
+                # No explanatory aside in the header: on a dedicated bot the
+                # ambiguity it defused no longer exists, and 90 characters of
+                # parenthesis cost more than they bought (review 2026-08-06).
+                note = "\n".join(lines).rstrip() + note
         return note
     except Exception:  # noqa: BLE001 — the note must never block delivery
         pass
@@ -527,6 +560,27 @@ def _notify_card_events(events, cards_path, env, telegram_send,
                 print(f"card notification send failed ({type(e).__name__})")
     except Exception as e:  # noqa: BLE001 — notifications never block the run
         print(f"card notifications failed ({type(e).__name__}); continuing")
+
+
+def _live_entries(cards_path, asset: str, timeframe: str) -> list:
+    """Entry lines for every OPEN card of the cohort — the agent chart draws
+    the book, and a waiting card belongs to it (reader 2026-08-06)."""
+    try:
+        from openinterests.cards import journal as cards_journal
+        states = cards_journal.cards_state(cards_journal.load_events(cards_path))
+        out = []
+        for s in states.values():
+            c = s.get("card") or {}
+            if (s.get("status") != "open" or c.get("asset") != asset
+                    or c.get("timeframe") != timeframe):
+                continue
+            entry = (c.get("entry_zone") or {}).get("min")
+            if entry is not None:
+                out.append({"direction": c.get("direction"), "entry": entry,
+                            "waiting": True})
+        return out
+    except Exception:  # noqa: BLE001 — the chart never blocks the message
+        return []
 
 
 def _filled_cards(cards_path, asset: str, timeframe: str) -> list:
@@ -904,7 +958,8 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
     if not env.get("OI_TG_TOKEN_AGENT"):
         map_note += _cards_note(cards_path, timeframe=card_tf, asset=asset,
                                 spot=(state.get("structure") or {}).get("spot_usd"),
-                                include_live=True, include_record=False)
+                                include_live=True, include_record=False,
+                                now_ts=now_ts)
 
     def _send_agent_note(read_for_chart=None):
         """The trading-agent product's own message: positions and record.
@@ -917,11 +972,16 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
             return
         note = _cards_note(cards_path, timeframe=card_tf, asset=asset,
                            spot=(state.get("structure") or {}).get("spot_usd"),
-                           include_live=True)
+                           include_live=True, now_ts=now_ts)
         if not note.strip():
             return
         try:
+            # A chart whenever the book has ANY live card, not only a fill
+            # (Vincent 2026-08-06): a waiting card is a decision pending, and
+            # seeing where it sits on the tape is the point of the chart.
             live = _filled_cards(cards_path, asset, card_tf)
+            if not live:
+                live = _live_entries(cards_path, asset, card_tf)
             if live and read_for_chart is not None:
                 _send_plan_chart(state, read_for_chart, agent_token, agent_chat,
                                  send_photo, out_path, filled=live,
@@ -953,7 +1013,7 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
             else:
                 note += _cards_note(cards_path, timeframe="swing", asset=asset,
                                     spot=(state.get("structure") or {}).get("spot_usd"),
-                                    include_live=True)
+                                    include_live=True, now_ts=now_ts)
             sent_ok = False
             try:
                 telegram_send(token, chat_id, note)

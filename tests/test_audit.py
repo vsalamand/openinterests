@@ -587,7 +587,7 @@ def test_trade_plan_execution_block_and_rr_flag():
     assert "*The daily candle close = 00:00 UTC, Binance spot.*" not in md
     assert md.count("Daily candle close, 00:00 UTC") == 1
     # Long branch: reward 0.8% vs risk 2.1% -> flagged below the 2:1 minimum.
-    assert ("R:R (0.4) · net (0.3) — **observation only: R:R below the 2:1 minimum net of friction**" in md)
+    assert ("R:R (0.4) · net (0.3) — **observation only: net R:R under the 2:1 minimum**" in md)
     # Short branch: healthy ratio, no flag on that line.
     assert "R:R (8.5) · net (8.4)" in md and "net (8.4) —" not in md
 
@@ -630,7 +630,8 @@ def test_observation_branch_entry_cap_and_bottom_line():
     read = load_read(Path("exemplars/BTC-swing-2026-07-16-1228Z.read.json"))
     md = render_long_form(read)
     # Long branch (R:R 0.4): explicit non-trade sentence, no entry cap.
-    assert "No entry under current risk parameters" in md
+    # prose audit 2026-08-06: the dead second sentence is gone
+    assert "No entry under current risk parameters" not in md
     # Short branch (R:R 8.5): NET entry cap (swing friction 0.1R) at
     # (60,300 + 2.1*64,100)/3.1 = 62,874.
     assert "Entry cap: a triggering candle close past 62,874" in md

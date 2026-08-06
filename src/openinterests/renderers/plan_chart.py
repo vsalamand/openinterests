@@ -197,8 +197,13 @@ def plan_chart_html(state: dict, read,
         if entry is None:
             continue
         word = "long" if f.get("direction") == "long" else "short"
-        lines.append({"price": float(entry), "color": "#5c9fe0", "style": 3,
-                      "width": 2, "title": f"IN {word}", "axis": True})
+        # A waiting card is a pending decision, drawn thinner and named for
+        # what it is (agent chart covers the whole book, 2026-08-06).
+        wait = bool(f.get("waiting"))
+        lines.append({"price": float(entry), "color": "#5c9fe0",
+                      "style": 3 if not wait else 1, "width": 2 if not wait else 1,
+                      "title": (f"IN {word}" if not wait else f"waiting {word}"),
+                      "axis": True})
     # A fill sits AT its trigger: two axis chips at one price stacked
     # unreadably (vision review) — merge the IN chip into the trigger's.
     chips = [ln for ln in lines if ln["axis"]]

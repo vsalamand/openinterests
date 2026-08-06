@@ -521,12 +521,18 @@ def test_live_card_status_lines_ride_the_telegram_note(tmp_path):
     jp = tmp_path / "cards.jsonl"
     a = _card()  # long 64,000 -> 65,900, inv 63,400 (helper defaults)
     journal.emit_event(a, "2026-08-02T13:00Z", jp)
+    import calendar, datetime as _dt
+    now = calendar.timegm(_dt.datetime(2026, 8, 1, 13, 0).timetuple())
     note = db._cards_note(jp, timeframe="swing", spot=63500.0, asset="BTC",
-                          include_live=True)
-    assert "Live cards (they fill on touch" in note
-    assert "LONG 64,000" in note
-    assert "waiting (+0.8% to entry)" in note
-    assert "target 65,900" in note and "stop 63,400" in note
+                          include_live=True, now_ts=now)
+    # Book first, ordered by what matters; the explanatory aside is gone
+    # (reader review 2026-08-06).
+    assert "Live cards (they fill on touch" not in note
+    assert "<b>WAITING</b>" in note
+    assert "▲ LONG 64,000 · swing" in note
+    assert "+0.8% to entry" in note
+    assert "target 65,900 · stop 63,400" in note
+    assert "h left" in note or "d left" in note  # relative countdown
     # The renderer-facing variant (include_live=False) stays single-line.
     md_note = db._cards_note(jp, timeframe="swing")
     assert "Live cards:" not in md_note
