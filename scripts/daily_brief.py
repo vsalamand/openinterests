@@ -894,11 +894,14 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
             out_path.write_text(brief_md, encoding="utf-8")
             sent_ok = False
             try:
-                telegram_send(token, chat_id, brief_to_telegram(brief_md) + map_note)
-                sent_ok = True
+                # Chart FIRST (reader 2026-08-06, from a post he understood in
+                # 10 seconds): the image is the entry point, the text explains
+                # it. _send_plan_chart never raises, so it cannot cost the send.
                 _send_plan_chart(state, cached_read, token, chat_id,
                                  send_photo, out_path,
                                  filled=_filled_cards(cards_path, asset, card_tf))
+                telegram_send(token, chat_id, brief_to_telegram(brief_md) + map_note)
+                sent_ok = True
             except Exception as e:  # noqa: BLE001
                 print(f"telegram send failed ({type(e).__name__}); brief saved")
             append_metrics({
@@ -1058,10 +1061,11 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
     # 5. Send the narrative (best-effort; still log metrics on failure).
     sent_ok = False
     try:
-        telegram_send(token, chat_id, brief_to_telegram(brief_md) + map_note)
-        sent_ok = True
+        # Chart first, then the narrative (reader UX 2026-08-06).
         _send_plan_chart(state, read, token, chat_id, send_photo, out_path,
                          filled=_filled_cards(cards_path, asset, card_tf))
+        telegram_send(token, chat_id, brief_to_telegram(brief_md) + map_note)
+        sent_ok = True
     except Exception as e:  # noqa: BLE001
         print(f"telegram send failed ({type(e).__name__}); brief saved, metrics logged")
 

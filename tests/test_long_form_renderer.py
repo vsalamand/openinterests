@@ -359,3 +359,24 @@ def test_monospace_budget_holds_for_eth_scale_prices():
              "options": {"flip_display": 1845.5}}
     md = render_long_form(read, state)
     assert not _too_wide(md), _too_wide(md)
+
+
+def test_trap_block_surfaces_above_the_appendix_once():
+    """Reader 2026-08-06: naming the failure path is what makes a short post
+    useful — ours was buried in the appendix. It moves up, it does not
+    duplicate."""
+    from openinterests.read import load_read as _lr, Block
+    read = _lr(FIX / "2026-07-16-1228Z-read.json")
+    trap = Block(prose="The trap: a push above the trigger that rejects "
+                       "and rotates straight back into value.", atoms=[])
+    read.story.append(trap)
+    md = render_long_form(read, _fixture_state())
+    assert md.count("The trap:") == 1
+    body, appendix = md.split('<details class="appendix">', 1)
+    assert "The trap:" in body and "The trap:" not in appendix
+
+
+def test_brief_without_a_trap_block_renders_unchanged():
+    read = load_read(FIX / "2026-07-16-1228Z-read.json")
+    md = render_long_form(read, _fixture_state())
+    assert "The trap" not in md.split('<details class="appendix">')[0]
