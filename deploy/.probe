@@ -1,4 +1,4 @@
-# One-off VPS diagnostic channel (see .github/workflows/probe.yml).
-# Write the command(s) here, push, read the job logs. Read-only by
-# convention. Default payload: a harmless no-op.
-echo "probe ok — write your diagnostic here"
+# Idle. Write a read-only diagnostic command here and push to run it on the
+# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
+# that fired it — never left armed.
+echo "probe idle"
