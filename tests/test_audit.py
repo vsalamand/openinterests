@@ -487,6 +487,27 @@ def test_bid_wall_above_spot_not_labeled_support():
     assert "Largest ask wall (resistance)" in md
 
 
+def test_hook_renders_above_decision_box_and_gates():
+    # Tension opener (CDO decision 2026-08-06): optional hook Block renders
+    # bold above the Decision Box; its atoms gate like any block's; reads
+    # without a hook render unchanged.
+    from openinterests.read import load_read, read_to_dict, read_from_dict
+    from openinterests.renderers.long_form import render_long_form
+    from pathlib import Path
+    ex = Path(__file__).resolve().parent.parent / "exemplars" / "BTC-swing-2026-07-16-1228Z.read.json"
+    read = load_read(ex)
+    assert read.hook is not None and "64,146" in read.hook.prose
+    md = render_long_form(read)
+    body = md.split("<details")[0]
+    assert "**Spot 64,146 sits pinned" in body
+    assert body.index("Spot 64,146 sits pinned") < body.index(read.verdict.prose[:40])
+    # round-trip keeps the hook; absent hook stays absent
+    assert "hook" in read_to_dict(read)
+    d = read_to_dict(read); d.pop("hook")
+    assert read_from_dict(d).hook is None
+    assert "hook" not in read_to_dict(read_from_dict(d))
+
+
 def test_cvd_per_4h_list_row_renders():
     # Panel catch 2026-08-05: flatten_state indexes list leaves
     # (spot.cvd_4h_delta_last3.0 …) so the exact pointer never matched and

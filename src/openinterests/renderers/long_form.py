@@ -366,6 +366,11 @@ def render_long_form(read: Read, state: dict | None = None,
     # verdict, then the Action close. Ladder, branch cards, flow and bias
     # check move to a collapsed appendix — moved, not deleted: still linted,
     # one tap away (Telegram renders it as an expandable quote).
+    # Tension opener (CDO decision 2026-08-06): the day's conflict in one
+    # state-backed sentence, above the Decision Box — the reason to read
+    # the next line. Optional: reads without a hook render unchanged.
+    if read.hook is not None and read.hook.prose.strip():
+        out += [f"**{read.hook.prose.strip()}**", ""]
     out += _decision_box(read, state, profile)
     out += [
         read.verdict.prose.replace("\n", "  \n"),

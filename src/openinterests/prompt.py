@@ -13,6 +13,11 @@ RECIPE = (
     "'Sellers control below the weekly value-area low at 64,000'. Never a naked "
     "'buyers hold the edge' (it means nothing without its condition); never a "
     "colon-appended evidence clause — the verdict carries the evidence.\n"
+    "- hook: ONE sentence that stages TODAY'S conflict from one or two state facts — the "
+    "two forces at odds, ending on the open question, e.g. '90 BTC of bids sit at 64,300 "
+    "against open interest near its 30-day high: one side gives.' Descriptive, no "
+    "prediction, both numbers as atoms. It renders above the decision box — it must make "
+    "the reader NEED the next line. Never reuse the verdict's tension sentence.\n"
     "- verdict: ONE compact paragraph of 2–3 short sentences (no line breaks, under ~60 "
     "words total). Shape: (1) the situation in plain words — "
     "where price sits; (2) the tension — surface vs underneath, or what is quietly building; "
@@ -208,7 +213,7 @@ RECIPE = (
 
 SCHEMA_GUIDE = (
     "OUTPUT SCHEMA (emit exactly this structure):\n"
-    "Read{ meta, bias, validity, verdict:Block, bias_check:[Block], story:[Block], levels:[Level], visuals:[VisualSpec] }\n"
+    "Read{ meta, bias, validity, hook:Block, verdict:Block, bias_check:[Block], story:[Block], levels:[Level], visuals:[VisualSpec] }\n"
     "Meta{ asset, timestamp, lens, cadence, state_path, lexicon_version, datetime_display, "
     "frame_note, dominant_block, promotion_check, change_note }\n"
     "Atom{ value:number, display:string (as written in prose, e.g. '64,100' or '-1.1k'), "

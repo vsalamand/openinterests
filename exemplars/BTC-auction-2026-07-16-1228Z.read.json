@@ -310,5 +310,20 @@
       ],
       "caption": "OI and funding"
     }
-  ]
+  ],
+  "hook": {
+    "prose": "Spot 64,146 is glued to the 64,100 point of control after failed pushes both ways: balance holding, energy building.",
+    "atoms": [
+      {
+        "value": 64146,
+        "display": "64,146",
+        "pointer": "structure.spot_usd"
+      },
+      {
+        "value": 64100,
+        "display": "64,100",
+        "pointer": "structure.vp_week.poc"
+      }
+    ]
+  }
 }

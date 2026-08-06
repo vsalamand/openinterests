@@ -78,6 +78,7 @@ class ReadModel(_Base):
     story: list[BlockModel] = []
     levels: list[LevelModel] = []
     visuals: list[VisualSpecModel] = []
+    hook: "BlockModel | None" = None
 
 
 def read_from_model(model: ReadModel) -> Read:
