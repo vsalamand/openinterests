@@ -779,3 +779,35 @@ def test_asset_crash_alert_failure_never_raises(tmp_path):
     kw["env"] = _env(OI_STATE_PATH=str(tmp_path / "missing-state.json"))
     assert db.run(**kw) == 0
     assert calls["n"] >= 1               # it tried; failure stayed contained
+
+
+def test_plan_chart_lands_before_the_narrative(tmp_path):
+    """Reader 2026-08-06 ("en 10s j'ai compris"): the chart is the entry
+    point — the image must reach Telegram BEFORE the text, not after it."""
+    db = _load_daily_brief()
+    verdict = JudgeVerdict(accuracy=5, recipe=5, voice=4, notes="ok")
+    client = _FakeClient([ReadModel(**GOLDEN), verdict])
+    order, sends = [], []
+    kwargs = _run_kwargs(tmp_path, client, sends)
+    inner_send = kwargs["telegram_send"]
+
+    def telegram_send(token, chat_id, text):
+        order.append("text")
+        return inner_send(token, chat_id, text)
+
+    def send_photo(token, chat_id, path, caption=None):
+        order.append("chart")
+        return {"ok": True}
+
+    kwargs["telegram_send"] = telegram_send
+    # Neutralise the browser dependency so the ORDER is what is under test,
+    # not whether this host can screenshot.
+    from openinterests.renderers import plan_chart as pc
+    orig_html, orig_shot = pc.plan_chart_html, pc.screenshot_html
+    pc.plan_chart_html = lambda *a, **k: "<html></html>"
+    pc.screenshot_html = lambda html, png, **k: (Path(png).write_bytes(b"x"), True)[1]
+    try:
+        assert db.run(send_photo=send_photo, **kwargs) == 0
+    finally:
+        pc.plan_chart_html, pc.screenshot_html = orig_html, orig_shot
+    assert order == ["chart", "text"], order

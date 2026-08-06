@@ -418,6 +418,15 @@ def render_long_form(read: Read, state: dict | None = None,
     if bottom:
         out.append(bottom)
         out.append("")
+    # The failure path, surfaced (reader 2026-08-06): naming the way the
+    # read goes wrong is what a 60-word post does in one line, and ours was
+    # buried in the appendix. The story's trap block moves UP here — moved,
+    # not duplicated (it is dropped from the appendix walk below).
+    trap = next((b for b in read.story
+                 if b.prose.lower().lstrip().startswith("the trap")), None)
+    if trap is not None:
+        out.append(trap.prose.strip())
+        out.append("")
     out.append('<details class="appendix">')
     out.append("<summary>Full picture — levels, plan detail & flow</summary>")
     out.append("")
@@ -432,6 +441,8 @@ def render_long_form(read: Read, state: dict | None = None,
         out.append("")
     out.append("### Flow & structure")
     for block in read.story:
+        if block is trap:
+            continue  # already shown above the appendix
         out.append(block.prose)
         out.append("")
     # Bias check: flattened inside the appendix (nested <details> would
