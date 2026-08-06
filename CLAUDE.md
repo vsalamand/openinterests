@@ -119,6 +119,18 @@ runs unattended on an EU VPS; this repo is the whole system.
   appendix sits before the sentinel). Lint hardening the same day: a raw
   "<" in prose (Decision Box comparators) no longer opens a fake "tag"
   that blinded the BAN/number scans to the verdict.
+- **Plain-first voice + tension hook** (2026-08-06, Vincent, from the
+  Market Owl UX comparison — "si le nôtre se travaille, on fait fausse
+  route"): the daily read must cost no effort. Prose leads with the
+  plain-language reading, technical fact second; the core trade
+  vocabulary stays bare (trigger/invalidation/R:R/candle close/value
+  area/wall); CONVERGENCE keeps its numbers — one per clause, stacked,
+  ONE conclusion after the colon (Vincent's explicit carve-out). Every
+  brief may open with a `hook` — one state-backed tension sentence above
+  the Decision Box (optional Read Block, gated + linted like any block;
+  first CDO decision). Prompt-side only, non-contaminating. LEXICON-term
+  revision deferred to the round boundary: a lexicon bump reopens the
+  cohort and would restart the intraday count a third time.
 - **Panel vendors** (2026-08-02; Gemini LIVE 2026-08-03): ChatGPT cut
   (valid key, no API credits — re-enable with OI_PANEL_CHATGPT=1 once
   funded); Gemini live as 3rd voice — GEMINI_API_KEY via envsync,
