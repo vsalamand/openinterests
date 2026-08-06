@@ -272,7 +272,7 @@ def test_chart_review_skips_anthropic_without_a_key(tmp_path):
 
 
 # --- The trading-agent product gets its own review lens (2026-08-06) -------
-def test_agent_product_is_reviewed_by_one_voice_with_its_own_lens(tmp_path):
+def test_agent_product_is_reviewed_by_every_vendor_with_its_own_lens(tmp_path):
     """It had no instrument at all: the brief has three voices and a vision
     pass, the agent book had zero — and what is not measured drifts."""
     from analysis import panel
@@ -294,8 +294,9 @@ def test_agent_product_is_reviewed_by_one_voice_with_its_own_lens(tmp_path):
                     reviewers_fn=fake_reviewers,
                     chart_review_fn=lambda png: "unused")
     assert rc == 0
-    # one book, one voice, one review — not three, not one per asset
-    assert len(seen["prompts"]) == 1
+    # one book, THREE voices (Vincent 2026-08-06), and one review per book
+    # — never one per asset
+    assert len(seen["prompts"]) == 3
     assert "LIVRE DE POSITIONS" in seen["prompts"][0]
     # the agent lens is the WHOLE prompt — no brief-review boilerplate
     assert "COPYWRITING" not in seen["prompts"][0]
