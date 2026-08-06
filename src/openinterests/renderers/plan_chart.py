@@ -26,7 +26,12 @@ _VENDOR = Path(__file__).parent / "vendor" / "lightweight-charts.standalone.prod
 
 #: 3:2 renders well inline in Telegram; scale factor 2 keeps text crisp.
 WIDTH, HEIGHT = 1080, 720
-_CANDLES = 48  # 8 days of 4h — enough structure, not a wall of wicks
+#: Visible 4h candles per product. 48 (8 days) left a swing chart too tight
+#: to show any structure — a channel or a compression needs weeks, and the
+#: comparison chart the reader shared spans about four (2026-08-06). The
+#: intraday product keeps the short window: its horizon is ~12 hours.
+_CANDLES = {"swing": 90, "intraday": 48}
+_CANDLES_DEFAULT = 48
 
 
 def _branches(read) -> list:
@@ -87,8 +92,11 @@ def plan_chart_html(state: dict, read,
     branches = _branches(read)
     if len(candles) < 10 or not branches:
         return None
+    cadence = read.meta.cadence or ""
+    n_candles = next((v for k, v in _CANDLES.items() if k in cadence),
+                     _CANDLES_DEFAULT)
     rows = [{"time": c["t"], "open": c["o"], "high": c["h"],
-             "low": c["l"], "close": c["c"]} for c in candles[-_CANDLES:]]
+             "low": c["l"], "close": c["c"]} for c in candles[-n_candles:]]
     scale = float(candles[-1]["c"])
 
     # Trader vocabulary on the lines (reader ask 2026-08-02: "les textes
@@ -151,7 +159,6 @@ def plan_chart_html(state: dict, read,
     zone = (f"No-trade zone {dns[0][1]:,.10g}–{ups[0][1]:,.10g}"
             if ups and dns else "")
     m = read.meta
-    cadence = m.cadence or ""
     if "intraday" in cadence:
         profile, candle_rule = "Day Trade", "4-hour candle close"
     elif "swing" in cadence:
@@ -225,10 +232,18 @@ const chart = LC.createChart(document.getElementById('lwc'), {{
 // render clipped both targets out of view. A line farther than 8% from the
 // last close would squash the candles into a ribbon: it stays off-scale
 // (the caption still carries its number).
-const last = D.rows[D.rows.length - 1].close;
-const near = D.lines.filter(l => Math.abs(l.price - last) / last <= 0.08);
-const lo = Math.min(...D.rows.map(r => r.low), ...near.map(l => l.price));
-const hi = Math.max(...D.rows.map(r => r.high), ...near.map(l => l.price));
+// The CANDLES own the frame (reader comparison 2026-08-06: a far target
+// stretched the axis until the price action was squashed into a ribbon and
+// half the image was empty). A plan line joins the scale only while it stays
+// inside a modest extension of the candle range; anything beyond clips to
+// the edge with a marker, and the caption still carries its number.
+const cLo = Math.min(...D.rows.map(r => r.low));
+const cHi = Math.max(...D.rows.map(r => r.high));
+const room = (cHi - cLo) * 0.35;
+const near = D.lines.filter(l => l.price >= cLo - room && l.price <= cHi + room);
+D.offscale = D.lines.filter(l => !near.includes(l));
+const lo = Math.min(cLo, ...near.map(l => l.price));
+const hi = Math.max(cHi, ...near.map(l => l.price));
 const pad = (hi - lo) * 0.04;
 const s = chart.addSeries(LC.CandlestickSeries, {{
   upColor: '#43c58a', downColor: '#e07a77', borderVisible: false,
@@ -242,7 +257,7 @@ const s = chart.addSeries(LC.CandlestickSeries, {{
   }}),
 }});
 s.setData(D.rows);
-for (const ln of D.lines) s.createPriceLine({{
+for (const ln of near) s.createPriceLine({{
   price: ln.price, color: ln.color, lineWidth: ln.width,
   lineStyle: ln.style, axisLabelVisible: !!ln.axis, title: ln.title,
 }});
@@ -261,9 +276,14 @@ requestAnimationFrame(() => {{
     if (y1 !== null && y2 !== null) {{
       const band = document.createElement('div');
       const top = Math.min(y1, y2), h = Math.abs(y2 - y1);
+      // Now that the candles own the scale, a wide no-trade zone can cover
+      // most of the frame — at the same alpha it washed the whole chart
+      // brown. Fade it in proportion to how much it covers.
+      const cover = h / lwc.clientHeight;
+      const alpha = cover > 0.5 ? 0.06 : 0.14;
       band.style.cssText = 'position:absolute;left:0;top:' + top + 'px;height:'
         + h + 'px;width:' + w
-        + 'px;background:rgba(224,164,88,.14);pointer-events:none;'
+        + 'px;background:rgba(224,164,88,' + alpha + ');pointer-events:none;'
         + 'border-top:1px dashed rgba(224,164,88,.45);'
         + 'border-bottom:1px dashed rgba(224,164,88,.45);'
         + 'box-sizing:border-box;z-index:3';
@@ -284,8 +304,21 @@ requestAnimationFrame(() => {{
   // TP/SL labels sit right-aligned NEXT TO the price axis, on their own
   // line, with a vertical nudge when two land within a line-height —
   // the v2 left-edge labels forced a full-width eye scan (vision review).
+  // Off-scale lines: one edge marker each, so a far target is still named
+  // without stretching the whole chart to reach it.
+  for (const ln of (D.offscale || [])) {{
+    const up = ln.price > cHi;
+    const tag = document.createElement('div');
+    tag.textContent = (up ? '\u2191 ' : '\u2193 ') + ln.title;
+    tag.style.cssText = 'position:absolute;left:0;'
+      + (up ? 'top:2px;' : 'bottom:2px;') + 'width:' + (w - 8)
+      + 'px;text-align:right;color:' + ln.color + ';font-size:13px;'
+      + 'font-weight:600;text-shadow:0 1px 3px #131517;pointer-events:none;'
+      + 'z-index:4';
+    lwc.appendChild(tag);
+  }}
   const placed = [];
-  const tags = D.lines.filter(l => !l.axis)
+  const tags = near.filter(l => !l.axis)
     .map(l => ({{ l, y: s.priceToCoordinate(l.price) }}))
     .filter(t => t.y !== null)   // off-scale line: caption carries its number
     .sort((a, b) => a.y - b.y);
