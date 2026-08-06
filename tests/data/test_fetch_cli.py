@@ -29,6 +29,8 @@ def _getter(url, headers=None, timeout=25):
             return _load("binance_klines_1d.json")
         if "interval=4h" in url:
             return _load("binance_klines_4h.json")
+        if "interval=15m" in url:   # day-trade chart timeframe (2026-08-06)
+            return _load("binance_klines_1h.json")
         if "interval=1h" in url:
             return _load("binance_klines_1h.json")
         if "interval=1w" in url:

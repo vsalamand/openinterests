@@ -51,25 +51,39 @@ def _branches(read) -> list:
 
 
 def plan_caption(read) -> str:
-    """Compact Telegram caption under the image — the plan in one line,
-    in trader vocabulary (TP/SL/R:R, setup grade)."""
+    """Telegram caption under the image: the plan, one branch per block.
+
+    It used to be a single run-on line of eleven values — unreadable on a
+    phone (Vincent 2026-08-06: "très peu lisible, il manque d'aération").
+    Now it breathes: the zone, then one two-line block per branch, in the
+    brief's own vocabulary (target/stop, ratio NET of friction, and the
+    same observation-only verdict the Decision Box gives — the caption
+    used to advertise "R:R 2" for a branch the brief called untradable).
+    """
+    from openinterests.read import friction_for
+    friction = friction_for(read.meta.cadence)
     br = _branches(read)
     ups = [b for b in br if b[0] == "up"]
     dns = [b for b in br if b[0] == "down"]
-    parts = []
-    scale = max((b[1] for b in br), default=0.0)  # display rounding scale
+    scale = max((b[1] for b in br), default=0.0)
+    out = []
     if ups and dns:
-        parts.append(f"No-trade zone {_fmt_px(dns[0][1], scale)}"
-                     f"–{_fmt_px(ups[0][1], scale)}")
+        out.append(f"No-trade zone {_fmt_px(dns[0][1], scale)}"
+                   f"–{_fmt_px(ups[0][1], scale)}")
+        out.append("")
     for d, trig, tgt, inv, grade, rr in ups + dns:
         arrow = "▲" if d == "up" else "▼"
         side = "Long" if d == "up" else "Short"
         cmp_ = ">" if d == "up" else "<"
-        head = f"{arrow} {side}" + (f" {grade}" if grade else "")
-        tail = f" · R:R {rr:g}" if rr else ""
-        parts.append(f"{head} {cmp_} {_fmt_px(trig, scale)} · "
-                     f"TP {_fmt_px(tgt, scale)} · SL {_fmt_px(inv, scale)}{tail}")
-    return " · ".join(parts)
+        out.append(f"{arrow} {side} {cmp_} {_fmt_px(trig, scale)}")
+        net = (rr - friction) if rr else None
+        tail = (f"   target {_fmt_px(tgt, scale)} · stop {_fmt_px(inv, scale)}")
+        if net is not None:
+            tail += (f" · net {net:.1f}" if net >= 2.0
+                     else f" · net {net:.1f} — observation only")
+        out.append(tail)
+        out.append("")
+    return "\n".join(out).strip()
 
 
 def _fmt_px(px: float, scale: float) -> str:
@@ -105,9 +119,9 @@ def _structure_lines(state: dict, spot: float, zone: "list | None",
               if isinstance(v, (int, float))]
     if avwaps:
         px = min(avwaps, key=lambda v: abs(v - spot))
-        out.append({"price": float(px), "color": "#8f86c9", "style": 2,
-                    "width": 1, "title": f"avwap {_fmt_px(px, scale)}",
-                    "axis": False})
+        out.append({"price": float(px), "color": "#8f86c9", "style": 0,
+                    "width": 1, "title": "AVWAP", "axis": False,
+                    "side": "left"})
     return out
 
 
@@ -120,13 +134,21 @@ def plan_chart_html(state: dict, read,
     plan a reader decides on — triggers, targets, stops and the
     deterministic structure behind them, no positions; "agent" draws the
     book — the same plan plus the IN lines of filled cards."""
-    candles = ((state.get("series") or {}).get("candles_4h")) or []
+    series = (state.get("series") or {})
+    cadence = read.meta.cadence or ""
+    # A day trader reads 15-minute candles, not 4-hour ones (Vincent
+    # 2026-08-06). Display only: the TRIGGER rule stays the 4-hour candle
+    # close, pre-registered and frozen until the round-1 verdict — the
+    # footer says so. Swing keeps 4h, where its horizon lives.
+    if "intraday" in cadence and series.get("candles_15m"):
+        candles, tf_label, n_candles = series["candles_15m"], "15m", 96
+    else:
+        candles, tf_label = series.get("candles_4h") or [], "4h"
+        n_candles = next((v for k, v in _CANDLES.items() if k in cadence),
+                         _CANDLES_DEFAULT)
     branches = _branches(read)
     if len(candles) < 10 or not branches:
         return None
-    cadence = read.meta.cadence or ""
-    n_candles = next((v for k, v in _CANDLES.items() if k in cadence),
-                     _CANDLES_DEFAULT)
     rows = [{"time": c["t"], "open": c["o"], "high": c["h"],
              "low": c["l"], "close": c["c"]} for c in candles[-n_candles:]]
     scale = float(candles[-1]["c"])
@@ -212,6 +234,10 @@ def plan_chart_html(state: dict, read,
 
     zone_px = ([dns[0][1], ups[0][1]] if ups and dns else None)
     spot_ref = float((state.get("structure") or {}).get("spot_usd") or last_close)
+    # "You are here" (vision review 2026-08-06: the spot was named in the
+    # header but drawn nowhere).
+    lines.append({"price": spot_ref, "color": "#e8e6e1", "style": 2, "width": 1,
+                  "title": "spot", "axis": False, "side": "left"})
     struct = (_structure_lines(state, spot_ref, zone_px, scale)
               if variant == "brief" else [])
     lines += [s for s in struct if "price" in s]
@@ -239,11 +265,11 @@ def plan_chart_html(state: dict, read,
     display:flex;justify-content:space-between;align-items:center;
     padding:0 18px;box-sizing:border-box}}
   header b{{font-size:19px;letter-spacing:.02em}}
-  header span{{color:#9aa0a6;font-size:15px}}
+  header span{{color:#9aa0a6;font-size:17px}}
   #zone{{color:#e0a458;font-size:15px;font-weight:600}}
   #lwc{{position:absolute;top:44px;bottom:32px;left:0;right:0}}
   footer{{position:absolute;bottom:0;left:0;right:0;height:32px;
-    color:#b9bfc6;font-size:13px;padding:0 18px;box-sizing:border-box;
+    color:#b9bfc6;font-size:15px;padding:0 18px;box-sizing:border-box;
     display:flex;justify-content:space-between;align-items:center}}
 </style>
 <div id="wrap">
@@ -251,7 +277,7 @@ def plan_chart_html(state: dict, read,
     <span id="zone">{zone}</span>
     <span>{m.datetime_display}</span></header>
   <div id="lwc"></div>
-  <footer><span>Triggers on the {candle_rule} — a wick doesn't count. Times UTC.
+  <footer><span>{tf_label} candles · triggers on the {candle_rule} — a wick doesn't count. Times UTC.
     {legend}</span></footer>
 </div>
 <script>{lib}</script>
@@ -261,7 +287,7 @@ const LC = LightweightCharts;
 const chart = LC.createChart(document.getElementById('lwc'), {{
   autoSize: true,
   layout: {{ background: {{type: LC.ColorType.Solid, color: '#131517'}},
-            textColor: '#e8e6e1', fontSize: 15 }},
+            textColor: '#e8e6e1', fontSize: 17 }},
   grid: {{ vertLines: {{color: '#2a2e33'}}, horzLines: {{color: '#2a2e33'}} }},
   rightPriceScale: {{ borderColor: '#2a2e33' }},
   timeScale: {{ borderColor: '#2a2e33', timeVisible: true, secondsVisible: false }},
@@ -317,15 +343,15 @@ requestAnimationFrame(() => {{
       const top = Math.min(a, b), h = Math.abs(b - a);
       const el = document.createElement('div');
       el.style.cssText = 'position:absolute;left:0;top:' + top + 'px;height:'
-        + h + 'px;width:' + w + 'px;border-top:1px solid rgba(143,134,201,.5);'
-        + 'border-bottom:1px solid rgba(143,134,201,.5);'
-        + 'background:rgba(143,134,201,.05);box-sizing:border-box;'
+        + h + 'px;width:' + w + 'px;border-top:2px solid rgba(143,134,201,.75);'
+        + 'border-bottom:2px solid rgba(143,134,201,.75);'
+        + 'background:rgba(143,134,201,.10);box-sizing:border-box;'
         + 'pointer-events:none;z-index:2';
       lwc.appendChild(el);
       const lab = document.createElement('div');
       lab.textContent = 'weekly value area';
       lab.style.cssText = 'position:absolute;left:10px;top:' + (top + 2)
-        + 'px;color:rgba(143,134,201,.9);font-size:13px;pointer-events:none;'
+        + 'px;color:rgba(143,134,201,.95);font-size:16px;font-weight:600;pointer-events:none;'
         + 'z-index:4;text-shadow:0 1px 3px #131517';
       lwc.appendChild(lab);
     }}
@@ -353,9 +379,12 @@ requestAnimationFrame(() => {{
       if (h >= 20) {{
         const zl = document.createElement('div');
         zl.textContent = 'no-trade zone';
+        // Keep the label inside the frame when the band overflows it.
+        const zy = Math.min(Math.max(top + h / 2 - 9, 4),
+                            lwc.clientHeight - 24);
         zl.style.cssText = 'position:absolute;left:10px;top:'
-          + (top + h / 2 - 9) + 'px;color:rgba(224,164,88,.9);'
-          + 'font-size:13px;font-weight:600;pointer-events:none;z-index:4;'
+          + zy + 'px;color:rgba(224,164,88,.95);'
+          + 'font-size:16px;font-weight:600;pointer-events:none;z-index:4;'
           + 'text-shadow:0 1px 3px #131517';
         lwc.appendChild(zl);
       }}
@@ -366,31 +395,44 @@ requestAnimationFrame(() => {{
   // the v2 left-edge labels forced a full-width eye scan (vision review).
   // Off-scale lines: one edge marker each, so a far target is still named
   // without stretching the whole chart to reach it.
+  let offUp = 0, offDn = 0;
   for (const ln of (D.offscale || [])) {{
     const up = ln.price > cHi;
+    // Several lines can sit off the same edge; stack them instead of
+    // printing them all at the same pixel (vision review 2026-08-06).
+    const slot = up ? offUp++ : offDn++;
     const tag = document.createElement('div');
     tag.textContent = (up ? '\u2191 ' : '\u2193 ') + ln.title;
     tag.style.cssText = 'position:absolute;left:0;'
-      + (up ? 'top:2px;' : 'bottom:2px;') + 'width:' + (w - 8)
-      + 'px;text-align:right;color:' + ln.color + ';font-size:13px;'
+      + (up ? 'top:' + (2 + slot * 22) : 'bottom:' + (2 + slot * 22))
+      + 'px;width:' + (w - 10)
+      + 'px;text-align:right;color:' + ln.color + ';font-size:15px;'
       + 'font-weight:600;text-shadow:0 1px 3px #131517;pointer-events:none;'
       + 'z-index:4';
     lwc.appendChild(tag);
   }}
-  const placed = [];
+  // Labels split by MEANING, not by nudging: STRUCTURE (spot, value area,
+  // AVWAP) hugs the left edge, the PLAN (targets, stops) the right. On a
+  // tight range every label used to pile into the same right-hand corner
+  // and a vertical nudge could not separate them (vision review 2.5/5,
+  // 2026-08-06).
+  const placedL = [], placedR = [];
   const tags = near.filter(l => !l.axis)
     .map(l => ({{ l, y: s.priceToCoordinate(l.price) }}))
     .filter(t => t.y !== null)   // off-scale line: caption carries its number
     .sort((a, b) => a.y - b.y);
   for (const t of tags) {{
-    let top = t.y - 20;
-    while (placed.some(p => Math.abs(p - top) < 18)) top += 18;
+    const left = t.l.side === 'left';
+    const placed = left ? placedL : placedR;
+    let top = t.y - 22;
+    while (placed.some(p => Math.abs(p - top) < 22)) top += 22;
     placed.push(top);
     const tag = document.createElement('div');
     tag.textContent = t.l.title;
-    tag.style.cssText = 'position:absolute;left:0;top:' + top
-      + 'px;width:' + (w - 8) + 'px;text-align:right;color:' + t.l.color
-      + ';font-size:14px;font-weight:600;'
+    tag.style.cssText = 'position:absolute;top:' + top + 'px;'
+      + (left ? 'left:10px;text-align:left;' :
+         'left:0;width:' + (w - 10) + 'px;text-align:right;')
+      + 'color:' + t.l.color + ';font-size:17px;font-weight:600;'
       + 'text-shadow:0 1px 3px #131517,0 0 6px #131517;'
       + 'pointer-events:none;z-index:4';
     lwc.appendChild(tag);
