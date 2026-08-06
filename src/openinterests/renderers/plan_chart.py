@@ -112,7 +112,12 @@ def plan_chart_html(state: dict, read,
         lines.append({"price": tgt, "color": side, "style": 2, "width": 1,
                       "title": f"TP {word.lower()} {_fmt_px(tgt, scale)}",
                       "axis": False})
-        lines.append({"price": inv, "color": "#c9ced4", "style": 1, "width": 2,
+        # Per-side stop colour: v2.1 made BOTH stops the same bright grey and
+        # the vision review could no longer tell them apart when they sat
+        # close together (2026-08-06). Dimmed side hue keeps them visible
+        # AND distinguishable.
+        stop_col = "#7fae94" if d == "up" else "#c08b89"
+        lines.append({"price": inv, "color": stop_col, "style": 1, "width": 2,
                       "title": f"SL {word.lower()} {_fmt_px(inv, scale)}",
                       "axis": False})
     # Both branches often share a stop level — one line, one merged label,
@@ -170,6 +175,11 @@ def plan_chart_html(state: dict, read,
     # (vision review 2026-08-05 — "LONG·C / 64300 / 64286 empilés").
     spot_usd = (state.get("structure") or {}).get("spot_usd") or last_close
     spot_line = f"spot {_fmt_px(float(spot_usd), scale)}"
+    # The A/B/C grade and the IN marker read as unexplained codes on the
+    # axis chips (vision review 2026-08-06) — one legend line in the footer.
+    legend = "A/B/C = setup grade."
+    if filled:
+        legend += " IN = position filled."
     lib = _VENDOR.read_text(encoding="utf-8")
     data = json.dumps({"rows": rows, "lines": lines, "zone": zone_px,
                        "precision": precision, "minmove": minmove})
@@ -186,7 +196,7 @@ def plan_chart_html(state: dict, read,
   #zone{{color:#e0a458;font-size:15px;font-weight:600}}
   #lwc{{position:absolute;top:44px;bottom:32px;left:0;right:0}}
   footer{{position:absolute;bottom:0;left:0;right:0;height:32px;
-    color:#9aa0a6;font-size:13px;padding:0 18px;box-sizing:border-box;
+    color:#b9bfc6;font-size:13px;padding:0 18px;box-sizing:border-box;
     display:flex;justify-content:space-between;align-items:center}}
 </style>
 <div id="wrap">
@@ -194,7 +204,8 @@ def plan_chart_html(state: dict, read,
     <span id="zone">{zone}</span>
     <span>{m.datetime_display}</span></header>
   <div id="lwc"></div>
-  <footer><span>Triggers on the {candle_rule} — a wick doesn't count. Times UTC.</span>
+  <footer><span>Triggers on the {candle_rule} — a wick doesn't count. Times UTC.
+    {legend}</span>
     <span>Descriptive, not investment advice</span></footer>
 </div>
 <script>{lib}</script>
