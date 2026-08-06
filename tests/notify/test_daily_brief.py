@@ -811,3 +811,68 @@ def test_plan_chart_lands_before_the_narrative(tmp_path):
     finally:
         pc.plan_chart_html, pc.screenshot_html = orig_html, orig_shot
     assert order == ["chart", "text"], order
+
+
+# --- Product split: brief bot vs trading-agent bot (2026-08-06) ------------
+def test_cards_move_to_the_agent_bot_when_one_is_configured(tmp_path):
+    """Two layers, two products (Vincent 2026-08-06). With an agent bot
+    configured, the brief message carries the brief and its OWN scorecard
+    only; every card artefact ships to the agent bot instead."""
+    db = _load_daily_brief()
+    verdict = JudgeVerdict(accuracy=5, recipe=5, voice=4, notes="ok")
+    client = _FakeClient([ReadModel(**GOLDEN), verdict])
+    sends = []
+    kwargs = _run_kwargs(tmp_path, client, sends)
+    kwargs["env"] = dict(kwargs["env"], OI_TG_TOKEN_AGENT="agent-token")
+    # seed one live card so the agent product has something to say
+    from openinterests.cards import journal as _j
+    from openinterests.cards.schema import (
+        SetupCard, CardSource, EntryZone, new_card_id)
+    card = SetupCard(
+        card_id=new_card_id(), created_at="2026-07-16T12:28:00Z",
+        source=CardSource(brief_id="b", brief_hash="x" * 64,
+                          lexicon_version="0.6", model_id="m"),
+        asset="BTC", timeframe="intraday", direction="long",
+        entry_zone=EntryZone(min=64000.0, max=64000.0), invalidation=63400.0,
+        targets=[65900.0], horizon_expiry="2026-07-17T00:28:00Z",
+        confidence="mod")
+    _j.emit_event(card, "2026-07-16T12:28Z", kwargs["cards_path"])
+    assert db.run(**kwargs) == 0
+
+    by_token = {}
+    for token, chat, text in sends:
+        by_token.setdefault(token, []).append(text)
+    assert "agent-token" in by_token, [t for t, _, _ in sends]
+    agent_text = "\n".join(by_token["agent-token"])
+    assert "Trading agent" in agent_text
+    brief_text = "\n".join(v for k, v in
+                           ((k, "\n".join(v)) for k, v in by_token.items())
+                           if k != "agent-token")
+    # the cards live-block and scorecard left the brief entirely
+    assert "Live cards" not in brief_text
+    assert "Track record" not in brief_text
+    # ...and the agent bot got them, on the user's own chat id
+    assert any(chat == "42" for token, chat, _ in sends if token == "agent-token")
+
+
+def test_without_an_agent_bot_the_brief_is_unchanged(tmp_path):
+    db = _load_daily_brief()
+    verdict = JudgeVerdict(accuracy=5, recipe=5, voice=4, notes="ok")
+    client = _FakeClient([ReadModel(**GOLDEN), verdict])
+    sends = []
+    assert db.run(**_run_kwargs(tmp_path, client, sends)) == 0
+    assert len(sends) == 1  # one product, one message, exactly as before
+
+
+def test_grade_leaves_the_decision_box_but_the_net_ratio_stays():
+    from openinterests.read import load_read
+    from openinterests.renderers.long_form import render_long_form
+    from pathlib import Path as _P
+    fix = _P(__file__).resolve().parent.parent / "fixtures"
+    read = load_read(fix / "2026-07-16-1228Z-read.json")
+    for lv in read.levels:
+        lv.grade = "B"
+    md = render_long_form(read)
+    box = md.split("```")[1]
+    assert "Setup" not in box
+    assert "net (" in box or "plan below" in box
