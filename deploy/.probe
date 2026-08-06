@@ -1,4 +1,19 @@
-# One-off VPS diagnostic channel (see .github/workflows/probe.yml).
-# Write the command(s) here, push, read the job logs. Read-only by
-# convention. Default payload: a harmless no-op.
-echo "probe ok — write your diagnostic here"
+cd ~/openinterests
+set -a; . ./.env; set +a
+PYTHONPATH=src python3 - <<'PY'
+import os
+from openinterests.notify.telegram import send_message
+tok, chat = os.environ.get("OI_TG_TOKEN_AGENT"), os.environ.get("OI_TG_CHAT_AGENT")
+print("agent token present:", bool(tok), "| agent chat present:", bool(chat))
+if not (tok and chat):
+    raise SystemExit("agent bot not configured on this host")
+try:
+    r = send_message(tok, chat,
+                     "<b>Trading agent</b>\n"
+                     "Bot wired. From now on this channel carries the cards: "
+                     "live positions, fills, post-mortems and the track record. "
+                     "The brief bots keep the briefs.")
+    print("send ok:", r.get("ok"))
+except Exception as e:
+    print("send FAILED:", type(e).__name__, str(e)[:200])
+PY
