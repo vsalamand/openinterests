@@ -59,12 +59,21 @@ def test_html_none_without_candles_or_plan():
     assert plan_chart_html(_fixture_state_with_candles(), read2) is None
 
 
-def test_caption_is_the_plan_in_one_line():
+def test_caption_breathes_and_agrees_with_the_brief():
+    """Reader 2026-08-06: the caption was one run-on line of eleven values.
+    One block per branch now, in the brief's words, with the NET ratio and
+    the same observation-only verdict the Decision Box gives."""
     cap = plan_caption(_fixture_read())
-    assert cap.startswith("No-trade zone 63,700–65,450")
-    assert "▲ Long" in cap and "> 65,450 · TP 66,000 · SL 64,100" in cap
-    assert "▼ Short" in cap and "< 63,700 · TP 60,300 · SL 64,100" in cap
-    assert "R:R" in cap
+    lines = cap.splitlines()
+    assert lines[0] == "No-trade zone 63,700–65,450"
+    assert "▲ Long > 65,450" in lines
+    assert any("target 66,000 · stop 64,100" in l for l in lines)
+    assert "▼ Short < 63,700" in lines
+    assert any("target 60,300 · stop 64,100" in l for l in lines)
+    # net of friction, and the untradable branch says so
+    assert "net" in cap and "observation only" in cap
+    assert "R:R" not in cap and "TP " not in cap  # brief vocabulary, not codes
+    assert max(len(l) for l in lines) <= 60      # phone-width blocks
 
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
@@ -120,7 +129,8 @@ def test_brief_variant_carries_structure_and_no_positions():
                            filled=[{"direction": "long", "entry": 64200}],
                            variant="brief")
     assert '"va"' in html                      # weekly value area outline
-    assert "avwap 64,050" in html              # nearest anchored vwap
+    assert '"title": "AVWAP"' in html          # nearest anchored vwap, named
+    assert '"side": "left"' in html            # structure hugs the left edge
     assert "IN long" not in html               # positions are the other product
 
 
@@ -131,7 +141,7 @@ def test_agent_variant_carries_the_book_and_no_structure():
                            filled=[{"direction": "long", "entry": 64200}],
                            variant="agent")
     assert "IN long" in html
-    assert "avwap" not in html
+    assert '"title": "AVWAP"' not in html  # (the JS comment mentions it)
     assert '"va": null' in html
 
 

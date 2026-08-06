@@ -89,6 +89,19 @@ def assemble_state(*, now_ts: int, getter=get_json, poster=post_json, sleeper=No
             for c in c4h[-120:]
         ]
         state["series"] = safe("series", lambda: {"candles_4h": trimmed_4h}) or state.get("series")
+        # Day-trade CHART timeframe (Vincent 2026-08-06: "pour du day trade,
+        # en général on utilise le 15m, pas le 4h"). Display only: it lives
+        # under `series`, which the lint strips and the narrative may never
+        # cite. The TRIGGER rule stays the 4-hour candle close — that is
+        # pre-registered protocol, frozen until the round-1 verdict.
+        if trigger_profile == "tactical" and state.get("series") is not None:
+            c15 = safe("candles_15m", lambda: binance.fetch_candles(
+                "15m", now_ts - 2 * _DAY, now_ts, symbol=sym, getter=getter))
+            if c15:
+                state["series"]["candles_15m"] = [
+                    {"t": c["t"], "o": float(c["o"]), "h": float(c["h"]),
+                     "l": float(c["l"]), "c": float(c["c"])}
+                    for c in c15[-96:]]
         if state.get("series"):
             sw = safe("swings", lambda: recent_swings(trimmed_4h))
             if sw:
