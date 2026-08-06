@@ -16,3 +16,5 @@ Live cards (they fill on touch; the brief's own plans wait for the candle close)
 • LONG 64,900 [swing] — filled · target 66,924 · stop 64,000 · exp 08-11 03:31Z
 MSG
 PYTHONPATH=src ./.venv/bin/python analysis/panel.py --products agent --assets BTC 2>&1
+
+# re-fire Thu Aug  6 17:58:26 UTC 2026 (previous run was cancelled after 15min queued)
