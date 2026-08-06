@@ -128,6 +128,25 @@ PERSONAS = [
 ]
 
 
+#: The TRADING-AGENT product's review lens (reader ask 2026-08-06: "as-tu
+#: les feedbacks des panels ia ?" — it had none. A product with no
+#: measurement instrument drifts; the brief has three voices and a vision
+#: pass, this one had zero). One voice, one short prompt: this message is a
+#: position book, not an analysis.
+AGENT_PROMPT = (
+    "Tu reçois ce message quotidien de ton agent de trade sur Telegram, "
+    "sur mobile. Ce n'est PAS une analyse de marché : c'est un LIVRE DE "
+    "POSITIONS — ce qui est engagé, ce qui attend, ce qui vient de se "
+    "dénouer, et le score cumulé. Test principal : en 5 secondes, "
+    "sais-tu ce que tu as en cours et ce qui va se déclencher en premier ? "
+    "Juge : hiérarchie (l'engagé avant l'attente), lisibilité mobile "
+    "(longueur de ligne, aération), information manquante pour décider, "
+    "information en trop. Dis aussi si un bloc « ce qui a changé "
+    "aujourd'hui » (cards ouvertes / remplies / dénouées) vaut la peine, "
+    "ou si l'état seul suffit. Problèmes concrets avec leur fix, du plus "
+    "grave au plus mineur, puis note /5. 200 mots max, en français."
+)
+
 #: Chart legibility review (reader ask 2026-08-05: "les charts ne sont pas
 #: assez lisibles" — the text panels never SAW the PNG). One vision call per
 #: product panel, on the day's plan-chart image.
@@ -332,16 +351,21 @@ def reviewers(env: dict) -> list:
 
 def latest_brief(briefs_dir: Path, asset: str,
                  product: str = "swing") -> "Path | None":
-    pattern = (f"*-{asset}.md" if product == "swing"
-               else f"*-{asset}-tactical.md")
+    if product == "agent":  # one book per run, both assets in it
+        pattern = "*-agent.md"
+    elif product == "swing":
+        pattern = f"*-{asset}.md"
+    else:
+        pattern = f"*-{asset}-tactical.md"
     cands = sorted(p for p in briefs_dir.glob(pattern)
-                   if "-panel-" not in p.name)  # never panel the panel
+                   if "-panel-" not in p.name        # never panel the panel
+                   and (product == "agent" or "-agent" not in p.name))
     return cands[-1] if cands else None
 
 
 def run_panel(brief_md: str, env: dict, *, reviewers_fn=reviewers,
               previous: "str | None" = None, context: str = CONTEXT,
-              diagnostic: bool = False) -> str:
+              diagnostic: bool = False, personas: bool = True) -> str:
     """One brief -> consolidated panel markdown. Failures per reviewer are
     reported, never raised — a panel must not break on one vendor."""
     revs = reviewers_fn(env)
@@ -352,9 +376,15 @@ def run_panel(brief_md: str, env: dict, *, reviewers_fn=reviewers,
     # Diagnostic runs (--vendors) stay at ONE call per vendor: the persona
     # fan-out tripled the API cost of a wiring check (probe 2026-08-03,
     # 3× Gemini 429s where one would have answered the question).
-    jobs = ([(label, HYBRID) for label, _ in revs]
-            if len(revs) > 1 or diagnostic
-            else [(f"{revs[0][0]} · {name}", prompt) for name, prompt in PERSONAS])
+    if not personas:
+        # The agent product's lens IS the whole prompt: appending HYBRID
+        # would ask a position book for data-integrity bugs and copywriting
+        # scores it has no business answering.
+        jobs = [(label, "") for label, _ in revs]
+    elif len(revs) > 1 or diagnostic:
+        jobs = [(label, HYBRID) for label, _ in revs]
+    else:
+        jobs = [(f"{revs[0][0]} · {name}", prompt) for name, prompt in PERSONAS]
     callers = dict(revs)
     if previous:
         brief_md = (brief_md + "\n\n---\nPANEL PRECEDENT (deja traite — ne "
@@ -399,7 +429,12 @@ def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers,
         for product in products:
             # Per-product suffix keeps the delta chains separate: a tactical
             # review must diff against the previous TACTICAL round.
-            suffix = f"{asset}" if product == "swing" else f"{asset}-tactical"
+            if product == "agent":
+                suffix = "agent"
+                if asset != assets[0]:
+                    continue  # one book per run, reviewed once
+            else:
+                suffix = f"{asset}" if product == "swing" else f"{asset}-tactical"
             path = latest_brief(briefs_dir, asset, product=product)
             if path is None:
                 print(f"# {asset} · {product}\n\n(no brief found)\n")
@@ -410,11 +445,22 @@ def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers,
             print(f"# {asset} · {product} — {path.name}"
                   + (f" (delta vs {prior_panels[-1].name})" if prior_panels else "")
                   + "\n")
-            result = run_panel(
-                path.read_text(encoding="utf-8"), env,
-                reviewers_fn=reviewers_fn, previous=previous,
-                context=CONTEXT if product == "swing" else CONTEXT_TACTICAL,
-                diagnostic=bool(args.vendors))
+            if product == "agent":
+                # ONE voice: the book is a dozen lines, and three reviews of
+                # it would cost more than they teach. The first vendor
+                # available answers — so an exhausted Anthropic balance does
+                # not silence the product's only instrument.
+                result = run_panel(
+                    path.read_text(encoding="utf-8"), env,
+                    reviewers_fn=lambda e: reviewers_fn(e)[:1],
+                    previous=previous, context=AGENT_PROMPT,
+                    diagnostic=bool(args.vendors), personas=False)
+            else:
+                result = run_panel(
+                    path.read_text(encoding="utf-8"), env,
+                    reviewers_fn=reviewers_fn, previous=previous,
+                    context=CONTEXT if product == "swing" else CONTEXT_TACTICAL,
+                    diagnostic=bool(args.vendors))
             # The text reviewers never SEE the PNG the reader sees — one
             # vision pass on the day's chart covers the visual layer too.
             png = path.with_suffix(".png")

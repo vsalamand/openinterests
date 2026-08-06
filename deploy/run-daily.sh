@@ -51,5 +51,5 @@ PYTHONPATH=src ./.venv/bin/python scripts/daily_brief.py >> data/cron.log 2>&1
 # once quality plateaus ("on limitera le panel auto quand la qualité sera là").
 if ls briefs/"$(date -u +%F)"-*.md 2>/dev/null | grep -v -- '-panel-\|-tactical' | grep -q .; then
   echo "--- auto-panel $(date -u +%H:%MZ) ---" >> data/cron.log
-  PYTHONPATH=src ./.venv/bin/python analysis/panel.py --products swing >> data/cron.log 2>&1 || true
+  PYTHONPATH=src ./.venv/bin/python analysis/panel.py --products swing,agent >> data/cron.log 2>&1 || true
 fi

@@ -102,7 +102,8 @@ def vps_checks(today: str) -> None:
     check(bool(rows), f"market_history has today's row ({today})")
 
     briefs = [p for p in (REPO / "briefs").glob(f"{today}-*.md")
-              if "-panel-" not in p.name and "-tactical" not in p.name]
+              if "-panel-" not in p.name and "-tactical" not in p.name
+              and "-agent" not in p.name]
     if briefs:
         sh = REPO / "data" / "shadow_cards.jsonl"
         shadow_today = sh.exists() and today in sh.read_text(encoding="utf-8")

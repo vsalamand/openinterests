@@ -820,12 +820,21 @@ def run(*, getter, poster, client, telegram_send, now_ts, env,
     # The trading-agent product speaks once per run, covering both assets —
     # the portfolio view its user needs, and one notification instead of two.
     if agent_msgs:
+        digest = "<b>Trading agent</b>\n\n" + "\n\n".join(agent_msgs)
         try:
             ag_token, ag_chat = _agent_creds(env, assets[0])
-            telegram_send(ag_token, ag_chat,
-                          "<b>Trading agent</b>\n\n" + "\n\n".join(agent_msgs))
+            telegram_send(ag_token, ag_chat, digest)
         except Exception as e:  # noqa: BLE001 — never blocks the run
             print(f"agent digest send failed ({type(e).__name__})")
+        try:
+            # Persist what was SENT so the panel can review the agent product
+            # too: a product without a measurement instrument drifts (the
+            # trading-agent message had none until 2026-08-06).
+            Path(briefs_dir).mkdir(parents=True, exist_ok=True)
+            (Path(briefs_dir) / f"{date}-agent.md").write_text(
+                digest, encoding="utf-8")
+        except OSError as e:
+            print(f"agent digest not saved ({type(e).__name__})")
 
     _maybe_send_weekly(token, chat_id, telegram_send, now_ts,
                        metrics_path=metrics_path,

@@ -269,3 +269,45 @@ def test_chart_review_skips_anthropic_without_a_key(tmp_path):
                        poster=lambda u, b, headers=None: {
                            "choices": [{"message": {"content": "ok 5/5"}}]})
     assert "ok 5/5" in out and "unavailable" not in out
+
+
+# --- The trading-agent product gets its own review lens (2026-08-06) -------
+def test_agent_product_is_reviewed_by_one_voice_with_its_own_lens(tmp_path):
+    """It had no instrument at all: the brief has three voices and a vision
+    pass, the agent book had zero — and what is not measured drifts."""
+    from analysis import panel
+    (tmp_path / "2026-08-06-agent.md").write_text(
+        "<b>Trading agent</b>\n\nBTC\nIN POSITION\n▲ LONG 64,900 · swing",
+        encoding="utf-8")
+    (tmp_path / "2026-08-06-BTC.md").write_text("swing brief", encoding="utf-8")
+    seen = {}
+
+    def fake_reviewers(env):
+        def one(prompt, brief):
+            seen.setdefault("prompts", []).append(prompt)
+            seen.setdefault("briefs", []).append(brief)
+            return "hiérarchie claire 4/5"
+        return [("claude", one), ("gemini", one), ("grok", one)]
+
+    rc = panel.main(["--products", "agent", "--assets", "BTC,ETH"],
+                    env={"ANTHROPIC_API_KEY": "x"}, briefs_dir=tmp_path,
+                    reviewers_fn=fake_reviewers,
+                    chart_review_fn=lambda png: "unused")
+    assert rc == 0
+    # one book, one voice, one review — not three, not one per asset
+    assert len(seen["prompts"]) == 1
+    assert "LIVRE DE POSITIONS" in seen["prompts"][0]
+    # the agent lens is the WHOLE prompt — no brief-review boilerplate
+    assert "COPYWRITING" not in seen["prompts"][0]
+    assert "BUGS DONNÉES" not in seen["prompts"][0]
+    assert "IN POSITION" in seen["briefs"][0]
+    # and it never reviews the swing brief under the agent lens
+    assert "swing brief" not in seen["briefs"][0]
+    assert (tmp_path / "2026-08-06-panel-agent.md").exists()
+
+
+def test_agent_file_is_never_picked_up_as_a_swing_brief(tmp_path):
+    from analysis.panel import latest_brief
+    (tmp_path / "2026-08-06-agent.md").write_text("book", encoding="utf-8")
+    assert latest_brief(tmp_path, "BTC", product="swing") is None
+    assert latest_brief(tmp_path, "BTC", product="agent").name.endswith("-agent.md")
