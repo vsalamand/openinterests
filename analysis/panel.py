@@ -446,13 +446,15 @@ def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers,
                   + (f" (delta vs {prior_panels[-1].name})" if prior_panels else "")
                   + "\n")
             if product == "agent":
-                # ONE voice: the book is a dozen lines, and three reviews of
-                # it would cost more than they teach. The first vendor
-                # available answers — so an exhausted Anthropic balance does
-                # not silence the product's only instrument.
+                # EVERY vendor, same lens (Vincent 2026-08-06: "je veux un
+                # retour du panel sur les 3 IA"). My cost argument was
+                # wrong-headed: vendor divergence is exactly where the
+                # signal lives — Gemini scored the brief's copywriting 4/5
+                # the same day Fable and Grok scored it 3/5. Three reviews
+                # of a dozen lines cost about 6 cents.
                 result = run_panel(
                     path.read_text(encoding="utf-8"), env,
-                    reviewers_fn=lambda e: reviewers_fn(e)[:1],
+                    reviewers_fn=reviewers_fn,
                     previous=previous, context=AGENT_PROMPT,
                     diagnostic=bool(args.vendors), personas=False)
             else:
