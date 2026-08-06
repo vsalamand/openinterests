@@ -845,6 +845,8 @@ def test_cards_move_to_the_agent_bot_when_one_is_configured(tmp_path):
     assert "agent-token" in by_token, [t for t, _, _ in sends]
     agent_text = "\n".join(by_token["agent-token"])
     assert "Trading agent" in agent_text
+    # one notification for the whole book, not one per asset
+    assert len(by_token["agent-token"]) == 1
     brief_text = "\n".join(v for k, v in
                            ((k, "\n".join(v)) for k, v in by_token.items())
                            if k != "agent-token")

@@ -580,8 +580,12 @@ def test_trade_plan_execution_block_and_rr_flag():
     assert "Inside 63,700–65,450 → no swing trade, stay flat." in md
     assert "A daily candle close above 65,450: bullish plan." in md
     assert "A daily candle close below 63,700: bearish plan." in md
-    assert "Neither prints while this brief is valid" in md
-    assert "*The daily candle close = 00:00 UTC, Binance spot.*" in md
+    # Guardrail audit 2026-08-06: the candle spec and the "neither prints"
+    # restatement left this block — the Decision Box states the rule once,
+    # at the top, and the Action line already says to stand aside.
+    assert "Neither prints while this brief is valid" not in md
+    assert "*The daily candle close = 00:00 UTC, Binance spot.*" not in md
+    assert md.count("Daily candle close, 00:00 UTC") == 1
     # Long branch: reward 0.8% vs risk 2.1% -> flagged below the 2:1 minimum.
     assert ("R:R (0.4) · net (0.3) — **observation only: R:R below the 2:1 minimum net of friction**" in md)
     # Short branch: healthy ratio, no flag on that line.

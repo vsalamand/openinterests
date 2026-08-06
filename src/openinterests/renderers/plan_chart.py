@@ -146,7 +146,9 @@ def plan_chart_html(state: dict, read,
     for d, trig, tgt, inv, grade, rr in branches:
         side = "#43c58a" if d == "up" else "#e07a77"
         word = "LONG" if d == "up" else "SHORT"
-        g = f" · {grade}" if grade else ""
+        # The A/B/C grade is trading-layer: it left the Decision Box with
+        # the product split, so it leaves the BRIEF chart too (2026-08-06).
+        g = f" · {grade}" if grade and variant == "agent" else ""
         lines.append({"price": trig, "color": side, "style": 0, "width": 2,
                       "title": f"{word}{g}", "axis": True})
         lines.append({"price": tgt, "color": side, "style": 2, "width": 1,
@@ -221,7 +223,7 @@ def plan_chart_html(state: dict, read,
     spot_line = f"spot {_fmt_px(float(spot_usd), scale)}"
     # The A/B/C grade and the IN marker read as unexplained codes on the
     # axis chips (vision review 2026-08-06) — one legend line in the footer.
-    legend = "A/B/C = setup grade."
+    legend = ("A/B/C = setup grade." if variant == "agent" else "")
     if filled and variant == "agent":
         legend += " IN = position filled."
     lib = _VENDOR.read_text(encoding="utf-8")
@@ -250,8 +252,7 @@ def plan_chart_html(state: dict, read,
     <span>{m.datetime_display}</span></header>
   <div id="lwc"></div>
   <footer><span>Triggers on the {candle_rule} — a wick doesn't count. Times UTC.
-    {legend}</span>
-    <span>Descriptive, not investment advice</span></footer>
+    {legend}</span></footer>
 </div>
 <script>{lib}</script>
 <script>
