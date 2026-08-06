@@ -62,6 +62,14 @@ or budgets (the two-layers governance rule).
      seat tracks revenue READINESS: evidence of willingness-to-pay,
      what the journal publication decision waits on, what a first
      paying reader would need that we don't measure.
+   - *CDO (design)*: standing seat, added 2026-08-06 (Vincent). Owns the
+     READING experience end-to-end: Decision Box hierarchy, chart
+     legibility, Telegram rendering (blockquote/chunk constraints).
+     Instruments: the vision chart-review score, the panel copywriting
+     score, reader screenshots. Standing question: can the reader decide
+     in 10 seconds on mobile? Guard: design serves the DECISION, never
+     engagement — no proof-looking aesthetics that imply authority the
+     data doesn't carry (the Market Owl lesson, 2026-08-05).
    - *CFO*: spend vs the ~50$/month cap (the dashboard's COÛTS line).
    Protocol/product/budget findings → Vincent, as always.
 7. **Report in French**: what was found, what shipped, what waits on

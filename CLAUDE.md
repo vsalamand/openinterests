@@ -91,8 +91,12 @@ runs unattended on an EU VPS; this repo is the whole system.
   **Comex cadence** (Vincent asked for a weekly comex): folded as a
   weekly checkpoint into the Sunday review (WEEKLY-REVIEW.md step 6,
   one line per seat incl. a standing CRO/revenue seat — revenue is 0 by
-  design during calibration, the seat tracks revenue READINESS); the
-  full comex review re-runs at round boundaries.
+  design during calibration, the seat tracks revenue READINESS — and a
+  standing CDO/design seat, 2026-08-06 Vincent: owns the reading
+  experience, instrumented by the vision chart-review + panel
+  copywriting scores; design serves the decision, never
+  engagement/false authority); the full comex review re-runs at round
+  boundaries.
 - **Journal private during calibration** (~2-3 weeks from 2026-07-28), then
   decide on publication; hashes prove anteriority retroactively.
 - **VALIDATION.md (pre-registered H0/H1 protocol) is deferred** until the end
