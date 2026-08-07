@@ -76,6 +76,13 @@ def static_checks() -> None:
           "panel skips any product with nothing produced today")
     check('args.date or today' in panel,
           "panel keeps a --date escape hatch for manual older rounds")
+    # The correction loop is the instrument (2026-08-07): open findings ride
+    # back into the review, so a repeat is named a REGRESSION instead of
+    # being re-filed as new for the sixth round running.
+    reg = REPO / "docs" / "PANEL-FINDINGS.md"
+    check(reg.exists(), "the panel-findings register exists")
+    check("open_findings(" in panel,
+          "panel feeds the open findings back to the reviewers")
     for product in ("agent", "checkin"):
         check(f'"{product}"' in panel, f"panel knows the {product} product")
     for wf, runner in RUNNER_OF.items():

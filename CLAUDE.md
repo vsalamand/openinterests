@@ -418,6 +418,21 @@ fakes, zero network.
   fact — whenever a displayed fact changes. Measured: the Sunday review's
   CTO line counts post-merge defects; if it does not fall, the diagnosis
   was wrong and we look further.
+- **The correction loop is the bottleneck, not the content** (2026-08-07,
+  Vincent: "j'en ai assez de lire la prochaine mesure sera la bonne";
+  Fable: "le produit ne s'améliore plus, il se réimprime"). Findings were
+  precise, free, and repeated — the wall finding reached its 6th round.
+  Instrument: `docs/PANEL-FINDINGS.md`, one row per finding, leaving
+  `open` only as fixed (PR + **the test that keeps it fixed**), refused
+  (reason) or deferred (what unblocks it); the open rows ride back into
+  the next review so a repeat returns labelled REGRESSION. Asserted by
+  health_check + a test that every open row names its test. Root cause of
+  the specific failures: I shipped against TEXT findings and TEXT tests,
+  so anything living only in pixels (label placement, weight, hierarchy)
+  had no verification at all — hence the first render test
+  (`test_no_two_chart_labels_overlap`, headless Chromium, label boxes).
+  The register's last section lists what is still uncovered; the biggest
+  is END-TO-END ON REAL DATA (every test drives fakes).
 - **Guardrails (post-audit 2026-08-03, standing rules)**: (1) NEVER edit a
   production workflow for a probe — write the command into deploy/.probe
   and push (probe.yml runs it on the VPS, logs in the job; CTO review

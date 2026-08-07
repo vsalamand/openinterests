@@ -391,3 +391,47 @@ def test_checkin_has_its_own_lens(tmp_path):
     assert "CONTINUITÉ" in seen[0][0]           # its own lens, not the brief's
     assert "Status: Bias intact" in seen[0][1]
     assert (tmp_path / f"{FIXTURE_DAY}-panel-BTC-checkin.md").exists()
+
+
+# --- The findings register feeds back into the review (2026-08-07) ---------
+def test_open_findings_are_fed_back_so_a_repeat_is_a_regression(tmp_path):
+    """Fable's verdict: "trois panels, corrections identiques, zéro
+    appliquée". The register is the instrument; it only works if the
+    reviewers SEE the open rows and can name a repeat by its ID."""
+    reg = tmp_path / "PANEL-FINDINGS.md"
+    reg.write_text(
+        "# Panel findings\n\n"
+        "## Open — brief\n\n| B-01 | IV cited for a later event |\n\n"
+        "## Fixed\n\n| A-03 | live price missing | #126 |\n",
+        encoding="utf-8")
+    text = panel.open_findings(reg)
+    assert "B-01" in text
+    assert "A-03" not in text          # only the OPEN sections travel
+
+    seen = {}
+    panel.run_panel("BRIEF BODY", {"ANTHROPIC_API_KEY": "x"},
+                    reviewers_fn=lambda e: [
+                        ("claude", lambda p, b: seen.setdefault("b", b) or "ok")],
+                    findings=text)
+    assert "B-01" in seen["b"]
+    assert "REGRESSION" in seen["b"]   # the instruction rides with it
+
+
+def test_the_register_exists_and_every_open_row_names_its_test():
+    """A fix with no test is a fix with a re-offence date — the register's
+    own rule, asserted so it cannot rot into a wish list."""
+    from pathlib import Path as _P
+    reg = (_P(__file__).resolve().parent.parent / "docs"
+           / "PANEL-FINDINGS.md").read_text(encoding="utf-8")
+    section, rows = None, 0
+    for line in reg.splitlines():
+        if line.startswith("## "):
+            section = line
+        if not line.startswith("| ") or line.startswith("| ID") \
+                or set(line) <= set("| -:"):
+            continue
+        cells = [c.strip() for c in line.strip("|").split("|")]
+        if section and section.startswith("## Open"):
+            rows += 1
+            assert len(cells) == 4 and cells[3], line
+    assert rows >= 8, rows

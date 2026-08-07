@@ -32,6 +32,22 @@ called untradable). Four measures, in order of impact:
 Also: verify anything schedule-shaped with `date -u` before stating it —
 "the next Day Trade is Monday" on a Thursday was a plain attention slip.
 
+## Panel findings are not optional (2026-08-07)
+
+The reader's verdict, and Fable's before it: *the product no longer
+improves, it reprints itself.* The same wall finding reached its SIXTH
+round unanswered while I shipped adjacent things and reported them as
+progress.
+
+- Every panel round: file each finding in `docs/PANEL-FINDINGS.md`. A row
+  leaves `open` only as **fixed** (with PR and test), **refused** (with a
+  reason) or **deferred** (with what unblocks it).
+- **No fix without the test that keeps it fixed**, named in the row. When
+  no test can exist, write `judgement` — and expect it back.
+- Never report a finding as handled without pointing at the row.
+- The open rows ride back into the next review, so a repeat comes back
+  labelled REGRESSION by the reviewers instead of re-filed by me as new.
+
 1. **Tests**: `uv run --with pytest python -m pytest tests -q` — all green or stop.
 2. **CLAUDE.md**: if this change alters a product decision, a convention, or
    the live state (cards, lexicon, cadence), update CLAUDE.md in the same
