@@ -406,6 +406,18 @@ fakes, zero network.
   rigor moved to pre-registered protocols + ship loop + audits; the
   full brainstorm→spec→plan cycle RESUMES for heavy design work
   (selection-policy v2 at the round-1 boundary, the executor app).
+- **Defect review (2026-08-07, Vincent: "tu fais beaucoup d'erreurs et
+  oublis… ces erreurs me coûtent beaucoup de crédit")**: 23 merges in 30h;
+  the dominant defect class was COHERENCE — the same fact changed on one
+  surface, stale on its twin — not logic. Four standing measures, in the
+  ship skill: (1) BATCH by theme, not by idea; (2) run `/code-review` on
+  the diff before merging (it existed and went unused for 23 merges);
+  (3) coherence tests over content tests ("the caption agrees with the
+  decision box" beats "the caption contains X"); (4) sweep
+  docs/SURFACES.md — the registry of which render surface carries which
+  fact — whenever a displayed fact changes. Measured: the Sunday review's
+  CTO line counts post-merge defects; if it does not fall, the diagnosis
+  was wrong and we look further.
 - **Guardrails (post-audit 2026-08-03, standing rules)**: (1) NEVER edit a
   production workflow for a probe — write the command into deploy/.probe
   and push (probe.yml runs it on the VPS, logs in the job; CTO review
