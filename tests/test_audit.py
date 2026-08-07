@@ -721,3 +721,22 @@ def test_avwap_scalars_render_in_structure():
         "structure": {"avwap_low_usd": 1896.0, "avwap_high_usd": 1885.3}})
     assert "| AVWAP (swing low) | $1,896 |" in md
     assert "| AVWAP (swing high) | $1,885.3 |" in md
+
+
+def test_every_order_book_wall_is_verifiable_not_only_the_largest():
+    """Only the largest wall per side used to render, while the prose may
+    cite any wall in the book — so a REAL wall read as an invented number
+    ("ask wall 65,500 cited, absent from the table", twice in two days,
+    panel 2026-08-06→07). It was never invented; it was unverifiable,
+    which for a reader is worse."""
+    from openinterests.renderers.audit import render_full_data
+    md = render_full_data({
+        "asset": "BTC", "structure": {"spot_usd": 64000},
+        "orderbook": {
+            "top_ask_wall_price": 64500.0, "top_ask_wall_btc": 9.0,
+            "ask_walls": [{"price": 64500.0, "btc": 9.0},
+                          {"price": 65500.0, "btc": 4.0}],
+            "bid_walls": [{"price": 64000.0, "btc": 10.0},
+                          {"price": 63900.0, "btc": 5.0}]},
+    })
+    assert "$65,500" in md and "$63,900" in md

@@ -110,6 +110,11 @@ round 2 in `docs/BACKLOG.md`.
 | B-10 | "Structure breakdown" reading describes the present state instead of the break it names | #135 | prompt rule (READING A LEVEL YOU NAME AS BROKEN) + the same pin test |
 | B-11 | "Spot buying carries the tape" while 4h CVD is in distribution and taker is 0.85 sell | #135 | prompt rule (a flow claim NAMES its metric and window) + the same pin test — the lint form fired on correct prose and was deleted |
 
+| V-08 | Right-hand labels run over the price scale, masking the graduations | 08-07 | `test_no_label_runs_over_the_price_scale` — a regression I introduced the same day the placement was rewritten (`right:6px` positions against the WIDGET, which includes the scale) |
+| V-09 | Two plan levels at one price print twice: an axis chip and an in-chart label, stacked and unreadable (the long's stop IS the short's trigger) | 08-05→07 | `test_two_plan_levels_at_one_price_are_named_once` — the chip absorbs the other title; the de-collision pass cannot separate them, one is drawn by the library |
+| V-10 | The no-trade band darkens the red candles inside it — the V-04 fix over-corrected | 08-07 | the borders carry the band now (fill 0.20 → 0.09); measured by the vision review |
+| B-15 | A real order-book wall reads as an invented number: only the LARGEST wall per side rendered in the table, while the prose may cite any wall in the book ("ask wall 65,500 absent from the table", twice in two days) | 08-06→07 | `test_every_order_book_wall_is_verifiable_not_only_the_largest` |
+
 ## Refused
 
 | ID | Finding | Why |

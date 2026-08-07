@@ -264,3 +264,49 @@ def test_the_footer_is_not_the_smallest_text_on_the_chart():
     foot = int(_re.search(r"footer\{[^}]*font-size:(\d+)px", html).group(1))
     axis = int(_re.search(r"fontSize: (\d+)", html).group(1))
     assert foot >= axis, (foot, axis)
+
+
+def test_two_plan_levels_at_one_price_are_named_once():
+    """The long's stop IS the short's trigger on a range plan, and the
+    chart printed both — an axis chip and an in-chart label at the same
+    height. The de-collision pass cannot separate them: one is drawn by the
+    library, on the axis. So it is said once (panel 2026-08-05→07)."""
+    read = _fixture_read()
+    ups = [lv for lv in read.levels if lv.direction == "up"]
+    dns = [lv for lv in read.levels if lv.direction == "down"]
+    # make the long's stop exactly the short's trigger
+    ups[0].invalidation.value = dns[0].trigger.value
+    d = _chart_data(plan_chart_html(_busy_state(), read))
+    at = [l for l in d["lines"] + d.get("offscale", [])
+          if l["price"] == float(dns[0].trigger.value)]
+    assert len(at) == 1, at
+    assert "SHORT" in at[0]["title"] and "SL" in at[0]["title"], at[0]
+
+
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_no_label_runs_over_the_price_scale(tmp_path):
+    """`right:6px` positions against the WIDGET, which includes the price
+    scale — that is how "les étiquettes de droite masquent l'échelle de
+    prix" appeared the same day the placement was rewritten."""
+    pytest.importorskip("playwright")
+    from playwright.sync_api import sync_playwright
+    html = plan_chart_html(_busy_state(), _fixture_read())
+    exe = _find_chromium()
+    with sync_playwright() as p:
+        kwargs = {"args": ["--no-sandbox", "--disable-gpu"]}
+        if exe:
+            kwargs["executable_path"] = exe
+        browser = p.chromium.launch(**kwargs)
+        page = browser.new_page(viewport={"width": 1080, "height": 720})
+        page.set_content(html, wait_until="load")
+        page.wait_for_timeout(500)
+        plot = page.evaluate("chart.timeScale().width()")
+        boxes = page.evaluate(
+            "Array.from(document.querySelectorAll('.lbl')).map(e => {"
+            "  const r = e.getBoundingClientRect();"
+            "  const p = document.getElementById('lwc').getBoundingClientRect();"
+            "  return {t: e.textContent, right: r.right - p.left}; })")
+        browser.close()
+    assert boxes
+    for b in boxes:
+        assert b["right"] <= plot + 1, (b, plot)
