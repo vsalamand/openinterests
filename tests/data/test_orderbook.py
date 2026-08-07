@@ -107,3 +107,26 @@ def test_bucket_and_range_are_tunable():
     # bucket=50 keeps 100050 and 100000 as distinct buckets
     prices = {w["price"] for w in out["bid_walls"]}
     assert {100050, 100000} <= prices
+
+
+# --- B-08: one price cannot be both walls (panel 2026-08-07, ETH) ---------
+def test_a_price_that_appears_on_both_sides_keeps_only_the_heavier_wall():
+    """The reader was shown "bid wall 1,900 / ask wall 1,900", one flagged
+    crossed and never purged. Bucketing put a bid at 1,899 and an ask at
+    1,901 on the same grid point — a printing artefact, not a signal."""
+    snap = _snap([["1899", "50"]], [["1901", "5"]])
+    out = build_orderbook_walls([snap] * 3, bucket=100)
+    bids = [w["price"] for w in out["bid_walls"]]
+    asks = [w["price"] for w in out["ask_walls"]]
+    assert not (set(bids) & set(asks)), (bids, asks)
+    assert 1900 in bids and 1900 not in asks     # the heavier side keeps it
+
+
+def test_a_moving_book_never_loses_a_real_wall():
+    """The first version of the purge filtered against the AVERAGE mid: the
+    walls are time-averaged over snapshots while the mid is one number, so
+    a book that drifted during the window lost legitimate walls."""
+    present = _snap([["100000", "10"]], [["100010", "1"]])
+    moved = _snap([["99000", "1"]], [["100010", "1"]])
+    out = build_orderbook_walls([present, present, moved, moved, moved])
+    assert any(w["price"] == 100000 for w in out["bid_walls"])

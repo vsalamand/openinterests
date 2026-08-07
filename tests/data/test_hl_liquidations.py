@@ -65,3 +65,25 @@ def test_build_hl_liquidations_clusters_by_side_of_spot():
     assert out["total_below_musd"] == 11.9
     assert out["total_above_musd"] == 2.6
     assert build_hl_liquidations([], 64500.0) is None
+
+
+# --- B-05: a zone nobody can reach is noise (panel 2026-08-07) ------------
+def test_zones_far_from_spot_are_dropped():
+    """"Top whale long-liq zone $19,686" beside a $64k spot, and another at
+    +427%: real numbers about real positions, irrelevant to any horizon
+    this product plans on, and they made the whole block read as noise."""
+    from openinterests.data.compute.liquidations import build_hl_liquidations
+    spot = 64000.0
+    out = build_hl_liquidations([
+        {"px": 19686.0, "value_usd": 50e6, "szi": 1},    # -69%: dropped
+        {"px": 340483.0, "value_usd": 90e6, "szi": -1},  # +432%: dropped
+        {"px": 61000.0, "value_usd": 12e6, "szi": 1},    # -4.7%: kept
+        {"px": 67000.0, "value_usd": 8e6, "szi": -1},    # +4.7%: kept
+    ], spot)
+    longs = [z["px"] for z in out["long_zones"]]
+    shorts = [z["px"] for z in out["short_zones"]]
+    assert all(abs(px - spot) / spot <= 0.15 for px in longs + shorts)
+    assert longs and shorts                      # the relevant ones survive
+    # the aggregate posture still counts EVERY position: it is a positioning
+    # axis, not a level, and its archive must stay comparable over time
+    assert out["whale_long_musd"] == 62.0 and out["whale_short_musd"] == 98.0

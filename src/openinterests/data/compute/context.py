@@ -35,7 +35,7 @@ def _corr(btc_closes, series):
     return round(c, 2)
 
 
-def _format_events(ff_events, now_ts):
+def _format_events(ff_events, now_ts, structured: "list | None" = None):
     now = datetime.fromtimestamp(now_ts, tz=timezone.utc)
     horizon = now + _HORIZON
     out = []
@@ -60,6 +60,8 @@ def _format_events(ff_events, now_ts):
             if bits:
                 label += f" ({', '.join(bits)})"
             out.append(label)
+            if structured is not None:
+                structured.append({"label": label, "ts": int(dt.timestamp())})
         except Exception:
             continue
     return "; ".join(out) if out else None
@@ -93,14 +95,23 @@ def _expiry_event(now_ts) -> "str | None":
 
 
 def build_macro(btc_closes, nq_closes, dxy_closes, ff_events, now_ts) -> dict:
-    events = _format_events(ff_events, now_ts)
+    dated: list = []
+    events = _format_events(ff_events, now_ts, structured=dated)
     expiry = _expiry_event(now_ts)
     if expiry:
         events = f"{events}; {expiry}" if events else expiry
+    # The NEXT catalyst, structured. The events string is chronological but
+    # prose picked from it freely, and three rounds running the brief named
+    # tomorrow's payrolls while the day's own claims print was nine hours
+    # away (panel 2026-08-05→07). A renderer cannot pick wrong; a model can.
+    dated.sort(key=lambda e: e["ts"])
+    nxt = dated[0] if dated else None
     return {
         "corr_nq": _corr(btc_closes, nq_closes),
         "corr_dxy": _corr(btc_closes, dxy_closes),
         "events": events,
+        "next_event": nxt["label"] if nxt else None,
+        "next_event_ts": nxt["ts"] if nxt else None,
     }
 
 

@@ -1,4 +1,5 @@
 from __future__ import annotations
+import re
 
 from openinterests.read import Read, Level, branch_rr, effective_grade, friction_for
 from openinterests.renderers.audit import render_coverage, render_full_data
@@ -84,10 +85,17 @@ def render_key_levels(state: dict | None, read: "Read | None" = None,
         price = _resolve_level(state, path)
         if price is None:
             continue
-        if any(abs(price - p) / spot * 100 < _LADDER_DEDUPE_PCT
-               for p, _, _ in picked):
+        # A level that collapses into one already picked is CONFLUENCE, not
+        # a duplicate to discard: three names on one price is the strongest
+        # thing a level can say, and the ladder silently ate it (panel
+        # 2026-08-07: "triple confluence at 1,882.5 never named").
+        near = next((i for i, (p, _, _, _) in enumerate(picked)
+                     if abs(price - p) / spot * 100 < _LADDER_DEDUPE_PCT),
+                    None)
+        if near is not None:
+            picked[near][3].append(label)
             continue
-        picked.append((price, label, ""))
+        picked.append([price, label, "", []])
 
     # Annotate the day's triggers in place, or add them as their own rows.
     triggers = {}
@@ -95,16 +103,16 @@ def render_key_levels(state: dict | None, read: "Read | None" = None,
         triggers.setdefault(lv.direction, float(lv.trigger.value))
     for direction, t_price in triggers.items():
         note = " ← up trigger" if direction == "up" else " ← down trigger"
-        for i, (price, label, old_note) in enumerate(picked):
+        for i, (price, label, old_note, also) in enumerate(picked):
             if abs(price - t_price) / spot * 100 < _TRIGGER_MATCH_PCT:
                 # The row takes the trigger's EXACT price: the gamma flip
                 # showed 62,900 (display rounding) as the down-trigger row
                 # while the plan said 62,877 — two prices for one level
                 # (grok catch, 2026-08-02).
-                picked[i] = (t_price, label, old_note or note)
+                picked[i] = [t_price, label, old_note or note, also]
                 break
         else:
-            picked.append((t_price, "plan trigger", note))
+            picked.append([t_price, "plan trigger", note, []])
 
     def side_rows(rows):
         # Nearest N to spot, triggers always kept, displayed top-down.
@@ -127,9 +135,9 @@ def render_key_levels(state: dict | None, read: "Read | None" = None,
     # destroying the alignment monospace was for). Trigger annotation is a
     # 2-char ▲/▼ prefix now, prices display-round at asset scale, and the
     # price column width adapts to the widest price actually shown.
-    pw = max((len(_disp(p, spot)) for p, _, _ in above + below), default=6)
+    pw = max((len(_disp(p, spot)) for p, _, _, _ in above + below), default=6)
 
-    def fmt(price, label, note):
+    def fmt(price, label, note, also=()):
         mark = ("▲ " if "up trigger" in note
                 else ("▼ " if "down trigger" in note else "  "))
         pct = f"({(price - spot) / spot * 100:+.1f}%)"
@@ -139,6 +147,11 @@ def render_key_levels(state: dict | None, read: "Read | None" = None,
         label = (label.replace("anchored vwap (swing low)", "vwap from swing low")
                  .replace("anchored vwap (swing high)", "vwap from swing high")
                  .replace("30-day ", "30d "))
+        # Confluence is the level's strongest claim: name the count where
+        # the eye already is, not in a sentence the model may or may not
+        # write (panel 2026-08-07).
+        if len(also) >= 1:
+            label = f"{label} +{len(also)}"
         return f"{mark}{_disp(price, spot):>{pw}} {label} {pct}"
 
     lines = [f"**Spot {spot:,.0f}**", "", "### Key levels", "```"]
@@ -152,7 +165,7 @@ def render_key_levels(state: dict | None, read: "Read | None" = None,
     if any(r[2] for r in above + below):
         lines.append("*▲ ▼ mark the plan's trigger levels*")
     # One plain-English line for the densest concept on the map (reader ask).
-    if any(label == "gamma flip" for _, label, _ in above + below):
+    if any(label == "gamma flip" for _, label, _, _ in above + below):
         lines.append("*gamma flip ≈ where dealer hedging turns from dampening "
                      "moves to amplifying them*")
     lines.append("")
@@ -209,7 +222,7 @@ def _level_line(lv: Level, friction: float = 0.0,
     else:
         dist = ("+" if lv.direction == "up" else "-") + lv.distance_pct.display
     head = (f"**{arrow} {_PATH.get(lv.direction, lv.direction)} · "
-            f"{lv.trigger.display} ({dist}%){grade}**")
+            f"{lv.trigger.display} ({dist}% from spot){grade}**")
     chain = lv.prose_chain.replace("\n", "  \n")
     # Deterministic risk/reward line from the structured endpoints (reader
     # ask): signed moves from the trigger, in the lint-exempt parenthesized
@@ -219,7 +232,13 @@ def _level_line(lv: Level, friction: float = 0.0,
         trig = float(lv.trigger.value)
         risk = (float(lv.invalidation.value) - trig) / trig * 100
         target = (float(lv.first_target.value) - trig) / trig * 100
-        rr = f"Risk ({risk:+.1f}%) · Target ({target:+.1f}%)"
+        # Say WHICH reference (panel 2026-08-07): the branch head prints
+        # the trigger's distance from SPOT while these print distance from
+        # the TRIGGER, and both were bare percentages. The reader read it
+        # as an inconsistency, correctly — nothing said they measured
+        # different things.
+        rr = (f"From the trigger: Risk ({risk:+.1f}%) · "
+              f"Target ({target:+.1f}%)")
         if risk:
             ratio = abs(target) / abs(risk)
             net = ratio - friction
@@ -305,6 +324,23 @@ def _regime_line(state) -> "str | None":
     return f"{pos} the weekly value area ({_px(val)}\u2013{_px(vah)})"
 
 
+def _short_event(label: str) -> str:
+    """"Aug 07 12:30 UTC Unemployment Claims (cons 203K, prior 197K)" ->
+    "Claims 12:30 UTC". The box is 38 columns wide; the full label is in
+    the appendix table."""
+    label = label.split(" (")[0].strip()
+    m = re.match(r"^\w{3} \d{1,2} (\d{1,2}:\d{2}) UTC\s+(.+)$", label)
+    if not m:
+        return label[:30]
+    name = m.group(2).strip()
+    for long, short in (("Unemployment Claims", "Claims"),
+                        ("Non-Farm Employment Change", "Payrolls"),
+                        ("Average Hourly Earnings", "Earnings"),
+                        ("Deribit monthly options expiry", "Deribit expiry")):
+        name = name.replace(long, short)
+    return f"{name[:22]} {m.group(1)} UTC"
+
+
 def _decision_box(read: Read, state, profile: str) -> list:
     """The plan as a 5-line card readable in 8 seconds (editorial v2,
     2026-08-05 — 'one story, one decision'; Decision Box shape from the
@@ -364,6 +400,13 @@ def _decision_box(read: Read, state, profile: str) -> list:
             # observation-only flag STAY: those are brief-layer honesty,
             # they stop a dressed-up ratio from being published.
             rows.append(f"   net ({net:.1f})")
+    # The NEXT catalyst, chosen by the machine. Three rounds running the
+    # prose named tomorrow's payrolls while the day's own print was nine
+    # hours away (panel 2026-08-05→07) — the events string is chronological
+    # but a model picks from it freely. A renderer cannot pick wrong.
+    nxt = ((state or {}).get("macro") or {}).get("next_event")
+    if nxt:
+        rows.append(f"Next    {_short_event(str(nxt))}")
     candle = ("Daily candle close, 00:00 UTC"
               if profile == "swing" else "4-hour candle close, UTC")
     rows.append(f"Rule    {candle}")

@@ -25,6 +25,30 @@ def _walls_for_side(acc_side: dict, samples: int) -> list:
     return rows[:4]
 
 
+def _purge_crossed(bid_walls: list, ask_walls: list, mid: float) -> tuple:
+    """One price cannot be a bid wall AND an ask wall.
+
+    Bucketing rounds prices onto a grid, so on a tight book a bid at 1,899
+    and an ask at 1,901 both land on 1,900 — which the brief published as
+    "bid wall and ask wall at 1,900", one of them flagged crossed and never
+    purged (panel 2026-08-07, ETH). That is a printing artefact, not a weak
+    signal: drop it at the source instead of asking the model to reason
+    around it. The bucket belongs to the heavier side.
+
+    Deliberately NOT filtered: a wall sitting the "wrong" side of the mid.
+    The walls are time-averaged over several snapshots while the mid is a
+    single average, so a book that moved during the window would lose real
+    walls — the first version of this function did exactly that.
+    """
+    bids, asks = list(bid_walls), list(ask_walls)
+    for px in {w["price"] for w in bids} & {w["price"] for w in asks}:
+        b = next(w for w in bids if w["price"] == px)
+        a = next(w for w in asks if w["price"] == px)
+        loser, side = (b, bids) if b["btc"] < a["btc"] else (a, asks)
+        side.remove(loser)
+    return bids, asks
+
+
 def build_orderbook_walls(snapshots: list, *, bucket=100, rng=0.05) -> "dict | None":
     samples = len(snapshots)
     if samples == 0:
@@ -55,6 +79,7 @@ def build_orderbook_walls(snapshots: list, *, bucket=100, rng=0.05) -> "dict | N
     bid_walls = _walls_for_side(acc["bids"], samples)
     ask_walls = _walls_for_side(acc["asks"], samples)
     mid = sum(mids) / len(mids)
+    bid_walls, ask_walls = _purge_crossed(bid_walls, ask_walls, mid)
 
     top_bid = bid_walls[0] if bid_walls else None
     top_ask = ask_walls[0] if ask_walls else None

@@ -78,3 +78,45 @@ def test_track_record_line_is_lint_exempt(tmp_path):
     out.write_text(brief, encoding="utf-8")
     res = _run_lint(out, FIX / "2026-07-16-1228Z-state.json")
     assert res.returncode == 0, res.stdout + res.stderr
+
+
+# --- B-01: an option cannot price an event it does not live to see -------
+def _lint_with(tmp_path, body: str, state: dict):
+    import importlib.util
+    import json as _json
+    spec = importlib.util.spec_from_file_location(
+        "brief_lint", REPO / "scripts" / "brief_lint.py")
+    bl = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bl)
+    md = tmp_path / "b.md"
+    md.write_text(body, encoding="utf-8")
+    errs, _ = bl.lint(str(md), _json.dumps(state))
+    return [e for e in errs if e.startswith("[iv-expiry]")]
+
+
+_IV_SENTENCE = ("Front implied volatility at 23.3% sits below the 30-day, "
+                "so the payrolls report is not priced as a high-volatility "
+                "event yet.\n")
+
+
+def test_iv_claim_about_an_event_after_the_front_expiry_is_blocked(tmp_path):
+    """Four rounds running: the brief argued the payrolls print was "not
+    priced" from an option that settled 28 hours BEFORE it. Not a matter of
+    degree — the instrument is dead by then."""
+    state = {"options": {"front_expiry_date": "2026-08-06"},
+             "macro": {"next_event_ts": 1786105800}}   # 2026-08-07 12:30 UTC
+    assert _lint_with(tmp_path, _IV_SENTENCE, state)
+
+
+def test_the_same_claim_passes_when_the_expiry_outlives_the_event(tmp_path):
+    state = {"options": {"front_expiry_date": "2026-08-08"},
+             "macro": {"next_event_ts": 1786105800}}
+    assert not _lint_with(tmp_path, _IV_SENTENCE, state)
+
+
+def test_an_iv_sentence_with_no_event_claim_is_left_alone(tmp_path):
+    state = {"options": {"front_expiry_date": "2026-08-06"},
+             "macro": {"next_event_ts": 1786105800}}
+    assert not _lint_with(
+        tmp_path, "Front implied volatility at 23.3% is near its 30-day.\n",
+        state)

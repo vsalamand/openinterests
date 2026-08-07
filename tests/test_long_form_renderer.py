@@ -18,8 +18,12 @@ def test_renders_required_sections_and_content():
     # verdict is the airy TL;DR (plain lines, no bold blob)
     assert "The auction spent the morning balancing" in md
     # trade-plan branch heads, verbatim shape
-    assert "**↑ Bullish · 65,450 (+2.0%)**" in md
-    assert "**↓ Bearish · 63,700 (-0.7%)**" in md
+    # Every distance states its reference (panel 2026-08-07): the head
+    # measures from SPOT, the risk/target line from the TRIGGER, and both
+    # used to be bare percentages the reader read as an inconsistency.
+    assert "**↑ Bullish · 65,450 (+2.0% from spot)**" in md
+    assert "**↓ Bearish · 63,700 (-0.7% from spot)**" in md
+
     # change_note lives in the appendix now, not the narrative
     assert "**What changed.** Open interest trimmed 3.1% in 24h" in md
     assert md.index("<!-- FULL-DATA-TABLE -->") < md.index("**What changed.**")
@@ -388,3 +392,69 @@ def test_ten_second_base_holds_only_the_decision():
     assert read.verdict.prose[:40] not in base
     assert read.verdict.prose[:40] in appendix
     assert len([l for l in base.splitlines() if l.strip()]) <= 22
+
+
+# --- B-02: the machine picks the catalyst, not the prose ------------------
+def test_the_decision_box_names_the_nearest_catalyst_from_state():
+    """Three rounds running the prose named tomorrow's payrolls while the
+    day's own claims print was nine hours away. The events string is
+    chronological; a model picks from it freely, a renderer cannot."""
+    import json
+    read = load_read(FIX / "2026-07-16-1228Z-read.json")
+    state = json.loads((FIX / "2026-07-16-1228Z-state.json").read_text(
+        encoding="utf-8"))
+    state["macro"]["next_event"] = ("Aug 07 12:30 UTC Unemployment Claims "
+                                    "(cons 203K, prior 197K)")
+    md = render_long_form(read, state)
+    box = md.split("```")[1]
+    assert "Next    Claims 12:30 UTC" in box, box
+    # …and the box still fits a phone column
+    assert max(len(l) for l in box.splitlines()) <= 40, box
+
+
+def test_no_catalyst_line_when_the_calendar_is_empty():
+    import json
+    read = load_read(FIX / "2026-07-16-1228Z-read.json")
+    state = json.loads((FIX / "2026-07-16-1228Z-state.json").read_text(
+        encoding="utf-8"))
+    state["macro"]["next_event"] = None
+    assert "Next    " not in render_long_form(read, state).split("```")[1]
+
+
+def test_every_distance_states_its_reference():
+    """The head measures from SPOT, the risk/target line from the TRIGGER.
+    Both were bare percentages, and the reader read the pair as an
+    inconsistency — correctly, since nothing said they differed."""
+    from pathlib import Path as _P
+    read = load_read(_P(__file__).resolve().parent.parent / "exemplars"
+                     / "BTC-swing-2026-07-16-1228Z.read.json")
+    md = render_long_form(read)
+    assert "% from spot)" in md
+    assert "From the trigger: Risk (" in md
+
+
+def test_confluence_is_named_on_the_ladder_row():
+    """Three names on one price is the strongest thing a level can say, and
+    the ladder silently ate it: the dedupe dropped the extra names as
+    duplicates (panel 2026-08-07, ETH: "triple confluence at 1,882.5 never
+    named")."""
+    from openinterests.renderers.long_form import render_key_levels
+    state = {"structure": {"spot_usd": 1900.0,
+                           "vp_week": {"vah": 1882.5, "val": 1800.0,
+                                       "poc": 1850.0},
+                           "pwh": 1883.0},          # same price, second name
+             "series": {"avwap": {"from_swing_high": [1882.4]}},
+             "options": {}, "orderbook": {}}
+    rows = "\n".join(render_key_levels(state, None, "swing"))
+    conf = [l for l in rows.splitlines() if "1,882" in l or "1,883" in l]
+    assert conf and any("+" in l.split("(")[0] for l in conf), rows
+
+
+def test_a_lone_level_carries_no_confluence_marker():
+    from openinterests.renderers.long_form import render_key_levels
+    state = {"structure": {"spot_usd": 1900.0,
+                           "vp_week": {"vah": 1950.0, "val": 1800.0,
+                                       "poc": 1850.0}},
+             "options": {}, "orderbook": {}}
+    rows = "\n".join(render_key_levels(state, None, "swing"))
+    assert " +1" not in rows and " +2" not in rows, rows

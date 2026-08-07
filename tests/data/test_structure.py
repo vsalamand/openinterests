@@ -185,14 +185,17 @@ def test_ema_4h_none_when_history_short():
 def test_vp_session_scopes_to_current_utc_day_only():
     c4, c1d, _ = _minimal_args()
     day_start = 20000 * _DAY
-    now_ts = day_start + 5 * 3600  # 05:00 UTC on the current day
+    now_ts = day_start + 8 * 3600  # 08:00 UTC — a session with 8 hours in it
     c1h = (
         # yesterday: huge volume at price ~100, must be excluded from vp_session
         [_c(day_start - 3600 * (k + 1), 101, 99, 100, vb=1000, vs=1000) for k in range(5)]
         # today: smaller volume at price ~200
-        + [_c(day_start + 3600 * k, 201, 199, 200, vb=10, vs=10) for k in range(5)]
+        # a REAL session: eight hours whose typical prices actually spread,
+        # otherwise the profile is one bucket wide and (rightly) suppressed
+        + [_c(day_start + 3600 * k, 201 + k, 199 + k, 200 + k, vb=10, vs=10)
+           for k in range(8)]
     )
-    s = build_structure(64146, c1d, c4, c1h, now_ts=now_ts)
+    s = build_structure(200, c1d, c4, c1h, now_ts=now_ts)
     assert s["vp_session"]["poc"] == 200
 
 
@@ -214,12 +217,15 @@ def test_vp_session_none_when_now_ts_absent():
 def test_vp_comp30_covers_full_1h_window():
     c4, c1d, _ = _minimal_args()
     day_start = 20000 * _DAY
-    now_ts = day_start + 5 * 3600
+    now_ts = day_start + 8 * 3600
     c1h = (
         [_c(day_start - 3600 * (k + 1), 101, 99, 100, vb=1000, vs=1000) for k in range(5)]
-        + [_c(day_start + 3600 * k, 201, 199, 200, vb=10, vs=10) for k in range(5)]
+        # a REAL session: eight hours whose typical prices actually spread,
+        # otherwise the profile is one bucket wide and (rightly) suppressed
+        + [_c(day_start + 3600 * k, 201 + k, 199 + k, 200 + k, vb=10, vs=10)
+           for k in range(8)]
     )
-    s = build_structure(64146, c1d, c4, c1h, now_ts=now_ts)
+    s = build_structure(200, c1d, c4, c1h, now_ts=now_ts)
     # composite spans both days -> dominated by yesterday's heavier volume at 100
     assert s["vp_comp30"]["poc"] == 100
     # while the session (today only) still isolates the smaller cluster at 200
@@ -253,3 +259,28 @@ def test_eth_weekly_value_area_has_width():
     vp = vprofile(candles, bucket=auto_bucket(1905))
     assert vp["vah"] > vp["val"]
     assert (vp["vah"] - vp["val"]) >= 10  # several bins wide
+
+
+# --- B-09: an immature session value area is no signal at all -------------
+def test_a_young_session_serves_no_value_area():
+    """Panel 2026-08-07 (ETH): "session VAL = POC = VAH à 03:31 UTC" — three
+    hours of tape narrated as a value area. Under six hours there is no
+    session to profile, so the block is absent rather than misleading."""
+    c4, c1d, _ = _minimal_args()
+    day_start = 20000 * _DAY
+    c1h = [_c(day_start + 3600 * k, 201, 199, 200, vb=10, vs=10)
+           for k in range(3)]
+    s = build_structure(200, c1d, c4, c1h, now_ts=day_start + 3 * 3600)
+    assert s["vp_session"] is None
+
+
+def test_a_session_collapsed_onto_one_bucket_is_suppressed():
+    """Enough hours, but every trade in one bin: VAL == VAH is a printing
+    artefact, not a value area."""
+    c4, c1d, _ = _minimal_args()
+    day_start = 20000 * _DAY
+    # 8 hours all inside a single auto-bucket (0.25 wide at price 200)
+    c1h = [_c(day_start + 3600 * k, 200.05, 200.0, 200.0, vb=10, vs=10)
+           for k in range(8)]
+    s = build_structure(200, c1d, c4, c1h, now_ts=day_start + 8 * 3600)
+    assert s["vp_session"] is None

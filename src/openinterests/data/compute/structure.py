@@ -5,6 +5,12 @@ from collections import Counter
 from datetime import datetime, timezone
 
 
+#: Hours of completed session before a session value area means anything.
+#: Under this the profile is one bucket wide and says only "the day just
+#: started" (panel 2026-08-07).
+SESSION_MIN_HOURS = 6
+
+
 def auto_bucket(px: "float | None") -> float:
     """Price-proportional volume-profile bin (~0.16% of price, nice-number
     step). The historical $100 bin was calibrated for BTC around 64k; on the
@@ -107,12 +113,21 @@ def build_structure(spot: float, candles_1d: list, candles_4h: list,
         prior_month = candles_1M[-2]
         pmh, pml = float(prior_month["h"]), float(prior_month["l"])
 
+    # A session value area needs a SESSION. Before ~6 hours of trade the
+    # profile collapses onto one bucket and prints VAL = POC = VAH, which
+    # the brief then narrated as if a 3-hour range were a value area
+    # (panel 2026-08-07, ETH: "VAL = POC = 1,900 à 03:31 UTC"). An immature
+    # profile is not a small signal, it is no signal — do not serve it.
     vp_session = None
     if now_ts is not None and candles_1h:
         day_start = _start_of_utc_day(now_ts)
         today = [c for c in candles_1h if c["t"] >= day_start]
-        if today:
-            vp_session = vprofile(today, bucket=bkt, va=0.70)
+        if len(today) >= SESSION_MIN_HOURS:
+            prof = vprofile(today, bucket=bkt, va=0.70)
+            if prof and prof.get("vah") is not None \
+                    and prof.get("val") is not None \
+                    and float(prof["vah"]) - float(prof["val"]) >= bkt:
+                vp_session = prof
 
     vp_comp30 = vprofile(candles_1h, bucket=bkt, va=0.70) if candles_1h else None
 
