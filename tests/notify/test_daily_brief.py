@@ -222,8 +222,12 @@ def test_checkin_says_tonight_decides_when_a_trigger_is_within_a_day(tmp_path):
     assert db.run(**kwargs) == 0
     txt = sends[0][2]
     assert txt.split("\n")[2] == (
-        "<b>Nothing today — tonight's close (Jul 23, 00:00 UTC) decides: "
-        "below 63,700 (0.7% below) the plan turns bearish.</b>")
+        "<b>One thing today: tonight's close (Jul 23, 00:00 UTC) — "
+        "below 63,700 (0.7% below) the plan turns bearish. "
+        "Flat until then.</b>")
+    # It must not claim the day is empty: this branch fires BECAUSE a
+    # trigger is within half a daily range (round-9, both voices).
+    assert "Nothing" not in txt.split("\n")[2]
     # Still one bold sentence, still the same triggers underneath.
     import re as _re
     assert sum(1 for b in _re.findall(r"<b>(.*?)</b>", txt)

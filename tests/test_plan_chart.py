@@ -705,15 +705,87 @@ def test_no_label_is_truncated_by_its_own_box(tmp_path):
     assert clipped == [], clipped
 
 
-def test_a_tight_branch_still_shows_its_ratio():
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_every_ratio_is_printed_once_and_on_its_target(tmp_path):
     """Round 7: "ratio 0.3R du long illisible face à une boîte de stop
-    disproportionnée". A branch whose profit box is too short to hold the
-    ratio is exactly the branch whose ratio matters most — it rides the
-    entry pill instead of vanishing."""
-    src = plan_chart_html(_busy_state(), _fixture_read())
-    assert "const roomy = Math.abs(yT - yE) > 48;" in src
-    assert "if (p.rr && !roomy) inner.textContent +=" in src
-    assert "if (p.rr && roomy) {" in src
+    disproportionnée" — a branch whose profit box is too short to hold the
+    ratio is exactly the branch whose ratio matters most. The first fix
+    MOVED it (inside the box when tall, onto the entry pill when not), so
+    the same number lived in two different places on two charts of one
+    product. A ratio prices the distance to the target: it rides the
+    TARGET, always, once — on its own row, touching the target's, so the
+    22-character string that V-47 saw truncated cannot come back.
+    `_busy_state` carries both extremes: a 0.3R long with a squeezed
+    profit box and an 8.4R short with a huge one."""
+    pytest.importorskip("playwright")
+    html = plan_chart_html(_busy_state(), _fixture_read())
+    labels, _ = _label_boxes(html)
+    for pos in _chart_data(html)["positions"]:
+        if not pos["rr"]:
+            continue
+        ratio = [lb for lb in labels if pos["rr"] in lb["t"]]
+        assert len(ratio) == 1, (pos["rr"], [c["t"] for c in ratio])
+        tgt = [lb for lb in labels
+               if lb["plan"] and pos["target_txt"] in lb["t"]]
+        assert len(tgt) == 1, (pos["target_txt"], [c["t"] for c in tgt])
+        r, t = ratio[0], tgt[0]
+        assert abs(r["x"] - t["x"]) < 1                  # same cell
+        gap = (r["y"] - (t["y"] + t["h"]) if r["y"] > t["y"]
+               else t["y"] - (r["y"] + r["h"]))
+        assert 0 <= gap <= 6, (gap, r["t"], t["t"])      # adjacent, not apart
+
+
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_a_waiting_order_alone_in_the_book_still_has_a_line(tmp_path):
+    """A pending line starts where the plan space starts, so its dashes
+    cannot be read as belonging to the position that IS open. With ONE
+    card in the book the pill sits to the LEFT of that space — and the
+    label then floated over the candles naming nothing. A label and the
+    level it names are one object: the line reaches back to the pill."""
+    pytest.importorskip("playwright")
+    from playwright.sync_api import sync_playwright
+    html = plan_chart_html(
+        _fixture_state_with_candles(), _fixture_read(), variant="agent",
+        filled=[{"direction": "long", "entry": 64200.0, "target": 65000.0,
+                 "stop": 63800.0, "waiting": True}])
+    exe = _find_chromium()
+    with sync_playwright() as p:
+        kwargs = {"args": ["--no-sandbox", "--disable-gpu"]}
+        if exe:
+            kwargs["executable_path"] = exe
+        browser = p.chromium.launch(**kwargs)
+        page = browser.new_page(viewport={"width": 1080, "height": 720})
+        page.set_content(html, wait_until="load")
+        page.wait_for_timeout(400)
+        geo = page.evaluate(
+            "(() => {"
+            "  const l = document.querySelector('.entryline')"
+            "    .getBoundingClientRect();"
+            "  const e = document.querySelector('.entrypill')"
+            "    .getBoundingClientRect();"
+            "  return {lx: l.x, ly: l.y, lh: l.height,"
+            "          ex: e.x, er: e.right, ey: e.y, eh: e.height}; })()")
+        browser.close()
+    assert 0 < geo["lx"] - geo["er"] <= 8, geo      # the line meets the pill
+    assert abs((geo["ey"] + geo["eh"] / 2)
+               - (geo["ly"] + geo["lh"] / 2)) <= 2, geo   # on the same level
+
+
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_a_price_that_is_both_a_stop_and_a_trigger_is_named_once(tmp_path):
+    """V-09: "the long's stop IS the short's trigger" — on a range plan
+    that identity is structural, not accidental, and it printed the same
+    number twice on one row. The position tool names it where it decides
+    something (the entry pill); the redundant stop label is dropped."""
+    pytest.importorskip("playwright")
+    read = _fixture_read()
+    ups = [lv for lv in read.levels if lv.direction == "up"]
+    dns = [lv for lv in read.levels if lv.direction == "down"]
+    ups[0].invalidation.value = dns[0].trigger.value   # long stop == short entry
+    labels, _ = _label_boxes(plan_chart_html(_busy_state(), read))
+    shared = "63,700"
+    assert sum(shared in lb["t"] for lb in labels) == 1, \
+        [lb["t"] for lb in labels if shared in lb["t"]]
 
 
 def test_the_no_trade_zone_lives_in_the_header_only():
