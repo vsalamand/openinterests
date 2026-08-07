@@ -829,6 +829,60 @@ def test_a_two_card_book_keeps_the_full_entry_pill(tmp_path):
     assert other.startswith(("WAITING SHORT", "SHORT")) and "63,000" in other
 
 
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_a_three_card_book_still_says_which_are_open(tmp_path):
+    """V-68 was filed on a THREE-card book — a filled long reading
+    `LONG 64,900` let a reviewer infer a waiting order from the price and
+    file the solid entry line as a standard violation. The fix was tested
+    on two cards only, which is the width case, not the one that broke."""
+    pytest.importorskip("playwright")
+    html = plan_chart_html(
+        _busy_state(), _fixture_read(), variant="agent",
+        filled=[{"direction": "long", "entry": 64200.0, "target": 65000.0,
+                 "stop": 63800.0},
+                {"direction": "short", "entry": 63000.0, "target": 62000.0,
+                 "stop": 63400.0, "waiting": True},
+                {"direction": "short", "entry": 65200.0, "target": 64000.0,
+                 "stop": 65600.0, "waiting": True}])
+    labels, _ = _label_boxes(html)
+    pills = [lb["t"] for lb in labels
+             if lb["t"].startswith(("IN ", "WAITING", "LONG ", "SHORT "))]
+    assert len(pills) == 3, [lb["t"] for lb in labels]
+    # Every pill says whether the card is carried or waiting — that is what
+    # the book is for, and no card count may take it away.
+    assert all(p.startswith(("IN ", "WAITING")) for p in pills), pills
+
+
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_a_sub_minimum_ratio_is_not_red_inside_a_green_box(tmp_path):
+    """Round 11: "label rouge « 0.3R · below 2R » placé dans la boîte
+    verte du long, couleur contradictoire" — caused by moving the ratio
+    INSIDE the profit box. It warns in amber, the caution channel this
+    chart already uses, not in the loss colour."""
+    pytest.importorskip("playwright")
+    from playwright.sync_api import sync_playwright
+    html = plan_chart_html(_busy_state(), _fixture_read())
+    exe = _find_chromium()
+    with sync_playwright() as p:
+        kwargs = {"args": ["--no-sandbox", "--disable-gpu"]}
+        if exe:
+            kwargs["executable_path"] = exe
+        browser = p.chromium.launch(**kwargs)
+        page = browser.new_page(viewport={"width": 1080, "height": 720})
+        page.set_content(html, wait_until="load")
+        page.wait_for_timeout(400)
+        colour = page.evaluate(
+            "(() => {const e = Array.from("
+            "  document.querySelectorAll('.lbl.pos'))"
+            "  .find(x => x.textContent.includes('below 2R'));"
+            " return e && getComputedStyle(e).color; })()")
+        browser.close()
+    assert colour, "the fixture must carry a sub-2R branch"
+    r, g, b = [int(v) for v in colour[4:-1].split(",")]
+    assert not (r > 200 and g < 130 and b < 130), colour   # not the loss red
+    assert r > 180 and 130 < g < 200 and b < 130, colour   # amber
+
+
 def test_the_footer_explains_a_dash_only_when_one_is_drawn():
     """A legend for a symbol that is not on the picture is the A-21 defect
     in its purest form: the book held no waiting order and the footer
@@ -894,20 +948,28 @@ def test_a_waiting_order_alone_in_the_book_still_has_a_line(tmp_path):
 
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
-def test_a_price_that_is_both_a_stop_and_a_trigger_is_named_once(tmp_path):
-    """V-09: "the long's stop IS the short's trigger" — on a range plan
-    that identity is structural, not accidental, and it printed the same
-    number twice on one row. The position tool names it where it decides
-    something (the entry pill); the redundant stop label is dropped."""
+def test_every_box_names_its_own_risk_edge(tmp_path):
+    """The V-09 merge rule was right about a pile-up at ONE anchor and
+    wrong about this: on a range plan the long's stop IS the short's
+    trigger, but the two live in different CELLS, 170px apart. Dropping
+    the second copy removed the only number on that box's risk edge —
+    "stop du LONG sans prix affiché", filed twice running, once as GRAVE.
+    Both labels stay."""
     pytest.importorskip("playwright")
     read = _fixture_read()
     ups = [lv for lv in read.levels if lv.direction == "up"]
     dns = [lv for lv in read.levels if lv.direction == "down"]
     ups[0].invalidation.value = dns[0].trigger.value   # long stop == short entry
-    labels, _ = _label_boxes(plan_chart_html(_busy_state(), read))
-    shared = "63,700"
-    assert sum(shared in lb["t"] for lb in labels) == 1, \
-        [lb["t"] for lb in labels if shared in lb["t"]]
+    labels, _ = _label_boxes(_html_or_skip(plan_chart_html(_busy_state(), read)))
+    shared = [lb for lb in labels if lb["plan"] and "63,700" in lb["t"]]
+    assert len(shared) == 2, [lb["t"] for lb in shared]
+    # and they are in different columns, which is why neither is redundant
+    assert abs(shared[0]["x"] - shared[1]["x"]) > 40, shared
+
+
+def _html_or_skip(html):
+    assert html is not None
+    return html
 
 
 def test_the_no_trade_zone_lives_in_the_header_only():

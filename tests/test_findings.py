@@ -212,3 +212,21 @@ def test_every_test_the_register_names_actually_exists():
                                f.read_text(encoding="utf-8"), re.MULTILINE))
     missing = sorted(named - have)
     assert missing == [], missing
+
+def test_a_closed_row_cited_again_reopens_as_a_regression():
+    """The closed rows travel to the reviewers now, so a cited ID can be
+    one of them — and column 3 there is `Fixed` (a PR number), not
+    `Raised`. Stamping the round count over it destroyed the fix reference
+    AND left the row filed as fixed, so the regression never came back as
+    open and no test could see it."""
+    reg = ("# R\n\n## Open — chart\n\n"
+           "| ID | Finding | Raised | Test that closes it |\n|---|---|---|---|\n\n"
+           "## Fixed\n\n| ID | Finding | Fixed | Test |\n|---|---|---|---|\n"
+           "| V-65 | stop label dropped | #156 | test_x |\n")
+    out = findings.merge(reg, [{"id": "V-65", "verdict": "regression",
+                         "text": "revu", "product": "chart"}], "08-08")
+    open_part = out.split("## Fixed")[0]
+    assert "V-65" in open_part                     # back where it can be seen
+    assert "RÉGRESSION" in open_part
+    assert "#156" in open_part                     # the fix reference survives
+    assert "V-65" not in out.split("## Fixed")[1]  # and left the closed list

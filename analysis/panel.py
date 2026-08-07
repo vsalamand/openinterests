@@ -264,19 +264,27 @@ def _vision_compat_call(png_bytes: bytes, prompt: str, *, url: str, key: str,
             {"type": "image_url",
              "image_url": {"url": f"data:image/png;base64,{b64}"}},
             {"type": "text", "text": prompt}]}],
-        "max_completion_tokens": 2000,
+        # Same cap and same honesty as the Anthropic branch: 2000 truncated
+        # two reviews mid-sentence in one round, and this is the path that
+        # runs precisely when the primary is out of credit.
+        "max_completion_tokens": 6000,
     }
     data = poster(url, body, headers={"Authorization": f"Bearer {key}"})
     choices = data.get("choices") or []
-    text = ((choices[0].get("message") or {}).get("content") or "").strip() if choices else ""
+    first = choices[0] if choices else {}
+    text = ((first.get("message") or {}).get("content") or "").strip()
     if not text:
         raise HttpError(f"empty completion from {model}")
+    if first.get("finish_reason") == "length":
+        text += ("\n\n(review TRUNCATED at the token cap \u2014 the findings "
+                 "below the cut were lost)")
     return text
 
 
 def chart_review(png_path: Path, *, client=None,
                  models: tuple = ANTHROPIC_MODELS,
-                 env: "dict | None" = None, poster=post_json) -> str:
+                 env: "dict | None" = None, poster=post_json,
+                 findings: "str | None" = None) -> str:
     """Vision review of the day's plan-chart PNG. Never raises.
 
     Anthropic first (Fable, then Sonnet), then the other vendor keys —
@@ -286,6 +294,14 @@ def chart_review(png_path: Path, *, client=None,
     import base64
     import os
     env = env if env is not None else dict(os.environ)
+    # THE REGISTER TRAVELS HERE TOO. It reached the text reviewers only,
+    # and the vision ones are exactly who filed the dropped stop label
+    # twice as NEW \u2014 the regression the feedback exists to name.
+    reg = open_findings() if findings is None else findings
+    prompt = CHART_PROMPT + REGISTRE + (
+        ("\n\n---\nCONSTATS DEJA ENREGISTRES : un constat marque corrige que "
+         "tu vois REVENIR est une REGRESSION, cite son ID.\n" + reg)
+        if reg else "")
     try:
         png_bytes = Path(png_path).read_bytes()
         b64 = base64.standard_b64encode(png_bytes).decode()
@@ -296,15 +312,25 @@ def chart_review(png_path: Path, *, client=None,
         for model in (models if client is not None else ()):
             try:
                 resp = client.messages.create(
-                    model=model, max_tokens=2000,
+                    # 2000 truncated two chart reviews mid-sentence in one
+                    # round: no score, no REGISTRE block, and no error —
+                    # the findings were simply lost and the register never
+                    # heard about them. A vision review costs one call; a
+                    # silently amputated one costs a round.
+                    model=model, max_tokens=6000,
                     messages=[{"role": "user", "content": [
                         {"type": "image", "source": {
                             "type": "base64", "media_type": "image/png",
                             "data": b64}},
-                        {"type": "text", "text": CHART_PROMPT + REGISTRE}]}],
+                        {"type": "text", "text": prompt}]}],
                 )
                 text = "".join(b.text for b in resp.content
                                if getattr(b, "type", "") == "text").strip()
+                if getattr(resp, "stop_reason", "") == "max_tokens":
+                    # SAY SO. A truncated review reads like a complete one
+                    # that happened to find fewer things.
+                    text += ("\n\n(review TRUNCATED at the token cap — the "
+                             "findings below the cut were lost)")
                 if text:
                     return f"[{model}]\n{text}"
             except Exception as e:  # noqa: BLE001 — try the fallback model
@@ -320,7 +346,7 @@ def chart_review(png_path: Path, *, client=None,
             model = env.get(model_env, default)
             try:
                 text = _vision_compat_call(
-                    png_bytes, CHART_PROMPT + REGISTRE, url=url, key=env[key_env],
+                    png_bytes, prompt, url=url, key=env[key_env],
                     model=model, poster=poster)
                 note = (f"\n(anthropic vision unavailable: "
                         f"{type(last).__name__}{_billing_hint(last)})" if last else "")
@@ -448,19 +474,64 @@ def latest_brief(briefs_dir: Path, asset: str,
 FINDINGS = Path(__file__).resolve().parent.parent / "docs" / "PANEL-FINDINGS.md"
 
 
-def open_findings(path=FINDINGS, limit: int = 4000) -> str:
-    """The `## Open` sections of the register, verbatim. Absent file -> ''."""
+def open_findings(path=FINDINGS, limit: int = 9000) -> str:
+    """The register's OPEN sections **and its FIXED ones**, verbatim.
+
+    Feeding the open rows alone left the loop blind exactly where it hurts:
+    the open list is empty when everything has a verdict, so a reviewer has
+    no ID to cite and a reappearance comes back labelled `NEW` — which is
+    how a fix that BROKE something (a stop label dropped as a duplicate,
+    2026-08-07) was filed twice as a new finding instead of once as a
+    regression. A closed row is the only thing a regression can be measured
+    against, so the closed rows travel too, under a header that says what
+    to do with them.
+    """
     try:
         text = path.read_text(encoding="utf-8")
     except OSError:
         return ""
-    keep, on = [], False
+    open_, fixed, mode = [], [], None
     for line in text.splitlines():
         if line.startswith("## "):
-            on = line.startswith("## Open")
-        if on:
-            keep.append(line)
-    return "\n".join(keep)[:limit]
+            mode = ("open" if line.startswith("## Open")
+                    else "fixed" if line.startswith("## Fixed") else None)
+            # `## Open \u2014 chart` says WHICH product a row belongs to; merged
+            # under one generic header, four products' rows become one
+            # untitled pile with four repeated table headers.
+            if mode == "open":
+                open_.append(line)
+            continue
+        if mode == "open":
+            open_.append(line)
+        elif mode == "fixed" and line.startswith("| ") \
+                and not line.startswith(("| ID", "|---")):
+            fixed.append(line)
+    out = list(open_)
+    if fixed:
+        out += ["", "## Fixed \u2014 SI TU REVOIS UN DE CES CONSTATS, cite son "
+                "ID avec le statut `regression`. Les plus RECENTS d'abord.",
+                "| ID | Constat | Corrige | Test |", "|---|---|---|---|"]
+        # NEWEST FIRST, BY ID, AND ROUND-ROBIN ACROSS FAMILIES. Reversing
+        # the table assumed it was chronological; it is not \u2014 rows are
+        # inserted wherever their section sits, so the cap below cut
+        # exactly the rows just shipped, which are the ones a regression
+        # would hit. IDs carry the order (`V-71` is newer than `V-09`), and
+        # interleaving the families keeps the newest chart, agent, check-in
+        # and brief rows all inside the budget instead of letting one
+        # family spend it.
+        import re as _re
+        fams: dict = {}
+        for row in fixed:
+            m = _re.match(r"\|\s*\*{0,2}([A-Z]+)-(\d+)", row)
+            fams.setdefault(m.group(1) if m else "?", []).append(
+                (int(m.group(2)) if m else -1, row))
+        for rows in fams.values():
+            rows.sort(key=lambda r: -r[0])
+        while any(fams.values()):
+            for rows in fams.values():
+                if rows:
+                    out.append(rows.pop(0)[1])
+    return "\n".join(out)[:limit]
 
 
 def run_panel(brief_md: str, env: dict, *, reviewers_fn=reviewers,

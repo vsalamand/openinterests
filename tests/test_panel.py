@@ -222,6 +222,82 @@ def test_chart_review_rides_the_panel_when_png_exists(tmp_path, capsys):
 
 
 # --- Vision fallback across vendors (2026-08-06) ---------------------------
+def test_the_register_reaches_the_vision_reviewers_too(tmp_path):
+    """V-66 fixed the TEXT channel and missed the one that produced the
+    bug: the chart reviewers filed the dropped stop label twice as NEW
+    because they were handed no register at all."""
+    from analysis.panel import chart_review
+    png = tmp_path / "plan.png"
+    png.write_bytes(b"\x89PNG\r\n\x1a\n fake")
+    seen = {}
+
+    class _Block:
+        type, text = "text", "4/5"
+
+    class _Resp:
+        content, stop_reason = [_Block()], "end_turn"
+
+    class _Client:
+        class messages:
+            @staticmethod
+            def create(**kw):
+                seen["prompt"] = kw["messages"][0]["content"][-1]["text"]
+                return _Resp()
+
+    chart_review(png, client=_Client(), env={},
+                 findings="| V-65 | stop label dropped | reverted |")
+    assert "V-65" in seen["prompt"] and "REGRESSION" in seen["prompt"].upper()
+
+
+def test_a_vision_review_truncated_by_another_vendor_says_so_too(tmp_path):
+    """The V-67 notice landed on the Anthropic branch only — and the other
+    branch is the one that runs when Anthropic is out of credit."""
+    from analysis.panel import chart_review
+    png = tmp_path / "plan.png"
+    png.write_bytes(b"\x89PNG\r\n\x1a\n fake")
+
+    class _Dead:
+        class messages:
+            @staticmethod
+            def create(**kw):
+                raise RuntimeError("credit balance is too low")
+
+    def poster(url, body, headers=None):
+        assert body["max_completion_tokens"] >= 6000, body
+        return {"choices": [{"finish_reason": "length",
+                             "message": {"content": "1. **Ecart** — la"}}]}
+
+    out = chart_review(png, client=_Dead(), env={"GEMINI_API_KEY": "k"},
+                       poster=poster, findings="")
+    assert "TRUNCATED" in out and "were lost" in out
+
+
+def test_a_truncated_chart_review_says_so(tmp_path):
+    """Round 11: two vision reviews stopped mid-sentence at the 2000-token
+    cap — no score, no REGISTRE block, and no error. The findings below
+    the cut were simply lost, and a truncated review reads exactly like a
+    complete one that happened to find fewer things."""
+    from analysis.panel import chart_review
+    png = tmp_path / "plan.png"
+    png.write_bytes(b"\x89PNG\r\n\x1a\n fake")
+
+    class _Block:
+        type, text = "text", "1. **Ecart au standard** — la ligne LONG est"
+
+    class _Cut:
+        content, stop_reason = [_Block()], "max_tokens"
+
+    class _Client:
+        class messages:
+            @staticmethod
+            def create(**kw):
+                assert kw["max_tokens"] >= 6000, kw["max_tokens"]
+                return _Cut()
+
+    out = chart_review(png, client=_Client(), env={})
+    assert "TRUNCATED" in out and "were lost" in out
+
+
 def test_chart_review_falls_back_to_another_vendor_when_anthropic_is_dead(tmp_path):
     """An exhausted Anthropic balance used to take the whole visual half of
     the audit down, with two other vendor keys sitting right there."""
@@ -400,16 +476,29 @@ def test_checkin_has_its_own_lens(tmp_path):
 def test_open_findings_are_fed_back_so_a_repeat_is_a_regression(tmp_path):
     """Fable's verdict: "trois panels, corrections identiques, zéro
     appliquée". The register is the instrument; it only works if the
-    reviewers SEE the open rows and can name a repeat by its ID."""
+    reviewers SEE the rows and can name a repeat by its ID.
+
+    The CLOSED rows travel too, newest first. Feeding the open ones alone
+    left the loop blind exactly where it hurts: the open list is empty
+    once everything has a verdict, so a reviewer has no ID to cite and a
+    reappearance comes back labelled `NEW` — which is how a fix that BROKE
+    something was filed twice as a new finding instead of once as a
+    regression (2026-08-07).
+    """
     reg = tmp_path / "PANEL-FINDINGS.md"
     reg.write_text(
         "# Panel findings\n\n"
         "## Open — brief\n\n| B-01 | IV cited for a later event |\n\n"
-        "## Fixed\n\n| A-03 | live price missing | #126 |\n",
+        "## Fixed\n\n| ID | Finding |\n|---|---|\n"
+        "| A-03 | live price missing | #126 |\n"
+        "| A-99 | the newest one | #200 |\n",
         encoding="utf-8")
     text = panel.open_findings(reg)
     assert "B-01" in text
-    assert "A-03" not in text          # only the OPEN sections travel
+    assert "## Open — brief" in text        # WHICH product the row belongs to
+    assert "A-03" in text and "A-99" in text
+    assert text.index("A-99") < text.index("A-03")   # newest first
+    assert "regression" in text                      # and what to do with them
 
     seen = {}
     panel.run_panel("BRIEF BODY", {"ANTHROPIC_API_KEY": "x"},

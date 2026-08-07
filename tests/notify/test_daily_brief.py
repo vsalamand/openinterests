@@ -222,7 +222,7 @@ def test_checkin_says_tonight_decides_when_a_trigger_is_within_a_day(tmp_path):
     assert db.run(**kwargs) == 0
     txt = sends[0][2]
     assert txt.split("\n")[2] == (
-        "<b>One thing today: tonight's close (00:00 UTC, Jul 23) — "
+        "<b>One thing today: tonight's 00:00 UTC close — "
         "below 63,700 (0.7% below spot) the plan turns bearish. "
         "Flat until then.</b>")
     # The percentage names WHAT it is measured from. "0.7% below" alone
@@ -266,7 +266,7 @@ def test_checkin_intraday_breach_switches_to_watching_wording(tmp_path):
     # posture AND why, because the day something is happening is the worst
     # day to make the reader assemble it from four blocks.
     assert txt.split("\n")[2] == (
-        "<b>Watch tonight's close (00:00 UTC, Jul 23) — spot is already above "
+        "<b>Watch tonight's 00:00 UTC close — spot is already above "
         "65,450, sellers no longer in control intraday.</b>")
     assert "Still valid" not in txt
     assert "Status:" not in txt and "Triggers" not in txt
@@ -1072,6 +1072,27 @@ def test_agent_book_lines_fit_a_phone_column(tmp_path):
         # COLUMNS, not codepoints — its twin below measures the same thing
         # and they must not disagree about what "44 wide" means.
         assert _columns(re.sub(r"<[^>]+>", "", line)) <= 44, line
+
+
+def test_the_waiting_queue_says_what_it_left_out(tmp_path):
+    """Round 11, Fable: "+28.4R agrégé WAITING incohérent avec la somme
+    des →R individuels (12.5R)". EXPOSURE counts every waiting card — a
+    truncated risk figure is worse than none — but the queue shows five,
+    so a reader who added the visible ratios got a different total and
+    called the aggregate unverifiable. It was. Either the aggregate lies
+    or the list names what it dropped."""
+    db = _load_daily_brief()
+    p = tmp_path / "cards.jsonl"
+    for i in range(7):
+        _seed_card(p, asset="BTC", direction="long",
+                   entry=64000.0 - i * 500, stop=63000.0 - i * 500,
+                   target=66000.0 - i * 500)
+    book = db._agent_book(p, {"BTC": 64100.0}, NOW)
+    rows = [l for l in book.splitlines() if l.startswith(("▲", "▼"))]
+    assert len(rows) == 5                       # the queue still fits a phone
+    assert "+2 more, further from spot" in book
+    # and the aggregate still counts all seven, which is why it has to say so
+    assert "7 waiting" in book
 
 
 def _columns(text: str) -> int:
