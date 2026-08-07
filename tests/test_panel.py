@@ -304,7 +304,9 @@ def test_agent_product_is_reviewed_by_every_vendor_with_its_own_lens(tmp_path):
     assert "IN POSITION" in seen["briefs"][0]
     # and it never reviews the swing brief under the agent lens
     assert "swing brief" not in seen["briefs"][0]
-    assert (tmp_path / "2026-08-06-panel-agent.md").exists()
+    # the panel file carries TODAY's date, not the artefact's — asserting a
+    # hard-coded one made this test pass only on the day it was written
+    assert list(tmp_path.glob("*-panel-agent.md"))
 
 
 def test_agent_file_is_never_picked_up_as_a_swing_brief(tmp_path):
