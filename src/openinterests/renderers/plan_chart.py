@@ -214,6 +214,19 @@ def plan_chart_html(state: dict, read,
                       "style": 3 if not wait else 1, "width": 2 if not wait else 1,
                       "title": (f"IN {word}" if not wait else f"waiting {word}"),
                       "axis": True})
+    # TWO PLAN LEVELS AT ONE PRICE ARE ONE LEVEL. The long's stop IS the
+    # short's trigger on a range plan, and the chart printed both: an axis
+    # chip ("SHORT · C") and an in-chart label ("SL long 1,882.5") at the
+    # same height, which every vision review since 2026-08-05 has reported
+    # as stacked and unreadable. The de-collision pass cannot separate them
+    # — one of the two is drawn by the library, on the axis. So say it
+    # once: the chip absorbs the other title.
+    for chip in [ln for ln in lines if ln.get("axis")]:
+        for other in [ln for ln in lines
+                      if not ln.get("axis") and ln["price"] == chip["price"]]:
+            short = other["title"].split(" ")[0:2]      # "SL long 1,882.5"
+            chip["title"] += " · " + " ".join(short)
+            lines.remove(other)
     # A fill sits AT its trigger: two axis chips at one price stacked
     # unreadably (vision review) — merge the IN chip into the trigger's.
     chips = [ln for ln in lines if ln["axis"]]
@@ -389,12 +402,16 @@ requestAnimationFrame(() => {{
       // most of the frame — at the same alpha it washed the whole chart
       // brown. Fade it in proportion to how much it covers.
       const cover = h / lwc.clientHeight;
-      const alpha = cover > 0.5 ? 0.10 : 0.20;
+      // Over-corrected once already: raising the fill to 0.20 made the
+      // band readable AND darkened the red candles inside it — three
+      // voices said so the same evening (2026-08-07). The BORDERS carry
+      // the band now; the fill only tints it.
+      const alpha = cover > 0.5 ? 0.05 : 0.09;
       band.style.cssText = 'position:absolute;left:0;top:' + top + 'px;height:'
         + h + 'px;width:' + w
         + 'px;background:rgba(224,164,88,' + alpha + ');pointer-events:none;'
-        + 'border-top:2px dashed rgba(224,164,88,.8);'
-        + 'border-bottom:2px dashed rgba(224,164,88,.8);'
+        + 'border-top:2px dashed rgba(224,164,88,.95);'
+        + 'border-bottom:2px dashed rgba(224,164,88,.95);'
         + 'box-sizing:border-box;z-index:3';
       lwc.appendChild(band);
       // Name the band inside the chart — the header title alone was "too
@@ -458,13 +475,18 @@ requestAnimationFrame(() => {{
     inner.style.cssText = 'background:rgba(19,21,23,.72);padding:1px 5px;'
       + 'border-radius:3px';
     tag.appendChild(inner);
-    tag.style.cssText = 'position:absolute;'
-      + (t.side === 'left' ? 'left:6px;' : 'right:6px;')
+    // `right:6px` would place the label over the PRICE SCALE — #lwc spans
+    // the whole widget while `w` is the plot only. That is how "les
+    // étiquettes de droite masquent l'échelle de prix" appeared the same
+    // day the placement was rewritten (panel 2026-08-07). Position from
+    // the left, against the plot edge, always.
+    tag.style.cssText = 'position:absolute;left:0;'
       + 'color:' + t.color + ';font-size:16px;font-weight:600;'
       + 'white-space:nowrap;pointer-events:none;z-index:4;top:0px';
     lwc.appendChild(tag);
     const tw = tag.offsetWidth;
     const x0 = t.side === 'left' ? 6 : Math.max(0, w - 6 - tw);
+    tag.style.left = x0 + 'px';
     const x1 = x0 + tw;
     let top = Math.max(t.y, 2);
     const hits = (y) => rects.some(r => y < r.y + r.h && r.y < y + 22

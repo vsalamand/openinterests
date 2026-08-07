@@ -412,6 +412,19 @@ ORDERBOOK = [
     ("top_ask_wall_price", "Largest ask wall", _usd, None),
     ("top_ask_wall_btc", "  ~size (BTC, time-weighted)", _btc, None),
     ("top_ask_wall_stable", "  ask-wall persistence", _plain, _wall_stable_reading),
+    # The RUNNER-UP walls. Only the largest per side used to render, while
+    # the prose may legitimately cite any wall in the book — so a real wall
+    # read as an invented number: "ask wall 65,500 cited, absent from the
+    # table", twice in two days (panel 2026-08-06→07). The number was never
+    # invented; it was unverifiable, which for a reader is worse.
+    ("bid_walls.1.price", "2nd bid wall", _usd, None),
+    ("bid_walls.1.btc", "  ~size", _btc, None),
+    ("bid_walls.2.price", "3rd bid wall", _usd, None),
+    ("bid_walls.2.btc", "  ~size", _btc, None),
+    ("ask_walls.1.price", "2nd ask wall", _usd, None),
+    ("ask_walls.1.btc", "  ~size", _btc, None),
+    ("ask_walls.2.price", "3rd ask wall", _usd, None),
+    ("ask_walls.2.btc", "  ~size", _btc, None),
 ]
 
 _WALL_ROLE = {"orderbook.top_bid_wall_price": ("support", -1),
