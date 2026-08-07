@@ -106,8 +106,41 @@ def _next_id(text: str, prefix: str) -> str:
     return f"{prefix}-{max(used) + 1 if used else 1:02d}"
 
 
+def _key(text: str) -> frozenset:
+    """Words that carry meaning in a finding, for near-duplicate detection."""
+    words = re.findall(r"[a-zàâçéèêëîïôûùüÿñ]{4,}", text.lower())
+    return frozenset(words) - {"dans", "pour", "avec", "sans", "plus", "sont",
+                               "chart", "check", "brief"}
+
+
+def _dedupe(entries: list) -> list:
+    """Three vendors reporting the same thing is ONE finding.
+
+    They review the same artefact under the same lens, so a real problem
+    comes back three times — as three `NEW` rows unless something merges
+    them. Overlap on the meaningful words is enough: these are one-line
+    findings, not essays.
+    """
+    out: list = []
+    for e in entries:
+        if e["id"] != "NEW":
+            out.append(e)
+            continue
+        k = _key(e["text"])
+        twin = next((o for o in out if o["id"] == "NEW"
+                     and o["product"] == e["product"]
+                     and o.get("round") == e.get("round")
+                     and k and _key(o["text"])
+                     and len(k & _key(o["text"])) / len(k | _key(o["text"])) >= 0.4),
+                    None)
+        if twin is None:
+            out.append(e)
+    return out
+
+
 def merge(register: str, entries: list, today: str) -> str:
     """Apply one round's entries to the register text. Pure function."""
+    entries = _dedupe(entries)
     lines = register.splitlines()
     for e in entries:
         rows = _rows("\n".join(lines))

@@ -145,3 +145,30 @@ def test_apply_folds_rounds_in_order_and_stamps_each():
     row = next(l for l in out.splitlines() if l.startswith("| B-01"))
     assert "(6×)" in row and "→ 2026-08-09" in row
     assert findings.applied_rounds(out) == ["2026-08-08", "2026-08-09"]
+
+
+def test_three_vendors_reporting_the_same_thing_make_one_row():
+    """They review the same artefact under the same lens, so a real problem
+    comes back three times. Without merging, the register would grow three
+    rows a round and become the pile it exists to prevent."""
+    entries = [
+        {"id": "NEW", "verdict": "ouvert", "product": "chart",
+         "round": "08-08", "text": "Empilement d'étiquettes à gauche (AVWAP, spot, no-trade zone)"},
+        {"id": "NEW", "verdict": "ouvert", "product": "chart",
+         "round": "08-08", "text": "Étiquettes empilées à gauche : AVWAP et spot se chevauchent"},
+        {"id": "NEW", "verdict": "ouvert", "product": "chart",
+         "round": "08-08", "text": "Le contraste des bougies rouges est réduit par le fond"},
+    ]
+    out = findings.merge(REG, entries, today="08-08")
+    rows = [l for l in out.splitlines() if l.startswith("| V-")]
+    assert len(rows) == 2, rows       # the two DISTINCT findings
+
+
+def test_a_returning_id_is_never_deduped_away():
+    entries = [{"id": "B-01", "verdict": "persiste", "text": "a",
+                "product": "brief", "round": "08-08"},
+               {"id": "B-01", "verdict": "persiste", "text": "a",
+                "product": "brief", "round": "08-08"}]
+    out = findings.merge(REG, entries, today="08-08")
+    row = next(l for l in out.splitlines() if l.startswith("| B-01"))
+    assert "(6×)" in row              # counted once per vendor, on purpose
