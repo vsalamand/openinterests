@@ -115,6 +115,11 @@ round 2 in `docs/BACKLOG.md`.
 | V-10 | The no-trade band darkens the red candles inside it — the V-04 fix over-corrected | 08-07 | the borders carry the band now (fill 0.20 → 0.09); measured by the vision review |
 | B-15 | A real order-book wall reads as an invented number: only the LARGEST wall per side rendered in the table, while the prose may cite any wall in the book ("ask wall 65,500 absent from the table", twice in two days) | 08-06→07 | `test_every_order_book_wall_is_verifiable_not_only_the_largest` |
 
+| K-01 | The trigger levels are printed three times: the action line, the bias clause, the Triggers block | 08-07 | `test_the_checkin_states_each_level_once` + `test_a_bias_that_cannot_survive_the_strip_keeps_its_number` |
+| K-02 | The NEAREST trigger is listed second (−1.1% under +2.7%) | 08-07 | `test_checkin_day_...` asserts the down row precedes the up row when it is closer |
+| K-03 | Two meta lines in the tail (weekend + next brief) | 08-07 | `test_friday_expiry_checkin_...` asserts the single condensed line |
+| K-04 | The check-in was scored down three times for a 12:29 send — my $0 re-runs restamped the reviewed artefact | 08-07 | `test_a_resend_never_overwrites_the_days_reviewed_artefact` (#136) |
+
 ## Refused
 
 | ID | Finding | Why |
