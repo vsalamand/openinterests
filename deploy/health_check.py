@@ -39,9 +39,10 @@ RUNNER_OF = {
     "panel.yml": "analysis/panel.py",
     "report.yml": "resolver_check.py",
     "probe.yml": "deploy/.probe",
+    "preview.yml": "deploy/preview.py",
 }
 MARKER_WORKFLOWS = ["intraday.yml", "run-now.yml", "report.yml", "panel.yml",
-                    "envsync.yml", "backup.yml", "probe.yml"]
+                    "envsync.yml", "backup.yml", "probe.yml", "preview.yml"]
 #: journals written at runtime — each must ride DATA_KEEP and be gitignored.
 JOURNALS = ["data/metrics.jsonl", "data/cards.jsonl", "data/shadow_cards.jsonl",
             "data/findings.jsonl",
@@ -105,6 +106,15 @@ def static_checks() -> None:
           "the real-data smoke exists")
     check("deploy/smoke.py" in daily,
           "run-daily installs the 05:30 real-data smoke cron")
+    # A fix shipped after 06:30 must be judgeable before the next scheduled
+    # run, or the reviewers keep scoring this morning's version and the
+    # product looks stalled while it is in fact moving (2026-08-07).
+    prev = REPO / "deploy" / "preview.py"
+    check(prev.exists(), "the preview review path exists")
+    if prev.exists():
+        text = prev.read_text(encoding="utf-8")
+        check("-preview" in text and "SCRATCH" in text,
+              "a preview reviews a SCRATCH copy under its own round id")
     # The register's feed must reach git, or the fold-in needs a probe and
     # therefore a human who remembers (2026-08-07).
     backup = (WF / "backup.yml").read_text(encoding="utf-8")

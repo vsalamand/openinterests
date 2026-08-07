@@ -456,6 +456,18 @@ fakes, zero network.
   then runs the whole publication path on the day's cached read: gate,
   lint, renderers, a real chart screenshot. No LLM, no Telegram, $0.
   Asserted by health_check (script + cron + backup of the findings feed).
+- **The preview review** (2026-08-07, Vincent: "fais ce qu'il faut pour
+  que le panel juge la dernière version shippée"): the artefact of record
+  is the day's FIRST one (a resend is a delivery, not a new edition), and
+  the panel reviews only the record — so every fix shipped after 06:30
+  waited for the next scheduled run to be judged while the reviewers kept
+  scoring the morning's version and repeating findings already fixed.
+  `deploy/preview.py` (marker deploy/.preview → preview.yml) rebuilds
+  today's artefacts from HEAD into `briefs/.preview/` and panels THOSE:
+  no Telegram, no cards, no delta chain, findings journalled under a
+  `{date}-preview` round so a preview never consumes the real one. The
+  standing loop: ship → preview → read the findings → iterate → report
+  only once the scores moved.
 - **Guardrails (post-audit 2026-08-03, standing rules)**: (1) NEVER edit a
   production workflow for a probe — write the command into deploy/.probe
   and push (probe.yml runs it on the VPS, logs in the job; CTO review
