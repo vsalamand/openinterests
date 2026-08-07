@@ -417,29 +417,31 @@ def render_long_form(read: Read, state: dict | None = None,
     # Tension opener (CDO decision 2026-08-06): the day's conflict in one
     # state-backed sentence, above the Decision Box — the reason to read
     # the next line. Optional: reads without a hook render unchanged.
+    # TEN-SECOND BASE (Vincent 2026-08-07, from the reader-value ritual:
+    # "j'ai décroché dès qu'il y avait trop de contenu à lire… le message
+    # de base doit permettre de lire le marché en 10s"). What stays above
+    # the fold is the STORY and the DECISION — the day's tension, the two
+    # candle closes that matter, what to do until one prints. Everything
+    # that explains WHY moves one tap down, with an explicit invitation.
     if read.hook is not None and read.hook.prose.strip():
         out += [f"**{read.hook.prose.strip()}**", ""]
     out += _decision_box(read, state, profile)
-    out += [
-        read.verdict.prose.replace("\n", "  \n"),
-        "",
-    ]
     bottom = _bottom_line(read, profile)
     if bottom:
         out.append(bottom)
         out.append("")
-    # The failure path, surfaced (reader 2026-08-06): naming the way the
-    # read goes wrong is what a 60-word post does in one line, and ours was
-    # buried in the appendix. The story's trap block moves UP here — moved,
-    # not duplicated (it is dropped from the appendix walk below).
+    # The story's trap block leads the appendix: the failure path is the
+    # first thing worth reading once the reader chooses to read on.
     trap = next((b for b in read.story
                  if b.prose.lower().lstrip().startswith("the trap")), None)
+    out.append('<details class="appendix">')
+    out.append("<summary>Why — the read, the levels, the flow</summary>")
+    out.append("")
+    out.append(read.verdict.prose.replace("\n", "  \n"))
+    out.append("")
     if trap is not None:
         out.append(trap.prose.strip())
         out.append("")
-    out.append('<details class="appendix">')
-    out.append("<summary>Full picture — levels, plan detail & flow</summary>")
-    out.append("")
     out += ladder if ladder else []
     out.append("### Trade plan")
     out += _execution_block(read, profile)
