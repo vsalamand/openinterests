@@ -23,7 +23,7 @@ import os
 import re
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
@@ -207,9 +207,16 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
         gap, way, lvl = min(edges) if edges else (None, "", None)
         reach = _daily_range(candles)
         if gap is not None and reach and gap <= reach / 2:
-            action = (f"Nothing to do yet — the {way} trigger {px(lvl)} is "
-                      f"{100 * gap / spot:.1f}% away; tonight's close "
-                      "decides.")
+            # THE EVENING LEADS. "Nothing to do yet — … tonight's close
+            # decides" files itself under "nothing to do" for a reader in
+            # a hurry, and tonight's close is the ONE appointment of the
+            # day (round-5 review). Same facts, the charge inverted — and
+            # the direction is spelled, since "1.1% away" never said
+            # whether the level was above or below.
+            side = "under" if lvl < spot else "over"
+            action = (f"Nothing before tonight's close — a close {side} "
+                      f"{px(lvl)} ({100 * gap / spot:.1f}% away) turns the "
+                      f"plan {way}.")
         else:
             action = ("Nothing to do today — flat"
                       + (f" between {zone}." if zone else "."))
@@ -240,7 +247,13 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
             from_ = f"Plan from the {day} brief · "
         except ValueError:
             from_ = ""
-    tail = f"{from_}Next full brief: {_next_swing_day_name(dt.weekday())}."
+    # WITH ITS DATE: "Monday" read on a Friday leaves three days of
+    # check-ins to count through (round-5 review).
+    nxt = _next_swing_day_name(dt.weekday())
+    ahead = (["Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
+              "Saturday", "Sunday"].index(nxt) - dt.weekday()) % 7 or 7
+    when = (dt + timedelta(days=ahead)).strftime("%b %d")
+    tail = f"{from_}Next full brief: {nxt} {when}."
     # Two weights, one job each: the title names the product, the ACTION is
     # the only bold sentence. Everything that justified it moved back to
     # the brief.
@@ -401,7 +414,17 @@ def _relation(card: dict, entry: float, held: list) -> str:
             continue
         if inv is not None and min(e, inv) <= entry <= max(e, inv) \
                 and c.get("direction") != card.get("direction"):
-            return "⚠ conflict"
+            # WITH WHAT (round-4 and round-5 reviews, three filings):
+            # "conflict" alone is a flag the reader cannot act on. What it
+            # DOES is stated once in the footer — the cards are
+            # independent falsifiability instruments, so both resolve on
+            # their own; there is no position to net.
+            # No price: the open card it names is listed directly above,
+            # and "⚠ vs LONG 64,900  ← next" together ran 52 characters
+            # against a 44-column phone budget — and the two markers
+            # co-occur by construction, since a conflicting order is the
+            # nearest one.
+            return f"⚠ vs {(c.get('direction') or '?').upper()}"
         if tgt is not None and abs(entry - tgt) / max(abs(tgt), 1e-9) < 0.001:
             return "↳ add-on"
     return ""
@@ -483,6 +506,7 @@ def _agent_book(cards_path, spots: dict, now_ts: int) -> str:
         if not group:
             continue
         out.append(f"<b>{title}</b>")
+        shown = 0
         for s in group:
             c = s.get("card") or {}
             entry = (c.get("entry_zone") or {}).get("min")
@@ -501,13 +525,24 @@ def _agent_book(cards_path, spots: dict, now_ts: int) -> str:
                 if sp:
                     head += f" → {_fmt_px(sp, entry)}"
                 if pnl:
-                    head += f" ({pnl[0]:+.1f}% · {pnl[1]:+.1f}R)"
+                    # `-0.0R` is a rounding artefact, not a number — and
+                    # `+0.0R` on a position that is DOWN is worse than the
+                    # artefact it replaced. Zero wears no sign at all.
+                    z = (lambda v, u: f"0.0{u}" if abs(v) < 0.05
+                         else f"{v:+.1f}{u}")
+                    head += f" ({z(pnl[0], '%')} · {z(pnl[1], 'R')})"
             elif sp:
                 head += f" · {(entry - sp) / sp * 100:+.1f}%"
             rel = _relation(c, entry, filled)
             if rel:
-                head += f"  {rel}"
-            detail = (f"   target {_fmt_px(target, entry)} · "
+                head += f" {rel}"
+            # Sorted by proximity since #126, but the reader still had to
+            # compare percentages to find the next thing to happen
+            # (round-4 and round-5). Name it.
+            if title == "WAITING" and shown == 0:
+                head += " ← next"
+            shown += 1
+            detail = (f"  target {_fmt_px(target, entry)} · "
                       f"stop {_fmt_px(inv, entry)}")
             # R:R is the agent's own gate: a card below the 2.0 minimum is
             # flagged where it is READ, never silently dressed. Emission
@@ -519,15 +554,21 @@ def _agent_book(cards_path, spots: dict, now_ts: int) -> str:
             # 2.0 minimum is the standing rule, named once in the footer.
             rr = _rr(c)
             if rr is not None:
-                detail += f" · R:R {rr:.1f}"
+                # `2.2R`, the same unit the EXPOSURE block uses — "R:R
+                # 2.2" cost four characters the phone column needed once
+                # the countdown became unconditional.
+                detail += f" · {rr:.1f}R"
                 if rr < 2 or rr > _RR_IMPLAUSIBLE:
                     detail += " ⚠"
-            # The countdown only earns its width once it is short: "4d left"
-            # on every line pushed the detail row past a phone column for no
-            # decision (render audit 2026-08-07).
+            # On EVERY row or on none: shown on some orders only, it read
+            # as an inconsistency rather than as information (round-5
+            # review, both voices). Compact enough to keep the row inside
+            # a phone column — the reason it was conditional before.
             exp = _ts_epoch(c.get("horizon_expiry") or "")
-            if exp is not None and 0 < exp - now_ts <= 86400:
-                detail += f" · {(exp - now_ts) / 3600:.0f}h left"
+            if exp is not None and exp > now_ts:
+                left = (exp - now_ts) / 3600
+                detail += (f"  {left:.0f}h" if left < 48
+                           else f"  {left / 24:.0f}d")
             out.append(head)
             out.append(detail)
         out.append("")
@@ -569,14 +610,35 @@ def _agent_book(cards_path, spots: dict, now_ts: int) -> str:
         rows.append(f"{len(group)} {word} · risk {len(group)}R · "
                     f"target +{gain:.1f}R")
     if rows:
+        # The spot prices come FIRST: every distance in the book is
+        # measured against them and they were nowhere on the message
+        # ("distances invérifiables", round-5 review).
+        px_line = " · ".join(f"{a} {_fmt_px(s, s)}"
+                             for a, s in sorted(spots.items()))
         # At the very top: the one line that answers "what am I carrying"
         # before anything else. Short rows, not one wide one — a phone
         # column is 44 characters.
-        out[:0] = ["<b>EXPOSURE</b>"] + rows + [""]
+        out[:0] = ["<b>EXPOSURE</b>"] + rows + [px_line, ""]
 
     foot = []
-    if any("⚠" in ln for ln in out):
-        foot.append(f"⚠ R:R outside 2–{_RR_IMPLAUSIBLE:.0f}")
+    # WHAT THE FLAGS MEAN, once. Both were filed as unactionable three
+    # rounds running, and both have the same honest answer: nothing is
+    # executed. A card is a falsifiability instrument, not a position —
+    # two opposite cards resolve independently because there is no
+    # capital to net, and an out-of-band ratio stays in the book because
+    # EMISSION is frozen until the round-1 verdict (filtering is one of
+    # the pre-registered comparison arms, not a UX fix).
+    why = []
+    if any("R ⚠" in ln for ln in out):
+        why.append(f"R:R outside 2–{_RR_IMPLAUSIBLE:.0f}")
+    if any("⚠ vs" in ln for ln in out):
+        why.append("opposite to an open card")
+    if why:
+        # ONE definition of the glyph. Two legends fired together and
+        # defined ⚠ two different ways in the same line.
+        foot.append("⚠ = " + " or ".join(why) + " — nothing is filtered or "
+                    "netted: emission is frozen until the round-1 verdict "
+                    "and a card is an instrument, not a position")
     resolved = [s for s in states.values()
                 if s.get("r") is not None and s["status"] != "no_fill"]
     if len(resolved) >= 3:

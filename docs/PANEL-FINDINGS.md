@@ -146,6 +146,16 @@ round 2 in `docs/BACKLOG.md`.
 | V-32 | **The agent chart's footer said "Trigger = daily candle close"** while the position is already open — a conditional-entry rule contradicting the picture, on both agent charts | 08-07 (r5) | `test_the_footer_describes_the_product_it_sits_on` |
 | V-33 | The no-trade zone named in the header but not materialised on the chart — asked for across five rounds | 08-02→08-07 | the WORDS, where the zone is. Every previous answer painted a surface, which then fought the volume profile for the one channel a shaded region has |
 | A-12 | The book chart shows what is held but not how it is going | 08-07 (r5) | `test_a_filled_position_shows_what_it_is_doing` — no size exists during calibration, but a filled card's unrealised R is exact and is the book's own unit |
+| A-14 | `⚠ conflict` with no counterparty and no consequence — **3 rounds** | 08-06→07 | `test_a_waiting_order_that_conflicts_with_an_open_one_is_flagged` asserts `⚠ vs LONG 64,900`; the footer states the consequence once, and it is the honest one — a card is a falsifiability instrument, not a position, so both resolve independently and nothing is netted |
+| A-15 | Out-of-band ratios armed with no status ("rejeter ou isoler") — 2 rounds | 08-07 (r4→r5) | the footer says WHY they stay: emission is a pre-registered comparison arm, frozen until the round-1 verdict. `test_agent_book_flags_a_sub_2_ratio_and_footers_the_record` |
+| A-16 | The live price absent — every distance in the book is measured against it | 08-07 (r5) | `test_agent_book_leads_with_exposure_then_a_titled_today_block` asserts the spot row |
+| A-17 | The countdown on some rows only, read as an inconsistency | 08-07 (r5) | `test_every_waiting_row_carries_its_countdown_and_the_nearest_is_named` — on every row or none, compact (`5d` / `18h`), and the same test measures the worst-case row against the phone column |
+| A-18 | `-0.0R` and the nearest waiting order unmarked | 08-07 (r4→r5) | `test_every_waiting_row_carries_its_countdown_and_the_nearest_is_named` (the marker) + `test_a_flat_position_shows_zero_without_a_sign` (the artefact — and its over-correction, `+0.0R` on a position that is down) |
+| K-12 | "Nothing to do yet … tonight's close decides" — a reader in a hurry files it under "nothing to do" and misses the day's one appointment | 08-07 (r5) | `test_checkin_says_tonight_decides_when_a_trigger_is_within_a_day` — the evening leads: "Nothing before tonight's close — a close under 63,700 (0.7% away) turns the plan bearish" |
+| K-13 | Direction implicit ("1.1% away", above or below?) and "Monday" with no date | 08-07 (r5) | same test + `Next full brief: Thursday Jul 23` |
+| V-35 | A position's stop label landing on its own entry pill when the risk is tight | 08-07 (r5, ETH) | `test_a_positions_own_labels_never_crowd_its_entry` — pushed just clear, never past the 22px the anchor test allows |
+| V-36 | Header "Aug 6" against candles running to the 7th | 08-07 (r5, both agent charts) | `test_the_header_says_what_its_timestamp_is_the_time_of` — it is the PLAN's stamp, and unlabelled it read as a contradiction |
+| V-37 | The trigger rule too small in the footer, twice | 08-06→07 | footer 17px → 19px, above the axis size; `test_the_footer_is_not_the_smallest_text_on_the_chart` |
 
 ## Refused
 

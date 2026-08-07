@@ -222,8 +222,8 @@ def test_checkin_says_tonight_decides_when_a_trigger_is_within_a_day(tmp_path):
     assert db.run(**kwargs) == 0
     txt = sends[0][2]
     assert txt.split("\n")[2] == (
-        "<b>Nothing to do yet — the bearish trigger 63,700 is 0.7% away; "
-        "tonight's close decides.</b>")
+        "<b>Nothing before tonight's close — a close under 63,700 "
+        "(0.7% away) turns the plan bearish.</b>")
     # Still one bold sentence, still the same triggers underneath.
     import re as _re
     assert sum(1 for b in _re.findall(r"<b>(.*?)</b>", txt)
@@ -707,7 +707,7 @@ def test_friday_expiry_checkin_flow_delta_weekend_and_cards(tmp_path):
     assert "Deribit" not in txt
     # One tail line, always the same shape: the weekend variant said
     # nothing "next full brief" did not already say (preview 2026-08-07).
-    assert "Next full brief: Monday." in txt
+    assert "Next full brief: Monday Aug 03." in txt
     assert "Checks continue daily" not in txt
     assert "Cards: 1 live, none resolved yet" in txt
 
@@ -975,8 +975,12 @@ def test_agent_book_flags_a_sub_2_ratio_and_footers_the_record(tmp_path):
     assert "⚠" in book
     foot = book.strip().splitlines()[-1]
     assert foot.startswith("<i>") and "Record:" in foot
-    # the flag names its own threshold, or a reviewer reads it as noise
-    assert "⚠ R:R outside 2–8" in foot
+    # The flag names its own threshold AND what happens next: "unactionable"
+    # was filed three rounds running, and the honest answer is that nothing
+    # is filtered — emission is a pre-registered comparison arm, frozen
+    # until the round-1 verdict.
+    assert "⚠ = R:R outside 2–8" in foot
+    assert "emission is frozen until the round-1 verdict" in foot
     # resolutions older than a day never lead the message
     assert not book.startswith("❌")
 
@@ -990,13 +994,13 @@ def test_agent_book_flags_an_implausible_ratio_too(tmp_path):
     _seed_card(p, asset="BTC", direction="short",           # R:R 15.8
                entry=62500.0, stop=62800.0, target=57759.0)
     book = db._agent_book(p, {"BTC": 64000.0}, NOW)
-    assert "R:R 15.8 ⚠" in book, book
+    assert "15.8R ⚠" in book, book
 
     p2 = tmp_path / "ok.jsonl"
     _seed_card(p2, asset="BTC", direction="long",           # R:R 2.2
                entry=64900.0, stop=64000.0, target=66924.0)
     ok = db._agent_book(p2, {"BTC": 64000.0}, NOW)
-    assert "R:R 2.2" in ok and "⚠" not in ok, ok
+    assert "2.2R" in ok and "⚠" not in ok, ok
 
 
 def test_agent_book_leads_with_exposure_then_a_titled_today_block(tmp_path):
@@ -1021,8 +1025,11 @@ def test_agent_book_leads_with_exposure_then_a_titled_today_block(tmp_path):
     body = book.splitlines()
     assert body[0] == "<b>EXPOSURE</b>"
     assert body[1] == "1 waiting · risk 1R · target +2.0R"
-    assert body[3] == "<b>TODAY</b>"
-    assert body[4].startswith("❌") and "-1.00R" in body[4]
+    # Every distance in the book is measured against the live price, and
+    # it was nowhere on the message (round-5 review).
+    assert body[2] == "BTC 64,000 · ETH 2,000"
+    assert body[4] == "<b>TODAY</b>"
+    assert body[5].startswith("❌") and "-1.00R" in body[5]
 
 
 def test_agent_book_never_shows_a_position_it_cannot_price(tmp_path):
@@ -1051,8 +1058,13 @@ def test_agent_book_lines_fit_a_phone_column(tmp_path):
     _seed_card(p, asset="ETH", direction="short",
                entry=1882.5, stop=1918.0, target=1825.0)
     book = db._agent_book(p, {"BTC": 64783.0, "ETH": 1912.0}, NOW)
-    for line in re.sub(r"<[^>]+>", "", book).splitlines():
-        assert len(line) <= 44, (len(line), line)
+    for line in book.splitlines():
+        # The italic footer is a LEGEND, not a row: it explains what a flag
+        # means, wraps naturally, and is read once. The budget exists for
+        # the position rows, which are scanned.
+        if line.startswith("<i>"):
+            continue
+        assert len(re.sub(r"<[^>]+>", "", line)) <= 44, line
 
 
 def test_review_artefacts_are_persisted_as_the_reader_sees_them(tmp_path):
@@ -1081,7 +1093,7 @@ def test_a_waiting_order_that_conflicts_with_an_open_one_is_flagged(tmp_path):
                entry=64300.0, stop=64700.0, target=63000.0)
     book = db._agent_book(p, {"BTC": 64500.0}, NOW)
     short_line = next(l for l in book.splitlines() if "SHORT" in l)
-    assert "⚠ conflict" in short_line, book
+    assert "⚠ vs LONG" in short_line, book
     long_line = next(l for l in book.splitlines() if "LONG" in l)
     assert "conflict" not in long_line          # the flag rides the NEW order
 
@@ -1186,9 +1198,58 @@ def test_the_checkin_is_an_alert_not_a_small_brief(tmp_path):
     assert body == [
         "<b>Swing Check · BTC · Jul 22 06:30 UTC</b>",
         "<b>Nothing to do today — flat between 63,700 and 65,450.</b>",
-        "Plan from the Jul 20 brief · Next full brief: Thursday.",
+        "Plan from the Jul 20 brief · Next full brief: Thursday Jul 23.",
     ], body
     # everything the ruling removed, named so a regression is loud
     for gone in ("Status:", "Triggers", "Daily close", "Spot ",
                  "main event risk", "Bias"):
         assert gone not in txt, gone
+
+
+def test_every_waiting_row_carries_its_countdown_and_the_nearest_is_named(tmp_path):
+    """A-17/A-18. The countdown showed on some orders only and read as an
+    inconsistency rather than as information; the queue was sorted by
+    proximity since #126 but the reader still had to compare percentages
+    to find the next thing to happen. And the row has to survive the worst
+    case: a flagged ratio, an hours countdown and a conflict marker at
+    once — the combination the previous width fixture never produced."""
+    import re
+    db = _load_daily_brief()
+    p = tmp_path / "cards.jsonl"
+    from openinterests.cards import journal as _j
+    held = _seed_card(p, asset="BTC", direction="long",
+                      entry=64900.0, stop=64000.0, target=66924.0)
+    _j.append_event({"event": "filled", "card_id": held.card_id,
+                     "ts": "2026-07-21T12:00:00Z", "entry_ref": 64900.0}, p)
+    _seed_card(p, asset="BTC", direction="short",       # conflicts, nearest
+               entry=64400.0, stop=64800.0, target=53000.0)   # ratio 28
+    _seed_card(p, asset="ETH", direction="long", entry=1955.0,
+               stop=1900.0, target=2065.0)
+    book = db._agent_book(p, {"BTC": 64369.0, "ETH": 1903.0}, NOW)
+    rows = [l for l in book.splitlines() if l.startswith(("▲", "▼"))]
+    details = [l for l in book.splitlines() if l.startswith("  target")]
+    assert len(rows) == 3 and len(details) == 3
+    assert sum("← next" in r for r in rows) == 1
+    assert "⚠ vs LONG" in [r for r in rows if "← next" in r][0]
+    for d in details:                       # a countdown on every one
+        assert re.search(r"\d+[hd]$", d), d
+    for line in book.splitlines():
+        if line.startswith("<i>"):          # the legend wraps; rows do not
+            continue
+        assert len(re.sub(r"<[^>]+>", "", line)) <= 44, line
+
+
+def test_a_flat_position_shows_zero_without_a_sign(tmp_path):
+    """`-0.0R` is a rounding artefact — and `+0.0R` on a position that is
+    DOWN, which is what clamping to zero first produced, is worse than the
+    artefact it replaced."""
+    db = _load_daily_brief()
+    from openinterests.cards import journal as _j
+    p = tmp_path / "cards.jsonl"
+    c = _seed_card(p, asset="BTC", direction="long",
+                   entry=64000.0, stop=63000.0, target=66000.0)
+    _j.append_event({"event": "filled", "card_id": c.card_id,
+                     "ts": "2026-07-21T12:00:00Z", "entry_ref": 64000.0}, p)
+    book = db._agent_book(p, {"BTC": 63990.0}, NOW)   # down 0.016%
+    assert "(0.0% · 0.0R)" in book, book
+    assert "+0.0" not in book and "-0.0" not in book
