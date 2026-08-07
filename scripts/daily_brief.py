@@ -189,13 +189,11 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
     if breach:
         side, level = breach
         who = "sellers" if side == "above" else "buyers"
-        # THE HOUR FIRST here too (K-21): "the Aug 08 close" read on the
-        # 07th lands as a future day. Both branches of this function speak
-        # about the same appointment and must say it the same way.
-        close_day = (dt + timedelta(days=1)).strftime("%b %d")
-        action = (f"Watch tonight's close (00:00 UTC, {close_day}) \u2014 spot "
-                  f"is already {side} {px(level)}, {who} no longer in "
-                  "control intraday.")
+        # NO DATE here either: both branches of this function speak about
+        # the same appointment and must say it the same way (see below).
+        action = (f"Watch tonight's 00:00 UTC close — spot is already "
+                  f"{side} {px(level)}, {who} no longer in control "
+                  "intraday.")
     else:
         # "Nothing to do today" is right on a quiet tape and wrong when a
         # trigger is one candle away — "trop catégorique quand le niveau
@@ -246,18 +244,13 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
             # ambigu"). Two words fix it, and they answer the standing
             # "spot is missing" finding at the same time: a distance FROM
             # SPOT is the proximity, which is all the alert owes.
-            # THE HOUR FIRST, the date as its qualifier: dating the close
-            # was K-15's fix for a reader a day out, and it then read as a
-            # future day (K-17). The time is the actionable half.
-            close_day = (dt + timedelta(days=1)).strftime("%b %d")
             # And it never rounds to zero. This branch fires BECAUSE the
             # level is close, so "(0.0% below spot)" is the one number it
             # cannot afford to lose — the same defect the book carries at
             # its own scale (A-25).
             dist = _pct_mag_html(100 * gap / spot)
-            action = (f"One thing today: tonight's close (00:00 UTC, "
-                      f"{close_day}) — {side} {px(lvl)} "
-                      f"({dist}% {side} spot) the plan "
+            action = (f"One thing today: tonight's 00:00 UTC close — "
+                      f"{side} {px(lvl)} ({dist}% {side} spot) the plan "
                       f"turns {way}. Flat until then.")
         else:
             action = ("Nothing to do today — flat"
@@ -608,7 +601,19 @@ def _agent_book(cards_path, spots: dict, now_ts: int) -> str:
 
     waiting = sorted((s for s in live if s["status"] != "filled"), key=dist)
 
-    for group, title in ((filled, "IN POSITION"), (waiting[:5], "WAITING")):
+    # NO SILENT CAP. The queue shows five, but EXPOSURE counts them all —
+    # so a reader who added the visible ratios got 12.5R against a stated
+    # 28.4R and called the total unverifiable, which it was (round 11).
+    # Either the aggregate lies or the list says what it left out.
+    # Counted on the cards the book can actually SHOW and EXPOSURE actually
+    # SUMS — a card missing an entry, a target or a stop is skipped by both,
+    # and counting it here would re-create the arithmetic this line exists
+    # to close.
+    countable = [w for w in waiting if _card_rr(w.get("card") or {}) is not None]
+    shown_wait = waiting[:5]
+    hidden = max(0, len(countable)
+                 - len([w for w in shown_wait if w in countable]))
+    for group, title in ((filled, "IN POSITION"), (shown_wait, "WAITING")):
         if not group:
             continue
         out.append(f"<b>{title}</b>")
@@ -704,6 +709,8 @@ def _agent_book(cards_path, spots: dict, now_ts: int) -> str:
                            else f" ⏳{left / 24:.0f}d")
             out.append(head)
             out.append(detail)
+        if title == "WAITING" and hidden:
+            out.append(f"+{hidden} more, further from spot")
         out.append("")
 
     if not filled and not waiting:

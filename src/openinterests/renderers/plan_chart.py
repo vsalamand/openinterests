@@ -254,8 +254,14 @@ def plan_chart_html(state: dict, read,
                 "entry_txt": (f"{'WAITING' if wait else 'IN'} "
                               f"{'LONG' if long_ else 'SHORT'} "
                               f"{_fmt_px(float(entry), scale)}"),
-                # What still fits when the book holds three or more.
-                "short_txt": (f"{'LONG' if long_ else 'SHORT'} "
+                # What still fits when the book holds three or more — and
+                # what it KEEPS is the state, not the side. The side is
+                # carried by the AREA (a green box above the line is a
+                # long), which is the whole point of the standard; nothing
+                # else on the picture says whether the card is carried or
+                # still waiting, and a reviewer who could not tell filed
+                # the solid entry line as a violation (V-68).
+                "short_txt": (f"{'WAITING' if wait else 'IN'} "
                               f"{_fmt_px(float(entry), scale)}"),
                 "target_txt": _fmt_px(float(tgt), scale),
                 "stop_txt": _fmt_px(float(stop), scale),
@@ -680,8 +686,13 @@ requestAnimationFrame(() => {{
     // line-height \u2014 a 3px guess is how two rows of one position ended up
     // on each other.
     if (p.rr) {{
+      // AMBER when the branch is under the minimum, not red: the ratio now
+      // sits INSIDE the profit box, and a red warning on a green area is a
+      // colour contradiction ("label rouge dans la boîte verte du long",
+      // round 11). Amber is the caution channel this chart already uses
+      // for the no-trade zone, and it reads as a warning against green.
       const rEl = tag(yTgt, p.rr + (p.weak ? ' \u00b7 below 2R' : ''),
-                      p.weak ? '#ff7b74' : '#7fe3b4',
+                      p.weak ? '#e0a458' : '#7fe3b4',
                       p.weak ? 700 : 600, Math.max(11, fs - 3));
       // INSIDE THE PROFIT BOX when the box has room, which is where the
       // standard puts it and where it stays ATTACHED to what it prices.
@@ -700,19 +711,16 @@ requestAnimationFrame(() => {{
       rEl._slot.y = ry;
       rEl.style.top = ry + 'px';
     }}
-    // A stop that IS another position's ENTRY is already named, by that
-    // position's own pill, on the same row (V-09: "the long's stop IS the
-    // short's trigger"): the pill names the price where it decides
-    // something, so the second copy adds nothing. Two positions sharing a
-    // STOP are a different case and both keep their label — each box has
-    // its own risk edge, they sit in their own cells, and that is how the
-    // standard draws two trades stopping at one level.
-    const named = D.positions.some(
-      (o, j) => j !== i && Math.abs(o.entry - p.stop) < 1e-9);
-    if (!named)
-      tag(outer(yS, yE),
-          (p.stopClipped ? (p.stop > p.entry ? '\u2191 ' : '\u2193 ') : '')
-          + p.stop_txt, '#f0a3a0');
+    // EVERY BOX NAMES ITS OWN RISK EDGE. The one-price-one-number merge
+    // was right about the pile-up and wrong about this: a stop that is
+    // also another position's entry lives in ANOTHER CELL, so dropping
+    // its label does not remove a duplicate, it removes the only number
+    // on that box's edge \u2014 "stop du LONG sans prix affich\u00e9", filed twice
+    // running, once as GRAVE. The pill it was said to be merged into is
+    // 170px away.
+    tag(outer(yS, yE),
+        (p.stopClipped ? (p.stop > p.entry ? '\u2191 ' : '\u2193 ') : '')
+        + p.stop_txt, '#f0a3a0');
     // The entry label sits on the side of the line AWAY from the stop:
     // above for a long, below for a short. Centred in the box it landed a
     // line-height from the stop label whenever the risk was tight, which
@@ -726,10 +734,13 @@ requestAnimationFrame(() => {{
     const inner = document.createElement('span');
     inner.style.cssText = 'background:rgba(19,21,23,.96);padding:2px 7px;'
       + 'border-radius:3px';
-    // With three or more boxes the cell is ~90px and the full text
-    // overflowed it — Chrome clamps overflowing inline content to the
-    // start edge, so left-aligning was a no-op. Say less instead.
-    inner.textContent = n > 2 ? p.short_txt : p.entry_txt;
+    // ALWAYS the full text first. Dropping `IN`/`WAITING` by CARD COUNT
+    // cost the reader the one thing the pill is for: with three cards a
+    // filled long read `LONG 64,900`, and a reviewer inferred from the
+    // price alone that it was a waiting order and filed the solid line as
+    // a standard violation. The shrink-then-shorten pass below decides on
+    // MEASUREMENT, which is the only thing that knows whether it fits.
+    inner.textContent = p.entry_txt;
     if (p.pnl && n <= 2) {{
       // Coloured by SIGN, not by side: "-0.6R" printed inside a green
       // label is a contradiction the eye resolves the wrong way.
@@ -775,8 +786,15 @@ requestAnimationFrame(() => {{
     const avail = Math.min(cell - (n > 1 ? 6 : 0), w - 2 - x);
     for (let fz = fs - 1; ent.offsetWidth > avail && fz >= 11; fz--)
       ent.style.fontSize = fz + 'px';
-    if (ent.offsetWidth > avail)
+    if (ent.offsetWidth > avail) {{
+      // Back to full size with the short text: shrinking was an attempt to
+      // KEEP the words, so once they go the penalty goes with them. Both
+      // applied at once is one penalty too many.
+      ent.style.fontSize = fs + 'px';
       ent.firstChild.firstChild.nodeValue = p.short_txt;
+      for (let fz = fs - 1; ent.offsetWidth > avail && fz >= 11; fz--)
+        ent.style.fontSize = fz + 'px';
+    }}
     const ew = ent.offsetWidth;
     // `x` is `planX + i * cell` with `i >= 0`, so a plan-space floor here
     // could never fire: the plot edge is the only bound there is.

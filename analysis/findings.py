@@ -138,6 +138,28 @@ def _dedupe(entries: list) -> list:
     return out
 
 
+def _section_of(lines: list, i: int) -> str:
+    """The `## ` heading a row sits under."""
+    for j in range(i, -1, -1):
+        if lines[j].startswith("## "):
+            return lines[j]
+    return ""
+
+
+def _insert_open(lines: list, product: str, row: str) -> None:
+    """Put a row at the top of its product's Open section, creating it."""
+    head, _ = SECTIONS.get(product, SECTIONS["brief"])
+    if head not in lines:
+        anchor = next((i for i, l in enumerate(lines)
+                       if l.startswith("## Fixed")), len(lines))
+        lines[anchor:anchor] = [head, "",
+                                "| ID | Finding | Raised | Test that closes it |",
+                                "|---|---|---|---|", ""]
+    at = lines.index(head)
+    sep = next(i for i in range(at, len(lines)) if lines[i].startswith("|---"))
+    lines.insert(sep + 1, row)
+
+
 def merge(register: str, entries: list, today: str) -> str:
     """Apply one round's entries to the register text. Pure function."""
     entries = _dedupe(entries)
@@ -147,6 +169,24 @@ def merge(register: str, entries: list, today: str) -> str:
         if e["id"] != "NEW" and e["id"] in rows:
             i, cells = rows[e["id"]]
             if len(cells) < 3:
+                continue
+            # A CLOSED ROW CITED AGAIN IS A REGRESSION, and it goes back to
+            # the Open section it belongs to. The closed rows travel to the
+            # reviewers now, so a cited ID can be one of them — and column 3
+            # there is `Fixed` (a PR number), not `Raised`: stamping the
+            # round count over it destroyed the fix reference AND left the
+            # row filed as fixed, so the regression never reappeared as
+            # open and no test could see it.
+            if _section_of(lines, i).startswith("## Fixed"):
+                lines.pop(i)
+                # The fix reference moves into the finding rather than
+                # being overwritten: "it was closed by #156 and came back"
+                # is the whole content of a regression.
+                cells[1] = (f"**RÉGRESSION** (corrigé en {cells[2].strip()}) "
+                            f"— {cells[1]}")
+                cells[2] = f"{today} (1× depuis la correction)"
+                _insert_open(lines, e.get("product") or "brief",
+                             "| " + " | ".join(cells) + " |")
                 continue
             # Column 3 is the life of the finding: first sighting, last,
             # and how many rounds it has survived. A number nobody can
