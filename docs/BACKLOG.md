@@ -7,6 +7,35 @@ decision, or just disappear), groomed by the Sunday weekly review.
 Ordering inside a section ≈ priority. Anything touching protocols,
 products or budget still needs Vincent's go before it starts.
 
+## In flight — pick these up first after a session change
+
+State of play at the end of 2026-08-06 (a long build day: product split,
+chart v3, prose subtraction, agent review lens). Everything below is
+either waiting on an external event or on a reader answer.
+
+- **Agent review of the message SENT on 2026-08-06**: `deploy/.probe` is
+  DELIBERATELY left armed, carrying the transcribed message (persistence
+  shipped after that message went out, so this is the only copy). GitHub
+  Actions stopped creating runs around 17:30 UTC — the run queued 15
+  minutes and died, two re-fires produced nothing. Touch the file and
+  push (NORMAL push: the forced-push guard skips rebases) once Actions
+  recovers, read the note, then RESET THE PROBE TO IDLE. If it no longer
+  matters, reset it to idle anyway — the standing rule is that a probe is
+  never left armed.
+- **Verify chart v3 on real data**: the previews were synthetic. The
+  Friday 13:00 Day Trade is the first 15-minute chart in production; its
+  13:05 vision review is the verdict (baseline: 2.5/5 on the 4h version).
+- **Does a "what changed today" block belong in the agent message?**
+  Neither the reader nor the agent could settle it; the question is
+  embedded in AGENT_PROMPT, so the first three-voice review answers it.
+- **Prose subtraction, round 2**: round 1 cut the dead formulas and
+  capped the story walk. Still open per the panel: the day-with-no-signal
+  problem ("stérile quand tout est en observation only") — the prompt now
+  asks for the upgrade condition instead, unverified in production.
+- **Friday reader-value ritual** (CLAUDE.md, comex decision 4): ask ONE
+  open reader-value question in the build conversation, brief layer only.
+  First one is due Friday 2026-08-07.
+
 ## Now / short term
 
 - **Intraday exemplar promotion (A5, in the freeze window)**: fetch a
@@ -14,24 +43,6 @@ products or budget still needs Vincent's go before it starts.
   one) from the VPS via the probe channel, promote it to
   `exemplars/` as the tactical gold (the auction exemplar predates
   grades and every geometry rule). Same freeze date as the batch.
-- **Debrief the first full-stack Day Trade** (13:00 brief + 13:05 panels
-  incl. the vision chart review) — findings feed the round-2 queue, not
-  the frozen geometry.
-- **Chart legibility v2.1** (vision review 2026-08-05, 3/5 — render-only,
-  reader-requested UX, not frozen): fix right-edge label collisions
-  (SHORT/spot/trigger stacking), make SL lines visible, label the
-  no-trade band inside the chart, round display prices (62,228.8 →
-  62,230), move TP/SL labels near their lines.
-- **Data bugs from the 2026-08-05 tactical panel** (data quality, not
-  frozen): "Front expiry in 0 days" vs "tomorrow" (recurring day-rounding
-  bug); 4h CVD deltas cited in prose but absent from the audit table
-  (check the _cvd_seq row actually renders); "Largest bid wall (support)"
-  above spot reads wrong (label it by side vs spot at render time); drop
-  the "Fixed visuals: …" pipeline meta-noise from the reader product.
-- **Billing-aware abort notice**: distinguish credit/billing API errors
-  from transients in daily_brief's abort path so the Telegram alert says
-  "API credits exhausted — recharge the console" instead of a generic
-  exception name (and skip the pointless 30/60s retries on billing).
 - **Panel cost instrumentation + auto-throttle** at the ~50$/month cap
   (approved 2026-08-02; the dashboard's COÛTS line says "non
   instrumentés" until then).
