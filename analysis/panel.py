@@ -427,7 +427,11 @@ def run_panel(brief_md: str, env: dict, *, reviewers_fn=reviewers,
 
 
 def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers,
-         chart_review_fn=chart_review) -> int:
+         chart_review_fn=chart_review, today: "str | None" = None) -> int:
+    """`today` overrides the UTC date the run reviews — a seam, so tests
+    state their own day instead of depending on the wall clock (the class
+    of flake found this morning: an assertion that only held on the day it
+    was written)."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--assets", default=None)
     ap.add_argument("--products", default="swing,tactical",
@@ -437,6 +441,10 @@ def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers,
                     help="comma list (claude,chatgpt,grok,gemini) — diagnostic "
                          "runs: restricts reviewers, ONE call per vendor, "
                          "skips panel-file persistence")
+    ap.add_argument("--date", default=None,
+                    help="review the artefacts of THIS UTC day instead of "
+                         "today's — the manual escape hatch, since the run "
+                         "otherwise refuses anything but the day's output")
     args = ap.parse_args(argv)
     env = dict(os.environ) if env is None else env
     if args.vendors:
@@ -446,7 +454,7 @@ def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers,
     assets = [a.strip().upper() for a in
               (args.assets or env.get("OI_ASSETS") or "BTC,ETH").split(",") if a.strip()]
     products = [p.strip().lower() for p in args.products.split(",") if p.strip()]
-    date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    date = args.date or today or datetime.now(timezone.utc).strftime("%Y-%m-%d")
     print(f"# Panel automatique · {date}\n")
     for asset in assets:
         for product in products:
@@ -464,11 +472,14 @@ def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers,
             if path is None:
                 print(f"# {asset} · {product}\n\n(no brief found)\n")
                 continue
-            # Derived products are reviewed only on the day they were
-            # produced. Reviewing yesterday's copy wastes a round and
-            # pollutes the delta chain with findings about an artefact the
-            # reader has already moved past (2026-08-07).
-            if product in ("agent", "checkin") and not path.name.startswith(date):
+            # EVERY product is reviewed only on the day it was produced.
+            # Reviewing yesterday's copy wastes a round and pollutes the
+            # delta chain with findings about an artefact the reader has
+            # already moved past. This guard first covered only the derived
+            # products, which reopened the hole for swing the moment the
+            # runner's glob was removed — the same coherence miss the
+            # defect review named that morning (2026-08-07).
+            if not path.name.startswith(date):
                 print(f"# {asset} · {product}\n\n(nothing produced today)\n")
                 continue
             prior_panels = sorted(briefs_dir.glob(f"*-panel-{suffix}.md"))

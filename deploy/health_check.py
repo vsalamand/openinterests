@@ -67,13 +67,15 @@ DERIVED_SUFFIXES = ("-panel-", "-tactical", "-agent")
 
 
 def static_checks() -> None:
-    # The guard moved into the panel itself (2026-08-07): every derived
-    # product is skipped unless it produced something TODAY, which is the
-    # invariant that actually matters — a glob in the runner could only
-    # ever approximate it, and got it wrong twice.
+    # The guard moved into the panel itself (2026-08-07): EVERY product is
+    # skipped unless it produced something TODAY, which is the invariant
+    # that actually matters — a glob in the runner could only ever
+    # approximate it, and got it wrong twice.
     panel = (REPO / "analysis" / "panel.py").read_text(encoding="utf-8")
     check('not path.name.startswith(date)' in panel,
-          "panel skips derived products with nothing produced today")
+          "panel skips any product with nothing produced today")
+    check('args.date or today' in panel,
+          "panel keeps a --date escape hatch for manual older rounds")
     for product in ("agent", "checkin"):
         check(f'"{product}"' in panel, f"panel knows the {product} product")
     for wf, runner in RUNNER_OF.items():
