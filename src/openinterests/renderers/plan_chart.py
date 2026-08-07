@@ -9,7 +9,7 @@ UX contract (mobile, dark, 2-second read):
   - last ~8 days of 4h candles for context, nothing else — no volume, no
     indicators; the PLAN is the story;
   - the two triggers as solid lines (green up / red down), each branch's
-    first target dashed in its side's color, stops dotted gray;
+    first target dashed in its side's color, stops dotted in one red;
   - header: asset · product · timestamp, and the no-trade zone in words;
   - footer: the candle rule ("4-hour candle close · a wick doesn't count").
 
@@ -101,6 +101,12 @@ def _fmt_px(px: float, scale: float) -> str:
 #: colour (green long, red short); context owns grey. A reviewer could not
 #: tell an AVWAP from a target when both were saturated (V-03).
 STRUCTURE_COLOR = "#7c848c"
+
+#: ONE colour for every stop, both sides. Per-side stop hues made the long
+#: stop a dim green — the same style as its target, which the round-3
+#: review read as a TP. A stop is danger; danger is red, and which stop it
+#: is belongs to the label.
+STOP_COLOR = "#d1544f"
 
 
 def _structure_lines(state: dict, spot: float, zone: "list | None",
@@ -194,12 +200,15 @@ def plan_chart_html(state: dict, read,
         lines.append({"price": tgt, "color": side, "style": 2, "width": 1,
                       "title": f"TP {word.lower()} {_fmt_px(tgt, scale)}",
                       "axis": False})
-        # Per-side stop colour: v2.1 made BOTH stops the same bright grey and
-        # the vision review could no longer tell them apart when they sat
-        # close together (2026-08-06). Dimmed side hue keeps them visible
-        # AND distinguishable.
-        stop_col = "#7fae94" if d == "up" else "#c08b89"
-        lines.append({"price": inv, "color": stop_col, "style": 1, "width": 2,
+        # THREE roles, three unmistakable styles (round-3 vision review,
+        # every chart: "lignes toutes fines et pointillées, TP/SL/triggers
+        # et AVWAP se ressemblent", and worse, "SL long en vert pointillé =
+        # même style que TP long"). Trigger = solid thick in its side's
+        # colour, target = thin dashed in the same colour, stop = ONE
+        # danger red, dotted, medium. A stop must never read as a target;
+        # telling the two stops apart is the label's job, not the hue's.
+        lines.append({"price": inv, "color": STOP_COLOR, "style": 1,
+                      "width": 2,
                       "title": f"SL {word.lower()} {_fmt_px(inv, scale)}",
                       "axis": False})
     # Both branches often share a stop level — one line, one merged label,
@@ -261,34 +270,17 @@ def plan_chart_html(state: dict, read,
               if variant == "brief" else [])
     lines += [s for s in struct if "price" in s]
     va_band = next((s["band"] for s in struct if "band" in s), None)
-    # "You are here" (vision review 2026-08-06: the spot was named in the
-    # header but drawn nowhere).
-    # V-02 (vision review 2026-08-07): "spot is only in the title". It IS
-    # drawn — but as a bare word, so the eye had nothing to anchor. It
-    # stays OFF the price axis on purpose: an axis chip at spot stacked on
-    # the trigger chip whenever price sat at the trigger (2026-08-05).
-    # And when another line ALREADY sits at spot — a filled entry, a
-    # trigger price is trading at — the two render as one doubled line
-    # ("ligne spot doublée : tirets bleus + pointillés blancs au même
-    # niveau", preview review 2026-08-07). One line, one label saying both
-    # things, which is also the more useful fact: price is AT that level.
-    # Tight tolerance on purpose: this merges lines the eye cannot tell
-    # apart (a few pixels), not lines that merely round to the same
-    # neighbourhood — claiming "spot" on a level $90 away would be worse
-    # than the doubled line.
-    spot_px = _fmt_px(spot_ref, scale)
-    tol = abs(spot_ref) * 0.0005
-    twin = min((ln for ln in lines if abs(ln["price"] - spot_ref) <= tol),
-               key=lambda ln: abs(ln["price"] - spot_ref), default=None)
-    if twin is not None:
-        # The merged label must still carry the NUMBER: `IN long`,
-        # `waiting long` and `AVWAP` have none of their own, and dropping
-        # the spot line without it would reopen V-02 (no price marker).
-        twin["title"] += (" · spot" if spot_px in twin["title"]
-                          else f" · spot {spot_px}")
-    else:
-        lines.append({"price": spot_ref, "color": "#e8e6e1", "style": 2,
-                      "width": 1, "title": f"spot {spot_px}", "axis": False})
+    # THE CURRENT PRICE IS THE LIBRARY'S JOB, not mine (round-3 review,
+    # asked for on the BTC chart — "pas de marqueur de prix courant sur
+    # l'axe droit" — and its mirror image on the ETH one — "ligne spot
+    # redondante avec le prix du titre"). Lightweight Charts draws exactly
+    # that: a dashed line at the last close plus a price tag on the scale,
+    # the TradingView standard every trader already reads.
+    # It was switched off in August because its chip stacked on the
+    # triggers' chips. There are no trigger chips any more, so the reason
+    # is gone — and a hand-drawn spot line cost one more dotted line among
+    # dotted lines, one more label in the pile, and doubled whatever line
+    # already sat at that price.
     # Spot moved off the price axis into the header: its last-value chip
     # stacked on the trigger chip whenever price sat at the trigger
     # (vision review 2026-08-05 — "LONG·C / 64300 / 64286 empilés").
@@ -360,9 +352,11 @@ const pad = (hi - lo) * 0.04;
 const s = chart.addSeries(LC.CandlestickSeries, {{
   upColor: '#43c58a', downColor: '#e07a77', borderVisible: false,
   wickUpColor: '#43c58a', wickDownColor: '#e07a77',
-  // Spot lives in the header now — the last-value chip stacked on the
-  // trigger chip whenever price traded at the trigger (vision review).
-  lastValueVisible: false, priceLineVisible: false,
+  // The standard current-price marker: dashed line + tag on the price
+  // scale, drawn by the library. Off since August because its chip
+  // collided with the trigger chips — there are none left.
+  lastValueVisible: true, priceLineVisible: true,
+  priceLineColor: '#e8e6e1', priceLineWidth: 1, priceLineStyle: 2,
   priceFormat: {{ type: 'price', precision: D.precision, minMove: D.minmove }},
   autoscaleInfoProvider: () => ({{
     priceRange: {{ minValue: lo - pad, maxValue: hi + pad }},
@@ -389,7 +383,8 @@ requestAnimationFrame(() => {{
   // therefore landed on top of each other, which is the collision every
   // vision review has reported since 2026-08-05. They now share a queue.
   const queue = [];
-  const push = (side, y, text, color) => queue.push({{y, text, color}});
+  const push = (y, text, color, price) =>
+    queue.push({{y, text, color, price}});
   // Weekly value area: a faint outline behind the plan, drawn only when it
   // is NOT the same band as the no-trade zone (structure, brief variant).
   if (D.va) {{
@@ -403,7 +398,8 @@ requestAnimationFrame(() => {{
         + 'background:rgba(124,132,140,.07);box-sizing:border-box;'
         + 'pointer-events:none;z-index:2';
       lwc.appendChild(el);
-      push('left', top + 2, 'weekly value area', 'rgba(155,163,171,.95)');
+      push(top + 2, 'weekly value area', 'rgba(155,163,171,.95)',
+           D.va[1]);
     }}
   }}
   if (D.zone) {{
@@ -412,108 +408,114 @@ requestAnimationFrame(() => {{
     if (y1 !== null && y2 !== null) {{
       const band = document.createElement('div');
       const top = Math.min(y1, y2), h = Math.abs(y2 - y1);
-      // Now that the candles own the scale, a wide no-trade zone can cover
-      // most of the frame — at the same alpha it washed the whole chart
-      // brown. Fade it in proportion to how much it covers.
+      // NO BORDERS. The band's edges ARE the two triggers — same prices,
+      // by construction — so a dashed orange border drew a second line on
+      // top of each one, and every chart in the round-3 review reported
+      // it ("trigger LONG confondu avec le bord orange de la zone", four
+      // times). The green and red trigger lines are the edges now.
+      // Which frees the fill to actually read as a zone: hatched, so it
+      // is visible without the flat tint that darkened the candles
+      // inside it (the mistake the round before).
       const cover = h / lwc.clientHeight;
-      // Over-corrected once already: raising the fill to 0.20 made the
-      // band readable AND darkened the red candles inside it — three
-      // voices said so the same evening (2026-08-07). The BORDERS carry
-      // the band now; the fill only tints it.
-      const alpha = cover > 0.5 ? 0.05 : 0.09;
+      const a = cover > 0.5 ? 0.05 : 0.07;
       band.style.cssText = 'position:absolute;left:0;top:' + top + 'px;height:'
-        + h + 'px;width:' + w
-        + 'px;background:rgba(224,164,88,' + alpha + ');pointer-events:none;'
-        + 'border-top:2px dashed rgba(224,164,88,.95);'
-        + 'border-bottom:2px dashed rgba(224,164,88,.95);'
-        + 'box-sizing:border-box;z-index:3';
+        + h + 'px;width:' + w + 'px;pointer-events:none;z-index:1;'
+        + 'background:repeating-linear-gradient(45deg,'
+        + 'rgba(224,164,88,' + a + ') 0 6px,'
+        + 'rgba(224,164,88,0) 6px 12px)';
       lwc.appendChild(band);
-      // Name the band inside the chart — the header title alone was "too
-      // far from the zone" on mobile (vision review 2026-08-05).
-      if (h >= 20) {{
-        const zy = Math.min(Math.max(top + h / 2 - 9, 4),
-                            lwc.clientHeight - 24);
-        push('left', zy, 'no-trade zone', 'rgba(224,164,88,.95)');
-      }}
+      // The band is NOT named in the chart any more: the header carries
+      // "No-trade zone 63,700–65,450" in full, and between two coloured
+      // trigger lines a hatched strip needs no caption. One label fewer
+      // in a pile the reviewers called unreadable.
     }}
   }}
-  // Off-scale lines: one edge marker each, so a far target is still named
-  // without stretching the whole chart to reach it. Same left column as
-  // every other label — an edge marker parked on the right was the one
-  // survivor of the zigzag the reviewers reported (V-12), and it is also
-  // the one label the collision pass could not see.
-  const rects = [];
-  let offUp = 0, offDn = 0;
-  for (const ln of (D.offscale || [])) {{
-    const up = ln.price > cHi;
-    // Several lines can sit off the same edge; stack them instead of
-    // printing them all at the same pixel (vision review 2026-08-06).
-    const slot = up ? offUp++ : offDn++;
+  // A label is created by `mk`: pill on dark, right-aligned against the
+  // PLOT edge (never over the price scale — `w` is the plot, #lwc is the
+  // whole widget, and confusing the two is how the labels masked the
+  // graduations). Right, because that is where a trader's eye already
+  // goes for a price: the scale is there, the last candle is there, and
+  // TradingView puts its own line labels there. The left column tried the
+  // opposite and the round-3 review called the result a stack of six
+  // labels over the oldest candles.
+  const mk = (text, color, price, cls) => {{
     const tag = document.createElement('div');
-    tag.className = 'lbl';
+    // The class is the test seam: render tests walk .lbl and fail on an
+    // overlap or a label that drifted off its line. Nothing else could
+    // catch either — every other test asserts TEXT, and the reader's
+    // complaint is about PIXELS. `data-price` carries the PRICES the
+    // label speaks for (comma-separated once merged), so the anchor test
+    // recomputes the line's own y instead of trusting my arithmetic.
+    tag.className = 'lbl' + (cls ? ' ' + cls : '');
+    if (price !== null) tag.dataset.price = String(price);
     const inner = document.createElement('span');
-    inner.textContent = (up ? '↑ ' : '↓ ') + ln.title;
-    inner.style.cssText = 'background:rgba(19,21,23,.72);padding:1px 5px;'
+    inner.textContent = text;
+    inner.style.cssText = 'background:rgba(19,21,23,.78);padding:1px 5px;'
       + 'border-radius:3px';
     tag.appendChild(inner);
-    const top = up ? 2 + slot * 22 : lwc.clientHeight - 24 - slot * 22;
-    tag.style.cssText = 'position:absolute;left:6px;top:' + top
-      + 'px;color:' + ln.color + ';font-size:15px;font-weight:600;'
+    tag.style.cssText = 'position:absolute;left:0;top:0;'
+      + 'color:' + color + ';font-size:16px;font-weight:600;'
       + 'white-space:nowrap;pointer-events:none;z-index:4';
     lwc.appendChild(tag);
-    // Registered BEFORE the queue pass runs, so a plan label never lands
-    // on an edge marker.
-    rects.push({{x0: 6, x1: 6 + tag.offsetWidth, y: top, h: 22}});
-  }}
-  // ONE COLUMN, always the left one (preview review 2026-08-07:
-  // "étiquettes réparties gauche/droite sans cohérence, lecture en
-  // zigzag"). Splitting structure left and plan right was a real rule,
-  // but an invisible one — the eye cannot infer a taxonomy from position,
-  // it just travels twice as far. Colour already separates context (grey)
-  // from plan (green/red), so position carries the one thing it is good
-  // at: a single reading column. Left, not right, because the left edge
-  // holds the OLDEST candles — a label has to cover something, and
-  // covering two-week-old bars costs nothing while covering the last five
-  // costs the whole chart.
+    return {{tag, inner, texts: [text]}};
+  }};
+  const placed = [];
   for (const l of near) {{
     const y = s.priceToCoordinate(l.price);
-    if (y !== null) push('left', y - 22, l.title, l.color);
+    if (y !== null) push(y - 11, l.title, l.color, l.price);
   }}
-  // Measure each tag after insertion and push it down until it clears
-  // everything already placed.
+  // A LABEL NEVER LEAVES ITS LINE. The old pass pushed a colliding label
+  // down 22px at a time until it found room — which is how "SL short
+  // 63,700" ended up printed against the 63,300 line, and how "spot
+  // 1,903.55" landed on 1,882.5 (round-3 review, both charts). That is
+  // not a cosmetic defect: a reader who trusts the picture puts the stop
+  // at the wrong price. So collisions are resolved by MERGING, never by
+  // moving: two labels within a line-height are two roles at one level —
+  // "SHORT 1,882.5 · SL long" — which is exactly what the reviewers asked
+  // for and truer than either label alone.
   const all = queue.slice().sort((a, b) => a.y - b.y);
   for (const t of all) {{
-    const tag = document.createElement('div');
-    // The class is the test seam: a render test walks .lbl and fails on
-    // any overlap. Nothing else could catch a collision — every earlier
-    // test asserted TEXT, and the reader's complaint was about PIXELS.
-    tag.className = 'lbl';
-    const inner = document.createElement('span');
-    inner.textContent = t.text;
-    // A pill behind the text: these labels sit over candles, and a
-    // text-shadow alone left them unreadable on a dense bar.
-    inner.style.cssText = 'background:rgba(19,21,23,.72);padding:1px 5px;'
-      + 'border-radius:3px';
-    tag.appendChild(inner);
-    // `right:6px` would place the label over the PRICE SCALE — #lwc spans
-    // the whole widget while `w` is the plot only. That is how "les
-    // étiquettes de droite masquent l'échelle de prix" appeared the same
-    // day the placement was rewritten (panel 2026-08-07). Position from
-    // the left, against the plot edge, always.
-    tag.style.cssText = 'position:absolute;left:6px;'
-      + 'color:' + t.color + ';font-size:16px;font-weight:600;'
-      + 'white-space:nowrap;pointer-events:none;z-index:4;top:0px';
-    lwc.appendChild(tag);
-    const x0 = 6;
-    const x1 = x0 + tag.offsetWidth;
-    let top = Math.max(t.y, 2);
-    const hits = (y) => rects.some(r => y < r.y + r.h && r.y < y + 22
-                                        && x0 < r.x1 && r.x0 < x1);
-    while (hits(top)) top += 22;
-    if (top > lwc.clientHeight - 22) {{ tag.remove(); continue; }}
-    tag.style.top = top + 'px';
-    rects.push({{x0, x1, y: top, h: 22}});
+    const twin = placed.find(p => Math.abs(p.y - t.y) < 22);
+    if (twin) {{
+      // One price, printed once: "SL long 63,700 · SHORT 63,700" says the
+      // same number twice for no reader benefit.
+      const num = (t.text.match(/[\\d,.]+$/) || [''])[0];
+      twin.texts.push(num && twin.texts.some(x => x.endsWith(num))
+                      ? t.text.slice(0, -num.length).trim() : t.text);
+      twin.inner.textContent = twin.texts.join(' · ');
+      twin.tag.dataset.price += ',' + t.price;
+      // Two roles at one price: the merged label owns neither side's
+      // colour, or it would advertise one of them.
+      twin.tag.style.color = '#d8d4cc';
+      continue;
+    }}
+    const p = mk(t.text, t.color, t.price);
+    p.y = Math.min(Math.max(t.y, 2), lwc.clientHeight - 22);
+    p.tag.style.top = p.y + 'px';
+    placed.push(p);
   }}
+  // Off-scale lines: one edge marker each, so a far target is still named
+  // without stretching the whole chart to reach it. They carry no line on
+  // the frame, so they are the one label kind that may sit anywhere —
+  // which is exactly why they go LAST and yield: an anchored label cannot
+  // move, a free one can. Scan inward from the edge for the first row
+  // nothing already occupies.
+  const taken = (y) => placed.some(p => Math.abs(p.y - y) < 22);
+  let up_y = 2, dn_y = lwc.clientHeight - 24;
+  for (const ln of (D.offscale || [])) {{
+    const up = ln.price > cHi;
+    let y = up ? up_y : dn_y;
+    while (taken(y) && y > 2 && y < lwc.clientHeight - 22) y += up ? 22 : -22;
+    const p = mk((up ? '↑ ' : '↓ ') + ln.title, ln.color, null, 'off');
+    p.tag.style.top = y + 'px';
+    p.y = y;
+    placed.push(p);
+    if (up) up_y = y + 22; else dn_y = y - 22;
+  }}
+  // Widths change when labels merge, so the right alignment is a final
+  // pass over everything.
+  for (const p of placed) p.tag.style.left =
+    Math.max(0, w - 6 - p.tag.offsetWidth) + 'px';
 }});
 </script>
 """

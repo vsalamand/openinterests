@@ -99,7 +99,7 @@ round 2 in `docs/BACKLOG.md`.
 | A-01 | Conflicting orders unflagged: a waiting SHORT at 63,300 fills near the open LONG's stop at 64,000 | #133 | `test_a_waiting_order_that_conflicts_with_an_open_one_is_flagged` |
 | A-02 | Relations between orders unnamed: waiting ETH LONG 1,955 IS the open LONG's target | #133 | `test_a_waiting_order_at_an_open_target_reads_as_an_add_on` + `test_an_unrelated_order_carries_no_relation_marker` |
 
-| V-02 | No current-price marker on the axis — spot is only in the title | #134 | `test_the_current_price_is_drawn_and_carries_its_number` |
+| V-02 | No current-price marker on the axis — spot is only in the title | #134 | `test_the_current_price_is_the_librarys_own_axis_tag` |
 | V-03 | Colour hierarchy ambiguous: structure lines read like plan lines; four red lines at once | #134 | `test_structure_is_visually_subordinate_to_the_plan` |
 | V-04 | The no-trade band is too low-contrast against the dark theme | #134 | `test_no_two_chart_labels_overlap` guards the layout; contrast raised to a band the eye reads (alpha 0.14→0.20, 2px dashed border) — measured by the vision review, not by a unit test |
 | V-06 | Footer text too small on a phone while it carries the candle rule | #134 | `test_the_footer_is_not_the_smallest_text_on_the_chart` |
@@ -124,7 +124,15 @@ round 2 in `docs/BACKLOG.md`.
 | K-07 | 14:26 UTC stamped on a 06:30 product, two rounds running | 08-07 (preview r1→r2) | an artefact of the REVIEW, not of the product: `deploy/preview.py` stamps the scheduled hour — `test_preview_stamps_the_scheduled_hour_not_the_run_hour` |
 | V-11 | Prices absent from the trigger labels (LONG·C / SHORT·C) — a regression from removing the axis chips, which carried the number | 08-07 (preview r2) | `test_html_carries_the_full_plan_geometry` asserts the price rides the title; the line is solid width-3 so a trigger never reads as the band's dotted border |
 | V-12 | Labels split left/right with no visible rule — the eye reads in zigzag | 08-07 (preview r2) | `test_every_label_reads_down_one_column` (headless Chromium, measured x) — colour already carries the structure/plan taxonomy, position carries the reading column |
-| V-13 | The spot line doubles a line already at that price (blue dashes + white dots on one pixel row) | 08-07 (preview r2) | `test_the_spot_line_never_doubles_a_line_already_there` — one line carries both names, which is also the more useful fact |
+| V-13 | The spot line doubles a line already at that price (blue dashes + white dots on one pixel row) | 08-07 (preview r2) | closed by V-15: there is no hand-drawn spot line any more |
+| V-14 | **A label printed against the wrong line** — "SL short 63,700" against the 63,300 line, "spot 1,903.55" against 1,882.5. Not cosmetic: a reader who trusts the picture puts the stop at the wrong price. Cause: collisions were resolved by pushing a label down 22px at a time | 08-07 (preview r3) | `test_no_label_is_printed_away_from_its_own_line` — collisions MERGE now ("SHORT 1,882.5 · SL long"), nothing moves |
+| V-15 | The current price: asked for on the axis on one chart, called redundant with the header on another | 08-07 (preview r3) | `test_the_current_price_is_the_librarys_own_axis_tag` — the library's own last-value line + scale tag, the TradingView standard; it was off only because its chip collided with trigger chips, and there are none left |
+| V-16 | Trigger confused with the no-trade band's orange border — **on all four charts**. The band's edges ARE the triggers, so each border painted a second line on top of one | 08-07 (preview r3) | `test_the_no_trade_band_draws_no_border_of_its_own` — the coloured trigger lines are the edges; the fill is hatched, which also answers the "trop pâle" finding without the flat tint that darkened the candles |
+| V-17 | Six to seven labels stacked at the left edge, over the candles — my own single-column fix, applied to the wrong edge | 08-07 (preview r2→r3) | `test_every_label_reads_down_one_column` now asserts the RIGHT edge: where the scale is, where the last candle is, where TradingView puts its own labels |
+| V-18 | "SL long en vert pointillé, même style que TP long"; AVWAP, value area, spot and SL all thin dotted and indistinguishable | 08-07 (preview r3) | `test_structure_is_visually_subordinate_to_the_plan` + `STOP_COLOR` — three roles, three styles: trigger solid thick, target thin dashed, stop dotted in one danger red |
+| K-08 | "a trigger is 1.1% away" without its direction — a bias flip is not a continuation, and the reader had to scroll to find out which | 08-07 (preview r3) | `test_checkin_says_tonight_decides_when_a_trigger_is_within_a_day` asserts "the bearish trigger" |
+| K-09 | "Bias intact" certifies the plan without saying what holds | 08-07 (preview r3) | `test_checkin_day_...` asserts "Bearish bias intact" |
+| K-10 | The event line names a risk with no consequence (one voice) / is superfluous in a continuity message (another) — the same gap: is an intraday spike a signal? | 08-07 (preview r3) | `test_the_checkin_event_line_states_the_consequence` — "only the close counts, a spike is not a signal" |
 
 ## Refused
 
