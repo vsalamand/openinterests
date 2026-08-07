@@ -447,6 +447,9 @@ def _relation(card: dict, entry: float, held: list) -> str:
             # against a 44-column phone budget — and the two markers
             # co-occur by construction, since a conflicting order is the
             # nearest one.
+            # `⚠ vs LONG` on a SHORT row, with the open LONG listed
+            # directly above: one glyph, one meaning, and the counterparty
+            # named. That is what makes the legend unnecessary.
             return f"⚠ vs {(c.get('direction') or '?').upper()}"
         if tgt is not None and abs(entry - tgt) / max(abs(tgt), 1e-9) < 0.001:
             return "↳ add-on"
@@ -583,8 +586,6 @@ def _agent_book(cards_path, spots: dict, now_ts: int) -> str:
                 # 2.2" cost four characters the phone column needed once
                 # the countdown became unconditional.
                 detail += f" · {rr:.1f}R"
-                if rr < 2 or rr > _RR_IMPLAUSIBLE:
-                    detail += " ⚠"
             # On EVERY row or on none: shown on some orders only, it read
             # as an inconsistency rather than as information (round-5
             # review, both voices). Compact enough to keep the row inside
@@ -654,17 +655,18 @@ def _agent_book(cards_path, spots: dict, now_ts: int) -> str:
     # capital to net, and an out-of-band ratio stays in the book because
     # EMISSION is frozen until the round-1 verdict (filtering is one of
     # the pre-registered comparison arms, not a UX fix).
-    why = []
-    if any("R ⚠" in ln for ln in out):
-        why.append(f"R:R outside 2–{_RR_IMPLAUSIBLE:.0f}")
-    if any("⚠ vs" in ln for ln in out):
-        why.append("opposite to an open card")
-    if why:
-        # ONE definition of the glyph. Two legends fired together and
-        # defined ⚠ two different ways in the same line.
-        foot.append("⚠ = " + " or ".join(why) + " — nothing is filtered or "
-                    "netted: emission is frozen until the round-1 verdict "
-                    "and a card is an instrument, not a position")
+    # NO LEGEND. Vincent, 2026-08-07: *"a-t-on vraiment besoin de cette
+    # légende à chaque fois ?"* — and the honest answer is that a legend
+    # is the symptom of a symbol that does not say what it means. `⚠`
+    # carried TWO meanings, which is exactly why it needed explaining:
+    # "opposite to an open card" (actionable — the reader is looking at
+    # two cards that contradict) and "R:R outside 2-8" (not actionable —
+    # nothing is filtered, emission is frozen until the round-1 verdict).
+    # The first now says `⚠ opposite LONG` and explains itself. The
+    # second is gone from the daily book: the ratio is printed on the row
+    # for anyone who wants it, and EMISSION QUALITY is a weekly-dashboard
+    # question, not something to re-read every morning with no action
+    # attached to it.
     resolved = [s for s in states.values()
                 if s.get("r") is not None and s["status"] != "no_fill"]
     if len(resolved) >= 3:

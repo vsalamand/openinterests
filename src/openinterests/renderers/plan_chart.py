@@ -809,33 +809,15 @@ requestAnimationFrame(() => {{
   // catches and a content test never would.
   for (const p of placed) if (p.tag) p.tag.style.left = '6px';
 
-  // "No-trade zone annoncée en header mais non matérialisée sur le chart"
-  // — asked for across five rounds. Every previous answer painted a
-  // SURFACE, which then fought the volume profile for the one channel a
-  // shaded region has. The words, placed where the zone is, cost nothing
-  // and say the same thing: between the two entries, nothing to do.
-  if (D.zone && D.positions.length === 2) {{
-    const z1 = s.priceToCoordinate(D.zone[1]);
-    const z2 = s.priceToCoordinate(D.zone[0]);
-    if (z1 !== null && z2 !== null && Math.abs(z2 - z1) > 46) {{
-      // NOT SHADED. Third attempt, third collision — and this one cost
-      // the brief chart a full point: the band and the long's RISK box
-      // cover almost the same prices by construction, so two amber
-      // hatched regions with the same bounds made the reader ask whether
-      // that area was a stop or a prohibition. Full width it fought the
-      // value area; in the plan space it fought the boxes. The words are
-      // what survives, and the header carries the numbers.
-      const el = document.createElement('div');
-      el.className = 'lbl pos';   // a PLAN annotation, not market context
-      el.textContent = 'NO TRADE';
-      el.style.cssText = 'position:absolute;left:' + (planX - 112)
-        + 'px;width:104px;top:' + ((z1 + z2) / 2 - 9)
-        + 'px;color:#aab0b7;font-size:15px;font-weight:700;'
-        + 'letter-spacing:.08em;text-align:right;white-space:nowrap;'
-        + 'text-shadow:0 1px 3px #131517;pointer-events:none;z-index:5';
-      lwc.appendChild(el);
-    }}
-  }}
+  // THE NO-TRADE ZONE IS OFF THE CHART (Vincent, 2026-08-07: "pour le
+  // chart à mon avis pas besoin de la zone de non trade"). Three
+  // renderings were tried and each collided with something: full width
+  // it fought the volume profile for the one channel a shaded region
+  // has; in the plan space it covered almost the same prices as the
+  // long's RISK box and cost the chart a full point; as floating words
+  // it sat over the candles. There was never anything to draw — the zone
+  // IS the gap between two entry lines that are already on the picture,
+  // and the header states its bounds. The Decision Box owns the rule.
 }});
 </script>
 """
