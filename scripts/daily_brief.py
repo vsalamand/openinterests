@@ -94,6 +94,22 @@ _DATED_CLAUSE = re.compile(
     r",\s*(?:into|ahead of|before|after)\s+"
     r"(?:today|tomorrow|tonight|this week)[’']s?\b[^,.]*", re.IGNORECASE)
 
+def _daily_range(candles: list, days: int = 10) -> "float | None":
+    """Median daily high-low, from 4h bars — "how far can tonight go".
+
+    A fixed percentage cannot answer "is this trigger within reach": 1.5%
+    is a quiet week on BTC and two sessions on ETH, and a swing no-trade
+    zone is often narrower than that end to end. The typical daily range
+    is the honest yardstick and it costs one pass over the series we
+    already carry.
+    """
+    if len(candles) < 6:
+        return None
+    buckets = [candles[i:i + 6] for i in range(len(candles) - 6, -1, -6)][:days]
+    rng = sorted(max(c["h"] for c in b) - min(c["l"] for c in b)
+                 for b in buckets if len(b) == 6)
+    return rng[len(rng) // 2] if rng else None
+
 
 def _brief_track_record(cards_path, card_tf, asset, env) -> "str | None":
     """The cards scorecard rides the BRIEF only while there is no trading-
@@ -200,8 +216,28 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
                    f"but price is already {side} the key level — {who} no "
                    "longer in control intraday."]
     else:
-        action = ("Nothing to do today — flat"
-                  + (f" between {zone}." if zone else "."))
+        # "Nothing to do today" is right on a quiet tape and wrong when a
+        # trigger is one candle away — "trop catégorique quand le niveau
+        # est à 1,1%" (preview review 2026-08-07). The reader's decision
+        # is unchanged (still flat), but the POSTURE is not: one is a day
+        # to ignore, the other a day to be there at the close. The
+        # yardstick is the typical daily range, not a fixed percentage:
+        # within one day's range means tonight can reach it.
+        gap = min((abs(v - spot) for v in (dn, up) if v is not None),
+                  default=None) if have_spot else None
+        # HALF the daily range: `gap` is one-directional (spot to the
+        # nearer edge) while the range spans both. Comparing them straight
+        # would fire on almost every swing plan — a no-trade zone is often
+        # narrower end-to-end than a day's range — and a posture line that
+        # hedges every day says nothing.
+        reach = _daily_range(candles)
+        if gap is not None and reach and gap <= reach / 2:
+            action = (f"Nothing to do yet — a trigger is "
+                      f"{100 * gap / spot:.1f}% away, inside one day's "
+                      "range; tonight's close decides.")
+        else:
+            action = ("Nothing to do today — flat"
+                      + (f" between {zone}." if zone else "."))
         status = ["<b>Status:</b> Bias intact"]
         if have_spot:
             status.append(f"Spot {px(spot)} (inside the triggers)")
@@ -246,7 +282,26 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
     # One tail line, always the same shape. The weekend variant said
     # nothing "next full brief: Monday" did not already say (preview
     # review 2026-08-07: "mention de planning weekend inutile").
-    tail = f"Next full brief: {_next_swing_day_name(dt.weekday())}."
+    # It also NAMES THE SOURCE: a check-in speaks for a plan it never
+    # identified, so the reader had to remember which brief was standing
+    # ("aucune référence au brief d'origine", preview review 2026-08-07).
+    src = levels_tracker.latest_prior_date(briefs_dir, date, asset=asset,
+                                           include_today=True)
+    from_ = ""
+    if src == date:
+        # The event-driven path publishes a full brief just after the
+        # 00:00 close, and the 06:30 check speaks for THAT one. Naming its
+        # date here would print today's date inside a message already
+        # headed with it — a self-reference in the line added to remove
+        # ambiguity.
+        from_ = "Plan from this morning's brief · "
+    elif src:
+        try:
+            day = datetime.strptime(src, "%Y-%m-%d").strftime("%b %d")
+            from_ = f"Plan from the {day} brief · "
+        except ValueError:
+            from_ = ""
+    tail = f"{from_}Next full brief: {_next_swing_day_name(dt.weekday())}."
     # The flow deltas are GONE (panel 2026-08-07, unanimous): raw funding /
     # L-S / OI moves, uninterpreted, made the check-in read like a small
     # brief and asked the reader to do the analysis — the one thing a

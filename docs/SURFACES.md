@@ -37,6 +37,8 @@ list.
 | Live positions | 5, 3 (agent variant) | never on the brief |
 | Action / posture | 1 (decision box), 6 (line 1) | the check-in OPENS on it; flow metrics belong to the brief, which explains them |
 | Chart timeframe | 3, 3(footer) | 15m intraday / 4h swing; the TRIGGER rule stays 4h |
+| Spot | 1, 3 (in-chart line), 6 (Status) | ONE mark per surface: on the chart the spot line merges into whatever line already sits there rather than doubling it |
+| Standing brief's date | 6 (tail) | the check-in names the plan it speaks for; the brief IS its own source and never cites itself |
 
 ## Rule
 

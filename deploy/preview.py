@@ -110,15 +110,20 @@ def build(date: str, assets: list, now_ts: int) -> list:
 
 def main(argv=None) -> int:
     import argparse
-    import time
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--assets", default="BTC,ETH")
     ap.add_argument("--products", default="checkin,agent")
     ap.add_argument("--date", default=None)
     ap.add_argument("--build-only", action="store_true")
     args = ap.parse_args(argv)
-    now_ts = int(time.time())
     date = args.date or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    # Stamp the artefacts with the hour they SHIP at, not the hour the
+    # preview runs. Two rounds in a row the reviewers spent a finding on
+    # "14:26 UTC for a 06:30 check-in" — an artefact of the review, not of
+    # the product, and a finding slot burned each time.
+    scheduled = datetime.strptime(f"{date} 06:30", "%Y-%m-%d %H:%M").replace(
+        tzinfo=timezone.utc)
+    now_ts = int(scheduled.timestamp())
     assets = [a.strip().upper() for a in args.assets.split(",") if a.strip()]
 
     written = build(date, assets, now_ts)
