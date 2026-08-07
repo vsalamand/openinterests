@@ -1,10 +1,4 @@
-# Read the artefacts of the 10:12 round: the FIRST agent book v2 and the
-# FIRST check-in review. Read-only.
-cd ~/openinterests
-echo "=== agent book as sent (10:14) ==="
-cat briefs/$(date -u +%F)-agent.md
-echo
-echo "=== panel on the agent book ==="
-cat briefs/$(date -u +%F)-panel-agent.md
-echo "=== panel on the BTC check-in ==="
-cat briefs/$(date -u +%F)-panel-BTC-checkin.md
+# Idle. Write a read-only diagnostic command here and push to run it on the
+# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
+# that fired it — never left armed.
+echo "probe idle"

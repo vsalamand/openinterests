@@ -146,7 +146,6 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
                                              include_today=True)
     if prior is None or "swing" not in ((prior.get("meta") or {}).get("cadence") or ""):
         return None
-    prior_state = _latest_prior_state(briefs_dir, date, asset)
     trig = levels_tracker.triggers_of(prior)
     if not trig:
         return None
@@ -179,23 +178,29 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
     dn_means = {"bullish": "bias flips neutral/bearish",
                 "bearish": "bearish continuation"}.get(tilt, "bearish branch activates")
 
+    # The ACTION opens the message (panel 2026-08-07, all three voices: "la
+    # posture est en fin de message — en 5 secondes l'œil manque l'essentiel",
+    # and the reader's own goal, read the market in ten seconds). Everything
+    # after it exists to justify it, in that order.
+    zone = " and ".join(f"{v:,.0f}" for v in (dn, up) if v is not None)
     if breach:
         side, level = breach
         who = "sellers" if side == "above" else "buyers"
         gap = 100 * abs(spot - level) / level
+        action = (f"Watch tonight's close — spot is already {side} "
+                  f"{level:,.0f}.")
         status = ["Status: Bias under pressure",
                   f"Spot {spot:,.0f} (+{gap:.1f}% {side} {level:,.0f}, intraday)"]
         reading = ["Bias still technically valid (no daily close yet),",
                    f"but price is already {side} the key level — {who} no "
                    "longer in control intraday."]
     else:
+        action = ("Nothing to do today — flat"
+                  + (f" between {zone}." if zone else "."))
         status = ["Status: Bias intact"]
         if have_spot:
             status.append(f"Spot {spot:,.0f} (inside the triggers)")
-        levels_txt = " / ".join(f"{v:,.0f}" for v in (dn, up) if v is not None)
-        reading = [f"Bias: {bias}",
-                   "Still valid: no daily candle close beyond "
-                   + (levels_txt if levels_txt else "a trigger") + "."]
+        reading = [f"Bias: {bias}"]
 
     def _away(level: float) -> str:
         if not have_spot:
@@ -221,54 +226,22 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
     today = _today_focus(state, dt)
     # Friday: the reader must know the weekend is covered, not guess (panel
     # 2026-07-31) — the cron runs daily, so a close through a trigger tonight
-    # or over the weekend produces a full brief the next morning.
+    # or over the weekend produces a full brief the next morning. Trimmed to
+    # one clause: the three vendors called the old two-line version noise on
+    # a message whose whole value is costing nothing to read.
     if dt.weekday() == 4:
-        today.append("Weekend: checks continue daily; a trigger break on any "
-                     "close → full brief next morning 06:30 UTC.")
+        today.append("Weekend: checks continue daily.")
+    # The flow deltas are GONE (panel 2026-08-07, unanimous): raw funding /
+    # L-S / OI moves, uninterpreted, made the check-in read like a small
+    # brief and asked the reader to do the analysis — the one thing a
+    # continuity message must never do. They stay in the full brief, where
+    # the read explains them.
     parts = [f"Swing Check · {asset} · {dt.strftime('%b %d %H:%M')} UTC", "",
+             action, "",
              *status, "", *reading, "", *triggers, "",
-             *_flow_delta(prior_state, state, asset),
              *today,
-             "Posture: flat — no change unless today's daily candle closes "
-             "beyond a trigger.", "",
              f"Next full brief: {_next_swing_day_name(dt.weekday())}."]
     return "\n".join(parts)
-
-
-def _latest_prior_state(briefs_dir, date: str, asset: str) -> "dict | None":
-    """The state cached alongside the most recent prior brief (any day before
-    today) — the numbers the standing bias was built on."""
-    briefs_dir = Path(briefs_dir)
-    if not briefs_dir.is_dir():
-        return None
-    cands = sorted(p for p in briefs_dir.glob(f"*-{asset}.state.json")
-                   if p.name[:10] <= date)
-    if not cands:
-        return None
-    try:
-        return json.loads(cands[-1].read_text(encoding="utf-8"))
-    except (ValueError, OSError):
-        return None
-
-
-def _flow_delta(prior_state: "dict | None", state: dict, asset: str) -> list:
-    """One line: how the flow metrics that carried the bias have moved since
-    the brief (panel 2026-07-31: a check without them is a status, not a
-    check). Best-effort — pairs missing on either side are skipped."""
-    if not prior_state:
-        return []
-    parts = []
-    a, b = (prior_state.get("perps") or {}), (state.get("perps") or {})
-    if a.get("funding_8h_pct") is not None and b.get("funding_8h_pct") is not None:
-        parts.append(f"funding {a['funding_8h_pct']:.4f} → "
-                     f"{b['funding_8h_pct']:.4f}%/8h")
-    pa, pb = (prior_state.get("positioning") or {}), (state.get("positioning") or {})
-    if pa.get("ls_global") is not None and pb.get("ls_global") is not None:
-        parts.append(f"L/S {pa['ls_global']:.2f} → {pb['ls_global']:.2f}")
-    if a.get("oi_btc") is not None and b.get("oi_btc") is not None:
-        parts.append(f"OI {a['oi_btc'] / 1000:.1f}k → {b['oi_btc'] / 1000:.1f}k "
-                     f"{asset}")
-    return [f"Flow since brief: {' · '.join(parts)}", ""] if parts else []
 
 
 def _bias_side(bias: str) -> "str | None":
@@ -392,6 +365,19 @@ def _unrealised(card: dict, entry: float, spot: float) -> "tuple | None":
     risk = abs(entry - inv)
     return (sign * (spot - entry) / entry * 100.0,
             sign * (spot - entry) / risk if risk else 0.0)
+
+
+def _as_read(text: str) -> str:
+    """A Telegram artefact as the READER sees it, for review and archive.
+
+    The wire format escapes comparators (a raw "<" made Telegram 400 on
+    every check-in) and marks up bold. A reviewer handed that source reports
+    "&gt; is broken on mobile" — which is what happened on the check-in's
+    first review. Unescape and strip the tags; never touch what is sent.
+    """
+    import html
+    return html.unescape(re.sub(r"</?(?:b|i|u|s|code|pre|blockquote"
+                                r"(?: expandable)?)>", "", text))
 
 
 def _ts_epoch(ts: str) -> "float | None":
@@ -983,10 +969,11 @@ def run(*, getter, poster, client, telegram_send, now_ts, env,
         try:
             # Persist what was SENT so the panel can review the agent product
             # too: a product without a measurement instrument drifts (the
-            # trading-agent message had none until 2026-08-06).
+            # trading-agent message had none until 2026-08-06). As READ, not
+            # as sent on the wire — a reviewer handed markup reports markup.
             Path(briefs_dir).mkdir(parents=True, exist_ok=True)
             (Path(briefs_dir) / f"{date}-agent.md").write_text(
-                digest, encoding="utf-8")
+                _as_read(digest), encoding="utf-8")
         except OSError as e:
             print(f"agent digest not saved ({type(e).__name__})")
 
@@ -1210,10 +1197,13 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
                 # Persist the check-in so the panel can review it: it is the
                 # artefact the reader gets FIVE days a week, and it had no
                 # instrument at all (Vincent 2026-08-07: "le check-in aussi
-                # doit être évalué par le panel").
+                # doit être évalué par le panel"). Persist what the reader
+                # SEES, not the wire format: the first review reported the
+                # HTML entities as a mobile bug, but Telegram renders them —
+                # the reviewers were reading the source (2026-08-07).
                 briefs_dir.mkdir(parents=True, exist_ok=True)
                 (briefs_dir / f"{date}-{asset}-checkin.md").write_text(
-                    note, encoding="utf-8")
+                    _as_read(note), encoding="utf-8")
             except OSError as e:
                 print(f"check-in not saved ({type(e).__name__})")
             append_metrics({

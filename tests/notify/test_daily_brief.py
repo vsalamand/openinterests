@@ -184,7 +184,12 @@ def test_checkin_day_with_valid_swing_bias_sends_one_liner_no_llm(tmp_path):
     assert "Swing Check ·" in txt
     assert "Status: Bias intact" in txt
     assert "Spot 64,500 (inside the triggers)" in txt
-    assert "Still valid: no daily candle close beyond 63,700 / 65,450." in txt
+    # The ACTION opens the message and agrees with the triggers it quotes
+    # (panel 2026-08-07: the posture was last, so the five-second read
+    # missed it). One statement of the no-trade zone, not two.
+    body = txt.split("\n")
+    assert body[2] == "Nothing to do today — flat between 63,700 and 65,450."
+    assert "Still valid: no daily candle close beyond" not in txt
     # Stale relative-time clause stripped from the quoted bias.
     assert "Bias: sellers hold the edge below 65,450" in txt
     assert "tomorrow" not in txt
@@ -192,14 +197,15 @@ def test_checkin_day_with_valid_swing_bias_sends_one_liner_no_llm(tmp_path):
     assert "↑ Daily close &gt; 65,450 (+1.5% away) → bias flips neutral/bullish" in txt
     assert "↓ Daily close &lt; 63,700 (-1.2% away) → bearish continuation" in txt
     assert "pressure relieved" not in txt  # no breach, no relief line
-    # No macro event on the (fixture) date, not an expiry Friday -> the
-    # posture line alone carries the close rule.
-    assert ("Posture: flat — no change unless today's daily candle closes "
-            "beyond a trigger.") in txt
+    # No macro event on the (fixture) date, not an expiry Friday.
+    assert "Posture:" not in txt          # the action line replaced it
     assert "Deribit" not in txt and "Weekend:" not in txt
-    # No prior state cache in briefs_dir -> no flow-delta line, no crash.
     assert "Flow since brief" not in txt
     assert "Next full brief: Thursday" in txt
+    # The persisted copy is the REVIEW artefact: same message, as the reader
+    # sees it — no wire escapes for a panel to report as a mobile bug.
+    saved = (briefs / "2026-07-22-BTC-checkin.md").read_text(encoding="utf-8")
+    assert "Daily close > 65,450" in saved and "&gt;" not in saved
 
 
 def test_checkin_intraday_breach_switches_to_watching_wording(tmp_path):
@@ -672,12 +678,12 @@ def test_friday_expiry_checkin_flow_delta_weekend_and_cards(tmp_path):
     # No doubled "Bias: Swing bias:" prefix.
     assert "Bias: balance between 63,100 and 64,800" in txt
     assert "Swing bias:" not in txt
-    assert ("Flow since brief: funding 0.0085 → 0.0071%/8h · "
-            "L/S 1.56 → 1.42 · OI 104.3k → 103.1k BTC") in txt
+    # The flow deltas left the check-in (panel 2026-08-07, unanimous): raw
+    # uninterpreted moves turned a continuity message into a small brief.
+    assert "Flow since brief" not in txt
     assert ("Deribit monthly expiry 08:00 UTC — the gamma flip can shift "
             "after settlement.") in txt
-    assert ("Weekend: checks continue daily; a trigger break on any close "
-            "→ full brief next morning 06:30 UTC.") in txt
+    assert "Weekend: checks continue daily." in txt
     assert "Cards: 1 live, none resolved yet" in txt
     assert "Next full brief: Monday" in txt
 
@@ -993,3 +999,14 @@ def test_agent_book_lines_fit_a_phone_column(tmp_path):
     book = db._agent_book(p, {"BTC": 64783.0, "ETH": 1912.0}, NOW)
     for line in re.sub(r"<[^>]+>", "", book).splitlines():
         assert len(line) <= 44, (len(line), line)
+
+
+def test_review_artefacts_are_persisted_as_the_reader_sees_them(tmp_path):
+    """The check-in's first review reported `&gt;` as a mobile bug — the
+    reviewers were reading the WIRE format, which Telegram renders. Persist
+    what is read; never change what is sent."""
+    db = _load_daily_brief()
+    assert db._as_read("Daily close &gt; 64,900") == "Daily close > 64,900"
+    assert db._as_read("<b>Trading agent</b>\n▲ BTC") == "Trading agent\n▲ BTC"
+    # The wire format keeps its escapes: test_checkin_day_... asserts
+    # "&gt;" in the SENT text, and that is the message Telegram parses.
