@@ -402,6 +402,34 @@ def _ts_epoch(ts: str) -> "float | None":
 _RR_IMPLAUSIBLE = 8.0
 
 
+def _relation(card: dict, entry: float, held: list) -> str:
+    """How a waiting order relates to what is already ON — the two things a
+    book must never leave the reader to work out (panel 2026-08-07).
+
+    CONFLICT: the order fills inside an open position's entry→stop span, so
+    triggering it means being long and short the same move — Grok's "SHORT
+    BTC 63,300 quasi au stop du LONG 64,000".
+    ADD-ON: the order sits at an open position's TARGET, so it is the same
+    trade continued, not a second one — Gemini's "le WAITING ETH LONG 1,955
+    correspond exactement au Target du LONG actif".
+    """
+    asset = card.get("asset")
+    for h in held:
+        c = (h.get("card") or {})
+        if c.get("asset") != asset:
+            continue
+        e = (c.get("entry_zone") or {}).get("min")
+        inv, tgt = c.get("invalidation"), (c.get("targets") or [None])[0]
+        if e is None:
+            continue
+        if inv is not None and min(e, inv) <= entry <= max(e, inv) \
+                and c.get("direction") != card.get("direction"):
+            return "⚠ conflict"
+        if tgt is not None and abs(entry - tgt) / max(abs(tgt), 1e-9) < 0.001:
+            return "↳ add-on"
+    return ""
+
+
 def _agent_book(cards_path, spots: dict, now_ts: int) -> str:
     """The trading agent's whole book, one message, both assets.
 
@@ -487,6 +515,9 @@ def _agent_book(cards_path, spots: dict, now_ts: int) -> str:
                     head += f" ({pnl[0]:+.1f}% · {pnl[1]:+.1f}R)"
             elif sp:
                 head += f" · {(entry - sp) / sp * 100:+.1f}%"
+            rel = _relation(c, entry, filled)
+            if rel:
+                head += f"  {rel}"
             detail = (f"   target {_fmt_px(target, entry)} · "
                       f"stop {_fmt_px(inv, entry)}")
             # R:R is the agent's own gate: a card below the 2.0 minimum is
