@@ -182,7 +182,9 @@ def test_checkin_day_with_valid_swing_bias_sends_one_liner_no_llm(tmp_path):
     assert len(sends) == 1
     txt = sends[0][2]
     assert "Swing Check ·" in txt
-    assert "<b>Status:</b> Bias intact" in txt
+    # Name the bias, don't just certify it (round-3 review: "Bias intact"
+    # says the plan holds without saying what holds).
+    assert "<b>Status:</b> Bearish bias intact" in txt
     assert "Spot 64,500 (inside the triggers)" in txt
     # The ACTION opens the message and agrees with the triggers it quotes
     # (panel 2026-08-07: the posture was last, so the five-second read
@@ -253,8 +255,8 @@ def test_checkin_says_tonight_decides_when_a_trigger_is_within_a_day(tmp_path):
     assert db.run(**kwargs) == 0
     txt = sends[0][2]
     assert txt.split("\n")[2] == (
-        "<b>Nothing to do yet — a trigger is 0.7% away, inside one day's "
-        "range; tonight's close decides.</b>")
+        "<b>Nothing to do yet — the bearish trigger is 0.7% away, inside "
+        "one day's range; tonight's close decides.</b>")
     # Still one bold sentence, still the same triggers underneath.
     import re as _re
     assert sum(1 for b in _re.findall(r"<b>(.*?)</b>", txt)
@@ -1233,3 +1235,19 @@ def test_the_checkin_keeps_the_assets_own_price_grid():
                                 asset="ETH")
     assert "1,882.5" in txt
     assert not _re.search(r"1,882(?![.\d])", txt), txt
+
+
+def test_the_checkin_event_line_states_the_consequence():
+    """K-10: the same gap seen from two sides in one round — one voice
+    called the event line superfluous in a continuity message, the other
+    said the risk was named but never framed. Both mean the reader is left
+    to infer whether an intraday spike counts. It does not, and saying so
+    costs five words."""
+    from datetime import datetime, timezone
+    db = _load_daily_brief()
+    dt = datetime(2026, 7, 22, 6, 30, tzinfo=timezone.utc)
+    state = {"macro": {"events": "Jul 22 12:30 UTC average hourly earnings"}}
+    out = db._today_focus(state, dt)
+    assert out and out[0].startswith("Today: average hourly earnings 12:30 UTC")
+    assert "only the close counts" in out[0]
+    assert "a spike is not a signal" in out[0]

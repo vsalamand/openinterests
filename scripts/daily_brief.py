@@ -223,8 +223,13 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
         # to ignore, the other a day to be there at the close. The
         # yardstick is the typical daily range, not a fixed percentage:
         # within one day's range means tonight can reach it.
-        gap = min((abs(v - spot) for v in (dn, up) if v is not None),
-                  default=None) if have_spot else None
+        # WHICH trigger, not just "a trigger" (round-3 review: the reader
+        # had to scroll to learn it was the bearish one, and the direction
+        # changes everything — a bias flip is not a continuation).
+        edges = [(abs(v - spot), w)
+                 for v, w in ((dn, "bearish"), (up, "bullish"))
+                 if v is not None and have_spot]
+        gap, way = min(edges) if edges else (None, "")
         # HALF the daily range: `gap` is one-directional (spot to the
         # nearer edge) while the range spans both. Comparing them straight
         # would fire on almost every swing plan — a no-trade zone is often
@@ -232,13 +237,17 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
         # hedges every day says nothing.
         reach = _daily_range(candles)
         if gap is not None and reach and gap <= reach / 2:
-            action = (f"Nothing to do yet — a trigger is "
+            action = (f"Nothing to do yet — the {way} trigger is "
                       f"{100 * gap / spot:.1f}% away, inside one day's "
                       "range; tonight's close decides.")
         else:
             action = ("Nothing to do today — flat"
                       + (f" between {zone}." if zone else "."))
-        status = ["<b>Status:</b> Bias intact"]
+        # Name the bias, don't just certify it: "Bias intact" says the
+        # plan holds without saying what holds (round-3 review).
+        status = [f"<b>Status:</b> {tilt.capitalize()} bias intact"
+                  if tilt in ("bullish", "bearish") else
+                  "<b>Status:</b> Bias intact"]
         if have_spot:
             status.append(f"Spot {px(spot)} (inside the triggers)")
         # The zone is already in the ACTION line, and the Triggers block
@@ -398,7 +407,16 @@ def _today_focus(state: dict, dt: datetime) -> list:
                     ev = f"{m.group(2)} {m.group(1)}"
                 if ev and not out and "Deribit" not in ev \
                         and _still_ahead(seg, dt):
-                    out.append(f"Today: {ev} is the main event risk.")
+                    # Naming an event without its consequence was flagged
+                    # from both directions on the same round (2026-08-07):
+                    # one voice called the line superfluous in a continuity
+                    # message, the other said the risk was named but never
+                    # framed. Both are the same gap — the reader is left to
+                    # infer whether an intraday spike counts. It does not,
+                    # and saying so costs five words.
+                    out.append(f"Today: {ev} is the main event risk — "
+                               "only the close counts, a spike is not a "
+                               "signal.")
                 break
     # Monthly options expiry is date-computable — never depends on the feed
     # (panel 2026-07-31: the check missed expiry day; the flip it quotes can

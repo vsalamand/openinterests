@@ -42,7 +42,8 @@ def test_html_carries_the_full_plan_geometry():
     # TP/SL: no axis chip (mobile de-clutter, 2026-08-05) — the in-chart
     # title carries the price instead; triggers keep their axis chip.
     assert "TP long 66,000" in html and "TP short" in html
-    assert "SL both 64,100" in html and "SL long" not in html
+    assert '"title": "SL both 64,100"' in html
+    assert '"title": "SL long' not in html      # the two stops merged
     assert '"axis": false' in html and '"axis": true' in html
     assert "No-trade zone 63,700–65,450" in html
     # The zone is shaded as a band, not only named in the header.
@@ -230,16 +231,22 @@ def _chart_data(html: str) -> dict:
     return _json.loads(body)
 
 
-def test_the_current_price_is_drawn_and_carries_its_number():
-    """V-02: "spot is only in the title". It WAS drawn — as a bare word, so
-    the eye had nothing to anchor. It stays off the price AXIS on purpose:
-    a chip there stacked on the trigger's whenever price sat at it."""
+def test_the_current_price_is_the_librarys_own_axis_tag():
+    """V-02 asked for a current-price marker on the price scale; the
+    round-3 review asked for it again on one chart and called my
+    hand-drawn substitute redundant on another. Both are answered by the
+    standard: the library's last-value line + scale tag, which was off
+    only because its chip collided with the trigger chips — and there are
+    no trigger chips left. No hand-drawn spot line, so it can neither
+    double another line nor add a label to the pile."""
     html = plan_chart_html(_busy_state(), _fixture_read())
     spot = _busy_state()["structure"]["spot_usd"]
-    lines = _chart_data(html)["lines"] + _chart_data(html).get("offscale", [])
-    hit = [l for l in lines if abs(l["price"] - spot) < 1]
-    assert hit and any(str(int(spot / 1000)) in l["title"] for l in hit), hit
-    assert all(not l.get("axis") for l in hit)
+    assert "lastValueVisible: true" in html and "priceLineVisible: true" in html
+    d = _chart_data(html)
+    lines = d["lines"] + d.get("offscale", [])
+    assert not [l for l in lines if l["title"].startswith("spot")], lines
+    # and the exact spot still reaches the reader, in the header
+    assert f"spot {spot:,.0f}" in html
 
 
 def test_structure_is_visually_subordinate_to_the_plan():
@@ -325,16 +332,10 @@ def test_no_label_runs_over_the_price_scale(tmp_path):
         assert b["right"] <= plot + 1, (b, plot)
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
-def test_every_label_reads_down_one_column(tmp_path):
-    """V: "étiquettes réparties gauche/droite sans cohérence, lecture en
-    zigzag". Structure-left / plan-right was a real rule and an invisible
-    one — colour already carries that taxonomy, so position carries the
-    single reading column instead. Measured, because the finding is about
-    where the eye lands, not about what the labels say."""
-    pytest.importorskip("playwright")
+def _label_boxes(html: str):
+    """Every rendered label, measured in a real browser: its text, its box,
+    and the y its LINE actually sits at."""
     from playwright.sync_api import sync_playwright
-    html = plan_chart_html(_busy_state(), _fixture_read())
     exe = _find_chromium()
     with sync_playwright() as p:
         kwargs = {"args": ["--no-sandbox", "--disable-gpu"]}
@@ -344,28 +345,79 @@ def test_every_label_reads_down_one_column(tmp_path):
         page = browser.new_page(viewport={"width": 1080, "height": 720})
         page.set_content(html, wait_until="load")
         page.wait_for_timeout(500)
-        lefts = page.evaluate(
-            "Array.from(document.querySelectorAll('.lbl'))"
-            "  .map(e => Math.round(e.getBoundingClientRect().x"
-            "        - document.getElementById('lwc').getBoundingClientRect().x))")
+        out = page.evaluate(
+            "(() => { const p = document.getElementById('lwc')"
+            "   .getBoundingClientRect();"
+            " return Array.from(document.querySelectorAll('.lbl')).map(e => {"
+            "  const r = e.getBoundingClientRect();"
+            "  return {t: e.textContent, x: r.x - p.x, y: r.y - p.y,"
+            "          w: r.width, h: r.height, right: r.right - p.x,"
+            "          lines: (e.dataset.price || '').split(',')"
+            "            .filter(Boolean)"
+            "            .map(v => s.priceToCoordinate(Number(v))),"
+            "          off: e.classList.contains('off')}; }); })()")
+        plot = page.evaluate("chart.timeScale().width()")
         browser.close()
-    assert len(lefts) >= 4, lefts
-    assert len(set(lefts)) == 1, sorted(set(lefts))
+    return out, plot
 
 
-def test_the_spot_line_never_doubles_a_line_already_there():
-    """V: "ligne spot doublée (tirets bleus + pointillés blancs) au même
-    niveau". A filled entry sits AT its trigger, and price often trades at
-    that trigger — three lines, one pixel row. One line carries both names,
-    which is also the more useful fact: price is AT that level."""
-    state = _busy_state()
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_every_label_reads_down_one_column(tmp_path):
+    """"Étiquettes réparties sans cohérence, lecture en zigzag". One
+    column, and the RIGHT one: that is where a trader's eye already goes
+    for a price — the scale is there, the last candle is there, and it is
+    where TradingView puts its own line labels. The left column tried the
+    opposite and came back as "empilement de six étiquettes par-dessus les
+    bougies"."""
+    pytest.importorskip("playwright")
+    boxes, plot = _label_boxes(plan_chart_html(_busy_state(), _fixture_read()))
+    assert len(boxes) >= 4, boxes
+    rights = {round(b["right"]) for b in boxes}
+    assert len(rights) == 1, sorted(rights)
+    assert max(rights) <= plot + 1, (rights, plot)   # never over the scale
+
+
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_no_label_is_printed_away_from_its_own_line(tmp_path):
+    """The round-3 review found "SL short 63,700" printed against the
+    63,300 line and "spot 1,903.55" against 1,882.5. That is not a
+    cosmetic defect — a reader who trusts the picture puts the stop at the
+    wrong price. It came from resolving collisions by pushing a label
+    down until it found room. Collisions merge now; nothing moves."""
+    pytest.importorskip("playwright")
     read = _fixture_read()
-    spot = float(state["structure"]["spot_usd"])
-    state["structure"]["spot_usd"] = spot
-    d = _chart_data(plan_chart_html(
-        state, read,
-        filled=[{"direction": "long", "entry": spot}], variant="agent"))
-    lines = d["lines"] + d.get("offscale", [])
-    at_spot = [l for l in lines if abs(l["price"] - spot) <= spot * 0.0015]
-    assert len(at_spot) == 1, at_spot
-    assert "spot" in at_spot[0]["title"], at_spot
+    # Force the case the review actually caught: the long's stop AT the
+    # short's trigger, so two labels compete for one pixel row and the old
+    # pass would have pushed one of them onto a different line.
+    ups = [lv for lv in read.levels if lv.direction == "up"]
+    dns = [lv for lv in read.levels if lv.direction == "down"]
+    ups[0].invalidation.value = dns[0].trigger.value
+    boxes, _ = _label_boxes(plan_chart_html(_busy_state(), read))
+    on_scale = [b for b in boxes if not b["off"]]
+    assert on_scale
+    merged = 0
+    for b in on_scale:
+        assert b["lines"], b            # every label names the price(s) it is for
+        merged += len(b["lines"]) > 1
+        # The y comes from the browser; the expected y is recomputed from
+        # the price by the chart itself — no arithmetic of mine in between.
+        for y in b["lines"]:
+            assert y is not None and abs((b["y"] + b["h"] / 2) - y) <= 22, b
+    assert merged >= 1, "the two-roles-at-one-price case did not arise"
+
+
+def test_the_no_trade_band_draws_no_border_of_its_own():
+    """"Trigger LONG confondu avec le bord orange de la zone" — reported
+    on all four charts of round 3, and no wonder: the band's edges ARE the
+    two triggers, same prices by construction, so each border painted a
+    second line on top of a trigger. The coloured trigger lines are the
+    edges; the fill is hatched so the zone still reads without the flat
+    tint that darkened the candles inside it."""
+    html = plan_chart_html(_busy_state(), _fixture_read())
+    band = html.split("const band =", 1)[1].split("lwc.appendChild(band)", 1)[0]
+    assert "border-top" not in band and "border-bottom" not in band
+    assert "repeating-linear-gradient" in band
+    d = _chart_data(html)
+    edges = {l["price"] for l in d["lines"] if l["title"].startswith(("LONG",
+                                                                     "SHORT"))}
+    assert set(d["zone"]) <= edges, (d["zone"], edges)
