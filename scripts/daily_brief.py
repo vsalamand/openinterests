@@ -375,6 +375,159 @@ def _live_card_lines(states: dict, spot: "float | None",
     return out
 
 
+def _fmt_px(v: float, scale: float) -> str:
+    """Price at the asset's own precision — BTC in whole dollars, ETH to the
+    half point the grid actually uses."""
+    return f"{v:,.0f}" if scale >= 5000 else f"{v:,.10g}"
+
+
+def _unrealised(card: dict, entry: float, spot: float) -> "tuple | None":
+    """(percent move, R) on an open position — the number the reader opens
+    the message for. Unanimous panel finding 2026-08-07, all three vendors
+    ranking it critical: "piloter à aveugle rend le suivi inutile"."""
+    inv = card.get("invalidation")
+    if not entry or not spot or inv is None or inv == entry:
+        return None
+    sign = 1.0 if card.get("direction") == "long" else -1.0
+    risk = abs(entry - inv)
+    return (sign * (spot - entry) / entry * 100.0,
+            sign * (spot - entry) / risk if risk else 0.0)
+
+
+def _ts_epoch(ts: str) -> "float | None":
+    """Journal timestamps come in two shapes ("...T12:28Z" from emission,
+    "...T12:28:00Z" from the resolver). Parse both, refuse to guess."""
+    for fmt, width in (("%Y-%m-%dT%H:%M:%S", 19), ("%Y-%m-%dT%H:%M", 16)):
+        try:
+            return datetime.strptime(ts[:width], fmt).replace(
+                tzinfo=timezone.utc).timestamp()
+        except (ValueError, TypeError):
+            continue
+    return None
+
+
+def _agent_book(cards_path, spots: dict, now_ts: int) -> str:
+    """The trading agent's whole book, one message, both assets.
+
+    Rewritten 2026-08-07 on the three-vendor review of the message sent the
+    day before (2,5 / 2 / 2,5 out of 5). Their unanimous findings, in order:
+    live price and unrealised R on open positions; ONE waiting queue sorted
+    by proximity across assets, because the next thing to happen does not
+    care which asset it belongs to; a "what changed" line at the top, since
+    nobody diffs two Telegram messages; the cumulative record demoted to a
+    footer.
+    """
+    try:
+        from openinterests.cards import journal as cards_journal
+        states = cards_journal.cards_state(
+            cards_journal.load_events(cards_path))
+    except Exception:  # noqa: BLE001 — the book never blocks delivery
+        return ""
+
+    # Only the assets this run priced: a position shown without its live
+    # price and R is exactly the book the panel scored 2/5, and the 13:00
+    # intraday run prices BTC alone. Never display what cannot be priced.
+    states = {k: s for k, s in states.items()
+              if (s.get("card") or {}).get("asset") in spots}
+
+    def spot_of(s):
+        return spots.get((s.get("card") or {}).get("asset"))
+
+    out: list = []
+    # 1. What changed — resolutions of the last 24h, at the top.
+    day_ago = now_ts - 86400
+    changed = []
+    for s in states.values():
+        when = _ts_epoch(s.get("resolved_ts") or "")
+        if when is None or when < day_ago:
+            continue
+        c = s.get("card") or {}
+        entry = (c.get("entry_zone") or {}).get("min")
+        r = s.get("r")
+        changed.append(
+            f"{_EVENT_ICON.get(s['status'], '•')} {c.get('asset', '?')} "
+            f"{(c.get('direction') or '?').upper()} "
+            f"{_fmt_px(entry, entry) if entry else '?'} "
+            f"{s['status'].replace('_', ' ')}"
+            + (f" {r:+.2f}R" if r is not None else ""))
+    for line in changed[:2]:
+        out.append(line)
+    if changed:
+        out.append("")
+
+    live = [s for s in states.values() if s["status"] in ("open", "filled")]
+    filled = [s for s in live if s["status"] == "filled"]
+
+    def dist(s):
+        c = s.get("card") or {}
+        entry = (c.get("entry_zone") or {}).get("min")
+        sp = spot_of(s)
+        return abs(entry - sp) / sp if (entry and sp) else 9e9
+
+    waiting = sorted((s for s in live if s["status"] != "filled"), key=dist)
+
+    for group, title in ((filled, "IN POSITION"), (waiting[:5], "WAITING")):
+        if not group:
+            continue
+        out.append(f"<b>{title}</b>")
+        for s in group:
+            c = s.get("card") or {}
+            entry = (c.get("entry_zone") or {}).get("min")
+            target = (c.get("targets") or [None])[0]
+            inv = c.get("invalidation")
+            if entry is None or target is None or inv is None:
+                continue
+            sp = spot_of(s)
+            arrow = "▲" if c.get("direction") == "long" else "▼"
+            asset = c.get("asset", "?")
+            head = (f"{arrow} {asset} {(c.get('direction') or '?').upper()} "
+                    f"{_fmt_px(entry, entry)}")
+            if s["status"] == "filled":
+                ref = s.get("entry_ref") or entry
+                pnl = _unrealised(c, ref, sp) if sp else None
+                if sp:
+                    head += f" → {_fmt_px(sp, entry)}"
+                if pnl:
+                    head += f" ({pnl[0]:+.1f}% · {pnl[1]:+.1f}R)"
+            elif sp:
+                head += f" · {(entry - sp) / sp * 100:+.1f}%"
+            detail = (f"   target {_fmt_px(target, entry)} · "
+                      f"stop {_fmt_px(inv, entry)}")
+            # R:R is the agent's own gate: a card below the 2.0 minimum is
+            # flagged where it is READ, never silently dressed. Emission
+            # itself stays frozen until the round-1 verdict (filtering is a
+            # pre-registered comparison arm, not a UX fix).
+            risk = abs(entry - inv)
+            rr = abs(target - entry) / risk if risk else None
+            if rr is not None:
+                detail += f" · R:R {rr:.1f}"
+                if rr < 2:
+                    detail += " ⚠"
+            # The countdown only earns its width once it is short: "4d left"
+            # on every line pushed the detail row past a phone column for no
+            # decision (render audit 2026-08-07).
+            exp = _ts_epoch(c.get("horizon_expiry") or "")
+            if exp is not None and 0 < exp - now_ts <= 86400:
+                detail += f" · {(exp - now_ts) / 3600:.0f}h left"
+            out.append(head)
+            out.append(detail)
+        out.append("")
+
+    if not filled and not waiting:
+        return ""
+
+    # 2. The cumulative record is a footer, not a headline (all three
+    # vendors: "stats en bas", "record illisible").
+    resolved = [s for s in states.values()
+                if s.get("r") is not None and s["status"] != "no_fill"]
+    if len(resolved) >= 3:
+        rs = [s["r"] for s in resolved]
+        wins = sum(1 for r in rs if r > 0)
+        out.append(f"<i>Record: {wins}W/{len(rs) - wins}L, "
+                   f"avg {sum(rs) / len(rs):+.2f}R</i>")
+    return "\n".join(out).rstrip()
+
+
 def _is_billing_error(err) -> bool:
     """An exhausted balance is not a transient: no retry and no model swap
     fixes it, and the operator must be told what to DO (reader question
@@ -792,13 +945,13 @@ def run(*, getter, poster, client, telegram_send, now_ts, env,
     except Exception as e:  # noqa: BLE001
         print(f"shadow resolver failed ({type(e).__name__}); continuing")
 
-    agent_msgs: list = []
+    agent_spots: dict = {}
     for asset in assets:
         a_token, a_chat = _asset_creds(env, asset)
         try:
             _run_asset(asset, getter=getter, poster=poster, client=client,
                        telegram_send=telegram_send, now_ts=now_ts, env=env,
-                       agent_out=agent_msgs,
+                       agent_out=agent_spots,
                        sleeper=sleeper, metrics_path=metrics_path,
                        briefs_dir=briefs_dir, outcomes_path=outcomes_path,
                        cards_path=cards_path, history_path=history_path,
@@ -819,8 +972,9 @@ def run(*, getter, poster, client, telegram_send, now_ts, env,
 
     # The trading-agent product speaks once per run, covering both assets —
     # the portfolio view its user needs, and one notification instead of two.
-    if agent_msgs:
-        digest = "<b>Trading agent</b>\n\n" + "\n\n".join(agent_msgs)
+    book = _agent_book(cards_path, agent_spots, now_ts) if agent_spots else ""
+    if book:
+        digest = "<b>Trading agent</b>\n\n" + book
         try:
             ag_token, ag_chat = _agent_creds(env, assets[0])
             telegram_send(ag_token, ag_chat, digest)
@@ -845,7 +999,7 @@ def run(*, getter, poster, client, telegram_send, now_ts, env,
 
 
 def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env,
-               agent_out: "list | None" = None,
+               agent_out: "dict | None" = None,
                sleeper, metrics_path, briefs_dir, outcomes_path, cards_path,
                history_path, token, chat_id, date, ts,
                send_photo=None, shadow_path=SHADOW_PATH) -> None:
@@ -971,17 +1125,24 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
                                 now_ts=now_ts)
 
     def _send_agent_note(read_for_chart=None):
-        """The trading-agent product's own message: positions and record.
+        """The trading-agent product: this asset's CHART, plus its spot for
+        the single book the caller sends once every asset has run.
 
-        Read at CALL time, not before: today's cards are emitted after the
-        brief is generated, so a note built earlier described yesterday's
-        book and never showed the plan the reader had just been sent.
+        The book itself is built at the end, from the journal and the spots
+        collected here — the waiting queue is sorted across assets, so it
+        cannot be assembled one asset at a time (panel 2026-08-07: the
+        nearest trigger was buried under the asset it happened to belong
+        to). Called at the END of the asset's run: today's cards are emitted
+        after the brief is generated, so anything read earlier described
+        yesterday's book.
         """
         if not env.get("OI_TG_TOKEN_AGENT"):
             return
+        spot = (state.get("structure") or {}).get("spot_usd")
+        if agent_out is not None and spot:
+            agent_out[asset] = spot
         note = _cards_note(cards_path, timeframe=card_tf, asset=asset,
-                           spot=(state.get("structure") or {}).get("spot_usd"),
-                           include_live=True, now_ts=now_ts)
+                           spot=spot, include_live=True, now_ts=now_ts)
         if not note.strip():
             return
         try:
@@ -997,9 +1158,8 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
                                  variant="agent")
             # One notification for the whole book, not one per asset
             # (reader 2026-08-06 on notification count): the caller sends
-            # the collected sections once, after every asset has run.
+            # the book once, after every asset has run.
             if agent_out is not None:
-                agent_out.append(f"<b>{asset}</b>\n" + note.strip())
                 return
             telegram_send(agent_token, agent_chat,
                           f"<b>Trading agent · {asset}</b>\n" + note.strip())

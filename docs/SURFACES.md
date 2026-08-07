@@ -14,7 +14,8 @@ list.
 | 2 | Telegram body (converted, chunked) | `notify/format.py`, `notify/telegram.py` | brief |
 | 3 | Plan chart PNG (brief + agent variants) | `renderers/plan_chart.py` | brief, agent |
 | 4 | Chart caption | `plan_chart.plan_caption` | brief |
-| 5 | Agent book (positions, record) | `daily_brief._live_card_lines`, `_cards_note` | agent |
+| 5 | Agent book (one message, both assets) | `daily_brief._agent_book` | agent |
+| 5b | Agent book, no-agent-bot fallback | `daily_brief._live_card_lines`, `_cards_note` | brief |
 | 6 | Check-in | `daily_brief._swing_checkin` | check-in |
 | 7 | Weekly dashboard | `weekly_report.py` | ops |
 | 8 | Full-data appendix table | `renderers/audit.py` | brief |
@@ -26,10 +27,13 @@ list.
 | Trigger price | 1, 2, 3, 4, 5, 6 | one display rounding per asset scale (`_disp` / `_fmt_px`) |
 | Target / stop | 1, 3, 4, 5 | brief says "target/stop"; the chart may abbreviate TP/SL |
 | R:R | 1, 4 | always NET of friction, never the raw ratio |
+| R:R per card | 5 | GEOMETRIC ratio of the emitted card, flagged `⚠` under 2 — a card is not a plan branch, its friction is priced at resolution |
+| Live price + unrealised R | 5 only | only for an asset the run priced; never a position we cannot price |
+| Resolutions of the last 24h | 5 (top, max 2 lines) | the reader does not diff two messages |
 | Observation-only verdict | 1, 3(caption), 4 | one flag, once — never restated in prose |
 | A/B/C setup grade | 3 (agent variant only), cards | trading layer: NOT on the brief or its chart |
 | Candle rule | 1 (decision box), 3 (chart footer) | exactly twice: the box decides, the chart travels alone |
-| Cards track record | 5 only | brief keeps its OWN scorecard (`Previous call`) |
+| Cards track record | 5 (footer), 5b | brief keeps its OWN scorecard (`Previous call`) |
 | Live positions | 5, 3 (agent variant) | never on the brief |
 | Chart timeframe | 3, 3(footer) | 15m intraday / 4h swing; the TRIGGER rule stays 4h |
 

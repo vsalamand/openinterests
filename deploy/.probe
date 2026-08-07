@@ -1,11 +1,4 @@
-# Diagnostic 2: why no check-in panel today, and did the 06:30 cron fire?
-# Read-only.
-cd ~/openinterests
-echo "=== panel section of today's run (from the auto-panel marker) ==="
-awk '/--- auto-panel 09:36Z ---/{f=1} f' data/cron.log | grep -E "^# |^--- " | head -30
-echo "=== run-daily lines seen today (date stamps) ==="
-grep -n "2026-08-07" data/cron.log | head -20
-echo "=== runner panel invocation actually on disk ==="
-grep -n "panel.py" deploy/run-daily.sh
-echo "=== git HEAD ==="
-git log --oneline -1
+# Idle. Write a read-only diagnostic command here and push to run it on the
+# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
+# that fired it — never left armed.
+echo "probe idle"

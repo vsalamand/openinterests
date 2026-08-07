@@ -878,3 +878,118 @@ def test_grade_leaves_the_decision_box_but_the_net_ratio_stays():
     box = md.split("```")[1]
     assert "Setup" not in box
     assert "net (" in box or "plan below" in box
+
+
+# --- Agent book v2: the three-vendor review of 2026-08-07 ------------------
+def _seed_card(cards_path, *, asset, direction, entry, stop, target,
+               expiry="2026-07-26T00:00:00Z", cid=None):
+    from openinterests.cards import journal as _j
+    from openinterests.cards.schema import (
+        SetupCard, CardSource, EntryZone, new_card_id)
+    card = SetupCard(
+        card_id=cid or new_card_id(), created_at="2026-07-22T03:00:00Z",
+        source=CardSource(brief_id="b", brief_hash="x" * 64,
+                          lexicon_version="0.6", model_id="m"),
+        asset=asset, timeframe="swing", direction=direction,
+        entry_zone=EntryZone(min=entry, max=entry), invalidation=stop,
+        targets=[target], horizon_expiry=expiry, confidence="mod")
+    _j.emit_event(card, "2026-07-22T03:00Z", cards_path)
+    return card
+
+
+def test_agent_book_queues_by_proximity_across_assets(tmp_path):
+    """The next thing to happen does not care which asset it belongs to
+    (panel 2026-08-07, three voices: the nearest trigger was buried under
+    its asset's section)."""
+    db = _load_daily_brief()
+    p = tmp_path / "cards.jsonl"
+    _seed_card(p, asset="BTC", direction="long",
+               entry=66000.0, stop=65000.0, target=68000.0)   # +3.1% away
+    _seed_card(p, asset="ETH", direction="short",
+               entry=1980.0, stop=2020.0, target=1880.0)      # -1.0% away
+    book = db._agent_book(p, {"BTC": 64000.0, "ETH": 2000.0}, NOW)
+    assert book.index("ETH SHORT") < book.index("BTC LONG"), book
+
+
+def test_agent_book_shows_live_price_and_unrealised_r(tmp_path):
+    """Unanimous critical finding: without spot and P&L the book cannot be
+    acted on. The sign must follow the DIRECTION, not the price move."""
+    db = _load_daily_brief()
+    from openinterests.cards import journal as _j
+    p = tmp_path / "cards.jsonl"
+    card = _seed_card(p, asset="BTC", direction="short",
+                      entry=64000.0, stop=64500.0, target=63000.0)
+    _j.append_event({"event": "filled", "card_id": card.card_id,
+                     "ts": "2026-07-22T04:00:00Z", "entry_ref": 64000.0}, p)
+    # spot 63,750 = 250 below a short entry risking 500 -> +0.5R, -0.4% price
+    book = db._agent_book(p, {"BTC": 63750.0}, NOW)
+    assert "IN POSITION" in book
+    assert "+0.4%" in book and "+0.5R" in book, book
+
+
+def test_agent_book_flags_a_sub_2_ratio_and_footers_the_record(tmp_path):
+    """R:R below the standing minimum is flagged where it is READ — the
+    emission itself stays frozen until the round-1 verdict."""
+    db = _load_daily_brief()
+    from openinterests.cards import journal as _j
+    p = tmp_path / "cards.jsonl"
+    _seed_card(p, asset="ETH", direction="short",
+               entry=1980.0, stop=2020.0, target=1975.0)      # R:R 0.1
+    for i in range(3):  # a record needs three resolutions to render
+        c = _seed_card(p, asset="BTC", direction="long", entry=60000.0 + i,
+                       stop=59000.0, target=62000.0)
+        _j.append_event({"event": "resolved", "card_id": c.card_id,
+                         "ts": "2026-07-20T00:00:00Z", "status": "invalidated",
+                         "r": -1.0, "exit_price": 59000.0}, p)
+    book = db._agent_book(p, {"BTC": 64000.0, "ETH": 2000.0}, NOW)
+    assert "⚠" in book
+    assert book.strip().splitlines()[-1].startswith("<i>Record:")
+    # resolutions older than a day never lead the message
+    assert not book.startswith("❌")
+
+
+def test_agent_book_leads_with_what_changed_today(tmp_path):
+    """Nobody diffs two Telegram messages (all three vendors)."""
+    db = _load_daily_brief()
+    from openinterests.cards import journal as _j
+    p = tmp_path / "cards.jsonl"
+    _seed_card(p, asset="BTC", direction="long",
+               entry=66000.0, stop=65000.0, target=68000.0)
+    gone = _seed_card(p, asset="ETH", direction="long", entry=1900.0,
+                      stop=1850.0, target=2000.0)
+    _j.append_event({"event": "resolved", "card_id": gone.card_id,
+                     "ts": "2026-07-22T02:00:00Z", "status": "invalidated",
+                     "r": -1.0, "exit_price": 1850.0}, p)
+    book = db._agent_book(p, {"BTC": 64000.0, "ETH": 2000.0}, NOW)
+    assert book.splitlines()[0].startswith("❌")
+    assert "-1.00R" in book.splitlines()[0]
+
+
+def test_agent_book_never_shows_a_position_it_cannot_price(tmp_path):
+    """The 13:00 intraday run prices BTC alone: an ETH line with neither
+    live price nor R is the book the panel scored 2/5."""
+    db = _load_daily_brief()
+    p = tmp_path / "cards.jsonl"
+    _seed_card(p, asset="BTC", direction="long",
+               entry=66000.0, stop=65000.0, target=68000.0)
+    _seed_card(p, asset="ETH", direction="short",
+               entry=1980.0, stop=2020.0, target=1880.0)
+    book = db._agent_book(p, {"BTC": 64000.0}, NOW)
+    assert "BTC LONG" in book and "ETH" not in book, book
+
+
+def test_agent_book_lines_fit_a_phone_column(tmp_path):
+    """Guardrail 4 (2026-08-06): a render change ships with a RENDER
+    assertion. The book is proportional text, not a monospace block, so the
+    budget is 44 columns — past that Telegram wraps and the two-line card
+    becomes four."""
+    import re
+    db = _load_daily_brief()
+    p = tmp_path / "cards.jsonl"
+    _seed_card(p, asset="BTC", direction="long",
+               entry=64900.0, stop=64000.0, target=66924.0)
+    _seed_card(p, asset="ETH", direction="short",
+               entry=1882.5, stop=1918.0, target=1825.0)
+    book = db._agent_book(p, {"BTC": 64783.0, "ETH": 1912.0}, NOW)
+    for line in re.sub(r"<[^>]+>", "", book).splitlines():
+        assert len(line) <= 44, (len(line), line)
