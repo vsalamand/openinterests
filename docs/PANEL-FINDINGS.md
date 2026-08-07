@@ -167,6 +167,15 @@ round 2 in `docs/BACKLOG.md`.
 | V-46 | "observation" unexplained; the NO TRADE watermark too pale | 08-07 (r6) | the footer names the threshold when a branch is under it; the watermark reads |
 | K-14 | "tonight's close" — the daily one or a 4h candle? For a level 1% away the hour changes everything | 08-07 (r6) | `test_checkin_says_tonight_decides_when_a_trigger_is_within_a_day` asserts "tonight's 00:00 UTC close" |
 | A-19 | TODAY before IN POSITION: what closed is history, what is carried decides | 08-07 (r6) | `test_agent_book_leads_with_exposure_then_a_titled_today_block` — the first reviewer allowed either placement, the second asked for this one |
+| V-47 | **GRAVE — the ratio text truncated** ("0.3R · under the 2…") on both boxes: my own wording from an hour earlier, clipped by its own cell | 08-07 (r7) | `test_no_label_is_truncated_by_its_own_box` — `overflow:hidden` keeps a label inside its box and hides the fact that it no longer says anything. A label that does not fit is a label that lies |
+| V-48 | The ratio missing from a branch whose profit box is too short — the branch whose ratio matters most | 08-07 (r7) | `test_a_tight_branch_still_shows_its_ratio` — it rides the entry pill |
+| V-49 | The entry line crossing the whole history — **3 rounds, every chart** | 08-06→07 | it fades IN over the recent candles (0 → 62%); `test_an_entry_line_never_wears_the_stop_colour` measures it |
+| V-50 | The red fill still invisible after the border fix — 2 voices, 2 rounds | 08-07 (r7) | 1.25× the green's alpha: above the 0.13 called invisible, below the 0.195 that swallowed the price line. `test_the_risk_box_reads_without_swallowing_the_live_price` pins both bounds |
+| V-51 | The entry pill on the box border and against the price scale | 08-07 (r6→r7) | outside the box when the book holds ONE trade (the cell is the whole plan space there); inside only when a neighbour could be hit |
+| V-52 | The no-trade zone materialised only as floating text | 08-02→08-07 | shaded again — in the PLAN SPACE only. It was dropped because a full-width band fought the value area for the one channel a shaded region has, and the value area is clipped to the candles now |
+| V-53 | The timeframe only in the footer legend | 08-07 (r7) | `BTC · 4h · Swing plan · spot 64,500` |
+| K-15 | "tonight's 00:00 UTC close" is in fact TOMORROW's date — a tired reader can be a day out | 08-07 (r7) | `test_checkin_says_tonight_decides_when_a_trigger_is_within_a_day` asserts "the Jul 23 00:00 UTC close" |
+| K-16 | No pointer to what happens if it triggers — 3 rounds | 08-07 (r5→r7) | "If it triggers, the plan is in the Jul 20 brief" — a REFERENCE, not an execution instruction, which matters because the reader does not execute during calibration |
 
 ## Refused
 

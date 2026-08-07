@@ -189,7 +189,8 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
     if breach:
         side, level = breach
         who = "sellers" if side == "above" else "buyers"
-        action = (f"Watch tonight's 00:00 UTC close — spot is already "
+        close_day = (dt + timedelta(days=1)).strftime("%b %d")
+        action = (f"Watch the {close_day} 00:00 UTC close — spot is already "
                   f"{side} {px(level)}, {who} no longer in control "
                   "intraday.")
     else:
@@ -218,9 +219,13 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
             # WHICH close: "tonight's close" could be the daily one or a
             # 4h candle, and for a level 1% away the hour changes
             # everything (round-6 review).
-            action = (f"Nothing before tonight's 00:00 UTC close — a close "
-                      f"{side} {px(lvl)} ({100 * gap / spot:.1f}% away) "
-                      f"turns the plan {way}.")
+            # DATED. "Tonight's 00:00 UTC close" is in fact tomorrow's
+            # date, and a tired reader on a phone can be a day out
+            # (round-7 review).
+            close_day = (dt + timedelta(days=1)).strftime("%b %d")
+            action = (f"Nothing before the {close_day} 00:00 UTC close — a "
+                      f"close {side} {px(lvl)} ({100 * gap / spot:.1f}% "
+                      f"away) turns the plan {way}.")
         else:
             action = ("Nothing to do today — flat"
                       + (f" between {zone}." if zone else "."))
@@ -257,7 +262,15 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
     ahead = (["Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
               "Saturday", "Sunday"].index(nxt) - dt.weekday()) % 7 or 7
     when = (dt + timedelta(days=ahead)).strftime("%b %d")
+    # The tail POINTS instead of only citing: "if it triggers, the plan is
+    # in the Aug 06 brief" is a reference, not an execution instruction —
+    # which matters, because the reader does not execute during
+    # calibration. Asked for three rounds running.
     tail = f"{from_}Next full brief: {nxt} {when}."
+    if from_:
+        src_name = from_.split("Plan from ")[1].split(" ·")[0]
+        tail = (f"If it triggers, the plan is in {src_name} · "
+                f"Next full brief: {nxt} {when}.")
     # Two weights, one job each: the title names the product, the ACTION is
     # the only bold sentence. Everything that justified it moved back to
     # the brief.

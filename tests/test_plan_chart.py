@@ -527,12 +527,15 @@ def test_an_entry_line_never_wears_the_stop_colour(tmp_path):
             "  .filter(e => e.style.background.includes('linear-gradient'))"
             "  .map(e => e.style.background)")
         browser.close()
-    assert len(lines) == 2, lines
-    for b in lines:
-        # Neutral, never a side colour — and fading into the history
-        # instead of slicing through it at full strength.
-        assert "232, 230, 225" in b, b
-        assert "0.18" in b and "55%" in b, b
+    # The zone band is a gradient too now; the entry lines are the ones
+    # that carry the neutral colour.
+    entries = [b for b in lines if "232, 230, 225" in b]
+    assert len(entries) == 2, lines
+    for b in entries:
+        # Neutral, never a side colour — and it FADES IN over the recent
+        # candles instead of crossing the whole history, which three
+        # reviews in a row called visual noise.
+        assert "38%" in b and "62%" in b, b
 
 
 def test_the_footer_describes_the_product_it_sits_on():
@@ -667,6 +670,47 @@ def test_the_risk_box_reads_without_swallowing_the_live_price(tmp_path):
     it — same fill, twice the edge."""
     d = _chart_data(plan_chart_html(_busy_state(), _fixture_read()))
     src = plan_chart_html(_busy_state(), _fixture_read())
-    assert "const a = p.pending ? .08 : .13;" in src   # the fill never rose
+    # The fill rises only to the level that still lets the library's
+    # dashed live-price line read through it: 0.195 swallowed it (V-31),
+    # 0.13 was called invisible (V-41). 1.25x sits between them.
+    assert "(p.pending ? .08 : .13) * (warm ? 1.25 : 1)" in src
     assert "(warm ? 2 : 1) + 'px '" in src         # the edge did
     assert d["positions"]
+
+
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_no_label_is_truncated_by_its_own_box(tmp_path):
+    """Round 7, filed GRAVE: "0.3R · under the 2…" and "1.5R · under the
+    2…" — my own text from an hour earlier, clipped by the cell it sits
+    in. `overflow:hidden` keeps a label inside its box and hides the fact
+    that it no longer says anything. Measured: a label that does not fit
+    is a label that lies."""
+    pytest.importorskip("playwright")
+    from playwright.sync_api import sync_playwright
+    html = plan_chart_html(_busy_state(), _fixture_read())
+    exe = _find_chromium()
+    with sync_playwright() as p:
+        kwargs = {"args": ["--no-sandbox", "--disable-gpu"]}
+        if exe:
+            kwargs["executable_path"] = exe
+        browser = p.chromium.launch(**kwargs)
+        page = browser.new_page(viewport={"width": 1080, "height": 720})
+        page.set_content(html, wait_until="load")
+        page.wait_for_timeout(400)
+        clipped = page.evaluate(
+            "Array.from(document.querySelectorAll('.lbl'))"
+            "  .filter(e => e.scrollWidth > e.clientWidth + 1)"
+            "  .map(e => e.textContent)")
+        browser.close()
+    assert clipped == [], clipped
+
+
+def test_a_tight_branch_still_shows_its_ratio():
+    """Round 7: "ratio 0.3R du long illisible face à une boîte de stop
+    disproportionnée". A branch whose profit box is too short to hold the
+    ratio is exactly the branch whose ratio matters most — it rides the
+    entry pill instead of vanishing."""
+    src = plan_chart_html(_busy_state(), _fixture_read())
+    assert "const roomy = Math.abs(yT - yE) > 48;" in src
+    assert "if (p.rr && !roomy) inner.textContent +=" in src
+    assert "if (p.rr && roomy) {" in src
