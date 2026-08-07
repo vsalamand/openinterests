@@ -5,13 +5,35 @@
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
-# Serialize runs (audit 2026-08-03): a marker fire landing minutes from the
-# 06:30 cron would race the DATA_KEEP cp/mv dance below and silently drop
-# rows appended by the other run. Same flock pattern as run-intraday.sh.
-exec 9>/tmp/oi-daily.lock
-if ! flock -n 9; then
-  echo "another daily run is active — skipping"
-  exit 0
+# PULL, THEN RE-EXEC (2026-08-07). `git reset --hard` REPLACES this file
+# while bash is still reading it: the running shell keeps reading the old
+# inode and finishes the run on the PREVIOUS version of this script, so
+# every runner change landed one run late. That is how the check-in panel,
+# merged at 09:24, was still missing from the 09:35 run's product list —
+# a green job with a stale effect, the exact class the guardrails exist to
+# kill. Everything below the re-exec therefore runs the code just pulled.
+# fd 9 survives the exec, so the lock is held continuously — no window for
+# a second run to slip in between the two shells.
+if [ -z "${OI_RUNNER_REEXEC:-}" ]; then
+  # Serialize runs (audit 2026-08-03): a marker fire landing minutes from
+  # the 06:30 cron would race the DATA_KEEP cp/mv dance below and silently
+  # drop rows appended by the other run. Same pattern as run-intraday.sh.
+  exec 9>/tmp/oi-daily.lock
+  if ! flock -n 9; then
+    echo "another daily run is active — skipping"
+    exit 0
+  fi
+  # Pick up the latest code before running, so changes you push (e.g. from
+  # Claude Code on mobile) take effect on the next brief. briefs/ and .env
+  # are gitignored, but some runtime data files are TRACKED in git — a hard
+  # reset would wipe the rows appended by previous local runs. Carry them
+  # across the code update: the local copy wins.
+  DATA_KEEP="data/metrics.jsonl data/ratings.jsonl data/levels_outcomes.jsonl data/cards.jsonl data/market_history.jsonl data/shadow_cards.jsonl"
+  for f in $DATA_KEEP; do [ -f "$f" ] && cp -f "$f" "$f.keep"; done
+  git fetch --quiet origin main && git reset --hard --quiet origin/main || echo "code update skipped"
+  for f in $DATA_KEEP; do [ -f "$f.keep" ] && mv -f "$f.keep" "$f"; done
+  export OI_RUNNER_REEXEC=1
+  exec bash "$0" "$@"
 fi
 
 # Self-install/refresh the VPS crontab entry (idempotent, audit 2026-08-03):
@@ -24,16 +46,6 @@ if ! crontab -l 2>/dev/null | grep -qF "$CRON_LINE"; then
   ( crontab -l 2>/dev/null | grep -v "run-daily.sh"; echo "$CRON_LINE" ) | crontab - \
     && echo "vps crontab entry updated: daily 06:30 UTC"
 fi
-
-# Pick up the latest code before running, so changes you push (e.g. from Claude
-# Code on mobile) take effect on the next brief. briefs/ and .env are gitignored,
-# but some runtime data files are TRACKED in git — a hard reset would wipe the
-# rows appended by previous local runs. Carry them across the code update: the
-# local copy wins.
-DATA_KEEP="data/metrics.jsonl data/ratings.jsonl data/levels_outcomes.jsonl data/cards.jsonl data/market_history.jsonl data/shadow_cards.jsonl"
-for f in $DATA_KEEP; do [ -f "$f" ] && cp -f "$f" "$f.keep"; done
-git fetch --quiet origin main && git reset --hard --quiet origin/main || echo "code update skipped"
-for f in $DATA_KEEP; do [ -f "$f.keep" ] && mv -f "$f.keep" "$f"; done
 
 # Secrets: ANTHROPIC_API_KEY / TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID
 set -a

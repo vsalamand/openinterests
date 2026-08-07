@@ -1,7 +1,10 @@
-# Diagnostic 4: did the 10:12 run finally review the check-in? (Hypothesis:
-# a change to run-daily.sh takes effect one run late — git replaces the file
-# the running bash is still reading.) Read-only.
+# Read the artefacts of the 10:12 round: the FIRST agent book v2 and the
+# FIRST check-in review. Read-only.
 cd ~/openinterests
-ls -la briefs/$(date -u +%F)-panel-* 2>/dev/null || echo "(no panel files)"
-echo "=== product headers of the last panel round ==="
-tail -n 400 data/cron.log | grep -E "^# (BTC|ETH) ·|^--- auto-panel"
+echo "=== agent book as sent (10:14) ==="
+cat briefs/$(date -u +%F)-agent.md
+echo
+echo "=== panel on the agent book ==="
+cat briefs/$(date -u +%F)-panel-agent.md
+echo "=== panel on the BTC check-in ==="
+cat briefs/$(date -u +%F)-panel-BTC-checkin.md
