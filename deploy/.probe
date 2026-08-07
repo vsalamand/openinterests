@@ -1,4 +1,11 @@
-# Idle. Write a read-only diagnostic command here and push to run it on the
-# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
-# that fired it — never left armed.
-echo "probe idle"
+# Did the last run produce a panel round on the NEW code, or did the
+# persist-first rule (correctly) keep this morning's artefact? Read-only.
+cd ~/openinterests
+echo "=== artefact mtimes (what the panel reads) ==="
+ls -la --time-style=+%H:%M briefs/$(date -u +%F)-*.md briefs/$(date -u +%F)-*.png 2>/dev/null | awk '{print $6, $7}'
+echo "=== panel rounds today ==="
+grep -n "auto-panel" data/cron.log | tail -4
+echo "=== scores of the LAST round ==="
+awk '/--- auto-panel/{buf=""} {buf=buf"\n"$0} END{print buf}' data/cron.log | grep -E "^# (BTC|ETH) ·|^## |Note ?:|/5" | tail -30
+echo "=== git HEAD on the VPS ==="
+git log --oneline -1
