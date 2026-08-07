@@ -182,15 +182,20 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
     # posture est en fin de message — en 5 secondes l'œil manque l'essentiel",
     # and the reader's own goal, read the market in ten seconds). Everything
     # after it exists to justify it, in that order.
-    zone = " and ".join(f"{v:,.0f}" for v in (dn, up) if v is not None)
+    # ETH trades a half-point grid: printing 1,882 for a 1,882.5 trigger
+    # is the "incohérence 1,882 vs 1,882.5" the panel filed three rounds
+    # running — and a reader who compares the two messages is right to
+    # distrust both. One formatter, at the asset's own scale.
+    px = (lambda v: _fmt_px(v, up or dn or 0))
+    zone = " and ".join(px(v) for v in (dn, up) if v is not None)
     if breach:
         side, level = breach
         who = "sellers" if side == "above" else "buyers"
         gap = 100 * abs(spot - level) / level
         action = (f"Watch tonight's close — spot is already {side} "
-                  f"{level:,.0f}.")
+                  f"{px(level)}.")
         status = ["<b>Status:</b> Bias under pressure",
-                  f"Spot {spot:,.0f} (+{gap:.1f}% {side} {level:,.0f}, intraday)"]
+                  f"Spot {px(spot)} (+{gap:.1f}% {side} {px(level)}, intraday)"]
         reading = ["Bias still technically valid (no daily close yet),",
                    f"but price is already {side} the key level — {who} no "
                    "longer in control intraday."]
@@ -199,7 +204,7 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
                   + (f" between {zone}." if zone else "."))
         status = ["<b>Status:</b> Bias intact"]
         if have_spot:
-            status.append(f"Spot {spot:,.0f} (inside the triggers)")
+            status.append(f"Spot {px(spot)} (inside the triggers)")
         # The zone is already in the ACTION line, and the Triggers block
         # states both edges with their distance. The bias line quoting them
         # a third time was the top redundancy finding (panel 2026-08-07).
@@ -220,16 +225,16 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
     if up is not None:
         note = "" if breach and breach[0] == "above" else _away(up)
         rows.append((abs(up - spot) if have_spot else 0,
-                     f"↑ Daily close &gt; {up:,.0f}{note} → {up_means}"))
+                     f"↑ Daily close &gt; {px(up)}{note} → {up_means}"))
     if dn is not None:
         note = "" if breach and breach[0] == "below" else _away(dn)
         rows.append((abs(dn - spot) if have_spot else 1,
-                     f"↓ Daily close &lt; {dn:,.0f}{note} → {dn_means}"))
+                     f"↓ Daily close &lt; {px(dn)}{note} → {dn_means}"))
     triggers = ["<b>Triggers</b>"] + [r for _, r in sorted(rows)]
     if breach:
         side, level = breach
         back = "below" if side == "above" else "above"
-        triggers.append(f"Close back {back} {level:,.0f} today = pressure "
+        triggers.append(f"Close back {back} {px(level)} today = pressure "
                         "relieved, bias restored.")
 
     today = _today_focus(state, dt)
@@ -238,15 +243,20 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
     # or over the weekend produces a full brief the next morning. Trimmed to
     # one clause: the three vendors called the old two-line version noise on
     # a message whose whole value is costing nothing to read.
+    # One tail line, always the same shape. The weekend variant said
+    # nothing "next full brief: Monday" did not already say (preview
+    # review 2026-08-07: "mention de planning weekend inutile").
     tail = f"Next full brief: {_next_swing_day_name(dt.weekday())}."
-    if dt.weekday() == 4:
-        tail = ("Checks continue daily through the weekend · next full "
-                f"brief {_next_swing_day_name(dt.weekday())}.")
     # The flow deltas are GONE (panel 2026-08-07, unanimous): raw funding /
     # L-S / OI moves, uninterpreted, made the check-in read like a small
     # brief and asked the reader to do the analysis — the one thing a
     # continuity message must never do. They stay in the full brief, where
     # the read explains them.
+    # The BIAS line is gone on a quiet day (preview review 2026-08-07, two
+    # voices): it re-explains the reasoning, which is the BRIEF's job. A
+    # continuity message says the status, the distances, and what to do.
+    # It STAYS under pressure: "technically valid, but price is already
+    # through the level" is not a restatement, it is the whole situation.
     # Typography, not just order (Vincent 2026-08-07: "tout le texte est dans
     # le même style, rien ne ressort"). Three weights, one job each: the
     # title names the product, the ACTION is the only bold sentence in the
@@ -254,7 +264,7 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
     # else stays plain — emphasis that is everywhere is emphasis nowhere.
     parts = [f"<b>Swing Check · {asset} · {dt.strftime('%b %d %H:%M')} UTC</b>",
              "", f"<b>{action}</b>", "",
-             *status, "", *reading, "", *triggers, "",
+             *status, "", *(reading + [""] if breach else []), *triggers, "",
              *today, tail]
     return "\n".join(parts)
 
@@ -271,7 +281,13 @@ def _without_levels(bias: str, levels) -> str:
     for lv in levels:
         if lv is None:
             continue
-        txt = re.sub(rf"\s*(?:at\s*)?{lv:,.0f}\b", "", txt)
+        # Strip the price in EVERY form the prose may print it — including
+        # its decimals. Matching only the integer form left the fraction
+        # behind: "the weekly value-area high at 1,882.5" became "…high.5",
+        # corrupted text shipped to the reader and caught by the first
+        # preview review, an hour after it merged (2026-08-07).
+        for form in (f"{lv:,.10g}", f"{lv:,.1f}", f"{lv:,.0f}"):
+            txt = re.sub(rf"\s*(?:at\s*)?{re.escape(form)}(?![\d.])", "", txt)
     txt = re.sub(r"\s+(and|between|from|to)\s*(?=$|[,.])", "", txt)
     txt = re.sub(r"\s{2,}", " ", txt).strip(" ,;")
     # Only strip when the sentence SURVIVES it. "sellers hold the edge
@@ -294,6 +310,19 @@ def _bias_side(bias: str) -> "str | None":
     return min(hits)[1] if hits else None
 
 
+def _still_ahead(segment: str, dt: datetime) -> bool:
+    """An event that has already printed is not today's risk.
+
+    The preview review caught a check-in announcing a 12:30 release as the
+    day's main risk — at 14:11 (2026-08-07). Whatever the send time, an
+    event in the past is noise at best and misleading at worst.
+    """
+    m = re.search(r"(\d{1,2}):(\d{2})\s*UTC", segment)
+    if not m:
+        return True                      # no time to compare: keep it
+    return (int(m.group(1)), int(m.group(2))) > (dt.hour, dt.minute)
+
+
 def _today_focus(state: dict, dt: datetime) -> list:
     """Today's event risk from the macro calendar, then the close rule.
 
@@ -312,7 +341,8 @@ def _today_focus(state: dict, dt: datetime) -> list:
                 m = re.match(r"^(\d{1,2}:\d{2} UTC)\s+(.+)$", ev)
                 if m:  # "18:00 UTC FOMC decision" -> "FOMC decision 18:00 UTC"
                     ev = f"{m.group(2)} {m.group(1)}"
-                if ev and not out and "Deribit" not in ev:
+                if ev and not out and "Deribit" not in ev \
+                        and _still_ahead(seg, dt):
                     out.append(f"Today: {ev} is the main event risk.")
                 break
     # Monthly options expiry is date-computable — never depends on the feed

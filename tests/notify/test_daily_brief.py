@@ -196,8 +196,9 @@ def test_checkin_day_with_valid_swing_bias_sends_one_liner_no_llm(tmp_path):
     bolds = _re.findall(r"<b>(.*?)</b>", txt)
     assert sum(1 for b in bolds if b.endswith(".")) == 1, bolds
     assert "Still valid: no daily candle close beyond" not in txt
-    # Stale relative-time clause stripped from the quoted bias.
-    assert "Bias: sellers hold the edge below 65,450" in txt
+    # The BIAS line is gone (preview review 2026-08-07, two voices): it
+    # re-explains the reasoning, which is the brief's job.
+    assert "Bias:" not in txt
     assert "tomorrow" not in txt
     # Both triggers with distances; bearish bias -> up close flips, down continues.
     assert "↑ Daily close &gt; 65,450 (+1.5% away) → bias flips neutral/bullish" in txt
@@ -684,19 +685,17 @@ def test_friday_expiry_checkin_flow_delta_weekend_and_cards(tmp_path):
     # Friday: the check-in AND the weekly report both go out.
     assert len(sends) == 2
     txt = sends[0][2]
-    # No doubled "Bias: Swing bias:" prefix.
-    assert "Bias: balance between 63,100 and 64,800" in txt
-    assert "Swing bias:" not in txt
+    # No bias line on a quiet day (preview review 2026-08-07).
+    assert "Bias:" not in txt and "Swing bias:" not in txt
     # The flow deltas left the check-in (panel 2026-08-07, unanimous): raw
     # uninterpreted moves turned a continuity message into a small brief.
     assert "Flow since brief" not in txt
     assert ("Deribit monthly expiry 08:00 UTC — the gamma flip can shift "
             "after settlement.") in txt
-    # One meta line, not two (panel 2026-08-07: "queue méta en deux lignes
-    # à condenser en une").
-    assert ("Checks continue daily through the weekend · next full brief "
-            "Monday.") in txt
-    assert "Next full brief: Monday." not in txt
+    # One tail line, always the same shape: the weekend variant said
+    # nothing "next full brief" did not already say (preview 2026-08-07).
+    assert "Next full brief: Monday." in txt
+    assert "Checks continue daily" not in txt
     assert "Cards: 1 live, none resolved yet" in txt
 
 
@@ -1132,3 +1131,62 @@ def test_a_bias_that_cannot_survive_the_strip_keeps_its_number(tmp_path):
     assert db._without_levels("sellers hold the edge below 65,450",
                               (63700.0, 65450.0)) == \
         "sellers hold the edge below 65,450"
+
+
+def test_a_half_point_level_leaves_no_fraction_behind():
+    """The first preview review caught this an hour after it merged: on ETH
+    the bias reads "…value-area high at 1,882.5" and stripping only the
+    integer form left "…value-area high.5" — corrupted text, shipped."""
+    db = _load_daily_brief()
+    out = db._without_levels(
+        "balance between the weekly value-area low at 1,845 and the weekly "
+        "value-area high at 1,882.5", (1845.0, 1882.5))
+    assert out == ("balance between the weekly value-area low and the weekly "
+                   "value-area high"), out
+    assert ".5" not in out
+
+
+def test_an_event_already_past_is_not_todays_risk():
+    """The preview review caught a check-in announcing a 12:30 release as
+    the day's main risk — at 14:11. Whatever the send time, an event in
+    the past is noise at best and misleading at worst."""
+    from datetime import datetime, timezone
+    db = _load_daily_brief()
+    state = {"macro": {"events": "Aug 07 12:30 UTC Average Hourly Earnings"}}
+    late = datetime(2026, 8, 7, 14, 11, tzinfo=timezone.utc)
+    early = datetime(2026, 8, 7, 6, 30, tzinfo=timezone.utc)
+    assert db._today_focus(state, late) == []
+    assert any("Average Hourly Earnings" in l
+               for l in db._today_focus(state, early))
+
+
+def test_the_checkin_keeps_the_assets_own_price_grid():
+    """"Incohérence 1,882 vs 1,882.5", filed three rounds running: the
+    check-in rounded ETH's half-point grid away, so the same level read
+    differently in two messages. A reader comparing them is right to
+    distrust both."""
+    import json as _j
+    import re as _re
+    from pathlib import Path as _P
+    db = _load_daily_brief()
+    briefs = _P(__file__).resolve().parent.parent / "fixtures"
+    state = _j.loads((briefs / "2026-07-16-1228Z-state.json").read_text(
+        encoding="utf-8"))
+    state["structure"]["spot_usd"] = 1903.55
+    state["series"] = {"candles_4h": [
+        {"t": 1784592000 + i * 14400, "o": 1903, "h": 1903, "l": 1903,
+         "c": 1903, "v": 1.0} for i in range(6)]}
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        out = _P(d)
+        read = _j.loads((briefs / "2026-07-16-1228Z-read.json").read_text(
+            encoding="utf-8"))
+        read["meta"]["cadence"] = "swing-2x-week"
+        read["levels"][0]["trigger"]["value"] = 1955
+        read["levels"][1]["trigger"]["value"] = 1882.5
+        (out / "2026-07-20-ETH.read.json").write_text(_j.dumps(read),
+                                                      encoding="utf-8")
+        txt = db._swing_checkin(out, "2026-07-22", state, 1784701800,
+                                asset="ETH")
+    assert "1,882.5" in txt
+    assert not _re.search(r"1,882(?![.\d])", txt), txt

@@ -266,21 +266,31 @@ def test_the_footer_is_not_the_smallest_text_on_the_chart():
     assert foot >= axis, (foot, axis)
 
 
-def test_two_plan_levels_at_one_price_are_named_once():
-    """The long's stop IS the short's trigger on a range plan, and the
-    chart printed both — an axis chip and an in-chart label at the same
-    height. The de-collision pass cannot separate them: one is drawn by the
-    library, on the axis. So it is said once (panel 2026-08-05→07)."""
+def test_no_line_paints_a_chip_on_the_price_scale():
+    """The library draws a chip's title ON the price scale, over the
+    scale's own numbers — reported at every vision review since
+    2026-08-05 and unfixable from my side, since both are painted on its
+    canvas. Chips off: the axis shows prices, my queue shows meanings."""
+    html = plan_chart_html(_busy_state(), _fixture_read())
+    assert "axisLabelVisible: false" in html
+    assert "axisLabelVisible: !!" not in html
+
+
+def test_two_plan_levels_at_one_price_both_get_named():
+    """The long's stop IS the short's trigger on a range plan. Merging them
+    into one badge ("SHORT · C · SL long") read as ambiguous — two opposite
+    roles in one red box. They are two labels now, and the placement pass
+    keeps them apart; `test_no_two_chart_labels_overlap` proves it."""
     read = _fixture_read()
     ups = [lv for lv in read.levels if lv.direction == "up"]
     dns = [lv for lv in read.levels if lv.direction == "down"]
-    # make the long's stop exactly the short's trigger
     ups[0].invalidation.value = dns[0].trigger.value
     d = _chart_data(plan_chart_html(_busy_state(), read))
     at = [l for l in d["lines"] + d.get("offscale", [])
           if l["price"] == float(dns[0].trigger.value)]
-    assert len(at) == 1, at
-    assert "SHORT" in at[0]["title"] and "SL" in at[0]["title"], at[0]
+    titles = " ".join(l["title"] for l in at)
+    assert "SHORT" in titles and "SL" in titles, at
+    assert len({l["color"] for l in at}) == len(at)   # distinct colours
 
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
