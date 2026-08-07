@@ -171,6 +171,8 @@ def _positions(branches: list, scale: float, friction: float) -> list:
             "weak": net is not None and net < 2.0,
             "entry_txt": f"{'LONG' if long_ else 'SHORT'} "
                          f"{_fmt_px(trig, scale)}",
+            "short_txt": f"{'LONG' if long_ else 'SHORT'} "
+                         f"{_fmt_px(trig, scale)}",
             "target_txt": _fmt_px(tgt, scale),
             "stop_txt": _fmt_px(inv, scale),
             # NET of product friction, like the Decision Box and the
@@ -241,7 +243,9 @@ def plan_chart_html(state: dict, read,
             # is exact and is the book's own unit.
             pnl = ""
             if not wait and risk:
-                pnl = f"{(spot_ref - float(entry)) / risk * (1 if long_ else -1):+.1f}R"
+                v = (spot_ref - float(entry)) / risk * (1 if long_ else -1)
+                # `-0.0R` is a rounding artefact, here as in the book.
+                pnl = "0.0R" if abs(v) < 0.05 else f"{v:+.1f}R"
             positions.append({
                 "side": "LONG" if long_ else "SHORT",
                 "color": LONG_COLOR if long_ else SHORT_COLOR,
@@ -249,6 +253,9 @@ def plan_chart_html(state: dict, read,
                 "stop": float(stop),
                 "entry_txt": (f"{'WAITING' if wait else 'IN'} "
                               f"{'LONG' if long_ else 'SHORT'} "
+                              f"{_fmt_px(float(entry), scale)}"),
+                # What still fits when the book holds three or more.
+                "short_txt": (f"{'LONG' if long_ else 'SHORT'} "
                               f"{_fmt_px(float(entry), scale)}"),
                 "target_txt": _fmt_px(float(tgt), scale),
                 "stop_txt": _fmt_px(float(stop), scale),
@@ -290,8 +297,17 @@ def plan_chart_html(state: dict, read,
     # one chart and my hand-drawn substitute called redundant on another).
     # Lightweight Charts draws the standard: a dashed line at the last
     # close plus a price tag on the scale.
-    spot_line = f"spot {_fmt_px(spot_ref, scale)}"
+    # The axis snaps to `minmove` (ETH ticks the half-point grid), so
+    # matching only the decimal count still printed 1,903.7 against
+    # 1903.5 on the scale — one price, two roundings, which is the
+    # finding.
+    snapped = round(spot_ref / minmove) * minmove
+    spot_line = f"spot {snapped:,.{precision}f}"
     title = ("Book" if variant == "agent" else f"{profile} plan")
+    # "plan of Aug 6" over a chart showing IN LONG is the contradiction I
+    # replaced the last one with (round-6 review). A book is as of a
+    # moment; a plan is of a date.
+    stamp = "as of" if variant == "agent" else "plan of"
     # THE FOOTER DESCRIBES THE PRODUCT IT SITS ON. "Trigger = daily candle
     # close" is a CONDITIONAL ENTRY rule, and on the book — where the
     # position is already open — it contradicts the picture in the two
@@ -299,10 +315,12 @@ def plan_chart_html(state: dict, read,
     # brief keeps the rule that decides whether a wick counts; the book
     # says what a box means, which is the only thing left to explain.
     if variant == "agent":
-        rule = "Green box = to the target, red = to the stop · dashed = order waiting"
+        rule = ("Green box = to the target, red = to the stop · dashed = "
+                "order waiting")
     else:
         rule = (f"Trigger = {candle_rule}, a wick doesn't count"
                 " · green box = target, red = stop")
+
     legend = ""
     lib = _VENDOR.read_text(encoding="utf-8")
     data = json.dumps({"rows": rows, "lines": lines, "zone": zone_px,
@@ -331,7 +349,7 @@ def plan_chart_html(state: dict, read,
 <div id="wrap">
   <header><span><b>{m.asset}</b> · {title} · {spot_line}</span>
     <span id="zone">{zone}</span>
-    <span>plan of {m.datetime_display}</span></header>
+    <span>{stamp} {m.datetime_display}</span></header>
   <div id="lwc"></div>
   <footer><span>{rule} · {tf_label} candles · UTC{legend}</span></footer>
 </div>
@@ -444,8 +462,13 @@ requestAnimationFrame(() => {{
     if (a !== null && b !== null) {{
       const top = Math.min(a, b), h = Math.abs(b - a);
       const el = document.createElement('div');
+      // Clipped to the candle area: under the position boxes the blue
+      // tint composited with the green and dulled the target
+      // ("boîte verte du short chevauche la value area", round 6).
+      // Market structure describes the PAST; the plan space is the future.
       el.style.cssText = 'position:absolute;left:0;top:' + top + 'px;height:'
-        + h + 'px;width:' + w + 'px;background:rgba(111,143,191,.10);'
+        + h + 'px;width:' + (w * (1 - PLAN)) + 'px;'
+        + 'background:rgba(111,143,191,.10);'
         + 'border-top:1px solid rgba(111,143,191,.45);'
         + 'border-bottom:1px solid rgba(111,143,191,.45);'
         + 'box-sizing:border-box;pointer-events:none;z-index:2';
@@ -462,7 +485,7 @@ requestAnimationFrame(() => {{
       // colour, never a dotted stranger among dotted strangers.
       const poc = document.createElement('div');
       poc.style.cssText = 'position:absolute;left:0;top:' + c + 'px;width:'
-        + w + 'px;border-top:2px solid rgba(111,143,191,.9);'
+        + (w * (1 - PLAN)) + 'px;border-top:2px solid rgba(111,143,191,.9);'
         + 'pointer-events:none;z-index:2';
       lwc.appendChild(poc);
       push(c - 11, D.vp.poc_txt, D.vpColor, D.vp.poc, 'ctx',
@@ -521,12 +544,18 @@ requestAnimationFrame(() => {{
   const cell = planW / n;
   D.positions.forEach((p, i) => {{
     const x = planX + i * cell;
-    const bw = Math.max(30, cell - (n > 1 ? 8 : 0));
+    // A wider gutter: the long's risk box and the short's sat almost
+    // flush and read as a single block, so two opposite trades looked
+    // like one (round-6 review).
+    const bw = Math.max(30, cell - (n > 1 ? 20 : 0));
     const yE = s.priceToCoordinate(p.entry);
     const yT = s.priceToCoordinate(p.drawTarget);
     const yS = s.priceToCoordinate(p.drawStop);
     if (yE === null || yT === null || yS === null) return;
-    const box = (y1, y2, rgb, solid) => {{
+    // Red at the green's alpha reads as nothing on a dark phone ("boîte
+    // rouge quasi invisible", round 6): the hue is darker to begin with.
+    const box = (y1, y2, rgb, warm) => {{
+      const a = p.pending ? .08 : .13;
       const el = document.createElement('div');
       el.className = 'pos';
       el.style.cssText = 'position:absolute;left:' + x + 'px;width:' + bw
@@ -534,14 +563,15 @@ requestAnimationFrame(() => {{
         + Math.abs(y2 - y1) + 'px;background:rgba(' + rgb + ','
         // Light enough that the library's live-price line stays visible
         // through the box: the long's risk box swallowed it whole.
-        + (p.pending ? .08 : .13) + ');border:1px '
-        + (p.pending ? 'dashed' : 'solid') + ' rgba(' + rgb + ',.75);'
+        + a + ');border:' + (warm ? 2 : 1) + 'px '
+        + (p.pending ? 'dashed' : 'solid') + ' rgba(' + rgb + ','
+        + (warm ? .95 : .75) + ');'
         + 'box-sizing:border-box;pointer-events:none;z-index:3';
       el.dataset.pos = String(i);
       lwc.appendChild(el);
     }};
-    box(yE, yT, '67,197,138');            // profit, always green
-    box(yE, yS, '224,122,119');           // risk, always red
+    box(yE, yT, '67,197,138', false);      // profit, always green
+    box(yE, yS, '224,122,119', true);      // risk, always red
     if (p.weak) {{
       // Under the 2R minimum the brief says "observation only". The box
       // says so too: dimmed, so it reads as a level to watch and not as
@@ -557,9 +587,20 @@ requestAnimationFrame(() => {{
     // as a stop (round-5 review). Green and red belong to the BOXES; the
     // entry is the reference they are measured from, and the pill names
     // the side.
+    // It FADES into the history rather than slicing through it: at full
+    // strength across the whole frame it was "du bruit visuel à gauche"
+    // on both agent charts. The level still reads against the price
+    // action that produced it, which is why it is not simply cut.
     line.style.cssText = 'position:absolute;left:0;width:' + w + 'px;top:'
-      + yE + 'px;border-top:' + (p.pending ? '2px dashed ' : '3px solid ')
-      + '#e8e6e1;pointer-events:none;z-index:3';
+      + yE + 'px;height:' + (p.pending ? 2 : 3) + 'px;'
+      + 'background:' + (p.pending
+        // DASHED, because the footer legend says a waiting order is
+        // dashed — the fade had quietly made it solid.
+        ? 'repeating-linear-gradient(to right,rgba(232,230,225,.7) 0 9px,'
+          + 'rgba(232,230,225,0) 9px 18px)'
+        : 'linear-gradient(to right,rgba(232,230,225,.18),'
+          + 'rgba(232,230,225,.95) 55%)')
+      + ';pointer-events:none;z-index:3';
     lwc.appendChild(line);
     // EVERY label of a position is confined to that position's own cell.
     // Anything anchored outside it — the entry label used to hang to the
@@ -612,13 +653,27 @@ requestAnimationFrame(() => {{
     ent.className = 'lbl pos';
     ent.dataset.price = '';
     const inner = document.createElement('span');
-    inner.textContent = p.entry_txt + (p.pnl ? '  ' + p.pnl : '');
     inner.style.cssText = 'background:rgba(19,21,23,.88);padding:1px 6px;'
       + 'border-radius:3px';
+    // With three or more boxes the cell is ~90px and the full text
+    // overflowed it — Chrome clamps overflowing inline content to the
+    // start edge, so left-aligning was a no-op. Say less instead.
+    inner.textContent = n > 2 ? p.short_txt : p.entry_txt;
+    if (p.pnl && n <= 2) {{
+      // Coloured by SIGN, not by side: "-0.6R" printed inside a green
+      // label is a contradiction the eye resolves the wrong way.
+      const r = document.createElement('span');
+      r.textContent = '  ' + p.pnl;
+      r.style.color = p.pnl.startsWith('-') ? '#f0a3a0' : '#7fe3b4';
+      inner.appendChild(r);
+    }}
     ent.appendChild(inner);
+    // LEFT of its own cell, not centred: with one position the cell is
+    // the whole plan space, so a centred pill drifted against the price
+    // scale ("étiquette IN LONG collée à l'axe", both agent charts).
     ent.style.cssText = 'position:absolute;left:' + x + 'px;width:' + bw
       + 'px;top:' + (yE - 10) + 'px;color:' + p.color + ';font-size:' + fs
-      + 'px;font-weight:700;text-align:center;white-space:nowrap;'
+      + 'px;font-weight:700;text-align:left;white-space:nowrap;'
       + 'pointer-events:none;z-index:6';
     lwc.appendChild(ent);
     placed.push({{y: yE - 10, x0: x, x1: x + bw, fixed: true}});
@@ -629,8 +684,11 @@ requestAnimationFrame(() => {{
     // Just INSIDE the profit box's far edge, not at its centre: on a
     // tight branch the centre is a line-height from the entry label.
     if (p.rr && Math.abs(yT - yE) > 48) {{
+      // "observation" belongs ON the branch it disqualifies, not in the
+      // footer — where the extra clause wrapped the footer over the time
+      // axis and off the frame.
       tag(yT < yE ? yT + 4 : yT - 23,
-          p.rr + (p.weak ? ' \u00b7 observation' : ''),
+          p.rr + (p.weak ? ' \u00b7 under the 2R minimum' : ''),
           p.weak ? '#c8ced5' : '#7fe3b4', 700, fs);
     }}
 
@@ -747,7 +805,7 @@ requestAnimationFrame(() => {{
       el.textContent = 'NO TRADE';
       el.style.cssText = 'position:absolute;left:' + (planX - 112)
         + 'px;width:104px;top:' + ((z1 + z2) / 2 - 9)
-        + 'px;color:#8b9096;font-size:14px;font-weight:700;'
+        + 'px;color:#aab0b7;font-size:15px;font-weight:700;'
         + 'letter-spacing:.08em;text-align:right;white-space:nowrap;'
         + 'text-shadow:0 1px 3px #131517;pointer-events:none;z-index:5';
       lwc.appendChild(el);

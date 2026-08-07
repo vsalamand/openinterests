@@ -222,8 +222,8 @@ def test_checkin_says_tonight_decides_when_a_trigger_is_within_a_day(tmp_path):
     assert db.run(**kwargs) == 0
     txt = sends[0][2]
     assert txt.split("\n")[2] == (
-        "<b>Nothing before tonight's close — a close under 63,700 "
-        "(0.7% away) turns the plan bearish.</b>")
+        "<b>Nothing before tonight's 00:00 UTC close — a close under "
+        "63,700 (0.7% away) turns the plan bearish.</b>")
     # Still one bold sentence, still the same triggers underneath.
     import re as _re
     assert sum(1 for b in _re.findall(r"<b>(.*?)</b>", txt)
@@ -258,8 +258,8 @@ def test_checkin_intraday_breach_switches_to_watching_wording(tmp_path):
     # posture AND why, because the day something is happening is the worst
     # day to make the reader assemble it from four blocks.
     assert txt.split("\n")[2] == (
-        "<b>Watch tonight's close — spot is already above 65,450, sellers "
-        "no longer in control intraday.</b>")
+        "<b>Watch tonight's 00:00 UTC close — spot is already above "
+        "65,450, sellers no longer in control intraday.</b>")
     assert "Still valid" not in txt
     assert "Status:" not in txt and "Triggers" not in txt
 
@@ -1028,8 +1028,13 @@ def test_agent_book_leads_with_exposure_then_a_titled_today_block(tmp_path):
     # Every distance in the book is measured against the live price, and
     # it was nowhere on the message (round-5 review).
     assert body[2] == "BTC 64,000 · ETH 2,000"
-    assert body[4] == "<b>TODAY</b>"
-    assert body[5].startswith("❌") and "-1.00R" in body[5]
+    # The day's resolutions come AFTER the positions: what is carried
+    # decides, what closed is history (round-6). The first reviewer
+    # allowed either placement, the second asked for this one.
+    assert body[4] == "<b>WAITING</b>"
+    today = body.index("<b>TODAY</b>")
+    assert today > 4
+    assert body[today + 1].startswith("❌") and "-1.00R" in body[today + 1]
 
 
 def test_agent_book_never_shows_a_position_it_cannot_price(tmp_path):
