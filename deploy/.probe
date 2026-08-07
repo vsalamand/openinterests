@@ -1,4 +1,10 @@
-# Idle. Write a read-only diagnostic command here and push to run it on the
-# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
-# that fired it — never left armed.
-echo "probe idle"
+# Diagnostic: which artefacts did today produce, and did the check-in reach
+# the panel? (2026-08-07 — the panel dump showed swing/agent panels but no
+# check-in one.) Read-only.
+cd ~/openinterests
+echo "=== today's artefacts ==="
+ls -la briefs/$(date -u +%F)-* 2>/dev/null || echo "(none)"
+echo "=== auto-panel section of cron.log ==="
+grep -n "auto-panel\|check-in sent\|nothing produced\|no brief found" data/cron.log | tail -20
+echo "=== last 3 run summaries ==="
+grep -n "cost=\$" data/cron.log | tail -6
