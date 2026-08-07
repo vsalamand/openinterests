@@ -423,18 +423,21 @@ def test_the_register_exists_and_every_open_row_names_its_test():
     from pathlib import Path as _P
     reg = (_P(__file__).resolve().parent.parent / "docs"
            / "PANEL-FINDINGS.md").read_text(encoding="utf-8")
-    section, rows = None, 0
+    section, total = None, 0
     for line in reg.splitlines():
         if line.startswith("## "):
             section = line
         if not line.startswith("| ") or line.startswith("| ID") \
                 or set(line) <= set("| -:"):
             continue
+        total += 1
         cells = [c.strip() for c in line.strip("|").split("|")]
         if section and section.startswith("## Open"):
-            rows += 1
             assert len(cells) == 4 and cells[3], line
-    assert rows >= 8, rows
+    # No floor on the OPEN count — closing findings is the point, and an
+    # earlier version of this test failed the day the list got short.
+    assert total >= 10, total
+    assert "## Fixed" in reg
 
 
 def test_every_reviewer_is_asked_for_the_machine_readable_block():

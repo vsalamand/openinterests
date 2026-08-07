@@ -60,11 +60,6 @@ accept that this one WILL come back, which is information too.
 
 | ID | Finding | Raised | Test that closes it |
 |---|---|---|---|
-| V-02 | No current-price marker on the axis — spot is only in the title | 08-07 | render test: a price line at spot exists and is inside the visible range |
-| V-03 | Colour hierarchy ambiguous: structure lines read like plan lines; four red lines at once | 08-06→07 | render test: structure and plan use disjoint colour sets; ≤ N lines of each kind |
-| V-04 | The no-trade band is too low-contrast against the dark theme | 08-05→07 | judgement (contrast ratio could be computed; not yet) |
-| V-06 | Footer text too small on a phone while it carries the candle rule | 08-07 | render test: footer font size ≥ the axis label size |
-| V-07 | **The chart carries up to ten lines.** Every collision fix so far has been engineering around an overloaded picture. Vincent's ruling 2026-08-07: *"le nb de ligne importe peu, ce qui compte c'est l'UX lecteur et répondre à l'objectif"* — so the test is not a cap, it is subordination: the plan must be visually dominant and the structure must read as context | 08-07 | render test: structure elements are visually subordinate (thinner, dimmer, unlabelled pill-free) and the decision levels are the only ones the eye lands on |
 
 ## Deferred — plan geometry, until the round-1 verdict
 
@@ -104,6 +99,12 @@ round 2 in `docs/BACKLOG.md`.
 
 | A-01 | Conflicting orders unflagged: a waiting SHORT at 63,300 fills near the open LONG's stop at 64,000 | #133 | `test_a_waiting_order_that_conflicts_with_an_open_one_is_flagged` |
 | A-02 | Relations between orders unnamed: waiting ETH LONG 1,955 IS the open LONG's target | #133 | `test_a_waiting_order_at_an_open_target_reads_as_an_add_on` + `test_an_unrelated_order_carries_no_relation_marker` |
+
+| V-02 | No current-price marker on the axis — spot is only in the title | #134 | `test_the_current_price_is_drawn_and_carries_its_number` |
+| V-03 | Colour hierarchy ambiguous: structure lines read like plan lines; four red lines at once | #134 | `test_structure_is_visually_subordinate_to_the_plan` |
+| V-04 | The no-trade band is too low-contrast against the dark theme | #134 | `test_no_two_chart_labels_overlap` guards the layout; contrast raised to a band the eye reads (alpha 0.14→0.20, 2px dashed border) — measured by the vision review, not by a unit test |
+| V-06 | Footer text too small on a phone while it carries the candle rule | #134 | `test_the_footer_is_not_the_smallest_text_on_the_chart` |
+| V-07 | **The chart carries up to ten lines.** Every collision fix so far has been engineering around an overloaded picture. Vincent's ruling 2026-08-07: *"le nb de ligne importe peu, ce qui compte c'est l'UX lecteur et répondre à l'objectif"* — so the test is not a cap, it is subordination: the plan must be visually dominant and the structure must read as context | #134 | `test_structure_is_visually_subordinate_to_the_plan` — Vincent's ruling: not a cap, subordination |
 
 ## Refused
 
