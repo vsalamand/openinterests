@@ -52,8 +52,14 @@ def build(date: str, assets: list, now_ts: int) -> list:
     cards_path = REPO / "data" / "cards.jsonl"
 
     for asset in assets:
-        cached = BRIEFS / f"{date}-{asset}.state.json"
-        if not cached.exists():
+        # A CHECK-IN day writes no brief, so there is no `{date}-{asset}.
+        # state.json` — the day's state lives in the tmp cache the runner
+        # keeps (`.{date}-{asset}-state.tmp.json`). Looking only for the
+        # first one made the very first preview rebuild nothing at all.
+        cached = next((c for c in (BRIEFS / f"{date}-{asset}.state.json",
+                                   BRIEFS / f".{date}-{asset}-state.tmp.json")
+                       if c.exists()), None)
+        if cached is None:
             print(f"(no state cached for {asset} on {date} — skipped)")
             continue
         state = json.loads(cached.read_text(encoding="utf-8"))
