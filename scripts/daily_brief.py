@@ -476,11 +476,21 @@ def _as_read(text: str) -> str:
     The wire format escapes comparators (a raw "<" made Telegram 400 on
     every check-in) and marks up bold. A reviewer handed that source reports
     "&gt; is broken on mobile" — which is what happened on the check-in's
-    first review. Unescape and strip the tags; never touch what is sent.
+    first review. Unescape it; never touch what is sent.
+
+    EMPHASIS IS TRANSLATED, NOT STRIPPED. Removing `<b>` flattened the
+    artefact, and both reviewers then filed "aucune phrase en gras" as a
+    C-06 REGRESSION on both assets (2026-08-07, round 12) — against a
+    message that has exactly one bold sentence and a test counting it. The
+    same defect as the `&gt;` one, mirrored: a reviewer handed a format the
+    reader never sees reports the format, not the product. Markdown is
+    what this artefact is, so bold becomes bold.
     """
     import html
+    out = re.sub(r"<b>(.*?)</b>", r"**\1**", text, flags=re.S)
+    out = re.sub(r"<i>(.*?)</i>", r"*\1*", out, flags=re.S)
     return html.unescape(re.sub(r"</?(?:b|i|u|s|code|pre|blockquote"
-                                r"(?: expandable)?)>", "", text))
+                                r"(?: expandable)?)>", "", out))
 
 
 def _ts_epoch(ts: str) -> "float | None":
@@ -710,7 +720,15 @@ def _agent_book(cards_path, spots: dict, now_ts: int) -> str:
             out.append(head)
             out.append(detail)
         if title == "WAITING" and hidden:
-            out.append(f"+{hidden} more, further from spot")
+            # WITH THEIR NUMBERS. Naming the omission was not enough: the
+            # reader still could not reconcile 12.5R of listed cards with a
+            # stated +28.4R, and BOTH voices filed it again (A-38, round
+            # 12, one of them citing the ID). The hidden rows carry what
+            # the aggregate counts them for, so the arithmetic closes.
+            rest = [w for w in countable if w not in shown_wait]
+            gain = sum(_card_rr(w["card"]) for w in rest)
+            out.append(f"+{hidden} more, further out \u00b7 "
+                       f"risk {hidden}R \u2192 +{gain:.1f}R")
         out.append("")
 
     if not filled and not waiting:

@@ -83,9 +83,26 @@ def parse(text: str, product: str = "brief") -> list:
                 on = False
             continue
         fid, verdict, body = m.group(1).upper(), m.group(2).lower(), m.group(3)
+        # A CONFIRMATION IS NOT A FINDING, and it says so in the VERDICT.
+        # `persiste` means "the defect is still there"; a reviewer used it
+        # for "the FIX persists" and both rows were journalled as work
+        # (round 12). The protocol now has a slot for that — `tient` — so
+        # nothing has to be inferred from prose. The first attempt DID
+        # infer it, and swallowed seven realistic defect rows out of eight
+        # ("la date n'est toujours pas corrigée" contains "corrigée"):
+        # silent under-reporting is the one failure this register exists
+        # to prevent, and it is strictly worse than a confirmation showing
+        # up as a row I can see and delete.
+        if verdict in _CONFIRMATIONS:
+            continue
         out.append({"id": fid, "verdict": verdict, "text": body.strip(),
                     "product": section})
     return out
+
+
+#: Verdicts that report a fix HOLDING, not a defect. They carry no work,
+#: and a register that files them as open lies about how much is left.
+_CONFIRMATIONS = {"tient", "ok", "resolu", "résolu", "corrige", "corrigé"}
 
 
 def _rows(text: str) -> dict:

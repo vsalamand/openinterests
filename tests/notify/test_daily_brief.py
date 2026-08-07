@@ -1090,9 +1090,26 @@ def test_the_waiting_queue_says_what_it_left_out(tmp_path):
     book = db._agent_book(p, {"BTC": 64100.0}, NOW)
     rows = [l for l in book.splitlines() if l.startswith(("▲", "▼"))]
     assert len(rows) == 5                       # the queue still fits a phone
-    assert "+2 more, further from spot" in book
+    # WITH ITS NUMBERS. Naming the omission was not enough — both voices
+    # filed the aggregate again, one of them citing A-38 (round 12). The
+    # arithmetic must CLOSE: listed + hidden = the EXPOSURE total.
+    tail = [l for l in book.splitlines() if l.startswith("+2 more")]
+    assert len(tail) == 1, book
+    assert "risk 2R" in tail[0] and "→ +" in tail[0]
+    assert _columns(tail[0]) <= 44, tail[0]   # and it fits the phone too
     # and the aggregate still counts all seven, which is why it has to say so
     assert "7 waiting" in book
+    import re as _re
+    shown = sum(float(m) for m in _re.findall(r"→ \+(\d+\.\d)R",
+                                              "\n".join(
+        l for l in book.splitlines()
+        if l.startswith(" TP ") or l.startswith("+2 more"))))
+    total = float(_re.search(r"7 waiting · risk 7R if filled → \+(\d+\.\d)R",
+                             book).group(1))
+    # Seven `:.1f` values and two rounded aggregates: the drift is real
+    # arithmetic, not slack. What is asserted is that the sum RECONCILES,
+    # not that it is exact to the tenth.
+    assert abs(shown - total) < 0.4, (shown, total)
 
 
 def _columns(text: str) -> int:
@@ -1116,7 +1133,13 @@ def test_review_artefacts_are_persisted_as_the_reader_sees_them(tmp_path):
     what is read; never change what is sent."""
     db = _load_daily_brief()
     assert db._as_read("Daily close &gt; 64,900") == "Daily close > 64,900"
-    assert db._as_read("<b>Trading agent</b>\n▲ BTC") == "Trading agent\n▲ BTC"
+    # EMPHASIS TRANSLATED, NOT STRIPPED. Flattening it made both reviewers
+    # file "aucune phrase en gras" as a C-06 REGRESSION on both assets —
+    # against a message with exactly one bold sentence and a test counting
+    # it. Same defect as the `&gt;` one, mirrored: a reviewer handed a
+    # format the reader never sees reports the format, not the product.
+    assert db._as_read("<b>Trading agent</b>\n▲ BTC") == "**Trading agent**\n▲ BTC"
+    assert db._as_read("<i>Record: 3W/1L</i>") == "*Record: 3W/1L*"
     # The wire format keeps its escapes: test_checkin_day_... asserts
     # "&gt;" in the SENT text, and that is the message Telegram parses.
 
