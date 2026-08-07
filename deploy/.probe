@@ -1,4 +1,19 @@
-# Idle. Write a read-only diagnostic command here and push to run it on the
-# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
-# that fired it — never left armed.
-echo "probe idle"
+# Diagnostic 3: the panel loop never printed a "checkin" header, not even
+# "(no brief found)" — so either the product list or the file lookup is not
+# what the repo says. Read-only, no vendor calls.
+cd ~/openinterests
+echo "=== git HEAD / panel.py fingerprint ==="
+git log --oneline -1
+grep -n "checkin" analysis/panel.py | head
+echo "=== what the loop would see (no vendor call) ==="
+PYTHONPATH=src ./.venv/bin/python - <<'PY'
+from pathlib import Path
+import sys
+sys.path.insert(0, "analysis")
+import panel
+b = Path("briefs")
+for asset in ("BTC", "ETH"):
+    for product in ("swing", "agent", "checkin"):
+        p = panel.latest_brief(b, asset, product=product)
+        print(asset, product, "->", p.name if p else None)
+PY
