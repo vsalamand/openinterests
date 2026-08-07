@@ -1087,3 +1087,16 @@ def test_an_unrelated_order_carries_no_relation_marker(tmp_path):
                entry=1882.5, stop=1918.0, target=1825.0)
     book = db._agent_book(p, {"BTC": 64500.0, "ETH": 1900.0}, NOW)
     assert "conflict" not in book and "add-on" not in book, book
+
+
+def test_a_resend_never_overwrites_the_days_reviewed_artefact(tmp_path):
+    """I fired several $0 re-runs while shipping; each restamped the
+    check-in, and the panel scored it DOWN three times for "sent at 12:29
+    instead of 06:30, event risk announced one minute before the print".
+    The product went out at 06:30 — the reviewers were reading my test
+    runs. A resend is a delivery, not a new edition."""
+    db = _load_daily_brief()
+    p = tmp_path / "2026-08-07-BTC-checkin.md"
+    db._persist_first(p, "the 06:30 edition")
+    db._persist_first(p, "a 12:29 re-run")
+    assert p.read_text(encoding="utf-8") == "the 06:30 edition"

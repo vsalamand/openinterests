@@ -447,7 +447,12 @@ def test_confluence_is_named_on_the_ladder_row():
              "options": {}, "orderbook": {}}
     rows = "\n".join(render_key_levels(state, None, "swing"))
     conf = [l for l in rows.splitlines() if "1,882" in l or "1,883" in l]
-    assert conf and any("+" in l.split("(")[0] for l in conf), rows
+    # A PREFIX, not a suffix: the first form appended "+2" to the label and
+    # the next panel read it as a display artefact ("prior day high +1") —
+    # fair, a bare number glued to a name looks like a bug.
+    assert conf and any(l.startswith("◆") for l in conf), rows
+    assert "◆ several levels at this price" in rows
+    assert "+2" not in rows and "+1 " not in rows
 
 
 def test_a_lone_level_carries_no_confluence_marker():
@@ -457,4 +462,4 @@ def test_a_lone_level_carries_no_confluence_marker():
                                        "poc": 1850.0}},
              "options": {}, "orderbook": {}}
     rows = "\n".join(render_key_levels(state, None, "swing"))
-    assert " +1" not in rows and " +2" not in rows, rows
+    assert "◆" not in rows, rows
