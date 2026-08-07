@@ -158,14 +158,14 @@ def _candles_4h_full_day(day_start, close):
 
 
 def test_checkin_day_with_valid_swing_bias_sends_one_liner_no_llm(tmp_path):
+    """A check-in day costs zero: no LLM call, one Telegram send, and the
+    artefact persisted for the panel is what the READER sees — the first
+    review filed the HTML entities as a mobile bug, reading the wire."""
     db = _load_daily_brief()
     briefs = tmp_path / "briefs"
     briefs.mkdir(parents=True)
-    read = _swing_read_dict()
-    read["bias"] = ("sellers hold the edge below 65,450, "
-                    "into tomorrow's FOMC decision")
     (briefs / "2026-07-20-BTC.read.json").write_text(
-        json.dumps(read), encoding="utf-8")
+        json.dumps(_swing_read_dict()), encoding="utf-8")
     state = json.loads(Path(STATE_PATH).read_text(encoding="utf-8"))
     # Jul 21 full UTC day of closes INSIDE the triggers -> bias intact.
     state["series"] = {"candles_4h": _candles_4h_full_day(1784592000, 64500)}
@@ -181,46 +181,13 @@ def test_checkin_day_with_valid_swing_bias_sends_one_liner_no_llm(tmp_path):
     assert client.messages.calls == []
     assert len(sends) == 1
     txt = sends[0][2]
-    assert "Swing Check ·" in txt
-    # Name the bias, don't just certify it (round-3 review: "Bias intact"
-    # says the plan holds without saying what holds).
-    assert "<b>Status:</b> Bearish bias intact" in txt
-    assert "Spot 64,500 (inside the triggers)" in txt
-    # The ACTION opens the message and agrees with the triggers it quotes
-    # (panel 2026-08-07: the posture was last, so the five-second read
-    # missed it). One statement of the no-trade zone, not two.
-    body = txt.split("\n")
-    assert body[2] == ("<b>Nothing to do today — flat between 63,700 and "
-                       "65,450.</b>")
-    # The action is the ONLY bold sentence in the body: emphasis that is
-    # everywhere is emphasis nowhere (Vincent 2026-08-07, "rien ne ressort").
+    # The action is the ONLY bold sentence: emphasis that is everywhere is
+    # emphasis nowhere (Vincent 2026-08-07, "rien ne ressort").
     import re as _re
     bolds = _re.findall(r"<b>(.*?)</b>", txt)
     assert sum(1 for b in bolds if b.endswith(".")) == 1, bolds
-    assert "Still valid: no daily candle close beyond" not in txt
-    # The BIAS line is gone (preview review 2026-08-07, two voices): it
-    # re-explains the reasoning, which is the brief's job.
-    assert "Bias:" not in txt
-    assert "tomorrow" not in txt
-    # Both triggers with distances; bearish bias -> up close flips, down continues.
-    assert "↑ Daily close &gt; 65,450 (+1.5% away) → bias flips neutral/bullish" in txt
-    assert "↓ Daily close &lt; 63,700 (-1.2% away) → bearish continuation" in txt
-    # NEAREST first (panel 2026-08-07): spot 64,500 is 1.2% from the down
-    # trigger and 1.5% from the up one, so the down row leads.
-    assert txt.index("↓ Daily close") < txt.index("↑ Daily close")
-    assert "pressure relieved" not in txt  # no breach, no relief line
-    # No macro event on the (fixture) date, not an expiry Friday.
-    assert "Posture:" not in txt          # the action line replaced it
-    assert "Deribit" not in txt and "Weekend:" not in txt
-    assert "Flow since brief" not in txt
-    # The tail NAMES THE STANDING BRIEF: a check-in speaks for a plan it
-    # never identified, so the reader had to remember which one was live
-    # ("aucune référence au brief d'origine", preview review 2026-08-07).
-    assert "Plan from the Jul 20 brief · Next full brief: Thursday." in txt
-    # The persisted copy is the REVIEW artefact: same message, as the reader
-    # sees it — no wire escapes for a panel to report as a mobile bug.
     saved = (briefs / "2026-07-22-BTC-checkin.md").read_text(encoding="utf-8")
-    assert "Daily close > 65,450" in saved and "&gt;" not in saved
+    assert "Swing Check" in saved and "&gt;" not in saved and "<b>" not in saved
 
 
 def test_checkin_says_tonight_decides_when_a_trigger_is_within_a_day(tmp_path):
@@ -255,8 +222,8 @@ def test_checkin_says_tonight_decides_when_a_trigger_is_within_a_day(tmp_path):
     assert db.run(**kwargs) == 0
     txt = sends[0][2]
     assert txt.split("\n")[2] == (
-        "<b>Nothing to do yet — the bearish trigger is 0.7% away, inside "
-        "one day's range; tonight's close decides.</b>")
+        "<b>Nothing to do yet — the bearish trigger 63,700 is 0.7% away; "
+        "tonight's close decides.</b>")
     # Still one bold sentence, still the same triggers underneath.
     import re as _re
     assert sum(1 for b in _re.findall(r"<b>(.*?)</b>", txt)
@@ -287,16 +254,14 @@ def test_checkin_intraday_breach_switches_to_watching_wording(tmp_path):
     assert db.run(**kwargs) == 0
     assert client.messages.calls == []
     txt = sends[0][2]
-    assert "<b>Status:</b> Bias under pressure" in txt
-    assert "Spot 65,830 (+0.6% above 65,450, intraday)" in txt
-    assert "Bias still technically valid (no daily close yet)," in txt
-    assert ("but price is already above the key level — sellers no longer "
-            "in control intraday.") in txt
-    assert "↑ Daily close &gt; 65,450 → bias flips neutral/bullish" in txt
-    assert "↓ Daily close &lt; 63,700 (-3.2% away) → bearish continuation" in txt
-    assert "Close back below 65,450 today = pressure relieved, bias restored." in txt
+    # The alert shape holds under pressure too: one sentence carries the
+    # posture AND why, because the day something is happening is the worst
+    # day to make the reader assemble it from four blocks.
+    assert txt.split("\n")[2] == (
+        "<b>Watch tonight's close — spot is already above 65,450, sellers "
+        "no longer in control intraday.</b>")
     assert "Still valid" not in txt
-    assert "tomorrow" not in txt
+    assert "Status:" not in txt and "Triggers" not in txt
 
 
 def test_checkin_day_with_broken_trigger_generates_full_brief(tmp_path):
@@ -735,8 +700,11 @@ def test_friday_expiry_checkin_flow_delta_weekend_and_cards(tmp_path):
     # The flow deltas left the check-in (panel 2026-08-07, unanimous): raw
     # uninterpreted moves turned a continuity message into a small brief.
     assert "Flow since brief" not in txt
-    assert ("Deribit monthly expiry 08:00 UTC — the gamma flip can shift "
-            "after settlement.") in txt
+    # The monthly-expiry note went with the rest of the furniture when the
+    # check-in became an alert (Vincent's arbitration 2026-08-07). A gamma
+    # flip that can shift after settlement is a BRIEF fact; the check-in
+    # says what to do today and which brief holds.
+    assert "Deribit" not in txt
     # One tail line, always the same shape: the weekend variant said
     # nothing "next full brief" did not already say (preview 2026-08-07).
     assert "Next full brief: Monday." in txt
@@ -1031,8 +999,14 @@ def test_agent_book_flags_an_implausible_ratio_too(tmp_path):
     assert "R:R 2.2" in ok and "⚠" not in ok, ok
 
 
-def test_agent_book_leads_with_what_changed_today(tmp_path):
-    """Nobody diffs two Telegram messages (all three vendors)."""
+def test_agent_book_leads_with_exposure_then_a_titled_today_block(tmp_path):
+    """Two findings, one shape. Nobody diffs two Telegram messages (all
+    three vendors), and two floating resolution lines above the positions
+    read as noise without a title (round 4, both voices) — so the day's
+    resolutions are a NAMED block. Above it, the line Vincent's
+    arbitration put first: what is engaged, in the only unit this product
+    has. There is no capital during calibration, so euros would be a
+    fiction — but a card IS one unit of risk, defined by its stop."""
     db = _load_daily_brief()
     from openinterests.cards import journal as _j
     p = tmp_path / "cards.jsonl"
@@ -1044,8 +1018,11 @@ def test_agent_book_leads_with_what_changed_today(tmp_path):
                      "ts": "2026-07-22T02:00:00Z", "status": "invalidated",
                      "r": -1.0, "exit_price": 1850.0}, p)
     book = db._agent_book(p, {"BTC": 64000.0, "ETH": 2000.0}, NOW)
-    assert book.splitlines()[0].startswith("❌")
-    assert "-1.00R" in book.splitlines()[0]
+    body = book.splitlines()
+    assert body[0] == "<b>EXPOSURE</b>"
+    assert body[1] == "1 waiting · risk 1R · target +2.0R"
+    assert body[3] == "<b>TODAY</b>"
+    assert body[4].startswith("❌") and "-1.00R" in body[4]
 
 
 def test_agent_book_never_shows_a_position_it_cannot_price(tmp_path):
@@ -1150,61 +1127,6 @@ def test_a_resend_never_overwrites_the_days_reviewed_artefact(tmp_path):
     db._persist_first(p, "the 06:30 edition")
     db._persist_first(p, "a 12:29 re-run")
     assert p.read_text(encoding="utf-8") == "the 06:30 edition"
-
-
-def test_the_checkin_states_each_level_once(tmp_path):
-    """Top redundancy finding (panel 2026-08-07): 63,300 / 64,900 printed
-    three times — the action line, the bias clause, the triggers. The
-    action owns the zone and the triggers carry the distances; the bias
-    keeps its MEANING and loses its restatement."""
-    db = _load_daily_brief()
-    note = db._swing_checkin.__wrapped__ if hasattr(
-        db._swing_checkin, "__wrapped__") else None
-    assert note is None                      # plain function, no decorator
-    stripped = db._without_levels(
-        "balance between the weekly value-area low at 63,300 and the "
-        "value-area high at 64,900", (63300.0, 64900.0))
-    assert "63,300" not in stripped and "64,900" not in stripped
-    assert "weekly value-area low" in stripped
-
-
-def test_a_bias_that_cannot_survive_the_strip_keeps_its_number(tmp_path):
-    """"Sellers hold the edge below 65,450" minus its number is "sellers
-    hold the edge below" — a dangling preposition says less than the
-    redundancy it removed."""
-    db = _load_daily_brief()
-    assert db._without_levels("sellers hold the edge below 65,450",
-                              (63700.0, 65450.0)) == \
-        "sellers hold the edge below 65,450"
-
-
-def test_a_half_point_level_leaves_no_fraction_behind():
-    """The first preview review caught this an hour after it merged: on ETH
-    the bias reads "…value-area high at 1,882.5" and stripping only the
-    integer form left "…value-area high.5" — corrupted text, shipped."""
-    db = _load_daily_brief()
-    out = db._without_levels(
-        "balance between the weekly value-area low at 1,845 and the weekly "
-        "value-area high at 1,882.5", (1845.0, 1882.5))
-    assert out == ("balance between the weekly value-area low and the weekly "
-                   "value-area high"), out
-    assert ".5" not in out
-
-
-def test_an_event_already_past_is_not_todays_risk():
-    """The preview review caught a check-in announcing a 12:30 release as
-    the day's main risk — at 14:11. Whatever the send time, an event in
-    the past is noise at best and misleading at worst."""
-    from datetime import datetime, timezone
-    db = _load_daily_brief()
-    state = {"macro": {"events": "Aug 07 12:30 UTC Average Hourly Earnings"}}
-    late = datetime(2026, 8, 7, 14, 11, tzinfo=timezone.utc)
-    early = datetime(2026, 8, 7, 6, 30, tzinfo=timezone.utc)
-    assert db._today_focus(state, late) == []
-    assert any("Average Hourly Earnings" in l
-               for l in db._today_focus(state, early))
-
-
 def test_the_checkin_keeps_the_assets_own_price_grid():
     """"Incohérence 1,882 vs 1,882.5", filed three rounds running: the
     check-in rounded ETH's half-point grid away, so the same level read
@@ -1237,17 +1159,36 @@ def test_the_checkin_keeps_the_assets_own_price_grid():
     assert not _re.search(r"1,882(?![.\d])", txt), txt
 
 
-def test_the_checkin_event_line_states_the_consequence():
-    """K-10: the same gap seen from two sides in one round — one voice
-    called the event line superfluous in a continuity message, the other
-    said the risk was named but never framed. Both mean the reader is left
-    to infer whether an intraday spike counts. It does not, and saying so
-    costs five words."""
-    from datetime import datetime, timezone
+def test_the_checkin_is_an_alert_not_a_small_brief(tmp_path):
+    """Vincent's arbitration (2026-08-07) on a divergence the reviewers
+    repeated four rounds running — one scored the full version 4,5/5 and
+    asked for MORE, the other 2/5 and asked for a single sentence. The
+    ruling: the minimal shape. Posture, distance to the NEAREST trigger,
+    next brief. What each side of the range means is the brief's job."""
     db = _load_daily_brief()
-    dt = datetime(2026, 7, 22, 6, 30, tzinfo=timezone.utc)
-    state = {"macro": {"events": "Jul 22 12:30 UTC average hourly earnings"}}
-    out = db._today_focus(state, dt)
-    assert out and out[0].startswith("Today: average hourly earnings 12:30 UTC")
-    assert "only the close counts" in out[0]
-    assert "a spike is not a signal" in out[0]
+    briefs = tmp_path / "briefs"
+    briefs.mkdir(parents=True)
+    (briefs / "2026-07-20-BTC.read.json").write_text(
+        json.dumps(_swing_read_dict()), encoding="utf-8")
+    state = json.loads(Path(STATE_PATH).read_text(encoding="utf-8"))
+    state["series"] = {"candles_4h": _candles_4h_full_day(1784592000, 64500)}
+    state["structure"]["spot_usd"] = 64500.0
+    state["macro"] = {"events": "Jul 22 12:30 UTC average hourly earnings"}
+    st = tmp_path / "state.json"
+    st.write_text(json.dumps(state), encoding="utf-8")
+    sends = []
+    kwargs = _run_kwargs(tmp_path, _FakeClient([]), sends, [])
+    kwargs["env"] = _env(OI_STATE_PATH=str(st))
+    kwargs["outcomes_path"] = tmp_path / "o.jsonl"
+    assert db.run(**kwargs) == 0
+    txt = sends[0][2]
+    body = [l for l in txt.split("\n") if l.strip()]
+    assert body == [
+        "<b>Swing Check · BTC · Jul 22 06:30 UTC</b>",
+        "<b>Nothing to do today — flat between 63,700 and 65,450.</b>",
+        "Plan from the Jul 20 brief · Next full brief: Thursday.",
+    ], body
+    # everything the ruling removed, named so a regression is loud
+    for gone in ("Status:", "Triggers", "Daily close", "Spot ",
+                 "main event risk", "Bias"):
+        assert gone not in txt, gone

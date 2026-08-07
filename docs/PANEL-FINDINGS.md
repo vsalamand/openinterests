@@ -83,10 +83,10 @@ round 2 in `docs/BACKLOG.md`.
 | A-07 | Absurd ratios unflagged (0.1 and 15.8) | #126, #130 | `test_agent_book_flags_an_implausible_ratio_too` |
 | A-08 | The ⚠ threshold was never stated, so it read as inconsistent | #130 | same test asserts the footer names it |
 | A-09 | Chart caption "Open cards on the plan of record" means nothing | #129 | `test_chart_wiring_sends_photo_with_caption` |
-| C-01 | The check-in's action was the last line | #128 | `test_checkin_day_...` asserts it is line 3 and agrees with the triggers |
-| C-02 | "Flow since brief": raw uninterpreted deltas in a continuity message | #128 | same test asserts absence |
+| C-01 | The check-in's action was the last line | #128 | `test_the_checkin_is_an_alert_not_a_small_brief` — the action is now the only sentence in the body |
+| C-02 | "Flow since brief": raw uninterpreted deltas in a continuity message | #128 | `test_friday_expiry_checkin_...` asserts absence |
 | C-03 | Weekend note two lines of noise | #128 | `test_friday_expiry_checkin_...` |
-| C-06 | Everything in one weight — nothing stands out | #129 | `test_checkin_day_...` counts bold sentences (exactly one) |
+| C-06 | Everything in one weight — nothing stands out | #129 | `test_checkin_day_with_valid_swing_bias_sends_one_liner_no_llm` counts bold sentences (exactly one) |
 | V-01 | Labels collide: three placement systems, each blind to the others | #129 | `test_no_two_chart_labels_overlap` (headless Chromium, pixel boxes) |
 | B-01 | Front IV cited to price an event that lands AFTER that expiry ("IV 23.3% → payrolls not priced", expiry 28h earlier). **4 recurrences.** | #132 | `test_iv_claim_about_an_event_after_the_front_expiry_is_blocked` + the two negative cases |
 | B-02 | The nearest catalyst is not the one named: header says tomorrow's NFP while Claims land in 9h. **3 recurrences.** | #132 | `test_the_decision_box_names_the_nearest_catalyst_from_state` |
@@ -95,32 +95,27 @@ round 2 in `docs/BACKLOG.md`.
 | B-09 | Session value area presented while immature (VAL = POC = VAH, 3h of session) | #132 | `test_a_young_session_serves_no_value_area` + `test_a_session_collapsed_onto_one_bucket_is_suppressed` |
 | B-12 | Triple confluence at 1,882.5 (VAH + LVN + AVWAP swing high) never named | #132 | `test_confluence_is_named_on_the_ladder_row` |
 | B-14 | Two percentage referentials coexist unlabelled (Risk −3.7% from the trigger, −0.7% from spot) | #132 | `test_every_distance_states_its_reference` |
-
 | A-01 | Conflicting orders unflagged: a waiting SHORT at 63,300 fills near the open LONG's stop at 64,000 | #133 | `test_a_waiting_order_that_conflicts_with_an_open_one_is_flagged` |
 | A-02 | Relations between orders unnamed: waiting ETH LONG 1,955 IS the open LONG's target | #133 | `test_a_waiting_order_at_an_open_target_reads_as_an_add_on` + `test_an_unrelated_order_carries_no_relation_marker` |
-
 | V-02 | No current-price marker on the axis — spot is only in the title | #134 | `test_the_current_price_is_the_librarys_own_axis_tag` |
 | V-03 | Colour hierarchy ambiguous: structure lines read like plan lines; four red lines at once | #134 | `test_structure_is_visually_subordinate_to_the_plan` |
 | V-04 | The no-trade band is too low-contrast against the dark theme | #134 | `test_no_two_chart_labels_overlap` guards the layout; contrast raised to a band the eye reads (alpha 0.14→0.20, 2px dashed border) — measured by the vision review, not by a unit test |
 | V-06 | Footer text too small on a phone while it carries the candle rule | #134 | `test_the_footer_is_not_the_smallest_text_on_the_chart` |
 | V-07 | **The chart carries up to ten lines.** Every collision fix so far has been engineering around an overloaded picture. Vincent's ruling 2026-08-07: *"le nb de ligne importe peu, ce qui compte c'est l'UX lecteur et répondre à l'objectif"* — so the test is not a cap, it is subordination: the plan must be visually dominant and the structure must read as context | #134 | `test_structure_is_visually_subordinate_to_the_plan` — Vincent's ruling: not a cap, subordination |
-
 | B-04 | Three `-1.00R` in a row shown with no sentence of context — the number lands as a wound, not as evidence | #135 | prompt rule (LOSSES ARE EVIDENCE) + `test_the_prose_rules_the_panel_keeps_raising_are_in_the_instructions`; the panel scores whether it landed |
 | B-06 | Copywriting: "Position-weighted longs 1.5 against 1.21 by account" needs two readings | #135 | judge bar (ONE-READING TEST) + the same pin test |
 | B-10 | "Structure breakdown" reading describes the present state instead of the break it names | #135 | prompt rule (READING A LEVEL YOU NAME AS BROKEN) + the same pin test |
 | B-11 | "Spot buying carries the tape" while 4h CVD is in distribution and taker is 0.85 sell | #135 | prompt rule (a flow claim NAMES its metric and window) + the same pin test — the lint form fired on correct prose and was deleted |
-
 | V-08 | Right-hand labels run over the price scale, masking the graduations | 08-07 | `test_no_label_runs_over_the_price_scale` — a regression I introduced the same day the placement was rewritten (`right:6px` positions against the WIDGET, which includes the scale) |
 | V-09 | Two plan levels at one price print twice: an axis chip and an in-chart label, stacked and unreadable (the long's stop IS the short's trigger) | 08-05→07 | `test_two_plan_levels_at_one_price_both_get_named` — the chip absorbs the other title; the de-collision pass cannot separate them, one is drawn by the library |
 | V-10 | The no-trade band darkens the red candles inside it — the V-04 fix over-corrected | 08-07 | the borders carry the band now (fill 0.20 → 0.09); measured by the vision review |
 | B-15 | A real order-book wall reads as an invented number: only the LARGEST wall per side rendered in the table, while the prose may cite any wall in the book ("ask wall 65,500 absent from the table", twice in two days) | 08-06→07 | `test_every_order_book_wall_is_verifiable_not_only_the_largest` |
-
-| K-01 | The trigger levels are printed three times: the action line, the bias clause, the Triggers block | 08-07 | `test_the_checkin_states_each_level_once` + `test_a_bias_that_cannot_survive_the_strip_keeps_its_number` |
-| K-02 | The NEAREST trigger is listed second (−1.1% under +2.7%) | 08-07 | `test_checkin_day_...` asserts the down row precedes the up row when it is closer |
+| K-01 | The trigger levels are printed three times: the action line, the bias clause, the Triggers block | 08-07 | closed by SUBTRACTION (K-11): neither the bias clause nor the Triggers block exists any more, and `test_the_checkin_is_an_alert_not_a_small_brief` pins the whole message. Its original tests went with the code they tested |
+| K-02 | The NEAREST trigger is listed second (−1.1% under +2.7%) | 08-07 | closed by K-11: the alert names the nearest trigger and only that one — `test_checkin_says_tonight_decides_when_a_trigger_is_within_a_day` |
 | K-03 | Two meta lines in the tail (weekend + next brief) | 08-07 | `test_friday_expiry_checkin_...` asserts the single condensed line |
 | K-04 | The check-in was scored down three times for a 12:29 send — my $0 re-runs restamped the reviewed artefact | 08-07 | `test_a_resend_never_overwrites_the_days_reviewed_artefact` (#136) |
 | K-05 | "Nothing to do today" is too categorical when a trigger sits 1.1% away — the decision is the same, the posture is not | 08-07 (preview r2) | `test_checkin_says_tonight_decides_when_a_trigger_is_within_a_day` — the yardstick is the typical daily range, not a fixed percentage; the twin case (out of reach ⇒ categorical) is asserted in `test_checkin_day_...` |
-| K-06 | The check-in speaks for a standing plan it never identifies — the reader has to remember which brief is live | 08-07 (preview r2) | `test_checkin_day_...` asserts "Plan from the Jul 20 brief · Next full brief: Thursday." |
+| K-06 | The check-in speaks for a standing plan it never identifies — the reader has to remember which brief is live | 08-07 (preview r2) | `test_the_checkin_is_an_alert_not_a_small_brief` asserts the tail "Plan from the Jul 20 brief · Next full brief: Thursday." — the one piece of furniture the arbitration KEPT |
 | K-07 | 14:26 UTC stamped on a 06:30 product, two rounds running | 08-07 (preview r1→r2) | an artefact of the REVIEW, not of the product: `deploy/preview.py` stamps the scheduled hour — `test_preview_stamps_the_scheduled_hour_not_the_run_hour` |
 | V-11 | Prices absent from the trigger labels (LONG·C / SHORT·C) — a regression from removing the axis chips, which carried the number | 08-07 (preview r2) | `test_html_carries_the_full_plan_geometry` asserts the price rides the title; the line is solid width-3 so a trigger never reads as the band's dotted border |
 | V-12 | Labels split left/right with no visible rule — the eye reads in zigzag | 08-07 (preview r2) | `test_every_label_reads_down_one_column` (headless Chromium, measured x) — colour already carries the structure/plan taxonomy, position carries the reading column |
@@ -130,8 +125,8 @@ round 2 in `docs/BACKLOG.md`.
 | V-16 | Trigger confused with the no-trade band's orange border — **on all four charts**. The band's edges ARE the triggers, so each border painted a second line on top of one | 08-07 (preview r3) | `test_the_no_trade_band_draws_no_border_of_its_own` — the coloured trigger lines are the edges; the fill is hatched, which also answers the "trop pâle" finding without the flat tint that darkened the candles |
 | V-17 | Six to seven labels stacked at the left edge, over the candles — my own single-column fix, applied to the wrong edge | 08-07 (preview r2→r3) | `test_every_label_reads_down_one_column` now asserts the RIGHT edge: where the scale is, where the last candle is, where TradingView puts its own labels |
 | V-18 | "SL long en vert pointillé, même style que TP long"; AVWAP, value area, spot and SL all thin dotted and indistinguishable | 08-07 (preview r3) | `test_structure_is_visually_subordinate_to_the_plan` + `STOP_COLOR` — three roles, three styles: trigger solid thick, target thin dashed, stop dotted in one danger red |
-| K-08 | "a trigger is 1.1% away" without its direction — a bias flip is not a continuation, and the reader had to scroll to find out which | 08-07 (preview r3) | `test_checkin_says_tonight_decides_when_a_trigger_is_within_a_day` asserts "the bearish trigger" |
-| K-09 | "Bias intact" certifies the plan without saying what holds | 08-07 (preview r3) | `test_checkin_day_...` asserts "Bearish bias intact" |
+| K-08 | "a trigger is 1.1% away" without its direction — a bias flip is not a continuation, and the reader had to scroll to find out which | 08-07 (preview r3) | `test_checkin_says_tonight_decides_when_a_trigger_is_within_a_day` asserts "the bearish trigger 63,700" — direction AND level, since the alert no longer carries a Triggers block to scroll to |
+| K-09 | "Bias intact" certifies the plan without saying what holds | 08-07 (preview r3) | closed by SUBTRACTION (K-11): there is no Status line left to certify anything |
 | V-19 | A short's target and a short's stop are both thin, broken and red — "TP short 62,229 peut se lire comme un stop", on two charts | 08-07 (preview r4) | `test_html_carries_the_full_plan_geometry` asserts the ROLE GLYPH (`◎ TP` / `✕ SL`): three roles, two sides and two hues cannot be separated by line style alone, so the label carries it — what the reviewers proposed themselves, twice |
 | V-20 | "LONG · B 64,900" reads as "Buy 64,900" | 08-07 (preview r4) | same test — the grade is spelled `grade B` |
 | V-21 | My own merge, over-applied: "SL long 1,882.5 · SHORT · weekly value area" put three registers on one line and made the SHORT trigger ambiguous | 08-07 (preview r4) | `test_structure_appears_named_or_not_at_all` — two roles is a merge, three is a sentence; context yields to the plan and never merges into it |
@@ -139,9 +134,16 @@ round 2 in `docs/BACKLOG.md`.
 | V-23 | No-trade hatch too faint on a dark phone — 4 voices over 2 rounds, after "trop pâle" 3 times before | 08-07 (preview r4) | a tint the eye reads as a surface PLUS the hatch, both keyed to the header's orange; measured by the vision review |
 | V-24 | Dotted lines 1px, too thin for Telegram on mobile; footer too long and small while it carries the trigger rule | 08-07 (preview r4) | widths to 2; the footer leads with the rule ("Trigger = daily candle close, a wick doesn't count") and the glyph legend is gone — the labels explain themselves |
 | V-25 | "IN long" without its entry price | 08-07 (preview r4) | the title carries `IN long 1,955` |
-| K-10 | The event line names a risk with no consequence (one voice) / is superfluous in a continuity message (another) — the same gap: is an intraday spike a signal? | 08-07 (preview r3) | `test_the_checkin_event_line_states_the_consequence` — "only the close counts, a spike is not a signal" |
-
+| K-11 | THE FORK, four rounds running: one reviewer scored the full check-in 4,5/5 ("rien de superflu") and asked for MORE, the other 2/5 and asked for a single sentence | 08-07 (r1→r4) | **Vincent arbitrated 2026-08-07: alert, not a small brief.** `test_the_checkin_is_an_alert_not_a_small_brief` pins the whole message — posture, distance to the nearest trigger, next brief — and names everything the ruling removed (Status, Spot, Triggers block, event risk, bias) so a regression is loud |
+| A-10 | Position size and total risk absent — three findings, two reviewers, two rounds | 08-07 (r3→r4) | **Vincent arbitrated: exposure in R.** There is no capital during calibration, so euros would be a fiction, but a card IS one unit of risk — it is defined by its stop and every outcome is journalled in R. `test_agent_book_leads_with_exposure_then_a_titled_today_block` |
+| A-11 | The day's resolutions float above the positions with no title | 08-07 (r3→r4) | same test — a named `TODAY` block |
 ## Refused
+
+| ID | Finding | Why |
+|---|---|---|
+| K-10 | The event line names a risk with no consequence (one voice) / is superfluous in a continuity message (another) | Answered by SUBTRACTION, not by wording: the check-in carries no event line at all since Vincent's arbitration (2026-08-07). The five-word consequence I had just shipped went with it, and its test went with the code it tested — a test for a line that cannot exist is worse than no test |
+| V-26 | R:R on the chart's trigger labels | Two-layers rule: a ratio is trading-layer. The caption carries it NET of friction, once, and the brief's Decision Box owns the verdict. Adding it to the picture would put the same number on a fourth surface |
+
 
 | ID | Finding | Why |
 |---|---|---|
