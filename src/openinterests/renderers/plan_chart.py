@@ -167,11 +167,14 @@ def plan_chart_html(state: dict, read,
     # doivent être au niveau attendu par un trader"): the axis chip already
     # carries the exact price, so titles carry the SEMANTICS — side + setup
     # grade on the trigger, TP / SL with their side.
-    # Legibility rules (reader screenshot 2026-08-05: six stacked axis chips
-    # were unreadable on mobile): only TRIGGERS and IN lines get an axis
-    # chip; TP/SL keep their colored line with an in-chart title that
-    # carries the price instead. The no-trade zone is shaded as a band, not
-    # just named in the header.
+    # NO LINE PAINTS AN AXIS CHIP any more (2026-08-07). The library draws
+    # a chip's title ON the price scale, over the scale's own numbers —
+    # "LONG · B · IN chevauche 64900 et masque 65000", reported at EVERY
+    # vision review since 2026-08-05 and unfixable from my side, because
+    # the chip and the scale are both painted on the library's canvas.
+    # With chips off, the axis shows prices only and every title goes
+    # through the one in-chart queue, which measures and de-collides.
+    # `axis` survives as the flag that decides side and emphasis.
     # Vision review 2026-08-05 (3/5): SL lines were "quasi invisible"
     # (thin gray dotted, lost in the candles) — brighter + width 2 now.
     lines = []
@@ -214,19 +217,6 @@ def plan_chart_html(state: dict, read,
                       "style": 3 if not wait else 1, "width": 2 if not wait else 1,
                       "title": (f"IN {word}" if not wait else f"waiting {word}"),
                       "axis": True})
-    # TWO PLAN LEVELS AT ONE PRICE ARE ONE LEVEL. The long's stop IS the
-    # short's trigger on a range plan, and the chart printed both: an axis
-    # chip ("SHORT · C") and an in-chart label ("SL long 1,882.5") at the
-    # same height, which every vision review since 2026-08-05 has reported
-    # as stacked and unreadable. The de-collision pass cannot separate them
-    # — one of the two is drawn by the library, on the axis. So say it
-    # once: the chip absorbs the other title.
-    for chip in [ln for ln in lines if ln.get("axis")]:
-        for other in [ln for ln in lines
-                      if not ln.get("axis") and ln["price"] == chip["price"]]:
-            short = other["title"].split(" ")[0:2]      # "SL long 1,882.5"
-            chip["title"] += " · " + " ".join(short)
-            lines.remove(other)
     # A fill sits AT its trigger: two axis chips at one price stacked
     # unreadably (vision review) — merge the IN chip into the trigger's.
     chips = [ln for ln in lines if ln["axis"]]
@@ -357,7 +347,7 @@ const s = chart.addSeries(LC.CandlestickSeries, {{
 s.setData(D.rows);
 for (const ln of near) s.createPriceLine({{
   price: ln.price, color: ln.color, lineWidth: ln.width,
-  lineStyle: ln.style, axisLabelVisible: !!ln.axis, title: ln.title,
+  lineStyle: ln.style, axisLabelVisible: false, title: ln.title,
 }});
 chart.timeScale().fitContent();
 // Post-layout overlays (reader 2026-08-05): the library only renders line
@@ -447,7 +437,7 @@ requestAnimationFrame(() => {{
   // the right. On a tight range every label used to pile into the same
   // right-hand corner and a vertical nudge could not separate them
   // (vision review 2.5/5, 2026-08-06).
-  for (const l of near.filter(l => !l.axis)) {{
+  for (const l of near) {{
     const y = s.priceToCoordinate(l.price);
     if (y !== null) push(l.side === 'left' ? 'left' : 'right', y - 22,
                          l.title, l.color);
