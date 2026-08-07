@@ -955,9 +955,30 @@ def test_agent_book_flags_a_sub_2_ratio_and_footers_the_record(tmp_path):
                          "r": -1.0, "exit_price": 59000.0}, p)
     book = db._agent_book(p, {"BTC": 64000.0, "ETH": 2000.0}, NOW)
     assert "⚠" in book
-    assert book.strip().splitlines()[-1].startswith("<i>Record:")
+    foot = book.strip().splitlines()[-1]
+    assert foot.startswith("<i>") and "Record:" in foot
+    # the flag names its own threshold, or a reviewer reads it as noise
+    assert "⚠ R:R outside 2–8" in foot
     # resolutions older than a day never lead the message
     assert not book.startswith("❌")
+
+
+def test_agent_book_flags_an_implausible_ratio_too(tmp_path):
+    """Both tails are suspect (Vincent 2026-08-07): a ratio of 15.8 is a
+    target nobody believes, exactly as 0.1 is a target that cannot pay for
+    the risk. A ratio inside the band carries no flag."""
+    db = _load_daily_brief()
+    p = tmp_path / "cards.jsonl"
+    _seed_card(p, asset="BTC", direction="short",           # R:R 15.8
+               entry=62500.0, stop=62800.0, target=57759.0)
+    book = db._agent_book(p, {"BTC": 64000.0}, NOW)
+    assert "R:R 15.8 ⚠" in book, book
+
+    p2 = tmp_path / "ok.jsonl"
+    _seed_card(p2, asset="BTC", direction="long",           # R:R 2.2
+               entry=64900.0, stop=64000.0, target=66924.0)
+    ok = db._agent_book(p2, {"BTC": 64000.0}, NOW)
+    assert "R:R 2.2" in ok and "⚠" not in ok, ok
 
 
 def test_agent_book_leads_with_what_changed_today(tmp_path):

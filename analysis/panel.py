@@ -386,9 +386,31 @@ def latest_brief(briefs_dir: Path, asset: str,
     return cands[-1] if cands else None
 
 
+#: The register of open findings — fed back to the reviewers so a repeat is
+#: named a REGRESSION by them, not re-filed by me as if it were new
+#: (2026-08-07: the same wall finding reached its sixth round unanswered).
+FINDINGS = Path(__file__).resolve().parent.parent / "docs" / "PANEL-FINDINGS.md"
+
+
+def open_findings(path=FINDINGS, limit: int = 4000) -> str:
+    """The `## Open` sections of the register, verbatim. Absent file -> ''."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    keep, on = [], False
+    for line in text.splitlines():
+        if line.startswith("## "):
+            on = line.startswith("## Open")
+        if on:
+            keep.append(line)
+    return "\n".join(keep)[:limit]
+
+
 def run_panel(brief_md: str, env: dict, *, reviewers_fn=reviewers,
               previous: "str | None" = None, context: str = CONTEXT,
-              diagnostic: bool = False, personas: bool = True) -> str:
+              diagnostic: bool = False, personas: bool = True,
+              findings: "str | None" = None) -> str:
     """One brief -> consolidated panel markdown. Failures per reviewer are
     reported, never raised — a panel must not break on one vendor."""
     revs = reviewers_fn(env)
@@ -414,6 +436,15 @@ def run_panel(brief_md: str, env: dict, *, reviewers_fn=reviewers,
                     "repete que ce qui reste vrai ou ce qui est NOUVEAU, et "
                     "note en une ligne ce qui s'est ameliore) :\n"
                     + previous[:6000])
+    reg = open_findings() if findings is None else findings
+    if reg:
+        brief_md += (
+            "\n\n---\nCONSTATS DEJA ENREGISTRES (registre du projet). "
+            "Deux consignes : (1) un constat de cette liste que tu retrouves "
+            "n'est pas une nouveaute — cite son ID et dis s'il a EMPIRE, "
+            "stagne, ou est partiellement traite ; (2) un constat marque "
+            "corrige que tu vois REVENIR, signale-le comme REGRESSION en "
+            "tete de ta reponse.\n" + reg)
     out = []
     for label, prompt in jobs:
         vendor = label.split(" · ")[0]

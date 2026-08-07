@@ -397,6 +397,11 @@ def _ts_epoch(ts: str) -> "float | None":
     return None
 
 
+#: Above this, a ratio is not a good setup, it is a target nobody believes —
+#: the reader read 15.8 as a bug, and they were right to (2026-08-07).
+_RR_IMPLAUSIBLE = 8.0
+
+
 def _agent_book(cards_path, spots: dict, now_ts: int) -> str:
     """The trading agent's whole book, one message, both assets.
 
@@ -488,11 +493,15 @@ def _agent_book(cards_path, spots: dict, now_ts: int) -> str:
             # flagged where it is READ, never silently dressed. Emission
             # itself stays frozen until the round-1 verdict (filtering is a
             # pre-registered comparison arm, not a UX fix).
+            # BOTH tails are suspect (Vincent 2026-08-07): a ratio of 15.8 is
+            # a target too far to be credible, exactly as a ratio of 0.1 is a
+            # target too close to pay for the risk. Flagging is display; the
+            # 2.0 minimum is the standing rule, named once in the footer.
             risk = abs(entry - inv)
             rr = abs(target - entry) / risk if risk else None
             if rr is not None:
                 detail += f" · R:R {rr:.1f}"
-                if rr < 2:
+                if rr < 2 or rr > _RR_IMPLAUSIBLE:
                     detail += " ⚠"
             # The countdown only earns its width once it is short: "4d left"
             # on every line pushed the detail row past a phone column for no
@@ -508,14 +517,21 @@ def _agent_book(cards_path, spots: dict, now_ts: int) -> str:
         return ""
 
     # 2. The cumulative record is a footer, not a headline (all three
-    # vendors: "stats en bas", "record illisible").
+    # vendors: "stats en bas", "record illisible"). The ⚠ threshold is
+    # named there too — a reviewer read the flag as inconsistent because
+    # nothing said what it meant (Gemini, 2026-08-07).
+    foot = []
+    if any("⚠" in ln for ln in out):
+        foot.append(f"⚠ R:R outside 2–{_RR_IMPLAUSIBLE:.0f}")
     resolved = [s for s in states.values()
                 if s.get("r") is not None and s["status"] != "no_fill"]
     if len(resolved) >= 3:
         rs = [s["r"] for s in resolved]
         wins = sum(1 for r in rs if r > 0)
-        out.append(f"<i>Record: {wins}W/{len(rs) - wins}L, "
-                   f"avg {sum(rs) / len(rs):+.2f}R</i>")
+        foot.append(f"Record: {wins}W/{len(rs) - wins}L, "
+                    f"avg {sum(rs) / len(rs):+.2f}R")
+    if foot:
+        out.append("<i>" + " · ".join(foot) + "</i>")
     return "\n".join(out).rstrip()
 
 
