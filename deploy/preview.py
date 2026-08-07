@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Have the panel judge the code that is shipped NOW, not this morning's.
+
+The loop had a hole nobody could see until the register made it visible:
+the artefact of record is the FIRST one of the day (a resend is a delivery,
+not a new edition — 2026-08-07), and the panel only reviews the day's
+record. So every fix shipped after 06:30 waited until the next scheduled
+run to be judged, and in the meantime the reviewers kept scoring the
+morning's version and reporting the same findings. Three rounds of that
+looks exactly like a product that does not improve.
+
+This regenerates today's artefacts from the CURRENT code into a scratch
+directory — check-in, agent book, and the charts of each — and runs the
+panel against that directory. Nothing touches the record: no Telegram, no
+cards, no delta chain in briefs/, and the findings are journalled under a
+`{date}-preview` round so a preview never inflates a real round's count.
+
+Usage (VPS): PYTHONPATH=src ./.venv/bin/python deploy/preview.py
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import shutil
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "src"))
+BRIEFS = REPO / "briefs"
+SCRATCH = BRIEFS / ".preview"
+
+
+def _load(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def build(date: str, assets: list, now_ts: int) -> list:
+    """Regenerate the artefacts into SCRATCH. Returns what was written."""
+    db = _load("daily_brief", REPO / "scripts" / "daily_brief.py")
+    from openinterests.renderers.plan_chart import (plan_chart_html,
+                                                    screenshot_html)
+    from openinterests import levels_tracker
+    if SCRATCH.exists():
+        shutil.rmtree(SCRATCH)
+    SCRATCH.mkdir(parents=True)
+    written, spots = [], {}
+    cards_path = REPO / "data" / "cards.jsonl"
+
+    for asset in assets:
+        cached = BRIEFS / f"{date}-{asset}.state.json"
+        if not cached.exists():
+            print(f"(no state cached for {asset} on {date} — skipped)")
+            continue
+        state = json.loads(cached.read_text(encoding="utf-8"))
+        spot = (state.get("structure") or {}).get("spot_usd")
+        if spot:
+            spots[asset] = float(spot)
+        # The check-in reads the STANDING plan from the real briefs dir and
+        # writes its copy to the scratch one.
+        note = db._swing_checkin(BRIEFS, date, state, now_ts, asset=asset)
+        if note:
+            p = SCRATCH / f"{date}-{asset}-checkin.md"
+            p.write_text(db._as_read(note), encoding="utf-8")
+            written.append(p)
+        standing = levels_tracker.latest_prior_read(BRIEFS, date, asset=asset,
+                                                    include_today=True)
+        if standing is None:
+            continue
+        try:
+            read = db.read_from_dict(standing)   # it returns the dict, not a path
+        except Exception as e:  # noqa: BLE001 — a chart never blocks a review
+            print(f"({asset}: standing read unusable — {type(e).__name__})")
+            continue
+        held = db._filled_cards(cards_path, asset, "swing")
+        for variant, out in (("brief", SCRATCH / f"{date}-{asset}.png"),
+                             ("agent", SCRATCH / f"{date}-{asset}.agent.png")):
+            html = plan_chart_html(state, read,
+                                   filled=held if variant == "agent" else None,
+                                   variant=variant)
+            if html and screenshot_html(html, out):
+                written.append(out)
+        # The check-in's own chart is the brief-variant image under the
+        # check-in's name — the panel pairs a chart with its artefact by
+        # filename, so it has to carry that name here too.
+        src = SCRATCH / f"{date}-{asset}.png"
+        if src.exists():
+            dst = SCRATCH / f"{date}-{asset}-checkin.png"
+            shutil.copyfile(src, dst)
+            written.append(dst)
+
+    book = db._agent_book(cards_path, spots, now_ts) if spots else ""
+    if book:
+        p = SCRATCH / f"{date}-agent.md"
+        p.write_text(db._as_read("<b>Trading agent</b>\n\n" + book),
+                     encoding="utf-8")
+        written.append(p)
+    return written
+
+
+def main(argv=None) -> int:
+    import argparse
+    import time
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--assets", default="BTC,ETH")
+    ap.add_argument("--products", default="checkin,agent")
+    ap.add_argument("--date", default=None)
+    ap.add_argument("--build-only", action="store_true")
+    args = ap.parse_args(argv)
+    now_ts = int(time.time())
+    date = args.date or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    assets = [a.strip().upper() for a in args.assets.split(",") if a.strip()]
+
+    written = build(date, assets, now_ts)
+    print(f"preview: {len(written)} artefact(s) rebuilt from HEAD")
+    for p in written:
+        print(f"  {p.name}")
+    if not written or args.build_only:
+        return 0
+
+    panel = _load("panel", REPO / "analysis" / "panel.py")
+    rc = panel.main(["--products", args.products, "--assets", ",".join(assets),
+                     "--date", date], briefs_dir=SCRATCH)
+    # Journal the findings under a PREVIEW round: a preview must never
+    # inflate a real round's seen-count, and the register's exactly-once
+    # rule keys on the round id.
+    findings = _load("findings", REPO / "analysis" / "findings.py")
+    n = findings.ingest(sorted(SCRATCH.glob(f"{date}-panel-*.md")),
+                        today=f"{date}-preview")
+    print(f"preview: {n} finding(s) journalled for {date}-preview")
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())

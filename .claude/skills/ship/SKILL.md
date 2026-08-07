@@ -53,6 +53,13 @@ progress.
   has absorbed.
 - The open rows ride back into the next review, so a repeat comes back
   labelled REGRESSION by the reviewers instead of re-filed by me as new.
+- **After shipping a reader-facing change, have it JUDGED before saying it
+  is better.** Touch `deploy/.preview` and push: preview.yml rebuilds
+  today's artefacts from HEAD into a scratch copy and panels those. The
+  record of the day is the MORNING's artefact — without this the reviewers
+  keep scoring the version from before the fix, which is what made three
+  rounds look like a product that does not improve. Then iterate on what
+  comes back, and only report once the scores moved.
 
 1. **Tests**: `uv run --with pytest python -m pytest tests -q` — all green or stop.
 2. **CLAUDE.md**: if this change alters a product decision, a convention, or

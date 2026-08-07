@@ -1,0 +1,63 @@
+"""A preview must never touch the record.
+
+The loop's hole: the artefact of record is the day's FIRST one, and the
+panel reviews only that — so a fix shipped after 06:30 waited for the next
+scheduled run to be judged while the reviewers kept scoring the morning's
+version. This path rebuilds from HEAD into a scratch copy. Every test here
+guards the isolation, because a preview that leaks into the record would
+corrupt the very measurement it exists to provide.
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+spec = importlib.util.spec_from_file_location("preview", REPO / "deploy" / "preview.py")
+preview = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(preview)
+
+
+def test_the_scratch_dir_is_not_the_briefs_dir():
+    assert preview.SCRATCH != preview.BRIEFS
+    assert preview.SCRATCH.name.startswith(".")   # hidden: never globbed as
+    assert preview.SCRATCH.parent == preview.BRIEFS  # a product artefact
+
+
+def test_a_preview_round_is_tagged_and_cannot_inflate_a_real_one():
+    """The register's exactly-once rule keys on the round id: a preview
+    carrying the plain date would consume the day's real round."""
+    src = (REPO / "deploy" / "preview.py").read_text(encoding="utf-8")
+    assert 'today=f"{date}-preview"' in src
+    findings_spec = importlib.util.spec_from_file_location(
+        "findings", REPO / "analysis" / "findings.py")
+    findings = importlib.util.module_from_spec(findings_spec)
+    findings_spec.loader.exec_module(findings)
+    reg = ("# R\n\n## Open — brief\n\n| ID | F | Raised | Test |\n|---|---|---|---|\n"
+           "| B-01 | x | 08-07 (1×) | t |\n")
+    entries = [{"id": "B-01", "verdict": "persiste", "text": "x",
+                "product": "brief", "round": "2026-08-07-preview"}]
+    once = findings.apply_journal(reg, entries)
+    # the preview round is absorbed under its OWN id, so the real round of
+    # the same day can still be applied afterwards
+    assert "2026-08-07-preview" in findings.applied_rounds(once)
+    assert "2026-08-07" not in [r for r in findings.applied_rounds(once)
+                                if r == "2026-08-07"]
+
+
+def test_the_preview_sends_nothing_and_emits_nothing():
+    """No Telegram, no cards, no metrics: a review is not a delivery."""
+    src = (REPO / "deploy" / "preview.py").read_text(encoding="utf-8")
+    for forbidden in ("telegram_send", "send_photo", "emit_cards",
+                      "append_metrics", "run_resolver"):
+        assert forbidden not in src, forbidden
+
+
+def test_build_writes_only_into_the_scratch_dir(tmp_path, monkeypatch):
+    monkeypatch.setattr(preview, "BRIEFS", tmp_path)
+    monkeypatch.setattr(preview, "SCRATCH", tmp_path / ".preview")
+    # no state cached -> nothing to rebuild, and nothing written anywhere
+    written = preview.build("2026-08-07", ["BTC"], 1786100000)
+    assert written == []
+    assert list(tmp_path.glob("*.md")) == []
