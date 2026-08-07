@@ -76,6 +76,68 @@ def test_caption_breathes_and_agrees_with_the_brief():
     assert max(len(l) for l in lines) <= 60      # phone-width blocks
 
 
+def _busy_state():
+    """A chart with something to collide: 90 bars of real range, plus the
+    weekly value area and an AVWAP near the plan levels. The flat fixture
+    series never put four structure labels in the same band, which is why
+    every collision reached the reader instead of a test."""
+    import math
+    state = json.loads((FIX / "2026-07-16-1228Z-state.json").read_text(encoding="utf-8"))
+    t0, px, rows = 1752350400, 64800.0, []
+    for i in range(90):
+        px += math.sin(i / 6.0) * 380 + math.cos(i / 2.3) * 120 - 8
+        o, c = px, px + math.sin(i) * 90
+        rows.append({"t": t0 + i * 14400, "o": o, "c": c,
+                     "h": max(o, c) + 130, "l": min(o, c) - 130, "v": 1.0})
+    state.setdefault("series", {})["candles_4h"] = rows
+    state["structure"]["spot_usd"] = rows[-1]["c"]
+    state["structure"]["vp_week"] = {"val": 63300.0, "vah": 64900.0,
+                                     "poc": 64100.0}
+    state["structure"]["avwap_low_usd"] = 64150.0
+    state["structure"]["avwap_high_usd"] = 65100.0
+    return state
+
+
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_no_two_chart_labels_overlap(tmp_path):
+    """The reader's standing complaint, finally under test: labels piled on
+    each other. Three independent placement systems each de-collided only
+    against their own kind, so "spot", "AVWAP", "weekly value area" and
+    "no-trade zone" landed on the same pixels — and every existing test
+    passed, because they all assert TEXT. This one measures the PIXELS."""
+    pytest.importorskip("playwright")
+    from playwright.sync_api import sync_playwright
+    html = plan_chart_html(_busy_state(), _fixture_read())
+    assert html is not None
+    exe = _find_chromium()
+    with sync_playwright() as p:
+        kwargs = {"args": ["--no-sandbox", "--disable-gpu"]}
+        if exe:
+            kwargs["executable_path"] = exe
+        browser = p.chromium.launch(**kwargs)
+        page = browser.new_page(viewport={"width": 1080, "height": 720})
+        page.set_content(html, wait_until="load")
+        page.wait_for_timeout(500)
+        boxes = page.evaluate(
+            "Array.from(document.querySelectorAll('.lbl')).map(e => {"
+            "  const r = e.getBoundingClientRect();"
+            "  return {t: e.textContent, x: r.x, y: r.y,"
+            "          w: r.width, h: r.height}; })")
+        frame = page.evaluate(
+            "(() => { const r = document.getElementById('lwc')"
+            ".getBoundingClientRect();"
+            "  return {x: r.x, y: r.y, w: r.width, h: r.height}; })()")
+        browser.close()
+    assert len(boxes) >= 4, boxes          # the labels must exist at all
+    for i, a in enumerate(boxes):
+        assert a["y"] >= frame["y"] - 1 and \
+            a["y"] + a["h"] <= frame["y"] + frame["h"] + 1, a
+        for b in boxes[i + 1:]:
+            overlap = (a["x"] < b["x"] + b["w"] and b["x"] < a["x"] + a["w"]
+                       and a["y"] < b["y"] + b["h"] and b["y"] < a["y"] + a["h"])
+            assert not overlap, (a["t"], b["t"])
+
+
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
 def test_screenshot_produces_a_png(tmp_path):
     pytest.importorskip("playwright")

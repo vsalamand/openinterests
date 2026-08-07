@@ -182,13 +182,19 @@ def test_checkin_day_with_valid_swing_bias_sends_one_liner_no_llm(tmp_path):
     assert len(sends) == 1
     txt = sends[0][2]
     assert "Swing Check ·" in txt
-    assert "Status: Bias intact" in txt
+    assert "<b>Status:</b> Bias intact" in txt
     assert "Spot 64,500 (inside the triggers)" in txt
     # The ACTION opens the message and agrees with the triggers it quotes
     # (panel 2026-08-07: the posture was last, so the five-second read
     # missed it). One statement of the no-trade zone, not two.
     body = txt.split("\n")
-    assert body[2] == "Nothing to do today — flat between 63,700 and 65,450."
+    assert body[2] == ("<b>Nothing to do today — flat between 63,700 and "
+                       "65,450.</b>")
+    # The action is the ONLY bold sentence in the body: emphasis that is
+    # everywhere is emphasis nowhere (Vincent 2026-08-07, "rien ne ressort").
+    import re as _re
+    bolds = _re.findall(r"<b>(.*?)</b>", txt)
+    assert sum(1 for b in bolds if b.endswith(".")) == 1, bolds
     assert "Still valid: no daily candle close beyond" not in txt
     # Stale relative-time clause stripped from the quoted bias.
     assert "Bias: sellers hold the edge below 65,450" in txt
@@ -232,7 +238,7 @@ def test_checkin_intraday_breach_switches_to_watching_wording(tmp_path):
     assert db.run(**kwargs) == 0
     assert client.messages.calls == []
     txt = sends[0][2]
-    assert "Status: Bias under pressure" in txt
+    assert "<b>Status:</b> Bias under pressure" in txt
     assert "Spot 65,830 (+0.6% above 65,450, intraday)" in txt
     assert "Bias still technically valid (no daily close yet)," in txt
     assert ("but price is already above the key level — sellers no longer "

@@ -189,7 +189,7 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
         gap = 100 * abs(spot - level) / level
         action = (f"Watch tonight's close — spot is already {side} "
                   f"{level:,.0f}.")
-        status = ["Status: Bias under pressure",
+        status = ["<b>Status:</b> Bias under pressure",
                   f"Spot {spot:,.0f} (+{gap:.1f}% {side} {level:,.0f}, intraday)"]
         reading = ["Bias still technically valid (no daily close yet),",
                    f"but price is already {side} the key level — {who} no "
@@ -197,7 +197,7 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
     else:
         action = ("Nothing to do today — flat"
                   + (f" between {zone}." if zone else "."))
-        status = ["Status: Bias intact"]
+        status = ["<b>Status:</b> Bias intact"]
         if have_spot:
             status.append(f"Spot {spot:,.0f} (inside the triggers)")
         reading = [f"Bias: {bias}"]
@@ -210,7 +210,7 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
     # HTML-escaped comparators: the message ships with parse_mode=HTML and a
     # raw "<" made Telegram 400 on EVERY check-in (silently retried as plain
     # text — two API calls a day per asset, audit 2026-08-03).
-    triggers = ["Triggers"]
+    triggers = ["<b>Triggers</b>"]
     if up is not None:
         note = "" if breach and breach[0] == "above" else _away(up)
         triggers.append(f"↑ Daily close &gt; {up:,.0f}{note} → {up_means}")
@@ -236,8 +236,13 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
     # brief and asked the reader to do the analysis — the one thing a
     # continuity message must never do. They stay in the full brief, where
     # the read explains them.
-    parts = [f"Swing Check · {asset} · {dt.strftime('%b %d %H:%M')} UTC", "",
-             action, "",
+    # Typography, not just order (Vincent 2026-08-07: "tout le texte est dans
+    # le même style, rien ne ressort"). Three weights, one job each: the
+    # title names the product, the ACTION is the only bold sentence in the
+    # body, section labels are bold one-word anchors for the eye. Everything
+    # else stays plain — emphasis that is everywhere is emphasis nowhere.
+    parts = [f"<b>Swing Check · {asset} · {dt.strftime('%b %d %H:%M')} UTC</b>",
+             "", f"<b>{action}</b>", "",
              *status, "", *reading, "", *triggers, "",
              *today,
              f"Next full brief: {_next_swing_day_name(dt.weekday())}."]
@@ -742,7 +747,8 @@ def _filled_cards(cards_path, asset: str, timeframe: str) -> list:
 
 def _send_plan_chart(state, read, token, chat_id, send_photo, out_path,
                      filled: "list | None" = None,
-                     variant: str = "brief") -> None:
+                     variant: str = "brief",
+                     caption: "str | None" = None) -> None:
     """Render the plan as a TradingView-style PNG and send it (reader ask
     2026-08-02: 'un chart pour afficher le trade').
 
@@ -768,8 +774,12 @@ def _send_plan_chart(state, read, token, chat_id, send_photo, out_path,
         if not screenshot_html(html, png):
             print("plan chart skipped (no headless browser on this host)")
             return
-        caption = (plan_caption(read) if variant == "brief"
-                   else "Open cards on the plan of record.")
+        # "Open cards on the plan of record" said nothing to anyone
+        # (Vincent 2026-08-07). The agent caption now states what the
+        # image shows, from the book itself; the brief keeps its plan.
+        if caption is None:
+            caption = (plan_caption(read) if variant == "brief"
+                       else "Open cards.")
         send_photo(token, chat_id, png, caption=caption)
         print(f"plan chart sent ({variant})")
     except Exception as e:  # noqa: BLE001
@@ -1136,13 +1146,21 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
             # A chart whenever the book has ANY live card, not only a fill
             # (Vincent 2026-08-06): a waiting card is a decision pending, and
             # seeing where it sits on the tape is the point of the chart.
-            live = _filled_cards(cards_path, asset, card_tf)
-            if not live:
-                live = _live_entries(cards_path, asset, card_tf)
+            held = _filled_cards(cards_path, asset, card_tf)
+            live = held or _live_entries(cards_path, asset, card_tf)
             if live and read_for_chart is not None:
+                # Say what the image shows, in the book's own terms.
+                n_wait = len(_live_entries(cards_path, asset, card_tf))
+                bits = []
+                if held:
+                    bits.append(f"{len(held)} in position")
+                if n_wait > 0:
+                    bits.append(f"{n_wait} waiting")
                 _send_plan_chart(state, read_for_chart, agent_token, agent_chat,
-                                 send_photo, out_path, filled=live,
-                                 variant="agent")
+                                 send_photo, out_path, filled=held,
+                                 variant="agent",
+                                 caption=f"{asset} · " + (", ".join(bits)
+                                                          or "open cards"))
             # One notification for the whole book, not one per asset
             # (reader 2026-08-06 on notification count): the caller sends
             # the book once, after every asset has run.
