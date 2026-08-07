@@ -28,7 +28,14 @@ _JUDGE_SYSTEM = (
     "sentence, evidence adjacent, plain connective tissue, ends on consequence). Reward "
     "simple, scannable, well-spaced prose — one idea per sentence, a new line per new idea; "
     "penalize run-on multi-clause sentences and number-stuffing (more than one number per "
-    "clause).\n"
+    "clause). "
+    "THE ONE-READING TEST (2026-08-06, the reader's own bar): an intelligent "
+    "non-professional must understand each sentence on a SINGLE pass. A sentence that "
+    "needs a second reading costs a point even when every number in it is correct — "
+    "'position-weighted longs sit at 1.5 against 1.21 by account' is accurate and "
+    "unreadable; 'few accounts are long, but they are large' is the same fact. The "
+    "trade vocabulary the plan rests on (trigger, invalidation, R:R, candle close, "
+    "value area, wall) is exempt: it is the reader's own language.\n"
     "Return only the structured verdict with a short notes string."
 )
 

@@ -41,10 +41,9 @@ accept that this one WILL come back, which is information too.
 
 | ID | Finding | Raised | Test that closes it |
 |---|---|---|---|
-| B-04 | Three `-1.00R` in a row shown with no sentence of context — the number lands as a wound, not as evidence | 08-07 | judgement (prompt rule; the panel scores it) |
-| B-06 | Copywriting: "Position-weighted longs 1.5 against 1.21 by account" needs two readings | 08-07 | judgement (panel copywriting score) |
-| B-10 | "Structure breakdown" reading describes the present state instead of the break it names | 08-07 | judgement |
-| B-11 | "Spot buying carries the tape" while 4h CVD is in distribution and taker is 0.85 sell | 08-07 | judgement — every keyword form of the lint fired on CORRECT prose (a sentence reading both sides names two directions on purpose); a lint that blocks good briefs is worse than the bug. Prompt rule + judge + panel |
+
+*(empty — every finding raised through 2026-08-07 has a verdict. New ones
+arrive here automatically, from the reviewers' own REGISTRE blocks.)*
 
 ## Open — trading agent
 
@@ -105,6 +104,11 @@ round 2 in `docs/BACKLOG.md`.
 | V-04 | The no-trade band is too low-contrast against the dark theme | #134 | `test_no_two_chart_labels_overlap` guards the layout; contrast raised to a band the eye reads (alpha 0.14→0.20, 2px dashed border) — measured by the vision review, not by a unit test |
 | V-06 | Footer text too small on a phone while it carries the candle rule | #134 | `test_the_footer_is_not_the_smallest_text_on_the_chart` |
 | V-07 | **The chart carries up to ten lines.** Every collision fix so far has been engineering around an overloaded picture. Vincent's ruling 2026-08-07: *"le nb de ligne importe peu, ce qui compte c'est l'UX lecteur et répondre à l'objectif"* — so the test is not a cap, it is subordination: the plan must be visually dominant and the structure must read as context | #134 | `test_structure_is_visually_subordinate_to_the_plan` — Vincent's ruling: not a cap, subordination |
+
+| B-04 | Three `-1.00R` in a row shown with no sentence of context — the number lands as a wound, not as evidence | #135 | prompt rule (LOSSES ARE EVIDENCE) + `test_the_prose_rules_the_panel_keeps_raising_are_in_the_instructions`; the panel scores whether it landed |
+| B-06 | Copywriting: "Position-weighted longs 1.5 against 1.21 by account" needs two readings | #135 | judge bar (ONE-READING TEST) + the same pin test |
+| B-10 | "Structure breakdown" reading describes the present state instead of the break it names | #135 | prompt rule (READING A LEVEL YOU NAME AS BROKEN) + the same pin test |
+| B-11 | "Spot buying carries the tape" while 4h CVD is in distribution and taker is 0.85 sell | #135 | prompt rule (a flow claim NAMES its metric and window) + the same pin test — the lint form fired on correct prose and was deleted |
 
 ## Refused
 

@@ -432,7 +432,21 @@ fakes, zero network.
   had no verification at all — hence the first render test
   (`test_no_two_chart_labels_overlap`, headless Chromium, label boxes).
   The register's last section lists what is still uncovered; the biggest
-  is END-TO-END ON REAL DATA (every test drives fakes).
+  is END-TO-END ON REAL DATA (every test drives fakes). **Cleared
+  2026-08-07** (Vincent: "améliore les produits jusqu'à ce qu'il n'y ait
+  plus de constats ouverts"): all 18 open findings closed — 7 brief bugs
+  fixed AT THE SOURCE (lint on an IV claim about a later catalyst;
+  macro.next_event owned by the renderer; liq zones beyond ±15% dropped;
+  a crossed book row purged; a session VA under 6h or one bucket wide
+  suppressed; confluence named on the ladder; every distance stating its
+  reference), 2 agent-book relations (⚠ conflict / ↳ add-on), 5 chart
+  fixes (spot carries its price, structure subordinated to the plan in
+  one neutral grey, band contrast, footer size), 4 prose rules moved to
+  the prompt + judge. Every row names the test that keeps it closed; the
+  four prose ones say `judgement` and will come back — that is
+  information too. The panel now covers EVERY product (swing brief, day
+  trade, swing check, trading agent) and every chart, and the register
+  ingests itself from the reviewers' REGISTRE blocks.
 - **Guardrails (post-audit 2026-08-03, standing rules)**: (1) NEVER edit a
   production workflow for a probe — write the command into deploy/.probe
   and push (probe.yml runs it on the VPS, logs in the job; CTO review

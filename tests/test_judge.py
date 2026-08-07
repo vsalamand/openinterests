@@ -41,3 +41,21 @@ def test_judge_read_returns_parsed_verdict():
     out = judge_read(GOLDEN, STATE, GOLDEN, client=client)
     assert isinstance(out, JudgeVerdict)
     assert out.accuracy == 5 and out.recipe == 4 and out.voice == 4
+
+
+def test_the_prose_rules_the_panel_keeps_raising_are_in_the_instructions():
+    """B-04, B-06, B-10, B-11 have no mechanical test — a lint that judges
+    prose fired on correct briefs. They live where they CAN be enforced:
+    the generation rules and the judge's own bar. This test pins them so a
+    prompt rewrite cannot quietly drop them (they were raised 1–4 times
+    each before anyone wrote them down)."""
+    from openinterests import judge as j
+    from openinterests import prompt as pr
+    system = j.SYSTEM if hasattr(j, "SYSTEM") else j.__dict__.get("JUDGE_SYSTEM")
+    blob = "\n".join(v for v in vars(j).values() if isinstance(v, str))
+    assert "ONE-READING TEST" in blob                      # B-06
+    prompts = "\n".join(v for v in vars(pr).values() if isinstance(v, str))
+    assert "must NAME the metric and the window" in prompts   # B-11
+    assert "LOSSES ARE EVIDENCE" in prompts                   # B-04
+    assert "READING A LEVEL YOU NAME AS BROKEN" in prompts    # B-10
+    assert system is None or isinstance(system, str)
