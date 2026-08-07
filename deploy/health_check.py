@@ -44,6 +44,7 @@ MARKER_WORKFLOWS = ["intraday.yml", "run-now.yml", "report.yml", "panel.yml",
                     "envsync.yml", "backup.yml", "probe.yml"]
 #: journals written at runtime — each must ride DATA_KEEP and be gitignored.
 JOURNALS = ["data/metrics.jsonl", "data/cards.jsonl", "data/shadow_cards.jsonl",
+            "data/findings.jsonl",
             "data/market_history.jsonl", "data/levels_outcomes.jsonl",
             "data/ratings.jsonl"]
 RUNNERS = ["deploy/run-daily.sh", "deploy/run-eventcheck.sh",
@@ -83,6 +84,23 @@ def static_checks() -> None:
     check(reg.exists(), "the panel-findings register exists")
     check("open_findings(" in panel,
           "panel feeds the open findings back to the reviewers")
+    check("REGISTRE" in panel,
+          "every review must end with the machine-readable REGISTRE block")
+    for sh in ("deploy/run-daily.sh", "deploy/run-intraday.sh"):
+        text = (REPO / sh).read_text(encoding="utf-8")
+        check("findings.py --ingest" in text,
+              f"{sh} journals the round's findings after the panel")
+    # Every product the reader receives is reviewed. "No panel on X" has
+    # been a cost decision repeated as a quality one twice now.
+    daily = (REPO / "deploy" / "run-daily.sh").read_text(encoding="utf-8")
+    intra = (REPO / "deploy" / "run-intraday.sh").read_text(encoding="utf-8")
+    for product in ("swing", "agent", "checkin"):
+        check(f"{product}" in daily.split("panel.py")[1][:120],
+              f"run-daily panels the {product} product")
+    check("--products tactical" in intra,
+          "run-intraday panels the day trade product")
+    check('f"{date}-*.agent.png"' in panel,
+          "the agent product's charts reach the vision review")
     for product in ("agent", "checkin"):
         check(f'"{product}"' in panel, f"panel knows the {product} product")
     for wf, runner in RUNNER_OF.items():

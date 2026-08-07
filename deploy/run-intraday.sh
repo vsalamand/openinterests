@@ -23,7 +23,7 @@ if [ -z "${OI_RUNNER_REEXEC:-}" ]; then
     echo "another intraday run is active — skipping"
     exit 0
   fi
-  DATA_KEEP="data/metrics.jsonl data/ratings.jsonl data/levels_outcomes.jsonl data/cards.jsonl data/market_history.jsonl data/shadow_cards.jsonl"
+  DATA_KEEP="data/metrics.jsonl data/ratings.jsonl data/levels_outcomes.jsonl data/cards.jsonl data/market_history.jsonl data/shadow_cards.jsonl data/findings.jsonl"
   for f in $DATA_KEEP; do [ -f "$f" ] && cp -f "$f" "$f.keep"; done
   git fetch --quiet origin main && git reset --hard --quiet origin/main || echo "code update skipped"
   for f in $DATA_KEEP; do [ -f "$f.keep" ] && mv -f "$f.keep" "$f"; done
@@ -72,4 +72,10 @@ OI_PROFILE=intraday OI_ASSETS=BTC PYTHONPATH=src ./.venv/bin/python scripts/dail
 if ls briefs/"$(date -u +%F)"-*-tactical.md 2>/dev/null | grep -v -- '-panel-' | grep -q .; then
   echo "--- auto-panel tactical $(date -u +%H:%MZ) ---" >> data/cron.log
   PYTHONPATH=src ./.venv/bin/python analysis/panel.py --products tactical --assets BTC >> data/cron.log 2>&1 || true
+  # Merge the round's findings into the register (2026-08-07). The panel
+  # is worth what the correction loop is worth: without this the register
+  # is a snapshot someone has to remember to write, and nobody does.
+  PYTHONPATH=src ./.venv/bin/python analysis/findings.py --ingest \
+    briefs/"$(date -u +%F)"-panel-*.md --date "$(date -u +%F)" \
+    >> data/cron.log 2>&1 || true
 fi

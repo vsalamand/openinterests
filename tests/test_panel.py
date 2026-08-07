@@ -435,3 +435,35 @@ def test_the_register_exists_and_every_open_row_names_its_test():
             rows += 1
             assert len(cells) == 4 and cells[3], line
     assert rows >= 8, rows
+
+
+def test_every_reviewer_is_asked_for_the_machine_readable_block():
+    """The register updates itself only if the block is always requested —
+    on every lens, including the vision pass."""
+    seen = []
+    panel.run_panel("BODY", {}, reviewers_fn=lambda e: [
+        ("claude", lambda p, b: seen.append(p) or "ok"),
+        ("grok", lambda p, b: seen.append(p) or "ok")], findings="")
+    assert seen and all("REGISTRE:" in p for p in seen)
+    src = (REPO / "analysis" / "panel.py").read_text(encoding="utf-8")
+    assert "CHART_PROMPT + REGISTRE" in src   # the vision call too
+
+
+def test_the_agent_charts_reach_the_vision_review(tmp_path, capsys):
+    """The agent book is ONE message carrying one chart PER ASSET, named
+    "{date}-{ASSET}.agent.png". `path.with_suffix('.png')` looked for
+    "{date}-agent.png" — which never existed, so the trading agent's charts
+    went unreviewed from the day they shipped."""
+    (tmp_path / f"{FIXTURE_DAY}-agent.md").write_text("book", encoding="utf-8")
+    (tmp_path / f"{FIXTURE_DAY}-BTC.agent.png").write_bytes(b"\x89PNG")
+    (tmp_path / f"{FIXTURE_DAY}-ETH.agent.png").write_bytes(b"\x89PNG")
+    calls = []
+    panel.main(["--products", "agent", "--assets", "BTC,ETH"],
+               env={"ANTHROPIC_API_KEY": "x"}, briefs_dir=tmp_path,
+               reviewers_fn=lambda e: [("claude", lambda p, b: "ok")],
+               chart_review_fn=lambda png: calls.append(png.name) or "3/5",
+               today=FIXTURE_DAY)
+    out = capsys.readouterr().out
+    assert sorted(calls) == [f"{FIXTURE_DAY}-BTC.agent.png",
+                             f"{FIXTURE_DAY}-ETH.agent.png"], calls
+    assert "## chart · BTC" in out and "## chart · ETH" in out

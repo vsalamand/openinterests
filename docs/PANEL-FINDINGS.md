@@ -21,6 +21,15 @@ A finding that reappears while its row says `fixed` is a **regression**,
 not a new finding. The open list is fed back into the panel prompt so the
 reviewers can say so themselves.
 
+**The register maintains itself.** Every reviewer ends with a machine-
+readable `REGISTRE:` block citing the IDs it saw again and declaring what
+is genuinely new; `analysis/findings.py` merges the day's panel files into
+this file right after the panel runs. Nobody has to remember — which is
+the only reason it will still be true in a month.
+
+The `Raised` column is written by the machine: `first → last (n×)`. A
+finding on its sixth round is not an opinion, it is a number.
+
 **No row without a "test that closes it."** That column is the point of
 the register: a fix with no test is a fix with a re-offence date. When no
 test can exist (taste, prose, a judgement call), write `judgement` — and
@@ -51,6 +60,11 @@ accept that this one WILL come back, which is information too.
 | A-01 | Conflicting orders unflagged: a waiting SHORT at 63,300 fills near the open LONG's stop at 64,000 | 08-07 | `_agent_book`: a waiting entry inside another card's entry→stop span carries `⚠ conflict`; unit test |
 | A-02 | Relations between orders unnamed: waiting ETH LONG 1,955 IS the open LONG's target | 08-07 | `_agent_book`: a waiting entry within tolerance of an open card's target renders `↳ add-on`; unit test |
 
+## Open — check-in
+
+| ID | Finding | Raised | Test that closes it |
+|---|---|---|---|
+
 ## Open — chart
 
 | ID | Finding | Raised | Test that closes it |
@@ -59,7 +73,7 @@ accept that this one WILL come back, which is information too.
 | V-03 | Colour hierarchy ambiguous: structure lines read like plan lines; four red lines at once | 08-06→07 | render test: structure and plan use disjoint colour sets; ≤ N lines of each kind |
 | V-04 | The no-trade band is too low-contrast against the dark theme | 08-05→07 | judgement (contrast ratio could be computed; not yet) |
 | V-06 | Footer text too small on a phone while it carries the candle rule | 08-07 | render test: footer font size ≥ the axis label size |
-| V-07 | **The chart carries up to ten lines.** Every collision fix so far has been engineering around an overloaded picture | 08-07 | blocked on a product decision (how many lines) — then a test caps the count |
+| V-07 | **The chart carries up to ten lines.** Every collision fix so far has been engineering around an overloaded picture. Vincent's ruling 2026-08-07: *"le nb de ligne importe peu, ce qui compte c'est l'UX lecteur et répondre à l'objectif"* — so the test is not a cap, it is subordination: the plan must be visually dominant and the structure must read as context | 08-07 | render test: structure elements are visually subordinate (thinner, dimmer, unlabelled pill-free) and the decision levels are the only ones the eye lands on |
 
 ## Deferred — plan geometry, until the round-1 verdict
 
