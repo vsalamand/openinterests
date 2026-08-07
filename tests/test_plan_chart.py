@@ -502,3 +502,62 @@ def test_a_branch_under_the_minimum_is_flagged_on_the_picture_too():
     assert weak == {"LONG": True, "SHORT": False}, d["positions"]
     cap = plan_caption(_fixture_read())
     assert "observation only" in cap        # and the caption agrees
+
+
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_an_entry_line_never_wears_the_stop_colour(tmp_path):
+    """Round-5 review: "ligne d'entrée SHORT rouge, identique au code
+    stop — en 2 secondes on peut lire 63,700 comme un stop". Green and
+    red belong to the BOXES; the entry is the reference they are measured
+    from, and the pill names the side. That is the tool's own convention."""
+    pytest.importorskip("playwright")
+    from playwright.sync_api import sync_playwright
+    html = plan_chart_html(_busy_state(), _fixture_read())
+    exe = _find_chromium()
+    with sync_playwright() as p:
+        kwargs = {"args": ["--no-sandbox", "--disable-gpu"]}
+        if exe:
+            kwargs["executable_path"] = exe
+        browser = p.chromium.launch(**kwargs)
+        page = browser.new_page(viewport={"width": 1080, "height": 720})
+        page.set_content(html, wait_until="load")
+        page.wait_for_timeout(500)
+        tops = page.evaluate(
+            "Array.from(document.querySelectorAll('#lwc > div'))"
+            "  .map(e => e.style.borderTop).filter(Boolean)")
+        browser.close()
+    entries = [b for b in tops if "3px solid" in b or "2px dashed" in b]
+    assert len(entries) == 2, tops
+    for b in entries:
+        assert "232, 230, 225" in b, b       # neutral, never a side colour
+
+
+def test_the_footer_describes_the_product_it_sits_on():
+    """"Trigger = daily candle close" is a CONDITIONAL ENTRY rule. On the
+    book — where the position is already open — it contradicts the picture
+    in the two seconds the reader has (round-5 review, both agent
+    charts)."""
+    state = _fixture_state_with_candles()
+    brief = plan_chart_html(state, _fixture_read())
+    book = plan_chart_html(state, _fixture_read(), variant="agent",
+                           filled=[{"direction": "long", "entry": 64200.0,
+                                    "target": 65000.0, "stop": 63800.0}])
+    assert "Trigger = daily candle close" in brief
+    assert "Trigger" not in book.split("<footer>")[1]
+    assert "dashed = order waiting" in book
+
+
+def test_a_filled_position_shows_what_it_is_doing():
+    """"Qu'est-ce que je porte" includes HOW IT IS GOING. There is no size
+    during calibration, but a filled card's unrealised R is exact and is
+    the book's own unit."""
+    state = _fixture_state_with_candles()
+    state["structure"]["spot_usd"] = 64600.0
+    d = _chart_data(plan_chart_html(
+        state, _fixture_read(), variant="agent",
+        filled=[{"direction": "long", "entry": 64200.0,
+                 "target": 65000.0, "stop": 63800.0},
+                {"direction": "short", "entry": 63000.0, "target": 62000.0,
+                 "stop": 63400.0, "waiting": True}]))
+    assert d["positions"][0]["pnl"] == "+1.0R"     # (64600-64200)/400
+    assert d["positions"][1]["pnl"] == ""          # nothing is carried yet
