@@ -1,10 +1,11 @@
-# Diagnostic: which artefacts did today produce, and did the check-in reach
-# the panel? (2026-08-07 — the panel dump showed swing/agent panels but no
-# check-in one.) Read-only.
+# Diagnostic 2: why no check-in panel today, and did the 06:30 cron fire?
+# Read-only.
 cd ~/openinterests
-echo "=== today's artefacts ==="
-ls -la briefs/$(date -u +%F)-* 2>/dev/null || echo "(none)"
-echo "=== auto-panel section of cron.log ==="
-grep -n "auto-panel\|check-in sent\|nothing produced\|no brief found" data/cron.log | tail -20
-echo "=== last 3 run summaries ==="
-grep -n "cost=\$" data/cron.log | tail -6
+echo "=== panel section of today's run (from the auto-panel marker) ==="
+awk '/--- auto-panel 09:36Z ---/{f=1} f' data/cron.log | grep -E "^# |^--- " | head -30
+echo "=== run-daily lines seen today (date stamps) ==="
+grep -n "2026-08-07" data/cron.log | head -20
+echo "=== runner panel invocation actually on disk ==="
+grep -n "panel.py" deploy/run-daily.sh
+echo "=== git HEAD ==="
+git log --oneline -1
