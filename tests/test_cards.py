@@ -531,8 +531,32 @@ def test_live_card_status_lines_ride_the_telegram_note(tmp_path):
     assert "<b>WAITING</b>" in note
     assert "▲ LONG 64,000 · swing" in note
     assert "+0.8% to entry" in note
-    assert "target 65,900 · stop 63,400" in note
-    assert "h left" in note or "d left" in note  # relative countdown
+    # `TP`/`SL` on the TRADING layer: BTC at six figures put the worded
+    # row over the phone column with ordinary values, and the words were
+    # the eight columns. The brief and its caption keep "target/stop".
+    assert "TP 65,900 · SL 63,400" in note
+    # ONE FORM ON EVERY SURFACE. This is the no-agent-bot fallback of the
+    # agent book, so it renders the same three facts the same way: the
+    # ratio as the gain the card is going for, the countdown as an expiry
+    # and not an age, the distance never rounded to zero (A-22/A-23/A-25).
+    import re as _re
+    assert _re.search(r"⏳\d+[hd]", note), note
+    assert "→ +3.2R" in note, note
+    # And the same phone column its twin is held to — surface 5b had no
+    # width test at all, which is how it drifted four forms behind.
+    six = _card(entry=104000.0, inv=103000.0, targets=(107000.0,))
+    journal.emit_event(six, "2026-08-02T13:00Z", jp)
+    wide = db._cards_note(jp, timeframe="swing", spot=103500.0, asset="BTC",
+                          include_live=True, now_ts=now)
+    import unicodedata as _u
+    for line in wide.splitlines():
+        if line.startswith("Cards:"):        # the record footer wraps
+            continue
+        import html as _h
+        cols = sum(2 if _u.east_asian_width(ch) in ("W", "F")
+                   or ch in "⌛⏳⚠❌✅" else 1
+                   for ch in _h.unescape(_re.sub(r"<[^>]+>", "", line)))
+        assert cols <= 44, (cols, line)
     # The renderer-facing variant (include_live=False) stays single-line.
     md_note = db._cards_note(jp, timeframe="swing")
     assert "Live cards:" not in md_note

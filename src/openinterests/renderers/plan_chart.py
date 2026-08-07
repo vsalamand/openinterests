@@ -259,7 +259,12 @@ def plan_chart_html(state: dict, read,
                               f"{_fmt_px(float(entry), scale)}"),
                 "target_txt": _fmt_px(float(tgt), scale),
                 "stop_txt": _fmt_px(float(stop), scale),
-                "rr": f"{rr:.1f}R" if rr else "",
+                # THE SAME FORM THE BOOK USES, because they travel in the
+                # same message: `2.2R` alone sat between the risk carried
+                # and the gain aimed at (A-22), and fixing it on the text
+                # while the picture kept the old form is the coherence
+                # defect SURFACES.md exists to catch.
+                "rr": f"\u2192 +{rr:.1f}R" if rr else "",
                 "pending": wait, "pnl": pnl,
             })
     else:
@@ -315,8 +320,14 @@ def plan_chart_html(state: dict, read,
     # brief keeps the rule that decides whether a wick counts; the book
     # says what a box means, which is the only thing left to explain.
     if variant == "agent":
-        rule = ("Green box = to the target, red = to the stop · dashed = "
-                "order waiting")
+        # A LEGEND FOR A SYMBOL THAT IS NOT ON THE PICTURE is the A-21
+        # defect in its purest form: the book held no waiting order and
+        # the footer still explained the dashes, so a reviewer went
+        # looking for one and filed the solid line as a contradiction.
+        # The dash clause appears only when a dash does.
+        rule = "Green box = to the target, red = to the stop"
+        if any(p.get("pending") for p in positions):
+            rule += " · dashed = order waiting"
     else:
         rule = (f"Trigger = {candle_rule}, a wick doesn't count"
                 " · green box = target, red = stop")
@@ -648,13 +659,14 @@ requestAnimationFrame(() => {{
     // s'empilent sur ~10 px" (round-5, ETH chart).
     const outer = (y, ref) => (y < ref ? Math.min(y - 19, ref - 35)
                                        : Math.max(y, ref + 16));
-    // THE RATIO RIDES THE TARGET, always, one place. It used to move \u2014
-    // inside the profit box when the box was tall, onto the entry pill
-    // when it was not \u2014 so the same number appeared in two different
-    // places on two charts of the same product, and a tight branch had it
-    // sitting on the entry line where it read as part of the entry. What
-    // a ratio prices is the distance to the target; it belongs to that
-    // number and nowhere else.
+    // THE RATIO RIDES THE TARGET, always. It used to ride the ENTRY when
+    // the box was tight and sit inside it when the box was tall, so the
+    // same number appeared in two different places on two charts of one
+    // product, and the tight branch had it on the entry line where it
+    // read as part of the entry. What a ratio prices is the distance to
+    // the target, so it belongs to that number \u2014 inside the profit box
+    // when the box has room, just beyond the target label when it does
+    // not, which is a choice of SIDE, never of anchor.
     const yTgt = outer(yT, yE);
     const tgtEl = tag(yTgt,
         (p.clipped ? (p.target > p.entry ? '\u2191 ' : '\u2193 ') : '')
@@ -671,11 +683,22 @@ requestAnimationFrame(() => {{
       const rEl = tag(yTgt, p.rr + (p.weak ? ' \u00b7 below 2R' : ''),
                       p.weak ? '#ff7b74' : '#7fe3b4',
                       p.weak ? 700 : 600, Math.max(11, fs - 3));
-      const ry = yTgt < yE ? yTgt - rEl.offsetHeight - 2
-                           : yTgt + tgtEl.offsetHeight + 2;
-      rEl._slot.y = Math.max(2, Math.min(
-        lwc.clientHeight - rEl.offsetHeight - 2, ry));
-      rEl.style.top = rEl._slot.y + 'px';
+      // INSIDE THE PROFIT BOX when the box has room, which is where the
+      // standard puts it and where it stays ATTACHED to what it prices.
+      // Placed unconditionally on the far side of the target it sat
+      // OUTSIDE the box, and on a wide plan the target is clipped to the
+      // bottom of the frame, so the ratio ended up alone against the time
+      // axis ("libellé 2.6R détaché de sa boîte, près du bord bas",
+      // round 10). Outside only when the box is too short to hold it —
+      // the tight branch, where it would otherwise land on the entry pill.
+      const rh = rEl.offsetHeight, th = tgtEl.offsetHeight;
+      // , not : a module-level  already exists
+      // and / close over it.
+      const roomForRatio = Math.abs(yTgt - yE) > th + rh + 24;
+      const ry = roomForRatio ? (yTgt < yE ? yTgt + th + 2 : yTgt - rh - 2)
+                      : (yTgt < yE ? yTgt - rh - 2 : yTgt + th + 2);
+      rEl._slot.y = ry;
+      rEl.style.top = ry + 'px';
     }}
     // A stop that IS another position's ENTRY is already named, by that
     // position's own pill, on the same row (V-09: "the long's stop IS the
@@ -719,28 +742,47 @@ requestAnimationFrame(() => {{
       inner.appendChild(r);
     }}
     ent.appendChild(inner);
-    // LEFT of its own cell, not centred: with one position the cell is
-    // the whole plan space, so a centred pill drifted against the price
-    // scale ("étiquette IN LONG collée à l'axe", both agent charts).
+    // LEFT-ALIGNED IN ITS CELL, and INSIDE the plan space. Centred, the
+    // lone pill drifted against the price scale ("étiquette IN LONG
+    // collée à l'axe"); pushed out to the left of the cell to fix that,
+    // it landed on the last candles instead and an opaque pill then HID
+    // the wicks it covered ("le label IN LONG empiète sur les dernières
+    // bougies", both agent charts, round 10). The plan space is empty by
+    // construction — that is what it is for — so the pill belongs at its
+    // left edge: clear of the candles, clear of the scale, and sitting on
+    // its own line where a pending line now starts too.
     ent.style.cssText = 'position:absolute;top:' + (yE - 10)
       + 'px;color:' + p.color + ';font-size:' + fs + 'px;font-weight:700;'
       + 'white-space:nowrap;pointer-events:none;z-index:6';
     lwc.appendChild(ent);
-    // OUTSIDE the box when the book holds one trade — there the cell is
-    // the whole plan space and the pill sat on the box border and against
-    // the price scale. Inside only when a neighbour could be hit.
+    // CLAMPED TO THE PLOT, and the plot edge wins. With two positions the
+    // second cell ends at the price scale, so a pill wider than its cell
+    // ran straight over it — the defect
+    // `test_no_label_runs_over_the_price_scale` was written for, on the
+    // one variant that test never drove. Applying the plan-space floor
+    // LAST let a pill wider than the plan space defeat the clamp, so the
+    // pill says less instead: over its own cell it falls back to the
+    // short form, the same escape the three-box case already uses.
+    // IT HAS TO FIT ITS OWN CELL, not merely the plot: measured against
+    // the plot edge, the leftmost pill of a two-card book kept its long
+    // form and spilled 31px into its neighbour's. But a cell that cannot
+    // hold `IN LONG 64,200 · -0.1R` is not a reason to delete the state
+    // and the P&L — those two facts ARE the book. So it SHRINKS first,
+    // down to the size the context labels use, and drops to the short
+    // form only if even that will not fit. Losing words is the last
+    // resort, not the first. The text NODE alone, because the P&L rides
+    // in a span that `textContent` would delete.
+    const avail = Math.min(cell - (n > 1 ? 6 : 0), w - 2 - x);
+    for (let fz = fs - 1; ent.offsetWidth > avail && fz >= 11; fz--)
+      ent.style.fontSize = fz + 'px';
+    if (ent.offsetWidth > avail)
+      ent.firstChild.firstChild.nodeValue = p.short_txt;
     const ew = ent.offsetWidth;
-    const ex = n === 1 ? Math.max(0, x - 10 - ew) : x;
+    // `x` is `planX + i * cell` with `i >= 0`, so a plan-space floor here
+    // could never fire: the plot edge is the only bound there is.
+    const ex = Math.min(w - ew - 2, x);
     ent.style.left = ex + 'px';
     placed.push({{y: yE - 10, x0: ex, x1: ex + ew, fixed: true}});
-    // A pending line starts at the plan space, but with ONE card the pill
-    // sits to the LEFT of it — so the label floated with no line under it
-    // and named nothing. The line reaches back to the pill: a label and
-    // the level it names are one object or they are not a label.
-    if (p.pending && ex + ew < lx) {{
-      line.style.left = (ex + ew + 4) + 'px';
-      line.style.width = (w - ex - ew - 4) + 'px';
-    }}
 
   }});
 

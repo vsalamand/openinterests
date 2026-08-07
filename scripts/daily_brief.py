@@ -189,10 +189,13 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
     if breach:
         side, level = breach
         who = "sellers" if side == "above" else "buyers"
+        # THE HOUR FIRST here too (K-21): "the Aug 08 close" read on the
+        # 07th lands as a future day. Both branches of this function speak
+        # about the same appointment and must say it the same way.
         close_day = (dt + timedelta(days=1)).strftime("%b %d")
-        action = (f"Watch the {close_day} 00:00 UTC close — spot is already "
-                  f"{side} {px(level)}, {who} no longer in control "
-                  "intraday.")
+        action = (f"Watch tonight's close (00:00 UTC, {close_day}) \u2014 spot "
+                  f"is already {side} {px(level)}, {who} no longer in "
+                  "control intraday.")
     else:
         # "Nothing to do today" is right on a quiet tape and wrong when a
         # trigger is one candle away — "trop catégorique quand le niveau
@@ -236,11 +239,26 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
             # because a trigger is within half a daily range; the honest
             # form states the one thing there is, then the posture until
             # then. Both findings are satisfied by saying both.
+            # THE PERCENTAGE NAMES ITS REFERENCE. "above 64,900 (0.8%
+            # above)" reads as 0.8% above 64,900 — the level, not the
+            # price — and both reviewers filed it on both assets in round
+            # 10 ("(0.8% above) sans référence explicite", "double « below »
+            # ambigu"). Two words fix it, and they answer the standing
+            # "spot is missing" finding at the same time: a distance FROM
+            # SPOT is the proximity, which is all the alert owes.
+            # THE HOUR FIRST, the date as its qualifier: dating the close
+            # was K-15's fix for a reader a day out, and it then read as a
+            # future day (K-17). The time is the actionable half.
             close_day = (dt + timedelta(days=1)).strftime("%b %d")
-            action = (f"One thing today: tonight's close ({close_day}, "
-                      f"00:00 UTC) — {side} {px(lvl)} "
-                      f"({100 * gap / spot:.1f}% {side}) the plan turns "
-                      f"{way}. Flat until then.")
+            # And it never rounds to zero. This branch fires BECAUSE the
+            # level is close, so "(0.0% below spot)" is the one number it
+            # cannot afford to lose — the same defect the book carries at
+            # its own scale (A-25).
+            dist = _pct_mag_html(100 * gap / spot)
+            action = (f"One thing today: tonight's close (00:00 UTC, "
+                      f"{close_day}) — {side} {px(lvl)} "
+                      f"({dist}% {side} spot) the plan "
+                      f"turns {way}. Flat until then.")
         else:
             action = ("Nothing to do today — flat"
                       + (f" between {zone}." if zone else "."))
@@ -294,9 +312,63 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
     return "\n".join(parts)
 
 
+def _pct_mag_html(v: float) -> str:
+    """An UNSIGNED distance that never rounds to zero, HTML-escaped.
+
+    The `_html` in the name is the contract: the bound it can return
+    carries a `<`, and every current caller writes into a Telegram body
+    sent with parse_mode=HTML. A `.md` or caption consumer would print the
+    entity literally — it needs its own unescaped formatter, not this one.
+
+    Every surface that prints one exists to say how close a level is, so
+    `0.0%` is the one value it must never produce (A-25, round 10 — filed on
+    the book and live in the check-in on the branch that fires *because* the
+    level is close). Tenths normally, hundredths when tenths would read as
+    zero, and a bound when even hundredths would.
+    """
+    v = abs(v)
+    if v < 0.005:
+        # ESCAPED. These strings go into hand-built HTML sent with
+        # parse_mode=HTML: a raw "<" makes Telegram 400, `send_message`
+        # falls back to stripping the markup, and the whole book ships with
+        # every header flattened. It is exactly the bug that made the
+        # check-in escape its comparators; `_as_read` unescapes it again for
+        # the review artefact, so the reviewers still read "<0.01%".
+        return "&lt;0.01"
+    return f"{v:.2f}" if v < 0.1 else f"{v:.1f}"
+
+
+def _pct_html(v: float) -> str:
+    """The same distance, signed. Below a hundredth the sign says nothing
+    worth a character, so it goes."""
+    mag = _pct_mag_html(v)
+    return (f"{mag}%" if mag.startswith("&lt;")
+            else f"{'+' if v >= 0 else '-'}{mag}%")
+
+
+def _card_rr(c: dict) -> "float | None":
+    """A card's GEOMETRIC ratio — the gain it is going for, per unit of the
+    risk its stop defines. One implementation, because three surfaces print
+    it and they have to agree (SURFACES.md)."""
+    entry = (c.get("entry_zone") or {}).get("min")
+    target = (c.get("targets") or [None])[0]
+    inv = c.get("invalidation")
+    if entry is None or target is None or inv is None:
+        return None
+    risk = abs(entry - inv)
+    return abs(target - entry) / risk if risk else None
+
+
 def _rel_time(expiry: str, now_ts: int) -> str:
-    """'10h left' / '4d left' — a human tracks a countdown, not an absolute
-    UTC timestamp (reader 2026-08-06)."""
+    """`⏳18h` / `⏳4d` — a human tracks a countdown, not an absolute UTC
+    timestamp (reader 2026-08-06).
+
+    Empty once the horizon is past: its twin on surface 5 suppresses the
+    countdown there, and the word this used to print (`expiring`) put the
+    row over the phone column on the one surface that had no width test.
+    A card past its horizon belongs to the resolver, and the next run
+    moves it to the TODAY block.
+    """
     try:
         exp = datetime.strptime(expiry[:19], "%Y-%m-%dT%H:%M:%S").replace(
             tzinfo=timezone.utc)
@@ -304,8 +376,13 @@ def _rel_time(expiry: str, now_ts: int) -> str:
         return ""
     hours = (exp.timestamp() - now_ts) / 3600
     if hours <= 0:
-        return "expiring"
-    return f"{hours / 24:.0f}d left" if hours >= 48 else f"{hours:.0f}h left"
+        return ""
+    # `\u23f3` because "21h" beside a position reads as its AGE as easily as
+    # its expiry, and " left" does not fit the 44-column row (A-23). Not
+    # `\u231b`, which `_EVENT_ICON` already uses for "expired". One form on
+    # every surface that shows a countdown.
+    return (f"\u23f3{hours / 24:.0f}d" if hours >= 48
+            else f"\u23f3{hours:.0f}h")
 
 
 def _live_card_lines(states: dict, spot: "float | None",
@@ -349,11 +426,17 @@ def _live_card_lines(states: dict, spot: "float | None",
             tf = {"swing": "swing", "intraday": "day"}.get(c.get("timeframe"), "?")
             head = f"{arrow} {side} {d(entry)} \u00b7 {tf}"
             if s["status"] != "filled" and spot:
-                head += f"   {(entry - spot) / spot * 100:+.1f}% to entry"
+                # SAME FORMS AS THE AGENT BOOK. This is the no-agent-bot
+                # fallback, so it renders the same facts on a different
+                # surface — and SURFACES.md pins each of them to one shape.
+                dd = (entry - spot) / spot * 100
+                head += f"   {_pct_html(dd)} to entry"
             left = _rel_time(c.get("horizon_expiry") or "", now_ts)
+            rr = _card_rr(c)
             out.append(head)
-            out.append(f"   target {d(target)} \u00b7 stop {d(inv)}"
-                       + (f" \u00b7 {left}" if left else ""))
+            out.append(f"   TP {d(target)} \u00b7 SL {d(inv)}"
+                       + (f" \u00b7 \u2192 +{rr:.1f}R" if rr is not None else "")
+                       + (f" {left}" if left else ""))
         out.append("")
     return out
 
@@ -417,11 +500,6 @@ def _ts_epoch(ts: str) -> "float | None":
         except (ValueError, TypeError):
             continue
     return None
-
-
-#: Above this, a ratio is not a good setup, it is a target nobody believes —
-#: the reader read 15.8 as a bug, and they were right to (2026-08-07).
-_RR_IMPLAUSIBLE = 8.0
 
 
 def _relation(card: dict, entry: float, held: list) -> str:
@@ -522,15 +600,6 @@ def _agent_book(cards_path, spots: dict, now_ts: int) -> str:
     live = [s for s in states.values() if s["status"] in ("open", "filled")]
     filled = [s for s in live if s["status"] == "filled"]
 
-    def _rr(c: dict) -> "float | None":
-        entry = (c.get("entry_zone") or {}).get("min")
-        target = (c.get("targets") or [None])[0]
-        inv = c.get("invalidation")
-        if entry is None or target is None or inv is None:
-            return None
-        risk = abs(entry - inv)
-        return abs(target - entry) / risk if risk else None
-
     def dist(s):
         c = s.get("card") or {}
         entry = (c.get("entry_zone") or {}).get("min")
@@ -569,7 +638,15 @@ def _agent_book(cards_path, spots: dict, now_ts: int) -> str:
                          else f"{v:+.1f}{u}")
                     head += f" ({z(pnl[0], '%')} · {z(pnl[1], 'R')})"
             elif sp:
-                head += f" · {(entry - sp) / sp * 100:+.1f}%"
+                # A distance that rounds to `+0.0%` hides the very thing
+                # the row exists for — how far the trigger is (round 10).
+                # Under a tenth of a percent, print the tenths that are
+                # actually there.
+                # The signed number is its own separator, and the middot
+                # cost the two columns the hundredths need: the worst row
+                # (a near order, a conflict marker and the `next` flag at
+                # once) is exactly at the phone budget.
+                head += f" {_pct_html((entry - sp) / sp * 100)}"
             rel = _relation(c, entry, filled)
             if rel:
                 head += f" {rel}"
@@ -579,8 +656,16 @@ def _agent_book(cards_path, spots: dict, now_ts: int) -> str:
             if title == "WAITING" and shown == 0:
                 head += " ← next"
             shown += 1
-            detail = (f"  target {_fmt_px(target, entry)} · "
-                      f"stop {_fmt_px(inv, entry)}")
+            # ONE space of indent, not two: every column is spoken for.
+            # `TP` / `SL`, not the words. BTC crossed into six figures and
+            # the row carries four facts: at ` target 107,000 · stop
+            # 103,000 · → +2.8R ⏳4d` it is 45 display columns against a
+            # 44-column phone, with ORDINARY values — the words are where
+            # the eight columns are. This is the TRADING layer, whose user
+            # is the agent and whose native vocabulary this is; the brief
+            # and its caption keep "target/stop", which is the reader's.
+            detail = (f" TP {_fmt_px(target, entry)} · "
+                      f"SL {_fmt_px(inv, entry)}")
             # R:R is the agent's own gate: a card below the 2.0 minimum is
             # flagged where it is READ, never silently dressed. Emission
             # itself stays frozen until the round-1 verdict (filtering is a
@@ -589,21 +674,34 @@ def _agent_book(cards_path, spots: dict, now_ts: int) -> str:
             # a target too far to be credible, exactly as a ratio of 0.1 is a
             # target too close to pay for the risk. Flagging is display; the
             # 2.0 minimum is the standing rule, named once in the footer.
-            rr = _rr(c)
+            rr = _card_rr(c)
             if rr is not None:
                 # `2.2R`, the same unit the EXPOSURE block uses — "R:R
                 # 2.2" cost four characters the phone column needed once
                 # the countdown became unconditional.
-                detail += f" · {rr:.1f}R"
+                # `2.2R` alone sat between two readings — the risk
+                # carried or the gain aimed at (round 10). An arrow and a
+                # sign settle it: this is what the card is going FOR.
+                detail += f" · → +{rr:.1f}R"
             # On EVERY row or on none: shown on some orders only, it read
             # as an inconsistency rather than as information (round-5
             # review, both voices). Compact enough to keep the row inside
             # a phone column — the reason it was conditional before.
             exp = _ts_epoch(c.get("horizon_expiry") or "")
             if exp is not None and exp > now_ts:
+                # "21h" beside a position could be its AGE as easily as
+                # its expiry (round 10). The hourglass says which, and it
+                # is the only form that says it inside a phone column:
+                # " left" costs five characters the row does not have, and
+                # a glyph everyone already reads needs no legend to earn
+                # its place.
+                # `⏳`, sand still falling — NOT `⌛`, which already means
+                # "expired" in the TODAY block (`_EVENT_ICON`). A glyph that
+                # means both "time left" and "time up" in one message is the
+                # ambiguity A-23 was filed about, moved rather than fixed.
                 left = (exp - now_ts) / 3600
-                detail += (f"  {left:.0f}h" if left < 48
-                           else f"  {left / 24:.0f}d")
+                detail += (f" ⏳{left:.0f}h" if left < 48
+                           else f" ⏳{left / 24:.0f}d")
             out.append(head)
             out.append(detail)
         out.append("")
@@ -631,20 +729,26 @@ def _agent_book(cards_path, spots: dict, now_ts: int) -> str:
     # not the five that fit on screen — a truncated risk figure is worse
     # than none.
     def _shown(group):
-        return [s for s in group if _rr(s.get("card") or {}) is not None]
+        return [s for s in group if _card_rr(s.get("card") or {}) is not None]
 
     rows = []
     for group, word in ((_shown(filled), "open"), (_shown(waiting), "waiting")):
         if not group:
             continue
-        gain = sum(_rr(s["card"]) for s in group)
+        gain = sum(_card_rr(s["card"]) for s in group)
         # ONE sign convention: risk is stated as risk, upside carries the
         # plus. "+3R if filled" next to "+7.5R more" read as two gains.
         # `risk N` / `target +N`: the label carries the meaning and the
         # sign carries nothing else. "+3R if filled" next to "+7.5R more"
         # read as two gains, and a phone column is 44 characters.
-        rows.append(f"{len(group)} {word} · risk {len(group)}R · "
-                    f"target +{gain:.1f}R")
+        # ENGAGED vs CONDITIONAL. "risk 7R" over a queue of orders that
+        # may never fill reads as risk already taken (round 10) — which
+        # is the one number a risk line must not overstate.
+        risk = (f"risk {len(group)}R" if word == "open"
+                else f"risk {len(group)}R if filled")
+        # `→ +N R` is the same "what it is going for" arrow the card rows
+        # carry, and it buys back the characters the condition costs.
+        rows.append(f"{len(group)} {word} · {risk} → +{gain:.1f}R")
     if rows:
         # The spot prices come FIRST: every distance in the book is
         # measured against them and they were nowhere on the message
@@ -676,6 +780,12 @@ def _agent_book(cards_path, spots: dict, now_ts: int) -> str:
     # for anyone who wants it, and EMISSION QUALITY is a weekly-dashboard
     # question, not something to re-read every morning with no action
     # attached to it.
+    # "\u26a0 vs LONG sans r\u00e8gle de r\u00e9solution \u2014 hedge ou fermeture ?" comes
+    # back every round, and it is NOT a legend question: nothing is
+    # executed during calibration, so there is no resolution rule to
+    # state. A clause saying so would be a legend for the one marker
+    # Vincent ruled must speak for itself (A-21). Refused in the register,
+    # and stated in the reviewers' brief so it stops costing a slot.
     resolved = [s for s in states.values()
                 if s.get("r") is not None and s["status"] != "no_fill"]
     if len(resolved) >= 3:

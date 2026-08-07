@@ -82,11 +82,30 @@ def build(date: str, assets: list, now_ts: int) -> list:
         except Exception as e:  # noqa: BLE001 — a chart never blocks a review
             print(f"({asset}: standing read unusable — {type(e).__name__})")
             continue
-        held = db._filled_cards(cards_path, asset, "swing")
+        # THE BOOK IS WHAT IS HELD **AND** WHAT IS PENDING, exactly as the
+        # runner builds it. Previewing the fills alone drew a chart the
+        # reader never receives — an all-waiting book previewed with zero
+        # position boxes, and once the footer became conditional it also
+        # dropped the dash clause the real chart carries. A preview that
+        # differs from production is worse than no preview: the panel
+        # spends its findings on an artefact nobody was ever sent.
+        # SWING ONLY, and stated rather than dressed up in a ternary that
+        # cannot fire: `latest_prior_read` globs `*-{asset}.read.json`,
+        # which excludes the `-tactical` intraday reads by construction.
+        # The intraday preview needs its own glob; until then this covers
+        # the swing artefacts and says so.
+        live = (db._filled_cards(cards_path, asset, "swing")
+                + db._live_entries(cards_path, asset, "swing"))
         for variant, out in (("brief", SCRATCH / f"{date}-{asset}.png"),
                              ("agent", SCRATCH / f"{date}-{asset}.agent.png")):
+            # The runner sends the book chart only when the book HAS
+            # something; previewing it empty put a chart with zero boxes in
+            # front of the panel on a quiet day — the exact divergence this
+            # block exists to close.
+            if variant == "agent" and not live:
+                continue
             html = plan_chart_html(state, read,
-                                   filled=held if variant == "agent" else None,
+                                   filled=live if variant == "agent" else None,
                                    variant=variant)
             if html and screenshot_html(html, out):
                 written.append(out)

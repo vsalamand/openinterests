@@ -222,9 +222,13 @@ def test_checkin_says_tonight_decides_when_a_trigger_is_within_a_day(tmp_path):
     assert db.run(**kwargs) == 0
     txt = sends[0][2]
     assert txt.split("\n")[2] == (
-        "<b>One thing today: tonight's close (Jul 23, 00:00 UTC) — "
-        "below 63,700 (0.7% below) the plan turns bearish. "
+        "<b>One thing today: tonight's close (00:00 UTC, Jul 23) — "
+        "below 63,700 (0.7% below spot) the plan turns bearish. "
         "Flat until then.</b>")
+    # The percentage names WHAT it is measured from. "0.7% below" alone
+    # reads as 0.7% below 63,700 — the level, not the price (round 10,
+    # both reviewers, both assets).
+    assert "% below spot" in txt
     # It must not claim the day is empty: this branch fires BECAUSE a
     # trigger is within half a daily range (round-9, both voices).
     assert "Nothing" not in txt.split("\n")[2]
@@ -262,7 +266,7 @@ def test_checkin_intraday_breach_switches_to_watching_wording(tmp_path):
     # posture AND why, because the day something is happening is the worst
     # day to make the reader assemble it from four blocks.
     assert txt.split("\n")[2] == (
-        "<b>Watch the Jul 23 00:00 UTC close — spot is already above "
+        "<b>Watch tonight's close (00:00 UTC, Jul 23) — spot is already above "
         "65,450, sellers no longer in control intraday.</b>")
     assert "Still valid" not in txt
     assert "Status:" not in txt and "Triggers" not in txt
@@ -1016,7 +1020,10 @@ def test_agent_book_leads_with_exposure_then_a_titled_today_block(tmp_path):
     book = db._agent_book(p, {"BTC": 64000.0, "ETH": 2000.0}, NOW)
     body = book.splitlines()
     assert body[0] == "<b>EXPOSURE</b>"
-    assert body[1] == "1 waiting · risk 1R · target +2.0R"
+    # A queue of orders that may never fill is not risk already taken
+    # (round 10, "« risk 7R » conflate risque potentiel et risque
+    # engagé"), and the arrow says what the R is going FOR.
+    assert body[1] == "1 waiting · risk 1R if filled → +2.0R"
     # Every distance in the book is measured against the live price, and
     # it was nowhere on the message (round-5 review).
     assert body[2] == "BTC 64,000 · ETH 2,000"
@@ -1047,18 +1054,39 @@ def test_agent_book_lines_fit_a_phone_column(tmp_path):
     import re
     db = _load_daily_brief()
     p = tmp_path / "cards.jsonl"
+    # SIX FIGURES. BTC crossed 100k while this fixture stayed at five, and
+    # the price scale is exactly what the budget is spent on: the worded
+    # `target … · stop …` row measured 45 columns at six figures with
+    # ordinary values, on a test that was green (A-30).
     _seed_card(p, asset="BTC", direction="long",
-               entry=64900.0, stop=64000.0, target=66924.0)
+               entry=104900.0, stop=104000.0, target=106924.0)
     _seed_card(p, asset="ETH", direction="short",
                entry=1882.5, stop=1918.0, target=1825.0)
-    book = db._agent_book(p, {"BTC": 64783.0, "ETH": 1912.0}, NOW)
+    book = db._agent_book(p, {"BTC": 104783.0, "ETH": 1912.0}, NOW)
     for line in book.splitlines():
         # The italic footer is a LEGEND, not a row: it explains what a flag
         # means, wraps naturally, and is read once. The budget exists for
         # the position rows, which are scanned.
         if line.startswith("<i>"):
             continue
-        assert len(re.sub(r"<[^>]+>", "", line)) <= 44, line
+        # COLUMNS, not codepoints — its twin below measures the same thing
+        # and they must not disagree about what "44 wide" means.
+        assert _columns(re.sub(r"<[^>]+>", "", line)) <= 44, line
+
+
+def _columns(text: str) -> int:
+    """Display width on a phone, not codepoint count.
+
+    Two corrections over `len`, both of which the budget was wrong about:
+    an emoji-presentation glyph (`\u23f3`, `\u26a0`) occupies two cells, and an HTML
+    entity is SIX characters that render as one — `&lt;0.01%` was being
+    charged eight columns for the six it shows.
+    """
+    import html as _h
+    import unicodedata
+    return sum(2 if unicodedata.east_asian_width(ch) in ("W", "F")
+               or ch in "\u231b\u23f3\u26a0\u274c\u2705" else 1
+               for ch in _h.unescape(text))
 
 
 def test_review_artefacts_are_persisted_as_the_reader_sees_them(tmp_path):
@@ -1222,16 +1250,30 @@ def test_every_waiting_row_carries_its_countdown_and_the_nearest_is_named(tmp_pa
                stop=1900.0, target=2065.0)
     book = db._agent_book(p, {"BTC": 64369.0, "ETH": 1903.0}, NOW)
     rows = [l for l in book.splitlines() if l.startswith(("▲", "▼"))]
-    details = [l for l in book.splitlines() if l.startswith("  target")]
+    details = [l for l in book.splitlines() if l.startswith(" TP ")]
     assert len(rows) == 3 and len(details) == 3
     assert sum("← next" in r for r in rows) == 1
     assert "⚠ vs LONG" in [r for r in rows if "← next" in r][0]
     for d in details:                       # a countdown on every one
-        assert re.search(r"\d+[hd]$", d), d
+        # LABELLED. "21h" beside a position reads as its age as easily as
+        # its expiry (round 10) — and the label has to fit the column, so
+        # it is the glyph, not the word.
+        assert re.search(r"⏳\d+[hd]$", d), d
+        # And the ratio says what it is: the gain the card is going for,
+        # not the risk it carries ("« 1.2R » ambigu", round 10).
+        assert re.search(r"· → \+\d+\.\d+R ", d), d
+    # A distance that rounds to `+0.0%` hides the very thing the row
+    # exists for (round 10). The nearest order here is 0.05% from spot.
+    nearest = [r for r in rows if "← next" in r][0]
+    assert "+0.05%" in nearest, nearest
     for line in book.splitlines():
         if line.startswith("<i>"):          # the legend wraps; rows do not
             continue
-        assert len(re.sub(r"<[^>]+>", "", line)) <= 44, line
+        # COLUMNS, not codepoints. `⏳` is emoji-presentation and occupies
+        # two cells on a phone; counting it as one gave the budget a
+        # headroom it does not have.
+        assert _columns(re.sub(r"<[^>]+>", "", line)) <= 44, line
+
 
 
 def test_a_flat_position_shows_zero_without_a_sign(tmp_path):

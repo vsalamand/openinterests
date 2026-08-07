@@ -421,8 +421,12 @@ fakes, zero network.
 
 ## Dev workflow
 
-- Tests: `uv run --with pytest python -m pytest tests -q` (system python has
-  no pytest/pydantic). All green before any push.
+- Tests: `uv run --with pytest --with playwright python -m pytest tests -q`
+  (system python has no pytest/pydantic). All green before any push.
+  **`--with playwright` is not optional**: without it the 19 render tests
+  SKIP, and a register row naming one of them is green-by-skip — the V-57
+  failure mode with an extra step (2026-08-07, found by `/code-review`).
+  A chart fix verified only by a skipped test is a chart fix nobody ran.
 - Ship loop (standing, user-authorized): commit per task → push
   `claude/conversation-continuation-2b575u` → PR to main → self-merge →
   rebase branch on main → optional validation trigger → report results in
