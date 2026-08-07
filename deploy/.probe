@@ -1,4 +1,4 @@
-# Idle. Write a read-only diagnostic command here and push to run it on the
-# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
-# that fired it — never left armed.
-echo "probe idle"
+# Dump today's findings journal so the register can be folded in at ship
+# time (the VPS cannot write a tracked file — every run resets the tree).
+cd ~/openinterests
+grep '"round": "2026-08-07"' data/findings.jsonl 2>/dev/null | sort -u

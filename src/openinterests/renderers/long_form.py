@@ -147,11 +147,14 @@ def render_key_levels(state: dict | None, read: "Read | None" = None,
         label = (label.replace("anchored vwap (swing low)", "vwap from swing low")
                  .replace("anchored vwap (swing high)", "vwap from swing high")
                  .replace("30-day ", "30d "))
-        # Confluence is the level's strongest claim: name the count where
-        # the eye already is, not in a sentence the model may or may not
-        # write (panel 2026-08-07).
-        if len(also) >= 1:
-            label = f"{label} +{len(also)}"
+        # Confluence is the level's strongest claim: mark it where the eye
+        # already is (panel 2026-08-07). The first form appended "+2" to the
+        # label — and the very next panel read it as a display artefact
+        # ("prior day high +1"), which is fair: a bare number glued to a
+        # name looks like a bug. A prefix symbol, explained once under the
+        # block, cannot be mistaken for part of the label.
+        if len(also) >= 1 and mark == "  ":
+            mark = "◆ "
         return f"{mark}{_disp(price, spot):>{pw}} {label} {pct}"
 
     lines = [f"**Spot {spot:,.0f}**", "", "### Key levels", "```"]
@@ -165,6 +168,8 @@ def render_key_levels(state: dict | None, read: "Read | None" = None,
     if any(r[2] for r in above + below):
         lines.append("*▲ ▼ mark the plan's trigger levels*")
     # One plain-English line for the densest concept on the map (reader ask).
+    if any(r[3] for r in above + below):
+        lines.append("◆ several levels at this price")
     if any(label == "gamma flip" for _, label, _, _ in above + below):
         lines.append("*gamma flip ≈ where dealer hedging turns from dampening "
                      "moves to amplifying them*")

@@ -372,6 +372,23 @@ def _unrealised(card: dict, entry: float, spot: float) -> "tuple | None":
             sign * (spot - entry) / risk if risk else 0.0)
 
 
+def _persist_first(path: Path, text: str) -> None:
+    """Keep the FIRST artefact of the day as the record of the day.
+
+    A manual re-run must not overwrite it (2026-08-07): I fired several $0
+    re-runs while shipping, each stamped with its own time, and the panel
+    scored the check-in DOWN three times for "sent at 12:29 instead of
+    06:30, event risk announced one minute before the print". The product
+    went out at 06:30; the reviewers were reading my test runs. A resend is
+    a delivery, not a new edition.
+    """
+    try:
+        if not path.exists():
+            path.write_text(text, encoding="utf-8")
+    except OSError as e:  # noqa: BLE001 — persistence never blocks delivery
+        print(f"artefact not saved ({type(e).__name__})")
+
+
 def _as_read(text: str) -> str:
     """A Telegram artefact as the READER sees it, for review and archive.
 
@@ -1029,8 +1046,8 @@ def run(*, getter, poster, client, telegram_send, now_ts, env,
             # trading-agent message had none until 2026-08-06). As READ, not
             # as sent on the wire — a reviewer handed markup reports markup.
             Path(briefs_dir).mkdir(parents=True, exist_ok=True)
-            (Path(briefs_dir) / f"{date}-agent.md").write_text(
-                _as_read(digest), encoding="utf-8")
+            _persist_first(Path(briefs_dir) / f"{date}-agent.md",
+                           _as_read(digest))
         except OSError as e:
             print(f"agent digest not saved ({type(e).__name__})")
 
@@ -1267,8 +1284,8 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
                 # HTML entities as a mobile bug, but Telegram renders them —
                 # the reviewers were reading the source (2026-08-07).
                 briefs_dir.mkdir(parents=True, exist_ok=True)
-                (briefs_dir / f"{date}-{asset}-checkin.md").write_text(
-                    _as_read(note), encoding="utf-8")
+                _persist_first(briefs_dir / f"{date}-{asset}-checkin.md",
+                               _as_read(note))
             except OSError as e:
                 print(f"check-in not saved ({type(e).__name__})")
             append_metrics({

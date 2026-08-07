@@ -45,6 +45,11 @@ progress.
 - **No fix without the test that keeps it fixed**, named in the row. When
   no test can exist, write `judgement` — and expect it back.
 - Never report a finding as handled without pointing at the row.
+- **Fold the journal in at ship time**: `python3 analysis/findings.py
+  --apply --journal <the VPS copy>`. The VPS can only journal (its tree is
+  reset every run); the register itself is a tracked file, so the fold-in
+  happens here. It is exactly-once — the register records the rounds it
+  has absorbed.
 - The open rows ride back into the next review, so a repeat comes back
   labelled REGRESSION by the reviewers instead of re-filed by me as new.
 
