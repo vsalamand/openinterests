@@ -41,9 +41,13 @@ def test_html_carries_the_full_plan_geometry():
     assert '"title": "SHORT 63,700"' in html
     # TP/SL: no axis chip (mobile de-clutter, 2026-08-05) — the in-chart
     # title carries the price instead; triggers keep their axis chip.
-    assert "TP long 66,000" in html and "TP short" in html
-    assert '"title": "SL both 64,100"' in html
-    assert '"title": "SL long' not in html      # the two stops merged
+    # The ROLE rides the label as a glyph: line style alone could not
+    # separate a short's target from a short's stop (both thin, both
+    # broken, both red — "TP short 62,229 peut se lire comme un stop",
+    # round 4, on two charts).
+    assert '"title": "\u25ce TP long 66,000"' in html and "TP short" in html
+    assert '"title": "\u2715 SL both 64,100"' in html
+    assert '"title": "\u2715 SL long' not in html   # the two stops merged
     assert '"axis": false' in html and '"axis": true' in html
     assert "No-trade zone 63,700–65,450" in html
     # The zone is shaded as a band, not only named in the header.
@@ -421,3 +425,37 @@ def test_the_no_trade_band_draws_no_border_of_its_own():
     edges = {l["price"] for l in d["lines"] if l["title"].startswith(("LONG",
                                                                      "SHORT"))}
     assert set(d["zone"]) <= edges, (d["zone"], edges)
+
+
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_structure_appears_named_or_not_at_all(tmp_path):
+    """A context label yields its row to the plan and to the price tag —
+    and takes its LINE with it. An unnamed dotted line is not context, it
+    is clutter: "le label AVWAP flotte sans ligne évidente" cuts both
+    ways. Structure is named or absent, never a mystery line."""
+    pytest.importorskip("playwright")
+    from openinterests.renderers.plan_chart import STRUCTURE_COLOR
+    state = _busy_state()
+    # Park the AVWAP right on the last close, where the library paints its
+    # own price tag: the label must yield, and the line must go with it.
+    state["structure"]["avwap_low_usd"] = state["structure"]["spot_usd"]
+    state["structure"]["avwap_high_usd"] = state["structure"]["spot_usd"]
+    html = plan_chart_html(state, _fixture_read())
+    assert '"title": "AVWAP"' in html          # it was offered
+    from playwright.sync_api import sync_playwright
+    exe = _find_chromium()
+    with sync_playwright() as p:
+        kwargs = {"args": ["--no-sandbox", "--disable-gpu"]}
+        if exe:
+            kwargs["executable_path"] = exe
+        browser = p.chromium.launch(**kwargs)
+        page = browser.new_page(viewport={"width": 1080, "height": 720})
+        page.set_content(html, wait_until="load")
+        page.wait_for_timeout(500)
+        labels = page.evaluate(
+            "Array.from(document.querySelectorAll('.lbl')).map(e => e.textContent)")
+        still_drawn = page.evaluate("drawn.size")
+        offered = page.evaluate("near.length")
+        browser.close()
+    assert "AVWAP" not in labels, labels       # it yielded
+    assert still_drawn == offered - 1          # and its line went with it
