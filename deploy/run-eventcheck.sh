@@ -5,18 +5,25 @@
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
-# Same lock as run-daily.sh: an event regen must not race a marker fire —
-# both share the working tree and the DATA_KEEP cp/mv dance.
-exec 9>/tmp/oi-daily.lock
-if ! flock -n 9; then
-  echo "another daily/eventcheck run is active — skipping"
-  exit 0
+# Pull, then re-exec on the code just pulled — see run-daily.sh for why
+# (git replaces this file under the running shell; without the re-exec a
+# runner change lands one run late). fd 9 survives the exec, so the lock is
+# held continuously across both shells.
+if [ -z "${OI_RUNNER_REEXEC:-}" ]; then
+  # Same lock as run-daily.sh: an event regen must not race a marker fire —
+  # both share the working tree and the DATA_KEEP cp/mv dance.
+  exec 9>/tmp/oi-daily.lock
+  if ! flock -n 9; then
+    echo "another daily/eventcheck run is active — skipping"
+    exit 0
+  fi
+  DATA_KEEP="data/metrics.jsonl data/ratings.jsonl data/levels_outcomes.jsonl data/cards.jsonl data/market_history.jsonl data/shadow_cards.jsonl"
+  for f in $DATA_KEEP; do [ -f "$f" ] && cp -f "$f" "$f.keep"; done
+  git fetch --quiet origin main && git reset --hard --quiet origin/main || echo "code update skipped"
+  for f in $DATA_KEEP; do [ -f "$f.keep" ] && mv -f "$f.keep" "$f"; done
+  export OI_RUNNER_REEXEC=1
+  exec bash "$0" "$@"
 fi
-
-DATA_KEEP="data/metrics.jsonl data/ratings.jsonl data/levels_outcomes.jsonl data/cards.jsonl data/market_history.jsonl data/shadow_cards.jsonl"
-for f in $DATA_KEEP; do [ -f "$f" ] && cp -f "$f" "$f.keep"; done
-git fetch --quiet origin main && git reset --hard --quiet origin/main || echo "code update skipped"
-for f in $DATA_KEEP; do [ -f "$f.keep" ] && mv -f "$f.keep" "$f"; done
 
 set -a
 [ -f .env ] && . ./.env

@@ -88,10 +88,18 @@ def static_checks() -> None:
               f"{wf} keeps the forced-push guard")
     for sh in RUNNERS:
         text = (REPO / sh).read_text(encoding="utf-8")
-        m = re.search(r'^DATA_KEEP="([^"]*)"', text, re.MULTILINE)
+        # The assignment sits inside the pull block since 2026-08-07, so it
+        # is indented — anchor on the name, not the start of the line.
+        m = re.search(r'^\s*DATA_KEEP="([^"]*)"', text, re.MULTILINE)
         kept = m.group(1).split() if m else []
         for j in JOURNALS:
             check(j in kept, f"{sh} DATA_KEEP carries {j}")
+        # A runner must re-exec on the code it just pulled: git replaces the
+        # script under the running shell, so without this every runner change
+        # lands one run late (the check-in panel, merged 09:24, was missing
+        # from the 09:35 run — green job, stale effect).
+        check("OI_RUNNER_REEXEC" in text and 'exec bash "$0"' in text,
+              f"{sh} re-execs on the code it just pulled")
     for j in JOURNALS:
         r = subprocess.run(["git", "check-ignore", "-q", j], cwd=REPO)
         check(r.returncode == 0, f"{j} is gitignored (reset-proof)")

@@ -11,10 +11,24 @@ cd "$(dirname "$0")/.." || exit 1
 # Serialize runs: the first live day (2026-08-02) saw the delayed 13:00 cron
 # land 3 minutes after a manual marker fire — two concurrent generations,
 # a duplicate Telegram brief and a near-duplicate card. One at a time.
-exec 9>/tmp/oi-intraday.lock
-if ! flock -n 9; then
-  echo "another intraday run is active — skipping"
-  exit 0
+#
+# Pull, then re-exec on the code just pulled — see run-daily.sh for why (git
+# replaces this file under the running shell; without the re-exec a runner
+# change lands one run late). It sits ABOVE the guards so they too run on
+# fresh code. fd 9 survives the exec and the second shell does NOT re-take
+# the lock, so it is held continuously across both.
+if [ -z "${OI_RUNNER_REEXEC:-}" ]; then
+  exec 9>/tmp/oi-intraday.lock
+  if ! flock -n 9; then
+    echo "another intraday run is active — skipping"
+    exit 0
+  fi
+  DATA_KEEP="data/metrics.jsonl data/ratings.jsonl data/levels_outcomes.jsonl data/cards.jsonl data/market_history.jsonl data/shadow_cards.jsonl"
+  for f in $DATA_KEEP; do [ -f "$f" ] && cp -f "$f" "$f.keep"; done
+  git fetch --quiet origin main && git reset --hard --quiet origin/main || echo "code update skipped"
+  for f in $DATA_KEEP; do [ -f "$f.keep" ] && mv -f "$f.keep" "$f"; done
+  export OI_RUNNER_REEXEC=1
+  exec bash "$0" "$@"
 fi
 
 # Weekdays only (Vincent 2026-08-02): weekend tape is thin and the reader
@@ -43,11 +57,6 @@ if [ "${1:-}" = "--skip-if-published" ] \
   echo "tactical brief already published today — schedule fire skipped"
   exit 0
 fi
-
-DATA_KEEP="data/metrics.jsonl data/ratings.jsonl data/levels_outcomes.jsonl data/cards.jsonl data/market_history.jsonl data/shadow_cards.jsonl"
-for f in $DATA_KEEP; do [ -f "$f" ] && cp -f "$f" "$f.keep"; done
-git fetch --quiet origin main && git reset --hard --quiet origin/main || echo "code update skipped"
-for f in $DATA_KEEP; do [ -f "$f.keep" ] && mv -f "$f.keep" "$f"; done
 
 set -a
 [ -f .env ] && . ./.env
