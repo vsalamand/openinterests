@@ -218,3 +218,49 @@ def test_value_area_is_skipped_when_it_duplicates_the_no_trade_zone():
         "poc": 64100}
     html = plan_chart_html(state, read, variant="brief")
     assert '"va": null' in html
+
+
+# --- V-02/03/06/07: what the reader's eye lands on ------------------------
+def _chart_data(html: str) -> dict:
+    import json as _json
+    body = html.split("const D = ", 1)[1].split(";\n", 1)[0]
+    return _json.loads(body)
+
+
+def test_the_current_price_is_drawn_and_carries_its_number():
+    """V-02: "spot is only in the title". It WAS drawn — as a bare word, so
+    the eye had nothing to anchor. It stays off the price AXIS on purpose:
+    a chip there stacked on the trigger's whenever price sat at it."""
+    html = plan_chart_html(_busy_state(), _fixture_read())
+    spot = _busy_state()["structure"]["spot_usd"]
+    lines = _chart_data(html)["lines"] + _chart_data(html).get("offscale", [])
+    hit = [l for l in lines if abs(l["price"] - spot) < 1]
+    assert hit and any(str(int(spot / 1000)) in l["title"] for l in hit), hit
+    assert all(not l.get("axis") for l in hit)
+
+
+def test_structure_is_visually_subordinate_to_the_plan():
+    """V-03 + V-07. Vincent's ruling: the number of lines is not the point,
+    reader UX is. So context must not compete with the decision — one
+    neutral grey, thin, against the plan's saturated green and red."""
+    from openinterests.renderers.plan_chart import STRUCTURE_COLOR
+    d = _chart_data(plan_chart_html(_busy_state(), _fixture_read()))
+    lines = d["lines"] + d.get("offscale", [])
+    struct = [l for l in lines if l["color"] == STRUCTURE_COLOR]
+    plan = [l for l in lines if l["color"] != STRUCTURE_COLOR
+            and l["title"] != "spot" and not l["title"].startswith("spot ")]
+    assert struct, "the structure lines vanished"
+    # disjoint palettes, and the plan owns every axis chip
+    assert not ({l["color"] for l in struct} & {l["color"] for l in plan})
+    assert all(not l.get("axis") for l in struct)
+    assert max(l["width"] for l in struct) <= min(l["width"] for l in plan)
+
+
+def test_the_footer_is_not_the_smallest_text_on_the_chart():
+    """V-06: it carries the candle rule — the one line that decides whether
+    a wick counts — and it was the smallest thing on a phone screen."""
+    import re as _re
+    html = plan_chart_html(_busy_state(), _fixture_read())
+    foot = int(_re.search(r"footer\{[^}]*font-size:(\d+)px", html).group(1))
+    axis = int(_re.search(r"fontSize: (\d+)", html).group(1))
+    assert foot >= axis, (foot, axis)

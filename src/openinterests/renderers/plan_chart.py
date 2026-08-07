@@ -97,6 +97,12 @@ def _fmt_px(px: float, scale: float) -> str:
     return f"{px:,.2f}"
 
 
+#: The single neutral hue every STRUCTURE element uses. The plan owns
+#: colour (green long, red short); context owns grey. A reviewer could not
+#: tell an AVWAP from a target when both were saturated (V-03).
+STRUCTURE_COLOR = "#7c848c"
+
+
 def _structure_lines(state: dict, spot: float, zone: "list | None",
                      scale: float) -> list:
     """Deterministic STRUCTURE for the brief chart (Vincent 2026-08-06,
@@ -119,7 +125,11 @@ def _structure_lines(state: dict, spot: float, zone: "list | None",
               if isinstance(v, (int, float))]
     if avwaps:
         px = min(avwaps, key=lambda v: abs(v - spot))
-        out.append({"price": float(px), "color": "#8f86c9", "style": 0,
+        # Vincent's V-07 ruling (2026-08-07): the number of lines is not
+        # the point, reader UX is. So structure does not compete with the
+        # plan — one neutral grey, thin and dotted, against the plan's
+        # saturated green/red. Context reads as context.
+        out.append({"price": float(px), "color": STRUCTURE_COLOR, "style": 2,
                     "width": 1, "title": "AVWAP", "axis": False,
                     "side": "left"})
     return out
@@ -241,8 +251,13 @@ def plan_chart_html(state: dict, read,
     spot_ref = float((state.get("structure") or {}).get("spot_usd") or last_close)
     # "You are here" (vision review 2026-08-06: the spot was named in the
     # header but drawn nowhere).
+    # V-02 (vision review 2026-08-07): "spot is only in the title". It IS
+    # drawn — but as a bare word, so the eye had nothing to anchor. It
+    # stays OFF the price axis on purpose: an axis chip at spot stacked on
+    # the trigger chip whenever price sat at the trigger (2026-08-05).
     lines.append({"price": spot_ref, "color": "#e8e6e1", "style": 2, "width": 1,
-                  "title": "spot", "axis": False, "side": "left"})
+                  "title": f"spot {_fmt_px(spot_ref, scale)}",
+                  "axis": False, "side": "left"})
     struct = (_structure_lines(state, spot_ref, zone_px, scale)
               if variant == "brief" else [])
     lines += [s for s in struct if "price" in s]
@@ -272,9 +287,9 @@ def plan_chart_html(state: dict, read,
   header b{{font-size:19px;letter-spacing:.02em}}
   header span{{color:#9aa0a6;font-size:17px}}
   #zone{{color:#e0a458;font-size:15px;font-weight:600}}
-  #lwc{{position:absolute;top:44px;bottom:32px;left:0;right:0}}
-  footer{{position:absolute;bottom:0;left:0;right:0;height:32px;
-    color:#b9bfc6;font-size:15px;padding:0 18px;box-sizing:border-box;
+  #lwc{{position:absolute;top:44px;bottom:36px;left:0;right:0}}
+  footer{{position:absolute;bottom:0;left:0;right:0;height:36px;
+    color:#c8ced5;font-size:17px;padding:0 18px;box-sizing:border-box;
     display:flex;justify-content:space-between;align-items:center}}
 </style>
 <div id="wrap">
@@ -356,12 +371,12 @@ requestAnimationFrame(() => {{
       const top = Math.min(a, b), h = Math.abs(b - a);
       const el = document.createElement('div');
       el.style.cssText = 'position:absolute;left:0;top:' + top + 'px;height:'
-        + h + 'px;width:' + w + 'px;border-top:2px solid rgba(143,134,201,.75);'
-        + 'border-bottom:2px solid rgba(143,134,201,.75);'
-        + 'background:rgba(143,134,201,.10);box-sizing:border-box;'
+        + h + 'px;width:' + w + 'px;border-top:1px dotted rgba(124,132,140,.8);'
+        + 'border-bottom:1px dotted rgba(124,132,140,.8);'
+        + 'background:rgba(124,132,140,.07);box-sizing:border-box;'
         + 'pointer-events:none;z-index:2';
       lwc.appendChild(el);
-      push('left', top + 2, 'weekly value area', 'rgba(143,134,201,.95)');
+      push('left', top + 2, 'weekly value area', 'rgba(155,163,171,.95)');
     }}
   }}
   if (D.zone) {{
@@ -374,12 +389,12 @@ requestAnimationFrame(() => {{
       // most of the frame — at the same alpha it washed the whole chart
       // brown. Fade it in proportion to how much it covers.
       const cover = h / lwc.clientHeight;
-      const alpha = cover > 0.5 ? 0.06 : 0.14;
+      const alpha = cover > 0.5 ? 0.10 : 0.20;
       band.style.cssText = 'position:absolute;left:0;top:' + top + 'px;height:'
         + h + 'px;width:' + w
         + 'px;background:rgba(224,164,88,' + alpha + ');pointer-events:none;'
-        + 'border-top:1px dashed rgba(224,164,88,.45);'
-        + 'border-bottom:1px dashed rgba(224,164,88,.45);'
+        + 'border-top:2px dashed rgba(224,164,88,.8);'
+        + 'border-bottom:2px dashed rgba(224,164,88,.8);'
         + 'box-sizing:border-box;z-index:3';
       lwc.appendChild(band);
       // Name the band inside the chart — the header title alone was "too
