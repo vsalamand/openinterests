@@ -789,8 +789,14 @@ def _live_entries(cards_path, asset: str, timeframe: str) -> list:
                     or c.get("timeframe") != timeframe):
                 continue
             entry = (c.get("entry_zone") or {}).get("min")
-            if entry is not None:
+            target = (c.get("targets") or [None])[0]
+            # The chart draws a POSITION, so a waiting card needs its whole
+            # geometry too — without it the pending box cannot be drawn and
+            # a waiting-only book shipped a bare candle chart.
+            if entry is not None and target is not None \
+                    and c.get("invalidation") is not None:
                 out.append({"direction": c.get("direction"), "entry": entry,
+                            "target": target, "stop": c.get("invalidation"),
                             "waiting": True})
         return out
     except Exception:  # noqa: BLE001 — the chart never blocks the message
@@ -807,8 +813,13 @@ def _filled_cards(cards_path, asset: str, timeframe: str) -> list:
             card = st.get("card") or {}
             if (st.get("status") == "filled" and card.get("asset") == asset
                     and card.get("timeframe") == timeframe):
+                # The chart draws a POSITION, not a line: TradingView's
+                # long/short tool needs the whole trade — entry, target,
+                # stop — so the geometry travels with the card.
                 out.append({"direction": card.get("direction"),
                             "entry": (card.get("entry_zone") or {}).get("min"),
+                            "target": (card.get("targets") or [None])[0],
+                            "stop": card.get("invalidation"),
                             "ts": st.get("filled_ts")})
         return out
     except Exception:  # noqa: BLE001
@@ -1217,17 +1228,20 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
             # (Vincent 2026-08-06): a waiting card is a decision pending, and
             # seeing where it sits on the tape is the point of the chart.
             held = _filled_cards(cards_path, asset, card_tf)
-            live = held or _live_entries(cards_path, asset, card_tf)
+            waiting = _live_entries(cards_path, asset, card_tf)
+            # The BOOK is what is held AND what is pending: sending only the
+            # fills drew an empty chart on a day the book was all waiting.
+            live = held + waiting
             if live and read_for_chart is not None:
                 # Say what the image shows, in the book's own terms.
-                n_wait = len(_live_entries(cards_path, asset, card_tf))
+                n_wait = len(waiting)
                 bits = []
                 if held:
                     bits.append(f"{len(held)} in position")
                 if n_wait > 0:
                     bits.append(f"{n_wait} waiting")
                 _send_plan_chart(state, read_for_chart, agent_token, agent_chat,
-                                 send_photo, out_path, filled=held,
+                                 send_photo, out_path, filled=live,
                                  variant="agent",
                                  caption=f"{asset} · " + (", ".join(bits)
                                                           or "open cards"))

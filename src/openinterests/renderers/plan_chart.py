@@ -102,53 +102,104 @@ def _fmt_px(px: float, scale: float) -> str:
 #: tell an AVWAP from a target when both were saturated (V-03).
 STRUCTURE_COLOR = "#7c848c"
 
-#: ONE colour for every stop, both sides. Per-side stop hues made the long
-#: stop a dim green — the same style as its target, which the round-3
-#: review read as a TP. A stop is danger; danger is red, and which stop it
-#: is belongs to the label.
-STOP_COLOR = "#d1544f"
+#: Volume profile gets its OWN hue, because it is its own indicator: on
+#: TradingView a profile is read as one object (POC + value area), not as
+#: three unrelated levels. Blue keeps it clear of green/red (the plan) and
+#: of amber (the no-trade band).
+VP_COLOR = "#6f8fbf"
+
+LONG_COLOR = "#43c58a"
+SHORT_COLOR = "#e07a77"
 
 
-def _structure_lines(state: dict, spot: float, zone: "list | None",
-                     scale: float) -> list:
-    """Deterministic STRUCTURE for the brief chart (Vincent 2026-08-06,
-    from a chart whose hand-drawn channel showed WHY a level mattered):
-    our equivalent has to be computed, not drawn — the weekly value area
-    and the anchored VWAPs. Two rules keep it from becoming clutter: the
-    value area is skipped when it duplicates the no-trade band, and only
-    the anchored VWAP nearest spot is drawn."""
+def _volume_profile(state: dict, scale: float) -> "dict | None":
+    """The weekly volume profile, rendered the way every trader reads one.
+
+    Vincent, 2026-08-07: *"le volume profile affiche le POC et VAH et VAL
+    … chaque indicateur a un rendu standard sur TradingView."* We had the
+    three numbers in state and were drawing a nameless grey band with a
+    caption. A profile is POC + value area, named, in one colour, so it
+    reads as ONE indicator instead of three mystery lines.
+    """
+    vp = ((state or {}).get("structure") or {}).get("vp_week") or {}
+    val, vah, poc = vp.get("val"), vp.get("vah"), vp.get("poc")
+    if not all(isinstance(v, (int, float)) for v in (val, vah, poc)):
+        return None
+    return {"val": float(val), "vah": float(vah), "poc": float(poc),
+            "val_txt": f"VAL {_fmt_px(float(val), scale)}",
+            "vah_txt": f"VAH {_fmt_px(float(vah), scale)}",
+            "poc_txt": f"POC {_fmt_px(float(poc), scale)}"}
+
+
+def _structure_lines(state: dict, spot: float, scale: float) -> list:
+    """Context lines that are NOT the volume profile — today, the anchored
+    VWAP nearest spot. Named like the indicator it is."""
     st = (state or {}).get("structure") or {}
-    out = []
-    vp = st.get("vp_week") or {}
-    val, vah = vp.get("val"), vp.get("vah")
-    if isinstance(val, (int, float)) and isinstance(vah, (int, float)):
-        dup = (zone and abs(float(zone[0]) - val) / spot < 0.0015
-               and abs(float(zone[1]) - vah) / spot < 0.0015)
-        if not dup:
-            out.append({"band": [float(val), float(vah)],
-                        "label": "weekly value area"})
     avwaps = [v for v in (st.get("avwap_low_usd"), st.get("avwap_high_usd"))
               if isinstance(v, (int, float))]
-    if avwaps:
-        px = min(avwaps, key=lambda v: abs(v - spot))
-        # Vincent's V-07 ruling (2026-08-07): the number of lines is not
-        # the point, reader UX is. So structure does not compete with the
-        # plan — one neutral grey, thin and dotted, against the plan's
-        # saturated green/red. Context reads as context.
-        out.append({"price": float(px), "color": STRUCTURE_COLOR, "style": 2,
-                    "width": 1, "title": "AVWAP", "axis": False})
+    if not avwaps:
+        return []
+    px = min(avwaps, key=lambda v: abs(v - spot))
+    return [{"price": float(px), "color": STRUCTURE_COLOR, "style": 2,
+             "width": 1, "title": f"AVWAP {_fmt_px(float(px), scale)}"}]
+
+
+def _positions(branches: list, scale: float, friction: float) -> list:
+    """The plan as TRADE POSITIONS, in TradingView's own vocabulary.
+
+    Vincent, 2026-08-07: *"un trade est affiché avec l'outil long ou short
+    de TradingView."* That tool is not three lines and three labels — it
+    is ONE object: an entry, a GREEN profit box up to the target, a RED
+    risk box down to the stop, and the ratio. Which is why five rounds of
+    reviewers could not tell a short's target from a short's stop: I was
+    asking colour and dash pattern to carry a distinction the standard
+    carries with an area. A box above the entry is profit; a box below is
+    risk. Nobody has to be told.
+    """
+    out = []
+    for d, trig, tgt, inv, grade, rr in branches:
+        long_ = d == "up"
+        net = (rr - friction) if rr else None
+        out.append({
+            "side": "LONG" if long_ else "SHORT",
+            "color": LONG_COLOR if long_ else SHORT_COLOR,
+            "entry": trig, "target": tgt, "stop": inv,
+            # The picture is the reader's entry point, and it was the ONE
+            # surface with no observation-only flag: a full green profit
+            # box for a branch the Decision Box and the caption both call
+            # untradable (2026-08-07).
+            "weak": net is not None and net < 2.0,
+            "entry_txt": f"{'LONG' if long_ else 'SHORT'} "
+                         f"{_fmt_px(trig, scale)}",
+            "target_txt": _fmt_px(tgt, scale),
+            "stop_txt": _fmt_px(inv, scale),
+            # NET of product friction, like the Decision Box and the
+            # caption. The same trade must not carry two ratios across
+            # three surfaces.
+            "rr": f"{net:.1f}R" if net is not None else "",
+        })
     return out
 
 
 def plan_chart_html(state: dict, read,
                     filled: "list | None" = None,
                     variant: str = "brief") -> "str | None":
-    """`filled`: [{"direction","entry","ts"}] — live FILLED cards.
+    """`filled`: [{"direction","entry","target","stop"}] — live cards.
 
-    `variant` follows the product split (2026-08-06): "brief" draws the
-    plan a reader decides on — triggers, targets, stops and the
-    deterministic structure behind them, no positions; "agent" draws the
-    book — the same plan plus the IN lines of filled cards."""
+    ONE CHART PER PRODUCT, because the products do not ask the same
+    question (Vincent, 2026-08-07 — "les charts n'ont pas les mêmes
+    objectifs en fonction du produit"):
+
+      "brief"  — the READER's question is *where are we and what would
+                 make me act*. So: the candles, the volume profile read
+                 the standard way (POC + value area), the anchored VWAP,
+                 and the two conditional branches drawn as TradingView
+                 long/short positions.
+      "agent"  — the AGENT's question is *what am I carrying*. So: the
+                 book — every live card as its own position box, with its
+                 grade — and NO market structure, which is the reader's
+                 furniture, not the portfolio's.
+    """
     series = (state.get("series") or {})
     cadence = read.meta.cadence or ""
     # A day trader reads 15-minute candles, not 4-hour ones (Vincent
@@ -167,98 +218,43 @@ def plan_chart_html(state: dict, read,
     rows = [{"time": c["t"], "open": c["o"], "high": c["h"],
              "low": c["l"], "close": c["c"]} for c in candles[-n_candles:]]
     scale = float(candles[-1]["c"])
+    last_close = scale
 
-    # Trader vocabulary on the lines (reader ask 2026-08-02: "les textes
-    # doivent être au niveau attendu par un trader"): the axis chip already
-    # carries the exact price, so titles carry the SEMANTICS — side + setup
-    # grade on the trigger, TP / SL with their side.
-    # NO LINE PAINTS AN AXIS CHIP any more (2026-08-07). The library draws
-    # a chip's title ON the price scale, over the scale's own numbers —
-    # "LONG · B · IN chevauche 64900 et masque 65000", reported at EVERY
-    # vision review since 2026-08-05 and unfixable from my side, because
-    # the chip and the scale are both painted on the library's canvas.
-    # With chips off, the axis shows prices only and every title goes
-    # through the one in-chart queue, which measures and de-collides.
-    # `axis` survives as the flag that decides side and emphasis.
-    # Vision review 2026-08-05 (3/5): SL lines were "quasi invisible"
-    # (thin gray dotted, lost in the candles) — brighter + width 2 now.
-    lines = []
-    for d, trig, tgt, inv, grade, rr in branches:
-        side = "#43c58a" if d == "up" else "#e07a77"
-        word = "LONG" if d == "up" else "SHORT"
-        # The A/B/C grade is trading-layer: it left the Decision Box with
-        # the product split, so it leaves the BRIEF chart too (2026-08-06).
-        # "LONG · B 64,900" reads as "Buy 64,900" (round-4 review) — the
-        # one letter that must never be mistaken for a side. Spell it.
-        g = f" · grade {grade}" if grade and variant == "agent" else ""
-        # The price rides the TITLE now. It used to live on the axis chip,
-        # and taking the chips away took it with them — "prix absents sur
-        # les étiquettes de triggers" landed in the very next review
-        # (2026-08-07). Solid and thick, so a trigger never reads as the
-        # no-trade band's dotted border it often sits on.
-        lines.append({"price": trig, "color": side, "style": 0, "width": 3,
-                      "title": f"{word}{g} {_fmt_px(trig, scale)}",
-                      "axis": True})
-        # TARGET vs STOP is the pair the reviewers keep confusing — both
-        # thin, both broken, and on the short side both red ("TP short
-        # 62,229 peut se lire comme un stop", round 4, on two charts).
-        # Line style alone cannot fix it: there are three roles, two sides
-        # and two hues. So the LABEL carries the role as a glyph, which is
-        # what the reviewers themselves proposed twice. Widths go to 2 —
-        # "traits pointillés trop fins (1px) pour Telegram mobile".
-        lines.append({"price": tgt, "color": side, "style": 2, "width": 2,
-                      "title": f"◎ TP {word.lower()} {_fmt_px(tgt, scale)}",
-                      "axis": False})
-        # THREE roles, three unmistakable styles (round-3 vision review,
-        # every chart: "lignes toutes fines et pointillées, TP/SL/triggers
-        # et AVWAP se ressemblent", and worse, "SL long en vert pointillé =
-        # même style que TP long"). Trigger = solid thick in its side's
-        # colour, target = thin dashed in the same colour, stop = ONE
-        # danger red, dotted, medium. A stop must never read as a target;
-        # telling the two stops apart is the label's job, not the hue's.
-        lines.append({"price": inv, "color": STOP_COLOR, "style": 1,
-                      "width": 2,
-                      "title": f"✕ SL {word.lower()} {_fmt_px(inv, scale)}",
-                      "axis": False})
-    # Both branches often share a stop level — one line, one merged label,
-    # instead of two stacked boxes.
-    stops = [ln for ln in lines if ln["title"].startswith("✕ SL")]
-    if len(stops) == 2 and stops[0]["price"] == stops[1]["price"]:
-        stops[0]["title"] = f"✕ SL both {_fmt_px(stops[0]['price'], scale)}"
-        lines.remove(stops[1])
-    # Live filled positions: an IN line in blue — the chart is also the
-    # position tracker, not only the plan.
-    for f in (filled or []) if variant == "agent" else []:
-        entry = f.get("entry")
-        if entry is None:
-            continue
-        word = "long" if f.get("direction") == "long" else "short"
-        # A waiting card is a pending decision, drawn thinner and named for
-        # what it is (agent chart covers the whole book, 2026-08-06).
-        wait = bool(f.get("waiting"))
-        lines.append({"price": float(entry), "color": "#5c9fe0",
-                      "style": 3 if not wait else 1, "width": 2 if not wait else 1,
-                      # With its ENTRY price: "IN long" alone left the
-                      # reader asking at what (round-4 review).
-                      "title": (f"IN {word} {_fmt_px(float(entry), scale)}"
-                                if not wait
-                                else f"waiting {word} {_fmt_px(float(entry), scale)}"),
-                      "axis": True})
-    # A fill sits AT its trigger: two axis chips at one price stacked
-    # unreadably (vision review) — merge the IN chip into the trigger's.
-    chips = [ln for ln in lines if ln["axis"]]
-    for in_ln in [ln for ln in chips if ln["title"].startswith("IN ")]:
-        twin = next((ln for ln in chips if ln is not in_ln
-                     and ln["price"] == in_ln["price"]), None)
-        if twin is not None:
-            twin["title"] += " · IN"
-            twin["color"] = "#5c9fe0"
-            lines.remove(in_ln)
+    # THE PLAN IS DRAWN AS POSITIONS, not as loose levels. On the brief
+    # that is the two conditional branches; on the agent it is the book,
+    # each card carrying its own geometry.
+    if variant == "agent":
+        positions = []
+        for f in filled or []:
+            entry, tgt, stop = (f.get("entry"), f.get("target"),
+                                f.get("stop"))
+            if entry is None or tgt is None or stop is None:
+                continue
+            long_ = f.get("direction") == "long"
+            risk = abs(float(entry) - float(stop))
+            rr = abs(float(tgt) - float(entry)) / risk if risk else None
+            wait = bool(f.get("waiting"))
+            positions.append({
+                "side": "LONG" if long_ else "SHORT",
+                "color": LONG_COLOR if long_ else SHORT_COLOR,
+                "entry": float(entry), "target": float(tgt),
+                "stop": float(stop),
+                "entry_txt": (f"{'WAITING' if wait else 'IN'} "
+                              f"{'LONG' if long_ else 'SHORT'} "
+                              f"{_fmt_px(float(entry), scale)}"),
+                "target_txt": _fmt_px(float(tgt), scale),
+                "stop_txt": _fmt_px(float(stop), scale),
+                "rr": f"{rr:.1f}R" if rr else "",
+                "pending": wait,
+            })
+    else:
+        from openinterests.read import friction_for
+        positions = _positions(branches, scale, friction_for(cadence))
 
     ups = [b for b in branches if b[0] == "up"]
     dns = [b for b in branches if b[0] == "down"]
     zone = (f"No-trade zone {dns[0][1]:,.10g}–{ups[0][1]:,.10g}"
-            if ups and dns else "")
+            if ups and dns and variant == "brief" else "")
     m = read.meta
     if "intraday" in cadence:
         profile, candle_rule = "Day Trade", "4-hour candle close"
@@ -269,7 +265,6 @@ def plan_chart_html(state: dict, read,
 
     # Axis precision a trader expects: BTC ticks whole dollars ("65,450",
     # never "65450.00"); mid-priced assets keep the half-point grid.
-    last_close = float(candles[-1]["c"])
     if last_close >= 5000:
         precision, minmove = 0, 1
     elif last_close >= 100:
@@ -277,41 +272,28 @@ def plan_chart_html(state: dict, read,
     else:
         precision, minmove = 2, 0.01
 
-    zone_px = ([dns[0][1], ups[0][1]] if ups and dns else None)
+    zone_px = ([dns[0][1], ups[0][1]] if ups and dns and variant == "brief"
+               else None)
     spot_ref = float((state.get("structure") or {}).get("spot_usd") or last_close)
-    struct = (_structure_lines(state, spot_ref, zone_px, scale)
-              if variant == "brief" else [])
-    lines += [s for s in struct if "price" in s]
-    va_band = next((s["band"] for s in struct if "band" in s), None)
-    # THE CURRENT PRICE IS THE LIBRARY'S JOB, not mine (round-3 review,
-    # asked for on the BTC chart — "pas de marqueur de prix courant sur
-    # l'axe droit" — and its mirror image on the ETH one — "ligne spot
-    # redondante avec le prix du titre"). Lightweight Charts draws exactly
-    # that: a dashed line at the last close plus a price tag on the scale,
-    # the TradingView standard every trader already reads.
-    # It was switched off in August because its chip stacked on the
-    # triggers' chips. There are no trigger chips any more, so the reason
-    # is gone — and a hand-drawn spot line cost one more dotted line among
-    # dotted lines, one more label in the pile, and doubled whatever line
-    # already sat at that price.
-    # Spot moved off the price axis into the header: its last-value chip
-    # stacked on the trigger chip whenever price sat at the trigger
-    # (vision review 2026-08-05 — "LONG·C / 64300 / 64286 empilés").
-    spot_usd = (state.get("structure") or {}).get("spot_usd") or last_close
-    spot_line = f"spot {_fmt_px(float(spot_usd), scale)}"
-    # The A/B/C grade and the IN marker read as unexplained codes on the
-    # axis chips (vision review 2026-08-06) — one legend line in the footer.
-    # The footer carries the one rule that decides whether a wick counts,
-    # and it was called "trop longue et petite pour mobile" twice. The
-    # glyphs are self-evident from the labels (✕ SL / ◎ TP); the grade
-    # is spelled out on the line itself now.
-    legend = (" · IN = position filled" if filled and variant == "agent"
-              else "")
+    # Market structure is the READER's furniture. The book does not need
+    # to know where the weekly value area is to tell you what you hold.
+    vp = _volume_profile(state, scale) if variant == "brief" else None
+    lines = _structure_lines(state, spot_ref, scale) if variant == "brief" else []
+    # THE CURRENT PRICE IS THE LIBRARY'S JOB (round-3 review, asked for on
+    # one chart and my hand-drawn substitute called redundant on another).
+    # Lightweight Charts draws the standard: a dashed line at the last
+    # close plus a price tag on the scale.
+    spot_line = f"spot {_fmt_px(spot_ref, scale)}"
+    title = ("Book" if variant == "agent" else f"{profile} plan")
+    # The one line that explains the standard, on both products: green
+    # box = to the target, red box = to the stop. It replaced a legend
+    # for glyphs that no longer exist.
+    legend = " · green box = target, red = stop"
     lib = _VENDOR.read_text(encoding="utf-8")
     data = json.dumps({"rows": rows, "lines": lines, "zone": zone_px,
-                       "va": va_band,
+                       "vp": vp, "positions": positions,
                        "precision": precision, "minmove": minmove,
-                       "structure": STRUCTURE_COLOR},
+                       "vpColor": VP_COLOR},
                       # The page is UTF-8 and the labels carry glyphs (✕ SL,
                       # ◎ TP): \u-escapes would ship as literal text.
                       ensure_ascii=False)
@@ -332,7 +314,7 @@ def plan_chart_html(state: dict, read,
     display:flex;justify-content:space-between;align-items:center}}
 </style>
 <div id="wrap">
-  <header><span><b>{m.asset}</b> · {profile} plan · {spot_line}</span>
+  <header><span><b>{m.asset}</b> · {title} · {spot_line}</span>
     <span id="zone">{zone}</span>
     <span>{m.datetime_display}</span></header>
   <div id="lwc"></div>
@@ -363,10 +345,26 @@ const chart = LC.createChart(document.getElementById('lwc'), {{
 const cLo = Math.min(...D.rows.map(r => r.low));
 const cHi = Math.max(...D.rows.map(r => r.high));
 const room = (cHi - cLo) * 0.35;
-const near = D.lines.filter(l => l.price >= cLo - room && l.price <= cHi + room);
+const fits = (p) => p >= cLo - room && p <= cHi + room;
+const near = D.lines.filter(l => fits(l.price));
 D.offscale = D.lines.filter(l => !near.includes(l));
-const lo = Math.min(cLo, ...near.map(l => l.price));
-const hi = Math.max(cHi, ...near.map(l => l.price));
+// A position box needs its whole geometry on screen or it is not a
+// position, it is a fragment. Entry always fits (it is a plan level near
+// price); a target that does not is clipped and named at the edge.
+const clamp = (v) => Math.max(cLo - room, Math.min(cHi + room, v));
+for (const p of D.positions) {{
+  // EVERY leg clips, not just the target: a stop far from price stretched
+  // the axis and squashed the candles into a ribbon — the exact
+  // regression the `room` guard exists to prevent.
+  p.clipped = !fits(p.target);
+  p.drawTarget = clamp(p.target);
+  p.drawStop = clamp(p.stop);
+  p.stopClipped = !fits(p.stop);
+}}
+const pxs = near.map(l => l.price).concat(
+  D.positions.flatMap(p => [clamp(p.entry), p.drawStop, p.drawTarget]));
+const lo = Math.min(cLo, ...pxs);
+const hi = Math.max(cHi, ...pxs);
 const pad = (hi - lo) * 0.04;
 const s = chart.addSeries(LC.CandlestickSeries, {{
   upColor: '#43c58a', downColor: '#e07a77', borderVisible: false,
@@ -390,7 +388,15 @@ for (const ln of near) drawn.set(ln.price, s.createPriceLine({{
   price: ln.price, color: ln.color, lineWidth: ln.width,
   lineStyle: ln.style, axisLabelVisible: false, title: ln.title,
 }}));
-chart.timeScale().fitContent();
+// PLAN SPACE: TradingView's position tool is drawn to the RIGHT of price,
+// in the future — that is where a trader expects to find a trade he has
+// not taken yet. So the candles keep the left ~68% and the right ~32%
+// stays empty for the boxes. It also ends the label pile-up structurally:
+// the plan has its own real estate instead of competing with the candles.
+const PLAN = 0.32;
+chart.timeScale().setVisibleLogicalRange({{
+  from: -0.5, to: (D.rows.length - 0.5) / (1 - PLAN),
+}});
 // Post-layout overlays (reader 2026-08-05): the library only renders line
 // titles inside axis chips, and six stacked chips were unreadable on
 // mobile. So: TP/SL lines carry NO axis chip — an in-chart label at the
@@ -406,60 +412,56 @@ requestAnimationFrame(() => {{
   // therefore landed on top of each other, which is the collision every
   // vision review has reported since 2026-08-05. They now share a queue.
   const queue = [];
-  const push = (y, text, color, price, kind, band) =>
-    queue.push({{y, text, color, price, kind: kind || 'plan', band}});
-  // Weekly value area: a faint outline behind the plan, drawn only when it
-  // is NOT the same band as the no-trade zone (structure, brief variant).
-  if (D.va) {{
-    const a = s.priceToCoordinate(D.va[1]), b = s.priceToCoordinate(D.va[0]);
+  // `rank` orders the context labels when they compete for a row: the
+  // POC is a volume profile's headline level and must not yield to an
+  // AVWAP two dollars away (which is what happened the first time).
+  const push = (y, text, color, price, kind, band, rank) =>
+    queue.push({{y, text, color, price, kind: kind || 'plan', band,
+                rank: rank || 9}});
+  // VOLUME PROFILE, rendered the way TradingView renders one (Vincent
+  // 2026-08-07). Not three anonymous levels: ONE indicator in ONE colour
+  // — the value area as a shaded region between VAL and VAH, the POC as
+  // the line inside it, each named with its standard abbreviation. We had
+  // the three numbers in state and were drawing a nameless grey band.
+  if (D.vp) {{
+    const a = s.priceToCoordinate(D.vp.vah), b = s.priceToCoordinate(D.vp.val);
+    const c = s.priceToCoordinate(D.vp.poc);
     if (a !== null && b !== null) {{
       const top = Math.min(a, b), h = Math.abs(b - a);
       const el = document.createElement('div');
       el.style.cssText = 'position:absolute;left:0;top:' + top + 'px;height:'
-        + h + 'px;width:' + w + 'px;border-top:1px dotted rgba(124,132,140,.8);'
-        + 'border-bottom:1px dotted rgba(124,132,140,.8);'
-        + 'background:rgba(124,132,140,.07);box-sizing:border-box;'
-        + 'pointer-events:none;z-index:2';
+        + h + 'px;width:' + w + 'px;background:rgba(111,143,191,.10);'
+        + 'border-top:1px solid rgba(111,143,191,.45);'
+        + 'border-bottom:1px solid rgba(111,143,191,.45);'
+        + 'box-sizing:border-box;pointer-events:none;z-index:2';
       lwc.appendChild(el);
-      push(top + 2, 'weekly value area', 'rgba(155,163,171,.95)',
-           D.va[1], 'ctx', el);
+      // ONE region, TWO edges: it is removed only when BOTH yield.
+      // Attaching it to each label deleted the whole shading the moment
+      // either one lost its row, leaving the other naming nothing.
+      const area = {{el, left: 2}};
+      push(a - 11, D.vp.vah_txt, D.vpColor, D.vp.vah, 'ctx', area, 2);
+      push(b - 11, D.vp.val_txt, D.vpColor, D.vp.val, 'ctx', area, 2);
+    }}
+    if (c !== null) {{
+      // The POC is the profile's own line — solid, in the profile's
+      // colour, never a dotted stranger among dotted strangers.
+      const poc = document.createElement('div');
+      poc.style.cssText = 'position:absolute;left:0;top:' + c + 'px;width:'
+        + w + 'px;border-top:2px solid rgba(111,143,191,.9);'
+        + 'pointer-events:none;z-index:2';
+      lwc.appendChild(poc);
+      push(c - 11, D.vp.poc_txt, D.vpColor, D.vp.poc, 'ctx',
+           {{el: poc, left: 1}}, 1);
     }}
   }}
-  if (D.zone) {{
-    const y1 = s.priceToCoordinate(D.zone[1]);
-    const y2 = s.priceToCoordinate(D.zone[0]);
-    if (y1 !== null && y2 !== null) {{
-      const band = document.createElement('div');
-      const top = Math.min(y1, y2), h = Math.abs(y2 - y1);
-      // NO BORDERS. The band's edges ARE the two triggers — same prices,
-      // by construction — so a dashed orange border drew a second line on
-      // top of each one, and every chart in the round-3 review reported
-      // it ("trigger LONG confondu avec le bord orange de la zone", four
-      // times). The green and red trigger lines are the edges now.
-      // Which frees the fill to actually read as a zone: hatched, so it
-      // is visible without the flat tint that darkened the candles
-      // inside it (the mistake the round before).
-      // "Hachures quasi invisibles sur fond sombre" — four voices across
-      // two rounds, after "trop pâle" three times before that. A flat
-      // tint alone darkened the candles inside the band (the mistake of
-      // 2026-08-07), so: a faint tint the eye reads as a surface, PLUS
-      // the hatch that says "not a price region, a rule". Both keyed to
-      // the header's orange, which is what one reviewer asked for by
-      // name.
-      const cover = h / lwc.clientHeight;
-      const a = cover > 0.5 ? 0.09 : 0.13;
-      band.style.cssText = 'position:absolute;left:0;top:' + top + 'px;height:'
-        + h + 'px;width:' + w + 'px;pointer-events:none;z-index:1;'
-        + 'background:repeating-linear-gradient(45deg,'
-        + 'rgba(224,164,88,' + a + ') 0 5px,'
-        + 'rgba(224,164,88,' + (a / 2.6) + ') 5px 11px)';
-      lwc.appendChild(band);
-      // The band is NOT named in the chart any more: the header carries
-      // "No-trade zone 63,700–65,450" in full, and between two coloured
-      // trigger lines a hatched strip needs no caption. One label fewer
-      // in a pile the reviewers called unreadable.
-    }}
-  }}
+  // THE NO-TRADE BAND IS GONE from the picture (2026-08-07). It was
+  // never a TradingView object, and it was asked to be "plus visible"
+  // seven times across five rounds — because it was competing for the
+  // one visual channel (a shaded region) that the volume profile now
+  // uses for its value area. Two textures stacked on one another read as
+  // neither. What a trader actually reads is already there: two entry
+  // lines with a position box on each, and nothing in between. The
+  // header still names the zone in full.
   // A label is created by `mk`: pill on dark, right-aligned against the
   // PLOT edge (never over the price scale — `w` is the plot, #lwc is the
   // whole widget, and confusing the two is how the labels masked the
@@ -490,10 +492,110 @@ requestAnimationFrame(() => {{
     return {{tag, inner, texts: [text]}};
   }};
   const placed = [];
+  // ── TradingView's long/short position tool ───────────────────────────
+  // Vincent 2026-08-07: "un trade est affiché avec l'outil long ou short
+  // de TradingView". That tool is not three lines and three labels, it is
+  // ONE object — an entry, a GREEN box up to the target, a RED box down
+  // to the stop, and the ratio. Five rounds of reviewers could not tell a
+  // short's target from a short's stop because I was asking colour and
+  // dash pattern to carry a distinction the standard carries with an
+  // AREA. A box on the profit side is profit. Nobody has to be told.
+  const planX = w * (1 - PLAN) + 4;
+  const planW = w - planX - 6;
+  const n = D.positions.length || 1;
+  const cell = planW / n;
+  D.positions.forEach((p, i) => {{
+    const x = planX + i * cell;
+    const bw = Math.max(30, cell - (n > 1 ? 8 : 0));
+    const yE = s.priceToCoordinate(p.entry);
+    const yT = s.priceToCoordinate(p.drawTarget);
+    const yS = s.priceToCoordinate(p.drawStop);
+    if (yE === null || yT === null || yS === null) return;
+    const box = (y1, y2, rgb, solid) => {{
+      const el = document.createElement('div');
+      el.className = 'pos';
+      el.style.cssText = 'position:absolute;left:' + x + 'px;width:' + bw
+        + 'px;top:' + Math.min(y1, y2) + 'px;height:'
+        + Math.abs(y2 - y1) + 'px;background:rgba(' + rgb + ','
+        + (p.pending ? .10 : .20) + ');border:1px '
+        + (p.pending ? 'dashed' : 'solid') + ' rgba(' + rgb + ',.75);'
+        + 'box-sizing:border-box;pointer-events:none;z-index:3';
+      el.dataset.pos = String(i);
+      lwc.appendChild(el);
+    }};
+    box(yE, yT, '67,197,138');            // profit, always green
+    box(yE, yS, '224,122,119');           // risk, always red
+    if (p.weak) {{
+      // Under the 2R minimum the brief says "observation only". The box
+      // says so too: dimmed, so it reads as a level to watch and not as
+      // a trade on offer.
+      for (const el of lwc.querySelectorAll('div.pos:not(.lbl)'))
+        if (el.dataset.pos === String(i)) el.style.opacity = .45;
+    }}
+    // The entry line runs the FULL width: a plan level only means
+    // something against the price action that produced it.
+    const line = document.createElement('div');
+    line.style.cssText = 'position:absolute;left:0;width:' + w + 'px;top:'
+      + yE + 'px;border-top:' + (p.pending ? '2px dashed ' : '3px solid ')
+      + p.color + ';pointer-events:none;z-index:3';
+    lwc.appendChild(line);
+    // EVERY label of a position is confined to that position's own cell.
+    // Anything anchored outside it — the entry label used to hang to the
+    // left of the box — lands on the NEIGHBOUR when the book holds more
+    // than one trade, which is how "64,100" and "SHORT 63,700 · 8.4R"
+    // collided. Inside the cell each number is unambiguous by POSITION:
+    // the target on the profit edge, the stop on the risk edge, the entry
+    // on the entry line, the ratio inside the profit box.
+    const fs = n <= 2 ? 16 : 13;
+    const tag = (top, text, color, weight, size) => {{
+      const el = document.createElement('div');
+      el.className = 'lbl pos';
+      el.dataset.price = '';
+      el.style.cssText = 'position:absolute;left:' + x + 'px;width:' + bw
+        + 'px;top:' + top + 'px;color:' + color + ';font-size:'
+        + (size || fs) + 'px;font-weight:' + (weight || 700) + ';'
+        + 'text-align:center;white-space:nowrap;overflow:hidden;'
+        + 'text-shadow:0 1px 3px #131517;pointer-events:none;z-index:5';
+      el.textContent = text;
+      lwc.appendChild(el);
+      placed.push({{y: top, x0: x, x1: x + bw, fixed: true}});
+    }};
+    // EACH label on ITS OWN edge, both directions. A short's target is
+    // BELOW its entry and its stop ABOVE — the long-only arithmetic put
+    // both of them back on the entry line, which is the "label away from
+    // its line" defect this whole rewrite exists to end.
+    // A clipped leg is named ONCE, with the arrow that says it is off the
+    // frame — printing both forms drew the number twice on one row.
+    const outer = (y, ref) => (y < ref ? y - 19 : y);
+    tag(outer(yT, yE),
+        (p.clipped ? (p.target > p.entry ? '\u2191 ' : '\u2193 ') : '')
+        + p.target_txt, '#7fe3b4');
+    tag(outer(yS, yE),
+        (p.stopClipped ? (p.stop > p.entry ? '\u2191 ' : '\u2193 ') : '')
+        + p.stop_txt, '#f0a3a0');
+    // The entry label sits on the side of the line AWAY from the stop:
+    // above for a long, below for a short. Centred in the box it landed a
+    // line-height from the stop label whenever the risk was tight, which
+    // on a range plan it always is.
+    tag(yS > yE ? yE - 19 : yE + 2, p.entry_txt, p.color);
+    // The ratio rides INSIDE the profit box, the way the tool shows it —
+    // and it is the NET ratio, so the flag rides with it: a branch the
+    // brief calls untradable must not look like a trade on the one
+    // surface the reader opens first.
+    // Just INSIDE the profit box's far edge, not at its centre: on a
+    // tight branch the centre is a line-height from the entry label.
+    if (p.rr && Math.abs(yT - yE) > 48) {{
+      tag(yT < yE ? yT + 4 : yT - 23,
+          p.rr + (p.weak ? ' \u00b7 observation' : ''),
+          p.weak ? '#c8ced5' : '#7fe3b4', 600, fs - 2);
+    }}
+
+  }});
+
+  // Every remaining line IS context: the plan lives in position boxes now.
   for (const l of near) {{
     const y = s.priceToCoordinate(l.price);
-    if (y !== null) push(y - 11, l.title, l.color, l.price,
-                         l.color === D.structure ? 'ctx' : 'plan');
+    if (y !== null) push(y - 11, l.title, l.color, l.price, 'ctx');
   }}
   // The library's own price tag occupies a row on the scale. A context
   // label landing there reads as glued to it ("AVWAP collé au ticker de
@@ -511,9 +613,18 @@ requestAnimationFrame(() => {{
   // PLAN FIRST: a context label is expendable, a plan label is not, so
   // the plan claims its row before structure gets a chance to occupy it.
   const all = queue.slice().sort(
-    (a, b) => (a.kind === b.kind ? a.y - b.y : a.kind === 'plan' ? -1 : 1));
+    (a, b) => (a.rank !== b.rank ? a.rank - b.rank : a.y - b.y));
+  // Context labels live at left:6 and are ~180px wide at most.
+  const CTX_X1 = 200;
   for (const t of all) {{
-    const twin = placed.find(p => Math.abs(p.y - t.y) < 22);
+    // Compare where the label WILL be, not where it wanted to be: the
+    // lookup used the raw y and the store the clamped one, so three
+    // off-scale profile labels all clamped onto one row and printed on
+    // top of each other.
+    const ty = Math.min(Math.max(t.y, 2), lwc.clientHeight - 22);
+    const twin = placed.find(p => Math.abs(p.y - ty) < 22
+                                  && (p.x0 === undefined
+                                      || (p.x0 < CTX_X1 && 6 < p.x1)));
     // Context yields, never merges: "SL long 1,882.5 · SHORT · weekly
     // value area" put three registers on one line and made the SHORT
     // trigger ambiguous (round 4, twice). The appendix carries the value
@@ -522,12 +633,15 @@ requestAnimationFrame(() => {{
                                       && Math.abs(tagY - 11 - t.y) < 22))) {{
       const h = drawn.get(t.price);
       if (h) {{ s.removePriceLine(h); drawn.delete(t.price); }}
-      else if (t.band) t.band.remove();
+      else if (t.band && --t.band.left === 0) t.band.el.remove();
       continue;
     }}
     // Two roles at a price is a merge; three is a sentence. A third
     // claimant yields the same way context does.
     if (twin && twin.texts.length >= 2) continue;
+    // A plan label never absorbs a context one: the plan is fixed, and
+    // "POC 64,100 · SHORT 63,700" would be two indicators in one breath.
+    if (twin && twin.fixed) continue;
     if (twin) {{
       // One price, printed once: "SL long 63,700 · SHORT 63,700" says the
       // same number twice for no reader benefit.
@@ -542,7 +656,7 @@ requestAnimationFrame(() => {{
       continue;
     }}
     const p = mk(t.text, t.color, t.price);
-    p.y = Math.min(Math.max(t.y, 2), lwc.clientHeight - 22);
+    p.y = ty;
     p.tag.style.top = p.y + 'px';
     placed.push(p);
   }}
@@ -565,9 +679,16 @@ requestAnimationFrame(() => {{
     if (up) up_y = y + 22; else dn_y = y - 22;
   }}
   // Widths change when labels merge, so the right alignment is a final
-  // pass over everything.
-  for (const p of placed) p.tag.style.left =
-    Math.max(0, w - 6 - p.tag.offsetWidth) + 'px';
+  // pass over everything. Context labels stay against the LEFT edge now:
+  // the right belongs to the plan (see the boxes below), and a rule the
+  // eye can see beats a rule it has to infer.
+  // `placed` also holds the PLAN labels' boxes, which have no tag of
+  // their own to move — they were positioned when they were drawn. This
+  // loop threw on the first of them and left every context label at
+  // left:0, which is exactly the kind of silent JS failure a render test
+  // catches and a content test never would.
+  for (const p of placed) if (p.tag) p.tag.style.left = '6px';
+
 }});
 </script>
 """

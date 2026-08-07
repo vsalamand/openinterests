@@ -177,14 +177,26 @@ CHECKIN_PROMPT = (
 #: assez lisibles" — the text panels never SAW the PNG). One vision call per
 #: product panel, on the day's plan-chart image.
 CHART_PROMPT = (
-    "Tu es un trader qui reçoit ce chart de plan de trade sur MOBILE via "
-    "Telegram, en thème sombre. Juge uniquement la LISIBILITÉ et l'UX du "
-    "chart (pas la qualité du plan) : hiérarchie visuelle, collisions ou "
-    "empilements d'étiquettes, tailles de texte, visibilité de la zone "
-    "no-trade, distinction triggers/TP/SL/positions, ce qui manque ou ce "
-    "qui est en trop pour comprendre le plan en 2 secondes. Liste les "
-    "problèmes CONCRETS avec leur fix, du plus grave au plus mineur, puis "
-    "note /5. Si c'est bon, dis-le. 200 mots max, en français."
+    "Tu es un trader qui reçoit ce chart sur MOBILE via Telegram, en thème "
+    "sombre. Le chart suit délibérément les STANDARDS D'AFFICHAGE "
+    "TradingView (décision produit 2026-08-07) : un trade est dessiné avec "
+    "l'outil long/short — une ligne d'entrée, une BOÎTE VERTE jusqu'à la "
+    "cible, une BOÎTE ROUGE jusqu'au stop, et le ratio net ; le volume "
+    "profile est affiché en POC + VAH + VAL dans une seule couleur ; le "
+    "prix courant est le marqueur natif de la librairie sur l'axe. Le plan "
+    "occupe l'espace à DROITE des bougies (le futur), le contexte marché "
+    "est étiqueté à gauche. Ne propose pas de revenir à des lignes "
+    "séparées avec étiquettes TP/SL : c'est ce que le standard remplace. "
+    "Les charts n'ont pas le même objectif selon le produit : le chart de "
+    "BRIEF répond à « où en est-on et qu'est-ce qui me ferait agir » "
+    "(structure + les deux branches conditionnelles) ; le chart d'AGENT "
+    "répond à « qu'est-ce que je porte » (le livre, sans structure "
+    "marché). Juge la LISIBILITÉ et l'UX (pas la qualité du plan) : "
+    "hiérarchie visuelle, collisions ou empilements, tailles de texte, "
+    "lisibilité des boîtes et de leurs prix, ce qui manque ou ce qui est "
+    "en trop pour comprendre en 2 secondes, et tout écart au standard. "
+    "Liste les problèmes CONCRETS avec leur fix, du plus grave au plus "
+    "mineur, puis note /5. Si c'est bon, dis-le. 200 mots max, en français."
 )
 
 

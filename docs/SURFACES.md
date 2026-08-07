@@ -25,8 +25,8 @@ list.
 | Fact | Appears on | Rule |
 |---|---|---|
 | Trigger price | 1, 2, 3, 4, 5, 6 | one display rounding per asset scale (`_disp` / `_fmt_px`) |
-| Target / stop | 1, 3, 4, 5 | brief says "target/stop"; the chart may abbreviate TP/SL |
-| R:R | 1, 4 | always NET of friction, never the raw ratio |
+| Target / stop | 1, 3, 4, 5 | brief says "target/stop"; on the chart they are the EDGES of the position boxes (TradingView long/short tool), never separate labelled lines |
+| R:R | 1, 3 (on the position), 4 | always NET of friction, never the raw ratio — one trade, one ratio, on every surface |
 | R:R per card | 5 | GEOMETRIC ratio of the emitted card, flagged `⚠` under 2 — a card is not a plan branch, its friction is priced at resolution |
 | Live price + unrealised R | 5 only | only for an asset the run priced; never a position we cannot price |
 | Resolutions of the last 24h | 5 (a named TODAY block, under EXPOSURE, max 2 lines) | the reader does not diff two messages, and two untitled lines above the positions read as noise |
@@ -38,6 +38,8 @@ list.
 | Exposure in R | 5 (top) | one card = one unit of risk; no euros exist during calibration and none are invented |
 | Action / posture | 1 (decision box), 6 (the whole message) | the check-in IS the posture line: an alert, not a small brief (Vincent 2026-08-07). What each side of the range means belongs to the brief |
 | Chart timeframe | 3, 3(footer) | 15m intraday / 4h swing; the TRIGGER rule stays 4h |
+| Volume profile | 3 (brief variant) | POC + VAH + VAL, the standard rendering, one colour, one indicator — never a nameless band |
+| No-trade zone | 1 (decision box), 3 (header text only) | the two entry lines ARE its edges; it is not a TradingView object and no longer shaded |
 | Spot | 1, 3 (header + the library's last-value axis tag) | the chart draws NO spot line of its own: the standard last-value marker is the library's, and a hand-drawn one cost a dotted line among dotted lines and a label in the pile |
 | Standing brief's date | 6 (tail) | the check-in names the plan it speaks for; the brief IS its own source and never cites itself |
 

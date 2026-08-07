@@ -137,12 +137,15 @@ round 2 in `docs/BACKLOG.md`.
 | K-11 | THE FORK, four rounds running: one reviewer scored the full check-in 4,5/5 ("rien de superflu") and asked for MORE, the other 2/5 and asked for a single sentence | 08-07 (r1→r4) | **Vincent arbitrated 2026-08-07: alert, not a small brief.** `test_the_checkin_is_an_alert_not_a_small_brief` pins the whole message — posture, distance to the nearest trigger, next brief — and names everything the ruling removed (Status, Spot, Triggers block, event risk, bias) so a regression is loud |
 | A-10 | Position size and total risk absent — three findings, two reviewers, two rounds | 08-07 (r3→r4) | **Vincent arbitrated: exposure in R.** There is no capital during calibration, so euros would be a fiction, but a card IS one unit of risk — it is defined by its stop and every outcome is journalled in R. `test_agent_book_leads_with_exposure_then_a_titled_today_block` |
 | A-11 | The day's resolutions float above the positions with no title | 08-07 (r3→r4) | same test — a named `TODAY` block |
+| V-27 | **The standards decision.** Vincent 2026-08-07: *"je veux que tu utilises les standards d'affichage des traders. Ex: un trade est affiché avec l'outil long ou short de TradingView. Le volume profile affiche le POC et VAH et VAL."* Five rounds of reviewers could not tell a short's target from a short's stop, and I kept answering with colours, dash patterns and glyphs — because I was asking line styling to carry a distinction the STANDARD carries with an area | 08-05→07 | `test_the_plan_is_drawn_as_tradingview_positions` + `test_every_position_shows_profit_above_and_risk_below_its_entry` (headless Chromium: a long's green box is above its entry, a short's below) + `test_the_volume_profile_is_rendered_the_standard_way` |
+| V-28 | The charts were one template for four products | 08-07 | `test_the_brief_chart_carries_market_structure_and_the_plan` + `test_the_agent_chart_carries_the_book_and_no_market_structure` |
+| V-26 | R:R absent from the chart (refused once on the two-layers rule) | 08-07 (r4) | **Reversed:** the ratio is part of the position tool, and the brief already prints it net in the Decision Box and the caption. `test_the_chart_ratio_is_net_and_agrees_with_the_caption` keeps the three surfaces on ONE number |
+
 ## Refused
 
 | ID | Finding | Why |
 |---|---|---|
 | K-10 | The event line names a risk with no consequence (one voice) / is superfluous in a continuity message (another) | Answered by SUBTRACTION, not by wording: the check-in carries no event line at all since Vincent's arbitration (2026-08-07). The five-word consequence I had just shipped went with it, and its test went with the code it tested — a test for a line that cannot exist is worse than no test |
-| V-26 | R:R on the chart's trigger labels | Two-layers rule: a ratio is trading-layer. The caption carries it NET of friction, once, and the brief's Decision Box owns the verdict. Adding it to the picture would put the same number on a fourth surface |
 
 
 | ID | Finding | Why |
