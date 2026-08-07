@@ -673,8 +673,11 @@ requestAnimationFrame(() => {{
       // Coloured by SIGN, not by side: "-0.6R" printed inside a green
       // label is a contradiction the eye resolves the wrong way.
       const r = document.createElement('span');
-      r.textContent = '  ' + p.pnl;
-      r.style.color = p.pnl.startsWith('-') ? '#f0a3a0' : '#7fe3b4';
+      r.textContent = '  \u00b7 ' + p.pnl;
+      // Measured pink already, and filed as "affiché en vert" twice —
+      // at 13-16px beside a green label the salmon did not read as a
+      // loss. Brighter, and detached by a separator.
+      r.style.color = p.pnl.startsWith('-') ? '#ff7b74' : '#7fe3b4';
       inner.appendChild(r);
     }}
     ent.appendChild(inner);
@@ -815,18 +818,13 @@ requestAnimationFrame(() => {{
     const z1 = s.priceToCoordinate(D.zone[1]);
     const z2 = s.priceToCoordinate(D.zone[0]);
     if (z1 !== null && z2 !== null && Math.abs(z2 - z1) > 46) {{
-      // Shaded again — but only in the PLAN SPACE. The reason it was
-      // dropped was that a full-width band fought the value area for the
-      // one channel a shaded region has; the value area is clipped to
-      // the candles now, so the right side is free and the zone can be
-      // a surface where the plan lives.
-      const band = document.createElement('div');
-      band.style.cssText = 'position:absolute;left:' + (w * (1 - PLAN))
-        + 'px;width:' + (w * PLAN) + 'px;top:' + Math.min(z1, z2)
-        + 'px;height:' + Math.abs(z2 - z1) + 'px;pointer-events:none;'
-        + 'z-index:1;background:repeating-linear-gradient(45deg,'
-        + 'rgba(224,164,88,.10) 0 5px,rgba(224,164,88,.04) 5px 11px)';
-      lwc.appendChild(band);
+      // NOT SHADED. Third attempt, third collision — and this one cost
+      // the brief chart a full point: the band and the long's RISK box
+      // cover almost the same prices by construction, so two amber
+      // hatched regions with the same bounds made the reader ask whether
+      // that area was a stop or a prohibition. Full width it fought the
+      // value area; in the plan space it fought the boxes. The words are
+      // what survives, and the header carries the numbers.
       const el = document.createElement('div');
       el.className = 'lbl pos';   // a PLAN annotation, not market context
       el.textContent = 'NO TRADE';

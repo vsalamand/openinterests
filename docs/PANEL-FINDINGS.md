@@ -176,6 +176,8 @@ round 2 in `docs/BACKLOG.md`.
 | V-53 | The timeframe only in the footer legend | 08-07 (r7) | `BTC · 4h · Swing plan · spot 64,500` |
 | K-15 | "tonight's 00:00 UTC close" is in fact TOMORROW's date — a tired reader can be a day out | 08-07 (r7) | `test_checkin_says_tonight_decides_when_a_trigger_is_within_a_day` asserts "the Jul 23 00:00 UTC close" |
 | K-16 | No pointer to what happens if it triggers — 3 rounds | 08-07 (r5→r7) | "If it triggers, the plan is in the Jul 20 brief" — a REFERENCE, not an execution instruction, which matters because the reader does not execute during calibration |
+| K-17 | "Nothing before the Aug 08 00:00 UTC close" hides that Aug 08 00:00 **is tonight** — dating it made it read as a future day | 08-07 (r8) | today first, the appointment second: "Nothing today — tonight's close (Aug 08, 00:00 UTC) decides: below 1,882.5 (1.1% below) the plan turns bearish". The distance carries its direction too |
+| V-54 | The P&L printed "in green" on a losing position — filed twice | 08-07 (r7→r8) | measured pink already (`rgb(240,163,160)`); at 13–16px beside a green label it did not READ as a loss. Brighter red and a separator |
 
 ## Refused
 
@@ -190,6 +192,9 @@ round 2 in `docs/BACKLOG.md`.
 | C-05 | Check-in header says 10:12 UTC for a 06:30 product | The reviewed copy came from a manual re-run. The scheduled run stamps its own time correctly |
 | V-34 | Volume profile "absent" from the AGENT chart, filed twice as a standard violation | It is absent BY DESIGN: market structure is the reader's furniture, not the portfolio's (per-product decision, 2026-08-07). The chart lens now states it, so a third filing would be the prompt's fault, not the product's |
 | A-20 | The ⚠ legend and the cumulative record "superflus en live" | The legend was demanded three rounds running by the other voice, and the record is the falsifiability layer's own scorecard — the whole point of the product. Both stay in the footer, read once |
+| V-55 | The no-trade zone shaded on the chart | **Third attempt, third collision — and this one cost the brief chart a full point.** Full width it fought the volume profile for the one channel a shaded region has; in the plan space it covered almost the same prices as the long's RISK box, so two amber hatched regions with the same bounds made the reader ask whether that area was a stop or a prohibition. The words survive; the header carries the numbers |
+| V-56 | The entry line dashed on an active position (ETH) | Measured solid: `linear-gradient`, not `repeating-linear-gradient`. The chart under review carried a waiting card alongside the filled one |
+| K-18 | "Posture : flat" at the head of the check-in | The reader holds nothing during calibration — that is the product decision, not an omission. The BOOK is the agent bot's message; putting a posture line on the check-in would restate a constant |
 | A-13 | Position size and capital on the book chart | Same reason as A-10: no capital is engaged during calibration, so euros would be a fiction. The unrealised R is there instead (A-12) |
 
 ---

@@ -714,3 +714,19 @@ def test_a_tight_branch_still_shows_its_ratio():
     assert "const roomy = Math.abs(yT - yE) > 48;" in src
     assert "if (p.rr && !roomy) inner.textContent +=" in src
     assert "if (p.rr && roomy) {" in src
+
+
+def test_the_no_trade_zone_is_named_not_shaded():
+    """V-55, refused after three attempts. Full width, the band fought the
+    volume profile for the one channel a shaded region has; in the plan
+    space it covered almost the same prices as the long's RISK box, and
+    two amber hatched regions with the same bounds made a reader ask
+    whether that area was a stop or a prohibition — which cost the brief
+    chart a full point. The words survive; the header carries the
+    numbers."""
+    html = plan_chart_html(_busy_state(), _fixture_read())
+    assert "No-trade zone 63,700–65,450" in html      # the header
+    assert "NO TRADE" in html                          # the words, in place
+    # and nothing paints a second amber region
+    body = html.split("if (D.zone", 1)[1].split("});", 1)[0]
+    assert "rgba(224,164,88" not in body, body
