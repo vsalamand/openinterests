@@ -99,6 +99,17 @@ def static_checks() -> None:
               f"run-daily panels the {product} product")
     check("--products tactical" in intra,
           "run-intraday panels the day trade product")
+    # The only check that runs on LIVE data. Every other test drives fakes,
+    # which is why "green suite, broken product" kept happening.
+    check((REPO / "deploy" / "smoke.py").exists(),
+          "the real-data smoke exists")
+    check("deploy/smoke.py" in daily,
+          "run-daily installs the 05:30 real-data smoke cron")
+    # The register's feed must reach git, or the fold-in needs a probe and
+    # therefore a human who remembers (2026-08-07).
+    backup = (WF / "backup.yml").read_text(encoding="utf-8")
+    check("findings.jsonl" in backup,
+          "the nightly backup carries the findings journal off the VPS")
     check('f"{date}-*.agent.png"' in panel,
           "the agent product's charts reach the vision review")
     for product in ("agent", "checkin"):
@@ -139,6 +150,7 @@ def vps_checks(today: str) -> None:
     check(bool(re.search(r"^30 6 \* \* \* .*run-daily\.sh", cron, re.MULTILINE)),
           "crontab: daily entry fires 7/7 (weekend archives)")
     check("run-intraday.sh" in cron, "crontab: intraday weekday entry installed")
+    check("deploy/smoke.py" in cron, "crontab: real-data smoke installed")
 
     ran_today = f"=== {today}" in (REPO / "data" / "cron.log").read_text(
         encoding="utf-8", errors="ignore")[-20000:]

@@ -447,6 +447,15 @@ fakes, zero network.
   information too. The panel now covers EVERY product (swing brief, day
   trade, swing check, trading agent) and every chart, and the register
   ingests itself from the reviewers' REGISTRE blocks.
+- **The real-data smoke** (2026-08-07, Vincent "go"): `deploy/smoke.py`,
+  05:30 UTC daily, an hour before the product. Every unit test drives
+  fakes; live state has shapes fixtures never have (a price bucketed onto
+  both sides of the book, a 3h-old session value area, a liquidation zone
+  at +427%, a wall the appendix cannot show) — each reached the reader
+  through a fully green suite. It asserts those invariants on LIVE state,
+  then runs the whole publication path on the day's cached read: gate,
+  lint, renderers, a real chart screenshot. No LLM, no Telegram, $0.
+  Asserted by health_check (script + cron + backup of the findings feed).
 - **Guardrails (post-audit 2026-08-03, standing rules)**: (1) NEVER edit a
   production workflow for a probe — write the command into deploy/.probe
   and push (probe.yml runs it on the VPS, logs in the job; CTO review

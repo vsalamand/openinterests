@@ -251,11 +251,33 @@ def main(argv=None) -> int:
     ap.add_argument("--apply", action="store_true",
                     help="dev: fold the journal into docs/PANEL-FINDINGS.md")
     ap.add_argument("--journal", default=str(JOURNAL))
+    ap.add_argument("--from-backup", action="store_true",
+                    help="read the journal from the vps-data-backup branch "
+                         "(where the nightly backup lands it) instead of the "
+                         "local data/ — the dev container has no VPS journal")
     args = ap.parse_args(argv)
     if args.apply:
         entries = []
+        text = None
+        if args.from_backup:
+            # The nightly backup already carries every journal off the VPS
+            # into `vps-data-backup`. Reading it from there makes the
+            # fold-in ONE command with no probe round-trip — the last
+            # manual step in the correction loop (2026-08-07).
+            import subprocess
+            subprocess.run(["git", "fetch", "--quiet", "origin",
+                            "vps-data-backup"], cwd=REPO)
+            r = subprocess.run(
+                ["git", "show", "origin/vps-data-backup:findings.jsonl"],
+                cwd=REPO, capture_output=True, text=True)
+            if r.returncode != 0:
+                print("findings: no journal on the backup branch yet")
+                return 0
+            text = r.stdout
         try:
-            for line in Path(args.journal).read_text(encoding="utf-8").splitlines():
+            for line in (text if text is not None
+                         else Path(args.journal).read_text(
+                             encoding="utf-8")).splitlines():
                 if line.strip():
                     entries.append(json.loads(line))
         except OSError:
