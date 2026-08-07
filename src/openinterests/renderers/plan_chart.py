@@ -586,6 +586,16 @@ requestAnimationFrame(() => {{
         + a + ');border:' + (warm ? 2 : 1) + 'px '
         + (p.pending ? 'dashed' : 'solid') + ' rgba(' + rgb + ','
         + (warm ? .95 : .75) + ');'
+        // A CLIPPED EDGE IS NOT AN EDGE. When the leg runs off the frame
+        // the box stops at the pane, and that border then reads as the
+        // target itself \u2014 "bo\u00eete +15.8R tronqu\u00e9e : cible 57,759 hors
+        // cadre, le bas de bo\u00eete se lit comme la cible" (round 12). The
+        // border on the CLIPPED side is dropped: an open edge is what "it
+        // continues past here" looks like. y1 is always the entry, y2 the
+        // leg, so the clipped side is simply whichever end y2 is.
+        + ((warm ? p.stopClipped : p.clipped)
+           ? (y2 < y1 ? 'border-top:none;' : 'border-bottom:none;')
+           : '')
         + 'box-sizing:border-box;pointer-events:none;z-index:3';
       el.dataset.pos = String(i);
       lwc.appendChild(el);
@@ -617,9 +627,15 @@ requestAnimationFrame(() => {{
     // dashes read as belonging to the position that IS open, and the
     // legend ("dashed = order waiting") then contradicted the picture —
     // filed three rounds running. It starts where the plan starts.
-    const lx = p.pending ? w * (1 - PLAN) : 0;
+    // A PENDING LINE STAYS IN ITS OWN CELL. Run to the right edge it
+    // crossed every neighbour's boxes ("les lignes dashed s'\u00e9tendent sur
+    // toute la largeur et traversent les cartes voisines", round 12) —
+    // and an order that has not filled has no history to be read against
+    // anyway, which is why it starts at the plan space in the first place.
+    const lx = p.pending ? planX + i * cell : 0;
+    const lw = p.pending ? Math.max(30, cell - 4) : w;
     line.style.cssText = 'position:absolute;left:' + lx + 'px;width:'
-      + (w - lx) + 'px;top:'
+      + (lw - (p.pending ? 0 : lx)) + 'px;top:'
       + yE + 'px;height:' + (p.pending ? 2 : 4) + 'px;'
       + 'background:' + (p.pending
         ? 'repeating-linear-gradient(to right,rgba(232,230,225,.7) 0 9px,'

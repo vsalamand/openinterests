@@ -851,6 +851,36 @@ def test_a_three_card_book_still_says_which_are_open(tmp_path):
     # Every pill says whether the card is carried or waiting — that is what
     # the book is for, and no card count may take it away.
     assert all(p.startswith(("IN ", "WAITING")) for p in pills), pills
+    # AND each pending line stays in its OWN cell. Run to the right edge
+    # they crossed every neighbour's boxes ("les lignes dashed traversent
+    # les cartes voisines", round 12) — invisible to a one-card fixture,
+    # where the cell IS the plan space.
+    from playwright.sync_api import sync_playwright
+    exe = _find_chromium()
+    with sync_playwright() as p:
+        kwargs = {"args": ["--no-sandbox", "--disable-gpu"]}
+        if exe:
+            kwargs["executable_path"] = exe
+        browser = p.chromium.launch(**kwargs)
+        page = browser.new_page(viewport={"width": 1080, "height": 720})
+        page.set_content(html, wait_until="load")
+        page.wait_for_timeout(400)
+        lines = page.evaluate(
+            "(() => {const f = document.getElementById('lwc')"
+            "  .getBoundingClientRect();"
+            " const w = chart.timeScale().width(), n = D.positions.length;"
+            " const cell = (w - (w * 0.68 + 4) - 6) / n;"
+            " return Array.from(document.querySelectorAll('.entryline'))"
+            "   .map(e => {const r = e.getBoundingClientRect();"
+            "     const i = Number(e.dataset.pos);"
+            "     return {i, pending: D.positions[i].pending,"
+            "             x: r.x - f.x, right: r.right - f.x,"
+            "             lo: w * 0.68 + 4 + i * cell,"
+            "             hi: w * 0.68 + 4 + (i + 1) * cell}; }); })()")
+        browser.close()
+    for ln in lines:
+        if ln["pending"]:
+            assert ln["x"] >= ln["lo"] - 1 and ln["right"] <= ln["hi"] + 1, ln
 
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
@@ -881,6 +911,46 @@ def test_a_sub_minimum_ratio_is_not_red_inside_a_green_box(tmp_path):
     r, g, b = [int(v) for v in colour[4:-1].split(",")]
     assert not (r > 200 and g < 130 and b < 130), colour   # not the loss red
     assert r > 180 and 130 < g < 200 and b < 130, colour   # amber
+
+
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_a_clipped_box_does_not_pretend_its_edge_is_the_target(tmp_path):
+    """Round 12: "boîte +15.8R tronquée : cible 57,759 hors cadre, le bas
+    de boîte se lit comme la cible". A leg that runs off the frame stops
+    at the pane, and a closed border there is a lie about where the target
+    is. The clipped side has no border — an open edge is what "it
+    continues past here" looks like."""
+    pytest.importorskip("playwright")
+    from playwright.sync_api import sync_playwright
+    read = _fixture_read()
+    for lv in read.levels:
+        if lv.direction == "down":
+            lv.first_target.value = 41000.0        # far below the frame
+    html = plan_chart_html(_busy_state(), read)
+    exe = _find_chromium()
+    with sync_playwright() as p:
+        kwargs = {"args": ["--no-sandbox", "--disable-gpu"]}
+        if exe:
+            kwargs["executable_path"] = exe
+        browser = p.chromium.launch(**kwargs)
+        page = browser.new_page(viewport={"width": 1080, "height": 720})
+        page.set_content(html, wait_until="load")
+        page.wait_for_timeout(400)
+        sides = page.evaluate(
+            "(() => {const i = D.positions.findIndex(p => p.clipped);"
+            " return Array.from(document.querySelectorAll('div.pos:not(.lbl)'))"
+            "   .filter(e => e.dataset.pos === String(i))"
+            "   .map(e => {const c = getComputedStyle(e);"
+            "     return [c.borderTopWidth, c.borderBottomWidth,"
+            "             c.borderTopColor.includes('67, 197, 138')"
+            "             || c.borderBottomColor.includes('67, 197, 138')];"
+            "   }); })()")
+        browser.close()
+    green = [s for s in sides if s[2]]
+    assert green, sides                            # the profit box was found
+    # the short's target is BELOW: its bottom edge is the clipped one
+    assert green[0][1] == "0px", green
+    assert green[0][0] != "0px", green             # the entry edge stays
 
 
 def test_the_footer_explains_a_dash_only_when_one_is_drawn():

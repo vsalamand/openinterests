@@ -230,3 +230,35 @@ def test_a_closed_row_cited_again_reopens_as_a_regression():
     assert "RÉGRESSION" in open_part
     assert "#156" in open_part                     # the fix reference survives
     assert "V-65" not in out.split("## Fixed")[1]  # and left the closed list
+
+def test_a_row_that_confirms_a_fix_is_not_journalled():
+    """Round 12, Grok: `K-24 | persiste | date résolue, pas de double
+    datation`. `persiste` means "the DEFECT is still there"; the reviewer
+    used it for "the FIX persists" — the opposite polarity — and both rows
+    were journalled as open findings. A register that files a confirmation
+    as open lies about how much work is left."""
+    text = ("REGISTRE:\n"
+            "K-24 | tient | date résolue, pas de double datation\n"
+            "K-19 | tient | « One thing today » correct, pas de « Nothing »\n"
+            "A-38 | regression | agrégat +28.4R toujours incohérent\n"
+            "NEW | ouvert | le tri WAITING n'affiche pas la distance\n")
+    rows = findings.parse(text, product="checkin")
+    ids = [r["id"] for r in rows]
+    assert "K-24" not in ids and "K-19" not in ids     # confirmations
+    assert ids == ["A-38", "NEW"], rows                # real defects only
+
+
+def test_a_defect_is_never_dropped_for_the_words_it_uses():
+    """The first attempt inferred confirmations from PROSE and swallowed
+    seven realistic defect rows out of eight — "la date n'est toujours pas
+    corrigée" contains "corrigée". Silent under-reporting is the one
+    failure this register exists to prevent, and it is strictly worse than
+    a confirmation showing up as a row someone can see and delete."""
+    text = ("REGISTRE:\n"
+            "K-01 | persiste | la date n'est toujours pas corrigée\n"
+            "K-02 | persiste | l'ordre des cartes n'est pas correct\n"
+            "K-03 | aggrave | toujours pas résolu, et pire qu'avant\n"
+            "K-04 | regression | aucune régression ailleurs mais ce libellé est faux\n"
+            "NEW | ouvert | la légende dit OK alors que la boîte est tronquée\n")
+    rows = findings.parse(text, product="checkin")
+    assert len(rows) == 5, rows

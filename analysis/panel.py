@@ -212,6 +212,12 @@ CHART_PROMPT = (
     "l'image et le header en donne les bornes ; trois rendus ont été "
     "essayés et chacun est entré en collision avec le volume profile "
     "ou la boîte de risque. Ne réclame ni bandeau ni hachurage. "
+    "Sur le chart d'AGENT, une pastille WAITING/IN porte l'ÉTAT, pas le "
+    "côté : le côté est déjà dit par la couleur de la pastille ET par "
+    "l'aire (boîte verte au-dessus = long), alors que rien d'autre ne "
+    "dit si la carte est portée ou en attente ; ne réclame pas LONG/SHORT "
+    "dans la pastille. Le chart d'agent n'affiche PAS de zone de "
+    "non-trade : c'est un LIVRE, pas un plan. "
     "Le POINTILLÉ du prix courant est le marqueur natif de la "
     "librairie, c'est-à-dire le standard lui-même : qu'il traverse "
     "une boîte est normal, ce n'est pas un niveau du plan. "
@@ -231,11 +237,20 @@ CHART_PROMPT = (
 REGISTRE = (
     "\n\nTermine OBLIGATOIREMENT par un bloc, sans autre texte apres lui :\n"
     "REGISTRE:\n"
-    "<ID> | persiste|aggrave|partiel|regression | <constat en une ligne>\n"
+    "<ID> | persiste|aggrave|partiel|regression|tient | <une ligne>\n"
     "NEW | ouvert | <constat NOUVEAU en une ligne>\n"
-    "Une ligne par constat que tu viens de faire. Reprends l'ID du registre "
-    "quand le constat y figure deja ; n'ecris NEW que pour ce qui n'y est "
-    "pas. Aucun ID invente."
+    "Une ligne par DEFAUT que tu viens de constater. Reprends l'ID du "
+    "registre quand le defaut y figure deja ; n'ecris NEW que pour ce qui "
+    "n'y est pas. Aucun ID invente.\n"
+    # A reviewer used `persiste` to mean "the FIX persists", i.e. the exact
+    # opposite of a defect, and the two rows were journalled as open
+    # findings (round 12). The verbs describe the DEFECT, never the fix,
+    # and a confirmation has nowhere to go — because it is not a finding.
+    "ATTENTION au sens des verbes : ils qualifient le DEFAUT, jamais la "
+    "correction. `persiste` = le defaut est TOUJOURS LA. Si au contraire "
+    "une correction TIENT, ecris `<ID> | tient | <une ligne>` \u2014 c'est le "
+    "seul verbe qui dit que le defaut a disparu, et ces lignes ne "
+    "comptent pas comme du travail restant."
 )
 
 def _billing_hint(err) -> str:
