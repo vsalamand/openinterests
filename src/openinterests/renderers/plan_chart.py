@@ -188,7 +188,9 @@ def plan_chart_html(state: dict, read,
         word = "LONG" if d == "up" else "SHORT"
         # The A/B/C grade is trading-layer: it left the Decision Box with
         # the product split, so it leaves the BRIEF chart too (2026-08-06).
-        g = f" · {grade}" if grade and variant == "agent" else ""
+        # "LONG · B 64,900" reads as "Buy 64,900" (round-4 review) — the
+        # one letter that must never be mistaken for a side. Spell it.
+        g = f" · grade {grade}" if grade and variant == "agent" else ""
         # The price rides the TITLE now. It used to live on the axis chip,
         # and taking the chips away took it with them — "prix absents sur
         # les étiquettes de triggers" landed in the very next review
@@ -197,8 +199,15 @@ def plan_chart_html(state: dict, read,
         lines.append({"price": trig, "color": side, "style": 0, "width": 3,
                       "title": f"{word}{g} {_fmt_px(trig, scale)}",
                       "axis": True})
-        lines.append({"price": tgt, "color": side, "style": 2, "width": 1,
-                      "title": f"TP {word.lower()} {_fmt_px(tgt, scale)}",
+        # TARGET vs STOP is the pair the reviewers keep confusing — both
+        # thin, both broken, and on the short side both red ("TP short
+        # 62,229 peut se lire comme un stop", round 4, on two charts).
+        # Line style alone cannot fix it: there are three roles, two sides
+        # and two hues. So the LABEL carries the role as a glyph, which is
+        # what the reviewers themselves proposed twice. Widths go to 2 —
+        # "traits pointillés trop fins (1px) pour Telegram mobile".
+        lines.append({"price": tgt, "color": side, "style": 2, "width": 2,
+                      "title": f"◎ TP {word.lower()} {_fmt_px(tgt, scale)}",
                       "axis": False})
         # THREE roles, three unmistakable styles (round-3 vision review,
         # every chart: "lignes toutes fines et pointillées, TP/SL/triggers
@@ -209,13 +218,13 @@ def plan_chart_html(state: dict, read,
         # telling the two stops apart is the label's job, not the hue's.
         lines.append({"price": inv, "color": STOP_COLOR, "style": 1,
                       "width": 2,
-                      "title": f"SL {word.lower()} {_fmt_px(inv, scale)}",
+                      "title": f"✕ SL {word.lower()} {_fmt_px(inv, scale)}",
                       "axis": False})
     # Both branches often share a stop level — one line, one merged label,
     # instead of two stacked boxes.
-    stops = [ln for ln in lines if ln["title"].startswith("SL")]
+    stops = [ln for ln in lines if ln["title"].startswith("✕ SL")]
     if len(stops) == 2 and stops[0]["price"] == stops[1]["price"]:
-        stops[0]["title"] = f"SL both {_fmt_px(stops[0]['price'], scale)}"
+        stops[0]["title"] = f"✕ SL both {_fmt_px(stops[0]['price'], scale)}"
         lines.remove(stops[1])
     # Live filled positions: an IN line in blue — the chart is also the
     # position tracker, not only the plan.
@@ -229,7 +238,11 @@ def plan_chart_html(state: dict, read,
         wait = bool(f.get("waiting"))
         lines.append({"price": float(entry), "color": "#5c9fe0",
                       "style": 3 if not wait else 1, "width": 2 if not wait else 1,
-                      "title": (f"IN {word}" if not wait else f"waiting {word}"),
+                      # With its ENTRY price: "IN long" alone left the
+                      # reader asking at what (round-4 review).
+                      "title": (f"IN {word} {_fmt_px(float(entry), scale)}"
+                                if not wait
+                                else f"waiting {word} {_fmt_px(float(entry), scale)}"),
                       "axis": True})
     # A fill sits AT its trigger: two axis chips at one price stacked
     # unreadably (vision review) — merge the IN chip into the trigger's.
@@ -288,13 +301,20 @@ def plan_chart_html(state: dict, read,
     spot_line = f"spot {_fmt_px(float(spot_usd), scale)}"
     # The A/B/C grade and the IN marker read as unexplained codes on the
     # axis chips (vision review 2026-08-06) — one legend line in the footer.
-    legend = ("A/B/C = setup grade." if variant == "agent" else "")
-    if filled and variant == "agent":
-        legend += " IN = position filled."
+    # The footer carries the one rule that decides whether a wick counts,
+    # and it was called "trop longue et petite pour mobile" twice. The
+    # glyphs are self-evident from the labels (✕ SL / ◎ TP); the grade
+    # is spelled out on the line itself now.
+    legend = (" · IN = position filled" if filled and variant == "agent"
+              else "")
     lib = _VENDOR.read_text(encoding="utf-8")
     data = json.dumps({"rows": rows, "lines": lines, "zone": zone_px,
                        "va": va_band,
-                       "precision": precision, "minmove": minmove})
+                       "precision": precision, "minmove": minmove,
+                       "structure": STRUCTURE_COLOR},
+                      # The page is UTF-8 and the labels carry glyphs (✕ SL,
+                      # ◎ TP): \u-escapes would ship as literal text.
+                      ensure_ascii=False)
     return f"""<!doctype html><meta charset="utf-8">
 <style>
   html,body{{margin:0;background:#131517;color:#e8e6e1;
@@ -316,8 +336,7 @@ def plan_chart_html(state: dict, read,
     <span id="zone">{zone}</span>
     <span>{m.datetime_display}</span></header>
   <div id="lwc"></div>
-  <footer><span>{tf_label} candles · triggers on the {candle_rule} — a wick doesn't count. Times UTC.
-    {legend}</span></footer>
+  <footer><span>Trigger = {candle_rule}, a wick doesn't count · {tf_label} candles · UTC{legend}</span></footer>
 </div>
 <script>{lib}</script>
 <script>
@@ -363,10 +382,14 @@ const s = chart.addSeries(LC.CandlestickSeries, {{
   }}),
 }});
 s.setData(D.rows);
-for (const ln of near) s.createPriceLine({{
+// Handles kept: a STRUCTURE line whose label yields must take its line
+// with it. An unnamed dotted line is not context, it is clutter — "le
+// label AVWAP flotte sans ligne évidente" cuts both ways.
+const drawn = new Map();
+for (const ln of near) drawn.set(ln.price, s.createPriceLine({{
   price: ln.price, color: ln.color, lineWidth: ln.width,
   lineStyle: ln.style, axisLabelVisible: false, title: ln.title,
-}});
+}}));
 chart.timeScale().fitContent();
 // Post-layout overlays (reader 2026-08-05): the library only renders line
 // titles inside axis chips, and six stacked chips were unreadable on
@@ -383,8 +406,8 @@ requestAnimationFrame(() => {{
   // therefore landed on top of each other, which is the collision every
   // vision review has reported since 2026-08-05. They now share a queue.
   const queue = [];
-  const push = (y, text, color, price) =>
-    queue.push({{y, text, color, price}});
+  const push = (y, text, color, price, kind, band) =>
+    queue.push({{y, text, color, price, kind: kind || 'plan', band}});
   // Weekly value area: a faint outline behind the plan, drawn only when it
   // is NOT the same band as the no-trade zone (structure, brief variant).
   if (D.va) {{
@@ -399,7 +422,7 @@ requestAnimationFrame(() => {{
         + 'pointer-events:none;z-index:2';
       lwc.appendChild(el);
       push(top + 2, 'weekly value area', 'rgba(155,163,171,.95)',
-           D.va[1]);
+           D.va[1], 'ctx', el);
     }}
   }}
   if (D.zone) {{
@@ -416,13 +439,20 @@ requestAnimationFrame(() => {{
       // Which frees the fill to actually read as a zone: hatched, so it
       // is visible without the flat tint that darkened the candles
       // inside it (the mistake the round before).
+      // "Hachures quasi invisibles sur fond sombre" — four voices across
+      // two rounds, after "trop pâle" three times before that. A flat
+      // tint alone darkened the candles inside the band (the mistake of
+      // 2026-08-07), so: a faint tint the eye reads as a surface, PLUS
+      // the hatch that says "not a price region, a rule". Both keyed to
+      // the header's orange, which is what one reviewer asked for by
+      // name.
       const cover = h / lwc.clientHeight;
-      const a = cover > 0.5 ? 0.05 : 0.07;
+      const a = cover > 0.5 ? 0.09 : 0.13;
       band.style.cssText = 'position:absolute;left:0;top:' + top + 'px;height:'
         + h + 'px;width:' + w + 'px;pointer-events:none;z-index:1;'
         + 'background:repeating-linear-gradient(45deg,'
-        + 'rgba(224,164,88,' + a + ') 0 6px,'
-        + 'rgba(224,164,88,0) 6px 12px)';
+        + 'rgba(224,164,88,' + a + ') 0 5px,'
+        + 'rgba(224,164,88,' + (a / 2.6) + ') 5px 11px)';
       lwc.appendChild(band);
       // The band is NOT named in the chart any more: the header carries
       // "No-trade zone 63,700–65,450" in full, and between two coloured
@@ -462,8 +492,13 @@ requestAnimationFrame(() => {{
   const placed = [];
   for (const l of near) {{
     const y = s.priceToCoordinate(l.price);
-    if (y !== null) push(y - 11, l.title, l.color, l.price);
+    if (y !== null) push(y - 11, l.title, l.color, l.price,
+                         l.color === D.structure ? 'ctx' : 'plan');
   }}
+  // The library's own price tag occupies a row on the scale. A context
+  // label landing there reads as glued to it ("AVWAP collé au ticker de
+  // prix", round 4) — and unlike a plan label it is expendable.
+  const tagY = s.priceToCoordinate(D.rows[D.rows.length - 1].close);
   // A LABEL NEVER LEAVES ITS LINE. The old pass pushed a colliding label
   // down 22px at a time until it found room — which is how "SL short
   // 63,700" ended up printed against the 63,300 line, and how "spot
@@ -473,9 +508,26 @@ requestAnimationFrame(() => {{
   // moving: two labels within a line-height are two roles at one level —
   // "SHORT 1,882.5 · SL long" — which is exactly what the reviewers asked
   // for and truer than either label alone.
-  const all = queue.slice().sort((a, b) => a.y - b.y);
+  // PLAN FIRST: a context label is expendable, a plan label is not, so
+  // the plan claims its row before structure gets a chance to occupy it.
+  const all = queue.slice().sort(
+    (a, b) => (a.kind === b.kind ? a.y - b.y : a.kind === 'plan' ? -1 : 1));
   for (const t of all) {{
     const twin = placed.find(p => Math.abs(p.y - t.y) < 22);
+    // Context yields, never merges: "SL long 1,882.5 · SHORT · weekly
+    // value area" put three registers on one line and made the SHORT
+    // trigger ambiguous (round 4, twice). The appendix carries the value
+    // area; the chart carries the decision.
+    if (t.kind === 'ctx' && (twin || (tagY !== null
+                                      && Math.abs(tagY - 11 - t.y) < 22))) {{
+      const h = drawn.get(t.price);
+      if (h) {{ s.removePriceLine(h); drawn.delete(t.price); }}
+      else if (t.band) t.band.remove();
+      continue;
+    }}
+    // Two roles at a price is a merge; three is a sentence. A third
+    // claimant yields the same way context does.
+    if (twin && twin.texts.length >= 2) continue;
     if (twin) {{
       // One price, printed once: "SL long 63,700 · SHORT 63,700" says the
       // same number twice for no reader benefit.
