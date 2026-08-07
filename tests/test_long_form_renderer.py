@@ -361,10 +361,9 @@ def test_monospace_budget_holds_for_eth_scale_prices():
     assert not _too_wide(md), _too_wide(md)
 
 
-def test_trap_block_surfaces_above_the_appendix_once():
-    """Reader 2026-08-06: naming the failure path is what makes a short post
-    useful — ours was buried in the appendix. It moves up, it does not
-    duplicate."""
+def test_trap_block_leads_the_appendix_once():
+    """The failure path is the first thing worth reading once the reader
+    taps through (ten-second base, 2026-08-07). Moved, never duplicated."""
     from openinterests.read import load_read as _lr, Block
     read = _lr(FIX / "2026-07-16-1228Z-read.json")
     trap = Block(prose="The trap: a push above the trigger that rejects "
@@ -373,10 +372,19 @@ def test_trap_block_surfaces_above_the_appendix_once():
     md = render_long_form(read, _fixture_state())
     assert md.count("The trap:") == 1
     body, appendix = md.split('<details class="appendix">', 1)
-    assert "The trap:" in body and "The trap:" not in appendix
+    # the ten-second base carries the decision only; the why is one tap down
+    assert "The trap:" not in body and "The trap:" in appendix
+    assert appendix.index("The trap:") < appendix.index("### Key levels")
 
 
-def test_brief_without_a_trap_block_renders_unchanged():
+def test_ten_second_base_holds_only_the_decision():
+    """Reader 2026-08-07: "le message de base doit permettre de lire le
+    marché en 10s" — hook, decision box, action. The verdict prose that
+    explains WHY sits one tap down."""
     read = load_read(FIX / "2026-07-16-1228Z-read.json")
     md = render_long_form(read, _fixture_state())
-    assert "The trap" not in md.split('<details class="appendix">')[0]
+    base, appendix = md.split('<details class="appendix">', 1)
+    assert "Action:" in base
+    assert read.verdict.prose[:40] not in base
+    assert read.verdict.prose[:40] in appendix
+    assert len([l for l in base.splitlines() if l.strip()]) <= 22

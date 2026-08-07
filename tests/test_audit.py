@@ -500,7 +500,8 @@ def test_hook_renders_above_decision_box_and_gates():
     md = render_long_form(read)
     body = md.split("<details")[0]
     assert "**Spot 64,146 sits pinned" in body
-    assert body.index("Spot 64,146 sits pinned") < body.index(read.verdict.prose[:40])
+    # (rendered without state, so the box opens on its Action row)
+    assert body.index("Spot 64,146 sits pinned") < body.index("Action  Flat")
     # round-trip keeps the hook; absent hook stays absent
     assert "hook" in read_to_dict(read)
     d = read_to_dict(read); d.pop("hook")
