@@ -47,6 +47,17 @@ if ! crontab -l 2>/dev/null | grep -qF "$CRON_LINE"; then
     && echo "vps crontab entry updated: daily 06:30 UTC"
 fi
 
+# End-to-end smoke on REAL data, 05:30 UTC — an hour before the product
+# goes out (2026-08-07). Every unit test drives fakes; live state has the
+# shapes the market actually produces, and each of those reached the reader
+# through a fully green suite. Own cron line so a failure is visible even
+# on a day the brief does not run.
+SMOKE_LINE="30 5 * * * cd \$HOME/openinterests && PYTHONPATH=src ./.venv/bin/python deploy/smoke.py >> \$HOME/openinterests/data/cron.log 2>&1"
+if ! crontab -l 2>/dev/null | grep -qF "$SMOKE_LINE"; then
+  ( crontab -l 2>/dev/null | grep -v "deploy/smoke.py"; echo "$SMOKE_LINE" ) | crontab - \
+    && echo "vps crontab entry updated: smoke 05:30 UTC"
+fi
+
 # Secrets: ANTHROPIC_API_KEY / TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID
 set -a
 [ -f .env ] && . ./.env
