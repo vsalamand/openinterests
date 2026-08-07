@@ -77,3 +77,22 @@ def test_a_checkin_day_state_is_found_in_the_tmp_cache(tmp_path, monkeypatch):
     out = preview.build("2026-08-07", ["BTC"], 1786100000)
     assert isinstance(out, list)
     assert (tmp_path / ".preview").exists()
+
+
+def test_preview_stamps_the_scheduled_hour_not_the_run_hour(monkeypatch):
+    """K-07: the reviewers spent a finding on "14:26 UTC for a 06:30
+    check-in" two rounds running. That is an artefact of the REVIEW — a
+    preview runs whenever I ship — and each time it burned a slot that a
+    real product defect should have had."""
+    from datetime import datetime, timezone
+    seen = {}
+
+    def fake_build(date, assets, now_ts):
+        seen["date"], seen["ts"] = date, now_ts
+        return []
+
+    monkeypatch.setattr(preview, "build", fake_build)
+    assert preview.main(["--date", "2026-08-07", "--build-only"]) == 0
+    stamped = datetime.fromtimestamp(seen["ts"], timezone.utc)
+    assert (stamped.hour, stamped.minute) == (6, 30)
+    assert stamped.strftime("%Y-%m-%d") == "2026-08-07"

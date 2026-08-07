@@ -162,14 +162,9 @@ def _load_run_ids(path: Path) -> set:
     return out
 
 
-def latest_prior_read(briefs_dir: Path, today_date: str, asset: str = "BTC",
-                      include_today: bool = False) -> "dict | None":
-    """The most recent saved read from a day BEFORE today_date (YYYY-MM-DD).
-
-    include_today=True also accepts a read generated earlier TODAY — the
-    event-driven path (2026-08-01) can publish a full brief minutes after
-    the 00:00 close, and the 06:30 check must reference THAT brief instead
-    of re-sending it."""
+def latest_prior_path(briefs_dir: Path, today_date: str, asset: str = "BTC",
+                      include_today: bool = False) -> "Path | None":
+    """The file the latest prior read lives in — its name carries the date."""
     briefs_dir = Path(briefs_dir)
     if not briefs_dir.is_dir():
         return None
@@ -178,10 +173,37 @@ def latest_prior_read(briefs_dir: Path, today_date: str, asset: str = "BTC",
         if (p.name[:10] <= today_date if include_today
             else p.name[:10] < today_date)
     )
-    if not candidates:
+    return candidates[-1] if candidates else None
+
+
+def latest_prior_date(briefs_dir: Path, today_date: str, asset: str = "BTC",
+                      include_today: bool = False) -> "str | None":
+    """YYYY-MM-DD of the standing brief a check-in is speaking for.
+
+    A continuity message that never names its source asks the reader to
+    remember which brief is standing — "à quel brief se réfère ce plan ?"
+    (preview review 2026-08-07). The date is in the filename; nothing
+    needs to be derived from the read itself.
+    """
+    p = latest_prior_path(briefs_dir, today_date, asset=asset,
+                          include_today=include_today)
+    return p.name[:10] if p is not None else None
+
+
+def latest_prior_read(briefs_dir: Path, today_date: str, asset: str = "BTC",
+                      include_today: bool = False) -> "dict | None":
+    """The most recent saved read from a day BEFORE today_date (YYYY-MM-DD).
+
+    include_today=True also accepts a read generated earlier TODAY — the
+    event-driven path (2026-08-01) can publish a full brief minutes after
+    the 00:00 close, and the 06:30 check must reference THAT brief instead
+    of re-sending it."""
+    p = latest_prior_path(briefs_dir, today_date, asset=asset,
+                          include_today=include_today)
+    if p is None:
         return None
     try:
-        return json.loads(candidates[-1].read_text(encoding="utf-8"))
+        return json.loads(p.read_text(encoding="utf-8"))
     except (ValueError, OSError):
         return None
 

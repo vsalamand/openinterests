@@ -211,11 +211,54 @@ def test_checkin_day_with_valid_swing_bias_sends_one_liner_no_llm(tmp_path):
     assert "Posture:" not in txt          # the action line replaced it
     assert "Deribit" not in txt and "Weekend:" not in txt
     assert "Flow since brief" not in txt
-    assert "Next full brief: Thursday" in txt
+    # The tail NAMES THE STANDING BRIEF: a check-in speaks for a plan it
+    # never identified, so the reader had to remember which one was live
+    # ("aucune référence au brief d'origine", preview review 2026-08-07).
+    assert "Plan from the Jul 20 brief · Next full brief: Thursday." in txt
     # The persisted copy is the REVIEW artefact: same message, as the reader
     # sees it — no wire escapes for a panel to report as a mobile bug.
     saved = (briefs / "2026-07-22-BTC-checkin.md").read_text(encoding="utf-8")
     assert "Daily close > 65,450" in saved and "&gt;" not in saved
+
+
+def test_checkin_says_tonight_decides_when_a_trigger_is_within_a_day(tmp_path):
+    """"Nothing to do today" was called "trop catégorique" when a trigger
+    sat 1.1% away (preview review 2026-08-07). The decision does not
+    change — still flat — but the posture does, and the yardstick is the
+    typical daily range, not a fixed percentage: a trigger inside one
+    day's range is a trigger tonight's close can reach.
+
+    The twin case (a trigger out of reach keeps the categorical wording)
+    is `test_checkin_day_with_valid_swing_bias_sends_one_liner_no_llm`,
+    whose flat fixture series has no range at all."""
+    db = _load_daily_brief()
+    briefs = tmp_path / "briefs"
+    briefs.mkdir(parents=True)
+    (briefs / "2026-07-20-BTC.read.json").write_text(
+        json.dumps(_swing_read_dict()), encoding="utf-8")
+    state = json.loads(Path(STATE_PATH).read_text(encoding="utf-8"))
+    # A day that ranges 1,000 points (so half a day's move is 500),
+    # closing inside the 63,700–65,450 triggers, with spot 450 (0.7%)
+    # above the bearish one — within reach of tonight.
+    state["series"] = {"candles_4h": [
+        {"t": 1784592000 + i * 14400, "o": 64250, "c": 64250,
+         "h": 64750, "l": 63750, "v": 1.0} for i in range(6)]}
+    state["structure"]["spot_usd"] = 64150.0
+    st = tmp_path / "state.json"
+    st.write_text(json.dumps(state), encoding="utf-8")
+    sends = []
+    kwargs = _run_kwargs(tmp_path, _FakeClient([]), sends, [])
+    kwargs["env"] = _env(OI_STATE_PATH=str(st))
+    kwargs["outcomes_path"] = tmp_path / "o.jsonl"
+    assert db.run(**kwargs) == 0
+    txt = sends[0][2]
+    assert txt.split("\n")[2] == (
+        "<b>Nothing to do yet — a trigger is 0.7% away, inside one day's "
+        "range; tonight's close decides.</b>")
+    # Still one bold sentence, still the same triggers underneath.
+    import re as _re
+    assert sum(1 for b in _re.findall(r"<b>(.*?)</b>", txt)
+               if b.endswith(".")) == 1
 
 
 def test_checkin_intraday_breach_switches_to_watching_wording(tmp_path):

@@ -111,7 +111,7 @@ round 2 in `docs/BACKLOG.md`.
 | B-11 | "Spot buying carries the tape" while 4h CVD is in distribution and taker is 0.85 sell | #135 | prompt rule (a flow claim NAMES its metric and window) + the same pin test — the lint form fired on correct prose and was deleted |
 
 | V-08 | Right-hand labels run over the price scale, masking the graduations | 08-07 | `test_no_label_runs_over_the_price_scale` — a regression I introduced the same day the placement was rewritten (`right:6px` positions against the WIDGET, which includes the scale) |
-| V-09 | Two plan levels at one price print twice: an axis chip and an in-chart label, stacked and unreadable (the long's stop IS the short's trigger) | 08-05→07 | `test_two_plan_levels_at_one_price_are_named_once` — the chip absorbs the other title; the de-collision pass cannot separate them, one is drawn by the library |
+| V-09 | Two plan levels at one price print twice: an axis chip and an in-chart label, stacked and unreadable (the long's stop IS the short's trigger) | 08-05→07 | `test_two_plan_levels_at_one_price_both_get_named` — the chip absorbs the other title; the de-collision pass cannot separate them, one is drawn by the library |
 | V-10 | The no-trade band darkens the red candles inside it — the V-04 fix over-corrected | 08-07 | the borders carry the band now (fill 0.20 → 0.09); measured by the vision review |
 | B-15 | A real order-book wall reads as an invented number: only the LARGEST wall per side rendered in the table, while the prose may cite any wall in the book ("ask wall 65,500 absent from the table", twice in two days) | 08-06→07 | `test_every_order_book_wall_is_verifiable_not_only_the_largest` |
 
@@ -119,6 +119,12 @@ round 2 in `docs/BACKLOG.md`.
 | K-02 | The NEAREST trigger is listed second (−1.1% under +2.7%) | 08-07 | `test_checkin_day_...` asserts the down row precedes the up row when it is closer |
 | K-03 | Two meta lines in the tail (weekend + next brief) | 08-07 | `test_friday_expiry_checkin_...` asserts the single condensed line |
 | K-04 | The check-in was scored down three times for a 12:29 send — my $0 re-runs restamped the reviewed artefact | 08-07 | `test_a_resend_never_overwrites_the_days_reviewed_artefact` (#136) |
+| K-05 | "Nothing to do today" is too categorical when a trigger sits 1.1% away — the decision is the same, the posture is not | 08-07 (preview r2) | `test_checkin_says_tonight_decides_when_a_trigger_is_within_a_day` — the yardstick is the typical daily range, not a fixed percentage; the twin case (out of reach ⇒ categorical) is asserted in `test_checkin_day_...` |
+| K-06 | The check-in speaks for a standing plan it never identifies — the reader has to remember which brief is live | 08-07 (preview r2) | `test_checkin_day_...` asserts "Plan from the Jul 20 brief · Next full brief: Thursday." |
+| K-07 | 14:26 UTC stamped on a 06:30 product, two rounds running | 08-07 (preview r1→r2) | an artefact of the REVIEW, not of the product: `deploy/preview.py` stamps the scheduled hour — `test_preview_stamps_the_scheduled_hour_not_the_run_hour` |
+| V-11 | Prices absent from the trigger labels (LONG·C / SHORT·C) — a regression from removing the axis chips, which carried the number | 08-07 (preview r2) | `test_html_carries_the_full_plan_geometry` asserts the price rides the title; the line is solid width-3 so a trigger never reads as the band's dotted border |
+| V-12 | Labels split left/right with no visible rule — the eye reads in zigzag | 08-07 (preview r2) | `test_every_label_reads_down_one_column` (headless Chromium, measured x) — colour already carries the structure/plan taxonomy, position carries the reading column |
+| V-13 | The spot line doubles a line already at that price (blue dashes + white dots on one pixel row) | 08-07 (preview r2) | `test_the_spot_line_never_doubles_a_line_already_there` — one line carries both names, which is also the more useful fact |
 
 ## Refused
 

@@ -130,8 +130,7 @@ def _structure_lines(state: dict, spot: float, zone: "list | None",
         # plan — one neutral grey, thin and dotted, against the plan's
         # saturated green/red. Context reads as context.
         out.append({"price": float(px), "color": STRUCTURE_COLOR, "style": 2,
-                    "width": 1, "title": "AVWAP", "axis": False,
-                    "side": "left"})
+                    "width": 1, "title": "AVWAP", "axis": False})
     return out
 
 
@@ -184,8 +183,14 @@ def plan_chart_html(state: dict, read,
         # The A/B/C grade is trading-layer: it left the Decision Box with
         # the product split, so it leaves the BRIEF chart too (2026-08-06).
         g = f" · {grade}" if grade and variant == "agent" else ""
-        lines.append({"price": trig, "color": side, "style": 0, "width": 2,
-                      "title": f"{word}{g}", "axis": True})
+        # The price rides the TITLE now. It used to live on the axis chip,
+        # and taking the chips away took it with them — "prix absents sur
+        # les étiquettes de triggers" landed in the very next review
+        # (2026-08-07). Solid and thick, so a trigger never reads as the
+        # no-trade band's dotted border it often sits on.
+        lines.append({"price": trig, "color": side, "style": 0, "width": 3,
+                      "title": f"{word}{g} {_fmt_px(trig, scale)}",
+                      "axis": True})
         lines.append({"price": tgt, "color": side, "style": 2, "width": 1,
                       "title": f"TP {word.lower()} {_fmt_px(tgt, scale)}",
                       "axis": False})
@@ -252,19 +257,38 @@ def plan_chart_html(state: dict, read,
 
     zone_px = ([dns[0][1], ups[0][1]] if ups and dns else None)
     spot_ref = float((state.get("structure") or {}).get("spot_usd") or last_close)
+    struct = (_structure_lines(state, spot_ref, zone_px, scale)
+              if variant == "brief" else [])
+    lines += [s for s in struct if "price" in s]
+    va_band = next((s["band"] for s in struct if "band" in s), None)
     # "You are here" (vision review 2026-08-06: the spot was named in the
     # header but drawn nowhere).
     # V-02 (vision review 2026-08-07): "spot is only in the title". It IS
     # drawn — but as a bare word, so the eye had nothing to anchor. It
     # stays OFF the price axis on purpose: an axis chip at spot stacked on
     # the trigger chip whenever price sat at the trigger (2026-08-05).
-    lines.append({"price": spot_ref, "color": "#e8e6e1", "style": 2, "width": 1,
-                  "title": f"spot {_fmt_px(spot_ref, scale)}",
-                  "axis": False, "side": "left"})
-    struct = (_structure_lines(state, spot_ref, zone_px, scale)
-              if variant == "brief" else [])
-    lines += [s for s in struct if "price" in s]
-    va_band = next((s["band"] for s in struct if "band" in s), None)
+    # And when another line ALREADY sits at spot — a filled entry, a
+    # trigger price is trading at — the two render as one doubled line
+    # ("ligne spot doublée : tirets bleus + pointillés blancs au même
+    # niveau", preview review 2026-08-07). One line, one label saying both
+    # things, which is also the more useful fact: price is AT that level.
+    # Tight tolerance on purpose: this merges lines the eye cannot tell
+    # apart (a few pixels), not lines that merely round to the same
+    # neighbourhood — claiming "spot" on a level $90 away would be worse
+    # than the doubled line.
+    spot_px = _fmt_px(spot_ref, scale)
+    tol = abs(spot_ref) * 0.0005
+    twin = min((ln for ln in lines if abs(ln["price"] - spot_ref) <= tol),
+               key=lambda ln: abs(ln["price"] - spot_ref), default=None)
+    if twin is not None:
+        # The merged label must still carry the NUMBER: `IN long`,
+        # `waiting long` and `AVWAP` have none of their own, and dropping
+        # the spot line without it would reopen V-02 (no price marker).
+        twin["title"] += (" · spot" if spot_px in twin["title"]
+                          else f" · spot {spot_px}")
+    else:
+        lines.append({"price": spot_ref, "color": "#e8e6e1", "style": 2,
+                      "width": 1, "title": f"spot {spot_px}", "axis": False})
     # Spot moved off the price axis into the header: its last-value chip
     # stacked on the trigger chip whenever price sat at the trigger
     # (vision review 2026-08-05 — "LONG·C / 64300 / 64286 empilés").
@@ -358,14 +382,14 @@ chart.timeScale().fitContent();
 requestAnimationFrame(() => {{
   const lwc = document.getElementById('lwc');
   const w = chart.timeScale().width();
-  // ONE label queue per side (2026-08-07). Three independent placement
+  // ONE label queue, period (2026-08-07). Three independent placement
   // systems used to write at left:10px — the band labels, the zone label
   // and the line labels — each de-colliding only against its own kind. On
   // a real chart "AVWAP", "weekly value area", "spot" and "no-trade zone"
   // therefore landed on top of each other, which is the collision every
   // vision review has reported since 2026-08-05. They now share a queue.
-  const queue = {{left: [], right: []}};
-  const push = (side, y, text, color) => queue[side].push({{y, text, color}});
+  const queue = [];
+  const push = (side, y, text, color) => queue.push({{y, text, color}});
   // Weekly value area: a faint outline behind the plan, drawn only when it
   // is NOT the same band as the no-trade zone (structure, brief variant).
   if (D.va) {{
@@ -414,7 +438,11 @@ requestAnimationFrame(() => {{
     }}
   }}
   // Off-scale lines: one edge marker each, so a far target is still named
-  // without stretching the whole chart to reach it.
+  // without stretching the whole chart to reach it. Same left column as
+  // every other label — an edge marker parked on the right was the one
+  // survivor of the zigzag the reviewers reported (V-12), and it is also
+  // the one label the collision pass could not see.
+  const rects = [];
   let offUp = 0, offDn = 0;
   for (const ln of (D.offscale || [])) {{
     const up = ln.price > cHi;
@@ -422,36 +450,38 @@ requestAnimationFrame(() => {{
     // printing them all at the same pixel (vision review 2026-08-06).
     const slot = up ? offUp++ : offDn++;
     const tag = document.createElement('div');
-    tag.textContent = (up ? '↑ ' : '↓ ') + ln.title;
-    tag.style.cssText = 'position:absolute;left:0;'
-      + (up ? 'top:' + (2 + slot * 22) : 'bottom:' + (2 + slot * 22))
-      + 'px;width:' + (w - 10)
-      + 'px;text-align:right;color:' + ln.color + ';font-size:15px;'
-      + 'font-weight:600;text-shadow:0 1px 3px #131517;pointer-events:none;'
-      + 'z-index:4';
     tag.className = 'lbl';
+    const inner = document.createElement('span');
+    inner.textContent = (up ? '↑ ' : '↓ ') + ln.title;
+    inner.style.cssText = 'background:rgba(19,21,23,.72);padding:1px 5px;'
+      + 'border-radius:3px';
+    tag.appendChild(inner);
+    const top = up ? 2 + slot * 22 : lwc.clientHeight - 24 - slot * 22;
+    tag.style.cssText = 'position:absolute;left:6px;top:' + top
+      + 'px;color:' + ln.color + ';font-size:15px;font-weight:600;'
+      + 'white-space:nowrap;pointer-events:none;z-index:4';
     lwc.appendChild(tag);
+    // Registered BEFORE the queue pass runs, so a plan label never lands
+    // on an edge marker.
+    rects.push({{x0: 6, x1: 6 + tag.offsetWidth, y: top, h: 22}});
   }}
-  // Labels split by MEANING, not by nudging: STRUCTURE (spot, value area,
-  // AVWAP, no-trade zone) hugs the left edge, the PLAN (targets, stops)
-  // the right. On a tight range every label used to pile into the same
-  // right-hand corner and a vertical nudge could not separate them
-  // (vision review 2.5/5, 2026-08-06).
+  // ONE COLUMN, always the left one (preview review 2026-08-07:
+  // "étiquettes réparties gauche/droite sans cohérence, lecture en
+  // zigzag"). Splitting structure left and plan right was a real rule,
+  // but an invisible one — the eye cannot infer a taxonomy from position,
+  // it just travels twice as far. Colour already separates context (grey)
+  // from plan (green/red), so position carries the one thing it is good
+  // at: a single reading column. Left, not right, because the left edge
+  // holds the OLDEST candles — a label has to cover something, and
+  // covering two-week-old bars costs nothing while covering the last five
+  // costs the whole chart.
   for (const l of near) {{
     const y = s.priceToCoordinate(l.price);
-    if (y !== null) push(l.side === 'left' ? 'left' : 'right', y - 22,
-                         l.title, l.color);
+    if (y !== null) push('left', y - 22, l.title, l.color);
   }}
-  // ONE placement pass over BOTH sides. Splitting left/right is a layout
-  // choice, not a collision guarantee: on a phone-width frame a left
-  // structure label and a right plan label at the same height still run
-  // into each other (caught by the render test, 2026-08-07). Measure each
-  // tag after insertion and push it down until it clears everything
-  // already placed, whichever side it came from.
-  const rects = [];
-  const all = queue.left.map(t => ({{...t, side: 'left'}}))
-    .concat(queue.right.map(t => ({{...t, side: 'right'}})))
-    .sort((a, b) => a.y - b.y);
+  // Measure each tag after insertion and push it down until it clears
+  // everything already placed.
+  const all = queue.slice().sort((a, b) => a.y - b.y);
   for (const t of all) {{
     const tag = document.createElement('div');
     // The class is the test seam: a render test walks .lbl and fails on
@@ -470,14 +500,12 @@ requestAnimationFrame(() => {{
     // étiquettes de droite masquent l'échelle de prix" appeared the same
     // day the placement was rewritten (panel 2026-08-07). Position from
     // the left, against the plot edge, always.
-    tag.style.cssText = 'position:absolute;left:0;'
+    tag.style.cssText = 'position:absolute;left:6px;'
       + 'color:' + t.color + ';font-size:16px;font-weight:600;'
       + 'white-space:nowrap;pointer-events:none;z-index:4;top:0px';
     lwc.appendChild(tag);
-    const tw = tag.offsetWidth;
-    const x0 = t.side === 'left' ? 6 : Math.max(0, w - 6 - tw);
-    tag.style.left = x0 + 'px';
-    const x1 = x0 + tw;
+    const x0 = 6;
+    const x1 = x0 + tag.offsetWidth;
     let top = Math.max(t.y, 2);
     const hits = (y) => rects.some(r => y < r.y + r.h && r.y < y + 22
                                         && x0 < r.x1 && r.x0 < x1);

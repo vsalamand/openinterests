@@ -34,7 +34,11 @@ def test_html_carries_the_full_plan_geometry():
     assert html is not None
     # Trader vocabulary: side + effective grade on triggers, TP/SL labels
     # (the axis chip carries the exact price), merged shared stop.
-    assert '"title": "LONG' in html and '"title": "SHORT' in html
+    # V-11: the price used to live on the axis chip, and taking the chips
+    # away took it with them — "prix absents sur les étiquettes de
+    # triggers" landed in the very next review. It rides the TITLE now.
+    assert '"title": "LONG 65,450"' in html
+    assert '"title": "SHORT 63,700"' in html
     # TP/SL: no axis chip (mobile de-clutter, 2026-08-05) — the in-chart
     # title carries the price instead; triggers keep their axis chip.
     assert "TP long 66,000" in html and "TP short" in html
@@ -192,7 +196,6 @@ def test_brief_variant_carries_structure_and_no_positions():
                            variant="brief")
     assert '"va"' in html                      # weekly value area outline
     assert '"title": "AVWAP"' in html          # nearest anchored vwap, named
-    assert '"side": "left"' in html            # structure hugs the left edge
     assert "IN long" not in html               # positions are the other product
 
 
@@ -320,3 +323,49 @@ def test_no_label_runs_over_the_price_scale(tmp_path):
     assert boxes
     for b in boxes:
         assert b["right"] <= plot + 1, (b, plot)
+
+
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_every_label_reads_down_one_column(tmp_path):
+    """V: "étiquettes réparties gauche/droite sans cohérence, lecture en
+    zigzag". Structure-left / plan-right was a real rule and an invisible
+    one — colour already carries that taxonomy, so position carries the
+    single reading column instead. Measured, because the finding is about
+    where the eye lands, not about what the labels say."""
+    pytest.importorskip("playwright")
+    from playwright.sync_api import sync_playwright
+    html = plan_chart_html(_busy_state(), _fixture_read())
+    exe = _find_chromium()
+    with sync_playwright() as p:
+        kwargs = {"args": ["--no-sandbox", "--disable-gpu"]}
+        if exe:
+            kwargs["executable_path"] = exe
+        browser = p.chromium.launch(**kwargs)
+        page = browser.new_page(viewport={"width": 1080, "height": 720})
+        page.set_content(html, wait_until="load")
+        page.wait_for_timeout(500)
+        lefts = page.evaluate(
+            "Array.from(document.querySelectorAll('.lbl'))"
+            "  .map(e => Math.round(e.getBoundingClientRect().x"
+            "        - document.getElementById('lwc').getBoundingClientRect().x))")
+        browser.close()
+    assert len(lefts) >= 4, lefts
+    assert len(set(lefts)) == 1, sorted(set(lefts))
+
+
+def test_the_spot_line_never_doubles_a_line_already_there():
+    """V: "ligne spot doublée (tirets bleus + pointillés blancs) au même
+    niveau". A filled entry sits AT its trigger, and price often trades at
+    that trigger — three lines, one pixel row. One line carries both names,
+    which is also the more useful fact: price is AT that level."""
+    state = _busy_state()
+    read = _fixture_read()
+    spot = float(state["structure"]["spot_usd"])
+    state["structure"]["spot_usd"] = spot
+    d = _chart_data(plan_chart_html(
+        state, read,
+        filled=[{"direction": "long", "entry": spot}], variant="agent"))
+    lines = d["lines"] + d.get("offscale", [])
+    at_spot = [l for l in lines if abs(l["price"] - spot) <= spot * 0.0015]
+    assert len(at_spot) == 1, at_spot
+    assert "spot" in at_spot[0]["title"], at_spot
