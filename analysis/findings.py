@@ -267,10 +267,18 @@ def main(argv=None) -> int:
             import subprocess
             subprocess.run(["git", "fetch", "--quiet", "origin",
                             "vps-data-backup"], cwd=REPO)
-            r = subprocess.run(
-                ["git", "show", "origin/vps-data-backup:findings.jsonl"],
-                cwd=REPO, capture_output=True, text=True)
-            if r.returncode != 0:
+            # The backup commits the journals UNDER data/ — reading
+            # `findings.jsonl` at the root found nothing and said so
+            # politely, forever. An automation that reports success while
+            # doing nothing is the exact failure the register exists to
+            # catch, and it was sitting inside the register's own feed.
+            for ref in ("origin/vps-data-backup:data/findings.jsonl",
+                        "origin/vps-data-backup:findings.jsonl"):
+                r = subprocess.run(["git", "show", ref], cwd=REPO,
+                                   capture_output=True, text=True)
+                if r.returncode == 0:
+                    break
+            else:
                 print("findings: no journal on the backup branch yet")
                 return 0
             text = r.stdout

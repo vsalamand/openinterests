@@ -172,3 +172,17 @@ def test_a_returning_id_is_never_deduped_away():
     out = findings.merge(REG, entries, today="08-08")
     row = next(l for l in out.splitlines() if l.startswith("| B-01"))
     assert "(6×)" in row              # counted once per vendor, on purpose
+
+
+def test_the_fold_in_reads_the_path_the_backup_actually_writes():
+    """The register feeds itself only if the two halves agree on where the
+    journal lives. The backup commits under `data/`; `--from-backup` read
+    the repository root and printed "no journal on the backup branch yet"
+    — politely, forever. An automation that reports success while doing
+    nothing is precisely what the register exists to catch, and it was
+    sitting inside the register's own feed."""
+    src = (REPO / "analysis" / "findings.py").read_text(encoding="utf-8")
+    wf = (REPO / ".github" / "workflows" / "backup.yml").read_text(
+        encoding="utf-8")
+    assert "findings.jsonl" in wf and "cp -f backup/* data/" in wf
+    assert "origin/vps-data-backup:data/findings.jsonl" in src
