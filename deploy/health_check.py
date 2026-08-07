@@ -59,7 +59,20 @@ def check(ok: bool, label: str, warn: bool = False) -> None:
         (warns if warn else fails).append(label)
 
 
+#: Globs that must exclude the derived artefacts sharing the {date}-*.md
+#: shape. Every one of them was a real bug: a panel file panelled itself,
+#: a tactical brief counted as a swing one, and the agent digest fired the
+#: auto-panel on a check-in day (2026-08-07).
+DERIVED_SUFFIXES = ("-panel-", "-tactical", "-agent")
+
+
 def static_checks() -> None:
+    guard = (REPO / "deploy" / "run-daily.sh").read_text(encoding="utf-8")
+    line = next((l for l in guard.splitlines()
+                 if 'briefs/"$(date -u +%F)"-*.md' in l), "")
+    for suffix in DERIVED_SUFFIXES:
+        check(suffix in line,
+              f"run-daily auto-panel guard excludes {suffix} artefacts")
     for wf, runner in RUNNER_OF.items():
         p = WF / wf
         check(p.exists() and runner in p.read_text(encoding="utf-8"),

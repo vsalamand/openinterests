@@ -49,7 +49,11 @@ PYTHONPATH=src ./.venv/bin/python scripts/daily_brief.py >> data/cron.log 2>&1
 # briefs/{date}-panel-{asset}.md (delta vs the prior round) and cron.log.
 # Check-in days write no brief .md for today -> skipped, $0. Throttle later
 # once quality plateaus ("on limitera le panel auto quand la qualité sera là").
-if ls briefs/"$(date -u +%F)"-*.md 2>/dev/null | grep -v -- '-panel-\|-tactical' | grep -q .; then
+# The agent digest is also a {date}-*.md file: without excluding it the
+# guard fires on CHECK-IN days (2026-08-07: a full panel round re-reviewed
+# yesterday's briefs, ~$0.15 and a polluted delta chain). health_check.py
+# got this exclusion when the digest shipped; this glob did not.
+if ls briefs/"$(date -u +%F)"-*.md 2>/dev/null | grep -v -- '-panel-\|-tactical\|-agent' | grep -q .; then
   echo "--- auto-panel $(date -u +%H:%MZ) ---" >> data/cron.log
   PYTHONPATH=src ./.venv/bin/python analysis/panel.py --products swing,agent >> data/cron.log 2>&1 || true
 fi
