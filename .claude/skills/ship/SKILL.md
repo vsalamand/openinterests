@@ -61,7 +61,10 @@ progress.
   rounds look like a product that does not improve. Then iterate on what
   comes back, and only report once the scores moved.
 
-1. **Tests**: `uv run --with pytest python -m pytest tests -q` — all green or stop.
+1. **Tests**: `uv run --with pytest --with playwright python -m pytest tests -q`
+   — all green or stop. `--with playwright` is REQUIRED: without it every
+   render test skips, and a finding whose only guard is a render test then
+   ships unverified.
 2. **CLAUDE.md**: if this change alters a product decision, a convention, or
    the live state (cards, lexicon, cadence), update CLAUDE.md in the same
    commit — project memory is maintained as part of shipping, not on request.

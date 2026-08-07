@@ -34,6 +34,18 @@ _LADDER_PER_SIDE = 4
 _TRIGGER_MATCH_PCT = 0.05
 
 
+def _dist_pct(v: float) -> str:
+    """A distance from spot that never renders as `0.0`.
+
+    Tenths read as zero for anything under 0.05%, and a trigger THAT close
+    is the most decision-relevant number the brief prints — the agent book
+    was already saying `+0.03%` for the level the Decision Box called
+    `+0.0%` (A-25, extended to the brief layer). No `<` bound here: a raw
+    comparator in prose opens a fake tag and blinds the lint scans.
+    """
+    return f"{v:+.2f}" if abs(v) < 0.1 else f"{v:+.1f}"
+
+
 def _px(v: float) -> str:
     """Price display that keeps sub-unit precision: ETH triggers live on a
     2.5-step grid, and `:,.0f` silently rounded 1,872.5 to 1,872 — the plan
@@ -140,7 +152,7 @@ def render_key_levels(state: dict | None, read: "Read | None" = None,
     def fmt(price, label, note, also=()):
         mark = ("▲ " if "up trigger" in note
                 else ("▼ " if "down trigger" in note else "  "))
-        pct = f"({(price - spot) / spot * 100:+.1f}%)"
+        pct = f"({_dist_pct((price - spot) / spot * 100)}%)"
         # Display-only compaction so the row fits the phone budget at every
         # asset scale (ETH prices carry a half-point decimal). The prose keeps
         # the full lexicon names — an abbreviation is not a second framing.
@@ -223,7 +235,7 @@ def _level_line(lv: Level, friction: float = 0.0,
     grade = f" · Setup {eff}" if eff else ""
     trig_v = float(lv.trigger.value)
     if spot:
-        dist = f"{(trig_v - spot) / spot * 100:+.1f}"
+        dist = _dist_pct((trig_v - spot) / spot * 100)
     else:
         dist = ("+" if lv.direction == "up" else "-") + lv.distance_pct.display
     head = (f"**{arrow} {_PATH.get(lv.direction, lv.direction)} · "
