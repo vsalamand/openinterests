@@ -276,10 +276,12 @@ def test_agent_product_is_reviewed_by_every_vendor_with_its_own_lens(tmp_path):
     """It had no instrument at all: the brief has three voices and a vision
     pass, the agent book had zero — and what is not measured drifts."""
     from analysis import panel
-    (tmp_path / "2026-08-06-agent.md").write_text(
+    from datetime import datetime as _dt, timezone as _tz
+    today = _dt.now(_tz.utc).strftime("%Y-%m-%d")
+    (tmp_path / f"{today}-agent.md").write_text(
         "<b>Trading agent</b>\n\nBTC\nIN POSITION\n▲ LONG 64,900 · swing",
         encoding="utf-8")
-    (tmp_path / "2026-08-06-BTC.md").write_text("swing brief", encoding="utf-8")
+    (tmp_path / f"{today}-BTC.md").write_text("swing brief", encoding="utf-8")
     seen = {}
 
     def fake_reviewers(env):
@@ -314,3 +316,49 @@ def test_agent_file_is_never_picked_up_as_a_swing_brief(tmp_path):
     (tmp_path / "2026-08-06-agent.md").write_text("book", encoding="utf-8")
     assert latest_brief(tmp_path, "BTC", product="swing") is None
     assert latest_brief(tmp_path, "BTC", product="agent").name.endswith("-agent.md")
+
+
+def test_derived_products_are_not_reviewed_when_nothing_was_produced_today(tmp_path):
+    """2026-08-07: a panel round fired on a check-in day and re-reviewed
+    YESTERDAY's artefacts — a wasted round and a delta chain polluted with
+    findings about something the reader had already moved past."""
+    from analysis import panel
+    (tmp_path / "2020-01-01-agent.md").write_text("old book", encoding="utf-8")
+    (tmp_path / "2020-01-01-BTC-checkin.md").write_text("old check", encoding="utf-8")
+    calls = []
+
+    def fake_reviewers(env):
+        return [("claude", lambda p, b: calls.append(b) or "x")]
+
+    rc = panel.main(["--products", "agent,checkin", "--assets", "BTC"],
+                    env={"ANTHROPIC_API_KEY": "x"}, briefs_dir=tmp_path,
+                    reviewers_fn=fake_reviewers, chart_review_fn=lambda p: "")
+    assert rc == 0
+    assert calls == []
+    assert not list(tmp_path.glob("*-panel-*.md"))
+
+
+def test_checkin_has_its_own_lens(tmp_path):
+    """Vincent 2026-08-07: "le check-in aussi doit être évalué par le
+    panel" — it is the artefact the reader gets five days a week."""
+    from analysis import panel
+    from datetime import datetime as _dt, timezone as _tz
+    today = _dt.now(_tz.utc).strftime("%Y-%m-%d")
+    (tmp_path / f"{today}-BTC-checkin.md").write_text(
+        "Swing Check · BTC\nStatus: Bias intact", encoding="utf-8")
+    seen = []
+
+    def fake_reviewers(env):
+        def one(prompt, brief):
+            seen.append((prompt, brief))
+            return "clair 4/5"
+        return [("claude", one), ("gemini", one), ("grok", one)]
+
+    rc = panel.main(["--products", "checkin", "--assets", "BTC"],
+                    env={"ANTHROPIC_API_KEY": "x"}, briefs_dir=tmp_path,
+                    reviewers_fn=fake_reviewers, chart_review_fn=lambda p: "")
+    assert rc == 0
+    assert len(seen) == 3                       # three voices, like the rest
+    assert "CONTINUITÉ" in seen[0][0]           # its own lens, not the brief's
+    assert "Status: Bias intact" in seen[0][1]
+    assert (tmp_path / f"{today}-panel-BTC-checkin.md").exists()

@@ -1017,18 +1017,45 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
             # Check-ins are the BRIEF product too: the cards block rides
             # the agent bot when one is configured (product split
             # 2026-08-06), and the check-in stays a single clean line.
+            # The STANDING plan's read drives both charts on a check-in
+            # day: the plan has not changed, only the distance to it — and
+            # that is exactly what a chart answers in one second (reader
+            # 2026-08-07: "je ne vois aucun chart avec le swing Check et
+            # l'agent de trading, est-ce normal ?" — it was not).
+            standing = levels_tracker.latest_prior_read(
+                briefs_dir, date, asset=asset, include_today=True)
+            standing_read = None
+            if standing is not None:
+                try:
+                    standing_read = read_from_dict(standing)
+                except Exception:  # noqa: BLE001 — a chart never blocks
+                    standing_read = None
             if env.get("OI_TG_TOKEN_AGENT"):
-                _send_agent_note()
+                _send_agent_note(standing_read)
             else:
                 note += _cards_note(cards_path, timeframe="swing", asset=asset,
                                     spot=(state.get("structure") or {}).get("spot_usd"),
                                     include_live=True, now_ts=now_ts)
             sent_ok = False
             try:
+                if standing_read is not None:
+                    _send_plan_chart(state, standing_read, token, chat_id,
+                                     send_photo,
+                                     briefs_dir / f"{date}-{asset}-checkin.md")
                 telegram_send(token, chat_id, note)
                 sent_ok = True
             except Exception as e:  # noqa: BLE001
                 print(f"telegram send failed ({type(e).__name__})")
+            try:
+                # Persist the check-in so the panel can review it: it is the
+                # artefact the reader gets FIVE days a week, and it had no
+                # instrument at all (Vincent 2026-08-07: "le check-in aussi
+                # doit être évalué par le panel").
+                briefs_dir.mkdir(parents=True, exist_ok=True)
+                (briefs_dir / f"{date}-{asset}-checkin.md").write_text(
+                    note, encoding="utf-8")
+            except OSError as e:
+                print(f"check-in not saved ({type(e).__name__})")
             append_metrics({
                 "ts": ts, "date": date, "asset": asset, "run_id": f"{date}-{asset}-checkin",
                 "product": product,

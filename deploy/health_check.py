@@ -67,12 +67,15 @@ DERIVED_SUFFIXES = ("-panel-", "-tactical", "-agent")
 
 
 def static_checks() -> None:
-    guard = (REPO / "deploy" / "run-daily.sh").read_text(encoding="utf-8")
-    line = next((l for l in guard.splitlines()
-                 if 'briefs/"$(date -u +%F)"-*.md' in l), "")
-    for suffix in DERIVED_SUFFIXES:
-        check(suffix in line,
-              f"run-daily auto-panel guard excludes {suffix} artefacts")
+    # The guard moved into the panel itself (2026-08-07): every derived
+    # product is skipped unless it produced something TODAY, which is the
+    # invariant that actually matters — a glob in the runner could only
+    # ever approximate it, and got it wrong twice.
+    panel = (REPO / "analysis" / "panel.py").read_text(encoding="utf-8")
+    check('not path.name.startswith(date)' in panel,
+          "panel skips derived products with nothing produced today")
+    for product in ("agent", "checkin"):
+        check(f'"{product}"' in panel, f"panel knows the {product} product")
     for wf, runner in RUNNER_OF.items():
         p = WF / wf
         check(p.exists() and runner in p.read_text(encoding="utf-8"),
