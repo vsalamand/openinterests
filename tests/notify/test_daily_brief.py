@@ -222,8 +222,8 @@ def test_checkin_says_tonight_decides_when_a_trigger_is_within_a_day(tmp_path):
     assert db.run(**kwargs) == 0
     txt = sends[0][2]
     assert txt.split("\n")[2] == (
-        "<b>Nothing before the Jul 23 00:00 UTC close — a close under "
-        "63,700 (0.7% away) turns the plan bearish.</b>")
+        "<b>Nothing today — tonight's close (Jul 23, 00:00 UTC) decides: "
+        "below 63,700 (0.7% below) the plan turns bearish.</b>")
     # Still one bold sentence, still the same triggers underneath.
     import re as _re
     assert sum(1 for b in _re.findall(r"<b>(.*?)</b>", txt)

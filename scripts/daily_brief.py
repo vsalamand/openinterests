@@ -215,17 +215,23 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
             # day (round-5 review). Same facts, the charge inverted — and
             # the direction is spelled, since "1.1% away" never said
             # whether the level was above or below.
-            side = "under" if lvl < spot else "over"
+            side = "below" if lvl < spot else "above"
             # WHICH close: "tonight's close" could be the daily one or a
             # 4h candle, and for a level 1% away the hour changes
             # everything (round-6 review).
             # DATED. "Tonight's 00:00 UTC close" is in fact tomorrow's
             # date, and a tired reader on a phone can be a day out
             # (round-7 review).
+            # TODAY first, the appointment second. Dating the close made
+            # it read as a FUTURE day — "nothing before Aug 08" hides
+            # that Aug 08 00:00 is tonight (round-8 review). And the
+            # distance carries its direction: "1.1% away" never said
+            # above or below.
             close_day = (dt + timedelta(days=1)).strftime("%b %d")
-            action = (f"Nothing before the {close_day} 00:00 UTC close — a "
-                      f"close {side} {px(lvl)} ({100 * gap / spot:.1f}% "
-                      f"away) turns the plan {way}.")
+            action = (f"Nothing today — tonight's close ({close_day}, "
+                      f"00:00 UTC) decides: {side} {px(lvl)} "
+                      f"({100 * gap / spot:.1f}% {side}) the plan turns "
+                      f"{way}.")
         else:
             action = ("Nothing to do today — flat"
                       + (f" between {zone}." if zone else "."))
