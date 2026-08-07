@@ -340,6 +340,14 @@ chart.timeScale().fitContent();
 requestAnimationFrame(() => {{
   const lwc = document.getElementById('lwc');
   const w = chart.timeScale().width();
+  // ONE label queue per side (2026-08-07). Three independent placement
+  // systems used to write at left:10px — the band labels, the zone label
+  // and the line labels — each de-colliding only against its own kind. On
+  // a real chart "AVWAP", "weekly value area", "spot" and "no-trade zone"
+  // therefore landed on top of each other, which is the collision every
+  // vision review has reported since 2026-08-05. They now share a queue.
+  const queue = {{left: [], right: []}};
+  const push = (side, y, text, color) => queue[side].push({{y, text, color}});
   // Weekly value area: a faint outline behind the plan, drawn only when it
   // is NOT the same band as the no-trade zone (structure, brief variant).
   if (D.va) {{
@@ -353,12 +361,7 @@ requestAnimationFrame(() => {{
         + 'background:rgba(143,134,201,.10);box-sizing:border-box;'
         + 'pointer-events:none;z-index:2';
       lwc.appendChild(el);
-      const lab = document.createElement('div');
-      lab.textContent = 'weekly value area';
-      lab.style.cssText = 'position:absolute;left:10px;top:' + (top + 2)
-        + 'px;color:rgba(143,134,201,.95);font-size:16px;font-weight:600;pointer-events:none;'
-        + 'z-index:4;text-shadow:0 1px 3px #131517';
-      lwc.appendChild(lab);
+      push('left', top + 2, 'weekly value area', 'rgba(143,134,201,.95)');
     }}
   }}
   if (D.zone) {{
@@ -382,22 +385,12 @@ requestAnimationFrame(() => {{
       // Name the band inside the chart — the header title alone was "too
       // far from the zone" on mobile (vision review 2026-08-05).
       if (h >= 20) {{
-        const zl = document.createElement('div');
-        zl.textContent = 'no-trade zone';
-        // Keep the label inside the frame when the band overflows it.
         const zy = Math.min(Math.max(top + h / 2 - 9, 4),
                             lwc.clientHeight - 24);
-        zl.style.cssText = 'position:absolute;left:10px;top:'
-          + zy + 'px;color:rgba(224,164,88,.95);'
-          + 'font-size:16px;font-weight:600;pointer-events:none;z-index:4;'
-          + 'text-shadow:0 1px 3px #131517';
-        lwc.appendChild(zl);
+        push('left', zy, 'no-trade zone', 'rgba(224,164,88,.95)');
       }}
     }}
   }}
-  // TP/SL labels sit right-aligned NEXT TO the price axis, on their own
-  // line, with a vertical nudge when two land within a line-height —
-  // the v2 left-edge labels forced a full-width eye scan (vision review).
   // Off-scale lines: one edge marker each, so a far target is still named
   // without stretching the whole chart to reach it.
   let offUp = 0, offDn = 0;
@@ -407,40 +400,64 @@ requestAnimationFrame(() => {{
     // printing them all at the same pixel (vision review 2026-08-06).
     const slot = up ? offUp++ : offDn++;
     const tag = document.createElement('div');
-    tag.textContent = (up ? '\u2191 ' : '\u2193 ') + ln.title;
+    tag.textContent = (up ? '↑ ' : '↓ ') + ln.title;
     tag.style.cssText = 'position:absolute;left:0;'
       + (up ? 'top:' + (2 + slot * 22) : 'bottom:' + (2 + slot * 22))
       + 'px;width:' + (w - 10)
       + 'px;text-align:right;color:' + ln.color + ';font-size:15px;'
       + 'font-weight:600;text-shadow:0 1px 3px #131517;pointer-events:none;'
       + 'z-index:4';
+    tag.className = 'lbl';
     lwc.appendChild(tag);
   }}
   // Labels split by MEANING, not by nudging: STRUCTURE (spot, value area,
-  // AVWAP) hugs the left edge, the PLAN (targets, stops) the right. On a
-  // tight range every label used to pile into the same right-hand corner
-  // and a vertical nudge could not separate them (vision review 2.5/5,
-  // 2026-08-06).
-  const placedL = [], placedR = [];
-  const tags = near.filter(l => !l.axis)
-    .map(l => ({{ l, y: s.priceToCoordinate(l.price) }}))
-    .filter(t => t.y !== null)   // off-scale line: caption carries its number
+  // AVWAP, no-trade zone) hugs the left edge, the PLAN (targets, stops)
+  // the right. On a tight range every label used to pile into the same
+  // right-hand corner and a vertical nudge could not separate them
+  // (vision review 2.5/5, 2026-08-06).
+  for (const l of near.filter(l => !l.axis)) {{
+    const y = s.priceToCoordinate(l.price);
+    if (y !== null) push(l.side === 'left' ? 'left' : 'right', y - 22,
+                         l.title, l.color);
+  }}
+  // ONE placement pass over BOTH sides. Splitting left/right is a layout
+  // choice, not a collision guarantee: on a phone-width frame a left
+  // structure label and a right plan label at the same height still run
+  // into each other (caught by the render test, 2026-08-07). Measure each
+  // tag after insertion and push it down until it clears everything
+  // already placed, whichever side it came from.
+  const rects = [];
+  const all = queue.left.map(t => ({{...t, side: 'left'}}))
+    .concat(queue.right.map(t => ({{...t, side: 'right'}})))
     .sort((a, b) => a.y - b.y);
-  for (const t of tags) {{
-    const left = t.l.side === 'left';
-    const placed = left ? placedL : placedR;
-    let top = t.y - 22;
-    while (placed.some(p => Math.abs(p - top) < 22)) top += 22;
-    placed.push(top);
+  for (const t of all) {{
     const tag = document.createElement('div');
-    tag.textContent = t.l.title;
-    tag.style.cssText = 'position:absolute;top:' + top + 'px;'
-      + (left ? 'left:10px;text-align:left;' :
-         'left:0;width:' + (w - 10) + 'px;text-align:right;')
-      + 'color:' + t.l.color + ';font-size:17px;font-weight:600;'
-      + 'text-shadow:0 1px 3px #131517,0 0 6px #131517;'
-      + 'pointer-events:none;z-index:4';
+    // The class is the test seam: a render test walks .lbl and fails on
+    // any overlap. Nothing else could catch a collision — every earlier
+    // test asserted TEXT, and the reader's complaint was about PIXELS.
+    tag.className = 'lbl';
+    const inner = document.createElement('span');
+    inner.textContent = t.text;
+    // A pill behind the text: these labels sit over candles, and a
+    // text-shadow alone left them unreadable on a dense bar.
+    inner.style.cssText = 'background:rgba(19,21,23,.72);padding:1px 5px;'
+      + 'border-radius:3px';
+    tag.appendChild(inner);
+    tag.style.cssText = 'position:absolute;'
+      + (t.side === 'left' ? 'left:6px;' : 'right:6px;')
+      + 'color:' + t.color + ';font-size:16px;font-weight:600;'
+      + 'white-space:nowrap;pointer-events:none;z-index:4;top:0px';
     lwc.appendChild(tag);
+    const tw = tag.offsetWidth;
+    const x0 = t.side === 'left' ? 6 : Math.max(0, w - 6 - tw);
+    const x1 = x0 + tw;
+    let top = Math.max(t.y, 2);
+    const hits = (y) => rects.some(r => y < r.y + r.h && r.y < y + 22
+                                        && x0 < r.x1 && r.x0 < x1);
+    while (hits(top)) top += 22;
+    if (top > lwc.clientHeight - 22) {{ tag.remove(); continue; }}
+    tag.style.top = top + 'px';
+    rects.push({{x0, x1, y: top, h: 22}});
   }}
 }});
 </script>
