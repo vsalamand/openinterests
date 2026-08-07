@@ -223,6 +223,8 @@ def plan_chart_html(state: dict, read,
     # THE PLAN IS DRAWN AS POSITIONS, not as loose levels. On the brief
     # that is the two conditional branches; on the agent it is the book,
     # each card carrying its own geometry.
+    spot_ref = float((state.get("structure") or {}).get("spot_usd")
+                     or last_close)
     if variant == "agent":
         positions = []
         for f in filled or []:
@@ -234,6 +236,12 @@ def plan_chart_html(state: dict, read,
             risk = abs(float(entry) - float(stop))
             rr = abs(float(tgt) - float(entry)) / risk if risk else None
             wait = bool(f.get("waiting"))
+            # "Qu'est-ce que je porte" includes HOW IT IS GOING. There is
+            # no size during calibration, but a filled card's unrealised R
+            # is exact and is the book's own unit.
+            pnl = ""
+            if not wait and risk:
+                pnl = f"{(spot_ref - float(entry)) / risk * (1 if long_ else -1):+.1f}R"
             positions.append({
                 "side": "LONG" if long_ else "SHORT",
                 "color": LONG_COLOR if long_ else SHORT_COLOR,
@@ -245,7 +253,7 @@ def plan_chart_html(state: dict, read,
                 "target_txt": _fmt_px(float(tgt), scale),
                 "stop_txt": _fmt_px(float(stop), scale),
                 "rr": f"{rr:.1f}R" if rr else "",
-                "pending": wait,
+                "pending": wait, "pnl": pnl,
             })
     else:
         from openinterests.read import friction_for
@@ -274,7 +282,6 @@ def plan_chart_html(state: dict, read,
 
     zone_px = ([dns[0][1], ups[0][1]] if ups and dns and variant == "brief"
                else None)
-    spot_ref = float((state.get("structure") or {}).get("spot_usd") or last_close)
     # Market structure is the READER's furniture. The book does not need
     # to know where the weekly value area is to tell you what you hold.
     vp = _volume_profile(state, scale) if variant == "brief" else None
@@ -285,10 +292,18 @@ def plan_chart_html(state: dict, read,
     # close plus a price tag on the scale.
     spot_line = f"spot {_fmt_px(spot_ref, scale)}"
     title = ("Book" if variant == "agent" else f"{profile} plan")
-    # The one line that explains the standard, on both products: green
-    # box = to the target, red box = to the stop. It replaced a legend
-    # for glyphs that no longer exist.
-    legend = " · green box = target, red = stop"
+    # THE FOOTER DESCRIBES THE PRODUCT IT SITS ON. "Trigger = daily candle
+    # close" is a CONDITIONAL ENTRY rule, and on the book — where the
+    # position is already open — it contradicts the picture in the two
+    # seconds the reader has (round-5 review, on both agent charts). The
+    # brief keeps the rule that decides whether a wick counts; the book
+    # says what a box means, which is the only thing left to explain.
+    if variant == "agent":
+        rule = "Green box = to the target, red = to the stop · dashed = order waiting"
+    else:
+        rule = (f"Trigger = {candle_rule}, a wick doesn't count"
+                " · green box = target, red = stop")
+    legend = ""
     lib = _VENDOR.read_text(encoding="utf-8")
     data = json.dumps({"rows": rows, "lines": lines, "zone": zone_px,
                        "vp": vp, "positions": positions,
@@ -318,7 +333,7 @@ def plan_chart_html(state: dict, read,
     <span id="zone">{zone}</span>
     <span>{m.datetime_display}</span></header>
   <div id="lwc"></div>
-  <footer><span>Trigger = {candle_rule}, a wick doesn't count · {tf_label} candles · UTC{legend}</span></footer>
+  <footer><span>{rule} · {tf_label} candles · UTC{legend}</span></footer>
 </div>
 <script>{lib}</script>
 <script>
@@ -517,7 +532,9 @@ requestAnimationFrame(() => {{
       el.style.cssText = 'position:absolute;left:' + x + 'px;width:' + bw
         + 'px;top:' + Math.min(y1, y2) + 'px;height:'
         + Math.abs(y2 - y1) + 'px;background:rgba(' + rgb + ','
-        + (p.pending ? .10 : .20) + ');border:1px '
+        // Light enough that the library's live-price line stays visible
+        // through the box: the long's risk box swallowed it whole.
+        + (p.pending ? .08 : .13) + ');border:1px '
         + (p.pending ? 'dashed' : 'solid') + ' rgba(' + rgb + ',.75);'
         + 'box-sizing:border-box;pointer-events:none;z-index:3';
       el.dataset.pos = String(i);
@@ -535,9 +552,14 @@ requestAnimationFrame(() => {{
     // The entry line runs the FULL width: a plan level only means
     // something against the price action that produced it.
     const line = document.createElement('div');
+    // NEUTRAL, like the tool's own entry line. A short's entry drawn in
+    // red carries the same code as "stop", and in two seconds 63,700 read
+    // as a stop (round-5 review). Green and red belong to the BOXES; the
+    // entry is the reference they are measured from, and the pill names
+    // the side.
     line.style.cssText = 'position:absolute;left:0;width:' + w + 'px;top:'
       + yE + 'px;border-top:' + (p.pending ? '2px dashed ' : '3px solid ')
-      + p.color + ';pointer-events:none;z-index:3';
+      + '#e8e6e1;pointer-events:none;z-index:3';
     lwc.appendChild(line);
     // EVERY label of a position is confined to that position's own cell.
     // Anything anchored outside it — the entry label used to hang to the
@@ -577,7 +599,23 @@ requestAnimationFrame(() => {{
     // above for a long, below for a short. Centred in the box it landed a
     // line-height from the stop label whenever the risk was tight, which
     // on a range plan it always is.
-    tag(yS > yE ? yE - 19 : yE + 2, p.entry_txt, p.color);
+    // ON the line, on a pill: centred in the box it read as a box edge
+    // ("SHORT 63,300 à cheval sur la frontière rouge/verte — entrée ?
+    // cible ?"). A pill says "this names the line", which it does.
+    const ent = document.createElement('div');
+    ent.className = 'lbl pos';
+    ent.dataset.price = '';
+    const inner = document.createElement('span');
+    inner.textContent = p.entry_txt + (p.pnl ? '  ' + p.pnl : '');
+    inner.style.cssText = 'background:rgba(19,21,23,.88);padding:1px 6px;'
+      + 'border-radius:3px';
+    ent.appendChild(inner);
+    ent.style.cssText = 'position:absolute;left:' + x + 'px;width:' + bw
+      + 'px;top:' + (yE - 10) + 'px;color:' + p.color + ';font-size:' + fs
+      + 'px;font-weight:700;text-align:center;white-space:nowrap;'
+      + 'pointer-events:none;z-index:6';
+    lwc.appendChild(ent);
+    placed.push({{y: yE - 10, x0: x, x1: x + bw, fixed: true}});
     // The ratio rides INSIDE the profit box, the way the tool shows it —
     // and it is the NET ratio, so the flag rides with it: a branch the
     // brief calls untradable must not look like a trade on the one
@@ -587,7 +625,7 @@ requestAnimationFrame(() => {{
     if (p.rr && Math.abs(yT - yE) > 48) {{
       tag(yT < yE ? yT + 4 : yT - 23,
           p.rr + (p.weak ? ' \u00b7 observation' : ''),
-          p.weak ? '#c8ced5' : '#7fe3b4', 600, fs - 2);
+          p.weak ? '#c8ced5' : '#7fe3b4', 700, fs);
     }}
 
   }});
@@ -689,6 +727,26 @@ requestAnimationFrame(() => {{
   // catches and a content test never would.
   for (const p of placed) if (p.tag) p.tag.style.left = '6px';
 
+  // "No-trade zone annoncée en header mais non matérialisée sur le chart"
+  // — asked for across five rounds. Every previous answer painted a
+  // SURFACE, which then fought the volume profile for the one channel a
+  // shaded region has. The words, placed where the zone is, cost nothing
+  // and say the same thing: between the two entries, nothing to do.
+  if (D.zone && D.positions.length === 2) {{
+    const z1 = s.priceToCoordinate(D.zone[1]);
+    const z2 = s.priceToCoordinate(D.zone[0]);
+    if (z1 !== null && z2 !== null && Math.abs(z2 - z1) > 46) {{
+      const el = document.createElement('div');
+      el.className = 'lbl pos';   // a PLAN annotation, not market context
+      el.textContent = 'NO TRADE';
+      el.style.cssText = 'position:absolute;left:' + (planX - 112)
+        + 'px;width:104px;top:' + ((z1 + z2) / 2 - 9)
+        + 'px;color:#8b9096;font-size:14px;font-weight:700;'
+        + 'letter-spacing:.08em;text-align:right;white-space:nowrap;'
+        + 'text-shadow:0 1px 3px #131517;pointer-events:none;z-index:5';
+      lwc.appendChild(el);
+    }}
+  }}
 }});
 </script>
 """

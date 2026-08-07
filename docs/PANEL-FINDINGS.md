@@ -140,6 +140,12 @@ round 2 in `docs/BACKLOG.md`.
 | V-27 | **The standards decision.** Vincent 2026-08-07: *"je veux que tu utilises les standards d'affichage des traders. Ex: un trade est affiché avec l'outil long ou short de TradingView. Le volume profile affiche le POC et VAH et VAL."* Five rounds of reviewers could not tell a short's target from a short's stop, and I kept answering with colours, dash patterns and glyphs — because I was asking line styling to carry a distinction the STANDARD carries with an area | 08-05→07 | `test_the_plan_is_drawn_as_tradingview_positions` + `test_every_position_shows_profit_above_and_risk_below_its_entry` (headless Chromium: a long's green box is above its entry, a short's below) + `test_the_volume_profile_is_rendered_the_standard_way` |
 | V-28 | The charts were one template for four products | 08-07 | `test_the_brief_chart_carries_market_structure_and_the_plan` + `test_the_agent_chart_carries_the_book_and_no_market_structure` |
 | V-26 | R:R absent from the chart (refused once on the two-layers rule) | 08-07 (r4) | **Reversed:** the ratio is part of the position tool, and the brief already prints it net in the Decision Box and the caption. `test_the_chart_ratio_is_net_and_agrees_with_the_caption` keeps the three surfaces on ONE number |
+| V-29 | A short's ENTRY line drawn in red — the same code as "stop"; in two seconds 63,700 read as a stop | 08-07 (r5) | `test_an_entry_line_never_wears_the_stop_colour` — green and red belong to the BOXES, the entry is the reference they are measured from, and the pill names the side. The tool's own convention |
+| V-30 | The entry label centred in the box read as a box EDGE ("entrée ? cible ?") | 08-07 (r5) | it straddles its line on a pill now — a pill says "this names the line" |
+| V-31 | The long's risk box swallowed the live-price marker | 08-07 (r5) | fill 0.20 → 0.13, so the library's dashed price line reads through it |
+| V-32 | **The agent chart's footer said "Trigger = daily candle close"** while the position is already open — a conditional-entry rule contradicting the picture, on both agent charts | 08-07 (r5) | `test_the_footer_describes_the_product_it_sits_on` |
+| V-33 | The no-trade zone named in the header but not materialised on the chart — asked for across five rounds | 08-02→08-07 | the WORDS, where the zone is. Every previous answer painted a surface, which then fought the volume profile for the one channel a shaded region has |
+| A-12 | The book chart shows what is held but not how it is going | 08-07 (r5) | `test_a_filled_position_shows_what_it_is_doing` — no size exists during calibration, but a filled card's unrealised R is exact and is the book's own unit |
 
 ## Refused
 
@@ -152,6 +158,8 @@ round 2 in `docs/BACKLOG.md`.
 |---|---|---|
 | C-04 | `&gt;` renders literally on mobile | It does not. Telegram parses the entity; the reviewers were reading the WIRE format. The artefact we hand them is now written through `_as_read` (#128) |
 | C-05 | Check-in header says 10:12 UTC for a 06:30 product | The reviewed copy came from a manual re-run. The scheduled run stamps its own time correctly |
+| V-34 | Volume profile "absent" from the AGENT chart, filed twice as a standard violation | It is absent BY DESIGN: market structure is the reader's furniture, not the portfolio's (per-product decision, 2026-08-07). The chart lens now states it, so a third filing would be the prompt's fault, not the product's |
+| A-13 | Position size and capital on the book chart | Same reason as A-10: no capital is engaged during calibration, so euros would be a fiction. The unrealised R is there instead (A-12) |
 
 ---
 
