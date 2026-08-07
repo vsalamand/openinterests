@@ -147,6 +147,26 @@ AGENT_PROMPT = (
     "grave au plus mineur, puis note /5. 200 mots max, en français."
 )
 
+#: The CHECK-IN's own lens (Vincent 2026-08-07: "le check-in aussi doit
+#: être évalué par le panel"). It is the artefact the reader receives FIVE
+#: days a week — more often than the full brief — and it had no instrument
+#: at all, because "no panel on check-in days" was a COST decision that
+#: got repeated as if it were a quality one.
+CHECKIN_PROMPT = (
+    "Tu reçois ce check-in quotidien de 06:30 UTC sur mobile. Ce n'est PAS "
+    "un brief complet : c'est un message de CONTINUITÉ, à coût zéro, qui "
+    "dit une seule chose — le plan de la veille tient-il encore, et à "
+    "quelle distance sommes-nous de ses deux déclencheurs. Il est envoyé "
+    "les jours SANS nouveau brief. Test principal : en 5 secondes, sais-tu "
+    "s'il faut faire quelque chose aujourd'hui ? Juge : la hiérarchie "
+    "(l'essentiel d'abord), ce qui manque pour décider, ce qui est en trop "
+    "pour un message de continuité, et si un lecteur pourrait le confondre "
+    "avec un brief complet. Ne demande PAS d'analyse supplémentaire : sa "
+    "valeur est de coûter zéro et de se lire en un instant. Problèmes "
+    "concrets avec leur fix, du plus grave au plus mineur, puis note /5. "
+    "200 mots max, en français."
+)
+
 #: Chart legibility review (reader ask 2026-08-05: "les charts ne sont pas
 #: assez lisibles" — the text panels never SAW the PNG). One vision call per
 #: product panel, on the day's plan-chart image.
@@ -353,13 +373,16 @@ def latest_brief(briefs_dir: Path, asset: str,
                  product: str = "swing") -> "Path | None":
     if product == "agent":  # one book per run, both assets in it
         pattern = "*-agent.md"
+    elif product == "checkin":
+        pattern = f"*-{asset}-checkin.md"
     elif product == "swing":
         pattern = f"*-{asset}.md"
     else:
         pattern = f"*-{asset}-tactical.md"
     cands = sorted(p for p in briefs_dir.glob(pattern)
                    if "-panel-" not in p.name        # never panel the panel
-                   and (product == "agent" or "-agent" not in p.name))
+                   and (product == "agent" or "-agent" not in p.name)
+                   and (product == "checkin" or "-checkin" not in p.name))
     return cands[-1] if cands else None
 
 
@@ -433,11 +456,20 @@ def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers,
                 suffix = "agent"
                 if asset != assets[0]:
                     continue  # one book per run, reviewed once
+            elif product == "checkin":
+                suffix = f"{asset}-checkin"
             else:
                 suffix = f"{asset}" if product == "swing" else f"{asset}-tactical"
             path = latest_brief(briefs_dir, asset, product=product)
             if path is None:
                 print(f"# {asset} · {product}\n\n(no brief found)\n")
+                continue
+            # Derived products are reviewed only on the day they were
+            # produced. Reviewing yesterday's copy wastes a round and
+            # pollutes the delta chain with findings about an artefact the
+            # reader has already moved past (2026-08-07).
+            if product in ("agent", "checkin") and not path.name.startswith(date):
+                print(f"# {asset} · {product}\n\n(nothing produced today)\n")
                 continue
             prior_panels = sorted(briefs_dir.glob(f"*-panel-{suffix}.md"))
             previous = (prior_panels[-1].read_text(encoding="utf-8")
@@ -445,7 +477,7 @@ def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers,
             print(f"# {asset} · {product} — {path.name}"
                   + (f" (delta vs {prior_panels[-1].name})" if prior_panels else "")
                   + "\n")
-            if product == "agent":
+            if product in ("agent", "checkin"):
                 # EVERY vendor, same lens (Vincent 2026-08-06: "je veux un
                 # retour du panel sur les 3 IA"). My cost argument was
                 # wrong-headed: vendor divergence is exactly where the
@@ -455,7 +487,9 @@ def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers,
                 result = run_panel(
                     path.read_text(encoding="utf-8"), env,
                     reviewers_fn=reviewers_fn,
-                    previous=previous, context=AGENT_PROMPT,
+                    previous=previous,
+                    context=(AGENT_PROMPT if product == "agent"
+                             else CHECKIN_PROMPT),
                     diagnostic=bool(args.vendors), personas=False)
             else:
                 result = run_panel(

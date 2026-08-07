@@ -53,7 +53,10 @@ PYTHONPATH=src ./.venv/bin/python scripts/daily_brief.py >> data/cron.log 2>&1
 # guard fires on CHECK-IN days (2026-08-07: a full panel round re-reviewed
 # yesterday's briefs, ~$0.15 and a polluted delta chain). health_check.py
 # got this exclusion when the digest shipped; this glob did not.
-if ls briefs/"$(date -u +%F)"-*.md 2>/dev/null | grep -v -- '-panel-\|-tactical\|-agent' | grep -q .; then
+# The panel now covers the check-in too (2026-08-07, Vincent: "le check-in
+# aussi doit être évalué par le panel"), so it fires EVERY day; the
+# panel itself skips any derived product that produced nothing today.
+if true; then
   echo "--- auto-panel $(date -u +%H:%MZ) ---" >> data/cron.log
-  PYTHONPATH=src ./.venv/bin/python analysis/panel.py --products swing,agent >> data/cron.log 2>&1 || true
+  PYTHONPATH=src ./.venv/bin/python analysis/panel.py --products swing,agent,checkin >> data/cron.log 2>&1 || true
 fi
