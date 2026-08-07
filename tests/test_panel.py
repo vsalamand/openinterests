@@ -4,6 +4,8 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
+#: legacy fixtures are dated; state their day instead of the wall clock
+FIXTURE_DAY = "2026-08-01"
 REPO = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("panel", REPO / "analysis" / "panel.py")
 panel = importlib.util.module_from_spec(spec)
@@ -63,15 +65,19 @@ def test_reviewers_from_env_keys():
 
 
 def test_main_reports_missing_brief(tmp_path, capsys):
-    rc = panel.main(["--assets", "BTC"], env={"ANTHROPIC_API_KEY": "x"},
+    rc = panel.main(["--assets", "BTC"],
+                    env={"ANTHROPIC_API_KEY": "x"},
                     briefs_dir=tmp_path,
-                    reviewers_fn=lambda env: [("claude", lambda p, b: "ok")])
+                    reviewers_fn=lambda env: [("claude", lambda p, b: "ok")],
+                    today=FIXTURE_DAY)
     out = capsys.readouterr().out
     assert rc == 0 and "(no brief found)" in out
     (tmp_path / "2026-08-01-BTC.md").write_text("# Brief", encoding="utf-8")
-    panel.main(["--assets", "BTC"], env={"ANTHROPIC_API_KEY": "x"},
+    panel.main(["--assets", "BTC"],
+               env={"ANTHROPIC_API_KEY": "x"},
                briefs_dir=tmp_path,
-               reviewers_fn=lambda env: [("claude", lambda p, b: "solid")])
+               reviewers_fn=lambda env: [("claude", lambda p, b: "solid")],
+               today=FIXTURE_DAY)
     out = capsys.readouterr().out
     assert "2026-08-01-BTC.md" in out and "solid" in out
 
@@ -86,19 +92,19 @@ def test_delta_mode_and_panel_files_never_reviewed(tmp_path, capsys):
         return [("claude",
                  lambda p, b: (seen.setdefault("brief", b), "better")[1])]
 
-    panel.main(["--assets", "BTC"], env={"ANTHROPIC_API_KEY": "x"},
-               briefs_dir=tmp_path, reviewers_fn=fake_reviewers)
+    panel.main(["--assets", "BTC"],
+               env={"ANTHROPIC_API_KEY": "x"},
+               briefs_dir=tmp_path, reviewers_fn=fake_reviewers,
+               today=FIXTURE_DAY)
     out = capsys.readouterr().out
     # The BRIEF (not the old panel file) was reviewed, with the previous
     # panel included as delta context.
     assert seen["brief"].startswith("# Brief v2")
     assert "OLD PANEL FINDINGS" in seen["brief"]
     assert "delta vs 2026-07-31-panel-BTC.md" in out
-    # Today's result persisted for the NEXT round's delta (dated TODAY —
-    # the panel writes under the run date, not the brief's date).
-    from datetime import datetime, timezone as _tz
-    today = datetime.now(_tz.utc).strftime("%Y-%m-%d")
-    assert (tmp_path / f"{today}-panel-BTC.md").read_text(
+    # Today's result persisted for the NEXT round's delta (dated on the RUN
+    # date, not the brief's date — they coincide, the panel is today-only).
+    assert (tmp_path / f"{FIXTURE_DAY}-panel-BTC.md").read_text(
         encoding="utf-8").strip().endswith("better")
 
 
@@ -109,8 +115,10 @@ def test_vendors_flag_filters_and_never_persists(tmp_path, capsys):
         return [("claude", lambda p, b: "claude ok"),
                 ("grok", lambda p, b: "grok ok")]
 
-    panel.main(["--assets", "BTC", "--vendors", "grok"], env={},
-               briefs_dir=tmp_path, reviewers_fn=fake_reviewers)
+    panel.main(["--assets", "BTC", "--vendors", "grok"],
+               env={},
+               briefs_dir=tmp_path, reviewers_fn=fake_reviewers,
+               today=FIXTURE_DAY)
     out = capsys.readouterr().out
     assert "grok ok" in out and "claude ok" not in out
     # Diagnostic runs must not overwrite the day's panel file.
@@ -126,8 +134,10 @@ def test_products_scope_and_tactical_context(tmp_path, capsys):
     def fake_reviewers(env):
         return [("claude", lambda p, b: seen.append((p, b)) or "ok")]
 
-    panel.main(["--assets", "BTC"], env={"ANTHROPIC_API_KEY": "x"},
-               briefs_dir=tmp_path, reviewers_fn=fake_reviewers)
+    panel.main(["--assets", "BTC"],
+               env={"ANTHROPIC_API_KEY": "x"},
+               briefs_dir=tmp_path, reviewers_fn=fake_reviewers,
+               today="2026-08-02")
     out = capsys.readouterr().out
     # Both products reviewed, each against its own context.
     swing_prompts = [p for p, b in seen if b.startswith("# Swing")]
@@ -137,10 +147,8 @@ def test_products_scope_and_tactical_context(tmp_path, capsys):
     assert all("DAY TRADE" in p and "bougie 4h" in p for p in tact_prompts)
     assert "# BTC · swing" in out and "# BTC · tactical" in out
     # Separate delta chains persisted (under the run date).
-    from datetime import datetime, timezone as _tz
-    today = datetime.now(_tz.utc).strftime("%Y-%m-%d")
-    assert (tmp_path / f"{today}-panel-BTC.md").exists()
-    assert (tmp_path / f"{today}-panel-BTC-tactical.md").exists()
+    assert (tmp_path / "2026-08-02-panel-BTC.md").exists()
+    assert (tmp_path / "2026-08-02-panel-BTC-tactical.md").exists()
 
 
 def test_products_flag_scopes_the_run(tmp_path, capsys):
@@ -152,14 +160,14 @@ def test_products_flag_scopes_the_run(tmp_path, capsys):
     def fake_reviewers(env):
         return [("claude", lambda p, b: seen.append(b) or "ok")]
 
-    panel.main(["--assets", "BTC", "--products", "tactical"], env={},
-               briefs_dir=tmp_path, reviewers_fn=fake_reviewers)
+    panel.main(["--assets", "BTC", "--products", "tactical"],
+               env={},
+               briefs_dir=tmp_path, reviewers_fn=fake_reviewers,
+               today="2026-08-02")
     assert seen and all(b.startswith("# Tactical") for b in seen)
     # Only the tactical delta file is written by a tactical-scoped run.
-    from datetime import datetime, timezone as _tz
-    today = datetime.now(_tz.utc).strftime("%Y-%m-%d")
-    assert not (tmp_path / f"{today}-panel-BTC.md").exists()
-    assert (tmp_path / f"{today}-panel-BTC-tactical.md").exists()
+    assert not (tmp_path / "2026-08-02-panel-BTC.md").exists()
+    assert (tmp_path / "2026-08-02-panel-BTC-tactical.md").exists()
 
 
 def test_tactical_delta_never_reads_swing_panels(tmp_path):
@@ -174,8 +182,10 @@ def test_tactical_delta_never_reads_swing_panels(tmp_path):
     def fake_reviewers(env):
         return [("claude", lambda p, b: (seen.setdefault("brief", b), "ok")[1])]
 
-    panel.main(["--assets", "BTC", "--products", "tactical"], env={},
-               briefs_dir=tmp_path, reviewers_fn=fake_reviewers)
+    panel.main(["--assets", "BTC", "--products", "tactical"],
+               env={},
+               briefs_dir=tmp_path, reviewers_fn=fake_reviewers,
+               today="2026-08-02")
     assert "TACTICAL FINDINGS" in seen["brief"]
     assert "SWING FINDINGS" not in seen["brief"]
 
@@ -194,7 +204,8 @@ def test_chart_review_rides_the_panel_when_png_exists(tmp_path, capsys):
     panel.main(["--assets", "BTC", "--products", "swing"],
                env={"ANTHROPIC_API_KEY": "x"}, briefs_dir=tmp_path,
                reviewers_fn=fake_reviewers,
-               chart_review_fn=lambda png: calls.append(png) or "lisible 4/5")
+               chart_review_fn=lambda png: calls.append(png) or "lisible 4/5",
+               today="2026-08-02")
     out = capsys.readouterr().out
     assert "## chart" in out and "lisible 4/5" in out
     assert calls and calls[0].name == "2026-08-02-BTC.png"
@@ -205,7 +216,8 @@ def test_chart_review_rides_the_panel_when_png_exists(tmp_path, capsys):
     panel.main(["--assets", "BTC", "--products", "swing"],
                env={"ANTHROPIC_API_KEY": "x"}, briefs_dir=tmp_path,
                reviewers_fn=fake_reviewers,
-               chart_review_fn=lambda png: calls.append(png) or "x")
+               chart_review_fn=lambda png: calls.append(png) or "x",
+               today="2026-08-02")
     assert calls == []
 
 
@@ -276,12 +288,11 @@ def test_agent_product_is_reviewed_by_every_vendor_with_its_own_lens(tmp_path):
     """It had no instrument at all: the brief has three voices and a vision
     pass, the agent book had zero — and what is not measured drifts."""
     from analysis import panel
-    from datetime import datetime as _dt, timezone as _tz
-    today = _dt.now(_tz.utc).strftime("%Y-%m-%d")
-    (tmp_path / f"{today}-agent.md").write_text(
+    (tmp_path / f"{FIXTURE_DAY}-agent.md").write_text(
         "<b>Trading agent</b>\n\nBTC\nIN POSITION\n▲ LONG 64,900 · swing",
         encoding="utf-8")
-    (tmp_path / f"{today}-BTC.md").write_text("swing brief", encoding="utf-8")
+    (tmp_path / f"{FIXTURE_DAY}-BTC.md").write_text("swing brief",
+                                                    encoding="utf-8")
     seen = {}
 
     def fake_reviewers(env):
@@ -294,7 +305,8 @@ def test_agent_product_is_reviewed_by_every_vendor_with_its_own_lens(tmp_path):
     rc = panel.main(["--products", "agent", "--assets", "BTC,ETH"],
                     env={"ANTHROPIC_API_KEY": "x"}, briefs_dir=tmp_path,
                     reviewers_fn=fake_reviewers,
-                    chart_review_fn=lambda png: "unused")
+                    chart_review_fn=lambda png: "unused",
+                    today=FIXTURE_DAY)
     assert rc == 0
     # one book, THREE voices (Vincent 2026-08-06), and one review per book
     # — never one per asset
@@ -306,9 +318,8 @@ def test_agent_product_is_reviewed_by_every_vendor_with_its_own_lens(tmp_path):
     assert "IN POSITION" in seen["briefs"][0]
     # and it never reviews the swing brief under the agent lens
     assert "swing brief" not in seen["briefs"][0]
-    # the panel file carries TODAY's date, not the artefact's — asserting a
-    # hard-coded one made this test pass only on the day it was written
-    assert list(tmp_path.glob("*-panel-agent.md"))
+    # the panel file carries the RUN date, not the artefact's
+    assert (tmp_path / f"{FIXTURE_DAY}-panel-agent.md").exists()
 
 
 def test_agent_file_is_never_picked_up_as_a_swing_brief(tmp_path):
@@ -318,33 +329,50 @@ def test_agent_file_is_never_picked_up_as_a_swing_brief(tmp_path):
     assert latest_brief(tmp_path, "BTC", product="agent").name.endswith("-agent.md")
 
 
-def test_derived_products_are_not_reviewed_when_nothing_was_produced_today(tmp_path):
+def test_no_product_is_reviewed_when_nothing_was_produced_today(tmp_path):
     """2026-08-07: a panel round fired on a check-in day and re-reviewed
     YESTERDAY's artefacts — a wasted round and a delta chain polluted with
     findings about something the reader had already moved past."""
     from analysis import panel
     (tmp_path / "2020-01-01-agent.md").write_text("old book", encoding="utf-8")
     (tmp_path / "2020-01-01-BTC-checkin.md").write_text("old check", encoding="utf-8")
+    # the SWING brief matters too: restricting the guard to derived products
+    # reopened this hole the moment the runner's glob was removed
+    (tmp_path / "2020-01-01-BTC.md").write_text("old brief", encoding="utf-8")
     calls = []
 
     def fake_reviewers(env):
         return [("claude", lambda p, b: calls.append(b) or "x")]
 
-    rc = panel.main(["--products", "agent,checkin", "--assets", "BTC"],
+    rc = panel.main(["--products", "swing,agent,checkin", "--assets", "BTC"],
                     env={"ANTHROPIC_API_KEY": "x"}, briefs_dir=tmp_path,
-                    reviewers_fn=fake_reviewers, chart_review_fn=lambda p: "")
+                    reviewers_fn=fake_reviewers, chart_review_fn=lambda p: "",
+                    today=FIXTURE_DAY)
     assert rc == 0
     assert calls == []
     assert not list(tmp_path.glob("*-panel-*.md"))
+
+
+def test_date_flag_reviews_an_older_day(tmp_path, capsys):
+    """The today-only guard is right for the automated rounds, but a manual
+    round must still be able to review yesterday's artefact on purpose."""
+    from analysis import panel
+    (tmp_path / "2026-08-02-BTC.md").write_text("# old brief", encoding="utf-8")
+    calls = []
+    panel.main(["--assets", "BTC", "--products", "swing",
+                "--date", "2026-08-02"],
+               env={"ANTHROPIC_API_KEY": "x"}, briefs_dir=tmp_path,
+               reviewers_fn=lambda e: [("claude", lambda p, b:
+                                        calls.append(b) or "ok")],
+               chart_review_fn=lambda p: "", today=FIXTURE_DAY)
+    assert calls and calls[0].startswith("# old brief")
 
 
 def test_checkin_has_its_own_lens(tmp_path):
     """Vincent 2026-08-07: "le check-in aussi doit être évalué par le
     panel" — it is the artefact the reader gets five days a week."""
     from analysis import panel
-    from datetime import datetime as _dt, timezone as _tz
-    today = _dt.now(_tz.utc).strftime("%Y-%m-%d")
-    (tmp_path / f"{today}-BTC-checkin.md").write_text(
+    (tmp_path / f"{FIXTURE_DAY}-BTC-checkin.md").write_text(
         "Swing Check · BTC\nStatus: Bias intact", encoding="utf-8")
     seen = []
 
@@ -356,9 +384,10 @@ def test_checkin_has_its_own_lens(tmp_path):
 
     rc = panel.main(["--products", "checkin", "--assets", "BTC"],
                     env={"ANTHROPIC_API_KEY": "x"}, briefs_dir=tmp_path,
-                    reviewers_fn=fake_reviewers, chart_review_fn=lambda p: "")
+                    reviewers_fn=fake_reviewers, chart_review_fn=lambda p: "",
+                    today=FIXTURE_DAY)
     assert rc == 0
     assert len(seen) == 3                       # three voices, like the rest
     assert "CONTINUITÉ" in seen[0][0]           # its own lens, not the brief's
     assert "Status: Bias intact" in seen[0][1]
-    assert (tmp_path / f"{today}-panel-BTC-checkin.md").exists()
+    assert (tmp_path / f"{FIXTURE_DAY}-panel-BTC-checkin.md").exists()
