@@ -1,19 +1,7 @@
-# Diagnostic 3: the panel loop never printed a "checkin" header, not even
-# "(no brief found)" — so either the product list or the file lookup is not
-# what the repo says. Read-only, no vendor calls.
+# Diagnostic 4: did the 10:12 run finally review the check-in? (Hypothesis:
+# a change to run-daily.sh takes effect one run late — git replaces the file
+# the running bash is still reading.) Read-only.
 cd ~/openinterests
-echo "=== git HEAD / panel.py fingerprint ==="
-git log --oneline -1
-grep -n "checkin" analysis/panel.py | head
-echo "=== what the loop would see (no vendor call) ==="
-PYTHONPATH=src ./.venv/bin/python - <<'PY'
-from pathlib import Path
-import sys
-sys.path.insert(0, "analysis")
-import panel
-b = Path("briefs")
-for asset in ("BTC", "ETH"):
-    for product in ("swing", "agent", "checkin"):
-        p = panel.latest_brief(b, asset, product=product)
-        print(asset, product, "->", p.name if p else None)
-PY
+ls -la briefs/$(date -u +%F)-panel-* 2>/dev/null || echo "(no panel files)"
+echo "=== product headers of the last panel round ==="
+tail -n 400 data/cron.log | grep -E "^# (BTC|ETH) ·|^--- auto-panel"
