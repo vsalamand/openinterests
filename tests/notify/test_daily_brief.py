@@ -1037,3 +1037,53 @@ def test_review_artefacts_are_persisted_as_the_reader_sees_them(tmp_path):
     assert db._as_read("<b>Trading agent</b>\n▲ BTC") == "Trading agent\n▲ BTC"
     # The wire format keeps its escapes: test_checkin_day_... asserts
     # "&gt;" in the SENT text, and that is the message Telegram parses.
+
+
+def test_a_waiting_order_that_conflicts_with_an_open_one_is_flagged(tmp_path):
+    """Triggering it means being long and short the same move: the waiting
+    SHORT fills inside the open LONG's entry→stop span (panel 2026-08-07,
+    Fable and Grok independently)."""
+    db = _load_daily_brief()
+    from openinterests.cards import journal as _j
+    p = tmp_path / "cards.jsonl"
+    held = _seed_card(p, asset="BTC", direction="long",
+                      entry=64900.0, stop=64000.0, target=66924.0)
+    _j.append_event({"event": "filled", "card_id": held.card_id,
+                     "ts": "2026-07-22T04:00:00Z", "entry_ref": 64900.0}, p)
+    _seed_card(p, asset="BTC", direction="short",      # 63,300 < stop 64,000
+               entry=64300.0, stop=64700.0, target=63000.0)
+    book = db._agent_book(p, {"BTC": 64500.0}, NOW)
+    short_line = next(l for l in book.splitlines() if "SHORT" in l)
+    assert "⚠ conflict" in short_line, book
+    long_line = next(l for l in book.splitlines() if "LONG" in l)
+    assert "conflict" not in long_line          # the flag rides the NEW order
+
+
+def test_a_waiting_order_at_an_open_target_reads_as_an_add_on(tmp_path):
+    """"Le WAITING ETH LONG 1,955 correspond exactement au Target du LONG
+    actif" — the same trade continued, not a second one."""
+    db = _load_daily_brief()
+    from openinterests.cards import journal as _j
+    p = tmp_path / "cards.jsonl"
+    held = _seed_card(p, asset="ETH", direction="long",
+                      entry=1905.0, stop=1865.0, target=1955.0)
+    _j.append_event({"event": "filled", "card_id": held.card_id,
+                     "ts": "2026-07-22T04:00:00Z", "entry_ref": 1905.0}, p)
+    _seed_card(p, asset="ETH", direction="long",
+               entry=1955.0, stop=1882.5, target=2050.0)
+    book = db._agent_book(p, {"ETH": 1912.0}, NOW)
+    assert "↳ add-on" in book, book
+
+
+def test_an_unrelated_order_carries_no_relation_marker(tmp_path):
+    db = _load_daily_brief()
+    from openinterests.cards import journal as _j
+    p = tmp_path / "cards.jsonl"
+    held = _seed_card(p, asset="BTC", direction="long",
+                      entry=64900.0, stop=64000.0, target=66924.0)
+    _j.append_event({"event": "filled", "card_id": held.card_id,
+                     "ts": "2026-07-22T04:00:00Z", "entry_ref": 64900.0}, p)
+    _seed_card(p, asset="ETH", direction="short",      # other asset entirely
+               entry=1882.5, stop=1918.0, target=1825.0)
+    book = db._agent_book(p, {"BTC": 64500.0, "ETH": 1900.0}, NOW)
+    assert "conflict" not in book and "add-on" not in book, book

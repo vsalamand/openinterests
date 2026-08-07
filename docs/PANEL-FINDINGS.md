@@ -50,8 +50,6 @@ accept that this one WILL come back, which is information too.
 
 | ID | Finding | Raised | Test that closes it |
 |---|---|---|---|
-| A-01 | Conflicting orders unflagged: a waiting SHORT at 63,300 fills near the open LONG's stop at 64,000 | 08-07 | `_agent_book`: a waiting entry inside another card's entry→stop span carries `⚠ conflict`; unit test |
-| A-02 | Relations between orders unnamed: waiting ETH LONG 1,955 IS the open LONG's target | 08-07 | `_agent_book`: a waiting entry within tolerance of an open card's target renders `↳ add-on`; unit test |
 
 ## Open — check-in
 
@@ -103,6 +101,9 @@ round 2 in `docs/BACKLOG.md`.
 | B-09 | Session value area presented while immature (VAL = POC = VAH, 3h of session) | #132 | `test_a_young_session_serves_no_value_area` + `test_a_session_collapsed_onto_one_bucket_is_suppressed` |
 | B-12 | Triple confluence at 1,882.5 (VAH + LVN + AVWAP swing high) never named | #132 | `test_confluence_is_named_on_the_ladder_row` |
 | B-14 | Two percentage referentials coexist unlabelled (Risk −3.7% from the trigger, −0.7% from spot) | #132 | `test_every_distance_states_its_reference` |
+
+| A-01 | Conflicting orders unflagged: a waiting SHORT at 63,300 fills near the open LONG's stop at 64,000 | #133 | `test_a_waiting_order_that_conflicts_with_an_open_one_is_flagged` |
+| A-02 | Relations between orders unnamed: waiting ETH LONG 1,955 IS the open LONG's target | #133 | `test_a_waiting_order_at_an_open_target_reads_as_an_add_on` + `test_an_unrelated_order_carries_no_relation_marker` |
 
 ## Refused
 
