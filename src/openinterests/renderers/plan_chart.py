@@ -325,13 +325,13 @@ def plan_chart_html(state: dict, read,
   #zone{{color:#e0a458;font-size:15px;font-weight:600}}
   #lwc{{position:absolute;top:44px;bottom:36px;left:0;right:0}}
   footer{{position:absolute;bottom:0;left:0;right:0;height:36px;
-    color:#c8ced5;font-size:17px;padding:0 18px;box-sizing:border-box;
+    color:#dfe3e8;font-size:19px;padding:0 18px;box-sizing:border-box;
     display:flex;justify-content:space-between;align-items:center}}
 </style>
 <div id="wrap">
   <header><span><b>{m.asset}</b> · {title} · {spot_line}</span>
     <span id="zone">{zone}</span>
-    <span>{m.datetime_display}</span></header>
+    <span>plan of {m.datetime_display}</span></header>
   <div id="lwc"></div>
   <footer><span>{rule} · {tf_label} candles · UTC{legend}</span></footer>
 </div>
@@ -588,7 +588,13 @@ requestAnimationFrame(() => {{
     // its line" defect this whole rewrite exists to end.
     // A clipped leg is named ONCE, with the arrow that says it is off the
     // frame — printing both forms drew the number twice on one row.
-    const outer = (y, ref) => (y < ref ? y - 19 : y);
+    // The entry pill occupies [yE-10, yE+10]. A target or stop label whose
+    // own row falls inside it gets pushed just clear — never more than the
+    // 22px the anchor test allows, so it still reads as belonging to its
+    // line. "Ligne SHORT, VAH, bas de la boîte rouge et l'étiquette
+    // s'empilent sur ~10 px" (round-5, ETH chart).
+    const outer = (y, ref) => (y < ref ? Math.min(y - 19, ref - 35)
+                                       : Math.max(y, ref + 16));
     tag(outer(yT, yE),
         (p.clipped ? (p.target > p.entry ? '\u2191 ' : '\u2193 ') : '')
         + p.target_txt, '#7fe3b4');

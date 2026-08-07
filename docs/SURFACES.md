@@ -40,7 +40,7 @@ list.
 | Chart timeframe | 3, 3(footer) | 15m intraday / 4h swing; the TRIGGER rule stays 4h |
 | Volume profile | 3 (brief variant) | POC + VAH + VAL, the standard rendering, one colour, one indicator — never a nameless band |
 | No-trade zone | 1 (decision box), 3 (header text only) | the two entry lines ARE its edges; it is not a TradingView object and no longer shaded |
-| Spot | 1, 3 (header + the library's last-value axis tag) | the chart draws NO spot line of its own: the standard last-value marker is the library's, and a hand-drawn one cost a dotted line among dotted lines and a label in the pile |
+| Spot | 1, 3 (header + the library's last-value axis tag), 5 (one row under EXPOSURE) | the chart draws NO spot line of its own: the standard last-value marker is the library's, and a hand-drawn one cost a dotted line among dotted lines and a label in the pile |
 | Standing brief's date | 6 (tail) | the check-in names the plan it speaks for; the brief IS its own source and never cites itself |
 
 ## Rule

@@ -561,3 +561,33 @@ def test_a_filled_position_shows_what_it_is_doing():
                  "stop": 63400.0, "waiting": True}]))
     assert d["positions"][0]["pnl"] == "+1.0R"     # (64600-64200)/400
     assert d["positions"][1]["pnl"] == ""          # nothing is carried yet
+
+
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_a_positions_own_labels_never_crowd_its_entry(tmp_path):
+    """Round-5, ETH chart: "ligne SHORT, VAH, bas de la boîte rouge et
+    l'étiquette s'empilent sur ~10 px". A position's stop can sit a few
+    dollars from its entry, and its label then landed on the entry pill.
+    Pushed just clear — never past the 22px the anchor test allows, so it
+    still reads as belonging to its own line."""
+    pytest.importorskip("playwright")
+    read = _fixture_read()
+    ups = [lv for lv in read.levels if lv.direction == "up"]
+    # A stop three dollars under the entry: the tightest case there is.
+    ups[0].invalidation.value = ups[0].trigger.value - 3
+    boxes, _ = _label_boxes(plan_chart_html(_busy_state(), read))
+    plan = [b for b in boxes if b["plan"]]
+    assert len(plan) >= 4
+    for i, a in enumerate(plan):
+        for b in plan[i + 1:]:
+            overlap = (a["x"] < b["x"] + b["w"] and b["x"] < a["x"] + a["w"]
+                       and a["y"] < b["y"] + b["h"] and b["y"] < a["y"] + a["h"])
+            assert not overlap, (a["t"], b["t"])
+
+
+def test_the_header_says_what_its_timestamp_is_the_time_of():
+    """Round-5, both agent charts: header "Aug 6" against candles running
+    to the 7th. The stamp is the PLAN's, not the chart's — and unlabelled
+    it read as a contradiction."""
+    html = plan_chart_html(_fixture_state_with_candles(), _fixture_read())
+    assert "plan of " in html.split("<header>")[1].split("</header>")[0]
