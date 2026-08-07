@@ -189,8 +189,9 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
     if breach:
         side, level = breach
         who = "sellers" if side == "above" else "buyers"
-        action = (f"Watch tonight's close — spot is already {side} "
-                  f"{px(level)}, {who} no longer in control intraday.")
+        action = (f"Watch tonight's 00:00 UTC close — spot is already "
+                  f"{side} {px(level)}, {who} no longer in control "
+                  "intraday.")
     else:
         # "Nothing to do today" is right on a quiet tape and wrong when a
         # trigger is one candle away — "trop catégorique quand le niveau
@@ -214,9 +215,12 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
             # the direction is spelled, since "1.1% away" never said
             # whether the level was above or below.
             side = "under" if lvl < spot else "over"
-            action = (f"Nothing before tonight's close — a close {side} "
-                      f"{px(lvl)} ({100 * gap / spot:.1f}% away) turns the "
-                      f"plan {way}.")
+            # WHICH close: "tonight's close" could be the daily one or a
+            # 4h candle, and for a level 1% away the hour changes
+            # everything (round-6 review).
+            action = (f"Nothing before tonight's 00:00 UTC close — a close "
+                      f"{side} {px(lvl)} ({100 * gap / spot:.1f}% away) "
+                      f"turns the plan {way}.")
         else:
             action = ("Nothing to do today — flat"
                       + (f" between {zone}." if zone else "."))
@@ -458,7 +462,9 @@ def _agent_book(cards_path, spots: dict, now_ts: int) -> str:
         return spots.get((s.get("card") or {}).get("asset"))
 
     out: list = []
-    # 1. What changed — resolutions of the last 24h, at the top.
+    # What changed — resolutions of the last 24h, placed after the
+    # positions (see below): what is carried decides, what closed is
+    # history.
     day_ago = now_ts - 86400
     changed = []
     for s in states.values():
@@ -476,11 +482,11 @@ def _agent_book(cards_path, spots: dict, now_ts: int) -> str:
             + (f" {r:+.2f}R" if r is not None else ""))
     # The resolutions are the "what changed today" block — two floating
     # lines before the positions read as noise without a title (round-4
-    # review, both voices). Named, and placed after the exposure line.
-    if changed:
-        out.append("<b>TODAY</b>")
-        out.extend(changed[:2])
-        out.append("")
+    # review, both voices). Named, and placed AFTER the positions: what
+    # is carried decides, what closed is history, and the first reviewer
+    # explicitly allowed either placement while the second asked for this
+    # one (round-6).
+    today_block = (["<b>TODAY</b>"] + changed[:2] + [""]) if changed else []
 
     live = [s for s in states.values() if s["status"] in ("open", "filled")]
     filled = [s for s in live if s["status"] == "filled"]
@@ -575,6 +581,7 @@ def _agent_book(cards_path, spots: dict, now_ts: int) -> str:
 
     if not filled and not waiting:
         return ""
+    out += today_block
 
     # 2. The cumulative record is a footer, not a headline (all three
     # vendors: "stats en bas", "record illisible"). The ⚠ threshold is

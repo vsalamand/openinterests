@@ -29,7 +29,7 @@ list.
 | R:R | 1, 3 (on the position), 4 | always NET of friction, never the raw ratio — one trade, one ratio, on every surface |
 | R:R per card | 5 | GEOMETRIC ratio of the emitted card, flagged `⚠` under 2 — a card is not a plan branch, its friction is priced at resolution |
 | Live price + unrealised R | 5 only | only for an asset the run priced; never a position we cannot price |
-| Resolutions of the last 24h | 5 (a named TODAY block, under EXPOSURE, max 2 lines) | the reader does not diff two messages, and two untitled lines above the positions read as noise |
+| Resolutions of the last 24h | 5 (a named TODAY block, AFTER the positions, max 2 lines) | the reader does not diff two messages; untitled they read as noise, and above the positions they put history before what is carried |
 | Observation-only verdict | 1, 3(caption), 4 | one flag, once — never restated in prose |
 | A/B/C setup grade | 3 (agent variant only), cards | trading layer: NOT on the brief or its chart |
 | Candle rule | 1 (decision box), 3 (chart footer) | exactly twice: the box decides, the chart travels alone |

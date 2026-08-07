@@ -156,6 +156,17 @@ round 2 in `docs/BACKLOG.md`.
 | V-35 | A position's stop label landing on its own entry pill when the risk is tight | 08-07 (r5, ETH) | `test_a_positions_own_labels_never_crowd_its_entry` — pushed just clear, never past the 22px the anchor test allows |
 | V-36 | Header "Aug 6" against candles running to the 7th | 08-07 (r5, both agent charts) | `test_the_header_says_what_its_timestamp_is_the_time_of` — it is the PLAN's stamp, and unlabelled it read as a contradiction |
 | V-37 | The trigger rule too small in the footer, twice | 08-06→07 | footer 17px → 19px, above the axis size; `test_the_footer_is_not_the_smallest_text_on_the_chart` |
+| V-38 | "plan of Aug 6" over a chart showing IN LONG — the contradiction I replaced the last one with | 08-07 (r6) | `test_the_header_says_what_its_timestamp_is_the_time_of` — a book is "as of" a moment, a plan is "of" a date |
+| V-39 | The entry pill glued to the price scale on both agent charts | 08-07 (r6) | left of its own cell, not centred: with one position the cell IS the plan space |
+| V-40 | `-0.6R` printed inside a GREEN label — a contradiction the eye resolves the wrong way | 08-07 (r6) | the P&L is coloured by SIGN, the label by side |
+| V-41 | The red box nearly invisible on a dark phone while the green reads fine | 08-07 (r6) | per-hue alpha: red is a darker hue and needs 1.5× the green's |
+| V-42 | The two risk boxes almost flush, read as ONE block — two opposite trades looked like one | 08-07 (r6) | a 20px gutter between cells |
+| V-43 | The value area composited under the plan boxes and dulled the target | 08-07 (r6) | market structure is clipped to the CANDLE area: it describes the past, the plan space is the future |
+| V-44 | The entry line at full strength across the whole frame — "bruit visuel", both charts | 08-07 (r6) | it fades into the history (gradient to 55%) instead of slicing through it; the level still reads against the price action that produced it |
+| V-45 | `1,903.55` in the header against `1903.5` on the axis — one price, two roundings | 08-07 (r6) | the header formats at the AXIS precision |
+| V-46 | "observation" unexplained; the NO TRADE watermark too pale | 08-07 (r6) | the footer names the threshold when a branch is under it; the watermark reads |
+| K-14 | "tonight's close" — the daily one or a 4h candle? For a level 1% away the hour changes everything | 08-07 (r6) | `test_checkin_says_tonight_decides_when_a_trigger_is_within_a_day` asserts "tonight's 00:00 UTC close" |
+| A-19 | TODAY before IN POSITION: what closed is history, what is carried decides | 08-07 (r6) | `test_agent_book_leads_with_exposure_then_a_titled_today_block` — the first reviewer allowed either placement, the second asked for this one |
 
 ## Refused
 
@@ -169,6 +180,7 @@ round 2 in `docs/BACKLOG.md`.
 | C-04 | `&gt;` renders literally on mobile | It does not. Telegram parses the entity; the reviewers were reading the WIRE format. The artefact we hand them is now written through `_as_read` (#128) |
 | C-05 | Check-in header says 10:12 UTC for a 06:30 product | The reviewed copy came from a manual re-run. The scheduled run stamps its own time correctly |
 | V-34 | Volume profile "absent" from the AGENT chart, filed twice as a standard violation | It is absent BY DESIGN: market structure is the reader's furniture, not the portfolio's (per-product decision, 2026-08-07). The chart lens now states it, so a third filing would be the prompt's fault, not the product's |
+| A-20 | The ⚠ legend and the cumulative record "superflus en live" | The legend was demanded three rounds running by the other voice, and the record is the falsifiability layer's own scorecard — the whole point of the product. Both stay in the footer, read once |
 | A-13 | Position size and capital on the book chart | Same reason as A-10: no capital is engaged during calibration, so euros would be a fiction. The unrealised R is there instead (A-12) |
 
 ---

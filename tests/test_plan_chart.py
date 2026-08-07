@@ -522,14 +522,17 @@ def test_an_entry_line_never_wears_the_stop_colour(tmp_path):
         page = browser.new_page(viewport={"width": 1080, "height": 720})
         page.set_content(html, wait_until="load")
         page.wait_for_timeout(500)
-        tops = page.evaluate(
+        lines = page.evaluate(
             "Array.from(document.querySelectorAll('#lwc > div'))"
-            "  .map(e => e.style.borderTop).filter(Boolean)")
+            "  .filter(e => e.style.background.includes('linear-gradient'))"
+            "  .map(e => e.style.background)")
         browser.close()
-    entries = [b for b in tops if "3px solid" in b or "2px dashed" in b]
-    assert len(entries) == 2, tops
-    for b in entries:
-        assert "232, 230, 225" in b, b       # neutral, never a side colour
+    assert len(lines) == 2, lines
+    for b in lines:
+        # Neutral, never a side colour — and fading into the history
+        # instead of slicing through it at full strength.
+        assert "232, 230, 225" in b, b
+        assert "0.18" in b and "55%" in b, b
 
 
 def test_the_footer_describes_the_product_it_sits_on():
@@ -589,5 +592,81 @@ def test_the_header_says_what_its_timestamp_is_the_time_of():
     """Round-5, both agent charts: header "Aug 6" against candles running
     to the 7th. The stamp is the PLAN's, not the chart's — and unlabelled
     it read as a contradiction."""
-    html = plan_chart_html(_fixture_state_with_candles(), _fixture_read())
-    assert "plan of " in html.split("<header>")[1].split("</header>")[0]
+    state = _fixture_state_with_candles()
+    brief = plan_chart_html(state, _fixture_read())
+    book = plan_chart_html(state, _fixture_read(), variant="agent",
+                           filled=[{"direction": "long", "entry": 64200.0,
+                                    "target": 65000.0, "stop": 63800.0}])
+    head = lambda h: h.split("<header>")[1].split("</header>")[0]
+    assert "plan of " in head(brief) and "as of" not in head(brief)
+    # A book is AS OF a moment; a plan is OF a date. "plan of Aug 6" over
+    # a chart showing IN LONG is the contradiction that replaced the last.
+    assert "as of " in head(book) and "plan of" not in head(book)
+
+
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_the_footer_stays_one_line(tmp_path):
+    """The footer carries the rule that decides whether a wick counts, in a
+    36px band above the time axis. An extra clause wrapped it to two lines
+    — over the axis and 8px past the frame — on the gold exemplar itself."""
+    pytest.importorskip("playwright")
+    from playwright.sync_api import sync_playwright
+    html = plan_chart_html(_busy_state(), _fixture_read())
+    exe = _find_chromium()
+    with sync_playwright() as p:
+        kwargs = {"args": ["--no-sandbox", "--disable-gpu"]}
+        if exe:
+            kwargs["executable_path"] = exe
+        browser = p.chromium.launch(**kwargs)
+        page = browser.new_page(viewport={"width": 1080, "height": 720})
+        page.set_content(html, wait_until="load")
+        page.wait_for_timeout(400)
+        h = page.evaluate(
+            "document.querySelector('footer span').getBoundingClientRect().height")
+        browser.close()
+    assert h <= 36, h
+
+
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_a_waiting_order_is_drawn_as_the_legend_says(tmp_path):
+    """The footer legend says "dashed = order waiting". The fade that
+    softened the entry lines had quietly made the pending one solid — a
+    legend describing something the picture no longer does."""
+    pytest.importorskip("playwright")
+    from playwright.sync_api import sync_playwright
+    html = plan_chart_html(
+        _busy_state(), _fixture_read(), variant="agent",
+        filled=[{"direction": "long", "entry": 64200.0, "target": 65000.0,
+                 "stop": 63800.0},
+                {"direction": "short", "entry": 63000.0, "target": 62000.0,
+                 "stop": 63400.0, "waiting": True}])
+    assert "dashed = order waiting" in html
+    exe = _find_chromium()
+    with sync_playwright() as p:
+        kwargs = {"args": ["--no-sandbox", "--disable-gpu"]}
+        if exe:
+            kwargs["executable_path"] = exe
+        browser = p.chromium.launch(**kwargs)
+        page = browser.new_page(viewport={"width": 1080, "height": 720})
+        page.set_content(html, wait_until="load")
+        page.wait_for_timeout(400)
+        lines = page.evaluate(
+            "Array.from(document.querySelectorAll('#lwc > div'))"
+            "  .filter(e => e.style.background.includes('gradient'))"
+            "  .map(e => e.style.background)")
+        browser.close()
+    assert len(lines) == 2, lines
+    assert sum("repeating-linear-gradient" in b for b in lines) == 1, lines
+
+
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_the_risk_box_reads_without_swallowing_the_live_price(tmp_path):
+    """Two closed findings pull against each other: the red box was called
+    invisible on a dark phone, and raising its fill put back the defect
+    where it swallowed the library's live-price line. The BORDER carries
+    it — same fill, twice the edge."""
+    d = _chart_data(plan_chart_html(_busy_state(), _fixture_read()))
+    src = plan_chart_html(_busy_state(), _fixture_read())
+    assert "const a = p.pending ? .08 : .13;" in src   # the fill never rose
+    assert "(warm ? 2 : 1) + 'px '" in src         # the edge did
+    assert d["positions"]
