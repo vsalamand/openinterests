@@ -200,7 +200,10 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
         status = ["<b>Status:</b> Bias intact"]
         if have_spot:
             status.append(f"Spot {spot:,.0f} (inside the triggers)")
-        reading = [f"Bias: {bias}"]
+        # The zone is already in the ACTION line, and the Triggers block
+        # states both edges with their distance. The bias line quoting them
+        # a third time was the top redundancy finding (panel 2026-08-07).
+        reading = [f"Bias: {_without_levels(bias, (dn, up))}"]
 
     def _away(level: float) -> str:
         if not have_spot:
@@ -210,13 +213,19 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
     # HTML-escaped comparators: the message ships with parse_mode=HTML and a
     # raw "<" made Telegram 400 on EVERY check-in (silently retried as plain
     # text — two API calls a day per asset, audit 2026-08-03).
-    triggers = ["<b>Triggers</b>"]
+    # NEAREST FIRST (panel 2026-08-07, three voices): the bearish trigger
+    # sat 1.1% away and printed BELOW a bullish one 2.7% away. Whichever
+    # can happen first is the one the eye must meet first.
+    rows = []
     if up is not None:
         note = "" if breach and breach[0] == "above" else _away(up)
-        triggers.append(f"↑ Daily close &gt; {up:,.0f}{note} → {up_means}")
+        rows.append((abs(up - spot) if have_spot else 0,
+                     f"↑ Daily close &gt; {up:,.0f}{note} → {up_means}"))
     if dn is not None:
         note = "" if breach and breach[0] == "below" else _away(dn)
-        triggers.append(f"↓ Daily close &lt; {dn:,.0f}{note} → {dn_means}")
+        rows.append((abs(dn - spot) if have_spot else 1,
+                     f"↓ Daily close &lt; {dn:,.0f}{note} → {dn_means}"))
+    triggers = ["<b>Triggers</b>"] + [r for _, r in sorted(rows)]
     if breach:
         side, level = breach
         back = "below" if side == "above" else "above"
@@ -229,8 +238,10 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
     # or over the weekend produces a full brief the next morning. Trimmed to
     # one clause: the three vendors called the old two-line version noise on
     # a message whose whole value is costing nothing to read.
+    tail = f"Next full brief: {_next_swing_day_name(dt.weekday())}."
     if dt.weekday() == 4:
-        today.append("Weekend: checks continue daily.")
+        tail = ("Checks continue daily through the weekend · next full "
+                f"brief {_next_swing_day_name(dt.weekday())}.")
     # The flow deltas are GONE (panel 2026-08-07, unanimous): raw funding /
     # L-S / OI moves, uninterpreted, made the check-in read like a small
     # brief and asked the reader to do the analysis — the one thing a
@@ -244,9 +255,33 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
     parts = [f"<b>Swing Check · {asset} · {dt.strftime('%b %d %H:%M')} UTC</b>",
              "", f"<b>{action}</b>", "",
              *status, "", *reading, "", *triggers, "",
-             *today,
-             f"Next full brief: {_next_swing_day_name(dt.weekday())}."]
+             *today, tail]
     return "\n".join(parts)
+
+
+def _without_levels(bias: str, levels) -> str:
+    """Drop a trailing clause that only restates the trigger prices.
+
+    "balance between the weekly value-area low at 63,300 and the
+    value-area high at 64,900" -> "balance inside the weekly value area".
+    The numbers are in the action line and in the Triggers block; a third
+    printing is what made a six-line message feel long.
+    """
+    txt = bias
+    for lv in levels:
+        if lv is None:
+            continue
+        txt = re.sub(rf"\s*(?:at\s*)?{lv:,.0f}\b", "", txt)
+    txt = re.sub(r"\s+(and|between|from|to)\s*(?=$|[,.])", "", txt)
+    txt = re.sub(r"\s{2,}", " ", txt).strip(" ,;")
+    # Only strip when the sentence SURVIVES it. "sellers hold the edge
+    # below 65,450" minus its number is "sellers hold the edge below" — a
+    # dangling preposition says less than the redundancy it removed.
+    if len(txt.split()) < 4 or re.search(
+            r"\b(below|above|at|near|under|over|between|around|toward|"
+            r"through|into|from|to|of)$", txt):
+        return bias
+    return txt
 
 
 def _bias_side(bias: str) -> "str | None":

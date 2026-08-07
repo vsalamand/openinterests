@@ -202,6 +202,9 @@ def test_checkin_day_with_valid_swing_bias_sends_one_liner_no_llm(tmp_path):
     # Both triggers with distances; bearish bias -> up close flips, down continues.
     assert "↑ Daily close &gt; 65,450 (+1.5% away) → bias flips neutral/bullish" in txt
     assert "↓ Daily close &lt; 63,700 (-1.2% away) → bearish continuation" in txt
+    # NEAREST first (panel 2026-08-07): spot 64,500 is 1.2% from the down
+    # trigger and 1.5% from the up one, so the down row leads.
+    assert txt.index("↓ Daily close") < txt.index("↑ Daily close")
     assert "pressure relieved" not in txt  # no breach, no relief line
     # No macro event on the (fixture) date, not an expiry Friday.
     assert "Posture:" not in txt          # the action line replaced it
@@ -689,9 +692,12 @@ def test_friday_expiry_checkin_flow_delta_weekend_and_cards(tmp_path):
     assert "Flow since brief" not in txt
     assert ("Deribit monthly expiry 08:00 UTC — the gamma flip can shift "
             "after settlement.") in txt
-    assert "Weekend: checks continue daily." in txt
+    # One meta line, not two (panel 2026-08-07: "queue méta en deux lignes
+    # à condenser en une").
+    assert ("Checks continue daily through the weekend · next full brief "
+            "Monday.") in txt
+    assert "Next full brief: Monday." not in txt
     assert "Cards: 1 live, none resolved yet" in txt
-    assert "Next full brief: Monday" in txt
 
 
 def test_per_asset_bots_route_sends(tmp_path):
@@ -1100,3 +1106,29 @@ def test_a_resend_never_overwrites_the_days_reviewed_artefact(tmp_path):
     db._persist_first(p, "the 06:30 edition")
     db._persist_first(p, "a 12:29 re-run")
     assert p.read_text(encoding="utf-8") == "the 06:30 edition"
+
+
+def test_the_checkin_states_each_level_once(tmp_path):
+    """Top redundancy finding (panel 2026-08-07): 63,300 / 64,900 printed
+    three times — the action line, the bias clause, the triggers. The
+    action owns the zone and the triggers carry the distances; the bias
+    keeps its MEANING and loses its restatement."""
+    db = _load_daily_brief()
+    note = db._swing_checkin.__wrapped__ if hasattr(
+        db._swing_checkin, "__wrapped__") else None
+    assert note is None                      # plain function, no decorator
+    stripped = db._without_levels(
+        "balance between the weekly value-area low at 63,300 and the "
+        "value-area high at 64,900", (63300.0, 64900.0))
+    assert "63,300" not in stripped and "64,900" not in stripped
+    assert "weekly value-area low" in stripped
+
+
+def test_a_bias_that_cannot_survive_the_strip_keeps_its_number(tmp_path):
+    """"Sellers hold the edge below 65,450" minus its number is "sellers
+    hold the edge below" — a dangling preposition says less than the
+    redundancy it removed."""
+    db = _load_daily_brief()
+    assert db._without_levels("sellers hold the edge below 65,450",
+                              (63700.0, 65450.0)) == \
+        "sellers hold the edge below 65,450"
