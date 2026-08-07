@@ -1,4 +1,14 @@
-# Idle. Write a read-only diagnostic command here and push to run it on the
-# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
-# that fired it — never left armed.
-echo "probe idle"
+# State of play after the fix round: what ran, what the panel said, and
+# whether the findings journal is being written. Read-only.
+cd ~/openinterests
+echo "=== today's artefacts ==="
+ls -la briefs/$(date -u +%F)-* 2>/dev/null | awk '{print $6, $7, $8, $9}'
+echo "=== findings journal (the register's feed) ==="
+wc -l data/findings.jsonl 2>/dev/null || echo "(absent)"
+tail -12 data/findings.jsonl 2>/dev/null
+echo "=== panel scores of the last round ==="
+tail -n 900 data/cron.log | grep -E "^# (BTC|ETH) ·|^## |Note ?:|note ?:|/5" | tail -40
+echo "=== runner re-exec active? ==="
+grep -c OI_RUNNER_REEXEC deploy/run-daily.sh
+echo "=== last runs ==="
+grep -E "^=== 2026-08-07" data/cron.log | tail -6
