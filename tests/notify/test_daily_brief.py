@@ -222,7 +222,7 @@ def test_checkin_says_tonight_decides_when_a_trigger_is_within_a_day(tmp_path):
     assert db.run(**kwargs) == 0
     txt = sends[0][2]
     assert txt.split("\n")[2] == (
-        "<b>Nothing before tonight's 00:00 UTC close — a close under "
+        "<b>Nothing before the Jul 23 00:00 UTC close — a close under "
         "63,700 (0.7% away) turns the plan bearish.</b>")
     # Still one bold sentence, still the same triggers underneath.
     import re as _re
@@ -258,7 +258,7 @@ def test_checkin_intraday_breach_switches_to_watching_wording(tmp_path):
     # posture AND why, because the day something is happening is the worst
     # day to make the reader assemble it from four blocks.
     assert txt.split("\n")[2] == (
-        "<b>Watch tonight's 00:00 UTC close — spot is already above "
+        "<b>Watch the Jul 23 00:00 UTC close — spot is already above "
         "65,450, sellers no longer in control intraday.</b>")
     assert "Still valid" not in txt
     assert "Status:" not in txt and "Triggers" not in txt
@@ -1203,7 +1203,8 @@ def test_the_checkin_is_an_alert_not_a_small_brief(tmp_path):
     assert body == [
         "<b>Swing Check · BTC · Jul 22 06:30 UTC</b>",
         "<b>Nothing to do today — flat between 63,700 and 65,450.</b>",
-        "Plan from the Jul 20 brief · Next full brief: Thursday Jul 23.",
+        "If it triggers, the plan is in the Jul 20 brief · "
+        "Next full brief: Thursday Jul 23.",
     ], body
     # everything the ruling removed, named so a regression is loud
     for gone in ("Status:", "Triggers", "Daily close", "Spot ",

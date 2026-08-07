@@ -347,7 +347,7 @@ def plan_chart_html(state: dict, read,
     display:flex;justify-content:space-between;align-items:center}}
 </style>
 <div id="wrap">
-  <header><span><b>{m.asset}</b> · {title} · {spot_line}</span>
+  <header><span><b>{m.asset}</b> · {tf_label} · {title} · {spot_line}</span>
     <span id="zone">{zone}</span>
     <span>{stamp} {m.datetime_display}</span></header>
   <div id="lwc"></div>
@@ -555,7 +555,10 @@ requestAnimationFrame(() => {{
     // Red at the green's alpha reads as nothing on a dark phone ("boîte
     // rouge quasi invisible", round 6): the hue is darker to begin with.
     const box = (y1, y2, rgb, warm) => {{
-      const a = p.pending ? .08 : .13;
+      // Red reads weaker than green at the same alpha on a dark theme,
+      // asked for by both voices twice — but 0.195 swallowed the
+      // library's live-price line (V-31). 1.25× sits between the two.
+      const a = (p.pending ? .08 : .13) * (warm ? 1.25 : 1);
       const el = document.createElement('div');
       el.className = 'pos';
       el.style.cssText = 'position:absolute;left:' + x + 'px;width:' + bw
@@ -596,10 +599,10 @@ requestAnimationFrame(() => {{
       + 'background:' + (p.pending
         // DASHED, because the footer legend says a waiting order is
         // dashed — the fade had quietly made it solid.
-        ? 'repeating-linear-gradient(to right,rgba(232,230,225,.7) 0 9px,'
+        ? 'repeating-linear-gradient(to right,rgba(232,230,225,.55) 0 9px,'
           + 'rgba(232,230,225,0) 9px 18px)'
-        : 'linear-gradient(to right,rgba(232,230,225,.18),'
-          + 'rgba(232,230,225,.95) 55%)')
+        : 'linear-gradient(to right,rgba(232,230,225,0) 0 38%,'
+          + 'rgba(232,230,225,.95) 62%)')
       + ';pointer-events:none;z-index:3';
     lwc.appendChild(line);
     // EVERY label of a position is confined to that position's own cell.
@@ -659,6 +662,13 @@ requestAnimationFrame(() => {{
     // overflowed it — Chrome clamps overflowing inline content to the
     // start edge, so left-aligning was a no-op. Say less instead.
     inner.textContent = n > 2 ? p.short_txt : p.entry_txt;
+    // A tight branch has no room inside its profit box for the ratio, and
+    // that is exactly the branch whose ratio matters most — "0.3R du long
+    // illisible face à une boîte de stop disproportionnée" (round 7). It
+    // rides the entry pill instead.
+    const roomy = Math.abs(yT - yE) > 48;
+    if (p.rr && !roomy) inner.textContent +=
+      '  ' + p.rr + (p.weak ? ' \u00b7 below 2R' : '');
     if (p.pnl && n <= 2) {{
       // Coloured by SIGN, not by side: "-0.6R" printed inside a green
       // label is a contradiction the eye resolves the wrong way.
@@ -671,24 +681,29 @@ requestAnimationFrame(() => {{
     // LEFT of its own cell, not centred: with one position the cell is
     // the whole plan space, so a centred pill drifted against the price
     // scale ("étiquette IN LONG collée à l'axe", both agent charts).
-    ent.style.cssText = 'position:absolute;left:' + x + 'px;width:' + bw
-      + 'px;top:' + (yE - 10) + 'px;color:' + p.color + ';font-size:' + fs
-      + 'px;font-weight:700;text-align:left;white-space:nowrap;'
-      + 'pointer-events:none;z-index:6';
+    ent.style.cssText = 'position:absolute;top:' + (yE - 10)
+      + 'px;color:' + p.color + ';font-size:' + fs + 'px;font-weight:700;'
+      + 'white-space:nowrap;pointer-events:none;z-index:6';
     lwc.appendChild(ent);
-    placed.push({{y: yE - 10, x0: x, x1: x + bw, fixed: true}});
+    // OUTSIDE the box when the book holds one trade — there the cell is
+    // the whole plan space and the pill sat on the box border and against
+    // the price scale. Inside only when a neighbour could be hit.
+    const ew = ent.offsetWidth;
+    ent.style.left = (n === 1 ? Math.max(0, x - 10 - ew) : x) + 'px';
+    placed.push({{y: yE - 10, x0: n === 1 ? x - 10 - ew : x,
+                 x1: n === 1 ? x - 10 : x + ew, fixed: true}});
     // The ratio rides INSIDE the profit box, the way the tool shows it —
     // and it is the NET ratio, so the flag rides with it: a branch the
     // brief calls untradable must not look like a trade on the one
     // surface the reader opens first.
     // Just INSIDE the profit box's far edge, not at its centre: on a
     // tight branch the centre is a line-height from the entry label.
-    if (p.rr && Math.abs(yT - yE) > 48) {{
+    if (p.rr && roomy) {{
       // "observation" belongs ON the branch it disqualifies, not in the
       // footer — where the extra clause wrapped the footer over the time
       // axis and off the frame.
       tag(yT < yE ? yT + 4 : yT - 23,
-          p.rr + (p.weak ? ' \u00b7 under the 2R minimum' : ''),
+          p.rr + (p.weak ? ' \u00b7 below 2R' : ''),
           p.weak ? '#c8ced5' : '#7fe3b4', 700, fs);
     }}
 
@@ -800,6 +815,18 @@ requestAnimationFrame(() => {{
     const z1 = s.priceToCoordinate(D.zone[1]);
     const z2 = s.priceToCoordinate(D.zone[0]);
     if (z1 !== null && z2 !== null && Math.abs(z2 - z1) > 46) {{
+      // Shaded again — but only in the PLAN SPACE. The reason it was
+      // dropped was that a full-width band fought the value area for the
+      // one channel a shaded region has; the value area is clipped to
+      // the candles now, so the right side is free and the zone can be
+      // a surface where the plan lives.
+      const band = document.createElement('div');
+      band.style.cssText = 'position:absolute;left:' + (w * (1 - PLAN))
+        + 'px;width:' + (w * PLAN) + 'px;top:' + Math.min(z1, z2)
+        + 'px;height:' + Math.abs(z2 - z1) + 'px;pointer-events:none;'
+        + 'z-index:1;background:repeating-linear-gradient(45deg,'
+        + 'rgba(224,164,88,.10) 0 5px,rgba(224,164,88,.04) 5px 11px)';
+      lwc.appendChild(band);
       const el = document.createElement('div');
       el.className = 'lbl pos';   // a PLAN annotation, not market context
       el.textContent = 'NO TRADE';
