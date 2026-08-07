@@ -1,6 +1,1 @@
-# Touch this file and push to have the panel judge the version shipped NOW.
-# preview.yml runs deploy/preview.py on the VPS: it regenerates today's
-# artefacts from HEAD into briefs/.preview/ and reviews THOSE — no
-# Telegram, no cards, no delta chain, findings journalled under a
-# "{date}-preview" round. The record of the day is never touched.
-echo "preview marker"
+2026-08-07T14:54:07Z
