@@ -93,6 +93,23 @@ runs unattended on an EU VPS; this repo is the whole system.
   outcome journalled in R). The book leads with `EXPOSURE`: open cards at
   1R each, waiting cards as additional risk if filled, upside as the sum
   of the ratios on the table.
+- **Charts follow TRADER DISPLAY STANDARDS, per product** (2026-08-07,
+  Vincent: "les charts n'ont pas les mêmes objectifs en fonction du
+  produit… je veux que tu utilises les standards d'affichage des
+  traders"). A trade is drawn with TradingView's long/short position
+  tool — entry line, GREEN box to the target, RED box to the stop, net
+  ratio — not three lines with TP/SL labels: the area carries the
+  semantics, which is why five review rounds could not tell a short's
+  target from its stop. The volume profile renders as POC + VAH + VAL in
+  one colour (one indicator, not three levels). The current price is the
+  library's own last-value line + axis tag. The plan occupies the empty space
+  to the RIGHT of the candles (the future, where TradingView draws a
+  trade not yet taken); market context is labelled on the left. Per
+  product: the BRIEF chart answers "where are we and what would make me
+  act" (structure + the two conditional branches); the AGENT chart
+  answers "what am I carrying" (the book, each card its own box
+  including the waiting ones, no market structure). The no-trade band is no longer shaded — its edges
+  ARE the two entry lines, and the header names it.
 - **One asset per Telegram chat** (2026-08-01, Vincent): per-asset bots via
   OI_TG_TOKEN_<ASSET> / OI_TG_CHAT_<ASSET> in the VPS .env (BotFather-made;
   absent -> default bot, fully backward-compatible). Weekly report stays on

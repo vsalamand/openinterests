@@ -29,29 +29,57 @@ def _fixture_state_with_candles():
     return state
 
 
+def _chart_data(html: str) -> dict:
+    import json as _json
+    body = html.split("const D = ", 1)[1].split(";\n", 1)[0]
+    return _json.loads(body)
+
+
+def test_the_plan_is_drawn_as_tradingview_positions():
+    """Vincent 2026-08-07: "un trade est affiché avec l'outil long ou
+    short de TradingView." That tool is ONE object — an entry, a green
+    box to the target, a red box to the stop, and the ratio — not three
+    lines and three labels. Five rounds of reviewers could not tell a
+    short's target from a short's stop, because colour and dash pattern
+    were being asked to carry a distinction the standard carries with an
+    AREA."""
+    d = _chart_data(plan_chart_html(_fixture_state_with_candles(),
+                                    _fixture_read()))
+    by_side = {p["side"]: p for p in d["positions"]}
+    assert set(by_side) == {"LONG", "SHORT"}
+    lg, sh = by_side["LONG"], by_side["SHORT"]
+    assert (lg["entry"], lg["target"], lg["stop"]) == (65450.0, 66000.0, 64100.0)
+    assert (sh["entry"], sh["target"], sh["stop"]) == (63700.0, 60300.0, 64100.0)
+    assert lg["entry_txt"] == "LONG 65,450" and sh["entry_txt"] == "SHORT 63,700"
+    assert lg["target_txt"] == "66,000" and lg["stop_txt"] == "64,100"
+    # The loose TP/SL price lines are gone: the boxes carry those roles,
+    # by AREA, which is the whole point of the standard.
+    assert not [l for l in d["lines"]
+                if l["title"].startswith(("\u25ce TP", "\u2715 SL"))], d["lines"]
+
+
+def test_the_chart_ratio_is_net_and_agrees_with_the_caption():
+    """One trade, one ratio, across three surfaces. The chart used to
+    print the geometric ratio while the Decision Box and the caption
+    printed it net of friction."""
+    read = _fixture_read()
+    d = _chart_data(plan_chart_html(_fixture_state_with_candles(), read))
+    cap = plan_caption(read)
+    for p in d["positions"]:
+        if not p["rr"]:
+            continue
+        assert f"net {p['rr'][:-1]}" in cap, (p["rr"], cap)
+
+
 def test_html_carries_the_full_plan_geometry():
     html = plan_chart_html(_fixture_state_with_candles(), _fixture_read())
     assert html is not None
-    # Trader vocabulary: side + effective grade on triggers, TP/SL labels
-    # (the axis chip carries the exact price), merged shared stop.
-    # V-11: the price used to live on the axis chip, and taking the chips
-    # away took it with them — "prix absents sur les étiquettes de
-    # triggers" landed in the very next review. It rides the TITLE now.
-    assert '"title": "LONG 65,450"' in html
-    assert '"title": "SHORT 63,700"' in html
-    # TP/SL: no axis chip (mobile de-clutter, 2026-08-05) — the in-chart
-    # title carries the price instead; triggers keep their axis chip.
-    # The ROLE rides the label as a glyph: line style alone could not
-    # separate a short's target from a short's stop (both thin, both
-    # broken, both red — "TP short 62,229 peut se lire comme un stop",
-    # round 4, on two charts).
-    assert '"title": "\u25ce TP long 66,000"' in html and "TP short" in html
-    assert '"title": "\u2715 SL both 64,100"' in html
-    assert '"title": "\u2715 SL long' not in html   # the two stops merged
-    assert '"axis": false' in html and '"axis": true' in html
-    assert "No-trade zone 63,700–65,450" in html
-    # The zone is shaded as a band, not only named in the header.
-    assert '"zone": [63700.0, 65450.0]' in html
+    assert "No-trade zone 63,700–65,450" in html   # named in the header
+    # PLAN SPACE: the position tool is drawn to the RIGHT of price, where a
+    # trader expects a trade not yet taken — which also gives the plan its
+    # own real estate instead of competing with the candles.
+    assert "const PLAN = 0.32" in html
+    assert "setVisibleLogicalRange" in html
     # BTC axis precision: whole dollars.
     assert '"precision": 0' in html and '"minmove": 1' in html
     assert "daily candle close" in html  # swing cadence -> daily rule
@@ -190,128 +218,75 @@ def test_chart_wiring_sends_photo_with_caption(tmp_path, monkeypatch):
                         "tok", "42", None, tmp_path / "y.md")
 
 
-# --- Product split: two charts, two products (2026-08-06) -----------------
-def test_brief_variant_carries_structure_and_no_positions():
-    """The brief chart answers 'where are we and why does this level
-    matter' — deterministic structure, no book."""
+
+
+# --- Per-product: the charts do not answer the same question -------------
+def test_the_brief_chart_carries_market_structure_and_the_plan():
+    """Vincent 2026-08-07: "les charts n'ont pas les mêmes objectifs en
+    fonction du produit." The READER's question is *where are we and what
+    would make me act* — so the candles, the volume profile, the anchored
+    VWAP, and the two conditional branches as positions. No book."""
     state = _fixture_state_with_candles()
     state["structure"]["avwap_low_usd"] = 64050.0
-    html = plan_chart_html(state, _fixture_read(),
-                           filled=[{"direction": "long", "entry": 64200}],
-                           variant="brief")
-    assert '"va"' in html                      # weekly value area outline
-    assert '"title": "AVWAP"' in html          # nearest anchored vwap, named
-    assert "IN long" not in html               # positions are the other product
+    d = _chart_data(plan_chart_html(
+        state, _fixture_read(),
+        filled=[{"direction": "long", "entry": 64200.0,
+                 "target": 65000.0, "stop": 63800.0}], variant="brief"))
+    assert d["vp"] and d["vp"]["poc_txt"].startswith("POC")
+    assert any(l["title"].startswith("AVWAP") for l in d["lines"])
+    # the book belongs to the other product
+    assert [p["side"] for p in d["positions"]] == ["LONG", "SHORT"]
+    assert not any("IN " in p["entry_txt"] for p in d["positions"])
 
 
-def test_agent_variant_carries_the_book_and_no_structure():
+def test_the_agent_chart_carries_the_book_and_no_market_structure():
+    """The AGENT's question is *what am I carrying*. The weekly value area
+    is the reader's furniture, not the portfolio's."""
     state = _fixture_state_with_candles()
     state["structure"]["avwap_low_usd"] = 64050.0
-    html = plan_chart_html(state, _fixture_read(),
-                           filled=[{"direction": "long", "entry": 64200}],
-                           variant="agent")
-    assert "IN long" in html
-    assert '"title": "AVWAP"' not in html  # (the JS comment mentions it)
-    assert '"va": null' in html
+    d = _chart_data(plan_chart_html(
+        state, _fixture_read(), variant="agent",
+        filled=[{"direction": "long", "entry": 64200.0,
+                 "target": 65000.0, "stop": 63800.0},
+                {"direction": "short", "entry": 63000.0, "target": 62000.0,
+                 "stop": 63400.0, "waiting": True}]))
+    assert d["vp"] is None and d["lines"] == []
+    assert [p["entry_txt"] for p in d["positions"]] == [
+        "IN LONG 64,200", "WAITING SHORT 63,000"]
+    # a pending order is drawn as pending, not as a position held
+    assert [p["pending"] for p in d["positions"]] == [False, True]
+    assert d["zone"] is None          # the no-trade zone is a brief fact
 
 
-def test_value_area_is_skipped_when_it_duplicates_the_no_trade_zone():
-    """No clutter rule: when the triggers ARE the value-area edges, the
-    band would be drawn twice."""
+def test_the_volume_profile_is_rendered_the_standard_way():
+    """Vincent 2026-08-07: "le volume profile affiche le POC et VAH et
+    VAL … chaque indicateur a un rendu standard sur TradingView." We had
+    the three numbers in state and were drawing a nameless grey band with
+    a caption. A profile is ONE indicator: value area + POC, named with
+    the abbreviations a trader reads, in one colour."""
+    from openinterests.renderers.plan_chart import VP_COLOR
     state = _fixture_state_with_candles()
-    read = _fixture_read()
-    state["structure"]["vp_week"] = {
-        "val": float(min(lv.trigger.value for lv in read.levels)),
-        "vah": float(max(lv.trigger.value for lv in read.levels)),
-        "poc": 64100}
-    html = plan_chart_html(state, read, variant="brief")
-    assert '"va": null' in html
-
-
-# --- V-02/03/06/07: what the reader's eye lands on ------------------------
-def _chart_data(html: str) -> dict:
-    import json as _json
-    body = html.split("const D = ", 1)[1].split(";\n", 1)[0]
-    return _json.loads(body)
-
-
-def test_the_current_price_is_the_librarys_own_axis_tag():
-    """V-02 asked for a current-price marker on the price scale; the
-    round-3 review asked for it again on one chart and called my
-    hand-drawn substitute redundant on another. Both are answered by the
-    standard: the library's last-value line + scale tag, which was off
-    only because its chip collided with the trigger chips — and there are
-    no trigger chips left. No hand-drawn spot line, so it can neither
-    double another line nor add a label to the pile."""
-    html = plan_chart_html(_busy_state(), _fixture_read())
-    spot = _busy_state()["structure"]["spot_usd"]
-    assert "lastValueVisible: true" in html and "priceLineVisible: true" in html
+    state["structure"]["vp_week"] = {"val": 63300.0, "vah": 64900.0,
+                                     "poc": 64100.0}
+    html = plan_chart_html(state, _fixture_read())
     d = _chart_data(html)
-    lines = d["lines"] + d.get("offscale", [])
-    assert not [l for l in lines if l["title"].startswith("spot")], lines
-    # and the exact spot still reaches the reader, in the header
-    assert f"spot {spot:,.0f}" in html
+    assert d["vp"]["poc_txt"] == "POC 64,100"
+    assert d["vp"]["vah_txt"] == "VAH 64,900"
+    assert d["vp"]["val_txt"] == "VAL 63,300"
+    assert d["vpColor"] == VP_COLOR
 
 
-def test_structure_is_visually_subordinate_to_the_plan():
-    """V-03 + V-07. Vincent's ruling: the number of lines is not the point,
-    reader UX is. So context must not compete with the decision — one
-    neutral grey, thin, against the plan's saturated green and red."""
-    from openinterests.renderers.plan_chart import STRUCTURE_COLOR
-    d = _chart_data(plan_chart_html(_busy_state(), _fixture_read()))
-    lines = d["lines"] + d.get("offscale", [])
-    struct = [l for l in lines if l["color"] == STRUCTURE_COLOR]
-    plan = [l for l in lines if l["color"] != STRUCTURE_COLOR
-            and l["title"] != "spot" and not l["title"].startswith("spot ")]
-    assert struct, "the structure lines vanished"
-    # disjoint palettes, and the plan owns every axis chip
-    assert not ({l["color"] for l in struct} & {l["color"] for l in plan})
-    assert all(not l.get("axis") for l in struct)
-    assert max(l["width"] for l in struct) <= min(l["width"] for l in plan)
-
-
-def test_the_footer_is_not_the_smallest_text_on_the_chart():
-    """V-06: it carries the candle rule — the one line that decides whether
-    a wick counts — and it was the smallest thing on a phone screen."""
-    import re as _re
-    html = plan_chart_html(_busy_state(), _fixture_read())
-    foot = int(_re.search(r"footer\{[^}]*font-size:(\d+)px", html).group(1))
-    axis = int(_re.search(r"fontSize: (\d+)", html).group(1))
-    assert foot >= axis, (foot, axis)
-
-
-def test_no_line_paints_a_chip_on_the_price_scale():
-    """The library draws a chip's title ON the price scale, over the
-    scale's own numbers — reported at every vision review since
-    2026-08-05 and unfixable from my side, since both are painted on its
-    canvas. Chips off: the axis shows prices, my queue shows meanings."""
-    html = plan_chart_html(_busy_state(), _fixture_read())
-    assert "axisLabelVisible: false" in html
-    assert "axisLabelVisible: !!" not in html
-
-
-def test_two_plan_levels_at_one_price_both_get_named():
-    """The long's stop IS the short's trigger on a range plan. Merging them
-    into one badge ("SHORT · C · SL long") read as ambiguous — two opposite
-    roles in one red box. They are two labels now, and the placement pass
-    keeps them apart; `test_no_two_chart_labels_overlap` proves it."""
-    read = _fixture_read()
-    ups = [lv for lv in read.levels if lv.direction == "up"]
-    dns = [lv for lv in read.levels if lv.direction == "down"]
-    ups[0].invalidation.value = dns[0].trigger.value
-    d = _chart_data(plan_chart_html(_busy_state(), read))
-    at = [l for l in d["lines"] + d.get("offscale", [])
-          if l["price"] == float(dns[0].trigger.value)]
-    titles = " ".join(l["title"] for l in at)
-    assert "SHORT" in titles and "SL" in titles, at
-    assert len({l["color"] for l in at}) == len(at)   # distinct colours
+def test_a_state_without_a_profile_draws_none():
+    state = _fixture_state_with_candles()
+    state["structure"].pop("vp_week", None)
+    assert _chart_data(plan_chart_html(state, _fixture_read()))["vp"] is None
 
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
-def test_no_label_runs_over_the_price_scale(tmp_path):
-    """`right:6px` positions against the WIDGET, which includes the price
-    scale — that is how "les étiquettes de droite masquent l'échelle de
-    prix" appeared the same day the placement was rewritten."""
+def test_every_position_shows_profit_above_and_risk_below_its_entry(tmp_path):
+    """The area IS the semantics: a box on the profit side of the entry is
+    profit, whichever way the trade points. Measured, because that is the
+    claim — a long's green box is above its entry, a short's below."""
     pytest.importorskip("playwright")
     from playwright.sync_api import sync_playwright
     html = plan_chart_html(_busy_state(), _fixture_read())
@@ -324,16 +299,25 @@ def test_no_label_runs_over_the_price_scale(tmp_path):
         page = browser.new_page(viewport={"width": 1080, "height": 720})
         page.set_content(html, wait_until="load")
         page.wait_for_timeout(500)
-        plot = page.evaluate("chart.timeScale().width()")
+        got = page.evaluate(
+            "D.positions.map(p => ({side: p.side,"
+            " entryY: s.priceToCoordinate(p.entry),"
+            " profitY: s.priceToCoordinate(p.drawTarget),"
+            " riskY: s.priceToCoordinate(p.stop)}))")
         boxes = page.evaluate(
-            "Array.from(document.querySelectorAll('.lbl')).map(e => {"
-            "  const r = e.getBoundingClientRect();"
-            "  const p = document.getElementById('lwc').getBoundingClientRect();"
-            "  return {t: e.textContent, right: r.right - p.left}; })")
+            "Array.from(document.querySelectorAll('div.pos:not(.lbl)'))"
+            "  .map(e => e.style.background)")
         browser.close()
-    assert boxes
-    for b in boxes:
-        assert b["right"] <= plot + 1, (b, plot)
+    assert len(got) == 2
+    for g in got:
+        up = g["side"] == "LONG"
+        # y grows downward: a long's profit is a SMALLER y than its entry
+        assert (g["profitY"] < g["entryY"]) is up, g
+        assert (g["riskY"] > g["entryY"]) is up, g
+    # two boxes per position, green then red, always
+    assert len(boxes) == 4
+    assert all("67, 197, 138" in b for b in boxes[::2])
+    assert all("224, 122, 119" in b for b in boxes[1::2])
 
 
 def _label_boxes(html: str):
@@ -359,72 +343,52 @@ def _label_boxes(html: str):
             "          lines: (e.dataset.price || '').split(',')"
             "            .filter(Boolean)"
             "            .map(v => s.priceToCoordinate(Number(v))),"
-            "          off: e.classList.contains('off')}; }); })()")
+            "          plan: e.classList.contains('pos')}; }); })()")
         plot = page.evaluate("chart.timeScale().width()")
         browser.close()
     return out, plot
 
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
-def test_every_label_reads_down_one_column(tmp_path):
-    """"Étiquettes réparties sans cohérence, lecture en zigzag". One
-    column, and the RIGHT one: that is where a trader's eye already goes
-    for a price — the scale is there, the last candle is there, and it is
-    where TradingView puts its own line labels. The left column tried the
-    opposite and came back as "empilement de six étiquettes par-dessus les
-    bougies"."""
+def test_no_label_runs_over_the_price_scale(tmp_path):
+    """`right:6px` positions against the WIDGET, which includes the price
+    scale — that is how "les étiquettes de droite masquent l'échelle de
+    prix" appeared the day the placement was rewritten."""
     pytest.importorskip("playwright")
     boxes, plot = _label_boxes(plan_chart_html(_busy_state(), _fixture_read()))
-    assert len(boxes) >= 4, boxes
-    rights = {round(b["right"]) for b in boxes}
-    assert len(rights) == 1, sorted(rights)
-    assert max(rights) <= plot + 1, (rights, plot)   # never over the scale
+    assert boxes
+    for b in boxes:
+        assert b["right"] <= plot + 1, (b, plot)
 
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
-def test_no_label_is_printed_away_from_its_own_line(tmp_path):
-    """The round-3 review found "SL short 63,700" printed against the
-    63,300 line and "spot 1,903.55" against 1,882.5. That is not a
-    cosmetic defect — a reader who trusts the picture puts the stop at the
-    wrong price. It came from resolving collisions by pushing a label
-    down until it found room. Collisions merge now; nothing moves."""
+def test_context_reads_down_one_column_on_the_left(tmp_path):
+    """"Étiquettes réparties sans cohérence, lecture en zigzag." The rule
+    is visible now instead of inferred: the left holds the market (the
+    profile, the VWAP), the right holds the plan (the position boxes, in
+    their own space). Two regions the eye can see, not two columns of the
+    same kind of thing."""
     pytest.importorskip("playwright")
-    read = _fixture_read()
-    # Force the case the review actually caught: the long's stop AT the
-    # short's trigger, so two labels compete for one pixel row and the old
-    # pass would have pushed one of them onto a different line.
-    ups = [lv for lv in read.levels if lv.direction == "up"]
-    dns = [lv for lv in read.levels if lv.direction == "down"]
-    ups[0].invalidation.value = dns[0].trigger.value
-    boxes, _ = _label_boxes(plan_chart_html(_busy_state(), read))
-    on_scale = [b for b in boxes if not b["off"]]
-    assert on_scale
-    merged = 0
-    for b in on_scale:
-        assert b["lines"], b            # every label names the price(s) it is for
-        merged += len(b["lines"]) > 1
-        # The y comes from the browser; the expected y is recomputed from
-        # the price by the chart itself — no arithmetic of mine in between.
+    boxes, _ = _label_boxes(plan_chart_html(_busy_state(), _fixture_read()))
+    ctx = [b for b in boxes if not b["plan"]]
+    assert len(ctx) >= 2, boxes
+    assert {round(b["x"]) for b in ctx} == {6}
+
+
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_no_context_label_is_printed_away_from_its_own_line(tmp_path):
+    """The round-3 review found "SL short 63,700" printed against the
+    63,300 line. Not cosmetic: a reader who trusts the picture puts the
+    stop at the wrong price. It came from resolving collisions by pushing
+    a label down until it found room. Nothing moves — a label that cannot
+    have its row yields, and takes its line with it."""
+    pytest.importorskip("playwright")
+    boxes, _ = _label_boxes(plan_chart_html(_busy_state(), _fixture_read()))
+    anchored = [b for b in boxes if b["lines"]]
+    assert anchored
+    for b in anchored:
         for y in b["lines"]:
             assert y is not None and abs((b["y"] + b["h"] / 2) - y) <= 22, b
-    assert merged >= 1, "the two-roles-at-one-price case did not arise"
-
-
-def test_the_no_trade_band_draws_no_border_of_its_own():
-    """"Trigger LONG confondu avec le bord orange de la zone" — reported
-    on all four charts of round 3, and no wonder: the band's edges ARE the
-    two triggers, same prices by construction, so each border painted a
-    second line on top of a trigger. The coloured trigger lines are the
-    edges; the fill is hatched so the zone still reads without the flat
-    tint that darkened the candles inside it."""
-    html = plan_chart_html(_busy_state(), _fixture_read())
-    band = html.split("const band =", 1)[1].split("lwc.appendChild(band)", 1)[0]
-    assert "border-top" not in band and "border-bottom" not in band
-    assert "repeating-linear-gradient" in band
-    d = _chart_data(html)
-    edges = {l["price"] for l in d["lines"] if l["title"].startswith(("LONG",
-                                                                     "SHORT"))}
-    assert set(d["zone"]) <= edges, (d["zone"], edges)
 
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
@@ -432,17 +396,16 @@ def test_structure_appears_named_or_not_at_all(tmp_path):
     """A context label yields its row to the plan and to the price tag —
     and takes its LINE with it. An unnamed dotted line is not context, it
     is clutter: "le label AVWAP flotte sans ligne évidente" cuts both
-    ways. Structure is named or absent, never a mystery line."""
+    ways."""
     pytest.importorskip("playwright")
-    from openinterests.renderers.plan_chart import STRUCTURE_COLOR
+    from playwright.sync_api import sync_playwright
     state = _busy_state()
-    # Park the AVWAP right on the last close, where the library paints its
-    # own price tag: the label must yield, and the line must go with it.
+    # Park the AVWAP on the last close, where the library paints its own
+    # price tag: the label must yield and the line must go with it.
     state["structure"]["avwap_low_usd"] = state["structure"]["spot_usd"]
     state["structure"]["avwap_high_usd"] = state["structure"]["spot_usd"]
     html = plan_chart_html(state, _fixture_read())
-    assert '"title": "AVWAP"' in html          # it was offered
-    from playwright.sync_api import sync_playwright
+    assert '"title": "AVWAP' in html            # it was offered
     exe = _find_chromium()
     with sync_playwright() as p:
         kwargs = {"args": ["--no-sandbox", "--disable-gpu"]}
@@ -453,9 +416,89 @@ def test_structure_appears_named_or_not_at_all(tmp_path):
         page.set_content(html, wait_until="load")
         page.wait_for_timeout(500)
         labels = page.evaluate(
-            "Array.from(document.querySelectorAll('.lbl')).map(e => e.textContent)")
+            "Array.from(document.querySelectorAll('.lbl'))"
+            "  .map(e => e.textContent)")
         still_drawn = page.evaluate("drawn.size")
         offered = page.evaluate("near.length")
         browser.close()
-    assert "AVWAP" not in labels, labels       # it yielded
-    assert still_drawn == offered - 1          # and its line went with it
+    assert not any(l.startswith("AVWAP") for l in labels), labels
+    assert still_drawn == offered - 1          # its line went with it
+
+
+def test_the_footer_is_not_the_smallest_text_on_the_chart():
+    """It carries the candle rule — the one line that decides whether a
+    wick counts — and it was the smallest thing on a phone screen."""
+    import re as _re
+    html = plan_chart_html(_busy_state(), _fixture_read())
+    foot = int(_re.search(r"footer\{[^}]*font-size:(\d+)px", html).group(1))
+    axis = int(_re.search(r"fontSize: (\d+)", html).group(1))
+    assert foot >= axis, (foot, axis)
+
+
+def test_no_line_paints_a_chip_on_the_price_scale():
+    """The library draws a chip's title ON the price scale, over the
+    scale's own numbers — reported at every vision review since
+    2026-08-05 and unfixable from my side, since both are painted on its
+    canvas. Chips off: the axis shows prices, my queue shows meanings."""
+    html = plan_chart_html(_busy_state(), _fixture_read())
+    assert "axisLabelVisible: false" in html
+    assert "axisLabelVisible: !!" not in html
+
+
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_the_poc_outranks_the_rest_of_the_context_for_a_row(tmp_path):
+    """When two context labels want the same row one of them yields — and
+    the first time, an AVWAP fifty dollars away pushed out the POC. A
+    volume profile's headline level does not yield to a moving average."""
+    pytest.importorskip("playwright")
+    state = _busy_state()
+    poc = state["structure"]["vp_week"]["poc"]
+    state["structure"]["avwap_low_usd"] = poc + 20      # same pixel row
+    state["structure"]["avwap_high_usd"] = poc + 20
+    boxes, _ = _label_boxes(plan_chart_html(state, _fixture_read()))
+    texts = [b["t"] for b in boxes]
+    assert any(t.startswith("POC") for t in texts), texts
+    assert not any(t.startswith("AVWAP") for t in texts), texts
+
+
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_the_value_area_survives_until_both_its_edges_yield(tmp_path):
+    """VAH and VAL name ONE region. Attaching it to each label deleted the
+    whole shading the moment either one lost its row, leaving the other
+    naming nothing."""
+    pytest.importorskip("playwright")
+    from playwright.sync_api import sync_playwright
+    state = _busy_state()
+    vp = state["structure"]["vp_week"]
+    vp["poc"] = vp["vah"]                    # POC wins the VAH row
+    html = plan_chart_html(state, _fixture_read())
+    exe = _find_chromium()
+    with sync_playwright() as p:
+        kwargs = {"args": ["--no-sandbox", "--disable-gpu"]}
+        if exe:
+            kwargs["executable_path"] = exe
+        browser = p.chromium.launch(**kwargs)
+        page = browser.new_page(viewport={"width": 1080, "height": 720})
+        page.set_content(html, wait_until="load")
+        page.wait_for_timeout(500)
+        texts = page.evaluate(
+            "Array.from(document.querySelectorAll('.lbl')).map(e => e.textContent)")
+        shaded = page.evaluate(
+            "Array.from(document.querySelectorAll('#lwc > div'))"
+            "  .filter(e => e.style.background.includes('111, 143, 191'))"
+            "  .length")
+        browser.close()
+    assert any(t.startswith("VAL") for t in texts), texts
+    assert shaded >= 1, "the value area vanished with one of its edges"
+
+
+def test_a_branch_under_the_minimum_is_flagged_on_the_picture_too():
+    """The image is the reader's entry point and was the ONE surface with
+    no observation-only flag: a full green profit box for a branch the
+    Decision Box and the caption both call untradable."""
+    d = _chart_data(plan_chart_html(_fixture_state_with_candles(),
+                                    _fixture_read()))
+    weak = {p["side"]: p["weak"] for p in d["positions"]}
+    assert weak == {"LONG": True, "SHORT": False}, d["positions"]
+    cap = plan_caption(_fixture_read())
+    assert "observation only" in cap        # and the caption agrees
