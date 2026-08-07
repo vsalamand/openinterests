@@ -35,7 +35,6 @@ from openinterests.cards import resolver as cards_resolver
 from openinterests.metrics import append_metrics
 from openinterests.cost import CostTracker, cost as _cost
 from openinterests.data.assemble import assemble_state
-from openinterests.data.compute.context import last_friday_of_month
 from openinterests.data.levels import build_derived
 from openinterests.data.http import get_json as _default_getter, post_json as _default_poster
 from openinterests.copywriter import build_prompts_for, generate_read
@@ -87,12 +86,6 @@ def _next_swing_day_name(weekday: int) -> str:
             return names[(weekday + off) % 7]
     return "Monday"
 
-
-#: Trailing relative-time clause in a bias sentence ("..., into tomorrow's
-#: FOMC decision"). Correct on brief day, stale on later check-in days.
-_DATED_CLAUSE = re.compile(
-    r",\s*(?:into|ahead of|before|after)\s+"
-    r"(?:today|tomorrow|tonight|this week)[’']s?\b[^,.]*", re.IGNORECASE)
 
 def _daily_range(candles: list, days: int = 10) -> "float | None":
     """Median daily high-low, from 4h bars — "how far can tonight go".
@@ -172,10 +165,6 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
         return None
     spot = ((state.get("structure") or {}).get("spot_usd"))
     dt = datetime.fromtimestamp(now_ts, timezone.utc)
-    bias = _DATED_CLAUSE.sub("", prior.get("bias") or "bias unchanged")
-    # The renderer's own heading prefix must not double when quoted back
-    # ("Bias: Swing bias: ..." — reader panel 2026-07-31).
-    bias = re.sub(r"^\s*(?:swing\s+)?bias\s*:\s*", "", bias, flags=re.IGNORECASE)
     up, dn = trig.get("up"), trig.get("down")
     have_spot = isinstance(spot, (int, float))
 
@@ -186,13 +175,6 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
         elif dn is not None and spot < dn:
             breach = ("below", dn)
 
-    tilt = _bias_side(bias)
-    # What each daily close means depends on the standing bias: closing WITH
-    # the bias is continuation, closing AGAINST it flips the bias.
-    up_means = {"bearish": "bias flips neutral/bullish",
-                "bullish": "bullish continuation"}.get(tilt, "bullish branch activates")
-    dn_means = {"bullish": "bias flips neutral/bearish",
-                "bearish": "bearish continuation"}.get(tilt, "bearish branch activates")
 
     # The ACTION opens the message (panel 2026-08-07, all three voices: "la
     # posture est en fin de message — en 5 secondes l'œil manque l'essentiel",
@@ -207,93 +189,41 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
     if breach:
         side, level = breach
         who = "sellers" if side == "above" else "buyers"
-        gap = 100 * abs(spot - level) / level
         action = (f"Watch tonight's close — spot is already {side} "
-                  f"{px(level)}.")
-        status = ["<b>Status:</b> Bias under pressure",
-                  f"Spot {px(spot)} (+{gap:.1f}% {side} {px(level)}, intraday)"]
-        reading = ["Bias still technically valid (no daily close yet),",
-                   f"but price is already {side} the key level — {who} no "
-                   "longer in control intraday."]
+                  f"{px(level)}, {who} no longer in control intraday.")
     else:
         # "Nothing to do today" is right on a quiet tape and wrong when a
         # trigger is one candle away — "trop catégorique quand le niveau
-        # est à 1,1%" (preview review 2026-08-07). The reader's decision
-        # is unchanged (still flat), but the POSTURE is not: one is a day
-        # to ignore, the other a day to be there at the close. The
-        # yardstick is the typical daily range, not a fixed percentage:
-        # within one day's range means tonight can reach it.
-        # WHICH trigger, not just "a trigger" (round-3 review: the reader
-        # had to scroll to learn it was the bearish one, and the direction
-        # changes everything — a bias flip is not a continuation).
-        edges = [(abs(v - spot), w)
+        # est à 1,1%". The reader's decision is unchanged (still flat),
+        # but the POSTURE is not: one is a day to ignore, the other a day
+        # to be there at the close. The yardstick is HALF the typical
+        # daily range: `gap` is one-directional while a range spans both,
+        # and a posture line that hedges every day says nothing.
+        # It names WHICH trigger and at what price — a bias flip is not a
+        # continuation, and the level is the one thing to watch tonight.
+        edges = [(abs(v - spot), w, v)
                  for v, w in ((dn, "bearish"), (up, "bullish"))
                  if v is not None and have_spot]
-        gap, way = min(edges) if edges else (None, "")
-        # HALF the daily range: `gap` is one-directional (spot to the
-        # nearer edge) while the range spans both. Comparing them straight
-        # would fire on almost every swing plan — a no-trade zone is often
-        # narrower end-to-end than a day's range — and a posture line that
-        # hedges every day says nothing.
+        gap, way, lvl = min(edges) if edges else (None, "", None)
         reach = _daily_range(candles)
         if gap is not None and reach and gap <= reach / 2:
-            action = (f"Nothing to do yet — the {way} trigger is "
-                      f"{100 * gap / spot:.1f}% away, inside one day's "
-                      "range; tonight's close decides.")
+            action = (f"Nothing to do yet — the {way} trigger {px(lvl)} is "
+                      f"{100 * gap / spot:.1f}% away; tonight's close "
+                      "decides.")
         else:
             action = ("Nothing to do today — flat"
                       + (f" between {zone}." if zone else "."))
-        # Name the bias, don't just certify it: "Bias intact" says the
-        # plan holds without saying what holds (round-3 review).
-        status = [f"<b>Status:</b> {tilt.capitalize()} bias intact"
-                  if tilt in ("bullish", "bearish") else
-                  "<b>Status:</b> Bias intact"]
-        if have_spot:
-            status.append(f"Spot {px(spot)} (inside the triggers)")
-        # The zone is already in the ACTION line, and the Triggers block
-        # states both edges with their distance. The bias line quoting them
-        # a third time was the top redundancy finding (panel 2026-08-07).
-        reading = [f"Bias: {_without_levels(bias, (dn, up))}"]
 
-    def _away(level: float) -> str:
-        if not have_spot:
-            return ""
-        return f" ({100 * (level - spot) / spot:+.1f}% away)"
-
-    # HTML-escaped comparators: the message ships with parse_mode=HTML and a
-    # raw "<" made Telegram 400 on EVERY check-in (silently retried as plain
-    # text — two API calls a day per asset, audit 2026-08-03).
-    # NEAREST FIRST (panel 2026-08-07, three voices): the bearish trigger
-    # sat 1.1% away and printed BELOW a bullish one 2.7% away. Whichever
-    # can happen first is the one the eye must meet first.
-    rows = []
-    if up is not None:
-        note = "" if breach and breach[0] == "above" else _away(up)
-        rows.append((abs(up - spot) if have_spot else 0,
-                     f"↑ Daily close &gt; {px(up)}{note} → {up_means}"))
-    if dn is not None:
-        note = "" if breach and breach[0] == "below" else _away(dn)
-        rows.append((abs(dn - spot) if have_spot else 1,
-                     f"↓ Daily close &lt; {px(dn)}{note} → {dn_means}"))
-    triggers = ["<b>Triggers</b>"] + [r for _, r in sorted(rows)]
-    if breach:
-        side, level = breach
-        back = "below" if side == "above" else "above"
-        triggers.append(f"Close back {back} {px(level)} today = pressure "
-                        "relieved, bias restored.")
-
-    today = _today_focus(state, dt)
-    # Friday: the reader must know the weekend is covered, not guess (panel
-    # 2026-07-31) — the cron runs daily, so a close through a trigger tonight
-    # or over the weekend produces a full brief the next morning. Trimmed to
-    # one clause: the three vendors called the old two-line version noise on
-    # a message whose whole value is costing nothing to read.
-    # One tail line, always the same shape. The weekend variant said
-    # nothing "next full brief: Monday" did not already say (preview
-    # review 2026-08-07: "mention de planning weekend inutile").
-    # It also NAMES THE SOURCE: a check-in speaks for a plan it never
-    # identified, so the reader had to remember which brief was standing
-    # ("aucune référence au brief d'origine", preview review 2026-08-07).
+    # THE CHECK-IN IS AN ALERT, NOT A SMALL BRIEF (Vincent, 2026-08-07,
+    # arbitrating a divergence the reviewers repeated four rounds running:
+    # one scored the full version 4,5/5 and asked for MORE, the other 2/5
+    # and asked for a single sentence). The ruling is the minimal shape:
+    # the posture, the distance to the nearest trigger, the next brief.
+    # Gone with it: the Status block, the spot line, the two-row Triggers
+    # block, and the event-risk line. What each side of the range means is
+    # the BRIEF's job — the tail says which brief, and the reader opens it.
+    # The cost is stated and accepted: the other side of the range is no
+    # longer summarised here.
     src = levels_tracker.latest_prior_date(briefs_dir, date, asset=asset,
                                            include_today=True)
     from_ = ""
@@ -311,120 +241,12 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
         except ValueError:
             from_ = ""
     tail = f"{from_}Next full brief: {_next_swing_day_name(dt.weekday())}."
-    # The flow deltas are GONE (panel 2026-08-07, unanimous): raw funding /
-    # L-S / OI moves, uninterpreted, made the check-in read like a small
-    # brief and asked the reader to do the analysis — the one thing a
-    # continuity message must never do. They stay in the full brief, where
-    # the read explains them.
-    # The BIAS line is gone on a quiet day (preview review 2026-08-07, two
-    # voices): it re-explains the reasoning, which is the BRIEF's job. A
-    # continuity message says the status, the distances, and what to do.
-    # It STAYS under pressure: "technically valid, but price is already
-    # through the level" is not a restatement, it is the whole situation.
-    # Typography, not just order (Vincent 2026-08-07: "tout le texte est dans
-    # le même style, rien ne ressort"). Three weights, one job each: the
-    # title names the product, the ACTION is the only bold sentence in the
-    # body, section labels are bold one-word anchors for the eye. Everything
-    # else stays plain — emphasis that is everywhere is emphasis nowhere.
+    # Two weights, one job each: the title names the product, the ACTION is
+    # the only bold sentence. Everything that justified it moved back to
+    # the brief.
     parts = [f"<b>Swing Check · {asset} · {dt.strftime('%b %d %H:%M')} UTC</b>",
-             "", f"<b>{action}</b>", "",
-             *status, "", *(reading + [""] if breach else []), *triggers, "",
-             *today, tail]
+             "", f"<b>{action}</b>", "", tail]
     return "\n".join(parts)
-
-
-def _without_levels(bias: str, levels) -> str:
-    """Drop a trailing clause that only restates the trigger prices.
-
-    "balance between the weekly value-area low at 63,300 and the
-    value-area high at 64,900" -> "balance inside the weekly value area".
-    The numbers are in the action line and in the Triggers block; a third
-    printing is what made a six-line message feel long.
-    """
-    txt = bias
-    for lv in levels:
-        if lv is None:
-            continue
-        # Strip the price in EVERY form the prose may print it — including
-        # its decimals. Matching only the integer form left the fraction
-        # behind: "the weekly value-area high at 1,882.5" became "…high.5",
-        # corrupted text shipped to the reader and caught by the first
-        # preview review, an hour after it merged (2026-08-07).
-        for form in (f"{lv:,.10g}", f"{lv:,.1f}", f"{lv:,.0f}"):
-            txt = re.sub(rf"\s*(?:at\s*)?{re.escape(form)}(?![\d.])", "", txt)
-    txt = re.sub(r"\s+(and|between|from|to)\s*(?=$|[,.])", "", txt)
-    txt = re.sub(r"\s{2,}", " ", txt).strip(" ,;")
-    # Only strip when the sentence SURVIVES it. "sellers hold the edge
-    # below 65,450" minus its number is "sellers hold the edge below" — a
-    # dangling preposition says less than the redundancy it removed.
-    if len(txt.split()) < 4 or re.search(
-            r"\b(below|above|at|near|under|over|between|around|toward|"
-            r"through|into|from|to|of)$", txt):
-        return bias
-    return txt
-
-
-def _bias_side(bias: str) -> "str | None":
-    """'bearish' | 'bullish' from the bias wording — earliest cue wins."""
-    b = bias.lower()
-    hits = [(b.find(w), s) for w, s in
-            (("seller", "bearish"), ("bear", "bearish"), ("downside", "bearish"),
-             ("buyer", "bullish"), ("bull", "bullish"), ("upside", "bullish"))
-            if b.find(w) >= 0]
-    return min(hits)[1] if hits else None
-
-
-def _still_ahead(segment: str, dt: datetime) -> bool:
-    """An event that has already printed is not today's risk.
-
-    The preview review caught a check-in announcing a 12:30 release as the
-    day's main risk — at 14:11 (2026-08-07). Whatever the send time, an
-    event in the past is noise at best and misleading at worst.
-    """
-    m = re.search(r"(\d{1,2}):(\d{2})\s*UTC", segment)
-    if not m:
-        return True                      # no time to compare: keep it
-    return (int(m.group(1)), int(m.group(2))) > (dt.hour, dt.minute)
-
-
-def _today_focus(state: dict, dt: datetime) -> list:
-    """Today's event risk from the macro calendar, then the close rule.
-
-    macro.events is free text like "Jul 29 18:00 UTC FOMC decision (cons ...);
-    Jul 31 08:00 UTC weekly expiry" — segments split on ';', matched on
-    today's date prefix, trimmed at the first parenthetical.
-    """
-    events = str(((state.get("macro") or {}).get("events")) or "")
-    prefixes = (dt.strftime("%b %d"), f"{dt.strftime('%b')} {dt.day}")
-    out = []
-    for seg in events.split(";"):
-        seg = seg.strip()
-        for p in prefixes:
-            if seg.startswith(p):
-                ev = seg[len(p):].strip().split(" (")[0].strip()
-                m = re.match(r"^(\d{1,2}:\d{2} UTC)\s+(.+)$", ev)
-                if m:  # "18:00 UTC FOMC decision" -> "FOMC decision 18:00 UTC"
-                    ev = f"{m.group(2)} {m.group(1)}"
-                if ev and not out and "Deribit" not in ev \
-                        and _still_ahead(seg, dt):
-                    # Naming an event without its consequence was flagged
-                    # from both directions on the same round (2026-08-07):
-                    # one voice called the line superfluous in a continuity
-                    # message, the other said the risk was named but never
-                    # framed. Both are the same gap — the reader is left to
-                    # infer whether an intraday spike counts. It does not,
-                    # and saying so costs five words.
-                    out.append(f"Today: {ev} is the main event risk — "
-                               "only the close counts, a spike is not a "
-                               "signal.")
-                break
-    # Monthly options expiry is date-computable — never depends on the feed
-    # (panel 2026-07-31: the check missed expiry day; the flip it quotes can
-    # be stale by settlement).
-    if dt.date() == last_friday_of_month(dt).date():
-        out.append("Deribit monthly expiry 08:00 UTC — the gamma flip can "
-                   "shift after settlement.")
-    return out
 
 
 def _rel_time(expiry: str, now_ts: int) -> str:
@@ -629,13 +451,25 @@ def _agent_book(cards_path, spots: dict, now_ts: int) -> str:
             f"{_fmt_px(entry, entry) if entry else '?'} "
             f"{s['status'].replace('_', ' ')}"
             + (f" {r:+.2f}R" if r is not None else ""))
-    for line in changed[:2]:
-        out.append(line)
+    # The resolutions are the "what changed today" block — two floating
+    # lines before the positions read as noise without a title (round-4
+    # review, both voices). Named, and placed after the exposure line.
     if changed:
+        out.append("<b>TODAY</b>")
+        out.extend(changed[:2])
         out.append("")
 
     live = [s for s in states.values() if s["status"] in ("open", "filled")]
     filled = [s for s in live if s["status"] == "filled"]
+
+    def _rr(c: dict) -> "float | None":
+        entry = (c.get("entry_zone") or {}).get("min")
+        target = (c.get("targets") or [None])[0]
+        inv = c.get("invalidation")
+        if entry is None or target is None or inv is None:
+            return None
+        risk = abs(entry - inv)
+        return abs(target - entry) / risk if risk else None
 
     def dist(s):
         c = s.get("card") or {}
@@ -683,8 +517,7 @@ def _agent_book(cards_path, spots: dict, now_ts: int) -> str:
             # a target too far to be credible, exactly as a ratio of 0.1 is a
             # target too close to pay for the risk. Flagging is display; the
             # 2.0 minimum is the standing rule, named once in the footer.
-            risk = abs(entry - inv)
-            rr = abs(target - entry) / risk if risk else None
+            rr = _rr(c)
             if rr is not None:
                 detail += f" · R:R {rr:.1f}"
                 if rr < 2 or rr > _RR_IMPLAUSIBLE:
@@ -706,6 +539,41 @@ def _agent_book(cards_path, spots: dict, now_ts: int) -> str:
     # vendors: "stats en bas", "record illisible"). The ⚠ threshold is
     # named there too — a reviewer read the flag as inconsistent because
     # nothing said what it meant (Gemini, 2026-08-07).
+    # EXPOSURE, in the only unit this product has (Vincent's arbitration
+    # 2026-08-07, on three findings across two reviewers all asking for
+    # position size and total risk). There is no capital by design during
+    # calibration, so euros would be a fiction — but a card IS one unit of
+    # risk: it is defined by its stop, and every outcome is journalled in
+    # R. So the book states what is engaged and what is at stake, honestly
+    # and without inventing a euro: open cards cost 1R each if every stop
+    # is hit, waiting cards would add theirs, and the upside is the sum of
+    # the ratios actually on the table.
+    # Only cards the book can actually SHOW: a card missing an entry, a
+    # target or a stop is skipped by the loop above, and counting it here
+    # would advertise exposure against an empty section. And ALL of them,
+    # not the five that fit on screen — a truncated risk figure is worse
+    # than none.
+    def _shown(group):
+        return [s for s in group if _rr(s.get("card") or {}) is not None]
+
+    rows = []
+    for group, word in ((_shown(filled), "open"), (_shown(waiting), "waiting")):
+        if not group:
+            continue
+        gain = sum(_rr(s["card"]) for s in group)
+        # ONE sign convention: risk is stated as risk, upside carries the
+        # plus. "+3R if filled" next to "+7.5R more" read as two gains.
+        # `risk N` / `target +N`: the label carries the meaning and the
+        # sign carries nothing else. "+3R if filled" next to "+7.5R more"
+        # read as two gains, and a phone column is 44 characters.
+        rows.append(f"{len(group)} {word} · risk {len(group)}R · "
+                    f"target +{gain:.1f}R")
+    if rows:
+        # At the very top: the one line that answers "what am I carrying"
+        # before anything else. Short rows, not one wide one — a phone
+        # column is 44 characters.
+        out[:0] = ["<b>EXPOSURE</b>"] + rows + [""]
+
     foot = []
     if any("⚠" in ln for ln in out):
         foot.append(f"⚠ R:R outside 2–{_RR_IMPLAUSIBLE:.0f}")

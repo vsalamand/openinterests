@@ -29,15 +29,16 @@ list.
 | R:R | 1, 4 | always NET of friction, never the raw ratio |
 | R:R per card | 5 | GEOMETRIC ratio of the emitted card, flagged `⚠` under 2 — a card is not a plan branch, its friction is priced at resolution |
 | Live price + unrealised R | 5 only | only for an asset the run priced; never a position we cannot price |
-| Resolutions of the last 24h | 5 (top, max 2 lines) | the reader does not diff two messages |
+| Resolutions of the last 24h | 5 (a named TODAY block, under EXPOSURE, max 2 lines) | the reader does not diff two messages, and two untitled lines above the positions read as noise |
 | Observation-only verdict | 1, 3(caption), 4 | one flag, once — never restated in prose |
 | A/B/C setup grade | 3 (agent variant only), cards | trading layer: NOT on the brief or its chart |
 | Candle rule | 1 (decision box), 3 (chart footer) | exactly twice: the box decides, the chart travels alone |
 | Cards track record | 5 (footer), 5b | brief keeps its OWN scorecard (`Previous call`) |
 | Live positions | 5, 3 (agent variant) | never on the brief |
-| Action / posture | 1 (decision box), 6 (line 1) | the check-in OPENS on it; flow metrics belong to the brief, which explains them |
+| Exposure in R | 5 (top) | one card = one unit of risk; no euros exist during calibration and none are invented |
+| Action / posture | 1 (decision box), 6 (the whole message) | the check-in IS the posture line: an alert, not a small brief (Vincent 2026-08-07). What each side of the range means belongs to the brief |
 | Chart timeframe | 3, 3(footer) | 15m intraday / 4h swing; the TRIGGER rule stays 4h |
-| Spot | 1, 3 (header + the library's last-value axis tag), 6 (Status) | the chart draws NO spot line of its own: the standard last-value marker is the library's, and a hand-drawn one cost a dotted line among dotted lines and a label in the pile |
+| Spot | 1, 3 (header + the library's last-value axis tag) | the chart draws NO spot line of its own: the standard last-value marker is the library's, and a hand-drawn one cost a dotted line among dotted lines and a label in the pile |
 | Standing brief's date | 6 (tail) | the check-in names the plan it speaks for; the brief IS its own source and never cites itself |
 
 ## Rule

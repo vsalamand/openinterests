@@ -388,7 +388,10 @@ def test_checkin_has_its_own_lens(tmp_path):
                     today=FIXTURE_DAY)
     assert rc == 0
     assert len(seen) == 3                       # three voices, like the rest
-    assert "CONTINUITÉ" in seen[0][0]           # its own lens, not the brief's
+    assert "ALERTE de continuité" in seen[0][0]  # its own lens, not the brief's
+    # The lens states the ARBITRATED shape, or the reviewers file the
+    # removed furniture as missing every round (2026-08-07).
+    assert "le plus PROCHE" in seen[0][0]
     assert "Status: Bias intact" in seen[0][1]
     assert (tmp_path / f"{FIXTURE_DAY}-panel-BTC-checkin.md").exists()
 

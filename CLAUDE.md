@@ -78,6 +78,21 @@ runs unattended on an EU VPS; this repo is the whole system.
   text (the image is the entry point). Next: a brief chart carrying
   deterministic STRUCTURE (weekly value area, AVWAP — 2-3 elements max)
   vs an agent chart carrying card geometry.
+- **Check-in = alerte, pas un mini-brief** (2026-08-07, Vincent, arbitrating
+  a reviewer divergence repeated four rounds: one scored the full version
+  4,5/5 and asked for MORE, the other 2/5 and asked for one sentence). The
+  Swing Check is three lines: the posture, the distance to the NEAREST
+  trigger, the standing brief + next brief. Gone: Status, Spot, the
+  two-row Triggers block, the event-risk line, the bias clause. What each
+  side of the range means is the BRIEF's job — the accepted cost is that
+  the other side is no longer summarised in the check-in.
+- **Agent exposure is measured in R, never in euros** (2026-08-07,
+  Vincent, on three findings asking for position size): no capital is
+  engaged by design during calibration, so a euro figure would be a
+  fiction — but a card IS one unit of risk (defined by its stop, every
+  outcome journalled in R). The book leads with `EXPOSURE`: open cards at
+  1R each, waiting cards as additional risk if filled, upside as the sum
+  of the ratios on the table.
 - **One asset per Telegram chat** (2026-08-01, Vincent): per-asset bots via
   OI_TG_TOKEN_<ASSET> / OI_TG_CHAT_<ASSET> in the VPS .env (BotFather-made;
   absent -> default bot, fully backward-compatible). Weekly report stays on
