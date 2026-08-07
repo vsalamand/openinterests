@@ -186,3 +186,29 @@ def test_the_fold_in_reads_the_path_the_backup_actually_writes():
         encoding="utf-8")
     assert "findings.jsonl" in wf and "cp -f backup/* data/" in wf
     assert "origin/vps-data-backup:data/findings.jsonl" in src
+
+
+def test_every_test_the_register_names_actually_exists():
+    """Vincent, 2026-08-07: *"il faut les mettre à jour de façon continue
+    pour éviter un max les bugs."* The register's whole claim is that a
+    fixed finding names the test that keeps it fixed — and NOTHING was
+    checking that the name resolves. Twice in one afternoon a row cited a
+    test that had been renamed or deleted with the code it tested, and
+    twice a row was filed with prose instead of a name. A register that
+    points at tests which do not exist is worse than no register: it says
+    the finding is guarded when nothing guards it."""
+    import re
+    reg = (REPO / "docs" / "PANEL-FINDINGS.md").read_text(encoding="utf-8")
+    named = set()
+    for row in reg.splitlines():
+        if not row.startswith("| "):
+            continue
+        for m in re.findall(r"`(test_[a-z0-9_]+)`", row):
+            named.add(m)
+    assert len(named) >= 25, named          # the register cites tests at all
+    have = set()
+    for f in (REPO / "tests").rglob("test_*.py"):
+        have |= set(re.findall(r"^def (test_[a-z0-9_]+)",
+                               f.read_text(encoding="utf-8"), re.MULTILINE))
+    missing = sorted(named - have)
+    assert missing == [], missing

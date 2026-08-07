@@ -957,60 +957,48 @@ def test_agent_book_shows_live_price_and_unrealised_r(tmp_path):
     assert "+0.4%" in book and "+0.5R" in book, book
 
 
-def test_agent_book_flags_a_sub_2_ratio_and_footers_the_record(tmp_path):
-    """R:R below the standing minimum is flagged where it is READ — the
-    emission itself stays frozen until the round-1 verdict."""
+def test_no_legend_because_the_marker_says_what_it_means(tmp_path):
+    """Vincent, 2026-08-07: *"a-t-on vraiment besoin de cette légende à
+    chaque fois ?"* A legend is the symptom of a symbol that does not say
+    what it means, and `⚠` carried TWO meanings — which is exactly why it
+    needed explaining, and why the two legends once defined it two
+    different ways in one line.
+
+    One is actionable and now spells itself out (`⚠ opposite LONG`). The
+    other — an out-of-band ratio — is not: nothing is filtered, emission
+    is frozen until the round-1 verdict. The ratio stays printed on the
+    row for anyone who wants it; judging EMISSION QUALITY is a weekly-
+    dashboard question, not something to re-read every morning."""
     db = _load_daily_brief()
     from openinterests.cards import journal as _j
     p = tmp_path / "cards.jsonl"
-    _seed_card(p, asset="ETH", direction="short",
-               entry=1980.0, stop=2020.0, target=1975.0)      # R:R 0.1
-    for i in range(3):  # a record needs three resolutions to render
-        c = _seed_card(p, asset="BTC", direction="long", entry=60000.0 + i,
-                       stop=59000.0, target=62000.0)
-        _j.append_event({"event": "resolved", "card_id": c.card_id,
-                         "ts": "2026-07-20T00:00:00Z", "status": "invalidated",
-                         "r": -1.0, "exit_price": 59000.0}, p)
-    book = db._agent_book(p, {"BTC": 64000.0, "ETH": 2000.0}, NOW)
-    assert "⚠" in book
-    foot = book.strip().splitlines()[-1]
-    assert foot.startswith("<i>") and "Record:" in foot
-    # The flag names its own threshold AND what happens next: "unactionable"
-    # was filed three rounds running, and the honest answer is that nothing
-    # is filtered — emission is a pre-registered comparison arm, frozen
-    # until the round-1 verdict.
-    assert "⚠ = R:R outside 2–8" in foot
-    assert "emission is frozen until the round-1 verdict" in foot
-    # resolutions older than a day never lead the message
-    assert not book.startswith("❌")
-
-
-def test_agent_book_flags_an_implausible_ratio_too(tmp_path):
-    """Both tails are suspect (Vincent 2026-08-07): a ratio of 15.8 is a
-    target nobody believes, exactly as 0.1 is a target that cannot pay for
-    the risk. A ratio inside the band carries no flag."""
-    db = _load_daily_brief()
-    p = tmp_path / "cards.jsonl"
-    _seed_card(p, asset="BTC", direction="short",           # R:R 15.8
-               entry=62500.0, stop=62800.0, target=57759.0)
-    book = db._agent_book(p, {"BTC": 64000.0}, NOW)
-    assert "15.8R ⚠" in book, book
-
-    p2 = tmp_path / "ok.jsonl"
-    _seed_card(p2, asset="BTC", direction="long",           # R:R 2.2
-               entry=64900.0, stop=64000.0, target=66924.0)
-    ok = db._agent_book(p2, {"BTC": 64000.0}, NOW)
-    assert "2.2R" in ok and "⚠" not in ok, ok
+    held = _seed_card(p, asset="BTC", direction="long",
+                      entry=64900.0, stop=64000.0, target=66924.0)
+    _j.append_event({"event": "filled", "card_id": held.card_id,
+                     "ts": "2026-07-21T12:00:00Z", "entry_ref": 64900.0}, p)
+    _seed_card(p, asset="BTC", direction="short",      # ratio 15.8, opposite
+               entry=64400.0, stop=64800.0, target=57759.0)
+    book = db._agent_book(p, {"BTC": 64369.0}, NOW)
+    # the ratio is on the row, unflagged and unexplained — it needs neither
+    assert "16.6R" in book and "16.6R ⚠" not in book
+    # the one marker left says what it means, so nothing defines it below
+    assert "⚠ vs LONG" in book
+    assert "⚠ =" not in book and "R:R outside" not in book
+    # …and there is no legend line at all: with fewer than three resolved
+    # cards the book has no footer, and nothing had to be added to it.
+    assert not [l for l in book.splitlines() if l.startswith("<i>")]
 
 
 def test_agent_book_leads_with_exposure_then_a_titled_today_block(tmp_path):
     """Two findings, one shape. Nobody diffs two Telegram messages (all
     three vendors), and two floating resolution lines above the positions
-    read as noise without a title (round 4, both voices) — so the day's
-    resolutions are a NAMED block. Above it, the line Vincent's
-    arbitration put first: what is engaged, in the only unit this product
-    has. There is no capital during calibration, so euros would be a
-    fiction — but a card IS one unit of risk, defined by its stop."""
+    read as noise without a title (round 4) — so the day's resolutions are
+    a NAMED block, and it sits AFTER the positions: what is carried
+    decides, what closed is history (round 6). Above everything, the line
+    Vincent's arbitration put first: what is engaged, in the only unit
+    this product has. There is no capital during calibration, so euros
+    would be a fiction — but a card IS one unit of risk, defined by its
+    stop."""
     db = _load_daily_brief()
     from openinterests.cards import journal as _j
     p = tmp_path / "cards.jsonl"
@@ -1028,9 +1016,6 @@ def test_agent_book_leads_with_exposure_then_a_titled_today_block(tmp_path):
     # Every distance in the book is measured against the live price, and
     # it was nowhere on the message (round-5 review).
     assert body[2] == "BTC 64,000 · ETH 2,000"
-    # The day's resolutions come AFTER the positions: what is carried
-    # decides, what closed is history (round-6). The first reviewer
-    # allowed either placement, the second asked for this one.
     assert body[4] == "<b>WAITING</b>"
     today = body.index("<b>TODAY</b>")
     assert today > 4

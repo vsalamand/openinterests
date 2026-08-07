@@ -716,17 +716,14 @@ def test_a_tight_branch_still_shows_its_ratio():
     assert "if (p.rr && roomy) {" in src
 
 
-def test_the_no_trade_zone_is_named_not_shaded():
-    """V-55, refused after three attempts. Full width, the band fought the
-    volume profile for the one channel a shaded region has; in the plan
-    space it covered almost the same prices as the long's RISK box, and
-    two amber hatched regions with the same bounds made a reader ask
-    whether that area was a stop or a prohibition — which cost the brief
-    chart a full point. The words survive; the header carries the
-    numbers."""
+def test_the_no_trade_zone_lives_in_the_header_only():
+    """Vincent, 2026-08-07: *"pour le chart à mon avis pas besoin de la
+    zone de non trade."* Three renderings were tried and each collided
+    with something — the volume profile, the long's risk box, the candles
+    — because there was never anything to DRAW: the zone IS the gap
+    between two entry lines already on the picture. The header states its
+    bounds, the Decision Box owns the rule."""
     html = plan_chart_html(_busy_state(), _fixture_read())
-    assert "No-trade zone 63,700–65,450" in html      # the header
-    assert "NO TRADE" in html                          # the words, in place
-    # and nothing paints a second amber region
-    body = html.split("if (D.zone", 1)[1].split("});", 1)[0]
-    assert "rgba(224,164,88" not in body, body
+    assert "No-trade zone 63,700–65,450" in html      # the header states it
+    assert "NO TRADE" not in html                     # nothing is drawn
+    assert "rgba(224,164,88" not in html              # not even a tint
