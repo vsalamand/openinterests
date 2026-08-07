@@ -1,0 +1,147 @@
+"""The register maintains itself, or it decays into a snapshot.
+
+Left to a human it is written once and rots — which is exactly how the
+same finding reached its sixth round. These tests pin the merge, because
+the merge is the only reason the register will still be true in a month.
+"""
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+spec = importlib.util.spec_from_file_location(
+    "findings", REPO / "analysis" / "findings.py")
+findings = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(findings)
+
+REG = """# Panel findings
+
+## Open — brief
+
+| ID | Finding | Raised | Test that closes it |
+|---|---|---|---|
+| B-01 | IV cited for a later event | 08-04 → 08-07 (4×) | `lint` |
+
+## Open — chart
+
+| ID | Finding | Raised | Test that closes it |
+|---|---|---|---|
+
+## Fixed
+
+| ID | Finding | Fixed | Test |
+|---|---|---|---|
+| A-03 | live price missing | #126 | `test_x` |
+"""
+
+
+def test_a_returning_finding_is_counted_not_re_filed():
+    out = findings.merge(REG, [{"id": "B-01", "verdict": "persiste",
+                                "text": "still there", "product": "brief"}],
+                         today="08-08")
+    row = next(l for l in out.splitlines() if l.startswith("| B-01"))
+    assert "08-04 → 08-08 (5×)" in row
+    # the wording of the row is OURS, not the reviewer's paraphrase
+    assert "IV cited for a later event" in row and "still there" not in row
+
+
+def test_a_new_finding_lands_in_its_product_section_without_a_test():
+    out = findings.merge(
+        REG, [{"id": "NEW", "verdict": "ouvert",
+               "text": "no spot marker on the axis", "product": "chart"}],
+        today="08-08")
+    chart = out.split("## Open — chart")[1].split("## ")[0]
+    assert "| V-01 | no spot marker on the axis | 08-08 (1×) | (à définir) |" \
+        in chart
+    # and it lands nowhere else
+    assert "no spot marker" not in out.split("## Open — chart")[0]
+
+
+def test_a_new_id_never_collides_with_an_existing_one():
+    out = findings.merge(REG, [{"id": "NEW", "verdict": "ouvert",
+                                "text": "one", "product": "brief"}],
+                         today="08-08")
+    out = findings.merge(out, [{"id": "NEW", "verdict": "ouvert",
+                                "text": "two", "product": "brief"}],
+                         today="08-08")
+    ids = [l.split("|")[1].strip() for l in out.splitlines()
+           if l.startswith("| B-")]
+    assert ids == sorted(set(ids)), ids
+    assert "B-02" in ids and "B-03" in ids
+
+
+def test_a_regression_is_marked_in_the_row():
+    out = findings.merge(REG, [{"id": "B-01", "verdict": "regression",
+                                "text": "back", "product": "brief"}],
+                         today="08-08")
+    row = next(l for l in out.splitlines() if l.startswith("| B-01"))
+    assert "**RÉGRESSION**" in row
+
+
+def test_an_invented_id_is_ignored():
+    """A reviewer that hallucinates B-99 must not create a row: the register
+    is the project's memory, not the model's."""
+    out = findings.merge(REG, [{"id": "B-99", "verdict": "persiste",
+                                "text": "invented", "product": "brief"}],
+                         today="08-08")
+    assert "B-99" not in out
+
+
+def test_parse_reads_every_vendor_block_and_routes_chart_rows():
+    text = (
+        "## claude\n\nblah\n\nREGISTRE:\n"
+        "B-01 | persiste | IV again\n"
+        "NEW | ouvert | prose too dense\n\n"
+        "## chart\n\nblah\n\nREGISTRE:\n"
+        "NEW | ouvert | labels too small\n")
+    got = findings.parse(text, product="brief")
+    assert [(g["id"], g["product"]) for g in got] == [
+        ("B-01", "brief"), ("NEW", "brief"), ("NEW", "chart")]
+
+
+def test_ingest_is_a_no_op_when_no_reviewer_emitted_a_block(tmp_path):
+    jrn = tmp_path / "findings.jsonl"
+    p = tmp_path / "2026-08-08-panel-BTC.md"
+    p.write_text("## claude\n\nno structured block here\n", encoding="utf-8")
+    assert findings.ingest([p], journal=jrn, today="08-08") == 0
+    assert not jrn.exists()
+
+
+def test_ingest_journals_because_the_vps_tree_is_reset_every_run(tmp_path):
+    """The register is a TRACKED file and every run does `git reset --hard`.
+    Writing it on the VPS would be writing to /dev/null with extra steps."""
+    import json as _j
+    jrn = tmp_path / "findings.jsonl"
+    p = tmp_path / "2026-08-08-panel-BTC-checkin.md"
+    p.write_text("## claude\n\nREGISTRE:\nNEW | ouvert | too long\n",
+                 encoding="utf-8")
+    assert findings.ingest([p], journal=jrn, today="2026-08-08") == 1
+    row = _j.loads(jrn.read_text(encoding="utf-8").strip())
+    assert row["product"] == "checkin" and row["round"] == "2026-08-08"
+
+
+def test_applying_the_same_round_twice_never_inflates_a_count():
+    """An inflated count is worse than no count: the whole point of the
+    register is that "sixth round" is a fact, not a feeling."""
+    entries = [{"id": "B-01", "verdict": "persiste", "text": "again",
+                "product": "brief", "round": "2026-08-08"}]
+    once = findings.apply_journal(REG, entries)
+    twice = findings.apply_journal(once, entries)
+    assert once == twice
+    row = next(l for l in once.splitlines() if l.startswith("| B-01"))
+    assert "(5×)" in row
+    assert "2026-08-08" in findings.applied_rounds(once)
+
+
+def test_apply_folds_rounds_in_order_and_stamps_each():
+    entries = [
+        {"id": "B-01", "verdict": "persiste", "text": "x", "product": "brief",
+         "round": "2026-08-09"},
+        {"id": "B-01", "verdict": "persiste", "text": "x", "product": "brief",
+         "round": "2026-08-08"},
+    ]
+    out = findings.apply_journal(REG, entries)
+    row = next(l for l in out.splitlines() if l.startswith("| B-01"))
+    assert "(6×)" in row and "→ 2026-08-09" in row
+    assert findings.applied_rounds(out) == ["2026-08-08", "2026-08-09"]

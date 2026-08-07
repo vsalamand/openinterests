@@ -182,6 +182,20 @@ CHART_PROMPT = (
 )
 
 
+#: Every review ends with a machine-readable block so the register updates
+#: itself (2026-08-07). Without it the register is a snapshot someone has
+#: to remember to write, which is precisely how findings reached their
+#: sixth round: precise, free, and never carried to a verdict.
+REGISTRE = (
+    "\n\nTermine OBLIGATOIREMENT par un bloc, sans autre texte apres lui :\n"
+    "REGISTRE:\n"
+    "<ID> | persiste|aggrave|partiel|regression | <constat en une ligne>\n"
+    "NEW | ouvert | <constat NOUVEAU en une ligne>\n"
+    "Une ligne par constat que tu viens de faire. Reprends l'ID du registre "
+    "quand le constat y figure deja ; n'ecris NEW que pour ce qui n'y est "
+    "pas. Aucun ID invente."
+)
+
 def _billing_hint(err) -> str:
     """Name the failure class the operator must ACT on: an exhausted
     balance is not a transient, and no retry or model swap fixes it."""
@@ -245,7 +259,7 @@ def chart_review(png_path: Path, *, client=None,
                         {"type": "image", "source": {
                             "type": "base64", "media_type": "image/png",
                             "data": b64}},
-                        {"type": "text", "text": CHART_PROMPT}]}],
+                        {"type": "text", "text": CHART_PROMPT + REGISTRE}]}],
                 )
                 text = "".join(b.text for b in resp.content
                                if getattr(b, "type", "") == "text").strip()
@@ -264,7 +278,7 @@ def chart_review(png_path: Path, *, client=None,
             model = env.get(model_env, default)
             try:
                 text = _vision_compat_call(
-                    png_bytes, CHART_PROMPT, url=url, key=env[key_env],
+                    png_bytes, CHART_PROMPT + REGISTRE, url=url, key=env[key_env],
                     model=model, poster=poster)
                 note = (f"\n(anthropic vision unavailable: "
                         f"{type(last).__name__}{_billing_hint(last)})" if last else "")
@@ -449,7 +463,7 @@ def run_panel(brief_md: str, env: dict, *, reviewers_fn=reviewers,
     for label, prompt in jobs:
         vendor = label.split(" · ")[0]
         try:
-            text = callers[vendor](context + prompt, brief_md)
+            text = callers[vendor](context + prompt + REGISTRE, brief_md)
             out.append(f"## {label}\n\n{text.strip()}\n")
         except Exception as e:  # noqa: BLE001 — one vendor never kills the panel
             out.append(f"## {label}\n\n(review failed: {type(e).__name__}: "
@@ -540,10 +554,21 @@ def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers,
                     context=CONTEXT if product == "swing" else CONTEXT_TACTICAL,
                     diagnostic=bool(args.vendors))
             # The text reviewers never SEE the PNG the reader sees — one
-            # vision pass on the day's chart covers the visual layer too.
-            png = path.with_suffix(".png")
-            if png.exists() and not args.vendors:
-                result += "\n## chart\n\n" + chart_review_fn(png) + "\n"
+            # vision pass per chart covers the visual layer too. The agent
+            # book is ONE message carrying one chart PER ASSET, named
+            # "{date}-{ASSET}.agent.png": `path.with_suffix(".png")` looked
+            # for "{date}-agent.png", which never existed, so the trading
+            # agent's charts went unreviewed from the day they shipped
+            # (found 2026-08-07 while making every product reviewed).
+            if not args.vendors:
+                pngs = (sorted(briefs_dir.glob(f"{date}-*.agent.png"))
+                        if product == "agent"
+                        else [p for p in [path.with_suffix(".png")]
+                              if p.exists()])
+                for png in pngs:
+                    tag = ("chart" if len(pngs) == 1
+                           else f"chart · {png.name.split('-')[-1].split('.')[0]}")
+                    result += f"\n## {tag}\n\n" + chart_review_fn(png) + "\n"
             print(result)
             if args.vendors:
                 continue  # diagnostic run — never pollute the delta chain

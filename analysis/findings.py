@@ -1,0 +1,246 @@
+"""Keep `docs/PANEL-FINDINGS.md` alive without anyone remembering to.
+
+The register works only if it is written every round. Left to a human (or
+to me at the end of a build day) it decays into a snapshot — which is
+exactly how the same wall finding reached its sixth round.
+
+So each reviewer ends its review with a machine-readable block:
+
+    REGISTRE:
+    B-01 | persiste | IV front citee pour un evenement posterieur
+    NEW  | ouvert   | la ligne de spot manque sur l'axe
+    A-03 | regression | le prix courant a disparu du livre
+
+Two steps, because the register lives in git and the VPS hard-resets its
+working tree on every run — an edit written there would be destroyed by
+the next `git reset --hard`:
+
+  `--ingest` (VPS, every round) appends the parsed entries to
+      `data/findings.jsonl`, an append-only journal like every other one,
+      carried across the reset by DATA_KEEP;
+  `--apply` (dev container, at ship time) folds the journal into
+      `docs/PANEL-FINDINGS.md`: bumps the seen-count and last-seen date of
+      an ID that came back, appends a NEW finding to its product's Open
+      section with its test column set to `(à définir)` — so the register
+      test fails until someone names one — and marks a regression.
+
+`--apply` is exactly-once by construction: the register carries the list
+of rounds already folded in, and a round is never counted twice.
+
+Everything is a pure text transform (`merge`) so it is testable without
+files, and the CLI is a thin shell around it.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+REGISTER = REPO / "docs" / "PANEL-FINDINGS.md"
+#: Append-only, on the VPS, in DATA_KEEP — the register itself is a
+#: tracked file that every run's `git reset --hard` would destroy.
+JOURNAL = REPO / "data" / "findings.jsonl"
+
+#: product -> (Open section heading, ID prefix)
+SECTIONS = {
+    "brief": ("## Open — brief", "B"),
+    "tactical": ("## Open — brief", "B"),
+    "swing": ("## Open — brief", "B"),
+    "checkin": ("## Open — check-in", "K"),
+    "agent": ("## Open — trading agent", "A"),
+    "chart": ("## Open — chart", "V"),
+}
+_BLOCK = re.compile(r"^\s*REGISTRE\s*:\s*$", re.IGNORECASE)
+_ROW = re.compile(r"^\s*\|?\s*(NEW|[A-Z]-\d{2})\s*\|\s*([^|]+?)\s*\|\s*(.+?)\s*\|?\s*$",
+                  re.IGNORECASE)
+
+
+def parse(text: str, product: str = "brief") -> list:
+    """Every REGISTRE block in a panel file -> [{id, verdict, text, product}].
+
+    A review may carry several (one per vendor, plus the chart pass); a
+    chart section's rows belong to the CHART product whatever the artefact
+    under review, because that is where their fix lives.
+    """
+    out, on, section = [], False, product
+    for line in text.splitlines():
+        low = line.strip().lower()
+        if low.startswith("## chart"):
+            section = "chart"
+        elif line.startswith("## "):
+            section = product
+        if _BLOCK.match(line):
+            on = True
+            continue
+        if not on:
+            continue
+        m = _ROW.match(line)
+        if not m:
+            if line.strip():          # a non-row line ends the block
+                on = False
+            continue
+        fid, verdict, body = m.group(1).upper(), m.group(2).lower(), m.group(3)
+        out.append({"id": fid, "verdict": verdict, "text": body.strip(),
+                    "product": section})
+    return out
+
+
+def _rows(text: str) -> dict:
+    """{finding id: (line index, cells)} across the whole register."""
+    found = {}
+    for i, line in enumerate(text.splitlines()):
+        if not line.startswith("| "):
+            continue
+        cells = [c.strip() for c in line.strip("|").split("|")]
+        if cells and re.fullmatch(r"[A-Z]-\d{2}", cells[0]):
+            found[cells[0]] = (i, cells)
+    return found
+
+
+def _next_id(text: str, prefix: str) -> str:
+    used = [int(m) for m in re.findall(rf"^\| {prefix}-(\d+) ", text,
+                                       re.MULTILINE)]
+    return f"{prefix}-{max(used) + 1 if used else 1:02d}"
+
+
+def merge(register: str, entries: list, today: str) -> str:
+    """Apply one round's entries to the register text. Pure function."""
+    lines = register.splitlines()
+    for e in entries:
+        rows = _rows("\n".join(lines))
+        if e["id"] != "NEW" and e["id"] in rows:
+            i, cells = rows[e["id"]]
+            if len(cells) < 3:
+                continue
+            # Column 3 is the life of the finding: first sighting, last,
+            # and how many rounds it has survived. A number nobody can
+            # argue with is the whole point of the register.
+            seen = cells[2]
+            first = seen.split("→")[0].strip().split(" ")[0] or today
+            n = int((re.search(r"\((\d+)×\)", seen) or ["", "1"])[1]) + 1
+            cells[2] = (f"{first} → {today} ({n}×)" if first != today
+                        else f"{today} ({n}×)")
+            if "regress" in e["verdict"]:
+                cells[1] = "**RÉGRESSION** — " + cells[1]
+            lines[i] = "| " + " | ".join(cells) + " |"
+            continue
+        if e["id"] != "NEW":
+            continue                      # unknown ID: never invent a row
+        head, prefix = SECTIONS.get(e["product"], SECTIONS["brief"])
+        text = "\n".join(lines)
+        if head not in text:              # create the section before Fixed
+            anchor = next((i for i, l in enumerate(lines)
+                           if l.startswith("## Fixed")), len(lines))
+            lines[anchor:anchor] = [head, "",
+                                    "| ID | Finding | Raised | Test that closes it |",
+                                    "|---|---|---|---|", ""]
+        fid = _next_id("\n".join(lines), prefix)
+        at = next(i for i, l in enumerate(lines) if l == head)
+        end = next((i for i in range(at + 1, len(lines))
+                    if lines[i].startswith("## ")), len(lines))
+        last = max((i for i in range(at, end) if lines[i].startswith("| ")),
+                   default=at)
+        # `(à définir)` on purpose: the register test fails on an open row
+        # with no test, so a new finding cannot quietly join the pile.
+        lines.insert(last + 1,
+                     f"| {fid} | {e['text']} | {today} (1×) | (à définir) |")
+    return "\n".join(lines) + ("\n" if register.endswith("\n") else "")
+
+
+def ingest(paths, journal=JOURNAL, today: str = "") -> int:
+    """VPS side: append the round's entries to the journal. Never edits the
+    register — the working tree is hard-reset on every run, so an edit
+    there would not survive to the next one."""
+    entries = []
+    for p in paths:
+        p = Path(p)
+        try:
+            body = p.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        product = "brief"
+        for key in ("checkin", "agent", "tactical"):
+            if key in p.name:
+                product = key
+                break
+        for e in parse(body, product):
+            e["round"] = today
+            entries.append(e)
+    if not entries:
+        return 0
+    journal = Path(journal)
+    journal.parent.mkdir(parents=True, exist_ok=True)
+    with journal.open("a", encoding="utf-8") as fh:
+        for e in entries:
+            fh.write(json.dumps(e, ensure_ascii=False, sort_keys=True) + "\n")
+    return len(entries)
+
+
+_APPLIED = re.compile(r"^<!-- rounds applied: (.*) -->$", re.MULTILINE)
+
+
+def applied_rounds(register: str) -> list:
+    m = _APPLIED.search(register)
+    return [r.strip() for r in m.group(1).split(",") if r.strip()] if m else []
+
+
+def apply_journal(register: str, entries: list) -> str:
+    """Fold every not-yet-applied round into the register text.
+
+    Exactly-once by construction: the register carries the rounds it has
+    already absorbed, so re-running never inflates a count — and an
+    inflated count would be worse than no count at all.
+    """
+    done = applied_rounds(register)
+    fresh = [e for e in entries if e.get("round") and e["round"] not in done]
+    if not fresh:
+        return register
+    for rnd in sorted({e["round"] for e in fresh}):
+        register = merge(register, [e for e in fresh if e["round"] == rnd], rnd)
+        done.append(rnd)
+    stamp = "<!-- rounds applied: " + ", ".join(sorted(set(done))) + " -->"
+    if _APPLIED.search(register):
+        register = _APPLIED.sub(stamp, register)
+    else:
+        register = register.rstrip("\n") + "\n\n" + stamp + "\n"
+    return register
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("panels", nargs="*", help="panel .md files of the round")
+    ap.add_argument("--date", help="round id, required with --ingest")
+    ap.add_argument("--ingest", action="store_true",
+                    help="VPS: append the round's findings to the journal")
+    ap.add_argument("--apply", action="store_true",
+                    help="dev: fold the journal into docs/PANEL-FINDINGS.md")
+    ap.add_argument("--journal", default=str(JOURNAL))
+    args = ap.parse_args(argv)
+    if args.apply:
+        entries = []
+        try:
+            for line in Path(args.journal).read_text(encoding="utf-8").splitlines():
+                if line.strip():
+                    entries.append(json.loads(line))
+        except OSError:
+            print("findings: no journal to apply")
+            return 0
+        reg = Path(REGISTER)
+        before = reg.read_text(encoding="utf-8")
+        after = apply_journal(before, entries)
+        reg.write_text(after, encoding="utf-8")
+        print("findings: register updated"
+              if after != before else "findings: nothing new to apply")
+        return 0
+    if not args.date:
+        ap.error("--date is required when ingesting")
+    n = ingest(args.panels, journal=Path(args.journal), today=args.date)
+    print(f"findings: {n} entr{'y' if n == 1 else 'ies'} journalled")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
