@@ -66,6 +66,12 @@ def build_liquidations(oi_1h: list, candles_1h: list, spot: float) -> "dict | No
     }
 
 
+#: Liquidation zones further than this from spot are dropped: unreachable
+#: within any horizon this product plans on, and their presence made the
+#: whole block read as noise (panel 2026-08-07).
+ZONE_RELEVANCE = 0.15
+
+
 def build_hl_liquidations(positions: list, spot: "float | None",
                           top: int = 3) -> "dict | None":
     """OBSERVED whale liquidation zones (Hyperliquid clearinghouse).
@@ -83,6 +89,13 @@ def build_hl_liquidations(positions: list, spot: "float | None",
         usd = p.get("value_usd") or 0
         px = p.get("px")
         if not usd or not px:
+            continue
+        # A liquidation price 70% below or 400% above spot is a real number
+        # about a real position, and completely irrelevant to a swing plan —
+        # it just made the section look unserious ("top long-liq zone
+        # $19,686" next to a $64k spot, panel 2026-08-07). Keep the band a
+        # multi-session move can actually reach.
+        if abs(px - spot) / spot > ZONE_RELEVANCE:
             continue
         key = round(round(px / step) * step, 2)
         (below if px < spot else above)[key] += usd

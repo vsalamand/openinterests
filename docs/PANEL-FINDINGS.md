@@ -41,17 +41,10 @@ accept that this one WILL come back, which is information too.
 
 | ID | Finding | Raised | Test that closes it |
 |---|---|---|---|
-| B-01 | Front IV cited to price an event that lands AFTER that expiry ("IV 23.3% → payrolls not priced", expiry 28h earlier). **4 recurrences.** | 08-04→07 | `lint`: an IV claim near a named macro event fails when `options.front_expiry_ts < event_ts` |
-| B-02 | The nearest catalyst is not the one named: header says tomorrow's NFP while Claims land in 9h. **3 recurrences.** | 08-05→07 | renderer owns the "Today" line from the macro table (earliest event in-horizon), so the model cannot pick |
 | B-04 | Three `-1.00R` in a row shown with no sentence of context — the number lands as a wound, not as evidence | 08-07 | judgement (prompt rule; the panel scores it) |
-| B-05 | Whale liquidation zones at −70% / +427% of spot rendered as if they mattered | 08-07 | assemble: zones beyond ±15% of spot are dropped; test on a synthetic far zone |
 | B-06 | Copywriting: "Position-weighted longs 1.5 against 1.21 by account" needs two readings | 08-07 | judgement (panel copywriting score) |
-| B-08 | ETH order book: bid wall and ask wall both at 1,900, the bid flagged `crossed` and never purged | 08-07 | `validate_integrity`: a crossed or inverted book row never reaches the read |
-| B-09 | Session value area presented while immature (VAL = POC = VAH, 3h of session) | 08-07 | `validate_integrity`: a session VA narrower than one bucket, or under 6h old, is suppressed |
 | B-10 | "Structure breakdown" reading describes the present state instead of the break it names | 08-07 | judgement |
-| B-11 | "Spot buying carries the tape" while 4h CVD is in distribution and taker is 0.85 sell | 08-07 | `lint`: a directional flow claim must agree in SIGN with the flow block it cites |
-| B-12 | Triple confluence at 1,882.5 (VAH + LVN + AVWAP swing high) never named | 08-07 | renderer: confluence at a plan level is computed and rendered, not left to the model |
-| B-14 | Two percentage referentials coexist unlabelled (Risk −3.7% from the trigger, −0.7% from spot) | 08-07 | renderer owns every distance and states its reference; test asserts both forms are labelled |
+| B-11 | "Spot buying carries the tape" while 4h CVD is in distribution and taker is 0.85 sell | 08-07 | judgement — every keyword form of the lint fired on CORRECT prose (a sentence reading both sides names two directions on purpose); a lint that blocks good briefs is worse than the bug. Prompt rule + judge + panel |
 
 ## Open — trading agent
 
@@ -103,6 +96,13 @@ round 2 in `docs/BACKLOG.md`.
 | C-03 | Weekend note two lines of noise | #128 | `test_friday_expiry_checkin_...` |
 | C-06 | Everything in one weight — nothing stands out | #129 | `test_checkin_day_...` counts bold sentences (exactly one) |
 | V-01 | Labels collide: three placement systems, each blind to the others | #129 | `test_no_two_chart_labels_overlap` (headless Chromium, pixel boxes) |
+| B-01 | Front IV cited to price an event that lands AFTER that expiry ("IV 23.3% → payrolls not priced", expiry 28h earlier). **4 recurrences.** | #132 | `test_iv_claim_about_an_event_after_the_front_expiry_is_blocked` + the two negative cases |
+| B-02 | The nearest catalyst is not the one named: header says tomorrow's NFP while Claims land in 9h. **3 recurrences.** | #132 | `test_the_decision_box_names_the_nearest_catalyst_from_state` |
+| B-05 | Whale liquidation zones at −70% / +427% of spot rendered as if they mattered | #132 | `test_zones_far_from_spot_are_dropped` |
+| B-08 | ETH order book: bid wall and ask wall both at 1,900, the bid flagged `crossed` and never purged | #132 | `test_a_price_that_appears_on_both_sides_keeps_only_the_heavier_wall` + `test_a_moving_book_never_loses_a_real_wall` |
+| B-09 | Session value area presented while immature (VAL = POC = VAH, 3h of session) | #132 | `test_a_young_session_serves_no_value_area` + `test_a_session_collapsed_onto_one_bucket_is_suppressed` |
+| B-12 | Triple confluence at 1,882.5 (VAH + LVN + AVWAP swing high) never named | #132 | `test_confluence_is_named_on_the_ladder_row` |
+| B-14 | Two percentage referentials coexist unlabelled (Risk −3.7% from the trigger, −0.7% from spot) | #132 | `test_every_distance_states_its_reference` |
 
 ## Refused
 

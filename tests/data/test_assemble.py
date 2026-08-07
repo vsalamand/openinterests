@@ -221,7 +221,11 @@ def test_options_compute_failure_drops_only_options():
 def test_macro_and_stablecoins_blocks_present():
     state = assemble_state(now_ts=NOW, getter=_getter, poster=_poster, sleeper=lambda _: None)
     assert "macro" in state, state.get("_gaps")
-    assert set(state["macro"]) == {"corr_nq", "corr_dxy", "events"}
+    # next_event/next_event_ts are STRUCTURED (2026-08-07): the events
+    # string is chronological but prose picked from it freely, and named
+    # tomorrow's payrolls while the day's own print was nine hours away.
+    assert set(state["macro"]) == {"corr_nq", "corr_dxy", "events",
+                                   "next_event", "next_event_ts"}
     assert "stablecoins" in state, state.get("_gaps")
     assert set(state["stablecoins"]) == {"total_usd", "change_7d_pct", "change_30d_pct", "change_7d_z"}
     assert state["stablecoins"]["total_usd"] > 1e11

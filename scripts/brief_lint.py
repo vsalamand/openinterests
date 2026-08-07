@@ -19,6 +19,9 @@ Checks, in order:
      some state number is within HALF A UNIT of the body number's displayed
      precision. Divergence = block.
   9. Footer must carry the lexicon version and the state path.
+ 10. An implied-volatility claim about a named catalyst, when the front
+     expiry settles BEFORE that catalyst (the option cannot price it).
+
 
 Usage: python3 scripts/brief_lint.py <file.html|md> [--state <state.json>]
 Body = everything before the <!-- FULL-DATA-TABLE --> sentinel. Exit 1 on any
@@ -142,6 +145,46 @@ def sentences(txt):
     return re.split(r"(?<=[.!?])\s+", txt)
 
 
+_IV_WORDS = ("implied volatility", "front iv", " iv ", "iv at")
+
+
+def _state_obj(state_text):
+    try:
+        return json.loads(state_text) if state_text else None
+    except ValueError:
+        return None
+
+
+def _iv_after_expiry(body_txt, state_text):
+    st = _state_obj(state_text)
+    if not st:
+        return []
+    exp = ((st.get("options") or {}).get("front_expiry_date"))
+    ev_ts = ((st.get("macro") or {}).get("next_event_ts"))
+    if not exp or not ev_ts:
+        return []
+    try:
+        from datetime import datetime, timezone
+        exp_ts = datetime.strptime(exp, "%Y-%m-%d").replace(
+            hour=8, tzinfo=timezone.utc).timestamp()
+    except ValueError:
+        return []
+    if exp_ts >= ev_ts:
+        return []
+    out = []
+    for sent in sentences(body_txt):
+        low = sent.lower()
+        if not any(w in low for w in _IV_WORDS):
+            continue
+        if not re.search(r"\b(priced|price|event|catalyst|print|report|"
+                         r"payroll|cpi|fomc|claims|nfp)\b", low):
+            continue
+        out.append(
+            f"[iv-expiry] the front expiry settles {exp}, BEFORE the next "
+            f"catalyst: this option cannot price it\n      …{sent.strip()[:90]}…")
+    return out
+
+
 def lint(path, state_text):
     version, reg, bans, lex_acronyms = load_lexicon()
     text = open(path, encoding="utf-8").read()
@@ -217,6 +260,19 @@ def lint(path, state_text):
             if not any(abs(abs(s) - val) <= tol for s in svals):
                 v.append(f"[state-diff] «{raw}» not found in state (half-unit rule at displayed precision): "
                          "every body number must live in state.json")
+    # 10. IV cannot price an event that lands after its own expiry.
+    # Four rounds running the brief argued "front IV 23.3% sits below the
+    # 30-day, so the payrolls report is not priced" — from an option that
+    # settled 28 hours BEFORE the print (panel 2026-08-04→07). This is not
+    # a matter of degree: the instrument is dead by then.
+    v += _iv_after_expiry(body_txt, state_text)
+    # NOT here: flow-sign coherence ("spot buying" against a negative CVD,
+    # panel 2026-08-07). Written and removed the same hour: every keyword
+    # form of it fired on CORRECT prose — a sentence that reads both sides
+    # ("perp CVD +11.3k while spot sold -3.6k") names two directions on
+    # purpose. A lint that blocks good briefs is worse than the bug it
+    # hunts, so that one stays with the judge and the panel, and says so in
+    # the register instead of pretending to be mechanical.
     # 9. footer: lexicon version + state path
     if f"Lexicon v{version}" not in content and f"LEXICON v{version}" not in content:
         v.append(f"[footer] missing lexicon version reference «Lexicon v{version}»")
