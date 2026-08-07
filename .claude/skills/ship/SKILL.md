@@ -5,7 +5,32 @@ description: Ship the current OpenInterests change - tests, commit, PR, self-mer
 
 # Ship loop (standing, user-authorized)
 
-One commit per task. Never push to main directly; never reuse a merged PR.
+One commit per THEME. Never push to main directly; never reuse a merged PR.
+
+## Before you start (defect review, 2026-08-07)
+
+23 merges in 30 hours produced a defect cluster the reader paid for. The
+dominant class was never a logic error: it was the SAME FACT changed on
+one surface and left stale on its twin (the grade removed from the
+decision box but kept on the chart; an exclusion added to health_check
+and forgotten in the runner; a caption advertising a ratio the brief
+called untradable). Four measures, in order of impact:
+
+- **BATCH.** One ship loop per theme, not per idea. Four chart PRs where
+  two fixed the previous one is the failure mode. Bigger diff, one
+  verification pass, fewer cycles for the reader to pay for.
+- **RUN `/code-review` ON THE DIFF BEFORE MERGING.** It exists in this
+  environment and went unused through all 23 merges. It catches the
+  coherence class specifically.
+- **WRITE COHERENCE TESTS, NOT CONTENT TESTS.** "The caption says the
+  same thing as the decision box for this read" beats "the caption
+  contains X". Three of the day's defects would have died at authoring.
+- **SWEEP THE SURFACE REGISTRY** (docs/SURFACES.md) whenever a displayed
+  fact changes: the same value is rendered in the .md, the Telegram
+  body, the chart, the chart caption, the agent book and the check-in.
+
+Also: verify anything schedule-shaped with `date -u` before stating it —
+"the next Day Trade is Monday" on a Thursday was a plain attention slip.
 
 1. **Tests**: `uv run --with pytest python -m pytest tests -q` — all green or stop.
 2. **CLAUDE.md**: if this change alters a product decision, a convention, or
@@ -29,7 +54,10 @@ One commit per task. Never push to main directly; never reuse a merged PR.
    Wait with a background sleep (~100s), then read the run-now/report job
    logs. actions_list output overflows context: let the harness save it,
    then `python3 scripts/dev/gh_run_status.py <saved-file>`.
-8. **Report to Vincent in French**: outcome first (what shipped, what the
+8. **Review the diff** with `/code-review` before the merge when it
+   touches renderers, the pipeline or the panel. Findings get fixed in the
+   same loop, not in a follow-up PR.
+9. **Report to Vincent in French**: outcome first (what shipped, what the
    live run showed), then detail. Quote the exact Telegram text when a
    message format changed.
 
