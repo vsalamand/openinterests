@@ -520,7 +520,7 @@ requestAnimationFrame(() => {{
     if (price !== null) tag.dataset.price = String(price);
     const inner = document.createElement('span');
     inner.textContent = text;
-    inner.style.cssText = 'background:rgba(19,21,23,.78);padding:1px 5px;'
+    inner.style.cssText = 'background:rgba(19,21,23,.92);padding:1px 5px;'
       + 'border-radius:3px';
     tag.appendChild(inner);
     tag.style.cssText = 'position:absolute;left:0;top:0;'
@@ -585,6 +585,8 @@ requestAnimationFrame(() => {{
     // The entry line runs the FULL width: a plan level only means
     // something against the price action that produced it.
     const line = document.createElement('div');
+    line.className = 'entryline';
+    line.dataset.pos = String(i);
     // NEUTRAL, like the tool's own entry line. A short's entry drawn in
     // red carries the same code as "stop", and in two seconds 63,700 read
     // as a stop (round-5 review). Green and red belong to the BOXES; the
@@ -594,12 +596,16 @@ requestAnimationFrame(() => {{
     // strength across the whole frame it was "du bruit visuel à gauche"
     // on both agent charts. The level still reads against the price
     // action that produced it, which is why it is not simply cut.
-    line.style.cssText = 'position:absolute;left:0;width:' + w + 'px;top:'
-      + yE + 'px;height:' + (p.pending ? 2 : 3) + 'px;'
+    // A pending order has no PAST. Drawn across the whole frame its
+    // dashes read as belonging to the position that IS open, and the
+    // legend ("dashed = order waiting") then contradicted the picture —
+    // filed three rounds running. It starts where the plan starts.
+    const lx = p.pending ? w * (1 - PLAN) : 0;
+    line.style.cssText = 'position:absolute;left:' + lx + 'px;width:'
+      + (w - lx) + 'px;top:'
+      + yE + 'px;height:' + (p.pending ? 2 : 4) + 'px;'
       + 'background:' + (p.pending
-        // DASHED, because the footer legend says a waiting order is
-        // dashed — the fade had quietly made it solid.
-        ? 'repeating-linear-gradient(to right,rgba(232,230,225,.55) 0 9px,'
+        ? 'repeating-linear-gradient(to right,rgba(232,230,225,.7) 0 9px,'
           + 'rgba(232,230,225,0) 9px 18px)'
         : 'linear-gradient(to right,rgba(232,230,225,0) 0 38%,'
           + 'rgba(232,230,225,.95) 62%)')
@@ -624,7 +630,10 @@ requestAnimationFrame(() => {{
         + 'text-shadow:0 1px 3px #131517;pointer-events:none;z-index:5';
       el.textContent = text;
       lwc.appendChild(el);
-      placed.push({{y: top, x0: x, x1: x + bw, fixed: true}});
+      const slot = {{y: top, x0: x, x1: x + bw, fixed: true}};
+      placed.push(slot);
+      el._slot = slot;  // NOT .slot: that is a real DOM string property
+      return el;
     }};
     // EACH label on ITS OWN edge, both directions. A short's target is
     // BELOW its entry and its stop ABOVE — the long-only arithmetic put
@@ -639,12 +648,48 @@ requestAnimationFrame(() => {{
     // s'empilent sur ~10 px" (round-5, ETH chart).
     const outer = (y, ref) => (y < ref ? Math.min(y - 19, ref - 35)
                                        : Math.max(y, ref + 16));
-    tag(outer(yT, yE),
+    // THE RATIO RIDES THE TARGET, always, one place. It used to move \u2014
+    // inside the profit box when the box was tall, onto the entry pill
+    // when it was not \u2014 so the same number appeared in two different
+    // places on two charts of the same product, and a tight branch had it
+    // sitting on the entry line where it read as part of the entry. What
+    // a ratio prices is the distance to the target; it belongs to that
+    // number and nowhere else.
+    const yTgt = outer(yT, yE);
+    const tgtEl = tag(yTgt,
         (p.clipped ? (p.target > p.entry ? '\u2191 ' : '\u2193 ') : '')
         + p.target_txt, '#7fe3b4');
-    tag(outer(yS, yE),
-        (p.stopClipped ? (p.stop > p.entry ? '\u2191 ' : '\u2193 ') : '')
-        + p.stop_txt, '#f0a3a0');
+    // Its OWN row, one line beyond the target, on the side away from the
+    // entry: appended to the price it made a 22-character string in a
+    // 150px cell and Chrome cut it to "0.3R \u00b7 under the 2\u2026" (V-47) \u2014 a
+    // truncated risk warning is worse than none. Smaller and lighter than
+    // the price, which is the standard: the number decides, the ratio
+    // qualifies it. Stacked on MEASURED heights, never on a guessed
+    // line-height \u2014 a 3px guess is how two rows of one position ended up
+    // on each other.
+    if (p.rr) {{
+      const rEl = tag(yTgt, p.rr + (p.weak ? ' \u00b7 below 2R' : ''),
+                      p.weak ? '#ff7b74' : '#7fe3b4',
+                      p.weak ? 700 : 600, Math.max(11, fs - 3));
+      const ry = yTgt < yE ? yTgt - rEl.offsetHeight - 2
+                           : yTgt + tgtEl.offsetHeight + 2;
+      rEl._slot.y = Math.max(2, Math.min(
+        lwc.clientHeight - rEl.offsetHeight - 2, ry));
+      rEl.style.top = rEl._slot.y + 'px';
+    }}
+    // A stop that IS another position's ENTRY is already named, by that
+    // position's own pill, on the same row (V-09: "the long's stop IS the
+    // short's trigger"): the pill names the price where it decides
+    // something, so the second copy adds nothing. Two positions sharing a
+    // STOP are a different case and both keep their label — each box has
+    // its own risk edge, they sit in their own cells, and that is how the
+    // standard draws two trades stopping at one level.
+    const named = D.positions.some(
+      (o, j) => j !== i && Math.abs(o.entry - p.stop) < 1e-9);
+    if (!named)
+      tag(outer(yS, yE),
+          (p.stopClipped ? (p.stop > p.entry ? '\u2191 ' : '\u2193 ') : '')
+          + p.stop_txt, '#f0a3a0');
     // The entry label sits on the side of the line AWAY from the stop:
     // above for a long, below for a short. Centred in the box it landed a
     // line-height from the stop label whenever the risk was tight, which
@@ -653,22 +698,15 @@ requestAnimationFrame(() => {{
     // ("SHORT 63,300 à cheval sur la frontière rouge/verte — entrée ?
     // cible ?"). A pill says "this names the line", which it does.
     const ent = document.createElement('div');
-    ent.className = 'lbl pos';
+    ent.className = 'lbl pos entrypill';
     ent.dataset.price = '';
     const inner = document.createElement('span');
-    inner.style.cssText = 'background:rgba(19,21,23,.88);padding:1px 6px;'
+    inner.style.cssText = 'background:rgba(19,21,23,.96);padding:2px 7px;'
       + 'border-radius:3px';
     // With three or more boxes the cell is ~90px and the full text
     // overflowed it — Chrome clamps overflowing inline content to the
     // start edge, so left-aligning was a no-op. Say less instead.
     inner.textContent = n > 2 ? p.short_txt : p.entry_txt;
-    // A tight branch has no room inside its profit box for the ratio, and
-    // that is exactly the branch whose ratio matters most — "0.3R du long
-    // illisible face à une boîte de stop disproportionnée" (round 7). It
-    // rides the entry pill instead.
-    const roomy = Math.abs(yT - yE) > 48;
-    if (p.rr && !roomy) inner.textContent +=
-      '  ' + p.rr + (p.weak ? ' \u00b7 below 2R' : '');
     if (p.pnl && n <= 2) {{
       // Coloured by SIGN, not by side: "-0.6R" printed inside a green
       // label is a contradiction the eye resolves the wrong way.
@@ -692,22 +730,16 @@ requestAnimationFrame(() => {{
     // the whole plan space and the pill sat on the box border and against
     // the price scale. Inside only when a neighbour could be hit.
     const ew = ent.offsetWidth;
-    ent.style.left = (n === 1 ? Math.max(0, x - 10 - ew) : x) + 'px';
-    placed.push({{y: yE - 10, x0: n === 1 ? x - 10 - ew : x,
-                 x1: n === 1 ? x - 10 : x + ew, fixed: true}});
-    // The ratio rides INSIDE the profit box, the way the tool shows it —
-    // and it is the NET ratio, so the flag rides with it: a branch the
-    // brief calls untradable must not look like a trade on the one
-    // surface the reader opens first.
-    // Just INSIDE the profit box's far edge, not at its centre: on a
-    // tight branch the centre is a line-height from the entry label.
-    if (p.rr && roomy) {{
-      // "observation" belongs ON the branch it disqualifies, not in the
-      // footer — where the extra clause wrapped the footer over the time
-      // axis and off the frame.
-      tag(yT < yE ? yT + 4 : yT - 23,
-          p.rr + (p.weak ? ' \u00b7 below 2R' : ''),
-          p.weak ? '#c8ced5' : '#7fe3b4', 700, fs);
+    const ex = n === 1 ? Math.max(0, x - 10 - ew) : x;
+    ent.style.left = ex + 'px';
+    placed.push({{y: yE - 10, x0: ex, x1: ex + ew, fixed: true}});
+    // A pending line starts at the plan space, but with ONE card the pill
+    // sits to the LEFT of it — so the label floated with no line under it
+    // and named nothing. The line reaches back to the pill: a label and
+    // the level it names are one object or they are not a label.
+    if (p.pending && ex + ew < lx) {{
+      line.style.left = (ex + ew + 4) + 'px';
+      line.style.width = (w - ex - ew - 4) + 'px';
     }}
 
   }});

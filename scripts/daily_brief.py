@@ -227,11 +227,20 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
             # that Aug 08 00:00 is tonight (round-8 review). And the
             # distance carries its direction: "1.1% away" never said
             # above or below.
+            # AND IT IS NOT NOTHING. Four rounds pushed this sentence
+            # between "nothing to do" (true of the hands, false of the
+            # day) and "tonight decides" (true of the day, silent on the
+            # hands), and round 9 finally named the contradiction: *"« Nothing
+            # today » est légèrement faux — il y a bien quelque chose
+            # aujourd'hui : vérifier la clôture."* This branch EXISTS
+            # because a trigger is within half a daily range; the honest
+            # form states the one thing there is, then the posture until
+            # then. Both findings are satisfied by saying both.
             close_day = (dt + timedelta(days=1)).strftime("%b %d")
-            action = (f"Nothing today — tonight's close ({close_day}, "
-                      f"00:00 UTC) decides: {side} {px(lvl)} "
+            action = (f"One thing today: tonight's close ({close_day}, "
+                      f"00:00 UTC) — {side} {px(lvl)} "
                       f"({100 * gap / spot:.1f}% {side}) the plan turns "
-                      f"{way}.")
+                      f"{way}. Flat until then.")
         else:
             action = ("Nothing to do today — flat"
                       + (f" between {zone}." if zone else "."))
