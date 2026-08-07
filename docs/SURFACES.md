@@ -35,6 +35,7 @@ list.
 | Candle rule | 1 (decision box), 3 (chart footer) | exactly twice: the box decides, the chart travels alone |
 | Cards track record | 5 (footer), 5b | brief keeps its OWN scorecard (`Previous call`) |
 | Live positions | 5, 3 (agent variant) | never on the brief |
+| Action / posture | 1 (decision box), 6 (line 1) | the check-in OPENS on it; flow metrics belong to the brief, which explains them |
 | Chart timeframe | 3, 3(footer) | 15m intraday / 4h swing; the TRIGGER rule stays 4h |
 
 ## Rule
@@ -42,3 +43,11 @@ list.
 A change to any fact above is not shipped until every listed surface has
 been checked, and a coherence test asserts the agreement where two
 surfaces state the same thing.
+
+## Review artefacts
+
+Surfaces 5 and 6 are persisted for the panel (`{date}-agent.md`,
+`{date}-{asset}-checkin.md`). They are written through `_as_read`: entities
+unescaped, tags stripped. A reviewer handed the WIRE format reports the
+wire format — the check-in's first review filed `&gt;` as a mobile bug when
+Telegram renders it correctly (2026-08-07). What is sent never changes.
