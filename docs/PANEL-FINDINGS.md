@@ -140,15 +140,18 @@ round 2 in `docs/BACKLOG.md`.
 The honest map, so the gap is a decision and not a surprise
 (2026-08-07). Ordered by what has actually bitten the reader.
 
-1. **End-to-end on real data.** Every test drives fakes. Real state has
-   shapes fixtures never have — a crossed book, an immature session VA, a
-   liquidation zone at +427%. Fix: a nightly VPS dry-run of the whole
-   pipeline (no Telegram, no cards) that runs gate + lint + integrity over
-   live state and fails loudly. This is the single biggest gap, and the
-   direct cause of "green suite, broken product".
+1. ~~**End-to-end on real data.**~~ **CLOSED 2026-08-07** —
+   `deploy/smoke.py`, cron 05:30 UTC and the report workflow: live state,
+   the full publication gate on the day's cached read, the renderers and a
+   real chart screenshot. No LLM, no Telegram, no cards. What it still
+   cannot see: a defect that only appears in a GENERATED read, since the
+   generation is the one step it skips.
 2. **The image, beyond label overlap.** Contrast, colour semantics,
    whether a line is visible at all. Partly testable (contrast ratios,
-   disjoint palettes, element counts), partly judgement.
+   disjoint palettes, element counts), partly judgement. Three render
+   tests exist now — overlap, the price-scale boundary, and the single
+   reading column — all measuring geometry. Colour and contrast are still
+   the vision review's job.
 3. **Telegram's own rendering.** We assert the source we send, never what
    the client paints. A screenshot test against a real client is out of
    reach; `_as_read` at least stops us from reviewing the wrong artefact.
