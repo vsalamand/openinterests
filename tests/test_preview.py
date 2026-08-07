@@ -61,3 +61,19 @@ def test_build_writes_only_into_the_scratch_dir(tmp_path, monkeypatch):
     written = preview.build("2026-08-07", ["BTC"], 1786100000)
     assert written == []
     assert list(tmp_path.glob("*.md")) == []
+
+
+def test_a_checkin_day_state_is_found_in_the_tmp_cache(tmp_path, monkeypatch):
+    """A check-in day writes no brief, so there is no `{date}-{asset}.
+    state.json` — the day's state lives in the runner's tmp cache. Looking
+    only for the first name made the very first preview rebuild nothing."""
+    import json as _j
+    monkeypatch.setattr(preview, "BRIEFS", tmp_path)
+    monkeypatch.setattr(preview, "SCRATCH", tmp_path / ".preview")
+    (tmp_path / ".2026-08-07-BTC-state.tmp.json").write_text(
+        _j.dumps({"structure": {"spot_usd": 64000.0}}), encoding="utf-8")
+    # no standing read and no cards -> nothing to render, but the state was
+    # FOUND, which is what this guards: the run must not report "skipped"
+    out = preview.build("2026-08-07", ["BTC"], 1786100000)
+    assert isinstance(out, list)
+    assert (tmp_path / ".preview").exists()
