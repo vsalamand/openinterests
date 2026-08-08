@@ -283,9 +283,11 @@ def _gamma_question(filled: list) -> list:
         if gex is None:
             continue
         setup = "breakout" if _ctx(c, "setup_type") == "breakout" else "other"
-        side = "gex>0 (dealers long)" if gex > 0 else "gex<=0"
-        key = f"{setup} · {side}" if setup == "breakout" else f"other · {side}"
-        cells[key].append(c["r"])
+        if setup == "breakout":
+            side = "gex>0 (dealers long)" if gex > 0 else "gex<=0"
+        else:
+            side = "gex>0" if gex > 0 else "gex<=0"
+        cells[f"{setup} · {side}"].append(c["r"])
     for k, v in cells.items():
         out.append(_mean_line(v, k))
     return out
