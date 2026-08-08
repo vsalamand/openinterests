@@ -26,7 +26,7 @@ sweep this list.
 
 | Fact | Appears on | Rule |
 |---|---|---|
-| Trigger price | 1, 2, 3, 4, 5, 6 | one display rounding per asset scale (`_disp` / `_fmt_px`) |
+| Trigger price | 1, 2, 3, 4, 5, 6 | one display rounding per asset scale (`_disp` / `_fmt_px`). On 3, a price carried by TWO roles (one branch's entry is the other's stop — the no-trade zone's edges, by construction) keeps both labels and drops both role colours for the neutral `#d8d4cc`: one level, two boxes touching it |
 | Target / stop | 1, 3, 4, 5, 5b | the BRIEF layer says "target/stop" (surfaces 1 and 4); the TRADING layer says `TP`/`SL` (5, 5b) — BTC at six figures put the worded row over the phone column with ordinary values, and the words were the eight columns; on the chart they are the EDGES of the position boxes (TradingView long/short tool), never separate labelled lines |
 | R:R | 1, 3 (its own row, against the position's TARGET), 4 | always NET of friction, never the raw ratio — one trade, one ratio, in one place, on every surface. On the chart it rides the TARGET, never the entry and never the box: inside the profit box when the box has room, just beyond the target label when it does not |
 | R:R per card | 5c → 7, 5b, 3 (agent variant) | GEOMETRIC ratio of the emitted card — a card is not a plan branch, its friction is priced at resolution. NOT flagged: judging emission quality is a weekly-dashboard question, and nothing is filtered during calibration (A-21). ONE FORM on both: `→ +2.2R`, the arrow saying it is the gain the card is going for — the book and the chart travel in the same message, and `2.2R` alone sat between the risk carried and the gain aimed at |

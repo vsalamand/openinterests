@@ -1110,6 +1110,32 @@ def test_every_ratio_is_printed_once_and_on_its_target(tmp_path):
 
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_a_price_carried_by_two_roles_wears_one_colour(tmp_path):
+    """V-85, Vincent's arbitration (2026-08-08) on a real conflict between
+    two closed rows. "Every box names its own risk edge" cannot yield —
+    dropping a number left "stop du LONG sans prix affiché", filed twice,
+    once GRAVE. "One price printed once" cannot yield either — the same
+    level in two graphies at one height is read as two levels, and the
+    two branches share the no-trade zone's edges by construction.
+
+    Both numbers stay; what goes is the contradiction between them. The
+    shared price owns NEITHER role's colour, exactly as a merged context
+    label has since the round-4 review."""
+    pytest.importorskip("playwright")
+    L = _plan(plan_chart_html(_busy_state(), _fixture_read()))
+    shared = [l for l in L["labels"] if l.get("sharedPrice")]
+    # the fixture's two branches share their invalidation — if that ever
+    # stops being true the test proves nothing, so it is asserted
+    assert len(shared) == 2, [(l["text"], l["price"]) for l in L["labels"]]
+    assert len({l["price"] for l in shared}) == 1, shared
+    assert {l["color"] for l in shared} == {"#d8d4cc"}, shared
+    # …and a price carried by ONE role keeps that role's colour
+    solo = [l for l in L["labels"]
+            if l["price"] is not None and not l.get("sharedPrice")]
+    assert solo and all(l["color"] != "#d8d4cc" for l in solo), solo
+
+
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
 def test_a_target_near_the_frame_does_not_stack_its_ratio_on_its_price(tmp_path):
     """The ratio insets from the BOX EDGE so its padding is exact — but a
     target inside the frame and thirty pixels from it still has its LABEL
