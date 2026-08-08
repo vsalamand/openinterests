@@ -522,8 +522,12 @@ def _relation(card: dict, entry: float, held: list,
     book must never leave the reader to work out (panel 2026-08-07).
 
     CONFLICT: the order fills while the open position is still live — its
-    entry sits anywhere inside that position's stop→target span — so
-    triggering it means being long and short the same move. Grok's "SHORT
+    entry sits STRICTLY inside that position's stop→target span — so
+    triggering it means being long and short the same move. Both ENDS are
+    excluded, and for the same reason: at its stop or at its target the
+    position is closed at that very price, so what follows is a
+    succession, not an overlap (found by `/code-review`, which caught the
+    target end still counting as a conflict after the stop end stopped). Grok's "SHORT
     BTC 63,300 quasi au stop du LONG 64,000".
     SUCCESSION: opposite side, same asset, but BEYOND the open position's
     stop — the stop is hit first and the two are never carried together.
@@ -532,8 +536,8 @@ def _relation(card: dict, entry: float, held: list,
     63,300 and 62,500) — and the reviewers are right that the book said
     nothing, and wrong that it is a conflict. What it is, is an ORDER: the
     row says so instead of leaving the reader to work out why no flag.
-    ADD-ON: the order sits at an open position's TARGET, so it is the same
-    trade continued, not a second one — Gemini's "le WAITING ETH LONG 1,955
+    ADD-ON: an order on the SAME side sitting at an open position's
+    TARGET, so it is the same trade continued, not a second one — Gemini's "le WAITING ETH LONG 1,955
     correspond exactement au Target du LONG actif".
     """
     # THE STRONGEST RELATION WINS, over ALL the open cards — never the
@@ -555,8 +559,9 @@ def _relation(card: dict, entry: float, held: list,
             continue
         if c.get("direction") == card.get("direction"):
             pass
-        elif inv is not None and tgt is not None \
-                and min(inv, tgt) <= entry <= max(inv, tgt):
+        elif (inv is not None and tgt is not None
+              and entry != inv and entry != tgt
+              and min(inv, tgt) < entry < max(inv, tgt)):
             # WITH WHAT (round-4 and round-5 reviews, three filings):
             # "conflict" alone is a flag the reader cannot act on. What it
             # DOES is stated once in the footer — the cards are
@@ -571,7 +576,8 @@ def _relation(card: dict, entry: float, held: list,
             # directly above: one glyph, one meaning, and the counterparty
             # named. That is what makes the legend unnecessary.
             found.add(f"⚠ vs {(c.get('direction') or '?').upper()}")
-        elif waiting and inv is not None and (entry - inv) * (inv - e) > 0:
+        elif (waiting and inv is not None and inv != e
+              and ((entry - inv) * (inv - e) >= 0 or entry == tgt)):
             # Beyond the stop, on the far side of it: this order can only
             # fill after that position is closed. Ten columns of the phone
             # budget to end a finding on its fourth round — and `SL` is
@@ -580,8 +586,20 @@ def _relation(card: dict, entry: float, held: list,
             # right now, so "after SL" would state the opposite of the
             # truth on its own row while EXPOSURE says `2 open` two lines
             # above (found by `/code-review`).
+            # AT the stop counts, and it is the purest case of all: an
+            # order whose entry IS the open position's stop fills exactly
+            # when that stop is hit. A strict `>` silently dropped it —
+            # "succession ETH SHORT→ETH LONG (SL 1,882.5 = entrée) sans
+            # marqueur relationnel", round 18, on the real book.
             found.add("↷ after SL")
-        if tgt is not None and abs(entry - tgt) / max(abs(tgt), 1e-9) < 0.001:
+        # SAME SIDE ONLY. "The same trade continued" is what an add-on
+        # means — Gemini's "le WAITING ETH LONG 1,955 correspond exactement
+        # au Target du LONG actif". An OPPOSITE order at that target is
+        # the reverse: the position closes there and this one starts, a
+        # succession. The check never looked at the direction, so it
+        # outranked the succession marker on exactly that case.
+        if (c.get("direction") == card.get("direction") and tgt is not None
+                and abs(entry - tgt) / max(abs(tgt), 1e-9) < 0.001):
             found.add("↳ add-on")
     # A conflict outranks a succession, and a succession an add-on: the
     # reader needs the one that changes what happens, not the first match.

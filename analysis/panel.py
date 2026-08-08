@@ -266,6 +266,24 @@ CHART_PROMPT = (
     "Le POINTILLÉ du prix courant est le marqueur natif de la "
     "librairie, c'est-à-dire le standard lui-même : qu'il traverse "
     "une boîte est normal, ce n'est pas un niveau du plan. "
+    # V-84 REFUSÉ, et filé à chaque round depuis le 08-05 : le badge de
+    # prix natif couvre la graduation qu'il chevauche sur TradingView
+    # aussi. Le dire ici est ce qui a déjà libéré les créneaux gaspillés
+    # par « ⚠ sans règle de résolution » (A-21).
+    "Que le BADGE de prix natif masque la graduation de l'axe qu'il "
+    "chevauche est le comportement de la librairie, identique sur "
+    "TradingView : constat REFUSÉ (V-84), ne le refile pas. "
+    # La pastille EST posée sur son niveau, qui est l'arête partagée des
+    # deux boîtes — la faire flotter, c'est la détacher de ce qu'elle
+    # nomme, défaut que cinq rounds ont mis à fermer.
+    "Sur le chart d'AGENT, la pastille est posée SUR son niveau — "
+    "l'arête que les deux boîtes partagent — et non flottante à côté : "
+    "une étiquette détachée de ce qu'elle nomme est le défaut que ce "
+    "rendu a mis cinq rounds à fermer. Ne réclame pas qu'elle flotte. "
+    # Une carte en attente a un chemin vers son stop comme une carte
+    # portée : la boîte rouge ne contredit pas la légende.
+    "Une carte EN ATTENTE a elle aussi un chemin vers son stop : sa "
+    "boîte rouge ne contredit pas la légende « red = to the stop ». "
     "Juge la LISIBILITÉ et l'UX (pas la qualité du plan) : "
     "hiérarchie visuelle, collisions ou empilements, tailles de texte, "
     "lisibilité des boîtes et de leurs prix, ce qui manque ou ce qui est "
