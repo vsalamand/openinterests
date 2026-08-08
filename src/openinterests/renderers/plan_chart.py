@@ -770,6 +770,32 @@ function planLayout(w, h) {{
                   cellX: x, cellW: cell,
                   w: ew, h: eh, pill: true, plan: true}});
   }});
+  // V-85 — A PRICE CARRIED BY TWO ROLES WEARS ONE COLOUR (Vincent's
+  // arbitration, 2026-08-08, on a genuine conflict between two closed
+  // rows). "Every box names its own risk edge" cannot yield: dropping a
+  // number left "stop du LONG sans prix affiché", filed twice, once
+  // GRAVE. "One price printed once" cannot yield either: the same level
+  // in two graphies at one height is read as two levels — the short's
+  // entry and the long's stop share the no-trade zone's lower edge by
+  // construction, so this is structural, not incidental.
+  //
+  // Both numbers stay. What goes is the CONTRADICTION between them: the
+  // shared price owns neither role's colour, exactly as a merged context
+  // label already does since the round-4 review. The eye then reads one
+  // level with two boxes touching it, which is the truth.
+  const byPrice = {{}};
+  for (const lb of labels) {{
+    if (lb.price === null || lb.price === undefined) continue;
+    const k = lb.price.toFixed(4);
+    (byPrice[k] = byPrice[k] || []).push(lb);
+  }}
+  for (const k of Object.keys(byPrice)) {{
+    if (byPrice[k].length < 2) continue;
+    for (const lb of byPrice[k]) {{
+      lb.color = '#d8d4cc';
+      lb.sharedPrice = true;
+    }}
+  }}
   return {{boxes, lines, labels, planX, planW, cell, w, h}};
 }}
 
