@@ -546,7 +546,8 @@ def _relation(card: dict, entry: float, held: list) -> str:
     return ""
 
 
-def _agent_book(cards_path, spots: dict, now_ts: int) -> str:
+def _agent_book(cards_path, spots: dict, now_ts: int, *,
+                include_events: bool = True) -> str:
     """The trading agent's whole book, one message, both assets.
 
     Rewritten 2026-08-07 on the three-vendor review of the message sent the
@@ -598,7 +599,10 @@ def _agent_book(cards_path, spots: dict, now_ts: int) -> str:
     # is carried decides, what closed is history, and the first reviewer
     # explicitly allowed either placement while the second asked for this
     # one (round-6).
-    today_block = (["<b>TODAY</b>"] + changed[:2] + [""]) if changed else []
+    # The 24h resolutions belong to the DAILY surface. On the weekly they
+    # would restate a week-old event next to a live book.
+    today_block = (["<b>TODAY</b>"] + changed[:2] + [""]) \
+        if (changed and include_events) else []
 
     live = [s for s in states.values() if s["status"] in ("open", "filled")]
     filled = [s for s in live if s["status"] == "filled"]
@@ -1010,6 +1014,60 @@ def _notify_card_events(events, cards_path, env, telegram_send,
         print(f"card notifications failed ({type(e).__name__}); continuing")
 
 
+def _agent_events(cards_path, date: str, spots: dict,
+                  seen: "set | None" = None) -> tuple:
+    """What HAPPENED to the book today — nothing else.
+
+    The resolutions already have their own channel (`_notify_card_events`
+    sends a post-mortem per card, which is the thing that teaches). What
+    had no channel was the OTHER event: a card emitted today that
+    contradicts one already carried. It used to be a `⚠` marker inside the
+    daily state message, re-announced every morning whether or not
+    anything had changed — a state fact wearing an event's clothes.
+
+    Returns ("", set()) on a quiet day, and a quiet day sends nothing at
+    all. `seen` carries the card ids already announced: a conflict is an
+    event about a CARD, so it is announced once and never again — the
+    06:30 pass, the 13:00 pass and any manual re-run share a UTC date, and
+    keying on the rendered text would also re-fire when the 13:00 run
+    prices BTC alone.
+    """
+    try:
+        from openinterests.cards import journal as cards_journal
+        states = cards_journal.cards_state(
+            cards_journal.load_events(cards_path))
+    except Exception:  # noqa: BLE001 — never blocks the run
+        return "", set()
+    seen = seen or set()
+    states = {k: s for k, s in states.items()
+              if (s.get("card") or {}).get("asset") in (spots or {})}
+    held = [s for s in states.values() if s["status"] == "filled"]
+    out, fresh = [], set()
+    for cid, s in states.items():
+        c = s.get("card") or {}
+        if cid in seen or s["status"] != "open" \
+                or not str(c.get("created_at", "")).startswith(date):
+            continue
+        entry = (c.get("entry_zone") or {}).get("min")
+        if entry is None:
+            continue
+        rel = _relation(c, entry, held)
+        if not rel.startswith("⚠"):
+            continue
+        arrow = "▲" if c.get("direction") == "long" else "▼"
+        fresh.add(cid)
+        out.append(f"{arrow} New {(c.get('direction') or '?').upper()} "
+                   f"{c.get('asset', '?')} {_fmt_px(entry, entry)} "
+                   f"{rel} already carried.")
+    if out:
+        # WHAT IT DOES, once and only when the marker is on screen: the
+        # question ("hedge or close?") was filed four rounds running, and
+        # the honest answer is that nothing is executed — two opposite
+        # cards resolve independently because there is no capital to net.
+        out.append("Both resolve on their own — nothing is netted.")
+    return "\n".join(out), fresh
+
+
 def _live_entries(cards_path, asset: str, timeframe: str) -> list:
     """Entry lines for every OPEN card of the cohort — the agent chart draws
     the book, and a waiting card belongs to it (reader 2026-08-06)."""
@@ -1187,7 +1245,11 @@ def _health_summary() -> "str | None":
 
 def _maybe_send_weekly(token, chat_id, telegram_send, now_ts, *,
                        metrics_path, outcomes_path,
-                       cards_path, shadow_path=None, env) -> None:
+                       cards_path, shadow_path=None, env,
+                       spots: "dict | None" = None,
+                       ctx: "dict | None" = None,
+                       cards_path_for_chart=None, send_photo=None,
+                       briefs_dir=None) -> None:
     """Friday only (or OI_FORCE_WEEKLY=1): send the deterministic weekly report
     as a second Telegram message. Marker file dedupes same-day re-runs.
     Never blocks the daily run."""
@@ -1206,11 +1268,54 @@ def _maybe_send_weekly(token, chat_id, telegram_send, now_ts, *,
             metrics_path=metrics_path,
             outcomes_path=outcomes_path, cards_path=cards_path,
             shadow_path=shadow_path, health_line=_health_summary(),
+            book=(_agent_book(cards_path, spots or {}, now_ts,
+                              include_events=False).splitlines()
+                  if spots else None),
             now_ts=now_ts)
         telegram_send(token, chat_id, text)
         marker.parent.mkdir(parents=True, exist_ok=True)
         marker.write_text(today, encoding="utf-8")
         print("weekly report sent")
+        # PERSISTED, like every other product: the dashboard now carries
+        # the trading agent's whole state half, and a reader-facing surface
+        # with no review instrument is the gap the guardrails forbid.
+        if briefs_dir is not None:
+            try:
+                Path(briefs_dir).mkdir(parents=True, exist_ok=True)
+                _persist_first(Path(briefs_dir) / f"{today}-dashboard.md",
+                               _as_read(text))
+            except OSError as e:
+                print(f"dashboard not saved ({type(e).__name__})")
+        # THE BOOK'S PICTURE rides the dashboard now, one per asset that
+        # has something to show. It used to go out daily on the agent bot,
+        # which is the notification channel: a chart of what is carried is
+        # state, and state has no deadline while no capital moves.
+        # THE CHART FOLLOWS ITS TEXT. Two halves of one artefact in two
+        # different chats is the split the product decision did not ask
+        # for: the dashboard goes out on the default bot, so its picture
+        # does too.
+        for asset, c in sorted((ctx or {}).items()):
+            # BOTH cohorts. The daily chart was scoped to the run's own
+            # timeframe because it shipped with that product; the dashboard
+            # shows what is CARRIED, and the reader carries both horizons of
+            # an asset in one place — its text book already says so.
+            live = [x for tf in ("swing", "intraday")
+                    for x in (_filled_cards(cards_path_for_chart, asset, tf)
+                              + _live_entries(cards_path_for_chart, asset, tf))]
+            if not live or c.get("read") is None:
+                continue
+            n_wait = sum(1 for x in live if x.get("waiting"))
+            bits = ([f"{len(live) - n_wait} in position"]
+                    if len(live) - n_wait else [])
+            if n_wait:
+                bits.append(f"{n_wait} waiting")
+            try:
+                _send_plan_chart(c["state"], c["read"], token, chat_id,
+                                 send_photo, c["out"], filled=live,
+                                 variant="agent",
+                                 caption=f"{asset} · " + ", ".join(bits))
+            except Exception as e:  # noqa: BLE001 — never blocks the report
+                print(f"weekly book chart failed ({type(e).__name__})")
     except Exception as e:  # noqa: BLE001 — the report must never block the brief
         print(f"weekly report failed ({type(e).__name__}); continuing")
 
@@ -1281,16 +1386,42 @@ def run(*, getter, poster, client, telegram_send, now_ts, env,
             except Exception:  # noqa: BLE001
                 pass
 
-    # The trading-agent product speaks once per run, covering both assets —
-    # the portfolio view its user needs, and one notification instead of two.
-    book = _agent_book(cards_path, agent_spots, now_ts) if agent_spots else ""
-    if book:
-        digest = "<b>Trading agent</b>\n\n" + book
+    # EVENTS ONLY (Vincent, 2026-08-07, arbitrating a split the reviewers had
+    # been fighting over for four rounds): the trading-agent bot fires when
+    # something HAPPENED — a card resolved, a conflict appeared. What is
+    # CARRIED has no deadline during calibration, because no capital moves,
+    # so it lives in the weekly dashboard, which already existed for it.
+    # Quiet day, no message: one reviewer scored the merged version as a
+    # notification and found it bloated, the other as a dashboard and found
+    # it under-instrumented — both right, about two different products.
+    spots = {a: c["spot"] for a, c in agent_spots.items()}
+    # ONCE PER CARD, ever. The 06:30 pass, the 13:00 pass and any manual
+    # re-run share a UTC date, so the same conflict went out three times —
+    # and a notification that repeats itself is the thing a reader learns
+    # to ignore. Keyed on the CARD, not on the rendered text: the 13:00 run
+    # prices BTC alone, so the text differs while the event is the same.
+    announced = Path(outcomes_path).parent / "agent_events_seen.txt"
+    try:
+        seen = set(announced.read_text(encoding="utf-8").split())
+    except OSError:
+        seen = set()
+    events, fresh = _agent_events(cards_path, date, spots, seen)
+    if events:
+        digest = "<b>Trading agent</b>\n\n" + events
         try:
             ag_token, ag_chat = _agent_creds(env, assets[0])
             telegram_send(ag_token, ag_chat, digest)
         except Exception as e:  # noqa: BLE001 — never blocks the run
             print(f"agent digest send failed ({type(e).__name__})")
+        try:
+            # AFTER the send, like the weekly's marker: written first, a
+            # failed delivery would suppress the event permanently and
+            # never persist the artefact for the panel either.
+            announced.parent.mkdir(parents=True, exist_ok=True)
+            announced.write_text("\n".join(sorted(seen | fresh)),
+                                 encoding="utf-8")
+        except OSError as e:
+            print(f"agent events marker not saved ({type(e).__name__})")
         try:
             # Persist what was SENT so the panel can review the agent product
             # too: a product without a measurement instrument drifts (the
@@ -1305,7 +1436,9 @@ def run(*, getter, poster, client, telegram_send, now_ts, env,
     _maybe_send_weekly(token, chat_id, telegram_send, now_ts,
                        metrics_path=metrics_path,
                        outcomes_path=outcomes_path, cards_path=cards_path,
-                       shadow_path=shadow_path, env=env)
+                       shadow_path=shadow_path, env=env, spots=spots,
+                       ctx=agent_spots, cards_path_for_chart=cards_path,
+                       send_photo=send_photo, briefs_dir=briefs_dir)
     return 0
 
 
@@ -1448,42 +1581,27 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
         after the brief is generated, so anything read earlier described
         yesterday's book.
         """
-        if not env.get("OI_TG_TOKEN_AGENT"):
-            return
         spot = (state.get("structure") or {}).get("spot_usd")
+        # THE CHART IS STATE, so it travels with the state: the book's
+        # picture answers "what am I carrying", which is the dashboard's
+        # question, not the notification's (Vincent 2026-08-07). What is
+        # collected here is what the weekly needs to DRAW it — the daily
+        # run is the only place the state and the read exist together.
         if agent_out is not None and spot:
-            agent_out[asset] = spot
+            agent_out[asset] = {"spot": spot, "state": state,
+                                "read": read_for_chart, "tf": card_tf,
+                                "out": out_path}
+        # The COLLECTION is unconditional: the dashboard goes out on the
+        # default bot, so gating it on the agent bot's token silently cost
+        # the weekly its EXPOSURE block, its book rows and its chart on any
+        # install without one.
+        if agent_out is not None or not env.get("OI_TG_TOKEN_AGENT"):
+            return
         note = _cards_note(cards_path, timeframe=card_tf, asset=asset,
                            spot=spot, include_live=True, now_ts=now_ts)
         if not note.strip():
             return
         try:
-            # A chart whenever the book has ANY live card, not only a fill
-            # (Vincent 2026-08-06): a waiting card is a decision pending, and
-            # seeing where it sits on the tape is the point of the chart.
-            held = _filled_cards(cards_path, asset, card_tf)
-            waiting = _live_entries(cards_path, asset, card_tf)
-            # The BOOK is what is held AND what is pending: sending only the
-            # fills drew an empty chart on a day the book was all waiting.
-            live = held + waiting
-            if live and read_for_chart is not None:
-                # Say what the image shows, in the book's own terms.
-                n_wait = len(waiting)
-                bits = []
-                if held:
-                    bits.append(f"{len(held)} in position")
-                if n_wait > 0:
-                    bits.append(f"{n_wait} waiting")
-                _send_plan_chart(state, read_for_chart, agent_token, agent_chat,
-                                 send_photo, out_path, filled=live,
-                                 variant="agent",
-                                 caption=f"{asset} · " + (", ".join(bits)
-                                                          or "open cards"))
-            # One notification for the whole book, not one per asset
-            # (reader 2026-08-06 on notification count): the caller sends
-            # the book once, after every asset has run.
-            if agent_out is not None:
-                return
             telegram_send(agent_token, agent_chat,
                           f"<b>Trading agent · {asset}</b>\n" + note.strip())
         except Exception as e:  # noqa: BLE001 — never blocks the brief
@@ -1578,9 +1696,12 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
                                  filled=_filled_cards(cards_path, asset, card_tf))
                 telegram_send(token, chat_id, brief_to_telegram(brief_md) + map_note)
                 sent_ok = True
-                _send_agent_note(cached_read)
             except Exception as e:  # noqa: BLE001
                 print(f"telegram send failed ({type(e).__name__}); brief saved")
+            # OUTSIDE the send try, like the fresh path: this call COLLECTS
+            # the asset's state for the book and its chart, and a Telegram
+            # hiccup must not delete another product's input.
+            _send_agent_note(cached_read)
             append_metrics({
                 "ts": ts, "date": date, "asset": asset,
                 "run_id": cached_read.meta.timestamp, "product": product,
@@ -1743,9 +1864,13 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
                          filled=_filled_cards(cards_path, asset, card_tf))
         telegram_send(token, chat_id, brief_to_telegram(brief_md) + map_note)
         sent_ok = True
-        _send_agent_note(read)
     except Exception as e:  # noqa: BLE001
         print(f"telegram send failed ({type(e).__name__}); brief saved, metrics logged")
+    # OUTSIDE that try: this call is what COLLECTS the asset's state for the
+    # book and its chart, and a Telegram hiccup on the brief would otherwise
+    # suppress the conflict event permanently — events fire on the card's
+    # creation date only — and, on a Friday, the whole book with it.
+    _send_agent_note(read)
 
     # 6. Metrics.
     append_metrics({

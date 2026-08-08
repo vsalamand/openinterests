@@ -51,6 +51,7 @@ SECTIONS = {
     "swing": ("## Open — brief", "B"),
     "checkin": ("## Open — check-in", "K"),
     "agent": ("## Open — trading agent", "A"),
+    "dashboard": ("## Open — dashboard", "D"),
     "chart": ("## Open — chart", "V"),
 }
 _BLOCK = re.compile(r"^\s*REGISTRE\s*:\s*$", re.IGNORECASE)
@@ -252,7 +253,7 @@ def ingest(paths, journal=JOURNAL, today: str = "") -> int:
         except OSError:
             continue
         product = "brief"
-        for key in ("checkin", "agent", "tactical"):
+        for key in ("checkin", "agent", "dashboard", "tactical"):
             if key in p.name:
                 product = key
                 break

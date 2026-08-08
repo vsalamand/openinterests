@@ -186,6 +186,27 @@ CHECKIN_PROMPT = (
     "200 mots max, en français."
 )
 
+#: The DASHBOARD's own lens (Vincent, 2026-08-07). The state half of the
+#: trading agent moved here when the daily message was split into events and
+#: state, so a reader-facing surface arrived with no instrument — exactly the
+#: gap the guardrails forbid.
+DASHBOARD_PROMPT = (
+    "Tu reçois ce tableau de bord système, une fois par semaine, le "
+    "vendredi. Ce n'est PAS une alerte et PAS une analyse de marché : "
+    "c'est l'état du système et du portefeuille au repos, consulté sans "
+    "urgence — aucun capital n'est engagé pendant la calibration. Il "
+    "répond à : les produits sont-ils bons, l'agent progresse-t-il vers "
+    "son verdict, l'ops tient-il, combien ça coûte, et qu'est-ce qui est "
+    "porté en ce moment. Test principal : en 30 secondes, sais-tu si la "
+    "semaine s'est bien passée et ce qui demande une décision ? Juge : "
+    "hiérarchie, chiffres manquants pour décider, chiffres en trop, et "
+    "toute incohérence entre deux lignes. L'exposition est en R et jamais "
+    "en euros : une carte = 1R de risque, défini par son stop ; ne demande "
+    "pas de montants. Problèmes concrets avec leur fix, du plus grave au "
+    "plus mineur, puis note /5. 200 mots max, en français."
+)
+
+
 #: Chart legibility review (reader ask 2026-08-05: "les charts ne sont pas
 #: assez lisibles" — the text panels never SAW the PNG). One vision call per
 #: product panel, on the day's plan-chart image.
@@ -485,6 +506,8 @@ def latest_brief(briefs_dir: Path, asset: str,
                  product: str = "swing") -> "Path | None":
     if product == "agent":  # one book per run, both assets in it
         pattern = "*-agent.md"
+    elif product == "dashboard":
+        pattern = "*-dashboard.md"
     elif product == "checkin":
         pattern = f"*-{asset}-checkin.md"
     elif product == "swing":
@@ -494,6 +517,7 @@ def latest_brief(briefs_dir: Path, asset: str,
     cands = sorted(p for p in briefs_dir.glob(pattern)
                    if "-panel-" not in p.name        # never panel the panel
                    and (product == "agent" or "-agent" not in p.name)
+                   and (product == "dashboard" or "-dashboard" not in p.name)
                    and (product == "checkin" or "-checkin" not in p.name))
     return cands[-1] if cands else None
 
@@ -648,10 +672,10 @@ def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers,
         for product in products:
             # Per-product suffix keeps the delta chains separate: a tactical
             # review must diff against the previous TACTICAL round.
-            if product == "agent":
-                suffix = "agent"
+            if product in ("agent", "dashboard"):
+                suffix = product
                 if asset != assets[0]:
-                    continue  # one book per run, reviewed once
+                    continue  # one per run, reviewed once
             elif product == "checkin":
                 suffix = f"{asset}-checkin"
             else:
@@ -676,7 +700,7 @@ def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers,
             print(f"# {asset} · {product} — {path.name}"
                   + (f" (delta vs {prior_panels[-1].name})" if prior_panels else "")
                   + "\n")
-            if product in ("agent", "checkin"):
+            if product in ("agent", "checkin", "dashboard"):
                 # EVERY vendor, same lens (Vincent 2026-08-06: "je veux un
                 # retour du panel sur les 3 IA"). My cost argument was
                 # wrong-headed: vendor divergence is exactly where the
@@ -687,8 +711,9 @@ def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers,
                     path.read_text(encoding="utf-8"), env,
                     reviewers_fn=reviewers_fn,
                     previous=previous,
-                    context=(AGENT_PROMPT if product == "agent"
-                             else CHECKIN_PROMPT),
+                    context={"agent": AGENT_PROMPT,
+                             "dashboard": DASHBOARD_PROMPT}.get(
+                                 product, CHECKIN_PROMPT),
                     diagnostic=bool(args.vendors), personas=False)
             else:
                 result = run_panel(
@@ -704,8 +729,14 @@ def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers,
             # agent's charts went unreviewed from the day they shipped
             # (found 2026-08-07 while making every product reviewed).
             if not args.vendors:
+                # THE BOOK'S CHART BELONGS TO THE DASHBOARD since the
+                # split (2026-08-07): it is state, it ships with the state,
+                # and it is drawn on the day the dashboard goes out. Left
+                # on the `agent` product it would have been reviewed six
+                # days a week against a glob that is now always empty.
                 pngs = (sorted(briefs_dir.glob(f"{date}-*.agent.png"))
-                        if product == "agent"
+                        if product == "dashboard"
+                        else [] if product == "agent"
                         else [p for p in [path.with_suffix(".png")]
                               if p.exists()])
                 for png in pngs:

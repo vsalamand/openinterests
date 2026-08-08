@@ -10,7 +10,8 @@ morning's version and reporting the same findings. Three rounds of that
 looks exactly like a product that does not improve.
 
 This regenerates today's artefacts from the CURRENT code into a scratch
-directory — check-in, agent book, and the charts of each — and runs the
+directory — the check-in, the agent's EVENTS, the dashboard (which carries
+the book since the 2026-08-07 split) and the charts of each — and runs the
 panel against that directory. Nothing touches the record: no Telegram, no
 cards, no delta chain in briefs/, and the findings are journalled under a
 `{date}-preview` round so a preview never inflates a real round's count.
@@ -89,13 +90,11 @@ def build(date: str, assets: list, now_ts: int) -> list:
         # dropped the dash clause the real chart carries. A preview that
         # differs from production is worse than no preview: the panel
         # spends its findings on an artefact nobody was ever sent.
-        # SWING ONLY, and stated rather than dressed up in a ternary that
-        # cannot fire: `latest_prior_read` globs `*-{asset}.read.json`,
-        # which excludes the `-tactical` intraday reads by construction.
-        # The intraday preview needs its own glob; until then this covers
-        # the swing artefacts and says so.
-        live = (db._filled_cards(cards_path, asset, "swing")
-                + db._live_entries(cards_path, asset, "swing"))
+        # BOTH cohorts, exactly as the runner draws the dashboard's book —
+        # an intraday-only book previewed as no chart at all.
+        live = [x for tf in ("swing", "intraday")
+                for x in (db._filled_cards(cards_path, asset, tf)
+                          + db._live_entries(cards_path, asset, tf))]
         for variant, out in (("brief", SCRATCH / f"{date}-{asset}.png"),
                              ("agent", SCRATCH / f"{date}-{asset}.agent.png")):
             # The runner sends the book chart only when the book HAS
@@ -118,12 +117,38 @@ def build(date: str, assets: list, now_ts: int) -> list:
             shutil.copyfile(src, dst)
             written.append(dst)
 
-    book = db._agent_book(cards_path, spots, now_ts) if spots else ""
-    if book:
+    # EVENTS, like the runner sends (2026-08-07). A quiet day produces no
+    # agent artefact at all, and the panel then has nothing to review —
+    # which is correct: there was no product that day.
+    # A PREVIEW NEVER CONSUMES AN EVENT: it passes no `seen` set and
+    # writes no marker, so the real run still announces the conflict.
+    events = db._agent_events(cards_path, date, spots)[0] if spots else ""
+    if events:
         p = SCRATCH / f"{date}-agent.md"
-        p.write_text(db._as_read("<b>Trading agent</b>\n\n" + book),
+        p.write_text(db._as_read("<b>Trading agent</b>\n\n" + events),
                      encoding="utf-8")
         written.append(p)
+    # THE DASHBOARD now carries the state half, so it is a reader-facing
+    # product and needs its instrument like every other one.
+    try:
+        if not spots:
+            raise RuntimeError("no asset priced today")
+        from openinterests import weekly_report
+        p = SCRATCH / f"{date}-dashboard.md"
+        p.write_text(db._as_read(weekly_report.build_report(
+            metrics_path=REPO / "data" / "metrics.jsonl",
+            outcomes_path=REPO / "data" / "levels_outcomes.jsonl",
+            cards_path=cards_path,
+            shadow_path=REPO / "data" / "shadow_cards.jsonl",
+            book=db._agent_book(cards_path, spots, now_ts,
+                                include_events=False).splitlines(),
+            # The real OPS line, or the reviewers spend a finding on a
+            # divergence of the PREVIEW rather than of the product.
+            health_line=db._health_summary(),
+            now_ts=now_ts)), encoding="utf-8")
+        written.append(p)
+    except Exception as e:  # noqa: BLE001 — a preview never blocks
+        print(f"(dashboard preview unavailable — {type(e).__name__})")
     return written
 
 
@@ -131,7 +156,7 @@ def main(argv=None) -> int:
     import argparse
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--assets", default="BTC,ETH")
-    ap.add_argument("--products", default="checkin,agent")
+    ap.add_argument("--products", default="checkin,agent,dashboard")
     ap.add_argument("--date", default=None)
     ap.add_argument("--build-only", action="store_true")
     args = ap.parse_args(argv)

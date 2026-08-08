@@ -142,7 +142,7 @@ def _cohort_stats(states: list) -> dict:
     }
 
 
-def _agent_lines(cards_path, shadow_path) -> list:
+def _agent_lines(cards_path, shadow_path, book: "list | None" = None) -> list:
     from openinterests.cards import journal as journal_mod
     out = []
     states = list(journal_mod.cards_state(
@@ -172,6 +172,13 @@ def _agent_lines(cards_path, shadow_path) -> list:
         st = _cohort_stats(shadow)
         out.append(f"Control (shadow): {len(shadow)} card(s) · "
                    f"{st['fills']} filled · read at round boundary")
+    # WHAT IS CARRIED, rendered by the ONE book renderer the daily run
+    # already owns and passed in here (Vincent, 2026-08-07: the state half
+    # of the trading agent moved to the dashboard). A second implementation
+    # of the same block is the twin-drift defect this project keeps paying
+    # for, so there is not one.
+    if book:
+        out += [""] + list(book)
     if not out:
         out.append("Cards: none yet")
     return out
@@ -180,6 +187,7 @@ def _agent_lines(cards_path, shadow_path) -> list:
 def build_report(*, metrics_path, outcomes_path,
                  cards_path=None, shadow_path=None,
                  health_line: "str | None" = None,
+                 book: "list | None" = None,
                  now_ts: int, window_days: int = 7) -> str:
     since, until = now_ts - window_days * _DAY, now_ts
     rows = [m for m in _load_jsonl(metrics_path)
@@ -193,7 +201,7 @@ def build_report(*, metrics_path, outcomes_path,
     lines.append("")
 
     lines.append("AGENT")
-    lines += _agent_lines(cards_path, shadow_path)
+    lines += _agent_lines(cards_path, shadow_path, book)
     lines.append("")
 
     lines.append("OPS")

@@ -855,7 +855,12 @@ def test_plan_chart_lands_before_the_narrative(tmp_path):
 def test_cards_move_to_the_agent_bot_when_one_is_configured(tmp_path):
     """Two layers, two products (Vincent 2026-08-06). With an agent bot
     configured, the brief message carries the brief and its OWN scorecard
-    only; every card artefact ships to the agent bot instead."""
+    only; every card artefact ships to the agent bot instead.
+
+    And since 2026-08-07 the agent bot carries EVENTS: a card that merely
+    EXISTS is not an event, so a quiet book sends nothing. What is carried
+    lives in the weekly dashboard, which has no deadline either.
+    """
     db = _load_daily_brief()
     verdict = JudgeVerdict(accuracy=5, recipe=5, voice=4, notes="ok")
     client = _FakeClient([ReadModel(**GOLDEN), verdict])
@@ -866,15 +871,27 @@ def test_cards_move_to_the_agent_bot_when_one_is_configured(tmp_path):
     from openinterests.cards import journal as _j
     from openinterests.cards.schema import (
         SetupCard, CardSource, EntryZone, new_card_id)
+    src = CardSource(brief_id="b", brief_hash="x" * 64,
+                     lexicon_version="0.6", model_id="m")
     card = SetupCard(
-        card_id=new_card_id(), created_at="2026-07-16T12:28:00Z",
-        source=CardSource(brief_id="b", brief_hash="x" * 64,
-                          lexicon_version="0.6", model_id="m"),
+        card_id=new_card_id(), created_at="2026-07-22T00:30:00Z", source=src,
         asset="BTC", timeframe="intraday", direction="long",
         entry_zone=EntryZone(min=64000.0, max=64000.0), invalidation=63400.0,
-        targets=[65900.0], horizon_expiry="2026-07-17T00:28:00Z",
+        targets=[65900.0], horizon_expiry="2026-07-22T12:30:00Z",
         confidence="mod")
-    _j.emit_event(card, "2026-07-16T12:28Z", kwargs["cards_path"])
+    _j.emit_event(card, "2026-07-22T00:30Z", kwargs["cards_path"])
+    # a SECOND card, emitted TODAY, that fills inside the first's
+    # entry→stop span in the opposite direction: an event, not a state
+    conflict = SetupCard(
+        card_id=new_card_id(), created_at="2026-07-22T00:30:00Z", source=src,
+        asset="BTC", timeframe="intraday", direction="short",
+        entry_zone=EntryZone(min=63700.0, max=63700.0), invalidation=64100.0,
+        targets=[62000.0], horizon_expiry="2026-07-22T12:30:00Z",
+        confidence="mod")
+    _j.emit_event(conflict, "2026-07-22T00:30Z", kwargs["cards_path"])
+    _j.append_event({"event": "filled", "card_id": card.card_id,
+                     "ts": "2026-07-22T01:00:00Z", "entry_ref": 64000.0},
+                    kwargs["cards_path"])
     assert db.run(**kwargs) == 0
 
     by_token = {}
@@ -883,6 +900,7 @@ def test_cards_move_to_the_agent_bot_when_one_is_configured(tmp_path):
     assert "agent-token" in by_token, [t for t, _, _ in sends]
     agent_text = "\n".join(by_token["agent-token"])
     assert "Trading agent" in agent_text
+    assert "⚠" in agent_text and "nothing is netted" in agent_text
     # one notification for the whole book, not one per asset
     assert len(by_token["agent-token"]) == 1
     brief_text = "\n".join(v for k, v in
@@ -893,6 +911,127 @@ def test_cards_move_to_the_agent_bot_when_one_is_configured(tmp_path):
     assert "Track record" not in brief_text
     # ...and the agent bot got them, on the user's own chat id
     assert any(chat == "42" for token, chat, _ in sends if token == "agent-token")
+
+
+def test_the_book_and_its_chart_ride_the_weekly_dashboard(tmp_path):
+    """Vincent, 2026-08-07: what is CARRIED has no deadline during
+    calibration, because no capital moves — so it lives in the dashboard,
+    which already existed for it. The daily agent bot keeps the events."""
+    db = _load_daily_brief()
+    verdict = JudgeVerdict(accuracy=5, recipe=5, voice=4, notes="ok")
+    client = _FakeClient([ReadModel(**GOLDEN), verdict])
+    sends, photos = [], []
+    kwargs = _run_kwargs(tmp_path, client, sends)
+    kwargs["env"] = dict(kwargs["env"], OI_TG_TOKEN_AGENT="agent-token",
+                         OI_FORCE_WEEKLY="1")
+    kwargs["send_photo"] = lambda t, c, p, caption=None: photos.append(
+        (t, str(p), caption)) or {"ok": True}
+    from openinterests.cards import journal as _j
+    from openinterests.cards.schema import (
+        SetupCard, CardSource, EntryZone, new_card_id)
+    card = SetupCard(
+        card_id=new_card_id(), created_at="2026-07-22T00:30:00Z",
+        source=CardSource(brief_id="b", brief_hash="x" * 64,
+                          lexicon_version="0.6", model_id="m"),
+        asset="BTC", timeframe="intraday", direction="long",
+        entry_zone=EntryZone(min=64000.0, max=64000.0), invalidation=63400.0,
+        targets=[65900.0], horizon_expiry="2026-07-22T12:30:00Z",
+        confidence="mod")
+    _j.emit_event(card, "2026-07-22T00:30Z", kwargs["cards_path"])
+    _j.append_event({"event": "filled", "card_id": card.card_id,
+                     "ts": "2026-07-22T01:00:00Z", "entry_ref": 64000.0},
+                    kwargs["cards_path"])
+    # Neutralise the browser: what is under test is the WIRING, not whether
+    # this host can screenshot.
+    from openinterests.renderers import plan_chart as pc
+    orig_html, orig_shot = pc.plan_chart_html, pc.screenshot_html
+    pc.plan_chart_html = lambda *a, **k: "<html></html>"
+    pc.screenshot_html = lambda html, png, **k: (Path(png).write_bytes(b"x"), True)[1]
+    try:
+        assert db.run(**kwargs) == 0
+    finally:
+        pc.plan_chart_html, pc.screenshot_html = orig_html, orig_shot
+    weekly = [t for _, _, t in sends if "System weekly" in t]
+    assert len(weekly) == 1, [t[:40] for _, _, t in sends]
+    # the book is IN the dashboard: exposure in R, then what is carried —
+    # rendered by the ONE book renderer, not by a second implementation
+    assert "1 open · risk 1R" in weekly[0], weekly[0]
+    assert "▲ BTC LONG 64,000" in weekly[0], weekly[0]
+    assert "IN POSITION" in weekly[0], weekly[0]
+    # the 24h resolutions stay on the DAILY surface: a week-old event next
+    # to a live book restates history as news
+    assert "TODAY" not in weekly[0], weekly[0]
+    # ...and its chart follows its TEXT, on the dashboard's own chat: two
+    # halves of one artefact in two chats is a split nobody asked for
+    assert any(t == "123:SECRET-token" and c and c.startswith("BTC ·")
+               and ".agent.png" in p for t, p, c in photos), photos
+    # the dashboard is persisted like every other product, so the panel can
+    # review it in production and not only in preview
+    assert (tmp_path / "briefs" / "2026-07-22-dashboard.md").exists()
+
+
+def test_a_conflict_is_announced_once_and_never_again(tmp_path):
+    """The 06:30 pass, the 13:00 pass and any manual re-run share a UTC
+    date, so the same conflict went out three times — and a notification
+    that repeats itself is the thing a reader learns to ignore. Keyed on
+    the CARD, not on the rendered text: the 13:00 run prices BTC alone, so
+    the text differs while the event is the same."""
+    db = _load_daily_brief()
+    from openinterests.cards import journal as _j
+    from openinterests.cards.schema import (
+        SetupCard, CardSource, EntryZone, new_card_id)
+    p = tmp_path / "cards.jsonl"
+    src = CardSource(brief_id="b", brief_hash="x" * 64,
+                     lexicon_version="0.6", model_id="m")
+    held = SetupCard(
+        card_id=new_card_id(), created_at="2026-07-22T00:30:00Z", source=src,
+        asset="BTC", timeframe="intraday", direction="long",
+        entry_zone=EntryZone(min=64000.0, max=64000.0), invalidation=63400.0,
+        targets=[65900.0], horizon_expiry="2026-07-22T12:30:00Z",
+        confidence="mod")
+    _j.emit_event(held, "2026-07-22T00:30Z", p)
+    _j.append_event({"event": "filled", "card_id": held.card_id,
+                     "ts": "2026-07-22T01:00:00Z", "entry_ref": 64000.0}, p)
+    new = SetupCard(
+        card_id=new_card_id(), created_at="2026-07-22T00:30:00Z", source=src,
+        asset="BTC", timeframe="intraday", direction="short",
+        entry_zone=EntryZone(min=63700.0, max=63700.0), invalidation=64100.0,
+        targets=[62000.0], horizon_expiry="2026-07-22T12:30:00Z",
+        confidence="mod")
+    _j.emit_event(new, "2026-07-22T00:30Z", p)
+
+    text, fresh = db._agent_events(p, "2026-07-22", {"BTC": 64000.0}, set())
+    assert "⚠" in text and fresh == {new.card_id}
+    # the same day, the next run: the card was announced, so nothing fires
+    again, more = db._agent_events(p, "2026-07-22", {"BTC": 64000.0}, fresh)
+    assert again == "" and more == set()
+    # ...and the ID survives a process boundary, unlike a salted hash()
+    assert all(isinstance(c, str) for c in fresh)
+
+
+def test_a_quiet_book_sends_no_agent_message(tmp_path):
+    """Vincent, 2026-08-07: the agent bot fires when something HAPPENED.
+    A card that merely exists is a state fact — it belongs to the weekly
+    dashboard, which is where it now lives. A quiet day is silent."""
+    db = _load_daily_brief()
+    verdict = JudgeVerdict(accuracy=5, recipe=5, voice=4, notes="ok")
+    client = _FakeClient([ReadModel(**GOLDEN), verdict])
+    sends = []
+    kwargs = _run_kwargs(tmp_path, client, sends)
+    kwargs["env"] = dict(kwargs["env"], OI_TG_TOKEN_AGENT="agent-token")
+    from openinterests.cards import journal as _j
+    from openinterests.cards.schema import (
+        SetupCard, CardSource, EntryZone, new_card_id)
+    _j.emit_event(SetupCard(
+        card_id=new_card_id(), created_at="2026-07-16T12:28:00Z",
+        source=CardSource(brief_id="b", brief_hash="x" * 64,
+                          lexicon_version="0.6", model_id="m"),
+        asset="BTC", timeframe="intraday", direction="long",
+        entry_zone=EntryZone(min=64000.0, max=64000.0), invalidation=63400.0,
+        targets=[65900.0], horizon_expiry="2026-07-17T00:28:00Z",
+        confidence="mod"), "2026-07-16T12:28Z", kwargs["cards_path"])
+    assert db.run(**kwargs) == 0
+    assert not [t for t, _, _ in sends if t == "agent-token"], sends
 
 
 def test_without_an_agent_bot_the_brief_is_unchanged(tmp_path):
