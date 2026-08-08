@@ -214,9 +214,12 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
         # what its distance is measured from; that was the whole of K-20.
         by = (f"{_pct_mag_html(abs(spot - level) / level * 100)}% "
               if have_spot and spot and level else "")
-        action = (f"Watch tonight's 00:00 UTC close — spot is already "
-                  f"{by}{side} {px(level)}.")
-        after = ""
+        # THE BOLD IS THE POSTURE, in every branch. C-06 came back at
+        # round 16 because two of the three put the trigger sentence in
+        # bold and the posture in plain, inverting the rule on the very
+        # branches that fire when something is happening.
+        action = "Watch tonight's 00:00 UTC close."
+        after = f"Spot is already {by}{side} {px(level)}."
     elif gap is not None and reach and gap <= reach / 2:
         # THE EVENING LEADS, and it is NOT nothing. Four rounds pushed this
         # sentence between "nothing to do" (true of the hands, false of the
@@ -230,9 +233,8 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
         # above the LEVEL, not above the price — filed on both assets. And
         # it never rounds to zero: this branch fires BECAUSE the level is
         # close, so `0.0%` is the one number it cannot afford to lose.
-        action = (f"One thing today: tonight's 00:00 UTC close — "
-                  f"{near_side} {near} the plan turns {way}.")
-        after = "Flat until then."
+        action = "Flat until tonight's 00:00 UTC close."
+        after = f"{near_side.capitalize()} {near} the plan turns {way}."
     else:
         # AND THE QUIET BRANCH TOO. "Nothing to do today" is what three
         # voices called a regression on ETH: every daily close decides, and
@@ -282,7 +284,15 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
     tail = f"{from_}Next full brief: {nxt} {when}."
     if from_:
         src_name = from_.split("Plan from ")[1].split(" ·")[0]
-        tail = (f"If it triggers, the plan is in {src_name} · "
+        # K-25, ON ITS FOURTH ROUND. "If it triggers" left the reader to
+        # work out both halves — WHICH level, and what "triggers" means —
+        # from the line above. It costs a handful of characters to say
+        # them: the nearest level and the close that decides it. The
+        # fallback keeps the old wording for a check-in with no spot,
+        # where there is no nearest level to name.
+        cond = (f"If tonight's close is {near_side} {px(lvl)}"
+                if gap is not None else "If it triggers")
+        tail = (f"{cond}, the plan is in {src_name} · "
                 f"Next full brief: {nxt} {when}.")
     # Two weights, one job each: the title names the product, the ACTION is
     # the only bold sentence. Everything that justified it moved back to

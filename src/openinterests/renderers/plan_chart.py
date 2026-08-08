@@ -563,7 +563,12 @@ function planLayout(w, h) {{
     // A wider gutter: the long's risk box and the short's sat almost
     // flush and read as a single block, so two opposite trades looked
     // like one (round-6 review).
-    const bw = Math.max(30, cell - (n > 1 ? 20 : 0));
+    // WIDER AGAIN (V-89, round 16, both voices on both books): when two
+    // cards sit close in PRICE their boxes share rows, and twenty pixels
+    // between them read as one object with a seam. The separation cannot
+    // be vertical — a box spans the prices it spans — so it is the only
+    // axis left, and it is worth more than the width it costs.
+    const bw = Math.max(30, cell - (n > 1 ? 30 : 0));
     const yE = s.priceToCoordinate(p.entry);
     const yT = s.priceToCoordinate(p.target);
     const yS = s.priceToCoordinate(p.stop);

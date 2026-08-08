@@ -221,10 +221,13 @@ def test_checkin_says_tonight_decides_when_a_trigger_is_within_a_day(tmp_path):
     kwargs["outcomes_path"] = tmp_path / "o.jsonl"
     assert db.run(**kwargs) == 0
     txt = sends[0][2]
+    # THE BOLD IS THE POSTURE, in every branch. C-06 came back at round
+    # 16 because this branch and the breach one put the trigger sentence
+    # in bold and the posture in plain — inverting the rule exactly where
+    # something is happening.
     assert txt.split("\n")[2] == (
-        "<b>One thing today: tonight's 00:00 UTC close — "
-        "below 63,700 (0.7% below spot) the plan turns bearish.</b> "
-        "Flat until then.")
+        "<b>Flat until tonight's 00:00 UTC close.</b> "
+        "Below 63,700 (0.7% below spot) the plan turns bearish.")
     # The percentage names WHAT it is measured from. "0.7% below" alone
     # reads as 0.7% below 63,700 — the level, not the price (round 10,
     # both reviewers, both assets).
@@ -266,8 +269,8 @@ def test_checkin_intraday_breach_switches_to_watching_wording(tmp_path):
     # posture AND why, because the day something is happening is the worst
     # day to make the reader assemble it from four blocks.
     assert txt.split("\n")[2] == (
-        "<b>Watch tonight's 00:00 UTC close — spot is already "
-        "0.6% above 65,450.</b>")
+        "<b>Watch tonight's 00:00 UTC close.</b> "
+        "Spot is already 0.6% above 65,450.")
     assert "Still valid" not in txt
     assert "Status:" not in txt and "Triggers" not in txt
 
@@ -1546,8 +1549,12 @@ def test_the_checkin_is_an_alert_not_a_small_brief(tmp_path):
         "<b>Swing Check · BTC · Jul 22 06:30 UTC</b>",
         "<b>Flat between 63,700 and 65,450.</b> Nearest 63,700 (1.2% below "
         "spot) — tonight's 00:00 UTC close decides.",
-        "If it triggers, the plan is in the Jul 20 brief · "
-        "Next full brief: Thursday Jul 23.",
+        # K-25 ON ITS FOURTH ROUND: "If it triggers" named neither the
+        # level nor what triggering means. Both cost a handful of
+        # characters, and the reader stops having to reconstruct them
+        # from the line above.
+        "If tonight's close is below 63,700, the plan is in the Jul 20 "
+        "brief · Next full brief: Thursday Jul 23.",
     ], body
     # everything the ruling removed, named so a regression is loud
     for gone in ("Status:", "Triggers", "Daily close", "Spot ",
