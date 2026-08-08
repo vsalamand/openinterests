@@ -81,16 +81,27 @@ arrive here automatically, from the reviewers' own REGISTRE blocks.)*
 
 | ID | Finding | Raised | Test that closes it |
 |---|---|---|---|
+| K-25 | « If it triggers » : antécédent implicite — nommer le niveau (1,882.5) lèverait l'ambiguïté | 08-08 (r14) | (à définir) |
 
 ## Open — dashboard
 
 | ID | Finding | Raised | Test that closes it |
 |---|---|---|---|
+| D-07 | Espérance négative persistante sur la cohorte Swing (−0.53R de moyenne sur 17 résolutions) affichée sans commentaire — le reviewer la lit comme un défaut de produit | 08-08 (r14) | (à définir) |
 
 ## Open — chart
 
 | ID | Finding | Raised | Test that closes it |
 |---|---|---|---|
+| V-83 | **Les étiquettes du plan collisionnent avec le marqueur de prix natif** de la librairie (tag d'axe + ligne pointillée) : `LONG 64,900` contre le tag `64947`, `stop 1,917.5` contre le badge `1,915.5` (deux fois), la pastille `IN` contre le marqueur, et la ligne de prix courant traversant le badge de position. **5 occurrences en un round, la forme la plus répétée** | 08-08 (r14) | (à définir) |
+| V-84 | Le marqueur de prix natif masque une graduation de l'axe (1,920.0) | 08-08 (r14) | (à définir) |
+| V-85 | Deux étiquettes au MÊME prix côte à côte en styles différents (stop long 1,882.5 + entrée short 1,882.5) : lu comme deux niveaux distincts. La fusion existe pour les étiquettes de plan, mais une pastille de position occupe un slot `fixed` et n'y participe pas | 08-08 (r14) | (à définir) |
+| V-86 | Texte des ratios R trop petit / trop fin sur mobile sombre (`0.3R`, `1.5R`, `+15.8R`) — 3 occurrences | 08-08 (r14) | (à définir) |
+| V-87 | VAH non étiqueté sur le chart de brief alors que le standard est POC+VAH+VAL — filé par deux voix indépendamment | 08-08 (r14) | (à définir) |
+| V-88 | Cible hors cadre : la boîte `+15.8R` est tronquée et la géométrie ne reflète plus le R affiché | 08-08 (r14) | (à définir) |
+| V-89 | Boîtes de risque des ordres WAITING trop serrées / superposées quand deux cartes sont proches (62,229 vs 62,500) | 08-08 (r14) | (à définir) |
+| V-90 | Contraste : le fill de la boîte rouge est quasi invisible en thème sombre, seules les bordures portent l'information ; la boîte rouge du LONG lutte contre le fond bleuté de la value area | 08-08 (r14) | (à définir) |
+| V-91 | Étiquette de prix chevauchant les pointillés des boîtes de risque, et padding interne inégal (entrée LONG, annotation `1.5R · below 2R` contre le bord bas) | 08-08 (r14) | (à définir) |
 
 ## Deferred — plan geometry, until the round-1 verdict
 
@@ -218,6 +229,8 @@ round 2 in `docs/BACKLOG.md`.
 | D-02 | Swing cohort shows a bare fill count while Day Trade shows `2/40` — the reader cannot see how far the verdict is (claude + gemini, round 14) | 08-08 (r14) | The absence was correct — swing's VALIDATION is deferred until the end of calibration, so no N is registered — but an absence that does not explain itself reads as a missing number. `· no verdict N yet (swing protocol deferred)`, asserted by `test_dashboard_agent_section_swing_and_shadow` |
 | D-03 | Shadow control shows a card count and no W/L, no average R (claude + gemini, round 14) | 08-08 (r14) | **REFUSED as a number, FIXED as a silence that speaks.** The shadow rules are pre-registered (`docs/SHADOW-CARDS.md`): the control cohort is read at ROUND BOUNDARIES, beside the product cohort's verdict — it is the comparison arm of H-C, and a running score watched weekly is a score you start steering toward. The line now says `score sealed until the round verdict (pre-registered)` instead of leaving a gap. `test_dashboard_agent_section_swing_and_shadow` also asserts no W/L and no R appear on it |
 | D-04 | OPS says "1 warning(s)" and never which — a warning nobody can act on (round 14) | 08-08 (r14) | `health_check.summary()` names them: `— WARN: <label>; <label>`, one line, because the runner takes the LAST line as the OPS line. `test_the_ops_line_names_what_is_wrong` + `test_a_green_run_stays_one_short_line` |
+| D-06 | Judge scores printed as `4.2/3.4/3.6` with no axis names — three numbers in a row and nothing saying which is which, when the weakest of the three is what the next fix should aim at (round 14) | 08-08 (r14) | `judge acc/recipe/voice 4.2/3.4/3.6` — `test_dashboard_products_costs_and_calls` |
+| D-08 | "9/11 runs Swing published nothing" — the loudest number on the dashboard, with no reason (round 14) | 08-08 (r14) | The two causes need different actions: a gate failure is the read's problem, a starved run is the data's. `3 run(s) published nothing (2 gate, 1 data)` — `test_a_run_that_published_nothing_says_why` |
 | D-05 | COÛTS excluded the panels ("non instrumentés") — the unmeasured half of a 50$/month cap, filed every round | 08-08 (r14) | Metered: every vendor call (text and vision) appends to `panel.USAGE`, the round writes one `product: "panel"` row into the metrics journal, and the budget line reads it. In TOKENS, not dollars — this repo has a rate card for the two Claude models the pipeline generates with and for none of the review vendors, and a made-up figure on the cap line is worse than an honest volume. `test_the_panel_meters_its_own_tokens_and_journals_them`, `test_the_panels_are_measured_and_never_priced`, `test_a_week_without_a_panel_says_so` |
 | V-82 | **Grok judged the BRIEF charts against the AGENT standard** — "pastille d'état absente", "header no-trade + plan visibles (non standard agent)" — and scored them 2/5. Both of its low scores were entirely that | 08-08 (r13, first round it ever saw a chart) | `CHART_PROMPT` described both products and left the reviewer to infer which image it held; two of three inferred right. The image now says what it is. `test_the_agent_charts_reach_the_vision_review` asserts the `kind` reaches the vision call |
 | A-44 | The event dedupe used built-in `hash()` — salted per process, so the marker could never match on a later run and A-41 was not fixed at all. It also keyed on the rendered TEXT, which differs when the 13:00 pass prices BTC alone | 08-07 (found by `/code-review`) | Keyed on the CARD id, once and never again, and written AFTER the send — written first, a failed delivery would suppress the event permanently and never persist the artefact either. `test_a_conflict_is_announced_once_and_never_again` |

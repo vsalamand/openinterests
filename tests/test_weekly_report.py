@@ -47,14 +47,31 @@ def test_dashboard_products_costs_and_calls(tmp_path):
     text = build_report(now_ts=NOW, **_paths(tmp_path, metrics, outcomes))
     assert "📊 System weekly ·" in text
     assert "PRODUITS" in text and "AGENT" in text and "OPS" in text
-    assert "Swing: 2 brief(s) · judge 5.0/3.5/3.5" in text
-    assert "Day Trade: 1 brief(s) · judge 4.0/4.0/4.0" in text
+    assert "Swing: 2 brief(s) · judge acc/recipe/voice 5.0/3.5/3.5" in text
+    assert "Day Trade: 1 brief(s) · judge acc/recipe/voice 4.0/4.0/4.0" in text
     assert "Check-ins: 1 ($0)" in text
     assert "Calls: 3 scored — 1 range held, 2 break(s): 1 worked, 1 faded" in text
     # Costs: 0.45 + 0.42 swing, 0.61 intraday; the July 10 row is excluded.
     assert "Swing $0.87" in text and "Day Trade $0.61" in text
     assert "total $1.48/sem" in text and "sous le cap" in text
     assert "Reader rating" not in text  # manual ratings retired 2026-08-03
+
+
+def test_a_run_that_published_nothing_says_why(tmp_path):
+    """"9 run(s) published nothing" out of eleven is the loudest number on
+    the dashboard and it said nothing about what went wrong (round 14). The
+    two causes need different actions: a gate failure is the read's problem,
+    a starved run is the data's."""
+    metrics = [
+        {"ts": "2026-07-28T06:30Z", "product": "swing", "passed": False,
+         "attempts": 2},
+        {"ts": "2026-07-29T06:30Z", "product": "swing", "passed": False,
+         "attempts": 1},
+        {"ts": "2026-07-29T06:31Z", "product": "swing", "aborted": True,
+         "attempts": 0},
+    ]
+    text = build_report(now_ts=NOW, **_paths(tmp_path, metrics))
+    assert "3 run(s) published nothing (2 gate, 1 data)" in text
 
 
 def test_the_panels_are_measured_and_never_priced(tmp_path):
