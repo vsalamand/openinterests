@@ -219,7 +219,10 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
         # bold and the posture in plain, inverting the rule on the very
         # branches that fire when something is happening.
         action = "Watch tonight's 00:00 UTC close."
-        after = f"Spot is already {by}{side} {px(level)}."
+        # NO ADVERB. "already 0.07% above" reads as an escape under way
+        # when the number says the opposite — the level is a hair away
+        # (round 17). The distance speaks; the narration inverted it.
+        after = f"Spot is {by}{side} {px(level)}."
     elif gap is not None and reach and gap <= reach / 2:
         # THE EVENING LEADS, and it is NOT nothing. Four rounds pushed this
         # sentence between "nothing to do" (true of the hands, false of the
@@ -284,15 +287,19 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
     tail = f"{from_}Next full brief: {nxt} {when}."
     if from_:
         src_name = from_.split("Plan from ")[1].split(" ·")[0]
-        # K-25, ON ITS FOURTH ROUND. "If it triggers" left the reader to
-        # work out both halves — WHICH level, and what "triggers" means —
-        # from the line above. It costs a handful of characters to say
-        # them: the nearest level and the close that decides it. The
-        # fallback keeps the old wording for a check-in with no spot,
-        # where there is no nearest level to name.
-        cond = (f"If tonight's close is {near_side} {px(lvl)}"
-                if gap is not None else "If it triggers")
-        tail = (f"{cond}, the plan is in {src_name} · "
+        # K-25 IS CLOSED IN THE BODY, NOT HERE. Naming the level and the
+        # close in the tail as well printed the same two facts twice —
+        # "deux phrases pour une seule information" (round 17), which is
+        # the fix overshooting into the defect next door. Every branch's
+        # body now carries the level, the direction and the close; the
+        # tail is a POINTER and nothing else.
+        # …EXCEPT with no spot, where the body has no qualifier at all:
+        # the removed clause was the only thing naming a condition on
+        # that path, and dropping it left a message with neither a level
+        # nor a close (found by `/code-review`).
+        lead = ("The plan is in" if gap is not None
+                else "If it triggers, the plan is in")
+        tail = (f"{lead} {src_name} · "
                 f"Next full brief: {nxt} {when}.")
     # Two weights, one job each: the title names the product, the ACTION is
     # the only bold sentence. Everything that justified it moved back to

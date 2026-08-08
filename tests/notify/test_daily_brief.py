@@ -270,7 +270,9 @@ def test_checkin_intraday_breach_switches_to_watching_wording(tmp_path):
     # day to make the reader assemble it from four blocks.
     assert txt.split("\n")[2] == (
         "<b>Watch tonight's 00:00 UTC close.</b> "
-        "Spot is already 0.6% above 65,450.")
+        # NO ADVERB: "already 0.6% above" reads as an escape under way
+        # when the number says the level is a hair off (round 17).
+        "Spot is 0.6% above 65,450.")
     assert "Still valid" not in txt
     assert "Status:" not in txt and "Triggers" not in txt
 
@@ -1556,12 +1558,13 @@ def test_the_checkin_is_an_alert_not_a_small_brief(tmp_path):
         "<b>Swing Check · BTC · Jul 22 06:30 UTC</b>",
         "<b>Flat between 63,700 and 65,450.</b> Nearest 63,700 (1.2% below "
         "spot) — tonight's 00:00 UTC close decides.",
-        # K-25 ON ITS FOURTH ROUND: "If it triggers" named neither the
-        # level nor what triggering means. Both cost a handful of
-        # characters, and the reader stops having to reconstruct them
-        # from the line above.
-        "If tonight's close is below 63,700, the plan is in the Jul 20 "
-        "brief · Next full brief: Thursday Jul 23.",
+        # K-25 IS CLOSED IN THE BODY: the line above names the level, the
+        # direction and the close. Repeating them here printed the same
+        # two facts twice — "deux phrases pour une seule information"
+        # (round 17), the fix overshooting into the defect next door. The
+        # tail is a pointer and nothing else.
+        "The plan is in the Jul 20 brief · "
+        "Next full brief: Thursday Jul 23.",
     ], body
     # everything the ruling removed, named so a regression is loud
     for gone in ("Status:", "Triggers", "Daily close", "Spot ",

@@ -101,3 +101,57 @@ def test_preview_stamps_the_scheduled_hour_not_the_run_hour(monkeypatch):
     stamped = datetime.fromtimestamp(seen["ts"], timezone.utc)
     assert (stamped.hour, stamped.minute) == (6, 30)
     assert stamped.strftime("%Y-%m-%d") == "2026-08-07"
+
+
+def test_the_preview_draws_the_book_the_way_the_runner_draws_it():
+    """A PREVIEW THAT DIFFERS FROM PRODUCTION IS WORSE THAN NO PREVIEW:
+    the panel spends its findings on an artefact nobody was ever sent.
+
+    This block once carried its own copy of "what the book chart shows",
+    under a comment claiming it matched the runner. It stopped matching
+    the day the book split into one picture per card, and the round-17
+    panel filed V-95 as a REGRESSION against a change that had shipped
+    hours earlier. The rule has one home now, and both callers ask it."""
+    src = (REPO / "deploy" / "preview.py").read_text(encoding="utf-8")
+    # the rule is asked for, not restated
+    assert "_book_chart_cards" in src, src[:200]
+    assert "_filled_cards" not in src and "_live_entries" not in src
+    # one image per card, on a name the panel's glob can still see
+    assert '.{i}.agent.png' in src
+
+
+def test_every_book_chart_name_is_visible_to_the_panels_glob():
+    """The panel pairs an image with its product on a glob, and an index
+    inside the suffix (`.agent0.png`) makes every card invisible to it —
+    the charts would render, cost their screenshots and their vision
+    reviews, and never be paired.
+
+    Both literals are READ FROM THEIR SOURCES: a test that fnmatches two
+    strings it wrote itself cannot fail when either file is renamed, which
+    is the whole thing it exists to catch."""
+    import fnmatch
+    import re
+    src = (REPO / "deploy" / "preview.py").read_text(encoding="utf-8")
+    panel = (REPO / "analysis" / "panel.py").read_text(encoding="utf-8")
+    name = re.search(r'SCRATCH / f"([^"]*agent\.png)"', src)
+    assert name, "the preview no longer names a book chart"
+    pattern = re.search(r'briefs_dir\.glob\(f"([^"]*agent\.png)"\)', panel)
+    assert pattern, "the panel no longer globs book charts"
+    real = (name.group(1).replace("{date}", "2026-08-08")
+            .replace("{asset}", "BTC").replace("{i}", "2"))
+    glob = pattern.group(1).replace("{date}", "2026-08-08")
+    assert fnmatch.fnmatch(real, glob), (real, glob)
+    # …and the panel reads the KIND off the same suffix
+    assert real.endswith(".agent.png"), real
+
+
+def test_the_preview_asks_for_one_queue_across_assets():
+    """Asking `_book_chart_cards` per asset caps five orders PER ASSET
+    where production caps five ACROSS them, so the preview draws cards
+    production never draws — the divergence this whole file exists to
+    close, one level down (found by `/code-review`)."""
+    src = (REPO / "deploy" / "preview.py").read_text(encoding="utf-8")
+    assert "_book_chart_cards(cards_path, spots)" in src, src[:200]
+    assert "{asset: spot}" not in src
+    # one browser for the lot, like the runner's page
+    assert "screenshot_many(shots)" in src
