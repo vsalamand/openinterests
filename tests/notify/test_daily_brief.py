@@ -1157,7 +1157,13 @@ def test_exposure_says_what_the_aggregate_hides(tmp_path):
                entry=64400.0, stop=64800.0, target=57759.0)
     book = db._agent_book(p, {"BTC": 64369.0}, NOW)
     head = book.split("<b>IN POSITION")[0]
-    assert "Top card +16.6R of +18.9R" in head, head
+    # ON THE PRINTED NUMBERS: the rows above say +2.2R and +16.6R, so the
+    # total says 18.8 — the exact sum is 18.85, right to the cent and
+    # wrong on the page, which is the D-01 addition this line exists to
+    # close rather than to reopen (found by `/code-review`).
+    assert "1 open · risk 1R → +2.2R" in head, head
+    assert "1 waiting · risk 1R if filled → +16.6R" in head, head
+    assert "Top card +16.6R of +18.8R" in head, head
     assert "1 waiting opposite an open card" in head, head
     # A book with neither concentration nor conflict says neither.
     q = tmp_path / "quiet.jsonl"

@@ -12,7 +12,7 @@ sweep this list.
 |---|---|---|---|
 | 1 | Brief `.md` (ten-second base + appendix) | `renderers/long_form.py` | brief |
 | 2 | Telegram body (converted, chunked) | `notify/format.py`, `notify/telegram.py` | brief |
-| 3 | Plan chart PNG (brief + agent variants) | `renderers/plan_chart.py` | brief, agent |
+| 3 | Plan chart PNG (brief + agent variants) | `renderers/plan_chart.py` — the plan is a Lightweight Charts **series primitive** (canvas) since 2026-08-08; the market context is still DOM over it | brief, agent |
 | 4 | Chart caption | `plan_chart.plan_caption` | brief |
 | 5 | Agent EVENTS (a card resolved, a conflict appeared) | `daily_brief._agent_events`, `_notify_card_events` | agent |
 | 5c | The BOOK — what is carried, exposure in R | `daily_brief._agent_book` (rendered once, passed into 7) | dashboard |
@@ -48,6 +48,7 @@ sweep this list.
 | Distance to a trigger | 1 (Decision Box + ladder), 9, 5c → 7, 5b, 6 | measured FROM SPOT and never rounded to `0.0%` — these surfaces exist to say how close the level is. It NAMES its reference wherever another percentage with a different anchor sits nearby — B-14, closed on the brief, reopened by the page, reopened again by the BOOK. Two forms, one rule, because the media differ: on 9 (a table) the cell carries it, `+0.02% from spot`, since the column also holds a P&L measured from the FILL; on 5c/5b (44 columns on a phone) the BLOCK HEADER carries it once and every row under it inherits it — 5c has both blocks (`WAITING · % from spot`, `IN POSITION · % from fill`), 5b only the WAITING one, because its carried rows print no percentage at all, because a block holds one kind of row by construction. Never both, never per row on 5c. SIGNED on 5/5b (the sign is the direction); UNSIGNED on 6, where the direction is a word ("0.8% below spot"). One formatter per LAYER: `_pct_html` / `_pct_mag_html` on the trading and check-in surfaces (HTML-escaped, their floor carries a `<`), `long_form._dist_pct` on the brief (no `<` at all — a raw comparator in prose opens a fake tag and blinds the lint scans) |
 | Chart timeframe | 3, 3(footer) | 15m intraday / 4h swing; the TRIGGER rule stays 4h |
 | Volume profile | 3 (brief variant) | POC + VAH + VAL, the standard rendering, one colour, one indicator — never a nameless band |
+| What the picture leaves out | 3 (agent variant, footer), 5c (`+N more, further out`) | never silent: the plan space holds THREE position boxes at a phone's width (measured — from the fourth the pills spill into the next cell), so the chart draws the nearest three and the footer says `+N further out, not drawn` |
 | A waiting order's entry level (chart) | 3 (agent variant) | the EDGE the two dashed boxes SHARE, named by the pill sitting on it — there is NO entry line for a waiting order since 2026-08-08. An open position keeps its full-width line, fading into the history it is read against |
 | No-trade zone | 1 (decision box), 3 (header text only) | the two entry lines ARE its edges; it is not a TradingView object and no longer shaded |
 | Spot | 1, 3 (header + the library's last-value axis tag), 5c → 7 (one row under EXPOSURE) | the chart draws NO spot line of its own: the standard last-value marker is the library's, and a hand-drawn one cost a dotted line among dotted lines and a label in the pile |

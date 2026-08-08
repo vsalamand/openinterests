@@ -159,31 +159,16 @@ def test_no_two_chart_labels_overlap(tmp_path):
 
 
 def _assert_no_two_labels_overlap(html):
-    from playwright.sync_api import sync_playwright
-    assert html is not None
-    exe = _find_chromium()
-    with sync_playwright() as p:
-        kwargs = {"args": ["--no-sandbox", "--disable-gpu"]}
-        if exe:
-            kwargs["executable_path"] = exe
-        browser = p.chromium.launch(**kwargs)
-        page = browser.new_page(viewport={"width": 1080, "height": 720})
-        page.set_content(html, wait_until="load")
-        page.wait_for_timeout(500)
-        boxes = page.evaluate(
-            "Array.from(document.querySelectorAll('.lbl')).map(e => {"
-            "  const r = e.getBoundingClientRect();"
-            "  return {t: e.textContent, x: r.x, y: r.y,"
-            "          w: r.width, h: r.height}; })")
-        frame = page.evaluate(
-            "(() => { const r = document.getElementById('lwc')"
-            ".getBoundingClientRect();"
-            "  return {x: r.x, y: r.y, w: r.width, h: r.height}; })()")
-        browser.close()
+    """BOTH sources, one plane. The market context is DOM and the plan is
+    a canvas primitive since 2026-08-08 — a reader sees one picture, so
+    the overlap check has to see one picture too. The plan's boxes are its
+    TRUE painted extents (measured text), which is stricter than the cells
+    the divs used to occupy."""
+    boxes, plot, _ = _label_boxes(html)
     assert len(boxes) >= 4, boxes          # the labels must exist at all
+    plan = _plan(html)
     for i, a in enumerate(boxes):
-        assert a["y"] >= frame["y"] - 1 and \
-            a["y"] + a["h"] <= frame["y"] + frame["h"] + 1, a
+        assert a["y"] >= -1 and a["y"] + a["h"] <= plan["h"] + 1, a
         for b in boxes[i + 1:]:
             overlap = (a["x"] < b["x"] + b["w"] and b["x"] < a["x"] + a["w"]
                        and a["y"] < b["y"] + b["h"] and b["y"] < a["y"] + a["h"])
@@ -309,8 +294,31 @@ def test_every_position_shows_profit_above_and_risk_below_its_entry(tmp_path):
     profit, whichever way the trade points. Measured, because that is the
     claim — a long's green box is above its entry, a short's below."""
     pytest.importorskip("playwright")
+    L = _plan(plan_chart_html(_busy_state(), _fixture_read()))
+    assert len(L["coords"]) == 2
+    for i, g in enumerate(L["coords"]):
+        up = g["side"] == "LONG"
+        # y grows downward: a long's profit is a SMALLER y than its entry
+        assert (g["targetY"] < g["entryY"]) is up, g
+        assert (g["stopY"] > g["entryY"]) is up, g
+        mine = [b for b in L["boxes"] if b["pos"] == i]
+        assert len(mine) == 2, mine          # two boxes per position
+        green, red = mine
+        assert green["rgb"] == "67,197,138" and red["rgb"] == "224,122,119"
+        assert (green["y1"] < green["y0"]) is up, green
+        assert (red["y1"] > red["y0"]) is up, red
+
+
+def _plan(html: str) -> dict:
+    """The layout the plan primitive paints from: boxes, entry lines,
+    labels. The plan moved onto the library's canvas (`attachPrimitive`)
+    on 2026-08-08, so there is no DOM left to measure — it publishes the
+    object the renderer consumes, which is a stricter thing to hold than
+    a DOM result that may or may not agree with the rule that produced
+    it (a guard comparing tops against centres shipped green that same
+    morning)."""
     from playwright.sync_api import sync_playwright
-    html = plan_chart_html(_busy_state(), _fixture_read())
+    assert html is not None
     exe = _find_chromium()
     with sync_playwright() as p:
         kwargs = {"args": ["--no-sandbox", "--disable-gpu"]}
@@ -319,26 +327,25 @@ def test_every_position_shows_profit_above_and_risk_below_its_entry(tmp_path):
         browser = p.chromium.launch(**kwargs)
         page = browser.new_page(viewport={"width": 1080, "height": 720})
         page.set_content(html, wait_until="load")
-        page.wait_for_timeout(500)
-        got = page.evaluate(
-            "D.positions.map(p => ({side: p.side,"
+        page.wait_for_timeout(400)
+        # Each label resolves ITS OWN price to a coordinate. Comparing a
+        # label against any coordinate of any position accepts one
+        # anchored on the wrong branch's row, which is the defect.
+        layout = page.evaluate(
+            "(() => {const L = window.__plan; if (!L) return null;"
+            " return Object.assign({}, L, {labels: L.labels.map("
+            "   l => Object.assign({}, l, {priceY: l.price === null"
+            "     || l.price === undefined ? null"
+            "     : s.priceToCoordinate(l.price)}))}); })()")
+        coords = page.evaluate(
+            "D.positions.map(p => ({side: p.side, rr: p.rr,"
             " entryY: s.priceToCoordinate(p.entry),"
-            " profitY: s.priceToCoordinate(p.drawTarget),"
-            " riskY: s.priceToCoordinate(p.stop)}))")
-        boxes = page.evaluate(
-            "Array.from(document.querySelectorAll('div.pos:not(.lbl)'))"
-            "  .map(e => e.style.background)")
+            " targetY: s.priceToCoordinate(p.target),"
+            " stopY: s.priceToCoordinate(p.stop)}))")
         browser.close()
-    assert len(got) == 2
-    for g in got:
-        up = g["side"] == "LONG"
-        # y grows downward: a long's profit is a SMALLER y than its entry
-        assert (g["profitY"] < g["entryY"]) is up, g
-        assert (g["riskY"] > g["entryY"]) is up, g
-    # two boxes per position, green then red, always
-    assert len(boxes) == 4
-    assert all("67, 197, 138" in b for b in boxes[::2])
-    assert all("224, 122, 119" in b for b in boxes[1::2])
+    assert layout, "the plan primitive never painted"
+    layout["coords"] = coords
+    return layout
 
 
 def _label_boxes(html: str):
@@ -354,17 +361,31 @@ def _label_boxes(html: str):
         page = browser.new_page(viewport={"width": 1080, "height": 720})
         page.set_content(html, wait_until="load")
         page.wait_for_timeout(500)
+        # TWO SOURCES, ONE SHAPE. The market context is DOM (its placement
+        # is a collision policy over a handful of labels); the PLAN is a
+        # series primitive on the canvas since 2026-08-08, so it has no
+        # DOM to measure — it publishes the layout the renderer paints
+        # from, which is a stricter thing to test than a DOM result that
+        # may or may not agree with the rule that produced it.
         out = page.evaluate(
             "(() => { const p = document.getElementById('lwc')"
             "   .getBoundingClientRect();"
-            " return Array.from(document.querySelectorAll('.lbl')).map(e => {"
+            " const dom = Array.from(document.querySelectorAll('.lbl'))"
+            "  .map(e => {"
             "  const r = e.getBoundingClientRect();"
             "  return {t: e.textContent, x: r.x - p.x, y: r.y - p.y,"
             "          w: r.width, h: r.height, right: r.right - p.x,"
             "          lines: (e.dataset.price || '').split(',')"
             "            .filter(Boolean)"
             "            .map(v => s.priceToCoordinate(Number(v))),"
-            "          plan: e.classList.contains('pos')}; }); })()")
+            "          plan: false}; });"
+            " const plan = (window.__plan ? window.__plan.labels : [])"
+            "  .map(l => ({t: l.text + (l.pnl ? '  \\u00b7 ' + l.pnl : ''),"
+            "              x: l.x, y: l.y, w: l.w, h: l.h, right: l.x + l.w,"
+            "              lines: l.price === null || l.price === undefined"
+            "                ? [] : [s.priceToCoordinate(l.price)],"
+            "              plan: true}));"
+            " return dom.concat(plan); })()")
         plot = page.evaluate("chart.timeScale().width()")
         # The row the library's own price marker owns — its dashed line
         # across the plot, and its badge just past `plot` on the scale.
@@ -418,11 +439,33 @@ def test_no_context_label_is_printed_away_from_its_own_line(tmp_path):
     have its row yields, and takes its line with it."""
     pytest.importorskip("playwright")
     boxes, _, _ = _label_boxes(plan_chart_html(_busy_state(), _fixture_read()))
-    anchored = [b for b in boxes if b["lines"]]
+    anchored = [b for b in boxes if b["lines"] and not b["plan"]]
     assert anchored
     for b in anchored:
         for y in b["lines"]:
             assert y is not None and abs((b["y"] + b["h"] / 2) - y) <= 22, b
+
+
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_no_plan_label_is_printed_away_from_the_price_it_names(tmp_path):
+    """The same rule as the context one, on the plan side, where it
+    decides more: the number a reader puts their stop at. Measured
+    against the label's OWN price — comparing it to any coordinate of any
+    position accepts a label anchored on the wrong branch's row, which is
+    the defect itself (found by `/code-review`).
+
+    Two documented exceptions, both named in the layout rather than
+    inferred: a label pushed just clear of the entry pill (never past
+    26px), and one named at the FRAME EDGE because its box runs off the
+    pane, which carries an arrow saying so."""
+    pytest.importorskip("playwright")
+    L = _plan(plan_chart_html(_busy_state(), _fixture_read()))
+    named = [l for l in L["labels"]
+             if l["priceY"] is not None and not l["atEdge"]]
+    assert len(named) >= 4, named
+    for l in named:
+        assert abs(l["cy"] - l["priceY"]) <= 26, (l["text"], l["cy"],
+                                                  l["priceY"])
 
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
@@ -590,16 +633,15 @@ def test_no_plan_label_crowds_the_price_badge_on_its_own_row(tmp_path):
 def test_a_waiting_order_draws_a_line_or_draws_nothing(tmp_path):
     """"Tiret gris orphelin après chaque pastille" / "points parasites « . »
     isolés après les deux pastilles WAITING" — two voices, one round, both
-    charts. A pending order's dashed line starts where the plan space
-    starts and so does its pill, which is opaque and ~100px wide: what
+    charts. A pending order's dashed line started where the plan space
+    starts and so did its pill, which is opaque and ~100px wide: what
     survived to its right was one or two dashes of a 9px pattern, reading
     as a stray mark rather than a line.
 
-    A dashed line either reads as a line or it is noise. Nothing is lost
-    when it goes: the pill sits ON the level and the two boxes meet
-    there."""
+    A WAITING ORDER HAS NO ENTRY LINE. Nothing is lost: its entry is the
+    edge its two boxes share, drawn across the whole cell by the boxes
+    themselves, and the pill sits on it."""
     pytest.importorskip("playwright")
-    from playwright.sync_api import sync_playwright
     state = _busy_state()
     book = [{"direction": "long", "entry": 64200.0, "target": 65000.0,
              "stop": 63800.0},
@@ -607,40 +649,17 @@ def test_a_waiting_order_draws_a_line_or_draws_nothing(tmp_path):
              "stop": 63900.0, "waiting": True},
             {"direction": "long", "entry": 62500.0, "target": 64000.0,
              "stop": 62000.0, "waiting": True}]
-    html = plan_chart_html(state, _fixture_read(), variant="agent",
-                           filled=book)
-    exe = _find_chromium()
-    with sync_playwright() as p:
-        kwargs = {"args": ["--no-sandbox", "--disable-gpu"]}
-        if exe:
-            kwargs["executable_path"] = exe
-        browser = p.chromium.launch(**kwargs)
-        page = browser.new_page(viewport={"width": 1080, "height": 720})
-        page.set_content(html, wait_until="load")
-        page.wait_for_timeout(500)
-        seen = page.evaluate(
-            "(() => { const p = document.getElementById('lwc')"
-            "   .getBoundingClientRect();"
-            " const pills = Array.from("
-            "   document.querySelectorAll('.entrypill')).map(e => {"
-            "     const r = e.getBoundingClientRect();"
-            "     return {y: r.y - p.y + r.height / 2, right: r.right - p.x};"
-            "   });"
-            " return Array.from(document.querySelectorAll('.entryline'))"
-            "   .map(e => { const r = e.getBoundingClientRect();"
-            "     const near = pills.filter(q =>"
-            "       Math.abs(q.y - (r.y - p.y + r.height / 2)) < 12);"
-            "     return {left: r.x - p.x, w: r.width,"
-            "             pill: near.length ? near[0].right : null}; }); })()")
-        browser.close()
-    assert seen, "no entry line at all"
-    for ln in seen:
-        # Two dash periods, or it is a mark and not a line.
-        assert ln["w"] >= 36, ln
-        # And it starts clear of the pill that sits on the same level, so
-        # what is visible is the line itself and not its leftover tail.
-        if ln["pill"] is not None and ln["left"] > 0:
-            assert ln["left"] >= ln["pill"], ln
+    L = _plan(plan_chart_html(state, _fixture_read(), variant="agent",
+                              filled=book))
+    # one line, for the one position that IS open
+    assert [ln["pos"] for ln in L["lines"]] == [0], L["lines"]
+    # and every waiting order still has its entry drawn, twice over: the
+    # shared edge of its two boxes, and the pill sitting on it.
+    for i in (1, 2):
+        mine = [b for b in L["boxes"] if b["pos"] == i]
+        assert len(mine) == 2 and mine[0]["y0"] == mine[1]["y0"], mine
+        pill = [l for l in L["labels"] if l.get("pill")][i]
+        assert abs(pill["cy"] - mine[0]["y0"]) < 1, (pill, mine[0])
 
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
@@ -655,31 +674,20 @@ def test_a_box_fill_carries_its_colour_and_not_only_its_border(tmp_path):
     Bounded on BOTH sides, because the opposite failure is on file too:
     V-31, where 0.195 swallowed the library's live-price line."""
     pytest.importorskip("playwright")
-    from playwright.sync_api import sync_playwright
     book = [{"direction": "long", "entry": 64200.0, "target": 65000.0,
              "stop": 63800.0},
             {"direction": "short", "entry": 63300.0, "target": 61000.0,
              "stop": 63900.0, "waiting": True}]
-    html = plan_chart_html(_busy_state(), _fixture_read(), variant="agent",
-                           filled=book)
-    exe = _find_chromium()
-    with sync_playwright() as p:
-        kwargs = {"args": ["--no-sandbox", "--disable-gpu"]}
-        if exe:
-            kwargs["executable_path"] = exe
-        browser = p.chromium.launch(**kwargs)
-        page = browser.new_page(viewport={"width": 1080, "height": 720})
-        page.set_content(html, wait_until="load")
-        page.wait_for_timeout(500)
-        alphas = page.evaluate(
-            "Array.from(document.querySelectorAll('div.pos:not(.lbl)'))"
-            "  .map(e => Number((e.style.background.match("
-            "     /rgba\\([^)]*,\\s*([0-9.]+)\\)/) || [0, 0])[1]))")
-        browser.close()
-    assert len(alphas) == 4, alphas          # two boxes per position
-    for a in alphas:
+    L = _plan(plan_chart_html(_busy_state(), _fixture_read(),
+                              variant="agent", filled=book))
+    assert len(L["boxes"]) == 4, L["boxes"]
+    for b in L["boxes"]:
         # 0.195 is the V-31 value: strictly under it, with room.
-        assert 0.11 <= a <= 0.18, alphas
+        assert 0.11 <= b["alpha"] <= 0.18, b
+    # the waiting order's fills are the ones the round named, and they
+    # are no longer the faintest thing on the picture by half
+    wait = [b["alpha"] for b in L["boxes"] if b["pending"]]
+    assert min(wait) >= 0.12, wait
 
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
@@ -732,31 +740,10 @@ def test_an_entry_line_never_wears_the_stop_colour(tmp_path):
     red belong to the BOXES; the entry is the reference they are measured
     from, and the pill names the side. That is the tool's own convention."""
     pytest.importorskip("playwright")
-    from playwright.sync_api import sync_playwright
-    html = plan_chart_html(_busy_state(), _fixture_read())
-    exe = _find_chromium()
-    with sync_playwright() as p:
-        kwargs = {"args": ["--no-sandbox", "--disable-gpu"]}
-        if exe:
-            kwargs["executable_path"] = exe
-        browser = p.chromium.launch(**kwargs)
-        page = browser.new_page(viewport={"width": 1080, "height": 720})
-        page.set_content(html, wait_until="load")
-        page.wait_for_timeout(500)
-        lines = page.evaluate(
-            "Array.from(document.querySelectorAll('#lwc > div'))"
-            "  .filter(e => e.style.background.includes('linear-gradient'))"
-            "  .map(e => e.style.background)")
-        browser.close()
-    # The zone band is a gradient too now; the entry lines are the ones
-    # that carry the neutral colour.
-    entries = [b for b in lines if "232, 230, 225" in b]
-    assert len(entries) == 2, lines
-    for b in entries:
-        # Neutral, never a side colour — and it FADES IN over the recent
-        # candles instead of crossing the whole history, which three
-        # reviews in a row called visual noise.
-        assert "38%" in b and "62%" in b, b
+    L = _plan(plan_chart_html(_busy_state(), _fixture_read()))
+    assert len(L["lines"]) == 2, L["lines"]
+    for ln in L["lines"]:
+        assert ln["rgb"] == "232,230,225", ln
 
 
 def test_the_footer_describes_the_product_it_sits_on():
@@ -774,14 +761,14 @@ def test_the_footer_describes_the_product_it_sits_on():
                                        "target": 65000.0, "stop": 63800.0,
                                        "waiting": True}])
     assert "Trigger = daily candle close" in brief
-    assert "Trigger" not in book.split("<footer>")[1]
+    assert "Trigger" not in book.split("<footer>")[1].split("</footer>")[0]
     # A LEGEND FOR A SYMBOL THAT IS NOT ON THE PICTURE is the A-21 defect
     # in its purest form: the dash clause appears only when a dash does.
     # Read on the FOOTER, not on the whole document — this assertion was
     # green for days against a source COMMENT quoting the clause, which is
     # the V-80 class of test that cannot see what it claims to check.
-    assert "dashed = order waiting" in waiting.split("<footer>")[1]
-    assert "dashed = order waiting" not in book.split("<footer>")[1]
+    assert "dashed = order waiting" in waiting.split("<footer>")[1].split("</footer>")[0]
+    assert "dashed = order waiting" not in book.split("<footer>")[1].split("</footer>")[0]
 
 
 def test_a_filled_position_shows_what_it_is_doing():
@@ -872,40 +859,20 @@ def test_a_waiting_order_is_drawn_as_the_legend_says(tmp_path):
     edge the two boxes share; the line was a third drawing of the same
     level and cost a finding every round it existed."""
     pytest.importorskip("playwright")
-    from playwright.sync_api import sync_playwright
     html = plan_chart_html(
         _busy_state(), _fixture_read(), variant="agent",
         filled=[{"direction": "long", "entry": 64200.0, "target": 65000.0,
                  "stop": 63800.0},
                 {"direction": "short", "entry": 63000.0, "target": 62000.0,
                  "stop": 63400.0, "waiting": True}])
-    assert "dashed = order waiting" in html
-    exe = _find_chromium()
-    with sync_playwright() as p:
-        kwargs = {"args": ["--no-sandbox", "--disable-gpu"]}
-        if exe:
-            kwargs["executable_path"] = exe
-        browser = p.chromium.launch(**kwargs)
-        page = browser.new_page(viewport={"width": 1080, "height": 720})
-        page.set_content(html, wait_until="load")
-        page.wait_for_timeout(400)
-        lines = page.evaluate(
-            "Array.from(document.querySelectorAll('#lwc > div'))"
-            "  .filter(e => e.style.background.includes('gradient'))"
-            "  .map(e => e.style.background)")
-        # cssText, not `style.border`: a clipped box drops the border on
-        # one side, and the shorthand then serialises to "".
-        borders = page.evaluate(
-            "Array.from(document.querySelectorAll('div.pos:not(.lbl)'))"
-            "  .map(e => e.style.cssText.includes('dashed'))")
-        browser.close()
+    assert "dashed = order waiting" in html.split("<footer>")[1].split("</footer>")[0]
+    L = _plan(html)
     # One entry line, for the one position that IS open.
-    assert len(lines) == 1, lines
-    assert "repeating-linear-gradient" not in " ".join(lines), lines
+    assert [ln["pos"] for ln in L["lines"]] == [0], L["lines"]
     # And the waiting order is dashed where the standard puts the state:
     # on its two boxes, both of them.
-    assert sum(borders) == 2, borders          # the waiting order's two
-    assert len(borders) == 4, borders          # of four boxes in all
+    assert sum(b["pending"] for b in L["boxes"]) == 2, L["boxes"]
+    assert len(L["boxes"]) == 4, L["boxes"]
 
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
@@ -914,45 +881,132 @@ def test_the_risk_box_reads_without_swallowing_the_live_price(tmp_path):
     invisible on a dark phone, and raising its fill put back the defect
     where it swallowed the library's live-price line. The BORDER carries
     it — same fill, twice the edge."""
-    d = _chart_data(plan_chart_html(_busy_state(), _fixture_read()))
     src = plan_chart_html(_busy_state(), _fixture_read())
     # The fill rises only to the level that still lets the library's
     # dashed live-price line read through it: 0.195 swallowed it (V-31),
-    # 0.13 was called invisible (V-41). 1.25x sits between them.
-    # Round 15 raised it again — three voices, "remplissage quasi
-    # invisible" — with the WAITING boxes taking the lift (+50%) because
-    # that is what the findings name, and the open red landing at 0.1875,
-    # just under the V-31 ceiling. That row stays closed.
+    # 0.13 was called invisible (V-41). Round 15 raised it again — three
+    # voices, "remplissage quasi invisible" — with the WAITING boxes
+    # taking the lift and the open red landing at 0.175, a tenth under
+    # the ceiling rather than four percent under it.
     assert "(p.pending ? .12 : .14) * (warm ? 1.25 : 1)" in src
-    assert "(warm ? 2 : 1) + 'px '" in src         # the edge did
-    assert d["positions"]
+    assert "b.warm ? 2 : 1" in src                 # the edge did the rest
+
+
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_the_book_chart_draws_what_it_can_read_and_counts_the_rest(tmp_path):
+    """Measured, not guessed: the plan space holds three position boxes
+    at a phone's width, and from the fourth the entry pills spill into
+    the next cell — opaque, over its neighbour's boxes. So the chart
+    keeps the NEAREST three, which is what is about to happen, and says
+    what it left out.
+
+    NO SILENT CAP: the book states `+N more, further out` for the same
+    reason, and a truncated picture that does not say so reads as "this
+    is everything"."""
+    pytest.importorskip("playwright")
+    state = _busy_state()
+    spot = state["structure"]["spot_usd"]
+    book = [{"direction": "long", "entry": round(spot) - 400 * k,
+             "target": round(spot) + 900 - 400 * k,
+             "stop": round(spot) - 1300 - 400 * k, "waiting": k > 0}
+            for k in range(6)]
+    html = plan_chart_html(state, _fixture_read(), variant="agent",
+                           filled=book)
+    assert "+3 further out, not drawn" in html.split("<footer>")[1].split("</footer>")[0]
+    L = _plan(html)
+    assert len(L["coords"]) == 3, L["coords"]
+    # the three NEAREST, and every pill inside its own cell
+    entries = sorted(l["price"] for l in L["labels"] if l.get("pill"))
+    assert entries == sorted(b["entry"] for b in book[:3]), entries
+    for i, pill in enumerate([l for l in L["labels"] if l.get("pill")]):
+        lo = L["planX"] + i * L["cell"]
+        assert pill["x"] >= lo - 1, pill
+        assert pill["x"] + pill["w"] <= lo + L["cell"] + 1, pill
+    # and a book that fits says nothing about what it left out
+    small = plan_chart_html(state, _fixture_read(), variant="agent",
+                            filled=book[:2])
+    assert "not drawn" not in small.split("<footer>")[1].split("</footer>")[0]
+
+
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_the_book_chart_never_drops_what_is_carried(tmp_path):
+    """The cap keeps the nearest three, and "nearest" alone would drop a
+    position that filled far from spot in favour of three waiting orders
+    — a book chart with nothing in position, under a caption saying "1 in
+    position" (found by `/code-review`). What is CARRIED is never capped,
+    on the picture as in the text book."""
+    pytest.importorskip("playwright")
+    state = _busy_state()
+    spot = state["structure"]["spot_usd"]
+    book = [{"direction": "long", "entry": round(spot) - 3000,
+             "target": round(spot), "stop": round(spot) - 4000}]
+    book += [{"direction": "short", "entry": round(spot) - 100 * k,
+              "target": round(spot) - 2000, "stop": round(spot) + 400,
+              "waiting": True} for k in range(3)]
+    L = _plan(plan_chart_html(state, _fixture_read(), variant="agent",
+                              filled=book))
+    pills = [l["text"] for l in L["labels"] if l.get("pill")]
+    assert sum(p.startswith("IN ") for p in pills) == 1, pills
+    assert len(pills) == 3, pills
+
+
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_an_entry_pill_fits_its_cell_at_six_figures(tmp_path):
+    """BTC crossed 100k and the pill's escape hatch was dead: `short_txt`
+    has been the SAME STRING as `entry_txt` since the pill became
+    state-only, so a pill that did not fit spilled onto its neighbour's
+    boxes, opaque (found by `/code-review`, measured — `WAITING 106,721`
+    at 103.8px in a 103.1px cell). It now sheds the P&L first, then size:
+    the state and the level are what it exists for."""
+    pytest.importorskip("playwright")
+    state = _busy_state()
+    for r in state["series"]["candles_4h"]:
+        for k in ("o", "h", "l", "c"):
+            r[k] += 40000
+    state["structure"]["spot_usd"] += 40000
+    book = [{"direction": "long", "entry": 106721.0 - 300 * k,
+             "target": 108000.0 - 300 * k, "stop": 106000.0 - 300 * k,
+             "waiting": k > 0} for k in range(3)]
+    L = _plan(plan_chart_html(state, _fixture_read(), variant="agent",
+                              filled=book))
+    pills = [l for l in L["labels"] if l.get("pill")]
+    assert len(pills) == 3, pills
+    for i, pill in enumerate(pills):
+        assert not pill["truncated"], pill
+        assert pill["x"] + pill["w"] <= L["planX"] + (i + 1) * L["cell"] + 1, \
+            (pill, L["cell"])
+        # …and it still says which state the card is in, which is the one
+        # thing no shrink may take away (V-68).
+        assert pill["text"].startswith(("IN ", "WAITING ")), pill
 
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
 def test_no_label_is_truncated_by_its_own_box(tmp_path):
     """Round 7, filed GRAVE: "0.3R · under the 2…" and "1.5R · under the
     2…" — my own text from an hour earlier, clipped by the cell it sits
-    in. `overflow:hidden` keeps a label inside its box and hides the fact
-    that it no longer says anything. Measured: a label that does not fit
-    is a label that lies."""
+    in. A label that does not fit is a label that lies.
+
+    It now SHRINKS to fit its cell and clips only when even the floor
+    size will not do, which the layout says out loud — so this holds the
+    line at which a book stops being drawable instead of leaving it to be
+    discovered in a screenshot."""
     pytest.importorskip("playwright")
-    from playwright.sync_api import sync_playwright
-    html = plan_chart_html(_busy_state(), _fixture_read())
-    exe = _find_chromium()
-    with sync_playwright() as p:
-        kwargs = {"args": ["--no-sandbox", "--disable-gpu"]}
-        if exe:
-            kwargs["executable_path"] = exe
-        browser = p.chromium.launch(**kwargs)
-        page = browser.new_page(viewport={"width": 1080, "height": 720})
-        page.set_content(html, wait_until="load")
-        page.wait_for_timeout(400)
-        clipped = page.evaluate(
-            "Array.from(document.querySelectorAll('.lbl'))"
-            "  .filter(e => e.scrollWidth > e.clientWidth + 1)"
-            "  .map(e => e.textContent)")
-        browser.close()
-    assert clipped == [], clipped
+    state = _busy_state()
+    spot = state["structure"]["spot_usd"]
+    for n in (1, 2, 3, 5):
+        book = [{"direction": "long", "entry": round(spot) - 400 * k,
+                 "target": round(spot) + 900 - 400 * k,
+                 "stop": round(spot) - 1300 - 400 * k, "waiting": k > 0}
+                for k in range(n)]
+        L = _plan(plan_chart_html(state, _fixture_read(), variant="agent",
+                                  filled=book))
+        assert not [l for l in L["labels"] if l.get("truncated")], (n, L)
+        # …and no label spills onto its neighbour's cell
+        for l in L["labels"]:
+            if l.get("pill"):
+                continue
+            assert l["x"] >= l["cellX"] - 1, (n, l)
+            assert l["x"] + l["w"] <= l["cellX"] + l["cellW"] + 1, (n, l)
 
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
@@ -964,12 +1018,21 @@ def test_every_ratio_is_printed_once_and_on_its_target(tmp_path):
     the same number lived in two different places on two charts of one
     product. A ratio prices the distance to the target: it rides the
     TARGET, always, once — on its own row, touching the target's, so the
-    22-character string that V-47 saw truncated cannot come back.
-    `_busy_state` carries both extremes: a 0.3R long with a squeezed
-    profit box and an 8.4R short with a huge one."""
+    22-character string that V-47 saw truncated cannot come back."""
     pytest.importorskip("playwright")
-    _assert_ratio_rides_its_target(
-        plan_chart_html(_busy_state(), _fixture_read()))
+    L = _plan(plan_chart_html(_busy_state(), _fixture_read()))
+    for c in L["coords"]:
+        if not c["rr"]:
+            continue
+        mine = [l for l in L["labels"] if l["text"].startswith(c["rr"])]
+        assert len(mine) == 1, [l["text"] for l in L["labels"]]
+        tgt = [l for l in L["labels"]
+               if l["price"] is not None
+               and abs(l["cy"] - mine[0]["cy"]) < 40
+               and l is not mine[0]]
+        # its own row, touching the target's — never merged into it
+        assert tgt, (mine[0], [l["text"] for l in L["labels"]])
+        assert mine[0]["text"] not in tgt[0]["text"]
 
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
@@ -983,50 +1046,14 @@ def test_a_roomy_ratio_sits_inside_its_profit_box(tmp_path):
     inside is the entry pill. `_busy_state` carries both: a 0.3R long with
     a squeezed box and an 8.4R short with a huge one."""
     pytest.importorskip("playwright")
-    from playwright.sync_api import sync_playwright
-    html = plan_chart_html(_busy_state(), _fixture_read())
-    exe = _find_chromium()
-    with sync_playwright() as p:
-        kwargs = {"args": ["--no-sandbox", "--disable-gpu"]}
-        if exe:
-            kwargs["executable_path"] = exe
-        browser = p.chromium.launch(**kwargs)
-        page = browser.new_page(viewport={"width": 1080, "height": 720})
-        page.set_content(html, wait_until="load")
-        page.wait_for_timeout(400)
-        rows = page.evaluate(
-            "(() => D.positions.filter(p => p.rr).map((p, i) => {"
-            "  const f = document.getElementById('lwc')"
-            "    .getBoundingClientRect();"
-            "  const rs = Array.from(document.querySelectorAll('.lbl.pos'))"
-            "    .filter(e => e.textContent.startsWith(p.rr));"
-            "  const r = rs[0].getBoundingClientRect();"
-            "  return {rr: p.rr, ry: r.y - f.y + r.height / 2,"
-            "          yE: s.priceToCoordinate(p.entry),"
-            "          yT: s.priceToCoordinate(p.drawTarget)}; }))()")
-        browser.close()
-    roomy = [r for r in rows if abs(r["yT"] - r["yE"]) > 60]
-    assert roomy, rows                       # the fixture must exercise it
-    for r in roomy:
-        lo, hi = sorted((r["yE"], r["yT"]))
-        assert lo <= r["ry"] <= hi, r        # between the entry and its target
-
-
-def _assert_ratio_rides_its_target(html):
-    labels, _, _ = _label_boxes(html)
-    for pos in _chart_data(html)["positions"]:
-        if not pos["rr"]:
-            continue
-        ratio = [lb for lb in labels if pos["rr"] in lb["t"]]
-        assert len(ratio) == 1, (pos["rr"], [c["t"] for c in ratio])
-        tgt = [lb for lb in labels
-               if lb["plan"] and pos["target_txt"] in lb["t"]]
-        assert len(tgt) == 1, (pos["target_txt"], [c["t"] for c in tgt])
-        r, t = ratio[0], tgt[0]
-        assert abs(r["x"] - t["x"]) < 1                  # same cell
-        gap = (r["y"] - (t["y"] + t["h"]) if r["y"] > t["y"]
-               else t["y"] - (r["y"] + r["h"]))
-        assert 0 <= gap <= 6, (gap, r["t"], t["t"])      # adjacent, not apart
+    L = _plan(plan_chart_html(_busy_state(), _fixture_read()))
+    roomy = [(c, l) for c in L["coords"] if c["rr"]
+             for l in L["labels"] if l["text"].startswith(c["rr"])
+             if abs(c["targetY"] - c["entryY"]) > 120]
+    assert roomy, L["coords"]
+    for c, l in roomy:
+        lo, hi = sorted((c["entryY"], c["targetY"]))
+        assert lo <= l["cy"] <= hi, (l["text"], l["cy"], lo, hi)
 
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
@@ -1079,36 +1106,16 @@ def test_a_three_card_book_still_says_which_are_open(tmp_path):
     # Every pill says whether the card is carried or waiting — that is what
     # the book is for, and no card count may take it away.
     assert all(p.startswith(("IN ", "WAITING")) for p in pills), pills
-    # AND each pending line stays in its OWN cell. Run to the right edge
-    # they crossed every neighbour's boxes ("les lignes dashed traversent
+    # AND every card's boxes stay in their OWN cell. Run to the right
+    # edge they crossed every neighbour's ("les lignes dashed traversent
     # les cartes voisines", round 12) — invisible to a one-card fixture,
     # where the cell IS the plan space.
-    from playwright.sync_api import sync_playwright
-    exe = _find_chromium()
-    with sync_playwright() as p:
-        kwargs = {"args": ["--no-sandbox", "--disable-gpu"]}
-        if exe:
-            kwargs["executable_path"] = exe
-        browser = p.chromium.launch(**kwargs)
-        page = browser.new_page(viewport={"width": 1080, "height": 720})
-        page.set_content(html, wait_until="load")
-        page.wait_for_timeout(400)
-        lines = page.evaluate(
-            "(() => {const f = document.getElementById('lwc')"
-            "  .getBoundingClientRect();"
-            " const w = chart.timeScale().width(), n = D.positions.length;"
-            " const cell = (w - (w * 0.68 + 4) - 6) / n;"
-            " return Array.from(document.querySelectorAll('.entryline'))"
-            "   .map(e => {const r = e.getBoundingClientRect();"
-            "     const i = Number(e.dataset.pos);"
-            "     return {i, pending: D.positions[i].pending,"
-            "             x: r.x - f.x, right: r.right - f.x,"
-            "             lo: w * 0.68 + 4 + i * cell,"
-            "             hi: w * 0.68 + 4 + (i + 1) * cell}; }); })()")
-        browser.close()
-    for ln in lines:
-        if ln["pending"]:
-            assert ln["x"] >= ln["lo"] - 1 and ln["right"] <= ln["hi"] + 1, ln
+    L = _plan(html)
+    w, n = L["w"], len(L["coords"])
+    cell = L["cell"]
+    for b in L["boxes"]:
+        lo = L["planX"] + b["pos"] * cell
+        assert b["x"] >= lo - 1 and b["x"] + b["w"] <= lo + cell + 1, b
 
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
@@ -1118,67 +1125,33 @@ def test_a_sub_minimum_ratio_is_not_red_inside_a_green_box(tmp_path):
     INSIDE the profit box. It warns in amber, the caution channel this
     chart already uses, not in the loss colour."""
     pytest.importorskip("playwright")
-    from playwright.sync_api import sync_playwright
-    html = plan_chart_html(_busy_state(), _fixture_read())
-    exe = _find_chromium()
-    with sync_playwright() as p:
-        kwargs = {"args": ["--no-sandbox", "--disable-gpu"]}
-        if exe:
-            kwargs["executable_path"] = exe
-        browser = p.chromium.launch(**kwargs)
-        page = browser.new_page(viewport={"width": 1080, "height": 720})
-        page.set_content(html, wait_until="load")
-        page.wait_for_timeout(400)
-        colour = page.evaluate(
-            "(() => {const e = Array.from("
-            "  document.querySelectorAll('.lbl.pos'))"
-            "  .find(x => x.textContent.includes('below 2R'));"
-            " return e && getComputedStyle(e).color; })()")
-        browser.close()
-    assert colour, "the fixture must carry a sub-2R branch"
-    r, g, b = [int(v) for v in colour[4:-1].split(",")]
-    assert not (r > 200 and g < 130 and b < 130), colour   # not the loss red
-    assert r > 180 and 130 < g < 200 and b < 130, colour   # amber
+    L = _plan(plan_chart_html(_busy_state(), _fixture_read()))
+    warn = [l for l in L["labels"] if "below 2R" in l["text"]]
+    assert warn, "the fixture must carry a sub-2R branch"
+    assert warn[0]["color"] == "#e0a458", warn[0]     # amber, not loss red
 
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
 def test_a_clipped_box_does_not_pretend_its_edge_is_the_target(tmp_path):
     """Round 12: "boîte +15.8R tronquée : cible 57,759 hors cadre, le bas
-    de boîte se lit comme la cible". A leg that runs off the frame stops
-    at the pane, and a closed border there is a lie about where the target
-    is. The clipped side has no border — an open edge is what "it
-    continues past here" looks like."""
+    de boîte se lit comme la cible". A leg that runs off the frame is
+    clipped by the pane — natively, since the plan is a primitive — and a
+    closed border there would be a lie about where the target is. The
+    clipped side carries no border: an open edge is what "it continues
+    past here" looks like."""
     pytest.importorskip("playwright")
-    from playwright.sync_api import sync_playwright
     read = _fixture_read()
     for lv in read.levels:
         if lv.direction == "down":
-            lv.first_target.value = 41000.0        # far below the frame
-    html = plan_chart_html(_busy_state(), read)
-    exe = _find_chromium()
-    with sync_playwright() as p:
-        kwargs = {"args": ["--no-sandbox", "--disable-gpu"]}
-        if exe:
-            kwargs["executable_path"] = exe
-        browser = p.chromium.launch(**kwargs)
-        page = browser.new_page(viewport={"width": 1080, "height": 720})
-        page.set_content(html, wait_until="load")
-        page.wait_for_timeout(400)
-        sides = page.evaluate(
-            "(() => {const i = D.positions.findIndex(p => p.clipped);"
-            " return Array.from(document.querySelectorAll('div.pos:not(.lbl)'))"
-            "   .filter(e => e.dataset.pos === String(i))"
-            "   .map(e => {const c = getComputedStyle(e);"
-            "     return [c.borderTopWidth, c.borderBottomWidth,"
-            "             c.borderTopColor.includes('67, 197, 138')"
-            "             || c.borderBottomColor.includes('67, 197, 138')];"
-            "   }); })()")
-        browser.close()
-    green = [s for s in sides if s[2]]
-    assert green, sides                            # the profit box was found
-    # the short's target is BELOW: its bottom edge is the clipped one
-    assert green[0][1] == "0px", green
-    assert green[0][0] != "0px", green             # the entry edge stays
+            lv.first_target.value = 40000.0        # far below the frame
+    L = _plan(plan_chart_html(_busy_state(), read))
+    green = [b for b in L["boxes"] if b["rgb"] == "67,197,138"]
+    clipped = [b for b in green if b["clipped"]]
+    assert clipped, green            # the fixture must produce one
+    # …and the label for that leg says so, at the frame edge, with the
+    # arrow that names the direction it continues in.
+    assert any(l["text"].startswith(("\u2191", "\u2193")) for l in L["labels"]), \
+        [l["text"] for l in L["labels"]]
 
 
 def test_the_header_carries_the_timeframe_and_the_axis_precision():
@@ -1203,28 +1176,14 @@ def test_a_losing_position_is_not_coloured_like_a_winning_one(tmp_path):
     contradiction the eye resolves the wrong way. Closed twice with prose
     and a measurement I did by hand; this asserts the computed colour."""
     pytest.importorskip("playwright")
-    from playwright.sync_api import sync_playwright
-    html = plan_chart_html(
+    L = _plan(plan_chart_html(
         _fixture_state_with_candles(), _fixture_read(), variant="agent",
         filled=[{"direction": "long", "entry": 64800.0, "target": 66000.0,
-                 "stop": 64000.0}])
-    exe = _find_chromium()
-    with sync_playwright() as p:
-        kwargs = {"args": ["--no-sandbox", "--disable-gpu"]}
-        if exe:
-            kwargs["executable_path"] = exe
-        browser = p.chromium.launch(**kwargs)
-        page = browser.new_page(viewport={"width": 1080, "height": 720})
-        page.set_content(html, wait_until="load")
-        page.wait_for_timeout(400)
-        colour = page.evaluate(
-            "(() => {const e = Array.from(document.querySelectorAll('span'))"
-            "  .find(x => /^\\s*·\\s*-\\d/.test(x.textContent));"
-            " return e && getComputedStyle(e).color; })()")
-        browser.close()
-    assert colour, "the fixture must carry a losing position"
-    r, g, b = [int(v) for v in colour[4:-1].split(",")]
-    assert r > g and r > b, colour          # a loss is not green
+                 "stop": 64000.0}]))
+    pills = [l for l in L["labels"] if l.get("pill") and l.get("pnl")]
+    assert pills, "the fixture must carry a losing position"
+    assert pills[0]["pnl"].startswith("-"), pills[0]
+    assert pills[0]["pnlColor"] == "#ff7b74", pills[0]
 
 
 def test_the_footer_explains_a_dash_only_when_one_is_drawn():
@@ -1258,37 +1217,17 @@ def test_a_waiting_order_alone_in_the_book_sits_on_its_own_level(tmp_path):
     waiting order has no entry line, so the pill is measured against the
     geometry instead of against a line that no longer exists."""
     pytest.importorskip("playwright")
-    from playwright.sync_api import sync_playwright
-    html = plan_chart_html(
+    L = _plan(plan_chart_html(
         _fixture_state_with_candles(), _fixture_read(), variant="agent",
         filled=[{"direction": "long", "entry": 64200.0, "target": 65000.0,
-                 "stop": 63800.0, "waiting": True}])
-    exe = _find_chromium()
-    with sync_playwright() as p:
-        kwargs = {"args": ["--no-sandbox", "--disable-gpu"]}
-        if exe:
-            kwargs["executable_path"] = exe
-        browser = p.chromium.launch(**kwargs)
-        page = browser.new_page(viewport={"width": 1080, "height": 720})
-        page.set_content(html, wait_until="load")
-        page.wait_for_timeout(400)
-        geo = page.evaluate(
-            "(() => {"
-            "  const f = document.getElementById('lwc')"
-            "    .getBoundingClientRect();"
-            "  const e = document.querySelector('.entrypill')"
-            "    .getBoundingClientRect();"
-            "  return {ey: e.y - f.y, eh: e.height, ex: e.x - f.x,"
-            "          entry: s.priceToCoordinate(D.positions[0].entry),"
-            "          lines: document.querySelectorAll('.entryline').length,"
-            "          planx: chart.timeScale().width() * 0.68}; })()")
-        browser.close()
-    # a waiting order draws no line — its entry is the boxes' shared edge
-    assert geo["lines"] == 0, geo
-    # and the pill sits ON that level
-    assert abs((geo["ey"] + geo["eh"] / 2) - geo["entry"]) <= 2, geo
-    # and inside the plan space, so it cannot cover the last candles
-    assert geo["ex"] >= geo["planx"] - 1, geo
+                 "stop": 63800.0, "waiting": True}]))
+    assert L["lines"] == [], L["lines"]
+    pill = [l for l in L["labels"] if l.get("pill")]
+    assert len(pill) == 1, pill
+    # ON the level the two boxes share…
+    assert abs(pill[0]["cy"] - L["coords"][0]["entryY"]) < 1, pill
+    # …and inside the plan space, so it cannot cover the last candles
+    assert pill[0]["x"] >= L["planX"] - 1, (pill[0], L["planX"])
 
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")

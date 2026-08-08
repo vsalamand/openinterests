@@ -767,11 +767,16 @@ def _agent_book(cards_path, spots: dict, now_ts: int, *,
     def _shown(group):
         return [s for s in group if _card_rr(s.get("card") or {}) is not None]
 
-    rows = []
+    rows, printed = [], []
     for group, word in ((_shown(filled), "open"), (_shown(waiting), "waiting")):
         if not group:
             continue
         gain = sum(_card_rr(s["card"]) for s in group)
+        # THE ARITHMETIC CLOSES ON THE PRINTED NUMBERS, not on the ones
+        # behind them: the rows show `+2.2R` and `+16.6R`, so a total of
+        # `+18.9R` — right to the cent, wrong on the page — invites
+        # exactly the addition D-01 was filed for.
+        printed.append(round(gain, 1))
         # ONE sign convention: risk is stated as risk, upside carries the
         # plus. "+3R if filled" next to "+7.5R more" read as two gains.
         # `risk N` / `target +N`: the label carries the meaning and the
@@ -792,14 +797,14 @@ def _agent_book(cards_path, spots: dict, now_ts: int, *,
         # Named only when it is true — half the total on a single card —
         # and with both numbers, so the claim is checkable without
         # recomputing anything.
-        gains = sorted((_card_rr(s["card"]) for s in
+        gains = sorted((round(_card_rr(s["card"]), 1) for s in
                         _shown(filled) + _shown(waiting)), reverse=True)
         # 60%, not "more than half": two cards of 2.0R each are exactly
         # half and are not concentrated at all, so the honest line there is
         # no line. What the finding describes is DOMINANCE — 15.8R of a
         # 20.5R total, 77% on one card.
         if len(gains) > 1 and gains[0] >= 0.6 * sum(gains):
-            rows.append(f"Top card +{gains[0]:.1f}R of +{sum(gains):.1f}R")
+            rows.append(f"Top card +{gains[0]:.1f}R of +{sum(printed):.1f}R")
         # A CONFLICT IS AN EXPOSURE FACT, not only a row marker. `⚠ vs
         # LONG` states it per order; the block that answers "what am I
         # carrying" said nothing, so a reviewer read one open LONG and two
@@ -807,7 +812,12 @@ def _agent_book(cards_path, spots: dict, now_ts: int, *,
         # MEANS is unchanged and stated in the footer — the cards resolve
         # independently, there is no capital to net — but the reader is no
         # longer left to derive the count from the rows.
-        clash = sum(1 for w in _shown(waiting)
+        # COUNTED ON THE ROWS THE READER CAN CHECK. `⚠ vs LONG` renders
+        # on the five orders the queue shows, so counting the hidden ones
+        # too would state a number the book cannot account for — the
+        # A-38 unverifiable-aggregate class, which is what this line
+        # exists to avoid rather than to repeat.
+        clash = sum(1 for w in _shown(shown_wait)
                     if _relation(w["card"],
                                  (w["card"].get("entry_zone") or {}).get("min"),
                                  filled).startswith("⚠"))

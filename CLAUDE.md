@@ -156,7 +156,22 @@ runs unattended on an EU VPS; this repo is the whole system.
   product: the BRIEF chart answers "where are we and what would make me
   act" (structure + the two conditional branches); the AGENT chart
   answers "what am I carrying" (the book, each card its own box
-  including the waiting ones, no market structure). The no-trade band is no longer shaded — its edges
+  including the waiting ones, no market structure). **The plan is drawn
+  by the library, not by hand** (2026-08-08, Vincent: *"pourquoi tu
+  n'utilises pas les éléments natifs de TradingView ? On perd du temps
+  à réinventer la roue"*): Lightweight Charts ships no indicator and no
+  drawing tool — those live in the licensed Charting Library, which
+  would recompute its own numbers from a datafeed, and the picture must
+  show the numbers the brief states and the cards hash. But its
+  `attachPrimitive` API exists for drawing in price/time space and we
+  were using it zero times. So LAYOUT stays ours (every placement rule
+  is a closed finding) and PAINTING is the library's canvas: the pane
+  clips natively, and the layout is published on `window.__plan` so the
+  render tests measure the object the renderer paints from. The plan
+  space holds THREE boxes at a phone's width — measured, not guessed —
+  so the book chart draws the nearest three and the footer counts the
+  rest (`+N further out, not drawn`): no silent cap, the same rule the
+  book's queue already follows. The no-trade band is no longer shaded — its edges
   ARE the two entry lines, and the header names it.
 - **One asset per Telegram chat** (2026-08-01, Vincent): per-asset bots via
   OI_TG_TOKEN_<ASSET> / OI_TG_CHAT_<ASSET> in the VPS .env (BotFather-made;
