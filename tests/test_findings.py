@@ -262,3 +262,53 @@ def test_a_defect_is_never_dropped_for_the_words_it_uses():
             "NEW | ouvert | la légende dit OK alors que la boîte est tronquée\n")
     rows = findings.parse(text, product="checkin")
     assert len(rows) == 5, rows
+
+def test_no_closed_row_is_closed_on_nothing():
+    """A row said `fixed` and named no guard at all — 44 of them, all the
+    oldest, written before the "no row without a test" rule existed. They
+    were closed on my word, which is exactly what produced the two check-in
+    regressions of 2026-08-08: a fix nobody could re-check.
+
+    Three verdicts are legitimate and no fourth is: a NAMED test, the word
+    `judgement` (taste, prose — it WILL come back, which is information),
+    or `SUPERSEDED` (the behaviour it describes no longer exists, and the
+    row says so because the closed rows travel to the reviewers verbatim).
+    """
+    import re
+    text = (REPO / "docs" / "PANEL-FINDINGS.md").read_text(encoding="utf-8")
+    section, naked, seen = None, [], 0
+    for line in text.splitlines():
+        if line.startswith("## "):
+            section = line[3:].split("—")[0].strip()
+        elif (section.startswith("Fixed") if section else False) and \
+                line.startswith("| ") and not line.startswith(("| ID", "|---")):
+            seen += 1
+            # THE LAST COLUMN ONLY. Scanning the whole row let a finding
+            # whose DESCRIPTION quotes a test name pass with an empty guard
+            # column — the same "looks guarded, is not" defect this test
+            # exists to end, one level up.
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            guard = cells[-1] if len(cells) >= 4 else ""
+            if not re.search(r"`test_\w+`|judgement|SUPERSEDED", guard):
+                naked.append(cells[0].strip())
+    # A FLOOR, or a renamed heading makes this scan zero rows and stay green
+    # — which is how a guard becomes decoration.
+    assert seen >= 100, f"only {seen} closed rows scanned; the heading moved?"
+    assert naked == [], (
+        f"{len(naked)} closed row(s) name no guard: {naked}. A fix with no "
+        "test has a re-offence date; say `judgement` if none can exist.")
+
+def test_a_dashboard_panel_file_is_filed_under_the_dashboard(tmp_path):
+    """A-45. `ingest()` inferred the product from a fixed tuple that did
+    not know `dashboard`, so its findings would have landed as `B-nn` brief
+    rows and the `## Open — dashboard` section could never fill."""
+    p = tmp_path / "2026-08-08-panel-dashboard.md"
+    p.write_text("## claude\n\nnote 3/5\n\nREGISTRE:\n"
+                 "NEW | ouvert | l'arithmétique ne boucle pas\n",
+                 encoding="utf-8")
+    jp = tmp_path / "findings.jsonl"
+    n = findings.ingest([p], journal=jp, today="2026-08-08")
+    assert n == 1
+    import json
+    row = json.loads(jp.read_text(encoding="utf-8").splitlines()[0])
+    assert row["product"] == "dashboard", row

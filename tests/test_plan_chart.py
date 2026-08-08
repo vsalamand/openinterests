@@ -953,6 +953,52 @@ def test_a_clipped_box_does_not_pretend_its_edge_is_the_target(tmp_path):
     assert green[0][0] != "0px", green             # the entry edge stays
 
 
+def test_the_header_carries_the_timeframe_and_the_axis_precision():
+    """V-53 (the timeframe was only in the footer legend, which is gone)
+    and V-45 (`1,903.55` in the header against `1903.5` on the axis — one
+    price, two roundings). Both were closed with prose; neither had an
+    assertion until this one."""
+    html = plan_chart_html(_fixture_state_with_candles(), _fixture_read())
+    head = html.split("<header>", 1)[1].split("</header>", 1)[0]
+    assert "· 4h ·" in head, head            # the timeframe, on the picture
+    assert "Swing plan" in head
+    # BTC renders at the axis precision (whole dollars), never at the
+    # state's own float
+    import re
+    for px in re.findall(r"spot ([\d,.]+)", head):
+        assert "." not in px, head
+
+
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_a_losing_position_is_not_coloured_like_a_winning_one(tmp_path):
+    """V-40/V-54, filed twice: `-0.6R` printed inside a GREEN label is a
+    contradiction the eye resolves the wrong way. Closed twice with prose
+    and a measurement I did by hand; this asserts the computed colour."""
+    pytest.importorskip("playwright")
+    from playwright.sync_api import sync_playwright
+    html = plan_chart_html(
+        _fixture_state_with_candles(), _fixture_read(), variant="agent",
+        filled=[{"direction": "long", "entry": 64800.0, "target": 66000.0,
+                 "stop": 64000.0}])
+    exe = _find_chromium()
+    with sync_playwright() as p:
+        kwargs = {"args": ["--no-sandbox", "--disable-gpu"]}
+        if exe:
+            kwargs["executable_path"] = exe
+        browser = p.chromium.launch(**kwargs)
+        page = browser.new_page(viewport={"width": 1080, "height": 720})
+        page.set_content(html, wait_until="load")
+        page.wait_for_timeout(400)
+        colour = page.evaluate(
+            "(() => {const e = Array.from(document.querySelectorAll('span'))"
+            "  .find(x => /^\\s*·\\s*-\\d/.test(x.textContent));"
+            " return e && getComputedStyle(e).color; })()")
+        browser.close()
+    assert colour, "the fixture must carry a losing position"
+    r, g, b = [int(v) for v in colour[4:-1].split(",")]
+    assert r > g and r > b, colour          # a loss is not green
+
+
 def test_the_footer_explains_a_dash_only_when_one_is_drawn():
     """A legend for a symbol that is not on the picture is the A-21 defect
     in its purest form: the book held no waiting order and the footer
