@@ -536,7 +536,13 @@ fakes, zero network.
   editor). Fired by deploy/.panel marker; output in job logs only —
   read-only input for iteration, never an action. `--vendors x,y` =
   diagnostic run (restricted reviewers, no panel-file persistence); vendor
-  HTTP error bodies surface in HttpError. Fable (`claude-fable-5`) reviews
+  HTTP error bodies surface in HttpError. **Charts are a PANEL too**
+  (2026-08-07, Vincent: *"pourquoi sur le chart Grok ne tourne pas ?"*)
+  — `chart_review` was a fallback chain, so the first vendor that
+  answered ended the pass and the trader's eye never saw a chart.
+  Every vision-capable key now reviews the image; inside Anthropic
+  the model list stays a fallback (two models of one provider are
+  not two voices). Fable (`claude-fable-5`) reviews
   first, Sonnet fallback; delta mode feeds the prior panel back so only NEW
   findings appear. All marker workflows skip force-push events
   (`!github.event.forced`) — the post-merge rebase force-push must not

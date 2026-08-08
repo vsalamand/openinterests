@@ -344,9 +344,50 @@ def test_chart_review_reports_billing_when_every_vendor_is_out(tmp_path):
         raise RuntimeError("insufficient quota")
 
     out = chart_review(png, client=_Dead(), env={"XAI_API_KEY": "k"},
+                       poster=poster, findings="")
+    # The charts are a PANEL now, so a dead vendor reports itself where its
+    # review would have been instead of collapsing the whole pass — but the
+    # operator still learns it is BILLING, on every one of them.
+    assert "review failed" in out and "recharge the console" in out
+    assert "anthropic vision unavailable" in out
+
+
+def test_every_vision_vendor_reviews_the_chart_not_just_the_first(tmp_path):
+    """Vincent, 2026-08-07: *"pourquoi sur le chart Grok ne tourne pas ?
+    c'est souvent lui qui donne les feedbacks traders et lecteurs les plus
+    pertinents"*. Every TEXT product got every voice; the charts got the
+    first one that answered, so the trader's eye never saw a chart as long
+    as Fable worked."""
+    from analysis.panel import chart_review
+    png = tmp_path / "plan.png"
+    png.write_bytes(b"\x89PNG\r\n\x1a\n fake")
+    seen = []
+
+    class _Block:
+        type, text = "text", "fable dit 4/5"
+
+    class _Resp:
+        content, stop_reason = [_Block()], "end_turn"
+
+    class _Client:
+        class messages:
+            @staticmethod
+            def create(**kw):
+                seen.append("anthropic")
+                return _Resp()
+
+    def poster(url, body, headers=None):
+        seen.append(url)
+        return {"choices": [{"message": {"content": "grok dit 3/5"}}]}
+
+    out = chart_review(png, client=_Client(), findings="",
+                       env={"XAI_API_KEY": "k", "GEMINI_API_KEY": "g"},
                        poster=poster)
-    assert out.startswith("(chart review failed")
-    assert "recharge the console" in out
+    assert "fable dit 4/5" in out and "grok dit 3/5" in out
+    assert sum("x.ai" in s for s in seen) == 1
+    assert sum("generativelanguage" in s for s in seen) == 1
+    # one Anthropic call: two models of ONE provider are one voice
+    assert seen.count("anthropic") == 1
 
 
 def test_chart_review_skips_anthropic_without_a_key(tmp_path):
