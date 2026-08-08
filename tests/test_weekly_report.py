@@ -101,7 +101,7 @@ def test_dashboard_agent_section_swing_and_shadow(tmp_path):
     text = build_report(now_ts=NOW, cards_path=jp, shadow_path=sp,
                         **_paths(tmp_path))
     # 1 resolved fill (target_hit), 1 open, 1 no_fill excluded from W/L.
-    assert "Swing: 1 fills · 1W/0L · +3.17R avg · 1 live" in text
+    assert "Swing: 1 filled · 1 resolved: 1W/0L · +3.17R avg" in text
     assert "Control (shadow): 3 card(s) · 1 filled · read at round boundary" in text
 
 
@@ -117,10 +117,57 @@ def test_dashboard_intraday_count_restart(tmp_path):
     jp2 = _mk_cards(tmp_path / "post", created="2026-08-05T13:00:00Z",
                     expiry="2026-08-06T01:00:00Z", timeframe="intraday")
     text = build_report(now_ts=NOW, cards_path=jp2, **_paths(tmp_path))
-    assert "Day Trade: 1/40 fills toward verdict" in text
+    assert "Day Trade: 1/40 filled toward verdict" in text
 
 
 def test_dashboard_health_line_rides_ops(tmp_path):
     text = build_report(now_ts=NOW, health_line="Health check: 0 failure(s), 0 warning(s)",
                         **_paths(tmp_path))
     assert "Health check: 0 failure(s), 0 warning(s)" in text
+
+def test_the_agent_arithmetic_closes(tmp_path):
+    """Round 13, all three voices: "18 fills ≠ 5W+12L", ""5 live" ≠ "1 open
+    + 4 waiting"", "record 6W/16L ≠ somme des produits". Every count was
+    correct and the LINE invited the reader to add them. The rendered line
+    is what is asserted — the first version of this test computed the
+    numbers itself and ended on a tautology, guarding nothing."""
+    import re
+    from openinterests import weekly_report as wr
+    from openinterests.cards import journal as _j
+    from openinterests.cards.schema import (
+        SetupCard, CardSource, EntryZone, new_card_id)
+    jp = tmp_path / "cards.jsonl"
+    src = CardSource(brief_id="b", brief_hash="x" * 64,
+                     lexicon_version="0.6", model_id="m")
+
+    def _card():
+        return SetupCard(
+            card_id=new_card_id(), created_at="2026-08-06T06:30:00Z",
+            source=src, asset="BTC", timeframe="swing", direction="long",
+            entry_zone=EntryZone(min=64000.0, max=64000.0),
+            invalidation=63400.0, targets=[65900.0],
+            horizon_expiry="2026-08-11T06:30:00Z", confidence="mod")
+
+    for r, status in ((2.0, "target_hit"), (2.0, "target_hit"),
+                      (-1.0, "invalidated")):
+        c = _card()
+        _j.emit_event(c, "2026-08-06T06:30Z", jp)
+        _j.append_event({"event": "filled", "card_id": c.card_id,
+                         "ts": "2026-08-06T08:00:00Z",
+                         "entry_ref": 64000.0}, jp)
+        _j.append_event({"event": "resolved", "card_id": c.card_id,
+                         "ts": "2026-08-07T08:00:00Z", "status": status,
+                         "r": r, "exit_price": 65900.0}, jp)
+    held = _card()                      # filled, still open
+    _j.emit_event(held, "2026-08-06T06:30Z", jp)
+    _j.append_event({"event": "filled", "card_id": held.card_id,
+                     "ts": "2026-08-07T08:00:00Z", "entry_ref": 64000.0}, jp)
+    _j.emit_event(_card(), "2026-08-06T06:30Z", jp)      # waiting
+
+    line = [l for l in wr._agent_lines(jp, None) if l.startswith("Swing:")][0]
+    n = {k: int(v) for v, k in re.findall(
+        r"(\d+) (filled|resolved|still open|waiting)", line)}
+    assert n["filled"] == n["resolved"] + n["still open"], line
+    assert n == {"filled": 4, "resolved": 3, "still open": 1, "waiting": 1}, line
+    # "open" no longer names two different things on two lines
+    assert "live" not in line, line

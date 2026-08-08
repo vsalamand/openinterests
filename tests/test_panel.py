@@ -204,7 +204,7 @@ def test_chart_review_rides_the_panel_when_png_exists(tmp_path, capsys):
     panel.main(["--assets", "BTC", "--products", "swing"],
                env={"ANTHROPIC_API_KEY": "x"}, briefs_dir=tmp_path,
                reviewers_fn=fake_reviewers,
-               chart_review_fn=lambda png: calls.append(png) or "lisible 4/5",
+               chart_review_fn=lambda png, **k: calls.append(png) or "lisible 4/5",
                today="2026-08-02")
     out = capsys.readouterr().out
     assert "## chart" in out and "lisible 4/5" in out
@@ -216,7 +216,7 @@ def test_chart_review_rides_the_panel_when_png_exists(tmp_path, capsys):
     panel.main(["--assets", "BTC", "--products", "swing"],
                env={"ANTHROPIC_API_KEY": "x"}, briefs_dir=tmp_path,
                reviewers_fn=fake_reviewers,
-               chart_review_fn=lambda png: calls.append(png) or "x",
+               chart_review_fn=lambda png, **k: calls.append(png) or "x",
                today="2026-08-02")
     assert calls == []
 
@@ -582,7 +582,7 @@ def test_every_reviewer_is_asked_for_the_machine_readable_block():
         ("grok", lambda p, b: seen.append(p) or "ok")], findings="")
     assert seen and all("REGISTRE:" in p for p in seen)
     src = (REPO / "analysis" / "panel.py").read_text(encoding="utf-8")
-    assert "CHART_PROMPT + REGISTRE" in src   # the vision call too
+    assert "CHART_PROMPT + which + REGISTRE" in src   # the vision call too
 
 
 def test_the_agent_charts_reach_the_vision_review(tmp_path, capsys):
@@ -603,9 +603,13 @@ def test_the_agent_charts_reach_the_vision_review(tmp_path, capsys):
     panel.main(["--products", "dashboard", "--assets", "BTC,ETH"],
                env={"ANTHROPIC_API_KEY": "x"}, briefs_dir=tmp_path,
                reviewers_fn=lambda e: [("claude", lambda p, b: "ok")],
-               chart_review_fn=lambda png: calls.append(png.name) or "3/5",
+               chart_review_fn=lambda png, **k: calls.append((png.name, k.get('kind'))) or "3/5",
                today=FIXTURE_DAY)
     out = capsys.readouterr().out
-    assert sorted(calls) == [f"{FIXTURE_DAY}-BTC.agent.png",
-                             f"{FIXTURE_DAY}-ETH.agent.png"], calls
+    assert sorted(n for n, _ in calls) == [f"{FIXTURE_DAY}-BTC.agent.png",
+                                          f"{FIXTURE_DAY}-ETH.agent.png"], calls
+    # and each image says WHICH product it is: the lens describes both, and
+    # one reviewer of three judged the brief charts against the AGENT
+    # standard every time — its two lowest scores were entirely that
+    assert {k for _, k in calls} == {"agent"}, calls
     assert "## chart · BTC" in out and "## chart · ETH" in out

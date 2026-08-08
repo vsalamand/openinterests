@@ -118,7 +118,7 @@ def _product_lines(rows: list) -> list:
             voi = sum(m["judge_voice"] for m in judged) / len(judged)
             line += f" · judge {acc:.1f}/{rec:.1f}/{voi:.1f}"
         if aborted:
-            line += f" · {len(aborted)} failed run(s)"
+            line += f" · {len(aborted)} run(s) published nothing"
         out.append(line)
     checkins = sum(1 for m in rows if m.get("checkin"))
     if checkins:
@@ -135,7 +135,10 @@ def _cohort_stats(states: list) -> dict:
     wins = sum(1 for r in rs if r > 0)
     return {
         "fills": len(resolved) + len(live_filled),
-        "open": sum(1 for s in states if s["status"] in ("open", "filled")),
+        # `open` meant "filled or waiting" while the book below used the
+        # same word for "filled" alone. Two names, two meanings, no overlap.
+        "carried": len(live_filled),
+        "waiting": sum(1 for s in states if s["status"] == "open"),
         "wins": wins, "losses": len(rs) - wins,
         "avg_r": (sum(rs) / len(rs)) if rs else None,
         "no_fill": sum(1 for s in states if s["status"] == "no_fill"),
@@ -156,15 +159,23 @@ def _agent_lines(cards_path, shadow_path, book: "list | None" = None) -> list:
             continue
         st = _cohort_stats(pool)
         target = f"/{VERDICT_N[tf]}" if tf in VERDICT_N else ""
-        line = f"{label}: {st['fills']}{target} fills"
+        # THE ARITHMETIC HAS TO CLOSE. "18 fills · 5W/12L · 5 live" invited
+        # the reader to add, and the numbers did not: fills counts cards
+        # that filled AND are still open, W/L counts only the resolved
+        # ones, and "live" then meant something a THIRD line called "open"
+        # (all three filed, round 13). Every count now says what it counts.
+        line = f"{label}: {st['fills']}{target} filled"
         if tf in VERDICT_N:
             line += " toward verdict"
-        if st["wins"] + st["losses"]:
-            line += f" · {st['wins']}W/{st['losses']}L"
+        done = st["wins"] + st["losses"]
+        if done:
+            line += f" · {done} resolved: {st['wins']}W/{st['losses']}L"
             if st["avg_r"] is not None:
                 line += f" · {st['avg_r']:+.2f}R avg"
-        if st["open"]:
-            line += f" · {st['open']} live"
+        if st["carried"]:
+            line += f" · {st['carried']} still open"
+        if st["waiting"]:
+            line += f" · {st['waiting']} waiting"
         out.append(line)
     shadow = list(journal_mod.cards_state(
         journal_mod.load_events(shadow_path)).values()) if shadow_path else []
@@ -205,6 +216,9 @@ def build_report(*, metrics_path, outcomes_path,
     lines.append("")
 
     lines.append("OPS")
+    # NOT "failures": PRODUITS counts runs that published nothing, OPS
+    # counts health-check assertions. One word for two things read as a
+    # contradiction ("11 failed runs vs 0 failure", round 13).
     lines.append(health_line or "Health check: not available this run")
     gapped = [m.get("gaps") for m in rows if m.get("gaps") is not None]
     if gapped:
