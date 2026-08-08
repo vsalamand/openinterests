@@ -966,8 +966,15 @@ def test_the_book_and_its_chart_ride_the_weekly_dashboard(tmp_path):
     assert "TODAY" not in weekly[0], weekly[0]
     # ...and its chart follows its TEXT, on the dashboard's own chat: two
     # halves of one artefact in two chats is a split nobody asked for
-    assert any(t == "123:SECRET-token" and c and c.startswith("BTC ·")
-               and ".agent.png" in p for t, p, c in photos), photos
+    # ONE PICTURE PER CARD (2026-08-08), each on its own path — every
+    # card used to overwrite one `.agent.png`, so the panel's glob then
+    # reviewed an arbitrary one.
+    book_shots = [(t, p, c) for t, p, c in photos if ".agent.png" in p]
+    assert len(book_shots) == 1, photos
+    t, p, c = book_shots[0]
+    assert t == "123:SECRET-token", photos
+    assert c == "BTC · IN 64,000 · 1/1", photos
+    assert p.endswith("2026-07-22-BTC.0.agent.png"), p
     # the dashboard is persisted like every other product, so the panel can
     # review it in production and not only in preview
     assert (tmp_path / "briefs" / "2026-07-22-dashboard.md").exists()

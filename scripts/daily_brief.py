@@ -1210,6 +1210,54 @@ def _filled_cards(cards_path, asset: str, timeframe: str) -> list:
         return []
 
 
+def _book_chart_cards(cards_path, spots: dict) -> dict:
+    """The book's cards, in the book's own order, ONE PER CHART.
+
+    Vincent, 2026-08-08: *"si trop compliqué d'avoir plusieurs trades sur
+    un seul, alors peut-être envisager 1 chart par trade ?"* — and he is
+    right about where the complexity comes from. Packing N trades into one
+    picture is what produced the cells, the shrinking pill, the three-card
+    cap, the label truncation and V-89, and half of V-85 with them: two
+    cards can only print the same price twice if they share a frame.
+
+    Nothing is lost, because the PORTFOLIO view was never in the image.
+    EXPOSURE, the conflicts, `↷ after SL`, the totals in R — the text book
+    answers "am I carrying two correlated bets". The picture answers "what
+    does this trade look like", one question per card.
+
+    ONE QUEUE, ACROSS ASSETS, exactly like `_agent_book`: what is carried
+    first, then the five nearest orders whichever asset they belong to.
+    Capping five PER ASSET published seven pictures under a text listing
+    five and saying `+2 more, further out` — an invariant contradicted on
+    the same page (found by `/code-review`).
+    """
+    out, waiting = {a: [] for a in spots}, []
+    for asset, spot in spots.items():
+        for tf in ("swing", "intraday"):
+            for c in (_filled_cards(cards_path, asset, tf)
+                      + _live_entries(cards_path, asset, tf)):
+                if not all(c.get(k) is not None
+                           for k in ("entry", "target", "stop")):
+                    continue
+                c = dict(c, asset=asset)
+                if c.get("waiting"):
+                    d = (abs(c["entry"] - spot) / spot if spot else 9e9)
+                    waiting.append((d, asset, c))
+                else:
+                    out[asset].append(c)
+    for _, asset, c in sorted(waiting, key=lambda t: t[0])[:5]:
+        out[asset].append(c)
+    return {a: v for a, v in out.items() if v}
+
+
+def _card_label(c: dict, scale: float) -> str:
+    """How a single-card chart names itself — the pill's own words, so the
+    caption and the picture cannot drift."""
+    from openinterests.renderers.plan_chart import _fmt_px
+    return (("WAITING " if c.get("waiting") else "IN ")
+            + _fmt_px(float(c["entry"]), scale))
+
+
 def _send_plan_chart(state, read, token, chat_id, send_photo, out_path,
                      filled: "list | None" = None,
                      variant: str = "brief",
@@ -1386,26 +1434,36 @@ def _write_dashboard(ctx: dict, cards_path, *, metrics_path, outcomes_path,
         # never work: that file is written inside the Friday-only weekly
         # send, which runs AFTER this — so the chart list was empty every
         # day of the week, silently.
-        charts = []
+        charts, shots = [], []
+        book_charts = _book_chart_cards(cards_path, spots)
         for asset, c in sorted((ctx or {}).items()):
             if c.get("read") is None or not c.get("out"):
                 continue
-            live = [x for tf in ("swing", "intraday")
-                    for x in (_filled_cards(cards_path, asset, tf)
-                              + _live_entries(cards_path, asset, tf))]
-            if not live:
-                continue
-            png = pub / f"{asset}.agent.png"
-            try:
-                from openinterests.renderers.plan_chart import (
-                    plan_chart_html, screenshot_html)
-                doc = plan_chart_html(c["state"], c["read"], filled=live,
-                                      variant="agent")
-                if doc and screenshot_html(doc, png):
-                    charts.append((png.name, f"Livre · {asset}"))
-            except Exception as e:  # noqa: BLE001 — a chart never blocks
-                print(f"dashboard chart failed for {asset} "
-                      f"({type(e).__name__})")
+            # ONE CHART PER CARD (Vincent, 2026-08-08). A page stacks them
+            # at full width; packing them into one frame is what produced
+            # every collision finding the book charts ever collected.
+            for i, card in enumerate(book_charts.get(asset) or []):
+                png = pub / f"{asset}.agent{i}.png"
+                try:
+                    from openinterests.renderers.plan_chart import (
+                        plan_chart_html)
+                    doc = plan_chart_html(c["state"], c["read"],
+                                          filled=[card], variant="agent")
+                    if doc:
+                        shots.append((doc, png))
+                        charts.append((png.name, f"Livre · {asset} · "
+                                       + _card_label(card, c.get("spot")
+                                                     or card["entry"])))
+                except Exception as e:  # noqa: BLE001 — a chart never blocks
+                    print(f"dashboard chart failed for {asset} "
+                          f"({type(e).__name__})")
+        # ONE BROWSER for the whole page. A launch per card turned a page
+        # written on every run into a dozen Chromium starts — and a chart
+        # that fails drops its own row rather than the others.
+        if shots:
+            from openinterests.renderers.plan_chart import screenshot_many
+            screenshot_many(shots)
+            charts = [(n, lb) for n, lb in charts if (pub / n).exists()]
         html = render_dashboard(states=states, spots=spots, report=report,
                                 charts=charts, now_ts=now_ts)
         (pub / "index.html").write_text(html, encoding="utf-8")
@@ -1469,28 +1527,37 @@ def _maybe_send_weekly(token, chat_id, telegram_send, now_ts, *,
         # different chats is the split the product decision did not ask
         # for: the dashboard goes out on the default bot, so its picture
         # does too.
+        # BOTH cohorts, and ONE queue across assets — the same set the
+        # text book above lists, so the pictures and the rows can never
+        # contradict each other about what is carried.
+        book_charts = _book_chart_cards(cards_path_for_chart, spots or {})
         for asset, c in sorted((ctx or {}).items()):
-            # BOTH cohorts. The daily chart was scoped to the run's own
-            # timeframe because it shipped with that product; the dashboard
-            # shows what is CARRIED, and the reader carries both horizons of
-            # an asset in one place — its text book already says so.
-            live = [x for tf in ("swing", "intraday")
-                    for x in (_filled_cards(cards_path_for_chart, asset, tf)
-                              + _live_entries(cards_path_for_chart, asset, tf))]
-            if not live or c.get("read") is None:
+            if c.get("read") is None:
                 continue
-            n_wait = sum(1 for x in live if x.get("waiting"))
-            bits = ([f"{len(live) - n_wait} in position"]
-                    if len(live) - n_wait else [])
-            if n_wait:
-                bits.append(f"{n_wait} waiting")
-            try:
-                _send_plan_chart(c["state"], c["read"], token, chat_id,
-                                 send_photo, c["out"], filled=live,
-                                 variant="agent",
-                                 caption=f"{asset} · " + ", ".join(bits))
-            except Exception as e:  # noqa: BLE001 — never blocks the report
-                print(f"weekly book chart failed ({type(e).__name__})")
+            # ONE PICTURE PER CARD, in the book's order — what is carried
+            # first, then the nearest orders. The portfolio view is in the
+            # TEXT above (exposure, conflicts, totals); a picture answers
+            # "what does this trade look like", which is one question per
+            # card and was never answerable for three at once.
+            cards = book_charts.get(asset) or []
+            for i, card in enumerate(cards):
+                # A REAL PER-CARD PATH. `c["out"]` is the brief's `.md`,
+                # so replacing ".png" in it changed nothing and every card
+                # overwrote one `{date}-{ASSET}.agent.png` — the panel's
+                # own glob then reviewed an arbitrary one (found by
+                # `/code-review`).
+                base = Path(c["out"])
+                out = base.with_name(base.stem + f".{i}" + base.suffix)
+                try:
+                    _send_plan_chart(c["state"], c["read"], token, chat_id,
+                                     send_photo, out, filled=[card],
+                                     variant="agent",
+                                     caption=f"{asset} · "
+                                     + _card_label(card, c.get("spot")
+                                                   or card["entry"])
+                                     + f" · {i + 1}/{len(cards)}")
+                except Exception as e:  # noqa: BLE001 — never blocks the report
+                    print(f"weekly book chart failed ({type(e).__name__})")
     except Exception as e:  # noqa: BLE001 — the report must never block the brief
         print(f"weekly report failed ({type(e).__name__}); continuing")
 
