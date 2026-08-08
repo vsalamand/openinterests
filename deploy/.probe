@@ -1,26 +1,4 @@
-# Probe: what would it take to serve the dashboard from THIS VPS?
-# Read-only. Vincent, 2026-08-07: "je veux accéder au Dashboard par une url,
-# j'ai déjà un vps que l'on utilise pour les bots, peut-on l'utiliser ?"
-# Answering that needs FACTS, not assumptions: what is installed, what is
-# listening, what the firewall allows, whether a name already resolves here.
-echo "=== os / arch ==="
-. /etc/os-release 2>/dev/null && echo "$PRETTY_NAME ($(uname -m))"
-echo "=== is a web server already installed? ==="
-for b in caddy nginx apache2 httpd; do
-  command -v "$b" >/dev/null 2>&1 && echo "FOUND $b -> $(command -v $b)"
-done
-echo "(none of caddy/nginx/apache reported above = none installed)"
-echo "=== what is LISTENING on this box ==="
-(ss -tlnp 2>/dev/null || netstat -tlnp 2>/dev/null) | awk 'NR==1 || /:80 |:443 |:8080 /'
-echo "=== firewall ==="
-command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | head -12 || echo "(no ufw)"
-command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --list-all 2>/dev/null | head -12 || true
-echo "=== public IP (what a DNS record would have to point at) ==="
-curl -s --max-time 8 https://api.ipify.org 2>/dev/null || echo "(could not resolve public IP)"
-echo
-echo "=== disk + memory headroom ==="
-df -h / | tail -1
-free -m 2>/dev/null | awk 'NR<=2'
-echo "=== does the run already write anything web-shaped? ==="
-ls -la ~/openinterests/briefs/*.html 2>/dev/null | tail -3 || echo "(no html artefacts yet)"
-echo "=== probe done ==="
+# Idle. Write a read-only diagnostic command here and push to run it on the
+# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
+# that fired it — never left armed.
+echo "probe idle"
