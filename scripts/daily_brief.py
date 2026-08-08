@@ -21,7 +21,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -1231,7 +1230,8 @@ def _health_summary() -> "str | None":
 
 def _write_dashboard(ctx: dict, cards_path, *, metrics_path, outcomes_path,
                      shadow_path, now_ts: int, public_dir=None,
-                     briefs_dir=None) -> "Path | None":
+                     briefs_dir=None, health_line: "str | None" = None,
+                     ) -> "Path | None":
     """Write the state page. EVERY run, not only Friday.
 
     Vincent, 2026-08-08: the state half lives on a page, not in a message —
@@ -1242,6 +1242,13 @@ def _write_dashboard(ctx: dict, cards_path, *, metrics_path, outcomes_path,
 
     Best-effort at every step: the dashboard never blocks a product.
     """
+    if not ctx:
+        # A run where every asset aborted on missing data has NOTHING to
+        # say about the state — and replacing the page with "Rien en cours"
+        # while cards are open is worse than leaving yesterday's, which is
+        # at least true of a moment.
+        print("dashboard left as it was (no asset priced this run)")
+        return None
     try:
         from openinterests.dashboard import render_dashboard
         from openinterests.cards import journal as cards_journal
@@ -1260,7 +1267,7 @@ def _write_dashboard(ctx: dict, cards_path, *, metrics_path, outcomes_path,
         report = weekly_report.build_report(
             metrics_path=metrics_path, outcomes_path=outcomes_path,
             cards_path=cards_path, shadow_path=shadow_path,
-            health_line=_health_summary(),
+            health_line=health_line,
             # WITH the book, like the Friday message: "verbatim" has to be
             # true of the arguments too, or the page and the message state
             # the same section differently.
@@ -1308,7 +1315,7 @@ def _maybe_send_weekly(token, chat_id, telegram_send, now_ts, *,
                        spots: "dict | None" = None,
                        ctx: "dict | None" = None,
                        cards_path_for_chart=None, send_photo=None,
-                       briefs_dir=None) -> None:
+                       briefs_dir=None, health_line=None) -> None:
     """Friday only (or OI_FORCE_WEEKLY=1): send the deterministic weekly report
     as a second Telegram message. Marker file dedupes same-day re-runs.
     Never blocks the daily run."""
@@ -1326,7 +1333,9 @@ def _maybe_send_weekly(token, chat_id, telegram_send, now_ts, *,
         text = weekly_report.build_report(
             metrics_path=metrics_path,
             outcomes_path=outcomes_path, cards_path=cards_path,
-            shadow_path=shadow_path, health_line=_health_summary(),
+            shadow_path=shadow_path,
+            health_line=health_line if health_line is not None
+            else _health_summary(),
             book=(_agent_book(cards_path, spots or {}, now_ts,
                               include_events=False).splitlines()
                   if spots else None),
@@ -1492,16 +1501,22 @@ def run(*, getter, poster, client, telegram_send, now_ts, env,
         except OSError as e:
             print(f"agent digest not saved ({type(e).__name__})")
 
+    # ONCE. `_health_summary` spawns health_check.py; computing it in the
+    # page AND in the weekly ran it twice every Friday and once on every
+    # check-in day, for one line of text.
+    health_line = _health_summary()
     _write_dashboard(agent_spots, cards_path, metrics_path=metrics_path,
                      outcomes_path=outcomes_path, shadow_path=shadow_path,
                      now_ts=now_ts, briefs_dir=briefs_dir,
+                     health_line=health_line,
                      public_dir=env.get("OI_PUBLIC_DIR"))
     _maybe_send_weekly(token, chat_id, telegram_send, now_ts,
                        metrics_path=metrics_path,
                        outcomes_path=outcomes_path, cards_path=cards_path,
                        shadow_path=shadow_path, env=env, spots=spots,
                        ctx=agent_spots, cards_path_for_chart=cards_path,
-                       send_photo=send_photo, briefs_dir=briefs_dir)
+                       send_photo=send_photo, briefs_dir=briefs_dir,
+                       health_line=health_line)
     return 0
 
 

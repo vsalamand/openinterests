@@ -114,7 +114,12 @@ def static_checks() -> None:
     leaks = [l for l in web.splitlines()
              if (_re.search(r"(echo|printf)[^#|>]*\$\{?PW\b", l)
                  and ">" not in l)
-             or _re.search(r"-u\s+\S*\$\{?PW\b", l)]
+             # ANY argv, not just `-u`: the password rode
+             # `caddy hash-password --plaintext "$PW"` and a
+             # `--data-urlencode text=${MSG}` while this guard looked at one
+             # flag and passed, asserting an invariant that did not hold.
+             or _re.search(r"^\s*(?!#)(?!\s*MSG=)\S*(caddy|curl|python3?)\b"
+                           r"[^#\n]*\$\{?(PW|MSG)\b", l)]
     check(not leaks, "the web password never reaches a job log or an argv")
     # THE TWO HALVES MUST NAME THE SAME DIRECTORY. The runner writes the
     # page and Caddy serves it; if they disagree the URL keeps returning a

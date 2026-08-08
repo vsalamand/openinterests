@@ -61,6 +61,16 @@ def _esc(v) -> str:
     return html.escape(str(v), quote=True)
 
 
+def _as_text(s: str) -> str:
+    """The weekly report carries the agent book, which is written in
+    TELEGRAM HTML. Escaped whole, the page printed a literal
+    `<b>EXPOSURE</b>` and `&lt;0.01%`; the tags come off and the entities
+    come back before anything is escaped for THIS medium."""
+    import re
+    return html.unescape(re.sub(r"</?(?:b|i|u|s|code|pre|blockquote"
+                               r"(?: expandable)?)>", "", s or ""))
+
+
 def _rr(card: dict):
     """A card's geometric ratio, from the ONE implementation. Writing a
     second one here is the twin-drift defect the registry exists to catch,
@@ -76,12 +86,14 @@ def _px(v, scale) -> str:
 def _rows(states: list, spots: dict) -> list:
     """One row per live card: what it is, where it sits, what it risks."""
     out = []
-    # ONLY WHAT THIS RUN PRICED. The 13:00 pass prices BTC alone, and a page
-    # showing ETH rows with no live price is the book the panel scored 2/5 —
-    # the same invariant `_agent_book` holds, on the same facts.
-    live = [s for s in states
-            if s.get("status") in ("open", "filled")
-            and ((s.get("card") or {}).get("asset") in (spots or {}))]
+    # EVERY live card, priced or not. The Telegram book drops what it
+    # cannot price because its whole value is the live R; a STATE page has
+    # the opposite duty — it is the one place exposure must be COMPLETE.
+    # Filtering here meant the 13:00 BTC-only pass overwrote the morning
+    # page, dropped every ETH row and understated the risk for seventeen
+    # hours. An unpriced row shows its geometry and leaves the P&L blank,
+    # which is true; hiding it is not.
+    live = [s for s in states if s.get("status") in ("open", "filled")]
     for s in sorted(live, key=lambda s: s["status"] != "filled"):
         c = s.get("card") or {}
         entry = (c.get("entry_zone") or {}).get("min")
@@ -102,8 +114,13 @@ def _rows(states: list, spots: dict) -> list:
             pnl = "0.0R" if abs(v) < 0.05 else f"{v:+.1f}R"
         dist = ""
         if s["status"] != "filled" and sp:
+            # Same floor as every other surface: a distance that rounds to
+            # zero hides the very thing the row exists for.
             d = (entry - sp) / sp * 100
-            dist = f"{d:+.2f}%" if abs(d) < 0.1 else f"{d:+.1f}%"
+            if abs(d) < 0.005:
+                dist = "<0.01%"
+            else:
+                dist = f"{d:+.2f}%" if abs(d) < 0.1 else f"{d:+.1f}%"
         rr = _rr(c)
         out.append({
             "asset": asset, "long": long_,
@@ -183,10 +200,10 @@ def render_dashboard(*, states: list, spots: dict, report: str,
         body.append('<pre style="white-space:pre-wrap;font:14px/1.6 '
                     'ui-monospace,SFMono-Regular,Menlo,monospace;'
                     'color:var(--fg);margin:0">'
-                    + _esc(report) + "</pre>")
+                    + _esc(_as_text(report)) + "</pre>")
 
     for src, cap in (charts or []):
-        body.append(f'<h2>{_esc(cap)}</h2><img alt="{_esc(cap)}" src="{src}">')
+        body.append(f'<h2>{_esc(cap)}</h2><img alt="{_esc(cap)}" src="{_esc(src)}">')
 
     body.append(
         '<footer>Lecture seule : cette page n\'écrit rien dans le journal — '

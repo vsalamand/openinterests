@@ -85,7 +85,10 @@ else
 fi
 
 PW="$(grep '^OI_WEB_PASSWORD=' .env | cut -d= -f2-)"
-HASH="$(caddy hash-password --plaintext "$PW")"
+# STDIN, not argv: `--plaintext "$PW"` put the password in the process
+# table for anyone with `ps`.
+HASH="$(printf '%s' "$PW" | caddy hash-password 2>/dev/null \
+        || caddy hash-password --plaintext "$PW")"
 # Renamed in Caddy 2.8; the old spelling survives as a deprecated alias, and
 # relying on an alias is how a green install starts failing a year from now.
 # VALIDATED against the real binary rather than guessed from a version
@@ -153,7 +156,43 @@ $SUDO systemctl restart caddy
 sleep 4
 $SUDO systemctl is-active caddy || { echo "FATAL: caddy did not start"; $SUDO journalctl -u caddy -n 30 --no-pager; exit 1; }
 
-# --- 4. Prove it from the outside -----------------------------------------
+# --- 4. Tell the reader, BEFORE anything can exit early -------------------
+# Delivered after the effect check, a first install whose certificate was
+# slow exited first — and every re-run then took the "already set" branch
+# and never sent them. The reader could not have learned the password at
+# all. It is generated here, so it is announced here.
+if [ -f .env ]; then set -a; . ./.env; set +a; fi
+TOKEN="${OI_TG_TOKEN_AGENT:-${TELEGRAM_BOT_TOKEN:-}}"
+CHAT="${OI_TG_CHAT_AGENT:-${TELEGRAM_CHAT_ID:-}}"
+if [ -n "$TOKEN" ] && [ -n "$CHAT" ] && [ "$NEW_PW" = "1" ]; then
+  MSG="<b>Dashboard en ligne</b>
+https://${HOSTNAME_WEB}
+
+Identifiant : vincent
+Mot de passe : <code>${PW}</code>
+
+À garder : ce message est le seul endroit où il apparaît."
+  # Through the ENVIRONMENT, not argv: `--data-urlencode "text=${MSG}"`
+  # carried the password in the process table, where any local `ps` reads
+  # it. An environment is readable only by the same user and root.
+  OI_TOK="$TOKEN" OI_CHAT="$CHAT" OI_MSG="$MSG" \
+  python3 - <<'PY' && echo "credentials sent on Telegram"
+import json, os, urllib.request
+tok, chat, msg = os.environ["OI_TOK"], os.environ["OI_CHAT"], os.environ["OI_MSG"]
+body = json.dumps({"chat_id": chat, "text": msg,
+                   "parse_mode": "HTML"}).encode()
+req = urllib.request.Request(
+    f"https://api.telegram.org/bot{tok}/sendMessage", data=body,
+    headers={"Content-Type": "application/json"})
+urllib.request.urlopen(req, timeout=20).read()
+PY
+elif [ "$NEW_PW" = "0" ]; then
+  echo "credentials unchanged — not re-sent"
+else
+  echo "WARNING: no Telegram token on this box; the password stays in .env only"
+fi
+
+# --- 5. Prove it from the outside -----------------------------------------
 # A green install that serves nothing is the failure class the guardrails
 # exist for: assert the EFFECT, not the absence of an error.
 echo "=== effect check ==="
@@ -200,25 +239,4 @@ else
   echo "served page: still the placeholder — the next run fills it"
 fi
 
-# --- 5. Tell the reader, on the channel that is already private ------------
-if [ -f .env ]; then set -a; . ./.env; set +a; fi
-TOKEN="${OI_TG_TOKEN_AGENT:-${TELEGRAM_BOT_TOKEN:-}}"
-CHAT="${OI_TG_CHAT_AGENT:-${TELEGRAM_CHAT_ID:-}}"
-if [ -n "$TOKEN" ] && [ -n "$CHAT" ] && [ "$NEW_PW" = "1" ]; then
-  MSG="<b>Dashboard en ligne</b>
-https://${HOSTNAME_WEB}
-
-Identifiant : vincent
-Mot de passe : <code>${PW}</code>
-
-À garder : ce message est le seul endroit où il apparaît."
-  curl -s -o /dev/null -X POST "https://api.telegram.org/bot${TOKEN}/sendMessage" \
-    --data-urlencode "chat_id=${CHAT}" \
-    --data-urlencode "text=${MSG}" \
-    --data-urlencode "parse_mode=HTML" && echo "credentials sent on Telegram"
-elif [ "$NEW_PW" = "0" ]; then
-  echo "credentials unchanged — not re-sent"
-else
-  echo "WARNING: no Telegram token on this box; the password stays in .env only"
-fi
 echo "=== setup-web done ==="

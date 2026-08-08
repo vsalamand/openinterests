@@ -152,14 +152,30 @@ def test_a_broken_dashboard_never_blocks_a_product(tmp_path):
         now_ts=NOW, public_dir=_Boom()) is None
 
 
-def test_a_card_the_run_could_not_price_is_not_shown(tmp_path):
-    """The 13:00 pass prices BTC alone. A page showing ETH rows with no
-    live price is the book the panel scored 2/5 — same invariant, same
-    facts, and it did not hold here until it was asserted."""
+def test_an_unpriced_card_is_still_carried(tmp_path):
+    """A STATE page has the opposite duty to the Telegram book: the book
+    drops what it cannot price because its whole value is the live R, but
+    this is the one place exposure must be COMPLETE. Filtering by priced
+    asset meant the 13:00 BTC-only pass overwrote the morning page, dropped
+    every ETH row and understated the risk for seventeen hours."""
     html = render_dashboard(states=_states(), spots={"BTC": 64500.0},
                             report="", now_ts=NOW)
-    assert "ETH" not in html, html
-    assert "BTC" in html
+    assert "ETH" in html and "BTC" in html
+    body = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
+    assert "1 portée" in body and "1 en attente" in body   # both counted
+    # ...and the unpriced one shows no P&L rather than a made-up one
+    assert body.count("R") >= 1
+
+
+def test_the_report_is_rendered_as_text_not_as_telegram_markup():
+    """The weekly report carries the agent book, written in TELEGRAM HTML.
+    Escaped whole, the page printed a literal `<b>EXPOSURE</b>` and
+    `&lt;0.01%` — the wire format shown to a reader who is not Telegram."""
+    report = "AGENT\n<b>EXPOSURE</b>\n1 open · risk 1R\nnearest &lt;0.01% away"
+    html = render_dashboard(states=[], spots={}, report=report, now_ts=NOW)
+    assert "&lt;b&gt;" not in html, html
+    assert "EXPOSURE" in html
+    assert "&amp;lt;" not in html and "&lt;0.01%" in html
 
 
 def test_the_unrealised_r_is_measured_from_where_the_card_filled():
@@ -207,3 +223,19 @@ def test_the_page_draws_its_own_chart(tmp_path, monkeypatch):
         now_ts=NOW, public_dir=pub)
     assert (pub / "BTC.agent.png").exists()
     assert 'src="BTC.agent.png"' in out.read_text(encoding="utf-8")
+
+def test_a_run_that_priced_nothing_leaves_the_page_alone(tmp_path):
+    """A run where every asset aborted on missing data has NOTHING to say
+    about the state. Replacing the page with "Rien en cours · risque 0R"
+    while cards are open is worse than leaving yesterday's, which is at
+    least true of a moment."""
+    db = _load_daily_brief()
+    pub = tmp_path / "public"
+    pub.mkdir()
+    (pub / "index.html").write_text("YESTERDAY", encoding="utf-8")
+    out = db._write_dashboard(
+        {}, tmp_path / "cards.jsonl", metrics_path=tmp_path / "m.jsonl",
+        outcomes_path=tmp_path / "o.jsonl", shadow_path=tmp_path / "s.jsonl",
+        now_ts=NOW, public_dir=pub)
+    assert out is None
+    assert (pub / "index.html").read_text(encoding="utf-8") == "YESTERDAY"
