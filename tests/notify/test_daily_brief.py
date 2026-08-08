@@ -1251,6 +1251,21 @@ def test_the_waiting_queue_says_what_it_left_out(tmp_path):
     assert abs(shown - total) < 0.4, (shown, total)
 
 
+def test_a_distance_that_rounds_to_zero_ships_escaped_not_raw(tmp_path):
+    """A-29. `<0.01%` in hand-built HTML makes Telegram 400, `send_message`
+    falls back to stripping the markup, and the whole book ships with every
+    header flattened. The escaped form is what goes on the wire; `_as_read`
+    turns it back for the reader and the reviewers."""
+    db = _load_daily_brief()
+    p = tmp_path / "cards.jsonl"
+    _seed_card(p, asset="BTC", direction="long",
+               entry=64000.2, stop=63000.0, target=66000.0)
+    book = db._agent_book(p, {"BTC": 64000.0}, NOW)
+    assert "&lt;0.01%" in book, book          # the WIRE carries the entity
+    assert "<0.01%" not in book, book         # never the raw comparator
+    assert "<0.01%" in db._as_read(book)      # and the reader sees it plain
+
+
 def _columns(text: str) -> int:
     """Display width on a phone, not codepoint count.
 
