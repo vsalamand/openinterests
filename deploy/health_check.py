@@ -116,6 +116,14 @@ def static_checks() -> None:
                  and ">" not in l)
              or _re.search(r"-u\s+\S*\$\{?PW\b", l)]
     check(not leaks, "the web password never reaches a job log or an argv")
+    # THE TWO HALVES MUST NAME THE SAME DIRECTORY. The runner writes the
+    # page and Caddy serves it; if they disagree the URL keeps returning a
+    # placeholder while every job stays green.
+    daily_src = (REPO / "scripts" / "daily_brief.py").read_text(encoding="utf-8")
+    check("OI_PUBLIC_DIR" in web and "OI_PUBLIC_DIR" in daily_src,
+          "the web setup tells the runner WHERE to write the page "
+          "(OI_PUBLIC_DIR), so the served directory and the written one "
+          "cannot drift apart")
     check("/var/www" in web and 'chmod 755 "$HOME"' not in web,
           "the served directory is OUTSIDE $HOME — serving from inside it "
           "meant opening traversal to every local account, past the 644 "

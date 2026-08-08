@@ -69,6 +69,21 @@ else
   echo "password: already set, kept"
   NEW_PW=0
 fi
+# THE RUNNER MUST WRITE WHERE CADDY READS. Moving the docroot out of $HOME
+# left `_write_dashboard` defaulting to a sibling of briefs/ — so the page
+# would have been generated every run into a directory nothing serves, and
+# the URL would have kept returning the placeholder for ever. A green
+# install serving a stale page is the same failure class as a green install
+# serving nothing; the two halves have to name the same directory, and only
+# one of them can be the source of truth.
+if ! grep -q '^OI_PUBLIC_DIR=' .env 2>/dev/null; then
+  printf 'OI_PUBLIC_DIR=%s\n' "$PUBLIC" >> .env
+  echo "OI_PUBLIC_DIR set to the served directory"
+else
+  sed -i "s|^OI_PUBLIC_DIR=.*|OI_PUBLIC_DIR=${PUBLIC}|" .env
+  echo "OI_PUBLIC_DIR refreshed"
+fi
+
 PW="$(grep '^OI_WEB_PASSWORD=' .env | cut -d= -f2-)"
 HASH="$(caddy hash-password --plaintext "$PW")"
 # Renamed in Caddy 2.8; the old spelling survives as a deprecated alias, and
@@ -175,6 +190,15 @@ if [ "$CODE" != "401" ] || [ "$OK" != "200" ]; then
   exit 1
 fi
 echo "effect check PASSED"
+
+# ONE MORE THING TO PROVE: that the page being served is the one the
+# pipeline writes. A 200 on a placeholder is a 200.
+if [ -f "$PUBLIC/index.html" ] && grep -q "OpenInterests" "$PUBLIC/index.html" \
+   && ! grep -q "not generated yet" "$PUBLIC/index.html"; then
+  echo "served page: written by the pipeline"
+else
+  echo "served page: still the placeholder — the next run fills it"
+fi
 
 # --- 5. Tell the reader, on the channel that is already private ------------
 if [ -f .env ]; then set -a; . ./.env; set +a; fi
