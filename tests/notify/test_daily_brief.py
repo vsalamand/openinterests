@@ -1171,6 +1171,31 @@ def test_an_order_beyond_an_open_stop_says_it_comes_after(tmp_path):
     book = db._agent_book(p, {"BTC": 64369.0}, NOW)
     assert "↷ after SL" in book, book
     assert "⚠" not in book, book
+    # AT the stop is the purest succession of all — the order fills
+    # exactly when that stop is hit — and a strict `>` dropped it
+    # silently: "succession ETH SHORT→ETH LONG (SL 1,882.5 = entrée) sans
+    # marqueur relationnel", round 18, on the real book.
+    at = tmp_path / "at.jsonl"
+    h = _seed_card(at, asset="ETH", direction="short",
+                   entry=1825.0, stop=1882.5, target=1750.0)
+    _j.append_event({"event": "filled", "card_id": h.card_id,
+                     "ts": "2026-07-21T12:00:00Z", "entry_ref": 1825.0}, at)
+    _seed_card(at, asset="ETH", direction="long",   # entry IS that stop
+               entry=1882.5, stop=1860.0, target=1930.0)
+    assert "↷ after SL" in db._agent_book(at, {"ETH": 1840.0}, NOW)
+    # BOTH ENDS, for the same reason: at its target the position is also
+    # closed at that very price. The stop end stopped counting as a
+    # conflict and the target end did not (found by `/code-review`).
+    tg = tmp_path / "tg.jsonl"
+    h2 = _seed_card(tg, asset="BTC", direction="long",
+                    entry=64900.0, stop=64000.0, target=66924.0)
+    _j.append_event({"event": "filled", "card_id": h2.card_id,
+                     "ts": "2026-07-21T12:00:00Z", "entry_ref": 64900.0}, tg)
+    _seed_card(tg, asset="BTC", direction="short",   # entry IS that target
+               entry=66924.0, stop=67400.0, target=65000.0)
+    at_target = db._agent_book(tg, {"BTC": 65200.0}, NOW)
+    assert "↷ after SL" in at_target, at_target
+    assert "⚠" not in at_target and "opposite an open card" not in at_target
     # …and EXPOSURE stays silent, because nothing is carried at once
     assert "opposite an open card" not in book, book
 

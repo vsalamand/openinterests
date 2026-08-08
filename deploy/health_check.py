@@ -259,8 +259,8 @@ def vps_checks(today: str) -> None:
         shadow_today = sh.exists() and today in sh.read_text(encoding="utf-8")
         # Dedupe against a still-open identical pair is legitimate — warn,
         # don't fail, but make the silence visible.
-        check(shadow_today, "a full brief today must emit a shadow control card "
-          "(if not: check data/shadow_cards.jsonl and DATA_KEEP)",
+        check(shadow_today, "a full brief today emits a shadow control card "
+          "(if it did not: check data/shadow_cards.jsonl, DATA_KEEP)",
               warn=True)
 
 
