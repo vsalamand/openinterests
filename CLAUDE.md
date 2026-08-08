@@ -62,6 +62,17 @@ runs unattended on an EU VPS; this repo is the whole system.
   13:00 UTC → SSH → deploy/run-intraday.sh; marker deploy/.intraday for
   manual runs). Tactical exemplar = the auction gold for v1; the intraday
   cohort answers the selection-layer question in weeks, not months.
+- **The scope freeze STANDS** (2026-08-08, Vincent, closing the question
+  the dashboard opened): *"non le gel n'est pas levé. C'était une exception
+  car sinon on construisait quelque chose qui n'avait pas de sens. Ne
+  restons pas buter non plus par principe. Il faut rester pragmatique."*
+  The HTML dashboard is a NAMED EXCEPTION, not a precedent: it was granted
+  because the alternative was shipping a state surface nobody could read.
+  The rule for the next one is the same test — does the freeze, applied
+  here, make us build something that does not make sense? If yes, ask; if
+  no, the freeze holds. Everything else stays frozen until the cohort
+  verdict: no new data axes, no new products, no SOL, no execution, no
+  1h/scalping.
 - **THE DASHBOARD IS A PAGE, not a message** (2026-08-08, Vincent:
   *"je préfère un Dashboard html pour le suivi des états… je veux y accéder
   par une url"*, reversing the previous day's destination while KEEPING the
