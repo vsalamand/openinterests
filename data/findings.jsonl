@@ -1,0 +1,826 @@
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "Espérance négative (5W/16L, -0,59R) affichée sans aucune alerte ni recommandation", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "Conflit flagué sur ETH SHORT mais pas sur BTC SHORT 63 300 (reversal sous stop du LONG actif)", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "Ordre R:R 0,1 toujours transmis au lieu d'être filtré en amont (< 1,0)", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "Bloc dénoué en tête sans titre et « no fill » ambigu (expiré vs annulé)", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "Time-stop « 15h left » présent sur 2 lignes seulement, non uniformisé", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "Conflit BTC SHORT sous stop LONG non flagué", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "ETH LONG 1955 non tagué add-on sur TP", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "R:R 0,1 non filtré malgré consensus", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "⚠ incohérent et seuil non normalisé", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "Header haut ambigu sans titre clair", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Badges LONG/SHORT chevauchent l'axe des prix et masquent les graduations", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Labels TP long et SL long masquent les graduations 67000/64000", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "SL long et SL short empilés, petits et peu contrastés", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Styles de lignes TP/SL/triggers trop similaires (pointillés fins)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Zone no-trade : remplissage assombrit les bougies, label mal placé", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Note de bas de page trop longue et petite pour mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "R:R et taille de position absents du chart", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Trigger SHORT·C et SL long superposés à 1 882,5, étiquettes empilées illisibles", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Étiquettes de droite masquent l'échelle de prix et les dernières bougies", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Lignes spot et IN long quasi superposées avec styles trop proches", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Zone no-trade au remplissage trop peu contrasté sur fond sombre", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "SL/TP/triggers tous en pointillés fins, hiérarchie visuelle faible", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Absence de marqueur d'entrée sur la bougie du fill IN long", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Horodatage 12:29 UTC au lieu de 06:30, dérive croissante rendant l'alerte event risk de 12:30 inutile", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Niveaux 63,300/64,900 répétés trois fois (ligne 1, Bias, Triggers)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Event risk AHE annoncé un jeudi alors qu'il sort avec le NFP le vendredi — calendrier non vérifié", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Queue méta en deux lignes (Weekend + Next full brief) à condenser en une", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Message en anglais malgré le contexte francophone", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Horodatage 12:29 au lieu de 06:30 (aggravé)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Redondance triple 63300/64900 (regression)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Queue méta Weekend + Next brief en deux lignes", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Collision étiquettes SL/LONG/SHORT avec les valeurs d'axe à droite", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Styles de lignes pointillées identiques : SL/TP indistincts des niveaux contextuels", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Étiquettes gauche empilées masquant les bougies et détachées de leurs lignes", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Zone no-trade peu contrastée, bordures confondues avec le trigger LONG", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Tailles de texte trop petites pour lecture mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Absence de marqueur du prix spot sur l'axe des prix", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Envoyé 12:29 UTC au lieu de 06:30, retard aggravé 3 jours de suite, event risk 12:30 annoncé à T−1 min", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Incohérence 1,882.5 / 1,882 sur le niveau d'invalidation, non corrigée malgré signalements répétés", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Ligne Bias contient la justification (value areas) — contenu de brief dans un check-in de continuité", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Trigger le plus proche (↓ −1.1%) listé après le trigger éloigné (↑ +2.7%)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Horodatage 12:29 UTC hors contrat (6h de retard, reçu 1 min avant l'event risk)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Surcharge narrative de brief (détails VAH et calendrier macro) dans un check-in", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Incohérence décimale entre 1 882 et 1 882,5", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Trigger baissier plus proche (-1,1%) affiché sous le trigger haussier (+2,7%)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Horodatage 12:29 au lieu de 06:30 — retard aggravé", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Contenu de brief (justification Bias + event) dans check-in de continuité", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Incohérence 1,882 vs 1,882.5 sur trigger d’invalidation", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Badge SHORT chevauche étiquette SL long et prix d'axe à 1882,5, entrée/stop indiscernables", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Étiquette SL short 1,917.5 en collision avec le prix d'axe 1920.0", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Entrées et TP partagent la même couleur/style, distinction impossible en un coup d'œil", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Empilement d'étiquettes à gauche (no-trade/AVWAP/spot/weekly VA), AVWAP sans valeur", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Ligne spot 1 903,55 peu visible sur le chart", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Fond brun de la zone no-trade réduit le contraste des bougies rouges", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "Espérance négative (5W/16L, -0,59R) affichée sans aucune alerte ni recommandation", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "Conflit flagué sur ETH SHORT mais pas sur BTC SHORT 63 300 (reversal sous stop du LONG actif)", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "Ordre R:R 0,1 toujours transmis au lieu d'être filtré en amont (< 1,0)", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "Bloc dénoué en tête sans titre et « no fill » ambigu (expiré vs annulé)", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "Time-stop « 15h left » présent sur 2 lignes seulement, non uniformisé", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "Conflit BTC SHORT sous stop LONG non flagué", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "ETH LONG 1955 non tagué add-on sur TP", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "R:R 0,1 non filtré malgré consensus", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "⚠ incohérent et seuil non normalisé", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "Header haut ambigu sans titre clair", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Badges LONG/SHORT chevauchent l'axe des prix et masquent les graduations", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Labels TP long et SL long masquent les graduations 67000/64000", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "SL long et SL short empilés, petits et peu contrastés", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Styles de lignes TP/SL/triggers trop similaires (pointillés fins)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Zone no-trade : remplissage assombrit les bougies, label mal placé", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Note de bas de page trop longue et petite pour mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "R:R et taille de position absents du chart", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Trigger SHORT·C et SL long superposés à 1 882,5, étiquettes empilées illisibles", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Étiquettes de droite masquent l'échelle de prix et les dernières bougies", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Lignes spot et IN long quasi superposées avec styles trop proches", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Zone no-trade au remplissage trop peu contrasté sur fond sombre", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "SL/TP/triggers tous en pointillés fins, hiérarchie visuelle faible", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Absence de marqueur d'entrée sur la bougie du fill IN long", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Horodatage 12:29 UTC au lieu de 06:30, dérive croissante rendant l'alerte event risk de 12:30 inutile", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Niveaux 63,300/64,900 répétés trois fois (ligne 1, Bias, Triggers)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Event risk AHE annoncé un jeudi alors qu'il sort avec le NFP le vendredi — calendrier non vérifié", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Queue méta en deux lignes (Weekend + Next full brief) à condenser en une", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Message en anglais malgré le contexte francophone", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Horodatage 12:29 au lieu de 06:30 (aggravé)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Redondance triple 63300/64900 (regression)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Queue méta Weekend + Next brief en deux lignes", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Collision étiquettes SL/LONG/SHORT avec les valeurs d'axe à droite", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Styles de lignes pointillées identiques : SL/TP indistincts des niveaux contextuels", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Étiquettes gauche empilées masquant les bougies et détachées de leurs lignes", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Zone no-trade peu contrastée, bordures confondues avec le trigger LONG", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Tailles de texte trop petites pour lecture mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Absence de marqueur du prix spot sur l'axe des prix", "verdict": "ouvert"}
+{"id": "NEW", "product": "tactical", "round": "2026-08-07", "text": "Chiffre orphelin récurrent : ask wall 65,500 cité, absent de la table (pattern du 63,900 d'hier)", "verdict": "ouvert"}
+{"id": "NEW", "product": "tactical", "round": "2026-08-07", "text": "Stop bull à 0.15% incompatible avec évaluation en clôture 4h — risque affiché sous-estimé, R:R 4.2 fictif", "verdict": "ouvert"}
+{"id": "NEW", "product": "tactical", "round": "2026-08-07", "text": "Contradiction non réconciliée : GEX pinning + max pain 65,000 vs plan bull breakout avant expiry", "verdict": "ouvert"}
+{"id": "NEW", "product": "tactical", "round": "2026-08-07", "text": "Labels artefacts « +1 » et POC collés aux bords de value area (weekly et session) — pipeline profil suspect", "verdict": "ouvert"}
+{"id": "NEW", "product": "tactical", "round": "2026-08-07", "text": "Aucune règle de gestion de position à travers l'expiry 08:00 UTC", "verdict": "ouvert"}
+{"id": "NEW", "product": "tactical", "round": "2026-08-07", "text": "ΔOI sur la bougie de trigger toujours absent malgré demande panel précédent", "verdict": "ouvert"}
+{"id": "NEW", "product": "tactical", "round": "2026-08-07", "text": "Asymétrie des plans : bear sans Confirmation, invalidation sur EMA mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "tactical", "round": "2026-08-07", "text": "Artefact d'affichage '+1' colle aux labels de niveaux cles (prior day high +1, vwap +1)", "verdict": "ouvert"}
+{"id": "NEW", "product": "tactical", "round": "2026-08-07", "text": "timeline events demain absente du plan d’exécution", "verdict": "ouvert"}
+{"id": "NEW", "product": "tactical", "round": "2026-08-07", "text": "seuil de passage Setup B → A jamais chiffré", "verdict": "ouvert"}
+{"id": "NEW", "product": "tactical", "round": "2026-08-07", "text": "ΔOI sur bougie de trigger manquant pour valider continuation vs stop-run", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Empilement LONG/spot/SL long/prix d'axe en haut à droite, illisible", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "TP short 63,500 hors du cadre, niveau invisible", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Trigger LONG et SL long trop proches, styles de ligne indistincts", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "AVWAP et SL short superposés, pointillés confondus", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Étiquette SHORT chevauche le prix 64400 de l'axe", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "« Weekly value area » : label sans zone graphique visible", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Envoyé 12:29 UTC au lieu de 06:30, retard aggravé 3 jours de suite, event risk 12:30 annoncé à T−1 min", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Incohérence 1,882.5 / 1,882 sur le niveau d'invalidation, non corrigée malgré signalements répétés", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Ligne Bias contient la justification (value areas) — contenu de brief dans un check-in de continuité", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Trigger le plus proche (↓ −1.1%) listé après le trigger éloigné (↑ +2.7%)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Horodatage 12:29 UTC hors contrat (6h de retard, reçu 1 min avant l'event risk)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Surcharge narrative de brief (détails VAH et calendrier macro) dans un check-in", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Incohérence décimale entre 1 882 et 1 882,5", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Trigger baissier plus proche (-1,1%) affiché sous le trigger haussier (+2,7%)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Horodatage 12:29 au lieu de 06:30 — retard aggravé", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Contenu de brief (justification Bias + event) dans check-in de continuité", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Incohérence 1,882 vs 1,882.5 sur trigger d’invalidation", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Badge SHORT chevauche étiquette SL long et prix d'axe à 1882,5, entrée/stop indiscernables", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Étiquette SL short 1,917.5 en collision avec le prix d'axe 1920.0", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Entrées et TP partagent la même couleur/style, distinction impossible en un coup d'œil", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Empilement d'étiquettes à gauche (no-trade/AVWAP/spot/weekly VA), AVWAP sans valeur", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Ligne spot 1 903,55 peu visible sur le chart", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Fond brun de la zone no-trade réduit le contraste des bougies rouges", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "Espérance négative (4W/14L, -0,59R) affichée sans alerte ni recommandation", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "Conflit non flagué sur SHORT 63 300 (reversal sous le stop 64 000 du LONG actif)", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "LONG 65 300 non tagué add-on alors qu'il renforce la position ouverte", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "Bloc dénoué en tête sans titre et « no fill » ambigu (expiré vs annulé)", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "Time-stop « 12h left » présent sur 2 lignes sur 4, non uniformisé", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "Taille de position absente sur toutes les lignes (risque en $ non évaluable)", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "Espérance négative (-0,59R) affichée sans alerte de suspension de trading", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "Conflit non tagué sur SHORT 63 300 invalidant le LONG actif", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "Ordre au R:R irréaliste (15,8) transmis au lieu d'être filtré", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "Bloc d'ordres dénoués en tête sans titre clair", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "Durée de validité (12h left) absente sur certains ordres WAITING", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "Espérance négative (4W/14L, -0,59R) affichée sans alerte ni recommandation", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "Conflit BTC SHORT 64,400 sous stop LONG non tagué", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "R:R 15,8 hors norme transmis sans filtrage amont", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07", "text": "« no fill » ambigu sans titre « DÉNOUÉ/AUJOURD’HUI »", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Empilement d'étiquettes LONG/SL long/spot sur l'axe et les bougies en haut à droite", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "TP short 63,500 hors du cadre du chart, niveau non visualisé", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Lignes trigger/SL/TP en pointillés pâles peu différenciées entre elles et de la grille", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Ligne TP long en contraste trop faible sur fond sombre", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Étiquette SHORT · B recouvre les dernières bougies près de l'axe", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Texte de pied de page petit pour lecture mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Étiquettes LONG/SHORT barrées par leur ligne et en collision avec l'axe des prix", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Triggers et bornes de la zone no-trade superposés/même couleur, ambigus", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Étiquettes SL long/SL short empilées sur les bougies, faible contraste", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Statut « IN » (position remplie) peu visible dans l'étiquette occluse", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Ligne et étiquette spot peu visibles et éloignées du prix", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Remplissage de la zone no-trade trop faible en thème sombre mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Texte de pied de page trop long/petit pour mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Badge \"IN long\" chevauche bougies et masque ligne/étiquette spot proche de 1905", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Étiquette combinée \"SHORT · C · SL long\" mélange trigger et stop opposés", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Lignes pointillées traversent le texte des étiquettes LONG/SHORT", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Remplissage de la zone no-trade trop faible en thème sombre", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Étiquettes gauche superposées aux bougies", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Texte du footer trop petit pour mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Absence d'info R/R ou sizing par setup", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Envoi à 12:29 UTC au lieu de 06:30 ; l'alerte event risk 12:30 devient caduque", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Event risk AHE annoncé un jeudi alors qu'il sort avec le NFP le vendredi", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Niveaux 63,300/64,900 répétés trois fois (ligne 1, Bias, Triggers)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Queue méta en deux lignes (Weekend + Next full brief) à condenser", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Message en anglais malgré le contexte francophone", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Horodatage à 12:29 UTC décalant le rituel de 06:30 et rendant l'event risk caduc", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Message rédigé en anglais au lieu du français", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Répétition triple des niveaux 63 300 / 64 900", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Publication macro AHE annoncée un jeudi au lieu du vendredi", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Queue méta sur deux lignes à condenser", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Horodatage 12:29 UTC au lieu de 06:30, dérive rendant l’alerte event risk inutile", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Redondance triple 63 300/64 900 (ligne 1, Bias, Triggers)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Event risk AHE annoncé un jeudi (sort avec NFP vendredi)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Queue méta Weekend + Next brief en deux lignes", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Message en anglais malgré contexte francophone", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Étiquettes SL long/short superposées aux bougies récentes à droite", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Badge LONG 64900 masque la graduation de l'axe des prix", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Styles de lignes pointillées indifférenciés (AVWAP/value area/spot/SL)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Fond de la zone no-trade trop peu visible en thème sombre", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Labels de contexte empilés à gauche, déconnectés de leurs lignes", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Absence de R:R et de résumé directionnel du plan", "verdict": "ouvert"}
+{"id": "NEW", "product": "tactical", "round": "2026-08-07", "text": "Chiffre orphelin récurrent : ask wall 65,500 cité, absent de la table (pattern du 63,900 d'hier)", "verdict": "ouvert"}
+{"id": "NEW", "product": "tactical", "round": "2026-08-07", "text": "Stop bull à 0.15% incompatible avec évaluation en clôture 4h — risque affiché sous-estimé, R:R 4.2 fictif", "verdict": "ouvert"}
+{"id": "NEW", "product": "tactical", "round": "2026-08-07", "text": "Contradiction non réconciliée : GEX pinning + max pain 65,000 vs plan bull breakout avant expiry", "verdict": "ouvert"}
+{"id": "NEW", "product": "tactical", "round": "2026-08-07", "text": "Labels artefacts « +1 » et POC collés aux bords de value area (weekly et session) — pipeline profil suspect", "verdict": "ouvert"}
+{"id": "NEW", "product": "tactical", "round": "2026-08-07", "text": "Aucune règle de gestion de position à travers l'expiry 08:00 UTC", "verdict": "ouvert"}
+{"id": "NEW", "product": "tactical", "round": "2026-08-07", "text": "ΔOI sur la bougie de trigger toujours absent malgré demande panel précédent", "verdict": "ouvert"}
+{"id": "NEW", "product": "tactical", "round": "2026-08-07", "text": "Asymétrie des plans : bear sans Confirmation, invalidation sur EMA mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "tactical", "round": "2026-08-07", "text": "Artefact d'affichage '+1' colle aux labels de niveaux cles (prior day high +1, vwap +1)", "verdict": "ouvert"}
+{"id": "NEW", "product": "tactical", "round": "2026-08-07", "text": "timeline events demain absente du plan d’exécution", "verdict": "ouvert"}
+{"id": "NEW", "product": "tactical", "round": "2026-08-07", "text": "seuil de passage Setup B → A jamais chiffré", "verdict": "ouvert"}
+{"id": "NEW", "product": "tactical", "round": "2026-08-07", "text": "ΔOI sur bougie de trigger manquant pour valider continuation vs stop-run", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Empilement LONG/spot/SL long/prix d'axe en haut à droite, illisible", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "TP short 63,500 hors du cadre, niveau invisible", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Trigger LONG et SL long trop proches, styles de ligne indistincts", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "AVWAP et SL short superposés, pointillés confondus", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Étiquette SHORT chevauche le prix 64400 de l'axe", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "« Weekly value area » : label sans zone graphique visible", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Envoyé 12:29 UTC au lieu de 06:30 — retard aggravé, event risk 12:30 annoncé à T−1 minute", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Incohérence 1,882.5 / 1,882 sur le niveau d'invalidation, non corrigée malgré signalements répétés", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Ligne Bias contient la justification (value areas) — contenu de brief dans un check-in de continuité", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Trigger le plus proche (↓ −1.1%) listé après le trigger éloigné (↑ +2.7%)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Horodatage 12:29 UTC au lieu de 06:30 (retard de 6h, event risk à T-1 min)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Surcharge narrative de brief (VAH et macro) dans un check-in de continuité", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Trigger le plus proche (-1,1%) placé sous le trigger plus éloigné (+2,7%)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Incohérence de notation décimale entre 1 882 et 1 882,5", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Horodatage 12:29 UTC au lieu de 06:30 — retard aggravé 3 jours, event risk à T-1 min", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Contenu de brief (justification Bias + event macro) dans check-in de continuité", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07", "text": "Incohérence 1,882 vs 1,882.5 sur trigger d’invalidation, non corrigée", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Étiquettes LONG et SHORT·SL long traversées/barrées par la ligne pointillée orange", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Remplissage de la zone no-trade trop faible, invisible en thème sombre mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Empilement d'étiquettes grises basse-contraste à gauche (no-trade/AVWAP/spot/value area)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Styles de lignes pointillées quasi identiques entre SL, bornes de zone et niveaux de contexte", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Prix spot annoncé mais sans marqueur ni ligne sur le graphique", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07", "text": "Date du titre (Aug 6) incohérente avec les dernières bougies (Aug 7)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Horodatage 14:11 incohérent avec l'envoi 06:30 ; l'event risk 12:30 annoncé est déjà passé", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Aucune référence datée au brief d'origine dont le plan « tient encore »", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Asymétrie des distances aux triggers (+0,8 % vs −1,7 %) non signalée", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Incohérence d'horodatage (14:11 UTC) rendant l'événement macro de 12:30 UTC incohérent pour un check-in de 06:30 UTC", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Explication du biais superflue créant un risque de confusion avec un brief complet", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Redondance d'information sur la position du spot par rapport aux déclencheurs", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Message trop détaillé (triggers + event) pour check-in continuité", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Risque confusion avec brief complet par excès d’info", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Hiérarchie inversée : essentiel noyé dans détails", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Étiquettes SL/LONG à droite masquent les dernières bougies", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "TP short rose confondu avec les couleurs SL", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Lignes pointillées (AVWAP/VA/spot/no-trade) indistinguables, étiquettes éloignées", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Remplissage zone no-trade quasi invisible", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Pas de marqueur de prix courant sur l'axe", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Footnote règle de trigger trop petite sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Horodatage 14:11 UTC contredit le check-in annoncé 06:30 ; event risk 12:30 déjà passé", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Texte corrompu « value-area high.5 » dans la ligne de biais", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Aucune référence au brief source dont le plan est confirmé", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Ligne « Bias » redondante pour un message de continuité", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Le check-in inclut un risque macro non demandé (événement 12:30)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Mention de planning weekend inutile pour message de continuité", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Étiquettes SHORT/SL long et badge 1882.5 en collision, texte illisible à droite", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Lignes à double rôle (trigger + zone / SL) sans distinction visuelle de style", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Empilement d'étiquettes gauche (no-trade, AVWAP, spot, value area) à faible contraste", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "SL short pointillé gris confondable avec l'AVWAP", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Fond de la no-trade zone trop peu contrasté", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Lignes TP trop fines pour lecture mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Événements dénoués placés avant IN POSITION — hiérarchie inversée, l'engagé doit ouvrir le message", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Ordres WAITING non triés par distance au prix, prochain déclencheur non identifié", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Flag « conflict » sans référence à la position en conflit ni règle de résolution au fill", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Pas d'exposition nette agrégée (R engagé + R max si tous les fills)", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Ordres avec R:R hors bornes (0.4, 1.6) flagués mais laissés actifs sans justification", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Expirations affichées sur certains ordres seulement, incohérent", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Hiérarchie inversée: les positions dénouées précèdent les positions actives et en attente", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Ordres en attente non triés par proximité de déclenchement (% de distance)", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Lisibilité mobile dégradée par l'accumulation d'alertes et d'indentations sur chaque position", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Hiérarchie positions engagées avant attentes non respectée", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Lignes trop longues et peu aérées sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Pas d’indication claire du premier déclenchement", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "R:R hors norme et conflits signalés mais non priorisés", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Étiquette LONG·B·IN chevauche les labels d'axe 64900/65000, texte barré illisible", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Étiquette SHORT·B superposée au label d'axe 63300", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Zone no-trade trop peu contrastée sur fond sombre", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "SL long/short en pointillés blancs identiques à la ligne spot, empilés à droite", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Label spot à gauche, déconnecté du prix courant à droite", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Absence de R/R et de mise en avant du statut IN/sens actif", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Étiquette fusionnée « SHORT · C · SL long » ambiguë à 1 882,5", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Badge « IN long » masque la graduation 1 900 et se confond avec la ligne spot", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Trigger « LONG · C » superposé à la borne 1 955 de la no-trade zone", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Ligne SL short 1 917,5 trop fine, style proche des lignes de zone", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Ligne TP short 1 825 peu visible sur fond sombre", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Texte de pied de page trop petit pour lecture mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Horodatage 14:26 UTC incohérent avec le check-in quotidien annoncé à 06:30 UTC", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "« Bias intact » sans nommer le biais ni référencer le brief d'origine", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "« Next full brief: Monday » sans date absolue, ambigu en lecture asynchrone", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Horodatage 14:26 au lieu de 06:30, non conforme au timing du check-in", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "« Status: Bias intact » et spot price inutiles pour un message de continuité zéro coût", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Trigger LONG superposé à la borne haute de la no-trade zone, indistinguables", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Étiquettes SL long/SL short/SHORT empilées masquant les dernières bougies", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Lignes SL en pointillés confondues avec celles de la weekly value area", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Remplissages no-trade zone et value area superposés, limites ambiguës", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Triggers LONG/SHORT sans prix numérique affiché", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Empilement dense des étiquettes gauche sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Note de bas de page trop petite pour lecture mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Horodatage 14:26 UTC incohérent avec l'envoi annoncé à 06:30 UTC", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "\"Nothing to do\" sans alerte alors que le trigger bas est à -1,1 %", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Absence de référence à la date du brief d'origine", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Section Triggers trop fournie pour message de continuité", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Spot et Status redondants, alourdissent le check-in", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Trigger SHORT et SL long quasi superposés à 1 882,5, ambiguïté d'exécution", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Ligne LONG confondue avec la bordure haute de la zone no-trade, prix d'entrée absent", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Étiquettes réparties gauche/droite sans cohérence, lecture en zigzag", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Empilement d'étiquettes à gauche (spot/SL/SHORT/value area) avec chevauchements", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "AVWAP et weekly value area en gris trop faible, quasi invisibles", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Ligne TP short 1 825 trop pâle par rapport à son étiquette", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Pas de risque agrégé du livre (R total au stop, exposition nette)", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "\"⚠ conflict\" n'identifie pas la position en conflit", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "WAITING non trié par proximité du déclenchement", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Ordres armés avec R:R hors politique 2–8 sans justification", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Événements du jour sans titre de bloc et incomplets (fills absents)", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "\"no fill\" redondant avec l'ordre toujours listé en WAITING", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Hiérarchie inversée : invalidé avant positions actives", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Temps restant absent sur 4 ordres waiting", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Conflits ⚠ non expliqués", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "R:R hors 2-8 sans filtre visible", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Lignes trop denses, aération insuffisante mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Lignes trigger LONG/SHORT superposées aux bordures de la zone no-trade, indistinguables", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Empilement d'étiquettes SL long/SL short/SHORT·B à droite près du prix", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Remplissage de la zone no-trade trop faible en thème sombre mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Styles TP/SL tous pointillés, couleurs proches des bougies, pas de légende", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Statut IN (position remplie) signalé seulement par texte, sans marqueur d'entrée", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Étiquettes gauche chevauchant les bougies et footer trop petit pour mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Empilement/chevauchement des étiquettes SL short, IN long, SL long, SHORT·C à droite", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Triggers LONG/SHORT superposés aux bornes orange de la no-trade zone, indistinguables", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Prix absents sur les étiquettes de triggers LONG·C / SHORT·C", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Ligne spot doublée (tirets bleus + pointillés blancs) au même niveau", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Étiquettes gauche (no-trade zone, spot) chevauchent les bougies", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Texte de bas de page trop petit pour lecture mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Aucune indication de l'action à exécuter si un déclencheur s'active avant le brief de lundi", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Risque événement AHE mentionné sans consigne (intraday vs clôture)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "« Bias intact » ne précise pas la direction du biais", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Ligne événement 12:30 excède le format continuité zéro-coût", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Section triggers complète risque confusion avec brief complet", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Empilement de 6 étiquettes illisible sur le bord gauche", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Triggers LONG/SHORT superposés aux bordures orange de la no-trade zone", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Styles de lignes pointillées quasi identiques (AVWAP, value area, spot, SL)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Remplissage de la no-trade zone trop peu contrasté sur fond sombre", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Absence de tag de prix courant sur l'axe droit", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Tailles de texte trop petites pour lecture mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Le titre mentionne \"a trigger\" sans préciser sa direction (baissier), obligeant à lire le détail", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Pas de delta spot vs veille : impossible de voir si le prix dérive vers le déclencheur", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Event risk 12:30 signalé sans préciser qu'aucune action intrajournalière n'est requise", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Mention d’événement économique non strictement nécessaire pour message de continuité", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "« tonight’s close » ambigu sur timing pour marché crypto 24/7", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Empilement de 7 étiquettes à gauche masquant les bougies", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "SHORT et SL long au même prix 1,882.5 avec deux étiquettes distinctes", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Styles de lignes trop similaires entre triggers/TP/SL/AVWAP", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Remplissage de la zone no-trade trop pâle sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Ligne AVWAP non identifiable parmi les pointillés blancs", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Ligne spot redondante avec le prix du titre", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Dénouements du jour affichés en tête sans en-tête, avant les positions engagées", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Aucune taille de position ni risque en capital affiché", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Ordres WAITING non triés par proximité du déclenchement", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Tag \"conflict\" sans indication de la position en conflit", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Score cumulé très négatif (5W/16L) relégué en pied de message", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Pas de synthèse P&L/exposition totale", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Ordre de déclenchement temporel manquant", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Lignes trop denses pour mobile rapide", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Étiquette SL short 63,700 placée sur la ligne 63,300, mauvaise association niveau/label", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Empilement de 5 étiquettes à gauche par-dessus les bougies", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "SL long en vert pointillé, même style que les TP", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Trigger LONG 64,900 superposé au bord orange de la zone", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Statut IN peu visible, noyé dans le texte du label", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Remplissage de la zone no-trade trop pâle en thème sombre", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Footer trop long et petit pour mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Empilement illisible des étiquettes spot/SL long/SHORT/IN long en bas à gauche", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Étiquette spot 1,903.55 placée loin de sa ligne réelle", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "SL long et trigger SHORT confondus sur la même ligne 1,882.5 sans label combiné", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Fond de la zone no-trade trop pâle pour mobile en thème sombre", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Ligne trigger LONG 1,955 superposée à la bordure de zone, styles en collision", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "\"IN long\" sans ancre visuelle indiquant l'entrée effective", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "\"Tonight's close\" sans heure UTC explicite — le moment décisif n'est pas horodaté", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "\"Next full brief: Monday\" sans date calendaire", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "\"(inside the triggers)\" formulation floue pour position du spot", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Triggers et distances explicités, message trop proche d’un brief", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Événement macro et phrase « only the close counts » inutiles pour continuité", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Référence au brief précédent et date du prochain brief superflues", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "TP short en rouge pointillé identique aux SL, confusion possible entre TP et stops", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Empilement d'étiquettes à droite entre 63,700 et 64,900 (prix, AVWAP, SL long, SL short)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Zone no-trade hachurée non étiquetée directement sur le chart", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Ligne AVWAP peu contrastée, se confond avec le hachurage", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Absence de R:R et d'indication de direction sur les triggers", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Exposition/position actuelle non rappelée, empêche de juger si le déclencheur exige une action", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Action concrète en cas de déclenchement non précisée (seulement le changement de biais)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Heure exacte de la clôture quotidienne (« tonight's close ») non spécifiée", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Liste complète des triggers rend le check-in trop proche d’un brief", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Mention de l’événement 12:30 inutile pour un message de continuité", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Étiquette fusionnée SL long/SHORT/value area rend le trigger short ambigu", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "SL short et TP short même style rouge pointillé, indistinguables", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Label AVWAP chevauche le ticker de prix et les bougies à droite", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Trigger LONG et TP long même vert, hiérarchie trigger/TP floue", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Hachures no-trade zone peu contrastées sur fond sombre", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Règle de déclenchement (daily close) en footer trop petit sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Aucune taille de position ni risque agrégé en R — impossible de décider sans", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Flags \"⚠ conflict\" sans expliquer le conflit ni l'action attendue", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Ordres en attente avec R:R hors politique (0.4, 1.2) listés comme actifs au lieu d'être rejetés", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "WAITING non trié par distance au trigger, pas de marqueur \"prochain déclenchement\"", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Résolutions du jour (no fill, invalidated) sans titre de section — bloc \"changé aujourd'hui\" à formaliser", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Prix courant du marché jamais affiché explicitement, seulement déductible", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Conflits ⚠ sans explication, bloque la décision", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "R:R hors norme non justifié ni masqué", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Add-on non rattaché visuellement aux positions", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Temps restant absent sur plusieurs ordres waiting", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Notation « B 64,900 » ambiguë entre grade et Buy", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "SL long et SL short visuellement identiques et empilés", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Statut IN (position ouverte) pas assez saillant", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Hachures no-trade zone trop discrètes en thème sombre", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Légende bas de chart trop longue/petite pour mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Collision mineure TP short 62,229 avec label axe 62000", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Absence de R:R affiché par trade", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Étiquette fusionnée SL long + trigger SHORT sur une même ligne, ambiguïté critique", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "SL short et TP short même style rouge pointillé, indistinguables", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Étiquette IN long sans prix et en collision avec le tag spot 1,903.5", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Hachures de la zone no-trade quasi invisibles sur thème sombre mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Empilement serré des étiquettes autour de 1,880–1,920, risque de chevauchement en portrait", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Traits pointillés trop fins pour lecture mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Heure exacte de la clôture journalière non précisée (\"tonight's close\" ambigu)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Pas de conduite à tenir si un déclencheur s'active avant le brief de lundi", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Mention \"(inside the triggers)\" redondante avec les distances affichées", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Section Triggers et distances créent confusion avec brief complet", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Mention event 12:30 UTC superflu pour message de continuité", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Empilement de 5 étiquettes de prix dans la bande droite 63 300–65 000", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "TP short et SL partagent le même style rouge pointillé, distinction repose sur icônes minuscules", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Règle de trigger (daily close) en petit texte gris en bas de chart", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Hachures de la zone no-trade dégradent la lisibilité des bougies internes", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Absence de R:R / taille de position sur le chart", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Heure de la clôture décisive non précisée (\"tonight's close\" ambigu)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Action à exécuter si trigger touché non rappelée (seul l'état \"bias flips\" est donné)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "\"Inside one day's range\" sans référence chiffrée (ATR/range moyen absent)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Section Triggers complète rend le check-in confondable avec un brief", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Événement macro détaillé superflu pour message de continuité", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Étiquette combinée \"SL long · SHORT\" ambiguë sur une seule ligne", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "TP/SL short même style rouge pointillé, distinction repose sur icônes minuscules", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Règle de trigger (daily close) en footer trop petit et peu visible", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Hachures no-trade zone à faible contraste, pas d'indicateur \"wait\" alors que le spot est dans la zone", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Ligne SL short rouge se confond avec les bougies rouges qu'elle traverse", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Bougies tronquées au bord gauche du chart", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Aucun risque agrégé (R total exposé si tous les ordres se remplissent)", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Flag « ⚠ conflict » sans référence à la position en conflit", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Événements du jour (no fill/invalidated) sans en-tête, placés avant les positions engagées", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Pourcentages en WAITING ambigus (distance au trigger non explicitée) et tri par proximité non annoncé", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Record donne avg -0.59R mais pas le P&L cumulé total en R", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Ordre add-on avec R:R 0.4 affiché au lieu d'être bloqué par la règle 2–8", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Aucun score cumulé visible en tête du message", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Conflits marqués sans explication ni impact", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "R:R hors 2-8 répété sans regroupement", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "TP short même couleur/style que les SL, confusion TP/SL", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Étiquettes SL long et SL short empilées, quasi illisibles sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Statut \"IN\" noyé dans le label LONG, non mis en évidence", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Zone no-trade hachurée trop peu contrastée sur thème sombre", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Espace vertical vide excessif, bougies compressées par TP long éloigné", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Étiquettes de droite chevauchent les dernières bougies", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Texte footer (règles de trigger) trop petit pour mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Étiquette fusionnée SL long + trigger SHORT sur une ligne, ambigüe", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Empilement de labels vers 1903–1918 (SL short, IN long, spot)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Zone no-trade hachurée trop peu contrastée, bornes non annotées sur le chart", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "TP short et SL short partagent le même rouge pointillé", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Règle \"daily close\" reléguée en petit texte de pied de page", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Mention \"grade C\" sans légende explicative", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "« Nothing to do yet » contredit « tonight's close decides » : l'action du jour (vérifier la clôture) n'est pas explicitée", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "« Tonight's close » sans heure/référence de clôture précise (daily UTC ?)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "« Next full brief: Monday » ne dit pas si un brief anticipé arrive en cas de déclenchement ce soir", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Prix spot manquant pour lecture instantanée à 5 s", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Phrase « close decides » crée ambiguïté avec brief complet", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Cinq étiquettes de droite empilées sur une zone étroite, risque de collision mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Lignes SL pointillées peu contrastées dans les hachures de la zone no-trade", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Règle du trigger (clôture daily) en petit texte en footer au lieu du header", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "SHORT/SL/TP short partagent le même rouge, distinction par style de trait seul", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Zone no-trade sans label interne, hachures faiblement contrastées", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Absence du ratio R:R sur le chart", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Titre « Nothing to do yet » contredit « tonight's close decides » — l'action du jour est enterrée", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Condition du déclencheur ambiguë : clôture sous ou sur 1 882,5 non explicitée", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "« Tonight's close » sans heure/référentiel (00:00 UTC ? NY ?)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Check-in trop vague sur validité du plan Aug 06 pour décision 5s", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Registres vides sans constat « rien à signaler » explicite", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Label fusionné \"SL long · SHORT\" ambigu et surchargé", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "SL et TP short visuellement quasi identiques (pointillés rouges)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Chevauchement labels/tag prix/candles sur le bord droit", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Hachures no-trade zone trop peu contrastées, sans label in-chart", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Absence d'indicateurs de sens (flèches) et de R:R", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Règle de trigger en footer trop petite", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Prix spot affiché en double (titre et axe)", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Flags \"conflict\" sans indiquer la conséquence au fill (hedge/annulation/sortie)", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "TODAY (historique) placé avant IN POSITION (engagé)", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "WAITING sans tri/distance explicite : impossible de savoir quel trigger vient en premier", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Ordres R:R hors bornes (0.4, 1.6) flagués mais laissés actifs sans action ni justification", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Expiration \"18h left\" affichée sur certains waiting seulement", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Précision décimale excessive (1,903.55, -0.0R) nuit au scan mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Hiérarchie absente : ouvertes pas prioritaires", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Lisibilité mobile faible : lignes denses et symboles", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Conflits non expliqués sur plusieurs waiting", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Durées manquantes sur plusieurs ordres en attente", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Record historique superflu en mode calibration", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Cinq étiquettes empilées à droite dans une bande étroite (LONG/prix/SL×2/SHORT)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "TP short et SL visuellement quasi identiques (rouge pointillé, icônes trop petits)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Statut « IN » (position remplie) peu saillant, explication reléguée au footer", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Footer avec règles de trigger en texte trop petit pour mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Texte d'étiquettes traversé par les lignes (TP long, SHORT), lisibilité réduite", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Étiquette fusionnée « SL long · SHORT · grade C » ambiguë, deux concepts sur une ligne", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Empilement de 4 étiquettes entre 1,880 et 1,920 à droite, collision probable sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "TP short et SL short partagent même rouge pointillé, icônes ◎/✕ trop petites pour différencier", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Trigger LONG vert confondu avec la couleur des bougies haussières", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Hachures de la no-trade zone trop bruyantes sur grande surface", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Ligne IN long 1,905 redondante avec la ligne spot adjacente", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Légende explicative en pied de chart trop petite pour lecture mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "« Nothing to do yet » contredit « tonight's close decides » : l'action du jour (surveiller la clôture) est niée par la posture", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "« Tonight's close » sans horizon précisé (daily UTC ?) crée une ambiguïté de fuseau/timeframe", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Direction de la distance au trigger implicite : « 0.8% away » devrait être « 0.8% below »", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Prix spot manquant pour valider distance 0.8 %", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Heure de close non précisée (UTC 00:00 attendu)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Ligne d'entrée SHORT rouge, même code couleur que le stop, entrée/stop confondables", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Boîte rouge du LONG chevauche le marqueur de prix courant et sa ligne pointillée", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Label « SHORT 63,300 » à cheval sur la frontière boîte rouge/verte, rôle ambigu", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "No-trade zone annoncée en header mais non matérialisée sur le chart", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Règle de trigger (clôture daily) en footer trop petit", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "\"Nothing to do yet\" contredit \"tonight's close decides\" : l'action du soir doit primer dans la phrase", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Direction du déclencheur non explicite (\"1.1% away\" sans below/above)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "\"Next full brief: Monday\" sans date explicite (lun. 11/08)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Manque précision sur action requise après le close de ce soir", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Flag \"conflict\" sans indication de l'action au déclenchement (hedge/annulation/blocage)", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Ordres WAITING avec R:R hors bande 2–8 restent armés sans statut (rejet prévu ?)", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Prix spot courant absent, distances invérifiables", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "TTL affiché sur certains ordres seulement, incohérent", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Bruit mineur : -0.0R, double marquage ⚠ inline + footer", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Conflits non résolus sur 2 trades waiting (BTC/ETH shorts)", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "R:R hors 2-8 pour 4 trades sans filtre ni alerte prioritaire", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Lignes waiting trop denses pour lecture mobile rapide", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Temps restant incohérent entre positions (certains absents)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Volume profile POC/VAH/VAL exigé par le standard totalement absent", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Footer « trigger = daily close » contredit le statut position ouverte (IN LONG)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Ni taille de position ni PnL latent sur un chart de book", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Horodatage titre (Aug 6) incohérent avec dernières bougies proches du tick 7", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Volume profile (POC/VAH/VAL) absent, écart au standard d'affichage", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Légende footer « Trigger » inadaptée à un chart", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "« tonight's close » sans heure/date de clôture explicite (00:00 UTC Aug 8 manquant)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "risque qu'un lecteur agisse sur le seul déclencheur sans relire le brief — ajouter renvoi explicite « voir brief avant d'agir »", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Posture du jour absente (neutre implicite seulement)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Référence au brief Aug 06 sans extrait minimal", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Mention « next full brief » risque confusion avec alerte pure", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Fill des boîtes stop rouges quasi invisible en thème sombre", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Étiquette SHORT 63,300 chevauche ligne/boîte et stop 63,700 duplique le POC", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Pointillé du prix courant traverse la boîte stop du long", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Watermark NO TRADE partiellement masqué par les bougies", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Boîte short et prix 62,229 trop proches de l'axe des prix", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "\"Tonight's close\" ambigu : timeframe et heure de la clôture déclencheuse non précisés", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Conséquence du déclenchement non actionnable (\"turns bearish\" sans action en un mot)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "\"Nothing before tonight's close\" peut induire un relâchement alors qu'un déclencheur tombe ce soir", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Check-in ne précise pas action immédiate requise aujourd'hui (conditionnel close seulement)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Empilement d'étiquettes SHORT/stop/axe autour de 1 882,5 illisible sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Boîtes rouges des deux trades quasi jointives, lues comme un seul bloc", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Boîte verte du short chevauche la value area, contraste affa", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Header annonce 7 waiting/+28.4R mais 5 cartes listées (somme 12.5R)", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Légende ⚠ : une ligne dense et jargonneuse, illisible sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Durées (21h/4d) sans étiquette — expiration non explicite", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Sens des % de distance au trigger ambigu en WAITING", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Record 5W/16L noyé en fin de ligne de légende", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Section TODAY (dénoué) placée avant IN POSITION (engagé)", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Hiérarchie TODAY avant IN POSITION nuit à la lecture rapide", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Lignes trop denses pour mobile, aération insuffisante", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Risque cumulé net absent, seulement par carte", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Explication ⚠ et record en bas = information superflue", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Conflits direction (LONG ouvert vs SHORT waiting) non mis en avant visuellement", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "En-tête « plan of » incohérent avec une position ouverte « IN LONG »", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Étiquette IN LONG chevauche bordures de boîtes et frôle l'axe des prix", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "P&L négat", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Boîte rouge (stop) quasi invisible sur fond sombre, opacité insuffisante", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Étiquette IN LONG collée à l'axe, risque de collision avec le marqueur de prix natif", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Affichage « -0.0R » ambigu sur la ligne d'entrée", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Timestamp header (Aug 6) incohérent avec l'axe temporel (bougies au 7)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Ligne d'entrée blanche traversant tout l'historique, alourdit la lecture", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Le check-in ne dit pas qui surveille la clôture 00:00 UTC ni si une alerte suit en cas de franchissement", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "« turns the plan bullish » sans renvoi explicite au scénario actionnable du brief", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "« tonight's » ambigu selon le fuseau du lecteur malgré l'heure UTC", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Check-in minimal, risque confusion avec brief complet pour lecteur rapide", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Label « SHORT 63,300 » chevauche la bordure de la boîte stop rouge", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Ligne pointillée du prix courant traverse la boîte stop du long", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Lignes d'entrée blanches pleine largeur confondables avec des S/R historiques", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "« NO TRADE » faible contraste et ch", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "« Tonight's 00:00 UTC close » ambigu — dater explicitement Aug 08 00:00 UTC", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Aucun pointeur d'action si déclenché — ajouter « if triggered → per brief »", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Distance « 1.1% » figée sans mention « as of send » (mineur)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Distance actuelle au niveau 1882.5 absente → décision impossible en 5 s", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Risque de confusion avec brief complet (référence plan + trigger)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Textes de ratio/trigger tronqués sur les deux boîtes (« under the 2… »)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Empilement labels au niveau 1 882,5 (stop long + entrée short + ligne)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Ratio 0.3R du long illisible face à une boîte de stop disproportionnée", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Zone no-trade non ombrée, seulement texte flottant", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Label VAH 1,880 redondant avec graduation d'axe 1880.0", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "En-tête annonce 7 cartes waiting mais seules 5 sont listées — livre incohérent", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Conflit carte opposée (BTC SHORT next vs LONG ouvert) signalé mais conséquence au fill non explicitée", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Footer : légende ⚠ en une phrase dense de jargon, record de perfs noyé dedans", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Pourcentages des cartes waiting ambigus (sens de la distance au trigger non explicite)", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Durées « 21h/4d » sans label (expiration ou âge ?)", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Hiérarchie absente : waiting conflictuels avant résolution ouverts", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Lisibilité mobile faible : lignes denses et temps incohérents", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Position nette absente pour décision rapide", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Warnings non expliqués ni priorisés", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Remplissage de la boîte rouge (stop) quasi invisible sur fond sombre", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "PnL courant -0.6R non teinté en rouge malgré position perdante", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Étiquette IN LONG chevauche la bordure de la boîte verte et frôle le marqueur de prix courant", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Ligne d'entrée blanche traverse tout l'historique au lieu d'être confinée à droite", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Légende de pied de page un peu dense pour lecture mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Remplissage de la boîte rouge (stop) trop faible en contraste sur thème sombre mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Label d'entrée « IN LONG 1,905 0.0R » quasi en collision avec le marqueur de prix 1903.5 sur l'axe", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Ligne d'entrée pleine largeur traversant tout l'historique, bruit visuel à gauche du plan", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Timeframe 4h absent du titre, présent seulement dans la légende en bas", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Distance au déclencheur (0.8%) sans horodatage de mesure — risque de lecture périmée", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Référence \"Aug 06 brief\" non cliquable/localisée, friction sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Prix spot et distance exacte au seuil 64 900 absents, impossible de juger l’action du jour", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Référence au brief du 06 sans accès ni résumé, risque de confusion avec brief complet", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Hachure no-trade empilée sous la boîte stop du long, bord rouge peu lisible", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Étiquettes LONG 64,900 et SHORT 63,300 en collision avec les bordures des boîtes", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Libellé NO TRADE faible contraste et masqué par les bougies", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Footer de règles trop dense pour lecture mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Prix de stops 64,000 et 63,700 proches, attribution ambiguë entre les deux setups", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Posture du jour promise mais absente, seulement implicite via \"turns the plan bearish\"", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "\"Nothing before the Aug 08 close\" masque que ce close est ce soir même — action de vérification à expliciter", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Distance \"1.1% away\" sans direction (au-dessus/en dessous du seuil)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Seuil 1882.5 sans indication de proximité intraday", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Référence au brief Aug 06 sans extrait ni lien", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Zone no-trade et boîte stop du long visuellement identiques (même hachurage, mêmes bornes)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Boîtes stop du long et du short se chevauchent horizontalement", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Empilement de labels à 1 882,5 (SHORT, étiquette dupliquée, VAH)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Badges R redondants et trop petits pour mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Libellé NO TRADE placé sur les bougies hors de sa zone", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "En-tête \"7 waiting/+28.4R\" contredit les 5 cartes listées (somme 12.5R)", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Symbole ⚠ ambigu : couvre à la fois R:R hors bornes et conflit directionnel", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Légende footer trop longue et jargonneuse pour mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Durées \"21h/4d\" sans préciser expiration ou âge", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Signe des % de distance à l'entrée non explicite (au-dessus/en-dessous)", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Conflits LONG/SHORT simultanés sur BTC et ETH non résolus", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "5 cartes ⚠ R:R hors norme ou opposées à positions ouvertes", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Hiérarchie des triggers et add-on non priorisée pour lecture 5 s", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Densité de ligne excessive, lisibilité mobile dégradée", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Mention « nothing filtered » inutile et répétitive", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "P&L courant négatif (-0.6R) affiché en vert, contredit l'état perdant de la position", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Label « -0.6R » touche l'arête gauche des boîtes cible/stop", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Prix spot dupliqué entre header et marqueur d'axe", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Ligne d'entrée pointillée alors que la position est active, contraire à la sémantique du standard (pointillé = ordre en attente)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Marqueur de prix courant 1903.5 chevauche un second libellé sur l'axe (empilement illisible)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Label « IN LONG 1,905 0.0R » collé à la jonction des boîtes verte/rouge", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Prix d'entrée 1,905 absent de l'axe, seul le spot y est marqué", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "« Nothing today » contredit l'échéance de ce soir (clôture décisive à 00:00 UTC le jour même)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Formulation « above 64,900 (0.8% above) » redondante, force une relecture", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Pas d'indication que le check-in du lendemain confirmera le déclenchement éventuel", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Check-in signale clairement « rien à faire aujourd’hui » sans risque de confusion avec brief complet", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Absence du prix spot actuel empêche d’évaluer distance réelle au trigger 64 900", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Label SHORT 63,300 chevauche bord de boîte rouge et ligne d'entrée", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Zone no-trade citée dans le titre mais non dessinée sur le chart", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Lignes d'entrée étendues à gauche traversent les bougies récentes", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Prix", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "« Nothing today » inexact : la clôture de ce soir exige une vérification à 00:00 UTC", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Trou de continuité : trigger possible le 08, prochain brief le 10, sans check-in de confirmation annoncé", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "« turns bearish » réintroduit un fragment de biais que le format dit exclure", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Prix actuel manquant, impossible de juger distance au seuil en 5 s", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Référence brief Aug 06 sans seuil rappelé, risque confusion", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "« Nothing today » en contradiction avec trigger ce soir", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Empilement VAH 1880 / stop long 1882,5 / entrée SHORT 1882,5 sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Libellés de ratio placés incohéremment (haut de boîte vs bas de boîte)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Zone no-trade citée dans le titre mais non ombrée sur le chart", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Marqueur de prix courant masque une valeur d'axe", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Étiquettes POC/VAH/VAL chevauchent les bougies à gauche", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Header EXPOSURE incohérent avec les listes (7 waiting vs 5 lignes, +28.4R invérifiable)", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Valeur « xR » par ligne ambiguë (risque vs reward vs ratio)", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Aucun flag quand le prix approche le stop d'une position ouverte", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Convention des % de distance en WAITING (signe) non explicite", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Record cumulé sans période de référence", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Conflits directionnels non hiérarchisés entre positions ouvertes et en attente", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Lisibilité mobile dégradée par lignes trop longues et aération insuffisante", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Section TODAY et record perturbent la lecture du livre de positions", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Absence d’indicateur de déclenchement prioritaire pour les attentes", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Fill de la boîte rouge (stop) trop sombre, quasi invisible sur thème sombre mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Étiquette de position « IN LONG 64,900 · -0.6R » chevauche les mèches des dernières bougies", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Ligne d'entrée blanche trop fine pour un repère principal sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Étiquette « 64,000 » détachée du bord de la boîte rouge, ancrage flottant", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Ligne d'entrée pointillée alors que la position est active, contredit la légende (dashed = ordre en attente)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Marqueur spot 1903.5 chevauche le marqueur d'entrée 1,905 sur l'axe des prix", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Étiquette IN LONG empiète sur les mèches des dernières bougies", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Pointillé d'entrée traverse tout l'historique au lieu de démarrer à l'entrée", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "« (0.8% above) » sans référence explicite : lisible comme 0,8% au-dessus de 64 900 au lieu de distance spot→déclencheur", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Posture « Flat » placée après le déclencheur au lieu d'ouvrir le message", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "« tonight's close (Aug 08) » reçu le 07 : micro-friction de datation, préférer « ce soir 00:00 UTC »", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Prix spot absent, impossible de juger distance au trigger sans source externe", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Seuil 64900 rappelé mais sans contexte prix actuel pour action immédiate", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Étiquette « SHORT 63,300 » chevauche les bords des boîtes stop/cible du short", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "No-trade zone uniquement textuelle dans le header, aucun bandeau visuel sur le chart", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Libellé « 2.6R » détaché de sa boîte, près du bord bas de l'écran", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Tick horaire « 12:00 » isolé, granularité incohérente de l'axe temps", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Pointillé du prix spot traverse la boîte stop du long, confusion possible avec un niveau du plan", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Double « below » ambigu : la distance 1,1% peut être lue comme relative au niveau 1,882.5 plutôt qu'au prix", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Action au déclenchement non verbalisée : « turns bearish » sans verbe d'exécution ni moment de vérification post-close", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Check-in minimal mais parfaitement lisible sans contexte supplémentaire.", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Stop du LONG sans étiquette de prix au bas de la boîte rouge", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Ligne d'entrée SHORT 1,882.5 quasi confondue avec VAH 1,880", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Annotations de ratio (0.3R/1.5R) trop petites et peu contrastées sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "No-trade zone annoncée en header mais non matérialisée sur le chart", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Ligne pointillée du spot traverse la boîte rouge du short (bruit mineur)", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Signe/précision des % de distance en WAITING ambigus, « +0.0% » masque l'écart réel au trigger", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Conflits ⚠ vs LONG sans règle de résolution (hedge ou fermeture ?) — info manquante pour décider", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "« 1.2R » sur chaque carte ambigu entre risque et gain visé, devrait s'écrire « → +1.2R »", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Durées « 21h/4d » non étiquetées (âge de la position ou expiration de l'ordre ?)", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "« risk 7R » pour les ordres en attente conflate risque potentiel et risque engagé", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Hiérarchie cassée par shorts WAITING en conflit avec longs ouverts", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Lignes trop longues et non aérées pour lecture mobile rapide", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Délai jusqu'au prochain trigger absent, décision impossible en 5s", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Section TODAY et record global en trop, diluent focus live", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Le tag natif du prix courant chevauche le bord droit des boîtes sur l'axe", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "L'étiquette IN LONG empiète sur les dernières bougies côté gauche de la ligne d'entrée", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Prix du stop 64,000 détaché du bord inférieur de la boîte rouge", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Légende mentionne « dashed = order waiting » sans ordre en attente sur le chart", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Ligne d'entrée pointillée alors que la position est active, contredit la convention dashed = ordre en attente", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Marqueur axe 1903,5 quasi superposé au niveau d'entrée 1905 sur l'axe droit", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Label IN LONG chevauche légèrement les mèches des dernières bougies", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Double datation « tonight » + « Aug 08 » crée une hésitation temporelle sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Suite d'une clôture sans déclenchement non explicitée (prochain contact implicite)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Ambiguïté de date sur la clôture (00:00 UTC Aug 08 dans un check-in du Aug 07)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Seuil d'activation non mis en gras pour la lecture rapide sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Check-in minimal et parfaitement calibré pour coût zéro, aucun risque de confusion avec brief complet.", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Étiquette « SHORT 63,300 » en collision avec la boîte rouge du short et proche de « 63,700 »", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Lignes d'entrée prolongées à travers tout l'historique gauche, bruit visuel sur le contexte", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Footer en une ligne longue et petit corps, peu lisible sur mobile sans zoom", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "« spot 64,369 » du header redondant avec le marqueur natif de l'axe", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Aucune indication de comment le lecteur saura que le déclencheur de 00:00 UTC a tiré avant le check-in de 06:30", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Distance au déclencheur (« 1.1% below spot ») sans horodatage inline, périmée avant l'échéance", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "« tonight's close » couplé à la date du lendemain (Aug 08) crée une ambiguïté de jour", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Mélange anglais/français incohérent avec le lectorat visé", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Mention de la date du lendemain pour la clôture du jour introduisant un doute de lecture", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Mention explicite de posture « Flat » à supprimer", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "Phrase « One thing today » crée confusion avec brief", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Stop du LONG sans prix affiché sur le bord bas de la boîte rouge", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Bas de la boîte rouge du LONG frôle la ligne SHORT 1,882.5, niveau ambigu", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Label rouge « 0.3R · below 2R » placé dans la boîte verte du long, couleur contradictoire", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Marqueur natif 1903.5 masque partiellement la graduation 1900 de l'axe", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "+28.4R agrégé WAITING incohérent avec la somme des →R individuels (12.5R)", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "« invalidated -1.00R » ambigu : fill+stop ou annulation d'ordre non rempli ?", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "⏳ non défini et utilisé dans deux contextes (position vs ordre en attente)", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "absence d'horodatage du snapshot de prix", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "flèche « risk 2R → +3.5R » sans libellé, sens à deviner", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Hiérarchie absente : engagé et attente non classés par déclenchement prix", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Lignes trop longues et symboles dispersés nuisent à la lecture mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Délais ⏳ en trop : proximité exprimée par distance % uniquement", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Registre vide : aucun ID existant, suivi post-mortem non initialisé", "verdict": "ouvert"}
+{"id": "C-06", "product": "checkin", "round": "2026-08-07-preview", "text": "Aucune phrase en gras : la ligne d'action ne se détache plus du renvoi au brief", "verdict": "regression"}
+{"id": "K-24", "product": "checkin", "round": "2026-08-07-preview", "text": "date résolue, pas de double datation", "verdict": "persiste"}
+{"id": "K-19", "product": "checkin", "round": "2026-08-07-preview", "text": "« One thing today » correct, pas de « Nothing »", "verdict": "persiste"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Label \"SHORT 63,300\" chevauche la ligne d'entrée et mord sur la boîte cible verte", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Prix de stop \"64,000\" détaché de la boîte rouge, lisible comme niveau indépendant sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Placement du ratio R incohérent entre les deux boîtes cibles (haut pour le long, bas pour le short)", "verdict": "ouvert"}
+{"id": "C-06", "product": "checkin", "round": "2026-08-07-preview", "text": "Tout au même poids : aucune phrase en gras, le déclencheur 1,882.5 ne ressort pas.", "verdict": "regression"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-07-preview", "text": "\"Flat until then\" donne posture dans l’alerte au lieu de renvoyer uniquement au brief", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Label rouge « 1,882.5 » (stop long) quasi empilé avec « SHORT 1,882.5 » à la même hauteur — risque de lecture en doublon sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Ligne d'entrée SHORT 1,882.5 prolongée sur les bougies se confond avec VAH 1,880 (2,5 $ d'écart) sur petit écran", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Pill natif du prix 1,903.5 masque partiellement une graduation de l'axe droit", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Le tri WAITING par proximité n'affiche pas la distance absolue, rendant l'ordre (et le ← next) non vérifiable d'un coup d'œil", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "La flèche → dans EXPOSURE (payoff agrégé si tous TP) n'est pas légendée", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "Le pied Record donne W/L et avg mais pas le R net cumulé, qui est la donnée du track record", "verdict": "ouvert"}
+{"id": "A-38", "product": "agent", "round": "2026-08-07-preview", "text": "agrégat +28.4R WAITING toujours incohérent vs 12.5R listés", "verdict": "regression"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "« ← next » et ⚠ dispersés, pas de tri par proximité de déclenchement", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-07-preview", "text": "+2 more sans distance ni R, total WAITING non vérifiable", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Bornes de la no-trade zone absentes du header alors que la décision les y place", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Boîte +15.8R tronquée : cible 57,759 hors cadre, le bas de boîte se lit comme la cible", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Label « +2.7R » traversé par la ligne pointillée de l'entrée 62,500", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Sens (SHORT) absent des pills WAITING, inféré de la géométrie seulement", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Labels de bord de boîte en collision entre cartes adjacentes (WAITING 1,882.5 vs prix 1,882.5, cartes droites empilées)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Le +0.1R de la carte 1,787.5 flotte sous la boîte, détaché visuellement de sa carte", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Les lignes dashed d'ordre s'étendent sur toute la largeur du panneau et traversent les cartes voisines", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-07-preview", "text": "Prix de stop rouge sombre trop faibles en contraste sur fond sombre mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-08", "text": "Régression : ordre R:R 0,37 (ETH LONG 1 955) retransmis malgré filtre <1,0 précédemment appliqué", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-08", "text": "Espérance négative aggravée (6W/16L, -0,55R) toujours sans alerte", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-08", "text": "R:R 15,8 hors bande 2–8 toujours transmis sans filtrage", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-08", "text": "« expired +0.18R » ambigu : expiration d'ordre vs time-stop de position non distingués", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-08", "text": "BTC SHORTs sous le SL du LONG actif non tagués comme reversals", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-08", "text": "Espérance négative (6W/16L, -0.55R) affichée sans alerte ni recommandation de pause", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-08", "text": "Conflit non tagué sur BTC SHORT 63,300 sous le stop du LONG actif", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-08", "text": "Ordre au R:R irréaliste (15.8R) transmis sans filtrage hors borne 2-8", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-08", "text": "Statut « no fill » ambigu dans le bloc TODAY (expiré vs annulé)", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-08", "text": "Espérance négative (6W/16L, -0.55R) affichée sans alerte ni recommandation", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-08", "text": "Conflits non tagués sur les SHORTs sous le stop du LONG actif", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-08", "text": "R:R 15,8 hors 2–8 transmis sans filtrage amont", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-08", "text": "Bloc TODAY sans titre et « no fill » ambigu", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-08", "text": "Absence de bloc « changé aujourd’hui » titré", "verdict": "ouvert"}
+{"id": "V-76", "product": "chart", "round": "2026-08-08", "text": "Boîte +15.8R clippée avec bord fermé vers 61,000 : cible 57,759 hors cadre, le bas se lit comme la cible", "verdict": "regression"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08", "text": "+2.2R flotte haut dans la boîte verte, loin de la pastille d'entrée — aller-retour visuel", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08", "text": "Pastille WAITING 63,300 frôle le bord droit de sa boîte pointillée, risque de collision sur écran étroit", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08", "text": "pastilles WAITING portent LONG/SHORT alors que le standard veut l'état seul (couleur + géométrie disent déjà le côté)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08", "text": "label stop 1,917.5 quasi confondu verticalement avec le marqueur natif 1915.5 de l'axe", "verdict": "ouvert"}
+{"id": "K-20", "product": "checkin", "round": "2026-08-08", "text": "Distance au trigger absente : « above 64,900 » sans % depuis spot", "verdict": "regression"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-08", "text": "Claim de flux non sourcé (« sellers no longer in control ») — travail du brief", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-08", "text": "Message toujours en anglais malgré contexte francophone (re-signalé, sans ID)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-08", "text": "Message rédigé en anglais au lieu du français", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08", "text": "Cartes sans pastille d'état WAITING/IN alors que le trade est dessiné dans l'espace plan", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08", "text": "Boîte rouge du SHORT trop mince : label stop 63,700 quasi en collision avec la pill SHORT 63,300", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08", "text": "VAH non étiqueté alors que le standard affiche POC + VAH + VAL", "verdict": "ouvert"}
+{"id": "K-20", "product": "checkin", "round": "2026-08-08", "text": "Distance en % depuis le spot absente pour le déclencheur le plus proche — le range brut ne dit pas la proximité", "verdict": "regression"}
+{"id": "K-19", "product": "checkin", "round": "2026-08-08", "text": "« Nothing to do today » revient alors qu'un déclencheur est vraisemblablement à ~1,1 % du spot (clôture 00:00 UTC décisive)", "verdict": "regression"}
+{"id": "C-02", "product": "checkin", "round": "2026-08-08", "text": "Flow narrative résiduelle dans check-in de continuité", "verdict": "persiste"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-08", "text": "Envoi effectif 12:29 UTC au lieu de 06:30 — retard aggravé, valeur alerte détruite", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08", "text": "« 1,882.5 » dupliqué au même niveau (stop long rouge + entrée SHORT blanche), attribution ambiguë", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08", "text": "« plan of Aug 6 » antérieur à la dernière bougie visible (Aug 7+) — le plan se lit comme périmé", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08", "text": "label stop short 1,917.5 frôle le marqueur natif 1915.5 sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-08-preview", "text": "distance au déclencheur absente : ni spot exact ni % sur la branche spot>niveau (écho K-20/A-37)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-08-preview", "text": "condition implicite : « watch the close » ne dit pas quel côté du niveau déclenche", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-08-preview", "text": "« sellers no longer in control » : biais/flux sans métrique réintroduit dans un check-in qui l'exclut par design", "verdict": "ouvert"}
+{"id": "K-20", "product": "checkin", "round": "2026-08-08-preview", "text": "La distance au déclencheur ne comporte pas le pourcentage d'écart au spot", "verdict": "regression"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-08-preview", "text": "Présence d'un commentaire d'analyse intraday superflu (\"sellers no longer in control intraday\")", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-08-preview", "text": "phrase de biais intraday non requise dans l'alerte minimale", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "VAH absent : standard = POC+VAH+VAL, seul le bord haut de la value area n'est pas étiqueté", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Étiquette LONG 64,900 quasi superposée au marqueur natif 64947 au bord droit", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Spot header 64,948 vs marqueur axe 64947 : arrondi/source incohérents", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "VAH absente du profil de volume (seuls POC et VAL sont affichés à gauche)", "verdict": "ouvert"}
+{"id": "C-07", "product": "chart", "round": "2026-08-08-preview", "text": "Volume profile présent sur chart agent (POC/VAL visibles)", "verdict": "new"}
+{"id": "C-08", "product": "chart", "round": "2026-08-08-preview", "text": "Header no-trade zone affiché sur agent", "verdict": "new"}
+{"id": "C-09", "product": "chart", "round": "2026-08-08-preview", "text": "Pastilles LONG/SHORT au lieu de WAITING/IN", "verdict": "new"}
+{"id": "C-10", "product": "chart", "round": "2026-08-08-preview", "text": "Taille texte R insuffisante dans boîtes", "verdict": "new"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-08-preview", "text": "distance au déclencheur le plus proche absente : « Nothing to do today » invérifiable et la branche K-19 potentiellement due", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-08-preview", "text": "Distance au spot manquante et présence du second déclencheur sur l'alerte check-in minimal", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "double label 1,882.5 (stop long + entrée short) au même niveau, lit comme deux niveaux distincts", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "label stop 1,917.5 quasi collé au badge spot 1915.5, confusion possible sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "badge spot natif masque la graduation d'axe 1920.0", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "annotation « 1.5R · below 2R » frôle le bord bas de la boîte verte short, padding inégal", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Texte ratios R trop petit et faible contraste dans boîtes sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Label entrée LONG manque padding interne vs bord boîte", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-08-preview", "text": "IN POSITION sans distances % vers TP/SL : le SL BTC (-1,5%) est plus proche que le \"next\" affiché (-1,7%)", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-08-preview", "text": "Unités d'expiry mixtes (⏳3d vs ⏳45h) sans convention", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-08-preview", "text": "Carte ETH LONG à payoff +0,4R pour 1R risqué, sans flag", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-08-preview", "text": "En-tête \"Trading agent\" redondant avec l'expéditeur Telegram", "verdict": "ouvert"}
+{"id": "NEW", "product": "agent", "round": "2026-08-08-preview", "text": "La ligne des prix spot sous EXPOSURE est redondante avec la carte en position et charge l'en-tête.", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "trait blanc épais non étiqueté ~64 650 traversant la pastille IN, pris pour un niveau du plan", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "pastille « IN LONG » porte le côté contrairement au standard (état seul) et aux pastilles WAITING", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "points « . » parasites flottant à droite des pastilles WAITING 62,500 et 63,300", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Cible 57 759 affichée visuellement au-dessus du niveau 60 000 sur l'axe Y pour l'ordre WAITING 62 500", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "pastille IN chevauche boîte rouge sur agent", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "boîtes WAITING trop serrées verticalement", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "ratios R en police trop fine pour mobile 2s", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Pastilles WAITING incluent LONG/SHORT, redondant avec couleur et aire, contraire au standard état-seul", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Étiquette 1,917.5 quasi en collision avec le pointillé et le marqueur natif 1915.5 sur l'axe droit", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Niveau 1,882.5 affiché deux fois côte à côte (stop long + pastille short) en styles différents", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Fill de la boîte rouge du short quasi invisible en thème sombre, seules les bordures portent l'info", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Textes de prix et d'ordres chevauchant les lignes pointillées des boîtes de risque", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Boîte short : étiquette 1 917,5 flottante hors alignement axe droit", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Texte cible +0,4R / −1,6R peu lisible sur fond sombre (taille)", "verdict": "ouvert"}
