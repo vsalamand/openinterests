@@ -40,9 +40,11 @@ RUNNER_OF = {
     "report.yml": "resolver_check.py",
     "probe.yml": "deploy/.probe",
     "preview.yml": "deploy/preview.py",
+    "web.yml": "deploy/setup-web.sh",
 }
 MARKER_WORKFLOWS = ["intraday.yml", "run-now.yml", "report.yml", "panel.yml",
-                    "envsync.yml", "backup.yml", "probe.yml", "preview.yml"]
+                    "envsync.yml", "backup.yml", "probe.yml", "preview.yml",
+                    "web.yml"]
 #: journals written at runtime — each must ride DATA_KEEP and be gitignored.
 JOURNALS = ["data/metrics.jsonl", "data/cards.jsonl", "data/shadow_cards.jsonl",
             "data/findings.jsonl",
@@ -93,6 +95,44 @@ def static_checks() -> None:
               f"{sh} journals the round's findings after the panel")
     # Every product the reader receives is reviewed. "No panel on X" has
     # been a cost decision repeated as a quality one twice now.
+    # THE DASHBOARD IS SERVED, and its setup must not leak what it makes.
+    web = (REPO / "deploy" / "setup-web.sh").read_text(encoding="utf-8")
+    check("basic_auth" in web and "hash-password" in web,
+          "the dashboard is behind a password (the journal is private "
+          "during calibration)")
+    check("no-store" in web and "noindex" in web,
+          "no cache and no crawler keeps a copy of the dashboard")
+    check("effect check" in web and "http_code" in web,
+          "the web setup asserts its EFFECT: a 401 unauthenticated and a "
+          "200 authenticated, from outside")
+    import re as _re
+    # Not only `echo`: the first version of this guard scanned echoes and
+    # gave false assurance while the password sat in a `curl -u` argv, where
+    # any local `ps` reads it.
+    # Writing it INTO A FILE is the point (the VPS .env); writing it to
+    # stdout is the leak. The distinction is the redirect.
+    leaks = [l for l in web.splitlines()
+             if (_re.search(r"(echo|printf)[^#|>]*\$\{?PW\b", l)
+                 and ">" not in l)
+             # ANY argv, not just `-u`: the password rode
+             # `caddy hash-password --plaintext "$PW"` and a
+             # `--data-urlencode text=${MSG}` while this guard looked at one
+             # flag and passed, asserting an invariant that did not hold.
+             or _re.search(r"^\s*(?!#)(?!\s*MSG=)\S*(caddy|curl|python3?)\b"
+                           r"[^#\n]*\$\{?(PW|MSG)\b", l)]
+    check(not leaks, "the web password never reaches a job log or an argv")
+    # THE TWO HALVES MUST NAME THE SAME DIRECTORY. The runner writes the
+    # page and Caddy serves it; if they disagree the URL keeps returning a
+    # placeholder while every job stays green.
+    daily_src = (REPO / "scripts" / "daily_brief.py").read_text(encoding="utf-8")
+    check("OI_PUBLIC_DIR" in web and "OI_PUBLIC_DIR" in daily_src,
+          "the web setup tells the runner WHERE to write the page "
+          "(OI_PUBLIC_DIR), so the served directory and the written one "
+          "cannot drift apart")
+    check("/var/www" in web and 'chmod 755 "$HOME"' not in web,
+          "the served directory is OUTSIDE $HOME — serving from inside it "
+          "meant opening traversal to every local account, past the 644 "
+          "journals the password exists to protect")
     daily = (REPO / "deploy" / "run-daily.sh").read_text(encoding="utf-8")
     intra = (REPO / "deploy" / "run-intraday.sh").read_text(encoding="utf-8")
     for product in ("swing", "agent", "checkin"):

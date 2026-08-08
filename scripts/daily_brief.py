@@ -327,16 +327,10 @@ def _pct_html(v: float) -> str:
 
 
 def _card_rr(c: dict) -> "float | None":
-    """A card's GEOMETRIC ratio — the gain it is going for, per unit of the
-    risk its stop defines. One implementation, because three surfaces print
-    it and they have to agree (SURFACES.md)."""
-    entry = (c.get("entry_zone") or {}).get("min")
-    target = (c.get("targets") or [None])[0]
-    inv = c.get("invalidation")
-    if entry is None or target is None or inv is None:
-        return None
-    risk = abs(entry - inv)
-    return abs(target - entry) / risk if risk else None
+    """One implementation, shared (`cards.ratio`): three surfaces compute
+    this and three copies drift the first time one is edited alone."""
+    from openinterests.cards.ratio import card_rr
+    return card_rr(c)
 
 
 def _rel_time(expiry: str, now_ts: int) -> str:
@@ -1234,13 +1228,94 @@ def _health_summary() -> "str | None":
         return None
 
 
+def _write_dashboard(ctx: dict, cards_path, *, metrics_path, outcomes_path,
+                     shadow_path, now_ts: int, public_dir=None,
+                     briefs_dir=None, health_line: "str | None" = None,
+                     ) -> "Path | None":
+    """Write the state page. EVERY run, not only Friday.
+
+    Vincent, 2026-08-08: the state half lives on a page, not in a message —
+    it has no cadence during calibration, because no capital moves, and a
+    page is read when the reader wants it. Writing it daily costs nothing
+    and removes the one accepted cost of the previous arbitration: no view
+    of the open cards between Fridays.
+
+    Best-effort at every step: the dashboard never blocks a product.
+    """
+    if not ctx:
+        # A run where every asset aborted on missing data has NOTHING to
+        # say about the state — and replacing the page with "Rien en cours"
+        # while cards are open is worse than leaving yesterday's, which is
+        # at least true of a moment.
+        print("dashboard left as it was (no asset priced this run)")
+        return None
+    try:
+        from openinterests.dashboard import render_dashboard
+        from openinterests.cards import journal as cards_journal
+        # `/var/www/openinterests` on the VPS (outside $HOME, so serving it
+        # relaxes nothing in there); otherwise a sibling of the briefs dir,
+        # which in a test is the tmp tree and never the real home.
+        pub = Path(public_dir or (Path(briefs_dir).parent / "public"
+                                  if briefs_dir else "/var/www/openinterests"))
+        pub.mkdir(parents=True, exist_ok=True)
+        states = list(cards_journal.cards_state(
+            cards_journal.load_events(cards_path)).values())
+        spots = {a: c["spot"] for a, c in (ctx or {}).items() if c.get("spot")}
+        # The SAME deterministic report the Friday message sends, verbatim —
+        # a second implementation of those numbers is the twin-drift defect
+        # this project keeps paying for.
+        report = weekly_report.build_report(
+            metrics_path=metrics_path, outcomes_path=outcomes_path,
+            cards_path=cards_path, shadow_path=shadow_path,
+            health_line=health_line,
+            # WITH the book, like the Friday message: "verbatim" has to be
+            # true of the arguments too, or the page and the message state
+            # the same section differently.
+            book=(_agent_book(cards_path, spots, now_ts,
+                              include_events=False).splitlines()
+                  if spots else None),
+            now_ts=now_ts)
+        # THE PAGE DRAWS ITS OWN. Copying `{date}-{ASSET}.agent.png` could
+        # never work: that file is written inside the Friday-only weekly
+        # send, which runs AFTER this — so the chart list was empty every
+        # day of the week, silently.
+        charts = []
+        for asset, c in sorted((ctx or {}).items()):
+            if c.get("read") is None or not c.get("out"):
+                continue
+            live = [x for tf in ("swing", "intraday")
+                    for x in (_filled_cards(cards_path, asset, tf)
+                              + _live_entries(cards_path, asset, tf))]
+            if not live:
+                continue
+            png = pub / f"{asset}.agent.png"
+            try:
+                from openinterests.renderers.plan_chart import (
+                    plan_chart_html, screenshot_html)
+                doc = plan_chart_html(c["state"], c["read"], filled=live,
+                                      variant="agent")
+                if doc and screenshot_html(doc, png):
+                    charts.append((png.name, f"Livre · {asset}"))
+            except Exception as e:  # noqa: BLE001 — a chart never blocks
+                print(f"dashboard chart failed for {asset} "
+                      f"({type(e).__name__})")
+        html = render_dashboard(states=states, spots=spots, report=report,
+                                charts=charts, now_ts=now_ts)
+        (pub / "index.html").write_text(html, encoding="utf-8")
+        print(f"dashboard written ({len(states)} card(s), {len(charts)} chart(s))")
+        return pub / "index.html"
+    except Exception as e:  # noqa: BLE001 — never blocks a product
+        print(f"dashboard not written ({type(e).__name__}); continuing")
+        return None
+
+
 def _maybe_send_weekly(token, chat_id, telegram_send, now_ts, *,
                        metrics_path, outcomes_path,
                        cards_path, shadow_path=None, env,
                        spots: "dict | None" = None,
                        ctx: "dict | None" = None,
                        cards_path_for_chart=None, send_photo=None,
-                       briefs_dir=None) -> None:
+                       briefs_dir=None, health_line=None) -> None:
     """Friday only (or OI_FORCE_WEEKLY=1): send the deterministic weekly report
     as a second Telegram message. Marker file dedupes same-day re-runs.
     Never blocks the daily run."""
@@ -1258,7 +1333,9 @@ def _maybe_send_weekly(token, chat_id, telegram_send, now_ts, *,
         text = weekly_report.build_report(
             metrics_path=metrics_path,
             outcomes_path=outcomes_path, cards_path=cards_path,
-            shadow_path=shadow_path, health_line=_health_summary(),
+            shadow_path=shadow_path,
+            health_line=health_line if health_line is not None
+            else _health_summary(),
             book=(_agent_book(cards_path, spots or {}, now_ts,
                               include_events=False).splitlines()
                   if spots else None),
@@ -1424,12 +1501,22 @@ def run(*, getter, poster, client, telegram_send, now_ts, env,
         except OSError as e:
             print(f"agent digest not saved ({type(e).__name__})")
 
+    # ONCE. `_health_summary` spawns health_check.py; computing it in the
+    # page AND in the weekly ran it twice every Friday and once on every
+    # check-in day, for one line of text.
+    health_line = _health_summary()
+    _write_dashboard(agent_spots, cards_path, metrics_path=metrics_path,
+                     outcomes_path=outcomes_path, shadow_path=shadow_path,
+                     now_ts=now_ts, briefs_dir=briefs_dir,
+                     health_line=health_line,
+                     public_dir=env.get("OI_PUBLIC_DIR"))
     _maybe_send_weekly(token, chat_id, telegram_send, now_ts,
                        metrics_path=metrics_path,
                        outcomes_path=outcomes_path, cards_path=cards_path,
                        shadow_path=shadow_path, env=env, spots=spots,
                        ctx=agent_spots, cards_path_for_chart=cards_path,
-                       send_photo=send_photo, briefs_dir=briefs_dir)
+                       send_photo=send_photo, briefs_dir=briefs_dir,
+                       health_line=health_line)
     return 0
 
 

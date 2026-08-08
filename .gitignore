@@ -29,3 +29,6 @@ briefs/
 *.egg-info/
 uv.lock
 .venv/
+
+# The served dashboard page — a runtime output like every journal.
+public/
