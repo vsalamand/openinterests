@@ -44,12 +44,13 @@ def build(date: str, assets: list, now_ts: int) -> list:
     """Regenerate the artefacts into SCRATCH. Returns what was written."""
     db = _load("daily_brief", REPO / "scripts" / "daily_brief.py")
     from openinterests.renderers.plan_chart import (plan_chart_html,
-                                                    screenshot_html)
+                                                    screenshot_html,
+                                                    screenshot_many)
     from openinterests import levels_tracker
     if SCRATCH.exists():
         shutil.rmtree(SCRATCH)
     SCRATCH.mkdir(parents=True)
-    written, spots = [], {}
+    written, spots, books, shots = [], {}, [], []
     cards_path = REPO / "data" / "cards.jsonl"
 
     for asset in assets:
@@ -92,22 +93,11 @@ def build(date: str, assets: list, now_ts: int) -> list:
         # spends its findings on an artefact nobody was ever sent.
         # BOTH cohorts, exactly as the runner draws the dashboard's book —
         # an intraday-only book previewed as no chart at all.
-        live = [x for tf in ("swing", "intraday")
-                for x in (db._filled_cards(cards_path, asset, tf)
-                          + db._live_entries(cards_path, asset, tf))]
-        for variant, out in (("brief", SCRATCH / f"{date}-{asset}.png"),
-                             ("agent", SCRATCH / f"{date}-{asset}.agent.png")):
-            # The runner sends the book chart only when the book HAS
-            # something; previewing it empty put a chart with zero boxes in
-            # front of the panel on a quiet day — the exact divergence this
-            # block exists to close.
-            if variant == "agent" and not live:
-                continue
-            html = plan_chart_html(state, read,
-                                   filled=live if variant == "agent" else None,
-                                   variant=variant)
-            if html and screenshot_html(html, out):
-                written.append(out)
+        out = SCRATCH / f"{date}-{asset}.png"
+        html = plan_chart_html(state, read, variant="brief")
+        if html and screenshot_html(html, out):
+            written.append(out)
+        books.append((asset, state, read))
         # The check-in's own chart is the brief-variant image under the
         # check-in's name — the panel pairs a chart with its artefact by
         # filename, so it has to carry that name here too.
@@ -116,6 +106,32 @@ def build(date: str, assets: list, now_ts: int) -> list:
             dst = SCRATCH / f"{date}-{asset}-checkin.png"
             shutil.copyfile(src, dst)
             written.append(dst)
+
+    # ONE PICTURE PER CARD, from the runner's OWN rule — not a third copy
+    # of it. This block said "exactly as the runner builds it" and drew
+    # every card into one frame, so the round-17 panel filed V-95 as a
+    # regression against a split that had shipped hours earlier: the
+    # preview was reviewing an artefact production no longer produces.
+    # ONE QUEUE, ACROSS ASSETS, which is why it runs after the loop:
+    # asking per asset caps five orders per asset where production caps
+    # five across them, and draws cards production never draws.
+    book = db._book_chart_cards(cards_path, spots)
+    for asset, state, read in books:
+        for i, card in enumerate(book.get(asset) or []):
+            # `.{i}.agent.png`, not `.agent{i}.png`: the panel pairs an
+            # image with its product on a `{date}-*.agent.png` glob, and
+            # an index inside the suffix makes every card invisible to it.
+            out = SCRATCH / f"{date}-{asset}.{i}.agent.png"
+            html = plan_chart_html(state, read, filled=[card],
+                                   variant="agent")
+            if html:
+                shots.append((html, out))
+                written.append(out)
+    # ONE BROWSER, like the runner's page: a launch per card is a dozen
+    # Chromium starts for one preview.
+    if shots:
+        screenshot_many(shots)
+        written = [w for w in written if w.exists()]
 
     # EVENTS, like the runner sends (2026-08-07). A quiet day produces no
     # agent artefact at all, and the panel then has nothing to review —

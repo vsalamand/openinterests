@@ -1110,6 +1110,28 @@ def test_every_ratio_is_printed_once_and_on_its_target(tmp_path):
 
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_a_target_near_the_frame_does_not_stack_its_ratio_on_its_price(tmp_path):
+    """The ratio insets from the BOX EDGE so its padding is exact — but a
+    target inside the frame and thirty pixels from it still has its LABEL
+    pushed to the frame, and insetting from a `yT` the label could not
+    follow puts the two on each other. Not clipped, so the clipped
+    fallback never fired; the fixtures simply never placed a target that
+    close to the edge (found by `/code-review`)."""
+    pytest.importorskip("playwright")
+    state = _busy_state()
+    spot = state["structure"]["spot_usd"]
+    L = _plan(plan_chart_html(
+        state, _fixture_read(), variant="agent",
+        filled=[{"direction": "long", "entry": round(spot) - 200,
+                 "target": 74000.0, "stop": round(spot) - 900}]))
+    for i, a in enumerate(L["labels"]):
+        for b in L["labels"][i + 1:]:
+            overlap = (a["x"] < b["x"] + b["w"] and b["x"] < a["x"] + a["w"]
+                       and a["y"] < b["y"] + b["h"] and b["y"] < a["y"] + a["h"])
+            assert not overlap, (a["text"], b["text"])
+
+
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
 def test_a_roomy_ratio_sits_inside_its_profit_box(tmp_path):
     """"Libellé 2.6R détaché de sa boîte, près du bord bas de l'écran"
     (round 10). Placed unconditionally on the far side of the target, the

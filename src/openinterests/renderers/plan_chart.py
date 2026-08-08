@@ -657,6 +657,7 @@ function planLayout(w, h) {{
       return v;
     }};
     const yTgt = edge(outer(yT, yE));
+    const tgtClamped = clampedEdge;
     put(yTgt, (clipped ? (p.target > p.entry ? '\\u2191 ' : '\\u2193 ') : '')
         + p.target_txt, '#7fe3b4', fs, 700, x, bw, p.target, clampedEdge);
     // THE RATIO RIDES THE TARGET, always. What a ratio prices is the
@@ -680,10 +681,26 @@ function planLayout(w, h) {{
       // Placed unconditionally beyond the target it sat OUTSIDE the box,
       // and on a wide plan the target clips to the frame, so the ratio
       // ended up alone against the time axis (round 10).
+      // FROM THE BOX EDGE, not from the target label. The label sits
+      // just OUTSIDE the box, so stepping off it put the ratio three
+      // pixels inside the border — "annotation collée au bord bas,
+      // padding interne inégal", eleven filings in round 17, the
+      // dominant finding of the round. Measured from `yT`, the inset is
+      // the same on every box whatever the label did.
       const step = th / 2 + rh / 2 + 3;
+      const inset = rh / 2 + 10;
       const room2 = Math.abs(yTgt - yE) > th + rh + 24;
-      const ry = room2 ? (yTgt < yE ? yTgt + step : yTgt - step)
-                       : (yTgt < yE ? yTgt - step : yTgt + step);
+      // …EXCEPT when the leg is clipped: there is no visible box edge to
+      // inset from, and insetting from the off-frame one puts the ratio
+      // on the target label that was itself pushed to the frame.
+      // …and whenever the TARGET LABEL was pushed to the frame, clipped
+      // or not: insetting from a `yT` the label could not follow puts the
+      // two on each other. A target thirty pixels from the pane edge is
+      // not clipped and still moves its label (found by `/code-review`).
+      const ry = (room2 && !clipped && !tgtClamped)
+        ? (yTgt < yE ? yT + inset : yT - inset)
+        : room2 ? (yTgt < yE ? yTgt + step : yTgt - step)
+                : (yTgt < yE ? yTgt - step : yTgt + step);
       put(edge(ry), p.rr + (p.weak ? ' \\u00b7 below 2R' : ''),
           p.weak ? '#e0a458' : '#7fe3b4', rsize, 700, x, bw, null);
     }}
@@ -849,11 +866,22 @@ function paintPlan(ctx, L) {{
       ctx.restore();
     }} else {{
       ctx.save();
+      // A BACKDROP, like the context labels have. A plan label crossed by
+      // the library's dashed price line — or by a pending box's dashes —
+      // is read one digit at a time, and "étiquette chevauche les
+      // pointillés" is half of what V-91 has been counting. Light enough
+      // that it reads as a shadow rather than a chip.
+      // CLIP FIRST, then paint: a backdrop drawn before the cell clip
+      // bleeds past the cell edge on a label the clamps pushed left.
       if (lb.truncated) {{
         ctx.beginPath();
-        ctx.rect(lb.cellX, lb.y - 2, lb.cellW, lb.h + 4);
+        ctx.rect(lb.cellX, lb.y - 4, lb.cellW, lb.h + 8);
         ctx.clip();
       }}
+      ctx.fillStyle = 'rgba(19,21,23,.72)';
+      ctx.beginPath();
+      ctx.roundRect(lb.x - 4, lb.y, lb.w + 8, lb.h, 3);
+      ctx.fill();
       ctx.shadowColor = '#131517';
       ctx.shadowBlur = 3;
       ctx.shadowOffsetY = 1;
