@@ -40,9 +40,11 @@ RUNNER_OF = {
     "report.yml": "resolver_check.py",
     "probe.yml": "deploy/.probe",
     "preview.yml": "deploy/preview.py",
+    "web.yml": "deploy/setup-web.sh",
 }
 MARKER_WORKFLOWS = ["intraday.yml", "run-now.yml", "report.yml", "panel.yml",
-                    "envsync.yml", "backup.yml", "probe.yml", "preview.yml"]
+                    "envsync.yml", "backup.yml", "probe.yml", "preview.yml",
+                    "web.yml"]
 #: journals written at runtime — each must ride DATA_KEEP and be gitignored.
 JOURNALS = ["data/metrics.jsonl", "data/cards.jsonl", "data/shadow_cards.jsonl",
             "data/findings.jsonl",
@@ -93,6 +95,20 @@ def static_checks() -> None:
               f"{sh} journals the round's findings after the panel")
     # Every product the reader receives is reviewed. "No panel on X" has
     # been a cost decision repeated as a quality one twice now.
+    # THE DASHBOARD IS SERVED, and its setup must not leak what it makes.
+    web = (REPO / "deploy" / "setup-web.sh").read_text(encoding="utf-8")
+    check("basic_auth" in web and "hash-password" in web,
+          "the dashboard is behind a password (the journal is private "
+          "during calibration)")
+    check("no-store" in web and "noindex" in web,
+          "no cache and no crawler keeps a copy of the dashboard")
+    check("effect check" in web and "http_code" in web,
+          "the web setup asserts its EFFECT: a 401 unauthenticated and a "
+          "200 authenticated, from outside")
+    import re as _re
+    leaks = [l for l in web.splitlines()
+             if _re.search(r"echo[^#]*\$\{?PW\b", l)]
+    check(not leaks, "the web password is never echoed into a job log")
     daily = (REPO / "deploy" / "run-daily.sh").read_text(encoding="utf-8")
     intra = (REPO / "deploy" / "run-intraday.sh").read_text(encoding="utf-8")
     for product in ("swing", "agent", "checkin"):

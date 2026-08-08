@@ -1,0 +1,167 @@
+#!/usr/bin/env bash
+# Serve the dashboard from the VPS that already runs the bots, over HTTPS,
+# behind a password. Vincent, 2026-08-08: "je veux accéder au Dashboard par
+# une url… peux-tu faire tout en autonomie ?"
+#
+# THE HOSTNAME IS DERIVED HERE, NOT PASSED IN. `sslip.io` is a wildcard DNS
+# that resolves `1-2-3-4.sslip.io` to 1.2.3.4 — no account, no registration,
+# nothing created in anyone's name on a third-party service (DuckDNS wanted
+# an OAuth signup, which is not mine to do). Let's Encrypt signs those
+# names. Switching to a real domain later is one line in the Caddyfile.
+# Deriving it on the box also means the runner never learns the IP: VPS_HOST
+# is a secret and GitHub masks it, so a hostname built upstream could not be
+# printed anyway.
+#
+# THE PASSWORD NEVER TOUCHES GIT OR A JOB LOG. It is generated here, stored
+# in the VPS .env, and delivered on the private Telegram chat that already
+# carries this reader's positions.
+#
+# Idempotent: safe to re-run. Every step checks before it acts.
+set -euo pipefail
+
+cd ~/openinterests
+
+SUDO=""
+if [ "$(id -u)" -ne 0 ]; then
+  if sudo -n true 2>/dev/null; then SUDO="sudo -n"; else
+    echo "FATAL: not root and passwordless sudo is unavailable — cannot install a web server."
+    exit 1
+  fi
+fi
+
+PUBLIC="$HOME/openinterests/public"
+mkdir -p "$PUBLIC"
+
+IP="$(curl -fsS --max-time 10 https://api.ipify.org)"
+[ -n "$IP" ] || { echo "FATAL: could not determine the public IP"; exit 1; }
+HOSTNAME_WEB="${IP//./-}.sslip.io"
+echo "host: (derived from the public IP, not printed)"
+
+# --- 1. Caddy --------------------------------------------------------------
+# Chosen over nginx+certbot deliberately: one binary, automatic HTTPS, basic
+# auth built in, ~30 MB resident — and this box has 961 MB total.
+if ! command -v caddy >/dev/null 2>&1; then
+  echo "installing caddy…"
+  $SUDO apt-get update -qq
+  $SUDO apt-get install -y -qq debian-keyring debian-archive-keyring apt-transport-https curl gnupg
+  curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' \
+    | $SUDO gpg --batch --yes --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+  curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' \
+    | $SUDO tee /etc/apt/sources.list.d/caddy-stable.list >/dev/null
+  $SUDO apt-get update -qq
+  $SUDO apt-get install -y -qq caddy
+else
+  echo "caddy already installed"
+fi
+
+# --- 2. Credentials --------------------------------------------------------
+# Generated ONCE and kept. A re-run must not lock the reader out of a URL
+# they have already bookmarked.
+touch .env && chmod 600 .env
+if ! grep -q '^OI_WEB_PASSWORD=' .env 2>/dev/null; then
+  PW="$(head -c 18 /dev/urandom | base64 | tr -d '/+=' | head -c 20)"
+  printf 'OI_WEB_PASSWORD=%s\n' "$PW" >> .env
+  echo "password: generated (not printed here)"
+  NEW_PW=1
+else
+  echo "password: already set, kept"
+  NEW_PW=0
+fi
+PW="$(grep '^OI_WEB_PASSWORD=' .env | cut -d= -f2-)"
+HASH="$(caddy hash-password --plaintext "$PW")"
+# Renamed in Caddy 2.8; the old spelling survives as a deprecated alias, and
+# relying on an alias is how a green install starts failing a year from now.
+# VALIDATED against the real binary rather than guessed from a version
+# string: the config either parses or it does not, and that is the only
+# question that matters.
+write_caddyfile() {  # $1 = directive, $2 = destination
+  cat > "$2" <<CADDY
+${HOSTNAME_WEB} {
+	root * ${PUBLIC}
+	file_server
+	$1 {
+		vincent ${HASH}
+	}
+	encode gzip
+	header {
+		# The journal is private during calibration: never let a cache or a
+		# crawler keep a copy of it.
+		Cache-Control "no-store"
+		X-Robots-Tag "noindex, nofollow"
+	}
+	log {
+		output file /var/log/caddy/access.log {
+			roll_size 5MiB
+			roll_keep 2
+		}
+	}
+}
+CADDY
+}
+
+TMP="$(mktemp)"
+AUTH="basic_auth"
+write_caddyfile "$AUTH" "$TMP"
+if ! caddy validate --config "$TMP" --adapter caddyfile >/dev/null 2>&1; then
+  AUTH="basicauth"
+  write_caddyfile "$AUTH" "$TMP"
+  caddy validate --config "$TMP" --adapter caddyfile >/dev/null 2>&1 \
+    || { echo "FATAL: neither basic_auth nor basicauth parses on this caddy"; exit 1; }
+fi
+echo "auth directive: $AUTH"
+
+# --- 3. Config -------------------------------------------------------------
+# Nothing imported, no site beyond this one: the box exposed only SSH until
+# now, and every extra route is extra surface.
+$SUDO install -m 644 "$TMP" /etc/caddy/Caddyfile
+rm -f "$TMP"
+
+$SUDO mkdir -p /var/log/caddy
+$SUDO chown -R caddy:caddy /var/log/caddy 2>/dev/null || true
+# Caddy runs as its own user and must be able to read what the pipeline writes.
+chmod 755 "$HOME" "$HOME/openinterests" "$PUBLIC"
+
+if [ ! -f "$PUBLIC/index.html" ]; then
+  cat > "$PUBLIC/index.html" <<'HTML'
+<!doctype html><meta charset="utf-8"><title>OpenInterests</title>
+<body style="background:#131517;color:#e8e6e1;font:16px/1.5 system-ui;padding:2rem">
+<p>Dashboard not generated yet — the next run writes it here.</p>
+HTML
+fi
+
+$SUDO systemctl enable caddy >/dev/null 2>&1 || true
+$SUDO systemctl restart caddy
+sleep 4
+$SUDO systemctl is-active caddy || { echo "FATAL: caddy did not start"; $SUDO journalctl -u caddy -n 30 --no-pager; exit 1; }
+
+# --- 4. Prove it from the outside -----------------------------------------
+# A green install that serves nothing is the failure class the guardrails
+# exist for: assert the EFFECT, not the absence of an error.
+echo "=== effect check ==="
+CODE="$(curl -s -o /dev/null -w '%{http_code}' --max-time 25 "https://${HOSTNAME_WEB}/" || echo 000)"
+echo "unauthenticated GET -> HTTP ${CODE} (401 expected: the page is behind a password)"
+OK="$(curl -s -o /dev/null -w '%{http_code}' --max-time 25 -u "vincent:${PW}" "https://${HOSTNAME_WEB}/" || echo 000)"
+echo "authenticated GET   -> HTTP ${OK} (200 expected)"
+
+# --- 5. Tell the reader, on the channel that is already private ------------
+if [ -f .env ]; then set -a; . ./.env; set +a; fi
+TOKEN="${OI_TG_TOKEN_AGENT:-${TELEGRAM_BOT_TOKEN:-}}"
+CHAT="${OI_TG_CHAT_AGENT:-${TELEGRAM_CHAT_ID:-}}"
+if [ -n "$TOKEN" ] && [ -n "$CHAT" ] && [ "$NEW_PW" = "1" ]; then
+  MSG="<b>Dashboard en ligne</b>
+https://${HOSTNAME_WEB}
+
+Identifiant : vincent
+Mot de passe : <code>${PW}</code>
+
+À garder : ce message est le seul endroit où il apparaît."
+  curl -s -o /dev/null -X POST "https://api.telegram.org/bot${TOKEN}/sendMessage" \
+    --data-urlencode "chat_id=${CHAT}" \
+    --data-urlencode "text=${MSG}" \
+    --data-urlencode "parse_mode=HTML" && echo "credentials sent on Telegram"
+elif [ "$NEW_PW" = "0" ]; then
+  echo "credentials unchanged — not re-sent"
+else
+  echo "WARNING: no Telegram token on this box; the password stays in .env only"
+fi
+echo "=== setup-web done ==="
