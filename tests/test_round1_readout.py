@@ -54,7 +54,11 @@ def _journal(tmp_path):
     ev.append(_emit("c2", ctx=ctx_reclaim))
     ev.append(_fill("c2", "2026-07-31T12:00:00+00:00"))  # overlaps c1
     ev.append(_resolve("c2", "2026-07-31T20:00:00+00:00", 2.0))
-    ev.append(_emit("c3", ctx=ctx_reclaim))
+    # A non-breakout card with POSITIVE gex — the cell the first VPS run
+    # crashed on (KeyError: the "other · gex>0" key never matched).
+    ctx_other_gamma = dict(ctx_reclaim, setup_type="structural",
+                           gex_musd_1pct=30.0)
+    ev.append(_emit("c3", ctx=ctx_other_gamma))
     ev.append(_fill("c3", "2026-08-02T09:00:00+00:00"))  # alone
     ev.append(_resolve("c3", "2026-08-02T15:00:00+00:00", 0.5,
                        status="expired"))
@@ -93,6 +97,7 @@ def test_overlap_disclosure_finds_the_shared_window(tmp_path):
 def test_gamma_cell_isolates_the_long_gamma_breakout(tmp_path):
     out = render_readout(_journal(tmp_path))
     assert "breakout · gex>0 (dealers long): n=1, -1.00R avg" in out
+    assert "other · gex>0: n=1, +0.50R avg" in out
 
 
 def test_shadow_comparison_renders_when_journal_exists(tmp_path):
