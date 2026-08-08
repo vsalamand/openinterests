@@ -51,7 +51,7 @@ jobs:
              [ -n '$TOKEN_ETH' ] && upsert OI_TG_TOKEN_ETH '$TOKEN_ETH'; \
              CHAT='$CHAT_ETH'; [ -z \"\$CHAT\" ] && CHAT=\$(grep '^TELEGRAM_CHAT_ID=' .env | cut -d= -f2); \
              [ -n '$TOKEN_ETH' ] && [ -n \"\$CHAT\" ] && upsert OI_TG_CHAT_ETH \"\$CHAT\"; \
-             [ -n '$OPENAI_KEY' ] && upsert OPENAI_API_KEY '$OPENAI_KEY'; \
+             [ -n '$OPENAI_KEY' ] && upsert OPENAI_API_KEY '$OPENAI_KEY' && upsert OI_PANEL_CHATGPT 1; \
              [ -n '$XAI_KEY' ] && upsert XAI_API_KEY '$XAI_KEY'; \
              [ -n '$GEMINI_KEY' ] && upsert GEMINI_API_KEY '$GEMINI_KEY'; \
              if [ -n '$TOKEN_AGENT' ]; then upsert OI_TG_TOKEN_AGENT '$TOKEN_AGENT'; \
