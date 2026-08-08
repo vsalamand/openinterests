@@ -140,6 +140,13 @@ def static_checks() -> None:
               f"run-daily panels the {product} product")
     check("--products tactical" in intra,
           "run-intraday panels the day trade product")
+    # The weekly 10x pass (2026-08-08): a new automation must assert its
+    # wiring, or "I built it" and "it runs" silently diverge (guardrail 2).
+    check("--tenx" in daily,
+          "run-daily fires the Friday 10x pass (ideas -> round-2 queue)")
+    check("--tenx" in (REPO / ".github" / "workflows" /
+                       "panel.yml").read_text(encoding="utf-8"),
+          "the panel marker can fire a manual 10x pass (tenx in deploy/.panel)")
     # The only check that runs on LIVE data. Every other test drives fakes,
     # which is why "green suite, broken product" kept happening.
     check((REPO / "deploy" / "smoke.py").exists(),

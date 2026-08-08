@@ -386,8 +386,15 @@ def _vision_compat_call(png_bytes: bytes, prompt: str, *, url: str, key: str,
     return text
 
 
+#: The chart VISION voice runs Sonnet first (Vincent, 2026-08-08, cost
+#: arbitration): judging pixels against a written standard does not need
+#: the deep model, and four voices cross-check each other anyway. Fable
+#: stays the fallback, and keeps the TEXT products where depth pays.
+CHART_VISION_MODELS = ("claude-sonnet-5", "claude-fable-5")
+
+
 def chart_review(png_path: Path, *, client=None,
-                 models: tuple = ANTHROPIC_MODELS,
+                 models: tuple = CHART_VISION_MODELS,
                  env: "dict | None" = None, poster=post_json,
                  findings: "str | None" = None, kind: str = "") -> str:
     """Vision review of the day's plan-chart PNG. Never raises.
@@ -561,6 +568,80 @@ def _openai_compat_call(prompt: str, brief: str, *, url: str, key: str,
             f"(finish_reason={choices[0].get('finish_reason') if choices else 'no choices'}, "
             f"usage={resp.get('usage')})")
     return text
+
+
+#: The weekly 10x pass (Vincent, 2026-08-08: "go pour la proposition
+#: weekly 10x… cela va alimenter le backlog d'idées pour le round 2").
+#: The product lenses hunt defects and converge on zero; this lens asks
+#: the OTHER question, once a week, and its output is an IDEA QUEUE for
+#: the round-2 boundary — never a mid-round change. One idea per voice
+#: per product: forced scarcity is what makes it a lever and not a list.
+TENX_PROMPT = (
+    "Tu es un {role} exigeant. Voici le {product} du jour d'un système de "
+    "briefs BTC/ETH pour UN swing trader (calibration en cours, aucun "
+    "capital engagé). NE LISTE AUCUN défaut de forme — d'autres passes "
+    "s'en chargent. Réponds à UNE question : qu'est-ce qui rendrait ce "
+    "produit 10x PLUS PRÉCIEUX pour ce trader ? UNE seule idée, la plus "
+    "forte — pas une liste. Donne : l'idée en une phrase ; POURQUOI c'est "
+    "10x (le mécanisme, pas l'adjectif) ; ce que ça coûte (données, "
+    "complexité, risque) ; comment on saurait qu'elle marche. Les idées "
+    "partent dans une file pré-enregistrée pour le round 2 — vise "
+    "structurel, pas cosmétique. 150 mots max, en français."
+)
+
+#: (glob, product label, reviewer role) — the artefacts the pass reads.
+TENX_PRODUCTS = (
+    ("????-??-??-BTC.md", "SWING BRIEF (le produit phare)",
+     "trader swing qui paie cher un edge"),
+    ("????-??-??-BTC-checkin.md", "CHECK-IN quotidien ($0, jours calmes)",
+     "lecteur pressé qui décide en 5 secondes"),
+    ("????-??-??-dashboard.md", "DASHBOARD hebdomadaire (états + mesure)",
+     "investisseur qui audite un système de trading"),
+)
+
+
+def run_tenx(briefs_dir: Path, env: dict, reviewers_fn=None,
+             date: "str | None" = None) -> "Path | None":
+    """One 10x question per product per voice; output = an ideas file.
+
+    No REGISTRE block, no findings ingest, no delta chain: ideas are not
+    defects, and folding them into the defect register would put them in
+    front of reviewers as "things to re-file". The file is read by the
+    Friday ritual and folded into the round-2 queue by hand — a queue is
+    curated, a register is enforced, and this is a queue.
+    """
+    from datetime import datetime, timezone
+    date = date or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    voices = (reviewers_fn or reviewers)(env)
+    if not voices:
+        print("tenx: no reviewer key present")
+        return None
+    out = [f"# 10x pass — {date}", ""]
+    asked = 0
+    for glob, label, role in TENX_PRODUCTS:
+        cands = sorted(briefs_dir.glob(glob))
+        if not cands:
+            out += [f"## {label}", "", "(no artefact)", ""]
+            continue
+        text = cands[-1].read_text(encoding="utf-8")
+        prompt = TENX_PROMPT.format(role=role, product=label)
+        out += [f"## {label} — {cands[-1].name}", ""]
+        for name, fn in voices:
+            try:
+                out += [f"### {name}", "", fn(prompt, text), ""]
+                asked += 1
+            except Exception as e:  # noqa: BLE001 — one voice, not the pass
+                out += [f"### {name}", "", f"(failed: {type(e).__name__}: "
+                        f"{str(e)[:200]})", ""]
+    path = briefs_dir / f"{date}-tenx.md"
+    try:
+        path.write_text("\n".join(out), encoding="utf-8")
+    except OSError:
+        path = None
+    print("\n".join(out))
+    print(f"tenx: {asked} idea call(s); ideas feed the ROUND-2 queue "
+          f"(docs/BACKLOG.md), never a mid-round change")
+    return path
 
 
 def reviewers(env: dict) -> list:
@@ -793,8 +874,15 @@ def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers,
                     help="review the artefacts of THIS UTC day instead of "
                          "today's — the manual escape hatch, since the run "
                          "otherwise refuses anything but the day's output")
+    ap.add_argument("--tenx", action="store_true",
+                    help="the weekly 10x pass: one idea per voice per "
+                         "product, into briefs/{date}-tenx.md — an ideas "
+                         "queue for the round-2 boundary, not a review")
     args = ap.parse_args(argv)
     env = dict(os.environ) if env is None else env
+    if args.tenx:
+        run_tenx(briefs_dir, env, reviewers_fn, date=args.date)
+        return 0
     if args.vendors:
         keep = {v.strip().lower() for v in args.vendors.split(",") if v.strip()}
         base_fn = reviewers_fn
