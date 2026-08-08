@@ -222,7 +222,15 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
         # NO ADVERB. "already 0.07% above" reads as an escape under way
         # when the number says the opposite — the level is a hair away
         # (round 17). The distance speaks; the narration inverted it.
-        after = f"Spot is {by}{side} {px(level)}."
+        # …BUT SAY WHAT THE CLOSE DOES. Dropping the adverb also dropped
+        # the only clause on this branch that named a consequence, and
+        # K-25 came back as a regression at round 19: "« above 64,900 »
+        # situe le spot sans dire quelle clôture déclenche". The other two
+        # branches say it; this one — the branch that fires when it is
+        # ALREADY happening — had stopped.
+        turns = "bullish" if side == "above" else "bearish"
+        after = (f"Spot is {by}{side} {px(level)}; a close there turns the "
+                 f"plan {turns}.")
     elif gap is not None and reach and gap <= reach / 2:
         # THE EVENING LEADS, and it is NOT nothing. Four rounds pushed this
         # sentence between "nothing to do" (true of the hands, false of the
@@ -244,8 +252,23 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
         # a level being far is a REASON to stay flat, not a reason to say
         # the day is empty. Same two facts as the branch above, in the
         # order the distance deserves when it is large.
+        # ONE PRINT PER LEVEL. "Flat between 63,700 and 65,450" followed
+        # by "Nearest 63,700 (1.2% below spot)" put the same number on the
+        # message twice — "une info, deux impressions" (round 19). The
+        # range is what the posture is ABOUT, so it keeps both bounds; the
+        # second sentence drops the price it just printed and keeps what
+        # it adds, which is the distance and the close.
+        # ONE PRINT PER LEVEL. "Flat between 63,700 and 65,450" followed by
+        # "Nearest 63,700 (1.2% below spot)" put the same number on the
+        # message twice — "une info, deux impressions" (round 19). The
+        # range is what the posture is ABOUT, so it keeps both bounds; the
+        # second sentence drops the price it has just printed and keeps
+        # what it adds, the distance and the close. There is no other
+        # case: `zone` is built from the same two triggers `lvl` is the
+        # nearest of, so the price is always already there.
         action = "Flat" + (f" between {zone}." if zone else ".")
-        after = (f"Nearest {near} — tonight's 00:00 UTC close decides."
+        after = (f"Nearest is {_pct_mag_html(100 * gap / spot)}% "
+                 f"{near_side} spot — tonight's 00:00 UTC close decides."
                  if near else "")
 
     # THE CHECK-IN IS AN ALERT, NOT A SMALL BRIEF (Vincent, 2026-08-07,
