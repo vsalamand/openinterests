@@ -1136,6 +1136,45 @@ def test_no_legend_because_the_marker_says_what_it_means(tmp_path):
     assert not [l for l in book.splitlines() if l.startswith("<i>")]
 
 
+def test_exposure_says_what_the_aggregate_hides(tmp_path):
+    """Two round-15 dashboard findings, one block. "Conflit BTC LONG ouvert
+    vs SHORT en attente non signalé dans EXPOSURE": the marker is on the
+    ROW, and the block that answers *what am I carrying* said nothing, so
+    a reviewer counted independent bets that are not independent. "Total
+    +20,5R agrégé masque qu'une carte pèse 15,8R": an aggregate that hides
+    its own distribution reads as a diversified book when it is one bet.
+
+    Both lines appear only when they are TRUE, and both carry the numbers
+    that make them checkable without recomputing anything."""
+    db = _load_daily_brief()
+    from openinterests.cards import journal as _j
+    p = tmp_path / "cards.jsonl"
+    held = _seed_card(p, asset="BTC", direction="long",
+                      entry=64900.0, stop=64000.0, target=66924.0)   # 2.2R
+    _j.append_event({"event": "filled", "card_id": held.card_id,
+                     "ts": "2026-07-21T12:00:00Z", "entry_ref": 64900.0}, p)
+    _seed_card(p, asset="BTC", direction="short",                    # 16.6R
+               entry=64400.0, stop=64800.0, target=57759.0)
+    book = db._agent_book(p, {"BTC": 64369.0}, NOW)
+    head = book.split("<b>IN POSITION")[0]
+    # ON THE PRINTED NUMBERS: the rows above say +2.2R and +16.6R, so the
+    # total says 18.8 — the exact sum is 18.85, right to the cent and
+    # wrong on the page, which is the D-01 addition this line exists to
+    # close rather than to reopen (found by `/code-review`).
+    assert "1 open · risk 1R → +2.2R" in head, head
+    assert "1 waiting · risk 1R if filled → +16.6R" in head, head
+    assert "Top card +16.6R of +18.8R" in head, head
+    assert "1 waiting opposite an open card" in head, head
+    # A book with neither concentration nor conflict says neither.
+    q = tmp_path / "quiet.jsonl"
+    _seed_card(q, asset="BTC", direction="long",
+               entry=64000.0, stop=63500.0, target=65000.0)
+    _seed_card(q, asset="ETH", direction="long",
+               entry=1900.0, stop=1880.0, target=1940.0)
+    quiet = db._agent_book(q, {"BTC": 64300.0, "ETH": 1912.0}, NOW)
+    assert "Top card" not in quiet and "opposite an open card" not in quiet
+
+
 def test_agent_book_leads_with_exposure_then_a_titled_today_block(tmp_path):
     """Two findings, one shape. Nobody diffs two Telegram messages (all
     three vendors), and two floating resolution lines above the positions
@@ -1166,10 +1205,49 @@ def test_agent_book_leads_with_exposure_then_a_titled_today_block(tmp_path):
     # Every distance in the book is measured against the live price, and
     # it was nowhere on the message (round-5 review).
     assert body[2] == "BTC 64,000 · ETH 2,000"
-    assert body[4] == "<b>WAITING</b>"
+    assert body[4] == "<b>WAITING</b> · % from spot"
     today = body.index("<b>TODAY</b>")
     assert today > 4
     assert body[today + 1].startswith("❌") and "-1.00R" in body[today + 1]
+
+
+def test_every_percentage_in_the_book_names_what_it_is_measured_from(tmp_path):
+    """B-14, ON THE ARTEFACT THE PANEL ACTUALLY READS. I closed it in round
+    14 on the HTML page and it came straight back in round 15, because the
+    reviewed dashboard is `{date}-dashboard.md` — the weekly report with
+    THIS book inside it. Two kinds of percentage travel in these rows: a
+    P&L measured from the FILL on what is carried, a distance measured
+    from SPOT on what is waiting.
+
+    Named ONCE per block (Vincent, 2026-08-08), never per row: 44 columns
+    cannot pay eleven characters a line, and a block holds one kind of row
+    by construction."""
+    db = _load_daily_brief()
+    from openinterests.cards import journal as _j
+    p = tmp_path / "cards.jsonl"
+    held = _seed_card(p, asset="BTC", direction="long",
+                      entry=64000.0, stop=63400.0, target=65200.0)
+    _j.append_event({"event": "filled", "card_id": held.card_id,
+                     "ts": "2026-07-22T04:00:00Z", "entry_ref": 64000.0}, p)
+    _seed_card(p, asset="ETH", direction="long",
+               entry=1900.0, stop=1880.0, target=1960.0)
+    book = db._agent_book(p, {"BTC": 64300.0, "ETH": 1912.0}, NOW)
+    lines = book.splitlines()
+    # Both blocks are present, and each says where its percentages come from
+    assert "<b>IN POSITION</b> · % from fill" in lines, book
+    assert "<b>WAITING</b> · % from spot" in lines, book
+    # …and every percentage sits under one of those two headers, so none of
+    # them is left anchorless.
+    ref = None
+    for line in lines:
+        if line.startswith("<b>IN POSITION</b>"):
+            ref = "fill"
+        elif line.startswith("<b>WAITING</b>"):
+            ref = "spot"
+        elif line.startswith("<b>"):
+            ref = None
+        elif "%" in line and not line.startswith(("BTC", "ETH", "<i>")):
+            assert ref is not None, line
 
 
 def test_agent_book_never_shows_a_position_it_cannot_price(tmp_path):

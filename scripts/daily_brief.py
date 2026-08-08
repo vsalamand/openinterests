@@ -391,7 +391,8 @@ def _live_card_lines(states: dict, spot: "float | None",
     for group, title in ((filled, "IN POSITION"), (waiting[:4], "WAITING")):
         if not group:
             continue
-        out.append(f"<b>{title}</b>")
+        out.append(f"<b>{title}</b>"
+                   + (" · % from spot" if title == "WAITING" else ""))
         for s in group:
             c = s.get("card") or {}
             entry = (c.get("entry_zone") or {}).get("min")
@@ -411,8 +412,12 @@ def _live_card_lines(states: dict, spot: "float | None",
                 # SAME FORMS AS THE AGENT BOOK. This is the no-agent-bot
                 # fallback, so it renders the same facts on a different
                 # surface — and SURFACES.md pins each of them to one shape.
+                # Including WHERE the distance is measured from, which the
+                # header now says once for the whole block: " to entry"
+                # named the destination and left the reference implicit,
+                # which is the B-14 defect in its other half.
                 dd = (entry - spot) / spot * 100
-                head += f"   {_pct_html(dd)} to entry"
+                head += f"   {_pct_html(dd)}"
             left = _rel_time(c.get("horizon_expiry") or "", now_ts)
             rr = _card_rr(c)
             out.append(head)
@@ -616,10 +621,23 @@ def _agent_book(cards_path, spots: dict, now_ts: int, *,
     shown_wait = waiting[:5]
     hidden = max(0, len(countable)
                  - len([w for w in shown_wait if w in countable]))
+    # B-14, ON THE ARTEFACT THAT IS ACTUALLY REVIEWED. I closed it on the
+    # HTML page in round 14 and the panel filed it again the next round,
+    # because the reviewed dashboard is `{date}-dashboard.md` — the weekly
+    # report with THIS book inside it. Two kinds of percentage travel in
+    # these rows: a P&L measured from the FILL on what is carried, a
+    # distance measured from SPOT on what is waiting, and a bare number
+    # beside the other kind has two plausible anchors.
+    # NAMED ONCE, IN THE BLOCK HEADER (Vincent, 2026-08-08). Per row it
+    # costs 11 of the 44 columns a phone has — the budget that already
+    # decided `TP`/`SL` over the words and cost the middot on the distance.
+    # A block is one kind of row by construction, so the header is the
+    # honest place: it says it once and every row under it inherits it.
+    refs = {"IN POSITION": "% from fill", "WAITING": "% from spot"}
     for group, title in ((filled, "IN POSITION"), (shown_wait, "WAITING")):
         if not group:
             continue
-        out.append(f"<b>{title}</b>")
+        out.append(f"<b>{title}</b> · {refs[title]}")
         shown = 0
         for s in group:
             c = s.get("card") or {}
@@ -749,11 +767,16 @@ def _agent_book(cards_path, spots: dict, now_ts: int, *,
     def _shown(group):
         return [s for s in group if _card_rr(s.get("card") or {}) is not None]
 
-    rows = []
+    rows, printed = [], []
     for group, word in ((_shown(filled), "open"), (_shown(waiting), "waiting")):
         if not group:
             continue
         gain = sum(_card_rr(s["card"]) for s in group)
+        # THE ARITHMETIC CLOSES ON THE PRINTED NUMBERS, not on the ones
+        # behind them: the rows show `+2.2R` and `+16.6R`, so a total of
+        # `+18.9R` — right to the cent, wrong on the page — invites
+        # exactly the addition D-01 was filed for.
+        printed.append(round(gain, 1))
         # ONE sign convention: risk is stated as risk, upside carries the
         # plus. "+3R if filled" next to "+7.5R more" read as two gains.
         # `risk N` / `target +N`: the label carries the meaning and the
@@ -768,6 +791,38 @@ def _agent_book(cards_path, spots: dict, now_ts: int, *,
         # carry, and it buys back the characters the condition costs.
         rows.append(f"{len(group)} {word} · {risk} → +{gain:.1f}R")
     if rows:
+        # WHAT THE TOTAL HIDES. "+20.5R" with 15.8R of it on one card is an
+        # aggregate that conceals its own distribution, and the reader
+        # prices the book as diversified when it is one bet (round 15).
+        # Named only when it is true — half the total on a single card —
+        # and with both numbers, so the claim is checkable without
+        # recomputing anything.
+        gains = sorted((round(_card_rr(s["card"]), 1) for s in
+                        _shown(filled) + _shown(waiting)), reverse=True)
+        # 60%, not "more than half": two cards of 2.0R each are exactly
+        # half and are not concentrated at all, so the honest line there is
+        # no line. What the finding describes is DOMINANCE — 15.8R of a
+        # 20.5R total, 77% on one card.
+        if len(gains) > 1 and gains[0] >= 0.6 * sum(gains):
+            rows.append(f"Top card +{gains[0]:.1f}R of +{sum(printed):.1f}R")
+        # A CONFLICT IS AN EXPOSURE FACT, not only a row marker. `⚠ vs
+        # LONG` states it per order; the block that answers "what am I
+        # carrying" said nothing, so a reviewer read one open LONG and two
+        # waiting SHORTs as three independent bets (round 15). What it
+        # MEANS is unchanged and stated in the footer — the cards resolve
+        # independently, there is no capital to net — but the reader is no
+        # longer left to derive the count from the rows.
+        # COUNTED ON THE ROWS THE READER CAN CHECK. `⚠ vs LONG` renders
+        # on the five orders the queue shows, so counting the hidden ones
+        # too would state a number the book cannot account for — the
+        # A-38 unverifiable-aggregate class, which is what this line
+        # exists to avoid rather than to repeat.
+        clash = sum(1 for w in _shown(shown_wait)
+                    if _relation(w["card"],
+                                 (w["card"].get("entry_zone") or {}).get("min"),
+                                 filled).startswith("⚠"))
+        if clash:
+            rows.append(f"{clash} waiting opposite an open card")
         # The spot prices come FIRST: every distance in the book is
         # measured against them and they were nowhere on the message
         # ("distances invérifiables", round-5 review).

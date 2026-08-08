@@ -274,7 +274,25 @@ def plan_chart_html(state: dict, read,
                 "rr": f"\u2192 +{rr:.1f}R" if rr else "",
                 "pending": wait, "pnl": pnl,
             })
+        # A PICTURE THAT CANNOT BE READ IS NOT A PICTURE. Measured on the
+        # layout: the plan space holds three position boxes at a phone's
+        # width; from the fourth the entry pills spill into the next
+        # cell, opaque, over its boxes. The book already answers this —
+        # it lists five orders and counts the rest — so the chart follows
+        # the same rule, keeps the NEAREST three (what is about to
+        # happen) and SAYS what it left out. A silent cap reads as "this
+        # is everything", which is the one thing it must not say.
+        # OPEN FIRST, then by proximity. Sorting on distance alone drops
+        # a position that filled far from spot in favour of three waiting
+        # orders — a book chart with nothing in position while its own
+        # caption says "1 in position" (found by `/code-review`). The
+        # text book never caps what is carried either.
+        positions.sort(key=lambda q: (bool(q.get("pending")),
+                                      abs(q["entry"] - spot_ref)))
+        overflow = max(0, len(positions) - 3)
+        positions = positions[:3]
     else:
+        overflow = 0
         from openinterests.read import friction_for
         positions = _positions(branches, scale, friction_for(cadence))
 
@@ -335,6 +353,8 @@ def plan_chart_html(state: dict, read,
         rule = "Green box = to the target, red = to the stop"
         if any(p.get("pending") for p in positions):
             rule += " · dashed = order waiting"
+        if overflow:
+            rule += f" · +{overflow} further out, not drawn"
     else:
         rule = (f"Trigger = {candle_rule}, a wick doesn't count"
                 " · green box = target, red = stop")
@@ -399,21 +419,17 @@ const room = (cHi - cLo) * 0.35;
 const fits = (p) => p >= cLo - room && p <= cHi + room;
 const near = D.lines.filter(l => fits(l.price));
 D.offscale = D.lines.filter(l => !near.includes(l));
-// A position box needs its whole geometry on screen or it is not a
-// position, it is a fragment. Entry always fits (it is a plan level near
-// price); a target that does not is clipped and named at the edge.
+// A far leg must not stretch the axis until the candles are a ribbon
+// (reader comparison 2026-08-06) — so the SCALE only counts a leg that
+// stays inside a modest extension of the candle range. What used to
+// follow from that was a second job, done by hand: every leg was
+// pre-clamped onto a `drawTarget`/`drawStop` so the box would not spill
+// off the pane. The plan is a canvas primitive now and the pane clips it
+// natively, so the clamp survives only where it belongs — in the scale,
+// and on the LABEL, which is named at the edge with an arrow.
 const clamp = (v) => Math.max(cLo - room, Math.min(cHi + room, v));
-for (const p of D.positions) {{
-  // EVERY leg clips, not just the target: a stop far from price stretched
-  // the axis and squashed the candles into a ribbon — the exact
-  // regression the `room` guard exists to prevent.
-  p.clipped = !fits(p.target);
-  p.drawTarget = clamp(p.target);
-  p.drawStop = clamp(p.stop);
-  p.stopClipped = !fits(p.stop);
-}}
 const pxs = near.map(l => l.price).concat(
-  D.positions.flatMap(p => [clamp(p.entry), p.drawStop, p.drawTarget]));
+  D.positions.flatMap(p => [clamp(p.entry), clamp(p.stop), clamp(p.target)]));
 const lo = Math.min(cLo, ...pxs);
 const hi = Math.max(cHi, ...pxs);
 const pad = (hi - lo) * 0.04;
@@ -448,20 +464,380 @@ const PLAN = 0.32;
 chart.timeScale().setVisibleLogicalRange({{
   from: -0.5, to: (D.rows.length - 0.5) / (1 - PLAN),
 }});
+
+// ── The plan is a SERIES PRIMITIVE ───────────────────────────────────
+// Vincent, 2026-08-08: *"pourquoi tu n'utilises pas les éléments natifs
+// de TradingView ? On perd du temps à réinventer la roue."* He is right
+// about the drawing layer. Lightweight Charts ships no indicator and no
+// drawing tool — the long/short tool lives in the licensed Charting
+// Library, which would recompute its own numbers from a datafeed, and
+// the picture must show the numbers the brief states and the cards hash.
+// But since v4 it exposes `attachPrimitive`, whose whole purpose is
+// drawing objects in price/time space, and we were using it zero times:
+// 227 lines of absolutely-positioned <div>s over the canvas, with their
+// own coordinate arithmetic and their own clipping.
+//
+// So: LAYOUT stays ours — where a label sits is policy, and every rule
+// below is a closed finding — while PAINTING is the library's canvas.
+// The pane clips, which retires the pre-clamped `drawTarget`/`drawStop`
+// geometry, and the layout is published on `window.__plan` so the render
+// tests measure the very object the renderer paints from, instead of
+// measuring a DOM result and hoping the two agree (they did not: a guard
+// comparing tops against centres shipped this morning).
+const FAMILY = '-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
+const _m = document.createElement('canvas').getContext('2d');
+const font = (size, weight) => (weight || 700) + ' ' + size + 'px ' + FAMILY;
+const textW = (t, size, weight) => {{
+  _m.font = font(size, weight);
+  return _m.measureText(t).width;
+}};
+const TAG_GAP = 26;
+
+// The whole plan, computed for a pane of (w, h). Pure: same inputs, same
+// layout — which is what makes it testable without a browser guessing.
+function planLayout(w, h) {{
+  const boxes = [], lines = [], labels = [];
+  // THE LIBRARY'S OWN PRICE MARKER OWNS A ROW (its dashed line across the
+  // pane) AND A BADGE (on the scale, just past `w`). Every vision round
+  // since 2026-08-05 filed the same collision four or five times —
+  // `LONG 64,900` against the badge `64947`, `stop 1,917.5` against
+  // `1,915.5`, the `IN` pill against the marker: two different prices
+  // reading as one row because the plan label ends flush against the
+  // badge. A label may never leave its line (that rule is what keeps a
+  // stop at the stop), so the only free axis is the horizontal one —
+  // Vincent's arbitration, 2026-08-08.
+  const tagY = s.priceToCoordinate(D.rows[D.rows.length - 1].close);
+  const onTagRow = (y) => tagY !== null && Math.abs(y - tagY) < 22;
+  const planX = w * (1 - PLAN) + 4;
+  const planW = w - planX - 6;
+  const n = D.positions.length || 1;
+  const cell = planW / n;
+  const fs = n <= 2 ? 16 : 13;
+
+  // A label is placed by its ANCHOR LINE and centred in its cell, then
+  // pushed left as far as the gutters demand — never up or down. `cy` is
+  // the line it speaks for; `y`/`h` are the painted box, which is what
+  // collides and what the tests measure.
+  const put = (cy, text, color, size, weight, cellX, cellW, price, atEdge) => {{
+    // EVERY LABEL IS CONFINED TO ITS POSITION'S OWN CELL. Anything
+    // anchored outside it lands on the NEIGHBOUR when the book holds
+    // more than one trade, which is how "64,100" and "SHORT 63,700"
+    // collided in the first place. The divs got this from `width: bw`
+    // and the primitive has to say it: measured on a seven-card book,
+    // dropping it printed `WAITING 67,8567,757` (found by
+    // `/code-review`).
+    // It SHRINKS to fit rather than spilling — losing size is cheaper
+    // than losing the neighbour. A cell too small even at the floor is a
+    // book with more cards than a picture can hold: the label is clipped
+    // to its cell, as the divs were, and says so in the layout so a test
+    // can hold the line at which it starts happening.
+    let size2 = size;
+    while (size2 > 9 && textW(text, size2, weight) > cellW - 2) size2--;
+    const tw = Math.min(textW(text, size2, weight), cellW - 2);
+    const truncated = textW(text, size2, weight) > cellW - 2;
+    const bh = Math.round(size2 * 1.35);
+    let cx = cellX + cellW / 2;
+    // Its own cell first, then the gutters — both only ever move it
+    // left, so the cell it belongs to keeps it.
+    cx = Math.min(cx, cellX + cellW - tw / 2 - 1);
+    cx = Math.max(cx, cellX + tw / 2 + 1);
+    if (onTagRow(cy)) cx = Math.min(cx, w - TAG_GAP - tw / 2);
+    cx = Math.min(cx, w - 2 - tw / 2);
+    cx = Math.max(cx, tw / 2 + 2);
+    size = size2;
+    const lb = {{text, color, size, weight: weight || 700, cy, price: price,
+                // A label named at the FRAME EDGE has left its line on
+                // purpose — the box runs off the pane and the arrow says
+                // so. Everything else must still be within a line-height
+                // of the price it speaks for, which is the rule that
+                // keeps a stop at the stop.
+                atEdge: !!atEdge, truncated,
+                cellX, cellW,
+                x: cx - tw / 2, y: cy - bh / 2, w: tw, h: bh, plan: true}};
+    labels.push(lb);
+    return lb;
+  }};
+
+  D.positions.forEach((p, i) => {{
+    const x = planX + i * cell;
+    // A wider gutter: the long's risk box and the short's sat almost
+    // flush and read as a single block, so two opposite trades looked
+    // like one (round-6 review).
+    const bw = Math.max(30, cell - (n > 1 ? 20 : 0));
+    const yE = s.priceToCoordinate(p.entry);
+    const yT = s.priceToCoordinate(p.target);
+    const yS = s.priceToCoordinate(p.stop);
+    if (yE === null || yT === null || yS === null) return;
+    // A CLIPPED EDGE IS NOT AN EDGE. When a leg runs off the frame the
+    // box stops at the pane, and that border then reads as the target
+    // itself — "boîte +15.8R tronquée : cible 57,759 hors cadre, le bas
+    // de boîte se lit comme la cible" (round 12). The pane does the
+    // clipping now; what is still ours is knowing it happened, so the
+    // border on that side is dropped and the label carries an arrow.
+    const clipped = yT < 0 || yT > h;
+    const stopClipped = yS < 0 || yS > h;
+    // The box on the profit side is profit, whichever way the trade
+    // points — the AREA is the semantics, which is why five rounds of
+    // reviewers could not tell a short's target from its stop while
+    // colour and dash pattern were being asked to carry it.
+    // Red reads weaker than green at the same alpha on a dark theme,
+    // asked for by both voices twice — but 0.195 swallowed the library's
+    // live-price line (V-31). The WAITING boxes take the round-15 lift
+    // (+50%), the open ones +8%, and the open red lands at 0.175: a
+    // tenth under a number we know is too high, because "just below the
+    // known-bad value" is how a closed row reopens.
+    const alpha = (warm) => (p.pending ? .12 : .14) * (warm ? 1.25 : 1);
+    boxes.push({{x, w: bw, y0: yE, y1: yT, rgb: '67,197,138', warm: false,
+                 alpha: alpha(false), pending: !!p.pending, weak: !!p.weak,
+                 clipped, pos: i}});
+    boxes.push({{x, w: bw, y0: yE, y1: yS, rgb: '224,122,119', warm: true,
+                 alpha: alpha(true), pending: !!p.pending, weak: !!p.weak,
+                 clipped: stopClipped, pos: i}});
+    // A WAITING ORDER HAS NO ENTRY LINE, and does not need one: its
+    // entry is the edge the two boxes SHARE, drawn across the whole cell
+    // by the boxes themselves and named by the pill sitting on it. The
+    // line was a third drawing of the same level and it cost a finding
+    // every round it existed — dashes read as the open position's
+    // (three rounds), dashes crossing the neighbouring cards (round 12),
+    // and the stray mark left where the opaque pill covered its first
+    // hundred pixels (round 15, both voices).
+    // NEUTRAL, like the tool's own entry line: a short's entry drawn in
+    // red carries the same code as "stop". It FADES into the history
+    // rather than slicing through it — at full strength across the frame
+    // it was "du bruit visuel à gauche" on both agent charts.
+    if (!p.pending) lines.push({{x0: 0, x1: w, y: yE, pos: i,
+                             rgb: '232,230,225'}});
+
+    // EACH LABEL ON ITS OWN EDGE, both directions. A short's target is
+    // BELOW its entry and its stop ABOVE — the long-only arithmetic put
+    // both back on the entry line, which is the "label away from its
+    // line" defect this whole rewrite exists to end.
+    // The entry pill occupies [yE-10, yE+10]; a target or stop label
+    // whose own row falls inside it is pushed just clear, never more
+    // than the 22px the anchor test allows.
+    // Stated in CENTRES, because a canvas label is placed by its middle
+    // where a div was placed by its top. Same geometry as the DOM
+    // version to the pixel — the numbers are its `-19 / -35 / +16` plus
+    // the half line-height the anchor test was already adding back.
+    const outer = (y, ref) => (y < ref ? Math.min(y - 8, ref - 24)
+                                       : Math.max(y + 11, ref + 27));
+    // A clipped leg is named at the EDGE of the frame — the box may run
+    // off it, the number may not, or the reader loses the price
+    // entirely. The arrow says which way it continues.
+    let clampedEdge = false;
+    const edge = (y) => {{
+      const v = Math.min(Math.max(y, 14), h - 14);
+      if (v !== y) clampedEdge = true;
+      return v;
+    }};
+    const yTgt = edge(outer(yT, yE));
+    put(yTgt, (clipped ? (p.target > p.entry ? '\\u2191 ' : '\\u2193 ') : '')
+        + p.target_txt, '#7fe3b4', fs, 700, x, bw, p.target, clampedEdge);
+    // THE RATIO RIDES THE TARGET, always. What a ratio prices is the
+    // distance to the target, so it belongs to that number — inside the
+    // profit box when the box has room, just beyond the target label
+    // when it does not, which is a choice of SIDE, never of anchor.
+    // AMBER under the minimum, not red: the ratio sits INSIDE the profit
+    // box, and a red warning on a green area is a colour contradiction
+    // ("label rouge dans la boîte verte du long", round 11).
+    if (p.rr) {{
+      const rsize = Math.max(11, fs - 3);
+      const rh = Math.round(rsize * 1.35), th = Math.round(fs * 1.35);
+      // INSIDE THE PROFIT BOX when the box has room, which is where the
+      // standard puts it and where it stays ATTACHED to what it prices.
+      // Placed unconditionally beyond the target it sat OUTSIDE the box,
+      // and on a wide plan the target clips to the frame, so the ratio
+      // ended up alone against the time axis (round 10).
+      const step = th / 2 + rh / 2 + 3;
+      const room2 = Math.abs(yTgt - yE) > th + rh + 24;
+      const ry = room2 ? (yTgt < yE ? yTgt + step : yTgt - step)
+                       : (yTgt < yE ? yTgt - step : yTgt + step);
+      put(edge(ry), p.rr + (p.weak ? ' \\u00b7 below 2R' : ''),
+          p.weak ? '#e0a458' : '#7fe3b4', rsize, p.weak ? 700 : 600,
+          x, bw, null);
+    }}
+    // EVERY BOX NAMES ITS OWN RISK EDGE. A stop that is also another
+    // position's entry lives in ANOTHER CELL, so dropping its label does
+    // not remove a duplicate, it removes the only number on that box's
+    // edge — "stop du LONG sans prix affiché", filed twice, once GRAVE.
+    clampedEdge = false;
+    const ySl = edge(outer(yS, yE));
+    put(ySl, (stopClipped ? (p.stop > p.entry ? '\\u2191 ' : '\\u2193 ') : '')
+        + p.stop_txt, '#f0a3a0', fs, 700, x, bw, p.stop, clampedEdge);
+
+    // THE ENTRY PILL. On the line, on a pill: centred in the box it read
+    // as a box edge ("SHORT 63,300 à cheval sur la frontière rouge/verte
+    // — entrée ? cible ?"). A pill says "this names the line", which it
+    // does. LEFT-ALIGNED in its cell and inside the plan space: centred,
+    // it drifted against the price scale; pushed out to the left of the
+    // cell, it landed on the last candles and hid the wicks it covered.
+    // Same gutter as the labels when the entry sits on the marker's row
+    // — an entry AT the live price is exactly when a book is worth
+    // looking at, and it is the piece reviewers named most often against
+    // the badge.
+    const gap = onTagRow(yE) ? TAG_GAP : 2;
+    const avail = Math.min(cell - (n > 1 ? 6 : 0), w - gap - x);
+    // It SHRINKS to fit, and the P&L is the first thing to go — the
+    // state and the level are what the pill exists for. Dropping
+    // `IN`/`WAITING` by CARD COUNT cost the reader exactly that: with
+    // three cards a filled long read `LONG 64,900`, and a reviewer
+    // inferred from the price alone that it was a waiting order (V-68).
+    // The old fallback swapped in `short_txt`, which has been the SAME
+    // STRING as `entry_txt` since the pill became state-only — so it did
+    // nothing, and a pill that did not fit spilled onto its neighbour's
+    // boxes instead (found by `/code-review`, measured at today's
+    // six-figure BTC scale).
+    const ptxt = p.entry_txt;
+    const pw = (extra, z) => textW(ptxt, z, 700)
+      + (extra ? textW('  \\u00b7 ' + extra, z, 700) : 0) + 14;
+    let pnl = (p.pnl && n <= 2) ? p.pnl : '', pz = fs;
+    while (pz > 10 && pw(pnl, pz) > avail) pz--;
+    if (pnl && pw(pnl, pz) > avail) {{
+      pnl = '';
+      pz = fs;
+      while (pz > 10 && pw(pnl, pz) > avail) pz--;
+    }}
+    const pillTruncated = pw(pnl, pz) > avail;
+    const ew = Math.min(pw(pnl, pz), Math.max(avail, 30));
+    const ex = Math.min(w - ew - gap, x);
+    const eh = Math.round(pz * 1.4) + 4;
+    labels.push({{text: ptxt, pnl, color: p.color, size: pz, weight: 700,
+                  // Coloured by SIGN, not by side: "-0.6R" printed inside
+                  // a green label is a contradiction the eye resolves the
+                  // wrong way.
+                  pnlColor: pnl.startsWith('-') ? '#ff7b74' : '#7fe3b4',
+                  cy: yE, price: p.entry, x: ex, y: yE - eh / 2,
+                  // The pill is ON its line by construction: it names the
+                  // entry, and the entry is where the two boxes meet.
+                  atEdge: false, truncated: pillTruncated,
+                  cellX: x, cellW: cell,
+                  w: ew, h: eh, pill: true, plan: true}});
+  }});
+  return {{boxes, lines, labels, planX, planW, cell, w, h}};
+}}
+
+function paintPlan(ctx, L) {{
+  ctx.save();
+  ctx.textBaseline = 'middle';
+  for (const b of L.boxes) {{
+    // Under the 2R minimum the brief says "observation only". The box
+    // says so too: dimmed, so it reads as a level to watch and not as a
+    // trade on offer.
+    ctx.globalAlpha = b.weak ? .45 : 1;
+    const y0 = Math.min(b.y0, b.y1), y1 = Math.max(b.y0, b.y1);
+    ctx.fillStyle = 'rgba(' + b.rgb + ',' + b.alpha + ')';
+    ctx.fillRect(b.x, y0, b.w, y1 - y0);
+    ctx.strokeStyle = 'rgba(' + b.rgb + ',' + (b.warm ? .95 : .75) + ')';
+    ctx.lineWidth = b.warm ? 2 : 1;
+    ctx.setLineDash(b.pending ? [5, 4] : []);
+    ctx.beginPath();
+    // The entry side and the two flanks always; the far side only when
+    // the leg is on the frame — an open edge is what "it continues past
+    // here" looks like.
+    const far = (b.y1 < b.y0) ? y0 : y1, entry = b.y0;
+    ctx.moveTo(b.x, entry); ctx.lineTo(b.x + b.w, entry);
+    ctx.moveTo(b.x, y0); ctx.lineTo(b.x, y1);
+    ctx.moveTo(b.x + b.w, y0); ctx.lineTo(b.x + b.w, y1);
+    if (!b.clipped) {{ ctx.moveTo(b.x, far); ctx.lineTo(b.x + b.w, far); }}
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }}
+  ctx.globalAlpha = 1;
+  for (const ln of L.lines) {{
+    const g = ctx.createLinearGradient(ln.x0, 0, ln.x1, 0);
+    g.addColorStop(0, 'rgba(' + ln.rgb + ',0)');
+    g.addColorStop(.38, 'rgba(' + ln.rgb + ',0)');
+    g.addColorStop(.62, 'rgba(' + ln.rgb + ',.95)');
+    g.addColorStop(1, 'rgba(' + ln.rgb + ',.95)');
+    ctx.fillStyle = g;
+    ctx.fillRect(ln.x0, ln.y - 2, ln.x1 - ln.x0, 4);
+  }}
+  for (const lb of L.labels) {{
+    ctx.font = font(lb.size, lb.weight);
+    ctx.textAlign = 'left';
+    if (lb.pill) {{
+      ctx.save();
+      // A pill that still does not fit is clipped to its own width, so
+      // it can never print over the neighbouring card's boxes.
+      if (lb.truncated) {{
+        ctx.beginPath();
+        ctx.rect(lb.x, lb.y - 2, lb.w, lb.h + 4);
+        ctx.clip();
+      }}
+      ctx.fillStyle = 'rgba(19,21,23,.96)';
+      ctx.beginPath();
+      ctx.roundRect(lb.x, lb.y, lb.w, lb.h, 3);
+      ctx.fill();
+      ctx.fillStyle = lb.color;
+      ctx.fillText(lb.text, lb.x + 7, lb.cy);
+      if (lb.pnl) {{
+        // Coloured by SIGN, not by side: "-0.6R" printed inside a green
+        // label is a contradiction the eye resolves the wrong way.
+        ctx.fillStyle = lb.pnlColor;
+        ctx.fillText('  \\u00b7 ' + lb.pnl,
+                     lb.x + 7 + textW(lb.text, lb.size, lb.weight), lb.cy);
+      }}
+      ctx.restore();
+    }} else {{
+      ctx.save();
+      if (lb.truncated) {{
+        ctx.beginPath();
+        ctx.rect(lb.cellX, lb.y - 2, lb.cellW, lb.h + 4);
+        ctx.clip();
+      }}
+      ctx.shadowColor = '#131517';
+      ctx.shadowBlur = 3;
+      ctx.shadowOffsetY = 1;
+      ctx.fillStyle = lb.color;
+      ctx.fillText(lb.text, lb.x, lb.cy);
+      ctx.restore();
+    }}
+  }}
+  ctx.restore();
+}}
+
+s.attachPrimitive({{
+  updateAllViews() {{}},
+  paneViews() {{
+    return [{{
+      zOrder: () => 'top',
+      renderer: () => ({{
+        draw(target) {{
+          target.useMediaCoordinateSpace((scope) => {{
+            const L = planLayout(scope.mediaSize.width,
+                                 scope.mediaSize.height);
+            // The layout the renderer paints from IS the layout the
+            // tests read. Measuring the DOM result and hoping it agrees
+            // with the rule that produced it is how a guard comparing
+            // tops against centres shipped green this morning.
+            window.__plan = L;
+            paintPlan(scope.context, L);
+          }});
+        }},
+      }}),
+    }}];
+  }},
+}});
+
 // Post-layout overlays (reader 2026-08-05): the library only renders line
 // titles inside axis chips, and six stacked chips were unreadable on
 // mobile. So: TP/SL lines carry NO axis chip — an in-chart label at the
-// line's left end names them instead — and the no-trade zone is SHADED,
-// not just named in the header.
-requestAnimationFrame(() => {{
+// line's left end names them instead.
+// The PLAN is on the canvas now; what remains here is the market
+// CONTEXT — the value area, the POC, the AVWAP — whose placement is a
+// collision policy, not a drawing.
+requestAnimationFrame(function ctxPass() {{
   const lwc = document.getElementById('lwc');
   const w = chart.timeScale().width();
-  // ONE label queue, period (2026-08-07). Three independent placement
+  // The plan claims its rows first, so the pass needs the layout the
+  // primitive published on its first paint.
+  if (!window.__plan) {{ requestAnimationFrame(ctxPass); return; }}
+  // ONE LABEL QUEUE, period (2026-08-07). Three independent placement
   // systems used to write at left:10px — the band labels, the zone label
   // and the line labels — each de-colliding only against its own kind. On
   // a real chart "AVWAP", "weekly value area", "spot" and "no-trade zone"
   // therefore landed on top of each other, which is the collision every
-  // vision review has reported since 2026-08-05. They now share a queue.
+  // vision review reported since 2026-08-05. They share a queue.
   const queue = [];
   // `rank` orders the context labels when they compete for a row: the
   // POC is a volume profile's headline level and must not yield to an
@@ -472,8 +848,7 @@ requestAnimationFrame(() => {{
   // VOLUME PROFILE, rendered the way TradingView renders one (Vincent
   // 2026-08-07). Not three anonymous levels: ONE indicator in ONE colour
   // — the value area as a shaded region between VAL and VAH, the POC as
-  // the line inside it, each named with its standard abbreviation. We had
-  // the three numbers in state and were drawing a nameless grey band.
+  // the line inside it, each named with its standard abbreviation.
   if (D.vp) {{
     const a = s.priceToCoordinate(D.vp.vah), b = s.priceToCoordinate(D.vp.val);
     const c = s.priceToCoordinate(D.vp.poc);
@@ -518,22 +893,16 @@ requestAnimationFrame(() => {{
   // neither. What a trader actually reads is already there: two entry
   // lines with a position box on each, and nothing in between. The
   // header still names the zone in full.
-  // A label is created by `mk`: pill on dark, right-aligned against the
-  // PLOT edge (never over the price scale — `w` is the plot, #lwc is the
-  // whole widget, and confusing the two is how the labels masked the
-  // graduations). Right, because that is where a trader's eye already
-  // goes for a price: the scale is there, the last candle is there, and
-  // TradingView puts its own line labels there. The left column tried the
-  // opposite and the round-3 review called the result a stack of six
-  // labels over the oldest candles.
+  // A label is created by `mk`: pill on dark, at the LEFT edge — the
+  // left holds the market, the right holds the plan, two regions the eye
+  // can see instead of two columns of the same kind of thing.
   const mk = (text, color, price, cls) => {{
     const tag = document.createElement('div');
     // The class is the test seam: render tests walk .lbl and fail on an
-    // overlap or a label that drifted off its line. Nothing else could
-    // catch either — every other test asserts TEXT, and the reader's
-    // complaint is about PIXELS. `data-price` carries the PRICES the
-    // label speaks for (comma-separated once merged), so the anchor test
-    // recomputes the line's own y instead of trusting my arithmetic.
+    // overlap or a label that drifted off its line. `data-price` carries
+    // the PRICES the label speaks for (comma-separated once merged), so
+    // the anchor test recomputes the line's own y instead of trusting my
+    // arithmetic.
     tag.className = 'lbl' + (cls ? ' ' + cls : '');
     if (price !== null) tag.dataset.price = String(price);
     const inner = document.createElement('span');
@@ -547,289 +916,27 @@ requestAnimationFrame(() => {{
     lwc.appendChild(tag);
     return {{tag, inner, texts: [text]}};
   }};
-  const placed = [];
-  // ── TradingView's long/short position tool ───────────────────────────
-  // Vincent 2026-08-07: "un trade est affiché avec l'outil long ou short
-  // de TradingView". That tool is not three lines and three labels, it is
-  // ONE object — an entry, a GREEN box up to the target, a RED box down
-  // to the stop, and the ratio. Five rounds of reviewers could not tell a
-  // short's target from a short's stop because I was asking colour and
-  // dash pattern to carry a distinction the standard carries with an
-  // AREA. A box on the profit side is profit. Nobody has to be told.
-  const planX = w * (1 - PLAN) + 4;
-  const planW = w - planX - 6;
-  const n = D.positions.length || 1;
-  const cell = planW / n;
-  D.positions.forEach((p, i) => {{
-    const x = planX + i * cell;
-    // A wider gutter: the long's risk box and the short's sat almost
-    // flush and read as a single block, so two opposite trades looked
-    // like one (round-6 review).
-    const bw = Math.max(30, cell - (n > 1 ? 20 : 0));
-    const yE = s.priceToCoordinate(p.entry);
-    const yT = s.priceToCoordinate(p.drawTarget);
-    const yS = s.priceToCoordinate(p.drawStop);
-    if (yE === null || yT === null || yS === null) return;
-    // Red at the green's alpha reads as nothing on a dark phone ("boîte
-    // rouge quasi invisible", round 6): the hue is darker to begin with.
-    const box = (y1, y2, rgb, warm) => {{
-      // Red reads weaker than green at the same alpha on a dark theme,
-      // asked for by both voices twice — but 0.195 swallowed the
-      // library's live-price line (V-31). 1.25× sits between the two.
-      const a = (p.pending ? .08 : .13) * (warm ? 1.25 : 1);
-      const el = document.createElement('div');
-      el.className = 'pos';
-      el.style.cssText = 'position:absolute;left:' + x + 'px;width:' + bw
-        + 'px;top:' + Math.min(y1, y2) + 'px;height:'
-        + Math.abs(y2 - y1) + 'px;background:rgba(' + rgb + ','
-        // Light enough that the library's live-price line stays visible
-        // through the box: the long's risk box swallowed it whole.
-        + a + ');border:' + (warm ? 2 : 1) + 'px '
-        + (p.pending ? 'dashed' : 'solid') + ' rgba(' + rgb + ','
-        + (warm ? .95 : .75) + ');'
-        // A CLIPPED EDGE IS NOT AN EDGE. When the leg runs off the frame
-        // the box stops at the pane, and that border then reads as the
-        // target itself \u2014 "bo\u00eete +15.8R tronqu\u00e9e : cible 57,759 hors
-        // cadre, le bas de bo\u00eete se lit comme la cible" (round 12). The
-        // border on the CLIPPED side is dropped: an open edge is what "it
-        // continues past here" looks like. y1 is always the entry, y2 the
-        // leg, so the clipped side is simply whichever end y2 is.
-        + ((warm ? p.stopClipped : p.clipped)
-           ? (y2 < y1 ? 'border-top:none;' : 'border-bottom:none;')
-           : '')
-        + 'box-sizing:border-box;pointer-events:none;z-index:3';
-      el.dataset.pos = String(i);
-      lwc.appendChild(el);
-    }};
-    box(yE, yT, '67,197,138', false);      // profit, always green
-    box(yE, yS, '224,122,119', true);      // risk, always red
-    if (p.weak) {{
-      // Under the 2R minimum the brief says "observation only". The box
-      // says so too: dimmed, so it reads as a level to watch and not as
-      // a trade on offer.
-      for (const el of lwc.querySelectorAll('div.pos:not(.lbl)'))
-        if (el.dataset.pos === String(i)) el.style.opacity = .45;
-    }}
-    // The entry line runs the FULL width: a plan level only means
-    // something against the price action that produced it.
-    const line = document.createElement('div');
-    line.className = 'entryline';
-    line.dataset.pos = String(i);
-    // NEUTRAL, like the tool's own entry line. A short's entry drawn in
-    // red carries the same code as "stop", and in two seconds 63,700 read
-    // as a stop (round-5 review). Green and red belong to the BOXES; the
-    // entry is the reference they are measured from, and the pill names
-    // the side.
-    // It FADES into the history rather than slicing through it: at full
-    // strength across the whole frame it was "du bruit visuel à gauche"
-    // on both agent charts. The level still reads against the price
-    // action that produced it, which is why it is not simply cut.
-    // A pending order has no PAST. Drawn across the whole frame its
-    // dashes read as belonging to the position that IS open, and the
-    // legend ("dashed = order waiting") then contradicted the picture —
-    // filed three rounds running. It starts where the plan starts.
-    // A PENDING LINE STAYS IN ITS OWN CELL. Run to the right edge it
-    // crossed every neighbour's boxes ("les lignes dashed s'\u00e9tendent sur
-    // toute la largeur et traversent les cartes voisines", round 12) —
-    // and an order that has not filled has no history to be read against
-    // anyway, which is why it starts at the plan space in the first place.
-    const lx = p.pending ? planX + i * cell : 0;
-    const lw = p.pending ? Math.max(30, cell - 4) : w;
-    line.style.cssText = 'position:absolute;left:' + lx + 'px;width:'
-      + (lw - (p.pending ? 0 : lx)) + 'px;top:'
-      + yE + 'px;height:' + (p.pending ? 2 : 4) + 'px;'
-      + 'background:' + (p.pending
-        ? 'repeating-linear-gradient(to right,rgba(232,230,225,.7) 0 9px,'
-          + 'rgba(232,230,225,0) 9px 18px)'
-        : 'linear-gradient(to right,rgba(232,230,225,0) 0 38%,'
-          + 'rgba(232,230,225,.95) 62%)')
-      + ';pointer-events:none;z-index:3';
-    lwc.appendChild(line);
-    // EVERY label of a position is confined to that position's own cell.
-    // Anything anchored outside it — the entry label used to hang to the
-    // left of the box — lands on the NEIGHBOUR when the book holds more
-    // than one trade, which is how "64,100" and "SHORT 63,700 · 8.4R"
-    // collided. Inside the cell each number is unambiguous by POSITION:
-    // the target on the profit edge, the stop on the risk edge, the entry
-    // on the entry line, the ratio inside the profit box.
-    const fs = n <= 2 ? 16 : 13;
-    const tag = (top, text, color, weight, size) => {{
-      const el = document.createElement('div');
-      el.className = 'lbl pos';
-      el.dataset.price = '';
-      el.style.cssText = 'position:absolute;left:' + x + 'px;width:' + bw
-        + 'px;top:' + top + 'px;color:' + color + ';font-size:'
-        + (size || fs) + 'px;font-weight:' + (weight || 700) + ';'
-        + 'text-align:center;white-space:nowrap;overflow:hidden;'
-        + 'text-shadow:0 1px 3px #131517;pointer-events:none;z-index:5';
-      el.textContent = text;
-      lwc.appendChild(el);
-      const slot = {{y: top, x0: x, x1: x + bw, fixed: true}};
-      placed.push(slot);
-      el._slot = slot;  // NOT .slot: that is a real DOM string property
-      return el;
-    }};
-    // EACH label on ITS OWN edge, both directions. A short's target is
-    // BELOW its entry and its stop ABOVE — the long-only arithmetic put
-    // both of them back on the entry line, which is the "label away from
-    // its line" defect this whole rewrite exists to end.
-    // A clipped leg is named ONCE, with the arrow that says it is off the
-    // frame — printing both forms drew the number twice on one row.
-    // The entry pill occupies [yE-10, yE+10]. A target or stop label whose
-    // own row falls inside it gets pushed just clear — never more than the
-    // 22px the anchor test allows, so it still reads as belonging to its
-    // line. "Ligne SHORT, VAH, bas de la boîte rouge et l'étiquette
-    // s'empilent sur ~10 px" (round-5, ETH chart).
-    const outer = (y, ref) => (y < ref ? Math.min(y - 19, ref - 35)
-                                       : Math.max(y, ref + 16));
-    // THE RATIO RIDES THE TARGET, always. It used to ride the ENTRY when
-    // the box was tight and sit inside it when the box was tall, so the
-    // same number appeared in two different places on two charts of one
-    // product, and the tight branch had it on the entry line where it
-    // read as part of the entry. What a ratio prices is the distance to
-    // the target, so it belongs to that number \u2014 inside the profit box
-    // when the box has room, just beyond the target label when it does
-    // not, which is a choice of SIDE, never of anchor.
-    const yTgt = outer(yT, yE);
-    const tgtEl = tag(yTgt,
-        (p.clipped ? (p.target > p.entry ? '\u2191 ' : '\u2193 ') : '')
-        + p.target_txt, '#7fe3b4');
-    // Its OWN row, one line beyond the target, on the side away from the
-    // entry: appended to the price it made a 22-character string in a
-    // 150px cell and Chrome cut it to "0.3R \u00b7 under the 2\u2026" (V-47) \u2014 a
-    // truncated risk warning is worse than none. Smaller and lighter than
-    // the price, which is the standard: the number decides, the ratio
-    // qualifies it. Stacked on MEASURED heights, never on a guessed
-    // line-height \u2014 a 3px guess is how two rows of one position ended up
-    // on each other.
-    if (p.rr) {{
-      // AMBER when the branch is under the minimum, not red: the ratio now
-      // sits INSIDE the profit box, and a red warning on a green area is a
-      // colour contradiction ("label rouge dans la boîte verte du long",
-      // round 11). Amber is the caution channel this chart already uses
-      // for the no-trade zone, and it reads as a warning against green.
-      const rEl = tag(yTgt, p.rr + (p.weak ? ' \u00b7 below 2R' : ''),
-                      p.weak ? '#e0a458' : '#7fe3b4',
-                      p.weak ? 700 : 600, Math.max(11, fs - 3));
-      // INSIDE THE PROFIT BOX when the box has room, which is where the
-      // standard puts it and where it stays ATTACHED to what it prices.
-      // Placed unconditionally on the far side of the target it sat
-      // OUTSIDE the box, and on a wide plan the target is clipped to the
-      // bottom of the frame, so the ratio ended up alone against the time
-      // axis ("libellé 2.6R détaché de sa boîte, près du bord bas",
-      // round 10). Outside only when the box is too short to hold it —
-      // the tight branch, where it would otherwise land on the entry pill.
-      const rh = rEl.offsetHeight, th = tgtEl.offsetHeight;
-      // , not : a module-level  already exists
-      // and / close over it.
-      const roomForRatio = Math.abs(yTgt - yE) > th + rh + 24;
-      const ry = roomForRatio ? (yTgt < yE ? yTgt + th + 2 : yTgt - rh - 2)
-                      : (yTgt < yE ? yTgt - rh - 2 : yTgt + th + 2);
-      rEl._slot.y = ry;
-      rEl.style.top = ry + 'px';
-    }}
-    // EVERY BOX NAMES ITS OWN RISK EDGE. The one-price-one-number merge
-    // was right about the pile-up and wrong about this: a stop that is
-    // also another position's entry lives in ANOTHER CELL, so dropping
-    // its label does not remove a duplicate, it removes the only number
-    // on that box's edge \u2014 "stop du LONG sans prix affich\u00e9", filed twice
-    // running, once as GRAVE. The pill it was said to be merged into is
-    // 170px away.
-    tag(outer(yS, yE),
-        (p.stopClipped ? (p.stop > p.entry ? '\u2191 ' : '\u2193 ') : '')
-        + p.stop_txt, '#f0a3a0');
-    // The entry label sits on the side of the line AWAY from the stop:
-    // above for a long, below for a short. Centred in the box it landed a
-    // line-height from the stop label whenever the risk was tight, which
-    // on a range plan it always is.
-    // ON the line, on a pill: centred in the box it read as a box edge
-    // ("SHORT 63,300 à cheval sur la frontière rouge/verte — entrée ?
-    // cible ?"). A pill says "this names the line", which it does.
-    const ent = document.createElement('div');
-    ent.className = 'lbl pos entrypill';
-    ent.dataset.price = '';
-    const inner = document.createElement('span');
-    inner.style.cssText = 'background:rgba(19,21,23,.96);padding:2px 7px;'
-      + 'border-radius:3px';
-    // ALWAYS the full text first. Dropping `IN`/`WAITING` by CARD COUNT
-    // cost the reader the one thing the pill is for: with three cards a
-    // filled long read `LONG 64,900`, and a reviewer inferred from the
-    // price alone that it was a waiting order and filed the solid line as
-    // a standard violation. The shrink-then-shorten pass below decides on
-    // MEASUREMENT, which is the only thing that knows whether it fits.
-    inner.textContent = p.entry_txt;
-    if (p.pnl && n <= 2) {{
-      // Coloured by SIGN, not by side: "-0.6R" printed inside a green
-      // label is a contradiction the eye resolves the wrong way.
-      const r = document.createElement('span');
-      r.textContent = '  \u00b7 ' + p.pnl;
-      // Measured pink already, and filed as "affiché en vert" twice —
-      // at 13-16px beside a green label the salmon did not read as a
-      // loss. Brighter, and detached by a separator.
-      r.style.color = p.pnl.startsWith('-') ? '#ff7b74' : '#7fe3b4';
-      inner.appendChild(r);
-    }}
-    ent.appendChild(inner);
-    // LEFT-ALIGNED IN ITS CELL, and INSIDE the plan space. Centred, the
-    // lone pill drifted against the price scale ("étiquette IN LONG
-    // collée à l'axe"); pushed out to the left of the cell to fix that,
-    // it landed on the last candles instead and an opaque pill then HID
-    // the wicks it covered ("le label IN LONG empiète sur les dernières
-    // bougies", both agent charts, round 10). The plan space is empty by
-    // construction — that is what it is for — so the pill belongs at its
-    // left edge: clear of the candles, clear of the scale, and sitting on
-    // its own line where a pending line now starts too.
-    ent.style.cssText = 'position:absolute;top:' + (yE - 10)
-      + 'px;color:' + p.color + ';font-size:' + fs + 'px;font-weight:700;'
-      + 'white-space:nowrap;pointer-events:none;z-index:6';
-    lwc.appendChild(ent);
-    // CLAMPED TO THE PLOT, and the plot edge wins. With two positions the
-    // second cell ends at the price scale, so a pill wider than its cell
-    // ran straight over it — the defect
-    // `test_no_label_runs_over_the_price_scale` was written for, on the
-    // one variant that test never drove. Applying the plan-space floor
-    // LAST let a pill wider than the plan space defeat the clamp, so the
-    // pill says less instead: over its own cell it falls back to the
-    // short form, the same escape the three-box case already uses.
-    // IT HAS TO FIT ITS OWN CELL, not merely the plot: measured against
-    // the plot edge, the leftmost pill of a two-card book kept its long
-    // form and spilled 31px into its neighbour's. But a cell that cannot
-    // hold `IN LONG 64,200 · -0.1R` is not a reason to delete the state
-    // and the P&L — those two facts ARE the book. So it SHRINKS first,
-    // down to the size the context labels use, and drops to the short
-    // form only if even that will not fit. Losing words is the last
-    // resort, not the first. The text NODE alone, because the P&L rides
-    // in a span that `textContent` would delete.
-    const avail = Math.min(cell - (n > 1 ? 6 : 0), w - 2 - x);
-    for (let fz = fs - 1; ent.offsetWidth > avail && fz >= 11; fz--)
-      ent.style.fontSize = fz + 'px';
-    if (ent.offsetWidth > avail) {{
-      // Back to full size with the short text: shrinking was an attempt to
-      // KEEP the words, so once they go the penalty goes with them. Both
-      // applied at once is one penalty too many.
-      ent.style.fontSize = fs + 'px';
-      ent.firstChild.firstChild.nodeValue = p.short_txt;
-      for (let fz = fs - 1; ent.offsetWidth > avail && fz >= 11; fz--)
-        ent.style.fontSize = fz + 'px';
-    }}
-    const ew = ent.offsetWidth;
-    // `x` is `planX + i * cell` with `i >= 0`, so a plan-space floor here
-    // could never fire: the plot edge is the only bound there is.
-    const ex = Math.min(w - ew - 2, x);
-    ent.style.left = ex + 'px';
-    placed.push({{y: yE - 10, x0: ex, x1: ex + ew, fixed: true}});
-
-  }});
+  // The plan's own rows, as the primitive laid them out: a context label
+  // yields to them, and they are FIXED — a plan label never absorbs a
+  // context one, because "POC 64,100 · SHORT 63,700" would be two
+  // indicators in one breath.
+  const placed = window.__plan.labels.map(
+    lb => ({{y: lb.y, x0: lb.x, x1: lb.x + lb.w, fixed: true, texts: []}}));
 
   // Every remaining line IS context: the plan lives in position boxes now.
   for (const l of near) {{
     const y = s.priceToCoordinate(l.price);
     if (y !== null) push(y - 11, l.title, l.color, l.price, 'ctx');
   }}
-  // The library's own price tag occupies a row on the scale. A context
-  // label landing there reads as glued to it ("AVWAP collé au ticker de
-  // prix", round 4) — and unlike a plan label it is expendable.
-  const tagY = s.priceToCoordinate(D.rows[D.rows.length - 1].close);
+  // THE PRICE TAG NO LONGER SILENCES A CONTEXT LABEL. That rule was
+  // written when labels were right-aligned against the scale, where the
+  // badge really did sit beside them ("AVWAP collé au ticker de prix",
+  // round 4); they have lived at left:6 since 2026-08-07 and the badge
+  // lives past `w`, so the two cannot touch. What the rule still did was
+  // delete the value-area edge exactly when price reached it — "VAH non
+  // étiqueté", filed on three rounds by two voices, a mute label at the
+  // one moment the level decides anything. Collisions with other LABELS
+  // are still resolved below; only the phantom one is gone.
   // A LABEL NEVER LEAVES ITS LINE. The old pass pushed a colliding label
   // down 22px at a time until it found room — which is how "SL short
   // 63,700" ended up printed against the 63,300 line, and how "spot
@@ -858,8 +965,7 @@ requestAnimationFrame(() => {{
     // value area" put three registers on one line and made the SHORT
     // trigger ambiguous (round 4, twice). The appendix carries the value
     // area; the chart carries the decision.
-    if (t.kind === 'ctx' && (twin || (tagY !== null
-                                      && Math.abs(tagY - 11 - t.y) < 22))) {{
+    if (t.kind === 'ctx' && twin) {{
       const h = drawn.get(t.price);
       if (h) {{ s.removePriceLine(h); drawn.delete(t.price); }}
       else if (t.band && --t.band.left === 0) t.band.el.remove();
