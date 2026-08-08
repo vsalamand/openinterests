@@ -67,6 +67,20 @@ round's selection hypotheses; they never rescue this round.
 
 ## Protocol notes
 
+- 2026-08-08 — **ROUND 1 CLOSED EARLY, before N=40 (Vincent: "Clos")**.
+  The reader closed the round on product grounds after the swing journal
+  showed −0.53R over 17 resolutions ("on sait déjà que ça ne fonctionne
+  pas en l'état"). Consequence under this protocol: the N=40 decision
+  rule was never reached, so NO H0/H1 verdict is claimed — the closure
+  readout (`analysis/round1_readout.py`) is descriptive only, the same
+  honesty class as the interim looks. Round 2 opens ONLY after its
+  conditions are discussed and pre-registered (a successor to this file
+  and to ROUND-1-HYPOTHESES.md); until then production runs unchanged
+  and interim cards belong to no decision count. This early stop is
+  itself a recorded protocol deviation: the protocol said "evaluated
+  ONCE at N=40", the product decided otherwise, and this note is the
+  audit trail rather than a silent rewrite.
+
 - 2026-08-05 — **ROUND-1 GEOMETRY FREEZE** (Vincent's go, "go sur tout"):
   one final batch of plan-geometry changes ships together, and the count
   RESTARTS from this date (cards before it stay journaled, out of the

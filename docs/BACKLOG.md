@@ -63,10 +63,35 @@ either waiting on an external event or on a reader answer.
 - **ChatGPT panel voice**: re-enable with `OI_PANEL_CHATGPT=1` once the
   OpenAI account has API credits (key already synced).
 
-## At the round-1 boundary (BLOCKED until the verdict — by design)
+## Round-2 conditions — TO DISCUSS WITH VINCENT before anything launches
 
-- **Round-1 readout**: VALIDATION-intraday H0/H1 decision at N=40 fills;
-  ROUND-1-HYPOTHESES sign-confirmations; product-vs-shadow comparison.
+Round 1 CLOSED 2026-08-08 (Vincent: "Clos"; descriptive readout =
+`analysis/round1_readout.py`, run on the VPS). Nothing below starts
+until the round-2 pre-registration is agreed — this is the agenda:
+
+- **Arms**: baseline emission vs gamma-gated emission (the 3-voice 10x
+  convergence) — the first pre-registered comparison with an
+  intervention arm, or a different lever if the readout points elsewhere.
+- **Entry/exit timeframe at 15m or 5m** (Vincent, 2026-08-08, carried
+  from a previous session): the swing/intraday cards resolve on 1h/5m
+  candles but ENTER on the touch of a level drawn from 4h/daily
+  structure; the question is whether round 2's execution semantics
+  should define entries/exits on a 15m or 5m close instead of a touch.
+  Changes card semantics → needs its own pre-registration and restarts
+  whatever cohort adopts it.
+- **Cohort restart date + N target + duration**: N=40 took too long at
+  swing cadence; pick an N/duration the product can actually reach.
+- **Which hypotheses re-register**: insufficient-N carries from round 1
+  are candidates, not defaults (ROUND-1-HYPOTHESES.md Closure section).
+- **Selection-policy v2 scope**: what the emission filter is allowed to
+  use (docs/superpowers cycle resumes for this design — recorded method
+  decision).
+- **Stop rules**: VICTORY-CONDITIONS two-H0-rounds sunk-cost guard
+  applies; define round 2's own early-stop honesty (round 1 stopped
+  early without one — recorded deviation).
+
+## Round-2 material (queued — was "at the round-1 boundary")
+
 - **Selection-policy v2**: explicit rules over card-context features,
   designed through the full brainstorm→spec→plan cycle
   (docs/superpowers/ resumes — recorded method decision).
