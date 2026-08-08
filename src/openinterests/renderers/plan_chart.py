@@ -456,6 +456,19 @@ chart.timeScale().setVisibleLogicalRange({{
 requestAnimationFrame(() => {{
   const lwc = document.getElementById('lwc');
   const w = chart.timeScale().width();
+  // THE LIBRARY'S OWN PRICE MARKER OWNS A ROW (its dashed line across the
+  // plot) AND A BADGE (on the scale, just past `w`). Every vision round
+  // since 2026-08-05 has filed the same collision four or five times —
+  // `LONG 64,900` against the badge `64947`, `stop 1,917.5` against
+  // `1,915.5`, the `IN` pill against the marker: two different prices
+  // reading as one row because the plan label ends flush against the badge.
+  // A label may never leave its line (that rule is what keeps a stop at
+  // the stop), so the only free axis is the horizontal one — Vincent's
+  // arbitration, 2026-08-08. Anything sharing the marker's row keeps a
+  // clear gutter before the scale, and a render test holds it there.
+  const tagY = s.priceToCoordinate(D.rows[D.rows.length - 1].close);
+  const TAG_GAP = 26;
+  const onTagRow = (y) => tagY !== null && Math.abs(y - tagY) < 22;
   // ONE label queue, period (2026-08-07). Three independent placement
   // systems used to write at left:10px — the band labels, the zone label
   // and the line labels — each de-colliding only against its own kind. On
@@ -576,7 +589,18 @@ requestAnimationFrame(() => {{
       // Red reads weaker than green at the same alpha on a dark theme,
       // asked for by both voices twice — but 0.195 swallowed the
       // library's live-price line (V-31). 1.25× sits between the two.
-      const a = (p.pending ? .08 : .13) * (warm ? 1.25 : 1);
+      // RAISED AGAIN, 2026-08-08: at .13/.08 the fill was invisible on an
+      // OLED phone and only the borders carried the green/red distinction
+      // — three voices, on both products, in one round. The area IS the
+      // semantics of this standard, so a fill nobody can see is the whole
+      // object failing.
+      // THE WAITING BOXES GET THE LIFT (+50%), the open ones a little
+      // (+8%): the findings name the pending fills first, and 0.195 on a
+      // solid red is the value V-31 recorded as swallowing the library's
+      // live-price line. The open red lands at 0.175 — a tenth under a
+      // number we know is too high, not four percent under it, because
+      // "just below the known-bad value" is how a closed row reopens.
+      const a = (p.pending ? .12 : .14) * (warm ? 1.25 : 1);
       const el = document.createElement('div');
       el.className = 'pos';
       el.style.cssText = 'position:absolute;left:' + x + 'px;width:' + bw
@@ -610,6 +634,17 @@ requestAnimationFrame(() => {{
       for (const el of lwc.querySelectorAll('div.pos:not(.lbl)'))
         if (el.dataset.pos === String(i)) el.style.opacity = .45;
     }}
+    // A WAITING ORDER HAS NO ENTRY LINE, and does not need one: its entry
+    // is the edge the two boxes SHARE, drawn across the whole cell by the
+    // boxes themselves and named by the pill that sits on it. The dashed
+    // line was a third drawing of that same level, and every round it
+    // cost a finding — dashes read as belonging to the open position
+    // (three rounds), dashes crossing the neighbouring cards (round 12),
+    // and finally the stray mark left after the opaque pill covered its
+    // first hundred pixels, filed by both voices in round 15 ("tiret gris
+    // orphelin", "points parasites « . » isolés"). The position tool this
+    // chart follows draws no line outside its box either.
+    if (!p.pending) {{
     // The entry line runs the FULL width: a plan level only means
     // something against the price action that produced it.
     const line = document.createElement('div');
@@ -624,27 +659,18 @@ requestAnimationFrame(() => {{
     // strength across the whole frame it was "du bruit visuel à gauche"
     // on both agent charts. The level still reads against the price
     // action that produced it, which is why it is not simply cut.
-    // A pending order has no PAST. Drawn across the whole frame its
-    // dashes read as belonging to the position that IS open, and the
-    // legend ("dashed = order waiting") then contradicted the picture —
-    // filed three rounds running. It starts where the plan starts.
-    // A PENDING LINE STAYS IN ITS OWN CELL. Run to the right edge it
-    // crossed every neighbour's boxes ("les lignes dashed s'\u00e9tendent sur
-    // toute la largeur et traversent les cartes voisines", round 12) —
-    // and an order that has not filled has no history to be read against
-    // anyway, which is why it starts at the plan space in the first place.
-    const lx = p.pending ? planX + i * cell : 0;
-    const lw = p.pending ? Math.max(30, cell - 4) : w;
-    line.style.cssText = 'position:absolute;left:' + lx + 'px;width:'
-      + (lw - (p.pending ? 0 : lx)) + 'px;top:'
-      + yE + 'px;height:' + (p.pending ? 2 : 4) + 'px;'
-      + 'background:' + (p.pending
-        ? 'repeating-linear-gradient(to right,rgba(232,230,225,.7) 0 9px,'
-          + 'rgba(232,230,225,0) 9px 18px)'
-        : 'linear-gradient(to right,rgba(232,230,225,0) 0 38%,'
-          + 'rgba(232,230,225,.95) 62%)')
+    // Those two paragraphs used to describe a PENDING line — where it
+    // started, how far it ran, why it was dashed. There is no pending
+    // line any more (see above), so what is left here is the open
+    // position's own: full width, fading into the history it is read
+    // against.
+    line.style.cssText = 'position:absolute;left:0;width:' + w + 'px;top:'
+      + yE + 'px;height:4px;background:'
+      + 'linear-gradient(to right,rgba(232,230,225,0) 0 38%,'
+      + 'rgba(232,230,225,.95) 62%)'
       + ';pointer-events:none;z-index:3';
     lwc.appendChild(line);
+    }}
     // EVERY label of a position is confined to that position's own cell.
     // Anything anchored outside it — the entry label used to hang to the
     // left of the box — lands on the NEIGHBOUR when the book holds more
@@ -657,14 +683,38 @@ requestAnimationFrame(() => {{
       const el = document.createElement('div');
       el.className = 'lbl pos';
       el.dataset.price = '';
-      el.style.cssText = 'position:absolute;left:' + x + 'px;width:' + bw
+      // HORIZONTAL SEPARATION FROM THE PRICE BADGE. The label stays on
+      // its own line — that is not negotiable — so when it shares the
+      // marker's row it gives up width instead: centred inside a box that
+      // stops short of the scale, it moves left and the two numbers stop
+      // reading as one.
+      // MEASURED AT THE CENTRE, like the pill (which is handed `yE`, its
+      // own line): `top` is the element's top edge, and comparing a top
+      // against a centre shifts the guard window half a label height, so
+      // a label 12-21px above the badge got no gutter at all — while the
+      // test that holds this rule measures centres and would have
+      // disagreed with it on the next fixture (found by `/code-review`).
+      let lx2 = x, lw2 = bw;
+      if (onTagRow(top + 11)) {{
+        lw2 = Math.min(bw, w - TAG_GAP - x);
+        // A cell too narrow to keep 30px inside the gutter MOVES instead
+        // of re-widening: `Math.max(30, …)` put the label straight back
+        // over the gutter it had just been given, on any book with enough
+        // cards to make the cells small.
+        if (lw2 < 30) {{
+          lw2 = Math.min(bw, 30);
+          lx2 = Math.max(0, w - TAG_GAP - lw2);
+        }}
+      }}
+      el.style.cssText = 'position:absolute;left:' + lx2 + 'px;width:'
+        + lw2
         + 'px;top:' + top + 'px;color:' + color + ';font-size:'
         + (size || fs) + 'px;font-weight:' + (weight || 700) + ';'
         + 'text-align:center;white-space:nowrap;overflow:hidden;'
         + 'text-shadow:0 1px 3px #131517;pointer-events:none;z-index:5';
       el.textContent = text;
       lwc.appendChild(el);
-      const slot = {{y: top, x0: x, x1: x + bw, fixed: true}};
+      const slot = {{y: top, x0: lx2, x1: lx2 + lw2, fixed: true}};
       placed.push(slot);
       el._slot = slot;  // NOT .slot: that is a real DOM string property
       return el;
@@ -800,7 +850,12 @@ requestAnimationFrame(() => {{
     // form only if even that will not fit. Losing words is the last
     // resort, not the first. The text NODE alone, because the P&L rides
     // in a span that `textContent` would delete.
-    const avail = Math.min(cell - (n > 1 ? 6 : 0), w - 2 - x);
+    // Same gutter as the labels when the entry sits on the marker's row:
+    // the pill is the piece reviewers named most often against the badge
+    // ("la pastille IN contre le marqueur"), because an entry AT the live
+    // price is exactly when a book is worth looking at.
+    const gap = onTagRow(yE) ? TAG_GAP : 2;
+    const avail = Math.min(cell - (n > 1 ? 6 : 0), w - gap - x);
     for (let fz = fs - 1; ent.offsetWidth > avail && fz >= 11; fz--)
       ent.style.fontSize = fz + 'px';
     if (ent.offsetWidth > avail) {{
@@ -815,7 +870,7 @@ requestAnimationFrame(() => {{
     const ew = ent.offsetWidth;
     // `x` is `planX + i * cell` with `i >= 0`, so a plan-space floor here
     // could never fire: the plot edge is the only bound there is.
-    const ex = Math.min(w - ew - 2, x);
+    const ex = Math.min(w - ew - gap, x);
     ent.style.left = ex + 'px';
     placed.push({{y: yE - 10, x0: ex, x1: ex + ew, fixed: true}});
 
@@ -826,10 +881,15 @@ requestAnimationFrame(() => {{
     const y = s.priceToCoordinate(l.price);
     if (y !== null) push(y - 11, l.title, l.color, l.price, 'ctx');
   }}
-  // The library's own price tag occupies a row on the scale. A context
-  // label landing there reads as glued to it ("AVWAP collé au ticker de
-  // prix", round 4) — and unlike a plan label it is expendable.
-  const tagY = s.priceToCoordinate(D.rows[D.rows.length - 1].close);
+  // THE PRICE TAG NO LONGER SILENCES A CONTEXT LABEL. That rule was
+  // written when labels were right-aligned against the scale, where the
+  // badge really did sit beside them ("AVWAP collé au ticker de prix",
+  // round 4); they have lived at left:6 since 2026-08-07 and the badge
+  // lives past `w`, so the two cannot touch. What the rule still did was
+  // delete the value-area edge exactly when price reached it — "VAH non
+  // étiqueté", filed on three rounds by two voices, a mute label at the
+  // one moment the level decides anything. Collisions with other LABELS
+  // are still resolved below; only the phantom one is gone.
   // A LABEL NEVER LEAVES ITS LINE. The old pass pushed a colliding label
   // down 22px at a time until it found room — which is how "SL short
   // 63,700" ended up printed against the 63,300 line, and how "spot
@@ -858,8 +918,7 @@ requestAnimationFrame(() => {{
     // value area" put three registers on one line and made the SHORT
     // trigger ambiguous (round 4, twice). The appendix carries the value
     // area; the chart carries the decision.
-    if (t.kind === 'ctx' && (twin || (tagY !== null
-                                      && Math.abs(tagY - 11 - t.y) < 22))) {{
+    if (t.kind === 'ctx' && twin) {{
       const h = drawn.get(t.price);
       if (h) {{ s.removePriceLine(h); drawn.delete(t.price); }}
       else if (t.band && --t.band.left === 0) t.band.el.remove();

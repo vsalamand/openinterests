@@ -366,8 +366,12 @@ def _label_boxes(html: str):
             "            .map(v => s.priceToCoordinate(Number(v))),"
             "          plan: e.classList.contains('pos')}; }); })()")
         plot = page.evaluate("chart.timeScale().width()")
+        # The row the library's own price marker owns — its dashed line
+        # across the plot, and its badge just past `plot` on the scale.
+        tag_y = page.evaluate(
+            "s.priceToCoordinate(D.rows[D.rows.length - 1].close)")
         browser.close()
-    return out, plot
+    return out, plot, tag_y
 
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
@@ -385,7 +389,7 @@ def test_no_label_runs_over_the_price_scale(tmp_path):
     for html in (plan_chart_html(_busy_state(), _fixture_read()),
                  plan_chart_html(_busy_state(), _fixture_read(),
                                  variant="agent", filled=book)):
-        boxes, plot = _label_boxes(html)
+        boxes, plot, _ = _label_boxes(html)
         assert boxes
         for b in boxes:
             assert b["right"] <= plot + 1, (b, plot)
@@ -399,7 +403,7 @@ def test_context_reads_down_one_column_on_the_left(tmp_path):
     their own space). Two regions the eye can see, not two columns of the
     same kind of thing."""
     pytest.importorskip("playwright")
-    boxes, _ = _label_boxes(plan_chart_html(_busy_state(), _fixture_read()))
+    boxes, _, _ = _label_boxes(plan_chart_html(_busy_state(), _fixture_read()))
     ctx = [b for b in boxes if not b["plan"]]
     assert len(ctx) >= 2, boxes
     assert {round(b["x"]) for b in ctx} == {6}
@@ -413,7 +417,7 @@ def test_no_context_label_is_printed_away_from_its_own_line(tmp_path):
     a label down until it found room. Nothing moves — a label that cannot
     have its row yields, and takes its line with it."""
     pytest.importorskip("playwright")
-    boxes, _ = _label_boxes(plan_chart_html(_busy_state(), _fixture_read()))
+    boxes, _, _ = _label_boxes(plan_chart_html(_busy_state(), _fixture_read()))
     anchored = [b for b in boxes if b["lines"]]
     assert anchored
     for b in anchored:
@@ -423,17 +427,24 @@ def test_no_context_label_is_printed_away_from_its_own_line(tmp_path):
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
 def test_structure_appears_named_or_not_at_all(tmp_path):
-    """A context label yields its row to the plan and to the price tag —
-    and takes its LINE with it. An unnamed dotted line is not context, it
-    is clutter: "le label AVWAP flotte sans ligne évidente" cuts both
-    ways."""
+    """A context label that yields its row takes its LINE with it. An
+    unnamed dotted line is not context, it is clutter: "le label AVWAP
+    flotte sans ligne évidente" cuts both ways.
+
+    IT NO LONGER YIELDS TO THE PRICE TAG — that clause is SUPERSEDED
+    (2026-08-08). It was written when labels were right-aligned against
+    the scale, where the badge really did sit beside them; they have lived
+    at left:6 since 2026-08-07, and the rule went on deleting the
+    value-area edge at the one moment it decides anything (V-87, three
+    rounds). The yield tested here is the one that still exists: a context
+    label losing its row to a HIGHER-RANKED context label."""
     pytest.importorskip("playwright")
     from playwright.sync_api import sync_playwright
     state = _busy_state()
-    # Park the AVWAP on the last close, where the library paints its own
-    # price tag: the label must yield and the line must go with it.
-    state["structure"]["avwap_low_usd"] = state["structure"]["spot_usd"]
-    state["structure"]["avwap_high_usd"] = state["structure"]["spot_usd"]
+    # Park the AVWAP on the POC, which outranks it: the label must yield
+    # and the line must go with it.
+    state["structure"]["avwap_low_usd"] = state["structure"]["vp_week"]["poc"]
+    state["structure"]["avwap_high_usd"] = state["structure"]["vp_week"]["poc"]
     html = plan_chart_html(state, _fixture_read())
     assert '"title": "AVWAP' in html            # it was offered
     exe = _find_chromium()
@@ -485,10 +496,190 @@ def test_the_poc_outranks_the_rest_of_the_context_for_a_row(tmp_path):
     poc = state["structure"]["vp_week"]["poc"]
     state["structure"]["avwap_low_usd"] = poc + 20      # same pixel row
     state["structure"]["avwap_high_usd"] = poc + 20
-    boxes, _ = _label_boxes(plan_chart_html(state, _fixture_read()))
+    boxes, _, _ = _label_boxes(plan_chart_html(state, _fixture_read()))
     texts = [b["t"] for b in boxes]
     assert any(t.startswith("POC") for t in texts), texts
     assert not any(t.startswith("AVWAP") for t in texts), texts
+
+
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_the_value_area_edge_is_named_when_price_sits_on_it(tmp_path):
+    """V-87 — "VAH non étiqueté alors que le standard est POC+VAH+VAL",
+    three rounds, two voices independently on the last one. The cause was a
+    rule written when labels were right-aligned against the price scale,
+    where the library's badge really did sit beside them: a context label
+    sharing the badge's ROW yielded and took its line with it. Labels have
+    lived at left:6 since 2026-08-07 and the badge lives past the plot, so
+    the collision it guarded against cannot happen — while the rule went on
+    deleting the value-area edge at the one moment it decides anything,
+    which is when price reaches it."""
+    pytest.importorskip("playwright")
+    state = _busy_state()
+    spot = state["structure"]["spot_usd"]
+    state["structure"]["vp_week"] = {"val": spot - 4000.0, "vah": round(spot),
+                                     "poc": spot - 1500.0}
+    boxes, _, tag_y = _label_boxes(plan_chart_html(state, _fixture_read()))
+    texts = [b["t"] for b in boxes]
+    assert any(t.startswith("VAH") for t in texts), texts
+    # …and it is genuinely on the marker's row, or the test proves nothing
+    vah = [b for b in boxes if b["t"].startswith("VAH")][0]
+    assert abs((vah["y"] + vah["h"] / 2) - tag_y) < 22, (vah, tag_y)
+
+
+def _assert_the_badge_row_keeps_its_gutter(state, book, must_occur=True):
+    boxes, plot, tag_y = _label_boxes(plan_chart_html(
+        state, _fixture_read(), variant="agent", filled=book))
+    on_row = [b for b in boxes if abs((b["y"] + b["h"] / 2) - tag_y) < 22]
+    if must_occur:
+        assert on_row, [(b["t"], b["y"]) for b in boxes]
+    for b in on_row:
+        assert b["right"] <= plot - 24, (b["t"], b["right"], plot)
+    return on_row
+
+
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_no_plan_label_crowds_the_price_badge_on_its_own_row(tmp_path):
+    """The most repeated shape of round 15 — five occurrences in one round,
+    filed by every voice since 2026-08-05: `LONG 64,900` against the badge
+    `64947`, `stop 1,917.5` against `1,915.5`, the `IN` pill against the
+    marker. Two different prices read as one row because the plan label
+    ends flush against the scale, where the library prints its own.
+
+    A label may never leave its line — that rule is what keeps a stop at
+    the stop — so the free axis is the horizontal one (Vincent's
+    arbitration, 2026-08-08): anything sharing the marker's row keeps a
+    clear gutter before the scale."""
+    pytest.importorskip("playwright")
+    state = _busy_state()
+    spot = state["structure"]["spot_usd"]
+    # The rightmost cell touches the scale AND its entry is the live price,
+    # which is the case the reviewers photographed.
+    book = [{"direction": "short", "entry": 66000.0, "target": 64000.0,
+             "stop": 66600.0, "waiting": True},
+            {"direction": "long", "entry": round(spot) - 20,
+             "target": round(spot) + 2400, "stop": round(spot) - 900}]
+    # A CROWDED BOOK, where the cells are narrow enough that a label
+    # cannot fit inside the gutter at all: it must MOVE, not re-widen —
+    # the `Math.max(30, …)` floor put it straight back over the scale
+    # (found by `/code-review`). And a STOP sitting a few pixels off the
+    # badge's row, which is the half-label-height window the guard used
+    # to miss because it compared a top against a centre.
+    crowded = [{"direction": "long", "entry": round(spot) - 500 * k,
+                "target": round(spot) + 900 - 500 * k,
+                "stop": round(spot) - 1500 - 500 * k, "waiting": k > 0}
+               for k in range(7)]
+    tight = [{"direction": "long", "entry": round(spot) - 1400,
+              "target": round(spot) + 900, "stop": round(spot) - 40}]
+    for b in (book, crowded, tight):
+        _assert_the_badge_row_keeps_its_gutter(state, b, must_occur=b is book)
+    boxes, plot, tag_y = _label_boxes(plan_chart_html(
+        state, _fixture_read(), variant="agent", filled=book))
+    # EVERY position drew its pill. A JS exception halfway through the
+    # loop leaves a chart with one card missing and every other test in
+    # this file green — which is exactly what a stale `lw` reference did
+    # while this batch was being written.
+    assert len([b for b in boxes if b["t"].startswith(("IN ", "WAITING"))]) \
+        == len(book), [b["t"] for b in boxes]
+    on_row = [b for b in boxes if abs((b["y"] + b["h"] / 2) - tag_y) < 22]
+    assert on_row, [(b["t"], b["y"]) for b in boxes]   # the case must occur
+    for b in on_row:
+        assert b["right"] <= plot - 24, (b["t"], b["right"], plot)
+
+
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_a_waiting_order_draws_a_line_or_draws_nothing(tmp_path):
+    """"Tiret gris orphelin après chaque pastille" / "points parasites « . »
+    isolés après les deux pastilles WAITING" — two voices, one round, both
+    charts. A pending order's dashed line starts where the plan space
+    starts and so does its pill, which is opaque and ~100px wide: what
+    survived to its right was one or two dashes of a 9px pattern, reading
+    as a stray mark rather than a line.
+
+    A dashed line either reads as a line or it is noise. Nothing is lost
+    when it goes: the pill sits ON the level and the two boxes meet
+    there."""
+    pytest.importorskip("playwright")
+    from playwright.sync_api import sync_playwright
+    state = _busy_state()
+    book = [{"direction": "long", "entry": 64200.0, "target": 65000.0,
+             "stop": 63800.0},
+            {"direction": "short", "entry": 63300.0, "target": 61000.0,
+             "stop": 63900.0, "waiting": True},
+            {"direction": "long", "entry": 62500.0, "target": 64000.0,
+             "stop": 62000.0, "waiting": True}]
+    html = plan_chart_html(state, _fixture_read(), variant="agent",
+                           filled=book)
+    exe = _find_chromium()
+    with sync_playwright() as p:
+        kwargs = {"args": ["--no-sandbox", "--disable-gpu"]}
+        if exe:
+            kwargs["executable_path"] = exe
+        browser = p.chromium.launch(**kwargs)
+        page = browser.new_page(viewport={"width": 1080, "height": 720})
+        page.set_content(html, wait_until="load")
+        page.wait_for_timeout(500)
+        seen = page.evaluate(
+            "(() => { const p = document.getElementById('lwc')"
+            "   .getBoundingClientRect();"
+            " const pills = Array.from("
+            "   document.querySelectorAll('.entrypill')).map(e => {"
+            "     const r = e.getBoundingClientRect();"
+            "     return {y: r.y - p.y + r.height / 2, right: r.right - p.x};"
+            "   });"
+            " return Array.from(document.querySelectorAll('.entryline'))"
+            "   .map(e => { const r = e.getBoundingClientRect();"
+            "     const near = pills.filter(q =>"
+            "       Math.abs(q.y - (r.y - p.y + r.height / 2)) < 12);"
+            "     return {left: r.x - p.x, w: r.width,"
+            "             pill: near.length ? near[0].right : null}; }); })()")
+        browser.close()
+    assert seen, "no entry line at all"
+    for ln in seen:
+        # Two dash periods, or it is a mark and not a line.
+        assert ln["w"] >= 36, ln
+        # And it starts clear of the pill that sits on the same level, so
+        # what is visible is the line itself and not its leftover tail.
+        if ln["pill"] is not None and ln["left"] > 0:
+            assert ln["left"] >= ln["pill"], ln
+
+
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_a_box_fill_carries_its_colour_and_not_only_its_border(tmp_path):
+    """"Remplissage des boîtes rouges quasi invisible sur fond sombre
+    mobile, seul le contour dashed les délimite" — three voices, round 15,
+    on both products. The AREA is the semantics of this standard: a fill
+    nobody can see on an OLED phone is the whole object failing, and the
+    borders are then carrying a distinction they were never meant to
+    carry alone.
+
+    Bounded on BOTH sides, because the opposite failure is on file too:
+    V-31, where 0.195 swallowed the library's live-price line."""
+    pytest.importorskip("playwright")
+    from playwright.sync_api import sync_playwright
+    book = [{"direction": "long", "entry": 64200.0, "target": 65000.0,
+             "stop": 63800.0},
+            {"direction": "short", "entry": 63300.0, "target": 61000.0,
+             "stop": 63900.0, "waiting": True}]
+    html = plan_chart_html(_busy_state(), _fixture_read(), variant="agent",
+                           filled=book)
+    exe = _find_chromium()
+    with sync_playwright() as p:
+        kwargs = {"args": ["--no-sandbox", "--disable-gpu"]}
+        if exe:
+            kwargs["executable_path"] = exe
+        browser = p.chromium.launch(**kwargs)
+        page = browser.new_page(viewport={"width": 1080, "height": 720})
+        page.set_content(html, wait_until="load")
+        page.wait_for_timeout(500)
+        alphas = page.evaluate(
+            "Array.from(document.querySelectorAll('div.pos:not(.lbl)'))"
+            "  .map(e => Number((e.style.background.match("
+            "     /rgba\\([^)]*,\\s*([0-9.]+)\\)/) || [0, 0])[1]))")
+        browser.close()
+    assert len(alphas) == 4, alphas          # two boxes per position
+    for a in alphas:
+        # 0.195 is the V-31 value: strictly under it, with room.
+        assert 0.11 <= a <= 0.18, alphas
 
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
@@ -578,9 +769,19 @@ def test_the_footer_describes_the_product_it_sits_on():
     book = plan_chart_html(state, _fixture_read(), variant="agent",
                            filled=[{"direction": "long", "entry": 64200.0,
                                     "target": 65000.0, "stop": 63800.0}])
+    waiting = plan_chart_html(state, _fixture_read(), variant="agent",
+                              filled=[{"direction": "long", "entry": 64200.0,
+                                       "target": 65000.0, "stop": 63800.0,
+                                       "waiting": True}])
     assert "Trigger = daily candle close" in brief
     assert "Trigger" not in book.split("<footer>")[1]
-    assert "dashed = order waiting" in book
+    # A LEGEND FOR A SYMBOL THAT IS NOT ON THE PICTURE is the A-21 defect
+    # in its purest form: the dash clause appears only when a dash does.
+    # Read on the FOOTER, not on the whole document — this assertion was
+    # green for days against a source COMMENT quoting the clause, which is
+    # the V-80 class of test that cannot see what it claims to check.
+    assert "dashed = order waiting" in waiting.split("<footer>")[1]
+    assert "dashed = order waiting" not in book.split("<footer>")[1]
 
 
 def test_a_filled_position_shows_what_it_is_doing():
@@ -611,7 +812,7 @@ def test_a_positions_own_labels_never_crowd_its_entry(tmp_path):
     ups = [lv for lv in read.levels if lv.direction == "up"]
     # A stop three dollars under the entry: the tightest case there is.
     ups[0].invalidation.value = ups[0].trigger.value - 3
-    boxes, _ = _label_boxes(plan_chart_html(_busy_state(), read))
+    boxes, _, _ = _label_boxes(plan_chart_html(_busy_state(), read))
     plan = [b for b in boxes if b["plan"]]
     assert len(plan) >= 4
     for i, a in enumerate(plan):
@@ -662,9 +863,14 @@ def test_the_footer_stays_one_line(tmp_path):
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
 def test_a_waiting_order_is_drawn_as_the_legend_says(tmp_path):
-    """The footer legend says "dashed = order waiting". The fade that
-    softened the entry lines had quietly made the pending one solid — a
-    legend describing something the picture no longer does."""
+    """The footer legend says "dashed = order waiting", and something on
+    the picture must actually be dashed — the fade that softened the entry
+    lines had once quietly made the pending one solid.
+
+    SUPERSEDED IN PART, 2026-08-08: the dashes are the BOXES' now, because
+    a waiting order no longer has an entry line at all. Its entry is the
+    edge the two boxes share; the line was a third drawing of the same
+    level and cost a finding every round it existed."""
     pytest.importorskip("playwright")
     from playwright.sync_api import sync_playwright
     html = plan_chart_html(
@@ -687,9 +893,19 @@ def test_a_waiting_order_is_drawn_as_the_legend_says(tmp_path):
             "Array.from(document.querySelectorAll('#lwc > div'))"
             "  .filter(e => e.style.background.includes('gradient'))"
             "  .map(e => e.style.background)")
+        # cssText, not `style.border`: a clipped box drops the border on
+        # one side, and the shorthand then serialises to "".
+        borders = page.evaluate(
+            "Array.from(document.querySelectorAll('div.pos:not(.lbl)'))"
+            "  .map(e => e.style.cssText.includes('dashed'))")
         browser.close()
-    assert len(lines) == 2, lines
-    assert sum("repeating-linear-gradient" in b for b in lines) == 1, lines
+    # One entry line, for the one position that IS open.
+    assert len(lines) == 1, lines
+    assert "repeating-linear-gradient" not in " ".join(lines), lines
+    # And the waiting order is dashed where the standard puts the state:
+    # on its two boxes, both of them.
+    assert sum(borders) == 2, borders          # the waiting order's two
+    assert len(borders) == 4, borders          # of four boxes in all
 
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
@@ -703,7 +919,11 @@ def test_the_risk_box_reads_without_swallowing_the_live_price(tmp_path):
     # The fill rises only to the level that still lets the library's
     # dashed live-price line read through it: 0.195 swallowed it (V-31),
     # 0.13 was called invisible (V-41). 1.25x sits between them.
-    assert "(p.pending ? .08 : .13) * (warm ? 1.25 : 1)" in src
+    # Round 15 raised it again — three voices, "remplissage quasi
+    # invisible" — with the WAITING boxes taking the lift (+50%) because
+    # that is what the findings name, and the open red landing at 0.1875,
+    # just under the V-31 ceiling. That row stays closed.
+    assert "(p.pending ? .12 : .14) * (warm ? 1.25 : 1)" in src
     assert "(warm ? 2 : 1) + 'px '" in src         # the edge did
     assert d["positions"]
 
@@ -793,7 +1013,7 @@ def test_a_roomy_ratio_sits_inside_its_profit_box(tmp_path):
 
 
 def _assert_ratio_rides_its_target(html):
-    labels, _ = _label_boxes(html)
+    labels, _, _ = _label_boxes(html)
     for pos in _chart_data(html)["positions"]:
         if not pos["rr"]:
             continue
@@ -822,7 +1042,7 @@ def test_a_two_card_book_keeps_the_full_entry_pill(tmp_path):
                  "stop": 63800.0},
                 {"direction": "short", "entry": 63000.0, "target": 62000.0,
                  "stop": 63400.0, "waiting": True}])
-    labels, _ = _label_boxes(html)
+    labels, _, _ = _label_boxes(html)
     pills = [lb["t"] for lb in labels
              if lb["t"].startswith(("IN ", "WAITING", "LONG ", "SHORT "))]
     assert len(pills) == 2, [lb["t"] for lb in labels]
@@ -852,7 +1072,7 @@ def test_a_three_card_book_still_says_which_are_open(tmp_path):
                  "stop": 63400.0, "waiting": True},
                 {"direction": "short", "entry": 65200.0, "target": 64000.0,
                  "stop": 65600.0, "waiting": True}])
-    labels, _ = _label_boxes(html)
+    labels, _, _ = _label_boxes(html)
     pills = [lb["t"] for lb in labels
              if lb["t"].startswith(("IN ", "WAITING", "LONG ", "SHORT "))]
     assert len(pills) == 3, [lb["t"] for lb in labels]
@@ -1028,14 +1248,15 @@ def test_the_footer_explains_a_dash_only_when_one_is_drawn():
 
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
-def test_a_waiting_order_alone_in_the_book_still_has_a_line(tmp_path):
-    """A pending line starts where the plan space starts, so its dashes
-    cannot be read as belonging to the position that IS open. The pill
-    used to be pushed to the LEFT of that space when the book held one
-    card — floating over the candles, naming nothing, and hiding the
-    wicks it covered. Both defects have one cause and one fix: the plan
-    space is empty by construction, so the pill lives at its left edge,
-    ON its own line."""
+def test_a_waiting_order_alone_in_the_book_sits_on_its_own_level(tmp_path):
+    """The pill used to be pushed to the LEFT of the plan space when the
+    book held one card — floating over the candles, naming nothing, and
+    hiding the wicks it covered. The plan space is empty by construction,
+    so the pill lives at its left edge, on its own level.
+
+    That level is the edge the two boxes SHARE, since 2026-08-08: a
+    waiting order has no entry line, so the pill is measured against the
+    geometry instead of against a line that no longer exists."""
     pytest.importorskip("playwright")
     from playwright.sync_api import sync_playwright
     html = plan_chart_html(
@@ -1055,18 +1276,17 @@ def test_a_waiting_order_alone_in_the_book_still_has_a_line(tmp_path):
             "(() => {"
             "  const f = document.getElementById('lwc')"
             "    .getBoundingClientRect();"
-            "  const l = document.querySelector('.entryline')"
-            "    .getBoundingClientRect();"
             "  const e = document.querySelector('.entrypill')"
             "    .getBoundingClientRect();"
-            "  return {lx: l.x - f.x, lr: l.right - f.x, ly: l.y, lh: l.height,"
-            "          ex: e.x - f.x, ey: e.y, eh: e.height,"
+            "  return {ey: e.y - f.y, eh: e.height, ex: e.x - f.x,"
+            "          entry: s.priceToCoordinate(D.positions[0].entry),"
+            "          lines: document.querySelectorAll('.entryline').length,"
             "          planx: chart.timeScale().width() * 0.68}; })()")
         browser.close()
-    # the pill sits ON its line, not beside it
-    assert geo["lx"] - 1 <= geo["ex"] <= geo["lr"], geo
-    assert abs((geo["ey"] + geo["eh"] / 2)
-               - (geo["ly"] + geo["lh"] / 2)) <= 2, geo   # on the same level
+    # a waiting order draws no line — its entry is the boxes' shared edge
+    assert geo["lines"] == 0, geo
+    # and the pill sits ON that level
+    assert abs((geo["ey"] + geo["eh"] / 2) - geo["entry"]) <= 2, geo
     # and inside the plan space, so it cannot cover the last candles
     assert geo["ex"] >= geo["planx"] - 1, geo
 
@@ -1084,7 +1304,7 @@ def test_every_box_names_its_own_risk_edge(tmp_path):
     ups = [lv for lv in read.levels if lv.direction == "up"]
     dns = [lv for lv in read.levels if lv.direction == "down"]
     ups[0].invalidation.value = dns[0].trigger.value   # long stop == short entry
-    labels, _ = _label_boxes(_html_or_skip(plan_chart_html(_busy_state(), read)))
+    labels, _, _ = _label_boxes(_html_or_skip(plan_chart_html(_busy_state(), read)))
     shared = [lb for lb in labels if lb["plan"] and "63,700" in lb["t"]]
     assert len(shared) == 2, [lb["t"] for lb in shared]
     # and they are in different columns, which is why neither is redundant

@@ -528,9 +528,13 @@ def test_live_card_status_lines_ride_the_telegram_note(tmp_path):
     # Book first, ordered by what matters; the explanatory aside is gone
     # (reader review 2026-08-06).
     assert "Live cards (they fill on touch" not in note
-    assert "<b>WAITING</b>" in note
+    # …and the block names WHERE its distances are measured from, once, the
+    # way the agent book does since B-14 came back on its second surface.
+    # " to entry" named the destination and left the reference implicit,
+    # which is the same defect wearing the other half of the sentence.
+    assert "<b>WAITING</b> · % from spot" in note
     assert "▲ LONG 64,000 · swing" in note
-    assert "+0.8% to entry" in note
+    assert "+0.8%" in note and "to entry" not in note
     # `TP`/`SL` on the TRADING layer: BTC at six figures put the worded
     # row over the phone column with ordinary values, and the words were
     # the eight columns. The brief and its caption keep "target/stop".
