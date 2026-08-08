@@ -159,38 +159,19 @@ def _overlap(a: str, b: str) -> float:
     return len(ka & kb) / len(ka | kb) if ka and kb else 0.0
 
 
-#: Word-overlap bars for calling two findings the same one. They differ on
-#: purpose. WITHIN one round, three vendors are describing the same
-#: artefact under the same lens, so a near-miss is far more likely to be a
-#: paraphrase than a second defect. ACROSS rounds the prior is much weaker,
-#: and the failure is asymmetric: an extra row costs a line, a swallowed
-#: one costs a defect nobody ever sees again. Measured on real pairs, 0.4
-#: across rounds merges opposites — *"le ratio est absent"* and *"le ratio
-#: est faux"* overlap 0.67 on words while naming different bugs.
+#: The bar for calling two findings the same one, WITHIN a round only.
+#:
+#: Three vendors there describe the same artefact under the same lens, so a
+#: near-miss is far likelier to be a paraphrase than a second defect. There
+#: is deliberately NO cross-round equivalent: matching text ACROSS rounds
+#: was tried and reverted the same day, because no threshold survives the
+#: measurement — *"le ratio est absent"* and *"le ratio est faux"* overlap
+#: 0.67 on words and name opposite bugs, while two honest paraphrases of
+#: one defect overlap 0.57. Raise the bar and the backlog inflates; lower
+#: it and a defect is swallowed with no row, no ID and no log line. The
+#: losses are not symmetric — a duplicate row costs a line I merge by hand
+#: when closing it — so the duplicate is the one we accept.
 SAME_ROUND = 0.4
-ACROSS_ROUNDS = 0.8
-
-
-def _open_twin(lines: list, head: str, text: str) -> "tuple | None":
-    """An OPEN row of this product describing the same defect, if any.
-
-    Only the product's own Open section: matching against Fixed rows on
-    word overlap would file regressions on a coincidence, and a regression
-    has its own evidence — the reviewer citing the ID.
-    """
-    if head not in lines:
-        return None
-    at = lines.index(head)
-    end = next((i for i in range(at + 1, len(lines))
-                if lines[i].startswith("## ")), len(lines))
-    for i in range(at, end):
-        if not lines[i].startswith("| "):
-            continue
-        cells = [c.strip() for c in lines[i].strip("|").split("|")]
-        if (len(cells) >= 3 and re.fullmatch(r"[A-Z]-\d{2}", cells[0])
-                and _overlap(cells[1], text) >= ACROSS_ROUNDS):
-            return i, cells
-    return None
 
 
 def _section_of(lines: list, i: int) -> str:
@@ -211,7 +192,16 @@ def _insert_open(lines: list, product: str, row: str) -> None:
                                 "| ID | Finding | Raised | Test that closes it |",
                                 "|---|---|---|---|", ""]
     at = lines.index(head)
-    sep = next(i for i in range(at, len(lines)) if lines[i].startswith("|---"))
+    # BOUNDED BY THE SECTION. The `|---` search ran to the end of the file,
+    # so a section with a heading and no table (a register someone edited by
+    # hand, or a new section written above `## Fixed` in the wrong order)
+    # inserted an OPEN finding into the Fixed table — or raised
+    # StopIteration and killed the whole fold-in. Its own separator, and if
+    # it has none the row goes right under the heading, where a reader will
+    # see it.
+    end = next((i for i in range(at + 1, len(lines))
+                if lines[i].startswith("## ")), len(lines))
+    sep = next((i for i in range(at, end) if lines[i].startswith("|---")), at)
     lines.insert(sep + 1, row)
 
 
@@ -245,46 +235,29 @@ def merge(register: str, entries: list, today: str) -> str:
                              "| " + " | ".join(cells) + " |")
                 continue
             # Column 3 is the life of the finding: first sighting, last,
-            # and how many rounds it has survived. A number nobody can
-            # argue with is the whole point of the register.
-            seen = cells[2]
-            first = seen.split("→")[0].strip().split(" ")[0] or today
-            n = int((re.search(r"\((\d+)×\)", seen) or ["", "1"])[1]) + 1
-            cells[2] = (f"{first} → {today} ({n}×)" if first != today
-                        else f"{today} ({n}×)")
-            if "regress" in e["verdict"]:
+            # and how many ROUNDS it has survived. A number nobody can
+            # argue with is the whole point of the register — so three
+            # vendors citing one ID in one round is ONE round, not three.
+            # It counted per vendor, which inflated the very number the
+            # deferral decisions quote ("6 recurrences").
+            # The COUNT is once per round; the verdict below is not. One
+            # vendor saying "persiste" and another "regression" about the
+            # same ID must still mark the row — dropping the second entry
+            # whole would have lost the louder of the two words.
+            if e["id"] not in bumped:
+                bumped.add(e["id"])
+                seen = cells[2]
+                first = seen.split("→")[0].strip().split(" ")[0] or today
+                n = int((re.search(r"\((\d+)×\)", seen) or ["", "1"])[1]) + 1
+                cells[2] = (f"{first} → {today} ({n}×)" if first != today
+                            else f"{today} ({n}×)")
+            if "regress" in e["verdict"] and "**RÉGRESSION**" not in cells[1]:
                 cells[1] = "**RÉGRESSION** — " + cells[1]
             lines[i] = "| " + " | ".join(cells) + " |"
             continue
         if e["id"] != "NEW":
             continue                      # unknown ID: never invent a row
         head, prefix = SECTIONS.get(e["product"], SECTIONS["brief"])
-        # A DEFECT ALREADY OPEN IS NOT A NEW ONE, even when it arrives in a
-        # different round. `_dedupe` merges the three vendors of ONE round;
-        # since previews became one round per run, the same defect filed at
-        # 10:00 and again at 14:00 landed as two rows with two IDs, each
-        # demanding its own test citation — the register inflating its own
-        # backlog. A reviewer citing an ID still goes through the branch
-        # above; this only catches the ones filed as NEW.
-        twin = _open_twin(lines, head, e["text"])
-        if twin is not None and twin[1][0] in bumped:
-            # ONCE PER ROUND on this path. `_dedupe` is pairwise and word
-            # overlap is not transitive: A matched B, B matched C, A did
-            # not match C, so three phrasings survived dedupe and bumped
-            # one row three times. An inflated recurrence count is worse
-            # than no count — "sixth round" is the register's whole claim.
-            # An EXPLICIT id citation still counts per vendor, on purpose.
-            continue
-        if twin is not None:
-            i, cells = twin
-            bumped.add(cells[0])
-            seen = cells[2]
-            first = seen.split("→")[0].strip().split(" ")[0] or today
-            n = int((re.search(r"\((\d+)×\)", seen) or ["", "1"])[1]) + 1
-            cells[2] = (f"{first} → {today} ({n}×)" if first != today
-                        else f"{today} ({n}×)")
-            lines[i] = "| " + " | ".join(cells) + " |"
-            continue
         fid = _next_id("\n".join(lines), prefix)
         # `(à définir)` on purpose: the register test fails on an open row
         # with no test, so a new finding cannot quietly join the pile.

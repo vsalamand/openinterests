@@ -28,7 +28,16 @@ this file right after the panel runs. Nobody has to remember — which is
 the only reason it will still be true in a month.
 
 The `Raised` column is written by the machine: `first → last (n×)`. A
-finding on its sixth round is not an opinion, it is a number.
+finding on its sixth round is not an opinion, it is a number — and `n`
+counts ROUNDS, not citations: three vendors naming one defect in one round
+is one round. It counted per vendor until 2026-08-08, which inflated the
+very number the deferral decisions quote, so rows raised before that date
+read a little high. Matching two findings by their WORDS across rounds was
+built the same day and reverted the same day: *"le ratio est absent"* and
+*"le ratio est faux"* overlap 0.67 and name opposite bugs, while two honest
+paraphrases of one defect overlap 0.57. Within a round the vendors' three
+phrasings still merge; across rounds a duplicate row is the cost we accept,
+because the alternative is a defect swallowed with no row and no ID.
 
 **A closed row that is later REVERSED or SUPERSEDED says so, in the row
 itself.** Since 2026-08-07 the closed rows travel to the reviewers verbatim,

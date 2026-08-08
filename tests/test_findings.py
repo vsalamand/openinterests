@@ -167,13 +167,19 @@ def test_three_vendors_reporting_the_same_thing_make_one_row():
 
 
 def test_a_returning_id_is_never_deduped_away():
+    """`_dedupe` merges NEW rows only: an ID citation always reaches the
+    row. The COUNT is once per round (three vendors are one round), but the
+    louder VERDICT still lands — a vendor calling it a regression beside one
+    calling it persistent must not be dropped by the count guard."""
     entries = [{"id": "B-01", "verdict": "persiste", "text": "a",
                 "product": "brief", "round": "08-08"},
-               {"id": "B-01", "verdict": "persiste", "text": "a",
+               {"id": "B-01", "verdict": "regression", "text": "a",
                 "product": "brief", "round": "08-08"}]
     out = findings.merge(REG, entries, today="08-08")
     row = next(l for l in out.splitlines() if l.startswith("| B-01"))
-    assert "(6×)" in row              # counted once per vendor, on purpose
+    assert "08-04 → 08-08 (5×)" in row
+    assert "**RÉGRESSION**" in row
+    assert row.count("**RÉGRESSION**") == 1
 
 
 def test_the_fold_in_reads_the_path_the_backup_actually_writes():
@@ -316,44 +322,12 @@ def test_a_dashboard_panel_file_is_filed_under_the_dashboard(tmp_path):
     assert row["product"] == "dashboard", row
 
 
-def test_the_same_defect_filed_in_two_rounds_stays_one_row():
-    """Per-run preview round ids fixed the silent drop and opened a second
-    hole: `_dedupe` merges the three vendors of ONE round, so the same
-    defect filed at 10:00 and again at 14:00 landed as two rows with two
-    IDs, each demanding its own test citation — the register inflating its
-    own backlog."""
-    reg = ("# R\n\n## Open — chart\n\n| ID | Finding | Raised | Test |\n"
-           "|---|---|---|---|\n"
-           "| V-01 | VAH absent du profil de volume : seuls POC et VAL "
-           "affichés | 08-08 (1×) | (à définir) |\n\n## Fixed\n\n"
-           "| ID | Finding | Fixed | Test |\n|---|---|---|---|\n")
-    after = findings.merge(reg, [{
-        "id": "NEW", "verdict": "ouvert", "product": "chart",
-        "text": "VAH absent du profil de volume, seuls POC et VAL "
-                "affichés"}], "08-08-preview-1423")
-    assert "V-02" not in after, after
-    assert "08-08 → 08-08-preview-1423 (2×)" in after
-
-
-def test_a_genuinely_different_defect_still_opens_its_own_row():
-    """The merge keys on word overlap; it must not swallow a second finding
-    about the same surface. Under-reporting is the one failure this
-    register exists to prevent."""
-    reg = ("# R\n\n## Open — chart\n\n| ID | Finding | Raised | Test |\n"
-           "|---|---|---|---|\n"
-           "| V-01 | VAH absent du profil de volume | 08-08 (1×) | x |\n\n"
-           "## Fixed\n\n| ID | Finding | Fixed | Test |\n|---|---|---|---|\n")
-    after = findings.merge(reg, [{
-        "id": "NEW", "verdict": "ouvert", "product": "chart",
-        "text": "pastille IN chevauche la boîte rouge sur le chart agent"}],
-        "08-08-preview-1423")
-    assert "V-02" in after
-
-
 def test_two_opposite_defects_are_never_merged_into_one_row():
     """Word overlap says these are the same finding — 0.67 — and they name
-    opposite bugs. Across rounds the bar is 0.8 for exactly this: an extra
-    row costs a line, a swallowed one costs a defect nobody sees again."""
+    opposite bugs. Matching text ACROSS rounds was built and reverted the
+    same day for exactly this: no threshold survives the measurement, since
+    two honest paraphrases of ONE defect overlap 0.57. A duplicate row
+    costs a line; a swallowed defect costs a defect."""
     reg = ("# R\n\n## Open — brief\n\n| ID | Finding | Raised | Test |\n"
            "|---|---|---|---|\n"
            "| B-01 | le ratio net de friction est absent de la branche "
@@ -366,22 +340,42 @@ def test_two_opposite_defects_are_never_merged_into_one_row():
     assert "B-02" in after, after
 
 
-def test_one_round_never_bumps_the_same_row_twice():
-    """`_dedupe` is pairwise and word overlap is not transitive: A matched
-    B, B matched C, A did not match C, so three phrasings survived and
-    bumped one row three times. "Sixth round" is the register's whole
-    claim — an inflated count is worse than no count."""
+def test_a_new_row_lands_inside_its_own_table_even_when_the_section_is_empty():
+    """Every Open section is empty right now, so the next finding filed hit
+    this: the insertion anchored on the last `| ` line of the section, which
+    in an empty one is the HEADER row — the new row landed above the
+    `|---|` separator and broke the table. And the shared insertion's
+    separator search ran to the end of the FILE, which put an open finding
+    inside `## Fixed` when a section had no table at all."""
     reg = ("# R\n\n## Open — chart\n\n| ID | Finding | Raised | Test |\n"
-           "|---|---|---|---|\n"
-           "| V-01 | les ratios R sont trop petits sur mobile | 08-08 (1×) "
-           "| x |\n\n## Fixed\n\n| ID | Finding | Fixed | Test |\n"
-           "|---|---|---|---|\n")
-    twice = [{"id": "NEW", "verdict": "ouvert", "product": "chart",
-              "round": "r", "text": "les ratios R sont trop petits sur "
-                                    "mobile"},
-             {"id": "NEW", "verdict": "ouvert", "product": "chart",
-              "round": "r", "text": "les ratios sont R trop petits sur "
-                                    "mobile aussi"}]
-    after = findings.merge(reg, twice, "08-08-preview-1500")
-    row = next(l for l in after.splitlines() if l.startswith("| V-01"))
-    assert "(2×)" in row, row
+           "|---|---|---|---|\n\n## Fixed\n\n"
+           "| ID | Finding | Fixed | Test |\n|---|---|---|---|\n"
+           "| A-01 | x | #1 | t |\n")
+    after = findings.merge(reg, [{"id": "NEW", "verdict": "ouvert",
+                                  "product": "chart", "text": "labels tiny"}],
+                           "08-08")
+    lines = after.splitlines()
+    row = next(i for i, l in enumerate(lines) if l.startswith("| V-01"))
+    sep = next(i for i, l in enumerate(lines) if l.startswith("|---"))
+    assert row > sep, after                       # below its own separator
+    assert "labels tiny" not in after.split("## Fixed")[1], after
+
+
+def test_a_section_without_a_table_never_swallows_the_row_into_fixed():
+    reg = ("# R\n\n## Open — chart\n\n## Fixed\n\n"
+           "| ID | Finding | Fixed | Test |\n|---|---|---|---|\n")
+    after = findings.merge(reg, [{"id": "NEW", "verdict": "ouvert",
+                                  "product": "chart", "text": "labels tiny"}],
+                           "08-08")
+    assert "labels tiny" not in after.split("## Fixed")[1], after
+
+
+def test_three_vendors_citing_one_id_is_one_round_not_three():
+    """The column claims ROUNDS — "a finding on its sixth round is not an
+    opinion, it is a number" — and the deferral decisions quote that number.
+    Counting per vendor inflated the register's central claim."""
+    entries = [{"id": "B-01", "verdict": "persiste", "text": "again",
+                "product": "brief"} for _ in range(3)]
+    out = findings.merge(REG, entries, today="08-08")
+    row = next(l for l in out.splitlines() if l.startswith("| B-01"))
+    assert "08-04 → 08-08 (5×)" in row, row      # 4× + this one round
