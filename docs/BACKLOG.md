@@ -70,6 +70,29 @@ either waiting on an external event or on a reader answer.
 - **Selection-policy v2**: explicit rules over card-context features,
   designed through the full brainstorm→spec→plan cycle
   (docs/superpowers/ resumes — recorded method decision).
+- **10x idea queue** (first pass 2026-08-08, four voices, folded here by
+  the Friday ritual — pre-registration candidates for round 2, never
+  mid-round):
+  - **Gamma-regime gate on breakout triggers** — THREE voices converged
+    independently (Fable: OI-expansion + CVD alignment + gamma regime as
+    a binary gate at the triggering close; Gemini: block breakout setups
+    while dealers are long gamma — names it the direct cause of the
+    3W/10L; Grok: probabilistic acceptance score from gamma + skew + OI
+    concentration). This IS the emission-filter family already reserved
+    for round 2, and H-R (regime interaction) already measures its
+    premise — tomorrow's round-1 decomposition can test it on the
+    journalled card contexts (GEX/flip/regime are captured per card).
+  - **Event playbook** (ChatGPT): pre-event scenario distribution
+    (soft/base/hot × expected move from straddle BE/skew/GEX) turning
+    "close above/below" into an EV decision. Cousin of Gemini's
+    catalyst→action matrix from the same evening's probe.
+  - **Check-in as self-scored bet** (Fable): already 90% built — cards
+    ARE the falsifiable bets; the idea's delta is surfacing hit
+    rate/expectancy ON the check-in once N supports it. Round-2
+    editorial.
+  - **Live plan in the check-in** (Grok): full trigger/stop/target
+    restated live instead of pointing at the brief — collides with
+    Vincent's alert arbitration; parked unless he reopens it.
 - **Frozen-geometry findings queue**: every plan-geometry improvement
   the panels raise during the freeze lands here, pre-registered for
   round 2 — never mid-round. From the 2026-08-05 tactical panel:
