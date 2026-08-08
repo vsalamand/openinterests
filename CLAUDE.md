@@ -251,9 +251,11 @@ runs unattended on an EU VPS; this repo is the whole system.
   first CDO decision). Prompt-side only, non-contaminating. LEXICON-term
   revision deferred to the round boundary: a lexicon bump reopens the
   cohort and would restart the intraday count a third time.
-- **Panel vendors** (2026-08-02; Gemini LIVE 2026-08-03): ChatGPT cut
-  (valid key, no API credits — re-enable with OI_PANEL_CHATGPT=1 once
-  funded); Gemini live as 3rd voice — GEMINI_API_KEY via envsync,
+- **Panel vendors** (2026-08-02; Gemini LIVE 2026-08-03; ChatGPT and
+  Gemini FUNDED and probed live 2026-08-08 — envsync now flips
+  OI_PANEL_CHATGPT=1 whenever it syncs the OpenAI key, so funding the
+  account IS enabling the voice; the panel runs 4 voices: Fable, Grok,
+  Gemini, ChatGPT); Gemini live as 3rd voice — GEMINI_API_KEY via envsync,
   OpenAI-compatible endpoint, model `gemini-3.6-flash` (free tier closed
   the 2.5 family to new accounts: 2.5-pro 429 quota-zero, 2.5-flash 404;
   the key serves the Gemini 3.x family — probed live). OI_GEMINI_MODEL

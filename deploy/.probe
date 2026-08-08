@@ -1,9 +1,4 @@
-# Diagnostic: ChatGPT et Gemini sont-ils vivants maintenant que les
-# comptes sont credites (Vincent, 2026-08-08) ? UN appel par vendor
-# (--vendors = run diagnostique, aucune persistance, pas de chaine
-# delta). Regle en vigueur : cette sonde est remise a idle dans la MEME
-# boucle de ship.
-cd ~/openinterests
-set -a; . ./.env; set +a
-echo "flag OI_PANEL_CHATGPT=${OI_PANEL_CHATGPT:-ABSENT}"
-PYTHONPATH=src ./.venv/bin/python analysis/panel.py --vendors chatgpt,gemini --products swing --assets BTC --date 2026-08-06 2>&1 | tail -45
+# Idle. Write a read-only diagnostic command here and push to run it on the
+# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
+# that fired it — never left armed.
+echo "probe idle"
