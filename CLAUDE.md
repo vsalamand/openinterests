@@ -62,6 +62,23 @@ runs unattended on an EU VPS; this repo is the whole system.
   13:00 UTC → SSH → deploy/run-intraday.sh; marker deploy/.intraday for
   manual runs). Tactical exemplar = the auction gold for v1; the intraday
   cohort answers the selection-layer question in weeks, not months.
+- **EVENTS vs STATE — the trading agent split** (2026-08-07, Vincent:
+  *"s'il y a un use case notification et un use case tableau de bord,
+  alors il faut 2 features différentes"*): the agent bot fires when
+  something HAPPENED — a card resolved (post-mortem), a card emitted
+  today conflicts with one carried. What is CARRIED has no deadline
+  during calibration, because no capital moves, so the whole state half
+  (positions, EXPOSURE in R, track record, the book's chart) moved to
+  the Friday dashboard, which existed for exactly that. A quiet day
+  sends nothing. One renderer (`_agent_book`, `include_events=False`
+  for the weekly) — a second implementation of the same block is the
+  twin-drift defect this project keeps paying for. The dashboard is a
+  reviewed PRODUCT now: persisted as `{date}-dashboard.md`, its own
+  `DASHBOARD_PROMPT` lens, its own `## Open — dashboard` register
+  section, asserted by health_check. Diagnosis: one reviewer scored the
+  merged message as a notification and found it bloated, the other as a
+  dashboard and found it under-instrumented — both right, about two
+  different products.
 - **TWO PRODUCTS, TWO CHANNELS** (2026-08-06, Vincent: "ce sont 2 produits
   différents"): the two-layers grid applied to DELIVERY. The BRIEF bots
   (one per asset) carry the brief and its own scorecard — the `Previous

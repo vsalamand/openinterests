@@ -586,15 +586,21 @@ def test_every_reviewer_is_asked_for_the_machine_readable_block():
 
 
 def test_the_agent_charts_reach_the_vision_review(tmp_path, capsys):
-    """The agent book is ONE message carrying one chart PER ASSET, named
+    """The book is ONE message carrying one chart PER ASSET, named
     "{date}-{ASSET}.agent.png". `path.with_suffix('.png')` looked for
-    "{date}-agent.png" — which never existed, so the trading agent's charts
-    went unreviewed from the day they shipped."""
-    (tmp_path / f"{FIXTURE_DAY}-agent.md").write_text("book", encoding="utf-8")
+    "{date}-agent.png" — which never existed, so the charts went unreviewed
+    from the day they shipped.
+
+    They ride the DASHBOARD since the split (2026-08-07): the book's
+    picture is state, it ships with the state, and it exists on the day the
+    dashboard goes out. Left on the `agent` product its glob would be empty
+    six days a week — reviewed by nobody, and green.
+    """
+    (tmp_path / f"{FIXTURE_DAY}-dashboard.md").write_text("d", encoding="utf-8")
     (tmp_path / f"{FIXTURE_DAY}-BTC.agent.png").write_bytes(b"\x89PNG")
     (tmp_path / f"{FIXTURE_DAY}-ETH.agent.png").write_bytes(b"\x89PNG")
     calls = []
-    panel.main(["--products", "agent", "--assets", "BTC,ETH"],
+    panel.main(["--products", "dashboard", "--assets", "BTC,ETH"],
                env={"ANTHROPIC_API_KEY": "x"}, briefs_dir=tmp_path,
                reviewers_fn=lambda e: [("claude", lambda p, b: "ok")],
                chart_review_fn=lambda png: calls.append(png.name) or "3/5",

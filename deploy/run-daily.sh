@@ -81,7 +81,7 @@ PYTHONPATH=src ./.venv/bin/python scripts/daily_brief.py >> data/cron.log 2>&1
 # panel itself skips any derived product that produced nothing today.
 if true; then
   echo "--- auto-panel $(date -u +%H:%MZ) ---" >> data/cron.log
-  PYTHONPATH=src ./.venv/bin/python analysis/panel.py --products swing,agent,checkin >> data/cron.log 2>&1 || true
+  PYTHONPATH=src ./.venv/bin/python analysis/panel.py --products swing,agent,checkin,dashboard >> data/cron.log 2>&1 || true
   # Merge the round's findings into the register (2026-08-07). The panel
   # is worth what the correction loop is worth: without this the register
   # is a snapshot someone has to remember to write, and nobody does.

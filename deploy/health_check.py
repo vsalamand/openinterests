@@ -121,9 +121,18 @@ def static_checks() -> None:
     check("findings.jsonl" in backup,
           "the nightly backup carries the findings journal off the VPS")
     check('f"{date}-*.agent.png"' in panel,
-          "the agent product's charts reach the vision review")
-    for product in ("agent", "checkin"):
+          "the book's chart reaches the vision review")
+    check('if product == "dashboard"' in panel,
+          "the book's chart is reviewed with the DASHBOARD, where its "
+          "state half moved (2026-08-07) — not with the agent product, "
+          "whose glob would be empty six days a week")
+    for product in ("agent", "checkin", "dashboard"):
         check(f'"{product}"' in panel, f"panel knows the {product} product")
+    daily = (REPO / "deploy" / "run-daily.sh").read_text(encoding="utf-8")
+    check("dashboard" in daily,
+          "the runner panels the dashboard, so the product carrying the "
+          "trading agent's state is reviewed in PRODUCTION and not only "
+          "in preview")
     for wf, runner in RUNNER_OF.items():
         p = WF / wf
         check(p.exists() and runner in p.read_text(encoding="utf-8"),

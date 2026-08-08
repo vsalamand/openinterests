@@ -14,10 +14,11 @@ list.
 | 2 | Telegram body (converted, chunked) | `notify/format.py`, `notify/telegram.py` | brief |
 | 3 | Plan chart PNG (brief + agent variants) | `renderers/plan_chart.py` | brief, agent |
 | 4 | Chart caption | `plan_chart.plan_caption` | brief |
-| 5 | Agent book (one message, both assets) | `daily_brief._agent_book` | agent |
+| 5 | Agent EVENTS (a card resolved, a conflict appeared) | `daily_brief._agent_events`, `_notify_card_events` | agent |
+| 5c | The BOOK — what is carried, exposure in R | `daily_brief._agent_book` (rendered once, passed into 7) | dashboard |
 | 5b | Agent book, no-agent-bot fallback | `daily_brief._live_card_lines`, `_cards_note` | brief |
 | 6 | Check-in | `daily_brief._swing_checkin` | check-in |
-| 7 | Weekly dashboard | `weekly_report.py` | ops |
+| 7 | Weekly dashboard (+ the book, + its chart) | `weekly_report.py` | ops, dashboard |
 | 8 | Full-data appendix table | `renderers/audit.py` | brief |
 
 ## Facts and their surfaces
@@ -27,23 +28,24 @@ list.
 | Trigger price | 1, 2, 3, 4, 5, 6 | one display rounding per asset scale (`_disp` / `_fmt_px`) |
 | Target / stop | 1, 3, 4, 5, 5b | the BRIEF layer says "target/stop" (surfaces 1 and 4); the TRADING layer says `TP`/`SL` (5, 5b) — BTC at six figures put the worded row over the phone column with ordinary values, and the words were the eight columns; on the chart they are the EDGES of the position boxes (TradingView long/short tool), never separate labelled lines |
 | R:R | 1, 3 (its own row, against the position's TARGET), 4 | always NET of friction, never the raw ratio — one trade, one ratio, in one place, on every surface. On the chart it rides the TARGET, never the entry and never the box: inside the profit box when the box has room, just beyond the target label when it does not |
-| R:R per card | 5, 5b, 3 (agent variant) | GEOMETRIC ratio of the emitted card — a card is not a plan branch, its friction is priced at resolution. NOT flagged: judging emission quality is a weekly-dashboard question, and nothing is filtered during calibration (A-21). ONE FORM on both: `→ +2.2R`, the arrow saying it is the gain the card is going for — the book and the chart travel in the same message, and `2.2R` alone sat between the risk carried and the gain aimed at |
-| Live price + unrealised R | 5 only | only for an asset the run priced; never a position we cannot price |
-| Resolutions of the last 24h | 5 (a named TODAY block, AFTER the positions, max 2 lines) | the reader does not diff two messages; untitled they read as noise, and above the positions they put history before what is carried |
+| R:R per card | 5c → 7, 5b, 3 (agent variant) | GEOMETRIC ratio of the emitted card — a card is not a plan branch, its friction is priced at resolution. NOT flagged: judging emission quality is a weekly-dashboard question, and nothing is filtered during calibration (A-21). ONE FORM on both: `→ +2.2R`, the arrow saying it is the gain the card is going for — the book and the chart travel in the same message, and `2.2R` alone sat between the risk carried and the gain aimed at |
+| Live price + unrealised R | 5c → 7 | only for an asset the run priced; never a position we cannot price. The daily run is the only place the state and the read exist together, so it collects them and the Friday dashboard renders them |
+| Resolutions of the last 24h | 5 (the post-mortem, one per card) | an EVENT: it fires the day it happens, on the agent bot. `_agent_book(include_events=False)` keeps it OFF the weekly, where a week-old resolution beside a live book restates history as news |
 | Observation-only verdict | 1, 3(caption), 4 | one flag, once — never restated in prose |
 | A/B/C setup grade | 3 (agent variant only), cards | trading layer: NOT on the brief or its chart |
 | Candle rule | 1 (decision box), 3 (chart footer) | exactly twice: the box decides, the chart travels alone |
-| Cards track record | 5 (footer), 5b | brief keeps its OWN scorecard (`Previous call`) |
-| Live positions | 5, 3 (agent variant) | never on the brief |
-| Exposure in R | 5 (top) | one card = one unit of risk; no euros exist during calibration and none are invented |
+| Cards track record | 7 (AGENT section), 5b | brief keeps its OWN scorecard (`Previous call`) |
+| Live positions | 5c → 7, 3 (agent variant, sent WITH the dashboard) | never on the brief, and never on the daily agent bot since the split: what is carried has no deadline while no capital moves (Vincent 2026-08-07) |
+| Exposure in R | 5c → 7 (top of the book block) | one card = one unit of risk; no euros exist during calibration and none are invented |
 | Action / posture | 1 (decision box), 6 (the whole message) | the check-in IS the posture line: an alert, not a small brief (Vincent 2026-08-07). What each side of the range means belongs to the brief. It never says the day is empty when a trigger sits inside half a daily range — that branch fires *because* there is something to do: name it, then the posture until then |
-| Card countdown | 5, 5b | `⏳Nh` / `⏳Nd` — an expiry, not an age; the glyph because " left" does not fit the 44-column row. NOT `⌛`, which `_EVENT_ICON` uses for "expired" in the same message. Empty once the horizon is past: the card belongs to the resolver then |
-| Distance to a trigger | 1 (Decision Box + ladder), 5, 5b, 6 | measured FROM SPOT and never rounded to `0.0%` — these surfaces exist to say how close the level is. SIGNED on 5/5b (the sign is the direction); UNSIGNED on 6, where the direction is a word ("0.8% below spot"). One formatter per LAYER: `_pct_html` / `_pct_mag_html` on the trading and check-in surfaces (HTML-escaped, their floor carries a `<`), `long_form._dist_pct` on the brief (no `<` at all — a raw comparator in prose opens a fake tag and blinds the lint scans) |
+| Card countdown | 5c → 7, 5b | `⏳Nh` / `⏳Nd` — an expiry, not an age; the glyph because " left" does not fit the 44-column row. NOT `⌛`, which `_EVENT_ICON` uses for "expired" in the same message. Empty once the horizon is past: the card belongs to the resolver then |
+| Distance to a trigger | 1 (Decision Box + ladder), 5c → 7, 5b, 6 | measured FROM SPOT and never rounded to `0.0%` — these surfaces exist to say how close the level is. SIGNED on 5/5b (the sign is the direction); UNSIGNED on 6, where the direction is a word ("0.8% below spot"). One formatter per LAYER: `_pct_html` / `_pct_mag_html` on the trading and check-in surfaces (HTML-escaped, their floor carries a `<`), `long_form._dist_pct` on the brief (no `<` at all — a raw comparator in prose opens a fake tag and blinds the lint scans) |
 | Chart timeframe | 3, 3(footer) | 15m intraday / 4h swing; the TRIGGER rule stays 4h |
 | Volume profile | 3 (brief variant) | POC + VAH + VAL, the standard rendering, one colour, one indicator — never a nameless band |
 | No-trade zone | 1 (decision box), 3 (header text only) | the two entry lines ARE its edges; it is not a TradingView object and no longer shaded |
-| Spot | 1, 3 (header + the library's last-value axis tag), 5 (one row under EXPOSURE) | the chart draws NO spot line of its own: the standard last-value marker is the library's, and a hand-drawn one cost a dotted line among dotted lines and a label in the pile |
+| Spot | 1, 3 (header + the library's last-value axis tag), 5c → 7 (one row under EXPOSURE) | the chart draws NO spot line of its own: the standard last-value marker is the library's, and a hand-drawn one cost a dotted line among dotted lines and a label in the pile |
 | Standing brief's date | 6 (tail) | the check-in names the plan it speaks for; the brief IS its own source and never cites itself |
+| Conflict between two cards | 5 (the event, the day the card is emitted) | `⚠ vs LONG`, and the one clause that says what it DOES — nothing is netted, because nothing is executed. Not a daily state marker: re-announcing it every morning was a state fact wearing an event's clothes |
 
 ## Rule
 
@@ -53,8 +55,15 @@ surfaces state the same thing.
 
 ## Review artefacts
 
-Surfaces 5 and 6 are persisted for the panel (`{date}-agent.md`,
-`{date}-{asset}-checkin.md`). They are written through `_as_read`: entities
-unescaped, tags stripped. A reviewer handed the WIRE format reports the
+Surfaces 5, 6 and 7 are persisted for the panel (`{date}-agent.md`,
+`{date}-{asset}-checkin.md`, `{date}-dashboard.md`). They are written
+through `_as_read`: entities unescaped, **emphasis translated to markdown**
+— stripping `<b>` made both reviewers file "aucune phrase en gras" as a
+regression against a message that has exactly one bold sentence. A reviewer handed the WIRE format reports the
 wire format — the check-in's first review filed `&gt;` as a mobile bug when
 Telegram renders it correctly (2026-08-07). What is sent never changes.
+
+The book's chart is persisted as `{date}-{ASSET}.agent.png` and reviewed
+with the DASHBOARD, not with the agent product: since the split it is drawn
+on the day the dashboard goes out, and left on `agent` its glob would be
+empty six days a week — reviewed by nobody, and green.
