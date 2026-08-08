@@ -595,13 +595,17 @@ function planLayout(w, h) {{
     // points — the AREA is the semantics, which is why five rounds of
     // reviewers could not tell a short's target from its stop while
     // colour and dash pattern were being asked to carry it.
-    // Red reads weaker than green at the same alpha on a dark theme,
-    // asked for by both voices twice — but 0.195 swallowed the library's
-    // live-price line (V-31). The WAITING boxes take the round-15 lift
-    // (+50%), the open ones +8%, and the open red lands at 0.175: a
-    // tenth under a number we know is too high, because "just below the
-    // known-bad value" is how a closed row reopens.
-    const alpha = (warm) => (p.pending ? .12 : .14) * (warm ? 1.25 : 1);
+    // V-31 IS SUPERSEDED, deliberately and said out loud. It capped the
+    // red fill at 0.195 because a heavier one hid the library's dashed
+    // price line — a real defect, filed once. Against it: "le remplissage
+    // de la boîte rouge est quasi invisible, seule la bordure porte
+    // l'aire" has now been filed at rounds 15, 16, 18 and 19, by every
+    // voice, on both products. The AREA is the semantics of this
+    // standard: a risk zone nobody can see is the object failing at its
+    // one job, while the price line stays visible everywhere outside the
+    // box and on the axis badge, which is where a trader reads it. The
+    // trade is stated because a closed row is not reopened silently.
+    const alpha = (warm) => (p.pending ? .17 : .20) * (warm ? 1.3 : 1);
     boxes.push({{x, w: bw, y0: yE, y1: yT, rgb: '67,197,138', warm: false,
                  alpha: alpha(false), pending: !!p.pending, weak: !!p.weak,
                  clipped, tearY: clipped ? tearOf(yT) : null, pos: i}});
@@ -609,10 +613,9 @@ function planLayout(w, h) {{
                  // THE HUE, NOT THE ALPHA. "Le risque se lit moins vite
                  // que le gain" (round 16, on the book): at equal alpha a
                  // dark salmon on #131517 carries less than the mint
-                 // green does. The alpha is capped by V-31 — 0.195
-                 // swallowed the library's price line — so the fill gets
-                 // a brighter red instead, and the border keeps the
-                 // colour the side is identified by.
+                 // green does — so the fill also gets a brighter red,
+                 // and the border keeps the colour the side is
+                 // identified by. (The alpha itself is set above.)
                  fillRgb: '245,120,114',
                  alpha: alpha(true), pending: !!p.pending, weak: !!p.weak,
                  clipped: stopClipped,

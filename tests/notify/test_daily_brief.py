@@ -271,8 +271,12 @@ def test_checkin_intraday_breach_switches_to_watching_wording(tmp_path):
     assert txt.split("\n")[2] == (
         "<b>Watch tonight's 00:00 UTC close.</b> "
         # NO ADVERB: "already 0.6% above" reads as an escape under way
-        # when the number says the level is a hair off (round 17).
-        "Spot is 0.6% above 65,450.")
+        # when the number says the level is a hair off (round 17). But
+        # the branch must still say what the close DOES — dropping the
+        # adverb dropped the only clause naming a consequence, and K-25
+        # came back as a regression on it (round 19).
+        "Spot is 0.6% above 65,450; a close there turns the plan "
+        "bullish.")
     assert "Still valid" not in txt
     assert "Status:" not in txt and "Triggers" not in txt
 
@@ -1581,8 +1585,11 @@ def test_the_checkin_is_an_alert_not_a_small_brief(tmp_path):
     body = [l for l in txt.split("\n") if l.strip()]
     assert body == [
         "<b>Swing Check · BTC · Jul 22 06:30 UTC</b>",
-        "<b>Flat between 63,700 and 65,450.</b> Nearest 63,700 (1.2% below "
-        "spot) — tonight's 00:00 UTC close decides.",
+        # ONE PRINT PER LEVEL: the range already carries 63,700, so the
+        # second sentence keeps what it ADDS — the distance and the close
+        # ("une info, deux impressions", round 19).
+        "<b>Flat between 63,700 and 65,450.</b> Nearest is 1.2% below "
+        "spot — tonight's 00:00 UTC close decides.",
         # K-25 IS CLOSED IN THE BODY: the line above names the level, the
         # direction and the close. Repeating them here printed the same
         # two facts twice — "deux phrases pour une seule information"

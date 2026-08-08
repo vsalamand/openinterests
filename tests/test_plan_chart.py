@@ -682,12 +682,16 @@ def test_a_box_fill_carries_its_colour_and_not_only_its_border(tmp_path):
                               variant="agent", filled=book))
     assert len(L["boxes"]) == 4, L["boxes"]
     for b in L["boxes"]:
-        # 0.195 is the V-31 value: strictly under it, with room.
-        assert 0.11 <= b["alpha"] <= 0.18, b
+        # V-31's 0.195 ceiling is SUPERSEDED (round 19): "le risque est
+        # quasi invisible, seule la bordure porte l'aire" was filed at
+        # four rounds by every voice, and the AREA is the semantics of
+        # this standard. Still bounded on both sides — a fill heavy
+        # enough to swallow the candles behind it fails the other way.
+        assert 0.16 <= b["alpha"] <= 0.27, b
     # the waiting order's fills are the ones the round named, and they
     # are no longer the faintest thing on the picture by half
     wait = [b["alpha"] for b in L["boxes"] if b["pending"]]
-    assert min(wait) >= 0.12, wait
+    assert min(wait) >= 0.17, wait
 
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
@@ -877,20 +881,79 @@ def test_a_waiting_order_is_drawn_as_the_legend_says(tmp_path):
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
 def test_the_risk_box_reads_without_swallowing_the_live_price(tmp_path):
-    """Two closed findings pull against each other: the red box was called
-    invisible on a dark phone, and raising its fill put back the defect
-    where it swallowed the library's live-price line. The BORDER carries
-    it — same fill, twice the edge."""
-    src = plan_chart_html(_busy_state(), _fixture_read())
-    # The fill rises only to the level that still lets the library's
-    # dashed live-price line read through it: 0.195 swallowed it (V-31),
-    # 0.13 was called invisible (V-41). Round 15 raised it again — three
-    # voices, "remplissage quasi invisible" — with the WAITING boxes
-    # taking the lift and the open red landing at 0.175, a tenth under
-    # the ceiling rather than four percent under it.
-    assert "(p.pending ? .12 : .14) * (warm ? 1.25 : 1)" in src
-    assert "b.warm ? 2 : 1" in src                 # the edge did the rest
+    """Two closed findings pull against each other, and this one MEASURES
+    the trade instead of asserting a constant back to itself.
 
+    V-31: raising the red fill hid the library's dashed live-price line.
+    V-90 and three rounds after it: "le remplissage est quasi invisible,
+    seule la bordure porte l'aire". The area is the semantics of this
+    standard, so the fill was raised past V-31's ceiling deliberately —
+    and the only honest way to hold that decision is to check the PIXELS:
+    the dashed line has to stay distinguishable where a red box crosses
+    it. A source-string grep edited to the new value asserts nothing; it
+    was the guard the register named, and it went green on the very
+    change it existed to catch (found by `/code-review`)."""
+    pytest.importorskip("playwright")
+    from playwright.sync_api import sync_playwright
+    state = _busy_state()
+    spot = state["structure"]["spot_usd"]
+    # A red box straddling the live price: the long's risk runs from an
+    # entry just above spot down through it.
+    html = plan_chart_html(
+        state, _fixture_read(), variant="agent",
+        filled=[{"direction": "long", "entry": round(spot) + 260,
+                 "target": round(spot) + 1400, "stop": round(spot) - 700}])
+    exe = _find_chromium()
+    with sync_playwright() as p:
+        kwargs = {"args": ["--no-sandbox", "--disable-gpu"]}
+        if exe:
+            kwargs["executable_path"] = exe
+        browser = p.chromium.launch(**kwargs)
+        page = browser.new_page(viewport={"width": 1080, "height": 720})
+        page.set_content(html, wait_until="load")
+        page.wait_for_timeout(500)
+        # THE COMPOSITE, not one canvas. The library paints its dashed
+        # price line on the SERIES canvas and the primitive paints the
+        # fill on another: read either alone and the fill is invisible or
+        # the line is, which is how the first version of this probe went
+        # green at a fill of 1.0. The layers are flattened first, exactly
+        # as the screenshot flattens them.
+        probe = page.evaluate(
+            "(() => {"
+            " const L = window.__plan;"
+            " const red = L.boxes.find(b => b.warm);"
+            " const y = Math.round(s.priceToCoordinate("
+            "   D.rows[D.rows.length - 1].close));"
+            " const box = document.getElementById('lwc')"
+            "   .getBoundingClientRect();"
+            " const flat = document.createElement('canvas');"
+            " flat.width = Math.round(box.width);"
+            " flat.height = Math.round(box.height);"
+            " const f = flat.getContext('2d');"
+            " for (const c of document.querySelectorAll('#lwc canvas')) {"
+            "   const r = c.getBoundingClientRect();"
+            "   f.drawImage(c, r.x - box.x, r.y - box.y, r.width, r.height);"
+            " }"
+            " const row = (yy) => {"
+            "   let acc = 0, n = 0;"
+            "   for (let px = red.x + 8; px < red.x + red.w - 8; px += 2) {"
+            "     const d = f.getImageData(Math.round(px), yy, 1, 1).data;"
+            "     acc += d[0] + d[1] + d[2]; n++;"
+            "   }"
+            "   return n ? acc / n : 0;"
+            " };"
+            " const here = row(y);"
+            " const around = (row(y - 4) + row(y + 4)) / 2;"
+            " return {best: Math.abs(here - around),"
+            "         inBox: y > Math.min(red.y0, red.y1)"
+            "   && y < Math.max(red.y0, red.y1)}; })()")
+    # the fixture must actually put the price line inside the red box
+    assert probe["inBox"], probe
+    # …and the line must still be there: its row differs from the fill
+    # around it by far more than a rounding of the same colour. Verified
+    # to FALL to ~0 when the fill is opaque, which is the defect V-31
+    # recorded.
+    assert probe["best"] >= 60, probe
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
 def test_the_book_chart_draws_what_it_can_read_and_counts_the_rest(tmp_path):
