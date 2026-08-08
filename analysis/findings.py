@@ -144,16 +144,34 @@ def _dedupe(entries: list) -> list:
         if e["id"] != "NEW":
             out.append(e)
             continue
-        k = _key(e["text"])
         twin = next((o for o in out if o["id"] == "NEW"
                      and o["product"] == e["product"]
                      and o.get("round") == e.get("round")
-                     and k and _key(o["text"])
-                     and len(k & _key(o["text"])) / len(k | _key(o["text"])) >= 0.4),
+                     and _overlap(o["text"], e["text"]) >= SAME_ROUND),
                     None)
         if twin is None:
             out.append(e)
     return out
+
+
+def _overlap(a: str, b: str) -> float:
+    ka, kb = _key(a), _key(b)
+    return len(ka & kb) / len(ka | kb) if ka and kb else 0.0
+
+
+#: The bar for calling two findings the same one, WITHIN a round only.
+#:
+#: Three vendors there describe the same artefact under the same lens, so a
+#: near-miss is far likelier to be a paraphrase than a second defect. There
+#: is deliberately NO cross-round equivalent: matching text ACROSS rounds
+#: was tried and reverted the same day, because no threshold survives the
+#: measurement — *"le ratio est absent"* and *"le ratio est faux"* overlap
+#: 0.67 on words and name opposite bugs, while two honest paraphrases of
+#: one defect overlap 0.57. Raise the bar and the backlog inflates; lower
+#: it and a defect is swallowed with no row, no ID and no log line. The
+#: losses are not symmetric — a duplicate row costs a line I merge by hand
+#: when closing it — so the duplicate is the one we accept.
+SAME_ROUND = 0.4
 
 
 def _section_of(lines: list, i: int) -> str:
@@ -174,7 +192,16 @@ def _insert_open(lines: list, product: str, row: str) -> None:
                                 "| ID | Finding | Raised | Test that closes it |",
                                 "|---|---|---|---|", ""]
     at = lines.index(head)
-    sep = next(i for i in range(at, len(lines)) if lines[i].startswith("|---"))
+    # BOUNDED BY THE SECTION. The `|---` search ran to the end of the file,
+    # so a section with a heading and no table (a register someone edited by
+    # hand, or a new section written above `## Fixed` in the wrong order)
+    # inserted an OPEN finding into the Fixed table — or raised
+    # StopIteration and killed the whole fold-in. Its own separator, and if
+    # it has none the row goes right under the heading, where a reader will
+    # see it.
+    end = next((i for i in range(at + 1, len(lines))
+                if lines[i].startswith("## ")), len(lines))
+    sep = next((i for i in range(at, end) if lines[i].startswith("|---")), at)
     lines.insert(sep + 1, row)
 
 
@@ -182,6 +209,7 @@ def merge(register: str, entries: list, today: str) -> str:
     """Apply one round's entries to the register text. Pure function."""
     entries = _dedupe(entries)
     lines = register.splitlines()
+    bumped: set = set()
     for e in entries:
         rows = _rows("\n".join(lines))
         if e["id"] != "NEW" and e["id"] in rows:
@@ -207,44 +235,53 @@ def merge(register: str, entries: list, today: str) -> str:
                              "| " + " | ".join(cells) + " |")
                 continue
             # Column 3 is the life of the finding: first sighting, last,
-            # and how many rounds it has survived. A number nobody can
-            # argue with is the whole point of the register.
-            seen = cells[2]
-            first = seen.split("→")[0].strip().split(" ")[0] or today
-            n = int((re.search(r"\((\d+)×\)", seen) or ["", "1"])[1]) + 1
-            cells[2] = (f"{first} → {today} ({n}×)" if first != today
-                        else f"{today} ({n}×)")
-            if "regress" in e["verdict"]:
+            # and how many ROUNDS it has survived. A number nobody can
+            # argue with is the whole point of the register — so three
+            # vendors citing one ID in one round is ONE round, not three.
+            # It counted per vendor, which inflated the very number the
+            # deferral decisions quote ("6 recurrences").
+            # The COUNT is once per round; the verdict below is not. One
+            # vendor saying "persiste" and another "regression" about the
+            # same ID must still mark the row — dropping the second entry
+            # whole would have lost the louder of the two words.
+            if e["id"] not in bumped:
+                bumped.add(e["id"])
+                seen = cells[2]
+                first = seen.split("→")[0].strip().split(" ")[0] or today
+                n = int((re.search(r"\((\d+)×\)", seen) or ["", "1"])[1]) + 1
+                cells[2] = (f"{first} → {today} ({n}×)" if first != today
+                            else f"{today} ({n}×)")
+            if "regress" in e["verdict"] and "**RÉGRESSION**" not in cells[1]:
                 cells[1] = "**RÉGRESSION** — " + cells[1]
             lines[i] = "| " + " | ".join(cells) + " |"
             continue
         if e["id"] != "NEW":
             continue                      # unknown ID: never invent a row
         head, prefix = SECTIONS.get(e["product"], SECTIONS["brief"])
-        text = "\n".join(lines)
-        if head not in text:              # create the section before Fixed
-            anchor = next((i for i, l in enumerate(lines)
-                           if l.startswith("## Fixed")), len(lines))
-            lines[anchor:anchor] = [head, "",
-                                    "| ID | Finding | Raised | Test that closes it |",
-                                    "|---|---|---|---|", ""]
         fid = _next_id("\n".join(lines), prefix)
-        at = next(i for i, l in enumerate(lines) if l == head)
-        end = next((i for i in range(at + 1, len(lines))
-                    if lines[i].startswith("## ")), len(lines))
-        last = max((i for i in range(at, end) if lines[i].startswith("| ")),
-                   default=at)
         # `(à définir)` on purpose: the register test fails on an open row
         # with no test, so a new finding cannot quietly join the pile.
-        lines.insert(last + 1,
+        # THROUGH `_insert_open`, the one implementation. This path used to
+        # anchor on the last `| ` line of the section, which in an EMPTY
+        # section is the header row — so the new row landed ABOVE the
+        # `|---|` separator and broke the table. Every Open section is
+        # empty right now, so the next finding filed would have hit it. The
+        # regression path already anchored on the separator and got it
+        # right: two implementations of one insertion, disagreeing.
+        _insert_open(lines, e["product"],
                      f"| {fid} | {e['text']} | {today} (1×) | (à définir) |")
     return "\n".join(lines) + ("\n" if register.endswith("\n") else "")
 
 
-def ingest(paths, journal=JOURNAL, today: str = "") -> int:
-    """VPS side: append the round's entries to the journal. Never edits the
-    register — the working tree is hard-reset on every run, so an edit
-    there would not survive to the next one."""
+def ingest(paths, journal=JOURNAL, today: str = "") -> list:
+    """VPS side: append the round's entries to the journal, and RETURN them.
+
+    Never edits the register — the working tree is hard-reset on every run,
+    so an edit there would not survive to the next one. It returns the rows
+    rather than a count so the caller can print them: the round's findings
+    reach the dev session through a job log, and a log that says only "34
+    finding(s) journalled" costs a whole retrieval round-trip to read.
+    """
     entries = []
     for p in paths:
         p = Path(p)
@@ -261,13 +298,33 @@ def ingest(paths, journal=JOURNAL, today: str = "") -> int:
             e["round"] = today
             entries.append(e)
     if not entries:
-        return 0
+        return []
     journal = Path(journal)
     journal.parent.mkdir(parents=True, exist_ok=True)
     with journal.open("a", encoding="utf-8") as fh:
         for e in entries:
             fh.write(json.dumps(e, ensure_ascii=False, sort_keys=True) + "\n")
-    return len(entries)
+    return entries
+
+
+def digest(entries: list) -> str:
+    """The round's findings, one line each, for the JOB LOG.
+
+    The journal lives on the VPS and reaches the dev session only through a
+    nightly backup or a log. Printing `34 finding(s) journalled` and
+    nothing else meant every round cost a retrieval round-trip before a
+    single fix could start — and the retrieval read a full panel transcript
+    to recover forty short lines. Deduped, so three vendors filing one
+    defect print once.
+    """
+    rows = _dedupe(entries)
+    if not rows:
+        return "findings: (none)"
+    out = ["--- findings digest (deduped) ---"]
+    for e in rows:
+        out.append(f"{e['id']:5} {e['product']:9} {e['verdict']:11} "
+                   f"{e['text']}")
+    return "\n".join(out)
 
 
 _APPLIED = re.compile(r"^<!-- rounds applied: (.*) -->$", re.MULTILINE)
@@ -358,8 +415,10 @@ def main(argv=None) -> int:
         return 0
     if not args.date:
         ap.error("--date is required when ingesting")
-    n = ingest(args.panels, journal=Path(args.journal), today=args.date)
-    print(f"findings: {n} entr{'y' if n == 1 else 'ies'} journalled")
+    rows = ingest(args.panels, journal=Path(args.journal), today=args.date)
+    print(f"findings: {len(rows)} entr{'y' if len(rows) == 1 else 'ies'} "
+          "journalled")
+    print(digest(rows))
     return 0
 
 

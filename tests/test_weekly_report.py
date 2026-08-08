@@ -57,6 +57,38 @@ def test_dashboard_products_costs_and_calls(tmp_path):
     assert "Reader rating" not in text  # manual ratings retired 2026-08-03
 
 
+def test_the_panels_are_measured_and_never_priced(tmp_path):
+    """"hors panels (non instrumentés)" was filed every round — the panels
+    are the unmeasured half of a 50$/month cap. They are metered now, in
+    TOKENS: this repo has a rate card for the two Claude models the
+    pipeline generates with and for none of the review vendors, and a
+    made-up dollar figure on the cap line is worse than an honest volume."""
+    metrics = [
+        {"ts": "2026-07-29T06:35Z", "product": "panel", "calls": 9,
+         "tokens_in": 240000, "tokens_out": 18000,
+         "models": ["claude-fable-5", "grok-4"]},
+        {"ts": "2026-07-30T13:10Z", "product": "panel", "calls": 6,
+         "tokens_in": 160000, "tokens_out": 12000, "models": ["grok-4"]},
+        {"ts": "2026-07-10T06:35Z", "product": "panel", "calls": 99,
+         "tokens_in": 9_000_000, "tokens_out": 9_000_000},  # out of window
+    ]
+    text = build_report(now_ts=NOW, **_paths(tmp_path, metrics))
+    assert "Panels : 2 run(s) · 15 review(s) · 400k tokens in / 30k out" in text
+    # never a dollar figure we cannot source, and never counted as spend
+    assert "total $0.00/sem" in text
+    panel_line = [l for l in text.splitlines() if l.startswith("Panels")][0]
+    assert "$" not in panel_line
+    # and PRODUITS stays about products: a panel row is not a brief
+    assert "panel" not in text.split("PRODUITS")[1].split("AGENT")[0]
+
+
+def test_a_week_without_a_panel_says_so(tmp_path):
+    """Silence on that line used to mean "not instrumented"; it now means
+    "no round ran", and the two must not look the same."""
+    text = build_report(now_ts=NOW, **_paths(tmp_path))
+    assert "Panels : aucun run mesuré cette semaine" in text
+
+
 def test_dashboard_handles_empty_files(tmp_path):
     text = build_report(now_ts=NOW, **_paths(tmp_path))
     assert "no runs this week" in text
@@ -101,8 +133,19 @@ def test_dashboard_agent_section_swing_and_shadow(tmp_path):
     text = build_report(now_ts=NOW, cards_path=jp, shadow_path=sp,
                         **_paths(tmp_path))
     # 1 resolved fill (target_hit), 1 open, 1 no_fill excluded from W/L.
-    assert "Swing: 1 filled · 1 resolved: 1W/0L · +3.17R avg" in text
-    assert "Control (shadow): 3 card(s) · 1 filled · read at round boundary" in text
+    assert "Swing: 1 filled" in text
+    assert "1 resolved: 1W/0L · +3.17R avg" in text
+    # WHY there is no denominator: swing's VALIDATION is deferred, so no N
+    # is registered to divide by. Day Trade shows 2/40 right above, and two
+    # reviewers read the difference as a missing number (round 14).
+    assert "no verdict N yet (swing protocol deferred)" in text
+    # And the control cohort's SCORE stays sealed, out loud — printing a
+    # running W/L weekly is the mid-round peek docs/SHADOW-CARDS.md
+    # pre-registers against; the line says so instead of leaving a gap.
+    assert ("Control (shadow): 3 card(s) · 1 filled · score sealed until "
+            "the round verdict (pre-registered)") in text
+    shadow = text.split("Control (shadow)")[1].split("\n")[0]
+    assert "W/" not in shadow and "R avg" not in shadow
 
 
 def test_dashboard_intraday_count_restart(tmp_path):

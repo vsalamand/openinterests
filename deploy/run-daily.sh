@@ -85,7 +85,14 @@ if true; then
   # Merge the round's findings into the register (2026-08-07). The panel
   # is worth what the correction loop is worth: without this the register
   # is a snapshot someone has to remember to write, and nobody does.
+  # ITS OWN ROUND ID, and only its own files. Both scheduled runners
+  # ingested under the bare date, and the register folds a round in exactly
+  # once — so an `--apply` between 06:30 and 13:05 silently dropped every
+  # tactical finding of that day. The glob excludes the tactical panel too:
+  # a re-run of this script after 13:05 would otherwise file the day-trade
+  # findings inside the swing round.
   PYTHONPATH=src ./.venv/bin/python analysis/findings.py --ingest \
-    briefs/"$(date -u +%F)"-panel-*.md --date "$(date -u +%F)" \
+    $(ls briefs/"$(date -u +%F)"-panel-*.md 2>/dev/null | grep -v -- '-tactical') \
+    --date "$(date -u +%F)-swing" \
     >> data/cron.log 2>&1 || true
 fi

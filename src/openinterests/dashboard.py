@@ -121,6 +121,11 @@ def _rows(states: list, spots: dict) -> list:
                 dist = "<0.01%"
             else:
                 dist = f"{d:+.2f}%" if abs(d) < 0.1 else f"{d:+.1f}%"
+            # AND ITS REFERENCE (B-14, filed on the brief in round 12 and
+            # again here in round 14): the column also carries a P&L, which
+            # is measured from the FILL, so a bare percentage beside it has
+            # two plausible anchors and the reader has to guess which.
+            dist += " from spot"
         rr = _rr(c)
         out.append({
             "asset": asset, "long": long_,

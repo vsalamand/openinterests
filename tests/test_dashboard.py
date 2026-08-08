@@ -84,6 +84,21 @@ def test_a_waiting_card_shows_its_distance_and_never_rounds_to_zero():
     assert "+0.02%" in html, html          # 10 / 64,000 = 0.0156%
 
 
+def test_every_distance_on_the_page_names_its_reference():
+    """B-14, filed on the brief in round 12 and again here in round 14. The
+    column carries a P&L too, and that one is measured from the FILL — so a
+    bare percentage beside it has two plausible anchors."""
+    states = [{"status": "open", "r": None,
+               "card": _card(asset="BTC", entry=64010.0)},
+              {"status": "filled", "r": None, "card": _card(asset="ETH")}]
+    html = render_dashboard(states=states, spots={"BTC": 64000.0,
+                                                  "ETH": 64500.0},
+                            report="", now_ts=NOW)
+    body = re.sub(r"<[^>]+>", " ", html)
+    for pct in re.findall(r"[+-]\d+\.\d+%[^<]*", body):
+        assert "from spot" in pct, pct
+
+
 def test_the_report_is_reused_verbatim_not_recomputed():
     """A second implementation of those numbers is the twin-drift defect
     this project keeps paying for."""

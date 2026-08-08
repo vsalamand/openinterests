@@ -167,6 +167,15 @@ def _agent_lines(cards_path, shadow_path, book: "list | None" = None) -> list:
         line = f"{label}: {st['fills']}{target} filled"
         if tf in VERDICT_N:
             line += " toward verdict"
+        else:
+            # SAY WHY THERE IS NO DENOMINATOR. Day Trade shows `2/40`, swing
+            # showed a bare count, and both reviewers read the gap as a
+            # missing number rather than as the protocol it is: swing's
+            # VALIDATION is deferred until the end of calibration (~6
+            # months), so no N is registered to divide by. An absent target
+            # that explains itself is information; an absent one that does
+            # not is a hole.
+            line += " · no verdict N yet (swing protocol deferred)"
         done = st["wins"] + st["losses"]
         if done:
             line += f" · {done} resolved: {st['wins']}W/{st['losses']}L"
@@ -181,8 +190,17 @@ def _agent_lines(cards_path, shadow_path, book: "list | None" = None) -> list:
         journal_mod.load_events(shadow_path)).values()) if shadow_path else []
     if shadow:
         st = _cohort_stats(shadow)
+        # NO W/L, NO AVERAGE R — and the line says so rather than leaving a
+        # gap the reviewers fill with "instrumentation missing" every round.
+        # The shadow rules are pre-registered (docs/SHADOW-CARDS.md): the
+        # control cohort is read at ROUND BOUNDARIES, next to the product
+        # cohort's verdict. Printing its running score weekly is exactly
+        # the mid-round peek the pre-registration forbids — it is the
+        # comparison arm of H-C, and a number you watch is a number you
+        # start steering toward.
         out.append(f"Control (shadow): {len(shadow)} card(s) · "
-                   f"{st['fills']} filled · read at round boundary")
+                   f"{st['fills']} filled · score sealed until the round "
+                   f"verdict (pre-registered)")
     # WHAT IS CARRIED, rendered by the ONE book renderer the daily run
     # already owns and passed in here (Vincent, 2026-08-07: the state half
     # of the trading agent moved to the dashboard). A second implementation
@@ -238,5 +256,32 @@ def build_report(*, metrics_path, outcomes_path,
     lines.append((" · ".join(parts) + " · " if parts else "")
                  + f"total ${total:.2f}/sem (~${monthly:.0f}/mois, "
                  + ("sous le cap)" if monthly <= COST_CAP_USD else "AU-DESSUS du cap)")
-                 + " — hors panels (non instrumentés)")
+                 + " — génération seule, panels ci-dessous")
+    lines.append(_panel_line(rows))
     return "\n".join(lines)
+
+
+def _panel_line(rows: list) -> str:
+    """What the review panels consumed, in TOKENS.
+
+    The budget line said "hors panels (non instrumentés)" for a week and
+    every round filed it. It is measured now — but in tokens, not dollars:
+    `openinterests.cost` carries a rate card for the two Claude models the
+    pipeline generates with and for none of the review vendors (Fable,
+    Grok, Gemini). A made-up dollar figure on the one line whose job is to
+    say whether we are under the cap is worse than an honest volume.
+    """
+    prows = [m for m in rows if _product_of(m) == "panel"]
+    if not prows:
+        return "Panels : aucun run mesuré cette semaine"
+    tin = sum(m.get("tokens_in") or 0 for m in prows)
+    tout = sum(m.get("tokens_out") or 0 for m in prows)
+    calls = sum(m.get("calls") or 0 for m in prows)
+    # RUNS, not rounds. run-daily and run-intraday each panel their own
+    # product and each writes a row, so a normal week has fourteen runs
+    # over seven days — and a preview adds more. Calling them "rounds"
+    # would print a number the reader would compare with the review
+    # cadence and find wrong.
+    return (f"Panels : {len(prows)} run(s) · {calls} review(s) · "
+            f"{tin / 1000:.0f}k tokens in / {tout / 1000:.0f}k out "
+            f"— volume mesuré, tarifs vendeurs hors de nos métriques")

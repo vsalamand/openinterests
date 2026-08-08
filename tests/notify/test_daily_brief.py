@@ -223,8 +223,8 @@ def test_checkin_says_tonight_decides_when_a_trigger_is_within_a_day(tmp_path):
     txt = sends[0][2]
     assert txt.split("\n")[2] == (
         "<b>One thing today: tonight's 00:00 UTC close — "
-        "below 63,700 (0.7% below spot) the plan turns bearish. "
-        "Flat until then.</b>")
+        "below 63,700 (0.7% below spot) the plan turns bearish.</b> "
+        "Flat until then.")
     # The percentage names WHAT it is measured from. "0.7% below" alone
     # reads as 0.7% below 63,700 — the level, not the price (round 10,
     # both reviewers, both assets).
@@ -1417,8 +1417,8 @@ def test_the_checkin_is_an_alert_not_a_small_brief(tmp_path):
     body = [l for l in txt.split("\n") if l.strip()]
     assert body == [
         "<b>Swing Check · BTC · Jul 22 06:30 UTC</b>",
-        "<b>Flat between 63,700 and 65,450. Nearest 63,700 (1.2% below "
-        "spot) — tonight's 00:00 UTC close decides.</b>",
+        "<b>Flat between 63,700 and 65,450.</b> Nearest 63,700 (1.2% below "
+        "spot) — tonight's 00:00 UTC close decides.",
         "If it triggers, the plan is in the Jul 20 brief · "
         "Next full brief: Thursday Jul 23.",
     ], body
@@ -1471,6 +1471,39 @@ def test_every_checkin_branch_names_the_close_and_the_distance(tmp_path):
         assert _re.search(r"\d+\.\d+%", body), body
         assert _re.search(r"\b(above|below)\b", body), body
     assert len(set(seen)) == 3, seen     # three branches, three sentences
+
+
+def test_no_bold_span_carries_more_than_one_sentence(tmp_path):
+    """C-06, filed as a regression the morning the quiet branch gained a
+    second sentence. "Everything in one weight — nothing stands out" is
+    about SENTENCES: a <b> covering two of them dilutes exactly as much as
+    bolding the whole message, and the guard that counted bold SPANS could
+    not see it. Every branch, because this function has three."""
+    db = _load_daily_brief()
+    import re as _re
+    briefs = tmp_path / "briefs"
+    briefs.mkdir(parents=True)
+    (briefs / "2026-07-20-BTC.read.json").write_text(
+        json.dumps(_swing_read_dict()), encoding="utf-8")
+    base = json.loads(Path(STATE_PATH).read_text(encoding="utf-8"))
+    seen = []
+    for spot in (64500.0,    # quiet: nearest trigger out of a day's reach
+                 64150.0,    # near: inside half a daily range
+                 65830.0):   # breached
+        state = json.loads(json.dumps(base))
+        # a day that ranges 1,000 points, so half a day's move is 500
+        state["series"] = {"candles_4h": [
+            {"t": 1784592000 + i * 14400, "o": 64250, "c": 64250,
+             "h": 64750, "l": 63750, "v": 1.0} for i in range(6)]}
+        state["structure"]["spot_usd"] = spot
+        note = db._swing_checkin(briefs, "2026-07-22", state, 1784700000)
+        assert note, spot
+        seen.append(note)
+        for b in _re.findall(r"<b>(.*?)</b>", note):
+            # a sentence ends on a period followed by a space or the end;
+            # "0.7%" and "00:00" carry neither
+            assert len(_re.findall(r"\.(?:\s|$)", b)) <= 1, b
+    assert len(set(seen)) == 3, seen
 
 
 def test_every_waiting_row_carries_its_countdown_and_the_nearest_is_named(tmp_path):
