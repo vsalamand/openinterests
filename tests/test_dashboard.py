@@ -227,8 +227,15 @@ def test_the_page_draws_its_own_chart(tmp_path, monkeypatch):
                      "ts": "2026-08-06T08:00:00Z", "entry_ref": 64000.0}, jp)
     from openinterests.renderers import plan_chart as pc
     monkeypatch.setattr(pc, "plan_chart_html", lambda *a, **k: "<html></html>")
+    # ONE BROWSER for the page's charts since 2026-08-08: the book draws
+    # one picture per card, and a launch per call turned a daily page
+    # into a dozen Chromium starts.
     monkeypatch.setattr(pc, "screenshot_html",
                         lambda h, png, **k: (Path(png).write_bytes(b"x"), True)[1])
+    monkeypatch.setattr(pc, "screenshot_many",
+                        lambda pairs, **k: sum(
+                            (Path(png).write_bytes(b"x"), 1)[1]
+                            for _, png in pairs))
     pub = tmp_path / "public"
     out = db._write_dashboard(
         {"BTC": {"spot": 64500.0, "read": object(), "state": {},
@@ -236,8 +243,14 @@ def test_the_page_draws_its_own_chart(tmp_path, monkeypatch):
         jp, metrics_path=tmp_path / "m.jsonl",
         outcomes_path=tmp_path / "o.jsonl", shadow_path=tmp_path / "s.jsonl",
         now_ts=NOW, public_dir=pub)
-    assert (pub / "BTC.agent.png").exists()
-    assert 'src="BTC.agent.png"' in out.read_text(encoding="utf-8")
+    # ONE PICTURE PER CARD (2026-08-08): a page stacks them at full
+    # width, and packing several trades into one frame is what produced
+    # every collision finding the book charts ever collected.
+    assert (pub / "BTC.agent0.png").exists()
+    page = out.read_text(encoding="utf-8")
+    assert 'src="BTC.agent0.png"' in page
+    # …and it names WHICH card it draws, in the pill's own words
+    assert "IN 64,000" in page, page
 
 def test_a_run_that_priced_nothing_leaves_the_page_alone(tmp_path):
     """A run where every asset aborted on missing data has NOTHING to say

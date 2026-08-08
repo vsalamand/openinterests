@@ -428,8 +428,13 @@ D.offscale = D.lines.filter(l => !near.includes(l));
 // natively, so the clamp survives only where it belongs — in the scale,
 // and on the LABEL, which is named at the edge with an arrow.
 const clamp = (v) => Math.max(cLo - room, Math.min(cHi + room, v));
+// THE ENTRY IS NEVER CLAMPED. A target may sit off the frame — the
+// caption carries its number and the box wears a torn edge — but an
+// entry that does is a picture of nothing: no box, no line, no pill,
+// and on a one-card book chart that is the whole subject (found by
+// `/code-review`).
 const pxs = near.map(l => l.price).concat(
-  D.positions.flatMap(p => [clamp(p.entry), clamp(p.stop), clamp(p.target)]));
+  D.positions.flatMap(p => [p.entry, clamp(p.stop), clamp(p.target)]));
 const lo = Math.min(cLo, ...pxs);
 const hi = Math.max(cHi, ...pxs);
 const pad = (hi - lo) * 0.04;
@@ -581,6 +586,11 @@ function planLayout(w, h) {{
     // border on that side is dropped and the label carries an arrow.
     const clipped = yT < 0 || yT > h;
     const stopClipped = yS < 0 || yS > h;
+    // Where the cut is DRAWN — at the pane, not at the box's own edge,
+    // which is off-screen by definition when the leg is clipped. In the
+    // layout because it is a placement decision, and because a painting
+    // nothing measures is a painting nobody can hold in place.
+    const tearOf = (y) => (y < yE ? 3 : h - 3);
     // The box on the profit side is profit, whichever way the trade
     // points — the AREA is the semantics, which is why five rounds of
     // reviewers could not tell a short's target from its stop while
@@ -594,7 +604,7 @@ function planLayout(w, h) {{
     const alpha = (warm) => (p.pending ? .12 : .14) * (warm ? 1.25 : 1);
     boxes.push({{x, w: bw, y0: yE, y1: yT, rgb: '67,197,138', warm: false,
                  alpha: alpha(false), pending: !!p.pending, weak: !!p.weak,
-                 clipped, pos: i}});
+                 clipped, tearY: clipped ? tearOf(yT) : null, pos: i}});
     boxes.push({{x, w: bw, y0: yE, y1: yS, rgb: '224,122,119', warm: true,
                  // THE HUE, NOT THE ALPHA. "Le risque se lit moins vite
                  // que le gain" (round 16, on the book): at equal alpha a
@@ -605,7 +615,8 @@ function planLayout(w, h) {{
                  // colour the side is identified by.
                  fillRgb: '245,120,114',
                  alpha: alpha(true), pending: !!p.pending, weak: !!p.weak,
-                 clipped: stopClipped, pos: i}});
+                 clipped: stopClipped,
+                 tearY: stopClipped ? tearOf(yS) : null, pos: i}});
     // A WAITING ORDER HAS NO ENTRY LINE, and does not need one: its
     // entry is the edge the two boxes SHARE, drawn across the whole cell
     // by the boxes themselves and named by the pill sitting on it. The
@@ -639,7 +650,9 @@ function planLayout(w, h) {{
     // entirely. The arrow says which way it continues.
     let clampedEdge = false;
     const edge = (y) => {{
-      const v = Math.min(Math.max(y, 14), h - 14);
+      // 22, not 14: a clipped leg now draws a TORN EDGE at the pane
+      // boundary, and a label clamped to 14 printed straight over it.
+      const v = Math.min(Math.max(y, 22), h - 22);
       if (v !== y) clampedEdge = true;
       return v;
     }};
@@ -744,6 +757,7 @@ function planLayout(w, h) {{
 }}
 
 function paintPlan(ctx, L) {{
+  const paneH = L.h;
   ctx.save();
   ctx.textBaseline = 'middle';
   for (const b of L.boxes) {{
@@ -768,6 +782,29 @@ function paintPlan(ctx, L) {{
     if (!b.clipped) {{ ctx.moveTo(b.x, far); ctx.lineTo(b.x + b.w, far); }}
     ctx.stroke();
     ctx.setLineDash([]);
+    // A CUT EDGE, SAID EXPLICITLY. Dropping the border was the honest
+    // half — a closed edge would claim the target is there — but "no
+    // border" is a thing the reader has to NOTICE, and the round-16
+    // review asked for the cut to be drawn ("clamper la boîte avec un
+    // bord « coupé » explicite serait plus honnête"). A torn edge is the
+    // idiom every chart uses for a broken axis, and the arrow label
+    // already carries the number it continues to.
+    if (b.clipped) {{
+      // AT THE PANE, not at the box's own edge — which is off-screen by
+      // definition when the leg is clipped, so the tear was drawn where
+      // nobody could see it.
+      const cy = b.tearY;
+      ctx.strokeStyle = 'rgba(' + b.rgb + ',.95)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      const step = 7, dir = (b.y1 < b.y0) ? 1 : -1;
+      for (let px = b.x; px < b.x + b.w; px += step) {{
+        ctx.moveTo(px, cy);
+        ctx.lineTo(Math.min(px + step / 2, b.x + b.w), cy + dir * 4);
+        ctx.lineTo(Math.min(px + step, b.x + b.w), cy);
+      }}
+      ctx.stroke();
+    }}
   }}
   ctx.globalAlpha = 1;
   for (const ln of L.lines) {{
@@ -1086,6 +1123,49 @@ def _find_chromium(env: "dict | None" = None) -> "str | None":
         for hit in sorted(Path(root).expanduser().glob("chromium-*/chrome-linux/chrome")):
             return str(hit)
     return None
+
+
+def screenshot_many(pairs, *, env: "dict | None" = None) -> int:
+    """Render several (html, png_path) with ONE browser, and return how
+    many landed.
+
+    The book draws one picture per card since 2026-08-08, so a launch per
+    call turned a page written on every run into a dozen Chromium starts
+    (found by `/code-review`). One launch, N pages. Best-effort per item:
+    a chart that fails never takes the others with it, and the whole
+    thing never raises — the products ship without pictures if it comes
+    to that.
+    """
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        return 0
+    exe = _find_chromium(env)
+    done = 0
+    try:
+        with sync_playwright() as p:
+            kwargs = {"args": ["--no-sandbox", "--disable-gpu"]}
+            if exe:
+                kwargs["executable_path"] = exe
+            browser = p.chromium.launch(**kwargs)
+            for html, png_path in pairs:
+                try:
+                    png_path = Path(png_path)
+                    png_path.parent.mkdir(parents=True, exist_ok=True)
+                    page = browser.new_page(
+                        viewport={"width": WIDTH, "height": HEIGHT},
+                        device_scale_factor=2)
+                    page.set_content(html, wait_until="load")
+                    page.wait_for_timeout(400)  # let the chart paint
+                    page.screenshot(path=str(png_path))
+                    page.close()
+                    done += png_path.exists()
+                except Exception:  # noqa: BLE001 — one chart, not all
+                    continue
+            browser.close()
+    except Exception:  # noqa: BLE001 — never blocks a product
+        return done
+    return done
 
 
 def screenshot_html(html: str, png_path, *, env: "dict | None" = None) -> bool:

@@ -1224,8 +1224,25 @@ def test_a_clipped_box_does_not_pretend_its_edge_is_the_target(tmp_path):
     assert clipped, green            # the fixture must produce one
     # …and the label for that leg says so, at the frame edge, with the
     # arrow that names the direction it continues in.
-    assert any(l["text"].startswith(("\u2191", "\u2193")) for l in L["labels"]), \
-        [l["text"] for l in L["labels"]]
+    arrows = [l for l in L["labels"]
+              if l["text"].startswith(("\u2191", "\u2193"))]
+    assert arrows, [l["text"] for l in L["labels"]]
+    # THE CUT IS DRAWN, not merely implied by a missing border: "clamper
+    # la boîte avec un bord « coupé » explicite serait plus honnête"
+    # (round 16). A torn edge is the idiom for a broken axis. It is a
+    # LAYOUT fact — a painting nothing measures is a painting nobody can
+    # hold in place, and asserting the `edge()` constant back to itself
+    # left the whole tear deletable with a green suite.
+    for b in clipped:
+        assert b["tearY"] is not None, b
+        assert 0 < b["tearY"] < L["h"], (b["tearY"], L["h"])
+    # …and the label clears it instead of printing over it
+    for a in arrows:
+        for b in clipped:
+            assert abs(a["cy"] - b["tearY"]) >= 12, (a, b["tearY"])
+    # a box that is NOT clipped carries no tear
+    assert all(b["tearY"] is None
+               for b in L["boxes"] if not b["clipped"]), L["boxes"]
 
 
 def test_the_header_carries_the_timeframe_and_the_axis_precision():
