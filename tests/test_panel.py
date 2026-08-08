@@ -691,3 +691,56 @@ def test_a_preview_meters_under_its_own_round_id(tmp_path):
     row = panel.journal_usage(round_id="2026-08-08-preview-1423", path=mp)
     assert row["round"] == "2026-08-08-preview-1423"
     assert "round_id" in panel.main.__code__.co_varnames
+
+
+def test_the_tenx_pass_asks_one_idea_per_voice_per_product(tmp_path):
+    """The weekly 10x lens (Vincent, 2026-08-08). The defect lenses
+    converge on zero — this one asks the OTHER question, and its output is
+    an IDEAS file for the round-2 queue, never a registre block: ideas are
+    not defects, and folding them into the register would put them in
+    front of reviewers as things to re-file."""
+    briefs = tmp_path / "briefs"
+    briefs.mkdir()
+    (briefs / "2026-08-06-BTC.md").write_text("le brief", encoding="utf-8")
+    (briefs / "2026-08-08-BTC-checkin.md").write_text("le check",
+                                                      encoding="utf-8")
+    (briefs / "2026-08-07-dashboard.md").write_text("le dash",
+                                                    encoding="utf-8")
+    seen = []
+    voices = [("claude", lambda p, b: seen.append(("claude", p, b))
+               or "idée A"),
+              ("grok", lambda p, b: seen.append(("grok", p, b)) or "idée B")]
+    out = panel.run_tenx(briefs, {"ANTHROPIC_API_KEY": "x"},
+                         reviewers_fn=lambda env: voices,
+                         date="2026-08-08")
+    assert out == briefs / "2026-08-08-tenx.md"
+    text = out.read_text(encoding="utf-8")
+    # every voice asked on every product, latest artefact of each
+    assert len(seen) == 6
+    assert {v for v, _, _ in seen} == {"claude", "grok"}
+    assert {b for _, _, b in seen} == {"le brief", "le check", "le dash"}
+    # the question is the 10x one, role-cast per product, and it forbids
+    # the defect list the other lenses already produce
+    for _, prompt, _ in seen:
+        assert "10x PLUS PRÉCIEUX" in prompt
+        assert "NE LISTE AUCUN défaut" in prompt
+        assert "round 2" in prompt
+    # no registre machinery: the file is a queue, not a register feed
+    assert "REGISTRE" not in text
+    assert "idée A" in text and "idée B" in text
+
+
+def test_the_tenx_pass_survives_a_missing_artefact_and_a_dead_voice(tmp_path):
+    briefs = tmp_path / "briefs"
+    briefs.mkdir()
+    (briefs / "2026-08-06-BTC.md").write_text("le brief", encoding="utf-8")
+
+    def boom(p, b):
+        raise RuntimeError("quota")
+    out = panel.run_tenx(briefs, {}, reviewers_fn=lambda env: [
+        ("gemini", boom), ("claude", lambda p, b: "idée")],
+        date="2026-08-08")
+    text = out.read_text(encoding="utf-8")
+    assert "(failed: RuntimeError" in text     # one voice, not the pass
+    assert "idée" in text                      # the other still answered
+    assert "(no artefact)" in text             # checkin/dashboard absent

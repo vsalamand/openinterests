@@ -269,6 +269,19 @@ runs unattended on an EU VPS; this repo is the whole system.
   first CDO decision). Prompt-side only, non-contaminating. LEXICON-term
   revision deferred to the round boundary: a lexicon bump reopens the
   cohort and would restart the intraday count a third time.
+- **Weekly 10x pass** (2026-08-08, Vincent: "go pour la proposition
+  weekly 10x… cela va alimenter le backlog d'idées pour le round 2"):
+  Fridays after the dashboard, `panel.py --tenx` asks every voice ONE
+  question per product — "qu'est-ce qui rendrait ceci 10x plus précieux
+  pour un swing trader" — no defect lists, no REGISTRE, output in
+  `briefs/{date}-tenx.md`. Ideas feed the ROUND-2 queue in the backlog,
+  never a mid-round change (the defect lenses converge on zero; this is
+  the lens that asks the other question). Manual fire: write "tenx" into
+  deploy/.panel. Wiring asserted by health_check.
+- **Chart vision runs Sonnet first** (2026-08-08, Vincent, cost
+  arbitration): judging pixels against a written standard does not need
+  the deep model and four voices cross-check each other — Fable stays the
+  fallback and keeps the TEXT products. `CHART_VISION_MODELS`.
 - **Panel vendors** (2026-08-02; Gemini LIVE 2026-08-03; ChatGPT and
   Gemini FUNDED and probed live 2026-08-08 — envsync now flips
   OI_PANEL_CHATGPT=1 whenever it syncs the OpenAI key, so funding the
