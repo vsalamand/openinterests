@@ -132,8 +132,78 @@ def test_the_run_writes_the_page_and_reads_nothing_into_the_journal(tmp_path):
 
 
 def test_a_broken_dashboard_never_blocks_a_product(tmp_path):
+    """`is None or True` is a constant — the first version of this test
+    asserted nothing at all. What has to hold is that a failure RETURNS
+    rather than raises, and says so."""
     db = _load_daily_brief()
-    assert db._write_dashboard({"BTC": {"spot": 1.0}}, tmp_path / "nope.jsonl",
-                               metrics_path=None, outcomes_path=None,
-                               shadow_path=None, now_ts=NOW,
-                               public_dir=tmp_path / "p") is None or True
+    out = db._write_dashboard(
+        {"BTC": {"spot": 1.0}}, tmp_path / "nope.jsonl",
+        metrics_path=tmp_path / "m.jsonl", outcomes_path=tmp_path / "o.jsonl",
+        shadow_path=tmp_path / "s.jsonl", now_ts=NOW,
+        public_dir=tmp_path / "p")
+    assert out is not None and out.exists()      # an empty journal is not an error
+
+    class _Boom:
+        def __truediv__(self, other):
+            raise RuntimeError("disk gone")
+    assert db._write_dashboard(
+        {}, tmp_path / "nope.jsonl", metrics_path=tmp_path / "m.jsonl",
+        outcomes_path=tmp_path / "o.jsonl", shadow_path=tmp_path / "s.jsonl",
+        now_ts=NOW, public_dir=_Boom()) is None
+
+
+def test_a_card_the_run_could_not_price_is_not_shown(tmp_path):
+    """The 13:00 pass prices BTC alone. A page showing ETH rows with no
+    live price is the book the panel scored 2/5 — same invariant, same
+    facts, and it did not hold here until it was asserted."""
+    html = render_dashboard(states=_states(), spots={"BTC": 64500.0},
+                            report="", now_ts=NOW)
+    assert "ETH" not in html, html
+    assert "BTC" in html
+
+
+def test_the_unrealised_r_is_measured_from_where_the_card_filled():
+    """A gap fill would otherwise show one R on the page and a different
+    one in the Telegram book."""
+    states = [{"status": "filled", "r": None, "entry_ref": 63800.0,
+               "card": _card()}]
+    html = render_dashboard(states=states, spots={"BTC": 64400.0},
+                            report="", now_ts=NOW)
+    # (64,400 − 63,800) / |63,800 − 63,400| = +1.5R, not the +0.7R the
+    # planned entry of 64,000 would have given
+    assert "+1.5R" in html, html
+
+
+def test_the_page_draws_its_own_chart(tmp_path, monkeypatch):
+    """Copying `{date}-{ASSET}.agent.png` could never work: that file is
+    written inside the Friday-only weekly send, which runs AFTER the page —
+    so the chart list was empty every day of the week, silently."""
+    db = _load_daily_brief()
+    from openinterests.cards import journal as _j
+    from openinterests.cards.schema import (
+        SetupCard, CardSource, EntryZone, new_card_id)
+    jp = tmp_path / "cards.jsonl"
+    card = SetupCard(
+        card_id=new_card_id(), created_at="2026-08-06T06:30:00Z",
+        source=CardSource(brief_id="b", brief_hash="x" * 64,
+                          lexicon_version="0.6", model_id="m"),
+        asset="BTC", timeframe="swing", direction="long",
+        entry_zone=EntryZone(min=64000.0, max=64000.0), invalidation=63400.0,
+        targets=[65900.0], horizon_expiry="2026-08-11T06:30:00Z",
+        confidence="mod")
+    _j.emit_event(card, "2026-08-06T06:30Z", jp)
+    _j.append_event({"event": "filled", "card_id": card.card_id,
+                     "ts": "2026-08-06T08:00:00Z", "entry_ref": 64000.0}, jp)
+    from openinterests.renderers import plan_chart as pc
+    monkeypatch.setattr(pc, "plan_chart_html", lambda *a, **k: "<html></html>")
+    monkeypatch.setattr(pc, "screenshot_html",
+                        lambda h, png, **k: (Path(png).write_bytes(b"x"), True)[1])
+    pub = tmp_path / "public"
+    out = db._write_dashboard(
+        {"BTC": {"spot": 64500.0, "read": object(), "state": {},
+                 "out": tmp_path / "2026-08-08-BTC.md", "tf": "swing"}},
+        jp, metrics_path=tmp_path / "m.jsonl",
+        outcomes_path=tmp_path / "o.jsonl", shadow_path=tmp_path / "s.jsonl",
+        now_ts=NOW, public_dir=pub)
+    assert (pub / "BTC.agent.png").exists()
+    assert 'src="BTC.agent.png"' in out.read_text(encoding="utf-8")

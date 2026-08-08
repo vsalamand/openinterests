@@ -62,15 +62,11 @@ def _esc(v) -> str:
 
 
 def _rr(card: dict):
-    """A card's geometric ratio — the gain it is going for per unit of the
-    risk its stop defines. Same definition as every other surface."""
-    entry = (card.get("entry_zone") or {}).get("min")
-    target = (card.get("targets") or [None])[0]
-    inv = card.get("invalidation")
-    if entry is None or target is None or inv is None:
-        return None
-    risk = abs(entry - inv)
-    return abs(target - entry) / risk if risk else None
+    """A card's geometric ratio, from the ONE implementation. Writing a
+    second one here is the twin-drift defect the registry exists to catch,
+    and I had written it before catching it."""
+    from openinterests.cards.ratio import card_rr
+    return card_rr(card)
 
 
 def _px(v, scale) -> str:
@@ -80,7 +76,12 @@ def _px(v, scale) -> str:
 def _rows(states: list, spots: dict) -> list:
     """One row per live card: what it is, where it sits, what it risks."""
     out = []
-    live = [s for s in states if s.get("status") in ("open", "filled")]
+    # ONLY WHAT THIS RUN PRICED. The 13:00 pass prices BTC alone, and a page
+    # showing ETH rows with no live price is the book the panel scored 2/5 —
+    # the same invariant `_agent_book` holds, on the same facts.
+    live = [s for s in states
+            if s.get("status") in ("open", "filled")
+            and ((s.get("card") or {}).get("asset") in (spots or {}))]
     for s in sorted(live, key=lambda s: s["status"] != "filled"):
         c = s.get("card") or {}
         entry = (c.get("entry_zone") or {}).get("min")
@@ -92,8 +93,12 @@ def _rows(states: list, spots: dict) -> list:
         long_ = c.get("direction") == "long"
         sp = (spots or {}).get(asset)
         pnl = ""
-        if s["status"] == "filled" and sp and abs(entry - inv):
-            v = (sp - entry) / abs(entry - inv) * (1 if long_ else -1)
+        # From `entry_ref` — where the card actually filled — not from the
+        # planned entry: a gap fill would otherwise show one R here and a
+        # different one in the Telegram book.
+        ref = s.get("entry_ref") or entry
+        if s["status"] == "filled" and sp and abs(ref - inv):
+            v = (sp - ref) / abs(ref - inv) * (1 if long_ else -1)
             pnl = "0.0R" if abs(v) < 0.05 else f"{v:+.1f}R"
         dist = ""
         if s["status"] != "filled" and sp:

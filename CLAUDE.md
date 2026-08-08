@@ -62,6 +62,26 @@ runs unattended on an EU VPS; this repo is the whole system.
   13:00 UTC → SSH → deploy/run-intraday.sh; marker deploy/.intraday for
   manual runs). Tactical exemplar = the auction gold for v1; the intraday
   cohort answers the selection-layer question in weeks, not months.
+- **THE DASHBOARD IS A PAGE, not a message** (2026-08-08, Vincent:
+  *"je préfère un Dashboard html pour le suivi des états… je veux y accéder
+  par une url"*, reversing the previous day's destination while KEEPING the
+  events/state split): served from the same VPS that runs the bots, over
+  HTTPS, behind basic auth. Caddy (one binary, automatic Let's Encrypt,
+  ~30 MB on a 961 MB box); hostname `<ip-dashes>.sslip.io` — a wildcard DNS
+  needing NO account anywhere, swapped for a real domain in one line when
+  there is one. The password is generated on the box, kept in the VPS .env,
+  delivered once on the private Telegram chat, and never touches git or a
+  job log (asserted by health_check). `no-store` + `noindex`: the journal is
+  private during calibration. Written by EVERY run (`_write_dashboard`), not
+  only Friday — a page has no cadence, which is the whole reason it beats a
+  message, and it removes the accepted cost of the previous arbitration (no
+  view of open cards between Fridays). **It READS and never writes**: that
+  clause is what keeps it non-contaminating for the round-1 verdict, which
+  depends on emission, the resolver and the journal. `deploy/setup-web.sh`
+  via the `deploy/.web` marker (a PRODUCTION action, so its own runner, not
+  the read-only probe). Its effect check WAITS for the certificate — the
+  first install went green on a `000` fired four seconds after the restart,
+  before Let's Encrypt could have issued anything.
 - **EVENTS vs STATE — the trading agent split** (2026-08-07, Vincent:
   *"s'il y a un use case notification et un use case tableau de bord,
   alors il faut 2 features différentes"*): the agent bot fires when

@@ -29,8 +29,10 @@ if [ "$(id -u)" -ne 0 ]; then
   fi
 fi
 
-PUBLIC="$HOME/openinterests/public"
-mkdir -p "$PUBLIC"
+# OUTSIDE $HOME. Serving from ~/openinterests/public meant chmod 755 on the
+# home directory, which opens traversal to every local account and exposes
+# the 644 data/*.jsonl journals the password exists to protect.
+PUBLIC="/var/www/openinterests"
 
 IP="$(curl -fsS --max-time 10 https://api.ipify.org)"
 [ -n "$IP" ] || { echo "FATAL: could not determine the public IP"; exit 1; }
@@ -116,10 +118,12 @@ echo "auth directive: $AUTH"
 $SUDO install -m 644 "$TMP" /etc/caddy/Caddyfile
 rm -f "$TMP"
 
+$SUDO mkdir -p "$PUBLIC" /var/log/caddy
+$SUDO chown -R "$(id -un)":"$(id -gn)" "$PUBLIC"
+$SUDO chmod 755 /var/www "$PUBLIC"
 $SUDO mkdir -p /var/log/caddy
 $SUDO chown -R caddy:caddy /var/log/caddy 2>/dev/null || true
-# Caddy runs as its own user and must be able to read what the pipeline writes.
-chmod 755 "$HOME" "$HOME/openinterests" "$PUBLIC"
+
 
 if [ ! -f "$PUBLIC/index.html" ]; then
   cat > "$PUBLIC/index.html" <<'HTML'
@@ -143,8 +147,17 @@ echo "=== effect check ==="
 # check that fires before the effect can exist is worse than none: it says
 # "broken" about something that is merely not ready. ACME normally settles
 # in 10–30s; ninety is the honest ceiling.
-probe_code() {  # $1 = curl auth args (may be empty)
-  curl -s -o /dev/null -w '%{http_code}' --max-time 15 $1 "https://${HOSTNAME_WEB}/" 2>/dev/null || echo 000
+probe_code() {  # $1 = a curl config on stdin (keeps credentials off argv)
+  local c=""
+  c="$(printf '%s\n' "$1" | curl -s -o /dev/null -w '%{http_code}' \
+        --max-time 15 -K - "https://${HOSTNAME_WEB}/" 2>/dev/null)" || true
+  # curl PRINTS `000` on a connection failure and exits non-zero. Appending
+  # another `000` through `|| echo` made the value "000000", which is not
+  # equal to "000" — so the retry loop broke on its first attempt and the
+  # whole wait was dead code. It never fired because the certificate was
+  # already issued by then; a fresh install would have failed.
+  [ -n "$c" ] || c=000
+  printf '%s' "$c"
 }
 CODE=000
 for _ in 1 2 3 4 5 6 7 8 9; do
@@ -153,7 +166,7 @@ for _ in 1 2 3 4 5 6 7 8 9; do
   sleep 10
 done
 echo "unauthenticated GET -> HTTP ${CODE} (401 expected: the page is behind a password)"
-OK="$(probe_code "-u vincent:${PW}")"
+OK="$(probe_code "user = \"vincent:${PW}\"")"
 echo "authenticated GET   -> HTTP ${OK} (200 expected)"
 if [ "$CODE" != "401" ] || [ "$OK" != "200" ]; then
   echo "EFFECT CHECK FAILED — the URL does not serve what it should."

@@ -106,9 +106,20 @@ def static_checks() -> None:
           "the web setup asserts its EFFECT: a 401 unauthenticated and a "
           "200 authenticated, from outside")
     import re as _re
+    # Not only `echo`: the first version of this guard scanned echoes and
+    # gave false assurance while the password sat in a `curl -u` argv, where
+    # any local `ps` reads it.
+    # Writing it INTO A FILE is the point (the VPS .env); writing it to
+    # stdout is the leak. The distinction is the redirect.
     leaks = [l for l in web.splitlines()
-             if _re.search(r"echo[^#]*\$\{?PW\b", l)]
-    check(not leaks, "the web password is never echoed into a job log")
+             if (_re.search(r"(echo|printf)[^#|>]*\$\{?PW\b", l)
+                 and ">" not in l)
+             or _re.search(r"-u\s+\S*\$\{?PW\b", l)]
+    check(not leaks, "the web password never reaches a job log or an argv")
+    check("/var/www" in web and 'chmod 755 "$HOME"' not in web,
+          "the served directory is OUTSIDE $HOME — serving from inside it "
+          "meant opening traversal to every local account, past the 644 "
+          "journals the password exists to protect")
     daily = (REPO / "deploy" / "run-daily.sh").read_text(encoding="utf-8")
     intra = (REPO / "deploy" / "run-intraday.sh").read_text(encoding="utf-8")
     for product in ("swing", "agent", "checkin"):
