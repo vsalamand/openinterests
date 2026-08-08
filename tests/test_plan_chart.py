@@ -944,7 +944,11 @@ def test_the_ratio_is_not_the_smallest_text_on_the_chart(tmp_path):
     for r in ratios:
         assert r["size"] >= 13, r
         assert r["weight"] >= 700, r
-        assert r["size"] >= min(p["size"] for p in prices) - 2, (r, prices)
+        # THE SAME BODY AS THE PRICES, not one step under: round 18 came
+        # back five times with the hierarchy argument — a price says
+        # where, the ratio says whether it is worth taking, and nothing
+        # on this picture outranks it.
+        assert r["size"] >= min(p["size"] for p in prices), (r, prices)
 
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")

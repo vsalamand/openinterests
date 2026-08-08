@@ -674,7 +674,14 @@ function planLayout(w, h) {{
       // prices the trade. One step down from the price it qualifies, not
       // three, and at the same weight — the hierarchy survives a single
       // step.
-      const rsize = Math.max(13, fs - 2);
+      // THE SAME BODY AS THE PRICES. Round 16 raised it one step and
+      // round 17 confirmed V-86 closed — then round 18 came back five
+      // times with a DIFFERENT argument, and a better one: "le ratio est
+      // en corps plus petit que les prix d'arête alors que c'est l'info
+      // décisionnelle", "le payoff mérite le même corps de texte". A
+      // price says where; the ratio says whether it is worth taking.
+      // Nothing on this picture outranks it, so nothing above it in size.
+      const rsize = fs;
       const rh = Math.round(rsize * 1.35), th = Math.round(fs * 1.35);
       // INSIDE THE PROFIT BOX when the box has room, which is where the
       // standard puts it and where it stays ATTACHED to what it prices.

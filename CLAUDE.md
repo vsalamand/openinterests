@@ -565,8 +565,18 @@ fakes, zero network.
   today's artefacts from HEAD into `briefs/.preview/` and panels THOSE:
   no Telegram, no cards, no delta chain, findings journalled under a
   `{date}-preview` round so a preview never consumes the real one. The
-  standing loop: ship → preview → read the findings → iterate → report
-  only once the scores moved.
+  standing loop: ship → preview → **wait** → read the findings → iterate →
+  report only once the scores moved. **Nothing ships while a round is in
+  flight** (2026-08-08, Vincent: *"pourquoi les rounds démarrent avant les
+  dernières versions shippées ? Ce n'est pas normal"*): the preview resets
+  to origin/main when it STARTS, so a merge landed during the ~11 minutes
+  it runs is absent from the artefacts it built, and its findings come
+  back against a version that no longer exists — the very failure the
+  preview was created to end, one level up. Two guards, because the rule
+  alone is what I broke: the round id carries the SHA it judged
+  (`{date}-preview-{HHMM}-{sha}`), so every journalled finding is anchored
+  to a version and a stale one is visible rather than confusing; and a
+  batch waits for the round that measures it.
 - **Guardrails (post-audit 2026-08-03, standing rules)**: (1) NEVER edit a
   production workflow for a probe — write the command into deploy/.probe
   and push (probe.yml runs it on the VPS, logs in the job; CTO review

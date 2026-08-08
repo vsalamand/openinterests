@@ -33,6 +33,20 @@ BRIEFS = REPO / "briefs"
 SCRATCH = BRIEFS / ".preview"
 
 
+def _git_sha() -> str:
+    """The commit the artefacts were rebuilt from — short, or "" if git is
+    unavailable. A round that cannot say which version it judged cannot be
+    told apart from one whose findings are already fixed."""
+    try:
+        import subprocess
+        out = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--short",
+                              "HEAD"], capture_output=True, text=True,
+                             timeout=10)
+        return (out.stdout or "").strip()
+    except Exception:  # noqa: BLE001 — never blocks a preview
+        return ""
+
+
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     mod = importlib.util.module_from_spec(spec)
@@ -200,8 +214,21 @@ def main(argv=None) -> int:
     # the register exists to prevent, and it was sitting in the register's
     # own feed. The stamp is the wall clock of THIS run (the artefacts are
     # stamped 06:30 on purpose; the round is not an artefact).
+    # …AND THE COMMIT IT JUDGED. Vincent, 2026-08-08: *"pourquoi les rounds
+    # démarrent avant les dernières versions shippées ?"* — the preview
+    # resets to `origin/main` when it STARTS, so anything merged while it
+    # runs is not in the artefacts it built, and its findings can come
+    # back already fixed. That is the exact failure the preview was built
+    # to end, one level up. Nothing recorded WHICH version a round judged,
+    # so nobody could tell. The sha is in the round id now: every finding
+    # in the journal, and every row the register folds in, is anchored to
+    # a version that can be diffed against what shipped since.
+    head = _git_sha()
     round_id = (f"{date}-preview-"
-                + datetime.now(timezone.utc).strftime("%H%M"))
+                + datetime.now(timezone.utc).strftime("%H%M")
+                + (f"-{head}" if head else ""))
+    print(f"preview: judging {head or 'unknown'} "
+          f"({len(written)} artefact(s) rebuilt)")
     panel = _load("panel", REPO / "analysis" / "panel.py")
     # THE SPEND IS REAL and belongs on the budget line — a preview calls
     # the same vendors as the scheduled round. It carries the preview's own
