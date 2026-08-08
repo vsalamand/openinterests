@@ -73,7 +73,7 @@ def test_the_panels_are_measured_and_never_priced(tmp_path):
          "tokens_in": 9_000_000, "tokens_out": 9_000_000},  # out of window
     ]
     text = build_report(now_ts=NOW, **_paths(tmp_path, metrics))
-    assert "Panels : 2 round(s) · 15 review(s) · 400k tokens in / 30k out" in text
+    assert "Panels : 2 run(s) · 15 review(s) · 400k tokens in / 30k out" in text
     # never a dollar figure we cannot source, and never counted as spend
     assert "total $0.00/sem" in text
     panel_line = [l for l in text.splitlines() if l.startswith("Panels")][0]
@@ -86,7 +86,7 @@ def test_a_week_without_a_panel_says_so(tmp_path):
     """Silence on that line used to mean "not instrumented"; it now means
     "no round ran", and the two must not look the same."""
     text = build_report(now_ts=NOW, **_paths(tmp_path))
-    assert "Panels : aucun round mesuré cette semaine" in text
+    assert "Panels : aucun run mesuré cette semaine" in text
 
 
 def test_dashboard_handles_empty_files(tmp_path):

@@ -273,10 +273,15 @@ def _panel_line(rows: list) -> str:
     """
     prows = [m for m in rows if _product_of(m) == "panel"]
     if not prows:
-        return "Panels : aucun round mesuré cette semaine"
+        return "Panels : aucun run mesuré cette semaine"
     tin = sum(m.get("tokens_in") or 0 for m in prows)
     tout = sum(m.get("tokens_out") or 0 for m in prows)
     calls = sum(m.get("calls") or 0 for m in prows)
-    return (f"Panels : {len(prows)} round(s) · {calls} review(s) · "
+    # RUNS, not rounds. run-daily and run-intraday each panel their own
+    # product and each writes a row, so a normal week has fourteen runs
+    # over seven days — and a preview adds more. Calling them "rounds"
+    # would print a number the reader would compare with the review
+    # cadence and find wrong.
+    return (f"Panels : {len(prows)} run(s) · {calls} review(s) · "
             f"{tin / 1000:.0f}k tokens in / {tout / 1000:.0f}k out "
             f"— volume mesuré, tarifs vendeurs hors de nos métriques")

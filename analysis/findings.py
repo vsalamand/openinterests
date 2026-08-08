@@ -148,12 +148,38 @@ def _dedupe(entries: list) -> list:
         twin = next((o for o in out if o["id"] == "NEW"
                      and o["product"] == e["product"]
                      and o.get("round") == e.get("round")
-                     and k and _key(o["text"])
-                     and len(k & _key(o["text"])) / len(k | _key(o["text"])) >= 0.4),
+                     and _overlap(o["text"], e["text"]) >= 0.4),
                     None)
         if twin is None:
             out.append(e)
     return out
+
+
+def _overlap(a: str, b: str) -> float:
+    ka, kb = _key(a), _key(b)
+    return len(ka & kb) / len(ka | kb) if ka and kb else 0.0
+
+
+def _open_twin(lines: list, head: str, text: str) -> "tuple | None":
+    """An OPEN row of this product describing the same defect, if any.
+
+    Only the product's own Open section: matching against Fixed rows on
+    word overlap would file regressions on a coincidence, and a regression
+    has its own evidence — the reviewer citing the ID.
+    """
+    if head not in lines:
+        return None
+    at = lines.index(head)
+    end = next((i for i in range(at + 1, len(lines))
+                if lines[i].startswith("## ")), len(lines))
+    for i in range(at, end):
+        if not lines[i].startswith("| "):
+            continue
+        cells = [c.strip() for c in lines[i].strip("|").split("|")]
+        if (len(cells) >= 3 and re.fullmatch(r"[A-Z]-\d{2}", cells[0])
+                and _overlap(cells[1], text) >= 0.4):
+            return i, cells
+    return None
 
 
 def _section_of(lines: list, i: int) -> str:
@@ -221,6 +247,23 @@ def merge(register: str, entries: list, today: str) -> str:
         if e["id"] != "NEW":
             continue                      # unknown ID: never invent a row
         head, prefix = SECTIONS.get(e["product"], SECTIONS["brief"])
+        # A DEFECT ALREADY OPEN IS NOT A NEW ONE, even when it arrives in a
+        # different round. `_dedupe` merges the three vendors of ONE round;
+        # since previews became one round per run, the same defect filed at
+        # 10:00 and again at 14:00 landed as two rows with two IDs, each
+        # demanding its own test citation — the register inflating its own
+        # backlog. A reviewer citing an ID still goes through the branch
+        # above; this only catches the ones filed as NEW.
+        twin = _open_twin(lines, head, e["text"])
+        if twin is not None:
+            i, cells = twin
+            seen = cells[2]
+            first = seen.split("→")[0].strip().split(" ")[0] or today
+            n = int((re.search(r"\((\d+)×\)", seen) or ["", "1"])[1]) + 1
+            cells[2] = (f"{first} → {today} ({n}×)" if first != today
+                        else f"{today} ({n}×)")
+            lines[i] = "| " + " | ".join(cells) + " |"
+            continue
         text = "\n".join(lines)
         if head not in text:              # create the section before Fixed
             anchor = next((i for i, l in enumerate(lines)

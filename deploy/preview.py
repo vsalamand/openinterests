@@ -177,13 +177,6 @@ def main(argv=None) -> int:
     if not written or args.build_only:
         return 0
 
-    panel = _load("panel", REPO / "analysis" / "panel.py")
-    rc = panel.main(["--products", args.products, "--assets", ",".join(assets),
-                     "--date", date], briefs_dir=SCRATCH)
-    # Journal the findings under a PREVIEW round: a preview must never
-    # inflate a real round's seen-count, and the register's exactly-once
-    # rule keys on the round id.
-    findings = _load("findings", REPO / "analysis" / "findings.py")
     # ONE ROUND ID PER RUN, not per day. The register folds a round in
     # exactly once, keyed on this id — so a second preview on the same day
     # shared `{date}-preview` with the first and its findings were silently
@@ -193,6 +186,16 @@ def main(argv=None) -> int:
     # stamped 06:30 on purpose; the round is not an artefact).
     round_id = (f"{date}-preview-"
                 + datetime.now(timezone.utc).strftime("%H%M"))
+    panel = _load("panel", REPO / "analysis" / "panel.py")
+    # THE SPEND IS REAL and belongs on the budget line — a preview calls
+    # the same vendors as the scheduled round. It carries the preview's own
+    # round id so the two are distinguishable in the journal.
+    rc = panel.main(["--products", args.products, "--assets", ",".join(assets),
+                     "--date", date], briefs_dir=SCRATCH, round_id=round_id)
+    # Journal the findings under a PREVIEW round: a preview must never
+    # inflate a real round's seen-count, and the register's exactly-once
+    # rule keys on the round id.
+    findings = _load("findings", REPO / "analysis" / "findings.py")
     rows = findings.ingest(sorted(SCRATCH.glob(f"{date}-panel-*.md")),
                            today=round_id)
     print(f"preview: {len(rows)} finding(s) journalled for {round_id}")

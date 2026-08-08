@@ -4,12 +4,26 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
+import pytest
+
 #: legacy fixtures are dated; state their day instead of the wall clock
 FIXTURE_DAY = "2026-08-01"
 REPO = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("panel", REPO / "analysis" / "panel.py")
 panel = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(panel)
+
+
+@pytest.fixture(autouse=True)
+def _a_clean_meter(tmp_path, monkeypatch):
+    """`USAGE` is a module global: a fake poster in one test metered, and
+    the next `panel.main()` journalled those tokens as its own. The journal
+    PATH is redirected suite-wide in `conftest.py` — through the
+    environment, because two modules import this file by two routes and
+    hold two module objects."""
+    panel.USAGE.clear()
+    yield
+    panel.USAGE.clear()
 
 
 def test_single_vendor_runs_three_personas():
@@ -651,3 +665,29 @@ def test_a_round_that_called_nobody_journals_nothing(tmp_path):
     mp = tmp_path / "metrics.jsonl"
     assert panel.journal_usage(round_id="2026-08-08", path=mp) is None
     assert not mp.exists()
+
+
+def test_the_meter_is_drained_per_round(tmp_path):
+    """The tokens belong to the round that spent them. Left in place they
+    would ride the next round too — and a process running two rounds would
+    count the first one's twice."""
+    panel._meter("text", "grok-4", 100, 10)
+    first = panel.journal_usage(round_id="r1", path=tmp_path / "m.jsonl")
+    assert first["tokens_in"] == 100
+    assert panel.journal_usage(round_id="r2", path=tmp_path / "m.jsonl") is None
+    panel._meter("text", "grok-4", 5, 1)
+    second = panel.journal_usage(round_id="r3", path=tmp_path / "m.jsonl")
+    assert second["tokens_in"] == 5      # not 105
+
+
+def test_a_preview_meters_under_its_own_round_id(tmp_path):
+    """A preview spends real tokens against the same cap, so it counts —
+    and it carries its own round id, so its spend stays distinguishable
+    from the scheduled round of the same day."""
+    src = (REPO / "deploy" / "preview.py").read_text(encoding="utf-8")
+    assert "round_id=round_id" in src
+    panel._meter("text", "grok-4", 7, 2)
+    mp = tmp_path / "m.jsonl"
+    row = panel.journal_usage(round_id="2026-08-08-preview-1423", path=mp)
+    assert row["round"] == "2026-08-08-preview-1423"
+    assert "round_id" in panel.main.__code__.co_varnames

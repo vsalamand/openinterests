@@ -683,7 +683,7 @@ def run_panel(brief_md: str, env: dict, *, reviewers_fn=reviewers,
     return "\n".join(out)
 
 
-def journal_usage(*, round_id: str, path=METRICS, now_ts=None) -> "dict | None":
+def journal_usage(*, round_id: str, path=None, now_ts=None) -> "dict | None":
     """One metrics row per panel round: what the review cost in TOKENS.
 
     Rides the SAME journal as the products (`product: "panel"`), because
@@ -694,9 +694,23 @@ def journal_usage(*, round_id: str, path=METRICS, now_ts=None) -> "dict | None":
     rates for the two Claude models the pipeline generates with and for
     nothing else, and a made-up dollar figure on the cap line is worse than
     an honest volume. Never raises — accounting must not break a review.
+
+    IT DRAINS THE METER. The tokens belong to the round that spent them;
+    left in place they would ride the next round too, and a process running
+    two rounds would count the first one's twice. `path=None` resolves the
+    journal at CALL time — a default argument is bound at import and cannot
+    be redirected, which is how a test run wrote five kilobytes of
+    fabricated panel rows into the real journal.
     """
     if not USAGE:
         return None
+    # `OI_METRICS_PATH` before the constant: the panel is a standalone
+    # process, and this is the seam a caller (or a test) redirects it with.
+    # Nothing else would have caught the pollution — two tests import this
+    # module by two different routes, so they hold two module objects and
+    # patching one leaves the other writing the real journal.
+    path = Path(os.environ.get("OI_METRICS_PATH") or METRICS) \
+        if path is None else path
     stamp = datetime.fromtimestamp(now_ts, timezone.utc) if now_ts else \
         datetime.now(timezone.utc)
     row = {"ts": stamp.strftime("%Y-%m-%dT%H:%MZ"), "product": "panel",
@@ -712,12 +726,13 @@ def journal_usage(*, round_id: str, path=METRICS, now_ts=None) -> "dict | None":
             fh.write(json.dumps(row, sort_keys=True) + "\n")
     except OSError:
         pass
+    USAGE.clear()
     return row
 
 
 def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers,
          chart_review_fn=chart_review, today: "str | None" = None,
-         metrics_path=METRICS) -> int:
+         metrics_path=None, round_id: "str | None" = None) -> int:
     """`today` overrides the UTC date the run reviews — a seam, so tests
     state their own day instead of depending on the wall clock (the class
     of flake found this morning: an assertion that only held on the day it
@@ -841,7 +856,12 @@ def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers,
                 pass
     # WHAT THE ROUND COST, in the journal the budget line reads. A
     # diagnostic run meters too: it spends real tokens.
-    journal_usage(round_id=date, path=metrics_path)
+    # WHAT THE ROUND COST, in the journal the budget line reads. A
+    # diagnostic run meters too, and so does a preview: they spend real
+    # tokens against the same cap. `round_id` is what tells them apart — a
+    # preview passes its own, so its spend is counted and still
+    # distinguishable from the scheduled round of the same day.
+    journal_usage(round_id=round_id or date, path=metrics_path)
     return 0
 
 

@@ -312,3 +312,37 @@ def test_a_dashboard_panel_file_is_filed_under_the_dashboard(tmp_path):
     import json
     row = json.loads(jp.read_text(encoding="utf-8").splitlines()[0])
     assert row["product"] == "dashboard", row
+
+
+def test_the_same_defect_filed_in_two_rounds_stays_one_row():
+    """Per-run preview round ids fixed the silent drop and opened a second
+    hole: `_dedupe` merges the three vendors of ONE round, so the same
+    defect filed at 10:00 and again at 14:00 landed as two rows with two
+    IDs, each demanding its own test citation — the register inflating its
+    own backlog."""
+    reg = ("# R\n\n## Open — chart\n\n| ID | Finding | Raised | Test |\n"
+           "|---|---|---|---|\n"
+           "| V-01 | VAH absent du profil de volume, seuls POC et VAL "
+           "affichés | 08-08 (1×) | (à définir) |\n\n## Fixed\n\n"
+           "| ID | Finding | Fixed | Test |\n|---|---|---|---|\n")
+    after = findings.merge(reg, [{
+        "id": "NEW", "verdict": "ouvert", "product": "chart",
+        "text": "VAH absente du profil de volume (seuls POC et VAL sont "
+                "affichés à gauche)"}], "08-08-preview-1423")
+    assert "V-02" not in after, after
+    assert "08-08 → 08-08-preview-1423 (2×)" in after
+
+
+def test_a_genuinely_different_defect_still_opens_its_own_row():
+    """The merge keys on word overlap; it must not swallow a second finding
+    about the same surface. Under-reporting is the one failure this
+    register exists to prevent."""
+    reg = ("# R\n\n## Open — chart\n\n| ID | Finding | Raised | Test |\n"
+           "|---|---|---|---|\n"
+           "| V-01 | VAH absent du profil de volume | 08-08 (1×) | x |\n\n"
+           "## Fixed\n\n| ID | Finding | Fixed | Test |\n|---|---|---|---|\n")
+    after = findings.merge(reg, [{
+        "id": "NEW", "verdict": "ouvert", "product": "chart",
+        "text": "pastille IN chevauche la boîte rouge sur le chart agent"}],
+        "08-08-preview-1423")
+    assert "V-02" in after
