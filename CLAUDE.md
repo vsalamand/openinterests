@@ -126,6 +126,15 @@ runs unattended on an EU VPS; this repo is the whole system.
   text (the image is the entry point). Next: a brief chart carrying
   deterministic STRUCTURE (weekly value area, AVWAP — 2-3 elements max)
   vs an agent chart carrying card geometry.
+- **Le check-in DIT ce qu'une clôture déclenche** (2026-08-08, Vincent,
+  arbitrating two reviewers contradicting each other on the same
+  sentence — one filing K-25 when the consequence was missing, the other
+  filing C-07 when it was there): naming what a close TRIGGERS is
+  mechanical, it reads off the standing plan, and it is allowed. What
+  C-07 forbids is a market READING ("sellers no longer in control"). The
+  distinction is now in the reviewers' brief, so the clause stops costing
+  a slot every round. Each branch names the level, its distance from
+  spot, the close that decides it, and what that close does.
 - **Check-in = alerte, pas un mini-brief** (2026-08-07, Vincent, arbitrating
   a reviewer divergence repeated four rounds: one scored the full version
   4,5/5 and asked for MORE, the other 2/5 and asked for one sentence). The

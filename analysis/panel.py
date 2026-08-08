@@ -194,7 +194,22 @@ CHECKIN_PROMPT = (
     "PROCHE, et le brief de référence. Ne demande donc pas le second "
     "déclencheur, le spot, un bloc statut, le risque événement ni le "
     "biais : ils ont été retirés exprès, ce que fait chaque côté du range "
-    "est le travail du BRIEF. Il est envoyé les jours SANS nouveau brief. "
+    "est le travail du BRIEF. "
+    # Vincent, 2026-08-08, arbitrant deux voix qui se contredisaient sur
+    # la même phrase : nommer ce qu'une clôture DÉCLENCHE est mécanique
+    # (ça se lit sur le plan en cours), là où C-07 interdit une LECTURE
+    # de marché. Sans cette ligne, une voix file K-25 quand la
+    # conséquence manque et l'autre file C-07 quand elle est là.
+    "En revanche, dire ce qu'une CLÔTURE DÉCLENCHE — « une clôture sous "
+    "63,700 fait basculer le plan en baissier » — est AUTORISÉ et voulu "
+    "(arbitrage Vincent 2026-08-08) : c'est mécanique, ça se lit sur le "
+    "plan en cours, ce n'est pas une lecture de marché. Ne le file pas "
+    "comme une clause de biais. Le niveau le plus proche peut donc "
+    "apparaître DEUX fois — dans le range puis dans cette phrase — parce "
+    "que la seconde porte ce que le range ne porte pas : lequel est le "
+    "plus proche, à quelle distance, et ce qu'une clôture au travers "
+    "fait. Ce n'est pas une répétition. "
+    "Il est envoyé les jours SANS nouveau brief. "
     "Test principal : en 5 secondes, sais-tu s'il faut faire quelque "
     "chose aujourd'hui ? Juge : la hiérarchie (l'essentiel d'abord), ce "
     "qui manque VRAIMENT pour décider aujourd'hui, ce qui est en trop, et "
