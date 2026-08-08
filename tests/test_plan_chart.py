@@ -813,6 +813,26 @@ def test_a_positions_own_labels_never_crowd_its_entry(tmp_path):
             assert not overlap, (a["t"], b["t"])
 
 
+def test_the_header_prints_the_number_the_axis_badge_prints():
+    """"header « spot 64,948 » vs badge d'axe « 64947 » : deux affichages
+    du même prix" — filed three times across rounds 19 and 20, and it was
+    never a rounding bug: the header printed the LIVE price and the badge
+    the last CLOSE, two different facts reading as one number rounded
+    twice on one image.
+
+    The badge is the library's own marker and is not ours to change, so
+    the header states what the badge states. The first fix edited a copy
+    of this line that no longer existed, and nothing caught it — a header
+    assertion does now."""
+    state = _busy_state()
+    close = state["series"]["candles_4h"][-1]["c"]
+    state["structure"]["spot_usd"] = close + 0.9      # a different fact
+    head = plan_chart_html(state, _fixture_read()).split(
+        "<header>")[1].split("</header>")[0]
+    assert f"spot {round(close):,}" in head, head
+    assert f"spot {round(close + 0.9):,}" not in head, head
+
+
 def test_the_header_says_what_its_timestamp_is_the_time_of():
     """Round-5, both agent charts: header "Aug 6" against candles running
     to the 7th. The stamp is the PLAN's, not the chart's — and unlabelled

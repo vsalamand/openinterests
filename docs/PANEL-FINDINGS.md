@@ -81,6 +81,7 @@ arrive here automatically, from the reviewers' own REGISTRE blocks.)*
 
 | ID | Finding | Raised | Test that closes it |
 |---|---|---|---|
+| K-25 | « If it triggers » → le niveau, puis la clôture, puis la DIRECTION de la clôture : le constat se déplace à chaque round depuis le r13 | 08-07→08-08 (r13→r20) | **ARBITRAGE VINCENT REQUIS.** Au round 20 les deux voix se contredisent sur la même phrase : l'une demande que la conséquence soit nommée (« a close there » ne dit pas la direction), l'autre file « turns the plan bullish » comme *une lecture de biais absente du format minimal arbitré* — c'est-à-dire C-07, une décision de Vincent. Sur la branche calme, r19 demandait de ne pas imprimer le niveau deux fois et r20 demande qu'il soit nommé. Je ne corrige plus : deux swings de plus et c'est exactement la boucle de correction que ce registre existe pour arrêter |
 
 ## Open — dashboard
 

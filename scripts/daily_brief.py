@@ -896,7 +896,15 @@ def _agent_book(cards_path, spots: dict, now_ts: int, *,
         # no line. What the finding describes is DOMINANCE — 15.8R of a
         # 20.5R total, 77% on one card.
         if len(gains) > 1 and gains[0] >= 0.6 * sum(gains):
-            rows.append(f"Top card +{gains[0]:.1f}R of +{sum(printed):.1f}R")
+            # SAY WHAT THE TOTAL IS OF. "+15.8R of +22.7R" sums the open
+            # cards and the waiting ones, and a line that does not say so
+            # invites the reader to check it against one group and find
+            # it wrong (round 20) — the same arithmetic-that-does-not-
+            # close defect D-01 was filed for.
+            scope = ("open + waiting" if _shown(filled) and _shown(waiting)
+                     else "open" if _shown(filled) else "waiting")
+            rows.append(f"Top card +{gains[0]:.1f}R of +{sum(printed):.1f}R "
+                        f"{scope}")
         # A CONFLICT IS AN EXPOSURE FACT, not only a row marker. `⚠ vs
         # LONG` states it per order; the block that answers "what am I
         # carrying" said nothing, so a reviewer read one open LONG and two

@@ -331,7 +331,13 @@ def plan_chart_html(state: dict, read,
     # matching only the decimal count still printed 1,903.7 against
     # 1903.5 on the scale — one price, two roundings, which is the
     # finding.
-    snapped = round(spot_ref / minmove) * minmove
+    # AND THE SAME NUMBER, not merely the same rounding. The header said
+    # `spot 64,948` (the live price) beside the badge's `64947` (the last
+    # CLOSE): two different facts reading as one price rounded twice on
+    # one image, filed three times at rounds 19 and 20. The badge is the
+    # library's standard and is not ours to change, so the header states
+    # what the badge states — the marker IS the last close.
+    snapped = round(last_close / minmove) * minmove
     spot_line = f"spot {snapped:,.{precision}f}"
     title = ("Book" if variant == "agent" else f"{profile} plan")
     # "plan of Aug 6" over a chart showing IN LONG is the contradiction I
