@@ -579,7 +579,13 @@ function planLayout(w, h) {{
     // between them read as one object with a seam. The separation cannot
     // be vertical — a box spans the prices it spans — so it is the only
     // axis left, and it is worth more than the width it costs.
-    const bw = Math.max(30, cell - (n > 1 ? 30 : 0));
+    // A REAL MARGIN BEFORE THE SCALE, on the last cell only: at 6px the
+    // box edge sat against the axis and the badge above it ("boîte verte
+    // collée à l'axe de prix, marge droite nulle", round 21). Taking it
+    // out of the plan space instead would narrow EVERY cell, and the
+    // six-figure pill has no room to give.
+    const bw = Math.min(Math.max(30, cell - (n > 1 ? 30 : 0)),
+                        Math.max(30, w - 14 - x));
     const yE = s.priceToCoordinate(p.entry);
     const yT = s.priceToCoordinate(p.target);
     const yS = s.priceToCoordinate(p.stop);
@@ -885,6 +891,16 @@ function paintPlan(ctx, L) {{
     ctx.textAlign = 'left';
     if (lb.pill) {{
       ctx.save();
+      // THE PILL IS OPAQUE, AND IT WEARS ITS SIDE. At .96 over a fill of
+      // .13 it read as a chip on dark; over the heavier fills of round 19
+      // it reads as a brown blob — "pastille WAITING en brun foncé",
+      // "noire sur ligne pointillée, texte peu contrasté", four filings
+      // in round 21 while the IN pill was confirmed "parfaitement
+      // alignée, conforme". Same geometry, different background: fully
+      // opaque, with a hairline in the card's own colour so the pill
+      // reads as an object on top rather than a hole in the box.
+      ctx.strokeStyle = lb.color;
+      ctx.lineWidth = 1;
       // A pill that still does not fit is clipped to its own width, so
       // it can never print over the neighbouring card's boxes.
       if (lb.truncated) {{
@@ -892,10 +908,11 @@ function paintPlan(ctx, L) {{
         ctx.rect(lb.x, lb.y - 2, lb.w, lb.h + 4);
         ctx.clip();
       }}
-      ctx.fillStyle = 'rgba(19,21,23,.96)';
+      ctx.fillStyle = '#131517';
       ctx.beginPath();
       ctx.roundRect(lb.x, lb.y, lb.w, lb.h, 3);
       ctx.fill();
+      ctx.stroke();
       ctx.fillStyle = lb.color;
       ctx.fillText(lb.text, lb.x + 7, lb.cy);
       if (lb.pnl) {{
