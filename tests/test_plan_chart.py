@@ -948,6 +948,36 @@ def test_the_ratio_is_not_the_smallest_text_on_the_chart(tmp_path):
 
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_two_cards_close_in_price_keep_their_boxes_apart(tmp_path):
+    """V-89, both voices, both books: "boîtes WAITING trop serrées /
+    superposées quand deux cartes sont proches". When two cards sit close
+    in PRICE their boxes share rows, and the seam between them stops
+    reading as two objects. The separation cannot be vertical — a box
+    spans the prices it spans — so the horizontal gutter is the only axis
+    there is."""
+    pytest.importorskip("playwright")
+    state = _busy_state()
+    spot = state["structure"]["spot_usd"]
+    # 62,229 and 62,500 in the filing: a few hundred dollars apart, so
+    # every row of one box is a row of the other.
+    book = [{"direction": "long", "entry": round(spot) - 6100,
+             "target": round(spot) - 4600, "stop": round(spot) - 6600,
+             "waiting": True},
+            {"direction": "long", "entry": round(spot) - 5830,
+             "target": round(spot) - 4300, "stop": round(spot) - 6330,
+             "waiting": True}]
+    L = _plan(plan_chart_html(state, _fixture_read(), variant="agent",
+                              filled=book))
+    left = [b for b in L["boxes"] if b["pos"] == 0]
+    right = [b for b in L["boxes"] if b["pos"] == 1]
+    assert left and right
+    gap = min(b["x"] for b in right) - max(b["x"] + b["w"] for b in left)
+    assert gap >= 24, gap
+    # and they really do share rows, or the fixture proves nothing
+    assert min(b["y0"] for b in right) < max(b["y1"] for b in left)
+
+
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
 def test_no_stub_survives_beside_an_entry_pill(tmp_path):
     """"Tiret gris orphelin après la pastille", round 16, in its new form:
     there is no pending line any more, but the entry is still drawn — it

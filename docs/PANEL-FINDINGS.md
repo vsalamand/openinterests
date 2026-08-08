@@ -81,7 +81,6 @@ arrive here automatically, from the reviewers' own REGISTRE blocks.)*
 
 | ID | Finding | Raised | Test that closes it |
 |---|---|---|---|
-| K-25 | « If it triggers » : antécédent implicite — nommer le niveau (1,882.5) lèverait l'ambiguïté | 08-08 (r14) | (à définir) |
 
 ## Open — dashboard
 
@@ -95,7 +94,6 @@ arrive here automatically, from the reviewers' own REGISTRE blocks.)*
 |---|---|---|---|
 | V-85 | Deux étiquettes au MÊME prix côte à côte en styles différents (stop long 1,882.5 + entrée short 1,882.5) : lu comme deux niveaux distincts. La fusion existe pour les étiquettes de plan, mais une pastille de position occupe un slot `fixed` et n'y participe pas | 08-08 (r14) | (à définir) |
 | V-88 | Cible hors cadre : la boîte `+15.8R` est tronquée et la géométrie ne reflète plus le R affiché | 08-08 (r14) | (à définir) |
-| V-89 | Boîtes de risque des ordres WAITING trop serrées / superposées quand deux cartes sont proches (62,229 vs 62,500) | 08-08 (r14) | (à définir) |
 | V-91 | Étiquette de prix chevauchant les pointillés des boîtes de risque, et padding interne inégal (entrée LONG, annotation `1.5R · below 2R` contre le bord bas) | 08-08 (r14) | (à définir) |
 
 ## Deferred — plan geometry, until the round-1 verdict
@@ -126,6 +124,9 @@ round 2 in `docs/BACKLOG.md`.
 | V-92 | « Tiret gris orphelin après la pastille », **revenu sous une autre forme** au round 16 : il n'y a plus de ligne en attente, mais l'entrée est toujours dessinée — c'est l'arête que les deux boîtes partagent — et une pastille opaque qui en couvre tout sauf les derniers pixels laisse une marque qui se lit comme un résidu | 08-08 (r15→r16) | Sous une période de tiret, le fond de la pastille absorbe ce qui reste. `test_no_stub_survives_beside_an_entry_pill` |
 | D-08 | **Conflit LONG ouvert vs SHORT en attente non signalé** — filé en régression au round 16, quatrième round pour cette famille | 08-08 (r15→r16) | Le code marchait, la DÉFINITION était trop étroite — et les reviewers ont raison que le livre ne disait rien, tort que c'est un conflit : un SHORT sous le stop du LONG ne se remplit qu'APRÈS ce stop, les deux ne sont jamais portés ensemble. Trois relations maintenant : `⚠ vs LONG` (l'ordre se remplit pendant que la position vit — n'importe où dans son intervalle stop→cible), `↷ after SL` (succession), `↳ add-on`. La plus forte gagne, sur TOUTES les cartes ouvertes. `test_an_order_beyond_an_open_stop_says_it_comes_after` |
 | V-84 | Le marqueur de prix natif masque une graduation de l'axe (65 000, 1,920.0) — filé à chaque round depuis le 08-05 | 08-08 (r14→r16) | **REFUSÉ.** C'est le comportement standard de la librairie : sur TradingView aussi le badge de dernier prix couvre la graduation qu'il chevauche. Le corriger, c'est combattre le standard qu'on a adopté précisément pour ne pas réinventer la roue (V-93). Le prix est lisible sur le badge, qui est plus grand que la graduation qu'il cache. `SUPERSEDED` si un jour on quitte le marqueur natif |
+| K-25 | « If it triggers » — antécédent implicite : ni le niveau ni ce que « triggers » veut dire, **quatre rounds** | 08-07→08-08 (r13→r16) | « If tonight's close is below 63,700, the plan is in the Jul 20 brief » — le niveau le plus proche et la clôture qui le décide, une poignée de caractères pour deux inférences en moins. Repli sur l'ancienne forme quand il n'y a pas de spot, donc pas de niveau le plus proche à nommer. `test_the_checkin_is_an_alert_not_a_small_brief` |
+| C-06 | **Régression au round 16** : le gras englobait le qualificatif de distance sur deux des trois branches | 08-08 (r12→r16) | Le gras porte LA POSTURE, dans les trois branches. Deux d'entre elles mettaient la phrase de déclenchement en gras et la posture en maigre — la règle inversée exactement là où il se passe quelque chose. `test_checkin_says_tonight_decides_when_a_trigger_is_within_a_day`, `test_checkin_intraday_breach_switches_to_watching_wording` |
+| V-89 | Boîtes des cartes en attente trop serrées quand deux cartes sont proches en prix — les deux voix, les deux livres | 08-08 (r14→r16) | Quand deux cartes partagent leurs rangées, vingt pixels entre elles se lisent comme un objet avec une couture. La séparation ne peut pas être verticale — une boîte occupe les prix qu'elle occupe — donc c'est le seul axe qui reste, et il vaut plus que la largeur qu'il coûte. `test_two_cards_close_in_price_keep_their_boxes_apart` |
 | A-03 | Live price and unrealised R missing on open positions | #126 | `test_agent_book_shows_live_price_and_unrealised_r` |
 | A-04 | Waiting queue sorted per asset, hiding the nearest trigger | #126 | `test_agent_book_queues_by_proximity_across_assets` |
 | A-05 | No "what changed today" — the reader had to diff two messages | #126 | `test_agent_book_leads_with_exposure_then_a_titled_today_block` |
