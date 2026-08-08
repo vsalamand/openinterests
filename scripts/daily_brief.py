@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -1234,6 +1235,50 @@ def _health_summary() -> "str | None":
         return None
 
 
+def _write_dashboard(ctx: dict, cards_path, *, metrics_path, outcomes_path,
+                     shadow_path, now_ts: int, public_dir=None) -> "Path | None":
+    """Write the state page. EVERY run, not only Friday.
+
+    Vincent, 2026-08-08: the state half lives on a page, not in a message —
+    it has no cadence during calibration, because no capital moves, and a
+    page is read when the reader wants it. Writing it daily costs nothing
+    and removes the one accepted cost of the previous arbitration: no view
+    of the open cards between Fridays.
+
+    Best-effort at every step: the dashboard never blocks a product.
+    """
+    try:
+        from openinterests.dashboard import render_dashboard
+        from openinterests.cards import journal as cards_journal
+        pub = Path(public_dir or (Path.home() / "openinterests" / "public"))
+        pub.mkdir(parents=True, exist_ok=True)
+        states = list(cards_journal.cards_state(
+            cards_journal.load_events(cards_path)).values())
+        spots = {a: c["spot"] for a, c in (ctx or {}).items() if c.get("spot")}
+        # The SAME deterministic report the Friday message sends, verbatim —
+        # a second implementation of those numbers is the twin-drift defect
+        # this project keeps paying for.
+        report = weekly_report.build_report(
+            metrics_path=metrics_path, outcomes_path=outcomes_path,
+            cards_path=cards_path, shadow_path=shadow_path,
+            health_line=_health_summary(), now_ts=now_ts)
+        charts = []
+        for asset, c in sorted((ctx or {}).items()):
+            src = Path(str(c.get("out") or "")).with_suffix(".agent.png")
+            if src.exists():
+                dst = pub / src.name
+                shutil.copyfile(src, dst)
+                charts.append((src.name, f"Livre · {asset}"))
+        html = render_dashboard(states=states, spots=spots, report=report,
+                                charts=charts, now_ts=now_ts)
+        (pub / "index.html").write_text(html, encoding="utf-8")
+        print(f"dashboard written ({len(states)} card(s), {len(charts)} chart(s))")
+        return pub / "index.html"
+    except Exception as e:  # noqa: BLE001 — never blocks a product
+        print(f"dashboard not written ({type(e).__name__}); continuing")
+        return None
+
+
 def _maybe_send_weekly(token, chat_id, telegram_send, now_ts, *,
                        metrics_path, outcomes_path,
                        cards_path, shadow_path=None, env,
@@ -1424,6 +1469,10 @@ def run(*, getter, poster, client, telegram_send, now_ts, env,
         except OSError as e:
             print(f"agent digest not saved ({type(e).__name__})")
 
+    _write_dashboard(agent_spots, cards_path, metrics_path=metrics_path,
+                     outcomes_path=outcomes_path, shadow_path=shadow_path,
+                     now_ts=now_ts,
+                     public_dir=env.get("OI_PUBLIC_DIR"))
     _maybe_send_weekly(token, chat_id, telegram_send, now_ts,
                        metrics_path=metrics_path,
                        outcomes_path=outcomes_path, cards_path=cards_path,

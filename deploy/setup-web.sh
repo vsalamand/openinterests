@@ -138,10 +138,30 @@ $SUDO systemctl is-active caddy || { echo "FATAL: caddy did not start"; $SUDO jo
 # A green install that serves nothing is the failure class the guardrails
 # exist for: assert the EFFECT, not the absence of an error.
 echo "=== effect check ==="
-CODE="$(curl -s -o /dev/null -w '%{http_code}' --max-time 25 "https://${HOSTNAME_WEB}/" || echo 000)"
+# WITH A WAIT. The first run asserted four seconds after the restart and got
+# `000` — Let's Encrypt had not issued the certificate yet, and an effect
+# check that fires before the effect can exist is worse than none: it says
+# "broken" about something that is merely not ready. ACME normally settles
+# in 10–30s; ninety is the honest ceiling.
+probe_code() {  # $1 = curl auth args (may be empty)
+  curl -s -o /dev/null -w '%{http_code}' --max-time 15 $1 "https://${HOSTNAME_WEB}/" 2>/dev/null || echo 000
+}
+CODE=000
+for _ in 1 2 3 4 5 6 7 8 9; do
+  CODE="$(probe_code "")"
+  [ "$CODE" != "000" ] && break
+  sleep 10
+done
 echo "unauthenticated GET -> HTTP ${CODE} (401 expected: the page is behind a password)"
-OK="$(curl -s -o /dev/null -w '%{http_code}' --max-time 25 -u "vincent:${PW}" "https://${HOSTNAME_WEB}/" || echo 000)"
+OK="$(probe_code "-u vincent:${PW}")"
 echo "authenticated GET   -> HTTP ${OK} (200 expected)"
+if [ "$CODE" != "401" ] || [ "$OK" != "200" ]; then
+  echo "EFFECT CHECK FAILED — the URL does not serve what it should."
+  echo "--- dns ---"; getent hosts "${HOSTNAME_WEB}" || echo "(name does not resolve)"
+  echo "--- caddy (last 25) ---"; $SUDO journalctl -u caddy -n 25 --no-pager 2>/dev/null || true
+  exit 1
+fi
+echo "effect check PASSED"
 
 # --- 5. Tell the reader, on the channel that is already private ------------
 if [ -f .env ]; then set -a; . ./.env; set +a; fi

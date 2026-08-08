@@ -1,0 +1,196 @@
+"""The dashboard, as a page — one self-contained HTML file.
+
+Vincent, 2026-08-08: *"je préfère un Dashboard html pour le suivi des
+états"*, after arbitrating the split that sent EVENTS to the trading-agent
+bot and STATE to the dashboard. Telegram is structurally bad at tables, and
+the state half is tables: what is carried, what it risks, how the cohort is
+progressing toward its verdict.
+
+WHY A PAGE AND NOT A MESSAGE. State has no cadence at all during
+calibration — no capital moves, so nothing about it is urgent. A message
+has to be pushed on some rhythm and that rhythm was always an artefact of
+the medium. A page is read when the reader wants it, and it can hold what a
+chat cannot.
+
+IT READS, IT NEVER WRITES. That is what keeps it non-contaminating under
+the VALIDATION clauses: the round-1 verdict depends on what is EMITTED, on
+the resolver and on the journal, and this module opens none of them for
+writing. Nothing here may ever change a card.
+
+Self-contained by construction, like `renderers/interactive.py`: no CDN, no
+external font, no analytics. The page is served behind a password and
+carries `no-store`; a request to a third party would leak the very thing
+that protects.
+"""
+from __future__ import annotations
+
+import html
+from datetime import datetime, timezone
+
+#: One palette, the products' own — a dashboard that looks like a different
+#: system than the briefs is a dashboard the reader reads as someone else's.
+_CSS = """
+:root{--bg:#131517;--fg:#e8e6e1;--dim:#9aa0a6;--line:#262a2e;
+  --long:#43c58a;--short:#e07a77;--warn:#e0a458}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);
+  font:16px/1.55 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  padding:24px 18px 64px;max-width:820px;margin:0 auto}
+h1{font-size:21px;margin:0 0 2px;letter-spacing:.01em}
+h2{font-size:13px;letter-spacing:.09em;text-transform:uppercase;
+  color:var(--dim);margin:34px 0 10px;font-weight:600}
+.sub{color:var(--dim);font-size:14px;margin:0 0 8px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{text-align:left;font-size:12px;letter-spacing:.06em;color:var(--dim);
+  text-transform:uppercase;font-weight:600;padding:0 10px 6px 0}
+td{padding:7px 10px 7px 0;border-top:1px solid var(--line);font-size:15px}
+td.n,th.n{text-align:right;padding-right:0}
+.long{color:var(--long)}.short{color:var(--short)}.warn{color:var(--warn)}
+.big{font-size:26px;letter-spacing:-.01em}
+.k{color:var(--dim);font-size:13px}
+.wrap{overflow-x:auto}
+img{max-width:100%;height:auto;border-radius:6px;margin-top:12px;
+  border:1px solid var(--line)}
+footer{color:var(--dim);font-size:13px;margin-top:44px;
+  border-top:1px solid var(--line);padding-top:12px}
+@media(max-width:520px){body{padding:18px 14px 52px}td{font-size:14px}}
+"""
+
+
+def _esc(v) -> str:
+    return html.escape(str(v), quote=True)
+
+
+def _rr(card: dict):
+    """A card's geometric ratio — the gain it is going for per unit of the
+    risk its stop defines. Same definition as every other surface."""
+    entry = (card.get("entry_zone") or {}).get("min")
+    target = (card.get("targets") or [None])[0]
+    inv = card.get("invalidation")
+    if entry is None or target is None or inv is None:
+        return None
+    risk = abs(entry - inv)
+    return abs(target - entry) / risk if risk else None
+
+
+def _px(v, scale) -> str:
+    return f"{v:,.0f}" if (scale or 0) >= 5000 else f"{v:,.10g}"
+
+
+def _rows(states: list, spots: dict) -> list:
+    """One row per live card: what it is, where it sits, what it risks."""
+    out = []
+    live = [s for s in states if s.get("status") in ("open", "filled")]
+    for s in sorted(live, key=lambda s: s["status"] != "filled"):
+        c = s.get("card") or {}
+        entry = (c.get("entry_zone") or {}).get("min")
+        tgt = (c.get("targets") or [None])[0]
+        inv = c.get("invalidation")
+        if entry is None or tgt is None or inv is None:
+            continue
+        asset = c.get("asset", "?")
+        long_ = c.get("direction") == "long"
+        sp = (spots or {}).get(asset)
+        pnl = ""
+        if s["status"] == "filled" and sp and abs(entry - inv):
+            v = (sp - entry) / abs(entry - inv) * (1 if long_ else -1)
+            pnl = "0.0R" if abs(v) < 0.05 else f"{v:+.1f}R"
+        dist = ""
+        if s["status"] != "filled" and sp:
+            d = (entry - sp) / sp * 100
+            dist = f"{d:+.2f}%" if abs(d) < 0.1 else f"{d:+.1f}%"
+        rr = _rr(c)
+        out.append({
+            "asset": asset, "long": long_,
+            "state": "IN" if s["status"] == "filled" else "WAITING",
+            "tf": {"swing": "swing", "intraday": "day"}.get(c.get("timeframe"), "?"),
+            "entry": _px(entry, entry), "tp": _px(tgt, entry),
+            "sl": _px(inv, entry),
+            "rr": f"→ +{rr:.1f}R" if rr is not None else "",
+            "pnl": pnl, "dist": dist,
+        })
+    return out
+
+
+def render_dashboard(*, states: list, spots: dict, report: str,
+                     charts: "list | None" = None,
+                     now_ts: int, cohort: str = "") -> str:
+    """The whole page. `report` is the deterministic weekly text, reused
+    verbatim — a second implementation of those numbers is the twin-drift
+    defect this project keeps paying for."""
+    rows = _rows(states, spots)
+    carried = [r for r in rows if r["state"] == "IN"]
+    waiting = [r for r in rows if r["state"] == "WAITING"]
+    upside = sum(float(r["rr"].split("+")[1][:-1])
+                 for r in rows if r["rr"])
+    stamp = datetime.fromtimestamp(now_ts, timezone.utc).strftime(
+        "%b %d, %Y · %H:%M UTC")
+
+    body = [f"<h1>OpenInterests</h1>",
+            f'<p class="sub">État du système et du portefeuille · {_esc(stamp)}</p>']
+
+    # EXPOSURE FIRST, in R and never in euros: no capital is engaged by
+    # design during calibration, so a euro figure would be a fiction — but a
+    # card IS one unit of risk, defined by its stop.
+    body.append("<h2>Exposition</h2>")
+    body.append(
+        '<table><tr>'
+        f'<td><span class="big">{len(carried)}</span> '
+        f'<span class="k">portée{"s" if len(carried) > 1 else ""} '
+        f'· risque {len(carried)}R</span></td>'
+        f'<td><span class="big">{len(waiting)}</span> '
+        f'<span class="k">en attente · +{len(waiting)}R si remplie'
+        f'{"s" if len(waiting) > 1 else ""}</span></td>'
+        f'<td class="n"><span class="big">+{upside:.1f}R</span> '
+        '<span class="k">visé</span></td></tr></table>')
+    if spots:
+        body.append('<p class="k">' + " · ".join(
+            f"{_esc(a)} {_px(v, v)}" for a, v in sorted(spots.items())) + "</p>")
+
+    if rows:
+        body.append("<h2>Ce qui est porté</h2>")
+        body.append('<div class="wrap"><table><tr>'
+                    "<th>Actif</th><th>Sens</th><th>État</th><th>Entrée</th>"
+                    '<th>TP</th><th>SL</th><th class="n">Ratio</th>'
+                    '<th class="n">P&amp;L / distance</th></tr>')
+        for r in rows:
+            cls = "long" if r["long"] else "short"
+            side = "LONG" if r["long"] else "SHORT"
+            tail = r["pnl"] or r["dist"]
+            tcls = ""
+            if r["pnl"]:
+                tcls = "short" if r["pnl"].startswith("-") else "long"
+            body.append(
+                f'<tr><td>{_esc(r["asset"])} <span class="k">{_esc(r["tf"])}'
+                f'</span></td><td class="{cls}">{side}</td>'
+                f'<td>{_esc(r["state"])}</td><td>{_esc(r["entry"])}</td>'
+                f'<td>{_esc(r["tp"])}</td><td>{_esc(r["sl"])}</td>'
+                f'<td class="n">{_esc(r["rr"])}</td>'
+                f'<td class="n {tcls}">{_esc(tail)}</td></tr>')
+        body.append("</table></div>")
+    else:
+        body.append("<h2>Ce qui est porté</h2><p class=\"k\">Rien en cours.</p>")
+
+    # The deterministic report, verbatim. Its sections are already the
+    # dashboard's four questions and they are computed in one place.
+    if report:
+        body.append("<h2>Système</h2>")
+        body.append('<pre style="white-space:pre-wrap;font:14px/1.6 '
+                    'ui-monospace,SFMono-Regular,Menlo,monospace;'
+                    'color:var(--fg);margin:0">'
+                    + _esc(report) + "</pre>")
+
+    for src, cap in (charts or []):
+        body.append(f'<h2>{_esc(cap)}</h2><img alt="{_esc(cap)}" src="{src}">')
+
+    body.append(
+        '<footer>Lecture seule : cette page n\'écrit rien dans le journal — '
+        "c'est ce qui la rend non contaminante pour le verdict du round 1. "
+        "Journal privé pendant la calibration."
+        + (f"<br>Cohorte : {_esc(cohort)}" if cohort else "") + "</footer>")
+
+    return ("<!doctype html><html lang=\"fr\"><meta charset=\"utf-8\">"
+            "<meta name=\"viewport\" content=\"width=device-width,"
+            "initial-scale=1\"><title>OpenInterests — dashboard</title>"
+            "<meta name=\"robots\" content=\"noindex,nofollow\">"
+            f"<style>{_CSS}</style><body>" + "\n".join(body) + "</body></html>")

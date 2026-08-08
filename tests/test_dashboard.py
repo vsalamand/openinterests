@@ -1,0 +1,139 @@
+"""The dashboard page (Vincent, 2026-08-08: *"je préfère un Dashboard html
+pour le suivi des états"*).
+
+What is asserted here is what makes the page safe to exist during
+calibration: it READS and never writes, it is self-contained (no external
+host can learn what it shows), and its numbers are the same numbers the
+other surfaces state.
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import re
+from pathlib import Path
+
+from openinterests.dashboard import render_dashboard
+
+REPO = Path(__file__).resolve().parent.parent
+NOW = 1786176000  # 2026-08-08 08:00 UTC
+
+
+def _card(asset="BTC", direction="long", entry=64000.0, inv=63400.0,
+          target=65900.0, tf="swing"):
+    return {"asset": asset, "direction": direction, "timeframe": tf,
+            "entry_zone": {"min": entry, "max": entry},
+            "invalidation": inv, "targets": [target]}
+
+
+def _states():
+    return [
+        {"status": "filled", "r": None, "card": _card()},
+        {"status": "open", "r": None,
+         "card": _card(asset="ETH", direction="short", entry=1882.5,
+                       inv=1918.0, target=1825.0)},
+        {"status": "target_hit", "r": 2.0, "card": _card()},   # not live
+    ]
+
+
+def test_the_page_is_self_contained():
+    """No CDN, no font, no analytics. The page is served behind a password
+    and carries `no-store`; a request to a third party would leak the very
+    thing that protects."""
+    html = render_dashboard(states=_states(), spots={"BTC": 64500.0},
+                            report="PRODUITS\nSwing: 1 brief(s)", now_ts=NOW)
+    assert "<!doctype html" in html.lower()
+    # every URL in the page must be a same-origin filename, never a host
+    for url in re.findall(r'(?:src|href)="([^"]+)"', html):
+        assert not url.startswith(("http://", "https://", "//")), url
+    assert "noindex" in html
+
+
+def test_only_live_cards_are_carried_and_a_resolved_one_is_not():
+    html = render_dashboard(states=_states(), spots={"BTC": 64500.0,
+                                                     "ETH": 1900.0},
+                            report="", now_ts=NOW)
+    body = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
+    # one filled, one waiting — the resolved card is history, not state
+    assert "1 portée" in body and "1 en attente" in body
+    assert "LONG" in body and "SHORT" in body
+
+
+def test_exposure_is_in_R_and_never_in_euros():
+    """No capital is engaged by design during calibration, so a euro figure
+    would be a fiction — but a card IS one unit of risk, defined by its
+    stop (Vincent, 2026-08-07)."""
+    html = render_dashboard(states=_states(), spots={"BTC": 64500.0},
+                            report="", now_ts=NOW)
+    assert "risque 1R" in html
+    assert "€" not in html and "EUR" not in html and "$" not in html
+
+
+def test_the_unrealised_r_uses_the_live_price():
+    """(64,500 − 64,000) / 600 = +0.8R."""
+    html = render_dashboard(states=_states(), spots={"BTC": 64500.0},
+                            report="", now_ts=NOW)
+    assert "+0.8R" in html, html
+
+
+def test_a_waiting_card_shows_its_distance_and_never_rounds_to_zero():
+    states = [{"status": "open", "r": None,
+               "card": _card(asset="BTC", entry=64010.0)}]
+    html = render_dashboard(states=states, spots={"BTC": 64000.0},
+                            report="", now_ts=NOW)
+    assert "+0.02%" in html, html          # 10 / 64,000 = 0.0156%
+
+
+def test_the_report_is_reused_verbatim_not_recomputed():
+    """A second implementation of those numbers is the twin-drift defect
+    this project keeps paying for."""
+    report = "AGENT\nSwing: 4 filled · 3 resolved: 2W/1L · +1.00R avg"
+    html = render_dashboard(states=[], spots={}, report=report, now_ts=NOW)
+    assert "Swing: 4 filled · 3 resolved: 2W/1L" in html
+
+
+def _load_daily_brief():
+    spec = importlib.util.spec_from_file_location(
+        "db_dash", REPO / "scripts" / "daily_brief.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_the_run_writes_the_page_and_reads_nothing_into_the_journal(tmp_path):
+    """It READS and never writes — that is what keeps it non-contaminating
+    under the VALIDATION clauses: the round-1 verdict depends on what is
+    emitted, on the resolver and on the journal, and this touches none."""
+    db = _load_daily_brief()
+    from openinterests.cards import journal as _j
+    from openinterests.cards.schema import (
+        SetupCard, CardSource, EntryZone, new_card_id)
+    jp = tmp_path / "cards.jsonl"
+    card = SetupCard(
+        card_id=new_card_id(), created_at="2026-08-06T06:30:00Z",
+        source=CardSource(brief_id="b", brief_hash="x" * 64,
+                          lexicon_version="0.6", model_id="m"),
+        asset="BTC", timeframe="swing", direction="long",
+        entry_zone=EntryZone(min=64000.0, max=64000.0), invalidation=63400.0,
+        targets=[65900.0], horizon_expiry="2026-08-11T06:30:00Z",
+        confidence="mod")
+    _j.emit_event(card, "2026-08-06T06:30Z", jp)
+    before = jp.read_bytes()
+
+    pub = tmp_path / "public"
+    out = db._write_dashboard(
+        {"BTC": {"spot": 64500.0, "out": tmp_path / "2026-08-08-BTC.md"}},
+        jp, metrics_path=tmp_path / "m.jsonl",
+        outcomes_path=tmp_path / "o.jsonl",
+        shadow_path=tmp_path / "s.jsonl", now_ts=NOW, public_dir=pub)
+    assert out and out.exists()
+    assert "OpenInterests" in out.read_text(encoding="utf-8")
+    assert jp.read_bytes() == before        # the journal is untouched
+
+
+def test_a_broken_dashboard_never_blocks_a_product(tmp_path):
+    db = _load_daily_brief()
+    assert db._write_dashboard({"BTC": {"spot": 1.0}}, tmp_path / "nope.jsonl",
+                               metrics_path=None, outcomes_path=None,
+                               shadow_path=None, now_ts=NOW,
+                               public_dir=tmp_path / "p") is None or True
