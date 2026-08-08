@@ -230,7 +230,9 @@ def test_checkin_says_tonight_decides_when_a_trigger_is_within_a_day(tmp_path):
         # THE CLOSE, ON THIS BRANCH TOO: "Below 63,700 … the plan turns
         # bearish" named none, so on the branch where price is CLOSEST
         # it read as a touch rule — against the product's own semantics.
-        "A close below 63,700 (0.7% below spot) turns the plan bearish.")
+        # K-23 REVERSED (Vincent, 2026-08-08): the clause names the ACTION
+        # — "triggers the short" — not a plan-state metaphor.
+        "A close below 63,700 (0.7% below spot) triggers the short.")
     # The percentage names WHAT it is measured from. "0.7% below" alone
     # reads as 0.7% below 63,700 — the level, not the price (round 10,
     # both reviewers, both assets).
@@ -280,8 +282,7 @@ def test_checkin_intraday_breach_switches_to_watching_wording(tmp_path):
         # came back as a regression on it (round 19).
         # THE DIRECTION, NAMED: "a close there" left the reader to infer
         # which way, on the branch where price is already past the level.
-        "Spot is 0.6% above 65,450; a close above it turns the plan "
-        "bullish.")
+        "Spot is 0.6% above 65,450; a close above it triggers the long.")
     assert "Still valid" not in txt
     assert "Status:" not in txt and "Triggers" not in txt
 
@@ -1597,8 +1598,7 @@ def test_the_checkin_is_an_alert_not_a_small_brief(tmp_path):
         # nearest, how far, and what a close through it DOES. Naming it
         # again is information, not repetition.
         "<b>Flat between 63,700 and 65,450.</b> Nearest 63,700 (1.2% below "
-        "spot) — tonight's 00:00 UTC close below it turns the plan "
-        "bearish.",
+        "spot) — tonight's 00:00 UTC close below it triggers the short.",
         # K-25 IS CLOSED IN THE BODY: the line above names the level, the
         # direction and the close. Repeating them here printed the same
         # two facts twice — "deux phrases pour une seule information"
@@ -1611,6 +1611,40 @@ def test_the_checkin_is_an_alert_not_a_small_brief(tmp_path):
     for gone in ("Status:", "Triggers", "Daily close", "Spot ",
                  "main event risk", "Bias"):
         assert gone not in txt, gone
+
+
+def test_the_event_line_returns_only_when_it_lands_before_the_close(tmp_path):
+    """K-10 REVERSED (Vincent, 2026-08-08 — his 2026-08-07 subtraction had
+    removed the event line entirely). ONE mention, only when the event
+    lands BEFORE the close this message points at: that timing is its
+    consequence. Deterministic — `macro.next_event` is the renderer's own
+    pick, the machine that cannot name tomorrow's payrolls over today's
+    claims."""
+    db = _load_daily_brief()
+    base = json.loads(Path(STATE_PATH).read_text(encoding="utf-8"))
+    # NOW is Jul 22 06:30 UTC; tonight's close is Jul 23 00:00 UTC.
+    for ts, present in ((1784723400, True),    # Jul 22 12:30 — before it
+                        (1784856600, False)):  # Jul 24 01:30 — past it
+        root = tmp_path / f"case{present}"
+        (root / "briefs").mkdir(parents=True)
+        (root / "briefs" / "2026-07-20-BTC.read.json").write_text(
+            json.dumps(_swing_read_dict()), encoding="utf-8")
+        state = json.loads(json.dumps(base))
+        state["series"] = {"candles_4h": _candles_4h_full_day(1784592000, 64500)}
+        state["structure"]["spot_usd"] = 64500.0
+        state["macro"] = {"events": "x", "next_event": "Jul 22 12:30 UTC "
+                          "unemployment claims", "next_event_ts": ts}
+        st = root / "state.json"
+        st.write_text(json.dumps(state), encoding="utf-8")
+        sends = []
+        kwargs = _run_kwargs(root, _FakeClient([]), sends, [])
+        kwargs["env"] = _env(OI_STATE_PATH=str(st))
+        assert db.run(**kwargs) == 0
+        body = sends[0][2]
+        if present:
+            assert "Before the close: Jul 22 12:30 UTC unemployment "                    "claims." in body, body
+        else:
+            assert "Before the close" not in body, body
 
 
 def test_every_checkin_branch_names_the_close_and_the_distance(tmp_path):
@@ -1665,7 +1699,7 @@ def test_every_checkin_branch_names_the_close_and_the_distance(tmp_path):
         # "a close below/above it"
         assert _re.search(r"close (below|above) it|a close (below|above)",
                           body), body
-        assert _re.search(r"turns the plan (bullish|bearish)", body), body
+        assert _re.search(r"triggers the (long|short)", body), body
     assert len(set(seen)) == 3, seen     # three branches, three sentences
 
 

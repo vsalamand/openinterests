@@ -134,7 +134,14 @@ runs unattended on an EU VPS; this repo is the whole system.
   C-07 forbids is a market READING ("sellers no longer in control"). The
   distinction is now in the reviewers' brief, so the clause stops costing
   a slot every round. Each branch names the level, its distance from
-  spot, the close that decides it, and what that close does.
+  spot, the close that decides it, and what that close does. Extended the
+  same evening (Vincent, reversing two of his own refusals): the clause
+  names the ACTION — "triggers the short", K-23 — with "(observation
+  only)" recomputed exactly as effective_grade computes it when the
+  branch's net R:R is under 2, so the check-in never announces a setup
+  the plan of record does not offer; and ONE event mention returns (K-10)
+  when the event lands before tonight's close — the timing is the
+  consequence, `macro.next_event` is the renderer's own pick.
 - **Check-in = alerte, pas un mini-brief** (2026-08-07, Vincent, arbitrating
   a reviewer divergence repeated four rounds: one scored the full version
   4,5/5 and asked for MORE, the other 2/5 and asked for one sentence). The
@@ -181,7 +188,18 @@ runs unattended on an EU VPS; this repo is the whole system.
   so the book chart draws the nearest three and the footer counts the
   rest (`+N further out, not drawn`): no silent cap, the same rule the
   book's queue already follows. The no-trade band is no longer shaded — its edges
-  ARE the two entry lines, and the header names it.
+  ARE the two entry lines, and the header names it. **CUSTOM CHART WORK
+  IS STOPPED** (2026-08-08 soir, Vincent: *"la référence c'est
+  TradingView… ça reste du bricolage. Pour moi arrêtons d'optimiser cette
+  partie en custom"*): the current renderer is frozen except bugs, no
+  more panel rounds on chart pixels, and the direction is NATIVE
+  TradingView — the licensed Advanced Charts widget (free, application
+  required: Vincent's action), our own datafeed serving our own candles
+  so the numbers stay the brief's, the native long/short position tool
+  drawn via its API; spike when the license lands, Playwright screenshot
+  pipeline unchanged. Same evening, images in hand: the
+  pill carries STATE AND SIDE again (V-77 re-reversed — one chart per
+  card killed the width constraint that forced state-only).
 - **One asset per Telegram chat** (2026-08-01, Vincent): per-asset bots via
   OI_TG_TOKEN_<ASSET> / OI_TG_CHAT_<ASSET> in the VPS .env (BotFather-made;
   absent -> default bot, fully backward-compatible). Weekly report stays on

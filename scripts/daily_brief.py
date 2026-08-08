@@ -140,6 +140,35 @@ def _asset_creds(env: dict, asset: str) -> tuple:
             env.get(f"OI_TG_CHAT_{asset}") or env["TELEGRAM_CHAT_ID"])
 
 
+def _act_of(prior: dict, act: str) -> str:
+    """The action a close triggers, in the standing brief's OWN terms.
+
+    "Triggers the short" on a branch the brief renders "No swing entry
+    under current risk parameters" would announce a setup the plan of
+    record does not offer — the coherence defect this repo keeps paying
+    for, found by `/code-review` the hour K-23 was reversed. The flag is
+    recomputed the way `effective_grade` computes it: net R:R under 2.0
+    is observation only, whatever the declared grade says.
+    """
+    want = "up" if act == "long" else "down"
+    for lv in (prior or {}).get("levels") or []:
+        if lv.get("direction") != want:
+            continue
+        try:
+            trig = float(lv["trigger"]["value"])
+            tgt = float(lv["first_target"]["value"])
+            inv = float(lv["invalidation"]["value"])
+            from openinterests.read import friction_for
+            rr = abs(tgt - trig) / abs(trig - inv)
+            cadence = ((prior.get("meta") or {}).get("cadence")) or ""
+            if rr - friction_for(cadence) < 2.0:
+                return f"{act} (observation only)"
+        except (KeyError, TypeError, ValueError, ZeroDivisionError):
+            pass
+        return act
+    return act
+
+
 def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
                    asset: str = "BTC") -> "str | None":
     """$0 check-in for non-swing days: short status while the swing bias holds.
@@ -241,9 +270,14 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
         # what this clause IS: the check-in MAY say what a close
         # triggers, because that is mechanical — it reads off the
         # standing plan — where C-07 forbids a market READING.
-        turns = "bullish" if side == "above" else "bearish"
-        after = (f"Spot is {by}{side} {px(level)}; a close {side} it turns "
-                 f"the plan {turns}.")
+        # K-23 REVERSED (Vincent, 2026-08-08): the clause names the ACTION
+        # a close triggers — "triggers the long" — not a plan-state
+        # metaphor. The reader still does not execute during calibration;
+        # naming the setup that goes live is mechanical, ordering an entry
+        # would not be, and the sentence does the first.
+        act = _act_of(prior, "long" if side == "above" else "short")
+        after = (f"Spot is {by}{side} {px(level)}; a close {side} it "
+                 f"triggers the {act}.")
     elif gap is not None and reach and gap <= reach / 2:
         # THE EVENING LEADS, and it is NOT nothing. Four rounds pushed this
         # sentence between "nothing to do" (true of the hands, false of the
@@ -263,7 +297,8 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
         # product's own candle-close semantics (found by `/code-review`
         # sweeping what the arbitration left half-applied).
         action = "Flat until tonight's 00:00 UTC close."
-        after = (f"A close {break_side} {near} turns the plan {way}.")
+        act = _act_of(prior, "long" if way == "bullish" else "short")
+        after = (f"A close {break_side} {near} triggers the {act}.")
     else:
         # AND THE QUIET BRANCH TOO. "Nothing to do today" is what three
         # voices called a regression on ETH: every daily close decides, and
@@ -285,16 +320,31 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
         # nearest, how far, and what a close through it does — so naming
         # it again is information, not repetition.
         action = "Flat" + (f" between {zone}." if zone else ".")
+        act = _act_of(prior, "long" if way == "bullish" else "short")
         after = (f"Nearest {near} — tonight's 00:00 UTC close {break_side} "
-                 f"it turns the plan {way}." if near else "")
+                 f"it triggers the {act}." if near else "")
+
+    # K-10 REVERSED (Vincent, 2026-08-08 — the 2026-08-07 subtraction had
+    # removed the event line entirely). ONE mention, only when the event
+    # lands BEFORE the close this message points at: that timing is its
+    # consequence, and an event past the close belongs to the next
+    # check-in. Deterministic — `macro.next_event` is chosen by the
+    # renderer (the machine cannot name tomorrow's payrolls over today's
+    # claims, which is the defect that got the model-picked line removed).
+    ev = ((state.get("macro") or {}).get("next_event"))
+    ev_ts = ((state.get("macro") or {}).get("next_event_ts"))
+    next_close = (int(now_ts // 86400) + 1) * 86400
+    if ev and isinstance(ev_ts, (int, float)) and now_ts < ev_ts < next_close:
+        after = (after + " " if after else "") + f"Before the close: {ev}."
 
     # THE CHECK-IN IS AN ALERT, NOT A SMALL BRIEF (Vincent, 2026-08-07,
     # arbitrating a divergence the reviewers repeated four rounds running:
     # one scored the full version 4,5/5 and asked for MORE, the other 2/5
     # and asked for a single sentence). The ruling is the minimal shape:
     # the posture, the distance to the nearest trigger, the next brief.
-    # Gone with it: the Status block, the spot line, the two-row Triggers
-    # block, and the event-risk line. What each side of the range means is
+    # Gone with it: the Status block, the spot line and the two-row
+    # Triggers block. The event-risk line came BACK on 2026-08-08 (K-10
+    # reversed, Vincent) in the one-mention form built above. What each side of the range means is
     # the BRIEF's job — the tail says which brief, and the reader opens it.
     # The cost is stated and accepted: the other side of the range is no
     # longer summarised here.

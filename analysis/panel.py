@@ -192,16 +192,19 @@ CHECKIN_PROMPT = (
     "la forme est ARBITRÉE et volontairement minimale (décision produit "
     "2026-08-07) — la posture du jour, la distance au déclencheur le plus "
     "PROCHE, et le brief de référence. Ne demande donc pas le second "
-    "déclencheur, le spot, un bloc statut, le risque événement ni le "
+    "déclencheur, le spot, un bloc statut ni le "
     "biais : ils ont été retirés exprès, ce que fait chaque côté du range "
-    "est le travail du BRIEF. "
+    "est le travail du BRIEF. L'ÉVÉNEMENT du jour est de retour par "
+    "décision de Vincent (2026-08-08, renversant K-10) : UNE mention, "
+    "seulement quand il tombe avant la clôture de ce soir — c'est sa "
+    "conséquence. Ne réclame ni scénario ni consensus autour. "
     # Vincent, 2026-08-08, arbitrant deux voix qui se contredisaient sur
     # la même phrase : nommer ce qu'une clôture DÉCLENCHE est mécanique
     # (ça se lit sur le plan en cours), là où C-07 interdit une LECTURE
     # de marché. Sans cette ligne, une voix file K-25 quand la
     # conséquence manque et l'autre file C-07 quand elle est là.
     "En revanche, dire ce qu'une CLÔTURE DÉCLENCHE — « une clôture sous "
-    "63,700 fait basculer le plan en baissier » — est AUTORISÉ et voulu "
+    "63,700 déclenche le short » — est AUTORISÉ et voulu "
     "(arbitrage Vincent 2026-08-08) : c'est mécanique, ça se lit sur le "
     "plan en cours, ce n'est pas une lecture de marché. Ne le file pas "
     "comme une clause de biais. Le niveau le plus proche peut donc "
@@ -280,11 +283,10 @@ CHART_PROMPT = (
     "l'image et le header en donne les bornes ; trois rendus ont été "
     "essayés et chacun est entré en collision avec le volume profile "
     "ou la boîte de risque. Ne réclame ni bandeau ni hachurage. "
-    "Sur le chart d'AGENT, une pastille WAITING/IN porte l'ÉTAT, pas le "
-    "côté : le côté est déjà dit par la couleur de la pastille ET par "
-    "l'aire (boîte verte au-dessus = long), alors que rien d'autre ne "
-    "dit si la carte est portée ou en attente ; ne réclame pas LONG/SHORT "
-    "dans la pastille. Le chart d'agent n'affiche PAS de zone de "
+    "Sur le chart d'AGENT, la pastille porte l'ÉTAT ET LE CÔTÉ "
+    "(« WAITING SHORT 63,300 ») — décision Vincent 2026-08-08 : depuis un "
+    "chart par carte la place existe, et le mot confirme ce que la "
+    "couleur ne fait que suggérer sur mobile. Le chart d'agent n'affiche PAS de zone de "
     "non-trade : c'est un LIVRE, pas un plan. "
     "Le POINTILLÉ du prix courant est le marqueur natif de la "
     "librairie, c'est-à-dire le standard lui-même : qu'il traverse "
@@ -413,7 +415,7 @@ def chart_review(png_path: Path, *, client=None,
     which = {"agent": ("\n\nCE CHART EST LE CHART D'AGENT (le LIVRE) : il "
                        "montre ce qui est PORTÉ, plusieurs cartes possibles, "
                        "pas de structure marché, pas de zone de non-trade, "
-                       "pas de plan. Les pastilles portent l'ÉTAT.\n"),
+                       "pas de plan. Les pastilles portent l'ÉTAT et le CÔTÉ.\n"),
              "brief": ("\n\nCE CHART EST LE CHART DE BRIEF : il montre la "
                        "structure marché et les DEUX branches conditionnelles "
                        "du plan. Il n'y a ni position portée, ni pastille "

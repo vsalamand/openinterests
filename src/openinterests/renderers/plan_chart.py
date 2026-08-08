@@ -251,16 +251,20 @@ def plan_chart_html(state: dict, read,
                 "color": LONG_COLOR if long_ else SHORT_COLOR,
                 "entry": float(entry), "target": float(tgt),
                 "stop": float(stop),
-                # THE STATE, AND ONLY THE STATE (Vincent, 2026-08-08,
-                # arbitrating a finding on its fourth recurrence — V-77 was
-                # my refusal and two more voices asked again in round 14).
-                # The side already has two carriers on this picture: the
-                # pill's colour and the AREA the whole standard is built on
-                # (a green box above the line is a long). The state has one,
-                # this word — so the word is the state's. It also buys back
-                # the room a ~84px cell needs when three cards are carried,
-                # which is what the two forms below used to negotiate.
+                # STATE AND SIDE, both words (Vincent, 2026-08-08 soir,
+                # reversing his own morning call after seeing the render).
+                # The morning ruling — state only — priced a constraint
+                # that no longer exists: it bought back room in a ~84px
+                # cell when three cards shared one frame, and one chart
+                # per card gave every pill the whole plan space. With the
+                # constraint gone, redundancy wins: the colour and the
+                # AREA still carry the side, and the word confirms what
+                # the colour only suggests on a phone in sunlight.
+                # The SHORT FORM keeps the state and drops the side — the
+                # side has two other carriers, the state has none — and
+                # only fires in the packed-layout backstop.
                 "entry_txt": (f"{'WAITING' if wait else 'IN'} "
+                              f"{'LONG' if long_ else 'SHORT'} "
                               f"{_fmt_px(float(entry), scale)}"),
                 "short_txt": (f"{'WAITING' if wait else 'IN'} "
                               f"{_fmt_px(float(entry), scale)}"),
@@ -757,11 +761,24 @@ function planLayout(w, h) {{
     // nothing, and a pill that did not fit spilled onto its neighbour's
     // boxes instead (found by `/code-review`, measured at today's
     // six-figure BTC scale).
-    const ptxt = p.entry_txt;
+    // Sheds in order: the P&L first, then size, then the SIDE (the short
+    // form keeps the state, which has no other carrier, and only fires in
+    // the packed-layout backstop — one chart per card gives the full pill
+    // the whole plan space), and truncates only past all three.
+    // …and the SIDE goes before the P&L: the side has two other carriers
+    // (colour, area), the unrealised R has none — shedding the R first
+    // deleted the number the pill exists for while keeping the word it
+    // can afford to lose (found by `/code-review`).
+    let ptxt = p.entry_txt;
     const pw = (extra, z) => textW(ptxt, z, 700)
       + (extra ? textW('  \\u00b7 ' + extra, z, 700) : 0) + 14;
     let pnl = (p.pnl && n <= 2) ? p.pnl : '', pz = fs;
     while (pz > 10 && pw(pnl, pz) > avail) pz--;
+    if (pw(pnl, pz) > avail && p.short_txt !== ptxt) {{
+      ptxt = p.short_txt;
+      pz = fs;
+      while (pz > 10 && pw(pnl, pz) > avail) pz--;
+    }}
     if (pnl && pw(pnl, pz) > avail) {{
       pnl = '';
       pz = fs;
