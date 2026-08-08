@@ -266,8 +266,14 @@ def test_the_agent_chart_carries_the_book_and_no_market_structure():
                 {"direction": "short", "entry": 63000.0, "target": 62000.0,
                  "stop": 63400.0, "waiting": True}]))
     assert d["vp"] is None and d["lines"] == []
+    # THE STATE, AND ONLY THE STATE (Vincent, 2026-08-08, arbitrating a
+    # finding on its fourth recurrence). The side has two carriers already
+    # — the pill's colour and the AREA the standard is built on; the state
+    # has this word and nothing else, so the word is the state's.
     assert [p["entry_txt"] for p in d["positions"]] == [
-        "IN LONG 64,200", "WAITING SHORT 63,000"]
+        "IN 64,200", "WAITING 63,000"]
+    assert not any("LONG" in p["entry_txt"] or "SHORT" in p["entry_txt"]
+                   for p in d["positions"])
     # a pending order is drawn as pending, not as a position held
     assert [p["pending"] for p in d["positions"]] == [False, True]
     assert d["zone"] is None          # the no-trade zone is a brief fact
@@ -823,10 +829,12 @@ def test_a_two_card_book_keeps_the_full_entry_pill(tmp_path):
     # The open position keeps everything: its state and its unrealised R.
     full = [p for p in pills if p.startswith("IN ")]
     assert len(full) == 1 and "R" in full[0], pills
-    # The one that genuinely cannot fit still names its side and its price
-    # — the short form is a fallback, not a truncation.
+    # The other names its state and its price. Since the side left the
+    # pill (2026-08-08) the two forms are the same text, which is the room
+    # the arbitration bought back.
     other = [p for p in pills if p not in full][0]
-    assert other.startswith(("WAITING SHORT", "SHORT")) and "63,000" in other
+    assert other.startswith("WAITING") and "63,000" in other
+    assert "SHORT" not in other
 
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")

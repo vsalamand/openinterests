@@ -116,9 +116,25 @@ def _product_lines(rows: list) -> list:
             acc = sum(m["judge_accuracy"] for m in judged) / len(judged)
             rec = sum(m["judge_recipe"] for m in judged) / len(judged)
             voi = sum(m["judge_voice"] for m in judged) / len(judged)
-            line += f" · judge {acc:.1f}/{rec:.1f}/{voi:.1f}"
+            # NAME THE AXES. "judge 4.2/3.4/3.6" is three numbers in a row
+            # with nothing to say which is which (round 14) — and the
+            # weakest of the three is the one the next fix should aim at.
+            line += (f" · judge acc/recipe/voice "
+                     f"{acc:.1f}/{rec:.1f}/{voi:.1f}")
         if aborted:
-            line += f" · {len(aborted)} run(s) published nothing"
+            # WITH THE REASON. "9 run(s) published nothing" out of eleven is
+            # the loudest number on the dashboard and it said nothing about
+            # what went wrong (round 14). The two causes need different
+            # actions: a gate failure is the read's problem, a starved run
+            # is the data's.
+            gate = [m for m in aborted if m.get("passed") is False
+                    and not m.get("aborted")]
+            starved = [m for m in aborted if m.get("aborted")]
+            why = ", ".join(p for p in (f"{len(gate)} gate" if gate else "",
+                                        f"{len(starved)} data" if starved
+                                        else "") if p)
+            line += (f" · {len(aborted)} run(s) published nothing"
+                     + (f" ({why})" if why else ""))
         out.append(line)
     checkins = sum(1 for m in rows if m.get("checkin"))
     if checkins:
