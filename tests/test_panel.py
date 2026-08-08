@@ -613,3 +613,41 @@ def test_the_agent_charts_reach_the_vision_review(tmp_path, capsys):
     # standard every time — its two lowest scores were entirely that
     assert {k for _, k in calls} == {"agent"}, calls
     assert "## chart · BTC" in out and "## chart · ETH" in out
+
+
+def test_the_panel_meters_its_own_tokens_and_journals_them(tmp_path):
+    """COÛTS said "hors panels (non instrumentés)" for a week and the
+    reviewers filed it every round — the panels are the unmeasured half of
+    a 50$/month cap. Every vendor call meters, text and vision alike, and
+    the round writes ONE row into the journal the budget line reads."""
+    import json
+    panel.USAGE.clear()
+
+    def fake_poster(url, body, headers=None, timeout=None):
+        return {"choices": [{"message": {"content": "review"},
+                             "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 1200, "completion_tokens": 300}}
+
+    txt = panel._openai_compat_call("SYS", "BRIEF", url="u", key="k",
+                                    model="grok-4", poster=fake_poster)
+    assert txt == "review"
+    assert panel.USAGE == [{"vendor": "text", "model": "grok-4",
+                            "in": 1200, "out": 300}]
+    mp = tmp_path / "metrics.jsonl"
+    row = panel.journal_usage(round_id="2026-08-08", path=mp)
+    assert row["product"] == "panel" and row["calls"] == 1
+    assert row["tokens_in"] == 1200 and row["tokens_out"] == 300
+    # NEVER a dollar figure: this repo has no rate card for the review
+    # vendors, and an invented one lands on the line whose whole job is to
+    # say whether we are under the cap.
+    assert "cost_usd" not in row
+    assert json.loads(mp.read_text(encoding="utf-8").strip())["product"] == "panel"
+    panel.USAGE.clear()
+
+
+def test_a_round_that_called_nobody_journals_nothing(tmp_path):
+    """An empty row would read as a panel that ran and cost nothing."""
+    panel.USAGE.clear()
+    mp = tmp_path / "metrics.jsonl"
+    assert panel.journal_usage(round_id="2026-08-08", path=mp) is None
+    assert not mp.exists()

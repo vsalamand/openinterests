@@ -27,9 +27,14 @@ def test_the_scratch_dir_is_not_the_briefs_dir():
 
 def test_a_preview_round_is_tagged_and_cannot_inflate_a_real_one():
     """The register's exactly-once rule keys on the round id: a preview
-    carrying the plain date would consume the day's real round."""
+    carrying the plain date would consume the day's real round — and one
+    id per DAY made the day's second preview consume the first's, which is
+    the same defect one level down (two rounds ran on 2026-08-08 and only
+    the first could ever be folded in)."""
     src = (REPO / "deploy" / "preview.py").read_text(encoding="utf-8")
-    assert 'today=f"{date}-preview"' in src
+    assert 'f"{date}-preview-"' in src
+    assert 'strftime("%H%M")' in src
+    assert "today=round_id" in src
     findings_spec = importlib.util.spec_from_file_location(
         "findings", REPO / "analysis" / "findings.py")
     findings = importlib.util.module_from_spec(findings_spec)

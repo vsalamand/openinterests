@@ -184,9 +184,23 @@ def main(argv=None) -> int:
     # inflate a real round's seen-count, and the register's exactly-once
     # rule keys on the round id.
     findings = _load("findings", REPO / "analysis" / "findings.py")
-    n = findings.ingest(sorted(SCRATCH.glob(f"{date}-panel-*.md")),
-                        today=f"{date}-preview")
-    print(f"preview: {n} finding(s) journalled for {date}-preview")
+    # ONE ROUND ID PER RUN, not per day. The register folds a round in
+    # exactly once, keyed on this id — so a second preview on the same day
+    # shared `{date}-preview` with the first and its findings were silently
+    # dropped at fold-in time. Silent under-reporting is the one failure
+    # the register exists to prevent, and it was sitting in the register's
+    # own feed. The stamp is the wall clock of THIS run (the artefacts are
+    # stamped 06:30 on purpose; the round is not an artefact).
+    round_id = (f"{date}-preview-"
+                + datetime.now(timezone.utc).strftime("%H%M"))
+    rows = findings.ingest(sorted(SCRATCH.glob(f"{date}-panel-*.md")),
+                           today=round_id)
+    print(f"preview: {len(rows)} finding(s) journalled for {round_id}")
+    # AND WHAT THEY SAY. The journal is on the VPS; this log is how the
+    # round reaches the build session, and "34 finding(s)" cost a whole
+    # retrieval round-trip through a full panel transcript to recover forty
+    # short lines.
+    print(findings.digest(rows))
     return rc
 
 

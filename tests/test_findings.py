@@ -104,7 +104,7 @@ def test_ingest_is_a_no_op_when_no_reviewer_emitted_a_block(tmp_path):
     jrn = tmp_path / "findings.jsonl"
     p = tmp_path / "2026-08-08-panel-BTC.md"
     p.write_text("## claude\n\nno structured block here\n", encoding="utf-8")
-    assert findings.ingest([p], journal=jrn, today="08-08") == 0
+    assert findings.ingest([p], journal=jrn, today="08-08") == []
     assert not jrn.exists()
 
 
@@ -116,7 +116,7 @@ def test_ingest_journals_because_the_vps_tree_is_reset_every_run(tmp_path):
     p = tmp_path / "2026-08-08-panel-BTC-checkin.md"
     p.write_text("## claude\n\nREGISTRE:\nNEW | ouvert | too long\n",
                  encoding="utf-8")
-    assert findings.ingest([p], journal=jrn, today="2026-08-08") == 1
+    assert len(findings.ingest([p], journal=jrn, today="2026-08-08")) == 1
     row = _j.loads(jrn.read_text(encoding="utf-8").strip())
     assert row["product"] == "checkin" and row["round"] == "2026-08-08"
 
@@ -308,7 +308,7 @@ def test_a_dashboard_panel_file_is_filed_under_the_dashboard(tmp_path):
                  encoding="utf-8")
     jp = tmp_path / "findings.jsonl"
     n = findings.ingest([p], journal=jp, today="2026-08-08")
-    assert n == 1
+    assert len(n) == 1
     import json
     row = json.loads(jp.read_text(encoding="utf-8").splitlines()[0])
     assert row["product"] == "dashboard", row

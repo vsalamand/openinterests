@@ -35,6 +35,30 @@ from openinterests.data.http import HttpError, post_json
 
 REPO = Path(__file__).resolve().parent.parent
 BRIEFS = REPO / "briefs"
+METRICS = REPO / "data" / "metrics.jsonl"
+
+#: Token usage of THIS process, appended by every vendor call — text and
+#: vision alike. The budget line said "hors panels (non instrumentés)" for
+#: a week and the reviewers filed it every round: the panels are the one
+#: unmeasured half of a 50$/month cap.
+#:
+#: A module-level accumulator rather than a threaded parameter because the
+#: reviewers are closures handed to `run_panel`, and one process is exactly
+#: one panel round — there is nothing to keep separate.
+#:
+#: TOKENS, NOT DOLLARS. This repo has a rate card for the two Claude models
+#: the pipeline generates with, and none for Fable, Grok or Gemini. A
+#: dollar figure would be a number I made up, on the one line whose whole
+#: job is to say whether we are under the cap.
+USAGE: list = []
+
+
+def _meter(vendor: str, model: str, tin, tout) -> None:
+    try:
+        USAGE.append({"vendor": vendor, "model": model,
+                      "in": int(tin or 0), "out": int(tout or 0)})
+    except (TypeError, ValueError):     # a fake response, a vendor quirk
+        pass
 
 #: Fable first (the reader's standing preference: maximum intelligence on
 #: judgment tasks), Sonnet as fallback when the key lacks Fable access.
@@ -306,6 +330,8 @@ def _vision_compat_call(png_bytes: bytes, prompt: str, *, url: str, key: str,
         "max_completion_tokens": 6000,
     }
     data = poster(url, body, headers={"Authorization": f"Bearer {key}"})
+    u = data.get("usage") or {}
+    _meter("vision", model, u.get("prompt_tokens"), u.get("completion_tokens"))
     choices = data.get("choices") or []
     first = choices[0] if choices else {}
     text = ((first.get("message") or {}).get("content") or "").strip()
@@ -377,6 +403,9 @@ def chart_review(png_path: Path, *, client=None,
                             "data": b64}},
                         {"type": "text", "text": prompt}]}],
                 )
+                _meter("vision", model,
+                       getattr(getattr(resp, "usage", None), "input_tokens", 0),
+                       getattr(getattr(resp, "usage", None), "output_tokens", 0))
                 text = "".join(b.text for b in resp.content
                                if getattr(b, "type", "") == "text").strip()
                 if getattr(resp, "stop_reason", "") == "max_tokens":
@@ -438,6 +467,9 @@ def _anthropic_call(prompt: str, brief: str, *, client=None,
                 system=prompt,
                 messages=[{"role": "user", "content": brief}],
             )
+            _meter("text", model,
+                   getattr(getattr(resp, "usage", None), "input_tokens", 0),
+                   getattr(getattr(resp, "usage", None), "output_tokens", 0))
             text = "".join(b.text for b in resp.content
                            if getattr(b, "type", "") == "text").strip()
             if text:
@@ -474,6 +506,8 @@ def _openai_compat_call(prompt: str, brief: str, *, url: str, key: str,
         body["max_tokens"] = 8000
         resp = poster(url, body, headers={"Authorization": f"Bearer {key}"},
                       timeout=120)
+    u = resp.get("usage") or {}
+    _meter("text", model, u.get("prompt_tokens"), u.get("completion_tokens"))
     choices = resp.get("choices") or []
     msg = (choices[0].get("message") or {}) if choices else {}
     text = msg.get("content")
@@ -649,8 +683,41 @@ def run_panel(brief_md: str, env: dict, *, reviewers_fn=reviewers,
     return "\n".join(out)
 
 
+def journal_usage(*, round_id: str, path=METRICS, now_ts=None) -> "dict | None":
+    """One metrics row per panel round: what the review cost in TOKENS.
+
+    Rides the SAME journal as the products (`product: "panel"`), because
+    the budget question is one question — and a second journal would be the
+    twin-drift defect this project keeps paying for.
+
+    `cost_usd` is deliberately absent, not zero: `openinterests.cost` has
+    rates for the two Claude models the pipeline generates with and for
+    nothing else, and a made-up dollar figure on the cap line is worse than
+    an honest volume. Never raises — accounting must not break a review.
+    """
+    if not USAGE:
+        return None
+    stamp = datetime.fromtimestamp(now_ts, timezone.utc) if now_ts else \
+        datetime.now(timezone.utc)
+    row = {"ts": stamp.strftime("%Y-%m-%dT%H:%MZ"), "product": "panel",
+           "round": round_id, "calls": len(USAGE),
+           "tokens_in": sum(u["in"] for u in USAGE),
+           "tokens_out": sum(u["out"] for u in USAGE),
+           "models": sorted({u["model"] for u in USAGE})}
+    try:
+        import json
+        p = Path(path)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        with p.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(row, sort_keys=True) + "\n")
+    except OSError:
+        pass
+    return row
+
+
 def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers,
-         chart_review_fn=chart_review, today: "str | None" = None) -> int:
+         chart_review_fn=chart_review, today: "str | None" = None,
+         metrics_path=METRICS) -> int:
     """`today` overrides the UTC date the run reviews — a seam, so tests
     state their own day instead of depending on the wall clock (the class
     of flake found this morning: an assertion that only held on the day it
@@ -772,6 +839,9 @@ def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers,
                     result, encoding="utf-8")
             except OSError:
                 pass
+    # WHAT THE ROUND COST, in the journal the budget line reads. A
+    # diagnostic run meters too: it spends real tokens.
+    journal_usage(round_id=date, path=metrics_path)
     return 0
 
 

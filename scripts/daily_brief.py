@@ -216,6 +216,7 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
               if have_spot and spot and level else "")
         action = (f"Watch tonight's 00:00 UTC close — spot is already "
                   f"{by}{side} {px(level)}.")
+        after = ""
     elif gap is not None and reach and gap <= reach / 2:
         # THE EVENING LEADS, and it is NOT nothing. Four rounds pushed this
         # sentence between "nothing to do" (true of the hands, false of the
@@ -230,18 +231,17 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
         # it never rounds to zero: this branch fires BECAUSE the level is
         # close, so `0.0%` is the one number it cannot afford to lose.
         action = (f"One thing today: tonight's 00:00 UTC close — "
-                  f"{near_side} {near} the plan turns {way}. "
-                  "Flat until then.")
+                  f"{near_side} {near} the plan turns {way}.")
+        after = "Flat until then."
     else:
         # AND THE QUIET BRANCH TOO. "Nothing to do today" is what three
         # voices called a regression on ETH: every daily close decides, and
         # a level being far is a REASON to stay flat, not a reason to say
         # the day is empty. Same two facts as the branch above, in the
         # order the distance deserves when it is large.
-        action = ("Flat"
-                  + (f" between {zone}" if zone else "")
-                  + (f". Nearest {near} — tonight's 00:00 UTC close decides."
-                     if near else "."))
+        action = "Flat" + (f" between {zone}." if zone else ".")
+        after = (f"Nearest {near} — tonight's 00:00 UTC close decides."
+                 if near else "")
 
     # THE CHECK-IN IS AN ALERT, NOT A SMALL BRIEF (Vincent, 2026-08-07,
     # arbitrating a divergence the reviewers repeated four rounds running:
@@ -287,8 +287,16 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
     # Two weights, one job each: the title names the product, the ACTION is
     # the only bold sentence. Everything that justified it moved back to
     # the brief.
+    # ONE SENTENCE, not one <b>. C-06 came back as a regression the morning
+    # the quiet branch gained its second sentence: "emphasis that is
+    # everywhere is emphasis nowhere" is about SENTENCES, and a bold span
+    # covering two of them dilutes exactly as much as bolding the whole
+    # message. So every branch returns the posture (bold) and what
+    # qualifies it (plain), and the qualifier rides the same line — the
+    # alert stays three lines tall.
+    body = f"<b>{action}</b>" + (f" {after}" if after else "")
     parts = [f"<b>Swing Check · {asset} · {dt.strftime('%b %d %H:%M')} UTC</b>",
-             "", f"<b>{action}</b>", "", tail]
+             "", body, "", tail]
     return "\n".join(parts)
 
 

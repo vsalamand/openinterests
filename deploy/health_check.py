@@ -168,6 +168,23 @@ def static_checks() -> None:
           "whose glob would be empty six days a week")
     for product in ("agent", "checkin", "dashboard"):
         check(f'"{product}"' in panel, f"panel knows the {product} product")
+    # THE BUDGET LINE'S OTHER HALF. The panels were the unmeasured half of
+    # a 50$/month cap for a week; a meter that stops being written would
+    # look exactly like a week with no panels.
+    check("journal_usage(" in panel and "USAGE.append" in panel,
+          "the panel meters its own token usage into the metrics journal")
+    wr = (REPO / "src" / "openinterests" / "weekly_report.py").read_text(
+        encoding="utf-8")
+    check("tokens_in" in wr, "the budget line reads the panel meter")
+    # A ROUND ID PER RUN, not per day: the register folds a round in
+    # exactly once, so two previews sharing `{date}-preview` silently lost
+    # the second one's findings.
+    prev = (REPO / "deploy" / "preview.py").read_text(encoding="utf-8")
+    check('f"{date}-preview-"' in prev,
+          "a second preview the same day gets its own round id")
+    check("findings.digest(" in prev,
+          "the preview prints its findings, so the round reaches the build "
+          "session without a retrieval round-trip")
     daily = (REPO / "deploy" / "run-daily.sh").read_text(encoding="utf-8")
     check("dashboard" in daily,
           "the runner panels the dashboard, so the product carrying the "
@@ -235,6 +252,24 @@ def vps_checks(today: str) -> None:
               warn=True)
 
 
+def summary(fails: list, warns: list) -> str:
+    """The last line — and the OPS section of the dashboard, which reads
+    exactly this string.
+
+    IT NAMES THEM. "0 failure(s), 1 warning(s)" told the reader something
+    was wrong without saying what, on the one surface whose job is to make
+    the system's state actionable (panel round 14, two voices). A warning
+    nobody can act on is a warning nobody acts on. ONE line: `_health_
+    summary` in the runner takes the last line of this output.
+    """
+    out = f"health: {len(fails)} failure(s), {len(warns)} warning(s)"
+    if fails:
+        out += " — FAIL: " + "; ".join(fails)
+    if warns:
+        out += " — WARN: " + "; ".join(warns)
+    return out
+
+
 def main() -> int:
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     static_checks()
@@ -242,7 +277,7 @@ def main() -> int:
         vps_checks(today)
     else:
         print("SKIP  VPS checks (no data/cron.log — static checkout)")
-    print(f"\nhealth: {len(fails)} failure(s), {len(warns)} warning(s)")
+    print("\n" + summary(fails, warns))
     return 1 if fails else 0
 
 
