@@ -499,18 +499,35 @@ def _ts_epoch(ts: str) -> "float | None":
     return None
 
 
-def _relation(card: dict, entry: float, held: list) -> str:
+def _relation(card: dict, entry: float, held: list,
+              waiting: bool = True) -> str:
     """How a waiting order relates to what is already ON — the two things a
     book must never leave the reader to work out (panel 2026-08-07).
 
-    CONFLICT: the order fills inside an open position's entry→stop span, so
-    triggering it means being long and short the same move — Grok's "SHORT
+    CONFLICT: the order fills while the open position is still live — its
+    entry sits anywhere inside that position's stop→target span — so
+    triggering it means being long and short the same move. Grok's "SHORT
     BTC 63,300 quasi au stop du LONG 64,000".
+    SUCCESSION: opposite side, same asset, but BEYOND the open position's
+    stop — the stop is hit first and the two are never carried together.
+    Filed as a missing conflict on three rounds running (D-08 again in
+    round 16, on a LONG 64,900 stopping at 64,000 against SHORTs waiting at
+    63,300 and 62,500) — and the reviewers are right that the book said
+    nothing, and wrong that it is a conflict. What it is, is an ORDER: the
+    row says so instead of leaving the reader to work out why no flag.
     ADD-ON: the order sits at an open position's TARGET, so it is the same
     trade continued, not a second one — Gemini's "le WAITING ETH LONG 1,955
     correspond exactement au Target du LONG actif".
     """
+    # THE STRONGEST RELATION WINS, over ALL the open cards — never the
+    # first one that matches. Returning from inside the loop let a
+    # succession against one position hide a real CONFLICT with another
+    # (two open shorts, a waiting long inside the second's stop→target
+    # span, and the row printed `↷ after SL`) — which also dropped it from
+    # EXPOSURE's count and silenced the emission alert. Found by
+    # `/code-review`.
     asset = card.get("asset")
+    found = set()
     for h in held:
         c = (h.get("card") or {})
         if c.get("asset") != asset:
@@ -519,8 +536,10 @@ def _relation(card: dict, entry: float, held: list) -> str:
         inv, tgt = c.get("invalidation"), (c.get("targets") or [None])[0]
         if e is None:
             continue
-        if inv is not None and min(e, inv) <= entry <= max(e, inv) \
-                and c.get("direction") != card.get("direction"):
+        if c.get("direction") == card.get("direction"):
+            pass
+        elif inv is not None and tgt is not None \
+                and min(inv, tgt) <= entry <= max(inv, tgt):
             # WITH WHAT (round-4 and round-5 reviews, three filings):
             # "conflict" alone is a flag the reader cannot act on. What it
             # DOES is stated once in the footer — the cards are
@@ -534,9 +553,24 @@ def _relation(card: dict, entry: float, held: list) -> str:
             # `⚠ vs LONG` on a SHORT row, with the open LONG listed
             # directly above: one glyph, one meaning, and the counterparty
             # named. That is what makes the legend unnecessary.
-            return f"⚠ vs {(c.get('direction') or '?').upper()}"
+            found.add(f"⚠ vs {(c.get('direction') or '?').upper()}")
+        elif waiting and inv is not None and (entry - inv) * (inv - e) > 0:
+            # Beyond the stop, on the far side of it: this order can only
+            # fill after that position is closed. Ten columns of the phone
+            # budget to end a finding on its fourth round — and `SL` is
+            # the word the row below already uses for that price.
+            # WAITING ONLY. A card that has already FILLED is carried
+            # right now, so "after SL" would state the opposite of the
+            # truth on its own row while EXPOSURE says `2 open` two lines
+            # above (found by `/code-review`).
+            found.add("↷ after SL")
         if tgt is not None and abs(entry - tgt) / max(abs(tgt), 1e-9) < 0.001:
-            return "↳ add-on"
+            found.add("↳ add-on")
+    # A conflict outranks a succession, and a succession an add-on: the
+    # reader needs the one that changes what happens, not the first match.
+    for marker in ("⚠ vs LONG", "⚠ vs SHORT", "↳ add-on", "↷ after SL"):
+        if marker in found:
+            return marker
     return ""
 
 
@@ -673,7 +707,7 @@ def _agent_book(cards_path, spots: dict, now_ts: int, *,
                 # (a near order, a conflict marker and the `next` flag at
                 # once) is exactly at the phone budget.
                 head += f" {_pct_html((entry - sp) / sp * 100)}"
-            rel = _relation(c, entry, filled)
+            rel = _relation(c, entry, filled, waiting=title == "WAITING")
             if rel:
                 head += f" {rel}"
             # Sorted by proximity since #126, but the reader still had to
