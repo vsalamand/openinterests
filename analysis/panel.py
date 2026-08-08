@@ -320,7 +320,7 @@ def _vision_compat_call(png_bytes: bytes, prompt: str, *, url: str, key: str,
 def chart_review(png_path: Path, *, client=None,
                  models: tuple = ANTHROPIC_MODELS,
                  env: "dict | None" = None, poster=post_json,
-                 findings: "str | None" = None) -> str:
+                 findings: "str | None" = None, kind: str = "") -> str:
     """Vision review of the day's plan-chart PNG. Never raises.
 
     A PANEL, not a fallback chain (Vincent, 2026-08-07: *"pourquoi sur le
@@ -340,7 +340,18 @@ def chart_review(png_path: Path, *, client=None,
     # and the vision ones are exactly who filed the dropped stop label
     # twice as NEW \u2014 the regression the feedback exists to name.
     reg = open_findings() if findings is None else findings
-    prompt = CHART_PROMPT + REGISTRE + (
+    # NAME THE PRODUCT. The lens describes both and the reviewer had to
+    # guess which image it was holding; one of three guessed wrong every
+    # time, and its two lowest scores were entirely that.
+    which = {"agent": ("\n\nCE CHART EST LE CHART D'AGENT (le LIVRE) : il "
+                       "montre ce qui est PORTÉ, plusieurs cartes possibles, "
+                       "pas de structure marché, pas de zone de non-trade, "
+                       "pas de plan. Les pastilles portent l'ÉTAT.\n"),
+             "brief": ("\n\nCE CHART EST LE CHART DE BRIEF : il montre la "
+                       "structure marché et les DEUX branches conditionnelles "
+                       "du plan. Il n'y a ni position portée, ni pastille "
+                       "d'état, ni livre — ne les réclame pas.\n")}.get(kind, "")
+    prompt = CHART_PROMPT + which + REGISTRE + (
         ("\n\n---\nCONSTATS DEJA ENREGISTRES : un constat marque corrige que "
          "tu vois REVENIR est une REGRESSION, cite son ID.\n" + reg)
         if reg else "")
@@ -742,7 +753,17 @@ def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers,
                 for png in pngs:
                     tag = ("chart" if len(pngs) == 1
                            else f"chart · {png.name.split('-')[-1].split('.')[0]}")
-                    result += f"\n## {tag}\n\n" + chart_review_fn(png) + "\n"
+                    # WHICH CHART IS THIS. `CHART_PROMPT` describes both
+                    # products and left the reviewer to infer which one it
+                    # was looking at. Two of three inferred it; Grok judged
+                    # the BRIEF charts against the AGENT standard and gave
+                    # them 2/5 for missing a state pill and for showing a
+                    # plan — both of which are the brief chart's whole job
+                    # (round 13). The image now says what it is.
+                    kind = ("agent" if png.name.endswith(".agent.png")
+                            else "brief")
+                    result += (f"\n## {tag}\n\n"
+                               + chart_review_fn(png, kind=kind) + "\n")
             print(result)
             if args.vendors:
                 continue  # diagnostic run — never pollute the delta chain

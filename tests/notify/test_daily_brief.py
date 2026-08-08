@@ -266,8 +266,8 @@ def test_checkin_intraday_breach_switches_to_watching_wording(tmp_path):
     # posture AND why, because the day something is happening is the worst
     # day to make the reader assemble it from four blocks.
     assert txt.split("\n")[2] == (
-        "<b>Watch tonight's 00:00 UTC close — spot is already above "
-        "65,450, sellers no longer in control intraday.</b>")
+        "<b>Watch tonight's 00:00 UTC close — spot is already "
+        "0.6% above 65,450.</b>")
     assert "Still valid" not in txt
     assert "Status:" not in txt and "Triggers" not in txt
 
@@ -1402,7 +1402,8 @@ def test_the_checkin_is_an_alert_not_a_small_brief(tmp_path):
     body = [l for l in txt.split("\n") if l.strip()]
     assert body == [
         "<b>Swing Check · BTC · Jul 22 06:30 UTC</b>",
-        "<b>Nothing to do today — flat between 63,700 and 65,450.</b>",
+        "<b>Flat between 63,700 and 65,450. Nearest 63,700 (1.2% below "
+        "spot) — tonight's 00:00 UTC close decides.</b>",
         "If it triggers, the plan is in the Jul 20 brief · "
         "Next full brief: Thursday Jul 23.",
     ], body
@@ -1410,6 +1411,51 @@ def test_the_checkin_is_an_alert_not_a_small_brief(tmp_path):
     for gone in ("Status:", "Triggers", "Daily close", "Spot ",
                  "main event risk", "Bias"):
         assert gone not in txt, gone
+
+
+def test_every_checkin_branch_names_the_close_and_the_distance(tmp_path):
+    """K-19 and K-20 came back as regressions on three voices, K-20 on
+    BOTH assets — because the round-10 fix touched ONE branch and this
+    function has three. A partial sweep is the defect class the register
+    named the day before (A-37), recurring inside twenty-four hours.
+
+    Every branch: the distance to the nearest level, measured from spot,
+    and the close named. None of them says the day is empty — every daily
+    close decides, and a level being far is a reason to stay flat, not a
+    reason to claim there is nothing.
+    """
+    db = _load_daily_brief()
+    import re as _re
+    base = json.loads(Path(STATE_PATH).read_text(encoding="utf-8"))
+    seen = []
+    for i, spot in enumerate((64500.0,   # quiet: nearest trigger far
+                              64150.0,   # near: inside half a daily range
+                              65830.0)):  # breached: spot beyond the trigger
+        # Its OWN tree per case: a run writes today's brief, and the next
+        # iteration would then take a different path entirely.
+        root = tmp_path / f"case{i}"
+        (root / "briefs").mkdir(parents=True)
+        (root / "briefs" / "2026-07-20-BTC.read.json").write_text(
+            json.dumps(_swing_read_dict()), encoding="utf-8")
+        state = json.loads(json.dumps(base))
+        state["series"] = {"candles_4h": _candles_4h_full_day(1784592000, 64500)}
+        state["structure"]["spot_usd"] = spot
+        st = root / "state.json"
+        st.write_text(json.dumps(state), encoding="utf-8")
+        sends = []
+        kwargs = _run_kwargs(root, _FakeClient([]), sends, [])
+        kwargs["env"] = _env(OI_STATE_PATH=str(st))
+        assert db.run(**kwargs) == 0
+        body = [l for l in sends[0][2].split("\n") if l.strip()][1]
+        seen.append(body)
+        assert "Nothing" not in body, body
+        assert "00:00 UTC close" in body, body
+        # a distance, and the direction it runs in — the breach branch
+        # words it the other way round ("already above X by 0.6%"), which
+        # is the same two facts
+        assert _re.search(r"\d+\.\d+%", body), body
+        assert _re.search(r"\b(above|below)\b", body), body
+    assert len(set(seen)) == 3, seen     # three branches, three sentences
 
 
 def test_every_waiting_row_carries_its_countdown_and_the_nearest_is_named(tmp_path):

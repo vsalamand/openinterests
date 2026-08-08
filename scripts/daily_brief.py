@@ -186,75 +186,62 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
     # distrust both. One formatter, at the asset's own scale.
     px = (lambda v: _fmt_px(v, up or dn or 0))
     zone = " and ".join(px(v) for v in (dn, up) if v is not None)
+    # THE NEAREST TRIGGER AND ITS DISTANCE, computed ONCE, for EVERY
+    # branch. Computing it inside the quiet branch is exactly how two of
+    # the three ended up saying nothing about it: K-20 came back as a
+    # regression on BOTH assets and K-19 on ETH, because the round-10 fix
+    # touched one branch and this function has three. A partial sweep is
+    # the defect class the register named the day before (A-37) and it
+    # recurred inside twenty-four hours.
+    edges = [(abs(v - spot), w, v)
+             for v, w in ((dn, "bearish"), (up, "bullish"))
+             if v is not None and have_spot]
+    gap, way, lvl = min(edges) if edges else (None, "", None)
+    reach = _daily_range(candles)
+    near_side = ("below" if lvl < spot else "above") if gap is not None else ""
+    near = (f"{px(lvl)} ({_pct_mag_html(100 * gap / spot)}% {near_side} spot)"
+            if gap is not None else "")
+
     if breach:
         side, level = breach
-        who = "sellers" if side == "above" else "buyers"
-        # NO DATE here either: both branches of this function speak about
-        # the same appointment and must say it the same way (see below).
+        # NO BIAS CLAUSE. "sellers no longer in control intraday" is a
+        # reading, and readings are the BRIEF's job — the arbitration that
+        # made this an alert removed it, and it had crept back.
+        # ITS REFERENCE TOO. This branch measures against the LEVEL that
+        # was breached — the one number the sentence is about — so the
+        # percentage is of that level, and the level is named right after
+        # it. The other two anchor on spot and say so. Every branch names
+        # what its distance is measured from; that was the whole of K-20.
+        by = (f"{_pct_mag_html(abs(spot - level) / level * 100)}% "
+              if have_spot and spot and level else "")
         action = (f"Watch tonight's 00:00 UTC close — spot is already "
-                  f"{side} {px(level)}, {who} no longer in control "
-                  "intraday.")
+                  f"{by}{side} {px(level)}.")
+    elif gap is not None and reach and gap <= reach / 2:
+        # THE EVENING LEADS, and it is NOT nothing. Four rounds pushed this
+        # sentence between "nothing to do" (true of the hands, false of the
+        # day) and "tonight decides" (true of the day, silent on the
+        # hands). This branch EXISTS because a trigger is within half a
+        # daily range, so the honest form states the one thing there is,
+        # then the posture until then.
+        # WHICH close: "tonight's close" could be the daily one or a 4h
+        # candle, and for a level 1% away the hour changes everything.
+        # THE PERCENTAGE NAMES ITS REFERENCE: "(0.8% above)" reads as 0.8%
+        # above the LEVEL, not above the price — filed on both assets. And
+        # it never rounds to zero: this branch fires BECAUSE the level is
+        # close, so `0.0%` is the one number it cannot afford to lose.
+        action = (f"One thing today: tonight's 00:00 UTC close — "
+                  f"{near_side} {near} the plan turns {way}. "
+                  "Flat until then.")
     else:
-        # "Nothing to do today" is right on a quiet tape and wrong when a
-        # trigger is one candle away — "trop catégorique quand le niveau
-        # est à 1,1%". The reader's decision is unchanged (still flat),
-        # but the POSTURE is not: one is a day to ignore, the other a day
-        # to be there at the close. The yardstick is HALF the typical
-        # daily range: `gap` is one-directional while a range spans both,
-        # and a posture line that hedges every day says nothing.
-        # It names WHICH trigger and at what price — a bias flip is not a
-        # continuation, and the level is the one thing to watch tonight.
-        edges = [(abs(v - spot), w, v)
-                 for v, w in ((dn, "bearish"), (up, "bullish"))
-                 if v is not None and have_spot]
-        gap, way, lvl = min(edges) if edges else (None, "", None)
-        reach = _daily_range(candles)
-        if gap is not None and reach and gap <= reach / 2:
-            # THE EVENING LEADS. "Nothing to do yet — … tonight's close
-            # decides" files itself under "nothing to do" for a reader in
-            # a hurry, and tonight's close is the ONE appointment of the
-            # day (round-5 review). Same facts, the charge inverted — and
-            # the direction is spelled, since "1.1% away" never said
-            # whether the level was above or below.
-            side = "below" if lvl < spot else "above"
-            # WHICH close: "tonight's close" could be the daily one or a
-            # 4h candle, and for a level 1% away the hour changes
-            # everything (round-6 review).
-            # DATED. "Tonight's 00:00 UTC close" is in fact tomorrow's
-            # date, and a tired reader on a phone can be a day out
-            # (round-7 review).
-            # TODAY first, the appointment second. Dating the close made
-            # it read as a FUTURE day — "nothing before Aug 08" hides
-            # that Aug 08 00:00 is tonight (round-8 review). And the
-            # distance carries its direction: "1.1% away" never said
-            # above or below.
-            # AND IT IS NOT NOTHING. Four rounds pushed this sentence
-            # between "nothing to do" (true of the hands, false of the
-            # day) and "tonight decides" (true of the day, silent on the
-            # hands), and round 9 finally named the contradiction: *"« Nothing
-            # today » est légèrement faux — il y a bien quelque chose
-            # aujourd'hui : vérifier la clôture."* This branch EXISTS
-            # because a trigger is within half a daily range; the honest
-            # form states the one thing there is, then the posture until
-            # then. Both findings are satisfied by saying both.
-            # THE PERCENTAGE NAMES ITS REFERENCE. "above 64,900 (0.8%
-            # above)" reads as 0.8% above 64,900 — the level, not the
-            # price — and both reviewers filed it on both assets in round
-            # 10 ("(0.8% above) sans référence explicite", "double « below »
-            # ambigu"). Two words fix it, and they answer the standing
-            # "spot is missing" finding at the same time: a distance FROM
-            # SPOT is the proximity, which is all the alert owes.
-            # And it never rounds to zero. This branch fires BECAUSE the
-            # level is close, so "(0.0% below spot)" is the one number it
-            # cannot afford to lose — the same defect the book carries at
-            # its own scale (A-25).
-            dist = _pct_mag_html(100 * gap / spot)
-            action = (f"One thing today: tonight's 00:00 UTC close — "
-                      f"{side} {px(lvl)} ({dist}% {side} spot) the plan "
-                      f"turns {way}. Flat until then.")
-        else:
-            action = ("Nothing to do today — flat"
-                      + (f" between {zone}." if zone else "."))
+        # AND THE QUIET BRANCH TOO. "Nothing to do today" is what three
+        # voices called a regression on ETH: every daily close decides, and
+        # a level being far is a REASON to stay flat, not a reason to say
+        # the day is empty. Same two facts as the branch above, in the
+        # order the distance deserves when it is large.
+        action = ("Flat"
+                  + (f" between {zone}" if zone else "")
+                  + (f". Nearest {near} — tonight's 00:00 UTC close decides."
+                     if near else "."))
 
     # THE CHECK-IN IS AN ALERT, NOT A SMALL BRIEF (Vincent, 2026-08-07,
     # arbitrating a divergence the reviewers repeated four rounds running:
@@ -815,9 +802,13 @@ def _agent_book(cards_path, spots: dict, now_ts: int, *,
     # state. A clause saying so would be a legend for the one marker
     # Vincent ruled must speak for itself (A-21). Refused in the register,
     # and stated in the reviewers' brief so it stops costing a slot.
+    # The RECORD is an events-surface footer. On the dashboard the AGENT
+    # section already carries W/L per cohort — and it applies the intraday
+    # count restart, which this total does not, so the two lines could
+    # never add up (D-01, "record 6W/16L ≠ somme des produits").
     resolved = [s for s in states.values()
                 if s.get("r") is not None and s["status"] != "no_fill"]
-    if len(resolved) >= 3:
+    if include_events and len(resolved) >= 3:
         rs = [s["r"] for s in resolved]
         wins = sum(1 for r in rs if r > 0)
         foot.append(f"Record: {wins}W/{len(rs) - wins}L, "
