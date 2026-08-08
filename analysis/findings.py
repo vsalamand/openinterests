@@ -144,11 +144,10 @@ def _dedupe(entries: list) -> list:
         if e["id"] != "NEW":
             out.append(e)
             continue
-        k = _key(e["text"])
         twin = next((o for o in out if o["id"] == "NEW"
                      and o["product"] == e["product"]
                      and o.get("round") == e.get("round")
-                     and _overlap(o["text"], e["text"]) >= 0.4),
+                     and _overlap(o["text"], e["text"]) >= SAME_ROUND),
                     None)
         if twin is None:
             out.append(e)
@@ -158,6 +157,18 @@ def _dedupe(entries: list) -> list:
 def _overlap(a: str, b: str) -> float:
     ka, kb = _key(a), _key(b)
     return len(ka & kb) / len(ka | kb) if ka and kb else 0.0
+
+
+#: Word-overlap bars for calling two findings the same one. They differ on
+#: purpose. WITHIN one round, three vendors are describing the same
+#: artefact under the same lens, so a near-miss is far more likely to be a
+#: paraphrase than a second defect. ACROSS rounds the prior is much weaker,
+#: and the failure is asymmetric: an extra row costs a line, a swallowed
+#: one costs a defect nobody ever sees again. Measured on real pairs, 0.4
+#: across rounds merges opposites — *"le ratio est absent"* and *"le ratio
+#: est faux"* overlap 0.67 on words while naming different bugs.
+SAME_ROUND = 0.4
+ACROSS_ROUNDS = 0.8
 
 
 def _open_twin(lines: list, head: str, text: str) -> "tuple | None":
@@ -177,7 +188,7 @@ def _open_twin(lines: list, head: str, text: str) -> "tuple | None":
             continue
         cells = [c.strip() for c in lines[i].strip("|").split("|")]
         if (len(cells) >= 3 and re.fullmatch(r"[A-Z]-\d{2}", cells[0])
-                and _overlap(cells[1], text) >= 0.4):
+                and _overlap(cells[1], text) >= ACROSS_ROUNDS):
             return i, cells
     return None
 
@@ -208,6 +219,7 @@ def merge(register: str, entries: list, today: str) -> str:
     """Apply one round's entries to the register text. Pure function."""
     entries = _dedupe(entries)
     lines = register.splitlines()
+    bumped: set = set()
     for e in entries:
         rows = _rows("\n".join(lines))
         if e["id"] != "NEW" and e["id"] in rows:
@@ -255,8 +267,17 @@ def merge(register: str, entries: list, today: str) -> str:
         # backlog. A reviewer citing an ID still goes through the branch
         # above; this only catches the ones filed as NEW.
         twin = _open_twin(lines, head, e["text"])
+        if twin is not None and twin[1][0] in bumped:
+            # ONCE PER ROUND on this path. `_dedupe` is pairwise and word
+            # overlap is not transitive: A matched B, B matched C, A did
+            # not match C, so three phrasings survived dedupe and bumped
+            # one row three times. An inflated recurrence count is worse
+            # than no count — "sixth round" is the register's whole claim.
+            # An EXPLICIT id citation still counts per vendor, on purpose.
+            continue
         if twin is not None:
             i, cells = twin
+            bumped.add(cells[0])
             seen = cells[2]
             first = seen.split("→")[0].strip().split(" ")[0] or today
             n = int((re.search(r"\((\d+)×\)", seen) or ["", "1"])[1]) + 1
@@ -264,22 +285,17 @@ def merge(register: str, entries: list, today: str) -> str:
                         else f"{today} ({n}×)")
             lines[i] = "| " + " | ".join(cells) + " |"
             continue
-        text = "\n".join(lines)
-        if head not in text:              # create the section before Fixed
-            anchor = next((i for i, l in enumerate(lines)
-                           if l.startswith("## Fixed")), len(lines))
-            lines[anchor:anchor] = [head, "",
-                                    "| ID | Finding | Raised | Test that closes it |",
-                                    "|---|---|---|---|", ""]
         fid = _next_id("\n".join(lines), prefix)
-        at = next(i for i, l in enumerate(lines) if l == head)
-        end = next((i for i in range(at + 1, len(lines))
-                    if lines[i].startswith("## ")), len(lines))
-        last = max((i for i in range(at, end) if lines[i].startswith("| ")),
-                   default=at)
         # `(à définir)` on purpose: the register test fails on an open row
         # with no test, so a new finding cannot quietly join the pile.
-        lines.insert(last + 1,
+        # THROUGH `_insert_open`, the one implementation. This path used to
+        # anchor on the last `| ` line of the section, which in an EMPTY
+        # section is the header row — so the new row landed ABOVE the
+        # `|---|` separator and broke the table. Every Open section is
+        # empty right now, so the next finding filed would have hit it. The
+        # regression path already anchored on the separator and got it
+        # right: two implementations of one insertion, disagreeing.
+        _insert_open(lines, e["product"],
                      f"| {fid} | {e['text']} | {today} (1×) | (à définir) |")
     return "\n".join(lines) + ("\n" if register.endswith("\n") else "")
 

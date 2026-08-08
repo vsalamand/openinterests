@@ -182,6 +182,17 @@ def static_checks() -> None:
     prev = (REPO / "deploy" / "preview.py").read_text(encoding="utf-8")
     check('f"{date}-preview-"' in prev,
           "a second preview the same day gets its own round id")
+    # ...and so do the two SCHEDULED rounds. They shared the bare date, so
+    # a fold-in between 06:30 and 13:05 dropped every tactical finding of
+    # that day — the register's exactly-once rule working against it.
+    ids = []
+    for sh in ("run-daily.sh", "run-intraday.sh"):
+        text = (REPO / "deploy" / sh).read_text(encoding="utf-8")
+        m = re.search(r'findings\.py --ingest[\s\S]{0,300}?--date "([^"]+)"',
+                      text)
+        ids.append(m.group(1) if m else sh)
+    check(len(set(ids)) == len(ids),
+          "the two scheduled panel rounds ingest under distinct round ids")
     check("findings.digest(" in prev,
           "the preview prints its findings, so the round reaches the build "
           "session without a retrieval round-trip")

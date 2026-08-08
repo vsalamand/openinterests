@@ -855,13 +855,15 @@ def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers,
             except OSError:
                 pass
     # WHAT THE ROUND COST, in the journal the budget line reads. A
-    # diagnostic run meters too: it spends real tokens.
-    # WHAT THE ROUND COST, in the journal the budget line reads. A
     # diagnostic run meters too, and so does a preview: they spend real
     # tokens against the same cap. `round_id` is what tells them apart — a
     # preview passes its own, so its spend is counted and still
     # distinguishable from the scheduled round of the same day.
-    journal_usage(round_id=round_id or date, path=metrics_path)
+    # THROUGH `env`, not the process environment: this function takes an
+    # injectable env and every other lookup honours it, so reading
+    # `os.environ` here would make the seam a half-seam.
+    journal_usage(round_id=round_id or date,
+                  path=metrics_path or env.get("OI_METRICS_PATH"))
     return 0
 
 

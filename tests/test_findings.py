@@ -67,7 +67,9 @@ def test_a_new_id_never_collides_with_an_existing_one():
                          today="08-08")
     ids = [l.split("|")[1].strip() for l in out.splitlines()
            if l.startswith("| B-")]
-    assert ids == sorted(set(ids)), ids
+    # newest first, like the regression path that shares this insertion —
+    # what matters is that no id is reused
+    assert len(ids) == len(set(ids)), ids
     assert "B-02" in ids and "B-03" in ids
 
 
@@ -322,13 +324,13 @@ def test_the_same_defect_filed_in_two_rounds_stays_one_row():
     own backlog."""
     reg = ("# R\n\n## Open — chart\n\n| ID | Finding | Raised | Test |\n"
            "|---|---|---|---|\n"
-           "| V-01 | VAH absent du profil de volume, seuls POC et VAL "
+           "| V-01 | VAH absent du profil de volume : seuls POC et VAL "
            "affichés | 08-08 (1×) | (à définir) |\n\n## Fixed\n\n"
            "| ID | Finding | Fixed | Test |\n|---|---|---|---|\n")
     after = findings.merge(reg, [{
         "id": "NEW", "verdict": "ouvert", "product": "chart",
-        "text": "VAH absente du profil de volume (seuls POC et VAL sont "
-                "affichés à gauche)"}], "08-08-preview-1423")
+        "text": "VAH absent du profil de volume, seuls POC et VAL "
+                "affichés"}], "08-08-preview-1423")
     assert "V-02" not in after, after
     assert "08-08 → 08-08-preview-1423 (2×)" in after
 
@@ -346,3 +348,40 @@ def test_a_genuinely_different_defect_still_opens_its_own_row():
         "text": "pastille IN chevauche la boîte rouge sur le chart agent"}],
         "08-08-preview-1423")
     assert "V-02" in after
+
+
+def test_two_opposite_defects_are_never_merged_into_one_row():
+    """Word overlap says these are the same finding — 0.67 — and they name
+    opposite bugs. Across rounds the bar is 0.8 for exactly this: an extra
+    row costs a line, a swallowed one costs a defect nobody sees again."""
+    reg = ("# R\n\n## Open — brief\n\n| ID | Finding | Raised | Test |\n"
+           "|---|---|---|---|\n"
+           "| B-01 | le ratio net de friction est absent de la branche "
+           "haussière | 08-08 (1×) | x |\n\n## Fixed\n\n"
+           "| ID | Finding | Fixed | Test |\n|---|---|---|---|\n")
+    after = findings.merge(reg, [{
+        "id": "NEW", "verdict": "ouvert", "product": "brief",
+        "text": "le ratio net de friction est faux dans la branche "
+                "haussière"}], "08-08-preview-1500")
+    assert "B-02" in after, after
+
+
+def test_one_round_never_bumps_the_same_row_twice():
+    """`_dedupe` is pairwise and word overlap is not transitive: A matched
+    B, B matched C, A did not match C, so three phrasings survived and
+    bumped one row three times. "Sixth round" is the register's whole
+    claim — an inflated count is worse than no count."""
+    reg = ("# R\n\n## Open — chart\n\n| ID | Finding | Raised | Test |\n"
+           "|---|---|---|---|\n"
+           "| V-01 | les ratios R sont trop petits sur mobile | 08-08 (1×) "
+           "| x |\n\n## Fixed\n\n| ID | Finding | Fixed | Test |\n"
+           "|---|---|---|---|\n")
+    twice = [{"id": "NEW", "verdict": "ouvert", "product": "chart",
+              "round": "r", "text": "les ratios R sont trop petits sur "
+                                    "mobile"},
+             {"id": "NEW", "verdict": "ouvert", "product": "chart",
+              "round": "r", "text": "les ratios sont R trop petits sur "
+                                    "mobile aussi"}]
+    after = findings.merge(reg, twice, "08-08-preview-1500")
+    row = next(l for l in after.splitlines() if l.startswith("| V-01"))
+    assert "(2×)" in row, row

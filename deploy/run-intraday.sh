@@ -75,7 +75,11 @@ if ls briefs/"$(date -u +%F)"-*-tactical.md 2>/dev/null | grep -v -- '-panel-' |
   # Merge the round's findings into the register (2026-08-07). The panel
   # is worth what the correction loop is worth: without this the register
   # is a snapshot someone has to remember to write, and nobody does.
+  # ITS OWN ROUND ID, and only its own file: the register folds a round in
+  # exactly once, so sharing the bare date with the 06:30 runner meant one
+  # of the two days' halves was always dropped at fold-in.
   PYTHONPATH=src ./.venv/bin/python analysis/findings.py --ingest \
-    briefs/"$(date -u +%F)"-panel-*.md --date "$(date -u +%F)" \
+    briefs/"$(date -u +%F)"-panel-*-tactical.md \
+    --date "$(date -u +%F)-tactical" \
     >> data/cron.log 2>&1 || true
 fi
