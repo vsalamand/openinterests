@@ -199,6 +199,13 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
     gap, way, lvl = min(edges) if edges else (None, "", None)
     reach = _daily_range(candles)
     near_side = ("below" if lvl < spot else "above") if gap is not None else ""
+    # WHERE THE LEVEL IS and WHICH WAY IT BREAKS are two different facts,
+    # and they diverge when spot sits exactly on a trigger: the breach
+    # tests are strict, so an equal price is not a breach, and `near_side`
+    # then says "above" for a level a close BELOW would break. The break
+    # side reads off the trigger's own direction (found by
+    # `/code-review`).
+    break_side = ("below" if way == "bearish" else "above") if way else ""
     near = (f"{px(lvl)} ({_pct_mag_html(100 * gap / spot)}% {near_side} spot)"
             if gap is not None else "")
 
@@ -228,9 +235,15 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
         # situe le spot sans dire quelle clôture déclenche". The other two
         # branches say it; this one — the branch that fires when it is
         # ALREADY happening — had stopped.
+        # THE DIRECTION, NAMED. "a close there" left the reader to infer
+        # which way, on the branch where price is already past the level
+        # (K-25, round 20). Vincent's arbitration the same day settles
+        # what this clause IS: the check-in MAY say what a close
+        # triggers, because that is mechanical — it reads off the
+        # standing plan — where C-07 forbids a market READING.
         turns = "bullish" if side == "above" else "bearish"
-        after = (f"Spot is {by}{side} {px(level)}; a close there turns the "
-                 f"plan {turns}.")
+        after = (f"Spot is {by}{side} {px(level)}; a close {side} it turns "
+                 f"the plan {turns}.")
     elif gap is not None and reach and gap <= reach / 2:
         # THE EVENING LEADS, and it is NOT nothing. Four rounds pushed this
         # sentence between "nothing to do" (true of the hands, false of the
@@ -244,8 +257,13 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
         # above the LEVEL, not above the price — filed on both assets. And
         # it never rounds to zero: this branch fires BECAUSE the level is
         # close, so `0.0%` is the one number it cannot afford to lose.
+        # AND THIS BRANCH TOO. "Below 63,700 (0.7% below spot) the plan
+        # turns bearish" names no close, so on the branch where price is
+        # CLOSEST to the level it read as a touch rule — against the
+        # product's own candle-close semantics (found by `/code-review`
+        # sweeping what the arbitration left half-applied).
         action = "Flat until tonight's 00:00 UTC close."
-        after = f"{near_side.capitalize()} {near} the plan turns {way}."
+        after = (f"A close {break_side} {near} turns the plan {way}.")
     else:
         # AND THE QUIET BRANCH TOO. "Nothing to do today" is what three
         # voices called a regression on ETH: every daily close decides, and
@@ -258,18 +276,17 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
         # range is what the posture is ABOUT, so it keeps both bounds; the
         # second sentence drops the price it just printed and keeps what
         # it adds, which is the distance and the close.
-        # ONE PRINT PER LEVEL. "Flat between 63,700 and 65,450" followed by
-        # "Nearest 63,700 (1.2% below spot)" put the same number on the
-        # message twice — "une info, deux impressions" (round 19). The
-        # range is what the posture is ABOUT, so it keeps both bounds; the
-        # second sentence drops the price it has just printed and keeps
-        # what it adds, the distance and the close. There is no other
-        # case: `zone` is built from the same two triggers `lvl` is the
-        # nearest of, so the price is always already there.
+        # THE LEVEL EARNS ITS SECOND PRINT. Round 19 filed the range and
+        # the nearest level as "une info, deux impressions" and round 20
+        # filed the nearest level as unnamed — the two asks are opposite,
+        # and what settles them is Vincent's arbitration (2026-08-08):
+        # the check-in MAY say what a close triggers. The second sentence
+        # now carries something the range does not — which level is
+        # nearest, how far, and what a close through it does — so naming
+        # it again is information, not repetition.
         action = "Flat" + (f" between {zone}." if zone else ".")
-        after = (f"Nearest is {_pct_mag_html(100 * gap / spot)}% "
-                 f"{near_side} spot — tonight's 00:00 UTC close decides."
-                 if near else "")
+        after = (f"Nearest {near} — tonight's 00:00 UTC close {break_side} "
+                 f"it turns the plan {way}." if near else "")
 
     # THE CHECK-IN IS AN ALERT, NOT A SMALL BRIEF (Vincent, 2026-08-07,
     # arbitrating a divergence the reviewers repeated four rounds running:

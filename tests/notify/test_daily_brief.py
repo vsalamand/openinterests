@@ -227,7 +227,10 @@ def test_checkin_says_tonight_decides_when_a_trigger_is_within_a_day(tmp_path):
     # something is happening.
     assert txt.split("\n")[2] == (
         "<b>Flat until tonight's 00:00 UTC close.</b> "
-        "Below 63,700 (0.7% below spot) the plan turns bearish.")
+        # THE CLOSE, ON THIS BRANCH TOO: "Below 63,700 … the plan turns
+        # bearish" named none, so on the branch where price is CLOSEST
+        # it read as a touch rule — against the product's own semantics.
+        "A close below 63,700 (0.7% below spot) turns the plan bearish.")
     # The percentage names WHAT it is measured from. "0.7% below" alone
     # reads as 0.7% below 63,700 — the level, not the price (round 10,
     # both reviewers, both assets).
@@ -275,7 +278,9 @@ def test_checkin_intraday_breach_switches_to_watching_wording(tmp_path):
         # the branch must still say what the close DOES — dropping the
         # adverb dropped the only clause naming a consequence, and K-25
         # came back as a regression on it (round 19).
-        "Spot is 0.6% above 65,450; a close there turns the plan "
+        # THE DIRECTION, NAMED: "a close there" left the reader to infer
+        # which way, on the branch where price is already past the level.
+        "Spot is 0.6% above 65,450; a close above it turns the plan "
         "bullish.")
     assert "Still valid" not in txt
     assert "Status:" not in txt and "Triggers" not in txt
@@ -1587,11 +1592,13 @@ def test_the_checkin_is_an_alert_not_a_small_brief(tmp_path):
     body = [l for l in txt.split("\n") if l.strip()]
     assert body == [
         "<b>Swing Check · BTC · Jul 22 06:30 UTC</b>",
-        # ONE PRINT PER LEVEL: the range already carries 63,700, so the
-        # second sentence keeps what it ADDS — the distance and the close
-        # ("une info, deux impressions", round 19).
-        "<b>Flat between 63,700 and 65,450.</b> Nearest is 1.2% below "
-        "spot — tonight's 00:00 UTC close decides.",
+        # THE LEVEL EARNS ITS SECOND PRINT (Vincent, 2026-08-08): the
+        # sentence carries what the range does not — which level is
+        # nearest, how far, and what a close through it DOES. Naming it
+        # again is information, not repetition.
+        "<b>Flat between 63,700 and 65,450.</b> Nearest 63,700 (1.2% below "
+        "spot) — tonight's 00:00 UTC close below it turns the plan "
+        "bearish.",
         # K-25 IS CLOSED IN THE BODY: the line above names the level, the
         # direction and the close. Repeating them here printed the same
         # two facts twice — "deux phrases pour une seule information"
@@ -1648,6 +1655,17 @@ def test_every_checkin_branch_names_the_close_and_the_distance(tmp_path):
         # is the same two facts
         assert _re.search(r"\d+\.\d+%", body), body
         assert _re.search(r"\b(above|below)\b", body), body
+        # AND WHAT THE CLOSE DOES (Vincent's arbitration, 2026-08-08):
+        # naming what a close TRIGGERS is mechanical, it reads off the
+        # standing plan, where C-07 forbids a market reading. Every
+        # branch says it — this function has three, and a partial sweep
+        # of it is the defect class that has recurred here four times.
+        # a close, named, with the side it breaks on — the quiet branch
+        # words it "tonight's 00:00 UTC close below it", the other two
+        # "a close below/above it"
+        assert _re.search(r"close (below|above) it|a close (below|above)",
+                          body), body
+        assert _re.search(r"turns the plan (bullish|bearish)", body), body
     assert len(set(seen)) == 3, seen     # three branches, three sentences
 
 
