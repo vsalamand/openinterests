@@ -5,6 +5,21 @@ introduces this file is the anteriority proof; any later edit is a recorded
 protocol deviation (the diff is the audit trail, same rule as
 VALIDATION-intraday.md).
 
+## Closure (2026-08-08 — recorded protocol deviation)
+
+Round 1 was **closed early by the reader** (Vincent: "Clos"), before any
+cohort reached N=40 filled — the trigger was the swing journal at −0.53R
+over 17 resolutions. Under the evaluation rules below, that means the
+hypotheses are read as **descriptive sign-checks at closure**, not as the
+pre-registered round-boundary confirmations: any slice under SLICE_MIN on
+either side carries to round 2 unchanged, and nothing in the closure
+readout may be claimed as "confirmed" beyond what the rules already
+allowed. The readout of record is `analysis/round1_readout.py` (run on
+the VPS, where the journals live). Hypotheses not decidable at closure
+are candidates for re-registration in this file's round-2 successor —
+re-registration is explicit, never carried by default. This section is
+the audit trail of the early stop.
+
 ## Why this file exists
 
 An exploratory look at N=40 will ALWAYS find something — that is the

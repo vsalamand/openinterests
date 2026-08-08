@@ -269,6 +269,24 @@ runs unattended on an EU VPS; this repo is the whole system.
   first CDO decision). Prompt-side only, non-contaminating. LEXICON-term
   revision deferred to the round boundary: a lexicon bump reopens the
   cohort and would restart the intraday count a third time.
+- **ROUND 1 IS CLOSED** (2026-08-08, Vincent: *"Clos"*, after the −0.53R /
+  17 swing resolutions discussion — *"On sait déjà que ça ne fonctionne
+  pas en l'état… Ce n'est pas comme ça qu'on construit un produit de
+  façon incrémentale"*): the round closes EARLY, before N=40, by product
+  decision — so the readout is DESCRIPTIVE ONLY, no H0/H1 verdict is
+  claimed (the VALIDATION decision rule needed N=40; closing early
+  forfeits the verdict, not the honesty). `analysis/round1_readout.py`
+  is the deterministic closure readout (funnel, realized vs declared,
+  MFE/MAE, the five hypotheses as sign-checks at SLICE_MIN, the
+  pre-registered overlap/cluster disclosure, product vs shadow, and the
+  exploratory gamma-gate question from the 10x pass); it runs on the VPS
+  where the journals live. **Round 2 does NOT start until its conditions
+  are discussed with Vincent** (*"je veux bien qu'on discute des
+  conditions du round 2 avant de le lancer"*) — production continues
+  unchanged in the interim; the interim cards are journaled but belong
+  to no decision count until round-2 pre-registration defines the
+  restart. Carried to the round-2 agenda by Vincent: **entry/exit
+  timeframe at 15m or 5m** (discussed in a previous session).
 - **Weekly 10x pass** (2026-08-08, Vincent: "go pour la proposition
   weekly 10x… cela va alimenter le backlog d'idées pour le round 2"):
   Fridays after the dashboard, `panel.py --tenx` asks every voice ONE
@@ -536,6 +554,23 @@ fakes, zero network.
   `claude/conversation-continuation-2b575u` → PR to main → self-merge →
   rebase branch on main → optional validation trigger → report results in
   French. See `.claude/skills/ship/SKILL.md`.
+- **Claude model policy for BUILD sessions** (2026-08-08, Vincent: *"Peux
+  tu me dire qd tu penses qu'il faut changer de modèle ? De façon
+  proactive, à tout moment dans le projet"*): the agent ANNOUNCES model
+  switches proactively at task transitions — one line, "this next block
+  is X-type work, switch to Y / stay on Z", any time the work class
+  changes, without waiting to be asked. The grid: **Sonnet 5** is the
+  daily head (ship-loop iteration, mechanical fixes, tests, doc sweeps,
+  readouts — most of the volume); **Fable** for round boundaries,
+  arbitration prep, adversarial audits, protocol design, and as
+  escalation after two failed Sonnet attempts on the same bug; **Opus 5**
+  is near-never — its niche is fallback for HARD work when Fable credit
+  is exhausted (it is deeper than Sonnet but slower and less sharp than
+  Fable per credit; for everything mechanical Sonnet beats it on
+  cost, for everything hard Fable beats it on quality). This grid is for
+  the BUILD conversation; the PIPELINE's models are product decisions
+  recorded elsewhere (generation `claude-opus-4-8`, judge Sonnet, chart
+  vision Sonnet-first, panel voices).
 - **Method changes are explicit decisions** (2026-08-03, Vincent, after
   the silent spec-first drift): any change to the WAY we work that
   touches quality or traceability (dropping/reviving the spec cycle,
