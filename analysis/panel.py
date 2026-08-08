@@ -209,6 +209,14 @@ CHECKIN_PROMPT = (
     "que la seconde porte ce que le range ne porte pas : lequel est le "
     "plus proche, à quelle distance, et ce qu'une clôture au travers "
     "fait. Ce n'est pas une répétition. "
+    # K-24 est fermée : dater la clôture EN PLUS de « tonight's » était la
+    # double datation retirée au round 12. Et « Watch » est une posture,
+    # pas un verbe d'exécution — le lecteur n'exécute pas.
+    "« tonight's 00:00 UTC close » se lit tel quel : c'est ainsi qu'un "
+    "trader nomme la clôture quotidienne, et y ajouter la date (« le 09 ») "
+    "est la DOUBLE DATATION retirée au round 12 (K-24). De même « Watch » "
+    "est une posture, pas une consigne d'exécution. Ne file ni l'une ni "
+    "l'autre. "
     "Il est envoyé les jours SANS nouveau brief. "
     "Test principal : en 5 secondes, sais-tu s'il faut faire quelque "
     "chose aujourd'hui ? Juge : la hiérarchie (l'essentiel d'abord), ce "
