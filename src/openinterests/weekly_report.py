@@ -289,7 +289,14 @@ def _panel_line(rows: list) -> str:
     """
     prows = [m for m in rows if _product_of(m) == "panel"]
     if not prows:
-        return "Panels : aucun run mesuré cette semaine"
+        # SAY WHAT THE OTHER SCORES ARE. A reviewer read "aucun run
+        # mesuré" beside the judge scores of the PRODUITS section and
+        # concluded the monthly cost was unverifiable (round 16) — two
+        # different spends, one of which is measured and named right
+        # above. The line says which is which.
+        return ("Panels : aucun run mesuré cette semaine — les notes "
+                "des produits ci-dessus sont celles du juge, une "
+                "dépense distincte et déjà comptée")
     tin = sum(m.get("tokens_in") or 0 for m in prows)
     tout = sum(m.get("tokens_out") or 0 for m in prows)
     calls = sum(m.get("calls") or 0 for m in prows)

@@ -591,6 +591,14 @@ function planLayout(w, h) {{
                  alpha: alpha(false), pending: !!p.pending, weak: !!p.weak,
                  clipped, pos: i}});
     boxes.push({{x, w: bw, y0: yE, y1: yS, rgb: '224,122,119', warm: true,
+                 // THE HUE, NOT THE ALPHA. "Le risque se lit moins vite
+                 // que le gain" (round 16, on the book): at equal alpha a
+                 // dark salmon on #131517 carries less than the mint
+                 // green does. The alpha is capped by V-31 — 0.195
+                 // swallowed the library's price line — so the fill gets
+                 // a brighter red instead, and the border keeps the
+                 // colour the side is identified by.
+                 fillRgb: '245,120,114',
                  alpha: alpha(true), pending: !!p.pending, weak: !!p.weak,
                  clipped: stopClipped, pos: i}});
     // A WAITING ORDER HAS NO ENTRY LINE, and does not need one: its
@@ -641,7 +649,13 @@ function planLayout(w, h) {{
     // box, and a red warning on a green area is a colour contradiction
     // ("label rouge dans la boîte verte du long", round 11).
     if (p.rr) {{
-      const rsize = Math.max(11, fs - 3);
+      // V-86, SIX FOIS EN UN ROUND, les deux voix, sur les quatre charts:
+      // "ratios trop fins/petits sur mobile sombre". It was the smallest
+      // and lightest text on the picture, and it is the number that
+      // prices the trade. One step down from the price it qualifies, not
+      // three, and at the same weight — the hierarchy survives a single
+      // step.
+      const rsize = Math.max(13, fs - 2);
       const rh = Math.round(rsize * 1.35), th = Math.round(fs * 1.35);
       // INSIDE THE PROFIT BOX when the box has room, which is where the
       // standard puts it and where it stays ATTACHED to what it prices.
@@ -653,8 +667,7 @@ function planLayout(w, h) {{
       const ry = room2 ? (yTgt < yE ? yTgt + step : yTgt - step)
                        : (yTgt < yE ? yTgt - step : yTgt + step);
       put(edge(ry), p.rr + (p.weak ? ' \\u00b7 below 2R' : ''),
-          p.weak ? '#e0a458' : '#7fe3b4', rsize, p.weak ? 700 : 600,
-          x, bw, null);
+          p.weak ? '#e0a458' : '#7fe3b4', rsize, 700, x, bw, null);
     }}
     // EVERY BOX NAMES ITS OWN RISK EDGE. A stop that is also another
     // position's entry lives in ANOTHER CELL, so dropping its label does
@@ -698,8 +711,17 @@ function planLayout(w, h) {{
       while (pz > 10 && pw(pnl, pz) > avail) pz--;
     }}
     const pillTruncated = pw(pnl, pz) > avail;
-    const ew = Math.min(pw(pnl, pz), Math.max(avail, 30));
+    let ew = Math.min(pw(pnl, pz), Math.max(avail, 30));
     const ex = Math.min(w - ew - gap, x);
+    // NO ORPHAN STUB. There is no pending line any more, but the entry
+    // is still drawn — it is the edge the two boxes SHARE, running the
+    // full cell — and an opaque pill covering all but its last few
+    // pixels leaves a mark that reads as a residue: "tiret gris orphelin
+    // après la pastille" came back on the ETH book in round 16, in its
+    // new form. Under a dash period, the pill's own background absorbs
+    // what is left rather than leaving it to be read as debris.
+    const stub = (x + bw) - (ex + ew);
+    if (stub > 0 && stub < 14) ew = (x + bw) - ex;
     const eh = Math.round(pz * 1.4) + 4;
     labels.push({{text: ptxt, pnl, color: p.color, size: pz, weight: 700,
                   // Coloured by SIGN, not by side: "-0.6R" printed inside
@@ -725,7 +747,7 @@ function paintPlan(ctx, L) {{
     // trade on offer.
     ctx.globalAlpha = b.weak ? .45 : 1;
     const y0 = Math.min(b.y0, b.y1), y1 = Math.max(b.y0, b.y1);
-    ctx.fillStyle = 'rgba(' + b.rgb + ',' + b.alpha + ')';
+    ctx.fillStyle = 'rgba(' + (b.fillRgb || b.rgb) + ',' + b.alpha + ')';
     ctx.fillRect(b.x, y0, b.w, y1 - y0);
     ctx.strokeStyle = 'rgba(' + b.rgb + ',' + (b.warm ? .95 : .75) + ')';
     ctx.lineWidth = b.warm ? 2 : 1;
@@ -746,8 +768,13 @@ function paintPlan(ctx, L) {{
   for (const ln of L.lines) {{
     const g = ctx.createLinearGradient(ln.x0, 0, ln.x1, 0);
     g.addColorStop(0, 'rgba(' + ln.rgb + ',0)');
-    g.addColorStop(.38, 'rgba(' + ln.rgb + ',0)');
-    g.addColorStop(.62, 'rgba(' + ln.rgb + ',.95)');
+    // IT FADES LATER (round 16): "les lignes d'entrée s'étendent jusqu'au
+    // bord gauche par-dessus les bougies, alors que le plan vit à
+    // droite". The level still has to read against the price action that
+    // produced it — that is why it is not simply cut at the plan space —
+    // but it needs less of the frame to do it.
+    g.addColorStop(.55, 'rgba(' + ln.rgb + ',0)');
+    g.addColorStop(.72, 'rgba(' + ln.rgb + ',.95)');
     g.addColorStop(1, 'rgba(' + ln.rgb + ',.95)');
     ctx.fillStyle = g;
     ctx.fillRect(ln.x0, ln.y - 2, ln.x1 - ln.x0, 4);

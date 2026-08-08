@@ -1136,6 +1136,45 @@ def test_no_legend_because_the_marker_says_what_it_means(tmp_path):
     assert not [l for l in book.splitlines() if l.startswith("<i>")]
 
 
+def test_an_order_beyond_an_open_stop_says_it_comes_after(tmp_path):
+    """D-08 on its fourth round. A waiting SHORT at 63,300 against an open
+    LONG 64,900 stopping at 64,000 was filed as an unflagged conflict —
+    three reviewers, three rounds. They are right that the book said
+    nothing and wrong that it is a conflict: the stop is hit first, so the
+    two are never carried together. It is a SUCCESSION, and saying so
+    answers the finding instead of contradicting it.
+
+    The conflict marker still fires where a conflict is real — anywhere
+    inside the open position's stop→target span, which is where both would
+    be live at once."""
+    db = _load_daily_brief()
+    from openinterests.cards import journal as _j
+    p = tmp_path / "cards.jsonl"
+    held = _seed_card(p, asset="BTC", direction="long",
+                      entry=64900.0, stop=64000.0, target=66924.0)
+    _j.append_event({"event": "filled", "card_id": held.card_id,
+                     "ts": "2026-07-21T12:00:00Z", "entry_ref": 64900.0}, p)
+    _seed_card(p, asset="BTC", direction="short",     # beyond the stop
+               entry=63300.0, stop=63900.0, target=61000.0)
+    book = db._agent_book(p, {"BTC": 64369.0}, NOW)
+    assert "↷ after SL" in book, book
+    assert "⚠" not in book, book
+    # …and EXPOSURE stays silent, because nothing is carried at once
+    assert "opposite an open card" not in book, book
+
+    # The real conflict: an order that fills while the position is live.
+    q = tmp_path / "clash.jsonl"
+    held2 = _seed_card(q, asset="BTC", direction="long",
+                       entry=64900.0, stop=64000.0, target=66924.0)
+    _j.append_event({"event": "filled", "card_id": held2.card_id,
+                     "ts": "2026-07-21T12:00:00Z", "entry_ref": 64900.0}, q)
+    _seed_card(q, asset="BTC", direction="short", entry=65800.0,
+               stop=66300.0, target=64200.0)          # inside stop→target
+    clash = db._agent_book(q, {"BTC": 64369.0}, NOW)
+    assert "⚠ vs LONG" in clash, clash
+    assert "1 waiting opposite an open card" in clash, clash
+
+
 def test_exposure_says_what_the_aggregate_hides(tmp_path):
     """Two round-15 dashboard findings, one block. "Conflit BTC LONG ouvert
     vs SHORT en attente non signalé dans EXPOSURE": the marker is on the
@@ -1275,11 +1314,21 @@ def test_agent_book_lines_fit_a_phone_column(tmp_path):
     # the price scale is exactly what the budget is spent on: the worded
     # `target … · stop …` row measured 45 columns at six figures with
     # ordinary values, on a test that was green (A-30).
-    _seed_card(p, asset="BTC", direction="long",
-               entry=104900.0, stop=104000.0, target=106924.0)
+    held = _seed_card(p, asset="BTC", direction="long",
+                      entry=104900.0, stop=104000.0, target=106924.0)
+    # A FILLED card, so `_relation` actually fires: with none, it returned
+    # "" and the widest row this test exists to measure — the one carrying
+    # a relation marker AND the `← next` flag — was never built (found by
+    # `/code-review`).
+    from openinterests.cards import journal as _j
+    _j.append_event({"event": "filled", "card_id": held.card_id,
+                     "ts": "2026-07-22T04:00:00Z", "entry_ref": 104900.0}, p)
+    _seed_card(p, asset="BTC", direction="short",      # beyond the stop
+               entry=103300.0, stop=103900.0, target=101000.0)
     _seed_card(p, asset="ETH", direction="short",
                entry=1882.5, stop=1918.0, target=1825.0)
     book = db._agent_book(p, {"BTC": 104783.0, "ETH": 1912.0}, NOW)
+    assert "↷ after SL" in book, book
     for line in book.splitlines():
         # The italic footer is a LEGEND, not a row: it explains what a flag
         # means, wraps naturally, and is read once. The budget exists for

@@ -929,6 +929,50 @@ def test_the_book_chart_draws_what_it_can_read_and_counts_the_rest(tmp_path):
 
 
 @pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_the_ratio_is_not_the_smallest_text_on_the_chart(tmp_path):
+    """V-86, the most repeated finding of round 16: six filings, both
+    voices, all four charts — "ratios trop fins/petits sur mobile
+    sombre". It was three sizes below the price it qualifies and a weight
+    lighter, and it is the number that prices the trade. One step down,
+    same weight: the hierarchy survives a single step."""
+    pytest.importorskip("playwright")
+    L = _plan(plan_chart_html(_busy_state(), _fixture_read()))
+    ratios = [l for l in L["labels"] if l["text"].startswith(("→", "+", "0.", "1.", "2.", "8."))
+              and "R" in l["text"]]
+    assert ratios, [l["text"] for l in L["labels"]]
+    prices = [l for l in L["labels"] if l["price"] is not None]
+    for r in ratios:
+        assert r["size"] >= 13, r
+        assert r["weight"] >= 700, r
+        assert r["size"] >= min(p["size"] for p in prices) - 2, (r, prices)
+
+
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+def test_no_stub_survives_beside_an_entry_pill(tmp_path):
+    """"Tiret gris orphelin après la pastille", round 16, in its new form:
+    there is no pending line any more, but the entry is still drawn — it
+    is the edge the two boxes SHARE, running the full cell — and an opaque
+    pill covering all but its last few pixels leaves a mark that reads as
+    debris. Either what is left is long enough to read as an edge, or the
+    pill absorbs it."""
+    pytest.importorskip("playwright")
+    state = _busy_state()
+    spot = state["structure"]["spot_usd"]
+    book = [{"direction": "long", "entry": round(spot) - 400 * k,
+             "target": round(spot) + 900 - 400 * k,
+             "stop": round(spot) - 1300 - 400 * k, "waiting": k > 0}
+            for k in range(3)]
+    L = _plan(plan_chart_html(state, _fixture_read(), variant="agent",
+                              filled=book))
+    pills = [l for l in L["labels"] if l.get("pill")]
+    assert len(pills) == 3, pills
+    for i, pill in enumerate(pills):
+        box = [b for b in L["boxes"] if b["pos"] == i][0]
+        stub = (box["x"] + box["w"]) - (pill["x"] + pill["w"])
+        assert stub <= 0 or stub >= 14, (pill["text"], stub)
+
+
+@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
 def test_the_book_chart_never_drops_what_is_carried(tmp_path):
     """The cap keeps the nearest three, and "nearest" alone would drop a
     position that filled far from spot in favour of three waiting orders
