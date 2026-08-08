@@ -302,9 +302,15 @@ def chart_review(png_path: Path, *, client=None,
                  findings: "str | None" = None) -> str:
     """Vision review of the day's plan-chart PNG. Never raises.
 
-    Anthropic first (Fable, then Sonnet), then the other vendor keys —
-    a model fallback inside ONE provider does not survive that provider
-    running out of credit.
+    A PANEL, not a fallback chain (Vincent, 2026-08-07: *"pourquoi sur le
+    chart Grok ne tourne pas ? c'est souvent lui qui donne les feedbacks
+    traders et lecteurs les plus pertinents"*). Every text product gets
+    every available voice; the charts got the FIRST one that answered, so
+    Grok — the trader's eye — never saw a chart at all as long as Fable
+    worked. Each vendor now reviews the image and every review is kept.
+
+    Inside Anthropic the model list stays a fallback (Fable, then Sonnet):
+    two models of one provider are not two voices.
     """
     import base64
     import os
@@ -317,10 +323,10 @@ def chart_review(png_path: Path, *, client=None,
         ("\n\n---\nCONSTATS DEJA ENREGISTRES : un constat marque corrige que "
          "tu vois REVENIR est une REGRESSION, cite son ID.\n" + reg)
         if reg else "")
+    out, last = [], None
     try:
         png_bytes = Path(png_path).read_bytes()
         b64 = base64.standard_b64encode(png_bytes).decode()
-        last = None
         if client is None and env.get("ANTHROPIC_API_KEY"):
             import anthropic
             client = anthropic.Anthropic()
@@ -347,10 +353,12 @@ def chart_review(png_path: Path, *, client=None,
                     text += ("\n\n(review TRUNCATED at the token cap — the "
                              "findings below the cut were lost)")
                 if text:
-                    return f"[{model}]\n{text}"
+                    out.append(f"[{model}]\n{text}")
+                    break          # two models of one provider are one voice
             except Exception as e:  # noqa: BLE001 — try the fallback model
                 last = e
-        # Cross-vendor fallback: the other panel keys are vision-capable.
+        # EVERY other vision-capable key, as its own voice — not as a
+        # substitute for the first one that happened to answer.
         for label, url, key_env, model_env, default in (
                 ("gemini", "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
                  "GEMINI_API_KEY", "OI_GEMINI_MODEL", GEMINI_MODEL),
@@ -360,16 +368,23 @@ def chart_review(png_path: Path, *, client=None,
                 continue
             model = env.get(model_env, default)
             try:
-                text = _vision_compat_call(
+                out.append(f"[{label}:{model}]\n" + _vision_compat_call(
                     png_bytes, prompt, url=url, key=env[key_env],
-                    model=model, poster=poster)
-                note = (f"\n(anthropic vision unavailable: "
-                        f"{type(last).__name__}{_billing_hint(last)})" if last else "")
-                return f"[{label}:{model}]\n{text}{note}"
-            except Exception as e:  # noqa: BLE001 — try the next vendor
+                    model=model, poster=poster))
+            except Exception as e:  # noqa: BLE001 — one vendor never kills it
                 last = e
-        return (f"(chart review failed: {type(last).__name__}: "
-                f"{str(last)[:200]}{_billing_hint(last)})")
+                out.append(f"[{label}:{model}]\n(review failed: "
+                           f"{type(e).__name__}: {str(e)[:200]}"
+                           f"{_billing_hint(e)})")
+        if not out:
+            return (f"(chart review failed: {type(last).__name__}: "
+                    f"{str(last)[:200]}{_billing_hint(last)})")
+        # A missing PRIMARY is an operator problem, not a quiet gap.
+        if last is not None and not any(o.startswith("[claude")
+                                        for o in out):
+            out.append(f"(anthropic vision unavailable: "
+                       f"{type(last).__name__}{_billing_hint(last)})")
+        return "\n\n".join(out)
     except Exception as e:  # noqa: BLE001 — a chart review never kills the panel
         return (f"(chart review failed: {type(e).__name__}: "
                 f"{str(e)[:200]}{_billing_hint(e)})")
