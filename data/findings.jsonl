@@ -912,3 +912,34 @@
 {"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Label stop 1,917.5 frôle le marqueur natif du prix 1,915.5 — serré sur mobile", "verdict": "ouvert"}
 {"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Aucune anomalie visuelle détectée sur ce chart agent", "verdict": "ouvert"}
 {"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Respect total du format livre (pastilles WAITING + boîtes risque)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1107", "text": "VAH non étiqueté alors que le standard brief annonce POC+VAH+VAL ; bord haut de la value area muet", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1107", "text": "Ligne d'entrée LONG 64,900 et pointillé du prix (64,948) quasi superposés, ambiguïté au premier regard", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1107", "text": "Étiquette SHORT 63,300 chevauche la boîte rouge du stop ; empilement serré avec 63,700", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1107", "text": "Header daté Aug 6 alors que l'axe montre des bougies après le 7 — datation à vérifier", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1107", "text": "Collision visuelle entre le marqueur spot natif de l'axe et le label d'entrée LONG 64,900", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1107", "text": "Volume Profile incomplet sur le contexte gauche (niveau VAH manquant)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1107", "text": "Aucun écart constaté sur ce brief (structure + branches nettes)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1107", "text": "Double label 1,882.5 (bas du stop long + entrée SHORT) empilés sur la même ligne, lisible comme deux niveaux", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1107", "text": "Label stop short 1,917.5 quasi collé au marqueur natif 1,915.5 sur l'axe, risque de confusion", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1107", "text": "Remplissage des boîtes trop transparent en thème sombre, distinction portée par les seules bordures", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1107", "text": "Texte ratios trop petit dans boîtes (brief mobile)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1107", "text": "Bordure rouge SHORT manque de contraste sur fond noir", "verdict": "ouvert"}
+{"id": "B-14", "product": "dashboard", "round": "2026-08-08-preview-1107", "text": "Distances WAITING toujours sans référentiel nommé sur le dashboard", "verdict": "regression"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview-1107", "text": "Swing sans N cible ni critère de verdict alors que Day Trade affiche 2/40", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview-1107", "text": "Conflit BTC LONG ouvert vs 2 SHORT en attente non signalé dans EXPOSURE", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview-1107", "text": "Triplet judge 4.2/3.4/3.6 sans libellés de dimensions", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview-1107", "text": "Total +20,5R agrégé masque qu'une carte pèse 15,8R", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview-1107", "text": "« 9 runs published nothing » vs 11 briefs : relation runs/briefs ambiguë", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview-1107", "text": "9+2 runs publiés sans sortie (Swing/Day)", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview-1107", "text": "Verdict N différé, protocole swing bloqué", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview-1107", "text": "Warning OPS : full brief → shadow journal", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1107", "text": "Cible 57,759 hors cadre : boîte verte tronquée sans marquage, hauteur non proportionnelle au R affiché", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1107", "text": "Points parasites « . » isolés après les deux pastilles WAITING", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1107", "text": "Glow de la ligne de fill trop brillant, masque partiellement les bougies récentes", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1107", "text": "Collision visuelle et chevauchement des boîtes pointillées des positions en attente (WAITING 62,500 et 63,300)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1107", "text": "Pastilles agent portent le côté (WAITING LONG/SHORT) au lieu de l'état seul, écart au standard", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1107", "text": "Remplissage des boîtes rouges quasi invisible sur fond sombre mobile, seul le contour dashed les délimite", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1107", "text": "Étiquette 1,917.5 du short frôle le marqueur natif 1915.5 sur l'axe, risque de confusion sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1107", "text": "Tiret gris orphelin après chaque pastille d'entrée, bruit visuel sans fonction", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1107", "text": "pastille agent inclut côté (LONG/SHORT) au lieu de seul état WAITING", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1107", "text": "prix d’entrée short ancré en haut de boîte au lieu de la ligne d’entrée", "verdict": "ouvert"}
