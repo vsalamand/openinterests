@@ -1,5 +1,6 @@
 # ROUND-1 CLOSURE READOUT — read-only (journals live only on the VPS).
 # Standing rule: this probe is reverted to idle in the SAME ship loop.
+# re-fire 2 (after the gamma-cell fix, main @ b4d0739)
 git fetch --quiet origin main
 git checkout --quiet origin/main -- analysis/round1_readout.py
 PYTHONPATH=src ./.venv/bin/python analysis/round1_readout.py --journal data/cards.jsonl --shadow data/shadow_cards.jsonl
