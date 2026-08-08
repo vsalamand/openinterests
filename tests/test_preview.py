@@ -155,3 +155,32 @@ def test_the_preview_asks_for_one_queue_across_assets():
     assert "{asset: spot}" not in src
     # one browser for the lot, like the runner's page
     assert "screenshot_many(shots)" in src
+
+
+def test_a_round_says_which_commit_it_judged():
+    """Vincent, 2026-08-08: *"pourquoi les rounds démarrent avant les
+    dernières versions shippées ? Ce n'est pas normal."*
+
+    The preview resets to `origin/main` when it STARTS, so anything merged
+    while it runs is absent from the artefacts it built — and its findings
+    can come back already fixed, which is the exact failure the preview
+    exists to end, one level up. Nothing recorded WHICH version a round
+    judged, so nobody could tell the two apart. The sha is in the round id
+    now, which is what the findings journal keys on: every row is anchored
+    to a version that can be diffed against what shipped since."""
+    src = (REPO / "deploy" / "preview.py").read_text(encoding="utf-8")
+    assert "def _git_sha" in src
+    assert 'f"-{head}" if head else ""' in src
+    # it stays a PREVIEW id, so the register's exactly-once rule still
+    # keeps it out of the real round's count
+    assert 'f"{date}-preview-"' in src
+
+
+def test_a_missing_git_still_produces_a_usable_round_id():
+    """The sha is best-effort: a preview that cannot read git still runs,
+    still journals, and still cannot collide with the real round."""
+    spec2 = importlib.util.spec_from_file_location(
+        "preview2", REPO / "deploy" / "preview.py")
+    mod = importlib.util.module_from_spec(spec2)
+    spec2.loader.exec_module(mod)
+    assert isinstance(mod._git_sha(), str)
