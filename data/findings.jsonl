@@ -824,3 +824,91 @@
 {"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Textes de prix et d'ordres chevauchant les lignes pointillées des boîtes de risque", "verdict": "ouvert"}
 {"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Boîte short : étiquette 1 917,5 flottante hors alignement axe droit", "verdict": "ouvert"}
 {"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Texte cible +0,4R / −1,6R peu lisible sur fond sombre (taille)", "verdict": "ouvert"}
+{"id": "K-20", "product": "checkin", "round": "2026-08-08-preview", "text": "aucune distance chiffrée ni référence « % from spot » sur la ligne du déclencheur", "verdict": "regression"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-08-preview", "text": "clause de biais « sellers no longer in control intraday » réintroduite malgré son retrait arbitré", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-08-preview", "text": "seuil implicite : 64,900 se lit comme spot ou comme niveau de clôture selon le lecteur", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-08-preview", "text": "Le check-in contient du commentaire d'analyse intraday superflu.", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-08-preview", "text": "La distance au niveau déclencheur n'est pas exprimée en pourcentage par rapport au spot.", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "VAH non étiqueté alors que POC et VAL le sont ; la confluence entrée long = bord haut de la value area est invisible", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Étiquette LONG 64,900, pointillé du prix et tag d'axe 64947 quasi superposés : lecture au-dessus/au-dessous du trigger ambiguë", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Étiquette SHORT 63,300 chevauche le bord bas de la boîte stop 63,700", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "VAH absent du volume profile à gauche (seuls POC et VAL sont affichés)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Pastille d’état absente sur chart agent", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Deux setups long/short simultanés au lieu du livre seul", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Header no-trade + plan visibles (non standard agent)", "verdict": "ouvert"}
+{"id": "K-19", "product": "checkin", "round": "2026-08-08-preview", "text": "« Nothing to do today » revient alors que le close de ce soir décide du plan", "verdict": "regression"}
+{"id": "K-20", "product": "checkin", "round": "2026-08-08-preview", "text": "aucune distance en % from spot au déclencheur le plus proche", "verdict": "regression"}
+{"id": "K-20", "product": "checkin", "round": "2026-08-08-preview", "text": "Absence de la distance relative en % par rapport au spot.", "verdict": "regression"}
+{"id": "K-19", "product": "checkin", "round": "2026-08-08-preview", "text": "Réapparition de « Nothing to do today » sur un check-in de continuité.", "verdict": "regression"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-08-preview", "text": "Affichage de deux déclencheurs au lieu du seul déclencheur le plus proche.", "verdict": "ouvert"}
+{"id": "K-19", "product": "checkin", "round": "2026-08-08-preview", "text": "\"Nothing to do today\" réapparaît, contredit la correction validée", "verdict": "regression"}
+{"id": "K-20", "product": "checkin", "round": "2026-08-08-preview", "text": "Référence « spot » et close 00:00 absentes du check-in", "verdict": "regression"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Label stop short 1,917.5 quasi superposé au marqueur spot 1,915.5 : confusion possible sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Niveau 1,882.5 étiqueté deux fois (stop long + entrée short) à la même hauteur : redondance visuelle", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Empilement serré « 1.5R · below 2R » / « 1,825 » au bas de la boîte short", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Collision visuelle entre la ligne de spot native (1 915,5) et le texte du stop Short (1 917,5)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Chevauchement de la boîte de risque Long sur l'historique des bougies récentes", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Chevauchement de l'étiquette VAH avec les mèches de bougies à gauche", "verdict": "ouvert"}
+{"id": "C-07", "product": "chart", "round": "2026-08-08-preview", "text": "Chart agent affiche les deux setups long/short simultanés (livre = une position)", "verdict": "ouvert"}
+{"id": "C-08", "product": "chart", "round": "2026-08-08-preview", "text": "Pas de pastille WAITING/IN visible malgré standard agent (état absent)", "verdict": "ouvert"}
+{"id": "C-09", "product": "chart", "round": "2026-08-08-preview", "text": "Texte R-ratio dans boîtes vertes/rouges trop petit, chevauche prix cibles sur mobile", "verdict": "ouvert"}
+{"id": "C-10", "product": "chart", "round": "2026-08-08-preview", "text": "Boîte short 1,825-1,917.5 chevauche ligne 1,882.5 et prix spot, collision visuelle", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview", "text": "Arithmétique incohérente : 18 fills ≠ 5W+12L, record 6W/16L ≠ somme des produits, \"5 live\" ≠ \"1 open + 4 waiting\"", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview", "text": "11 failed runs côté PRODUITS vs \"0 failure\" côté OPS, warning non nommé", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview", "text": "Scores judge 4.2/3.4/3.6 sans légende d'axes ni seuil de décision", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview", "text": "Control shadow sans W/L ni avg R — comparaison agent/contrôle impossible", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview", "text": "Coûts panels non instrumentés : le respect du cap ~50$/mois est invérifiable", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview", "text": "Day Trade 2/40 fills sans date projetée de verdict", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview", "text": "Incohérence entre le détail des fills Agent (5W/14L) et la ligne Record (6W/16L)", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview", "text": "9 failed runs en Swing non signalés comme failures dans le Health Check Ops", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview", "text": "Progression de l'agent Day Trade trop lente vers son verdict (2/40 fills)", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview", "text": "Agent Day Trade : 2/40 fills seulement, verdict impossible", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview", "text": "9 failed runs Swing non analysés", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview", "text": "1 warning ops sans détail ni fix", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview", "text": "4 waiting positions sans ordre de priorité ni limite cumulée", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "pastilles WAITING posées SUR leur boîte de stop : l'aire de risque des deux ordres en attente est masquée", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "labels « 62,800 » et « WAITING 63,300 » à la limite de la collision entre les deux cartes en attente", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "point parasite rendu à droite de chaque pastille WAITING", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Pastille de position active contenant le côté \"IN LONG\" au lieu de l'état seul \"IN\"", "verdict": "ouvert"}
+{"id": "A-46", "product": "chart", "round": "2026-08-08-preview", "text": "aucun chart agent ne montre de VP (décision produit)", "verdict": "persiste"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "boîte +15.8R descend très bas mais reste lisible sans troncature apparente", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "empilement à 1,882.5 : stop long, entrée short et pastille au même niveau, trois libellés redondants proches", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "label cible short 1,917.5 frôle le pointillé spot 1915.5, lecture fusionnée possible", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "remplissages des boîtes quasi noirs, le vert/rouge ne tient qu'aux bords dashed", "verdict": "ouvert"}
+{"id": "C-06", "product": "chart", "round": "2026-08-08-preview", "text": "aucune phrase en gras, le déclencheur ne ressort pas", "verdict": "persiste"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "pastille inclut le côté (« WAITING LONG ») au lieu de WAITING seul", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "deux setups opposés sur un chart agent (livre)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "VAH non étiqueté alors que le standard brief impose POC+VAH+VAL ; le haut de la bande (~64,900) est muet", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Empilement label LONG 64,900 / pointillé spot / tag d'axe 64947 dans la même zone verticale sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Le label SHORT 63,300 chevauche la boîte rouge du stop et masque sa bordure", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Boîte rouge du LONG peu contrastée sur le fond bleuté de la value area", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "VAH manquante sur le profil de volume du chart de brief (seuls POC et VAL sont affiches)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Aucune anomalie UX ou écart standard détectée sur ce brief", "verdict": "ouvert"}
+{"id": "C-06", "product": "checkin", "round": "2026-08-08-preview", "text": "Le gras couvre deux phrases ; le déclencheur ne ressort plus seul, la phrase de range dilue l'emphase", "verdict": "regression"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-08-preview", "text": "« If it triggers » : antécédent implicite, nommer 1,882.5 lèverait l'ambiguïté", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Étiquette stop short 1,917.5 collée au marqueur spot 1,915.5, risque de confusion sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Étiquette rouge 1,882.5 sous la boîte long flottante, appartenance ambiguë (stop long vs entrée short)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Marqueur spot natif masque partiellement la graduation 1,920.0 de l'axe", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Texte des ratios (0.3R / 1.5R) un peu petit, lisibilité marginale sur mobile sombre", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Date plan 2026-08-06 inutilement future, risque de confusion lecteur", "verdict": "ouvert"}
+{"id": "B-14", "product": "dashboard", "round": "2026-08-08-preview", "text": "distances WAITING du dashboard sans référentiel nommé (spot implicite)", "verdict": "regression"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview", "text": "Swing sans cible « /N » ni seuil de verdict, contrairement à Day Trade (2/40)", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview", "text": "Contrôle shadow sans résultat (W/L, R) : comparaison agent/contrôle impossible", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview", "text": "Scores judge 4.2/3.4/3.6 sans labels d'axes", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview", "text": "« 1 warning » ops non nommé, indécidable", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview", "text": "Coûts panels non instrumentés sous un cap mensuel", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview", "text": "Espérance négative persistante sur l'agent Swing (-0.53R avg sur 17 résolutions)", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview", "text": "9/11 runs Swing mutiques sans motif explicité dans les métriques PRODUITS", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview", "text": "1 warning OPS non documenté, cause et impact inconnus", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "cible 57,759 hors cadre : boîte +15.8R tronquée, la géométrie ne reflète plus le R", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "pastille IN LONG 64,900 collée au marqueur spot 64,947 : deux repères quasi confondus sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "étiquettes des deux cartes WAITING très proches (62,229/+2.7R vs WAITING 62,500) : risque d'empilement si une carte s'ajoute", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Pastille d'état contient le côté (\"IN LONG\") au lieu de l'état seul", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Ligne du prix courant en collision visuelle directe avec le badge de position active", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Superposition horizontale/visuelle des boîtes de risque des ordres WAITING", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Texte \"+15.8R\" trop petit sur mobile, lisibilité faible en 2s", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Pastilles agent portent le côté (WAITING LONG/SHORT) alors que le standard veut l'état seul", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Stop long 1,882.5 et pastille short 1,882.5 quasi empilés, deux textes rouges confondables sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Label stop 1,917.5 frôle le marqueur natif du prix 1,915.5 — serré sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Aucune anomalie visuelle détectée sur ce chart agent", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview", "text": "Respect total du format livre (pastilles WAITING + boîtes risque)", "verdict": "ouvert"}
