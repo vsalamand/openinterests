@@ -251,16 +251,17 @@ def plan_chart_html(state: dict, read,
                 "color": LONG_COLOR if long_ else SHORT_COLOR,
                 "entry": float(entry), "target": float(tgt),
                 "stop": float(stop),
+                # THE STATE, AND ONLY THE STATE (Vincent, 2026-08-08,
+                # arbitrating a finding on its fourth recurrence — V-77 was
+                # my refusal and two more voices asked again in round 14).
+                # The side already has two carriers on this picture: the
+                # pill's colour and the AREA the whole standard is built on
+                # (a green box above the line is a long). The state has one,
+                # this word — so the word is the state's. It also buys back
+                # the room a ~84px cell needs when three cards are carried,
+                # which is what the two forms below used to negotiate.
                 "entry_txt": (f"{'WAITING' if wait else 'IN'} "
-                              f"{'LONG' if long_ else 'SHORT'} "
                               f"{_fmt_px(float(entry), scale)}"),
-                # What still fits when the book holds three or more — and
-                # what it KEEPS is the state, not the side. The side is
-                # carried by the AREA (a green box above the line is a
-                # long), which is the whole point of the standard; nothing
-                # else on the picture says whether the card is carried or
-                # still waiting, and a reviewer who could not tell filed
-                # the solid entry line as a violation (V-68).
                 "short_txt": (f"{'WAITING' if wait else 'IN'} "
                               f"{_fmt_px(float(entry), scale)}"),
                 "target_txt": _fmt_px(float(tgt), scale),
