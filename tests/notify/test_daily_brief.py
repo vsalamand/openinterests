@@ -1243,7 +1243,9 @@ def test_exposure_says_what_the_aggregate_hides(tmp_path):
     # close rather than to reopen (found by `/code-review`).
     assert "1 open · risk 1R → +2.2R" in head, head
     assert "1 waiting · risk 1R if filled → +16.6R" in head, head
-    assert "Top card +16.6R of +18.8R" in head, head
+    # …AND WHAT THE TOTAL IS OF: it sums both groups, and a line
+    # that does not say so invites a check against one of them (r20).
+    assert "Top card +16.6R of +18.8R open + waiting" in head, head
     assert "1 waiting opposite an open card" in head, head
     # A book with neither concentration nor conflict says neither.
     q = tmp_path / "quiet.jsonl"
