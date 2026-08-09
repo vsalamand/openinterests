@@ -219,8 +219,29 @@ def _bottom_line(read: Read, profile: str = "swing") -> str:
     return line + "."
 
 
+def _emission_filter_note(state, lv, profile: str) -> "str | None":
+    """swing-2.0 emission filter, mirrored on the reading surface: a branch
+    whose card the ruleset routes to the filtered arm must SAY so — the
+    published plan and the journaled card are twins (SURFACES rule)."""
+    if state is None:
+        return None
+    # Guarded: this sits on the BRIEF render path. A malformed candle row
+    # that would only have cost the cards must never cost the publication —
+    # no filter verdict is the safe degradation (the card side fails on its
+    # own try-wrapped path and the run log says so).
+    try:
+        from openinterests.cards import emit as cards_emit
+        from openinterests.cards.ruleset import emission_filter_reason
+        tf = "swing" if profile == "swing" else "intraday"
+        return emission_filter_reason(tf, cards_emit._setup_type(state, lv),
+                                      cards_emit._regime_from_state(state))
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def _level_line(lv: Level, friction: float = 0.0,
-                spot: "float | None" = None) -> str:
+                spot: "float | None" = None,
+                filter_note: "str | None" = None) -> str:
     """One trade-plan branch: labeled head + the chain's own line breaks.
 
     The head shows the trigger and its signed distance once (the
@@ -265,7 +286,13 @@ def _level_line(lv: Level, friction: float = 0.0,
             # the product's assumed friction (geometry freeze 2026-08-05):
             # a 2.1 geometric intraday ratio is 1.9 after the 0.2R the
             # brief's own text assumes — flag it, never dress it.
-            if net < 2.0:
+            if filter_note:
+                # Emission filter (ruleset swing-2.0): the card went to the
+                # filtered arm, so the branch is observation-only whatever
+                # its ratio — one flag, the filter named, nothing dressed.
+                rr += (f" — **observation only: filtered by rule "
+                       f"({filter_note})**")
+            elif net < 2.0:
                 # One flag, once. The second sentence ("No entry under
                 # current risk parameters — levels kept for observation
                 # until the structure improves") said nothing the flag did
@@ -309,12 +336,24 @@ def _execution_block(read: Read, profile: str) -> list:
     # and again in the chart footer — five statements of one rule (guardrail
     # audit 2026-08-06). The Decision Box states it once, at the top, where
     # the decision is made; the chart repeats it because it travels alone.
-    return [
+    out = [
         f"Inside {_px(dn)}–{_px(up)} → no {trade}, stay flat.  \n"
         f"A {candle} above {_px(up)}: bullish plan. "
         f"A {candle} below {_px(dn)}: bearish plan.",
         "",
     ]
+    # Management rule (ruleset swing-2.0, 2026-08-09): the plan states what
+    # happens AFTER the fill — the missing half of the story per the
+    # post-mortems. Deterministic, from the ruleset constants the resolver
+    # applies; the card hashes the same rule.
+    from openinterests.cards.ruleset import RULESET, management_for
+    mgmt = management_for(RULESET.get("swing" if profile == "swing"
+                                      else "intraday"))
+    if mgmt:
+        pct = int(mgmt["partial_frac"] * 100)
+        out[0] += (f"  \nIf filled: take {pct}% off at "
+                   f"+{mgmt['partial_r']:g}R, stop to break-even.")
+    return out
 
 
 #: Sentinel marking the narrative/appendix boundary. The output lint
@@ -402,7 +441,15 @@ def _decision_box(read: Read, state, profile: str) -> list:
             continue
         net = ratio - friction
         rows.append(f"{arrow} candle close {cmp_} {trig_d}")
-        if net < 2.0:
+        note = _emission_filter_note(state, lv, profile)
+        if note:
+            # swing-2.0 emission filter: the box says the branch is not on
+            # offer and why, DERIVED from the same reason string the branch
+            # line prints (a hardcoded copy here would be a twin). " regime"
+            # is dropped to hold the 38-col budget.
+            rows.append(f"   {side} \u00b7 observation only")
+            rows.append(f"   filtered: {note.removesuffix(' regime')}")
+        elif net < 2.0:
             rows.append(f"   {side} \u00b7 observation only")
             rows.append(f"   net ({net:.1f}) under the 2:1 minimum")
         else:
@@ -509,7 +556,9 @@ def render_long_form(read: Read, state: dict | None = None,
     spot = ((state.get("structure") or {}).get("spot_usd")
             if isinstance(state, dict) else None)
     for lv in read.levels:
-        out.append(_level_line(lv, friction, spot))
+        out.append(_level_line(lv, friction, spot,
+                               filter_note=_emission_filter_note(state, lv,
+                                                                 profile)))
         out.append("")
     out.append("### Flow & structure")
     for block in read.story:

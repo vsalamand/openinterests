@@ -85,6 +85,9 @@ NUM_SKIP = [
     r"net \(-?\d+(?:\.\d+)?\)",  # renderer-computed net-of-friction ratio
     # Entry cap: renderer-solved from target/invalidation ((T + 2I) / 3).
     r"Entry cap:[^\n]*",
+    # Management rule (ruleset swing-2.0): rendered in code from the ruleset
+    # constants the resolver applies — not a state fact.
+    r"If filled: take \d+% off at \+\d+(?:\.\d+)?R[^\n]*",
     # Track record scorecard: rendered in code from the cards journal —
     # its numbers are card outcomes (W/L, ±R), not state facts.
     r"Track record[^\n]*", r"Cards: \d+ live[^\n]*",

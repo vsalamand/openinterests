@@ -308,8 +308,26 @@ runs unattended on an EU VPS; this repo is the whole system.
   does not expire. Stop rule pre-registered: a version at −15R
   cumulative (pooled product cards) stops itself. Full design:
   docs/ROUND-2-PROPOSAL.md (v2.0 = emission filter on breakouts +
-  50%-partial+BE management + virtual policy set; remaining decisions:
-  filter condition, partial threshold, launch date).
+  50%-partial+BE management + virtual policy set).
+- **SWING-2.0 ARBITRATED AND SHIPPED; INTRADAY REBUILDS, NOT FROZEN**
+  (2026-08-09, Vincent): filter = `ranging` alone, partial = 50% at
+  +0.5R + BE, **launch Monday 2026-08-11** (the pre-registration is
+  docs/RULESET.md; constants in cards/ruleset.py; guards in
+  tests/test_ruleset_v2.py; filtered arm = data/filtered_cards.jsonl).
+  On the panel's unanimous freeze-intraday recommendation Vincent ruled
+  the OTHER way: *"Je ne suis pas convaincu. Je n'ai pas le temps
+  d'attendre des semaines"* — the current intraday-1.0 brief keeps
+  running (interim cards journaled, decision-count-free) while a
+  DECORRELATED session product is built in parallel through the
+  superpowers spec cycle and launched ASAP (docs/INTRADAY-V2-PLAN.md:
+  session/orderflow levels only, deterministic setup detection —
+  sweep-reclaim + IB break-retest, 5m-close fills from birth, shared
+  R-management but never shared emission rules, target launch
+  2026-08-14). **Rounds are per product** (Vincent) — each product
+  iterates its own ruleset on its own clock, same journal, same
+  stamps. The 2026-08-01 "one bot per asset, both horizons" UX
+  decision stands; what the rebuild replaces is the intraday's EDGE
+  THESIS, not its channel.
 - **Weekly 10x pass** (2026-08-08, Vincent: "go pour la proposition
   weekly 10x… cela va alimenter le backlog d'idées pour le round 2"):
   Fridays after the dashboard, `panel.py --tenx` asks every voice ONE

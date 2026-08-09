@@ -16,6 +16,9 @@ import hashlib
 from datetime import timedelta
 
 from openinterests.cards import journal as journal_mod
+from openinterests.cards.ruleset import (
+    RULESET, emission_filter_reason, management_for,
+)
 from openinterests.read import FRICTION_R, branch_rr, effective_grade
 from openinterests.cards.schema import (
     CardSource, EntryZone, SetupCard, iso, new_card_id, parse_iso,
@@ -268,6 +271,8 @@ def cards_from_read(read, brief_md: str, model_id: str,
                     effective_grade(lv, FRICTION_R[timeframe]) or "", "mod"),
                 context=_context(state, lv, branch_rr(lv),
                                  FRICTION_R[timeframe]),
+                ruleset=RULESET.get(timeframe),
+                management=management_for(RULESET.get(timeframe)),
             ))
         except ValueError as e:
             errors.append(f"{lv.direction}: {e}")
@@ -280,34 +285,64 @@ def _norm_ts(ts: str) -> str:
 
 
 def emit_cards(read, brief_md: str, model_id: str, journal_path,
-               now_iso: str, state: "dict | None" = None) -> tuple:
+               now_iso: str, state: "dict | None" = None,
+               filtered_path=None) -> tuple:
     """Validate + journal the cards for one brief. Returns (n_emitted, errors).
 
     A same-day regeneration often re-issues the SAME plan (observed
     2026-07-30: the 07:24 regen duplicated the 06:30 pair). An identical
     prediction journaled twice would double-count in the cohort stats, so a
     card whose plan matches a still-open card is skipped, not re-emitted.
+
+    Emission filter (swing-2.0): a card the ruleset filters out is routed to
+    `filtered_path` — its own journal, own dedupe, resolved identically,
+    never published, never in product stats. Published-vs-filtered is the
+    filter's comparison arm at full N. With no filtered_path the card is
+    dropped with an explicit error (never silently).
     """
     cards, errors = cards_from_read(read, brief_md, model_id, state=state,
                                     now_iso=now_iso)
-    jstate = journal_mod.cards_state(journal_mod.load_events(journal_path))
+    # Dedupe against the UNION of both arms: a same-day regeneration whose
+    # regime label flipped must not journal the same plan in the product
+    # arm while its twin sits open in the filtered arm (that would
+    # contaminate the pre-registered published-vs-filtered comparison).
     # timeframe is part of the plan identity: a swing card and an intraday
-    # card CAN legitimately share the same levels (two products, two cohorts,
-    # different fill/expiry semantics) — they must not dedupe each other.
-    open_plans = {
-        (c["timeframe"], c["direction"], c["entry_zone"]["min"],
-         c["entry_zone"]["max"], c["invalidation"], tuple(c["targets"]))
-        for s in jstate.values() if s["status"] in ("open", "filled")
-        for c in [s["card"]] if c["direction"] != "flat"
-    }
+    # card CAN legitimately share the same levels (two products, two
+    # cohorts, different fill/expiry semantics) — they must not dedupe
+    # each other.
+    open_plans = set()
+    for path in (journal_path, filtered_path):
+        if path is None:
+            continue
+        jstate = journal_mod.cards_state(journal_mod.load_events(path))
+        open_plans |= {
+            (c["timeframe"], c["direction"], c["entry_zone"]["min"],
+             c["entry_zone"]["max"], c["invalidation"], tuple(c["targets"]))
+            for s in jstate.values() if s["status"] in ("open", "filled")
+            for c in [s["card"]] if c["direction"] != "flat"
+        }
     n = 0
     for card in cards:
+        ctx = card.context or {}
+        reason = emission_filter_reason(card.timeframe,
+                                        ctx.get("setup_type"),
+                                        ctx.get("regime"))
+        if reason is not None and filtered_path is None:
+            errors.append(f"{card.direction}: filtered ({reason}) but no "
+                          "filtered journal configured — dropped")
+            continue
         key = (card.timeframe, card.direction, card.entry_zone.min,
                card.entry_zone.max, card.invalidation, tuple(card.targets))
         if key in open_plans:
             errors.append(f"{card.direction}: identical open card already "
                           "journaled, skipped")
             continue
-        journal_mod.emit_event(card, now_iso, journal_path)
-        n += 1
+        journal_mod.emit_event(card, now_iso,
+                               journal_path if reason is None else filtered_path)
+        open_plans.add(key)
+        if reason is None:
+            n += 1
+        else:
+            errors.append(f"{card.direction}: filtered ({reason}) — "
+                          "journaled in the filtered arm")
     return n, errors

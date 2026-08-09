@@ -63,6 +63,15 @@ class SetupCard(_Base):
     # regime/flows six months from now. Free-form dict, hashed with the card,
     # never used by the resolver. Optional — pre-existing cards carry None.
     context: "dict | None" = None
+    # Ruleset stamp (2026-08-09, versioned iteration): which version of the
+    # rules produced this card. Hashed with the card — a rule change without
+    # a bump is the one remaining measurement sin. Pre-v2 cards carry None.
+    ruleset: "str | None" = None
+    # Trade-management rule the RESOLVER applies after the fill (part of the
+    # hashed plan of record: the prediction includes how it is managed).
+    # swing-2.0: {"partial_frac": 0.5, "partial_r": 0.5,
+    # "be_after_partial": true}. None = hold to target-or-stop (v1 rule).
+    management: "dict | None" = None
 
     @model_validator(mode="after")
     def _validate(self):

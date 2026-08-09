@@ -52,7 +52,31 @@ def resolve_card(card: dict, candles: list, now_ts: int) -> list:
     Only candles FULLY CLOSED (t + span <= now_ts) and inside
     [created_at, horizon_expiry) are considered. Events carry no wall-clock
     randomness: their ts fields derive from candle times / expiry only.
+
+    Management (ruleset swing-2.0, 2026-08-09): a card carrying a
+    `management` rule takes `partial_frac` off at `partial_r` and moves the
+    stop to break-even. The resolution event then carries `managed: true`,
+    `partial_ts`, and — when the unmanaged walk also resolves inside the
+    same candle window — `r_unmanaged`, the internal counterfactual the
+    versioned measurement compares against (else `unmanaged_open: true`
+    and the readout recomputes it from the candle archive).
     """
+    events = _walk(card, candles, now_ts, card.get("management"))
+    # Only a resolution the partial actually shaped needs the counterfactual;
+    # without a partial the managed and unmanaged walks are identical.
+    if events and events[-1].get("event") == "resolved" \
+            and events[-1].get("partial_ts"):
+        events[-1]["managed"] = True
+        plain = _walk(card, candles, now_ts, None)
+        if plain and plain[-1].get("event") == "resolved":
+            events[-1]["r_unmanaged"] = plain[-1]["r"]
+        else:
+            events[-1]["unmanaged_open"] = True
+    return events
+
+
+def _walk(card: dict, candles: list, now_ts: int,
+          mgmt: "dict | None") -> list:
     interval = INTERVAL.get(card["timeframe"], "1h")
     span = _SPAN_S[interval]
     created = parse_iso(card["created_at"]).timestamp()
@@ -97,12 +121,28 @@ def resolve_card(card: dict, candles: list, now_ts: int) -> list:
             r = _r(adv)
             mae = r if mae is None else min(mae, r)
 
+    # Management state (ruleset swing-2.0). risk is the ORIGINAL stop
+    # distance — R stays defined by the initial risk after the stop moves.
+    risk = abs(entry_ref - inv)
+    frac = float(mgmt["partial_frac"]) if mgmt else 0.0
+    part_r = float(mgmt["partial_r"]) if mgmt else 0.0
+    partial_px = entry_ref + sign * part_r * risk if mgmt else None
+    partial_ts = None
+    secured = 0.0  # R already banked by the partial
+
     def _resolved(status: str, ts: str, exit_price: float) -> dict:
-        r = _r(exit_price)
-        return {"event": "resolved", "card_id": cid, "status": status, "ts": ts,
-                "entry_ref": entry_ref, "exit_price": exit_price, "r": r,
-                "mfe_r": r if mfe is None else max(mfe, r),
-                "mae_r": r if mae is None else min(mae, r)}
+        # After the partial, the position is (1 - frac): the realized R is
+        # the banked partial plus the remainder's excursion. mfe/mae stay
+        # the RAW unmanaged excursions — the virtual policies feed on them.
+        raw = _r(exit_price)
+        r = round(secured + (1 - frac) * raw, 4) if partial_ts else raw
+        ev = {"event": "resolved", "card_id": cid, "status": status, "ts": ts,
+              "entry_ref": entry_ref, "exit_price": exit_price, "r": r,
+              "mfe_r": raw if mfe is None else max(mfe, raw),
+              "mae_r": raw if mae is None else min(mae, raw)}
+        if partial_ts:
+            ev["partial_ts"] = iso_from_epoch(partial_ts)
+        return ev
 
     filled_ts = None
     events: list = []
@@ -120,22 +160,56 @@ def resolve_card(card: dict, candles: list, now_ts: int) -> list:
                 if _touches(c, target):
                     # Fill and target in one candle but NOT invalidation: the
                     # favorable ordering is still unproven for the target, yet
-                    # no adverse level was touched — resolve target_hit.
+                    # no adverse level was touched — resolve target_hit. The
+                    # partial banks on the way through, but ONLY when
+                    # partial_px actually lies on the path (a sub-0.5R target
+                    # never reaches it — banking there would invent a fill at
+                    # a price never traded).
+                    if mgmt and sign * (target - partial_px) >= 0:
+                        partial_ts, secured = filled_ts, frac * part_r
                     events.append(_resolved("target_hit", iso_from_epoch(filled_ts), target))
                     return events
+                # No partial on the fill candle otherwise: its favorable side
+                # may pre-date the fill, and moving the stop on unproven
+                # ordering would corrupt every later candle's semantics.
                 _acc(adv=c["l"] if sign > 0 else c["h"])
             continue
         hit_inv = _touches(c, inv)
         hit_tgt = _touches(c, target)
         end = c["t"] + span
-        if hit_inv:  # same-candle rule (SPEC §5.6): invalidated wins over target
-            events.append(_resolved("invalidated", iso_from_epoch(end), inv))
-            return events
-        if hit_tgt:
-            events.append(_resolved("target_hit", iso_from_epoch(end), target))
-            return events
-        _acc(fav=c["h"] if sign > 0 else c["l"],
-             adv=c["l"] if sign > 0 else c["h"])
+        fav = c["h"] if sign > 0 else c["l"]
+        adv = c["l"] if sign > 0 else c["h"]
+        if partial_ts is None:
+            if hit_inv:  # same-candle rule (SPEC §5.6): invalidated wins over target
+                events.append(_resolved("invalidated", iso_from_epoch(end), inv))
+                return events
+            if hit_tgt:
+                # Banked in passing only when partial_px is on the path to
+                # the target (see the fill-candle rule above).
+                if mgmt and sign * (target - partial_px) >= 0:
+                    partial_ts, secured = end, frac * part_r
+                events.append(_resolved("target_hit", iso_from_epoch(end), target))
+                return events
+            if mgmt and sign * (fav - partial_px) >= 0:
+                # The stop moves to BE at this candle's CLOSE: an intra-candle
+                # retreat to entry cannot be ordered against the partial and
+                # does not fill a stop that did not yet exist — the mirror of
+                # the fill-candle rule (its favorable side may pre-date the
+                # fill). The partial candle typically leaves from entry, so
+                # its low touching entry is the norm, not an exit.
+                partial_ts, secured = end, frac * part_r
+        else:
+            # Stop lives at break-even now. inv is strictly beyond BE, so
+            # the BE check subsumes it; BE beats target in the same candle
+            # (conservative, same rule as invalidated-wins).
+            if sign * (adv - entry_ref) <= 0:
+                events.append(_resolved("invalidated", iso_from_epoch(end),
+                                        entry_ref))
+                return events
+            if hit_tgt:
+                events.append(_resolved("target_hit", iso_from_epoch(end), target))
+                return events
+        _acc(fav=fav, adv=adv)
 
     # No terminal level hit: expire once the horizon is fully past.
     if now_ts >= expiry:

@@ -52,6 +52,16 @@ OUTCOMES_PATH = DATA / "levels_outcomes.jsonl"
 CARDS_PATH = DATA / "cards.jsonl"
 HISTORY_PATH = DATA / "market_history.jsonl"
 SHADOW_PATH = DATA / "shadow_cards.jsonl"
+#: Filtered arm (ruleset swing-2.0, 2026-08-09): cards the emission filter
+#: keeps out of the product — journaled next to the product journal, resolved
+#: identically, never published. Published-vs-filtered is the filter's
+#: comparison, at full N. Derived from cards_path so tests get a tmp sibling.
+FILTERED_NAME = "filtered_cards.jsonl"
+
+
+def _filtered_path(cards_path):
+    return Path(cards_path).with_name(FILTERED_NAME)
+
 EXEMPLAR_READ = REPO / "exemplars" / "BTC-auction-2026-07-16-1228Z.read.json"
 SWING_EXEMPLAR_READ = REPO / "exemplars" / "BTC-swing-2026-07-16-1228Z.read.json"
 
@@ -140,7 +150,8 @@ def _asset_creds(env: dict, asset: str) -> tuple:
             env.get(f"OI_TG_CHAT_{asset}") or env["TELEGRAM_CHAT_ID"])
 
 
-def _act_of(prior: dict, act: str) -> str:
+def _act_of(prior: dict, act: str,
+            prior_state: "dict | None" = None) -> str:
     """The action a close triggers, in the standing brief's OWN terms.
 
     "Triggers the short" on a branch the brief renders "No swing entry
@@ -148,7 +159,12 @@ def _act_of(prior: dict, act: str) -> str:
     record does not offer — the coherence defect this repo keeps paying
     for, found by `/code-review` the hour K-23 was reversed. The flag is
     recomputed the way `effective_grade` computes it: net R:R under 2.0
-    is observation only, whatever the declared grade says.
+    is observation only, whatever the declared grade says. Since
+    swing-2.0 the emission FILTER is the second cause (same review
+    class, found by `/code-review` the day the filter shipped): a
+    filtered branch has no product card, so the check-in must not
+    announce it either — recomputed from the PRIOR brief's own state
+    (the emission-time decision, not today's regime).
     """
     want = "up" if act == "long" else "down"
     for lv in (prior or {}).get("levels") or []:
@@ -163,6 +179,16 @@ def _act_of(prior: dict, act: str) -> str:
             cadence = ((prior.get("meta") or {}).get("cadence")) or ""
             if rr - friction_for(cadence) < 2.0:
                 return f"{act} (observation only)"
+            if prior_state is not None:
+                from types import SimpleNamespace
+                from openinterests.cards import emit as cards_emit
+                from openinterests.cards.ruleset import emission_filter_reason
+                shim = SimpleNamespace(direction=want,
+                                       trigger=SimpleNamespace(value=trig))
+                if emission_filter_reason(
+                        "swing", cards_emit._setup_type(prior_state, shim),
+                        cards_emit._regime_from_state(prior_state)):
+                    return f"{act} (observation only)"
         except (KeyError, TypeError, ValueError, ZeroDivisionError):
             pass
         return act
@@ -184,6 +210,19 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
                                              include_today=True)
     if prior is None or "swing" not in ((prior.get("meta") or {}).get("cadence") or ""):
         return None
+    # The prior brief's OWN state — the emission-time filter decision lives
+    # there, next to the read cache. Best-effort: absent, the R:R flag
+    # still guards the announcement.
+    prior_state = None
+    try:
+        sp = levels_tracker.latest_prior_path(briefs_dir, date, asset=asset,
+                                              include_today=True)
+        if sp is not None:
+            prior_state = json.loads(Path(
+                str(sp).replace(".read.json", ".state.json"))
+                .read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
     trig = levels_tracker.triggers_of(prior)
     if not trig:
         return None
@@ -275,7 +314,7 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
         # metaphor. The reader still does not execute during calibration;
         # naming the setup that goes live is mechanical, ordering an entry
         # would not be, and the sentence does the first.
-        act = _act_of(prior, "long" if side == "above" else "short")
+        act = _act_of(prior, "long" if side == "above" else "short", prior_state)
         after = (f"Spot is {by}{side} {px(level)}; a close {side} it "
                  f"triggers the {act}.")
     elif gap is not None and reach and gap <= reach / 2:
@@ -297,7 +336,7 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
         # product's own candle-close semantics (found by `/code-review`
         # sweeping what the arbitration left half-applied).
         action = "Flat until tonight's 00:00 UTC close."
-        act = _act_of(prior, "long" if way == "bullish" else "short")
+        act = _act_of(prior, "long" if way == "bullish" else "short", prior_state)
         after = (f"A close {break_side} {near} triggers the {act}.")
     else:
         # AND THE QUIET BRANCH TOO. "Nothing to do today" is what three
@@ -320,7 +359,7 @@ def _swing_checkin(briefs_dir, date: str, state: dict, now_ts: int,
         # nearest, how far, and what a close through it does — so naming
         # it again is information, not repetition.
         action = "Flat" + (f" between {zone}." if zone else ".")
-        act = _act_of(prior, "long" if way == "bullish" else "short")
+        act = _act_of(prior, "long" if way == "bullish" else "short", prior_state)
         after = (f"Nearest {near} — tonight's 00:00 UTC close {break_side} "
                  f"it triggers the {act}." if near else "")
 
@@ -1132,13 +1171,18 @@ _EVENT_ICON = {"target_hit": "✅", "invalidated": "❌", "expired": "⌛",
                "no_fill": "⚪"}
 
 
-def _excursion_line(status, mfe, mae) -> str:
+def _excursion_line(status, mfe, mae, partial: bool = False) -> str:
     """One deterministic sentence on HOW the trade went — the cause→result
     link Grok's UX review found missing (2026-08-02). Excursions only, no
-    invented narrative."""
+    invented narrative. A managed break-even exit (swing-2.0) tells ITS
+    story: the stop that was hit sat at entry, not at the invalidation —
+    "reversed all the way to the stop" would misstate every one of them."""
     if mfe is None or mae is None:
         return ""
     if status == "invalidated":
+        if partial:
+            return (f"Advanced {mfe:+.2f}R — 50% banked at the partial, "
+                    "the rest exited at break-even.")
         if mfe < 0.25:
             return (f"Never advanced (MFE {mfe:+.2f}R): the trigger broke "
                     "with no follow-through.")
@@ -1209,10 +1253,17 @@ def _notify_card_events(events, cards_path, env, telegram_send,
             what = {"target_hit": "TP hit", "invalidated": "SL hit",
                     "expired": "expired", "no_fill": "expired, no fill"}.get(
                 ev.get("status"), ev.get("status", ""))
+            partial = bool(ev.get("partial_ts"))
+            if partial and ev.get("status") == "invalidated":
+                # The stop that filled was the break-even stop, not the
+                # invalidation — a red "SL hit" beside a positive R read
+                # as a contradiction (swing-2.0 management).
+                icon, what = "➖", "BE exit after the partial"
             r = ev.get("r")
             lines = [f"{icon} Card {head} — {what}"
                      + (f" · {r:+.2f}R" if r is not None else "") + "."]
-            exc = _excursion_line(ev.get("status"), ev.get("mfe_r"), ev.get("mae_r"))
+            exc = _excursion_line(ev.get("status"), ev.get("mfe_r"),
+                                  ev.get("mae_r"), partial=partial)
             if exc:
                 lines.append(exc)
             after = _after_exit_line(card, ev, poster, now_ts)
@@ -1414,7 +1465,7 @@ def _send_plan_chart(state, read, token, chat_id, send_photo, out_path,
         # (Vincent 2026-08-07). The agent caption now states what the
         # image shows, from the book itself; the brief keeps its plan.
         if caption is None:
-            caption = (plan_caption(read) if variant == "brief"
+            caption = (plan_caption(read, state) if variant == "brief"
                        else "Open cards.")
         send_photo(token, chat_id, png, caption=caption)
         print(f"plan chart sent ({variant})")
@@ -1725,6 +1776,17 @@ def run(*, getter, poster, client, telegram_send, now_ts, env,
             print(f"shadow cards: {n_sh} resolution event(s)")
     except Exception as e:  # noqa: BLE001
         print(f"shadow resolver failed ({type(e).__name__}); continuing")
+
+    # Filtered arm (ruleset swing-2.0): resolved silently, same machinery —
+    # the emission filter's counterfactual. Never published, never notified.
+    try:
+        fpath = _filtered_path(cards_path)
+        if fpath.exists():
+            n_f = cards_resolver.run_resolver(fpath, poster=poster, now_ts=now_ts)
+            if n_f:
+                print(f"filtered cards: {n_f} resolution event(s)")
+    except Exception as e:  # noqa: BLE001
+        print(f"filtered resolver failed ({type(e).__name__}); continuing")
 
     agent_spots: dict = {}
     for asset in assets:
@@ -2192,8 +2254,9 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
     # Setup cards (SPEC §8.2): derived deterministically from the gated read,
     # validated, hashed and journaled. A bad card never blocks the narrative.
     try:
-        n_cards, card_errors = cards_emit.emit_cards(read, brief_md, GEN_MODEL,
-                                                     cards_path, ts, state=state)
+        n_cards, card_errors = cards_emit.emit_cards(
+            read, brief_md, GEN_MODEL, cards_path, ts, state=state,
+            filtered_path=_filtered_path(cards_path))
         msg = f"cards: emitted {n_cards}"
         if card_errors:
             msg += ", rejected: " + " | ".join(card_errors)
