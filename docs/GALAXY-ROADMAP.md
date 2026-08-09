@@ -24,6 +24,16 @@ du dashboard, sans rien demander à personne.
 4. **Le volume d'idées** : 1-5 % des hypothèses survivent chez les
    meilleurs. Un backlog d'hypothèses vivant, des morts rapides et
    comptées (le registre des recherches), zéro attachement.
+5. **Le backtest est un VETO, jamais une preuve** (Vincent,
+   2026-08-09 : *"on change l'objectif des backtests. Ils ne servent
+   plus à valider des setups et le plan. C'est un outil de veto mais
+   pas central dans la prise de décision"*). Le calcul de puissance
+   est la raison : à n=20 OOS, l'IC est ±0,4R — le replay peut tuer
+   les gros perdants et les fuites, il ne peut certifier aucun edge
+   fin. Ce qui valide : le FORWARD (bras témoins massifs en parallèle,
+   $0, lectures pré-enregistrées) + les données qu'on contrôle de bout
+   en bout. Un gate qui « passe » n'autorise plus un lancement à lui
+   seul ; un gate qui échoue lourdement reste un veto.
 
 Posture temps/capital (Vincent, 2026-08-09) : le temps est l'actif le
 plus rare ; un lancement avec un PETIT capital est un coût
@@ -70,5 +80,14 @@ fait pas partie.
   2.1 it.1-3 (4 familles, 1 fuite brûlée) ; it.4 audit de cadre
   (gestion retirée, barre R:R et routeur acquittés).
 - Alts : verrou levé — l'extension SOL+ arrive avec l'étape 2.
-- Prochain jalon visible : cartes 2.1 dans le journal + section
-  Produits du dashboard.
+- **Pivot sélection-first (2026-08-09 soir)** : candidat funding
+  DÉGRADÉ en témoin (rien ne se publie) ; doctrine backtest=veto
+  actée ; étude on-chain des scalpers HL profitables (PF 1.90 à 31 %
+  de win rate, holds de 2-8h, entrées CONTRE le flux court terme) →
+  proposition **intraday-2.2 forward lab** (docs/INTRADAY-2.2-
+  SELECTION.md) notée 4/4/3 par le comex, amendements pliés (6 bras,
+  hiérarchie de lectures + multiplicité, bras nul, carte spécifiée,
+  smart-money par ablation). **En attente des 3 décisions de
+  Vincent** ; l'archiveur smart-money démarre à son go.
+- Prochain jalon visible : décisions 2.2 → build du lab (~1 jour) ;
+  en attendant, les témoins 2.1 journalisent et swing-2.2 tourne.

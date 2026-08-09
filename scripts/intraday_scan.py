@@ -241,10 +241,17 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
                 continue
             day_candles = days.get(today) or []
             found = []
+            # ALL ARMS WITNESS (2026-08-09, Vincent: "le funding rate est
+            # l'indicateur le moins fiable… je veux qu'on revoit
+            # l'expérience"): the candidate slot is EMPTY until the
+            # selection-first proposal (HL top-trader study + panel
+            # validation) replaces it. Everything still journals — the
+            # measurement never stops, only the publication.
             fctx95 = funding_ctx_for(today, funding, 95)
             for setup in detect_funding_fade(day_candles, state,
                                              funding=fctx95):
-                found.append((setup, "candidate", None))
+                found.append((setup, "witness",
+                              "2.1 witness: funding@95 (demoted)"))
             fctx92 = funding_ctx_for(today, funding, 92)
             for setup in detect_funding_fade(day_candles, state,
                                              funding=fctx92,
