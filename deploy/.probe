@@ -1,9 +1,4 @@
-# Intraday-2.1 iteration 4: FRAMEWORK-ASSUMPTION AUDIT (Vincent: "les
-# criteres sont trop stricts... un truc ne marche pas dans la conception").
-# Same detectors, same data; each line flips ONE inherited assumption:
-# management overlay, R:R bar, taker-vs-maker cost, the 14:30 router.
-git fetch origin claude/status-check-y3rnln
-git checkout FETCH_HEAD -- src/openinterests analysis/intraday_gate.py analysis/intraday_gate21.py
-set -a; . ./.env; set +a
-PYTHONPATH=src ./.venv/bin/python analysis/intraday_gate21.py --days 200 --audit
-echo "assumption audit done"
+# Idle. Write a read-only diagnostic command here and push to run it on the
+# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
+# that fired it — never left armed.
+echo "probe idle"
