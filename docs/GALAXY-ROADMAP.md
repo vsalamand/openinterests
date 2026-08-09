@@ -24,6 +24,16 @@ du dashboard, sans rien demander à personne.
 4. **Le volume d'idées** : 1-5 % des hypothèses survivent chez les
    meilleurs. Un backlog d'hypothèses vivant, des morts rapides et
    comptées (le registre des recherches), zéro attachement.
+5. **Le backtest est un VETO, jamais une preuve** (Vincent,
+   2026-08-09 : *"on change l'objectif des backtests. Ils ne servent
+   plus à valider des setups et le plan. C'est un outil de veto mais
+   pas central dans la prise de décision"*). Le calcul de puissance
+   est la raison : à n=20 OOS, l'IC est ±0,4R — le replay peut tuer
+   les gros perdants et les fuites, il ne peut certifier aucun edge
+   fin. Ce qui valide : le FORWARD (bras témoins massifs en parallèle,
+   $0, lectures pré-enregistrées) + les données qu'on contrôle de bout
+   en bout. Un gate qui « passe » n'autorise plus un lancement à lui
+   seul ; un gate qui échoue lourdement reste un veto.
 
 Posture temps/capital (Vincent, 2026-08-09) : le temps est l'actif le
 plus rare ; un lancement avec un PETIT capital est un coût

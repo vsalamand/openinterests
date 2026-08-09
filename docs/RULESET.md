@@ -14,6 +14,11 @@ in `tests/test_ruleset_v2.py` are this file's guards.
   Retroactive replays over older cards are legitimate analysis but are
   always labeled COUNTERFACTUAL — never mixed into a version's record.
   (Risk seat condition, comex 2026-08-09.)
+- **Backtests are a VETO, never a proof** (Vincent, 2026-08-09, after
+  the 2.1 research loop): a replay can kill a family (heavy loss,
+  leak, arithmetic) but cannot certify a thin edge (±0.4R CI at n=20
+  OOS). No launch is justified by a passing gate alone; validation is
+  FORWARD — witness arms at scale, pre-registered reads.
 - **Verdicts come from cumulative N**; weekly looks steer. A slice
   under SLICE_MIN (8) per side is a hint, labeled as such.
 - **Stop rule**: a version whose pooled product cards reach **−15R

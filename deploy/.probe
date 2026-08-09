@@ -1,9 +1,4 @@
-# HL top-trader study v2: 150 accounts, select directly on PROFITABLE
-# intraday behavior, losers kept as contrast group (v1 lesson: top-ROI
-# accounts' visible intraday perp legs lose - their ROI lives in holds
-# or hedges). Read-only. Reverted after the run.
-git fetch origin claude/status-check-y3rnln
-git checkout FETCH_HEAD -- src/openinterests analysis/hl_traders.py
-set -a; . ./.env; set +a
-PYTHONPATH=src ./.venv/bin/python analysis/hl_traders.py
-echo "hl traders study v2 done"
+# Idle. Write a read-only diagnostic command here and push to run it on the
+# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
+# that fired it — never left armed.
+echo "probe idle"

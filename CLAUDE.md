@@ -21,6 +21,24 @@ runs unattended on an EU VPS; this repo is the whole system.
   TIME is the scarcest asset; a small-capital launch is acceptable
   tuition when the moment comes — CAPITAL-RULES stays the frame,
   ceremony is not.
+- **BACKTESTS ARE A VETO, NEVER A PROOF; THE LAB IS FORWARD-FIRST**
+  (2026-08-09, Vincent, closing the day's research loop: *"on change
+  l'objectif des backtests. Ils ne servent plus à valider des setups
+  et le plan. C'est un outil de veto mais pas central dans la prise de
+  décision"* — after his diagnosis *"si tu te bases sur les data
+  seulement et qu'en plus elles ne sont pas fiables, ça devient
+  compliqué"*): the power math (±0.4R CI at n=20 OOS) means a replay
+  can kill big losers and leaks but cannot certify thin edges — so no
+  launch is justified by a passing gate alone. Validation = FORWARD:
+  many witness arms in parallel (zero cost, zero reader), pre-
+  registered reads, data we control end to end. The funding_fade
+  candidate was DEMOTED to witness before launch under this doctrine
+  (Vincent: funding is the least reliable indicator); the candidate
+  slot stays empty until a selection-first proposal (his thesis: the
+  edge lives in trigger/selection — regime + structure + spot/perps/
+  options positioning + spot/perp CVD) is panel-validated. The HL
+  top-trader on-chain study feeds it (v1 lesson: top-ROI accounts'
+  visible intraday perp legs LOSE — their ROI lives in holds/hedges).
 - **INTRADAY-2.0 DEAD AT ITS GATE; 2.1 IS A FORWARD EXPERIMENT**
   (2026-08-09, the full-day research loop under Vincent's mandate
   *"continue jusqu'à ce que tu trouves un produit intraday positif"*):
