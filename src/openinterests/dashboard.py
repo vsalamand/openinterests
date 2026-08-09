@@ -202,7 +202,8 @@ def render_dashboard(*, states: list, spots: dict, report: str,
                      charts: "list | None" = None,
                      now_ts: int, cohort: str = "",
                      filtered_states: "list | None" = None,
-                     changelog: "list | None" = None) -> str:
+                     changelog: "list | None" = None,
+                     roadmap: "str | None" = None) -> str:
     """The whole page. `report` is the deterministic weekly text, reused
     verbatim — a second implementation of those numbers is the twin-drift
     defect this project keeps paying for."""
@@ -298,6 +299,15 @@ def render_dashboard(*, states: list, spots: dict, report: str,
                     'ui-monospace,SFMono-Regular,Menlo,monospace;'
                     'color:var(--fg);margin:0">'
                     + _esc(_as_text(report)) + "</pre>")
+
+    # ROADMAP (galaxy plan, 2026-08-09 — Vincent: "savoir où on en est à
+    # tout moment"): the Statut section of docs/GALAXY-ROADMAP.md,
+    # verbatim — the plan's single source of truth, updated per batch.
+    if roadmap:
+        body.append("<h2>Roadmap — où on en est</h2>")
+        body.append('<pre style="white-space:pre-wrap;font:14px/1.6 '
+                    'ui-monospace,SFMono-Regular,Menlo,monospace;'
+                    'color:var(--fg);margin:0">' + _esc(roadmap) + "</pre>")
 
     # CHANGELOG (360 plan §B.4): the last RULESET.md entries — the "what
     # changed and when" that makes the version slices above readable.

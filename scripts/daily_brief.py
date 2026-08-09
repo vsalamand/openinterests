@@ -1672,6 +1672,21 @@ def _health_summary() -> "str | None":
         return None
 
 
+def _roadmap_status() -> "str | None":
+    """The Statut section of docs/GALAXY-ROADMAP.md — the plan's single
+    source of truth, rendered verbatim on the dashboard so "où on en
+    est" is answerable at the URL, any time. Best-effort."""
+    try:
+        text = (Path(__file__).resolve().parent.parent
+                / "docs" / "GALAXY-ROADMAP.md").read_text(encoding="utf-8")
+        _, _, tail = text.partition("## Statut")
+        _, _, tail = tail.partition("\n")
+        body = tail.split("\n## ")[0].strip()
+        return body or None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def _ruleset_changelog(n: int = 5) -> list:
     """First line of each of the last `n` docs/RULESET.md changelog
     entries — the dashboard's "what changed and when" (360 plan §B.4).
@@ -1781,7 +1796,8 @@ def _write_dashboard(ctx: dict, cards_path, *, metrics_path, outcomes_path,
         html = render_dashboard(states=states, spots=spots, report=report,
                                 charts=charts, now_ts=now_ts,
                                 filtered_states=filtered_states,
-                                changelog=_ruleset_changelog())
+                                changelog=_ruleset_changelog(),
+                                roadmap=_roadmap_status())
         (pub / "index.html").write_text(html, encoding="utf-8")
         print(f"dashboard written ({len(states)} card(s), {len(charts)} chart(s))")
         return pub / "index.html"

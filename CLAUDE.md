@@ -6,6 +6,45 @@ runs unattended on an EU VPS; this repo is the whole system.
 
 ## Product decisions (do not re-litigate)
 
+- **GALAXY ROADMAP ADOPTED; ALTS UNLOCKED; THE FOUR LESSONS ARE
+  DOCTRINE** (2026-08-09, Vincent: *"une galaxie d'agents qui track
+  bitcoin et altcoins… Ok pour ton plan. Go."*): the reference doc is
+  docs/GALAXY-ROADMAP.md (4 étapes; its **Statut** section is the
+  plan's single source of truth, updated every shipped batch and
+  rendered verbatim on the dashboard — that is how Vincent tracks
+  progress at any moment). Doctrine: (1) data-advantage first, (2)
+  multi-instrument by default, (3) the factory before the strategy,
+  (4) volume of ideas (1-5% survive; deaths counted in the search
+  ledger). **The SOL/alts refusal is LIFTED** — instruments extend
+  BTC/ETH → SOL + liquid Binance alts at étape 2; RWA (tokenized
+  stocks/commodities) on the exploration watchlist. Posture (Vincent):
+  TIME is the scarcest asset; a small-capital launch is acceptable
+  tuition when the moment comes — CAPITAL-RULES stays the frame,
+  ceremony is not.
+- **INTRADAY-2.0 DEAD AT ITS GATE; 2.1 IS A FORWARD EXPERIMENT**
+  (2026-08-09, the full-day research loop under Vincent's mandate
+  *"continue jusqu'à ce que tu trouves un produit intraday positif"*):
+  the deterministic gate killed 2.0's two families for market reasons
+  (after a code-review pass fixed 10 instrument defects — a family
+  must die for market, not arithmetic, reasons); the 2.1 loop (Grok/
+  Gemini practitioner consult → 4 flow-first families → 3 counted
+  iterations + comex scoring 3/3/3.5/3) burned a fake +0.50R edge
+  (router lookahead, caught by the comex and the causal re-run) and
+  left ONE survivor: **funding_fade@95** (+0.23-0.30R OOS n=20,
+  leak-impossible by construction, evidence graded exploratory). The
+  framework-assumption audit answered Vincent's design challenge:
+  management overlay guilty (removed — the experiment runs UNMANAGED,
+  BE/scratch as virtual arms), R:R bar and the causal router
+  acquitted, maker cost model adopted where executable. The
+  experiment: candidate funding_fade BTC+ETH + per-regime witness
+  arms (absorption/vwap-causal/funding@92), agent-bot only,
+  EXPLORATORY-flagged, kill at N=30/freeze +0.10R@N=40; detection
+  runner ($0 cron, no LLM) is the next build. intraday-1.0 continues
+  unchanged. Witness ≠ caution: with zero capital all arms run in
+  parallel; the label only controls what may COUNT as evidence
+  (anti-survivorship). docs/INTRADAY-2.1-LAUNCH.md is the plan of
+  record; the search ledger is the denominator of every claim.
+
 - **TWO LAYERS, THREE ROLES — the reading grid for every feature**
   (2026-08-02, Vincent, confirmed twice): the BRIEF layer has two users —
   the reader (prose, chart, post-mortems, judging) and the agent (the
