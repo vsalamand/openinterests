@@ -193,3 +193,32 @@ Adopted into swing-2.2:
 Refused: shortening the daily-close arming rule (it is the product's
 core semantics, documented since day one); capping the virtual set
 (it is compute-free at readout).
+
+
+## 8. Round-3 amendments — VALIDATION LOOP CLOSED (2026-08-10, 4.1/5)
+
+Scores: expert 4/4.5/4/4, comex 4/4/4/3 — three of four voices call
+swing-2.2 launch-ready, residue is polish. Trajectory across the loop:
+3.6 → 3.9 → 4.1. Final substantive folds (then the loop closes — the
+one dissenting voice oscillated across rounds, the known
+taste-oscillation convergence signal):
+
+- **Grid selection pre-committed** (3 voices — the strongest residue):
+  the scratch/BE grids (48/72/96h, +0.4/+0.5R, BE +1R/+1.5R) are
+  DESCRIPTIVE; the live threshold changes only when the pre-named
+  criterion fires — a virtual arm beats the live arm by ≥ 0.1R/fill
+  at N ≥ 30 with a sign-consistent CI. Reading the grid first and
+  picking after is the data-mining this clause forbids.
+- **Second checkpoint at N=60** (Fable): N=30 only detects a large
+  effect; the N=60 re-read is pre-registered now.
+- **Same-candle tie-break** (Fable/Gemini): BE exit beats the scratch
+  in the same 15m candle (conservative order: stop > BE > scratch >
+  target inside one candle, matching SPEC §5.6's philosophy).
+- **Frozen friction model on every counterfactual** (ChatGPT+Gemini):
+  the 0.10R swing constant applies to ALL virtual arms and replays —
+  a gross-vs-net mismatch between arms is a fabricated edge.
+- **Entry drift cap** (Gemini): the arming 15m close must be within
+  0.25 × ATR(14) of the trigger — beyond it the card invalidates
+  (chasing a runaway close is a different, unpriced trade).
+- **Invalidation touch-vs-close** runs as a named virtual arm from
+  day one (already in the set; now explicit).

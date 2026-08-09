@@ -1,7 +1,4 @@
-# SCORED PRODUCT-PLAN VALIDATION, round 3 — final (read-only API calls,
-# answers in the job log). Reverted in the SAME ship loop.
-git fetch --quiet origin main
-git checkout --quiet origin/main -- analysis/consult.py analysis/consultations/2026-08-10-product-plans-scoring-r3.md
-set -a; . ./.env; set +a
-PYTHONPATH=src ./.venv/bin/python analysis/consult.py --context analysis/consultations/2026-08-10-product-plans-scoring-r3.md --lens expert
-PYTHONPATH=src ./.venv/bin/python analysis/consult.py --context analysis/consultations/2026-08-10-product-plans-scoring-r3.md --lens comex
+# Idle. Write a read-only diagnostic command here and push to run it on the
+# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
+# that fired it — never left armed.
+echo "probe idle"
