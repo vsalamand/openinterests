@@ -261,6 +261,88 @@ def test_walk_expiry_marks_only_when_data_reaches_the_expiry():
     assert res["exit_kind"] == "expiry" and res["r_gross"] == 0.5
 
 
+# -------------------------------- instrument regressions (review 2026-08-09)
+
+def test_a_two_candle_stop_run_is_still_a_sweep():
+    """The mid-sweep 'beyond the tape' re-test discarded every sweep that
+    took more than one candle to exceed ref+depth — the classic 2-candle
+    stop-run was never detected."""
+    candles = _flat_day()
+    candles[162] = _c(810, 70000, 70060, 70000, 70040, tb=2)  # crosses ref
+    candles[163] = _c(815, 70040, 70150, 70040, 70080, tb=2)  # reaches depth
+    candles[164] = _c(820, 70080, 70090, 70010, 70020, tb=2)  # reclaims
+    setups = detect_sweep_reclaim(candles, _a_state())
+    assert len(setups) == 1
+    assert setups[0]["ref"] == 70050.0 and setups[0]["entry"] == 70020.0
+
+
+def test_a_single_candle_v_wick_is_its_own_reclaim():
+    candles = _flat_day()
+    candles[162] = _c(810, 70000, 70150, 69995, 70020, tb=2)  # sweep + close inside
+    setups = detect_sweep_reclaim(candles, _a_state())
+    assert len(setups) == 1
+    assert setups[0]["entry"] == 70020.0
+    assert setups[0]["ts"] == D + 815 * 60   # the sweep candle's own close
+
+
+def test_a_divergence_at_the_extreme_confirms_without_net_delta():
+    """Spec branch 2: effort unrewarded AT the extreme confirms even when
+    the net path delta is buy-side (buying into the wick)."""
+    candles = _flat_day()
+    candles[162] = _c(810, 70000, 70150, 70000, 70080, tb=2)   # extreme sells
+    candles[163] = _c(815, 70080, 70090, 70050, 70060, tb=9)
+    candles[164] = _c(820, 70060, 70060, 70010, 70020, tb=9)   # net path buys
+    setups = detect_sweep_reclaim(candles, _a_state())
+    assert len(setups) == 1
+    assert setups[0]["arm"] == "product" and setups[0]["grade"] == "B"
+
+
+def test_b_an_unaligned_touch_keeps_its_own_15m_bucket():
+    """Slicing the candle list at the touch left 2-of-3 buckets incomplete
+    and dropped genuinely complete 15m holds."""
+    candles = _ib_day(retest=False)
+    candles[186] = _c(930, 70200, 70210, 70175, 70190)   # no touch yet
+    candles[187] = _c(935, 70190, 70190, 70110, 70120)   # touch, mid-bucket
+    candles[188] = _c(940, 70120, 70140, 70110, 70115)   # bucket closes beyond
+    setups = detect_ib_break_retest(candles, _b_state())
+    assert len(setups) == 1 and setups[0]["entry"] == 70115.0
+
+
+def test_b_volume_median_reads_the_ny_session_not_asia():
+    from openinterests.intraday.detect import B_PARAMS as bp
+    # 13h of thin overnight tape must not deflate the reference median:
+    # NY-session candles carry v=10, the break 12 — under 1.5x the NY
+    # median even though it dwarfs an Asia-inclusive median of ~1.
+    candles = _ib_day(vol_break=12.0)
+    for i in range(0, 156):          # 00:00-13:00 overnight, v=1
+        candles[i]["v"] = 1.0
+    setups = detect_ib_break_retest(candles, _b_state())
+    assert len(setups) == 1
+    assert setups[0]["grade"] == "C"     # 12 < 1.5 x 10 -> unconfirmed
+    assert bp["vol_mult"] == 1.5
+
+
+def test_build_states_uses_calendar_prior_days():
+    """A Monday's prior-day levels are SUNDAY's — BTC trades the weekend;
+    weekday-only priors handed Monday Friday's levels."""
+    from analysis.intraday_gate import build_states
+    monday = D - S.DAY_S           # 2026-08-10
+    days = {}
+    for k in range(1, 19):
+        day = monday - k * S.DAY_S
+        days[day] = [{"t": day + m * 60, "o": 70000.0, "h": 70000.0,
+                      "l": 70000.0, "c": 70000.0, "v": 10.0, "tb": 5.0}
+                     for m in range(0, 1260, 5)]
+    sunday = monday - S.DAY_S
+    days[sunday][100]["h"] = 71234.0
+    days[monday] = list(days[sunday - S.DAY_S])
+    days[monday] = [{**c, "t": monday + (c["t"] - (sunday - S.DAY_S))}
+                    for c in days[sunday - S.DAY_S]]
+    states = build_states(days)
+    assert sunday not in states            # weekend sessions never trade
+    assert states[monday]["pdh"] == 71234.0
+
+
 # ------------------------------------------------------------- gate wiring
 
 def test_the_gate_grids_center_on_the_spec_values():

@@ -79,7 +79,12 @@ def fetch_binance_5m(days: int, cache_path: Path, symbol="BTCUSDT") -> int:
                                     "v": c["vb"] + c["vs"], "tb": c["vb"]},
                                    sort_keys=True) + "\n")
                 n += 1
-            last = frm = chunk[-1]["t"] + S.SPAN_5M
+            # `last` tracks the last WRITTEN candle; advancing it a span
+            # past the page skipped the next page's first candle — one
+            # silent 5m hole per 1500-candle page, each breaking a 15m
+            # bucket downstream (code-review 2026-08-09).
+            last = chunk[-1]["t"]
+            frm = last + S.SPAN_5M
             time.sleep(0.3)   # public API courtesy
     return n
 
@@ -97,21 +102,33 @@ def load_days(cache_path: Path) -> dict:
             if cs and max(x["t"] for x in cs) + S.SPAN_5M >= d + S.EXPIRY}
 
 
-def _weekday(day: int) -> bool:
-    return (day // S.DAY_S + 3) % 7 < 5   # epoch day 0 = Thursday (Mon=0)
+_weekday = S.is_weekday
 
 
-def replay_family(days: dict, family: str, params: "dict | None" = None) -> list:
-    """Detect + resolve one family across all weekday sessions. Returns one
-    row per setup: the setup dict + a resolution per pre-registered expiry."""
-    day_keys = [d for d in sorted(days) if _weekday(d)]
-    rows = []
-    for i, day in enumerate(day_keys):
-        prior = [days[d] for d in day_keys[max(0, i - 21):i]]
-        if len(prior) < 15:
+def build_states(days: dict) -> dict:
+    """{weekday_session: day_state}, computed ONCE — states depend only on
+    the tape, not on grid parameters, so every grid cell shares them
+    (code-review 2026-08-09: recomputing per cell was ~10x the work).
+    Prior days are CALENDAR days — a Monday's D-1 levels are Sunday's."""
+    all_keys = sorted(days)
+    out = {}
+    for i, day in enumerate(all_keys):
+        if not _weekday(day):
+            continue
+        prior = [days[d] for d in all_keys[max(0, i - 28):i]]
+        if len(prior) < 16:
             continue   # daily ATR / IB median need history
+        out[day] = S.day_state(days[day], day, prior_days=prior)
+    return out
+
+
+def replay_family(days: dict, states: dict, family: str,
+                  params: "dict | None" = None) -> list:
+    """Detect + resolve one family across the weekday sessions. Returns one
+    row per setup: the setup dict + a resolution per pre-registered expiry."""
+    rows = []
+    for day, state in sorted(states.items()):
         candles = days[day]
-        state = S.day_state(candles, day, prior_days=prior)
         setups = (detect_sweep_reclaim(candles, state, params)
                   if family == "A" else
                   detect_ib_break_retest(candles, state, params))
@@ -137,76 +154,95 @@ def _fmt(rs: list) -> str:
 
 
 def run_gate(days: dict, out=print) -> None:
-    day_keys = [d for d in sorted(days) if _weekday(d)]
+    states = build_states(days)
+    day_keys = sorted(states)
     if len(day_keys) < 40:
         out(f"insufficient history: {len(day_keys)} weekday sessions")
         return
     cut = day_keys[int(len(day_keys) * (1 - OOS_FRACTION))]
-    weeks_oos = len([d for d in day_keys if d >= cut]) / 5
+    oos_days = [d for d in day_keys if d >= cut]
+    weeks_oos = len(oos_days) / 5
+    # Criterion 1 reads the ROUTER's OOS day labels — evaluating it on
+    # emitted product setups made gate B structurally unpassable (its
+    # ranging setups are witness-routed by design; code-review 2026-08-09).
+    oos_regimes = {states[d].get("regime") for d in oos_days} - {None}
     out("# Intraday-2.0 launch gate — deterministic replay")
     out(f"\nSessions: {len(day_keys)} weekdays "
         f"({time.strftime('%Y-%m-%d', time.gmtime(day_keys[0]))} → "
         f"{time.strftime('%Y-%m-%d', time.gmtime(day_keys[-1]))}), "
         f"OOS = last {OOS_FRACTION:.0%} (from "
-        f"{time.strftime('%Y-%m-%d', time.gmtime(cut))})")
+        f"{time.strftime('%Y-%m-%d', time.gmtime(cut))}) · OOS day regimes: "
+        + ", ".join(f"{r} {sum(1 for d in oos_days if states[d].get('regime') == r)}"
+                    for r in sorted(oos_regimes)))
     out(f"Friction {FRICTION_R}R frozen · management BE+0.1R@+1R / scratch 3h "
         "(experimental) · news blackout NOT replayed (recorded limitation)")
 
     for fam, name, grid in (("A", "sweep-reclaim", GRID_A),
                             ("B", "IB break-retest", GRID_B)):
         out(f"\n## Setup {fam} — {name}")
-        rows = replay_family(days, fam)
+        rows = replay_family(days, states, fam)
         product = [r for r in rows if r["arm"] == "product"]
         witness = [r for r in rows if r["arm"] == "witness"]
         oos = [r for r in product if r["day"] >= cut]
         ins = [r for r in product if r["day"] < cut]
-        regimes = {r["regime"] for r in oos}
         out(f"- setups: {len(product)} product + {len(witness)} witness "
             f"({len(oos)} product OOS · {len(oos) / weeks_oos:.1f}/week OOS)")
         for exp in EXPIRIES:
             hh, mm = divmod(exp // 60, 60)
             out(f"- expiry {hh:02d}:{mm:02d} — IS {_fmt(_net(ins, exp))} · "
                 f"OOS {_fmt(_net(oos, exp))}")
-        exp = EXPIRIES[1]
+        exp21 = EXPIRIES[1]
         for reg in ("trending", "ranging", None):
             sub = [r for r in oos if r["regime"] == reg]
             if sub:
-                out(f"- OOS regime {reg or 'unlabeled'}: {_fmt(_net(sub, exp))}")
+                out(f"- OOS regime {reg or 'unlabeled'}: {_fmt(_net(sub, exp21))}")
         kinds: dict = {}
         for r in product:
-            res = r.get(f"res_{exp}")
+            res = r.get(f"res_{exp21}")
             if res:
                 kinds[res["exit_kind"]] = kinds.get(res["exit_kind"], 0) + 1
         out("- exits (21:00): " + ", ".join(
             f"{k} {v}" for k, v in sorted(kinds.items())) if kinds else "- exits: none")
-        wit_net = _net(witness, exp)
+        wit_net = _net(witness, exp21)
         if wit_net:
             out(f"- witness arm (unconfirmed/ranging-B): {_fmt(wit_net)}")
 
-        # Sensitivity grid on OOS sign — acceptance criterion 4.
-        pos = total = 0
-        for cell in grid:
-            crows = [r for r in replay_family(days, fam, cell)
-                     if r["arm"] == "product" and r["day"] >= cut]
-            rs = _net(crows, exp)
-            total += 1
-            mark = " "
-            if rs and statistics.mean(rs) > 0:
-                pos += 1
-                mark = "+"
+        # Sensitivity grid, replayed once per cell; sign judged PER EXPIRY
+        # (the expiry is a pre-registered gate OUTPUT, so acceptance must
+        # not hardwire 21:00 — a family may pass at one expiry only).
+        cell_rows = [(cell, [r for r in replay_family(days, states, fam, cell)
+                             if r["arm"] == "product" and r["day"] >= cut])
+                     for cell in grid]
+        for cell, crows in cell_rows:
+            rs = _net(crows, exp21)
+            mark = "+" if rs and statistics.mean(rs) > 0 else " "
             out(f"    [{mark}] {cell} → {_fmt(rs)}")
-        n_oos = len(_net(oos, exp))
-        mean_oos = statistics.mean(_net(oos, exp)) if n_oos else float("-inf")
-        out(f"\n### GATE {fam}: "
-            f"regimes_oos={'PASS' if len(regimes - {None}) >= 2 else 'FAIL'}"
-            f"({sorted(r for r in regimes if r)}) · "
-            f"N_oos={'PASS' if n_oos >= 20 else 'FAIL'}({n_oos}) · "
-            f"net_oos={'PASS' if n_oos and mean_oos > 0 else 'FAIL'}"
-            f"({mean_oos:+.3f}R) · "
-            f"grid={'PASS' if total and pos / total >= 0.7 else 'FAIL'}"
-            f"({pos}/{total})")
-    out("\nA family failing ANY criterion is dead — no re-parametering "
-        "(pre-registered before this replay ran).")
+        verdicts = []
+        for exp in EXPIRIES:
+            rs_oos = _net(oos, exp)
+            n_oos = len(rs_oos)
+            mean_oos = statistics.mean(rs_oos) if rs_oos else float("-inf")
+            pos = sum(1 for _, crows in cell_rows
+                      if _net(crows, exp)
+                      and statistics.mean(_net(crows, exp)) > 0)
+            total = len(cell_rows)
+            ok = (len(oos_regimes) >= 2 and n_oos >= 20 and mean_oos > 0
+                  and total and pos / total >= 0.7)
+            hh, mm = divmod(exp // 60, 60)
+            verdicts.append(ok)
+            out(f"\n### GATE {fam} @ {hh:02d}:{mm:02d}: "
+                f"regimes_oos={'PASS' if len(oos_regimes) >= 2 else 'FAIL'}"
+                f"({sorted(oos_regimes)}) · "
+                f"N_oos={'PASS' if n_oos >= 20 else 'FAIL'}({n_oos}) · "
+                f"net_oos={'PASS' if n_oos and mean_oos > 0 else 'FAIL'}"
+                f"({mean_oos:+.3f}R) · "
+                f"grid={'PASS' if total and pos / total >= 0.7 else 'FAIL'}"
+                f"({pos}/{total})"
+                + (" => FAMILY PASSES at this expiry" if ok else ""))
+        if not any(verdicts):
+            out(f"### GATE {fam}: FAIL at both expiries")
+    out("\nA family failing at BOTH pre-registered expiries is dead — no "
+        "re-parametering (pre-registered before this replay ran).")
 
 
 def main(argv=None) -> int:

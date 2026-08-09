@@ -201,6 +201,13 @@ its interim cards belong to no decision count (round-1 closure note).
 
 ## Changelog
 
+- 2026-08-09 — **intraday-2.0 gate FAILED — never launched**: both
+  setup families failed the pre-registered launch gate on the
+  corrected instrument (A on OOS flow — n=7 < 20 — despite +0.38R
+  net/fill and 9/9 grid consistency; B on everything). Per the
+  pre-registration, dead as parameterized, no re-parametering.
+  intraday-1.0 continues unchanged; a successor needs a NEW
+  pre-registration (INTRADAY-V2-SPEC "GATE VERDICT").
 - 2026-08-10 — **swing-2.2**: the validated redesign ships (arbitrated
   BE-only; scored loop 3.6 → 3.9 → 4.1/5). 15m-close entries with a
   0.25×ATR drift cap; BE-only at +1R on a 15m close (stop to entry

@@ -61,59 +61,62 @@ def detect_sweep_reclaim(candles: list, state: dict,
                          params: "dict | None" = None) -> list:
     """Setup A. The tape runs the stops beyond an obvious session extreme
     (prior-day/Asia/London high or low), fails, and rotates back through
-    value. One setup per direction per day; the FIRST qualifying sweep of
-    each side owns the day for that side (no re-arming on deeper sweeps —
-    determinism beats optimality)."""
+    value. One setup per direction per day.
+
+    Each reference is examined INDEPENDENTLY from its first in-window
+    crossing (code-review 2026-08-09: testing "beyond the tape" against
+    the previous close mid-run discarded every multi-candle sweep — the
+    classic two-candle stop-run never detected). A sweep = the run from
+    the crossing reaches ref + depth within the reclaim window; the
+    reclaim = the first 5m close back inside, the crossing candle's own
+    close included (the archetypal single-candle V-wick IS its own
+    reclaim). Among qualifying refs per side, the earliest sweep start
+    wins; ties go to the nearest ref (the spec's "nearest qualifying")."""
     p = {**A_PARAMS, **(params or {})}
     day = state["day"]
-    refs_hi = [v for v in (state.get("pdh"),
-                           (state.get("asia") or (None,))[0],
-                           (state.get("london") or (None,))[0]) if v]
-    refs_lo = [v for v in (state.get("pdl"),
-                           (state.get("asia") or (None, None))[1],
-                           (state.get("london") or (None, None))[1]) if v]
+    refs = {"short": [v for v in (state.get("pdh"),
+                                  (state.get("asia") or (None,))[0],
+                                  (state.get("london") or (None,))[0]) if v],
+            "long": [v for v in (state.get("pdl"),
+                                 (state.get("asia") or (None, None))[1],
+                                 (state.get("london") or (None, None))[1]) if v]}
     day_candles = window(candles, day, 0, DAY_S)
     detect_candles = window(candles, day, *DETECT)
-    out, done = [], set()
-    for c in detect_candles:
-        for side, refs in (("short", refs_hi), ("long", refs_lo)):
-            if side in done or not refs:
+    out = []
+    for side in ("short", "long"):
+        sign = 1.0 if side == "short" else -1.0   # sweep direction
+        best = None
+        for ref in refs[side]:
+            hit = next(
+                (i for i, c in enumerate(detect_candles)
+                 if sign * ((float(c["h"]) if side == "short"
+                             else float(c["l"])) - ref) > 0), None)
+            if hit is None:
                 continue
-            sign = 1.0 if side == "short" else -1.0   # sweep direction
-            prev = [x for x in day_candles if x["t"] < c["t"]]
-            if not prev:
-                continue
-            px = float(prev[-1]["c"])
-            # The NEAREST qualifying extreme beyond the tape (spec).
-            beyond = [r for r in refs if sign * (r - px) > 0]
-            if not beyond:
-                continue
-            ref = min(beyond, key=lambda r: abs(r - px))
-            atr = atr_5m(day_candles, c["t"])
+            s = detect_candles[hit]
+            prev = [x for x in day_candles if x["t"] < s["t"]]
+            if not prev or sign * (float(prev[-1]["c"]) - ref) >= 0:
+                continue   # the tape was already beyond: not an extreme
+            atr = atr_5m(day_candles, s["t"])
             depth = max(ref * p["depth_floor_pct"] / 100,
                         p["depth_atr_frac"] * atr if atr else 0.0)
-            extreme = float(c["h"]) if side == "short" else float(c["l"])
-            if sign * (extreme - ref) < depth:
-                continue
-            # Sweep detected at this candle: reclaim = a 5m close back on
-            # the inside within the window. No reclaim -> a breakout, not
-            # a sweep: this family never chases (spec).
-            deadline = c["t"] + p["reclaim_min"] * 60
-            sweep_ext, reclaim = extreme, None
-            path = [c]
-            for x in detect_candles:
-                if x["t"] <= c["t"] or x["t"] + SPAN_5M > deadline:
-                    continue
+            deadline = s["t"] + p["reclaim_min"] * 60
+            swept, sweep_ext, reclaim, path = False, None, None, []
+            for x in detect_candles[hit:]:
+                if x["t"] + SPAN_5M > deadline:
+                    break
                 path.append(x)
                 ext = float(x["h"]) if side == "short" else float(x["l"])
-                sweep_ext = max(sweep_ext, ext) if side == "short" \
-                    else min(sweep_ext, ext)
-                if sign * (float(x["c"]) - ref) < 0:
+                sweep_ext = ext if sweep_ext is None else (
+                    max(sweep_ext, ext) if side == "short"
+                    else min(sweep_ext, ext))
+                if sign * (ext - ref) >= depth:
+                    swept = True
+                if swept and sign * (float(x["c"]) - ref) < 0:
                     reclaim = x
                     break
-            done.add(side)   # this side's first sweep owns the day
-            if reclaim is None:
-                continue
+            if not swept or reclaim is None:
+                continue   # no reclaim = a breakout: this family never chases
             entry = float(reclaim["c"])
             stop = sweep_ext * (1 + sign * p["stop_buffer_pct"] / 100)
             vwap = session_vwap(day_candles,
@@ -128,16 +131,29 @@ def detect_sweep_reclaim(candles: list, state: dict,
                     break
             if target is None:
                 continue   # cannot pay 2.5R gross -> observation only
+            # Confirmation, both spec branches: net path delta opposite the
+            # sweep, OR effort-unrewarded AT the extreme (the extreme
+            # candle's own delta opposite the sweep — the deterministic
+            # form of "the extreme makes a lower high/low in CVD terms").
             delta = cvd(path)
-            confirmed = delta is not None and sign * delta < 0
-            out.append({
+            ext_candle = max(path, key=lambda x: sign * (
+                float(x["h"]) if side == "short" else float(x["l"])))
+            ext_delta = cvd([ext_candle])
+            confirmed = (delta is not None and sign * delta < 0) \
+                or (ext_delta is not None and sign * ext_delta < 0)
+            setup = {
                 "family": "sweep_reclaim", "direction": side,
                 "ts": reclaim["t"] + SPAN_5M, "entry": entry, "stop": stop,
                 "target": round(target, 2), "ref": ref,
                 "rr_gross": round(_rr(entry, stop, target), 2),
                 "arm": "product" if confirmed else "witness",
                 "grade": "B" if confirmed else "C",
-            })
+            }
+            key = (s["t"], abs(ref - float(prev[-1]["c"])))
+            if best is None or key < best[0]:
+                best = (key, setup)
+        if best:
+            out.append(best[1])
     return out
 
 
@@ -183,7 +199,11 @@ def detect_ib_break_retest(candles: list, state: dict,
         return []
     sign = 1.0 if side == "long" else -1.0
     edge = ib_hi if side == "long" else ib_lo
-    session_before = [c for c in day_candles if c["t"] < brk["t"]]
+    # "The session's 5m median" = the NY session (13:00 on), not 13 hours
+    # of overnight tape — an Asia-deflated median stops filtering anything
+    # (code-review 2026-08-09).
+    session_before = [c for c in day_candles
+                      if day + DETECT[0] <= c["t"] < brk["t"]]
     vols = sorted(float(c.get("v") or 0) for c in session_before)
     med = vols[len(vols) // 2] if vols else 0.0
     delta = cvd([brk])
@@ -200,11 +220,16 @@ def detect_ib_break_retest(candles: list, state: dict,
             break
     if touched is None:
         return []
+    # 15m closes over the FULL post-IB tape, then filtered to those ending
+    # at/after the touch: slicing the candle list at the touch left 2-of-3
+    # buckets incomplete and dropped genuinely complete 15m candles
+    # whenever the touch was not 15m-aligned (code-review 2026-08-09).
     hold = None
     for end, close in _closes_15m([c for c in post_ib
-                                   if c["t"] >= touched["t"]
-                                   and c["t"] + SPAN_5M
+                                   if c["t"] + SPAN_5M
                                    <= day + IB_RETEST_CUTOFF]):
+        if end <= touched["t"]:
+            continue
         if sign * (close - edge) > 0:
             hold = (end, close)
             break
