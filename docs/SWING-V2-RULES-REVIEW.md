@@ -166,3 +166,30 @@ variant joins the virtual set instead); a second orthogonal regime
 vote (complexity before the first filter has any data — v2.3 queue);
 removing the re-trigger (Grok comex) — kept, but measured under its
 own plan-id accounting per the above.
+
+
+## 7. Round-2 scoring amendments (2026-08-10, expert 4/5 unanimous · comex 3.5)
+
+Adopted into swing-2.2:
+
+- **Re-trigger demoted to the witness arm** (4 mentions — the least
+  defended rule): its first 20 triggers journal virtually; it reaches
+  the product only if EV-positive there, with its own kill criterion
+  (R per plan < R per lone card at N → dead). Nothing published
+  meanwhile — "une martingale déguisée en persistance" stays a
+  hypothesis until it isn't.
+- **Time-scratch: live at 48h** (grid pre-registered 48/72/96h and
+  +0.4R/+0.5R measured virtually; the 72h number was naked).
+- **Correlated-exposure caps**: max ONE active plan per direction per
+  asset; ETH goes to the witness arm SYSTEMATICALLY while 20-period
+  BTC/ETH correlation > 0.85 (not only on same-direction overlap).
+- **ATR guard at emission**: a plan whose stop distance exceeds
+  1.5 × ATR(14) does not emit (structural levels stay the thesis; a
+  structurally-correct-but-3×ATR stop is untradeable in practice).
+- **Power honesty** (SPRT ask): N=30 stays the review point but the
+  criteria are sign + descriptive CI with the detectable effect size
+  stated — no verdict language below it.
+
+Refused: shortening the daily-close arming rule (it is the product's
+core semantics, documented since day one); capping the virtual set
+(it is compute-free at readout).
