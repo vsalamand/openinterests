@@ -276,6 +276,26 @@ def vps_checks(today: str) -> None:
           "(if it did not: check data/shadow_cards.jsonl, DATA_KEEP)",
               warn=True)
 
+    # The */5 scan runner (2026-08-09): the crontab check above only proves
+    # the LINE exists, not that it produces anything (weekly-review finding
+    # — guardrail #2, "a green job must assert its EFFECT"). Its own cache
+    # is the cheapest real signal: a fresh candle means the last pass ran,
+    # fetched, and wrote without throwing.
+    scan_cache = REPO / "data" / "scan_5m_BTC.jsonl"
+    last_ts = None
+    if scan_cache.exists():
+        lines = scan_cache.read_text(encoding="utf-8").splitlines()
+        if lines:
+            try:
+                last_ts = json.loads(lines[-1]).get("t")
+            except (json.JSONDecodeError, AttributeError):
+                pass
+    fresh = last_ts is not None and datetime.fromtimestamp(
+        last_ts, timezone.utc).strftime("%Y-%m-%d") == today
+    check(fresh, "intraday-2.1 scan cache has a fresh candle today "
+          "(data/scan_5m_BTC.jsonl) — if not: check run-scan.sh in cron.log",
+          warn=True)
+
 
 def summary(fails: list, warns: list) -> str:
     """The last line — and the OPS section of the dashboard, which reads

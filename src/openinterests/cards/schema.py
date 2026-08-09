@@ -21,6 +21,14 @@ HORIZON_BOUNDS = {
 }
 
 
+def norm_ts(ts: str) -> str:
+    """Callers pass either minute-precision ('...T06:30Z') or full-second
+    timestamps; every `parse_iso` call in cards/ goes through this first
+    (shared, 2026-08-09 — was duplicated in cards/emit.py and
+    cards/ruleset.py, the exact stale-twin risk this project tracks)."""
+    return ts.replace("Z", ":00Z") if ts.count(":") == 1 else ts
+
+
 def parse_iso(ts: str) -> datetime:
     return datetime.strptime(ts, ISO).replace(tzinfo=timezone.utc)
 

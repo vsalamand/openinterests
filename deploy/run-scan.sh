@@ -3,10 +3,25 @@
 # minutes, window-guarded in the script itself ($0, no LLM). Installed
 # into the VPS crontab by run-daily.sh, like the smoke line. flock keeps
 # overlapping passes from double-emitting.
+#
+# It also writes straight into data/cards.jsonl and data/filtered_cards.jsonl
+# (weekly review, 2026-08-09) — the same two files run-daily.sh/run-
+# intraday.sh/run-eventcheck.sh cp-then-reset-hard-then-mv on every fire.
+# The */5 schedule is guaranteed to land inside that window on any day
+# run-intraday.sh (13:00 UTC) or run-eventcheck.sh (00:10 UTC) fires, and a
+# scan append landing between their cp and mv is silently discarded by the
+# final mv — exactly the funding_fade/witness cards the N=30/N=40 kill-or-
+# freeze decision counts on. Hold BOTH of their locks (non-blocking) before
+# writing anything: a busy slot just skips this pass, the next one 5
+# minutes later picks it back up, and nothing is ever lost silently.
 set -u
 cd "$HOME/openinterests" || exit 0
 exec 9>"$HOME/openinterests/data/.scan.lock"
 flock -n 9 || exit 0
+exec 7>/tmp/oi-daily.lock
+flock -n 7 || exit 0
+exec 8>/tmp/oi-intraday.lock
+flock -n 8 || exit 0
 set -a
 [ -f .env ] && . ./.env
 set +a

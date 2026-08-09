@@ -63,9 +63,33 @@ ETH_CORR_MAX = 0.85
 #: reaches this stops itself — pre-registered, no discussion needed.
 VERSION_STOP_R = -15.0
 
+#: swing-2.2's pre-registered launch instant (docs/RULESET.md: "launches
+#: Monday 2026-08-11"). RULESET["swing"] flips to "swing-2.2" at MERGE
+#: time so the constant is reviewable right away; PRODUCTION must flip at
+#: this clock time instead — every emission decision goes through
+#: `active_swing_ruleset()`, never `RULESET["swing"]` directly, or a
+#: trigger break before Monday stamps a card with rules the round never
+#: authorized (weekly-review finding, 2026-08-09: event_check.py has no
+#: weekend guard and would do exactly that).
+SWING_2_2_LAUNCH = "2026-08-11T00:00:00Z"
+
 
 def management_for(ruleset: "str | None") -> "dict | None":
     return MANAGEMENT.get(ruleset or "")
+
+
+def active_swing_ruleset(now_iso: "str | None" = None) -> str:
+    """The swing ruleset version actually in force at `now_iso`.
+
+    Falls back to the configured target (`RULESET["swing"]`) when no clock
+    is given, or when the target isn't swing-2.2 (only 2.2 has a launch
+    gate — earlier versions took effect at merge time by design)."""
+    target = RULESET["swing"]
+    if target != "swing-2.2" or now_iso is None:
+        return target
+    from openinterests.cards.schema import norm_ts, parse_iso
+    ts = parse_iso(norm_ts(now_iso))
+    return target if ts >= parse_iso(SWING_2_2_LAUNCH) else "swing-2.1"
 
 
 def atr_guard_reason(stop_dist: "float | None",
