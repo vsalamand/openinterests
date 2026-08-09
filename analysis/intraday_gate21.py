@@ -114,6 +114,12 @@ def build_states21(days: dict) -> dict:
                   for d in prior[-14:] for c in d if c.get("tb") is not None]
         st["delta_sorted"] = sorted(deltas)
         out[day] = st
+    # Yesterday's router label — causal from 00:00 (the audit's all-day
+    # regime source). Previous WEEKDAY session's label.
+    prev = None
+    for day in sorted(out):
+        out[day]["regime_prior"] = prev
+        prev = out[day].get("regime")
     return out
 
 
@@ -124,7 +130,8 @@ def friction_of(setup: dict) -> float:
 
 def replay21(days: dict, states: dict, funding: list, family: str,
              params: "dict | None" = None,
-             stats: "dict | None" = None) -> list:
+             stats: "dict | None" = None,
+             walk_mgmt: "dict | None" = None) -> list:
     detect, base, _grid = FAMILIES21[family]
     rows = []
     for day, state in sorted(states.items()):
@@ -141,10 +148,12 @@ def replay21(days: dict, states: dict, funding: list, family: str,
             row = {**setup, "day": day, "regime": state.get("regime"),
                    "friction_r": round(friction_of(setup), 3)}
             if setup.get("expiry_ts"):
-                row["res"] = walk(setup, candles, setup["expiry_ts"])
+                row["res"] = walk(setup, candles, setup["expiry_ts"],
+                                  mgmt=walk_mgmt)
             else:
                 for exp in EXPIRIES:
-                    row[f"res_{exp}"] = walk(setup, candles, day + exp)
+                    row[f"res_{exp}"] = walk(setup, candles, day + exp,
+                                             mgmt=walk_mgmt)
                 row["res"] = row[f"res_{EXPIRIES[1]}"]
             rows.append(row)
     return rows
@@ -254,6 +263,68 @@ def run_gate21(days: dict, funding: list, out=print,
         "are the only verdict that counts.")
 
 
+#: The framework-assumption audit (2026-08-09, Vincent: "les critères
+#: sont trop stricts… il y a un truc qui ne marche pas dans la conception
+#: ou les hypothèses de travail"). Four INHERITED assumptions were never
+#: validated for intraday: (1) the experimental management overlay applied
+#: to every family; (2) the swing R:R>=2 editorial bar imported into F1;
+#: (3) taker-both-ways execution cost; (4) the trend family's morning
+#: amputated by the 14:30 router. Each variant below flips ONE assumption
+#: on the SAME detectors and data — a framework test, not entry tuning.
+NO_MGMT = {"be_r": None, "scratch_h": None}
+AUDIT = [
+    ("absorption base",             "absorption", None, None),
+    ("absorption no-mgmt",          "absorption", None, NO_MGMT),
+    ("absorption rr>=1.3",          "absorption", {"min_rr": 1.3}, None),
+    ("absorption rr>=1.3 no-mgmt",  "absorption", {"min_rr": 1.3}, NO_MGMT),
+    ("vwap base (post-IB)",         "vwap_break", None, None),
+    ("vwap no-mgmt",                "vwap_break", None, NO_MGMT),
+    ("vwap all-day prior-regime",   "vwap_break", {"prior_regime": True}, None),
+    ("vwap all-day target 1.5R",    "vwap_break",
+     {"prior_regime": True, "target_r": 1.5}, None),
+    ("vwap all-day 1.5R no-mgmt",   "vwap_break",
+     {"prior_regime": True, "target_r": 1.5}, NO_MGMT),
+    ("funding base",                "funding_fade", None, None),
+    ("funding no-mgmt",             "funding_fade", None, NO_MGMT),
+]
+
+MAKER_RT_PCT = 0.085   # limit entry + taker exit — the alternate cost model
+
+
+def run_audit(days: dict, funding: list, out=print) -> None:
+    states = build_states21(days)
+    day_keys = sorted(states)
+    cut = day_keys[int(len(day_keys) * (1 - OOS_FRACTION))]
+    out("# Intraday-2.1 framework-assumption audit (iteration 4)")
+    out(f"\nSame detectors, same {len(day_keys)} sessions, same OOS cut "
+        f"({time.strftime('%Y-%m-%d', time.gmtime(cut))}). Each line flips "
+        "ONE framework assumption. Net shown at TAKER cost "
+        f"({COST_RT_PCT}%) and, in brackets, at MAKER-entry cost "
+        f"({MAKER_RT_PCT}%).")
+    for label, family, params, mgmt in AUDIT:
+        rows = [r for r in replay21(days, states, funding, family,
+                                    params=params, walk_mgmt=mgmt)
+                if r["arm"] == "product"]
+        oos = [r for r in rows if r["day"] >= cut]
+        ins = [r for r in rows if r["day"] < cut]
+
+        def _line(sub):
+            rs_t = [r["res"]["r_gross"] - r["friction_r"]
+                    for r in sub if r.get("res")]
+            rs_m = [r["res"]["r_gross"]
+                    - r["friction_r"] * MAKER_RT_PCT / COST_RT_PCT
+                    for r in sub if r.get("res")]
+            if not rs_t:
+                return "n=0"
+            return (f"n={len(rs_t)} · {statistics.mean(rs_t):+.3f}R "
+                    f"[maker {statistics.mean(rs_m):+.3f}R]")
+        out(f"\n## {label}")
+        out(f"- IS  {_line(ins)}")
+        out(f"- OOS {_line(oos)}")
+    out("\nAudit only — nothing here is a launch number; a rescued family "
+        "re-enters through a fresh pre-registration with the ledger.")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--days", type=int, default=200)
@@ -261,6 +332,8 @@ def main(argv=None) -> int:
     ap.add_argument("--funding-cache", default="data/binance_funding.jsonl")
     ap.add_argument("--iteration", default="1")
     ap.add_argument("--no-fetch", action="store_true")
+    ap.add_argument("--audit", action="store_true",
+                    help="framework-assumption audit instead of the gate")
     args = ap.parse_args(argv)
     cache, fcache = Path(args.cache), Path(args.funding_cache)
     if not args.no_fetch:
@@ -270,8 +343,11 @@ def main(argv=None) -> int:
     if not cache.exists():
         print("no candle cache; nothing to replay")
         return 1
-    run_gate21(load_days(cache), load_funding(fcache),
-               iteration=args.iteration)
+    if args.audit:
+        run_audit(load_days(cache), load_funding(fcache))
+    else:
+        run_gate21(load_days(cache), load_funding(fcache),
+                   iteration=args.iteration)
     return 0
 
 

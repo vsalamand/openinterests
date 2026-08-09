@@ -73,11 +73,67 @@ straddles — IV and the calendar are already in state), (c) longer
 holding (the swing product, where our verified machinery already
 operates). Each is a pre-registered proposal away, none is blocked.
 
+## Iteration 4 — the framework-assumption audit (Vincent's design
+## challenge: "les critères sont trop stricts… un truc ne marche pas
+## dans la conception")
+
+Four inherited assumptions, each flipped ONE at a time on the same
+detectors and data (probe job 31318280136). The verdicts:
+
+1. **Management overlay: PARTIALLY GUILTY.** Removing BE+scratch
+   improves or holds every family — funding_fade IS goes −0.30 →
+   −0.09R and OOS +0.23 → **+0.25R**; absorption OOS flips to +0.14R
+   (but see below). The experimental management was imported across
+   the friction boundary and it was a net drag. **Adopted: the 2.1
+   experiment launches UNMANAGED; BE/scratch run as virtual arms.**
+2. **R:R ≥ 2 bar: ACQUITTED.** Loosening absorption to 1.3 made it
+   WORSE everywhere (OOS −0.66R): the marginal setups the bar
+   excluded were losers. The bar was protecting us.
+3. **Taker-only cost: MARGINAL.** Maker-entry (0.085% RT) adds
+   +0.05-0.08R/fill uniformly — it strengthens the survivor
+   (funding_fade OOS **+0.30R at maker**, whose limit-at-timestamp
+   entries are naturally maker-able) but resurrects nothing dead.
+   **Adopted for the experiment where executable; measured live.**
+4. **The 14:30 router amputation: ACQUITTED.** The all-day causal
+   variant (yesterday's label) trades the morning and stays negative
+   (OOS −0.07R, −0.02 at maker, n=27). The morning was not hiding
+   the trend family's edge.
+
+Absorption's no-mgmt OOS flip (+0.14R, n=12) comes with a strongly
+NEGATIVE IS (−0.39R) — an IS/OOS sign disagreement on 12 trades is
+noise, not a rescue. It earns a WITNESS slot, not a product slot.
+
+**The honest answer to the design challenge**: the framework was not
+suppressing hidden edges — two suspects acquitted, one real drag
+found and removed. What remains true: one instrument, public 5m
+data, real friction is a thin arena. The evidence-backed way to more
+flow is not looser criteria but a BIGGER ARENA: the same machinery
+on **ETH** roughly doubles the survivor's flow (~4 candidate
+setups/week BTC+ETH), and the per-regime want is served as a
+JOURNALING portfolio — candidate + witnesses — that forward data can
+promote family by family.
+
+## The amended experiment (v2 of the plan above)
+
+- **Candidate arm**: funding_fade@95, UNMANAGED, maker-entry
+  execution model where the fill allows, **BTC + ETH** (~4/wk
+  combined; ETH results non-decisional until BTC has 20 fills, same
+  clause as swing) — expected ≈ +0.25-0.30R/fill if OOS holds.
+- **Witness arms (the per-regime portfolio, journaled from birth)**:
+  absorption-unmanaged (range), vwap-causal (trend), funding@92
+  (time). Cascade still parked pending the HL-archive redesign
+  (shock).
+- Management BE/scratch as VIRTUAL arms on every fill.
+- Everything else from the plan above stands (exploratory flag,
+  agent-bot only, kill criteria N=30, freeze +0.10R@N=40,
+  live-friction validation, 90s SLA, search ledger).
+
 ## Decisions needed from Vincent
 
-1. **Go on the forward experiment** as specified (funding_fade
-   candidate + witness set, agent-bot-only, exploratory-flagged)?
-2. Confirm: vwap_break dead (post-causality), absorption dead,
-   cascade parked, intraday-1.0 unchanged.
-3. The next edge-hunt direction when you want one: HL liquidation
-   archive / event-driven / none for now.
+1. **Go on the amended forward experiment** (funding_fade BTC+ETH
+   unmanaged candidate + the per-regime witness portfolio)?
+2. Confirm the audit verdicts: management removed (virtual), R:R bar
+   kept, maker model adopted-where-executable, morning stays closed
+   for the trend family.
+3. The next arena when you want more flow: HL liquidation archive
+   (shock family redesign) / event-driven CPI-FOMC / more instruments.

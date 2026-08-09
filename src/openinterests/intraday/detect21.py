@@ -38,7 +38,14 @@ MIN_STOP_PCT = 0.40
 F1_PARAMS = {"bb_k": 2.0, "delta_pct": 95,      # free
              "bb_n": 20, "stop_buffer_pct": 0.10, "min_rr": 2.0}
 F2_PARAMS = {"vol_mult": 1.8, "band_k": 1.0,    # free
-             "break_n": 24, "cvd_ma": 10, "vol_ma": 20, "target_r": 2.5}
+             "break_n": 24, "cvd_ma": 10, "vol_ma": 20, "target_r": 2.5,
+             # Assumption-audit switch (2026-08-09, Vincent: "il y a un
+             # truc qui ne marche pas dans la conception"): with
+             # prior_regime the family uses YESTERDAY'S router label —
+             # causal from 00:00 — and may trade the whole 07-21 window
+             # instead of only post-IB. Tests the "amputated morning"
+             # hypothesis without touching the entry logic.
+             "prior_regime": False}
 F3_PARAMS = {"move_pct": 1.5, "casc_pct": 99,   # free
              "move_n": 3, "stop_buffer_pct": 0.15, "min_stop_pct": 0.60,
              "min_rr": 1.2}
@@ -158,8 +165,9 @@ def detect_vwap_break(candles: list, state: dict,
         # regime label reads the IB (13:30-14:30) and the 14:30 VWAP, so a
         # setup BEFORE 14:30 would be classified with future data. The
         # trend family therefore trades only once its router input is
-        # closed: from the IB end. Iteration 3 re-measured on this rule.
-        if c["t"] < day + 14 * 3600 + 1800:
+        # closed: from the IB end — UNLESS prior_regime is on, which uses
+        # yesterday's label (causal from 00:00) over the full window.
+        if not p["prior_regime"] and c["t"] < day + 14 * 3600 + 1800:
             continue
         prior = day_candles[i - p["break_n"]:i]
         hi2h = max(float(x["h"]) for x in prior)
@@ -176,11 +184,12 @@ def detect_vwap_break(candles: list, state: dict,
             risk = abs(close - stop)
             done.add(side)
             # One family per regime (iteration 2): the impulse family
-            # trades TRENDING sessions only — iteration 1 measured
-            # +0.50R/fill OOS trending vs −0.50R ranging, the exact
-            # split its thesis predicts. Ranging days = witness arm.
-            arm = ("product" if state.get("regime") == "trending"
-                   else "witness")
+            # trades TRENDING sessions only. Label source per the audit
+            # switch: today's (post-IB, causal there) or yesterday's
+            # (causal all day).
+            label = (state.get("regime_prior") if p["prior_regime"]
+                     else state.get("regime"))
+            arm = "product" if label == "trending" else "witness"
             out.append({"family": "vwap_break", "direction": side,
                         "ts": c["t"] + SPAN_5M, "entry": close, "stop": stop,
                         "target": round(close + sign * p["target_r"] * risk, 2),

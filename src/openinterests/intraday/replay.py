@@ -52,7 +52,10 @@ def walk(setup: dict, candles: list, expiry_ts: int,
 
     cur_stop, be_moved = stop, False
     reached_min = False
-    deadline = t0 + m["scratch_h"] * 3600
+    # be_r / scratch_h set to None DISABLE the rule — the unmanaged
+    # counterfactual the assumption audit compares against.
+    deadline = (t0 + m["scratch_h"] * 3600
+                if m.get("scratch_h") is not None else float("inf"))
     mfe = mae = 0.0
     last_close = None
     for c in post:
@@ -73,7 +76,8 @@ def walk(setup: dict, candles: list, expiry_ts: int,
         if sign * (fav - target) >= 0:
             return {"r_gross": _r(target), "exit_kind": "target",
                     "exit_ts": end, "mfe_r": max(mfe, _r(target)), "mae_r": mae}
-        if not be_moved and _r(close) >= m["be_r"]:
+        if not be_moved and m.get("be_r") is not None \
+                and _r(close) >= m["be_r"]:
             cur_stop, be_moved = entry + sign * m["be_offset_r"] * risk, True
         mfe, mae = max(mfe, _r(fav)), min(mae, _r(adv))
     # Expiry mark only when the data actually REACHES the expiry — a walk

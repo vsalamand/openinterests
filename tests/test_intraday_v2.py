@@ -485,3 +485,38 @@ def test_21_per_trade_friction_reads_the_stop_width():
     from analysis.intraday_gate21 import friction_of
     assert abs(friction_of({"entry": 100.0, "stop": 99.5}) - 0.24) < 1e-9
     assert abs(friction_of({"entry": 100.0, "stop": 99.0}) - 0.12) < 1e-9
+
+
+def test_21_walk_management_can_be_disabled_for_the_audit():
+    # be_r/scratch_h None = the unmanaged counterfactual: no BE, no
+    # scratch — hold to target, stop or expiry (assumption audit).
+    off = {"be_r": None, "scratch_h": None}
+    candles = [
+        _w(900, 70000, 70210, 70000, 70205),   # +1R close: BE would move
+        _w(905, 70205, 70210, 70015, 70030),   # ...and would exit at +0.1R
+        _w(910, 70030, 70510, 70020, 70400),   # unmanaged rides to target
+    ]
+    res = walk(_setup(), candles, D + S.EXPIRY, mgmt=off)
+    assert res["exit_kind"] == "target" and res["r_gross"] == 2.5
+    # 3h of nothing: no scratch either — the walk stays open.
+    quiet = [_w(m, 70000, 70040, 69990, 70020) for m in range(900, 1120, 5)]
+    assert walk(_setup(), quiet, D + S.EXPIRY, mgmt=off) is None
+
+
+def test_21_prior_regime_switch_is_causal_from_the_day_open():
+    candles = []
+    for i in range(30):
+        px = 70000 + i * 10
+        candles.append(_c21(540 + i * 5, px, px + 15, px - 15, px + 10,
+                            v=10, tb=6))
+    candles.append(_c21(690, 70300, 70560, 70300, 70550, v=30, tb=25))
+    # 11:30 setup: forbidden under the causal post-IB rule...
+    st = {**_state21(), "regime": "trending", "regime_prior": "trending"}
+    assert detect_vwap_break(candles, st) == []
+    # ...allowed with YESTERDAY'S label (known at 00:00), product-armed.
+    got = detect_vwap_break(candles, st, params={"prior_regime": True})
+    assert len(got) == 1 and got[0]["arm"] == "product"
+    # Yesterday ranging -> witness, even on a trending today.
+    st2 = {**st, "regime_prior": "ranging"}
+    got2 = detect_vwap_break(candles, st2, params={"prior_regime": True})
+    assert got2[0]["arm"] == "witness"
