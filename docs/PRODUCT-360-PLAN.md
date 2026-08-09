@@ -68,6 +68,44 @@ coherence tests (the card counts on the page agree with the journal),
 asserted by health_check. No new process, no new cadence — the page
 is written by every run, as decided.
 
+### Benchmark adopted: the "Close Fade" stats sheet (2026-08-09, Vincent)
+
+Vincent shared an algo-vendor's Google-Sheet performance dashboard as
+*"un bon benchmark pour un outil de suivi des performances"*. What it
+displays maps almost one-to-one onto data we already journal — the
+difference is that ours renders in R (agent exposure is measured in R,
+never in euros — standing decision) and per product×version. ADOPTED
+into sections 1–2 above:
+
+- **Equity curve** — cumulative R over time per product×version (the
+  sheet's centerpiece; ours already exists implicitly in the journal,
+  it just never rendered).
+- **Monthly R grid** — month × year cells, green/red, per version
+  (the sheet's monthly-PnL distribution block).
+- **Drawdown pair** — max drawdown AND average drawdown in R on the
+  cumulative curve (the sheet shows both; avg DD reads risk texture
+  where max DD only reads the worst day).
+- **Payoff ratio** — avg win R / avg loss R next to the win rate (the
+  sheet's gain/perte column; the two only mean something together).
+- **"Max latent DD per position"** — the sheet's most interesting
+  column, and it is exactly our journaled MAE: render the MAE
+  distribution per version (is the round-trip pathology fading?).
+- **Side-by-side variant columns** — the sheet's J+2 vs J+3 blocks
+  (same strategy, holding period ±1 day, compared column-for-column)
+  are precisely our virtual-arm design: render the virtual policy
+  table in that layout (live arm | BE-only | partial+1R | unmanaged |
+  scratch grid), one column per arm, same rows. External validation
+  that the internal-counterfactual approach is how practitioners
+  actually compare policies.
+
+DEFERRED, with reasons: Kelly % and EV in $ (sizing metrics — need
+capital engaged; they enter at the CAPITAL-RULES.md stage, computed at
+a verdict, not during calibration); per-week loss distribution (needs
+months of fills to be readable; rides once a version crosses N=60).
+Honesty note carried to the render: the sheet's stats are BACKTESTS
+with hundreds of trades/year — ours are forward with tiny N, so every
+cell keeps the n= label and the no-verdict-language rule below N=30.
+
 ## Sequencing
 
 1. Scored validation loop on the two product plans → converge → build
