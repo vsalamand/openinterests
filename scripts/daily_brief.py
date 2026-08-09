@@ -1315,8 +1315,8 @@ def _eth_witness_reason(asset: str, card_tf: str, state,
         return None
     try:
         from openinterests.cards.emit import btc_eth_corr20
-        from openinterests.cards.ruleset import ETH_CORR_MAX, RULESET
-        if RULESET.get("swing") != "swing-2.2":
+        from openinterests.cards.ruleset import ETH_CORR_MAX, active_swing_ruleset
+        if active_swing_ruleset(f"{date}T00:00:00Z") != "swing-2.2":
             return None
         btc_path = Path(briefs_dir) / f"{date}-BTC.state.json"
         corr = None

@@ -13,8 +13,8 @@ Vincent: "pourquoi ne pas commencer tout de suite ?").
 from __future__ import annotations
 
 from openinterests.cards import journal as journal_mod
-from openinterests.cards.emit import HORIZON, _context, _norm_ts
-from openinterests.cards.schema import iso, parse_iso
+from openinterests.cards.emit import HORIZON, _context
+from openinterests.cards.schema import iso, norm_ts, parse_iso
 from openinterests.cards.schema import (
     CardSource, EntryZone, SetupCard, new_card_id)
 
@@ -47,8 +47,8 @@ def build_control_cards(state: dict, *, asset: str, timeframe: str,
     bull, bear = float(bull), float(bear)
     if bull <= bear:
         return []
-    created = parse_iso(_norm_ts(created_iso))
-    source = CardSource(brief_id=_norm_ts(created_iso), brief_hash="0" * 64,
+    created = parse_iso(norm_ts(created_iso))
+    source = CardSource(brief_id=norm_ts(created_iso), brief_hash="0" * 64,
                         lexicon_version=lexicon_version,
                         model_id=SHADOW_MODEL_ID)
     out = []

@@ -11,7 +11,7 @@ from openinterests.cards import journal as journal_mod
 from openinterests.cards.emit import emit_cards
 from openinterests.cards.resolver import resolve_card
 from openinterests.cards.ruleset import (
-    RULESET, emission_filter_reason, management_for,
+    RULESET, active_swing_ruleset, emission_filter_reason, management_for,
 )
 from openinterests.cards.schema import SetupCard, CardSource, EntryZone
 
@@ -106,6 +106,39 @@ def test_the_active_rulesets_are_the_registered_ones():
     assert management_for("intraday-1.0") is None
 
 
+def test_active_swing_ruleset_holds_at_2_1_until_the_launch_clock():
+    # docs/RULESET.md: swing-2.2 "launches Monday 2026-08-11" — the
+    # constant flips at merge time, but a card born before that clock must
+    # stamp swing-2.1 (unmanaged) or a weekend trigger break would apply
+    # 2.2's BE/ATR/witness rules to a card the round never authorized
+    # (weekly-review finding, 2026-08-09).
+    assert active_swing_ruleset("2026-08-10T23:59:59Z") == "swing-2.1"
+    assert active_swing_ruleset("2026-08-11T00:00:00Z") == "swing-2.2"
+    assert active_swing_ruleset("2026-08-11T06:30:00Z") == "swing-2.2"
+    # Minute-precision timestamps (the shape read.meta.timestamp / the
+    # runner's `ts` actually carry) normalize the same way.
+    assert active_swing_ruleset("2026-08-10T23:59Z") == "swing-2.1"
+    assert active_swing_ruleset("2026-08-11T00:00Z") == "swing-2.2"
+    # No clock given -> the configured target, unchanged behaviour for
+    # callers that cannot supply one.
+    assert active_swing_ruleset(None) == "swing-2.2"
+
+
+def test_active_swing_ruleset_is_a_no_op_once_the_target_is_not_2_2():
+    # Only 2.2 has a launch gate — earlier/later versions take effect at
+    # merge time by design, so a future rollback or version bump must not
+    # accidentally inherit this boundary.
+    import openinterests.cards.ruleset as ruleset_mod
+    original = dict(RULESET)
+    try:
+        ruleset_mod.RULESET["swing"] = "swing-2.1"
+        assert active_swing_ruleset("2020-01-01T00:00:00Z") == "swing-2.1"
+        assert active_swing_ruleset(None) == "swing-2.1"
+    finally:
+        ruleset_mod.RULESET.clear()
+        ruleset_mod.RULESET.update(original)
+
+
 def test_filter_fires_only_on_swing_breakout_in_ranging():
     assert emission_filter_reason("swing", "breakout", "ranging") \
         == "breakout in ranging regime"
@@ -143,6 +176,23 @@ def test_trending_regime_publishes_and_stamps_the_ruleset(tmp_path):
         # The drift cap is frozen ABSOLUTE at emission (pure resolution).
         assert mgmt["drift_cap_px"] == round(
             0.25 * e["card"]["context"]["atr14_usd"], 2)
+    assert not filt_p.exists()
+
+
+def test_a_card_born_before_the_launch_clock_stamps_2_1_unmanaged(tmp_path):
+    # Same trending state, same setup as the 2.2 test above — only the
+    # emission clock differs. A weekend trigger break before Monday must
+    # not silently inherit 2.2's BE/ATR/witness rules (weekly review,
+    # 2026-08-09).
+    cards_p, filt_p = tmp_path / "cards.jsonl", tmp_path / "filtered.jsonl"
+    pre_launch = "2026-08-09T00:10:00Z"  # event_check.py's nightly slot
+    n, _ = emit_cards(_read(), "brief", "m", cards_p, pre_launch,
+                      state=_state(trending=True), filtered_path=filt_p)
+    assert n == 2
+    events = [json.loads(l) for l in cards_p.read_text().splitlines()]
+    for e in events:
+        assert e["card"]["ruleset"] == "swing-2.1"
+        assert e["card"]["management"] is None
     assert not filt_p.exists()
 
 

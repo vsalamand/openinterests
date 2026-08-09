@@ -17,11 +17,12 @@ from datetime import timedelta
 
 from openinterests.cards import journal as journal_mod
 from openinterests.cards.ruleset import (
-    RULESET, atr_guard_reason, emission_filter_reason, management_for,
+    RULESET, active_swing_ruleset, atr_guard_reason, emission_filter_reason,
+    management_for,
 )
 from openinterests.read import FRICTION_R, branch_rr, effective_grade
 from openinterests.cards.schema import (
-    CardSource, EntryZone, SetupCard, iso, new_card_id, parse_iso,
+    CardSource, EntryZone, SetupCard, iso, new_card_id, norm_ts, parse_iso,
 )
 
 #: Horizon fixed by the pipeline, inside the validator's bounds (SPEC §4).
@@ -294,7 +295,7 @@ def cards_from_read(read, brief_md: str, model_id: str,
     """
     cadence = read.meta.cadence or ""
     timeframe = "swing" if "swing" in cadence else "intraday"
-    created = parse_iso(_norm_ts(read.meta.timestamp))
+    created = parse_iso(norm_ts(read.meta.timestamp))
     # Anteriority guard (audit 2026-08-03): read.meta.timestamp is
     # LLM-emitted and unvalidated — a model echoing the exemplar's date
     # would mint a BACKDATED, hash-stamped "prediction" that then resolves
@@ -303,7 +304,7 @@ def cards_from_read(read, brief_md: str, model_id: str,
     # fill window and expiry) to emission time. Normal runs are unaffected
     # (the read timestamp is the assemble timestamp, minutes before emit).
     if now_iso is not None:
-        now_dt = parse_iso(_norm_ts(now_iso))
+        now_dt = parse_iso(norm_ts(now_iso))
         if abs((now_dt - created).total_seconds()) > 2 * 3600:
             created = now_dt
     source = CardSource(
@@ -315,7 +316,14 @@ def cards_from_read(read, brief_md: str, model_id: str,
     cards, errors = [], []
     if atr14 is None:
         atr14 = atr14_daily(state)
-    mgmt = management_for(RULESET.get(timeframe))
+    # swing-2.2 is pre-registered to launch 2026-08-11 — RULESET["swing"]
+    # flips at merge time, but a card born before the launch clock must
+    # stamp swing-2.1 (unmanaged, filter-only) or a weekend trigger break
+    # would silently apply 2.2's BE/ATR/witness rules to an un-authorized
+    # card (weekly-review finding, 2026-08-09).
+    version = active_swing_ruleset(now_iso) if timeframe == "swing" \
+        else RULESET.get(timeframe)
+    mgmt = management_for(version)
     if mgmt and mgmt.get("drift_cap_atr_frac") and atr14:
         # Card-specific copy: the absolute drift cap freezes the emission-day
         # ATR into the hashed plan, so the resolver never recomputes it.
@@ -345,17 +353,12 @@ def cards_from_read(read, brief_md: str, model_id: str,
                     effective_grade(lv, FRICTION_R[timeframe]) or "", "mod"),
                 context=_context(state, lv, branch_rr(lv),
                                  FRICTION_R[timeframe], atr14=atr14),
-                ruleset=RULESET.get(timeframe),
+                ruleset=version,
                 management=mgmt,
             ))
         except ValueError as e:
             errors.append(f"{lv.direction}: {e}")
     return cards, errors
-
-
-def _norm_ts(ts: str) -> str:
-    """Read timestamps are minute-precision ('2026-07-28T06:30Z'); cards use seconds."""
-    return ts.replace("Z", ":00Z") if ts.count(":") == 1 else ts
 
 
 def emit_cards(read, brief_md: str, model_id: str, journal_path,

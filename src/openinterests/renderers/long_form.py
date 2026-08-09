@@ -346,9 +346,12 @@ def _execution_block(read: Read, profile: str) -> list:
     # happens AFTER the fill — the missing half of the story per the
     # post-mortems. Deterministic, from the ruleset constants the resolver
     # applies; the card hashes the same rule.
-    from openinterests.cards.ruleset import RULESET, management_for
-    mgmt = management_for(RULESET.get("swing" if profile == "swing"
-                                      else "intraday"))
+    from openinterests.cards.ruleset import (
+        RULESET, active_swing_ruleset, management_for,
+    )
+    version = active_swing_ruleset(read.meta.timestamp) if profile == "swing" \
+        else RULESET.get("intraday")
+    mgmt = management_for(version)
     if mgmt and "partial_frac" in mgmt:
         pct = int(mgmt["partial_frac"] * 100)
         out[0] += (f"  \nIf filled: take {pct}% off at "
