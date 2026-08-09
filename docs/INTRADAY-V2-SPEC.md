@@ -106,3 +106,49 @@ version of H-R, pre-registered at launch).
 3. Volume filter 1.5× median; CVD divergence as grade cap (vs hard
    requirement).
 4. One card per direction per family per day (vs one per family).
+
+
+## Round-1 scoring amendments (2026-08-10, panel 2.6/5 · comex 3.0/5)
+
+The panel's verdict was "not launchable as-is" — the amendments below
+are ADOPTED into intraday-2.0 and are launch CONDITIONS:
+
+- **Historical replay is a LAUNCH GATE** (4 voices, strongest theme):
+  both detectors replay deterministically on Binance 5m history
+  (months of depth; the detector code is the product code) BEFORE any
+  live card. Acceptance: ≥3 setups/week on average AND stability
+  across a threshold-sensitivity grid (sweep 0.03–0.08%, reclaim
+  30–60 min, retest 0.05–0.15%, volume 1.2–2.0×). Unstable → the
+  family stays unlaunched (Setup A alone may launch if only B fails).
+- **Sweep depth in volatility units** (Fable): max(0.05%,
+  0.3 × ATR(5m,14)) — a fixed % is noise in high vol, unreachable in
+  low vol.
+- **Gross R:R ≥ 2.5 at emission** (Gemini +1.5pt, Fable): absorbs the
+  0.20R friction with margin; VWAP targets that cannot pay 2.5R gross
+  emit nothing.
+- **Management from birth, aligned with swing-2.2** (Gemini, Grok):
+  BE-only — stop to entry +0.1R on a 5m CLOSE at/beyond entry +1R;
+  time-scratch — exit at market if no 5m close ≥ +0.5R within 3h of
+  the fill. (The swing validation resolved the management question;
+  intraday inherits the validated rule at its own granularity.)
+- **IB cutoff 17:00 UTC** (Gemini, Grok): no retest by 17:00 → no
+  card (the 17–21h tape cannot pay 2R); expiry stays 21:00.
+- **Regime router** (ChatGPT, both lenses): Setup B (a breakout) is
+  FORBIDDEN in ranging intraday regime — the session mirror of the
+  swing filter; the intraday regime is deterministic from 5m only
+  (IB range vs 20-day median IB, VWAP slope). Setup A allowed in all
+  regimes (it IS the range trade).
+- **Grade C = witness arm** (3 voices): a setup failing its
+  confirmation (CVD/volume) is journaled in the witness arm, never
+  published — the reader sees only confirmed setups; H-I2 (grade
+  ordering) is pre-registered on the two arms.
+- **US-news blackout** (Gemini): no emission 12:30–15:00 UTC on
+  CPI / NFP / FOMC days (the macro calendar is already in state).
+- **Stop rule per family** (Fable comex): −8R cumulative per setup
+  family kills that family alone; the −15R version rule stands above.
+
+Refused, with reasons: a 6-month mandatory backtest window (the gate
+uses all available Binance 5m depth — the requirement is stability,
+not an arbitrary duration); an order-book spread guard (no book
+snapshot at resolution time — a 5m-range execution-quality flag joins
+the measured set instead).
