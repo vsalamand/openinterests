@@ -1,0 +1,68 @@
+# La galaxie d'agents — feuille de route de référence
+
+Adoptée le 2026-08-09 (Vincent : *"une galaxie d'agents qui track
+bitcoin et altcoins à la recherche de setups pour trader en quasi
+autonomie avec un edge positif"* — « Ok pour ton plan. Go. »). Ce
+document est LA source de vérité de l'avancement : sa section
+**Statut** est mise à jour à chaque batch shippé et le dashboard la
+rend telle quelle — l'état du plan est lisible à tout moment à l'URL
+du dashboard, sans rien demander à personne.
+
+## La doctrine (les 4 leçons, gravées)
+
+1. **L'avantage de données d'abord** : un setup ne se dessine que là
+   où nous avons un angle que le marché n'a pas (archive liquidations
+   baleines HL, murs de carnet échantillonnés, funding croisé,
+   calendrier+IV). Le savoir public sur données publiques est arbitré.
+2. **Multi-instruments par défaut** : toute famille naît
+   symbole-paramétrée ; un backtest mono-instrument est une
+   simplification à justifier, plus l'inverse.
+3. **L'usine avant la stratégie** : le pipeline
+   fetch → détecte → replay → gate → journal forward teste une thèse
+   en une après-midi pour ~0 $. On investit dans son débit, pas dans
+   la perfection d'une idée.
+4. **Le volume d'idées** : 1-5 % des hypothèses survivent chez les
+   meilleurs. Un backlog d'hypothèses vivant, des morts rapides et
+   comptées (le registre des recherches), zéro attachement.
+
+Posture temps/capital (Vincent, 2026-08-09) : le temps est l'actif le
+plus rare ; un lancement avec un PETIT capital est un coût
+d'apprentissage acceptable le moment venu — CAPITAL-RULES.md reste le
+cadre (taille minuscule, kill-switch), la lenteur cérémonielle n'en
+fait pas partie.
+
+## Les instruments (verrou levé 2026-08-09)
+
+- **Actifs** : BTC, ETH (maintenant) → SOL et les alts les plus
+  liquides de Binance (même API, coût d'ajout ~nul) — le refus SOL du
+  gel de périmètre est LEVÉ par Vincent.
+- **Watchlist RWA** (Vincent : *"on peut même aller sur les RWA —
+  stocks et commodities onchain"*) : actions et matières premières
+  tokenisées — en exploration ; exige de nouveaux adaptateurs de
+  données et une étude de liquidité/oracles avant toute famille.
+
+## Les étapes
+
+| # | Étape | Contenu | Sortie |
+|---|---|---|---|
+| 1 | **Usine sur 2 instruments** (en cours) | swing-2.2 live ; expérience intraday-2.1 parallèle BTC+ETH (candidat funding_fade sans gestion + témoins par régime) ; runner de détection $0 | cartes forward qui s'accumulent |
+| 2 | Débit d'idées + alts | backlog d'hypothèses auto-replayées par le gate ; ajout SOL + alts liquides ; familles temporelles par instrument | 2-3 candidats de plus |
+| 3 | Familles à avantage de données | cascade liquidations sur l'archive HL, événementiel CPI/FOMC, carnet d'ordres ; RWA si l'étude passe | l'edge défendable |
+| 4 | Exécution + autonomie | app exécuteur (CAPITAL-RULES), petit capital par stratégie forward-prouvée, autonomie croissante par la clause de gouvernance | la galaxie |
+
+## Statut (mis à jour à chaque batch — rendu sur le dashboard)
+
+- Étape courante : **1**
+- swing-2.2 : ruleset actif, premier run produit lundi 2026-08-11
+  06:30 UTC (filtre + BE-only 15m + scratch 48h + bras témoins).
+- intraday-2.1 : plan validé (docs/INTRADAY-2.1-LAUNCH.md, audit
+  d'hypothèses plié) — **runner de détection à construire** (prochain
+  bloc de build) ; candidat funding_fade@95 BTC+ETH sans gestion,
+  témoins absorption/vwap-causal/funding@92 ; cadence attendue
+  ~4 setups candidats/semaine.
+- Registre des recherches : 2.0 (2 familles mortes au gate) ;
+  2.1 it.1-3 (4 familles, 1 fuite brûlée) ; it.4 audit de cadre
+  (gestion retirée, barre R:R et routeur acquittés).
+- Alts : verrou levé — l'extension SOL+ arrive avec l'étape 2.
+- Prochain jalon visible : cartes 2.1 dans le journal + section
+  Produits du dashboard.

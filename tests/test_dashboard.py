@@ -321,3 +321,17 @@ def test_the_changelog_reader_parses_ruleset_md():
     # specific top entry (every ruleset event prepends one).
     assert entries and re.match(r"20\d\d-\d\d-\d\d", entries[0])
     assert len(entries) <= 5
+
+
+def test_the_roadmap_status_renders_verbatim():
+    html = render_dashboard(states=[], spots={}, report="", now_ts=NOW,
+                            roadmap="- Étape courante : 1\n- swing-2.2 : live")
+    assert "Roadmap — où on en est" in html
+    assert "Étape courante : 1" in html
+
+
+def test_the_roadmap_reader_parses_the_statut_section():
+    db = _load_daily_brief()
+    status = db._roadmap_status()
+    assert status and "Étape courante" in status
+    assert "## " not in status          # the section alone, no bleed-over
