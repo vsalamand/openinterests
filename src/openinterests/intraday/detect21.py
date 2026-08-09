@@ -42,7 +42,11 @@ F2_PARAMS = {"vol_mult": 1.8, "band_k": 1.0,    # free
 F3_PARAMS = {"move_pct": 1.5, "casc_pct": 99,   # free
              "move_n": 3, "stop_buffer_pct": 0.15, "min_stop_pct": 0.60,
              "min_rr": 1.2}
-F4_PARAMS = {"fund_pct": 90, "entry_min": 15,   # free
+#: Iteration 2 (research mode, counted): center moved to the 95th
+#: percentile — iteration 1 showed a monotone gradient along fund_pct
+#: (85 negative → 95 positive), consistent with the consultation's own
+#: claim that only TRUE funding extremes pay.
+F4_PARAMS = {"fund_pct": 95, "entry_min": 30,   # free
              "stop_pct": 0.70, "target_r": 1.8, "horizon_h": 4}
 
 
@@ -111,11 +115,15 @@ def detect_absorption(candles: list, state: dict,
             if abs(entry - vwap) / risk < p["min_rr"]:
                 continue
             done.add(side)
+            # One family per regime (iteration 2 — the design said it,
+            # the code now enforces it): absorption is the RANGE family;
+            # trending days journal to the witness arm.
+            arm = "product" if state.get("regime") == "ranging" else "witness"
             out.append({"family": "absorption", "direction": side,
                         "ts": c["t"] + SPAN_5M, "entry": entry, "stop": stop,
                         "target": round(vwap, 2),
                         "rr_gross": round(abs(entry - vwap) / risk, 2),
-                        "arm": "product", "grade": "B"})
+                        "arm": arm, "grade": "B"})
     return out
 
 
@@ -160,20 +168,33 @@ def detect_vwap_break(candles: list, state: dict,
             stop = _floor_stop(close, vwap, MIN_STOP_PCT)
             risk = abs(close - stop)
             done.add(side)
+            # One family per regime (iteration 2): the impulse family
+            # trades TRENDING sessions only — iteration 1 measured
+            # +0.50R/fill OOS trending vs −0.50R ranging, the exact
+            # split its thesis predicts. Ranging days = witness arm.
+            arm = ("product" if state.get("regime") == "trending"
+                   else "witness")
             out.append({"family": "vwap_break", "direction": side,
                         "ts": c["t"] + SPAN_5M, "entry": close, "stop": stop,
                         "target": round(close + sign * p["target_r"] * risk, 2),
                         "rr_gross": p["target_r"],
-                        "arm": "product", "grade": "B"})
+                        "arm": arm, "grade": "B"})
     return out
 
 
 def detect_cascade(candles: list, state: dict,
-                   params: "dict | None" = None) -> list:
+                   params: "dict | None" = None,
+                   stats: "dict | None" = None) -> list:
     """F3 — shock. A ≥move_pct% run in move_n candles on cascade-extreme
     delta, then a reversal candle whose OWN delta flips: forced-seller
-    (or buyer) exhaustion. Target = 50% retrace of the run."""
+    (or buyer) exhaustion. Target = 50% retrace of the run. `stats`
+    collects the rejection funnel (research mode: iteration 1 returned
+    ZERO setups in every cell — the funnel says which clause starves)."""
     p = {**F3_PARAMS, **(params or {})}
+
+    def _count(key):
+        if stats is not None:
+            stats[key] = stats.get(key, 0) + 1
     day = state["day"]
     deltas = state.get("delta_sorted") or []
     thr_sell = pct_of(deltas, 100 - p["casc_pct"])
@@ -197,9 +218,15 @@ def detect_cascade(candles: list, state: dict,
                  and run_delta <= thr_sell),
                 ("short", -1.0, move >= p["move_pct"] / 100
                  and run_delta >= thr_buy)):
-            if side in done or not casc:
+            if side in done:
                 continue
+            if abs(move) >= p["move_pct"] / 100 and not casc:
+                _count("move_without_delta")
+            if not casc:
+                continue
+            _count("cascades")
             if sign * d <= 0 or sign * (float(c["c"]) - float(c["o"])) <= 0:
+                _count("no_flow_flip")
                 continue   # the reversal candle must flip the flow AND close
             entry = float(c["c"])
             wick = (min(min(float(x["l"]) for x in run), float(c["l"]))
@@ -211,8 +238,11 @@ def detect_cascade(candles: list, state: dict,
             start = float(run[0]["o"])
             target = wick + sign * 0.5 * abs(start - wick)
             risk = abs(entry - stop)
-            if not risk or sign * (target - entry) <= 0 \
-                    or abs(target - entry) / risk < p["min_rr"]:
+            if not risk or sign * (target - entry) <= 0:
+                _count("bounce_past_target")
+                continue
+            if abs(target - entry) / risk < p["min_rr"]:
+                _count("rr_too_low")
                 continue
             done.add(side)
             out.append({"family": "cascade", "direction": side,
@@ -272,5 +302,5 @@ FAMILIES21 = {
                  for m in (1.0, 1.5, 2.0) for q in (95, 99, 99.5)]),
     "funding_fade": (detect_funding_fade, F4_PARAMS,
                      [{"fund_pct": q, "entry_min": w}
-                      for q in (85, 90, 95) for w in (15, 30, 45)]),
+                      for q in (92, 95, 97) for w in (15, 30, 45)]),
 }

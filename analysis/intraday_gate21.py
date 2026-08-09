@@ -123,7 +123,8 @@ def friction_of(setup: dict) -> float:
 
 
 def replay21(days: dict, states: dict, funding: list, family: str,
-             params: "dict | None" = None) -> list:
+             params: "dict | None" = None,
+             stats: "dict | None" = None) -> list:
     detect, base, _grid = FAMILIES21[family]
     rows = []
     for day, state in sorted(states.items()):
@@ -132,6 +133,8 @@ def replay21(days: dict, states: dict, funding: list, family: str,
             p = {**base, **(params or {})}
             fctx = funding_ctx_for(day, funding, p["fund_pct"])
             setups = detect(candles, state, funding=fctx, params=params)
+        elif family == "cascade":
+            setups = detect(candles, state, params=params, stats=stats)
         else:
             setups = detect(candles, state, params=params)
         for setup in setups:
@@ -180,7 +183,10 @@ def run_gate21(days: dict, funding: list, out=print,
     fam_summaries = []
     for family in FAMILIES21:
         out(f"\n## {family}")
-        rows = replay21(days, states, funding, family)
+        funnel: dict = {}
+        all_rows = replay21(days, states, funding, family, stats=funnel)
+        rows = [r for r in all_rows if r["arm"] == "product"]
+        wit = [r for r in all_rows if r["arm"] == "witness"]
         oos = [r for r in rows if r["day"] >= cut]
         ins = [r for r in rows if r["day"] < cut]
         pooled_oos += oos
@@ -188,16 +194,22 @@ def run_gate21(days: dict, funding: list, out=print,
         med_stop = (statistics.median(
             abs(r["entry"] - r["stop"]) / r["entry"] * 100 for r in rows)
             if rows else 0)
-        out(f"- setups: {len(rows)} ({len(oos)} OOS · "
-            f"{len(oos) / weeks_oos:.1f}/wk) · median stop {med_stop:.2f}% "
-            f"(median friction {statistics.median(r['friction_r'] for r in rows):.2f}R)"
-            if rows else "- setups: 0")
+        out(f"- setups: {len(rows)} product + {len(wit)} witness "
+            f"({len(oos)} product OOS · {len(oos) / weeks_oos:.1f}/wk) · "
+            f"median stop {med_stop:.2f}% (median friction "
+            f"{statistics.median(r['friction_r'] for r in rows):.2f}R)"
+            if rows else f"- setups: 0 product + {len(wit)} witness")
         out(f"- IS {_fmt(_nets(ins))}")
         out(f"- OOS {_fmt(_nets(oos))}")
         for reg in ("trending", "ranging", None):
             sub = [r for r in oos if r["regime"] == reg]
             if sub:
                 out(f"    OOS {reg or 'unlabeled'}: {_fmt(_nets(sub))}")
+        if wit:
+            out(f"- witness (off-regime): {_fmt(_nets(wit))}")
+        if funnel:
+            out("- funnel: " + ", ".join(f"{k} {v}"
+                                         for k, v in sorted(funnel.items())))
         kinds: dict = {}
         for r in rows:
             if r.get("res"):
@@ -206,12 +218,12 @@ def run_gate21(days: dict, funding: list, out=print,
         if kinds:
             out("- exits: " + ", ".join(f"{k} {v}"
                                         for k, v in sorted(kinds.items())))
-        # Sensitivity grid, OOS sign per cell.
+        # Sensitivity grid, OOS sign per cell (product arm only).
         _, _, grid = FAMILIES21[family]
         pos = 0
         for cell in grid:
             crows = [r for r in replay21(days, states, funding, family, cell)
-                     if r["day"] >= cut]
+                     if r["day"] >= cut and r["arm"] == "product"]
             rs = _nets(crows)
             mark = "+" if rs and statistics.mean(rs) > 0 else " "
             if mark == "+":

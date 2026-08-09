@@ -1,8 +1,8 @@
-# Intraday-2.1 gate, iteration 1: the flow-first portfolio (F1-F4) on
-# Binance 5m + funding history. Research mode — iterations counted.
-# Reverted after the run.
+# Intraday-2.1 gate, iteration 2: regime routing enforced (F2 trending-only,
+# F1 ranging-only), F4 recentered on the 95th funding percentile, cascade
+# funnel instrumented. Research mode — iterations counted. Reverted after.
 git fetch origin claude/status-check-y3rnln
 git checkout FETCH_HEAD -- src/openinterests analysis/intraday_gate.py analysis/intraday_gate21.py
 set -a; . ./.env; set +a
-PYTHONPATH=src ./.venv/bin/python analysis/intraday_gate21.py --days 200 --iteration 1
-echo "gate21 iteration 1 done"
+PYTHONPATH=src ./.venv/bin/python analysis/intraday_gate21.py --days 200 --iteration 2
+echo "gate21 iteration 2 done"

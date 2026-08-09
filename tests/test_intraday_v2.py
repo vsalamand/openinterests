@@ -402,6 +402,10 @@ def test_21_absorption_fades_an_absorbed_extreme_toward_vwap():
     # widened to the fundability minimum.
     assert abs(s["stop"] - 70750 * 1.004) < 0.5
     assert s["rr_gross"] >= 2.0
+    assert s["arm"] == "product"              # ranging = its regime
+    # Absorption on a trending day journals as witness (regime routing).
+    trending = {**_state21(), "regime": "trending"}
+    assert detect_absorption(candles, trending)[0]["arm"] == "witness"
     # Same candle WITHOUT the delta extreme: no setup (flow is the trigger).
     candles[-1] = _c21(740, 70400, 70900, 70350, 70750, v=60, tb=30)
     assert detect_absorption(candles, _state21()) == []
@@ -414,12 +418,18 @@ def test_21_vwap_break_needs_volume_and_cvd_together():
         candles.append(_c21(540 + i * 5, px, px + 15, px - 15, px + 10,
                             v=10, tb=6))
     candles.append(_c21(690, 70300, 70560, 70300, 70550, v=30, tb=25))
-    setups = detect_vwap_break(candles, _state21())
+    trending = {**_state21(), "regime": "trending"}
+    setups = detect_vwap_break(candles, trending)
     assert len(setups) == 1
     s = setups[0]
     assert s["family"] == "vwap_break" and s["direction"] == "long"
     assert s["entry"] == 70550.0 and s["rr_gross"] == 2.5
     assert s["stop"] < 70550.0                # at the session VWAP
+    assert s["arm"] == "product"              # its regime
+    # One family per regime: the same break on a RANGING day is measured
+    # in the witness arm, never published (iteration 1: +0.50R trending
+    # vs -0.50R ranging OOS — the split the thesis predicts).
+    assert detect_vwap_break(candles, _state21())[0]["arm"] == "witness"
     # The break without volume expansion must not trigger (conjunction:
     # a session-long buy tape keeps CVD above its MA, so volume is the
     # discriminating leg on this fixture).
