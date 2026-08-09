@@ -67,10 +67,12 @@ fait pas partie.
   06:30 UTC (filtre + BE-only 15m + scratch 48h + bras témoins).
 - **intraday-2.2 forward lab : SHIPPÉ** (go Vincent sur la proposition
   v2.2, comex 4/4/3) — sélection-first, tout-témoin, rien ne se
-  publie. Triggers T1 sweep-reclaim + T3 capitulation fade (holds 2-8h,
-  expiry 8h, aucun add) × BTC/ETH × bras raw/selected (6 axes de
-  confluence gelés 90 jours, SELECT_MIN 4, axe injugeable =
-  défavorable) + bras nul hash-seedé. Détection intraday/detect22.py,
+  publie. Trigger T3 capitulation fade (holds 2-8h, expiry 8h, aucun
+  add) × BTC/ETH × bras raw/selected (6 axes de confluence gelés 90
+  jours, SELECT_MIN 4, axe injugeable = défavorable) + bras nul
+  hash-seedé. **T1 sweep-reclaim VETO au passage replay de la doctrine**
+  (−0.166R net n=85, sous la ligne −0.15R pré-enregistrée et sous le
+  bras nul — mort n°7 du registre) ; T2 absorption reste gelé. Détection intraday/detect22.py,
   runner scripts/intraday_scan.py (cron */5 existant, stamp
   intraday-2.2), résolution Binance 5m via le walk partagé. Première
   fenêtre active : lundi 2026-08-11 07:00 UTC. Lecture PRIMAIRE
@@ -87,7 +89,8 @@ fait pas partie.
 - Registre des recherches : 2.0 (2 familles mortes au gate) ; 2.1
   it.1-3 (4 familles, 2 fuites brûlées) ; it.4 audit de cadre
   (gestion retirée, barre R:R et routeur acquittés) ; 2.1 candidat
-  retiré pré-lancement (doctrine sélection-first).
+  retiré pré-lancement (doctrine sélection-first) ; T1 hold-hours
+  veto au replay 2.2 (mort n°7).
 - Alts : verrou levé — l'extension SOL+ arrive avec l'étape 2.
 - Prochain jalon visible : premiers fills témoins 2.2 dans la semaine ;
   première lecture de lift à N≥40 (~2-3 semaines) ; refresh

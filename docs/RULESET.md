@@ -214,11 +214,19 @@ backtests are a veto, the edge lives in trigger/selection. Detection in
   explicit go, and the published-card template is already specified in
   the pre-registration (a flag flip, never a last-minute build).
 - **Triggers (reversal-at-structure, hold-hours geometry — 8h expiry,
-  stop floors 0.40%/0.60%, no adds)**: T1 sweep-reclaim (the 2.0
-  survivor re-framed hold-hours) and T3 capitulation fade (extreme-delta
-  run ≥1.2% in 3 candles beyond the 99th delta percentile, first
-  flow-flip close within 60min, target 50% retrace, an unpayable flip
-  spends the episode). T2 absorption is FROZEN (comex amendment 1).
+  stop floors 0.40%/0.60%, no adds)**: T3 capitulation fade
+  (extreme-delta run ≥1.2% in 3 candles beyond the 99th delta
+  percentile, first flow-flip close within 60min, target 50% retrace,
+  an unpayable flip spends the episode). T2 absorption is FROZEN (comex
+  amendment 1). **T1 sweep-reclaim was VETOED at its replay pass**
+  (2026-08-09, `analysis/veto22.py`, probe 31330970737): the
+  hold-hours re-frame lands at −0.166R net over n=85 (131 sessions) —
+  below the pre-registered −0.15R line and under the null arm's
+  −0.081R. The 2.0 short-horizon form (+0.38R at its own gate) is a
+  different trade and needs its own pre-registration to ever enter.
+  Recorded observation, not a rule: T1's split was trending +0.23R /
+  ranging −0.43R — the opposite of the frozen regime axis's
+  mean-reversion prior; the axis stays frozen, the readout will speak.
 - **Paired arms**: every trigger journals RAW; a SELECTED twin journals
   only at confluence ≥ 4 of the six frozen axes (regime_prior ranging;
   entry ≤0.3% from a prior-day level; funding sign-against AND ≥p70;
@@ -282,6 +290,12 @@ its interim cards belong to no decision count (round-1 closure note).
 
 ## Changelog
 
+- 2026-08-09 — **T1 sweep-reclaim vetoed at the doctrine's replay
+  pass, pre-first-journal** (veto22 on 200d BTC 5m: −0.166R net n=85 <
+  −0.15R pre-registered line, worse than the null arm; T3 not vetoed
+  at +0.052R net n=17 — a non-veto proves nothing). The lab launches
+  T3 + null + selected twins only; the search ledger counts T1
+  hold-hours as death #7.
 - 2026-08-09 — **intraday-2.2 forward lab replaces the 2.1 experiment
   pre-first-card** (Vincent: *"Ok go sur la proposition v2.2"* after
   the funding-reliability challenge, the HL top-trader on-chain study,

@@ -260,6 +260,20 @@ def test_an_open_card_at_the_data_edge_stays_open(tmp_path, monkeypatch):
     assert st["status"] == "filled"      # not falsely 'expired' at the mark
 
 
+def test_off_window_fires_only_the_smart_archiver(tmp_path, monkeypatch):
+    """2.2 §4: the archive is 24/7 (HL trades weekends — capture-or-
+    lose); only the detection/resolution lab keeps the weekday window."""
+    scan = _scan(tmp_path, monkeypatch)
+    called = []
+    monkeypatch.setattr(scan, "archive_smart_money",
+                        lambda ts, **k: called.append(ts) or 0)
+    sunday_noon = D + 5 * S.DAY_S + 12 * 3600
+    monkeypatch.setattr(scan.time, "time", lambda: sunday_noon)
+    assert scan.main() == 0
+    assert called == [sunday_noon]
+    assert not (tmp_path / "scan_5m_BTC.jsonl").exists()   # lab untouched
+
+
 def test_the_in_progress_kline_is_never_cached(tmp_path, monkeypatch):
     """Review 2026-08-09 finding 2: Binance serves the open candle when
     endTime is now; caching it froze a ~30s stub forever."""

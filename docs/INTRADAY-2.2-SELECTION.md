@@ -140,6 +140,28 @@ N≥40 in ~2-3 weeks, the first selection-lift read within a month.
    arm). Smart-money is the 7th, pending its ablation — it replaces
    the weakest axis, never extends the list.
 
+## Veto pass result (2026-08-09, pre-first-journal — §2 executed)
+
+`analysis/veto22.py` on the 200d BTC 5m cache (131 weekday sessions,
+unmanaged, per-trade friction), veto line pre-registered in the script
+before the run (mean net < −0.15R at n ≥ 20 → frozen out):
+
+- **T1 sweep-reclaim (hold-hours): VETOED** — −0.166R net, n=85,
+  median −1.254R, and WORSE than the null arm (−0.081R). The 8h
+  re-frame is not the trade the 2.0 gate measured at +0.38R on its
+  short horizon; that form would need its own pre-registration.
+  Recorded observation (not a rule change): its split was trending
+  +0.23R / ranging −0.43R — opposite to the frozen regime axis's
+  mean-reversion prior. The axis list stays frozen; the forward
+  readout will speak.
+- **T3 capitulation fade: not vetoed** — +0.052R net, n=17 (win 52%,
+  gross +0.226R). A non-veto proves nothing; the lab measures forward.
+- **Null arm** — −0.081R net over 131 entries: the zero line the
+  selection lift is judged against.
+
+The lab therefore launches **T3 × BTC/ETH × raw/selected + null**
+(search-ledger death #7 for T1 hold-hours; T2 stays frozen).
+
 ## Decisions needed from Vincent
 
 1. Go on the forward lab as specified (all-witness, nothing published

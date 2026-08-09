@@ -1,19 +1,4 @@
-# Intraday-2.2 ship probe, take 2 — cache-path fix (reverted in this
-# same ship loop):
-# 1. the T1/T3 veto replay on the 200d BTC 5m cache (doctrine: one veto
-#    pass per trigger before the lab journals);
-# 2. analysis/hl_traders.py — refresh the study AND write the
-#    data/hl_watchlist.json the smart-money archiver consumes.
-# Branch code is checked out for the run and restored at the end
-# (run-daily's hard reset would clean it anyway).
-set -e
-git checkout --quiet FETCH_HEAD -- analysis src/openinterests scripts/intraday_scan.py
-set -a; . ./.env; set +a
-echo "== veto22 =="
-PYTHONPATH=src ./.venv/bin/python analysis/veto22.py --days 200
-echo "== hl_traders (watchlist) =="
-PYTHONPATH=src ./.venv/bin/python analysis/hl_traders.py
-echo "== watchlist file =="
-head -c 200 data/hl_watchlist.json; echo
-git checkout --quiet HEAD -- .
-echo "== probe done, tree restored =="
+# Idle. Write a read-only diagnostic command here and push to run it on the
+# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
+# that fired it — never left armed.
+echo "probe idle"

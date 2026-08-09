@@ -41,8 +41,7 @@ from openinterests.cards.schema import (
 from openinterests.intraday import session as S
 from openinterests.intraday.context import build_states21
 from openinterests.intraday.detect22 import (
-    SELECT_MIN, confluence, detect_t1_sweep, detect_t3_capitulation,
-    null_setup,
+    SELECT_MIN, confluence, detect_t3_capitulation, null_setup,
 )
 
 from datetime import datetime, timezone
@@ -396,9 +395,13 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
             # is the paired difference, read forward. The null arm is the
             # zero line. ALL witness: nothing publishes before the
             # pre-registered promotion read + Vincent's go.
+            # T1 sweep-reclaim is VETOED (2026-08-09 replay, probe
+            # 31330970737): hold-hours re-frame at −0.166R net, n=85 —
+            # below the pre-registered −0.15R line and under the null
+            # arm. Frozen out like T2; its 2.0 short-horizon form needs
+            # its OWN pre-registration to ever enter.
             found = []
-            for setup in (detect_t1_sweep(day_candles, state)
-                          + detect_t3_capitulation(day_candles, state)):
+            for setup in detect_t3_capitulation(day_candles, state):
                 found.append((setup, "raw",
                               f"2.2 raw: {setup['family']}", None))
                 score, detail = confluence(setup, state,
@@ -467,6 +470,14 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
 def main() -> int:
     now_ts = int(time.time())
     if not in_window(now_ts):
+        # The smart-money archive runs 24/7 (2.2 §4, capture-or-lose:
+        # HL trades nights and weekends; a window-bound archiver loses
+        # unrecoverable rows). Only the detection/resolution lab keeps
+        # the weekday window. The 15-minute slot gate lives inside.
+        n = archive_smart_money(now_ts)
+        if n:
+            print(f"scan {datetime.fromtimestamp(now_ts, timezone.utc):%H:%M}"
+                  f" smart archive {n} rows (off-window)")
         return 0
     env = dict(os.environ)
     send = None
