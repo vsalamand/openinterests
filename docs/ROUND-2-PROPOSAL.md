@@ -1,10 +1,13 @@
 # Round 2 — proposal v2: versioned iteration (framework agreed)
 
-Status: **framework agreed 2026-08-09** (Vincent: "Ok go" on the revised
-frame after challenging v1 on two points — see "What changed from v1").
-NOT yet launched: launch = the pre-registration commit that defines
-ruleset v2.0 and answers the remaining decisions at the bottom. Until
-then production runs unchanged.
+Status: **ARBITRATED AND SUPERSEDED 2026-08-09** — Vincent ruled on the
+remaining decisions (filter `ranging` alone; partial 50% at +0.5R + BE;
+launch Monday 2026-08-11) and the pre-registration of record is now
+**docs/RULESET.md** (swing-2.0). On the swing/intraday question this
+file left open, the panel consultation and comex recommended freezing
+intraday; Vincent ruled the other way — the rebuild plan is
+**docs/INTRADAY-V2-PLAN.md**. This file stays as the design rationale
+behind those two documents.
 
 ## What changed from v1 (Vincent's two objections, both upheld)
 

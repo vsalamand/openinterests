@@ -50,7 +50,25 @@ def _branches(read) -> list:
     return out
 
 
-def plan_caption(read) -> str:
+def _filter_notes(state, read) -> dict:
+    """{direction: reason} for branches the swing-2.0 emission filter takes
+    off the table — SAME source as the Decision Box and the branch line
+    (the chart was the one surface with no observation-only flag once, and
+    must never be again). Empty when state is absent (agent variant,
+    caption-only calls) — the caption then falls back to the R:R flag."""
+    if not isinstance(state, dict):
+        return {}
+    from openinterests.renderers.long_form import _emission_filter_note
+    profile = "swing" if "swing" in ((read.meta.cadence) or "") else "full"
+    out = {}
+    for lv in read.levels:
+        note = _emission_filter_note(state, lv, profile)
+        if note:
+            out[lv.direction] = note
+    return out
+
+
+def plan_caption(read, state: "dict | None" = None) -> str:
     """Telegram caption under the image: the plan, one branch per block.
 
     It used to be a single run-on line of eleven values — unreadable on a
@@ -71,6 +89,7 @@ def plan_caption(read) -> str:
         out.append(f"No-trade zone {_fmt_px(dns[0][1], scale)}"
                    f"–{_fmt_px(ups[0][1], scale)}")
         out.append("")
+    notes = _filter_notes(state, read)
     for d, trig, tgt, inv, grade, rr in ups + dns:
         arrow = "▲" if d == "up" else "▼"
         side = "Long" if d == "up" else "Short"
@@ -78,7 +97,12 @@ def plan_caption(read) -> str:
         out.append(f"{arrow} {side} {cmp_} {_fmt_px(trig, scale)}")
         net = (rr - friction) if rr else None
         tail = (f"   target {_fmt_px(tgt, scale)} · stop {_fmt_px(inv, scale)}")
-        if net is not None:
+        if d in notes:
+            # Same verdict as the Decision Box: filtered by rule beats the
+            # ratio flag — the picture is the entry point and must not
+            # advertise a branch the plan of record does not offer.
+            tail += " — observation only (filtered)"
+        elif net is not None:
             tail += (f" · net {net:.1f}" if net >= 2.0
                      else f" · net {net:.1f} — observation only")
         out.append(tail)
@@ -144,7 +168,8 @@ def _structure_lines(state: dict, spot: float, scale: float) -> list:
              "width": 1, "title": f"AVWAP {_fmt_px(float(px), scale)}"}]
 
 
-def _positions(branches: list, scale: float, friction: float) -> list:
+def _positions(branches: list, scale: float, friction: float,
+               filter_notes: "dict | None" = None) -> list:
     """The plan as TRADE POSITIONS, in TradingView's own vocabulary.
 
     Vincent, 2026-08-07: *"un trade est affiché avec l'outil long ou short
@@ -168,7 +193,8 @@ def _positions(branches: list, scale: float, friction: float) -> list:
             # surface with no observation-only flag: a full green profit
             # box for a branch the Decision Box and the caption both call
             # untradable (2026-08-07).
-            "weak": net is not None and net < 2.0,
+            "weak": (net is not None and net < 2.0)
+                    or d in (filter_notes or {}),
             "entry_txt": f"{'LONG' if long_ else 'SHORT'} "
                          f"{_fmt_px(trig, scale)}",
             "short_txt": f"{'LONG' if long_ else 'SHORT'} "
@@ -298,7 +324,8 @@ def plan_chart_html(state: dict, read,
     else:
         overflow = 0
         from openinterests.read import friction_for
-        positions = _positions(branches, scale, friction_for(cadence))
+        positions = _positions(branches, scale, friction_for(cadence),
+                               filter_notes=_filter_notes(state, read))
 
     ups = [b for b in branches if b[0] == "up"]
     dns = [b for b in branches if b[0] == "down"]

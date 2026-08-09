@@ -47,6 +47,7 @@ MARKER_WORKFLOWS = ["intraday.yml", "run-now.yml", "report.yml", "panel.yml",
                     "web.yml"]
 #: journals written at runtime — each must ride DATA_KEEP and be gitignored.
 JOURNALS = ["data/metrics.jsonl", "data/cards.jsonl", "data/shadow_cards.jsonl",
+            "data/filtered_cards.jsonl",
             "data/findings.jsonl",
             "data/market_history.jsonl", "data/levels_outcomes.jsonl",
             "data/ratings.jsonl"]
