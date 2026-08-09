@@ -1,9 +1,9 @@
-# HL top-trader study (Vincent 2026-08-09: "regarde ce que font les
-# meilleurs traders intraday sur Hyperliquid") — on-chain fills of the
-# top-ROI leaderboard accounts, round-trips reconstructed, joined with
-# our Binance 5m axes. Read-only. Reverted after the run.
+# HL top-trader study v2: 150 accounts, select directly on PROFITABLE
+# intraday behavior, losers kept as contrast group (v1 lesson: top-ROI
+# accounts' visible intraday perp legs lose - their ROI lives in holds
+# or hedges). Read-only. Reverted after the run.
 git fetch origin claude/status-check-y3rnln
 git checkout FETCH_HEAD -- src/openinterests analysis/hl_traders.py
 set -a; . ./.env; set +a
 PYTHONPATH=src ./.venv/bin/python analysis/hl_traders.py
-echo "hl traders study done"
+echo "hl traders study v2 done"

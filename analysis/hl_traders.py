@@ -36,8 +36,8 @@ from openinterests.data.http import get_json, post_json
 from openinterests.data.adapters.hyperliquid import HL, LEADERBOARD
 
 COINS = ("BTC", "ETH", "SOL")
-MIN_ACCOUNT_USD = 250_000
-TOP_N = 40
+MIN_ACCOUNT_USD = 100_000
+TOP_N = 150
 MIN_TRIPS = 10
 HOLD_LO_S, HOLD_HI_S = 600, 24 * 3600
 
@@ -163,7 +163,7 @@ def main() -> int:
     print(f"# HL top-trader study — {len(addrs)} accounts "
           f"(>=${MIN_ACCOUNT_USD // 1000}k, ranked by 30d ROI)")
     candles = load_btc_5m()
-    cohort = []
+    scalpers = []
     for addr in addrs:
         try:
             fills = post_json(HL, {"type": "userFills", "user": addr,
@@ -176,14 +176,36 @@ def main() -> int:
         med_hold = statistics.median(t["hold_s"] for t in trips)
         if not HOLD_LO_S <= med_hold <= HOLD_HI_S:
             continue
-        cohort.append({"addr": addr, "trips": trips, "med_hold": med_hold})
-        time.sleep(0.2)
-    print(f"intraday cohort: {len(cohort)} traders "
-          f"(median hold 10min-24h, >={MIN_TRIPS} trips)\n")
-    all_trips = [t for c in cohort for t in c["trips"]]
-    if not all_trips:
-        print("no cohort — leaderboard/API empty from here")
-        return 1
+        scalpers.append({"addr": addr, "trips": trips, "med_hold": med_hold,
+                         "net": sum(t["net"] for t in trips)})
+        time.sleep(0.15)
+    # v2 (first pass: the top-ROI accounts' visible intraday perp legs
+    # LOSE — their ROI lives in long holds or hedges): select directly on
+    # PROFITABLE intraday behavior, and keep the losers as the contrast
+    # group. Survivorship is acknowledged — this generates PRIORS for
+    # forward testing, never proof.
+    winners = [c for c in scalpers if c["net"] > 0]
+    losers = [c for c in scalpers if c["net"] <= 0]
+    print(f"intraday traders found: {len(scalpers)} "
+          f"({len(winners)} PROFITABLE / {len(losers)} losing)\n")
+    for c in sorted(winners, key=lambda x: -x["net"])[:10]:
+        w = sum(1 for t in c["trips"] if t["net"] > 0)
+        print(f"  {c['addr'][:8]}… n={len(c['trips'])} · "
+              f"net {c['net']:+,.0f}$ · win {100*w//len(c['trips'])}% · "
+              f"med hold {c['med_hold']//60}min")
+    for label, group in (("PROFITABLE scalpers", winners),
+                         ("losing scalpers (contrast)", losers)):
+        trips_g = [t for c in group for t in c["trips"]]
+        if not trips_g:
+            continue
+        print(f"\n## {label} — behavior")
+        _behavior(trips_g, candles)
+    all_trips = [t for c in winners for t in c["trips"]]
+    print(f"\n({time.time() - t_start:.0f}s)")
+    return 0
+
+
+def _behavior(all_trips: list, candles: dict) -> None:
     wins = [t for t in all_trips if t["net"] > 0]
     gains = sum(t["net"] for t in wins)
     losses = -sum(t["net"] for t in all_trips if t["net"] <= 0)
@@ -225,8 +247,6 @@ def main() -> int:
             print(f"- {label}: {fmt_pct(len(yes), len(joined))} of entries · "
                   f"win {fmt_pct(wy, len(yes))} (pnl {py:+,.0f}$) vs "
                   f"opposite win {fmt_pct(wn, len(no))} (pnl {pn:+,.0f}$)")
-    print(f"\n({time.time() - t_start:.0f}s)")
-    return 0
 
 
 if __name__ == "__main__":
