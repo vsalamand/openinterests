@@ -1,5 +1,4 @@
-# EXTENDED MANAGEMENT REPLAY — read-only (the +1R-family numbers for the
-# swing-v2 rules review). Standing rule: reverted in the SAME ship loop.
-git fetch --quiet origin main
-git checkout --quiet origin/main -- analysis/management_replay.py
-PYTHONPATH=src ./.venv/bin/python analysis/management_replay.py --journal data/cards.jsonl
+# Idle. Write a read-only diagnostic command here and push to run it on the
+# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
+# that fired it — never left armed.
+echo "probe idle"
