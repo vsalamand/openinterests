@@ -52,10 +52,12 @@ FILLED_STATES = ("invalidated", "target_hit", "expired")
 #: reach; the others are the conventional 0.5R / 1R practitioner marks.
 POLICIES = (
     ("actual (touch, no management)", None, 0.0, False),
+    ("BE stop at +0.5R, no partial", 0.5, 0.0, True),
     ("BE stop at +1R, no partial", 1.0, 0.0, True),
     ("50% off at +0.5R, stop to BE", 0.5, 0.5, True),
     ("50% off at +0.7R, stop to BE", 0.7, 0.5, True),
     ("50% off at +1R, stop to BE", 1.0, 0.5, True),
+    ("50% off at +1R, stop STAYS", 1.0, 0.5, False),
     ("33% off at +1R, stop to BE", 1.0, 1 / 3, True),
 )
 

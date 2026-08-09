@@ -22,7 +22,21 @@ in `tests/test_ruleset_v2.py` are this file's guards.
 - The cohort key (lexicon, model, timeframe, asset) is unchanged; the
   ruleset version is a slicing axis inside it.
 
-## swing — active version: **swing-2.0**
+## swing — active version: **swing-2.1**
+
+### swing-2.1 (2026-08-10; what Monday actually launches)
+
+Vincent, reviewing swing-2.0 before its first card: *"Gestion : la
+règle n'est pas bonne. 50% à 0.5R n'est pas efficace… je ne vois pas
+la règle [du break-even]."* The MANAGEMENT half of swing-2.0 is
+**suspended pre-launch** — no card ever carried it, so no cohort is
+touched. swing-2.1 = the emission filter alone; fills stay v1
+semantics (touch, hold to target-or-stop). The management redesign
+(explicit BE rule at +1R on a 15m close, 15m entry semantics,
+re-trigger) is docs/SWING-V2-RULES-REVIEW.md, and ships as swing-2.2
+once validated.
+
+## swing — superseded: swing-2.0 (never emitted a card)
 
 ### swing-2.0 (2026-08-09; first scheduled brief Monday 2026-08-11)
 
@@ -83,5 +97,9 @@ its interim cards belong to no decision count (round-1 closure note).
 
 ## Changelog
 
+- 2026-08-10 — **swing-2.1**: management suspended pre-launch (reader
+  review: the 50%@+0.5R rule is a salvage patch, not a trading rule —
+  the math is in SWING-V2-RULES-REVIEW.md); filter unchanged; Monday
+  launches filter-only. swing-2.0 never emitted a card.
 - 2026-08-09 — file created; swing-2.0 registered (filter + management
   + virtual set); intraday-1.0 named as the standing launch ruleset.

@@ -86,7 +86,10 @@ def _candle(i, o, h, l, c):  # noqa: E741 — candle low
 # ------------------------------------------------------------ the rules
 
 def test_the_active_rulesets_are_the_registered_ones():
-    assert RULESET == {"swing": "swing-2.0", "intraday": "intraday-1.0"}
+    assert RULESET == {"swing": "swing-2.1", "intraday": "intraday-1.0"}
+    # swing-2.1: management SUSPENDED pre-launch (2026-08-10) — the 2.0
+    # entry survives only as changelog; the ACTIVE swing version has none.
+    assert management_for(RULESET["swing"]) is None
     assert management_for("swing-2.0") == MGMT
     assert management_for("intraday-1.0") is None
 
@@ -122,8 +125,8 @@ def test_trending_regime_publishes_and_stamps_the_ruleset(tmp_path):
     assert n == 2
     events = [json.loads(l) for l in cards_p.read_text().splitlines()]
     for e in events:
-        assert e["card"]["ruleset"] == "swing-2.0"
-        assert e["card"]["management"] == MGMT
+        assert e["card"]["ruleset"] == "swing-2.1"
+        assert e["card"]["management"] is None   # suspended pre-launch
     assert not filt_p.exists()
 
 
@@ -256,12 +259,11 @@ def test_decision_box_says_filtered_in_lexicon_words():
     assert "observation only" in text
 
 
-def test_execution_block_states_the_management_rule_for_swing_only():
+def test_execution_block_stays_silent_while_management_is_suspended():
+    # swing-2.1: no management rule -> no management line, no stale promise.
     from openinterests.renderers.long_form import _execution_block
-    swing = "\n".join(_execution_block(_read(), "swing"))
-    assert "If filled: take 50% off at +0.5R, stop to break-even." in swing
-    intraday = "\n".join(_execution_block(_read(), "full"))
-    assert "If filled" not in intraday
+    for profile in ("swing", "full"):
+        assert "If filled" not in "\n".join(_execution_block(_read(), profile))
 
 
 def test_the_management_line_is_lint_exempt():

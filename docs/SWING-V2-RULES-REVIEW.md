@@ -1,0 +1,120 @@
+# Swing v2 — rules review for validation
+
+**Status: FOR VINCENT'S VALIDATION, 2026-08-10.** Trigger: *"Gestion :
+la règle n'est pas bonne. 50% à 0.5R n'est pas efficace. Fais le
+calcul… je ne vois pas la règle [du break-even]… Je veux revoir les
+règles du round swing v2 pour valider. Notamment les entrées et
+sorties sur m15."* Consequence already shipped: the management half of
+swing-2.0 is **SUSPENDED before its first card** (ruleset bumped to
+swing-2.1 = emission filter only). Monday launches the filter alone;
+the management rule ships as swing-2.2 once validated here.
+
+## 1. The calculation (Vincent asked for it — here it is)
+
+Notation, for a 1R-stop / 2R-target plan: `p_T` = P(target),
+`p_S(t)` = P(reaches +tR then still loses), `p_L` = P(loses without
+reaching +tR). Expected value per fill:
+
+| Policy | Winner pays | Salvage pays | EV gain vs no management |
+|---|---|---|---|
+| No management | +2R | — | — |
+| 50% at +0.5R, BE | **+1.25R** | +0.25R | `1.25·p_S(0.5) − 0.75·p_T` |
+| 50% at +1R, BE | +1.5R | +0.5R | `1.5·p_S(1) − 0.5·p_T` |
+| BE at +1R, no partial | **+2R** | 0R | `1·p_S(1) − 2·p_dip` |
+
+Reading:
+
+- **50% at +0.5R is structurally inefficient — Vincent is right.** It
+  banks a token 0.25R while the full −1R risk is still live before the
+  partial, and it caps every winner at +1.25R: the trade risks 1 to
+  make at most 1.25. It only "wins" when round-trip losers outnumber
+  targets heavily (`p_S/p_T > 0.6`). Round 1 had `p_S(0.5)/p_T = 8/3 ≈
+  2.7` — that is why the replay loved it. It was a **salvage patch on
+  a bad selection**, not a trading rule: if the emission filter does
+  its job, the ratio falls and the rule turns negative on its own.
+- **The +1R family is where management is efficient**: the partial
+  banks 0.5R (break-even on the remainder guaranteed at worst +0.5R
+  total), winners keep 1.5R, and the rule needs only `p_S(1)/p_T >
+  1/3` (round 1: 4/3). BE-only at +1R keeps the full 2R winner and
+  costs only the wick-out term `p_dip` (price returns to entry after
+  +1R, then would have gone to target) — unmeasurable at 1h candle
+  granularity today, measurable on 15m data forward.
+- Replay on the 22 round-1 fills (VPS run, extended policy set —
+  numbers in the job log of the same date): the +1R family improves
+  the round-1 book less than 50%@0.5R did — exactly the salvage-ratio
+  effect above, and exactly why the round-1 replay must not pick the
+  rule for a filtered round 2.
+
+## 2. The BE rule — explicit, with its trigger condition (the missing rule)
+
+Vincent: *"l'important c'est de savoir quand on bouge le stop. Si c'est
+trop tôt, il se déclenche trop vite."* Proposed rule, in full:
+
+> **The stop moves to break-even when a 15m candle CLOSES at or beyond
+> entry + 1R.** Before that close, the stop is the invalidation, full
+> stop. After it, the stop is the entry price. Nothing moves at +0.5R,
+> nothing moves on a touch — a wick to +1R that cannot close there is
+> not "established gain".
+
+Why a 15m CLOSE and why +1R: entry-anchored BE stops die to stop-hunt
+wicks (the perp market's specialty — the panel's strongest warning);
+requiring a close filters the wick, and +1R is late enough that the
+market has actually paid for the protection. This is Minervini's
+"established gain" made deterministic.
+
+## 3. The two conservative-side compensations (Vincent's idea, made rules)
+
+If the BE stop is conservative-late, the cost is trades that die at
+−1R which an earlier stop would have scratched. Vincent's proposed
+compensators, drafted as pre-registrable rules:
+
+- **Re-trigger.** A card stopped at BREAK-EVEN (not at the
+  invalidation) leaves the plan armed: if a NEW 15m close beyond the
+  original trigger prints before the card's expiry, ONE re-entry card
+  is emitted (same levels, `retrigger_of` linking it to the parent,
+  max one per parent, dedupe-exempt for this case only). A stop-out at
+  the invalidation never re-triggers — the plan was wrong, not early.
+- **Pyramid (add to a winner).** When the BE move fires (+1R on a 15m
+  close), an ADD order arms at the entry price: if price retests entry
+  and prints a 15m close back above it, add 50% of the original size,
+  stop for the whole position at entry − 0.5R… **not recommended for
+  v2.2**: it doubles the rule surface before the base rule has a
+  single measured card. Proposed as a VIRTUAL policy first (computable
+  forward on 15m data), product candidate for v2.3.
+
+## 4. Entries and exits on 15m (Vincent's carried question, now in the rules)
+
+Proposed swing-2.2 fill semantics — the daily close still ARMS the
+plan (the brief's rule is untouched); the 15m layer decides execution:
+
+| Event | v1 rule (today) | Proposed v2.2 rule |
+|---|---|---|
+| Entry | touch of the trigger | **first 15m CLOSE beyond the trigger** after the arming daily close |
+| Stop (invalidation) | touch | touch — unchanged (a stop that waits for a close can blow far past; the loss cap is worth more than wick immunity) |
+| BE move | n/a | 15m close at/beyond entry +1R (§2) |
+| BE stop, once moved | n/a | touch of entry |
+| Partial | n/a | 50% at the SAME +1R close that moves the stop |
+| Target | touch | touch — unchanged (a resting limit fills on the touch) |
+| Re-trigger | n/a | §3, one per parent |
+
+So the complete managed life of a swing-2.2 card: *15m close beyond
+trigger → in. Touch of invalidation → out −1R. 15m close at +1R → bank
+50% (+0.5R secured), stop to entry. Then: touch of entry → out +0.5R
+total; touch of target → out +1.5R total; expiry → 0.5R + half the
+mark.* Every clause is computable from 15m/1h candles; HL serves 15m
+(~52 days deep) — the resolver gains a 15m pass for v2.2 cards.
+
+## 5. What launches Monday vs what waits for validation
+
+- **Monday (swing-2.1, live)**: emission filter only. Cards fill on
+  touch, hold to target-or-stop — v1 semantics, unchanged.
+- **swing-2.2 (this document, after Vincent's validation)**: §2 BE
+  rule + §4 15m semantics + §3 re-trigger. One bump, one changelog
+  line, cohort restart per the standing contamination clause.
+- **Questions to validate/amend**: (1) partial 50% at +1R with the BE
+  move, or BE-only (no partial, winners keep 2R)? My recommendation:
+  **BE-only** — with the filter live, the salvage ratio should fall,
+  and BE-only is the only policy whose winners still pay the 2R the
+  R:R minimum promises; the +1R partial is the fallback if the wick-out
+  cost shows up in the forward 15m data. (2) Entry on 15m close
+  (yes/no)? (3) Re-trigger rule (yes/no)?
