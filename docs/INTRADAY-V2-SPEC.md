@@ -185,3 +185,36 @@ already conditional on passing the hardened gate OOS; failing that it
 stays unlaunched, which IS the purge, earned rather than assumed.
 Contradictory asks recorded: CVD as hard block (Gemini) vs ablation
 first (ChatGPT) — ablation wins until data speaks.
+
+
+## Round-3 amendments — VALIDATION LOOP CLOSED (2026-08-10, 3.75/5)
+
+Scores: expert 4/4/4/2, comex 3.5/4/4.5/4. Consensus: the PLAN is
+sound and intraday-2.0 launches ONLY behind its gate — and the gate
+itself is now quantified (the round's one real demand):
+
+- **Numeric gate acceptance, per family**: OOS segment(s) spanning at
+  least one trending and one ranging stretch (labeled by the router
+  itself); N ≥ 20 detected setups OOS; NET expectancy (frozen 0.20R
+  friction) > 0 on the OOS segment; ≥ 70% of sensitivity-grid cells
+  with positive-sign OOS expectancy. **Failure = the family is dead —
+  no re-parametering**, written before the first replay runs.
+- **Simplicity cap** (ChatGPT): ≤ 2 free parameters per setup beyond
+  the frozen session definitions; the current specs comply (A: sweep
+  depth in ATR units, reclaim window; B: retest tolerance, cutoff —
+  volume/CVD are confirmations with their own ablation).
+- **IB minimum width** (Gemini): Setup B invalid when the IB is
+  narrower than 0.5 × daily ATR (a micro-IB's "break" is noise and
+  its 1× projection cannot pay 2.5R gross).
+- **Intrabar resolution order fixed** (Fable): within one 5m candle —
+  stop, then BE, then scratch, then target (conservative, identical
+  in replay and live; the gate lies if they differ).
+- **Session spec immutability** (ChatGPT): session timestamps, DST
+  handling and holiday rules ship as constants with unit tests before
+  the gate runs.
+- **Gate transparency** (Fable comex): the gate's pass/fail figures
+  publish (dashboard + build conversation) BEFORE any live card.
+
+Recorded dissent: one voice wants Setup A alone at ≥8 setups/week OOS
+— the gate's numbers will answer it; if B fails OOS, A-alone IS the
+outcome.

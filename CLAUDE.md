@@ -309,6 +309,26 @@ runs unattended on an EU VPS; this repo is the whole system.
   cumulative (pooled product cards) stops itself. Full design:
   docs/ROUND-2-PROPOSAL.md (v2.0 = emission filter on breakouts +
   50%-partial+BE management + virtual policy set).
+- **SCORED VALIDATION LOOP — both product plans converged**
+  (2026-08-10, Vincent: *"valide avec le panel d'IA et le comex (je
+  veux que le comex soit aussi multi IA) → demande leur de noter
+  chaque plan produit sur 5, puis itère jusqu'à un plan de haute
+  qualité… avec un vrai potentiel de performance/edge"*): three
+  rounds, 8 reviews each (4 voices × expert + multi-AI comex lenses,
+  `consult.py --lens comex`, `NOTE: x/5` contract). Trajectory —
+  swing-2.2: 3.6 → 3.9 → **4.1/5** (launch-ready, 3 of 4 voices,
+  residue = polish); intraday-2.0: 2.9 → 3.4 → **3.75/5** (launches
+  ONLY behind its now-QUANTIFIED replay gate: OOS across
+  router-labeled regimes, N≥20 setups, net expectancy>0, ≥70% grid
+  cells positive — failure = family dead, no re-parametering). Every
+  adopted amendment is a dated section in SWING-V2-RULES-REVIEW.md /
+  INTRADAY-V2-SPEC.md; refusals and dissents recorded (one voice
+  oscillated across rounds — the taste-oscillation convergence
+  signal). Vincent arbitrated swing-2.2's core himself pre-loop:
+  *"BE seul, oui, oui"* (BE-only at +1R on a 15m close, 15m-close
+  entries, re-trigger — the latter demoted to witness-first by the
+  loop). The 360 view is docs/PRODUCT-360-PLAN.md (brief improvement
+  queue + four dashboard sections), sequenced after the two builds.
 - **SWING MANAGEMENT SUSPENDED PRE-LAUNCH; RULES UNDER VALIDATION**
   (2026-08-10, Vincent: *"la règle n'est pas bonne. 50% à 0.5R n'est
   pas efficace. Fais le calcul… je ne vois pas la règle [du BE]… Je
