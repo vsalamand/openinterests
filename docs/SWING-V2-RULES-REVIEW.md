@@ -1,6 +1,13 @@
 # Swing v2 — rules review for validation
 
-**Status: FOR VINCENT'S VALIDATION, 2026-08-10.** Trigger: *"Gestion :
+**Status: ARBITRATED 2026-08-10** (Vincent: *"BE seul, oui, oui"* —
+BE-only without partial, 15m-close entries, re-trigger) — **swing-2.2
+is frozen as §2+§3+§4 with the BE-only choice**, and now goes through
+the scored panel+comex validation loop (Vincent's directive of the
+same day) before it is built and shipped. Original review status
+below, kept for the record.
+
+**Status (superseded): FOR VINCENT'S VALIDATION, 2026-08-10.** Trigger: *"Gestion :
 la règle n'est pas bonne. 50% à 0.5R n'est pas efficace. Fais le
 calcul… je ne vois pas la règle [du break-even]… Je veux revoir les
 règles du round swing v2 pour valider. Notamment les entrées et
@@ -93,16 +100,17 @@ plan (the brief's rule is untouched); the 15m layer decides execution:
 | Stop (invalidation) | touch | touch — unchanged (a stop that waits for a close can blow far past; the loss cap is worth more than wick immunity) |
 | BE move | n/a | 15m close at/beyond entry +1R (§2) |
 | BE stop, once moved | n/a | touch of entry |
-| Partial | n/a | 50% at the SAME +1R close that moves the stop |
+| Partial | n/a | **none — BE-only, arbitrated 2026-08-10** (winners keep the full 2R the R:R minimum promises) |
 | Target | touch | touch — unchanged (a resting limit fills on the touch) |
 | Re-trigger | n/a | §3, one per parent |
 
-So the complete managed life of a swing-2.2 card: *15m close beyond
-trigger → in. Touch of invalidation → out −1R. 15m close at +1R → bank
-50% (+0.5R secured), stop to entry. Then: touch of entry → out +0.5R
-total; touch of target → out +1.5R total; expiry → 0.5R + half the
-mark.* Every clause is computable from 15m/1h candles; HL serves 15m
-(~52 days deep) — the resolver gains a 15m pass for v2.2 cards.
+So the complete managed life of a swing-2.2 card (BE-only, as
+arbitrated): *15m close beyond trigger → in, full size. Touch of
+invalidation → out −1R. 15m close at +1R → stop moves to entry,
+nothing sold. Then: touch of entry → out 0R (and the re-trigger arms,
+§3); touch of target → out +2R; expiry → the mark.* Every clause is
+computable from 15m/1h candles; HL serves 15m (~52 days deep) — the
+resolver gains a 15m pass for v2.2 cards.
 
 ## 5. What launches Monday vs what waits for validation
 
