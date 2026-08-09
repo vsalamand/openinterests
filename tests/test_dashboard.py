@@ -267,3 +267,55 @@ def test_a_run_that_priced_nothing_leaves_the_page_alone(tmp_path):
         now_ts=NOW, public_dir=pub)
     assert out is None
     assert (pub / "index.html").read_text(encoding="utf-8") == "YESTERDAY"
+
+
+# ---------------------------------------------- 360 sections (plan §B.1/§B.4)
+
+def _vcard(ruleset="swing-2.2", tf="swing", created="2026-08-05T06:30:00Z"):
+    c = _card(tf=tf)
+    c["ruleset"], c["created_at"] = ruleset, created
+    return c
+
+
+def test_products_section_counts_agree_with_the_journal():
+    states = [
+        {"status": "filled", "r": None, "card": _vcard()},
+        {"status": "target_hit", "r": 2.1, "card": _vcard()},
+        {"status": "invalidated", "r": -1.0, "card": _vcard()},
+        {"status": "scratched", "r": 0.1, "card": _vcard()},
+        {"status": "no_fill", "r": None, "card": _vcard()},   # zone metric
+        {"status": "open", "r": None, "card": _vcard(ruleset="swing-1.x")},
+    ]
+    filtered = [{"status": "open", "r": None, "card": _vcard()}]
+    html = render_dashboard(states=states, spots={}, report="", now_ts=NOW,
+                            filtered_states=filtered)
+    body = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
+    # 5 product cards of swing-2.2 (+1 witness), 4 fills, 2W-1L, +1.20R
+    assert "swing-2.2" in body and "live" in body
+    assert "(+1 témoin)" in body
+    assert "2–1" in body and "+1.20R" in body
+    # the retired version renders too, labeled as such
+    assert "swing-1.x" in body and "retirée" in body
+
+
+def test_the_minus_15r_guard_renders_as_a_progress_bar():
+    losers = [{"status": "invalidated", "r": -1.0, "card": _vcard()}
+              for _ in range(6)]
+    html = render_dashboard(states=losers, spots={}, report="", now_ts=NOW)
+    # −6R of −15R -> a 40% bar, and the text states both numbers
+    assert 'width:40%' in html
+    assert "−15R" in html or "-15R" in html.replace("−", "-")
+
+
+def test_the_changelog_renders_the_ruleset_entries():
+    html = render_dashboard(states=[], spots={}, report="", now_ts=NOW,
+                            changelog=["2026-08-10 — swing-2.2: the "
+                                       "validated redesign ships…"])
+    assert "Changelog des règles" in html and "swing-2.2" in html
+
+
+def test_the_changelog_reader_parses_ruleset_md():
+    db = _load_daily_brief()
+    entries = db._ruleset_changelog()
+    assert entries and entries[0].startswith("2026-08-10")
+    assert len(entries) <= 5

@@ -1672,6 +1672,27 @@ def _health_summary() -> "str | None":
         return None
 
 
+def _ruleset_changelog(n: int = 5) -> list:
+    """First line of each of the last `n` docs/RULESET.md changelog
+    entries — the dashboard's "what changed and when" (360 plan §B.4).
+    Best-effort: an unreadable file renders no section, never an error."""
+    try:
+        text = (Path(__file__).resolve().parent.parent
+                / "docs" / "RULESET.md").read_text(encoding="utf-8")
+        _, _, tail = text.partition("## Changelog")
+        out = []
+        for ln in tail.splitlines():
+            if ln.startswith("- "):
+                if len(out) >= n:
+                    break
+                out.append(ln[2:].strip())
+            elif out and ln.startswith("  ") and not out[-1].endswith("…"):
+                out[-1] += "…"
+        return out
+    except Exception:  # noqa: BLE001
+        return []
+
+
 def _write_dashboard(ctx: dict, cards_path, *, metrics_path, outcomes_path,
                      shadow_path, now_ts: int, public_dir=None,
                      briefs_dir=None, health_line: "str | None" = None,
@@ -1753,8 +1774,14 @@ def _write_dashboard(ctx: dict, cards_path, *, metrics_path, outcomes_path,
             from openinterests.renderers.plan_chart import screenshot_many
             screenshot_many(shots)
             charts = [(n, lb) for n, lb in charts if (pub / n).exists()]
+        fpath = _filtered_path(cards_path)
+        filtered_states = (list(cards_journal.cards_state(
+            cards_journal.load_events(fpath)).values())
+            if fpath.exists() else [])
         html = render_dashboard(states=states, spots=spots, report=report,
-                                charts=charts, now_ts=now_ts)
+                                charts=charts, now_ts=now_ts,
+                                filtered_states=filtered_states,
+                                changelog=_ruleset_changelog())
         (pub / "index.html").write_text(html, encoding="utf-8")
         print(f"dashboard written ({len(states)} card(s), {len(charts)} chart(s))")
         return pub / "index.html"

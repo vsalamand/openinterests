@@ -53,6 +53,8 @@ img{max-width:100%;height:auto;border-radius:6px;margin-top:12px;
   border:1px solid var(--line)}
 footer{color:var(--dim);font-size:13px;margin-top:44px;
   border-top:1px solid var(--line);padding-top:12px}
+.stopbar{height:4px;background:var(--line);border-radius:2px;min-width:64px}
+.stopbar i{display:block;height:100%;background:var(--warn);border-radius:2px}
 @media(max-width:520px){body{padding:18px 14px 52px}td{font-size:14px}}
 """
 
@@ -139,9 +141,68 @@ def _rows(states: list, spots: dict) -> list:
     return out
 
 
+#: Terminal statuses that mean the card FILLED and resolved (no_fill is a
+#: zone metric, never an outcome). Mirrors cards/report.py.
+_FILLED = ("invalidated", "target_hit", "expired", "scratched")
+
+
+def _product_rows(states: list, filtered_states: "list | None",
+                  now_ts: int) -> list:
+    """PRODUCTS — one row per product×version (360 plan §B.1), computed
+    from the journals alone. The −15R stop rule renders as a progress bar:
+    the closer the bar, the closer the version is to stopping itself."""
+    from openinterests.cards.ruleset import RULESET, VERSION_STOP_R
+    from openinterests.cards.schema import parse_iso
+    groups: dict = {}
+    for arm, sts in (("product", states or []),
+                     ("filtered", filtered_states or [])):
+        for s in sts:
+            c = s.get("card") or {}
+            if c.get("direction") == "flat":
+                continue
+            key = (c.get("timeframe") or "?", c.get("ruleset") or "v1")
+            g = groups.setdefault(key, {"emitted": 0, "filtered": 0,
+                                        "fills": 0, "w": 0, "l": 0,
+                                        "cum_r": 0.0, "first": None})
+            if arm == "filtered":
+                g["filtered"] += 1
+                continue
+            g["emitted"] += 1
+            try:
+                born = parse_iso(c["created_at"]).timestamp()
+                g["first"] = born if g["first"] is None else min(g["first"], born)
+            except (KeyError, ValueError):
+                pass
+            if s.get("status") == "filled":
+                g["fills"] += 1
+            elif s.get("status") in _FILLED:
+                g["fills"] += 1
+                r = s.get("r")
+                if r is not None:
+                    g["cum_r"] += r
+                    g["w" if r > 0 else "l"] += 1
+    out = []
+    for (tf, version), g in sorted(groups.items()):
+        live = RULESET.get(tf) == version
+        frac = min(1.0, max(0.0, g["cum_r"] / VERSION_STOP_R)) \
+            if g["cum_r"] < 0 else 0.0
+        age = (int((now_ts - g["first"]) // 86400)
+               if g["first"] is not None else None)
+        out.append({
+            "product": {"swing": "Swing", "intraday": "Day"}.get(tf, tf),
+            "version": version, "live": live,
+            "emitted": g["emitted"], "filtered": g["filtered"],
+            "fills": g["fills"], "w": g["w"], "l": g["l"],
+            "cum_r": g["cum_r"], "stop_frac": frac, "age_days": age,
+        })
+    return out
+
+
 def render_dashboard(*, states: list, spots: dict, report: str,
                      charts: "list | None" = None,
-                     now_ts: int, cohort: str = "") -> str:
+                     now_ts: int, cohort: str = "",
+                     filtered_states: "list | None" = None,
+                     changelog: "list | None" = None) -> str:
     """The whole page. `report` is the deterministic weekly text, reused
     verbatim — a second implementation of those numbers is the twin-drift
     defect this project keeps paying for."""
@@ -198,6 +259,37 @@ def render_dashboard(*, states: list, spots: dict, report: str,
     else:
         body.append("<h2>Ce qui est porté</h2><p class=\"k\">Rien en cours.</p>")
 
+    # PRODUCTS — per product×version (360 plan §B.1): status, funnel,
+    # W-L, cumulative R with the distance to the −15R stop as a bar.
+    prows = _product_rows(states, filtered_states, now_ts)
+    if prows:
+        body.append("<h2>Produits</h2>")
+        body.append('<div class="wrap"><table><tr>'
+                    "<th>Produit</th><th>Version</th><th>Cartes</th>"
+                    '<th class="n">Fills</th><th class="n">W–L</th>'
+                    '<th class="n">R cumulé</th><th>Garde −15R</th>'
+                    '<th class="n">Âge</th></tr>')
+        for p in prows:
+            status = ('<span class="long">live</span>' if p["live"]
+                      else '<span class="k">retirée</span>')
+            rcls = ("short" if p["cum_r"] < 0
+                    else ("long" if p["cum_r"] > 0 else ""))
+            filt = (f' <span class="k">(+{p["filtered"]} témoin)</span>'
+                    if p["filtered"] else "")
+            bar = (f'<div class="stopbar"><i style="width:'
+                   f'{p["stop_frac"] * 100:.0f}%"></i></div>'
+                   f'<span class="k">{p["cum_r"]:+.1f}R / −15R</span>')
+            age = f'{p["age_days"]}j' if p["age_days"] is not None else "—"
+            body.append(
+                f'<tr><td>{_esc(p["product"])}</td>'
+                f'<td>{_esc(p["version"])} {status}</td>'
+                f'<td>{p["emitted"]}{filt}</td>'
+                f'<td class="n">{p["fills"]}</td>'
+                f'<td class="n">{p["w"]}–{p["l"]}</td>'
+                f'<td class="n {rcls}">{p["cum_r"]:+.2f}R</td>'
+                f'<td>{bar}</td><td class="n">{age}</td></tr>')
+        body.append("</table></div>")
+
     # The deterministic report, verbatim. Its sections are already the
     # dashboard's four questions and they are computed in one place.
     if report:
@@ -206,6 +298,14 @@ def render_dashboard(*, states: list, spots: dict, report: str,
                     'ui-monospace,SFMono-Regular,Menlo,monospace;'
                     'color:var(--fg);margin:0">'
                     + _esc(_as_text(report)) + "</pre>")
+
+    # CHANGELOG (360 plan §B.4): the last RULESET.md entries — the "what
+    # changed and when" that makes the version slices above readable.
+    if changelog:
+        body.append("<h2>Changelog des règles</h2><table>")
+        for line in changelog[:5]:
+            body.append(f'<tr><td class="k">{_esc(line)}</td></tr>')
+        body.append("</table>")
 
     for src, cap in (charts or []):
         body.append(f'<h2>{_esc(cap)}</h2><img alt="{_esc(cap)}" src="{_esc(src)}">')
