@@ -255,12 +255,17 @@ def test_the_register_reaches_the_vision_reviewers_too(tmp_path):
         class messages:
             @staticmethod
             def create(**kw):
-                seen["prompt"] = kw["messages"][0]["content"][-1]["text"]
+                # The prompt+register live in a CACHED system block since
+                # 2026-08-10 (the image used to come first, so the shared
+                # prompt never cache-hit); only the image varies per call.
+                seen["prompt"] = kw["system"][0]["text"]
+                seen["cache"] = kw["system"][0].get("cache_control")
                 return _Resp()
 
     chart_review(png, client=_Client(), env={},
                  findings="| V-65 | stop label dropped | reverted |")
     assert "V-65" in seen["prompt"] and "REGRESSION" in seen["prompt"].upper()
+    assert seen["cache"] == {"type": "ephemeral"}
 
 
 def test_a_vision_review_truncated_by_another_vendor_says_so_too(tmp_path):

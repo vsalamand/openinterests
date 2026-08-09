@@ -53,10 +53,17 @@ METRICS = REPO / "data" / "metrics.jsonl"
 USAGE: list = []
 
 
-def _meter(vendor: str, model: str, tin, tout) -> None:
+def _meter(vendor: str, model: str, tin, tout,
+           cache_read=0, cache_write=0) -> None:
     try:
-        USAGE.append({"vendor": vendor, "model": model,
-                      "in": int(tin or 0), "out": int(tout or 0)})
+        row = {"vendor": vendor, "model": model,
+               "in": int(tin or 0), "out": int(tout or 0)}
+        # Cache traffic (2026-08-10): reads bill ~0.1x, writes ~1.25x — the
+        # COÛTS line can now say whether the caching actually lands.
+        if cache_read or cache_write:
+            row["cache_read"] = int(cache_read or 0)
+            row["cache_write"] = int(cache_write or 0)
+        USAGE.append(row)
     except (TypeError, ValueError):     # a fake response, a vendor quirk
         pass
 
@@ -447,15 +454,25 @@ def chart_review(png_path: Path, *, client=None,
                     # heard about them. A vision review costs one call; a
                     # silently amputated one costs a round.
                     model=model, max_tokens=6000,
+                    # Prompt caching (2026-08-10): the image used to come
+                    # FIRST, so the varying bytes sat ahead of the shared
+                    # prompt and nothing ever cache-hit. The prompt+register
+                    # now live in a cached system block; only the image
+                    # varies across the run's charts.
+                    system=[{"type": "text", "text": prompt,
+                             "cache_control": {"type": "ephemeral"}}],
                     messages=[{"role": "user", "content": [
                         {"type": "image", "source": {
                             "type": "base64", "media_type": "image/png",
                             "data": b64}},
-                        {"type": "text", "text": prompt}]}],
+                        {"type": "text", "text": "Ta revue."}]}],
                 )
+                u = getattr(resp, "usage", None)
                 _meter("vision", model,
-                       getattr(getattr(resp, "usage", None), "input_tokens", 0),
-                       getattr(getattr(resp, "usage", None), "output_tokens", 0))
+                       getattr(u, "input_tokens", 0),
+                       getattr(u, "output_tokens", 0),
+                       cache_read=getattr(u, "cache_read_input_tokens", 0),
+                       cache_write=getattr(u, "cache_creation_input_tokens", 0))
                 text = "".join(b.text for b in resp.content
                                if getattr(b, "type", "") == "text").strip()
                 if getattr(resp, "stop_reason", "") == "max_tokens":
@@ -514,12 +531,20 @@ def _anthropic_call(prompt: str, brief: str, *, client=None,
                 # tactical review from BOTH models (2026-08-02) — reasoning
                 # can consume the whole budget before any text.
                 model=model, max_tokens=8000,
-                system=prompt,
+                # Prompt caching (2026-08-10, platform email): the lens prompt
+                # is byte-identical across the assets/products one run reviews
+                # — later calls read it at 0.1x. Below the model's cacheable
+                # minimum the marker silently no-ops (harmless).
+                system=[{"type": "text", "text": prompt,
+                         "cache_control": {"type": "ephemeral"}}],
                 messages=[{"role": "user", "content": brief}],
             )
+            u = getattr(resp, "usage", None)
             _meter("text", model,
-                   getattr(getattr(resp, "usage", None), "input_tokens", 0),
-                   getattr(getattr(resp, "usage", None), "output_tokens", 0))
+                   getattr(u, "input_tokens", 0),
+                   getattr(u, "output_tokens", 0),
+                   cache_read=getattr(u, "cache_read_input_tokens", 0),
+                   cache_write=getattr(u, "cache_creation_input_tokens", 0))
             text = "".join(b.text for b in resp.content
                            if getattr(b, "type", "") == "text").strip()
             if text:
