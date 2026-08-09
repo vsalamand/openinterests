@@ -88,6 +88,11 @@ NUM_SKIP = [
     # Management rule (ruleset swing-2.0): rendered in code from the ruleset
     # constants the resolver applies — not a state fact.
     r"If filled: take \d+% off at \+\d+(?:\.\d+)?R[^\n]*",
+    # swing-2.2 Execution line: renderer-computed ruleset constants
+    # (15m entry close, BE offset, BE trigger, scratch threshold/window).
+    # Anchored on the prefix only: the "15m"/"48h" tokens are already
+    # masked by the duration skip above by the time this pattern runs.
+    r"Execution: entry on the first\b[^\n]*",
     # Track record scorecard: rendered in code from the cards journal —
     # its numbers are card outcomes (W/L, ±R), not state facts.
     r"Track record[^\n]*", r"Cards: \d+ live[^\n]*",

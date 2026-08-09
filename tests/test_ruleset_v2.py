@@ -1,4 +1,6 @@
-"""Ruleset swing-2.0: version stamps, emission filter, managed resolution.
+"""Ruleset swing-2.x: version stamps, emission filter/guards, managed
+resolution (2.0 partial semantics kept as changelog guards; 2.2 BE-only
+15m semantics are the active rules).
 
 The pre-registration is docs/RULESET.md; these tests are its guards.
 """
@@ -46,9 +48,14 @@ def _read(trigger_up=71000.0, trigger_dn=67000.0):
     return r
 
 
-def _state(spot=69000.0, vah=71000.0, val=67000.0, trending=False):
+def _state(spot=69000.0, vah=71000.0, val=67000.0, trending=False,
+           candle_range=800.0):
     """State whose 4h series yields a deterministic Kaufman regime: a
-    monotone walk reads trending, a flat oscillation reads ranging."""
+    monotone walk reads trending, a flat oscillation reads ranging.
+    `candle_range` sets the 4h high/low span, hence the daily ATR the
+    swing-2.2 guards read — the default is wide enough that a ~2% stop
+    passes the 1.5×ATR guard (real tape geometry); pass a tight range to
+    make the guard fire."""
     candles = []
     for day in range(21):
         for i in range(6):
@@ -57,7 +64,8 @@ def _state(spot=69000.0, vah=71000.0, val=67000.0, trending=False):
                 px = 60000 + (day * 6 + i) * 100
             else:
                 px = 69000 + (150 if (day * 6 + i) % 4 < 2 else -150)
-            candles.append({"t": t, "o": px, "h": px + 50, "l": px - 50, "c": px})
+            candles.append({"t": t, "o": px, "h": px + candle_range,
+                            "l": px - candle_range, "c": px})
     return {"structure": {"spot_usd": spot,
                           "vp_week": {"vah": vah, "val": val, "poc": spot}},
             "series": {"candles_4h": candles}}
@@ -86,11 +94,15 @@ def _candle(i, o, h, l, c):  # noqa: E741 — candle low
 # ------------------------------------------------------------ the rules
 
 def test_the_active_rulesets_are_the_registered_ones():
-    assert RULESET == {"swing": "swing-2.1", "intraday": "intraday-1.0"}
-    # swing-2.1: management SUSPENDED pre-launch (2026-08-10) — the 2.0
-    # entry survives only as changelog; the ACTIVE swing version has none.
-    assert management_for(RULESET["swing"]) is None
+    assert RULESET == {"swing": "swing-2.2", "intraday": "intraday-1.0"}
+    # swing-2.2 (arbitrated BE-only): the WHOLE managed life, hashed with
+    # the card. 2.0/2.1 never emitted; their entries are changelog only.
+    assert management_for(RULESET["swing"]) == {
+        "entry": "close_beyond", "interval": "15m",
+        "drift_cap_atr_frac": 0.25, "be_r": 1.0, "be_offset_r": 0.1,
+        "scratch_hours": 48, "scratch_min_r": 0.5}
     assert management_for("swing-2.0") == MGMT
+    assert management_for("swing-2.1") is None
     assert management_for("intraday-1.0") is None
 
 
@@ -125,8 +137,12 @@ def test_trending_regime_publishes_and_stamps_the_ruleset(tmp_path):
     assert n == 2
     events = [json.loads(l) for l in cards_p.read_text().splitlines()]
     for e in events:
-        assert e["card"]["ruleset"] == "swing-2.1"
-        assert e["card"]["management"] is None   # suspended pre-launch
+        assert e["card"]["ruleset"] == "swing-2.2"
+        mgmt = e["card"]["management"]
+        assert mgmt["entry"] == "close_beyond" and mgmt["be_r"] == 1.0
+        # The drift cap is frozen ABSOLUTE at emission (pure resolution).
+        assert mgmt["drift_cap_px"] == round(
+            0.25 * e["card"]["context"]["atr14_usd"], 2)
     assert not filt_p.exists()
 
 
@@ -259,11 +275,18 @@ def test_decision_box_says_filtered_in_lexicon_words():
     assert "observation only" in text
 
 
-def test_execution_block_stays_silent_while_management_is_suspended():
-    # swing-2.1: no management rule -> no management line, no stale promise.
+def test_execution_block_states_the_be_only_rule():
+    # swing-2.2: the Execution line states the BE-only managed life with
+    # the exact ruleset constants — never the retired partial promise.
     from openinterests.renderers.long_form import _execution_block
-    for profile in ("swing", "full"):
-        assert "If filled" not in "\n".join(_execution_block(_read(), profile))
+    text = "\n".join(_execution_block(_read(), "swing"))
+    assert ("Execution: entry on the first 15m candle close beyond the "
+            "trigger; stop to break-even (+0.1R) after a 15m candle close "
+            "at +1R; without a 15m candle close at +0.5R within 48h, the "
+            "trade exits.") in text
+    assert "If filled: take" not in text
+    # intraday (full profile) carries no management rule -> silent.
+    assert "Execution: entry" not in "\n".join(_execution_block(_read(), "full"))
 
 
 def test_the_management_line_is_lint_exempt():
@@ -350,3 +373,309 @@ def test_postmortem_tells_the_be_exit_story():
     line = db._excursion_line("invalidated", 0.62, -0.1, partial=True)
     assert "break-even" in line and "banked" in line
     assert "all the way to the stop" not in line
+    # swing-2.2 BE-only: same honesty without a partial in the story.
+    line22 = db._excursion_line("invalidated", 1.2, -0.1, be=True)
+    assert "break-even" in line22 and "banked" not in line22
+    assert "all the way to the stop" not in line22
+    # The scratch tells the time story, not a direction story.
+    sc = db._excursion_line("scratched", 0.3, -0.4)
+    assert "time scratch" in sc or "scratch" in sc
+
+
+# ================================================== swing-2.2 (BE-only, 15m)
+
+MGMT22 = {"entry": "close_beyond", "interval": "15m", "drift_cap_px": 2.0,
+          "be_r": 1.0, "be_offset_r": 0.1, "scratch_hours": 48,
+          "scratch_min_r": 0.5}
+Q = 900  # one 15m candle
+
+
+def _card22(**over):
+    card = {"card_id": "c22", "created_at": "2026-08-11T00:00:00Z",
+            "horizon_expiry": "2026-08-14T00:00:00Z", "timeframe": "swing",
+            "direction": "long", "entry_zone": {"min": 100.0, "max": 100.0},
+            "invalidation": 96.0, "targets": [110.0], "ruleset": "swing-2.2",
+            "management": dict(MGMT22)}
+    card.update(over)
+    return card
+
+
+def _c15(i, o, h, l, c):  # noqa: E741
+    return {"t": T0 + i * Q, "o": o, "h": h, "l": l, "c": c}
+
+
+def test_22_a_touch_no_longer_fills_only_a_15m_close_beyond_does():
+    touch_only = [_c15(0, 99.5, 100.5, 99.4, 99.8)]   # v1 would have filled
+    assert resolve_card(_card22(), touch_only, T0 + 4 * Q) == []
+    events = resolve_card(
+        _card22(), touch_only + [_c15(1, 99.8, 101, 99.6, 100.8)], T0 + 4 * Q)
+    assert events[-1]["event"] == "filled"
+    # R is denominated on the ACTUAL entry close, not the trigger.
+    assert events[-1]["entry_ref"] == 100.8
+
+
+def test_22_a_runaway_close_beyond_the_drift_cap_kills_the_card():
+    events = resolve_card(
+        _card22(), [_c15(0, 99.5, 103.5, 99.4, 103.0)], T0 + 4 * Q)
+    assert events[-1]["status"] == "no_fill"
+    assert events[-1]["drift_cap_exceeded"] is True
+
+
+def test_22_be_moves_on_a_15m_close_at_1r_own_dip_is_not_an_exit():
+    candles = [
+        _c15(0, 99.5, 100.2, 99.4, 100.0),    # fill at the close, entry 100
+        _c15(1, 100, 102, 99.9, 101.5),
+        _c15(2, 101.5, 104.5, 100.3, 104.2),  # closes >= +1R; dips to 100.3
+    ]
+    # The BE stop (100.4) exists only from candle 2's CLOSE: its own dip
+    # to 100.3 is not an exit — the card is still open.
+    events = resolve_card(_card22(), candles, T0 + 5 * Q)
+    assert events[-1]["event"] == "filled"
+    # The NEXT candle's touch of 100.4 is the exit: +0.1R, flagged be_exit,
+    # with the unmanaged counterfactual stamped for the kill criterion.
+    res = resolve_card(_card22(),
+                       candles + [_c15(3, 104, 104.5, 100.3, 101.0)],
+                       T0 + 6 * Q)[-1]
+    assert res["status"] == "invalidated" and res["be_exit"] is True
+    assert res["exit_price"] == 100.4 and res["r"] == 0.1
+    assert res["managed"] is True and res.get("unmanaged_open") is True
+    assert res["be_ts"] == "2026-08-11T00:45:00Z"
+
+
+def test_22_be_exit_counterfactual_prices_the_wickout_cost():
+    candles = [
+        _c15(0, 99.5, 100.2, 99.4, 100.0),
+        _c15(1, 100, 104.5, 100, 104.2),      # BE moves at this close
+        _c15(2, 104, 104.5, 100.3, 101.0),    # BE exit +0.1R
+        _c15(3, 101, 110.5, 101, 110.0),      # unmanaged would hit target
+    ]
+    res = resolve_card(_card22(), candles, T0 + 6 * Q)[-1]
+    assert res["be_exit"] is True and res["r"] == 0.1
+    assert res["r_unmanaged"] == 2.5          # the R the BE rule COST here
+
+
+def test_22_target_after_the_be_move_keeps_the_full_run():
+    candles = [
+        _c15(0, 99.5, 100.2, 99.4, 100.0),
+        _c15(1, 100, 104.5, 100, 104.2),      # BE moves
+        _c15(2, 104.2, 110.2, 104, 109.8),    # target 110 touched
+    ]
+    res = resolve_card(_card22(), candles, T0 + 5 * Q)[-1]
+    assert res["status"] == "target_hit" and res["r"] == 2.5
+    # BE never shaped this exit: no counterfactual noise.
+    assert "managed" not in res and "r_unmanaged" not in res
+
+
+def test_22_stop_touch_before_be_is_the_full_loss():
+    candles = [
+        _c15(0, 99.5, 100.2, 99.4, 100.0),
+        _c15(1, 100, 101, 95.9, 97.0),
+    ]
+    res = resolve_card(_card22(), candles, T0 + 4 * Q)[-1]
+    assert res["status"] == "invalidated" and res["r"] == -1.0
+    assert "managed" not in res
+
+
+def test_22_same_candle_stop_beats_target():
+    candles = [
+        _c15(0, 99.5, 100.2, 99.4, 100.0),
+        _c15(1, 100, 110.5, 95.5, 100),       # touches BOTH ends
+    ]
+    res = resolve_card(_card22(), candles, T0 + 4 * Q)[-1]
+    assert res["status"] == "invalidated" and res["r"] == -1.0
+
+
+def test_22_scratch_fires_at_48h_without_a_half_r_close():
+    candles = [
+        _c15(0, 99.5, 100.2, 99.4, 100.0),          # fill, ts T0+900
+        _c15(100, 100, 101.9, 99.0, 100.2),          # meanders under +0.5R
+        _c15(200, 100.2, 101.0, 99.2, 100.5),        # 48h+ after the fill
+    ]
+    res = resolve_card(_card22(), candles, T0 + 202 * Q)[-1]
+    assert res["status"] == "scratched" and res["scratch"] is True
+    assert res["exit_price"] == 100.5 and res["r"] == 0.125
+    assert res["managed"] is True                    # the scratch shaped it
+
+
+def test_22_a_half_r_close_at_the_deadline_counts_and_cancels_the_scratch():
+    candles = [
+        _c15(0, 99.5, 100.2, 99.4, 100.0),
+        _c15(200, 100, 102.4, 99.9, 102.2),          # closes >= +0.5R at 50h
+    ]
+    events = resolve_card(_card22(), candles, T0 + 202 * Q)
+    assert events[-1]["event"] == "filled"           # still open, no scratch
+
+
+def test_22_expiry_prices_the_mark():
+    card = _card22(horizon_expiry="2026-08-13T00:00:00Z")
+    candles = [
+        _c15(0, 99.5, 100.2, 99.4, 100.0),
+        _c15(10, 100, 102.4, 99.9, 102.2),           # +0.5R close: no scratch
+    ]
+    res = resolve_card(card, candles, T0 + 3 * 86400)[-1]
+    assert res["status"] == "expired" and res["r"] == 0.55
+    assert res["ts"] == "2026-08-13T00:00:00Z"
+
+
+def test_22_resolver_fetches_15m_for_managed_cards():
+    from openinterests.cards.resolver import interval_for
+    assert interval_for(_card22()) == "15m"
+    assert interval_for({"timeframe": "swing"}) == "1h"
+    assert interval_for({"timeframe": "intraday", "management": None}) == "5m"
+
+
+# ------------------------------------------------ swing-2.2 emission guards
+
+def test_22_atr_guard_routes_a_wide_stop_to_the_witness_arm(tmp_path):
+    cards_p, filt_p = tmp_path / "cards.jsonl", tmp_path / "filtered.jsonl"
+    # Calm tape: tight 4h ranges -> small ATR14 -> a ~2% stop is >1.5xATR.
+    n, errors = emit_cards(_read(), "brief", "m", cards_p, NOW,
+                           state=_state(trending=True, candle_range=50.0),
+                           filtered_path=filt_p)
+    assert n == 0 and not cards_p.exists()
+    events = [json.loads(l) for l in filt_p.read_text().splitlines()]
+    assert len(events) == 2
+    assert all("beyond 1.5x ATR14" in e["arm_reason"] for e in events)
+    assert any("beyond 1.5x ATR14" in e for e in errors)
+
+
+def test_22_second_active_plan_in_a_direction_routes_to_witness(tmp_path):
+    cards_p, filt_p = tmp_path / "cards.jsonl", tmp_path / "filtered.jsonl"
+    n1, _ = emit_cards(_read(), "brief", "m", cards_p, NOW,
+                       state=_state(trending=True), filtered_path=filt_p)
+    # A LATER read with different levels, same directions, old cards open.
+    n2, errors = emit_cards(_read(trigger_up=71500.0, trigger_dn=66500.0),
+                            "brief2", "m", cards_p, "2026-08-12T06:30:00Z",
+                            state=_state(trending=True), filtered_path=filt_p)
+    assert n1 == 2 and n2 == 0
+    assert len([json.loads(l) for l in cards_p.read_text().splitlines()]) == 2
+    events = [json.loads(l) for l in filt_p.read_text().splitlines()]
+    assert {e["arm_reason"] for e in events} == {"second active plan in direction"}
+
+
+def test_22_witness_reason_overrides_everything(tmp_path):
+    cards_p, filt_p = tmp_path / "cards.jsonl", tmp_path / "filtered.jsonl"
+    n, _ = emit_cards(_read(), "brief", "m", cards_p, NOW,
+                      state=_state(trending=True), filtered_path=filt_p,
+                      witness_reason="ETH witness: BTC/ETH 20d corr 0.93 > 0.85")
+    assert n == 0 and not cards_p.exists()
+    events = [json.loads(l) for l in filt_p.read_text().splitlines()]
+    assert len(events) == 2
+    assert all(e["arm_reason"].startswith("ETH witness") for e in events)
+
+
+def test_22_correlation_is_day_keyed_and_needs_15_returns():
+    from openinterests.cards.emit import btc_eth_corr20
+    a, b = _state(trending=True), _state(trending=True)
+    assert btc_eth_corr20(a, b) == 1.0            # identical walks
+    anti = _state()                                # oscillation, opposite sign
+    corr = btc_eth_corr20(_state(trending=True), anti)
+    assert corr is not None and corr < 0.85
+    short = {"series": {"candles_4h": a["series"]["candles_4h"][:60]}}
+    assert btc_eth_corr20(short, b) is None        # <15 paired returns
+
+
+def test_22_the_execution_line_is_lint_exempt():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "brief_lint22", Path(__file__).resolve().parent.parent
+        / "scripts" / "brief_lint.py")
+    bl = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bl)
+    nums = bl.body_numbers(
+        "Execution: entry on the first 15m candle close beyond the "
+        "trigger; stop to break-even (+0.1R) after a 15m candle close at "
+        "+1R; without a 15m candle close at +0.5R within 48h, the trade "
+        "exits.")
+    assert nums == []
+
+
+# --------------------------------------------- swing-2.2 re-trigger witness
+
+def _db():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "db_ruleset3", Path(__file__).resolve().parent.parent
+        / "scripts" / "daily_brief.py")
+    db = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(db)
+    return db
+
+
+def _hl_poster(trending=True):
+    def poster(url, payload):
+        out = []
+        for day in range(21):
+            for i in range(6):
+                t = (1753920000 + day * 86400 + i * 14400) * 1000
+                if trending:
+                    px = 60000 + (day * 6 + i) * 100
+                else:
+                    px = 69000 + (150 if (day * 6 + i) % 4 < 2 else -150)
+                out.append({"t": t, "o": px, "h": px + 800,
+                            "l": px - 800, "c": px})
+        return out
+    return poster
+
+
+def _parent_journal(tmp_path, card_id="p1"):
+    cards_p = tmp_path / "cards.jsonl"
+    parent = _card22(card_id=card_id, asset="BTC", confidence="mod",
+                     source={"brief_id": "b", "brief_hash": "h",
+                             "lexicon_version": "0.6", "model_id": "m"},
+                     status="open", context=None)
+    journal_mod.append_event({"event": "emitted", "ts": NOW,
+                              "card_id": card_id, "card": parent,
+                              "hash": "x"}, cards_p)
+    return cards_p, parent
+
+
+def test_22_be_exit_arms_one_witness_retrigger(tmp_path):
+    db = _db()
+    cards_p, parent = _parent_journal(tmp_path)
+    filt_p = tmp_path / "filtered.jsonl"
+    ev = [{"event": "resolved", "card_id": "p1", "status": "invalidated",
+           "be_exit": True}]
+    now = T0 + 2 * 86400  # a day before the parent's expiry
+    n = db._emit_retriggers(ev, cards_p, filt_p,
+                            poster=_hl_poster(trending=True), now_ts=now)
+    assert n == 1
+    events = [json.loads(l) for l in filt_p.read_text().splitlines()]
+    child = events[-1]
+    assert child["retrigger_of"] == "p1" and child["plan_id"] == "p1"
+    assert child["arm_reason"].startswith("re-trigger witness")
+    assert child["card"]["card_id"] != "p1"
+    assert child["card"]["entry_zone"] == parent["entry_zone"]
+    assert child["card"]["horizon_expiry"] == parent["horizon_expiry"]
+    # Max ONE per parent: a re-run emits nothing.
+    assert db._emit_retriggers(ev, cards_p, filt_p,
+                               poster=_hl_poster(True), now_ts=now) == 0
+
+
+def test_22_no_retrigger_when_regime_flipped_to_ranging(tmp_path):
+    db = _db()
+    cards_p, _ = _parent_journal(tmp_path)
+    filt_p = tmp_path / "filtered.jsonl"
+    ev = [{"event": "resolved", "card_id": "p1", "status": "invalidated",
+           "be_exit": True}]
+    n = db._emit_retriggers(ev, cards_p, filt_p,
+                            poster=_hl_poster(trending=False),
+                            now_ts=T0 + 2 * 86400)
+    assert n == 0 and not filt_p.exists()
+
+
+def test_22_no_retrigger_on_a_real_stop_out_or_a_dead_plan(tmp_path):
+    db = _db()
+    cards_p, _ = _parent_journal(tmp_path)
+    filt_p = tmp_path / "filtered.jsonl"
+    # A stop-out at the INVALIDATION never re-triggers (the plan was wrong).
+    ev = [{"event": "resolved", "card_id": "p1", "status": "invalidated"}]
+    assert db._emit_retriggers(ev, cards_p, filt_p,
+                               poster=_hl_poster(True),
+                               now_ts=T0 + 2 * 86400) == 0
+    # A BE exit minutes before expiry has no candle left to re-enter on.
+    ev_be = [{"event": "resolved", "card_id": "p1", "status": "invalidated",
+              "be_exit": True}]
+    late = int(T0 + 3 * 86400 - 600)
+    assert db._emit_retriggers(ev_be, cards_p, filt_p,
+                               poster=_hl_poster(True), now_ts=late) == 0

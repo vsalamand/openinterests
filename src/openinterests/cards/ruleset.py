@@ -13,20 +13,51 @@ from __future__ import annotations
 
 #: Active ruleset per timeframe. intraday stays at 1.x (the launch ruleset)
 #: until the decorrelated session product replaces it (INTRADAY-V2-PLAN).
-#: swing-2.1 (2026-08-10, Vincent: "la règle n'est pas bonne… je veux
-#: revoir les règles du round swing v2 pour valider"): the MANAGEMENT half
-#: of swing-2.0 is SUSPENDED before its first card — the filter launches
-#: alone; a validated management rule ships as swing-2.2
-#: (docs/SWING-V2-RULES-REVIEW.md is the validation document).
-RULESET = {"swing": "swing-2.1", "intraday": "intraday-1.0"}
+#: swing-2.2 (2026-08-10, arbitrated "BE seul, oui, oui" + the scored
+#: validation loop closed at 4.1/5): 15m-close entries with a 0.25×ATR(14)
+#: drift cap, touch stops/targets, BE-only management (stop to entry+0.1R
+#: on a 15m close at/beyond entry+1R), 48h time-scratch, re-trigger and
+#: ETH-correlation witness arms. docs/SWING-V2-RULES-REVIEW.md is the
+#: validated spec; docs/RULESET.md the pre-registration of record.
+RULESET = {"swing": "swing-2.2", "intraday": "intraday-1.0"}
 
 #: Trade management applied by the resolver to FILLED cards of a ruleset.
-#: swing-2.0 never emitted a card (suspended pre-launch); its entry stays
-#: for the changelog's sake. swing-2.1 carries none.
+#: swing-2.0 and swing-2.1 never emitted a card (2.0 suspended pre-launch,
+#: 2.1 superseded by the validated 2.2 before its Monday launch); their
+#: entries stay for the changelog's sake. The swing-2.2 dict is the whole
+#: managed life of a card, hashed with it:
+#:   entry "close_beyond" — first 15m CLOSE beyond the trigger fills (the
+#:     daily close still ARMS the plan; the 15m layer decides execution);
+#:   drift_cap_atr_frac — the arming close must sit within 0.25×ATR(14,
+#:     daily) of the trigger, else the card dies unfilled (no chasing);
+#:     emission stamps the absolute `drift_cap_px` so resolution is a pure
+#:     function of the card + candles;
+#:   be_r/be_offset_r — stop moves to entry+0.1R at the CLOSE of the first
+#:     15m candle closing at/beyond entry+1R (a wick is not established
+#:     gain; +0.1R makes break-even break-even NET of the 0.10R friction);
+#:   scratch_hours/scratch_min_r — no 15m close ≥ entry+0.5R within 48h of
+#:     the fill → exit at market (the round-trip pathology cutter).
 MANAGEMENT = {
     "swing-2.0": {"partial_frac": 0.5, "partial_r": 0.5,
                   "be_after_partial": True},
+    "swing-2.2": {"entry": "close_beyond", "interval": "15m",
+                  "drift_cap_atr_frac": 0.25, "be_r": 1.0,
+                  "be_offset_r": 0.1, "scratch_hours": 48,
+                  "scratch_min_r": 0.5},
 }
+
+#: Emission guard (swing-2.2, §7 of the review): a plan whose stop
+#: distance exceeds this multiple of ATR(14, daily) does not publish —
+#: structural levels stay the thesis, but a structurally-correct stop
+#: 3×ATR away is untradeable in practice. Filtered-arm routed.
+ATR_STOP_MULT = 1.5
+
+#: Correlated-exposure cap (swing-2.2, §7): ETH cards route to the witness
+#: arm SYSTEMATICALLY while the 20-period BTC/ETH daily-return correlation
+#: exceeds this — an ETH card in a 0.9-correlation tape is the same trade
+#: twice, not diversification. ETH results are non-decisional until BTC
+#: swing-2.2 has 20 fills; the −15R stop rule reads per asset.
+ETH_CORR_MAX = 0.85
 
 #: Cumulative-R stop per version (pooled product cards): a version that
 #: reaches this stops itself — pre-registered, no discussion needed.
@@ -35,6 +66,19 @@ VERSION_STOP_R = -15.0
 
 def management_for(ruleset: "str | None") -> "dict | None":
     return MANAGEMENT.get(ruleset or "")
+
+
+def atr_guard_reason(stop_dist: "float | None",
+                     atr14: "float | None") -> "str | None":
+    """swing-2.2 ATR guard. None when the card may publish. An unavailable
+    ATR never blocks emission (a data gap must not silently kill the
+    product); the guard simply cannot fire."""
+    if stop_dist is None or atr14 is None or atr14 <= 0:
+        return None
+    if stop_dist > ATR_STOP_MULT * atr14:
+        return (f"stop {stop_dist:.0f} beyond {ATR_STOP_MULT:g}x"
+                f" ATR14 {atr14:.0f}")
+    return None
 
 
 def emission_filter_reason(timeframe: str, setup_type: "str | None",

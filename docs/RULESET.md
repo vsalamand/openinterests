@@ -22,19 +22,121 @@ in `tests/test_ruleset_v2.py` are this file's guards.
 - The cohort key (lexicon, model, timeframe, asset) is unchanged; the
   ruleset version is a slicing axis inside it.
 
-## swing — active version: **swing-2.1**
+## swing — active version: **swing-2.2**
 
-### swing-2.1 (2026-08-10; what Monday actually launches)
+### swing-2.2 (2026-08-10; arbitrated "BE seul, oui, oui" + scored
+### validation loop closed at 4.1/5; launches Monday 2026-08-11)
+
+The validated spec is docs/SWING-V2-RULES-REVIEW.md (§§2-4 + the three
+rounds of scoring amendments §§6-8); this section is the operative
+pre-registration. All of it is code: constants in
+`cards/ruleset.py` (`MANAGEMENT["swing-2.2"]`), fill/exit semantics in
+`resolver._walk22`, emission guards in `emit.emit_cards`, witness
+routing in `daily_brief`.
+
+**Emission (per card, in order; every non-product routing journals to
+the filtered arm with its `arm_reason` on the emit event, resolved
+identically, never published):**
+
+1. **ETH witness guard**: ETH swing cards route to the witness arm
+   while the 20-period BTC/ETH daily-return correlation exceeds 0.85
+   (day-keyed join of the two states' 4h-aggregated daily closes; an
+   UNAVAILABLE correlation — no same-day BTC state, under 15 paired
+   returns — is witness-side by pre-registration, never a silent
+   pass). ETH results are non-decisional until BTC swing-2.2 has 20
+   fills; the −15R stop reads per asset.
+2. **Regime filter** (unchanged from 2.0/2.1): no breakout card in
+   ranging regime.
+3. **ATR guard**: stop distance > 1.5 × ATR(14, daily — aggregated
+   from the state's 4h series, ≥15 complete days) → witness arm
+   (structurally correct but untradeable). ATR unavailable → the guard
+   cannot fire (a data gap never silently kills the product); the ATR
+   used is stamped in `context.atr14_usd` for audit.
+4. **Correlated-exposure cap**: max ONE active (open or filled) plan
+   per direction per asset in the product arm; the second routes to
+   the witness arm (`second active plan in direction`). Identical
+   plans still dedupe first (same-day regen rule, unchanged).
+
+**Fill & exit semantics (resolver, 15m HL candles; same-candle
+priority stop > BE > scratch > target):**
+
+1. **Entry**: the FIRST 15m candle CLOSING at/beyond the trigger fills
+   the card AT that close (the daily candle close still ARMS the plan
+   — the brief's rule is untouched). R is denominated on the ACTUAL
+   entry close, not the trigger.
+2. **Entry drift cap**: the arming close must sit within
+   0.25 × ATR(14) of the trigger (absolute `drift_cap_px` frozen into
+   the hashed management at emission) AND short of the target; beyond
+   either, the card dies unfilled (`no_fill` + `drift_cap_exceeded`) —
+   chasing a runaway close is a different, unpriced trade. No ATR at
+   emission → no cap stamped (documented degradation).
+3. **Stop**: touch of the invalidation (a stop waiting for a close can
+   blow far past; the loss cap outranks wick immunity).
+4. **BE move (BE-only, no partial — Vincent's arbitration)**: at the
+   CLOSE of the first 15m candle closing at/beyond entry +1R, the stop
+   moves to entry +0.1R (break-even NET of the 0.10R friction). The
+   moving candle's own dip is not an exit (the stop did not yet exist
+   mid-candle — mirror of the fill-candle rule). Once moved: touch of
+   entry +0.1R exits (`be_exit`); BE beats target in the same candle.
+5. **Time-scratch**: no 15m close ≥ entry +0.5R within 48h of the fill
+   → exit at that candle's close (status `scratched`). A close
+   printing ≥ +0.5R exactly at the deadline counts as printed (both
+   live at the candle close). The BE move implies the scratch can
+   never fire after it.
+6. **Target**: touch (a resting limit fills on the touch). Expiry 5
+   days, unchanged.
+
+**Re-trigger — WITNESS-FIRST (§3 demoted by §7):** a product card
+stopped at BREAK-EVEN (never at the invalidation) arms ONE virtual
+re-entry: same levels, parent's expiry, journaled in the witness arm
+with `retrigger_of` + `plan_id` (the readout reports R per PLAN
+alongside R per card). Forbidden when the regime has flipped to
+ranging (fresh HL 4h fetch; unknown regime → allowed, witness-arm
+anyway). Its first 20 triggers stay virtual; product entry only on an
+EV-positive review at that N, with its own kill criterion (R per plan
+< R per lone card → dead). A re-trigger's remaining horizon may sit
+under the schema's 2-day floor — journaled via the raw-emit path,
+never published. Latency note: the re-entry card is born at the run
+that PROCESSES the BE exit, so a 15m close printing between the exit
+and that run is missed — witness-arm cost, accepted.
+
+**Pre-registered review points (no verdict language below them):**
+
+- **BE kill criterion at N=30 fills**: R the BE rule COST (BE exits
+  whose `r_unmanaged` counterfactual reached the target) vs R it SAVED
+  (BE exits whose counterfactual hit the stop); cost > saved → BE-only
+  dies, the +1R partial is the pre-named fallback.
+- **Filter review at N=30 witness cards**: published-vs-filtered
+  decides keep/kill for the emission filter.
+- **Grid selection pre-committed**: the scratch/BE grids (48/72/96h,
+  +0.4/+0.5R, BE +1R/+1.5R) are DESCRIPTIVE; the live threshold
+  changes only when a virtual arm beats the live arm by ≥ 0.1R/fill at
+  N ≥ 30 with a sign-consistent CI.
+- **Second checkpoint at N=60** (N=30 only detects a large effect).
+- **Frozen friction**: the 0.10R swing constant applies to ALL virtual
+  arms and counterfactuals — a gross-vs-net mismatch between arms is a
+  fabricated edge.
+- Invalidation touch-vs-close runs as a named virtual arm from day
+  one; pyramid stays virtual (v2.3 candidate at best).
+
+Known measurement notes: `mfe_r`/`mae_r` stay RAW unmanaged
+excursions; the fill candle contributes nothing (entry at its close);
+a re-trigger card reuses its parent's emission-time context snapshot
+(its market has moved — the readout knows via `created_at`).
+
+## swing — superseded: swing-2.1 (never emitted a card)
+
+### swing-2.1 (2026-08-10; superseded by 2.2 the day before its
+### Monday launch)
 
 Vincent, reviewing swing-2.0 before its first card: *"Gestion : la
 règle n'est pas bonne. 50% à 0.5R n'est pas efficace… je ne vois pas
-la règle [du break-even]."* The MANAGEMENT half of swing-2.0 is
-**suspended pre-launch** — no card ever carried it, so no cohort is
-touched. swing-2.1 = the emission filter alone; fills stay v1
-semantics (touch, hold to target-or-stop). The management redesign
-(explicit BE rule at +1R on a 15m close, 15m entry semantics,
-re-trigger) is docs/SWING-V2-RULES-REVIEW.md, and ships as swing-2.2
-once validated.
+la règle [du break-even]."* The MANAGEMENT half of swing-2.0 was
+**suspended pre-launch** — no card ever carried it, so no cohort was
+touched. swing-2.1 = the emission filter alone; fills v1 semantics
+(touch, hold to target-or-stop). The management redesign went through
+the scored validation loop the same day and shipped as swing-2.2
+BEFORE 2.1's first scheduled card: 2.1 never emitted either.
 
 ## swing — superseded: swing-2.0 (never emitted a card)
 
@@ -97,6 +199,14 @@ its interim cards belong to no decision count (round-1 closure note).
 
 ## Changelog
 
+- 2026-08-10 — **swing-2.2**: the validated redesign ships (arbitrated
+  BE-only; scored loop 3.6 → 3.9 → 4.1/5). 15m-close entries with a
+  0.25×ATR drift cap; BE-only at +1R on a 15m close (stop to entry
+  +0.1R); 48h time-scratch (`scratched` status); ATR emission guard;
+  ETH correlation witness; one-plan-per-direction cap; re-trigger
+  witness arm with plan-id accounting; kill criteria pre-registered at
+  N=30/N=60. First card cohort starts at the Monday 2026-08-11 run.
+  swing-2.1 superseded before its first card (never emitted).
 - 2026-08-10 — **swing-2.1**: management suspended pre-launch (reader
   review: the 50%@+0.5R rule is a salvage patch, not a trading rule —
   the math is in SWING-V2-RULES-REVIEW.md); filter unchanged; Monday

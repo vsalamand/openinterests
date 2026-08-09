@@ -17,7 +17,7 @@ from datetime import timedelta
 
 from openinterests.cards import journal as journal_mod
 from openinterests.cards.ruleset import (
-    RULESET, emission_filter_reason, management_for,
+    RULESET, atr_guard_reason, emission_filter_reason, management_for,
 )
 from openinterests.read import FRICTION_R, branch_rr, effective_grade
 from openinterests.cards.schema import (
@@ -28,14 +28,19 @@ from openinterests.cards.schema import (
 HORIZON = {"swing": timedelta(days=5), "intraday": timedelta(hours=12)}
 
 
-def _regime_from_state(state: dict) -> "str | None":
-    """Kaufman-ER regime over the state's 4h series (~20 daily closes)."""
-    candles = ((state.get("series") or {}).get("candles_4h")) or []
+def _daily_closes(candles: list) -> list:
+    """Complete-day closes from a 4h series (6 candles = one UTC day)."""
     days: dict = {}
     for c in candles:
         days.setdefault(c["t"] - (c["t"] % 86400), []).append(c)
-    closes = [float(sorted(cs, key=lambda x: x["t"])[-1]["c"])
-              for d, cs in sorted(days.items()) if len(cs) == 6]
+    return [float(sorted(cs, key=lambda x: x["t"])[-1]["c"])
+            for d, cs in sorted(days.items()) if len(cs) == 6]
+
+
+def regime_from_candles_4h(candles: list) -> "str | None":
+    """Kaufman-ER regime from a raw 4h candle series — shared by emission
+    (via the state) and the re-trigger guard (via a fresh HL fetch)."""
+    closes = _daily_closes(candles or [])
     if len(closes) < 15:
         return None
     n = min(20, len(closes) - 1)
@@ -45,6 +50,67 @@ def _regime_from_state(state: dict) -> "str | None":
     if not path:
         return None
     return "trending" if net / path > 0.3 else "ranging"
+
+
+def _regime_from_state(state: dict) -> "str | None":
+    return regime_from_candles_4h(
+        ((state.get("series") or {}).get("candles_4h")) or [])
+
+
+def btc_eth_corr20(state_a: "dict | None", state_b: "dict | None") -> "float | None":
+    """Pearson correlation of the last 20 daily returns of the two states'
+    4h series (swing-2.2 ETH witness guard). None when fewer than 15
+    paired returns exist — the caller treats unavailable as witness-side
+    (the SYSTEMATIC bias the rule pre-registers, never a silent pass)."""
+    def _close_map(state):
+        days: dict = {}
+        for c in (((state or {}).get("series") or {}).get("candles_4h")) or []:
+            days.setdefault(c["t"] - (c["t"] % 86400), []).append(c)
+        return {d: float(sorted(cs, key=lambda x: x["t"])[-1]["c"])
+                for d, cs in days.items() if len(cs) == 6}
+    ca, cb = _close_map(state_a), _close_map(state_b)
+    common = sorted(set(ca) & set(cb))
+    ra = [ca[d] / ca[p] - 1.0 for p, d in zip(common, common[1:]) if ca[p]]
+    rb = [cb[d] / cb[p] - 1.0 for p, d in zip(common, common[1:]) if cb[p]]
+    n = min(len(ra), len(rb), 20)
+    if n < 15:
+        return None
+    ra, rb = ra[-n:], rb[-n:]
+    ma, mb = sum(ra) / n, sum(rb) / n
+    cov = sum((a - ma) * (b - mb) for a, b in zip(ra, rb))
+    va = sum((a - ma) ** 2 for a in ra)
+    vb = sum((b - mb) ** 2 for b in rb)
+    if not va or not vb:
+        return None
+    return round(cov / (va ** 0.5 * vb ** 0.5), 4)
+
+
+def atr14_daily(state: "dict | None") -> "float | None":
+    """ATR(14) on complete daily candles, aggregated from the state's 4h
+    series (same day-bucketing as the regime). Serves the swing-2.2
+    emission guard (stop ≤ 1.5×ATR) and the entry drift cap (0.25×ATR,
+    stamped as an absolute price into the card's management so resolution
+    stays a pure function of card + candles). None when the series is
+    too short — an unavailable ATR never blocks emission."""
+    candles = (((state or {}).get("series") or {}).get("candles_4h")) or []
+    days: dict = {}
+    for c in candles:
+        days.setdefault(c["t"] - (c["t"] % 86400), []).append(c)
+    daily = []
+    for d, cs in sorted(days.items()):
+        if len(cs) != 6:
+            continue
+        cs = sorted(cs, key=lambda x: x["t"])
+        daily.append({"h": max(float(c["h"]) for c in cs),
+                      "l": min(float(c["l"]) for c in cs),
+                      "c": float(cs[-1]["c"])})
+    if len(daily) < 15:
+        return None
+    trs = [max(daily[i]["h"] - daily[i]["l"],
+               abs(daily[i]["h"] - daily[i - 1]["c"]),
+               abs(daily[i]["l"] - daily[i - 1]["c"]))
+           for i in range(len(daily) - 14, len(daily))]
+    return round(sum(trs) / 14, 2)
 
 
 def _extremes(state: dict) -> dict:
@@ -158,10 +224,12 @@ def market_fingerprint(state: dict) -> dict:
 
 
 def _context(state: "dict | None", lv, rr: "float | None",
-             friction: float = 0.0) -> "dict | None":
+             friction: float = 0.0,
+             atr14: "float | None" = None) -> "dict | None":
     """The fingerprint plus the card-specific facts (trigger distance,
     grades, R:R, setup class) — hashed with the card, ignored by the
-    resolver."""
+    resolver. `atr14_usd` rides along (swing-2.2): the guard decisions
+    made at emission must be auditable against the number they used."""
     if not state:
         return None
     spot = (state.get("structure") or {}).get("spot_usd")
@@ -174,6 +242,7 @@ def _context(state: "dict | None", lv, rr: "float | None",
         "effective_grade": effective_grade(lv, friction),
         "rr_at_emit": round(rr, 2) if rr else None,
         "setup_type": _setup_type(state, lv),
+        "atr14_usd": atr14,
     }
 
 
@@ -247,6 +316,13 @@ def cards_from_read(read, brief_md: str, model_id: str,
         model_id=model_id,
     )
     cards, errors = [], []
+    atr14 = atr14_daily(state)
+    mgmt = management_for(RULESET.get(timeframe))
+    if mgmt and mgmt.get("drift_cap_atr_frac") and atr14:
+        # Card-specific copy: the absolute drift cap freezes the emission-day
+        # ATR into the hashed plan, so the resolver never recomputes it.
+        mgmt = {**mgmt,
+                "drift_cap_px": round(mgmt["drift_cap_atr_frac"] * atr14, 2)}
     for lv in read.levels:
         if lv.first_target is None or lv.invalidation is None:
             errors.append(f"{lv.direction}: missing structured first_target/invalidation")
@@ -270,9 +346,9 @@ def cards_from_read(read, brief_md: str, model_id: str,
                 confidence={"A": "high", "B": "mod", "C": "low"}.get(
                     effective_grade(lv, FRICTION_R[timeframe]) or "", "mod"),
                 context=_context(state, lv, branch_rr(lv),
-                                 FRICTION_R[timeframe]),
+                                 FRICTION_R[timeframe], atr14=atr14),
                 ruleset=RULESET.get(timeframe),
-                management=management_for(RULESET.get(timeframe)),
+                management=mgmt,
             ))
         except ValueError as e:
             errors.append(f"{lv.direction}: {e}")
@@ -286,7 +362,7 @@ def _norm_ts(ts: str) -> str:
 
 def emit_cards(read, brief_md: str, model_id: str, journal_path,
                now_iso: str, state: "dict | None" = None,
-               filtered_path=None) -> tuple:
+               filtered_path=None, witness_reason: "str | None" = None) -> tuple:
     """Validate + journal the cards for one brief. Returns (n_emitted, errors).
 
     A same-day regeneration often re-issues the SAME plan (observed
@@ -294,14 +370,19 @@ def emit_cards(read, brief_md: str, model_id: str, journal_path,
     prediction journaled twice would double-count in the cohort stats, so a
     card whose plan matches a still-open card is skipped, not re-emitted.
 
-    Emission filter (swing-2.0): a card the ruleset filters out is routed to
-    `filtered_path` — its own journal, own dedupe, resolved identically,
-    never published, never in product stats. Published-vs-filtered is the
-    filter's comparison arm at full N. With no filtered_path the card is
-    dropped with an explicit error (never silently).
+    Non-product routing (swing-2.x): a card any rule keeps out of the
+    product arm goes to `filtered_path` — own journal, own dedupe, resolved
+    identically, never published, never in product stats; the emit event
+    records WHICH rule (`arm_reason`), so the readout slices arms cleanly.
+    The chain, in order: `witness_reason` (asset-level override from the
+    caller — swing-2.2's ETH correlation guard), the regime emission
+    filter, the 1.5×ATR stop guard, the one-active-plan-per-direction cap.
+    With no filtered_path the card is dropped with an explicit error
+    (never silently).
     """
     cards, errors = cards_from_read(read, brief_md, model_id, state=state,
                                     now_iso=now_iso)
+    atr14 = atr14_daily(state)
     # Dedupe against the UNION of both arms: a same-day regeneration whose
     # regime label flipped must not journal the same plan in the product
     # arm while its twin sits open in the filtered arm (that would
@@ -311,6 +392,7 @@ def emit_cards(read, brief_md: str, model_id: str, journal_path,
     # cohorts, different fill/expiry semantics) — they must not dedupe
     # each other.
     open_plans = set()
+    active_dirs = set()  # product arm only: (timeframe, asset, direction)
     for path in (journal_path, filtered_path):
         if path is None:
             continue
@@ -321,27 +403,49 @@ def emit_cards(read, brief_md: str, model_id: str, journal_path,
             for s in jstate.values() if s["status"] in ("open", "filled")
             for c in [s["card"]] if c["direction"] != "flat"
         }
+        if path is journal_path:
+            active_dirs |= {
+                (c["timeframe"], c["asset"], c["direction"])
+                for s in jstate.values() if s["status"] in ("open", "filled")
+                for c in [s["card"]] if c["direction"] != "flat"
+            }
     n = 0
     for card in cards:
-        ctx = card.context or {}
-        reason = emission_filter_reason(card.timeframe,
-                                        ctx.get("setup_type"),
-                                        ctx.get("regime"))
-        if reason is not None and filtered_path is None:
-            errors.append(f"{card.direction}: filtered ({reason}) but no "
-                          "filtered journal configured — dropped")
-            continue
+        # Identical-plan dedupe FIRST: a same-day regeneration re-issuing
+        # the frozen plan is the SAME plan, not a "second active plan" —
+        # the cap below must never see it (suite regression 2026-08-09).
         key = (card.timeframe, card.direction, card.entry_zone.min,
                card.entry_zone.max, card.invalidation, tuple(card.targets))
         if key in open_plans:
             errors.append(f"{card.direction}: identical open card already "
                           "journaled, skipped")
             continue
+        ctx = card.context or {}
+        reason = witness_reason \
+            or emission_filter_reason(card.timeframe, ctx.get("setup_type"),
+                                      ctx.get("regime"))
+        swing2 = (card.ruleset or "").startswith("swing-2")
+        if reason is None and swing2 and card.entry_zone is not None:
+            trigger = (card.entry_zone.max if card.direction == "long"
+                       else card.entry_zone.min)
+            reason = atr_guard_reason(abs(trigger - card.invalidation), atr14)
+        if reason is None and swing2 and (card.timeframe, card.asset,
+                                          card.direction) in active_dirs:
+            # Correlated-exposure cap (swing-2.2 §7): max ONE active plan
+            # per direction per asset in the product arm — the second one
+            # is still journaled and measured, in the witness arm.
+            reason = "second active plan in direction"
+        if reason is not None and filtered_path is None:
+            errors.append(f"{card.direction}: filtered ({reason}) but no "
+                          "filtered journal configured — dropped")
+            continue
         journal_mod.emit_event(card, now_iso,
-                               journal_path if reason is None else filtered_path)
+                               journal_path if reason is None else filtered_path,
+                               reason=reason)
         open_plans.add(key)
         if reason is None:
             n += 1
+            active_dirs.add((card.timeframe, card.asset, card.direction))
         else:
             errors.append(f"{card.direction}: filtered ({reason}) — "
                           "journaled in the filtered arm")

@@ -349,10 +349,20 @@ def _execution_block(read: Read, profile: str) -> list:
     from openinterests.cards.ruleset import RULESET, management_for
     mgmt = management_for(RULESET.get("swing" if profile == "swing"
                                       else "intraday"))
-    if mgmt:
+    if mgmt and "partial_frac" in mgmt:
         pct = int(mgmt["partial_frac"] * 100)
         out[0] += (f"  \nIf filled: take {pct}% off at "
                    f"+{mgmt['partial_r']:g}R, stop to break-even.")
+    elif mgmt and mgmt.get("be_r") is not None:
+        # swing-2.2 (BE-only, arbitrated 2026-08-10): the daily close ARMS
+        # the plan; the 15m layer executes it. Same constants the resolver
+        # applies — the card hashes the same rule.
+        out[0] += (f"  \nExecution: entry on the first 15m candle close "
+                   f"beyond the trigger; stop to break-even "
+                   f"(+{mgmt['be_offset_r']:g}R) after a 15m candle close at "
+                   f"+{mgmt['be_r']:g}R; without a 15m candle close at "
+                   f"+{mgmt['scratch_min_r']:g}R within "
+                   f"{mgmt['scratch_hours']}h, the trade exits.")
     return out
 
 

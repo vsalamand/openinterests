@@ -38,10 +38,42 @@ def load_events(path=DEFAULT_JOURNAL) -> list:
     return out
 
 
-def emit_event(card: SetupCard, ts: str, path=DEFAULT_JOURNAL) -> str:
+def emit_event(card: SetupCard, ts: str, path=DEFAULT_JOURNAL,
+               reason: "str | None" = None,
+               extra: "dict | None" = None) -> str:
+    """Journal an emission. `reason` (why this card sits in a non-product
+    arm) and `extra` (e.g. re-trigger lineage) ride the EVENT, not the
+    card: they are derived facts, recomputable from the rules — the hash
+    covers the prediction itself."""
     h = canonical_hash(card)
-    append_event({"event": "emitted", "ts": ts, "card_id": card.card_id,
-                  "card": card.model_dump(), "hash": h}, path)
+    ev = {"event": "emitted", "ts": ts, "card_id": card.card_id,
+          "card": card.model_dump(), "hash": h}
+    if reason is not None:
+        ev["arm_reason"] = reason
+    if extra:
+        ev.update(extra)
+    append_event(ev, path)
+    return h
+
+
+def emit_raw(card_dict: dict, ts: str, path=DEFAULT_JOURNAL,
+             reason: "str | None" = None,
+             extra: "dict | None" = None) -> str:
+    """Journal a card given as a plain dict, hashed exactly like
+    canonical_hash. Witness-arm use only (swing-2.2 re-triggers): a
+    re-trigger keeps its PARENT's expiry, so its remaining horizon can sit
+    below the schema's 2-day floor — legitimate for a card that is never
+    published and never in product stats."""
+    payload = json.dumps(card_dict, sort_keys=True, separators=(",", ":"),
+                         ensure_ascii=False)
+    h = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    ev = {"event": "emitted", "ts": ts, "card_id": card_dict["card_id"],
+          "card": card_dict, "hash": h}
+    if reason is not None:
+        ev["arm_reason"] = reason
+    if extra:
+        ev.update(extra)
+    append_event(ev, path)
     return h
 
 
