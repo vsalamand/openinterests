@@ -1081,7 +1081,8 @@ def test_grade_leaves_the_decision_box_but_the_net_ratio_stays():
 
 # --- Agent book v2: the three-vendor review of 2026-08-07 ------------------
 def _seed_card(cards_path, *, asset, direction, entry, stop, target,
-               expiry="2026-07-26T00:00:00Z", cid=None):
+               expiry="2026-07-26T00:00:00Z", cid=None,
+               timeframe="swing", ruleset=None):
     from openinterests.cards import journal as _j
     from openinterests.cards.schema import (
         SetupCard, CardSource, EntryZone, new_card_id)
@@ -1089,9 +1090,10 @@ def _seed_card(cards_path, *, asset, direction, entry, stop, target,
         card_id=cid or new_card_id(), created_at="2026-07-22T03:00:00Z",
         source=CardSource(brief_id="b", brief_hash="x" * 64,
                           lexicon_version="0.6", model_id="m"),
-        asset=asset, timeframe="swing", direction=direction,
+        asset=asset, timeframe=timeframe, direction=direction,
         entry_zone=EntryZone(min=entry, max=entry), invalidation=stop,
-        targets=[target], horizon_expiry=expiry, confidence="mod")
+        targets=[target], horizon_expiry=expiry, confidence="mod",
+        ruleset=ruleset)
     _j.emit_event(card, "2026-07-22T03:00Z", cards_path)
     return card
 
@@ -1386,6 +1388,34 @@ def test_agent_book_lines_fit_a_phone_column(tmp_path):
             continue
         # COLUMNS, not codepoints — its twin below measures the same thing
         # and they must not disagree about what "44 wide" means.
+        assert _columns(re.sub(r"<[^>]+>", "", line)) <= 44, line
+
+
+def test_a_forward_experiment_card_is_marked_in_the_book(tmp_path):
+    """A candidate card stamped with an intraday-2.x ruleset (e.g. the
+    funding_fade forward experiment) must not read like an ordinary
+    product position in EXPOSURE — CLAUDE.md: cards ride the agent bot
+    with an "unmissable EXPLORATORY flag". Currently latent (no arm is
+    wired to publish a candidate — 2026-08-09 pivot demoted funding_fade
+    to witness-only), but the marker must exist before one publishes
+    again under a promoted intraday-2.2 arm."""
+    import re
+    db = _load_daily_brief()
+    p = tmp_path / "cards.jsonl"
+    _seed_card(p, asset="BTC", direction="long", entry=65000.0,
+              stop=64200.0, target=67600.0, timeframe="intraday",
+              ruleset="intraday-2.1", expiry="2026-07-22T12:00:00Z")
+    _seed_card(p, asset="ETH", direction="short", entry=1882.5,
+              stop=1918.0, target=1737.5, timeframe="swing",
+              ruleset="swing-2.2")
+    book = db._agent_book(p, {"BTC": 64900.0, "ETH": 1900.0}, NOW)
+    assert "🧪 ▲ BTC LONG" in book, book
+    # Exactly the one forward-experiment row — the swing-2.2 ETH card
+    # stays unmarked, so the flag never dilutes into a blanket symbol.
+    assert book.count("🧪") == 1, book
+    for line in book.splitlines():
+        if line.startswith("<i>"):
+            continue
         assert _columns(re.sub(r"<[^>]+>", "", line)) <= 44, line
 
 
