@@ -1,6 +1,10 @@
 # Intraday 2.2 — the selection-first forward lab
 
-**Status: FOR COMEX SCORING then VINCENT'S ARBITRAGE, 2026-08-09.**
+**Status: ADOPTED — Vincent, 2026-08-09: "Ok go sur la proposition
+v2.2" (the three decisions below granted with the go). The lab is
+built: `intraday/detect22.py` + `scripts/intraday_scan.py`, ruleset
+stamp `intraday-2.2` (RULESET.md entry of the same date); the T1/T3
+veto replay is `analysis/veto22.py`.**
 Replaces the 2.1 candidate approach under the day's two doctrine
 changes (Vincent): *backtests are a VETO, never a proof* — validation
 is forward; and *the edge lives in trigger/selection* — regime,
@@ -123,10 +127,18 @@ N≥40 in ~2-3 weeks, the first selection-lift read within a month.
    trigger (direction + intensity); it may join the confluence only
    after a selected-with vs selected-without ablation on forward
    fills. Until then it archives, nothing more.
-6. **Axis list capped at 6 and frozen 90 days** (Grok): regime,
-   structure-distance, funding/OI percentile, L/S, perp CVD, spot/perp
-   CVD divergence. (Smart-money is the 7th, pending its ablation —
-   it replaces the weakest axis, never extends the list.)
+6. **Axis list capped at 6 and frozen 90 days** (Grok) — the exact
+   implemented list (`detect22.confluence`, selected at score ≥ 4/6):
+   (1) regime — yesterday's router label ranging; (2) structure — the
+   entry within 0.3% of a prior-day level or the swept reference;
+   (3) funding — sign against the trade AND |rate| ≥ 70th pctile
+   (the crowd pays us); (4) OI — falling over the last hour
+   (deleveraging); (5) perp CVD — entry AGAINST the 1h perp taker
+   delta (the profitable cohort's signature); (6) spot/perp
+   divergence — spot flow not confirming perp, or already with the
+   trade. An unjudgeable axis counts UNFAVORABLE (bias toward the raw
+   arm). Smart-money is the 7th, pending its ablation — it replaces
+   the weakest axis, never extends the list.
 
 ## Decisions needed from Vincent
 

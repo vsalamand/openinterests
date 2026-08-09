@@ -71,83 +71,123 @@ def test_the_window_guard_is_the_registered_clock(tmp_path, monkeypatch):
     assert scan.in_window(D + 6 * S.DAY_S - 600)   # Sun 23:50 -> Monday 00:00
 
 
-def test_a_funding_extreme_journals_witness_only_while_demoted(tmp_path,
-                                                                monkeypatch):
-    """2026-08-09, Vincent: the funding candidate is DEMOTED — the
-    candidate slot stays empty until the selection-first proposal;
-    everything journals as witness, nothing posts."""
+def _seed_cascade(tmp_path):
+    """A -2% three-candle cascade at 09:00 with a flow-flip 20min later
+    (T3's shape), on an otherwise flat day."""
+    rows = []
+    for d in range(20, -1, -1):
+        day = D - d * S.DAY_S
+        for m in range(0, 1260, 5):
+            t = day + m * 60
+            px = 70000.0
+            row = {"t": t, "o": px, "h": px + 20, "l": px - 20, "c": px,
+                   "v": 10.0, "tb": 5.0}
+            if d == 0:
+                if m == 540:
+                    row = {"t": t, "o": 70000, "h": 70010, "l": 69300,
+                           "c": 69350, "v": 50.0, "tb": 2.0}
+                elif m == 545:
+                    row = {"t": t, "o": 69350, "h": 69360, "l": 68900,
+                           "c": 68950, "v": 50.0, "tb": 2.0}
+                elif m == 550:
+                    row = {"t": t, "o": 68950, "h": 68960, "l": 68550,
+                           "c": 68600, "v": 50.0, "tb": 2.0}
+                elif m == 570:                       # the flip, 20min later
+                    row = {"t": t, "o": 68600, "h": 68850, "l": 68580,
+                           "c": 68800, "v": 40.0, "tb": 32.0}
+                elif 550 < m < 570:
+                    row = {"t": t, "o": 68600, "h": 68640, "l": 68560,
+                           "c": 68600, "v": 10.0, "tb": 5.0}
+                elif m > 570:   # hover between the fade's stop and target
+                    row = {"t": t, "o": 68800, "h": 68840, "l": 68760,
+                           "c": 68800, "v": 10.0, "tb": 5.0}
+            rows.append(row)
+    (tmp_path / "scan_5m_BTC.jsonl").write_text(
+        "\n".join(json.dumps(r, sort_keys=True) for r in rows) + "\n",
+        encoding="utf-8")
+
+
+def test_the_lab_journals_raw_and_null_never_a_card(tmp_path, monkeypatch):
+    """2.2 all-witness lab: the T3 capitulation journals RAW; with every
+    flow axis unjudgeable the confluence stays under SELECT_MIN so no
+    selected twin appears; the null arm journals once; the product
+    journal stays untouched and nothing posts."""
     scan = _scan(tmp_path, monkeypatch)
-    ev = D + 8 * 3600
-    _seed_cache(tmp_path, red_at=ev + 300)
-    _seed_funding(tmp_path)
+    _seed_cascade(tmp_path)
+    _seed_funding(tmp_path, rate=0.0001)
     sent = []
-    now = ev + 300 + 300 + 30   # 30s after the signal close: inside SLA
+    now = D + 10 * 3600
     summary = scan.scan_once(
         now, cards_path=tmp_path / "cards.jsonl",
         filtered_path=tmp_path / "filtered.jsonl",
         send=sent.append, candle_fetcher=lambda *a, **k: [],
         funding_fetcher=lambda *a, **k: [], out=lambda *_: None)
-    assert summary["cards"] == 0 and summary["witness"] >= 1
-    assert not (tmp_path / "cards.jsonl").exists()   # nothing published
-    assert sent == []                                # no Telegram either
-    events = journal_mod.load_events(tmp_path / "filtered.jsonl")
-    demoted = [e for e in events
-               if (e.get("arm_reason") or "").endswith("funding@95 (demoted)")]
-    card = demoted[0]["card"]
-    assert card["ruleset"] == "intraday-2.1"
-    assert card["management"] == {"entry": "at_signal", "interval": "5m"}
-    assert card["direction"] == "short"        # positive funding = fade short
-    assert card["source"]["model_id"] == "detector-2.1"  # no LLM anywhere
-    # Second pass, same day: the one-per-family-per-direction cap holds.
-    n_before = len(journal_mod.load_events(tmp_path / "filtered.jsonl"))
-    scan.scan_once(
-        now + 300, cards_path=tmp_path / "cards.jsonl",
-        filtered_path=tmp_path / "filtered.jsonl",
-        send=sent.append, candle_fetcher=lambda *a, **k: [],
-        funding_fetcher=lambda *a, **k: [], out=lambda *_: None)
-    events2 = journal_mod.load_events(tmp_path / "filtered.jsonl")
-    demoted2 = [e for e in events2
-                if (e.get("arm_reason") or "").endswith("funding@95 (demoted)")]
-    assert len(demoted2) == len(demoted)
-
-
-def test_no_candidate_is_ever_emitted_while_the_slot_is_empty(tmp_path,
-                                                              monkeypatch):
-    """Even a perfectly fresh extreme emits nothing to the product
-    journal while the candidate slot is empty (the SLA downgrade path
-    stays in place for the day a candidate returns)."""
-    scan = _scan(tmp_path, monkeypatch)
-    ev = D + 8 * 3600
-    _seed_cache(tmp_path, red_at=ev + 300)
-    _seed_funding(tmp_path)
-    late = ev + 300 + 300 + 300   # would have blown the SLA too
-    summary = scan.scan_once(
-        late, cards_path=tmp_path / "cards.jsonl",
-        filtered_path=tmp_path / "filtered.jsonl",
-        send=None, candle_fetcher=lambda *a, **k: [],
-        funding_fetcher=lambda *a, **k: [], out=lambda *_: None)
-    assert summary["cards"] == 0
+    assert summary["cards"] == 0 and sent == []
     assert not (tmp_path / "cards.jsonl").exists()
+    events = journal_mod.load_events(tmp_path / "filtered.jsonl")
+    reasons = sorted(e.get("arm_reason") or "" for e in events)
+    assert "2.2 raw: t3_capitulation" in reasons
+    assert "2.2 null arm" in reasons
+    assert not any("selected" in (r or "") for r in reasons)
+    raw = next(e for e in events
+               if e.get("arm_reason") == "2.2 raw: t3_capitulation")
+    assert raw["card"]["ruleset"] == "intraday-2.2"
+    assert raw["card"]["context"]["arm"] == "raw"
+    assert raw["card"]["direction"] == "long"     # fading the sell cascade
+    # Second pass: per-arm/day dedupe holds.
+    n1 = len(events)
+    scan.scan_once(now + 300, cards_path=tmp_path / "cards.jsonl",
+                   filtered_path=tmp_path / "filtered.jsonl", send=None,
+                   candle_fetcher=lambda *a, **k: [],
+                   funding_fetcher=lambda *a, **k: [], out=lambda *_: None)
+    assert len(journal_mod.load_events(tmp_path / "filtered.jsonl")) == n1
+
+
+def test_the_smart_money_archiver_writes_positions_and_heartbeat(
+        tmp_path, monkeypatch):
+    scan = _scan(tmp_path, monkeypatch)
+    (tmp_path / "hl_watchlist.json").write_text(
+        json.dumps({"ts": 1, "addrs": ["0xabc", "0xdef"]}), encoding="utf-8")
+
+    def poster(url, payload):
+        if payload["user"] == "0xabc":
+            return {"assetPositions": [{"position": {
+                "coin": "BTC", "szi": "1.5", "entryPx": "70000",
+                "positionValue": "105000"}}]}
+        return {"assetPositions": []}   # flat book = information too
+
+    now = D - (D % 900)                 # on a 15-minute slot
+    n = scan.archive_smart_money(now, poster=poster, out=lambda *_: None)
+    assert n == 1
+    rows = [json.loads(ln) for ln in
+            (tmp_path / "hl_smart.jsonl").read_text().splitlines()]
+    assert rows[0]["heartbeat"] is True and rows[0]["polled"] == 2
+    assert rows[1]["coin"] == "BTC" and rows[1]["addr"] == "0xabc"
+    # Off-slot: no poll at all (one archive per 15 minutes).
+    assert scan.archive_smart_money(now + 400, poster=poster,
+                                    out=lambda *_: None) == 0
 
 
 def test_at_signal_cards_resolve_on_the_local_binance_cache(tmp_path,
                                                             monkeypatch):
     scan = _scan(tmp_path, monkeypatch)
-    ev = D + 8 * 3600
-    _seed_cache(tmp_path, red_at=ev + 300)
-    _seed_funding(tmp_path)
-    now = ev + 300 + 300 + 30
+    _seed_cascade(tmp_path)
+    _seed_funding(tmp_path, rate=0.0001)
+    now = D + 10 * 3600
     scan.scan_once(now, cards_path=tmp_path / "cards.jsonl",
                    filtered_path=tmp_path / "filtered.jsonl", send=None,
                    candle_fetcher=lambda *a, **k: [],
                    funding_fetcher=lambda *a, **k: [], out=lambda *_: None)
     # Overwrite the cache tail: price runs to the target after the signal.
-    card = journal_mod.load_events(tmp_path / "filtered.jsonl")[0]["card"]
+    events = journal_mod.load_events(tmp_path / "filtered.jsonl")
+    card = next(e for e in events
+                if e.get("arm_reason") == "2.2 raw: t3_capitulation")["card"]
     target = card["targets"][0]
+    sig = D + 9 * 3600 + 35 * 60
     rows = [json.loads(ln) for ln in
             (tmp_path / "scan_5m_BTC.jsonl").read_text().splitlines()]
     for r in rows:
-        if r["t"] > ev - 300:
+        if r["t"] >= sig:
             r.update(o=target + 30, h=target + 40, l=target - 10,
                      c=target + 20)
     (tmp_path / "scan_5m_BTC.jsonl").write_text(
@@ -155,14 +195,16 @@ def test_at_signal_cards_resolve_on_the_local_binance_cache(tmp_path,
         encoding="utf-8")
     sent = []
     summary = scan.scan_once(
-        ev + 3600, cards_path=tmp_path / "cards.jsonl",
+        D + 11 * 3600, cards_path=tmp_path / "cards.jsonl",
         filtered_path=tmp_path / "filtered.jsonl", send=sent.append,
         candle_fetcher=lambda *a, **k: [],
         funding_fetcher=lambda *a, **k: [], out=lambda *_: None)
     assert summary["resolved"] >= 1
     states = journal_mod.cards_state(
         journal_mod.load_events(tmp_path / "filtered.jsonl"))
-    st = list(states.values())[0]
+    st = next(s for s in states.values()
+              if (s["card"].get("context") or {}).get("family")
+              == "t3_capitulation")
     assert st["status"] == "target_hit" and st["r"] > 0
     assert sent == []   # witness resolutions never post
 
@@ -198,10 +240,9 @@ def test_an_open_card_at_the_data_edge_stays_open(tmp_path, monkeypatch):
     its fill. With the real expiry passed through, the card stays open
     until stop/target/true expiry."""
     scan = _scan(tmp_path, monkeypatch)
-    ev = D + 8 * 3600
-    _seed_cache(tmp_path, red_at=ev + 300)
-    _seed_funding(tmp_path)
-    now = ev + 300 + 300 + 30
+    _seed_cascade(tmp_path)
+    _seed_funding(tmp_path, rate=0.0001)
+    now = D + 10 * 3600
     scan.scan_once(now, cards_path=tmp_path / "cards.jsonl",
                    filtered_path=tmp_path / "filtered.jsonl", send=None,
                    candle_fetcher=lambda *a, **k: [],
@@ -213,7 +254,9 @@ def test_an_open_card_at_the_data_edge_stays_open(tmp_path, monkeypatch):
                    funding_fetcher=lambda *a, **k: [], out=lambda *_: None)
     states = journal_mod.cards_state(
         journal_mod.load_events(tmp_path / "filtered.jsonl"))
-    st = list(states.values())[0]
+    st = next(s for s in states.values()
+              if (s["card"].get("context") or {}).get("family")
+              == "t3_capitulation")
     assert st["status"] == "filled"      # not falsely 'expired' at the mark
 
 

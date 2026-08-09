@@ -196,9 +196,53 @@ Not changed by swing-2.0: shadow control rules (SHADOW-CARDS.md —
 unmanaged by design, its count continues), dedupe, expiry, R:R
 minimum, grades, friction constants.
 
-## intraday — forward experiment: **intraday-2.1** (candidate arm)
+## intraday — forward lab: **intraday-2.2** (all-witness)
 
-### intraday-2.1 (2026-08-09; Vincent's "go" on the amended plan)
+### intraday-2.2 (2026-08-09; Vincent's "Ok go sur la proposition
+### v2.2" — comex-scored 4/4/3, amendments folded)
+
+docs/INTRADAY-2.2-SELECTION.md is the pre-registration of record.
+Replaces the 2.1 experiment BEFORE its first card (the scan cron never
+ran under 2.1 — no cohort touched) under the day's two doctrine calls:
+backtests are a veto, the edge lives in trigger/selection. Detection in
+`intraday/detect22.py`; runner `scripts/intraday_scan.py` (same $0
+5-minute cron, ruleset stamp `intraday-2.2`).
+
+- **All-witness from birth**: NOTHING publishes. Every card journals to
+  the filtered arm (`data/filtered_cards.jsonl`) with its `arm_reason`;
+  promotion to publication = the pre-registered read (below) + Vincent's
+  explicit go, and the published-card template is already specified in
+  the pre-registration (a flag flip, never a last-minute build).
+- **Triggers (reversal-at-structure, hold-hours geometry — 8h expiry,
+  stop floors 0.40%/0.60%, no adds)**: T1 sweep-reclaim (the 2.0
+  survivor re-framed hold-hours) and T3 capitulation fade (extreme-delta
+  run ≥1.2% in 3 candles beyond the 99th delta percentile, first
+  flow-flip close within 60min, target 50% retrace, an unpayable flip
+  spends the episode). T2 absorption is FROZEN (comex amendment 1).
+- **Paired arms**: every trigger journals RAW; a SELECTED twin journals
+  only at confluence ≥ 4 of the six frozen axes (regime_prior ranging;
+  entry ≤0.3% from a prior-day level; funding sign-against AND ≥p70;
+  1h OI falling; entry against the 1h perp taker delta; spot/perp
+  divergence). Unjudgeable = unfavorable. Axis list frozen 90 days.
+  A deterministic hash-seeded NULL arm (one pseudo-random entry per
+  asset per day, median geometry) is the zero line.
+- **Smart-money archiver** (instrumentation-only): the scan polls the
+  profitable HL cohort's addresses (`data/hl_watchlist.json`, refreshed
+  by `analysis/hl_traders.py`) every 15 minutes into
+  `data/hl_smart.jsonl` (heartbeat + position rows). It may join the
+  confluence ONLY by the pre-registered ablation — until then it
+  archives, nothing more.
+- **Pre-registered reads**: PRIMARY = pooled selected-vs-raw lift at
+  N≥40 fills (one hypothesis); per-axis/per-trigger reads SECONDARY.
+  Promotion needs per-arm N≥15, mean R > 0 AND lift > 0 with a
+  sign-consistent CI, journaled decisions, thresholds frozen a quarter.
+  −8R per arm auto-stops it. Search ledger continues: 2.0 (2 families
+  dead at gate) + 2.1 (4 families, 2 leaks burned, framework audit,
+  candidate demoted pre-launch) is the denominator.
+
+## intraday — superseded: intraday-2.1 (never journaled a card)
+
+### intraday-2.1 (2026-08-09; superseded by 2.2 the same day)
 
 docs/INTRADAY-2.1-LAUNCH.md is the pre-registration of record; this is
 the operative summary. A FORWARD EXPERIMENT, not a product claim: cards
@@ -238,6 +282,18 @@ its interim cards belong to no decision count (round-1 closure note).
 
 ## Changelog
 
+- 2026-08-09 — **intraday-2.2 forward lab replaces the 2.1 experiment
+  pre-first-card** (Vincent: *"Ok go sur la proposition v2.2"* after
+  the funding-reliability challenge, the HL top-trader on-chain study,
+  and the comex scoring round 4/4/3): selection-first, all-witness.
+  T1 sweep-reclaim + T3 capitulation fade × BTC/ETH × raw/selected
+  (six frozen confluence axes, SELECT_MIN 4, unjudgeable=unfavorable)
+  + a hash-seeded null arm; hold-hours geometry (8h expiry, no adds);
+  smart-money archiver starts (capture-or-lose). Nothing publishes
+  until the pre-registered promotion read + Vincent's go. The 2.1
+  candidate (funding_fade@95) is retired un-run: Vincent — funding is
+  the least reliable indicator; its scan cron never fired, no cohort
+  touched.
 - 2026-08-09 — **intraday-2.1 forward experiment launched** (Vincent's
   go after the 3-iteration research loop + comex round + framework
   audit): candidate funding_fade@95 BTC+ETH, unmanaged, POST-settlement

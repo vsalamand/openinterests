@@ -39,14 +39,15 @@ from openinterests.cards.schema import (
     CardSource, EntryZone, SetupCard, iso, new_card_id,
 )
 from openinterests.intraday import session as S
-from openinterests.intraday.context import build_states21, funding_ctx_for
-from openinterests.intraday.detect21 import (
-    F4_PARAMS, detect_absorption, detect_funding_fade, detect_vwap_break,
+from openinterests.intraday.context import build_states21
+from openinterests.intraday.detect22 import (
+    SELECT_MIN, confluence, detect_t1_sweep, detect_t3_capitulation,
+    null_setup,
 )
 
 from datetime import datetime, timezone
 
-RULESET_ID = "intraday-2.1"
+RULESET_ID = "intraday-2.2"
 #: The hashed management: fill at the signal close, resolve on 5m, no
 #: BE, no scratch (the assumption audit removed the overlay; BE/scratch
 #: are virtual arms computed at readout from the raw excursions).
@@ -123,6 +124,149 @@ def refresh_candles(asset: str, now_ts: int, fetcher=None) -> list:
     return keep
 
 
+def refresh_perp(asset: str, now_ts: int, fetcher=None) -> list:
+    """Perp 5m candles (fapi) — the perp-side taker delta for axes 5-6.
+    Same incremental + stub-guard logic as the spot cache."""
+    from openinterests.data.adapters.binance import fetch_candles
+    fetcher = fetcher or fetch_candles
+    path = CACHE_DIR / f"scan_5m_perp_{asset}.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    rows, last = [], 0
+    if path.exists():
+        for ln in path.read_text(encoding="utf-8").splitlines():
+            if ln.strip():
+                rows.append(json.loads(ln))
+                last = max(last, rows[-1]["t"])
+    frm = max(last + S.SPAN_5M, now_ts - 7 * S.DAY_S)
+    with path.open("a", encoding="utf-8") as f:
+        while frm < now_ts - S.SPAN_5M:
+            chunk = fetcher("5m", frm, min(frm + 1500 * S.SPAN_5M, now_ts),
+                            symbol=_sym(asset), market="fapi")
+            chunk = [c for c in chunk if c["t"] + S.SPAN_5M <= now_ts]
+            if not chunk:
+                break
+            for c in chunk:
+                if c["t"] <= last:
+                    continue
+                row = {"t": c["t"], "c": c["c"],
+                       "v": c["vb"] + c["vs"], "tb": c["vb"]}
+                f.write(json.dumps(row, sort_keys=True) + "\n")
+                rows.append(row)
+            last = chunk[-1]["t"]
+            frm = last + S.SPAN_5M
+    return sorted((r for r in rows if r["t"] >= now_ts - 7 * S.DAY_S),
+                  key=lambda r: r["t"])
+
+
+def refresh_oi(asset: str, now_ts: int, fetcher=None) -> list:
+    """5m open-interest history (fapi, ~30d served) — axis 4."""
+    from openinterests.data.adapters.binance import fetch_oi_hist
+    fetcher = fetcher or fetch_oi_hist
+    path = CACHE_DIR / f"scan_oi_{asset}.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    rows, last = [], 0
+    if path.exists():
+        for ln in path.read_text(encoding="utf-8").splitlines():
+            if ln.strip():
+                rows.append(json.loads(ln))
+                last = max(last, rows[-1]["t"])
+    frm = max(last + 1, now_ts - 3 * S.DAY_S)
+    try:
+        fresh = [r for r in fetcher("5m", frm, now_ts, symbol=_sym(asset))
+                 if r["t"] > last]
+    except Exception:  # noqa: BLE001 — a missing axis is unfavorable, not fatal
+        fresh = []
+    if fresh:
+        with path.open("a", encoding="utf-8") as f:
+            for r in fresh:
+                f.write(json.dumps(r, sort_keys=True) + "\n")
+        rows += fresh
+    return sorted((r for r in rows if r["t"] >= now_ts - 7 * S.DAY_S),
+                  key=lambda r: r["t"])
+
+
+def _flow_fn(spot: list, perp: list, oi_rows: list, funding: list):
+    """flow_at(ts) — the causal intraday inputs of the confluence axes,
+    all computed from data CLOSED before ts."""
+    spot_by_t = {c["t"]: c for c in spot}
+    perp_by_t = {c["t"]: c for c in perp}
+
+    def _delta_1h(by_t, ts):
+        vals = []
+        t0 = ts - ts % 300
+        for i in range(1, 13):
+            c = by_t.get(t0 - i * 300)
+            if c is None:
+                return None
+            vals.append(2 * float(c.get("tb") or 0) - float(c.get("v") or 0))
+        return sum(vals)
+
+    def flow_at(ts: int) -> dict:
+        out = {"spot_delta_1h": _delta_1h(spot_by_t, ts),
+               "perp_delta_1h": _delta_1h(perp_by_t, ts)}
+        past_oi = [r for r in oi_rows if r["t"] <= ts]
+        if len(past_oi) >= 13 and past_oi[-13]["oi_btc"]:
+            out["oi_delta_1h_pct"] = round(
+                100 * (past_oi[-1]["oi_btc"] / past_oi[-13]["oi_btc"] - 1), 3)
+        else:
+            out["oi_delta_1h_pct"] = None
+        settled = [r for r in funding if r["t"] <= ts]
+        if settled:
+            rate = settled[-1]["fr"]
+            trail = sorted(abs(r["fr"]) for r in settled
+                           if r["t"] > ts - 90 * S.DAY_S)
+            out["funding_sign"] = 1 if rate > 0 else (-1 if rate < 0 else 0)
+            out["funding_pctile"] = (
+                round(100 * sum(1 for x in trail if x <= abs(rate))
+                      / len(trail)) if len(trail) >= 60 else None)
+        else:
+            out["funding_sign"] = out["funding_pctile"] = None
+        return out
+    return flow_at
+
+
+def archive_smart_money(now_ts: int, poster=None, out=print) -> int:
+    """The capture-or-lose axis (2.2 §4): positions of the PROFITABLE HL
+    cohort (watchlist written by analysis/hl_traders.py), one poll per
+    15-minute slot, appended to data/hl_smart.jsonl with a heartbeat row
+    (a flat book is information too). Archive-only — the axis may join
+    the confluence solely through its pre-registered ablation."""
+    if now_ts % 900 >= 300:
+        return 0
+    wl = CACHE_DIR / "hl_watchlist.json"
+    if not wl.exists():
+        return 0
+    try:
+        addrs = (json.loads(wl.read_text(encoding="utf-8")) or {}).get(
+            "addrs") or []
+    except ValueError:
+        return 0
+    if poster is None:
+        from openinterests.data.http import post_json
+        poster = post_json
+    from openinterests.data.adapters.hyperliquid import HL
+    rows = []
+    for addr in addrs[:12]:
+        try:
+            st = poster(HL, {"type": "clearinghouseState", "user": addr})
+        except Exception:  # noqa: BLE001 — one account never kills the poll
+            continue
+        for ap in (st or {}).get("assetPositions") or []:
+            pos = ap.get("position") or {}
+            if pos.get("coin") not in ("BTC", "ETH", "SOL"):
+                continue
+            rows.append({"ts": now_ts, "addr": addr, "coin": pos["coin"],
+                         "szi": pos.get("szi"), "entry_px": pos.get("entryPx"),
+                         "value_usd": pos.get("positionValue")})
+    with (CACHE_DIR / "hl_smart.jsonl").open("a", encoding="utf-8") as f:
+        f.write(json.dumps({"ts": now_ts, "heartbeat": True,
+                            "polled": len(addrs[:12]),
+                            "positions": len(rows)}, sort_keys=True) + "\n")
+        for r in rows:
+            f.write(json.dumps(r, sort_keys=True) + "\n")
+    return len(rows)
+
+
 def refresh_funding(asset: str, now_ts: int, fetcher=None) -> list:
     from openinterests.data.adapters.binance import fetch_funding
     fetcher = fetcher or fetch_funding
@@ -150,8 +294,10 @@ def refresh_funding(asset: str, now_ts: int, fetcher=None) -> list:
 
 
 def _existing_keys(paths: list) -> set:
-    """(asset, family, direction, day) for every card already journaled —
-    the one-per-family-per-direction-per-day cap, across both arms."""
+    """(asset, family, arm, direction, day) for every card already
+    journaled — the one-per-family-per-arm-per-direction-per-day cap
+    (the arm belongs to the key: a raw card and its selected twin share
+    everything else by design)."""
     out = set()
     for path in paths:
         for ev in journal_mod.load_events(path):
@@ -164,7 +310,8 @@ def _existing_keys(paths: list) -> set:
             day = S.day_of(int(datetime.strptime(
                 c["created_at"], "%Y-%m-%dT%H:%M:%SZ")
                 .replace(tzinfo=timezone.utc).timestamp()))
-            out.add((c.get("asset"), ctx["family"], c.get("direction"), day))
+            out.add((c.get("asset"), ctx["family"], ctx.get("arm"),
+                     c.get("direction"), day))
     return out
 
 
@@ -190,7 +337,7 @@ def _card_from_setup(setup: dict, asset: str, arm: str) -> SetupCard:
         ruleset=RULESET_ID, management=dict(MGMT21))
 
 
-def _witness_dict(setup: dict, asset: str) -> dict:
+def _witness_dict(setup: dict, asset: str, arm: str = "witness") -> dict:
     """Witness cards keep the TRUE session expiry the gate replayed
     (21:00 for the session families) even when that sits under the
     schema's 4h floor — the raw-emit path exists for exactly this
@@ -211,7 +358,7 @@ def _witness_dict(setup: dict, asset: str) -> dict:
             "horizon_expiry": iso(datetime.fromtimestamp(expiry_ts,
                                                          timezone.utc)),
             "confidence": "low", "status": "open",
-            "context": {"family": setup["family"], "arm": "witness",
+            "context": {"family": setup["family"], "arm": arm,
                         "rr_gross": setup.get("rr_gross"),
                         "grade": setup.get("grade")},
             "ruleset": RULESET_ID, "management": dict(MGMT21)}
@@ -219,9 +366,9 @@ def _witness_dict(setup: dict, asset: str) -> dict:
 
 def scan_once(now_ts: int, *, cards_path, filtered_path,
               send=None, candle_fetcher=None, funding_fetcher=None,
-              out=print) -> dict:
+              smart_poster=None, out=print) -> dict:
     """One pass. Returns a summary dict (tests read it; cron logs it)."""
-    summary = {"cards": 0, "witness": 0, "resolved": 0, "skipped_stale": 0}
+    summary = {"cards": 0, "witness": 0, "resolved": 0, "smart": 0}
     seen = _existing_keys([cards_path, filtered_path])
     caches = {}
     for asset in ASSETS:
@@ -230,6 +377,8 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
         try:
             candles = refresh_candles(asset, now_ts, fetcher=candle_fetcher)
             funding = refresh_funding(asset, now_ts, fetcher=funding_fetcher)
+            perp = refresh_perp(asset, now_ts, fetcher=candle_fetcher)
+            oi_rows = refresh_oi(asset, now_ts)
             caches[asset] = candles
             days: dict = {}
             for c in candles:
@@ -240,62 +389,47 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
             if state is None:
                 continue
             day_candles = days.get(today) or []
+            flow_at = _flow_fn(candles, perp, oi_rows, funding)
+            # THE 2.2 LAB (docs/INTRADAY-2.2-SELECTION.md): every trigger
+            # journals RAW; its SELECTED twin journals only when the
+            # six-axis confluence clears SELECT_MIN — the selection lift
+            # is the paired difference, read forward. The null arm is the
+            # zero line. ALL witness: nothing publishes before the
+            # pre-registered promotion read + Vincent's go.
             found = []
-            # ALL ARMS WITNESS (2026-08-09, Vincent: "le funding rate est
-            # l'indicateur le moins fiable… je veux qu'on revoit
-            # l'expérience"): the candidate slot is EMPTY until the
-            # selection-first proposal (HL top-trader study + panel
-            # validation) replaces it. Everything still journals — the
-            # measurement never stops, only the publication.
-            fctx95 = funding_ctx_for(today, funding, 95)
-            for setup in detect_funding_fade(day_candles, state,
-                                             funding=fctx95):
-                found.append((setup, "witness",
-                              "2.1 witness: funding@95 (demoted)"))
-            fctx92 = funding_ctx_for(today, funding, 92)
-            for setup in detect_funding_fade(day_candles, state,
-                                             funding=fctx92,
-                                             params={"fund_pct": 92}):
-                found.append((setup, "witness", "2.1 witness: funding@92"))
-            for setup in detect_absorption(day_candles, state):
-                found.append((setup, "witness",
-                              "2.1 witness: absorption-unmanaged"))
-            for setup in detect_vwap_break(day_candles, state):
-                found.append((setup, "witness", "2.1 witness: vwap-causal"))
-            for setup, arm, reason in found:
-                key = (asset, setup["family"], setup["direction"], today)
+            for setup in (detect_t1_sweep(day_candles, state)
+                          + detect_t3_capitulation(day_candles, state)):
+                found.append((setup, "raw",
+                              f"2.2 raw: {setup['family']}", None))
+                score, detail = confluence(setup, state,
+                                           flow_at(setup["ts"]))
+                if score >= SELECT_MIN:
+                    found.append((dict(setup), "selected",
+                                  f"2.2 selected: {setup['family']}",
+                                  {"score": score, "axes": detail}))
+            nu = null_setup(today, asset, day_candles)
+            if nu is not None:
+                found.append((nu, "null", "2.2 null arm", None))
+            ts_iso = iso(datetime.fromtimestamp(now_ts, timezone.utc))
+            for setup, arm, reason, extra_ctx in found:
+                key = (asset, setup["family"], arm,
+                       setup["direction"], today)
                 if key in seen:
                     continue
-                if arm == "candidate" and now_ts - setup["ts"] > SLA_S:
-                    # The staleness SLA (comex): a candidate signal we
-                    # could not act on in time is NO signal — but the
-                    # miss is measured, in the witness arm.
-                    summary["skipped_stale"] += 1
-                    arm, reason = "witness", "2.1 witness: stale (SLA)"
-                ts_iso = iso(datetime.fromtimestamp(now_ts, timezone.utc))
-                if arm == "candidate":
-                    card = _card_from_setup(setup, asset, arm)
-                    journal_mod.emit_event(card, ts_iso, cards_path)
-                    summary["cards"] += 1
-                    out(f"card: {asset} {setup['family']} "
-                        f"{setup['direction']} @ {setup['entry']}")
-                    if send is not None:
-                        send("🧪 EXPLORATORY — intraday-2.1 forward "
-                             "experiment\n"
-                             f"{setup['family']} {setup['direction'].upper()}"
-                             f" {asset} @ {setup['entry']:,.10g} · "
-                             f"TP {setup['target']:,.10g} · "
-                             f"SL {setup['stop']:,.10g} · expiry +4h.\n"
-                             "Candidate card: counts toward N=30, "
-                             "proves nothing yet.")
-                else:
-                    journal_mod.emit_raw(_witness_dict(setup, asset),
-                                         ts_iso, filtered_path,
-                                         reason=reason)
-                    summary["witness"] += 1
+                d = _witness_dict(setup, asset, arm=arm)
+                if extra_ctx:
+                    d["context"].update(extra_ctx)
+                journal_mod.emit_raw(d, ts_iso, filtered_path, reason=reason)
+                summary["witness"] += 1
                 seen.add(key)
         except Exception as e:  # noqa: BLE001
             out(f"{asset}: scan failed ({type(e).__name__}); continuing")
+
+    try:
+        summary["smart"] = archive_smart_money(now_ts, poster=smart_poster,
+                                               out=out)
+    except Exception as e:  # noqa: BLE001
+        out(f"smart-money archive failed ({type(e).__name__}); continuing")
 
     def _local_fetcher(asset, interval, start_ms, end_ms, poster=None):
         if interval != "5m":
@@ -312,7 +446,11 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
             summary["resolved"] += cards_resolver.run_resolver(
                 path, poster=None, now_ts=now_ts, fetcher=_local_fetcher,
                 events_out=events,
-                card_filter=lambda c: c.get("ruleset") == RULESET_ID)
+                # Scope by SEMANTICS, not version string: every at_signal
+                # card is the scan's (Binance venue), whatever 2.x stamped
+                # it — symmetric with the pipeline's exclusion.
+                card_filter=lambda c: (c.get("management") or {}).get(
+                    "entry") == "at_signal")
         except Exception as e:  # noqa: BLE001
             out(f"scan resolver failed ({type(e).__name__}); continuing")
         if path == cards_path and send is not None:
