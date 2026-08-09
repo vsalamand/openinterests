@@ -1,0 +1,230 @@
+"""Intraday-2.1 detection runner (docs/INTRADAY-2.1-LAUNCH.md guards).
+
+The scan is the LIVE half of the gate: same detectors, same context
+builders, same walk. What is asserted here is the wiring the gate could
+not test — card emission, dedupe, the staleness SLA, at-signal
+resolution, and the scope guard that keeps the scan away from other
+rulesets' cards.
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+from pathlib import Path
+
+from openinterests.cards import journal as journal_mod
+from openinterests.intraday import session as S
+
+D = 1786406400  # 2026-08-11T00:00Z, Tuesday
+REPO = Path(__file__).resolve().parent.parent
+
+
+def _scan(tmp_path, monkeypatch):
+    spec = importlib.util.spec_from_file_location(
+        "intraday_scan", REPO / "scripts" / "intraday_scan.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    monkeypatch.setattr(mod, "CACHE_DIR", tmp_path)
+    monkeypatch.setattr(mod, "ASSETS", ("BTC",))
+    return mod
+
+
+def _seed_cache(tmp_path, days=20, red_at=None):
+    """A flat 5m history ending 'today' (day D); optionally one red
+    candle near the 08:00 funding event."""
+    rows = []
+    for d in range(days, -1, -1):
+        day = D - d * S.DAY_S
+        for m in range(0, 1260, 5):
+            t = day + m * 60
+            px = 70000.0
+            row = {"t": t, "o": px, "h": px + 20, "l": px - 20, "c": px,
+                   "v": 10.0, "tb": 5.0}
+            if red_at is not None and t == red_at:
+                row = {"t": t, "o": px, "h": px + 20, "l": px - 60,
+                       "c": px - 50, "v": 12.0, "tb": 3.0}
+            rows.append(row)
+    (tmp_path / "scan_5m_BTC.jsonl").write_text(
+        "\n".join(json.dumps(r, sort_keys=True) for r in rows) + "\n",
+        encoding="utf-8")
+
+
+def _seed_funding(tmp_path, rate=0.0009):
+    """95 days of tiny rates, then today's 08:00 event at an extreme."""
+    rows = []
+    for d in range(95, 0, -1):
+        for ev in (0, 8 * 3600, 16 * 3600):
+            rows.append({"t": D - d * S.DAY_S + ev, "fr": 0.0001})
+    rows.append({"t": D + 8 * 3600, "fr": rate})
+    (tmp_path / "binance_funding.jsonl").write_text(
+        "\n".join(json.dumps(r, sort_keys=True) for r in rows) + "\n",
+        encoding="utf-8")
+
+
+def test_the_window_guard_is_the_registered_clock(tmp_path, monkeypatch):
+    scan = _scan(tmp_path, monkeypatch)
+    assert scan.in_window(D + 8 * 3600)            # Tuesday 08:00
+    assert scan.in_window(D + 20 * 3600 + 3300)    # 20:55
+    assert not scan.in_window(D + 22 * 3600)       # 22:00: closed
+    assert scan.in_window(D + S.DAY_S - 600)       # 23:50 pre-funding
+    assert not scan.in_window(D + 5 * S.DAY_S)     # Sunday
+    assert scan.in_window(D + 6 * S.DAY_S - 600)   # Sun 23:50 -> Monday 00:00
+
+
+def test_a_funding_extreme_emits_one_exploratory_card(tmp_path, monkeypatch):
+    scan = _scan(tmp_path, monkeypatch)
+    ev = D + 8 * 3600
+    _seed_cache(tmp_path, red_at=ev + 300)
+    _seed_funding(tmp_path)
+    sent = []
+    now = ev + 300 + 300 + 30   # 30s after the signal close: inside SLA
+    summary = scan.scan_once(
+        now, cards_path=tmp_path / "cards.jsonl",
+        filtered_path=tmp_path / "filtered.jsonl",
+        send=sent.append, candle_fetcher=lambda *a, **k: [],
+        funding_fetcher=lambda *a, **k: [], out=lambda *_: None)
+    assert summary["cards"] == 1
+    events = journal_mod.load_events(tmp_path / "cards.jsonl")
+    card = events[0]["card"]
+    assert card["ruleset"] == "intraday-2.1"
+    assert card["management"] == {"entry": "at_signal", "interval": "5m"}
+    assert card["direction"] == "short"        # positive funding = fade short
+    assert card["context"]["family"] == "funding_fade"
+    assert card["source"]["model_id"] == "detector-2.1"  # no LLM anywhere
+    assert sent and "EXPLORATORY" in sent[0]
+    # Second pass, same day: the one-per-family-per-direction cap holds.
+    again = scan.scan_once(
+        now + 300, cards_path=tmp_path / "cards.jsonl",
+        filtered_path=tmp_path / "filtered.jsonl",
+        send=sent.append, candle_fetcher=lambda *a, **k: [],
+        funding_fetcher=lambda *a, **k: [], out=lambda *_: None)
+    assert again["cards"] == 0
+
+
+def test_a_stale_signal_is_measured_in_the_witness_arm(tmp_path, monkeypatch):
+    scan = _scan(tmp_path, monkeypatch)
+    ev = D + 8 * 3600
+    _seed_cache(tmp_path, red_at=ev + 300)
+    _seed_funding(tmp_path)
+    late = ev + 300 + 300 + 300   # 5 minutes after the close: SLA blown
+    summary = scan.scan_once(
+        late, cards_path=tmp_path / "cards.jsonl",
+        filtered_path=tmp_path / "filtered.jsonl",
+        send=None, candle_fetcher=lambda *a, **k: [],
+        funding_fetcher=lambda *a, **k: [], out=lambda *_: None)
+    assert summary["cards"] == 0 and summary["skipped_stale"] == 1
+    filtered = journal_mod.load_events(tmp_path / "filtered.jsonl")
+    stale = [e for e in filtered
+             if (e.get("arm_reason") or "").endswith("stale (SLA)")]
+    assert len(stale) == 1
+
+
+def test_at_signal_cards_resolve_on_the_local_binance_cache(tmp_path,
+                                                            monkeypatch):
+    scan = _scan(tmp_path, monkeypatch)
+    ev = D + 8 * 3600
+    _seed_cache(tmp_path, red_at=ev + 300)
+    _seed_funding(tmp_path)
+    now = ev + 300 + 300 + 30
+    scan.scan_once(now, cards_path=tmp_path / "cards.jsonl",
+                   filtered_path=tmp_path / "filtered.jsonl", send=None,
+                   candle_fetcher=lambda *a, **k: [],
+                   funding_fetcher=lambda *a, **k: [], out=lambda *_: None)
+    # Overwrite the cache tail: price runs to the target after the signal.
+    card = journal_mod.load_events(tmp_path / "cards.jsonl")[0]["card"]
+    target = card["targets"][0]
+    rows = [json.loads(ln) for ln in
+            (tmp_path / "scan_5m_BTC.jsonl").read_text().splitlines()]
+    for r in rows:
+        if r["t"] > ev - 300:
+            r.update(o=target + 30, h=target + 40, l=target - 10,
+                     c=target + 20)
+    (tmp_path / "scan_5m_BTC.jsonl").write_text(
+        "\n".join(json.dumps(r, sort_keys=True) for r in rows) + "\n",
+        encoding="utf-8")
+    sent = []
+    summary = scan.scan_once(
+        ev + 3600, cards_path=tmp_path / "cards.jsonl",
+        filtered_path=tmp_path / "filtered.jsonl", send=sent.append,
+        candle_fetcher=lambda *a, **k: [],
+        funding_fetcher=lambda *a, **k: [], out=lambda *_: None)
+    assert summary["resolved"] >= 1
+    states = journal_mod.cards_state(
+        journal_mod.load_events(tmp_path / "cards.jsonl"))
+    st = list(states.values())[0]
+    assert st["status"] == "target_hit" and st["r"] > 0
+    assert any("resolved" in m for m in sent)
+
+
+def test_the_scan_never_touches_other_rulesets_cards(tmp_path, monkeypatch):
+    scan = _scan(tmp_path, monkeypatch)
+    _seed_cache(tmp_path)
+    _seed_funding(tmp_path, rate=0.0001)      # quiet: no new cards
+    # A swing-2.2 card sits open in the journal; the scan's 5m cache
+    # must not resolve it (its walk is 15m, its venue HL).
+    swing = {"card_id": "sw1", "created_at": "2026-08-11T00:00:00Z",
+             "horizon_expiry": "2026-08-16T00:00:00Z", "asset": "BTC",
+             "timeframe": "swing", "direction": "long",
+             "entry_zone": {"min": 69000.0, "max": 69000.0},
+             "invalidation": 68000.0, "targets": [71000.0],
+             "ruleset": "swing-2.2",
+             "management": {"entry": "close_beyond", "interval": "15m"}}
+    journal_mod.append_event({"event": "emitted", "ts": "2026-08-11T00:00:00Z",
+                              "card_id": "sw1", "card": swing, "hash": "x"},
+                             tmp_path / "cards.jsonl")
+    scan.scan_once(D + 8 * 3600, cards_path=tmp_path / "cards.jsonl",
+                   filtered_path=tmp_path / "filtered.jsonl", send=None,
+                   candle_fetcher=lambda *a, **k: [],
+                   funding_fetcher=lambda *a, **k: [], out=lambda *_: None)
+    states = journal_mod.cards_state(
+        journal_mod.load_events(tmp_path / "cards.jsonl"))
+    assert states["sw1"]["status"] == "open"   # untouched
+
+
+def test_an_open_card_at_the_data_edge_stays_open(tmp_path, monkeypatch):
+    """Review 2026-08-09 finding 1: clamping the walk's expiry to `now`
+    falsely expired every still-open card at the mark ten minutes after
+    its fill. With the real expiry passed through, the card stays open
+    until stop/target/true expiry."""
+    scan = _scan(tmp_path, monkeypatch)
+    ev = D + 8 * 3600
+    _seed_cache(tmp_path, red_at=ev + 300)
+    _seed_funding(tmp_path)
+    now = ev + 300 + 300 + 30
+    scan.scan_once(now, cards_path=tmp_path / "cards.jsonl",
+                   filtered_path=tmp_path / "filtered.jsonl", send=None,
+                   candle_fetcher=lambda *a, **k: [],
+                   funding_fetcher=lambda *a, **k: [], out=lambda *_: None)
+    # Twenty minutes later, price flat between stop and target: OPEN.
+    scan.scan_once(now + 1200, cards_path=tmp_path / "cards.jsonl",
+                   filtered_path=tmp_path / "filtered.jsonl", send=None,
+                   candle_fetcher=lambda *a, **k: [],
+                   funding_fetcher=lambda *a, **k: [], out=lambda *_: None)
+    states = journal_mod.cards_state(
+        journal_mod.load_events(tmp_path / "cards.jsonl"))
+    st = list(states.values())[0]
+    assert st["status"] == "filled"      # not falsely 'expired' at the mark
+
+
+def test_the_in_progress_kline_is_never_cached(tmp_path, monkeypatch):
+    """Review 2026-08-09 finding 2: Binance serves the open candle when
+    endTime is now; caching it froze a ~30s stub forever."""
+    scan = _scan(tmp_path, monkeypatch)
+    now = D + 8 * 3600 + 90   # mid-candle: Binance would serve a stub
+    calls = []
+
+    def fetcher(interval, frm, to, symbol=None, market=None):
+        if calls:
+            return []
+        calls.append(1)
+        mk = {"o": 70000.0, "h": 70010.0, "l": 69990.0, "c": 70000.0,
+              "vb": 5.0, "vs": 5.0}
+        return [{"t": now - 690, **mk}, {"t": now - 390, **mk},
+                {"t": now - 90, **mk}]   # the last one is IN PROGRESS
+
+    rows = scan.refresh_candles("BTC", now, fetcher=fetcher)
+    assert rows and all(r["t"] + 300 <= now for r in rows)
+    cached = [json.loads(ln) for ln in
+              (tmp_path / "scan_5m_BTC.jsonl").read_text().splitlines()]
+    assert len(cached) == 2
+    assert all(r["t"] + 300 <= now for r in cached)   # no frozen stub, ever

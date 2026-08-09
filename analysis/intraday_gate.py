@@ -76,6 +76,9 @@ def fetch_binance_5m(days: int, cache_path: Path, symbol="BTCUSDT") -> int:
         while frm < now - S.SPAN_5M:
             chunk = fetch_candles("5m", frm, min(frm + 1500 * S.SPAN_5M, now),
                                   symbol=symbol, market="spot")
+            # Never cache the in-progress kline: its stub h/l/c would be
+            # frozen forever by the resume logic (review 2026-08-09).
+            chunk = [c for c in chunk if c["t"] + S.SPAN_5M <= now]
             if not chunk:
                 break
             for c in chunk:

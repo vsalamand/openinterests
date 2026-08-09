@@ -1915,10 +1915,16 @@ def run(*, getter, poster, client, telegram_send, now_ts, env,
 
     # Setup-card resolver (SPEC §5): once per run — the journal spans all
     # assets and resolution is deterministic over candle history.
+    # intraday-2.1 cards are the SCAN's to resolve (Binance 5m, the venue
+    # their gate replayed) — the pipeline's HL fetcher must never touch
+    # them (RULESET.md venue clause; review 2026-08-09).
+    def not_scan(c):
+        return c.get("ruleset") != "intraday-2.1"
     try:
         new_events: list = []
         n_ev = cards_resolver.run_resolver(cards_path, poster=poster,
-                                           now_ts=now_ts, events_out=new_events)
+                                           now_ts=now_ts, events_out=new_events,
+                                           card_filter=not_scan)
         if n_ev:
             print(f"cards: {n_ev} resolution event(s)")
             _notify_card_events(new_events, cards_path, env, telegram_send,
@@ -1950,7 +1956,9 @@ def run(*, getter, poster, client, telegram_send, now_ts, env,
     try:
         fpath = _filtered_path(cards_path)
         if fpath.exists():
-            n_f = cards_resolver.run_resolver(fpath, poster=poster, now_ts=now_ts)
+            n_f = cards_resolver.run_resolver(fpath, poster=poster,
+                                              now_ts=now_ts,
+                                              card_filter=not_scan)
             if n_f:
                 print(f"filtered cards: {n_f} resolution event(s)")
     except Exception as e:  # noqa: BLE001

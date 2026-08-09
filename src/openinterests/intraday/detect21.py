@@ -287,7 +287,10 @@ def detect_funding_fade(candles: list, state: dict,
             continue
         side = "short" if rate > 0 else "long"   # fade the crowded side
         sign = 1.0 if side == "long" else -1.0
-        lo, hi = ev_ts - p["entry_min"] * 60, ev_ts + p["entry_min"] * 60
+        # POST-settlement only (code-review 2026-08-09): the settled rate
+        # exists at ev_ts, not before — a pre-settlement entry replayed
+        # with it is lookahead the live runner can never reproduce.
+        lo, hi = ev_ts, ev_ts + p["entry_min"] * 60
         for c in candles:
             if not (lo <= c["t"] and c["t"] + SPAN_5M <= hi):
                 continue

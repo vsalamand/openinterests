@@ -115,10 +115,20 @@ promote family by family.
 
 ## The amended experiment (v2 of the plan above)
 
-- **Candidate arm**: funding_fade@95, UNMANAGED, maker-entry
-  execution model where the fill allows, **BTC + ETH** (~4/wk
-  combined; ETH results non-decisional until BTC has 20 fills, same
-  clause as swing) — expected ≈ +0.25-0.30R/fill if OOS holds.
+- **Candidate arm**: funding_fade@95, UNMANAGED, POST-settlement
+  entries only, maker-entry execution model where the fill allows,
+  **BTC + ETH** (~4/wk combined; ETH results non-decisional until BTC
+  has 20 fills, same clause as swing).
+  **Final launch numbers (iteration 5, causally clean)**: the runner
+  code review caught a SECOND lookahead — the gate had replayed
+  pre-settlement entries with a funding rate that only exists AT the
+  settlement. Post-settlement only: **+0.073R/fill OOS (n=20, 8/9
+  grid positive, IS −0.13)**; the unmanaged+maker adjustments from the
+  audit put the honest expectation around +0.09-0.14R/fill. Two thirds
+  of the previously quoted +0.23 was the leak. The experiment launches
+  anyway — it costs nothing, the measurement is clean, and the freeze
+  clause (+0.10R@N=40) now sits deliberately ABOVE the replayed
+  expectation: live must beat its own replay to survive.
 - **Witness arms (the per-regime portfolio, journaled from birth)**:
   absorption-unmanaged (range), vwap-causal (trend), funding@92
   (time). Cascade still parked pending the HL-archive redesign

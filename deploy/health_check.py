@@ -246,6 +246,11 @@ def vps_checks(today: str) -> None:
           "crontab: daily entry fires 7/7 (weekend archives)")
     check("run-intraday.sh" in cron, "crontab: intraday weekday entry installed")
     check("deploy/smoke.py" in cron, "crontab: real-data smoke installed")
+    # Intraday-2.1 forward experiment (2026-08-09): the $0 scan runner —
+    # every 5 minutes, window-guarded in the script itself.
+    check(bool(re.search(r"^\*/5 \* \* \* \* .*run-scan\.sh", cron,
+                         re.MULTILINE)),
+          "crontab: intraday-2.1 scan (*/5) installed")
 
     ran_today = f"=== {today}" in (REPO / "data" / "cron.log").read_text(
         encoding="utf-8", errors="ignore")[-20000:]
