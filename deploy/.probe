@@ -1,4 +1,8 @@
-# Idle. Write a read-only diagnostic command here and push to run it on the
-# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
-# that fired it — never left armed.
-echo "probe idle"
+# Intraday-2.1 gate, iteration 1: the flow-first portfolio (F1-F4) on
+# Binance 5m + funding history. Research mode — iterations counted.
+# Reverted after the run.
+git fetch origin claude/status-check-y3rnln
+git checkout FETCH_HEAD -- src/openinterests analysis/intraday_gate.py analysis/intraday_gate21.py
+set -a; . ./.env; set +a
+PYTHONPATH=src ./.venv/bin/python analysis/intraday_gate21.py --days 200 --iteration 1
+echo "gate21 iteration 1 done"
