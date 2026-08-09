@@ -22,7 +22,12 @@ def _walls_for_side(acc_side: dict, samples: int) -> list:
         seen = len(qs)
         rows.append({"price": p, "btc": avg, "seen": seen, "stable": seen == samples})
     rows.sort(key=lambda w: -w["btc"])
-    return rows[:4]
+    # Exactly the count the appendix renders (3, `renderers/audit.py`) — a
+    # 4th wall living in state but never rendered is a real number the
+    # prose could still cite with nothing to verify it against (B-15,
+    # weekly review 2026-08-09: confirmed live-exploitable via
+    # copywriter_view/pointer_index, which don't truncate either).
+    return rows[:3]
 
 
 def _purge_crossed(bid_walls: list, ask_walls: list, mid: float) -> tuple:

@@ -41,7 +41,10 @@ def test_levels_outside_range_are_excluded():
     assert 90000 not in prices
 
 
-def test_top_four_ordering_by_btc_descending():
+def test_top_three_ordering_by_btc_descending():
+    # Only 3 walls per side ever leave build_orderbook_walls — the same
+    # count the appendix renders (audit.py). A 4th would be a real wall
+    # with nowhere in the rendered table to verify it against (B-15).
     bids = [
         ["100000", "5"],
         ["99900", "20"],
@@ -51,7 +54,7 @@ def test_top_four_ordering_by_btc_descending():
     ]
     snap = _snap(bids, [["100010", "1"]])
     out = build_orderbook_walls([snap])
-    assert len(out["bid_walls"]) == 4
+    assert len(out["bid_walls"]) == 3
     btcs = [w["btc"] for w in out["bid_walls"]]
     assert btcs == sorted(btcs, reverse=True)
     assert btcs[0] == 20.0
