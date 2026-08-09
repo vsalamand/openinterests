@@ -39,6 +39,11 @@ def day_of(ts: int) -> int:
     return ts - (ts % DAY_S)
 
 
+def is_weekday(day: int) -> bool:
+    """Mon-Fri for a UTC day epoch (epoch day 0 = Thursday)."""
+    return (day // DAY_S + 3) % 7 < 5
+
+
 def window(candles: list, day: int, lo_s: int, hi_s: int) -> list:
     """Candles whose OPEN sits in [day+lo_s, day+hi_s)."""
     return [c for c in candles if day + lo_s <= c["t"] < day + hi_s]
@@ -164,7 +169,10 @@ def day_state(candles: list, day: int, prior_days: "list | None" = None) -> dict
     """Everything the detectors read for one session day, computed once:
     prior-day levels, Asia/London extremes, IB, the two VWAP anchors, the
     router inputs. `prior_days` = list of 5m candle lists, oldest first,
-    ending with day-1 (serves the profile, daily ATR and the IB median)."""
+    ending with day-1, CALENDAR days (a Monday's prior day is Sunday —
+    BTC trades it; code-review 2026-08-09). The IB median alone filters
+    to weekday priors: a weekend 13:30-14:30 is not an NYSE first hour
+    and would deflate the reference."""
     prior_days = prior_days or []
     prior = prior_days[-1] if prior_days else []
     out: dict = {"day": day}
@@ -179,7 +187,9 @@ def day_state(candles: list, day: int, prior_days: "list | None" = None) -> dict
     out["ib"] = hi_lo(ib_candles)
     out["daily_atr"] = daily_atr(prior_days)
     ib_widths = []
-    for d in prior_days[-20:]:
+    weekday_priors = [d for d in prior_days
+                      if d and is_weekday(day_of(d[0]["t"]))]
+    for d in weekday_priors[-20:]:
         w = hi_lo([c for c in d if IB[0] <= c["t"] % DAY_S < IB[1]])
         if w:
             ib_widths.append(w[0] - w[1])
