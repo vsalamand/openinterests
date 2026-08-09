@@ -62,6 +62,38 @@ runs unattended on an EU VPS; this repo is the whole system.
   parallel; the label only controls what may COUNT as evidence
   (anti-survivorship). docs/INTRADAY-2.1-LAUNCH.md is the plan of
   record; the search ledger is the denominator of every claim.
+- **INTRADAY-2.2 FORWARD LAB SHIPPED — "GO SUR LES 3"** (2026-08-09,
+  Vincent, arbitrating the three docs/INTRADAY-2.2-SELECTION.md
+  decisions after its comex round scored 4/4/3): all three GO — the
+  selection-first forward lab, the smart-money archiver (top-ROI HL
+  cohort, ~15min poll, archive-only until its own ablation), and the
+  2-8h hold-hours reframe as the intraday identity. Two independent
+  Claude sessions built this the same day (both reacting to the same
+  "Go sur les 3"); the one in `src/openinterests/intraday/detect22.py`
+  + `scripts/intraday_scan.py` (PR #212) shipped first and is the one
+  in production — it ran the doctrine-required backtest-veto pass
+  (`analysis/veto22.py`) BEFORE wiring anything live, which found T1
+  sweep-reclaim fails (−0.166R net, n=85, below the pre-registered
+  −0.15R line) and correctly froze it out; only T3 capitulation fade
+  is wired. The parallel session's version (PR #213) skipped that veto
+  step and was closed unmerged once the collision surfaced. All 2.2
+  setups journal RAW+SELECTED pairs plus a null arm to
+  `data/filtered_cards.jsonl` (ruleset `intraday-2.2`, unmanaged) —
+  ALL WITNESS, no candidate slot until a pre-registered promotion read
+  at pooled N≥40 (`analysis.intraday22_read`, not yet built). A
+  follow-up code-review pass on the merged PR (2026-08-09) found and
+  fixed: `MODEL_ID` still read `"detector-2.1"` for 2.2 cards
+  (provenance mislabel, corrupts the `(lexicon_version, model_id,
+  timeframe, asset)` cohort key); `refresh_oi` made one unpaginated
+  fetch against an endpoint that hard-caps at 500 rows/call, silently
+  dropping the older two-thirds of the 3-day cold-start lookback (same
+  pagination-hole class `refresh_candles`/`refresh_perp` already
+  guard against); `oi_fetcher` had no test-injectable seam, so every
+  scan_once test call was silently hitting the real network; a dead
+  `_card_from_setup`/`SLA_S` (leftover from the removed 2.1 candidate
+  path) risked being reused to accidentally wire a future candidate
+  straight to `cards_path`, breaking the witness-only doctrine.
+  docs/INTRADAY-2.2-SELECTION.md is the plan of record.
 
 - **TWO LAYERS, THREE ROLES — the reading grid for every feature**
   (2026-08-02, Vincent, confirmed twice): the BRIEF layer has two users —

@@ -1,10 +1,10 @@
-"""Intraday-2.1 detection runner (docs/INTRADAY-2.1-LAUNCH.md guards).
+"""Intraday-2.2 detection runner (docs/INTRADAY-2.2-SELECTION.md guards).
 
 The scan is the LIVE half of the gate: same detectors, same context
 builders, same walk. What is asserted here is the wiring the gate could
-not test — card emission, dedupe, the staleness SLA, at-signal
-resolution, and the scope guard that keeps the scan away from other
-rulesets' cards.
+not test — card emission, dedupe, the all-witness journal shape,
+at-signal resolution, and the scope guard that keeps the scan away from
+other rulesets' cards.
 """
 from __future__ import annotations
 
@@ -121,7 +121,8 @@ def test_the_lab_journals_raw_and_null_never_a_card(tmp_path, monkeypatch):
         now, cards_path=tmp_path / "cards.jsonl",
         filtered_path=tmp_path / "filtered.jsonl",
         send=sent.append, candle_fetcher=lambda *a, **k: [],
-        funding_fetcher=lambda *a, **k: [], out=lambda *_: None)
+        funding_fetcher=lambda *a, **k: [],
+        oi_fetcher=lambda *a, **k: [], out=lambda *_: None)
     assert summary["cards"] == 0 and sent == []
     assert not (tmp_path / "cards.jsonl").exists()
     events = journal_mod.load_events(tmp_path / "filtered.jsonl")
@@ -139,7 +140,8 @@ def test_the_lab_journals_raw_and_null_never_a_card(tmp_path, monkeypatch):
     scan.scan_once(now + 300, cards_path=tmp_path / "cards.jsonl",
                    filtered_path=tmp_path / "filtered.jsonl", send=None,
                    candle_fetcher=lambda *a, **k: [],
-                   funding_fetcher=lambda *a, **k: [], out=lambda *_: None)
+                   funding_fetcher=lambda *a, **k: [],
+                   oi_fetcher=lambda *a, **k: [], out=lambda *_: None)
     assert len(journal_mod.load_events(tmp_path / "filtered.jsonl")) == n1
 
 
@@ -177,7 +179,8 @@ def test_at_signal_cards_resolve_on_the_local_binance_cache(tmp_path,
     scan.scan_once(now, cards_path=tmp_path / "cards.jsonl",
                    filtered_path=tmp_path / "filtered.jsonl", send=None,
                    candle_fetcher=lambda *a, **k: [],
-                   funding_fetcher=lambda *a, **k: [], out=lambda *_: None)
+                   funding_fetcher=lambda *a, **k: [],
+                   oi_fetcher=lambda *a, **k: [], out=lambda *_: None)
     # Overwrite the cache tail: price runs to the target after the signal.
     events = journal_mod.load_events(tmp_path / "filtered.jsonl")
     card = next(e for e in events
@@ -198,7 +201,8 @@ def test_at_signal_cards_resolve_on_the_local_binance_cache(tmp_path,
         D + 11 * 3600, cards_path=tmp_path / "cards.jsonl",
         filtered_path=tmp_path / "filtered.jsonl", send=sent.append,
         candle_fetcher=lambda *a, **k: [],
-        funding_fetcher=lambda *a, **k: [], out=lambda *_: None)
+        funding_fetcher=lambda *a, **k: [],
+        oi_fetcher=lambda *a, **k: [], out=lambda *_: None)
     assert summary["resolved"] >= 1
     states = journal_mod.cards_state(
         journal_mod.load_events(tmp_path / "filtered.jsonl"))
@@ -228,7 +232,8 @@ def test_the_scan_never_touches_other_rulesets_cards(tmp_path, monkeypatch):
     scan.scan_once(D + 8 * 3600, cards_path=tmp_path / "cards.jsonl",
                    filtered_path=tmp_path / "filtered.jsonl", send=None,
                    candle_fetcher=lambda *a, **k: [],
-                   funding_fetcher=lambda *a, **k: [], out=lambda *_: None)
+                   funding_fetcher=lambda *a, **k: [],
+                   oi_fetcher=lambda *a, **k: [], out=lambda *_: None)
     states = journal_mod.cards_state(
         journal_mod.load_events(tmp_path / "cards.jsonl"))
     assert states["sw1"]["status"] == "open"   # untouched
@@ -246,12 +251,14 @@ def test_an_open_card_at_the_data_edge_stays_open(tmp_path, monkeypatch):
     scan.scan_once(now, cards_path=tmp_path / "cards.jsonl",
                    filtered_path=tmp_path / "filtered.jsonl", send=None,
                    candle_fetcher=lambda *a, **k: [],
-                   funding_fetcher=lambda *a, **k: [], out=lambda *_: None)
+                   funding_fetcher=lambda *a, **k: [],
+                   oi_fetcher=lambda *a, **k: [], out=lambda *_: None)
     # Twenty minutes later, price flat between stop and target: OPEN.
     scan.scan_once(now + 1200, cards_path=tmp_path / "cards.jsonl",
                    filtered_path=tmp_path / "filtered.jsonl", send=None,
                    candle_fetcher=lambda *a, **k: [],
-                   funding_fetcher=lambda *a, **k: [], out=lambda *_: None)
+                   funding_fetcher=lambda *a, **k: [],
+                   oi_fetcher=lambda *a, **k: [], out=lambda *_: None)
     states = journal_mod.cards_state(
         journal_mod.load_events(tmp_path / "filtered.jsonl"))
     st = next(s for s in states.values()
@@ -296,3 +303,32 @@ def test_the_in_progress_kline_is_never_cached(tmp_path, monkeypatch):
               (tmp_path / "scan_5m_BTC.jsonl").read_text().splitlines()]
     assert len(cached) == 2
     assert all(r["t"] + 300 <= now for r in cached)   # no frozen stub, ever
+
+
+def test_refresh_oi_paginates_a_multi_day_gap(tmp_path, monkeypatch):
+    """Regression guard (code-review 2026-08-09): the OI endpoint
+    hard-caps at 500 rows/call (~41.6h of 5m data). An unpaginated fetch
+    over the 3-day cold-start lookback would silently return only its
+    most recent slice and never backfill the rest of the gap — the same
+    pagination loop refresh_candles/refresh_perp already use."""
+    scan = _scan(tmp_path, monkeypatch)
+    now = D + 8 * 3600
+    calls = []
+
+    def fetcher(interval, frm, to, symbol=None):
+        calls.append((frm, to))
+        ts, out = frm, []
+        while ts <= to and len(out) < 5:   # simulate a small per-call cap
+            out.append({"t": ts, "oi_btc": 100.0 + ts})
+            ts += S.SPAN_5M
+        return out
+
+    rows = scan.refresh_oi("BTC", now, fetcher=fetcher)
+    assert len(calls) > 1                       # it actually paginated
+    assert rows[0]["t"] <= now - 3 * S.DAY_S + S.SPAN_5M
+    assert rows[-1]["t"] <= now
+    ts_sorted = [r["t"] for r in rows]
+    assert all(b - a == S.SPAN_5M for a, b in zip(ts_sorted, ts_sorted[1:]))
+    cached = [json.loads(ln) for ln in
+              (tmp_path / "scan_oi_BTC.jsonl").read_text().splitlines()]
+    assert len(cached) == len(rows)             # every fetched row persisted

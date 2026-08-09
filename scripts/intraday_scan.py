@@ -1,27 +1,28 @@
 #!/usr/bin/env python3
-"""Intraday-2.1 detection runner — $0 cron, no LLM anywhere.
+"""Intraday-2.2 detection runner — $0 cron, no LLM anywhere.
 
-docs/INTRADAY-2.1-LAUNCH.md is the pre-registration. Every 5 minutes on
-the VPS (window-guarded, exits in milliseconds outside it) this script:
+docs/INTRADAY-2.2-SELECTION.md is the pre-registration. Every 5 minutes
+on the VPS (window-guarded, exits in milliseconds outside it) this
+script:
 
-  1. tops up the per-symbol Binance 5m + funding caches (incremental);
+  1. tops up the per-symbol Binance 5m spot/perp/OI + funding caches
+     (incremental);
   2. rebuilds today's session context with the SAME builders the gate
      replayed (openinterests.intraday.context — one implementation);
-  3. runs the CANDIDATE detector (funding_fade@95, BTC+ETH, unmanaged)
-     and the witness detectors (absorption / vwap-causal / funding@92);
-  4. emits cards: candidate → the product journal (ruleset
-     intraday-2.1, management {"entry": "at_signal"} so the resolver
-     fills at the signal close and walks the shared replay), witnesses →
-     the filtered journal with their arm_reason;
-  5. enforces the 90s staleness SLA (a late signal is no signal), one
-     card per family/direction/day, and posts the candidate on the
-     agent bot with the unmissable EXPLORATORY flag;
-  6. resolves open 2.1 cards from the local Binance cache (the venue
-     the gate replayed — never a second venue's prices) and posts
-     3-line post-mortems.
+  3. runs T3 capitulation fade (T1 sweep-reclaim is VETOED — see the
+     comment in scan_once), scores it against the six-axis confluence
+     and journals a raw + selected pair, plus a deterministic null arm;
+  4. ALL WITNESS: every 2.2 setup journals to the filtered journal only
+     — nothing reaches the product journal or the agent bot until a
+     pre-registered promotion read (pooled N>=40) and Vincent's go;
+  5. resolves open at_signal cards from the local Binance cache (the
+     venue every replay used) and posts 3-line post-mortems;
+  6. archives the smart-money watchlist's HL positions every 15
+     minutes, on every cron fire (window or not — capture-or-lose).
 
 Windows (UTC): 07:00-21:00 weekdays for the session families, plus
-23:40-00:40 for the 00:00 funding event. Everything else: instant exit.
+23:40-00:40 for the 00:00 funding event. Everything else: instant exit
+(except the smart-money archive, which runs 24/7).
 """
 from __future__ import annotations
 
@@ -35,9 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from openinterests.cards import journal as journal_mod
 from openinterests.cards import resolver as cards_resolver
-from openinterests.cards.schema import (
-    CardSource, EntryZone, SetupCard, iso, new_card_id,
-)
+from openinterests.cards.schema import iso, new_card_id
 from openinterests.intraday import session as S
 from openinterests.intraday.context import build_states21
 from openinterests.intraday.detect22 import (
@@ -51,9 +50,8 @@ RULESET_ID = "intraday-2.2"
 #: BE, no scratch (the assumption audit removed the overlay; BE/scratch
 #: are virtual arms computed at readout from the raw excursions).
 MGMT21 = {"entry": "at_signal", "interval": "5m"}
-SLA_S = 90          # a signal older than this at emission time is stale
 LEXICON = "0.6"
-MODEL_ID = "detector-2.1"   # no LLM: the model field names the machine
+MODEL_ID = "detector-2.2"   # no LLM: the model field names the machine
 ASSETS = ("BTC", "ETH")
 CACHE_DIR = Path("data")
 DAYS_KEPT = 45      # enough for the 28-day state warmup + margin
@@ -158,7 +156,12 @@ def refresh_perp(asset: str, now_ts: int, fetcher=None) -> list:
 
 
 def refresh_oi(asset: str, now_ts: int, fetcher=None) -> list:
-    """5m open-interest history (fapi, ~30d served) — axis 4."""
+    """5m open-interest history (fapi, ~30d served) — axis 4. The
+    endpoint hard-caps at 500 rows/call (~41.6h of 5m data): a single
+    unpaginated call over a multi-day gap (cold start, or the scan down
+    for a while) would silently return only its most recent slice and
+    leave the rest of the gap unfilled forever — the same pagination
+    loop refresh_candles/refresh_perp already use for this reason."""
     from openinterests.data.adapters.binance import fetch_oi_hist
     fetcher = fetcher or fetch_oi_hist
     path = CACHE_DIR / f"scan_oi_{asset}.jsonl"
@@ -169,17 +172,25 @@ def refresh_oi(asset: str, now_ts: int, fetcher=None) -> list:
             if ln.strip():
                 rows.append(json.loads(ln))
                 last = max(last, rows[-1]["t"])
-    frm = max(last + 1, now_ts - 3 * S.DAY_S)
+    frm = max(last + S.SPAN_5M, now_ts - 3 * S.DAY_S)
+    fresh = []
     try:
-        fresh = [r for r in fetcher("5m", frm, now_ts, symbol=_sym(asset))
-                 if r["t"] > last]
-    except Exception:  # noqa: BLE001 — a missing axis is unfavorable, not fatal
-        fresh = []
-    if fresh:
         with path.open("a", encoding="utf-8") as f:
-            for r in fresh:
-                f.write(json.dumps(r, sort_keys=True) + "\n")
-        rows += fresh
+            while frm < now_ts:
+                chunk = [r for r in fetcher("5m", frm,
+                                            min(frm + 499 * S.SPAN_5M, now_ts),
+                                            symbol=_sym(asset))
+                         if r["t"] > last]
+                if not chunk:
+                    break
+                for r in chunk:
+                    f.write(json.dumps(r, sort_keys=True) + "\n")
+                fresh += chunk
+                last = chunk[-1]["t"]
+                frm = last + S.SPAN_5M
+    except Exception:  # noqa: BLE001 — a missing axis is unfavorable, not fatal
+        pass
+    rows += fresh
     return sorted((r for r in rows if r["t"] >= now_ts - 7 * S.DAY_S),
                   key=lambda r: r["t"])
 
@@ -314,28 +325,6 @@ def _existing_keys(paths: list) -> set:
     return out
 
 
-def _card_from_setup(setup: dict, asset: str, arm: str) -> SetupCard:
-    """Candidate cards go through the validated schema (funding_fade's 4h
-    horizon sits exactly on the intraday floor)."""
-    expiry_ts = setup.get("expiry_ts") or (setup["ts"] + 4 * 3600)
-    return SetupCard(
-        card_id=new_card_id(),
-        created_at=iso(datetime.fromtimestamp(setup["ts"], timezone.utc)),
-        source=CardSource(brief_id=f"scan-{RULESET_ID}",
-                         brief_hash="0" * 64, lexicon_version=LEXICON,
-                         model_id=MODEL_ID),
-        asset=asset, timeframe="intraday", direction=setup["direction"],
-        entry_zone=EntryZone(min=setup["entry"], max=setup["entry"]),
-        invalidation=round(setup["stop"], 2),
-        targets=[round(setup["target"], 2)],
-        horizon_expiry=iso(datetime.fromtimestamp(expiry_ts, timezone.utc)),
-        confidence="low",   # exploratory by construction
-        context={"family": setup["family"], "arm": arm,
-                 "rr_gross": setup.get("rr_gross"),
-                 "grade": setup.get("grade")},
-        ruleset=RULESET_ID, management=dict(MGMT21))
-
-
 def _witness_dict(setup: dict, asset: str, arm: str = "witness") -> dict:
     """Witness cards keep the TRUE session expiry the gate replayed
     (21:00 for the session families) even when that sits under the
@@ -365,7 +354,7 @@ def _witness_dict(setup: dict, asset: str, arm: str = "witness") -> dict:
 
 def scan_once(now_ts: int, *, cards_path, filtered_path,
               send=None, candle_fetcher=None, funding_fetcher=None,
-              smart_poster=None, out=print) -> dict:
+              oi_fetcher=None, smart_poster=None, out=print) -> dict:
     """One pass. Returns a summary dict (tests read it; cron logs it)."""
     summary = {"cards": 0, "witness": 0, "resolved": 0, "smart": 0}
     seen = _existing_keys([cards_path, filtered_path])
@@ -377,7 +366,7 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
             candles = refresh_candles(asset, now_ts, fetcher=candle_fetcher)
             funding = refresh_funding(asset, now_ts, fetcher=funding_fetcher)
             perp = refresh_perp(asset, now_ts, fetcher=candle_fetcher)
-            oi_rows = refresh_oi(asset, now_ts)
+            oi_rows = refresh_oi(asset, now_ts, fetcher=oi_fetcher)
             caches[asset] = candles
             days: dict = {}
             for c in candles:
