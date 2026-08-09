@@ -943,3 +943,278 @@
 {"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1107", "text": "Tiret gris orphelin après chaque pastille d'entrée, bruit visuel sans fonction", "verdict": "ouvert"}
 {"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1107", "text": "pastille agent inclut côté (LONG/SHORT) au lieu de seul état WAITING", "verdict": "ouvert"}
 {"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1107", "text": "prix d’entrée short ancré en haut de boîte au lieu de la ligne d’entrée", "verdict": "ouvert"}
+{"id": "K-25", "product": "checkin", "round": "2026-08-08-preview-1420", "text": "niveau nommé (64,900) mais « If it triggers » ne dit toujours pas la condition (clôture au-dessus)", "verdict": "partiel"}
+{"id": "C-06", "product": "checkin", "round": "2026-08-08-preview-1420", "text": "le gras englobe le qualificatif de distance que la règle fixée voulait en maigre", "verdict": "regression"}
+{"id": "K-25", "product": "checkin", "round": "2026-08-08-preview-1420", "text": "« If it triggers » sans nommer le niveau (1 882,5)", "verdict": "persiste"}
+{"id": "V-84", "product": "chart", "round": "2026-08-08-preview-1420", "text": "Le marqueur natif 64947 masque la graduation 65 000 de l'axe", "verdict": "persiste"}
+{"id": "V-86", "product": "chart", "round": "2026-08-08-preview-1420", "text": "Ratios 2.1R/2.6R lisibles mais fins sur mobile sombre — graisse insuffisante", "verdict": "partiel"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1420", "text": "Bande 64,700–65,000 : quatre horizontales empilées, étiquettes VAH/AVWAP presque en collision à gauche", "verdict": "ouvert"}
+{"id": "V-86", "product": "chart", "round": "2026-08-08-preview-1420", "text": "Texte des ratios R (2.1R, 2.6R) trop fin dans les boîtes vertes sur mobile", "verdict": "persiste"}
+{"id": "V-91", "product": "chart", "round": "2026-08-08-preview-1420", "text": "Pointillé du prix courant chevauchant le badge d'entrée LONG 64,900", "verdict": "persiste"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1420", "text": "aucune nouvelle friction UX visible sur ce rendu BRIEF", "verdict": "ouvert"}
+{"id": "K-25", "product": "checkin", "round": "2026-08-08-preview-1420", "text": "« If it triggers » toujours sans niveau nommé (1,882.5)", "verdict": "persiste"}
+{"id": "K-25", "product": "checkin", "round": "2026-08-08-preview-1420", "text": "« If it triggers » sans nommer explicitement le niveau dans la phrase de déclenchement", "verdict": "persiste"}
+{"id": "V-84", "product": "chart", "round": "2026-08-08-preview-1420", "text": "le marqueur natif 1915.5 masque la graduation 1,920.0 de l'axe", "verdict": "persiste"}
+{"id": "V-85", "product": "chart", "round": "2026-08-08-preview-1420", "text": "stop long 1,882.5 (rouge) et entrée SHORT 1,882.5 côte à côte en deux styles — lus comme deux niveaux", "verdict": "persiste"}
+{"id": "V-91", "product": "chart", "round": "2026-08-08-preview-1420", "text": "padding interne corrigé, mais l'étiquette 1,917.5 du stop short frôle le pointillé du spot 1915.5", "verdict": "partiel"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1420", "text": "les lignes d'entrée en fondu s'étendent jusqu'au bord gauche par-dessus les bougies, alors que le plan doit vivre à droite", "verdict": "ouvert"}
+{"id": "V-86", "product": "chart", "round": "2026-08-08-preview-1420", "text": "texte R trop fin sur mobile sombre", "verdict": "persiste"}
+{"id": "V-91", "product": "chart", "round": "2026-08-08-preview-1420", "text": "chevauchement étiquette + pointillé + padding bas", "verdict": "persiste"}
+{"id": "V-85", "product": "chart", "round": "2026-08-08-preview-1420", "text": "double style au même prix 1,882.5", "verdict": "aggrave"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1420", "text": "boîtes trop serrées, pas de respiration pour lecture rapide en 2 s", "verdict": "ouvert"}
+{"id": "D-08", "product": "dashboard", "round": "2026-08-08-preview-1420", "text": "conflit LONG ouvert vs 2 BTC SHORT en attente absent d'EXPOSURE et des rangées", "verdict": "regression"}
+{"id": "D-07", "product": "dashboard", "round": "2026-08-08-preview-1420", "text": "−0.53R/17 résolus toujours affiché sans lecture ni seuil", "verdict": "persiste"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview-1420", "text": "scores judge affichés mais « aucun panel mesuré » : coût mensuel invérifiable", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview-1420", "text": "WARN ops cryptique, sans action indiquée", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview-1420", "text": "Swing sans N cible : progression vers verdict injugeable", "verdict": "ouvert"}
+{"id": "D-07", "product": "dashboard", "round": "2026-08-08-preview-1420", "text": "Espérance négative Swing toujours sans commentaire", "verdict": "persiste"}
+{"id": "K-25", "product": "dashboard", "round": "2026-08-08-preview-1420", "text": "Niveau implicite non nommé sur check-in", "verdict": "persiste"}
+{"id": "V-84", "product": "dashboard", "round": "2026-08-08-preview-1420", "text": "Graduation axe masquée par marqueur", "verdict": "persiste"}
+{"id": "V-85", "product": "dashboard", "round": "2026-08-08-preview-1420", "text": "Deux étiquettes même prix styles différents", "verdict": "persiste"}
+{"id": "V-86", "product": "dashboard", "round": "2026-08-08-preview-1420", "text": "Ratios R illisibles mobile sombre", "verdict": "persiste"}
+{"id": "V-88", "product": "dashboard", "round": "2026-08-08-preview-1420", "text": "Boîte +15,8R tronquée hors cadre", "verdict": "persiste"}
+{"id": "V-89", "product": "dashboard", "round": "2026-08-08-preview-1420", "text": "Boîtes risque WAITING superposées", "verdict": "persiste"}
+{"id": "V-91", "product": "dashboard", "round": "2026-08-08-preview-1420", "text": "Étiquette chevauche pointillés et padding inégal", "verdict": "persiste"}
+{"id": "V-88", "product": "chart", "round": "2026-08-08-preview-1420", "text": "Boîte +15.8R toujours tronquée en bas, mais la flèche ↓ 57,759 nomme désormais la cible hors cadre", "verdict": "partiel"}
+{"id": "V-86", "product": "chart", "round": "2026-08-08-preview-1420", "text": "Ratios R (+2.2R, +2.7R, +15.8R) trop petits et trop fins sur mobile sombre", "verdict": "persiste"}
+{"id": "V-84", "product": "chart", "round": "2026-08-08-preview-1420", "text": "Le marqueur natif 64947 masque la graduation 65000 de l'axe", "verdict": "persiste"}
+{"id": "V-89", "product": "chart", "round": "2026-08-08-preview-1420", "text": "Cartes 63,300/62,500 côte à côte sans superposition, mais labels 62,229 et 62,800 très proches", "verdict": "partiel"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1420", "text": "Remplissage des boîtes rouges (stop 64,000, 63,700→63,300) trop sombre : le risque est quasi invisible sur thème sombre", "verdict": "ouvert"}
+{"id": "V-89", "product": "chart", "round": "2026-08-08-preview-1420", "text": "Boîtes WAITING trop serrées / superposées", "verdict": "persiste"}
+{"id": "V-86", "product": "chart", "round": "2026-08-08-preview-1420", "text": "Texte ratios R trop fin sur mobile sombre", "verdict": "persiste"}
+{"id": "V-88", "product": "chart", "round": "2026-08-08-preview-1420", "text": "Cible +15.8R hors cadre / tronquée", "verdict": "persiste"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1420", "text": "Pastille IN chevauche ligne prix sans offset nuisible", "verdict": "ouvert"}
+{"id": "V-85", "product": "chart", "round": "2026-08-08-preview-1420", "text": "pastille « WAITING 1,882.5 » et étiquette stop « 1,882.5 » du long : même prix, deux styles proches", "verdict": "persiste"}
+{"id": "V-92", "product": "chart", "round": "2026-08-08-preview-1420", "text": "tiret gris orphelin réapparu après la pastille « WAITING 1,955 »", "verdict": "regression"}
+{"id": "V-84", "product": "chart", "round": "2026-08-08-preview-1420", "text": "le marqueur natif 1,915.5 masque la graduation 1,920.0", "verdict": "persiste"}
+{"id": "V-86", "product": "chart", "round": "2026-08-08-preview-1420", "text": "« +0.4R » et « +1.6R » trop fins/petits sur mobile sombre", "verdict": "persiste"}
+{"id": "V-89", "product": "chart", "round": "2026-08-08-preview-1420", "text": "Boîtes WAITING trop serrées quand cartes proches", "verdict": "persiste"}
+{"id": "V-85", "product": "chart", "round": "2026-08-08-preview-1420", "text": "Deux étiquettes même prix côte à côte", "verdict": "persiste"}
+{"id": "V-86", "product": "chart", "round": "2026-08-08-preview-1420", "text": "Texte ratios R trop petit sur mobile sombre", "verdict": "persiste"}
+{"id": "V-91", "product": "chart", "round": "2026-08-08-preview-1420", "text": "Étiquette chevauche pointillés + padding inégal", "verdict": "persiste"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1420", "text": "Marqueur prix natif traverse boîtes sans halo (lisibilité 2s)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-08-preview-1558", "text": "« already 0.07% above » : l'adverbe inverse le sens de l'alerte — « only » dirait la proximité au lieu de suggérer une échappée", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-08-preview-1558", "text": "Adverbe narratif « already » inutile dans la phrase de distance au spot du check-in", "verdict": "ouvert"}
+{"id": "V-85", "product": "checkin", "round": "2026-08-08-preview-1558", "text": "même invalidation partagée sur deux branches", "verdict": "persiste"}
+{"id": "V-91", "product": "checkin", "round": "2026-08-08-preview-1558", "text": "chevauchement étiquette + padding inégal", "verdict": "persiste"}
+{"id": "D-07", "product": "checkin", "round": "2026-08-08-preview-1558", "text": "espérance négative sans commentaire", "verdict": "persiste"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-08-preview-1558", "text": "check-in minimal conforme, distance et close nommées, renvoi brief correct", "verdict": "ouvert"}
+{"id": "V-91", "product": "chart", "round": "2026-08-08-preview-1558", "text": "Le pointillé du prix courant traverse encore le label LONG 64,900 et les étiquettes d'axe se touchent ; le padding interne des boîtes est correct", "verdict": "partiel"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1558", "text": "Étiquettes AVWAP 64,715 et VAH 65,000 empilées trop serré à gauche, le pointillé AVWAP frôle le texte VAH", "verdict": "ouvert"}
+{"id": "V-85", "product": "chart", "round": "2026-08-08-preview-1558", "text": "deux lignes fermées partagent encore la même hauteur (bord zone non-trade)", "verdict": "persiste"}
+{"id": "V-91", "product": "chart", "round": "2026-08-08-preview-1558", "text": "étiquette LONG chevauche pointillés et padding bas inégal", "verdict": "persiste"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1558", "text": "box LONG masque légèrement le marqueur spot natif sur l’axe droit", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-08-preview-1558", "text": "Niveau et « tonight's close » imprimés deux fois — deux phrases pour une seule information", "verdict": "ouvert"}
+{"id": "D-07", "product": "checkin", "round": "2026-08-08-preview-1558", "text": "Espérance négative toujours affichée sans commentaire", "verdict": "persiste"}
+{"id": "V-85", "product": "checkin", "round": "2026-08-08-preview-1558", "text": "Double graphie du même prix sur invalidation partagée", "verdict": "persiste"}
+{"id": "V-91", "product": "checkin", "round": "2026-08-08-preview-1558", "text": "Étiquette chevauchant pointillés et padding inégal", "verdict": "persiste"}
+{"id": "V-85", "product": "chart", "round": "2026-08-08-preview-1558", "text": "1,882.5 imprimé deux fois (stop LONG rose + entrée SHORT blanche) à la même hauteur, lu comme deux niveaux", "verdict": "persiste"}
+{"id": "V-91", "product": "chart", "round": "2026-08-08-preview-1558", "text": "« LONG 1,955 » mord les boîtes, « 1.5R · below 2R » collé au bord bas — padding inégal", "verdict": "persiste"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1558", "text": "Label 1,917.5 (stop SHORT) quasi aligné avec le marqueur natif 1915.5 sur l'axe — deux nombres proches confusables sur mobile", "verdict": "ouvert"}
+{"id": "V-91", "product": "chart", "round": "2026-08-08-preview-1558", "text": "L'annotation du ratio R:R colle au bord haut/bas de la boîte de cible", "verdict": "persiste"}
+{"id": "V-91", "product": "chart", "round": "2026-08-08-preview-1558", "text": "Annotation collée au bord bas SHORT + chevauchement pointillé", "verdict": "persiste"}
+{"id": "V-85", "product": "chart", "round": "2026-08-08-preview-1558", "text": "Double graphie du prix d’invalidation partagé par les deux branches", "verdict": "persiste"}
+{"id": "D-07", "product": "dashboard", "round": "2026-08-08-preview-1558", "text": "Espérance négative désormais sur les deux produits (−0.53R et −1.00R), toujours sans cadrage", "verdict": "aggrave"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview-1558", "text": "Progression vers verdict illisible : Swing « deferred » sans raison ni cible, Day Trade 2/40 sans rythme ni ETA", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview-1558", "text": "WARN ops conditionnel renvoyant le lecteur au debug au lieu de dire si la carte shadow a été émise", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview-1558", "text": "Coût du juge non chiffré alors que ses notes sont affichées (« déjà comptée » sans montant)", "verdict": "ouvert"}
+{"id": "D-07", "product": "dashboard", "round": "2026-08-08-preview-1558", "text": "Espérance négative persistante sur cohorte Swing sans commentaire", "verdict": "persiste"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview-1558", "text": "Warning OPS : full brief doit émettre shadow control card", "verdict": "ouvert"}
+{"id": "V-85", "product": "dashboard", "round": "2026-08-08-preview-1558", "text": "Même prix deux graphies sur invalidation partagée", "verdict": "persiste"}
+{"id": "V-91", "product": "dashboard", "round": "2026-08-08-preview-1558", "text": "Étiquettes chevauchant pointillés et padding inégal", "verdict": "persiste"}
+{"id": "V-91", "product": "chart", "round": "2026-08-08-preview-1558", "text": "L'étiquette IN 64,900 colle à la ligne/marqueur du prix courant 64947, deux nombres quasi superposés à droite", "verdict": "partiel"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1558", "text": "Pastille WAITING 63,300 collée sous l'arête stop 63,700 (carte 2), les deux prix se compressent sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1558", "text": "Texte +15,8R en vert sombre à faible contraste en bas de la boîte cible de la carte 3", "verdict": "ouvert"}
+{"id": "V-91", "product": "chart", "round": "2026-08-08-preview-1558", "text": "Étiquette chevauche pointillés et padding inégal sur entrée", "verdict": "persiste"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1558", "text": "Pastille IN chevauche ligne prix + bord boîte rouge (AGENT)", "verdict": "ouvert"}
+{"id": "V-95", "product": "chart", "round": "2026-08-08-preview-1558", "text": "Deux cartes partagent à nouveau un cadre sur le chart d'agent, réimprimant 1 882,5 deux fois", "verdict": "regression"}
+{"id": "V-85", "product": "chart", "round": "2026-08-08-preview-1558", "text": "Même prix en deux graphies (pastille entrée SHORT vs étiquette stop LONG) revenu sur le chart du livre, à la même hauteur", "verdict": "regression"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1558", "text": "Étiquette « 1,917.5 » frôle la ligne pointillée du prix courant (1 915,5), lisibilité limite sur mobile", "verdict": "ouvert"}
+{"id": "V-91", "product": "chart", "round": "2026-08-08-preview-1558", "text": "Étiquette chevauche pointillés sur boîtes agent", "verdict": "persiste"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1558", "text": "Cible sous entrée sans état pastille sur carte courte", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-08-preview-1632", "text": "Brief de référence nommé (« Aug 06 brief ») mais non cliquable sur mobile — l'unique action demandée coûte une recherche manuelle", "verdict": "ouvert"}
+{"id": "D-07", "product": "checkin", "round": "2026-08-08-preview-1632", "text": "Espérance négative toujours affichée sans commentaire", "verdict": "persiste"}
+{"id": "V-85", "product": "checkin", "round": "2026-08-08-preview-1632", "text": "Deux graphies du même prix restent structurelles sur les branches partagées", "verdict": "persiste"}
+{"id": "V-85", "product": "chart", "round": "2026-08-08-preview-1632", "text": "Trois graphies proches (LONG 64,900 / spot 64947 / VAH 65,000) dans une bande étroite, structurel au bord de la zone", "verdict": "persiste"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1632", "text": "Étiquettes VAH/AVWAP quasi accolées à gauche, congestion 64,7–65,0k sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1632", "text": "Prix 64,000 (stop long) flottant entre sa boîte et le label 63,700, appartenance ambiguë", "verdict": "ouvert"}
+{"id": "V-85", "product": "chart", "round": "2026-08-08-preview-1632", "text": "même prix deux graphies aux bornes zone non-trade (structurel BRIEF)", "verdict": "persiste"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1632", "text": "ligne prix courant traverse la boîte LONG sans gêner la lecture des R", "verdict": "ouvert"}
+{"id": "K-25", "product": "checkin", "round": "2026-08-08-preview-1632", "text": "niveau et clôture nommés, mais pas le sens (« below ») qui déclenche", "verdict": "partiel"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-08-preview-1632", "text": "pointeur « Aug 06 brief » sans lien ni identifiant précis sur mobile", "verdict": "ouvert"}
+{"id": "D-07", "product": "checkin", "round": "2026-08-08-preview-1632", "text": "Espérance négative sans commentaire sur dashboard", "verdict": "persiste"}
+{"id": "V-85", "product": "checkin", "round": "2026-08-08-preview-1632", "text": "Double graphie prix sur invalidation partagée (structurel)", "verdict": "persiste"}
+{"id": "V-85", "product": "chart", "round": "2026-08-08-preview-1632", "text": "1,882.5 en deux graphies (stop LONG rouge + « SHORT 1,882.5 ») au même niveau, lu comme deux prix", "verdict": "persiste"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1632", "text": "Empilement serré côté axe : badge spot 1,915.5 masque la graduation 1,920.0 et frôle le label 1,917.5 du stop short (~30 px, mobile)", "verdict": "ouvert"}
+{"id": "V-85", "product": "chart", "round": "2026-08-08-preview-1632", "text": "double graphie du même prix aux deux branches (bord no-trade)", "verdict": "persiste"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1632", "text": "texte R-ratio trop petit, illisible mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1632", "text": "ligne prix courant traverse boîte short et masque cours", "verdict": "ouvert"}
+{"id": "D-07", "product": "dashboard", "round": "2026-08-08-preview-1632", "text": "−0.53R Swing toujours affiché sans contexte de calibration", "verdict": "persiste"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview-1632", "text": "succession ETH SHORT→ETH LONG (SL 1,882.5 = entrée) sans marqueur relationnel", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview-1632", "text": "Swing sans cible x/N vers le verdict, contrairement à Day Trade", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview-1632", "text": "WARN ops énonce la règle sans dire si elle est violée aujourd'hui", "verdict": "ouvert"}
+{"id": "D-07", "product": "dashboard", "round": "2026-08-08-preview-1632", "text": "espérance négative Swing toujours sans commentaire", "verdict": "persiste"}
+{"id": "V-85", "product": "dashboard", "round": "2026-08-08-preview-1632", "text": "même prix, deux graphies sur invalidation commune", "verdict": "persiste"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview-1632", "text": "brief sans émission carte shadow control (warning OPS)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1632", "text": "Prix du stop (64,000) flotte sous la boîte rouge au lieu d'être ancré sur son arête, risque de collision avec bougies/gridline sur livre dense", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1632", "text": "Étiquette d'axe du spot (64947) colle à la pastille IN 64,900, les deux lignes horizontales se confondent à cette échelle", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1632", "text": "Le ratio +2.2R est en corps plus petit que les prix d'arête alors que c'est l'info décisionnelle", "verdict": "ouvert"}
+{"id": "V-94", "product": "chart", "round": "2026-08-08-preview-1632", "text": "boîtes plan (verte/rouge +2.2R) toujours rendues sur chart agent, collision avec standard livre seul", "verdict": "persiste"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1632", "text": "pastille IN chevauche légèrement le marqueur prix natif, lisibilité 2s altérée sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1632", "text": "ratio net (+0.1R) affiché dans pastille mais sans contexte fill vs spot, ambigu pour livre", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1632", "text": "Label 63,700 frôle l'arête dashed et n'est pas aligné comme 62,229 — ambigu à quel bord il appartient", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1632", "text": "Annotation +2.7R en faible contraste sur le fond vert sombre, dure à lire sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1632", "text": "Marqueur natif 64947 chevauche la graduation 64800 de l'axe", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1632", "text": "pastille WAITING intégrée dans la boîte au lieu d’être flottante (réduit contraste mobile)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1632", "text": "Cible 57,759 hors échelle : boîte verte écrêtée (zigzag), proportion visuelle ~4:1 contredit le +15.8R affiché", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1632", "text": "Pastille WAITING masque un segment du pointillé d'entrée au bord de la boîte rouge", "verdict": "ouvert"}
+{"id": "V-96", "product": "chart", "round": "2026-08-08-preview-1632", "text": "ouvert | Pastille WAITING chevauche ligne prix courant, niveau 62800 illisible", "verdict": "new"}
+{"id": "V-97", "product": "chart", "round": "2026-08-08-preview-1632", "text": "ouvert | R et PnL trop petits, faible contraste en bas de boîte", "verdict": "new"}
+{"id": "V-98", "product": "chart", "round": "2026-08-08-preview-1632", "text": "ouvert | Hauteur boîte verte écrase niveaux et header spot", "verdict": "new"}
+{"id": "V-85", "product": "chart", "round": "2026-08-08-preview-1632", "text": "Sur le livre : stop 1,917.5 et marqueur spot 1,915.5 quasi superposés en haut à droite, lus comme un seul niveau", "verdict": "partiel"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1632", "text": "Le « +1.6R » est trop discret par rapport à la pastille WAITING — le payoff mérite le même corps de texte", "verdict": "ouvert"}
+{"id": "V-94", "product": "chart", "round": "2026-08-08-preview-1632", "text": "pastille WAITING chevauche boîte risque sur chart agent", "verdict": "persiste"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1632", "text": "label 1917.5 et prix courant se superposent sur axe droit", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1632", "text": "+1.6R illisible, taille et position à corriger", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1632", "text": "Étiquette d'axe 1920.0 écrasée par le marqueur natif du spot 1915.5, graduation illisible", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1632", "text": "Label cible 1,982 chevauche le bord dashed supérieur et frôle le 1980.0 de l'axe", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1632", "text": "« → +0.4R » trop petit et faible contraste par rapport aux pastilles de prix", "verdict": "ouvert"}
+{"id": "V-94", "product": "chart", "round": "2026-08-08-preview-1632", "text": "pastille WAITING chevauche boîte rouge, faible contraste", "verdict": "persiste"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1632", "text": "boîte rouge pour zone d’attente contredit légende « red = stop »", "verdict": "ouvert"}
+{"id": "K-25", "product": "checkin", "round": "2026-08-08-preview-1718-cb78b14", "text": "direction du déclencheur implicite — « above 64,900 » situe le spot sans dire quelle clôture déclenche", "verdict": "regression"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-08-preview-1718-cb78b14", "text": "à 0,07% du niveau, la formule reste « Watch » au lieu de « tonight decides » exigé quand le déclencheur est à moins d'un jour", "verdict": "ouvert"}
+{"id": "D-07", "product": "checkin", "round": "2026-08-08-preview-1718-cb78b14", "text": "Espérance négative toujours affichée sans commentaire sur le dashboard", "verdict": "persiste"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-08-preview-1718-cb78b14", "text": "Check-in du 08 respecte la forme minimale sans régression visible", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1718-cb78b14", "text": "Étiquette SHORT 63,300 en collision avec la ligne d'entrée blanche, contraste dégradé", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1718-cb78b14", "text": "AVWAP 64,715 en gris trop faible, quasi illisible sur mobile en thème sombre", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1718-cb78b14", "text": "Pointillé AVWAP et marqueur de prix natif visuellement confondables dans la même zone", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1718-cb78b14", "text": "Prix 63,700 collé au bord de sa boîte, manque de padding", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1718-cb78b14", "text": "Collision ligne prix courant avec boîte LONG (masque l’étiquette d’entrée)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1718-cb78b14", "text": "Marge insuffisante entre volume profile et bougies sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1718-cb78b14", "text": "Texte des R-ratio trop serré dans les boîtes cibles", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-08-preview-1718-cb78b14", "text": "Renvoi « Aug 06 brief » sans lien — non actionnable en un tap sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-08-preview-1718-cb78b14", "text": "1,882.5 imprimé deux fois (range puis Nearest) — une info, deux impressions", "verdict": "ouvert"}
+{"id": "D-07", "product": "checkin", "round": "2026-08-08-preview-1718-cb78b14", "text": "Espérance négative persistante sur la cohorte Swing (−0.53R) toujours sans commentaire", "verdict": "persiste"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1718-cb78b14", "text": "Niveau partagé 1,882.5 imprimé deux fois à la même hauteur (bas boîte rouge LONG + entrée SHORT) — fusionner en une étiquette d'arête", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1718-cb78b14", "text": "Étiquette 1,917.5 (stop SHORT) quasi collée au badge natif 1915.5 : nombres proches confondables sur mobile — décaler à gauche", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1718-cb78b14", "text": "Aucun défaut visuel ou UX sur ce rendu BRIEF (boîtes, ratios, structure et espacement conformes)", "verdict": "ouvert"}
+{"id": "D-07", "product": "dashboard", "round": "2026-08-08-preview-1718-cb78b14", "text": "−0.53R moyen affiché sans cadre ni critère de verdict", "verdict": "persiste"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview-1718-cb78b14", "text": "WARN ops conditionnel (« if it did not: check… ») : le dashboard délègue une vérification au lieu d'affirmer l'état", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview-1718-cb78b14", "text": "Swing sans N cible (« deferred ») alors que Day Trade affiche 2/40 — progrès vers verdict non mesurable", "verdict": "ouvert"}
+{"id": "D-07", "product": "dashboard", "round": "2026-08-08-preview-1718-cb78b14", "text": "espérance négative Swing inchangée sur 17 résolutions", "verdict": "persiste"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview-1718-cb78b14", "text": "taux de fill Day Trade à 5 % seulement, verdict impossible à court terme", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1718-cb78b14", "text": "Remplissage de la boîte rouge trop sombre sur mobile thème sombre : le chemin vers le stop est quasi invisible face à la boîte verte", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1718-cb78b14", "text": "Étiquette du stop 64,000 flottante sous la boîte, ancrage incohérent avec la cible 66,924 collée au bord supérieur", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1718-cb78b14", "text": "fill de la boîte rouge (63,700→63,300) quasi invisible sur thème sombre mobile, seule la bordure dashed porte l'aire", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1718-cb78b14", "text": "« → +2.7R » en corps plus petit que les prix de bord alors qu'il résume la carte", "verdict": "ouvert"}
+{"id": "C-08", "product": "chart", "round": "2026-08-08-preview-1718-cb78b14", "text": "ouvert | Badge WAITING ancré dans zone rouge au lieu de l’arête partagée 63 300", "verdict": "new"}
+{"id": "C-09", "product": "chart", "round": "2026-08-08-preview-1718-cb78b14", "text": "ouvert | Texte +2.7R illisible par taille et contraste sur boîte verte sombre", "verdict": "new"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1718-cb78b14", "text": "header « spot 64,948 » vs badge d'axe « 64947 » — deux arrondis pour le même prix sur la même image", "verdict": "ouvert"}
+{"id": "C-08", "product": "chart", "round": "2026-08-08-preview-1718-cb78b14", "text": "Badge WAITING chevauche l’intérieur de la boîte verte au lieu de l’arête d’entrée", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1718-cb78b14", "text": "Boîte rouge (stop) absente sur carte WAITING alors que le standard l’exige", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1718-cb78b14", "text": "Étiquette stop 1 917,5 quasi confondue avec le pointillé spot 1 915,5 en haut de la boîte rouge — contraste de l'étiquette à renforcer", "verdict": "ouvert"}
+{"id": "C-12", "product": "chart", "round": "2026-08-08-preview-1718-cb78b14", "text": "pastille WAITING légèrement intérieure à l’arête partagée", "verdict": "persiste"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1718-cb78b14", "text": "badge +1,6R chevauche graduation 1825, lisibilité réduite", "verdict": "ouvert"}
+{"id": "B-14", "product": "chart", "round": "2026-08-08-preview-1718-cb78b14", "text": "distances WAITING sans référentiel nommé sur dashboard", "verdict": "persiste"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1718-cb78b14", "text": "pastille WAITING collée au bord supérieur de la boîte rouge (risque collision)", "verdict": "ouvert"}
+{"id": "K-25", "product": "checkin", "round": "2026-08-08-preview-1757-032bb1e", "text": "« a close there » ne nomme pas la direction de la clôture alors que le spot est déjà au-dessus du niveau", "verdict": "regression"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-08-preview-1757-032bb1e", "text": "renvoi au brief du 06 août non cliquable sur mobile", "verdict": "ouvert"}
+{"id": "D-07", "product": "checkin", "round": "2026-08-08-preview-1757-032bb1e", "text": "Espérance négative persistante sur la cohorte Swing (−0.53R) sans commentaire dans le check-in", "verdict": "persiste"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-08-preview-1757-032bb1e", "text": "Mention « turns the plan bullish » ajoute une lecture de biais absente du format minimal arbitré", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1757-032bb1e", "text": "Header daté « Aug 6 » alors que l'axe des bougies dépasse le 7 — date du plan incohérente avec les données", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1757-032bb1e", "text": "Étiquette AVWAP en gris trop sombre, quasi illisible sur mobile en thème sombre", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1757-032bb1e", "text": "Étiquettes VAH 65,000 et AVWAP 64,715 empilées trop serrées à gauche, risque de chevauchement sur petit écran", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1757-032bb1e", "text": "aucune anomalie d’affichage ou de standard relevée sur ce rendu BRIEF", "verdict": "ouvert"}
+{"id": "K-25", "product": "checkin", "round": "2026-08-08-preview-1757-032bb1e", "text": "le niveau du déclencheur le plus proche n'est pas nommé (« Nearest » sans 1 882,5), une inférence requise depuis la ligne de range", "verdict": "partiel"}
+{"id": "D-07", "product": "checkin", "round": "2026-08-08-preview-1757-032bb1e", "text": "espérance négative toujours affichée sans commentaire", "verdict": "persiste"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-08-preview-1757-032bb1e", "text": "mention « Flat » en tête du check-in répète une constante de calibration", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1757-032bb1e", "text": "Étiquette 1,917.5 (stop SHORT) quasi collée au pointillé du spot 1,915.5 — confusion de niveau possible sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1757-032bb1e", "text": "1,882.5 imprimé deux fois (stop LONG + entrée SHORT) sans indice que c'est le même niveau", "verdict": "ouvert"}
+{"id": "C-08", "product": "chart", "round": "2026-08-08-preview-1757-032bb1e", "text": "Boîte SHORT chevauche ligne prix courant sur BRIEF, gêne lecture 2s", "verdict": "ouvert"}
+{"id": "C-09", "product": "chart", "round": "2026-08-08-preview-1757-032bb1e", "text": "Ratios 0.3R/1.5R trop petits vs prix, lisibilité mobile insuffisante", "verdict": "ouvert"}
+{"id": "D-07", "product": "dashboard", "round": "2026-08-08-preview-1757-032bb1e", "text": "−0.53R sur 17 résolutions toujours affiché sans commentaire ni seuil", "verdict": "persiste"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview-1757-032bb1e", "text": "Swing sans cible N de verdict alors que Day Trade affiche 2/40", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview-1757-032bb1e", "text": "WARN ops formulé en instruction conditionnelle, ne conclut pas PASS/FAIL", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview-1757-032bb1e", "text": "« Top card +15.8R of +22.7R » mélange waiting et open sans le dire", "verdict": "ouvert"}
+{"id": "D-07", "product": "dashboard", "round": "2026-08-08-preview-1757-032bb1e", "text": "Espérance négative Swing (−0,53R) toujours affichée sans commentaire", "verdict": "persiste"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview-1757-032bb1e", "text": "Warning OPS : full brief émet carte shadow control non attendue", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1757-032bb1e", "text": "Spot et entrée quasi superposés (47 pts) : pointillé natif et ligne d'entrée fusionnent sur mobile, seule la pastille désambiguïse — vérifier son z-order en cas de chevauchement", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1757-032bb1e", "text": "pastille IN posée sur l’arête partagée mais ratio +0.1R peu contrasté sur fond sombre mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1757-032bb1e", "text": "Header « as of Aug 6, 03:31 UTC » alors que les bougies dépassent la graduation du 7 août — horodatage incohérent avec les données", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1757-032bb1e", "text": "Spot affiché deux fois avec deux valeurs : header 64,948 vs badge natif 64947 — arrondi/source non unifiés", "verdict": "ouvert"}
+{"id": "V-84", "product": "chart", "round": "2026-08-08-preview-1757-032bb1e", "text": "Badge natif masque graduation axe (comportement librairie)", "verdict": "persiste"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1757-032bb1e", "text": "Badge WAITING texte noir sur rouge foncé → contraste faible mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1757-032bb1e", "text": "header « spot 64,948 » vs badge d'axe « 64947 » : divergence d'arrondi d'une unité entre deux affichages du même prix", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1757-032bb1e", "text": "Badge WAITING posé sur l’arête mais la mention « 62,500 » chevauche légèrement le texte +15,8R en mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1757-032bb1e", "text": "Bord inférieur de la boîte verte coupé par le filigrane du volume (même si absent sur agent, le rendu mobile le laisse visible)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1757-032bb1e", "text": "Stop 1,917.5 et pointillé spot 1,915.5 quasi superposés (~3 px) : risque de lecture « stop touché » sur mobile ; épaissir légèrement le bord de stop", "verdict": "ouvert"}
+{"id": "V-84", "product": "chart", "round": "2026-08-08-preview-1757-032bb1e", "text": "pastille WAITING placée dans la boîte rouge au lieu d’exactement sur l’arête partagée (entrée 1882,5)", "verdict": "persiste"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1757-032bb1e", "text": "pastille WAITING chevauche légèrement le texte 1,917,5 et réduit la lisibilité immédiate de l’état", "verdict": "ouvert"}
+{"id": "V-84", "product": "chart", "round": "2026-08-08-preview-1757-032bb1e", "text": "pastille WAITING placée dans la boîte rouge au lieu d’exactement sur l’arête partagée (entrée 1882,5)", "verdict": "persiste"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1757-032bb1e", "text": "pastille WAITING chevauche légèrement le texte 1,917,5 et réduit la lisibilité immédiate de l’état", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1757-032bb1e", "text": "Entrée 1,955 lisible uniquement dans la pastille à gauche ; cible et stop sont près de l'axe droit — répéter le prix d'entrée à l'extrémité droite de l'arête partagée", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-08-preview-1837-2fe29e9", "text": "« tonight's 00:00 UTC close » non daté : 00:00 UTC tombe le 09 août, ambigu lu au matin du 08", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-08-preview-1837-2fe29e9", "text": "phrase « Watch tonight’s close » peut être lue comme consigne d’action au lieu de simple renvoi au brief", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1837-2fe29e9", "text": "Étiquettes AVWAP/VAH et pointillé spot quasi superposés vers 64,7–65,0k à gauche — trois traits horizontaux confondus sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1837-2fe29e9", "text": "Pastille SHORT 63,300 légèrement rognée/serrée contre le bord droit de son cadre", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1837-2fe29e9", "text": "« 2.6R » trop proche du bord bas de la boîte verte du short, à recentrer", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1837-2fe29e9", "text": "label entrée collé à l’arête de la boîte verte, lisibilité réduite en 2s", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-08-preview-1837-2fe29e9", "text": "« tonight's 00:00 UTC close » ambigu : la clôture n'est pas datée (Aug 09).", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-08-preview-1837-2fe29e9", "text": "aucun nouveau défaut constaté dans ce check-in minimal", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1837-2fe29e9", "text": "Prix 1,882.5 imprimé deux fois (sous boîte LONG et sur ligne SHORT) à quelques pixels — une seule impression suffit sur l'arête partagée", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1837-2fe29e9", "text": "Contraste faible du texte orange « 0.3R · below 2R » sur fond vert sombre de la boîte cible LONG, en mobile sombre", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1837-2fe29e9", "text": "Chart BRIEF conforme, aucune collision ni écart au rendu 2026-08-07", "verdict": "ouvert"}
+{"id": "D-07", "product": "dashboard", "round": "2026-08-08-preview-1837-2fe29e9", "text": "Espérance négative (−0.53R swing, −1.00R day trade) toujours affichée sans lecture ni seuil de verdict", "verdict": "persiste"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview-1837-2fe29e9", "text": "WARN ops conditionnel : le dashboard demande au lecteur de vérifier shadow_cards.jsonl au lieu d'affirmer si la carte a été émise", "verdict": "ouvert"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview-1837-2fe29e9", "text": "Rythme du verdict Day Trade (2/40 filled) sans ETA — ~20 semaines au rythme courant, invisible pour décider", "verdict": "ouvert"}
+{"id": "D-07", "product": "dashboard", "round": "2026-08-08-preview-1837-2fe29e9", "text": "Espérance négative persistante sur Swing sans commentaire ni arbitrage", "verdict": "persiste"}
+{"id": "NEW", "product": "dashboard", "round": "2026-08-08-preview-1837-2fe29e9", "text": "Warning shadow control card émis sur full brief sans investigation", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1837-2fe29e9", "text": "Boîte verte collée à l'axe de prix, marge droite nulle sous le badge natif — padding 2-3px", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1837-2fe29e9", "text": "+0.1R (pastille) et +2.2R (boîte) en typographie identique, risque de confusion P&L courant vs potentiel", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1837-2fe29e9", "text": "pastille IN parfaitement alignée sur l’arête commune des deux boîtes, conforme au rendu voulu", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1837-2fe29e9", "text": "Fill de la boîte rouge trop sombre sur fond noir, chemin vers le stop quasi invisible sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1837-2fe29e9", "text": "Label 63,700 posé sur le pointillé de la boîte, légèrement rogné — le décaler au-dessus comme 62,229", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1837-2fe29e9", "text": "+2.7R en corps plus petit que les prix alors que c'est le résumé de la carte", "verdict": "ouvert"}
+{"id": "C-11", "product": "chart", "round": "2026-08-08-preview-1837-2fe29e9", "text": "pastille WAITING chevauche l’arête partagée au lieu d’y être ancrée", "verdict": "new"}
+{"id": "C-12", "product": "chart", "round": "2026-08-08-preview-1837-2fe29e9", "text": "fond semi-opaque de la pastille réduit le contraste sur la boîte verte", "verdict": "new"}
+{"id": "C-13", "product": "chart", "round": "2026-08-08-preview-1837-2fe29e9", "text": "texte +2.7R trop petit et mal aligné dans la boîte cible", "verdict": "new"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1837-2fe29e9", "text": "Cible 57,759 hors cadre : bord ondulé discret, le « ↓ prix » n'est pas soudé au bord écrêté — risque de lire ~60,600 comme la sortie", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1837-2fe29e9", "text": "« → +15.8R » un demi-cran trop petit pour mobile au centre de la boîte verte", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1837-2fe29e9", "text": "pastille WAITING en brun foncé au lieu de pastille standardisée (cohérence visuelle pastille/état)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1837-2fe29e9", "text": "Label stop 1,917.5 frôle la graduation 1920.0 de l'axe, quasi-empilement en haut à droite", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1837-2fe29e9", "text": "+1.6R flotte dans la boîte verte sans ancrage au label cible 1,825", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1837-2fe29e9", "text": "Trois positions d'ancrage différentes pour les trois labels de niveau (stop, cible, pastille)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1837-2fe29e9", "text": "pastille WAITING placée sur zone rouge au lieu de l’arête d’entrée (contraste faible)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-08-preview-1837-2fe29e9", "text": "pastille WAITING noire sur ligne pointillée, texte vert peu contrasté en thème sombre (fix : fond semi-transparent ou bordure)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "Brief de référence non daté (« this morning's brief ») alors que le check-in part les jours sans nouveau brief", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "Message toujours en anglais malgré contexte francophone (re-signalé, sans ID)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "« (observation only) » répète la constante calibration que le format a choisi de ne pas porter", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "Check-in rédigé en anglais malgré contexte francophone", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "Double datation (date dans le header + “tonight’s 00:00 UTC close”) réapparaît et alourdit l’alerte", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "Pointeur « this morning's brief » inexact un jour sans brief", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "Message rédigé en anglais au lieu du français", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "Message en anglais au lieu du français", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "« Flat until » place la posture en tête de message", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-09-swing", "text": "Aucun défaut constaté sur ce rendu BRIEF.", "verdict": "ouvert"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "le plan ignore le mur ask 64 900 (125 BTC persistant) posé 100 pts sous le trigger long 65 000", "verdict": "ouvert"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "lecture fausse : z-score 1.23 étiqueté « outside normal variation » alors que <2 est normal", "verdict": "ouvert"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "bias check fondé sur « whales net long 58.1 M$ » avec seulement 3 positions échantillonnées", "verdict": "ouvert"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "légende ◆ orpheline : le symbole n'apparaît dans aucune ligne de niveaux", "verdict": "ouvert"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "IV front citée comme signal alors que l'expiry meurt 16h avant le close qui décide le trigger", "verdict": "ouvert"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "track record des setups (W/L, R moyen) absent de cette édition alors qu'il figurait avant", "verdict": "ouvert"}
+{"id": "D-07", "product": "brief", "round": "2026-08-09-swing", "text": "L’espérance négative affichée sans commentaire/action reste un défaut produit (aucun encart “leçon/ajustement” n’apparaît).", "verdict": "persiste"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "Notation A/B/C (“Setup B/C”, “best setup… B, moderate”) viole la contrainte “pas de grades/probas subjectives”.", "verdict": "ouvert"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "Ask wall persistant a 64 900 non mentionne sous le trigger long 65 000", "verdict": "ouvert"}
+{"id": "D-07", "product": "brief", "round": "2026-08-09-swing", "text": "Espérance négative swing toujours affichée sans commentaire", "verdict": "persiste"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "Mur ask 64 900 non confronté au LVN/wall 64 600 dans le plan long", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-09-swing", "text": "Contraste du pointillé du spot traversant la boîte verte LONG un peu faible sur mobile, sans conséquence fonctionnelle", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-09-swing", "text": "Aucun défaut constaté sur ce rendu BRIEF (alignement, lisibilité, espacement respectent le standard)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "« (observation only) » ambigu — peut se lire comme un short non tradable au lieu du rôle du check-in", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "Double datation réintroduite via « Aug 09 » + « Monday Aug 10 » (à retirer, garder “tonight’s 00:00 UTC close”)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "Verbiage “(observation only)” + mise en forme lourde (---) font dériver vers un mini-brief au lieu d’une alerte minimale", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "« (observation only) » superflu dans alerte minimale", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-09-swing", "text": "Boîte verte (0.3R) au-dessus de LONG et boîte rouge (1.5R) sous SHORT posent l'asymétrie R:R en évidence — bon calibrage visuel, rien à signaler mais mérite d'être noté comme lisible correctement.", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-09-swing", "text": "Le pointillé blanc du prix courant (1916.5) traverse la zone neutre entre les deux boîtes sans collision ni ambiguïté — conforme au standard, rien à corriger.", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-09-swing", "text": "Léger encombrement de texte entre \"AVWAP 1,919.7\" et \"VAH 1,907.5\" à gauche (deux lignes très proches, quasi confondues visuellement) — fix : espacer verticalement de quelques px ou réduire légèrement la police d'un des deux labels.", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-09-swing", "text": "Les prix \"1,982\" et \"1,825\" (cibles) sont en vert clair sur fond sombre, bon contraste ; les prix \"1,917.5\" et \"1,882.5\" en médaillon blanc sont bien lisibles — hiérarchie couleur cohérente, rien à corriger.", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-09-swing", "text": "Aucune anomalie de lisibilité ou d’UX constatée sur ce rendu BRIEF.", "verdict": "ouvert"}
