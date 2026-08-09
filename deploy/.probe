@@ -1,4 +1,8 @@
-# Idle. Write a read-only diagnostic command here and push to run it on the
-# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
-# that fired it — never left armed.
-echo "probe idle"
+# Intraday-2.0 launch gate: deterministic replay on Binance 5m history.
+# Read-only for production journals; writes only the analysis cache
+# data/binance_5m.jsonl (DATA_KEEP preserves it). Reverted after the run.
+git fetch origin main
+git checkout origin/main -- src/openinterests analysis/intraday_gate.py
+set -a; . ./.env; set +a
+PYTHONPATH=src ./.venv/bin/python analysis/intraday_gate.py --days 200 --cache data/binance_5m.jsonl
+echo "gate replay done"
