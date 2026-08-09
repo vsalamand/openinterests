@@ -37,18 +37,40 @@ CONSULT_PROMPT = (
     "dérange (tuer un produit, changer sa nature), écris-la quand même."
 )
 
+#: The multi-AI comex lens (Vincent 2026-08-10: "je veux que le comex
+#: soit aussi multi IA… note chaque plan produit sur 5, puis itère").
+#: Same seats as WEEKLY-REVIEW step 6; every voice plays ALL the seats,
+#: so each vendor produces one full comex review — four independent
+#: comex, not four seats.
+COMEX_PROMPT = (
+    "Tu es le COMEX (comité exécutif) d'une équipe produit qui construit "
+    "un système de briefs de trading mesuré par cartes falsifiables — tu "
+    "joues TOUS les sièges : CEO (cadrage, dérive de périmètre), CPO "
+    "(valeur lecteur), Risk (intégrité de la mesure, dérive adaptative), "
+    "CRO (potentiel de monétisation), CDO (expérience de lecture), CFO "
+    "(coûts vs ~50$/mois). Le document contient les plans produits à "
+    "évaluer. Pour CHAQUE plan produit : (1) une NOTE sur 5 — sévère, 5 = "
+    "prêt à lancer tel quel avec un vrai potentiel d'edge, 3 = lançable "
+    "mais lacunes réelles, <3 = ne pas lancer ; écris-la exactement "
+    "'NOTE: x/5' ; (2) une ligne par siège (les 6) ; (3) les 3 "
+    "améliorations qui gagneraient le plus de points, concrètes et "
+    "actionnables. FRANÇAIS, 450 mots max, sévérité honnête — une note "
+    "gonflée coûte de l'argent réel."
+)
+
 
 def run_consult(context_path: Path, env: dict, reviewers_fn=None,
-                out=print) -> int:
+                out=print, prompt: str = CONSULT_PROMPT,
+                title: str = "Consultation") -> int:
     from panel import reviewers as default_reviewers
     voices = (reviewers_fn or default_reviewers)(env)
     doc = context_path.read_text(encoding="utf-8")
-    out(f"# Consultation — {context_path.name}\n")
+    out(f"# {title} — {context_path.name}\n")
     ok = 0
     for label, call in voices:
         out(f"\n## {label}\n")
         try:
-            out(call(CONSULT_PROMPT, doc).strip())
+            out(call(prompt, doc).strip())
             ok += 1
         except Exception as e:  # noqa: BLE001 — one dead voice never blocks the rest
             out(f"(voice failed: {type(e).__name__}: {e})")
@@ -60,8 +82,14 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--context", required=True,
                     help="markdown file: context + numbered questions")
+    ap.add_argument("--lens", choices=("expert", "comex"), default="expert",
+                    help="expert = trading panel; comex = multi-AI comex "
+                         "(every voice plays all six seats, scores /5)")
     args = ap.parse_args(argv)
-    return run_consult(Path(args.context), dict(os.environ))
+    prompt = COMEX_PROMPT if args.lens == "comex" else CONSULT_PROMPT
+    title = "Comex multi-IA" if args.lens == "comex" else "Consultation"
+    return run_consult(Path(args.context), dict(os.environ),
+                       prompt=prompt, title=title)
 
 
 if __name__ == "__main__":

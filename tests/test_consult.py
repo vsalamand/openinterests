@@ -43,3 +43,17 @@ def test_all_voices_dead_returns_nonzero(tmp_path):
 
     rc = run_consult(_doc(tmp_path), {}, reviewers_fn=voices, out=lambda s: None)
     assert rc == 1
+
+
+def test_the_comex_lens_swaps_the_prompt_and_title(tmp_path):
+    from consult import COMEX_PROMPT, run_consult
+    seen, lines = [], []
+
+    def voices(env):
+        return [("claude", lambda p, b: seen.append(p) or "NOTE: 4/5")]
+
+    run_consult(_doc(tmp_path), {}, reviewers_fn=voices, out=lines.append,
+                prompt=COMEX_PROMPT, title="Comex multi-IA")
+    assert seen == [COMEX_PROMPT]
+    assert "NOTE: x/5" in COMEX_PROMPT      # the parseable score contract
+    assert lines[0].startswith("# Comex multi-IA — ")
