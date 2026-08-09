@@ -74,7 +74,10 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--days", type=int, default=200)
     args = ap.parse_args()
-    days = load_days(fetch_binance_5m(args.days))
+    cache = Path("data/binance_5m.jsonl")
+    n = fetch_binance_5m(args.days, cache)
+    print(f"cache: +{n} candles -> {cache}")
+    days = load_days(cache)
     states = build_states21(days)
     keys = sorted(states)
     print(f"# Intraday-2.2 veto replay — {len(keys)} weekday sessions "
