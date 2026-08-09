@@ -1,4 +1,11 @@
-# Idle. Write a read-only diagnostic command here and push to run it on the
-# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
-# that fired it — never left armed.
-echo "probe idle"
+# Intraday research consultation: Grok (Twitter/CT knowledge) + Gemini
+# (YouTube knowledge) on setup families that work net of costs (Vincent
+# 2026-08-09: "trouver de l'inspiration ailleurs"). Read-only; answers
+# in the job log. Reverted after the run.
+git fetch origin claude/status-check-y3rnln
+git checkout FETCH_HEAD -- analysis/consult.py analysis/consultations/2026-08-09-intraday-research.md
+set -a; . ./.env; set +a
+PYTHONPATH=src ./.venv/bin/python analysis/consult.py \
+  --context analysis/consultations/2026-08-09-intraday-research.md \
+  --lens research --vendors grok,gemini
+echo "research consult done"
