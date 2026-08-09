@@ -1,7 +1,7 @@
-# SCORED PRODUCT-PLAN VALIDATION, round 1 (read-only API calls, answers in
-# the job log). Standing rule: reverted in the SAME ship loop.
+# SCORED PRODUCT-PLAN VALIDATION, round 2 (amended plans; read-only API
+# calls, answers in the job log). Reverted in the SAME ship loop.
 git fetch --quiet origin main
-git checkout --quiet origin/main -- analysis/consult.py analysis/consultations/2026-08-10-product-plans-scoring.md
+git checkout --quiet origin/main -- analysis/consult.py analysis/consultations/2026-08-10-product-plans-scoring-r2.md
 set -a; . ./.env; set +a
-PYTHONPATH=src ./.venv/bin/python analysis/consult.py --context analysis/consultations/2026-08-10-product-plans-scoring.md --lens expert
-PYTHONPATH=src ./.venv/bin/python analysis/consult.py --context analysis/consultations/2026-08-10-product-plans-scoring.md --lens comex
+PYTHONPATH=src ./.venv/bin/python analysis/consult.py --context analysis/consultations/2026-08-10-product-plans-scoring-r2.md --lens expert
+PYTHONPATH=src ./.venv/bin/python analysis/consult.py --context analysis/consultations/2026-08-10-product-plans-scoring-r2.md --lens comex
