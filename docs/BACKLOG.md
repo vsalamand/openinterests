@@ -67,7 +67,10 @@ either waiting on an external event or on a reader answer.
 
 Round 1 CLOSED 2026-08-08 (Vincent: "Clos"; descriptive readout =
 `analysis/round1_readout.py`, run on the VPS). Nothing below starts
-until the round-2 pre-registration is agreed — this is the agenda:
+until the round-2 pre-registration is agreed. **The complete proposal
+is docs/ROUND-2-PROPOSAL.md** (2026-08-09: readout + management replay
++ sourced doctrine review + recommended design + the 5 decisions) —
+this list is the raw agenda behind it:
 
 - **Arms**: baseline emission vs gamma-gated emission (the 3-voice 10x
   convergence) — the first pre-registered comparison with an
