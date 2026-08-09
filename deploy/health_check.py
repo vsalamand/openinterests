@@ -246,11 +246,30 @@ def vps_checks(today: str) -> None:
           "crontab: daily entry fires 7/7 (weekend archives)")
     check("run-intraday.sh" in cron, "crontab: intraday weekday entry installed")
     check("deploy/smoke.py" in cron, "crontab: real-data smoke installed")
-    # Intraday-2.1 forward experiment (2026-08-09): the $0 scan runner —
+    # Intraday-2.2 forward lab (2026-08-09): the $0 scan runner —
     # every 5 minutes, window-guarded in the script itself.
     check(bool(re.search(r"^\*/5 \* \* \* \* .*run-scan\.sh", cron,
                          re.MULTILINE)),
-          "crontab: intraday-2.1 scan (*/5) installed")
+          "crontab: intraday-2.2 scan (*/5) installed")
+    # Smart-money archiver effect (2.2 §4, capture-or-lose): once the
+    # watchlist exists, the scan must be heartbeating positions into
+    # hl_smart.jsonl — a silent stall loses unrecoverable archive days.
+    # Warn-only on quiet days (weekends have no scan window).
+    wl = REPO / "data" / "hl_watchlist.json"
+    if wl.exists():
+        import time as _time
+        smart = REPO / "data" / "hl_smart.jsonl"
+        last_ts = 0
+        if smart.exists():
+            for ln in smart.read_text(encoding="utf-8",
+                                      errors="ignore").splitlines()[-50:]:
+                try:
+                    last_ts = max(last_ts, int(json.loads(ln).get("ts") or 0))
+                except (ValueError, AttributeError):
+                    pass
+        check(_time.time() - last_ts < 30 * 3600,
+              "smart-money archiver heartbeat within 30h "
+              "(data/hl_smart.jsonl; watchlist present)", warn=True)
 
     ran_today = f"=== {today}" in (REPO / "data" / "cron.log").read_text(
         encoding="utf-8", errors="ignore")[-20000:]
