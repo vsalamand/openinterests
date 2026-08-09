@@ -93,6 +93,41 @@ klines add two cheap fetches; smart-money polls ~10 requests/15min —
 all public, no keys). Expected flow: 15-25 witness fills/week pooled —
 N≥40 in ~2-3 weeks, the first selection-lift read within a month.
 
+## Comex scoring round 1 — ADOPTED amendments (2026-08-09, 4/4/3;
+## Gemini 503 transient, recorded; "le meilleur plan de la série sur
+## la méthode" — the retained point everywhere: per-arm statistical
+## power and the still-virtual reader product)
+
+1. **Six arms max at launch** (Fable): T1 sweep-reclaim + T3
+   capitulation fade × BTC/ETH × raw/selected. **T2 absorption is
+   FROZEN** (least-defined trigger; its replay was negative anyway) —
+   fills concentrate to ~10/arm at the first checkpoint instead of ~4.
+2. **Read hierarchy with multiplicity control, pre-registered before
+   the first fill** (Fable + ChatGPT): PRIMARY read = pooled
+   selected-vs-raw lift (one hypothesis); per-axis and per-trigger
+   reads are SECONDARY/exploratory; promotion needs a per-arm N floor
+   (≥15), mean R > 0 AND lift > 0 with a sign-consistent CI, and every
+   promotion/kill decision journaled; thresholds frozen for a quarter.
+3. **Null arm** (Grok): a random-entry arm (same hours distribution,
+   same exit geometry) journals alongside the pairs — the zero line
+   that quantifies TRUE lift and kills dead axes fast.
+4. **The published card is specified NOW** (all voices): template =
+   trigger-id + timestamp, the structure level touched, the confluence
+   score decomposed one line per axis (with values/percentiles),
+   stop/target/expiry (2-8h), raw/selected tag, an explicit "ce qui
+   invalide" line, and the EXPLORATORY flag rules (visible, no
+   cherry-picked performance) — so promotion is a flag flip, never a
+   last-minute product build.
+5. **Smart-money axis enters by ablation only** (ChatGPT): variable =
+   Δnet position of the tracked cohort over the 60min before the
+   trigger (direction + intensity); it may join the confluence only
+   after a selected-with vs selected-without ablation on forward
+   fills. Until then it archives, nothing more.
+6. **Axis list capped at 6 and frozen 90 days** (Grok): regime,
+   structure-distance, funding/OI percentile, L/S, perp CVD, spot/perp
+   CVD divergence. (Smart-money is the 7th, pending its ablation —
+   it replaces the weakest axis, never extends the list.)
+
 ## Decisions needed from Vincent
 
 1. Go on the forward lab as specified (all-witness, nothing published

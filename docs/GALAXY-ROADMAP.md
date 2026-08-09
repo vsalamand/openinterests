@@ -80,5 +80,14 @@ fait pas partie.
   2.1 it.1-3 (4 familles, 1 fuite brûlée) ; it.4 audit de cadre
   (gestion retirée, barre R:R et routeur acquittés).
 - Alts : verrou levé — l'extension SOL+ arrive avec l'étape 2.
-- Prochain jalon visible : cartes 2.1 dans le journal + section
-  Produits du dashboard.
+- **Pivot sélection-first (2026-08-09 soir)** : candidat funding
+  DÉGRADÉ en témoin (rien ne se publie) ; doctrine backtest=veto
+  actée ; étude on-chain des scalpers HL profitables (PF 1.90 à 31 %
+  de win rate, holds de 2-8h, entrées CONTRE le flux court terme) →
+  proposition **intraday-2.2 forward lab** (docs/INTRADAY-2.2-
+  SELECTION.md) notée 4/4/3 par le comex, amendements pliés (6 bras,
+  hiérarchie de lectures + multiplicité, bras nul, carte spécifiée,
+  smart-money par ablation). **En attente des 3 décisions de
+  Vincent** ; l'archiveur smart-money démarre à son go.
+- Prochain jalon visible : décisions 2.2 → build du lab (~1 jour) ;
+  en attendant, les témoins 2.1 journalisent et swing-2.2 tourne.

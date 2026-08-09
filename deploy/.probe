@@ -1,8 +1,4 @@
-# Comex multi-IA scoring of the intraday-2.2 selection-first forward lab
-# (NOTE x/5 contract). Read-only; reverted after the run.
-git fetch origin claude/status-check-y3rnln
-git checkout FETCH_HEAD -- analysis/consult.py docs/INTRADAY-2.2-SELECTION.md
-set -a; . ./.env; set +a
-PYTHONPATH=src ./.venv/bin/python analysis/consult.py \
-  --context docs/INTRADAY-2.2-SELECTION.md --lens comex
-echo "comex 2.2 scoring done"
+# Idle. Write a read-only diagnostic command here and push to run it on the
+# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
+# that fired it — never left armed.
+echo "probe idle"
