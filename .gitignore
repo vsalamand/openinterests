@@ -18,6 +18,8 @@ data/levels_outcomes.jsonl
 data/cron.log
 data/scan_5m_*.jsonl
 data/.scan.lock
+data/.preview.lock
+data/.preview-last-run
 
 # python venv (created on the VPS)
 .venv/

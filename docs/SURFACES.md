@@ -20,7 +20,7 @@ sweep this list.
 | 6 | Check-in | `daily_brief._swing_checkin` | check-in |
 | 7 | Weekly dashboard message (Telegram, ops) | `weekly_report.py` | ops |
 | 8 | Full-data appendix table | `renderers/audit.py` | brief |
-| 9 | **The dashboard PAGE** — exposure, the book, the report, the charts | `dashboard.py`, served by Caddy on the VPS | dashboard |
+| 9 | **The dashboard PAGE** — exposure, the book, the report, the charts, the ruleset changelog, the galaxy roadmap status | `dashboard.py`, served by Caddy on the VPS | dashboard |
 
 ## Facts and their surfaces
 
@@ -40,6 +40,8 @@ sweep this list.
 | Shadow control score | nowhere | the count of cards and of fills renders on 7 → 9; the W/L and the average R do NOT, and the line says why. `docs/SHADOW-CARDS.md` pre-registers the control cohort as read at ROUND BOUNDARIES — it is the comparison arm of H-C |
 | Cost | 7 → 9 (COÛTS) | generation is priced in dollars (`openinterests.cost` has the rate card for the two Claude models the pipeline generates with); the panels are measured in TOKENS and never priced, because no rate card here covers Fable, Grok or Gemini. One line each, and a week with no panel says so rather than showing nothing |
 | Health of the system | 7 → 9 (OPS) | the LAST line of `deploy/health_check.py`, verbatim — so it stays one line, and it NAMES its failures and warnings: a warning nobody can act on is a warning nobody acts on |
+| Galaxy roadmap status | 9 ("Roadmap — où on en est") | `docs/GALAXY-ROADMAP.md`'s Statut section, rendered VERBATIM (2026-08-09, Vincent: "savoir où on en est à tout moment") — the plan's single source of truth, so this section is never generated, only quoted. Missed by the sweep that closed A-34 the same day (it landed a batch later); found by the weekly review, 2026-08-09 |
+| Ruleset changelog | 9 ("Changelog des règles") | the last 5 `docs/RULESET.md` changelog lines, quoted — makes the PRODUCTS version-slices readable without a second document open. Same sweep gap as the roadmap row above, found the same review |
 | Live positions | 9 (COMPLETE — every live card, priced or not: a state page's duty is the opposite of the book's), 5c → 7, 3 (agent variant, sent WITH the dashboard) | never on the brief, and never on the daily agent bot since the split: what is carried has no deadline while no capital moves (Vincent 2026-08-07) |
 | How a waiting order relates to what is carried | 5c → 7, 9 | three markers, strongest first: `⚠ vs LONG` (it fills while that position is still live — STRICTLY inside its stop→target span, so both would be held at once), `↷ after SL` (opposite side, at or beyond either END of that span: the position closes at that very price, so they are never carried together), `↳ add-on` (SAME side at an open target: the same trade continued — an opposite order there is a succession, since the position closes at that price). Only `⚠` counts in EXPOSURE, and only on the rows the queue shows |
 | A card's state (carried / waiting) | 3 (agent variant, the pill AND the box's dashed border), 9, 5c → 7 | the pill carries STATE AND SIDE — `WAITING SHORT 63,300` (Vincent 2026-08-08 soir, reversing his morning state-only call: one chart per card removed the width constraint that forced the choice, and the word confirms what colour only suggests on a phone). The short form — state + price — survives only as the packed-layout backstop's escape |

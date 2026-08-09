@@ -14,6 +14,13 @@ on:
   push:
     paths: ["deploy/.preview"]
     branches-ignore: ["main"]
+# Queue rather than parallelize (2026-08-09, weekly review): the resource
+# this protects (the VPS's SCRATCH dir, the panel spend) is global, not
+# per-branch — preview.py's own lock/cooldown is the real enforcement, this
+# just stops GitHub from even starting a second job while one is running.
+concurrency:
+  group: preview
+  cancel-in-progress: false
 jobs:
   preview:
     # A rebase force-push re-touches marker paths already merged to

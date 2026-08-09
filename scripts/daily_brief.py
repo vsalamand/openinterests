@@ -849,6 +849,16 @@ def _agent_book(cards_path, spots: dict, now_ts: int, *,
             asset = c.get("asset", "?")
             head = (f"{arrow} {asset} {(c.get('direction') or '?').upper()} "
                     f"{_fmt_px(entry, entry)}")
+            # A forward-experiment card (intraday-2.x, e.g. the funding_fade
+            # candidate — CLAUDE.md: "cards ride the agent bot with an
+            # unmissable EXPLORATORY flag") must not blend into product
+            # EXPOSURE at a glance: the emission-time send() already flags
+            # it, but the book is a second surface the same fact has to
+            # reach (weekly review, 2026-08-09 — currently latent, since no
+            # arm is wired to publish a candidate yet, but the marker must
+            # exist before one is).
+            if (c.get("ruleset") or "").startswith("intraday-2."):
+                head = "🧪 " + head
             if s["status"] == "filled":
                 ref = s.get("entry_ref") or entry
                 pnl = _unrealised(c, ref, sp) if sp else None

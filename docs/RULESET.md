@@ -29,7 +29,7 @@ in `tests/test_ruleset_v2.py` are this file's guards.
 
 ## swing — active version: **swing-2.2**
 
-### swing-2.2 (2026-08-10; arbitrated "BE seul, oui, oui" + scored
+### swing-2.2 (2026-08-09; arbitrated "BE seul, oui, oui" + scored
 ### validation loop closed at 4.1/5; launches Monday 2026-08-11)
 
 The validated spec is docs/SWING-V2-RULES-REVIEW.md (§§2-4 + the three
@@ -133,7 +133,7 @@ a re-trigger card reuses its parent's emission-time context snapshot
 
 ## swing — superseded: swing-2.1 (never emitted a card)
 
-### swing-2.1 (2026-08-10; superseded by 2.2 the day before its
+### swing-2.1 (2026-08-09; superseded by 2.2 the same day, before its
 ### Monday launch)
 
 Vincent, reviewing swing-2.0 before its first card: *"Gestion : la
@@ -257,7 +257,7 @@ its interim cards belong to no decision count (round-1 closure note).
   pre-registration, dead as parameterized, no re-parametering.
   intraday-1.0 continues unchanged; a successor needs a NEW
   pre-registration (INTRADAY-V2-SPEC "GATE VERDICT").
-- 2026-08-10 — **swing-2.2**: the validated redesign ships (arbitrated
+- 2026-08-09 — **swing-2.2**: the validated redesign ships (arbitrated
   BE-only; scored loop 3.6 → 3.9 → 4.1/5). 15m-close entries with a
   0.25×ATR drift cap; BE-only at +1R on a 15m close (stop to entry
   +0.1R); 48h time-scratch (`scratched` status); ATR emission guard;
@@ -265,7 +265,7 @@ its interim cards belong to no decision count (round-1 closure note).
   witness arm with plan-id accounting; kill criteria pre-registered at
   N=30/N=60. First card cohort starts at the Monday 2026-08-11 run.
   swing-2.1 superseded before its first card (never emitted).
-- 2026-08-10 — **swing-2.1**: management suspended pre-launch (reader
+- 2026-08-09 — **swing-2.1**: management suspended pre-launch (reader
   review: the 50%@+0.5R rule is a salvage patch, not a trading rule —
   the math is in SWING-V2-RULES-REVIEW.md); filter unchanged; Monday
   launches filter-only. swing-2.0 never emitted a card.
