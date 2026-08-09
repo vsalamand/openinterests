@@ -235,11 +235,16 @@ its interim cards belong to no decision count (round-1 closure note).
 
 - 2026-08-09 — **intraday-2.1 forward experiment launched** (Vincent's
   go after the 3-iteration research loop + comex round + framework
-  audit): candidate funding_fade@95 BTC+ETH, unmanaged, at-signal
-  fills, Binance-5m resolution via the shared walk; witness arms
-  absorption/vwap-causal/funding@92/stale-SLA; $0 scan cron every 5
-  minutes. Exploratory-flagged, agent-bot only; intraday-1.0 continues
-  unchanged.
+  audit): candidate funding_fade@95 BTC+ETH, unmanaged, POST-settlement
+  entries only, at-signal fills, Binance-5m resolution via the shared
+  walk; witness arms absorption/vwap-causal/funding@92/stale-SLA; $0
+  scan cron every 5 minutes. Exploratory-flagged, agent-bot only;
+  intraday-1.0 continues unchanged. Launch-quote numbers (iteration 5,
+  causally clean): **+0.073R/fill OOS n=20, 8/9 grid** — the second
+  leak hunt (pre-settlement rate) cut the earlier +0.23 by two thirds;
+  the freeze clause (+0.10R@N=40) now sits deliberately ABOVE the
+  replayed expectation: the live experiment must beat its own replay
+  to survive.
 - 2026-08-09 — **intraday-2.0 gate FAILED — never launched**: both
   setup families failed the pre-registered launch gate on the
   corrected instrument (A on OOS flow — n=7 < 20 — despite +0.38R

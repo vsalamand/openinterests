@@ -57,11 +57,15 @@ fait pas partie.
   06:30 UTC (filtre + BE-only 15m + scratch 48h + bras témoins).
 - intraday-2.1 : **runner de détection SHIPPÉ** (scripts/intraday_scan
   .py, cron */5 auto-installé au prochain run-daily, asserté par
-  health_check) — candidat funding_fade@95 BTC+ETH sans gestion (fill
-  au close du signal, résolution Binance 5m via le walk partagé),
-  témoins absorption/vwap-causal/funding@92/SLA ; première fenêtre
-  active : lundi 07:00 UTC. Cadence attendue ~4 candidats/semaine ;
-  lectures pré-enregistrées N=30 / gel +0.10R@N=40 / −8R famille.
+  health_check) — candidat funding_fade@95 BTC+ETH sans gestion,
+  entrées POST-settlement uniquement (la revue du runner a brûlé un
+  2e lookahead : chiffre de lancement **+0.073R/fill OOS n=20, 8/9
+  grille** — les 2/3 du +0.23 précédent étaient la fuite), fill au
+  close du signal, résolution Binance 5m via le walk partagé ; témoins
+  absorption/vwap-causal/funding@92/SLA ; première fenêtre active :
+  lundi 07:00 UTC. ~4 candidats/semaine ; lectures pré-enregistrées
+  N=30 / gel +0.10R@N=40 (désormais AU-DESSUS de l'attente rejouée :
+  le live doit battre son replay pour survivre) / −8R famille.
 - Registre des recherches : 2.0 (2 familles mortes au gate) ;
   2.1 it.1-3 (4 familles, 1 fuite brûlée) ; it.4 audit de cadre
   (gestion retirée, barre R:R et routeur acquittés).

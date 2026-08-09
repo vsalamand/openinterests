@@ -1,9 +1,4 @@
-# Intraday-2.1 gate, iteration 5: FINAL numbers after the runner code
-# review — funding entries POST-settlement only (the pre-settlement rate
-# was lookahead live can never reproduce). These are the numbers the
-# launch quotes. Reverted after the run.
-git fetch origin claude/status-check-y3rnln
-git checkout FETCH_HEAD -- src/openinterests analysis/intraday_gate.py analysis/intraday_gate21.py
-set -a; . ./.env; set +a
-PYTHONPATH=src ./.venv/bin/python analysis/intraday_gate21.py --days 200 --iteration 5
-echo "gate21 iteration 5 done"
+# Idle. Write a read-only diagnostic command here and push to run it on the
+# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
+# that fired it — never left armed.
+echo "probe idle"
