@@ -317,5 +317,7 @@ def test_the_changelog_renders_the_ruleset_entries():
 def test_the_changelog_reader_parses_ruleset_md():
     db = _load_daily_brief()
     entries = db._ruleset_changelog()
-    assert entries and entries[0].startswith("2026-08-10")
+    # Entries are dated lines, newest first — pin the shape, not the
+    # specific top entry (every ruleset event prepends one).
+    assert entries and re.match(r"20\d\d-\d\d-\d\d", entries[0])
     assert len(entries) <= 5
