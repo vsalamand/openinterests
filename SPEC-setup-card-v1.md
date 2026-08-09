@@ -45,6 +45,9 @@ Règles de validation à l'émission :
 Source de prix : Hyperliquid Info API, endpoint `candleSnapshot` (intervalles 1m…1M disponibles, ~5 000 chandelles/requête). Granularité : 1h pour swing, 5m pour intraday.
 
 Machine à états : `open` → `no_fill | invalidated | target_hit | expired`.
+(Extension swing-2.2, 2026-08-10 : état terminal `scratched` — time-scratch
+48h ; sémantique d'entrée/BE sur clôture 15m. Le contrat de version est
+docs/RULESET.md ; ce spec reste la référence v1.)
 
 1. **no_fill** : la zone n'est jamais touchée avant expiry. Exclue de l'expectancy, taux rapporté séparément.
 2. Fill : `entry_ref` = borne défavorable de la zone (long → max, short → min). Conservateur.

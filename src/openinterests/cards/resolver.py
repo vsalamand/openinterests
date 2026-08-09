@@ -1,6 +1,7 @@
 """Card resolver (SPEC §5): pure state machine over candles + HL candle fetch.
 
-open -> no_fill | invalidated | target_hit | expired
+open -> no_fill | invalidated | target_hit | expired | scratched
+(`scratched` is swing-2.2's 48h time-scratch — docs/RULESET.md)
 
 Design constraints, in order:
 - DETERMINISM: `resolve_card(card, candles)` is a pure function — replaying it
@@ -25,7 +26,15 @@ HL = "https://api.hyperliquid.xyz/info"
 #: the Hyperliquid Info API candleSnapshot endpoint (1m..1M; ~5000 candles max
 #: per request, enough for 7 days of 1h or 24h of 5m).
 INTERVAL = {"swing": "1h", "intraday": "5m"}
-_SPAN_S = {"1h": 3600, "5m": 300}
+_SPAN_S = {"1h": 3600, "15m": 900, "5m": 300}
+
+
+def interval_for(card: dict) -> str:
+    """Resolution interval: the card's own management rule may override the
+    timeframe default (swing-2.2 resolves on 15m — its entry IS a 15m
+    close; HL serves ~52 days of 15m, ample for a 5-day horizon)."""
+    return ((card.get("management") or {}).get("interval")
+            or INTERVAL.get(card["timeframe"], "1h"))
 
 
 def fetch_hl_candles(coin: str, interval: str, start_ms: int, end_ms: int,
@@ -60,8 +69,33 @@ def resolve_card(card: dict, candles: list, now_ts: int) -> list:
     same candle window — `r_unmanaged`, the internal counterfactual the
     versioned measurement compares against (else `unmanaged_open: true`
     and the readout recomputes it from the candle archive).
+
+    Ruleset swing-2.2 (2026-08-10, BE-only arbitration): a card whose
+    management declares `entry: close_beyond` walks `_walk22` instead —
+    15m-close entry with a drift cap, touch stop/target, BE-only stop
+    move, 48h time-scratch. The counterfactual stamps only resolutions
+    the management SHAPED (a BE exit or a scratch): everything else is
+    identical in both walks by construction.
     """
-    events = _walk(card, candles, now_ts, card.get("management"))
+    mgmt = card.get("management")
+    if mgmt and mgmt.get("entry") == "close_beyond" \
+            and card["direction"] != "flat":
+        events = _walk22(card, candles, now_ts, mgmt)
+        last = events[-1] if events else None
+        if last and last.get("event") == "resolved" \
+                and (last.get("be_exit") or last.get("scratch")):
+            last["managed"] = True
+            plain_mgmt = {k: mgmt[k] for k
+                          in ("entry", "interval", "drift_cap_px",
+                              "drift_cap_atr_frac") if k in mgmt}
+            plain = _walk22(card, candles, now_ts, plain_mgmt)
+            if plain and plain[-1].get("event") == "resolved" \
+                    and plain[-1].get("r") is not None:
+                last["r_unmanaged"] = plain[-1]["r"]
+            else:
+                last["unmanaged_open"] = True
+        return events
+    events = _walk(card, candles, now_ts, mgmt)
     # Only a resolution the partial actually shaped needs the counterfactual;
     # without a partial the managed and unmanaged walks are identical.
     if events and events[-1].get("event") == "resolved" \
@@ -72,6 +106,146 @@ def resolve_card(card: dict, candles: list, now_ts: int) -> list:
             events[-1]["r_unmanaged"] = plain[-1]["r"]
         else:
             events[-1]["unmanaged_open"] = True
+    return events
+
+
+def _walk22(card: dict, candles: list, now_ts: int, mgmt: dict) -> list:
+    """swing-2.2 walk (docs/RULESET.md v2.2; SWING-V2-RULES-REVIEW §§2-4,8).
+
+    Entry: the FIRST 15m candle closing at/beyond the trigger fills the
+    card AT that close (the daily close arms the plan upstream; the 15m
+    layer decides execution). The arming close must sit within
+    `drift_cap_px` of the trigger AND short of the target — beyond either,
+    the card dies unfilled (`no_fill` + `drift_cap_exceeded`): chasing a
+    runaway close is a different, unpriced trade (§8).
+
+    Exits, same-candle priority stop > BE > scratch > target (§8):
+    - stop: touch of the invalidation (a stop that waits for a close can
+      blow far past — §4);
+    - BE stop, once moved: touch of entry + `be_offset_r`×R;
+    - scratch: no 15m close ≥ entry + `scratch_min_r`×R within
+      `scratch_hours` of the fill → exit at that candle's close
+      (status `scratched`);
+    - target: touch (a resting limit fills on the touch).
+
+    The stop moves to entry + `be_offset_r`×R at the CLOSE of the first
+    candle closing at/beyond entry + `be_r`×R — the candle's own dip is
+    not an exit (a stop that did not yet exist cannot fill; mirror of the
+    fill-candle rule). The fill candle itself contributes nothing after
+    the entry: the position opens AT its close, so its extremes pre-date
+    the position. R is denominated on the ACTUAL entry (the arming close),
+    not the trigger — the risk actually taken.
+    """
+    span = _SPAN_S[mgmt.get("interval", "15m")]
+    created = parse_iso(card["created_at"]).timestamp()
+    expiry = parse_iso(card["horizon_expiry"]).timestamp()
+    cid = card["card_id"]
+    zone = card["entry_zone"]
+    inv = card["invalidation"]
+    target = min(card["targets"]) if card["direction"] == "long" else max(card["targets"])
+    sign = 1.0 if card["direction"] == "long" else -1.0
+    trigger = zone["max"] if card["direction"] == "long" else zone["min"]
+    drift_cap = mgmt.get("drift_cap_px")
+    be_r, be_off = mgmt.get("be_r"), mgmt.get("be_offset_r", 0.0)
+    scratch_h, scratch_min = mgmt.get("scratch_hours"), mgmt.get("scratch_min_r")
+
+    usable = [c for c in candles
+              if created <= c["t"] and c["t"] + span <= min(expiry, now_ts)]
+
+    entry_px = risk = None
+
+    def _r(exit_price: float) -> float:
+        return round(sign * (exit_price - entry_px) / risk, 4)
+
+    mfe = mae = None
+
+    def _acc(fav=None, adv=None):
+        nonlocal mfe, mae
+        if fav is not None:
+            r = _r(fav)
+            mfe = r if mfe is None else max(mfe, r)
+        if adv is not None:
+            r = _r(adv)
+            mae = r if mae is None else min(mae, r)
+
+    be_px = be_ts = None
+    reached_min = False
+    filled_ts = None
+    events: list = []
+
+    def _resolved(status: str, end: float, exit_price: float,
+                  extra: "dict | None" = None) -> dict:
+        raw = _r(exit_price)
+        ev = {"event": "resolved", "card_id": cid, "status": status,
+              "ts": iso_from_epoch(end), "entry_ref": entry_px,
+              "exit_price": exit_price, "r": raw,
+              "mfe_r": raw if mfe is None else max(mfe, raw),
+              "mae_r": raw if mae is None else min(mae, raw),
+              **(extra or {})}
+        if be_ts:
+            ev["be_ts"] = iso_from_epoch(be_ts)
+        return ev
+
+    for c in usable:
+        end = c["t"] + span
+        if filled_ts is None:
+            if sign * (c["c"] - trigger) < 0:
+                continue
+            runaway = (drift_cap is not None
+                       and sign * (c["c"] - trigger) > drift_cap) \
+                or sign * (c["c"] - target) >= 0
+            if runaway:
+                return [{"event": "resolved", "card_id": cid,
+                         "status": "no_fill", "ts": iso_from_epoch(end),
+                         "entry_ref": None, "exit_price": None, "r": None,
+                         "drift_cap_exceeded": True}]
+            entry_px, risk = c["c"], abs(c["c"] - inv)
+            filled_ts = end
+            events.append({"event": "filled", "card_id": cid,
+                           "ts": iso_from_epoch(end), "entry_ref": entry_px})
+            continue
+        fav = c["h"] if sign > 0 else c["l"]
+        adv = c["l"] if sign > 0 else c["h"]
+        # The candle's own close counts for the scratch question before the
+        # scratch decision fires: both live at the candle CLOSE, so a close
+        # printing >= +0.5R exactly at the deadline is a printed close.
+        # STRICTLY within the window though: after a data gap spanning the
+        # deadline, a later close cannot retroactively satisfy "within 48h"
+        # — the scratch the rule owed still fires (review 2026-08-09).
+        close_r = sign * (c["c"] - entry_px) / risk
+        if scratch_min is not None and close_r >= scratch_min \
+                and (scratch_h is None or end <= filled_ts + scratch_h * 3600):
+            reached_min = True
+        if be_px is None and _touches(c, inv):
+            events.append(_resolved("invalidated", end, inv))
+            return events
+        if be_px is not None and sign * (adv - be_px) <= 0:
+            events.append(_resolved("invalidated", end, be_px,
+                                    {"be_exit": True}))
+            return events
+        if scratch_h is not None and not reached_min \
+                and end >= filled_ts + scratch_h * 3600:
+            events.append(_resolved("scratched", end, c["c"],
+                                    {"scratch": True}))
+            return events
+        if _touches(c, target):
+            events.append(_resolved("target_hit", end, target))
+            return events
+        if be_r is not None and be_px is None and close_r >= be_r:
+            be_px = entry_px + sign * be_off * risk
+            be_ts = end
+        _acc(fav=fav, adv=adv)
+
+    if now_ts >= expiry:
+        if filled_ts is None:
+            events.append({"event": "resolved", "card_id": cid,
+                           "status": "no_fill", "ts": card["horizon_expiry"],
+                           "entry_ref": None, "exit_price": None, "r": None})
+        else:
+            last_close = usable[-1]["c"] if usable else entry_px
+            events.append(_resolved("expired", parse_iso(
+                card["horizon_expiry"]).timestamp(), last_close))
+            events[-1]["ts"] = card["horizon_expiry"]
     return events
 
 
@@ -241,7 +415,8 @@ def run_resolver(journal_path, *, poster=post_json, now_ts: int,
     seen = {(ev.get("card_id"), ev.get("event")) for ev in events}
     appended = 0
     for cid, st in state.items():
-        if st["status"] in ("no_fill", "invalidated", "target_hit", "expired"):
+        if st["status"] in ("no_fill", "invalidated", "target_hit",
+                            "expired", "scratched"):
             continue
         card = st["card"]
         if card["direction"] == "flat":
@@ -250,7 +425,7 @@ def run_resolver(journal_path, *, poster=post_json, now_ts: int,
             start_ms = int(parse_iso(card["created_at"]).timestamp() * 1000)
             end_ms = int(min(parse_iso(card["horizon_expiry"]).timestamp(),
                              now_ts) * 1000)
-            candles = fetcher(card["asset"], INTERVAL.get(card["timeframe"], "1h"),
+            candles = fetcher(card["asset"], interval_for(card),
                               start_ms, end_ms, poster=poster)
             if not candles:
                 # A 200 with an empty candle window is a DATA GAP, not

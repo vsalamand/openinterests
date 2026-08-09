@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 
 from openinterests.cards import journal as journal_mod
 
-RESOLVED = ("no_fill", "invalidated", "target_hit", "expired")
+RESOLVED = ("no_fill", "invalidated", "target_hit", "expired", "scratched")
 
 #: Minimum filled-card count before a slice section renders. The sections
 #: below APPEAR AUTOMATICALLY in the weekly/report dumps once the journal
@@ -154,7 +154,7 @@ def render_report(journal_path) -> str:
         open_n = len(cards) - len(resolved)
         no_fill = [c for c in resolved if c["status"] == "no_fill"]
         filled = [c for c in resolved if c["status"] in
-                  ("invalidated", "target_hit", "expired")]
+                  ("invalidated", "target_hit", "expired", "scratched")]
         hits = [c for c in filled if c["status"] == "target_hit"]
         rs = [c["r"] for c in filled if c["r"] is not None]
         out.append(f"## {asset} · {timeframe} · lexicon {lex} · {model}")

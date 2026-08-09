@@ -41,7 +41,7 @@ from openinterests.cards import journal as journal_mod  # noqa: E402
 from openinterests.cards.report import SLICE_MIN, fill_session  # noqa: E402
 from openinterests.read import FRICTION_R  # noqa: E402
 
-FILLED_STATES = ("invalidated", "target_hit", "expired")
+FILLED_STATES = ("invalidated", "target_hit", "expired", "scratched")
 BOOT_DRAWS = 2000
 BOOT_SEED = 20260808  # closure date — fixed so reruns agree
 

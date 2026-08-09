@@ -1168,21 +1168,35 @@ def _cards_note(cards_path, timeframe: "str | None" = None,
 
 
 _EVENT_ICON = {"target_hit": "✅", "invalidated": "❌", "expired": "⌛",
-               "no_fill": "⚪"}
+               "no_fill": "⚪", "scratched": "➖"}
 
 
-def _excursion_line(status, mfe, mae, partial: bool = False) -> str:
+def _excursion_line(status, mfe, mae, partial: bool = False,
+                    be: bool = False, mgmt: "dict | None" = None) -> str:
     """One deterministic sentence on HOW the trade went — the cause→result
     link Grok's UX review found missing (2026-08-02). Excursions only, no
-    invented narrative. A managed break-even exit (swing-2.0) tells ITS
-    story: the stop that was hit sat at entry, not at the invalidation —
-    "reversed all the way to the stop" would misstate every one of them."""
+    invented narrative. A managed break-even exit (swing-2.0 partial or
+    swing-2.2 BE-only) tells ITS story: the stop that was hit sat at
+    entry, not at the invalidation — "reversed all the way to the stop"
+    would misstate every one of them."""
     if mfe is None or mae is None:
         return ""
+    if status == "scratched":
+        # Constants from the CARD's hashed management rule, never
+        # hardcoded twins: a grid promotion (48→72h, +0.5→+0.4R) must not
+        # leave the reader-facing story stating the old rule.
+        m = mgmt or {}
+        return (f"{m.get('scratch_hours', 48)}h without a "
+                f"{m.get('interval', '15m')} close at "
+                f"+{m.get('scratch_min_r', 0.5):g}R (MFE {mfe:+.2f}R) — "
+                "the time scratch cut the round-trip.")
     if status == "invalidated":
         if partial:
             return (f"Advanced {mfe:+.2f}R — 50% banked at the partial, "
                     "the rest exited at break-even.")
+        if be:
+            return (f"Advanced {mfe:+.2f}R — the stop had moved to "
+                    "break-even and the pullback filled it.")
         if mfe < 0.25:
             return (f"Never advanced (MFE {mfe:+.2f}R): the trigger broke "
                     "with no follow-through.")
@@ -1251,19 +1265,27 @@ def _notify_card_events(events, cards_path, env, telegram_send,
             head = f"{side} {entry:,.10g} [{tf}]" if entry is not None else side
             icon = _EVENT_ICON.get(ev.get("status"), "•")
             what = {"target_hit": "TP hit", "invalidated": "SL hit",
-                    "expired": "expired", "no_fill": "expired, no fill"}.get(
+                    "expired": "expired", "no_fill": "expired, no fill",
+                    "scratched": "time scratch"}.get(
                 ev.get("status"), ev.get("status", ""))
             partial = bool(ev.get("partial_ts"))
+            be = bool(ev.get("be_exit"))
             if partial and ev.get("status") == "invalidated":
                 # The stop that filled was the break-even stop, not the
                 # invalidation — a red "SL hit" beside a positive R read
                 # as a contradiction (swing-2.0 management).
                 icon, what = "➖", "BE exit after the partial"
+            elif be and ev.get("status") == "invalidated":
+                # swing-2.2 BE-only: same logic, no partial was taken.
+                icon, what = "➖", "BE exit (stop had moved to entry)"
+            if ev.get("drift_cap_exceeded"):
+                what = "no fill — runaway close beyond the drift cap"
             r = ev.get("r")
             lines = [f"{icon} Card {head} — {what}"
                      + (f" · {r:+.2f}R" if r is not None else "") + "."]
             exc = _excursion_line(ev.get("status"), ev.get("mfe_r"),
-                                  ev.get("mae_r"), partial=partial)
+                                  ev.get("mae_r"), partial=partial, be=be,
+                                  mgmt=card.get("management"))
             if exc:
                 lines.append(exc)
             after = _after_exit_line(card, ev, poster, now_ts)
@@ -1278,6 +1300,99 @@ def _notify_card_events(events, cards_path, env, telegram_send,
                 print(f"card notification send failed ({type(e).__name__})")
     except Exception as e:  # noqa: BLE001 — notifications never block the run
         print(f"card notifications failed ({type(e).__name__}); continuing")
+
+
+def _eth_witness_reason(asset: str, card_tf: str, state,
+                        briefs_dir, date: str) -> "str | None":
+    """swing-2.2 correlated-exposure guard (§7): ETH swing cards route to
+    the witness arm SYSTEMATICALLY while the 20-period BTC/ETH daily-return
+    correlation exceeds 0.85. Unavailable correlation (no same-day BTC
+    state cache, short series) is witness-side — the pre-registered bias
+    is toward the cap, never a silent pass. The asset gate sits OUTSIDE
+    the try: an exception must degrade to witness for ETH only — never
+    route a BTC product card (review 2026-08-09)."""
+    if asset != "ETH" or card_tf != "swing":
+        return None
+    try:
+        from openinterests.cards.emit import btc_eth_corr20
+        from openinterests.cards.ruleset import ETH_CORR_MAX, RULESET
+        if RULESET.get("swing") != "swing-2.2":
+            return None
+        btc_path = Path(briefs_dir) / f"{date}-BTC.state.json"
+        corr = None
+        if btc_path.exists():
+            corr = btc_eth_corr20(
+                state, json.loads(btc_path.read_text(encoding="utf-8")))
+        if corr is None:
+            return "ETH witness: BTC/ETH correlation unavailable"
+        if corr > ETH_CORR_MAX:
+            return f"ETH witness: BTC/ETH 20d corr {corr:.2f} > {ETH_CORR_MAX}"
+        return None
+    except Exception:  # noqa: BLE001 — the guard must never block emission
+        return "ETH witness: BTC/ETH correlation unavailable"
+
+
+def _emit_retriggers(cards_path, filtered_path,
+                     poster=None, now_ts: int = 0) -> int:
+    """swing-2.2 re-trigger, WITNESS-FIRST (§3 demoted by §7): a product
+    card stopped at BREAK-EVEN (never at the invalidation) leaves the plan
+    armed — one virtual re-entry card per parent, same levels, parent's
+    expiry, journaled in the filtered arm with `retrigger_of`/`plan_id`
+    lineage so the readout reports R per PLAN alongside R per card.
+    Forbidden when the regime has flipped to ranging (consistency with the
+    emission filter, judged on a fresh HL 4h fetch). Its first 20 triggers
+    stay virtual; product entry only on an EV-positive review at that N,
+    with its own kill criterion (R per plan < R per lone card → dead).
+
+    IDEMPOTENT FROM JOURNAL STATE (review 2026-08-09): the pass re-derives
+    childless BE exits from the cards journal every run — a crash between
+    the resolver's be_exit write and this pass loses nothing; the next run
+    heals it (bounded naturally by the parent-expiry check)."""
+    from openinterests.cards import journal as cards_journal
+    from openinterests.cards.emit import regime_from_candles_4h
+    from openinterests.cards.resolver import fetch_hl_candles
+    from openinterests.cards.schema import new_card_id, parse_iso
+
+    events = cards_journal.load_events(cards_path)
+    be_exits = [ev for ev in events
+                if ev.get("event") == "resolved" and ev.get("be_exit")]
+    if not be_exits:
+        return 0
+    states = cards_journal.cards_state(events)
+    f_events = cards_journal.load_events(filtered_path)
+    already = {e.get("retrigger_of") for e in f_events if e.get("retrigger_of")}
+    n = 0
+    for ev in be_exits:
+        parent = (states.get(ev.get("card_id")) or {}).get("card") or {}
+        if not (parent.get("ruleset") or "").startswith("swing-2.2"):
+            continue
+        if parent["card_id"] in already:
+            continue  # max one re-entry per parent
+        expiry = parse_iso(parent["horizon_expiry"]).timestamp()
+        if expiry - now_ts < 900:
+            continue  # not even one 15m candle left before the plan dies
+        try:
+            candles = fetch_hl_candles(parent["asset"], "4h",
+                                       (now_ts - 25 * 86400) * 1000,
+                                       now_ts * 1000, poster=poster)
+        except Exception:  # noqa: BLE001
+            candles = []
+        regime = regime_from_candles_4h(candles)
+        if regime == "ranging":
+            print(f"re-trigger suppressed ({parent['asset']}): regime "
+                  "flipped to ranging since the parent")
+            continue
+        child = {**parent, "card_id": new_card_id(), "created_at": _iso(now_ts)}
+        cards_journal.emit_raw(
+            child, _iso(now_ts), filtered_path,
+            reason="re-trigger witness (parent BE exit)",
+            extra={"retrigger_of": parent["card_id"],
+                   "plan_id": parent["card_id"]})
+        already.add(parent["card_id"])
+        n += 1
+        print(f"re-trigger witness card emitted ({parent['asset']}, "
+              f"plan {parent['card_id'][:8]})")
+    return n
 
 
 def _agent_events(cards_path, date: str, spots: dict,
@@ -1768,6 +1883,16 @@ def run(*, getter, poster, client, telegram_send, now_ts, env,
     except Exception as e:  # noqa: BLE001
         print(f"card resolver failed ({type(e).__name__}); continuing")
 
+    # Re-trigger witness pass (swing-2.2 §3, demoted to witness-first §7):
+    # a BE stop-out leaves the plan armed — ONE virtual re-entry card per
+    # parent, in the filtered arm, unless the regime flipped to ranging.
+    # Journal-derived and idempotent: runs every run, heals missed passes.
+    try:
+        _emit_retriggers(cards_path, _filtered_path(cards_path),
+                         poster=poster, now_ts=now_ts)
+    except Exception as e:  # noqa: BLE001
+        print(f"re-trigger pass failed ({type(e).__name__}); continuing")
+
     # Shadow control cohort (docs/SHADOW-CARDS.md): resolved silently — no
     # notifications, never published; read at round boundaries only.
     try:
@@ -2256,7 +2381,9 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
     try:
         n_cards, card_errors = cards_emit.emit_cards(
             read, brief_md, GEN_MODEL, cards_path, ts, state=state,
-            filtered_path=_filtered_path(cards_path))
+            filtered_path=_filtered_path(cards_path),
+            witness_reason=_eth_witness_reason(asset, card_tf, state,
+                                               briefs_dir, date))
         msg = f"cards: emitted {n_cards}"
         if card_errors:
             msg += ", rejected: " + " | ".join(card_errors)

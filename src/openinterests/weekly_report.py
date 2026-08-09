@@ -145,7 +145,8 @@ def _product_lines(rows: list) -> list:
 def _cohort_stats(states: list) -> dict:
     """Fill progress + outcomes over one cohort's card states (all-time)."""
     resolved = [s for s in states
-                if s["status"] in ("target_hit", "invalidated", "expired")]
+                if s["status"] in ("target_hit", "invalidated", "expired",
+                                   "scratched")]
     live_filled = [s for s in states if s["status"] == "filled"]
     rs = [s["r"] for s in resolved if s.get("r") is not None]
     wins = sum(1 for r in rs if r > 0)
