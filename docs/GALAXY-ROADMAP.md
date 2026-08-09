@@ -65,29 +65,33 @@ fait pas partie.
 - Étape courante : **1**
 - swing-2.2 : ruleset actif, premier run produit lundi 2026-08-11
   06:30 UTC (filtre + BE-only 15m + scratch 48h + bras témoins).
-- intraday-2.1 : **runner de détection SHIPPÉ** (scripts/intraday_scan
-  .py, cron */5 auto-installé au prochain run-daily, asserté par
-  health_check) — candidat funding_fade@95 BTC+ETH sans gestion,
-  entrées POST-settlement uniquement (la revue du runner a brûlé un
-  2e lookahead : chiffre de lancement **+0.073R/fill OOS n=20, 8/9
-  grille** — les 2/3 du +0.23 précédent étaient la fuite), fill au
-  close du signal, résolution Binance 5m via le walk partagé ; témoins
-  absorption/vwap-causal/funding@92/SLA ; première fenêtre active :
-  lundi 07:00 UTC. ~4 candidats/semaine ; lectures pré-enregistrées
-  N=30 / gel +0.10R@N=40 (désormais AU-DESSUS de l'attente rejouée :
-  le live doit battre son replay pour survivre) / −8R famille.
-- Registre des recherches : 2.0 (2 familles mortes au gate) ;
-  2.1 it.1-3 (4 familles, 1 fuite brûlée) ; it.4 audit de cadre
-  (gestion retirée, barre R:R et routeur acquittés).
+- **intraday-2.2 forward lab : SHIPPÉ** (go Vincent sur la proposition
+  v2.2, comex 4/4/3) — sélection-first, tout-témoin, rien ne se
+  publie. Trigger T3 capitulation fade (holds 2-8h, expiry 8h, aucun
+  add) × BTC/ETH × bras raw/selected (6 axes de confluence gelés 90
+  jours, SELECT_MIN 4, axe injugeable = défavorable) + bras nul
+  hash-seedé. **T1 sweep-reclaim VETO au passage replay de la doctrine**
+  (−0.166R net n=85, sous la ligne −0.15R pré-enregistrée et sous le
+  bras nul — mort n°7 du registre) ; T2 absorption reste gelé. Détection intraday/detect22.py,
+  runner scripts/intraday_scan.py (cron */5 existant, stamp
+  intraday-2.2), résolution Binance 5m via le walk partagé. Première
+  fenêtre active : lundi 2026-08-11 07:00 UTC. Lecture PRIMAIRE
+  pré-enregistrée : lift selected-vs-raw poolé à N≥40 fills ;
+  promotion = N≥15/bras + mean R > 0 + lift > 0 + go Vincent ; −8R
+  par bras auto-stop. Le candidat 2.1 (funding_fade) est retiré
+  SANS avoir journalisé une carte (cron jamais actif — funding jugé
+  le moins fiable des indicateurs).
+- **Archiveur smart-money : DÉMARRÉ** — la watchlist des scalpers HL
+  profitables (analysis/hl_traders.py → data/hl_watchlist.json) est
+  pollée toutes les 15 min (clearinghouseState) vers
+  data/hl_smart.jsonl (heartbeat + positions). Axe de sélection par
+  ablation pré-enregistrée seulement, après ~4 semaines d'archive.
+- Registre des recherches : 2.0 (2 familles mortes au gate) ; 2.1
+  it.1-3 (4 familles, 2 fuites brûlées) ; it.4 audit de cadre
+  (gestion retirée, barre R:R et routeur acquittés) ; 2.1 candidat
+  retiré pré-lancement (doctrine sélection-first) ; T1 hold-hours
+  veto au replay 2.2 (mort n°7).
 - Alts : verrou levé — l'extension SOL+ arrive avec l'étape 2.
-- **Pivot sélection-first (2026-08-09 soir)** : candidat funding
-  DÉGRADÉ en témoin (rien ne se publie) ; doctrine backtest=veto
-  actée ; étude on-chain des scalpers HL profitables (PF 1.90 à 31 %
-  de win rate, holds de 2-8h, entrées CONTRE le flux court terme) →
-  proposition **intraday-2.2 forward lab** (docs/INTRADAY-2.2-
-  SELECTION.md) notée 4/4/3 par le comex, amendements pliés (6 bras,
-  hiérarchie de lectures + multiplicité, bras nul, carte spécifiée,
-  smart-money par ablation). **En attente des 3 décisions de
-  Vincent** ; l'archiveur smart-money démarre à son go.
-- Prochain jalon visible : décisions 2.2 → build du lab (~1 jour) ;
-  en attendant, les témoins 2.1 journalisent et swing-2.2 tourne.
+- Prochain jalon visible : premiers fills témoins 2.2 dans la semaine ;
+  première lecture de lift à N≥40 (~2-3 semaines) ; refresh
+  hebdomadaire de la watchlist smart-money.

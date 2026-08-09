@@ -1,6 +1,10 @@
 # Intraday 2.2 — the selection-first forward lab
 
-**Status: FOR COMEX SCORING then VINCENT'S ARBITRAGE, 2026-08-09.**
+**Status: ADOPTED — Vincent, 2026-08-09: "Ok go sur la proposition
+v2.2" (the three decisions below granted with the go). The lab is
+built: `intraday/detect22.py` + `scripts/intraday_scan.py`, ruleset
+stamp `intraday-2.2` (RULESET.md entry of the same date); the T1/T3
+veto replay is `analysis/veto22.py`.**
 Replaces the 2.1 candidate approach under the day's two doctrine
 changes (Vincent): *backtests are a VETO, never a proof* — validation
 is forward; and *the edge lives in trigger/selection* — regime,
@@ -123,10 +127,40 @@ N≥40 in ~2-3 weeks, the first selection-lift read within a month.
    trigger (direction + intensity); it may join the confluence only
    after a selected-with vs selected-without ablation on forward
    fills. Until then it archives, nothing more.
-6. **Axis list capped at 6 and frozen 90 days** (Grok): regime,
-   structure-distance, funding/OI percentile, L/S, perp CVD, spot/perp
-   CVD divergence. (Smart-money is the 7th, pending its ablation —
-   it replaces the weakest axis, never extends the list.)
+6. **Axis list capped at 6 and frozen 90 days** (Grok) — the exact
+   implemented list (`detect22.confluence`, selected at score ≥ 4/6):
+   (1) regime — yesterday's router label ranging; (2) structure — the
+   entry within 0.3% of a prior-day level or the swept reference;
+   (3) funding — sign against the trade AND |rate| ≥ 70th pctile
+   (the crowd pays us); (4) OI — falling over the last hour
+   (deleveraging); (5) perp CVD — entry AGAINST the 1h perp taker
+   delta (the profitable cohort's signature); (6) spot/perp
+   divergence — spot flow not confirming perp, or already with the
+   trade. An unjudgeable axis counts UNFAVORABLE (bias toward the raw
+   arm). Smart-money is the 7th, pending its ablation — it replaces
+   the weakest axis, never extends the list.
+
+## Veto pass result (2026-08-09, pre-first-journal — §2 executed)
+
+`analysis/veto22.py` on the 200d BTC 5m cache (131 weekday sessions,
+unmanaged, per-trade friction), veto line pre-registered in the script
+before the run (mean net < −0.15R at n ≥ 20 → frozen out):
+
+- **T1 sweep-reclaim (hold-hours): VETOED** — −0.166R net, n=85,
+  median −1.254R, and WORSE than the null arm (−0.081R). The 8h
+  re-frame is not the trade the 2.0 gate measured at +0.38R on its
+  short horizon; that form would need its own pre-registration.
+  Recorded observation (not a rule change): its split was trending
+  +0.23R / ranging −0.43R — opposite to the frozen regime axis's
+  mean-reversion prior. The axis list stays frozen; the forward
+  readout will speak.
+- **T3 capitulation fade: not vetoed** — +0.052R net, n=17 (win 52%,
+  gross +0.226R). A non-veto proves nothing; the lab measures forward.
+- **Null arm** — −0.081R net over 131 entries: the zero line the
+  selection lift is judged against.
+
+The lab therefore launches **T3 × BTC/ETH × raw/selected + null**
+(search-ledger death #7 for T1 hold-hours; T2 stays frozen).
 
 ## Decisions needed from Vincent
 

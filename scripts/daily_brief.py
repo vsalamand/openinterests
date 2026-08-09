@@ -1925,11 +1925,13 @@ def run(*, getter, poster, client, telegram_send, now_ts, env,
 
     # Setup-card resolver (SPEC §5): once per run — the journal spans all
     # assets and resolution is deterministic over candle history.
-    # intraday-2.1 cards are the SCAN's to resolve (Binance 5m, the venue
-    # their gate replayed) — the pipeline's HL fetcher must never touch
-    # them (RULESET.md venue clause; review 2026-08-09).
+    # at_signal cards (the 2.x scan's, resolved on Binance — the venue
+    # their replays used) are never the pipeline's to resolve: the HL
+    # fetcher must not touch them (RULESET.md venue clause). Keyed on the
+    # management SEMANTICS so a version bump cannot silently re-expose
+    # them (review 2026-08-09).
     def not_scan(c):
-        return c.get("ruleset") != "intraday-2.1"
+        return (c.get("management") or {}).get("entry") != "at_signal"
     try:
         new_events: list = []
         n_ev = cards_resolver.run_resolver(cards_path, poster=poster,

@@ -200,6 +200,19 @@ def main() -> int:
             continue
         print(f"\n## {label} — behavior")
         _behavior(trips_g, candles)
+    # The smart-money watchlist (2.2 §4): the profitable cohort's
+    # addresses, consumed by the scan's 15-minute position archiver.
+    # Re-running this study refreshes it (weekly probe, or on demand).
+    try:
+        Path("data").mkdir(exist_ok=True)
+        (Path("data") / "hl_watchlist.json").write_text(json.dumps(
+            {"ts": int(time.time()),
+             "addrs": [c["addr"] for c in
+                       sorted(winners, key=lambda x: -x["net"])]},
+            sort_keys=True) + "\n", encoding="utf-8")
+        print(f"\nwatchlist written: {len(winners)} addrs")
+    except OSError as e:
+        print(f"watchlist write failed ({type(e).__name__})")
     all_trips = [t for c in winners for t in c["trips"]]
     print(f"\n({time.time() - t_start:.0f}s)")
     return 0
