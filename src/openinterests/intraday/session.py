@@ -70,6 +70,35 @@ def session_vwap(candles: list, upto_ts: "int | None" = None) -> "float | None":
     return pv / vol if vol else None
 
 
+def vwap_band(candles: list, upto_ts: "int | None" = None) -> "tuple | None":
+    """(vwap, volume-weighted std of typical price) over closed candles —
+    the ±1σ band F2 breaks out of. None without volume."""
+    tps, vols = [], []
+    for c in candles:
+        if upto_ts is not None and c["t"] + SPAN_5M > upto_ts:
+            continue
+        v = float(c.get("v") or 0)
+        if v:
+            tps.append((float(c["h"]) + float(c["l"]) + float(c["c"])) / 3)
+            vols.append(v)
+    tot = sum(vols)
+    if not tot:
+        return None
+    vwap = sum(t * v for t, v in zip(tps, vols)) / tot
+    var = sum(v * (t - vwap) ** 2 for t, v in zip(tps, vols)) / tot
+    return vwap, var ** 0.5
+
+
+def pct_of(sorted_vals: list, q: float) -> "float | None":
+    """q-th percentile (0-100) of a pre-sorted list — the deterministic
+    threshold form every 2.1 family uses instead of absolute levels."""
+    if not sorted_vals:
+        return None
+    i = max(0, min(len(sorted_vals) - 1,
+                   round(q / 100 * (len(sorted_vals) - 1))))
+    return sorted_vals[i]
+
+
 def volume_profile(candles: list) -> "dict | None":
     """POC/VAH/VAL of a candle set: volume spread uniformly across each
     candle's high-low range into price-proportional bins, value area grown

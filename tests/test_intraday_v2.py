@@ -359,3 +359,129 @@ def test_weekends_are_skipped_by_the_gate():
     assert _weekday(D) is True                       # Tuesday
     assert _weekday(D + 4 * 86400) is False          # Saturday
     assert _weekday(D + 5 * 86400) is False          # Sunday
+
+
+# ===================================== 2.1 families (docs/INTRADAY-2.1-RESEARCH)
+
+from openinterests.intraday.detect21 import (  # noqa: E402
+    FAMILIES21, MIN_STOP_PCT, detect_absorption, detect_cascade,
+    detect_funding_fade, detect_vwap_break,
+)
+
+
+def _c21(min_of_day, o, h, l, c, v=10.0, tb=5.0):  # noqa: E741
+    return {"t": D + min_of_day * 60, "o": o, "h": h, "l": l, "c": c,
+            "v": v, "tb": tb}
+
+
+def _state21(spread=10.0):
+    return {"day": D, "regime": "ranging",
+            "delta_sorted": sorted(x * spread / 10 for x in range(-10, 11))}
+
+
+def test_21_grids_center_on_the_registered_params():
+    for fam, (fn, base, grid) in FAMILIES21.items():
+        frees = list(grid[0].keys())
+        assert len(frees) == 2, fam            # simplicity cap holds
+        assert {k: base[k] for k in frees} in grid, fam
+    assert MIN_STOP_PCT == 0.40
+
+
+def test_21_absorption_fades_an_absorbed_extreme_toward_vwap():
+    candles = []
+    for i in range(40):                       # 09:00+, oscillating +-400
+        px = 70000 + (400 if i % 2 else -400)
+        candles.append(_c21(540 + i * 5, px, px + 20, px - 20, px))
+    candles.append(_c21(740, 70400, 70900, 70350, 70750, v=60, tb=50))
+    setups = detect_absorption(candles, _state21())
+    assert len(setups) == 1
+    s = setups[0]
+    assert s["family"] == "absorption" and s["direction"] == "short"
+    assert s["entry"] == 70750.0
+    # Structural stop (0.10% past the extreme) is under the 0.40% floor:
+    # widened to the fundability minimum.
+    assert abs(s["stop"] - 70750 * 1.004) < 0.5
+    assert s["rr_gross"] >= 2.0
+    assert s["arm"] == "product"              # ranging = its regime
+    # Absorption on a trending day journals as witness (regime routing).
+    trending = {**_state21(), "regime": "trending"}
+    assert detect_absorption(candles, trending)[0]["arm"] == "witness"
+    # Same candle WITHOUT the delta extreme: no setup (flow is the trigger).
+    candles[-1] = _c21(740, 70400, 70900, 70350, 70750, v=60, tb=30)
+    assert detect_absorption(candles, _state21()) == []
+
+
+def test_21_vwap_break_needs_volume_and_cvd_together():
+    candles = []
+    for i in range(30):                       # rising tape, modest flow
+        px = 70000 + i * 10
+        candles.append(_c21(780 + i * 5, px, px + 15, px - 15, px + 10,
+                            v=10, tb=6))
+    # The break prints at 15:30 — post-IB, where the trend family is
+    # allowed to act (its router input closes at 14:30; causality rule).
+    candles.append(_c21(930, 70300, 70560, 70300, 70550, v=30, tb=25))
+    trending = {**_state21(), "regime": "trending"}
+    setups = detect_vwap_break(candles, trending)
+    assert len(setups) == 1
+    s = setups[0]
+    assert s["family"] == "vwap_break" and s["direction"] == "long"
+    assert s["entry"] == 70550.0 and s["rr_gross"] == 2.5
+    assert s["stop"] < 70550.0                # at the session VWAP
+    assert s["arm"] == "product"              # its regime
+    # One family per regime: the same break on a RANGING day is measured
+    # in the witness arm, never published (iteration 1: +0.50R trending
+    # vs -0.50R ranging OOS — the split the thesis predicts).
+    assert detect_vwap_break(candles, _state21())[0]["arm"] == "witness"
+    # The break without volume expansion must not trigger (conjunction:
+    # a session-long buy tape keeps CVD above its MA, so volume is the
+    # discriminating leg on this fixture).
+    weak = candles[:-1] + [_c21(930, 70300, 70560, 70300, 70550, v=10,
+                                tb=8)]
+    assert detect_vwap_break(weak, _state21()) == []
+
+
+def test_21_cascade_fades_forced_seller_exhaustion():
+    candles = [_c21(540 + i * 5, 70000, 70020, 69980, 70000)
+               for i in range(10)]
+    candles += [
+        _c21(590, 70000, 70010, 69400, 69450, v=50, tb=0),
+        _c21(595, 69450, 69460, 68900, 68950, v=50, tb=0),
+        _c21(600, 68950, 68960, 68450, 68500, v=50, tb=0),  # -2.2% run
+        _c21(605, 68500, 68750, 68450, 68700, v=50, tb=40),  # flow flips
+    ]
+    setups = detect_cascade(candles, _state21())
+    assert len(setups) == 1
+    s = setups[0]
+    assert s["family"] == "cascade" and s["direction"] == "long"
+    assert s["entry"] == 68700.0
+    assert s["target"] == round(68450 + 0.5 * (70000 - 68450), 2)
+    assert abs(s["entry"] - s["stop"]) / s["entry"] >= 0.006 - 1e-6
+    # A green candle whose own delta stays negative is not exhaustion.
+    candles[-1] = _c21(605, 68500, 68750, 68450, 68700, v=50, tb=10)
+    assert detect_cascade(candles, _state21()) == []
+
+
+def test_21_funding_fade_fades_the_crowded_side_at_the_timestamp():
+    ev = D + 8 * 3600
+    candles = [
+        {"t": ev - 600, "o": 70000, "h": 70050, "l": 69950, "c": 69960,
+         "v": 10, "tb": 4},   # red candle inside the +-15min window
+    ]
+    fctx = {ev: {"rate": 0.0008, "thr": 0.0003}}
+    setups = detect_funding_fade(candles, {"day": D}, funding=fctx)
+    assert len(setups) == 1
+    s = setups[0]
+    assert s["direction"] == "short"          # positive funding = crowd long
+    assert s["entry"] == 69960.0
+    assert abs(s["stop"] - 69960 * 1.007) < 0.5
+    assert s["expiry_ts"] == s["ts"] + 4 * 3600
+    # Below the percentile threshold: the timestamp is quiet, no trade.
+    assert detect_funding_fade(candles, {"day": D},
+                               funding={ev: {"rate": 0.0002,
+                                             "thr": 0.0003}}) == []
+
+
+def test_21_per_trade_friction_reads_the_stop_width():
+    from analysis.intraday_gate21 import friction_of
+    assert abs(friction_of({"entry": 100.0, "stop": 99.5}) - 0.24) < 1e-9
+    assert abs(friction_of({"entry": 100.0, "stop": 99.0}) - 0.12) < 1e-9
