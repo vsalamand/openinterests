@@ -1,10 +1,17 @@
 # Intraday v2 — spec (session product, decorrelated)
 
-**Status: FOR VINCENT'S VALIDATION, 2026-08-10** (plan approved
-2026-08-09 with: slot 13:00 kept + a 14:30 check when needed, BTC
-only; the two setup families below are the part he asked to see to
-validate/amend). Parent: docs/INTRADAY-V2-PLAN.md. Builds Mon–Wed,
-target launch Thursday 2026-08-14 as ruleset **intraday-2.0**.
+**Status: GATE FAILED, 2026-08-09 — intraday-2.0 does NOT launch.**
+Both families failed the pre-registered launch gate on the corrected
+instrument (see "GATE VERDICT" at the bottom; the pre-registration
+says failure = family dead, no re-parametering). The current
+intraday-1.0 brief keeps running unchanged. Any successor is a NEW
+pre-registration on Vincent's decision, carrying the acknowledged
+false-discovery count of having seen this replay.
+
+Original status, kept for the record: FOR VINCENT'S VALIDATION,
+2026-08-10 (plan approved 2026-08-09 with: slot 13:00 kept + a 14:30
+check when needed, BTC only). Parent: docs/INTRADAY-V2-PLAN.md.
+Build was Mon–Wed, target launch Thursday 2026-08-14.
 
 ## Session clock (UTC, fixed)
 
@@ -239,3 +246,38 @@ failed — and the geometry can clear its bar (R:R 4.0 at the edge,
 alternative (keep mid-IB, drop B's bar to 2.0 gross) is Vincent's to
 pick; one constant flips either way. The gate runs with 0.25 until his
 arbitrage.
+
+
+## GATE VERDICT (2026-08-09, replay v2 — instrument code-reviewed and
+## fixed before this reading; full figures in probe job 31314688983)
+
+Binance spot 5m, 131 weekday sessions 2026-02-06 → 2026-08-07, OOS =
+last 40% (from 2026-05-27; 35 ranging + 18 trending days by the
+router). Friction 0.20R frozen. The FIRST replay (job 31313906476) was
+discarded: a code-review pass found 10 instrument defects (multi-candle
+sweeps never detected, 15m retest buckets truncated, one candle holed
+per cache page, criterion 1 structurally unpassable for B…) — a family
+must die for market reasons, not arithmetic. Verdict on the CORRECTED
+instrument:
+
+- **Setup A — sweep-reclaim: FAIL on N_oos alone.** 23 product + 62
+  witness setups; OOS n=7 (0.7/week, criterion needs ≥20) at
+  **+0.38R net/fill**, grid **9/9 cells positive**, both regimes
+  present, positive at both expiries. Descriptively: everything that
+  fired was net-positive out-of-sample with full grid consistency —
+  the family died of FLOW, not expectancy. The 2.5R-gross bar plus
+  the CVD confirmation reject ~90% of candidates.
+- **Setup B — IB break-retest: FAIL on everything.** 2 product setups
+  in 131 sessions (0.1/week); the IB structure at these thresholds
+  essentially never completes a retest-hold that pays. Dead by any
+  reading, even under the favorable amended stop.
+- **The confirmation filter carries real signal**: A's witness arm
+  (CVD-unconfirmed) ran **−0.36R net/fill over n=62** against the
+  confirmed arm's +0.38R — H-I2's answer in replay, and the single
+  strongest fact this gate produced.
+
+Per the pre-registration these families are dead as parameterized —
+no re-parametering. What this does NOT decide (Vincent's arbitrage):
+whether a NEW pre-registration (e.g. sweep-reclaim with a different
+flow/selectivity trade-off) is worth a fresh gate, knowing the
+false-discovery count now includes this replay.
