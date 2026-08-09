@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""What the best Hyperliquid intraday traders ACTUALLY do — on-chain study.
+
+Vincent, 2026-08-09: *"Regarde ce que font les meilleurs traders intraday
+sur Hyperliquid… je pense qu'il y a quelque chose qu'on rate sur les
+triggers / la sélection des trades."* Hyperliquid fills are public: this
+script reads them instead of asking anyone's opinion.
+
+Method (deterministic, read-only):
+  1. Leaderboard → accounts ranked by 30-day ROI with meaningful size.
+  2. userFills per account (~2000 most recent) → round-trips
+     reconstructed from startPosition (flat→flat, sign flips split).
+  3. The INTRADAY cohort = traders whose median hold sits in
+     [10min, 24h] with ≥10 BTC/ETH/SOL round-trips.
+  4. Aggregates: hold times, win rate, profit factor, long/short split,
+     scale-in behavior, maker share of entries.
+  5. THE JOIN (our question): each BTC entry matched against our Binance
+     5m cache — was the entry WITH or AGAINST the 1h momentum? above or
+     below the session VWAP? with or against the 5m taker delta? Do the
+     WINNING trips differ from the losing ones on those axes?
+
+Runs on the VPS (leaderboard is geo-blocked from the dev container):
+  PYTHONPATH=src ./.venv/bin/python analysis/hl_traders.py
+"""
+from __future__ import annotations
+
+import json
+import statistics
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from openinterests.data.http import get_json, post_json
+from openinterests.data.adapters.hyperliquid import HL, LEADERBOARD
+
+COINS = ("BTC", "ETH", "SOL")
+MIN_ACCOUNT_USD = 250_000
+TOP_N = 40
+MIN_TRIPS = 10
+HOLD_LO_S, HOLD_HI_S = 600, 24 * 3600
+
+
+def _month_roi(row: dict) -> float:
+    for w in row.get("windowPerformances") or []:
+        if isinstance(w, (list, tuple)) and len(w) == 2 and w[0] == "month":
+            try:
+                return float(w[1].get("roi") or 0)
+            except (TypeError, ValueError, AttributeError):
+                return 0.0
+    return 0.0
+
+
+def _value(row: dict) -> float:
+    try:
+        return float(row.get("accountValue") or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def top_accounts(getter=get_json) -> list:
+    data = getter(LEADERBOARD)
+    rows = data.get("leaderboardRows") if isinstance(data, dict) else data
+    rows = [r for r in (rows or [])
+            if isinstance(r, dict) and r.get("ethAddress")
+            and _value(r) >= MIN_ACCOUNT_USD]
+    rows.sort(key=_month_roi, reverse=True)
+    return [r["ethAddress"] for r in rows[:TOP_N]]
+
+
+def round_trips(fills: list) -> list:
+    """Flat→flat episodes per coin from the fills' own startPosition."""
+    by_coin: dict = {}
+    for f in sorted(fills, key=lambda x: x.get("time") or 0):
+        if f.get("coin") not in COINS:
+            continue
+        by_coin.setdefault(f["coin"], []).append(f)
+    trips = []
+    for coin, rows in by_coin.items():
+        cur = None
+        for f in rows:
+            try:
+                start = float(f.get("startPosition") or 0)
+                sz = float(f["sz"]) * (1 if f.get("side") == "B" else -1)
+                t = int(f["time"]) // 1000
+                px = float(f["px"])
+            except (TypeError, ValueError, KeyError):
+                continue
+            after = start + sz
+            if cur is None:
+                if abs(start) > 1e-12:
+                    continue   # mid-trip history truncation: skip to flat
+                cur = {"coin": coin, "open_t": t, "dir": "long" if sz > 0
+                       else "short", "entry_px": px, "pnl": 0.0, "fees": 0.0,
+                       "n_fills": 0, "maker_entries": 0, "entry_fills": 0}
+            cur["n_fills"] += 1
+            try:
+                cur["pnl"] += float(f.get("closedPnl") or 0)
+                cur["fees"] += float(f.get("fee") or 0)
+            except (TypeError, ValueError):
+                pass
+            opening = (cur["dir"] == "long") == (sz > 0)
+            if opening:
+                cur["entry_fills"] += 1
+                if not f.get("crossed", True):
+                    cur["maker_entries"] += 1
+            if abs(after) < 1e-12 or after * (start or after) < 0:
+                cur["close_t"] = t
+                cur["hold_s"] = t - cur["open_t"]
+                cur["net"] = cur["pnl"] - cur["fees"]
+                trips.append(cur)
+                cur = None if abs(after) < 1e-12 else {
+                    "coin": coin, "open_t": t,
+                    "dir": "long" if after > 0 else "short", "entry_px": px,
+                    "pnl": 0.0, "fees": 0.0, "n_fills": 0,
+                    "maker_entries": 0, "entry_fills": 0}
+    return trips
+
+
+def load_btc_5m(path=Path("data/binance_5m.jsonl")) -> dict:
+    """{t: candle} for the join axes."""
+    out = {}
+    if not path.exists():
+        return out
+    for ln in path.read_text(encoding="utf-8").splitlines():
+        if ln.strip():
+            c = json.loads(ln)
+            out[c["t"]] = c
+    return out
+
+
+def entry_axes(trip: dict, candles: dict) -> "dict | None":
+    """Momentum / VWAP-side / delta-sign at the entry, from OUR cache."""
+    t0 = trip["open_t"] - trip["open_t"] % 300
+    c = candles.get(t0)
+    if c is None:
+        return None
+    hist = [candles.get(t0 - i * 300) for i in range(1, 13)]
+    if any(h is None for h in hist):
+        return None
+    mom = c["c"] - hist[-1]["c"]          # 1h momentum
+    day0 = t0 - t0 % 86400
+    day = [candles.get(day0 + i * 300) for i in range((t0 - day0) // 300 + 1)]
+    day = [d for d in day if d]
+    pv = sum((d["h"] + d["l"] + d["c"]) / 3 * d["v"] for d in day)
+    vol = sum(d["v"] for d in day)
+    vwap = pv / vol if vol else None
+    delta = 2 * c.get("tb", 0) - c.get("v", 0)
+    sign = 1 if trip["dir"] == "long" else -1
+    return {"with_momentum": mom * sign > 0,
+            "above_vwap": (c["c"] > vwap) if vwap else None,
+            "with_delta": delta * sign > 0}
+
+
+def fmt_pct(n, d):
+    return f"{100 * n / d:.0f}%" if d else "n/a"
+
+
+def main() -> int:
+    t_start = time.time()
+    addrs = top_accounts()
+    print(f"# HL top-trader study — {len(addrs)} accounts "
+          f"(>=${MIN_ACCOUNT_USD // 1000}k, ranked by 30d ROI)")
+    candles = load_btc_5m()
+    cohort = []
+    for addr in addrs:
+        try:
+            fills = post_json(HL, {"type": "userFills", "user": addr,
+                                   "aggregateByTime": True})
+        except Exception:  # noqa: BLE001
+            continue
+        trips = [t for t in round_trips(fills or []) if "hold_s" in t]
+        if len(trips) < MIN_TRIPS:
+            continue
+        med_hold = statistics.median(t["hold_s"] for t in trips)
+        if not HOLD_LO_S <= med_hold <= HOLD_HI_S:
+            continue
+        cohort.append({"addr": addr, "trips": trips, "med_hold": med_hold})
+        time.sleep(0.2)
+    print(f"intraday cohort: {len(cohort)} traders "
+          f"(median hold 10min-24h, >={MIN_TRIPS} trips)\n")
+    all_trips = [t for c in cohort for t in c["trips"]]
+    if not all_trips:
+        print("no cohort — leaderboard/API empty from here")
+        return 1
+    wins = [t for t in all_trips if t["net"] > 0]
+    gains = sum(t["net"] for t in wins)
+    losses = -sum(t["net"] for t in all_trips if t["net"] <= 0)
+    holds = sorted(t["hold_s"] for t in all_trips)
+    print(f"- round-trips: {len(all_trips)} on {'/'.join(COINS)} · "
+          f"win rate {fmt_pct(len(wins), len(all_trips))} · "
+          f"profit factor {gains / losses if losses else float('inf'):.2f}")
+    print(f"- hold: p25 {holds[len(holds)//4]//60}min · "
+          f"med {holds[len(holds)//2]//60}min · "
+          f"p75 {holds[3*len(holds)//4]//60}min")
+    longs = sum(1 for t in all_trips if t["dir"] == "long")
+    print(f"- direction: {fmt_pct(longs, len(all_trips))} long · "
+          f"scale-ins avg {statistics.mean(t['entry_fills'] for t in all_trips):.1f} "
+          "entry fills/trip")
+    maker = sum(t["maker_entries"] for t in all_trips)
+    entries = sum(t["entry_fills"] for t in all_trips)
+    print(f"- MAKER share of entry fills: {fmt_pct(maker, entries)}")
+    hours: dict = {}
+    for t in all_trips:
+        hours[(t["open_t"] // 3600) % 24] = hours.get(
+            (t["open_t"] // 3600) % 24, 0) + 1
+    top_hours = sorted(hours.items(), key=lambda kv: -kv[1])[:6]
+    print("- entry hours (UTC, top 6): "
+          + ", ".join(f"{h:02d}h x{n}" for h, n in top_hours))
+    btc = [t for t in all_trips if t["coin"] == "BTC"]
+    joined = [(t, entry_axes(t, candles)) for t in btc]
+    joined = [(t, a) for t, a in joined if a]
+    if joined:
+        print(f"\n## The join — {len(joined)} BTC entries vs our 5m axes")
+        for key, label in (("with_momentum", "WITH the 1h momentum"),
+                           ("with_delta", "WITH the 5m taker delta"),
+                           ("above_vwap", "above session VWAP")):
+            yes = [(t, a) for t, a in joined if a[key] is True]
+            no = [(t, a) for t, a in joined if a[key] is False]
+            wy = sum(1 for t, _ in yes if t["net"] > 0)
+            wn = sum(1 for t, _ in no if t["net"] > 0)
+            py = sum(t["net"] for t, _ in yes)
+            pn = sum(t["net"] for t, _ in no)
+            print(f"- {label}: {fmt_pct(len(yes), len(joined))} of entries · "
+                  f"win {fmt_pct(wy, len(yes))} (pnl {py:+,.0f}$) vs "
+                  f"opposite win {fmt_pct(wn, len(no))} (pnl {pn:+,.0f}$)")
+    print(f"\n({time.time() - t_start:.0f}s)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
