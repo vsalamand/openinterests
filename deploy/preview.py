@@ -22,8 +22,10 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import shutil
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -31,6 +33,21 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "src"))
 BRIEFS = REPO / "briefs"
 SCRATCH = BRIEFS / ".preview"
+
+#: 2026-08-09 (weekly review): preview.yml has no concurrency group and
+#: preview.py had no lock or cooldown of its own — nothing stopped a burst
+#: of small ship-loop commits from each firing a full panel round before
+#: the previous one's findings were even read. 2026-08-08 fired 7 rounds in
+#: one day (~750K panel tokens that day alone) with no automated signal;
+#: it was caught by a human reading metrics.jsonl by hand. The lock
+#: (fcntl, non-blocking) guards the SCRATCH rmtree/rebuild race between two
+#: near-simultaneous triggers; the cooldown is the actual cost guard — a
+#: round takes several minutes across vendors, and iterating faster than
+#: that means reading nothing between ship and re-ship. `OI_PREVIEW_FORCE=1`
+#: overrides it for the rare case that really needs a fast re-judge.
+PREVIEW_LOCK = REPO / "data" / ".preview.lock"
+PREVIEW_LAST_RUN = REPO / "data" / ".preview-last-run"
+PREVIEW_COOLDOWN_S = 15 * 60
 
 
 def _git_sha() -> str:
@@ -45,6 +62,24 @@ def _git_sha() -> str:
         return (out.stdout or "").strip()
     except Exception:  # noqa: BLE001 — never blocks a preview
         return ""
+
+
+def _cooldown_reason(now_ts: int) -> "str | None":
+    """None when a round may fire; else the reason it is skipping."""
+    if os.environ.get("OI_PREVIEW_FORCE") == "1":
+        return None
+    if not PREVIEW_LAST_RUN.exists():
+        return None
+    try:
+        last = int(PREVIEW_LAST_RUN.read_text(encoding="utf-8").strip())
+    except (ValueError, OSError):
+        return None
+    elapsed = now_ts - last
+    if elapsed < PREVIEW_COOLDOWN_S:
+        return (f"last preview round {elapsed}s ago, under the "
+                f"{PREVIEW_COOLDOWN_S}s cooldown (OI_PREVIEW_FORCE=1 to "
+                "override)")
+    return None
 
 
 def _load(name: str, path: Path):
@@ -190,6 +225,20 @@ def main(argv=None) -> int:
     ap.add_argument("--date", default=None)
     ap.add_argument("--build-only", action="store_true")
     args = ap.parse_args(argv)
+
+    # Concurrency guard: two near-simultaneous triggers must not race the
+    # SCRATCH rmtree/rebuild in `build()`. Non-blocking — a busy slot skips
+    # rather than queuing behind a round that may finish reviewing a
+    # different commit than the one that just tried to start.
+    PREVIEW_LOCK.parent.mkdir(parents=True, exist_ok=True)
+    lock_fh = open(PREVIEW_LOCK, "a")
+    import fcntl
+    try:
+        fcntl.flock(lock_fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        print("preview: another round is already running — skipping")
+        return 0
+
     date = args.date or datetime.now(timezone.utc).strftime("%Y-%m-%d")
     # Stamp the artefacts with the hour they SHIP at, not the hour the
     # preview runs. Two rounds in a row the reviewers spent a finding on
@@ -205,6 +254,15 @@ def main(argv=None) -> int:
     for p in written:
         print(f"  {p.name}")
     if not written or args.build_only:
+        return 0
+
+    # Cost guard: a panel round calls every vendor across every product —
+    # the same spend as a scheduled round. AFTER build (never blocks a
+    # build-only rebuild) and BEFORE the panel call (the token spend).
+    wall_ts = int(time.time())
+    reason = _cooldown_reason(wall_ts)
+    if reason is not None:
+        print(f"preview: skipping the panel round — {reason}")
         return 0
 
     # ONE ROUND ID PER RUN, not per day. The register folds a round in
@@ -230,6 +288,14 @@ def main(argv=None) -> int:
     print(f"preview: judging {head or 'unknown'} "
           f"({len(written)} artefact(s) rebuilt)")
     panel = _load("panel", REPO / "analysis" / "panel.py")
+    # `wall_ts` is when THIS round started spending — written BEFORE the
+    # call, not after (found by `/code-review`): panel.main() iterates
+    # every asset x product and an unhandled exception partway through
+    # (a real vendor call already spent) would otherwise propagate out of
+    # main() with the cooldown never written at all, leaving the NEXT
+    # trigger free to re-fire immediately on top of a round that already
+    # spent — the exact cost blowup this guard exists to stop.
+    PREVIEW_LAST_RUN.write_text(str(wall_ts), encoding="utf-8")
     # THE SPEND IS REAL and belongs on the budget line — a preview calls
     # the same vendors as the scheduled round. It carries the preview's own
     # round id so the two are distinguishable in the journal.

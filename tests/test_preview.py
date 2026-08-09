@@ -103,6 +103,89 @@ def test_preview_stamps_the_scheduled_hour_not_the_run_hour(monkeypatch):
     assert stamped.strftime("%Y-%m-%d") == "2026-08-07"
 
 
+def test_the_cooldown_blocks_a_round_fired_too_soon(monkeypatch, tmp_path):
+    """2026-08-08 fired 7 preview rounds in one day — no lock or cooldown
+    stopped it, and it took a human reading metrics.jsonl by hand to
+    notice. `_cooldown_reason` is the actual cost guard."""
+    monkeypatch.setattr(preview, "PREVIEW_LAST_RUN", tmp_path / "last-run")
+    monkeypatch.setattr(preview, "PREVIEW_COOLDOWN_S", 900)
+    monkeypatch.delenv("OI_PREVIEW_FORCE", raising=False)
+
+    assert preview._cooldown_reason(1_000_000) is None   # nothing ran yet
+
+    preview.PREVIEW_LAST_RUN.write_text("1000000", encoding="utf-8")
+    assert preview._cooldown_reason(1_000_500) is not None   # 500s < 900s
+    assert preview._cooldown_reason(1_000_901) is None        # past the window
+
+    monkeypatch.setenv("OI_PREVIEW_FORCE", "1")
+    assert preview._cooldown_reason(1_000_500) is None         # override
+
+
+def test_main_skips_the_panel_round_inside_the_cooldown(monkeypatch, tmp_path):
+    monkeypatch.setattr(preview, "PREVIEW_LOCK", tmp_path / "lock")
+    monkeypatch.setattr(preview, "PREVIEW_LAST_RUN", tmp_path / "last-run")
+    monkeypatch.setattr(preview, "PREVIEW_COOLDOWN_S", 900)
+    monkeypatch.delenv("OI_PREVIEW_FORCE", raising=False)
+    preview.PREVIEW_LAST_RUN.write_text(str(int(__import__("time").time())),
+                                        encoding="utf-8")
+    calls = {"panel": 0}
+    monkeypatch.setattr(preview, "build",
+                        lambda date, assets, now_ts: [tmp_path / "x.md"])
+    monkeypatch.setattr(preview, "_load",
+                        lambda name, path: (_ for _ in ()).throw(
+                            AssertionError(f"{name} must not load — "
+                                           "the cooldown should skip first")))
+    assert preview.main(["--date", "2026-08-07"]) == 0
+
+
+def test_the_cooldown_marker_writes_before_the_panel_call_not_after(
+        monkeypatch, tmp_path):
+    """Found by `/code-review`: writing the marker AFTER panel.main()
+    returns means an exception partway through a real, already-spending
+    round (one product succeeds, the next raises) loses the cost guard
+    entirely — the next trigger sees no cooldown and re-fires immediately
+    on top of a round that already spent. The marker must exist the
+    moment the spend starts, not only on a clean return."""
+    last_run = tmp_path / "last-run"
+    monkeypatch.setattr(preview, "PREVIEW_LOCK", tmp_path / "lock")
+    monkeypatch.setattr(preview, "PREVIEW_LAST_RUN", last_run)
+    monkeypatch.setattr(preview, "build",
+                        lambda date, assets, now_ts: [tmp_path / "x.md"])
+
+    class _BoomPanel:
+        @staticmethod
+        def main(*a, **k):
+            raise RuntimeError("vendor call blew up mid-round")
+
+    monkeypatch.setattr(preview, "_load",
+                        lambda name, path: _BoomPanel() if name == "panel"
+                        else (_ for _ in ()).throw(AssertionError(name)))
+    assert not last_run.exists()
+    try:
+        preview.main(["--date", "2026-08-07"])
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("expected the panel exception to propagate")
+    assert last_run.exists(), "cooldown marker must survive a panel crash"
+
+
+def test_main_skips_when_another_round_holds_the_lock(monkeypatch, tmp_path):
+    import fcntl
+    lock_path = tmp_path / "lock"
+    monkeypatch.setattr(preview, "PREVIEW_LOCK", lock_path)
+    held = open(lock_path, "a")
+    fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    try:
+        monkeypatch.setattr(
+            preview, "build", lambda *a, **k: (_ for _ in ()).throw(
+                AssertionError("build must not run while locked")))
+        assert preview.main(["--date", "2026-08-07"]) == 0
+    finally:
+        fcntl.flock(held, fcntl.LOCK_UN)
+        held.close()
+
+
 def test_the_preview_draws_the_book_the_way_the_runner_draws_it():
     """A PREVIEW THAT DIFFERS FROM PRODUCTION IS WORSE THAN NO PREVIEW:
     the panel spends its findings on an artefact nobody was ever sent.
