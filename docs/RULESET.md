@@ -228,6 +228,44 @@ ride the agent bot with an unmissable EXPLORATORY flag, never the brief.
   gate) + 2.1 iterations 1-4 (4 families, 1 leak burned, 1 framework
   audit) — the denominator of every claim this experiment ever makes.
 
+## intraday — forward experiment: **intraday-2.2** (selection-first lab, no candidate slot)
+
+### intraday-2.2 (2026-08-09; Vincent's "Go sur les 3")
+
+docs/INTRADAY-2.2-SELECTION.md is the pre-registration of record.
+ALL WITNESS — unlike 2.1, there is no candidate slot yet; nothing
+publishes to the agent bot until a pre-registered promotion read.
+
+- **Triggers**: T1 sweep-reclaim v2.2 (a session extreme sweeps, fails
+  to hold, reclaims — 2.0's Setup A mechanics widened to an 8h hold,
+  target 2.5-3R toward session VWAP or prior POC) and T3 capitulation
+  fade (2.1's cascade math — extreme-delta run beyond its own
+  percentile — redesigned so the reversal may land anywhere in a
+  30-60min window, not only the next candle). BTC + ETH, unmanaged.
+- **Selection layer**: a six-axis confluence score (regime, structure-
+  distance, funding/OI percentile, L/S percentile, perp CVD, spot/perp
+  CVD divergence — `openinterests.intraday.selection22`), frozen 90
+  days; `SELECT_MIN_AGREE=4` of 6. Every trigger fire journals a
+  raw+selected pair (raw = unconditional, selected = only when the
+  score agrees).
+- **Null arm**: one deterministic (hash of day/asset/family, never
+  `random`) random-entry/random-direction arm per (asset, family, day)
+  that fired — same exit geometry as the real signal, the zero line
+  selection lift is measured against.
+- **Smart-money archiver**: `openinterests.intraday.smart_money` polls
+  the top-ROI HL leaderboard cohort's net position every ~15min into
+  `data/hl_smart.jsonl` — archive-only, enters the confluence score
+  only after its own ablation on forward fills (never extends the
+  6-axis cap; replaces the weakest axis if it survives).
+- **Runner**: same `scripts/intraday_scan.py` 5m cron as 2.1, same
+  window; journals to `data/filtered_cards.jsonl` (ruleset
+  `intraday-2.2`, `management: null`).
+- **Pre-registered reads**: promotion (a candidate slot opening) needs
+  pooled N≥40 fills, per-arm N≥15, positive selected-arm sign AND
+  positive selection lift AND Vincent's explicit go —
+  `analysis.intraday22_read`, not yet built (no data yet to read).
+  −8R per arm auto-stops it.
+
 ## intraday — active version: **intraday-1.0**
 
 The launch ruleset (touch fill, 12h expiry, no filter, no management),
@@ -238,6 +276,12 @@ its interim cards belong to no decision count (round-1 closure note).
 
 ## Changelog
 
+- 2026-08-09 — **intraday-2.2 forward lab launched** (Vincent, "Go sur
+  les 3"): T1 sweep-reclaim v2.2 + T3 capitulation fade, six-axis
+  confluence score, deterministic null arm, smart-money archiver
+  (archive-only). ALL WITNESS, no candidate slot — promotion needs a
+  pre-registered read at pooled N≥40. Wired into the existing 5m scan
+  cron the same day.
 - 2026-08-09 — **intraday-2.1 forward experiment launched** (Vincent's
   go after the 3-iteration research loop + comex round + framework
   audit): candidate funding_fade@95 BTC+ETH, unmanaged, POST-settlement

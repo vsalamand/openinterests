@@ -87,7 +87,17 @@ fait pas partie.
   proposition **intraday-2.2 forward lab** (docs/INTRADAY-2.2-
   SELECTION.md) notée 4/4/3 par le comex, amendements pliés (6 bras,
   hiérarchie de lectures + multiplicité, bras nul, carte spécifiée,
-  smart-money par ablation). **En attente des 3 décisions de
-  Vincent** ; l'archiveur smart-money démarre à son go.
-- Prochain jalon visible : décisions 2.2 → build du lab (~1 jour) ;
-  en attendant, les témoins 2.1 journalisent et swing-2.2 tourne.
+  smart-money par ablation). **"Go sur les 3" (Vincent, 2026-08-09)** :
+  lab construit et branché le jour même — T1 sweep-reclaim + T3
+  capitulation fade (`openinterests.intraday.detect22`), score de
+  confluence à 6 axes + bras nul déterministe (`selection22`),
+  archiveur smart-money HL toutes les ~15 min (`smart_money`),
+  positionnement funding/OI/L-S en cache quotidien (`positioning`) —
+  tout tourne dans `scripts/intraday_scan.py` sur le cron 5 min
+  existant, tout WITNESS (rien ne se publie sur le bot agent). Lecture
+  de promotion pré-enregistrée (`analysis.intraday22_read`) encore à
+  construire — pas de données avant N≥40.
+- Prochain jalon visible : accumulation des bras 2.2 (raw/selected/
+  null, ~15-25 remplissages témoins/semaine visés) vers N=40 pour la
+  première lecture de sélection ; en parallèle les témoins 2.1
+  journalisent et swing-2.2 tourne.

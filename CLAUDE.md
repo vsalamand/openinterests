@@ -62,6 +62,33 @@ runs unattended on an EU VPS; this repo is the whole system.
   parallel; the label only controls what may COUNT as evidence
   (anti-survivorship). docs/INTRADAY-2.1-LAUNCH.md is the plan of
   record; the search ledger is the denominator of every claim.
+- **INTRADAY-2.2 FORWARD LAB — "GO SUR LES 3"** (2026-08-09, Vincent,
+  arbitrating the three docs/INTRADAY-2.2-SELECTION.md decisions
+  after its comex round scored 4/4/3): all three GO — the
+  selection-first forward lab (T1 sweep-reclaim + T3 capitulation
+  fade, six-axis confluence score, deterministic null arm), the
+  smart-money archiver (top-ROI HL cohort, ~15min poll, archive-only
+  until its own ablation), and the 2-8h hold-hours reframe as the
+  intraday identity. Shipped same day:
+  `openinterests.intraday.{detect22,selection22,smart_money,
+  positioning}`, wired into `scripts/intraday_scan.py`'s existing 5m
+  cron — every T1/T3 fire journals a raw+selected pair plus one null
+  arm per (asset, family, day) to `data/filtered_cards.jsonl`
+  (ruleset `intraday-2.2`, unmanaged, EXPLORATORY by construction);
+  ALL WITNESS, no candidate slot exists yet (needs the pre-registered
+  promotion read at pooled N≥40 — `analysis.intraday22_read`, not yet
+  built, since there is no data yet to read). A code-review pass
+  before merge found and fixed three real bugs: T3's reversal window
+  was silently clipped when a qualifying run ended near the 21:00
+  session cutoff (its 30-60min reversal window landed past the
+  cutoff and was dropped — exactly the low-fire-rate failure the T3
+  redesign existed to fix); the null arm's risk geometry could bind to
+  a stale loop variable when a family fired both directions the same
+  pass (same defect class as T3's earlier direction bug); and
+  `analysis/hl_traders.py` duplicated `smart_money`'s leaderboard-
+  ranking logic as an untied stale twin, now imported from the one
+  implementation. docs/INTRADAY-2.2-SELECTION.md is the plan of
+  record.
 
 - **TWO LAYERS, THREE ROLES — the reading grid for every feature**
   (2026-08-02, Vincent, confirmed twice): the BRIEF layer has two users —

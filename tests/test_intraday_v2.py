@@ -627,3 +627,144 @@ def test_funding_ctx_for_threshold_is_unjudgeable_under_60_trailing_rows():
     funding.append({"t": ev - 60 * 3600, "fr": 0.0001})
     ctx = funding_ctx_for(day, funding, 95)
     assert ctx[ev]["thr"] is not None             # 60 is enough
+
+
+# ============================ 2.2 triggers (docs/INTRADAY-2.2-SELECTION.md)
+#
+# Vincent arbitrated "Go sur les 3" 2026-08-09: T1 sweep-reclaim (2.0's
+# entry mechanics, widened to hold-hours exits) and T3 capitulation fade
+# (2.1's cascade math, redesigned reversal window) — the forward lab's
+# two triggers, both witness-only until a pre-registered promotion read.
+
+from openinterests.intraday.detect22 import (  # noqa: E402
+    detect_capitulation_fade, detect_sweep_reclaim_v22,
+)
+
+
+def _t1_sweep_candles():
+    """13:30 sweeps the London high (70050) up to 70300 (>0.3x-ATR-frac
+    depth), 13:40 reclaims back below it."""
+    candles = _flat_day()
+    candles[162] = _c(810, 70000, 70300, 70000, 70280, tb=2.0)
+    candles[163] = _c(815, 70280, 70290, 70250, 70260, tb=2.0)
+    candles[164] = _c(820, 70260, 70260, 70000, 70020, tb=2.0)
+    return candles
+
+
+def _t1_state(poc):
+    return {"day": D, "pdh": 70200.0, "pdl": 69000.0,
+            "asia": (70100.0, 69900.0), "london": (70050.0, 69950.0),
+            "prior_profile": {"poc": poc}}
+
+
+def test_22_sweep_reclaim_holds_the_040pct_floor_and_the_25_30_rr_band():
+    setups = detect_sweep_reclaim_v22(_t1_sweep_candles(),
+                                      _t1_state(poc=69153.34))
+    assert len(setups) == 1
+    s = setups[0]
+    assert s["family"] == "sweep_reclaim_v22" and s["direction"] == "short"
+    assert s["entry"] == 70020.0
+    # The 0.40% floor overrides the tight stop_buffer-derived stop.
+    assert abs(s["stop"] - s["entry"]) / s["entry"] >= 0.0040 - 1e-9
+    assert 2.5 <= s["rr_gross"] <= 3.0
+    assert s["expiry_ts"] == s["ts"] + 8 * 3600           # hold-hours exit
+    assert s["arm"] == "raw"
+
+
+def test_22_sweep_reclaim_rejects_a_target_outside_the_rr_band():
+    # POC too close: best available R:R sits under 2.5.
+    assert detect_sweep_reclaim_v22(_t1_sweep_candles(),
+                                    _t1_state(poc=69800.0)) == []
+    # POC too far: R:R overshoots 3.0 — still not "toward the opposite
+    # structure" in the sense the band pre-registers.
+    assert detect_sweep_reclaim_v22(_t1_sweep_candles(),
+                                    _t1_state(poc=68000.0)) == []
+
+
+def _t3_run_candles():
+    """A qualifying -2.14% / extreme-run-delta cascade, ending at 10:05."""
+    candles = [_c(540 + i * 5, 70000, 70020, 69980, 70000, tb=5.0)
+              for i in range(10)]
+    candles += [
+        _c(590, 70000, 70010, 69400, 69700, v=50, tb=0),
+        _c(595, 69700, 69710, 69200, 69300, v=50, tb=0),
+        _c(600, 69300, 69310, 68450, 68500, v=50, tb=0),
+    ]
+    return candles
+
+
+def _t3_state():
+    return {"day": D, "regime": "ranging",
+            "delta_sorted": sorted(x for x in range(-10, 11))}
+
+
+def test_22_capitulation_fade_fires_inside_the_widened_reversal_window():
+    # 45 minutes after the run ends (10:05) — NOT the immediate next
+    # candle, which 2.1's original cascade required and which starved it.
+    candles = _t3_run_candles() + [
+        _c(650, 68500, 68750, 68450, 68700, v=50, tb=40)]
+    setups = detect_capitulation_fade(candles, _t3_state())
+    assert len(setups) == 1
+    s = setups[0]
+    assert s["family"] == "capitulation_fade" and s["direction"] == "long"
+    assert s["entry"] == 68700.0
+    assert s["stop"] < s["entry"]                 # long: stop below entry
+    assert s["rr_gross"] >= 1.2
+    assert s["expiry_ts"] == s["ts"] + 8 * 3600
+
+
+def test_22_capitulation_fade_ignores_the_immediate_next_candle():
+    """The exact behaviour 2.1's cascade had and the redesign replaces:
+    a reversal 5 minutes after the run (the "next candle" form) is
+    OUTSIDE the pre-registered 30-60min window and must not fire."""
+    candles = _t3_run_candles() + [
+        _c(610, 68500, 68750, 68450, 68700, v=50, tb=40)]
+    assert detect_capitulation_fade(candles, _t3_state()) == []
+
+
+def test_22_capitulation_fade_reversal_window_is_half_open_30_to_60():
+    # 30 minutes after the run end (10:35): the window's inclusive edge.
+    at_lo = _t3_run_candles() + [
+        _c(635, 68500, 68750, 68450, 68700, v=50, tb=40)]
+    assert len(detect_capitulation_fade(at_lo, _t3_state())) == 1
+    # 60 minutes after (11:05): the window's exclusive edge.
+    at_hi = _t3_run_candles() + [
+        _c(665, 68500, 68750, 68450, 68700, v=50, tb=40)]
+    assert detect_capitulation_fade(at_hi, _t3_state()) == []
+    # 65 minutes after: clearly stale, no fade.
+    too_late = _t3_run_candles() + [
+        _c(670, 68500, 68750, 68450, 68700, v=50, tb=40)]
+    assert detect_capitulation_fade(too_late, _t3_state()) == []
+
+
+def test_22_capitulation_fade_reversal_may_land_past_the_21h_detect_cutoff():
+    """Regression guard: the run must FORM inside the 07:00-21:00 session
+    window, but its 30-60min reversal window must not be clipped by that
+    same cutoff — a run ending at 20:50 has its reversal window sit
+    entirely past 21:00, which the fix must still catch (found empirically:
+    the reversal-candle loop was reusing the run-formation window check)."""
+    late = [_c(1185 + i * 5, 70000, 70020, 69980, 70000, tb=5.0)
+           for i in range(10)]
+    late += [
+        _c(1235, 70000, 70010, 69400, 69700, v=50, tb=0),
+        _c(1240, 69700, 69710, 69200, 69300, v=50, tb=0),
+        _c(1245, 69300, 69310, 68450, 68500, v=50, tb=0),
+    ]
+    # Run end_ts is minute 1250 (20:50); 45min later (21:35) is past the
+    # 21:00 session cutoff — the exact case the old code silently dropped.
+    reversal = _c(1295, 68500, 68750, 68450, 68700, v=50, tb=40)
+    setups = detect_capitulation_fade(late + [reversal], _t3_state())
+    assert len(setups) == 1
+    assert setups[0]["direction"] == "long"
+    assert setups[0]["entry"] == 68700.0
+
+
+def test_22_capitulation_fade_direction_matches_the_qualifying_run():
+    """Regression guard: `direction` must read the MATCHED run's own
+    side, not a stale loop variable from the run-discovery pass (found
+    empirically while writing this test — the bug this test now pins)."""
+    candles = _t3_run_candles() + [
+        _c(650, 68500, 68750, 68450, 68700, v=50, tb=40)]
+    setups = detect_capitulation_fade(candles, _t3_state())
+    assert setups[0]["direction"] == "long"
+    assert setups[0]["stop"] < setups[0]["entry"] < setups[0]["target"]

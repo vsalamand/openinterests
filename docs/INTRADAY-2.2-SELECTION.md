@@ -1,10 +1,20 @@
 # Intraday 2.2 — the selection-first forward lab
 
-**Status: FOR COMEX SCORING then VINCENT'S ARBITRAGE, 2026-08-09.**
-Replaces the 2.1 candidate approach under the day's two doctrine
-changes (Vincent): *backtests are a VETO, never a proof* — validation
-is forward; and *the edge lives in trigger/selection* — regime,
-market structure, spot/perps/options positioning, spot/perp CVD.
+**Status: GO ON ALL THREE, WIRED AND LIVE (2026-08-09, Vincent: "Go sur
+les 3").** Replaces the 2.1 candidate approach under the day's two
+doctrine changes (Vincent): *backtests are a VETO, never a proof* —
+validation is forward; and *the edge lives in trigger/selection* —
+regime, market structure, spot/perps/options positioning, spot/perp
+CVD. All three decisions below went to Vincent, all three are GO: the
+forward lab (T1 sweep-reclaim + T3 capitulation fade, six-axis
+confluence, null arm — `openinterests.intraday.detect22`/`selection22`)
+runs inside `scripts/intraday_scan.py` on the live 5m cron, all-witness
+(nothing publishes to the agent bot); the smart-money archiver
+(`openinterests.intraday.smart_money`) polls the top-ROI HL cohort
+every ~15min, archive-only; the 2-8h hold-hours reframe stands as the
+intraday identity. The pre-registered promotion read
+(`analysis.intraday22_read`) stays unbuilt until pooled N≥40 — there
+is no data yet to read.
 
 ## The empirical priors (on-chain, not opinions)
 
@@ -128,12 +138,20 @@ N≥40 in ~2-3 weeks, the first selection-lift read within a month.
    CVD divergence. (Smart-money is the 7th, pending its ablation —
    it replaces the weakest axis, never extends the list.)
 
-## Decisions needed from Vincent
+## Decisions — Vincent's arbitrage (2026-08-09, "Go sur les 3")
 
 1. Go on the forward lab as specified (all-witness, nothing published
-   until the pre-registered promotion read + your go)?
+   until the pre-registered promotion read + your go). **GO.**
 2. Go on the smart-money archiver starting immediately (instrumentation
-   -only, read-only, ~10 public requests per 15 min)?
+   -only, read-only, ~10 public requests per 15 min). **GO.**
 3. The hold-hours reframe (2-8h) sits between the 13:00 brief's 12h
    product and the old 5m scalp framing — confirm this is the intraday
-   identity you want the galaxy to pursue.
+   identity you want the galaxy to pursue. **CONFIRMED.**
+
+Shipped same day: `openinterests.intraday.{detect22,selection22,
+smart_money,positioning}`, wired into `scripts/intraday_scan.py`'s
+live scan pass. Every T1/T3 fire journals a raw+selected pair plus one
+null arm per (asset, family, day) to `data/filtered_cards.jsonl`
+(ruleset `intraday-2.2`, unmanaged, EXPLORATORY by construction); the
+smart-money archiver writes to `data/hl_smart.jsonl`. Both are
+witness-only — the agent bot stays silent until a promotion read.

@@ -20,6 +20,13 @@ data/scan_5m_*.jsonl
 data/.scan.lock
 data/.preview.lock
 data/.preview-last-run
+data/binance_funding.jsonl
+data/binance_funding_*.jsonl
+data/binance_5m.jsonl
+data/hl_smart.jsonl
+data/hl_smart_accounts.json
+data/.hl_smart-last-poll
+data/.positioning_*.json
 
 # python venv (created on the VPS)
 .venv/

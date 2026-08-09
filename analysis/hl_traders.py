@@ -33,7 +33,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from openinterests.data.http import get_json, post_json
-from openinterests.data.adapters.hyperliquid import HL, LEADERBOARD
+from openinterests.data.adapters.hyperliquid import HL
+from openinterests.intraday.smart_money import (
+    top_intraday_accounts as _top_intraday_accounts,
+)
 
 COINS = ("BTC", "ETH", "SOL")
 MIN_ACCOUNT_USD = 100_000
@@ -42,31 +45,13 @@ MIN_TRIPS = 10
 HOLD_LO_S, HOLD_HI_S = 600, 24 * 3600
 
 
-def _month_roi(row: dict) -> float:
-    for w in row.get("windowPerformances") or []:
-        if isinstance(w, (list, tuple)) and len(w) == 2 and w[0] == "month":
-            try:
-                return float(w[1].get("roi") or 0)
-            except (TypeError, ValueError, AttributeError):
-                return 0.0
-    return 0.0
-
-
-def _value(row: dict) -> float:
-    try:
-        return float(row.get("accountValue") or 0)
-    except (TypeError, ValueError):
-        return 0.0
-
-
 def top_accounts(getter=get_json) -> list:
-    data = getter(LEADERBOARD)
-    rows = data.get("leaderboardRows") if isinstance(data, dict) else data
-    rows = [r for r in (rows or [])
-            if isinstance(r, dict) and r.get("ethAddress")
-            and _value(r) >= MIN_ACCOUNT_USD]
-    rows.sort(key=_month_roi, reverse=True)
-    return [r["ethAddress"] for r in rows[:TOP_N]]
+    # Same leaderboard ranking `openinterests.intraday.smart_money` polls
+    # live for the forward lab's archiver — one implementation, wider N
+    # and no min-size relaxation for this one-off study (CLAUDE.md: the
+    # stale-twin defect class is the dominant one this project tracks).
+    return _top_intraday_accounts(getter=getter, top_n=TOP_N,
+                                  min_usd=MIN_ACCOUNT_USD)
 
 
 def round_trips(fills: list) -> list:

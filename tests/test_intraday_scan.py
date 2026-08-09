@@ -86,7 +86,10 @@ def test_a_funding_extreme_journals_witness_only_while_demoted(tmp_path,
         now, cards_path=tmp_path / "cards.jsonl",
         filtered_path=tmp_path / "filtered.jsonl",
         send=sent.append, candle_fetcher=lambda *a, **k: [],
-        funding_fetcher=lambda *a, **k: [], out=lambda *_: None)
+        funding_fetcher=lambda *a, **k: [],
+        perp_fetcher=lambda *a, **k: [], oi_fetcher=lambda *a, **k: [],
+        ls_fetcher=lambda *a, **k: [], smart_getter=lambda *a, **k: [],
+        smart_poster=lambda *a, **k: {}, out=lambda *_: None)
     assert summary["cards"] == 0 and summary["witness"] >= 1
     assert not (tmp_path / "cards.jsonl").exists()   # nothing published
     assert sent == []                                # no Telegram either
@@ -104,7 +107,10 @@ def test_a_funding_extreme_journals_witness_only_while_demoted(tmp_path,
         now + 300, cards_path=tmp_path / "cards.jsonl",
         filtered_path=tmp_path / "filtered.jsonl",
         send=sent.append, candle_fetcher=lambda *a, **k: [],
-        funding_fetcher=lambda *a, **k: [], out=lambda *_: None)
+        funding_fetcher=lambda *a, **k: [],
+        perp_fetcher=lambda *a, **k: [], oi_fetcher=lambda *a, **k: [],
+        ls_fetcher=lambda *a, **k: [], smart_getter=lambda *a, **k: [],
+        smart_poster=lambda *a, **k: {}, out=lambda *_: None)
     events2 = journal_mod.load_events(tmp_path / "filtered.jsonl")
     demoted2 = [e for e in events2
                 if (e.get("arm_reason") or "").endswith("funding@95 (demoted)")]
@@ -125,7 +131,10 @@ def test_no_candidate_is_ever_emitted_while_the_slot_is_empty(tmp_path,
         late, cards_path=tmp_path / "cards.jsonl",
         filtered_path=tmp_path / "filtered.jsonl",
         send=None, candle_fetcher=lambda *a, **k: [],
-        funding_fetcher=lambda *a, **k: [], out=lambda *_: None)
+        funding_fetcher=lambda *a, **k: [],
+        perp_fetcher=lambda *a, **k: [], oi_fetcher=lambda *a, **k: [],
+        ls_fetcher=lambda *a, **k: [], smart_getter=lambda *a, **k: [],
+        smart_poster=lambda *a, **k: {}, out=lambda *_: None)
     assert summary["cards"] == 0
     assert not (tmp_path / "cards.jsonl").exists()
 
@@ -140,7 +149,10 @@ def test_at_signal_cards_resolve_on_the_local_binance_cache(tmp_path,
     scan.scan_once(now, cards_path=tmp_path / "cards.jsonl",
                    filtered_path=tmp_path / "filtered.jsonl", send=None,
                    candle_fetcher=lambda *a, **k: [],
-                   funding_fetcher=lambda *a, **k: [], out=lambda *_: None)
+                   funding_fetcher=lambda *a, **k: [],
+        perp_fetcher=lambda *a, **k: [], oi_fetcher=lambda *a, **k: [],
+        ls_fetcher=lambda *a, **k: [], smart_getter=lambda *a, **k: [],
+        smart_poster=lambda *a, **k: {}, out=lambda *_: None)
     # Overwrite the cache tail: price runs to the target after the signal.
     card = journal_mod.load_events(tmp_path / "filtered.jsonl")[0]["card"]
     target = card["targets"][0]
@@ -158,7 +170,10 @@ def test_at_signal_cards_resolve_on_the_local_binance_cache(tmp_path,
         ev + 3600, cards_path=tmp_path / "cards.jsonl",
         filtered_path=tmp_path / "filtered.jsonl", send=sent.append,
         candle_fetcher=lambda *a, **k: [],
-        funding_fetcher=lambda *a, **k: [], out=lambda *_: None)
+        funding_fetcher=lambda *a, **k: [],
+        perp_fetcher=lambda *a, **k: [], oi_fetcher=lambda *a, **k: [],
+        ls_fetcher=lambda *a, **k: [], smart_getter=lambda *a, **k: [],
+        smart_poster=lambda *a, **k: {}, out=lambda *_: None)
     assert summary["resolved"] >= 1
     states = journal_mod.cards_state(
         journal_mod.load_events(tmp_path / "filtered.jsonl"))
@@ -186,7 +201,10 @@ def test_the_scan_never_touches_other_rulesets_cards(tmp_path, monkeypatch):
     scan.scan_once(D + 8 * 3600, cards_path=tmp_path / "cards.jsonl",
                    filtered_path=tmp_path / "filtered.jsonl", send=None,
                    candle_fetcher=lambda *a, **k: [],
-                   funding_fetcher=lambda *a, **k: [], out=lambda *_: None)
+                   funding_fetcher=lambda *a, **k: [],
+        perp_fetcher=lambda *a, **k: [], oi_fetcher=lambda *a, **k: [],
+        ls_fetcher=lambda *a, **k: [], smart_getter=lambda *a, **k: [],
+        smart_poster=lambda *a, **k: {}, out=lambda *_: None)
     states = journal_mod.cards_state(
         journal_mod.load_events(tmp_path / "cards.jsonl"))
     assert states["sw1"]["status"] == "open"   # untouched
@@ -205,12 +223,18 @@ def test_an_open_card_at_the_data_edge_stays_open(tmp_path, monkeypatch):
     scan.scan_once(now, cards_path=tmp_path / "cards.jsonl",
                    filtered_path=tmp_path / "filtered.jsonl", send=None,
                    candle_fetcher=lambda *a, **k: [],
-                   funding_fetcher=lambda *a, **k: [], out=lambda *_: None)
+                   funding_fetcher=lambda *a, **k: [],
+        perp_fetcher=lambda *a, **k: [], oi_fetcher=lambda *a, **k: [],
+        ls_fetcher=lambda *a, **k: [], smart_getter=lambda *a, **k: [],
+        smart_poster=lambda *a, **k: {}, out=lambda *_: None)
     # Twenty minutes later, price flat between stop and target: OPEN.
     scan.scan_once(now + 1200, cards_path=tmp_path / "cards.jsonl",
                    filtered_path=tmp_path / "filtered.jsonl", send=None,
                    candle_fetcher=lambda *a, **k: [],
-                   funding_fetcher=lambda *a, **k: [], out=lambda *_: None)
+                   funding_fetcher=lambda *a, **k: [],
+        perp_fetcher=lambda *a, **k: [], oi_fetcher=lambda *a, **k: [],
+        ls_fetcher=lambda *a, **k: [], smart_getter=lambda *a, **k: [],
+        smart_poster=lambda *a, **k: {}, out=lambda *_: None)
     states = journal_mod.cards_state(
         journal_mod.load_events(tmp_path / "filtered.jsonl"))
     st = list(states.values())[0]
@@ -239,3 +263,208 @@ def test_the_in_progress_kline_is_never_cached(tmp_path, monkeypatch):
               (tmp_path / "scan_5m_BTC.jsonl").read_text().splitlines()]
     assert len(cached) == 2
     assert all(r["t"] + 300 <= now for r in cached)   # no frozen stub, ever
+
+
+# ==================== intraday-2.2 wiring (Vincent's go, 2026-08-09) ====
+#
+# T1/T3 and the confluence score are unit-tested directly against
+# openinterests.intraday.detect22/selection22 (tests/test_intraday_v2.py,
+# tests/test_intraday22_selection.py) — building a realistic multi-day
+# OHLCV fixture that trips a real sweep-reclaim through build_states21's
+# FULL derivation (prior-day POC far enough from entry for a 2.5-3R
+# target, asia/london/pdh all independently placed) is disproportionate
+# effort for what it would additionally prove. What is NEW and untested
+# elsewhere is the ORCHESTRATION — dedupe, the raw/selected/null journal
+# shape, the ruleset/model stamps — so these tests inject a deterministic
+# fake trigger via FAMILIES22 and check the wiring around it.
+
+def _fake_family22(direction="short"):
+    def detect(day_candles, state):
+        return [{"family": "fake22", "direction": direction,
+                "ts": D + 810 * 60, "entry": 70020.0, "stop": 70335.15,
+                "target": 69153.34, "rr_gross": 2.75,
+                "expiry_ts": D + 810 * 60 + 8 * 3600}]
+    return {"fake22": (detect, {})}
+
+
+def _fake_family22_dual():
+    """Both directions fire the same pass, same day — the case that must
+    NOT let one direction's risk geometry silently stand in for the
+    other's in the null arm (code-review 2026-08-09)."""
+    def detect(day_candles, state):
+        return [
+            {"family": "fake22", "direction": "short", "ts": D + 810 * 60,
+             "entry": 70020.0, "stop": 70335.15, "target": 69153.34,
+             "rr_gross": 2.75, "expiry_ts": D + 810 * 60 + 8 * 3600},
+            {"family": "fake22", "direction": "long", "ts": D + 815 * 60,
+             "entry": 70020.0, "stop": 69000.0, "target": 71550.0,
+             "rr_gross": 1.5, "expiry_ts": D + 815 * 60 + 8 * 3600},
+        ]
+    return {"fake22": (detect, {})}
+
+
+def test_a_raw22_setup_journals_unmanaged_under_the_2_2_ruleset(tmp_path,
+                                                                 monkeypatch):
+    scan = _scan(tmp_path, monkeypatch)
+    _seed_cache(tmp_path)
+    _seed_funding(tmp_path, rate=0.0001)
+    monkeypatch.setattr(scan, "FAMILIES22", _fake_family22())
+    monkeypatch.setattr(scan, "confluence_score",
+                        lambda *a, **k: {"axes": {}, "n_agree": 0,
+                                        "n_judged": 0, "selected": False})
+    now = D + 811 * 60
+    summary = scan.scan_once(
+        now, cards_path=tmp_path / "cards.jsonl",
+        filtered_path=tmp_path / "filtered.jsonl", send=None,
+        candle_fetcher=lambda *a, **k: [], funding_fetcher=lambda *a, **k: [],
+        perp_fetcher=lambda *a, **k: [], oi_fetcher=lambda *a, **k: [],
+        ls_fetcher=lambda *a, **k: [], smart_getter=lambda *a, **k: [],
+        smart_poster=lambda *a, **k: {}, out=lambda *_: None)
+    assert summary["raw22"] == 1 and summary["selected22"] == 0
+    events = journal_mod.load_events(tmp_path / "filtered.jsonl")
+    raw = [e["card"] for e in events
+          if (e["card"].get("context") or {}).get("family") == "fake22"]
+    assert len(raw) == 1
+    card = raw[0]
+    assert card["ruleset"] == "intraday-2.2"
+    assert card["management"] is None                  # unmanaged by design
+    assert card["source"]["model_id"] == "detector-2.2"
+    assert card["context"]["arm"] == "raw"
+    assert card["direction"] == "short"
+
+
+def test_a_selected22_setup_journals_a_second_paired_entry(tmp_path,
+                                                            monkeypatch):
+    scan = _scan(tmp_path, monkeypatch)
+    _seed_cache(tmp_path)
+    _seed_funding(tmp_path, rate=0.0001)
+    monkeypatch.setattr(scan, "FAMILIES22", _fake_family22())
+    monkeypatch.setattr(scan, "confluence_score",
+                        lambda *a, **k: {"axes": {}, "n_agree": 5,
+                                        "n_judged": 6, "selected": True})
+    now = D + 811 * 60
+    summary = scan.scan_once(
+        now, cards_path=tmp_path / "cards.jsonl",
+        filtered_path=tmp_path / "filtered.jsonl", send=None,
+        candle_fetcher=lambda *a, **k: [], funding_fetcher=lambda *a, **k: [],
+        perp_fetcher=lambda *a, **k: [], oi_fetcher=lambda *a, **k: [],
+        ls_fetcher=lambda *a, **k: [], smart_getter=lambda *a, **k: [],
+        smart_poster=lambda *a, **k: {}, out=lambda *_: None)
+    assert summary["raw22"] == 1 and summary["selected22"] == 1
+    events = journal_mod.load_events(tmp_path / "filtered.jsonl")
+    fake = [e["card"] for e in events
+           if (e["card"].get("context") or {}).get("family") == "fake22"]
+    assert {c["context"]["arm"] for c in fake} == {"raw", "selected"}
+    # A selected pair reports the SAME price geometry as its raw twin —
+    # it is a second accounting line on the same trigger, not a re-detect.
+    assert fake[0]["entry_zone"] == fake[1]["entry_zone"]
+
+
+def test_a_null_arm_fires_once_per_family_per_day_alongside_a_raw_setup(
+        tmp_path, monkeypatch):
+    scan = _scan(tmp_path, monkeypatch)
+    _seed_cache(tmp_path)
+    _seed_funding(tmp_path, rate=0.0001)
+    monkeypatch.setattr(scan, "FAMILIES22", _fake_family22())
+    monkeypatch.setattr(scan, "confluence_score",
+                        lambda *a, **k: {"axes": {}, "n_agree": 0,
+                                        "n_judged": 0, "selected": False})
+    now = D + 811 * 60
+    summary = scan.scan_once(
+        now, cards_path=tmp_path / "cards.jsonl",
+        filtered_path=tmp_path / "filtered.jsonl", send=None,
+        candle_fetcher=lambda *a, **k: [], funding_fetcher=lambda *a, **k: [],
+        perp_fetcher=lambda *a, **k: [], oi_fetcher=lambda *a, **k: [],
+        ls_fetcher=lambda *a, **k: [], smart_getter=lambda *a, **k: [],
+        smart_poster=lambda *a, **k: {}, out=lambda *_: None)
+    assert summary["null22"] == 1
+    events = journal_mod.load_events(tmp_path / "filtered.jsonl")
+    nulls = [e["card"] for e in events
+            if (e["card"].get("context") or {}).get("family") == "fake22_null"]
+    assert len(nulls) == 1
+    assert nulls[0]["context"]["arm"] == "null"
+    assert nulls[0]["ruleset"] == "intraday-2.2"
+    # Second pass, same day: raw/selected/null all hold their one-per-day cap.
+    scan.scan_once(
+        now + 300, cards_path=tmp_path / "cards.jsonl",
+        filtered_path=tmp_path / "filtered.jsonl", send=None,
+        candle_fetcher=lambda *a, **k: [], funding_fetcher=lambda *a, **k: [],
+        perp_fetcher=lambda *a, **k: [], oi_fetcher=lambda *a, **k: [],
+        ls_fetcher=lambda *a, **k: [], smart_getter=lambda *a, **k: [],
+        smart_poster=lambda *a, **k: {}, out=lambda *_: None)
+    events2 = journal_mod.load_events(tmp_path / "filtered.jsonl")
+    fake2 = [e["card"] for e in events2
+            if (e["card"].get("context") or {}).get("family")
+            in ("fake22", "fake22_null")]
+    assert len(fake2) == 2           # exactly one raw + one null, still
+
+
+def test_the_null_arm_uses_the_first_fired_directions_geometry(tmp_path,
+                                                                monkeypatch):
+    """Regression guard: when a family fires BOTH directions the same
+    pass, the null arm's stop%/RR must come from the FIRST one detected
+    (the short leg here, stop 315.15 wide), never whichever setup the
+    detection loop happened to bind last (found via code-review: a
+    stale-loop-variable pattern this project has already been burned by
+    once, in T3's direction bug)."""
+    scan = _scan(tmp_path, monkeypatch)
+    _seed_cache(tmp_path)
+    _seed_funding(tmp_path, rate=0.0001)
+    monkeypatch.setattr(scan, "FAMILIES22", _fake_family22_dual())
+    monkeypatch.setattr(scan, "confluence_score",
+                        lambda *a, **k: {"axes": {}, "n_agree": 0,
+                                        "n_judged": 0, "selected": False})
+    now = D + 816 * 60
+    scan.scan_once(
+        now, cards_path=tmp_path / "cards.jsonl",
+        filtered_path=tmp_path / "filtered.jsonl", send=None,
+        candle_fetcher=lambda *a, **k: [], funding_fetcher=lambda *a, **k: [],
+        perp_fetcher=lambda *a, **k: [], oi_fetcher=lambda *a, **k: [],
+        ls_fetcher=lambda *a, **k: [], smart_getter=lambda *a, **k: [],
+        smart_poster=lambda *a, **k: {}, out=lambda *_: None)
+    events = journal_mod.load_events(tmp_path / "filtered.jsonl")
+    nulls = [e["card"] for e in events
+            if (e["card"].get("context") or {}).get("family") == "fake22_null"]
+    assert len(nulls) == 1
+    null = nulls[0]
+    entry = null["entry_zone"]["min"]
+    stop_pct = abs(entry - null["invalidation"]) / entry
+    short_stop_pct = abs(70020.0 - 70335.15) / 70020.0
+    long_stop_pct = abs(70020.0 - 69000.0) / 70020.0
+    assert abs(stop_pct - short_stop_pct) < 0.001
+    assert abs(stop_pct - long_stop_pct) > 0.005
+
+
+def test_the_smart_money_archiver_is_polled_every_pass(tmp_path, monkeypatch):
+    scan = _scan(tmp_path, monkeypatch)
+    _seed_cache(tmp_path)
+    _seed_funding(tmp_path, rate=0.0001)
+    calls = []
+    scan.scan_once(
+        D + 8 * 3600, cards_path=tmp_path / "cards.jsonl",
+        filtered_path=tmp_path / "filtered.jsonl", send=None,
+        candle_fetcher=lambda *a, **k: [], funding_fetcher=lambda *a, **k: [],
+        perp_fetcher=lambda *a, **k: [], oi_fetcher=lambda *a, **k: [],
+        ls_fetcher=lambda *a, **k: [],
+        smart_getter=lambda *a, **k: (calls.append("getter") or []),
+        smart_poster=lambda *a, **k: {}, out=lambda *_: None)
+    assert calls == ["getter"]    # maybe_archive actually ran, not dead code
+
+
+def test_a_broken_smart_money_poll_never_blocks_detection(tmp_path,
+                                                           monkeypatch):
+    scan = _scan(tmp_path, monkeypatch)
+    _seed_cache(tmp_path)
+    _seed_funding(tmp_path, rate=0.0001)
+
+    def broken_getter(*a, **k):
+        raise RuntimeError("leaderboard down")
+
+    summary = scan.scan_once(
+        D + 8 * 3600, cards_path=tmp_path / "cards.jsonl",
+        filtered_path=tmp_path / "filtered.jsonl", send=None,
+        candle_fetcher=lambda *a, **k: [], funding_fetcher=lambda *a, **k: [],
+        perp_fetcher=lambda *a, **k: [], oi_fetcher=lambda *a, **k: [],
+        ls_fetcher=lambda *a, **k: [], smart_getter=broken_getter,
+        smart_poster=lambda *a, **k: {}, out=lambda *_: None)
+    assert summary is not None   # the pass completed despite the crash
