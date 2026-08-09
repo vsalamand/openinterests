@@ -50,6 +50,13 @@ GRID_B = [{"retest_tol_pct": t, "vol_mult": v}
 EXPIRIES = (19 * 3600 + 1800, 21 * 3600)   # 19:30 vs 21:00 — gate output
 OOS_FRACTION = 0.4
 
+#: Round-trip execution cost, % of notional (Binance perp taker ~0.05%/side
+#: + BTC slippage ~0.01-0.02% AR). Informational line only in this gate:
+#: friction charged to results stays the flat FRICTION_R until a ruleset
+#: pre-registers the per-trade model (coût% / stop%) — Vincent's 2026-08-09
+#: challenge: flat overtaxes wide stops and undertaxes tight ones.
+COST_RT_PCT = 0.12
+
 
 def fetch_binance_5m(days: int, cache_path: Path, symbol="BTCUSDT") -> int:
     """Paginated spot 5m klines into a JSONL cache (append-only, resumes
@@ -206,6 +213,13 @@ def run_gate(days: dict, out=print) -> None:
         wit_net = _net(witness, exp21)
         if wit_net:
             out(f"- witness arm (unconfirmed/ranging-B): {_fmt(wit_net)}")
+        stops = [abs(r["entry"] - r["stop"]) / r["entry"] * 100
+                 for r in product if r.get("entry")]
+        if stops:
+            med = statistics.median(stops)
+            out(f"- median stop {med:.2f}% of price -> per-trade friction at "
+                f"{COST_RT_PCT}% RT cost = {COST_RT_PCT / med:.2f}R "
+                f"(flat model charges {FRICTION_R}R)")
 
         # Sensitivity grid, replayed once per cell; sign judged PER EXPIRY
         # (the expiry is a pre-registered gate OUTPUT, so acceptance must

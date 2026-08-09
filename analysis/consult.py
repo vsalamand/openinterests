@@ -59,11 +59,39 @@ COMEX_PROMPT = (
 )
 
 
+#: Research lens (2026-08-09, Vincent: "trouver de l'inspiration
+#: ailleurs… demande à Grok qui contient les données de Twitter, et à
+#: Gemini qui doit avoir celles de YouTube"): the voices are asked as
+#: RESEARCHERS of practitioner knowledge, not as reviewers — cite who
+#: actually trades/publishes the thing, demand falsifiable form.
+RESEARCH_PROMPT = (
+    "Tu es consulté comme CHERCHEUR-PRATICIEN du trading par une équipe "
+    "qui construit un agent de trading mesuré par cartes falsifiables "
+    "(détection par code, résolution sur bougies, replay déterministe). "
+    "Le document contient le contexte puis des questions numérotées. "
+    "Mobilise ta CONNAISSANCE DES PRATICIENS — qui publie quoi (Twitter/X, "
+    "YouTube, blogs quant, papers), cite noms et sources quand tu en as — "
+    "et réponds en FRANÇAIS. Exigence de forme : toute famille de setup "
+    "proposée doit être DÉTERMINISTE et falsifiable (déclencheur chiffré, "
+    "stop, cible, débit attendu en setups/semaine, régime où elle marche, "
+    "données requises). Signale explicitement ce qui est SURVENDU ou "
+    "infalsifiable. 800 mots max, position tranchée, pas de langue de bois."
+)
+
+
 def run_consult(context_path: Path, env: dict, reviewers_fn=None,
                 out=print, prompt: str = CONSULT_PROMPT,
-                title: str = "Consultation") -> int:
+                title: str = "Consultation",
+                vendors: "str | None" = None) -> int:
     from panel import reviewers as default_reviewers
     voices = (reviewers_fn or default_reviewers)(env)
+    if vendors:
+        wanted = {v.strip().lower() for v in vendors.split(",") if v.strip()}
+        voices = [(label, call) for label, call in voices
+                  if any(w in label.lower() for w in wanted)]
+        if not voices:
+            out(f"no voice matches --vendors {vendors}")
+            return 1
     doc = context_path.read_text(encoding="utf-8")
     out(f"# {title} — {context_path.name}\n")
     ok = 0
@@ -82,14 +110,20 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--context", required=True,
                     help="markdown file: context + numbered questions")
-    ap.add_argument("--lens", choices=("expert", "comex"), default="expert",
+    ap.add_argument("--lens", choices=("expert", "comex", "research"),
+                    default="expert",
                     help="expert = trading panel; comex = multi-AI comex "
-                         "(every voice plays all six seats, scores /5)")
+                         "(all six seats, scores /5); research = "
+                         "practitioner-knowledge survey (cite sources)")
+    ap.add_argument("--vendors", default=None,
+                    help="comma-separated voice filter (e.g. grok,gemini)")
     args = ap.parse_args(argv)
-    prompt = COMEX_PROMPT if args.lens == "comex" else CONSULT_PROMPT
-    title = "Comex multi-IA" if args.lens == "comex" else "Consultation"
+    prompt = {"comex": COMEX_PROMPT,
+              "research": RESEARCH_PROMPT}.get(args.lens, CONSULT_PROMPT)
+    title = {"comex": "Comex multi-IA",
+             "research": "Recherche praticiens"}.get(args.lens, "Consultation")
     return run_consult(Path(args.context), dict(os.environ),
-                       prompt=prompt, title=title)
+                       prompt=prompt, title=title, vendors=args.vendors)
 
 
 if __name__ == "__main__":
