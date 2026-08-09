@@ -152,3 +152,36 @@ uses all available Binance 5m depth — the requirement is stability,
 not an arbitrary duration); an order-book spread guard (no book
 snapshot at resolution time — a 5m-range execution-quality flag joins
 the measured set instead).
+
+
+## Round-2 scoring amendments (2026-08-10, expert 3.1 · comex 3.7)
+
+Adopted into intraday-2.0 (several are GATE hardenings):
+
+- **Management requalified as intraday-experimental** (strongest
+  convergence): BE +0.1R and the 3h scratch carry their OWN kill
+  criteria at N=30 INTRADAY fills; BE-only and partial-at-+1R run as
+  parallel virtual arms from birth. Nothing is "inherited as
+  validated" across the friction boundary.
+- **Gate hardened**: in-sample/out-of-sample split; stability metrics
+  named (setup rate, expectancy sign, per-threshold consistency) with
+  acceptance thresholds; CVD gets an EXACT definition (source,
+  window, normalization) and an ablation pass (with/without) before
+  it may gate anything; the regime router is backtested inside the
+  same gate, with B-in-range cards journaled to the witness arm.
+- **Expiry chosen by the gate**: 19:30 vs 21:00 pre-registered as a
+  gate output (time-of-exit distribution decides, not taste).
+- **Per-family stop −12R** (−8R died in ~12 fills of noise); the
+  −15R version stop stands above.
+- **News blackout narrowed**: [release −30min, +60min] around the
+  actual CPI/NFP/FOMC timestamp (the 12:30–15:00 block killed whole
+  days).
+- **Resolution priority rule**: targets resolve on the 5m high/low
+  touch; VWAP and POC in the same candle → nearest-first — the replay
+  and live must share one rule or the gate lies.
+
+Noted, not adopted: purging Setup B outright (Gemini) — B's launch is
+already conditional on passing the hardened gate OOS; failing that it
+stays unlaunched, which IS the purge, earned rather than assumed.
+Contradictory asks recorded: CVD as hard block (Gemini) vs ablation
+first (ChatGPT) — ablation wins until data speaks.
