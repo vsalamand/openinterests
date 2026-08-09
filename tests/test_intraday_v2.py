@@ -523,3 +523,107 @@ def test_21_prior_regime_switch_is_causal_from_the_day_open():
     st2 = {**st, "regime_prior": "ranging"}
     got2 = detect_vwap_break(candles, st2, params={"prior_regime": True})
     assert got2[0]["arm"] == "witness"
+
+
+# ------------------------------- context builders (weekly review, 2026-08-09)
+#
+# The router/regime/context builders had NO direct test — only their
+# downstream consumers (detect21's use of `regime_prior`, above) were
+# guarded, and this exact area ("router lookahead") already produced a
+# fake +0.50R edge this week, caught only by manual review (CLAUDE.md).
+# These pin the two causal invariants build_states21/funding_ctx_for
+# exist to guarantee.
+
+from openinterests.intraday.context import (  # noqa: E402
+    build_states21, funding_ctx_for,
+)
+
+
+def _day_candles(day, tb_val=5.0):
+    return [{"t": day + m * 60, "o": 70000.0, "h": 70000.0, "l": 70000.0,
+             "c": 70000.0, "v": 10.0, "tb": tb_val, "_day": day}
+            for m in range(0, 1260, 5)]
+
+
+def test_build_states21_prior_days_never_reach_today_or_the_future(monkeypatch):
+    """`prior = days[max(0, i-28):i]` is the whole causal claim — pin the
+    slice boundary directly rather than trust it by inspection."""
+    from openinterests.intraday import session as S
+    day_keys, d = [], D - 40 * S.DAY_S
+    while len(day_keys) < 30:
+        if S.is_weekday(d):
+            day_keys.append(d)
+        d += S.DAY_S
+    days = {dk: _day_candles(dk) for dk in day_keys}
+
+    seen = []
+
+    def fake_day_state(candles, day, prior_days=None):
+        seen.append((day, prior_days or []))
+        return {"regime": "ranging"}
+
+    monkeypatch.setattr(S, "day_state", fake_day_state)
+    build_states21(days)
+
+    assert seen                                    # the fixture is big enough
+    for day, prior_days in seen:
+        for one_days_candles in prior_days:
+            for c in one_days_candles:
+                assert c["_day"] < day, (day, c["_day"])
+
+
+def test_build_states21_regime_prior_lags_by_exactly_one_day(monkeypatch):
+    """`regime_prior` is what the router knew at 00:00 — yesterday's OWN
+    regime, never today's and never stale by more than one day."""
+    from openinterests.intraday import session as S
+    day_keys, d = [], D - 40 * S.DAY_S
+    while len(day_keys) < 30:
+        if S.is_weekday(d):
+            day_keys.append(d)
+        d += S.DAY_S
+    days = {dk: _day_candles(dk) for dk in day_keys}
+
+    # A distinct, unmistakable regime label per day.
+    monkeypatch.setattr(S, "day_state",
+                        lambda candles, day, prior_days=None:
+                        {"regime": f"regime-of-{day}"})
+    states = build_states21(days)
+
+    ordered = sorted(states)
+    assert states[ordered[0]]["regime_prior"] is None   # no yesterday to cite
+    for prev_day, day in zip(ordered, ordered[1:]):
+        assert states[day]["regime_prior"] == f"regime-of-{prev_day}"
+        assert states[day]["regime_prior"] != states[day]["regime"]
+
+
+def test_funding_ctx_for_threshold_excludes_the_events_own_and_future_rates():
+    """The trailing percentile must be a function of the PAST only — an
+    event's own settlement rate (or a later one) leaking into its own
+    threshold is the exact "predicted rate visible pre-settlement" risk
+    the module's docstring calls near-lookahead."""
+    day = D
+    ev = day + 8 * 3600
+    # 90 unremarkable trailing rows, all BEFORE ev.
+    funding = [{"t": ev - (i + 1) * 3600, "fr": 0.0001} for i in range(90)]
+    # A wild outlier AT the event and one just AFTER it — if either leaked
+    # into the trailing window the 95th-pct threshold would move far off
+    # the quiet 0.0001 baseline.
+    funding.append({"t": ev, "fr": 5.0})
+    funding.append({"t": ev + 1800, "fr": 5.0})
+    ctx = funding_ctx_for(day, funding, 95)
+    assert ctx[ev]["thr"] is not None
+    assert ctx[ev]["thr"] < 0.001, ctx[ev]      # unmoved by the outliers
+    # The event's own rate is still readable (it decides the fade itself),
+    # exact-match preferred over the +/-30min fallback.
+    assert ctx[ev]["rate"] == 5.0
+
+
+def test_funding_ctx_for_threshold_is_unjudgeable_under_60_trailing_rows():
+    day = D
+    ev = day + 16 * 3600
+    funding = [{"t": ev - (i + 1) * 3600, "fr": 0.0001} for i in range(59)]
+    ctx = funding_ctx_for(day, funding, 95)
+    assert ctx[ev]["thr"] is None                # 59 < 60: stays quiet
+    funding.append({"t": ev - 60 * 3600, "fr": 0.0001})
+    ctx = funding_ctx_for(day, funding, 95)
+    assert ctx[ev]["thr"] is not None             # 60 is enough
