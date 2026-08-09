@@ -154,6 +154,13 @@ def detect_vwap_break(candles: list, state: dict,
         vol_ok = vols and float(c.get("v") or 0) >= p["vol_mult"] * (
             sum(vols) / len(vols))
         cvd_ma = sum(cvd_hist[-p["cvd_ma"] - 1:-1]) / p["cvd_ma"]
+        # CAUSALITY (comex round 1, ChatGPT's leak hunt — confirmed): the
+        # regime label reads the IB (13:30-14:30) and the 14:30 VWAP, so a
+        # setup BEFORE 14:30 would be classified with future data. The
+        # trend family therefore trades only once its router input is
+        # closed: from the IB end. Iteration 3 re-measured on this rule.
+        if c["t"] < day + 14 * 3600 + 1800:
+            continue
         prior = day_candles[i - p["break_n"]:i]
         hi2h = max(float(x["h"]) for x in prior)
         lo2h = min(float(x["l"]) for x in prior)

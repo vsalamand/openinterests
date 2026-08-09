@@ -415,9 +415,11 @@ def test_21_vwap_break_needs_volume_and_cvd_together():
     candles = []
     for i in range(30):                       # rising tape, modest flow
         px = 70000 + i * 10
-        candles.append(_c21(540 + i * 5, px, px + 15, px - 15, px + 10,
+        candles.append(_c21(780 + i * 5, px, px + 15, px - 15, px + 10,
                             v=10, tb=6))
-    candles.append(_c21(690, 70300, 70560, 70300, 70550, v=30, tb=25))
+    # The break prints at 15:30 — post-IB, where the trend family is
+    # allowed to act (its router input closes at 14:30; causality rule).
+    candles.append(_c21(930, 70300, 70560, 70300, 70550, v=30, tb=25))
     trending = {**_state21(), "regime": "trending"}
     setups = detect_vwap_break(candles, trending)
     assert len(setups) == 1
@@ -433,7 +435,7 @@ def test_21_vwap_break_needs_volume_and_cvd_together():
     # The break without volume expansion must not trigger (conjunction:
     # a session-long buy tape keeps CVD above its MA, so volume is the
     # discriminating leg on this fixture).
-    weak = candles[:-1] + [_c21(690, 70300, 70560, 70300, 70550, v=10,
+    weak = candles[:-1] + [_c21(930, 70300, 70560, 70300, 70550, v=10,
                                 tb=8)]
     assert detect_vwap_break(weak, _state21()) == []
 

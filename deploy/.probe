@@ -1,8 +1,8 @@
-# Score the intraday-2.1 launch plan: multi-AI comex (all voices), one
-# round (NOTE x/5 contract). Read-only; reverted after the run.
+# Intraday-2.1 gate, iteration 3: CAUSAL router for the trend family
+# (setups only from 14:30, once the IB/VWAP router input is closed) —
+# the leak the comex round flagged. Final numbers for the launch plan.
 git fetch origin claude/status-check-y3rnln
-git checkout FETCH_HEAD -- analysis/consult.py docs/INTRADAY-2.1-LAUNCH.md
+git checkout FETCH_HEAD -- src/openinterests analysis/intraday_gate.py analysis/intraday_gate21.py
 set -a; . ./.env; set +a
-PYTHONPATH=src ./.venv/bin/python analysis/consult.py \
-  --context docs/INTRADAY-2.1-LAUNCH.md --lens comex
-echo "comex scoring done"
+PYTHONPATH=src ./.venv/bin/python analysis/intraday_gate21.py --days 200 --iteration 3
+echo "gate21 iteration 3 done"
