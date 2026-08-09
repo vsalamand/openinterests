@@ -309,6 +309,25 @@ runs unattended on an EU VPS; this repo is the whole system.
   cumulative (pooled product cards) stops itself. Full design:
   docs/ROUND-2-PROPOSAL.md (v2.0 = emission filter on breakouts +
   50%-partial+BE management + virtual policy set).
+- **SWING MANAGEMENT SUSPENDED PRE-LAUNCH; RULES UNDER VALIDATION**
+  (2026-08-10, Vincent: *"la règle n'est pas bonne. 50% à 0.5R n'est
+  pas efficace. Fais le calcul… je ne vois pas la règle [du BE]… Je
+  veux revoir les règles du round swing v2 pour valider. Notamment les
+  entrées et sorties sur m15"*): the math proved him right — 50%@+0.5R
+  banks 0.25R against a live −1R risk and caps winners at 1.25R; it
+  only pays when round-trip losers dominate targets (round 1's exact
+  pathology), i.e. it is a salvage patch that the emission filter
+  should itself erode. Ruleset bumped to **swing-2.1 = filter only**
+  (no card ever carried 2.0 — no cohort touched); Monday launches
+  filter-only, v1 fill semantics. The redesign for validation is
+  **docs/SWING-V2-RULES-REVIEW.md**: explicit BE rule (+1R on a 15m
+  CLOSE, never a touch, nothing at +0.5R), 15m-close entries with
+  touch stops/targets, re-trigger after a BE stop-out (never after an
+  invalidation), pyramid deferred to virtual. Ships as swing-2.2 on
+  Vincent's validation. Same day, intraday spec validated in part
+  (13:00 slot kept + NEW 14:30 $0 check post-IB, BTC only) — the two
+  deterministic setup families (sweep-reclaim, IB break-retest) are in
+  **docs/INTRADAY-V2-SPEC.md** awaiting his validate/amend.
 - **SWING-2.0 ARBITRATED AND SHIPPED; INTRADAY REBUILDS, NOT FROZEN**
   (2026-08-09, Vincent): filter = `ranging` alone, partial = 50% at
   +0.5R + BE, **launch Monday 2026-08-11** (the pre-registration is
