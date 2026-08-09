@@ -287,6 +287,29 @@ runs unattended on an EU VPS; this repo is the whole system.
   to no decision count until round-2 pre-registration defines the
   restart. Carried to the round-2 agenda by Vincent: **entry/exit
   timeframe at 15m or 5m** (discussed in a previous session).
+- **VERSIONED ITERATION replaces frozen rounds** (2026-08-09, Vincent,
+  upholding his two objections to the round-2 proposal v1: *"Pourquoi
+  devoir choisir une seule variable si on veut en tester plusieurs ?"*
+  and *"8 semaines de tests c'est trop long pour un produit en
+  construction… Que se passe-t-il si on trouve un edge au bout du 10e
+  round ?"*): (1) several product changes may ship together because
+  each carries its own INTERNAL counterfactual (filtered-out cards
+  journaled and resolved in a `filtered` arm; every management policy
+  computed on every fill from MFE/MAE; fill-semantics variants computed
+  on the same touches) — the one-lever rule only protected before/after
+  attribution, which we no longer rely on; (2) the journal never
+  restarts — every card is stamped with the RULESET VERSION that
+  produced it, rules may change any week via version bump + dated
+  changelog (docs/RULESET.md at v2.0), evidence accumulates across
+  versions, weekly looks steer while verdicts come from cumulative N;
+  the one remaining sin is silent drift (a rule change without a bump).
+  Late-edge guarantee: contexts + market_history archived since day one
+  make a round-10 idea testable retroactively — time capitalizes, it
+  does not expire. Stop rule pre-registered: a version at −15R
+  cumulative (pooled product cards) stops itself. Full design:
+  docs/ROUND-2-PROPOSAL.md (v2.0 = emission filter on breakouts +
+  50%-partial+BE management + virtual policy set; remaining decisions:
+  filter condition, partial threshold, launch date).
 - **Weekly 10x pass** (2026-08-08, Vincent: "go pour la proposition
   weekly 10x… cela va alimenter le backlog d'idées pour le round 2"):
   Fridays after the dashboard, `panel.py --tenx` asks every voice ONE
