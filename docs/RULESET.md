@@ -191,6 +191,38 @@ Not changed by swing-2.0: shadow control rules (SHADOW-CARDS.md —
 unmanaged by design, its count continues), dedupe, expiry, R:R
 minimum, grades, friction constants.
 
+## intraday — forward experiment: **intraday-2.1** (candidate arm)
+
+### intraday-2.1 (2026-08-09; Vincent's "go" on the amended plan)
+
+docs/INTRADAY-2.1-LAUNCH.md is the pre-registration of record; this is
+the operative summary. A FORWARD EXPERIMENT, not a product claim: cards
+ride the agent bot with an unmissable EXPLORATORY flag, never the brief.
+
+- **Candidate**: funding_fade@95 — |funding| beyond its 90-day 95th
+  percentile at a 00/08/16 UTC settlement, fade the crowded side on the
+  first 5m close with the fade inside ±30min, stop 0.70%, target 1.8R,
+  horizon 4h. BTC + ETH (ETH non-decisional until BTC has 20 fills).
+  UNMANAGED (the assumption audit removed the BE/scratch overlay;
+  both run as virtual arms at readout). Fill = the signal close
+  (`management {"entry": "at_signal"}`); resolution on Binance 5m — the
+  venue the gate replayed — via the SAME `intraday.replay.walk`.
+- **Witness arms**: absorption-unmanaged (range), vwap-causal (trend),
+  funding@92, and any candidate signal that missed the 90s staleness
+  SLA (the miss is measured, not discarded).
+- **Runner**: `scripts/intraday_scan.py`, VPS cron every 5 minutes
+  (self-installed by run-daily.sh), window 07:00-21:00 UTC weekdays +
+  the 00:00 funding window; $0, no LLM; one card per family per
+  direction per day, across both arms.
+- **Pre-registered reads**: kill at N=30 fills (sign + descriptive CI,
+  no verdict language); freeze if below +0.10R/fill at N=40; −8R family
+  stop; live-friction validation after 15 fills (measured slippage vs
+  the 0.115% RT model, >30% divergence = freeze + restatement);
+  grid-promotion door CLOSED for the first 60 cards (any promotion
+  needs Vincent's explicit go). Search ledger: 2.0 (2 families dead at
+  gate) + 2.1 iterations 1-4 (4 families, 1 leak burned, 1 framework
+  audit) — the denominator of every claim this experiment ever makes.
+
 ## intraday — active version: **intraday-1.0**
 
 The launch ruleset (touch fill, 12h expiry, no filter, no management),
@@ -201,6 +233,13 @@ its interim cards belong to no decision count (round-1 closure note).
 
 ## Changelog
 
+- 2026-08-09 — **intraday-2.1 forward experiment launched** (Vincent's
+  go after the 3-iteration research loop + comex round + framework
+  audit): candidate funding_fade@95 BTC+ETH, unmanaged, at-signal
+  fills, Binance-5m resolution via the shared walk; witness arms
+  absorption/vwap-causal/funding@92/stale-SLA; $0 scan cron every 5
+  minutes. Exploratory-flagged, agent-bot only; intraday-1.0 continues
+  unchanged.
 - 2026-08-09 — **intraday-2.0 gate FAILED — never launched**: both
   setup families failed the pre-registered launch gate on the
   corrected instrument (A on OOS flow — n=7 < 20 — despite +0.38R

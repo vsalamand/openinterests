@@ -1,0 +1,54 @@
+"""Shared 2.1 context builders — ONE implementation for gate and live.
+
+The gate (analysis/intraday_gate21.py) and the live detection runner
+(scripts/intraday_scan.py) must classify days and funding events with the
+same code, or the gate lies about what the runner will do — the same
+clause that put the managed walk in `replay.py`.
+"""
+from __future__ import annotations
+
+from openinterests.intraday import session as S
+
+
+def build_states21(days: dict) -> dict:
+    """{weekday_session: day_state} with 2.1 context: the regime label
+    (router), YESTERDAY'S label (`regime_prior`, causal from 00:00) and
+    the sorted taker-delta distribution of the prior 14 calendar days
+    (the percentile thresholds F1/F3 read). `days` = {day_epoch:
+    [5m candles]}, calendar days included."""
+    all_keys = sorted(days)
+    out = {}
+    for i, day in enumerate(all_keys):
+        if not S.is_weekday(day):
+            continue
+        prior = [days[d] for d in all_keys[max(0, i - 28):i]]
+        if len(prior) < 16:
+            continue
+        st = S.day_state(days[day], day, prior_days=prior)
+        deltas = [2 * float(c["tb"]) - float(c.get("v") or 0)
+                  for d in prior[-14:] for c in d if c.get("tb") is not None]
+        st["delta_sorted"] = sorted(deltas)
+        out[day] = st
+    prev = None
+    for day in sorted(out):
+        out[day]["regime_prior"] = prev
+        prev = out[day].get("regime")
+    return out
+
+
+def funding_ctx_for(day: int, funding: list, fund_pct: float) -> dict:
+    """{event_ts: {rate, thr}} for the day's 00/08/16 UTC settlements;
+    thr = fund_pct percentile of |rate| over the trailing 90 days (needs
+    >=60 rows or the event is unjudgeable and stays quiet). `funding` =
+    [{"t": epoch_s, "fr": rate}] sorted ascending."""
+    out = {}
+    for ev in (day, day + 8 * 3600, day + 16 * 3600):
+        rate = next((r["fr"] for r in funding if r["t"] == ev), None)
+        if rate is None:
+            near = [r for r in funding if abs(r["t"] - ev) <= 1800]
+            rate = near[0]["fr"] if near else None
+        trail = sorted(abs(r["fr"]) for r in funding
+                       if ev - 90 * S.DAY_S <= r["t"] < ev)
+        thr = S.pct_of(trail, fund_pct) if len(trail) >= 60 else None
+        out[ev] = {"rate": rate, "thr": thr}
+    return out

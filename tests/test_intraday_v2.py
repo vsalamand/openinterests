@@ -463,20 +463,23 @@ def test_21_cascade_fades_forced_seller_exhaustion():
 
 def test_21_funding_fade_fades_the_crowded_side_at_the_timestamp():
     ev = D + 8 * 3600
-    candles = [
-        {"t": ev - 600, "o": 70000, "h": 70050, "l": 69950, "c": 69960,
-         "v": 10, "tb": 4},   # red candle inside the +-15min window
-    ]
+    pre = {"t": ev - 600, "o": 70000, "h": 70050, "l": 69950, "c": 69960,
+           "v": 10, "tb": 4}    # red candle BEFORE settlement
+    post = {"t": ev + 300, "o": 70000, "h": 70050, "l": 69950, "c": 69960,
+            "v": 10, "tb": 4}   # red candle after it
     fctx = {ev: {"rate": 0.0008, "thr": 0.0003}}
-    setups = detect_funding_fade(candles, {"day": D}, funding=fctx)
+    # POST-settlement only: the rate does not exist before ev_ts — a
+    # pre-settlement entry is lookahead live can never reproduce.
+    assert detect_funding_fade([pre], {"day": D}, funding=fctx) == []
+    setups = detect_funding_fade([pre, post], {"day": D}, funding=fctx)
     assert len(setups) == 1
     s = setups[0]
     assert s["direction"] == "short"          # positive funding = crowd long
-    assert s["entry"] == 69960.0
+    assert s["entry"] == 69960.0 and s["ts"] == ev + 600
     assert abs(s["stop"] - 69960 * 1.007) < 0.5
     assert s["expiry_ts"] == s["ts"] + 4 * 3600
     # Below the percentile threshold: the timestamp is quiet, no trade.
-    assert detect_funding_fade(candles, {"day": D},
+    assert detect_funding_fade([pre, post], {"day": D},
                                funding={ev: {"rate": 0.0002,
                                              "thr": 0.0003}}) == []
 

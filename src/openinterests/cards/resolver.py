@@ -78,6 +78,9 @@ def resolve_card(card: dict, candles: list, now_ts: int) -> list:
     identical in both walks by construction.
     """
     mgmt = card.get("management")
+    if mgmt and mgmt.get("entry") == "at_signal" \
+            and card["direction"] != "flat":
+        return _resolve_at_signal(card, candles, now_ts, mgmt)
     if mgmt and mgmt.get("entry") == "close_beyond" \
             and card["direction"] != "flat":
         events = _walk22(card, candles, now_ts, mgmt)
@@ -106,6 +109,58 @@ def resolve_card(card: dict, candles: list, now_ts: int) -> list:
             events[-1]["r_unmanaged"] = plain[-1]["r"]
         else:
             events[-1]["unmanaged_open"] = True
+    return events
+
+
+_KIND_STATUS = {"stop": "invalidated", "target": "target_hit",
+                "expiry": "expired", "scratch": "scratched", "be": "invalidated"}
+
+
+def _resolve_at_signal(card: dict, candles: list, now_ts: int,
+                       mgmt: dict) -> list:
+    """intraday-2.1 cards: the entry IS the signal candle's close — the
+    card is FILLED at emission (its entry_zone records that close), and
+    the walk that resolves it is the SAME `intraday.replay.walk` the gate
+    replayed (docs/INTRADAY-2.1-LAUNCH.md: "the replay and live must
+    share one rule or the gate lies"). Unmanaged unless the hashed
+    management says otherwise (be_r/scratch_h absent = disabled)."""
+    from openinterests.intraday.replay import walk as intraday_walk
+    cid = card["card_id"]
+    created = int(parse_iso(card["created_at"]).timestamp())
+    expiry = int(parse_iso(card["horizon_expiry"]).timestamp())
+    zone = card["entry_zone"]
+    entry = zone["max"] if card["direction"] == "long" else zone["min"]
+    sign = 1.0 if card["direction"] == "long" else -1.0
+    target = (min(card["targets"]) if card["direction"] == "long"
+              else max(card["targets"]))
+    events = [{"event": "filled", "card_id": cid,
+               "ts": card["created_at"], "entry_ref": entry}]
+    setup = {"direction": card["direction"], "ts": created,
+             "entry": entry, "stop": card["invalidation"], "target": target}
+    # The REAL expiry, never clamped to now (code-review 2026-08-09): the
+    # walk marks "expiry" whenever its data edge reaches expiry_ts, so a
+    # clamped horizon falsely expired every still-open card at the mark
+    # ten minutes after its fill. Candles end at now anyway; while the
+    # edge is short of the true expiry the walk correctly returns None.
+    res = intraday_walk(setup, candles, expiry,
+                        mgmt={"be_r": mgmt.get("be_r"),
+                              "scratch_h": mgmt.get("scratch_h"),
+                              "be_offset_r": mgmt.get("be_offset_r", 0.1),
+                              "scratch_min_r": mgmt.get("scratch_min_r", 0.5)})
+    if res is None:
+        return events   # genuinely still open at the data's edge
+    risk = abs(entry - card["invalidation"])
+    exit_price = entry + sign * res["r_gross"] * risk
+    ev = {"event": "resolved", "card_id": cid,
+          "status": _KIND_STATUS[res["exit_kind"]],
+          "ts": iso_from_epoch(res["exit_ts"]), "entry_ref": entry,
+          "exit_price": round(exit_price, 2), "r": res["r_gross"],
+          "mfe_r": res["mfe_r"], "mae_r": res["mae_r"]}
+    if res["exit_kind"] == "be":
+        ev["be_exit"] = True
+    if res["exit_kind"] == "scratch":
+        ev["scratch"] = True
+    events.append(ev)
     return events
 
 
@@ -402,7 +457,8 @@ def iso_from_epoch(epoch: float) -> str:
 
 
 def run_resolver(journal_path, *, poster=post_json, now_ts: int,
-                 fetcher=fetch_hl_candles, events_out: "list | None" = None) -> int:
+                 fetcher=fetch_hl_candles, events_out: "list | None" = None,
+                 card_filter=None) -> int:
     """Resolve every open card in the journal. Returns the number of new events.
 
     Already-journaled fill events are not duplicated (resolve_card recomputes
@@ -419,6 +475,10 @@ def run_resolver(journal_path, *, poster=post_json, now_ts: int,
                             "expired", "scratched"):
             continue
         card = st["card"]
+        if card_filter is not None and not card_filter(card):
+            # Scoped runs (the 2.1 scan) resolve only their own cards —
+            # a 5m Binance cache must never resolve a 15m-HL swing card.
+            continue
         if card["direction"] == "flat":
             candles: list = []
         else:

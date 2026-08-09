@@ -55,11 +55,13 @@ fait pas partie.
 - Étape courante : **1**
 - swing-2.2 : ruleset actif, premier run produit lundi 2026-08-11
   06:30 UTC (filtre + BE-only 15m + scratch 48h + bras témoins).
-- intraday-2.1 : plan validé (docs/INTRADAY-2.1-LAUNCH.md, audit
-  d'hypothèses plié) — **runner de détection à construire** (prochain
-  bloc de build) ; candidat funding_fade@95 BTC+ETH sans gestion,
-  témoins absorption/vwap-causal/funding@92 ; cadence attendue
-  ~4 setups candidats/semaine.
+- intraday-2.1 : **runner de détection SHIPPÉ** (scripts/intraday_scan
+  .py, cron */5 auto-installé au prochain run-daily, asserté par
+  health_check) — candidat funding_fade@95 BTC+ETH sans gestion (fill
+  au close du signal, résolution Binance 5m via le walk partagé),
+  témoins absorption/vwap-causal/funding@92/SLA ; première fenêtre
+  active : lundi 07:00 UTC. Cadence attendue ~4 candidats/semaine ;
+  lectures pré-enregistrées N=30 / gel +0.10R@N=40 / −8R famille.
 - Registre des recherches : 2.0 (2 familles mortes au gate) ;
   2.1 it.1-3 (4 familles, 1 fuite brûlée) ; it.4 audit de cadre
   (gestion retirée, barre R:R et routeur acquittés).

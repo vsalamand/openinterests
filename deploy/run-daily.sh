@@ -58,6 +58,15 @@ if ! crontab -l 2>/dev/null | grep -qF "$SMOKE_LINE"; then
     && echo "vps crontab entry updated: smoke 05:30 UTC"
 fi
 
+# Intraday-2.1 detection runner (docs/INTRADAY-2.1-LAUNCH.md): every 5
+# minutes — the script window-guards itself (07-21 UTC weekdays + the
+# 00:00 funding window) and exits in milliseconds otherwise. $0, no LLM.
+SCAN_LINE="*/5 * * * * bash \$HOME/openinterests/deploy/run-scan.sh"
+if ! crontab -l 2>/dev/null | grep -qF "$SCAN_LINE"; then
+  ( crontab -l 2>/dev/null | grep -v "deploy/run-scan.sh"; echo "$SCAN_LINE" ) | crontab - \
+    && echo "vps crontab entry updated: intraday-2.1 scan */5"
+fi
+
 # Secrets: ANTHROPIC_API_KEY / TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID
 set -a
 [ -f .env ] && . ./.env

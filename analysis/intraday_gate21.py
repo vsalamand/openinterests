@@ -39,6 +39,9 @@ from intraday_gate import (   # noqa: E402 — shared 2.0 machinery
 )
 
 from openinterests.intraday import session as S          # noqa: E402
+from openinterests.intraday.context import (             # noqa: E402
+    build_states21, funding_ctx_for,
+)
 from openinterests.intraday.detect21 import FAMILIES21   # noqa: E402
 from openinterests.intraday.replay import FRICTION_R, walk  # noqa: E402
 
@@ -81,46 +84,6 @@ def load_funding(cache_path: Path) -> list:
     return sorted(rows, key=lambda r: r["t"])
 
 
-def funding_ctx_for(day: int, funding: list, fund_pct: float) -> dict:
-    """{event_ts: {rate, thr}} for the day's 00/08/16 UTC settlements;
-    thr = fund_pct percentile of |rate| over the trailing 90 days."""
-    out = {}
-    for ev in (day, day + 8 * 3600, day + 16 * 3600):
-        rate = next((r["fr"] for r in funding if r["t"] == ev), None)
-        if rate is None:
-            near = [r for r in funding if abs(r["t"] - ev) <= 1800]
-            rate = near[0]["fr"] if near else None
-        trail = sorted(abs(r["fr"]) for r in funding
-                       if ev - 90 * S.DAY_S <= r["t"] < ev)
-        thr = S.pct_of(trail, fund_pct) if len(trail) >= 60 else None
-        out[ev] = {"rate": rate, "thr": thr}
-    return out
-
-
-def build_states21(days: dict) -> dict:
-    """Weekday sessions with 2.1 context: the regime label (router) and
-    the sorted taker-delta distribution of the prior 14 calendar days
-    (the percentile thresholds F1/F3 read)."""
-    all_keys = sorted(days)
-    out = {}
-    for i, day in enumerate(all_keys):
-        if not _weekday(day):
-            continue
-        prior = [days[d] for d in all_keys[max(0, i - 28):i]]
-        if len(prior) < 16:
-            continue
-        st = S.day_state(days[day], day, prior_days=prior)
-        deltas = [2 * float(c["tb"]) - float(c.get("v") or 0)
-                  for d in prior[-14:] for c in d if c.get("tb") is not None]
-        st["delta_sorted"] = sorted(deltas)
-        out[day] = st
-    # Yesterday's router label — causal from 00:00 (the audit's all-day
-    # regime source). Previous WEEKDAY session's label.
-    prev = None
-    for day in sorted(out):
-        out[day]["regime_prior"] = prev
-        prev = out[day].get("regime")
-    return out
 
 
 def friction_of(setup: dict) -> float:
