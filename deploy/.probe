@@ -1,4 +1,5 @@
-# Intraday-2.2 ship probe (reverted in this same ship loop):
+# Intraday-2.2 ship probe, take 2 — cache-path fix (reverted in this
+# same ship loop):
 # 1. the T1/T3 veto replay on the 200d BTC 5m cache (doctrine: one veto
 #    pass per trigger before the lab journals);
 # 2. analysis/hl_traders.py — refresh the study AND write the
