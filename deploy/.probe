@@ -1,6 +1,4 @@
-# PANEL CONSULTATION (read-only API calls, answers in the job log).
-# Standing rule: this probe is reverted to idle in the SAME ship loop.
-git fetch --quiet origin main
-git checkout --quiet origin/main -- analysis/consult.py analysis/consultations/2026-08-09-swing-intraday.md
-set -a; . ./.env; set +a
-PYTHONPATH=src ./.venv/bin/python analysis/consult.py --context analysis/consultations/2026-08-09-swing-intraday.md
+# Idle. Write a read-only diagnostic command here and push to run it on the
+# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
+# that fired it — never left armed.
+echo "probe idle"
