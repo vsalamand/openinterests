@@ -1172,7 +1172,7 @@ _EVENT_ICON = {"target_hit": "✅", "invalidated": "❌", "expired": "⌛",
 
 
 def _excursion_line(status, mfe, mae, partial: bool = False,
-                    be: bool = False) -> str:
+                    be: bool = False, mgmt: "dict | None" = None) -> str:
     """One deterministic sentence on HOW the trade went — the cause→result
     link Grok's UX review found missing (2026-08-02). Excursions only, no
     invented narrative. A managed break-even exit (swing-2.0 partial or
@@ -1182,7 +1182,13 @@ def _excursion_line(status, mfe, mae, partial: bool = False,
     if mfe is None or mae is None:
         return ""
     if status == "scratched":
-        return (f"48h without a 15m close at +0.5R (MFE {mfe:+.2f}R) — "
+        # Constants from the CARD's hashed management rule, never
+        # hardcoded twins: a grid promotion (48→72h, +0.5→+0.4R) must not
+        # leave the reader-facing story stating the old rule.
+        m = mgmt or {}
+        return (f"{m.get('scratch_hours', 48)}h without a "
+                f"{m.get('interval', '15m')} close at "
+                f"+{m.get('scratch_min_r', 0.5):g}R (MFE {mfe:+.2f}R) — "
                 "the time scratch cut the round-trip.")
     if status == "invalidated":
         if partial:
@@ -1278,7 +1284,8 @@ def _notify_card_events(events, cards_path, env, telegram_send,
             lines = [f"{icon} Card {head} — {what}"
                      + (f" · {r:+.2f}R" if r is not None else "") + "."]
             exc = _excursion_line(ev.get("status"), ev.get("mfe_r"),
-                                  ev.get("mae_r"), partial=partial, be=be)
+                                  ev.get("mae_r"), partial=partial, be=be,
+                                  mgmt=card.get("management"))
             if exc:
                 lines.append(exc)
             after = _after_exit_line(card, ev, poster, now_ts)
@@ -1301,13 +1308,15 @@ def _eth_witness_reason(asset: str, card_tf: str, state,
     the witness arm SYSTEMATICALLY while the 20-period BTC/ETH daily-return
     correlation exceeds 0.85. Unavailable correlation (no same-day BTC
     state cache, short series) is witness-side — the pre-registered bias
-    is toward the cap, never a silent pass."""
+    is toward the cap, never a silent pass. The asset gate sits OUTSIDE
+    the try: an exception must degrade to witness for ETH only — never
+    route a BTC product card (review 2026-08-09)."""
+    if asset != "ETH" or card_tf != "swing":
+        return None
     try:
         from openinterests.cards.emit import btc_eth_corr20
         from openinterests.cards.ruleset import ETH_CORR_MAX, RULESET
-        if asset != "ETH" or card_tf != "swing":
-            return None
-        if not (RULESET.get("swing") or "").startswith("swing-2.2"):
+        if RULESET.get("swing") != "swing-2.2":
             return None
         btc_path = Path(briefs_dir) / f"{date}-BTC.state.json"
         corr = None
@@ -1323,7 +1332,7 @@ def _eth_witness_reason(asset: str, card_tf: str, state,
         return "ETH witness: BTC/ETH correlation unavailable"
 
 
-def _emit_retriggers(new_events, cards_path, filtered_path,
+def _emit_retriggers(cards_path, filtered_path,
                      poster=None, now_ts: int = 0) -> int:
     """swing-2.2 re-trigger, WITNESS-FIRST (§3 demoted by §7): a product
     card stopped at BREAK-EVEN (never at the invalidation) leaves the plan
@@ -1333,17 +1342,23 @@ def _emit_retriggers(new_events, cards_path, filtered_path,
     Forbidden when the regime has flipped to ranging (consistency with the
     emission filter, judged on a fresh HL 4h fetch). Its first 20 triggers
     stay virtual; product entry only on an EV-positive review at that N,
-    with its own kill criterion (R per plan < R per lone card → dead)."""
+    with its own kill criterion (R per plan < R per lone card → dead).
+
+    IDEMPOTENT FROM JOURNAL STATE (review 2026-08-09): the pass re-derives
+    childless BE exits from the cards journal every run — a crash between
+    the resolver's be_exit write and this pass loses nothing; the next run
+    heals it (bounded naturally by the parent-expiry check)."""
     from openinterests.cards import journal as cards_journal
     from openinterests.cards.emit import regime_from_candles_4h
     from openinterests.cards.resolver import fetch_hl_candles
     from openinterests.cards.schema import new_card_id, parse_iso
 
-    be_exits = [ev for ev in new_events or []
+    events = cards_journal.load_events(cards_path)
+    be_exits = [ev for ev in events
                 if ev.get("event") == "resolved" and ev.get("be_exit")]
     if not be_exits:
         return 0
-    states = cards_journal.cards_state(cards_journal.load_events(cards_path))
+    states = cards_journal.cards_state(events)
     f_events = cards_journal.load_events(filtered_path)
     already = {e.get("retrigger_of") for e in f_events if e.get("retrigger_of")}
     n = 0
@@ -1871,8 +1886,9 @@ def run(*, getter, poster, client, telegram_send, now_ts, env,
     # Re-trigger witness pass (swing-2.2 §3, demoted to witness-first §7):
     # a BE stop-out leaves the plan armed — ONE virtual re-entry card per
     # parent, in the filtered arm, unless the regime flipped to ranging.
+    # Journal-derived and idempotent: runs every run, heals missed passes.
     try:
-        _emit_retriggers(new_events, cards_path, _filtered_path(cards_path),
+        _emit_retriggers(cards_path, _filtered_path(cards_path),
                          poster=poster, now_ts=now_ts)
     except Exception as e:  # noqa: BLE001
         print(f"re-trigger pass failed ({type(e).__name__}); continuing")

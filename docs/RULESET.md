@@ -81,8 +81,10 @@ priority stop > BE > scratch > target):**
 5. **Time-scratch**: no 15m close ≥ entry +0.5R within 48h of the fill
    → exit at that candle's close (status `scratched`). A close
    printing ≥ +0.5R exactly at the deadline counts as printed (both
-   live at the candle close). The BE move implies the scratch can
-   never fire after it.
+   live at the candle close); a close printed AFTER the deadline
+   (candle-data gap spanning it) cannot retroactively satisfy "within
+   48h" — the owed scratch fires at the first post-gap candle. The BE
+   move implies the scratch can never fire after it.
 6. **Target**: touch (a resting limit fills on the touch). Expiry 5
    days, unchanged.
 

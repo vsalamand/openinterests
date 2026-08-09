@@ -28,13 +28,19 @@ from openinterests.cards.schema import (
 HORIZON = {"swing": timedelta(days=5), "intraday": timedelta(hours=12)}
 
 
-def _daily_closes(candles: list) -> list:
-    """Complete-day closes from a 4h series (6 candles = one UTC day)."""
+def _day_buckets(candles: list) -> list:
+    """COMPLETE UTC days from a 4h series (6 candles each), sorted — the
+    ONE bucketing every daily aggregate (regime closes, ATR, correlation)
+    builds on, so a fix to the day invariant lands everywhere at once."""
     days: dict = {}
-    for c in candles:
+    for c in candles or []:
         days.setdefault(c["t"] - (c["t"] % 86400), []).append(c)
-    return [float(sorted(cs, key=lambda x: x["t"])[-1]["c"])
+    return [(d, sorted(cs, key=lambda x: x["t"]))
             for d, cs in sorted(days.items()) if len(cs) == 6]
+
+
+def _daily_closes(candles: list) -> list:
+    return [float(cs[-1]["c"]) for _, cs in _day_buckets(candles)]
 
 
 def regime_from_candles_4h(candles: list) -> "str | None":
@@ -63,11 +69,8 @@ def btc_eth_corr20(state_a: "dict | None", state_b: "dict | None") -> "float | N
     paired returns exist — the caller treats unavailable as witness-side
     (the SYSTEMATIC bias the rule pre-registers, never a silent pass)."""
     def _close_map(state):
-        days: dict = {}
-        for c in (((state or {}).get("series") or {}).get("candles_4h")) or []:
-            days.setdefault(c["t"] - (c["t"] % 86400), []).append(c)
-        return {d: float(sorted(cs, key=lambda x: x["t"])[-1]["c"])
-                for d, cs in days.items() if len(cs) == 6}
+        return {d: float(cs[-1]["c"]) for d, cs in _day_buckets(
+            (((state or {}).get("series") or {}).get("candles_4h")) or [])}
     ca, cb = _close_map(state_a), _close_map(state_b)
     common = sorted(set(ca) & set(cb))
     ra = [ca[d] / ca[p] - 1.0 for p, d in zip(common, common[1:]) if ca[p]]
@@ -93,17 +96,10 @@ def atr14_daily(state: "dict | None") -> "float | None":
     stays a pure function of card + candles). None when the series is
     too short — an unavailable ATR never blocks emission."""
     candles = (((state or {}).get("series") or {}).get("candles_4h")) or []
-    days: dict = {}
-    for c in candles:
-        days.setdefault(c["t"] - (c["t"] % 86400), []).append(c)
-    daily = []
-    for d, cs in sorted(days.items()):
-        if len(cs) != 6:
-            continue
-        cs = sorted(cs, key=lambda x: x["t"])
-        daily.append({"h": max(float(c["h"]) for c in cs),
-                      "l": min(float(c["l"]) for c in cs),
-                      "c": float(cs[-1]["c"])})
+    daily = [{"h": max(float(c["h"]) for c in cs),
+              "l": min(float(c["l"]) for c in cs),
+              "c": float(cs[-1]["c"])}
+             for _, cs in _day_buckets(candles)]
     if len(daily) < 15:
         return None
     trs = [max(daily[i]["h"] - daily[i]["l"],
@@ -288,7 +284,8 @@ def _setup_type(state: dict, lv) -> "str | None":
 
 def cards_from_read(read, brief_md: str, model_id: str,
                     state: "dict | None" = None,
-                    now_iso: "str | None" = None) -> tuple:
+                    now_iso: "str | None" = None,
+                    atr14: "float | None" = None) -> tuple:
     """Derive setup cards from a gated read. Returns (cards, errors).
 
     A branch missing its structured endpoints (first_target/invalidation) is
@@ -316,7 +313,8 @@ def cards_from_read(read, brief_md: str, model_id: str,
         model_id=model_id,
     )
     cards, errors = [], []
-    atr14 = atr14_daily(state)
+    if atr14 is None:
+        atr14 = atr14_daily(state)
     mgmt = management_for(RULESET.get(timeframe))
     if mgmt and mgmt.get("drift_cap_atr_frac") and atr14:
         # Card-specific copy: the absolute drift cap freezes the emission-day
@@ -380,9 +378,9 @@ def emit_cards(read, brief_md: str, model_id: str, journal_path,
     With no filtered_path the card is dropped with an explicit error
     (never silently).
     """
-    cards, errors = cards_from_read(read, brief_md, model_id, state=state,
-                                    now_iso=now_iso)
     atr14 = atr14_daily(state)
+    cards, errors = cards_from_read(read, brief_md, model_id, state=state,
+                                    now_iso=now_iso, atr14=atr14)
     # Dedupe against the UNION of both arms: a same-day regeneration whose
     # regime label flipped must not journal the same plan in the product
     # arm while its twin sits open in the filtered arm (that would
@@ -424,13 +422,16 @@ def emit_cards(read, brief_md: str, model_id: str, journal_path,
         reason = witness_reason \
             or emission_filter_reason(card.timeframe, ctx.get("setup_type"),
                                       ctx.get("regime"))
-        swing2 = (card.ruleset or "").startswith("swing-2")
-        if reason is None and swing2 and card.entry_zone is not None:
+        # EXACT version gate, not a prefix: the ATR guard and the direction
+        # cap are swing-2.2 pre-registrations — a rollback to 2.1 (filter
+        # only) must not keep applying them (that would be silent drift).
+        swing22 = card.ruleset == "swing-2.2"
+        if reason is None and swing22 and card.entry_zone is not None:
             trigger = (card.entry_zone.max if card.direction == "long"
                        else card.entry_zone.min)
             reason = atr_guard_reason(abs(trigger - card.invalidation), atr14)
-        if reason is None and swing2 and (card.timeframe, card.asset,
-                                          card.direction) in active_dirs:
+        if reason is None and swing22 and (card.timeframe, card.asset,
+                                           card.direction) in active_dirs:
             # Correlated-exposure cap (swing-2.2 §7): max ONE active plan
             # per direction per asset in the product arm — the second one
             # is still journaled and measured, in the witness arm.

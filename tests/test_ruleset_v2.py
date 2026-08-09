@@ -497,10 +497,33 @@ def test_22_scratch_fires_at_48h_without_a_half_r_close():
     assert res["managed"] is True                    # the scratch shaped it
 
 
-def test_22_a_half_r_close_at_the_deadline_counts_and_cancels_the_scratch():
+def test_22_a_close_after_a_data_gap_cannot_retroactively_cancel_the_scratch():
+    """HL gap spans the 48h deadline; the first candle after it closes at
+    +0.6R — but no close printed WITHIN 48h, so the scratch the rule owed
+    still fires, at that candle's close (review 2026-08-09)."""
     candles = [
-        _c15(0, 99.5, 100.2, 99.4, 100.0),
-        _c15(200, 100, 102.4, 99.9, 102.2),          # closes >= +0.5R at 50h
+        _c15(0, 99.5, 100.2, 99.4, 100.0),           # fill at 100
+        _c15(240, 100, 102.6, 99.9, 102.4),          # 60h later, +0.6R close
+    ]
+    res = resolve_card(_card22(), candles, T0 + 242 * Q)[-1]
+    assert res["status"] == "scratched" and res["exit_price"] == 102.4
+
+
+def test_22_the_scratch_story_reads_the_cards_own_rule():
+    db = _db()
+    line = db._excursion_line("scratched", 0.3, -0.4,
+                              mgmt={"scratch_hours": 72, "interval": "15m",
+                                    "scratch_min_r": 0.4})
+    assert "72h" in line and "+0.4R" in line   # never a hardcoded twin
+
+
+def test_22_a_half_r_close_at_the_deadline_counts_and_cancels_the_scratch():
+    # Candle 192 ENDS exactly at fill+48h: its +0.5R close is a close
+    # printed within the window — both live at the candle close, so the
+    # scratch does not fire and the card stays open.
+    candles = [
+        _c15(0, 99.5, 100.2, 99.4, 100.0),           # fill ts = T0+900
+        _c15(192, 100, 102.4, 99.9, 102.2),
     ]
     events = resolve_card(_card22(), candles, T0 + 202 * Q)
     assert events[-1]["event"] == "filled"           # still open, no scratch
@@ -630,14 +653,19 @@ def _parent_journal(tmp_path, card_id="p1"):
     return cards_p, parent
 
 
+def _journal_be_exit(cards_p, card_id="p1", **extra):
+    journal_mod.append_event({"event": "resolved", "card_id": card_id,
+                              "status": "invalidated", "be_exit": True,
+                              "ts": "2026-08-12T10:00:00Z", **extra}, cards_p)
+
+
 def test_22_be_exit_arms_one_witness_retrigger(tmp_path):
     db = _db()
     cards_p, parent = _parent_journal(tmp_path)
     filt_p = tmp_path / "filtered.jsonl"
-    ev = [{"event": "resolved", "card_id": "p1", "status": "invalidated",
-           "be_exit": True}]
+    _journal_be_exit(cards_p)
     now = T0 + 2 * 86400  # a day before the parent's expiry
-    n = db._emit_retriggers(ev, cards_p, filt_p,
+    n = db._emit_retriggers(cards_p, filt_p,
                             poster=_hl_poster(trending=True), now_ts=now)
     assert n == 1
     events = [json.loads(l) for l in filt_p.read_text().splitlines()]
@@ -647,8 +675,10 @@ def test_22_be_exit_arms_one_witness_retrigger(tmp_path):
     assert child["card"]["card_id"] != "p1"
     assert child["card"]["entry_zone"] == parent["entry_zone"]
     assert child["card"]["horizon_expiry"] == parent["horizon_expiry"]
-    # Max ONE per parent: a re-run emits nothing.
-    assert db._emit_retriggers(ev, cards_p, filt_p,
+    # Max ONE per parent: a re-run emits nothing — and because the pass is
+    # journal-derived, a run that MISSED the be_exit (crash between the
+    # resolver write and this pass) heals on the next call, same code path.
+    assert db._emit_retriggers(cards_p, filt_p,
                                poster=_hl_poster(True), now_ts=now) == 0
 
 
@@ -656,9 +686,8 @@ def test_22_no_retrigger_when_regime_flipped_to_ranging(tmp_path):
     db = _db()
     cards_p, _ = _parent_journal(tmp_path)
     filt_p = tmp_path / "filtered.jsonl"
-    ev = [{"event": "resolved", "card_id": "p1", "status": "invalidated",
-           "be_exit": True}]
-    n = db._emit_retriggers(ev, cards_p, filt_p,
+    _journal_be_exit(cards_p)
+    n = db._emit_retriggers(cards_p, filt_p,
                             poster=_hl_poster(trending=False),
                             now_ts=T0 + 2 * 86400)
     assert n == 0 and not filt_p.exists()
@@ -669,13 +698,15 @@ def test_22_no_retrigger_on_a_real_stop_out_or_a_dead_plan(tmp_path):
     cards_p, _ = _parent_journal(tmp_path)
     filt_p = tmp_path / "filtered.jsonl"
     # A stop-out at the INVALIDATION never re-triggers (the plan was wrong).
-    ev = [{"event": "resolved", "card_id": "p1", "status": "invalidated"}]
-    assert db._emit_retriggers(ev, cards_p, filt_p,
-                               poster=_hl_poster(True),
+    journal_mod.append_event({"event": "resolved", "card_id": "p1",
+                              "status": "invalidated",
+                              "ts": "2026-08-12T10:00:00Z"}, cards_p)
+    assert db._emit_retriggers(cards_p, filt_p, poster=_hl_poster(True),
                                now_ts=T0 + 2 * 86400) == 0
     # A BE exit minutes before expiry has no candle left to re-enter on.
-    ev_be = [{"event": "resolved", "card_id": "p1", "status": "invalidated",
-              "be_exit": True}]
+    cards_p2, _ = _parent_journal(tmp_path / "late", card_id="p2")
+    _journal_be_exit(cards_p2, card_id="p2")
     late = int(T0 + 3 * 86400 - 600)
-    assert db._emit_retriggers(ev_be, cards_p, filt_p,
+    assert db._emit_retriggers(cards_p2, filt_p,
                                poster=_hl_poster(True), now_ts=late) == 0
+    assert not filt_p.exists()

@@ -45,7 +45,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from openinterests.cards import journal as journal_mod  # noqa: E402
 
-FILLED_STATES = ("invalidated", "target_hit", "expired")
+FILLED_STATES = ("invalidated", "target_hit", "expired", "scratched")
 
 #: (label, partial threshold in R, fraction taken at threshold, BE move).
 #: 0.7R is the observed round-1 MFE median — the level our fills actually

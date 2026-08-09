@@ -1,6 +1,7 @@
 """Card resolver (SPEC §5): pure state machine over candles + HL candle fetch.
 
-open -> no_fill | invalidated | target_hit | expired
+open -> no_fill | invalidated | target_hit | expired | scratched
+(`scratched` is swing-2.2's 48h time-scratch — docs/RULESET.md)
 
 Design constraints, in order:
 - DETERMINISM: `resolve_card(card, candles)` is a pure function — replaying it
@@ -77,7 +78,8 @@ def resolve_card(card: dict, candles: list, now_ts: int) -> list:
     identical in both walks by construction.
     """
     mgmt = card.get("management")
-    if mgmt and mgmt.get("entry") == "close_beyond":
+    if mgmt and mgmt.get("entry") == "close_beyond" \
+            and card["direction"] != "flat":
         events = _walk22(card, candles, now_ts, mgmt)
         last = events[-1] if events else None
         if last and last.get("event") == "resolved" \
@@ -207,8 +209,12 @@ def _walk22(card: dict, candles: list, now_ts: int, mgmt: dict) -> list:
         # The candle's own close counts for the scratch question before the
         # scratch decision fires: both live at the candle CLOSE, so a close
         # printing >= +0.5R exactly at the deadline is a printed close.
+        # STRICTLY within the window though: after a data gap spanning the
+        # deadline, a later close cannot retroactively satisfy "within 48h"
+        # — the scratch the rule owed still fires (review 2026-08-09).
         close_r = sign * (c["c"] - entry_px) / risk
-        if scratch_min is not None and close_r >= scratch_min:
+        if scratch_min is not None and close_r >= scratch_min \
+                and (scratch_h is None or end <= filled_ts + scratch_h * 3600):
             reached_min = True
         if be_px is None and _touches(c, inv):
             events.append(_resolved("invalidated", end, inv))
