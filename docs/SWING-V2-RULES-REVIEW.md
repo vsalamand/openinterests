@@ -126,3 +126,43 @@ resolver gains a 15m pass for v2.2 cards.
   R:R minimum promises; the +1R partial is the fallback if the wick-out
   cost shows up in the forward 15m data. (2) Entry on 15m close
   (yes/no)? (3) Re-trigger rule (yes/no)?
+
+
+## 6. Round-1 scoring amendments (2026-08-10, panel 4.0/5 · comex 3.25/5)
+
+Eight voice-lens reviews (4 AI voices × expert + comex). Adopted — the
+convergent findings, now PART of swing-2.2:
+
+- **Time-scratch, ACTIVE** (6 of 8 slots — the strongest convergence):
+  a filled card that has never printed a 15m close ≥ entry +0.5R after
+  **72h** exits at the market price. Cuts the round-trip erosion the
+  BE rule alone cannot reach.
+- **BE offset**: the moved stop sits at **entry +0.1R** (not exact
+  entry) — a break-even exit must be break-even NET of the counted
+  0.10R friction ("un BE à 0,00R net reste une perte", Gemini).
+- **ETH guards** (4 voices): (a) correlation guard — an ETH card whose
+  direction matches an OPEN BTC swing card is routed to the witness
+  arm (same-trade-twice, not diversification); (b) ETH results are
+  non-decisional until BTC swing-2.2 has 20 fills; the −15R stop rule
+  reads per asset.
+- **Re-trigger risk accounting** (Fable + Grok): the re-trigger shares
+  its parent's PLAN id — the journal reports R per plan alongside R
+  per card (a plan can cost up to 2R; the stop-rule arithmetic uses
+  plans); and a re-trigger is FORBIDDEN if the regime has flipped to
+  ranging since the parent's emission (consistency with the filter).
+- **BE kill-criterion, pre-registered** (Fable, both lenses): at N=30
+  fills, if the R the BE rule COST (BE exits whose unmanaged
+  counterfactual reached the target, × their lost R) exceeds the R it
+  SAVED (BE exits whose counterfactual hit the stop), BE-only dies and
+  the +1R partial variant is the pre-named fallback. No gut call at
+  2.3.
+- **Filter review criterion** (Gemini comex): at N=30 witness-arm
+  cards, the published-vs-filtered comparison decides keep/kill for
+  the emission filter — pre-named, like the BE criterion.
+
+Refused, with reasons: ATR-based stops (the invalidation is a
+STRUCTURAL level — vol-scaling it changes the product's thesis; an ATR
+variant joins the virtual set instead); a second orthogonal regime
+vote (complexity before the first filter has any data — v2.3 queue);
+removing the re-trigger (Grok comex) — kept, but measured under its
+own plan-id accounting per the above.
