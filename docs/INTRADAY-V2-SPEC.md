@@ -218,3 +218,24 @@ itself is now quantified (the round's one real demand):
 Recorded dissent: one voice wants Setup A alone at ≥8 setups/week OOS
 — the gate's numbers will answer it; if B fails OOS, A-alone IS the
 outcome.
+
+
+## Build-time amendment (2026-08-09, FOR VINCENT'S VALIDATION)
+
+Found while writing the geometry test, before the first replay ran:
+**Setup B's mid-IB stop is arithmetically incompatible with its own
+R:R ≥ 2.5 bar.** With stop = IB midpoint and target = 1×IB from the
+edge, the best possible gross ratio — entry exactly at the edge — is
+(1×W)/(0.5×W) = **2.0**. As written, B could never emit a card and the
+gate would kill the family for arithmetic, not market, reasons.
+
+Amended in code (`detect.B_PARAMS["stop_frac_ib"] = 0.25`, a CONSTANT,
+not a grid axis — the simplicity cap keeps B's free parameters at
+retest_tol + vol_mult): **stop = broken edge −/+ 0.25 × IB width**. The
+thesis is unchanged — a hold that gives back a quarter of the IB has
+failed — and the geometry can clear its bar (R:R 4.0 at the edge,
+≥ 2.5 up to ~0.1×IB of entry slippage). Guarded by
+`test_setup_b_geometry_can_actually_clear_its_own_rr_bar`. The
+alternative (keep mid-IB, drop B's bar to 2.0 gross) is Vincent's to
+pick; one constant flips either way. The gate runs with 0.25 until his
+arbitrage.
