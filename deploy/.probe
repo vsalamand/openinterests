@@ -1,23 +1,12 @@
-# Diagnostic: why has nothing shipped since last night, and does the
-# Anthropic key work again after Vincent's credit top-up? Read-only.
+# Diagnostic: what is holding /tmp/oi-daily.lock and blocking today's
+# 06:30 swing brief? Read-only — no kill yet.
 cd ~/openinterests || exit 0
-echo "== date/cron status =="
-date -u
-echo "== crontab =="
-crontab -l 2>/dev/null | grep -E "run-daily|run-scan|run-intraday|smoke"
-echo "== last 80 lines of cron.log =="
-tail -n 80 data/cron.log 2>/dev/null
-echo "== briefs dir, last 15 files =="
-ls -lt briefs/ 2>/dev/null | head -15
-echo "== same-day caches for today =="
-ls -la briefs/*"$(date -u +%Y-%m-%d)"* 2>/dev/null
-echo "== quick Anthropic credit check (Sonnet, ~10 tokens) =="
-set -a; . ./.env; set +a
-PYTHONPATH=src ./.venv/bin/python -c "
-import anthropic
-c = anthropic.Anthropic()
-r = c.messages.create(model='claude-sonnet-5', max_tokens=10,
-                       messages=[{'role':'user','content':'say ok'}])
-print('ANTHROPIC OK:', ''.join(b.text for b in r.content if getattr(b,'type','')=='text'))
-" 2>&1
+echo "== lock holder =="
+fuser -v /tmp/oi-daily.lock 2>&1 || echo "(fuser unavailable or no holder)"
+echo "== matching processes =="
+ps -eo pid,ppid,etime,stat,cmd | grep -E "run-daily|daily_brief|python.*openinterests" | grep -v grep
+echo "== lock file mtime =="
+stat /tmp/oi-daily.lock 2>&1
+echo "== last 15 lines of cron.log (freshest) =="
+tail -n 15 data/cron.log
 echo "== probe done =="
