@@ -9,9 +9,11 @@ script:
      (incremental);
   2. rebuilds today's session context with the SAME builders the gate
      replayed (openinterests.intraday.context — one implementation);
-  3. runs T3 capitulation fade (T1 sweep-reclaim is VETOED — see the
-     comment in scan_once), scores it against the six-axis confluence
-     and journals a raw + selected pair, plus a deterministic null arm;
+  3. runs T3 capitulation fade + T4 impulse-pullback (T1 and T2 are
+     VETOED — see the ledger comment in scan_once), scores each
+     against its family's six-axis confluence (fade for T3, the
+     momentum mirror for T4) and journals a raw + selected pair, plus
+     a deterministic null arm;
   4. ALL WITNESS: every 2.2 setup journals to the filtered journal only
      — nothing reaches the product journal or the agent bot until a
      pre-registered promotion read (pooled N>=40) and Vincent's go;
