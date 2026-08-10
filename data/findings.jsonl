@@ -1218,3 +1218,120 @@
 {"id": "NEW", "product": "chart", "round": "2026-08-09-swing", "text": "Léger encombrement de texte entre \"AVWAP 1,919.7\" et \"VAH 1,907.5\" à gauche (deux lignes très proches, quasi confondues visuellement) — fix : espacer verticalement de quelques px ou réduire légèrement la police d'un des deux labels.", "verdict": "ouvert"}
 {"id": "NEW", "product": "chart", "round": "2026-08-09-swing", "text": "Les prix \"1,982\" et \"1,825\" (cibles) sont en vert clair sur fond sombre, bon contraste ; les prix \"1,917.5\" et \"1,882.5\" en médaillon blanc sont bien lisibles — hiérarchie couleur cohérente, rien à corriger.", "verdict": "ouvert"}
 {"id": "NEW", "product": "chart", "round": "2026-08-09-swing", "text": "Aucune anomalie de lisibilité ou d’UX constatée sur ce rendu BRIEF.", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "Brief de référence non daté (« this morning's brief ») un jour sans nouveau brief — re-signalé, toujours sans ID", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "Message en anglais malgré contexte francophone — re-signalé, toujours sans ID", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "« (observation only) » répète la constante de calibration écartée du format", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "« Monday Aug 10 » : jour de semaine superflu dans le pointeur", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "Message toujours en anglais malgré contexte francophone", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "Brief de référence non daté (“this morning’s brief”) alors que le check-in part les jours sans nouveau brief", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "“(observation only)” répète une constante de calibration volontairement retirée", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "“Next full brief: Monday Aug 10” ajoute du bruit calendaire (agenda-like)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "Message en anglais au lieu du français", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "Pointeur « this morning's brief » inexact un jour sans brief", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "« (observation only) » répète la constante calibration", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "Double datation (date header + clôture) et posture en tête", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-09-swing", "text": "Boîte LONG chevauche bougies + ligne POC, illisible mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-09-swing", "text": "Texte ratio/pill LONG trop petit et faible contraste sur dark", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-09-swing", "text": "Badge natif traverse boîte SHORT, gêne lecture branche", "verdict": "ouvert"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "plan muet sur le mur ask 64 900 (125 BTC persistant) 100 pts sous le trigger long", "verdict": "persiste"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "z-score 1.23 étiqueté « outside normal variation » alors que <2 est normal", "verdict": "persiste"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "bias check fondé sur whales net long 58,1 M$ avec n=3", "verdict": "persiste"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "légende ◆ orpheline", "verdict": "persiste"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "IV front 16,2% citée alors que l'expiry meurt avant le close décisif", "verdict": "persiste"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "track record des setups absent", "verdict": "persiste"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "titre « buyers hold the edge » contredit le plan dont le seul setup exécutable est le short", "verdict": "ouvert"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "liquidations : le brief cite le 3e cluster (62 500) sans mentionner le plus gros (58 250, 845 BTC)", "verdict": "ouvert"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "lecture fausse : z-score 1.23 étiqueté « outside normal variation » alors que <2 est normal", "verdict": "persiste"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "légende ◆ orpheline : le symbole n'apparaît dans aucune ligne de niveaux", "verdict": "persiste"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "IV front citée comme signal alors que l'expiry meurt avant la fenêtre de décision au close 00:00", "verdict": "persiste"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "bias check fondé sur « whales net long 58.1 M$ » avec seulement 3 positions échantillonnées", "verdict": "persiste"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "le plan ignore le mur ask 64 900 (125 BTC persistant) posé sous le trigger long 65 000", "verdict": "persiste"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "violation de spec : présence de grades A/B/C et de “moderate” au lieu du seul critère R:R≥2 / observation only", "verdict": "ouvert"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "violation de contrainte produit : présence des grades subjectifs A/B/C dans le brief", "verdict": "ouvert"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "z-score de 1.23 qualifié à tort de « outside normal variation » dans la table", "verdict": "ouvert"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "IV front expirant à 08:00 UTC utilisée pour évaluer l'impact d'une clôture daily à 00:00 UTC", "verdict": "ouvert"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "biais acheteur whale fondé sur seulement 3 positions échantillonnées", "verdict": "ouvert"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "le plan long ignore le mur ask persistant de 125 BTC posé à 64 900 sous le trigger", "verdict": "ouvert"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "légende ◆ orpheline présente sous les niveaux clés sans aucun symbole ◆ dans la liste", "verdict": "ouvert"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "« best setup on offer: B, moderate » viole la contrainte explicite « pas de grades A/B/C »", "verdict": "ouvert"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "z-score 1.23 étiqueté « outside normal variation » alors que <2 est normal", "verdict": "ouvert"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "bias check whales net long fondé sur n=3 positions seulement", "verdict": "ouvert"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "plan ignore le mur ask 64 900 (125 BTC persistant) posé 100 pts sous le trigger long", "verdict": "ouvert"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "IV front citée comme signal alors que l’expiry meurt 16 h avant le close qui décide le trigger", "verdict": "ouvert"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "Couleur orange partagée entre header no-trade zone et annotation \"below 2R\" dans la boîte verte LONG — risque de confusion de sens", "verdict": "ouvert"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "Asymétrie de format entre branches LONG (\"0.8R · below 2R\") et SHORT (\"2.8R\" seul) — incohérence visuelle pouvant suggérer une donnée manquante", "verdict": "ouvert"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "header \"No-trade zone\" redondant avec les deux lignes d'entrée déjà tracées (standard 2026-08-07)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "« (observation only) » non retiré malgré le panel précédent — hedge la phrase autorisée par l'arbitrage, lisible comme « short non tradable » ; à supprimer", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "Double datation réintroduite via « Aug 09 » + « Monday Aug 10 » (à retirer, garder “tonight’s 00:00 UTC close”)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "« (observation only) » ambigu/superflu — peut se lire comme une clause sur le short plutôt que le rôle du check-in", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "Parenthèse `(observation only)` superflue créant une ambiguïté sur l'exécution", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "Double datation réintroduite via « Aug 09 » et « Monday Aug 10 » (à supprimer)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "« (observation only) » superflu et source d’ambiguïté sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-09-swing", "text": "Badge de prix natif (1,916.5) et label de stop SHORT (1,917.5) quasi superposés, à 1pt d'écart visuel sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-09-swing", "text": "Label AVWAP (1,919.7) chevauche les bougies à gauche, réduisant la lecture des mèches", "verdict": "ouvert"}
+{"id": "C-14", "product": "chart", "round": "2026-08-09-swing", "text": "marge nulle sous badge natif toujours présente sur axe droit", "verdict": "persiste"}
+{"id": "NEW", "product": "chart", "round": "2026-08-09-swing", "text": "collision boîte SHORT avec ligne 1882,5 rendant 1,825 illisible sur mobile sombre", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "Message en anglais malgré contexte francophone", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "Brief de référence non daté (« this morning's brief ») un jour sans nouveau brief", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "« (observation only) » répète une constante de calibration écartée du format", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "« Monday Aug 10 » : jour de semaine superflu dans le pointeur", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "Pointeur de brief non daté (« this morning's brief ») un jour sans nouveau brief", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "Message en anglais en contexte francophone", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "« (observation only) » répète la constante de calibration retirée du format", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "Surcharge calendaire « Monday Aug 10 » en queue de message", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "Message en anglais malgré contexte francophone", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "Pointeur brief non daté (« this morning's brief ») un jour sans nouveau brief", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "« (observation only) » redondant avec calibration retirée", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "Double datation et posture en tête contre règles arbitrées", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-09-swing", "text": "Doublon visuel du niveau 64 200 au croisement des boîtes LONG/SHORT et du POC", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-09-swing", "text": "Branche LONG sous le seuil 2R (0.8R) dessinée au lieu d'être filtrée", "verdict": "ouvert"}
+{"id": "B-34", "product": "chart", "round": "2026-08-09-swing", "text": "mur ask non traité", "verdict": "persiste"}
+{"id": "NEW", "product": "chart", "round": "2026-08-09-swing", "text": "chevauchement boîte LONG / VAH + spot", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-09-swing", "text": "police R:R illisible en 2 s sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-09-swing", "text": "header no-trade redondant avec lignes d’entrée", "verdict": "ouvert"}
+{"id": "B-28", "product": "brief", "round": "2026-08-09-swing", "text": "z-score 1.23 toujours étiqueté « outside normal variation »", "verdict": "persiste"}
+{"id": "B-30", "product": "brief", "round": "2026-08-09-swing", "text": "légende ◆ toujours orpheline", "verdict": "persiste"}
+{"id": "B-27", "product": "brief", "round": "2026-08-09-swing", "text": "plan long toujours muet sur le mur ask 64 900 (125 BTC persistant)", "verdict": "persiste"}
+{"id": "B-34", "product": "brief", "round": "2026-08-09-swing", "text": "murs/LVN sous le trigger jamais confrontés dans les branches du plan", "verdict": "persiste"}
+{"id": "B-29", "product": "brief", "round": "2026-08-09-swing", "text": "bias check whales 58,1 M$ toujours sans mention n=3", "verdict": "persiste"}
+{"id": "B-31", "product": "brief", "round": "2026-08-09-swing", "text": "IV front 16,2 % citée malgré expiry avant le close décisif", "verdict": "persiste"}
+{"id": "B-32", "product": "brief", "round": "2026-08-09-swing", "text": "track record des setups toujours absent", "verdict": "persiste"}
+{"id": "B-33", "product": "brief", "round": "2026-08-09-swing", "text": "notation Setup B/C + « moderate » toujours en place", "verdict": "persiste"}
+{"id": "B-26", "product": "brief", "round": "2026-08-09-swing", "text": "ΔOI sur bougie de trigger toujours manquant", "verdict": "persiste"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "titre « buyers hold the edge » contredit le seul setup exécutable (short)", "verdict": "ouvert"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "cluster liq cité (62 500, 3e) sans mention du plus gros (58 250, 845 BTC)", "verdict": "ouvert"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "straddle BE 0,85 %/j vs trigger bear à -1,7 % : horizon d'activation jamais discuté", "verdict": "ouvert"}
+{"id": "B-28", "product": "brief", "round": "2026-08-09-swing", "text": "z-score 1.23 toujours étiqueté « outside normal variation » (lecture fausse)", "verdict": "persiste"}
+{"id": "B-30", "product": "brief", "round": "2026-08-09-swing", "text": "légende ◆ toujours orpheline (symbole absent des niveaux)", "verdict": "persiste"}
+{"id": "B-33", "product": "brief", "round": "2026-08-09-swing", "text": "grades A/B/C + qualificatifs (“moderate”) toujours présents malgré contrainte “pas de grades”", "verdict": "persiste"}
+{"id": "B-27", "product": "brief", "round": "2026-08-09-swing", "text": "mur ask 64,900 (125.58 BTC, persistant) sous le trigger long non intégré au plan", "verdict": "persiste"}
+{"id": "B-31", "product": "brief", "round": "2026-08-09-swing", "text": "IV front citée alors que l’expiry 08:00 tombe avant la fenêtre de décision au close 00:00", "verdict": "persiste"}
+{"id": "B-29", "product": "brief", "round": "2026-08-09-swing", "text": "bias check s’appuie sur whales net long 58.1M$ avec n=3", "verdict": "persiste"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "liquidations : mention du cluster 62,500 sans hiérarchiser/mentionner le plus gros 58,250 (845 BTC est.)", "verdict": "persiste"}
+{"id": "B-33", "product": "brief", "round": "2026-08-09-swing", "text": "mention des grades Setup B/C et \"moderate\" toujours présente", "verdict": "persiste"}
+{"id": "B-30", "product": "brief", "round": "2026-08-09-swing", "text": "légende ◆ orpheline toujours présente", "verdict": "persiste"}
+{"id": "B-28", "product": "brief", "round": "2026-08-09-swing", "text": "z-score 1.23 qualifié à tort de \"outside normal variation\"", "verdict": "persiste"}
+{"id": "B-27", "product": "brief", "round": "2026-08-09-swing", "text": "mur ask 64 900 ignoré dans la branche long", "verdict": "persiste"}
+{"id": "B-29", "product": "brief", "round": "2026-08-09-swing", "text": "biais basé sur whales net long 58.1M$ avec n=3", "verdict": "persiste"}
+{"id": "B-31", "product": "brief", "round": "2026-08-09-swing", "text": "IV front 16.2% citée alors que l'expiry meurt 16h avant le close", "verdict": "persiste"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "titre \"buyers hold the edge\" en contradiction avec le seul plan valide (short)", "verdict": "ouvert"}
+{"id": "B-33", "product": "brief", "round": "2026-08-09-swing", "text": "grades A/B/C et « moderate » toujours présents", "verdict": "persiste"}
+{"id": "B-27", "product": "brief", "round": "2026-08-09-swing", "text": "mur ask 64 900 non intégré au plan long", "verdict": "persiste"}
+{"id": "B-28", "product": "brief", "round": "2026-08-09-swing", "text": "z-score 1,23 étiqueté « outside normal variation »", "verdict": "persiste"}
+{"id": "B-29", "product": "brief", "round": "2026-08-09-swing", "text": "bias whales n=3 sans mention", "verdict": "persiste"}
+{"id": "B-30", "product": "brief", "round": "2026-08-09-swing", "text": "légende ◆ orpheline", "verdict": "persiste"}
+{"id": "B-31", "product": "brief", "round": "2026-08-09-swing", "text": "IV front citée alors que l’expiry meurt avant le close", "verdict": "persiste"}
+{"id": "B-32", "product": "brief", "round": "2026-08-09-swing", "text": "track record setups absent", "verdict": "persiste"}
+{"id": "NEW", "product": "brief", "round": "2026-08-09-swing", "text": "titre « buyers hold the edge » contredit le seul setup exécutable (short)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-09-swing", "text": "Plan LONG dessiné avec un R:R de 0.8R (<2R) polluant la lisibilité du brief", "verdict": "ouvert"}
+{"id": "B-17", "product": "chart", "round": "2026-08-09-swing", "text": "Stop LONG toujours à ~0.15 % (boîte brune 64 200), R:R fictif", "verdict": "persiste"}
+{"id": "NEW", "product": "chart", "round": "2026-08-09-swing", "text": "Boîte stop LONG marron au lieu de rouge pur (légende violée)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "Double datation via « Aug 09 » + « Monday Aug 10 » alors que la clôture est déjà portée par « tonight’s 00:00 UTC close »", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "« (observation only) » persiste et reste ambigu/superflu, lisible comme une clause “non tradable” sur le short", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "Parenthèse « (observation only) » ambiguë et superflue altérant la clause de clôture", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "Double datation réintroduite via « Monday Aug 10 » en fin de message", "verdict": "ouvert"}
+{"id": "K-24", "product": "checkin", "round": "2026-08-09-swing", "text": "Double datation via « Aug 09 » + « Monday Aug 10 »", "verdict": "persiste"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-09-swing", "text": "« (observation only) » superflu et source d’ambiguïté sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-09-swing", "text": "Chevauchement visuel entre la ligne pointillée spot (1 916.5) et l'étiquette du niveau stop Short (1 917.5)", "verdict": "ouvert"}
+{"id": "B-40", "product": "chart", "round": "2026-08-09-swing", "text": "Collision boîte rouge SHORT avec entrée LONG dans la zone future", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-09-swing", "text": "Label 1.5R du SHORT coupé par bord de sa boîte rouge", "verdict": "ouvert"}
