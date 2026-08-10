@@ -1,4 +1,7 @@
-# Idle. Write a read-only diagnostic command here and push to run it on the
-# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
-# that fired it — never left armed.
-echo "probe idle"
+# Second attempt also produced "(nothing produced today)" — read the
+# full gate errors to see if it's the SAME lexicon/reconcile issue
+# recurring (systematic) or a different one (noise). Read-only.
+cd ~/openinterests || exit 0
+echo "== full cron.log since the 11:22 run marker =="
+awk '/=== 2026-08-10T11:22Z run ===/{f=1} f' data/cron.log
+echo "== probe done =="
