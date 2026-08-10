@@ -28,6 +28,16 @@ def build_states21(days: dict) -> dict:
         deltas = [2 * float(c["tb"]) - float(c.get("v") or 0)
                   for d in prior[-14:] for c in d if c.get("tb") is not None]
         st["delta_sorted"] = sorted(deltas)
+        # T4's vol-normalized impulse threshold (2.2 T2/T4 round-1
+        # amendment): the 90th percentile of absolute 6-candle moves
+        # over the same 14 prior days. Additive — nothing else reads it.
+        moves = []
+        for d in prior[-14:]:
+            for k in range(6, len(d)):
+                o = float(d[k - 6]["o"])
+                if o:
+                    moves.append(abs(float(d[k - 1]["c"]) - o) / o)
+        st["move6_p90"] = S.pct_of(sorted(moves), 90) if moves else None
         out[day] = st
     prev = None
     for day in sorted(out):

@@ -30,21 +30,30 @@ from intraday_gate import COST_RT_PCT, fetch_binance_5m, load_days  # noqa: E402
 from openinterests.intraday import session as S                     # noqa: E402
 from openinterests.intraday.context import build_states21           # noqa: E402
 from openinterests.intraday.detect22 import (                       # noqa: E402
-    detect_t1_sweep, detect_t3_capitulation, null_setup)
+    detect_t1_sweep, detect_t2_absorption, detect_t3_capitulation,
+    detect_t4_pullback, null_setup)
 from openinterests.intraday.replay import walk                      # noqa: E402
 
 VETO_NET_R = -0.15
 VETO_N_MIN = 20
 UNMANAGED = {"be_r": None, "scratch_h": None}
 
+#: One veto pass per trigger, at its frozen params. T1 and T3 had
+#: theirs on 2026-08-09 (T1 vetoed); re-running a family never reopens
+#: its verdict — the pass of record is the FIRST.
+DETECTORS = {"t1_sweep": detect_t1_sweep,
+             "t2_absorption": detect_t2_absorption,
+             "t3_capitulation": detect_t3_capitulation,
+             "t4_pullback": detect_t4_pullback}
 
-def replay22(days: dict, states: dict) -> list:
+
+def replay22(days: dict, states: dict, families: list) -> list:
     rows = []
     for day, st in sorted(states.items()):
         candles = days[day]
         tape = candles + (days.get(day + S.DAY_S) or [])
-        setups = (detect_t1_sweep(candles, st)
-                  + detect_t3_capitulation(candles, st))
+        setups = [s for fam in families
+                  for s in DETECTORS[fam](candles, st)]
         null = null_setup(day, "BTC", candles)
         if null:
             setups.append(null)
@@ -73,7 +82,10 @@ def _fmt(rs: list) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--days", type=int, default=200)
+    ap.add_argument("--families", default="t1_sweep,t3_capitulation",
+                    help="comma-separated family list (see DETECTORS)")
     args = ap.parse_args()
+    families = [f.strip() for f in args.families.split(",") if f.strip()]
     cache = Path("data/binance_5m.jsonl")
     n = fetch_binance_5m(args.days, cache)
     print(f"cache: +{n} candles -> {cache}")
@@ -86,8 +98,8 @@ def main() -> int:
           f"BTC · unmanaged · friction {COST_RT_PCT}% RT / stop%")
     print(f"Veto line (pre-registered): mean net < {VETO_NET_R}R "
           f"at n >= {VETO_N_MIN} -> the trigger is frozen out.\n")
-    rows = replay22(days, states)
-    for fam in ("t1_sweep", "t3_capitulation", "null"):
+    rows = replay22(days, states, families)
+    for fam in families + ["null"]:
         sub = [r for r in rows if r["family"] == fam]
         nets = [r["net"] for r in sub]
         print(f"## {fam}")

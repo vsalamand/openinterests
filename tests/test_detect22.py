@@ -95,6 +95,24 @@ def test_confluence_unjudgeable_counts_unfavorable():
     assert not detail["funding"] and not detail["perp_cvd"]
 
 
+def test_confluence_momentum_mirrors_the_frozen_shape():
+    setup = {"direction": "long", "entry": 69000.0}
+    state = {"regime_prior": "trending", "pdl": 69010.0}
+    flow = {"funding_sign": 1, "funding_pctile": 40,   # with, un-crowded
+            "oi_delta_1h_pct": 0.5,                    # new money joins
+            "perp_delta_1h": 50.0,                     # entry WITH flow
+            "spot_delta_1h": 10.0}                     # spot confirms
+    score, detail = detect22.confluence_momentum(setup, state, flow)
+    assert score == 6 and all(detail.values())
+    # Crowded WITH the trade (funding stretched same side): axis off.
+    s2, d2 = detect22.confluence_momentum(
+        setup, state, {**flow, "funding_pctile": 85})
+    assert s2 == 5 and d2["funding"] is False
+    # Unjudgeable counts unfavorable, same bias as the fade layer.
+    s3, _ = detect22.confluence_momentum(setup, state, None)
+    assert s3 == 2 < detect22.SELECT_MIN
+
+
 def test_the_null_arm_is_deterministic_and_needs_its_candle():
     candles = _flat()
     a = detect22.null_setup(DAY, "BTC", candles)
@@ -106,6 +124,136 @@ def test_the_null_arm_is_deterministic_and_needs_its_candle():
     e = detect22.null_setup(DAY, "ETH", candles)
     assert e is not None and e["ts"] != a["ts"]   # per-asset draw
     assert detect22.null_setup(DAY, "BTC", []) is None
+
+
+def _t2_state():
+    # A REAL delta distribution (spread, not zeros): the press condition
+    # must discriminate — p95 of this list is ~45.
+    return {"day": DAY, "delta_sorted": [float(x) for x in range(-50, 51)],
+            "pdh": 70800.0, "pdl": 69200.0, "pdc": 70000.0,
+            "prior_profile": {"poc": 70000.0, "vah": 70600.0,
+                              "val": 69400.0}}
+
+
+def _t2_press(c=70550.0, tb=55.0, h=70840.0):
+    candles = _flat()
+    i = (10 * 3600) // 300      # 10:00 — pierce pdh, close back inside
+    candles[i].update(o=70100.0, h=h, l=70090.0, c=c, v=60.0, tb=tb)
+    return candles
+
+
+def test_t2_fades_an_absorbed_press_at_the_prior_day_high():
+    out = detect22.detect_t2_absorption(_t2_press(), _t2_state())
+    assert len(out) == 1
+    s = out[0]
+    assert s["family"] == "t2_absorption" and s["direction"] == "short"
+    assert s["entry"] == 70550.0 and s["target"] == 70000.0   # the POC
+    assert s["ref"] == 70800.0                      # the anchor level
+    assert s["stop"] > s["entry"]                   # short: stop above
+    assert s["rr_gross"] >= detect22.T2_PARAMS["min_rr"]
+    assert s["expiry_ts"] == s["ts"] + detect22.EXPIRY_H * 3600
+
+
+def test_t2_needs_press_pierce_and_reclaim():
+    state = _t2_state()
+    # Same pierce but with NEUTRAL delta: no absorption signal.
+    assert detect22.detect_t2_absorption(_t2_press(tb=30.0), state) == []
+    # A wick that GRAZES the level (under the 0.05% buffer): no event.
+    assert detect22.detect_t2_absorption(_t2_press(h=70820.0), state) == []
+    # Extreme press mid-range, away from any level: no setup either.
+    void = _flat()
+    void[(10 * 3600) // 300].update(o=70000.0, h=70120.0, l=69990.0,
+                                    c=70010.0, v=60.0, tb=55.0)
+    assert detect22.detect_t2_absorption(void, state) == []
+
+
+def test_t2_falls_back_to_the_opposite_edge_when_poc_cannot_pay():
+    state = _t2_state()
+    state["prior_profile"]["poc"] = 70400.0   # 150$ away: R:R 0.35
+    out = detect22.detect_t2_absorption(_t2_press(), state)
+    assert len(out) == 1 and out[0]["target"] == 69400.0   # the VAL
+
+
+def test_t2_an_unpayable_structure_emits_nothing():
+    state = _t2_state()
+    state["prior_profile"] = {"poc": 70400.0, "vah": 70600.0}  # no VAL
+    state["pdc"] = None
+    assert detect22.detect_t2_absorption(_t2_press(), state) == []
+
+
+def _t4_state(move6_p90=0.0095):
+    # The vol-normalized floor (round-1 amendment): 0.95% here, so the
+    # full 6-candle impulse (+1.11%) clears it while the overlapping
+    # 5-impulse-candle window (+0.93%) does not.
+    return {"day": DAY, "delta_sorted": [0.0] * 100,
+            "move6_p90": move6_p90}
+
+
+def _t4_day(retrace_to=0.5, resume=True, counter_tb=4.0,
+            resume_close=None):
+    """An upward flow impulse at 09:00 (+1.1% over 6 candles), a
+    pullback to `retrace_to` of the impulse height, then a resumption
+    candle with aligned flow breaking the prior candle's high."""
+    candles = _flat()
+    i0 = (9 * 3600) // 300
+    px = 70000.0
+    for k in range(6):                       # the impulse, delta-driven
+        o = px + k * 130
+        candles[i0 + k].update(o=o, h=o + 190, l=o - 20, c=o + 130,
+                               v=50.0, tb=45.0)
+    imp_hi, imp_lo = px + 5 * 130 + 190, px - 20    # 70840 / 69980
+    height = imp_hi - imp_lo
+    low = imp_hi - retrace_to * height
+    for k in range(6, 10):                   # drifting, passive pullback
+        candles[i0 + k].update(o=low + 80, h=low + 90, l=low + 60,
+                               c=low + 70, v=8.0, tb=counter_tb)
+    candles[i0 + 10].update(o=low + 60, h=low + 70, l=low, c=low + 20,
+                            v=8.0, tb=counter_tb)   # the zone touch
+    if resume:
+        rc = low + 220 if resume_close is None else resume_close
+        candles[i0 + 11].update(o=low + 20, h=rc + 20, l=low + 10,
+                                c=rc, v=40.0, tb=36.0)
+    return candles, imp_hi, imp_lo, low
+
+
+def test_t4_buys_the_passive_pullback_resumption():
+    candles, imp_hi, imp_lo, low = _t4_day()
+    out = detect22.detect_t4_pullback(candles, _t4_state())
+    assert len(out) == 1
+    s = out[0]
+    assert s["family"] == "t4_pullback" and s["direction"] == "long"
+    assert s["entry"] == low + 220
+    assert s["target"] == round(low + (imp_hi - imp_lo), 2)  # measured move
+    assert s["stop"] < s["entry"]
+    assert s["rr_gross"] >= detect22.T4_PARAMS["min_rr"]
+    assert s["expiry_ts"] == s["ts"] + detect22.EXPIRY_H * 3600
+
+
+def test_t4_the_impulse_floor_breathes_with_the_tape():
+    candles, *_ = _t4_day()
+    # A volatile fortnight (p90 of 6-candle moves at 1.3%): the same
+    # +1.11% run is just tape noise, not an impulse.
+    assert detect22.detect_t4_pullback(candles,
+                                       _t4_state(move6_p90=0.013)) == []
+
+
+def test_t4_resumption_needs_the_prior_extreme_broken():
+    # Close above the prior CLOSE but under its HIGH: chop, no entry.
+    candles, *_, low = _t4_day(resume_close=None)
+    candles2, imp_hi, imp_lo, low = _t4_day(resume_close=None)
+    candles2[(9 * 3600) // 300 + 11].update(
+        h=low + 65, c=low + 60)              # prev high is low+70
+    assert detect22.detect_t4_pullback(candles2, _t4_state()) == []
+
+
+def test_t4_a_deep_retrace_kills_the_episode():
+    candles, *_ = _t4_day(retrace_to=0.75)   # beyond the 62% zone
+    assert detect22.detect_t4_pullback(candles, _t4_state()) == []
+
+
+def test_t4_no_entry_before_the_zone_is_touched():
+    candles, *_ = _t4_day(retrace_to=0.2)    # shallow drift, never in zone
+    assert detect22.detect_t4_pullback(candles, _t4_state()) == []
 
 
 def test_t1_floors_the_stop_and_holds_hours(monkeypatch):
