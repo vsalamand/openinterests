@@ -64,6 +64,45 @@ def test_one_vendor_failure_never_kills_the_panel():
     assert "review failed: RuntimeError" in md
 
 
+def test_reviewers_claude_model_order_is_selectable(monkeypatch):
+    """Cost arbitration 2026-08-10 (Vincent, mirroring the chart-vision
+    Sonnet-first call): the daily panel's Claude voice tries Sonnet
+    before Fable by default; comex/research consult rounds and the 10x
+    pass ask for FRONTIER_ANTHROPIC_MODELS (Fable first) explicitly."""
+    assert panel.ANTHROPIC_MODELS == ("claude-sonnet-5", "claude-fable-5")
+    assert panel.FRONTIER_ANTHROPIC_MODELS == ("claude-fable-5",
+                                               "claude-sonnet-5")
+    seen = {}
+
+    def fake_call(p, b, *, models=()):
+        seen["models"] = models
+        return "ok"
+
+    monkeypatch.setattr(panel, "_anthropic_call", fake_call)
+    default_voice = panel.reviewers({"ANTHROPIC_API_KEY": "a"})[0]
+    default_voice[1]("prompt", "brief")
+    assert seen["models"] == panel.ANTHROPIC_MODELS
+    frontier_voice = panel.reviewers(
+        {"ANTHROPIC_API_KEY": "a"}, models=panel.FRONTIER_ANTHROPIC_MODELS)[0]
+    frontier_voice[1]("prompt", "brief")
+    assert seen["models"] == panel.FRONTIER_ANTHROPIC_MODELS
+
+
+def test_tenx_uses_frontier_models_when_reviewers_fn_is_the_default(
+        tmp_path, monkeypatch):
+    seen = {}
+
+    def fake_reviewers(env, *, models=()):
+        seen["models"] = models
+        return [("claude", lambda p, b: "idea")]
+
+    monkeypatch.setattr(panel, "reviewers", fake_reviewers)
+    (tmp_path / "2026-08-10-BTC.md").write_text("brief", encoding="utf-8")
+    panel.main(["--tenx"], env={"ANTHROPIC_API_KEY": "a"},
+              briefs_dir=tmp_path, today="2026-08-10")
+    assert seen["models"] == panel.FRONTIER_ANTHROPIC_MODELS
+
+
 def test_reviewers_from_env_keys():
     assert [l for l, _ in panel.reviewers({"ANTHROPIC_API_KEY": "a"})] == ["claude"]
     # ChatGPT is opt-in (cut 2026-08-02: valid key, no API credits) — the

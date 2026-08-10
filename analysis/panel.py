@@ -67,9 +67,18 @@ def _meter(vendor: str, model: str, tin, tout,
     except (TypeError, ValueError):     # a fake response, a vendor quirk
         pass
 
-#: Fable first (the reader's standing preference: maximum intelligence on
-#: judgment tasks), Sonnet as fallback when the key lacks Fable access.
-ANTHROPIC_MODELS = ("claude-fable-5", "claude-sonnet-5")
+#: Cost arbitration (2026-08-10, Vincent, mirroring the chart-vision call
+#: of 2026-08-08 — "juger des pixels contre un standard n'a pas besoin du
+#: modèle profond"): the daily panel judges TEXT against written lenses
+#: (REGISTRE, product rubrics) with four vendors cross-checking each
+#: other — that is volume work, Sonnet's grid slot. Frontier work (comex
+#: rounds scoring product plans/protocol design, the weekly 10x ideas
+#: pass) keeps Fable first: FRONTIER_ANTHROPIC_MODELS below.
+ANTHROPIC_MODELS = ("claude-sonnet-5", "claude-fable-5")
+#: Comex/research consult rounds and the 10x pass: maximum intelligence
+#: on judgment/ideation, Sonnet as fallback when the key lacks Fable
+#: access.
+FRONTIER_ANTHROPIC_MODELS = ("claude-fable-5", "claude-sonnet-5")
 OPENAI_MODEL = "gpt-5.2"
 XAI_MODEL = "grok-4"
 GEMINI_MODEL = "gemini-3.6-flash"  # probed 2026-08-03: the free tier closed the 2.5 family to new
@@ -669,11 +678,14 @@ def run_tenx(briefs_dir: Path, env: dict, reviewers_fn=None,
     return path
 
 
-def reviewers(env: dict) -> list:
-    """[(label, callable(prompt, brief) -> str)] from the keys present."""
+def reviewers(env: dict, *, models: tuple = ANTHROPIC_MODELS) -> list:
+    """[(label, callable(prompt, brief) -> str)] from the keys present.
+    `models` picks the Anthropic fallback ORDER — daily panel default is
+    Sonnet-first (cost); pass FRONTIER_ANTHROPIC_MODELS for comex/research
+    consult rounds and the 10x pass (Fable-first, judgment/ideation)."""
     out = []
     if env.get("ANTHROPIC_API_KEY"):
-        out.append(("claude", lambda p, b: _anthropic_call(p, b)))
+        out.append(("claude", lambda p, b: _anthropic_call(p, b, models=models)))
     # ChatGPT cut 2026-08-02 (Vincent: "coupons pour l'instant") — the key
     # is valid but the account has no API credits; configured-but-failing
     # was the worst state. Re-enable with OI_PANEL_CHATGPT=1 once funded.
@@ -879,13 +891,21 @@ def journal_usage(*, round_id: str, path=None, now_ts=None) -> "dict | None":
     return row
 
 
-def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers,
+def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=None,
          chart_review_fn=chart_review, today: "str | None" = None,
          metrics_path=None, round_id: "str | None" = None) -> int:
     """`today` overrides the UTC date the run reviews — a seam, so tests
     state their own day instead of depending on the wall clock (the class
     of flake found this morning: an assertion that only held on the day it
     was written)."""
+    # `reviewers_fn` defaults via a None sentinel resolved HERE, not in
+    # the signature: a signature default binds the module's `reviewers`
+    # at DEF time, so a test monkeypatching `panel.reviewers` would be
+    # silently ignored by the --tenx model-order check below (identity
+    # against a stale reference). Resolving in the body reads the
+    # CURRENT global, same object real callers get either way.
+    is_default = reviewers_fn is None
+    reviewers_fn = reviewers_fn or reviewers
     ap = argparse.ArgumentParser()
     ap.add_argument("--assets", default=None)
     ap.add_argument("--products", default="swing,tactical",
@@ -906,7 +926,13 @@ def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=reviewers,
     args = ap.parse_args(argv)
     env = dict(os.environ) if env is None else env
     if args.tenx:
-        run_tenx(briefs_dir, env, reviewers_fn, date=args.date)
+        # The ideas pass keeps Fable first (frontier/ideation, not
+        # volume defect-hunting) — only when the caller left the
+        # default reviewer wiring in place (an explicit reviewers_fn,
+        # fake or real, is never overridden here).
+        tenx_fn = (reviewers_fn if not is_default else
+                  (lambda e: reviewers(e, models=FRONTIER_ANTHROPIC_MODELS)))
+        run_tenx(briefs_dir, env, tenx_fn, date=args.date)
         return 0
     if args.vendors:
         keep = {v.strip().lower() for v in args.vendors.split(",") if v.strip()}

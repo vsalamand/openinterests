@@ -468,7 +468,17 @@ runs unattended on an EU VPS; this repo is the whole system.
 - **Chart vision runs Sonnet first** (2026-08-08, Vincent, cost
   arbitration): judging pixels against a written standard does not need
   the deep model and four voices cross-check each other — Fable stays the
-  fallback and keeps the TEXT products. `CHART_VISION_MODELS`.
+  fallback. `CHART_VISION_MODELS`. **Extended to the daily TEXT panel**
+  (2026-08-10, Vincent: "pour optimiser les coûts, changer de Claude à
+  Sonnet pour les panels IA ? — Go. J'ai ajouté du crédit aussi"): the
+  daily defect-hunting lenses (expert personas, product REGISTREs) judge
+  against written standards with four vendors cross-checking each other
+  — the same volume-work argument as vision. `ANTHROPIC_MODELS` flips to
+  Sonnet-first, Fable fallback. FRONTIER work keeps Fable first —
+  `FRONTIER_ANTHROPIC_MODELS` — for comex/research consult rounds
+  (protocol design, scoring product plans, e.g. the T2/T4 rounds) and
+  the Friday 10x ideas pass: judgment/ideation, not defect volume. Same
+  grid as the BUILD-session model policy below, applied to the pipeline.
 - **Panel vendors** (2026-08-02; Gemini LIVE 2026-08-03; ChatGPT and
   Gemini FUNDED and probed live 2026-08-08 — envsync now flips
   OI_PANEL_CHATGPT=1 whenever it syncs the OpenAI key, so funding the
