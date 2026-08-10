@@ -265,14 +265,22 @@ def test_track_record_line_opens_the_brief():
 
 def test_half_point_triggers_keep_their_precision():
     # ETH triggers live on a 2.5 grid: the plan said "above 1,872" while the
-    # setup head said "1,872.5" — two triggers for one plan (panel 2026-08-01).
-    read = load_read(FIX / "2026-07-16-1228Z-read.json")
-    for lv in read.levels:
-        if lv.direction == "up":
-            lv.trigger.value = 65450.5
-    md = render_long_form(read)
-    assert "above 65,450.5" in md          # execution block
-    assert "above 65,450" + "." not in md.replace("65,450.5", "")  # no rounded twin
+    # setup head said "1,872.5" — two triggers for one plan (panel
+    # 2026-08-01). The execution paragraph is gone (compression 2026-08-10);
+    # the guard now watches the compact plan line, whose first :,.0f draft
+    # printed a rounded twin of the head's price at ETH scale.
+    from pathlib import Path as _P
+    from openinterests.renderers.long_form import _level_line
+    read = load_read(_P(__file__).resolve().parent.parent / "exemplars"
+                     / "BTC-swing-2026-07-16-1228Z.read.json")
+    lv = [l for l in read.levels if l.direction == "up"][0]
+    lv.trigger.value = 1872.5
+    lv.trigger.display = "1,872.5"
+    lv.first_target.value = 1950.5
+    lv.invalidation.value = 1837.5
+    line = _level_line(lv, friction=0.1, spot=1860.0)
+    assert "1,872.5 (" in line                      # head keeps the grid
+    assert "Target 1,950.5 · Stop 1,837.5" in line  # plan line keeps it too
 
 
 def test_prior_week_levels_appear_in_the_swing_ladder():
@@ -286,16 +294,19 @@ def test_prior_week_levels_appear_in_the_swing_ladder():
     assert _has_row(joined, "66,500", "prior week high")
 
 
-def test_action_line_candle_word_follows_the_profile():
-    # The first tactical brief closed on "daily candle close" in a
-    # 4-hour-rule plan (grok catch, 2026-08-02).
+def test_the_action_line_no_longer_repeats_the_decision_box():
+    # Reader review via Grok 2026-08-10 ("le même message répété sous
+    # plusieurs formes"): the bold Action close restated the box's Action
+    # row one paragraph later — cut. The box carries the action alone;
+    # the candle rule appears exactly once (the box's Rule row).
     read = load_read(FIX / "2026-07-16-1228Z-read.json")
     md = render_long_form(read)  # tactical cadence fixture
-    assert "**Action: flat inside" in md
-    assert md.split("**Action:")[1].split("\n")[0].count("4-hour candle") == 1
+    assert "**Action: flat inside" not in md
+    body = md.split("<!-- FULL-DATA-TABLE -->")[0]
+    assert body.count("4-hour candle close, UTC") == 1
     read.meta.cadence = "swing-2x-week"
     md_swing = render_long_form(read)
-    assert "A daily candle close beyond a trigger" in md_swing
+    assert "A daily candle close beyond a trigger" not in md_swing
 
 
 def test_trigger_annotated_row_shows_the_exact_trigger_price():
@@ -388,7 +399,9 @@ def test_ten_second_base_holds_only_the_decision():
     read = load_read(FIX / "2026-07-16-1228Z-read.json")
     md = render_long_form(read, _fixture_state())
     base, appendix = md.split('<details class="appendix">', 1)
-    assert "Action:" in base
+    # The decision lives in the box's Action row; the bold "Action:" close
+    # that restated it was cut (reader review via Grok 2026-08-10).
+    assert "Action  Flat" in base
     assert read.verdict.prose[:40] not in base
     assert read.verdict.prose[:40] in appendix
     assert len([l for l in base.splitlines() if l.strip()]) <= 22
@@ -422,15 +435,17 @@ def test_no_catalyst_line_when_the_calendar_is_empty():
 
 
 def test_every_distance_states_its_reference():
-    """The head measures from SPOT, the risk/target line from the TRIGGER.
-    Both were bare percentages, and the reader read the pair as an
-    inconsistency — correctly, since nothing said they differed."""
+    """The head measures from SPOT and says so; the risk/target line now
+    carries ABSOLUTE prices (compression 2026-08-10) — a price needs no
+    reference, which closes the original bare-percentage finding for good.
+    No bare 'Risk (x%)' distance may return without naming its base."""
     from pathlib import Path as _P
     read = load_read(_P(__file__).resolve().parent.parent / "exemplars"
                      / "BTC-swing-2026-07-16-1228Z.read.json")
     md = render_long_form(read)
     assert "% from spot)" in md
-    assert "From the trigger: Risk (" in md
+    assert " · Stop " in md                 # absolute-price plan line
+    assert "Risk (" not in md               # the bare form stays dead
 
 
 def test_confluence_is_named_on_the_ladder_row():
@@ -463,3 +478,47 @@ def test_a_lone_level_carries_no_confluence_marker():
              "options": {}, "orderbook": {}}
     rows = "\n".join(render_key_levels(state, None, "swing"))
     assert "◆" not in rows, rows
+
+
+# --- X post (reader review via Grok 2026-08-10, 2/5 on X fit) --------------
+
+EXEMPLAR = (Path(__file__).resolve().parent.parent / "exemplars"
+            / "BTC-swing-2026-07-16-1228Z.read.json")
+
+
+def test_x_post_is_a_decision_box_twin():
+    """The X version composes from the SAME atoms as the Decision Box —
+    trigger, target, stop, net R:R — so the two surfaces cannot drift.
+    The honesty rules travel with the format: the branch the brief flags
+    "observation only" is flagged on X too, never dressed as tradable."""
+    from openinterests.renderers.long_form import render_x_post
+    read = load_read(EXEMPLAR)
+    x = render_x_post(read)
+    assert "No-trade zone: 63,700–65,450" in x
+    assert "▲ Long > 65,450" in x
+    assert "Target 66,000 | Stop 64,100 | R:R 0.3 — observation only" in x
+    assert "▼ Short < 63,700" in x
+    assert "Target 60,300 | Stop 64,100 | R:R 8.4" in x
+    assert "Triggers on daily candle close (wicks ignored)." in x
+    assert "Descriptive, not advice." in x
+    # The same numbers the plan line prints — twin by construction.
+    md = render_long_form(read)
+    assert "Target 66,000 · Stop 64,100" in md
+    assert "Target 60,300 · Stop 64,100" in md
+
+
+def test_x_post_persisted_next_to_the_brief(tmp_path):
+    """daily_brief writes {stem}-x.md beside the brief on BOTH the fresh
+    and cached paths — persisted only, nothing publishes it (journal
+    private during calibration; copy-paste is the delivery)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "db_xpost", Path("scripts/daily_brief.py"))
+    db = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(db)
+    read = load_read(EXEMPLAR)
+    out = tmp_path / "2026-08-10-BTC.md"
+    db._write_x_post(read, None, out)
+    x = (tmp_path / "2026-08-10-BTC-x.md").read_text(encoding="utf-8")
+    assert x.startswith("BTC Swing Brief")
+    assert "No-trade zone:" in x

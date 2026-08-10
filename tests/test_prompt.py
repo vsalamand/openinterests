@@ -61,7 +61,7 @@ def test_repair_message_lists_violations():
 
 def test_recipe_teaches_bias_check_and_frame_reasoning():
     assert "bias_check" in RECIPE
-    assert "at least 2 counter-arguments" in RECIPE
+    assert "EXACTLY 2 counter-arguments" in RECIPE
     assert "meta.dominant_block" in RECIPE
     assert "meta.promotion_check" in RECIPE
 

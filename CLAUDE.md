@@ -364,6 +364,27 @@ runs unattended on an EU VPS; this repo is the whole system.
   failure that is DETERMINISTIC (same rejection on the in-run retry)
   must never be answered by relaunching the full pipeline — diagnose
   first, relaunch once the cause is removed.
+- **BRIEF COMPRESSED; X FORMAT SHIPPED** (2026-08-10, Vincent, relaying
+  Grok's reader review — content 4.2/5, UX 3.8/5, X fit 2/5, "le même
+  message répété sous plusieurs formes": *"Améliore le brief jusqu'à
+  obtenir la note de 5/5 sur grok. Tu peux condenser et couper des
+  parties si besoin. Il faut que le format soit adapté pour Telegram et
+  X"*): the ×4 repetition is cut — the bold "Action:" close and the
+  execution opening paragraph are GONE (the Decision Box already says
+  both; only the post-fill management/execution rule remains); each
+  trade-plan branch is now head + ONE deterministic line `Target X ·
+  Stop Y · R:R (r) · net (n)` + entry cap, scale-aware display (ETH's
+  2.5 grid keeps its half-points) — the LLM prose_chain no longer
+  renders (the read JSON keeps it for the judge; the plan line uses the
+  same atoms as the Decision Box, so Grok's stop-misalignment class is
+  closed by construction); prompt: story capped at 2-3 blocks of ≤2
+  short sentences, bias check exactly 2 × 1 sentence. NEW
+  `render_x_post`: a deterministic single-post X twin of the Decision
+  Box, persisted as `{date}-{asset}-x.md` beside the brief (fresh AND
+  cached paths) — persisted ONLY, nothing auto-publishes during
+  calibration, copy-paste is the delivery, and the observation-only
+  flags travel to it like every published surface. Iterated via the
+  preview loop toward Grok 5/5; "-x.md" joined DERIVED_SUFFIXES.
 - **Plain-first voice + tension hook** (2026-08-06, Vincent, from the
   Market Owl UX comparison — "si le nôtre se travaille, on fait fausse
   route"): the daily read must cost no effort. Prose leads with the

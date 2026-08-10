@@ -68,7 +68,7 @@ def check(ok: bool, label: str, warn: bool = False) -> None:
 #: shape. Every one of them was a real bug: a panel file panelled itself,
 #: a tactical brief counted as a swing one, and the agent digest fired the
 #: auto-panel on a check-in day (2026-08-07).
-DERIVED_SUFFIXES = ("-panel-", "-tactical", "-agent")
+DERIVED_SUFFIXES = ("-panel-", "-tactical", "-agent", "-x.md")
 
 
 def static_checks() -> None:
@@ -284,8 +284,7 @@ def vps_checks(today: str) -> None:
     check(bool(rows), f"market_history has today's row ({today})")
 
     briefs = [p for p in (REPO / "briefs").glob(f"{today}-*.md")
-              if "-panel-" not in p.name and "-tactical" not in p.name
-              and "-agent" not in p.name]
+              if not any(s in p.name for s in DERIVED_SUFFIXES)]
     if briefs:
         sh = REPO / "data" / "shadow_cards.jsonl"
         shadow_today = sh.exists() and today in sh.read_text(encoding="utf-8")
