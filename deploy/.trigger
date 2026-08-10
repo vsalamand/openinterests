@@ -1,2 +1,3 @@
-refresh 2026-08-10T11:05:00Z — 06:30 swing brief missed (stale
-oi-daily.lock collision, since cleared) + credit outage now resolved
+refresh 2026-08-10T11:20:00Z — retry: first attempt hit ordinary gate
+rejections both assets (BTC lexicon flag on "CPI", ETH unsourced
+number), not the credit issue — one more roll

@@ -1,11 +1,4 @@
-# The run-now [fresh] SSH command finished (11:15:57) but its tail-4
-# showed "(nothing produced today)" — the panel's own guard, which
-# means the brief step itself did not publish. Read-only diagnosis.
-cd ~/openinterests || exit 0
-echo "== full cron.log since the 11:02 run marker =="
-awk '/=== 2026-08-10T11:02Z run ===/{f=1} f' data/cron.log
-echo "== briefs for today =="
-ls -la briefs/*"$(date -u +%Y-%m-%d)"* 2>/dev/null || echo "(none)"
-echo "== same-day state/read caches =="
-ls -la briefs/2026-08-10-BTC.* briefs/2026-08-10-ETH.* 2>/dev/null || echo "(none)"
-echo "== probe done =="
+# Idle. Write a read-only diagnostic command here and push to run it on the
+# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
+# that fired it — never left armed.
+echo "probe idle"
