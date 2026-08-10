@@ -191,32 +191,6 @@ def render_key_levels(state: dict | None, read: "Read | None" = None,
 
 _PATH = {"up": "Bullish", "down": "Bearish"}
 
-_GRADE_WORD = {"A": "strong", "B": "moderate", "C": "observation only"}
-
-
-def _bottom_line(read: Read, profile: str = "swing") -> str:
-    friction = friction_for(read.meta.cadence)
-    """One deterministic closing line (reader ask): posture + best grade on
-    offer. Composed from the triggers and effective grades only — no new
-    facts, so it cannot contradict the narrative."""
-    ups = [lv for lv in read.levels if lv.direction == "up"]
-    dns = [lv for lv in read.levels if lv.direction == "down"]
-    if not ups or not dns:
-        return ""
-    up = float(ups[0].trigger.value)
-    dn = float(dns[0].trigger.value)
-    grades = [g for g in (effective_grade(lv, friction) for lv in read.levels) if g]
-    best = min(grades) if grades else None  # 'A' < 'B' < 'C'
-    # "Action:" verdict head (panel 2026-08-01, all three personas): the
-    # brief ends on what to DO, in bold, not on an analyst's shrug. The
-    # candle word follows the profile — the first tactical brief closed on
-    # "daily candle close" in a 4-hour-rule plan (grok catch, 2026-08-02).
-    candle = "daily candle" if profile == "swing" else "4-hour candle"
-    line = (f"**Action: flat inside {_px(dn)}–{_px(up)}.** A {candle} "
-            "close beyond a trigger activates its plan — until then, patience")
-    if best:
-        line += f" (best setup on offer: {best}, {_GRADE_WORD[best]})"
-    return line + "."
 
 
 def _emission_filter_note(state, lv, profile: str) -> "str | None":
@@ -242,14 +216,14 @@ def _emission_filter_note(state, lv, profile: str) -> "str | None":
 def _level_line(lv: Level, friction: float = 0.0,
                 spot: "float | None" = None,
                 filter_note: "str | None" = None) -> str:
-    """One trade-plan branch: labeled head + the chain's own line breaks.
-
-    The head shows the trigger and its signed distance once (the
-    parenthesized form is lint-exempt). The distance is COMPUTED from spot
-    (audit 2026-08-05: the model quoted the levels-block trigger's distance
-    for a different plan trigger — "1,905 (+0.3%)" when the truth was
-    +2.5%; deterministic beats generated). Falls back to the atom when
-    spot is missing.
+    """One trade-plan branch, COMPACT (reader review via Grok 2026-08-10,
+    4.2/5: "le même message répété sous plusieurs formes… le trader veut
+    Target/Stop/R:R sur la même ligne"). Head + one deterministic line of
+    absolute prices + the entry cap — the LLM prose_chain no longer
+    renders (it restated the same trigger/target/stop in prose; the read
+    JSON keeps it for the judge). Absolute prices come from the SAME
+    atoms the Decision Box displays, so the two surfaces cannot drift —
+    the stop-alignment friction Grok flagged is closed by construction.
     """
     arrow = _ARROW.get(lv.direction, "•")
     eff = effective_grade(lv, friction)
@@ -261,87 +235,56 @@ def _level_line(lv: Level, friction: float = 0.0,
         dist = ("+" if lv.direction == "up" else "-") + lv.distance_pct.display
     head = (f"**{arrow} {_PATH.get(lv.direction, lv.direction)} · "
             f"{lv.trigger.display} ({dist}% from spot){grade}**")
-    chain = lv.prose_chain.replace("\n", "  \n")
-    # Deterministic risk/reward line from the structured endpoints (reader
-    # ask): signed moves from the trigger, in the lint-exempt parenthesized
-    # form since both are computed from state-backed atom values.
     rr = ""
     if lv.first_target is not None and lv.invalidation is not None:
         trig = float(lv.trigger.value)
-        risk = (float(lv.invalidation.value) - trig) / trig * 100
-        target = (float(lv.first_target.value) - trig) / trig * 100
-        # Say WHICH reference (panel 2026-08-07): the branch head prints
-        # the trigger's distance from SPOT while these print distance from
-        # the TRIGGER, and both were bare percentages. The reader read it
-        # as an inconsistency, correctly — nothing said they measured
-        # different things.
-        rr = (f"From the trigger: Risk ({risk:+.1f}%) · "
-              f"Target ({target:+.1f}%)")
+        tgt = float(lv.first_target.value)
+        inv = float(lv.invalidation.value)
+        risk = abs(inv - trig)
+        # Target · Stop · R:R on ONE line (Grok's exact ask), absolute
+        # prices; ratios keep the lint-exempt parenthesized form. Scale-
+        # aware display: ETH plans live on a 2.5 grid and a bare :,.0f
+        # would print a rounded twin of the Decision Box price.
+        rr = f"Target {_disp(tgt, trig)} · Stop {_disp(inv, trig)}"
         if risk:
-            ratio = abs(target) / abs(risk)
+            ratio = abs(tgt - trig) / risk
             net = ratio - friction
             rr += f" · R:R ({ratio:.1f}) · net ({net:.1f})"
             # Publishing a thin R:R as tradable kills credibility (reader
             # panel 2026-07-30; minimum set to 2 by Vincent). Judged NET of
-            # the product's assumed friction (geometry freeze 2026-08-05):
-            # a 2.1 geometric intraday ratio is 1.9 after the 0.2R the
-            # brief's own text assumes — flag it, never dress it.
+            # the product's assumed friction — flag it, never dress it.
             if filter_note:
-                # Emission filter (ruleset swing-2.0): the card went to the
-                # filtered arm, so the branch is observation-only whatever
-                # its ratio — one flag, the filter named, nothing dressed.
-                rr += (f" — **observation only: filtered by rule "
+                rr += (f"  \n**observation only: filtered by rule "
                        f"({filter_note})**")
             elif net < 2.0:
-                # One flag, once. The second sentence ("No entry under
-                # current risk parameters — levels kept for observation
-                # until the structure improves") said nothing the flag did
-                # not, and "observation only" then appeared seven times in
-                # one brief (prose audit 2026-08-06).
-                rr += " — **observation only: net R:R under the 2:1 minimum**"
+                rr += "  \n**observation only: net R:R under the 2:1 minimum**"
             else:
                 # Entry cap: the close price at which the NET ratio falls
                 # back to exactly 2:1 — solve |target - E| =
-                # (2 + friction) |E - inv| for E. A triggering close past
-                # it voids the published minimum (the shown R:R assumes
-                # entry AT the trigger).
+                # (2 + friction) |E - inv| for E.
                 k = 2.0 + friction
-                cap = (float(lv.first_target.value)
-                       + k * float(lv.invalidation.value)) / (1 + k)
+                cap = (tgt + k * inv) / (1 + k)
                 rr += (f"  \nEntry cap: a triggering candle close past "
-                       f"{cap:,.0f} breaks the 2:1 minimum.")
+                       f"{_disp(cap, trig)} breaks the 2:1 minimum.")
         rr += "  \n"
-    # The branch's own guardrail line repeated the candle rule under every
-    # branch; it renders only when it says something the Rule line doesn't.
+    # The branch's own guardrail line renders only when it says something
+    # the Rule line doesn't.
     tail = lv.guardrail.strip()
     generic = ("candle close" in tail.lower() and "wick" in tail.lower()
                and len(tail) < 80)
-    return f"{head}  \n{chain}  \n{rr}" + ("" if generic else f"*{tail}*")
+    return f"{head}  \n{rr}" + ("" if generic else f"*{tail}*")
 
 
 def _execution_block(read: Read, profile: str) -> list:
-    """The plan compressed to the lines a trader checks first: the no-trade
-    zone between the triggers, what each candle close activates, the time
-    stop, and the exact candle being judged (venue + hour — without it two
-    venues can give opposite verdicts on the same trigger)."""
+    """Only what the Decision Box does NOT already say: the management/
+    execution rule applied after a fill. The old opening paragraph
+    ("Inside X–Y → stay flat… above: bullish plan…") restated the box's
+    Action and branch rows a third time — cut (reader review via Grok
+    2026-08-10: "on a presque 4 fois la même information")."""
     ups = [lv for lv in read.levels if lv.direction == "up"]
     dns = [lv for lv in read.levels if lv.direction == "down"]
     if not ups or not dns:
         return []
-    up = float(ups[0].trigger.value)
-    dn = float(dns[0].trigger.value)
-    candle = "daily candle close" if profile == "swing" else "4-hour candle close"
-    trade = "swing trade" if profile == "swing" else "trade"
-    # The candle spec used to be restated here, and again under every branch,
-    # and again in the chart footer — five statements of one rule (guardrail
-    # audit 2026-08-06). The Decision Box states it once, at the top, where
-    # the decision is made; the chart repeats it because it travels alone.
-    out = [
-        f"Inside {_px(dn)}–{_px(up)} → no {trade}, stay flat.  \n"
-        f"A {candle} above {_px(up)}: bullish plan. "
-        f"A {candle} below {_px(dn)}: bearish plan.",
-        "",
-    ]
     # Management rule (ruleset swing-2.0, 2026-08-09): the plan states what
     # happens AFTER the fill — the missing half of the story per the
     # post-mortems. Deterministic, from the ruleset constants the resolver
@@ -354,19 +297,19 @@ def _execution_block(read: Read, profile: str) -> list:
     mgmt = management_for(version)
     if mgmt and "partial_frac" in mgmt:
         pct = int(mgmt["partial_frac"] * 100)
-        out[0] += (f"  \nIf filled: take {pct}% off at "
-                   f"+{mgmt['partial_r']:g}R, stop to break-even.")
-    elif mgmt and mgmt.get("be_r") is not None:
+        return [f"If filled: take {pct}% off at "
+                f"+{mgmt['partial_r']:g}R, stop to break-even.", ""]
+    if mgmt and mgmt.get("be_r") is not None:
         # swing-2.2 (BE-only, arbitrated 2026-08-10): the daily close ARMS
         # the plan; the 15m layer executes it. Same constants the resolver
         # applies — the card hashes the same rule.
-        out[0] += (f"  \nExecution: entry on the first 15m candle close "
-                   f"beyond the trigger; stop to break-even "
-                   f"(+{mgmt['be_offset_r']:g}R) after a 15m candle close at "
-                   f"+{mgmt['be_r']:g}R; without a 15m candle close at "
-                   f"+{mgmt['scratch_min_r']:g}R within "
-                   f"{mgmt['scratch_hours']}h, the trade exits.")
-    return out
+        return [f"Execution: entry on the first 15m candle close "
+                f"beyond the trigger; stop to break-even "
+                f"(+{mgmt['be_offset_r']:g}R) after a 15m candle close at "
+                f"+{mgmt['be_r']:g}R; without a 15m candle close at "
+                f"+{mgmt['scratch_min_r']:g}R within "
+                f"{mgmt['scratch_hours']}h, the trade exits.", ""]
+    return []
 
 
 #: Sentinel marking the narrative/appendix boundary. The output lint
@@ -546,10 +489,10 @@ def render_long_form(read: Read, state: dict | None = None,
     if read.hook is not None and read.hook.prose.strip():
         out += [f"**{read.hook.prose.strip()}**", ""]
     out += _decision_box(read, state, profile)
-    bottom = _bottom_line(read, profile)
-    if bottom:
-        out.append(bottom)
-        out.append("")
+    # The "Action: flat inside X–Y" closing line was the Decision Box's
+    # Action row restated in bold one paragraph later — cut (reader review
+    # via Grok 2026-08-10: the same message appeared four times; the box
+    # IS the action).
     # The story's trap block leads the appendix: the failure path is the
     # first thing worth reading once the reader chooses to read on.
     trap = next((b for b in read.story
@@ -625,3 +568,60 @@ def render_long_form(read: Read, state: dict | None = None,
         f"*Descriptive, not investment advice.*"
     )
     return "\n".join(out).rstrip() + "\n"
+
+
+def render_x_post(read: Read, state: dict | None = None) -> "str | None":
+    """The brief compressed to ONE X-ready post (reader review via Grok
+    2026-08-10, 2/5 on X fit: "les 1-2 premiers posts décident de tout").
+
+    Deterministic, composed from the SAME atoms as the Decision Box —
+    the X surface and the brief cannot drift apart. The honesty rules
+    travel with the format: a branch under the 2:1 net minimum or routed
+    to the filtered arm is marked "observation only", never dressed as
+    tradable. Persisted next to the brief as {date}-{asset}-x.md; nothing
+    publishes it anywhere (the journal stays private during calibration —
+    copy-paste is the delivery).
+    """
+    m = read.meta
+    profile = "swing" if "swing" in (m.cadence or "") else "tactical"
+    ups = [lv for lv in read.levels if lv.direction == "up"]
+    dns = [lv for lv in read.levels if lv.direction == "down"]
+    if not ups or not dns:
+        return None
+    friction = friction_for(m.cadence)
+    title = "Swing Brief" if profile == "swing" else "Day Trade Brief"
+    bias = read.bias
+    for pre in ("swing bias:", "session bias:", "bias:"):
+        if bias.lower().startswith(pre):
+            bias = bias[len(pre):].strip()
+            break
+    up_t, dn_t = float(ups[0].trigger.value), float(dns[0].trigger.value)
+    lines = [f"{m.asset} {title} — {m.datetime_display}", "",
+             f"Bias: {bias}", "",
+             f"No-trade zone: {_px(dn_t)}–{_px(up_t)}"]
+    for lv in (ups[0], dns[0]):
+        arrow = "▲" if lv.direction == "up" else "▼"
+        cmp_ = ">" if lv.direction == "up" else "<"
+        side = "Long" if lv.direction == "up" else "Short"
+        lines += ["", f"{arrow} {side} {cmp_} {_px(float(lv.trigger.value))}"]
+        if lv.first_target is None or lv.invalidation is None:
+            continue
+        trig = float(lv.trigger.value)
+        tgt = float(lv.first_target.value)
+        inv = float(lv.invalidation.value)
+        risk = abs(inv - trig)
+        row = f"Target {_px(tgt)} | Stop {_px(inv)}"
+        if risk:
+            net = abs(tgt - trig) / risk - friction
+            row += f" | R:R {net:.1f}"
+            note = None
+            if state is not None:
+                note = _emission_filter_note(state, lv, profile)
+            if note or net < 2.0:
+                row += " — observation only"
+        lines.append(row)
+    candle = ("daily candle close" if profile == "swing"
+              else "4-hour candle close")
+    lines += ["", f"Triggers on {candle} (wicks ignored).",
+              "Descriptive, not advice."]
+    return "\n".join(lines) + "\n"

@@ -1565,6 +1565,22 @@ def _card_label(c: dict, scale: float) -> str:
             + _fmt_px(float(c["entry"]), scale))
 
 
+def _write_x_post(read, state, out_path) -> None:
+    """X-ready one-post version (reader review via Grok 2026-08-10):
+    deterministic twin of the Decision Box, persisted as {stem}-x.md next
+    to the brief — nothing publishes it (journal private during
+    calibration; copy-paste is the delivery). Best-effort: never blocks
+    the brief."""
+    try:
+        from openinterests.renderers.long_form import render_x_post
+        x_post = render_x_post(read, state)
+        if x_post:
+            out_path.with_name(out_path.stem + "-x.md").write_text(
+                x_post, encoding="utf-8")
+    except Exception as e:  # noqa: BLE001
+        print(f"x-post render failed ({type(e).__name__}); continuing")
+
+
 def _send_plan_chart(state, read, token, chat_id, send_photo, out_path,
                      filled: "list | None" = None,
                      variant: str = "brief",
@@ -2319,6 +2335,9 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
                                         track_record=_brief_track_record(cards_path, card_tf, asset, env))
             briefs_dir.mkdir(parents=True, exist_ok=True)
             out_path.write_text(brief_md, encoding="utf-8")
+            # The cached path IS the format-iteration loop — the X twin
+            # must re-render here too or a resend ships a stale one.
+            _write_x_post(cached_read, state, out_path)
             sent_ok = False
             try:
                 # Chart FIRST (reader 2026-08-06, from a post he understood in
@@ -2446,6 +2465,7 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
         json.dumps(result.transcript[-1], ensure_ascii=False, indent=2), encoding="utf-8")
     out_path.with_suffix(".state.json").write_text(
         json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+    _write_x_post(read, state, out_path)
 
     # Setup cards (SPEC §8.2): derived deterministically from the gated read,
     # validated, hashed and journaled. A bad card never blocks the narrative.

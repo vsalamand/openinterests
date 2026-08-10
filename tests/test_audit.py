@@ -571,26 +571,24 @@ def test_num_caps_computed_float_noise():
     assert _num(-442.0) == "-442"
 
 
-def test_trade_plan_execution_block_and_rr_flag():
-    """Reader panel (2026-07-30): the plan opens with the no-trade zone and
-    what each close activates; sub-1 R:R branches are flagged, never dressed."""
+def test_trade_plan_is_compact_and_rr_flagged():
+    """Reader review via Grok 2026-08-10 (4.2/5, "compression sans perdre
+    la précision"): the plan's zone/close paragraph is gone (it restated
+    the Decision Box), each branch is Target · Stop · R:R on ONE line in
+    absolute prices — the same atoms the box shows — and sub-2 branches
+    stay flagged, never dressed."""
     from pathlib import Path
     from openinterests.read import load_read
     from openinterests.renderers.long_form import render_long_form
     md = render_long_form(load_read(Path("exemplars/BTC-swing-2026-07-16-1228Z.read.json")))
-    assert "Inside 63,700–65,450 → no swing trade, stay flat." in md
-    assert "A daily candle close above 65,450: bullish plan." in md
-    assert "A daily candle close below 63,700: bearish plan." in md
-    # Guardrail audit 2026-08-06: the candle spec and the "neither prints"
-    # restatement left this block — the Decision Box states the rule once,
-    # at the top, and the Action line already says to stand aside.
-    assert "Neither prints while this brief is valid" not in md
-    assert "*The daily candle close = 00:00 UTC, Binance spot.*" not in md
+    assert "no swing trade, stay flat" not in md      # box repeat: cut
+    assert "bullish plan." not in md                  # box repeat: cut
     assert md.count("Daily candle close, 00:00 UTC") == 1
     # Long branch: reward 0.8% vs risk 2.1% -> flagged below the 2:1 minimum.
-    assert ("R:R (0.4) · net (0.3) — **observation only: net R:R under the 2:1 minimum**" in md)
-    # Short branch: healthy ratio, no flag on that line.
-    assert "R:R (8.5) · net (8.4)" in md and "net (8.4) —" not in md
+    assert "Target 66,000 · Stop 64,100 · R:R (0.4) · net (0.3)" in md
+    assert "**observation only: net R:R under the 2:1 minimum**" in md
+    # Short branch: healthy ratio, compact line, no flag.
+    assert "Target 60,300 · Stop 64,100 · R:R (8.5) · net (8.4)" in md
 
 
 def test_setup_grade_renders_in_branch_head():
@@ -622,9 +620,11 @@ def test_baseline_helpers():
     assert st["change_7d_z"] < -3  # far outside normal variance
 
 
-def test_observation_branch_entry_cap_and_bottom_line():
-    """Panel round 3: sub-2 branches say 'no swing entry' explicitly; tradable
-    branches carry a computed entry cap; the narrative closes on a Bottom line."""
+def test_observation_branch_and_entry_cap():
+    """Panel round 3 + Grok compression 2026-08-10: sub-2 branches carry
+    the observation flag without a dead second sentence; tradable branches
+    carry a computed entry cap; the bold Action close is gone (the
+    Decision Box IS the action)."""
     from pathlib import Path
     from openinterests.read import load_read, effective_grade
     from openinterests.renderers.long_form import render_long_form
@@ -636,10 +636,8 @@ def test_observation_branch_entry_cap_and_bottom_line():
     # Short branch (R:R 8.5): NET entry cap (swing friction 0.1R) at
     # (60,300 + 2.1*64,100)/3.1 = 62,874.
     assert "Entry cap: a triggering candle close past 62,874" in md
-    # Action verdict composed from the triggers + best effective grade (B).
-    assert ("**Action: flat inside 63,700–65,450.** A daily candle close "
-            "beyond a trigger activates its plan — until then, patience "
-            "(best setup on offer: B, moderate).") in md
+    # The Action close was the box's Action row restated — cut 2026-08-10.
+    assert "**Action: flat inside" not in md
 
 
 def test_effective_grade_demotes_thin_rr_to_c():
