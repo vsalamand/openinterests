@@ -1,4 +1,10 @@
-# Idle. Write a read-only diagnostic command here and push to run it on the
-# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
-# that fired it — never left armed.
-echo "probe idle"
+# Diagnostic while the run-now [fresh] SSH command is still executing
+# (>11min, well past typical brief-generation time). Read-only.
+cd ~/openinterests || exit 0
+echo "== running processes =="
+ps -eo pid,ppid,etime,stat,cmd | grep -E "run-daily|daily_brief|python" | grep -v grep
+echo "== last 20 lines of cron.log =="
+tail -n 20 data/cron.log
+echo "== same-day caches for today =="
+ls -la briefs/*"$(date -u +%Y-%m-%d)"* 2>/dev/null || echo "(none yet)"
+echo "== probe done =="
