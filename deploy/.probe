@@ -1,10 +1,4 @@
-# Did the 13:56 run publish today's brief before the workflow's 15-min
-# timeout cancelled the SSH client? Read-only.
-cd ~/openinterests || exit 0
-echo "== briefs for today =="
-ls -lt briefs/*2026-08-10* 2>/dev/null || echo "(none)"
-echo "== running processes =="
-ps -eo pid,etime,cmd | grep -E "run-daily|daily_brief|panel" | grep -v grep || echo "(none)"
-echo "== cron.log since 13:56 marker =="
-awk '/=== 2026-08-10T13:5[0-9]Z run ===/{f=1} f' data/cron.log | head -40
-echo "== probe done =="
+# Idle. Write a read-only diagnostic command here and push to run it on the
+# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
+# that fired it — never left armed.
+echo "probe idle"
