@@ -43,9 +43,12 @@ SELECT_MIN = 4
 #: reclaim >= reclaim_min_pct inside (no wick-graze ambiguity); when
 #: the POC cannot pay min_rr the target falls back to the OPPOSITE
 #: value edge before the setup is disqualified.
+#: Round-2 amendment (Gemini): max_stop_pct caps the aberrant-wick
+#: case — an absorption whose wick would demand a stop wider than
+#: 1.5% is an event, not a trade.
 T2_PARAMS = {"delta_pct": 95, "break_min_pct": 0.05,
              "reclaim_min_pct": 0.05, "stop_buffer_pct": 0.10,
-             "min_stop_pct": 0.60, "min_rr": 1.2}
+             "min_stop_pct": 0.60, "max_stop_pct": 1.5, "min_rr": 1.2}
 
 #: T4 impulse-pullback continuation — the momentum family, distinct
 #: from the dead break/cross families: flow-driven impulse, retrace to
@@ -184,8 +187,8 @@ def detect_t2_absorption(candles: list, state: dict,
             if abs(close - stop) < floor:
                 stop = close - sign * floor
             risk = abs(close - stop)
-            if not risk:
-                continue
+            if not risk or risk > close * p["max_stop_pct"] / 100:
+                continue   # aberrant wick: an event, not a trade
             # Target: prior-day POC; when the POC cannot pay, the
             # opposite value edge (round-1 amendment) — then give up.
             far = prof.get("val") if side == "short" else prof.get("vah")
@@ -287,11 +290,15 @@ def detect_t4_pullback(candles: list, state: dict,
                         or abs(target - entry) / risk < p["min_rr"]:
                     break   # this resumption cannot pay — episode spent
                 done.add(side)
+                # episode_ts (round-2, ChatGPT): the impulse's first
+                # candle — the audit key for multi-impulse days even
+                # while dedupe stays per-day.
                 out.append({"family": "t4_pullback", "direction": side,
                             "ts": c["t"] + SPAN_5M, "entry": entry,
                             "stop": round(stop, 2),
                             "target": round(target, 2),
                             "rr_gross": round(abs(target - entry) / risk, 2),
+                            "episode_ts": run[0]["t"],
                             "arm": "raw", "grade": "B",
                             "expiry_ts": c["t"] + SPAN_5M
                             + EXPIRY_H * 3600})

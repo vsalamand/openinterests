@@ -41,7 +41,8 @@ from openinterests.cards.schema import (
 from openinterests.intraday import session as S
 from openinterests.intraday.context import build_states21
 from openinterests.intraday.detect22 import (
-    SELECT_MIN, confluence, detect_t3_capitulation, null_setup,
+    SELECT_MIN, confluence, confluence_momentum, detect_t2_absorption,
+    detect_t3_capitulation, detect_t4_pullback, null_setup,
 )
 
 from datetime import datetime, timezone
@@ -359,7 +360,13 @@ def _witness_dict(setup: dict, asset: str, arm: str = "witness") -> dict:
             "confidence": "low", "status": "open",
             "context": {"family": setup["family"], "arm": arm,
                         "rr_gross": setup.get("rr_gross"),
-                        "grade": setup.get("grade")},
+                        "grade": setup.get("grade"),
+                        # Audit keys (comex round 2): the T4 impulse's
+                        # first candle, and the T2/T3 co-fire tag.
+                        **({"episode_ts": setup["episode_ts"]}
+                           if setup.get("episode_ts") else {}),
+                        **({"overlap": setup["overlap"]}
+                           if setup.get("overlap") else {})},
             "ruleset": RULESET_ID, "management": dict(MGMT21)}
 
 
@@ -398,14 +405,33 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
             # T1 sweep-reclaim is VETOED (2026-08-09 replay, probe
             # 31330970737): hold-hours re-frame at −0.166R net, n=85 —
             # below the pre-registered −0.15R line and under the null
-            # arm. Frozen out like T2; its 2.0 short-horizon form needs
-            # its OWN pre-registration to ever enter.
+            # arm; its 2.0 short-horizon form needs its OWN
+            # pre-registration to ever enter. T2/T4 joined 2026-08-10
+            # (docs/INTRADAY-2.2-T2-T4.md, comex rounds 1-2 + veto
+            # pass): T4's selected twin scores against the MOMENTUM
+            # axis mirror — two selection layers, each measured
+            # against its own raw arm.
+            setups = (detect_t3_capitulation(day_candles, state)
+                      + detect_t2_absorption(day_candles, state)
+                      + detect_t4_pullback(day_candles, state))
+            fired = {(s["family"], s["direction"]) for s in setups}
             found = []
-            for setup in detect_t3_capitulation(day_candles, state):
+            for setup in setups:
+                # Overlap tag (comex round 2, Gemini): a T2 and a T3
+                # co-firing on the same side is measured, not deduped.
+                if setup["family"] in ("t2_absorption", "t3_capitulation"):
+                    other = ("t3_capitulation"
+                             if setup["family"] == "t2_absorption"
+                             else "t2_absorption")
+                    if (other, setup["direction"]) in fired:
+                        setup["overlap"] = other
                 found.append((setup, "raw",
                               f"2.2 raw: {setup['family']}", None))
-                score, detail = confluence(setup, state,
-                                           flow_at(setup["ts"]))
+                select_fn = (confluence_momentum
+                             if setup["family"] == "t4_pullback"
+                             else confluence)
+                score, detail = select_fn(setup, state,
+                                          flow_at(setup["ts"]))
                 if score >= SELECT_MIN:
                     found.append((dict(setup), "selected",
                                   f"2.2 selected: {setup['family']}",
