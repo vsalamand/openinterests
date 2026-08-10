@@ -1,12 +1,4 @@
-# Diagnostic: what is holding /tmp/oi-daily.lock and blocking today's
-# 06:30 swing brief? Read-only — no kill yet.
-cd ~/openinterests || exit 0
-echo "== lock holder =="
-fuser -v /tmp/oi-daily.lock 2>&1 || echo "(fuser unavailable or no holder)"
-echo "== matching processes =="
-ps -eo pid,ppid,etime,stat,cmd | grep -E "run-daily|daily_brief|python.*openinterests" | grep -v grep
-echo "== lock file mtime =="
-stat /tmp/oi-daily.lock 2>&1
-echo "== last 15 lines of cron.log (freshest) =="
-tail -n 15 data/cron.log
-echo "== probe done =="
+# Idle. Write a read-only diagnostic command here and push to run it on the
+# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
+# that fired it — never left armed.
+echo "probe idle"
