@@ -346,6 +346,24 @@ runs unattended on an EU VPS; this repo is the whole system.
   appendix sits before the sentinel). Lint hardening the same day: a raw
   "<" in prose (Decision Box comparators) no longer opens a fake "tag"
   that blinded the BAN/number scans to the verdict.
+- **THE LEXICON WHITELIST NO LONGER BLOCKS — blacklist is the hard
+  gate** (2026-08-10, Vincent, after four consecutive generations — 2
+  assets × 2 runs, ~$4, ~10% of his credit — died on the acronym «CPI»
+  absent from LEXICON.md: *"On ne peut pas se permettre de générer une
+  erreur à cause d'un mot qui n'est pas dans un dictionnaire. Au pire
+  on le flag mais pas une erreur. Cette règle du lexique est débile…
+  au pire on fera l'inverse, un dictionnaire des mots black listés"*):
+  brief_lint's out-of-lexicon acronym check is ADVISORY — a `~ WARN`
+  line in the lint output, surfaced in cron.log by `run_lint`, never a
+  gate failure, never a burned repair attempt. The BAN register (the
+  blacklist he named) plus predictive/first-person, number
+  reconciliation, bare-close, bridge and IV-expiry checks stay
+  blocking. The lexicon file and its version are UNCHANGED (no cohort
+  reopening); the whitelist still steers the generator via the prompt.
+  Standing lesson from the same incident (agent error, owned): a gate
+  failure that is DETERMINISTIC (same rejection on the in-run retry)
+  must never be answered by relaunching the full pipeline — diagnose
+  first, relaunch once the cause is removed.
 - **Plain-first voice + tension hook** (2026-08-06, Vincent, from the
   Market Owl UX comparison — "si le nôtre se travaille, on fait fausse
   route"): the daily read must cost no effort. Prose leads with the

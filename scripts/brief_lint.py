@@ -9,7 +9,15 @@ displayed precision. Precision = decimals if any, else trailing zeros
 Checks, in order:
   1. BAN terms (lexicon registers + global bans + v11.1 "tradeable")
   2. Predictive / first-person phrasing (lexicon section 8-9)
-  3. Out-of-lexicon domain acronyms (heuristic: uppercase acronyms in body)
+  3. Out-of-lexicon domain acronyms — ADVISORY since 2026-08-10
+     (Vincent: "on ne peut pas se permettre de générer une erreur à
+     cause d'un mot qui n'est pas dans un dictionnaire. Au pire on le
+     flag" — four consecutive generations died on «CPI», ~$4 of credit
+     for zero briefs). An unknown acronym now prints a WARN line and
+     never blocks; the BLACKLIST (check 1, the BAN register) is the
+     hard gate — exactly the "dictionnaire des mots blacklistés" he
+     named. The whitelist keeps steering the GENERATOR via the prompt;
+     it no longer kills the product at the door.
   4. "initiative" outside explicit auction framing (amt register, v11 rule 3)
   5. Bridge terms: mandatory translation in same sentence, max 2 per brief
   6. Bare "close" without "candle" (v9)
@@ -208,7 +216,7 @@ def lint(path, state_text):
     # BAN/number scans to the whole verdict (caught 2026-08-05).
     body_txt = re.sub(r"</?[A-Za-z][^>\n]*>", " ", body)
     low = body_txt.lower()
-    v = []
+    v, w = [], []
 
     # 1-2. bans + predictive + first person
     for t in sorted(bans | set(EXTRA_BAN)) + ["percentile", "decile", "quartile"]:
@@ -219,13 +227,15 @@ def lint(path, state_text):
         if m:
             v.append(f"[style] banned phrasing «{m.group(0)}» (predictive / first-person)")
 
-    # 3. out-of-lexicon domain acronyms. Covered-asset tickers are exempt:
-    # the brief must be able to name its own asset (multi-asset 2026-08-01 —
-    # the first ETH event-driven brief burned two generations on «ETH»).
+    # 3. out-of-lexicon domain acronyms — WARN, never a violation
+    # (2026-08-10, Vincent). Covered-asset tickers are exempt: the brief
+    # must be able to name its own asset (multi-asset 2026-08-01 — the
+    # first ETH event-driven brief burned two generations on «ETH»).
     for ac in sorted(set(re.findall(r"\b([A-Z]{2,5})\b", body_txt))):
         if ac in ("UTC", "ET", "BTC", "ETH", "USD", "US") or ac in lex_acronyms:
             continue
-        v.append(f"[lexicon] acronym «{ac}» not in docs/LEXICON.md: flag for human review")
+        w.append(f"[lexicon] acronym «{ac}» not in docs/LEXICON.md: "
+                 "flagged for human review (advisory — never blocks)")
 
     # 4. "initiative" needs auction framing in the sentence (amt register)
     for s in sentences(body_txt):
@@ -286,7 +296,7 @@ def lint(path, state_text):
         v.append(f"[footer] missing lexicon version reference «Lexicon v{version}»")
     if "state.json" not in content and not re.search(r"data/[\w\-]+state\.json", content):
         v.append("[footer] missing state path reference")
-    return v, version
+    return v, w, version
 
 
 if __name__ == "__main__":
@@ -300,7 +310,7 @@ if __name__ == "__main__":
         sys.exit("usage: brief_lint.py <file> [--state <state.json>]")
     failed = False
     for path in args:
-        errs, version = lint(path, state_text)
+        errs, warns, version = lint(path, state_text)
         if errs:
             failed = True
             print(f"FAIL {path} ({len(errs)} violation(s), LEXICON v{version}):")
@@ -308,4 +318,9 @@ if __name__ == "__main__":
                 print("  -", x)
         else:
             print(f"PASS {path} (LEXICON v{version})")
+        # Advisory lines use a distinct prefix on purpose: the gate's
+        # parser (copywriter.run_lint) collects "- " violations only, so
+        # a WARN can never re-enter the blocking path by formatting.
+        for x in warns:
+            print("  ~ WARN", x)
     sys.exit(1 if failed else 0)

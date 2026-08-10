@@ -51,6 +51,26 @@ def test_banned_term_inside_collapsed_bias_check_is_caught(tmp_path):
     assert "tradeable" in res.stdout
 
 
+def test_out_of_lexicon_acronym_warns_but_never_blocks(tmp_path):
+    """2026-08-10, Vincent, after four consecutive generations (2 assets
+    × 2 runs) died on «CPI» at ~$1 each: an unknown acronym is a FLAG
+    for human review, never a gate failure. The blacklist (BAN register)
+    stays the hard gate."""
+    read = load_read(FIX / "2026-07-16-1228Z-read.json")
+    brief = render_long_form(read)
+    tampered = brief.replace(
+        "The bear case:", "The bear case: the CPI print lands Tuesday;", 1)
+    out = tmp_path / "cpi.md"
+    out.write_text(tampered, encoding="utf-8")
+    res = _run_lint(out, FIX / "2026-07-16-1228Z-state.json")
+    assert res.returncode == 0, res.stdout + res.stderr      # publishes
+    assert "WARN" in res.stdout and "CPI" in res.stdout      # but flagged
+    # The WARN prefix is not the violation prefix — the gate's parser
+    # (copywriter.run_lint collects "- " lines) can never pick it up.
+    assert not any(ln.strip().startswith("- ") and "CPI" in ln
+                   for ln in res.stdout.splitlines())
+
+
 def test_number_after_sentinel_is_excluded_from_reconciliation(tmp_path):
     # A number living only in the raw-data-table region (after the sentinel) is
     # not reconciled against state — the brief still passes.
@@ -90,7 +110,7 @@ def _lint_with(tmp_path, body: str, state: dict):
     spec.loader.exec_module(bl)
     md = tmp_path / "b.md"
     md.write_text(body, encoding="utf-8")
-    errs, _ = bl.lint(str(md), _json.dumps(state))
+    errs, _warns, _ = bl.lint(str(md), _json.dumps(state))
     return [e for e in errs if e.startswith("[iv-expiry]")]
 
 

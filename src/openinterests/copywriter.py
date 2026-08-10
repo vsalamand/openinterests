@@ -48,6 +48,12 @@ def run_lint(read: Read, state_path: str, state: "dict | None" = None) -> list:
         )
     finally:
         Path(tmp).unlink(missing_ok=True)
+    # Advisory lines (out-of-lexicon acronyms since 2026-08-10) surface in
+    # the run log — "au pire on le flag" only holds if the flag is visible
+    # somewhere a human reads (cron.log, the report dump).
+    for ln in res.stdout.splitlines():
+        if ln.strip().startswith("~ WARN"):
+            print(f"lint {ln.strip()}")
     if res.returncode == 0:
         return []
     lines = [ln.strip() for ln in res.stdout.splitlines() if ln.strip().startswith("- ")]
