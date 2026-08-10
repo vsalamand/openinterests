@@ -1,9 +1,4 @@
-# Veto pass — T2 absorption-at-structure + T4 impulse-pullback (frozen
-# params, one pass, docs/INTRADAY-2.2-T2-T4.md). Reverted in this loop.
-set -e
-git checkout --quiet FETCH_HEAD -- analysis src/openinterests scripts/intraday_scan.py
-set -a; . ./.env; set +a
-PYTHONPATH=src ./.venv/bin/python analysis/veto22.py --days 200 \
-  --families t2_absorption,t4_pullback
-git checkout --quiet HEAD -- .
-echo "== probe done, tree restored =="
+# Idle. Write a read-only diagnostic command here and push to run it on the
+# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
+# that fired it — never left armed.
+echo "probe idle"

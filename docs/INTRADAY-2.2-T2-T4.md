@@ -1,15 +1,61 @@
 # Intraday-2.2 — extension: the T2 (range) and T4 (momentum) families
 
-**Status: ROUND 2 — round-1 amendments folded, 2026-08-10.** Vincent's
-order after the T1 veto left the lab mono-family: *"je veux au moins 1
-setup par régime… Ok go pour concevoir les 2 familles."* This doc is
-the standalone spec the comex scores; on adoption it folds into
-docs/INTRADAY-2.2-SELECTION.md and the params freeze.
+**Status: FROZEN AFTER TWO SCORED ROUNDS — awaiting the veto pass,
+2026-08-10.** Vincent's order after the T1 veto left the lab
+mono-family: *"je veux au moins 1 setup par régime… Ok go pour
+concevoir les 2 familles."*
 
 Round-1 scores (probe 31376761772; 3/4 voices — the Anthropic voice
-died on exhausted API credit, recorded): T2 3/3/2, T4 3/2/2. The
-convergent amendments are FOLDED below (marked ✦); the refusals are
-recorded at the end with reasons. Round 2 rescores the amended spec.
+died on exhausted API credit, both rounds, recorded): T2 3/3/2,
+T4 3/2/2. Convergent amendments FOLDED (marked ✦ below).
+
+Round-2 scores on the amended spec (probe 31377524382): **T2 3/3/3,
+T4 4/4/2.** The round-1 blocker — a momentum family anti-selected by
+fade axes — is resolved for both voices that raised it (ChatGPT Risk:
+"mesure nettement assainie… bonne intégrité expérimentale"; Gemini
+Risk: "le miroir d'axes isole parfaitement la mesure"). Grok reversed
+its own round-1 ask (round 1: "créer des axes momentum-only"; round 2:
+"supprimer le jumeau momentum") — the taste-oscillation convergence
+signal, recorded as in the swing-2.2 loop. Round-2 folds: T2 stop cap
+1.5% (aberrant wicks, Gemini), T4 `episode_ts` audit key (ChatGPT),
+T2/T3 co-fire overlap tag journaled in context (Gemini — measured,
+never deduped). Round-2 refusals: hard regime guard on T2's selected
+twin (the frozen fade layer already carries regime as an axis; a hard
+fork re-opens the 90-day freeze); resumption-candle range-position
+filter, in-zone expiry, 12h window (single-voice parameter taste);
+"remove the momentum twin" (contradicts the round-1 tri-voice Risk
+finding and Grok's own round-1 ask). Deterministic glossary (ChatGPT's
+MUST): §Glossary below.
+
+The spec is now FROZEN. One veto pass (same line that killed T1)
+decides wiring; results recorded here and in RULESET.md.
+
+## VETO PASS RESULT (2026-08-10, probe 31378021135 — final)
+
+131 weekday sessions, BTC, unmanaged, frozen params, per-trade
+friction; line: mean net < −0.15R at n ≥ 20 → frozen out.
+
+- **T2 absorption-at-structure: VETOED** — −0.213R net n=24 (win 33%,
+  median −1.20R), negative even GROSS (−0.014R). The range family's
+  SECOND death (2.1 Bollinger form's replay was negative too) —
+  search-ledger death #8. Detector and tests stay in the tree as the
+  record; the family needs a new pre-registration to ever re-enter.
+  The lab keeps NO dedicated range family: empirically, T3 fires on
+  ranging days too (its raw arm journals regime-agnostically) — the
+  regime coverage question is answered by measurement, not by quota.
+- **T4 impulse-pullback: NOT VETOED — wired** — −0.082R net n=97
+  (gross +0.111R; exits: 54 stop / 36 target / 7 expiry). Read
+  honestly: raw T4 ≈ the null arm (−0.081R) after friction — the
+  entire question is whether the momentum selection layer lifts it,
+  which is exactly what the paired twin measures forward. Its
+  prior-regime split leans the right way for that bet: trending
+  +0.049R net (n=44) vs ranging −0.209R (n=51), aligned with the
+  momentum mirror's regime axis. A non-veto proves nothing; the lab
+  measures forward.
+
+Lab arms after this batch: T3 capitulation fade + T4 impulse-pullback
+× BTC/ETH × raw/selected (each family against its own axis list) +
+the null arm. All witness, nothing publishes.
 
 ## Context (what the comex must know)
 
@@ -150,8 +196,33 @@ Frozen params: `{"move_floor_pct": 0.8, "move_n": 6, "flow_pct": 95,
    fill-overlap independence disclosure already covers clustered
    fills).
 
+## Glossary (deterministic — ChatGPT round-2 MUST; what the code does)
+
+- **pierce**: the signal candle's extreme exceeds the level by ≥
+  `break_min_pct` of the level (strict wicks under the buffer are NOT
+  events).
+- **reclaim**: the same candle's CLOSE is back on the inside of the
+  level by ≥ `reclaim_min_pct` (equality counts as reclaimed).
+- **level priority**: when one candle pierces several anchors, the
+  NEAREST level to the extreme wins (implemented as min |ext − level|).
+- **pressing into**: the candle's own taker delta beyond the p95/p5 of
+  the trailing-14d 5m distribution, signed TOWARD the level (buyers at
+  an upper level, sellers at a lower one).
+- **zone touch (T4)**: the pullback WICK reaches the 38% line
+  (equality touches); the episode dies when the wick goes strictly
+  beyond the 62% line (equality survives).
+- **extreme break (T4 resumption)**: close strictly beyond the prior
+  candle's high (long) / low (short).
+- **move6_p90**: per asset, the 90th percentile of |6-candle
+  close-vs-open moves| pooled over the prior 14 calendar days of that
+  asset's own 5m candles; rolling, no winsorization; missing history →
+  the 0.8% floor alone.
+- **unjudgeable axis**: any confluence input that is None at signal
+  time scores unfavorable (bias toward the raw arm) — this IS the
+  degradation path for a stale/latent flow feed (Gemini round 2).
+
 ## Questions for the comex — round 2 (NOTE: x/5 each family + one
-## line per seat)
+## line per seat) — ANSWERED, see Status
 
 1. T2 with buffered pierce/reclaim and the POC→opposite-edge target
    chain: launch-ready as a witness family?

@@ -41,8 +41,8 @@ from openinterests.cards.schema import (
 from openinterests.intraday import session as S
 from openinterests.intraday.context import build_states21
 from openinterests.intraday.detect22 import (
-    SELECT_MIN, confluence, confluence_momentum, detect_t2_absorption,
-    detect_t3_capitulation, detect_t4_pullback, null_setup,
+    SELECT_MIN, confluence, confluence_momentum, detect_t3_capitulation,
+    detect_t4_pullback, null_setup,
 )
 
 from datetime import datetime, timezone
@@ -402,29 +402,18 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
             # is the paired difference, read forward. The null arm is the
             # zero line. ALL witness: nothing publishes before the
             # pre-registered promotion read + Vincent's go.
-            # T1 sweep-reclaim is VETOED (2026-08-09 replay, probe
-            # 31330970737): hold-hours re-frame at −0.166R net, n=85 —
-            # below the pre-registered −0.15R line and under the null
-            # arm; its 2.0 short-horizon form needs its OWN
-            # pre-registration to ever enter. T2/T4 joined 2026-08-10
-            # (docs/INTRADAY-2.2-T2-T4.md, comex rounds 1-2 + veto
-            # pass): T4's selected twin scores against the MOMENTUM
-            # axis mirror — two selection layers, each measured
-            # against its own raw arm.
-            setups = (detect_t3_capitulation(day_candles, state)
-                      + detect_t2_absorption(day_candles, state)
-                      + detect_t4_pullback(day_candles, state))
-            fired = {(s["family"], s["direction"]) for s in setups}
+            # Veto ledger (docs/INTRADAY-2.2-T2-T4.md): T1 sweep-
+            # reclaim VETOED 2026-08-09 (probe 31330970737, −0.166R net
+            # n=85); T2 absorption-at-structure VETOED 2026-08-10
+            # (probe 31378021135, −0.213R net n=24 — the range family's
+            # second death). Both need their OWN pre-registration to
+            # ever re-enter. T4 impulse-pullback joined 2026-08-10
+            # (comex rounds 1-2 + veto pass): its selected twin scores
+            # against the MOMENTUM axis mirror — two selection layers,
+            # each measured against its own raw arm.
             found = []
-            for setup in setups:
-                # Overlap tag (comex round 2, Gemini): a T2 and a T3
-                # co-firing on the same side is measured, not deduped.
-                if setup["family"] in ("t2_absorption", "t3_capitulation"):
-                    other = ("t3_capitulation"
-                             if setup["family"] == "t2_absorption"
-                             else "t2_absorption")
-                    if (other, setup["direction"]) in fired:
-                        setup["overlap"] = other
+            for setup in (detect_t3_capitulation(day_candles, state)
+                          + detect_t4_pullback(day_candles, state)):
                 found.append((setup, "raw",
                               f"2.2 raw: {setup['family']}", None))
                 select_fn = (confluence_momentum
