@@ -87,7 +87,7 @@ _INTRADAY_NOTE = (
 
 
 def judge_read(candidate: Read, candidate_state: dict, golden: Read, *,
-               client, model: str = "claude-opus-4-8", profile: str = "full") -> JudgeVerdict:
+               client, model: str = "claude-sonnet-5", profile: str = "full") -> JudgeVerdict:
     system_text = _JUDGE_SYSTEM + (_LITE_NOTE if profile == "lite"
                                    else _SWING_NOTE if profile == "swing"
                                    else _INTRADAY_NOTE if profile == "intraday"

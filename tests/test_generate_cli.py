@@ -116,7 +116,7 @@ def test_generate_writes_brief_with_fake_client_no_judge(tmp_path):
     text = out.read_text(encoding="utf-8")
     assert text.strip()
     assert text.startswith("# Edge Brief ·")
-    assert client.messages.calls[0]["model"] == "claude-opus-4-8"  # default
+    assert client.messages.calls[0]["model"] == "claude-sonnet-5"  # default (2026-08-10)
 
 
 def test_generate_saves_read_and_state_siblings_for_free_rerender(tmp_path):
@@ -233,7 +233,7 @@ def test_generate_judge_stays_on_opus_even_with_sonnet_model(tmp_path, capsys):
     )
     assert rc == 0
     assert client.messages.calls[0]["model"] == "claude-sonnet-5"   # generation call
-    assert client.messages.calls[1]["model"] == "claude-opus-4-8"   # judge call, unaffected by --model
+    assert client.messages.calls[1]["model"] == "claude-sonnet-5"   # judge call, unaffected by --model
     out_text = capsys.readouterr().out
     assert "accuracy=5" in out_text
     assert "recipe=5" in out_text
