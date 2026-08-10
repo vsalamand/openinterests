@@ -83,7 +83,14 @@ def run_consult(context_path: Path, env: dict, reviewers_fn=None,
                 out=print, prompt: str = CONSULT_PROMPT,
                 title: str = "Consultation",
                 vendors: "str | None" = None) -> int:
-    from panel import reviewers as default_reviewers
+    from panel import FRONTIER_ANTHROPIC_MODELS
+    from panel import reviewers as _panel_reviewers
+    # Consultations are frontier work by nature (protocol design, comex
+    # scoring of product plans, open strategy questions) — Fable first,
+    # unlike the daily defect-hunting panel's Sonnet-first default
+    # (2026-08-10 cost arbitration).
+    default_reviewers = (lambda e: _panel_reviewers(
+        e, models=FRONTIER_ANTHROPIC_MODELS))
     voices = (reviewers_fn or default_reviewers)(env)
     if vendors:
         wanted = {v.strip().lower() for v in vendors.split(",") if v.strip()}
