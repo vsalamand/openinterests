@@ -486,7 +486,11 @@ def test_agent_product_is_reviewed_by_every_vendor_with_its_own_lens(tmp_path):
     # one book, THREE voices (Vincent 2026-08-06), and one review per book
     # — never one per asset
     assert len(seen["prompts"]) == 3
-    assert "LIVRE DE POSITIONS" in seen["prompts"][0]
+    # Events/state split (2026-08-07): the lens judges an EVENT
+    # notification, and must say the book lives on the dashboard —
+    # the stale book lens produced a unanimous fake 1/5 (2026-08-10).
+    assert "NOTIFICATION D'ÉVÉNEMENT" in seen["prompts"][0]
+    assert "DASHBOARD" in seen["prompts"][0]
     # the agent lens is the WHOLE prompt — no brief-review boilerplate
     assert "COPYWRITING" not in seen["prompts"][0]
     assert "BUGS DONNÉES" not in seen["prompts"][0]

@@ -169,32 +169,38 @@ PERSONAS = [
 
 
 #: The TRADING-AGENT product's review lens (reader ask 2026-08-06: "as-tu
-#: les feedbacks des panels ia ?" — it had none. A product with no
-#: measurement instrument drifts; the brief has three voices and a vision
-#: pass, this one had zero). One voice, one short prompt: this message is a
-#: position book, not an analysis.
+#: les feedbacks des panels ia ?" — it had none). REALIGNED 2026-08-10:
+#: the lens still described the pre-split merged product ("un LIVRE DE
+#: POSITIONS… le bloc TODAY et le record cumulé") after the events/state
+#: split (Vincent 2026-08-07) moved the whole state half to the dashboard
+#: — so four voices unanimously scored a correct event notification 1/5
+#: for not being the book it is forbidden to be. The exact category error
+#: the split's own diagnosis named, one level up.
 AGENT_PROMPT = (
-    "Tu reçois ce message quotidien de ton agent de trade sur Telegram, "
-    "sur mobile. Ce n'est PAS une analyse de marché : c'est un LIVRE DE "
-    "POSITIONS — ce qui est engagé, ce qui attend, ce qui vient de se "
-    "dénouer, et le score cumulé. Test principal : en 5 secondes, "
-    "sais-tu ce que tu as en cours et ce qui va se déclencher en premier ? "
-    "Juge : hiérarchie (l'engagé avant l'attente), lisibilité mobile "
-    "(longueur de ligne, aération), information manquante pour décider, "
-    "information en trop. NE demande PAS de taille de position ni de "
-    "montant en euros : aucun capital n'est engagé pendant la calibration "
-    "(décision produit), et l'exposition est donc exprimée dans la seule "
-    "unité du produit — une carte = 1R de risque, défini par son stop. "
-    "Ne demande PAS non plus de règle de résolution pour le marqueur "
-    "⚠ (« hedge ou fermeture ? ») : RIEN n'est exécuté pendant la "
-    "calibration, deux cartes opposées se résolvent indépendamment "
-    "car il n'y a aucun capital à compenser. Ni de délai avant le "
-    "prochain déclencheur : il dépend du prix, pas du temps — la "
-    "distance en % EST la proximité. Le bloc TODAY (résolutions des "
-    "dernières 24h, 2 lignes max) et le record cumulé en pied sont "
-    "des décisions produit : la boucle post-mortem et le track record. "
-    "Problèmes concrets avec leur fix, du plus "
-    "grave au plus mineur, puis note /5. 200 mots max, en français."
+    "Tu reçois ce message de ton agent de trade sur Telegram, sur mobile. "
+    "Ce n'est PAS une analyse de marché, et ce n'est PLUS un livre de "
+    "positions : depuis la séparation événements/état (décision produit "
+    "2026-08-07), l'ÉTAT — livre complet, exposition en R, track record, "
+    "chart du livre — vit sur le DASHBOARD, pas ici. Ce message est une "
+    "NOTIFICATION D'ÉVÉNEMENT, envoyée seulement quand quelque chose "
+    "S'EST PASSÉ : une carte résolue (post-mortem de 3 lignes) ou une "
+    "carte émise aujourd'hui en relation avec une carte portée (⚠ "
+    "conflit, ↳ add-on). Un jour calme n'envoie rien ; les fills sont "
+    "silencieux par décision (seul le résultat enseigne). Ne réclame "
+    "donc PAS le livre complet, un bloc TODAY, le record cumulé ni les "
+    "distances des autres positions : ils sont sur le dashboard PAR "
+    "DÉCISION, pas oubliés ici. Test principal : l'événement se "
+    "comprend-il SEUL en 5 secondes — quelle carte, quel fait nouveau, "
+    "quelle relation au portefeuille ? Juge : clarté de l'événement, "
+    "lisibilité mobile, information manquante POUR COMPRENDRE CET "
+    "ÉVÉNEMENT, information en trop. NE demande PAS de taille de "
+    "position ni de montant en euros : aucun capital n'est engagé "
+    "pendant la calibration — une carte = 1R de risque, défini par son "
+    "stop. Ne demande PAS non plus de règle de résolution pour le "
+    "marqueur ⚠ (« hedge ou fermeture ? ») : RIEN n'est exécuté, deux "
+    "cartes opposées se résolvent indépendamment. Problèmes concrets "
+    "avec leur fix, du plus grave au plus mineur, puis note /5. "
+    "200 mots max, en français."
 )
 
 #: The CHECK-IN's own lens (Vincent 2026-08-07: "le check-in aussi doit
