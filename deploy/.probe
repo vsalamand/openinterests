@@ -1,4 +1,9 @@
-# Idle. Write a read-only diagnostic command here and push to run it on the
-# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
-# that fired it — never left armed.
-echo "probe idle"
+# Comex scoring probe: the T2/T4 family specs (docs/INTRADAY-2.2-T2-T4.md).
+# Read-only; reverted in this same ship loop.
+set -e
+git checkout --quiet FETCH_HEAD -- docs/INTRADAY-2.2-T2-T4.md analysis/consult.py
+set -a; . ./.env; set +a
+PYTHONPATH=src ./.venv/bin/python analysis/consult.py \
+  --lens comex --context docs/INTRADAY-2.2-T2-T4.md
+git checkout --quiet HEAD -- .
+echo "== probe done, tree restored =="
