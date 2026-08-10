@@ -213,12 +213,23 @@ backtests are a veto, the edge lives in trigger/selection. Detection in
   promotion to publication = the pre-registered read (below) + Vincent's
   explicit go, and the published-card template is already specified in
   the pre-registration (a flag flip, never a last-minute build).
-- **Triggers (reversal-at-structure, hold-hours geometry — 8h expiry,
-  stop floors 0.40%/0.60%, no adds)**: T3 capitulation fade
-  (extreme-delta run ≥1.2% in 3 candles beyond the 99th delta
-  percentile, first flow-flip close within 60min, target 50% retrace,
-  an unpayable flip spends the episode). T2 absorption is FROZEN (comex
-  amendment 1). **T1 sweep-reclaim was VETOED at its replay pass**
+- **Triggers (hold-hours geometry — 8h expiry, stop floors
+  0.40%/0.60%, no adds)**: T3 capitulation fade (extreme-delta run
+  ≥1.2% in 3 candles beyond the 99th delta percentile, first flow-flip
+  close within 60min, target 50% retrace, an unpayable flip spends the
+  episode) and, since 2026-08-10, **T4 impulse-pullback continuation**
+  (docs/INTRADAY-2.2-T2-T4.md, two comex rounds — T4 4/4/2 — then the
+  veto pass: NOT vetoed at −0.082R net n=97, trending slice +0.049R;
+  vol-normalized impulse ≥ max(0.8%, move6_p90), passive 38–62%
+  retrace, extreme-break resumption, measured-move target). T4's
+  selected twin scores against `confluence_momentum` — the exact
+  MIRROR of the frozen fade axes (trending prior, un-crowded funding,
+  OI rising, entry WITH perp CVD, spot confirming), same SELECT_MIN,
+  same 90-day freeze; two selection layers, each measured against its
+  own raw arm. **T2 absorption-at-structure was VETOED at its replay
+  pass** (2026-08-10, probe 31378021135: −0.213R net n=24, negative
+  gross — the range family's second death, ledger #8).
+  **T1 sweep-reclaim was VETOED at its replay pass**
   (2026-08-09, `analysis/veto22.py`, probe 31330970737): the
   hold-hours re-frame lands at −0.166R net over n=85 (131 sessions) —
   below the pre-registered −0.15R line and under the null arm's
@@ -290,6 +301,18 @@ its interim cards belong to no decision count (round-1 closure note).
 
 ## Changelog
 
+- 2026-08-10 — **T4 impulse-pullback joins the 2.2 lab; T2
+  absorption-at-structure vetoed** (Vincent: *"je veux au moins 1
+  setup par régime… go pour concevoir les 2 familles"*; two scored
+  comex rounds — T2 3/3/2→3/3/3, T4 3/2/2→4/4/2, amendments folded
+  incl. the momentum axis mirror for T4's twin — then one veto pass
+  each at frozen params, probe 31378021135): T2 dies at −0.213R net
+  n=24 (ledger death #8, the range family's second); T4 wires at
+  −0.082R net n=97 with a +0.049R trending slice — raw ≈ null, the
+  paired momentum-selection lift is the pre-registered question. Lab
+  arms: T3 + T4 × BTC/ETH × raw/selected + null; additive, no
+  existing rule changed (ruleset stamp stays intraday-2.2; the
+  detection set is versioned by this changelog).
 - 2026-08-09 — **T1 sweep-reclaim vetoed at the doctrine's replay
   pass, pre-first-journal** (veto22 on 200d BTC 5m: −0.166R net n=85 <
   −0.15R pre-registered line, worse than the null arm; T3 not vetoed

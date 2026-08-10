@@ -67,12 +67,18 @@ fait pas partie.
   06:30 UTC (filtre + BE-only 15m + scratch 48h + bras témoins).
 - **intraday-2.2 forward lab : SHIPPÉ** (go Vincent sur la proposition
   v2.2, comex 4/4/3) — sélection-first, tout-témoin, rien ne se
-  publie. Trigger T3 capitulation fade (holds 2-8h, expiry 8h, aucun
-  add) × BTC/ETH × bras raw/selected (6 axes de confluence gelés 90
-  jours, SELECT_MIN 4, axe injugeable = défavorable) + bras nul
-  hash-seedé. **T1 sweep-reclaim VETO au passage replay de la doctrine**
-  (−0.166R net n=85, sous la ligne −0.15R pré-enregistrée et sous le
-  bras nul — mort n°7 du registre) ; T2 absorption reste gelé. Détection intraday/detect22.py,
+  publie. Triggers **T3 capitulation fade + T4 impulse-pullback**
+  (T4 ajouté 2026-08-10 : 2 rounds comex notés — 4/4/2 au round 2 —
+  puis veto pass NON-veto ; son jumeau selected est noté sur le
+  MIROIR momentum des 6 axes gelés — deux couches de sélection,
+  chacune mesurée contre son propre bras raw) × BTC/ETH ×
+  raw/selected + bras nul hash-seedé. Holds 2-8h, expiry 8h, aucun
+  add, SELECT_MIN 4, axe injugeable = défavorable. Vetos du registre :
+  **T1 sweep-reclaim** (−0.166R net n=85, mort n°7) et **T2
+  absorption-à-structure** (−0.213R net n=24, négatif même brut —
+  2e mort de la famille range, n°8). Lecture honnête de T4 au replay :
+  −0.082R net n=97 ≈ bras nul, MAIS slice trending +0.049R — le pari
+  mesuré, c'est le lift de la sélection momentum, en forward. Détection intraday/detect22.py,
   runner scripts/intraday_scan.py (cron */5 existant, stamp
   intraday-2.2), résolution Binance 5m via le walk partagé. Première
   fenêtre active : lundi 2026-08-11 07:00 UTC. Lecture PRIMAIRE
@@ -90,7 +96,10 @@ fait pas partie.
   it.1-3 (4 familles, 2 fuites brûlées) ; it.4 audit de cadre
   (gestion retirée, barre R:R et routeur acquittés) ; 2.1 candidat
   retiré pré-lancement (doctrine sélection-first) ; T1 hold-hours
-  veto au replay 2.2 (mort n°7).
+  veto au replay 2.2 (mort n°7) ; T2 absorption-à-structure veto
+  (mort n°8 — la famille range meurt une 2e fois ; T3 couvre les
+  jours ranging par son bras raw, la couverture se mesure au lieu
+  de se décréter).
 - Alts : verrou levé — l'extension SOL+ arrive avec l'étape 2.
 - Prochain jalon visible : premiers fills témoins 2.2 dans la semaine ;
   première lecture de lift à N≥40 (~2-3 semaines) ; refresh

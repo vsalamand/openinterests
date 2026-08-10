@@ -35,6 +35,33 @@ T3_PARAMS = {"move_pct": 1.2, "casc_pct": 99,     # free
 #: its pre-registered ablation). A setup is SELECTED at score >= 4.
 SELECT_MIN = 4
 
+#: T2 absorption at structure — the range family REDEFINED off the dead
+#: 2.1 Bollinger form (docs/INTRADAY-2.2-T2-T4.md): frozen structure
+#: anchor (prior-day H/L/VAH/VAL), one-candle effort-vs-result signal,
+#: prior-day POC target. Comex round-1 amendments folded: the extreme
+#: must PENETRATE the level by >= break_min_pct and the close must
+#: reclaim >= reclaim_min_pct inside (no wick-graze ambiguity); when
+#: the POC cannot pay min_rr the target falls back to the OPPOSITE
+#: value edge before the setup is disqualified.
+#: Round-2 amendment (Gemini): max_stop_pct caps the aberrant-wick
+#: case — an absorption whose wick would demand a stop wider than
+#: 1.5% is an event, not a trade.
+T2_PARAMS = {"delta_pct": 95, "break_min_pct": 0.05,
+             "reclaim_min_pct": 0.05, "stop_buffer_pct": 0.10,
+             "min_stop_pct": 0.60, "max_stop_pct": 1.5, "min_rr": 1.2}
+
+#: T4 impulse-pullback continuation — the momentum family, distinct
+#: from the dead break/cross families: flow-driven impulse, retrace to
+#: a measured discount, resumption WITH flow, measured-move target.
+#: Comex round-1 amendments folded: the impulse threshold is
+#: VOL-NORMALIZED (max of the floor and the trailing-14d 90th pctile
+#: of 6-candle moves, `state["move6_p90"]`) and the resumption must
+#: break the prior candle's EXTREME, not merely its close.
+T4_PARAMS = {"move_floor_pct": 0.8, "move_n": 6, "flow_pct": 95,
+             "retr_lo": 0.38, "retr_hi": 0.62, "window_n": 24,
+             "passive_frac": 0.5, "stop_buffer_pct": 0.15,
+             "min_stop_pct": 0.60, "min_rr": 1.2}
+
 
 def detect_t1_sweep(candles: list, state: dict) -> list:
     """T1 — the 2.0 sweep-reclaim (our best replay survivor), re-framed
@@ -115,6 +142,170 @@ def detect_t3_capitulation(candles: list, state: dict,
     return out
 
 
+def detect_t2_absorption(candles: list, state: dict,
+                         params: "dict | None" = None) -> list:
+    """T2 — absorption at structure (range family). The candle's extreme
+    reaches a frozen prior-day level (H/L/VAH/VAL) on an extreme taker
+    delta pressing INTO it, and the candle closes back on the inside:
+    the aggressors were absorbed at structure. Fade toward the prior-day
+    POC. One candle carries signal AND confirmation (the 2.1 funnel
+    lesson: a second-candle demand kills most real episodes)."""
+    p = {**T2_PARAMS, **(params or {})}
+    day = state["day"]
+    deltas = state.get("delta_sorted") or []
+    thr_hi = pct_of(deltas, p["delta_pct"])
+    thr_lo = pct_of(deltas, 100 - p["delta_pct"])
+    if thr_hi is None:
+        return []
+    prof = state.get("prior_profile") or {}
+    poc = prof.get("poc") or state.get("pdc")
+    if poc is None:
+        return []
+    ups = [lv for lv in (state.get("pdh"), prof.get("vah")) if lv]
+    downs = [lv for lv in (state.get("pdl"), prof.get("val")) if lv]
+    out, done = [], set()
+    for c in window(candles, day, 0, 24 * 3600):
+        d = 2 * float(c.get("tb") or 0) - float(c.get("v") or 0)
+        close = float(c["c"])
+        for side, levels in (("short", ups), ("long", downs)):
+            if side in done or not levels:
+                continue
+            sign = 1.0 if side == "long" else -1.0
+            press = d >= thr_hi if side == "short" else d <= thr_lo
+            if not press:
+                continue
+            ext = float(c["l"]) if side == "long" else float(c["h"])
+            lv = min(levels, key=lambda x: abs(ext - x))
+            # Round-1 amendment: penetration AND reclaim, both buffered —
+            # a wick that grazes the level is not an absorption event.
+            pierced = sign * (lv - ext) >= lv * p["break_min_pct"] / 100
+            reclaimed = sign * (close - lv) >= lv * p["reclaim_min_pct"] / 100
+            if not (pierced and reclaimed):
+                continue
+            stop = ext * (1 - sign * p["stop_buffer_pct"] / 100)
+            floor = close * p["min_stop_pct"] / 100
+            if abs(close - stop) < floor:
+                stop = close - sign * floor
+            risk = abs(close - stop)
+            if not risk or risk > close * p["max_stop_pct"] / 100:
+                continue   # aberrant wick: an event, not a trade
+            # Target: prior-day POC; when the POC cannot pay, the
+            # opposite value edge (round-1 amendment) — then give up.
+            far = prof.get("val") if side == "short" else prof.get("vah")
+            target = None
+            for cand in (poc, far):
+                if cand is None or sign * (cand - close) <= 0:
+                    continue
+                if abs(cand - close) / risk >= p["min_rr"]:
+                    target = float(cand)
+                    break
+            if target is None:
+                continue   # unpayable at this structure: no setup
+            done.add(side)
+            out.append({"family": "t2_absorption", "direction": side,
+                        "ts": c["t"] + SPAN_5M, "entry": close,
+                        "stop": round(stop, 2), "target": round(target, 2),
+                        "rr_gross": round(abs(target - close) / risk, 2),
+                        "ref": lv, "arm": "raw", "grade": "B",
+                        "expiry_ts": c["t"] + SPAN_5M + EXPIRY_H * 3600})
+    return out
+
+
+def detect_t4_pullback(candles: list, state: dict,
+                       params: "dict | None" = None) -> list:
+    """T4 — impulse-pullback continuation (momentum family): a
+    flow-driven impulse (move_n candles >= move_pct% with run delta
+    beyond the flow percentile WITH the move), a PASSIVE retrace into
+    the 38-62% zone, then the first candle resuming with flow (own
+    delta with the impulse, close crossing the prior close). Measured-
+    move target from the pullback extreme. A retrace beyond 62%, an
+    aggressive counter-flow, or an unpayable resumption spends the
+    episode."""
+    p = {**T4_PARAMS, **(params or {})}
+    day = state["day"]
+    deltas = state.get("delta_sorted") or []
+    thr_hi = pct_of(deltas, p["flow_pct"])
+    thr_lo = pct_of(deltas, 100 - p["flow_pct"])
+    if thr_hi is None:
+        return []
+    # Round-1 amendment: the impulse threshold breathes with the tape —
+    # the trailing-14d 90th percentile of 6-candle moves, floored.
+    move_min = max(p["move_floor_pct"] / 100, state.get("move6_p90") or 0.0)
+    day_candles = window(candles, day, 0, 24 * 3600)
+    out, done = [], set()
+    n = p["move_n"]
+    for i in range(n, len(day_candles)):
+        run = day_candles[i - n:i]
+        move = (float(run[-1]["c"]) - float(run[0]["o"])) / float(run[0]["o"])
+        run_delta = sum((2 * float(c.get("tb") or 0) - float(c.get("v") or 0))
+                        for c in run)
+        for side, sign, casc in (
+                ("long", 1.0, move >= move_min and run_delta >= thr_hi),
+                ("short", -1.0, move <= -move_min and run_delta <= thr_lo)):
+            if side in done or not casc:
+                continue
+            imp_hi = max(float(x["h"]) for x in run)
+            imp_lo = min(float(x["l"]) for x in run)
+            height = imp_hi - imp_lo
+            if not height:
+                continue
+            edge = imp_hi if side == "long" else imp_lo
+            zone_near = edge - sign * p["retr_lo"] * height
+            zone_far = edge - sign * p["retr_hi"] * height
+            touched = False
+            pull_ext = None
+            pull_flow = 0.0
+            for j in range(i, min(i + p["window_n"], len(day_candles))):
+                c = day_candles[j]
+                d = 2 * float(c.get("tb") or 0) - float(c.get("v") or 0)
+                ext = float(c["l"]) if side == "long" else float(c["h"])
+                pull_ext = ext if pull_ext is None else (
+                    min(pull_ext, ext) if side == "long"
+                    else max(pull_ext, ext))
+                if sign * (pull_ext - zone_far) < 0:
+                    break   # retrace beyond 62%: the impulse failed
+                if sign * (pull_ext - zone_near) <= 0:
+                    touched = True
+                prev = day_candles[j - 1]
+                prev_edge = float(prev["h"]) if side == "long" \
+                    else float(prev["l"])
+                # Round-1 amendment: the resumption breaks the prior
+                # candle's EXTREME (a close merely above the prior close
+                # is chop, not resumption).
+                resumes = (touched and sign * d > 0
+                           and sign * (float(c["c"]) - prev_edge) > 0)
+                if not resumes:
+                    pull_flow += d
+                    continue
+                if sign * pull_flow < -p["passive_frac"] * abs(run_delta):
+                    break   # counter-attack, not a pullback
+                entry = float(c["c"])
+                stop = pull_ext * (1 - sign * p["stop_buffer_pct"] / 100)
+                floor = entry * p["min_stop_pct"] / 100
+                if abs(entry - stop) < floor:
+                    stop = entry - sign * floor
+                target = pull_ext + sign * height
+                risk = abs(entry - stop)
+                if not risk or sign * (target - entry) <= 0 \
+                        or abs(target - entry) / risk < p["min_rr"]:
+                    break   # this resumption cannot pay — episode spent
+                done.add(side)
+                # episode_ts (round-2, ChatGPT): the impulse's first
+                # candle — the audit key for multi-impulse days even
+                # while dedupe stays per-day.
+                out.append({"family": "t4_pullback", "direction": side,
+                            "ts": c["t"] + SPAN_5M, "entry": entry,
+                            "stop": round(stop, 2),
+                            "target": round(target, 2),
+                            "rr_gross": round(abs(target - entry) / risk, 2),
+                            "episode_ts": run[0]["t"],
+                            "arm": "raw", "grade": "B",
+                            "expiry_ts": c["t"] + SPAN_5M
+                            + EXPIRY_H * 3600})
+                break
+    return out
+
+
 def confluence(setup: dict, state: dict, flow: "dict | None" = None) -> tuple:
     """(score, detail) over the six frozen axes — every input CAUSAL at
     the signal time. `flow` carries the intraday series the caller
@@ -153,6 +344,48 @@ def confluence(setup: dict, state: dict, flow: "dict | None" = None) -> tuple:
     sd = f.get("spot_delta_1h")
     detail["spot_perp_div"] = (sd is not None and pd is not None
                               and (sd * pd < 0 or sd * sign > 0))
+    return sum(1 for v in detail.values() if v), detail
+
+
+def confluence_momentum(setup: dict, state: dict,
+                        flow: "dict | None" = None) -> tuple:
+    """(score, detail) for the MOMENTUM family's selected twin — the
+    mirror of `confluence` (comex round-1, all three Risk seats: the
+    mean-reversion axes would structurally anti-select a continuation
+    trade, killing the paired measurement at birth). Same shape, same
+    SELECT_MIN, same unjudgeable-counts-unfavorable bias, frozen on the
+    same 90-day clock. Two selection layers, each measured against its
+    own raw arm — never against each other's."""
+    f = flow or {}
+    sign = 1.0 if setup["direction"] == "long" else -1.0
+    detail = {}
+    # 1. regime: yesterday's label trending (continuation-friendly).
+    detail["regime"] = state.get("regime_prior") == "trending"
+    # 2. structure: unchanged — the pullback holds AT structure.
+    entry = setup["entry"]
+    levels = [state.get("pdh"), state.get("pdl"), state.get("pdc")]
+    prof = state.get("prior_profile") or {}
+    levels += [prof.get("poc"), prof.get("vah"), prof.get("val")]
+    ref = setup.get("ref")
+    if ref is not None:
+        levels.append(ref)
+    detail["structure"] = any(
+        lv is not None and abs(entry - lv) / entry <= 0.003 for lv in levels)
+    # 3. positioning: the crowd is NOT yet stretched with the trade —
+    #    funding with the direction is fine only while un-crowded.
+    fs, fp = f.get("funding_sign"), f.get("funding_pctile")
+    detail["funding"] = (fs is not None and fp is not None
+                        and not (fs * sign > 0 and fp >= 70))
+    # 4. OI: building over the last hour (new money joins the move).
+    oi = f.get("oi_delta_1h_pct")
+    detail["oi"] = oi is not None and oi > 0
+    # 5. perp CVD: entering WITH the 1h perp taker delta.
+    pd = f.get("perp_delta_1h")
+    detail["perp_cvd"] = pd is not None and pd * sign > 0
+    # 6. spot/perp: spot flow confirms the trade (real demand, not
+    #    perp-only leverage).
+    sd = f.get("spot_delta_1h")
+    detail["spot_confirm"] = sd is not None and sd * sign > 0
     return sum(1 for v in detail.values() if v), detail
 
 
