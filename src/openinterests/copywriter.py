@@ -116,7 +116,7 @@ def build_prompts_for(state: dict, state_path: str, *, asset: str = "BTC",
 
 
 def generate_read(state: dict, state_path: str, *, client, system_blocks, user_text,
-                  model: str = "claude-opus-4-8", effort: "str | None" = None,
+                  model: str = "claude-sonnet-5", effort: "str | None" = None,
                   max_attempts: int = 3, profile: str = "full") -> CopywriterResult:
     # The facts message (state.json + pointer index) is large and identical
     # across every self-repair attempt, so mark it as a cache breakpoint: the

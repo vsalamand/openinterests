@@ -33,7 +33,7 @@ LINT = REPO / "scripts" / "brief_lint.py"
 EXEMPLAR_READ = REPO / "exemplars" / "BTC-auction-2026-07-16-1228Z.read.json"
 
 _MODEL_ALIASES = {"opus": "claude-opus-4-8", "sonnet": "claude-sonnet-5"}
-_JUDGE_MODEL = "claude-opus-4-8"  # judge always runs on Opus, regardless of --model
+_JUDGE_MODEL = "claude-sonnet-5"  # dev-CLI judge matches production (Sonnet)
 
 
 def _cmd_render(args) -> int:
@@ -186,7 +186,9 @@ def main(argv=None, getter=_default_getter, poster=_default_poster,
     g.add_argument("--asset", default="BTC")
     g.add_argument("--state", default=None)
     g.add_argument("--out", required=True)
-    g.add_argument("--model", choices=sorted(_MODEL_ALIASES), default="opus")
+    # Default matches production (GEN_MODEL, Sonnet 5 since 2026-08-10);
+    # --model opus stays as the manual escape hatch.
+    g.add_argument("--model", choices=sorted(_MODEL_ALIASES), default="sonnet")
     # default None so _cmd_generate can tell "not passed" from an explicit choice
     # and resolve the profile-dependent default (full->medium, lite->low).
     g.add_argument("--effort", choices=["high", "medium", "low"], default=None)

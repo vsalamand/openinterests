@@ -65,7 +65,15 @@ def _filtered_path(cards_path):
 EXEMPLAR_READ = REPO / "exemplars" / "BTC-auction-2026-07-16-1228Z.read.json"
 SWING_EXEMPLAR_READ = REPO / "exemplars" / "BTC-swing-2026-07-16-1228Z.read.json"
 
-GEN_MODEL = "claude-opus-4-8"
+# Generation moved Opus 4.8 -> Sonnet 5 (2026-08-10, Vincent's go on the
+# cost arbitration): Sonnet 5 is a generation NEWER than Opus 4.8 at ~1/5
+# the effective price for constrained-JSON generation against a tight
+# spec. The cohort key includes model_id, so the switch opens a new
+# cohort — timed deliberately at swing-2.2's launch (first card Monday
+# 2026-08-11): zero evidence lost, the 2.2 record starts clean under the
+# new model. Guardrail: the judge scores every brief — a sustained drop
+# vs the Opus-era baseline reverts this in one line.
+GEN_MODEL = "claude-sonnet-5"
 JUDGE_MODEL = "claude-sonnet-5"  # cost trim: scoring doesn't need Opus
 GEN_EFFORT = "low"
 #: The reader is a swing trader (product decision, 2026-07-28): full Swing
