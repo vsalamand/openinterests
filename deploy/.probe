@@ -1,4 +1,9 @@
-# Idle. Write a read-only diagnostic command here and push to run it on the
-# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
-# that fired it — never left armed.
-echo "probe idle"
+# Probe 2026-08-11: check progress on the corrected HL full-history
+# study (pid 406932). Read-only.
+if kill -0 406932 2>/dev/null; then
+  echo "still running (pid 406932)"
+else
+  echo "process finished or died"
+fi
+echo "--- log tail ---"
+tail -c 8000 /tmp/hl_full_history.log
