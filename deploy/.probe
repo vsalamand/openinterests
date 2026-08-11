@@ -1,17 +1,4 @@
-# Probe 2026-08-11: re-launch the HL full-history study now that 429s
-# retry with backoff and inter-account pacing always fires (PR #224).
-# Backgrounded (nohup) — 150 accounts with retries/backoff will run
-# noticeably longer than the first 149s attempt.
-cd ~/openinterests
-rm -f /tmp/hl_full_history.log
-nohup env PYTHONPATH=src ./.venv/bin/python analysis/hl_traders.py \
-  --full-history > /tmp/hl_full_history.log 2>&1 &
-disown
-sleep 3
-if kill -0 $! 2>/dev/null; then
-  echo "launched pid $! ok"
-else
-  echo "process exited immediately — check log:"
-fi
-echo "--- log so far ---"
-cat /tmp/hl_full_history.log
+# Idle. Write a read-only diagnostic command here and push to run it on the
+# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
+# that fired it — never left armed.
+echo "probe idle"
