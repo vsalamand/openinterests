@@ -47,16 +47,42 @@ def test_grid_veto_verdict_vetoed_when_most_cells_fail(monkeypatch):
     assert g["verdict"] == "VETOED"
 
 
-def test_grid_veto_cell_below_n_min_never_clears(monkeypatch):
-    # A positive mean at n < VETO_N_MIN must not count as cleared — the
-    # veto line requires BOTH the mean bar and the sample-size floor.
+def test_grid_veto_cell_below_n_min_is_unreadable_not_a_failure(monkeypatch):
+    # A positive mean at n < VETO_N_MIN carries no verdict: it does not
+    # CLEAR (the floor is real) but it must not be scored as a loss
+    # either. 2026-08-11: counting thin cells as failures was 2.2's
+    # "unjudgeable counts UNFAVORABLE" rule imported where it inverts the
+    # safety direction — it makes a KILL more likely on missing evidence.
+    # A family with nothing readable dies of DEBIT, which is honest, and
+    # the verdict says so instead of pretending to judge expectancy.
     monkeypatch.setitem(veto22.GRIDS, "fake_fam", {"x": (1,)})
     thin = [0.9] * (veto22.VETO_N_MIN - 1)
     monkeypatch.setattr(veto22, "_replay_cell",
                         lambda days, states, family, params, filter_fn=None: thin)
     g = veto22.grid_veto({}, {}, "fake_fam")
     assert g["cells"][0]["cleared"] is False
-    assert g["verdict"] == "VETOED"
+    assert g["cells"][0]["readable"] is False
+    assert g["n_readable"] == 0
+    assert g["verdict"].startswith("UNREADABLE")
+
+
+def test_grid_veto_thin_cells_leave_the_denominator(monkeypatch):
+    # Three cells, one thin: the share is 2/2 readable, not 2/3 — a cell
+    # nobody can read must not dilute a family's verdict.
+    monkeypatch.setitem(veto22.GRIDS, "fake_fam", {"x": (1, 2, 3)})
+    good = [0.5] * veto22.VETO_N_MIN
+    thin = [0.5] * (veto22.VETO_N_MIN - 1)
+    calls = {"n": 0}
+
+    def fake_replay(days, states, family, params, filter_fn=None):
+        calls["n"] += 1
+        return thin if calls["n"] == 3 else good
+
+    monkeypatch.setattr(veto22, "_replay_cell", fake_replay)
+    g = veto22.grid_veto({}, {}, "fake_fam")
+    assert g["n_cells"] == 3 and g["n_readable"] == 2
+    assert g["n_cleared"] == 2 and g["share"] == 1.0
+    assert g["verdict"] == "ALIVE"
 
 
 def test_grid_veto_empty_cell_reports_n_zero_not_a_crash(monkeypatch):
@@ -209,7 +235,8 @@ def test_every_verdict_states_it_measures_the_raw_arm_only(monkeypatch, capsys):
     monkeypatch.setattr(veto22, "grid_veto",
                         lambda d, s, f, filter_fn=None: {
                             "cells": [], "n_cleared": 0, "n_cells": 0,
-                            "share": 0.0, "verdict": "VETOED"})
+                            "n_readable": 0, "share": 0.0,
+                            "verdict": "VETOED"})
     monkeypatch.setattr(veto22, "replay22", lambda d, s, fams: [])
 
     for argv in (["veto22", "--grid", "--families", "t1_sweep"],
