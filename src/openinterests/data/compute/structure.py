@@ -47,8 +47,80 @@ def vprofile(candles: list, bucket: float = 100, va: float = 0.70) -> dict:
         tp = (float(c["h"]) + float(c["l"]) + float(c["c"])) / 3
         vol = float(c.get("vb", 0)) + float(c.get("vs", 0))
         buckets[round(tp / bucket) * bucket] += vol
+    return _value_area(dict(buckets), va)
+
+
+#: A single candle spanning more bins than this is a flash event, not a
+#: profile: the loop below would spend its time smearing one bar across
+#: hundreds of levels. Its volume falls back onto the typical-price bin,
+#: and `spread_profile` counts the event so the fallback is never silent.
+MAX_BINS_PER_CANDLE = 400
+
+
+def spread_profile(candles: list, bucket: float = 100, va: float = 0.70) -> dict:
+    """Volume profile with the candle's volume SPREAD across the price bins
+    it actually traded through (docs/RESEARCH-INTEGRITY.md, chantier B).
+
+    `vprofile` above puts a candle's entire volume on ONE price,
+    (h+l+c)/3. On BTC 1h candles that is not a rounding detail: a bin is
+    ~0.16% of price (~$180 at 115k) and an hourly range routinely spans
+    five to ten of them, so an hour of trade is booked at a single level
+    that may have seen a few seconds of it. Every level derived from the
+    profile — POC, VAH, VAL, HVN, LVN — inherits the error, which is why
+    Market Profile / TPO cannot be built on top of it: the whole grammar
+    is about WHERE volume concentrated, and the input asserts it
+    concentrated at one point per bar.
+
+    What replaces it is deliberately modest. Without tick data the true
+    intra-candle distribution is unknowable, so volume is spread
+    UNIFORMLY across [low, high], each bin taking the share of the range
+    it covers. That is still an approximation — but it is the one that
+    stops claiming to know something it cannot, and it converges on the
+    true profile as the candle interval shrinks, which is exactly what
+    `tests/test_volume_profile.py` measures against a finer series.
+
+    Same return shape as `vprofile` — plus `spread_from`, which names the
+    approximation the caller got, and `point_fallbacks`, the count of
+    candles too wide to spread. A silent fallback is the R-01 shape.
+    """
+    buckets: dict = {}
+    fallbacks = 0
+    for c in candles:
+        lo, hi = float(c["l"]), float(c["h"])
+        vol = float(c.get("vb", 0)) + float(c.get("vs", 0))
+        if vol <= 0:
+            continue
+        if hi < lo:
+            lo, hi = hi, lo
+        lo_k, hi_k = round(lo / bucket), round(hi / bucket)
+        if hi <= lo or hi_k - lo_k > MAX_BINS_PER_CANDLE:
+            if hi_k - lo_k > MAX_BINS_PER_CANDLE:
+                fallbacks += 1
+            tp = (hi + lo + float(c["c"])) / 3
+            key = round(tp / bucket) * bucket
+            buckets[key] = buckets.get(key, 0.0) + vol
+            continue
+        span = hi - lo
+        for k in range(lo_k, hi_k + 1):
+            centre = k * bucket
+            overlap = min(hi, centre + bucket / 2) - max(lo, centre - bucket / 2)
+            if overlap > 0:
+                buckets[centre] = buckets.get(centre, 0.0) + vol * overlap / span
+    out = _value_area(buckets, va)
+    out["spread_from"] = "uniform over [low, high]"
+    out["point_fallbacks"] = fallbacks
+    return out
+
+
+def _value_area(buckets: dict, va: float) -> dict:
+    """POC and the value area that contains `va` of the volume, expanding
+    from the POC toward whichever neighbour holds more. Lifted verbatim out
+    of `vprofile` when `spread_profile` arrived rather than copied into it:
+    two implementations of one value-area rule is the stale-twin defect
+    this project keeps paying for."""
     if not buckets:
-        return {"poc": None, "val": None, "vah": None, "hvn": None, "lvn": None, "buckets": []}
+        return {"poc": None, "val": None, "vah": None, "hvn": None,
+                "lvn": None, "buckets": []}
     total = sum(buckets.values())
     poc = max(buckets, key=buckets.get)
     keys = sorted(buckets)
@@ -65,15 +137,12 @@ def vprofile(candles: list, bucket: float = 100, va: float = 0.70) -> dict:
         else:
             break
     val, vah = keys[lo], keys[hi]
-
     outside = [k for k in keys if k < val or k > vah]
-    hvn = max(outside, key=buckets.get) if outside else None
-
     inside = [k for k in keys if val <= k <= vah and k != poc]
-    lvn = min(inside, key=buckets.get) if inside else None
-
     return {
-        "poc": poc, "val": val, "vah": vah, "hvn": hvn, "lvn": lvn,
+        "poc": poc, "val": val, "vah": vah,
+        "hvn": max(outside, key=buckets.get) if outside else None,
+        "lvn": min(inside, key=buckets.get) if inside else None,
         "buckets": [{"price": p, "vol": v} for p, v in sorted(buckets.items())],
     }
 
