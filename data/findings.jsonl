@@ -1335,3 +1335,82 @@
 {"id": "NEW", "product": "chart", "round": "2026-08-09-swing", "text": "Chevauchement visuel entre la ligne pointillée spot (1 916.5) et l'étiquette du niveau stop Short (1 917.5)", "verdict": "ouvert"}
 {"id": "B-40", "product": "chart", "round": "2026-08-09-swing", "text": "Collision boîte rouge SHORT avec entrée LONG dans la zone future", "verdict": "ouvert"}
 {"id": "NEW", "product": "chart", "round": "2026-08-09-swing", "text": "Label 1.5R du SHORT coupé par bord de sa boîte rouge", "verdict": "ouvert"}
+{"id": "B-28", "product": "brief", "round": "2026-08-10-swing", "text": "z-score 1.42 toujours étiqueté « outside normal variation »", "verdict": "persiste"}
+{"id": "B-30", "product": "brief", "round": "2026-08-10-swing", "text": "légende ◆ toujours orpheline", "verdict": "persiste"}
+{"id": "B-33", "product": "brief", "round": "2026-08-10-swing", "text": "grades A/B/C (« Setup C » / « best setup… C ») toujours présents", "verdict": "persiste"}
+{"id": "B-29", "product": "brief", "round": "2026-08-10-swing", "text": "whales utilisés comme signal sans cadrage fort malgré n=3", "verdict": "persiste"}
+{"id": "B-31", "product": "brief", "round": "2026-08-10-swing", "text": "métriques options “front” non alignées sur la fenêtre de décision 00:00 UTC", "verdict": "persiste"}
+{"id": "B-26", "product": "brief", "round": "2026-08-10-swing", "text": "ΔOI sur bougie/journée de trigger toujours manquant", "verdict": "persiste"}
+{"id": "B-28", "product": "brief", "round": "2026-08-10-swing", "text": "z-score 1.42 toujours étiqueté « outside normal variation »", "verdict": "persiste"}
+{"id": "B-33", "product": "brief", "round": "2026-08-10-swing", "text": "classification « Setup C » toujours présente", "verdict": "persiste"}
+{"id": "B-31", "product": "brief", "round": "2026-08-10-swing", "text": "IV front 26.3% citée sur une expiry antérieure au CPI", "verdict": "persiste"}
+{"id": "B-32", "product": "brief", "round": "2026-08-10-swing", "text": "track record des setups toujours absent", "verdict": "persiste"}
+{"id": "B-34", "product": "brief", "round": "2026-08-10-swing", "text": "murs vendeurs à 64 700 / 64 800 non intégrés au plan long", "verdict": "persiste"}
+{"id": "B-26", "product": "brief", "round": "2026-08-10-swing", "text": "ΔOI sur bougie de trigger toujours manquant", "verdict": "persiste"}
+{"id": "NEW", "product": "brief", "round": "2026-08-10-swing", "text": "calcul du % de target bearish faux (-1.1% affiché pour 62 800 depuis 64 200, au lieu de -2.18%)", "verdict": "ouvert"}
+{"id": "B-28", "product": "brief", "round": "2026-08-10-swing", "text": "z-score 1.23 toujours étiqueté « outside normal variation »", "verdict": "persiste"}
+{"id": "B-30", "product": "brief", "round": "2026-08-10-swing", "text": "légende ◆ toujours orpheline", "verdict": "persiste"}
+{"id": "B-27", "product": "brief", "round": "2026-08-10-swing", "text": "plan long toujours muet sur le mur ask 64 900", "verdict": "persiste"}
+{"id": "B-34", "product": "brief", "round": "2026-08-10-swing", "text": "murs/LVN sous trigger jamais confrontés dans les branches", "verdict": "persiste"}
+{"id": "B-29", "product": "brief", "round": "2026-08-10-swing", "text": "bias whales 58,1 M$ toujours sans mention n=3", "verdict": "persiste"}
+{"id": "B-31", "product": "brief", "round": "2026-08-10-swing", "text": "IV front 16,2 % citée malgré expiry avant close", "verdict": "persiste"}
+{"id": "B-32", "product": "brief", "round": "2026-08-10-swing", "text": "track record setups toujours absent", "verdict": "persiste"}
+{"id": "B-33", "product": "brief", "round": "2026-08-10-swing", "text": "notation Setup B/C + « moderate » toujours en place", "verdict": "persiste"}
+{"id": "B-26", "product": "brief", "round": "2026-08-10-swing", "text": "ΔOI sur bougie de trigger toujours manquant", "verdict": "persiste"}
+{"id": "NEW", "product": "brief", "round": "2026-08-10-swing", "text": "titre implicite « buyers hold the edge » contredit seul setup exécutable (short)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-10-swing", "text": "Les boîtes rouges (stop) des branches LONG et SHORT se chevauchent dans la bande 64,200–65,200, rendant l'attribution ambiguë en 2s", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-10-swing", "text": "Label \"65,000\" sans pastille/bordure, incohérent avec le style des autres niveaux (LONG/SHORT/64,200)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-10-swing", "text": "La ligne POC (contexte, 65,000) semble se prolonger dans la boîte rouge du SHORT au même niveau, sans rupture visuelle claire", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-10-swing", "text": "Chevauchement des boites de stop LONG et SHORT au centre du graphique degradant la lisibilite mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-10-swing", "text": "Plan SHORT affiche avec un ratio R:R de 0.8R hors bornes d'execution", "verdict": "ouvert"}
+{"id": "B-33", "product": "brief", "round": "2026-08-10-swing", "text": "« Setup C » toujours affiché sur les deux plans", "verdict": "persiste"}
+{"id": "B-30", "product": "brief", "round": "2026-08-10-swing", "text": "légende ◆ orpheline, aucun niveau marqué", "verdict": "persiste"}
+{"id": "B-28", "product": "brief", "round": "2026-08-10-swing", "text": "z-score 1,42 étiqueté « outside normal variation »", "verdict": "persiste"}
+{"id": "B-32", "product": "brief", "round": "2026-08-10-swing", "text": "track record W/L absent de l'édition", "verdict": "persiste"}
+{"id": "B-25", "product": "brief", "round": "2026-08-10-swing", "text": "condition de déblocage jamais chiffrée — bear R:R 3,3 filtré sans issue", "verdict": "persiste"}
+{"id": "B-26", "product": "brief", "round": "2026-08-10-swing", "text": "ΔOI sur bougie de trigger toujours absent", "verdict": "persiste"}
+{"id": "B-24", "product": "brief", "round": "2026-08-10-swing", "text": "aucune règle si un close valide un trigger la veille du CPI", "verdict": "persiste"}
+{"id": "B-22", "product": "brief", "round": "2026-08-10-swing", "text": "bull a une « Confirmation », bear non ; invalidations désormais sur POC fixe", "verdict": "partiel"}
+{"id": "B-29", "product": "brief", "round": "2026-08-10-swing", "text": "échantillon whale de 4 positions affiché mais plus cité dans le bias check", "verdict": "partiel"}
+{"id": "NEW", "product": "brief", "round": "2026-08-10-swing", "text": "convention R:R asymétrique : bull calculé sur T1, bear sur T2", "verdict": "ouvert"}
+{"id": "NEW", "product": "brief", "round": "2026-08-10-swing", "text": "« 2 000, top of the range » — niveau structurel inexistant (haut réel 1 982)", "verdict": "ouvert"}
+{"id": "NEW", "product": "brief", "round": "2026-08-10-swing", "text": "narrative « buyers stepping back » occulte le CVD -60 809 ETH de la dernière 4h", "verdict": "ouvert"}
+{"id": "NEW", "product": "brief", "round": "2026-08-10-swing", "text": "« manage size into it » contredit la contrainte « jamais de sizing »", "verdict": "ouvert"}
+{"id": "NEW", "product": "brief", "round": "2026-08-10-swing", "text": "métrique « net (x.x) » des plans jamais définie", "verdict": "ouvert"}
+{"id": "B-33", "product": "brief", "round": "2026-08-10-swing", "text": "Grades “Setup C / best setup … C” toujours présents, interdits par contrainte", "verdict": "persiste"}
+{"id": "NEW", "product": "brief", "round": "2026-08-10-swing", "text": "Instruction implicite de sizing (“manage size into it”) viole “jamais de sizing”", "verdict": "ouvert"}
+{"id": "B-28", "product": "brief", "round": "2026-08-10-swing", "text": "z-score 1.42 étiqueté \"outside normal variation\" alors que < 2.0 est normal", "verdict": "persiste"}
+{"id": "B-30", "product": "brief", "round": "2026-08-10-swing", "text": "légende ◆ orpheline, absente de la liste des niveaux", "verdict": "persiste"}
+{"id": "B-33", "product": "brief", "round": "2026-08-10-swing", "text": "utilisation du grading \"Setup C\" viole la contrainte de probas/grades subjectifs", "verdict": "persiste"}
+{"id": "B-32", "product": "brief", "round": "2026-08-10-swing", "text": "track record des setups absent du brief", "verdict": "persiste"}
+{"id": "NEW", "product": "brief", "round": "2026-08-10-swing", "text": "bid wall à $1,900 situé au-dessus du spot ($1,898.69) non purgé du snapshot", "verdict": "ouvert"}
+{"id": "B-33", "product": "brief", "round": "2026-08-10-swing", "text": "grade C toujours présent malgré contrainte", "verdict": "persiste"}
+{"id": "B-24", "product": "brief", "round": "2026-08-10-swing", "text": "timeline CPI Aug 12 absente du protocole d’exécution", "verdict": "persiste"}
+{"id": "NEW", "product": "brief", "round": "2026-08-10-swing", "text": "R:R 0.3 affiché sans filtre automatique 2:1", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-10-swing", "text": "Label \"3.2R · below 2R\" self-contradictoire sur la branche SHORT (3.2 > 2)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-10-swing", "text": "Placement du label R-ratio incohérent entre LONG (au-dessus de la boîte) et SHORT (dans la boîte)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-10-swing", "text": "Précision incohérente de la cible short (1,827.18 vs niveaux arrondis)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-10-swing", "text": "Sens de \"below 2R\" jamais explicité dans le header ou la légende", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-10-swing", "text": "Incohérence label SHORT : suffixe \"below 2R\" appliqué à un ratio de 3.2R (> 2R)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-10-swing", "text": "Branche LONG proposée avec un R:R aberrant de 0.2R (TP 1930 / SL 1870)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-10-swing", "text": "Collision visuelle boîtes LONG/SHORT sur brief (1870-1898)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-10-swing", "text": "Label 1870 dupliqué POC + short stop", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-10-swing", "text": "Ratios R illisibles (taille police) sur mobile sombre", "verdict": "ouvert"}
+{"id": "B-33", "product": "tactical", "round": "2026-08-10-tactical", "text": "Notation A/B/C (“Setup B”, “best setup… B, moderate”) toujours présente, viole la contrainte “pas de grades/probas subjectives”", "verdict": "persiste"}
+{"id": "B-26", "product": "tactical", "round": "2026-08-10-tactical", "text": "ΔOI sur la bougie de trigger absent : impossible de trancher continuation vs squeeze sur le close 4h", "verdict": "persiste"}
+{"id": "B-20", "product": "tactical", "round": "2026-08-10-tactical", "text": "Aucune règle de gestion à travers l’expiry 08:00 UTC alors que “front-expiry” est demain", "verdict": "persiste"}
+{"id": "NEW", "product": "tactical", "round": "2026-08-10-tactical", "text": "Publication 14:21 UTC vs contrainte 13:00 UTC : édition tardive non signalée et implications non précisées", "verdict": "ouvert"}
+{"id": "NEW", "product": "tactical", "round": "2026-08-10-tactical", "text": "“Coverage… all present” contredit par ETF status = unavailable", "verdict": "ouvert"}
+{"id": "B-33", "product": "tactical", "round": "2026-08-10-tactical", "text": "La notation \"Setup B / moderate\" est toujours utilisée dans le résumé et le plan", "verdict": "persiste"}
+{"id": "B-21", "product": "tactical", "round": "2026-08-10-tactical", "text": "ΔOI sur la bougie de trigger toujours absent pour valider la qualité du breakout", "verdict": "persiste"}
+{"id": "B-20", "product": "tactical", "round": "2026-08-10-tactical", "text": "Aucune règle de gestion de position transmise pour franchir l'expiry options", "verdict": "persiste"}
+{"id": "NEW", "product": "tactical", "round": "2026-08-10-tactical", "text": "Invalidation citée dans le résumé haut de page sans préciser le plan associé en zone flat", "verdict": "ouvert"}
+{"id": "B-17", "product": "tactical", "round": "2026-08-10-tactical", "text": "Stop bull à 0,15 % incompatible avec clôture 4h — R:R fictif", "verdict": "persiste"}
+{"id": "B-18", "product": "tactical", "round": "2026-08-10-tactical", "text": "GEX pinning + max pain vs plan bull breakout avant expiry non réconcilié", "verdict": "persiste"}
+{"id": "B-22", "product": "tactical", "round": "2026-08-10-tactical", "text": "Asymétrie des plans : bear sans Confirmation, invalidation sur EMA mobile", "verdict": "persiste"}
+{"id": "B-26", "product": "tactical", "round": "2026-08-10-tactical", "text": "ΔOI sur bougie de trigger toujours absent", "verdict": "persiste"}
+{"id": "B-33", "product": "tactical", "round": "2026-08-10-tactical", "text": "Notation Setup B viole contrainte « pas de grades subjectifs »", "verdict": "persiste"}
+{"id": "NEW", "product": "tactical", "round": "2026-08-10-tactical", "text": "Mur ask 65,500 cité sans exister dans la table Order book", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-10-tactical", "text": "Étiquette de bord de boîte SHORT « 64,700 » quasi-collée en valeur et en hauteur au badge de prix courant natif « 64697 », risque de lecture en double", "verdict": "ouvert"}
+{"id": "B-35", "product": "chart", "round": "2026-08-10-tactical", "text": "Étiquette LONG placée dans boîte rouge stop au lieu de la ligne d’entrée (collision couleur/rôle)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-10-tactical", "text": "Prix spot traverse boîte SHORT sans information supplémentaire (marqueur natif)", "verdict": "ouvert"}
