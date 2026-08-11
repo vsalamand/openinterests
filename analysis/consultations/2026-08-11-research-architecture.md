@@ -131,6 +131,30 @@ demandait de couvrir une taxonomie. La recherche est pilotée par *« ce
 qui est facile à calculer avec nos données »* et pas par une carte des
 approches. **Un angle mort y est structurellement invisible.**
 
+### Troisième découverte, même famille (trouvée en cherchant si le bug avait frappé ailleurs)
+
+Le veto **mesure le bras BRUT et ne peut structurellement pas faire
+autrement**. La couche de sélection (six axes : régime, structure,
+funding, OI, CVD perp, divergence spot/perp) lit un dictionnaire de
+flux *live* ; le constructeur d'états du replay ne dérive que des
+bougies. Le flux vaut donc toujours `None` en replay, et la règle
+« injugeable = défavorable » plafonne chaque setup rejoué à 2/6 contre
+un seuil de sélection à 4 : **aucun setup ne peut jamais être
+"sélectionné" dans un backtest.**
+
+Conséquence directe : **un veto tue un DÉCLENCHEUR, jamais la thèse de
+sélection d'une famille.** Or la thèse de tout le round en cours est
+précisément *« l'edge vit dans la sélection, pas dans le
+déclencheur »*. La famille absorption a été gelée sur 0/9 cellules du
+bras brut, son jumeau sélectionné n'ayant jamais été mesurable. Même
+classe de faux négatif que le bug de pooling, un cran plus profond :
+une limitation que personne n'avait énoncée.
+
+Les empreintes de flux archivées quotidiennement existent mais
+démarrent fin juillet 2026 — très loin des 132 sessions de la fenêtre
+de replay. **La couche de sélection n'est pas backtestable ; elle est
+forward-only par contrainte de données.**
+
 ---
 
 ## 3. État du registre des recherches
