@@ -230,11 +230,12 @@ forward-only par contrainte de données.**
    contre les faux négatifs manque encore dans P1-P4 ? Si non : où
    est-ce que le raisonnement dérape ?
 
-2. **P3 tient-il ?** La distinction re-mesure / reparamétrage est-elle
-   assez nette pour ne pas devenir l'excuse universelle
-   (« l'instrument était mauvais ») qui rouvre la porte au data
-   mining ? Quelle **formulation exacte** la rendrait inattaquable —
-   ou faut-il l'abandonner et vivre avec des morts définitives ?
+2. **La parade de P3 tient-elle ?** La règle est adoptée ; ce qui reste
+   à valider est son garde-fou : « défaut DÉMONTRÉ (ligne de code citée
+   ou dérivation écrite), jamais un doute invoqué, charge de la preuve
+   sur qui veut rouvrir ». Est-ce assez serré pour ne pas devenir
+   l'excuse universelle qui rouvre la porte au data mining ? Quelle
+   faille vois-tu, et quelle formulation la fermerait ?
 
 3. **L'agent par approche.** Le mandat en trois parts suffit-il à
    éviter le p-hacking ? Les deux parades (déduplication au registre,
