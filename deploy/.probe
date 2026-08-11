@@ -1,4 +1,13 @@
-# Idle. Write a read-only diagnostic command here and push to run it on the
-# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
-# that fired it — never left armed.
-echo "probe idle"
+# Probe 2026-08-11: check progress on grid-veto (pid 411169) and the
+# idea-pool consult (pid 411170). Read-only.
+for pid in 411169 411170; do
+  if kill -0 $pid 2>/dev/null; then
+    echo "pid $pid: still running"
+  else
+    echo "pid $pid: finished or died"
+  fi
+done
+echo "--- grid_veto.log ---"
+cat /tmp/grid_veto.log
+echo "--- idea_pool.log (tail) ---"
+tail -c 6000 /tmp/idea_pool.log
