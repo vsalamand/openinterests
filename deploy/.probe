@@ -1,7 +1,4 @@
-# Probe 2026-08-11: is pid 407939 alive and actually doing work, or
-# stuck? Log file is empty after ~12min — likely Python's full stdout
-# buffering when redirected to a file (not a TTY), not a hang. Check
-# process state/CPU time and open network connections as evidence.
+# Probe 2026-08-11: second liveness/progress check on pid 407939.
 if kill -0 407939 2>/dev/null; then
   echo "alive"
   ps -o pid,etime,time,stat,rss -p 407939
