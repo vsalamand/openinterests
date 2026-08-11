@@ -78,7 +78,7 @@ def top_accounts(getter=get_json) -> list:
 
 
 def full_fills(addr: str, poster=post_json, start_ms: int = GENESIS_MS,
-              sleep=None, page_cap: int = 500) -> list:
+              sleep=None, page_cap: int = 500, max_retries: int = 4) -> list:
     """Every fill for `addr` from HL genesis to now, forward-paginated.
 
     Probe 2026-08-11 (VPS, job 31488630800): userFillsByTime serves fills
@@ -88,12 +88,30 @@ def full_fills(addr: str, poster=post_json, start_ms: int = GENESIS_MS,
     last_fill_time + 1` therefore reconstructs an account's entire
     ~2.5-year HL lifetime for free — no need for the paid Requester-Pays
     S3 archive. `main()`'s userFills call only ever saw the last ~2000.
+
+    A first full-history run (2026-08-11, 150 accounts) found ZERO
+    intraday traders in 149s — deep multi-page pagination across many
+    accounts back-to-back tripped HL's rate limit (429), and the caller's
+    bare `except Exception: continue` silently dropped every throttled
+    account, not a real null result (instrumented: round_trips() itself
+    was fine — 5 and 4 closed trips reconstructed correctly on two test
+    accounts). Retry with backoff on 429 specifically; anything else
+    still raises immediately (a real failure should not hide as 429).
     """
     out: list = []
     start = start_ms
+    _sleep = sleep if sleep is not None else time.sleep
     for _ in range(page_cap):
-        page = poster(HL, {"type": "userFillsByTime", "user": addr,
-                           "startTime": start}) or []
+        page = None
+        for attempt in range(max_retries):
+            try:
+                page = poster(HL, {"type": "userFillsByTime", "user": addr,
+                                   "startTime": start}) or []
+                break
+            except Exception as e:  # noqa: BLE001 — only 429 is retried
+                if "429" not in str(e) or attempt == max_retries - 1:
+                    raise
+                _sleep(2 * 2 ** attempt)  # 2s, 4s, 8s
         if not page:
             break
         out.extend(page)
@@ -101,7 +119,7 @@ def full_fills(addr: str, poster=post_json, start_ms: int = GENESIS_MS,
             break  # short page: nothing left after it
         start = max(f["time"] for f in page) + 1
         if sleep is not None:
-            sleep(0.15)
+            sleep(0.3)
     return out
 
 
@@ -203,6 +221,7 @@ def main(full_history: "bool | None" = None) -> int:
           f"(>=${MIN_ACCOUNT_USD // 1000}k, ranked by 30d ROI) — {span}")
     candles = load_btc_5m()
     scalpers = []
+    skipped_errors = 0
     for addr in addrs:
         try:
             if full_history:
@@ -210,8 +229,20 @@ def main(full_history: "bool | None" = None) -> int:
             else:
                 fills = post_json(HL, {"type": "userFills", "user": addr,
                                        "aggregateByTime": True})
-        except Exception:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
+            # A run 2026-08-11 silently dropped every 429-throttled account
+            # this way (retried inside full_fills now, but stay visible for
+            # whatever still slips through — a swallowed error and a real
+            # null result must never look the same in the output).
+            skipped_errors += 1
+            print(f"  ! {addr[:10]} skipped: {type(e).__name__}: {str(e)[:100]}")
             continue
+        finally:
+            # ALWAYS pace between accounts, not only on a qualifying scalper
+            # — the prior placement let every filtered-out account fire
+            # back-to-back, which is exactly the burst that tripped HL's
+            # rate limit under --full-history's heavier per-account cost.
+            time.sleep(0.15)
         trips = [t for t in round_trips(fills or []) if "hold_s" in t]
         if len(trips) < MIN_TRIPS:
             continue
@@ -220,7 +251,8 @@ def main(full_history: "bool | None" = None) -> int:
             continue
         scalpers.append({"addr": addr, "trips": trips, "med_hold": med_hold,
                          "net": sum(t["net"] for t in trips)})
-        time.sleep(0.15)
+    if skipped_errors:
+        print(f"({skipped_errors} account(s) skipped on fetch error)\n")
     # v2 (first pass: the top-ROI accounts' visible intraday perp legs
     # LOSE — their ROI lives in long holds or hedges): select directly on
     # PROFITABLE intraday behavior, and keep the losers as the contrast

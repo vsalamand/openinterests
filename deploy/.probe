@@ -1,4 +1,40 @@
-# Idle. Write a read-only diagnostic command here and push to run it on the
-# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
-# that fired it — never left armed.
-echo "probe idle"
+# Probe 2026-08-11: instrument round_trips() directly on full-history
+# fills for a few leaderboard accounts. Both endpoints DO carry
+# startPosition (prior probe ruled that out) -- so the "0 round trips"
+# result in the full-history run must be somewhere else: coin filtering,
+# the flat-start guard never being satisfied across a multi-year series,
+# or something in how pagination assembles the fill list. Read-only.
+cd ~/openinterests
+env PYTHONPATH=src ./.venv/bin/python - <<'PY'
+import sys
+sys.path.insert(0, "analysis")
+from hl_traders import top_accounts, full_fills, round_trips, COINS, MIN_TRIPS, HOLD_LO_S, HOLD_HI_S
+import statistics
+
+addrs = top_accounts()[:8]
+print(f"probing {len(addrs)} accounts")
+for addr in addrs:
+    try:
+        fills = full_fills(addr)
+    except Exception as e:
+        print(addr[:10], "fetch failed", type(e).__name__, str(e)[:150])
+        continue
+    coined = [f for f in fills if f.get("coin") in COINS]
+    trips = round_trips(fills)
+    closed = [t for t in trips if "hold_s" in t]
+    print(f"{addr[:10]} total_fills={len(fills)} in_COINS={len(coined)} "
+          f"trips_closed={len(closed)} trips_open_dangling={len(trips)-len(closed)}")
+    if coined:
+        by_coin = {}
+        for f in coined:
+            by_coin.setdefault(f["coin"], []).append(f)
+        for c, rows in by_coin.items():
+            rows.sort(key=lambda x: x.get("time") or 0)
+            sp0 = rows[0].get("startPosition")
+            print(f"   {c}: n={len(rows)} first_startPosition={sp0!r} "
+                  f"first_time={rows[0].get('time')}")
+    if closed:
+        med = statistics.median(t["hold_s"] for t in closed)
+        print(f"   median hold (closed trips): {med}s "
+              f"(intraday window {HOLD_LO_S}-{HOLD_HI_S}s)")
+PY
