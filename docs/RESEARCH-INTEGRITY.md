@@ -314,6 +314,29 @@ prête et le chantier C l'utilise côté recherche dès maintenant.
   blanc — *« les écoles classiques ne rendent rien sur cet univers »*
   — et on pivote la question de recherche au lieu de tourner en rond.
 
+**MÉCANISME LIVRÉ le 2026-08-11** (la rotation elle-même court sur des
+quinzaines ; ce qui est livré est ce sans quoi elle ne veut rien dire) :
+
+1. **La carte de couverture** — `docs/COVERAGE-MAP.md`, réponse directe
+   à *« le TPO est une des bases du trading, c'est impossible que ça ne
+   passe pas nos reviews »*. Il avait raison, et la raison de la faille
+   est que **rien n'écrivait la liste des écoles** : on ne remarque pas
+   une case absente d'un tableau qui n'existe pas. Résultat : deux
+   domaines entiers — **temporel** et **cross-asset** — n'ont jamais
+   reçu une seule hypothèse. Un test vérifie que la carte et le
+   dénominateur ne divergent pas.
+2. **Le dénominateur partagé** — `analysis/denominator.py`. Il vivait
+   dans `veto22.py` et ne comptait que l'intraday : les cinq familles
+   mortes côté swing étaient gratuites, et chaque verdict intraday
+   imprimait un compte plus petit que la réalité — la forme R-01
+   appliquée au compteur lui-même. Le compte passe de **11 à 17**, le
+   risque familial de 43 % à **58 %**.
+   Une clause de pardon a été écrite puis retirée dans l'heure : une
+   passe fautive a quand même consommé un regard sur la donnée, et
+   « invoquer un défaut d'instrument pour récupérer du budget » est
+   exactement l'incitation que P3 ferme, réapparue dans le compteur.
+   Donc la mort poolée de T1 compte, ET sa ré-entrée CVD compte.
+
 ### Chantier D — La puissance statistique *(reformulé après le round 3)*
 
 La version soumise (« 40 candidats par sprint ») a été notée **2/5**,
@@ -367,6 +390,29 @@ que découvert au moment de lire un résultat.
   consécutives + un cycle C complet. Pas avant.
 - **Échec** : on revient à un candidat par sprint — mieux vaut une
   hypothèse lisible que dix illisibles.
+
+**LA MOITIÉ IRRÉVERSIBLE LIVRÉE le 2026-08-11 ; la porte reste
+fermée.** Le chantier ne peut pas être fini aujourd'hui — sa propre
+porte exige quatre semaines de production, et la respecter compte plus
+que de cocher une case. Mais il se décompose en deux moitiés dont une
+seule peut attendre :
+
+- **Émettre des cartes sur SOL et HYPE : PAS FAIT.** Aucune carte,
+  aucun bras, aucune place dans une lecture. C'est ce que la porte
+  garde.
+- **Archiver leurs bougies : FAIT, aujourd'hui.** Les venues servent
+  une fenêtre bornée et ne rétro-remplissent jamais — HL ne donne le 5m
+  que sur ~2 semaines. Un candidat né dans six semaines ne pourra donc
+  être mesuré que sur les instruments dont la capture a commencé AVANT
+  lui. C'est l'argument de la cohorte témoin (*"pourquoi ne pas
+  commencer tout de suite ? — la collecte ne se rattrape pas"*),
+  appliqué aux instruments au lieu des cartes.
+
+`archive_instrument` tourne à chaque passe du scan, best-effort : SOL
+via Binance, HYPE via un nouveau lecteur de bougies Hyperliquid (même
+forme de ligne que Binance — deux formes pour un concept est le défaut
+de jumeau que ce projet paie en boucle). Un échec d'archive ne casse
+jamais le labo vivant, ce qui est testé et pas seulement affirmé.
 
 ### Contrat de sortie, si la recherche reste stérile
 

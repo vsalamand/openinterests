@@ -134,6 +134,23 @@ def static_checks() -> None:
     check("N_FRONTIER_MIN" in smr and "WINDOW_DAYS" in smr,
           "the threshold read carries a frontier floor and a maximum "
           "window")
+    # Chantier C: ONE ledger across all domains. It lived inside veto22 and
+    # counted intraday only, so five dead swing families were free.
+    den = (REPO / "analysis" / "denominator.py").read_text(encoding="utf-8")
+    check("import denominator" in veto,
+          "the veto replay prints the SHARED ledger, not a local count")
+    check("math.log" in den,
+          "the hypothesis cap is derived from the declared error budget")
+    check((REPO / "docs" / "COVERAGE-MAP.md").exists(),
+          "the trading-school coverage map exists (chantier C)")
+    # Chantier D: archive-only instruments. Their caches are gitignored
+    # like every other runtime journal — an un-ignored data file is a
+    # reset-wipe hazard waiting for a careless `git add`.
+    ignore = (REPO / ".gitignore").read_text(encoding="utf-8")
+    check("data/archive_5m_*.jsonl" in ignore,
+          "the chantier-D instrument archives are gitignored")
+    check("ARCHIVE_ASSETS" in scan_src and "archive_instrument" in scan_src,
+          "SOL and HYPE are archived by the scan (capture-or-lose)")
     # Every product the reader receives is reviewed. "No panel on X" has
     # been a cost decision repeated as a quality one twice now.
     # THE DASHBOARD IS SERVED, and its setup must not leak what it makes.

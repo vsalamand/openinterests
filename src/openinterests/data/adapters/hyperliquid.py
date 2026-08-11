@@ -19,6 +19,38 @@ def fetch_perp_ctx(*, coin="BTC", poster=post_json) -> dict:
             "mark_px": float(ctx["markPx"])}
 
 
+def fetch_candles(interval: str, start_ms: int, end_ms: int, *,
+                  coin="BTC", poster=post_json) -> list:
+    """5m/1h/1d candles from the venue itself — the archive path for an
+    instrument Binance does not list (chantier D, 2026-08-11).
+
+    HYPE is the case that forced this: it is native to Hyperliquid,
+    absent from Binance, and the ONLY instrument where this project's
+    data advantage already exists — the profitable-cohort watchlist
+    archived since 2026-08-09 trades this same book. HL serves 5m only
+    about two weeks back, so HYPE can never be backtested; it can only
+    accumulate forward, and an archive that starts late starts short.
+    That is the shadow-cohort argument exactly: collection cannot be
+    backfilled.
+
+    Same row shape as the Binance adapter (`t` in SECONDS, `v` total
+    volume) so a caller can archive either venue through one path — two
+    shapes for one concept is the twin-drift defect this project keeps
+    paying for.
+    """
+    data = poster(HL, {"type": "candleSnapshot",
+                       "req": {"coin": coin, "interval": interval,
+                               "startTime": int(start_ms),
+                               "endTime": int(end_ms)}})
+    out = []
+    for c in data or []:
+        out.append({"t": int(c["t"]) // 1000, "o": float(c["o"]),
+                    "h": float(c["h"]), "l": float(c["l"]),
+                    "c": float(c["c"]), "v": float(c.get("v") or 0)})
+    out.sort(key=lambda c: c["t"])
+    return out
+
+
 def _account_value(row: dict) -> float:
     try:
         return float(row.get("accountValue") or 0)
