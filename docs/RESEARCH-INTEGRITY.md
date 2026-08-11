@@ -212,6 +212,31 @@ trois quarts du budget du trimestre.
   et le compteur d'axes manquants ; le protocole de lecture (test de
   tendance, gatekeeping, règle de choix du seuil, fenêtre max) écrit
   et pré-enregistré AVANT la première carte.
+
+**LIVRÉ le 2026-08-11**, avec un mécanisme MEILLEUR que celui que le
+panel a noté, et c'est dit ici plutôt que passé sous silence. Le panel
+a validé « des bras témoins parallèles à ≥3/≥4/≥5 ». Ce qui est câblé :
+le **score exact ride chaque carte du bras brut**, et les seuils sont
+donc **dérivés à la lecture** au lieu d'être dupliqués en cartes.
+Même courbe, aucune multiplication de cartes, aucun changement de
+dedupe, production intacte — et surtout la condition que les quatre
+voix ont attachée à leur accord devient STRUCTURELLE : une population
+lue une fois ne peut pas se transformer par accident en trois verdicts
+par paires. Chaque carte porte aussi `sel_missing`, le nombre d'axes
+**non jugeables** (par opposition à jugés défavorables) : c'est ce qui
+rend le « suspect suivant » mesurable au lieu d'argumentable.
+
+La lecture est `analysis/select_min_read.py`, écrite avant la première
+carte scorée : une hypothèse unique de monotonie (Jonckheere +
+permutation déterministe, graine fixe), en **gatekeeping hiérarchique
+fermé** — si le test de tendance échoue, les upliftes par seuil ne sont
+même pas lus ; le gagnant suit une règle fixée d'avance (le plus grand
+seuil dont la borne basse d'IC dépasse zéro) ; le N qui compte est la
+**bande frontière** (score exactement 3 ou 4), le N poolé étant affiché
+étiqueté comme le chiffre flatteur qu'il est ; une fenêtre maximale de
+120 jours force la lecture ; et le résultat nul est pré-écrit — si
+aucun seuil ne domine, le constat porte sur la COUCHE de sélection, pas
+sur son seuil.
 - **Fin** : lecture au N frontière atteint, ou fenêtre expirée.
 - **Coût** : ~1 j humain, **0 $ d'API**, stockage négligeable.
 - **Échec** : si aucun seuil n'ordonne, on ne re-paramètre pas — on

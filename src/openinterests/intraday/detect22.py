@@ -396,6 +396,35 @@ def confluence_momentum(setup: dict, state: dict,
     return sum(1 for v in detail.values() if v), detail
 
 
+#: Which of the six axes read the live flow dict. Axes 1 (regime) and 2
+#: (structure) come from the session state and are always judgeable, so a
+#: setup can never score below 0/6 for want of data alone.
+_FLOW_AXES = (("funding", ("funding_sign", "funding_pctile")),
+              ("oi", ("oi_delta_1h_pct",)),
+              ("perp_cvd", ("perp_delta_1h",)),
+              ("spot_perp", ("spot_delta_1h", "perp_delta_1h")))
+
+
+def missing_axes(flow: "dict | None") -> int:
+    """How many of the six axes could not be JUDGED, as opposed to judged
+    unfavorable (docs/RESEARCH-INTEGRITY.md, chantier A′).
+
+    Both `confluence` and its momentum mirror return False for an absent
+    input and for a hostile one — the "unjudgeable counts UNFAVORABLE"
+    rule, deliberately biased toward the raw arm. The bias is defensible;
+    being unable to SEE it is not. Three of the four panel voices hold
+    that this rule may be the real defect behind `SELECT_MIN` — under it
+    the layer partly measures how often the infrastructure captured flow
+    rather than the quality of a setup, so a flow outage during a
+    volatility spike would read as a hostile tape. This counter is what
+    makes that claim measurable instead of arguable: performance can be
+    read conditioned on how complete the inputs were.
+    """
+    f = flow or {}
+    return sum(1 for _, keys in _FLOW_AXES
+               if any(f.get(k) is None for k in keys))
+
+
 def null_setup(day: int, asset: str, candles: list) -> "dict | None":
     """The zero line (comex amendment 3): ONE deterministic pseudo-random
     entry per asset per day — hash-seeded (replay-stable, no randomness

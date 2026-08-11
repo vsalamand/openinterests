@@ -43,7 +43,7 @@ from openinterests.intraday import session as S
 from openinterests.intraday.context import build_states21
 from openinterests.intraday.detect22 import (
     SELECT_MIN, confluence, confluence_momentum, detect_t1_sweep,
-    detect_t3_capitulation, detect_t4_pullback, null_setup,
+    detect_t3_capitulation, detect_t4_pullback, missing_axes, null_setup,
 )
 
 from datetime import datetime, timezone
@@ -434,17 +434,43 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
             for setup in (detect_t3_capitulation(day_candles, state)
                           + detect_t4_pullback(day_candles, state)
                           + _t1_confirmed(day_candles, state)):
-                found.append((setup, "raw",
-                              f"2.2 raw: {setup['family']}", None))
                 select_fn = (confluence_momentum
                              if setup["family"] == "t4_pullback"
                              else confluence)
-                score, detail = select_fn(setup, state,
-                                          flow_at(setup["ts"]))
+                flow = flow_at(setup["ts"])
+                score, detail = select_fn(setup, state, flow)
+                # CHANTIER A′ (docs/RESEARCH-INTEGRITY.md): SELECT_MIN = 4
+                # was chosen and never measured, and R-03 makes it
+                # unmeasurable by replay — so the threshold is journaled
+                # as a RESPONSE CURVE and the forward decides.
+                #
+                # The panel validated "parallel witness arms at >=3/>=4/
+                # >=5". This ships the requirement by a better mechanism
+                # than the one it scored: the exact score rides EVERY raw
+                # card, so the arms are DERIVED at read time instead of
+                # duplicated as cards. Same curve, no card multiplication,
+                # no dedupe change, production untouched — and it makes
+                # the panel's own condition structurally true rather than
+                # promised, since one population read once cannot become
+                # three pairwise verdicts by accident.
+                #
+                # `frontier` marks the band the arms actually differ on
+                # (a score of exactly 3 or exactly 4). Fable's sharpest
+                # objection was that a pooled N flatters: nested arms
+                # share most of their setups, so the real N of the
+                # comparison is this band. Marking it at emission means
+                # the read cannot quietly report the flattering number.
+                miss = missing_axes(flow)
+                found.append((setup, "raw", f"2.2 raw: {setup['family']}",
+                              {"sel_score": score, "sel_axes": detail,
+                               "sel_missing": miss,
+                               "sel_frontier": score in (SELECT_MIN - 1,
+                                                         SELECT_MIN)}))
                 if score >= SELECT_MIN:
                     found.append((dict(setup), "selected",
                                   f"2.2 selected: {setup['family']}",
-                                  {"score": score, "axes": detail}))
+                                  {"score": score, "axes": detail,
+                                   "sel_missing": miss}))
             nu = null_setup(today, asset, day_candles)
             if nu is not None:
                 found.append((nu, "null", "2.2 null arm", None))

@@ -368,3 +368,53 @@ def test_t1_confirmed_cannot_be_mixed_with_the_pooled_record(tmp_path,
                                        "direction": "long"}])
     out = mod._t1_confirmed([], {})
     assert out[0]["family"] == mod.T1_CVD_FAMILY != "t1_sweep"
+
+
+def test_every_raw_card_carries_its_confluence_score(tmp_path, monkeypatch):
+    """CHANTIER A' (docs/RESEARCH-INTEGRITY.md): SELECT_MIN = 4 was chosen
+    and never measured, and R-03 makes it unmeasurable by replay. The
+    exact score rides every raw card so the threshold curve is DERIVED at
+    read time — no duplicated arms, no dedupe change, production
+    untouched. A raw card without a score is a setup that can never enter
+    the read."""
+    scan = _scan(tmp_path, monkeypatch)
+    _seed_cascade(tmp_path)
+    _seed_funding(tmp_path, rate=0.0001)
+    scan.scan_once(
+        D + 10 * 3600, cards_path=tmp_path / "cards.jsonl",
+        filtered_path=tmp_path / "filtered.jsonl", send=None,
+        candle_fetcher=lambda *a, **k: [], funding_fetcher=lambda *a, **k: [],
+        oi_fetcher=lambda *a, **k: [], out=lambda *_: None)
+    events = journal_mod.load_events(tmp_path / "filtered.jsonl")
+    raw = next(e for e in events
+               if e.get("arm_reason") == "2.2 raw: t3_capitulation")
+    ctx = raw["card"]["context"]
+    assert isinstance(ctx["sel_score"], int)
+    assert 0 <= ctx["sel_score"] <= 6
+    assert isinstance(ctx["sel_axes"], dict) and len(ctx["sel_axes"]) == 6
+    # The frontier flag marks the band the thresholds disagree about —
+    # the N the verdict actually rests on (Fable: a pooled N flatters).
+    assert ctx["sel_frontier"] is (ctx["sel_score"] in (3, 4))
+    # The missing-axis counter, and it is per-axis rather than
+    # all-or-nothing: this fixture SERVES funding, so that axis is
+    # judgeable while OI, perp CVD and spot/perp are not. The read can
+    # therefore tell three unjudgeable axes apart from three hostile
+    # ones — the distinction that makes the "next suspect" measurable
+    # instead of arguable.
+    assert ctx["sel_missing"] == 3
+
+
+def test_the_null_arm_carries_no_score(tmp_path, monkeypatch):
+    """The null arm is the zero line, not a selection candidate: giving
+    it a score would put it in a curve it is the baseline for."""
+    scan = _scan(tmp_path, monkeypatch)
+    _seed_cascade(tmp_path)
+    _seed_funding(tmp_path, rate=0.0001)
+    scan.scan_once(
+        D + 10 * 3600, cards_path=tmp_path / "cards.jsonl",
+        filtered_path=tmp_path / "filtered.jsonl", send=None,
+        candle_fetcher=lambda *a, **k: [], funding_fetcher=lambda *a, **k: [],
+        oi_fetcher=lambda *a, **k: [], out=lambda *_: None)
+    events = journal_mod.load_events(tmp_path / "filtered.jsonl")
+    null = next(e for e in events if e.get("arm_reason") == "2.2 null arm")
+    assert "sel_score" not in null["card"]["context"]
