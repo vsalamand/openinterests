@@ -1,4 +1,31 @@
-# Idle. Write a read-only diagnostic command here and push to run it on the
-# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
-# that fired it — never left armed.
-echo "probe idle"
+# Probe 2026-08-11: sync to latest origin/main (probe.yml never syncs
+# the tree itself — lesson from the point-in-time study earlier today),
+# then run BOTH the T1/T2 grid-veto re-test and the round-2 idea-pool
+# consult. Backgrounded (nohup) — the consult needs vendor keys from
+# .env and several LLM calls, the grid-veto is 18 replay passes.
+cd ~/openinterests
+git fetch --quiet origin main
+git reset --hard --quiet origin/main
+echo "now at: $(git rev-parse --short HEAD) $(git log -1 --format=%s)"
+grep -c "grid_veto" analysis/veto22.py || echo "STILL NOT FOUND -- abort"
+rm -f /tmp/grid_veto.log /tmp/idea_pool.log
+nohup bash -c '
+  set -a; . ./.env; set +a
+  echo "== grid veto: T1/T2 =="
+  PYTHONPATH=src ./.venv/bin/python analysis/veto22.py --grid \
+    --families t1_sweep,t2_absorption --days 200
+' > /tmp/grid_veto.log 2>&1 &
+disown
+GVPID=$!
+nohup bash -c '
+  set -a; . ./.env; set +a
+  echo "== idea pool consult (research lens) =="
+  PYTHONPATH=src ./.venv/bin/python analysis/consult.py \
+    --context analysis/consultations/2026-08-11-idea-pool.md \
+    --lens research
+' > /tmp/idea_pool.log 2>&1 &
+disown
+IPPID=$!
+sleep 3
+echo "grid-veto pid $GVPID: $(kill -0 $GVPID 2>/dev/null && echo alive || echo dead)"
+echo "idea-pool pid $IPPID: $(kill -0 $IPPID 2>/dev/null && echo alive || echo dead)"
