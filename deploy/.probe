@@ -1,9 +1,16 @@
-# Probe 2026-08-11: check progress on the point-in-time cohort study
-# (pid 407939), second check. Read-only.
+# Probe 2026-08-11: is pid 407939 alive and actually doing work, or
+# stuck? Log file is empty after ~12min — likely Python's full stdout
+# buffering when redirected to a file (not a TTY), not a hang. Check
+# process state/CPU time and open network connections as evidence.
 if kill -0 407939 2>/dev/null; then
-  echo "still running (pid 407939)"
+  echo "alive"
+  ps -o pid,etime,time,stat,rss -p 407939
+  echo "--- open connections (should show hyperliquid API) ---"
+  ss -tnp 2>/dev/null | grep 407939 || echo "(ss found nothing / needs root)"
 else
   echo "process finished or died"
 fi
+echo "--- log size ---"
+ls -la /tmp/hl_full_history.log
 echo "--- log tail ---"
 tail -c 8000 /tmp/hl_full_history.log
