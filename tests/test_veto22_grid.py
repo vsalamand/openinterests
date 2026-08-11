@@ -189,3 +189,31 @@ def test_calibrate_degrades_gracefully_without_a_cache(tmp_path, capsys):
     missing = tmp_path / "no_such_cache.jsonl"
     assert veto22.calibrate(cache=missing) == 0
     assert "geo-blocked" in capsys.readouterr().out
+
+
+def test_every_verdict_states_it_measures_the_raw_arm_only(monkeypatch, capsys):
+    # docs/RESEARCH-FINDINGS.md R-03: the replay's states carry no live
+    # flow, so confluence() can never score a setup as SELECTED here —
+    # a veto kills the TRIGGER, never the family's selection thesis.
+    # 2.2's whole thesis is that the edge lives in selection, so a
+    # verdict read as "the family is dead" is the same false-negative
+    # class as the T1 pooling bug. The disclaimer must ride EVERY
+    # verdict, or the misreading is one careless skim away.
+    monkeypatch.setattr(veto22, "fetch_binance_5m", lambda days, cache: 0)
+    monkeypatch.setattr(veto22, "load_days", lambda cache: {})
+    monkeypatch.setattr(veto22, "build_states21",
+                        lambda days: {0: {}, 86400: {}})
+    monkeypatch.setattr(veto22, "population_diagnostic",
+                        lambda d, s, f: {"n_total": 0, "regime": {},
+                                         "fields": {}})
+    monkeypatch.setattr(veto22, "grid_veto",
+                        lambda d, s, f, filter_fn=None: {
+                            "cells": [], "n_cleared": 0, "n_cells": 0,
+                            "share": 0.0, "verdict": "VETOED"})
+    monkeypatch.setattr(veto22, "replay22", lambda d, s, fams: [])
+
+    for argv in (["veto22", "--grid", "--families", "t1_sweep"],
+                 ["veto22", "--families", "t1_sweep"]):
+        monkeypatch.setattr(veto22.sys, "argv", argv)
+        veto22.main()
+        assert "raw arm only" in capsys.readouterr().out.lower(), argv

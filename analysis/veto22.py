@@ -38,6 +38,25 @@ VETO_NET_R = -0.15
 VETO_N_MIN = 20
 UNMANAGED = {"be_r": None, "scratch_h": None}
 
+#: Printed with EVERY verdict (docs/RESEARCH-FINDINGS.md R-03,
+#: 2026-08-11). This instrument measures the RAW arm and cannot do
+#: otherwise: `confluence()` takes its six axes from a live `flow` dict
+#: (funding sign/percentile, OI delta, perp CVD, spot/perp divergence)
+#: and `build_states21` — the replay's state builder — derives nothing
+#: but candles. flow is therefore always None here, and 2.2's
+#: "unjudgeable counts UNFAVORABLE" rule caps every replayed setup at
+#: 2/6, under SELECT_MIN=4: no setup can ever be SELECTED in a replay.
+#: The consequence is the whole point of saying it out loud — the 2.2
+#: thesis is "the edge lives in selection, not the trigger", so a veto
+#: can kill a family whose selected twin would have paid and nothing
+#: would show it. That is the same false-negative class as the T1
+#: pooling bug, one level deeper: a limitation nobody had stated.
+RAW_ARM_ONLY = (
+    "SCOPE: raw arm only. The selection layer needs live flow "
+    "(funding/OI/CVD) that the replay's states do not carry, so no "
+    "setup is ever SELECTED here. A veto kills the TRIGGER, never the "
+    "family's selection thesis — that one is forward-only.")
+
 #: One veto pass per trigger, at its frozen params. T1 and T3 had
 #: theirs on 2026-08-09 (T1 vetoed); re-running a family never reopens
 #: its verdict — the pass of record is the FIRST.
@@ -304,7 +323,8 @@ def main() -> int:
         print(f"Grid veto line{grade_note}: >= {GRID_CELL_MIN_SHARE:.0%} of "
               f"a family's pre-registered cells must clear mean net >= "
               f"{VETO_NET_R}R at n >= {VETO_N_MIN} -> otherwise frozen out "
-              "for good.\n")
+              "for good.")
+        print(RAW_ARM_ONLY + "\n")
         for fam in families:
             if fam not in GRIDS:
                 print(f"## {fam}\n(no grid registered — skip)\n")
@@ -333,7 +353,8 @@ def main() -> int:
         return 0
 
     print(f"Veto line (pre-registered): mean net < {VETO_NET_R}R "
-          f"at n >= {VETO_N_MIN} -> the trigger is frozen out.\n")
+          f"at n >= {VETO_N_MIN} -> the trigger is frozen out.")
+    print(RAW_ARM_ONLY + "\n")
     rows = replay22(days, states, families)
     for fam in families + ["null"]:
         sub = [r for r in rows if r["family"] == fam]
