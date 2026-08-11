@@ -44,6 +44,7 @@ from openinterests.intraday.context import build_states21
 from openinterests.intraday.detect22 import (
     SELECT_MIN, confluence, confluence_momentum, detect_t1_sweep,
     detect_t3_capitulation, detect_t4_pullback, missing_axes, null_setup,
+    probe_axes,
 )
 
 from datetime import datetime, timezone
@@ -540,7 +541,14 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
                               {"sel_score": score, "sel_axes": detail,
                                "sel_missing": miss,
                                "sel_frontier": score in (SELECT_MIN - 1,
-                                                         SELECT_MIN)}))
+                                                         SELECT_MIN),
+                               # Candidate axes from the 2026-08-11 panel:
+                               # journaled, never scored. The grid is
+                               # frozen and four convergent opinions are
+                               # not a measurement — but what is not
+                               # captured now cannot be measured later.
+                               "probe_axes": probe_axes(setup, state,
+                                                        day_candles, flow)}))
                 if score >= SELECT_MIN:
                     found.append((dict(setup), "selected",
                                   f"2.2 selected: {setup['family']}",

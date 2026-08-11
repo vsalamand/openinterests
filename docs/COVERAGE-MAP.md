@@ -12,6 +12,47 @@ inventaire de ce qui est CÂBLÉ, de ce qui est MORT, et de ce qui n'a
 **jamais été testé** — la troisième colonne étant la seule qui compte
 pour un projet dont le problème est de ne rien trouver.
 
+## Verdict du panel, 2026-08-11 — la carte prend 2,1/5
+
+Quatre voix indépendantes, notes **2 / 2 / 2 / 2,5**. Aucune ne valide
+la taxonomie ; le reproche est le même partout : *elle confond des
+ÉCOLES (des thèses causales) avec des AXES DE CONDITIONNEMENT (des
+filtres)*. Ce qui suit garde la structure d'origine, avec les verdicts
+en regard.
+
+**Trois écoles retenues par 3 voix sur 4** — auction/liquidité,
+orderflow, positionnement — les options et l'on-chain étant rangées
+dans le positionnement (ChatGPT dissident : il en fait une école
+autonome et la classe #1 en swing ; le désaccord porte sur la
+taxonomie, pas sur l'importance, les quatre l'utilisant au premier
+plan).
+
+**Sur ICT, 4/4 : du ré-emballage, avec une brique à sauver.** Le
+mapping est le même chez trois voix — *order block* = zone
+d'absorption, *fair value gap* = LVN, *liquidity sweep* =
+déclenchement de stops. La conclusion vaut mieux que le verdict :
+
+> *« Teste le mécanisme, pas le vocabulaire. Le mépris tribal serait de
+> rater le sweep parce qu'il est emballé en ICT. »* (Fable)
+
+Le **liquidity sweep** est la seule brique avec un mécanisme causal
+propre — et c'est la famille qu'on vient de ressusciter
+(`t1_sweep_cvd`).
+
+**Le setup non testé le plus convergent** : trois voix sur quatre, sans
+se concerter, proposent la MÊME famille — un fade conditionné par un
+contexte long-gamma et/ou une zone de liquidation observée sur
+Hyperliquid, cible POC. Gemini l'appelle *« Long-Gamma Liquidity
+Sweep »*. Deux voix nomment spontanément notre avantage :
+
+> *« c'est ton avantage informationnel unique, personne n'a les liq
+> réelles du leaderboard »* (Fable)
+
+**Folklore nommé** (2 voix ou plus) : max pain pris comme aimant
+directionnel, FVG isolés sans volume ni delta, killzones comme signal
+autonome, corrélations cross-asset simples, murs de carnet non
+persistants.
+
 ## Les cinq écoles
 
 | École | Ce qu'elle affirme | État |
@@ -115,12 +156,20 @@ Ordre de conception, imposé par la dépendance :
 1. **orderflow** (ouvert — ne dépendait de rien, et c'est le seul
    endroit où l'avantage de données existe)
 2. **auction/TPO** (débloqué par le chantier B, livré le 2026-08-11)
-3. positionnement
-4. cross-asset
+3. positionnement (options et on-chain inclus — voir ci-dessous)
 
-Le **temporel** ne figure plus dans cette file. Ce n'est probablement
-pas une école de setups mais un **axe de conditionnement** : « l'open de
-New York est plus volatil » n'est pas un trade, c'est un filtre sur les
-autres familles. Depuis le garde-fou de mesure, découper par séance est
-gratuit et automatique — il mérite d'être une colonne dans chaque
-lecture, pas un créneau de conception.
+**Ni le temporel ni le cross-asset ne figurent dans cette file.** Le
+panel du 2026-08-11 est unanime, 4 voix sur 4 : ce ne sont pas des
+écoles mais des **axes de conditionnement**.
+
+> *« Personne ne trade "il est 14h30" ; on trade un setup filtré par
+> l'heure. »* — *« "DXY monte" n'est pas un trade sur BTC, c'est un
+> régime. »* (Fable)
+> *« sans données riches, ça devient du bruit et consomme du budget »*
+> (ChatGPT, sur le cross-asset)
+
+Le temporel était sorti de la file le matin même ; le cross-asset y
+était RESTÉ, ce que les quatre voix ont relevé comme incohérent. Il en
+sort aussi. Découper par séance ou par corrélation est gratuit depuis le
+garde-fou de mesure : ce sont des colonnes dans chaque lecture, pas des
+créneaux de conception.

@@ -38,6 +38,18 @@ def build_states21(days: dict) -> dict:
                 if o:
                     moves.append(abs(float(d[k - 1]["c"]) - o) / o)
         st["move6_p90"] = S.pct_of(sorted(moves), 90) if moves else None
+        # Trailing volume and range distributions (2026-08-11, panel
+        # consultation on the confluence axes): all four voices named the
+        # ABSENCE OF VOLUME as the grid's first defect, and all four
+        # proposed the same family — effort versus result, i.e. heavy
+        # volume that fails to move price. These two sorted lists are what
+        # makes that computable at signal time, causally, from data we
+        # already hold. Additive and unscored: the axes are frozen 90 days
+        # from 2026-08-09, so this instruments without deciding.
+        st["vol_sorted"] = sorted(
+            float(c.get("v") or 0) for d in prior[-14:] for c in d)
+        st["range_sorted"] = sorted(
+            float(c["h"]) - float(c["l"]) for d in prior[-14:] for c in d)
         out[day] = st
     prev = None
     for day in sorted(out):
