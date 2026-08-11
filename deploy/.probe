@@ -1,20 +1,4 @@
-# Probe 2026-08-11: launch the HL top-trader study on the full paginated
-# history (analysis/hl_traders.py --full-history, PR #223). Read-only
-# analysis, no state written except the smart-money watchlist refresh it
-# already does unconditionally. Backgrounded (nohup) so the probe's
-# 10-minute job timeout can't kill a run that legitimately takes longer
-# across 150 accounts with deep pagination — the VPS process outlives the
-# SSH session either way.
-cd ~/openinterests
-rm -f /tmp/hl_full_history.log
-nohup env PYTHONPATH=src ./.venv/bin/python analysis/hl_traders.py \
-  --full-history > /tmp/hl_full_history.log 2>&1 &
-disown
-sleep 3
-if kill -0 $! 2>/dev/null; then
-  echo "launched pid $! ok"
-else
-  echo "process exited immediately — check log:"
-fi
-echo "--- log so far ---"
-cat /tmp/hl_full_history.log
+# Idle. Write a read-only diagnostic command here and push to run it on the
+# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
+# that fired it — never left armed.
+echo "probe idle"
