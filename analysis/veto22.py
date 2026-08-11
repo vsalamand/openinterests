@@ -122,6 +122,40 @@ def grid_veto(days: dict, states: dict, family: str, filter_fn=None) -> dict:
            "verdict": "ALIVE" if share >= GRID_CELL_MIN_SHARE else "VETOED"}
 
 
+def population_diagnostic(days: dict, states: dict, family: str) -> dict:
+    """Regime split + ANY grade/arm-like field split on the family's
+    plain default detection, ALWAYS run — not opt-in.
+
+    2026-08-11 (Vincent, on the T1 pooling bug that hid a real edge
+    for two full passes: "on ne peut pas se permettre ça… comment
+    éviter ce type de failles à l'avenir ?"): a hidden population split
+    (T1's own CVD confirmation) sat unread through the single-shot
+    death #7 AND this same day's first grid re-test, because nothing
+    forced the split to be looked at — you had to think to ask. This
+    makes the question automatic instead of optional: run once on
+    every `--grid` call, before any parameter search, so a silently
+    pooled population is visible BEFORE a verdict is recorded, not
+    discovered after a human pushes back.
+    """
+    setups = []
+    for day, st in sorted(states.items()):
+        for s in DETECTORS[family](days[day], st):
+            s2 = dict(s)
+            s2["_regime"] = st.get("regime_prior")
+            setups.append(s2)
+    out = {"family": family, "n_total": len(setups), "regime": {}, "fields": {}}
+    for reg in ("trending", "ranging", None):
+        out["regime"][reg] = sum(1 for s in setups if s["_regime"] == reg)
+    # Any field that takes >1 distinct value across the population is a
+    # population split someone chose to compute but nothing forces a
+    # reader to split by — surface it instead of trusting it stays inert.
+    for key in ("grade", "arm"):
+        vals = {s.get(key) for s in setups if key in s}
+        if len(vals) > 1:
+            out["fields"][key] = sorted(str(v) for v in vals)
+    return out
+
+
 def replay22(days: dict, states: dict, families: list) -> list:
     rows = []
     for day, st in sorted(states.items()):
@@ -192,6 +226,19 @@ def main() -> int:
             if fam not in GRIDS:
                 print(f"## {fam}\n(no grid registered — skip)\n")
                 continue
+            diag = population_diagnostic(days, states, fam)
+            print(f"## {fam} — population diagnostic (n={diag['n_total']}, "
+                  "always shown, before any verdict)")
+            print("    regime: " + ", ".join(
+                f"{k or 'unlabeled'}={v}" for k, v in diag["regime"].items()
+                if v))
+            if diag["fields"]:
+                for key, vals in diag["fields"].items():
+                    hint = " — pass --grade to split before trusting the " \
+                           "pooled mean below" if key == "grade" else ""
+                    print(f"    ! field '{key}' varies ({', '.join(vals)}){hint}")
+            else:
+                print("    (no grade/arm split found on this detector)")
             g = grid_veto(days, states, fam, filter_fn=filter_fn)
             print(f"## {fam}{grade_note} — {g['n_cleared']}/{g['n_cells']} cells "
                   f"cleared ({g['share']:.0%}) -> VERDICT: {g['verdict']}")

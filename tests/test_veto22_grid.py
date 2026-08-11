@@ -91,3 +91,31 @@ def test_grid_veto_filter_fn_restricts_which_setups_count(monkeypatch):
                            filter_fn=lambda s: s.get("grade") == "B")
     assert g_all["cells"][0]["n"] == 50
     assert g_b["cells"][0]["n"] == 25
+
+
+def test_population_diagnostic_surfaces_regime_and_grade_splits(monkeypatch):
+    # 2026-08-11: the exact question that stayed unasked through T1's
+    # death #7 AND this same day's first grid re-test — does this
+    # population hide a regime or grade split? Now automatic, always
+    # computed before any verdict, not opt-in.
+    def fake_detector(candles, state, params=None):
+        return [{"grade": "B"}, {"grade": "C"}, {"grade": "C"}]
+
+    monkeypatch.setitem(veto22.DETECTORS, "fake_fam", fake_detector)
+    days = {0: [], 1: []}
+    states = {0: {"regime_prior": "trending"}, 1: {"regime_prior": "ranging"}}
+    diag = veto22.population_diagnostic(days, states, "fake_fam")
+    assert diag["n_total"] == 6           # 3 setups x 2 days
+    assert diag["regime"]["trending"] == 3 and diag["regime"]["ranging"] == 3
+    assert diag["fields"]["grade"] == ["B", "C"]
+
+
+def test_population_diagnostic_silent_when_nothing_varies(monkeypatch):
+    def fake_detector(candles, state, params=None):
+        return [{"grade": "B"}, {"grade": "B"}]
+
+    monkeypatch.setitem(veto22.DETECTORS, "fake_fam", fake_detector)
+    days = {0: []}
+    states = {0: {"regime_prior": "trending"}}
+    diag = veto22.population_diagnostic(days, states, "fake_fam")
+    assert diag["fields"] == {}
