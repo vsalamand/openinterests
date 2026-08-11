@@ -42,8 +42,8 @@ from openinterests.cards.schema import iso, new_card_id
 from openinterests.intraday import session as S
 from openinterests.intraday.context import build_states21
 from openinterests.intraday.detect22 import (
-    SELECT_MIN, confluence, confluence_momentum, detect_t3_capitulation,
-    detect_t4_pullback, null_setup,
+    SELECT_MIN, confluence, confluence_momentum, detect_t1_sweep,
+    detect_t3_capitulation, detect_t4_pullback, null_setup,
 )
 
 from datetime import datetime, timezone
@@ -306,6 +306,24 @@ def refresh_funding(asset: str, now_ts: int, fetcher=None) -> list:
     return sorted(rows, key=lambda r: r["t"])
 
 
+#: T1 sweep-reclaim, CVD-CONFIRMED ONLY (2026-08-11). The detector
+#: computes its own flow confirmation and tags every setup grade B
+#: (confirmed) / C — 2.0's product/witness split, +0.38R vs -0.36R at
+#: its own gate. That split survived untouched into 2.2 and every pass
+#: read straight past it, pooling both populations into the -0.166R
+#: that killed the family (docs/RESEARCH-FINDINGS.md R-01). Only B is
+#: wired, and under a DIFFERENT family name than the pooled record:
+#: mixing the confirmed population with the dead one is the exact
+#: error this whole correction exists to prevent.
+T1_CVD_FAMILY = "t1_sweep_cvd"
+
+
+def _t1_confirmed(day_candles: list, state: dict) -> list:
+    return [{**s, "family": T1_CVD_FAMILY}
+            for s in detect_t1_sweep(day_candles, state)
+            if s.get("grade") == "B"]
+
+
 def _existing_keys(paths: list) -> set:
     """(asset, family, arm, direction, day) for every card already
     journaled — the one-per-family-per-arm-per-direction-per-day cap
@@ -393,18 +411,29 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
             # is the paired difference, read forward. The null arm is the
             # zero line. ALL witness: nothing publishes before the
             # pre-registered promotion read + Vincent's go.
-            # Veto ledger (docs/INTRADAY-2.2-T2-T4.md): T1 sweep-
-            # reclaim VETOED 2026-08-09 (probe 31330970737, −0.166R net
-            # n=85); T2 absorption-at-structure VETOED 2026-08-10
-            # (probe 31378021135, −0.213R net n=24 — the range family's
-            # second death). Both need their OWN pre-registration to
-            # ever re-enter. T4 impulse-pullback joined 2026-08-10
-            # (comex rounds 1-2 + veto pass): its selected twin scores
-            # against the MOMENTUM axis mirror — two selection layers,
-            # each measured against its own raw arm.
+            # Veto ledger: T4 impulse-pullback joined 2026-08-10 (comex
+            # rounds 1-2 + veto pass); its selected twin scores against
+            # the MOMENTUM axis mirror — two selection layers, each
+            # measured against its own raw arm.
+            #
+            # t1_sweep_cvd joined 2026-08-11 under its OWN
+            # pre-registration (docs/RULESET.md), which is what the
+            # doctrine required of any re-entry. The old pooled
+            # `t1_sweep` death (#7) was overturned as a measurement
+            # fault, not re-argued: `detect_sweep_reclaim` tags each
+            # setup grade B (CVD-confirmed) / C, and every 2.2 pass
+            # pooled both into one number. Split, B clears 7/7 readable
+            # grid cells with EVERY cell net positive (+0.109R to
+            # +0.289R) while C clears 0/9. Only B is wired — the family
+            # name differs from the dead one on purpose, so nothing can
+            # ever mix the confirmed population with the pooled record.
+            # T2 absorption is un-vetoed too (6/6 readable) but stays
+            # UNWIRED pending its own pre-registration; being killable
+            # no longer is not the same as being worth an arm.
             found = []
             for setup in (detect_t3_capitulation(day_candles, state)
-                          + detect_t4_pullback(day_candles, state)):
+                          + detect_t4_pullback(day_candles, state)
+                          + _t1_confirmed(day_candles, state)):
                 found.append((setup, "raw",
                               f"2.2 raw: {setup['family']}", None))
                 select_fn = (confluence_momentum

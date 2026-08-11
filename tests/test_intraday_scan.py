@@ -332,3 +332,39 @@ def test_refresh_oi_paginates_a_multi_day_gap(tmp_path, monkeypatch):
     cached = [json.loads(ln) for ln in
               (tmp_path / "scan_oi_BTC.jsonl").read_text().splitlines()]
     assert len(cached) == len(rows)             # every fetched row persisted
+
+
+# --- T1 sweep-reclaim, CVD-confirmed only (2026-08-11) ------------------
+
+def test_t1_wires_only_the_cvd_confirmed_population(tmp_path, monkeypatch):
+    # docs/RESEARCH-FINDINGS.md R-01: the detector tags grade B
+    # (CVD-confirmed) / C, and every 2.2 pass pooled both into the
+    # -0.166R that killed the family. Split, B clears 7/7 readable grid
+    # cells all net positive while C clears 0/9 — so only B is wired.
+    # A future refactor that stops filtering would silently resurrect
+    # the population the evidence says is dead.
+    mod = _scan(tmp_path, monkeypatch)
+    monkeypatch.setattr(mod, "detect_t1_sweep",
+                        lambda c, s: [{"family": "t1_sweep", "grade": "B",
+                                       "direction": "long"},
+                                      {"family": "t1_sweep", "grade": "C",
+                                       "direction": "short"},
+                                      {"family": "t1_sweep", "grade": "C",
+                                       "direction": "long"}])
+    out = mod._t1_confirmed([], {})
+    assert len(out) == 1
+    assert out[0]["grade"] == "B"
+
+
+def test_t1_confirmed_cannot_be_mixed_with_the_pooled_record(tmp_path,
+                                                             monkeypatch):
+    # The wired family name must DIFFER from the dead pooled one: the
+    # journal's cohort key includes the family, so sharing the name is
+    # what would let the confirmed population blend into the record of
+    # the population that was killed.
+    mod = _scan(tmp_path, monkeypatch)
+    monkeypatch.setattr(mod, "detect_t1_sweep",
+                        lambda c, s: [{"family": "t1_sweep", "grade": "B",
+                                       "direction": "long"}])
+    out = mod._t1_confirmed([], {})
+    assert out[0]["family"] == mod.T1_CVD_FAMILY != "t1_sweep"

@@ -301,6 +301,31 @@ its interim cards belong to no decision count (round-1 closure note).
 
 ## Changelog
 
+- 2026-08-11 — **t1_sweep_cvd WIRED as a witness arm — its own
+  pre-registration**, which is what the doctrine required of any
+  re-entry after a veto. Not a re-argument of death #7: that death was
+  overturned as a MEASUREMENT fault under P3's demonstrated-defect rule
+  (the `grade` pooling, R-01), and the family re-enters on the
+  population the evidence actually supports.
+  **Scope**: `detect_t1_sweep` filtered to `grade == "B"` (CVD-
+  confirmed) only, under a DELIBERATELY different family name from the
+  pooled record — the journal's cohort key includes the family, so
+  sharing the name is precisely what would let the confirmed population
+  blend into the record of the population that was killed. Grade C is
+  NOT wired (0/9 readable cells, -0.19R to -0.31R everywhere).
+  **Arms**: raw + selected (six-axis `confluence` — the FADE layer: a
+  failed sweep reclaiming is mean reversion, not momentum) × BTC/ETH,
+  all witness, hold-hours geometry unchanged (8h expiry, no adds).
+  **Replay evidence, and its ceiling**: 7/7 readable grid cells clear,
+  every one net positive (+0.109R to +0.289R, 132 sessions, unmanaged).
+  Per standing doctrine this is a NON-VETO, not proof — and per R-03 it
+  measures the RAW arm only; the selection thesis is forward-only.
+  **Pre-registered read**: pooled selected-vs-raw lift at N>=40 fills,
+  per-arm N>=15, promotion needs mean R > 0 AND lift > 0 AND Vincent's
+  go. **Kill**: -8R per arm auto-stops, as every other 2.2 arm.
+  **T2 absorption stays UNWIRED** despite being un-vetoed the same day
+  (6/6 readable cells): no longer being killable is not the same as
+  being worth an arm, and it has no pre-registration of its own.
 - 2026-08-11 — **THE VETO LINE WAS NEVER DERIVABLE; T1 AND T2 BOTH
   RETURN.** Vincent, on refusing to amend a pre-registered constant we
   knew to be wrong: *"ne rien changer à cause d'une règle alors qu'on
