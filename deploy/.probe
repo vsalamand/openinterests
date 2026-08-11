@@ -1,4 +1,63 @@
-# Idle. Write a read-only diagnostic command here and push to run it on the
-# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
-# that fired it — never left armed.
-echo "probe idle"
+# Probe 2026-08-11: does T1's pooled -0.166R hide a positive CVD-
+# confirmed subset dragged down by the unconfirmed one (exactly 2.0's
+# +0.38R vs -0.36R split)? detect_sweep_reclaim tags "grade": B
+# (confirmed) / C (unconfirmed) and detect_t1_sweep's {**s, ...}
+# overwrite clobbers "arm" but NOT "grade" -- it should still be there.
+# Also: does the veto mean hide a regime split (T1's grid_veto dropped
+# the regime breakdown the original single-shot pass had)? Read-only,
+# uses the already-cached 200d binance_5m.jsonl.
+cd ~/openinterests
+env PYTHONPATH=src ./.venv/bin/python - <<'PY'
+import sys
+sys.path.insert(0, "analysis")
+from pathlib import Path
+import statistics
+from intraday_gate import COST_RT_PCT, load_days
+from openinterests.intraday import session as S
+from openinterests.intraday.context import build_states21
+from openinterests.intraday.detect22 import detect_t1_sweep
+from openinterests.intraday.replay import walk
+
+UNMANAGED = {"be_r": None, "scratch_h": None}
+cache = Path("data/binance_5m.jsonl")
+days = load_days(cache)
+states = build_states21(days)
+
+rows = []
+for day, st in sorted(states.items()):
+    candles = days[day]
+    tape = candles + (days.get(day + S.DAY_S) or [])
+    for s in detect_t1_sweep(candles, st):
+        res = walk(s, tape, s["expiry_ts"], mgmt=UNMANAGED)
+        if res is None:
+            continue
+        stop_pct = abs(s["entry"] - s["stop"]) / s["entry"] * 100
+        net = res["r_gross"] - COST_RT_PCT / stop_pct
+        rows.append({"grade": s.get("grade"), "regime": st.get("regime_prior"),
+                     "net": net, "arm_field": s.get("arm")})
+
+def fmt(vals):
+    if not vals:
+        return "n=0"
+    w = sum(1 for v in vals if v > 0)
+    return f"n={len(vals)} mean={statistics.mean(vals):+.3f}R win={100*w//len(vals)}%"
+
+print(f"TOTAL: {fmt([r['net'] for r in rows])}")
+print(f"sample arm field surviving on t1 setups: {set(r['arm_field'] for r in rows)}")
+print()
+print("== split by CVD confirmation (grade B=confirmed / C=unconfirmed) ==")
+for g in ("B", "C"):
+    sub = [r["net"] for r in rows if r["grade"] == g]
+    print(f"  grade {g}: {fmt(sub)}")
+print()
+print("== split by prior regime (the ORIGINAL single-shot pass had this; grid_veto dropped it) ==")
+for reg in ("trending", "ranging", None):
+    sub = [r["net"] for r in rows if r["regime"] == reg]
+    print(f"  {reg or 'unlabeled'}: {fmt(sub)}")
+print()
+print("== cross: grade x regime ==")
+for g in ("B", "C"):
+    for reg in ("trending", "ranging", None):
+        sub = [r["net"] for r in rows if r["grade"] == g and r["regime"] == reg]
+        print(f"  grade {g} / {reg or 'unlabeled'}: {fmt(sub)}")
+PY
