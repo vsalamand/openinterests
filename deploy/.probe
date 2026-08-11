@@ -1,13 +1,4 @@
-# Probe 2026-08-11: check progress on grid-veto (pid 411169) and the
-# idea-pool consult (pid 411170). Read-only.
-for pid in 411169 411170; do
-  if kill -0 $pid 2>/dev/null; then
-    echo "pid $pid: still running"
-  else
-    echo "pid $pid: finished or died"
-  fi
-done
-echo "--- grid_veto.log ---"
-cat /tmp/grid_veto.log
-echo "--- idea_pool.log (tail) ---"
-tail -c 6000 /tmp/idea_pool.log
+# Probe 2026-08-11: print the FULL idea_pool.log (prior probe's tail -c
+# 6000 cut off Fable and Gemini's answers). Read-only.
+wc -c /tmp/idea_pool.log
+cat /tmp/idea_pool.log
