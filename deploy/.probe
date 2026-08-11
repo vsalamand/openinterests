@@ -1,4 +1,4 @@
-# Probe 2026-08-11: print the FULL idea_pool.log (prior probe's tail -c
-# 6000 cut off Fable and Gemini's answers). Read-only.
-wc -c /tmp/idea_pool.log
-cat /tmp/idea_pool.log
+# Idle. Write a read-only diagnostic command here and push to run it on the
+# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
+# that fired it — never left armed.
+echo "probe idle"
