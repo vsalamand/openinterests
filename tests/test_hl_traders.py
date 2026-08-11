@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from analysis.hl_traders import full_fills, GENESIS_MS
+from openinterests.data.http import HttpError
 
 
 def _fill(t, coin="BTC"):
@@ -74,3 +75,46 @@ def test_full_fills_respects_the_page_cap_as_a_runaway_backstop():
 
     out = full_fills("0xabc", poster=poster, page_cap=3)
     assert len(out) == 6000
+
+
+def test_full_fills_retries_429_with_backoff_then_succeeds():
+    # Run 2026-08-11 (150 accounts, --full-history): deep pagination
+    # back-to-back across many accounts tripped HL's rate limit, and the
+    # caller's bare except-continue silently dropped every throttled
+    # account — a "0 found" run that was actually mostly 429s in
+    # disguise. This is the fix: retry on 429, still raise on anything
+    # else immediately (a real failure must not hide behind a retry).
+    calls, sleeps = [], []
+
+    def poster(url, body):
+        calls.append(body["startTime"])
+        if len(calls) <= 2:
+            raise HttpError("POST ... failed: HTTP Error 429: Too Many Requests")
+        return [_fill(GENESIS_MS + i) for i in range(37)]
+
+    out = full_fills("0xabc", poster=poster, sleep=lambda s: sleeps.append(s))
+    assert len(out) == 37
+    assert len(calls) == 3        # 2 failures + 1 success, same startTime
+    assert sleeps == [2, 4]       # exponential backoff before each retry
+
+
+def test_full_fills_does_not_retry_a_non_429_error():
+    def poster(url, body):
+        raise HttpError("POST ... failed: HTTP Error 500: Internal Server Error")
+
+    try:
+        full_fills("0xabc", poster=poster, sleep=lambda s: None)
+        assert False, "expected HttpError to propagate"
+    except HttpError:
+        pass
+
+
+def test_full_fills_raises_after_exhausting_retries():
+    def poster(url, body):
+        raise HttpError("HTTP Error 429: Too Many Requests")
+
+    try:
+        full_fills("0xabc", poster=poster, sleep=lambda s: None, max_retries=2)
+        assert False, "expected HttpError to propagate after exhausting retries"
+    except HttpError:
+        pass
