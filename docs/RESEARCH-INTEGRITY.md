@@ -297,7 +297,39 @@ un refactor — et swing-2.2 vient de lancer sa cohorte. La bascule est
 une décision de Vincent avec son bump de version ; la primitive est
 prête et le chantier C l'utilise côté recherche dès maintenant.
 
-### Chantier C — Rotation séquentielle, un domaine à la fois *(semaines 3+)*
+### Chantier C — La rotation des écoles *(semaines 3+)*
+
+**AMENDÉ le 2026-08-11, Vincent : *« pourquoi ne pas les jouer en
+parallèle sur le même jeu de données / cycle ? »*** Il a raison, et la
+version sérielle confondait trois choses de coûts opposés :
+
+| | Coût réel | Donc |
+|---|---|---|
+| **Détecter et journaliser** | **nul** — les détecteurs tournent indépendamment sur les mêmes bougies | **parallèle** |
+| **Concevoir un détecteur** | l'attention de l'agent ; cinq détecteurs à moitié pensés valent moins qu'un bien pensé | **sérielle** |
+| **Revendiquer un résultat** | 1 jeton sur 4 du budget partagé | **plafonné** |
+
+Le budget de comparaisons multiples ne mord qu'à la REVENDICATION, pas
+à la collecte. Or une rotation sérielle sur cinq domaines fait démarrer
+la collecte cross-asset dans **dix semaines**, et le temps calendaire
+ne se compresse pas : si le cross-asset porte un edge, on l'apprendrait
+dix semaines trop tard. C'est le faux négatif que tout ce document
+combat, réintroduit par ce document. Même erreur de raisonnement que
+*« les bras témoins supplémentaires diluent le temps jusqu'à la
+preuve »*, corrigée deux jours plus tôt.
+
+**Donc : la CONCEPTION tourne (un domaine à la fois, deux semaines),
+la COLLECTE ne tourne pas — un détecteur livré ne s'arrête plus.** Ce
+qui survit de la rotation est ce qui vaut : elle force un verdict ÉCRIT
+par domaine, ce qui empêche de dériver sans jamais conclure.
+
+**Deuxième amendement, même échange** : le **temporel n'est
+probablement pas une école de setups mais un axe de conditionnement.**
+« L'open de New York est plus volatil » n'est pas un trade, c'est un
+filtre sur les autres familles — et depuis le chantier A, découper par
+séance est gratuit et automatique. Il ne mérite sans doute pas un
+créneau de conception ; il mérite d'être une colonne dans chaque
+lecture.
 
 - **Un seul mandat actif, 2 semaines par domaine.** Ordre imposé par
   la dépendance : **orderflow d'abord** (ne dépend pas de B), puis

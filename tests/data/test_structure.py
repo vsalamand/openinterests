@@ -102,7 +102,11 @@ def test_build_structure_shape():
     assert s["pdh"] == 65590 and s["pdl"] == 64451           # prior day's H/L
     assert s["day_low"] == 63843 and s["day_high"] == 64750  # latest day
     assert s["last_4h_closes"] == [64000, 64001, 64002]
-    assert set(s["vp_week"]) == {"poc", "val", "vah", "hvn", "lvn", "buckets"}
+    # `spread_from` and `point_fallbacks` ride the spread primitive
+    # (ruleset swing-2.3): a reader must never have to guess which
+    # profile produced a level, nor miss a silent point fallback.
+    assert set(s["vp_week"]) == {"poc", "val", "vah", "hvn", "lvn",
+                                 "buckets", "spread_from", "point_fallbacks"}
     assert set(s["ema_1d"]) == {"20", "50", "200"}
 
 
@@ -189,10 +193,12 @@ def test_vp_session_scopes_to_current_utc_day_only():
     c1h = (
         # yesterday: huge volume at price ~100, must be excluded from vp_session
         [_c(day_start - 3600 * (k + 1), 101, 99, 100, vb=1000, vs=1000) for k in range(5)]
-        # today: smaller volume at price ~200
-        # a REAL session: eight hours whose typical prices actually spread,
-        # otherwise the profile is one bucket wide and (rightly) suppressed
-        + [_c(day_start + 3600 * k, 201 + k, 199 + k, 200 + k, vb=10, vs=10)
+        # today: a REAL cluster at 200 — eight hours working the same
+        # range. Under the point approximation this fixture had to be a
+        # rising staircase, because identical candles all landed in ONE
+        # bin; the spread primitive fills the range, so a cluster can be
+        # written as a cluster (ruleset swing-2.3).
+        + [_c(day_start + 3600 * k, 201, 199, 200, vb=10, vs=10)
            for k in range(8)]
     )
     s = build_structure(200, c1d, c4, c1h, now_ts=now_ts)
@@ -220,9 +226,7 @@ def test_vp_comp30_covers_full_1h_window():
     now_ts = day_start + 8 * 3600
     c1h = (
         [_c(day_start - 3600 * (k + 1), 101, 99, 100, vb=1000, vs=1000) for k in range(5)]
-        # a REAL session: eight hours whose typical prices actually spread,
-        # otherwise the profile is one bucket wide and (rightly) suppressed
-        + [_c(day_start + 3600 * k, 201 + k, 199 + k, 200 + k, vb=10, vs=10)
+        + [_c(day_start + 3600 * k, 201, 199, 200, vb=10, vs=10)
            for k in range(8)]
     )
     s = build_structure(200, c1d, c4, c1h, now_ts=now_ts)

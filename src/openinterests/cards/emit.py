@@ -17,6 +17,7 @@ from datetime import timedelta
 
 from openinterests.cards import journal as journal_mod
 from openinterests.cards.ruleset import (
+    GUARDED_BY_2_2,
     RULESET, active_swing_ruleset, atr_guard_reason, emission_filter_reason,
     management_for,
 )
@@ -425,10 +426,16 @@ def emit_cards(read, brief_md: str, model_id: str, journal_path,
         reason = witness_reason \
             or emission_filter_reason(card.timeframe, ctx.get("setup_type"),
                                       ctx.get("regime"))
-        # EXACT version gate, not a prefix: the ATR guard and the direction
-        # cap are swing-2.2 pre-registrations — a rollback to 2.1 (filter
-        # only) must not keep applying them (that would be silent drift).
-        swing22 = card.ruleset == "swing-2.2"
+        # An EXPLICIT version SET, not an equality test on one string. The
+        # ATR guard and the direction cap are swing-2.2 pre-registrations,
+        # so a rollback to 2.1 (filter only) must stop applying them —
+        # that part was right. What was wrong is the shape: `card.ruleset
+        # == "swing-2.2"` silently turned BOTH guards off the moment the
+        # version was bumped to 2.3 for the volume-profile input, a change
+        # that touches no trade rule at all. Caught by the emission tests;
+        # a version string used as a feature flag by identity is a trap
+        # that re-arms on every bump, so the membership set is the fix.
+        swing22 = card.ruleset in GUARDED_BY_2_2
         if reason is None and swing22 and card.entry_zone is not None:
             trigger = (card.entry_zone.max if card.direction == "long"
                        else card.entry_zone.min)

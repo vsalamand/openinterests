@@ -19,7 +19,7 @@ pour un projet dont le problème est de ne rien trouver.
 | **Auction / Market Profile (TPO)** | Le marché cherche à s'équilibrer ; les extrêmes du profil rejettent, la valeur attire | **partiellement couvert** |
 | **Orderflow** | L'agressivité des preneurs de liquidité précède le prix | **le plus couvert** |
 | **Positionnement** | Le positionnement extrême de la foule est un carburant contrarien | **effleuré** |
-| **Temporel** | Les heures, séances et échéances structurent la volatilité | **non testé** |
+| **Temporel** | Les heures, séances et échéances structurent la volatilité | **non testé — requalifié en axe** |
 | **Cross-asset** | Le crypto n'est pas seul : DXY, taux, actions, corrélations | **non testé** |
 
 ## Le détail
@@ -103,12 +103,24 @@ budget de comparaisons multiples est **partagé** et son plafond dérivé
 vaut 4 hypothèses simultanées : ouvrir cinq domaines d'un coup ne
 produirait pas cinq découvertes, seulement du bruit illisible.
 
-D'où la rotation : **un domaine à la fois, deux semaines**, livrant soit
-un candidat pré-enregistré, soit un verdict écrit « domaine épuisé »,
-soit une demande P3. Ordre imposé par la dépendance :
+D'où la rotation — **de la CONCEPTION seulement** (Vincent, 2026-08-11 :
+*« pourquoi ne pas les jouer en parallèle ? »*). Un domaine à la fois,
+deux semaines, livrant soit un candidat pré-enregistré, soit un verdict
+écrit « domaine épuisé », soit une demande P3. Ce qui ne tourne PAS :
+la collecte. Un détecteur livré ne s'arrête plus, parce que journaliser
+est gratuit et que le temps calendaire ne se compresse pas.
 
-1. **orderflow** (ouvert — ne dépendait de rien)
+Ordre de conception, imposé par la dépendance :
+
+1. **orderflow** (ouvert — ne dépendait de rien, et c'est le seul
+   endroit où l'avantage de données existe)
 2. **auction/TPO** (débloqué par le chantier B, livré le 2026-08-11)
 3. positionnement
-4. temporel
-5. cross-asset
+4. cross-asset
+
+Le **temporel** ne figure plus dans cette file. Ce n'est probablement
+pas une école de setups mais un **axe de conditionnement** : « l'open de
+New York est plus volatil » n'est pas un trade, c'est un filtre sur les
+autres familles. Depuis le garde-fou de mesure, découper par séance est
+gratuit et automatique — il mérite d'être une colonne dans chaque
+lecture, pas un créneau de conception.
