@@ -283,3 +283,64 @@ def test_the_hypothesis_ledger_carries_both_t1_populations():
     # population is another test, not a free do-over.
     joined = " ".join(veto22.HYPOTHESES_TESTED)
     assert "pooled" in joined and "CVD-confirmed" in joined
+
+
+def test_replay22_carries_every_categorical_annotation(monkeypatch):
+    """The R-01 bug lived in this loop: `detect_sweep_reclaim` set
+    `grade`, `replay22` built its rows without it, and the pooled verdict
+    that followed killed a live family. The fix is generic on purpose —
+    a field a detector STARTS emitting tomorrow is carried too, with no
+    edit here."""
+    setup = {"family": "fake_fam", "entry": 100.0, "stop": 99.0,
+             "expiry_ts": 10, "grade": "B", "arm": "raw",
+             "direction": "long", "confirmed": True}
+    monkeypatch.setitem(veto22.DETECTORS, "fake_fam", lambda c, st: [setup])
+    monkeypatch.setattr(veto22, "null_setup", lambda *a, **k: None)
+    monkeypatch.setattr(veto22, "walk",
+                        lambda s, tape, exp, mgmt: {"r_gross": 1.0,
+                                                    "exit_kind": "target"})
+    rows = veto22.replay22({0: []}, {0: {"regime_prior": "ranging"}},
+                           ["fake_fam"])
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["grade"] == "B" and row["arm"] == "raw"
+    assert row["direction"] == "long" and row["confirmed"] is True
+    # Measurements stay out — a row is not a place to smuggle floats.
+    assert "entry" not in row and "stop" not in row
+
+
+def test_verdict_rows_prints_every_axis_with_its_mean():
+    """A pooled mean sitting next to '+0.38R at n=23 / -0.36R at n=62'
+    cannot be read as a family verdict the way the bare -0.166R was."""
+    rows = ([{"family": "t1", "grade": "B", "net": 0.38}] * 23
+            + [{"family": "t1", "grade": "C", "net": -0.36}] * 62)
+    lines, violations = veto22.verdict_rows(rows)
+    assert violations == []
+    grade_line = next(ln for ln in lines if "by grade" in ln)
+    assert "B: n=23 mean +0.380R" in grade_line
+    assert "C: n=62 mean -0.360R" in grade_line
+
+
+def test_verdict_rows_reports_a_violation_rather_than_hiding_it():
+    """The block checks ITSELF: if it ever drifts into reporting a
+    subset, the caller exits non-zero instead of printing a verdict."""
+    rows = [{"family": "t1", "grade": "B", "net": 0.4}] * 10
+    lines, violations = veto22.verdict_rows(rows)
+    assert violations == []
+    bad = dict(veto22.strata.breakdown(rows, "grade"))
+    bad["B"] = 3
+    assert veto22.strata.check(rows, {"grade": bad}, axes=["grade"])
+
+
+def test_verdict_rows_keeps_the_regime_breakdown_it_replaced():
+    """R-02 is the class where a rewrite silently loses a guarantee. The
+    generic axis loop replaced an explicit per-regime block; this asserts
+    the regime detail survived the replacement — including the rows whose
+    regime is unlabeled, which the old block also showed."""
+    rows = ([{"family": "t1", "regime": "ranging", "net": 0.2}] * 5
+            + [{"family": "t1", "regime": None, "net": -0.1}] * 3)
+    lines, violations = veto22.verdict_rows(rows)
+    assert violations == []
+    regime_line = next(ln for ln in lines if "by regime" in ln)
+    assert "ranging: n=5" in regime_line
+    assert f"{veto22.strata.UNKNOWN}: n=3" in regime_line

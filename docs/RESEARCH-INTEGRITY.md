@@ -314,6 +314,26 @@ un écran, c'est un bug produit**.
 
 ## 6. Statut
 
+- **2026-08-11 — CHANTIER A LIVRÉ.** L'invariant de stratification
+  (`openinterests.research.strata`) et le Golden Deck
+  (`openinterests.research.golden`, 20 cas) sont câblés, et le critère
+  de fin est tenu : `test_a_pooled_aggregate_fails_the_build` fait
+  échouer le build sur la régression simulée exacte — un `grade` que le
+  producteur pose et que l'agrégat ne mentionne pas. L'invariant
+  découvre les axes au lieu de les déclarer, parce qu'un registre
+  d'axes connus aurait raté `grade` exactement comme le code l'a raté.
+  **Le câblage a trouvé le bug encore vivant** : `replay22` construisait
+  toujours ses lignes sans `grade`, trois jours après le diagnostic de
+  R-01 — le mode grille avait reçu son filtre `--grade`, le chemin
+  poolé n'a jamais porté le champ. Corrigé à la source, et le chemin du
+  verdict imprime désormais chaque axe avec sa moyenne avant tout
+  verdict, puis sort en code non-zéro s'il ne rend pas compte de sa
+  population. Le deck a lui aussi payé : deux désaccords entre la
+  dérivation à la main et le résolveur, **les deux étaient mes erreurs
+  de dérivation**, aucune un bug du résolveur — un deck-instantané les
+  aurait enregistrées en silence et n'aurait rien certifié. Constats
+  R-06 et R-07 au registre, avec leurs tests. Effets assertés par
+  `deploy/health_check.py`.
 - **2026-08-11 — chantier A′ ajouté au plan, validé par le panel**
   (Vincent : *"oui si le panel ia valide ta proposition"*). Quatre voix
   sur quatre « OUI AVEC AMENDEMENT », notes **4 / 3,8 / 3,5 / 3** ;
