@@ -425,6 +425,56 @@ def missing_axes(flow: "dict | None") -> int:
                if any(f.get(k) is None for k in keys))
 
 
+#: A candidate axis is "on" at these bars of the trailing distribution:
+#: heavy volume that fails to move price is the absorption shape all four
+#: panel voices converged on (their thresholds ranged 1.5x to 2.5x the
+#: 20-day median; percentiles say the same thing scale-free).
+PROBE_VOL_PCTILE = 80
+PROBE_RANGE_PCTILE = 40
+
+
+def probe_axes(setup: dict, state: dict, candles: list,
+               flow: "dict | None" = None) -> dict:
+    """Candidate confluence axes — COMPUTED and JOURNALED, never scored.
+
+    The 2026-08-11 panel scored the live six-axis grid 2.6/5 and converged
+    hard on what it lacks. But the axes are frozen 90 days from
+    2026-08-09, and the SELECT_MIN threshold read pre-registered the day
+    before measures THE CURRENT GRID — rewriting it now would break both,
+    and four convergent opinions are not a measurement.
+
+    So this instruments instead of deciding. Every value is causal at the
+    signal bar and rides the raw card's context, which means the redesign
+    can later be judged on data rather than on a vote — and the sharpest
+    disagreement of the round becomes decidable: on the OI axis one voice
+    holds that a FALLING OI means the squeeze already happened and the
+    signal should be a RISING OI (trapped latecomers), while another
+    holds falling is right and only needs an amplitude floor. Opposite
+    signs on the same input; `oi_delta_1h_pct` is journaled raw so the
+    tape can settle it.
+
+    Nothing here changes a single emission decision.
+    """
+    out: dict = {}
+    ts = setup.get("ts")
+    bar = next((c for c in candles if c["t"] == ts), None)
+    vols, ranges = state.get("vol_sorted"), state.get("range_sorted")
+    if bar is not None and vols and ranges:
+        vol = float(bar.get("v") or 0)
+        rng = float(bar["h"]) - float(bar["l"])
+        out["vol_pctile"] = round(100 * sum(1 for v in vols if v <= vol)
+                                  / len(vols), 1)
+        out["range_pctile"] = round(100 * sum(1 for r in ranges if r <= rng)
+                                    / len(ranges), 1)
+        # Effort vs result: the panel's unanimous missing axis.
+        out["absorption"] = (out["vol_pctile"] >= PROBE_VOL_PCTILE
+                             and out["range_pctile"] <= PROBE_RANGE_PCTILE)
+    f = flow or {}
+    if f.get("oi_delta_1h_pct") is not None:
+        out["oi_delta_1h_pct"] = f["oi_delta_1h_pct"]
+    return out
+
+
 def null_setup(day: int, asset: str, candles: list) -> "dict | None":
     """The zero line (comex amendment 3): ONE deterministic pseudo-random
     entry per asset per day — hash-seeded (replay-stable, no randomness

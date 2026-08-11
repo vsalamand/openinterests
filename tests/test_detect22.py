@@ -302,3 +302,43 @@ def test_missing_axes_counts_unjudgeable_not_unfavorable():
     assert missing_axes({"perp_delta_1h": -5.0, "spot_delta_1h": 2.0}) == 2
     # An axis needing two inputs is unjudgeable when either is absent.
     assert missing_axes({**full, "funding_pctile": None}) == 1
+
+
+def test_probe_axes_measures_absorption_without_scoring_it():
+    """The 2026-08-11 panel scored the six-axis grid 2.6/5 and named the
+    absence of VOLUME as its first defect, unanimously. The axes are
+    frozen 90 days and the threshold read measures the CURRENT grid, so
+    this instruments rather than decides — but what is not captured now
+    cannot be measured later."""
+    from openinterests.intraday.detect22 import probe_axes
+    state = {"vol_sorted": [float(v) for v in range(1, 101)],
+             "range_sorted": [float(r) for r in range(1, 101)]}
+    # Heavy volume, narrow range: the absorption shape all four proposed.
+    candles = [{"t": 100, "o": 1.0, "h": 10.5, "l": 10.0, "c": 1.0, "v": 95.0}]
+    out = probe_axes({"ts": 100}, state, candles)
+    assert out["vol_pctile"] >= 80 and out["range_pctile"] <= 40
+    assert out["absorption"] is True
+    # Heavy volume that DID move price is not absorption.
+    candles = [{"t": 100, "o": 1.0, "h": 90.0, "l": 1.0, "c": 1.0, "v": 95.0}]
+    assert probe_axes({"ts": 100}, state, candles)["absorption"] is False
+
+
+def test_probe_axes_journals_the_oi_sign_the_panel_disagreed_on():
+    """The round's sharpest split: one voice holds a FALLING OI means the
+    squeeze already happened and the signal should be a RISING OI
+    (trapped latecomers), another holds falling is right and only needs
+    an amplitude floor. Opposite signs on one input — journaled raw so
+    the tape settles it instead of a vote."""
+    from openinterests.intraday.detect22 import probe_axes
+    out = probe_axes({"ts": 1}, {}, [], flow={"oi_delta_1h_pct": -0.8})
+    assert out["oi_delta_1h_pct"] == -0.8
+    assert "oi_delta_1h_pct" not in probe_axes({"ts": 1}, {}, [], flow={})
+
+
+def test_probe_axes_degrades_quietly_without_its_distributions():
+    """Cards emitted before the trailing distributions existed must not
+    crash the scan, and must not report a zero that would read as a
+    measurement."""
+    from openinterests.intraday.detect22 import probe_axes
+    out = probe_axes({"ts": 1}, {}, [{"t": 1, "h": 2.0, "l": 1.0, "v": 5.0}])
+    assert "vol_pctile" not in out and "absorption" not in out
