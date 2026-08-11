@@ -1,4 +1,71 @@
-# Idle. Write a read-only diagnostic command here and push to run it on the
-# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
-# that fired it — never left armed.
-echo "probe idle"
+# Probe 2026-08-10: how deep does Hyperliquid's public fill history go?
+# Read-only. Three questions: (1) does userFillsByTime serve fills from
+# 2023 (startTime=genesis, ascending), (2) is there a per-account depth
+# cap when paginating backwards from now, (3) what does the public S3
+# archive bucket expose. Feeds the full-cycle trader-study decision.
+python3 - <<'PY'
+import json, time, urllib.request
+
+API = "https://api.hyperliquid.xyz/info"
+def post(body):
+    req = urllib.request.Request(API, data=json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json"})
+    return json.loads(urllib.request.urlopen(req, timeout=30).read())
+
+def day(ms): return time.strftime("%Y-%m-%d", time.gmtime(ms / 1000))
+
+addrs = []
+try:
+    wl = json.load(open("data/hl_watchlist.json"))
+    cand = wl if isinstance(wl, list) else (
+        wl.get("addresses") or wl.get("traders") or list(wl.values()))
+    for it in cand:
+        a = it if isinstance(it, str) else (
+            it.get("address") or it.get("user") or it.get("addr"))
+        if isinstance(a, str) and a.startswith("0x"):
+            addrs.append(a)
+except Exception as e:
+    print("watchlist unreadable:", type(e).__name__, e)
+addrs = addrs[:3]
+print("== testing", len(addrs), "watchlist addresses ==")
+
+GENESIS = 1672531200000  # 2023-01-01, pre-mainnet
+for a in addrs:
+    try:
+        fills = post({"type": "userFillsByTime", "user": a,
+                      "startTime": GENESIS})
+        if fills:
+            ts = [f["time"] for f in fills]
+            print(a[:10], "from-genesis n=%d oldest=%s newest=%s"
+                  % (len(fills), day(min(ts)), day(max(ts))))
+        else:
+            print(a[:10], "from-genesis: empty")
+    except Exception as e:
+        print(a[:10], "err", type(e).__name__, str(e)[:120])
+    time.sleep(1)
+
+if addrs:
+    a = addrs[0]
+    print("== backward pagination depth,", a[:10], "==")
+    end, total, oldest = int(time.time() * 1000), 0, None
+    for i in range(10):
+        try:
+            fills = post({"type": "userFillsByTime", "user": a,
+                          "startTime": GENESIS, "endTime": end})
+        except Exception as e:
+            print("page", i, "err", type(e).__name__, str(e)[:120]); break
+        if not fills:
+            print("page", i, "empty -> history exhausted"); break
+        ts = [f["time"] for f in fills]
+        total += len(fills)
+        oldest = min(ts) if oldest is None else min(oldest, min(ts))
+        end = min(ts) - 1
+        print("page", i, "n=%d back-to=%s" % (len(fills), day(oldest)))
+        time.sleep(1)
+    if oldest:
+        print("TOTAL paginated:", total, "oldest reached:", day(oldest))
+PY
+echo "== S3 archive: top-level prefixes =="
+curl -s "https://hyperliquid-archive.s3.amazonaws.com/?list-type=2&delimiter=/&max-keys=50" | tr '>' '>\n' | grep -i "prefix\|key" | head -30
+echo "== S3 archive: market_data sample =="
+curl -s "https://hyperliquid-archive.s3.amazonaws.com/?list-type=2&prefix=market_data/&max-keys=10" | tr '>' '>\n' | grep -i "key\|prefix" | head -20
