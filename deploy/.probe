@@ -1,10 +1,4 @@
-# Probe 2026-08-11: round 3 — score the SYNTHESIS. Round 1 scored the
-# v1 plan 2/5,3/5,2/5,2/5; round 2 had the four voices write their own
-# 5/5 plans; docs/RESEARCH-INTEGRITY.md is now their synthesis. This
-# closes the loop: the same four comex score the merged version.
-cd ~/openinterests
-git fetch --quiet origin main
-git reset --hard --quiet origin/main
-set -a; . ./.env; set +a
-PYTHONPATH=src ./.venv/bin/python analysis/consult.py \
-  --context docs/RESEARCH-INTEGRITY.md --lens comex
+# Idle. Write a read-only diagnostic command here and push to run it on the
+# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
+# that fired it — never left armed.
+echo "probe idle"

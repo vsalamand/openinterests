@@ -95,9 +95,13 @@ strictes :
 > définitivement** — une famille ne se rouvre pas deux fois.
 
 Le (c) est ce qui rend la règle inattaquable : un test qui échoue avant
-et passe après n'est pas une opinion. *Le chiffre du quota reste à
-l'arbitrage de Vincent — c'est sa tolérance au risque, pas une
-dérivation.*
+et passe après n'est pas une opinion.
+
+**Le quota est FIXE et PUBLIC — pas d'arbitrage au cas par cas**
+(Grok, round 3 : *« rendre le quota P3 fixe (2/trimestre) et public,
+sans arbitrage Vincent »*). Un quota discrétionnaire est un quota mou :
+chaque demande devient une négociation, ce qui est exactement le
+« plaidable » que la v1 cherchait à fermer.
 
 ### P4 — Revue adversariale des morts, time-boxée
 
@@ -154,15 +158,50 @@ comparaisons multiples reste trivialement auditable.
   blanc — *« les écoles classiques ne rendent rien sur cet univers »*
   — et on pivote la question de recherche au lieu de tourner en rond.
 
-### Chantier D — Usine à candidats bornée *(semaines 4+)*
+### Chantier D — PUISSANCE, pas débit *(reformulé après le round 3)*
 
-Le mécanisme qui attaque réellement le faux négatif : augmenter le
-DÉBIT de candidats sans tricher. Espace de recherche listé
-explicitement, **plafond de 40 candidats par sprint**,
-pré-enregistrement automatique (hash + règles de résolution +
-stratification requise), évaluation forward-only en bras témoins.
-**Échec** : retour à 1 candidat manuel par sprint — sinon on simule du
-progrès.
+La version soumise (« 40 candidats par sprint ») a été notée **2/5**,
+et la critique est arithmétiquement imparable : *« 40 candidats contre
+un dénominateur partagé = tension non résolue ; le budget de
+comparaisons multiples explose mécaniquement »*. Vérifié — avec le
+dénominateur que ce même plan introduit, `1 − 0,95^n` vaut **87 % à
+n=40** et **99 % à n=100**. Le chantier D, tel qu'écrit, **détruisait
+le garde-fou que le reste du plan installe.** Contradiction interne,
+attrapée par le comex, pas par moi.
+
+Le plafond dérivé, à la manière de la ligne de veto : pour tenir un
+risque familial ≤ 20 % à 5 % par test, `n ≤ log(0,80)/log(0,95)` ≈
+**4 hypothèses**. Pas 40. Et à correction de Bonferroni, 40 tests
+exigeraient un seuil par test de 0,00125 — inatteignable avec un IC de
+±0,4R à n=20.
+
+**Donc le levier contre le faux négatif n'est pas le DÉBIT, c'est la
+PUISSANCE.** Plus d'hypothèses sans puissance ne produit pas des
+découvertes, ça produit du bruit qu'on ne peut pas lire — ce qui est
+une autre façon de fabriquer des faux négatifs. Ce qui augmente
+réellement la puissance : **le temps** (le forward s'accumule tout
+seul) et **la largeur d'instruments** (le même N s'accumule plus vite
+sur BTC+ETH+SOL que sur BTC seul — les alts sont déverrouillés depuis
+l'étape 2 de la feuille de route).
+
+- **Livrable** : chaque candidat pré-enregistré tourne sur TOUS les
+  instruments disponibles dès sa naissance, et le plafond du sprint
+  est **dérivé du budget statistique**, jamais choisi.
+- **Porte d'entrée** (Fable) : A vert en production 4 semaines
+  consécutives + un cycle C complet. Pas avant.
+- **Échec** : on revient à un candidat par sprint — mieux vaut une
+  hypothèse lisible que dix illisibles.
+
+### Contrat de sortie, si la recherche reste stérile
+
+Exigé par ChatGPT et Fable : la clause « on pivote la question » était
+vague (*« pivoter vers quoi ? »*). Les options sont donc **pré-écrites
+maintenant**, avant de savoir laquelle on prendra — changer d'univers
+(alts, RWA), changer d'horizon (le swing plutôt que l'intraday),
+changer de données (acheter un axe qu'on n'a pas), ou arrêter la
+recherche de setups et exploiter ce qui existe. La décision devient
+exécutive au bout de 10 semaines sans candidat, et le dashboard porte
+le « prochain pari » en permanence.
 
 ## 4. La surface de lecture
 
