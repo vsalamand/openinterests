@@ -119,3 +119,73 @@ def test_population_diagnostic_silent_when_nothing_varies(monkeypatch):
     states = {0: {"regime_prior": "trending"}}
     diag = veto22.population_diagnostic(days, states, "fake_fam")
     assert diag["fields"] == {}
+
+
+# --- calibrate: docs/RESEARCH-INTEGRITY.md P1, "an instrument may not be
+# trusted until it reproduces a known prior result". Fixture-driven: these
+# never touch the real cache, they pin the COMPARISON logic — the thing
+# that was missing entirely when T1's death #7 shipped.
+
+def _stub_cache(monkeypatch, tmp_path):
+    # calibrate() only needs the cache to EXIST — load_days/build_states21
+    # are stubbed so these tests pin the comparison logic, not the replay.
+    cache = tmp_path / "binance_5m.jsonl"
+    cache.write_text("{}\n")
+    monkeypatch.setattr(veto22, "load_days", lambda p: {})
+    monkeypatch.setattr(veto22, "build_states21", lambda days: {})
+    return cache
+
+
+def test_calibrate_passes_when_reference_reproduced(monkeypatch, tmp_path):
+    # setattr, not setitem: the real CALIBRATION already carries t1_sweep,
+    # and a passing test must not depend on production numbers.
+    monkeypatch.setattr(veto22, "CALIBRATION",
+                        {"fake_fam": {"B": {"n": 2, "mean_net_min": 0.0}}})
+    cache = _stub_cache(monkeypatch, tmp_path)
+    monkeypatch.setattr(veto22, "_replay_cell",
+                        lambda days, states, family, params, filter_fn=None: [0.1, 0.3])
+    assert veto22.calibrate(cache=cache) == 0
+
+
+def test_calibrate_fails_when_populations_are_pooled_together(monkeypatch, tmp_path):
+    # The exact bug class: filter_fn stops restricting the population, so
+    # B and C both see the full n=85 pool instead of 23/62 — the count
+    # drift a pooled instrument produces (docs/RESEARCH-FINDINGS.md R-01).
+    monkeypatch.setattr(veto22, "CALIBRATION",
+                        {"t1_sweep": {"B": {"n": 23, "mean_net_min": 0.0},
+                                     "C": {"n": 62, "mean_net_max": -0.15}}})
+    cache = _stub_cache(monkeypatch, tmp_path)
+    pooled = [0.01] * 85   # both grades see the whole, unsplit population
+    monkeypatch.setattr(veto22, "_replay_cell",
+                        lambda days, states, family, params, filter_fn=None: pooled)
+    assert veto22.calibrate(cache=cache) == 1
+
+
+def test_calibrate_fails_when_a_population_count_drifts(monkeypatch, tmp_path):
+    # Mean stays plausible (>= the min bar) but n moved — strict on counts
+    # is the whole point, a passing mean must not paper over it.
+    monkeypatch.setattr(veto22, "CALIBRATION",
+                        {"fake_fam": {"B": {"n": 23, "mean_net_min": 0.0}}})
+    cache = _stub_cache(monkeypatch, tmp_path)
+    drifted = [0.4] * 17   # 23 -> 17, mean still clears the min bar
+    monkeypatch.setattr(veto22, "_replay_cell",
+                        lambda days, states, family, params, filter_fn=None: drifted)
+    assert veto22.calibrate(cache=cache) == 1
+
+
+def test_calibrate_fails_when_the_mean_crosses_its_bound(monkeypatch, tmp_path):
+    monkeypatch.setattr(veto22, "CALIBRATION",
+                        {"fake_fam": {"C": {"n": 5, "mean_net_max": -0.15}}})
+    cache = _stub_cache(monkeypatch, tmp_path)
+    right_n_bad_mean = [0.02] * 5   # right n, mean no longer clears -0.15R
+    monkeypatch.setattr(veto22, "_replay_cell",
+                        lambda days, states, family, params, filter_fn=None: right_n_bad_mean)
+    assert veto22.calibrate(cache=cache) == 1
+
+
+def test_calibrate_degrades_gracefully_without_a_cache(tmp_path, capsys):
+    # This dev container is geo-blocked from Binance — never fetch here,
+    # and never crash: print why and exit clean, the real run is on the VPS.
+    missing = tmp_path / "no_such_cache.jsonl"
+    assert veto22.calibrate(cache=missing) == 0
+    assert "geo-blocked" in capsys.readouterr().out
