@@ -768,6 +768,21 @@ fakes, zero network.
     metrics/ratings/outcomes/cards + resolver check + cohort report + today's
     brief into the job logs. Green on check-in days (prints a notice).
   - Both ignore pushes to main (merge commits must not double-fire).
+- **The probe channel does NOT sync the tree** (2026-08-11, found running
+  the HL trader study after PR #226 merged): `probe.yml` runs `git
+  checkout FETCH_HEAD -- deploy/.probe` — it updates ONLY that one file,
+  never the rest of `~/openinterests`. The VPS's actual code stays
+  whatever the last `run-daily.sh`/`run-intraday.sh` hard-reset to
+  origin/main left it at (06:30 / ~13:00 UTC), which can be hours behind
+  a same-day merge. A probe that runs analysis code merged THIS session
+  can silently execute the STALE version with no error — it ran, it
+  printed a result, the result was just computed by code that no longer
+  exists in the repo. Symptom: a probe's own diagnostic output (error
+  message formats, section headers) can help catch this — compare it
+  against what the CURRENT code would produce. Fix when it matters: open
+  the probe with `git fetch --quiet origin main && git reset --hard
+  --quiet origin/main` before running anything — the same DATA_KEEP-safe
+  hard-reset the crons already do daily, not a new risk.
 - Same-day caches `briefs/{date}-BTC.{state,read}.json`: a non-fresh re-run
   re-renders and resends for $0.
 - Check-in days: the state cache means the spot shown is the 06:30 snapshot.
