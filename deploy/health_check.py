@@ -117,6 +117,23 @@ def static_checks() -> None:
     check("do NOT copy the resolver's answer into the fixture" in builder,
           "the deck builder refuses to write when the resolver disagrees "
           "with a hand-derived expectation")
+    # Chantier A': the threshold curve is instrumented at emission and its
+    # read was pre-registered BEFORE the first scored card. Both halves are
+    # asserted, because either alone is worthless — instrumentation with no
+    # protocol invites picking the winner after the fact, and a protocol
+    # with no instrumentation never gets data.
+    scan_src = (REPO / "scripts" / "intraday_scan.py").read_text(
+        encoding="utf-8")
+    check("sel_score" in scan_src and "sel_frontier" in scan_src,
+          "every raw 2.2 card carries its confluence score and frontier "
+          "flag (chantier A')")
+    smr = (REPO / "analysis" / "select_min_read.py").read_text(
+        encoding="utf-8")
+    check("Written BEFORE the first card" in smr,
+          "the threshold read states its own pre-registration")
+    check("N_FRONTIER_MIN" in smr and "WINDOW_DAYS" in smr,
+          "the threshold read carries a frontier floor and a maximum "
+          "window")
     # Every product the reader receives is reviewed. "No panel on X" has
     # been a cost decision repeated as a quality one twice now.
     # THE DASHBOARD IS SERVED, and its setup must not leak what it makes.

@@ -283,3 +283,22 @@ def test_t1_forwards_params_to_the_underlying_detector(monkeypatch):
     monkeypatch.setattr(detect22, "detect_sweep_reclaim", fake)
     detect22.detect_t1_sweep([], {}, params={"depth_atr_frac": 0.4})
     assert seen["params"] == {"depth_atr_frac": 0.4}
+
+
+def test_missing_axes_counts_unjudgeable_not_unfavorable():
+    """Both confluence functions return False for an absent input AND for
+    a hostile one. The bias toward the raw arm is deliberate; being
+    unable to SEE it is not — three of four panel voices hold this rule
+    may be the real defect behind SELECT_MIN."""
+    from openinterests.intraday.detect22 import missing_axes
+    assert missing_axes(None) == 4
+    assert missing_axes({}) == 4
+    # A fully served flow: nothing unjudgeable, whatever the verdicts.
+    full = {"funding_sign": 1.0, "funding_pctile": 80.0,
+            "oi_delta_1h_pct": -1.0, "perp_delta_1h": -5.0,
+            "spot_delta_1h": 2.0}
+    assert missing_axes(full) == 0
+    # A partial outage is counted per axis, not all-or-nothing.
+    assert missing_axes({"perp_delta_1h": -5.0, "spot_delta_1h": 2.0}) == 2
+    # An axis needing two inputs is unjudgeable when either is absent.
+    assert missing_axes({**full, "funding_pctile": None}) == 1
