@@ -1,9 +1,44 @@
-# Probe 2026-08-11: check progress on the HL full-history study (pid
-# 406367, launched by the prior probe). Read-only.
-if kill -0 406367 2>/dev/null; then
-  echo "still running (pid 406367)"
-else
-  echo "process finished or died"
-fi
-echo "--- log tail ---"
-tail -c 6000 /tmp/hl_full_history.log
+# Probe 2026-08-11: does userFillsByTime return the same fill shape as
+# userFills (aggregateByTime)? round_trips() depends on "startPosition" —
+# if it's silently absent from userFillsByTime, every reconstructed trip
+# defaults start=0 and the flat-close condition `after * (start or after)
+# < 0` degenerates to `after*after < 0`, which is never true: trips never
+# close. That would explain the full-history run's "0 found" in 149s.
+python3 - <<'PY'
+import json, urllib.request
+
+API = "https://api.hyperliquid.xyz/info"
+def post(body):
+    req = urllib.request.Request(API, data=json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json"})
+    return json.loads(urllib.request.urlopen(req, timeout=30).read())
+
+addrs = json.load(open("data/hl_watchlist.json"))["addrs"][:1] or []
+if not addrs:
+    # fallback: today's watchlist is empty (full-history run overwrote it
+    # with 0 addrs) -- use one of the addresses seen in the earlier probe.
+    addrs = ["0xd8f49165098943d450a52bd58d1b5de0d60d9ffd"]
+a = addrs[0]
+print("== userFillsByTime sample fields,", a[:10], "==")
+byTime = post({"type": "userFillsByTime", "user": a, "startTime": 1672531200000})
+if byTime:
+    print("n =", len(byTime))
+    print("keys:", sorted(byTime[0].keys()))
+    print("sample[0]:", json.dumps(byTime[0], indent=2)[:600])
+    has_sp = sum(1 for f in byTime if "startPosition" in f)
+    print("fills WITH startPosition key:", has_sp, "/", len(byTime))
+else:
+    print("empty")
+
+print()
+print("== userFills (aggregateByTime) sample fields,", a[:10], "==")
+agg = post({"type": "userFills", "user": a, "aggregateByTime": True})
+if agg:
+    print("n =", len(agg))
+    print("keys:", sorted(agg[0].keys()))
+    print("sample[0]:", json.dumps(agg[0], indent=2)[:600])
+    has_sp = sum(1 for f in agg if "startPosition" in f)
+    print("fills WITH startPosition key:", has_sp, "/", len(agg))
+else:
+    print("empty")
+PY
