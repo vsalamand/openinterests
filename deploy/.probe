@@ -1,10 +1,10 @@
-# Probe 2026-08-11 (re-fire): round 2 of the scored validation loop — the four
-# voices WRITE the revised research-architecture plan (round 1 scored
-# the original 2/5, 3/5, 2/5, 2/5, unanimous do-not-launch). Expert
-# lens: the doc itself carries the format and the length override.
+# Probe 2026-08-11: round 3 — score the SYNTHESIS. Round 1 scored the
+# v1 plan 2/5,3/5,2/5,2/5; round 2 had the four voices write their own
+# 5/5 plans; docs/RESEARCH-INTEGRITY.md is now their synthesis. This
+# closes the loop: the same four comex score the merged version.
 cd ~/openinterests
 git fetch --quiet origin main
 git reset --hard --quiet origin/main
 set -a; . ./.env; set +a
 PYTHONPATH=src ./.venv/bin/python analysis/consult.py \
-  --context analysis/consultations/2026-08-11-research-architecture-r2.md
+  --context docs/RESEARCH-INTEGRITY.md --lens comex
