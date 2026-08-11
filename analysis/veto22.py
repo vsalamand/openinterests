@@ -75,13 +75,25 @@ def _grid_cells(grid: dict) -> list:
             for combo in itertools.product(*(grid[k] for k in keys))]
 
 
-def _replay_cell(days: dict, states: dict, family: str, params: dict) -> list:
-    """One family, one parameter cell — same walk as replay22, net-only."""
+def _replay_cell(days: dict, states: dict, family: str, params: dict,
+                 filter_fn=None) -> list:
+    """One family, one parameter cell — same walk as replay22, net-only.
+
+    `filter_fn(setup) -> bool` optionally restricts which detected
+    setups count (2026-08-11: T1's own detector already computes a CVD
+    confirmation — `detect_sweep_reclaim` tags "grade": B (confirmed) /
+    C (unconfirmed), 2.0's exact product/witness split, +0.38R vs
+    -0.36R at its own gate). `detect_t1_sweep`'s `{**s, ..., "arm":
+    "raw", ...}` overwrites "arm" but leaves "grade" intact — the pass
+    that killed T1 (death #7) pooled BOTH populations into one number
+    without ever reading it."""
     nets = []
     for day, st in sorted(states.items()):
         candles = days[day]
         tape = candles + (days.get(day + S.DAY_S) or [])
         for s in DETECTORS[family](candles, st, params):
+            if filter_fn is not None and not filter_fn(s):
+                continue
             res = walk(s, tape, s["expiry_ts"], mgmt=UNMANAGED)
             if res is None:
                 continue
@@ -90,15 +102,15 @@ def _replay_cell(days: dict, states: dict, family: str, params: dict) -> list:
     return nets
 
 
-def grid_veto(days: dict, states: dict, family: str) -> dict:
+def grid_veto(days: dict, states: dict, family: str, filter_fn=None) -> dict:
     """Every cell of `family`'s pre-registered grid; verdict = ALIVE only
     if >= GRID_CELL_MIN_SHARE of cells individually clear the veto bar
     (mean net >= VETO_NET_R at n >= VETO_N_MIN) — one lucky cell does not
     resurrect a family, matching the anti-cherry-pick spirit of the
-    original 2.0 grid gate."""
+    original 2.0 grid gate. `filter_fn` — see `_replay_cell`."""
     cells = []
     for params in _grid_cells(GRIDS[family]):
-        nets = _replay_cell(days, states, family, params)
+        nets = _replay_cell(days, states, family, params, filter_fn=filter_fn)
         cleared = len(nets) >= VETO_N_MIN and statistics.mean(nets) >= VETO_NET_R
         cells.append({"params": params, "n": len(nets),
                       "mean": statistics.mean(nets) if nets else None,
@@ -150,6 +162,11 @@ def main() -> int:
     ap.add_argument("--grid", action="store_true",
                     help="grid re-test (see GRIDS) instead of the single "
                          "frozen-param pass — only for families in GRIDS")
+    ap.add_argument("--grade", default=None, choices=("B", "C"),
+                    help="grid mode only: restrict to setups carrying this "
+                         "grade (T1's own CVD confirmation, B=confirmed/"
+                         "C=unconfirmed — 2.0's exact product/witness split, "
+                         "silently pooled together by every 2.2 pass so far)")
     args = ap.parse_args()
     families = [f.strip() for f in args.families.split(",") if f.strip()]
     cache = Path("data/binance_5m.jsonl")
@@ -164,15 +181,19 @@ def main() -> int:
           f"BTC · unmanaged · friction {COST_RT_PCT}% RT / stop%")
 
     if args.grid:
-        print(f"Grid veto line: >= {GRID_CELL_MIN_SHARE:.0%} of a family's "
-              f"pre-registered cells must clear mean net >= {VETO_NET_R}R "
-              f"at n >= {VETO_N_MIN} -> otherwise frozen out for good.\n")
+        filter_fn = (lambda s, g=args.grade: s.get("grade") == g) \
+            if args.grade else None
+        grade_note = f" [grade={args.grade} only]" if args.grade else ""
+        print(f"Grid veto line{grade_note}: >= {GRID_CELL_MIN_SHARE:.0%} of "
+              f"a family's pre-registered cells must clear mean net >= "
+              f"{VETO_NET_R}R at n >= {VETO_N_MIN} -> otherwise frozen out "
+              "for good.\n")
         for fam in families:
             if fam not in GRIDS:
                 print(f"## {fam}\n(no grid registered — skip)\n")
                 continue
-            g = grid_veto(days, states, fam)
-            print(f"## {fam} — {g['n_cleared']}/{g['n_cells']} cells "
+            g = grid_veto(days, states, fam, filter_fn=filter_fn)
+            print(f"## {fam}{grade_note} — {g['n_cleared']}/{g['n_cells']} cells "
                   f"cleared ({g['share']:.0%}) -> VERDICT: {g['verdict']}")
             for c in g["cells"]:
                 mean_s = f"{c['mean']:+.3f}R" if c["mean"] is not None else "n/a"

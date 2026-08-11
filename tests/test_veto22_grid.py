@@ -21,7 +21,7 @@ def test_grid_veto_verdict_alive_when_most_cells_clear(monkeypatch):
     monkeypatch.setitem(veto22.GRIDS, "fake_fam", {"x": (1, 2, 3)})
     good = [0.5] * veto22.VETO_N_MIN   # mean well above the veto line
 
-    def fake_replay(days, states, family, params):
+    def fake_replay(days, states, family, params, filter_fn=None):
         return good
     monkeypatch.setattr(veto22, "_replay_cell", fake_replay)
     g = veto22.grid_veto({}, {}, "fake_fam")
@@ -38,7 +38,7 @@ def test_grid_veto_verdict_vetoed_when_most_cells_fail(monkeypatch):
 
     calls = {"n": 0}
 
-    def fake_replay(days, states, family, params):
+    def fake_replay(days, states, family, params, filter_fn=None):
         calls["n"] += 1
         return good if calls["n"] == 1 else bad
     monkeypatch.setattr(veto22, "_replay_cell", fake_replay)
@@ -53,7 +53,7 @@ def test_grid_veto_cell_below_n_min_never_clears(monkeypatch):
     monkeypatch.setitem(veto22.GRIDS, "fake_fam", {"x": (1,)})
     thin = [0.9] * (veto22.VETO_N_MIN - 1)
     monkeypatch.setattr(veto22, "_replay_cell",
-                        lambda days, states, family, params: thin)
+                        lambda days, states, family, params, filter_fn=None: thin)
     g = veto22.grid_veto({}, {}, "fake_fam")
     assert g["cells"][0]["cleared"] is False
     assert g["verdict"] == "VETOED"
@@ -62,7 +62,32 @@ def test_grid_veto_cell_below_n_min_never_clears(monkeypatch):
 def test_grid_veto_empty_cell_reports_n_zero_not_a_crash(monkeypatch):
     monkeypatch.setitem(veto22.GRIDS, "fake_fam", {"x": (1,)})
     monkeypatch.setattr(veto22, "_replay_cell",
-                        lambda days, states, family, params: [])
+                        lambda days, states, family, params, filter_fn=None: [])
     g = veto22.grid_veto({}, {}, "fake_fam")
     assert g["cells"][0]["n"] == 0 and g["cells"][0]["mean"] is None
     assert g["cells"][0]["cleared"] is False
+
+
+def test_grid_veto_filter_fn_restricts_which_setups_count(monkeypatch):
+    # 2026-08-11: T1's own detector already tags "grade" (CVD confirmed
+    # B / unconfirmed C, 2.0's exact product/witness split) but every
+    # 2.2 pass pooled both together. filter_fn must let a cell restrict
+    # to one grade without touching the unfiltered path.
+    monkeypatch.setitem(veto22.GRIDS, "fake_fam", {"x": (1,)})
+
+    def fake_detector(candles, state, params):
+        return [{"grade": "B", "entry": 100.0, "stop": 99.0,
+                 "expiry_ts": 0}] * 25 + [{"grade": "C", "entry": 100.0,
+                 "stop": 99.0, "expiry_ts": 0}] * 25
+
+    monkeypatch.setitem(veto22.DETECTORS, "fake_fam", fake_detector)
+    monkeypatch.setattr(veto22, "walk",
+                        lambda s, tape, exp, mgmt: {"r_gross": 1.0})
+    days = {0: []}
+    states = {0: {"day": 0}}
+
+    g_all = veto22.grid_veto(days, states, "fake_fam")
+    g_b = veto22.grid_veto(days, states, "fake_fam",
+                           filter_fn=lambda s: s.get("grade") == "B")
+    assert g_all["cells"][0]["n"] == 50
+    assert g_b["cells"][0]["n"] == 25
