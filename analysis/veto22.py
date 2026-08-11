@@ -34,7 +34,41 @@ from openinterests.intraday.detect22 import (                       # noqa: E402
     detect_t4_pullback, null_setup)
 from openinterests.intraday.replay import walk                      # noqa: E402
 
-VETO_NET_R = -0.15
+#: THE VETO LINE IS DERIVED, NOT CHOSEN (2026-08-11, Vincent: *"ne rien
+#: changer à cause d'une règle alors qu'on sait qu'il faut changer c'est
+#: stupide"* — amending the pre-registered -0.15R after the derivation
+#: below showed it was never justifiable).
+#:
+#: Let f = the fraction of setups the selection layer keeps, and split
+#: the raw population into kept and rejected:
+#:     mean_raw = f*mean_sel + (1-f)*mean_rejected
+#: Losses are BOUNDED by construction — `walk` exits at the stop on any
+#: candle whose range touches it, so gross >= -1R, and friction adds at
+#: most ~0.25R at the tightest fundable stop. So mean_rejected >=
+#: WORST_NET_R. If a positive selected subset is to exist at all:
+#:     mean_raw > (1-f) * WORST_NET_R
+#: Contrapositive — and this is the ONLY kill on expectancy a replay can
+#: justify: a raw mean at or below (1-f)*WORST_NET_R makes a positive
+#: subset arithmetically impossible.
+#:
+#: The old flat -0.15R was ~6x stricter than anything derivable, and T1
+#: is the empirical proof it was wrong: pooled -0.166R, CVD-confirmed
+#: subset +0.109R (docs/RESEARCH-FINDINGS.md R-01). A raw mean in the
+#: -0.2R range says nothing about a family — subsets can carry any mean.
+#:
+#: The deeper design error it encoded: the line was calibrated as if
+#: KEEPING a family alive were expensive. It is not — a witness arm
+#: publishes nothing, engages no capital, and rides a $0 cron. What is
+#: expensive is PROMOTION. Severity belongs at the promotion bar, not
+#: here, where it only destroys information.
+#:
+#: SELECTION_RETENTION is an ASSUMPTION, not a measurement: the layer is
+#: forward-only (R-03) so its true retention has never been observed.
+#: Recalibrate this constant the day it is — the line moves with it, by
+#: construction rather than by edit.
+WORST_NET_R = -1.25
+SELECTION_RETENTION = 0.30
+VETO_NET_R = round((1 - SELECTION_RETENTION) * WORST_NET_R, 3)   # -0.875
 VETO_N_MIN = 20
 UNMANAGED = {"be_r": None, "scratch_h": None}
 
@@ -206,15 +240,31 @@ def grid_veto(days: dict, states: dict, family: str, filter_fn=None) -> dict:
     cells = []
     for params in _grid_cells(GRIDS[family]):
         nets = _replay_cell(days, states, family, params, filter_fn=filter_fn)
-        cleared = len(nets) >= VETO_N_MIN and statistics.mean(nets) >= VETO_NET_R
-        cells.append({"params": params, "n": len(nets),
-                      "mean": statistics.mean(nets) if nets else None,
-                      "cleared": cleared})
-    n_cleared = sum(1 for c in cells if c["cleared"])
-    share = n_cleared / len(cells) if cells else 0.0
+        # UNREADABLE is not FAILING (2026-08-11). A cell under the N floor
+        # carries no verdict at all — counting it against the family was
+        # 2.2's "unjudgeable counts UNFAVORABLE" rule imported into a
+        # context where it INVERTS the intended safety direction: that
+        # rule makes live SELECTION conservative (good), but here it
+        # makes a KILL more likely on missing evidence (bad, and the same
+        # false-negative class as R-01/R-03). Thin cells are reported and
+        # excluded from the denominator, never scored as losses.
+        readable = len(nets) >= VETO_N_MIN
+        mean = statistics.mean(nets) if nets else None
+        cells.append({"params": params, "n": len(nets), "mean": mean,
+                      "readable": readable,
+                      "cleared": readable and mean >= VETO_NET_R})
+    readable_cells = [c for c in cells if c["readable"]]
+    n_cleared = sum(1 for c in readable_cells if c["cleared"])
+    share = n_cleared / len(readable_cells) if readable_cells else 0.0
+    # No readable cell at all is a DEBIT verdict, not an expectancy one —
+    # the family fires too rarely to ever be read, which is the honest
+    # (and still legitimate) way a replay kills something.
+    verdict = ("UNREADABLE (too few setups per cell — debit, not edge)"
+               if not readable_cells else
+               "ALIVE" if share >= GRID_CELL_MIN_SHARE else "VETOED")
     return {"family": family, "cells": cells, "n_cleared": n_cleared,
-           "n_cells": len(cells), "share": share,
-           "verdict": "ALIVE" if share >= GRID_CELL_MIN_SHARE else "VETOED"}
+           "n_cells": len(cells), "n_readable": len(readable_cells),
+           "share": share, "verdict": verdict}
 
 
 def population_diagnostic(days: dict, states: dict, family: str) -> dict:
@@ -343,12 +393,15 @@ def main() -> int:
             else:
                 print("    (no grade/arm split found on this detector)")
             g = grid_veto(days, states, fam, filter_fn=filter_fn)
-            print(f"## {fam}{grade_note} — {g['n_cleared']}/{g['n_cells']} cells "
-                  f"cleared ({g['share']:.0%}) -> VERDICT: {g['verdict']}")
+            print(f"## {fam}{grade_note} — {g['n_cleared']}/{g['n_readable']} "
+                  f"READABLE cells cleared ({g['share']:.0%}; "
+                  f"{g['n_cells'] - g['n_readable']} too thin to read) "
+                  f"-> VERDICT: {g['verdict']}")
             for c in g["cells"]:
                 mean_s = f"{c['mean']:+.3f}R" if c["mean"] is not None else "n/a"
-                print(f"    {c['params']}: n={c['n']} mean={mean_s} "
-                      f"{'CLEAR' if c['cleared'] else 'fail'}")
+                verdict = ("CLEAR" if c["cleared"] else
+                           "fail" if c["readable"] else "unreadable")
+                print(f"    {c['params']}: n={c['n']} mean={mean_s} {verdict}")
             print()
         return 0
 
