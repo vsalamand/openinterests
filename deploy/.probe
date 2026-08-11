@@ -1,4 +1,15 @@
-# Idle. Write a read-only diagnostic command here and push to run it on the
-# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
-# that fired it — never left armed.
-echo "probe idle"
+# Two consultations: the school taxonomy, and the six confluence axes.
+# The probe channel does NOT sync the tree — reset first (CLAUDE.md).
+git fetch --quiet origin main && git reset --hard --quiet origin/main
+set -a; . ./.env; set +a
+
+echo "############ 1. SCHOOLS TAXONOMY ############"
+PYTHONPATH=src ./.venv/bin/python analysis/consult.py \
+    --lens expert \
+    --context analysis/consultations/2026-08-11-schools-taxonomy.md
+
+echo
+echo "############ 2. CONFLUENCE AXES ############"
+PYTHONPATH=src ./.venv/bin/python analysis/consult.py \
+    --lens expert \
+    --context analysis/consultations/2026-08-11-confluence-axes.md
