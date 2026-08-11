@@ -42,180 +42,150 @@ problème actuel du produit est « on ne trouve aucun setup » — dans cet
 état, **le faux négatif est l'erreur chère**, et c'est exactement celle
 qu'aucun garde-fou ne surveillait.
 
-## 2. Le protocole (règles permanentes)
+## 2. Le protocole — v2, après le comex
 
-### P1 — Calibration obligatoire d'un instrument reconstruit
+Le plan v1 a été noté **2/5, 3/5, 2/5, 2/5** par quatre comex
+indépendants (unanimité : ne pas lancer). Un round 2 leur a demandé
+d'ÉCRIRE le plan qui vaudrait 5/5 ; ce qui suit est la synthèse de
+leurs quatre propositions, avec les convergences unanimes marquées.
 
-Un instrument de mesure réécrit ne peut être utilisé qu'après avoir
-**reproduit un résultat connu de la version précédente**. Les valeurs
-de référence sont enregistrées en dur (`CALIBRATION` dans veto22.py) et
-vérifiables en une commande. Strict sur les effectifs de population,
-tolérant sur les moyennes — parce que la signature exacte du bug de
-pooling est un effectif qui change en silence.
+**Le principe directeur** (formulation de Fable, retenue) : *rendre
+chaque verdict de mort aussi coûteux à prononcer qu'un verdict de vie,
+et visible par le seul humain du système.* Le faux négatif coûte cher
+parce qu'il est invisible — la parade n'est pas plus de recherche.
 
-Le projet applique déjà ce principe ailleurs : une modification de
-renderer ne passe pas sans assertion de rendu, les données live sont
-gardées par le smoke test quotidien. La couche recherche ne l'avait
-jamais eu.
+### P1 — Calibration, renforcée en « Golden Deck »
 
-### P2 — Tout constat empirique devient un test, jamais de la prose
+Un instrument reconstruit doit reproduire un résultat connu avant
+usage. **Renforcement (ChatGPT)** : le jeu de référence n'est pas un
+couple de chiffres mais un **Golden Deck** — un lot de cartes
+historiques hashées avec leurs résolutions attendues, rejoué à
+l'identique. 20 cartes en semaine 1, 200 ensuite. Échec = build rouge,
+sans exception.
 
-Un fait mesuré qui doit survivre aux réécritures futures est enregistré
-dans `docs/RESEARCH-FINDINGS.md` avec **le test qui le maintient
-honoré**. La prose dans un doc ne s'exécute pas : « la confirmation CVD
-est le fait le plus fort produit par ce gate » était écrit noir sur
-blanc depuis le 2026-08-09 et n'a empêché aucune des deux passes
-fautives.
+### P2 — Constats exécutables, qui FONT ÉCHOUER le build
 
-Même mécanique que `docs/PANEL-FINDINGS.md`, qui fonctionne déjà pour
-la couche produit et n'avait jamais été transposée à la recherche.
+Amendé sur un point unanime : un constat n'est plus un avertissement.
+**Invariant de stratification** : tout champ que le détecteur produit
+(`grade`, confirmation de flux, régime) **DOIT** apparaître dans
+l'agrégat — sinon build rouge. C'est le bug sweep-reclaim transformé en
+garde-fou. Contrainte de lisibilité (ChatGPT) : **30 assertions actives
+maximum**, au-delà on fusionne ou on supprime — un registre illisible
+est une dette, pas un actif.
 
-### P3 — Une mort se révise si l'instrument qui l'a produite est fautif
+### P3 — Re-mesure ≠ reparamétrage — formulation v2
 
-Distinction à tenir strictement, parce qu'elle sépare une discipline
-saine d'un p-hacking :
+La v1 (« défaut démontré ») a été jugée plaidable par trois voix sur
+quatre. Version consolidée, union des trois propositions les plus
+strictes :
 
-- **Reparamétrage** — même instrument, nouveaux paramètres, jusqu'à
-  obtenir du vert : **interdit**, c'est la définition du data mining.
-- **Re-mesure** — l'instrument était défectueux, on refait la mesure
-  avec l'instrument corrigé : **obligatoire**, ce n'est pas une
-  seconde chance offerte au setup, c'est l'annulation d'une mesure
-  invalide.
+> Une réouverture de verdict exige une **Défaillance de Mesure**
+> démontrée, c'est-à-dire les trois à la fois : **(a)** la ligne de
+> code, requête ou dérivation fautive **citée** ; **(b)** un
+> **contre-exemple minimal reproductible** qui viole un invariant
+> nommé (stratification perdue, agrégat incohérent, résolution non
+> déterministe) ; **(c)** un **test end-to-end** qui échoue AVANT le
+> correctif et passe APRÈS. Signature du Risk obligatoire. Chaque
+> réouverture consomme **1 jeton d'un quota de 2 par trimestre, toutes
+> familles confondues** ; quota épuisé = la demande attend le
+> trimestre suivant, sans exception. Le doute, l'intuition et « les
+> résultats ont changé » sont irrecevables par construction. Toute
+> demande, acceptée ou refusée, s'inscrit au registre avec son motif.
+> **Si la re-mesure corrigée reste négative, la famille est verrouillée
+> définitivement** — une famille ne se rouvre pas deux fois.
 
-La règle actuelle « une grille, un verdict, pas de reparamétrage »
-reste, mais elle **présuppose que l'instrument est correct**. Sans P3,
-tout bug de mesure devient une condamnation définitive — ce qui vient
-d'arriver.
+Le (c) est ce qui rend la règle inattaquable : un test qui échoue avant
+et passe après n'est pas une opinion. *Le chiffre du quota reste à
+l'arbitrage de Vincent — c'est sa tolérance au risque, pas une
+dérivation.*
 
-**ARBITRÉ ET ADOPTÉ** (Vincent, 2026-08-11 : *"Ok je valide"*), avec la
-parade qui empêche l'abus : une re-mesure exige un **défaut DÉMONTRÉ**
-— dans le code ou dans la dérivation, cité et vérifiable — jamais un
-doute invoqué. « L'instrument était peut-être mauvais » ne rouvre rien ;
-« ce champ portait deux populations et la passe les a poolées, voici la
-ligne » rouvre. C'est la charge de la preuve qui sépare la re-mesure du
-reparamétrage déguisé, et elle pèse sur celui qui veut rouvrir.
+### P4 — Revue adversariale des morts, time-boxée
 
-Les deux re-mesures faites sous cette règle le sont sur défaut démontré :
-le pooling de `grade` (R-01, la ligne de code identifiée) et la ligne de
-veto non dérivable (R-04, la dérivation écrite).
+Gardée mais rendue exécutable (elle n'avait aucun exécutant) : chaque
+verdict de mort produit une **fiche d'une page** — stratification et
+dénominateur de comparaisons multiples imprimés — revue en **15
+minutes hebdomadaires**. Issue : *confirmé / rouvert via P3 /
+insuffisant, à compléter*.
 
-### P4 — Revue adversariale des verdicts de mort
+## 3. Les chantiers — v2
 
-Le comex multi-IA revoit les plans produit ; il n'a jamais revu un
-**verdict**. Une mort de famille passe désormais par une question
-adversariale : *quelle scission de population ou de régime manque avant
-de faire confiance à ce chiffre ?* Filet de sécurité, pas mécanisme
-principal — P1 et P2 sont ce qui a des dents.
+**Ce qui est SUPPRIMÉ, à l'unanimité des quatre voix** : l'architecture
+multi-agents LLM. *« Cinq agents-domaines sur un VPS de 961 Mo avec un
+canal séquentiel à 40 s, c'est de l'organigramme, pas de
+l'infrastructure. »* Remplacée par un **pipeline Python déterministe,
+séquentiel, sans LLM** — 0 $ d'API, 0 Mo gaspillé, et le compte des
+comparaisons multiples reste trivialement auditable.
 
-## 3. Le plan
+### Chantier A — Invariant de stratification + Golden Deck *(semaine 1)*
 
-### Chantier 1 — Les mécanismes d'intégrité *(en cours, délégué Sonnet)*
+- **Livrable** : test end-to-end flux → cartes → résolution → agrégat,
+  qui **fait échouer le build** si un champ de stratification
+  disparaît ou si la somme des sous-populations ≠ total. Golden Deck
+  minimal (20 cartes) branché.
+- **Fin** : build rouge sur une régression simulée (perte de `grade`).
+- **Coût** : 1-2 j humains, 0 $ API, RAM de test seulement.
+- **Échec** : gel de toute nouvelle recherche — sans cet invariant on
+  fabrique des faux négatifs en continu.
 
-Le registre `RESEARCH-FINDINGS.md` (P2) et le mode `--calibrate` de
-veto22 (P1), avec leurs tests. Petit, exécutable, empêche la récidive
-de la classe exacte de bug. **Modèle : Sonnet** — spécification close,
-travail mécanique.
+### Chantier B — Primitive de profil de volume réel *(semaines 2-3)*
 
-### Chantier 2 — Carte de couverture + une famille TPO spécifiée
+- **Livrable** : remplacer l'approximation `(H+L+C)/3` par une vraie
+  distribution par **bins de prix** (POC/VAH/VAL dérivés), testée
+  contre un profil de référence.
+- **Fin** : le test de calibration passe, RAM < 200 Mo.
+- **Coût** : 2-4 j humains, 0 $ API, ~15 Mo permanents.
+- **Échec** : le chantier TPO est **annulé, pas dégradé** — on ne
+  construit pas Market Profile sur une approximation.
 
-L'angle mort TPO n'est pas un oubli isolé, c'est le symptôme d'une
-recherche pilotée par *« qu'est-ce qui est facile à calculer avec nos
-données »* plutôt que par une taxonomie des approches de trading. Sans
-carte de couverture, un angle mort est structurellement invisible.
+### Chantier C — Rotation séquentielle, un domaine à la fois *(semaines 3+)*
 
-Vérifié dans le code le 2026-08-11 : on calcule un profil de **volume**
-(`vprofile`, `volume_profile`) — et grossier, tout le volume d'une
-bougie est assigné au seul prix typique (h+l+c)/3, sans distribution
-sur la range. La dimension **temps** du TPO (combien de périodes ont
-traité à chaque prix) est totalement absente, ainsi que day type,
-single prints, poor high/low, excess. Ce qui a été testé du cadre, ce
-n'est qu'une mécanique adjacente (IB break-retest), morte de débit.
+- **Un seul mandat actif, 2 semaines par domaine.** Ordre imposé par
+  la dépendance : **orderflow d'abord** (ne dépend pas de B), puis
+  auction/TPO une fois B livré, puis positionnement, temporel,
+  cross-asset.
+- **Livrable par domaine** : carte de couverture + soit 1 candidat
+  pré-enregistré en bras témoin, soit un verdict écrit « domaine
+  épuisé », soit une demande P3.
+- **Budget p-hacking** : **dénominateur unique partagé** entre tous
+  les domaines, imprimé à chaque verdict. Cinq domaines ne font pas
+  cinq budgets.
+- **Coût** : ~4 h humaines par quinzaine, < 5 $/mois d'API.
+- **Échec** (aucun candidat en 10 semaines) : on l'écrit noir sur
+  blanc — *« les écoles classiques ne rendent rien sur cet univers »*
+  — et on pivote la question de recherche au lieu de tourner en rond.
 
-Livrables : une carte de couverture des grandes familles d'approches
-(auction/market profile, orderflow, positionnement/dérivés,
-statistique/temporel, cross-asset, microstructure) avec l'état testé /
-non testé de chacune ; puis **une famille TPO spécifiée pour de vrai**,
-au format falsifiable, passée au comex puis au veto. **Modèle : Fable**
-(conception) puis Sonnet (implémentation).
+### Chantier D — Usine à candidats bornée *(semaines 4+)*
 
-Ce chantier est devenu le **prérequis du chantier 3** : la carte ne
-sert plus seulement à voir les angles morts, elle **définit les
-domaines** que les agents par approche possèdent. Les deux étaient
-séparés ; ils forment maintenant une séquence — cartographier, puis
-affecter un propriétaire à chaque case.
+Le mécanisme qui attaque réellement le faux négatif : augmenter le
+DÉBIT de candidats sans tricher. Espace de recherche listé
+explicitement, **plafond de 40 candidats par sprint**,
+pré-enregistrement automatique (hash + règles de résolution +
+stratification requise), évaluation forward-only en bras témoins.
+**Échec** : retour à 1 candidat manuel par sprint — sinon on simule du
+progrès.
 
-### Chantier 3 — Un agent par APPROCHE (pas par setup)
+## 4. La surface de lecture
 
-Amendement de Vincent, 2026-08-11 : *"si un agent par setup c'est trop,
-pourquoi pas un agent par type d'approche ?"* — retenu, c'est meilleur
-que la version par setup, pour une raison structurelle :
+Les quatre voix ont chacune inventé un nouveau fichier. **Elles ne
+savent pas que la surface existe déjà** : le dashboard HTML est, par
+décision du 2026-08-08, l'endroit où vit l'ÉTAT. Un bloc **« État de la
+recherche »** y est ajouté plutôt qu'un quatrième artefact —
+familles vivantes/mortes/en témoin avec N et R, domaine en rotation,
+jetons P3 consommés/restants, santé des invariants. Règle de
+lisibilité (ChatGPT) : **si ça dépasse un écran, c'est un bug
+produit**.
 
-- **Un agent par setup ne peut défendre que ce qui existe déjà.** Un
-  agent par approche a un mandat de COUVERTURE — « tout ce qui relève
-  de cette école est ma responsabilité » — donc il doit trouver ce qui
-  MANQUE. C'est exactement la faille qui a produit l'angle mort TPO :
-  personne ne possédait le domaine « auction/market profile ».
-- **Moins d'agents = moins d'inflation des comparaisons multiples.**
-  5 domaines contre potentiellement des dizaines de setups.
-- **Le savoir s'accumule au lieu de mourir avec le setup.** Les setups
-  meurent souvent (8 morts) ; les approches, elles, se cartographient
-  et se moissonnent. Un propriétaire stable traverse les naissances et
-  les morts.
-- **Ça donne enfin un propriétaire à la question qu'on ne sait pas
-  poser** : l'orderflow est le domaine le plus creusé ET celui qui a
-  produit nos seuls survivants — est-ce le bon filon, ou juste le seul
-  endroit où on a creusé ? Aujourd'hui, rien ne permet de trancher.
+## 5. Ce que ce plan NE FAIT PAS
 
-**Mandat permanent, en trois parts** — le rôle de défenseur
-adversarial est absorbé, pas perdu :
+- Pas de multi-agents LLM. Jamais sur 961 Mo.
+- Pas de couverture des cinq écoles en parallèle — une à la fois ou rien.
+- Pas de backtest de la couche de sélection : impossible par données
+  (R-03), et on ne prétend pas le contraire.
+- Pas de publication : tout reste témoin.
+- Pas de promesse d'edge — on produit un protocole et des cartes
+  falsifiables, rien de plus.
 
-1. **Couvrir** — tenir à jour la carte de son domaine : quels
-   mécanismes existent dans cette école, lesquels sont testés,
-   lesquels ne le sont pas.
-2. **Auditer** — posséder les morts de son domaine et les re-vérifier
-   contre l'instrument corrigé (P1/P3). Livrable = un *test corrigé*,
-   jamais un setup promu.
-3. **Proposer** — générer des candidats falsifiables sur la part non
-   couverte de sa carte, avec un **budget de recherche déclaré** pour
-   que le compte des comparaisons multiples reste honnête.
-
-Règle inchangée : **aucun agent n'a le droit de déclarer un edge** —
-seul le forward le peut.
-
-Les cinq domaines proposés (la carte du chantier 2 les définit
-formellement) : auction/market profile, orderflow/delta,
-positionnement/dérivés, temporel/calendaire, cross-asset/relatif.
-
-**Deux risques que la version par setup n'avait pas** :
-
-- **Frontières floues.** « Absorption au bord d'une aire de valeur »
-  est-elle orderflow ou auction ? T2 était littéralement les deux. Le
-  risque réel n'est pas le doublon de travail, c'est **la même
-  hypothèse testée deux fois sous deux noms**, ce qui gonfle le compte
-  des comparaisons multiples de façon invisible. Parade : la
-  déduplication se fait au REGISTRE partagé, jamais chez l'agent.
-- **Biais de survie du domaine.** Un agent chargé d'explorer une école
-  n'a aucun chemin naturel vers « mon école est stérile ». Parade :
-  **« domaine épuisé » doit être un verdict de première classe**,
-  attendu et sans pénalité — sinon l'agent produira des variantes
-  indéfiniment pour justifier son existence.
-
-Deux contraintes à trancher avant de construire :
-
-- **Goulot d'exécution** : les agents ici n'atteignent pas les API de
-  marché (géo-bloqué) ; tout passe par le canal sonde, une commande à
-  la fois, ~40 s l'aller-retour. Une galaxie orchestrée depuis le
-  conteneur de dev serait étranglée. La version autonome demande un
-  **runner d'agents sur le VPS** — vrai chantier, pas un réglage.
-- **Comparaisons multiples** : N agents cherchant en parallèle
-  *multiplient* le risque de faux positif, sauf si le budget de
-  recherche de chacun est déclaré et si leurs trouvailles alimentent le
-  forward, jamais le verdict.
-
-**Modèle : Fable** pour l'architecture (décision de protocole), Sonnet
-pour la construction ensuite.
-
-## 4. Statut
+## 6. Statut
 
 - **2026-08-11 — audit V1-V5 (swing) : RIEN À REPRENDRE.** Vérifié
   dans `analysis/backtest_structure.py` : cet instrument **ne porte
