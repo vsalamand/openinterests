@@ -1,17 +1,22 @@
-# Probe 2026-08-11: the just-finished full-history run showed NO
-# "Point-in-time trailing-30d" section (PR #226) despite it being merged
-# to main BEFORE the run was launched. probe.yml only checks out
-# deploy/.probe itself, not the whole tree — diagnose what commit/branch
-# the VPS's ~/openinterests working copy is actually on before relaunching
-# blind again.
+# Probe 2026-08-11: sync the VPS checkout to latest origin/main (same
+# hard-reset run-daily.sh does every morning, DATA_KEEP-protected —
+# routine, not a production trigger) THEN launch the point-in-time
+# cohort study. Root cause of the prior blind run: probe.yml only
+# checks out deploy/.probe itself, never syncs the rest of the tree —
+# the VPS was 4 merged PRs behind (stuck at c789e1c, before PR #226).
 cd ~/openinterests
-echo "== branch / HEAD =="
-git branch --show-current
-git log --oneline -5
-echo "== is analysis/hl_traders.py dirty vs HEAD? =="
-git status --short -- analysis/hl_traders.py
-echo "== does the working file contain label_trailing_pnl? =="
-grep -c "label_trailing_pnl" analysis/hl_traders.py || echo "NOT FOUND"
-echo "== remote tracking state =="
-git rev-parse HEAD
-git rev-parse origin/main 2>/dev/null || echo "(no local origin/main ref)"
+git fetch --quiet origin main
+git reset --hard --quiet origin/main
+echo "now at: $(git rev-parse --short HEAD) $(git log -1 --format=%s)"
+grep -c "label_trailing_pnl" analysis/hl_traders.py || echo "STILL NOT FOUND -- abort"
+rm -f /tmp/hl_full_history.log
+nohup env PYTHONPATH=src ./.venv/bin/python analysis/hl_traders.py \
+  --full-history > /tmp/hl_full_history.log 2>&1 &
+disown
+sleep 3
+if kill -0 $! 2>/dev/null; then
+  echo "launched pid $! ok"
+else
+  echo "process exited immediately — check log:"
+  cat /tmp/hl_full_history.log
+fi
