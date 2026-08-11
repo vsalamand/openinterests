@@ -94,6 +94,29 @@ def static_checks() -> None:
         text = (REPO / sh).read_text(encoding="utf-8")
         check("findings.py --ingest" in text,
               f"{sh} journals the round's findings after the panel")
+    # The research-integrity instruments (docs/RESEARCH-INTEGRITY.md,
+    # chantier A + P1, 2026-08-11). Both exist because a real setup family
+    # died of arithmetic while every test was green: the invariant makes an
+    # aggregate account for the axes its own rows carry, the deck makes the
+    # resolver reproduce a known result. A green suite that no longer RUNS
+    # them is precisely the shape of failure they were built against.
+    research = REPO / "docs" / "RESEARCH-FINDINGS.md"
+    check(research.exists(), "the research-findings register exists")
+    veto = (REPO / "analysis" / "veto22.py").read_text(encoding="utf-8")
+    check("strata.is_categorical" in veto,
+          "the veto replay carries every categorical annotation into its "
+          "rows (R-01)")
+    check("STRATIFICATION VIOLATION" in veto and "return 1" in veto,
+          "a veto verdict that cannot account for its population exits "
+          "non-zero")
+    deck = REPO / "tests" / "fixtures" / "golden_deck.json"
+    check(deck.exists() and len(json.loads(deck.read_text(encoding="utf-8")))
+          >= 20, "the Golden Deck carries at least 20 calibration cases")
+    builder = (REPO / "scripts" / "dev" / "build_golden_deck.py").read_text(
+        encoding="utf-8")
+    check("do NOT copy the resolver's answer into the fixture" in builder,
+          "the deck builder refuses to write when the resolver disagrees "
+          "with a hand-derived expectation")
     # Every product the reader receives is reviewed. "No panel on X" has
     # been a cost decision repeated as a quality one twice now.
     # THE DASHBOARD IS SERVED, and its setup must not leak what it makes.

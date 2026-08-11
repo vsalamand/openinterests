@@ -33,6 +33,7 @@ from openinterests.intraday.detect22 import (                       # noqa: E402
     detect_t1_sweep, detect_t2_absorption, detect_t3_capitulation,
     detect_t4_pullback, null_setup)
 from openinterests.intraday.replay import walk                      # noqa: E402
+from openinterests.research import strata                           # noqa: E402
 
 #: THE VETO LINE IS DERIVED, NOT CHOSEN (2026-08-11, Vincent: *"ne rien
 #: changer à cause d'une règle alors qu'on sait qu'il faut changer c'est
@@ -347,12 +348,58 @@ def replay22(days: dict, states: dict, families: list) -> list:
             if res is None:
                 continue   # open at the cache edge: not evidence
             stop_pct = abs(s["entry"] - s["stop"]) / s["entry"] * 100
-            rows.append({"day": day, "family": s["family"],
-                         "regime": st.get("regime_prior"),
-                         "gross": res["r_gross"],
-                         "net": res["r_gross"] - COST_RT_PCT / stop_pct,
-                         "kind": res["exit_kind"]})
+            row = {"day": day, "family": s["family"],
+                   "regime": st.get("regime_prior"),
+                   "gross": res["r_gross"],
+                   "net": res["r_gross"] - COST_RT_PCT / stop_pct,
+                   "kind": res["exit_kind"]}
+            # Carry EVERY categorical annotation the detector emitted
+            # (docs/RESEARCH-FINDINGS.md R-01, 2026-08-11). This loop is the
+            # bug: `grade` was set by the detector, dropped right here, and
+            # the pooled verdict that followed killed a live family. Copying
+            # the fields is only half the fix — `verdict_rows` below then
+            # makes the aggregate ACCOUNT for whatever arrives, so a field a
+            # detector starts emitting tomorrow cannot vanish again.
+            for key, value in s.items():
+                if key not in row and strata.is_categorical(value):
+                    row[key] = value
+            rows.append(row)
     return rows
+
+
+def verdict_rows(rows: list) -> tuple:
+    """(lines, violations) — the stratification block that precedes every
+    pooled verdict (docs/RESEARCH-INTEGRITY.md chantier A).
+
+    Two passes on purpose. The first PRINTS a breakdown of every
+    categorical axis discovered on the rows, with the mean of each
+    sub-population beside its count: a pooled number sitting next to
+    "+0.38R at n=23 / -0.36R at n=62" cannot be read as a family verdict
+    the way the bare -0.166R was. The second CHECKS that the printed
+    aggregate accounts for the whole population, so the block cannot
+    itself drift into reporting a subset.
+
+    Callers exit non-zero on any violation. A research verdict that
+    cannot account for its own population is not a weak verdict, it is
+    not a verdict.
+    """
+    lines: list = []
+    aggregate: dict = {}
+    for axis in strata.categorical_axes(rows):
+        if axis in ("family", "kind"):
+            continue          # already itemized above by the caller
+        counts = strata.breakdown(rows, axis)
+        aggregate[axis] = counts
+        parts = []
+        for value, n in sorted(counts.items(), key=lambda kv: str(kv[0])):
+            nets = [r["net"] for r in rows
+                    if (r.get(axis) if r.get(axis) is not None
+                        else strata.UNKNOWN) == value]
+            parts.append(f"{value}: n={n} mean {statistics.mean(nets):+.3f}R")
+        lines.append(f"    by {axis} — " + " · ".join(parts))
+    violations = strata.check(rows, aggregate,
+                              axes=[a for a in aggregate])
+    return lines, violations
 
 
 def _fmt(rs: list) -> str:
@@ -442,6 +489,7 @@ def main() -> int:
     print(RAW_ARM_ONLY)
     print(multiple_comparison_note() + "\n")
     rows = replay22(days, states, families)
+    breached: list = []
     for fam in families + ["null"]:
         sub = [r for r in rows if r["family"] == fam]
         nets = [r["net"] for r in sub]
@@ -454,16 +502,24 @@ def main() -> int:
         if kinds:
             print("- exits: " + ", ".join(
                 f"{k} {v}" for k, v in sorted(kinds.items())))
-        for reg in ("trending", "ranging", None):
-            sr = [r["net"] for r in sub if r["regime"] == reg]
-            if sr:
-                print(f"    prior-regime {reg or 'unlabeled'}: {_fmt(sr)}")
+        # Every axis this family's rows carry, printed BEFORE the verdict
+        # so the pooled mean above can never be the only number on screen.
+        strat_lines, violations = verdict_rows(sub)
+        for line in strat_lines:
+            print(line)
+        breached += [f"{fam}: {v}" for v in violations]
         if fam != "null":
             vetoed = (len(nets) >= VETO_N_MIN
                       and statistics.mean(nets) < VETO_NET_R)
             print(f"- VERDICT: {'VETOED' if vetoed else 'not vetoed'} "
                   "(a non-veto proves nothing — the lab measures forward)")
         print()
+    if breached:
+        print("STRATIFICATION VIOLATION — this verdict does not account "
+              "for its own population, which is the R-01 failure:")
+        for v in breached:
+            print(f"  - {v}")
+        return 1
     return 0
 
 

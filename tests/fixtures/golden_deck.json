@@ -1,0 +1,1164 @@
+[
+  {
+    "candles": [
+      {
+        "c": 100200,
+        "h": 100600,
+        "l": 100200,
+        "o": 100200,
+        "t": 1785542400
+      },
+      {
+        "c": 100500,
+        "h": 101500,
+        "l": 100500,
+        "o": 100500,
+        "t": 1785546000
+      },
+      {
+        "c": 101000,
+        "h": 102600,
+        "l": 101000,
+        "o": 101000,
+        "t": 1785549600
+      }
+    ],
+    "card": {
+      "asset": "BTC",
+      "card_id": "golden-long-target",
+      "confidence": "mod",
+      "context": {
+        "grade": "B",
+        "regime": "ranging"
+      },
+      "created_at": "2026-08-01T00:00:00Z",
+      "direction": "long",
+      "entry_zone": {
+        "max": 100500.0,
+        "min": 100000.0
+      },
+      "horizon_expiry": "2026-08-04T00:00:00Z",
+      "invalidation": 99500.0,
+      "management": null,
+      "ruleset": "golden",
+      "source": {
+        "brief_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "brief_id": "golden",
+        "lexicon_version": "v0.6",
+        "model_id": "golden-deck"
+      },
+      "status": "open",
+      "targets": [
+        102500.0
+      ],
+      "timeframe": "swing"
+    },
+    "card_hash": "f35b74f48b3f0a769f306ecf65c4cbd0197558ad5db320ed564b773a0c2310b2",
+    "case_id": "long-target",
+    "expect": {
+      "mae_r": -0.3,
+      "mfe_r": 2.0,
+      "r": 2.0,
+      "status": "target_hit"
+    },
+    "now_ts": 1785801600,
+    "why": "The textbook win: fills, breathes against the entry, then reaches the target. Locks r = +2.0R and MAE = -0.3R (the fill candle contributes its adverse extreme only)."
+  },
+  {
+    "candles": [
+      {
+        "c": 100200,
+        "h": 100600,
+        "l": 100200,
+        "o": 100200,
+        "t": 1785542400
+      },
+      {
+        "c": 99400,
+        "h": 100300,
+        "l": 99400,
+        "o": 99400,
+        "t": 1785546000
+      }
+    ],
+    "card": {
+      "asset": "BTC",
+      "card_id": "golden-long-invalidated",
+      "confidence": "mod",
+      "context": {
+        "grade": "B",
+        "regime": "ranging"
+      },
+      "created_at": "2026-08-01T00:00:00Z",
+      "direction": "long",
+      "entry_zone": {
+        "max": 100500.0,
+        "min": 100000.0
+      },
+      "horizon_expiry": "2026-08-04T00:00:00Z",
+      "invalidation": 99500.0,
+      "management": null,
+      "ruleset": "golden",
+      "source": {
+        "brief_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "brief_id": "golden",
+        "lexicon_version": "v0.6",
+        "model_id": "golden-deck"
+      },
+      "status": "open",
+      "targets": [
+        102500.0
+      ],
+      "timeframe": "swing"
+    },
+    "card_hash": "f94942a51e39346ccc0272419a0cf1ccda211074814c3fdbdc17b941dae42ef9",
+    "case_id": "long-invalidated",
+    "expect": {
+      "mae_r": -1.0,
+      "mfe_r": -1.0,
+      "r": -1.0,
+      "status": "invalidated"
+    },
+    "now_ts": 1785801600,
+    "why": "The mirror loss. MFE = -1.0R is not a typo: no favorable excursion was ever RECORDED, because the fill candle contributes only its adverse side. A rewrite that starts reporting a positive MFE here has quietly changed what the excursion means, and the virtual policies feed on it."
+  },
+  {
+    "candles": [
+      {
+        "c": 101000,
+        "h": 102000,
+        "l": 101000,
+        "o": 101000,
+        "t": 1785542400
+      },
+      {
+        "c": 101200,
+        "h": 102400,
+        "l": 101200,
+        "o": 101200,
+        "t": 1785546000
+      }
+    ],
+    "card": {
+      "asset": "BTC",
+      "card_id": "golden-long-no-fill",
+      "confidence": "mod",
+      "context": {
+        "grade": "B",
+        "regime": "ranging"
+      },
+      "created_at": "2026-08-01T00:00:00Z",
+      "direction": "long",
+      "entry_zone": {
+        "max": 100500.0,
+        "min": 100000.0
+      },
+      "horizon_expiry": "2026-08-04T00:00:00Z",
+      "invalidation": 99500.0,
+      "management": null,
+      "ruleset": "golden",
+      "source": {
+        "brief_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "brief_id": "golden",
+        "lexicon_version": "v0.6",
+        "model_id": "golden-deck"
+      },
+      "status": "open",
+      "targets": [
+        102500.0
+      ],
+      "timeframe": "swing"
+    },
+    "card_hash": "3e0e87cc3b12896737da12da6905efc9502a8e2c7d35fb121c76e2c25ba50d4a",
+    "case_id": "long-no-fill",
+    "expect": {
+      "r": null,
+      "status": "no_fill"
+    },
+    "now_ts": 1785801600,
+    "why": "Price never enters the zone. no_fill carries r = None and must stay OUT of expectancy \u2014 zone quality is not plan quality."
+  },
+  {
+    "candles": [
+      {
+        "c": 100200,
+        "h": 100600,
+        "l": 100200,
+        "o": 100200,
+        "t": 1785542400
+      },
+      {
+        "c": 100800,
+        "h": 101000,
+        "l": 100400,
+        "o": 100400,
+        "t": 1785546000
+      }
+    ],
+    "card": {
+      "asset": "BTC",
+      "card_id": "golden-long-expired",
+      "confidence": "mod",
+      "context": {
+        "grade": "B",
+        "regime": "ranging"
+      },
+      "created_at": "2026-08-01T00:00:00Z",
+      "direction": "long",
+      "entry_zone": {
+        "max": 100500.0,
+        "min": 100000.0
+      },
+      "horizon_expiry": "2026-08-04T00:00:00Z",
+      "invalidation": 99500.0,
+      "management": null,
+      "ruleset": "golden",
+      "source": {
+        "brief_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "brief_id": "golden",
+        "lexicon_version": "v0.6",
+        "model_id": "golden-deck"
+      },
+      "status": "open",
+      "targets": [
+        102500.0
+      ],
+      "timeframe": "swing"
+    },
+    "card_hash": "9947972f648c037fa396efc18ff36040a67dcab53534c91981f0b7875882f068",
+    "case_id": "long-expired",
+    "expect": {
+      "mae_r": -0.3,
+      "mfe_r": 0.5,
+      "r": 0.3,
+      "status": "expired"
+    },
+    "now_ts": 1785801600,
+    "why": "Fills, drifts, hits nothing. Expiry marks to the last usable close (100800 = +0.3R), and the excursions keep the full range the position actually saw."
+  },
+  {
+    "candles": [
+      {
+        "c": 99400,
+        "h": 100600,
+        "l": 99400,
+        "o": 99400,
+        "t": 1785542400
+      }
+    ],
+    "card": {
+      "asset": "BTC",
+      "card_id": "golden-long-fill-and-stop",
+      "confidence": "mod",
+      "context": {
+        "grade": "B",
+        "regime": "ranging"
+      },
+      "created_at": "2026-08-01T00:00:00Z",
+      "direction": "long",
+      "entry_zone": {
+        "max": 100500.0,
+        "min": 100000.0
+      },
+      "horizon_expiry": "2026-08-04T00:00:00Z",
+      "invalidation": 99500.0,
+      "management": null,
+      "ruleset": "golden",
+      "source": {
+        "brief_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "brief_id": "golden",
+        "lexicon_version": "v0.6",
+        "model_id": "golden-deck"
+      },
+      "status": "open",
+      "targets": [
+        102500.0
+      ],
+      "timeframe": "swing"
+    },
+    "card_hash": "19187b2d0389cae9004f9bc3603258704133eaffd12011e0a5651e88c5c16eef",
+    "case_id": "long-fill-and-stop-same-candle",
+    "expect": {
+      "mae_r": -1.0,
+      "mfe_r": -1.0,
+      "r": -1.0,
+      "status": "invalidated"
+    },
+    "now_ts": 1785801600,
+    "why": "SPEC 5.6 conservatism: one candle spans the zone AND the invalidation. Candle granularity cannot prove the favorable ordering, so the unfavorable one is assumed. This is the rule that keeps a replay from inventing wins."
+  },
+  {
+    "candles": [
+      {
+        "c": 100200,
+        "h": 102600,
+        "l": 100200,
+        "o": 100200,
+        "t": 1785542400
+      }
+    ],
+    "card": {
+      "asset": "BTC",
+      "card_id": "golden-long-fill-and-target",
+      "confidence": "mod",
+      "context": {
+        "grade": "B",
+        "regime": "ranging"
+      },
+      "created_at": "2026-08-01T00:00:00Z",
+      "direction": "long",
+      "entry_zone": {
+        "max": 100500.0,
+        "min": 100000.0
+      },
+      "horizon_expiry": "2026-08-04T00:00:00Z",
+      "invalidation": 99500.0,
+      "management": null,
+      "ruleset": "golden",
+      "source": {
+        "brief_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "brief_id": "golden",
+        "lexicon_version": "v0.6",
+        "model_id": "golden-deck"
+      },
+      "status": "open",
+      "targets": [
+        102500.0
+      ],
+      "timeframe": "swing"
+    },
+    "card_hash": "be4e182b13599475df5ed13be28922050d1a91cd79107d13bf39cea9b2d57416",
+    "case_id": "long-fill-and-target-same-candle",
+    "expect": {
+      "mae_r": 2.0,
+      "mfe_r": 2.0,
+      "r": 2.0,
+      "status": "target_hit"
+    },
+    "now_ts": 1785801600,
+    "why": "The other half of the same rule: fill and target in one candle with NO adverse level touched resolves as a win. Conservatism is not pessimism \u2014 it only bites where an adverse level was actually traded."
+  },
+  {
+    "candles": [
+      {
+        "c": 100500,
+        "h": 101200,
+        "l": 100500,
+        "o": 100500,
+        "t": 1785542400
+      },
+      {
+        "c": 101000,
+        "h": 102600,
+        "l": 101000,
+        "o": 101000,
+        "t": 1785546000
+      }
+    ],
+    "card": {
+      "asset": "BTC",
+      "card_id": "golden-long-boundary",
+      "confidence": "mod",
+      "context": {
+        "grade": "B",
+        "regime": "ranging"
+      },
+      "created_at": "2026-08-01T00:00:00Z",
+      "direction": "long",
+      "entry_zone": {
+        "max": 100500.0,
+        "min": 100000.0
+      },
+      "horizon_expiry": "2026-08-04T00:00:00Z",
+      "invalidation": 99500.0,
+      "management": null,
+      "ruleset": "golden",
+      "source": {
+        "brief_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "brief_id": "golden",
+        "lexicon_version": "v0.6",
+        "model_id": "golden-deck"
+      },
+      "status": "open",
+      "targets": [
+        102500.0
+      ],
+      "timeframe": "swing"
+    },
+    "card_hash": "6a18985b1940335790d0181a84dba46fe9ed0fc47ff6cb5605f7e51a8e2eb346",
+    "case_id": "long-fill-on-zone-boundary",
+    "expect": {
+      "mae_r": 0.0,
+      "mfe_r": 2.0,
+      "r": 2.0,
+      "status": "target_hit"
+    },
+    "now_ts": 1785801600,
+    "why": "A candle whose low is EXACTLY zone.max fills. Touch semantics are inclusive, and an off-by-one here silently converts wins into no_fills across a whole cohort."
+  },
+  {
+    "candles": [
+      {
+        "c": 99900,
+        "h": 100300,
+        "l": 99900,
+        "o": 99900,
+        "t": 1785542400
+      },
+      {
+        "c": 98800,
+        "h": 99800,
+        "l": 98800,
+        "o": 98800,
+        "t": 1785546000
+      },
+      {
+        "c": 97900,
+        "h": 99000,
+        "l": 97900,
+        "o": 97900,
+        "t": 1785549600
+      }
+    ],
+    "card": {
+      "asset": "BTC",
+      "card_id": "golden-short-target",
+      "confidence": "mod",
+      "context": {
+        "grade": "B",
+        "regime": "ranging"
+      },
+      "created_at": "2026-08-01T00:00:00Z",
+      "direction": "short",
+      "entry_zone": {
+        "max": 100500.0,
+        "min": 100000.0
+      },
+      "horizon_expiry": "2026-08-04T00:00:00Z",
+      "invalidation": 101000.0,
+      "management": null,
+      "ruleset": "golden",
+      "source": {
+        "brief_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "brief_id": "golden",
+        "lexicon_version": "v0.6",
+        "model_id": "golden-deck"
+      },
+      "status": "open",
+      "targets": [
+        98000.0
+      ],
+      "timeframe": "swing"
+    },
+    "card_hash": "582aa08a2c628c5fd01f8a9ed99f15b32b699613652177d53c6525d3bb76df44",
+    "case_id": "short-target",
+    "expect": {
+      "mae_r": -0.3,
+      "mfe_r": 2.0,
+      "r": 2.0,
+      "status": "target_hit"
+    },
+    "now_ts": 1785801600,
+    "why": "The short mirror, entry_ref = zone.min. Sign errors are the classic asymmetry bug \u2014 half a cohort silently inverted."
+  },
+  {
+    "candles": [
+      {
+        "c": 99900,
+        "h": 100300,
+        "l": 99900,
+        "o": 99900,
+        "t": 1785542400
+      },
+      {
+        "c": 100200,
+        "h": 101400,
+        "l": 100200,
+        "o": 100200,
+        "t": 1785546000
+      }
+    ],
+    "card": {
+      "asset": "BTC",
+      "card_id": "golden-short-invalidated",
+      "confidence": "mod",
+      "context": {
+        "grade": "B",
+        "regime": "ranging"
+      },
+      "created_at": "2026-08-01T00:00:00Z",
+      "direction": "short",
+      "entry_zone": {
+        "max": 100500.0,
+        "min": 100000.0
+      },
+      "horizon_expiry": "2026-08-04T00:00:00Z",
+      "invalidation": 101000.0,
+      "management": null,
+      "ruleset": "golden",
+      "source": {
+        "brief_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "brief_id": "golden",
+        "lexicon_version": "v0.6",
+        "model_id": "golden-deck"
+      },
+      "status": "open",
+      "targets": [
+        98000.0
+      ],
+      "timeframe": "swing"
+    },
+    "card_hash": "ce53d4677620171ec6c85d390036acbbe02ee0fa97c67d33e684bf64b7b207cf",
+    "case_id": "short-invalidated",
+    "expect": {
+      "mae_r": -1.0,
+      "mfe_r": -1.0,
+      "r": -1.0,
+      "status": "invalidated"
+    },
+    "now_ts": 1785801600,
+    "why": "The short loss: r = -1.0R exactly, whatever the wick beyond the stop. A resolver marking to the wick rather than to the stop inflates every loss in the journal."
+  },
+  {
+    "candles": [
+      {
+        "c": 99900,
+        "h": 100300,
+        "l": 99900,
+        "o": 99900,
+        "t": 1785542400
+      },
+      {
+        "c": 99700,
+        "h": 100100,
+        "l": 99500,
+        "o": 99500,
+        "t": 1785546000
+      }
+    ],
+    "card": {
+      "asset": "BTC",
+      "card_id": "golden-short-expired",
+      "confidence": "mod",
+      "context": {
+        "grade": "B",
+        "regime": "ranging"
+      },
+      "created_at": "2026-08-01T00:00:00Z",
+      "direction": "short",
+      "entry_zone": {
+        "max": 100500.0,
+        "min": 100000.0
+      },
+      "horizon_expiry": "2026-08-04T00:00:00Z",
+      "invalidation": 101000.0,
+      "management": null,
+      "ruleset": "golden",
+      "source": {
+        "brief_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "brief_id": "golden",
+        "lexicon_version": "v0.6",
+        "model_id": "golden-deck"
+      },
+      "status": "open",
+      "targets": [
+        98000.0
+      ],
+      "timeframe": "swing"
+    },
+    "card_hash": "d41c52d0a271746627542ee9a60b9fa67b4f9eefeb50568e38f58a5215da9364",
+    "case_id": "short-expired",
+    "expect": {
+      "mae_r": -0.3,
+      "mfe_r": 0.5,
+      "r": 0.3,
+      "status": "expired"
+    },
+    "now_ts": 1785801600,
+    "why": "Short expiry marks to the last close (99700 = +0.3R). MAE is -0.3R, from the FILL candle's high \u2014 not the -0.1R of the later candle. The excursion keeps the worst point the position ever saw, and my own first derivation of this case got it wrong, which is the argument for the deck."
+  },
+  {
+    "candles": [
+      {
+        "c": 99000,
+        "h": 101000,
+        "l": 99000,
+        "o": 99000,
+        "t": 1785542400
+      }
+    ],
+    "card": {
+      "asset": "BTC",
+      "card_id": "golden-flat-expired",
+      "confidence": "mod",
+      "context": {
+        "grade": "B",
+        "regime": "ranging"
+      },
+      "created_at": "2026-08-01T00:00:00Z",
+      "direction": "flat",
+      "entry_zone": null,
+      "horizon_expiry": "2026-08-04T00:00:00Z",
+      "invalidation": null,
+      "management": null,
+      "ruleset": "golden",
+      "source": {
+        "brief_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "brief_id": "golden",
+        "lexicon_version": "v0.6",
+        "model_id": "golden-deck"
+      },
+      "status": "open",
+      "targets": null,
+      "timeframe": "swing"
+    },
+    "card_hash": "68cf95d9fc955505b4c75b954c6830ddd2093c4b19b0bf685eb5082f63e26388",
+    "case_id": "flat-expired",
+    "expect": {
+      "r": 0.0,
+      "status": "expired"
+    },
+    "now_ts": 1785801600,
+    "why": "A flat card predicts no trade: it expires at 0.0R and must never contribute a fill. Dropping it from the aggregate instead is how a no-trade call disappears from the record."
+  },
+  {
+    "candles": [
+      {
+        "c": 100200,
+        "h": 100600,
+        "l": 100200,
+        "o": 100200,
+        "t": 1785542400
+      }
+    ],
+    "card": {
+      "asset": "BTC",
+      "card_id": "golden-still-open",
+      "confidence": "mod",
+      "context": {
+        "grade": "B",
+        "regime": "ranging"
+      },
+      "created_at": "2026-08-01T00:00:00Z",
+      "direction": "long",
+      "entry_zone": {
+        "max": 100500.0,
+        "min": 100000.0
+      },
+      "horizon_expiry": "2026-08-04T00:00:00Z",
+      "invalidation": 99500.0,
+      "management": null,
+      "ruleset": "golden",
+      "source": {
+        "brief_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "brief_id": "golden",
+        "lexicon_version": "v0.6",
+        "model_id": "golden-deck"
+      },
+      "status": "open",
+      "targets": [
+        102500.0
+      ],
+      "timeframe": "swing"
+    },
+    "card_hash": "dc61d4af71567e5ddebd6fb895928176d34a45aff37b6945aec8e040e7b92fc1",
+    "case_id": "still-open",
+    "expect": {
+      "filled": true,
+      "status": null
+    },
+    "now_ts": 1785549600,
+    "why": "Filled, horizon not yet past: the resolver must emit the fill and STOP. An instrument that resolves an open card early is reading the future."
+  },
+  {
+    "candles": [
+      {
+        "c": 100400,
+        "h": 100600,
+        "l": 100200,
+        "o": 100200,
+        "t": 1785535200
+      },
+      {
+        "c": 102500,
+        "h": 102600,
+        "l": 100200,
+        "o": 102000,
+        "t": 1785830400
+      }
+    ],
+    "card": {
+      "asset": "BTC",
+      "card_id": "golden-outside-window",
+      "confidence": "mod",
+      "context": {
+        "grade": "B",
+        "regime": "ranging"
+      },
+      "created_at": "2026-08-01T00:00:00Z",
+      "direction": "long",
+      "entry_zone": {
+        "max": 100500.0,
+        "min": 100000.0
+      },
+      "horizon_expiry": "2026-08-04T00:00:00Z",
+      "invalidation": 99500.0,
+      "management": null,
+      "ruleset": "golden",
+      "source": {
+        "brief_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "brief_id": "golden",
+        "lexicon_version": "v0.6",
+        "model_id": "golden-deck"
+      },
+      "status": "open",
+      "targets": [
+        102500.0
+      ],
+      "timeframe": "swing"
+    },
+    "card_hash": "05f2977537a3869f92c783e5a5dea2605b0ce9a31722692f25554a8917e0763d",
+    "case_id": "candles-outside-the-window-ignored",
+    "expect": {
+      "r": null,
+      "status": "no_fill"
+    },
+    "now_ts": 1785888000,
+    "why": "A candle BEFORE created_at that would have filled, and one AFTER expiry that would have hit target. Both must be invisible. This is the lookahead class that produced a fake +0.50R edge in the 2.1 loop."
+  },
+  {
+    "candles": [
+      {
+        "c": 100200,
+        "h": 100600,
+        "l": 100200,
+        "o": 100200,
+        "t": 1785542400
+      },
+      {
+        "c": 101000,
+        "h": 102600,
+        "l": 101000,
+        "o": 101000,
+        "t": 1785546000
+      }
+    ],
+    "card": {
+      "asset": "BTC",
+      "card_id": "golden-unclosed",
+      "confidence": "mod",
+      "context": {
+        "grade": "B",
+        "regime": "ranging"
+      },
+      "created_at": "2026-08-01T00:00:00Z",
+      "direction": "long",
+      "entry_zone": {
+        "max": 100500.0,
+        "min": 100000.0
+      },
+      "horizon_expiry": "2026-08-04T00:00:00Z",
+      "invalidation": 99500.0,
+      "management": null,
+      "ruleset": "golden",
+      "source": {
+        "brief_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "brief_id": "golden",
+        "lexicon_version": "v0.6",
+        "model_id": "golden-deck"
+      },
+      "status": "open",
+      "targets": [
+        102500.0
+      ],
+      "timeframe": "swing"
+    },
+    "card_hash": "2477499a6177eaa97c6ad07ddf36346e760980c5cd232981bd9c1e791022e226",
+    "case_id": "unclosed-candle-ignored",
+    "expect": {
+      "filled": true,
+      "status": null
+    },
+    "now_ts": 1785549599,
+    "why": "The last candle is still forming (t + span > now_ts). Acting on it is the intrabar lookahead a live runner would never have had."
+  },
+  {
+    "candles": [
+      {
+        "c": 100200,
+        "h": 100600,
+        "l": 100200,
+        "o": 100200,
+        "t": 1785542400
+      },
+      {
+        "c": 100600,
+        "h": 101200,
+        "l": 100600,
+        "o": 100600,
+        "t": 1785546000
+      },
+      {
+        "c": 101100,
+        "h": 102600,
+        "l": 101100,
+        "o": 101100,
+        "t": 1785549600
+      }
+    ],
+    "card": {
+      "asset": "BTC",
+      "card_id": "golden-partial-target",
+      "confidence": "mod",
+      "context": {
+        "grade": "B",
+        "regime": "ranging"
+      },
+      "created_at": "2026-08-01T00:00:00Z",
+      "direction": "long",
+      "entry_zone": {
+        "max": 100500.0,
+        "min": 100000.0
+      },
+      "horizon_expiry": "2026-08-04T00:00:00Z",
+      "invalidation": 99500.0,
+      "management": {
+        "be_after_partial": true,
+        "partial_frac": 0.5,
+        "partial_r": 0.5
+      },
+      "ruleset": "golden",
+      "source": {
+        "brief_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "brief_id": "golden",
+        "lexicon_version": "v0.6",
+        "model_id": "golden-deck"
+      },
+      "status": "open",
+      "targets": [
+        102500.0
+      ],
+      "timeframe": "swing"
+    },
+    "card_hash": "0830a637f0a7bb4a43879231e89e3bc93310118b8edbb9bd609482627f3e8042",
+    "case_id": "partial-then-target",
+    "expect": {
+      "mae_r": -0.3,
+      "mfe_r": 2.0,
+      "r": 1.25,
+      "status": "target_hit"
+    },
+    "now_ts": 1785801600,
+    "why": "swing-2.0 management, and the arithmetic Vincent rejected on sight: banking 50% at +0.5R turns a +2.0R winner into +1.25R (0.25 banked + half of 2.0). The deck holds the number so the trade-off stays visible rather than argued."
+  },
+  {
+    "candles": [
+      {
+        "c": 100200,
+        "h": 100600,
+        "l": 100200,
+        "o": 100200,
+        "t": 1785542400
+      },
+      {
+        "c": 100600,
+        "h": 101200,
+        "l": 100600,
+        "o": 100600,
+        "t": 1785546000
+      },
+      {
+        "c": 100400,
+        "h": 101000,
+        "l": 100400,
+        "o": 100400,
+        "t": 1785549600
+      }
+    ],
+    "card": {
+      "asset": "BTC",
+      "card_id": "golden-partial-be",
+      "confidence": "mod",
+      "context": {
+        "grade": "B",
+        "regime": "ranging"
+      },
+      "created_at": "2026-08-01T00:00:00Z",
+      "direction": "long",
+      "entry_zone": {
+        "max": 100500.0,
+        "min": 100000.0
+      },
+      "horizon_expiry": "2026-08-04T00:00:00Z",
+      "invalidation": 99500.0,
+      "management": {
+        "be_after_partial": true,
+        "partial_frac": 0.5,
+        "partial_r": 0.5
+      },
+      "ruleset": "golden",
+      "source": {
+        "brief_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "brief_id": "golden",
+        "lexicon_version": "v0.6",
+        "model_id": "golden-deck"
+      },
+      "status": "open",
+      "targets": [
+        102500.0
+      ],
+      "timeframe": "swing"
+    },
+    "card_hash": "37fa7c7f27ac311a23ebb3b71e28845a4e2453ad28b24c23960a6efbd1e7922f",
+    "case_id": "partial-then-break-even",
+    "expect": {
+      "mae_r": -0.3,
+      "mfe_r": 0.7,
+      "r": 0.25,
+      "status": "invalidated"
+    },
+    "now_ts": 1785801600,
+    "why": "The other side of that trade-off: the partial banks +0.25R, price returns to entry, the break-even stop exits at 0.0R. Net +0.25R instead of -1.0R \u2014 the salvage the policy is actually for."
+  },
+  {
+    "candles": [
+      {
+        "c": 100200,
+        "h": 100600,
+        "l": 100200,
+        "o": 100200,
+        "t": 1785542400
+      },
+      {
+        "c": 100550,
+        "h": 100950,
+        "l": 100550,
+        "o": 100550,
+        "t": 1785546000
+      }
+    ],
+    "card": {
+      "asset": "BTC",
+      "card_id": "golden-partial-unreached",
+      "confidence": "mod",
+      "context": {
+        "grade": "B",
+        "regime": "ranging"
+      },
+      "created_at": "2026-08-01T00:00:00Z",
+      "direction": "long",
+      "entry_zone": {
+        "max": 100500.0,
+        "min": 100000.0
+      },
+      "horizon_expiry": "2026-08-04T00:00:00Z",
+      "invalidation": 99500.0,
+      "management": {
+        "be_after_partial": true,
+        "partial_frac": 0.5,
+        "partial_r": 0.5
+      },
+      "ruleset": "golden",
+      "source": {
+        "brief_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "brief_id": "golden",
+        "lexicon_version": "v0.6",
+        "model_id": "golden-deck"
+      },
+      "status": "open",
+      "targets": [
+        100900.0
+      ],
+      "timeframe": "swing"
+    },
+    "card_hash": "d2685204e5b47581e9908ba5e420d0f3be65f525256655eebb4327a7d5ddaa4f",
+    "case_id": "partial-never-reached",
+    "expect": {
+      "mae_r": -0.3,
+      "mfe_r": 0.4,
+      "r": 0.4,
+      "status": "target_hit"
+    },
+    "now_ts": 1785801600,
+    "why": "A target closer than the partial level (+0.4R < +0.5R). Nothing may be banked at a price that never traded, so the card resolves at its raw +0.4R. MFE is +0.4R and not the +0.45R of the resolving candle's high: the EXIT candle contributes only its exit price, because the ordering inside it is unprovable."
+  },
+  {
+    "candles": [
+      {
+        "c": 100200,
+        "h": 100600,
+        "l": 100200,
+        "o": 100200,
+        "t": 1785542400
+      },
+      {
+        "c": 100500,
+        "h": 101500,
+        "l": 100500,
+        "o": 100500,
+        "t": 1785542700
+      },
+      {
+        "c": 101000,
+        "h": 102600,
+        "l": 101000,
+        "o": 101000,
+        "t": 1785543000
+      }
+    ],
+    "card": {
+      "asset": "BTC",
+      "card_id": "golden-intraday-target",
+      "confidence": "mod",
+      "context": {
+        "grade": "B",
+        "regime": "ranging"
+      },
+      "created_at": "2026-08-01T00:00:00Z",
+      "direction": "long",
+      "entry_zone": {
+        "max": 100500.0,
+        "min": 100000.0
+      },
+      "horizon_expiry": "2026-08-01T12:00:00Z",
+      "invalidation": 99500.0,
+      "management": null,
+      "ruleset": "golden",
+      "source": {
+        "brief_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "brief_id": "golden",
+        "lexicon_version": "v0.6",
+        "model_id": "golden-deck"
+      },
+      "status": "open",
+      "targets": [
+        102500.0
+      ],
+      "timeframe": "intraday"
+    },
+    "card_hash": "5ca2ce982068095b4cfb11e9c46e407725f68a405bd863f55e251af25485fbc6",
+    "case_id": "intraday-target",
+    "expect": {
+      "mae_r": -0.3,
+      "mfe_r": 2.0,
+      "r": 2.0,
+      "status": "target_hit"
+    },
+    "now_ts": 1785585600,
+    "why": "Same machine on 5m candles and a 12h horizon. The intraday cohort is counted separately and must resolve on its own granularity."
+  },
+  {
+    "candles": [
+      {
+        "c": 100200,
+        "h": 100600,
+        "l": 100200,
+        "o": 100200,
+        "t": 1785542400
+      },
+      {
+        "c": 99400,
+        "h": 100300,
+        "l": 99400,
+        "o": 99400,
+        "t": 1785542700
+      }
+    ],
+    "card": {
+      "asset": "BTC",
+      "card_id": "golden-intraday-invalidated",
+      "confidence": "mod",
+      "context": {
+        "grade": "B",
+        "regime": "ranging"
+      },
+      "created_at": "2026-08-01T00:00:00Z",
+      "direction": "long",
+      "entry_zone": {
+        "max": 100500.0,
+        "min": 100000.0
+      },
+      "horizon_expiry": "2026-08-01T12:00:00Z",
+      "invalidation": 99500.0,
+      "management": null,
+      "ruleset": "golden",
+      "source": {
+        "brief_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "brief_id": "golden",
+        "lexicon_version": "v0.6",
+        "model_id": "golden-deck"
+      },
+      "status": "open",
+      "targets": [
+        102500.0
+      ],
+      "timeframe": "intraday"
+    },
+    "card_hash": "3d14b813f2e91554c85b1488b0e37f2b7499b13c8a9a6294ebef149fa4b793e4",
+    "case_id": "intraday-invalidated",
+    "expect": {
+      "mae_r": -1.0,
+      "mfe_r": -1.0,
+      "r": -1.0,
+      "status": "invalidated"
+    },
+    "now_ts": 1785585600,
+    "why": "The intraday loss on 5m. A timeframe that silently resolved on 1h would read the same here and be wrong everywhere else."
+  },
+  {
+    "candles": [
+      {
+        "c": 101000,
+        "h": 102000,
+        "l": 101000,
+        "o": 101000,
+        "t": 1785542400
+      },
+      {
+        "c": 101100,
+        "h": 102200,
+        "l": 101100,
+        "o": 101100,
+        "t": 1785542700
+      }
+    ],
+    "card": {
+      "asset": "BTC",
+      "card_id": "golden-intraday-no-fill",
+      "confidence": "mod",
+      "context": {
+        "grade": "B",
+        "regime": "ranging"
+      },
+      "created_at": "2026-08-01T00:00:00Z",
+      "direction": "long",
+      "entry_zone": {
+        "max": 100500.0,
+        "min": 100000.0
+      },
+      "horizon_expiry": "2026-08-01T12:00:00Z",
+      "invalidation": 99500.0,
+      "management": null,
+      "ruleset": "golden",
+      "source": {
+        "brief_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "brief_id": "golden",
+        "lexicon_version": "v0.6",
+        "model_id": "golden-deck"
+      },
+      "status": "open",
+      "targets": [
+        102500.0
+      ],
+      "timeframe": "intraday"
+    },
+    "card_hash": "e0866d4290a6601c8a6d54b76a9bbeb49a28b7a7cc66b2529e8a96b304ebed10",
+    "case_id": "intraday-no-fill",
+    "expect": {
+      "r": null,
+      "status": "no_fill"
+    },
+    "now_ts": 1785585600,
+    "why": "An intraday card whose zone is never touched inside its 12h horizon. no_fill, r = None, out of expectancy \u2014 the same rule as swing, on the cohort that turns over fastest."
+  }
+]
