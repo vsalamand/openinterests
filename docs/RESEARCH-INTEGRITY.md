@@ -127,15 +127,67 @@ non testé de chacune ; puis **une famille TPO spécifiée pour de vrai**,
 au format falsifiable, passée au comex puis au veto. **Modèle : Fable**
 (conception) puis Sonnet (implémentation).
 
-### Chantier 3 — Agent par setup, en défenseur adversarial
+Ce chantier est devenu le **prérequis du chantier 3** : la carte ne
+sert plus seulement à voir les angles morts, elle **définit les
+domaines** que les agents par approche possèdent. Les deux étaient
+séparés ; ils forment maintenant une séquence — cartographier, puis
+affecter un propriétaire à chaque case.
 
-L'idée de Vincent, avec le mandat inversé : l'objectif n'est **pas**
-« optimise jusqu'à trouver du vert » (qui produit mécaniquement un faux
-positif sur un historique fini), c'est **« rends la mort de ce setup
-honnête »**. Son livrable est un *test corrigé*, jamais un setup
-promu ; il n'a pas le droit de déclarer un edge — seul le forward le
-peut. Première mission : auditer les 8 morts enregistrées avec
-l'instrument corrigé.
+### Chantier 3 — Un agent par APPROCHE (pas par setup)
+
+Amendement de Vincent, 2026-08-11 : *"si un agent par setup c'est trop,
+pourquoi pas un agent par type d'approche ?"* — retenu, c'est meilleur
+que la version par setup, pour une raison structurelle :
+
+- **Un agent par setup ne peut défendre que ce qui existe déjà.** Un
+  agent par approche a un mandat de COUVERTURE — « tout ce qui relève
+  de cette école est ma responsabilité » — donc il doit trouver ce qui
+  MANQUE. C'est exactement la faille qui a produit l'angle mort TPO :
+  personne ne possédait le domaine « auction/market profile ».
+- **Moins d'agents = moins d'inflation des comparaisons multiples.**
+  5 domaines contre potentiellement des dizaines de setups.
+- **Le savoir s'accumule au lieu de mourir avec le setup.** Les setups
+  meurent souvent (8 morts) ; les approches, elles, se cartographient
+  et se moissonnent. Un propriétaire stable traverse les naissances et
+  les morts.
+- **Ça donne enfin un propriétaire à la question qu'on ne sait pas
+  poser** : l'orderflow est le domaine le plus creusé ET celui qui a
+  produit nos seuls survivants — est-ce le bon filon, ou juste le seul
+  endroit où on a creusé ? Aujourd'hui, rien ne permet de trancher.
+
+**Mandat permanent, en trois parts** — le rôle de défenseur
+adversarial est absorbé, pas perdu :
+
+1. **Couvrir** — tenir à jour la carte de son domaine : quels
+   mécanismes existent dans cette école, lesquels sont testés,
+   lesquels ne le sont pas.
+2. **Auditer** — posséder les morts de son domaine et les re-vérifier
+   contre l'instrument corrigé (P1/P3). Livrable = un *test corrigé*,
+   jamais un setup promu.
+3. **Proposer** — générer des candidats falsifiables sur la part non
+   couverte de sa carte, avec un **budget de recherche déclaré** pour
+   que le compte des comparaisons multiples reste honnête.
+
+Règle inchangée : **aucun agent n'a le droit de déclarer un edge** —
+seul le forward le peut.
+
+Les cinq domaines proposés (la carte du chantier 2 les définit
+formellement) : auction/market profile, orderflow/delta,
+positionnement/dérivés, temporel/calendaire, cross-asset/relatif.
+
+**Deux risques que la version par setup n'avait pas** :
+
+- **Frontières floues.** « Absorption au bord d'une aire de valeur »
+  est-elle orderflow ou auction ? T2 était littéralement les deux. Le
+  risque réel n'est pas le doublon de travail, c'est **la même
+  hypothèse testée deux fois sous deux noms**, ce qui gonfle le compte
+  des comparaisons multiples de façon invisible. Parade : la
+  déduplication se fait au REGISTRE partagé, jamais chez l'agent.
+- **Biais de survie du domaine.** Un agent chargé d'explorer une école
+  n'a aucun chemin naturel vers « mon école est stérile ». Parade :
+  **« domaine épuisé » doit être un verdict de première classe**,
+  attendu et sans pénalité — sinon l'agent produira des variantes
+  indéfiniment pour justifier son existence.
 
 Deux contraintes à trancher avant de construire :
 
