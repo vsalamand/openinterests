@@ -1,4 +1,70 @@
-# Idle. Write a read-only diagnostic command here and push to run it on the
-# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
-# that fired it — never left armed.
-echo "probe idle"
+# Two questions in one probe.
+# 1. Does the measurement guardrail (chantier A) hold on the REAL cache?
+# 2. Is HYPE served by the two feeds we already use (Vincent: HYPE over SOL)?
+# The probe channel does NOT sync the tree — reset first (CLAUDE.md).
+git fetch --quiet origin main && git reset --hard --quiet origin/main
+set -a; . ./.env; set +a
+
+echo "=== 1. health_check (research-integrity effects) ==="
+./.venv/bin/python deploy/health_check.py 2>&1 | grep -iE "veto|deck|research|categor|non-zero|failure"
+
+echo
+echo "=== 2. Golden Deck on the VPS interpreter ==="
+PYTHONPATH=src ./.venv/bin/python -c "
+from openinterests.research import golden
+v = golden.replay()
+print('CALIBRATED' if not v else 'DRIFT: ' + repr(v))
+print('cases:', len(golden.load_deck()))
+"
+
+echo
+echo "=== 3. Veto verdict path on the real cache (stratification block) ==="
+PYTHONPATH=src ./.venv/bin/python analysis/veto22.py --days 1 \
+    --families t1_sweep,t3_capitulation 2>&1 | tail -40
+echo "veto22 exit code: $?"
+
+echo
+echo "=== 4. HYPE data availability (read-only) ==="
+PYTHONPATH=src ./.venv/bin/python -c "
+import json, urllib.request
+from openinterests.data.http import post_json
+
+# a) Hyperliquid — the venue whose candles already resolve every card.
+for coin in ('HYPE', 'SOL'):
+    try:
+        d = post_json('https://api.hyperliquid.xyz/info',
+                      {'type': 'candleSnapshot',
+                       'req': {'coin': coin, 'interval': '5m',
+                               'startTime': 1735689600000,
+                               'endTime': 1735776000000}})
+        print(f'HL {coin}: {len(d or [])} candles for one day')
+    except Exception as e:
+        print(f'HL {coin}: FAILED {type(e).__name__}: {e}')
+
+# b) Binance — the venue the 5m research cache is built from.
+for sym in ('HYPEUSDT', 'SOLUSDT'):
+    try:
+        u = ('https://api.binance.com/api/v3/klines?symbol=' + sym +
+             '&interval=5m&limit=1&startTime=1735689600000')
+        with urllib.request.urlopen(u, timeout=20) as r:
+            k = json.load(r)
+        print(f'Binance {sym}: {len(k)} candle(s) at 2025-01-01')
+    except Exception as e:
+        print(f'Binance {sym}: {type(e).__name__}: {e}')
+
+# c) How far back does each go? First available 1d candle.
+for sym in ('HYPEUSDT', 'SOLUSDT'):
+    try:
+        u = ('https://api.binance.com/api/v3/klines?symbol=' + sym +
+             '&interval=1d&limit=1&startTime=1500000000000')
+        with urllib.request.urlopen(u, timeout=20) as r:
+            k = json.load(r)
+        import datetime
+        if k:
+            ts = datetime.datetime.utcfromtimestamp(k[0][0] / 1000)
+            print(f'Binance {sym}: history starts {ts:%Y-%m-%d}')
+        else:
+            print(f'Binance {sym}: no history returned')
+    except Exception as e:
+        print(f'Binance {sym}: {type(e).__name__}: {e}')
+"
