@@ -67,6 +67,82 @@ GRIDS = {
 }
 
 
+#: An instrument may not be trusted until it reproduces a result the
+#: PREVIOUS instrument already produced (docs/RESEARCH-INTEGRITY.md P1,
+#: 2026-08-11 — T1 sweep-reclaim was killed by an instrument regression,
+#: not the market: this same file pooled the CVD-confirmed/unconfirmed
+#: populations and never read the `grade` field carrying the split).
+#: Strict on population COUNTS (n per grade) — the pooling bug's exact
+#: signature is a count silently changing while the mean stays
+#: plausible — tolerant on the MEAN (a sign/threshold expectation, not
+#: an exact float: the 200d cache window rolls forward every fetch, so
+#: an exact-float pin would false-fail on a clean instrument).
+#:
+#: Both cells sourced from BTC, 200d, 5m Binance cache (`data/
+#: binance_5m.jsonl`), t1_sweep at its frozen default params
+#: (depth_atr_frac=0.3, reclaim_min=45 — GRIDS' center cell):
+#:   B (confirmed):   gate 2.0 +0.38R net/fill, n=23
+#:                     (docs/INTRADAY-V2-SPEC.md ~L263-277)
+#:   C (unconfirmed):  gate 2.0 -0.36R net/fill, n=62 (same source)
+#: the 2026-08-11 grid re-test reproduced the identical 23/62 split on
+#: this instrument (docs/RESEARCH-FINDINGS.md R-01).
+CALIBRATION = {
+    "t1_sweep": {"B": {"n": 23, "mean_net_min": 0.0},
+                "C": {"n": 62, "mean_net_max": -0.15}},
+}
+
+
+def _calib_bound_desc(ref: dict) -> str:
+    if "mean_net_min" in ref:
+        return f">= {ref['mean_net_min']:+.2f}R"
+    return f"<= {ref['mean_net_max']:+.2f}R"
+
+
+def _calib_mean_ok(mean: "float | None", ref: dict) -> bool:
+    if mean is None:
+        return False
+    if "mean_net_min" in ref:
+        return mean >= ref["mean_net_min"]
+    return mean <= ref["mean_net_max"]
+
+
+def calibrate(cache: Path = Path("data/binance_5m.jsonl")) -> int:
+    """Replay every CALIBRATION reference against the cached candles and
+    print PASS/FAIL — never a silent pass, because a silent pass is
+    exactly the failure mode this exists to catch (the T1 pooling bug
+    shipped through a fully green test suite; nothing replayed the
+    SPLIT populations against a number the previous instrument already
+    produced). Never fetches — this dev container is geo-blocked from
+    Binance; the real calibration run is on the VPS where the 200d
+    cache lives (docs/RESEARCH-INTEGRITY.md P1)."""
+    if not cache.exists():
+        print(f"calibrate: no cache at {cache} — this container is "
+              "geo-blocked from Binance, so there is nothing to replay "
+              "here. Run `analysis/veto22.py --days 200` on the VPS "
+              "first to build the cache, then `--calibrate` there.")
+        return 0
+    days = load_days(cache)
+    states = build_states21(days)
+    ok = True
+    for family, grades in CALIBRATION.items():
+        for grade, ref in sorted(grades.items()):
+            nets = _replay_cell(days, states, family, {},
+                                filter_fn=lambda s, g=grade: s.get("grade") == g)
+            n, mean = len(nets), (statistics.mean(nets) if nets else None)
+            n_ok = n == ref["n"]
+            mean_ok = _calib_mean_ok(mean, ref)
+            passed = n_ok and mean_ok
+            ok = ok and passed
+            mean_s = f"{mean:+.3f}R" if mean is not None else "n/a"
+            print(f"{'PASS' if passed else 'FAIL'} {family}[{grade}]: "
+                  f"n={n} (expected {ref['n']}) "
+                  f"mean={mean_s} (expected {_calib_bound_desc(ref)})")
+    print("calibrate: " + ("PASS — instrument reproduces the reference "
+          "split" if ok else "FAIL — do not trust this instrument's "
+          "verdicts until this passes"))
+    return 0 if ok else 1
+
+
 def _grid_cells(grid: dict) -> list:
     """Cartesian product of a {param: (values...)} grid -> [{param: v}]."""
     import itertools
@@ -201,7 +277,14 @@ def main() -> int:
                          "grade (T1's own CVD confirmation, B=confirmed/"
                          "C=unconfirmed — 2.0's exact product/witness split, "
                          "silently pooled together by every 2.2 pass so far)")
+    ap.add_argument("--calibrate", action="store_true",
+                    help="reproduce CALIBRATION's known-prior results off "
+                         "the existing cache and PASS/FAIL (docs/"
+                         "RESEARCH-INTEGRITY.md P1) — never fetches, exits "
+                         "non-zero on any drift")
     args = ap.parse_args()
+    if args.calibrate:
+        return calibrate()
     families = [f.strip() for f in args.families.split(",") if f.strip()]
     cache = Path("data/binance_5m.jsonl")
     n = fetch_binance_5m(args.days, cache)

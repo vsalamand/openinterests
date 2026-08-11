@@ -370,6 +370,35 @@ def test_a_section_without_a_table_never_swallows_the_row_into_fixed():
     assert "labels tiny" not in after.split("## Fixed")[1], after
 
 
+def test_every_open_row_in_the_research_register_names_a_real_test():
+    """docs/RESEARCH-INTEGRITY.md P2: a market/measurement finding that
+    must survive future pipeline rewrites is registered with the test
+    that fails the day a rewrite stops honoring it — prose alone did
+    nothing (the CVD-split fact was written on 2026-08-09 and the
+    pooling bug shipped anyway). Mirrors
+    `test_every_test_the_register_names_actually_exists` for
+    PANEL-FINDINGS, but stricter: RESEARCH-FINDINGS has no `(à définir)`
+    placeholder — an open row here IS the claim that a test already
+    guards it, so every open row must name one that exists."""
+    import re
+    reg = (REPO / "docs" / "RESEARCH-FINDINGS.md").read_text(encoding="utf-8")
+    open_section = reg.split("## Open")[1].split("## Fixed")[0]
+    named = []
+    for row in open_section.splitlines():
+        if not row.startswith("| R-"):
+            continue
+        m = re.findall(r"`(test_[a-z0-9_]+)`", row)
+        assert m, row               # every open row names at least one test
+        named.extend(m)
+    assert len(named) >= 2, named   # R-01 and R-02, at minimum
+    have = set()
+    for f in (REPO / "tests").rglob("test_*.py"):
+        have |= set(re.findall(r"^def (test_[a-z0-9_]+)",
+                               f.read_text(encoding="utf-8"), re.MULTILINE))
+    missing = sorted(set(named) - have)
+    assert missing == [], missing
+
+
 def test_three_vendors_citing_one_id_is_one_round_not_three():
     """The column claims ROUNDS — "a finding on its sixth round is not an
     opinion, it is a number" — and the deferral decisions quote that number.
