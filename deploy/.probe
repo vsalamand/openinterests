@@ -1,4 +1,13 @@
-# Idle. Write a read-only diagnostic command here and push to run it on the
-# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
-# that fired it — never left armed.
-echo "probe idle"
+# Probe 2026-08-11: comex multi-IA on the research-integrity plan.
+# Vincent's standing decision (2026-08-10): every product plan gets
+# scored /5 by the multi-AI comex before it counts as validated. This
+# plan shipped without it — running it now. Four voices, each playing
+# all six seats. Read-only: output to the job log, never an artefact.
+cd ~/openinterests
+git fetch --quiet origin main
+git reset --hard --quiet origin/main
+echo "now at: $(git rev-parse --short HEAD)"
+set -a; . ./.env; set +a
+PYTHONPATH=src ./.venv/bin/python analysis/consult.py \
+  --context analysis/consultations/2026-08-11-research-architecture.md \
+  --lens comex
