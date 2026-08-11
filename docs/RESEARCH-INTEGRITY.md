@@ -113,6 +113,24 @@ insuffisant, à compléter*.
 
 ## 3. Les chantiers — v2
 
+**En clair** (Vincent, 2026-08-11 : *"présente le plan de façon simple à
+comprendre car les noms de chantiers ne sont pas clairs. À quoi
+servent-ils et en quoi le produit est meilleur après"*). Les lettres
+sont des étiquettes de suivi ; ce tableau est ce qu'elles veulent dire.
+
+| # | Nom clair | À quoi ça sert | Le produit après |
+|---|---|---|---|
+| A | **Le garde-fou de mesure** | Empêcher qu'un chiffre agrégé cache une sous-population qui bouge à l'inverse | Une famille ne peut plus mourir d'une erreur d'arithmétique en silence — le build casse |
+| A′ | **Le seuil de sélection mesuré** | Le « 4 axes sur 6 » qui rejette les setups a été choisi, jamais mesuré | Le seuil devient une courbe mesurée ; s'il est trop strict, on récupère des setups qu'on jetait |
+| B | **Le vrai profil de volume** | Le code écrase le volume d'une bougie sur un seul prix, ce qui interdit toute une école | Débloque le Market Profile / TPO — la grammaire des zones de valeur |
+| C | **La rotation des écoles de trading** | On ne couvre qu'une fraction des grandes familles de setups | Chaque quinzaine une école est explorée à fond : un candidat, ou un verdict écrit de stérilité |
+| D | **La puissance statistique** | Un an de BTC seul ne donne jamais assez de trades pour trancher | Le même temps produit plusieurs fois plus de preuves, sur plusieurs instruments |
+
+Le fil : A garantit que le chiffre est honnête ; A′ arrête de jeter des
+setups sur un seuil arbitraire ; B ouvre une école qu'on ne savait pas
+lire ; C systématise l'exploration ; D fait arriver les réponses en
+semaines plutôt qu'en mois.
+
 **Ce qui est SUPPRIMÉ, à l'unanimité des quatre voix** : l'architecture
 multi-agents LLM. *« Cinq agents-domaines sur un VPS de 961 Mo avec un
 canal séquentiel à 40 s, c'est de l'organigramme, pas de
@@ -218,7 +236,7 @@ ici pour ne pas être redécouvert dans six semaines**. Le compteur
 d'axes manquants exigé par A′ est précisément ce qui le rendra
 mesurable.
 
-### Chantier B — Primitive de profil de volume réel *(semaines 2-3)*
+### Chantier B — Le vrai profil de volume *(semaines 2-3)*
 
 - **Livrable** : remplacer l'approximation `(H+L+C)/3` par une vraie
   distribution par **bins de prix** (POC/VAH/VAL dérivés), testée
@@ -227,6 +245,32 @@ mesurable.
 - **Coût** : 2-4 j humains, 0 $ API, ~15 Mo permanents.
 - **Échec** : le chantier TPO est **annulé, pas dégradé** — on ne
   construit pas Market Profile sur une approximation.
+
+**LIVRÉ le 2026-08-11.** `spread_profile` répartit le volume d'une
+bougie sur les bins qu'elle a réellement traversés, uniformément sur
+`[low, high]` — la seule répartition qui ne prétend pas connaître une
+distribution intra-bougie inconnaissable sans données tick. Calibré
+contre une vérité terrain construite par agrégation : une bande de
+prints dont le profil vrai est calculé directement, puis repliée en
+bougies 5m et 1h que les primitives doivent retrouver. Résultat sur
+1h — l'intervalle du profil hebdomadaire des briefs :
+
+| | POC | VAL | VAH | bins |
+|---|---|---|---|---|
+| vérité | 100000 | 100000 | 100500 | 7 |
+| `(h+l+c)/3` | 100400 | 100200 | 100400 | **2** |
+| `spread_profile` | 100100 | 100100 | 100500 | 7 |
+
+L'ancienne écrase un profil de sept niveaux en deux et place le POC à
+quatre bins de la vérité. La nouvelle est à un bin, et converge encore
+sur des bougies plus fines (propriété testée, pas supposée).
+
+**Le produit n'est PAS basculé dessus, et c'est délibéré.** POC, VAH et
+VAL alimentent les briefs, les niveaux des plans et le `context` hashé
+des cartes : les déplacer est un changement de RULESET versionné, pas
+un refactor — et swing-2.2 vient de lancer sa cohorte. La bascule est
+une décision de Vincent avec son bump de version ; la primitive est
+prête et le chantier C l'utilise côté recherche dès maintenant.
 
 ### Chantier C — Rotation séquentielle, un domaine à la fois *(semaines 3+)*
 
@@ -245,7 +289,7 @@ mesurable.
   blanc — *« les écoles classiques ne rendent rien sur cet univers »*
   — et on pivote la question de recherche au lieu de tourner en rond.
 
-### Chantier D — PUISSANCE, pas débit *(reformulé après le round 3)*
+### Chantier D — La puissance statistique *(reformulé après le round 3)*
 
 La version soumise (« 40 candidats par sprint ») a été notée **2/5**,
 et la critique est arithmétiquement imparable : *« 40 candidats contre
@@ -270,6 +314,26 @@ réellement la puissance : **le temps** (le forward s'accumule tout
 seul) et **la largeur d'instruments** (le même N s'accumule plus vite
 sur BTC+ETH+SOL que sur BTC seul — les alts sont déverrouillés depuis
 l'étape 2 de la feuille de route).
+
+**Les instruments : SOL *et* HYPE** (2026-08-11, Vincent : *"pour D, à
+mon avis HYPE a plus de sens que SOL"*, puis *"autant avoir les 2"*
+une fois les données mesurées). Ils ne jouent pas le même rôle, et
+c'est ce qui justifie les deux — sondé sur le VPS :
+
+| | historique 1d | 5m (granularité de recherche) | rôle |
+|---|---|---|---|
+| SOL | ≥ 5,5 ans | Binance depuis 2020 | **profondeur de régimes**, donc vetoable par replay |
+| HYPE | ~1,6 an | HL, **~2 semaines** | **avantage de données**, forward uniquement |
+
+HYPE est listé sur Hyperliquid (232 perps) et **absent de Binance** ;
+HL ne sert le 5m que sur une quinzaine de jours. Il ne peut donc pas
+être backtesté — mais c'est le seul instrument où notre avantage de
+données existe déjà : la cohorte de top traders qu'on archive trade sur
+ce carnet. Et la collecte ne se rattrape pas, exactement comme la
+cohorte témoin : chaque jour non archivé est perdu définitivement. Donc
+SOL entre par le replay, HYPE entre par l'archive forward, et le fait
+qu'aucun veto ne puisse jamais s'appliquer à HYPE est écrit ici plutôt
+que découvert au moment de lire un résultat.
 
 - **Livrable** : chaque candidat pré-enregistré tourne sur TOUS les
   instruments disponibles dès sa naissance, et le plafond du sprint
