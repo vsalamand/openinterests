@@ -1,12 +1,4 @@
-# Probe 2026-08-11: re-run T1's grid veto with the CVD-confirmation
-# filter isolated (grade=B only) — the population that was silently
-# pooled with the unconfirmed one (grade=C) in every 2.2 pass so far.
-cd ~/openinterests
-git fetch --quiet origin main
-git reset --hard --quiet origin/main
-echo "now at: $(git rev-parse --short HEAD) $(git log -1 --format=%s)"
-env PYTHONPATH=src ./.venv/bin/python analysis/veto22.py --grid \
-  --families t1_sweep --grade B --days 200
-echo "=== for comparison, grade C (unconfirmed) ==="
-env PYTHONPATH=src ./.venv/bin/python analysis/veto22.py --grid \
-  --families t1_sweep --grade C --days 200
+# Idle. Write a read-only diagnostic command here and push to run it on the
+# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
+# that fired it — never left armed.
+echo "probe idle"
