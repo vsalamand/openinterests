@@ -301,6 +301,47 @@ its interim cards belong to no decision count (round-1 closure note).
 
 ## Changelog
 
+- 2026-08-11 — **swing-2.3: the volume profile becomes a real
+  distribution.** NO trade rule changes; `MANAGEMENT["swing-2.3"]` is
+  2.2's dict by reference, not a copy. What changes is an INPUT, and a
+  card's geometry can move without a rule moving — which is exactly
+  what a version stamp is for.
+  **The defect** (Vincent, arbitrating: *"si les briefs utilisent une
+  donnée fausse ça ne vaut pas le coup d'attendre"*): `vprofile` booked
+  a candle's entire volume at `(h+l+c)/3`. A bin is ~0.16% of price and
+  an hourly range spans five to ten of them, so an hour of trade was
+  recorded at one level. POC, VAH, VAL, HVN and LVN all inherited it —
+  and the brief's value edges, its no-trade zone and the hashed card
+  context are built from those.
+  **Measured** against a synthetic tape whose true profile is known
+  (`tests/test_volume_profile.py`), on the 1h candles the weekly
+  profile reads:
+
+  | | POC error | value-area error | bins (truth 7) |
+  |---|---|---|---|
+  | `(h+l+c)/3` | 4 bins | 3 bins | 2 |
+  | `spread_profile` | 3 bins | **1 bin** | **7** |
+
+  The honest reading: the VALUE AREA improves threefold and the profile
+  recovers its true shape; the POC barely moves. When a candle
+  traverses its whole range, where inside it price paused is
+  information OHLC does not carry, and uniform spreading does not
+  pretend otherwise — on 5m candles, where the node survives
+  aggregation, both primitives find it. The switch is justified by the
+  value area, not by the POC.
+  **Also fixed, and it was a latent trap**: `vprofile` broke POC ties by
+  dict insertion order. Spread over a range, ties are ordinary — a flat
+  stretch of tape puts equal volume in adjacent bins by construction —
+  so a level the brief states and a card hashes would have depended on
+  iteration order. Ties now resolve to the tied run's midpoint.
+  **What the bump caught**: two guards keyed on `== "swing-2.2"` by
+  identity — the launch clock and the emission guards (ATR stop cap,
+  one active plan per direction). Both would have gone silently dark on
+  a bump that touches no trade rule. They read version SETS now.
+  `vprofile` survives unchanged for `analysis/backtest_structure.py`,
+  whose recorded V1-V5 verdicts must keep reproducing off the primitive
+  that produced them.
+
 - 2026-08-11 — **t1_sweep_cvd WIRED as a witness arm — its own
   pre-registration**, which is what the doctrine required of any
   re-entry after a veto. Not a re-argument of death #7: that death was

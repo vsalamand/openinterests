@@ -19,7 +19,15 @@ from __future__ import annotations
 #: on a 15m close at/beyond entry+1R), 48h time-scratch, re-trigger and
 #: ETH-correlation witness arms. docs/SWING-V2-RULES-REVIEW.md is the
 #: validated spec; docs/RULESET.md the pre-registration of record.
-RULESET = {"swing": "swing-2.2", "intraday": "intraday-1.0"}
+#: swing-2.3 (2026-08-11, Vincent: "si les briefs utilisent une donnee
+#: fausse ca ne vaut pas le coup d'attendre") changes NO trade rule — the
+#: management dict below is 2.2's, unchanged. What moved is an INPUT: the
+#: volume profile now spreads each candle's volume across the bins it
+#: traded through instead of booking it all at (h+l+c)/3, so POC/VAH/VAL
+#: and every level derived from them shift. A card's geometry can change
+#: without a rule changing, and that is exactly what a version stamp is
+#: for: the one remaining measurement sin is silent drift.
+RULESET = {"swing": "swing-2.3", "intraday": "intraday-1.0"}
 
 #: Trade management applied by the resolver to FILLED cards of a ruleset.
 #: swing-2.0 and swing-2.1 never emitted a card (2.0 suspended pre-launch,
@@ -37,13 +45,18 @@ RULESET = {"swing": "swing-2.2", "intraday": "intraday-1.0"}
 #:     gain; +0.1R makes break-even break-even NET of the 0.10R friction);
 #:   scratch_hours/scratch_min_r — no 15m close ≥ entry+0.5R within 48h of
 #:     the fill → exit at market (the round-trip pathology cutter).
+_SWING_22 = {"entry": "close_beyond", "interval": "15m",
+             "drift_cap_atr_frac": 0.25, "be_r": 1.0,
+             "be_offset_r": 0.1, "scratch_hours": 48,
+             "scratch_min_r": 0.5}
 MANAGEMENT = {
     "swing-2.0": {"partial_frac": 0.5, "partial_r": 0.5,
                   "be_after_partial": True},
-    "swing-2.2": {"entry": "close_beyond", "interval": "15m",
-                  "drift_cap_atr_frac": 0.25, "be_r": 1.0,
-                  "be_offset_r": 0.1, "scratch_hours": 48,
-                  "scratch_min_r": 0.5},
+    "swing-2.2": _SWING_22,
+    # 2.3 shares 2.2's management by REFERENCE, not by a copied literal:
+    # the version differs on an input, not on a rule, and two literals
+    # that must stay equal are the stale-twin defect waiting to happen.
+    "swing-2.3": _SWING_22,
 }
 
 #: Emission guard (swing-2.2, §7 of the review): a plan whose stop
@@ -82,14 +95,32 @@ def active_swing_ruleset(now_iso: "str | None" = None) -> str:
     """The swing ruleset version actually in force at `now_iso`.
 
     Falls back to the configured target (`RULESET["swing"]`) when no clock
-    is given, or when the target isn't swing-2.2 (only 2.2 has a launch
-    gate — earlier versions took effect at merge time by design)."""
+    is given, or when the target predates the launch gate (versions before
+    2.2 took effect at merge time by design).
+
+    The gate is keyed on a SET, not on the string "swing-2.2": bumping to
+    2.3 for the volume-profile input made the old identity check fall
+    through, so a card dated before the Monday launch would have stamped
+    2.3 and skipped the gate entirely. Every version launched under this
+    clock belongs here."""
     target = RULESET["swing"]
-    if target != "swing-2.2" or now_iso is None:
+    if target not in LAUNCH_GATED or now_iso is None:
         return target
     from openinterests.cards.schema import norm_ts, parse_iso
     ts = parse_iso(norm_ts(now_iso))
     return target if ts >= parse_iso(SWING_2_2_LAUNCH) else "swing-2.1"
+
+
+#: Swing versions whose activation waits for the Monday launch clock.
+LAUNCH_GATED = ("swing-2.2", "swing-2.3")
+
+#: Swing versions carrying the 2.2 emission guards (ATR cap on the stop,
+#: one active plan per direction per asset). A SET rather than an equality
+#: test on "swing-2.2": the 2.3 bump changes an INPUT and no trade rule,
+#: so it must keep every 2.2 guard — and a rollback to 2.1, which really
+#: does drop them, simply stays out of this tuple. Version strings used as
+#: feature flags by identity re-arm the same trap on every bump.
+GUARDED_BY_2_2 = ("swing-2.2", "swing-2.3")
 
 
 def atr_guard_reason(stop_dist: "float | None",

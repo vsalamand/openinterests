@@ -94,7 +94,7 @@ def _candle(i, o, h, l, c):  # noqa: E741 — candle low
 # ------------------------------------------------------------ the rules
 
 def test_the_active_rulesets_are_the_registered_ones():
-    assert RULESET == {"swing": "swing-2.2", "intraday": "intraday-1.0"}
+    assert RULESET == {"swing": "swing-2.3", "intraday": "intraday-1.0"}
     # swing-2.2 (arbitrated BE-only): the WHOLE managed life, hashed with
     # the card. 2.0/2.1 never emitted; their entries are changelog only.
     assert management_for(RULESET["swing"]) == {
@@ -113,15 +113,15 @@ def test_active_swing_ruleset_holds_at_2_1_until_the_launch_clock():
     # 2.2's BE/ATR/witness rules to a card the round never authorized
     # (weekly-review finding, 2026-08-09).
     assert active_swing_ruleset("2026-08-10T23:59:59Z") == "swing-2.1"
-    assert active_swing_ruleset("2026-08-11T00:00:00Z") == "swing-2.2"
-    assert active_swing_ruleset("2026-08-11T06:30:00Z") == "swing-2.2"
+    assert active_swing_ruleset("2026-08-11T00:00:00Z") == "swing-2.3"
+    assert active_swing_ruleset("2026-08-11T06:30:00Z") == "swing-2.3"
     # Minute-precision timestamps (the shape read.meta.timestamp / the
     # runner's `ts` actually carry) normalize the same way.
     assert active_swing_ruleset("2026-08-10T23:59Z") == "swing-2.1"
-    assert active_swing_ruleset("2026-08-11T00:00Z") == "swing-2.2"
+    assert active_swing_ruleset("2026-08-11T00:00Z") == "swing-2.3"
     # No clock given -> the configured target, unchanged behaviour for
     # callers that cannot supply one.
-    assert active_swing_ruleset(None) == "swing-2.2"
+    assert active_swing_ruleset(None) == "swing-2.3"
 
 
 def test_active_swing_ruleset_is_a_no_op_once_the_target_is_not_2_2():
@@ -170,7 +170,7 @@ def test_trending_regime_publishes_and_stamps_the_ruleset(tmp_path):
     assert n == 2
     events = [json.loads(l) for l in cards_p.read_text().splitlines()]
     for e in events:
-        assert e["card"]["ruleset"] == "swing-2.2"
+        assert e["card"]["ruleset"] == "swing-2.3"
         mgmt = e["card"]["management"]
         assert mgmt["entry"] == "close_beyond" and mgmt["be_r"] == 1.0
         # The drift cap is frozen ABSOLUTE at emission (pure resolution).

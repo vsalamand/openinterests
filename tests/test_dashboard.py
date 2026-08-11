@@ -13,6 +13,7 @@ import json
 import re
 from pathlib import Path
 
+from openinterests.cards.ruleset import RULESET
 from openinterests.dashboard import render_dashboard
 
 REPO = Path(__file__).resolve().parent.parent
@@ -271,7 +272,15 @@ def test_a_run_that_priced_nothing_leaves_the_page_alone(tmp_path):
 
 # ---------------------------------------------- 360 sections (plan §B.1/§B.4)
 
-def _vcard(ruleset="swing-2.2", tf="swing", created="2026-08-05T06:30:00Z"):
+#: The ACTIVE swing version, read rather than spelled out: this fixture
+#: asserts "the live ruleset renders as live", and hard-coding the string
+#: made the assertion break on every version bump while testing nothing
+#: about the bump (found on the 2.3 bump, 2026-08-11).
+LIVE_SWING = RULESET["swing"]
+
+
+def _vcard(ruleset=None, tf="swing", created="2026-08-05T06:30:00Z"):
+    ruleset = ruleset or LIVE_SWING
     c = _card(tf=tf)
     c["ruleset"], c["created_at"] = ruleset, created
     return c
@@ -290,8 +299,8 @@ def test_products_section_counts_agree_with_the_journal():
     html = render_dashboard(states=states, spots={}, report="", now_ts=NOW,
                             filtered_states=filtered)
     body = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
-    # 5 product cards of swing-2.2 (+1 witness), 4 fills, 2W-1L, +1.20R
-    assert "swing-2.2" in body and "live" in body
+    # 5 product cards of the live ruleset (+1 witness), 4 fills, 2W-1L
+    assert LIVE_SWING in body and "live" in body
     assert "(+1 témoin)" in body
     assert "2–1" in body and "+1.20R" in body
     # the retired version renders too, labeled as such

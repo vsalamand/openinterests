@@ -106,13 +106,44 @@ def spread_profile(candles: list, bucket: float = 100, va: float = 0.70) -> dict
             overlap = min(hi, centre + bucket / 2) - max(lo, centre - bucket / 2)
             if overlap > 0:
                 buckets[centre] = buckets.get(centre, 0.0) + vol * overlap / span
-    out = _value_area(buckets, va)
+    out = _value_area(buckets, va, tiebreak="centre")
     out["spread_from"] = "uniform over [low, high]"
     out["point_fallbacks"] = fallbacks
     return out
 
 
-def _value_area(buckets: dict, va: float) -> dict:
+def _poc(buckets: dict, tiebreak: str) -> float:
+    """The bucket holding the most volume, ties broken EXPLICITLY.
+
+    `max(buckets, key=buckets.get)` returns whichever tied bucket the dict
+    happened to yield first — insertion order standing in for a decision.
+    With the point approximation ties were rare enough to ignore; spread
+    over a range they are ordinary, because a flat stretch of tape puts
+    the same volume in adjacent bins by construction. A level the brief
+    STATES and a card HASHES may not depend on iteration order.
+
+    - `first` reproduces the legacy behaviour exactly, and exists so
+      `vprofile` keeps answering as it did for the recorded V1-V5
+      backtest verdicts.
+    - `centre` breaks a tie toward the middle of the TIED RUN, then
+      toward the lower price. A flat plateau has no dominant level and
+      its midpoint is the only defensible answer.
+
+    The centre is the tied run's own median, not the profile's
+    volume-weighted mean: a second, distant cluster drags the global
+    mean and would pull the POC to the far edge of a plateau it has
+    nothing to do with. That was the first version of this function, and
+    a test fixture with two clusters caught it.
+    """
+    top = max(buckets.values())
+    tied = sorted(k for k, v in buckets.items() if v == top)
+    if len(tied) == 1 or tiebreak == "first":
+        return max(buckets, key=buckets.get)
+    mid = (tied[0] + tied[-1]) / 2
+    return min(tied, key=lambda k: (abs(k - mid), k))
+
+
+def _value_area(buckets: dict, va: float, tiebreak: str = "first") -> dict:
     """POC and the value area that contains `va` of the volume, expanding
     from the POC toward whichever neighbour holds more. Lifted verbatim out
     of `vprofile` when `spread_profile` arrived rather than copied into it:
@@ -122,7 +153,7 @@ def _value_area(buckets: dict, va: float) -> dict:
         return {"poc": None, "val": None, "vah": None, "hvn": None,
                 "lvn": None, "buckets": []}
     total = sum(buckets.values())
-    poc = max(buckets, key=buckets.get)
+    poc = _poc(buckets, tiebreak)
     keys = sorted(buckets)
     i = keys.index(poc)
     lo = hi = i
@@ -170,7 +201,17 @@ def build_structure(spot: float, candles_1d: list, candles_4h: list,
     # vp_week keeps its original semantics (the trailing 7d/168h of hourly candles)
     # even though candles_1h is now a longer (~31d) window feeding vp_comp30 too.
     bkt = auto_bucket(spot)
-    vp = vprofile(candles_1h[-168:], bucket=bkt, va=0.70)
+    # SPREAD, not point (ruleset swing-2.3, 2026-08-11, Vincent: "si les
+    # briefs utilisent une donnee fausse ca ne vaut pas le coup
+    # d'attendre"). `vprofile` booked a candle's whole volume at
+    # (h+l+c)/3; on the 1h candles this block reads, an hourly range
+    # spans five to ten bins, so the levels the brief states and the
+    # cards hash were derived from a profile that collapsed a seven-bin
+    # shape into two and misplaced the POC by four bins (measured, see
+    # tests/test_volume_profile.py). vprofile survives for
+    # analysis/backtest_structure.py, whose recorded verdicts must keep
+    # reproducing off the primitive that produced them.
+    vp = spread_profile(candles_1h[-168:], bucket=bkt, va=0.70)
 
     pwh = pwl = None
     if candles_1w and len(candles_1w) >= 2:
@@ -192,13 +233,14 @@ def build_structure(spot: float, candles_1d: list, candles_4h: list,
         day_start = _start_of_utc_day(now_ts)
         today = [c for c in candles_1h if c["t"] >= day_start]
         if len(today) >= SESSION_MIN_HOURS:
-            prof = vprofile(today, bucket=bkt, va=0.70)
+            prof = spread_profile(today, bucket=bkt, va=0.70)
             if prof and prof.get("vah") is not None \
                     and prof.get("val") is not None \
                     and float(prof["vah"]) - float(prof["val"]) >= bkt:
                 vp_session = prof
 
-    vp_comp30 = vprofile(candles_1h, bucket=bkt, va=0.70) if candles_1h else None
+    vp_comp30 = (spread_profile(candles_1h, bucket=bkt, va=0.70)
+                 if candles_1h else None)
 
     return {
         "spot_usd": spot,
