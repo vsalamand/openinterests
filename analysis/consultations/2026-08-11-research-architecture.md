@@ -75,10 +75,16 @@ que rien dans le cadrage ne demandait de couvrir une taxonomie.
   plans produit.
 - **Chantier 2** : carte de couverture des approches + une famille TPO
   spécifiée pour de vrai.
-- **Chantier 3** : un agent par setup, mandat **inversé** — non pas
-  « optimise jusqu'à trouver un edge » (qui produit mécaniquement un
-  faux positif sur un historique fini) mais « rends la mort de ce
-  setup honnête » ; livrable = un test corrigé, jamais un setup promu.
+- **Chantier 3** : un agent par **APPROCHE** (auction/market profile,
+  orderflow, positionnement/dérivés, temporel, cross-asset) — et non
+  par setup, parce qu'un agent par setup ne peut défendre que ce qui
+  existe déjà, là où un agent par approche a un mandat de COUVERTURE
+  et doit donc trouver ce qui manque (l'angle mort TPO vient
+  précisément de ce que personne ne possédait ce domaine). Mandat en
+  trois parts : couvrir sa carte, auditer les morts de son domaine
+  contre l'instrument corrigé, proposer des candidats falsifiables
+  avec un budget de recherche déclaré. Aucun agent n'a le droit de
+  déclarer un edge — seul le forward le peut.
 
 ## Questions
 
@@ -90,10 +96,20 @@ que rien dans le cadrage ne demandait de couvrir une taxonomie.
    assez nette pour ne pas devenir la porte d'entrée d'un
    reparamétrage déguisé (« l'instrument était mauvais » comme excuse
    universelle) ? Quelle formulation la rend inattaquable ?
-3. **L'agent-défenseur** : le mandat inversé suffit-il à éviter le
-   p-hacking, ou y a-t-il une faille structurelle ? Comment déclarer
-   et compter le budget de recherche de N agents en parallèle pour que
-   les comparaisons multiples restent honnêtes ?
+3. **L'agent par approche** : le mandat en trois parts (couvrir /
+   auditer / proposer, sans droit de déclarer un edge) suffit-il à
+   éviter le p-hacking, ou y a-t-il une faille structurelle ? Deux
+   risques identifiés — (a) les frontières entre domaines sont floues
+   (« absorption au bord d'une aire de valeur » est orderflow ou
+   auction ? T2 était les deux), et le vrai danger n'est pas le
+   doublon de travail mais **la même hypothèse testée deux fois sous
+   deux noms**, gonflant le compte des comparaisons multiples de façon
+   invisible ; (b) un agent chargé d'une école n'a aucun chemin
+   naturel vers « mon domaine est stérile ». Mes parades : dédupliquer
+   au registre partagé et non chez l'agent, et faire de « domaine
+   épuisé » un verdict de première classe sans pénalité. Suffisant ?
+   Et comment déclarer/compter le budget de recherche de N agents en
+   parallèle pour que les comparaisons multiples restent honnêtes ?
 4. **Couverture** : au-delà du TPO, quelles grandes familles
    d'approches ce projet est-il structurellement aveugle à — étant
    donné ses données (bougies 5m + volume taker, profils de volume,
