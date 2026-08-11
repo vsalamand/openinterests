@@ -301,6 +301,42 @@ its interim cards belong to no decision count (round-1 closure note).
 
 ## Changelog
 
+- 2026-08-11 — **THE VETO LINE WAS NEVER DERIVABLE; T1 AND T2 BOTH
+  RETURN.** Vincent, on refusing to amend a pre-registered constant we
+  knew to be wrong: *"ne rien changer à cause d'une règle alors qu'on
+  sait qu'il faut changer c'est stupide."* Two defects fixed in the
+  same class as R-01's pooling bug — both making a KILL more likely on
+  missing or uninformative evidence:
+  (1) **the -0.15R line** was ~6x stricter than anything derivable.
+  With `mean_raw = f*mean_sel + (1-f)*mean_rejected` and losses bounded
+  by the stop, a positive selected subset is arithmetically impossible
+  only at or below `(1-f)*WORST_NET_R` = **-0.875R** at an assumed 30%
+  retention (R-04). A raw mean near -0.2R constrains nothing about a
+  subset — T1 is the empirical disproof.
+  (2) **thin cells were scored as failures** rather than left out of
+  the denominator (R-05).
+  Re-run on the corrected instrument (probe, 132 sessions, 200d BTC 5m):
+  **T1 sweep-reclaim 9/9 readable cells clear -> ALIVE**; **T1
+  CVD-confirmed only 7/7 clear, every readable cell POSITIVE (+0.109R
+  to +0.289R) -> ALIVE**; **T2 absorption 6/6 readable clear -> ALIVE**
+  (3 cells n=19/15/10 excluded as unreadable). Ledger deaths #7 and #8
+  are **overturned** — they were the only two expectancy-kills ever
+  made at that line; the earlier deaths were debit or leak kills, which
+  remain valid. V1-V5 (swing, a different instrument) merit the same
+  review and have not had it.
+  **What ALIVE now means, and does not.** The line is deliberately
+  permissive, so ALIVE means only *"a replay cannot kill this"* — it is
+  much weaker evidence than the old verdict implied, and most cells
+  above are still NEGATIVE. The one genuinely encouraging population in
+  this pass is T1's CVD-confirmed subset. Nothing here promotes
+  anything: promotion stays forward-only, and severity moves to that
+  bar (where the cost actually is) rather than to a gate where it only
+  destroyed information.
+  **Consequence to arbitrate**: with expectancy-kills now rare, the
+  binding constraint stops being money and becomes ARM CAPACITY — every
+  extra witness arm dilutes the rate at which any single arm reaches its
+  N floor. The lab needs a PRIORITY QUEUE (ranked, top-K live, rest
+  queued as "not yet measured") rather than an alive/dead flag.
 - 2026-08-11 — **T1 sweep-reclaim UN-VETOED: death #7 was a testing
   bug, not a market verdict.** Vincent pushed back hard on the T1 kill
   (*"c'est la base en trading… il y a quelque chose que l'on fait

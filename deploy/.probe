@@ -1,17 +1,4 @@
-# Probe 2026-08-11: re-run every 2.2 family through the CORRECTED
-# instrument (derived veto line -0.875R, thin cells excluded from the
-# denominator, population diagnostic always on). The two prior verdicts
-# on T1/T2 were produced by an instrument we now know was wrong twice
-# over — pooled populations and an underivable kill line.
-cd ~/openinterests
-git fetch --quiet origin main
-git reset --hard --quiet origin/main
-echo "now at: $(git rev-parse --short HEAD) $(git log -1 --format=%s)"
-echo
-echo "############ T1 + T2, raw (pooled) ############"
-env PYTHONPATH=src ./.venv/bin/python analysis/veto22.py --grid \
-  --families t1_sweep,t2_absorption --days 200
-echo
-echo "############ T1, CVD-confirmed only ############"
-env PYTHONPATH=src ./.venv/bin/python analysis/veto22.py --grid \
-  --families t1_sweep --grade B --days 200
+# Idle. Write a read-only diagnostic command here and push to run it on the
+# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
+# that fired it — never left armed.
+echo "probe idle"

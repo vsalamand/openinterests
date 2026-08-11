@@ -244,3 +244,17 @@ def test_every_verdict_states_it_measures_the_raw_arm_only(monkeypatch, capsys):
         monkeypatch.setattr(veto22.sys, "argv", argv)
         veto22.main()
         assert "raw arm only" in capsys.readouterr().out.lower(), argv
+
+
+def test_the_veto_line_is_derived_from_its_assumptions(monkeypatch):
+    # docs/RESEARCH-FINDINGS.md R-04: the line must remain COMPUTED from
+    # the two declared constants, never re-hardcoded. mean_raw =
+    # f*mean_sel + (1-f)*mean_rejected, and losses are bounded by the
+    # stop, so a positive selected subset is arithmetically impossible
+    # only at or below (1-f)*WORST_NET_R. Pinning the identity means a
+    # future retention measurement moves the line by construction.
+    assert veto22.VETO_NET_R == round(
+        (1 - veto22.SELECTION_RETENTION) * veto22.WORST_NET_R, 3)
+    # And it must stay far below the old flat -0.15R, which T1 disproved
+    # empirically (pooled -0.166R, confirmed subset +0.109R).
+    assert veto22.VETO_NET_R < -0.5
