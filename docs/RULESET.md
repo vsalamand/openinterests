@@ -301,22 +301,38 @@ its interim cards belong to no decision count (round-1 closure note).
 
 ## Changelog
 
-- 2026-08-11 — **T1/T2 grid-veto re-test: both stay VETOED for good**
-  (Vincent, challenging the single-shot kills: *"peut-être qu'on ne l'a
-  pas assez optimisé"*; verified in code — each had been tested at
-  exactly ONE point of its <=2-free-parameter space): a pre-registered
-  3x3 grid per family, verdict ALIVE only if >=70% of cells clear the
-  veto bar (mirrors intraday-2.0's ORIGINAL grid-cell gate before
-  veto22.py simplified to one shot). **T1 sweep-reclaim: 5/9 cells
-  cleared (56% < 70%) — VETOED**; every cell stayed net NEGATIVE, the
-  clearing ones only avoided the -0.15R line, none showed a real edge.
-  **T2 absorption: 3/9 cells cleared (33%) — VETOED**, same verdict as
-  the single-shot pass. Both frozen out for good — no further
-  reparametering (the grid was the fairer shot, not an invitation to
-  keep tuning). docs/IDEA-POOL.md records the same-day multi-AI
-  consult's selection-axis proposal to revive T1 via filtering rather
-  than reparametrizing (funding-extreme + OI-rising + session window on
-  the witness cards) — a forward question, not a backtest one.
+- 2026-08-11 — **T1 sweep-reclaim UN-VETOED: death #7 was a testing
+  bug, not a market verdict.** Vincent pushed back hard on the T1 kill
+  (*"c'est la base en trading… il y a quelque chose que l'on fait
+  mal"*), which led straight to the bug: `detect_sweep_reclaim`
+  computes its own CVD confirmation and tags every setup `"grade": B`
+  (confirmed) / `"C"` (unconfirmed) — 2.0's exact product/witness
+  split (+0.38R vs −0.36R at its own gate, docs/INTRADAY-V2-SPEC.md).
+  `detect_t1_sweep`'s `{**s, ..., "arm": "raw", ...}` overwrites `arm`
+  but leaves `grade` intact — and EVERY 2.2 pass (the original
+  single-shot death #7, and this same day's first grid re-test) pooled
+  both populations into one number without ever reading it. Split by
+  grade (analysis/veto22.py `--grade`, probe on the VPS, 200d BTC 5m):
+  **grade B alone: 7/9 grid cells cleared (78% >= 70%) — ALIVE**, most
+  cells net POSITIVE (+0.109R to +0.380R, several at n>=20-23,
+  unmanaged 8h hold, friction-adjusted). **Grade C alone: 0/9 cells
+  cleared (0%) — unambiguously dead** (−0.19R to −0.31R everywhere).
+  T1 sweep-reclaim rejoins the lab RESTRICTED to CVD-confirmed
+  detections only (grade B) — `detect_t1_sweep` needs to emit/route
+  only the confirmed population before this can journal live; not yet
+  wired. The search ledger's death #7 stands as a record of the
+  MISTAKE (a real family killed by a pooling bug), not of the setup.
+- 2026-08-11 — **T2 grid-veto re-test: stays VETOED, no pooling bug
+  found.** Same 3x3-grid re-test as T1 (Vincent, challenging the
+  single-shot kills: *"peut-être qu'on ne l'a pas assez optimisé"*):
+  T2 absorption 3/9 cells cleared (33% < 70%) — same verdict as the
+  single-shot pass, and T2's detector carries no analogous
+  confirmation split to check. Frozen out for good — no further
+  reparametering. docs/IDEA-POOL.md records the same-day multi-AI
+  consult's selection-axis proposal to revive T1 further via filtering
+  (funding-extreme + OI-rising + session window on the witness cards,
+  on TOP of the CVD-confirmation fix above) — a forward question, not
+  a backtest one.
 - 2026-08-10 — **T4 impulse-pullback joins the 2.2 lab; T2
   absorption-at-structure vetoed** (Vincent: *"je veux au moins 1
   setup par régime… go pour concevoir les 2 familles"*; two scored
