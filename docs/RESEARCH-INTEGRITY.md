@@ -131,6 +131,93 @@ comparaisons multiples reste trivialement auditable.
 - **Échec** : gel de toute nouvelle recherche — sans cet invariant on
   fabrique des faux négatifs en continu.
 
+### Chantier A′ — `SELECT_MIN` n'a jamais été mesuré *(après A, en parallèle de B)*
+
+`SELECT_MIN = 4` sur six axes de confluence décide quels setups
+détectés sont SÉLECTIONNÉS. **Ce 4 a été choisi, jamais dérivé** —
+exactement la classe de défaut de la ligne de veto à −0,15R, qui avait
+tué une famille réelle et vaut −0,875R une fois recalculée. Et il est
+**inmesurable par replay** : sous R-03, quatre des six axes sont `None`
+dans un état reconstruit, la règle « non jugeable = défavorable »
+plafonne tout setup rejoué à 2/6, donc aucun setup ne peut jamais être
+sélectionné dans un backtest. C'est le filtre le plus restrictif du
+système et il est resté intact pendant que tout le reste s'assouplissait.
+
+**Ne pas choisir un nouveau seuil — faire trancher le forward.** Chaque
+détection journalise des bras témoins parallèles ; la production reste
+à 4 pendant toute la mesure ; coût nul (même détection, une étiquette
+de plus par carte, zéro appel LLM, zéro capital).
+
+Validé par le panel le 2026-08-11 — **4 voix sur 4 « OUI AVEC
+AMENDEMENT »** (notes 4 / 3,8 / 3,5 / 3). Les amendements, tous
+adoptés :
+
+- **UN SEUL test pré-enregistré, pas trois comparaisons par paires**
+  (unanimité). Une hypothèse de **monotonie** (« R croît-il avec le
+  seuil ? », test de tendance) évaluée en **procédure hiérarchique
+  fermée** (Gemini : *step-down gatekeeping* — tendance globale, puis 3,
+  puis 4, puis 5 sous contrôle d'erreur familiale). C'est **ce qui
+  achète le jeton unique** : sans lui, trois verdicts distincts coûtent
+  trois jetons sur un budget de quatre. Le choix du seuil gagnant suit
+  une règle fixée d'avance (le plus grand seuil dont la borne basse de
+  l'IC de l'uplift vs `raw` est > 0), jamais un choix a posteriori.
+- **Le N=40 poolé est un leurre** (Fable, la critique la plus dure) :
+  les bras emboîtés partagent l'essentiel de leurs setups et ne
+  diffèrent que par la **bande frontière** — les setups à score
+  exactement 3, exactement 4. Le N de la comparaison, c'est cette
+  bande, plusieurs fois plus petite. La lecture porte sur les
+  **cohortes frontières**, pas sur le total poolé, et le dire est
+  obligatoire.
+- **Lire l'uplift contre `raw`**, pas seulement l'ordre entre seuils
+  (ChatGPT) : l'objet mesuré est la valeur ajoutée de la sélection.
+- **Geler la règle « non jugeable = défavorable » pendant la fenêtre**,
+  journaliser le **score exact 0-6** et un **compteur d'axes
+  manquants**, et lire la performance conditionnée à la complétude —
+  sinon on mesure la disponibilité des flux, pas la confluence.
+- **Fenêtre maximale** (siège Risk de Fable) : sans timeout, le bras
+  ≥5 ne résout jamais et la question reste ouverte indéfiniment.
+- Verdict sur **3 / 4 / 5** ; 2 et 6 journalisés en descriptif
+  seulement (≥2 ≈ le bras brut, ≥6 n'atteindra pas son N dans la
+  fenêtre).
+- Pré-écrit avant collecte (Grok) : **si aucun seuil ne domine, c'est
+  la couche de sélection entière qui est en cause, pas son seuil.**
+
+**Dissidence enregistrée** : Grok compte 3 jetons sans échappatoire et
+veut deux bras seulement (≥3 et ≥5) ; il place aussi le chantier après
+B. Retenu contre lui : la procédure hiérarchique fermée est une
+construction statistique standard, et les trois autres voix la jugent
+suffisante pour ramener le coût à 1 jeton. Si elle n'est pas gravée
+avant la collecte, sa lecture est la bonne et le chantier coûte les
+trois quarts du budget du trimestre.
+
+- **Livrable** : bras témoins ≥3/≥4/≥5 journalisés avec le score exact
+  et le compteur d'axes manquants ; le protocole de lecture (test de
+  tendance, gatekeeping, règle de choix du seuil, fenêtre max) écrit
+  et pré-enregistré AVANT la première carte.
+- **Fin** : lecture au N frontière atteint, ou fenêtre expirée.
+- **Coût** : ~1 j humain, **0 $ d'API**, stockage négligeable.
+- **Échec** : si aucun seuil n'ordonne, on ne re-paramètre pas — on
+  ouvre le suspect suivant, qui est déjà nommé ci-dessous.
+- **Ordre** : APRÈS le chantier A. Sans l'invariant de stratification,
+  une étiquette de bras peut disparaître de l'agrégat en silence —
+  c'est-à-dire exactement le bug R-01, reproduit sur la mesure censée
+  le réparer. Deux voix voulaient la semaine 1 en parallèle de A ;
+  l'argument de dépendance l'emporte.
+
+### Le suspect suivant, nommé maintenant
+
+Trois voix sur quatre disent que le vrai problème n'est peut-être pas
+le seuil mais **la règle « axe non jugeable = défavorable »**, et la
+formulation de Gemini est la plus tranchante : *« le système ne valide
+pas un seuil de confluence mathématique : il mesure la fréquence à
+laquelle l'infrastructure capture les données de flux. Si les flux
+tombent lors des pics de volatilité, la sélection filtre la qualité du
+réseau, pas la qualité du setup. »* C'est un chantier séparé avec son
+propre jeton (Fable) — il n'est pas fondu dans A′, il est **inscrit
+ici pour ne pas être redécouvert dans six semaines**. Le compteur
+d'axes manquants exigé par A′ est précisément ce qui le rendra
+mesurable.
+
 ### Chantier B — Primitive de profil de volume réel *(semaines 2-3)*
 
 - **Livrable** : remplacer l'approximation `(H+L+C)/3` par une vraie
@@ -210,9 +297,10 @@ savent pas que la surface existe déjà** : le dashboard HTML est, par
 décision du 2026-08-08, l'endroit où vit l'ÉTAT. Un bloc **« État de la
 recherche »** y est ajouté plutôt qu'un quatrième artefact —
 familles vivantes/mortes/en témoin avec N et R, domaine en rotation,
-jetons P3 consommés/restants, santé des invariants. Règle de
-lisibilité (ChatGPT) : **si ça dépasse un écran, c'est un bug
-produit**.
+jetons P3 consommés/restants, santé des invariants, et — tant que A′
+tourne — **le N de la bande frontière** de la courbe de seuils, jamais
+le N poolé qui flatte. Règle de lisibilité (ChatGPT) : **si ça dépasse
+un écran, c'est un bug produit**.
 
 ## 5. Ce que ce plan NE FAIT PAS
 
@@ -226,6 +314,18 @@ produit**.
 
 ## 6. Statut
 
+- **2026-08-11 — chantier A′ ajouté au plan, validé par le panel**
+  (Vincent : *"oui si le panel ia valide ta proposition"*). Quatre voix
+  sur quatre « OUI AVEC AMENDEMENT », notes **4 / 3,8 / 3,5 / 3** ;
+  aucun refus. Question posée dans
+  `analysis/consultations/2026-08-11-select-min.md`, réponses dans le
+  log de la sonde du run 31537268794. Rien n'est encore CÂBLÉ : A′
+  s'exécute après le chantier A, et son protocole de lecture doit être
+  pré-enregistré avant la première carte. Les deux constats qu'il
+  produira (`SELECT_MIN` choisi et non dérivé ; « non jugeable =
+  défavorable » mesure la disponibilité des flux) n'entrent PAS encore
+  au registre `docs/RESEARCH-FINDINGS.md` : sa règle est « pas de test,
+  pas de ligne », et leurs tests naissent avec le câblage.
 - **2026-08-11 — audit V1-V5 (swing) : RIEN À REPRENDRE.** Vérifié
   dans `analysis/backtest_structure.py` : cet instrument **ne porte
   aucun des trois défauts** trouvés côté intraday. (a) Il SÉPARE les
