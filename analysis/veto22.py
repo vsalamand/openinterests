@@ -46,6 +46,69 @@ DETECTORS = {"t1_sweep": detect_t1_sweep,
              "t3_capitulation": detect_t3_capitulation,
              "t4_pullback": detect_t4_pullback}
 
+#: Grid re-test for families killed on a SINGLE parametrization
+#: (2026-08-11, Vincent: "peut-être qu'on ne l'a pas assez optimisé" —
+#: sweep-reclaim is one of the most standard patterns in trading, and
+#: it was the 2.0 gate's BEST replay survivor at +0.38R under a
+#: different hold assumption before this pass's single-shot death #7).
+#: Still inside the existing <=2-free-parameter simplicity cap (round 3)
+#: — this widens the ONE POINT tested per family into a small
+#: pre-registered grid, it does not reopen unlimited tuning. Verdict
+#: mirrors intraday-2.0's ORIGINAL gate design (>=70% of grid cells
+#: must clear the veto bar to survive) before veto22.py simplified to
+#: one shot for 2.2's first pass. ONE grid pass; a family failing it
+#: stays dead for good — no further reparametering.
+GRID_CELL_MIN_SHARE = 0.70
+GRIDS = {
+    "t1_sweep": {"depth_atr_frac": (0.2, 0.3, 0.4),
+                 "reclaim_min": (30, 45, 60)},
+    "t2_absorption": {"delta_pct": (90, 95, 98),
+                      "break_min_pct": (0.03, 0.05, 0.08)},
+}
+
+
+def _grid_cells(grid: dict) -> list:
+    """Cartesian product of a {param: (values...)} grid -> [{param: v}]."""
+    import itertools
+    keys = list(grid)
+    return [dict(zip(keys, combo))
+            for combo in itertools.product(*(grid[k] for k in keys))]
+
+
+def _replay_cell(days: dict, states: dict, family: str, params: dict) -> list:
+    """One family, one parameter cell — same walk as replay22, net-only."""
+    nets = []
+    for day, st in sorted(states.items()):
+        candles = days[day]
+        tape = candles + (days.get(day + S.DAY_S) or [])
+        for s in DETECTORS[family](candles, st, params):
+            res = walk(s, tape, s["expiry_ts"], mgmt=UNMANAGED)
+            if res is None:
+                continue
+            stop_pct = abs(s["entry"] - s["stop"]) / s["entry"] * 100
+            nets.append(res["r_gross"] - COST_RT_PCT / stop_pct)
+    return nets
+
+
+def grid_veto(days: dict, states: dict, family: str) -> dict:
+    """Every cell of `family`'s pre-registered grid; verdict = ALIVE only
+    if >= GRID_CELL_MIN_SHARE of cells individually clear the veto bar
+    (mean net >= VETO_NET_R at n >= VETO_N_MIN) — one lucky cell does not
+    resurrect a family, matching the anti-cherry-pick spirit of the
+    original 2.0 grid gate."""
+    cells = []
+    for params in _grid_cells(GRIDS[family]):
+        nets = _replay_cell(days, states, family, params)
+        cleared = len(nets) >= VETO_N_MIN and statistics.mean(nets) >= VETO_NET_R
+        cells.append({"params": params, "n": len(nets),
+                      "mean": statistics.mean(nets) if nets else None,
+                      "cleared": cleared})
+    n_cleared = sum(1 for c in cells if c["cleared"])
+    share = n_cleared / len(cells) if cells else 0.0
+    return {"family": family, "cells": cells, "n_cleared": n_cleared,
+           "n_cells": len(cells), "share": share,
+           "verdict": "ALIVE" if share >= GRID_CELL_MIN_SHARE else "VETOED"}
+
 
 def replay22(days: dict, states: dict, families: list) -> list:
     rows = []
@@ -84,6 +147,9 @@ def main() -> int:
     ap.add_argument("--days", type=int, default=200)
     ap.add_argument("--families", default="t1_sweep,t3_capitulation",
                     help="comma-separated family list (see DETECTORS)")
+    ap.add_argument("--grid", action="store_true",
+                    help="grid re-test (see GRIDS) instead of the single "
+                         "frozen-param pass — only for families in GRIDS")
     args = ap.parse_args()
     families = [f.strip() for f in args.families.split(",") if f.strip()]
     cache = Path("data/binance_5m.jsonl")
@@ -96,6 +162,25 @@ def main() -> int:
           f"({time.strftime('%Y-%m-%d', time.gmtime(keys[0]))} → "
           f"{time.strftime('%Y-%m-%d', time.gmtime(keys[-1]))}) · "
           f"BTC · unmanaged · friction {COST_RT_PCT}% RT / stop%")
+
+    if args.grid:
+        print(f"Grid veto line: >= {GRID_CELL_MIN_SHARE:.0%} of a family's "
+              f"pre-registered cells must clear mean net >= {VETO_NET_R}R "
+              f"at n >= {VETO_N_MIN} -> otherwise frozen out for good.\n")
+        for fam in families:
+            if fam not in GRIDS:
+                print(f"## {fam}\n(no grid registered — skip)\n")
+                continue
+            g = grid_veto(days, states, fam)
+            print(f"## {fam} — {g['n_cleared']}/{g['n_cells']} cells "
+                  f"cleared ({g['share']:.0%}) -> VERDICT: {g['verdict']}")
+            for c in g["cells"]:
+                mean_s = f"{c['mean']:+.3f}R" if c["mean"] is not None else "n/a"
+                print(f"    {c['params']}: n={c['n']} mean={mean_s} "
+                      f"{'CLEAR' if c['cleared'] else 'fail'}")
+            print()
+        return 0
+
     print(f"Veto line (pre-registered): mean net < {VETO_NET_R}R "
           f"at n >= {VETO_N_MIN} -> the trigger is frozen out.\n")
     rows = replay22(days, states, families)
