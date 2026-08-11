@@ -1,8 +1,6 @@
-# Probe 2026-08-10: how deep does Hyperliquid's public fill history go?
-# Read-only. Three questions: (1) does userFillsByTime serve fills from
-# 2023 (startTime=genesis, ascending), (2) is there a per-account depth
-# cap when paginating backwards from now, (3) what does the public S3
-# archive bucket expose. Feeds the full-cycle trader-study decision.
+# Probe 2026-08-11 (v2): how deep does Hyperliquid's public fill history
+# go? v1 died on the watchlist shape ({"ts", "addrs"}) and printed the S3
+# listing through a grep that ate the error XML. Read-only.
 python3 - <<'PY'
 import json, time, urllib.request
 
@@ -14,19 +12,10 @@ def post(body):
 
 def day(ms): return time.strftime("%Y-%m-%d", time.gmtime(ms / 1000))
 
-addrs = []
 try:
-    wl = json.load(open("data/hl_watchlist.json"))
-    cand = wl if isinstance(wl, list) else (
-        wl.get("addresses") or wl.get("traders") or list(wl.values()))
-    for it in cand:
-        a = it if isinstance(it, str) else (
-            it.get("address") or it.get("user") or it.get("addr"))
-        if isinstance(a, str) and a.startswith("0x"):
-            addrs.append(a)
+    addrs = json.load(open("data/hl_watchlist.json"))["addrs"][:3]
 except Exception as e:
-    print("watchlist unreadable:", type(e).__name__, e)
-addrs = addrs[:3]
+    print("watchlist unreadable:", type(e).__name__, e); addrs = []
 print("== testing", len(addrs), "watchlist addresses ==")
 
 GENESIS = 1672531200000  # 2023-01-01, pre-mainnet
@@ -65,7 +54,9 @@ if addrs:
     if oldest:
         print("TOTAL paginated:", total, "oldest reached:", day(oldest))
 PY
-echo "== S3 archive: top-level prefixes =="
-curl -s "https://hyperliquid-archive.s3.amazonaws.com/?list-type=2&delimiter=/&max-keys=50" | tr '>' '>\n' | grep -i "prefix\|key" | head -30
-echo "== S3 archive: market_data sample =="
-curl -s "https://hyperliquid-archive.s3.amazonaws.com/?list-type=2&prefix=market_data/&max-keys=10" | tr '>' '>\n' | grep -i "key\|prefix" | head -20
+echo "== S3 archive: raw top-level listing (first 1500 chars) =="
+curl -sS "https://hyperliquid-archive.s3.amazonaws.com/?list-type=2&delimiter=/&max-keys=50" | head -c 1500
+echo
+echo "== S3 archive: market_data raw (first 1000 chars) =="
+curl -sS "https://hyperliquid-archive.s3.amazonaws.com/?list-type=2&prefix=market_data/&max-keys=10" | head -c 1000
+echo
