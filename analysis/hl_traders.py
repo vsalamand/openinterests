@@ -10,6 +10,12 @@ Method (deterministic, read-only):
   1. Leaderboard → accounts ranked by 30-day ROI with meaningful size.
   2. userFills per account (~2000 most recent) → round-trips
      reconstructed from startPosition (flat→flat, sign flips split).
+     Pass --full-history to forward-paginate userFillsByTime instead —
+     an account's entire ~2.5-year HL lifetime (probe 2026-08-11: the
+     endpoint serves ascending from startTime, page-capped at 2000, not
+     "most recent N" — ideal for a longer-horizon read across more of
+     HL's own history, though still capped at HL's ~2023-08 mainnet
+     start, so no bear-market cycle is reachable this way).
   3. The INTRADAY cohort = traders whose median hold sits in
      [10min, 24h] with ≥10 BTC/ETH/SOL round-trips.
   4. Aggregates: hold times, win rate, profit factor, long/short split,
@@ -20,7 +26,7 @@ Method (deterministic, read-only):
      WINNING trips differ from the losing ones on those axes?
 
 Runs on the VPS (leaderboard is geo-blocked from the dev container):
-  PYTHONPATH=src ./.venv/bin/python analysis/hl_traders.py
+  PYTHONPATH=src ./.venv/bin/python analysis/hl_traders.py [--full-history]
 """
 from __future__ import annotations
 
@@ -40,6 +46,8 @@ MIN_ACCOUNT_USD = 100_000
 TOP_N = 150
 MIN_TRIPS = 10
 HOLD_LO_S, HOLD_HI_S = 600, 24 * 3600
+#: 2023-01-01 UTC, pre-mainnet — the earliest an account could have a fill.
+GENESIS_MS = 1672531200000
 
 
 def _month_roi(row: dict) -> float:
@@ -67,6 +75,34 @@ def top_accounts(getter=get_json) -> list:
             and _value(r) >= MIN_ACCOUNT_USD]
     rows.sort(key=_month_roi, reverse=True)
     return [r["ethAddress"] for r in rows[:TOP_N]]
+
+
+def full_fills(addr: str, poster=post_json, start_ms: int = GENESIS_MS,
+              sleep=None, page_cap: int = 500) -> list:
+    """Every fill for `addr` from HL genesis to now, forward-paginated.
+
+    Probe 2026-08-11 (VPS, job 31488630800): userFillsByTime serves fills
+    ASCENDING from `startTime`, page-capped at 2000 — a 7-day window
+    returned all 1119 rows up to now, well under the cap, so 2000 is a
+    PAGE SIZE, not a "most recent N" window. Walking `startTime =
+    last_fill_time + 1` therefore reconstructs an account's entire
+    ~2.5-year HL lifetime for free — no need for the paid Requester-Pays
+    S3 archive. `main()`'s userFills call only ever saw the last ~2000.
+    """
+    out: list = []
+    start = start_ms
+    for _ in range(page_cap):
+        page = poster(HL, {"type": "userFillsByTime", "user": addr,
+                           "startTime": start}) or []
+        if not page:
+            break
+        out.extend(page)
+        if len(page) < 2000:
+            break  # short page: nothing left after it
+        start = max(f["time"] for f in page) + 1
+        if sleep is not None:
+            sleep(0.15)
+    return out
 
 
 def round_trips(fills: list) -> list:
@@ -157,17 +193,23 @@ def fmt_pct(n, d):
     return f"{100 * n / d:.0f}%" if d else "n/a"
 
 
-def main() -> int:
+def main(full_history: "bool | None" = None) -> int:
+    if full_history is None:
+        full_history = "--full-history" in sys.argv[1:]
     t_start = time.time()
     addrs = top_accounts()
+    span = "full HL lifetime (paginated)" if full_history else "last ~2000 fills"
     print(f"# HL top-trader study — {len(addrs)} accounts "
-          f"(>=${MIN_ACCOUNT_USD // 1000}k, ranked by 30d ROI)")
+          f"(>=${MIN_ACCOUNT_USD // 1000}k, ranked by 30d ROI) — {span}")
     candles = load_btc_5m()
     scalpers = []
     for addr in addrs:
         try:
-            fills = post_json(HL, {"type": "userFills", "user": addr,
-                                   "aggregateByTime": True})
+            if full_history:
+                fills = full_fills(addr, sleep=time.sleep)
+            else:
+                fills = post_json(HL, {"type": "userFills", "user": addr,
+                                       "aggregateByTime": True})
         except Exception:  # noqa: BLE001
             continue
         trips = [t for t in round_trips(fills or []) if "hold_s" in t]
