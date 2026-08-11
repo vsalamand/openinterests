@@ -301,6 +301,22 @@ its interim cards belong to no decision count (round-1 closure note).
 
 ## Changelog
 
+- 2026-08-11 — **T1/T2 grid-veto re-test: both stay VETOED for good**
+  (Vincent, challenging the single-shot kills: *"peut-être qu'on ne l'a
+  pas assez optimisé"*; verified in code — each had been tested at
+  exactly ONE point of its <=2-free-parameter space): a pre-registered
+  3x3 grid per family, verdict ALIVE only if >=70% of cells clear the
+  veto bar (mirrors intraday-2.0's ORIGINAL grid-cell gate before
+  veto22.py simplified to one shot). **T1 sweep-reclaim: 5/9 cells
+  cleared (56% < 70%) — VETOED**; every cell stayed net NEGATIVE, the
+  clearing ones only avoided the -0.15R line, none showed a real edge.
+  **T2 absorption: 3/9 cells cleared (33%) — VETOED**, same verdict as
+  the single-shot pass. Both frozen out for good — no further
+  reparametering (the grid was the fairer shot, not an invitation to
+  keep tuning). docs/IDEA-POOL.md records the same-day multi-AI
+  consult's selection-axis proposal to revive T1 via filtering rather
+  than reparametrizing (funding-extreme + OI-rising + session window on
+  the witness cards) — a forward question, not a backtest one.
 - 2026-08-10 — **T4 impulse-pullback joins the 2.2 lab; T2
   absorption-at-structure vetoed** (Vincent: *"je veux au moins 1
   setup par régime… go pour concevoir les 2 familles"*; two scored
