@@ -1,22 +1,4 @@
-# Probe 2026-08-11: sync the VPS checkout to latest origin/main (same
-# hard-reset run-daily.sh does every morning, DATA_KEEP-protected —
-# routine, not a production trigger) THEN launch the point-in-time
-# cohort study. Root cause of the prior blind run: probe.yml only
-# checks out deploy/.probe itself, never syncs the rest of the tree —
-# the VPS was 4 merged PRs behind (stuck at c789e1c, before PR #226).
-cd ~/openinterests
-git fetch --quiet origin main
-git reset --hard --quiet origin/main
-echo "now at: $(git rev-parse --short HEAD) $(git log -1 --format=%s)"
-grep -c "label_trailing_pnl" analysis/hl_traders.py || echo "STILL NOT FOUND -- abort"
-rm -f /tmp/hl_full_history.log
-nohup env PYTHONPATH=src ./.venv/bin/python analysis/hl_traders.py \
-  --full-history > /tmp/hl_full_history.log 2>&1 &
-disown
-sleep 3
-if kill -0 $! 2>/dev/null; then
-  echo "launched pid $! ok"
-else
-  echo "process exited immediately — check log:"
-  cat /tmp/hl_full_history.log
-fi
+# Idle. Write a read-only diagnostic command here and push to run it on the
+# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
+# that fired it — never left armed.
+echo "probe idle"
