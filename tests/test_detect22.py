@@ -261,10 +261,25 @@ def test_t1_floors_the_stop_and_holds_hours(monkeypatch):
              "ts": DAY + 9 * 3600, "entry": 70000.0, "stop": 69900.0,
              "target": 70600.0, "rr_gross": 6.0, "grade": "B"}
     monkeypatch.setattr(detect22, "detect_sweep_reclaim",
-                        lambda c, s: [dict(tight)])
+                        lambda c, s, params=None: [dict(tight)])
     out = detect22.detect_t1_sweep([], {})
     assert len(out) == 1
     s = out[0]
     assert s["family"] == "t1_sweep" and s["arm"] == "raw"
     assert s["stop"] == 70000 - 70000 * detect22.MIN_STOP_PCT / 100
     assert s["expiry_ts"] == tight["ts"] + detect22.EXPIRY_H * 3600
+
+
+def test_t1_forwards_params_to_the_underlying_detector(monkeypatch):
+    # 2026-08-11 (grid-veto re-test, Vincent): depth_atr_frac/reclaim_min
+    # must reach detect_sweep_reclaim, or a grid pass silently tests the
+    # same frozen defaults nine times.
+    seen = {}
+
+    def fake(c, s, params=None):
+        seen["params"] = params
+        return []
+
+    monkeypatch.setattr(detect22, "detect_sweep_reclaim", fake)
+    detect22.detect_t1_sweep([], {}, params={"depth_atr_frac": 0.4})
+    assert seen["params"] == {"depth_atr_frac": 0.4}

@@ -63,13 +63,20 @@ T4_PARAMS = {"move_floor_pct": 0.8, "move_n": 6, "flow_pct": 95,
              "min_stop_pct": 0.60, "min_rr": 1.2}
 
 
-def detect_t1_sweep(candles: list, state: dict) -> list:
+def detect_t1_sweep(candles: list, state: dict,
+                    params: "dict | None" = None) -> list:
     """T1 — the 2.0 sweep-reclaim (our best replay survivor), re-framed
     hold-hours: 8h expiry from the signal, stop floored to fundability.
     The CVD-confirmation split becomes the pairs' job — every setup is
-    kept and tagged raw here; selection decides the twin."""
+    kept and tagged raw here; selection decides the twin.
+
+    `params` forwards to `detect_sweep_reclaim`'s own A_PARAMS overlay
+    (depth_atr_frac, reclaim_min) — added 2026-08-11 for the grid-veto
+    re-test: the first 2.2 veto pass (death #7) tested exactly ONE point
+    of that 2-parameter space, and sweep-reclaim was the 2.0 gate's best
+    replay survivor (+0.38R) under a different hold assumption."""
     out = []
-    for s in detect_sweep_reclaim(candles, state):
+    for s in detect_sweep_reclaim(candles, state, params=params):
         entry, stop = s["entry"], s["stop"]
         dist = abs(entry - stop)
         floor = entry * MIN_STOP_PCT / 100
