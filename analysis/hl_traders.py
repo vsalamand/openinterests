@@ -172,6 +172,47 @@ def round_trips(fills: list) -> list:
     return trips
 
 
+#: 30 trailing days of realized PnL, evaluated at each trip's own open —
+#: the point-in-time cohort window (2026-08-11).
+TRAILING_WINDOW_S = 30 * 86400
+MIN_TRAILING_TRIPS = 3
+
+
+def label_trailing_pnl(trips: list, window_s: int = TRAILING_WINDOW_S,
+                       min_trailing_trips: int = MIN_TRAILING_TRIPS) -> list:
+    """Point-in-time cohort label per trip, no lookahead.
+
+    Vincent, 2026-08-11: "possible d'étudier... différentes structures de
+    marché ?" The leaderboard-ROI split (winners/losers in main()) can
+    only ask "how did today's survivors ALWAYS trade" — every trip from
+    an account that ends up profitable counts as a winner's trip, even
+    the ones from its worst month. This asks a different, lookahead-free
+    question: was the account's OWN realized PnL over the `window_s`
+    seconds immediately BEFORE this trip opened positive? Only CLOSED
+    trips before the trip's own open_t count toward its trailing window
+    — a trip can never see its own future or a still-open sibling's.
+    Labeled None when there isn't enough trailing history yet to trust
+    the label (min_trailing_trips), which is common early in an
+    account's life and is why address-seed survivorship (today's
+    leaderboard picks which accounts get fetched at all) is NOT solved
+    by this — only the within-account regime-conditioning is.
+    """
+    closed = sorted(trips, key=lambda t: t["close_t"])
+    out = []
+    for t in sorted(trips, key=lambda t: t["open_t"]):
+        window_start = t["open_t"] - window_s
+        trailing = [c for c in closed
+                   if window_start <= c["close_t"] < t["open_t"]]
+        t2 = dict(t)
+        if len(trailing) < min_trailing_trips:
+            t2["trailing_cohort"] = None
+        else:
+            t2["trailing_cohort"] = ("winner" if sum(
+                c["net"] for c in trailing) > 0 else "loser")
+        out.append(t2)
+    return out
+
+
 def load_btc_5m(path=Path("data/binance_5m.jsonl")) -> dict:
     """{t: candle} for the join axes."""
     out = {}
@@ -274,6 +315,24 @@ def main(full_history: "bool | None" = None) -> int:
             continue
         print(f"\n## {label} — behavior")
         _behavior(trips_g, candles)
+    # Point-in-time cohorts (2026-08-11): pool every scalper account's
+    # trips (winners AND losers — the account-level label above is what
+    # we're trying to get past) and re-slice by each trip's OWN trailing
+    # 30d record instead of by which account it belongs to. No lookahead;
+    # still seeded from today's leaderboard.
+    all_scalper_trips = [t for c in scalpers for t in c["trips"]]
+    if all_scalper_trips:
+        labeled = label_trailing_pnl(all_scalper_trips)
+        for cohort in ("winner", "loser"):
+            trips_g = [t for t in labeled if t["trailing_cohort"] == cohort]
+            if not trips_g:
+                continue
+            print(f"\n## Point-in-time trailing-30d {cohort}s — behavior")
+            _behavior(trips_g, candles)
+        unlabeled = sum(1 for t in labeled if t["trailing_cohort"] is None)
+        print(f"\n(point-in-time: {len(labeled) - unlabeled}/{len(labeled)} "
+              f"trips labeled, {unlabeled} too early in their account's "
+              f"history for a trailing read)")
     # The smart-money watchlist (2.2 §4): the profitable cohort's
     # addresses, consumed by the scan's 15-minute position archiver.
     # Re-running this study refreshes it (weekly probe, or on demand).

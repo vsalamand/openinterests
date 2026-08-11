@@ -1,11 +1,15 @@
 from __future__ import annotations
 
-from analysis.hl_traders import full_fills, GENESIS_MS
+from analysis.hl_traders import full_fills, label_trailing_pnl, GENESIS_MS
 from openinterests.data.http import HttpError
 
 
 def _fill(t, coin="BTC"):
     return {"time": t, "coin": coin}
+
+
+def _trip(open_t, close_t, net):
+    return {"open_t": open_t, "close_t": close_t, "net": net}
 
 
 def test_full_fills_pages_forward_past_the_2000_cap():
@@ -118,3 +122,65 @@ def test_full_fills_raises_after_exhausting_retries():
         assert False, "expected HttpError to propagate after exhausting retries"
     except HttpError:
         pass
+
+
+# --- label_trailing_pnl (point-in-time cohorts, 2026-08-11) ----------------
+
+def test_label_trailing_pnl_marks_none_without_enough_history():
+    trips = [_trip(1000, 1010, 5.0)]
+    out = label_trailing_pnl(trips, window_s=1000, min_trailing_trips=3)
+    assert out[0]["trailing_cohort"] is None
+
+
+def test_label_trailing_pnl_winner_from_positive_trailing_net():
+    trips = [
+        _trip(100, 110, 10.0),
+        _trip(200, 210, -3.0),
+        _trip(300, 310, 8.0),
+        _trip(500, 510, -100.0),  # the trip being labeled; its own net must not count
+    ]
+    out = label_trailing_pnl(trips, window_s=1000, min_trailing_trips=3)
+    target = next(t for t in out if t["open_t"] == 500)
+    assert target["trailing_cohort"] == "winner"  # 10 - 3 + 8 = +15
+
+
+def test_label_trailing_pnl_loser_from_negative_trailing_net():
+    trips = [
+        _trip(100, 110, -10.0),
+        _trip(200, 210, -3.0),
+        _trip(300, 310, 2.0),
+        _trip(500, 510, 1000.0),
+    ]
+    out = label_trailing_pnl(trips, window_s=1000, min_trailing_trips=3)
+    target = next(t for t in out if t["open_t"] == 500)
+    assert target["trailing_cohort"] == "loser"  # -10 - 3 + 2 = -11
+
+
+def test_label_trailing_pnl_excludes_trips_outside_the_window():
+    trips = [
+        _trip(0, 10, 1000.0),      # far in the past, outside a 100s window
+        _trip(400, 410, 5.0),
+        _trip(420, 430, 3.0),
+        _trip(440, 450, 2.0),
+        _trip(500, 510, -1.0),
+    ]
+    out = label_trailing_pnl(trips, window_s=100, min_trailing_trips=3)
+    target = next(t for t in out if t["open_t"] == 500)
+    # window is [400, 500): the three recent trips only, net +10 -- the
+    # ancient +1000 trip must not rescue an otherwise-losing window.
+    assert target["trailing_cohort"] == "winner"
+
+
+def test_label_trailing_pnl_has_no_lookahead():
+    trips = [
+        _trip(100, 110, 5.0),
+        _trip(200, 210, 3.0),
+        _trip(300, 310, 2.0),
+        _trip(400, 410, -1000.0),   # closes AFTER the target opens
+        _trip(350, 360, -1.0),      # target: opens at 350
+    ]
+    out = label_trailing_pnl(trips, window_s=1000, min_trailing_trips=3)
+    target = next(t for t in out if t["open_t"] == 350)
+    # a trip that closes after the target opens must never count toward
+    # the target's trailing record, however large its net.
+    assert target["trailing_cohort"] == "winner"  # 5 + 3 + 2 = +10
