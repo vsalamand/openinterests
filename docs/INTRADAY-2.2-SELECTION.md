@@ -27,7 +27,24 @@ into 1250 round-trips; probe jobs 31325473364 / 31325703732):
 
 Read with the required caveats — survivorship in cohort selection,
 ~2000-fill windows, n=53 joined BTC entries — these are PRIORS to
-test forward, never proof. What they sketch is coherent and matches
+test forward, never proof. **Update 2026-08-11** (Vincent: "possible
+d'étudier sur une période bcp plus longue, un cycle entier ?"): a
+full 4-year cycle is not reachable on Hyperliquid — mainnet is ~2.5
+years old (mid-2023), so no HL data covers the 2022 bear. Probe (VPS,
+job 31488630800) found `userFillsByTime` serves fills ASCENDING from
+`startTime`, page-capped at 2000 — not "most recent N" — so forward
+pagination reconstructs an account's ENTIRE ~2.5y HL lifetime for
+free; `analysis/hl_traders.py --full-history` does this (was single-
+shot ~2000 fills before). No need for HL's paid Requester-Pays S3
+archive for per-account fills. Still open: point-in-time cohort
+definition (today's leaderboard is a present-day snapshot; a
+survivorship-free read needs cohorts selected AT each past date from
+our own reconstructed realized-PnL series, not the leaderboard's
+current ROI) — a methodology call, not yet made. A true bear-cycle
+robustness check needs a venue that predates HL (GMX on-chain since
+2021, dYdX) — different population, so it tests whether the
+fade/hold-hours/capped-adds *behavior* generalizes across a real
+bear, not a continuation of the same traders; not started. What they sketch is coherent and matches
 our own only-robust replay finding (CVD confirmation separating
 +0.38R from −0.36R): **the harvestable intraday style is fading
 short-term flow at meaningful structure, held for hours, with
