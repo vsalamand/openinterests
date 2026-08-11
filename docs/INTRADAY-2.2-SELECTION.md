@@ -44,7 +44,26 @@ current ROI) — a methodology call, not yet made. A true bear-cycle
 robustness check needs a venue that predates HL (GMX on-chain since
 2021, dYdX) — different population, so it tests whether the
 fade/hold-hours/capped-adds *behavior* generalizes across a real
-bear, not a continuation of the same traders; not started. What they sketch is coherent and matches
+bear, not a continuation of the same traders; not started.
+
+**First full-history read (2026-08-11, VPS, 145s, `--full-history`)**:
+today's TOP_N=150 leaderboard, full lifetime per account (a first
+attempt found ZERO — 429-throttled accounts silently dropped by a bare
+except; fixed with retry+backoff and always-on inter-account pacing,
+PR #224). 6 qualifying intraday scalpers survived the whole window (4
+profitable / 2 losing) — a tighter cohort than the original snapshot's
+7/7, as expected: full-history is more selective than a recent-only
+window. The pattern REPLICATES over the longer horizon: profitable
+cohort PF 2.45 (n=1238 trips), 31% win rate, entry-hour cluster
+12-16 UTC + 02 UTC (same as the original snapshot); losing cohort PF
+0.38, 61% win rate but 18.4 entry-fills/trip average (vs 5.5 for
+winners — averaging down, more extreme than the original 7.5-vs-2.4).
+The join still shows fading short-term flow (1h momentum, 5m taker
+delta) outperforms going with it for the profitable cohort, while
+respecting the larger location (above session VWAP wins more) — the
+fade-at-structure thesis, now confirmed on ~2.5 years instead of a
+snapshot. Still a prior, still survivorship-affected (today's
+leaderboard), not proof. What they sketch is coherent and matches
 our own only-robust replay finding (CVD confirmation separating
 +0.38R from −0.36R): **the harvestable intraday style is fading
 short-term flow at meaningful structure, held for hours, with
