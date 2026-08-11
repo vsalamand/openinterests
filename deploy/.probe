@@ -1,5 +1,5 @@
 # Probe 2026-08-11: check progress on the point-in-time cohort study
-# (pid 407939). Read-only.
+# (pid 407939), second check. Read-only.
 if kill -0 407939 2>/dev/null; then
   echo "still running (pid 407939)"
 else
