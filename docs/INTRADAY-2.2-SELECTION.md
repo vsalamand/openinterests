@@ -63,7 +63,32 @@ delta) outperforms going with it for the profitable cohort, while
 respecting the larger location (above session VWAP wins more) — the
 fade-at-structure thesis, now confirmed on ~2.5 years instead of a
 snapshot. Still a prior, still survivorship-affected (today's
-leaderboard), not proof. What they sketch is coherent and matches
+leaderboard), not proof.
+
+**Point-in-time read (2026-08-11, same session, `label_trailing_pnl`,
+PR #226)**: 3428/3433 scalper trips labeled by their account's own
+trailing-30d realized PnL at the moment each trip opened — no
+lookahead, no whole-account survivorship. Trailing-winner trips
+(n=1636): win rate 45%, PF 1.65. Trailing-loser trips (n=1792): win
+rate 41%, PF 0.78. Two things worth naming: (1) the fade-at-structure
+edge survives this recut too — fading 1h momentum/5m taker delta still
+outperforms going with it in BOTH point-in-time cohorts; (2) the
+scale-in story REVERSES vs the account-level split — account-level
+losers scale in more (11.5 vs winners' 19.8 entry-fills/trip), but
+point-in-time trailing-losers scale in LESS (9.8 vs trailing-winners'
+25.4). Read literally: accounts add MORE aggressively while on a hot
+trailing streak, not while it's going badly — the opposite of the
+"losers average down" account-level story. Not yet reconciled — could
+be a real behavioral difference (confidence-driven pyramiding on a
+streak vs caution after losses) or a high-volume account (n=1058
+trips, one address) dominating the pooled point-in-time numbers.
+Flagged, not resolved.
+
+**Operational note**: this read only ran on the intended code after a
+sync gap was found and fixed — the probe channel does not sync the
+VPS's working tree (see the dated CLAUDE.md entry), so a first attempt
+silently ran on pre-PR-#226 code and produced no point-in-time section
+at all. What they sketch is coherent and matches
 our own only-robust replay finding (CVD confirmation separating
 +0.38R from −0.36R): **the harvestable intraday style is fading
 short-term flow at meaningful structure, held for hours, with
