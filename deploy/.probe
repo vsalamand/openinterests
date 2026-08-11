@@ -1,7 +1,4 @@
-# Panel consult: is the SELECT_MIN witness-arm proposal valid?
-# The probe channel does NOT sync the tree — reset first (CLAUDE.md).
-git fetch --quiet origin main && git reset --hard --quiet origin/main
-set -a; . ./.env; set +a
-PYTHONPATH=src ./.venv/bin/python analysis/consult.py \
-    --lens comex \
-    --context analysis/consultations/2026-08-11-select-min.md
+# Idle. Write a read-only diagnostic command here and push to run it on the
+# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
+# that fired it — never left armed.
+echo "probe idle"
