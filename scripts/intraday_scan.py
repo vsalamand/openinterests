@@ -124,6 +124,71 @@ def refresh_candles(asset: str, now_ts: int, fetcher=None) -> list:
     return keep
 
 
+#: CHANTIER D (docs/RESEARCH-INTEGRITY.md): instruments archived but NOT
+#: traded by the lab. Its entry gate — the measurement guardrail green in
+#: production four consecutive weeks plus one complete rotation cycle —
+#: is not met, so no card is emitted on these and no arm exists for them.
+#: What runs today is the half that CANNOT WAIT: the archive. Candle
+#: history is served by the venue for a bounded window and never
+#: retroactively, so a candidate born in six weeks can only ever be
+#: measured on instruments whose capture started before it — the shadow
+#: cohort's argument, applied to instruments instead of cards.
+#:
+#: The two are not interchangeable and the difference is the point.
+#: SOL carries 5.5 years on Binance and can be VETOED by replay. HYPE is
+#: absent from Binance, served ~2 weeks deep at 5m on Hyperliquid, and
+#: can therefore never be backtested — but it is the only instrument
+#: where the data advantage already exists, since the archived
+#: profitable-cohort watchlist trades that same book.
+ARCHIVE_ASSETS = (("SOL", "binance"), ("HYPE", "hyperliquid"))
+
+
+def archive_instrument(asset: str, venue: str, now_ts: int,
+                       fetcher=None) -> int:
+    """Top up one archive-only instrument's 5m cache. Returns rows added.
+
+    Best-effort by construction: an archive that breaks the scan would
+    trade a live lab for a future one. Every failure is swallowed by the
+    caller and reported, never raised.
+    """
+    path = CACHE_DIR / f"archive_5m_{asset}.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    last = 0
+    if path.exists():
+        for ln in path.read_text(encoding="utf-8").splitlines():
+            if ln.strip():
+                last = max(last, json.loads(ln)["t"])
+    if fetcher is None:
+        if venue == "hyperliquid":
+            from openinterests.data.adapters.hyperliquid import fetch_candles
+            def fetcher(frm, to, _c=asset):      # noqa: E306
+                return fetch_candles("5m", frm * 1000, to * 1000, coin=_c)
+        else:
+            from openinterests.data.adapters.binance import fetch_candles as bf
+            def fetcher(frm, to, _s=_sym(asset)):  # noqa: E306
+                rows = bf("5m", frm, to, symbol=_s, market="spot")
+                return [{"t": c["t"], "o": c["o"], "h": c["h"], "l": c["l"],
+                         "c": c["c"], "v": c["vb"] + c["vs"]} for c in rows]
+    frm = max(last + S.SPAN_5M, now_ts - DAYS_KEPT * S.DAY_S)
+    added = 0
+    with path.open("a", encoding="utf-8") as f:
+        while frm < now_ts - S.SPAN_5M:
+            chunk = fetcher(frm, min(frm + 1500 * S.SPAN_5M, now_ts))
+            # Same in-progress guard as the traded caches: a forming
+            # candle cached once is frozen forever, because the resume
+            # logic never re-fetches a cached t.
+            chunk = [c for c in chunk
+                     if c["t"] + S.SPAN_5M <= now_ts and c["t"] > last]
+            if not chunk:
+                break
+            for c in chunk:
+                f.write(json.dumps(c, sort_keys=True) + "\n")
+                added += 1
+            last = chunk[-1]["t"]
+            frm = last + S.SPAN_5M
+    return added
+
+
 def refresh_perp(asset: str, now_ts: int, fetcher=None) -> list:
     """Perp 5m candles (fapi) — the perp-side taker delta for axes 5-6.
     Same incremental + stub-guard logic as the spot cache."""
@@ -381,9 +446,19 @@ def _witness_dict(setup: dict, asset: str, arm: str = "witness") -> dict:
 
 def scan_once(now_ts: int, *, cards_path, filtered_path,
               send=None, candle_fetcher=None, funding_fetcher=None,
-              oi_fetcher=None, smart_poster=None, out=print) -> dict:
-    """One pass. Returns a summary dict (tests read it; cron logs it)."""
-    summary = {"cards": 0, "witness": 0, "resolved": 0, "smart": 0}
+              oi_fetcher=None, smart_poster=None, archive_fetchers=None,
+              out=print) -> dict:
+    """One pass. Returns a summary dict (tests read it; cron logs it).
+
+    `archive_fetchers` is a {asset: fetcher} seam for chantier D's
+    archive-only instruments. It exists so tests never reach the network
+    — the `oi_fetcher` seam had to be added retroactively for exactly
+    that reason (code-review 2026-08-09: every scan_once test call was
+    silently hitting the real API), and a new fetch shipping without one
+    would repeat it knowingly.
+    """
+    summary = {"cards": 0, "witness": 0, "resolved": 0, "smart": 0,
+               "archived": 0}
     seen = _existing_keys([cards_path, filtered_path])
     caches = {}
     for asset in ASSETS:
@@ -494,6 +569,17 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
                                                out=out)
     except Exception as e:  # noqa: BLE001
         out(f"smart-money archive failed ({type(e).__name__}); continuing")
+
+    # Chantier D's archive: capture only, no card, no arm. One failure
+    # never touches the traded lab.
+    for asset, venue in ARCHIVE_ASSETS:
+        try:
+            n = archive_instrument(asset, venue, now_ts,
+                                   fetcher=archive_fetchers.get(asset)
+                                   if archive_fetchers else None)
+            summary["archived"] = summary.get("archived", 0) + n
+        except Exception as e:  # noqa: BLE001
+            out(f"{asset} archive failed ({type(e).__name__}); continuing")
 
     def _local_fetcher(asset, interval, start_ms, end_ms, poster=None):
         if interval != "5m":

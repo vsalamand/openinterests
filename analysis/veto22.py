@@ -26,6 +26,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
+import denominator                                                  # noqa: E402
 from intraday_gate import COST_RT_PCT, fetch_binance_5m, load_days  # noqa: E402
 from openinterests.intraday import session as S                     # noqa: E402
 from openinterests.intraday.context import build_states21           # noqa: E402
@@ -102,25 +103,26 @@ RAW_ARM_ONLY = (
 #: Listed here so the count is DATA, not prose that drifts. A "positive"
 #: read means less the longer this list gets, and the note below says by
 #: how much rather than leaving it to be felt.
-HYPOTHESES_TESTED = (
-    "2.0 sweep-reclaim", "2.0 IB break-retest",
-    "2.1 F1", "2.1 F2", "2.1 F3", "2.1 F4",
-    "2.2 T1 sweep-reclaim (pooled)", "2.2 T2 absorption",
-    "2.2 T3 capitulation", "2.2 T4 impulse-pullback",
-    "2.2 T1 sweep-reclaim (CVD-confirmed)",
-)
+#: MOVED to `analysis/denominator.py` (chantier C, 2026-08-11). The list
+#: lived here and counted INTRADAY ONLY, so the swing side's five dead
+#: mechanical families were free and every intraday verdict printed a
+#: denominator smaller than the truth. Five domains do not get five
+#: budgets — that is the plan's rule, and a per-file ledger broke it
+#: silently, which is the R-01 shape applied to the counter itself.
+HYPOTHESES_TESTED = tuple(h for _, _, h, _ in denominator.counted())
 
 
-def multiple_comparison_note(n: int = len(HYPOTHESES_TESTED)) -> str:
-    """P(at least one false positive at p<0.05 across n independent
-    tests) = 1 - 0.95^n. Printed with every verdict: a family that looks
-    good is the n-th bet placed on the same tape, and the reader should
-    not have to remember that."""
-    p_any = 1 - 0.95 ** n
-    return (f"DENOMINATOR: {n} intraday hypotheses tested on this tape "
-            f"to date. Across {n} independent tests, the chance at least "
-            f"one shows a spurious p<0.05 result is {p_any:.0%} — a "
-            f"single positive read is not evidence on its own.")
+def multiple_comparison_note(n: int = None) -> str:
+    """The shared ledger's line, printed with every verdict: a family
+    that looks good is the n-th bet placed on the same tape, and the
+    reader should not have to remember that."""
+    if n is None:
+        return denominator.note()
+    return (f"DENOMINATOR: {n} hypotheses placed on this tape to date. "
+            f"Across {n} independent tests, the chance at least one "
+            f"shows a spurious p<0.05 result is "
+            f"{denominator.family_wise(n):.0%} — a single positive read "
+            "is not evidence on its own.")
 
 
 #: One veto pass per trigger, at its frozen params. T1 and T3 had

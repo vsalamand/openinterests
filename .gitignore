@@ -17,6 +17,8 @@ data/market_history.jsonl
 data/levels_outcomes.jsonl
 data/cron.log
 data/scan_5m_*.jsonl
+data/scan_5m_perp_*.jsonl
+data/archive_5m_*.jsonl
 data/.scan.lock
 data/.preview.lock
 data/.preview-last-run

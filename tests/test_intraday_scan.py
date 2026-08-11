@@ -418,3 +418,89 @@ def test_the_null_arm_carries_no_score(tmp_path, monkeypatch):
     events = journal_mod.load_events(tmp_path / "filtered.jsonl")
     null = next(e for e in events if e.get("arm_reason") == "2.2 null arm")
     assert "sel_score" not in null["card"]["context"]
+
+
+def test_the_archive_captures_without_emitting_a_card(tmp_path, monkeypatch):
+    """CHANTIER D (docs/RESEARCH-INTEGRITY.md): its entry gate is not met,
+    so SOL and HYPE get an archive and nothing else — no card, no arm, no
+    place in any read. What cannot wait is the CAPTURE: venues serve a
+    bounded window and never backfill, so a candidate born in six weeks
+    can only ever be measured on instruments whose archive started
+    before it."""
+    scan = _scan(tmp_path, monkeypatch)
+    _seed_cascade(tmp_path)
+    _seed_funding(tmp_path, rate=0.0001)
+    now = D + 10 * 3600
+
+    def fake(frm, to):
+        return [{"t": t, "o": 100.0, "h": 101.0, "l": 99.0, "c": 100.0,
+                 "v": 5.0}
+                for t in range(frm, min(to, now - 300), 300)][:50]
+
+    summary = scan.scan_once(
+        now, cards_path=tmp_path / "cards.jsonl",
+        filtered_path=tmp_path / "filtered.jsonl", send=None,
+        candle_fetcher=lambda *a, **k: [], funding_fetcher=lambda *a, **k: [],
+        oi_fetcher=lambda *a, **k: [],
+        archive_fetchers={"SOL": fake, "HYPE": fake}, out=lambda *_: None)
+    assert summary["archived"] > 0
+    for asset in ("SOL", "HYPE"):
+        assert (tmp_path / f"archive_5m_{asset}.jsonl").exists()
+    # Not one card, not one witness row, for either instrument.
+    events = journal_mod.load_events(tmp_path / "filtered.jsonl")
+    assert not any(e.get("card", {}).get("asset") in ("SOL", "HYPE")
+                   for e in events)
+    assert summary["cards"] == 0
+
+
+def test_the_archive_never_caches_a_forming_candle(tmp_path, monkeypatch):
+    """The same guard the traded caches carry: a candle cached while it
+    is still forming is frozen forever, because the resume logic never
+    re-fetches a cached t."""
+    scan = _scan(tmp_path, monkeypatch)
+    now = D + 10 * 3600
+
+    def fake(frm, to):
+        # The last row is the in-progress candle: it ends AFTER now.
+        return [{"t": now - 300, "o": 1.0, "h": 1.0, "l": 1.0, "c": 1.0,
+                 "v": 1.0},
+                {"t": now, "o": 1.0, "h": 1.0, "l": 1.0, "c": 1.0, "v": 1.0}]
+
+    scan.archive_instrument("SOL", "binance", now, fetcher=fake)
+    rows = [json.loads(ln) for ln in
+            (tmp_path / "archive_5m_SOL.jsonl").read_text().splitlines()
+            if ln.strip()]
+    assert rows and all(r["t"] + 300 <= now for r in rows)
+
+
+def test_the_archive_failing_never_breaks_the_lab(tmp_path, monkeypatch):
+    """An archive for a future experiment must never cost the live one."""
+    scan = _scan(tmp_path, monkeypatch)
+    _seed_cascade(tmp_path)
+    _seed_funding(tmp_path, rate=0.0001)
+
+    def boom(frm, to):
+        raise RuntimeError("venue down")
+
+    summary = scan.scan_once(
+        D + 10 * 3600, cards_path=tmp_path / "cards.jsonl",
+        filtered_path=tmp_path / "filtered.jsonl", send=None,
+        candle_fetcher=lambda *a, **k: [], funding_fetcher=lambda *a, **k: [],
+        oi_fetcher=lambda *a, **k: [],
+        archive_fetchers={"SOL": boom, "HYPE": boom}, out=lambda *_: None)
+    assert summary["archived"] == 0
+    assert summary["witness"] > 0     # the lab ran regardless
+
+
+def test_hyperliquid_candles_match_the_binance_row_shape():
+    """Two shapes for one concept is the twin-drift defect. HYPE is
+    archived from HL because Binance does not list it; a caller must not
+    have to know which venue a row came from."""
+    from openinterests.data.adapters.hyperliquid import fetch_candles
+    rows = fetch_candles(
+        "5m", 0, 1, coin="HYPE",
+        poster=lambda url, body: [
+            {"t": 1700000000000, "o": "1.5", "h": "2.0", "l": "1.0",
+             "c": "1.8", "v": "42.0"}])
+    assert rows == [{"t": 1700000000, "o": 1.5, "h": 2.0, "l": 1.0,
+                     "c": 1.8, "v": 42.0}]
