@@ -6,6 +6,32 @@ runs unattended on an EU VPS; this repo is the whole system.
 
 ## Product decisions (do not re-litigate)
 
+- **A DEATH IS REVISABLE WHEN THE INSTRUMENT IS DEMONSTRABLY FAULTY —
+  P3 ADOPTED** (2026-08-11, Vincent: *"Ok je valide"*, after
+  *"ne rien changer à cause d'une règle alors qu'on sait qu'il faut
+  changer c'est stupide"*): the standing rule "one grid, one verdict,
+  no reparametering" presupposed the instrument was CORRECT. It was
+  not, twice — and a real setup family (sweep-reclaim, one of trading's
+  most standard patterns) stayed dead through two passes. The
+  distinction now: **reparametering** (same instrument, new parameters,
+  until green) stays FORBIDDEN — it is the definition of data mining;
+  **re-measurement** (the instrument was faulty, redo with the
+  corrected one) is MANDATORY. The guard that stops "the instrument was
+  bad" becoming a universal excuse: a re-measurement requires a
+  **DEMONSTRATED defect** — a cited, verifiable line of code or a
+  written derivation — never an invoked doubt. The burden falls on
+  whoever wants to reopen. Full protocol, diagnosis and the other three
+  rules (P1 calibration of a rebuilt instrument, P2 findings become
+  executable tests, P4 adversarial review of death verdicts) in
+  **docs/RESEARCH-INTEGRITY.md**; the findings register with its tests
+  is docs/RESEARCH-FINDINGS.md. Structural reason this was needed: the
+  project guarded heavily against FALSE POSITIVES (pre-registration,
+  veto lines, N floors, forward-only) and not at all against FALSE
+  NEGATIVES — while its actual problem is finding nothing, which makes
+  the false negative the expensive error. Both re-measurements made
+  under this rule cite a demonstrated defect: the `grade` pooling
+  (R-01) and the underivable veto line (R-04, now computed from
+  declared constants at -0.875R instead of a chosen -0.15R).
 - **GALAXY ROADMAP ADOPTED; ALTS UNLOCKED; THE FOUR LESSONS ARE
   DOCTRINE** (2026-08-09, Vincent: *"une galaxie d'agents qui track
   bitcoin et altcoins… Ok pour ton plan. Go."*): the reference doc is

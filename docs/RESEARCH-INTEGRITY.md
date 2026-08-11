@@ -85,8 +85,19 @@ saine d'un p-hacking :
 La règle actuelle « une grille, un verdict, pas de reparamétrage »
 reste, mais elle **présuppose que l'instrument est correct**. Sans P3,
 tout bug de mesure devient une condamnation définitive — ce qui vient
-d'arriver. *(Amendement à une règle existante : demande l'arbitrage
-explicite de Vincent avant d'être considéré comme acquis.)*
+d'arriver.
+
+**ARBITRÉ ET ADOPTÉ** (Vincent, 2026-08-11 : *"Ok je valide"*), avec la
+parade qui empêche l'abus : une re-mesure exige un **défaut DÉMONTRÉ**
+— dans le code ou dans la dérivation, cité et vérifiable — jamais un
+doute invoqué. « L'instrument était peut-être mauvais » ne rouvre rien ;
+« ce champ portait deux populations et la passe les a poolées, voici la
+ligne » rouvre. C'est la charge de la preuve qui sépare la re-mesure du
+reparamétrage déguisé, et elle pèse sur celui qui veut rouvrir.
+
+Les deux re-mesures faites sous cette règle le sont sur défaut démontré :
+le pooling de `grade` (R-01, la ligne de code identifiée) et la ligne de
+veto non dérivable (R-04, la dérivation écrite).
 
 ### P4 — Revue adversariale des verdicts de mort
 
