@@ -217,6 +217,30 @@ pour la construction ensuite.
 
 ## 4. Statut
 
+- **2026-08-11 — audit V1-V5 (swing) : RIEN À REPRENDRE.** Vérifié
+  dans `analysis/backtest_structure.py` : cet instrument **ne porte
+  aucun des trois défauts** trouvés côté intraday. (a) Il SÉPARE les
+  populations et publie les deux (`trades` tradables vs
+  `observations` — V1 lit -0,240R tradable ET +0,027R observation) :
+  le défaut R-01 est absent. (b) Il a un vrai split IS/OOS avec UNE
+  seule lecture hors-échantillon de la meilleure cellule in-sample —
+  la discipline anti-mining qui a fait son travail (V2 : IS +0,183R →
+  OOS -0,660R, le piège attrapé). (c) Il n'a jamais utilisé de ligne
+  de veto : les familles ont été jugées contre une **barre de
+  PROMOTION** (net > 0 dans les deux moitiés), ce qui est une
+  construction différente et légitime.
+  Aucun défaut démontré ⇒ **P3 ne s'applique pas**, aucune re-mesure
+  n'est due. Les verdicts V1-V5 tiennent.
+  Deux nuances gravées quand même : (1) ces familles ont été jugées
+  comme **règles mécaniques autonomes**, pas comme bras bruts
+  alimentant une couche de sélection — ce que le doc lui-même
+  concluait déjà (*"the edge burden is entirely on the forward
+  selection layer"*), et qui rejoint exactement R-03 ; (2) la clause
+  « ne pas rouvrir » repose sur un argument de **comparaisons
+  multiples** (*"three protocols already ran on this data"*) — c'est
+  sain, et c'est le budget du chantier suivant appliqué correctement
+  côté swing avant même qu'on le formalise côté intraday. Le
+  précédent est donc à suivre, pas à inventer.
 - **2026-08-11** — T1 sweep-reclaim dé-veto (docs/RULESET.md) ;
   diagnostic de population automatique sur chaque passe de grille
   (PR #233) ; chantier 1 délégué ; chantiers 2 et 3 en attente de la

@@ -258,3 +258,28 @@ def test_the_veto_line_is_derived_from_its_assumptions(monkeypatch):
     # And it must stay far below the old flat -0.15R, which T1 disproved
     # empirically (pooled -0.166R, confirmed subset +0.109R).
     assert veto22.VETO_NET_R < -0.5
+
+
+def test_every_verdict_carries_the_multiple_comparison_denominator():
+    # 2026-08-11: the swing side already closed its mechanical search on
+    # a multiple-comparison argument ("three protocols already ran on
+    # this data"); the intraday side tested family after family with
+    # nothing tracking how many bets had been placed. A "positive" read
+    # means less the longer the ledger gets, and the note says by how
+    # much instead of leaving it to be remembered.
+    note = veto22.multiple_comparison_note(n=len(veto22.HYPOTHESES_TESTED))
+    assert str(len(veto22.HYPOTHESES_TESTED)) in note
+    assert "DENOMINATOR" in note
+    # 1 - 0.95^n, and it must GROW with the ledger — a denominator that
+    # ignored new hypotheses would be worse than none.
+    assert "40%" in veto22.multiple_comparison_note(n=10)
+    assert veto22.multiple_comparison_note(n=20) != \
+        veto22.multiple_comparison_note(n=10)
+
+
+def test_the_hypothesis_ledger_carries_both_t1_populations():
+    # The pooled T1 and the CVD-confirmed T1 are DIFFERENT bets on the
+    # same tape and both must count: re-entering a family on a narrower
+    # population is another test, not a free do-over.
+    joined = " ".join(veto22.HYPOTHESES_TESTED)
+    assert "pooled" in joined and "CVD-confirmed" in joined

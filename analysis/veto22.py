@@ -91,6 +91,37 @@ RAW_ARM_ONLY = (
     "setup is ever SELECTED here. A veto kills the TRIGGER, never the "
     "family's selection thesis — that one is forward-only.")
 
+#: THE DENOMINATOR OF EVERY CLAIM (2026-08-11). The swing side already
+#: had this discipline — `backtest_structure.py` closed its mechanical
+#: search on a multiple-comparison argument ("three protocols already
+#: ran on this data"), which is why V1-V5 need no re-measurement. The
+#: intraday side had no such accounting: families were tested one after
+#: another with nothing tracking how many bets had been placed.
+#:
+#: Listed here so the count is DATA, not prose that drifts. A "positive"
+#: read means less the longer this list gets, and the note below says by
+#: how much rather than leaving it to be felt.
+HYPOTHESES_TESTED = (
+    "2.0 sweep-reclaim", "2.0 IB break-retest",
+    "2.1 F1", "2.1 F2", "2.1 F3", "2.1 F4",
+    "2.2 T1 sweep-reclaim (pooled)", "2.2 T2 absorption",
+    "2.2 T3 capitulation", "2.2 T4 impulse-pullback",
+    "2.2 T1 sweep-reclaim (CVD-confirmed)",
+)
+
+
+def multiple_comparison_note(n: int = len(HYPOTHESES_TESTED)) -> str:
+    """P(at least one false positive at p<0.05 across n independent
+    tests) = 1 - 0.95^n. Printed with every verdict: a family that looks
+    good is the n-th bet placed on the same tape, and the reader should
+    not have to remember that."""
+    p_any = 1 - 0.95 ** n
+    return (f"DENOMINATOR: {n} intraday hypotheses tested on this tape "
+            f"to date. Across {n} independent tests, the chance at least "
+            f"one shows a spurious p<0.05 result is {p_any:.0%} — a "
+            f"single positive read is not evidence on its own.")
+
+
 #: One veto pass per trigger, at its frozen params. T1 and T3 had
 #: theirs on 2026-08-09 (T1 vetoed); re-running a family never reopens
 #: its verdict — the pass of record is the FIRST.
@@ -374,7 +405,8 @@ def main() -> int:
               f"a family's pre-registered cells must clear mean net >= "
               f"{VETO_NET_R}R at n >= {VETO_N_MIN} -> otherwise frozen out "
               "for good.")
-        print(RAW_ARM_ONLY + "\n")
+        print(RAW_ARM_ONLY)
+        print(multiple_comparison_note() + "\n")
         for fam in families:
             if fam not in GRIDS:
                 print(f"## {fam}\n(no grid registered — skip)\n")
@@ -407,7 +439,8 @@ def main() -> int:
 
     print(f"Veto line (pre-registered): mean net < {VETO_NET_R}R "
           f"at n >= {VETO_N_MIN} -> the trigger is frozen out.")
-    print(RAW_ARM_ONLY + "\n")
+    print(RAW_ARM_ONLY)
+    print(multiple_comparison_note() + "\n")
     rows = replay22(days, states, families)
     for fam in families + ["null"]:
         sub = [r for r in rows if r["family"] == fam]
