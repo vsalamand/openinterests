@@ -46,14 +46,19 @@ REQUESTS = (
      "gate 2.0 populations exactly (23 at +0.38R, 62 at -0.36R), and "
      "`test_calibrate_fails_when_populations_are_pooled_together` fails "
      "before the fix and passes after."),
-    ("2026-08-11", "2026Q3", "V1-V5 mechanical families (swing)", "pending",
+    ("2026-08-11", "2026Q3", "V1-V5 mechanical families (swing)", "granted",
      "The volume profile those backtests read booked each candle's whole "
      "volume at (h+l+c)/3, collapsing a seven-bin profile into two and "
      "misplacing the value area by three bins "
      "(tests/test_volume_profile.py). Cited code, written derivation and "
      "a failing-then-passing test — the three P3 conditions are met. "
-     "AWAITING the reader's arbitration: it would spend the quarter's "
-     "second and last token."),
+     "Granted by the reader on 2026-08-11; it spends the quarter's second "
+     "and last token, so no further reopening is possible before October "
+     "whatever is found. The re-measurement runs "
+     "`analysis/backtest_structure.py --profile spread`, and P1 requires "
+     "the `--profile point` control to reproduce the recorded verdicts "
+     "FIRST: a re-measurement whose control has silently moved measures "
+     "nothing."),
 )
 
 

@@ -23,18 +23,18 @@ def test_only_granted_requests_spend_a_token():
     """A refusal costs nothing — but it is still recorded, because a
     refusal that leaves no trace cannot be told from a request never
     made."""
-    assert p3_quota.spent("2026Q3") == 1        # T1 sweep-reclaim
-    assert p3_quota.remaining("2026Q3") == 1
+    granted = [r for r in p3_quota.REQUESTS if r[3] == "granted"]
+    assert p3_quota.spent("2026Q3") == len(granted)
 
 
-def test_a_pending_request_does_not_spend_a_token_yet():
-    """The V1-V5 re-measurement meets all three P3 conditions and is
-    still not granted: the arbitration is the reader's, and recording it
-    as pending is what keeps the question from being quietly dropped."""
-    pend = p3_quota.pending("2026Q3")
-    assert len(pend) == 1
-    assert "V1-V5" in pend[0][2]
-    assert p3_quota.spent("2026Q3") == 1
+def test_the_quarter_is_now_exhausted():
+    """Both tokens are spent: T1 sweep-reclaim, then the V1-V5
+    re-measurement granted on 2026-08-11. Nothing can be reopened before
+    October, whatever the re-measurement finds — which is the point of a
+    fixed quota rather than a discretionary one."""
+    assert p3_quota.spent("2026Q3") == p3_quota.TOKENS_PER_QUARTER
+    assert p3_quota.remaining("2026Q3") == 0
+    assert p3_quota.pending("2026Q3") == ()
 
 
 def test_the_quota_cannot_go_negative_but_the_ledger_can_exceed_it():
@@ -67,5 +67,5 @@ def test_the_dashboard_line_states_spent_and_remaining():
     """The plan requires the dashboard to carry "jetons P3
     consommés/restants". This is that line."""
     text = p3_quota.line("2026Q3")
-    assert "1/2 jetons" in text and "1 restant" in text
-    assert "en attente" in text
+    assert "2/2 jetons" in text and "0 restant" in text
+    assert "en attente" not in text
