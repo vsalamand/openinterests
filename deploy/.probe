@@ -1,43 +1,28 @@
-# The X source, live, on the endpoint that works. This is the run that
-# either produces the first real trade ideas from X or shows what the
-# source actually returns.
+# Idle. Nothing runs on a push that touches this file.
 #
-# Still read-only — no --write. The pool takes dated temporal locks only
-# after a human has read what the source produces.
-set -e
-cd ~/openinterests
-git fetch --quiet origin main
-git reset --hard --quiet origin/main
-echo "=== HEAD: $(git rev-parse --short HEAD) ==="
-grep -q '"x_search"' analysis/harvest_x.py \
-    || { echo "ABORT: the tree lacks the x_search wiring"; exit 1; }
-
-set +e
-set -a; . ./.env; set +a
-
-echo
-echo "############ LA SOURCE X — SUR L'ENDPOINT QUI MARCHE ############"
-echo
-PYTHONPATH=src ./.venv/bin/python analysis/harvest_x.py
-
-echo
-echo "############ LA RÉPONSE BRUTE, EN ENTIER ############"
-echo
-# The render is bounded on purpose; here nothing is, so a shape we do
-# not handle is visible rather than silently trimmed.
-PYTHONPATH=src ./.venv/bin/python - <<'PY'
-import json, sys
-sys.path.insert(0, "analysis")
-import harvest_x as hx
-try:
-    resp = hx._vendor_call(hx.QUESTION, "Réponds pour les dernières 24 heures.")
-    text, searches, ann = hx.unpack(resp)
-    print("recherches:", searches)
-    print("annotations:", json.dumps(ann, ensure_ascii=False)[:2000])
-    print("usage:", json.dumps(resp.get("usage") or {}, ensure_ascii=False))
-    print()
-    print("--- texte du modèle ---")
-    print(text[:4000])
-except Exception as e:
-    print(f"{type(e).__name__}: {str(e)[:800]}")
-PY
+# Idled deliberately: the live X harvest costs ~$0.23 per call, so a
+# marker left armed would bill a real amount on any unrelated push.
+#
+# Write a command below and push to run it on the VPS. Three traps this
+# channel has charged us for — all avoided by the header every probe
+# should open with:
+#
+#   set -e
+#   cd ~/openinterests
+#   git fetch --quiet origin main
+#   git reset --hard --quiet origin/main
+#   echo "=== HEAD: $(git rev-parse --short HEAD) ==="
+#
+#  1. probe.yml runs `git checkout FETCH_HEAD -- deploy/.probe` and does
+#     NOT sync the tree — without the reset, analysis code merged this
+#     session runs at whatever the last cron left. Print the SHA so a
+#     stale run is visible rather than plausible.
+#  2. ORDER: the probe fires on the push that TOUCHES this marker, and
+#     that push lands on the BRANCH — so anything under review must be
+#     MERGED FIRST, or the reset faithfully pulls a main that does not
+#     carry it. A panel round once cost four voices to this.
+#  3. A probe that depends on a specific version should grep a MARKER of
+#     that version and `exit 1` when the count is zero: a probe that
+#     reviews the wrong artefact is worse than one that fails, because
+#     its output looks like an answer.
+echo "probe idle — nothing to run"
