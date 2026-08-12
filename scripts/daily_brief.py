@@ -1706,6 +1706,27 @@ def _health_summary() -> "str | None":
         return None
 
 
+def _research_state() -> "list | None":
+    """The research state rows for the dashboard (docs/
+    RESEARCH-INTEGRITY.md §4). Best-effort like every other dashboard
+    input: `analysis/` is not importable from every checkout, and a page
+    that fails because a research module moved would be worse than a
+    page without the block.
+
+    Its own justification is the CDO's round-1 finding — "un registre
+    qu'on ne lit pas régresse en silence" — which is precisely how a
+    field disappeared from an aggregate for two passes."""
+    try:
+        import sys
+        analysis = Path(__file__).resolve().parent.parent / "analysis"
+        if str(analysis) not in sys.path:
+            sys.path.insert(0, str(analysis))
+        import research_state
+        return research_state.rows() or None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def _roadmap_status() -> "str | None":
     """The Statut section of docs/GALAXY-ROADMAP.md — the plan's single
     source of truth, rendered verbatim on the dashboard so "où on en
@@ -1831,7 +1852,8 @@ def _write_dashboard(ctx: dict, cards_path, *, metrics_path, outcomes_path,
                                 charts=charts, now_ts=now_ts,
                                 filtered_states=filtered_states,
                                 changelog=_ruleset_changelog(),
-                                roadmap=_roadmap_status())
+                                roadmap=_roadmap_status(),
+                                research=_research_state())
         (pub / "index.html").write_text(html, encoding="utf-8")
         print(f"dashboard written ({len(states)} card(s), {len(charts)} chart(s))")
         return pub / "index.html"

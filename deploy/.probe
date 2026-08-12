@@ -1,60 +1,15 @@
-# Does intraday-2.4 actually run in production? Read-only.
-set -e
-cd ~/openinterests
-git fetch --quiet origin main
-git reset --hard --quiet origin/main
-echo "=== HEAD: $(git rev-parse --short HEAD) ==="
-echo "=== ruleset in scan: $(grep -o 'intraday-2\.[0-9]' scripts/intraday_scan.py | head -1) ==="
-set +e
-set -a; . ./.env; set +a
-
-echo
-echo "=== 1. Did today's brief run? (the gamma + premium source) ==="
-ls -la briefs/$(date -u +%Y-%m-%d)-*.state.json 2>&1 | head -4
-
-echo
-echo "=== 2. What day_context returns RIGHT NOW ==="
-PYTHONPATH=src ./.venv/bin/python -c "
-import importlib.util, time
-spec = importlib.util.spec_from_file_location('scan', 'scripts/intraday_scan.py')
-m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
-now = int(time.time())
-print('in_window:', m.in_window(now))
-for a in ('BTC', 'ETH'):
-    print(a, m.day_context(a, now))
-"
-
-echo
-echo "=== 3. Today's 2.4 cards in the witness journal ==="
-PYTHONPATH=src ./.venv/bin/python -c "
-import json, time
-from datetime import datetime, timezone
-today = datetime.now(timezone.utc).strftime('%Y-%m-%d')
-rows = []
-for ln in open('data/filtered_cards.jsonl', encoding='utf-8'):
-    try: ev = json.loads(ln)
-    except ValueError: continue
-    if ev.get('event') != 'emitted': continue
-    c = ev['card']
-    if not (c.get('created_at') or '').startswith(today): continue
-    rows.append((c.get('ruleset'), c.get('asset'), ev.get('arm_reason'),
-                 c.get('context') or {}))
-print(f'{len(rows)} cards emitted today')
-from collections import Counter
-print('by ruleset:', dict(Counter(r[0] for r in rows)))
-print('by arm    :', dict(Counter((r[3] or {}).get('arm') for r in rows)))
-for rs, asset, reason, ctx in rows[:6]:
-    print(f'--- {asset} {reason} [{rs}]')
-    print('    gamma:', ctx.get('gamma_regime'), 'blocked:', ctx.get('gamma_blocked'))
-    print('    score:', ctx.get('sel_score'), '/ judged', ctx.get('sel_judged'),
-          '· frontier', ctx.get('sel_frontier'), '· unjudgeable', ctx.get('sel_missing'))
-    ax = ctx.get('sel_axes') or {}
-    if ax: print('    axes :', {k: v for k, v in sorted(ax.items())})
-    pr = ctx.get('probe_axes') or {}
-    if pr: print('    probe:', pr)
-" 2>&1 | head -50
-
-echo
-echo "=== 4. Scan errors in the cron log today ==="
-grep -i "$(date -u +%Y-%m-%d)" data/cron.log 2>/dev/null | grep -iE "scan|fail|error|traceback" | tail -12
-echo "(end)"
+# Idle. Write a read-only diagnostic command here and push to run it on the
+# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
+# that fired it — never left armed.
+#
+# Three traps this session paid for, worth the lines they cost:
+#   - the probe does NOT sync the tree, so open with a reset to origin/main
+#     AND print the SHA you are running (a probe that cannot say which
+#     version produced its output is unfalsifiable);
+#   - marker workflows fire on pushes that TOUCH the marker — an empty
+#     commit never re-fires anything;
+#   - a green suite proves the code works on FIXTURES. The gamma selector
+#     shipped dead three weekdays in five, because it read a brief state
+#     that only exists on Monday and Thursday, and only a production probe
+#     an hour later found it.
+echo "probe idle"

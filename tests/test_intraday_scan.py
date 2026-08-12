@@ -642,3 +642,54 @@ def test_no_brief_leaves_the_premium_axis_unjudgeable(tmp_path, monkeypatch):
     raw = next(e for e in journal_mod.load_events(tmp_path / "filtered.jsonl")
                if e.get("arm_reason") == "2.2 raw: t3_capitulation")
     assert raw["card"]["context"]["sel_axes"]["spot_premium"] is None
+
+
+def test_the_day_context_walks_back_to_the_last_brief(tmp_path, monkeypatch):
+    """The defect a production probe found an hour after shipping: the
+    first version read TODAY's state only, and today's state exists only
+    on full-brief days (Monday and Thursday). Three weekdays in five the
+    gamma selector blocked nothing and the premium axis was permanently
+    unjudgeable — silently, with every test green."""
+    scan = _scan(tmp_path, monkeypatch)
+    briefs = tmp_path / "briefs"
+    briefs.mkdir()
+    # Monday's brief; the scan runs on Wednesday.
+    (briefs / "2026-08-10-BTC.state.json").write_text(
+        json.dumps({"options": {"gex_musd_1pct": 12.0},
+                    "spot": {"coinbase_premium_pct": 0.03}}),
+        encoding="utf-8")
+    ctx = scan.day_context("BTC", D + 10 * 3600, briefs_dir=briefs)
+    assert ctx["gamma"] == "long"
+    assert ctx["coinbase_premium_pct"] == 0.03
+    assert ctx["gamma_age_days"] == 1        # D is Tuesday 2026-08-11
+
+
+def test_a_stale_context_is_refused_rather_than_used(tmp_path, monkeypatch):
+    """Dealer gamma is a daily regime: a one-day-old value is defensible,
+    a four-day-old one is a different market. The line is drawn, not
+    assumed."""
+    scan = _scan(tmp_path, monkeypatch)
+    briefs = tmp_path / "briefs"
+    briefs.mkdir()
+    (briefs / "2026-08-01-BTC.state.json").write_text(
+        json.dumps({"options": {"gex_musd_1pct": 12.0}}), encoding="utf-8")
+    ctx = scan.day_context("BTC", D + 10 * 3600, briefs_dir=briefs)
+    assert ctx["gamma"] is None and ctx["gamma_age_days"] is None
+
+
+def test_the_context_age_rides_the_card(tmp_path, monkeypatch):
+    """"How stale was the selector when it fired" must be a question the
+    journal can answer, not one we assume away."""
+    scan = _scan(tmp_path, monkeypatch)
+    _seed_cascade(tmp_path)
+    _seed_funding(tmp_path, rate=0.0001)
+    briefs = _seed_gamma(tmp_path, gex=15.0)     # dated today
+    scan.scan_once(
+        D + 10 * 3600, cards_path=tmp_path / "cards.jsonl",
+        filtered_path=tmp_path / "filtered.jsonl", send=None,
+        candle_fetcher=lambda *a, **k: [], funding_fetcher=lambda *a, **k: [],
+        oi_fetcher=lambda *a, **k: [], briefs_dir=briefs,
+        out=lambda *_: None)
+    raw = next(e for e in journal_mod.load_events(tmp_path / "filtered.jsonl")
+               if e.get("arm_reason") == "2.2 raw: t3_capitulation")
+    assert raw["card"]["context"]["gamma_age_days"] == 0

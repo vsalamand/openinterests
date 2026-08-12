@@ -79,28 +79,50 @@ def cache_path(asset: str) -> Path:
     return CACHE_DIR / f"scan_5m_{asset}.jsonl"
 
 
-def day_context(asset: str, now_ts: int, briefs_dir=None) -> dict:
-    """The DAILY inputs the intraday caches do not carry, from the
-    brief's cached state: the dealer-gamma regime and the Coinbase
-    premium.
+def day_context(asset: str, now_ts: int, briefs_dir=None,
+                max_age_days: int = 3) -> dict:
+    """The DAILY inputs the intraday caches do not carry, from the most
+    recent brief state: the dealer-gamma regime and the Coinbase premium.
 
-    Every value is None on failure — no brief today, no options block,
-    unreadable file. Both consumers treat None permissively: the gamma
-    selector allows every family, the premium axis reports unjudgeable.
-    That asymmetry is deliberate and is the whole reason the axes were
-    rewritten — missing data must not masquerade as a market reading.
+    It WALKS BACK, and that is a fix rather than a nicety. The first
+    version read today's file only — and today's file exists solely on
+    full-brief days, Monday and Thursday. On the other three weekdays
+    there is no state, so gamma came back None, the family selector
+    blocked nothing, and the premium axis was permanently unjudgeable:
+    a feature dead three days in five, silently, with every test green.
+    Found by a production probe an hour after shipping, which is the
+    only reason it is not still true.
+
+    The age is RETURNED, not hidden. Dealer gamma is a daily regime, so
+    a one-day-old value is defensible and a four-day-old one is a
+    different market; `max_age_days` draws that line and
+    `gamma_age_days` rides every card, so "how stale was the selector
+    when it fired" is a question the journal can answer instead of a
+    thing we assume.
+
+    Every value is None on failure. Both consumers treat None
+    permissively — the selector allows every family, the premium axis
+    reports unjudgeable — because missing data must not masquerade as a
+    market reading.
     """
     from openinterests.intraday.detect22 import gamma_regime
-    day = datetime.fromtimestamp(now_ts, timezone.utc).strftime("%Y-%m-%d")
-    path = Path(briefs_dir or BRIEFS_DIR) / f"{day}-{asset}.state.json"
-    try:
-        state = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {"gamma": None, "coinbase_premium_pct": None}
-    return {"gamma": gamma_regime(
-                (state.get("options") or {}).get("gex_musd_1pct")),
-            "coinbase_premium_pct": (state.get("spot") or {}).get(
-                "coinbase_premium_pct")}
+    base = Path(briefs_dir or BRIEFS_DIR)
+    for age in range(max_age_days + 1):
+        day = datetime.fromtimestamp(now_ts - age * 86400,
+                                     timezone.utc).strftime("%Y-%m-%d")
+        try:
+            state = json.loads(
+                (base / f"{day}-{asset}.state.json").read_text(
+                    encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        return {"gamma": gamma_regime(
+                    (state.get("options") or {}).get("gex_musd_1pct")),
+                "coinbase_premium_pct": (state.get("spot") or {}).get(
+                    "coinbase_premium_pct"),
+                "gamma_age_days": age}
+    return {"gamma": None, "coinbase_premium_pct": None,
+            "gamma_age_days": None}
 
 
 def in_window(now_ts: int) -> bool:
@@ -522,6 +544,7 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
             day_candles = days.get(today) or []
             day_ctx = day_context(asset, now_ts, briefs_dir=briefs_dir)
             gamma = day_ctx["gamma"]
+            gamma_age = day_ctx.get("gamma_age_days")
             flow_at = _flow_fn(candles, perp, oi_rows, funding, day_ctx={
                 "coinbase_premium_pct": day_ctx["coinbase_premium_pct"]})
             # THE 2.2 LAB (docs/INTRADAY-2.2-SELECTION.md): every trigger
@@ -608,14 +631,16 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
                                # captured now cannot be measured later.
                                "probe_axes": probe_axes(setup, state,
                                                         day_candles, flow),
-                               "gamma_regime": gamma}))
+                               "gamma_regime": gamma,
+                               "gamma_age_days": gamma_age}))
                 if selected:
                     found.append((dict(setup), "selected",
                                   f"2.2 selected: {setup['family']}",
                                   {"score": score, "axes": detail,
                                    "sel_missing": miss,
                                    "sel_judged": n_judged,
-                                   "gamma_regime": gamma}))
+                                   "gamma_regime": gamma,
+                               "gamma_age_days": gamma_age}))
             nu = null_setup(today, asset, day_candles)
             if nu is not None:
                 found.append((nu, "null", "2.2 null arm", None))

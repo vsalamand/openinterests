@@ -203,7 +203,8 @@ def render_dashboard(*, states: list, spots: dict, report: str,
                      now_ts: int, cohort: str = "",
                      filtered_states: "list | None" = None,
                      changelog: "list | None" = None,
-                     roadmap: "str | None" = None) -> str:
+                     roadmap: "str | None" = None,
+                     research: "list | None" = None) -> str:
     """The whole page. `report` is the deterministic weekly text, reused
     verbatim — a second implementation of those numbers is the twin-drift
     defect this project keeps paying for."""
@@ -308,6 +309,25 @@ def render_dashboard(*, states: list, spots: dict, report: str,
         body.append('<pre style="white-space:pre-wrap;font:14px/1.6 '
                     'ui-monospace,SFMono-Regular,Menlo,monospace;'
                     'color:var(--fg);margin:0">' + _esc(roadmap) + "</pre>")
+
+    # ÉTAT DE LA RECHERCHE (docs/RESEARCH-INTEGRITY.md §4). The plan says
+    # the research state goes HERE rather than into a fourth artefact —
+    # all four panel voices invented one, none knowing the dashboard
+    # already existed for exactly this. The CDO's round-1 finding is the
+    # reason it must be rendered at all: "un registre qu'on ne lit pas
+    # régresse en silence", which is the defect class the whole
+    # research-integrity effort exists to close.
+    #
+    # Read-only like every other block, and it must survive a missing
+    # analysis/ directory: the dashboard renders on the VPS from whatever
+    # checkout is there, and a page that 500s because a research module
+    # moved would be worse than a page without this section.
+    if research:
+        body.append("<h2>État de la recherche</h2><table>")
+        for label, value in research:
+            body.append(f'<tr><td class="k">{_esc(label)}</td>'
+                        f'<td>{_esc(value)}</td></tr>')
+        body.append("</table>")
 
     # CHANGELOG (360 plan §B.4): the last RULESET.md entries — the "what
     # changed and when" that makes the version slices above readable.
