@@ -1,55 +1,25 @@
-# Fetch xAI's Agent Tools docs from the VPS. The dev container's egress
-# proxy blocks docs.x.ai, and the 410 body named this API as the
-# migration target — so rather than guess the schema a second time, read
-# it. Guessing once already cost a probe cycle; the difference is that
-# the guess failed LOUDLY, which is why we know.
+# Idle. Nothing runs on a push that touches this file.
 #
-# No repo code is involved, so no marker check: this probe cannot run a
-# stale version of anything.
-set -e
-cd ~/openinterests
-git fetch --quiet origin main
-git reset --hard --quiet origin/main
-echo "=== HEAD: $(git rev-parse --short HEAD) ==="
-set +e
-
-for U in "https://docs.x.ai/developers/tools/x-search" \
-         "https://docs.x.ai/docs/guides/tools/overview" \
-         "https://docs.x.ai/developers/tools/web-search"; do
-    echo
-    echo "############ $U ############"
-    echo
-    # -L follows redirects; the SPA shell would be useless, so print the
-    # raw body and let the reader see which it is.
-    curl -sS -L --max-time 45 "$U" | head -c 20000
-    echo
-done
-
-echo
-echo "############ LE SCHÉMA, DEMANDÉ À GROK LUI-MÊME ############"
-echo
-# Grok knows its own API. A plain completion (no tools) is enough, and
-# it cross-checks whatever the docs pages returned.
-set -a; . ./.env; set +a
-PYTHONPATH=src ./.venv/bin/python - <<'PY'
-import json, os, sys
-sys.path.insert(0, "analysis")
-from openinterests.data.http import post_json
-key = os.environ.get("XAI_API_KEY")
-q = ("Donne le corps JSON EXACT d'une requête POST à l'API xAI Agent "
-     "Tools pour que grok cherche des posts X récents, en remplacement de "
-     "`search_parameters` (déprécié, 410). Précise : l'URL exacte de "
-     "l'endpoint, le nom exact du champ qui déclare les outils, la chaîne "
-     "exacte du type d'outil pour la recherche X, ses paramètres, et où "
-     "se trouvent le texte de la réponse et les citations dans le corps "
-     "renvoyé. Donne un exemple minimal complet.")
-try:
-    r = post_json("https://api.x.ai/v1/chat/completions",
-                  {"model": os.environ.get("OI_XAI_MODEL", "grok-4"),
-                   "messages": [{"role": "user", "content": q}],
-                   "max_completion_tokens": 4000},
-                  headers={"Authorization": f"Bearer {key}"}, timeout=180)
-    print((r["choices"][0]["message"].get("content") or "")[:6000])
-except Exception as e:
-    print(f"{type(e).__name__}: {e}")
-PY
+# Write a command below and push to run it on the VPS. Three traps this
+# channel has charged us for — all avoided by the header every probe
+# should open with:
+#
+#   set -e
+#   cd ~/openinterests
+#   git fetch --quiet origin main
+#   git reset --hard --quiet origin/main
+#   echo "=== HEAD: $(git rev-parse --short HEAD) ==="
+#
+#  1. probe.yml runs `git checkout FETCH_HEAD -- deploy/.probe` and does
+#     NOT sync the tree — without the reset, analysis code merged this
+#     session runs at whatever the last cron left. Print the SHA so a
+#     stale run is visible rather than plausible.
+#  2. ORDER: the probe fires on the push that TOUCHES this marker, and
+#     that push lands on the BRANCH — so anything under review must be
+#     MERGED FIRST, or the reset faithfully pulls a main that does not
+#     carry it. A panel round once cost four voices to this.
+#  3. A probe that depends on a specific version should grep a MARKER of
+#     that version and `exit 1` when the count is zero: a probe that
+#     reviews the wrong artefact is worse than one that fails, because
+#     its output looks like an answer.
+echo "probe idle — nothing to run"
