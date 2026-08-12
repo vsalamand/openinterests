@@ -1,6 +1,6 @@
 # Le cycle intraday — sept étapes, une journée, une métrique
 
-Plan v1, 2026-08-12. Définition produit de Vincent, adoptée telle
+Plan **v2**, 2026-08-12. Définition produit de Vincent, adoptée telle
 quelle :
 
 > discovery d'idées de trades → catégorisation des idées → définition de
@@ -60,27 +60,74 @@ La cible était hors d'atteinte ? Le stop trop serré ? Sans réponse,
 l'optimisation de l'étape 7 est du bricolage au jugé — et c'est
 exactement pourquoi elle n'a jamais rebouclé.
 
-Or **les ingrédients existent déjà** et personne ne les a assemblés :
+### Une CHAÎNE, pas quatre effets indépendants (correction du round 1)
 
-| Question | Ce qui y répond | Déjà journalisé ? |
+La v1 décomposait le R en quatre effets — edge brut, sélection,
+géométrie, exécution — mesurés chacun « toutes choses égales par
+ailleurs ». Gemini a eu raison de refuser : des effets mesurés
+indépendamment **ne somment pas** au total, parce que sélection et
+géométrie ne sont pas orthogonales, et le résidu se déverse en silence
+sur le terme d'edge brut.
+
+Le remède n'est pas un terme de covariance. C'est de changer la forme
+de la décomposition : une **chaîne** de populations emboîtées, où
+chaque terme est la différence entre deux étages consécutifs.
+
+```
+R(null) → R(détecté) → R(sélectionné) → R(pris) → R(rempli) → R(géré)
+```
+
+La somme des maillons **télescope** vers le R réalisé, exactement, sans
+qu'aucune indépendance ne soit supposée. Ce qu'on abandonne à la place :
+l'indépendance à l'ORDRE — un maillon vaut ce qu'il vaut *sachant les
+maillons précédents*. C'est un vrai coût, il est déclaré, et l'ordre
+retenu est le seul qui se défende : celui du pipeline lui-même. C'est
+aussi celui qui répond à la question opérationnelle — *« qu'est-ce que
+cette étape ajoute par-dessus ce qui la précède »* — qui est la
+question dont on a besoin pour décider où dépenser l'effort.
+
+### Ce qui est RÉALISÉ, et ce qui ne l'est pas
+
+Le plus important, et je l'avais raté dans la v1 : **la géométrie n'est
+pas un terme attribuable aujourd'hui**. `intraday_scan.py` journalise le
+bras SELECTED comme une copie du setup — les deux bras **partagent la
+même géométrie**. Rien de réalisé ne les sépare sur cet axe, donc un
+terme « géométrie » calculé depuis le journal mesurerait zéro en se
+faisant passer pour une mesure.
+
+| Maillon | Différence | Statut |
 |---|---|---|
-| La famille a-t-elle un edge du tout ? | R moyen de tous les setups détectés, sélectionnés ou non | **oui** — paires RAW+SELECTED |
-| La sélection ajoute-t-elle du R ? | R des SELECTED − R des RAW rejetés | **oui**, jamais lu |
-| La cible était-elle atteignable ? | MFE : le prix a-t-il touché la cible avant le stop ? | **oui** |
-| Le stop était-il trop serré ? | MAE : de combien a-t-il manqué de survivre ? | **oui** |
-| L'exécution coûte-t-elle du R ? | fill réel − fill théorique | **non** — c'est l'étape 5 |
+| plancher | R du bras null (une entrée déterministe par actif et par jour) | **réalisé** |
+| détection | R(détecté) − R(null) | **réalisé** |
+| sélection | R(sélectionné) − R(détecté) | **réalisé** |
+| géométrie | R(autre géométrie) − R(géométrie du détecteur) | **virtuel** — recalculable sur MFE/MAE, jamais réalisé |
+| portefeuille | R(pris) − R(sélectionné) — le coût des trades REFUSÉS par les règles (Grok, round 1) | **n'existe pas** — étape 5 |
+| exécution | R(rempli) − R(pris au prix théorique) | **n'existe pas** — étape 5 |
+| gestion | R(géré) − R(plan tenu) (Fable, round 1) | **virtuel** — l'intraday tourne UNMANAGED par doctrine |
 
-> **`analysis/r_attribution.py`** : pour une période, décompose le R
-> réalisé en **edge brut / apport de sélection / géométrie du plan /
-> coût d'exécution**. Chaque terme est une soustraction entre deux
-> populations déjà journalisées, pas un modèle. Somme des termes = R
-> réalisé, par construction — ce qui rend la décomposition vérifiable
-> plutôt que plausible.
+Les deux termes que le panel voulait ajouter — coût de non-exécution
+(Grok) et coût de gestion (Fable) — sont adoptés **comme maillons de la
+chaîne**, ce qui règle au passage le recouvrement que Fable signalait
+entre gestion et géométrie : dans une chaîne, deux maillons ne peuvent
+pas se recouvrir, ils se succèdent.
 
-C'est ce que ce plan livre en premier, avant tout nouveau détecteur :
-sans lui, on ne saura pas où le R se perd, et toute optimisation sera
-une opinion. Il tourne sur les données déjà accumulées — il produit un
-résultat **le jour où il est écrit**, pas dans douze semaines.
+**Et ce tableau dit quelque chose que ni le plan ni le panel n'avaient
+formulé** : trois maillons seulement sont réalisés aujourd'hui, et deux
+des trois sont exactement la **détection** et la **sélection** — les
+étapes 1 et 4. L'instrument confirme l'inversion de priorité au lieu de
+se contenter de l'affirmer.
+
+> **`analysis/r_attribution.py`** : calcule les maillons réalisés sur la
+> période, avec `assert somme(maillons) == R réalisé` comme test — non
+> pas parce qu'on l'espère, mais parce que la construction le garantit
+> et qu'un test le protège d'une régression future (ChatGPT).
+> Chaque ligne est estampillée `(ruleset, model_id, timeframe, asset)` —
+> la clé de cohorte qui existe déjà — parce que le maillon de détection
+> n'est comparable dans le temps que si la version du détecteur et de la
+> donnée sont identifiées (ChatGPT, siège Risk).
+
+Il tourne sur les données déjà accumulées : il produit un résultat **le
+jour où il est écrit**, pas dans douze semaines.
 
 ## 3. Étape 5 — l'exécution simulée
 
@@ -155,22 +202,93 @@ l'attention, et c'est le seul budget qui compte.
 
 L'ordre suit la north star : ce qui produit ou révèle du R d'abord.
 
-1. **`analysis/r_attribution.py`** — la décomposition, sur les données
-   déjà journalisées. Produit un résultat immédiat et dit où le R se
-   perd. Sans lui, tout le reste est aveugle.
-2. **Étape 5, l'exécution simulée** — le livre, les règles de
-   portefeuille, `data/executions.jsonl`, les bras virtuels avec et
-   sans chaque règle. C'est le levier de R indépendant de l'edge.
-3. **`analysis/select_min_read`, exécuté** — la sélection existe et n'a
+1. **`analysis/r_attribution.py`** — la chaîne, sur les données déjà
+   journalisées. Produit un résultat immédiat et dit où le R se perd.
+   Sans lui, tout le reste est aveugle.
+2. **`analysis/select_min_read`, exécuté** — la sélection existe et n'a
    jamais été mesurée. Le read est pré-enregistré et n'attend que
-   d'être lancé sur le N accumulé.
-4. **Étape 1, la moisson** — `IDEA-ENGINE.md`, ramené à sa fonction et
-   allégé de la gouvernance qui l'a fait gonfler. Il alimente le
-   dénominateur en candidats, ce qui n'a d'intérêt qu'une fois qu'on
-   sait choisir (3) et exécuter (2).
+   d'être lancé sur le N accumulé. C'est le maillon « sélection »
+   regardé de près.
+3. **Puis 1 ou 5, selon une MESURE, pas selon un goût.** Gemini et
+   ChatGPT font la même objection : construire un moteur de
+   portefeuille sur un entonnoir quasi vide est de la sur-ingénierie —
+   *« un gestionnaire de risque complexe appliqué à un goulot de
+   candidates produit de la sur-ingénierie sur un échantillon
+   insuffisant »*. Ils ont probablement raison : le scan tourne une
+   fois par jour, sur deux actifs, et le bras null est calibré à UNE
+   entrée par actif et par jour. Des règles qui gouvernent l'exposition
+   simultanée n'ont alors presque rien à gouverner.
 
-Les points 1 à 3 tournent sur des données **déjà là**. Le premier
-livrable n'est pas dans douze semaines.
+   Mais « probablement » n'est pas une mesure, et le compteur est
+   gratuit :
+
+   > **La porte** : `r_attribution.py` sort aussi le **débit de
+   > l'entonnoir** — setups détectés et sélectionnés par jour, sur la
+   > période. Si le débit sélectionné est **< 2 par jour**, l'étape 5
+   > ne gouverne rien : on construit l'étape 1 d'abord. Au-dessus,
+   > l'étape 5 passe devant, parce que son levier est indépendant de
+   > l'edge et donc plus court.
+
+   Le seuil est écrit avant de regarder le chiffre.
+
+Les points 1 et 2 tournent sur des données **déjà là**. Le premier
+livrable n'est pas dans douze semaines, et c'est lui qui ordonne la
+suite.
+
+## 6bis. La décomposition du R VA AU LECTEUR
+
+Grief unanime du round 1, aux quatre voix et sur trois sièges
+(CPO/CDO/CRO) : douze semaines sans valeur lecteur. Et les quatre
+proposent le même remède, qui est le levier le mieux noté du round —
+*« la décomposition du R serait un contenu lecteur exceptionnel et
+personne ne le voit »* (Fable), *« un P&L explain public : où le R se
+gagne et se perd »* (ChatGPT), *« transforme un outil de diagnostic
+interne en argument de rétention »* (Gemini).
+
+Ils ont raison, et le blocage que j'avais en tête n'existe pas : la
+décomposition **ne publie aucune prédiction**. Elle raconte du passé
+mesuré. Rien dans la doctrine n'interdit de publier un résultat ; ce
+qui est interdit est de publier une idée non mesurée.
+
+> **Chaque vendredi, quatre lignes dans le brief existant** : le R
+> cumulé de la semaine, et les maillons réalisés — plancher, détection,
+> sélection. Rendu depuis la sortie de `r_attribution.py`, jamais
+> saisi. Aucun setup, aucun niveau, aucune direction.
+
+C'est le seul endroit de ce projet où l'honnêteté est un argument
+produit : publier où l'on perd du R, chaque semaine, y compris quand
+c'est mauvais. Et ça donne au siège CRO ce qu'il réclame depuis quatre
+rounds sans qu'un prix soit inventé.
+
+## 6ter. Le contrefactuel virtuel est le vecteur de sur-ajustement
+
+Objection la plus lourde du round, aux quatre voix, et la mieux
+formulée par Fable : les politiques virtuelles recalculées sur MFE/MAE
+**sur tous les trades passés** sont exactement le vecteur d'overfitting
+que la doctrine interdit — *« sans correction de multiplicité ni split
+temporel, le critère 8 semaines sera atteint par hasard »*.
+
+C'est juste, et c'est d'autant plus sérieux que le contrefactuel
+virtuel est ce qui rend l'itération non-destructive : je m'appuyais
+dessus sans le protéger. Trois verrous, tous réutilisant des
+mécanismes qui existent déjà :
+
+1. **Split temporel obligatoire.** Une politique se calibre sur le
+   passé et se valide sur les trades **postérieurs au bump** qui
+   l'adopte. Un chiffre calculé sur la fenêtre qui l'a inspirée n'est
+   jamais une preuve — c'est le verrou temporel de `IDEA-ENGINE.md`,
+   appliqué aux politiques au lieu des idées.
+2. **Catalogue fermé, pré-enregistré** (ChatGPT). Les politiques
+   testables sont listées d'avance — fills, règles de portefeuille,
+   stops et cibles dérivables de MFE/MAE. Une politique hors catalogue
+   consomme un ticket, comme une variable hors liste blanche.
+3. **La multiplicité est facturée au dénominateur PARTAGÉ.** Chaque
+   politique comparée est une ligne dans `analysis/denominator.py`, au
+   même titre qu'une famille de setups. Le plafond dérivé de quatre
+   hypothèses simultanées ne connaît pas la différence entre « tester
+   un détecteur » et « tester une politique de gestion » — et c'est
+   précisément le point, sinon les politiques deviennent le canal par
+   lequel on teste gratuitement.
 
 ## 7. Comment on saura que ça marche
 
@@ -203,21 +321,39 @@ avant de lui demander de trouver de meilleurs flux.
 - Il ne rouvre pas la doctrine anti-data-mining : il s'inscrit dans la
   versioned iteration déjà décidée.
 
-## 9. Questions au panel
+## 9. Le round 1, et ce qu'il a changé
 
-1. La **décomposition du R en quatre termes** (edge brut / apport de
-   sélection / géométrie du plan / coût d'exécution) est-elle la bonne
-   première pièce, et la décomposition est-elle correcte — un terme
-   manque-t-il, deux se recouvrent-ils ?
-2. Les critères de succès à 4 / 8 / 12 semaines testent-ils bien que
-   **la machine produit du R**, et non qu'elle tourne ? Sont-ils
-   falsifiables tels qu'écrits ?
-3. L'exécution simulée est-elle un vrai levier de R indépendant de
-   l'edge, ou une couche d'instrumentation de plus déguisée en étape
-   produit ?
-4. L'ordre de construction (attribution → exécution → mesure de la
-   sélection → moisson) est-il le chemin le plus court vers du R, ou
-   en existe-t-il un plus court ?
+Round 1 : **3/5, 4/5, 3/5, 3/5** — moyenne 3,25. Adopté en v2 :
+
+| Objection | Voix | Réponse en v2 |
+|---|---|---|
+| Les quatre termes supposent à tort l'indépendance sélection/géométrie ; le résidu biaise l'edge brut | Gemini | §2, **chaîne séquentielle** — somme exacte sans hypothèse d'indépendance ; le coût déclaré est l'ordre |
+| Il manque le coût de non-exécution (trades refusés par le portefeuille) | Grok | §2, maillon `portefeuille` |
+| Il manque le coût de gestion, qui recouvre la géométrie | Fable | §2, maillon `gestion` — dans une chaîne, deux maillons se succèdent au lieu de se recouvrir |
+| La somme des termes doit être ASSERTÉE, pas supposée ; l'edge brut est confondu par la version du détecteur | ChatGPT | §2, test d'invariant + estampille de cohorte sur chaque ligne |
+| Zéro valeur lecteur en 12 semaines | **4/4** | §6bis, la décomposition part au lecteur chaque vendredi |
+| Les contrefactuels virtuels sur tout le passé = overfitting ; le critère 8 semaines sera atteint par hasard | **4/4** | §6ter, split temporel + catalogue fermé + multiplicité facturée au dénominateur partagé |
+| Construire l'étape 5 sur un entonnoir vide est de la sur-ingénierie | Gemini, ChatGPT | §6, l'ordre est décidé par un **débit mesuré**, seuil écrit d'avance |
+
+Et une correction que le panel n'a pas trouvée, plus lourde que celles
+qu'il a trouvées : **la géométrie n'était pas calculable**. Les bras
+RAW et SELECTED partagent le même setup, donc le terme « géométrie » de
+la v1 aurait mesuré zéro en se présentant comme une mesure. Il est
+reclassé en virtuel.
+
+## 10. Questions au round 2
+
+1. La **chaîne séquentielle** est-elle la bonne forme — la somme exacte
+   contre la dépendance à l'ordre est-elle le bon arbitrage, ou faut-il
+   payer le coût de valeurs de Shapley pour des maillons indépendants
+   de l'ordre ?
+2. Le tableau **réalisé / virtuel / inexistant** est-il honnête, ou
+   reste-t-il un maillon qui se prétend mesuré sans l'être ?
+3. Les critères à 4 / 8 / 12 semaines survivent-ils aux verrous du
+   §6ter, ou le split temporel les rend-il inatteignables au N dont on
+   dispose ?
+4. Le seuil de débit (2 setups sélectionnés par jour) qui décide de
+   l'ordre étape 1 / étape 5 est-il le bon critère, et le bon niveau ?
 5. Reste-t-il quelque chose entre ce plan et 5/5 ? Nomme-le
    précisément, et dis ce qu'il vaut en points.
 

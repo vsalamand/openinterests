@@ -1,0 +1,146 @@
+"""The chain decomposition (docs/INTRADAY-CYCLE.md §2).
+
+The tests that matter are the ones asserting the chain cannot LIE: that
+the links telescope to the terminal arm, that an empty arm breaks the
+chain instead of being silently redefined as a level, and that the
+throughput gate does not quietly become a per-trade term. A
+decomposition that always adds up because it was written to add up is
+worth nothing; one whose arithmetic is checked against a population it
+did not choose is worth something.
+"""
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "analysis"))
+
+import r_attribution as ra  # noqa: E402
+
+
+def _rows(spec, day="2026-08-12"):
+    """spec: {arm: [r, ...]} -> the row shape `load_rows` produces."""
+    return [{"arm": arm, "family": "t3", "asset": "BTC",
+             "ruleset": "intraday-2.4", "day": day, "r": r}
+            for arm, rs in spec.items() for r in rs]
+
+
+def test_the_links_telescope_to_the_terminal_arm():
+    rows = _rows({"null": [-1.0, 0.0], "raw": [0.0, 1.0],
+                  "selected": [1.0, 2.0]})
+    result = ra.chain(rows)
+    assert result["total"] is not None
+    # -0.5 + 1.0 + 1.0 = 1.5 = mean of the selected arm.
+    assert abs(result["total"] - 1.5) < ra.EPS
+    assert abs(result["terminal"] - 1.5) < ra.EPS
+    assert result["terminal_arm"] == "selected"
+
+
+def test_each_link_is_the_difference_between_consecutive_arms():
+    rows = _rows({"null": [-1.0], "raw": [0.5], "selected": [2.0]})
+    links = ra.chain(rows)["links"]
+    assert abs(links["plancher (bras null)"] - (-1.0)) < ra.EPS
+    assert abs(links["détection"] - 1.5) < ra.EPS
+    assert abs(links["sélection"] - 1.5) < ra.EPS
+
+
+def test_a_missing_middle_arm_breaks_the_chain_rather_than_faking_it():
+    """The failure mode this guards: with no raw arm, `selection` would
+    become `mean(selected)` — a LEVEL wearing the name of a difference,
+    and the reader cannot see the substitution."""
+    rows = _rows({"null": [-1.0], "selected": [2.0]})
+    result = ra.chain(rows)
+    assert result["links"]["détection"] is None
+    assert result["links"]["sélection"] is None
+    assert abs(result["total"] - (-1.0)) < ra.EPS
+
+
+def test_an_empty_arm_is_none_and_not_zero():
+    """Zero expectancy and no data are different findings."""
+    assert ra.mean_r(_rows({"raw": [1.0]}), "selected") is None
+    assert ra.mean_r(_rows({"selected": [0.0]}), "selected") == 0.0
+
+
+def test_read_asserts_the_identity_end_to_end(tmp_path):
+    journal = tmp_path / "filtered_cards.jsonl"
+    lines = []
+    for i, (arm, r) in enumerate([("null", -0.5), ("raw", 0.5),
+                                  ("selected", 1.5)]):
+        cid = f"c{i}"
+        lines.append(json.dumps({
+            "event": "emitted",
+            "card": {"card_id": cid, "asset": "BTC",
+                     "ruleset": "intraday-2.4",
+                     "context": {"arm": arm, "family": "t3"}}}))
+        lines.append(json.dumps({"event": "resolved", "card_id": cid,
+                                 "ts": "2026-08-12T13:00:00Z", "r": r}))
+    journal.write_text("\n".join(lines), encoding="utf-8")
+    result = ra.read(journal)
+    assert abs(result["total"] - 1.5) < ra.EPS
+    assert result["funnel"]["selected"]["n"] == 1
+
+
+def test_the_funnel_gate_is_read_from_selected_throughput():
+    """The gate decides build order (§6) and must not be swayed by the
+    raw arm, which is always the larger population by construction."""
+    thin = _rows({"raw": [0.0] * 20, "selected": [0.0]})
+    assert ra.funnel(thin)["selected"]["per_day"] < ra.FUNNEL_GATE_PER_DAY
+    fat = _rows({"raw": [0.0] * 20, "selected": [0.0] * 5})
+    assert ra.funnel(fat)["selected"]["per_day"] >= ra.FUNNEL_GATE_PER_DAY
+
+
+def test_throughput_counts_journal_days_not_calendar_days():
+    """The scan is weekday-only; counting calendar days would understate
+    a rate that is fine and flip the gate for a reason that is an
+    artefact of the week."""
+    rows = (_rows({"selected": [0.0, 0.0]}, day="2026-08-10")
+            + _rows({"selected": [0.0, 0.0]}, day="2026-08-12"))
+    f = ra.funnel(rows)
+    assert f["days"] == 2
+    assert f["selected"]["per_day"] == 2.0
+
+
+def test_cumulative_is_not_the_chain():
+    """Scale and per-trade edge are different levers: an arm with twice
+    the trades at the same expectancy must move the cumulative and NOT
+    the chain."""
+    one = _rows({"null": [0.0], "raw": [0.0], "selected": [1.0]})
+    two = _rows({"null": [0.0], "raw": [0.0], "selected": [1.0, 1.0]})
+    assert ra.chain(one)["total"] == ra.chain(two)["total"]
+    assert ra.cumulative(two, "selected") == 2 * ra.cumulative(one, "selected")
+
+
+def test_render_refuses_an_aggregate_that_narrows_its_population():
+    """The R-01 defect class, one level up: a decomposition is exactly
+    the shape of aggregate that can silently drop an axis."""
+    rows = (_rows({"null": [-1.0], "raw": [0.0], "selected": [1.0]})
+            + [{"arm": "selected", "family": "t5", "asset": "ETH",
+                "ruleset": "intraday-2.3", "day": "2026-08-12", "r": 0.5}])
+    text = ra.render({**ra.chain(rows), "rows": rows,
+                      "funnel": ra.funnel(rows),
+                      "cumulative": {a: ra.cumulative(rows, a)
+                                     for a in ("null", "raw", "selected")}})
+    # Both rulesets and both families have to appear: the invariant is
+    # what refuses a table that pools two grid versions into one number.
+    assert "intraday-2.3" in text and "intraday-2.4" in text
+    assert "t5" in text
+
+
+def test_the_unrealised_links_are_printed_as_absences():
+    """A decomposition that stops at the third link without saying so
+    reads as complete. Geometry in particular MUST be visible as
+    unmeasurable: both arms share the detector's levels."""
+    rows = _rows({"null": [-1.0], "raw": [0.0], "selected": [1.0]})
+    text = ra.render({**ra.chain(rows), "rows": rows,
+                      "funnel": ra.funnel(rows),
+                      "cumulative": {a: ra.cumulative(rows, a)
+                                     for a in ("null", "raw", "selected")}})
+    for name, _ in ra.NOT_REALISED:
+        assert name in text
+    assert "partagent les niveaux du détecteur" in text
+
+
+def test_empty_journal_says_absence_not_zero():
+    text = ra.render({"links": {}, "total": None, "terminal": None,
+                      "terminal_arm": None, "rows": [],
+                      "funnel": ra.funnel([]), "cumulative": {}})
+    assert "absence de données" in text
