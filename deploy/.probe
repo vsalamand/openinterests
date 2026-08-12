@@ -1,15 +1,11 @@
-# The X source, live for the first time — does it return mechanisms or
-# noise? Read-only: no --write, because the pool should not take dated
-# entries from a source nobody has read once.
-#
-# Then the scan on THREE instruments, dry: does SOL degrade gracefully
-# where Deribit serves no options for it?
+# The X source again, now that it can tell a quiet day from an
+# unreadable answer. The first live call returned nothing with no
+# diagnostic, so this run settles which of the two it was.
 #
 # Order matters on this channel: the probe fires on the push that TOUCHES
 # this marker, and that push lands on the BRANCH — so anything under
 # review must be MERGED FIRST, or the hard reset below faithfully pulls a
-# main that does not carry it. A round once cost four voices to that
-# mistake, which is why the marker check aborts.
+# main that does not carry it.
 #
 # The other two traps this channel has charged us for:
 #  1. probe.yml runs `git checkout FETCH_HEAD -- deploy/.probe` and does
@@ -22,50 +18,26 @@ cd ~/openinterests
 git fetch --quiet origin main
 git reset --hard --quiet origin/main
 echo "=== HEAD: $(git rev-parse --short HEAD) ==="
-test -f analysis/harvest_x.py || { echo "ABORT: harvest_x.py absent"; exit 1; }
-grep -q '"BTC", "ETH", "SOL"' scripts/intraday_scan.py \
-    || { echo "ABORT: the scan does not carry SOL"; exit 1; }
+grep -q "rien renvoyé du tout" analysis/harvest_x.py \
+    || { echo "ABORT: the tree lacks the X diagnostic"; exit 1; }
 
 set +e
 set -a; . ./.env; set +a
 
 echo
-echo "############ 1. LA SOURCE X (Grok) — première exécution ############"
+echo "############ LA SOURCE X — avec son diagnostic ############"
 echo
 PYTHONPATH=src ./.venv/bin/python analysis/harvest_x.py
 
 echo
-echo "############ 2. SOL — le contexte du jour dégrade-t-il proprement ? ############"
+echo "############ LE MODÈLE ET LA CLÉ ############"
 echo
 PYTHONPATH=src ./.venv/bin/python - <<'PY'
-import sys, time
-sys.path.insert(0, "scripts")
-import intraday_scan as scan
-now = int(time.time())
-for asset in scan.ASSETS:
-    try:
-        ctx = scan.day_context(asset, now)
-        print(f"{asset:5s} gamma={ctx.get('gamma')!r:12s} "
-              f"source={ctx.get('source')!r:8s} "
-              f"cb={ctx.get('coinbase_premium_pct')!r} "
-              f"liq_below={ctx.get('liq_below_px')!r} "
-              f"liq_above={ctx.get('liq_above_px')!r}")
-    except Exception as e:
-        print(f"{asset:5s} RAISED {type(e).__name__}: {e}")
-PY
-
-echo
-echo "############ 3. SOL — les bougies et le perp répondent-ils ? ############"
-echo
-PYTHONPATH=src ./.venv/bin/python - <<'PY'
-import sys, time
-sys.path.insert(0, "scripts")
-import intraday_scan as scan
-now = int(time.time())
-for fn in ("refresh_candles", "refresh_perp", "refresh_funding", "refresh_oi"):
-    try:
-        rows = getattr(scan, fn)("SOL", now)
-        print(f"{fn:16s} -> {len(rows)} lignes")
-    except Exception as e:
-        print(f"{fn:16s} RAISED {type(e).__name__}: {e}")
+import os, sys
+sys.path.insert(0, "analysis")
+import panel
+key = os.environ.get("XAI_API_KEY")
+# Never print the key itself — only whether it exists and its length.
+print(f"XAI_API_KEY present={bool(key)} len={len(key) if key else 0}")
+print(f"model={os.environ.get('OI_XAI_MODEL', panel.XAI_MODEL)}")
 PY
