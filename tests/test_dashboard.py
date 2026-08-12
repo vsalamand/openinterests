@@ -344,3 +344,45 @@ def test_the_roadmap_reader_parses_the_statut_section():
     status = db._roadmap_status()
     assert status and "Étape courante" in status
     assert "## " not in status          # the section alone, no bleed-over
+
+
+# ------------------------------------------- research state (RESEARCH §4)
+
+def test_the_research_block_renders_its_rows():
+    """docs/RESEARCH-INTEGRITY.md §4: the research state goes on the
+    EXISTING dashboard, not into a fourth artefact — all four panel
+    voices invented a new file, none knowing this page was created for
+    exactly this on 2026-08-08."""
+    html = render_dashboard(
+        states=[], spots={}, report="", now_ts=NOW,
+        research=[("Quota P3 (réouvertures)", "P3 2026Q3: 2/2 jetons"),
+                  ("Domaine en conception", "orderflow")])
+    body = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
+    assert "État de la recherche" in body
+    assert "2/2 jetons" in body and "orderflow" in body
+
+
+def test_the_page_renders_without_the_research_block():
+    """Best-effort like every other input: `analysis/` is not importable
+    from every checkout, and a page that fails because a research module
+    moved would be worse than a page without the section."""
+    html = render_dashboard(states=[], spots={}, report="", now_ts=NOW)
+    assert "État de la recherche" not in html
+
+
+def test_the_research_rows_are_derived_not_restated():
+    """A number on the page that does not come from the ledger is a
+    number that will drift from it — the twin-drift defect, one level
+    up from where it usually bites."""
+    import sys
+    from pathlib import Path as _P
+    sys.path.insert(0, str(_P(__file__).resolve().parent.parent / "analysis"))
+    import denominator
+    import p3_quota
+    import research_state
+    rows = dict(research_state.rows())
+    assert rows["Quota P3 (réouvertures)"] == p3_quota.line("2026Q3")
+    assert f"{len(denominator.counted())} hypothèses" in rows[
+        "Dénominateur partagé"]
+    assert f"plafond dérivé {denominator.cap()}" in rows[
+        "Dénominateur partagé"]

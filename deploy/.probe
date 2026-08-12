@@ -2,10 +2,14 @@
 # VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
 # that fired it — never left armed.
 #
-# Two traps this session paid for, both worth the two lines they cost:
+# Three traps this session paid for, worth the lines they cost:
 #   - the probe does NOT sync the tree, so open with a reset to origin/main
 #     AND print the SHA you are running (a probe that cannot say which
 #     version produced its output is unfalsifiable);
 #   - marker workflows fire on pushes that TOUCH the marker — an empty
-#     commit never re-fires anything.
+#     commit never re-fires anything;
+#   - a green suite proves the code works on FIXTURES. The gamma selector
+#     shipped dead three weekdays in five, because it read a brief state
+#     that only exists on Monday and Thursday, and only a production probe
+#     an hour later found it.
 echo "probe idle"
