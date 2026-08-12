@@ -1,29 +1,11 @@
-# P3 RE-MEASUREMENT of V1-V5 (second and last token of 2026Q3).
-# P1 first: the CONTROL must reproduce the recorded verdicts off the old
-# primitive. A re-measurement whose control has silently moved measures
-# nothing — so if step 1 disagrees with the recorded numbers, step 2's
-# result is void and the token is spent on a broken instrument.
-git fetch --quiet origin main && git reset --hard --quiet origin/main
-set -a; . ./.env; set +a
-
-echo "############ 1. P1 CONTROL — point profile, must reproduce ############"
-echo "# recorded: V1 tradable n=65, -0.120R gross / -0.240R net, base rate 37%"
-PYTHONPATH=src ./.venv/bin/python analysis/backtest_structure.py \
-    --fetch --years 3 --profile point 2>&1 | tail -25
-
-echo
-echo "############ 2. P3 RE-MEASUREMENT — spread profile ############"
-PYTHONPATH=src ./.venv/bin/python analysis/backtest_structure.py \
-    --fetch --years 3 --profile spread 2>&1 | tail -25
-
-echo
-echo "############ 3. V5 funding family, both primitives ############"
-for prof in point spread; do
-  echo "--- $prof ---"
-  PYTHONPATH=src ./.venv/bin/python analysis/backtest_structure.py \
-      --fetch --years 3 --v5 --profile $prof 2>&1 | tail -12
-done
-
-echo
-echo "############ 4. P3 ledger ############"
-PYTHONPATH=src ./.venv/bin/python analysis/p3_quota.py 2>&1 | head -4
+# Idle. Write a read-only diagnostic command here and push to run it on the
+# VPS (probe.yml). Standing rule: a probe is reverted in the SAME ship loop
+# that fired it — never left armed.
+#
+# Two traps this session paid for, both worth the two lines they cost:
+#   - the probe does NOT sync the tree, so open with a reset to origin/main
+#     AND print the SHA you are running (a probe that cannot say which
+#     version produced its output is unfalsifiable);
+#   - marker workflows fire on pushes that TOUCH the marker — an empty
+#     commit never re-fires anything.
+echo "probe idle"
