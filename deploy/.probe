@@ -1,6 +1,12 @@
-# The comex scores the DAILY CYCLE plan (round 1) — the new plan of
-# record, after Vincent stopped the idea-engine loop for optimising the
-# wrong thing.
+# Two jobs, in this order:
+#   1. RUN the R decomposition on the real journal. This is the first
+#      actual deliverable of the cycle plan — where the R is won and
+#      lost, on data already collected, and the pre-registered funnel
+#      gate that decides whether stage 1 or stage 5 gets built next.
+#   2. Have the comex score the plan's v2.
+#
+# The measurement comes first on purpose: if the two disagree, the
+# number is the one that decides.
 #
 # Order matters on this channel: the probe fires on the push that
 # TOUCHES this marker, and that push lands on the BRANCH — so anything
@@ -21,16 +27,33 @@ git reset --hard --quiet origin/main
 echo "=== HEAD: $(git rev-parse --short HEAD) ==="
 
 DOC=analysis/consultations/2026-08-12-intraday-cycle.md
-MARKERS=$(grep -c 'décomposition du R' "$DOC" || true)
-echo "=== cycle markers: $MARKERS ==="
+MARKERS=$(grep -c 'CHAÎNE' "$DOC" || true)
+echo "=== v2 markers: $MARKERS ==="
 if [ "$MARKERS" -lt 1 ]; then
-    echo "ABORT: the tree does not carry the cycle plan — refusing to score it."
+    echo "ABORT: the tree does not carry v2 — refusing to score a stale document."
     exit 1
 fi
+test -f analysis/r_attribution.py || { echo "ABORT: r_attribution.py absent"; exit 1; }
 
 set +e
 set -a; . ./.env; set +a
 
+echo
+echo "############ 1. LA DÉCOMPOSITION DU R, SUR LE VRAI JOURNAL ############"
+echo
+# The witness journal carries the raw/selected/null arms. Both journals
+# are printed: the product cohort lives in cards.jsonl and the 2.2 lab
+# arms in filtered_cards.jsonl, and which one holds the resolutions is
+# exactly the sort of thing to see rather than assume.
+for J in data/filtered_cards.jsonl data/cards.jsonl; do
+    echo "----- $J ($(wc -l < "$J" 2>/dev/null || echo 0) lignes) -----"
+    PYTHONPATH=src ./.venv/bin/python analysis/r_attribution.py --journal "$J"
+    echo
+done
+
+echo
+echo "############ 2. LE COMEX NOTE LE PLAN v2 ############"
+echo
 PYTHONPATH=src ./.venv/bin/python analysis/consult.py \
     --lens comex \
     --context "$DOC"

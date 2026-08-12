@@ -341,6 +341,49 @@ RAW et SELECTED partagent le même setup, donc le terme « géométrie » de
 la v1 aurait mesuré zéro en se présentant comme une mesure. Il est
 reclassé en virtuel.
 
+## 9bis. LA PREMIÈRE EXÉCUTION — et les deux défauts qu'elle a trouvés
+
+`r_attribution.py` a tourné sur les vrais journaux le jour où il a été
+écrit, ce qui était l'argument du §6. Il a produit un résultat **et
+deux constats sur lui-même**, ce qu'aucun round de panel n'aurait donné.
+
+**Constat 1 — la porte tranchait sur une population non estampillée.**
+Sur `data/cards.jsonl` : 29 résolutions, dix jours, et tous les bras à
+zéro — non pas parce que rien n'a été sélectionné, mais parce que rien
+ne porte d'estampille de bras. La porte a quand même imprimé son
+verdict, calculé sur ce zéro. Un verdict tiré d'une métadonnée absente
+est indiscernable d'un verdict tiré d'une mesure, et c'est la classe de
+défaut que tout ce projet paie en boucle. La porte refuse désormais de
+trancher sans estampille, et le dit.
+
+**Constat 2 — la chaîne poolait deux produits.** Sur
+`data/filtered_cards.jsonl` : `intraday-2.2`, `intraday-2.4` **et
+`swing-2.1`** moyennés dans les mêmes maillons. C'est R-01 un cran plus
+haut, et l'invariant de stratification ne l'a pas vu parce qu'il vérifie
+qu'un agrégat RAPPORTE ses axes, pas que l'arithmétique les RESPECTE —
+le bloc « Populations » affichait fidèlement les trois rulesets, sous
+une chaîne qui les avait déjà mélangés. La séparation se fait maintenant
+**avant** le calcul, et il n'existe plus de chaîne poolée : une moyenne
+de deux produits n'est pas une mesure plus faible, c'est une autre
+quantité, sans signification.
+
+Deux ajouts venus du même passage : chaque maillon porte son `n` et
+refuse de s'appeler une lecture sous `LINK_MIN_N`, parce que le premier
+maillon de sélection valait −0,604R **sur un seul trade** ; et les
+NIVEAUX par bras sont publiés à côté des maillons, ce qui rend toute
+autre chaîne recalculable par le lecteur — la réponse continue et
+gratuite à la dépendance à l'ordre, là où Gemini demandait un audit de
+permutation trimestriel.
+
+**Ce que la mesure dit, et ce qu'elle ne dit pas.** Le débit sélectionné
+est de **0,33 setup/jour** contre un plancher pré-enregistré de 2,0 : la
+porte tranche pour **l'étape 1 avant l'étape 5**, et c'est le seul
+chiffre du lot qui soit solide, parce que l'écart ne dépend pas du N.
+Tout le reste — les maillons — repose sur n=1 à n=5 et n'est pas une
+lecture. Le panel est arrivé à la même conclusion par un autre chemin
+(trois voix sur quatre en font leur amélioration n°1), ce qui est le
+seul endroit où son avis ajoute de la confiance plutôt que du bruit.
+
 ## 10. Questions au round 2
 
 1. La **chaîne séquentielle** est-elle la bonne forme — la somme exacte
