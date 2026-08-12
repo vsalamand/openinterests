@@ -1,76 +1,64 @@
-# Ask Grok to optimise its own search — Vincent: "il faut demander à
-# grok d'optimiser la recherche pour avoir un bon rapport qualité prix".
+# THE quality/price measurement. One real call with the written search
+# plan, against the 17-search / $0.23 baseline.
 #
-# The premise is sound and it is the cheap way round: the last run let
-# the model choose 17 searches and 180k input tokens for one question,
-# which billed ~$0.23. Nobody here knows x_search's cost levers better
-# than the thing that spends them.
+# It has to answer TWO things at once, because either alone is
+# misleading: how many searches and what it cost, AND how many ideas
+# survive validated attribution. A cheaper call that reaches no verified
+# second account has not been optimised — it has bought silence, and the
+# silence would read as a quiet market.
 #
-# One plain completion, no tools — so this diagnostic costs cents, not a
-# retrieval. And it is asked as a DESIGN question, not a factual one:
-# the last time Grok was asked to describe its own API it named a tool
-# that does not exist, so what comes back is a proposal to be TESTED,
-# never a fact to be adopted.
+# Read-only: no --write.
 set -e
 cd ~/openinterests
 git fetch --quiet origin main
 git reset --hard --quiet origin/main
 echo "=== HEAD: $(git rev-parse --short HEAD) ==="
+grep -q "au plus QUATRE appels" analysis/harvest_x.py \
+    || { echo "ABORT: the tree lacks the search plan"; exit 1; }
+grep -q "def validate_accounts" analysis/harvest_x.py \
+    || { echo "ABORT: the tree lacks attribution validation"; exit 1; }
+
 set +e
 set -a; . ./.env; set +a
 
+echo
+echo "############ 1. LA MOISSON, PLAN DE RECHERCHE ÉCRIT ############"
+echo
+PYTHONPATH=src ./.venv/bin/python analysis/harvest_x.py
+
+echo
+echo "############ 2. LE COMPTEUR : coût contre attribution ############"
+echo
 PYTHONPATH=src ./.venv/bin/python - <<'PY'
-import json, os, sys
+import json, sys
 sys.path.insert(0, "analysis")
 import harvest_x as hx
-from openinterests.data.http import post_json
-
-BRIEF = f"""Tu es l'ingénieur qui conçoit une requête pour l'API xAI
-Responses avec l'outil `x_search`. Voici notre besoin réel et notre
-contrainte réelle.
-
-BESOIN — une fois par jour ouvré, récupérer sur X les setups de trading
-intraday BTC/ETH/SOL discutés avec un mécanisme causal explicite, avec
-pour CHAQUE idée les comptes distincts qui la décrivent (nous devons
-enregistrer le nom du trader), et un déclencheur assez précis pour être
-codé. Nous ne voulons AUCUN niveau de prix, aucune direction, aucune
-échéance — des mécanismes, pas des trades.
-
-CONTRAINTE — un appel précédent a lancé 17 recherches, consommé 180 000
-tokens d'entrée et coûté ~0,23 $. Nous visons un bon rapport
-qualité/prix, pas le coût minimal : si moins de recherches font perdre
-les comptes distincts, le filtre « au moins 2 comptes » ne passe plus et
-la source devient muette pour une raison budgétaire, ce qui est pire que
-chère.
-
-VOICI LA REQUÊTE ACTUELLE :
----
-{hx.QUESTION}
----
-
-Réponds à ces questions, précisément :
-1. Comment reformuler cette requête pour obtenir MEILLEUR rapport
-   qualité/prix ? Donne la requête réécrite en entier.
-2. Quels paramètres de l'appel (max_tool_calls, max_output_tokens,
-   choix du modèle, autres) faut-il fixer, et à quelles valeurs ? Dis ce
-   que chacun coûte et ce qu'il fait perdre.
-3. Comment obtenir de façon FIABLE les @ des comptes distincts et les
-   URLs des posts ? C'est notre besoin le plus dur à satisfaire.
-4. Qu'est-ce qui, dans notre requête actuelle, fait dépenser des
-   recherches pour rien ?
-5. Quelle est la part du coût qu'on ne peut PAS réduire sans perdre la
-   qualité ?"""
-
-key = os.environ.get("XAI_API_KEY")
 try:
-    r = post_json("https://api.x.ai/v1/responses",
-                  {"model": "grok-4.5", "input": BRIEF},
-                  headers={"Authorization": f"Bearer {key}"}, timeout=240)
-    text, searches, ann = hx.unpack(r)
-    print("recherches:", searches, "(attendu: aucune)")
-    print("usage:", json.dumps(r.get("usage") or {}, ensure_ascii=False)[:400])
+    resp = hx._vendor_call(hx.QUESTION, "Réponds pour les dernières 24 heures.")
+    text, searches, ann = hx.unpack(resp)
+    usage = resp.get("usage") or {}
+    ticks = usage.get("cost_in_usd_ticks")
+    print(f"recherches : {len(searches)}  (référence : 17)")
+    print(f"tokens in  : {usage.get('input_tokens')}  (référence : 180617)")
+    if ticks:
+        print(f"coût       : ~{ticks / 1e10:.3f} $  (référence : 0,226 $)")
+    print(f"outils     : {json.dumps(usage.get('server_side_tool_usage_details') or {})}")
     print()
-    print(text[:9000])
+    rows = hx.parse(text)
+    kept, refused = hx.qualify(rows)
+    print(f"idées vues : {len(rows)} · retenues : {len(kept)} · "
+          f"refusées : {len(refused)}")
+    print()
+    print("--- attribution, idée par idée ---")
+    for row in rows:
+        handles, posts, problems = hx.validate_accounts(row.get("accounts"))
+        print(f"· {str(row.get('mechanism'))[:70]}")
+        print(f"    comptes vérifiés : {handles or '—'}")
+        if problems:
+            print(f"    rejets           : {problems}")
+    print()
+    for row, why in refused:
+        print(f"REFUSÉE : {str(row.get('mechanism'))[:60]} — {why}")
 except Exception as e:
     print(f"{type(e).__name__}: {str(e)[:800]}")
 PY
