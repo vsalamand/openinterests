@@ -301,6 +301,44 @@ its interim cards belong to no decision count (round-1 closure note).
 
 ## Changelog
 
+- 2026-08-12 — **T5 long-gamma liquidity sweep CÂBLÉ en bras témoin**,
+  et **les données du jour remplacent le dernier brief** (Vincent :
+  *« une fonctionnalité doit utiliser les données les plus récentes.
+  Pas le brief le plus récent. »*).
+
+  **T5** est le seul setup que **trois voix sur quatre** ont proposé
+  indépendamment le 2026-08-11, sans voir les réponses des autres : un
+  fade sur une zone de liquidation **observée** sur Hyperliquid, en
+  régime long-gamma, cible le POC de la veille. Deux choses le
+  distinguent d'une idée de plus. Sa référence n'est pas un niveau que
+  n'importe qui peut tracer — c'est l'endroit où de gros comptes se font
+  réellement liquider, servi par le moteur de la venue elle-même ; deux
+  voix ont appelé ça notre seul avantage informationnel réel. Et le
+  liquidity sweep est le seul concept ICT dont les quatre voix
+  reconnaissent un mécanisme causal plutôt qu'un vocabulaire : les stops
+  existent, et on les voit.
+
+  La condition long-gamma n'est PAS un axe : le sélecteur de famille
+  l'impose en amont, parce que le gamma décide de quel TYPE de journée
+  il s'agit, pas de la qualité d'un setup. Géométrie identique à T2
+  (pénétration, reclaim, stop au-delà de l'extrême, cible POC avec la
+  borne de valeur opposée en repli) — **seule la référence change**,
+  et c'est exactement ce qui en fait un test de la référence.
+  `min_rr` reste à **1,2**, la barre de ses sœurs et non le 2,5 qu'une
+  voix suggérait : une famille dont la barre diffère ne peut pas être
+  comparée aux autres, et une barre plus haute choisie aujourd'hui
+  serait une constante choisie de plus.
+
+  **Les données du jour** : le régime gamma et le premium Coinbase sont
+  désormais **récupérés en direct** (Deribit, Coinbase), avec cache
+  d'une heure et l'état du brief seulement en **repli étiqueté**. Les
+  deux versions précédentes lisaient un état mis en cache — au mieux
+  vieux de quelques heures, au pire de trois jours — pour une
+  fonctionnalité dont le travail est de décrire le régime des dealers
+  AUJOURD'HUI. Chaque carte porte `gamma_source` et `gamma_age_days` :
+  un consommateur incapable de distinguer une lecture live d'une
+  lecture de trois jours est le défaut que ce projet paie en boucle.
+
 - 2026-08-11 — **intraday-2.4 : les deux axes manquants entrent dans le
   score** (Vincent : *"ajoute les axes / garde l'OI"*). La grille passe
   de six à huit.

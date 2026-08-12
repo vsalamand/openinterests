@@ -598,8 +598,8 @@ def test_gamma_at_survives_a_corrupt_state_file(tmp_path, monkeypatch):
     briefs.mkdir()
     (briefs / "2026-08-11-BTC.state.json").write_text("{not json",
                                                       encoding="utf-8")
-    assert scan.day_context("BTC", D + 10 * 3600,
-                            briefs_dir=briefs)["gamma"] is None
+    assert scan._brief_context("BTC", D + 10 * 3600,
+                               briefs_dir=briefs)["gamma"] is None
 
 
 def test_the_daily_state_feeds_the_spot_premium_axis(tmp_path, monkeypatch):
@@ -658,10 +658,11 @@ def test_the_day_context_walks_back_to_the_last_brief(tmp_path, monkeypatch):
         json.dumps({"options": {"gex_musd_1pct": 12.0},
                     "spot": {"coinbase_premium_pct": 0.03}}),
         encoding="utf-8")
-    ctx = scan.day_context("BTC", D + 10 * 3600, briefs_dir=briefs)
+    ctx = scan._brief_context("BTC", D + 10 * 3600, briefs_dir=briefs)
     assert ctx["gamma"] == "long"
     assert ctx["coinbase_premium_pct"] == 0.03
     assert ctx["gamma_age_days"] == 1        # D is Tuesday 2026-08-11
+    assert ctx["source"] == "brief"
 
 
 def test_a_stale_context_is_refused_rather_than_used(tmp_path, monkeypatch):
@@ -673,7 +674,7 @@ def test_a_stale_context_is_refused_rather_than_used(tmp_path, monkeypatch):
     briefs.mkdir()
     (briefs / "2026-08-01-BTC.state.json").write_text(
         json.dumps({"options": {"gex_musd_1pct": 12.0}}), encoding="utf-8")
-    ctx = scan.day_context("BTC", D + 10 * 3600, briefs_dir=briefs)
+    ctx = scan._brief_context("BTC", D + 10 * 3600, briefs_dir=briefs)
     assert ctx["gamma"] is None and ctx["gamma_age_days"] is None
 
 
@@ -693,3 +694,107 @@ def test_the_context_age_rides_the_card(tmp_path, monkeypatch):
     raw = next(e for e in journal_mod.load_events(tmp_path / "filtered.jsonl")
                if e.get("arm_reason") == "2.2 raw: t3_capitulation")
     assert raw["card"]["context"]["gamma_age_days"] == 0
+
+
+def _chain(gex_positive=True):
+    """A minimal Deribit chain whose net GEX has the wanted sign."""
+    spot = 70000.0
+    strike = 60000 if gex_positive else 80000
+    return {"spot": spot,
+            "options": [{"K": strike, "exp": "26SEP26", "iv": 0.5,
+                         "oi": 1000.0, "call": True}]}
+
+
+def test_the_day_context_uses_TODAY_data_not_the_last_brief(
+        tmp_path, monkeypatch):
+    """Vincent, 2026-08-12: "une fonctionnalité doit utiliser les données
+    les plus récentes. Pas le brief le plus récent." Both earlier
+    versions read a cached brief state — at best hours old, at worst
+    three days — for a feature whose whole job is to describe TODAY's
+    dealer regime. It fetches now, and says so."""
+    scan = _scan(tmp_path, monkeypatch)
+    briefs = _seed_gamma(tmp_path, gex=-99.0)   # the brief says SHORT gamma
+    (tmp_path / "scan_5m_BTC.jsonl").write_text(
+        json.dumps({"t": D, "o": 1, "h": 1, "l": 1, "c": 70000.0, "v": 1}),
+        encoding="utf-8")
+    ctx = scan.day_context(
+        "BTC", D + 10 * 3600, briefs_dir=briefs,
+        chain_fetcher=lambda currency=None, **k: _chain(True),
+        cb_fetcher=lambda product=None, **k: [{"c": "70350.0"}])
+    assert ctx["source"] == "live"            # NOT the brief
+    assert ctx["gamma_age_days"] == 0
+    assert ctx["coinbase_premium_pct"] == 0.5  # 70350 vs the local 70000
+
+
+def test_the_brief_is_the_FALLBACK_when_the_venues_are_down(
+        tmp_path, monkeypatch):
+    """A venue outage degrades the selector; it does not switch it off.
+    But the fallback is labelled, so a stale reading is visible in the
+    journal instead of passing for a live one."""
+    scan = _scan(tmp_path, monkeypatch)
+    briefs = _seed_gamma(tmp_path, gex=15.0)
+
+    def boom(**kwargs):
+        raise RuntimeError("venue down")
+
+    ctx = scan.day_context("BTC", D + 10 * 3600, briefs_dir=briefs,
+                           chain_fetcher=boom, cb_fetcher=boom)
+    assert ctx["source"] == "brief" and ctx["gamma"] == "long"
+
+
+def test_everything_down_leaves_the_selector_permissive(tmp_path, monkeypatch):
+    """No venue, no brief: gamma is None and every family stays allowed.
+    Missing data must never masquerade as a market reading."""
+    scan = _scan(tmp_path, monkeypatch)
+
+    def boom(**kwargs):
+        raise RuntimeError("down")
+
+    ctx = scan.day_context("BTC", D + 10 * 3600,
+                           briefs_dir=tmp_path / "nowhere",
+                           chain_fetcher=boom, cb_fetcher=boom)
+    assert ctx["gamma"] is None and ctx["source"] is None
+
+
+def test_the_day_context_is_cached_for_an_hour(tmp_path, monkeypatch):
+    """The scan fires every five minutes and must not hammer Deribit
+    twelve times an hour for a number that barely moves."""
+    scan = _scan(tmp_path, monkeypatch)
+    calls = []
+
+    def chain(currency=None, **k):
+        calls.append(currency)
+        return _chain(True)
+
+    for offset in (0, 300, 900):
+        scan.day_context("BTC", D + 10 * 3600 + offset,
+                         briefs_dir=tmp_path / "nowhere",
+                         chain_fetcher=chain,
+                         cb_fetcher=lambda product=None, **k: [])
+    assert len(calls) == 1
+    # Past the TTL it refetches.
+    scan.day_context("BTC", D + 10 * 3600 + scan.DAY_CTX_TTL_S + 1,
+                     briefs_dir=tmp_path / "nowhere", chain_fetcher=chain,
+                     cb_fetcher=lambda product=None, **k: [])
+    assert len(calls) == 2
+
+
+def test_the_card_records_which_source_answered(tmp_path, monkeypatch):
+    """A consumer that cannot tell a live reading from a three-day-old
+    one is the defect this project keeps paying for."""
+    scan = _scan(tmp_path, monkeypatch)
+    _seed_cascade(tmp_path)
+    _seed_funding(tmp_path, rate=0.0001)
+    scan.scan_once(
+        D + 10 * 3600, cards_path=tmp_path / "cards.jsonl",
+        filtered_path=tmp_path / "filtered.jsonl", send=None,
+        candle_fetcher=lambda *a, **k: [], funding_fetcher=lambda *a, **k: [],
+        oi_fetcher=lambda *a, **k: [], briefs_dir=tmp_path / "nowhere",
+        chain_fetcher=lambda currency=None, **k: _chain(True),
+        cb_fetcher=lambda product=None, **k: [{"c": "70350.0"}],
+        out=lambda *_: None)
+    raw = next(e for e in journal_mod.load_events(tmp_path / "filtered.jsonl")
+               if e.get("arm_reason") == "2.2 raw: t3_capitulation")
+    ctx = raw["card"]["context"]
+    assert ctx["gamma_source"] == "live"
+    assert ctx["gamma_age_days"] == 0

@@ -502,3 +502,109 @@ def test_missing_axes_agrees_with_the_tri_state_detail():
         _, detail = confluence(setup, {"regime_prior": "ranging"}, flow)
         assert unjudgeable(detail) == sum(1 for v in detail.values()
                                           if v is None)
+
+
+# ================================ T5 — the long-gamma liquidity sweep
+
+def _t5_state(below=None, above=None):
+    """The POC sits ~1% from the zone on purpose: with a 0.60% minimum
+    stop, a target closer than that cannot pay min_rr, and a fixture
+    that ignored the floor would test a geometry the code never
+    produces."""
+    return {"day": DAY, "prior_profile": {"poc": 70200.0, "vah": 70600.0,
+                                          "val": 68800.0},
+            "liq_below_px": below, "liq_above_px": above}
+
+
+def _sweep_candles(zone, side="long"):
+    """A tape that penetrates `zone` and closes back inside two candles
+    later — the archetype the panel described."""
+    c = _flat()
+    i = 100
+    if side == "long":
+        c[i].update(o=69700.0, h=69720.0, l=zone * 0.999, c=zone * 0.9995)
+        c[i + 1].update(o=zone * 0.9995, h=zone * 1.002, l=zone * 0.9992,
+                        c=zone * 1.0008)
+    else:
+        c[i].update(o=70300.0, h=zone * 1.001, l=70280.0, c=zone * 1.0005)
+        c[i + 1].update(o=zone * 1.0005, h=zone * 1.0008, l=zone * 0.998,
+                        c=zone * 0.9992)
+    return c
+
+
+def test_t5_fires_on_a_penetrated_and_reclaimed_liquidation_zone():
+    """The only setup three of four panel voices proposed independently:
+    a fade off an OBSERVED Hyperliquid liquidation zone, targeting the
+    prior-day POC. The reference is not a chart level anybody can draw —
+    it is where large accounts on a specific venue actually get
+    liquidated."""
+    zone = 69500.0
+    out = detect22.detect_t5_liq_sweep(_sweep_candles(zone), _t5_state(below=zone))
+    assert len(out) == 1
+    s = out[0]
+    assert s["family"] == "t5_liq_sweep" and s["direction"] == "long"
+    assert s["ref"] == zone
+    assert s["entry"] > zone            # reclaimed above the zone
+    assert s["stop"] < zone             # beyond the sweep extreme
+    assert s["target"] == 70200.0       # the prior-day POC
+    assert s["rr_gross"] >= detect22.T5_PARAMS["min_rr"]
+    assert s["expiry_ts"] == s["ts"] + detect22.EXPIRY_H * 3600
+
+
+def test_t5_does_not_fire_without_an_OBSERVED_zone():
+    """An unobserved level is not a weak signal, it is no signal.
+    Inventing a modelled cluster here would trade away the whole point
+    of the family — it exists to test the REFERENCE."""
+    assert detect22.detect_t5_liq_sweep(_sweep_candles(69500.0),
+                                        _t5_state()) == []
+
+
+def test_t5_needs_a_real_penetration_not_a_graze():
+    """A wick that touches the zone is not a stop run."""
+    zone = 69500.0
+    c = _flat()
+    c[100].update(o=69700.0, h=69720.0, l=zone * 0.9999, c=69600.0)
+    assert detect22.detect_t5_liq_sweep(c, _t5_state(below=zone)) == []
+
+
+def test_t5_needs_the_reclaim_inside_its_window():
+    """Price that runs the zone and STAYS below is not a failed sweep,
+    it is a breakdown — and taking it as a fade is how a fade family
+    dies."""
+    zone = 69500.0
+    c = _flat()
+    for k in range(100, 140):
+        c[k].update(o=zone * 0.99, h=zone * 0.995, l=zone * 0.98,
+                    c=zone * 0.985)
+    assert detect22.detect_t5_liq_sweep(c, _t5_state(below=zone)) == []
+
+
+def test_t5_refuses_a_sweep_whose_stop_would_be_aberrant():
+    """A 5% flush through the zone is an event, not a trade."""
+    zone = 69500.0
+    c = _flat()
+    c[100].update(o=69700.0, h=69720.0, l=zone * 0.95, c=zone * 0.96)
+    c[101].update(o=zone * 0.96, h=zone * 1.004, l=zone * 0.955,
+                  c=zone * 1.003)
+    assert detect22.detect_t5_liq_sweep(c, _t5_state(below=zone)) == []
+
+
+def test_t5_is_a_long_gamma_family_only():
+    """The long-gamma condition is NOT an axis: the family selector
+    enforces it upstream, because dealer gamma decides which KIND of day
+    it is, not how good one setup is."""
+    assert detect22.family_allowed("t5_liq_sweep", "long") is True
+    assert detect22.family_allowed("t5_liq_sweep", "short") is False
+
+
+def test_t5_fires_once_per_side_per_day():
+    """One setup per direction per day, like every other 2.2 family —
+    a family that can fire ten times a day is a family whose N flatters
+    itself."""
+    zone = 69500.0
+    c = _sweep_candles(zone)
+    for k in (150, 151):
+        c[k] = dict(c[100 + k - 150])
+        c[k]["t"] = DAY + k * 300
+    out = detect22.detect_t5_liq_sweep(c, _t5_state(below=zone))
+    assert len(out) == 1

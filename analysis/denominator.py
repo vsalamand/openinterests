@@ -66,6 +66,8 @@ LEDGER = (
     ("2026-08-10", "orderflow", "2.2 T4 impulse-pullback", "witness, wired"),
     ("2026-08-11", "auction", "2.2 T1 sweep-reclaim (CVD-confirmed)",
      "witness, wired"),
+    ("2026-08-12", "auction", "2.2 T5 long-gamma liquidity sweep",
+     "witness, wired"),
     # --- selection layer -------------------------------------------------
     ("2026-08-11", "selection", "SELECT_MIN monotone response curve",
      "pre-registered, collecting"),
