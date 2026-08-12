@@ -87,82 +87,100 @@ Réponds UNIQUEMENT par un tableau JSON, sans texte autour.
 Si rien ne qualifie, réponds `[]`."""
 
 
-#: THE SOURCE IS BLOCKED AT THE VENDOR. Established by five probe rounds
-#: on 2026-08-12, recorded here so nobody re-derives it:
+#: HOW THIS ENDPOINT WAS FOUND — six probe rounds on 2026-08-12,
+#: recorded so nobody re-derives it and nobody trusts prose over the
+#: API's own answers:
 #:
-#:   1. `search_parameters` at the top level -> HTTP 410 Gone,
-#:      "Live search is deprecated. Please switch to the Agent Tools API".
-#:   2. `tools[0].type` accepts exactly `function` or `live_search` — the
-#:      serde deserializer echoes its COMPLETE variant set. Both
-#:      `x_search` and `x_keyword_search` (the latter is what Grok said
-#:      about its own API) are rejected identically to a deliberately
-#:      bogus string.
-#:   3. `sources` is a SIBLING of `type` on the tool object, not a nested
-#:      key: the 422 anchors at `tools[0]`, and supplying it nested
-#:      changed nothing.
-#:   4. Source types are `x`, `web`, `news`, `rss` — again the complete
-#:      enumerated set, and the one piece of schema truth this cost us.
-#:   5. And the well-formed body `{"type":"live_search","sources":
-#:      [{"type":"x"}]}` STILL returns 410. Deserialization runs before
-#:      the deprecation gate, so the shape parsed and was then refused on
-#:      policy: the block is unconditional and downstream of anything the
-#:      body can say.
+#:   1. `search_parameters` on /v1/chat/completions -> 410 Gone, naming
+#:      the Agent Tools API as the replacement.
+#:   2. On that endpoint `tools[0].type` accepts only `function` or
+#:      `live_search`; `x_search` and `x_keyword_search` are rejected
+#:      exactly like a deliberately bogus string.
+#:   3. `sources` is a sibling of `type` there, not a nested key.
+#:   4. Its source types are `x`, `web`, `news`, `rss`.
+#:   5. And a WELL-FORMED `live_search` body still returns 410 —
+#:      deserialization runs BEFORE the deprecation gate, so the shape
+#:      parsed and was refused on policy. That endpoint is dead for
+#:      search, unconditionally.
+#:   6. On /v1/responses the same falsification gave a different and
+#:      complete set: `function`, `web_search`, `x_search`,
+#:      `image_generation`, `collections_search`, `file_search`,
+#:      `code_execution`, `code_interpreter`, `mcp`, `shell`.
+#:      `x_search` works, `live_search` does not exist here.
 #:
-#: Migration target, named by the vendor's own error body: the Agent
-#: Tools API, which its quickstart reaches through `/v1/responses` rather
-#: than `/v1/chat/completions`. That is a different endpoint with a
-#: different request and response shape, so it is a build, not a tweak —
-#: and it needs Vincent's go, because the whole X source is worth what he
-#: judges a daily idea flow to be worth.
-#:
-#: Until then this constant stays as the record of what was tried. The
-#: call below still sends it, which is deliberate: the source reports a
-#: BREAKDOWN every day rather than silently pretending X is quiet, and a
-#: loud daily failure is the correct state for something that is broken.
-#:
-#: Also found, unrelated but load-bearing: `grok-4` (our configured id)
-#: is absent from `/v1/models`, which serves `grok-4.3`, `grok-4.5`,
-#: `grok-4.20-*`. It still answers — but a plain completion without
-#: search invented BTC levels at "66-68k", which is exactly what the
-#: citation count exists to expose.
-SEARCH = {"mode": "on", "sources": [{"type": "x"}],
-          "max_search_results": 30, "return_citations": True}
+#: Two lessons worth more than the schema. Grok's own account of its API
+#: named `x_keyword_search` and the model `grok-3` — a tool that does not
+#: exist and a model its own provider no longer serves; a model
+#: self-describing its API is not evidence. And the docs are a
+#: client-rendered shell that curl cannot read, so the API's own error
+#: bodies were the only documentation available — which is why every
+#: round sent something deliberately impossible.
+
+#: THE RESPONSES API — this is where Grok reads X, and it is a different
+#: endpoint from the panel's, with a different request and response
+#: shape. `input`, not `messages`.
+RESPONSES_URL = "https://api.x.ai/v1/responses"
+
+#: The tool, established by asking the API rather than by believing
+#: anyone. Sending a deliberately impossible type made the deserializer
+#: enumerate its COMPLETE accepted set: `function`, `web_search`,
+#: `x_search`, `image_generation`, `collections_search`, `file_search`,
+#: `code_execution`, `code_interpreter`, `mcp`, `shell`. Grok's own
+#: account of its API had said `x_keyword_search`; that is rejected here
+#: exactly like a bogus string, which is why a model self-describing its
+#: own API is not evidence.
+TOOLS = [{"type": "x_search"}]
+
+#: `grok-4` — configured for the panel — is ABSENT from /v1/models,
+#: which serves grok-4.3, grok-4.5, grok-4.20-*. It still answers on
+#: chat/completions, but this source uses the id the vendor's own
+#: quickstart uses and that was verified working here. The panel's
+#: constant is left alone: a pipeline model is a product decision.
+X_MODEL = "grok-4.5"
 
 
 def _vendor_call(prompt: str, question: str) -> dict:
     """The live call, returning the FULL response.
 
-    Full, not just the text, because the citations are the only evidence
-    that live search actually ran. Without them, "the source is quiet"
-    and "the source is not plugged into X" are the same output — the
-    exact confusion this file has already made once today.
+    Full, not just the text, because the TOOL CALLS are the evidence
+    that the search actually ran. Without that evidence, "the source is
+    quiet" and "the source is not plugged into X" are the same output —
+    a confusion this file made twice before the proof became structural.
     """
-    import panel                                           # noqa: PLC0415
     from openinterests.data.http import post_json          # noqa: PLC0415
     key = os.environ.get("XAI_API_KEY")
     if not key:
         raise RuntimeError("XAI_API_KEY absent: the X source is not wired")
-    body = {
-        "model": os.environ.get("OI_XAI_MODEL", panel.XAI_MODEL),
-        "messages": [{"role": "system", "content": prompt},
-                     {"role": "user", "content": question}],
-        "max_completion_tokens": 8000,
-        "search_parameters": SEARCH,
-    }
-    return post_json("https://api.x.ai/v1/chat/completions", body,
-                     headers={"Authorization": f"Bearer {key}"}, timeout=180)
+    body = {"model": os.environ.get("OI_X_MODEL", X_MODEL),
+            "input": f"{prompt}\n\n{question}",
+            "tools": TOOLS}
+    return post_json(RESPONSES_URL, body,
+                     headers={"Authorization": f"Bearer {key}"}, timeout=300)
 
 
 def unpack(resp: dict) -> tuple:
-    """(text, citations) from an OpenAI-compatible response."""
+    """(text, searches, annotations) from a Responses-API payload.
+
+    The Responses API returns an `output` LIST of items — reasoning,
+    tool calls, then the message — rather than a single choice. The
+    answer is the last `message` item's text; the searches are the
+    `custom_tool_call` items, and they are the better proof of live
+    retrieval than any citation field: a citation list can be empty for
+    a dozen reasons, but a tool call that ran is a tool call that ran.
+    """
     if not isinstance(resp, dict):
-        return "", []
-    choices = resp.get("choices") or []
-    msg = (choices[0].get("message") or {}) if choices else {}
-    citations = (resp.get("citations")
-                 or msg.get("citations")
-                 or [])
-    return (msg.get("content") or ""), list(citations)
+        return "", [], []
+    text, searches, annotations = "", [], []
+    for item in resp.get("output") or []:
+        kind = item.get("type")
+        if kind in ("custom_tool_call", "tool_call", "function_call"):
+            searches.append(item.get("name") or kind)
+        elif kind == "message":
+            for block in item.get("content") or []:
+                if block.get("text"):
+                    text = block["text"]
+                annotations.extend(block.get("annotations") or [])
+    return text, searches, (annotations or list(resp.get("citations") or []))
 
 
 def parse(text: str) -> list:
@@ -273,29 +291,34 @@ def harvest_x(caller=None) -> dict:
     # A caller may hand back the full response or just its text; both are
     # accepted so the tests can stay strings while production carries the
     # citations that prove live search ran.
-    text, citations = (unpack(resp) if isinstance(resp, dict)
-                       else (resp or "", []))
+    text, searches, citations = (unpack(resp) if isinstance(resp, dict)
+                                 else (resp or "", [], []))
     raw = parse(text)
     kept, refused = qualify(raw)
     return {"seen": len(raw), "kept": to_anomalies(kept), "refused": refused,
             "raw_len": len(text), "raw_prefix": text[:400],
-            "citations": citations}
+            "searches": searches, "citations": citations}
 
 
 def render(result: dict, pool: Path) -> str:
     out = ["# Moisson X — les mécanismes discutés ces 24 heures", ""]
+    searches = result.get("searches") or []
     cites = result.get("citations") or []
-    if cites:
-        out.append(f"Recherche live : **{len(cites)} citation(s)** — le "
-                   "modèle a bien lu X.")
+    if searches:
+        out.append(f"Recherche live : **{len(searches)} appel(s) X** "
+                   f"({', '.join(sorted(set(searches)))})"
+                   + (f", {len(cites)} citation(s)" if cites else "")
+                   + " — le modèle a bien lu X.")
     else:
         # The line that turns an assumption into a reading. Without it,
         # "X was quiet" and "we never plugged into X" produce the same
-        # page, which is how the first live run wasted a day.
-        out.append("**ZÉRO citation** : le modèle a répondu de mémoire, "
-                   "pas depuis X. Tant que cette ligne dit zéro, cette "
-                   "source n'est pas la source qu'on croit interroger, et "
-                   "un résultat vide ne dit rien du marché.")
+        # page, which is how the first live run wasted a day. The proof
+        # is the TOOL CALL, not the citation list: a citation list can be
+        # empty for a dozen reasons, a tool call that ran is a fact.
+        out.append("**ZÉRO recherche X** : le modèle a répondu de "
+                   "mémoire. Tant que cette ligne dit zéro, cette source "
+                   "n'est pas celle qu'on croit interroger, et un "
+                   "résultat vide ne dit rien du marché.")
     out.append("")
     if not result["seen"]:
         if not result.get("raw_len"):
