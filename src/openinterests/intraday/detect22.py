@@ -313,7 +313,8 @@ def detect_t4_pullback(candles: list, state: dict,
     return out
 
 
-def confluence(setup: dict, state: dict, flow: "dict | None" = None) -> tuple:
+def confluence(setup: dict, state: dict, flow: "dict | None" = None,
+               candles: "list | None" = None) -> tuple:
     """(score, detail) over the six axes — every input CAUSAL at the
     signal time. `flow` carries the intraday series the caller computed:
     {perp_delta_1h, spot_delta_1h, oi_delta_1h_pct, funding_sign,
@@ -365,11 +366,29 @@ def confluence(setup: dict, state: dict, flow: "dict | None" = None) -> tuple:
     sd = f.get("spot_delta_1h")
     detail["spot_perp_div"] = (None if sd is None or pd is None
                                else (sd * pd < 0 or sd * sign > 0))
+    # 7. VOLUME — effort versus result (intraday-2.4). The grid's first
+    #    defect by unanimous panel verdict: nothing looked at volume at
+    #    all. For a FADE the favorable shape is ABSORPTION — heavy volume
+    #    that fails to move price, i.e. someone large is filling against
+    #    the move. Percentiles rather than the 1.5x-2.5x medians each
+    #    voice picked: the same claim, scale-free across BTC and ETH.
+    vol_p, rng_p = bar_pctiles(setup, state, candles)
+    detail["volume"] = (None if vol_p is None
+                        else (vol_p >= VOL_PCTILE and rng_p <= RANGE_PCTILE))
+    # 8. SPOT in LEVEL (intraday-2.4). Axis 6 reads spot only RELATIVE to
+    #    the perp; nothing read spot conviction itself. The Coinbase
+    #    premium is the panel's candidate (3 voices of 4) — US spot
+    #    demand, and a slow-moving daily value, so it conditions the day
+    #    more than the bar. SIGN ONLY: a deadband would be a chosen
+    #    constant and this project has paid twice for those.
+    prem = f.get("coinbase_premium_pct")
+    detail["spot_premium"] = None if prem is None else prem * sign > 0
     return sum(1 for v in detail.values() if v is True), detail
 
 
 def confluence_momentum(setup: dict, state: dict,
-                        flow: "dict | None" = None) -> tuple:
+                        flow: "dict | None" = None,
+                        candles: "list | None" = None) -> tuple:
     """(score, detail) for the MOMENTUM family's selected twin — the
     mirror of `confluence` (comex round-1, all three Risk seats: the
     mean-reversion axes would structurally anti-select a continuation
@@ -408,43 +427,41 @@ def confluence_momentum(setup: dict, state: dict,
     #    perp-only leverage).
     sd = f.get("spot_delta_1h")
     detail["spot_confirm"] = None if sd is None else sd * sign > 0
+    # 7. VOLUME — the MIRROR of the fade's absorption: for a continuation
+    #    the favorable shape is EXPANSION, heavy volume that DOES move
+    #    price. Same distributions, opposite range condition.
+    vol_p, rng_p = bar_pctiles(setup, state, candles)
+    detail["volume"] = (None if vol_p is None
+                        else (vol_p >= VOL_PCTILE
+                              and rng_p >= 100 - RANGE_PCTILE))
+    # 8. SPOT in LEVEL — unchanged across grids: real demand on the side
+    #    of the trade is favorable whether we are fading or following.
+    prem = f.get("coinbase_premium_pct")
+    detail["spot_premium"] = None if prem is None else prem * sign > 0
     return sum(1 for v in detail.values() if v is True), detail
 
 
-#: Which of the six axes read the live flow dict. Axes 1 (regime) and 2
-#: (structure) come from the session state and are always judgeable, so a
-#: setup can never score below 0/6 for want of data alone.
-_FLOW_AXES = (("funding", ("funding_sign", "funding_pctile")),
-              ("oi", ("oi_delta_1h_pct",)),
-              ("perp_cvd", ("perp_delta_1h",)),
-              ("spot_perp", ("spot_delta_1h", "perp_delta_1h")))
-
-
-def missing_axes(flow: "dict | None") -> int:
-    """How many of the six axes could not be JUDGED, as opposed to judged
-    unfavorable (docs/RESEARCH-INTEGRITY.md, chantier A′).
-
-    Both `confluence` and its momentum mirror return False for an absent
-    input and for a hostile one — the "unjudgeable counts UNFAVORABLE"
-    rule, deliberately biased toward the raw arm. The bias is defensible;
-    being unable to SEE it is not. Three of the four panel voices hold
-    that this rule may be the real defect behind `SELECT_MIN` — under it
-    the layer partly measures how often the infrastructure captured flow
-    rather than the quality of a setup, so a flow outage during a
-    volatility spike would read as a hostile tape. This counter is what
-    makes that claim measurable instead of arguable: performance can be
-    read conditioned on how complete the inputs were.
-    """
-    f = flow or {}
-    return sum(1 for _, keys in _FLOW_AXES
-               if any(f.get(k) is None for k in keys))
-
-
-#: The proportional bar, kept EQUAL to the frozen grid's 4/6 so the
-#: change is about the denominator and not a quiet loosening of the
-#: threshold. The threshold itself remains the open question chantier A'
-#: measures forward; moving both at once would make neither readable.
+#: The proportional bar. The 6 is HISTORICAL — the denominator that
+#: defined the share when the grid had six axes — not the current axis
+#: count, which is eight since intraday-2.4. Holding the SHARE while the
+#: axis set grows keeps "4 of 6" and "6 of 8" the same demand, so the
+#: threshold stays the single open question chantier A' measures forward
+#: instead of moving underneath it every time an axis lands.
 SELECT_SHARE = SELECT_MIN / 6
+
+
+def is_frontier(score: int, n_judged: int) -> bool:
+    """Is this setup within one axis of its own bar?
+
+    The frontier band is the only place a threshold change can flip a
+    decision, so it is the N a threshold verdict actually rests on
+    (Fable: "vos bras partagent 90% de leurs setups"). Under the
+    tri-state denominator it CANNOT be a fixed pair of scores: two
+    setups with different judgeable counts face different bars, so
+    "score is 3 or 4" stopped meaning anything the moment an axis could
+    be unjudgeable. It is computed against each setup's own bar instead.
+    """
+    return abs(score - SELECT_SHARE * n_judged) <= 1
 
 #: Floor of judgeable axes. Below it a setup is refused for INSUFFICIENT
 #: DATA rather than selected on a lucky 2-of-2 — the failure mode a
@@ -522,8 +539,27 @@ def family_allowed(family: str, regime: "str | None") -> bool:
 #: heavy volume that fails to move price is the absorption shape all four
 #: panel voices converged on (their thresholds ranged 1.5x to 2.5x the
 #: 20-day median; percentiles say the same thing scale-free).
-PROBE_VOL_PCTILE = 80
-PROBE_RANGE_PCTILE = 40
+VOL_PCTILE = 80
+RANGE_PCTILE = 40
+
+
+def bar_pctiles(setup: dict, state: dict, candles: list) -> tuple:
+    """(vol_pctile, range_pctile) of the signal bar in the trailing
+    14-day distributions, or (None, None) when either is unavailable.
+
+    ONE implementation, read by the scored volume axis and by
+    `probe_axes` alike — two ways of locating the same bar in the same
+    distribution is the stale-twin defect this project keeps paying for.
+    """
+    ts = setup.get("ts")
+    bar = next((c for c in candles or [] if c["t"] == ts), None)
+    vols, ranges = state.get("vol_sorted"), state.get("range_sorted")
+    if bar is None or not vols or not ranges:
+        return None, None
+    vol = float(bar.get("v") or 0)
+    rng = float(bar["h"]) - float(bar["l"])
+    return (round(100 * sum(1 for v in vols if v <= vol) / len(vols), 1),
+            round(100 * sum(1 for r in ranges if r <= rng) / len(ranges), 1))
 
 
 def probe_axes(setup: dict, state: dict, candles: list,
@@ -549,23 +585,38 @@ def probe_axes(setup: dict, state: dict, candles: list,
     Nothing here changes a single emission decision.
     """
     out: dict = {}
-    ts = setup.get("ts")
-    bar = next((c for c in candles if c["t"] == ts), None)
-    vols, ranges = state.get("vol_sorted"), state.get("range_sorted")
-    if bar is not None and vols and ranges:
-        vol = float(bar.get("v") or 0)
-        rng = float(bar["h"]) - float(bar["l"])
-        out["vol_pctile"] = round(100 * sum(1 for v in vols if v <= vol)
-                                  / len(vols), 1)
-        out["range_pctile"] = round(100 * sum(1 for r in ranges if r <= rng)
-                                    / len(ranges), 1)
-        # Effort vs result: the panel's unanimous missing axis.
-        out["absorption"] = (out["vol_pctile"] >= PROBE_VOL_PCTILE
-                             and out["range_pctile"] <= PROBE_RANGE_PCTILE)
+    vol_p, rng_p = bar_pctiles(setup, state, candles)
+    if vol_p is not None:
+        out["vol_pctile"], out["range_pctile"] = vol_p, rng_p
     f = flow or {}
+    # The premium's MAGNITUDE rides here while the scored axis reads its
+    # SIGN only: a deadband would be a chosen constant, and this project
+    # has paid twice for chosen constants (-0.15R, SELECT_MIN=4). Journal
+    # the number, measure the deadband later, assume nothing now.
+    if f.get("coinbase_premium_pct") is not None:
+        out["coinbase_premium_pct"] = f["coinbase_premium_pct"]
     if f.get("oi_delta_1h_pct") is not None:
         out["oi_delta_1h_pct"] = f["oi_delta_1h_pct"]
     return out
+
+
+def unjudgeable(detail: dict) -> int:
+    """How many axes could not be JUDGED, read off the detail itself.
+
+    This replaced a `missing_axes(flow)` that inspected the flow dict and
+    inferred the count. The two agreed until the grid grew: the volume
+    axis needs candles and the trailing distributions, not flow, so the
+    inference silently under-counted by one the moment intraday-2.4
+    landed — caught by the test asserting the two agreed, which is
+    exactly why that test existed. Now there is one source of truth: the
+    detail the scoring function actually produced.
+
+    The count matters because "unjudgeable" and "hostile" were the same
+    value until intraday-2.3, which meant a flow outage read as a hostile
+    tape — the layer partly measured how often the infrastructure
+    captured data rather than the quality of a setup.
+    """
+    return sum(1 for v in detail.values() if v is None)
 
 
 def null_setup(day: int, asset: str, candles: list) -> "dict | None":

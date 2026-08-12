@@ -132,7 +132,7 @@ def test_the_lab_journals_raw_and_null_never_a_card(tmp_path, monkeypatch):
     assert not any("selected" in (r or "") for r in reasons)
     raw = next(e for e in events
                if e.get("arm_reason") == "2.2 raw: t3_capitulation")
-    assert raw["card"]["ruleset"] == "intraday-2.3"
+    assert raw["card"]["ruleset"] == "intraday-2.4"
     assert raw["card"]["context"]["arm"] == "raw"
     assert raw["card"]["direction"] == "long"     # fading the sell cascade
     # Second pass: per-arm/day dedupe holds.
@@ -390,18 +390,23 @@ def test_every_raw_card_carries_its_confluence_score(tmp_path, monkeypatch):
                if e.get("arm_reason") == "2.2 raw: t3_capitulation")
     ctx = raw["card"]["context"]
     assert isinstance(ctx["sel_score"], int)
-    assert 0 <= ctx["sel_score"] <= 6
-    assert isinstance(ctx["sel_axes"], dict) and len(ctx["sel_axes"]) == 6
-    # The frontier flag marks the band the thresholds disagree about —
-    # the N the verdict actually rests on (Fable: a pooled N flatters).
-    assert ctx["sel_frontier"] is (ctx["sel_score"] in (3, 4))
-    # The missing-axis counter, and it is per-axis rather than
-    # all-or-nothing: this fixture SERVES funding, so that axis is
-    # judgeable while OI, perp CVD and spot/perp are not. The read can
-    # therefore tell three unjudgeable axes apart from three hostile
-    # ones — the distinction that makes the "next suspect" measurable
-    # instead of arguable.
-    assert ctx["sel_missing"] == 3
+    assert 0 <= ctx["sel_score"] <= 8
+    assert isinstance(ctx["sel_axes"], dict) and len(ctx["sel_axes"]) == 8
+    # The frontier flag marks the band a threshold change could flip.
+    # It is computed against THIS setup's own bar, not a fixed score
+    # pair: with a tri-state denominator two setups face different bars,
+    # so "score is 3 or 4" stopped meaning anything (intraday-2.4).
+    from openinterests.intraday.detect22 import is_frontier
+    assert ctx["sel_frontier"] is is_frontier(ctx["sel_score"],
+                                              ctx["sel_judged"])
+    # The unjudgeable counter, read off the detail rather than inferred
+    # from the flow dict: this fixture serves funding (judgeable) and no
+    # Coinbase premium (not), so the count must agree with the axes
+    # themselves. Telling three unjudgeable axes from three hostile ones
+    # is what makes the "next suspect" measurable instead of arguable.
+    assert ctx["sel_missing"] == sum(
+        1 for v in ctx["sel_axes"].values() if v is None)
+    assert ctx["sel_judged"] == 8 - ctx["sel_missing"]
 
 
 def test_the_null_arm_carries_no_score(tmp_path, monkeypatch):
@@ -512,7 +517,9 @@ def _seed_gamma(tmp_path, gex):
     briefs = tmp_path / "briefs"
     briefs.mkdir(exist_ok=True)
     (briefs / "2026-08-11-BTC.state.json").write_text(
-        json.dumps({"options": {"gex_musd_1pct": gex}}), encoding="utf-8")
+        json.dumps({"options": {"gex_musd_1pct": gex},
+                    "spot": {"coinbase_premium_pct": 0.04}}),
+        encoding="utf-8")
     return briefs
 
 
@@ -591,4 +598,47 @@ def test_gamma_at_survives_a_corrupt_state_file(tmp_path, monkeypatch):
     briefs.mkdir()
     (briefs / "2026-08-11-BTC.state.json").write_text("{not json",
                                                       encoding="utf-8")
-    assert scan.gamma_at("BTC", D + 10 * 3600, briefs_dir=briefs) is None
+    assert scan.day_context("BTC", D + 10 * 3600,
+                            briefs_dir=briefs)["gamma"] is None
+
+
+def test_the_daily_state_feeds_the_spot_premium_axis(tmp_path, monkeypatch):
+    """intraday-2.4: the grid never read spot conviction in LEVEL, only
+    relative to the perp. The Coinbase premium comes from the same 06:30
+    state as the gamma regime — a daily value, so it conditions the day
+    rather than the bar, and causal because 06:30 precedes every signal
+    in the 07:00-21:00 window."""
+    scan = _scan(tmp_path, monkeypatch)
+    _seed_cascade(tmp_path)
+    _seed_funding(tmp_path, rate=0.0001)
+    briefs = _seed_gamma(tmp_path, gex=15.0)     # long gamma: fade allowed
+    scan.scan_once(
+        D + 10 * 3600, cards_path=tmp_path / "cards.jsonl",
+        filtered_path=tmp_path / "filtered.jsonl", send=None,
+        candle_fetcher=lambda *a, **k: [], funding_fetcher=lambda *a, **k: [],
+        oi_fetcher=lambda *a, **k: [], briefs_dir=briefs,
+        out=lambda *_: None)
+    raw = next(e for e in journal_mod.load_events(tmp_path / "filtered.jsonl")
+               if e.get("arm_reason") == "2.2 raw: t3_capitulation")
+    ctx = raw["card"]["context"]
+    # The fixture's premium is +0.04% and the fade is LONG: axis favorable.
+    assert ctx["sel_axes"]["spot_premium"] is True
+    # And its magnitude rides the probe, so a deadband can be MEASURED
+    # later rather than chosen now.
+    assert ctx["probe_axes"]["coinbase_premium_pct"] == 0.04
+
+
+def test_no_brief_leaves_the_premium_axis_unjudgeable(tmp_path, monkeypatch):
+    """Not False. An absent daily state must not read as spot selling."""
+    scan = _scan(tmp_path, monkeypatch)
+    _seed_cascade(tmp_path)
+    _seed_funding(tmp_path, rate=0.0001)
+    scan.scan_once(
+        D + 10 * 3600, cards_path=tmp_path / "cards.jsonl",
+        filtered_path=tmp_path / "filtered.jsonl", send=None,
+        candle_fetcher=lambda *a, **k: [], funding_fetcher=lambda *a, **k: [],
+        oi_fetcher=lambda *a, **k: [], briefs_dir=tmp_path / "nowhere",
+        out=lambda *_: None)
+    raw = next(e for e in journal_mod.load_events(tmp_path / "filtered.jsonl")
+               if e.get("arm_reason") == "2.2 raw: t3_capitulation")
+    assert raw["card"]["context"]["sel_axes"]["spot_premium"] is None

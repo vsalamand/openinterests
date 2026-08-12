@@ -44,12 +44,13 @@ from openinterests.intraday.context import build_states21
 from openinterests.intraday.detect22 import (
     SELECT_MIN, confluence, confluence_momentum, detect_t1_sweep,
     detect_t3_capitulation, detect_t4_pullback, family_allowed,
-    gamma_regime, missing_axes, null_setup, probe_axes, select_verdict,
+    gamma_regime, is_frontier, null_setup, probe_axes,
+    select_verdict, unjudgeable,
 )
 
 from datetime import datetime, timezone
 
-RULESET_ID = "intraday-2.3"
+RULESET_ID = "intraday-2.4"
 #: The hashed management: fill at the signal close, resolve on 5m, no
 #: BE, no scratch (the assumption audit removed the overlay; BE/scratch
 #: are virtual arms computed at readout from the raw excursions).
@@ -78,15 +79,16 @@ def cache_path(asset: str) -> Path:
     return CACHE_DIR / f"scan_5m_{asset}.jsonl"
 
 
-def gamma_at(asset: str, now_ts: int, briefs_dir=None) -> "str | None":
-    """Today's dealer-gamma regime from the brief's cached state.
+def day_context(asset: str, now_ts: int, briefs_dir=None) -> dict:
+    """The DAILY inputs the intraday caches do not carry, from the
+    brief's cached state: the dealer-gamma regime and the Coinbase
+    premium.
 
-    None on every failure — no brief today, no options block, unreadable
-    file. The selector treats None as permissive (all families allowed),
-    so a Deribit outage or a skipped brief can never silently turn the
-    lab off. That asymmetry is deliberate: the whole reason the
-    confluence axes were rewritten is that missing data must not
-    masquerade as a market reading.
+    Every value is None on failure — no brief today, no options block,
+    unreadable file. Both consumers treat None permissively: the gamma
+    selector allows every family, the premium axis reports unjudgeable.
+    That asymmetry is deliberate and is the whole reason the axes were
+    rewritten — missing data must not masquerade as a market reading.
     """
     from openinterests.intraday.detect22 import gamma_regime
     day = datetime.fromtimestamp(now_ts, timezone.utc).strftime("%Y-%m-%d")
@@ -94,8 +96,11 @@ def gamma_at(asset: str, now_ts: int, briefs_dir=None) -> "str | None":
     try:
         state = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return None
-    return gamma_regime((state.get("options") or {}).get("gex_musd_1pct"))
+        return {"gamma": None, "coinbase_premium_pct": None}
+    return {"gamma": gamma_regime(
+                (state.get("options") or {}).get("gex_musd_1pct")),
+            "coinbase_premium_pct": (state.get("spot") or {}).get(
+                "coinbase_premium_pct")}
 
 
 def in_window(now_ts: int) -> bool:
@@ -290,9 +295,17 @@ def refresh_oi(asset: str, now_ts: int, fetcher=None) -> list:
                   key=lambda r: r["t"])
 
 
-def _flow_fn(spot: list, perp: list, oi_rows: list, funding: list):
+def _flow_fn(spot: list, perp: list, oi_rows: list, funding: list,
+             day_ctx: "dict | None" = None):
     """flow_at(ts) — the causal intraday inputs of the confluence axes,
-    all computed from data CLOSED before ts."""
+    all computed from data CLOSED before ts.
+
+    `day_ctx` carries the DAILY values the intraday caches do not hold —
+    today the Coinbase premium, read from the brief's 06:30 state. It is
+    constant across the session by nature, so it conditions the DAY more
+    than the bar; it varies across days, which is all an axis needs to be
+    able to order outcomes. Causal because 06:30 precedes every signal in
+    the 07:00-21:00 window."""
     spot_by_t = {c["t"]: c for c in spot}
     perp_by_t = {c["t"]: c for c in perp}
 
@@ -308,7 +321,8 @@ def _flow_fn(spot: list, perp: list, oi_rows: list, funding: list):
 
     def flow_at(ts: int) -> dict:
         out = {"spot_delta_1h": _delta_1h(spot_by_t, ts),
-               "perp_delta_1h": _delta_1h(perp_by_t, ts)}
+               "perp_delta_1h": _delta_1h(perp_by_t, ts),
+               **(day_ctx or {})}
         past_oi = [r for r in oi_rows if r["t"] <= ts]
         if len(past_oi) >= 13 and past_oi[-13]["oi_btc"]:
             out["oi_delta_1h_pct"] = round(
@@ -506,8 +520,10 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
             if state is None:
                 continue
             day_candles = days.get(today) or []
-            flow_at = _flow_fn(candles, perp, oi_rows, funding)
-            gamma = gamma_at(asset, now_ts, briefs_dir=briefs_dir)
+            day_ctx = day_context(asset, now_ts, briefs_dir=briefs_dir)
+            gamma = day_ctx["gamma"]
+            flow_at = _flow_fn(candles, perp, oi_rows, funding, day_ctx={
+                "coinbase_premium_pct": day_ctx["coinbase_premium_pct"]})
             # THE 2.2 LAB (docs/INTRADAY-2.2-SELECTION.md): every trigger
             # journals RAW; its SELECTED twin journals only when the
             # six-axis confluence clears SELECT_MIN — the selection lift
@@ -541,7 +557,8 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
                              if setup["family"] == "t4_pullback"
                              else confluence)
                 flow = flow_at(setup["ts"])
-                score, detail = select_fn(setup, state, flow)
+                score, detail = select_fn(setup, state, flow,
+                                          candles=day_candles)
                 # CHANTIER A′ (docs/RESEARCH-INTEGRITY.md): SELECT_MIN = 4
                 # was chosen and never measured, and R-03 makes it
                 # unmeasurable by replay — so the threshold is journaled
@@ -577,12 +594,13 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
                                    "probe_axes": probe_axes(
                                        setup, state, day_candles, flow)}))
                     continue
-                miss = missing_axes(flow)
+                miss = unjudgeable(detail)
+                selected, refusal, n_judged = select_verdict(score, detail)
                 found.append((setup, "raw", f"2.2 raw: {setup['family']}",
                               {"sel_score": score, "sel_axes": detail,
                                "sel_missing": miss,
-                               "sel_frontier": score in (SELECT_MIN - 1,
-                                                         SELECT_MIN),
+                               "sel_judged": n_judged,
+                               "sel_frontier": is_frontier(score, n_judged),
                                # Candidate axes from the 2026-08-11 panel:
                                # journaled, never scored. The grid is
                                # frozen and four convergent opinions are
@@ -591,7 +609,6 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
                                "probe_axes": probe_axes(setup, state,
                                                         day_candles, flow),
                                "gamma_regime": gamma}))
-                selected, refusal, n_judged = select_verdict(score, detail)
                 if selected:
                     found.append((dict(setup), "selected",
                                   f"2.2 selected: {setup['family']}",
