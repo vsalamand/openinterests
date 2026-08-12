@@ -1,10 +1,18 @@
-# Round 3: the comex re-scores the idea-engine plan after v3.
+# Round 4: the comex re-scores the idea-engine plan after v4.
+#
+# Three traps this channel has already charged us for, all avoided below:
+#  1. probe.yml runs `git checkout FETCH_HEAD -- deploy/.probe` and does
+#     NOT sync the tree — hence the explicit fetch + hard reset, and the
+#     printed SHA so a stale run is visible rather than plausible.
+#  2. a marker workflow only fires on a push that TOUCHES the marker —
+#     an empty commit never re-fires it.
+#  3. a green test suite proves the code works on FIXTURES only.
 set -e
 cd ~/openinterests
 git fetch --quiet origin main
 git reset --hard --quiet origin/main
 echo "=== HEAD: $(git rev-parse --short HEAD) ==="
-echo "=== v3 markers: $(grep -c 'barre à 12 semaines, chiffrée' analysis/consultations/2026-08-12-idea-engine.md) ==="
+echo "=== v4 markers: $(grep -c 'DEUX barres, parce' analysis/consultations/2026-08-12-idea-engine.md) ==="
 set +e
 set -a; . ./.env; set +a
 
