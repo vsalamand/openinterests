@@ -1,10 +1,10 @@
-# Round 1: the comex scores the idea-engine plan.
+# Round 2: the comex re-scores the idea-engine plan after v2.
 set -e
 cd ~/openinterests
 git fetch --quiet origin main
 git reset --hard --quiet origin/main
 echo "=== HEAD: $(git rev-parse --short HEAD) ==="
-ls -la analysis/consultations/2026-08-12-idea-engine.md
+grep -c "VERROU TEMPOREL" analysis/consultations/2026-08-12-idea-engine.md
 set +e
 set -a; . ./.env; set +a
 
