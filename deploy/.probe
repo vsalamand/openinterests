@@ -1,5 +1,14 @@
-# THE quality/price measurement. One real call with the written search
-# plan, against the 17-search / $0.23 baseline.
+# THE quality/price measurement, round 2 — ONE lever changed.
+#
+# Round 1: the written search plan gave 3 searches / 15k tokens / $0.040
+# against 17 / 180k / $0.226, and returned `[]` where the unplanned call
+# had found four mechanisms hours earlier. Cheaper by 82%, and empty.
+#
+# Two things had shipped together, so only the in-prompt filter is
+# loosened: the model now reports everything it saw, and our code judges.
+# The search plan is UNCHANGED, which is what makes this round
+# attributable — if ideas come back at ~$0.04, the plan was never the
+# problem and the filter was.
 #
 # It has to answer TWO things at once, because either alone is
 # misleading: how many searches and what it cost, AND how many ideas
