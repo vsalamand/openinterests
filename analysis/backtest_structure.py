@@ -10,6 +10,49 @@ tests the deterministic skeleton and the confirmations that ARE
 reconstructable from history: price/volume/taker-delta (Binance klines)
 and funding (full history served).
 
+--- P3 RE-MEASUREMENT (2026-08-11, second and last token of 2026Q3) ---
+The volume profile these protocols read was demonstrated wrong: `vprofile`
+books a candle's whole volume at (h+l+c)/3, collapsing a seven-bin profile
+into two and misplacing the value area by three bins on the 1h candles
+these levels are built from. Re-run with `--profile spread` on 2026-08-12.
+
+THE CORRECTION MAKES V1 WORSE, NOT BETTER.
+
+                        control (point)   re-measured (spread)
+  tradable              n=64  net -0.227R  n=40  net -0.579R
+  observation           n=111 net +0.022R  n=142 net -0.154R
+  base rate                        37%              38%
+  V5 funding, OOS       net +0.075R        net +0.075R (identical)
+
+Reading, in order of what it costs us to admit:
+
+1. NO FAMILY IS RESURRECTED. The corrected value area is wider and better
+   located, which moves both the target (comp30 edge) and the
+   invalidation (weekly POC): fewer setups clear R:R >= 2 (64 -> 40) and
+   the ones that do are markedly worse. The observation cohort, the one
+   that used to look mildly positive, turns negative. V1-V4 stay dead and
+   are now dead on a correct instrument.
+
+2. V5 IS UNTOUCHED, to the digit, because the funding family never read
+   the volume profile for its levels — so the re-measurement simply does
+   not apply to it. Its recorded verdict stands unchanged rather than
+   re-confirmed; those are different things.
+
+3. THE P1 CONTROL DID NOT REPRODUCE EXACTLY: n=64 / -0.227R net against a
+   recorded n=65 / -0.240R net. The gap is explained by the data window
+   MOVING — the script fetches `--years 3` from the day it runs, so a run
+   on 2026-08-12 covers thirteen days the 2026-07-30 run did not. That
+   explanation is plausible and it is also a real defect: this instrument
+   has NO FROZEN DATASET, so it cannot be exactly re-calibrated, and P1's
+   "reproduce a known result" is only approximately checkable here. The
+   re-measurement above is read as VALID because the control lands within
+   one trade and 0.013R of the record and the re-measured effect is
+   twenty-seven times that gap — but a smaller effect would not have been
+   readable, and that is a limitation of the instrument, not a footnote.
+
+The token is spent. Nothing reopens before October, whatever anyone
+thinks of these numbers afterwards.
+
 --- PROTOCOL V1 (frozen 2026-07-30, first run 12:08Z, results recorded) ---
 Single config: entry at the daily close beyond the weekly value edge,
 target = comp30 edge, invalidation = weekly POC, TOUCH semantics, R:R >= 2

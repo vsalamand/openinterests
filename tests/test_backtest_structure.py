@@ -238,3 +238,20 @@ def test_v5_funding_extreme_fades_and_blocks_pyramiding():
     # Protocol report renders end-to-end (small n -> not-testable path is fine).
     md = bt.run_protocol_v5(candles, funding)
     assert "PROTOCOL V5" in md and "p97.5/h5" in md
+
+
+def test_the_backtest_states_its_calibration_floor():
+    """R-08: this instrument refetches `--years 3` from the day it runs,
+    so the window slides and P1's "reproduce a known result" is only ever
+    approximate. That imposes a readability FLOOR — an effect smaller
+    than the run-to-run drift is undetectable — and the header must say
+    so, because the 2026-08-12 re-measurement was read as valid only
+    because its effect was twenty-seven times that drift."""
+    from pathlib import Path
+    src = (Path(__file__).resolve().parent.parent / "analysis"
+           / "backtest_structure.py").read_text(encoding="utf-8")
+    assert "NO FROZEN DATASET" in src
+    assert "P1 CONTROL DID NOT REPRODUCE EXACTLY" in src
+    # And the switch must default to the primitive that produced the
+    # recorded verdicts — a control that silently moved measures nothing.
+    assert 'default="point"' in src

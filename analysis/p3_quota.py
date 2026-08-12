@@ -59,6 +59,17 @@ REQUESTS = (
      "the `--profile point` control to reproduce the recorded verdicts "
      "FIRST: a re-measurement whose control has silently moved measures "
      "nothing."),
+    # OUTCOME, recorded because a spent token with no recorded result is
+    # a token nobody can audit.
+    ("2026-08-12", "2026Q3", "V1-V5 re-measurement — OUTCOME", "outcome",
+     "The correction makes V1 WORSE: tradable n=64 net -0.227R becomes "
+     "n=40 net -0.579R, and the observation cohort flips from +0.022R to "
+     "-0.154R. No family is resurrected; V1-V4 are now dead on a correct "
+     "instrument. V5 is identical to the digit because the funding family "
+     "never read the volume profile. The P1 control landed within one "
+     "trade of the record rather than on it — the dataset is refetched "
+     "each run, so this instrument has no frozen reference and cannot be "
+     "exactly re-calibrated (finding R-08)."),
 )
 
 
@@ -68,6 +79,9 @@ def quarter_of(date: str) -> str:
 
 
 def spent(quarter: str) -> int:
+    """Only grants spend. An `outcome` row records what a spent token
+    BOUGHT — a token with no recorded result is a token nobody can
+    audit — and must not be counted as a second spend."""
     return sum(1 for _, q, _, verdict, _ in REQUESTS
                if q == quarter and verdict == "granted")
 
