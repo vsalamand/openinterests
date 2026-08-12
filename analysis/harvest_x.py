@@ -87,16 +87,56 @@ Réponds UNIQUEMENT par un tableau JSON, sans texte autour.
 Si rien ne qualifie, réponds `[]`."""
 
 
-def _vendor_call(prompt: str, question: str) -> str:
-    """The live call. Imported lazily so the module — and its tests —
-    never need the panel's dependencies or a network."""
+#: Live X search. THIS is the whole point of the source, and its first
+#: live call did not send it: a plain chat completion has no access to
+#: the last 24 hours, so `grok-4` answered `[]` — which was the honest
+#: answer to a question it could not research. The body is owned here
+#: rather than in `panel._openai_compat_call` because the panel must NOT
+#: start paying for live search on every review.
+#:
+#: The shape is asserted by the run, not by my confidence in it: the
+#: render reports the CITATION COUNT, and zero citations means the model
+#: answered from memory whatever the parameters claimed. A schema this
+#: file got wrong would surface as an HTTP 400 rather than as a quiet
+#: wrong answer, which is the failure mode worth having.
+SEARCH = {"mode": "on", "sources": [{"type": "x"}],
+          "max_search_results": 30, "return_citations": True}
+
+
+def _vendor_call(prompt: str, question: str) -> dict:
+    """The live call, returning the FULL response.
+
+    Full, not just the text, because the citations are the only evidence
+    that live search actually ran. Without them, "the source is quiet"
+    and "the source is not plugged into X" are the same output — the
+    exact confusion this file has already made once today.
+    """
     import panel                                           # noqa: PLC0415
+    from openinterests.data.http import post_json          # noqa: PLC0415
     key = os.environ.get("XAI_API_KEY")
     if not key:
         raise RuntimeError("XAI_API_KEY absent: the X source is not wired")
-    return panel._openai_compat_call(
-        prompt, question, url="https://api.x.ai/v1/chat/completions",
-        key=key, model=os.environ.get("OI_XAI_MODEL", panel.XAI_MODEL))
+    body = {
+        "model": os.environ.get("OI_XAI_MODEL", panel.XAI_MODEL),
+        "messages": [{"role": "system", "content": prompt},
+                     {"role": "user", "content": question}],
+        "max_completion_tokens": 8000,
+        "search_parameters": SEARCH,
+    }
+    return post_json("https://api.x.ai/v1/chat/completions", body,
+                     headers={"Authorization": f"Bearer {key}"}, timeout=180)
+
+
+def unpack(resp: dict) -> tuple:
+    """(text, citations) from an OpenAI-compatible response."""
+    if not isinstance(resp, dict):
+        return "", []
+    choices = resp.get("choices") or []
+    msg = (choices[0].get("message") or {}) if choices else {}
+    citations = (resp.get("citations")
+                 or msg.get("citations")
+                 or [])
+    return (msg.get("content") or ""), list(citations)
 
 
 def parse(text: str) -> list:
@@ -203,15 +243,34 @@ def harvest_x(caller=None) -> dict:
     rather than something to add when it bites.
     """
     caller = caller or _vendor_call
-    text = caller(QUESTION, "Réponds pour les dernières 24 heures.") or ""
+    resp = caller(QUESTION, "Réponds pour les dernières 24 heures.")
+    # A caller may hand back the full response or just its text; both are
+    # accepted so the tests can stay strings while production carries the
+    # citations that prove live search ran.
+    text, citations = (unpack(resp) if isinstance(resp, dict)
+                       else (resp or "", []))
     raw = parse(text)
     kept, refused = qualify(raw)
     return {"seen": len(raw), "kept": to_anomalies(kept), "refused": refused,
-            "raw_len": len(text), "raw_prefix": text[:400]}
+            "raw_len": len(text), "raw_prefix": text[:400],
+            "citations": citations}
 
 
 def render(result: dict, pool: Path) -> str:
     out = ["# Moisson X — les mécanismes discutés ces 24 heures", ""]
+    cites = result.get("citations") or []
+    if cites:
+        out.append(f"Recherche live : **{len(cites)} citation(s)** — le "
+                   "modèle a bien lu X.")
+    else:
+        # The line that turns an assumption into a reading. Without it,
+        # "X was quiet" and "we never plugged into X" produce the same
+        # page, which is how the first live run wasted a day.
+        out.append("**ZÉRO citation** : le modèle a répondu de mémoire, "
+                   "pas depuis X. Tant que cette ligne dit zéro, cette "
+                   "source n'est pas la source qu'on croit interroger, et "
+                   "un résultat vide ne dit rien du marché.")
+    out.append("")
     if not result["seen"]:
         if not result.get("raw_len"):
             out.append("La source n'a **rien renvoyé du tout** (réponse "
