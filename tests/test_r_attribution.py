@@ -74,9 +74,63 @@ def test_read_asserts_the_identity_end_to_end(tmp_path):
         lines.append(json.dumps({"event": "resolved", "card_id": cid,
                                  "ts": "2026-08-12T13:00:00Z", "r": r}))
     journal.write_text("\n".join(lines), encoding="utf-8")
-    result = ra.read(journal)
-    assert abs(result["total"] - 1.5) < ra.EPS
-    assert result["funnel"]["selected"]["n"] == 1
+    cohort = ra.read(journal)["cohorts"]["intraday-2.4"]
+    assert abs(cohort["total"] - 1.5) < ra.EPS
+    assert cohort["funnel"]["selected"]["n"] == 1
+
+
+def test_two_rulesets_are_never_pooled_into_one_chain():
+    """Found by RUNNING the instrument: the first real pass averaged
+    intraday-2.2, intraday-2.4 and swing-2.1 — two products, three grid
+    versions — into single link means. `strata.assert_stratified` did not
+    catch it, because it checks that an aggregate REPORTS its axes, not
+    that the arithmetic RESPECTED them."""
+    rows = (_rows({"null": [-1.0], "raw": [0.0], "selected": [1.0]})
+            + [{"arm": "selected", "family": "t1", "asset": "BTC",
+                "ruleset": "swing-2.1", "day": "2026-08-12", "r": -3.0}])
+    keys = ra.cohorts(rows)
+    assert set(keys) == {"intraday-2.4", "swing-2.1"}
+    # The intraday chain must be untouched by the swing row.
+    assert abs(ra.analyse(keys["intraday-2.4"])["total"] - 1.0) < ra.EPS
+
+
+def test_the_gate_refuses_to_rule_on_an_unstamped_population():
+    """The defect the production journal exposed: 29 resolutions carrying
+    no arm stamp counted as zero selected setups per day, and the gate
+    printed a build-order verdict from that. Zero-because-unstamped and
+    zero-because-nothing-selected are different facts, and a verdict from
+    the first is indistinguishable from a verdict from the second."""
+    rows = [{"arm": None, "family": None, "asset": "BTC",
+             "ruleset": "intraday-1.0", "day": "2026-08-12", "r": -1.0}]
+    assert ra.funnel(rows)["stamped"] is False
+    text = ra.render({"rows": rows,
+                      "cohorts": {k: ra.analyse(v)
+                                  for k, v in ra.cohorts(rows).items()}})
+    assert "La porte ne tranche pas" in text
+    assert "AVANT" not in text
+
+
+def test_a_link_on_a_thin_arm_is_not_called_a_reading():
+    """The first real pass produced a selection link of -0.604R on n=1.
+    The number is fine; calling it a measurement is not."""
+    rows = _rows({"null": [-1.0], "raw": [0.0], "selected": [1.0]})
+    text = ra.render({"rows": rows,
+                      "cohorts": {k: ra.analyse(v)
+                                  for k, v in ra.cohorts(rows).items()}})
+    assert "pas une lecture" in text
+
+
+def test_the_levels_are_published_so_any_order_is_recomputable():
+    """The chain buys its exact sum with order-dependence. Publishing the
+    levels makes every alternative ordering the reader's to compute,
+    which answers the worry continuously instead of once a quarter."""
+    rows = _rows({"null": [-1.0], "raw": [0.5], "selected": [2.0]})
+    lv = ra.chain(rows)["levels"]
+    assert lv["raw"]["mean"] == 0.5 and lv["raw"]["n"] == 1
+    text = ra.render({"rows": rows,
+                      "cohorts": {k: ra.analyse(v)
+                                  for k, v in ra.cohorts(rows).items()}})
+    assert "Niveaux par bras" in text
 
 
 def test_the_funnel_gate_is_read_from_selected_throughput():
@@ -115,10 +169,9 @@ def test_render_refuses_an_aggregate_that_narrows_its_population():
     rows = (_rows({"null": [-1.0], "raw": [0.0], "selected": [1.0]})
             + [{"arm": "selected", "family": "t5", "asset": "ETH",
                 "ruleset": "intraday-2.3", "day": "2026-08-12", "r": 0.5}])
-    text = ra.render({**ra.chain(rows), "rows": rows,
-                      "funnel": ra.funnel(rows),
-                      "cumulative": {a: ra.cumulative(rows, a)
-                                     for a in ("null", "raw", "selected")}})
+    text = ra.render({"rows": rows,
+                      "cohorts": {k: ra.analyse(v)
+                                  for k, v in ra.cohorts(rows).items()}})
     # Both rulesets and both families have to appear: the invariant is
     # what refuses a table that pools two grid versions into one number.
     assert "intraday-2.3" in text and "intraday-2.4" in text
@@ -130,17 +183,14 @@ def test_the_unrealised_links_are_printed_as_absences():
     reads as complete. Geometry in particular MUST be visible as
     unmeasurable: both arms share the detector's levels."""
     rows = _rows({"null": [-1.0], "raw": [0.0], "selected": [1.0]})
-    text = ra.render({**ra.chain(rows), "rows": rows,
-                      "funnel": ra.funnel(rows),
-                      "cumulative": {a: ra.cumulative(rows, a)
-                                     for a in ("null", "raw", "selected")}})
+    text = ra.render({"rows": rows,
+                      "cohorts": {k: ra.analyse(v)
+                                  for k, v in ra.cohorts(rows).items()}})
     for name, _ in ra.NOT_REALISED:
         assert name in text
     assert "partagent les niveaux du détecteur" in text
 
 
 def test_empty_journal_says_absence_not_zero():
-    text = ra.render({"links": {}, "total": None, "terminal": None,
-                      "terminal_arm": None, "rows": [],
-                      "funnel": ra.funnel([]), "cumulative": {}})
+    text = ra.render({"rows": [], "cohorts": {}})
     assert "absence de données" in text

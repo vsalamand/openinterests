@@ -108,6 +108,16 @@ NOT_REALISED = (
 #: nothing and stage 1 is built before stage 5.
 FUNNEL_GATE_PER_DAY = 2.0
 
+#: The gate reads a ROLLING window rather than the whole journal, so one
+#: volatile fortnight cannot flip a decision that costs weeks of build.
+GATE_WINDOW_DAYS = 14
+
+#: Below this many resolutions, a link is reported and explicitly NOT
+#: called a reading. The same floor the cohort report uses for its
+#: slices; the first real run produced a selection link of -0.604R on a
+#: single trade, which is a number and not a measurement.
+LINK_MIN_N = 8
+
 #: Floats compared at this tolerance. The telescoping identity is exact
 #: in the reals; in binary floating point it is exact to rounding.
 EPS = 1e-9
@@ -199,7 +209,28 @@ def chain(rows: list) -> dict:
     total = sum(known) if known else None
     terminal = mean_r(rows, terminal_arm) if terminal_arm else None
     return {"links": links, "total": total, "terminal": terminal,
-            "terminal_arm": terminal_arm}
+            "terminal_arm": terminal_arm, "levels": levels(rows)}
+
+
+def levels(rows: list) -> dict:
+    """Mean R and n per arm — the LEVELS the links are derived from.
+
+    Published beside the chain because it is the cheapest possible answer
+    to the order-dependence the chain buys its exactness with (Gemini
+    asked for a quarterly permutation audit; the levels make every
+    permutation recomputable by the reader, for free and continuously).
+    A link is `to_level - from_level`; give the reader the levels and no
+    ordering can hide a residue.
+
+    The `n` is what stops a single trade reading as an expectancy — the
+    first real run produced a selection link of -0.604R on n=1.
+    """
+    out: dict = {}
+    for arm in ("null", "raw", "selected"):
+        values = [r["r"] for r in rows if r["arm"] == arm]
+        out[arm] = {"n": len(values),
+                    "mean": (sum(values) / len(values)) if values else None}
+    return out
 
 
 def funnel(rows: list) -> dict:
@@ -207,13 +238,25 @@ def funnel(rows: list) -> dict:
 
     Counted over the days the journal actually covers, not over the
     calendar: a period containing weekends (the scan is weekday-only)
-    would understate a rate that is fine.
+    would understate a rate that is fine. Read over a ROLLING WINDOW
+    (Gemini, round 2) so one volatile week cannot flip a build-order
+    decision that costs weeks of work.
+
+    `stamped` is the guard the first real run made necessary: on
+    `data/cards.jsonl` every arm counted zero — not because nothing was
+    selected but because nothing carries an arm stamp — and the gate
+    printed a verdict anyway. A verdict computed from missing metadata is
+    indistinguishable from a verdict computed from a measurement, which
+    is precisely the failure this project keeps paying for.
     """
-    days = {r["day"] for r in rows if r["day"]}
+    days = sorted({r["day"] for r in rows if r["day"]})[-GATE_WINDOW_DAYS:]
+    window = [r for r in rows if r["day"] in days] if days else []
     n_days = len(days) or 1
-    out = {"days": n_days}
+    out = {"days": n_days, "window_days": GATE_WINDOW_DAYS,
+           "stamped": any(r.get("arm") in ("null", "raw", "selected")
+                          for r in window)}
     for arm in ("null", "raw", "selected"):
-        n = sum(1 for r in rows if r["arm"] == arm)
+        n = sum(1 for r in window if r["arm"] == arm)
         out[arm] = {"n": n, "per_day": n / n_days}
     return out
 
@@ -228,8 +271,29 @@ def cumulative(rows: list, arm: str) -> float:
     return sum(r["r"] for r in rows if r["arm"] == arm)
 
 
-def read(path: Path, days: "int | None" = None) -> dict:
-    rows = load_rows(path, days)
+def cohorts(rows: list) -> dict:
+    """{ruleset: rows} — the populations the chain may be computed on.
+
+    The first real run pooled `intraday-2.2`, `intraday-2.4` AND
+    `swing-2.1` into single link means: two products and three grid
+    versions averaged into one number. That is R-01 one level up, and
+    `strata.assert_stratified` did not catch it because the invariant
+    checks that an aggregate REPORTS its axes, not that the computation
+    RESPECTS them — the populations block printed all three rulesets
+    faithfully, underneath a chain that had already mixed them.
+
+    So the split happens before the arithmetic, not after it. There is no
+    pooled chain: a number that averages two products is not a weaker
+    measurement, it is a different quantity with no meaning.
+    """
+    out: dict = {}
+    for row in rows:
+        out.setdefault(row.get("ruleset") or strata.UNKNOWN, []).append(row)
+    return out
+
+
+def analyse(rows: list) -> dict:
+    """The chain, funnel and cumulative for ONE cohort."""
     result = chain(rows)
     result["funnel"] = funnel(rows)
     result["rows"] = rows
@@ -247,8 +311,95 @@ def read(path: Path, days: "int | None" = None) -> dict:
     return result
 
 
+def read(path: Path, days: "int | None" = None) -> dict:
+    rows = load_rows(path, days)
+    return {"rows": rows,
+            "cohorts": {key: analyse(sub)
+                        for key, sub in sorted(cohorts(rows).items())}}
+
+
 def _fmt(value: "float | None", unit: str = "R") -> str:
     return "—" if value is None else f"{value:+.3f}{unit}"
+
+
+def _render_cohort(key: str, result: dict) -> list:
+    rows = result["rows"]
+    f = result["funnel"]
+    lv = result["levels"]
+    out = [f"## Cohorte `{key}` — {len(rows)} résolutions sur "
+           f"{f['days']} jours", ""]
+
+    out.append("| maillon | R/trade | n | statut |")
+    out.append("|---|---|---|---|")
+    for name, from_arm, to_arm in CHAIN:
+        n = lv[to_arm]["n"]
+        if result["links"][name] is None:
+            status = "bras vide"
+        elif n < LINK_MIN_N:
+            status = f"**pas une lecture** (n < {LINK_MIN_N})"
+        else:
+            status = "réalisé"
+        out.append(f"| {name} | {_fmt(result['links'][name])} | {n} | "
+                   f"{status} |")
+    for name, why in NOT_REALISED:
+        out.append(f"| {name} | — | — | {why} |")
+    out.append("")
+
+    if result["total"] is not None:
+        out.append(f"**Somme des maillons : {_fmt(result['total'])}** = "
+                   f"espérance du bras `{result['terminal_arm']}` "
+                   f"({_fmt(result['terminal'])}) — l'identité "
+                   "télescopique, vérifiée à l'exécution.")
+    else:
+        out.append("La chaîne ne se ferme pas : un bras est vide. "
+                   "Les maillons manquants sont marqués `—`.")
+    out.append("")
+
+    # The levels, from which any ordering is recomputable. Gemini asked
+    # for a periodic permutation audit; publishing the levels answers the
+    # same worry continuously and for free — order-dependence becomes
+    # visible instead of argued.
+    out.append("Niveaux par bras (le maillon est une différence de deux "
+               "niveaux — publiés pour que toute autre chaîne soit "
+               "recalculable) : "
+               + " · ".join(f"`{a}` {_fmt(lv[a]['mean'])} (n={lv[a]['n']})"
+                            for a in ("null", "raw", "selected")))
+    out.append("")
+
+    out.append(f"Débit sur les {f['window_days']} derniers jours de "
+               "journal :")
+    out.append("")
+    out.append("| bras | n | par jour |")
+    out.append("|---|---|---|")
+    for arm in ("null", "raw", "selected"):
+        out.append(f"| {arm} | {f[arm]['n']} | {f[arm]['per_day']:.2f} |")
+    out.append("")
+    if not f["stamped"]:
+        # The defect the first real run exposed: on `data/cards.jsonl`
+        # every arm counted zero because nothing carries an arm stamp,
+        # and the gate printed a verdict anyway. Zero-because-unstamped
+        # and zero-because-nothing-selected are different facts.
+        out.append("**La porte ne tranche pas** : aucune résolution de "
+                   "cette cohorte ne porte d'estampille de bras. Un débit "
+                   "nul faute de métadonnée n'est pas un débit nul — "
+                   "c'est une absence de mesure.")
+    else:
+        verdict = ("étape 1 (moisson) AVANT étape 5"
+                   if f["selected"]["per_day"] < FUNNEL_GATE_PER_DAY
+                   else "étape 5 (portefeuille) AVANT étape 1")
+        out.append(f"Porte pré-enregistrée (§6, seuil "
+                   f"{FUNNEL_GATE_PER_DAY} setups sélectionnés/jour, "
+                   f"écrit avant ce chiffre) : **{verdict}**.")
+    out.append("")
+
+    out.append("R cumulé : "
+               + " · ".join(f"`{a}` {_fmt(v)}"
+                            for a, v in result["cumulative"].items())
+               + " — le cumulé ne se décompose PAS comme la chaîne (les "
+                 "bras ne portent pas le même nombre de trades), le "
+                 "nombre de trades est un levier distinct.")
+    out.append("")
+    return out
 
 
 def render(result: dict) -> str:
@@ -260,63 +411,26 @@ def render(result: dict) -> str:
                    "absence de données.")
         return "\n".join(out) + "\n"
 
-    f = result["funnel"]
-    out.append(f"{len(rows)} résolutions sur {f['days']} jours de journal.")
-    out.append("")
-    out.append("## La chaîne, en R par trade")
-    out.append("")
-    out.append("| maillon | R/trade | statut |")
-    out.append("|---|---|---|")
-    for name, _, _ in CHAIN:
-        out.append(f"| {name} | {_fmt(result['links'][name])} | réalisé |")
-    for name, why in NOT_REALISED:
-        out.append(f"| {name} | — | {why} |")
-    out.append("")
-    if result["total"] is not None:
-        out.append(f"**Somme des maillons : {_fmt(result['total'])}** = "
-                   f"espérance du bras `{result['terminal_arm']}` "
-                   f"({_fmt(result['terminal'])}) — l'identité "
-                   "télescopique, vérifiée à l'exécution.")
-    else:
-        out.append("La chaîne ne se ferme pas : un bras est vide. "
-                   "Les maillons manquants sont marqués `—`.")
-    out.append("")
+    cohort_results = result["cohorts"]
+    if len(cohort_results) > 1:
+        out.append(f"**{len(cohort_results)} cohortes**, décomposées "
+                   "séparément et jamais poolées : une moyenne qui "
+                   "mélange deux versions de grille — ou deux produits — "
+                   "n'est pas une mesure plus faible, c'est une autre "
+                   "quantité, sans signification.")
+        out.append("")
 
-    out.append("## Le débit — l'autre levier, qui n'est pas un maillon")
-    out.append("")
-    out.append("| bras | n | par jour |")
-    out.append("|---|---|---|")
-    for arm in ("null", "raw", "selected"):
-        out.append(f"| {arm} | {f[arm]['n']} | {f[arm]['per_day']:.2f} |")
-    out.append("")
-    sel_rate = f["selected"]["per_day"]
-    verdict = ("étape 1 (moisson) AVANT étape 5"
-               if sel_rate < FUNNEL_GATE_PER_DAY
-               else "étape 5 (portefeuille) AVANT étape 1")
-    out.append(f"Porte pré-enregistrée (§6, seuil {FUNNEL_GATE_PER_DAY} "
-               f"setups sélectionnés/jour, écrit avant ce chiffre) : "
-               f"**{verdict}**.")
-    out.append("")
+    for key, sub in cohort_results.items():
+        out.extend(_render_cohort(key, sub))
 
-    out.append("## R cumulé — la north star")
-    out.append("")
-    for arm, value in result["cumulative"].items():
-        out.append(f"- `{arm}` : {_fmt(value)}")
-    out.append("")
-    out.append("Le cumulé ne se décompose PAS comme la chaîne : les bras "
-               "ne portent pas le même nombre de trades, donc une somme "
-               "ne télescope pas. Ce qui se décompose est le R PAR TRADE ; "
-               "le nombre de trades est un levier distinct, lu ci-dessus.")
-    out.append("")
-
-    # The invariant that found R-01 still live in `replay22`. An
-    # aggregate that has silently narrowed its population is the defect
-    # class this whole effort exists to close, and a decomposition is
-    # exactly the shape of aggregate that hides one.
+    # The invariant that found R-01 still live in `replay22`. It runs on
+    # the WHOLE population, after the per-cohort arithmetic, so it guards
+    # the reporting while `cohorts()` guards the computation — the two
+    # failures are different and neither covers the other.
     aggregate = {axis: strata.breakdown(rows, axis)
                  for axis in strata.categorical_axes(rows)}
     strata.assert_stratified(rows, aggregate, what="la décomposition du R")
-    out.append("## Populations")
+    out.append("## Populations (toutes cohortes)")
     out.append("")
     for axis in sorted(aggregate):
         detail = ", ".join(f"{k}={v}" for k, v in
