@@ -105,12 +105,30 @@ Pour chaque idée, donne :
 - `trigger` : la condition observable qui déclencherait le setup, décrite
   assez précisément pour qu'un développeur puisse la coder.
 - `instruments` : les instruments concernés.
-- `handles` : la LISTE des comptes X distincts (avec le @) que tu as vus
-  décrire ce même mécanisme. Ne mets que des comptes que tu as
-  réellement lus — ne complète pas la liste pour atteindre un nombre.
-- `posts` : les URLs des posts correspondants, si tu les as.
+- `accounts` : la LISTE des comptes distincts qui décrivent ce mécanisme,
+  chacun sous la forme `{"handle": "@nom", "post_url": "https://x.com/
+  nom/status/..."}`. Ne mets QUE des comptes et des URLs renvoyés par
+  x_search — n'invente jamais une URL et ne reconstruis pas une URL à
+  partir d'un nom. Un compte sans URL de post ne compte pas.
 - `specifiable` : true si le déclencheur s'exprime en fonction de bougies
   et de données de marché seules, sans jugement humain à l'exécution.
+
+PLAN DE RECHERCHE — au plus QUATRE appels x_search, dans cet ordre, sans
+requête supplémentaire et sans boucle de raffinement :
+1. (BTC OR ETH OR SOL) (intraday OR scalping OR "order flow" OR CVD OR
+   funding OR "open interest") (because OR "tends to" OR "leads to" OR
+   parce OR quand)
+2. (BTC OR ETH OR SOL) (liquidity OR "stop run" OR FVG OR "order block"
+   OR VWAP OR "volume profile" OR basis OR perp) (setup OR trigger OR
+   mechanism)
+3. seulement si 1 et 2 rendent peu : mêmes actifs, termes d'enchère
+   (acceptance, rejection, "session drive")
+4. réservé à UN follow-up ciblé sur un auteur déjà vu, pour confirmer un
+   deuxième compte sur un mécanisme candidat.
+
+Interdits : une requête par actif, les requêtes génériques du type « BTC
+trading », les boucles de raffinement, et chercher des niveaux d'entrée
+ou de stop.
 
 Réponds UNIQUEMENT par un tableau JSON, sans texte autour.
 Si rien ne qualifie, réponds `[]`."""
@@ -264,7 +282,18 @@ def qualify(rows: list) -> tuple:
     """
     kept, refused = [], []
     for row in rows:
-        handles = normalise_handles(row.get("handles"))
+        handles, posts, problems = validate_accounts(row.get("accounts"))
+        if not handles:
+            # Fall back to a bare handle list, which the register keeps
+            # but which cannot clear the gate — no post, no proof.
+            unverified = normalise_handles(row.get("handles"))
+            if unverified:
+                refused.append((row, f"{len(unverified)} compte(s) nommé(s) "
+                                     f"sans URL de post vérifiable "
+                                     f"({', '.join(unverified)})"))
+                continue
+        row["_posts"] = posts
+        row["_problems"] = problems
         if not handles:
             # An idea that cannot name its accounts cannot have its
             # filter checked, and an unverifiable filter is not a filter.
@@ -281,16 +310,88 @@ def qualify(rows: list) -> tuple:
             refused.append((row, "non spécifiable en règles déterministes"))
         else:
             row["handles"] = handles
+            row["posts"] = posts
             kept.append(row)
     return kept, refused
 
 
-def normalise_handles(value) -> list:
-    """Distinct @handles, lowercased, order preserved.
+#: X handles are 1-15 characters of [A-Za-z0-9_]. Anything else is not a
+#: handle, whatever the model called it.
+HANDLE_RE = re.compile(r"^[A-Za-z0-9_]{1,15}$")
 
-    Deduplicated because the count is now DERIVED from this list: a model
-    that lists the same trader twice must not thereby clear a filter that
-    asks for two distinct people.
+#: A real post URL carries its AUTHOR in the path — which is what makes
+#: an attribution checkable without a network call. `/i/status/<id>` is
+#: the anonymous form the API's own citations use: a valid post, but one
+#: that attributes nothing.
+POST_RE = re.compile(
+    r"^https?://(?:www\.)?(?:x|twitter)\.com/([A-Za-z0-9_]{1,15})/status/(\d+)")
+
+
+def validate_accounts(value) -> tuple:
+    """(handles, posts, problems) — attribution the model cannot fake.
+
+    Grok's own advice on this was right and is the reason it is code and
+    not a prompt line: *« sans l'étape de validation, aucune formulation
+    de prompt seule n'est fiable à 100 % sur les handles/URLs »*. Models
+    invent plausible `status/…` links.
+
+    Three checks, none of which needs the network:
+      - the handle is shaped like a handle;
+      - the post URL is shaped like a post URL;
+      - the AUTHOR IN THE URL is the handle claimed. This one is free and
+        catches the expensive error — a real post attributed to the wrong
+        trader would put an innocent name in the register and, worse,
+        make two citations of one author look like two distinct accounts.
+
+    A handle with no verifiable post is kept in `problems` and does NOT
+    count toward the two-account gate: an unverifiable claim does not get
+    to decide anything, which is the rule this whole day has been about.
+    """
+    if isinstance(value, dict):
+        value = [value]
+    elif not isinstance(value, (list, tuple)):
+        # A model answering the OLD shape — `accounts: 9`, a bare count —
+        # must not crash the harvest. It attributes nothing, so it
+        # validates to nothing, which is also the correct verdict.
+        value = []
+    handles: list = []
+    posts: list = []
+    seen_status: set = set()
+    problems: list = []
+    for item in value or []:
+        if isinstance(item, str):
+            item = {"handle": item}
+        if not isinstance(item, dict):
+            continue
+        handle = str(item.get("handle") or "").strip().lstrip("@")
+        url = str(item.get("post_url") or item.get("url") or "").strip()
+        if not HANDLE_RE.match(handle):
+            problems.append(f"handle invalide : {handle or '(vide)'}")
+            continue
+        match = POST_RE.match(url)
+        if not match:
+            problems.append(f"@{handle} sans URL de post vérifiable")
+            continue
+        author, status_id = match.group(1), match.group(2)
+        if author.lower() != handle.lower():
+            problems.append(
+                f"@{handle} attribué à un post de @{author}")
+            continue
+        if status_id in seen_status:
+            continue
+        seen_status.add(status_id)
+        if handle.lower() not in handles:
+            handles.append(handle.lower())
+            posts.append(url)
+    return handles, posts, problems
+
+
+def normalise_handles(value) -> list:
+    """Distinct @handles from a bare list, lowercased, order preserved.
+
+    Kept for the shape where a handle arrives without its post — those
+    are recorded but never counted, so this exists to read them, not to
+    qualify them.
     """
     if isinstance(value, str):
         value = [value]
