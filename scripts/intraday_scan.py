@@ -51,14 +51,42 @@ from openinterests.intraday.detect22 import (
 
 from datetime import datetime, timezone
 
-RULESET_ID = "intraday-2.4"
+#: Bumped for the instrument set, not for the grid: 2.5 changes WHICH
+#: instruments are scanned and nothing about how a setup is scored. The
+#: version still moves, because the one remaining sin is silent drift —
+#: and because `r_attribution` cohorts on this key, so a SOL-era
+#: population must be distinguishable from a BTC/ETH-only one.
+RULESET_ID = "intraday-2.5"
 #: The hashed management: fill at the signal close, resolve on 5m, no
 #: BE, no scratch (the assumption audit removed the overlay; BE/scratch
 #: are virtual arms computed at readout from the raw excursions).
 MGMT21 = {"entry": "at_signal", "interval": "5m"}
 LEXICON = "0.6"
 MODEL_ID = "detector-2.2"   # no LLM: the model field names the machine
-ASSETS = ("BTC", "ETH")
+#: Instruments the lab SCANS. SOL joined 2026-08-12 on Vincent's
+#: arbitration (*« Oui tu peux ouvrir »*), lifting chantier D's
+#: card-emission gate for it.
+#:
+#: The reason is a measurement, not an appetite: `r_attribution.py` put
+#: the selected funnel at 0.5 setups/day, which is ~4 months to the N any
+#: read needs, and `harvest.py` — the source built to diagnose exactly
+#: that — turned out to be circular, needing 5 observations per anomaly
+#: from a journal holding 10. More instruments is the only lever that
+#: raises N without touching a single threshold, and touching a threshold
+#: to make the funnel wider is the definition of data mining.
+#:
+#: Honest about what it does NOT do: this raises N, not edge. At negative
+#: expectancy more trades is more negative R. What it buys is knowing —
+#: in weeks rather than months — whether any family pays, and knowing is
+#: a precondition of R rather than a substitute for it.
+#:
+#: THE ANTI-CHERRY-PICKING RULE, pre-registered here BEFORE the first SOL
+#: card resolves: every family is read POOLED across instruments. A
+#: per-instrument read that promotes "the family works on SOL" is
+#: forbidden — with three instruments, three looks at one hypothesis is
+#: three tests, and the shared denominator cannot see the difference
+#: unless we refuse to take them.
+ASSETS = ("BTC", "ETH", "SOL")
 CACHE_DIR = Path("data")
 #: The brief's assembled state, where the options block lives. The gamma
 #: selector reads it rather than calling Deribit every five minutes:
