@@ -15,12 +15,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "analysis"))
 import harvest_x as hx  # noqa: E402
 
 
+def _acct(handle, status="1"):
+    return {"handle": "@" + handle,
+            "post_url": f"https://x.com/{handle}/status/{status}"}
+
+
 def _idea(mechanism="quand le funding passe sous zéro le spot absorbe",
-          handles=("@alice", "@bob", "@carol"), specifiable=True,
+          handles=("alice", "bob", "carol"), specifiable=True,
           trigger="funding < 0 sur 3 bougies"):
     return {"mechanism": mechanism, "trigger": trigger,
-            "instruments": ["BTC"], "handles": list(handles),
-            "posts": ["https://x.com/i/status/1"],
+            "instruments": ["BTC"],
+            "accounts": [_acct(h, str(i)) for i, h in enumerate(handles, 1)],
             "specifiable": specifiable}
 
 
@@ -57,7 +62,7 @@ def test_unparseable_output_yields_nothing_rather_than_guessing():
 
 
 def test_one_account_is_refused_with_its_reason():
-    kept, refused = hx.qualify([_idea(handles=["@alice"])])
+    kept, refused = hx.qualify([_idea(handles=["alice"])])
     assert kept == []
     assert "1 compte" in refused[0][1]
     # The refusal names WHO, so a wrong refusal is auditable.
@@ -71,7 +76,7 @@ def test_an_unspecifiable_mechanism_is_refused():
 
 
 def test_two_accounts_and_specifiable_qualifies():
-    kept, refused = hx.qualify([_idea(handles=["@alice", "@bob"])])
+    kept, refused = hx.qualify([_idea(handles=["alice", "bob"])])
     assert len(kept) == 1 and refused == []
 
 
@@ -79,25 +84,39 @@ def test_an_idea_that_names_nobody_is_refused():
     """An idea that cannot name its accounts cannot have its filter
     checked, and an unverifiable filter is not a filter."""
     row = _idea()
-    del row["handles"]
+    del row["accounts"]
     kept, refused = hx.qualify([row])
     assert kept == []
     assert "aucun compte nommé" in refused[0][1]
 
 
-def test_the_count_is_derived_from_the_handles_not_asserted():
+def test_the_count_is_derived_from_the_accounts_not_asserted():
     """An asserted "9 comptes distincts" is unfalsifiable. A model that
     claims nine while naming two must be treated as naming two."""
-    row = _idea(handles=["@alice", "@bob"])
-    row["accounts"] = 9
+    row = _idea(handles=["alice", "bob"])
+    row["n_accounts"] = 9
     assert hx.to_anomalies(hx.qualify([row])[0])[0]["n"] == 2
+
+
+def test_a_bare_count_in_place_of_accounts_does_not_crash():
+    """A model answering the OLD shape — `accounts: 9` — must not take
+    the harvest down. It attributes nothing, so it validates to nothing,
+    which is also the correct verdict."""
+    assert hx.validate_accounts(9) == ([], [], [])
+    assert hx.validate_accounts(None) == ([], [], [])
+    assert hx.validate_accounts("@alice") == ([], [], [])
 
 
 def test_the_same_trader_listed_twice_is_one_trader():
     """The filter asks for two distinct people; a duplicate must not
     clear it."""
-    kept, refused = hx.qualify([_idea(handles=["@alice", "alice",
-                                               "https://x.com/Alice"])])
+    row = _idea(handles=["alice"])
+    # The same post, and the same author under three spellings.
+    row["accounts"] = [_acct("alice"), {"handle": "alice",
+                                        "post_url": "https://x.com/alice/status/1"},
+                       {"handle": "@Alice",
+                        "post_url": "https://x.com/Alice/status/1"}]
+    kept, refused = hx.qualify([row])
     assert kept == []
     assert "1 compte" in refused[0][1]
 
@@ -110,7 +129,7 @@ def test_the_handles_reach_the_pool_row():
     item = hx.to_anomalies(hx.qualify([_idea()])[0])[0]
     row = hv.entry(item, "2026-08-12")
     assert row["handles"] == ["alice", "bob", "carol"]
-    assert row["posts"] == ["https://x.com/i/status/1"]
+    assert row["posts"][0] == "https://x.com/alice/status/1"
 
 
 def test_a_journal_anomaly_carries_no_empty_author_list():
@@ -135,7 +154,7 @@ def test_the_same_mechanism_reworded_keeps_one_id():
 def test_harvest_end_to_end_with_an_injected_caller():
     result = hx.harvest_x(_caller(json.dumps([
         _idea(), _idea(mechanism="un deuxième mécanisme distinct",
-                       handles=["@solo"])])))
+                       handles=["solo"])])))
     assert result["seen"] == 2
     assert len(result["kept"]) == 1
     assert len(result["refused"]) == 1
@@ -171,7 +190,7 @@ def test_a_dead_call_is_a_breakdown_not_a_quiet_day(tmp_path):
 def test_refusals_are_rendered_with_their_motive(tmp_path):
     """Without a trace, a refusal is indistinguishable from an idea never
     captured — and the sequence of refusals is what measures the source."""
-    result = hx.harvest_x(_caller(json.dumps([_idea(handles=["@solo"])])))
+    result = hx.harvest_x(_caller(json.dumps([_idea(handles=["solo"])])))
     text = hx.render(result, tmp_path / "pool.jsonl")
     assert "Refusées, avec leur motif" in text
 
@@ -290,3 +309,63 @@ def test_the_weekday_guard_reads_the_calendar():
     assert hx.is_weekday("2026-08-16") is False   # Sunday
     # An unreadable date must not silently swallow a run.
     assert hx.is_weekday("pas une date") is True
+
+
+def test_a_post_attributed_to_the_wrong_trader_is_rejected():
+    """The expensive error: a real post credited to somebody who did not
+    write it puts an innocent name in the register — and makes two
+    citations of ONE author look like two distinct accounts, which is
+    exactly what the gate counts."""
+    handles, posts, problems = hx.validate_accounts([
+        {"handle": "@alice", "post_url": "https://x.com/bob/status/1"}])
+    assert handles == []
+    assert "attribué à un post de @bob" in problems[0]
+
+
+def test_an_anonymous_i_status_url_does_not_attribute():
+    """`x.com/i/status/<id>` is the form the API's own citations use: a
+    valid post that names nobody. It cannot clear a gate that counts
+    distinct people."""
+    handles, _, problems = hx.validate_accounts([
+        {"handle": "@alice", "post_url": "https://x.com/i/status/123"}])
+    assert handles == []
+    assert problems
+
+
+def test_an_invented_handle_shape_is_rejected():
+    handles, _, problems = hx.validate_accounts([
+        {"handle": "@pas un handle !",
+         "post_url": "https://x.com/x/status/1"}])
+    assert handles == []
+    assert "handle invalide" in problems[0]
+
+
+def test_two_citations_of_one_post_are_one_account():
+    """Deduped by status id, so quoting the same post twice cannot
+    manufacture a second distinct account."""
+    handles, _, _ = hx.validate_accounts([
+        _acct("alice", "42"), _acct("alice", "42")])
+    assert handles == ["alice"]
+
+
+def test_a_handle_without_a_verifiable_post_is_refused_but_named():
+    """Recorded, never counted: an unverifiable claim does not get to
+    decide anything — but the refusal says who was claimed, so a wrong
+    refusal is auditable."""
+    row = _idea()
+    del row["accounts"]
+    row["handles"] = ["@alice", "@bob"]
+    kept, refused = hx.qualify([row])
+    assert kept == []
+    assert "sans URL de post vérifiable" in refused[0][1]
+    assert "alice" in refused[0][1]
+
+
+def test_the_search_plan_caps_the_calls_in_the_prompt_itself():
+    """The 17-search run is the cost problem. The cap is prompt text
+    because that is OUR side: `max_tool_calls` is a claim about xAI's API
+    that no probe has verified, and Grok's account of its own API has
+    been wrong before."""
+    flat = " ".join(hx.QUESTION.split()).lower()
+    assert "au plus quatre appels" in flat
+    assert "boucles de raffinement" in flat
