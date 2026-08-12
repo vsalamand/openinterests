@@ -12,6 +12,7 @@ data/ratings.jsonl
 data/cards.jsonl
 data/shadow_cards.jsonl
 data/filtered_cards.jsonl
+data/idea_pool.jsonl
 data/findings.jsonl
 data/market_history.jsonl
 data/levels_outcomes.jsonl
