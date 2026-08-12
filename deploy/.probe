@@ -1,21 +1,41 @@
-# Round 4: the comex re-scores the idea-engine plan after v4.
+# Round 4 (re-fire): the comex re-scores the idea-engine plan after v4.
 #
-# Three traps this channel has already charged us for, all avoided below:
+# The first attempt burned four voices on the WRONG document. The probe
+# fires on the push that touches this marker, and that push landed on
+# the branch — so the hard reset below pulled an origin/main that did
+# not yet carry v4. Reset ran, tree was clean, everything was green, and
+# the panel scored v3. Order matters: MERGE FIRST, touch the marker
+# after.
+#
+# Hence the abort below. A marker count of zero means the tree does not
+# hold the version under review, and the only correct response is to
+# stop before spending the API calls — a probe that reviews the wrong
+# document is worse than one that fails, because its output looks like
+# an answer.
+#
+# The other two traps this channel has charged us for:
 #  1. probe.yml runs `git checkout FETCH_HEAD -- deploy/.probe` and does
-#     NOT sync the tree — hence the explicit fetch + hard reset, and the
-#     printed SHA so a stale run is visible rather than plausible.
+#     NOT sync the tree — hence the fetch + hard reset, and the printed
+#     SHA so a stale run is visible rather than plausible.
 #  2. a marker workflow only fires on a push that TOUCHES the marker —
 #     an empty commit never re-fires it.
-#  3. a green test suite proves the code works on FIXTURES only.
 set -e
 cd ~/openinterests
 git fetch --quiet origin main
 git reset --hard --quiet origin/main
 echo "=== HEAD: $(git rev-parse --short HEAD) ==="
-echo "=== v4 markers: $(grep -c 'DEUX barres, parce' analysis/consultations/2026-08-12-idea-engine.md) ==="
+
+DOC=analysis/consultations/2026-08-12-idea-engine.md
+MARKERS=$(grep -c 'DEUX barres, parce' "$DOC" || true)
+echo "=== v4 markers: $MARKERS ==="
+if [ "$MARKERS" -lt 1 ]; then
+    echo "ABORT: the tree does not carry v4 — refusing to score a stale document."
+    exit 1
+fi
+
 set +e
 set -a; . ./.env; set +a
 
 PYTHONPATH=src ./.venv/bin/python analysis/consult.py \
     --lens comex \
-    --context analysis/consultations/2026-08-12-idea-engine.md
+    --context "$DOC"
