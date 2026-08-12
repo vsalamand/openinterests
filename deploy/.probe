@@ -1,15 +1,7 @@
-# The same trick, one level down.
-#
-# Settled last round, by the API's own serde deserializer echoing its
-# COMPLETE variant set: `tools[0].type` accepts `function` or
-# `live_search`, nothing else. Both my candidate names and Grok's were
-# rejected identically to a deliberately bogus string — so X is a SOURCE
-# inside `live_search`, not a tool type.
-#
-# Now the nested shape, by the same falsification: send a bogus key and
-# let the deserializer enumerate the accepted fields. Also find where
-# citations land, which no round has answered yet, and check the model
-# id — `grok-4` is configured in our code and is NOT in /v1/models.
+# Last cran. `sources` is a SIBLING of `type` on the tool object — the
+# 422 is anchored at `tools[0]`, not at `tools[0].live_search`, and
+# supplying it nested changed nothing. Satisfy it, and serde will finally
+# get far enough to enumerate the unknown-field set for everything else.
 set -e
 cd ~/openinterests
 git fetch --quiet origin main
@@ -27,37 +19,41 @@ def attempt(label, tools, model="grok-4.5"):
     body = {"model": model,
             "messages": [{"role": "user",
                           "content": "Quels setups intraday BTC sont "
-                                     "discutés sur X ces 24h ? Sois bref."}],
-            "max_completion_tokens": 700}
-    if tools is not None:
-        body["tools"] = tools
+                                     "discutés sur X ces 24h ? Cite tes "
+                                     "sources. Sois bref."}],
+            "max_completion_tokens": 900,
+            "tools": tools}
     try:
         r = post_json("https://api.x.ai/v1/chat/completions", body,
-                      headers={"Authorization": f"Bearer {key}"}, timeout=180)
+                      headers={"Authorization": f"Bearer {key}"}, timeout=240)
         msg = (r.get("choices") or [{}])[0].get("message") or {}
-        print(f"[{label}] OK  model={model}")
+        print(f"[{label}] OK")
         print("   keys(response):", sorted(r.keys()))
         print("   keys(message): ", sorted(msg.keys()))
-        for k in ("citations", "annotations", "sources", "search_results"):
-            if r.get(k) is not None:
-                print(f"   response.{k}:", json.dumps(r[k])[:400])
-            if msg.get(k) is not None:
-                print(f"   message.{k}:", json.dumps(msg[k])[:400])
-        print("   content:", (msg.get("content") or "")[:400])
+        for holder, name in ((r, "response"), (msg, "message")):
+            for k in ("citations", "annotations", "sources",
+                      "search_results", "tool_calls"):
+                if holder.get(k) is not None:
+                    print(f"   {name}.{k}:", json.dumps(holder[k])[:600])
+        print("   usage:", json.dumps(r.get("usage") or {})[:300])
+        print("   content:", (msg.get("content") or "")[:700])
     except Exception as e:
         print(f"[{label}] {type(e).__name__}: {str(e)[:700]}")
     print()
 
-# 1. Bogus nested key: the error body enumerates the accepted fields.
-attempt("nested bidon", [{"type": "live_search",
-                         "live_search": {"zzz_bogus_key": 1}}])
-# 2. Bare — maybe the tool needs no parameters at all.
-attempt("live_search nu", [{"type": "live_search"}])
-# 3. The shape the retired top-level parameter used, moved inside.
-attempt("live_search + sources", [{"type": "live_search",
-                                   "live_search": {
-                                       "sources": [{"type": "x"}],
-                                       "max_search_results": 20}}])
-# 4. Does our configured model id still answer, though /v1/models omits it?
-attempt("modèle grok-4", None, model="grok-4")
+# The shape the error implies. If this works, the source is unblocked.
+attempt("sources frère de type", [{"type": "live_search",
+                                   "sources": [{"type": "x"}]}])
+# With the required field satisfied, a bogus sibling finally buys the
+# enumeration of every OTHER accepted field — the parameters we may want
+# (date range, handles, result caps) live in that list.
+attempt("sibling bidon", [{"type": "live_search",
+                           "sources": [{"type": "x"}],
+                           "zzz_bogus_sibling": 1}])
+# Same trick inside a source object: what does a source accept?
+attempt("source bidon", [{"type": "live_search",
+                          "sources": [{"type": "x", "zzz_bogus": 1}]}])
+# And is "x" even a valid source type?
+attempt("source type bidon", [{"type": "live_search",
+                               "sources": [{"type": "zzz_not_a_source"}]}])
 PY
