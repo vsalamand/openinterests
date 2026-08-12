@@ -1,10 +1,12 @@
-# Round 5: the comex re-scores the idea-engine plan after v5.
+# The comex scores the DAILY CYCLE plan (round 1) — the new plan of
+# record, after Vincent stopped the idea-engine loop for optimising the
+# wrong thing.
 #
 # Order matters on this channel: the probe fires on the push that
 # TOUCHES this marker, and that push lands on the BRANCH — so anything
 # under review must be MERGED FIRST, or the hard reset below faithfully
-# pulls a main that does not carry it. Round 4 cost four voices to that
-# mistake, which is why the marker check now aborts.
+# pulls a main that does not carry it. A round once cost four voices to
+# that mistake, which is why the marker check aborts.
 #
 # The other two traps this channel has charged us for:
 #  1. probe.yml runs `git checkout FETCH_HEAD -- deploy/.probe` and does
@@ -18,11 +20,11 @@ git fetch --quiet origin main
 git reset --hard --quiet origin/main
 echo "=== HEAD: $(git rev-parse --short HEAD) ==="
 
-DOC=analysis/consultations/2026-08-12-idea-engine.md
-MARKERS=$(grep -c '4nonies' "$DOC" || true)
-echo "=== v5 markers: $MARKERS ==="
+DOC=analysis/consultations/2026-08-12-intraday-cycle.md
+MARKERS=$(grep -c 'décomposition du R' "$DOC" || true)
+echo "=== cycle markers: $MARKERS ==="
 if [ "$MARKERS" -lt 1 ]; then
-    echo "ABORT: the tree does not carry v5 — refusing to score a stale document."
+    echo "ABORT: the tree does not carry the cycle plan — refusing to score it."
     exit 1
 fi
 
