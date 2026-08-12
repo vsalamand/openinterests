@@ -178,6 +178,15 @@ def static_checks() -> None:
           "from the flow dict")
     check("def is_frontier" in d22,
           "the frontier band is computed against each setup's own bar")
+    # The gamma selector must read TODAY's tape, not the last brief: the
+    # first two versions both read a cached state, and the second shipped
+    # dead three weekdays in five because that file exists only on
+    # full-brief days.
+    check("_fetch_day_context" in scan_src and "DAY_CTX_TTL_S" in scan_src,
+          "the day context is fetched LIVE from the venues, cached hourly")
+    check('"source": "live"' in scan_src and '"source": "brief"' in scan_src,
+          "every card records whether its gamma came from the venues or "
+          "from a fallback brief")
     # P3's quota was declared fixed and public, then counted nowhere.
     quota = (REPO / "analysis" / "p3_quota.py").read_text(encoding="utf-8")
     check("TOKENS_PER_QUARTER" in quota and "REQUESTS" in quota,

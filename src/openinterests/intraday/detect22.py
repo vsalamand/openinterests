@@ -218,6 +218,111 @@ def detect_t2_absorption(candles: list, state: dict,
     return out
 
 
+#: T5 — the LONG-GAMMA LIQUIDITY SWEEP. The only setup three of four
+#: panel voices proposed independently, on 2026-08-11, without seeing
+#: each other's answers: a fade off an OBSERVED Hyperliquid liquidation
+#: zone, in a long-gamma regime, targeting the prior-day POC. Gemini
+#: named it; Fable and ChatGPT built the same shape from different
+#: starting points.
+#:
+#: Two things make it worth a slot rather than being one more idea.
+#: First, the reference is not a chart level anybody can draw — it is
+#: where large accounts on a specific venue ACTUALLY get liquidated,
+#: served by that venue's own engine. Two voices called that this
+#: project's only real informational advantage. Second, the liquidity
+#: sweep is the single ICT concept all four voices agreed has a causal
+#: mechanism rather than a vocabulary: stops exist, and we can see them.
+#:
+#: The long-gamma condition is NOT an axis here — the family selector
+#: enforces it upstream (GAMMA_FAMILIES), because dealer gamma decides
+#: which kind of day it is, not how good one setup is.
+#: `min_rr` is 1.2, the SAME bar as T2 and T3 rather than the 2.5 one
+#: voice suggested. A family whose bar differs from its siblings' cannot
+#: be compared with them, and a higher bar chosen today is one more
+#: chosen constant in a project that has already paid twice for those
+#: (-0.15R, SELECT_MIN=4). If T5 needs a wider target to pay, the
+#: forward will say so — that is the measurement, not the assumption.
+T5_PARAMS = {"break_min_pct": 0.05, "reclaim_min_pct": 0.05,
+             "reclaim_window_n": 12, "stop_buffer_pct": 0.15,
+             "min_stop_pct": 0.60, "max_stop_pct": 1.5, "min_rr": 1.2}
+
+
+def detect_t5_liq_sweep(candles: list, state: dict,
+                        params: "dict | None" = None) -> list:
+    """T5 — price runs an observed liquidation cluster, fails, reclaims.
+
+    `state["liq_below_px"]` / `["liq_above_px"]` are the biggest observed
+    zones by notional on each side, from the Hyperliquid clearinghouse.
+    Absent them the family simply does not fire: an unobserved level is
+    not a weak signal, it is no signal, and inventing a modelled cluster
+    here would trade the whole point of the family away.
+
+    Geometry mirrors T2 so the two are comparable — penetrate by
+    `break_min_pct`, reclaim by `reclaim_min_pct`, stop beyond the sweep
+    extreme, target the prior-day POC with the opposite value edge as
+    fallback. What differs is the REFERENCE and only the reference,
+    which is exactly what makes it a test of the reference.
+    """
+    p = {**T5_PARAMS, **(params or {})}
+    day = state["day"]
+    prof = state.get("prior_profile") or {}
+    poc = prof.get("poc") or state.get("pdc")
+    if poc is None:
+        return []
+    refs = {"long": state.get("liq_below_px"),
+            "short": state.get("liq_above_px")}
+    out, done = [], set()
+    day_candles = window(candles, day, 0, 24 * 3600)
+    for i, c in enumerate(day_candles):
+        for side in ("long", "short"):
+            lv = refs.get(side)
+            if side in done or not lv:
+                continue
+            sign = 1.0 if side == "long" else -1.0
+            ext = float(c["l"]) if side == "long" else float(c["h"])
+            # The sweep: the zone is PENETRATED, not merely touched.
+            if sign * (lv - ext) < lv * p["break_min_pct"] / 100:
+                continue
+            # The reclaim: the first close back inside, within the
+            # window. The sweeping candle's own close counts — the
+            # single-candle V through a liquidation cluster is the
+            # archetype, not an edge case.
+            entry = entry_ts = None
+            for j in range(i, min(i + p["reclaim_window_n"],
+                                  len(day_candles))):
+                close = float(day_candles[j]["c"])
+                if sign * (close - lv) >= lv * p["reclaim_min_pct"] / 100:
+                    entry, entry_ts = close, day_candles[j]["t"]
+                    break
+            if entry is None:
+                continue
+            stop = ext * (1 - sign * p["stop_buffer_pct"] / 100)
+            floor = entry * p["min_stop_pct"] / 100
+            if abs(entry - stop) < floor:
+                stop = entry - sign * floor
+            risk = abs(entry - stop)
+            if not risk or risk > entry * p["max_stop_pct"] / 100:
+                continue   # the sweep was an event, not a trade
+            far = prof.get("val") if side == "short" else prof.get("vah")
+            target = None
+            for cand in (poc, far):
+                if cand is None or sign * (cand - entry) <= 0:
+                    continue
+                if abs(cand - entry) / risk >= p["min_rr"]:
+                    target = float(cand)
+                    break
+            if target is None:
+                continue
+            done.add(side)
+            out.append({"family": "t5_liq_sweep", "direction": side,
+                        "ts": entry_ts + SPAN_5M, "entry": entry,
+                        "stop": round(stop, 2), "target": round(target, 2),
+                        "rr_gross": round(abs(target - entry) / risk, 2),
+                        "ref": lv, "arm": "raw", "grade": "B",
+                        "expiry_ts": entry_ts + SPAN_5M + EXPIRY_H * 3600})
+    return out
+
+
 def detect_t4_pullback(candles: list, state: dict,
                        params: "dict | None" = None) -> list:
     """T4 — impulse-pullback continuation (momentum family): a
@@ -513,7 +618,7 @@ def select_verdict(score: int, detail: dict) -> tuple:
 #: means dealers sell strength and buy weakness, compressing the tape:
 #: fades work, continuations do not. Short gamma is the mirror.
 GAMMA_FAMILIES = {"long": ("t1_sweep_cvd", "t2_absorption",
-                           "t3_capitulation"),
+                           "t3_capitulation", "t5_liq_sweep"),
                   "short": ("t4_pullback",)}
 
 

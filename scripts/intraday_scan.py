@@ -43,7 +43,8 @@ from openinterests.intraday import session as S
 from openinterests.intraday.context import build_states21
 from openinterests.intraday.detect22 import (
     SELECT_MIN, confluence, confluence_momentum, detect_t1_sweep,
-    detect_t3_capitulation, detect_t4_pullback, family_allowed,
+    detect_t3_capitulation, detect_t4_pullback, detect_t5_liq_sweep,
+    family_allowed,
     gamma_regime, is_frontier, null_setup, probe_axes,
     select_verdict, unjudgeable,
 )
@@ -79,31 +80,91 @@ def cache_path(asset: str) -> Path:
     return CACHE_DIR / f"scan_5m_{asset}.jsonl"
 
 
-def day_context(asset: str, now_ts: int, briefs_dir=None,
-                max_age_days: int = 3) -> dict:
-    """The DAILY inputs the intraday caches do not carry, from the most
-    recent brief state: the dealer-gamma regime and the Coinbase premium.
+#: How long a fetched day-context stays fresh. Dealer gamma is a daily
+#: regime and the Coinbase premium moves slowly, so an hour is generous
+#: for the signal and cheap for the venues — the scan fires every five
+#: minutes and must not hammer Deribit twelve times an hour for a number
+#: that barely moves.
+DAY_CTX_TTL_S = 3600
 
-    It WALKS BACK, and that is a fix rather than a nicety. The first
-    version read today's file only — and today's file exists solely on
-    full-brief days, Monday and Thursday. On the other three weekdays
-    there is no state, so gamma came back None, the family selector
-    blocked nothing, and the premium axis was permanently unjudgeable:
-    a feature dead three days in five, silently, with every test green.
-    Found by a production probe an hour after shipping, which is the
-    only reason it is not still true.
 
-    The age is RETURNED, not hidden. Dealer gamma is a daily regime, so
-    a one-day-old value is defensible and a four-day-old one is a
-    different market; `max_age_days` draws that line and
-    `gamma_age_days` rides every card, so "how stale was the selector
-    when it fired" is a question the journal can answer instead of a
-    thing we assume.
+def _fetch_day_context(asset: str, now_ts: int, chain_fetcher=None,
+                       cb_fetcher=None, hl_fetcher=None) -> "dict | None":
+    """TODAY's gamma regime and Coinbase premium, from the venues.
 
-    Every value is None on failure. Both consumers treat None
-    permissively — the selector allows every family, the premium axis
-    reports unjudgeable — because missing data must not masquerade as a
-    market reading.
+    Vincent, 2026-08-12: *"une fonctionnalité doit utiliser les données
+    les plus récentes. Pas le brief le plus récent."* He is right, and
+    the first two versions of this were both wrong in the same
+    direction: reading the brief's cached state meant the selector ran
+    on data that was at best hours old and at worst three days old, on
+    a feature whose entire job is to describe TODAY's dealer regime.
+
+    Both calls are public and free. Returns None on any failure — the
+    caller falls back to the brief state, and if that is missing too the
+    selector stays permissive, because missing data must never
+    masquerade as a market reading.
+    """
+    from openinterests.data.adapters.coinbase import fetch_candles as cb_fetch
+    from openinterests.data.adapters.deribit import fetch_option_chain
+    from openinterests.data.compute.options import build_options
+    from openinterests.intraday.detect22 import gamma_regime
+    chain_fetcher = chain_fetcher or fetch_option_chain
+    cb_fetcher = cb_fetcher or cb_fetch
+    out: dict = {"gamma": None, "coinbase_premium_pct": None,
+                 "gamma_age_days": 0, "source": "live"}
+    try:
+        chain = chain_fetcher(currency=asset)
+        opts = build_options(chain, chain.get("spot"), now_ts)
+        out["gamma"] = gamma_regime(opts.get("gex_musd_1pct"))
+    except Exception:  # noqa: BLE001 — one venue never breaks the lab
+        pass
+    try:
+        from openinterests.data.adapters.hyperliquid import (
+            fetch_whale_positions)
+        from openinterests.data.compute.liquidations import (
+            build_hl_liquidations)
+        fetch = hl_fetcher or fetch_whale_positions
+        zones = build_hl_liquidations(fetch(coin=asset), _last_close(asset))
+        for side, key in (("long_zones", "liq_below_px"),
+                          ("short_zones", "liq_above_px")):
+            z = (zones.get(side) or [None])[0]
+            if z:
+                out[key] = z.get("px")
+    except Exception:  # noqa: BLE001 — the zone is T5's reference, and
+        pass           # no reference simply means T5 does not fire today.
+    try:
+        cb = cb_fetcher(product=f"{asset}-USD")
+        spot = float((cb or [{}])[-1].get("c") or 0)
+        binance = _last_close(asset)
+        if spot and binance:
+            out["coinbase_premium_pct"] = round((spot / binance - 1) * 100, 3)
+    except Exception:  # noqa: BLE001
+        pass
+    if out["gamma"] is None and out["coinbase_premium_pct"] is None:
+        return None
+    return out
+
+
+def _last_close(asset: str) -> "float | None":
+    """The scan's own most recent Binance 5m close — the reference the
+    premium is measured against. Local, so the comparison is between two
+    prices sampled minutes apart rather than against a stale brief."""
+    path = cache_path(asset)
+    try:
+        last = path.read_text(encoding="utf-8").rstrip().rsplit("\n", 1)[-1]
+        return float(json.loads(last)["c"])
+    except (OSError, ValueError, KeyError, IndexError):
+        return None
+
+
+def _brief_context(asset: str, now_ts: int, briefs_dir=None,
+                   max_age_days: int = 3) -> dict:
+    """FALLBACK only: the most recent brief state, with its age.
+
+    Kept because a venue outage should degrade the selector rather than
+    switch it off — but it is the second choice now, not the first. The
+    age rides every card so a stale fallback is visible in the journal
+    instead of passing for a live reading.
     """
     from openinterests.intraday.detect22 import gamma_regime
     base = Path(briefs_dir or BRIEFS_DIR)
@@ -120,9 +181,39 @@ def day_context(asset: str, now_ts: int, briefs_dir=None,
                     (state.get("options") or {}).get("gex_musd_1pct")),
                 "coinbase_premium_pct": (state.get("spot") or {}).get(
                     "coinbase_premium_pct"),
-                "gamma_age_days": age}
+                "gamma_age_days": age, "source": "brief"}
     return {"gamma": None, "coinbase_premium_pct": None,
-            "gamma_age_days": None}
+            "gamma_age_days": None, "source": None}
+
+
+def day_context(asset: str, now_ts: int, briefs_dir=None,
+                max_age_days: int = 3, chain_fetcher=None,
+                cb_fetcher=None, hl_fetcher=None) -> dict:
+    """TODAY's daily inputs: live from the venues, cached an hour, with
+    the brief state as fallback and `source` naming which one answered.
+
+    A consumer that cannot tell a live reading from a three-day-old one
+    is the defect this project keeps paying for, so the distinction is
+    journaled rather than assumed away.
+    """
+    cache = CACHE_DIR / f"day_ctx_{asset}.json"
+    try:
+        cached = json.loads(cache.read_text(encoding="utf-8"))
+        if now_ts - cached.get("fetched_ts", 0) < DAY_CTX_TTL_S:
+            return {k: v for k, v in cached.items() if k != "fetched_ts"}
+    except (OSError, ValueError):
+        pass
+    ctx = _fetch_day_context(asset, now_ts, chain_fetcher, cb_fetcher,
+                             hl_fetcher)
+    if ctx is None:
+        return _brief_context(asset, now_ts, briefs_dir, max_age_days)
+    try:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_text(json.dumps({**ctx, "fetched_ts": now_ts},
+                                    sort_keys=True), encoding="utf-8")
+    except OSError:
+        pass
+    return ctx
 
 
 def in_window(now_ts: int) -> bool:
@@ -510,7 +601,8 @@ def _witness_dict(setup: dict, asset: str, arm: str = "witness") -> dict:
 def scan_once(now_ts: int, *, cards_path, filtered_path,
               send=None, candle_fetcher=None, funding_fetcher=None,
               oi_fetcher=None, smart_poster=None, archive_fetchers=None,
-              briefs_dir=None, out=print) -> dict:
+              briefs_dir=None, chain_fetcher=None, cb_fetcher=None,
+              hl_fetcher=None, out=print) -> dict:
     """One pass. Returns a summary dict (tests read it; cron logs it).
 
     `archive_fetchers` is a {asset: fetcher} seam for chantier D's
@@ -542,9 +634,19 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
             if state is None:
                 continue
             day_candles = days.get(today) or []
-            day_ctx = day_context(asset, now_ts, briefs_dir=briefs_dir)
+            day_ctx = day_context(asset, now_ts, briefs_dir=briefs_dir,
+                                  chain_fetcher=chain_fetcher,
+                                  cb_fetcher=cb_fetcher,
+                                  hl_fetcher=hl_fetcher)
             gamma = day_ctx["gamma"]
             gamma_age = day_ctx.get("gamma_age_days")
+            gamma_src = day_ctx.get("source")
+            # T5's reference: the OBSERVED liquidation zones. They live
+            # in the daily state, not the 5m context, so they are grafted
+            # on rather than recomputed — one source, no twin.
+            for k in ("liq_below_px", "liq_above_px"):
+                if day_ctx.get(k) is not None:
+                    state[k] = day_ctx[k]
             flow_at = _flow_fn(candles, perp, oi_rows, funding, day_ctx={
                 "coinbase_premium_pct": day_ctx["coinbase_premium_pct"]})
             # THE 2.2 LAB (docs/INTRADAY-2.2-SELECTION.md): every trigger
@@ -575,6 +677,7 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
             found = []
             for setup in (detect_t3_capitulation(day_candles, state)
                           + detect_t4_pullback(day_candles, state)
+                          + detect_t5_liq_sweep(day_candles, state)
                           + _t1_confirmed(day_candles, state)):
                 select_fn = (confluence_momentum
                              if setup["family"] == "t4_pullback"
@@ -632,7 +735,8 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
                                "probe_axes": probe_axes(setup, state,
                                                         day_candles, flow),
                                "gamma_regime": gamma,
-                               "gamma_age_days": gamma_age}))
+                               "gamma_age_days": gamma_age,
+                               "gamma_source": gamma_src}))
                 if selected:
                     found.append((dict(setup), "selected",
                                   f"2.2 selected: {setup['family']}",
@@ -640,7 +744,8 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
                                    "sel_missing": miss,
                                    "sel_judged": n_judged,
                                    "gamma_regime": gamma,
-                               "gamma_age_days": gamma_age}))
+                               "gamma_age_days": gamma_age,
+                               "gamma_source": gamma_src}))
             nu = null_setup(today, asset, day_candles)
             if nu is not None:
                 found.append((nu, "null", "2.2 null arm", None))
