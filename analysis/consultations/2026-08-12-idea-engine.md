@@ -116,9 +116,13 @@ forking-paths que la date ne voit pas. Trois fermetures :
    même est refusée à la capture, avec son motif.
 2. **Validation croisée hors-tape.** Une idée née de notre tape doit
    d'abord tenir sur des données exogènes ou sur un **instrument non
-   utilisé pour la capture** (SOL, HYPE — archivés depuis le
-   2026-08-11 précisément pour ce genre d'usage) avant de pouvoir être
-   câblée sur l'instrument d'origine.
+   utilisé pour la capture** avant d'être câblée sur l'instrument
+   d'origine.
+   **Réserve, round 3 (Fable)** : SOL et HYPE n'ont qu'un jour
+   d'archive. Cette fermeture est **décorative jusqu'en octobre**, et
+   le dire vaut mieux que la compter. Règle : un instrument ne compte
+   comme validation croisée qu'à partir de **4 semaines d'archive**.
+   D'ici là, seules les données exogènes qualifient.
 3. **Priorisation PRÉ-ENREGISTRÉE du câblage** (ChatGPT). L'ordre de
    câblage suit un score déterministe — source (exogène > smart-money >
    X > tape), jugeabilité, nouveauté contre la carte des écoles, coût
@@ -236,6 +240,78 @@ plan ne réduit le brief. Si la spécification hebdomadaire entre en
 conflit avec la production du brief, **c'est le moteur qui cède**, et
 la semaine saute.
 
+## 4quinquies. Un livrable visible AVANT la semaine 12
+
+**Le seul grief unanime des trois rounds** : zéro valeur lecteur
+pendant 8 à 12 semaines. Les quatre voix l'ont nommé à chaque round, et
+trois ont proposé la même forme de remède.
+
+**Chaque vendredi, une ligne dans le brief existant** : *« le moteur
+écoute N sources, a capté X idées, en a spécifié Y, en a refusé Z pour
+tel motif »* — plus le **top-3 des idées spécifiées**, en texte, sans
+niveaux, sans direction, sans rien qui ressemble à une proposition de
+trade.
+
+Zéro triche : ça ne publie aucune idée non mesurée, ça ne crée aucune
+attente de performance. Ça rend simplement visible qu'une machine
+tourne. Coût : une ligne rendue depuis le JSON du pool.
+
+## 4sexies. Le budget d'attention est MESURÉ avant d'être supposé
+
+Les quatre voix ont relevé que les ~3 h/semaine sont une estimation, et
+c'est aussi la façon la plus probable dont ce moteur meurt.
+
+**Quinzaine 1 : UNE idée par semaine**, tirée de la source exogène (la
+plus propre, la seule immune au verrou temporel). On chronomètre le
+coût réel d'agent bout en bout. Le rythme de croisière à 2/semaine
+n'est autorisé qu'après cette mesure, et il est révisé à la baisse si
+la mesure dépasse l'estimation (Gemini).
+
+Une estimation qu'on n'a pas mesurée est une hypothèse, et ce document
+passe son temps à dire qu'on ne construit pas sur des hypothèses non
+mesurées.
+
+## 4septies. Les verrous doivent COÛTER MOINS QU'ILS NE PROTÈGENT
+
+Trois voix sur quatre, round 3 : *« de la rigueur qui frôle la
+bureaucratie — si le CI bloque plus qu'il ne protège, personne ne le
+mesurera »* (Fable), *« trop de verrous successifs risquent de paralyser
+le flux avant tout résultat mesurable »* (Grok).
+
+Le grief est juste et c'est le risque le plus proche de se réaliser.
+Deux réponses :
+
+1. **Tout est automatique dès la v1** — `check_schema.py` et les
+   transitions d'état tournent en CI, sans intervention. *« Tout ce qui
+   reste manuel sera ignoré sous charge »* (Grok), et il a raison.
+2. **Purge automatique** : une fiche `spécifiée` non câblée depuis plus
+   de 14 jours est rejetée par le CI (Gemini). Le stock ne peut pas
+   pourrir en silence.
+
+Et une limite écrite, faute de pouvoir la fermer : **la fuite humaine
+est irréductible.** Celui qui écrit les règles déterministes a vu la
+tape ; le score de priorisation « pré-enregistré » a lui-même été conçu
+après lecture des données (Fable). On ne peut pas s'en abstraire — on
+peut l'inscrire au registre comme limite connue, et c'est fait ici.
+
+## 4octies. Ce que le moteur construit comme actif
+
+Les quatre voix, au siège CRO : aucun modèle de revenu. C'est **vrai et
+assumé** — le revenu est à zéro PAR DÉCISION pendant la calibration, et
+le siège CRO suit la *readiness*, pas le chiffre d'affaires (décision
+produit du 2026-08-05).
+
+Ce que le moteur construit, en revanche, est nommable : une **base
+d'idées scorées et datées**, avec leurs motifs de refus, et des
+détecteurs ayant franchi une barre publique. C'est l'actif ; la
+question du prix se rouvre quand un détecteur passe la barre stricte,
+pas avant. Écrire un prix cible aujourd'hui serait de la fiction, et ce
+document en refuse le principe ailleurs.
+
+**Refus enregistré** : la demande d'une esquisse monétisable chiffrée
+(Fable, round 3) est refusée pour ce motif. Un refus inscrit vaut mieux
+qu'un chiffre inventé.
+
 ## 5. Le pool comme artefact
 
 `docs/IDEA-POOL.md` existe déjà (synthèse à 4 voix du 2026-08-11) et
@@ -306,6 +382,43 @@ C'est la même limite de puissance que partout ailleurs dans ce projet
 (±0,4R d'IC à n=20), et la nommer vaut mieux que promettre une
 sensibilité qu'on n'a pas.
 
+### DEUX barres, parce qu'il y a deux décisions (round 3)
+
+Le round 3 a produit une contradiction apparente : Fable veut la barre
+**plus dure** — *« la borne basse doit dépasser max(témoin gelé, 0R) ;
+sans ce plancher, battre un témoin perdant déclenche la bascule vers le
+lecteur »* — et Grok la veut **plus détectable** — *« n=40 avec IC 80 %
+pour rendre la décision détectable sans exiger un edge large »*.
+
+Ils ne se contredisent pas : ils parlent de **deux décisions
+différentes**, et la v3 les confondait sous une seule barre.
+
+| Décision | Erreur chère | Barre |
+|---|---|---|
+| **Le moteur survit-il ?** | tuer un moteur qui marche | **permissive** : n ≥ 40, IC 80 %, borne basse > témoin gelé |
+| **Un détecteur va-t-il au lecteur ?** | publier un détecteur perdant | **stricte** : n ≥ 30, IC 90 %, borne basse > `max(témoin gelé, 0R net de friction)` |
+
+C'est la doctrine du faux négatif appliquée à sa propre gouvernance :
+là où l'erreur chère est de tuer trop tôt, on est permissif ; là où
+l'erreur chère est de publier du faux, on est strict. Fable a raison sur
+la seconde, Grok sur la première, et la v3 avait tort d'avoir une seule
+barre pour les deux.
+
+**Le trou que Fable a trouvé est réel et sérieux** : tous nos bras
+témoins sont actuellement négatifs. « Battre le meilleur témoin » était
+donc une barre proche de zéro — un détecteur à −0,1R passait devant un
+témoin à −0,3R, et partait vers le lecteur. Le plancher absolu ferme ça.
+
+### Preuve d'exécutabilité avant le premier câblage (ChatGPT)
+
+La formule ne compte que si elle tourne. Avant tout câblage :
+`analysis/engine_bar.py`, script unique et reproductible — entrées
+gelées, bootstrap avec graine fixe, modèle de friction versionné,
+témoin gelé **haché** — plus un dry-run sur historique qui prouve que
+la barre est calculable telle qu'écrite. Un critère qu'on n'a jamais
+fait tourner est un critère qu'on découvrira incalculable le jour où il
+tranche.
+
 ## 7. Ce que ce plan NE FAIT PAS
 
 - Il ne promet pas plus de détecteurs. Le dénominateur ne bouge pas
@@ -345,15 +458,29 @@ Round 2 : **3/5, 3/5, 4/5, 3/5**. Une seule voix a bougé. Adopté en v3 :
 | La cohorte HL est survendue (3 jours d'archive) | Fable | §3, corrigé |
 | Rien ne protège le brief existant | Fable | §4quater, le moteur cède |
 
-**Questions du round 3 :**
+Round 3 : **4/5, 4/5, 4/5, 3/5** — moyenne 3,75. Adopté en v4 :
 
-1. La formule de la barre à 12 semaines est-elle falsifiable et
-   calculable telle qu'écrite ? Où triche-t-elle encore ?
-2. Les trois fermetures du §3bis suffisent-elles, ou reste-t-il un
-   canal par lequel la tape informe ce qu'on câble ?
-3. Trois régulateurs de débit (flux, stock, latence) : est-ce de la
-   rigueur ou de l'accumulation d'amendements ?
-4. Que reste-t-il, précisément, entre cette version et 5/5 ?
+| Objection | Voix | Réponse en v4 |
+|---|---|---|
+| Zéro valeur lecteur pendant 8-12 semaines | **4/4** aux 3 rounds | §4quinquies, ligne hebdo sans triche |
+| Le budget d'attention est supposé, pas mesuré | **4/4** | §4sexies, quinzaine à 1 idée/sem |
+| Aucun modèle de revenu | **4/4** | §4octies — **refus enregistré**, avec son motif |
+| Les verrous risquent de paralyser le flux | 3/4 | §4septies, tout automatique + purge CI |
+| Un témoin gelé perdant suffit à passer la barre | Fable | plancher absolu, barre STRICTE |
+| La barre n'est pas assez détectable | Grok | barre PERMISSIVE pour la survie du moteur |
+| La barre n'a jamais tourné | ChatGPT | `engine_bar.py` + dry-run avant câblage |
+| SOL/HYPE : 1 jour d'archive | Fable | 4 semaines minimum pour qualifier |
+| La fuite humaine sur « quoi spécifier » | Fable, ChatGPT | inscrite comme limite connue |
+
+**Questions du round 4 :**
+
+1. Séparer la barre en DEUX (permissive pour la survie du moteur,
+   stricte pour la bascule lecteur) résout-il vraiment la contradiction
+   Fable/Grok, ou est-ce un compromis déguisé ?
+2. Le refus enregistré sur le modèle de revenu est-il recevable, ou
+   est-ce une esquive ?
+3. Reste-t-il quelque chose entre cette version et 5/5 ? Si oui,
+   nomme-le précisément. Si non, dis-le.
 
 ## 6bis. Le coût qui n'était pas chiffré
 
