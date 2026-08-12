@@ -1,6 +1,6 @@
-# The X source again, now that it can tell a quiet day from an
-# unreadable answer. The first live call returned nothing with no
-# diagnostic, so this run settles which of the two it was.
+# The X source with live search actually requested. The citation count
+# is the verdict: zero means the model still answered from memory, and
+# the schema below is wrong.
 #
 # Order matters on this channel: the probe fires on the push that TOUCHES
 # this marker, and that push lands on the BRANCH — so anything under
@@ -18,26 +18,35 @@ cd ~/openinterests
 git fetch --quiet origin main
 git reset --hard --quiet origin/main
 echo "=== HEAD: $(git rev-parse --short HEAD) ==="
-grep -q "rien renvoyé du tout" analysis/harvest_x.py \
-    || { echo "ABORT: the tree lacks the X diagnostic"; exit 1; }
+grep -q 'search_parameters' analysis/harvest_x.py \
+    || { echo "ABORT: the tree lacks live search"; exit 1; }
 
 set +e
 set -a; . ./.env; set +a
 
 echo
-echo "############ LA SOURCE X — avec son diagnostic ############"
+echo "############ LA SOURCE X — recherche live activée ############"
 echo
 PYTHONPATH=src ./.venv/bin/python analysis/harvest_x.py
 
 echo
-echo "############ LE MODÈLE ET LA CLÉ ############"
+echo "############ LE CORPS BRUT, SI L'APPEL A ÉCHOUÉ ############"
 echo
+# A 400 on `search_parameters` would mean the schema is wrong, and the
+# error body carries the real diagnosis — the audit lesson that a
+# discarded first exception costs the answer.
 PYTHONPATH=src ./.venv/bin/python - <<'PY'
 import os, sys
 sys.path.insert(0, "analysis")
-import panel
-key = os.environ.get("XAI_API_KEY")
-# Never print the key itself — only whether it exists and its length.
-print(f"XAI_API_KEY present={bool(key)} len={len(key) if key else 0}")
-print(f"model={os.environ.get('OI_XAI_MODEL', panel.XAI_MODEL)}")
+try:
+    import harvest_x as hx
+    resp = hx._vendor_call(hx.QUESTION, "Réponds pour les dernières 24 heures.")
+    text, cites = hx.unpack(resp)
+    print(f"citations={len(cites)}")
+    for c in cites[:10]:
+        print("  ", c)
+    print(f"texte ({len(text)} car.) : {text[:600]}")
+    print("usage:", (resp or {}).get("usage"))
+except Exception as e:
+    print(f"{type(e).__name__}: {e}")
 PY
