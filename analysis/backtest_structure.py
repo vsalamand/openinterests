@@ -155,7 +155,26 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from openinterests.data.compute.structure import vprofile
+from openinterests.data.compute.structure import spread_profile, vprofile
+
+#: WHICH volume-profile primitive the run uses (P3 re-measurement,
+#: 2026-08-11, second and last token of 2026Q3).
+#:
+#: These protocols judged families against structure levels — weekly
+#: value edges, POC — computed by `vprofile`, which books a candle's
+#: whole volume at (h+l+c)/3. That was DEMONSTRATED wrong the same day:
+#: on the 1h candles those levels are built from, it collapses a
+#: seven-bin profile into two and misplaces the value area by three bins
+#: (tests/test_volume_profile.py). Cited code, written derivation, a
+#: test failing before and passing after — P3's three conditions.
+#:
+#: The default stays `vprofile` ON PURPOSE. The recorded V1-V5 verdicts
+#: must keep reproducing off the primitive that produced them, because a
+#: re-measurement whose CONTROL has silently moved measures nothing. Run
+#: `--profile spread` for the re-measurement and `--profile point` for
+#: the P1 calibration that must precede it.
+PROFILES = {"point": vprofile, "spread": spread_profile}
+PROFILE = vprofile
 
 H4 = 4 * 3600
 DAY = 86400
@@ -268,8 +287,8 @@ def run_backtest(candles: list, config: dict = V1_CONFIG,
         hist = candles[max(0, i_close + 1 - COMP_CANDLES):i_close + 1]
         if len(hist) < COMP_CANDLES:
             continue
-        vp_w = vprofile(hist[-WEEK_CANDLES:])
-        vp_c = vprofile(hist)
+        vp_w = PROFILE(hist[-WEEK_CANDLES:])
+        vp_c = PROFILE(hist)
         if None in (vp_w["val"], vp_w["vah"], vp_w["poc"],
                     vp_c["val"], vp_c["vah"], vp_c["poc"]):
             continue
@@ -360,8 +379,8 @@ def run_backtest_mr(candles: list, inv_mode: str = "cedge") -> dict:
         hist = candles[max(0, i_close + 1 - COMP_CANDLES):i_close + 1]
         if len(hist) < COMP_CANDLES:
             continue
-        vp_w = vprofile(hist[-WEEK_CANDLES:])
-        vp_c = vprofile(hist)
+        vp_w = PROFILE(hist[-WEEK_CANDLES:])
+        vp_c = PROFILE(hist)
         if None in (vp_w["val"], vp_w["vah"], vp_w["poc"],
                     vp_c["val"], vp_c["vah"]):
             continue
@@ -405,8 +424,8 @@ def run_backtest_v4(candles: list, mode: str) -> dict:
         hist = candles[max(0, i_close + 1 - COMP_CANDLES):i_close + 1]
         if len(hist) < COMP_CANDLES:
             continue
-        vp_w = vprofile(hist[-WEEK_CANDLES:])
-        vp_c = vprofile(hist)
+        vp_w = PROFILE(hist[-WEEK_CANDLES:])
+        vp_c = PROFILE(hist)
         if None in (vp_w["val"], vp_w["vah"], vp_c["val"], vp_c["vah"]):
             prev = None
             continue
@@ -808,7 +827,14 @@ def main(argv=None) -> int:
     ap.add_argument("--v3", action="store_true", help="run PROTOCOL V3")
     ap.add_argument("--v4", action="store_true", help="run PROTOCOL V4")
     ap.add_argument("--v5", action="store_true", help="run PROTOCOL V5 (funding)")
+    ap.add_argument("--profile", choices=sorted(PROFILES), default="point",
+                    help="volume-profile primitive: 'point' reproduces the "
+                         "recorded verdicts (P1 calibration), 'spread' is "
+                         "the P3 re-measurement")
     args = ap.parse_args(argv)
+    global PROFILE
+    PROFILE = PROFILES[args.profile]
+    print(f"# volume profile: {args.profile} ({PROFILE.__name__})")
     funding = None
     if args.candles:
         candles = json.loads(Path(args.candles).read_text(encoding="utf-8"))
