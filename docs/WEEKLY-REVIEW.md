@@ -14,6 +14,20 @@ or budgets (the two-layers governance rule).
 
 ## The run, in order
 
+0. **THE OBJECTIVE, RE-STATED AND CHALLENGED** (2026-08-12, Vincent:
+   *« ça vaut le coup de redéfinir ensemble régulièrement l'objectif…
+   ça évitera de perdre du temps et d'optimiser les mauvaises
+   choses »*). Before any audit, one paragraph answering **"what is
+   this product for, and is what we are building the shortest path to
+   R"** — not "is the current plan well executed", which is the
+   question every other step already asks. Name the week's work
+   against the seven stages of docs/INTRADAY-CYCLE.md and say which
+   stage each item served; work that served no stage is the signal.
+   This step exists because a five-round validation loop once polished
+   a governance document to 3,6/5 while stages 1 and 5 of the product
+   stayed empty, and nothing in this protocol asked the question that
+   would have caught it.
+
 1. **Mechanical invariants first** — read the latest report-workflow dump
    (fire `deploy/.report` if stale) and check the `health check` section:
    `deploy/health_check.py` asserts workflows→runners wiring, forced-push
