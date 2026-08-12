@@ -369,3 +369,30 @@ def test_the_search_plan_caps_the_calls_in_the_prompt_itself():
     flat = " ".join(hx.QUESTION.split()).lower()
     assert "au plus quatre appels" in flat
     assert "boucles de raffinement" in flat
+
+
+def test_the_prompt_does_not_ask_the_model_to_apply_our_gate():
+    """The model reports, our code judges. The first version told it "un
+    compte sans URL ne compte pas", which put OUR gate inside ITS job:
+    ideas it saw but could not attribute never reached us, and the
+    refusal ledger went blind — we could not count what we were losing.
+    """
+    flat = " ".join(hx.QUESTION.split()).lower()
+    assert "rapporte tout ce que tu as vu" in flat
+    assert "ne filtre pas" in flat
+    # The gate's own numbers must not appear as an instruction: the
+    # two-account rule is ours to apply, in qualify().
+    assert "un compte sans url de post ne compte pas" not in flat
+
+
+def test_an_account_without_a_url_still_reaches_our_refusal_ledger():
+    """A handle with `post_url: null` must arrive, be refused, and be
+    NAMED — that is the difference between a traced refusal and an idea
+    that silently never existed."""
+    row = _idea(handles=["alice"])
+    row["accounts"] = [{"handle": "@alice", "post_url": None},
+                       {"handle": "@bob", "post_url": None}]
+    kept, refused = hx.qualify([row])
+    assert kept == []
+    assert len(refused) == 1
+    assert "alice" in refused[0][1] and "bob" in refused[0][1]

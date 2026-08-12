@@ -92,6 +92,21 @@ COST_PER_CALL_USD = 0.23
 #: selection rule in disguise: today's wording would decide which of
 #: today's ideas exist, and nobody could tell afterwards whether the flow
 #: changed or the question did.
+#:
+#: THE MODEL REPORTS, OUR CODE JUDGES — and the first version of this
+#: prompt broke that. Telling the model "un compte sans URL ne compte
+#: pas" put OUR gate inside ITS job, so ideas it saw but could not fully
+#: attribute never reached us, and the refusal ledger went blind: we
+#: could not even count what we were losing. That inverts the whole
+#: design, in which every refusal is traced with its motive precisely so
+#: a filter that is too strict announces itself.
+#:
+#: Measured on 2026-08-12: the written search plan cut 17 searches to 3,
+#: 180k input tokens to 15k and $0.226 to $0.040 — and returned `[]`
+#: where the unplanned call had returned four mechanisms hours earlier
+#: on the same tape. Cheaper by 82%, and empty. Two changes had shipped
+#: together (the plan AND the in-prompt filter), so this loosens ONE of
+#: them, to keep the next measurement attributable.
 QUESTION = """Tu observes X (Twitter) sur les dernières 24 heures.
 
 Liste les setups de trading intraday sur BTC, ETH et SOL qui sont
@@ -109,7 +124,14 @@ Pour chaque idée, donne :
   chacun sous la forme `{"handle": "@nom", "post_url": "https://x.com/
   nom/status/..."}`. Ne mets QUE des comptes et des URLs renvoyés par
   x_search — n'invente jamais une URL et ne reconstruis pas une URL à
-  partir d'un nom. Un compte sans URL de post ne compte pas.
+  partir d'un nom. Si tu n'as que le handle sans l'URL, donne quand même
+  le handle avec `"post_url": null`.
+
+RAPPORTE TOUT CE QUE TU AS VU. Ne filtre pas : même un mécanisme décrit
+par un seul compte, ou dont tu n'as pas l'URL, doit figurer dans ta
+réponse. Le tri se fait de notre côté, et une idée que tu écartes
+toi-même est une idée que nous ne pouvons même pas compter comme
+écartée.
 - `specifiable` : true si le déclencheur s'exprime en fonction de bougies
   et de données de marché seules, sans jugement humain à l'exécution.
 
@@ -297,11 +319,14 @@ def qualify(rows: list) -> tuple:
         if not handles:
             # An idea that cannot name its accounts cannot have its
             # filter checked, and an unverifiable filter is not a filter.
-            # Strict on purpose, and traced: if this starts refusing
-            # everything, the refusal list says so on the next run rather
-            # than the source going quietly silent.
-            refused.append((row, "aucun compte nommé — le filtre ne peut "
-                                 "pas être vérifié"))
+            # Strict on purpose, and traced — WITH THE NAMES: a refusal
+            # that says only "nobody named" loses the very thing the
+            # register exists to keep, and a refusal nobody can audit is
+            # indistinguishable from an idea that never arrived.
+            detail = ("; ".join(problems) if problems
+                      else "aucun compte nommé")
+            refused.append((row, f"{detail} — le filtre ne peut pas être "
+                                 "vérifié"))
         elif len(handles) < MIN_ACCOUNTS:
             refused.append((row, f"{len(handles)} compte(s) nommé(s) "
                                  f"({', '.join(handles)}) — il en faut "
