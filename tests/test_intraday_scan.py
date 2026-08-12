@@ -132,7 +132,7 @@ def test_the_lab_journals_raw_and_null_never_a_card(tmp_path, monkeypatch):
     assert not any("selected" in (r or "") for r in reasons)
     raw = next(e for e in events
                if e.get("arm_reason") == "2.2 raw: t3_capitulation")
-    assert raw["card"]["ruleset"] == "intraday-2.2"
+    assert raw["card"]["ruleset"] == "intraday-2.3"
     assert raw["card"]["context"]["arm"] == "raw"
     assert raw["card"]["direction"] == "long"     # fading the sell cascade
     # Second pass: per-arm/day dedupe holds.
@@ -504,3 +504,91 @@ def test_hyperliquid_candles_match_the_binance_row_shape():
              "c": "1.8", "v": "42.0"}])
     assert rows == [{"t": 1700000000, "o": 1.5, "h": 2.0, "l": 1.0,
                      "c": 1.8, "v": 42.0}]
+
+
+def _seed_gamma(tmp_path, gex):
+    """Today's brief state, carrying the options block the selector
+    reads. Written as the pipeline writes it: {date}-{asset}.state.json."""
+    briefs = tmp_path / "briefs"
+    briefs.mkdir(exist_ok=True)
+    (briefs / "2026-08-11-BTC.state.json").write_text(
+        json.dumps({"options": {"gex_musd_1pct": gex}}), encoding="utf-8")
+    return briefs
+
+
+def test_short_gamma_blocks_the_fade_family_but_still_journals_raw(
+        tmp_path, monkeypatch):
+    """intraday-2.3, unanimous 4/4: dealer gamma decides WHICH family the
+    day offers. Under SHORT gamma the tape trends, so a capitulation FADE
+    is not on the menu — but its RAW arm still journals, because a
+    selector that erased the setup would make itself unfalsifiable."""
+    scan = _scan(tmp_path, monkeypatch)
+    _seed_cascade(tmp_path)
+    _seed_funding(tmp_path, rate=0.0001)
+    briefs = _seed_gamma(tmp_path, gex=-8.0)      # dealers short gamma
+    scan.scan_once(
+        D + 10 * 3600, cards_path=tmp_path / "cards.jsonl",
+        filtered_path=tmp_path / "filtered.jsonl", send=None,
+        candle_fetcher=lambda *a, **k: [], funding_fetcher=lambda *a, **k: [],
+        oi_fetcher=lambda *a, **k: [], briefs_dir=briefs,
+        out=lambda *_: None)
+    events = journal_mod.load_events(tmp_path / "filtered.jsonl")
+    raw = next(e for e in events
+               if e.get("arm_reason") == "2.2 raw: t3_capitulation")
+    ctx = raw["card"]["context"]
+    assert ctx["gamma_regime"] == "short"
+    assert ctx["gamma_blocked"] is True
+    # Blocked means no selected twin, and no score was even computed.
+    assert not any("selected" in (e.get("arm_reason") or "") for e in events)
+    assert "sel_score" not in ctx
+
+
+def test_long_gamma_lets_the_fade_through_and_stamps_the_regime(
+        tmp_path, monkeypatch):
+    scan = _scan(tmp_path, monkeypatch)
+    _seed_cascade(tmp_path)
+    _seed_funding(tmp_path, rate=0.0001)
+    briefs = _seed_gamma(tmp_path, gex=15.0)      # dealers long gamma
+    scan.scan_once(
+        D + 10 * 3600, cards_path=tmp_path / "cards.jsonl",
+        filtered_path=tmp_path / "filtered.jsonl", send=None,
+        candle_fetcher=lambda *a, **k: [], funding_fetcher=lambda *a, **k: [],
+        oi_fetcher=lambda *a, **k: [], briefs_dir=briefs,
+        out=lambda *_: None)
+    raw = next(e for e in journal_mod.load_events(tmp_path / "filtered.jsonl")
+               if e.get("arm_reason") == "2.2 raw: t3_capitulation")
+    ctx = raw["card"]["context"]
+    assert ctx["gamma_regime"] == "long"
+    assert "gamma_blocked" not in ctx
+    assert isinstance(ctx["sel_score"], int)      # scored, as before
+
+
+def test_a_missing_brief_leaves_every_family_allowed(tmp_path, monkeypatch):
+    """No brief today, no Deribit, unreadable file — the selector returns
+    None and nothing is blocked. A data outage must never masquerade as a
+    market reading; that is the defect the tri-state rewrite removed one
+    level down, and it must not reappear one level up."""
+    scan = _scan(tmp_path, monkeypatch)
+    _seed_cascade(tmp_path)
+    _seed_funding(tmp_path, rate=0.0001)
+    scan.scan_once(
+        D + 10 * 3600, cards_path=tmp_path / "cards.jsonl",
+        filtered_path=tmp_path / "filtered.jsonl", send=None,
+        candle_fetcher=lambda *a, **k: [], funding_fetcher=lambda *a, **k: [],
+        oi_fetcher=lambda *a, **k: [], briefs_dir=tmp_path / "nowhere",
+        out=lambda *_: None)
+    raw = next(e for e in journal_mod.load_events(tmp_path / "filtered.jsonl")
+               if e.get("arm_reason") == "2.2 raw: t3_capitulation")
+    ctx = raw["card"]["context"]
+    assert ctx["gamma_regime"] is None
+    assert "gamma_blocked" not in ctx
+    assert "sel_score" in ctx
+
+
+def test_gamma_at_survives_a_corrupt_state_file(tmp_path, monkeypatch):
+    scan = _scan(tmp_path, monkeypatch)
+    briefs = tmp_path / "briefs"
+    briefs.mkdir()
+    (briefs / "2026-08-11-BTC.state.json").write_text("{not json",
+                                                      encoding="utf-8")
+    assert scan.gamma_at("BTC", D + 10 * 3600, briefs_dir=briefs) is None

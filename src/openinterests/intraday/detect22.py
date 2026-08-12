@@ -314,16 +314,30 @@ def detect_t4_pullback(candles: list, state: dict,
 
 
 def confluence(setup: dict, state: dict, flow: "dict | None" = None) -> tuple:
-    """(score, detail) over the six frozen axes — every input CAUSAL at
-    the signal time. `flow` carries the intraday series the caller
-    computed: {perp_delta_1h, spot_delta_1h, oi_delta_1h_pct,
-    funding_sign, funding_pctile, ls_pctile} (None = axis unjudgeable,
-    counts as unfavorable — the bias is toward the raw arm)."""
+    """(score, detail) over the six axes — every input CAUSAL at the
+    signal time. `flow` carries the intraday series the caller computed:
+    {perp_delta_1h, spot_delta_1h, oi_delta_1h_pct, funding_sign,
+    funding_pctile, ls_pctile}.
+
+    TRI-STATE since intraday-2.3 (2026-08-11, panel 4/4 + Vincent's go):
+    an axis is True (favorable), False (judged and hostile) or **None
+    (unjudgeable — the input was absent)**. Until now an absent input
+    returned False, which meant a flow outage read as a hostile tape:
+    the layer partly measured how often the infrastructure captured data
+    rather than the quality of a setup. `select_verdict` below drops the
+    unjudgeable axes from the denominator instead.
+
+    `score` counts only the True axes, so a caller reading the score
+    alone is unchanged; the decision is what moved.
+    """
     f = flow or {}
     sign = 1.0 if setup["direction"] == "long" else -1.0
     detail = {}
     # 1. regime: yesterday's label ranging (mean-reversion friendly).
-    detail["regime"] = state.get("regime_prior") == "ranging"
+    #    None when the prior day carries no label — a missing regime is
+    #    not a trending one.
+    detail["regime"] = (None if state.get("regime_prior") is None
+                        else state.get("regime_prior") == "ranging")
     # 2. structure: the trigger sits AT a prior-day level or day extreme.
     entry = setup["entry"]
     levels = [state.get("pdh"), state.get("pdl"), state.get("pdc")]
@@ -337,21 +351,21 @@ def confluence(setup: dict, state: dict, flow: "dict | None" = None) -> tuple:
     # 3. positioning: funding sign OPPOSITE the trade (the crowd pays us)
     #    and stretched (>= 70th pctile of |rate|).
     fs, fp = f.get("funding_sign"), f.get("funding_pctile")
-    detail["funding"] = (fs is not None and fp is not None
-                        and fs * sign < 0 and fp >= 70)
+    detail["funding"] = (None if fs is None or fp is None
+                         else (fs * sign < 0 and fp >= 70))
     # 4. OI: deleveraging over the last hour (forced flow exhausting).
     oi = f.get("oi_delta_1h_pct")
-    detail["oi"] = oi is not None and oi < 0
+    detail["oi"] = None if oi is None else oi < 0
     # 5. perp CVD: entering AGAINST the 1h perp taker delta (the
     #    profitable cohort's signature).
     pd = f.get("perp_delta_1h")
-    detail["perp_cvd"] = pd is not None and pd * sign < 0
+    detail["perp_cvd"] = None if pd is None else pd * sign < 0
     # 6. spot/perp divergence: spot flow NOT confirming the perp flow
     #    (divergence), or spot flow already with the trade.
     sd = f.get("spot_delta_1h")
-    detail["spot_perp_div"] = (sd is not None and pd is not None
-                              and (sd * pd < 0 or sd * sign > 0))
-    return sum(1 for v in detail.values() if v), detail
+    detail["spot_perp_div"] = (None if sd is None or pd is None
+                               else (sd * pd < 0 or sd * sign > 0))
+    return sum(1 for v in detail.values() if v is True), detail
 
 
 def confluence_momentum(setup: dict, state: dict,
@@ -367,7 +381,8 @@ def confluence_momentum(setup: dict, state: dict,
     sign = 1.0 if setup["direction"] == "long" else -1.0
     detail = {}
     # 1. regime: yesterday's label trending (continuation-friendly).
-    detail["regime"] = state.get("regime_prior") == "trending"
+    detail["regime"] = (None if state.get("regime_prior") is None
+                        else state.get("regime_prior") == "trending")
     # 2. structure: unchanged — the pullback holds AT structure.
     entry = setup["entry"]
     levels = [state.get("pdh"), state.get("pdl"), state.get("pdc")]
@@ -381,19 +396,19 @@ def confluence_momentum(setup: dict, state: dict,
     # 3. positioning: the crowd is NOT yet stretched with the trade —
     #    funding with the direction is fine only while un-crowded.
     fs, fp = f.get("funding_sign"), f.get("funding_pctile")
-    detail["funding"] = (fs is not None and fp is not None
-                        and not (fs * sign > 0 and fp >= 70))
+    detail["funding"] = (None if fs is None or fp is None
+                         else not (fs * sign > 0 and fp >= 70))
     # 4. OI: building over the last hour (new money joins the move).
     oi = f.get("oi_delta_1h_pct")
-    detail["oi"] = oi is not None and oi > 0
+    detail["oi"] = None if oi is None else oi > 0
     # 5. perp CVD: entering WITH the 1h perp taker delta.
     pd = f.get("perp_delta_1h")
-    detail["perp_cvd"] = pd is not None and pd * sign > 0
+    detail["perp_cvd"] = None if pd is None else pd * sign > 0
     # 6. spot/perp: spot flow confirms the trade (real demand, not
     #    perp-only leverage).
     sd = f.get("spot_delta_1h")
-    detail["spot_confirm"] = sd is not None and sd * sign > 0
-    return sum(1 for v in detail.values() if v), detail
+    detail["spot_confirm"] = None if sd is None else sd * sign > 0
+    return sum(1 for v in detail.values() if v is True), detail
 
 
 #: Which of the six axes read the live flow dict. Axes 1 (regime) and 2
@@ -423,6 +438,84 @@ def missing_axes(flow: "dict | None") -> int:
     f = flow or {}
     return sum(1 for _, keys in _FLOW_AXES
                if any(f.get(k) is None for k in keys))
+
+
+#: The proportional bar, kept EQUAL to the frozen grid's 4/6 so the
+#: change is about the denominator and not a quiet loosening of the
+#: threshold. The threshold itself remains the open question chantier A'
+#: measures forward; moving both at once would make neither readable.
+SELECT_SHARE = SELECT_MIN / 6
+
+#: Floor of judgeable axes. Below it a setup is refused for INSUFFICIENT
+#: DATA rather than selected on a lucky 2-of-2 — the failure mode a
+#: proportional bar opens and the old all-or-nothing rule did not have.
+MIN_JUDGEABLE = 4
+
+
+def select_verdict(score: int, detail: dict) -> tuple:
+    """(selected, reason, n_judged) — the intraday-2.3 decision rule.
+
+    Three changes, all from the 2026-08-11 panel and all arbitrated by
+    Vincent ("ok je valide go"):
+
+    **Structure is a VETO, not one point of six** (3 voices of 4). A
+    setup that is not AT a level is not a weaker setup, it is a
+    different thing: *"la localisation n'est pas négociable en
+    intraday"*. Under the old count it could be selected on four flow
+    axes while sitting nowhere.
+
+    **Unjudgeable axes leave the DENOMINATOR** (4 of 4 to kill the old
+    rule, 3 of 4 on this replacement). Counting an absent input as
+    hostile made the layer partly measure how often the infrastructure
+    captured flow — *"si les flux tombent lors des pics de volatilité,
+    la sélection filtre la qualité du réseau, pas la qualité du
+    setup"*.
+
+    **A floor on judgeable axes**, because the proportional bar opens a
+    failure the old rule could not have: 2 favorable out of 2 judged is
+    100% and means nothing.
+
+    The SHARE is unchanged at 4/6. The threshold is the question
+    chantier A' measures forward, and moving the denominator and the bar
+    in one step would leave neither readable.
+    """
+    n_judged = sum(1 for v in detail.values() if v is not None)
+    if detail.get("structure") is not True:
+        return False, "structure veto", n_judged
+    if n_judged < MIN_JUDGEABLE:
+        return False, f"insufficient data ({n_judged} judgeable axes)", n_judged
+    if score < SELECT_SHARE * n_judged:
+        return False, None, n_judged
+    return True, None, n_judged
+
+
+#: Gamma regimes and the family each one ALLOWS. Unanimous (4/4): the
+#: dealers' hedging regime is not a confluence point, it decides WHICH
+#: KIND of setup the day offers — *"le GEX ne bouge pas en 5 minutes…
+#: n'en fais pas un point de score, c'est un filtre amont"*. Long gamma
+#: means dealers sell strength and buy weakness, compressing the tape:
+#: fades work, continuations do not. Short gamma is the mirror.
+GAMMA_FAMILIES = {"long": ("t1_sweep_cvd", "t2_absorption",
+                           "t3_capitulation"),
+                  "short": ("t4_pullback",)}
+
+
+def gamma_regime(gex_musd_1pct: "float | None") -> "str | None":
+    """'long' | 'short' | None (unknown — every family stays allowed).
+
+    None is deliberately PERMISSIVE where the confluence axes are
+    strict. A selector that silently blocked every setup when Deribit
+    was unreachable would turn a data outage into a no-trade day, which
+    is the same conflation of infrastructure with signal the tri-state
+    rewrite just removed one level down.
+    """
+    if gex_musd_1pct is None:
+        return None
+    return "long" if gex_musd_1pct > 0 else "short"
+
+
+def family_allowed(family: str, regime: "str | None") -> bool:
+    return regime is None or family in GAMMA_FAMILIES.get(regime, ())
 
 
 #: A candidate axis is "on" at these bars of the trailing distribution:
