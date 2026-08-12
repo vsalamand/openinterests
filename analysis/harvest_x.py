@@ -87,18 +87,44 @@ Réponds UNIQUEMENT par un tableau JSON, sans texte autour.
 Si rien ne qualifie, réponds `[]`."""
 
 
-#: Live X search. THIS is the whole point of the source, and its first
-#: live call did not send it: a plain chat completion has no access to
-#: the last 24 hours, so `grok-4` answered `[]` — which was the honest
-#: answer to a question it could not research. The body is owned here
-#: rather than in `panel._openai_compat_call` because the panel must NOT
-#: start paying for live search on every review.
+#: THE SOURCE IS BLOCKED AT THE VENDOR. Established by five probe rounds
+#: on 2026-08-12, recorded here so nobody re-derives it:
 #:
-#: The shape is asserted by the run, not by my confidence in it: the
-#: render reports the CITATION COUNT, and zero citations means the model
-#: answered from memory whatever the parameters claimed. A schema this
-#: file got wrong would surface as an HTTP 400 rather than as a quiet
-#: wrong answer, which is the failure mode worth having.
+#:   1. `search_parameters` at the top level -> HTTP 410 Gone,
+#:      "Live search is deprecated. Please switch to the Agent Tools API".
+#:   2. `tools[0].type` accepts exactly `function` or `live_search` — the
+#:      serde deserializer echoes its COMPLETE variant set. Both
+#:      `x_search` and `x_keyword_search` (the latter is what Grok said
+#:      about its own API) are rejected identically to a deliberately
+#:      bogus string.
+#:   3. `sources` is a SIBLING of `type` on the tool object, not a nested
+#:      key: the 422 anchors at `tools[0]`, and supplying it nested
+#:      changed nothing.
+#:   4. Source types are `x`, `web`, `news`, `rss` — again the complete
+#:      enumerated set, and the one piece of schema truth this cost us.
+#:   5. And the well-formed body `{"type":"live_search","sources":
+#:      [{"type":"x"}]}` STILL returns 410. Deserialization runs before
+#:      the deprecation gate, so the shape parsed and was then refused on
+#:      policy: the block is unconditional and downstream of anything the
+#:      body can say.
+#:
+#: Migration target, named by the vendor's own error body: the Agent
+#: Tools API, which its quickstart reaches through `/v1/responses` rather
+#: than `/v1/chat/completions`. That is a different endpoint with a
+#: different request and response shape, so it is a build, not a tweak —
+#: and it needs Vincent's go, because the whole X source is worth what he
+#: judges a daily idea flow to be worth.
+#:
+#: Until then this constant stays as the record of what was tried. The
+#: call below still sends it, which is deliberate: the source reports a
+#: BREAKDOWN every day rather than silently pretending X is quiet, and a
+#: loud daily failure is the correct state for something that is broken.
+#:
+#: Also found, unrelated but load-bearing: `grok-4` (our configured id)
+#: is absent from `/v1/models`, which serves `grok-4.3`, `grok-4.5`,
+#: `grok-4.20-*`. It still answers — but a plain completion without
+#: search invented BTC levels at "66-68k", which is exactly what the
+#: citation count exists to expose.
 SEARCH = {"mode": "on", "sources": [{"type": "x"}],
           "max_search_results": 30, "return_citations": True}
 
