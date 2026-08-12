@@ -809,6 +809,16 @@ fakes, zero network.
   the probe with `git fetch --quiet origin main && git reset --hard
   --quiet origin/main` before running anything — the same DATA_KEEP-safe
   hard-reset the crons already do daily, not a new risk.
+  **The reset does not save you from the ORDER** (2026-08-12, four panel
+  voices spent scoring a superseded document): the probe fires on the
+  push that TOUCHES the marker, and that push lands on the BRANCH — so
+  a probe whose subject is merged in the same ship loop must be merged
+  FIRST and the marker touched after, or the reset faithfully pulls a
+  `main` that does not yet carry the thing under review. Every probe
+  that depends on a specific version therefore greps a MARKER of that
+  version and `exit 1`s when the count is zero: a probe that reviews
+  the wrong artefact is worse than one that fails, because its output
+  looks like an answer.
 - Same-day caches `briefs/{date}-BTC.{state,read}.json`: a non-fresh re-run
   re-renders and resends for $0.
 - Check-in days: the state cache means the spot shown is the 06:30 snapshot.

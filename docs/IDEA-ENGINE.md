@@ -1,8 +1,9 @@
 # Moteur d'idées — générer des idées de trades intraday, quotidiennement
 
-Plan v1, 2026-08-12, sur demande de Vincent : *« le but est de générer
-des idées de trades intraday en quotidien »*. Soumis au panel pour
-notation.
+Plan **v5**, 2026-08-12, sur demande de Vincent : *« le but est de
+générer des idées de trades intraday en quotidien »*. Itéré par la
+boucle de validation notée — rounds 1 à 4 : 3,0 → 3,25 → 3,75 → 3,6.
+Le journal des objections et de ce qu'elles ont changé est au §8.
 
 ## 0. TRANCHÉ : (A), entrée de recherche
 
@@ -65,6 +66,12 @@ dénominateur mordre en bas — pas l'inverse.
    voix n'ont pas. « De quoi les traders parlent AUJOURD'HUI » est une
    donnée qu'on ne possède pas et qu'on ne peut pas reconstituer. C'est
    la source la plus différenciante — et la plus bruitée.
+   **Filtre d'entrée** (Gemini, round 4) : une idée n'entre en `captée`
+   que si **au moins deux comptes distincts** décrivent le MÊME
+   mécanisme. Un trader isolé qui commente une bougie est du bruit ;
+   deux qui décrivent indépendamment la même mécanique est un signal
+   faible mais réel. Le filtre est déterministe et s'applique à la
+   capture, donc il ne coûte aucune attention.
 2. **La cohorte smart-money HL.** On archive les positions des comptes
    les plus rentables toutes les 15 minutes depuis le 2026-08-09.
    **Correction du round 2** (Fable, siège CFO) : la v2 la vendait
@@ -118,11 +125,31 @@ forking-paths que la date ne voit pas. Trois fermetures :
    d'abord tenir sur des données exogènes ou sur un **instrument non
    utilisé pour la capture** avant d'être câblée sur l'instrument
    d'origine.
-   **Réserve, round 3 (Fable)** : SOL et HYPE n'ont qu'un jour
-   d'archive. Cette fermeture est **décorative jusqu'en octobre**, et
-   le dire vaut mieux que la compter. Règle : un instrument ne compte
-   comme validation croisée qu'à partir de **4 semaines d'archive**.
-   D'ici là, seules les données exogènes qualifient.
+
+   **Correction, round 4.** Fable maintient que cette fermeture est
+   *« décorative jusqu'en octobre »* — et sur la v4 telle qu'écrite,
+   il a raison. Mais la v4 avait tort, et c'est une erreur à moi :
+   elle confondait **archiver en direct** et **disposer d'un
+   historique**. Le verrou temporel porte sur la tape qui a INSPIRÉ
+   l'idée (BTC/ETH) ; il ne dit rien de l'historique d'un AUTRE
+   instrument, qui n'a inspiré personne. Or les bougies Binance de
+   SOL et des alts liquides remontent à des années et sont
+   récupérables aujourd'hui.
+
+   Donc la fermeture se scinde selon les axes dont le détecteur a
+   besoin :
+
+   | Axes du détecteur | Validation croisée | Disponible |
+   |---|---|---|
+   | prix / structure / volume | historique d'un instrument non-capteur | **aujourd'hui**, profondeur en années |
+   | flux (funding, OI, positionnement, on-chain) | archive live SOL/HYPE | **4 semaines minimum** |
+
+   Ce qui reste vrai de la réserve de Fable : pour un détecteur de
+   flux, la fermeture ne mord pas avant l'automne, et une idée
+   flux-dépendante née de notre tape le porte comme limite écrite.
+   Ce qui devient faux : la majorité des détecteurs candidats sont
+   prix/structure, et pour ceux-là la validation croisée est
+   exécutable dès la première spécification.
 3. **Priorisation PRÉ-ENREGISTRÉE du câblage** (ChatGPT). L'ordre de
    câblage suit un score déterministe — source (exogène > smart-money >
    X > tape), jugeabilité, nouveauté contre la carte des écoles, coût
@@ -210,6 +237,19 @@ intervention humaine.
 `docs/IDEA-POOL.md` reste la vue LISIBLE, rendue depuis le JSON — jamais
 saisie à la main. Deux surfaces, une source.
 
+**Liste blanche de variables** (ChatGPT, round 4) : le même `check_schema.py`
+porte, par école de la carte de couverture, les **5 à 10 variables
+autorisées** et leurs transformations. Une règle qui invoque une
+variable hors liste est refusée par le CI ; l'ajouter est un ticket
+`feature-change` qui consomme un **quota mensuel de 2**.
+
+C'est la grammaire du quota P3 appliquée un cran plus bas, et pour la
+même raison : sans elle, le forking-paths que la date de capture ferme
+se rouvre par l'ingénierie de variables — on ne change pas d'hypothèse,
+on change de mesure jusqu'à ce qu'elle passe. Le coût est nul à
+l'exécution (c'est une clé du schéma, pas un point de contrôle
+supplémentaire).
+
 ## 4ter. Ce que « spécifiable » et « jugeable » veulent dire
 
 ChatGPT, round 2 : sans définition opérationnelle, le débit « ne tient
@@ -256,6 +296,25 @@ Zéro triche : ça ne publie aucune idée non mesurée, ça ne crée aucune
 attente de performance. Ça rend simplement visible qu'une machine
 tourne. Coût : une ligne rendue depuis le JSON du pool.
 
+**Round 4, deux voix : trop abstrait pour être lu.** *« le top-3 sans
+niveaux risque d'être illisible ou frustrant »* (Fable), *« trop
+abstrait pour créer de l'engagement »* (Grok). Ils ont raison qu'une
+liste de titres ne se lit pas. Le remède de Grok tient dans la
+contrainte : chaque idée du top-3 porte **une phrase de mécanisme et
+sa source** — *« quand X se produit, Y suit, parce que Z ; vu chez
+deux comptes le 12 août »* — et toujours **aucun niveau, aucune
+direction, aucune échéance**.
+
+La différence est nette et vérifiable : un mécanisme se raconte au
+présent général et ne se trade pas ; un setup porte un prix. Le lint
+existant refuse déjà tout nombre absent de l'état, ce qui rend la
+frontière mécanique plutôt que morale.
+
+Et la mesure, puisque les notes lecteur sont retirées : le retour
+arrive **dans la conversation de build**, à la question ouverte du
+rituel du vendredi qui existe déjà. Pas de nouveau canal — celui-là
+est le canal.
+
 ## 4sexies. Le budget d'attention est MESURÉ avant d'être supposé
 
 Les quatre voix ont relevé que les ~3 h/semaine sont une estimation, et
@@ -270,6 +329,14 @@ la mesure dépasse l'estimation (Gemini).
 Une estimation qu'on n'a pas mesurée est une hypothèse, et ce document
 passe son temps à dire qu'on ne construit pas sur des hypothèses non
 mesurées.
+
+**Les quatre voix du round 4 relèvent la même chose**, y compris celle
+qui juge le coût « sous contrôle » : les 3 h/semaine sont affirmées.
+Le chronomètre de la quinzaine 1 porte donc **deux colonnes** dès le
+premier jour — process et production (§4nonies) — parce que mesurer le
+total sans le partager ne dirait pas si le moteur passe son temps à se
+gouverner. Une seule horloge, deux colonnes, aucun instrument
+supplémentaire.
 
 ## 4septies. Les verrous doivent COÛTER MOINS QU'ILS NE PROTÈGENT
 
@@ -312,6 +379,90 @@ document en refuse le principe ailleurs.
 (Fable, round 3) est refusée pour ce motif. Un refus inscrit vaut mieux
 qu'un chiffre inventé.
 
+### Le refus tenait sur le PRIX, pas sur le déclencheur (round 4)
+
+Le round 4 s'est partagé 2-2 sur ce refus, et les trois voix qui le
+contestent demandent toutes la même chose — qui n'est pas un prix :
+*« un plan d'emballage conditionnel, sinon c'est une esquive
+opérationnelle »* (ChatGPT), *« une condition d'activation
+commerciale automatique »* (Gemini), *« quel actif est vendable si
+AUCUN détecteur ne passe »* (Fable). Grok refuse le refus en bloc,
+y compris la readiness.
+
+Ils ont raison et j'avais confondu deux demandes. **Écrire un prix
+aujourd'hui reste refusé** — c'est de la fiction, et le motif ne
+change pas. **Écrire le DÉCLENCHEUR ne coûte rien et ferme un vrai
+trou** : sans lui, le jour où un détecteur passe la barre stricte, on
+découvre qu'il faut quatre semaines pour décider quoi en faire.
+
+> **Déclencheur, pré-écrit** : dès que **deux** détecteurs issus du
+> moteur franchissent la barre STRICTE, la question du format payant
+> est portée à Vincent — avec, prêts : le format exact de la carte
+> lecteur (celui des familles existantes), la cadence tenable mesurée
+> sur les douze semaines écoulées, et le compte de détecteurs vivants.
+> **Aucun prix, aucune grille, aucun engagement commercial** : la
+> décision est la sienne, ce document prépare seulement le dossier.
+
+Et la réponse à Fable, siège CRO — *si aucun détecteur ne passe*, il
+n'y a pas d'actif vendable, et c'est le résultat correct. Une base
+d'idées refusées n'a de valeur que pour qui construit ; la vendre
+serait vendre le processus d'un moteur qui vient d'échouer.
+
+## 4nonies. LA GOUVERNANCE NE DOIT PAS GROSSIR PLUS VITE QUE LA PRODUCTION
+
+C'est l'objection qui tient Fable à 3/5 depuis deux rounds, et elle est
+plus grave que les autres parce qu'elle vise ce que ce document est
+devenu : *« le plan a désormais plus de verrous que de sources
+productives ; le risque n°1 n'est plus la dérive, c'est un moteur
+parfaitement gouverné qui ne produit rien, et aucun ratio
+process/production n'est suivi »*.
+
+Le round 4 pose d'ailleurs deux exigences contradictoires — Grok veut
+**supprimer** des verrous (*« éviter la paralysie bureaucratique »*),
+Fable et Gemini veulent en **ajouter** (données exogènes nommées,
+protocole aveugle). Aucun goût ne tranche ça. Un chiffre, si.
+
+**L'instrument.** Dès la semaine 1, on chronomètre deux compteurs :
+le temps passé sur les verrous, le CI, le schéma et les fiches
+(**process**) et le temps passé à écrire des règles déterministes
+(**production**). Ils sont mesurés par la même horloge que le budget
+d'attention du §4sexies — pas un nouvel instrument, une seconde
+colonne.
+
+> **Seuil : > 40 % de process à la relecture des 6 semaines →
+> simplification OBLIGATOIRE.** Pas « à discuter » : le plan désigne
+> d'avance ce qui saute en premier — le plafond de stock, puis la
+> purge à 14 jours, puis le score de priorisation — dans cet ordre,
+> parce que c'est l'ordre inverse de ce qu'ils protègent.
+
+**Le compte net de verrous, tenu à jour.** v4 : verrou temporel,
+verrou d'état/schéma CI, une-spécification-par-anomalie, validation
+croisée, priorisation pré-enregistrée, plafond de flux, plafond de
+stock, purge 14 jours, deux barres = **10**. v5 ajoute le filtre de
+source X, la liste blanche de variables et le protocole aveugle, et
+**absorbe les trois dans des mécanismes existants** — le filtre dans
+la moisson, la liste blanche dans `check_schema.py`, l'aveugle dans le
+gabarit de fiche. Aucun n'est un point de contrôle nouveau, aucun ne
+demande une décision humaine. **v5 : 10.** Si ce compte monte au
+round suivant, c'est que j'ai eu tort ici.
+
+## 4decies. Le protocole AVEUGLE — la fuite humaine, partiellement fermée
+
+La v4 inscrivait la fuite humaine comme limite irréductible : celui qui
+écrit les règles a vu la tape. Gemini propose une fermeture partielle
+qui ne coûte rien à l'exécution : **masquer le nom de l'actif et les
+dates réelles** pendant la rédaction des règles déterministes.
+
+Ce que ça ferme : on ne peut plus écrire « seuil à 0,6 % » parce qu'on
+se souvient que le 14 août BTC a bougé de 0,6 %. Ce que ça ne ferme
+pas : on se souvient quand même de la forme générale du marché. La
+limite reste écrite — elle rétrécit, elle ne disparaît pas.
+
+Mécaniquement : le gabarit de fiche présente les données d'appui
+anonymisées (`instrument A`, `J`, `J+1`), et l'identité n'est révélée
+qu'à la transition `spécifiée` → `câblée`, quand les règles sont
+figées. C'est un champ du schéma, donc c'est le CI qui l'applique.
+
 ## 5. Le pool comme artefact
 
 `docs/IDEA-POOL.md` existe déjà (synthèse à 4 voix du 2026-08-11) et
@@ -341,6 +492,15 @@ proposés ne s'excluent pas — on prend les deux.
 - **4 semaines, la source X.** Si moins de 10 % des idées Grok sont
   jugées spécifiables, l'API payante est coupée. Quatre semaines font
   ~30 appels : assez pour savoir (Gemini, ChatGPT).
+- **4 semaines, la preuve d'APPRENTISSAGE** (ChatGPT, round 4 : *« il
+  manque une preuve d'apprentissage avant la semaine 12 »*). Deux
+  nombres, calculés par script, sans lecteur : la part des idées
+  spécifiées qui passent le test de jugeabilité (≥ 70 % de barres
+  non-`None`), et le délai médian capture → fiche complète. **Seuil
+  d'échec : moins de 50 % de jugeables** → la source est coupée ou
+  les axes simplifiés, au choix, mais l'un des deux. Ce n'est pas une
+  mesure d'edge — c'est la mesure que la machine APPREND quelque chose
+  avant douze semaines, qui est un objet différent et qui manquait.
 - **12 semaines, le moteur entier.** Écrit ci-dessous, chiffré.
 
 Le second est le vrai. Fable l'a formulé ainsi : *« un détecteur câblé
@@ -397,6 +557,27 @@ différentes**, et la v3 les confondait sous une seule barre.
 |---|---|---|
 | **Le moteur survit-il ?** | tuer un moteur qui marche | **permissive** : n ≥ 40, IC 80 %, borne basse > témoin gelé |
 | **Un détecteur va-t-il au lecteur ?** | publier un détecteur perdant | **stricte** : n ≥ 30, IC 90 %, borne basse > `max(témoin gelé, 0R net de friction)` |
+
+**Le plancher manquait du côté SURVIE (Fable, round 4).** La v4 posait
+le plancher absolu sur la barre stricte seulement, et Fable a trouvé le
+trou que ça laissait : *« un détecteur à −0,1R maintient le moteur en
+vie indéfiniment »*, puisque tous nos témoins gelés sont négatifs. Un
+moteur qui survit en produisant du −0,1R est un tunnel de recherche
+financé à perte — exactement ce que le §4quater prétendait empêcher.
+
+Le plancher passe donc des deux côtés, et **ce qui distingue les deux
+barres n'est plus la présence du plancher mais l'estimateur qu'on lui
+oppose** :
+
+| Décision | n | IC | Contre le témoin gelé | Contre 0R net de friction |
+|---|---|---|---|---|
+| **Survie du moteur** | ≥ 40 | 80 % | borne basse > témoin | **espérance PONCTUELLE > 0R** |
+| **Bascule lecteur** | ≥ 30 | 90 % | borne basse > témoin | **borne BASSE > 0R** |
+
+La séparation tient : la survie demande que le moteur ne perde PAS
+d'argent en moyenne, la publication demande qu'on soit *confiant* qu'il
+en gagne. C'est la même quantité, jugée à deux niveaux de preuve —
+donc un vrai gradient, pas deux seuils arbitraires.
 
 C'est la doctrine du faux négatif appliquée à sa propre gouvernance :
 là où l'erreur chère est de tuer trop tôt, on est permissif ; là où
@@ -472,15 +653,38 @@ Round 3 : **4/5, 4/5, 4/5, 3/5** — moyenne 3,75. Adopté en v4 :
 | SOL/HYPE : 1 jour d'archive | Fable | 4 semaines minimum pour qualifier |
 | La fuite humaine sur « quoi spécifier » | Fable, ChatGPT | inscrite comme limite connue |
 
-**Questions du round 4 :**
+Round 4 : **3/5, 4/5, 4,5/5, 3/5** — moyenne 3,6. Les deux voix qui
+répondent explicitement à la question de la double barre la valident
+(*« ce n'est pas un compromis mou, c'est la bonne séparation des
+erreurs »*, ChatGPT ; *« irréprochable »*, Gemini) et aucune ne la
+conteste ; ce qui reste bloquant est ailleurs. Adopté en v5 :
 
-1. Séparer la barre en DEUX (permissive pour la survie du moteur,
-   stricte pour la bascule lecteur) résout-il vraiment la contradiction
-   Fable/Grok, ou est-ce un compromis déguisé ?
-2. Le refus enregistré sur le modèle de revenu est-il recevable, ou
-   est-ce une esquive ?
-3. Reste-t-il quelque chose entre cette version et 5/5 ? Si oui,
-   nomme-le précisément. Si non, dis-le.
+| Objection | Voix | Réponse en v5 |
+|---|---|---|
+| Le plancher 0R manque du côté SURVIE — un −0,1R vit indéfiniment | Fable | §6, plancher des deux côtés ; les barres se distinguent par l'ESTIMATEUR |
+| La gouvernance grossit plus vite que la production | Fable (2 rounds) | §4nonies, ratio process/production + compte net de verrous inchangé |
+| Le refus revenu est une esquive opérationnelle | 3/4 | §4octies, refus MAINTENU sur le prix, déclencheur pré-écrit |
+| La validation croisée est décorative jusqu'en octobre | Fable | §3bis, correction : l'historique d'un autre instrument est disponible aujourd'hui pour les axes prix/structure |
+| Aucune preuve d'apprentissage avant la semaine 12 | ChatGPT | §6, bilan à 4 semaines, seuil 50 % de jugeables |
+| Le forking-paths se rouvre par l'ingénierie de variables | ChatGPT | §4bis, liste blanche + quota `feature-change` |
+| La fuite humaine reste ouverte | Gemini, Grok | §4decies, protocole aveugle |
+| Le top-3 hebdo est trop abstrait pour être lu | Fable, Grok | §4quinquies, une phrase de mécanisme + source, toujours sans niveaux |
+| La file X va s'engorger de bruit | Gemini | §3, deux comptes distincts minimum |
+| Trop de verrous, risque de paralysie | Grok | §4nonies, l'ordre de démontage est écrit d'avance |
+
+**Questions du round 5 :**
+
+1. Le plancher « espérance ponctuelle > 0R » pour la survie et
+   « borne basse > 0R » pour la publication est-il un vrai gradient de
+   preuve, ou deux seuils arbitraires habillés ?
+2. Le ratio process/production avec démontage pré-ordonné répond-il à
+   « plus de verrous que de sources productives », ou n'est-ce qu'un
+   onzième verrou déguisé en remède ?
+3. Le déclencheur de monétisation sans prix est-il l'objet que vous
+   demandiez, ou l'esquive continue-t-elle ?
+4. Reste-t-il quelque chose entre cette version et 5/5 ? Si oui,
+   nomme-le précisément et dis ce qu'il vaut en points. Si non,
+   dis-le.
 
 ## 6bis. Le coût qui n'était pas chiffré
 
