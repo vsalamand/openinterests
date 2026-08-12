@@ -396,3 +396,18 @@ def test_an_account_without_a_url_still_reaches_our_refusal_ledger():
     assert kept == []
     assert len(refused) == 1
     assert "alice" in refused[0][1] and "bob" in refused[0][1]
+
+
+def test_the_cost_rides_the_same_call_as_the_result(tmp_path):
+    """The probe used to make a SECOND paid call just to read usage —
+    wasteful, and misleading on a source this variable: two calls are two
+    experiments, and printing them side by side invites reading them as
+    one. A day's cost and a day's yield must come from one invocation, or
+    cost-per-idea cannot be computed at all."""
+    resp = _responses("[]", searches=["x_keyword_search"])
+    resp["usage"] = {"cost_in_usd_ticks": 400000000, "input_tokens": 15652}
+    result = hx.harvest_x(lambda p, q: resp)
+    assert result["usage"]["input_tokens"] == 15652
+    text = hx.render(result, tmp_path / "p.jsonl")
+    assert "0.040 $" in text
+    assert "15652 tokens" in text
