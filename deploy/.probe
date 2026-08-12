@@ -1,55 +1,81 @@
-# Fetch xAI's Agent Tools docs from the VPS. The dev container's egress
-# proxy blocks docs.x.ai, and the 410 body named this API as the
-# migration target — so rather than guess the schema a second time, read
-# it. Guessing once already cost a probe cycle; the difference is that
-# the guess failed LOUDLY, which is why we know.
+# Settle the Agent Tools schema BY EXPERIMENT, not by belief.
 #
-# No repo code is involved, so no marker check: this probe cannot run a
-# stale version of anything.
+# Where we are: `search_parameters` is 410 Gone. The docs pages are SPA
+# shells with zero content. Grok self-described a schema but named
+# `grok-3` — a model its own provider no longer serves, per the model
+# blob served by the same host — so its recall is demonstrably stale and
+# is not something to build on.
+#
+# So: ask the API itself. An invalid tool type usually makes a 400 echo
+# the accepted enum, which settles the name in one request. That is the
+# cheapest possible falsification, and it beats three more rounds of
+# reading about it.
 set -e
 cd ~/openinterests
 git fetch --quiet origin main
 git reset --hard --quiet origin/main
 echo "=== HEAD: $(git rev-parse --short HEAD) ==="
 set +e
+set -a; . ./.env; set +a
 
-for U in "https://docs.x.ai/developers/tools/x-search" \
-         "https://docs.x.ai/docs/guides/tools/overview" \
-         "https://docs.x.ai/developers/tools/web-search"; do
-    echo
-    echo "############ $U ############"
-    echo
-    # -L follows redirects; the SPA shell would be useless, so print the
-    # raw body and let the reader see which it is.
-    curl -sS -L --max-time 45 "$U" | head -c 20000
-    echo
+echo
+echo "############ 1. LES DOCS EN TEXTE BRUT, SI ELLES EXISTENT ############"
+echo
+for U in "https://docs.x.ai/llms.txt" "https://docs.x.ai/llms-full.txt"; do
+    echo "----- $U -----"
+    curl -sS -L --max-time 30 "$U" | head -c 4000
+    echo; echo
 done
 
 echo
-echo "############ LE SCHÉMA, DEMANDÉ À GROK LUI-MÊME ############"
+echo "############ 2. L'API ELLE-MÊME : que dit-elle d'un outil bidon ? ############"
 echo
-# Grok knows its own API. A plain completion (no tools) is enough, and
-# it cross-checks whatever the docs pages returned.
-set -a; . ./.env; set +a
 PYTHONPATH=src ./.venv/bin/python - <<'PY'
-import json, os, sys
-sys.path.insert(0, "analysis")
+import os, sys
 from openinterests.data.http import post_json
 key = os.environ.get("XAI_API_KEY")
-q = ("Donne le corps JSON EXACT d'une requête POST à l'API xAI Agent "
-     "Tools pour que grok cherche des posts X récents, en remplacement de "
-     "`search_parameters` (déprécié, 410). Précise : l'URL exacte de "
-     "l'endpoint, le nom exact du champ qui déclare les outils, la chaîne "
-     "exacte du type d'outil pour la recherche X, ses paramètres, et où "
-     "se trouvent le texte de la réponse et les citations dans le corps "
-     "renvoyé. Donne un exemple minimal complet.")
+model = os.environ.get("OI_XAI_MODEL", "grok-4")
+
+def attempt(label, tools):
+    body = {"model": model,
+            "messages": [{"role": "user", "content": "Cherche des posts X récents sur bitcoin."}],
+            "max_completion_tokens": 500}
+    if tools is not None:
+        body["tools"] = tools
+    try:
+        r = post_json("https://api.x.ai/v1/chat/completions", body,
+                      headers={"Authorization": f"Bearer {key}"}, timeout=120)
+        msg = (r.get("choices") or [{}])[0].get("message") or {}
+        print(f"[{label}] OK")
+        print("   content:", (msg.get('content') or '')[:300])
+        print("   keys(message):", sorted(msg.keys()))
+        print("   keys(response):", sorted(r.keys()))
+    except Exception as e:
+        print(f"[{label}] {type(e).__name__}: {str(e)[:900]}")
+    print()
+
+# A deliberately impossible type: the error body is the documentation.
+attempt("type bidon", [{"type": "zzz_not_a_real_tool"}])
+# The two candidate names, both plausible, only one (at most) real.
+attempt("x_search", [{"type": "x_search"}])
+attempt("x_keyword_search", [{"type": "x_keyword_search",
+                             "x_keyword_search": {"query": "bitcoin",
+                                                  "mode": "Latest",
+                                                  "max_results": 10}}])
+PY
+
+echo
+echo "############ 3. LES MODÈLES RÉELLEMENT SERVIS ############"
+echo
+PYTHONPATH=src ./.venv/bin/python - <<'PY'
+import os
+from openinterests.data.http import get_json
+key = os.environ.get("XAI_API_KEY")
 try:
-    r = post_json("https://api.x.ai/v1/chat/completions",
-                  {"model": os.environ.get("OI_XAI_MODEL", "grok-4"),
-                   "messages": [{"role": "user", "content": q}],
-                   "max_completion_tokens": 4000},
-                  headers={"Authorization": f"Bearer {key}"}, timeout=180)
-    print((r["choices"][0]["message"].get("content") or "")[:6000])
+    r = get_json("https://api.x.ai/v1/models",
+                 headers={"Authorization": f"Bearer {key}"}, timeout=60)
+    for m in (r.get("data") or []):
+        print(" ", m.get("id"))
 except Exception as e:
-    print(f"{type(e).__name__}: {e}")
+    print(f"{type(e).__name__}: {str(e)[:400]}")
 PY
