@@ -69,21 +69,69 @@ def test_t3_an_unpayable_flip_spends_the_episode():
     assert out == []
 
 
-def test_confluence_scores_the_six_frozen_axes():
-    setup = {"direction": "long", "entry": 69000.0}
-    state = {"regime_prior": "ranging", "pdl": 69010.0}
+def test_confluence_scores_the_eight_axes():
+    """Six since 2.2, EIGHT since intraday-2.4: volume (effort vs result)
+    and spot-in-level joined on the panel's unanimous finding that the
+    grid never looked at volume and never looked at spot conviction."""
+    setup = {"direction": "long", "entry": 69000.0, "ts": 100}
+    state = {"regime_prior": "ranging", "pdl": 69010.0,
+             "vol_sorted": [float(v) for v in range(1, 101)],
+             "range_sorted": [float(r) for r in range(1, 101)]}
     flow = {"funding_sign": -1, "funding_pctile": 80,      # crowd pays us
             "oi_delta_1h_pct": -0.5,                       # deleveraging
             "perp_delta_1h": -50.0,                        # entry against
-            "spot_delta_1h": 10.0}                         # spot diverges
-    score, detail = detect22.confluence(setup, state, flow)
-    assert score == 6 and all(detail.values())
+            "spot_delta_1h": 10.0,                         # spot diverges
+            "coinbase_premium_pct": 0.05}                  # US bid, long
+    # Heavy volume, narrow range: absorption, the fade's favorable shape.
+    candles = [{"t": 100, "h": 10.5, "l": 10.0, "v": 95.0}]
+    score, detail = detect22.confluence(setup, state, flow, candles=candles)
+    assert score == 8 and all(v is True for v in detail.values())
     assert sorted(detail) == ["funding", "oi", "perp_cvd", "regime",
-                              "spot_perp_div", "structure"]
+                              "spot_perp_div", "spot_premium", "structure",
+                              "volume"]
     # Crowded the WRONG way (funding pays the trade's side): axis off.
-    score2, d2 = detect22.confluence(setup, state, {**flow,
-                                                    "funding_sign": 1})
-    assert score2 == 5 and d2["funding"] is False
+    score2, d2 = detect22.confluence(setup, state,
+                                     {**flow, "funding_sign": 1},
+                                     candles=candles)
+    assert score2 == 7 and d2["funding"] is False
+    # Heavy volume that DID move price is not absorption — for a FADE.
+    wide = [{"t": 100, "h": 90.0, "l": 1.0, "v": 95.0}]
+    score3, d3 = detect22.confluence(setup, state, flow, candles=wide)
+    assert d3["volume"] is False and score3 == 7
+    # A premium against the trade turns the spot axis off.
+    _, d4 = detect22.confluence(setup, state,
+                                {**flow, "coinbase_premium_pct": -0.05},
+                                candles=candles)
+    assert d4["spot_premium"] is False
+
+
+def test_the_momentum_grid_wants_expansion_where_the_fade_wants_absorption():
+    """The volume axis is a MIRROR, not a shared condition: a
+    continuation is confirmed by heavy volume that DOES move price."""
+    setup = {"direction": "long", "entry": 69000.0, "ts": 100}
+    state = {"regime_prior": "trending", "pdl": 69010.0,
+             "vol_sorted": [float(v) for v in range(1, 101)],
+             "range_sorted": [float(r) for r in range(1, 101)]}
+    narrow = [{"t": 100, "h": 10.5, "l": 10.0, "v": 95.0}]
+    wide = [{"t": 100, "h": 90.0, "l": 1.0, "v": 95.0}]
+    _, fade_narrow = detect22.confluence(setup, state, {}, candles=narrow)
+    _, mom_narrow = detect22.confluence_momentum(setup, state, {},
+                                                 candles=narrow)
+    _, mom_wide = detect22.confluence_momentum(setup, state, {}, candles=wide)
+    assert fade_narrow["volume"] is True
+    assert mom_narrow["volume"] is False
+    assert mom_wide["volume"] is True
+
+
+def test_the_volume_axis_is_unjudgeable_without_candles():
+    """A caller with no candles gets None, not False. That distinction is
+    the whole point of the tri-state: a replay that cannot see the bar
+    must not report a hostile one."""
+    setup = {"direction": "long", "entry": 69000.0, "ts": 100}
+    state = {"regime_prior": "ranging", "pdl": 69010.0}
+    _, detail = detect22.confluence(setup, state, {})
+    assert detail["volume"] is None
+    assert detail["spot_premium"] is None
 
 
 def test_confluence_unjudgeable_counts_unfavorable():
@@ -95,22 +143,29 @@ def test_confluence_unjudgeable_counts_unfavorable():
     assert not detail["funding"] and not detail["perp_cvd"]
 
 
-def test_confluence_momentum_mirrors_the_frozen_shape():
-    setup = {"direction": "long", "entry": 69000.0}
-    state = {"regime_prior": "trending", "pdl": 69010.0}
+def test_confluence_momentum_mirrors_the_fade_shape():
+    setup = {"direction": "long", "entry": 69000.0, "ts": 100}
+    state = {"regime_prior": "trending", "pdl": 69010.0,
+             "vol_sorted": [float(v) for v in range(1, 101)],
+             "range_sorted": [float(r) for r in range(1, 101)]}
     flow = {"funding_sign": 1, "funding_pctile": 40,   # with, un-crowded
             "oi_delta_1h_pct": 0.5,                    # new money joins
             "perp_delta_1h": 50.0,                     # entry WITH flow
-            "spot_delta_1h": 10.0}                     # spot confirms
-    score, detail = detect22.confluence_momentum(setup, state, flow)
-    assert score == 6 and all(detail.values())
+            "spot_delta_1h": 10.0,                     # spot confirms
+            "coinbase_premium_pct": 0.05}              # US bid, long
+    candles = [{"t": 100, "h": 90.0, "l": 1.0, "v": 95.0}]   # expansion
+    score, detail = detect22.confluence_momentum(setup, state, flow,
+                                                 candles=candles)
+    assert score == 8 and all(v is True for v in detail.values())
     # Crowded WITH the trade (funding stretched same side): axis off.
     s2, d2 = detect22.confluence_momentum(
-        setup, state, {**flow, "funding_pctile": 85})
-    assert s2 == 5 and d2["funding"] is False
-    # Unjudgeable counts unfavorable, same bias as the fade layer.
-    s3, _ = detect22.confluence_momentum(setup, state, None)
-    assert s3 == 2 < detect22.SELECT_MIN
+        setup, state, {**flow, "funding_pctile": 85}, candles=candles)
+    assert s2 == 7 and d2["funding"] is False
+    # With no flow and no candles, six axes are UNJUDGEABLE rather than
+    # hostile — the tri-state, on the momentum mirror too.
+    s3, d3 = detect22.confluence_momentum(setup, state, None)
+    assert s3 == 2
+    assert detect22.unjudgeable(d3) == 6
 
 
 def test_the_null_arm_is_deterministic_and_needs_its_candle():
@@ -285,26 +340,19 @@ def test_t1_forwards_params_to_the_underlying_detector(monkeypatch):
     assert seen["params"] == {"depth_atr_frac": 0.4}
 
 
-def test_missing_axes_counts_unjudgeable_not_unfavorable():
-    """Both confluence functions return False for an absent input AND for
-    a hostile one. The bias toward the raw arm is deliberate; being
-    unable to SEE it is not — three of four panel voices hold this rule
-    may be the real defect behind SELECT_MIN."""
-    from openinterests.intraday.detect22 import missing_axes
-    assert missing_axes(None) == 4
-    assert missing_axes({}) == 4
-    # A fully served flow: nothing unjudgeable, whatever the verdicts.
-    full = {"funding_sign": 1.0, "funding_pctile": 80.0,
-            "oi_delta_1h_pct": -1.0, "perp_delta_1h": -5.0,
-            "spot_delta_1h": 2.0}
-    assert missing_axes(full) == 0
-    # A partial outage is counted per axis, not all-or-nothing.
-    assert missing_axes({"perp_delta_1h": -5.0, "spot_delta_1h": 2.0}) == 2
-    # An axis needing two inputs is unjudgeable when either is absent.
-    assert missing_axes({**full, "funding_pctile": None}) == 1
+def test_unjudgeable_reads_the_detail_not_the_flow():
+    """This replaced a `missing_axes(flow)` that INFERRED the count from
+    the flow dict. The two agreed until the grid grew: the volume axis
+    needs candles and the trailing distributions, not flow, so the
+    inference under-counted by one the moment intraday-2.4 landed. One
+    source of truth now — the detail the scorer actually produced."""
+    from openinterests.intraday.detect22 import unjudgeable
+    assert unjudgeable({"a": None, "b": None, "c": True}) == 2
+    assert unjudgeable({"a": True, "b": False}) == 0
+    assert unjudgeable({}) == 0
 
 
-def test_probe_axes_measures_absorption_without_scoring_it():
+def test_probe_axes_reports_the_percentiles_it_shares_with_the_axis():
     """The 2026-08-11 panel scored the six-axis grid 2.6/5 and named the
     absence of VOLUME as its first defect, unanimously. The axes are
     frozen 90 days and the threshold read measures the CURRENT grid, so
@@ -317,10 +365,10 @@ def test_probe_axes_measures_absorption_without_scoring_it():
     candles = [{"t": 100, "o": 1.0, "h": 10.5, "l": 10.0, "c": 1.0, "v": 95.0}]
     out = probe_axes({"ts": 100}, state, candles)
     assert out["vol_pctile"] >= 80 and out["range_pctile"] <= 40
-    assert out["absorption"] is True
-    # Heavy volume that DID move price is not absorption.
-    candles = [{"t": 100, "o": 1.0, "h": 90.0, "l": 1.0, "c": 1.0, "v": 95.0}]
-    assert probe_axes({"ts": 100}, state, candles)["absorption"] is False
+    # The absorption VERDICT moved into the scored grid (intraday-2.4);
+    # probe_axes keeps the raw percentiles it and the axis both read, so
+    # a future deadband can be measured rather than assumed.
+    assert "absorption" not in out
 
 
 def test_probe_axes_journals_the_oi_sign_the_panel_disagreed_on():
@@ -445,11 +493,12 @@ def test_confluence_reports_unjudgeable_as_none_not_false():
 def test_missing_axes_agrees_with_the_tri_state_detail():
     """Two ways of counting the same thing must not drift — the
     twin-defect this project keeps paying for."""
-    from openinterests.intraday.detect22 import confluence, missing_axes
+    from openinterests.intraday.detect22 import confluence, unjudgeable
     setup = {"direction": "long", "entry": 100.0}
     for flow in (None, {"perp_delta_1h": -5.0},
                  {"perp_delta_1h": -5.0, "spot_delta_1h": 2.0,
                   "oi_delta_1h_pct": -1.0, "funding_sign": 1.0,
                   "funding_pctile": 80.0}):
         _, detail = confluence(setup, {"regime_prior": "ranging"}, flow)
-        assert sum(1 for v in detail.values() if v is None) == missing_axes(flow)
+        assert unjudgeable(detail) == sum(1 for v in detail.values()
+                                          if v is None)

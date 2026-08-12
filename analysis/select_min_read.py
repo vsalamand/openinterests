@@ -65,8 +65,13 @@ from openinterests.research import strata                  # noqa: E402
 THRESHOLDS = (3, 4, 5)
 DESCRIPTIVE_ONLY = (0, 1, 2, 6)
 
-#: The frontier band: the scores the nested arms actually disagree about.
-FRONTIER = (SELECT_MIN - 1, SELECT_MIN)
+#: The frontier band is no longer a pair of SCORES. Under the tri-state
+#: denominator two setups with different judgeable counts face different
+#: bars, so "score is 3 or 4" stopped meaning anything; each card is
+#: stamped `sel_frontier` at emission against its OWN bar
+#: (`detect22.is_frontier`), and the read trusts that stamp rather than
+#: recomputing a band it can no longer define.
+FRONTIER = "sel_frontier (stamped per setup against its own bar)"
 
 #: Floors, pre-registered. The frontier floor is the one that gates the
 #: verdict — the pooled floor only gates whether the curve is drawn.
@@ -209,7 +214,7 @@ def uplift(rows: list, threshold: int) -> dict:
 
 def read(rows: list, days_elapsed: int = 0) -> dict:
     """The whole protocol, in the order it was pre-registered."""
-    frontier = [r for r in rows if r["score"] in FRONTIER]
+    frontier = [r for r in rows if r["frontier"]]
     out = {"n_pooled": len(rows), "n_frontier": len(frontier),
            "window_expired": days_elapsed >= WINDOW_DAYS,
            "verdict": None, "winner": None}
@@ -254,9 +259,9 @@ def render(rows: list, days_elapsed: int = 0) -> str:
                f"(floor {N_POOLED_MIN}) — the FLATTERING number: the "
                "nested arms share most of these setups")
     out.append(f"- FRONTIER N: {res['n_frontier']} (floor "
-               f"{N_FRONTIER_MIN}) — scores of exactly "
-               f"{FRONTIER[0]} or {FRONTIER[1]}, the only setups the "
-               "thresholds disagree about, and the N this verdict rests on")
+               f"{N_FRONTIER_MIN}) — setups within one axis of their OWN "
+               "bar, the only ones a threshold change can flip, and the N "
+               "this verdict rests on")
     if res["window_expired"]:
         out.append(f"- window: EXPIRED at {WINDOW_DAYS} days — read on what "
                    "arrived")

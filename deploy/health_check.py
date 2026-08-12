@@ -169,6 +169,22 @@ def static_checks() -> None:
     check('"ruleset": card.get("ruleset")' in smr_src,
           "the threshold read carries the grid version, so the invariant "
           "refuses to pool two selection rules")
+    # intraday-2.4: the two axes the panel found missing, and the counter
+    # that must not drift from the detail it describes.
+    check('detail["volume"]' in d22 and 'detail["spot_premium"]' in d22,
+          "the grid scores volume and spot-in-level (intraday-2.4)")
+    check("def unjudgeable" in d22 and "missing_axes" not in scan_src,
+          "the unjudgeable count is read off the detail, not inferred "
+          "from the flow dict")
+    check("def is_frontier" in d22,
+          "the frontier band is computed against each setup's own bar")
+    # P3's quota was declared fixed and public, then counted nowhere.
+    quota = (REPO / "analysis" / "p3_quota.py").read_text(encoding="utf-8")
+    check("TOKENS_PER_QUARTER" in quota and "REQUESTS" in quota,
+          "the P3 reopening quota is COUNTED, not just declared")
+    check('"refused"' in quota and '"pending"' in quota,
+          "the P3 register records refusals and pending requests, not "
+          "only grants")
     # Every product the reader receives is reviewed. "No panel on X" has
     # been a cost decision repeated as a quality one twice now.
     # THE DASHBOARD IS SERVED, and its setup must not leak what it makes.

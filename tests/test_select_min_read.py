@@ -17,7 +17,10 @@ import select_min_read as smr  # noqa: E402
 def _rows(spec):
     """spec: {score: [r, ...]} -> the row shape `load_rows` produces."""
     return [{"family": "t3", "asset": "BTC", "score": s, "missing": 0,
-             "frontier": s in smr.FRONTIER, "r": r}
+             # Stamped at emission against each setup's own bar since
+             # intraday-2.4 — a fixed score pair cannot express a band
+             # whose position moves with the judgeable count.
+             "frontier": s in (3, 4), "r": r}
             for s, rs in spec.items() for r in rs]
 
 
@@ -72,7 +75,7 @@ def test_the_frontier_floor_gates_and_not_the_pooled_one():
     setups the thresholds AGREE about proves nothing about the
     thresholds. Here the pooled floor is cleared and the frontier one is
     not."""
-    rows = _rows({2: [0.1] * 60, 5: [0.2] * 60})    # no score 3 or 4 at all
+    rows = _rows({2: [0.1] * 60, 5: [0.2] * 60})    # nothing on the frontier
     res = smr.read(rows)
     assert res["n_pooled"] >= smr.N_POOLED_MIN
     assert res["n_frontier"] == 0

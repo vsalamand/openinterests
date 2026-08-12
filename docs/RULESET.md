@@ -301,6 +301,62 @@ its interim cards belong to no decision count (round-1 closure note).
 
 ## Changelog
 
+- 2026-08-11 — **intraday-2.4 : les deux axes manquants entrent dans le
+  score** (Vincent : *"ajoute les axes / garde l'OI"*). La grille passe
+  de six à huit.
+
+  **7. VOLUME — effort contre résultat.** Le défaut n°1 par verdict
+  unanime du panel : rien ne regardait le volume. Pour un FADE la forme
+  favorable est l'**absorption** (gros volume qui ne fait pas bouger le
+  prix) ; pour la CONTINUATION c'est l'**expansion**, le miroir. Exprimé
+  en percentiles des distributions glissantes 14 jours plutôt qu'en
+  « 1,5× à 2,5× la médiane » que chaque voix avait choisi — même
+  affirmation, sans dépendre de l'échelle, donc valable BTC et ETH.
+
+  **8. SPOT EN NIVEAU — premium Coinbase.** L'axe 6 ne lisait le spot
+  que RELATIVEMENT au perp ; rien ne lisait la conviction spot
+  elle-même. Le premium est le candidat du panel (3 voix sur 4). Lu
+  dans l'état du brief de 06:30, comme le gamma : c'est une valeur
+  quotidienne, donc il conditionne la JOURNÉE plus que la bougie, et il
+  est causal pour tout signal de la fenêtre 07:00-21:00. **SIGNE
+  UNIQUEMENT** : une bande morte serait une constante choisie, et ce
+  projet a payé deux fois pour des constantes choisies (−0,15R et
+  SELECT_MIN=4). La magnitude est journalisée dans `probe_axes`, donc la
+  bande morte sera MESURÉE plus tard au lieu d'être supposée maintenant.
+
+  **L'axe OI est GARDÉ tel quel** (arbitrage de Vincent). Le panel s'y
+  divisait en quatre verdicts, dont deux de signes opposés sur la même
+  donnée — une voix voulant l'inverser (hausse d'OI = retardataires
+  piégés), une autre le garder avec un seuil d'amplitude. Ça ne se
+  tranche pas au vote : `oi_delta_1h_pct` reste journalisé en brut et la
+  tape décidera.
+
+  **La BARRE reste la même part.** `SELECT_SHARE = 4/6`, donc 6 sur 8
+  axes jugés désormais. Le 6 du dénominateur est HISTORIQUE, pas le
+  nombre d'axes courant : tenir la PART pendant que la grille grandit
+  fait de « 4 sur 6 » et « 6 sur 8 » la même exigence, et laisse le
+  seuil comme unique question ouverte que le chantier A′ mesure.
+
+  **La bande frontière n'est plus une paire de scores.** Sous le
+  dénominateur tri-état, deux setups avec des nombres d'axes jugeables
+  différents affrontent des barres différentes — « score de 3 ou 4 » a
+  cessé de vouloir dire quoi que ce soit. Chaque carte est estampillée
+  `sel_frontier` contre SA propre barre à l'émission.
+
+  **Un compteur a été supprimé.** `missing_axes(flow)` déduisait le
+  nombre d'axes non jugeables depuis le dict de flux. Les deux comptes
+  concordaient jusqu'à ce que la grille grandisse : l'axe volume a
+  besoin des bougies, pas du flux, donc la déduction sous-comptait d'un
+  dès l'arrivée de 2.4. Remplacé par `unjudgeable(detail)`, qui lit le
+  detail produit par le scoreur — une seule source de vérité. Attrapé
+  par le test qui assertait justement que les deux concordaient.
+
+  **Pourquoi tout maintenant plutôt qu'en deux fois** : chaque version
+  de grille sépare les données (l'invariant refuse de pooler). La
+  collecte n'avait pas encore commencé — 2.3 a été mergé hors fenêtre de
+  scan — donc le coût de séparation est nul aujourd'hui et ne le sera
+  plus demain.
+
 - 2026-08-11 — **intraday-2.3 : la couche de sélection est refondue**
   (panel 4 voix, note 2,6/5 sur la grille précédente ; Vincent : *"ok je
   valide go"*). Trois changements, chacun avec sa convergence.
