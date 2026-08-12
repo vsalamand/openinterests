@@ -16,9 +16,11 @@ import harvest_x as hx  # noqa: E402
 
 
 def _idea(mechanism="quand le funding passe sous zéro le spot absorbe",
-          accounts=3, specifiable=True, trigger="funding < 0 sur 3 bougies"):
+          handles=("@alice", "@bob", "@carol"), specifiable=True,
+          trigger="funding < 0 sur 3 bougies"):
     return {"mechanism": mechanism, "trigger": trigger,
-            "instruments": ["BTC"], "accounts": accounts,
+            "instruments": ["BTC"], "handles": list(handles),
+            "posts": ["https://x.com/i/status/1"],
             "specifiable": specifiable}
 
 
@@ -55,9 +57,11 @@ def test_unparseable_output_yields_nothing_rather_than_guessing():
 
 
 def test_one_account_is_refused_with_its_reason():
-    kept, refused = hx.qualify([_idea(accounts=1)])
+    kept, refused = hx.qualify([_idea(handles=["@alice"])])
     assert kept == []
     assert "1 compte" in refused[0][1]
+    # The refusal names WHO, so a wrong refusal is auditable.
+    assert "alice" in refused[0][1]
 
 
 def test_an_unspecifiable_mechanism_is_refused():
@@ -67,16 +71,55 @@ def test_an_unspecifiable_mechanism_is_refused():
 
 
 def test_two_accounts_and_specifiable_qualifies():
-    kept, refused = hx.qualify([_idea(accounts=2)])
+    kept, refused = hx.qualify([_idea(handles=["@alice", "@bob"])])
     assert len(kept) == 1 and refused == []
 
 
-def test_a_missing_account_count_is_zero_not_a_pass():
-    """A model that omits the field must not slip through the filter."""
+def test_an_idea_that_names_nobody_is_refused():
+    """An idea that cannot name its accounts cannot have its filter
+    checked, and an unverifiable filter is not a filter."""
     row = _idea()
-    del row["accounts"]
-    kept, _ = hx.qualify([row])
+    del row["handles"]
+    kept, refused = hx.qualify([row])
     assert kept == []
+    assert "aucun compte nommé" in refused[0][1]
+
+
+def test_the_count_is_derived_from_the_handles_not_asserted():
+    """An asserted "9 comptes distincts" is unfalsifiable. A model that
+    claims nine while naming two must be treated as naming two."""
+    row = _idea(handles=["@alice", "@bob"])
+    row["accounts"] = 9
+    assert hx.to_anomalies(hx.qualify([row])[0])[0]["n"] == 2
+
+
+def test_the_same_trader_listed_twice_is_one_trader():
+    """The filter asks for two distinct people; a duplicate must not
+    clear it."""
+    kept, refused = hx.qualify([_idea(handles=["@alice", "alice",
+                                               "https://x.com/Alice"])])
+    assert kept == []
+    assert "1 compte" in refused[0][1]
+
+
+def test_the_handles_reach_the_pool_row():
+    """Vincent: record the trader behind the idea. The register keeps the
+    names, which is what makes a source cuttable without cutting the
+    channel."""
+    import harvest as hv
+    item = hx.to_anomalies(hx.qualify([_idea()])[0])[0]
+    row = hv.entry(item, "2026-08-12")
+    assert row["handles"] == ["alice", "bob", "carol"]
+    assert row["posts"] == ["https://x.com/i/status/1"]
+
+
+def test_a_journal_anomaly_carries_no_empty_author_list():
+    """Writing `[]` for a source that has no author would make "nobody
+    said this" look like "we lost the name"."""
+    import harvest as hv
+    row = hv.entry({"id": "x", "kind": "frontier_paid", "scope": "t3",
+                    "observation": "o", "n": 6, "mean_r": 1.0}, "2026-08-12")
+    assert "handles" not in row
 
 
 def test_the_same_mechanism_reworded_keeps_one_id():
@@ -92,7 +135,7 @@ def test_the_same_mechanism_reworded_keeps_one_id():
 def test_harvest_end_to_end_with_an_injected_caller():
     result = hx.harvest_x(_caller(json.dumps([
         _idea(), _idea(mechanism="un deuxième mécanisme distinct",
-                       accounts=1)])))
+                       handles=["@solo"])])))
     assert result["seen"] == 2
     assert len(result["kept"]) == 1
     assert len(result["refused"]) == 1
@@ -128,7 +171,7 @@ def test_a_dead_call_is_a_breakdown_not_a_quiet_day(tmp_path):
 def test_refusals_are_rendered_with_their_motive(tmp_path):
     """Without a trace, a refusal is indistinguishable from an idea never
     captured — and the sequence of refusals is what measures the source."""
-    result = hx.harvest_x(_caller(json.dumps([_idea(accounts=1)])))
+    result = hx.harvest_x(_caller(json.dumps([_idea(handles=["@solo"])])))
     text = hx.render(result, tmp_path / "pool.jsonl")
     assert "Refusées, avec leur motif" in text
 
@@ -227,3 +270,23 @@ def test_a_broken_source_is_not_a_quiet_day(monkeypatch, capsys, tmp_path):
     # replacement API — so it has to survive to the page.
     assert "410" in out
     assert "PAS une journée calme" in out
+
+
+def test_the_weekend_does_not_run(monkeypatch, capsys, tmp_path):
+    """Vincent: no weekend calls. Same reason the scan is weekday-only —
+    the weekend tape is thin, so weekend ideas describe a market that
+    will not be there on Monday, and every call costs a real amount."""
+    monkeypatch.setattr(sys, "argv", ["harvest_x.py", "--today",
+                                      "2026-08-15",  # a Saturday
+                                      "--pool", str(tmp_path / "p.jsonl")])
+    # Exit 0: a weekend is not a failure and must not alert a runner.
+    assert hx.main() == 0
+    assert "week-end" in capsys.readouterr().out
+
+
+def test_the_weekday_guard_reads_the_calendar():
+    assert hx.is_weekday("2026-08-12") is True    # Wednesday
+    assert hx.is_weekday("2026-08-15") is False   # Saturday
+    assert hx.is_weekday("2026-08-16") is False   # Sunday
+    # An unreadable date must not silently swallow a run.
+    assert hx.is_weekday("pas une date") is True

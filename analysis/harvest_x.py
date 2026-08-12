@@ -49,6 +49,7 @@ import json
 import os
 import re
 import sys
+from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -58,7 +59,19 @@ import harvest as hv                                       # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 
-#: Distinct accounts required before an idea is captured at all.
+#: Distinct accounts required before an idea is captured at all — and
+#: since 2026-08-12 the count is COMPUTED from the named handles rather
+#: than taken from the model's word for it (Vincent: *« il faut
+#: enregistrer le nom du trader à l'origine du trade idea dans nos
+#: registres »*).
+#:
+#: That request improves the instrument, not just the record. An asserted
+#: "9 comptes distincts" is unfalsifiable — the model could have counted
+#: badly, or not counted at all. A LIST of handles is checkable, the
+#: filter derives its number from it, and the register gains something no
+#: count could give: which traders' ideas survive specification. Over
+#: months that is a per-source quality signal, and it is the only way to
+#: cut a bad source without cutting the channel.
 MIN_ACCOUNTS = 2
 
 #: MEASURED COST, correcting my own estimate. The first working run
@@ -92,8 +105,10 @@ Pour chaque idée, donne :
 - `trigger` : la condition observable qui déclencherait le setup, décrite
   assez précisément pour qu'un développeur puisse la coder.
 - `instruments` : les instruments concernés.
-- `accounts` : le nombre de comptes DISTINCTS que tu as vus décrire ce
-  même mécanisme.
+- `handles` : la LISTE des comptes X distincts (avec le @) que tu as vus
+  décrire ce même mécanisme. Ne mets que des comptes que tu as
+  réellement lus — ne complète pas la liste pour atteindre un nombre.
+- `posts` : les URLs des posts correspondants, si tu les as.
 - `specifiable` : true si le déclencheur s'exprime en fonction de bougies
   et de données de marché seules, sans jugement humain à l'exécution.
 
@@ -249,18 +264,43 @@ def qualify(rows: list) -> tuple:
     """
     kept, refused = [], []
     for row in rows:
-        try:
-            accounts = int(row.get("accounts") or 0)
-        except (TypeError, ValueError):
-            accounts = 0
-        if accounts < MIN_ACCOUNTS:
-            refused.append((row, f"{accounts} compte(s) — il en faut "
+        handles = normalise_handles(row.get("handles"))
+        if not handles:
+            # An idea that cannot name its accounts cannot have its
+            # filter checked, and an unverifiable filter is not a filter.
+            # Strict on purpose, and traced: if this starts refusing
+            # everything, the refusal list says so on the next run rather
+            # than the source going quietly silent.
+            refused.append((row, "aucun compte nommé — le filtre ne peut "
+                                 "pas être vérifié"))
+        elif len(handles) < MIN_ACCOUNTS:
+            refused.append((row, f"{len(handles)} compte(s) nommé(s) "
+                                 f"({', '.join(handles)}) — il en faut "
                                  f"{MIN_ACCOUNTS}"))
         elif not row.get("specifiable"):
             refused.append((row, "non spécifiable en règles déterministes"))
         else:
+            row["handles"] = handles
             kept.append(row)
     return kept, refused
+
+
+def normalise_handles(value) -> list:
+    """Distinct @handles, lowercased, order preserved.
+
+    Deduplicated because the count is now DERIVED from this list: a model
+    that lists the same trader twice must not thereby clear a filter that
+    asks for two distinct people.
+    """
+    if isinstance(value, str):
+        value = [value]
+    out: list = []
+    for item in value or []:
+        handle = str(item).strip().lstrip("@").lower()
+        handle = handle.split("/")[-1].split("?")[0]
+        if handle and handle not in out:
+            out.append(handle)
+    return out
 
 
 def to_anomalies(rows: list) -> list:
@@ -273,14 +313,20 @@ def to_anomalies(rows: list) -> list:
         instruments = row.get("instruments") or []
         if isinstance(instruments, str):
             instruments = [instruments]
+        handles = normalise_handles(row.get("handles"))
+        posts = [str(p) for p in (row.get("posts") or []) if p]
         out.append({
             "kind": "x_mechanism", "scope": scope,
             "observation": (
                 f"{mechanism} — déclencheur : "
                 f"{str(row.get('trigger') or '').strip() or 'non précisé'} "
                 f"· instruments : {', '.join(map(str, instruments)) or '—'} "
-                f"· {row.get('accounts')} comptes distincts."),
-            "n": int(row.get("accounts") or 0), "mean_r": None,
+                f"· traders : {', '.join('@' + h for h in handles)}."),
+            # The count is DERIVED from the named handles, never taken
+            # from the model's assertion: a number nobody can check is
+            # not a measurement.
+            "n": len(handles), "mean_r": None,
+            "handles": handles, "posts": posts,
             "id": hashlib.sha256(
                 f"x_mechanism:{scope}".encode()).hexdigest()[:12]})
     return out
@@ -383,16 +429,44 @@ def render(result: dict, pool: Path) -> str:
     return "\n".join(out) + "\n"
 
 
+def is_weekday(day: str) -> bool:
+    """True Monday-Friday, for a YYYY-MM-DD date.
+
+    Weekends do not run (Vincent, 2026-08-12). The reason is the same one
+    that made the scan weekday-only: the weekend tape is thin, so the
+    ideas discussed over it describe a market that will not be there on
+    Monday — and every weekend call would cost a real amount for a worse
+    input. Unparseable dates return True: a guard that silently swallows
+    a run because it could not read a date is worse than one that runs.
+    """
+    try:
+        y, m, d = (int(part) for part in day.split("-"))
+        return date(y, m, d).weekday() < 5
+    except (ValueError, AttributeError):
+        return True
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--pool", default=hv.POOL)
     ap.add_argument("--captured", default=None,
                     help="capture date (YYYY-MM-DD); required with --write")
     ap.add_argument("--write", action="store_true")
+    ap.add_argument("--today", default=None,
+                    help="date for the weekend guard (YYYY-MM-DD); "
+                         "defaults to --captured, then to the clock")
+    ap.add_argument("--force", action="store_true",
+                    help="run even on a weekend")
     args = ap.parse_args()
     pool = Path(args.pool)
     if not pool.is_absolute():
         pool = REPO / pool
+    today = args.today or args.captured or date.today().isoformat()
+    if not args.force and not is_weekday(today):
+        # $0 and silent, like the scan's own weekend guard. Exit 0: a
+        # weekend is not a failure, and a runner must not alert on it.
+        print(f"# Moisson X — {today} est un week-end, pas d'appel.")
+        return 0
     try:
         result = harvest_x()
     except Exception as exc:  # noqa: BLE001
