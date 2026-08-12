@@ -110,6 +110,15 @@ def load_rows(path: Path) -> list:
                 continue
             rows.append({"family": ctx.get("family"),
                          "asset": card.get("asset"),
+                         # The grid version this score was produced by.
+                         # intraday-2.3 changed the DENOMINATOR (structure
+                         # veto, unjudgeable axes dropped, judgeable
+                         # floor), so a 2.2 score and a 2.3 score are not
+                         # the same measurement. Carrying it means the
+                         # stratification invariant at the end of `render`
+                         # REFUSES to pool them — R-01 by construction
+                         # rather than by anyone remembering.
+                         "ruleset": card.get("ruleset"),
                          "score": int(ctx["sel_score"]),
                          "missing": ctx.get("sel_missing"),
                          "frontier": bool(ctx.get("sel_frontier")),

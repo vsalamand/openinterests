@@ -151,6 +151,24 @@ def static_checks() -> None:
           "the chantier-D instrument archives are gitignored")
     check("ARCHIVE_ASSETS" in scan_src and "archive_instrument" in scan_src,
           "SOL and HYPE are archived by the scan (capture-or-lose)")
+    # intraday-2.3 selection rewrite (panel 4/4 + arbitration). Each of the
+    # three changes is asserted where it could silently regress.
+    d22 = (REPO / "src" / "openinterests" / "intraday"
+           / "detect22.py").read_text(encoding="utf-8")
+    check("def select_verdict" in d22 and "structure veto" in d22,
+          "structure is a VETO, not one point of the confluence count")
+    check("MIN_JUDGEABLE" in d22 and "insufficient data" in d22,
+          "unjudgeable axes leave the denominator, under a judgeable floor")
+    check("def gamma_regime" in d22 and "GAMMA_FAMILIES" in d22,
+          "dealer gamma selects the FAMILY rather than scoring a point")
+    check("gamma_blocked" in scan_src,
+          "a gamma-blocked family still journals its raw arm (the "
+          "counterfactual that keeps the selector falsifiable)")
+    smr_src = (REPO / "analysis" / "select_min_read.py").read_text(
+        encoding="utf-8")
+    check('"ruleset": card.get("ruleset")' in smr_src,
+          "the threshold read carries the grid version, so the invariant "
+          "refuses to pool two selection rules")
     # Every product the reader receives is reviewed. "No panel on X" has
     # been a cost decision repeated as a quality one twice now.
     # THE DASHBOARD IS SERVED, and its setup must not leak what it makes.

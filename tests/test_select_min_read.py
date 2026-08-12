@@ -156,3 +156,27 @@ def test_the_render_reports_the_missing_axis_counter():
 
 def test_the_empty_journal_says_so_rather_than_computing_nothing():
     assert "nothing to say" in smr.render([])
+
+
+def test_the_read_cannot_pool_two_grid_versions(tmp_path):
+    """intraday-2.3 changed the DENOMINATOR — structure veto, unjudgeable
+    axes dropped, a judgeable floor. A 2.2 score and a 2.3 score are not
+    the same measurement, and pooling them would be R-01 exactly. The
+    stratification invariant refuses it without anyone remembering to."""
+    path = tmp_path / "j.jsonl"
+    lines = []
+    for i, rs in enumerate(("intraday-2.2", "intraday-2.3")):
+        lines.append(json.dumps({
+            "event": "emitted",
+            "card": {"card_id": f"c{i}", "asset": "BTC", "ruleset": rs,
+                     "context": {"arm": "raw", "family": "t3",
+                                 "sel_score": 4, "sel_missing": 0,
+                                 "sel_frontier": True}}}))
+        lines.append(json.dumps({"event": "resolved", "card_id": f"c{i}",
+                                 "r": 1.0}))
+    path.write_text("\n".join(lines), encoding="utf-8")
+    rows = smr.load_rows(path)
+    assert {r["ruleset"] for r in rows} == {"intraday-2.2", "intraday-2.3"}
+    # An aggregate that omits the version is a violation, by the invariant.
+    violations = smr.strata.check(rows, {"family": {"t3": 2}})
+    assert any("'ruleset'" in v for v in violations), violations

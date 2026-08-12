@@ -342,3 +342,114 @@ def test_probe_axes_degrades_quietly_without_its_distributions():
     from openinterests.intraday.detect22 import probe_axes
     out = probe_axes({"ts": 1}, {}, [{"t": 1, "h": 2.0, "l": 1.0, "v": 5.0}])
     assert "vol_pctile" not in out and "absorption" not in out
+
+
+# ============================================ intraday-2.3 selection rule
+
+def _detail(**kw):
+    """Six axes, defaulting to unjudgeable — the tests state only what
+    they mean to state."""
+    base = {"regime": None, "structure": None, "funding": None,
+            "oi": None, "perp_cvd": None, "spot_perp_div": None}
+    base.update(kw)
+    return base
+
+
+def test_structure_is_a_veto_not_one_point_of_six():
+    """3 voices of 4: a setup that is not AT a level is not a weaker
+    setup, it is a different thing. Under the old count it could be
+    selected on four flow axes while sitting nowhere."""
+    from openinterests.intraday.detect22 import select_verdict
+    d = _detail(structure=False, regime=True, funding=True, oi=True,
+                perp_cvd=True, spot_perp_div=True)
+    selected, reason, _ = select_verdict(5, d)
+    assert selected is False and reason == "structure veto"
+    # The same five favorable axes WITH structure select.
+    d2 = _detail(structure=True, regime=True, funding=True, oi=True,
+                 perp_cvd=True, spot_perp_div=False)
+    assert select_verdict(5, d2)[0] is True
+
+
+def test_an_unjudgeable_axis_leaves_the_denominator():
+    """The old rule scored an absent input as hostile, so a flow outage
+    read as a hostile tape. Four favorable of four judged now selects;
+    under the old rule 4/6 was the bar and this setup would have needed
+    the two absent axes to be favorable — impossible by construction."""
+    from openinterests.intraday.detect22 import select_verdict
+    d = _detail(structure=True, regime=True, funding=True, oi=True)
+    selected, reason, judged = select_verdict(4, d)
+    assert judged == 4 and selected is True and reason is None
+
+
+def test_the_floor_refuses_a_lucky_two_of_two():
+    """The failure a proportional bar opens and the old all-or-nothing
+    rule could not have: 100% of two judged axes is not evidence."""
+    from openinterests.intraday.detect22 import select_verdict
+    d = _detail(structure=True, regime=True)
+    selected, reason, judged = select_verdict(2, d)
+    assert judged == 2 and selected is False
+    assert reason.startswith("insufficient data")
+
+
+def test_the_share_is_unchanged_at_four_sixths():
+    """The denominator moved; the BAR did not. Moving both at once would
+    leave neither readable — the threshold is what chantier A' measures
+    forward."""
+    from openinterests.intraday.detect22 import SELECT_MIN, SELECT_SHARE
+    assert SELECT_SHARE == SELECT_MIN / 6
+    from openinterests.intraday.detect22 import select_verdict
+    full = _detail(structure=True, regime=True, funding=True, oi=True,
+                   perp_cvd=True, spot_perp_div=True)
+    # 4 of 6 favorable still selects, 3 of 6 still does not.
+    assert select_verdict(4, full)[0] is True
+    assert select_verdict(3, full)[0] is False
+
+
+def test_gamma_selects_the_family_and_does_not_score():
+    """Unanimous, 4/4: dealer gamma decides WHICH KIND of setup the day
+    offers. Long gamma compresses the tape — fades work, continuations
+    do not — and short gamma is the mirror."""
+    from openinterests.intraday.detect22 import family_allowed, gamma_regime
+    assert gamma_regime(12.0) == "long" and gamma_regime(-3.0) == "short"
+    assert family_allowed("t3_capitulation", "long") is True
+    assert family_allowed("t4_pullback", "long") is False
+    assert family_allowed("t4_pullback", "short") is True
+    assert family_allowed("t3_capitulation", "short") is False
+
+
+def test_an_unknown_gamma_allows_every_family():
+    """Permissive where the axes are strict, and deliberately so: a
+    selector that blocked everything when Deribit was unreachable would
+    turn a data outage into a no-trade day — the same conflation of
+    infrastructure with signal the tri-state rewrite removed."""
+    from openinterests.intraday.detect22 import family_allowed, gamma_regime
+    assert gamma_regime(None) is None
+    for fam in ("t1_sweep_cvd", "t3_capitulation", "t4_pullback"):
+        assert family_allowed(fam, None) is True
+
+
+def test_confluence_reports_unjudgeable_as_none_not_false():
+    """The tri-state itself: with no flow served, the four flow axes are
+    None and the two state axes are judged. A False here would be the
+    old bug."""
+    from openinterests.intraday.detect22 import confluence
+    setup = {"direction": "long", "entry": 100.0}
+    score, detail = confluence(setup, {"regime_prior": "ranging"}, None)
+    assert detail["regime"] is True
+    assert detail["structure"] is False        # judged: no level near
+    for axis in ("funding", "oi", "perp_cvd", "spot_perp_div"):
+        assert detail[axis] is None, axis
+    assert score == 1
+
+
+def test_missing_axes_agrees_with_the_tri_state_detail():
+    """Two ways of counting the same thing must not drift — the
+    twin-defect this project keeps paying for."""
+    from openinterests.intraday.detect22 import confluence, missing_axes
+    setup = {"direction": "long", "entry": 100.0}
+    for flow in (None, {"perp_delta_1h": -5.0},
+                 {"perp_delta_1h": -5.0, "spot_delta_1h": 2.0,
+                  "oi_delta_1h_pct": -1.0, "funding_sign": 1.0,
+                  "funding_pctile": 80.0}):
+        _, detail = confluence(setup, {"regime_prior": "ranging"}, flow)
+        assert sum(1 for v in detail.values() if v is None) == missing_axes(flow)

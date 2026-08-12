@@ -301,6 +301,51 @@ its interim cards belong to no decision count (round-1 closure note).
 
 ## Changelog
 
+- 2026-08-11 — **intraday-2.3 : la couche de sélection est refondue**
+  (panel 4 voix, note 2,6/5 sur la grille précédente ; Vincent : *"ok je
+  valide go"*). Trois changements, chacun avec sa convergence.
+
+  **1. Le GEX devient un SÉLECTEUR DE FAMILLE, pas un point de score**
+  (unanimité 4/4). *« Le GEX ne bouge pas en 5 minutes… n'en fais pas un
+  point de score, c'est un filtre amont. »* Dealers longs gamma → seules
+  les familles de FADE sont offertes (t1_sweep_cvd, t2_absorption,
+  t3_capitulation) ; courts gamma → seule la continuation (t4_pullback).
+  Le régime est lu dans l'état du brief du jour (assemblé à 06:30, donc
+  strictement passé pour tout signal de la fenêtre 07:00-21:00 : causal
+  par construction) et non par un appel Deribit toutes les 5 minutes.
+  **Une famille bloquée journalise quand même son bras BRUT** — sans ce
+  contrefactuel, le sélecteur serait infalsifiable.
+
+  **2. La structure devient un VETO** (3 voix sur 4). *« La localisation
+  n'est pas négociable en intraday. »* Un setup qui n'est pas À un
+  niveau n'est pas un setup plus faible, c'est autre chose. Sous
+  l'ancien comptage il pouvait être sélectionné sur quatre axes de flux
+  en étant nulle part.
+
+  **3. « Non jugeable = défavorable » est mort** (4/4 pour le tuer, 3/4
+  sur ce remplacement). Les axes deviennent **tri-état** : vrai / faux /
+  **None**. Un axe non jugeable **sort du dénominateur** au lieu de
+  compter contre le setup — l'ancienne règle faisait mesurer à la couche
+  *« la fréquence à laquelle l'infrastructure capture le flux »* plutôt
+  que la qualité du setup. Avec un **plancher de 4 axes lisibles**,
+  parce que la barre proportionnelle ouvre une faille que l'ancienne
+  règle n'avait pas : 2 favorables sur 2 jugés font 100 % et ne veulent
+  rien dire.
+
+  **La BARRE reste à 4/6.** Le dénominateur bouge, le seuil non : le
+  seuil est la question que le chantier A′ mesure en forward, et déplacer
+  les deux d'un coup ne laisserait ni l'un ni l'autre lisible.
+
+  **Conséquence de mesure, garantie par construction** : un score 2.2 et
+  un score 2.3 ne sont pas la même mesure. Les lignes de
+  `analysis/select_min_read.py` portent désormais le `ruleset`, donc
+  l'invariant de stratification REFUSE de les pooler — R-01 fermé par le
+  code plutôt que par la mémoire de quelqu'un.
+
+  Ce que ce changement lève : le gel de 90 jours des axes (décision comex
+  du 2026-08-09), levé par Vincent sur la base du panel. Ce qu'il ne
+  touche pas : les déclencheurs, la géométrie des cartes, le tout-témoin.
+
 - 2026-08-11 — **swing-2.3: the volume profile becomes a real
   distribution.** NO trade rule changes; `MANAGEMENT["swing-2.3"]` is
   2.2's dict by reference, not a copy. What changes is an INPUT, and a

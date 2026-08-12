@@ -43,13 +43,13 @@ from openinterests.intraday import session as S
 from openinterests.intraday.context import build_states21
 from openinterests.intraday.detect22 import (
     SELECT_MIN, confluence, confluence_momentum, detect_t1_sweep,
-    detect_t3_capitulation, detect_t4_pullback, missing_axes, null_setup,
-    probe_axes,
+    detect_t3_capitulation, detect_t4_pullback, family_allowed,
+    gamma_regime, missing_axes, null_setup, probe_axes, select_verdict,
 )
 
 from datetime import datetime, timezone
 
-RULESET_ID = "intraday-2.2"
+RULESET_ID = "intraday-2.3"
 #: The hashed management: fill at the signal close, resolve on 5m, no
 #: BE, no scratch (the assumption audit removed the overlay; BE/scratch
 #: are virtual arms computed at readout from the raw excursions).
@@ -58,6 +58,12 @@ LEXICON = "0.6"
 MODEL_ID = "detector-2.2"   # no LLM: the model field names the machine
 ASSETS = ("BTC", "ETH")
 CACHE_DIR = Path("data")
+#: The brief's assembled state, where the options block lives. The gamma
+#: selector reads it rather than calling Deribit every five minutes:
+#: dealer gamma is a DAILY regime — "le GEX ne bouge pas en 5 minutes" —
+#: and the 06:30 assembly is strictly in the past for every signal in the
+#: 07:00-21:00 window, so reading it is causal by construction.
+BRIEFS_DIR = Path("briefs")
 DAYS_KEPT = 45      # enough for the 28-day state warmup + margin
 
 
@@ -70,6 +76,26 @@ def cache_path(asset: str) -> Path:
     # gate's 200-day history cache stays untouched, and the scan's files
     # can be trimmed to DAYS_KEPT without eating the gate's replay depth.
     return CACHE_DIR / f"scan_5m_{asset}.jsonl"
+
+
+def gamma_at(asset: str, now_ts: int, briefs_dir=None) -> "str | None":
+    """Today's dealer-gamma regime from the brief's cached state.
+
+    None on every failure — no brief today, no options block, unreadable
+    file. The selector treats None as permissive (all families allowed),
+    so a Deribit outage or a skipped brief can never silently turn the
+    lab off. That asymmetry is deliberate: the whole reason the
+    confluence axes were rewritten is that missing data must not
+    masquerade as a market reading.
+    """
+    from openinterests.intraday.detect22 import gamma_regime
+    day = datetime.fromtimestamp(now_ts, timezone.utc).strftime("%Y-%m-%d")
+    path = Path(briefs_dir or BRIEFS_DIR) / f"{day}-{asset}.state.json"
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return gamma_regime((state.get("options") or {}).get("gex_musd_1pct"))
 
 
 def in_window(now_ts: int) -> bool:
@@ -448,7 +474,7 @@ def _witness_dict(setup: dict, asset: str, arm: str = "witness") -> dict:
 def scan_once(now_ts: int, *, cards_path, filtered_path,
               send=None, candle_fetcher=None, funding_fetcher=None,
               oi_fetcher=None, smart_poster=None, archive_fetchers=None,
-              out=print) -> dict:
+              briefs_dir=None, out=print) -> dict:
     """One pass. Returns a summary dict (tests read it; cron logs it).
 
     `archive_fetchers` is a {asset: fetcher} seam for chantier D's
@@ -481,6 +507,7 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
                 continue
             day_candles = days.get(today) or []
             flow_at = _flow_fn(candles, perp, oi_rows, funding)
+            gamma = gamma_at(asset, now_ts, briefs_dir=briefs_dir)
             # THE 2.2 LAB (docs/INTRADAY-2.2-SELECTION.md): every trigger
             # journals RAW; its SELECTED twin journals only when the
             # six-axis confluence clears SELECT_MIN — the selection lift
@@ -536,6 +563,20 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
                 # share most of their setups, so the real N of the
                 # comparison is this band. Marking it at emission means
                 # the read cannot quietly report the flattering number.
+                # The GAMMA SELECTOR (intraday-2.3): the dealers'
+                # hedging regime decides WHICH family the day offers,
+                # before any axis is scored. A blocked family still
+                # journals its RAW arm — the counterfactual is the whole
+                # point, and a selector that erased the setup would make
+                # itself unfalsifiable.
+                if not family_allowed(setup["family"], gamma):
+                    found.append((setup, "raw",
+                                  f"2.2 raw: {setup['family']}",
+                                  {"gamma_regime": gamma,
+                                   "gamma_blocked": True,
+                                   "probe_axes": probe_axes(
+                                       setup, state, day_candles, flow)}))
+                    continue
                 miss = missing_axes(flow)
                 found.append((setup, "raw", f"2.2 raw: {setup['family']}",
                               {"sel_score": score, "sel_axes": detail,
@@ -548,12 +589,16 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
                                # not a measurement — but what is not
                                # captured now cannot be measured later.
                                "probe_axes": probe_axes(setup, state,
-                                                        day_candles, flow)}))
-                if score >= SELECT_MIN:
+                                                        day_candles, flow),
+                               "gamma_regime": gamma}))
+                selected, refusal, n_judged = select_verdict(score, detail)
+                if selected:
                     found.append((dict(setup), "selected",
                                   f"2.2 selected: {setup['family']}",
                                   {"score": score, "axes": detail,
-                                   "sel_missing": miss}))
+                                   "sel_missing": miss,
+                                   "sel_judged": n_judged,
+                                   "gamma_regime": gamma}))
             nu = null_setup(today, asset, day_candles)
             if nu is not None:
                 found.append((nu, "null", "2.2 null arm", None))
