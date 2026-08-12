@@ -1,15 +1,15 @@
-# Settle the Agent Tools schema BY EXPERIMENT, not by belief.
+# The same trick, one level down.
 #
-# Where we are: `search_parameters` is 410 Gone. The docs pages are SPA
-# shells with zero content. Grok self-described a schema but named
-# `grok-3` — a model its own provider no longer serves, per the model
-# blob served by the same host — so its recall is demonstrably stale and
-# is not something to build on.
+# Settled last round, by the API's own serde deserializer echoing its
+# COMPLETE variant set: `tools[0].type` accepts `function` or
+# `live_search`, nothing else. Both my candidate names and Grok's were
+# rejected identically to a deliberately bogus string — so X is a SOURCE
+# inside `live_search`, not a tool type.
 #
-# So: ask the API itself. An invalid tool type usually makes a 400 echo
-# the accepted enum, which settles the name in one request. That is the
-# cheapest possible falsification, and it beats three more rounds of
-# reading about it.
+# Now the nested shape, by the same falsification: send a bogus key and
+# let the deserializer enumerate the accepted fields. Also find where
+# citations land, which no round has answered yet, and check the model
+# id — `grok-4` is configured in our code and is NOT in /v1/models.
 set -e
 cd ~/openinterests
 git fetch --quiet origin main
@@ -18,64 +18,46 @@ echo "=== HEAD: $(git rev-parse --short HEAD) ==="
 set +e
 set -a; . ./.env; set +a
 
-echo
-echo "############ 1. LES DOCS EN TEXTE BRUT, SI ELLES EXISTENT ############"
-echo
-for U in "https://docs.x.ai/llms.txt" "https://docs.x.ai/llms-full.txt"; do
-    echo "----- $U -----"
-    curl -sS -L --max-time 30 "$U" | head -c 4000
-    echo; echo
-done
-
-echo
-echo "############ 2. L'API ELLE-MÊME : que dit-elle d'un outil bidon ? ############"
-echo
 PYTHONPATH=src ./.venv/bin/python - <<'PY'
-import os, sys
+import json, os
 from openinterests.data.http import post_json
 key = os.environ.get("XAI_API_KEY")
-model = os.environ.get("OI_XAI_MODEL", "grok-4")
 
-def attempt(label, tools):
+def attempt(label, tools, model="grok-4.5"):
     body = {"model": model,
-            "messages": [{"role": "user", "content": "Cherche des posts X récents sur bitcoin."}],
-            "max_completion_tokens": 500}
+            "messages": [{"role": "user",
+                          "content": "Quels setups intraday BTC sont "
+                                     "discutés sur X ces 24h ? Sois bref."}],
+            "max_completion_tokens": 700}
     if tools is not None:
         body["tools"] = tools
     try:
         r = post_json("https://api.x.ai/v1/chat/completions", body,
-                      headers={"Authorization": f"Bearer {key}"}, timeout=120)
+                      headers={"Authorization": f"Bearer {key}"}, timeout=180)
         msg = (r.get("choices") or [{}])[0].get("message") or {}
-        print(f"[{label}] OK")
-        print("   content:", (msg.get('content') or '')[:300])
-        print("   keys(message):", sorted(msg.keys()))
+        print(f"[{label}] OK  model={model}")
         print("   keys(response):", sorted(r.keys()))
+        print("   keys(message): ", sorted(msg.keys()))
+        for k in ("citations", "annotations", "sources", "search_results"):
+            if r.get(k) is not None:
+                print(f"   response.{k}:", json.dumps(r[k])[:400])
+            if msg.get(k) is not None:
+                print(f"   message.{k}:", json.dumps(msg[k])[:400])
+        print("   content:", (msg.get("content") or "")[:400])
     except Exception as e:
-        print(f"[{label}] {type(e).__name__}: {str(e)[:900]}")
+        print(f"[{label}] {type(e).__name__}: {str(e)[:700]}")
     print()
 
-# A deliberately impossible type: the error body is the documentation.
-attempt("type bidon", [{"type": "zzz_not_a_real_tool"}])
-# The two candidate names, both plausible, only one (at most) real.
-attempt("x_search", [{"type": "x_search"}])
-attempt("x_keyword_search", [{"type": "x_keyword_search",
-                             "x_keyword_search": {"query": "bitcoin",
-                                                  "mode": "Latest",
-                                                  "max_results": 10}}])
-PY
-
-echo
-echo "############ 3. LES MODÈLES RÉELLEMENT SERVIS ############"
-echo
-PYTHONPATH=src ./.venv/bin/python - <<'PY'
-import os
-from openinterests.data.http import get_json
-key = os.environ.get("XAI_API_KEY")
-try:
-    r = get_json("https://api.x.ai/v1/models",
-                 headers={"Authorization": f"Bearer {key}"}, timeout=60)
-    for m in (r.get("data") or []):
-        print(" ", m.get("id"))
-except Exception as e:
-    print(f"{type(e).__name__}: {str(e)[:400]}")
+# 1. Bogus nested key: the error body enumerates the accepted fields.
+attempt("nested bidon", [{"type": "live_search",
+                         "live_search": {"zzz_bogus_key": 1}}])
+# 2. Bare — maybe the tool needs no parameters at all.
+attempt("live_search nu", [{"type": "live_search"}])
+# 3. The shape the retired top-level parameter used, moved inside.
+attempt("live_search + sources", [{"type": "live_search",
+                                   "live_search": {
+                                       "sources": [{"type": "x"}],
+                                       "max_search_results": 20}}])
+# 4. Does our configured model id still answer, though /v1/models omits it?
+attempt("modèle grok-4", None, model="grok-4")
 PY
