@@ -54,6 +54,20 @@ def test_a_missing_middle_arm_breaks_the_chain_rather_than_faking_it():
     assert abs(result["total"] - (-1.0)) < ra.EPS
 
 
+def test_only_the_unbroken_prefix_telescopes():
+    """A cohort holding raw and selected but NO null arm used to crash:
+    the identity assert fired because the sum of whatever links happened
+    to be computable is not the terminal level. The selection link is
+    still reported — it is real information — it is simply not part of a
+    chain that sums to anything."""
+    rows = _rows({"raw": [0.5] * 3, "selected": [-0.5] * 3})
+    result = ra.chain(rows)
+    assert abs(result["links"]["sélection"] - (-1.0)) < ra.EPS
+    assert result["total"] is None
+    assert result["terminal_arm"] is None
+    ra.analyse(rows)  # must not raise
+
+
 def test_an_empty_arm_is_none_and_not_zero():
     """Zero expectancy and no data are different findings."""
     assert ra.mean_r(_rows({"raw": [1.0]}), "selected") is None

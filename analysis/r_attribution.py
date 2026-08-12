@@ -123,12 +123,22 @@ LINK_MIN_N = 8
 EPS = 1e-9
 
 
-def load_rows(path: Path, days: "int | None" = None) -> list:
+def load_rows(path: Path, days: "int | None" = None,
+              extra: "dict | None" = None) -> list:
     """Resolved cards, one row per resolution, carrying their arm.
 
     Every arm is kept — unlike `select_min_read.load_rows`, which takes
     the raw arm alone because its arms nest. Here the nesting IS the
     measurement: each link is one arm against the previous.
+
+    `extra` maps row key -> context key for callers that need more of the
+    emission context (stage 1's harvest needs the selection fields). It
+    exists so there is ONE parser: a second walk grafting fields by index
+    onto these rows is the twin-drift defect, and the first draft of
+    `harvest.py` had exactly that bug. The extras stay OUT of the default
+    row on purpose — every key here becomes a stratification axis, and
+    the chain's population block should not grow axes that the chain does
+    not slice on.
     """
     rows: list = []
     cards: dict = {}
@@ -148,17 +158,20 @@ def load_rows(path: Path, days: "int | None" = None) -> list:
             if card is None:
                 continue
             ctx = card.get("context") or {}
-            rows.append({"arm": ctx.get("arm"),
-                         "family": ctx.get("family"),
-                         "asset": card.get("asset"),
-                         # The cohort key. A detection link is only
-                         # comparable across time if the detector and the
-                         # data behind it are identified (ChatGPT, round
-                         # 1) — so the version rides every row and the
-                         # stratification invariant refuses to pool.
-                         "ruleset": card.get("ruleset"),
-                         "day": (ev.get("ts") or "")[:10],
-                         "r": float(ev["r"])})
+            row = {"arm": ctx.get("arm"),
+                   "family": ctx.get("family"),
+                   "asset": card.get("asset"),
+                   # The cohort key. A detection link is only comparable
+                   # across time if the detector and the data behind it
+                   # are identified (ChatGPT, round 1) — so the version
+                   # rides every row and the stratification invariant
+                   # refuses to pool.
+                   "ruleset": card.get("ruleset"),
+                   "day": (ev.get("ts") or "")[:10],
+                   "r": float(ev["r"])}
+            for key, ctx_key in (extra or {}).items():
+                row[key] = ctx.get(ctx_key)
+            rows.append(row)
     if days is not None:
         keep = sorted({r["day"] for r in rows if r["day"]})[-days:]
         rows = [r for r in rows if r["day"] in keep]
@@ -186,27 +199,32 @@ def chain(rows: list) -> dict:
     fails loudly instead of printing a plausible decomposition.
     """
     links: dict = {}
+    prefix: list = []
     terminal_arm = None
+    unbroken = True
     for name, from_arm, to_arm in CHAIN:
         to_mean = mean_r(rows, to_arm)
-        if to_mean is None:
+        from_mean = mean_r(rows, from_arm) if from_arm else None
+        if to_mean is None or (from_arm is not None and from_mean is None):
+            # An empty arm on either side: this link is not a difference
+            # anyone can take. Breaking the chain here is the honest
+            # move — carrying on would silently redefine the link as a
+            # level.
             links[name] = None
+            unbroken = False
             continue
-        if from_arm is None:
-            links[name] = to_mean
-        else:
-            from_mean = mean_r(rows, from_arm)
-            if from_mean is None:
-                # The previous arm is empty, so this link is not a
-                # difference anyone can take. Breaking the chain here is
-                # the honest move: carrying on would silently redefine
-                # the link as a level.
-                links[name] = None
-                continue
-            links[name] = to_mean - from_mean
-        terminal_arm = to_arm
-    known = [v for v in links.values() if v is not None]
-    total = sum(known) if known else None
+        links[name] = to_mean if from_arm is None else to_mean - from_mean
+        if unbroken:
+            # Only the UNBROKEN PREFIX telescopes. A link computed after
+            # a gap is still reported — it is real information — but it
+            # is not part of a chain that sums to anything, and summing
+            # it in was a live crash: a cohort holding raw and selected
+            # but no null arm tripped the identity assert, because the
+            # sum of the links that happened to be computable is not the
+            # terminal level. Found by a test, not by production.
+            prefix.append(name)
+            terminal_arm = to_arm
+    total = sum(links[n] for n in prefix) if prefix else None
     terminal = mean_r(rows, terminal_arm) if terminal_arm else None
     return {"links": links, "total": total, "terminal": terminal,
             "terminal_arm": terminal_arm, "levels": levels(rows)}
