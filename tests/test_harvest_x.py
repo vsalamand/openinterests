@@ -148,38 +148,65 @@ def test_the_question_is_fixed_and_carries_no_market_state():
         assert leak not in flat
 
 
-def test_citations_are_the_proof_that_live_search_ran(tmp_path):
-    """The first live call returned `[]` after 22s of real work with a
-    valid key — because the request carried no search parameters, so
-    grok-4 answered honestly about 24 hours it could not read. Without a
-    citation count, "X was quiet" and "we never plugged into X" produce
-    the same page."""
-    resp = {"choices": [{"message": {"content": "[]"}}],
-            "citations": ["https://x.com/a/1", "https://x.com/b/2"]}
-    text = hx.render(hx.harvest_x(lambda p, q: resp), tmp_path / "p.jsonl")
-    assert "2 citation(s)" in text
+def _responses(text, *, searches=(), annotations=()):
+    """A Responses-API payload: an `output` LIST of items — reasoning,
+    tool calls, then the message — not a single choice."""
+    out = [{"type": "reasoning", "summary": []}]
+    out += [{"type": "custom_tool_call", "name": n} for n in searches]
+    out.append({"type": "message", "role": "assistant",
+                "content": [{"type": "output_text", "text": text,
+                             "annotations": list(annotations)}]})
+    return {"output": out}
 
-    blind = {"choices": [{"message": {"content": "[]"}}]}
+
+def test_the_tool_calls_are_the_proof_that_the_search_ran(tmp_path):
+    """The proof is the TOOL CALL, not a citation list. A citation list
+    can be empty for a dozen reasons; a tool call that ran is a fact.
+    Two earlier versions of this file could not tell "X was quiet" from
+    "we were never plugged into X"."""
+    ran = _responses("[]", searches=["x_keyword_search",
+                                     "x_semantic_search"])
+    text = hx.render(hx.harvest_x(lambda p, q: ran), tmp_path / "p.jsonl")
+    assert "2 appel(s) X" in text
+    assert "x_keyword_search" in text
+
+    blind = _responses("[]")
     text = hx.render(hx.harvest_x(lambda p, q: blind), tmp_path / "p.jsonl")
-    assert "ZÉRO citation" in text
-    assert "pas la source qu'on croit" in text
+    assert "ZÉRO recherche X" in text
+    assert "pas celle qu'on croit" in text
 
 
-def test_the_request_asks_for_live_x_search():
-    """The whole value of this source is Grok's live access to X. A
-    request without it is a plain chat completion, and its empty answer
-    is a fact about the request, not about the market."""
-    assert hx.SEARCH["mode"] == "on"
-    assert {"type": "x"} in hx.SEARCH["sources"]
-    assert hx.SEARCH["return_citations"] is True
+def test_the_request_asks_for_the_x_search_tool():
+    """`x_search` was established by making the API enumerate its own
+    accepted set — not by reading docs (a JS shell curl cannot read) and
+    not by asking Grok (which named a tool that does not exist)."""
+    assert hx.TOOLS == [{"type": "x_search"}]
+    assert hx.RESPONSES_URL.endswith("/v1/responses")
+    # /v1/chat/completions is dead for search: the deprecation gate sits
+    # downstream of deserialization, so no body gets past it.
+    assert "chat/completions" not in hx.RESPONSES_URL
 
 
-def test_unpack_reads_text_and_citations_from_either_place():
-    resp = {"choices": [{"message": {"content": "hello",
-                                     "citations": ["u1"]}}]}
-    assert hx.unpack(resp) == ("hello", ["u1"])
-    assert hx.unpack({}) == ("", [])
-    assert hx.unpack(None) == ("", [])
+def test_unpack_reads_the_responses_api_shape():
+    resp = _responses("hello", searches=["x_keyword_search"],
+                      annotations=[{"url": "https://x.com/a/1"}])
+    text, searches, annotations = hx.unpack(resp)
+    assert text == "hello"
+    assert searches == ["x_keyword_search"]
+    assert annotations == [{"url": "https://x.com/a/1"}]
+    assert hx.unpack({}) == ("", [], [])
+    assert hx.unpack(None) == ("", [], [])
+
+
+def test_unpack_takes_the_message_not_the_reasoning_block():
+    """The output list carries a reasoning item first; taking the first
+    text found would publish the model's scratchpad as the answer."""
+    resp = {"output": [
+        {"type": "reasoning",
+         "summary": [{"type": "summary_text", "text": "je réfléchis"}]},
+        {"type": "message", "content": [{"type": "output_text",
+                                         "text": "la réponse"}]}]}
+    assert hx.unpack(resp)[0] == "la réponse"
 
 
 def test_a_broken_source_is_not_a_quiet_day(monkeypatch, capsys, tmp_path):
