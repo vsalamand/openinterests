@@ -261,11 +261,19 @@ def entry(item: dict, captured: str) -> dict:
     """A pool row. `captured` is the temporal lock and is supplied by the
     caller rather than read from a clock, so a replay produces the same
     file and the date can never drift to the day somebody re-ran this."""
-    return {"id": item["id"], "captured": captured, "status": "captée",
-            "source": "journal", "kind": item["kind"], "scope": item["scope"],
-            "observation": item["observation"], "n": item["n"],
-            "mean_r": item["mean_r"],
-            "measured_after": captured}
+    row = {"id": item["id"], "captured": captured, "status": "captée",
+           "source": "journal", "kind": item["kind"], "scope": item["scope"],
+           "observation": item["observation"], "n": item["n"],
+           "mean_r": item["mean_r"],
+           "measured_after": captured}
+    # Attribution, when the source has it (Vincent, 2026-08-12: record
+    # the trader behind the idea). Kept optional rather than defaulted to
+    # an empty list: the journal source has no author, and writing `[]`
+    # for it would make "nobody said this" look like "we lost the name".
+    for key in ("handles", "posts"):
+        if item.get(key):
+            row[key] = item[key]
+    return row
 
 
 def render(items: list, pool: Path) -> str:
