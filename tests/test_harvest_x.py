@@ -146,3 +146,37 @@ def test_the_question_is_fixed_and_carries_no_market_state():
     assert "sans échéance" in flat
     for leak in ("aujourd'hui le marché", "actuellement", "$"):
         assert leak not in flat
+
+
+def test_citations_are_the_proof_that_live_search_ran(tmp_path):
+    """The first live call returned `[]` after 22s of real work with a
+    valid key — because the request carried no search parameters, so
+    grok-4 answered honestly about 24 hours it could not read. Without a
+    citation count, "X was quiet" and "we never plugged into X" produce
+    the same page."""
+    resp = {"choices": [{"message": {"content": "[]"}}],
+            "citations": ["https://x.com/a/1", "https://x.com/b/2"]}
+    text = hx.render(hx.harvest_x(lambda p, q: resp), tmp_path / "p.jsonl")
+    assert "2 citation(s)" in text
+
+    blind = {"choices": [{"message": {"content": "[]"}}]}
+    text = hx.render(hx.harvest_x(lambda p, q: blind), tmp_path / "p.jsonl")
+    assert "ZÉRO citation" in text
+    assert "pas la source qu'on croit" in text
+
+
+def test_the_request_asks_for_live_x_search():
+    """The whole value of this source is Grok's live access to X. A
+    request without it is a plain chat completion, and its empty answer
+    is a fact about the request, not about the market."""
+    assert hx.SEARCH["mode"] == "on"
+    assert {"type": "x"} in hx.SEARCH["sources"]
+    assert hx.SEARCH["return_citations"] is True
+
+
+def test_unpack_reads_text_and_citations_from_either_place():
+    resp = {"choices": [{"message": {"content": "hello",
+                                     "citations": ["u1"]}}]}
+    assert hx.unpack(resp) == ("hello", ["u1"])
+    assert hx.unpack({}) == ("", [])
+    assert hx.unpack(None) == ("", [])
