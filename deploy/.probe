@@ -1,55 +1,28 @@
-# The Responses API — where xAI's own quickstart goes, and where the
-# 410 points. Still Grok reading X; only the endpoint changes.
+# Idle. Nothing runs on a push that touches this file.
 #
-# `/v1/chat/completions` is settled and dead for search: the deprecation
-# gate sits downstream of deserialization, so no body gets past it. The
-# quickstart in llms.txt uses `POST /v1/responses` with `input` rather
-# than `messages`, and model `grok-4.5`.
+# Idled deliberately: the live X harvest costs ~$0.23 per call, so a
+# marker left armed would bill a real amount on any unrelated push.
 #
-# Same falsification as before: a bogus tool type first, because the
-# serde error enumerates the COMPLETE accepted set and that is worth
-# more than any guess.
-set -e
-cd ~/openinterests
-git fetch --quiet origin main
-git reset --hard --quiet origin/main
-echo "=== HEAD: $(git rev-parse --short HEAD) ==="
-set +e
-set -a; . ./.env; set +a
-
-PYTHONPATH=src ./.venv/bin/python - <<'PY'
-import json, os
-from openinterests.data.http import post_json
-key = os.environ.get("XAI_API_KEY")
-URL = "https://api.x.ai/v1/responses"
-ASK = ("Quels setups de trading intraday BTC sont discutés sur X ces "
-       "dernières 24 heures, avec un mécanisme causal explicite ? "
-       "Cite tes sources. Sois bref.")
-
-def attempt(label, extra, model="grok-4.5"):
-    body = {"model": model, "input": ASK, **extra}
-    try:
-        r = post_json(URL, body, headers={"Authorization": f"Bearer {key}"},
-                      timeout=240)
-        print(f"[{label}] OK")
-        print("   keys(response):", sorted(r.keys()))
-        # The Responses API nests differently from chat/completions; dump
-        # a bounded view rather than guess where the text lives.
-        for k in ("output_text", "citations", "output"):
-            if r.get(k) is not None:
-                print(f"   {k}:", json.dumps(r[k], ensure_ascii=False)[:1500])
-        print("   usage:", json.dumps(r.get("usage") or {})[:200])
-    except Exception as e:
-        print(f"[{label}] {type(e).__name__}: {str(e)[:800]}")
-    print()
-
-# 1. Does the endpoint answer at all, and what shape does it return?
-attempt("nu", {})
-# 2. A bogus tool type: the error enumerates what this endpoint accepts.
-attempt("outil bidon", {"tools": [{"type": "zzz_not_a_real_tool"}]})
-# 3. The two shapes worth trying once the enum is known — sent blind here
-#    so one probe covers them if the enum happens to include them.
-attempt("x_search", {"tools": [{"type": "x_search"}]})
-attempt("live_search + sources", {"tools": [{"type": "live_search",
-                                             "sources": [{"type": "x"}]}]})
-PY
+# Write a command below and push to run it on the VPS. Three traps this
+# channel has charged us for — all avoided by the header every probe
+# should open with:
+#
+#   set -e
+#   cd ~/openinterests
+#   git fetch --quiet origin main
+#   git reset --hard --quiet origin/main
+#   echo "=== HEAD: $(git rev-parse --short HEAD) ==="
+#
+#  1. probe.yml runs `git checkout FETCH_HEAD -- deploy/.probe` and does
+#     NOT sync the tree — without the reset, analysis code merged this
+#     session runs at whatever the last cron left. Print the SHA so a
+#     stale run is visible rather than plausible.
+#  2. ORDER: the probe fires on the push that TOUCHES this marker, and
+#     that push lands on the BRANCH — so anything under review must be
+#     MERGED FIRST, or the reset faithfully pulls a main that does not
+#     carry it. A panel round once cost four voices to this.
+#  3. A probe that depends on a specific version should grep a MARKER of
+#     that version and `exit 1` when the count is zero: a probe that
+#     reviews the wrong artefact is worse than one that fails, because
+#     its output looks like an answer.
+echo "probe idle — nothing to run"

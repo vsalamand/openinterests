@@ -61,6 +61,20 @@ REPO = Path(__file__).resolve().parent.parent
 #: Distinct accounts required before an idea is captured at all.
 MIN_ACCOUNTS = 2
 
+#: MEASURED COST, correcting my own estimate. The first working run
+#: billed `cost_in_usd_ticks: 2262228000` — about **$0.23 per call**,
+#: not the $2-4/month I wrote when specifying this source. One call a
+#: day is ~$7/month against the ~$50 cap: affordable, but three times
+#: the estimate, and the estimate was in the plan.
+#:
+#: The driver is retrieval, not generation: 180k input tokens (142k
+#: cached) for 17 server-side X searches. A second call minutes later
+#: spent 3655 of its 3660 output tokens on reasoning and emitted `[]` —
+#: so the same question, same window, can return four mechanisms or
+#: nothing. That variance is a property of the source, and the count of
+#: empty days must not be read as a market fact until it is understood.
+COST_PER_CALL_USD = 0.23
+
 #: The question, FIXED. A prompt that changes with the market is a
 #: selection rule in disguise: today's wording would decide which of
 #: today's ideas exist, and nobody could tell afterwards whether the flow
