@@ -339,6 +339,37 @@ its interim cards belong to no decision count (round-1 closure note).
   un consommateur incapable de distinguer une lecture live d'une
   lecture de trois jours est le défaut que ce projet paie en boucle.
 
+- 2026-08-12 — **intraday-2.5 : SOL entre dans le scan** (Vincent :
+  *« Oui tu peux ouvrir »*), ce qui lève la porte du chantier D pour cet
+  instrument. Aucun seuil, aucun axe, aucune géométrie ne change : la
+  grille de 2.4 est intacte et seule la liste des instruments bouge.
+
+  **Le motif est une mesure, pas un appétit.** `r_attribution.py` a placé
+  l'entonnoir sélectionné à 0,5 setup/jour — soit ~4 mois avant le N que
+  la moindre lecture demande — et `harvest.py`, la source construite pour
+  diagnostiquer exactement ça, s'est révélée CIRCULAIRE : elle exige 5
+  observations par anomalie dans un journal qui en compte 10. Ajouter un
+  instrument est le seul levier qui augmente le N sans toucher un seul
+  seuil, et toucher un seuil pour élargir l'entonnoir est la définition
+  du data mining.
+
+  **Ce que ça ne fait pas** : ça augmente le N, pas l'edge. À espérance
+  négative, plus de trades est plus de R négatif. Ce que ça achète est de
+  SAVOIR — en semaines plutôt qu'en mois — si une famille paie ; savoir
+  est un préalable au R, pas un substitut.
+
+  **Règle anti-cherry-picking, pré-enregistrée AVANT la première carte
+  SOL** : toute famille se lit POOLÉE entre instruments. Une lecture par
+  instrument qui promeut « la famille marche sur SOL » est interdite —
+  avec trois instruments, trois regards sur une hypothèse font trois
+  tests, et le dénominateur partagé ne peut pas voir la différence à
+  moins qu'on refuse de les prendre.
+
+  Dégradation vérifiée : Deribit ne sert pas d'options SOL, donc le
+  régime gamma reste `None` et le sélecteur reste permissif — une donnée
+  absente ne doit jamais se faire passer pour une lecture de marché.
+  Coinbase et Hyperliquid servent SOL.
+
 - 2026-08-11 — **intraday-2.4 : les deux axes manquants entrent dans le
   score** (Vincent : *"ajoute les axes / garde l'OI"*). La grille passe
   de six à huit.

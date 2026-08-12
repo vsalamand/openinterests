@@ -1,18 +1,16 @@
-# Two jobs, in this order:
-#   1. RUN the R decomposition on the real journal. This is the first
-#      actual deliverable of the cycle plan — where the R is won and
-#      lost, on data already collected, and the pre-registered funnel
-#      gate that decides whether stage 1 or stage 5 gets built next.
-#   2. Have the comex score the plan's v2.
+# Stage 1 v0: run the anomaly harvest on the real journal, and check the
+# health-check still passes with the new journal in DATA_KEEP.
 #
-# The measurement comes first on purpose: if the two disagree, the
-# number is the one that decides.
+# Read-only: no --write. The pool stays empty until the harvest has been
+# READ once — capturing anomalies nobody has looked at would put dated
+# temporal locks on the record for observations that may be artefacts of
+# a 10-resolution journal.
 #
-# Order matters on this channel: the probe fires on the push that
-# TOUCHES this marker, and that push lands on the BRANCH — so anything
-# under review must be MERGED FIRST, or the hard reset below faithfully
-# pulls a main that does not carry it. A round once cost four voices to
-# that mistake, which is why the marker check aborts.
+# Order matters on this channel: the probe fires on the push that TOUCHES
+# this marker, and that push lands on the BRANCH — so anything under
+# review must be MERGED FIRST, or the hard reset below faithfully pulls a
+# main that does not carry it. A round once cost four voices to that
+# mistake, which is why the marker check aborts.
 #
 # The other two traps this channel has charged us for:
 #  1. probe.yml runs `git checkout FETCH_HEAD -- deploy/.probe` and does
@@ -25,35 +23,24 @@ cd ~/openinterests
 git fetch --quiet origin main
 git reset --hard --quiet origin/main
 echo "=== HEAD: $(git rev-parse --short HEAD) ==="
-
-DOC=analysis/consultations/2026-08-12-intraday-cycle.md
-MARKERS=$(grep -c 'CHAÎNE' "$DOC" || true)
-echo "=== v2 markers: $MARKERS ==="
-if [ "$MARKERS" -lt 1 ]; then
-    echo "ABORT: the tree does not carry v2 — refusing to score a stale document."
-    exit 1
-fi
-test -f analysis/r_attribution.py || { echo "ABORT: r_attribution.py absent"; exit 1; }
+test -f analysis/harvest.py || { echo "ABORT: harvest.py absent"; exit 1; }
 
 set +e
 set -a; . ./.env; set +a
 
 echo
-echo "############ 1. LA DÉCOMPOSITION DU R, SUR LE VRAI JOURNAL ############"
+echo "############ 1. LA MOISSON — anomalies du journal témoin ############"
 echo
-# The witness journal carries the raw/selected/null arms. Both journals
-# are printed: the product cohort lives in cards.jsonl and the 2.2 lab
-# arms in filtered_cards.jsonl, and which one holds the resolutions is
-# exactly the sort of thing to see rather than assume.
-for J in data/filtered_cards.jsonl data/cards.jsonl; do
-    echo "----- $J ($(wc -l < "$J" 2>/dev/null || echo 0) lignes) -----"
-    PYTHONPATH=src ./.venv/bin/python analysis/r_attribution.py --journal "$J"
-    echo
-done
+PYTHONPATH=src ./.venv/bin/python analysis/harvest.py \
+    --journal data/filtered_cards.jsonl
 
 echo
-echo "############ 2. LE COMEX NOTE LE PLAN v2 ############"
+echo "############ 2. LA DÉCOMPOSITION, APRÈS CORRECTIONS ############"
 echo
-PYTHONPATH=src ./.venv/bin/python analysis/consult.py \
-    --lens comex \
-    --context "$DOC"
+PYTHONPATH=src ./.venv/bin/python analysis/r_attribution.py \
+    --journal data/filtered_cards.jsonl
+
+echo
+echo "############ 3. HEALTH CHECK (data/idea_pool.jsonl en DATA_KEEP) ############"
+echo
+PYTHONPATH=src ./.venv/bin/python deploy/health_check.py 2>&1 | tail -30

@@ -132,7 +132,14 @@ def test_the_lab_journals_raw_and_null_never_a_card(tmp_path, monkeypatch):
     assert not any("selected" in (r or "") for r in reasons)
     raw = next(e for e in events
                if e.get("arm_reason") == "2.2 raw: t3_capitulation")
-    assert raw["card"]["ruleset"] == "intraday-2.4"
+    # Two assertions, not one: that the card carries the module's ruleset
+    # (a card stamped with anything else corrupts the cohort key — the
+    # MODEL_ID mislabel of 2026-08-09 was exactly this), and that the
+    # module's ruleset is the version we think we are running (so a bump
+    # is a deliberate edit here rather than a silent drift, which is the
+    # one remaining sin under versioned iteration).
+    assert raw["card"]["ruleset"] == scan.RULESET_ID
+    assert scan.RULESET_ID == "intraday-2.5"
     assert raw["card"]["context"]["arm"] == "raw"
     assert raw["card"]["direction"] == "long"     # fading the sell cascade
     # Second pass: per-arm/day dedupe holds.
