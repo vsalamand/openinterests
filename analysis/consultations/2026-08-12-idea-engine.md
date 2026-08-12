@@ -66,10 +66,14 @@ dénominateur mordre en bas — pas l'inverse.
    donnée qu'on ne possède pas et qu'on ne peut pas reconstituer. C'est
    la source la plus différenciante — et la plus bruitée.
 2. **La cohorte smart-money HL.** On archive les positions des comptes
-   les plus rentables toutes les 15 minutes depuis le 2026-08-09. Ce
-   qu'ils font est une source d'idées *observée*, pas déclarative : une
-   entrée synchronisée de trois comptes rentables sur un niveau est une
-   hypothèse en soi.
+   les plus rentables toutes les 15 minutes depuis le 2026-08-09.
+   **Correction du round 2** (Fable, siège CFO) : la v2 la vendait
+   comme une source mûre alors qu'elle a **trois jours d'archive**. Elle
+   ne produira rien d'exploitable avant plusieurs semaines, et le dire
+   maintenant évite de compter dessus dans le bilan à 4 semaines. Ce
+   qu'elle apportera est *observé* et non déclaratif — une entrée
+   synchronisée de trois comptes rentables sur un niveau est une
+   hypothèse en soi — mais pas avant l'automne.
 3. **Les anomalies du système lui-même.** Le journal témoin enregistre
    ce qui a été détecté et non retenu. Les setups à score frontière qui
    ont bien payé, les axes non jugeables corrélés aux pertes, les
@@ -99,6 +103,32 @@ données ne pré-enregistre rien.
 **POSTÉRIEURES** à cette date. Le journal ne rejoue jamais l'idée sur
 la fenêtre qui l'a inspirée. C'est écrit dans le pool à la capture,
 pas décidé à la lecture.
+
+**Et ça ne suffit pas** — round 2, 3 voix sur 4. La date de capture
+ferme la porte principale ; il restait deux fenêtres, nommées par
+ChatGPT : *« le choix des features/axes inspiré par la tape »* et *« la
+sélection "quoi câbler" guidée par signaux déjà vus »*. Fable en ajoute
+une troisième : cinq idées nées de la MÊME anomalie rouvrent le
+forking-paths que la date ne voit pas. Trois fermetures :
+
+1. **Une seule spécification par anomalie-source.** Le pool porte
+   l'identifiant de l'anomalie d'origine ; la deuxième idée issue de la
+   même est refusée à la capture, avec son motif.
+2. **Validation croisée hors-tape.** Une idée née de notre tape doit
+   d'abord tenir sur des données exogènes ou sur un **instrument non
+   utilisé pour la capture** (SOL, HYPE — archivés depuis le
+   2026-08-11 précisément pour ce genre d'usage) avant de pouvoir être
+   câblée sur l'instrument d'origine.
+3. **Priorisation PRÉ-ENREGISTRÉE du câblage** (ChatGPT). L'ordre de
+   câblage suit un score déterministe — source (exogène > smart-money >
+   X > tape), jugeabilité, nouveauté contre la carte des écoles, coût
+   de données — avec départage mécanique sur la date de capture. On ne
+   câble jamais « ce qui a l'air de marcher ».
+
+Gemini jugeait la fuite fermée par le seul §3bis et a monté sa note à
+4/5 pour cette raison ; les trois autres ont vu les fenêtres. Le vote
+est 3 contre 1, et la minorité est celle qui note le plus haut — ce qui
+est exactement le motif de ne pas la suivre.
 
 Gemini jugeait l'étanchéité « parfaite » et Grok « intacte » ; ils
 regardaient le compteur d'hypothèses, qui est effectivement étanche.
@@ -138,17 +168,73 @@ liquidations. Très spécifiables, déterministes, et ils ne viennent pas
 de notre tape — donc ils échappent au verrou temporel du §3bis, ce qui
 en fait la source la plus propre du lot.
 
-**Hebdomadaire** — la spécification, **3 à 4 idées, pas une**. Le
-désaccord du round 1 (ChatGPT voulait garder 1/semaine, Grok ouvrir à
-3-4) se résout en séparant deux choses que la v1 confondait :
-spécifier est **gratuit** — une fiche complète qui dort dans le pool ne
-consomme rien —, alors que **câbler** consomme du N partagé sur la
-tape. Le goulot doit donc être au CÂBLAGE, pas à la spécification. On
-ouvre l'un et on tient l'autre.
+**Hebdomadaire** — la spécification, **2 idées**, pas 3-4. La v2
+ouvrait à 3-4 en arguant que spécifier est gratuit ; **aucune des
+quatre voix ne l'a validé**, et Grok a nommé pourquoi : le goulot n'est
+ni la spécification ni le câblage, c'est **l'attention** — ~3 h par
+semaine, contre 4 $ par mois d'API. Un débit qui ne tient pas ne
+régule rien, il produit une file morte.
+
+Donc trois régulateurs, chacun sur ce qu'il régule vraiment :
+
+- **Flux : 2 spécifications/semaine pendant 6 semaines** (Grok), puis
+  relecture. C'est un test de soutenabilité, pas un plafond de
+  principe.
+- **Stock : 10 fiches spécifiées non câblées maximum** (Gemini). Au
+  plafond, la moisson quotidienne **s'interrompt automatiquement** —
+  accumuler des idées qu'on ne câblera pas est du gaspillage
+  d'attention déguisé en productivité.
+- **Latence : capture → fiche complète ≤ 7 jours** (ChatGPT), suivie
+  comme métrique et non comme règle. Une idée qui dort trois semaines
+  avant spécification est une idée qu'on ne spécifiera jamais.
 
 **Par quinzaine** — le câblage. La spécification devient un détecteur en
 bras témoin, avec sa ligne au dénominateur partagé. C'est ici que la
 cadence est plafonnée, et nulle part ailleurs.
+
+## 4bis. Le verrou d'état est MÉCANIQUE, pas textuel
+
+Gemini, round 2 : une fiche en markdown ne bloque rien. Le pool devient
+un fichier **structuré** (JSON), validé par un `check_schema.py` en CI.
+Champs obligatoires pour passer à `spécifiée` : règles déterministes en
+pseudo-code, variables et leur disponibilité, latence de la donnée,
+fenêtre, conditions d'invalidation, comportement quand la donnée
+manque, anomalie-source (pour la règle du §3bis), et instrument de
+validation croisée. Champ manquant = transition refusée par le CI, sans
+intervention humaine.
+
+`docs/IDEA-POOL.md` reste la vue LISIBLE, rendue depuis le JSON — jamais
+saisie à la main. Deux surfaces, une source.
+
+## 4ter. Ce que « spécifiable » et « jugeable » veulent dire
+
+ChatGPT, round 2 : sans définition opérationnelle, le débit « ne tient
+que par héroïsme ».
+
+- **Spécifiable** : les règles se traduisent en une fonction pure des
+  bougies et de l'état, sans jugement humain à l'exécution, et chaque
+  variable existe dans nos données à l'instant du signal.
+- **Jugeable** : l'axe rend vrai/faux plutôt que `None` sur au moins
+  70 % des barres de la fenêtre de test. En dessous, l'idée n'est pas
+  refusée — elle est marquée `data-limited`, et son détecteur ne compte
+  pas dans la barre des 12 semaines tant que la donnée ne s'améliore
+  pas.
+
+## 4quater. La bascule vers le lecteur, écrite maintenant
+
+Fable, round 2 : (A) sans porte de sortie devient un tunnel de
+recherche. La règle, gravée avant d'en avoir besoin :
+
+> **Si un détecteur issu du moteur passe la barre des 12 semaines, il
+> alimente le brief dans les 10 jours**, au format des familles
+> existantes (déclencheur / invalidation / cible, tout état-adossé).
+> C'est la seule voie de (A) vers (B), et elle passe par une mesure
+> réussie — jamais par une décision de communication.
+
+**Garantie sur le brief existant** (Fable, siège CPO) : rien dans ce
+plan ne réduit le brief. Si la spécification hebdomadaire entre en
+conflit avec la production du brief, **c'est le moteur qui cède**, et
+la semaine saute.
 
 ## 5. Le pool comme artefact
 
@@ -179,13 +265,46 @@ proposés ne s'excluent pas — on prend les deux.
 - **4 semaines, la source X.** Si moins de 10 % des idées Grok sont
   jugées spécifiables, l'API payante est coupée. Quatre semaines font
   ~30 appels : assez pour savoir (Gemini, ChatGPT).
-- **12 semaines, le moteur entier.** Au moins un détecteur issu du
-  moteur doit **battre le bras témoin existant** sur sa métrique
-  pré-enregistrée. Sinon tout s'arrête, pas seulement Grok.
+- **12 semaines, le moteur entier.** Écrit ci-dessous, chiffré.
 
 Le second est le vrai. Fable l'a formulé ainsi : *« un détecteur câblé
 en 8 semaines mesure l'activité, pas l'edge »* — et un moteur jugé sur
 son activité produira de l'activité.
+
+### La barre à 12 semaines, chiffrée — le blocage unanime du round 2
+
+Les **quatre voix** ont refusé « battre le bras témoin » comme critère :
+*« un plan qui ne sait pas mesurer sa propre réussite n'est pas prêt »*
+(Fable). Voici la formule, inscrite au registre **avant tout câblage**
+(durcissement de Grok : c'est une précondition de transition d'état, pas
+une intention).
+
+> **Métrique** : espérance nette par trade, en R, nette du modèle de
+> friction — l'unité native du projet. *Pas* le Sharpe : sur 30 trades
+> intraday il est dominé par le bruit d'échantillonnage, et Gemini
+> proposait « Sharpe > 1,2 à N ≥ 30 » sans que ce seuil soit dérivable.
+>
+> **Comparateur** : le MEILLEUR bras témoin existant à la date de
+> câblage, gelé à cette date pour que la barre ne se déplace pas sous
+> les pieds du candidat.
+>
+> **N minimum** : 30 résolutions du détecteur, POSTÉRIEURES à sa date
+> de capture (verrou temporel du §3bis).
+>
+> **Seuil** : la borne BASSE de l'IC bootstrap à 90 % de l'espérance du
+> détecteur doit dépasser l'espérance PONCTUELLE du témoin gelé. À
+> N=30, l'IC vaut environ ±0,33R — donc seule une différence large est
+> détectable, et **c'est délibéré** : à ce N, une barre plus fine
+> serait du bruit habillé en décision.
+>
+> **Règle de décision** : mécanique, calculée par script au jour 84.
+> Aucun arbitrage, aucun délai de grâce. Si aucun détecteur ne passe,
+> le moteur s'arrête entièrement.
+
+**Ce que cette barre admet** : elle ne peut pas détecter un edge fin.
+C'est la même limite de puissance que partout ailleurs dans ce projet
+(±0,4R d'IC à n=20), et la nommer vaut mieux que promettre une
+sensibilité qu'on n'a pas.
 
 ## 7. Ce que ce plan NE FAIT PAS
 
@@ -213,15 +332,28 @@ lacunes d'exécution ». Adopté depuis :
 | Trancher (A)/(B) soi-même | Fable | §0, tranché et assumé |
 | Le coût réel est l'attention humaine, non chiffrée | 3 voix | §6bis |
 
-**Questions du round 2 :**
+Round 2 : **3/5, 3/5, 4/5, 3/5**. Une seule voix a bougé. Adopté en v3 :
 
-1. Le verrou temporel (§3bis) ferme-t-il vraiment la faille du
-   forking-paths, ou déplace-t-il seulement le problème ?
-2. Ouvrir la spécification à 3-4/semaine tout en tenant le câblage à
-   une par quinzaine : est-ce la bonne place pour le goulot ?
-3. La barre à 12 semaines (« battre le bras témoin existant ») est-elle
-   mesurable telle quelle, ou faut-il en préciser la métrique ?
-4. Que reste-t-il entre cette version et un 5/5 ?
+| Objection | Voix | Réponse en v3 |
+|---|---|---|
+| « Battre le bras témoin » n'est pas mesurable | **4/4** | §6, formule chiffrée, mécanique, avant tout câblage |
+| Le verrou temporel rétrécit la fuite sans la fermer | 3/4 | §3bis, trois fermetures supplémentaires |
+| 3-4 spécifications/semaine n'est validé par personne | 4/4 (aucun soutien) | ramené à 2/sem, plus stock et latence |
+| Le verrou d'état est textuel, donc inopérant | Gemini | §4bis, JSON + CI |
+| « Spécifiable »/« jugeable » non définis | ChatGPT | §4ter |
+| (A) sans porte de sortie est un tunnel | Fable | §4quater, règle de bascule |
+| La cohorte HL est survendue (3 jours d'archive) | Fable | §3, corrigé |
+| Rien ne protège le brief existant | Fable | §4quater, le moteur cède |
+
+**Questions du round 3 :**
+
+1. La formule de la barre à 12 semaines est-elle falsifiable et
+   calculable telle qu'écrite ? Où triche-t-elle encore ?
+2. Les trois fermetures du §3bis suffisent-elles, ou reste-t-il un
+   canal par lequel la tape informe ce qu'on câble ?
+3. Trois régulateurs de débit (flux, stock, latence) : est-ce de la
+   rigueur ou de l'accumulation d'amendements ?
+4. Que reste-t-il, précisément, entre cette version et 5/5 ?
 
 ## 6bis. Le coût qui n'était pas chiffré
 
