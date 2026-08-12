@@ -104,6 +104,27 @@ def test_an_empty_day_is_reported_as_data(tmp_path):
     assert "journée vide est une donnée" in text
 
 
+def test_a_quiet_day_and_an_unreadable_answer_are_told_apart(tmp_path):
+    """The first live run returned nothing and the render said "empty
+    day" — which made two entirely different facts identical: the source
+    was quiet, or it answered in a shape `parse` drops. Same defect class
+    as a gate ruling on an unstamped population."""
+    quiet = hx.render(hx.harvest_x(_caller("[]")), tmp_path / "p.jsonl")
+    garbled = hx.render(hx.harvest_x(_caller("Je pense que BTC va monter.")),
+                        tmp_path / "p.jsonl")
+    assert quiet != garbled
+    assert "aucune idée n'a été extraite" in garbled
+    # The raw prefix has to be shown, or the reader cannot tell which.
+    assert "Je pense que BTC va monter." in garbled
+
+
+def test_a_dead_call_is_a_breakdown_not_a_quiet_day(tmp_path):
+    """An empty response body is not a market fact about X."""
+    text = hx.render(hx.harvest_x(_caller("")), tmp_path / "p.jsonl")
+    assert "rien renvoyé du tout" in text
+    assert "panne" in text
+
+
 def test_refusals_are_rendered_with_their_motive(tmp_path):
     """Without a trace, a refusal is indistinguishable from an idea never
     captured — and the sequence of refusals is what measures the source."""

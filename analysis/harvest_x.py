@@ -191,19 +191,50 @@ def to_anomalies(rows: list) -> list:
 def harvest_x(caller=None) -> dict:
     """One call, parsed, filtered. `caller` is injectable so the tests
     never touch the network — the seam `oi_fetcher` had to be added
-    retroactively for, and which no new fetch ships without."""
+    retroactively for, and which no new fetch ships without.
+
+    The response is carried out RAW alongside the parsed ideas. The first
+    live run returned nothing and the render said "empty day", which made
+    two entirely different facts look identical: the source was quiet, or
+    the source answered in a shape `parse` drops. That is the same defect
+    as a gate ruling on an unstamped population — an absence of
+    measurement wearing the clothes of a measurement — and it is the
+    second time in one day, so the diagnostic is now part of the return
+    rather than something to add when it bites.
+    """
     caller = caller or _vendor_call
-    raw = parse(caller(QUESTION, "Réponds pour les dernières 24 heures."))
+    text = caller(QUESTION, "Réponds pour les dernières 24 heures.") or ""
+    raw = parse(text)
     kept, refused = qualify(raw)
-    return {"seen": len(raw), "kept": to_anomalies(kept), "refused": refused}
+    return {"seen": len(raw), "kept": to_anomalies(kept), "refused": refused,
+            "raw_len": len(text), "raw_prefix": text[:400]}
 
 
 def render(result: dict, pool: Path) -> str:
     out = ["# Moisson X — les mécanismes discutés ces 24 heures", ""]
     if not result["seen"]:
-        out.append("Aucune idée renvoyée par la source. Une journée vide "
-                   "est une donnée : c'est le compte des journées vides "
-                   "qui dira si cette source vaut son abonnement.")
+        if not result.get("raw_len"):
+            out.append("La source n'a **rien renvoyé du tout** (réponse "
+                       "vide). Ce n'est pas une journée calme, c'est un "
+                       "appel qui n'a pas répondu — à traiter comme une "
+                       "panne, pas comme une donnée.")
+        else:
+            # The distinction that cost a probe: a quiet day and an
+            # unparseable answer are different facts, and rendering them
+            # identically is how an absence of measurement passes for one.
+            out.append(f"La source a répondu ({result['raw_len']} "
+                       "caractères) mais **aucune idée n'a été extraite**. "
+                       "Soit la journée est vide, soit la réponse n'a pas "
+                       "la forme attendue — les 400 premiers caractères "
+                       "ci-dessous tranchent :")
+            out.append("")
+            out.append("```")
+            out.append(result.get("raw_prefix") or "")
+            out.append("```")
+        out.append("")
+        out.append("Une journée vide est une donnée : c'est le compte des "
+                   "journées vides qui dira si cette source vaut son "
+                   "abonnement. Une journée illisible n'en est pas une.")
         return "\n".join(out) + "\n"
     known = hv.existing(pool)
     fresh = [i for i in result["kept"] if i["id"] not in known]

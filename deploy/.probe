@@ -1,10 +1,9 @@
-# Stage 1 v0: run the anomaly harvest on the real journal, and check the
-# health-check still passes with the new journal in DATA_KEEP.
+# The X source, live for the first time — does it return mechanisms or
+# noise? Read-only: no --write, because the pool should not take dated
+# entries from a source nobody has read once.
 #
-# Read-only: no --write. The pool stays empty until the harvest has been
-# READ once — capturing anomalies nobody has looked at would put dated
-# temporal locks on the record for observations that may be artefacts of
-# a 10-resolution journal.
+# Then the scan on THREE instruments, dry: does SOL degrade gracefully
+# where Deribit serves no options for it?
 #
 # Order matters on this channel: the probe fires on the push that TOUCHES
 # this marker, and that push lands on the BRANCH — so anything under
@@ -23,24 +22,50 @@ cd ~/openinterests
 git fetch --quiet origin main
 git reset --hard --quiet origin/main
 echo "=== HEAD: $(git rev-parse --short HEAD) ==="
-test -f analysis/harvest.py || { echo "ABORT: harvest.py absent"; exit 1; }
+test -f analysis/harvest_x.py || { echo "ABORT: harvest_x.py absent"; exit 1; }
+grep -q '"BTC", "ETH", "SOL"' scripts/intraday_scan.py \
+    || { echo "ABORT: the scan does not carry SOL"; exit 1; }
 
 set +e
 set -a; . ./.env; set +a
 
 echo
-echo "############ 1. LA MOISSON — anomalies du journal témoin ############"
+echo "############ 1. LA SOURCE X (Grok) — première exécution ############"
 echo
-PYTHONPATH=src ./.venv/bin/python analysis/harvest.py \
-    --journal data/filtered_cards.jsonl
+PYTHONPATH=src ./.venv/bin/python analysis/harvest_x.py
 
 echo
-echo "############ 2. LA DÉCOMPOSITION, APRÈS CORRECTIONS ############"
+echo "############ 2. SOL — le contexte du jour dégrade-t-il proprement ? ############"
 echo
-PYTHONPATH=src ./.venv/bin/python analysis/r_attribution.py \
-    --journal data/filtered_cards.jsonl
+PYTHONPATH=src ./.venv/bin/python - <<'PY'
+import sys, time
+sys.path.insert(0, "scripts")
+import intraday_scan as scan
+now = int(time.time())
+for asset in scan.ASSETS:
+    try:
+        ctx = scan.day_context(asset, now)
+        print(f"{asset:5s} gamma={ctx.get('gamma')!r:12s} "
+              f"source={ctx.get('source')!r:8s} "
+              f"cb={ctx.get('coinbase_premium_pct')!r} "
+              f"liq_below={ctx.get('liq_below_px')!r} "
+              f"liq_above={ctx.get('liq_above_px')!r}")
+    except Exception as e:
+        print(f"{asset:5s} RAISED {type(e).__name__}: {e}")
+PY
 
 echo
-echo "############ 3. HEALTH CHECK (data/idea_pool.jsonl en DATA_KEEP) ############"
+echo "############ 3. SOL — les bougies et le perp répondent-ils ? ############"
 echo
-PYTHONPATH=src ./.venv/bin/python deploy/health_check.py 2>&1 | tail -30
+PYTHONPATH=src ./.venv/bin/python - <<'PY'
+import sys, time
+sys.path.insert(0, "scripts")
+import intraday_scan as scan
+now = int(time.time())
+for fn in ("refresh_candles", "refresh_perp", "refresh_funding", "refresh_oi"):
+    try:
+        rows = getattr(scan, fn)("SOL", now)
+        print(f"{fn:16s} -> {len(rows)} lignes")
+    except Exception as e:
+        print(f"{fn:16s} RAISED {type(e).__name__}: {e}")
+PY
