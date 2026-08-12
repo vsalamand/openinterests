@@ -1,64 +1,45 @@
-# THE quality/price measurement. One real call with the written search
-# plan, against the 17-search / $0.23 baseline.
+# Idle. Nothing runs on a push that touches this file.
 #
-# It has to answer TWO things at once, because either alone is
-# misleading: how many searches and what it cost, AND how many ideas
-# survive validated attribution. A cheaper call that reaches no verified
-# second account has not been optimised — it has bought silence, and the
-# silence would read as a quiet market.
+# Idled because the X harvest costs real money per call, and because the
+# thing to stop doing is exactly what the last four runs did: tune a
+# source on single calls.
 #
-# Read-only: no --write.
-set -e
-cd ~/openinterests
-git fetch --quiet origin main
-git reset --hard --quiet origin/main
-echo "=== HEAD: $(git rev-parse --short HEAD) ==="
-grep -q "au plus QUATRE appels" analysis/harvest_x.py \
-    || { echo "ABORT: the tree lacks the search plan"; exit 1; }
-grep -q "def validate_accounts" analysis/harvest_x.py \
-    || { echo "ABORT: the tree lacks attribution validation"; exit 1; }
-
-set +e
-set -a; . ./.env; set +a
-
-echo
-echo "############ 1. LA MOISSON, PLAN DE RECHERCHE ÉCRIT ############"
-echo
-PYTHONPATH=src ./.venv/bin/python analysis/harvest_x.py
-
-echo
-echo "############ 2. LE COMPTEUR : coût contre attribution ############"
-echo
-PYTHONPATH=src ./.venv/bin/python - <<'PY'
-import json, sys
-sys.path.insert(0, "analysis")
-import harvest_x as hx
-try:
-    resp = hx._vendor_call(hx.QUESTION, "Réponds pour les dernières 24 heures.")
-    text, searches, ann = hx.unpack(resp)
-    usage = resp.get("usage") or {}
-    ticks = usage.get("cost_in_usd_ticks")
-    print(f"recherches : {len(searches)}  (référence : 17)")
-    print(f"tokens in  : {usage.get('input_tokens')}  (référence : 180617)")
-    if ticks:
-        print(f"coût       : ~{ticks / 1e10:.3f} $  (référence : 0,226 $)")
-    print(f"outils     : {json.dumps(usage.get('server_side_tool_usage_details') or {})}")
-    print()
-    rows = hx.parse(text)
-    kept, refused = hx.qualify(rows)
-    print(f"idées vues : {len(rows)} · retenues : {len(kept)} · "
-          f"refusées : {len(refused)}")
-    print()
-    print("--- attribution, idée par idée ---")
-    for row in rows:
-        handles, posts, problems = hx.validate_accounts(row.get("accounts"))
-        print(f"· {str(row.get('mechanism'))[:70]}")
-        print(f"    comptes vérifiés : {handles or '—'}")
-        if problems:
-            print(f"    rejets           : {problems}")
-    print()
-    for row, why in refused:
-        print(f"REFUSÉE : {str(row.get('mechanism'))[:60]} — {why}")
-except Exception as e:
-    print(f"{type(e).__name__}: {str(e)[:800]}")
-PY
+# THE STATE OF THAT MEASUREMENT, so the next session does not repeat it.
+# Five calls, 2026-08-12:
+#
+#   plan  filter   searches  ideas
+#   no    strict   17        4
+#   no    strict   17        []      <- the control that matters
+#   yes   strict    3        []
+#   yes   loose     3        []
+#   yes   loose     0        []
+#
+# The second row predates the search plan AND the filter, so neither can
+# be blamed for the silence: the dominant effect is the model's own
+# variance, which was documented that same morning and then reasoned
+# past. One conclusion is safe — the written plan cuts cost by ~82%
+# ($0.226 -> $0.040) — and nothing else is measured at n=1 per cell.
+#
+# The next move is not another single call. It is to let the daily run
+# accumulate a yield rate, which is the only thing that can divide cost
+# by ideas on a source this variable.
+#
+# Write a command below and push to run it on the VPS. Three traps this
+# channel has charged us for — all avoided by the header every probe
+# should open with:
+#
+#   set -e
+#   cd ~/openinterests
+#   git fetch --quiet origin main
+#   git reset --hard --quiet origin/main
+#   echo "=== HEAD: $(git rev-parse --short HEAD) ==="
+#
+#  1. probe.yml runs `git checkout FETCH_HEAD -- deploy/.probe` and does
+#     NOT sync the tree — without the reset, analysis code merged this
+#     session runs at whatever the last cron left.
+#  2. ORDER: the probe fires on the push that TOUCHES this marker, and
+#     that push lands on the BRANCH — so anything under review must be
+#     MERGED FIRST.
+#  3. A probe that depends on a specific version should grep a MARKER of
+#     that version and `exit 1` when the count is zero.
+echo "probe idle — nothing to run"

@@ -127,13 +127,14 @@ Pour chaque idée, donne :
   partir d'un nom. Si tu n'as que le handle sans l'URL, donne quand même
   le handle avec `"post_url": null`.
 
+- `specifiable` : true si le déclencheur s'exprime en fonction de bougies
+  et de données de marché seules, sans jugement humain à l'exécution.
+
 RAPPORTE TOUT CE QUE TU AS VU. Ne filtre pas : même un mécanisme décrit
 par un seul compte, ou dont tu n'as pas l'URL, doit figurer dans ta
 réponse. Le tri se fait de notre côté, et une idée que tu écartes
 toi-même est une idée que nous ne pouvons même pas compter comme
 écartée.
-- `specifiable` : true si le déclencheur s'exprime en fonction de bougies
-  et de données de marché seules, sans jugement humain à l'exécution.
 
 PLAN DE RECHERCHE — au plus QUATRE appels x_search, dans cet ordre, sans
 requête supplémentaire et sans boucle de raffinement :
@@ -483,11 +484,28 @@ def harvest_x(caller=None) -> dict:
     kept, refused = qualify(raw)
     return {"seen": len(raw), "kept": to_anomalies(kept), "refused": refused,
             "raw_len": len(text), "raw_prefix": text[:400],
-            "searches": searches, "citations": citations}
+            "searches": searches, "citations": citations,
+            # The vendor's own accounting, carried out of the ONE call.
+            # The probe used to make a second paid call just to read
+            # this, which is both wasteful and misleading: two calls of a
+            # source this variable are two different experiments, and
+            # printing them side by side invites reading them as one.
+            "usage": (resp.get("usage") or {}) if isinstance(resp, dict)
+                     else {}}
 
 
 def render(result: dict, pool: Path) -> str:
     out = ["# Moisson X — les mécanismes discutés ces 24 heures", ""]
+    usage = result.get("usage") or {}
+    ticks = usage.get("cost_in_usd_ticks")
+    if ticks or usage.get("input_tokens"):
+        # Cost on the page, every run. A source whose yield is variable
+        # can only be judged on cost-per-idea over many days, and that
+        # ratio is uncomputable if the price is not written down beside
+        # the result.
+        out.append(f"Coût : ~{(ticks or 0) / 1e10:.3f} $ · "
+                   f"{usage.get('input_tokens')} tokens d'entrée.")
+        out.append("")
     searches = result.get("searches") or []
     cites = result.get("citations") or []
     if searches:
