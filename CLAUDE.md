@@ -6,6 +6,42 @@ runs unattended on an EU VPS; this repo is the whole system.
 
 ## Product decisions (do not re-litigate)
 
+- **THE OBJECTIVE IS RE-DEFINED TOGETHER, ON A CADENCE — and the
+  NORTH STAR IS TO MAXIMIZE R** (2026-08-12, Vincent: *"Ça vaut le
+  coup de redéfinir ensemble régulièrement l'objectif. Enregistre ça
+  pour le futur. Ça évitera de perdre du temps et d'optimiser les
+  mauvaises choses"*, after stopping a five-round scored loop with
+  *"Ça tourne en boucle. J'ai l'impression qu'on n'est pas aligné sur
+  le produit"*). **The intraday trading agent is a DAILY CYCLE of
+  seven stages** (Vincent's own definition, adopted verbatim):
+  discovery of trade ideas → categorisation → trade-plan definition →
+  trade selection → **execution** → analysis and learning →
+  optimisation of the plans, the selection and the setups. The metric
+  that arbitrates every trade-off is **cumulative R**.
+  **The diagnosis, owned**: the agent had been building a RESEARCH
+  APPARATUS whose output is a trustworthy verdict, not an agent whose
+  output is R — so three days went into hardening stages 6 and 7,
+  which never produce a single R, they only measure it cleanly, while
+  stages 1 and 5 stayed empty. A system optimised against the false
+  positive produces family deaths, not R. Two structural consequences:
+  (1) R is measurable at ZERO capital (a card is 1R of risk, every
+  resolution is journalled in R), so "maximise R" is executable today
+  and is not blocked on money; (2) with R as the north star the
+  priority order inverts — R can only come from stages 1 and 4
+  (finding candidates, choosing well among them), which were the two
+  least built. **Execution is IN SCOPE as stage 5, SIMULATED**
+  (Vincent, arbitrating the three readings: *"Ok pour ta
+  recommandation 1"*) — the agent takes its selected cards, measures
+  fills, latency and slippage, and cumulative R becomes the day's
+  metric; zero capital, which is exactly what CAPITAL-RULES.md already
+  demanded (paper-live before any euro). The "execution is a separate
+  app" clause still governs REAL capital, not the simulated stage.
+  **The cadence**: the objective is re-stated and challenged at the
+  Sunday weekly review (a line in WEEKLY-REVIEW.md, before the audit
+  angles) and MANDATORILY at every round boundary — the question is
+  "what is this product for, and is what we are building the shortest
+  path to R", not "is the current plan well executed". Plan of record
+  for the cycle: **docs/INTRADAY-CYCLE.md**.
 - **A DEATH IS REVISABLE WHEN THE INSTRUMENT IS DEMONSTRABLY FAULTY —
   P3 ADOPTED** (2026-08-11, Vincent: *"Ok je valide"*, after
   *"ne rien changer à cause d'une règle alors qu'on sait qu'il faut

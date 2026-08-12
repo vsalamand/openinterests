@@ -1,17 +1,10 @@
-# Round 4 (re-fire): the comex re-scores the idea-engine plan after v4.
+# Round 5: the comex re-scores the idea-engine plan after v5.
 #
-# The first attempt burned four voices on the WRONG document. The probe
-# fires on the push that touches this marker, and that push landed on
-# the branch — so the hard reset below pulled an origin/main that did
-# not yet carry v4. Reset ran, tree was clean, everything was green, and
-# the panel scored v3. Order matters: MERGE FIRST, touch the marker
-# after.
-#
-# Hence the abort below. A marker count of zero means the tree does not
-# hold the version under review, and the only correct response is to
-# stop before spending the API calls — a probe that reviews the wrong
-# document is worse than one that fails, because its output looks like
-# an answer.
+# Order matters on this channel: the probe fires on the push that
+# TOUCHES this marker, and that push lands on the BRANCH — so anything
+# under review must be MERGED FIRST, or the hard reset below faithfully
+# pulls a main that does not carry it. Round 4 cost four voices to that
+# mistake, which is why the marker check now aborts.
 #
 # The other two traps this channel has charged us for:
 #  1. probe.yml runs `git checkout FETCH_HEAD -- deploy/.probe` and does
@@ -26,10 +19,10 @@ git reset --hard --quiet origin/main
 echo "=== HEAD: $(git rev-parse --short HEAD) ==="
 
 DOC=analysis/consultations/2026-08-12-idea-engine.md
-MARKERS=$(grep -c 'DEUX barres, parce' "$DOC" || true)
-echo "=== v4 markers: $MARKERS ==="
+MARKERS=$(grep -c '4nonies' "$DOC" || true)
+echo "=== v5 markers: $MARKERS ==="
 if [ "$MARKERS" -lt 1 ]; then
-    echo "ABORT: the tree does not carry v4 — refusing to score a stale document."
+    echo "ABORT: the tree does not carry v5 — refusing to score a stale document."
     exit 1
 fi
 
