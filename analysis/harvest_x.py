@@ -330,7 +330,21 @@ def main() -> int:
     pool = Path(args.pool)
     if not pool.is_absolute():
         pool = REPO / pool
-    result = harvest_x()
+    try:
+        result = harvest_x()
+    except Exception as exc:  # noqa: BLE001
+        # A daily cron that prints a traceback is noise, and noise is how
+        # a broken source survives for weeks unnoticed. The vendor's own
+        # error body carries the diagnosis — xAI's 410 named its
+        # replacement API in the body — so it is printed, and the exit
+        # code is non-zero so the runner cannot call this a good day.
+        print("# Moisson X — LA SOURCE EST EN PANNE\n")
+        print(f"`{type(exc).__name__}` : {exc}\n")
+        print("Aucune idée n'est captée aujourd'hui, et ce n'est PAS une "
+              "journée calme : le compteur de journées vides ne doit pas "
+              "avancer sur une panne, sinon la source paraîtra stérile "
+              "alors qu'elle est débranchée.")
+        return 1
     print(render(result, pool))
     if args.write:
         if not args.captured:

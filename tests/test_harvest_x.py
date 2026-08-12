@@ -180,3 +180,23 @@ def test_unpack_reads_text_and_citations_from_either_place():
     assert hx.unpack(resp) == ("hello", ["u1"])
     assert hx.unpack({}) == ("", [])
     assert hx.unpack(None) == ("", [])
+
+
+def test_a_broken_source_is_not_a_quiet_day(monkeypatch, capsys, tmp_path):
+    """xAI returned 410 Gone with its replacement API named in the body.
+    A traceback in a daily cron is noise, and noise is how a broken
+    source survives unnoticed — but the count of quiet days must NOT
+    advance on a breakdown, or the source looks sterile when it is
+    merely unplugged."""
+    def boom():
+        raise RuntimeError("HTTP Error 410: Gone — Live search is deprecated")
+    monkeypatch.setattr(hx, "harvest_x", boom)
+    monkeypatch.setattr(sys, "argv", ["harvest_x.py", "--pool",
+                                      str(tmp_path / "p.jsonl")])
+    assert hx.main() == 1
+    out = capsys.readouterr().out
+    assert "LA SOURCE EST EN PANNE" in out
+    # The vendor's own body carries the diagnosis — 410 named the
+    # replacement API — so it has to survive to the page.
+    assert "410" in out
+    assert "PAS une journée calme" in out
