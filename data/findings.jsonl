@@ -1414,3 +1414,62 @@
 {"id": "NEW", "product": "chart", "round": "2026-08-10-tactical", "text": "Étiquette de bord de boîte SHORT « 64,700 » quasi-collée en valeur et en hauteur au badge de prix courant natif « 64697 », risque de lecture en double", "verdict": "ouvert"}
 {"id": "B-35", "product": "chart", "round": "2026-08-10-tactical", "text": "Étiquette LONG placée dans boîte rouge stop au lieu de la ligne d’entrée (collision couleur/rôle)", "verdict": "ouvert"}
 {"id": "NEW", "product": "chart", "round": "2026-08-10-tactical", "text": "Prix spot traverse boîte SHORT sans information supplémentaire (marqueur natif)", "verdict": "ouvert"}
+{"id": "B-33", "product": "tactical", "round": "2026-08-11-tactical", "text": "“Setup B” (grades A/B/C) est toujours présent et interdit", "verdict": "persiste"}
+{"id": "B-26", "product": "tactical", "round": "2026-08-11-tactical", "text": "ΔOI sur la bougie 4h de trigger absent, empêche de filtrer continuation vs stop-run", "verdict": "persiste"}
+{"id": "B-20", "product": "tactical", "round": "2026-08-11-tactical", "text": "Aucune règle de gestion autour de l’expiry options (08:00 UTC) alors qu’une échéance proche est listée", "verdict": "persiste"}
+{"id": "B-18", "product": "tactical", "round": "2026-08-11-tactical", "text": "Pinning (GEX/max pain) non réconcilié avec un plan de breakout opérable", "verdict": "persiste"}
+{"id": "NEW", "product": "tactical", "round": "2026-08-11-tactical", "text": "Contradiction event risk: “no data inside window” vs “Next Core CPI 12:30 UTC” affiché dans le plan", "verdict": "ouvert"}
+{"id": "B-33", "product": "tactical", "round": "2026-08-11-tactical", "text": "Notation \"Setup B\" toujours présente dans le Trade plan (Bullish et Bearish)", "verdict": "persiste"}
+{"id": "B-26", "product": "tactical", "round": "2026-08-11-tactical", "text": "ΔOI sur la bougie 4h de trigger toujours absent pour valider l'initiative", "verdict": "persiste"}
+{"id": "B-20", "product": "tactical", "round": "2026-08-11-tactical", "text": "Aucune règle de gestion de position avant l'expiry de demain 08:00 UTC", "verdict": "persiste"}
+{"id": "B-18", "product": "tactical", "round": "2026-08-11-tactical", "text": "GEX long gamma / pinning non réconcilié avec l'objectif haussier à 66,924", "verdict": "persiste"}
+{"id": "B-33", "product": "tactical", "round": "2026-08-11-tactical", "text": "Notation A/B/C (“Setup B”, “best setup… B, moderate”) toujours présente", "verdict": "persiste"}
+{"id": "B-26", "product": "tactical", "round": "2026-08-11-tactical", "text": "ΔOI sur la bougie de trigger absent", "verdict": "persiste"}
+{"id": "B-20", "product": "tactical", "round": "2026-08-11-tactical", "text": "Aucune règle de gestion à travers l’expiry 08:00 UTC", "verdict": "persiste"}
+{"id": "B-18", "product": "tactical", "round": "2026-08-11-tactical", "text": "GEX pinning vs plan bull non réconcilié", "verdict": "persiste"}
+{"id": "NEW", "product": "tactical", "round": "2026-08-11-tactical", "text": "Publication 14:21 UTC non signalée", "verdict": "ouvert"}
+{"id": "NEW", "product": "tactical", "round": "2026-08-11-tactical", "text": "“Coverage… all present” contredit par ETF unavailable", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-11-tactical", "text": "Incohérence spot header (64,305) vs badge natif (64,304), deux valeurs divergentes pour le même prix", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-11-tactical", "text": "Badge de prix natif quasi collé à la ligne SHORT 64,300, collision visuelle empêchant de distinguer prix courant et entrée", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-11-tactical", "text": "Bordure zigzag au sommet de la boîte verte long, symbole non légendé et ambigu", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-11-tactical", "text": "L'étiquette TP LONG 66,924 touche la bordure supérieure hachurée du canvas", "verdict": "ouvert"}
+{"id": "B-17", "product": "chart", "round": "2026-08-11-tactical", "text": "Stop bull à 0.15% incompatible avec close 4h", "verdict": "persiste"}
+{"id": "NEW", "product": "chart", "round": "2026-08-11-tactical", "text": "LONG à VAH 65 200 et SHORT à VAL 64 300 créent ambiguïté visuelle sur les bords de value area", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-12-swing", "text": "Message intégralement en anglais malgré canal francophone", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-12-swing", "text": "« (observation only) » réintroduit une constante de calibration retirée du format", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-12-swing", "text": "« Next full brief: Thursday Aug 13 » ajoute le jour de semaine, superflu", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-12-swing", "text": "Ligne de posture explicite « Flat until… » contre la règle (posture implicite, pas de consigne)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-12-swing", "text": "Check-in majoritairement en anglais malgré canal FR", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-12-swing", "text": "Pointeur brief + prochain brief en format verbeux (jour de semaine) et incohérence “jour sans nouveau brief”", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-12-swing", "text": "Event inclut cons/prior (trop lourd pour une mention minimale)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-12-swing", "text": "Message en anglais malgré le contexte francophone", "verdict": "persiste"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-12-swing", "text": "« (observation only) » redondant avec la calibration épurée", "verdict": "persiste"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-12-swing", "text": "Jour de semaine et date anglaise en queue (« Thursday Aug 13 »)", "verdict": "persiste"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-12-swing", "text": "Message en anglais malgré contexte francophone", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-12-swing", "text": "« (observation only) » redondant avec calibration retirée", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-12-swing", "text": "« Thursday Aug 13 » : jour de semaine superflu dans le pointeur", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-12-swing", "text": "Mention CPI non requise dans alerte minimale", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-12-swing", "text": "Badge SHORT affiche \"2,6R · below 2R\" alors que 2,6 > 2 : contradiction logique dans le warning R:R", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-12-swing", "text": "Ligne d'entrée SHORT 63,537 et marqueur prix courant 63,602 quasi confondus visuellement (65 pts d'écart)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-12-swing", "text": "Label stop LONG \"64,000\" positionné à la limite de la boîte rouge plutôt que centré dedans", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-12-swing", "text": "Incohérence dans le label du setup Short : « 2.6R · below 2R » associe un ratio de 2.6R à la mention « below 2R ».", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-12-swing", "text": "Collision boîte SHORT avec axe + badge 63602 sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-12-swing", "text": "Texte « below 2R » redondant/confusant dans boîte short", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-12-swing", "text": "Ligne entrée long 64,200 sans marge sous boîte green", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-12-swing", "text": "« (observation only) » reste ambigu, lisible comme clause non-tradable sur le déclenchement mécanique du short", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-12-swing", "text": "Date « Aug 12 » redondante accolée au CPI alors que l'en-tête date déjà le jour", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-12-swing", "text": "« (observation only) » superflu/ambigu, peut se lire comme une clause qui neutralise le trigger", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-12-swing", "text": "Double datation résiduelle via « Next full brief: Thursday Aug 13 » au lieu de « Thursday » seul", "verdict": "ouvert"}
+{"id": "K-24", "product": "checkin", "round": "2026-08-12-swing", "text": "Double datation réintroduite via « Thursday Aug 13 » et « Aug 12 12:30 UTC »", "verdict": "persiste"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-12-swing", "text": "Mention « (observation only) » ambiguë et superflue alourdissant la clause de clôture", "verdict": "ouvert"}
+{"id": "K-24", "product": "checkin", "round": "2026-08-12-swing", "text": "Double datation via « Thursday Aug 13 »", "verdict": "persiste"}
+{"id": "K-10", "product": "checkin", "round": "2026-08-12-swing", "text": "Parenthèse « (observation only) » superflu et source d’ambiguïté", "verdict": "persiste"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-12-swing", "text": "Date « Aug 12 12:30 UTC » dans l’événement CPI réintroduit surcharge calendaire", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-12-swing", "text": "Label short \"3.2R · below 2R\" contredit sa propre valeur (3.2 n'est pas <2)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-12-swing", "text": "Étiquette prix \"1,870\" dupliquée à la même hauteur pour deux boîtes différentes", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-12-swing", "text": "Précision décimale incohérente entre cibles (1,827.18 vs valeurs rondes)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-12-swing", "text": "Positionnement du badge R-multiple incohérent entre branche long (au-dessus) et short (en dessous)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-12-swing", "text": "Libellé \"3.2R · below 2R\" contradictoire sur le plan SHORT du chart Brief", "verdict": "ouvert"}
+{"id": "B-35", "product": "checkin", "round": "2026-08-12-swing", "text": "Boîte LONG stop non rouge (marron) contrairement à légende", "verdict": "ouvert"}
+{"id": "B-36", "product": "checkin", "round": "2026-08-12-swing", "text": "Labels R trop petits et collés aux boîtes (0.2R / 3.2R)", "verdict": "ouvert"}
+{"id": "NEW", "product": "checkin", "round": "2026-08-12-swing", "text": "Couleur incohérente stop LONG vs standard rouge sur mobile sombre", "verdict": "ouvert"}
