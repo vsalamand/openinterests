@@ -299,3 +299,19 @@ def test_the_book_replays_a_resolved_arm_even_when_the_chain_breaks(tmp_path):
     assert cohort["terminal_arm"] is None      # null and raw are empty
     assert cohort["book_arm"] == "selected"
     assert cohort["book"]["unlimited"]["cumulative_r"] == 1.0
+
+
+def test_an_arm_outside_the_chain_vocabulary_is_not_reported_as_unstamped(tmp_path):
+    """Swing emits ONE card down ONE path: its filtered arm holds only
+    refusals, so there is no RAW twin and no nested contrast. Saying "no
+    stamp" would be false; calling those arms raw/selected would be worse
+    — a disjoint contrast wearing a nested one's name (R-01)."""
+    path = _journal(tmp_path, [
+        {"id": "a", "arm": "product", "created_at": "2026-08-12T10:00:00Z",
+         "res_ts": "2026-08-12T14:00:00Z", "r": 1.0},
+        {"id": "b", "arm": "filtered", "created_at": "2026-08-12T11:00:00Z",
+         "res_ts": "2026-08-12T15:00:00Z", "r": -1.0}])
+    text = ra.render(ra.read(path))
+    assert "La chaîne ne s'applique pas à cette cohorte" in text
+    assert "`filtered`" in text and "`product`" in text
+    assert "aucune résolution de cette cohorte ne porte" not in text

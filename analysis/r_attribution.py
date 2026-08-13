@@ -443,10 +443,27 @@ def _render_cohort(key: str, result: dict) -> list:
         # every arm counted zero because nothing carries an arm stamp,
         # and the gate printed a verdict anyway. Zero-because-unstamped
         # and zero-because-nothing-selected are different facts.
-        out.append("**La porte ne tranche pas** : aucune résolution de "
-                   "cette cohorte ne porte d'estampille de bras. Un débit "
-                   "nul faute de métadonnée n'est pas un débit nul — "
-                   "c'est une absence de mesure.")
+        other = sorted({r["arm"] for r in rows if r.get("arm")})
+        if other:
+            # Stamped, but not with the chain's vocabulary. The swing
+            # product emits ONE card down one path, so its filtered arm
+            # holds only refusals — there is no RAW twin, and therefore no
+            # nested contrast to decompose. Saying "no stamp" here would
+            # be false, and calling those arms raw/selected would be
+            # worse: a disjoint contrast wearing a nested one's name.
+            out.append("**La chaîne ne s'applique pas à cette cohorte** : "
+                       "ses résolutions portent les bras `"
+                       + "`, `".join(other)
+                       + "`, pas ceux de la chaîne. Le produit swing émet "
+                         "UNE carte sur UN chemin — son bras filtré ne "
+                         "contient que des refus, il n'existe pas de "
+                         "jumeau RAW, donc aucun maillon n'est calculable "
+                         "sans en fabriquer un.")
+        else:
+            out.append("**La porte ne tranche pas** : aucune résolution de "
+                       "cette cohorte ne porte d'estampille de bras. Un "
+                       "débit nul faute de métadonnée n'est pas un débit "
+                       "nul — c'est une absence de mesure.")
     else:
         out.append(f"Débit sélectionné : **{f['selected']['per_day']:.2f} "
                    "setup/jour**. Aucun seuil n'en tire de verdict — c'est "
