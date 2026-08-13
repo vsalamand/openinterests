@@ -40,6 +40,7 @@ from openinterests.cards import journal as journal_mod
 from openinterests.cards import resolver as cards_resolver
 from openinterests.cards.schema import iso, new_card_id
 from openinterests.intraday import aperture
+from openinterests.intraday import instruments
 from openinterests.intraday import session as S
 from openinterests.intraday.context import build_states21
 from openinterests.intraday.detect import A_PARAMS
@@ -65,7 +66,7 @@ from datetime import datetime, timezone
 #: because the one remaining sin is silent drift, and because
 #: `r_attribution` cohorts on this key: a wide-aperture population must
 #: never be averaged with a strict one.
-RULESET_ID = "intraday-2.6"
+RULESET_ID = "intraday-2.7"
 #: The hashed management: fill at the signal close, resolve on 5m, no
 #: BE, no scratch (the assumption audit removed the overlay; BE/scratch
 #: are virtual arms computed at readout from the raw excursions).
@@ -121,11 +122,29 @@ MODEL_ID = "detector-2.2"   # no LLM: the model field names the machine
 #: serves no taker split, so the flow families do not run there (see
 #: FLOW_FAMILIES); T5 does, on the venue's own liquidation engine, which
 #: is the one place this project holds a real data advantage.
-ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE", "ZEC")
+ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE", "ZEC",
+          # HIP-3 REAL-WORLD ASSETS (2026-08-13, Vincent's call). Not a
+          # new product: five more instruments, on the same detectors,
+          # pooled into the same read.
+          #
+          # The measurement that decided it: HIP-3 carries ~38% of
+          # Hyperliquid's open interest, `xyz:SP500` alone holds MORE
+          # than SOL, and all five serve 2017 candles over a
+          # 2016-candle week with ZERO gaps. The session and gap
+          # objections were real for a market that halts; these do not
+          # halt, so both died on the data rather than on argument.
+          #
+          # And they are DECORRELATED from BTC, which the crypto alts
+          # are not. Four more alts is one bet in four costumes — the
+          # very thing stage 5's book exists to price. Gold, oil and the
+          # S&P raise the EFFECTIVE N, not just the nominal one.
+          "xyz:SP500", "xyz:XYZ100", "xyz:GOLD", "xyz:SILVER",
+          "xyz:BRENTOIL")
 
 #: Which venue serves an instrument's 5m candles. Binance unless named
-#: here — HYPE is native to Hyperliquid and absent from Binance.
-VENUES = {"HYPE": "hyperliquid"}
+#: here. Declared in `instruments.py` beside the asset class, because
+#: both answer one question — what can this instrument tell us.
+VENUES = dict(instruments.VENUE_OF)
 
 #: Instruments whose venue serves a TAKER SPLIT, and therefore a delta.
 #: Hyperliquid's `candleSnapshot` returns OHLCV with no buy/sell
@@ -164,11 +183,19 @@ def _sym(asset: str) -> str:
     return f"{asset}USDT"
 
 
+def slug(asset: str) -> str:
+    """Filesystem-safe instrument name. A HIP-3 coin carries its
+    deployer prefix (`xyz:SP500`) and the colon has no business in a
+    path — it is legal on ext4 and a trap everywhere else, including in
+    every shell glob and log grep this project already relies on."""
+    return asset.replace(":", "-")
+
+
 def cache_path(asset: str) -> Path:
     # The scan owns its OWN cache files (code-review 2026-08-09): the
     # gate's 200-day history cache stays untouched, and the scan's files
     # can be trimmed to DAYS_KEPT without eating the gate's replay depth.
-    return CACHE_DIR / f"scan_5m_{asset}.jsonl"
+    return CACHE_DIR / f"scan_5m_{slug(asset)}.jsonl"
 
 
 #: How long a fetched day-context stays fresh. Dealer gamma is a daily
@@ -287,7 +314,7 @@ def day_context(asset: str, now_ts: int, briefs_dir=None,
     is the defect this project keeps paying for, so the distinction is
     journaled rather than assumed away.
     """
-    cache = CACHE_DIR / f"day_ctx_{asset}.json"
+    cache = CACHE_DIR / f"day_ctx_{slug(asset)}.json"
     try:
         cached = json.loads(cache.read_text(encoding="utf-8"))
         if now_ts - cached.get("fetched_ts", 0) < DAY_CTX_TTL_S:
@@ -428,7 +455,7 @@ def archive_instrument(asset: str, venue: str, now_ts: int,
     trade a live lab for a future one. Every failure is swallowed by the
     caller and reported, never raised.
     """
-    path = CACHE_DIR / f"archive_5m_{asset}.jsonl"
+    path = CACHE_DIR / f"archive_5m_{slug(asset)}.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
     last = 0
     if path.exists():
@@ -478,7 +505,7 @@ def refresh_perp(asset: str, now_ts: int, fetcher=None) -> list:
     Same incremental + stub-guard logic as the spot cache."""
     from openinterests.data.adapters.binance import fetch_candles
     fetcher = fetcher or fetch_candles
-    path = CACHE_DIR / f"scan_5m_perp_{asset}.jsonl"
+    path = CACHE_DIR / f"scan_5m_perp_{slug(asset)}.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
     rows, last = [], 0
     if path.exists():
@@ -730,6 +757,20 @@ def _witness_dict(setup: dict, asset: str, arm: str = "witness") -> dict:
                                                          timezone.utc)),
             "confidence": "low", "status": "open",
             "context": {"family": setup["family"], "arm": arm,
+                        # THE ASSET CLASS (2026-08-13, Vincent: « assure-toi
+                        # que nous pourrons distinguer le type d'instruments
+                        # dans l'analyse et le tracking »). It rides the
+                        # card, so `strata.categorical_axes` DISCOVERS it
+                        # and every readout reports it without anyone
+                        # remembering to ask.
+                        #
+                        # A SLICE, never a cohort: the R chain keeps
+                        # cohorting on the ruleset alone, because splitting
+                        # cohorts by class would divide N by the number of
+                        # classes — exactly the constraint the instrument
+                        # programme exists to relieve. Pooled to
+                        # accumulate, sliced to understand.
+                        "asset_class": instruments.asset_class(asset),
                         "rr_gross": setup.get("rr_gross"),
                         "grade": setup.get("grade"),
                         # Audit keys (comex round 2): the T4 impulse's
