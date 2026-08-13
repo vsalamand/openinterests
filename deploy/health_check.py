@@ -259,6 +259,20 @@ def static_checks() -> None:
           "the real-data smoke exists")
     check("deploy/smoke.py" in daily,
           "run-daily installs the 05:30 real-data smoke cron")
+    # THE LAB IS SMOKED TOO (2026-08-13). Until then the smoke covered
+    # the BRIEF only: the seven-stage intraday agent had no daily
+    # production verification of any kind, so a scan that quietly stopped
+    # emitting — or an emission path that dropped a field the readouts
+    # slice on — would have survived for days behind a green suite.
+    smoke_src = (REPO / "deploy" / "smoke.py").read_text(encoding="utf-8")
+    check("def lab_invariants" in smoke_src,
+          "the smoke covers the intraday lab, not only the brief")
+    for field in ("strict", "aperture", "arm", "family"):
+        check(f'"{field}"' in smoke_src,
+              f"the smoke asserts cards still carry `{field}` — the "
+              "readouts slice on it and go blind without it")
+    check("--no-lab" not in daily,
+          "the scheduled smoke runs the lab checks (no --no-lab flag)")
     # A fix shipped after 06:30 must be judgeable before the next scheduled
     # run, or the reviewers keep scoring this morning's version and the
     # product looks stalled while it is in fact moving (2026-08-07).

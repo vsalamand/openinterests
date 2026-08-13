@@ -148,12 +148,145 @@ def read_path_invariants(state: dict, asset: str, date: str) -> None:
             png.unlink(missing_ok=True)
 
 
+# ===================================================================
+# THE INTRADAY LAB. Everything above smokes the BRIEF; until 2026-08-13
+# nothing smoked the lab at all — the seven-stage agent had no daily
+# production verification of any kind. A scan that quietly stops
+# emitting, a cache that goes stale, an emission path that drops the
+# fields the readouts slice on: each would have survived for days behind
+# a fully green suite, because every unit test writes its own journal.
+#
+# Vincent, 2026-08-13: *« Je ne veux pas apprendre que ça ne marche pas
+# dans 1 semaine. »* These checks are that sentence, executable.
+#
+# EFFECTS, NOT WIRING (finding R-10). Not "the runner calls the scan" —
+# three health checks said exactly that on the day stage 1 wrote zero
+# rows. Every check below reads an ARTEFACT: a cache's freshness, a
+# journal's growth, a field's presence on a real card.
+
+#: A 5m cache older than this on a weekday means the scan is not
+#: running, or the venue stopped answering. Generous on purpose — the
+#: scan fires every 5 minutes, so 90 minutes is eighteen missed passes
+#: and cannot be a blip.
+STALE_CACHE_MIN = 90
+
+#: Fields the readouts SLICE ON. A card missing one is not a cosmetic
+#: regression: the R chain, the selection census and the aperture's
+#: response curve each go blind on exactly one of them, silently, while
+#: still printing a number.
+REQUIRED_CTX = ("arm", "family", "strict", "aperture")
+
+
+def lab_invariants(now_ts: int, data_dir: "Path | None" = None,
+                   scan=None) -> None:
+    """The intraday lab, on the artefacts it actually produced.
+
+    `data_dir` and `scan` are injectable for the same reason every seam
+    in this repo is: the INVARIANTS are testable against a synthetic
+    directory, while the data they run on is exactly what cannot be
+    faked — which is why this runs on the VPS every morning.
+    """
+    data = data_dir or (REPO / "data")
+    if scan is None:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "scan", REPO / "scripts" / "intraday_scan.py")
+        scan = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(scan)
+
+    # 1. Every DECLARED instrument has a fresh cache. Declared, not
+    #    "every cache present": an instrument added to ASSETS and never
+    #    fetched is the HYPE defect, which stayed invisible precisely
+    #    because a missing file looks like nothing at all.
+    from openinterests.intraday import session as S
+    weekday = S.is_weekday(S.day_of(now_ts))
+    for asset in scan.ASSETS:
+        path = data / f"scan_5m_{asset}.jsonl"
+        rows = _tail_ts(path)
+        check(rows is not None and rows > 0,
+              f"lab: {asset} has a 5m cache with candles in it",
+              f"{path.name} absent or empty")
+        if rows and weekday:
+            age = (now_ts - rows) / 60
+            check(age <= STALE_CACHE_MIN,
+                  f"lab: {asset}'s 5m cache is fresh",
+                  f"last candle {age:.0f} min old (limit {STALE_CACHE_MIN})")
+
+    # 2. A venue with no taker split must not be carrying one. A
+    #    fabricated `tb` would put the instrument in permanent
+    #    capitulation, and it would look like a signal, not a bug.
+    for asset in scan.ASSETS:
+        if scan.has_taker_flow(asset):
+            continue
+        rows = _rows(data / f"scan_5m_{asset}.jsonl")
+        check(all("tb" not in r for r in rows),
+              f"lab: {asset} carries no fabricated taker split",
+              f"{sum(1 for r in rows if 'tb' in r)} candle(s) with tb")
+
+    # 3. The journal is GROWING and its cards carry what the readouts
+    #    slice on. Checked on the most recent cards only: a regression
+    #    shows up at the head, and history is allowed to predate a field.
+    events = _rows(data / "filtered_cards.jsonl")
+    emitted = [e for e in events if e.get("event") == "emitted"]
+    check(bool(emitted), "lab: the witness journal holds emitted cards")
+    recent = [e["card"] for e in emitted[-10:] if e.get("card")]
+    for card in recent:
+        ctx = card.get("context") or {}
+        if ctx.get("arm") == "null":
+            continue          # the null arm is deterministic, no scoring
+        missing = [k for k in REQUIRED_CTX if k not in ctx]
+        check(not missing,
+              f"lab: recent card carries every sliced field "
+              f"({card.get('ruleset')})",
+              f"missing {missing}")
+
+    # 4. The chain still telescopes on the REAL journal. The identity is
+    #    asserted inside the code, so running it here is what turns that
+    #    assert into a daily guarantee rather than a claim.
+    sys.path.insert(0, str(REPO / "analysis"))
+    import r_attribution as ra
+    try:
+        result = ra.read(data / "filtered_cards.jsonl")
+        check(bool(result["cohorts"]), "lab: the R chain reads the journal")
+        ra.render(result)      # raises if an aggregate drops an axis
+        check(True, "lab: the R chain renders and stays stratified")
+    except Exception as e:  # noqa: BLE001
+        check(False, "lab: the R chain reads and renders",
+              f"{type(e).__name__}: {e}")
+
+    # 5. Stage 1's pool exists. The file IS the effect — the runner
+    #    calling the harvest is not (R-10).
+    pool = data / "idea_pool.jsonl"
+    check(pool.exists() and bool(_rows(pool)),
+          "lab: stage 1's idea pool exists and holds ideas")
+
+
+def _rows(path: Path) -> list:
+    out = []
+    if not path.exists():
+        return out
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            try:
+                out.append(json.loads(line))
+            except ValueError:
+                continue
+    return out
+
+
+def _tail_ts(path: Path) -> "int | None":
+    rows = _rows(path)
+    return rows[-1].get("t") if rows else (0 if path.exists() else None)
+
+
 def main(argv=None) -> int:
     import argparse
     from datetime import datetime, timezone
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--assets", default="BTC,ETH")
     ap.add_argument("--date", default=None)
+    ap.add_argument("--no-lab", action="store_true",
+                    help="skip the intraday-lab checks (brief-only run)")
     args = ap.parse_args(argv)
     date = args.date or datetime.now(timezone.utc).strftime("%Y-%m-%d")
     for asset in [a.strip().upper() for a in args.assets.split(",") if a.strip()]:
@@ -165,6 +298,13 @@ def main(argv=None) -> int:
         print(f"--- {asset} ({source}) ---")
         state_invariants(state, asset)
         read_path_invariants(state, asset, date)
+    if not args.no_lab:
+        print("--- intraday lab ---")
+        try:
+            lab_invariants(int(time.time()))
+        except Exception as e:  # noqa: BLE001 — a crash here IS a finding
+            check(False, "lab: the smoke runs at all",
+                  f"{type(e).__name__}: {e}")
     print(f"\nsmoke: {checked} check(s), {len(fails)} failure(s)")
     for f in fails:
         print(f"  - {f}")

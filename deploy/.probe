@@ -1,19 +1,8 @@
-# WHICH AXES ARE UNJUDGEABLE, AND WHY — measured, not assumed.
+# LE COÛT RÉEL, et l'état de ce qui tourne — mesuré, pas estimé.
 #
-# Re-fired: the first attempt was SKIPPED. The push carrying it was a
-# force-push (post-rebase), and every marker workflow guards on
-# `!github.event.forced` so a rebase cannot re-fire them. The guard was
-# right; the lesson is that a probe must ride a NORMAL push.
-#
-# I told Vincent the selection layer is blocked because its axes are
-# unjudgeable at signal time. That claim rests on ONE setup
-# (select_min_read: "fully judged on 0/1"), and building a data pipeline
-# against an n=1 reading is the mistake this project keeps paying for.
-#
-# Every raw card journals `sel_axes`, so the census is free and exact:
-# per axis, how often it is None across every raw card in the journal.
-# Then the caches that feed the None ones, so the fix targets the actual
-# gap instead of the suspected one.
+# Vincent demande combien coûte le système en l'état. Le journal des
+# métriques porte le coût de chaque appel depuis le début, donc la
+# réponse est une somme, pas une projection.
 set -e
 cd ~/openinterests
 git fetch --quiet origin main
@@ -23,67 +12,69 @@ set +e
 set -a; . ./.env; set +a
 
 echo
-echo "############ 1. RECENSEMENT DES AXES NON JUGEABLES ############"
+echo "############ 1. COÛT RÉEL PAR PRODUIT, 30 DERNIERS JOURS ############"
 echo
 PYTHONPATH=src ./.venv/bin/python - <<'PY'
-import json, pathlib, collections
-p = pathlib.Path("data/filtered_cards.jsonl")
-rows = [json.loads(l) for l in p.read_text().splitlines() if l.strip()]
-cards = [e["card"] for e in rows if e.get("event") == "emitted"]
-raw = [c for c in cards if (c.get("context") or {}).get("arm") == "raw"]
-print(f"cartes raw : {len(raw)}")
-none_ct, seen_ct = collections.Counter(), collections.Counter()
-scores = collections.Counter()
-for c in raw:
-    ctx = c.get("context") or {}
-    axes = ctx.get("sel_axes") or {}
-    if not axes:
+import json, pathlib, collections, datetime
+p = pathlib.Path("data/metrics.jsonl")
+if not p.exists():
+    raise SystemExit("(pas de métriques)")
+rows = []
+for ln in p.read_text(encoding="utf-8").splitlines():
+    if ln.strip():
+        try:
+            rows.append(json.loads(ln))
+        except ValueError:
+            pass
+today = datetime.date.today()
+cut = (today - datetime.timedelta(days=30)).isoformat()
+recent = [r for r in rows if str(r.get("ts") or r.get("date") or "")[:10] >= cut]
+print(f"lignes de métriques : {len(rows)} au total, {len(recent)} sur 30j")
+print("clés d'une ligne :", sorted(recent[-1]) if recent else "—")
+
+def cost_of(r):
+    for k in ("cost_usd", "usd", "cost", "spend_usd"):
+        if isinstance(r.get(k), (int, float)):
+            return float(r[k])
+    return None
+
+by_product = collections.Counter()
+by_day = collections.Counter()
+calls = collections.Counter()
+unpriced = 0
+for r in recent:
+    c = cost_of(r)
+    key = r.get("product") or r.get("kind") or "?"
+    calls[key] += 1
+    if c is None:
+        unpriced += 1
         continue
-    scores[ctx.get("sel_score")] += 1
-    for k, v in axes.items():
-        seen_ct[k] += 1
-        if v is None:
-            none_ct[k] += 1
+    by_product[key] += c
+    by_day[str(r.get("ts") or r.get("date") or "")[:10]] += c
 print()
-print("| axe | non jugeable | vu | part |")
-print("|---|---|---|---|")
-for k in sorted(seen_ct, key=lambda k: -none_ct[k]):
-    print(f"| {k} | {none_ct[k]} | {seen_ct[k]} | "
-          f"{100*none_ct[k]/seen_ct[k]:.0f}% |")
+print("| produit | coût 30j | appels |")
+print("|---|---|---|")
+for k in sorted(by_product, key=lambda k: -by_product[k]):
+    print(f"| {k} | {by_product[k]:.2f} $ | {calls[k]} |")
+total = sum(by_product.values())
+days = max(len(by_day), 1)
 print()
-print("distribution des scores :", dict(sorted(scores.items(),
-      key=lambda kv: (kv[0] is None, kv[0]))))
-print("SELECT_MIN = 4 — il faut 4 axes VRAIS sur 6")
+print(f"TOTAL 30j : {total:.2f} $ · jours avec dépense : {days} · "
+      f"moyenne {total/days:.2f} $/jour · extrapolation {total/days*30:.2f} $/mois")
+print(f"lignes sans coût : {unpriced} (appels non instrumentés)")
 PY
 
 echo
-echo "############ 2. LES CACHES QUI ALIMENTENT CES AXES ############"
+echo "############ 2. CE QUI TOURNE, ET DEPUIS QUAND ############"
 echo
-PYTHONPATH=src ./.venv/bin/python - <<'PY'
-import json, pathlib, time
-now = int(time.time())
-for pat, what in (("scan_5m_{}.jsonl", "spot 5m"),
-                  ("scan_5m_perp_{}.jsonl", "perp 5m"),
-                  ("scan_oi_{}.jsonl", "open interest"),
-                  ("scan_funding_{}.jsonl", "funding")):
-    print(f"-- {what}")
-    for a in ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE", "ZEC"):
-        p = pathlib.Path("data") / pat.format(a)
-        if not p.exists():
-            print(f"   {a:5s} ABSENT")
-            continue
-        rows = [json.loads(l) for l in p.read_text().splitlines() if l.strip()]
-        if not rows:
-            print(f"   {a:5s} vide")
-            continue
-        last = rows[-1].get("t", 0)
-        print(f"   {a:5s} {len(rows):6d} lignes · dernier il y a "
-              f"{(now - last)/60:.0f} min")
-PY
+crontab -l 2>/dev/null | grep -v "^#" | sed 's/^/  /'
+echo
+echo "-- taille des journaux --"
+wc -l data/filtered_cards.jsonl data/cards.jsonl data/idea_pool.jsonl 2>/dev/null
 
 echo
-echo "############ 3. LE DÉBIT ############"
+echo "############ 3. LE DÉBIT DU JOUR ############"
 echo
 PYTHONPATH=src ./.venv/bin/python analysis/r_attribution.py \
     --journal data/filtered_cards.jsonl 2>&1 \
-    | grep -iE "^## Cohorte|Débit sélectionné" | head -n 20
+    | grep -iE "^## Cohorte|Débit sélectionné|REMPLISSAGE|Glissement" | head -n 20
