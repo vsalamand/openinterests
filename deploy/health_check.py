@@ -340,6 +340,39 @@ def static_checks() -> None:
           is not None,
           "the X harvest is weekday-guarded (Vincent 2026-08-12: no "
           "weekend calls) — a weekend fire is spend on a tape nobody trades")
+    # THE HL FLOW COLLECTOR (2026-08-13). Five of eight families cannot
+    # run on six of thirteen instruments without it, and its collection
+    # CANNOT BE BACKFILLED — trades are not served historically, so a
+    # day it does not run is a day lost for good.
+    check("hlflow_collect.py" in daily,
+          "run-daily installs the Hyperliquid flow-collector cron")
+    check("flock" in daily and "oi-hlflow.lock" in daily,
+          "the flow collector holds a lock, so a hung run cannot pile up")
+    coll = (REPO / "deploy" / "hlflow_collect.py").read_text(encoding="utf-8")
+    check("MIN_COVERAGE" in coll or "hlflow.row_for" in coll,
+          "the collector gates its split on MEASURED coverage — a delta "
+          "from a fraction of the tape is a different quantity, not a "
+          "weaker one")
+    scan_txt = (REPO / "scripts" / "intraday_scan.py").read_text(
+        encoding="utf-8")
+    check("has_taker_flow(asset, day_candles)" in scan_txt,
+          "the flow gate opens on the CANDLES, not on a venue name — "
+          "otherwise the collected split would never be read")
+    # A FAMILY of files, one per instrument, so DATA_KEEP carries the
+    # GLOB rather than a list — a list would silently drop the flow of
+    # the next instrument added, and this collection cannot be
+    # backfilled. The glob is checked literally in each runner, and the
+    # pattern is checked against .gitignore, because a tracked journal
+    # is a reset-wipe hazard.
+    ignored = (REPO / ".gitignore").read_text(encoding="utf-8")
+    check("data/hlflow_5m_*.jsonl" in ignored,
+          "the collected taker split is gitignored (reset-proof)")
+    for sh in RUNNERS:
+        text = (REPO / sh).read_text(encoding="utf-8")
+        check("hlflow_5m_*.jsonl" in text,
+              f"{sh} DATA_KEEP carries the collected-split glob — the "
+              "collection cannot be backfilled")
+
     check("analysis/r_attribution.py" in daily,
           "the runner prints the R chain every morning, so stage 7 is a "
           "loop and not a script somebody remembers to run")

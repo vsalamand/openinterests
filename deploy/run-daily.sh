@@ -28,7 +28,7 @@ if [ -z "${OI_RUNNER_REEXEC:-}" ]; then
   # are gitignored, but some runtime data files are TRACKED in git — a hard
   # reset would wipe the rows appended by previous local runs. Carry them
   # across the code update: the local copy wins.
-  DATA_KEEP="data/metrics.jsonl data/ratings.jsonl data/levels_outcomes.jsonl data/cards.jsonl data/market_history.jsonl data/shadow_cards.jsonl data/findings.jsonl data/filtered_cards.jsonl data/idea_pool.jsonl"
+  DATA_KEEP="data/metrics.jsonl data/ratings.jsonl data/levels_outcomes.jsonl data/cards.jsonl data/market_history.jsonl data/shadow_cards.jsonl data/findings.jsonl data/filtered_cards.jsonl data/idea_pool.jsonl $(ls data/hlflow_5m_*.jsonl 2>/dev/null)"
   for f in $DATA_KEEP; do [ -f "$f" ] && cp -f "$f" "$f.keep"; done
   git fetch --quiet origin main && git reset --hard --quiet origin/main || echo "code update skipped"
   for f in $DATA_KEEP; do [ -f "$f.keep" ] && mv -f "$f.keep" "$f"; done
@@ -52,6 +52,25 @@ fi
 # shapes the market actually produces, and each of those reached the reader
 # through a fully green suite. Own cron line so a failure is visible even
 # on a day the brief does not run.
+# THE HYPERLIQUID FLOW COLLECTOR (2026-08-13). Six of thirteen
+# instruments sit on a venue whose candles carry no buy/sell split, so
+# five of eight families cannot run there. `recentTrades` has the split
+# but is hard-capped at ten trades — about one second of BTC tape — so
+# this polls every few seconds and folds into 5m buckets.
+#
+# A BOUNDED loop restarted every five minutes under flock, not a daemon:
+# if it dies the next fire restarts it, if it hangs the lock keeps the
+# next from piling on. Same shape as run-scan.sh, same reason.
+#
+# $0: no LLM. Collection cannot be backfilled — trades are not served
+# historically — so every day it does not run is a day of taker flow
+# lost for good on six instruments.
+HLFLOW_LINE="*/5 * * * * cd \$HOME/openinterests && flock -n /tmp/oi-hlflow.lock PYTHONPATH=src ./.venv/bin/python deploy/hlflow_collect.py >> \$HOME/openinterests/data/cron.log 2>&1"
+if ! crontab -l 2>/dev/null | grep -qF "$HLFLOW_LINE"; then
+  ( crontab -l 2>/dev/null | grep -v "hlflow_collect.py"; echo "$HLFLOW_LINE" ) | crontab - \
+    && echo "vps crontab entry updated: hyperliquid flow collector"
+fi
+
 SMOKE_LINE="30 5 * * * cd \$HOME/openinterests && PYTHONPATH=src ./.venv/bin/python deploy/smoke.py >> \$HOME/openinterests/data/cron.log 2>&1"
 if ! crontab -l 2>/dev/null | grep -qF "$SMOKE_LINE"; then
   ( crontab -l 2>/dev/null | grep -v "deploy/smoke.py"; echo "$SMOKE_LINE" ) | crontab - \
