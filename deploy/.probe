@@ -25,3 +25,4 @@ PYTHONPATH=src ./.venv/bin/python analysis/consult.py \
     --context docs/consult/2026-08-13-collector-architecture-v2.md --lens comex
 
 # Fire: the context and the CTO seat are merged to main first.
+# (re-fired on a normal push: a force-push trips the !github.event.forced guard)
