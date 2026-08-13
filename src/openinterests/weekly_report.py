@@ -18,6 +18,8 @@ were retired 2026-08-03.
 """
 from __future__ import annotations
 
+from openinterests import cost as cost_mod
+
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -262,31 +264,49 @@ def build_report(*, metrics_path, outcomes_path,
     lines.append("")
 
     lines.append(f"COÛTS (cap ~{COST_CAP_USD:.0f}$/mois)")
-    by_product: dict = {}
-    for m in rows:
-        by_product[_product_of(m)] = (by_product.get(_product_of(m), 0.0)
-                                      + (m.get("cost_usd") or 0.0))
-    total = sum(by_product.values())
-    parts = [f"{ {'swing': 'Swing', 'intraday': 'Day Trade'}.get(p, p) } "
-             f"${c:.2f}" for p, c in sorted(by_product.items()) if c]
+    # EVERY call, not the generation alone (Vincent, 2026-08-13: « calcule
+    # le coût de tous les appels »). The line used to sum `cost_usd`,
+    # which the panel path deliberately never wrote — so the panels, the
+    # single biggest bucket, sat outside the total while the cap line
+    # claimed to be one. `summarise` prices them from their token counts
+    # and, crucially, reports what it still could NOT price.
+    summary = cost_mod.summarise(rows, product_of=_product_of)
+    by_product = summary["by_product"]
+    total = summary["total_usd"]
+    labels = {"swing": "Swing", "intraday": "Day Trade",
+              "panel": "Panels"}
+    parts = [f"{labels.get(p, p)} ${c:.2f}"
+             for p, c in sorted(by_product.items()) if c]
     monthly = total * 30 / window_days
     lines.append((" · ".join(parts) + " · " if parts else "")
                  + f"total ${total:.2f}/sem (~${monthly:.0f}/mois, "
                  + ("sous le cap)" if monthly <= COST_CAP_USD else "AU-DESSUS du cap)")
-                 + " — génération seule, panels ci-dessous")
+                 + f" — tous appels, tarifs au {cost_mod.AS_OF}")
+    if summary["unpriced"]:
+        # Named, never dropped: a total that silently omits what it
+        # cannot price is a floor presented as a total.
+        lines.append(f"  ⚠ {summary['unpriced']} appel(s) NON tarifé(s) — "
+                     + ", ".join(f"{m} ×{n}" for m, n
+                                 in summary["unpriced_models"].items())
+                     + " : le total ci-dessus est un plancher")
     lines.append(_panel_line(rows))
     return "\n".join(lines)
 
 
 def _panel_line(rows: list) -> str:
-    """What the review panels consumed, in TOKENS.
+    """What the review panels consumed — tokens AND dollars.
 
-    The budget line said "hors panels (non instrumentés)" for a week and
-    every round filed it. It is measured now — but in tokens, not dollars:
-    `openinterests.cost` carries a rate card for the two Claude models the
-    pipeline generates with and for none of the review vendors (Fable,
-    Grok, Gemini). A made-up dollar figure on the one line whose job is to
-    say whether we are under the cap is worse than an honest volume.
+    It printed volume only, and the reason was sound at the time: the
+    rate card covered the two Claude models the pipeline generates with
+    and none of the review vendors, and a made-up figure on the one line
+    whose job is to say whether we are under the cap is worse than an
+    honest volume.
+
+    That reason is gone (2026-08-13). The rate card now carries every
+    vendor the panel calls, each rate dated and sourced, and anything
+    still unpriceable is NAMED by the cost line above rather than
+    dropped. Volume stays beside the dollars because a token count is
+    the thing that does not go stale when a vendor changes its price.
     """
     prows = [m for m in rows if _product_of(m) == "panel"]
     if not prows:
@@ -306,6 +326,7 @@ def _panel_line(rows: list) -> str:
     # over seven days — and a preview adds more. Calling them "rounds"
     # would print a number the reader would compare with the review
     # cadence and find wrong.
+    priced = cost_mod.summarise(prows)
     return (f"Panels : {len(prows)} run(s) · {calls} review(s) · "
-            f"{tin / 1000:.0f}k tokens in / {tout / 1000:.0f}k out "
-            f"— volume mesuré, tarifs vendeurs hors de nos métriques")
+            f"{tin / 1000:.0f}k tokens in / {tout / 1000:.0f}k out · "
+            f"${priced['total_usd']:.2f} — compté dans le total ci-dessus")

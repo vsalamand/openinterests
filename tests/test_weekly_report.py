@@ -74,12 +74,16 @@ def test_a_run_that_published_nothing_says_why(tmp_path):
     assert "3 run(s) published nothing (2 gate, 1 data)" in text
 
 
-def test_the_panels_are_measured_and_never_priced(tmp_path):
-    """"hors panels (non instrumentés)" was filed every round — the panels
-    are the unmeasured half of a 50$/month cap. They are metered now, in
-    TOKENS: this repo has a rate card for the two Claude models the
-    pipeline generates with and for none of the review vendors, and a
-    made-up dollar figure on the cap line is worse than an honest volume."""
+def test_the_panels_are_measured_and_priced(tmp_path):
+    """"hors panels (non instrumentés)" was filed every round — the
+    panels are the unmeasured half of a 50$/month cap.
+
+    They were metered in TOKENS first, deliberately: the rate card
+    covered the two Claude models the pipeline generates with and none of
+    the review vendors, and a made-up dollar figure on the cap line is
+    worse than an honest volume. The card now carries every vendor the
+    panel calls, each rate dated, so they are priced and counted — and a
+    row that STILL cannot be priced is named rather than dropped."""
     metrics = [
         {"ts": "2026-07-29T06:35Z", "product": "panel", "calls": 9,
          "tokens_in": 240000, "tokens_out": 18000,
@@ -91,10 +95,15 @@ def test_the_panels_are_measured_and_never_priced(tmp_path):
     ]
     text = build_report(now_ts=NOW, **_paths(tmp_path, metrics))
     assert "Panels : 2 run(s) · 15 review(s) · 400k tokens in / 30k out" in text
-    # never a dollar figure we cannot source, and never counted as spend
-    assert "total $0.00/sem" in text
-    panel_line = [l for l in text.splitlines() if l.startswith("Panels")][0]
-    assert "$" not in panel_line
+    # PRICED NOW (2026-08-13, Vincent: « calcule le coût de tous les
+    # appels »). The old contract — volume only, never a dollar figure we
+    # cannot source — was right while the rate card covered two models
+    # and none of the review vendors. The card covers them all now, each
+    # rate dated, so the panels join the total instead of sitting outside
+    # the one line whose job is to say whether we are under the cap.
+    panel_line = [l for l in text.splitlines() if "review(s)" in l][0]
+    assert "$" in panel_line and "compté dans le total" in panel_line
+    assert "total $0.00/sem" not in text
     # and PRODUITS stays about products: a panel row is not a brief
     assert "panel" not in text.split("PRODUITS")[1].split("AGENT")[0]
 
