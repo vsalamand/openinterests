@@ -1,14 +1,13 @@
-# LES 109 MARCHÉS DE xyz, EN ENTIER — pour trouver l'argent et le nasdaq
-# par leur VRAI ticker.
+# LE FLUX TAKER D'HYPERLIQUID EXISTE-T-IL EN REST ?
 #
-# Vincent veut ajouter le silver et le nasdaq. Je ne devine pas leurs
-# noms : la sonde d'il y a une heure a classé FARTCOIN en RWA parce que
-# son nom contient « COIN », et un ticker inventé ici câblerait un
-# instrument qui n'existe pas — ou pire, le mauvais.
+# J'ai annoncé « ~1 jour de build » pour agréger le flux taker HL. Cette
+# estimation suppose un endpoint REST historique. Si les trades ne
+# sortent qu'en WebSocket, ce n'est plus un cron : c'est un COLLECTEUR
+# PERSISTANT, une autre architecture et un autre coût — et il vaut mieux
+# le savoir avant de dépenser la journée que pendant.
 #
-# `xyz:XYZ100` est peut-être déjà le nasdaq (indice maison de TradeXYZ),
-# ou pas ; `km:USTECH` et `mkts:USTECH` portent un nom qui y ressemble.
-# La liste tranche.
+# `candleSnapshot` rend t/T/s/i/o/c/h/l/v/n : `n` est le NOMBRE de
+# trades, jamais leur sens. Donc la question est ouverte et se teste.
 set -e
 cd ~/openinterests
 git fetch --quiet origin main
@@ -18,58 +17,62 @@ set +e
 set -a; . ./.env; set +a
 
 PYTHONPATH=src ./.venv/bin/python - <<'PY'
-import time
+import json, time
 from openinterests.data.adapters.hyperliquid import HL
 from openinterests.data.http import post_json
 
-def markets(dex):
-    data = post_json(HL, {"type": "metaAndAssetCtxs", "dex": dex})
-    out = []
-    for meta, ctx in zip(data[0]["universe"], data[1]):
-        try:
-            oi = float(ctx.get("openInterest") or 0)
-            px = float(ctx.get("markPx") or ctx.get("oraclePx") or 0)
-        except (TypeError, ValueError):
-            oi = px = 0.0
-        out.append((meta.get("name"), oi * px, meta.get("szDecimals")))
-    return sorted(out, key=lambda r: -r[1])
-
-print("### xyz — LES 109 MARCHÉS PAR OI")
-rows = markets("xyz")
-for name, notional, dec in rows:
-    print(f"   {name:16s} {notional/1e6:9,.1f} M$   szDecimals={dec}")
-
-print()
-print("### CE QUI RESSEMBLE À DE L'ARGENT OU AU NASDAQ, TOUS DEX")
-for dex in ("xyz", "flx", "km", "mkts", "para", "cash", "abcd", "vntl"):
-    try:
-        for name, notional, _ in markets(dex):
-            up = (name or "").upper()
-            if any(k in up for k in ("SILV", "XAG", "NASDAQ", "NDX",
-                                     "USTECH", "TECH100", "100")):
-                print(f"   {dex}:{name:16s} {notional/1e6:9,.1f} M$")
-    except Exception as e:
-        print(f"   {dex}: ÉCHEC {type(e).__name__}: {e}")
-
-print()
-print("### PROFONDEUR ET CONTINUITÉ DES CANDIDATS")
 now = int(time.time())
-for coin in ("xyz:SP500", "xyz:GOLD", "xyz:BRENTOIL", "xyz:XYZ100",
-             "xyz:SILVER", "xyz:NASDAQ", "xyz:USTECH", "flx:SILVER",
-             "mkts:USTECH"):
+print("### 1. LES CANDIDATS REST")
+tries = [
+    ("recentTrades", {"type": "recentTrades", "coin": "BTC"}),
+    ("trades", {"type": "trades", "coin": "BTC"}),
+    ("tradeHistory", {"type": "tradeHistory", "coin": "BTC"}),
+    ("assetTrades", {"type": "assetTrades", "coin": "BTC"}),
+]
+for label, body in tries:
     try:
-        got = post_json(HL, {"type": "candleSnapshot",
-                             "req": {"coin": coin, "interval": "5m",
-                                     "startTime": (now - 7 * 86400) * 1000,
-                                     "endTime": now * 1000}})
+        got = post_json(HL, body)
     except Exception as e:
-        print(f"   {coin:16s} ÉCHEC {type(e).__name__}")
+        print(f"   {label:16s} ECHEC {type(e).__name__}: {str(e)[:110]}")
         continue
-    if not got:
-        print(f"   {coin:16s} n'existe pas (0 bougie)")
-        continue
-    ts = sorted(int(c["t"]) // 1000 for c in got)
-    gaps = [b - a for a, b in zip(ts, ts[1:]) if b - a > 300]
-    print(f"   {coin:16s} {len(ts):5d}/2016 bougies · {len(gaps)} trous · "
-          f"dernier close {got[-1]['c']}")
+    if isinstance(got, list) and got:
+        head = got[0]
+        print(f"   {label:16s} OK · {len(got)} elements · "
+              f"cles={sorted(head) if isinstance(head, dict) else type(head)}")
+        print(f"        echantillon: {json.dumps(head)[:220]}")
+    else:
+        print(f"   {label:16s} vide/inattendu: {str(got)[:160]}")
+
+print()
+print("### 2. LA BOUGIE HL PORTE-T-ELLE UN SENS QUELQUE PART ?")
+c = post_json(HL, {"type": "candleSnapshot",
+                   "req": {"coin": "BTC", "interval": "5m",
+                           "startTime": (now - 3600) * 1000,
+                           "endTime": now * 1000}})
+if c:
+    print("   cles d'une bougie :", sorted(c[-1]))
+    print("   brut :", json.dumps(c[-1]))
+    split = any(k in c[-1] for k in ("vb", "vs", "tb", "bv", "sv"))
+    print("   -> champ acheteur/vendeur ? "
+          + ("OUI" if split else "NON — pas de split dans candleSnapshot"))
+
+print()
+print("### 3. LE PLAFOND D'EMISSION, EN CHIFFRES")
+import importlib.util, pathlib
+spec = importlib.util.spec_from_file_location(
+    "scan", pathlib.Path("scripts/intraday_scan.py"))
+scan = importlib.util.module_from_spec(spec); spec.loader.exec_module(scan)
+flow_ok = [a for a in scan.ASSETS if scan.has_taker_flow(a)]
+no_flow = [a for a in scan.ASSETS if not scan.has_taker_flow(a)]
+fams = 8
+print(f"   avec flux ({len(flow_ok)}) : {flow_ok}")
+print(f"   sans flux ({len(no_flow)}) : {no_flow}")
+print(f"   familles cablees : {fams} · dont familles de flux : "
+      f"{len(scan.FLOW_FAMILIES)}")
+ceiling = (len(flow_ok) * fams * 2
+           + len(no_flow) * (fams - len(scan.FLOW_FAMILIES)) * 2)
+print("   PLAFOND = 1 carte par (actif, famille, sens, jour)")
+print(f"   -> {ceiling} cartes/jour au maximum")
+print(f"   observe : ~1 selectionne/jour = {100/ceiling:.1f}% du plafond")
+print("   -> le plafond n'est PAS la contrainte")
 PY
