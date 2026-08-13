@@ -140,3 +140,24 @@ def test_harvest_end_to_end_on_a_journal(tmp_path):
     assert "unjudgeable_axis" in kinds
     # Every anomaly carries a stable id, which is what the pool dedupes on.
     assert all(f.get("id") for f in found)
+
+
+def test_the_journal_harvest_clocks_its_own_capture_date(tmp_path,
+                                                         monkeypatch, capsys):
+    """The production defect (probe, 2026-08-13): `--write` demanded a
+    capture date, a cron has no human to supply one, so stage 1 fired
+    every morning, printed its harvest and wrote nothing.
+
+    This source is LIVE — it mines our own journal at the instant it runs
+    — so the clock is the true capture date. The lock stays where it
+    protects something: the pasted path in harvest_x.py.
+    """
+    import sys as _sys
+    journal = tmp_path / "j.jsonl"
+    journal.write_text("", encoding="utf-8")
+    pool = tmp_path / "pool.jsonl"
+    monkeypatch.setattr(_sys, "argv",
+                        ["harvest.py", "--journal", str(journal),
+                         "--pool", str(pool), "--write"])
+    assert hv.main() == 0
+    assert "horodatée" in capsys.readouterr().out

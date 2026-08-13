@@ -129,10 +129,12 @@ fi
 # built sources that only ever ran when someone typed the command.
 #
 #   harvest.py   — our own journal's anomalies. $0, no LLM, every day.
-#   harvest_x.py — the X source via Grok, ~$0.23 a call. WEEKDAYS ONLY
-#                  (Vincent, 2026-08-12: « les requêtes ne tournent
-#                  évidemment pas le week-end non plus »), so ~22 calls a
-#                  month, ~$5 — inside the ~$50 cap, and removable by
+#   harvest_x.py — the X source via Grok. MEASURED at $0.069 a call on
+#                  the first production-shaped run (4 attributed
+#                  mechanisms, 18 citations), so ~22 weekday calls a
+#                  month is about $1.50 against the ~$50 cap. WEEKDAYS
+#                  ONLY (Vincent, 2026-08-12: « les requêtes ne tournent
+#                  évidemment pas le week-end non plus »). Removable by
 #                  deleting this block.
 #
 # Both `|| true`: discovery never blocks a product, and a dead xAI key must

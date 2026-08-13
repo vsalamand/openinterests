@@ -54,6 +54,7 @@ import argparse
 import hashlib
 import json
 import sys
+from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -323,15 +324,29 @@ def main() -> int:
     items = harvest(path, args.days)
     print(render(items, pool))
     if args.write:
+        # THE TEMPORAL LOCK, and the production defect it caused. The rule
+        # was "supplied, never clocked", so that a replay reproduces the
+        # file byte for byte and a date can never drift to the day
+        # somebody re-ran this. Correct — and it made the daily runner a
+        # NO-OP: a cron has no human to supply a date, so stage 1 fired
+        # every morning, printed its harvest, and wrote nothing. The pool
+        # did not exist on the box (probe, 2026-08-13).
+        #
+        # The distinction that was missing: this source is LIVE. It mines
+        # our own journal at the instant it runs, so the clock IS the true
+        # capture date and reading it back-dates nothing. What the rule
+        # actually protects is the PASTE path — an answer captured on
+        # Monday and written on Thursday — and that path lives in
+        # harvest_x.py, where the requirement stays.
+        captured = args.captured or date.today().isoformat()
         if not args.captured:
-            print("--write requires --captured YYYY-MM-DD (the temporal "
-                  "lock is not read from a clock)")
-            return 2
+            print(f"date de capture horodatée : {captured} (source vive — "
+                  "la moisson a lieu maintenant)")
         fresh = to_write(items, pool)
         pool.parent.mkdir(parents=True, exist_ok=True)
         with pool.open("a", encoding="utf-8") as fh:
             for item in fresh:
-                fh.write(json.dumps(entry(item, args.captured),
+                fh.write(json.dumps(entry(item, captured),
                                     ensure_ascii=False) + "\n")
         print(f"{len(fresh)} anomalie(s) ajoutée(s) à {pool}.")
     return 0
