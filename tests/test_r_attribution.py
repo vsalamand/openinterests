@@ -214,3 +214,88 @@ def test_the_unrealised_links_are_printed_as_absences():
 def test_empty_journal_says_absence_not_zero():
     text = ra.render({"rows": [], "cohorts": {}})
     assert "absence de données" in text
+
+
+def _journal(tmp_path, cards):
+    """A witness journal on disk: emitted/resolved pairs."""
+    lines = []
+    for c in cards:
+        lines.append(json.dumps({
+            "event": "emitted",
+            "card": {"card_id": c["id"], "asset": c.get("asset", "BTC"),
+                     "direction": c.get("direction", "long"),
+                     "created_at": c["created_at"],
+                     "ruleset": "intraday-2.4",
+                     "context": {"arm": c.get("arm", "selected"),
+                                 "family": "t3"}}}))
+        lines.append(json.dumps({"event": "resolved", "card_id": c["id"],
+                                 "ts": c["res_ts"], "r": c["r"]}))
+    path = tmp_path / "filtered_cards.jsonl"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+def test_load_rows_carries_the_identity_and_both_instants(tmp_path):
+    """Stage 5 is an OVERLAP measurement: a book cannot be replayed from
+    rows that only carry the day. One parser feeds both — a second walk
+    grafting timestamps by index is the twin-drift defect."""
+    path = _journal(tmp_path, [{"id": "a", "created_at": "2026-08-12T10:00:00Z",
+                                "res_ts": "2026-08-12T14:00:00Z", "r": 1.0}])
+    row = ra.load_rows(path)[0]
+    assert row["card_id"] == "a"
+    assert row["created_at"] == "2026-08-12T10:00:00Z"
+    assert row["res_ts"] == "2026-08-12T14:00:00Z"
+    assert row["direction"] == "long"
+
+
+def test_the_book_replays_the_deepest_arm_the_chain_reaches(tmp_path):
+    """`selected` is the flow a portfolio would face. When it is empty the
+    book must fall back rather than print nothing — a stage that renders
+    nothing looks exactly like a stage nobody built."""
+    path = _journal(tmp_path, [
+        {"id": "a", "arm": "raw", "created_at": "2026-08-12T10:00:00Z",
+         "res_ts": "2026-08-12T14:00:00Z", "r": 1.0},
+        {"id": "b", "arm": "null", "created_at": "2026-08-12T11:00:00Z",
+         "res_ts": "2026-08-12T15:00:00Z", "r": -1.0}])
+    result = ra.read(path)
+    cohort = result["cohorts"]["intraday-2.4"]
+    assert cohort["book_arm"] == "raw"
+    assert cohort["book"]["unlimited"]["taken"] == 1
+    text = ra.render(result)
+    assert "Étape 5 — le livre" in text
+    # And the portfolio link no longer claims the stage does not exist.
+    assert "étape 5 non construite" not in text
+
+
+def test_a_cap_that_never_bites_says_so_rather_than_reading_as_free(tmp_path):
+    """At 0.5 setups a day no cap can bite, and a zero in the refused
+    column would read as "the cap is free". It is not measured."""
+    path = _journal(tmp_path, [{"id": "a", "created_at": "2026-08-12T10:00:00Z",
+                                "res_ts": "2026-08-12T14:00:00Z", "r": 1.0}])
+    text = ra.render(ra.read(path))
+    assert "la contrainte est en amont, à l'étape 1" in text
+
+
+def test_an_identifier_is_not_a_stratum(tmp_path):
+    """card_id and the instants ride the rows for stage 5. Left in axis
+    discovery they read as axes while the journal is small and silently
+    stop at MAX_AXIS_CARDINALITY — the worst of both."""
+    path = _journal(tmp_path, [{"id": "a", "created_at": "2026-08-12T10:00:00Z",
+                                "res_ts": "2026-08-12T14:00:00Z", "r": 1.0}])
+    text = ra.render(ra.read(path))
+    for key in ra.NON_AXES:
+        assert f"**{key}**" not in text
+    assert "**asset**" in text and "**direction**" in text
+
+
+def test_the_book_replays_a_resolved_arm_even_when_the_chain_breaks(tmp_path):
+    """Which arm the chain can DECOMPOSE and which arm the book can
+    REPLAY are two questions. Keying the book on `terminal_arm` printed
+    "nothing to replay" for a cohort that was holding trades."""
+    path = _journal(tmp_path, [{"id": "a", "arm": "selected",
+                                "created_at": "2026-08-12T10:00:00Z",
+                                "res_ts": "2026-08-12T14:00:00Z", "r": 1.0}])
+    cohort = ra.read(path)["cohorts"]["intraday-2.4"]
+    assert cohort["terminal_arm"] is None      # null and raw are empty
+    assert cohort["book_arm"] == "selected"
+    assert cohort["book"]["unlimited"]["cumulative_r"] == 1.0

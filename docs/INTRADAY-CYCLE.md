@@ -101,8 +101,8 @@ faisant passer pour une mesure.
 | détection | R(détecté) − R(null) | **réalisé** |
 | sélection | R(sélectionné) − R(détecté) | **réalisé** |
 | géométrie | R(autre géométrie) − R(géométrie du détecteur) | **virtuel** — recalculable sur MFE/MAE, jamais réalisé |
-| portefeuille | R(pris) − R(sélectionné) — le coût des trades REFUSÉS par les règles (Grok, round 1) | **n'existe pas** — étape 5 |
-| exécution | R(rempli) − R(pris au prix théorique) | **n'existe pas** — étape 5 |
+| portefeuille | R(pris) − R(sélectionné) — le coût des trades REFUSÉS par les règles (Grok, round 1) | **réalisé, en parallèle** — le livre chiffre les 5 politiques ; aucune n'est vive |
+| exécution | R(rempli) − R(pris au prix théorique) | **n'existe pas** — le livre chiffre les refus, pas encore l'écart de remplissage |
 | gestion | R(géré) − R(plan tenu) (Fable, round 1) | **virtuel** — l'intraday tourne UNMANAGED par doctrine |
 
 Les deux termes que le panel voulait ajouter — coût de non-exécution
@@ -383,6 +383,55 @@ Tout le reste — les maillons — repose sur n=1 à n=5 et n'est pas une
 lecture. Le panel est arrivé à la même conclusion par un autre chemin
 (trois voix sur quatre en font leur amélioration n°1), ce qui est le
 seul endroit où son avis ajoute de la confiance plutôt que du bruit.
+
+## 9ter. L'ÉTAPE 5 EST CÂBLÉE — et ce que la deuxième exécution a mesuré
+
+Le livre (`src/openinterests/intraday/book.py`) tourne dans la chaîne :
+cinq politiques de portefeuille rejouées **en parallèle** sur le même
+flux, `unlimited` en bras de référence obligatoire. Sans ce bras, « ce
+que le plafond a coûté » serait un contrefactuel invérifiable ; avec
+lui, le coût de chaque restriction est une soustraction.
+
+**Le livre ne choisit aucun seuil.** Les cinq jeux de règles sont un
+éventail, pas une recommandation, et le niveau auquel une règle mord se
+tranche par Vincent (CLAUDE.md, 2026-08-12). L'agent chiffre.
+
+Trois défauts trouvés en le construisant, tous par un test :
+
+1. **Le premier `replay` ignorait le TEMPS** — il fermait une carte à
+   l'instant où il l'offrait dès lors qu'elle avait fini par se
+   résoudre. Rien ne bloquait rien, et **tous les plafonds se mesuraient
+   comme gratuits**. Une place est désormais tenue de l'émission à la
+   résolution : la capacité est une propriété de RECOUVREMENT.
+2. **Le livre lisait `terminal_arm`**, qui vaut `None` dès que la chaîne
+   ne télescope pas. Une cohorte dont le bras null est vide mais dont le
+   bras sélectionné a résolu affichait « rien à rejouer » en portant des
+   trades. Quel bras la chaîne peut DÉCOMPOSER et quel bras le livre
+   peut REJOUER sont deux questions distinctes.
+3. **`card_id` et les deux instants devenaient des axes de population**
+   — un identifiant n'est pas une strate et un instant est continu.
+   Laissés là, ils se lisaient comme des axes tant que le journal tenait
+   sous `MAX_AXIS_CARDINALITY`, puis s'arrêtaient en silence.
+
+**Ce que la deuxième exécution mesure (2026-08-13, 12 résolutions sur 3
+jours, 5 cohortes).** Le débit sélectionné est de **0,50 setup/jour**
+sur `intraday-2.2` et de **0,00** sur `2.4` et `2.5`. La lecture
+pré-enregistrée de l'étape 4 (`select_min_read`) sort à **N=1** contre
+un plancher de 40, et sa frontière à N=1 contre 25 : pas de test de
+tendance possible, faute de deux niveaux de score. La moisson du
+journal ne remonte **aucune anomalie**, non parce que le journal est
+sain mais parce qu'il est trop petit.
+
+Conséquence directe pour le livre : **aucune politique ne refuse quoi
+que ce soit**. À ce débit le livre n'est jamais plein, et un zéro dans
+la colonne « R refusé » ne dit rien sur les plafonds — il dit que la
+contrainte est en amont. Le readout l'écrit explicitement plutôt que
+d'afficher un zéro qui se lit « le plafond est gratuit ».
+
+Deux trous d'instrumentation visibles dans la même sortie, et à
+combler : les cohortes `swing-2.1` et `swing-2.2` ne portent **aucune
+estampille de bras** (la porte refuse de trancher, correctement), et 3
+résolutions sur 12 sortent en `arm: unknown`.
 
 ## 10. Questions au round 2
 

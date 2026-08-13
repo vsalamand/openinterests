@@ -79,6 +79,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
+from openinterests.intraday import book                    # noqa: E402
 from openinterests.research import strata                  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
@@ -99,8 +100,11 @@ CHAIN = (
 NOT_REALISED = (
     ("géométrie", "virtuel — les bras RAW et SELECTED partagent les "
                   "niveaux du détecteur ; recalculable sur MFE/MAE"),
-    ("portefeuille", "étape 5 non construite — coût des trades refusés"),
-    ("exécution", "étape 5 non construite — écart fill réel / théorique"),
+    ("portefeuille", "mesuré à part — le livre ci-dessous chiffre chaque "
+                     "politique ; aucune n'est vive tant que le plafond "
+                     "n'est pas tranché"),
+    ("exécution", "étape 5 partielle — le livre chiffre les refus, pas "
+                  "encore l'écart fill réel / théorique"),
     ("gestion", "virtuel — l'intraday tourne UNMANAGED par doctrine"),
 )
 
@@ -117,6 +121,13 @@ NOT_REALISED = (
 #: The THROUGHPUT is still reported, because it is a real measurement and
 #: the binding constraint on everything: at 0.33 selected setups a day,
 #: any read is months away. It simply no longer pronounces.
+
+#: Row keys that are NOT strata: an identifier identifies, it does not
+#: partition, and an instant is continuous. They ride the rows because
+#: stage 5 needs them, and they are excluded from axis DISCOVERY only —
+#: every other key a row grows still has to appear in the populations
+#: block.
+NON_AXES = ("card_id", "created_at", "res_ts")
 
 #: The gate reads a ROLLING window rather than the whole journal, so one
 #: volatile fortnight cannot flip a decision that costs weeks of build.
@@ -171,6 +182,16 @@ def load_rows(path: Path, days: "int | None" = None,
             row = {"arm": ctx.get("arm"),
                    "family": ctx.get("family"),
                    "asset": card.get("asset"),
+                   # Identity and the two instants. Stage 5 needs them —
+                   # capacity is an OVERLAP property, so a book cannot be
+                   # replayed from rows that only carry the day. They ride
+                   # the ONE parser rather than a second walk grafting
+                   # timestamps by index, which is the twin-drift defect
+                   # `harvest.py` already paid for once.
+                   "card_id": ev.get("card_id"),
+                   "direction": card.get("direction"),
+                   "created_at": card.get("created_at"),
+                   "res_ts": ev.get("ts"),
                    # The cohort key. A detection link is only comparable
                    # across time if the detector and the data behind it
                    # are identified (ChatGPT, round 1) — so the version
@@ -327,6 +348,21 @@ def analyse(rows: list) -> dict:
     result["rows"] = rows
     result["cumulative"] = {arm: cumulative(rows, arm)
                             for arm in ("null", "raw", "selected")}
+    # STAGE 5. The book replays the deepest arm that RESOLVED anything —
+    # the flow that would actually have been offered to a portfolio — and
+    # it replays every policy in parallel, because the live one is not the
+    # agent's to pick.
+    #
+    # Deliberately NOT `terminal_arm`: that one is None as soon as the
+    # chain fails to telescope, and a cohort whose null arm is empty but
+    # whose selected arm resolved would then print "nothing to replay"
+    # while holding trades. Which arm the chain can DECOMPOSE and which
+    # arm the book can REPLAY are two different questions.
+    result["book_arm"] = next(
+        (a for a in ("selected", "raw", "null")
+         if result["levels"][a]["n"]), None)
+    result["book"] = (book.replay(*book.flow(rows, result["book_arm"]))
+                      if result["book_arm"] else None)
     if result["total"] is not None and result["terminal"] is not None:
         # The identity. It holds by construction; the assert is here so
         # that a future link inserted in the wrong order — or a link
@@ -424,6 +460,50 @@ def _render_cohort(key: str, result: dict) -> list:
                  "bras ne portent pas le même nombre de trades), le "
                  "nombre de trades est un levier distinct.")
     out.append("")
+    out += _render_book(result)
+    return out
+
+
+def _render_book(result: dict) -> list:
+    """Stage 5, per cohort: what each portfolio rule would have done.
+
+    Printed even when it is empty. A stage that renders nothing when it
+    has nothing to say is a stage nobody can tell apart from one that was
+    never built — and this one was, for two days, exactly that.
+    """
+    arm = result.get("book_arm")
+    res = result.get("book")
+    if not arm or not res:
+        return ["### Étape 5 — le livre", "",
+                "Aucun bras résolu à rejouer : le livre n'a rien à "
+                "chiffrer. Ce n'est pas un plafond gratuit, c'est un "
+                "plafond non mesuré.", ""]
+    out = ["### Étape 5 — le livre "
+           f"(bras `{arm}`, le plus profond que la chaîne atteigne)", "",
+           "| politique | pris | refusés | R cumulé | R refusé |",
+           "|---|---|---|---|---|"]
+    for name in book.POLICIES:
+        r = res.get(name)
+        if not r:
+            continue
+        out.append(f"| `{name}` | {r['taken']} | {r['refused']} | "
+                   f"{r['cumulative_r']:+.2f}R | {r['refused_r']:+.2f}R |")
+    out.append("")
+    refused = sum(r["refused"] for r in res.values())
+    if not refused:
+        # The honest reading of a lab at 0.5 setups a day: no cap can
+        # bite a flow this thin, so a zero here says nothing about the
+        # caps and everything about stage 1.
+        out.append("Aucune politique n'a refusé quoi que ce soit : à ce "
+                   "débit, le livre n'est jamais plein. Un plafond ne peut "
+                   "pas être évalué tant que le flux ne le touche pas — "
+                   "la contrainte est en amont, à l'étape 1.")
+    else:
+        out.append("**`R refusé` positif = la règle a coûté de l'argent.** "
+                   "Le niveau auquel une règle mord se tranche par Vincent "
+                   "(CLAUDE.md, 2026-08-12) ; l'agent le chiffre, il ne le "
+                   "choisit pas.")
+    out.append("")
     return out
 
 
@@ -452,9 +532,19 @@ def render(result: dict) -> str:
     # the WHOLE population, after the per-cohort arithmetic, so it guards
     # the reporting while `cohorts()` guards the computation — the two
     # failures are different and neither covers the other.
-    aggregate = {axis: strata.breakdown(rows, axis)
-                 for axis in strata.categorical_axes(rows)}
-    strata.assert_stratified(rows, aggregate, what="la décomposition du R")
+    # Axis discovery runs on the rows MINUS the identity and the two
+    # instants. Discovery is the point — an axis nobody remembered is
+    # exactly what strata exists to catch — but a card_id is not a
+    # stratum and an instant is continuous until someone buckets it, and
+    # bucketing is a decision. Left in, they read as axes for as long as
+    # the journal holds fewer than MAX_AXIS_CARDINALITY rows and then
+    # silently stop, which is the worst of both.
+    axis_rows = [{k: v for k, v in row.items() if k not in NON_AXES}
+                 for row in rows]
+    aggregate = {axis: strata.breakdown(axis_rows, axis)
+                 for axis in strata.categorical_axes(axis_rows)}
+    strata.assert_stratified(axis_rows, aggregate,
+                             what="la décomposition du R")
     out.append("## Populations (toutes cohortes)")
     out.append("")
     for axis in sorted(aggregate):

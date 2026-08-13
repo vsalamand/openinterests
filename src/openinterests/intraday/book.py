@@ -32,6 +32,8 @@ an arithmetic difference.
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 #: Rule sets, applied in parallel to the SAME flow. `unlimited` is the
 #: reference arm and must never be removed: it is what makes every other
 #: policy's cost a subtraction rather than a story.
@@ -155,6 +157,56 @@ def replay(cards: list, resolutions: dict) -> dict:
             "reasons": [reason for _, reason in book.refused],
         }
     return out
+
+
+def _epoch(ts) -> int:
+    """An ISO instant as seconds, or 0 when the row does not carry one.
+
+    The book compares instants, so it must hold ONE type. Rows arriving
+    from the journal carry ISO strings and the unit tests carry small
+    integers; normalising here keeps `replay` from comparing a string to
+    an int at the first badly-stamped card.
+    """
+    if isinstance(ts, (int, float)):
+        return int(ts)
+    if not isinstance(ts, str) or not ts:
+        return 0
+    for fmt in ("%Y-%m-%dT%H:%M:%SZ", "%Y-%m-%dT%H:%MZ", "%Y-%m-%d"):
+        try:
+            return int(datetime.strptime(ts, fmt)
+                       .replace(tzinfo=timezone.utc).timestamp())
+        except ValueError:
+            continue
+    return 0
+
+
+def flow(rows: list, arm: str) -> tuple:
+    """`(cards, resolutions)` for one arm, from the R-chain's own rows.
+
+    An ADAPTER, deliberately: `r_attribution.load_rows` is the single
+    journal parser and this reshapes what it already produced. A second
+    walk over the same file to recover timestamps would be the twin that
+    drifts.
+
+    Only RESOLVED cards reach here, because the journal row IS a
+    resolution — so the book replayed this way never sees a still-open
+    card. That understates what the caps cost (an open position holds
+    capacity too), and the understatement is the safe direction: it can
+    only make a restriction look CHEAPER than it was, never dearer.
+    """
+    cards, resolutions = [], {}
+    for row in rows:
+        if row.get("arm") != arm:
+            continue
+        cid = row.get("card_id")
+        if not cid:
+            continue
+        cards.append({"card_id": cid, "asset": row.get("asset"),
+                      "direction": row.get("direction"),
+                      "ts": _epoch(row.get("created_at"))})
+        resolutions[cid] = {"r": float(row.get("r") or 0.0),
+                            "ts": _epoch(row.get("res_ts"))}
+    return cards, resolutions
 
 
 def render(result: dict) -> str:
