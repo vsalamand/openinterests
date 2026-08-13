@@ -354,7 +354,23 @@ def refresh_candles(asset: str, now_ts: int, fetcher=None) -> list:
             # on closes that never printed (code-review 2026-08-09).
             chunk = [c for c in chunk if c["t"] + S.SPAN_5M <= now_ts]
             if not chunk:
-                break
+                # ADVANCE, never break. `DAYS_KEPT` is 45 and
+                # Hyperliquid serves 5m about 14 days deep, so the first
+                # window this loop asked for — days 45 to 40 ago —
+                # came back empty and the break exited immediately.
+                # HYPE cached ZERO candles, every run, silently: the
+                # cache simply never existed, so nothing looked wrong.
+                #
+                # Advancing is the general fix rather than a per-venue
+                # history constant: a venue that shortens its window
+                # tomorrow self-heals instead of going quiet again. The
+                # cost is a handful of empty calls per run on an
+                # instrument younger than the retention, and only until
+                # its cache is warm.
+                if frm + 1500 * S.SPAN_5M >= now_ts:
+                    break
+                frm += 1500 * S.SPAN_5M
+                continue
             for c in chunk:
                 if c["t"] <= last:
                     continue
@@ -441,7 +457,14 @@ def archive_instrument(asset: str, venue: str, now_ts: int,
             chunk = [c for c in chunk
                      if c["t"] + S.SPAN_5M <= now_ts and c["t"] > last]
             if not chunk:
-                break
+                # Same defect, same fix: `archive_5m_HYPE.jsonl` held
+                # ZERO lines despite the archive being wired since
+                # 2026-08-11 — the instrument the archive exists FOR
+                # never archived a candle, for exactly this reason.
+                if frm + 1500 * S.SPAN_5M >= now_ts:
+                    break
+                frm += 1500 * S.SPAN_5M
+                continue
             for c in chunk:
                 f.write(json.dumps(c, sort_keys=True) + "\n")
                 added += 1
