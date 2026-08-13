@@ -1,70 +1,77 @@
-# intraday-2.6 in production: does the wider aperture on seven
-# instruments actually produce setups, and do the four new instruments
-# serve data at all?
+# intraday-2.6 with Vincent's instrument set. Three questions, and the
+# first two are R-09 exactly: every fixture in the suite is BTC, so
+# XRP/DOGE/BNB/ZEC have never been fetched by this code and HYPE has
+# never been fetched through the SCAN path at all.
 #
-# The question this probe exists to answer is a NUMBER: setups per day.
-# Everything today was justified by 0.50/day being the binding
-# constraint, so the only honest verification is the same measurement
-# taken again on the new version.
+#   1. do the eight instruments serve data, each from its own venue
+#   2. does HYPE arrive WITHOUT a taker split (absent, never zeroed —
+#      a zero would read as maximum sell pressure on every candle)
+#   3. what is the throughput now, which is the number every change
+#      today was justified by
 #
-# R-09's lesson applies to the new instruments specifically: a green
-# suite proves the detectors work on fixtures, and every fixture is BTC.
-# XRP/DOGE/BNB/AVAX have never been fetched by this code.
-#
-# Order trap: 2.6 is merged to main before this marker moves, and the
-# grep aborts rather than report on a stale tree.
+# Order trap: merged to main before this marker moves; the greps abort
+# rather than report on a stale tree.
 set -e
 cd ~/openinterests
 git fetch --quiet origin main
 git reset --hard --quiet origin/main
 echo "=== HEAD: $(git rev-parse --short HEAD) ==="
-grep -q "intraday-2.6" scripts/intraday_scan.py \
-    || { echo "ABORT: 2.6 is not in this tree"; exit 1; }
+grep -q '"HYPE", "ZEC"' scripts/intraday_scan.py \
+    || { echo "ABORT: the arbitrated instrument set is not in this tree"; exit 1; }
 
 set +e
 set -a; . ./.env; set +a
 
 echo
-echo "############ 1. LES SEPT INSTRUMENTS SERVENT-ILS DES DONNÉES ? ############"
+echo "############ 1. LES HUIT INSTRUMENTS, CHACUN SUR SA VÉNUE ############"
 echo
 PYTHONPATH=src ./.venv/bin/python - <<'PY'
-import importlib.util, pathlib
+import importlib.util, pathlib, time
 spec = importlib.util.spec_from_file_location(
     "scan", pathlib.Path("scripts/intraday_scan.py"))
 scan = importlib.util.module_from_spec(spec); spec.loader.exec_module(scan)
-from openinterests.data.adapters.binance import fetch_candles
-print("ASSETS déclarés :", scan.ASSETS)
+now = int(time.time())
+print("ASSETS :", scan.ASSETS)
+print("VENUES :", scan.VENUES)
 for a in scan.ASSETS:
+    venue = scan.VENUES.get(a, "binance")
     try:
-        c = fetch_candles(symbol=f"{a}USDT", interval="5m", limit=12)
-        print(f"  {a:5s} binance 5m : {len(c)} bougies, dernier close "
-              f"{c[-1]['c'] if c else '—'}")
+        rows = scan.refresh_candles(a, now)
+        tb = sum(1 for r in rows[-50:] if "tb" in r)
+        print(f"  {a:5s} {venue:12s} {len(rows):5d} bougies · "
+              f"split taker sur {tb}/50 des dernières · "
+              f"flux attendu={scan.has_taker_flow(a)}")
     except Exception as e:
-        print(f"  {a:5s} BINANCE EN ÉCHEC : {type(e).__name__}: {e}")
+        print(f"  {a:5s} {venue:12s} ÉCHEC : {type(e).__name__}: {e}")
 PY
 
 echo
-echo "############ 2. L'OUVERTURE — ce qu'elle change sur le tape d'aujourd'hui ############"
+echo "############ 2. HYPE : ABSENT, JAMAIS ZÉRO ############"
 echo
 PYTHONPATH=src ./.venv/bin/python - <<'PY'
-from openinterests.intraday import aperture, detect22 as d
-print("WIDEN =", aperture.WIDEN)
-for name, params in (("T2", d.T2_PARAMS), ("T3", d.T3_PARAMS),
-                     ("T4", d.T4_PARAMS), ("T5", d.T5_PARAMS)):
-    w = aperture.widen(params)
-    print(f"  {name}: " + ", ".join(f"{k} {params[k]}->{v}"
-                                    for k, v in sorted(w.items())))
-    frozen = [k for k in params if k in aperture.GEOMETRY]
-    print(f"      gelés (géométrie) : {', '.join(sorted(frozen))}")
+import json, pathlib
+p = pathlib.Path("data/scan_5m_HYPE.jsonl")
+if not p.exists():
+    raise SystemExit("  (aucune bougie HYPE en cache — voir section 1)")
+rows = [json.loads(l) for l in p.read_text().splitlines() if l.strip()]
+zeroed = [r for r in rows if r.get("tb") == 0]
+print(f"  {len(rows)} bougies · avec 'tb' : {sum(1 for r in rows if 'tb' in r)}"
+      f" · avec tb==0 : {len(zeroed)}")
+print("  VERDICT :", "OK — le split est absent, pas fabriqué"
+      if not zeroed and not any('tb' in r for r in rows)
+      else "DÉFAUT — un tb fabriqué mettrait HYPE en capitulation permanente")
+print("  dernière bougie :", rows[-1] if rows else "—")
 PY
 
 echo
-echo "############ 3. UN SCAN RÉEL ############"
+echo "############ 3. UN SCAN RÉEL SUR LES HUIT ############"
 echo
-PYTHONPATH=src ./.venv/bin/python scripts/intraday_scan.py 2>&1 | tail -n 25
+PYTHONPATH=src ./.venv/bin/python scripts/intraday_scan.py 2>&1 | tail -n 30
 
 echo
 echo "############ 4. LE DÉBIT, REMESURÉ ############"
 echo
 PYTHONPATH=src ./.venv/bin/python analysis/r_attribution.py \
-    --journal data/filtered_cards.jsonl 2>&1 | grep -iE "Débit|cohorte|bras|estampille" | head -n 40
+    --journal data/filtered_cards.jsonl 2>&1 \
+    | grep -iE "^## Cohorte|Débit sélectionné|ne s'applique pas|porte ne tranche" \
+    | head -n 30
