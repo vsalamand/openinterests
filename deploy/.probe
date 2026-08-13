@@ -1,49 +1,50 @@
-# Stage 5 is wired and stage 1 is in production. This probe runs the
-# EXACT production block for the first time, on the box where the
-# journals live.
+# Two things in one log.
 #
-# The order trap (CLAUDE.md): everything under review is merged to main
-# BEFORE this marker is touched, and the greps below abort rather than
-# report on a stale tree — a probe that reviews the wrong artefact is
-# worse than one that fails, because its output looks like an answer.
+# 1. THE WRITE PATH, re-run. The previous probe found stage 1 harvesting
+#    every morning and writing nothing: `--write` demanded a capture date
+#    and a cron has no human to supply one. Fixed and merged; this run
+#    proves the pool actually fills, which is the only evidence that
+#    matters — the block was green before, and green while writing zero
+#    rows is exactly the defect class this project keeps paying for.
+#
+# 2. THE VALIDATION. Standing instruction: validate what is built with the
+#    AI panel. The question is not "is this well executed" but "is the
+#    throughput diagnosis right, and what is the shortest path to R".
+#
+# Order trap: everything under review is merged to main BEFORE this marker
+# moves, and the greps abort rather than report on a stale tree.
 set -e
 cd ~/openinterests
 git fetch --quiet origin main
 git reset --hard --quiet origin/main
 echo "=== HEAD: $(git rev-parse --short HEAD) ==="
 
-grep -q "analysis/harvest_x.py" deploy/run-daily.sh \
-    || { echo "ABORT: stage 1 is not wired in this tree"; exit 1; }
-grep -q "Étape 5 — le livre" analysis/r_attribution.py \
-    || { echo "ABORT: the book is not wired into the chain"; exit 1; }
+grep -q "appel vif" analysis/harvest_x.py \
+    || { echo "ABORT: the capture-date fix is not in this tree"; exit 1; }
+test -f docs/consult/2026-08-13-throughput.md \
+    || { echo "ABORT: the consult context is not in this tree"; exit 1; }
 
 set +e
 set -a; . ./.env; set +a
 
 echo
-echo "############ 1. LA CHAÎNE DU R, AVEC L'ÉTAPE 5 ############"
-echo
-PYTHONPATH=src ./.venv/bin/python analysis/r_attribution.py \
-    --journal data/filtered_cards.jsonl
-
-echo
-echo "############ 2. ÉTAPE 1 — LA MOISSON DU JOURNAL (\$0) ############"
+echo "############ 1. ÉTAPE 1 — LE JOURNAL, ÉCRITURE RÉELLE ############"
 echo
 PYTHONPATH=src ./.venv/bin/python analysis/harvest.py \
-    --journal data/filtered_cards.jsonl --write
+    --journal data/filtered_cards.jsonl --write 2>&1 | tail -n 8
 
 echo
-echo "############ 3. ÉTAPE 1 — LA SOURCE X (~0,23\$) ############"
+echo "############ 2. ÉTAPE 1 — LA SOURCE X, ÉCRITURE RÉELLE ############"
 echo
-PYTHONPATH=src ./.venv/bin/python analysis/harvest_x.py --write
+PYTHONPATH=src ./.venv/bin/python analysis/harvest_x.py --write 2>&1 | tail -n 12
 
 echo
-echo "############ 4. LE VIVIER APRÈS MOISSON ############"
+echo "############ 3. LE VIVIER ############"
 echo
-wc -l data/idea_pool.jsonl 2>/dev/null || echo "(vivier absent)"
-tail -n 5 data/idea_pool.jsonl 2>/dev/null
+wc -l data/idea_pool.jsonl 2>/dev/null || echo "(vivier TOUJOURS absent — l'écriture ne marche pas)"
 
 echo
-echo "############ 5. SANTÉ ############"
+echo "############ 4. VALIDATION MULTI-IA — le débit est-il la contrainte ############"
 echo
-PYTHONPATH=src ./.venv/bin/python deploy/health_check.py | tail -n 20
+PYTHONPATH=src ./.venv/bin/python analysis/consult.py \
+    --context docs/consult/2026-08-13-throughput.md --lens comex
