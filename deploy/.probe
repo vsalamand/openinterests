@@ -1,5 +1,10 @@
 # WHICH AXES ARE UNJUDGEABLE, AND WHY — measured, not assumed.
 #
+# Re-fired: the first attempt was SKIPPED. The push carrying it was a
+# force-push (post-rebase), and every marker workflow guards on
+# `!github.event.forced` so a rebase cannot re-fire them. The guard was
+# right; the lesson is that a probe must ride a NORMAL push.
+#
 # I told Vincent the selection layer is blocked because its axes are
 # unjudgeable at signal time. That claim rests on ONE setup
 # (select_min_read: "fully judged on 0/1"), and building a data pipeline
