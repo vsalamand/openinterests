@@ -100,3 +100,24 @@ def test_a_colon_never_reaches_a_filename():
     for asset in _declared("ASSETS"):
         assert ":" not in str(scan.cache_path(asset))
     assert scan.slug("xyz:SP500") == "xyz-SP500"
+
+
+def test_the_flow_gate_opens_on_DATA_not_on_a_venue_name():
+    """The collector is worthless if the gate stays keyed on the venue:
+    the split would be collected and never read. It opens by itself as
+    coverage improves, with no constant to flip."""
+    scan = _scan()
+    assert scan.has_taker_flow("BTC") is True            # venue serves it
+    assert scan.has_taker_flow("xyz:GOLD") is False      # nothing collected
+    covered = [{"t": 1, "tb": 1.0}, {"t": 2, "tb": 2.0}]
+    assert scan.has_taker_flow("xyz:GOLD", covered) is True
+
+
+def test_one_uncovered_bar_closes_the_gate_for_the_whole_day():
+    """`detect22` reads taker volume as `float(tb or 0)`, so a single
+    missing bar computes delta = -volume and injects ONE fabricated
+    capitulation into a percentile drawn from real ones. A partial split
+    is worse than none."""
+    scan = _scan()
+    mixed = [{"t": 1, "tb": 1.0}, {"t": 2}, {"t": 3, "tb": 3.0}]
+    assert scan.has_taker_flow("xyz:GOLD", mixed) is False

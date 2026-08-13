@@ -41,3 +41,5 @@ uv.lock
 # The served dashboard page — a runtime output like every journal.
 public/
 data/hlflow_5m_*.jsonl
+data/hlwal_*.jsonl
+data/hlflow_health.json

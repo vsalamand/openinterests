@@ -1,0 +1,43 @@
+[Unit]
+# The Hyperliquid taker-flow daemon (2026-08-13). The project's FIRST
+# systemd service — everything else is cron — so it is versioned here
+# rather than living only on the box, and health_check asserts it.
+#
+# THE RESTART POLICY IS THE ARBITRATED PART. The first comex round said
+# `Restart=always`; the reference implementation is built against
+# exactly that, because a service restarting silently for ever is the
+# failure this project pays for most. Both voices in the second round,
+# with a CTO seat present, converged here instead:
+#
+#   restart on a transient failure, DIE AND STAY DEAD on a persistent
+#   one, so a crash-loop is visible rather than green.
+#
+# StartLimitBurst=3 inside 10 minutes: a dropped socket recovers in
+# seconds, while a real fault (bad credentials, a venue that changed its
+# protocol, a full disk) stops the unit and leaves `systemctl status`
+# saying so.
+Description=OpenInterests — Hyperliquid taker-flow collector
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=3
+
+[Service]
+Type=simple
+WorkingDirectory=%h/openinterests
+Environment=PYTHONPATH=%h/openinterests/src
+ExecStart=%h/openinterests/.venv/bin/python %h/openinterests/deploy/hlflow_ws.py
+Restart=on-failure
+RestartSec=5
+
+# The OOM killer is a silent death (Gemini's CTO seat). The daemon
+# bounds its own buffers; this bounds the process, so an unexpected leak
+# stops THIS unit instead of letting the kernel choose a victim among
+# the crons that share the 961 MB box.
+MemoryMax=200M
+
+StandardOutput=append:%h/openinterests/data/cron.log
+StandardError=append:%h/openinterests/data/cron.log
+
+[Install]
+WantedBy=default.target
