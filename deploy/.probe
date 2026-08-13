@@ -1,77 +1,80 @@
-# intraday-2.6 with Vincent's instrument set. Three questions, and the
-# first two are R-09 exactly: every fixture in the suite is BTC, so
-# XRP/DOGE/BNB/ZEC have never been fetched by this code and HYPE has
-# never been fetched through the SCAN path at all.
+# HYPE returns 0 candles through the scan path while the ARCHIVE path
+# has been fetching it since 2026-08-11. Same adapter, same coin, same
+# interval — so the fault is in the shim, not in Hyperliquid, and this
+# probe finds out which call differs instead of guessing.
 #
-#   1. do the eight instruments serve data, each from its own venue
-#   2. does HYPE arrive WITHOUT a taker split (absent, never zeroed —
-#      a zero would read as maximum sell pressure on every candle)
-#   3. what is the throughput now, which is the number every change
-#      today was justified by
-#
-# Order trap: merged to main before this marker moves; the greps abort
-# rather than report on a stale tree.
+# It also checks the honest version of yesterday's question: the "OK —
+# le split est absent" verdict passed on ZERO rows, which is a vacuous
+# pass (R-10 again, one file over). The verdict below refuses to be
+# green on an empty set.
 set -e
 cd ~/openinterests
 git fetch --quiet origin main
 git reset --hard --quiet origin/main
 echo "=== HEAD: $(git rev-parse --short HEAD) ==="
-grep -q '"HYPE", "ZEC"' scripts/intraday_scan.py \
-    || { echo "ABORT: the arbitrated instrument set is not in this tree"; exit 1; }
-
 set +e
 set -a; . ./.env; set +a
 
-echo
-echo "############ 1. LES HUIT INSTRUMENTS, CHACUN SUR SA VÉNUE ############"
-echo
 PYTHONPATH=src ./.venv/bin/python - <<'PY'
-import importlib.util, pathlib, time
+import importlib.util, pathlib, time, json, traceback
+from openinterests.data.adapters.hyperliquid import fetch_candles as hlf
+from openinterests.intraday import session as S
+
+now = int(time.time())
+print("### 1. L'ADAPTATEUR HL, APPELÉ DIRECTEMENT")
+for days, label in ((1, "24h"), (5, "5j"), (14, "14j")):
+    frm = now - days * 86400
+    try:
+        rows = hlf("5m", frm * 1000, now * 1000, coin="HYPE")
+        print(f"  HYPE {label:4s} : {len(rows)} bougies"
+              + (f" · première {rows[0]['t']} · dernière {rows[-1]['t']}"
+                 f" · close {rows[-1]['c']}" if rows else ""))
+    except Exception as e:
+        print(f"  HYPE {label:4s} : ÉCHEC {type(e).__name__}: {e}")
+
+print()
+print("### 2. LE CHEMIN ARCHIVE, QUI LUI MARCHE")
+p = pathlib.Path("data/archive_5m_HYPE.jsonl")
+if p.exists():
+    rows = [json.loads(l) for l in p.read_text().splitlines() if l.strip()]
+    print(f"  archive_5m_HYPE.jsonl : {len(rows)} lignes · "
+          f"dernière t={rows[-1]['t'] if rows else '—'} · "
+          f"clés={sorted(rows[-1]) if rows else '—'}")
+else:
+    print("  archive_5m_HYPE.jsonl ABSENT — l'archive ne tourne pas non plus")
+
+print()
+print("### 3. LE SHIM DU SCAN, PAS À PAS")
 spec = importlib.util.spec_from_file_location(
     "scan", pathlib.Path("scripts/intraday_scan.py"))
 scan = importlib.util.module_from_spec(spec); spec.loader.exec_module(scan)
-now = int(time.time())
-print("ASSETS :", scan.ASSETS)
-print("VENUES :", scan.VENUES)
-for a in scan.ASSETS:
-    venue = scan.VENUES.get(a, "binance")
-    try:
-        rows = scan.refresh_candles(a, now)
-        tb = sum(1 for r in rows[-50:] if "tb" in r)
-        print(f"  {a:5s} {venue:12s} {len(rows):5d} bougies · "
-              f"split taker sur {tb}/50 des dernières · "
-              f"flux attendu={scan.has_taker_flow(a)}")
-    except Exception as e:
-        print(f"  {a:5s} {venue:12s} ÉCHEC : {type(e).__name__}: {e}")
+print("  DAYS_KEPT =", scan.DAYS_KEPT, "· cache =", scan.cache_path("HYPE"))
+print("  _sym('HYPE') =", scan._sym("HYPE"))
+frm = now - scan.DAYS_KEPT * S.DAY_S
+to = min(frm + 1500 * S.SPAN_5M, now)
+print(f"  fenêtre demandée : frm={frm} to={to} "
+      f"({(to - frm) / 3600:.1f}h)")
+try:
+    raw = hlf("5m", frm * 1000, to * 1000, coin="HYPE")
+    print(f"  appel identique à celui du shim : {len(raw)} bougies")
+    if raw:
+        print("  échantillon :", raw[-1])
+except Exception:
+    traceback.print_exc()
+
+print()
+print("### 4. LE VERDICT, QUI REFUSE D'ÊTRE VERT SUR UN ENSEMBLE VIDE")
+cache = scan.cache_path("HYPE")
+rows = ([json.loads(l) for l in cache.read_text().splitlines() if l.strip()]
+        if cache.exists() else [])
+if not rows:
+    print("  ÉCHEC — 0 bougie en cache : rien n'est prouvé sur le split "
+          "taker, et le 'OK' précédent était un passage à vide")
+else:
+    zeroed = [r for r in rows if r.get("tb") == 0]
+    withtb = [r for r in rows if "tb" in r]
+    print(f"  {len(rows)} bougies · avec 'tb' : {len(withtb)} · "
+          f"tb==0 : {len(zeroed)}")
+    print("  VERDICT :", "OK — absent, pas fabriqué"
+          if not withtb else "DÉFAUT — un split fabriqué")
 PY
-
-echo
-echo "############ 2. HYPE : ABSENT, JAMAIS ZÉRO ############"
-echo
-PYTHONPATH=src ./.venv/bin/python - <<'PY'
-import json, pathlib
-p = pathlib.Path("data/scan_5m_HYPE.jsonl")
-if not p.exists():
-    raise SystemExit("  (aucune bougie HYPE en cache — voir section 1)")
-rows = [json.loads(l) for l in p.read_text().splitlines() if l.strip()]
-zeroed = [r for r in rows if r.get("tb") == 0]
-print(f"  {len(rows)} bougies · avec 'tb' : {sum(1 for r in rows if 'tb' in r)}"
-      f" · avec tb==0 : {len(zeroed)}")
-print("  VERDICT :", "OK — le split est absent, pas fabriqué"
-      if not zeroed and not any('tb' in r for r in rows)
-      else "DÉFAUT — un tb fabriqué mettrait HYPE en capitulation permanente")
-print("  dernière bougie :", rows[-1] if rows else "—")
-PY
-
-echo
-echo "############ 3. UN SCAN RÉEL SUR LES HUIT ############"
-echo
-PYTHONPATH=src ./.venv/bin/python scripts/intraday_scan.py 2>&1 | tail -n 30
-
-echo
-echo "############ 4. LE DÉBIT, REMESURÉ ############"
-echo
-PYTHONPATH=src ./.venv/bin/python analysis/r_attribution.py \
-    --journal data/filtered_cards.jsonl 2>&1 \
-    | grep -iE "^## Cohorte|Débit sélectionné|ne s'applique pas|porte ne tranche" \
-    | head -n 30
