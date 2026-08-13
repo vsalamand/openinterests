@@ -590,6 +590,29 @@ def is_weekday(day: str) -> bool:
         return True
 
 
+def _write(result: dict, args, pool: Path) -> int:
+    """Append the fresh ideas, whichever path produced them.
+
+    One writer for the API call and the pasted answer: a second copy
+    would drift, and the pool's dedupe and its temporal lock are exactly
+    the invariants that must not differ between two ways in.
+    """
+    if not args.write:
+        return 0
+    if not args.captured:
+        print("--write requires --captured YYYY-MM-DD")
+        return 2
+    fresh = hv.to_write(result["kept"], pool)
+    pool.parent.mkdir(parents=True, exist_ok=True)
+    with pool.open("a", encoding="utf-8") as fh:
+        for item in fresh:
+            row = hv.entry(item, args.captured)
+            row["source"] = "x"
+            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+    print(f"{len(fresh)} idée(s) ajoutée(s) à {pool}.")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--pool", default=hv.POOL)
@@ -601,10 +624,34 @@ def main() -> int:
                          "defaults to --captured, then to the clock")
     ap.add_argument("--force", action="store_true",
                     help="run even on a weekend")
+    ap.add_argument("--from", dest="source_file", default=None,
+                    help="read Grok's answer from a file ('-' for stdin) "
+                         "instead of calling the API — for the answer "
+                         "pasted out of the Grok app")
+    ap.add_argument("--prompt", action="store_true",
+                    help="print the prompt to paste into Grok, and exit")
     args = ap.parse_args()
+    if args.prompt:
+        print(QUESTION)
+        return 0
     pool = Path(args.pool)
     if not pool.is_absolute():
         pool = REPO / pool
+    if args.source_file:
+        # The pasted path. It skips the weekend guard and the API on
+        # purpose: a human who has already asked Grok has already spent
+        # the effort, and refusing to read their answer because it is
+        # Saturday would throw away work rather than save a call.
+        text = (sys.stdin.read() if args.source_file == "-"
+                else Path(args.source_file).read_text(encoding="utf-8"))
+        rows = parse(text)
+        kept, refused = qualify(rows)
+        result = {"seen": len(rows), "kept": to_anomalies(kept),
+                  "refused": refused, "raw_len": len(text),
+                  "raw_prefix": text[:400], "searches": ["collé à la main"],
+                  "citations": [], "usage": {}}
+        print(render(result, pool))
+        return _write(result, args, pool)
     today = args.today or args.captured or date.today().isoformat()
     if not args.force and not is_weekday(today):
         # $0 and silent, like the scan's own weekend guard. Exit 0: a
@@ -627,19 +674,7 @@ def main() -> int:
               "alors qu'elle est débranchée.")
         return 1
     print(render(result, pool))
-    if args.write:
-        if not args.captured:
-            print("--write requires --captured YYYY-MM-DD")
-            return 2
-        fresh = hv.to_write(result["kept"], pool)
-        pool.parent.mkdir(parents=True, exist_ok=True)
-        with pool.open("a", encoding="utf-8") as fh:
-            for item in fresh:
-                row = hv.entry(item, args.captured)
-                row["source"] = "x"
-                fh.write(json.dumps(row, ensure_ascii=False) + "\n")
-        print(f"{len(fresh)} idée(s) ajoutée(s) à {pool}.")
-    return 0
+    return _write(result, args, pool)
 
 
 if __name__ == "__main__":

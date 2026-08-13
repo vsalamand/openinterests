@@ -411,3 +411,53 @@ def test_the_cost_rides_the_same_call_as_the_result(tmp_path):
     text = hx.render(result, tmp_path / "p.jsonl")
     assert "0.040 $" in text
     assert "15652 tokens" in text
+
+
+def test_a_pasted_answer_goes_through_the_same_validation(tmp_path,
+                                                          monkeypatch,
+                                                          capsys):
+    """Grok's app answer, pasted, must reach the pool by the SAME path as
+    the API call: one writer, one dedupe, one temporal lock. Two ways in
+    with two validations would drift, and the drift would land in the
+    register."""
+    answer = tmp_path / "grok.json"
+    answer.write_text(json.dumps([_idea(),
+                                  _idea(mechanism="un mécanisme solo",
+                                        handles=["solo"])]),
+                      encoding="utf-8")
+    pool = tmp_path / "pool.jsonl"
+    monkeypatch.setattr(sys, "argv",
+                        ["harvest_x.py", "--from", str(answer),
+                         "--pool", str(pool), "--write",
+                         "--captured", "2026-08-12"])
+    assert hx.main() == 0
+    out = capsys.readouterr().out
+    assert "1 idée(s) ajoutée(s)" in out
+    row = json.loads(pool.read_text(encoding="utf-8").splitlines()[0])
+    assert row["source"] == "x"
+    assert row["handles"] == ["alice", "bob", "carol"]
+    # The temporal lock rides the pasted path too.
+    assert row["captured"] == "2026-08-12"
+    # And the solo idea is REFUSED, not silently dropped.
+    assert "Refusées" in out
+
+
+def test_the_pasted_path_ignores_the_weekend_guard(tmp_path, monkeypatch,
+                                                   capsys):
+    """A human who already asked Grok has already spent the effort;
+    refusing to read their answer because it is Saturday would throw work
+    away rather than save a call."""
+    answer = tmp_path / "grok.json"
+    answer.write_text(json.dumps([_idea()]), encoding="utf-8")
+    monkeypatch.setattr(sys, "argv",
+                        ["harvest_x.py", "--from", str(answer),
+                         "--pool", str(tmp_path / "p.jsonl"),
+                         "--today", "2026-08-15"])
+    assert hx.main() == 0
+    assert "week-end" not in capsys.readouterr().out
+
+
+def test_the_prompt_can_be_printed_for_pasting(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["harvest_x.py", "--prompt"])
+    assert hx.main() == 0
+    assert "MÉCANISME CAUSAL EXPLICITE" in capsys.readouterr().out
