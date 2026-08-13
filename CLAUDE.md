@@ -6,6 +6,35 @@ runs unattended on an EU VPS; this repo is the whole system.
 
 ## Product decisions (do not re-litigate)
 
+- **EVERY ARCHITECTURE DECISION GOES THROUGH THE CTO SEAT,
+  SYSTEMATICALLY** (2026-08-13, Vincent: *"Toute décision d'architecture
+  doit dorénavant être validé par le cto systématiquement"*, after the
+  seat was added mid-session and immediately found two silent deaths
+  nobody else had: the OOM killer on a 961 MB box, and a disk filled by
+  an unbounded WAL).
+  **Why the seat had to exist at all**: the first architecture round ran
+  a six-seat comex — CEO, CPO, Risk, CRO, CDO, CFO — and the two whose
+  mandate is monetisation and reading experience answered, correctly,
+  that a WebSocket daemon had no bearing on either. **A committee with
+  no engineer cannot arbitrate an engineering decision**, and this
+  project's expensive failures are all engineering ones: things that
+  break in silence. The seat's mandate is exactly that — failure modes,
+  operational debt, maintainability, WHAT BREAKS QUIETLY.
+  **What counts as an architecture decision** (narrow on purpose: a rule
+  that covers everything gets ignored, a rule that covers nothing gets
+  bypassed): introducing or removing a long-running process or service;
+  changing how data is PERSISTED (format, atomicity, retention); changing
+  a transport or a data source; adding a production dependency; changing
+  failure, restart or supervision semantics. **Not** architecture: a
+  detector's parameters, a renderer, a threshold LEVEL (that is Vincent's
+  own clause), a doc, a test, or a bug fix inside an existing shape.
+  **The regularity that earned this**: the round-1 recommendation was
+  `Restart=always`, and the reference implementation is built AGAINST it
+  — a service restarting silently for ever is the failure this project
+  pays for most. No seat caught that until an engineer was in the room.
+  Panels validate, they never decide (2026-08-12 clause) — but an
+  architecture decision that never met the CTO seat has not been
+  validated at all.
 - **WHAT THE SYSTEM LOOKS AT IS VINCENT'S CALL TOO — AND A RULE IS
   NOT A DERIVATION** (2026-08-13, Vincent, rejecting an instrument list
   the agent picked on its own: *"Pas d'accord avec les instruments. Je

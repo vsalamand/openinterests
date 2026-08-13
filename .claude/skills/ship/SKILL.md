@@ -32,6 +32,30 @@ called untradable). Four measures, in order of impact:
 Also: verify anything schedule-shaped with `date -u` before stating it —
 "the next Day Trade is Monday" on a Thursday was a plain attention slip.
 
+## Architecture decisions go through the CTO seat (2026-08-13)
+
+Vincent, standing: *"Toute décision d'architecture doit dorénavant être
+validé par le cto systématiquement."* The comex seat exists in
+`analysis/consult.py` (`--lens comex`, seven seats, the CTO's mandate is
+"ce qui casse EN SILENCE"). This is a PRE-MERGE step, not a
+post-mortem — an architecture decision reaches production only after the
+seat has looked at it.
+
+- **What counts**: a long-running process or service; how data is
+  persisted (format, atomicity, retention); a transport or a data
+  source; a new production dependency; failure/restart/supervision
+  semantics.
+- **What does not**: detector parameters, a renderer, the LEVEL of a
+  threshold, a doc, a test, a bug fix inside an existing shape.
+- **How**: write the decision and the real code excerpts into
+  `docs/consult/{date}-{subject}.md`, run the comex lens, record the
+  seats' verdicts in the file, and ship what they converged on — the
+  panel VALIDATES, Vincent ARBITRATES.
+- **Why it is a workflow step and not a memory**: the first collector
+  round, with no engineer on it, recommended `Restart=always`; the
+  reference implementation is built AGAINST exactly that. A committee
+  with no engineer cannot arbitrate an engineering decision.
+
 ## Panel findings are not optional (2026-08-07)
 
 The reader's verdict, and Fable's before it: *the product no longer
