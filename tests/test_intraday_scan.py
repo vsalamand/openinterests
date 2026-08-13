@@ -835,11 +835,17 @@ def test_every_card_carries_the_aperture_and_its_strict_flag(tmp_path,
 
 def test_the_instrument_set_is_declared_before_it_is_read(tmp_path,
                                                           monkeypatch):
-    """Seven instruments, chosen by a stated rule rather than after
-    looking at a chart. The anti-cherry-picking rule binds harder with
-    seven than with three — seven looks at one hypothesis is seven
-    tests, and the shared denominator cannot tell the difference unless
-    we refuse to take them."""
+    """Eight instruments, ARBITRATED (2026-08-13): Vincent removed AVAX
+    and named HYPE and ZEC. The list is his, not a derivation — the
+    "most liquid on both venues" rule I wrote produced AVAX, and
+    dressing a choice as a rule made it look checkable when it was not.
+
+    What survives that correction is what this guards: the list is fixed
+    and declared BEFORE the cards resolve, so it cannot grow to fit a
+    result. The anti-cherry-picking rule binds harder with eight than
+    with three — eight looks at one hypothesis is eight tests, and the
+    shared denominator cannot tell the difference unless we refuse to
+    take them."""
     # Read from the SOURCE, not from the imported module: the test
     # harness narrows ASSETS to ("BTC",) so a scan test stays fast, and
     # asserting on the patched value would assert the fixture.
@@ -849,8 +855,58 @@ def test_the_instrument_set_is_declared_before_it_is_read(tmp_path,
     declared = next(ast.literal_eval(n.value) for n in ast.walk(tree)
                     if isinstance(n, ast.Assign)
                     and getattr(n.targets[0], "id", "") == "ASSETS")
-    assert len(declared) == 7
-    assert {"BTC", "ETH", "SOL"} < set(declared)
+    assert len(declared) == 8
+    assert {"BTC", "ETH", "SOL", "HYPE", "ZEC"} < set(declared)
+    assert "AVAX" not in declared
     # A tuple, not a list: a run must not be able to mutate the
     # population it is measuring.
     assert isinstance(declared, tuple)
+
+
+def test_the_flow_family_list_matches_the_family_constant(tmp_path,
+                                                          monkeypatch):
+    """FLOW_FAMILIES spells `t1_sweep_cvd` out because T1_CVD_FAMILY is
+    defined further down the module. This is what stops the literal
+    drifting away from the constant."""
+    scan = _scan(tmp_path, monkeypatch)
+    assert scan.T1_CVD_FAMILY in scan.FLOW_FAMILIES
+
+
+def test_a_venue_without_a_taker_split_runs_no_flow_family(tmp_path,
+                                                           monkeypatch):
+    """HYPE is native to Hyperliquid, whose candleSnapshot returns OHLCV
+    with no buy/sell breakdown. `detect22` reads taker volume as
+    `float(c.get("tb") or 0)`, so running a flow family there would
+    compute delta = -volume on EVERY candle and put the instrument in
+    permanent fabricated capitulation — not a weak signal, a wrong one.
+
+    T5 still runs: its reference is Hyperliquid's own liquidation
+    engine, price penetrates a cluster and reclaims, and no delta is
+    read anywhere.
+    """
+    scan = _scan(tmp_path, monkeypatch)
+    assert scan.has_taker_flow("BTC") is True
+    assert scan.has_taker_flow("HYPE") is False
+    assert "t5_liq_sweep" not in scan.FLOW_FAMILIES
+    for family in ("t3_capitulation", "t2_absorption", "t4_pullback"):
+        assert family in scan.FLOW_FAMILIES
+
+
+def test_a_hyperliquid_candle_omits_the_taker_split_rather_than_zeroing_it(
+        tmp_path, monkeypatch):
+    """Absent is a missing measurement; zero is a wrong one. A zeroed
+    `tb` reads as maximum sell pressure, which is the same defect one
+    layer lower than the family skip above."""
+    scan = _scan(tmp_path, monkeypatch)
+    monkeypatch.setitem(scan.VENUES, "HYPE", "hyperliquid")
+    now = D + 10 * 3600
+
+    def hl_shaped(_i, frm, to, symbol=None, market=None):
+        return [{"t": frm, "o": 30.0, "h": 31.0, "l": 29.0, "c": 30.5,
+                 "v": 900.0, "vb": None, "vs": 0.0}]
+
+    monkeypatch.setattr(scan, "CACHE_DIR", tmp_path)
+    rows = scan.refresh_candles("HYPE", now, fetcher=hl_shaped)
+    assert rows, "the HL branch cached nothing"
+    assert all("tb" not in r for r in rows)
+    assert all(r["v"] == 900.0 for r in rows)

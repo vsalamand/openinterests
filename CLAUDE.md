@@ -6,6 +6,30 @@ runs unattended on an EU VPS; this repo is the whole system.
 
 ## Product decisions (do not re-litigate)
 
+- **WHAT THE SYSTEM LOOKS AT IS VINCENT'S CALL TOO — AND A RULE IS
+  NOT A DERIVATION** (2026-08-13, Vincent, rejecting an instrument list
+  the agent picked on its own: *"Pas d'accord avec les instruments. Je
+  ne veux pas AVAX. Utilises HYPE à la place. Tu peux aussi ajouter
+  ZEC. Pour ce genre de décision je m'attends à ce que tu le demandes
+  de valider"*). The 2026-08-12 clause said every threshold that
+  REFUSES something is his to set. This extends it in the direction
+  nobody had named: **the SCOPE of what the lab observes is his too** —
+  which instruments, which venues, which universe. A choice that adds
+  is as much a product decision as one that removes, because it decides
+  what may ever be discovered.
+  **The specific error, owned**: the agent shipped seven instruments
+  under the banner *"chosen by a rule, not by taste — the most liquid
+  perpetuals quoted on both venues"*. That sentence made a judgement
+  call look checkable. It was not: the rule was picked BY the agent, to
+  justify a list picked by the agent, and Vincent's own choices (HYPE,
+  ZEC) are not the most liquid anything — HYPE is not even on Binance.
+  The anti-cherry-picking guarantee never needed the liquidity rule at
+  all; what it needs is that the list be FIXED AND DECLARED BEFORE the
+  cards resolve, which is true of any list, his included.
+  **The regularity to carry**: an objective-sounding selection rule
+  invented alongside the selection it justifies is decoration, and it
+  is worse than an admitted judgement call because it discourages the
+  challenge. Say "I chose these, here is why, validate" — and wait.
 - **EVERY RESTRICTIVE RULE IS VINCENT'S CALL; BUILD THE REST**
   (2026-08-12, closing the day on which three rules were deleted —
   the two-account bar on ideas, the ~1-wiring-per-fortnight quota, and
