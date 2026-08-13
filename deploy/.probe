@@ -1,26 +1,25 @@
-# L'ARCHITECTURE DU COLLECTEUR, SOUMISE AU PANEL.
+# ARCHITECTURE v2 — AVEC LE SIEGE CTO ET LE CODE DE LA REFERENCE.
 #
-# Vincent : « Le collecteur a l'air très fragile […] Trouve la meilleure
-# architecture avec les ia. Utilisez les docs existantes et benchmarkez
-# les solutions existantes. »
+# Vincent : « valide ca avec le cto et les ia. Je veux qu'elles analysent
+# aussi le repo GitHub pour partir du meme contexte. »
 #
-# Le contexte porte : la doc du vendeur (lue), les cadences mesurees,
-# les quatre faiblesses de ce que j'ai construit, et six patterns lus
-# dans tradingstrategy-ai/trade-executor. La question n'est pas de
-# defendre mon collecteur, c'est de trouver le bon.
+# Deux corrections par rapport au round 1 :
+#   - le lens comex n'avait AUCUN siege CTO. Six sieges, dont deux ont
+#     repondu (a juste titre) que le sujet ne les concernait pas. Le
+#     siege existe maintenant.
+#   - le round 1 jugeait MON RESUME de la reference. Ici le code est
+#     cite, pour qu'ils jugent la reference et pas ma lecture.
 set -e
 cd ~/openinterests
 git fetch --quiet origin main
 git reset --hard --quiet origin/main
 echo "=== HEAD: $(git rev-parse --short HEAD) ==="
-test -f docs/consult/2026-08-13-collector-architecture.md \
-    || { echo "ABORT: le contexte n'est pas dans cet arbre"; exit 1; }
+test -f docs/consult/2026-08-13-collector-architecture-v2.md \
+    || { echo "ABORT: le contexte v2 n'est pas dans cet arbre"; exit 1; }
+grep -q "CTO (intégrité" analysis/consult.py \
+    || { echo "ABORT: le siege CTO n'est pas dans cet arbre"; exit 1; }
 set +e
 set -a; . ./.env; set +a
 
 PYTHONPATH=src ./.venv/bin/python analysis/consult.py \
-    --context docs/consult/2026-08-13-collector-architecture.md --lens comex
-
-# Re-fired: the first attempt ABORTED correctly — the context doc was on
-# the branch and the probe resets to main. The order trap, recorded in
-# CLAUDE.md, walked into again; the guard did its job. Merged now.
+    --context docs/consult/2026-08-13-collector-architecture-v2.md --lens comex
