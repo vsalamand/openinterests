@@ -39,10 +39,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from openinterests.cards import journal as journal_mod
 from openinterests.cards import resolver as cards_resolver
 from openinterests.cards.schema import iso, new_card_id
+from openinterests.intraday import aperture
 from openinterests.intraday import session as S
 from openinterests.intraday.context import build_states21
+from openinterests.intraday.detect import A_PARAMS
 from openinterests.intraday.detect22 import (
-    SELECT_MIN, confluence, confluence_momentum, detect_t1_sweep,
+    SELECT_MIN, T2_PARAMS, T3_PARAMS, T4_PARAMS, T5_PARAMS,
+    confluence, confluence_momentum, detect_t1_sweep,
     detect_t2_absorption,
     detect_t3_capitulation, detect_t4_pullback, detect_t5_liq_sweep,
     family_allowed,
@@ -52,12 +55,17 @@ from openinterests.intraday.detect22 import (
 
 from datetime import datetime, timezone
 
-#: Bumped for the instrument set, not for the grid: 2.5 changes WHICH
-#: instruments are scanned and nothing about how a setup is scored. The
-#: version still moves, because the one remaining sin is silent drift —
-#: and because `r_attribution` cohorts on this key, so a SOL-era
-#: population must be distinguishable from a BTC/ETH-only one.
-RULESET_ID = "intraday-2.5"
+#: 2.6 — THE APERTURE ROUND (2026-08-13, Vincent: *« Ok pour les 3
+#: choses »*, adopting the panel's three unanimous recommendations).
+#: Two things move together and the version records both: the detectors
+#: look WIDER (`aperture.WIDEN`, signal thresholds only — geometry is
+#: frozen) and the instrument set grows from three to seven.
+#:
+#: 2.5 had bumped for the instrument set alone. The version moves again
+#: because the one remaining sin is silent drift, and because
+#: `r_attribution` cohorts on this key: a wide-aperture population must
+#: never be averaged with a strict one.
+RULESET_ID = "intraday-2.6"
 #: The hashed management: fill at the signal close, resolve on 5m, no
 #: BE, no scratch (the assumption audit removed the overlay; BE/scratch
 #: are virtual arms computed at readout from the raw excursions).
@@ -87,7 +95,22 @@ MODEL_ID = "detector-2.2"   # no LLM: the model field names the machine
 #: forbidden — with three instruments, three looks at one hypothesis is
 #: three tests, and the shared denominator cannot see the difference
 #: unless we refuse to take them.
-ASSETS = ("BTC", "ETH", "SOL")
+#: FOUR MORE, 2026-08-13. The panel's first-ranked lever was detection
+#: throughput and its second was instrument count ("tripler le panier" —
+#: Gemini; "+4 instruments liquides" — Grok), on a lab measured at 0.50
+#: selected setups a day.
+#:
+#: CHOSEN BY A RULE, NOT BY TASTE, and the rule is stated before the
+#: first card resolves: the most liquid perpetuals quoted on BOTH venues
+#: the lab already reads — Binance for candles and taker flow,
+#: Hyperliquid for the observed liquidation zones T5 needs. No
+#: instrument is here because it looked promising, and none was picked
+#: after looking at a chart.
+#:
+#: The anti-cherry-picking rule below now binds seven instruments
+#: instead of three, which makes it matter more, not less: seven looks
+#: at one hypothesis is seven tests.
+ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "AVAX")
 CACHE_DIR = Path("data")
 #: The brief's assembled state, where the options block lives. The gamma
 #: selector reads it rather than calling Deribit every five minutes:
@@ -566,9 +589,13 @@ def refresh_funding(asset: str, now_ts: int, fetcher=None) -> list:
 T1_CVD_FAMILY = "t1_sweep_cvd"
 
 
-def _t1_confirmed(day_candles: list, state: dict) -> list:
+def _t1_confirmed(day_candles: list, state: dict,
+                  params: "dict | None" = None) -> list:
+    """Same signature as the other detectors so the aperture's double
+    pass can drive it uniformly — a special case here would be one more
+    place for the strict/wide pair to drift apart."""
     return [{**s, "family": T1_CVD_FAMILY}
-            for s in detect_t1_sweep(day_candles, state)
+            for s in detect_t1_sweep(day_candles, state, params)
             if s.get("grade") == "B"]
 
 
@@ -703,8 +730,32 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
             # T2 absorption is un-vetoed too (6/6 readable) but stays
             # UNWIRED pending its own pre-registration; being killable
             # no longer is not the same as being worth an arm.
+            # THE APERTURE (intraday-2.6). Each family is detected
+            # TWICE: once at the pre-widening parameters and once at the
+            # widened ones. Only the WIDE pass produces cards — the
+            # strict pass exists solely to tag which of them would also
+            # have fired before, so `strict` makes the old population
+            # recoverable at READ time instead of duplicating it as
+            # cards. Same mechanism as `sel_score` for SELECT_MIN, and
+            # for the same reason: one population read once cannot
+            # become two verdicts by accident.
+            #
+            # `widen` is monotone by construction (a widened signal
+            # threshold can only admit more), and a test asserts it on
+            # the detectors' own fixtures — without that property the
+            # strict arm would not be a SUBSET and the response curve
+            # would compare two different populations.
+            def _detect(fn, params):
+                strict_keys = {aperture.key(s)
+                               for s in fn(day_candles, state)}
+                out = []
+                for s in fn(day_candles, state, aperture.widen(params)):
+                    s["strict"] = aperture.key(s) in strict_keys
+                    out.append(s)
+                return out
+
             found = []
-            for setup in (detect_t3_capitulation(day_candles, state)
+            for setup in (_detect(detect_t3_capitulation, T3_PARAMS)
                           # T2 absorption, WIRED 2026-08-12. It has been
                           # coded and un-vetoed since 2026-08-09 and sat
                           # on the shelf for one reason only: the ~1
@@ -719,10 +770,13 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
                           # squeeze", from @Fin_CryptoAce. The mechanism
                           # is the SAME: extreme taker delta pressing
                           # into a level, price refusing to follow.
-                          + detect_t2_absorption(day_candles, state)
-                          + detect_t4_pullback(day_candles, state)
-                          + detect_t5_liq_sweep(day_candles, state)
-                          + _t1_confirmed(day_candles, state)):
+                          + _detect(detect_t2_absorption, T2_PARAMS)
+                          + _detect(detect_t4_pullback, T4_PARAMS)
+                          + _detect(detect_t5_liq_sweep, T5_PARAMS)
+                          # T1 rides `detect_sweep_reclaim`'s own
+                          # parameter set, not a T*_PARAMS dict, so its
+                          # aperture opens on A_PARAMS.
+                          + _detect(_t1_confirmed, A_PARAMS)):
                 select_fn = (confluence_momentum
                              if setup["family"] == "t4_pullback"
                              else confluence)
@@ -759,7 +813,9 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
                 if not family_allowed(setup["family"], gamma):
                     found.append((setup, "raw",
                                   f"2.2 raw: {setup['family']}",
-                                  {"gamma_regime": gamma,
+                                  {"strict": bool(setup.get("strict")),
+                                   "aperture": aperture.WIDEN,
+                                   "gamma_regime": gamma,
                                    "gamma_blocked": True,
                                    "probe_axes": probe_axes(
                                        setup, state, day_candles, flow)}))
@@ -767,7 +823,17 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
                 miss = unjudgeable(detail)
                 selected, refusal, n_judged = select_verdict(score, detail)
                 found.append((setup, "raw", f"2.2 raw: {setup['family']}",
-                              {"sel_score": score, "sel_axes": detail,
+                              {# THE APERTURE'S RESPONSE CURVE
+                               # (intraday-2.6): true when this setup
+                               # ALSO fired at the pre-widening
+                               # parameters. It is what keeps the strict
+                               # population recoverable — without it the
+                               # widening is irreversible in the journal
+                               # and "was 30% the right amount" becomes
+                               # an argument instead of a read.
+                               "strict": bool(setup.get("strict")),
+                               "aperture": aperture.WIDEN,
+                               "sel_score": score, "sel_axes": detail,
                                "sel_missing": miss,
                                "sel_judged": n_judged,
                                "sel_frontier": is_frontier(score, n_judged),
@@ -784,7 +850,9 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
                 if selected:
                     found.append((dict(setup), "selected",
                                   f"2.2 selected: {setup['family']}",
-                                  {"score": score, "axes": detail,
+                                  {"strict": bool(setup.get("strict")),
+                                   "aperture": aperture.WIDEN,
+                                   "score": score, "axes": detail,
                                    "sel_missing": miss,
                                    "sel_judged": n_judged,
                                    "gamma_regime": gamma,

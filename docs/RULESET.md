@@ -360,6 +360,60 @@ its interim cards belong to no decision count (round-1 closure note).
   veto a validées le 2026-08-09, câblées telles quelles. Bras témoin,
   comme toutes les 2.2.
 
+- 2026-08-13 — **intraday-2.6 : l'ouverture** (Vincent : *« Ok pour les
+  3 choses »*, adoptant les trois recommandations unanimes du panel).
+  Deux changements bougent ensemble, et la version enregistre les deux.
+
+  **(1) Les détecteurs regardent plus large.** Une seule constante,
+  `aperture.WIDEN = 0.30`, relâche les seuils de SIGNAL — les
+  percentiles de delta/flux/cascade, les mouvements minimaux, les
+  fenêtres de reclaim. Les contraintes de GÉOMÉTRIE sont gelées et
+  listées explicitement (`min_rr`, plancher et plafond de stop, buffer,
+  bande de retracement) : les relâcher ne trouve pas plus de setups, ça
+  en émet de PIRES, à R:R plus faible sur des stops plus larges — ça
+  achèterait du débit en abaissant la qualité de ce que la métrique R
+  compte. L'ouverture s'ouvre sur la découverte, jamais sur l'économie.
+
+  **Rien n'est perdu** : chaque carte porte `strict`, vrai quand le
+  setup se déclenchait AUSSI aux paramètres d'avant. La population
+  stricte est donc dérivée à la LECTURE au lieu d'être dupliquée en
+  cartes — même mécanique que `sel_score` pour SELECT_MIN, et pour la
+  même raison. « 30 % était-il le bon montant » devient une lecture
+  au lieu d'un argument. Le 0,30 vient du panel et n'a aucune preuve
+  derrière lui : c'est précisément pourquoi la courbe de réponse existe.
+
+  Propriété garantie par un test sur les fixtures des détecteurs
+  eux-mêmes : **élargir ne peut qu'ajouter des setups, jamais en
+  retirer**. Sans elle le bras strict ne serait pas un SOUS-ENSEMBLE et
+  la courbe comparerait deux populations différentes.
+
+  **(2) Sept instruments au lieu de trois.** BTC, ETH, SOL + XRP, DOGE,
+  BNB, AVAX. **Choisis par une règle, pas au goût, et la règle est
+  écrite avant la première résolution** : les perpétuels les plus
+  liquides cotés sur les DEUX vénues que le labo lit déjà — Binance
+  pour les bougies et le flux taker, Hyperliquid pour les zones de
+  liquidation observées dont T5 a besoin. Aucun instrument n'est là
+  parce qu'il semblait prometteur, aucun n'a été choisi après avoir
+  regardé un graphique.
+
+  La règle anti-cherry-picking de 2.5 tient et pèse plus lourd : toute
+  famille se lit POOLÉE sur les instruments. Sept regards sur une
+  hypothèse, c'est sept tests.
+
+  **(3) Le shadow des rejets** — la troisième demande — était déjà en
+  place et c'est dit ici plutôt que réinventé : les setups refusés par
+  la sélection sont journalisés en `raw` avec leur `sel_score`, ceux
+  bloqués par le sélecteur gamma en `raw` avec `gamma_blocked`. Le seul
+  trou restant était la couche DÉTECTEUR — un setup qui ne se déclenche
+  pas ne laisse aucune trace — et c'est exactement ce que (1) ferme :
+  les quasi-manqués existent maintenant comme cartes, marquées
+  `strict: false`.
+
+  **Ce que ça ne fait pas.** Ça monte le N, pas l'edge. À espérance
+  négative, plus de trades c'est plus de R négatif. Ce que ça achète,
+  c'est de SAVOIR en semaines au lieu de mois — un préalable au R, pas
+  un substitut.
+
 - 2026-08-12 — **intraday-2.5 : SOL entre dans le scan** (Vincent :
   *« Oui tu peux ouvrir »*), ce qui lève la porte du chantier D pour cet
   instrument. Aucun seuil, aucun axe, aucune géométrie ne change : la

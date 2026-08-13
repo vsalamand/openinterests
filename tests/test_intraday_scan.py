@@ -139,7 +139,7 @@ def test_the_lab_journals_raw_and_null_never_a_card(tmp_path, monkeypatch):
     # is a deliberate edit here rather than a silent drift, which is the
     # one remaining sin under versioned iteration).
     assert raw["card"]["ruleset"] == scan.RULESET_ID
-    assert scan.RULESET_ID == "intraday-2.5"
+    assert scan.RULESET_ID == "intraday-2.6"
     assert raw["card"]["context"]["arm"] == "raw"
     assert raw["card"]["direction"] == "long"     # fading the sell cascade
     # Second pass: per-arm/day dedupe holds.
@@ -352,7 +352,7 @@ def test_t1_wires_only_the_cvd_confirmed_population(tmp_path, monkeypatch):
     # the population the evidence says is dead.
     mod = _scan(tmp_path, monkeypatch)
     monkeypatch.setattr(mod, "detect_t1_sweep",
-                        lambda c, s: [{"family": "t1_sweep", "grade": "B",
+                        lambda c, s, p=None: [{"family": "t1_sweep", "grade": "B",
                                        "direction": "long"},
                                       {"family": "t1_sweep", "grade": "C",
                                        "direction": "short"},
@@ -371,7 +371,7 @@ def test_t1_confirmed_cannot_be_mixed_with_the_pooled_record(tmp_path,
     # the population that was killed.
     mod = _scan(tmp_path, monkeypatch)
     monkeypatch.setattr(mod, "detect_t1_sweep",
-                        lambda c, s: [{"family": "t1_sweep", "grade": "B",
+                        lambda c, s, p=None: [{"family": "t1_sweep", "grade": "B",
                                        "direction": "long"}])
     out = mod._t1_confirmed([], {})
     assert out[0]["family"] == mod.T1_CVD_FAMILY != "t1_sweep"
@@ -805,3 +805,52 @@ def test_the_card_records_which_source_answered(tmp_path, monkeypatch):
     ctx = raw["card"]["context"]
     assert ctx["gamma_source"] == "live"
     assert ctx["gamma_age_days"] == 0
+
+
+def test_every_card_carries_the_aperture_and_its_strict_flag(tmp_path,
+                                                             monkeypatch):
+    """The response curve (intraday-2.6). Without `strict` on the card,
+    widening the detectors is IRREVERSIBLE in the journal: the
+    pre-widening population stops being recoverable and "was 30% the
+    right amount" becomes an argument instead of a read."""
+    from openinterests.intraday import aperture
+    scan = _scan(tmp_path, monkeypatch)
+    _seed_cascade(tmp_path)
+    _seed_funding(tmp_path, rate=0.0001)
+    scan.scan_once(
+        D + 10 * 3600, cards_path=tmp_path / "cards.jsonl",
+        filtered_path=tmp_path / "filtered.jsonl",
+        send=None, candle_fetcher=lambda *a, **k: [],
+        funding_fetcher=lambda *a, **k: [],
+        oi_fetcher=lambda *a, **k: [], out=lambda *_: None)
+    events = journal_mod.load_events(tmp_path / "filtered.jsonl")
+    raw = [e for e in events
+           if (e.get("arm_reason") or "").startswith("2.2 raw")]
+    assert raw, "the fixture journaled no raw card"
+    for e in raw:
+        ctx = e["card"]["context"]
+        assert isinstance(ctx.get("strict"), bool)
+        assert ctx.get("aperture") == aperture.WIDEN
+
+
+def test_the_instrument_set_is_declared_before_it_is_read(tmp_path,
+                                                          monkeypatch):
+    """Seven instruments, chosen by a stated rule rather than after
+    looking at a chart. The anti-cherry-picking rule binds harder with
+    seven than with three — seven looks at one hypothesis is seven
+    tests, and the shared denominator cannot tell the difference unless
+    we refuse to take them."""
+    # Read from the SOURCE, not from the imported module: the test
+    # harness narrows ASSETS to ("BTC",) so a scan test stays fast, and
+    # asserting on the patched value would assert the fixture.
+    import ast
+    tree = ast.parse((Path(__file__).resolve().parent.parent
+                      / "scripts" / "intraday_scan.py").read_text())
+    declared = next(ast.literal_eval(n.value) for n in ast.walk(tree)
+                    if isinstance(n, ast.Assign)
+                    and getattr(n.targets[0], "id", "") == "ASSETS")
+    assert len(declared) == 7
+    assert {"BTC", "ETH", "SOL"} < set(declared)
+    # A tuple, not a list: a run must not be able to mutate the
+    # population it is measuring.
+    assert isinstance(declared, tuple)
