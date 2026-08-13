@@ -46,7 +46,9 @@ from openinterests.intraday.context import build_states21
 from openinterests.intraday.detect import A_PARAMS
 from openinterests.intraday.detect22 import (
     SELECT_MIN, T2_PARAMS, T3_PARAMS, T4_PARAMS, T5_PARAMS,
+    T6_PARAMS, T7_PARAMS, T8_PARAMS,
     confluence, confluence_momentum, detect_t1_sweep,
+    detect_t6_cvd_oi, detect_t7_crowded, detect_t8_liq_compression,
     detect_t2_absorption,
     detect_t3_capitulation, detect_t4_pullback, detect_t5_liq_sweep,
     family_allowed,
@@ -66,7 +68,7 @@ from datetime import datetime, timezone
 #: because the one remaining sin is silent drift, and because
 #: `r_attribution` cohorts on this key: a wide-aperture population must
 #: never be averaged with a strict one.
-RULESET_ID = "intraday-2.7"
+RULESET_ID = "intraday-2.8"
 #: The hashed management: fill at the signal close, resolve on 5m, no
 #: BE, no scratch (the assumption audit removed the overlay; BE/scratch
 #: are virtual arms computed at readout from the raw excursions).
@@ -162,8 +164,12 @@ VENUES = dict(instruments.VENUE_OF)
 #: Spelled out rather than referencing `T1_CVD_FAMILY`, which is defined
 #: further down; a test asserts the two agree, so the literal cannot
 #: drift away from the constant.
+#: t6 joins them: it reads the taker split to build its CVD leg, so a
+#: venue without one cannot judge it either. t7 (funding + OI) and t8
+#: (liquidation clusters + OI) do NOT need a split — they read
+#: positioning, which Hyperliquid serves on every book.
 FLOW_FAMILIES = ("t3_capitulation", "t2_absorption", "t4_pullback",
-                 "t1_sweep_cvd")
+                 "t1_sweep_cvd", "t6_cvd_oi")
 
 
 def has_taker_flow(asset: str) -> bool:
@@ -831,6 +837,12 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
             for k in ("liq_below_px", "liq_above_px"):
                 if day_ctx.get(k) is not None:
                     state[k] = day_ctx[k]
+            # POSITIONING, for T6/T7/T8. It lived only in the selection
+            # layer until now; the three X-harvested families read it at
+            # DETECTION time, causally (`_series_at` takes rows stamped
+            # at or before the candle's close and nothing after).
+            state["oi_series"] = oi_rows
+            state["funding_series"] = funding
             flow_at = _flow_fn(candles, perp, oi_rows, funding, day_ctx={
                 "coinbase_premium_pct": day_ctx["coinbase_premium_pct"]})
             # THE 2.2 LAB (docs/INTRADAY-2.2-SELECTION.md): every trigger
@@ -904,7 +916,16 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
                           # T1 rides `detect_sweep_reclaim`'s own
                           # parameter set, not a T*_PARAMS dict, so its
                           # aperture opens on A_PARAMS.
-                          + _detect(_t1_confirmed, A_PARAMS)):
+                          + _detect(_t1_confirmed, A_PARAMS)
+                          # T6/T7/T8 — the first families to reach a
+                          # detector THROUGH STAGE 1, harvested from X
+                          # on 2026-08-13 from named accounts. Every
+                          # earlier family came from a panel
+                          # consultation; this is the discovery cycle
+                          # closing for the first time.
+                          + _detect(detect_t6_cvd_oi, T6_PARAMS)
+                          + _detect(detect_t7_crowded, T7_PARAMS)
+                          + _detect(detect_t8_liq_compression, T8_PARAMS)):
                 # A venue with no taker split cannot judge a flow
                 # family, and running one anyway would not produce a
                 # weak signal but a FABRICATED one (delta = -volume on

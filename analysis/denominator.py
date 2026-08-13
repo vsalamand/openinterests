@@ -44,6 +44,15 @@ PER_TEST_ALPHA = 0.05
 #: is never deleted, because deleting a dead hypothesis is exactly how a
 #: denominator shrinks itself into flattery.
 LEDGER = (
+    # T6/T7/T8 — the first families harvested through stage 1 rather
+    # than proposed by a panel (2026-08-13, from named X accounts).
+    # They count from the day they are WIRED, not from a verdict: the
+    # denominator prices opportunities to find something, and a witness
+    # arm running forward is exactly one such opportunity.
+    ("2026-08-13", "orderflow", "T6 CVD/OI divergence fade", "en cours"),
+    ("2026-08-13", "positioning", "T7 crowded-side squeeze fade", "en cours"),
+    ("2026-08-13", "liquidity", "T8 liquidation-cluster compression break",
+     "en cours"),
     # --- price/structure, swing (analysis/backtest_structure.py) --------
     ("2026-07-30", "structure", "V1 structure levels alone", "dead"),
     ("2026-07-30", "structure", "V2 levels + filters", "dead (IS->OOS)"),

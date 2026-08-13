@@ -61,17 +61,29 @@ WIDEN = 0.30
 #: Signal thresholds — a minimum the candidate must EXCEED. Relaxing
 #: multiplies down, so more candidates clear.
 _FLOORS = ("move_pct", "move_floor_pct", "break_min_pct",
-           "reclaim_min_pct", "depth_atr_frac", "depth_floor_pct")
+           "reclaim_min_pct", "depth_atr_frac", "depth_floor_pct",
+           "oi_drop_pct", "spread_pct")
 
 #: Percentile thresholds — expressed as "top (100-p)% of the
 #: distribution". Relaxing accepts a proportionally fatter tail rather
 #: than subtracting percentage points, because at p=99 and p=95 the same
 #: subtraction means two very different things.
-_PERCENTILES = ("casc_pct", "delta_pct", "flow_pct")
+_PERCENTILES = ("casc_pct", "delta_pct", "flow_pct",
+                "funding_pct", "oi_pct")
+
+#: CEILINGS — a maximum the candidate must stay UNDER (a compression
+#: band's width, a maximum drawdown). Relaxing multiplies UP, not down.
+#: The distinction matters and the first version of this file did not
+#: make it: putting a ceiling in `_FLOORS` would TIGHTEN it while
+#: claiming to widen, which is the worst kind of bug here — it would
+#: reduce throughput under a change whose entire purpose is to raise it,
+#: and the response curve would read as "widening does not help".
+_CEILINGS = ("band_pct",)
 
 #: Windows, in candles or minutes — more time to satisfy a condition is
 #: more chances for it to be satisfied.
-_WINDOWS = ("flip_window_n", "reclaim_window_n", "window_n", "reclaim_min")
+_WINDOWS = ("flip_window_n", "reclaim_window_n", "window_n", "reclaim_min",
+            "win_n")
 
 #: FROZEN. Fundability, not discovery. Listed explicitly rather than left
 #: implicit so a future parameter is a deliberate choice on someone's
@@ -96,6 +108,8 @@ def widen(params: dict, factor: float = WIDEN) -> dict:
             continue
         if key in _FLOORS:
             out[key] = round(value * (1 - factor), 4)
+        elif key in _CEILINGS:
+            out[key] = round(value * (1 + factor), 4)
         elif key in _PERCENTILES:
             # 95 -> 92.5, 99 -> 98.5: accept `factor` more of the tail.
             out[key] = round(100 - (100 - value) * (1 + factor), 4)
