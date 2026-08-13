@@ -1,13 +1,15 @@
-# LE FLUX TAKER D'HYPERLIQUID EXISTE-T-IL EN REST ?
+# CE QUI DECIDE L'ARCHITECTURE DU COLLECTEUR.
 #
-# J'ai annoncé « ~1 jour de build » pour agréger le flux taker HL. Cette
-# estimation suppose un endpoint REST historique. Si les trades ne
-# sortent qu'en WebSocket, ce n'est plus un cron : c'est un COLLECTEUR
-# PERSISTANT, une autre architecture et un autre coût — et il vaut mieux
-# le savoir avant de dépenser la journée que pendant.
+# `recentTrades` existe et rend side/px/sz/time/tid — exactement ce
+# qu'il faut pour un delta taker. Mais il a rendu DIX trades, quand BTC
+# en fait 145 par bougie de 5m : un cron en capturerait ~3%, ce qui
+# donnerait un ECHANTILLON biaise vers la fin de chaque appel, pas un
+# recensement. Un percentile de delta construit la-dessus ne serait pas
+# comparable a celui de Binance, et c'est precisement ce que T6 compare.
 #
-# `candleSnapshot` rend t/T/s/i/o/c/h/l/v/n : `n` est le NOMBRE de
-# trades, jamais leur sens. Donc la question est ouverte et se teste.
+# Deux questions, et elles tranchent entre un cron et un service :
+#   1. `recentTrades` accepte-t-il une fenetre ou une limite plus large
+#   2. une bibliotheque WebSocket est-elle disponible dans le venv
 set -e
 cd ~/openinterests
 git fetch --quiet origin main
@@ -16,63 +18,71 @@ echo "=== HEAD: $(git rev-parse --short HEAD) ==="
 set +e
 set -a; . ./.env; set +a
 
+echo
+echo "### 1. recentTrades ACCEPTE-T-IL PLUS QUE 10 ?"
 PYTHONPATH=src ./.venv/bin/python - <<'PY'
-import json, time
+import time
 from openinterests.data.adapters.hyperliquid import HL
 from openinterests.data.http import post_json
-
-now = int(time.time())
-print("### 1. LES CANDIDATS REST")
-tries = [
-    ("recentTrades", {"type": "recentTrades", "coin": "BTC"}),
-    ("trades", {"type": "trades", "coin": "BTC"}),
-    ("tradeHistory", {"type": "tradeHistory", "coin": "BTC"}),
-    ("assetTrades", {"type": "assetTrades", "coin": "BTC"}),
+now_ms = int(time.time() * 1000)
+shapes = [
+    ("nu", {"type": "recentTrades", "coin": "BTC"}),
+    ("n=500", {"type": "recentTrades", "coin": "BTC", "n": 500}),
+    ("limit=500", {"type": "recentTrades", "coin": "BTC", "limit": 500}),
+    ("startTime", {"type": "recentTrades", "coin": "BTC",
+                   "startTime": now_ms - 600_000}),
+    ("req", {"type": "recentTrades",
+             "req": {"coin": "BTC", "startTime": now_ms - 600_000,
+                     "endTime": now_ms}}),
 ]
-for label, body in tries:
+for label, body in shapes:
     try:
         got = post_json(HL, body)
     except Exception as e:
-        print(f"   {label:16s} ECHEC {type(e).__name__}: {str(e)[:110]}")
+        print(f"   {label:12s} ECHEC {type(e).__name__}: {str(e)[:90]}")
         continue
-    if isinstance(got, list) and got:
-        head = got[0]
-        print(f"   {label:16s} OK · {len(got)} elements · "
-              f"cles={sorted(head) if isinstance(head, dict) else type(head)}")
-        print(f"        echantillon: {json.dumps(head)[:220]}")
+    if isinstance(got, list):
+        span = 0
+        if got:
+            ts = [int(t["time"]) for t in got if "time" in t]
+            span = (max(ts) - min(ts)) / 1000 if ts else 0
+        print(f"   {label:12s} {len(got):4d} trades · couvre {span:.0f}s")
     else:
-        print(f"   {label:16s} vide/inattendu: {str(got)[:160]}")
+        print(f"   {label:12s} inattendu: {str(got)[:100]}")
+PY
 
-print()
-print("### 2. LA BOUGIE HL PORTE-T-ELLE UN SENS QUELQUE PART ?")
-c = post_json(HL, {"type": "candleSnapshot",
-                   "req": {"coin": "BTC", "interval": "5m",
-                           "startTime": (now - 3600) * 1000,
-                           "endTime": now * 1000}})
-if c:
-    print("   cles d'une bougie :", sorted(c[-1]))
-    print("   brut :", json.dumps(c[-1]))
-    split = any(k in c[-1] for k in ("vb", "vs", "tb", "bv", "sv"))
-    print("   -> champ acheteur/vendeur ? "
-          + ("OUI" if split else "NON — pas de split dans candleSnapshot"))
+echo
+echo "### 2. UNE BIBLIOTHEQUE WEBSOCKET DANS LE VENV ?"
+for mod in websocket websockets aiohttp; do
+  ./.venv/bin/python -c "import $mod, sys; print('   $mod OK', getattr($mod,'__version__','?'))" 2>/dev/null \
+    || echo "   $mod ABSENT"
+done
+echo "   (pip install possible ? on teste a sec)"
+./.venv/bin/pip install --dry-run websocket-client 2>&1 | tail -n 3
 
-print()
-print("### 3. LE PLAFOND D'EMISSION, EN CHIFFRES")
-import importlib.util, pathlib
-spec = importlib.util.spec_from_file_location(
-    "scan", pathlib.Path("scripts/intraday_scan.py"))
-scan = importlib.util.module_from_spec(spec); spec.loader.exec_module(scan)
-flow_ok = [a for a in scan.ASSETS if scan.has_taker_flow(a)]
-no_flow = [a for a in scan.ASSETS if not scan.has_taker_flow(a)]
-fams = 8
-print(f"   avec flux ({len(flow_ok)}) : {flow_ok}")
-print(f"   sans flux ({len(no_flow)}) : {no_flow}")
-print(f"   familles cablees : {fams} · dont familles de flux : "
-      f"{len(scan.FLOW_FAMILIES)}")
-ceiling = (len(flow_ok) * fams * 2
-           + len(no_flow) * (fams - len(scan.FLOW_FAMILIES)) * 2)
-print("   PLAFOND = 1 carte par (actif, famille, sens, jour)")
-print(f"   -> {ceiling} cartes/jour au maximum")
-print(f"   observe : ~1 selectionne/jour = {100/ceiling:.1f}% du plafond")
-print("   -> le plafond n'est PAS la contrainte")
+echo
+echo "### 3. COMBIEN DE TRADES PAR BOUGIE, PAR INSTRUMENT HL"
+PYTHONPATH=src ./.venv/bin/python - <<'PY'
+import time
+from openinterests.data.adapters.hyperliquid import HL
+from openinterests.data.http import post_json
+now = int(time.time())
+for coin in ("BTC", "HYPE", "xyz:SP500", "xyz:GOLD", "xyz:SILVER",
+             "xyz:BRENTOIL", "xyz:XYZ100"):
+    try:
+        c = post_json(HL, {"type": "candleSnapshot",
+                           "req": {"coin": coin, "interval": "5m",
+                                   "startTime": (now - 7200) * 1000,
+                                   "endTime": now * 1000}})
+    except Exception as e:
+        print(f"   {coin:14s} ECHEC {type(e).__name__}")
+        continue
+    ns = [int(x.get("n") or 0) for x in c or []]
+    if not ns:
+        print(f"   {coin:14s} aucune bougie")
+        continue
+    ns.sort()
+    print(f"   {coin:14s} trades/5m : median {ns[len(ns)//2]:5d} · "
+          f"max {ns[-1]:5d} · un appel de 10 en couvre "
+          f"{1000/max(ns[len(ns)//2],1):.0f}%")
 PY
