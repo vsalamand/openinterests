@@ -561,3 +561,48 @@ def test_strength_is_not_a_stopping_rule():
     keeps `strength` recordable in the first place."""
     flat = " ".join(hx.QUESTION.split()).lower()
     assert "arrête" not in flat or "strength" not in flat.split("arrête")[1]
+
+
+def test_a_pasted_answer_still_requires_its_capture_date(tmp_path,
+                                                         monkeypatch, capsys):
+    """A pasted answer was produced BEFORE — possibly days before — so
+    clocking it would post-date the idea and silently move the window it
+    will be measured on. That is the garden of forking paths with extra
+    steps, and it is what the lock exists for."""
+    answer = tmp_path / "grok.json"
+    answer.write_text(json.dumps([_idea()]), encoding="utf-8")
+    pool = tmp_path / "pool.jsonl"
+    monkeypatch.setattr(sys, "argv",
+                        ["harvest_x.py", "--from", str(answer),
+                         "--pool", str(pool), "--write"])
+    assert hx.main() == 2
+    assert "exige --captured" in capsys.readouterr().out
+    assert not pool.exists()
+
+
+def test_a_live_call_clocks_its_own_capture_date(tmp_path, monkeypatch,
+                                                 capsys):
+    """The production defect: with the date required on BOTH paths, the
+    daily runner harvested every morning and wrote nothing — a cron has
+    no human to supply one. The pool did not exist on the box.
+
+    A live call harvests X at this instant, so the clock IS the capture
+    date and reading it back-dates nothing."""
+    pool = tmp_path / "pool.jsonl"
+    kept, refused = hx.qualify([_idea()])
+    monkeypatch.setattr(hx, "harvest_x",
+                        lambda *a, **k: {"seen": 1,
+                                         "kept": hx.to_anomalies(kept),
+                                         "refused": refused, "raw_len": 20,
+                                         "raw_prefix": "[]",
+                                         "searches": ["x_keyword_search"],
+                                         "citations": ["u"], "usage": {}})
+    monkeypatch.setattr(sys, "argv",
+                        ["harvest_x.py", "--pool", str(pool), "--write",
+                         "--today", "2026-08-13"])
+    assert hx.main() == 0
+    out = capsys.readouterr().out
+    assert "horodatée" in out          # it says the date was clocked
+    assert pool.exists()
+    row = json.loads(pool.read_text(encoding="utf-8").splitlines()[0])
+    assert row["captured"] and row["source"] == "x"

@@ -89,19 +89,27 @@ REPO = Path(__file__).resolve().parent.parent
 #: a per-trader quality signal over months) and the attribution CHECK,
 #: which catches a fabricated URL. Neither of those is a popularity bar.
 
-#: MEASURED COST, correcting my own estimate. The first working run
-#: billed `cost_in_usd_ticks: 2262228000` — about **$0.23 per call**,
-#: not the $2-4/month I wrote when specifying this source. One call a
-#: day is ~$7/month against the ~$50 cap: affordable, but three times
-#: the estimate, and the estimate was in the plan.
+#: MEASURED COST, twice, and the second measurement is the live one.
 #:
-#: The driver is retrieval, not generation: 180k input tokens (142k
-#: cached) for 17 server-side X searches. A second call minutes later
-#: spent 3655 of its 3660 output tokens on reasoning and emitted `[]` —
-#: so the same question, same window, can return four mechanisms or
-#: nothing. That variance is a property of the source, and the count of
-#: empty days must not be read as a market fact until it is understood.
-COST_PER_CALL_USD = 0.23
+#: The first working run billed about **$0.23 a call** — 180k input
+#: tokens (142k cached) for 17 server-side X searches — against the
+#: $2-4/month I had written when specifying this source. Three times the
+#: estimate, and the estimate was in the plan.
+#:
+#: The written search plan then cut 17 searches to 3. The first
+#: production-shaped run under it (2026-08-13, on the VPS) billed
+#: **$0.069** for 23 624 input tokens and 5 X calls, and returned FOUR
+#: attributed mechanisms with 18 citations — so the cut did not buy
+#: silence. Weekdays only, that is about **$1.50 a month** against the
+#: ~$50 cap.
+#:
+#: The driver is retrieval, not generation, which is why shortening the
+#: prompt saves almost nothing and cutting searches saves ~70%. One
+#: earlier call spent 3655 of its 3660 output tokens on reasoning and
+#: emitted `[]` — the same question, same window, returns four mechanisms
+#: or none. That variance is a property of the source, and a count of
+#: empty days is not a market fact until it is understood.
+COST_PER_CALL_USD = 0.07
 
 #: The question, FIXED. A prompt that changes with the market is a
 #: selection rule in disguise: today's wording would decide which of
@@ -761,14 +769,31 @@ def _write(result: dict, args, pool: Path) -> int:
     """
     if not args.write:
         return 0
-    if not args.captured:
-        print("--write requires --captured YYYY-MM-DD")
+    # The lock is about WHEN THE IDEA WAS SEEN, and the two paths in here
+    # differ on exactly that. A LIVE call harvests X at this instant, so
+    # the clock is the true capture date and reading it back-dates
+    # nothing. A PASTE (`--from`) carries an answer produced earlier —
+    # possibly days earlier — and clocking that one would silently move a
+    # measurement window, which is the garden of forking paths with extra
+    # steps. So the requirement stays where it protects something.
+    #
+    # Found in production: with the requirement on both paths, the daily
+    # runner harvested every morning and wrote nothing at all. The pool
+    # did not exist on the box (probe, 2026-08-13).
+    if not args.captured and args.source_file:
+        print("--write depuis --from exige --captured YYYY-MM-DD : une "
+              "réponse collée a été produite AVANT, et l'horloge la "
+              "post-daterait")
         return 2
+    captured = args.captured or date.today().isoformat()
+    if not args.captured:
+        print(f"date de capture horodatée : {captured} (appel vif — la "
+              "moisson a lieu maintenant)")
     fresh = hv.to_write(result["kept"], pool)
     pool.parent.mkdir(parents=True, exist_ok=True)
     with pool.open("a", encoding="utf-8") as fh:
         for item in fresh:
-            row = hv.entry(item, args.captured)
+            row = hv.entry(item, captured)
             row["source"] = "x"
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
     print(f"{len(fresh)} idée(s) ajoutée(s) à {pool}.")
