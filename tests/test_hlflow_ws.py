@@ -147,6 +147,65 @@ def test_an_open_bucket_is_not_aggregated(tmp_path, monkeypatch):
     assert ws.aggregate("xyz:GOLD", T0 + 100, {T0: 1}) == 0
 
 
+def test_a_healthy_socket_still_reaches_the_wal(tmp_path, monkeypatch):
+    """THE PRODUCTION DEFECT, 2026-08-13. The first version flushed ONLY
+    on a disconnect, so the good case — a connection that never drops —
+    wrote nothing at all: trades piled up in memory until
+    MAX_BUFFERED_TRADES and the oldest were then dropped silently, while
+    `systemctl status` said `active (running)` the whole time.
+
+    An error path that is the ONLY path to durability makes correct
+    operation the losing case.
+    """
+    monkeypatch.setattr(ws, "REPO", tmp_path)
+    seen_mid_stream = []
+
+    def _wal_lines():
+        p = ws.wal_path("xyz:GOLD")
+        return len(p.read_text().splitlines()) if p.exists() else 0
+
+    class _Watching(_Socket):
+        """Records what was DURABLE at each step. Asserting only on the
+        final WAL would pass without the fix — run() flushes once on the
+        way out — so the observation has to happen mid-stream."""
+
+        def __aiter__(self):
+            async def gen():
+                for f in self.frames:
+                    yield f
+                    seen_mid_stream.append(_wal_lines())
+            return gen()
+
+    frames = [json.dumps({"channel": "trades", "data": [_trade(i)]})
+              for i in range(4)]
+    # No `boom`: the socket behaves PERFECTLY. That is the point.
+    clock = iter([T0, T0, T0 + ws.FLUSH_EVERY_S, T0 + ws.FLUSH_EVERY_S,
+                  T0 + ws.FLUSH_EVERY_S, T0 + ws.FLUSH_EVERY_S])
+    result = asyncio.run(ws.run(["xyz:GOLD"], lambda _u: _Watching(frames),
+                                now_fn=lambda: next(clock), stop_after=3,
+                                out=lambda _s: None))
+    assert result["disconnects"] == 0
+    # Nothing durable after the first frame (the window has not elapsed),
+    # then the second frame's tick journals BOTH. Without the periodic
+    # flush this list is [0, 0, 0].
+    assert seen_mid_stream[:2] == [0, 2], seen_mid_stream
+    # And the vitals exist WHILE IT LIVES — a health file written only at
+    # death is a health file nobody can act on.
+    vitals = json.loads(ws.health_path().read_text())
+    assert vitals["disconnects"] == 0 and "buffered" in vitals
+
+
+def test_the_aggregator_cron_line_does_not_hand_flock_an_assignment():
+    """`flock` EXECS its command — no shell — so an inline `VAR=x` right
+    after the lock path becomes the program NAME. The shipped line did
+    that and every fire printed `flock: failed to execute PYTHONPATH=src`
+    into cron.log for hours while looking installed."""
+    daily = (REPO / "deploy" / "run-daily.sh").read_text(encoding="utf-8")
+    line = [ln for ln in daily.splitlines() if "HLAGG_LINE=" in ln][0]
+    assert "oi-hlagg.lock env PYTHONPATH=" in line, line
+    assert "oi-hlagg.lock PYTHONPATH=" not in line, line
+
+
 def test_the_unit_file_keeps_the_arbitrated_restart_policy():
     """The comex arbitrated AGAINST Restart=always: restart on a
     transient failure, die and stay dead on a persistent one, so a

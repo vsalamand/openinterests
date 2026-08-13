@@ -399,6 +399,10 @@ def static_checks() -> None:
     check("hlflow_ws.py --once" in daily,
           "the aggregator runs separately from the daemon: the daemon's "
           "one job is to lose no trade")
+    check("oi-hlagg.lock env PYTHONPATH=" in daily,
+          "the aggregator's cron line hands flock an EXECUTABLE — flock "
+          "execs directly, so an inline VAR=x becomes the program name "
+          "and every fire dies into cron.log looking installed")
     coll = (REPO / "deploy" / "hlflow_ws.py").read_text(encoding="utf-8")
     check("MAX_BUFFERED_TRADES" in coll and "col.dropped" in coll,
           "the daemon bounds its buffer AND counts what it drops — a "
@@ -407,6 +411,10 @@ def static_checks() -> None:
     check("WAL_TTL_S" in coll and "prune" in coll,
           "the WAL and the buckets are bounded — an unbounded journal "
           "fills the disk silently (comex CTO seat)")
+    check("FLUSH_EVERY_S" in coll and "last_flush" in coll,
+          "the daemon journals on a HEALTHY socket too — flushing only "
+          "on a disconnect makes correct operation the losing case, "
+          "which is how it collected nothing while reading `active`")
     flow = (REPO / "src" / "openinterests" / "intraday"
             / "hlflow.py").read_text(encoding="utf-8")
     check("class FlowStore" in flow and "def validate" in flow,

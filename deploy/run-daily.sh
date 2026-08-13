@@ -107,7 +107,14 @@ fi
 # The aggregator: folds the WAL into closed buckets and prunes. Cheap,
 # $0, and separate from the daemon on purpose — the daemon's one job is
 # to lose no trade, and anything it does beyond that is a way to die.
-HLAGG_LINE="*/5 * * * * cd \$HOME/openinterests && flock -n /tmp/oi-hlagg.lock PYTHONPATH=src ./.venv/bin/python deploy/hlflow_ws.py --once >> \$HOME/openinterests/data/cron.log 2>&1"
+# `env` is not decoration. `flock` EXECS its command directly — it does
+# not go through a shell — so `flock LOCK PYTHONPATH=src python ...`
+# makes `PYTHONPATH=src` the program NAME. The shipped line did exactly
+# that and every fire since printed
+#   flock: failed to execute PYTHONPATH=src: No such file or directory
+# into cron.log, which nobody reads line by line. Found in production
+# 2026-08-13 by a probe looking for something else.
+HLAGG_LINE="*/5 * * * * cd \$HOME/openinterests && flock -n /tmp/oi-hlagg.lock env PYTHONPATH=src ./.venv/bin/python deploy/hlflow_ws.py --once >> \$HOME/openinterests/data/cron.log 2>&1"
 if ! crontab -l 2>/dev/null | grep -qF "$HLAGG_LINE"; then
   ( crontab -l 2>/dev/null | grep -v "hlflow_ws.py\|hlflow_collect.py"; echo "$HLAGG_LINE" ) | crontab - \
     && echo "vps crontab entry updated: hyperliquid flow aggregator"
