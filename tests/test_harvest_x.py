@@ -61,12 +61,21 @@ def test_unparseable_output_yields_nothing_rather_than_guessing():
     assert hx.parse("") == []
 
 
-def test_one_account_is_refused_with_its_reason():
+def test_one_account_is_captured_but_not_ready_to_specify():
+    """The bar moved on evidence: the first real harvest returned five
+    attributed mechanisms, each from ONE account, and the two-account
+    rule refused all five. A filter biting 100% on day one is in the
+    wrong place — so agreement now gates SPECIFICATION, not capture."""
     kept, refused = hx.qualify([_idea(handles=["alice"])])
-    assert kept == []
-    assert "1 compte" in refused[0][1]
-    # The refusal names WHO, so a wrong refusal is auditable.
-    assert "alice" in refused[0][1]
+    assert refused == []
+    item = hx.to_anomalies(kept)[0]
+    assert item["n"] == 1
+    assert item["ready"] is False
+
+
+def test_two_accounts_are_ready_to_specify():
+    kept, _ = hx.qualify([_idea(handles=["alice", "bob"])])
+    assert hx.to_anomalies(kept)[0]["ready"] is True
 
 
 def test_an_unspecifiable_mechanism_is_refused():
@@ -75,9 +84,11 @@ def test_an_unspecifiable_mechanism_is_refused():
     assert "non spécifiable" in refused[0][1]
 
 
-def test_two_accounts_and_specifiable_qualifies():
-    kept, refused = hx.qualify([_idea(handles=["alice", "bob"])])
-    assert len(kept) == 1 and refused == []
+def test_an_unspecifiable_idea_is_still_refused():
+    """Agreement moved to promotion; specifiability did not. A trigger
+    needing human judgement can never become a detector."""
+    kept, refused = hx.qualify([_idea(specifiable=False)])
+    assert kept == [] and len(refused) == 1
 
 
 def test_an_idea_that_names_nobody_is_refused():
@@ -117,8 +128,10 @@ def test_the_same_trader_listed_twice_is_one_trader():
                        {"handle": "@Alice",
                         "post_url": "https://x.com/Alice/status/1"}]
     kept, refused = hx.qualify([row])
-    assert kept == []
-    assert "1 compte" in refused[0][1]
+    assert refused == []
+    # Three spellings of one author, one post: still one account, so
+    # still not ready.
+    assert hx.to_anomalies(kept)[0]["n"] == 1
 
 
 def test_the_handles_reach_the_pool_row():
@@ -154,7 +167,7 @@ def test_the_same_mechanism_reworded_keeps_one_id():
 def test_harvest_end_to_end_with_an_injected_caller():
     result = hx.harvest_x(_caller(json.dumps([
         _idea(), _idea(mechanism="un deuxième mécanisme distinct",
-                       handles=["solo"])])))
+                       handles=["solo"], specifiable=False)])))
     assert result["seen"] == 2
     assert len(result["kept"]) == 1
     assert len(result["refused"]) == 1
@@ -190,7 +203,8 @@ def test_a_dead_call_is_a_breakdown_not_a_quiet_day(tmp_path):
 def test_refusals_are_rendered_with_their_motive(tmp_path):
     """Without a trace, a refusal is indistinguishable from an idea never
     captured — and the sequence of refusals is what measures the source."""
-    result = hx.harvest_x(_caller(json.dumps([_idea(handles=["solo"])])))
+    result = hx.harvest_x(_caller(json.dumps([
+        _idea(handles=["solo"], specifiable=False)])))
     text = hx.render(result, tmp_path / "pool.jsonl")
     assert "Refusées, avec leur motif" in text
 
@@ -422,8 +436,9 @@ def test_a_pasted_answer_goes_through_the_same_validation(tmp_path,
     register."""
     answer = tmp_path / "grok.json"
     answer.write_text(json.dumps([_idea(),
-                                  _idea(mechanism="un mécanisme solo",
-                                        handles=["solo"])]),
+                                  _idea(mechanism="un mécanisme non codable",
+                                        handles=["solo"],
+                                        specifiable=False)]),
                       encoding="utf-8")
     pool = tmp_path / "pool.jsonl"
     monkeypatch.setattr(sys, "argv",
@@ -461,3 +476,43 @@ def test_the_prompt_can_be_printed_for_pasting(monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["harvest_x.py", "--prompt"])
     assert hx.main() == 0
     assert "MÉCANISME CAUSAL EXPLICITE" in capsys.readouterr().out
+
+
+def test_a_waiting_idea_keeps_a_stable_id_for_its_second_account():
+    """The whole reason capture and agreement are separated: an idea
+    waiting on one account must be MET, not duplicated, the day another
+    trader describes the same mechanism."""
+    day1 = hx.to_anomalies(hx.qualify([_idea(handles=["alice"])])[0])[0]
+    day2 = hx.to_anomalies(hx.qualify([_idea(handles=["alice", "bob"])])[0])[0]
+    assert day1["id"] == day2["id"]
+    assert day1["ready"] is False and day2["ready"] is True
+
+
+def test_the_pool_row_says_which_state_it_is_in(tmp_path):
+    import harvest as hv
+    waiting = hv.entry(hx.to_anomalies(
+        hx.qualify([_idea(handles=["alice"])])[0])[0], "2026-08-12")
+    ready = hv.entry(hx.to_anomalies(
+        hx.qualify([_idea(handles=["alice", "bob"])])[0])[0], "2026-08-12")
+    assert waiting["ready"] is False and "1 compte" in waiting["status"]
+    assert ready["ready"] is True and ready["status"] == "captée"
+
+
+def test_the_prompt_carries_no_account_whitelist():
+    """Grok proposed naming priority handles to search first. Refused:
+    it would make the distinct-accounts signal circular — agreement
+    among accounts we pre-selected — and the whitelist itself was chosen
+    by looking at data, which is the forking-paths class the temporal
+    lock exists to close."""
+    flat = " ".join(hx.QUESTION.split()).lower()
+    for handle in ("doctororderflow", "fin_cryptoace", "mooncakexbt"):
+        assert handle not in flat
+    # And no model-scored strength: today replaced asserted numbers with
+    # derived ones, and a self-scored strength is the same defect renamed.
+    assert "strength" not in flat
+
+
+def test_the_prompt_asks_for_grouping_and_threads():
+    flat = " ".join(hx.QUESTION.split()).lower()
+    assert "regroupe" in flat
+    assert "fils" in flat or "réponses" in flat

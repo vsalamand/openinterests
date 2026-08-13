@@ -32,14 +32,25 @@ number that could ever reach a card. Turning a mechanism into
 deterministic rules stays the human/agent work, and it stays the
 bottleneck on purpose: the denominator prices claims, not ideas.
 
-THE FILTER, AND WHY IT IS AT CAPTURE
-------------------------------------
-An idea enters only if **at least two distinct accounts** describe the
-same mechanism (Gemini, idea-engine round 4). One trader narrating a
-candle is noise; two describing the same mechanism independently is a
-weak but real signal. The filter runs at capture because a queue full of
-noise costs the scarcest thing in this project, which is attention, and
-because filtering later means having already read it.
+THE FILTER, AND WHERE IT SITS
+-----------------------------
+Capture needs ATTRIBUTION: at least one named account whose post URL
+carries that same author. That is the check no model can talk its way
+past, and it is what makes the register auditable.
+
+AGREEMENT — two distinct accounts describing one mechanism (Gemini,
+idea-engine round 4) — decides what may be SPECIFIED, one step later.
+One trader narrating a candle is noise; two describing the same mechanism
+independently is a weak but real signal.
+
+The bar moved there on evidence, 2026-08-12: the first real harvest out
+of the Grok app returned five attributed mechanisms, each from a single
+account, and the rule refused all five. A filter biting 100% on day one
+is not a strict filter, it is a filter in the wrong place. Nothing is
+weakened — the register simply stops discarding attributed observations
+before anyone can count them, and an idea waiting for a second account
+keeps a stable id, so the day someone else describes it the entry is
+already there.
 """
 from __future__ import annotations
 
@@ -101,6 +112,29 @@ COST_PER_CALL_USD = 0.23
 #: design, in which every refusal is traced with its motive precisely so
 #: a filter that is too strict announces itself.
 #:
+#: TWO OF GROK'S OWN SUGGESTIONS ARE REFUSED, and the reasons matter
+#: more than the suggestions:
+#:
+#:   - **A whitelist of "priority" orderflow accounts.** It proposed
+#:     naming specific handles to search first. That would make the
+#:     distinct-accounts signal CIRCULAR — we would be measuring
+#:     agreement among accounts we had pre-selected — and the whitelist
+#:     itself was chosen by looking at data, which is the forking-paths
+#:     class the temporal lock exists to close. A source that only ever
+#:     hears from the people we told it to listen to cannot surprise us,
+#:     and being surprised is the entire point of a discovery stage.
+#:
+#:   - **A `strength` field scored by the model.** Today was spent
+#:     replacing model-asserted numbers with derived ones — the account
+#:     count is now computed from validated handles precisely because an
+#:     asserted count is unfalsifiable. A self-scored strength is the
+#:     same defect wearing a new name, and it would tempt a
+#:     prioritisation nobody can audit.
+#:
+#: Adopted from the same answer: grouping posts that describe one
+#: mechanism, exploring replies and threads, and accepting a mechanism
+#: that is not perfectly formulated.
+#:
 #: Measured on 2026-08-12: the written search plan cut 17 searches to 3,
 #: 180k input tokens to 15k and $0.226 to $0.040 — and returned `[]`
 #: where the unplanned call had returned four mechanisms hours earlier
@@ -135,6 +169,20 @@ par un seul compte, ou dont tu n'as pas l'URL, doit figurer dans ta
 réponse. Le tri se fait de notre côté, et une idée que tu écartes
 toi-même est une idée que nous ne pouvons même pas compter comme
 écartée.
+
+REGROUPE les posts qui décrivent le MÊME mécanisme — même cause, même
+effet structurel — sous UNE seule entrée, en listant tous leurs comptes,
+même si la formulation diffère. Deux entrées pour un même mécanisme nous
+le font compter deux fois.
+
+Explore aussi les RÉPONSES et les FILS, pas seulement les posts
+principaux : un mécanisme s'explique souvent dans une réponse.
+
+Un mécanisme n'a pas besoin d'être formulé parfaitement pour compter.
+« la liquidité attire le prix », « l'absorption de la vente agressive
+mène à », « quand le CVD diverge du prix » sont des mécanismes valides.
+Ce qui est exclu reste : un commentaire de prix, une prédiction sans
+raison, un niveau isolé, et tout ce qui se joue au-delà de la journée.
 
 PLAN DE RECHERCHE — au plus QUATRE appels x_search, dans cet ordre, sans
 requête supplémentaire et sans boucle de raffinement :
@@ -297,11 +345,28 @@ def _slug(mechanism: str) -> str:
 
 
 def qualify(rows: list) -> tuple:
-    """(kept, refused) — the two-account filter, applied at capture.
+    """(kept, refused) — capture needs ATTRIBUTION, not agreement.
+
+    THE BAR MOVED, on evidence, 2026-08-12. The first real harvest out of
+    the Grok app returned five mechanisms, each attributed to exactly one
+    account with a verifiable post URL — and the two-account rule refused
+    all five. A filter biting 100% on day one is not a strict filter, it
+    is a filter in the wrong place.
+
+    So the rule that survives at CAPTURE is the one that cannot be faked:
+    at least one named account whose post URL carries that same author.
+    The two-account rule keeps its full force one step later, deciding
+    what may be SPECIFIED — `ready` on the pool row. Nothing is weakened;
+    the register simply stops throwing away attributed observations
+    before anyone can count them.
+
+    That also makes the queue self-correcting: an idea's id is stable
+    across days, so a second account describing the same mechanism next
+    week finds the entry already waiting for it.
 
     Refusals are returned rather than dropped: without a trace, a refusal
     is indistinguishable from an idea never captured, and the sequence of
-    refusals is what measures whether this source is worth its API bill.
+    refusals is what measures whether this source is worth its bill.
     """
     kept, refused = [], []
     for row in rows:
@@ -328,10 +393,6 @@ def qualify(rows: list) -> tuple:
                       else "aucun compte nommé")
             refused.append((row, f"{detail} — le filtre ne peut pas être "
                                  "vérifié"))
-        elif len(handles) < MIN_ACCOUNTS:
-            refused.append((row, f"{len(handles)} compte(s) nommé(s) "
-                                 f"({', '.join(handles)}) — il en faut "
-                                 f"{MIN_ACCOUNTS}"))
         elif not row.get("specifiable"):
             refused.append((row, "non spécifiable en règles déterministes"))
         else:
@@ -454,6 +515,9 @@ def to_anomalies(rows: list) -> list:
             # not a measurement.
             "n": len(handles), "mean_r": None,
             "handles": handles, "posts": posts,
+            # The two-account rule, moved from capture to promotion: this
+            # decides what may be SPECIFIED, not what may be recorded.
+            "ready": len(handles) >= MIN_ACCOUNTS,
             "id": hashlib.sha256(
                 f"x_mechanism:{scope}".encode()).hexdigest()[:12]})
     return out
@@ -555,9 +619,19 @@ def render(result: dict, pool: Path) -> str:
                f"{len(fresh)} nouvelle(s) · "
                f"{len(result['refused'])} refusée(s).")
     out.append("")
+    ready = [i for i in result["kept"] if i.get("ready")]
+    out.append(f"**{len(ready)} prête(s) à spécifier** "
+               f"({MIN_ACCOUNTS} comptes ou plus) · "
+               f"{len(result['kept']) - len(ready)} en attente d'un second "
+               "compte — capturée(s), datée(s), et gardée(s) sous un "
+               "identifiant stable pour que le jour où quelqu'un d'autre "
+               "décrit le même mécanisme, l'entrée soit déjà là.")
+    out.append("")
     for item in result["kept"]:
         flag = "déjà captée" if item["id"] in known else "**nouvelle**"
-        out.append(f"## {item['scope']} — {flag}")
+        state = ("PRÊTE" if item.get("ready")
+                 else f"en attente ({item['n']}/{MIN_ACCOUNTS} comptes)")
+        out.append(f"## {item['scope']} — {flag} · {state}")
         out.append("")
         out.append(item["observation"])
         out.append("")
