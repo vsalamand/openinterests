@@ -1,29 +1,70 @@
-# Did the pool actually fill? The previous probe's answer scrolled past
-# the consult output. This is the only number that matters: R-10 says an
-# effect check on the invocation proves nothing, so read the artefact.
+# intraday-2.6 in production: does the wider aperture on seven
+# instruments actually produce setups, and do the four new instruments
+# serve data at all?
+#
+# The question this probe exists to answer is a NUMBER: setups per day.
+# Everything today was justified by 0.50/day being the binding
+# constraint, so the only honest verification is the same measurement
+# taken again on the new version.
+#
+# R-09's lesson applies to the new instruments specifically: a green
+# suite proves the detectors work on fixtures, and every fixture is BTC.
+# XRP/DOGE/BNB/AVAX have never been fetched by this code.
+#
+# Order trap: 2.6 is merged to main before this marker moves, and the
+# grep aborts rather than report on a stale tree.
 set -e
 cd ~/openinterests
 git fetch --quiet origin main
 git reset --hard --quiet origin/main
 echo "=== HEAD: $(git rev-parse --short HEAD) ==="
-set +a
+grep -q "intraday-2.6" scripts/intraday_scan.py \
+    || { echo "ABORT: 2.6 is not in this tree"; exit 1; }
+
+set +e
+set -a; . ./.env; set +a
+
 echo
-wc -l data/idea_pool.jsonl 2>/dev/null || echo "VIVIER ABSENT — l'écriture ne marche toujours pas"
+echo "############ 1. LES SEPT INSTRUMENTS SERVENT-ILS DES DONNÉES ? ############"
 echo
-echo "--- sources et dates de capture ---"
-./.venv/bin/python - <<'PY'
-import json, pathlib, collections
-p = pathlib.Path("data/idea_pool.jsonl")
-if not p.exists():
-    raise SystemExit("(absent)")
-rows = [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines() if l.strip()]
-print("total:", len(rows))
-print("par source:", dict(collections.Counter(r.get("source") for r in rows)))
-print("par date de capture:", dict(collections.Counter(r.get("captured") for r in rows)))
-for r in rows[-4:]:
-    print(" -", r.get("source"), r.get("captured"),
-          (r.get("observation") or "")[:90], "| traders:", r.get("handles"))
+PYTHONPATH=src ./.venv/bin/python - <<'PY'
+import importlib.util, pathlib
+spec = importlib.util.spec_from_file_location(
+    "scan", pathlib.Path("scripts/intraday_scan.py"))
+scan = importlib.util.module_from_spec(spec); spec.loader.exec_module(scan)
+from openinterests.data.adapters.binance import fetch_candles
+print("ASSETS déclarés :", scan.ASSETS)
+for a in scan.ASSETS:
+    try:
+        c = fetch_candles(symbol=f"{a}USDT", interval="5m", limit=12)
+        print(f"  {a:5s} binance 5m : {len(c)} bougies, dernier close "
+              f"{c[-1]['c'] if c else '—'}")
+    except Exception as e:
+        print(f"  {a:5s} BINANCE EN ÉCHEC : {type(e).__name__}: {e}")
 PY
+
 echo
-echo "--- santé (contrôle d'effet R-10) ---"
-PYTHONPATH=src ./.venv/bin/python deploy/health_check.py 2>&1 | grep -i "vivier\|idea pool\|health:"
+echo "############ 2. L'OUVERTURE — ce qu'elle change sur le tape d'aujourd'hui ############"
+echo
+PYTHONPATH=src ./.venv/bin/python - <<'PY'
+from openinterests.intraday import aperture, detect22 as d
+print("WIDEN =", aperture.WIDEN)
+for name, params in (("T2", d.T2_PARAMS), ("T3", d.T3_PARAMS),
+                     ("T4", d.T4_PARAMS), ("T5", d.T5_PARAMS)):
+    w = aperture.widen(params)
+    print(f"  {name}: " + ", ".join(f"{k} {params[k]}->{v}"
+                                    for k, v in sorted(w.items())))
+    frozen = [k for k in params if k in aperture.GEOMETRY]
+    print(f"      gelés (géométrie) : {', '.join(sorted(frozen))}")
+PY
+
+echo
+echo "############ 3. UN SCAN RÉEL ############"
+echo
+PYTHONPATH=src ./.venv/bin/python scripts/intraday_scan.py 2>&1 | tail -n 25
+
+echo
+echo "############ 4. LE DÉBIT, REMESURÉ ############"
+echo
+PYTHONPATH=src ./.venv/bin/python analysis/r_attribution.py \
+    --journal data/filtered_cards.jsonl 2>&1 | grep -iE "Débit|cohorte|bras|estampille" | head -n 40
