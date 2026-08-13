@@ -80,6 +80,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from openinterests.intraday import book                    # noqa: E402
+from openinterests.intraday import execution               # noqa: E402
 from openinterests.research import strata                  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
@@ -103,8 +104,9 @@ NOT_REALISED = (
     ("portefeuille", "mesuré à part — le livre ci-dessous chiffre chaque "
                      "politique ; aucune n'est vive tant que le plafond "
                      "n'est pas tranché"),
-    ("exécution", "étape 5 partielle — le livre chiffre les refus, pas "
-                  "encore l'écart fill réel / théorique"),
+    ("exécution", "virtuel — recalculé sur les bougies : le journal "
+                  "résout au prix théorique, aucune carte n'a jamais été "
+                  "remplie au prix modélisé (voir le recensement)"),
     ("gestion", "virtuel — l'intraday tourne UNMANAGED par doctrine"),
 )
 
@@ -192,6 +194,11 @@ def load_rows(path: Path, days: "int | None" = None,
                    "direction": card.get("direction"),
                    "created_at": card.get("created_at"),
                    "res_ts": ev.get("ts"),
+                   # Geometry, for stage 5's fill census. Floats, so
+                   # `is_categorical` keeps them out of axis discovery
+                   # without needing a NON_AXES entry.
+                   "entry": _entry_of(card),
+                   "invalidation": card.get("invalidation"),
                    # The cohort key. A detection link is only comparable
                    # across time if the detector and the data behind it
                    # are identified (ChatGPT, round 1) — so the version
@@ -207,6 +214,38 @@ def load_rows(path: Path, days: "int | None" = None,
         keep = sorted({r["day"] for r in rows if r["day"]})[-days:]
         rows = [r for r in rows if r["day"] in keep]
     return rows
+
+
+def _entry_of(card: dict) -> "float | None":
+    """The card's intended fill. Intraday cards carry a zero-width entry
+    zone (`at_signal`), so either bound is the same number; a swing card
+    with a real zone takes the side its direction enters from."""
+    zone = card.get("entry_zone") or {}
+    lo, hi = zone.get("min"), zone.get("max")
+    if lo is None or hi is None:
+        return None
+    return hi if card.get("direction") == "long" else lo
+
+
+def load_candles(directory: Path, assets: "set | list") -> dict:
+    """`{asset: candles}` from the scan's own 5m caches.
+
+    Missing is MISSING: an asset with no cache maps to an empty list and
+    its cards leave the fill census counted, never scored at zero.
+    """
+    out = {}
+    for asset in sorted(set(assets)):
+        path = directory / f"scan_5m_{asset}.jsonl"
+        rows = []
+        if path.exists():
+            for line in path.read_text(encoding="utf-8").splitlines():
+                if line.strip():
+                    try:
+                        rows.append(json.loads(line))
+                    except ValueError:
+                        continue
+        out[asset] = sorted(rows, key=lambda c: c.get("t") or 0)
+    return out
 
 
 def mean_r(rows: list, arm: str) -> "float | None":
@@ -341,8 +380,8 @@ def cohorts(rows: list) -> dict:
     return out
 
 
-def analyse(rows: list) -> dict:
-    """The chain, funnel and cumulative for ONE cohort."""
+def analyse(rows: list, candles: "dict | None" = None) -> dict:
+    """The chain, funnel, book and fill census for ONE cohort."""
     result = chain(rows)
     result["funnel"] = funnel(rows)
     result["rows"] = rows
@@ -361,6 +400,17 @@ def analyse(rows: list) -> dict:
     result["book_arm"] = next(
         (a for a in ("selected", "raw", "null")
          if result["levels"][a]["n"]), None)
+    # Stage 5's second half. The candles are injected rather than read
+    # here so this stays a pure function of its inputs — the whole reason
+    # the resolver can be trusted.
+    result["execution"] = (
+        execution.census(
+            [{"asset": r.get("asset"), "direction": r.get("direction"),
+              "entry": r.get("entry"), "invalidation": r.get("invalidation"),
+              "signal_ts": book._epoch(r.get("created_at"))}
+             for r in rows if r.get("arm") == result["book_arm"]],
+            candles or {})
+        if result["book_arm"] else None)
     result["book"] = (book.replay(*book.flow(rows, result["book_arm"]))
                       if result["book_arm"] else None)
     if result["total"] is not None and result["terminal"] is not None:
@@ -375,10 +425,13 @@ def analyse(rows: list) -> dict:
     return result
 
 
-def read(path: Path, days: "int | None" = None) -> dict:
+def read(path: Path, days: "int | None" = None,
+         candles_dir: "Path | None" = None) -> dict:
     rows = load_rows(path, days)
+    candles = (load_candles(candles_dir, {r.get("asset") for r in rows})
+               if candles_dir else {})
     return {"rows": rows,
-            "cohorts": {key: analyse(sub)
+            "cohorts": {key: analyse(sub, candles)
                         for key, sub in sorted(cohorts(rows).items())}}
 
 
@@ -478,6 +531,8 @@ def _render_cohort(key: str, result: dict) -> list:
                  "nombre de trades est un levier distinct.")
     out.append("")
     out += _render_book(result)
+    if result.get("execution"):
+        out += execution.render(result["execution"]).splitlines()
     return out
 
 
@@ -577,11 +632,17 @@ def main() -> int:
                     help="witness journal carrying the raw/selected/null arms")
     ap.add_argument("--days", type=int, default=None,
                     help="restrict to the last N journal days")
+    ap.add_argument("--candles", default="data",
+                    help="directory holding scan_5m_{asset}.jsonl, for "
+                         "stage 5's fill census")
     args = ap.parse_args()
     path = Path(args.journal)
     if not path.is_absolute():
         path = REPO / path
-    print(render(read(path, args.days)))
+    cdir = Path(args.candles)
+    if not cdir.is_absolute():
+        cdir = REPO / cdir
+    print(render(read(path, args.days, cdir)))
     return 0
 
 
