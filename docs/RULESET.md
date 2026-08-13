@@ -360,6 +360,65 @@ its interim cards belong to no decision count (round-1 closure note).
   veto a validées le 2026-08-09, câblées telles quelles. Bras témoin,
   comme toutes les 2.2.
 
+- 2026-08-13 — **intraday-2.7 : les actifs du monde réel** (Vincent,
+  après mesure : *« Ajoute le silver et le nasdaq aussi. Assure-toi que
+  nous pourrons distinguer le type d'instruments dans l'analyse et le
+  tracking : crypto, stocks, commodities… »*). Cinq instruments HIP-3
+  rejoignent le labo : `xyz:SP500`, `xyz:XYZ100` (le nasdaq, sous le nom
+  maison de TradeXYZ), `xyz:GOLD`, `xyz:SILVER`, `xyz:BRENTOIL`. Treize
+  instruments au total.
+
+  **La mesure qui a décidé.** Les RWA d'Hyperliquid vivent dans les
+  marchés HIP-3 déployés par des builders, que `metaAndAssetCtxs` ne
+  renvoie pas — ma première sonde a donc mesuré le mauvais carnet et
+  conclu à 0,5 %. Sur le bon : **4,43 Md$ d'OI chez TradeXYZ seul**
+  contre 7,31 Md$ sur le carnet natif, soit **~38 % de l'OI total** de
+  la vénue. `xyz:SP500` (532 M$) porte **plus d'open interest que SOL**
+  (384 M$) ; `xyz:GOLD` (366 M$) autant ; `xyz:BRENTOIL` (198 M$) autant
+  que ZEC.
+
+  **Les deux objections que j'avais soulevées sont mortes sur les
+  données, pas sur un argument.** Je pensais qu'une action tokenisée
+  poserait (i) un problème de session — notre code lit « la veille »
+  comme un jour UTC, et un jour UTC contenant une halte de 17 h n'est
+  pas une session — et (ii) un problème de gap d'ouverture, qui
+  **surestimerait le R dans le sens flatteur**. Mesuré : les cinq
+  marchés servent **2017 bougies sur une semaine de 2016, zéro trou**.
+  Ils cotent 24/7 en continu. Pas de halte, donc pas de discontinuité ;
+  pas d'ouverture, donc pas de gap d'ouverture. Les objections étaient
+  justes pour un marché qui ferme ; ceux-là ne ferment pas.
+
+  **L'argument que je n'avais pas vu.** Quatre alts crypto de plus, ce
+  sont quatre instruments CORRÉLÉS — un seul pari porté quatre fois,
+  précisément ce que le livre de l'étape 5 existe pour chiffrer. L'or,
+  le pétrole et le S&P sont décorrélés du BTC : à nombre de setups égal
+  ils montent le **N effectif**, pas seulement le N nominal.
+
+  **La classe d'instrument, DÉCLARÉE et jamais déduite du nom**
+  (`instruments.py`). Ce fichier existe à cause d'un échec précis du
+  même après-midi : une sonde classait les RWA en cherchant des
+  sous-chaînes de noms et rendait FARTCOIN (attrapé par « COIN »), PENGU
+  et MOODENG (« NG »), HMSTR (« MSTR »). `MSTR` est une action, `HMSTR`
+  un memecoin hamster, et aucune règle sur des chaînes ne les sépare.
+  Chaque instrument est donc listé à la main avec sa classe, et un
+  instrument ajouté à `ASSETS` sans classe **fait échouer un test**.
+
+  **Une classe est une TRANCHE, jamais une cohorte.** `asset_class` ride
+  le contexte de chaque carte, donc `strata.categorical_axes` la
+  découvre et tous les readouts la rapportent sans que personne ait à y
+  penser. Mais la chaîne du R continue de cohorter sur le **ruleset
+  seul** : cohorter par classe diviserait le N par le nombre de classes,
+  exactement la contrainte que ce chantier existe pour desserrer.
+  **Poolé pour accumuler, tranché pour comprendre.** La règle
+  anti-cherry-picking en sort renforcée : une famille qui paie sur les
+  commodities et nulle part ailleurs est une tranche d'une lecture
+  poolée, jamais une promotion en soi.
+
+  **Ce qui reste vrai et limitant** : Hyperliquid ne sert **aucun split
+  taker** sur aucun de ses carnets, donc les familles de flux ne tournent
+  pas sur ces cinq-là (seule la géométrie de prix) ; et ~2 semaines
+  d'historique 5m interdisent tout veto par replay.
+
 - 2026-08-13 — **intraday-2.6 : l'ouverture** (Vincent : *« Ok pour les
   3 choses »*, adoptant les trois recommandations unanimes du panel).
   Deux changements bougent ensemble, et la version enregistre les deux.

@@ -1,8 +1,14 @@
-# LE COÛT RÉEL, et l'état de ce qui tourne — mesuré, pas estimé.
+# LES 109 MARCHÉS DE xyz, EN ENTIER — pour trouver l'argent et le nasdaq
+# par leur VRAI ticker.
 #
-# Vincent demande combien coûte le système en l'état. Le journal des
-# métriques porte le coût de chaque appel depuis le début, donc la
-# réponse est une somme, pas une projection.
+# Vincent veut ajouter le silver et le nasdaq. Je ne devine pas leurs
+# noms : la sonde d'il y a une heure a classé FARTCOIN en RWA parce que
+# son nom contient « COIN », et un ticker inventé ici câblerait un
+# instrument qui n'existe pas — ou pire, le mauvais.
+#
+# `xyz:XYZ100` est peut-être déjà le nasdaq (indice maison de TradeXYZ),
+# ou pas ; `km:USTECH` et `mkts:USTECH` portent un nom qui y ressemble.
+# La liste tranche.
 set -e
 cd ~/openinterests
 git fetch --quiet origin main
@@ -11,70 +17,59 @@ echo "=== HEAD: $(git rev-parse --short HEAD) ==="
 set +e
 set -a; . ./.env; set +a
 
-echo
-echo "############ 1. COÛT RÉEL PAR PRODUIT, 30 DERNIERS JOURS ############"
-echo
 PYTHONPATH=src ./.venv/bin/python - <<'PY'
-import json, pathlib, collections, datetime
-p = pathlib.Path("data/metrics.jsonl")
-if not p.exists():
-    raise SystemExit("(pas de métriques)")
-rows = []
-for ln in p.read_text(encoding="utf-8").splitlines():
-    if ln.strip():
+import time
+from openinterests.data.adapters.hyperliquid import HL
+from openinterests.data.http import post_json
+
+def markets(dex):
+    data = post_json(HL, {"type": "metaAndAssetCtxs", "dex": dex})
+    out = []
+    for meta, ctx in zip(data[0]["universe"], data[1]):
         try:
-            rows.append(json.loads(ln))
-        except ValueError:
-            pass
-today = datetime.date.today()
-cut = (today - datetime.timedelta(days=30)).isoformat()
-recent = [r for r in rows if str(r.get("ts") or r.get("date") or "")[:10] >= cut]
-print(f"lignes de métriques : {len(rows)} au total, {len(recent)} sur 30j")
-print("clés d'une ligne :", sorted(recent[-1]) if recent else "—")
+            oi = float(ctx.get("openInterest") or 0)
+            px = float(ctx.get("markPx") or ctx.get("oraclePx") or 0)
+        except (TypeError, ValueError):
+            oi = px = 0.0
+        out.append((meta.get("name"), oi * px, meta.get("szDecimals")))
+    return sorted(out, key=lambda r: -r[1])
 
-def cost_of(r):
-    for k in ("cost_usd", "usd", "cost", "spend_usd"):
-        if isinstance(r.get(k), (int, float)):
-            return float(r[k])
-    return None
+print("### xyz — LES 109 MARCHÉS PAR OI")
+rows = markets("xyz")
+for name, notional, dec in rows:
+    print(f"   {name:16s} {notional/1e6:9,.1f} M$   szDecimals={dec}")
 
-by_product = collections.Counter()
-by_day = collections.Counter()
-calls = collections.Counter()
-unpriced = 0
-for r in recent:
-    c = cost_of(r)
-    key = r.get("product") or r.get("kind") or "?"
-    calls[key] += 1
-    if c is None:
-        unpriced += 1
+print()
+print("### CE QUI RESSEMBLE À DE L'ARGENT OU AU NASDAQ, TOUS DEX")
+for dex in ("xyz", "flx", "km", "mkts", "para", "cash", "abcd", "vntl"):
+    try:
+        for name, notional, _ in markets(dex):
+            up = (name or "").upper()
+            if any(k in up for k in ("SILV", "XAG", "NASDAQ", "NDX",
+                                     "USTECH", "TECH100", "100")):
+                print(f"   {dex}:{name:16s} {notional/1e6:9,.1f} M$")
+    except Exception as e:
+        print(f"   {dex}: ÉCHEC {type(e).__name__}: {e}")
+
+print()
+print("### PROFONDEUR ET CONTINUITÉ DES CANDIDATS")
+now = int(time.time())
+for coin in ("xyz:SP500", "xyz:GOLD", "xyz:BRENTOIL", "xyz:XYZ100",
+             "xyz:SILVER", "xyz:NASDAQ", "xyz:USTECH", "flx:SILVER",
+             "mkts:USTECH"):
+    try:
+        got = post_json(HL, {"type": "candleSnapshot",
+                             "req": {"coin": coin, "interval": "5m",
+                                     "startTime": (now - 7 * 86400) * 1000,
+                                     "endTime": now * 1000}})
+    except Exception as e:
+        print(f"   {coin:16s} ÉCHEC {type(e).__name__}")
         continue
-    by_product[key] += c
-    by_day[str(r.get("ts") or r.get("date") or "")[:10]] += c
-print()
-print("| produit | coût 30j | appels |")
-print("|---|---|---|")
-for k in sorted(by_product, key=lambda k: -by_product[k]):
-    print(f"| {k} | {by_product[k]:.2f} $ | {calls[k]} |")
-total = sum(by_product.values())
-days = max(len(by_day), 1)
-print()
-print(f"TOTAL 30j : {total:.2f} $ · jours avec dépense : {days} · "
-      f"moyenne {total/days:.2f} $/jour · extrapolation {total/days*30:.2f} $/mois")
-print(f"lignes sans coût : {unpriced} (appels non instrumentés)")
+    if not got:
+        print(f"   {coin:16s} n'existe pas (0 bougie)")
+        continue
+    ts = sorted(int(c["t"]) // 1000 for c in got)
+    gaps = [b - a for a, b in zip(ts, ts[1:]) if b - a > 300]
+    print(f"   {coin:16s} {len(ts):5d}/2016 bougies · {len(gaps)} trous · "
+          f"dernier close {got[-1]['c']}")
 PY
-
-echo
-echo "############ 2. CE QUI TOURNE, ET DEPUIS QUAND ############"
-echo
-crontab -l 2>/dev/null | grep -v "^#" | sed 's/^/  /'
-echo
-echo "-- taille des journaux --"
-wc -l data/filtered_cards.jsonl data/cards.jsonl data/idea_pool.jsonl 2>/dev/null
-
-echo
-echo "############ 3. LE DÉBIT DU JOUR ############"
-echo
-PYTHONPATH=src ./.venv/bin/python analysis/r_attribution.py \
-    --journal data/filtered_cards.jsonl 2>&1 \
-    | grep -iE "^## Cohorte|Débit sélectionné|REMPLISSAGE|Glissement" | head -n 20

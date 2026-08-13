@@ -139,7 +139,7 @@ def test_the_lab_journals_raw_and_null_never_a_card(tmp_path, monkeypatch):
     # is a deliberate edit here rather than a silent drift, which is the
     # one remaining sin under versioned iteration).
     assert raw["card"]["ruleset"] == scan.RULESET_ID
-    assert scan.RULESET_ID == "intraday-2.6"
+    assert scan.RULESET_ID == "intraday-2.7"
     assert raw["card"]["context"]["arm"] == "raw"
     assert raw["card"]["direction"] == "long"     # fading the sell cascade
     # Second pass: per-arm/day dedupe holds.
@@ -835,10 +835,14 @@ def test_every_card_carries_the_aperture_and_its_strict_flag(tmp_path,
 
 def test_the_instrument_set_is_declared_before_it_is_read(tmp_path,
                                                           monkeypatch):
-    """Eight instruments, ARBITRATED (2026-08-13): Vincent removed AVAX
-    and named HYPE and ZEC. The list is his, not a derivation — the
-    "most liquid on both venues" rule I wrote produced AVAX, and
-    dressing a choice as a rule made it look checkable when it was not.
+    """Thirteen instruments, ARBITRATED (2026-08-13). Vincent removed
+    AVAX and named HYPE and ZEC; then, on the measurement that HIP-3
+    carries ~38% of Hyperliquid's open interest, he opened the lab to
+    real-world assets and named silver and the nasdaq himself.
+
+    The list is his, not a derivation — the "most liquid on both venues"
+    rule I wrote produced AVAX, and dressing a choice as a rule made it
+    look checkable when it was not.
 
     What survives that correction is what this guards: the list is fixed
     and declared BEFORE the cards resolve, so it cannot grow to fit a
@@ -855,8 +859,10 @@ def test_the_instrument_set_is_declared_before_it_is_read(tmp_path,
     declared = next(ast.literal_eval(n.value) for n in ast.walk(tree)
                     if isinstance(n, ast.Assign)
                     and getattr(n.targets[0], "id", "") == "ASSETS")
-    assert len(declared) == 8
+    assert len(declared) == 13
     assert {"BTC", "ETH", "SOL", "HYPE", "ZEC"} < set(declared)
+    assert {"xyz:SP500", "xyz:XYZ100", "xyz:GOLD", "xyz:SILVER",
+            "xyz:BRENTOIL"} < set(declared)
     assert "AVAX" not in declared
     # A tuple, not a list: a run must not be able to mutate the
     # population it is measuring.
