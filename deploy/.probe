@@ -20,3 +20,7 @@ set -a; . ./.env; set +a
 
 PYTHONPATH=src ./.venv/bin/python analysis/consult.py \
     --context docs/consult/2026-08-13-collector-architecture.md --lens comex
+
+# Re-fired: the first attempt ABORTED correctly — the context doc was on
+# the branch and the probe resets to main. The order trap, recorded in
+# CLAUDE.md, walked into again; the guard did its job. Merged now.
