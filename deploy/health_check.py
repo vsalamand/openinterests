@@ -373,6 +373,9 @@ def static_checks() -> None:
           "run-daily installs and enables the Hyperliquid flow DAEMON "
           "from the versioned unit — the project's first systemd service "
           "must not live only on the box")
+    check("import websockets" in daily and "pip install" in daily,
+          "run-daily installs the daemon's ONE dependency — a venv "
+          "maintained by hand is how a daemon ships and collects nothing")
     unit = (REPO / "deploy" / "hlflow.service").read_text(encoding="utf-8")
     directives = [ln.strip() for ln in unit.splitlines()
                   if ln.strip() and not ln.strip().startswith("#")]
