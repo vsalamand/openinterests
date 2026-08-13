@@ -144,68 +144,132 @@ COST_PER_CALL_USD = 0.23
 #: on the same tape. Cheaper by 82%, and empty. Two changes had shipped
 #: together (the plan AND the in-prompt filter), so this loosens ONE of
 #: them, to keep the next measurement attributable.
-QUESTION = """Tu observes X (Twitter) sur les dernières 24 heures.
+#: The window phrase, because "the last 24 hours" is wrong on a Monday:
+#: it would harvest Sunday, and the weekend tape is exactly what the
+#: weekday-only guard exists to avoid (Vincent: *« les requêtes ne
+#: tournent évidemment pas le week-end non plus »*). On Monday the window
+#: reaches back to Friday instead.
+def window_phrase(day: str) -> str:
+    try:
+        y, m, d = (int(part) for part in day.split("-"))
+        monday = date(y, m, d).weekday() == 0
+    except (ValueError, AttributeError):
+        monday = False
+    if monday:
+        return ("depuis la clôture de vendredi (ignore le week-end : la "
+                "tape y est trop mince pour dire quoi que ce soit)")
+    return "sur les dernières 24 heures"
 
-Liste les setups de trading intraday sur BTC, ETH et SOL qui sont
-discutés avec un MÉCANISME CAUSAL EXPLICITE — « quand X se produit, Y
-tend à suivre, parce que Z » — et non de simples commentaires de prix ou
-des prédictions.
 
-Pour chaque idée, donne :
-- `mechanism` : le mécanisme en une phrase, au présent général, sans
-  niveau de prix, sans direction sur le marché actuel, sans échéance.
-- `trigger` : la condition observable qui déclencherait le setup, décrite
-  assez précisément pour qu'un développeur puisse la coder.
-- `instruments` : les instruments concernés.
-- `accounts` : la LISTE des comptes qui décrivent ce mécanisme,
-  chacun sous la forme `{"handle": "@nom", "post_url": "https://x.com/
-  nom/status/..."}`. Ne mets QUE des comptes et des URLs renvoyés par
-  x_search — n'invente jamais une URL et ne reconstruis pas une URL à
-  partir d'un nom. Si tu n'as que le handle sans l'URL, donne quand même
-  le handle avec `"post_url": null`.
+#: Grok's own rewrite of this prompt, adopted 2026-08-12 on Vincent's
+#: instruction, with two notes on what that changes.
+#:
+#: `strength` is now RECORDED. It was refused earlier as a model-asserted
+#: number, and that objection stands against using it to DECIDE — nothing
+#: gates on it. Stored beside the outcome it becomes the opposite of a
+#: hidden judgement: a testable hypothesis, since months from now the
+#: register can say whether "strong" ideas actually survived
+#: specification more often. A number that predicts nothing is then
+#: droppable on evidence rather than on taste.
+#:
+#: The account priority is a STYLE, not a whitelist — "orderflow, CVD,
+#: volume profile" rather than named handles. The earlier refusal was
+#: specifically about naming accounts, which would have made the
+#: attribution signal circular; a topical focus does not.
+QUESTION_TEMPLATE = """Tu es un extracteur spécialisé d'idées de trading
+intraday.
 
-- `specifiable` : true si le déclencheur s'exprime en fonction de bougies
-  et de données de marché seules, sans jugement humain à l'exécution.
+Mission du jour : analyser X {window} et extraire uniquement les setups
+de trading intraday (scalping / day trading) sur BTC, ETH et SOL qui
+contiennent un MÉCANISME CAUSAL clair ou fortement implicite.
 
-RAPPORTE TOUT CE QUE TU AS VU. Ne filtre pas : même un mécanisme décrit
-par un seul compte, ou dont tu n'as pas l'URL, doit figurer dans ta
-réponse. Le tri se fait de notre côté, et une idée que tu écartes
-toi-même est une idée que nous ne pouvons même pas compter comme
-écartée.
+### Définition d'un mécanisme valide
+Un mécanisme est valide s'il explique une relation de type :
+« Quand [condition observable de marché] se produit → [comportement de
+prix] a tendance à suivre, parce que [raison orderflow / liquidité /
+positionnement / volume / funding / OI / structure] »
 
-REGROUPE les posts qui décrivent le MÊME mécanisme — même cause, même
-effet structurel — sous UNE seule entrée, en listant tous leurs comptes,
-même si la formulation diffère. Deux entrées pour un même mécanisme nous
-le font compter deux fois.
+Formulations acceptées (exemples) :
+- absorption of aggressive selling while price holds → squeeze
+- liquidity attracts price before the next directional decision
+- CVD divergence + falling OI → weak move / potential reversal
+- stop run into thin liquidity → exaggerated move then reversal if reclaimed
+- rapid price rise + rising OI + positive funding → vulnerable to long liquidations
+- POC / Value Area migration + acceptance → change of auction
 
-Explore aussi les RÉPONSES et les FILS, pas seulement les posts
-principaux : un mécanisme s'explique souvent dans une réponse.
+### À exclure systématiquement
+- Commentaires de prix purs (« BTC looks strong »)
+- Prédictions sans mécanisme
+- Niveaux d'entrée / stop / target isolés
+- Analyses purement techniques sans raison orderflow/liquidité/positionnement
+- Mécanismes purement macro ou multi-jours
+- Opinions sans condition observable
 
-Un mécanisme n'a pas besoin d'être formulé parfaitement pour compter.
-« la liquidité attire le prix », « l'absorption de la vente agressive
-mène à », « quand le CVD diverge du prix » sont des mécanismes valides.
-Ce qui est exclu reste : un commentaire de prix, une prédiction sans
-raison, un niveau isolé, et tout ce qui se joue au-delà de la journée.
+### Format de sortie (strict)
+Réponds UNIQUEMENT par un tableau JSON. Aucun texte avant ou après.
 
-PLAN DE RECHERCHE — au plus QUATRE appels x_search, dans cet ordre, sans
-requête supplémentaire et sans boucle de raffinement :
-1. (BTC OR ETH OR SOL) (intraday OR scalping OR "order flow" OR CVD OR
-   funding OR "open interest") (because OR "tends to" OR "leads to" OR
-   parce OR quand)
-2. (BTC OR ETH OR SOL) (liquidity OR "stop run" OR FVG OR "order block"
-   OR VWAP OR "volume profile" OR basis OR perp) (setup OR trigger OR
-   mechanism)
-3. seulement si 1 et 2 rendent peu : mêmes actifs, termes d'enchère
-   (acceptance, rejection, "session drive")
-4. réservé à UN follow-up ciblé sur un auteur déjà vu, pour confirmer un
-   deuxième compte sur un mécanisme candidat.
+Chaque objet doit contenir exactement :
+{{
+  "mechanism": "phrase claire au présent général, sans niveau de prix, sans direction actuelle, sans échéance",
+  "trigger": "condition observable la plus précise possible (idéalement codable avec bougies + CVD/delta/OI/funding/volume/liquidations/FVG/OB/VWAP)",
+  "instruments": ["BTC"] ou ["ETH"] ou ["SOL"] ou combinaison,
+  "accounts": [
+    {{"handle": "@xxx", "post_url": "https://x.com/xxx/status/ID"}}
+  ],
+  "specifiable": true/false,
+  "strength": "strong" | "moderate" | "weak",
+  "notes": "optionnel – info utile (ex: plusieurs comptes, thread important, nuance)"
+}}
 
-Interdits : une requête par actif, les requêtes génériques du type « BTC
-trading », les boucles de raffinement, et chercher des niveaux d'entrée
-ou de stop.
+Règles :
+- Regroupe les posts qui décrivent le même mécanisme sous une seule entrée.
+- Inclus TOUT mécanisme qui passe le filtre, même s'il n'est exprimé que
+  par un seul compte ou que l'URL est manquante (dans ce cas
+  "post_url": null).
+- Ne mets QUE des comptes et des URLs que tu as réellement lus :
+  n'invente jamais une URL et ne la reconstruis pas à partir d'un nom.
+- Ne filtre pas toi-même sur la qualité perçue : le tri se fera ensuite.
+- Si aucun mécanisme valide → retourne simplement []
 
-Réponds UNIQUEMENT par un tableau JSON, sans texte autour.
-Si rien ne qualifie, réponds `[]`."""
+### Stratégie de recherche obligatoire
+Effectue plusieurs recherches en parallèle (keyword + semantic) en
+combinant :
+
+Instruments : BTC OR ETH OR SOL OR Bitcoin OR Ethereum OR Solana
+
+Concepts orderflow/liquidité :
+CVD OR "order flow" OR delta OR absorption OR divergence OR "stop run"
+OR "stop hunt" OR "liquidity grab" OR "liquidity sweep" OR "open
+interest" OR OI OR funding OR "volume profile" OR POC OR "value area"
+OR FVG OR "fair value gap" OR "order block" OR VWAP OR "liquidation"
+
+Marqueurs de causalité :
+because OR "tends to" OR "leads to" OR "when ... then" OR attracts OR
+causes OR "as a result" OR "parce que" OR "quand" OR "tend à"
+
+Priorise les comptes et styles :
+- Traders orderflow / CVD / volume profile / smart money
+- Posts avec engagement (likes/reposts/views) non négligeable
+- Threads et réponses (pas seulement les posts principaux)
+
+Temps : strictement la fenêtre indiquée ci-dessus.
+
+### Critères de strength
+- strong : mécanisme très clair + formulé explicitement + idéalement
+  plusieurs comptes ou fort engagement
+- moderate : mécanisme compréhensible et utile, même s'il est un peu
+  moins net
+- weak : mécanisme présent mais flou ou faiblement étayé"""
+
+
+def question(day: "str | None" = None) -> str:
+    """The prompt for a given day, with its window resolved."""
+    return QUESTION_TEMPLATE.format(
+        window=window_phrase(day or date.today().isoformat()))
+
+
+#: Back-compat for callers and tests that read a plain constant.
+QUESTION = question("2026-08-12")
 
 
 #: HOW THIS ENDPOINT WAS FOUND — six probe rounds on 2026-08-12,
@@ -512,12 +576,27 @@ def to_anomalies(rows: list) -> list:
                 f"{mechanism} — déclencheur : "
                 f"{str(row.get('trigger') or '').strip() or 'non précisé'} "
                 f"· instruments : {', '.join(map(str, instruments)) or '—'} "
-                f"· traders : {', '.join('@' + h for h in handles)}."),
+                f"· traders : {', '.join('@' + h for h in handles)}"
+                + (f" · force déclarée : {row.get('strength')}"
+                   if row.get("strength") else "")
+                + (f" · note : {str(row.get('notes')).strip()}"
+                   if row.get("notes") else "") + "."),
             # The count is DERIVED from the named handles, never taken
             # from the model's assertion: a number nobody can check is
             # not a measurement.
             "n": len(handles), "mean_r": None,
             "handles": handles, "posts": posts,
+            # RECORDED, never decisive. `strength` is the model's own
+            # judgement, so it may not gate anything — but stored beside
+            # the outcome it stops being a hidden opinion and becomes a
+            # testable one: months from now the register can say whether
+            # "strong" ideas actually survived specification more often.
+            # A field that predicts nothing is then droppable on
+            # evidence rather than on taste.
+            "strength": (str(row.get("strength")).strip().lower()
+                         if row.get("strength") else None),
+            "notes": (str(row.get("notes")).strip()
+                      if row.get("notes") else None),
             "id": hashlib.sha256(
                 f"x_mechanism:{scope}".encode()).hexdigest()[:12]})
     return out

@@ -200,7 +200,7 @@ def test_refusals_are_rendered_with_their_motive(tmp_path):
 def test_the_question_is_fixed_and_carries_no_market_state():
     """A prompt that changes with the market is a selection rule in
     disguise: nobody could tell afterwards whether the flow changed or
-    the question did."""
+    the question did. The only thing that varies is the WINDOW."""
     flat = " ".join(hx.QUESTION.split()).lower()
     assert "mécanisme causal" in flat
     # The three exclusions that keep this a mechanism source and not a
@@ -363,14 +363,20 @@ def test_a_handle_without_a_verifiable_post_is_refused_but_named():
     assert "alice" in refused[0][1]
 
 
-def test_the_search_plan_caps_the_calls_in_the_prompt_itself():
-    """The 17-search run is the cost problem. The cap is prompt text
-    because that is OUR side: `max_tool_calls` is a claim about xAI's API
-    that no probe has verified, and Grok's account of its own API has
-    been wrong before."""
+def test_the_search_strategy_is_explicit_and_uncapped():
+    """Grok's rewrite drops the four-search cap in favour of parallel
+    keyword+semantic searches. That is a MEASURED cost trade, adopted
+    knowingly: the cap took a call from 17 searches to 3, $0.226 to
+    $0.040. It costs nothing in the app, where there is no per-call bill;
+    it would restore ~$7/month on the API path, which is the number to
+    weigh if that path is ever wired to a cron."""
     flat = " ".join(hx.QUESTION.split()).lower()
-    assert "au plus quatre appels" in flat
-    assert "boucles de raffinement" in flat
+    assert "plusieurs recherches en parallèle" in flat
+    assert "keyword" in flat and "semantic" in flat
+    # The concept vocabulary is what makes the searches land on
+    # mechanisms rather than on price talk.
+    for term in ("cvd", "order flow", "liquidity sweep", "volume profile"):
+        assert term in flat
 
 
 def test_the_prompt_does_not_ask_the_model_to_apply_our_gate():
@@ -380,10 +386,10 @@ def test_the_prompt_does_not_ask_the_model_to_apply_our_gate():
     refusal ledger went blind — we could not count what we were losing.
     """
     flat = " ".join(hx.QUESTION.split()).lower()
-    assert "rapporte tout ce que tu as vu" in flat
-    assert "ne filtre pas" in flat
-    # The gate's own numbers must not appear as an instruction: the
-    # two-account rule is ours to apply, in qualify().
+    assert "ne filtre pas toi-même" in flat
+    # An idea from a single account must still be reported: the
+    # popularity bar is gone, and the prompt must not reintroduce it.
+    assert "même s'il n'est exprimé que par un seul compte" in flat
     assert "un compte sans url de post ne compte pas" not in flat
 
 
@@ -463,7 +469,7 @@ def test_the_pasted_path_ignores_the_weekend_guard(tmp_path, monkeypatch,
 def test_the_prompt_can_be_printed_for_pasting(monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["harvest_x.py", "--prompt"])
     assert hx.main() == 0
-    assert "MÉCANISME CAUSAL EXPLICITE" in capsys.readouterr().out
+    assert "MÉCANISME CAUSAL" in capsys.readouterr().out
 
 
 def test_the_same_mechanism_seen_twice_gains_its_second_author():
@@ -484,12 +490,49 @@ def test_the_prompt_carries_no_account_whitelist():
     flat = " ".join(hx.QUESTION.split()).lower()
     for handle in ("doctororderflow", "fin_cryptoace", "mooncakexbt"):
         assert handle not in flat
-    # And no model-scored strength: today replaced asserted numbers with
-    # derived ones, and a self-scored strength is the same defect renamed.
-    assert "strength" not in flat
+    # Priorité par STYLE, pas par nom: a topical focus does not make the
+    # attribution signal circular, whereas a named list would.
+    assert "traders orderflow" in flat
 
 
 def test_the_prompt_asks_for_grouping_and_threads():
     flat = " ".join(hx.QUESTION.split()).lower()
-    assert "regroupe" in flat
-    assert "fils" in flat or "réponses" in flat
+    assert "regroupe les posts" in flat
+    assert "threads et réponses" in flat
+
+
+def test_monday_reaches_back_past_the_weekend():
+    """"The last 24 hours" is wrong on a Monday: it would harvest Sunday,
+    and the thin weekend tape is exactly what the weekday-only guard
+    exists to avoid."""
+    assert "vendredi" in hx.window_phrase("2026-08-17")   # a Monday
+    assert "24 heures" in hx.window_phrase("2026-08-12")  # a Wednesday
+    assert "vendredi" in hx.question("2026-08-17")
+
+
+def test_strength_and_notes_are_recorded_and_never_decide():
+    """`strength` is the model's own judgement, so it may not gate
+    anything — but stored beside the outcome it stops being a hidden
+    opinion and becomes a testable one."""
+    import harvest as hv
+    strong = _idea(handles=["alice"])
+    strong["strength"] = "STRONG"
+    strong["notes"] = "thread important"
+    weak = _idea(mechanism="un mécanisme faible", handles=["bob"])
+    weak["strength"] = "weak"
+    kept, refused = hx.qualify([strong, weak])
+    # Both captured: strength decides nothing.
+    assert len(kept) == 2 and refused == []
+    rows = [hv.entry(i, "2026-08-12") for i in hx.to_anomalies(kept)]
+    assert rows[0]["strength"] == "strong"   # normalised, not judged
+    assert rows[0]["notes"] == "thread important"
+    assert rows[1]["strength"] == "weak"
+    assert "notes" not in rows[1]
+
+
+def test_an_idea_without_strength_still_captures():
+    """The field is optional: a model that omits it must not lose the
+    idea."""
+    kept, refused = hx.qualify([_idea(handles=["alice"])])
+    assert refused == []
+    assert hx.to_anomalies(kept)[0]["strength"] is None
