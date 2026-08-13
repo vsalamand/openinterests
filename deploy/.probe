@@ -1,43 +1,49 @@
-# Stage 4, measured for the first time. `select_min_read` was written
-# BEFORE the first card carrying `sel_score` existed — that ordering is
-# its whole guarantee — and it has never been run.
+# Stage 5 is wired and stage 1 is in production. This probe runs the
+# EXACT production block for the first time, on the box where the
+# journals live.
 #
-# It is free, its protocol is pre-registered, and the selection link is
-# the most negative in the chain (-0.604R, on n=1). If the layer costs R
-# rather than adding it, that is the single most valuable thing the lab
-# can learn tonight.
-#
-# Then the R chain and the harvest, so one log carries the whole cycle
-# state after T2 was wired.
+# The order trap (CLAUDE.md): everything under review is merged to main
+# BEFORE this marker is touched, and the greps below abort rather than
+# report on a stale tree — a probe that reviews the wrong artefact is
+# worse than one that fails, because its output looks like an answer.
 set -e
 cd ~/openinterests
 git fetch --quiet origin main
 git reset --hard --quiet origin/main
 echo "=== HEAD: $(git rev-parse --short HEAD) ==="
-grep -q "detect_t2_absorption" scripts/intraday_scan.py \
-    || { echo "ABORT: T2 is not wired in this tree"; exit 1; }
+
+grep -q "analysis/harvest_x.py" deploy/run-daily.sh \
+    || { echo "ABORT: stage 1 is not wired in this tree"; exit 1; }
+grep -q "Étape 5 — le livre" analysis/r_attribution.py \
+    || { echo "ABORT: the book is not wired into the chain"; exit 1; }
 
 set +e
 set -a; . ./.env; set +a
 
 echo
-echo "############ 1. LA SÉLECTION — lecture pré-enregistrée ############"
-echo
-PYTHONPATH=src ./.venv/bin/python analysis/select_min_read.py
-
-echo
-echo "############ 2. LA CHAÎNE DU R ############"
+echo "############ 1. LA CHAÎNE DU R, AVEC L'ÉTAPE 5 ############"
 echo
 PYTHONPATH=src ./.venv/bin/python analysis/r_attribution.py \
     --journal data/filtered_cards.jsonl
 
 echo
-echo "############ 3. LA MOISSON DU JOURNAL ############"
+echo "############ 2. ÉTAPE 1 — LA MOISSON DU JOURNAL (\$0) ############"
 echo
 PYTHONPATH=src ./.venv/bin/python analysis/harvest.py \
-    --journal data/filtered_cards.jsonl
+    --journal data/filtered_cards.jsonl --write
 
 echo
-echo "############ 4. ÉTAT DE LA RECHERCHE ############"
+echo "############ 3. ÉTAPE 1 — LA SOURCE X (~0,23\$) ############"
 echo
-PYTHONPATH=src ./.venv/bin/python analysis/research_state.py
+PYTHONPATH=src ./.venv/bin/python analysis/harvest_x.py --write
+
+echo
+echo "############ 4. LE VIVIER APRÈS MOISSON ############"
+echo
+wc -l data/idea_pool.jsonl 2>/dev/null || echo "(vivier absent)"
+tail -n 5 data/idea_pool.jsonl 2>/dev/null
+
+echo
+echo "############ 5. SANTÉ ############"
+echo
+PYTHONPATH=src ./.venv/bin/python deploy/health_check.py | tail -n 20
