@@ -1,16 +1,25 @@
-# LES RWA SUR HYPERLIQUID — la prémisse, mesurée.
+# LES RWA, SUR LE BON CARNET CETTE FOIS.
 #
-# Vincent : « 50% de l'open interest d'HL provient des RWA ». C'est une
-# affirmation vérifiable, et le carnet d'HL est on-chain : `metaAndAssetCtxs`
-# sert l'univers complet avec l'OI de chaque marché. Donc on mesure au lieu
-# de croire ou de contredire — et si c'est vrai, c'est l'argument le plus
-# fort du jour pour ce chantier.
+# La sonde précédente a mesuré `metaAndAssetCtxs` — l'univers NATIF de
+# HyperCore — et y a trouvé 0,5 % de RWA (PAXG + SPX). Elle répondait à
+# une autre question que celle posée : les RWA d'Hyperliquid vivent dans
+# les marchés HIP-3 déployés par des builders, un ensemble séparé que cet
+# endpoint ne renvoie pas. Vincent a raison, j'ai interrogé le mauvais
+# carnet.
+#
+# Deux avertissements sur la sonde précédente, à ne pas répéter :
+#   - son heuristique RWA était fausse (FARTCOIN attrapé par « COIN »,
+#     PENGU et MOODENG par « NG », HMSTR par « MSTR ») ;
+#   - donc ici, AUCUNE heuristique de nom : on lit les dex déployés et
+#     leurs marchés tels qu'ils se déclarent.
 #
 # Trois questions, dans l'ordre où elles décident :
-#   1. quels marchés RWA existent, et quelle part de l'OI total
-#   2. servent-ils des bougies 5m, et sur quelle profondeur
-#   3. ces bougies portent-elles une SESSION (trous nocturnes, week-end) —
-#      la question qui décide si nos détecteurs peuvent les lire du tout
+#   1. quels perp-dex HIP-3 existent, et quel OI chacun porte
+#   2. leurs marchés servent-ils des bougies 5m, et sur quelle profondeur
+#   3. CES BOUGIES ONT-ELLES DES TROUS — une action tokenisée suit un
+#      sous-jacent qui ferme la nuit et le week-end, et nos détecteurs
+#      lisent « la veille » comme un jour UTC. Un jour UTC contenant une
+#      halte de 17 h n'est pas une session.
 set -e
 cd ~/openinterests
 git fetch --quiet origin main
@@ -20,79 +29,77 @@ set +e
 set -a; . ./.env; set +a
 
 PYTHONPATH=src ./.venv/bin/python - <<'PY'
-import time, collections
-from openinterests.data.adapters.hyperliquid import HL, fetch_candles
+import time
+from openinterests.data.adapters.hyperliquid import HL
 from openinterests.data.http import post_json
 
-print("### 1. L'UNIVERS HL ET SON OPEN INTEREST")
-data = post_json(HL, {"type": "metaAndAssetCtxs"})
+print("### 1. LES PERP-DEX HIP-3")
 try:
-    universe = data[0]["universe"]
-    ctxs = data[1]
+    dexs = post_json(HL, {"type": "perpDexs"})
 except Exception as e:
-    raise SystemExit(f"forme inattendue: {type(e).__name__}: {e}")
+    raise SystemExit(f"perpDexs a échoué: {type(e).__name__}: {e}")
+names = []
+for d in dexs or []:
+    if d is None:
+        names.append("")            # the native book is a null entry
+        continue
+    names.append(d.get("name") or "")
+    print(f"   {d.get('name'):16s} deployer={str(d.get('deployer'))[:12]}… "
+          f"{d.get('full_name') or ''}")
+print(f"   ({len(names)} entrées, la première nulle = le carnet natif)")
 
-rows = []
-for meta, ctx in zip(universe, ctxs):
-    name = meta.get("name")
+print()
+print("### 2. OI PAR DEX ET PAR MARCHÉ")
+all_rows = []
+for name in names:
+    if not name:
+        continue
     try:
-        oi = float(ctx.get("openInterest") or 0)
-        px = float(ctx.get("markPx") or ctx.get("oraclePx") or 0)
-    except (TypeError, ValueError):
-        oi = px = 0.0
-    rows.append((name, oi * px, meta.get("szDecimals"), meta.get("isDelisted")))
-
-rows = [r for r in rows if not r[3]]
-total = sum(r[1] for r in rows) or 1.0
-rows.sort(key=lambda r: -r[1])
-print(f"{len(rows)} marchés actifs · OI notionnel total ~{total/1e6:,.0f} M$")
-print()
-print("-- top 25 par OI notionnel --")
-for name, notional, _dec, _d in rows[:25]:
-    print(f"   {name:12s} {notional/1e6:10,.1f} M$   {100*notional/total:5.2f}%")
-
-# RWA heuristic: a ticker that is NOT a known crypto shape. Listed
-# explicitly rather than pattern-matched, because "looks like a stock"
-# is not a definition and a wrong bucket would invent the very number
-# this probe exists to check.
-KNOWN_RWA_HINTS = ("XAU", "GOLD", "XAG", "SILVER", "OIL", "WTI", "BRENT",
-                   "NG", "SPX", "SPY", "QQQ", "NDX", "TSLA", "AAPL",
-                   "NVDA", "MSTR", "COIN", "META", "AMZN", "GOOGL",
-                   "MSFT", "HOOD", "CRCL", "EUR", "JPY", "US500", "US100")
-rwa = [r for r in rows if any(h in (r[0] or "").upper() for h in KNOWN_RWA_HINTS)]
-print()
-print("-- marchés reconnus comme RWA/commodities --")
-if not rwa:
-    print("   AUCUN sur cette liste d'indices — soit HL n'en cote pas,")
-    print("   soit ils portent des noms que cette heuristique rate.")
-    print("   Dans les deux cas la part de 50% n'est pas confirmée ICI ;")
-    print("   voir la liste complète ci-dessous avant de conclure.")
-for name, notional, _dec, _d in rwa:
-    print(f"   {name:12s} {notional/1e6:10,.1f} M$   {100*notional/total:5.2f}%")
-print(f"   -> part RWA reconnue : {100*sum(r[1] for r in rwa)/total:.1f}%")
-print()
-print("-- univers complet (noms seuls) --")
-print("   " + " ".join(sorted(r[0] for r in rows)))
-
-print()
-print("### 2. BOUGIES 5m : PROFONDEUR ET SESSION")
-now = int(time.time())
-probe_syms = [r[0] for r in rwa[:4]] or [r[0] for r in rows[:2]]
-for sym in probe_syms:
-    try:
-        c = fetch_candles("5m", (now - 7 * 86400) * 1000, now * 1000, coin=sym)
+        data = post_json(HL, {"type": "metaAndAssetCtxs", "dex": name})
+        universe, ctxs = data[0]["universe"], data[1]
     except Exception as e:
-        print(f"   {sym:12s} ÉCHEC {type(e).__name__}: {e}")
+        print(f"   {name:16s} ÉCHEC {type(e).__name__}: {e}")
         continue
-    if not c:
-        print(f"   {sym:12s} 0 bougie")
+    rows = []
+    for meta, ctx in zip(universe, ctxs):
+        try:
+            oi = float(ctx.get("openInterest") or 0)
+            px = float(ctx.get("markPx") or ctx.get("oraclePx") or 0)
+        except (TypeError, ValueError):
+            oi = px = 0.0
+        rows.append((meta.get("name"), oi * px))
+    tot = sum(r[1] for r in rows)
+    all_rows += [(name, n, v) for n, v in rows]
+    print(f"   {name:16s} {len(rows):3d} marchés · OI {tot/1e6:9,.1f} M$")
+    for n, v in sorted(rows, key=lambda r: -r[1])[:8]:
+        print(f"        {n:16s} {v/1e6:9,.1f} M$")
+
+print()
+print("### 3. BOUGIES ET SESSIONS — la question qui décide")
+now = int(time.time())
+top = sorted(all_rows, key=lambda r: -r[2])[:6]
+for dex, sym, notional in top:
+    coin = f"{dex}:{sym}"
+    got = None
+    for candidate in (coin, sym):
+        try:
+            got = post_json(HL, {"type": "candleSnapshot",
+                                 "req": {"coin": candidate, "interval": "5m",
+                                         "startTime": (now - 7 * 86400) * 1000,
+                                         "endTime": now * 1000}})
+        except Exception as e:
+            print(f"   {candidate:24s} ÉCHEC {type(e).__name__}: {e}")
+            continue
+        if got:
+            coin = candidate
+            break
+    if not got:
+        print(f"   {sym:16s} ({dex}) aucune bougie sous « {dex}:{sym} » "
+              "ni « " + sym + " »")
         continue
-    # A continuous 5m tape over 7 days is 2016 candles. Far fewer means
-    # the market HALTS — which is the whole question: our detectors read
-    # `prior day` as a UTC day, and a UTC day containing a 17h halt is
-    # not a session.
-    gaps = sum(1 for a, b in zip(c, c[1:]) if b["t"] - a["t"] > 300)
-    biggest = max((b["t"] - a["t"] for a, b in zip(c, c[1:])), default=0)
-    print(f"   {sym:12s} {len(c):5d}/2016 bougies · {gaps} trous · "
-          f"plus grand trou {biggest/3600:.1f}h")
+    ts = sorted(int(c["t"]) // 1000 for c in got)
+    gaps = [(b - a) for a, b in zip(ts, ts[1:]) if b - a > 300]
+    print(f"   {coin:24s} {len(ts):5d}/2016 bougies · {len(gaps)} trous · "
+          f"plus grand {max(gaps, default=0)/3600:.1f}h · "
+          f"cumul des trous {sum(gaps)/3600:.0f}h sur 168h")
 PY
