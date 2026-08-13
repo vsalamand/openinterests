@@ -411,6 +411,13 @@ def static_checks() -> None:
     check("WAL_TTL_S" in coll and "prune" in coll,
           "the WAL and the buckets are bounded — an unbounded journal "
           "fills the disk silently (comex CTO seat)")
+    check("systemctl --user restart hlflow.service" in daily,
+          "the daemon is restarted onto freshly reset code every run — "
+          "it is the first process here that outlives its deployment, "
+          "so without this a fix never reaches it")
+    check("sys.exit(143)" in coll and "_LIVE" in coll,
+          "SIGTERM flushes before leaving — the daily restart must not "
+          "cost the buffer, and collection cannot be backfilled")
     check("FLUSH_EVERY_S" in coll and "last_flush" in coll,
           "the daemon journals on a HEALTHY socket too — flushing only "
           "on a disconnect makes correct operation the losing case, "
