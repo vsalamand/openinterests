@@ -1,25 +1,14 @@
-# LES RWA, SUR LE BON CARNET CETTE FOIS.
+# LES 109 MARCHÉS DE xyz, EN ENTIER — pour trouver l'argent et le nasdaq
+# par leur VRAI ticker.
 #
-# La sonde précédente a mesuré `metaAndAssetCtxs` — l'univers NATIF de
-# HyperCore — et y a trouvé 0,5 % de RWA (PAXG + SPX). Elle répondait à
-# une autre question que celle posée : les RWA d'Hyperliquid vivent dans
-# les marchés HIP-3 déployés par des builders, un ensemble séparé que cet
-# endpoint ne renvoie pas. Vincent a raison, j'ai interrogé le mauvais
-# carnet.
+# Vincent veut ajouter le silver et le nasdaq. Je ne devine pas leurs
+# noms : la sonde d'il y a une heure a classé FARTCOIN en RWA parce que
+# son nom contient « COIN », et un ticker inventé ici câblerait un
+# instrument qui n'existe pas — ou pire, le mauvais.
 #
-# Deux avertissements sur la sonde précédente, à ne pas répéter :
-#   - son heuristique RWA était fausse (FARTCOIN attrapé par « COIN »,
-#     PENGU et MOODENG par « NG », HMSTR par « MSTR ») ;
-#   - donc ici, AUCUNE heuristique de nom : on lit les dex déployés et
-#     leurs marchés tels qu'ils se déclarent.
-#
-# Trois questions, dans l'ordre où elles décident :
-#   1. quels perp-dex HIP-3 existent, et quel OI chacun porte
-#   2. leurs marchés servent-ils des bougies 5m, et sur quelle profondeur
-#   3. CES BOUGIES ONT-ELLES DES TROUS — une action tokenisée suit un
-#      sous-jacent qui ferme la nuit et le week-end, et nos détecteurs
-#      lisent « la veille » comme un jour UTC. Un jour UTC contenant une
-#      halte de 17 h n'est pas une session.
+# `xyz:XYZ100` est peut-être déjà le nasdaq (indice maison de TradeXYZ),
+# ou pas ; `km:USTECH` et `mkts:USTECH` portent un nom qui y ressemble.
+# La liste tranche.
 set -e
 cd ~/openinterests
 git fetch --quiet origin main
@@ -33,73 +22,54 @@ import time
 from openinterests.data.adapters.hyperliquid import HL
 from openinterests.data.http import post_json
 
-print("### 1. LES PERP-DEX HIP-3")
-try:
-    dexs = post_json(HL, {"type": "perpDexs"})
-except Exception as e:
-    raise SystemExit(f"perpDexs a échoué: {type(e).__name__}: {e}")
-names = []
-for d in dexs or []:
-    if d is None:
-        names.append("")            # the native book is a null entry
-        continue
-    names.append(d.get("name") or "")
-    print(f"   {d.get('name'):16s} deployer={str(d.get('deployer'))[:12]}… "
-          f"{d.get('full_name') or ''}")
-print(f"   ({len(names)} entrées, la première nulle = le carnet natif)")
-
-print()
-print("### 2. OI PAR DEX ET PAR MARCHÉ")
-all_rows = []
-for name in names:
-    if not name:
-        continue
-    try:
-        data = post_json(HL, {"type": "metaAndAssetCtxs", "dex": name})
-        universe, ctxs = data[0]["universe"], data[1]
-    except Exception as e:
-        print(f"   {name:16s} ÉCHEC {type(e).__name__}: {e}")
-        continue
-    rows = []
-    for meta, ctx in zip(universe, ctxs):
+def markets(dex):
+    data = post_json(HL, {"type": "metaAndAssetCtxs", "dex": dex})
+    out = []
+    for meta, ctx in zip(data[0]["universe"], data[1]):
         try:
             oi = float(ctx.get("openInterest") or 0)
             px = float(ctx.get("markPx") or ctx.get("oraclePx") or 0)
         except (TypeError, ValueError):
             oi = px = 0.0
-        rows.append((meta.get("name"), oi * px))
-    tot = sum(r[1] for r in rows)
-    all_rows += [(name, n, v) for n, v in rows]
-    print(f"   {name:16s} {len(rows):3d} marchés · OI {tot/1e6:9,.1f} M$")
-    for n, v in sorted(rows, key=lambda r: -r[1])[:8]:
-        print(f"        {n:16s} {v/1e6:9,.1f} M$")
+        out.append((meta.get("name"), oi * px, meta.get("szDecimals")))
+    return sorted(out, key=lambda r: -r[1])
+
+print("### xyz — LES 109 MARCHÉS PAR OI")
+rows = markets("xyz")
+for name, notional, dec in rows:
+    print(f"   {name:16s} {notional/1e6:9,.1f} M$   szDecimals={dec}")
 
 print()
-print("### 3. BOUGIES ET SESSIONS — la question qui décide")
+print("### CE QUI RESSEMBLE À DE L'ARGENT OU AU NASDAQ, TOUS DEX")
+for dex in ("xyz", "flx", "km", "mkts", "para", "cash", "abcd", "vntl"):
+    try:
+        for name, notional, _ in markets(dex):
+            up = (name or "").upper()
+            if any(k in up for k in ("SILV", "XAG", "NASDAQ", "NDX",
+                                     "USTECH", "TECH100", "100")):
+                print(f"   {dex}:{name:16s} {notional/1e6:9,.1f} M$")
+    except Exception as e:
+        print(f"   {dex}: ÉCHEC {type(e).__name__}: {e}")
+
+print()
+print("### PROFONDEUR ET CONTINUITÉ DES CANDIDATS")
 now = int(time.time())
-top = sorted(all_rows, key=lambda r: -r[2])[:6]
-for dex, sym, notional in top:
-    coin = f"{dex}:{sym}"
-    got = None
-    for candidate in (coin, sym):
-        try:
-            got = post_json(HL, {"type": "candleSnapshot",
-                                 "req": {"coin": candidate, "interval": "5m",
-                                         "startTime": (now - 7 * 86400) * 1000,
-                                         "endTime": now * 1000}})
-        except Exception as e:
-            print(f"   {candidate:24s} ÉCHEC {type(e).__name__}: {e}")
-            continue
-        if got:
-            coin = candidate
-            break
+for coin in ("xyz:SP500", "xyz:GOLD", "xyz:BRENTOIL", "xyz:XYZ100",
+             "xyz:SILVER", "xyz:NASDAQ", "xyz:USTECH", "flx:SILVER",
+             "mkts:USTECH"):
+    try:
+        got = post_json(HL, {"type": "candleSnapshot",
+                             "req": {"coin": coin, "interval": "5m",
+                                     "startTime": (now - 7 * 86400) * 1000,
+                                     "endTime": now * 1000}})
+    except Exception as e:
+        print(f"   {coin:16s} ÉCHEC {type(e).__name__}")
+        continue
     if not got:
-        print(f"   {sym:16s} ({dex}) aucune bougie sous « {dex}:{sym} » "
-              "ni « " + sym + " »")
+        print(f"   {coin:16s} n'existe pas (0 bougie)")
         continue
     ts = sorted(int(c["t"]) // 1000 for c in got)
-    gaps = [(b - a) for a, b in zip(ts, ts[1:]) if b - a > 300]
-    print(f"   {coin:24s} {len(ts):5d}/2016 bougies · {len(gaps)} trous · "
-          f"plus grand {max(gaps, default=0)/3600:.1f}h · "
-          f"cumul des trous {sum(gaps)/3600:.0f}h sur 168h")
+    gaps = [b - a for a, b in zip(ts, ts[1:]) if b - a > 300]
+    print(f"   {coin:16s} {len(ts):5d}/2016 bougies · {len(gaps)} trous · "
+          f"dernier close {got[-1]['c']}")
 PY
