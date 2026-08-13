@@ -910,3 +910,46 @@ def test_a_hyperliquid_candle_omits_the_taker_split_rather_than_zeroing_it(
     assert rows, "the HL branch cached nothing"
     assert all("tb" not in r for r in rows)
     assert all(r["v"] == 900.0 for r in rows)
+
+
+def test_a_venue_shorter_than_the_retention_still_caches(tmp_path,
+                                                         monkeypatch):
+    """The bug that made HYPE invisible. DAYS_KEPT is 45 and Hyperliquid
+    serves 5m about 14 days deep, so the first window the resume loop
+    asked for — days 45 to 40 ago — came back empty and `break` exited
+    immediately. HYPE cached ZERO candles on every run, silently, and
+    nothing looked wrong because the cache simply never existed.
+
+    The same defect emptied `archive_5m_HYPE.jsonl`: the instrument the
+    archive exists FOR had never archived a candle.
+    """
+    scan = _scan(tmp_path, monkeypatch)
+    monkeypatch.setattr(scan, "CACHE_DIR", tmp_path)
+    now = D + 10 * 3600
+    young = now - 3 * 86400          # the venue only knows the last 3 days
+
+    def short_history(_i, frm, to, symbol=None, market=None):
+        return [{"t": t, "o": 30.0, "h": 31.0, "l": 29.0, "c": 30.5,
+                 "v": 900.0, "vb": 500.0, "vs": 400.0}
+                for t in range(max(frm, young), to, S.SPAN_5M)]
+
+    rows = scan.refresh_candles("HYPE", now, fetcher=short_history)
+    assert rows, "the loop broke on the first empty window and cached nothing"
+    assert rows[0]["t"] >= young
+
+
+def test_the_advance_terminates_instead_of_looping(tmp_path, monkeypatch):
+    """Advancing on empty must still end: a venue that serves nothing at
+    all has to return an empty cache, not spin."""
+    scan = _scan(tmp_path, monkeypatch)
+    monkeypatch.setattr(scan, "CACHE_DIR", tmp_path)
+    calls = []
+
+    def always_empty(_i, frm, to, symbol=None, market=None):
+        calls.append(frm)
+        return []
+
+    rows = scan.refresh_candles("HYPE", D + 10 * 3600, fetcher=always_empty)
+    assert rows == []
+    # Bounded by the retention window, not unbounded.
+    assert 0 < len(calls) <= scan.DAYS_KEPT * 86400 // (1500 * S.SPAN_5M) + 2
