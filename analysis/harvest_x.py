@@ -116,6 +116,26 @@ COST_PER_CALL_USD = 0.23
 #: design, in which every refusal is traced with its motive precisely so
 #: a filter that is too strict announces itself.
 #:
+#: THE COST ADVICE, SORTED (2026-08-12, Grok's own optimisation pass).
+#: One factual correction reorders its whole ranking: shortening the
+#: PROMPT saves almost nothing. Measured, the call carried 180 617 input
+#: tokens of which the prompt is about 1 000 — cutting it by 70% saves
+#: ~0.5%. The cost is RETRIEVAL, not instruction.
+#:
+#: So the only real lever is the search count, adopted above: 17 -> 3
+#: measured at -82%. Its effect on QUALITY is unmeasured (the one capped
+#: call also returned `[]`, at n=1), and the yield count is what will
+#: settle that.
+#:
+#: Three of its recommendations are REFUSED, and they are the same shape:
+#: a whitelist of 8 "priority" accounts, a `min_faves:3` filter on the
+#: search itself, and "stop searching once you have 3+ strong
+#: mechanisms" — which uses the model's own `strength` as a stopping
+#: rule, i.e. to decide. Every one of them saves money by NARROWING THE
+#: APERTURE, which is precisely what this source must not do, and
+#: `min_faves` is the two-account popularity rule wearing a search
+#: operator.
+#:
 #: WHAT WAS REFUSED, AND WHAT THAT REFUSAL BECAME. Grok proposed naming
 #: priority orderflow handles; that was refused as circular — we would
 #: have measured agreement among accounts we pre-selected. Vincent then
@@ -225,8 +245,13 @@ Règles :
 - Si aucun mécanisme valide → retourne simplement []
 
 ### Stratégie de recherche obligatoire
-Effectue plusieurs recherches en parallèle (keyword + semantic) en
-combinant :
+BUDGET DE RECHERCHE : au plus TROIS appels, avec une limite de 5 à 6
+résultats chacun. C'est le seul levier de coût qui ait été mesuré — 17
+recherches contre 3, soit -82 % — et il ne rétrécit pas l'ouverture,
+il évite les requêtes redondantes. N'alterne pas keyword et sémantique
+sur les MÊMES termes : c'est payer deux fois la même chose.
+
+Combine dans ces appels :
 
 Instruments : BTC OR ETH OR SOL OR Bitcoin OR Ethereum OR Solana
 

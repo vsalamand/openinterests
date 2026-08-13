@@ -371,8 +371,8 @@ def test_the_search_strategy_is_explicit_and_uncapped():
     it would restore ~$7/month on the API path, which is the number to
     weigh if that path is ever wired to a cron."""
     flat = " ".join(hx.QUESTION.split()).lower()
-    assert "plusieurs recherches en parallèle" in flat
-    assert "keyword" in flat and "semantic" in flat
+    assert "au plus trois appels" in flat
+    assert "keyword" in flat
     # The concept vocabulary is what makes the searches land on
     # mechanisms rather than on price talk.
     for term in ("cvd", "order flow", "liquidity sweep", "volume profile"):
@@ -540,3 +540,24 @@ def test_an_idea_without_strength_still_captures():
     kept, refused = hx.qualify([_idea(handles=["alice"])])
     assert refused == []
     assert hx.to_anomalies(kept)[0]["strength"] is None
+
+
+def test_the_prompt_carries_no_engagement_filter():
+    """`min_faves:3` on the search is the two-account popularity rule
+    wearing a search operator: it saves money by narrowing the aperture,
+    which is the one thing this source must not do."""
+    flat = " ".join(hx.QUESTION.split()).lower()
+    for leak in ("min_faves", "min_replies", "min_retweets"):
+        assert leak not in flat
+    # "engagement" survives ONLY inside the strength criteria, where it
+    # describes a label that decides nothing. It must never reach the
+    # search itself, which is where it would silence quiet accounts.
+    assert "engagement" not in flat.split("critères de strength")[0]
+
+
+def test_strength_is_not_a_stopping_rule():
+    """Grok proposed "stop searching once you have 3+ strong mechanisms".
+    That uses the model's own score to DECIDE, which is the refusal that
+    keeps `strength` recordable in the first place."""
+    flat = " ".join(hx.QUESTION.split()).lower()
+    assert "arrête" not in flat or "strength" not in flat.split("arrête")[1]
