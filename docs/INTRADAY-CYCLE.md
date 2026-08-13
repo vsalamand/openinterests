@@ -428,10 +428,26 @@ la colonne « R refusé » ne dit rien sur les plafonds — il dit que la
 contrainte est en amont. Le readout l'écrit explicitement plutôt que
 d'afficher un zéro qui se lit « le plafond est gratuit ».
 
-Deux trous d'instrumentation visibles dans la même sortie, et à
-combler : les cohortes `swing-2.1` et `swing-2.2` ne portent **aucune
-estampille de bras** (la porte refuse de trancher, correctement), et 3
-résolutions sur 12 sortent en `arm: unknown`.
+**Le trou d'instrumentation, diagnostiqué.** Les 3 résolutions sur 12
+qui sortaient en `arm: unknown` sont exactement les cohortes `swing-2.1`
+et `swing-2.2`. Ce n'était pas un oubli d'estampille : le produit swing
+émet **UNE carte sur UN chemin**, donc son bras filtré ne contient que
+des REFUS. L'intraday, lui, émet un **jumeau RAW** de chaque setup — son
+bras `raw` est la population complète des détections et `selected` en est
+un SOUS-ENSEMBLE, ce qui fait du maillon un contraste emboîté.
+
+Estampiller les cartes swing `raw`/`selected` aurait donc donné un
+contraste DISJOINT portant le nom d'un contraste emboîté : R-01, un cran
+plus haut. Les cartes swing portent maintenant leurs propres noms —
+`product` et `filtered`, avec `arm_reason` sur les refus — aucun maillon
+n'est calculé à partir d'elles, et le readout écrit pourquoi plutôt que
+d'afficher « aucune estampille », qui était faux.
+
+**Ce que ça laisse ouvert (décision Vincent).** Pour que le swing ait
+une chaîne décomposable comme l'intraday, il faudrait lui faire émettre
+un jumeau RAW de chaque carte — coût : un doublement du volume du
+journal témoin, zéro capital, aucune publication. C'est une décision de
+produit, pas une correction, donc elle attend son arbitrage.
 
 ## 10. Questions au round 2
 

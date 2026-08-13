@@ -760,3 +760,37 @@ def test_22_no_retrigger_on_a_real_stop_out_or_a_dead_plan(tmp_path):
     assert db._emit_retriggers(cards_p2, filt_p,
                                poster=_hl_poster(True), now_ts=late) == 0
     assert not filt_p.exists()
+
+
+def test_every_emitted_card_carries_its_arm_stamp(tmp_path):
+    """Unstamped swing resolutions reach the R decomposition as
+    `arm: unknown`, which is indistinguishable from a bug — and the
+    chain's gate then refuses to read the cohort at all (3 of 12
+    resolutions, 2026-08-13).
+
+    The names are `product`/`filtered` and NOT `raw`/`selected` on
+    purpose: intraday emits a RAW TWIN of every setup, so its selected
+    arm is a SUBSET of its raw arm and the link is a nested contrast.
+    Swing emits one card down one path — its filtered arm holds only
+    refusals. Reusing the chain's names here would make a disjoint
+    contrast wear a nested one's name, which is the R-01 defect class.
+    """
+    cards_p, filt_p = tmp_path / "cards.jsonl", tmp_path / "filtered.jsonl"
+    emit_cards(_read(), "brief", "m", cards_p, NOW,
+               state=_state(), filtered_path=filt_p)          # ranging
+    refused = [json.loads(l) for l in filt_p.read_text().splitlines()]
+    assert refused and all(e["card"]["context"]["arm"] == "filtered"
+                           for e in refused)
+    # The reason rides the card, not only the event: the readout slices
+    # arms from the card context.
+    assert all(e["card"]["context"]["arm_reason"] for e in refused)
+
+    # A fresh pair of journals: the identical plan is already open in the
+    # filtered arm above, and the dedupe spans both arms by design.
+    cards_q, filt_q = tmp_path / "c2.jsonl", tmp_path / "f2.jsonl"
+    emit_cards(_read(), "brief", "m", cards_q, NOW,
+               state=_state(trending=True), filtered_path=filt_q)
+    published = [json.loads(l) for l in cards_q.read_text().splitlines()]
+    assert published and all(e["card"]["context"]["arm"] == "product"
+                             for e in published)
+    assert all("arm_reason" not in e["card"]["context"] for e in published)

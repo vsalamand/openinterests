@@ -450,7 +450,25 @@ def emit_cards(read, brief_md: str, model_id: str, journal_path,
             errors.append(f"{card.direction}: filtered ({reason}) but no "
                           "filtered journal configured — dropped")
             continue
-        journal_mod.emit_event(card, now_iso,
+        # ARM STAMP. Without it every swing resolution reaches the R
+        # decomposition as `arm: unknown`, which is indistinguishable from
+        # a bug — and the chain's gate then refuses to read the cohort at
+        # all (r_attribution, 2026-08-13: 3 of 12 resolutions unstamped).
+        #
+        # DELIBERATELY NOT `raw`/`selected`. Intraday emits a RAW TWIN of
+        # every setup, so its `raw` arm is the full detection population
+        # and `selected` is a SUBSET of it — the link is a nested
+        # contrast. Swing emits one card down one path: the filtered arm
+        # holds only what was REFUSED. Labelling those `raw` would make
+        # mean(selected) − mean(raw) a disjoint contrast wearing a nested
+        # contrast's name, which is the R-01 defect class exactly. So the
+        # swing arms carry their own names, no chain link is computed
+        # from them, and the readout says why.
+        stamped = card.model_copy(update={
+            "context": {**ctx,
+                        "arm": "product" if reason is None else "filtered",
+                        **({"arm_reason": reason} if reason else {})}})
+        journal_mod.emit_event(stamped, now_iso,
                                journal_path if reason is None else filtered_path,
                                reason=reason)
         open_plans.add(key)
