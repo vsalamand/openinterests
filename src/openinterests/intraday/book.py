@@ -1,0 +1,180 @@
+"""STAGE 5 — the simulated execution book.
+
+docs/INTRADAY-CYCLE.md stage 5, arbitrated by Vincent on 2026-08-12
+(*« Ok pour ta recommandation 1 »*): the agent TAKES the cards stage 4
+selected, and cumulative R becomes the day's metric. Zero capital, which
+is what CAPITAL-RULES.md already demanded before any euro; the "execution
+is a separate app" clause still governs REAL capital.
+
+WHY THIS EXISTS AT ALL
+----------------------
+Portfolio rules are a lever on R that is INDEPENDENT OF EDGE. Refusing
+the third correlated trade of the day changes cumulative R without any
+detector changing, and that is measurable from the first day by running
+the same flow with and without each rule. On a lab whose families are
+all negative, a lever that does not need an edge is the only one
+available.
+
+WHAT IT DOES NOT DO
+-------------------
+It does not decide the thresholds. Every number below that REFUSES
+something is Vincent's to set (CLAUDE.md, 2026-08-12: *« si les règles
+ou filtres sont trop restrictifs je veux trancher moi-même »*), which is
+why they arrive here as `POLICIES` — several complete rule sets applied
+in PARALLEL to the same flow, never one chosen in advance. The book
+measures what each would have done; the choice comes after the evidence,
+from him.
+
+That parallel shape is also the only honest one: with a single live rule
+set, "what the cap cost us" is a counterfactual nobody can check. With
+every policy scored on the same touches, the cost of each restriction is
+an arithmetic difference.
+"""
+from __future__ import annotations
+
+#: Rule sets, applied in parallel to the SAME flow. `unlimited` is the
+#: reference arm and must never be removed: it is what makes every other
+#: policy's cost a subtraction rather than a story.
+#:
+#: The numbers here are DELIBERATELY not a recommendation. They span a
+#: plausible range so the readout can show where R turns, and Vincent
+#: sets the live one once the curve exists.
+POLICIES = {
+    "unlimited": {"max_open": None, "max_per_direction": None,
+                  "max_daily_risk_r": None},
+    "cap3": {"max_open": 3, "max_per_direction": None,
+             "max_daily_risk_r": None},
+    "cap2": {"max_open": 2, "max_per_direction": None,
+             "max_daily_risk_r": None},
+    "one_per_side": {"max_open": None, "max_per_direction": 1,
+                     "max_daily_risk_r": None},
+    "risk3r": {"max_open": None, "max_per_direction": None,
+               "max_daily_risk_r": 3.0},
+}
+
+
+def _key(card: dict) -> tuple:
+    return (card.get("asset"), card.get("direction"))
+
+
+class Book:
+    """One policy's position book over one day.
+
+    A card is 1R of risk by construction (the project's unit since
+    2026-08-07: no euro figure, because no euro moves). So exposure is a
+    COUNT, and the daily risk budget is a count too — which is what makes
+    this measurable at zero capital rather than a simulation of money.
+    """
+
+    def __init__(self, policy: dict):
+        self.policy = policy
+        self.open: list = []
+        self.taken: list = []
+        self.refused: list = []
+        self.day_risk = 0.0
+
+    def offer(self, card: dict) -> bool:
+        """Take the card, or refuse it WITH ITS REASON.
+
+        The reason is the point. A refusal without one is a silent
+        capacity loss, and the whole reason stage 5 exists is to price
+        what the refusals cost — which is impossible if nobody knows why
+        a trade was not taken.
+        """
+        p = self.policy
+        if p["max_open"] is not None and len(self.open) >= p["max_open"]:
+            self.refused.append((card, f"livre plein ({p['max_open']})"))
+            return False
+        if p["max_per_direction"] is not None:
+            same = sum(1 for c in self.open if _key(c) == _key(card))
+            if same >= p["max_per_direction"]:
+                self.refused.append(
+                    (card, f"{card.get('asset')} {card.get('direction')} "
+                           f"déjà porté ({p['max_per_direction']})"))
+                return False
+        if p["max_daily_risk_r"] is not None \
+                and self.day_risk + 1.0 > p["max_daily_risk_r"]:
+            self.refused.append(
+                (card, f"budget de risque du jour épuisé "
+                       f"({p['max_daily_risk_r']}R)"))
+            return False
+        self.open.append(card)
+        self.taken.append(card)
+        self.day_risk += 1.0
+        return True
+
+    def close(self, card_id: str) -> None:
+        self.open = [c for c in self.open if c.get("card_id") != card_id]
+
+    def exposure_r(self) -> float:
+        """Open risk, in R. One card is one unit — never a euro figure."""
+        return float(len(self.open))
+
+
+def replay(cards: list, resolutions: dict) -> dict:
+    """Every policy over the same flow, IN TIME. Returns {name: result}.
+
+    `cards` are the SELECTED cards, each carrying its emission `ts`;
+    `resolutions` maps card_id -> {"r": float, "ts": int}.
+
+    TIME IS THE POINT, and the first draft of this function got it wrong: it
+    offered each card and closed it immediately if it had ever resolved,
+    so no card ever blocked another and every cap measured as free. A
+    slot is held from emission until resolution — capacity is an OVERLAP
+    property, not a sequence one — and a test caught that before any
+    number was reported.
+
+    A card that never resolved holds its slot to the end of the flow.
+    That is not a modelling convenience: an open position really does
+    consume capacity, and releasing it would price the caps too cheaply.
+    """
+    ordered = sorted(cards, key=lambda c: c.get("ts") or 0)
+    out = {}
+    for name, policy in POLICIES.items():
+        book = Book(policy)
+        for card in ordered:
+            now = card.get("ts") or 0
+            # Free every slot whose card resolved at or before this
+            # moment — and only those.
+            for held in list(book.open):
+                done = resolutions.get(held.get("card_id"))
+                if done and (done.get("ts") or 0) <= now:
+                    book.close(held.get("card_id"))
+            book.offer(card)
+        taken_r = sum((resolutions.get(c.get("card_id")) or {}).get("r", 0.0)
+                      for c in book.taken)
+        missed_r = sum((resolutions.get(c.get("card_id")) or {}).get("r", 0.0)
+                       for c, _ in book.refused)
+        out[name] = {
+            "taken": len(book.taken), "refused": len(book.refused),
+            "cumulative_r": taken_r,
+            # What the rule COST: the R of the trades it refused. Positive
+            # means the refusals would have made money — the restriction
+            # is expensive. This is the number that goes to Vincent.
+            "refused_r": missed_r,
+            "reasons": [reason for _, reason in book.refused],
+        }
+    return out
+
+
+def render(result: dict) -> str:
+    out = ["# Étape 5 — ce que chaque règle de portefeuille aurait fait",
+           "",
+           "Toutes les politiques tournent EN PARALLÈLE sur le même flux. "
+           "`unlimited` est le bras de référence : sans lui, « ce que le "
+           "plafond a coûté » serait un contrefactuel invérifiable.",
+           "",
+           "| politique | pris | refusés | R cumulé | R refusé |",
+           "|---|---|---|---|---|"]
+    for name in POLICIES:
+        r = result.get(name)
+        if not r:
+            continue
+        out.append(f"| `{name}` | {r['taken']} | {r['refused']} | "
+                   f"{r['cumulative_r']:+.2f}R | {r['refused_r']:+.2f}R |")
+    out.append("")
+    out.append("**`R refusé` positif = la règle a coûté de l'argent.** "
+               "C'est le seul chiffre qui doit décider d'un plafond, et "
+               "il n'appartient pas à l'agent : le niveau auquel une "
+               "règle mord se tranche par Vincent (CLAUDE.md, 2026-08-12).")
+    return "\n".join(out) + "\n"
