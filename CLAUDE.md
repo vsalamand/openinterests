@@ -6,6 +6,29 @@ runs unattended on an EU VPS; this repo is the whole system.
 
 ## Product decisions (do not re-litigate)
 
+- **EVERY RESTRICTIVE RULE IS VINCENT'S CALL; BUILD THE REST**
+  (2026-08-12, closing the day on which three rules were deleted —
+  the two-account bar on ideas, the ~1-wiring-per-fortnight quota, and
+  the 2-setups/day floor: *"continue jusqu'à ce que tout le plan soit
+  en prod et que le cycle d'itération du R fonctionne. Demande-moi
+  quand il faut trancher. Valide ce que tu fais avec les IA. Si les
+  règles ou filtres sont trop restrictifs je veux trancher moi-même"*).
+  Three standing clauses. (1) **RUN LONG**: build the cycle through to
+  production without asking permission for ordinary work. (2) **ANY
+  THRESHOLD THAT REFUSES SOMETHING IS SURFACED, NEVER IMPOSED** — the
+  machinery is the agent's to build, the level at which it bites is
+  Vincent's to set. This includes stage 5's portfolio rules (max
+  simultaneous exposure, correlation veto), any promotion bar, and any
+  emission filter. (3) **The AI panel VALIDATES, it does not decide** —
+  and the day's evidence is why the distinction matters: all three
+  deleted rules came from panel suggestions adopted because they LOOKED
+  like rigour, and the same day Grok's three cost recommendations all
+  reduced spend by NARROWING THE APERTURE (an account whitelist, a
+  `min_faves` search filter, a strength-based stopping rule). **The
+  regularity to carry: an AI asked to make a system more rigorous or
+  cheaper will propose seeing less.** In a discovery stage that is the
+  expensive direction, so a proposed restriction needs a demonstrated
+  cost of NOT having it, and goes to Vincent either way.
 - **THE OBJECTIVE IS RE-DEFINED TOGETHER, ON A CADENCE — and the
   NORTH STAR IS TO MAXIMIZE R** (2026-08-12, Vincent: *"Ça vaut le
   coup de redéfinir ensemble régulièrement l'objectif. Enregistre ça
