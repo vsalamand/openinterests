@@ -62,3 +62,92 @@ def test_a_wall_the_appendix_cannot_show_is_a_finding():
 def test_a_missing_spot_stops_the_run_rather_than_cascading():
     fails = _run({"structure": {}})
     assert fails == ["BTC: spot present"]
+
+
+# ------------------------------------------------- the intraday lab
+
+def _lab(tmp_path, monkeypatch, *, cards=None, pool=True, caches=None,
+         now=1_786_500_000):
+    """Drive `lab_invariants` against a synthetic data directory.
+
+    The invariants are testable here; what is NOT testable here is the
+    live tape, which is exactly why this runs on the VPS every morning.
+    """
+    import json
+    (tmp_path / "data").mkdir(exist_ok=True)
+    for asset, rows in (caches or {}).items():
+        (tmp_path / "data" / f"scan_5m_{asset}.jsonl").write_text(
+            "\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    (tmp_path / "data" / "filtered_cards.jsonl").write_text(
+        "\n".join(json.dumps(c) for c in (cards or [])) + "\n"
+        if cards else "", encoding="utf-8")
+    if pool:
+        (tmp_path / "data" / "idea_pool.jsonl").write_text(
+            json.dumps({"id": "x", "captured": "2026-08-13"}) + "\n",
+            encoding="utf-8")
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "scan_for_smoke", REPO / "scripts" / "intraday_scan.py")
+    scan = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(scan)
+    monkeypatch.setattr(scan, "ASSETS", tuple(caches or {"BTC": []}))
+    smoke.fails.clear()
+    smoke.checked = 0
+    try:
+        smoke.lab_invariants(now, data_dir=tmp_path / "data", scan=scan)
+    except Exception as e:  # noqa: BLE001
+        smoke.fails.append(f"crashed: {type(e).__name__}: {e}")
+    return list(smoke.fails)
+
+
+def _card(ruleset="intraday-2.6", ctx=None):
+    return {"event": "emitted",
+            "card": {"card_id": "a", "asset": "BTC", "ruleset": ruleset,
+                     "context": ctx if ctx is not None else
+                     {"arm": "raw", "family": "t3_capitulation",
+                      "strict": True, "aperture": 0.3}}}
+
+
+def test_a_missing_instrument_cache_is_a_failure(tmp_path, monkeypatch):
+    """The HYPE defect. A missing file looks like nothing at all, which
+    is exactly why it survived a fully green suite for two days — the
+    instrument was declared and never fetched."""
+    fails = _lab(tmp_path, monkeypatch, cards=[_card()], caches={})
+    assert any("5m cache" in f for f in fails)
+
+
+def test_a_stale_cache_is_a_failure(tmp_path, monkeypatch):
+    """The scan fires every five minutes, so ninety minutes of silence
+    is eighteen missed passes and cannot be a blip."""
+    now = 1_786_500_000
+    old = [{"t": now - 3 * 3600, "o": 1, "h": 1, "l": 1, "c": 1, "v": 1}]
+    fails = _lab(tmp_path, monkeypatch, cards=[_card()],
+                 caches={"BTC": old}, now=now)
+    assert any("fresh" in f for f in fails)
+
+
+def test_a_card_missing_a_sliced_field_is_a_failure(tmp_path, monkeypatch):
+    """Not cosmetic: the R chain, the selection census and the
+    aperture's response curve each go blind on exactly one of these —
+    silently, while still printing a number."""
+    fails = _lab(tmp_path, monkeypatch,
+                 cards=[_card(ctx={"arm": "raw", "family": "t3"})],
+                 caches={})
+    assert any("sliced field" in f for f in fails)
+
+
+def test_the_null_arm_is_exempt_from_the_scoring_fields(tmp_path, monkeypatch):
+    """The null arm is a deterministic entry — it is never scored, so
+    demanding a selection field of it would fail every single day and
+    train everyone to ignore the smoke."""
+    fails = _lab(tmp_path, monkeypatch,
+                 cards=[_card(ctx={"arm": "null", "family": "null"})],
+                 caches={})
+    assert not any("sliced field" in f for f in fails)
+
+
+def test_an_absent_idea_pool_is_a_failure(tmp_path, monkeypatch):
+    """The file IS the effect — the runner calling the harvest is not
+    (finding R-10)."""
+    fails = _lab(tmp_path, monkeypatch, cards=[_card()], pool=False)
+    assert any("idea pool" in f for f in fails)
