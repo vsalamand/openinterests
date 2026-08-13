@@ -102,6 +102,16 @@ if [ -f "$UNIT_SRC" ]; then
   fi
   timeout 15 systemctl --user enable --now hlflow.service 2>/dev/null \
     || echo "systemd --user unavailable; hlflow daemon not started"
+  # AND RESTART IT, EVERY RUN. This script's entire deploy model is the
+  # hard reset above: the code changes under a process that is started
+  # fresh each time. A DAEMON is the first thing here that outlives its
+  # own deployment, so without this line it keeps running whatever code
+  # it was launched with — for ever, invisibly, including the version
+  # that collected nothing. Cost: the ~30s of buffer since the last
+  # flush, once a day, and the SIGTERM handler flushes even that.
+  timeout 20 systemctl --user restart hlflow.service 2>/dev/null \
+    && echo "systemd: hlflow restarted onto the freshly reset code" \
+    || echo "systemd: hlflow restart skipped (unit not available)"
 fi
 
 # The aggregator: folds the WAL into closed buckets and prunes. Cheap,

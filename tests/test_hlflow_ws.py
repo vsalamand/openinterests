@@ -195,6 +195,49 @@ def test_a_healthy_socket_still_reaches_the_wal(tmp_path, monkeypatch):
     assert vitals["disconnects"] == 0 and "buffered" in vitals
 
 
+def test_sigterm_flushes_instead_of_dropping_the_buffer(tmp_path,
+                                                        monkeypatch):
+    """The daily restart sends SIGTERM. The first version set a flag
+    nothing read — dead code wearing the shape of a guarantee — so a
+    restart silently cost whatever sat in the buffer."""
+    import signal as sig
+    monkeypatch.setattr(ws, "REPO", tmp_path)
+    col = ws.Collector("xyz:GOLD")
+    col.add(_trade(1))
+    col.add(_trade(2))
+    ws._LIVE.clear()
+    ws._LIVE["xyz:GOLD"] = col
+
+    # `websockets` is not a test dependency, and main() returns early
+    # without it — which would make this test green while asserting
+    # nothing. Stub the module so main() reaches the wiring.
+    import types
+    monkeypatch.setitem(sys.modules, "websockets",
+                        types.SimpleNamespace(connect=lambda _u: None))
+    handlers = {}
+    monkeypatch.setattr(ws.signal, "signal",
+                        lambda s, h: handlers.__setitem__(s, h))
+    monkeypatch.setattr(ws, "run", lambda *a, **k: (_ for _ in ()).throw(
+        SystemExit(0)))                      # main() never reaches the loop
+    try:
+        ws.main([])
+    except SystemExit:
+        pass
+    handler = handlers.get(sig.SIGTERM)
+    assert handler is not None, "SIGTERM was never wired"
+
+    exited = []
+    try:
+        handler(sig.SIGTERM, None)
+    except SystemExit as e:
+        exited.append(e.code)
+    # 143 = terminated by SIGTERM: the exit systemd asked for, and the
+    # one `Restart=on-failure` must NOT count against StartLimitBurst.
+    assert exited == [143]
+    assert len(ws.wal_path("xyz:GOLD").read_text().strip().splitlines()) == 2
+    ws._LIVE.clear()
+
+
 def test_the_aggregator_cron_line_does_not_hand_flock_an_assignment():
     """`flock` EXECS its command — no shell — so an inline `VAR=x` right
     after the lock path becomes the program NAME. The shipped line did

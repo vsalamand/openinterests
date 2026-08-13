@@ -112,6 +112,12 @@ def health_path() -> Path:
     return REPO / "data" / "hlflow_health.json"
 
 
+#: The live collectors, so the SIGTERM handler can flush what the loop
+#: is holding. A module-level handle rather than a closure because the
+#: signal arrives from outside the loop entirely.
+_LIVE: dict = {}
+
+
 class Collector:
     """One instrument's live state: buffer, watermark, gaps."""
 
@@ -234,6 +240,8 @@ async def run(coins: list, connect, now_fn=None, stop_after: "int | None" = None
     without a network — the seam every fetcher in this repo carries."""
     now_fn = now_fn or (lambda: int(time.time()))
     cols = {c: Collector(c) for c in coins}
+    _LIVE.clear()
+    _LIVE.update(cols)                 # so SIGTERM can flush what we hold
     started, attempt = now_fn(), 0
     disconnects, frames = 0, 0
     last_flush = started
@@ -322,10 +330,19 @@ def main(argv=None) -> int:
               "cannot run. Install it in the venv.", file=sys.stderr)
         return 1
 
-    stopping = {"now": False}
-
+    # SIGTERM ARRIVES ONCE A DAY, BY DESIGN: run-daily restarts this unit
+    # after it hard-resets the tree, because nothing else would ever give
+    # the daemon a fix. The first version set a flag that nothing read —
+    # dead code wearing the shape of a guarantee — so a restart dropped
+    # whatever sat in the buffer. Flush, then leave.
     def _stop(*_a):
-        stopping["now"] = True
+        for col in _LIVE.values():
+            flush_wal(col)
+        write_health({"at": int(time.time()), "stopped": "SIGTERM",
+                      "dropped": {c: col.dropped for c, col in _LIVE.items()}})
+        # 143 = terminated by SIGTERM, the exit systemd expects for a
+        # stop it asked for. `Restart=on-failure` does not count it.
+        sys.exit(143)
     signal.signal(signal.SIGTERM, _stop)
 
     result = asyncio.run(run(coins, websockets.connect))
