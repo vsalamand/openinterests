@@ -39,10 +39,11 @@ carries that same author — and a trigger that is SPECIFIABLE from market
 data alone. Those are the two things that decide whether an idea can ever
 become a detector.
 
-There is deliberately NO popularity bar. See the note on MIN_ACCOUNTS
-below: counting how many strangers repeat a mechanism measures the
-crowd, not the edge, and it was filtering volume out of a funnel whose
-problem is that it has none.
+There is deliberately NO popularity bar and NO account priority — see
+NO POPULARITY GATE below. Counting how many strangers repeat a mechanism
+measures the crowd, not the edge; steering toward a style of account
+decides in advance what may be discovered. Both were removed on
+2026-08-12, and both had looked like rigour.
 """
 from __future__ import annotations
 
@@ -115,28 +116,20 @@ COST_PER_CALL_USD = 0.23
 #: design, in which every refusal is traced with its motive precisely so
 #: a filter that is too strict announces itself.
 #:
-#: TWO OF GROK'S OWN SUGGESTIONS ARE REFUSED, and the reasons matter
-#: more than the suggestions:
+#: WHAT WAS REFUSED, AND WHAT THAT REFUSAL BECAME. Grok proposed naming
+#: priority orderflow handles; that was refused as circular — we would
+#: have measured agreement among accounts we pre-selected. Vincent then
+#: pushed the same argument further and he was right: *« il ne faut pas
+#: limiter les comptes au style »*. Prioritising a STYLE is the same
+#: pre-selection wearing looser clothes — a mechanism from a macro
+#: trader, an options specialist or someone who does not use this
+#: vocabulary would be buried. So no account steering of any kind
+#: survives.
 #:
-#:   - **A whitelist of "priority" orderflow accounts.** It proposed
-#:     naming specific handles to search first. That would make the
-#:     distinct-accounts signal CIRCULAR — we would be measuring
-#:     agreement among accounts we had pre-selected — and the whitelist
-#:     itself was chosen by looking at data, which is the forking-paths
-#:     class the temporal lock exists to close. A source that only ever
-#:     hears from the people we told it to listen to cannot surprise us,
-#:     and being surprised is the entire point of a discovery stage.
-#:
-#:   - **A `strength` field scored by the model.** Today was spent
-#:     replacing model-asserted numbers with derived ones — the account
-#:     count is now computed from validated handles precisely because an
-#:     asserted count is unfalsifiable. A self-scored strength is the
-#:     same defect wearing a new name, and it would tempt a
-#:     prioritisation nobody can audit.
-#:
-#: Adopted from the same answer: grouping posts that describe one
-#: mechanism, exploring replies and threads, and accepting a mechanism
-#: that is not perfectly formulated.
+#: `strength` was also refused, as a model-asserted number. It is now
+#: RECORDED instead, because the objection was to it DECIDING, not to it
+#: existing: nothing gates on it, and stored beside the outcome it turns
+#: from a hidden opinion into a testable one.
 #:
 #: Measured on 2026-08-12: the written search plan cut 17 searches to 3,
 #: 180k input tokens to 15k and $0.226 to $0.040 — and returned `[]`
@@ -247,10 +240,11 @@ Marqueurs de causalité :
 because OR "tends to" OR "leads to" OR "when ... then" OR attracts OR
 causes OR "as a result" OR "parce que" OR "quand" OR "tend à"
 
-Priorise les comptes et styles :
-- Traders orderflow / CVD / volume profile / smart money
-- Posts avec engagement (likes/reposts/views) non négligeable
-- Threads et réponses (pas seulement les posts principaux)
+N'écarte AUCUN compte a priori : un mécanisme peut venir d'un trader
+macro, d'un spécialiste options, d'un compte peu suivi ou de quelqu'un
+qui n'emploie pas ce vocabulaire. Ce qui compte est le mécanisme, jamais
+qui le dit. Explore les threads et les réponses, pas seulement les posts
+principaux — un mécanisme s'explique souvent dans une réponse.
 
 Temps : strictement la fenêtre indiquée ci-dessus.
 
