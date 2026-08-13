@@ -1,50 +1,29 @@
-# Two things in one log.
-#
-# 1. THE WRITE PATH, re-run. The previous probe found stage 1 harvesting
-#    every morning and writing nothing: `--write` demanded a capture date
-#    and a cron has no human to supply one. Fixed and merged; this run
-#    proves the pool actually fills, which is the only evidence that
-#    matters — the block was green before, and green while writing zero
-#    rows is exactly the defect class this project keeps paying for.
-#
-# 2. THE VALIDATION. Standing instruction: validate what is built with the
-#    AI panel. The question is not "is this well executed" but "is the
-#    throughput diagnosis right, and what is the shortest path to R".
-#
-# Order trap: everything under review is merged to main BEFORE this marker
-# moves, and the greps abort rather than report on a stale tree.
+# Did the pool actually fill? The previous probe's answer scrolled past
+# the consult output. This is the only number that matters: R-10 says an
+# effect check on the invocation proves nothing, so read the artefact.
 set -e
 cd ~/openinterests
 git fetch --quiet origin main
 git reset --hard --quiet origin/main
 echo "=== HEAD: $(git rev-parse --short HEAD) ==="
-
-grep -q "appel vif" analysis/harvest_x.py \
-    || { echo "ABORT: the capture-date fix is not in this tree"; exit 1; }
-test -f docs/consult/2026-08-13-throughput.md \
-    || { echo "ABORT: the consult context is not in this tree"; exit 1; }
-
-set +e
-set -a; . ./.env; set +a
-
+set +a
 echo
-echo "############ 1. ÉTAPE 1 — LE JOURNAL, ÉCRITURE RÉELLE ############"
+wc -l data/idea_pool.jsonl 2>/dev/null || echo "VIVIER ABSENT — l'écriture ne marche toujours pas"
 echo
-PYTHONPATH=src ./.venv/bin/python analysis/harvest.py \
-    --journal data/filtered_cards.jsonl --write 2>&1 | tail -n 8
-
+echo "--- sources et dates de capture ---"
+./.venv/bin/python - <<'PY'
+import json, pathlib, collections
+p = pathlib.Path("data/idea_pool.jsonl")
+if not p.exists():
+    raise SystemExit("(absent)")
+rows = [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines() if l.strip()]
+print("total:", len(rows))
+print("par source:", dict(collections.Counter(r.get("source") for r in rows)))
+print("par date de capture:", dict(collections.Counter(r.get("captured") for r in rows)))
+for r in rows[-4:]:
+    print(" -", r.get("source"), r.get("captured"),
+          (r.get("observation") or "")[:90], "| traders:", r.get("handles"))
+PY
 echo
-echo "############ 2. ÉTAPE 1 — LA SOURCE X, ÉCRITURE RÉELLE ############"
-echo
-PYTHONPATH=src ./.venv/bin/python analysis/harvest_x.py --write 2>&1 | tail -n 12
-
-echo
-echo "############ 3. LE VIVIER ############"
-echo
-wc -l data/idea_pool.jsonl 2>/dev/null || echo "(vivier TOUJOURS absent — l'écriture ne marche pas)"
-
-echo
-echo "############ 4. VALIDATION MULTI-IA — le débit est-il la contrainte ############"
-echo
-PYTHONPATH=src ./.venv/bin/python analysis/consult.py \
-    --context docs/consult/2026-08-13-throughput.md --lens comex
+echo "--- santé (contrôle d'effet R-10) ---"
+PYTHONPATH=src ./.venv/bin/python deploy/health_check.py 2>&1 | grep -i "vivier\|idea pool\|health:"
