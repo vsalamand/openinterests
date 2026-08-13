@@ -1,14 +1,15 @@
-# LES 109 MARCHÉS DE xyz, EN ENTIER — pour trouver l'argent et le nasdaq
-# par leur VRAI ticker.
+# CE QUI DECIDE L'ARCHITECTURE DU COLLECTEUR.
 #
-# Vincent veut ajouter le silver et le nasdaq. Je ne devine pas leurs
-# noms : la sonde d'il y a une heure a classé FARTCOIN en RWA parce que
-# son nom contient « COIN », et un ticker inventé ici câblerait un
-# instrument qui n'existe pas — ou pire, le mauvais.
+# `recentTrades` existe et rend side/px/sz/time/tid — exactement ce
+# qu'il faut pour un delta taker. Mais il a rendu DIX trades, quand BTC
+# en fait 145 par bougie de 5m : un cron en capturerait ~3%, ce qui
+# donnerait un ECHANTILLON biaise vers la fin de chaque appel, pas un
+# recensement. Un percentile de delta construit la-dessus ne serait pas
+# comparable a celui de Binance, et c'est precisement ce que T6 compare.
 #
-# `xyz:XYZ100` est peut-être déjà le nasdaq (indice maison de TradeXYZ),
-# ou pas ; `km:USTECH` et `mkts:USTECH` portent un nom qui y ressemble.
-# La liste tranche.
+# Deux questions, et elles tranchent entre un cron et un service :
+#   1. `recentTrades` accepte-t-il une fenetre ou une limite plus large
+#   2. une bibliotheque WebSocket est-elle disponible dans le venv
 set -e
 cd ~/openinterests
 git fetch --quiet origin main
@@ -17,59 +18,71 @@ echo "=== HEAD: $(git rev-parse --short HEAD) ==="
 set +e
 set -a; . ./.env; set +a
 
+echo
+echo "### 1. recentTrades ACCEPTE-T-IL PLUS QUE 10 ?"
 PYTHONPATH=src ./.venv/bin/python - <<'PY'
 import time
 from openinterests.data.adapters.hyperliquid import HL
 from openinterests.data.http import post_json
-
-def markets(dex):
-    data = post_json(HL, {"type": "metaAndAssetCtxs", "dex": dex})
-    out = []
-    for meta, ctx in zip(data[0]["universe"], data[1]):
-        try:
-            oi = float(ctx.get("openInterest") or 0)
-            px = float(ctx.get("markPx") or ctx.get("oraclePx") or 0)
-        except (TypeError, ValueError):
-            oi = px = 0.0
-        out.append((meta.get("name"), oi * px, meta.get("szDecimals")))
-    return sorted(out, key=lambda r: -r[1])
-
-print("### xyz — LES 109 MARCHÉS PAR OI")
-rows = markets("xyz")
-for name, notional, dec in rows:
-    print(f"   {name:16s} {notional/1e6:9,.1f} M$   szDecimals={dec}")
-
-print()
-print("### CE QUI RESSEMBLE À DE L'ARGENT OU AU NASDAQ, TOUS DEX")
-for dex in ("xyz", "flx", "km", "mkts", "para", "cash", "abcd", "vntl"):
+now_ms = int(time.time() * 1000)
+shapes = [
+    ("nu", {"type": "recentTrades", "coin": "BTC"}),
+    ("n=500", {"type": "recentTrades", "coin": "BTC", "n": 500}),
+    ("limit=500", {"type": "recentTrades", "coin": "BTC", "limit": 500}),
+    ("startTime", {"type": "recentTrades", "coin": "BTC",
+                   "startTime": now_ms - 600_000}),
+    ("req", {"type": "recentTrades",
+             "req": {"coin": "BTC", "startTime": now_ms - 600_000,
+                     "endTime": now_ms}}),
+]
+for label, body in shapes:
     try:
-        for name, notional, _ in markets(dex):
-            up = (name or "").upper()
-            if any(k in up for k in ("SILV", "XAG", "NASDAQ", "NDX",
-                                     "USTECH", "TECH100", "100")):
-                print(f"   {dex}:{name:16s} {notional/1e6:9,.1f} M$")
+        got = post_json(HL, body)
     except Exception as e:
-        print(f"   {dex}: ÉCHEC {type(e).__name__}: {e}")
+        print(f"   {label:12s} ECHEC {type(e).__name__}: {str(e)[:90]}")
+        continue
+    if isinstance(got, list):
+        span = 0
+        if got:
+            ts = [int(t["time"]) for t in got if "time" in t]
+            span = (max(ts) - min(ts)) / 1000 if ts else 0
+        print(f"   {label:12s} {len(got):4d} trades · couvre {span:.0f}s")
+    else:
+        print(f"   {label:12s} inattendu: {str(got)[:100]}")
+PY
 
-print()
-print("### PROFONDEUR ET CONTINUITÉ DES CANDIDATS")
+echo
+echo "### 2. UNE BIBLIOTHEQUE WEBSOCKET DANS LE VENV ?"
+for mod in websocket websockets aiohttp; do
+  ./.venv/bin/python -c "import $mod, sys; print('   $mod OK', getattr($mod,'__version__','?'))" 2>/dev/null \
+    || echo "   $mod ABSENT"
+done
+echo "   (pip install possible ? on teste a sec)"
+./.venv/bin/pip install --dry-run websocket-client 2>&1 | tail -n 3
+
+echo
+echo "### 3. COMBIEN DE TRADES PAR BOUGIE, PAR INSTRUMENT HL"
+PYTHONPATH=src ./.venv/bin/python - <<'PY'
+import time
+from openinterests.data.adapters.hyperliquid import HL
+from openinterests.data.http import post_json
 now = int(time.time())
-for coin in ("xyz:SP500", "xyz:GOLD", "xyz:BRENTOIL", "xyz:XYZ100",
-             "xyz:SILVER", "xyz:NASDAQ", "xyz:USTECH", "flx:SILVER",
-             "mkts:USTECH"):
+for coin in ("BTC", "HYPE", "xyz:SP500", "xyz:GOLD", "xyz:SILVER",
+             "xyz:BRENTOIL", "xyz:XYZ100"):
     try:
-        got = post_json(HL, {"type": "candleSnapshot",
-                             "req": {"coin": coin, "interval": "5m",
-                                     "startTime": (now - 7 * 86400) * 1000,
-                                     "endTime": now * 1000}})
+        c = post_json(HL, {"type": "candleSnapshot",
+                           "req": {"coin": coin, "interval": "5m",
+                                   "startTime": (now - 7200) * 1000,
+                                   "endTime": now * 1000}})
     except Exception as e:
-        print(f"   {coin:16s} ÉCHEC {type(e).__name__}")
+        print(f"   {coin:14s} ECHEC {type(e).__name__}")
         continue
-    if not got:
-        print(f"   {coin:16s} n'existe pas (0 bougie)")
+    ns = [int(x.get("n") or 0) for x in c or []]
+    if not ns:
+        print(f"   {coin:14s} aucune bougie")
         continue
-    ts = sorted(int(c["t"]) // 1000 for c in got)
-    gaps = [b - a for a, b in zip(ts, ts[1:]) if b - a > 300]
-    print(f"   {coin:16s} {len(ts):5d}/2016 bougies · {len(gaps)} trous · "
-          f"dernier close {got[-1]['c']}")
+    ns.sort()
+    print(f"   {coin:14s} trades/5m : median {ns[len(ns)//2]:5d} · "
+          f"max {ns[-1]:5d} · un appel de 10 en couvre "
+          f"{1000/max(ns[len(ns)//2],1):.0f}%")
 PY

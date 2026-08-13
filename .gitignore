@@ -40,3 +40,4 @@ uv.lock
 
 # The served dashboard page — a runtime output like every journal.
 public/
+data/hlflow_5m_*.jsonl

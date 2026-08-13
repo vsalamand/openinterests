@@ -40,6 +40,7 @@ from openinterests.cards import journal as journal_mod
 from openinterests.cards import resolver as cards_resolver
 from openinterests.cards.schema import iso, new_card_id
 from openinterests.intraday import aperture
+from openinterests.intraday import hlflow
 from openinterests.intraday import instruments
 from openinterests.intraday import session as S
 from openinterests.intraday.context import build_states21
@@ -172,9 +173,25 @@ FLOW_FAMILIES = ("t3_capitulation", "t2_absorption", "t4_pullback",
                  "t1_sweep_cvd", "t6_cvd_oi")
 
 
-def has_taker_flow(asset: str) -> bool:
-    """True when the asset's venue serves a buy/sell split."""
-    return VENUES.get(asset, "binance") == "binance"
+def has_taker_flow(asset: str, candles: "list | None" = None) -> bool:
+    """True when a taker split is actually available for this asset.
+
+    VENUE first, DATA second. Binance serves the split natively. On
+    Hyperliquid it is rebuilt by `hlflow_collect.py` and only exists
+    where the measured coverage cleared the bar — so the gate opens on
+    the CANDLES, not on a venue name, and it opens by itself as coverage
+    improves rather than needing a constant flipped.
+    
+    Every bar must carry it, not most: `detect22` reads taker volume as
+    `float(c.get("tb") or 0)`, so a single bar without it computes
+    delta = -volume and injects one fabricated capitulation into a
+    percentile drawn from real ones. A partial split is worse than none.
+    """
+    if VENUES.get(asset, "binance") == "binance":
+        return True
+    if not candles:
+        return False
+    return all(c.get("tb") is not None for c in candles)
 CACHE_DIR = Path("data")
 #: The brief's assembled state, where the options block lives. The gamma
 #: selector reads it rather than calling Deribit every five minutes:
@@ -187,6 +204,19 @@ DAYS_KEPT = 45      # enough for the 28-day state warmup + margin
 
 def _sym(asset: str) -> str:
     return f"{asset}USDT"
+
+
+def _read_jsonl(path: Path) -> list:
+    out = []
+    if not path.exists():
+        return out
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            try:
+                out.append(json.loads(line))
+            except ValueError:
+                continue
+    return out
 
 
 def slug(asset: str) -> str:
@@ -423,6 +453,24 @@ def refresh_candles(asset: str, now_ts: int, fetcher=None) -> list:
                 rows.append(row)
             last = chunk[-1]["t"]
             frm = last + S.SPAN_5M
+    # THE COLLECTED TAKER SPLIT (2026-08-13). Hyperliquid serves no
+    # buy/sell breakdown, so `hlflow_collect.py` rebuilds it from
+    # `recentTrades` and writes one row per 5m bucket — carrying `tb`
+    # ONLY where the measured coverage clears `hlflow.MIN_COVERAGE`.
+    #
+    # Grafted here rather than inside the fetch loop so a bucket
+    # collected AFTER its candle was cached still reaches the detectors:
+    # the collector and the candle fetch run on different clocks, and
+    # merging only at write time would silently drop every split that
+    # arrived late.
+    if VENUES.get(asset, "binance") != "binance":
+        splits = hlflow.usable(_read_jsonl(
+            CACHE_DIR / f"hlflow_5m_{slug(asset)}.jsonl"))
+        if splits:
+            for r in rows:
+                tb = splits.get(r["t"])
+                if tb is not None:
+                    r["tb"] = tb
     cutoff = now_ts - DAYS_KEPT * S.DAY_S
     keep = sorted((r for r in rows if r["t"] >= cutoff),
                   key=lambda r: r["t"])
@@ -934,7 +982,7 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
                 # inversion is the false-negative class R-05 closed in
                 # the veto.
                 if setup["family"] in FLOW_FAMILIES \
-                        and not has_taker_flow(asset):
+                        and not has_taker_flow(asset, day_candles):
                     continue
                 select_fn = (confluence_momentum
                              if setup["family"] == "t4_pullback"
