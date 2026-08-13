@@ -1,45 +1,43 @@
-# Idle. Nothing runs on a push that touches this file.
+# Stage 4, measured for the first time. `select_min_read` was written
+# BEFORE the first card carrying `sel_score` existed — that ordering is
+# its whole guarantee — and it has never been run.
 #
-# Idled because the X harvest costs real money per call, and because the
-# thing to stop doing is exactly what the last four runs did: tune a
-# source on single calls.
+# It is free, its protocol is pre-registered, and the selection link is
+# the most negative in the chain (-0.604R, on n=1). If the layer costs R
+# rather than adding it, that is the single most valuable thing the lab
+# can learn tonight.
 #
-# THE STATE OF THAT MEASUREMENT, so the next session does not repeat it.
-# Five calls, 2026-08-12:
-#
-#   plan  filter   searches  ideas
-#   no    strict   17        4
-#   no    strict   17        []      <- the control that matters
-#   yes   strict    3        []
-#   yes   loose     3        []
-#   yes   loose     0        []
-#
-# The second row predates the search plan AND the filter, so neither can
-# be blamed for the silence: the dominant effect is the model's own
-# variance, which was documented that same morning and then reasoned
-# past. One conclusion is safe — the written plan cuts cost by ~82%
-# ($0.226 -> $0.040) — and nothing else is measured at n=1 per cell.
-#
-# The next move is not another single call. It is to let the daily run
-# accumulate a yield rate, which is the only thing that can divide cost
-# by ideas on a source this variable.
-#
-# Write a command below and push to run it on the VPS. Three traps this
-# channel has charged us for — all avoided by the header every probe
-# should open with:
-#
-#   set -e
-#   cd ~/openinterests
-#   git fetch --quiet origin main
-#   git reset --hard --quiet origin/main
-#   echo "=== HEAD: $(git rev-parse --short HEAD) ==="
-#
-#  1. probe.yml runs `git checkout FETCH_HEAD -- deploy/.probe` and does
-#     NOT sync the tree — without the reset, analysis code merged this
-#     session runs at whatever the last cron left.
-#  2. ORDER: the probe fires on the push that TOUCHES this marker, and
-#     that push lands on the BRANCH — so anything under review must be
-#     MERGED FIRST.
-#  3. A probe that depends on a specific version should grep a MARKER of
-#     that version and `exit 1` when the count is zero.
-echo "probe idle — nothing to run"
+# Then the R chain and the harvest, so one log carries the whole cycle
+# state after T2 was wired.
+set -e
+cd ~/openinterests
+git fetch --quiet origin main
+git reset --hard --quiet origin/main
+echo "=== HEAD: $(git rev-parse --short HEAD) ==="
+grep -q "detect_t2_absorption" scripts/intraday_scan.py \
+    || { echo "ABORT: T2 is not wired in this tree"; exit 1; }
+
+set +e
+set -a; . ./.env; set +a
+
+echo
+echo "############ 1. LA SÉLECTION — lecture pré-enregistrée ############"
+echo
+PYTHONPATH=src ./.venv/bin/python analysis/select_min_read.py
+
+echo
+echo "############ 2. LA CHAÎNE DU R ############"
+echo
+PYTHONPATH=src ./.venv/bin/python analysis/r_attribution.py \
+    --journal data/filtered_cards.jsonl
+
+echo
+echo "############ 3. LA MOISSON DU JOURNAL ############"
+echo
+PYTHONPATH=src ./.venv/bin/python analysis/harvest.py \
+    --journal data/filtered_cards.jsonl
+
+echo
+echo "############ 4. ÉTAT DE LA RECHERCHE ############"
+echo
+PYTHONPATH=src ./.venv/bin/python analysis/research_state.py
