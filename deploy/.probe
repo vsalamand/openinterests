@@ -1,8 +1,16 @@
-# LE COÛT RÉEL, et l'état de ce qui tourne — mesuré, pas estimé.
+# LES RWA SUR HYPERLIQUID — la prémisse, mesurée.
 #
-# Vincent demande combien coûte le système en l'état. Le journal des
-# métriques porte le coût de chaque appel depuis le début, donc la
-# réponse est une somme, pas une projection.
+# Vincent : « 50% de l'open interest d'HL provient des RWA ». C'est une
+# affirmation vérifiable, et le carnet d'HL est on-chain : `metaAndAssetCtxs`
+# sert l'univers complet avec l'OI de chaque marché. Donc on mesure au lieu
+# de croire ou de contredire — et si c'est vrai, c'est l'argument le plus
+# fort du jour pour ce chantier.
+#
+# Trois questions, dans l'ordre où elles décident :
+#   1. quels marchés RWA existent, et quelle part de l'OI total
+#   2. servent-ils des bougies 5m, et sur quelle profondeur
+#   3. ces bougies portent-elles une SESSION (trous nocturnes, week-end) —
+#      la question qui décide si nos détecteurs peuvent les lire du tout
 set -e
 cd ~/openinterests
 git fetch --quiet origin main
@@ -11,70 +19,80 @@ echo "=== HEAD: $(git rev-parse --short HEAD) ==="
 set +e
 set -a; . ./.env; set +a
 
-echo
-echo "############ 1. COÛT RÉEL PAR PRODUIT, 30 DERNIERS JOURS ############"
-echo
 PYTHONPATH=src ./.venv/bin/python - <<'PY'
-import json, pathlib, collections, datetime
-p = pathlib.Path("data/metrics.jsonl")
-if not p.exists():
-    raise SystemExit("(pas de métriques)")
+import time, collections
+from openinterests.data.adapters.hyperliquid import HL, fetch_candles
+from openinterests.data.http import post_json
+
+print("### 1. L'UNIVERS HL ET SON OPEN INTEREST")
+data = post_json(HL, {"type": "metaAndAssetCtxs"})
+try:
+    universe = data[0]["universe"]
+    ctxs = data[1]
+except Exception as e:
+    raise SystemExit(f"forme inattendue: {type(e).__name__}: {e}")
+
 rows = []
-for ln in p.read_text(encoding="utf-8").splitlines():
-    if ln.strip():
-        try:
-            rows.append(json.loads(ln))
-        except ValueError:
-            pass
-today = datetime.date.today()
-cut = (today - datetime.timedelta(days=30)).isoformat()
-recent = [r for r in rows if str(r.get("ts") or r.get("date") or "")[:10] >= cut]
-print(f"lignes de métriques : {len(rows)} au total, {len(recent)} sur 30j")
-print("clés d'une ligne :", sorted(recent[-1]) if recent else "—")
+for meta, ctx in zip(universe, ctxs):
+    name = meta.get("name")
+    try:
+        oi = float(ctx.get("openInterest") or 0)
+        px = float(ctx.get("markPx") or ctx.get("oraclePx") or 0)
+    except (TypeError, ValueError):
+        oi = px = 0.0
+    rows.append((name, oi * px, meta.get("szDecimals"), meta.get("isDelisted")))
 
-def cost_of(r):
-    for k in ("cost_usd", "usd", "cost", "spend_usd"):
-        if isinstance(r.get(k), (int, float)):
-            return float(r[k])
-    return None
+rows = [r for r in rows if not r[3]]
+total = sum(r[1] for r in rows) or 1.0
+rows.sort(key=lambda r: -r[1])
+print(f"{len(rows)} marchés actifs · OI notionnel total ~{total/1e6:,.0f} M$")
+print()
+print("-- top 25 par OI notionnel --")
+for name, notional, _dec, _d in rows[:25]:
+    print(f"   {name:12s} {notional/1e6:10,.1f} M$   {100*notional/total:5.2f}%")
 
-by_product = collections.Counter()
-by_day = collections.Counter()
-calls = collections.Counter()
-unpriced = 0
-for r in recent:
-    c = cost_of(r)
-    key = r.get("product") or r.get("kind") or "?"
-    calls[key] += 1
-    if c is None:
-        unpriced += 1
+# RWA heuristic: a ticker that is NOT a known crypto shape. Listed
+# explicitly rather than pattern-matched, because "looks like a stock"
+# is not a definition and a wrong bucket would invent the very number
+# this probe exists to check.
+KNOWN_RWA_HINTS = ("XAU", "GOLD", "XAG", "SILVER", "OIL", "WTI", "BRENT",
+                   "NG", "SPX", "SPY", "QQQ", "NDX", "TSLA", "AAPL",
+                   "NVDA", "MSTR", "COIN", "META", "AMZN", "GOOGL",
+                   "MSFT", "HOOD", "CRCL", "EUR", "JPY", "US500", "US100")
+rwa = [r for r in rows if any(h in (r[0] or "").upper() for h in KNOWN_RWA_HINTS)]
+print()
+print("-- marchés reconnus comme RWA/commodities --")
+if not rwa:
+    print("   AUCUN sur cette liste d'indices — soit HL n'en cote pas,")
+    print("   soit ils portent des noms que cette heuristique rate.")
+    print("   Dans les deux cas la part de 50% n'est pas confirmée ICI ;")
+    print("   voir la liste complète ci-dessous avant de conclure.")
+for name, notional, _dec, _d in rwa:
+    print(f"   {name:12s} {notional/1e6:10,.1f} M$   {100*notional/total:5.2f}%")
+print(f"   -> part RWA reconnue : {100*sum(r[1] for r in rwa)/total:.1f}%")
+print()
+print("-- univers complet (noms seuls) --")
+print("   " + " ".join(sorted(r[0] for r in rows)))
+
+print()
+print("### 2. BOUGIES 5m : PROFONDEUR ET SESSION")
+now = int(time.time())
+probe_syms = [r[0] for r in rwa[:4]] or [r[0] for r in rows[:2]]
+for sym in probe_syms:
+    try:
+        c = fetch_candles("5m", (now - 7 * 86400) * 1000, now * 1000, coin=sym)
+    except Exception as e:
+        print(f"   {sym:12s} ÉCHEC {type(e).__name__}: {e}")
         continue
-    by_product[key] += c
-    by_day[str(r.get("ts") or r.get("date") or "")[:10]] += c
-print()
-print("| produit | coût 30j | appels |")
-print("|---|---|---|")
-for k in sorted(by_product, key=lambda k: -by_product[k]):
-    print(f"| {k} | {by_product[k]:.2f} $ | {calls[k]} |")
-total = sum(by_product.values())
-days = max(len(by_day), 1)
-print()
-print(f"TOTAL 30j : {total:.2f} $ · jours avec dépense : {days} · "
-      f"moyenne {total/days:.2f} $/jour · extrapolation {total/days*30:.2f} $/mois")
-print(f"lignes sans coût : {unpriced} (appels non instrumentés)")
+    if not c:
+        print(f"   {sym:12s} 0 bougie")
+        continue
+    # A continuous 5m tape over 7 days is 2016 candles. Far fewer means
+    # the market HALTS — which is the whole question: our detectors read
+    # `prior day` as a UTC day, and a UTC day containing a 17h halt is
+    # not a session.
+    gaps = sum(1 for a, b in zip(c, c[1:]) if b["t"] - a["t"] > 300)
+    biggest = max((b["t"] - a["t"] for a, b in zip(c, c[1:])), default=0)
+    print(f"   {sym:12s} {len(c):5d}/2016 bougies · {gaps} trous · "
+          f"plus grand trou {biggest/3600:.1f}h")
 PY
-
-echo
-echo "############ 2. CE QUI TOURNE, ET DEPUIS QUAND ############"
-echo
-crontab -l 2>/dev/null | grep -v "^#" | sed 's/^/  /'
-echo
-echo "-- taille des journaux --"
-wc -l data/filtered_cards.jsonl data/cards.jsonl data/idea_pool.jsonl 2>/dev/null
-
-echo
-echo "############ 3. LE DÉBIT DU JOUR ############"
-echo
-PYTHONPATH=src ./.venv/bin/python analysis/r_attribution.py \
-    --journal data/filtered_cards.jsonl 2>&1 \
-    | grep -iE "^## Cohorte|Débit sélectionné|REMPLISSAGE|Glissement" | head -n 20
