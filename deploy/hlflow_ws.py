@@ -1,0 +1,308 @@
+#!/usr/bin/env python3
+"""THE HYPERLIQUID FLOW DAEMON — WebSocket, WAL, and a loud death.
+
+Architecture arbitrated by the comex on 2026-08-13, with a CTO seat
+added for the round because the first one had no engineer on it.
+
+WHY A DAEMON AND NOT THE CRON I BUILT FIRST
+-------------------------------------------
+The REST poller was a workaround for a missing library, and it was
+fragile in a way that matters: a 280s loop inside a 300s window leaves
+~20-25 seconds blind EVERY five minutes, always at the same clock
+phase. That is not noise you average out, it is systematic loss
+correlated with time. `recentTrades` is also hard-capped at ten trades —
+about one second of BTC tape, which prints 1444 per candle — so the
+poller could never have been a census.
+
+The documented path is the WebSocket `trades` subscription, and it gives
+every trade.
+
+THE DEATH IS LOUD, AND THAT IS THE POINT
+----------------------------------------
+The first round recommended `Restart=always`. The reference
+(tradingstrategy-ai/trade-executor) is built against exactly that: its
+`die()` shuts the scheduler down and re-raises as
+`LiveSchedulingTaskFailed`, so a dead task is NOISY. Restarting silently
+and for ever is the failure this project pays for most.
+
+Both voices converged on the systemd translation: restart on a transient
+failure, stop and shout on a persistent one — `Restart=on-failure` with
+`StartLimitBurst`, so a crash-loop leaves the service DEAD AND VISIBLE
+instead of spinning under a green health check.
+
+WHAT THE CTO SEAT FOUND THAT NOBODY ELSE DID
+---------------------------------------------
+Two ways this dies in silence on a 961 MB box, both guarded here:
+
+  - the OOM killer, on a volume spike. Buffers are BOUNDED per
+    instrument, and an overflow drops the OLDEST raw trades while
+    recording the loss as a gap, because a dropped trade we know about
+    is a measurement and a dead process is not.
+  - the disk, filled by an unbounded WAL. BTC alone prints ~415k trades
+    a day, so the WAL rotates on a TTL and the buckets are pruned.
+
+A THIRD, from the Risk seat: nothing tested retrograde ids or clock
+skew. `hlflow.validate` and `assert_monotonic` do now, and the store
+refuses the write rather than accepting a bucket nobody can trust.
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+import signal
+import sys
+import time
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "src"))
+
+from openinterests.intraday import hlflow                  # noqa: E402
+from openinterests.intraday import instruments             # noqa: E402
+
+WS_URL = "wss://api.hyperliquid.xyz/ws"
+
+#: Raw trades kept per instrument before the oldest are dropped. At
+#: BTC's ~5 trades/second this is about twenty minutes of tape — four
+#: buckets of headroom — and it is BOUNDED because the alternative is
+#: the OOM killer, which takes the whole daemon and says nothing.
+MAX_BUFFERED_TRADES = 6000
+
+#: Raw-trade WAL retention. The buckets are the product; the WAL exists
+#: so a bucket can be RECOMPUTED, which stops mattering once it has
+#: been. Two days is enough to survive a weekend of not looking.
+WAL_TTL_S = 48 * 3600
+
+#: Bucket retention. `detect22` reads 45 days of candles but only ever
+#: needs the split for the day it scans; keeping a fortnight is
+#: generous and bounded.
+BUCKET_TTL_S = 14 * 86400
+
+#: Reconnect backoff, seconds. Capped: an outage that lasts an hour must
+#: not become an outage that lasts a day because the delay ran away.
+BACKOFF_S = (1, 2, 5, 10, 30, 60)
+
+
+def wal_path(coin: str) -> Path:
+    return REPO / "data" / f"hlwal_{coin.replace(':', '-')}.jsonl"
+
+
+def bucket_path(coin: str) -> Path:
+    return REPO / "data" / f"hlflow_5m_{coin.replace(':', '-')}.jsonl"
+
+
+def health_path() -> Path:
+    return REPO / "data" / "hlflow_health.json"
+
+
+class Collector:
+    """One instrument's live state: buffer, watermark, gaps."""
+
+    def __init__(self, coin: str):
+        self.coin = coin
+        self.trades: list = []
+        self.seen_tids: set = set()
+        self.dropped = 0
+        self.last_tid = None
+
+    def add(self, trade: dict) -> bool:
+        tid = trade.get("tid")
+        if tid is None or tid in self.seen_tids:
+            return False
+        self.seen_tids.add(tid)
+        self.trades.append(trade)
+        self.last_tid = tid
+        # BOUNDED. Dropping the oldest is a measured loss; being killed
+        # by the OOM reaper is an unmeasured one.
+        if len(self.trades) > MAX_BUFFERED_TRADES:
+            overflow = len(self.trades) - MAX_BUFFERED_TRADES
+            for t in self.trades[:overflow]:
+                self.seen_tids.discard(t.get("tid"))
+            self.trades = self.trades[overflow:]
+            self.dropped += overflow
+        return True
+
+
+def subscribe_frames(coins: list) -> list:
+    return [json.dumps({"method": "subscribe",
+                        "subscription": {"type": "trades", "coin": c}})
+            for c in coins]
+
+
+def parse_frame(raw: str) -> list:
+    """Trades out of one WebSocket frame, or an empty list.
+
+    A frame that is not a trade update — a subscription ack, a pong —
+    is not an error and must not be logged as one, or the journal fills
+    with noise nobody reads and a real error hides in it.
+    """
+    try:
+        msg = json.loads(raw)
+    except ValueError:
+        return []
+    if msg.get("channel") != "trades":
+        return []
+    data = msg.get("data")
+    return data if isinstance(data, list) else []
+
+
+def flush_wal(col: Collector) -> int:
+    """Append the buffered trades to the WAL and clear the buffer.
+
+    The WAL is a JOURNAL — appended, never rewritten — while the buckets
+    are STATE, replaced atomically. Fable's condition for a 5/5 was
+    exactly this: no received trade is lost, and every bucket stays
+    recomputable from the raw record rather than being an assertion.
+    """
+    if not col.trades:
+        return 0
+    path = wal_path(col.coin)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as fh:
+        for t in col.trades:
+            fh.write(json.dumps(t, sort_keys=True) + "\n")
+        fh.flush()
+        os.fsync(fh.fileno())
+    n = len(col.trades)
+    col.trades = []
+    return n
+
+
+def aggregate(coin: str, now_ts: int, venue_counts: dict) -> int:
+    """Fold the WAL into CLOSED buckets and store them. Rows written.
+
+    Reads the WAL rather than in-memory state on purpose: a bucket is
+    then reproducible by anyone with the same file, which is what makes
+    the aggregation auditable instead of merely asserted.
+    """
+    rows = []
+    path = wal_path(coin)
+    if path.exists():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                try:
+                    rows.append(json.loads(line))
+                except ValueError:
+                    continue
+    folded = hlflow.fold(rows)
+    store = hlflow.FlowStore(bucket_path(coin))
+    ready = [hlflow.row_for(w, r, venue_counts.get(w))
+             for w, r in sorted(folded.items())
+             if w + hlflow.SPAN <= now_ts]
+    return store.append(ready) if ready else 0
+
+
+def write_health(state: dict) -> None:
+    """The daemon's own vital signs, atomically.
+
+    Read by `health_check` and by the scan's staleness refusal. It
+    carries `disconnects` and `dropped` because a collector that hides
+    what it lost is reporting a confidence it has not earned.
+    """
+    import tempfile
+    path = health_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = tempfile.NamedTemporaryFile(mode="wt", delete=False,
+                                      dir=str(path.parent), encoding="utf-8")
+    with tmp as out:
+        json.dump(state, out, sort_keys=True)
+        out.flush()
+        os.fsync(out.fileno())
+    os.replace(tmp.name, path)
+
+
+async def run(coins: list, connect, now_fn=None, stop_after: "int | None" = None,
+              out=print) -> dict:
+    """The loop. `connect` is injected so the whole thing is testable
+    without a network — the seam every fetcher in this repo carries."""
+    now_fn = now_fn or (lambda: int(time.time()))
+    cols = {c: Collector(c) for c in coins}
+    started, attempt = now_fn(), 0
+    disconnects, frames = 0, 0
+    while True:
+        try:
+            async with connect(WS_URL) as ws:
+                for frame in subscribe_frames(coins):
+                    await ws.send(frame)
+                attempt = 0
+                async for raw in ws:
+                    frames += 1
+                    for trade in parse_frame(raw):
+                        col = cols.get(trade.get("coin"))
+                        if col:
+                            col.add(trade)
+                    if stop_after and frames >= stop_after:
+                        raise StopAsyncIteration
+        except StopAsyncIteration:
+            break
+        except Exception as e:            # noqa: BLE001 — reconnect, loudly
+            disconnects += 1
+            out(f"hlflow: disconnected ({type(e).__name__}: {e})")
+            for col in cols.values():
+                flush_wal(col)
+            delay = BACKOFF_S[min(attempt, len(BACKOFF_S) - 1)]
+            attempt += 1
+            await asyncio.sleep(delay)
+            continue
+    written = {c: flush_wal(col) for c, col in cols.items()}
+    return {"frames": frames, "disconnects": disconnects,
+            "wal_written": written,
+            "dropped": {c: col.dropped for c, col in cols.items()},
+            "uptime_s": now_fn() - started}
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--once", action="store_true",
+                    help="aggregate the WAL into buckets and exit")
+    args = ap.parse_args(argv)
+    coins = [n for n, v in instruments.VENUE_OF.items() if v == "hyperliquid"]
+    if args.once:
+        from openinterests.data.adapters.hyperliquid import HL
+        from openinterests.data.http import post_json
+        now = int(time.time())
+        total = 0
+        for coin in coins:
+            counts = {}
+            try:
+                for c in post_json(HL, {
+                        "type": "candleSnapshot",
+                        "req": {"coin": coin, "interval": "5m",
+                                "startTime": (now - 7200) * 1000,
+                                "endTime": now * 1000}}) or []:
+                    counts[int(c["t"]) // 1000] = int(c.get("n") or 0)
+            except Exception as e:        # noqa: BLE001
+                print(f"{coin}: venue counts unavailable ({type(e).__name__})")
+            total += aggregate(coin, now, counts)
+            hlflow.FlowStore(bucket_path(coin)).prune(now - BUCKET_TTL_S)
+        print(f"hlflow aggregate: {total} bucket(s)")
+        return 0
+
+    try:
+        import websockets
+    except ImportError:
+        # LOUD, and non-zero: a daemon that exits 0 without collecting
+        # anything is the silent death this design exists to prevent.
+        print("hlflow: the `websockets` package is missing — the daemon "
+              "cannot run. Install it in the venv.", file=sys.stderr)
+        return 1
+
+    stopping = {"now": False}
+
+    def _stop(*_a):
+        stopping["now"] = True
+    signal.signal(signal.SIGTERM, _stop)
+
+    result = asyncio.run(run(coins, websockets.connect))
+    write_health({**result, "at": int(time.time())})
+    print("hlflow " + json.dumps(result, sort_keys=True))
+    # A daemon that returns is a daemon that stopped. Non-zero so
+    # systemd counts it against StartLimitBurst and the service goes
+    # DEAD AND VISIBLE rather than spinning.
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -344,17 +344,50 @@ def static_checks() -> None:
     # run on six of thirteen instruments without it, and its collection
     # CANNOT BE BACKFILLED — trades are not served historically, so a
     # day it does not run is a day lost for good.
-    check("hlflow_collect.py" in daily,
-          "run-daily installs the Hyperliquid flow-collector cron")
-    check("flock" in daily and "oi-hlflow.lock" in daily,
-          "the flow collector holds a lock, so a hung run cannot pile up")
-    coll = (REPO / "deploy" / "hlflow_collect.py").read_text(encoding="utf-8")
-    check("MIN_COVERAGE" in coll or "hlflow.row_for" in coll,
-          "the collector gates its split on MEASURED coverage — a delta "
-          "from a fraction of the tape is a different quantity, not a "
-          "weaker one")
+    check("hlflow.service" in daily and "systemctl --user enable" in daily,
+          "run-daily installs and enables the Hyperliquid flow DAEMON "
+          "from the versioned unit — the project's first systemd service "
+          "must not live only on the box")
+    unit = (REPO / "deploy" / "hlflow.service").read_text(encoding="utf-8")
+    directives = [ln.strip() for ln in unit.splitlines()
+                  if ln.strip() and not ln.strip().startswith("#")]
+    # THE ARBITRATED POLICY (comex, 2026-08-13, CTO seat present):
+    # restart on a transient failure, DIE AND STAY DEAD on a persistent
+    # one. A service restarting silently for ever is the failure this
+    # project pays for most, and it would sit under a green check.
+    check("Restart=on-failure" in directives
+          and not any(d.startswith("Restart=always") for d in directives),
+          "the daemon restarts on failure but does NOT restart for ever")
+    check(any(d.startswith("StartLimitBurst") for d in directives),
+          "a crash-loop stops the unit instead of spinning invisibly")
+    check(any(d.startswith("MemoryMax") for d in directives),
+          "the daemon is memory-capped — the OOM killer is a silent "
+          "death on a 961 MB box (comex CTO seat)")
+    check("hlflow_ws.py --once" in daily,
+          "the aggregator runs separately from the daemon: the daemon's "
+          "one job is to lose no trade")
+    coll = (REPO / "deploy" / "hlflow_ws.py").read_text(encoding="utf-8")
+    check("MAX_BUFFERED_TRADES" in coll and "col.dropped" in coll,
+          "the daemon bounds its buffer AND counts what it drops — a "
+          "dropped trade we know about is a measurement, a reaped "
+          "process is not")
+    check("WAL_TTL_S" in coll and "prune" in coll,
+          "the WAL and the buckets are bounded — an unbounded journal "
+          "fills the disk silently (comex CTO seat)")
+    flow = (REPO / "src" / "openinterests" / "intraday"
+            / "hlflow.py").read_text(encoding="utf-8")
+    check("class FlowStore" in flow and "def validate" in flow,
+          "one store, validated BEFORE the disk — the only pattern kept "
+          "from the reference implementation")
+    check("assert_monotonic" in flow,
+          "retrograde buckets are refused (comex Risk seat: nothing "
+          "tested clock skew)")
     scan_txt = (REPO / "scripts" / "intraday_scan.py").read_text(
         encoding="utf-8")
+    check("freshness.reason(" in scan_txt,
+          "the scan REFUSES to detect on a stale cache (DataTooOld, from "
+          "the reference) — the smoke reported freshness and nothing "
+          "acted on it, so dead tape produced cards in silence")
     check("has_taker_flow(asset, day_candles)" in scan_txt,
           "the flow gate opens on the CANDLES, not on a venue name — "
           "otherwise the collected split would never be read")

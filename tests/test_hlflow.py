@@ -83,3 +83,91 @@ def test_the_report_leads_with_coverage():
     text = hf.report(rows)
     assert "couverture" in text and "0 exploitable" in text
     assert hf.report([]).startswith("Aucun bucket")
+
+
+# ------------------------------------------------- the store
+
+def test_an_impossible_bucket_never_reaches_the_disk(tmp_path):
+    """A taker split larger than the volume it is drawn from is not a
+    weak measurement, it is an impossible one — and it would enter a
+    percentile without ever announcing itself. The reference validates
+    THEN writes, and the order is the whole point."""
+    store = hf.FlowStore(tmp_path / "f.jsonl")
+    bad = {"t": T0, "v": 10.0, "seen": 5, "coverage": 1.0, "tb": 11.0}
+    try:
+        store.append([bad])
+        raise AssertionError("an impossible bucket was accepted")
+    except hf.InvalidBucket as e:
+        assert "> volume" in str(e)
+    assert store.is_pristine()          # nothing was written at all
+
+
+def test_a_misaligned_bucket_is_refused(tmp_path):
+    store = hf.FlowStore(tmp_path / "f.jsonl")
+    try:
+        store.append([{"t": T0 + 7, "v": 1.0, "seen": 1}])
+        raise AssertionError("a misaligned bucket was accepted")
+    except hf.InvalidBucket as e:
+        assert "aligné" in str(e)
+
+
+def test_a_split_below_the_coverage_bar_is_refused_at_the_store(tmp_path):
+    """Defence in depth: `row_for` already withholds it, and the store
+    refuses it again. The two guards are not redundant — one protects
+    the collector's path, the other protects every future writer."""
+    store = hf.FlowStore(tmp_path / "f.jsonl")
+    try:
+        store.append([{"t": T0, "v": 10.0, "seen": 1, "coverage": 0.1,
+                       "tb": 5.0}])
+        raise AssertionError("an under-covered split was accepted")
+    except hf.InvalidBucket as e:
+        assert "couverture" in str(e)
+
+
+def test_out_of_order_buckets_are_caught(tmp_path):
+    """Grok's Risk seat named this hole: nothing tested retrograde ids
+    or clock skew, so an out-of-order write would have been accepted and
+    every later read would have silently mixed two orderings."""
+    store = hf.FlowStore(tmp_path / "f.jsonl")
+    try:
+        store.sync([{"t": T0 + 300, "v": 1.0, "seen": 1},
+                    {"t": T0 + 300, "v": 1.0, "seen": 1}])
+        raise AssertionError("duplicate timestamps were accepted")
+    except hf.InvalidBucket as e:
+        assert "monotones" in str(e)
+
+
+def test_a_torn_line_costs_one_row_not_the_file(tmp_path):
+    """What non-atomic appends produce. Refusing the whole file would
+    throw away weeks of collection that cannot be recovered, over one
+    bad tail."""
+    path = tmp_path / "f.jsonl"
+    path.write_text('{"t": 1786641300, "v": 1.0, "seen": 1}\n{"t": 178664',
+                    encoding="utf-8")
+    assert len(hf.FlowStore(path).load()) == 1
+
+
+def test_the_rewrite_is_atomic_and_leaves_no_temp_behind(tmp_path):
+    store = hf.FlowStore(tmp_path / "f.jsonl")
+    store.sync([{"t": T0, "v": 1.0, "seen": 1},
+                {"t": T0 + 300, "v": 2.0, "seen": 2}])
+    assert len(store.load()) == 2
+    leftovers = [p for p in tmp_path.iterdir() if p.name != "f.jsonl"]
+    assert leftovers == []
+
+
+def test_pruning_bounds_the_journal(tmp_path):
+    """Gemini's CTO named the failure this prevents: "le disque saturé
+    par un WAL non borné". BTC alone prints ~415k trades a day, and on a
+    961 MB box an unbounded journal is a silent death."""
+    store = hf.FlowStore(tmp_path / "f.jsonl")
+    store.sync([{"t": T0 + i * 300, "v": 1.0, "seen": 1} for i in range(10)])
+    assert store.prune(T0 + 5 * 300) == 5
+    assert [r["t"] for r in store.load()] == [T0 + i * 300 for i in range(5, 10)]
+
+
+def test_appending_the_same_bucket_twice_writes_once(tmp_path):
+    store = hf.FlowStore(tmp_path / "f.jsonl")
+    row = {"t": T0, "v": 1.0, "seen": 1}
+    assert store.append([row]) == 1
+    assert store.append([row]) == 0

@@ -40,6 +40,7 @@ from openinterests.cards import journal as journal_mod
 from openinterests.cards import resolver as cards_resolver
 from openinterests.cards.schema import iso, new_card_id
 from openinterests.intraday import aperture
+from openinterests.intraday import freshness
 from openinterests.intraday import hlflow
 from openinterests.intraday import instruments
 from openinterests.intraday import session as S
@@ -876,6 +877,27 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
         # resolution loop below (code-review 2026-08-09).
         try:
             candles = refresh_candles(asset, now_ts, fetcher=candle_fetcher)
+            # REFUSE TO DETECT ON STALE TAPE (the reference's
+            # DataTooOld, 2026-08-13). The smoke has reported cache
+            # freshness since this morning and the scan did nothing with
+            # it — a three-hour-old cache produced cards on dead tape,
+            # in silence. A check wired to no decision watches a defect
+            # happen.
+            #
+            # Placed HERE, before the state build, because the state
+            # build's own `continue` fires first on an empty cache and
+            # would swallow the refusal — the skip has to be the one
+            # that speaks.
+            #
+            # Skipped and NAMED, never raised: one instrument's silence
+            # must not stop the other twelve, which is the rule the
+            # asset loop already follows. What must never happen is the
+            # third option we had: emitting anyway.
+            stale = freshness.reason(asset, candles, now_ts)
+            if stale:
+                out(stale)
+                summary["stale"] = summary.get("stale", 0) + 1
+                continue
             funding = refresh_funding(asset, now_ts, fetcher=funding_fetcher)
             perp = refresh_perp(asset, now_ts, fetcher=candle_fetcher)
             oi_rows = refresh_oi(asset, now_ts, fetcher=oi_fetcher)
