@@ -148,6 +148,31 @@ def static_checks() -> None:
           "the hypothesis cap is derived from the declared error budget")
     check((REPO / "docs" / "COVERAGE-MAP.md").exists(),
           "the trading-school coverage map exists (chantier C)")
+    # THE CTO SEAT, standing since 2026-08-13 (Vincent: every
+    # architecture decision goes through it, systematically). The first
+    # architecture round ran a six-seat comex and the two whose mandate
+    # is monetisation and reading experience answered — correctly — that
+    # a WebSocket daemon had no bearing on either. A committee with no
+    # engineer cannot arbitrate an engineering decision, and this
+    # project's expensive failures are engineering ones.
+    consult = (REPO / "analysis" / "consult.py").read_text(encoding="utf-8")
+    check("CTO (intégrité d'ingénierie" in consult,
+          "the comex lens carries a CTO seat — an architecture decision "
+          "that never met it has not been validated")
+    check("EN SILENCE" in consult,
+          "the CTO seat's mandate names WHAT BREAKS QUIETLY, which is "
+          "the failure class this project actually pays for")
+    check("(les 7)" in consult,
+          "the comex asks for all SEVEN seats — a prompt still asking "
+          "for six silently drops one, and it would drop the newest")
+    claude_md = (REPO / "CLAUDE.md").read_text(encoding="utf-8")
+    check("EVERY ARCHITECTURE DECISION GOES THROUGH THE CTO SEAT"
+          in claude_md,
+          "the standing rule is recorded where the agent reads it")
+    ship = (REPO / ".claude" / "skills" / "ship" / "SKILL.md")
+    check(ship.exists() and "CTO seat" in ship.read_text(encoding="utf-8"),
+          "the ship loop carries the CTO step — governance written only "
+          "as prose does not execute, which is the R-10 class")
     # Chantier D: archive-only instruments. Their caches are gitignored
     # like every other runtime journal — an un-ignored data file is a
     # reset-wipe hazard waiting for a careless `git add`.
