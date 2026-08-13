@@ -29,7 +29,16 @@ jobs:
     # main — skip those, only genuine marker pushes (and dispatch) fire.
     if: ${{ !github.event.forced }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 30, not 15. A full run — two assets, generation, panel, harvest,
+    # attribution — legitimately exceeds a quarter of an hour, and the
+    # cap was cutting the SSH channel MID-RUN: 2026-08-10 and
+    # 2026-08-13 both recorded as `cancelled`, which reads like a human
+    # stopped it rather than a deadline that was always too short. The
+    # orphan then risks holding /tmp/oi-daily.lock, and that lock is
+    # `flock -n` — so the next 06:30 cron skips and the brief dies in
+    # silence. A cap that fires on the normal case is not a safety net,
+    # it is a scheduled amputation.
+    timeout-minutes: 30
     steps:
       - name: SSH to the VPS and run the brief
         env:

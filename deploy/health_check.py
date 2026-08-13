@@ -411,6 +411,18 @@ def static_checks() -> None:
     check("WAL_TTL_S" in coll and "prune" in coll,
           "the WAL and the buckets are bounded — an unbounded journal "
           "fills the disk silently (comex CTO seat)")
+    # A CAP THAT TRIPS ON THE NORMAL CASE IS NOT A SAFETY NET. Every
+    # workflow that can fire the FULL pipeline needs more than a quarter
+    # of an hour; 2026-08-10 and 2026-08-13 were both recorded
+    # `cancelled` — which reads like a human stopped them — and the
+    # orphan risks holding the `flock -n` daily lock, so the next
+    # scheduled run skips in silence.
+    for wf in ("run-now.yml", "intraday.yml", "eventcheck.yml"):
+        text = (REPO / ".github" / "workflows" / wf).read_text(encoding="utf-8")
+        mins = [int(ln.split(":")[1]) for ln in text.splitlines()
+                if ln.strip().startswith("timeout-minutes:")]
+        check(bool(mins) and min(mins) >= 30,
+              f"{wf} allows a full pipeline run to finish (>= 30 min)")
     check("systemctl --user restart hlflow.service" in daily,
           "the daemon is restarted onto freshly reset code every run — "
           "it is the first process here that outlives its deployment, "
