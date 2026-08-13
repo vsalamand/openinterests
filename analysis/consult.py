@@ -42,17 +42,27 @@ CONSULT_PROMPT = (
 #: Same seats as WEEKLY-REVIEW step 6; every voice plays ALL the seats,
 #: so each vendor produces one full comex review — four independent
 #: comex, not four seats.
+#:
+#: THE CTO SEAT joined 2026-08-13 (Vincent: *« valide ça avec le cto et
+#: les ia »*), and its absence was a real hole: the first architecture
+#: round asked six seats about a WebSocket daemon, and the two whose
+#: mandate is monetisation and reading experience answered — accurately
+#: — that it had no bearing on either. A committee with no engineer
+#: cannot review an engineering decision, and this project's expensive
+#: failures are engineering ones: things that break in silence.
 COMEX_PROMPT = (
     "Tu es le COMEX (comité exécutif) d'une équipe produit qui construit "
     "un système de briefs de trading mesuré par cartes falsifiables — tu "
     "joues TOUS les sièges : CEO (cadrage, dérive de périmètre), CPO "
     "(valeur lecteur), Risk (intégrité de la mesure, dérive adaptative), "
+    "CTO (intégrité d'ingénierie : modes de défaillance, dette "
+    "opérationnelle, maintenabilité, ce qui casse EN SILENCE), "
     "CRO (potentiel de monétisation), CDO (expérience de lecture), CFO "
     "(coûts vs ~50$/mois). Le document contient les plans produits à "
     "évaluer. Pour CHAQUE plan produit : (1) une NOTE sur 5 — sévère, 5 = "
     "prêt à lancer tel quel avec un vrai potentiel d'edge, 3 = lançable "
     "mais lacunes réelles, <3 = ne pas lancer ; écris-la exactement "
-    "'NOTE: x/5' ; (2) une ligne par siège (les 6) ; (3) les 3 "
+    "'NOTE: x/5' ; (2) une ligne par siège (les 7) ; (3) les 3 "
     "améliorations qui gagneraient le plus de points, concrètes et "
     "actionnables. FRANÇAIS, 450 mots max, sévérité honnête — une note "
     "gonflée coûte de l'argent réel."
