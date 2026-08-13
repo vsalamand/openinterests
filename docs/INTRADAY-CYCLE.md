@@ -102,7 +102,7 @@ faisant passer pour une mesure.
 | sélection | R(sélectionné) − R(détecté) | **réalisé** |
 | géométrie | R(autre géométrie) − R(géométrie du détecteur) | **virtuel** — recalculable sur MFE/MAE, jamais réalisé |
 | portefeuille | R(pris) − R(sélectionné) — le coût des trades REFUSÉS par les règles (Grok, round 1) | **réalisé, en parallèle** — le livre chiffre les 5 politiques ; aucune n'est vive |
-| exécution | R(rempli) − R(pris au prix théorique) | **n'existe pas** — le livre chiffre les refus, pas encore l'écart de remplissage |
+| exécution | R(rempli) − R(pris au prix théorique) | **virtuel** — recensement du remplissage, recalculé sur les bougies |
 | gestion | R(géré) − R(plan tenu) (Fable, round 1) | **virtuel** — l'intraday tourne UNMANAGED par doctrine |
 
 Les deux termes que le panel voulait ajouter — coût de non-exécution
@@ -448,6 +448,49 @@ une chaîne décomposable comme l'intraday, il faudrait lui faire émettre
 un jumeau RAW de chaque carte — coût : un doublement du volume du
 journal témoin, zéro capital, aucune publication. C'est une décision de
 produit, pas une correction, donc elle attend son arbitrage.
+
+## 9quater. LE DIAGNOSTIC QUE J'AI EU FAUX — et ce que le recensement dit
+
+**Ce que j'ai affirmé.** Que l'étape 4 était bloquée par des axes **non
+jugeables à l'instant du signal**, et que le chantier n°1 était de
+capter funding/OI/CVD à la seconde du signal (~1 à 2 jours). Je l'ai
+donné comme recommandation prioritaire.
+
+**Sur quoi elle reposait : UN setup.** `select_min_read` disait « axes
+non jugeables : moyenne 1,00/4 · pleinement jugés sur 0/1 ». Bâtir un
+chantier de données sur une lecture à n=1 est exactement l'erreur que ce
+projet paie en boucle, et je l'ai commise dans une recommandation.
+
+**Ce que le recensement mesure** (2026-08-13, tous les bras raw du
+journal, `sel_axes` étant journalisé sur chaque carte) :
+
+| axe | non jugeable | vu |
+|---|---|---|
+| volume | 2 | 5 (40 %) |
+| funding, oi, perp_cvd, regime, spot_perp_div, spot_premium, structure, spot_confirm | **0** | 2 à 5 (**0 %**) |
+
+Distribution des scores de sélection : **{4: 1, 5: 2, 6: 2}** — les cinq
+cartes notées franchissent `SELECT_MIN = 4`. **L'étape 4 sélectionne
+normalement.** Le flux est calculé causalement par bougie depuis le
+départ (`_flow_fn`), et il fonctionne.
+
+**Et le débit sélectionné est monté** : `intraday-2.6` sort à **1,00
+setup/jour** contre 0,00 pour 2.4 et 2.5 et 0,50 pour 2.2. L'ouverture
+et les instruments ont produit exactement ce qu'ils devaient produire ;
+il n'y avait pas de blocage en aval à débloquer.
+
+**Un « trou » supplémentaire que j'avais annoncé n'existait pas non
+plus** : ma sonde imprimait « funding ABSENT » sur les huit instruments
+parce qu'elle cherchait `scan_funding_{asset}.jsonl` — le cache
+s'appelle `binance_funding_{asset}.jsonl`. Le recensement confirme
+l'axe funding à 0 % non jugeable.
+
+**La leçon, au-delà de ce cas.** Une lecture à n=1 ne devient pas plus
+solide parce qu'elle sert à décider vite. Le recensement qui l'a
+réfutée était **gratuit et disponible depuis le début** — `sel_axes` est
+journalisé sur chaque carte raw. La règle à tenir : avant de
+recommander un chantier justifié par une mesure, vérifier que la mesure
+tient sur la population, pas sur un exemplaire.
 
 ## 10. Questions au round 2
 

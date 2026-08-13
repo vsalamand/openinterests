@@ -225,6 +225,8 @@ def _journal(tmp_path, cards):
             "card": {"card_id": c["id"], "asset": c.get("asset", "BTC"),
                      "direction": c.get("direction", "long"),
                      "created_at": c["created_at"],
+                     "entry_zone": {"min": 100.0, "max": 100.0},
+                     "invalidation": 98.0,
                      "ruleset": "intraday-2.4",
                      "context": {"arm": c.get("arm", "selected"),
                                  "family": "t3"}}}))
@@ -315,3 +317,38 @@ def test_an_arm_outside_the_chain_vocabulary_is_not_reported_as_unstamped(tmp_pa
     assert "La chaîne ne s'applique pas à cette cohorte" in text
     assert "`filtered`" in text and "`product`" in text
     assert "aucune résolution de cette cohorte ne porte" not in text
+
+
+def test_the_execution_link_is_measured_from_candles(tmp_path):
+    """Stage 5's second half. The chain printed `exécution : n'existe
+    pas` from the day it was written; the fill census answers it — and
+    declares itself VIRTUAL, because the journal's R is computed at the
+    theoretical fill and no card was ever filled at the modelled price."""
+    path = _journal(tmp_path, [
+        {"id": "a", "arm": "selected", "created_at": "2026-08-12T10:00:00Z",
+         "res_ts": "2026-08-12T14:00:00Z", "r": 1.0}])
+    # The entry the journal carries is 100.0; the next candle opens at
+    # 100.5, so a long paid 0.25R of the 2.0 risk.
+    ts = 1786_528_800          # 2026-08-12T10:00:00Z
+    candles = {"BTC": [{"t": ts + 300, "o": 100.5, "h": 101.0,
+                        "l": 100.0, "c": 100.7}]}
+    result = ra.read(path)
+    cohort = ra.analyse(result["rows"], candles)
+    assert cohort["execution"]["n"] == 1
+    assert cohort["execution"]["mean_r"] == -0.25
+    text = ra.render({"rows": result["rows"],
+                      "cohorts": {"intraday-2.4": cohort}})
+    assert "REMPLISSAGE" in text
+    assert "VIRTUEL" in text
+    assert "n'existe pas" not in text
+
+
+def test_a_card_with_no_candle_leaves_the_fill_census_counted(tmp_path):
+    """A cache gap must not read as free execution — the most flattering
+    error the census could make."""
+    path = _journal(tmp_path, [
+        {"id": "a", "arm": "selected", "created_at": "2026-08-12T10:00:00Z",
+         "res_ts": "2026-08-12T14:00:00Z", "r": 1.0}])
+    cohort = ra.analyse(ra.read(path)["rows"], {"BTC": []})
+    assert cohort["execution"]["n"] == 0
+    assert cohort["execution"]["dropped"] == 1
