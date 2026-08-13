@@ -1,43 +1,68 @@
-# DIAGNOSTIC — read-only. Is the 18:56 run-now still alive, and what on?
+# DIAGNOSTIC — read-only. What did the cancelled 18:56 run leave behind?
 #
-# Why this matters more than curiosity: the daily lock is `flock -n`, so
-# a run that HANGS holds /tmp/oi-daily.lock and tomorrow's 06:30 cron
-# prints "another daily run is active — skipping" and exits 0. A hang
-# here is therefore a SILENT death of the brief, not a late brief.
+# It was killed by the WORKFLOW's own 15-minute cap, mid-flight, with
+# the SSH channel torn out from under it. Three things follow, and all
+# three are invisible from here:
 #
-# NO `git reset` in this probe on purpose: a run may be mid-flight and
-# the reset races the DATA_KEEP cp/mv dance. This one only looks.
+#   1. Does /tmp/oi-daily.lock still have a holder? It is `flock -n`, so
+#      a surviving orphan makes tomorrow's 06:30 cron print "another
+#      daily run is active — skipping" and exit 0. That is the brief
+#      dying silently, which is worse than the brief dying loudly.
+#   2. Did the fresh generation actually publish, or did it burn two
+#      Sonnet generations and get cut before the send?
+#   3. The daemon is still on the version that never journalled. What
+#      has it managed to write?
 cd ~/openinterests
 
 echo "=== now: $(date -u +%FT%TZ) ==="
 
-echo "=== processes (elapsed seconds, oldest first) ==="
+echo "=== survivors of the cancelled run ==="
 ps -eo etimes,pid,cmd --sort=-etimes \
-  | grep -E "run-daily|daily_brief|panel\.py|harvest|pip|systemctl|hlflow" \
-  | grep -v grep | head -20
+  | grep -E "run-daily|daily_brief|panel\.py|harvest|hlflow" \
+  | grep -v grep | head -15 || echo "(none)"
 
-echo "=== daily lock holder ==="
-ls -l /tmp/oi-daily.lock 2>/dev/null || echo "no lock file"
-command -v fuser >/dev/null && fuser -v /tmp/oi-daily.lock 2>&1 | head -5 \
-  || echo "(fuser unavailable)"
+echo "=== is the daily lock free? ==="
+if command -v fuser >/dev/null; then
+  fuser /tmp/oi-daily.lock 2>/dev/null \
+    && echo "!! STILL HELD — the 06:30 cron would skip" \
+    || echo "free — the 06:30 cron can run"
+else
+  echo "(fuser unavailable)"
+fi
+
+echo "=== did today publish? ==="
+ls -l briefs/ 2>/dev/null | grep "$(date -u +%Y-%m-%d)" | head -12 \
+  || echo "no artefact for today"
 
 echo "=== cron.log tail ==="
-tail -25 data/cron.log 2>/dev/null || echo "no cron.log"
+tail -30 data/cron.log 2>/dev/null | grep -v "scan failed (HttpError)" \
+  || echo "no cron.log"
 
-echo "=== the daemon's dependency ==="
-./.venv/bin/python -c "import websockets, sys; print('websockets', websockets.__version__)" 2>&1 | tail -2
+echo "=== the daemon, still on the losing version ==="
+timeout 10 systemctl --user is-active hlflow.service 2>&1
+timeout 10 systemctl --user show hlflow.service \
+  -p ActiveEnterTimestamp -p NRestarts -p MemoryCurrent 2>&1 | head -5
 
-echo "=== systemd --user (time-boxed: a hang here is the suspect) ==="
-timeout 10 systemctl --user is-active hlflow.service 2>&1 | head -3
-echo "is-active rc=$?  (124 = TIMED OUT, which would be the cause)"
-timeout 10 systemctl --user status hlflow.service 2>&1 | head -12
-echo "status rc=$?"
+echo "=== what it has written ==="
+ls -l data/hlwal_*.jsonl data/hlflow_5m_*.jsonl data/hlflow_health.json \
+  2>/dev/null | head -20 || echo "nothing written yet (the defect)"
 
-echo "=== collected buckets so far ==="
-for f in data/hlflow_5m_*.jsonl; do
-  [ -f "$f" ] && echo "$(wc -l < "$f") $f"
-done 2>/dev/null | sort -rn | head -15
-ls data/hlwal_*.jsonl >/dev/null 2>&1 \
-  && du -sh data/hlwal_*.jsonl | head -15 || echo "no WAL yet"
+echo "=== why every xyz:* scan fails — the actual error ==="
+set -a; . ./.env 2>/dev/null; set +a
+PYTHONPATH=src timeout 60 ./.venv/bin/python - <<'PY' 2>&1 | tail -25
+from openinterests.data.http import post_json
+from openinterests.data.adapters.hyperliquid import HL
+import time
+now = int(time.time())
+for coin in ("xyz:GOLD", "BTC"):
+    try:
+        r = post_json(HL, {"type": "candleSnapshot",
+                           "req": {"coin": coin, "interval": "5m",
+                                   "startTime": (now - 3600) * 1000,
+                                   "endTime": now * 1000}})
+        print(f"{coin}: OK, {len(r or [])} candles")
+    except Exception as e:
+        print(f"{coin}: {type(e).__name__}: {str(e)[:300]}")
+PY
 
 echo "=== done ==="

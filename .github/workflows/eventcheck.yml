@@ -17,7 +17,12 @@ jobs:
     # main — skip those, only genuine marker pushes (and dispatch) fire.
     if: ${{ !github.event.forced }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 30, not 15: this SSHes into a run that can fire the FULL
+    # pipeline, which legitimately exceeds a quarter of an hour. A cap
+    # that trips on the normal case tears the SSH channel out mid-run
+    # and can leave an orphan holding /tmp/oi-daily.lock — and that
+    # lock is `flock -n`, so the next scheduled run skips in silence.
+    timeout-minutes: 30
     steps:
       - name: SSH to the VPS and run the post-close event check
         run: |
