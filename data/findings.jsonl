@@ -1473,3 +1473,37 @@
 {"id": "B-35", "product": "checkin", "round": "2026-08-12-swing", "text": "Boîte LONG stop non rouge (marron) contrairement à légende", "verdict": "ouvert"}
 {"id": "B-36", "product": "checkin", "round": "2026-08-12-swing", "text": "Labels R trop petits et collés aux boîtes (0.2R / 3.2R)", "verdict": "ouvert"}
 {"id": "NEW", "product": "checkin", "round": "2026-08-12-swing", "text": "Couleur incohérente stop LONG vs standard rouge sur mobile sombre", "verdict": "ouvert"}
+{"id": "B-28", "product": "tactical", "round": "2026-08-12-tactical", "text": "z-score 1.14 réétiqueté « outside normal variation » alors que <2 = normal — le fix a sauté", "verdict": "regression"}
+{"id": "B-33", "product": "tactical", "round": "2026-08-12-tactical", "text": "« Setup B » présent sur les deux plans", "verdict": "persiste"}
+{"id": "B-17", "product": "tactical", "round": "2026-08-12-tactical", "text": "stop long 0.31% sous trigger vs straddle 1d 1.64%, incompatible avec close 4h", "verdict": "persiste"}
+{"id": "B-18", "product": "tactical", "round": "2026-08-12-tactical", "text": "pinning GEX/max pain 64,000 non réconcilié avec le plan long vers 65,000", "verdict": "persiste"}
+{"id": "B-26", "product": "tactical", "round": "2026-08-12-tactical", "text": "CVD/4h ajouté, mais ΔOI sur bougie de trigger toujours absent", "verdict": "partiel"}
+{"id": "B-21", "product": "tactical", "round": "2026-08-12-tactical", "text": "idem B-26", "verdict": "partiel"}
+{"id": "B-29", "product": "tactical", "round": "2026-08-12-tactical", "text": "whale net $59M cité sur 4 positions échantillonnées", "verdict": "persiste"}
+{"id": "B-24", "product": "tactical", "round": "2026-08-12-tactical", "text": "catalyst daté mais PPI hors fenêtre 12h présenté comme event risk de session", "verdict": "partiel"}
+{"id": "B-20", "product": "tactical", "round": "2026-08-12-tactical", "text": "expiry Aug 13 08:00 listée, aucune règle si position tenue au hand-off", "verdict": "partiel"}
+{"id": "B-30", "product": "tactical", "round": "2026-08-12-tactical", "text": "◆ à 63,796 sans second niveau exactement à ce prix (plus proche : 63,800/63,804)", "verdict": "partiel"}
+{"id": "B-27", "product": "tactical", "round": "2026-08-12-tactical", "text": "trigger long posé sur le 2e mur ask 64,300 sans confrontation dans le plan", "verdict": "persiste"}
+{"id": "B-32", "product": "tactical", "round": "2026-08-12-tactical", "text": "aucun track record des setups dans cette édition", "verdict": "persiste"}
+{"id": "NEW", "product": "tactical", "round": "2026-08-12-tactical", "text": "lecture table « sellers hitting the bid » contredit le narratif « near even » pour taker 0.9959", "verdict": "ouvert"}
+{"id": "NEW", "product": "tactical", "round": "2026-08-12-tactical", "text": "OI rank 97e percentile (30d) jamais exploité au narratif malgré son statut d'extrême", "verdict": "ouvert"}
+{"id": "NEW", "product": "tactical", "round": "2026-08-12-tactical", "text": "« trigger sandwiched between two walls » factuellement faux pour les deux triggers", "verdict": "ouvert"}
+{"id": "B-26", "product": "tactical", "round": "2026-08-12-tactical", "text": "ΔOI sur la bougie 4h de trigger absent, filtre continuation vs stop-run impossible", "verdict": "persiste"}
+{"id": "B-24", "product": "tactical", "round": "2026-08-12-tactical", "text": "Timeline events “demain” citée sans règle d’exécution (porter ou non à travers l’event)", "verdict": "persiste"}
+{"id": "B-17", "product": "tactical", "round": "2026-08-12-tactical", "text": "Stop bull trop proche/fragile vs logique “close 4h” (ici carrément égal au spot), R:R dépend de l’exécution", "verdict": "partiel"}
+{"id": "NEW", "product": "tactical", "round": "2026-08-12-tactical", "text": "AVWAP “swing high” à 63,804.1 invérifiable/suspect sans ancre (timestamp+prix)", "verdict": "ouvert"}
+{"id": "B-33", "product": "tactical", "round": "2026-08-12-tactical", "text": "\"Setup B\" toujours présent dans le trade plan", "verdict": "persiste"}
+{"id": "B-28", "product": "tactical", "round": "2026-08-12-tactical", "text": "Supply Δ7d z-score 1.14 toujours étiqueté \"outside normal variation\"", "verdict": "persiste"}
+{"id": "B-26", "product": "tactical", "round": "2026-08-12-tactical", "text": "ΔOI sur la bougie 4h de trigger absent", "verdict": "persiste"}
+{"id": "B-20", "product": "tactical", "round": "2026-08-12-tactical", "text": "Pas de règle de gestion de position à l'approche de l'expiry options 08:00 UTC", "verdict": "persiste"}
+{"id": "B-18", "product": "tactical", "round": "2026-08-12-tactical", "text": "Effet de pinning GEX non réconcilié avec le breakout long", "verdict": "persiste"}
+{"id": "B-33", "product": "tactical", "round": "2026-08-12-tactical", "text": "“Setup B” (grades A/B/C) toujours présent et interdit", "verdict": "persiste"}
+{"id": "B-26", "product": "tactical", "round": "2026-08-12-tactical", "text": "ΔOI sur bougie 4h de trigger absent", "verdict": "persiste"}
+{"id": "B-20", "product": "tactical", "round": "2026-08-12-tactical", "text": "Aucune règle de gestion autour de l’expiry 08:00 UTC", "verdict": "persiste"}
+{"id": "B-18", "product": "tactical", "round": "2026-08-12-tactical", "text": "Pinning GEX non réconcilié avec plan breakout", "verdict": "persiste"}
+{"id": "NEW", "product": "tactical", "round": "2026-08-12-tactical", "text": "Contradiction bias acheteurs vs bias check bearish non arbitrée", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-12-tactical", "text": "Bord zigzag de troncature de la cible SHORT (62,268) non légendé, ambigu sur mobile", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-12-tactical", "text": "Flèche directionnelle présente sur la cible SHORT (↓62,268) mais absente sur la cible LONG (65,000), asymétrie de notation", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-12-tactical", "text": "Ligne POC 65,000 chevauche visuellement le bord/label de la boîte cible LONG, léger doublon de trait", "verdict": "ouvert"}
+{"id": "B-27", "product": "chart", "round": "2026-08-12-tactical", "text": "mur ask 64 900 toujours ignoré sous trigger long", "verdict": "persiste"}
+{"id": "NEW", "product": "chart", "round": "2026-08-12-tactical", "text": "short stop 63 700 chevauche légèrement la ligne AVWAP sans flag visuel", "verdict": "ouvert"}
