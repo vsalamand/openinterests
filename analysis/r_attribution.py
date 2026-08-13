@@ -64,10 +64,11 @@ lever, and it is reported separately as the funnel throughput. Confusing
 "we earn more per trade" with "we take more trades" is how a scale change
 gets mistaken for an edge.
 
-The throughput is not decoration either — docs/INTRADAY-CYCLE.md §6 makes
-it the pre-registered gate that decides whether stage 5 (portfolio rules)
-or stage 1 (harvest) gets built next. The threshold was written before
-this script printed its first number.
+The throughput is not decoration either: at 0.33 selected setups a day,
+every read is months away, which makes it the binding constraint on the
+whole cycle. It is reported and it pronounces nothing — the floor that
+used to turn it into a verdict was removed once it had decided the one
+build order it existed to decide.
 """
 from __future__ import annotations
 
@@ -103,10 +104,19 @@ NOT_REALISED = (
     ("gestion", "virtuel — l'intraday tourne UNMANAGED par doctrine"),
 )
 
-#: Pre-registered in docs/INTRADAY-CYCLE.md §6, BEFORE this script ran:
-#: below this many selected setups per day, portfolio rules govern
-#: nothing and stage 1 is built before stage 5.
-FUNNEL_GATE_PER_DAY = 2.0
+#: NO FLOOR. There was one — 2 selected setups a day, below which stage
+#: 5 was to wait for stage 1 — and Vincent removed it 2026-08-12: *« il
+#: ne doit pas y avoir de plancher de 2 setups/jour »*.
+#:
+#: It had done its one job: the build order it decided is decided. Kept
+#: any longer it would only manufacture a verdict every day from a number
+#: nobody chose on evidence — 2.0 was picked because it sounded like a
+#: minimum, which is the same class as the two-account rule and the
+#: weekly quota, both removed the same day.
+#:
+#: The THROUGHPUT is still reported, because it is a real measurement and
+#: the binding constraint on everything: at 0.33 selected setups a day,
+#: any read is months away. It simply no longer pronounces.
 
 #: The gate reads a ROLLING window rather than the whole journal, so one
 #: volatile fortnight cannot flip a decision that costs weeks of build.
@@ -402,12 +412,9 @@ def _render_cohort(key: str, result: dict) -> list:
                    "nul faute de métadonnée n'est pas un débit nul — "
                    "c'est une absence de mesure.")
     else:
-        verdict = ("étape 1 (moisson) AVANT étape 5"
-                   if f["selected"]["per_day"] < FUNNEL_GATE_PER_DAY
-                   else "étape 5 (portefeuille) AVANT étape 1")
-        out.append(f"Porte pré-enregistrée (§6, seuil "
-                   f"{FUNNEL_GATE_PER_DAY} setups sélectionnés/jour, "
-                   f"écrit avant ce chiffre) : **{verdict}**.")
+        out.append(f"Débit sélectionné : **{f['selected']['per_day']:.2f} "
+                   "setup/jour**. Aucun seuil n'en tire de verdict — c'est "
+                   "la contrainte qui domine tout le reste, pas une porte.")
     out.append("")
 
     out.append("R cumulé : "

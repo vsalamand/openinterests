@@ -9,11 +9,11 @@ script:
      (incremental);
   2. rebuilds today's session context with the SAME builders the gate
      replayed (openinterests.intraday.context — one implementation);
-  3. runs T3 capitulation fade + T4 impulse-pullback (T1 and T2 are
-     VETOED — see the ledger comment in scan_once), scores each
-     against its family's six-axis confluence (fade for T3, the
-     momentum mirror for T4) and journals a raw + selected pair, plus
-     a deterministic null arm;
+  3. runs the wired families — T1 sweep (CVD-confirmed), T2 absorption,
+     T3 capitulation fade, T4 impulse-pullback, T5 long-gamma liquidity
+     sweep — scores each against its family's confluence (fade or the
+     momentum mirror) and journals a raw + selected pair, plus a
+     deterministic null arm;
   4. ALL WITNESS: every 2.2 setup journals to the filtered journal only
      — nothing reaches the product journal or the agent bot until a
      pre-registered promotion read (pooled N>=40) and Vincent's go;
@@ -43,6 +43,7 @@ from openinterests.intraday import session as S
 from openinterests.intraday.context import build_states21
 from openinterests.intraday.detect22 import (
     SELECT_MIN, confluence, confluence_momentum, detect_t1_sweep,
+    detect_t2_absorption,
     detect_t3_capitulation, detect_t4_pullback, detect_t5_liq_sweep,
     family_allowed,
     gamma_regime, is_frontier, null_setup, probe_axes,
@@ -704,6 +705,21 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
             # no longer is not the same as being worth an arm.
             found = []
             for setup in (detect_t3_capitulation(day_candles, state)
+                          # T2 absorption, WIRED 2026-08-12. It has been
+                          # coded and un-vetoed since 2026-08-09 and sat
+                          # on the shelf for one reason only: the ~1
+                          # wiring per fortnight quota, which Vincent
+                          # removed the same day ("pour du paper trade
+                          # quel intérêt ?"). The rule was holding a
+                          # ready detector out of a starved funnel.
+                          #
+                          # It is also the family Vincent's own first X
+                          # harvest surfaced — "absorption of aggressive
+                          # selling while price holds tends to precede a
+                          # squeeze", from @Fin_CryptoAce. The mechanism
+                          # is the SAME: extreme taker delta pressing
+                          # into a level, price refusing to follow.
+                          + detect_t2_absorption(day_candles, state)
                           + detect_t4_pullback(day_candles, state)
                           + detect_t5_liq_sweep(day_candles, state)
                           + _t1_confirmed(day_candles, state)):

@@ -147,13 +147,19 @@ def test_the_levels_are_published_so_any_order_is_recomputable():
     assert "Niveaux par bras" in text
 
 
-def test_the_funnel_gate_is_read_from_selected_throughput():
-    """The gate decides build order (§6) and must not be swayed by the
-    raw arm, which is always the larger population by construction."""
-    thin = _rows({"raw": [0.0] * 20, "selected": [0.0]})
-    assert ra.funnel(thin)["selected"]["per_day"] < ra.FUNNEL_GATE_PER_DAY
-    fat = _rows({"raw": [0.0] * 20, "selected": [0.0] * 5})
-    assert ra.funnel(fat)["selected"]["per_day"] >= ra.FUNNEL_GATE_PER_DAY
+def test_the_throughput_is_reported_without_a_verdict():
+    """The 2-setups/day floor is gone: it had done its one job, and kept
+    longer it would manufacture a verdict every day from a number nobody
+    chose on evidence. The measurement stays — it is the constraint that
+    dominates everything — it simply no longer pronounces."""
+    assert not hasattr(ra, "FUNNEL_GATE_PER_DAY")
+    rows = _rows({"raw": [0.0] * 20, "selected": [0.0]})
+    assert ra.funnel(rows)["selected"]["per_day"] == 1.0
+    text = ra.render({"rows": rows,
+                      "cohorts": {k: ra.analyse(v)
+                                  for k, v in ra.cohorts(rows).items()}})
+    assert "setup/jour" in text
+    assert "AVANT" not in text
 
 
 def test_throughput_counts_journal_days_not_calendar_days():
