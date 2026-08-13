@@ -84,6 +84,21 @@ BUCKET_TTL_S = 14 * 86400
 #: not become an outage that lasts a day because the delay ran away.
 BACKOFF_S = (1, 2, 5, 10, 30, 60)
 
+#: How often the buffer is journalled while the socket is HEALTHY.
+#:
+#: THE FIRST VERSION FLUSHED ONLY ON A DISCONNECT, and that was the
+#: defect (found in production, 2026-08-13, twelve minutes after the
+#: daemon started): a connection that never drops is the GOOD case, and
+#: in the good case nothing was ever written. Trades accumulated in
+#: memory until `MAX_BUFFERED_TRADES` and then the oldest were dropped —
+#: about twenty minutes of BTC tape before silent, permanent loss, with
+#: `systemctl status` saying `active (running)` throughout.
+#:
+#: The lesson is the project's own: an error path that is the ONLY path
+#: to durability makes correct operation the losing case. Half a minute
+#: bounds what a `kill -9` can take.
+FLUSH_EVERY_S = 30
+
 
 def wal_path(coin: str) -> Path:
     return REPO / "data" / f"hlwal_{coin.replace(':', '-')}.jsonl"
@@ -221,6 +236,14 @@ async def run(coins: list, connect, now_fn=None, stop_after: "int | None" = None
     cols = {c: Collector(c) for c in coins}
     started, attempt = now_fn(), 0
     disconnects, frames = 0, 0
+    last_flush = started
+
+    def _vitals(now):
+        return {"frames": frames, "disconnects": disconnects,
+                "dropped": {c: col.dropped for c, col in cols.items()},
+                "buffered": {c: len(col.trades) for c, col in cols.items()},
+                "uptime_s": now - started, "at": now}
+
     while True:
         try:
             async with connect(WS_URL) as ws:
@@ -233,6 +256,16 @@ async def run(coins: list, connect, now_fn=None, stop_after: "int | None" = None
                         col = cols.get(trade.get("coin"))
                         if col:
                             col.add(trade)
+                    # DURABILITY ON THE HAPPY PATH. Also the only place
+                    # the health file is written while the daemon LIVES:
+                    # vitals that appear only at death are vitals nobody
+                    # can act on.
+                    now = now_fn()
+                    if now - last_flush >= FLUSH_EVERY_S:
+                        for col in cols.values():
+                            flush_wal(col)
+                        write_health(_vitals(now))
+                        last_flush = now
                     if stop_after and frames >= stop_after:
                         raise StopAsyncIteration
         except StopAsyncIteration:
