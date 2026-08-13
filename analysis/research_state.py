@@ -46,9 +46,9 @@ DOMAIN_IN_ROTATION = "orderflow"
 #: beside the ledger rather than inside it because the ledger counts
 #: HYPOTHESES (bets placed) while this counts ARMS (things running) —
 #: one bet can leave no arm, and conflating them would inflate both.
-WITNESS_FAMILIES = ("t1_sweep_cvd", "t3_capitulation", "t4_pullback",
-                    "t5_liq_sweep")
-UNWIRED_FAMILIES = ("t2_absorption",)
+WITNESS_FAMILIES = ("t1_sweep_cvd", "t2_absorption", "t3_capitulation",
+                    "t4_pullback", "t5_liq_sweep")
+UNWIRED_FAMILIES = ()
 
 
 def _open_findings() -> int:

@@ -61,7 +61,7 @@ LEDGER = (
     # --- intraday 2.2 ---------------------------------------------------
     ("2026-08-09", "auction", "2.2 T1 sweep-reclaim (pooled)",
      "dead by instrument fault (R-01) — still counted, see below"),
-    ("2026-08-09", "orderflow", "2.2 T2 absorption", "un-vetoed, unwired"),
+    ("2026-08-09", "orderflow", "2.2 T2 absorption", "witness, wired"),
     ("2026-08-09", "orderflow", "2.2 T3 capitulation fade", "witness, wired"),
     ("2026-08-10", "orderflow", "2.2 T4 impulse-pullback", "witness, wired"),
     ("2026-08-11", "auction", "2.2 T1 sweep-reclaim (CVD-confirmed)",

@@ -339,6 +339,27 @@ its interim cards belong to no decision count (round-1 closure note).
   un consommateur incapable de distinguer une lecture live d'une
   lecture de trois jours est le défaut que ce projet paie en boucle.
 
+- 2026-08-12 — **T2 absorption est CÂBLÉE**, sans changer un seuil.
+
+  Elle était codée et dé-vetoée depuis le 2026-08-09, et elle est restée
+  sur l'étagère pour une seule raison : le quota d'environ un câblage
+  par quinzaine — que Vincent a supprimé le même jour (*« pour du paper
+  trade quel intérêt ? »*). La règle retenait un détecteur prêt hors
+  d'un entonnoir affamé ; c'est le coût d'un plafond qui protégeait une
+  ressource qui n'était pas rare.
+
+  C'est aussi la famille que la PREMIÈRE moisson X de Vincent a fait
+  remonter — *« absorption of aggressive selling while price holds tends
+  to precede a squeeze »*, @Fin_CryptoAce. Le mécanisme est le même :
+  un delta taker extrême qui pousse dans un niveau, et un prix qui
+  refuse de suivre. La source a donc désigné une famille que nous avions
+  déjà construite et laissée dormir, ce qui est une information sur la
+  source autant que sur la famille.
+
+  Aucun paramètre de T2 n'est touché : ce sont les constantes que le
+  veto a validées le 2026-08-09, câblées telles quelles. Bras témoin,
+  comme toutes les 2.2.
+
 - 2026-08-12 — **intraday-2.5 : SOL entre dans le scan** (Vincent :
   *« Oui tu peux ouvrir »*), ce qui lève la porte du chantier D pour cet
   instrument. Aucun seuil, aucun axe, aucune géométrie ne change : la
