@@ -434,6 +434,28 @@ def vps_checks(today: str) -> None:
           "(data/scan_5m_BTC.jsonl) — if not: check run-scan.sh in cron.log",
           warn=True)
 
+    # STAGE 1'S EFFECT, on the ARTEFACT (finding R-10). The three checks
+    # above in `wiring_checks` assert that the runner CALLS the harvests,
+    # and all three were green on the day the block wrote zero rows: the
+    # capture-date requirement refused every append and the pool did not
+    # exist. A check on the invocation verifies wiring, and wiring is not
+    # effect.
+    #
+    # A warning rather than a failure: the pool legitimately stops growing
+    # once every anomaly the journal can produce is already captured — the
+    # dedupe is one entry per source anomaly, by design. What must never
+    # again be silent is the pool being ABSENT after the block has run.
+    pool = REPO / "data" / "idea_pool.jsonl"
+    check(pool.exists(),
+          "stage 1's idea pool EXISTS (data/idea_pool.jsonl) — the file "
+          "itself is the effect; the runner calling the harvest is not")
+    if pool.exists():
+        n = len([l for l in pool.read_text(encoding="utf-8").splitlines()
+                 if l.strip()])
+        check(n > 0, f"stage 1's idea pool holds {n} idea(s) — a pool that "
+              "exists and is empty is the same silence one file later",
+              warn=True)
+
 
 def summary(fails: list, warns: list) -> str:
     """The last line — and the OPS section of the dashboard, which reads
