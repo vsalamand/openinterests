@@ -387,18 +387,38 @@ its interim cards belong to no decision count (round-1 closure note).
   retirer**. Sans elle le bras strict ne serait pas un SOUS-ENSEMBLE et
   la courbe comparerait deux populations différentes.
 
-  **(2) Sept instruments au lieu de trois.** BTC, ETH, SOL + XRP, DOGE,
-  BNB, AVAX. **Choisis par une règle, pas au goût, et la règle est
-  écrite avant la première résolution** : les perpétuels les plus
-  liquides cotés sur les DEUX vénues que le labo lit déjà — Binance
-  pour les bougies et le flux taker, Hyperliquid pour les zones de
-  liquidation observées dont T5 a besoin. Aucun instrument n'est là
-  parce qu'il semblait prometteur, aucun n'a été choisi après avoir
-  regardé un graphique.
+  **(2) Huit instruments au lieu de trois, et la liste est celle de
+  Vincent.** BTC, ETH, SOL + XRP, DOGE, BNB, **HYPE, ZEC**.
 
-  La règle anti-cherry-picking de 2.5 tient et pèse plus lourd : toute
-  famille se lit POOLÉE sur les instruments. Sept regards sur une
-  hypothèse, c'est sept tests.
+  La première liste de l'agent (XRP/DOGE/BNB/AVAX) était présentée
+  comme *« choisie par une règle, pas au goût : les perpétuels les plus
+  liquides cotés sur les deux vénues »*. Vincent l'a rejetée — pas
+  d'AVAX, HYPE à la place, plus ZEC — et il a raison deux fois. Sur le
+  fond, et sur la méthode : **la règle avait été inventée par l'agent
+  pour justifier une liste choisie par l'agent**, ce qui fait passer un
+  jugement pour un critère vérifiable. Une règle de sélection à l'air
+  objectif inventée en même temps que la sélection qu'elle justifie est
+  de la décoration, et c'est pire qu'un choix assumé parce que ça
+  décourage la contestation.
+
+  Ce dont la garantie anti-cherry-picking a besoin n'est pas une règle
+  de liquidité mais que la liste soit **FIXE ET DÉCLARÉE AVANT** que les
+  cartes se résolvent — vrai de n'importe quelle liste, celle-ci
+  comprise. Toute famille se lit POOLÉE sur les instruments : huit
+  regards sur une hypothèse, c'est huit tests.
+
+  **HYPE porte deux conséquences, écrites ici plutôt que découvertes
+  plus tard.** (i) Il est absent de Binance : Hyperliquid sert ses
+  bougies (~2 semaines de profondeur en 5m), donc **HYPE ne pourra
+  jamais être vetoé par replay**. C'était la raison de sa mise en
+  archive seule, et l'instruction de Vincent lève cette porte.
+  (ii) HL ne sert **aucun split taker**, et `detect22` lit le volume
+  acheteur en `float(c.get("tb") or 0)` — une bougie HYPE calculerait
+  donc delta = −volume et l'instrument serait en capitulation fabriquée
+  permanente. Pas un signal faible : un signal FAUX. Les familles de
+  flux ne tournent donc pas sur HYPE ; T5 si, dont la référence est le
+  moteur de liquidation de HL lui-même, sans aucun delta — et c'est le
+  seul endroit où ce projet détient un vrai avantage de données.
 
   **(3) Le shadow des rejets** — la troisième demande — était déjà en
   place et c'est dit ici plutôt que réinventé : les setups refusés par

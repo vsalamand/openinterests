@@ -95,22 +95,61 @@ MODEL_ID = "detector-2.2"   # no LLM: the model field names the machine
 #: forbidden — with three instruments, three looks at one hypothesis is
 #: three tests, and the shared denominator cannot see the difference
 #: unless we refuse to take them.
-#: FOUR MORE, 2026-08-13. The panel's first-ranked lever was detection
-#: throughput and its second was instrument count ("tripler le panier" —
-#: Gemini; "+4 instruments liquides" — Grok), on a lab measured at 0.50
-#: selected setups a day.
+#: FIVE MORE, 2026-08-13, and the list is VINCENT'S. The panel's
+#: first-ranked lever was detection throughput and its second was
+#: instrument count, on a lab measured at 0.50 selected setups a day.
 #:
-#: CHOSEN BY A RULE, NOT BY TASTE, and the rule is stated before the
-#: first card resolves: the most liquid perpetuals quoted on BOTH venues
-#: the lab already reads — Binance for candles and taker flow,
-#: Hyperliquid for the observed liquidation zones T5 needs. No
-#: instrument is here because it looked promising, and none was picked
-#: after looking at a chart.
+#: The agent's first list was XRP/DOGE/BNB/AVAX under the banner "chosen
+#: by a rule, not by taste — the most liquid perpetuals quoted on both
+#: venues". Vincent rejected it: no AVAX, HYPE instead, and add ZEC. He
+#: was right twice. On the substance, and on the method — the rule was
+#: invented by the agent to justify a list picked by the agent, which
+#: made a judgement call look checkable when it was not. An
+#: objective-sounding selection rule invented alongside the selection it
+#: justifies is decoration, and worse than an admitted choice because it
+#: discourages the challenge.
 #:
-#: The anti-cherry-picking rule below now binds seven instruments
-#: instead of three, which makes it matter more, not less: seven looks
-#: at one hypothesis is seven tests.
-ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "AVAX")
+#: What the anti-cherry-picking guarantee actually needs is not a
+#: liquidity rule but that the list be FIXED AND DECLARED BEFORE the
+#: cards resolve — true of any list, this one included. It binds eight
+#: instruments now: eight looks at one hypothesis is eight tests.
+#:
+#: HYPE carries two consequences, both stated rather than discovered
+#: later. It is absent from Binance, so Hyperliquid serves its candles
+#: (~2 weeks deep at 5m) and it can NEVER be vetoed by replay — that was
+#: the archive-only gate, and Vincent's instruction lifts it. And HL
+#: serves no taker split, so the flow families do not run there (see
+#: FLOW_FAMILIES); T5 does, on the venue's own liquidation engine, which
+#: is the one place this project holds a real data advantage.
+ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE", "ZEC")
+
+#: Which venue serves an instrument's 5m candles. Binance unless named
+#: here — HYPE is native to Hyperliquid and absent from Binance.
+VENUES = {"HYPE": "hyperliquid"}
+
+#: Instruments whose venue serves a TAKER SPLIT, and therefore a delta.
+#: Hyperliquid's `candleSnapshot` returns OHLCV with no buy/sell
+#: breakdown, and `detect22` reads taker volume as `float(c.get("tb") or
+#: 0)` — so a HYPE candle would compute delta = -volume and every bar
+#: would look like maximum sell pressure. Not a weak signal: a
+#: FABRICATED one, on an instrument in permanent fake capitulation.
+#:
+#: So the flow families do not run there. What does run is T5, whose
+#: reference is Hyperliquid's own liquidation engine — price penetrates
+#: an observed cluster and reclaims, no delta anywhere — plus the null
+#: arm, which is deterministic. That is not a consolation prize: T5 is
+#: the one family built on this project's only real data advantage, and
+#: HYPE is the book the archived profitable-cohort watchlist trades.
+#: Spelled out rather than referencing `T1_CVD_FAMILY`, which is defined
+#: further down; a test asserts the two agree, so the literal cannot
+#: drift away from the constant.
+FLOW_FAMILIES = ("t3_capitulation", "t2_absorption", "t4_pullback",
+                 "t1_sweep_cvd")
+
+
+def has_taker_flow(asset: str) -> bool:
+    """True when the asset's venue serves a buy/sell split."""
+    return VENUES.get(asset, "binance") == "binance"
 CACHE_DIR = Path("data")
 #: The brief's assembled state, where the options block lives. The gamma
 #: selector reads it rather than calling Deribit every five minutes:
@@ -279,8 +318,23 @@ def in_window(now_ts: int) -> bool:
 def refresh_candles(asset: str, now_ts: int, fetcher=None) -> list:
     """Incremental 5m top-up; returns the cache's candles (last DAYS_KEPT
     days). Same pagination-hole guard as the gate's fetch."""
-    from openinterests.data.adapters.binance import fetch_candles
-    fetcher = fetcher or fetch_candles
+    # Route by VENUE: HYPE is native to Hyperliquid and absent from
+    # Binance. Both adapters return the same row shape (`t` in seconds,
+    # `v` total) on purpose — two shapes for one concept is the
+    # twin-drift defect — but only Binance carries the taker split, so
+    # the HL branch omits `tb` rather than inventing one. A fabricated
+    # zero there would read as maximum sell pressure on every candle.
+    if fetcher is None:
+        if VENUES.get(asset, "binance") == "hyperliquid":
+            from openinterests.data.adapters.hyperliquid import (
+                fetch_candles as hlf)
+
+            def fetcher(_i, frm, to, symbol=None, market=None, _c=asset):
+                return [{**c, "vb": None, "vs": 0.0}
+                        for c in hlf("5m", frm * 1000, to * 1000, coin=_c)]
+        else:
+            from openinterests.data.adapters.binance import fetch_candles
+            fetcher = fetch_candles
     path = cache_path(asset)
     path.parent.mkdir(parents=True, exist_ok=True)
     rows, last = [], 0
@@ -304,8 +358,18 @@ def refresh_candles(asset: str, now_ts: int, fetcher=None) -> list:
             for c in chunk:
                 if c["t"] <= last:
                     continue
+                # `tb` is OMITTED, never zeroed, when the venue serves
+                # no taker split: `detect22` reads it as
+                # `float(c.get("tb") or 0)`, so a zero would compute
+                # delta = -volume and put the instrument in permanent
+                # fabricated capitulation. Absent is a missing
+                # measurement; zero is a wrong one.
                 row = {"t": c["t"], "o": c["o"], "h": c["h"], "l": c["l"],
-                       "c": c["c"], "v": c["vb"] + c["vs"], "tb": c["vb"]}
+                       "c": c["c"],
+                       "v": (c["vb"] or 0) + (c["vs"] or 0)
+                            if c["vb"] is not None else c.get("v", 0.0)}
+                if c["vb"] is not None:
+                    row["tb"] = c["vb"]
                 f.write(json.dumps(row, sort_keys=True) + "\n")
                 rows.append(row)
             last = chunk[-1]["t"]
@@ -777,6 +841,16 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
                           # parameter set, not a T*_PARAMS dict, so its
                           # aperture opens on A_PARAMS.
                           + _detect(_t1_confirmed, A_PARAMS)):
+                # A venue with no taker split cannot judge a flow
+                # family, and running one anyway would not produce a
+                # weak signal but a FABRICATED one (delta = -volume on
+                # every candle). Skipped, not scored as unfavourable:
+                # missing data is not evidence against a setup — that
+                # inversion is the false-negative class R-05 closed in
+                # the veto.
+                if setup["family"] in FLOW_FAMILIES \
+                        and not has_taker_flow(asset):
+                    continue
                 select_fn = (confluence_momentum
                              if setup["family"] == "t4_pullback"
                              else confluence)
