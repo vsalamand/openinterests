@@ -178,7 +178,7 @@ def has_taker_flow(asset: str, candles: "list | None" = None) -> bool:
     """True when a taker split is actually available for this asset.
 
     VENUE first, DATA second. Binance serves the split natively. On
-    Hyperliquid it is rebuilt by `hlflow_collect.py` and only exists
+    Hyperliquid it is rebuilt by the `hlflow` daemon and only exists
     where the measured coverage cleared the bar — so the gate opens on
     the CANDLES, not on a venue name, and it opens by itself as coverage
     improves rather than needing a constant flipped.
@@ -455,8 +455,9 @@ def refresh_candles(asset: str, now_ts: int, fetcher=None) -> list:
             last = chunk[-1]["t"]
             frm = last + S.SPAN_5M
     # THE COLLECTED TAKER SPLIT (2026-08-13). Hyperliquid serves no
-    # buy/sell breakdown, so `hlflow_collect.py` rebuilds it from
-    # `recentTrades` and writes one row per 5m bucket — carrying `tb`
+    # buy/sell breakdown, so the `hlflow` daemon subscribes to the
+    # WebSocket `trades` feed, journals every trade to a WAL, and its
+    # aggregator folds that into one row per 5m bucket — carrying `tb`
     # ONLY where the measured coverage clears `hlflow.MIN_COVERAGE`.
     #
     # Grafted here rather than inside the fetch loop so a bucket
