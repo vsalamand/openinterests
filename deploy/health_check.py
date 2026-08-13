@@ -376,6 +376,11 @@ def static_checks() -> None:
     check("import websockets" in daily and "pip install" in daily,
           "run-daily installs the daemon's ONE dependency — a venv "
           "maintained by hand is how a daemon ships and collects nothing")
+    check("timeout 180 ./.venv/bin/pip install" in daily
+          and "timeout 15 systemctl --user enable" in daily,
+          "the daemon's install block is TIME-BOXED — it runs before the "
+          "brief, so a hang there does not degrade the product, it "
+          "deletes it, and a hang has no exit code to fall back on")
     unit = (REPO / "deploy" / "hlflow.service").read_text(encoding="utf-8")
     directives = [ln.strip() for ln in unit.splitlines()
                   if ln.strip() and not ln.strip().startswith("#")]

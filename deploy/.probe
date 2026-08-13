@@ -1,28 +1,43 @@
-# ARCHITECTURE v2 — AVEC LE SIEGE CTO ET LE CODE DE LA REFERENCE.
+# DIAGNOSTIC — read-only. Is the 18:56 run-now still alive, and what on?
 #
-# Vincent : « valide ca avec le cto et les ia. Je veux qu'elles analysent
-# aussi le repo GitHub pour partir du meme contexte. »
+# Why this matters more than curiosity: the daily lock is `flock -n`, so
+# a run that HANGS holds /tmp/oi-daily.lock and tomorrow's 06:30 cron
+# prints "another daily run is active — skipping" and exits 0. A hang
+# here is therefore a SILENT death of the brief, not a late brief.
 #
-# Deux corrections par rapport au round 1 :
-#   - le lens comex n'avait AUCUN siege CTO. Six sieges, dont deux ont
-#     repondu (a juste titre) que le sujet ne les concernait pas. Le
-#     siege existe maintenant.
-#   - le round 1 jugeait MON RESUME de la reference. Ici le code est
-#     cite, pour qu'ils jugent la reference et pas ma lecture.
-set -e
+# NO `git reset` in this probe on purpose: a run may be mid-flight and
+# the reset races the DATA_KEEP cp/mv dance. This one only looks.
 cd ~/openinterests
-git fetch --quiet origin main
-git reset --hard --quiet origin/main
-echo "=== HEAD: $(git rev-parse --short HEAD) ==="
-test -f docs/consult/2026-08-13-collector-architecture-v2.md \
-    || { echo "ABORT: le contexte v2 n'est pas dans cet arbre"; exit 1; }
-grep -q "CTO (intégrité" analysis/consult.py \
-    || { echo "ABORT: le siege CTO n'est pas dans cet arbre"; exit 1; }
-set +e
-set -a; . ./.env; set +a
 
-PYTHONPATH=src ./.venv/bin/python analysis/consult.py \
-    --context docs/consult/2026-08-13-collector-architecture-v2.md --lens comex
+echo "=== now: $(date -u +%FT%TZ) ==="
 
-# Fire: the context and the CTO seat are merged to main first.
-# (re-fired on a normal push: a force-push trips the !github.event.forced guard)
+echo "=== processes (elapsed seconds, oldest first) ==="
+ps -eo etimes,pid,cmd --sort=-etimes \
+  | grep -E "run-daily|daily_brief|panel\.py|harvest|pip|systemctl|hlflow" \
+  | grep -v grep | head -20
+
+echo "=== daily lock holder ==="
+ls -l /tmp/oi-daily.lock 2>/dev/null || echo "no lock file"
+command -v fuser >/dev/null && fuser -v /tmp/oi-daily.lock 2>&1 | head -5 \
+  || echo "(fuser unavailable)"
+
+echo "=== cron.log tail ==="
+tail -25 data/cron.log 2>/dev/null || echo "no cron.log"
+
+echo "=== the daemon's dependency ==="
+./.venv/bin/python -c "import websockets, sys; print('websockets', websockets.__version__)" 2>&1 | tail -2
+
+echo "=== systemd --user (time-boxed: a hang here is the suspect) ==="
+timeout 10 systemctl --user is-active hlflow.service 2>&1 | head -3
+echo "is-active rc=$?  (124 = TIMED OUT, which would be the cause)"
+timeout 10 systemctl --user status hlflow.service 2>&1 | head -12
+echo "status rc=$?"
+
+echo "=== collected buckets so far ==="
+for f in data/hlflow_5m_*.jsonl; do
+  [ -f "$f" ] && echo "$(wc -l < "$f") $f"
+done 2>/dev/null | sort -rn | head -15
+ls data/hlwal_*.jsonl >/dev/null 2>&1 \
+  && du -sh data/hlwal_*.jsonl | head -15 || echo "no WAL yet"
+
+echo "=== done ==="

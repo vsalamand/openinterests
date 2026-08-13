@@ -77,9 +77,16 @@ fi
 # nothing. Guarded by an import so it is a no-op after the first run,
 # and `|| echo` so a PyPI outage at 06:30 never takes the brief down
 # with it: the collector may be degraded, the product may not.
+#
+# EVERY CALL HERE IS TIME-BOXED. This block sits BEFORE the brief, so
+# anything that blocks in it does not degrade the product — it deletes
+# it, silently, at 06:30. pip against a stalled mirror and
+# `systemctl --user` against a user manager that will not come up are
+# both hangs rather than failures, and a hang has no exit code to fall
+# back on.
 if [ -x ./.venv/bin/python ]; then
   ./.venv/bin/python -c "import websockets" 2>/dev/null \
-    || { ./.venv/bin/pip install --quiet websockets \
+    || { timeout 180 ./.venv/bin/pip install --quiet --timeout 30 websockets \
          && echo "venv: websockets installed (hlflow daemon)" \
          || echo "venv: websockets install FAILED — hlflow daemon will not run"; }
 fi
@@ -90,10 +97,10 @@ if [ -f "$UNIT_SRC" ]; then
   mkdir -p "$(dirname "$UNIT_DST")"
   if ! cmp -s "$UNIT_SRC" "$UNIT_DST"; then
     cp -f "$UNIT_SRC" "$UNIT_DST"
-    systemctl --user daemon-reload 2>/dev/null \
+    timeout 15 systemctl --user daemon-reload 2>/dev/null \
       && echo "systemd: hlflow unit installed/updated"
   fi
-  systemctl --user enable --now hlflow.service 2>/dev/null \
+  timeout 15 systemctl --user enable --now hlflow.service 2>/dev/null \
     || echo "systemd --user unavailable; hlflow daemon not started"
 fi
 
