@@ -270,7 +270,7 @@ def entry(item: dict, captured: str) -> dict:
     # the trader behind the idea). Kept optional rather than defaulted to
     # an empty list: the journal source has no author, and writing `[]`
     # for it would make "nobody said this" look like "we lost the name".
-    for key in ("handles", "posts"):
+    for key in ("handles", "posts", "strength", "notes"):
         if item.get(key):
             row[key] = item[key]
     return row
