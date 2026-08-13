@@ -70,6 +70,20 @@ fi
 # comex arbitrated that a service restarting silently for ever is the
 # failure this project pays for most. A crash-loop stops the unit and
 # leaves it visible.
+# Its ONE dependency, installed here rather than by hand. The venv on
+# this box is maintained manually (playwright, chromium), and a daemon
+# whose library nobody remembered to install is a daemon that exits 1
+# three times and leaves the unit dead — loud, correct, and collecting
+# nothing. Guarded by an import so it is a no-op after the first run,
+# and `|| echo` so a PyPI outage at 06:30 never takes the brief down
+# with it: the collector may be degraded, the product may not.
+if [ -x ./.venv/bin/python ]; then
+  ./.venv/bin/python -c "import websockets" 2>/dev/null \
+    || { ./.venv/bin/pip install --quiet websockets \
+         && echo "venv: websockets installed (hlflow daemon)" \
+         || echo "venv: websockets install FAILED — hlflow daemon will not run"; }
+fi
+
 UNIT_SRC="$HOME/openinterests/deploy/hlflow.service"
 UNIT_DST="$HOME/.config/systemd/user/hlflow.service"
 if [ -f "$UNIT_SRC" ]; then
