@@ -61,21 +61,17 @@ def test_unparseable_output_yields_nothing_rather_than_guessing():
     assert hx.parse("") == []
 
 
-def test_one_account_is_captured_but_not_ready_to_specify():
-    """The bar moved on evidence: the first real harvest returned five
-    attributed mechanisms, each from ONE account, and the two-account
-    rule refused all five. A filter biting 100% on day one is in the
-    wrong place — so agreement now gates SPECIFICATION, not capture."""
+def test_there_is_no_popularity_bar():
+    """One account is a captured idea, full stop. Counting how many
+    strangers repeat a mechanism measures the crowd, not the edge — and
+    for a trading edge a crowded mechanism is the WRONG sign. The real
+    filter is downstream: a deterministic detector against the null arm.
+    """
     kept, refused = hx.qualify([_idea(handles=["alice"])])
     assert refused == []
     item = hx.to_anomalies(kept)[0]
     assert item["n"] == 1
-    assert item["ready"] is False
-
-
-def test_two_accounts_are_ready_to_specify():
-    kept, _ = hx.qualify([_idea(handles=["alice", "bob"])])
-    assert hx.to_anomalies(kept)[0]["ready"] is True
+    assert "ready" not in item
 
 
 def test_an_unspecifiable_mechanism_is_refused():
@@ -84,16 +80,9 @@ def test_an_unspecifiable_mechanism_is_refused():
     assert "non spécifiable" in refused[0][1]
 
 
-def test_an_unspecifiable_idea_is_still_refused():
-    """Agreement moved to promotion; specifiability did not. A trigger
-    needing human judgement can never become a detector."""
-    kept, refused = hx.qualify([_idea(specifiable=False)])
-    assert kept == [] and len(refused) == 1
-
-
 def test_an_idea_that_names_nobody_is_refused():
-    """An idea that cannot name its accounts cannot have its filter
-    checked, and an unverifiable filter is not a filter."""
+    """Attribution is what capture requires: an idea nobody can be traced
+    to cannot be audited, and the register exists to be auditable."""
     row = _idea()
     del row["accounts"]
     kept, refused = hx.qualify([row])
@@ -119,8 +108,9 @@ def test_a_bare_count_in_place_of_accounts_does_not_crash():
 
 
 def test_the_same_trader_listed_twice_is_one_trader():
-    """The filter asks for two distinct people; a duplicate must not
-    clear it."""
+    """The recorded count must be of PEOPLE, not of citations: the
+    per-trader quality signal is worthless if one author under three
+    spellings reads as three."""
     row = _idea(handles=["alice"])
     # The same post, and the same author under three spellings.
     row["accounts"] = [_acct("alice"), {"handle": "alice",
@@ -129,8 +119,6 @@ def test_the_same_trader_listed_twice_is_one_trader():
                         "post_url": "https://x.com/Alice/status/1"}]
     kept, refused = hx.qualify([row])
     assert refused == []
-    # Three spellings of one author, one post: still one account, so
-    # still not ready.
     assert hx.to_anomalies(kept)[0]["n"] == 1
 
 
@@ -478,24 +466,13 @@ def test_the_prompt_can_be_printed_for_pasting(monkeypatch, capsys):
     assert "MÉCANISME CAUSAL EXPLICITE" in capsys.readouterr().out
 
 
-def test_a_waiting_idea_keeps_a_stable_id_for_its_second_account():
-    """The whole reason capture and agreement are separated: an idea
-    waiting on one account must be MET, not duplicated, the day another
-    trader describes the same mechanism."""
+def test_the_same_mechanism_seen_twice_gains_its_second_author():
+    """One entry per mechanism, whoever describes it: the id is stable,
+    so a second trader adds a name rather than a duplicate row."""
     day1 = hx.to_anomalies(hx.qualify([_idea(handles=["alice"])])[0])[0]
     day2 = hx.to_anomalies(hx.qualify([_idea(handles=["alice", "bob"])])[0])[0]
     assert day1["id"] == day2["id"]
-    assert day1["ready"] is False and day2["ready"] is True
-
-
-def test_the_pool_row_says_which_state_it_is_in(tmp_path):
-    import harvest as hv
-    waiting = hv.entry(hx.to_anomalies(
-        hx.qualify([_idea(handles=["alice"])])[0])[0], "2026-08-12")
-    ready = hv.entry(hx.to_anomalies(
-        hx.qualify([_idea(handles=["alice", "bob"])])[0])[0], "2026-08-12")
-    assert waiting["ready"] is False and "1 compte" in waiting["status"]
-    assert ready["ready"] is True and ready["status"] == "captée"
+    assert day1["n"] == 1 and day2["n"] == 2
 
 
 def test_the_prompt_carries_no_account_whitelist():

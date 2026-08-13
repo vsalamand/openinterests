@@ -32,25 +32,17 @@ number that could ever reach a card. Turning a mechanism into
 deterministic rules stays the human/agent work, and it stays the
 bottleneck on purpose: the denominator prices claims, not ideas.
 
-THE FILTER, AND WHERE IT SITS
------------------------------
-Capture needs ATTRIBUTION: at least one named account whose post URL
-carries that same author. That is the check no model can talk its way
-past, and it is what makes the register auditable.
+WHAT IS CHECKED, AND WHAT IS NOT
+--------------------------------
+Capture needs ATTRIBUTION — at least one named account whose post URL
+carries that same author — and a trigger that is SPECIFIABLE from market
+data alone. Those are the two things that decide whether an idea can ever
+become a detector.
 
-AGREEMENT — two distinct accounts describing one mechanism (Gemini,
-idea-engine round 4) — decides what may be SPECIFIED, one step later.
-One trader narrating a candle is noise; two describing the same mechanism
-independently is a weak but real signal.
-
-The bar moved there on evidence, 2026-08-12: the first real harvest out
-of the Grok app returned five attributed mechanisms, each from a single
-account, and the rule refused all five. A filter biting 100% on day one
-is not a strict filter, it is a filter in the wrong place. Nothing is
-weakened — the register simply stops discarding attributed observations
-before anyone can count them, and an idea waiting for a second account
-keeps a stable id, so the day someone else describes it the entry is
-already there.
+There is deliberately NO popularity bar. See the note on MIN_ACCOUNTS
+below: counting how many strangers repeat a mechanism measures the
+crowd, not the edge, and it was filtering volume out of a funnel whose
+problem is that it has none.
 """
 from __future__ import annotations
 
@@ -70,20 +62,31 @@ import harvest as hv                                       # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 
-#: Distinct accounts required before an idea is captured at all — and
-#: since 2026-08-12 the count is COMPUTED from the named handles rather
-#: than taken from the model's word for it (Vincent: *« il faut
-#: enregistrer le nom du trader à l'origine du trade idea dans nos
-#: registres »*).
+#: NO POPULARITY GATE. There was one — "at least two distinct accounts
+#: describing the same mechanism" — and it was wrong, removed 2026-08-12
+#: on Vincent's objection (*« cette règle de 2 comptes… n'importe quoi,
+#: ça n'a aucun sens »*). He is right, and it is worth writing down why,
+#: because the rule LOOKED like rigour, which is how it got adopted from
+#: an AI panel suggestion without being challenged:
 #:
-#: That request improves the instrument, not just the record. An asserted
-#: "9 comptes distincts" is unfalsifiable — the model could have counted
-#: badly, or not counted at all. A LIST of handles is checkable, the
-#: filter derives its number from it, and the register gains something no
-#: count could give: which traders' ideas survive specification. Over
-#: months that is a per-source quality signal, and it is the only way to
-#: cut a bad source without cutting the channel.
-MIN_ACCOUNTS = 2
+#:   - It measures POPULARITY, not validity. For a trading edge that is
+#:     the wrong sign: a mechanism ten accounts repeat is more likely to
+#:     be in the price already, not less.
+#:   - It measures an ARTEFACT of retrieval. Whether the model reports
+#:     one account or five for a mechanism depends on how it grouped and
+#:     how many searches it ran — a property of the search, not of the
+#:     market.
+#:   - The real filter is downstream and already exists: an idea only
+#:     matters once it is a deterministic detector measured against the
+#:     null arm on our own tape. Agreement between strangers adds nothing
+#:     to that falsification, and the denominator prices claims, not
+#:     ideas.
+#:   - And it was an ANTI-VOLUME filter at the top of a funnel starved at
+#:     0.33 setups/day — optimising against the actual problem.
+#:
+#: What survives is the handle RECORD (Vincent asked for it, and it gives
+#: a per-trader quality signal over months) and the attribution CHECK,
+#: which catches a fabricated URL. Neither of those is a popularity bar.
 
 #: MEASURED COST, correcting my own estimate. The first working run
 #: billed `cost_in_usd_ticks: 2262228000` — about **$0.23 per call**,
@@ -154,7 +157,7 @@ Pour chaque idée, donne :
 - `trigger` : la condition observable qui déclencherait le setup, décrite
   assez précisément pour qu'un développeur puisse la coder.
 - `instruments` : les instruments concernés.
-- `accounts` : la LISTE des comptes distincts qui décrivent ce mécanisme,
+- `accounts` : la LISTE des comptes qui décrivent ce mécanisme,
   chacun sous la forme `{"handle": "@nom", "post_url": "https://x.com/
   nom/status/..."}`. Ne mets QUE des comptes et des URLs renvoyés par
   x_search — n'invente jamais une URL et ne reconstruis pas une URL à
@@ -515,9 +518,6 @@ def to_anomalies(rows: list) -> list:
             # not a measurement.
             "n": len(handles), "mean_r": None,
             "handles": handles, "posts": posts,
-            # The two-account rule, moved from capture to promotion: this
-            # decides what may be SPECIFIED, not what may be recorded.
-            "ready": len(handles) >= MIN_ACCOUNTS,
             "id": hashlib.sha256(
                 f"x_mechanism:{scope}".encode()).hexdigest()[:12]})
     return out
@@ -619,19 +619,9 @@ def render(result: dict, pool: Path) -> str:
                f"{len(fresh)} nouvelle(s) · "
                f"{len(result['refused'])} refusée(s).")
     out.append("")
-    ready = [i for i in result["kept"] if i.get("ready")]
-    out.append(f"**{len(ready)} prête(s) à spécifier** "
-               f"({MIN_ACCOUNTS} comptes ou plus) · "
-               f"{len(result['kept']) - len(ready)} en attente d'un second "
-               "compte — capturée(s), datée(s), et gardée(s) sous un "
-               "identifiant stable pour que le jour où quelqu'un d'autre "
-               "décrit le même mécanisme, l'entrée soit déjà là.")
-    out.append("")
     for item in result["kept"]:
         flag = "déjà captée" if item["id"] in known else "**nouvelle**"
-        state = ("PRÊTE" if item.get("ready")
-                 else f"en attente ({item['n']}/{MIN_ACCOUNTS} comptes)")
-        out.append(f"## {item['scope']} — {flag} · {state}")
+        out.append(f"## {item['scope']} — {flag}")
         out.append("")
         out.append(item["observation"])
         out.append("")

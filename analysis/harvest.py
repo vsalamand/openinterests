@@ -273,13 +273,6 @@ def entry(item: dict, captured: str) -> dict:
     for key in ("handles", "posts"):
         if item.get(key):
             row[key] = item[key]
-    if "ready" in item:
-        # Captured either way; `ready` says whether it may be SPECIFIED.
-        # An idea waiting for a second account keeps its stable id, so
-        # the day someone else describes the same mechanism, the entry is
-        # already there to meet it.
-        row["ready"] = bool(item["ready"])
-        row["status"] = "captée" if item["ready"] else "captée — 1 compte"
     return row
 
 
