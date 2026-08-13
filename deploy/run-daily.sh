@@ -115,3 +115,39 @@ if [ "$(date -u +%u)" = "5" ]; then
   echo "--- tenx pass $(date -u +%H:%MZ) ---" >> data/cron.log
   PYTHONPATH=src ./.venv/bin/python analysis/panel.py --tenx >> data/cron.log 2>&1 || true
 fi
+
+# --------------------------------------------------------------- STAGE 1
+# DISCOVERY, in production. The R chain's own measurement (2026-08-13)
+# named the binding constraint and it is not selection quality: 0.50
+# selected setups a day on intraday-2.2, 0.00 on 2.4 and 2.5. Stage 4's
+# pre-registered read comes out at N=1 against a floor of 40, the journal
+# harvest finds no anomaly because the journal is too small, and no
+# portfolio policy refuses anything because at that throughput the book is
+# never full. Every downstream stage is starved by the same number.
+#
+# And stage 1 was the ONE stage with no production wiring at all — two
+# built sources that only ever ran when someone typed the command.
+#
+#   harvest.py   — our own journal's anomalies. $0, no LLM, every day.
+#   harvest_x.py — the X source via Grok, ~$0.23 a call. WEEKDAYS ONLY
+#                  (Vincent, 2026-08-12: « les requêtes ne tournent
+#                  évidemment pas le week-end non plus »), so ~22 calls a
+#                  month, ~$5 — inside the ~$50 cap, and removable by
+#                  deleting this block.
+#
+# Both `|| true`: discovery never blocks a product, and a dead xAI key must
+# cost the morning brief nothing.
+echo "--- stage 1 harvest $(date -u +%H:%MZ) ---" >> data/cron.log
+PYTHONPATH=src ./.venv/bin/python analysis/harvest.py \
+  --journal data/filtered_cards.jsonl --write >> data/cron.log 2>&1 || true
+if [ "$(date -u +%u)" -le 5 ]; then
+  PYTHONPATH=src ./.venv/bin/python analysis/harvest_x.py \
+    --write >> data/cron.log 2>&1 || true
+fi
+
+# The R chain, printed every morning. A decomposition nobody reads does
+# not iterate — this line is what makes stage 7 a loop instead of a script
+# somebody remembers to run.
+echo "--- R chain $(date -u +%H:%MZ) ---" >> data/cron.log
+PYTHONPATH=src ./.venv/bin/python analysis/r_attribution.py \
+  --journal data/filtered_cards.jsonl >> data/cron.log 2>&1 || true

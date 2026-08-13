@@ -314,6 +314,21 @@ def static_checks() -> None:
           "the runner panels the dashboard, so the product carrying the "
           "trading agent's state is reviewed in PRODUCTION and not only "
           "in preview")
+    # STAGE 1 IN PRODUCTION (2026-08-13). The R chain measured the binding
+    # constraint — 0.50 selected setups a day — and stage 1 was the only
+    # stage with no wiring at all: two built sources that ran when someone
+    # typed the command. A discovery engine nobody fires is a script.
+    check("analysis/harvest.py" in daily and "--write" in daily,
+          "the runner harvests the journal's own anomalies daily ($0)")
+    check("analysis/harvest_x.py" in daily,
+          "the runner harvests the X source (weekday-guarded, ~$0.23/call)")
+    check(re.search(r'date -u \+%u.*-le 5[\s\S]{0,200}harvest_x', daily)
+          is not None,
+          "the X harvest is weekday-guarded (Vincent 2026-08-12: no "
+          "weekend calls) — a weekend fire is spend on a tape nobody trades")
+    check("analysis/r_attribution.py" in daily,
+          "the runner prints the R chain every morning, so stage 7 is a "
+          "loop and not a script somebody remembers to run")
     for wf, runner in RUNNER_OF.items():
         p = WF / wf
         check(p.exists() and runner in p.read_text(encoding="utf-8"),
