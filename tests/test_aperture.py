@@ -99,3 +99,28 @@ def test_widening_can_only_add_setups_never_remove_them():
         wide = {ap.key(s) for s in fn(candles, state, ap.widen(params))}
         assert strict, f"{fn.__name__}: the fixture fires nothing strict"
         assert strict <= wide, f"{fn.__name__} lost a setup when widened"
+
+
+def test_a_ceiling_relaxes_UPWARD():
+    """A maximum the candidate must stay under widens by rising. Putting
+    one in `_FLOORS` would TIGHTEN it while claiming to widen — the worst
+    bug available here, because it would cut throughput under a change
+    whose whole purpose is to raise it, and the response curve would then
+    read as "widening does not help"."""
+    wide = ap.widen({"band_pct": 1.0}, factor=0.30)
+    assert wide["band_pct"] == 1.3
+
+
+def test_every_new_family_parameter_is_classified():
+    """A parameter in none of the four buckets is silently NOT widened —
+    it would sit at its strict value while the readout reports an open
+    aperture."""
+    from openinterests.intraday import detect22 as d
+    known = set(ap._FLOORS) | set(ap._CEILINGS) | set(ap._PERCENTILES) \
+        | set(ap._WINDOWS) | set(ap.GEOMETRY)
+    for name in ("T6_PARAMS", "T7_PARAMS", "T8_PARAMS"):
+        params = getattr(d, name, None)
+        if params is None:
+            continue
+        unclassified = sorted(set(params) - known)
+        assert not unclassified, f"{name}: {unclassified}"

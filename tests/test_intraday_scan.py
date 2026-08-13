@@ -139,7 +139,7 @@ def test_the_lab_journals_raw_and_null_never_a_card(tmp_path, monkeypatch):
     # is a deliberate edit here rather than a silent drift, which is the
     # one remaining sin under versioned iteration).
     assert raw["card"]["ruleset"] == scan.RULESET_ID
-    assert scan.RULESET_ID == "intraday-2.7"
+    assert scan.RULESET_ID == "intraday-2.8"
     assert raw["card"]["context"]["arm"] == "raw"
     assert raw["card"]["direction"] == "long"     # fading the sell cascade
     # Second pass: per-arm/day dedupe holds.

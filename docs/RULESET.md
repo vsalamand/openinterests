@@ -360,6 +360,57 @@ its interim cards belong to no decision count (round-1 closure note).
   veto a validées le 2026-08-09, câblées telles quelles. Bras témoin,
   comme toutes les 2.2.
 
+- 2026-08-13 — **intraday-2.8 : trois familles venues de l'étape 1**
+  (Vincent : *« Ok go pour les 3 nouvelles familles »*). **C'est la
+  première fois qu'un mécanisme atteint un détecteur PAR LA DÉCOUVERTE**
+  et non par une consultation de panel : les trois sortent de
+  `data/idea_pool.jsonl`, captés sur X par `harvest_x.py` le 2026-08-13
+  auprès de comptes nommés. Le cycle se referme pour la première fois.
+
+  | famille | mécanisme | source |
+  |---|---|---|
+  | **T6 `t6_cvd_oi`** | le CVD monte pendant que l'OI baisse → le mouvement est du RACHAT, pas du positionnement neuf, donc sans suite. **Fade.** | @doctororderflow |
+  | **T7 `t7_crowded`** | funding élevé + OI qui monte plus vite que le prix → côté surpeuplé, vulnérable au squeeze. **Fade le côté que le funding paie.** | @freebirds0, @nadcrt |
+  | **T8 `t8_liq_compression`** | prix coincé entre deux clusters de liquidation opposés + OI élevé → cascade non graduelle dès qu'un côté part. **Expansion**, le miroir de T5 sur la même référence. | @szarketh, @ssang105 |
+
+  **Elles lisent le POSITIONNEMENT, ce qu'aucun détecteur ne faisait.**
+  T1–T5 lisent les bougies et la structure ; l'OI et le funding vivaient
+  uniquement dans la couche de SÉLECTION. `state` porte désormais
+  `oi_series` et `funding_series`, et chaque lecture est **causale par
+  construction** : `_series_at` ne prend que les lignes horodatées au
+  plus tard à la clôture de la bougie. Un seul helper, parce qu'une
+  causalité répétée trois fois est une causalité cassée une fois — c'est
+  exactement le lookahead du routeur qui avait fabriqué un +0,50R en 2.1.
+
+  **Conséquence, écrite plutôt que découverte plus tard : ces trois
+  familles NE PEUVENT PAS être vetoées par replay.** Le replay
+  construit ses états à partir des bougies seules, donc sans OI ni
+  funding. C'est le constat R-03 une famille plus loin. Elles partent
+  **forward-only, en bras témoin** — zéro capital, rien de publié — et
+  cette pré-inscription le dit au lieu de laisser croire qu'un veto a eu
+  lieu.
+
+  **Deux fenêtres opératoires DÉRIVÉES, écrites parce qu'une famille qui
+  ne tire jamais ressemble à une famille cassée.** Le plancher de stop
+  (`min_stop_pct = 0,60 %`, géométrie, gelée) domine dès que la
+  géométrie est petite :
+  - **T6** vise le milieu de sa fenêtre, donc il lui faut une demi-plage
+    ≥ `min_rr × min_stop_pct` = **0,72 %** (fenêtre de 12 bougies
+    couvrant plus de ~1,44 %) ;
+  - **T8** vise une largeur de bande au-delà de l'arête, donc bande ≥
+    `min_rr × min_stop_pct + break_min_pct` = **0,95 %**, plafonnée à
+    1,20 % — soit une **bande de bandes très étroite [0,95 % ; 1,20 %]**,
+    élargie à [0,935 % ; 1,56 %] par l'ouverture. **Attendez-vous à peu
+    de setups T8**, et lisez un T8 silencieux comme de l'arithmétique.
+
+  Ma première dérivation de T8 oubliait la distance de cassure : l'entrée
+  est AU-DELÀ de l'arête, donc elle mange la récompense et grossit le
+  risque en même temps. Corrigée à 0,95 %, et gardée par un test.
+
+  **Le dénominateur partagé passe de 18 à 21 hypothèses** — risque
+  familial 66 %. Ce n'est pas une porte, c'est le prix réel : plus on
+  cherche, moins un résultat positif isolé vaut.
+
 - 2026-08-13 — **intraday-2.7 : les actifs du monde réel** (Vincent,
   après mesure : *« Ajoute le silver et le nasdaq aussi. Assure-toi que
   nous pourrons distinguer le type d'instruments dans l'analyse et le
