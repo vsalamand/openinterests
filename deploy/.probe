@@ -1,88 +1,22 @@
-# CE QUI DECIDE L'ARCHITECTURE DU COLLECTEUR.
+# L'ARCHITECTURE DU COLLECTEUR, SOUMISE AU PANEL.
 #
-# `recentTrades` existe et rend side/px/sz/time/tid — exactement ce
-# qu'il faut pour un delta taker. Mais il a rendu DIX trades, quand BTC
-# en fait 145 par bougie de 5m : un cron en capturerait ~3%, ce qui
-# donnerait un ECHANTILLON biaise vers la fin de chaque appel, pas un
-# recensement. Un percentile de delta construit la-dessus ne serait pas
-# comparable a celui de Binance, et c'est precisement ce que T6 compare.
+# Vincent : « Le collecteur a l'air très fragile […] Trouve la meilleure
+# architecture avec les ia. Utilisez les docs existantes et benchmarkez
+# les solutions existantes. »
 #
-# Deux questions, et elles tranchent entre un cron et un service :
-#   1. `recentTrades` accepte-t-il une fenetre ou une limite plus large
-#   2. une bibliotheque WebSocket est-elle disponible dans le venv
+# Le contexte porte : la doc du vendeur (lue), les cadences mesurees,
+# les quatre faiblesses de ce que j'ai construit, et six patterns lus
+# dans tradingstrategy-ai/trade-executor. La question n'est pas de
+# defendre mon collecteur, c'est de trouver le bon.
 set -e
 cd ~/openinterests
 git fetch --quiet origin main
 git reset --hard --quiet origin/main
 echo "=== HEAD: $(git rev-parse --short HEAD) ==="
+test -f docs/consult/2026-08-13-collector-architecture.md \
+    || { echo "ABORT: le contexte n'est pas dans cet arbre"; exit 1; }
 set +e
 set -a; . ./.env; set +a
 
-echo
-echo "### 1. recentTrades ACCEPTE-T-IL PLUS QUE 10 ?"
-PYTHONPATH=src ./.venv/bin/python - <<'PY'
-import time
-from openinterests.data.adapters.hyperliquid import HL
-from openinterests.data.http import post_json
-now_ms = int(time.time() * 1000)
-shapes = [
-    ("nu", {"type": "recentTrades", "coin": "BTC"}),
-    ("n=500", {"type": "recentTrades", "coin": "BTC", "n": 500}),
-    ("limit=500", {"type": "recentTrades", "coin": "BTC", "limit": 500}),
-    ("startTime", {"type": "recentTrades", "coin": "BTC",
-                   "startTime": now_ms - 600_000}),
-    ("req", {"type": "recentTrades",
-             "req": {"coin": "BTC", "startTime": now_ms - 600_000,
-                     "endTime": now_ms}}),
-]
-for label, body in shapes:
-    try:
-        got = post_json(HL, body)
-    except Exception as e:
-        print(f"   {label:12s} ECHEC {type(e).__name__}: {str(e)[:90]}")
-        continue
-    if isinstance(got, list):
-        span = 0
-        if got:
-            ts = [int(t["time"]) for t in got if "time" in t]
-            span = (max(ts) - min(ts)) / 1000 if ts else 0
-        print(f"   {label:12s} {len(got):4d} trades · couvre {span:.0f}s")
-    else:
-        print(f"   {label:12s} inattendu: {str(got)[:100]}")
-PY
-
-echo
-echo "### 2. UNE BIBLIOTHEQUE WEBSOCKET DANS LE VENV ?"
-for mod in websocket websockets aiohttp; do
-  ./.venv/bin/python -c "import $mod, sys; print('   $mod OK', getattr($mod,'__version__','?'))" 2>/dev/null \
-    || echo "   $mod ABSENT"
-done
-echo "   (pip install possible ? on teste a sec)"
-./.venv/bin/pip install --dry-run websocket-client 2>&1 | tail -n 3
-
-echo
-echo "### 3. COMBIEN DE TRADES PAR BOUGIE, PAR INSTRUMENT HL"
-PYTHONPATH=src ./.venv/bin/python - <<'PY'
-import time
-from openinterests.data.adapters.hyperliquid import HL
-from openinterests.data.http import post_json
-now = int(time.time())
-for coin in ("BTC", "HYPE", "xyz:SP500", "xyz:GOLD", "xyz:SILVER",
-             "xyz:BRENTOIL", "xyz:XYZ100"):
-    try:
-        c = post_json(HL, {"type": "candleSnapshot",
-                           "req": {"coin": coin, "interval": "5m",
-                                   "startTime": (now - 7200) * 1000,
-                                   "endTime": now * 1000}})
-    except Exception as e:
-        print(f"   {coin:14s} ECHEC {type(e).__name__}")
-        continue
-    ns = [int(x.get("n") or 0) for x in c or []]
-    if not ns:
-        print(f"   {coin:14s} aucune bougie")
-        continue
-    ns.sort()
-    print(f"   {coin:14s} trades/5m : median {ns[len(ns)//2]:5d} · "
-          f"max {ns[-1]:5d} · un appel de 10 en couvre "
-          f"{1000/max(ns[len(ns)//2],1):.0f}%")
-PY
+PYTHONPATH=src ./.venv/bin/python analysis/consult.py \
+    --context docs/consult/2026-08-13-collector-architecture.md --lens comex

@@ -768,9 +768,25 @@ def _t1_confirmed(day_candles: list, state: dict,
 
 
 def _existing_keys(paths: list) -> set:
-    """(asset, family, arm, direction, day) for every card already
-    journaled — the one-per-family-per-arm-per-direction-per-day cap
-    (the arm belongs to the key: a raw card and its selected twin share
+    """(asset, family, arm, direction, SIGNAL INSTANT) for every card
+    already journaled.
+
+    NO DAILY CAP (2026-08-13, Vincent: *« Plafond : aucun »*). The key
+    used to end in the DAY, which meant one card per family per side per
+    asset per day — and a setup beyond it was not merely unpublished, it
+    was dropped before the journal, leaving no trace anywhere. Two real
+    cases it cost, both named by Vincent: a second, larger cascade after
+    the US open on a day the morning one already fired, and a valid
+    setup whose first entry filled badly.
+
+    The legitimate worry the cap addressed was ONE episode multiplying
+    into ten cards as it re-fires bar after bar, which would inflate N
+    without adding information. That worry is about the EPISODE, not the
+    day — so the key now ends in the setup's own signal instant. The
+    same episode re-scanned every five minutes dedupes exactly; a
+    distinct episode later the same day emits, however many there are.
+
+    (The arm belongs to the key: a raw card and its selected twin share
     everything else by design)."""
     out = set()
     for path in paths:
@@ -781,11 +797,12 @@ def _existing_keys(paths: list) -> set:
             ctx = c.get("context") or {}
             if not ctx.get("family"):
                 continue
-            day = S.day_of(int(datetime.strptime(
-                c["created_at"], "%Y-%m-%dT%H:%M:%SZ")
-                .replace(tzinfo=timezone.utc).timestamp()))
+            # THE EPISODE, not the day. `created_at` IS the setup's
+            # signal instant, so the same episode re-scanned every five
+            # minutes dedupes exactly while a DIFFERENT episode later
+            # the same day emits normally.
             out.add((c.get("asset"), ctx["family"], ctx.get("arm"),
-                     c.get("direction"), day))
+                     c.get("direction"), c.get("created_at")))
     return out
 
 
@@ -1070,8 +1087,9 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
                 found.append((nu, "null", "2.2 null arm", None))
             ts_iso = iso(datetime.fromtimestamp(now_ts, timezone.utc))
             for setup, arm, reason, extra_ctx in found:
-                key = (asset, setup["family"], arm,
-                       setup["direction"], today)
+                key = (asset, setup["family"], arm, setup["direction"],
+                       iso(datetime.fromtimestamp(setup["ts"],
+                                                  timezone.utc)))
                 if key in seen:
                     continue
                 d = _witness_dict(setup, asset, arm=arm)

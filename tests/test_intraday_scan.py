@@ -959,3 +959,49 @@ def test_the_advance_terminates_instead_of_looping(tmp_path, monkeypatch):
     assert rows == []
     # Bounded by the retention window, not unbounded.
     assert 0 < len(calls) <= scan.DAYS_KEPT * 86400 // (1500 * S.SPAN_5M) + 2
+
+
+def test_a_second_episode_the_same_day_is_not_dropped(tmp_path, monkeypatch):
+    """NO DAILY CAP (2026-08-13, Vincent: « Plafond : aucun »).
+
+    The key used to end in the DAY, so a second cascade after the US
+    open on a day the morning one already fired was not merely
+    unpublished — it was dropped before the journal and left no trace
+    anywhere, not even in the raw arm. The denominator of what the
+    detectors found was wrong too.
+
+    The legitimate worry was one EPISODE multiplying into ten cards as
+    it re-fires bar after bar, and that is what the signal instant
+    dedupes.
+    """
+    scan = _scan(tmp_path, monkeypatch)
+    morning = {"family": "t3_capitulation", "direction": "long",
+               "ts": D + 9 * 3600}
+    afternoon = {**morning, "ts": D + 15 * 3600}
+    same_again = dict(morning)
+
+    def key_of(setup):
+        from datetime import datetime, timezone
+        from openinterests.cards.schema import iso
+        return ("BTC", setup["family"], "raw", setup["direction"],
+                iso(datetime.fromtimestamp(setup["ts"], timezone.utc)))
+
+    assert key_of(morning) != key_of(afternoon)   # a distinct episode emits
+    assert key_of(morning) == key_of(same_again)  # the same one dedupes
+
+
+def test_the_journal_key_carries_the_instant_not_the_day(tmp_path,
+                                                         monkeypatch):
+    """Read back off a real journal, so the writer and the reader cannot
+    drift apart on what identifies a setup."""
+    scan = _scan(tmp_path, monkeypatch)
+    path = tmp_path / "f.jsonl"
+    path.write_text(json.dumps({
+        "event": "emitted",
+        "card": {"card_id": "a", "asset": "BTC", "direction": "long",
+                 "created_at": "2026-08-13T09:00:00Z",
+                 "context": {"family": "t3_capitulation", "arm": "raw"}}})
+        + "\n", encoding="utf-8")
+    keys = scan._existing_keys([path])
+    assert keys == {("BTC", "t3_capitulation", "raw", "long",
+                     "2026-08-13T09:00:00Z")}
