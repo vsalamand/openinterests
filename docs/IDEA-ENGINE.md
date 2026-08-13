@@ -52,8 +52,8 @@ pré-enregistrée par jour »**. La résolution proposée :
 | Étape | Coût | Cadence |
 |---|---|---|
 | **Capter** une idée | nul | quotidienne, illimitée |
-| **Spécifier** en règles exécutables | attention humaine/agent | quelques-unes par semaine |
-| **Câbler** un détecteur en bras témoin | nul en $, mais consomme du **N** partagé sur la tape | ~1 par quinzaine |
+| **Spécifier** en règles exécutables | attention d'agent | **libre** |
+| **Câbler** un détecteur en bras témoin | nul en $ — un témoin ne revendique rien | **libre** |
 | **REVENDIQUER** un résultat | **1 jeton sur 4** | rare |
 
 Les idées sont gratuites. Les **revendications** ne le sont pas. Le
@@ -66,12 +66,24 @@ dénominateur mordre en bas — pas l'inverse.
    voix n'ont pas. « De quoi les traders parlent AUJOURD'HUI » est une
    donnée qu'on ne possède pas et qu'on ne peut pas reconstituer. C'est
    la source la plus différenciante — et la plus bruitée.
-   **Filtre d'entrée** (Gemini, round 4) : une idée n'entre en `captée`
-   que si **au moins deux comptes distincts** décrivent le MÊME
-   mécanisme. Un trader isolé qui commente une bougie est du bruit ;
-   deux qui décrivent indépendamment la même mécanique est un signal
-   faible mais réel. Le filtre est déterministe et s'applique à la
-   capture, donc il ne coûte aucune attention.
+   **Le filtre à deux comptes est SUPPRIMÉ** (2026-08-12, Vincent :
+   *« c'est quoi cette règle de 2 comptes pour une idée ? n'importe
+   quoi, ça n'a aucun sens »*). Il mesurait la POPULARITÉ, pas la
+   validité — et pour un edge, un mécanisme que dix comptes répètent
+   est plutôt un mécanisme déjà dans les prix. Il mesurait aussi un
+   artefact de récupération : le nombre de comptes rapportés dépend du
+   regroupement du modèle, pas du marché. Ce qui le remplace n'est pas
+   un autre seuil, c'est une exigence d'AUDITABILITÉ : un compte nommé
+   dont l'URL de post porte le même auteur.
+
+   **Aucune priorisation de comptes non plus** (Vincent, même jour :
+   *« il ne faut pas limiter les comptes au style, ça peut permettre de
+   couvrir de nouvelles choses »*). J'avais refusé une liste blanche de
+   handles comme circulaire, puis accepté « priorise les traders
+   orderflow » sans voir que c'est la même chose en moins visible : un
+   mécanisme venu d'un trader macro, d'un spécialiste options ou de
+   quelqu'un qui n'emploie pas ce vocabulaire serait enterré. Découvrir,
+   c'est être surpris par ce qu'on n'avait pas prévu de regarder.
 2. **La cohorte smart-money HL.** On archive les positions des comptes
    les plus rentables toutes les 15 minutes depuis le 2026-08-09.
    **Correction du round 2** (Fable, siège CFO) : la v2 la vendait
@@ -206,18 +218,35 @@ ni la spécification ni le câblage, c'est **l'attention** — ~3 h par
 semaine, contre 4 $ par mois d'API. Un débit qui ne tient pas ne
 régule rien, il produit une file morte.
 
-Donc trois régulateurs, chacun sur ce qu'il régule vraiment :
+**LES TROIS RÉGULATEURS SONT SUPPRIMÉS** (2026-08-12, Vincent : *« je
+ne vois pas pourquoi on a une limite de capacité de 2 trades par
+semaine. Pour du paper trade quel intérêt ? »*). Il a raison, et
+l'objection est structurelle, pas de réglage.
 
-- **Flux : 2 spécifications/semaine pendant 6 semaines** (Grok), puis
-  relecture. C'est un test de soutenabilité, pas un plafond de
-  principe.
-- **Stock : 10 fiches spécifiées non câblées maximum** (Gemini). Au
-  plafond, la moisson quotidienne **s'interrompt automatiquement** —
-  accumuler des idées qu'on ne câblera pas est du gaspillage
-  d'attention déguisé en productivité.
-- **Latence : capture → fiche complète ≤ 7 jours** (ChatGPT), suivie
-  comme métrique et non comme règle. Une idée qui dort trois semaines
-  avant spécification est une idée qu'on ne spécifiera jamais.
+Ce que le plafond était censé protéger : un budget d'attention estimé à
+~3 h/semaine. Estimé, jamais mesuré — et il porte sur le temps de
+l'AGENT, qui n'est pas rare de la même façon que celui d'un humain. À
+capital zéro, avec des bras témoins qui journalisent leur R sans
+qu'aucun euro ne bouge, un quota hebdomadaire ne protège rien du tout.
+
+Pire, il contredit le principe que ce document énonce lui-même au §2 :
+**les idées sont gratuites, les REVENDICATIONS ne le sont pas.** Le
+dénominateur partagé mord au moment où l'on affirme un résultat, pas au
+moment où un détecteur tourne. Plafonner le câblage, c'était facturer
+la mauvaise étape — et le faire en haut d'un entonnoir affamé à 0,33
+setup/jour, ce qui est le contraire de ce qu'il faut faire.
+
+**La règle qui reste, et elle suffit : CÂBLER LIBREMENT, REVENDIQUER
+RAREMENT.** Un détecteur peut partir en témoin dès qu'il est
+spécifiable — sa seule condition est d'être une fonction déterministe
+des bougies et de l'état. Ce qui reste rare et compté, c'est la lecture
+qui prétend conclure : elle prend une ligne au dénominateur, elle
+s'annonce d'avance, et elle se lit poolée.
+
+Ce qu'on perd en supprimant les plafonds : la latence capture → fiche
+reste suivie comme MÉTRIQUE, parce qu'une idée qui dort trois semaines
+est une idée qu'on ne spécifiera jamais — mais c'est une observation,
+plus une règle.
 
 **Par quinzaine** — le câblage. La spécification devient un détecteur en
 bras témoin, avec sa ligne au dénominateur partagé. C'est ici que la

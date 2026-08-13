@@ -490,15 +490,19 @@ def test_the_prompt_carries_no_account_whitelist():
     flat = " ".join(hx.QUESTION.split()).lower()
     for handle in ("doctororderflow", "fin_cryptoace", "mooncakexbt"):
         assert handle not in flat
-    # Priorité par STYLE, pas par nom: a topical focus does not make the
-    # attribution signal circular, whereas a named list would.
-    assert "traders orderflow" in flat
+    # And no STYLE priority either. Steering toward "orderflow traders"
+    # is the same pre-selection in looser clothes: a mechanism from a
+    # macro trader, an options specialist or someone who does not use
+    # this vocabulary would be buried, and discovery is being surprised
+    # by what you did not plan to look at.
+    assert "priorise les comptes" not in flat
+    assert "n'écarte aucun compte" in flat
 
 
 def test_the_prompt_asks_for_grouping_and_threads():
     flat = " ".join(hx.QUESTION.split()).lower()
     assert "regroupe les posts" in flat
-    assert "threads et réponses" in flat
+    assert "threads et les réponses" in flat
 
 
 def test_monday_reaches_back_past_the_weekend():
