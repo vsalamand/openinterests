@@ -1,12 +1,14 @@
-# HYPE returns 0 candles through the scan path while the ARCHIVE path
-# has been fetching it since 2026-08-11. Same adapter, same coin, same
-# interval — so the fault is in the shim, not in Hyperliquid, and this
-# probe finds out which call differs instead of guessing.
+# WHICH AXES ARE UNJUDGEABLE, AND WHY — measured, not assumed.
 #
-# It also checks the honest version of yesterday's question: the "OK —
-# le split est absent" verdict passed on ZERO rows, which is a vacuous
-# pass (R-10 again, one file over). The verdict below refuses to be
-# green on an empty set.
+# I told Vincent the selection layer is blocked because its axes are
+# unjudgeable at signal time. That claim rests on ONE setup
+# (select_min_read: "fully judged on 0/1"), and building a data pipeline
+# against an n=1 reading is the mistake this project keeps paying for.
+#
+# Every raw card journals `sel_axes`, so the census is free and exact:
+# per axis, how often it is None across every raw card in the journal.
+# Then the caches that feed the None ones, so the fix targets the actual
+# gap instead of the suspected one.
 set -e
 cd ~/openinterests
 git fetch --quiet origin main
@@ -15,66 +17,68 @@ echo "=== HEAD: $(git rev-parse --short HEAD) ==="
 set +e
 set -a; . ./.env; set +a
 
+echo
+echo "############ 1. RECENSEMENT DES AXES NON JUGEABLES ############"
+echo
 PYTHONPATH=src ./.venv/bin/python - <<'PY'
-import importlib.util, pathlib, time, json, traceback
-from openinterests.data.adapters.hyperliquid import fetch_candles as hlf
-from openinterests.intraday import session as S
-
-now = int(time.time())
-print("### 1. L'ADAPTATEUR HL, APPELÉ DIRECTEMENT")
-for days, label in ((1, "24h"), (5, "5j"), (14, "14j")):
-    frm = now - days * 86400
-    try:
-        rows = hlf("5m", frm * 1000, now * 1000, coin="HYPE")
-        print(f"  HYPE {label:4s} : {len(rows)} bougies"
-              + (f" · première {rows[0]['t']} · dernière {rows[-1]['t']}"
-                 f" · close {rows[-1]['c']}" if rows else ""))
-    except Exception as e:
-        print(f"  HYPE {label:4s} : ÉCHEC {type(e).__name__}: {e}")
-
+import json, pathlib, collections
+p = pathlib.Path("data/filtered_cards.jsonl")
+rows = [json.loads(l) for l in p.read_text().splitlines() if l.strip()]
+cards = [e["card"] for e in rows if e.get("event") == "emitted"]
+raw = [c for c in cards if (c.get("context") or {}).get("arm") == "raw"]
+print(f"cartes raw : {len(raw)}")
+none_ct, seen_ct = collections.Counter(), collections.Counter()
+scores = collections.Counter()
+for c in raw:
+    ctx = c.get("context") or {}
+    axes = ctx.get("sel_axes") or {}
+    if not axes:
+        continue
+    scores[ctx.get("sel_score")] += 1
+    for k, v in axes.items():
+        seen_ct[k] += 1
+        if v is None:
+            none_ct[k] += 1
 print()
-print("### 2. LE CHEMIN ARCHIVE, QUI LUI MARCHE")
-p = pathlib.Path("data/archive_5m_HYPE.jsonl")
-if p.exists():
-    rows = [json.loads(l) for l in p.read_text().splitlines() if l.strip()]
-    print(f"  archive_5m_HYPE.jsonl : {len(rows)} lignes · "
-          f"dernière t={rows[-1]['t'] if rows else '—'} · "
-          f"clés={sorted(rows[-1]) if rows else '—'}")
-else:
-    print("  archive_5m_HYPE.jsonl ABSENT — l'archive ne tourne pas non plus")
-
+print("| axe | non jugeable | vu | part |")
+print("|---|---|---|---|")
+for k in sorted(seen_ct, key=lambda k: -none_ct[k]):
+    print(f"| {k} | {none_ct[k]} | {seen_ct[k]} | "
+          f"{100*none_ct[k]/seen_ct[k]:.0f}% |")
 print()
-print("### 3. LE SHIM DU SCAN, PAS À PAS")
-spec = importlib.util.spec_from_file_location(
-    "scan", pathlib.Path("scripts/intraday_scan.py"))
-scan = importlib.util.module_from_spec(spec); spec.loader.exec_module(scan)
-print("  DAYS_KEPT =", scan.DAYS_KEPT, "· cache =", scan.cache_path("HYPE"))
-print("  _sym('HYPE') =", scan._sym("HYPE"))
-frm = now - scan.DAYS_KEPT * S.DAY_S
-to = min(frm + 1500 * S.SPAN_5M, now)
-print(f"  fenêtre demandée : frm={frm} to={to} "
-      f"({(to - frm) / 3600:.1f}h)")
-try:
-    raw = hlf("5m", frm * 1000, to * 1000, coin="HYPE")
-    print(f"  appel identique à celui du shim : {len(raw)} bougies")
-    if raw:
-        print("  échantillon :", raw[-1])
-except Exception:
-    traceback.print_exc()
-
-print()
-print("### 4. LE VERDICT, QUI REFUSE D'ÊTRE VERT SUR UN ENSEMBLE VIDE")
-cache = scan.cache_path("HYPE")
-rows = ([json.loads(l) for l in cache.read_text().splitlines() if l.strip()]
-        if cache.exists() else [])
-if not rows:
-    print("  ÉCHEC — 0 bougie en cache : rien n'est prouvé sur le split "
-          "taker, et le 'OK' précédent était un passage à vide")
-else:
-    zeroed = [r for r in rows if r.get("tb") == 0]
-    withtb = [r for r in rows if "tb" in r]
-    print(f"  {len(rows)} bougies · avec 'tb' : {len(withtb)} · "
-          f"tb==0 : {len(zeroed)}")
-    print("  VERDICT :", "OK — absent, pas fabriqué"
-          if not withtb else "DÉFAUT — un split fabriqué")
+print("distribution des scores :", dict(sorted(scores.items(),
+      key=lambda kv: (kv[0] is None, kv[0]))))
+print("SELECT_MIN = 4 — il faut 4 axes VRAIS sur 6")
 PY
+
+echo
+echo "############ 2. LES CACHES QUI ALIMENTENT CES AXES ############"
+echo
+PYTHONPATH=src ./.venv/bin/python - <<'PY'
+import json, pathlib, time
+now = int(time.time())
+for pat, what in (("scan_5m_{}.jsonl", "spot 5m"),
+                  ("scan_5m_perp_{}.jsonl", "perp 5m"),
+                  ("scan_oi_{}.jsonl", "open interest"),
+                  ("scan_funding_{}.jsonl", "funding")):
+    print(f"-- {what}")
+    for a in ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE", "ZEC"):
+        p = pathlib.Path("data") / pat.format(a)
+        if not p.exists():
+            print(f"   {a:5s} ABSENT")
+            continue
+        rows = [json.loads(l) for l in p.read_text().splitlines() if l.strip()]
+        if not rows:
+            print(f"   {a:5s} vide")
+            continue
+        last = rows[-1].get("t", 0)
+        print(f"   {a:5s} {len(rows):6d} lignes · dernier il y a "
+              f"{(now - last)/60:.0f} min")
+PY
+
+echo
+echo "############ 3. LE DÉBIT ############"
+echo
+PYTHONPATH=src ./.venv/bin/python analysis/r_attribution.py \
+    --journal data/filtered_cards.jsonl 2>&1 \
+    | grep -iE "^## Cohorte|Débit sélectionné" | head -n 20
