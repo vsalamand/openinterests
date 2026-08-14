@@ -120,8 +120,21 @@ def append(book: str, row: dict, ts: int, data_dir: Path) -> bool:
     p = path_for(book, data_dir)
     p.parent.mkdir(parents=True, exist_ok=True)
     if p.exists():
+        # LE LECTEUR ET L'ÉCRIVAIN DOIVENT TOLÉRER LA MÊME CORRUPTION.
+        # `load` ignore explicitement une ligne tronquée — le cas qu'une
+        # panne en plein write produit. Ici, `json.loads` était nu : UNE
+        # ligne déchirée faisait planter tous les appends suivants, et la
+        # collecte, que ce module déclare lui-même irrattrapable, se
+        # serait arrêtée jusqu'à une chirurgie manuelle du fichier
+        # (constat [Q1] du gate).
         for line in reversed(p.read_text(encoding="utf-8").splitlines()[-4:]):
-            if line.strip() and json.loads(line).get("t") == bucket:
+            if not line.strip():
+                continue
+            try:
+                seen = json.loads(line)
+            except ValueError:
+                continue
+            if seen.get("t") == bucket:
                 return False
     with p.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps({"t": bucket, "oi_btc": row["oi"],

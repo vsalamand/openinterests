@@ -102,12 +102,66 @@ def test_the_deploy_script_gates_on_the_effect_not_only_on_active():
     assert "exit 1" in after.split("fi", 1)[0]
 
 
-def test_the_daemon_signs_its_start_so_silence_is_not_death():
+def test_the_daemon_signs_its_start_so_silence_is_not_death(tmp_path,
+                                                            monkeypatch):
     """Sans signature au démarrage, le fichier de santé n'apparaît qu'au
     premier frame : un marché légitimement calme (week-end, session RWA
-    fermée) devient indiscernable d'un daemon qui n'a jamais connecté."""
-    ws_src = (REPO / "deploy" / "hlflow_ws.py").read_text(encoding="utf-8")
-    assert '"subscribed": len(coins)' in ws_src
+    fermée) devient indiscernable d'un daemon qui n'a jamais connecté.
+
+    CONSTAT [Q5] DU GATE : la version précédente cherchait la chaîne
+    `'"subscribed": len(coins)'` dans le SOURCE. Elle serait restée verte
+    si la ligne existait derrière une condition jamais vraie — la forme
+    exacte que ce fichier existe pour attraper. On fait tourner le
+    daemon sur une socket qui ne livre AUCUN frame, et on lit le
+    fichier de santé.
+    """
+    import asyncio
+    import importlib.util as ilu
+    spec = ilu.spec_from_file_location("hlflow_ws",
+                                       REPO / "deploy" / "hlflow_ws.py")
+    wsmod = ilu.module_from_spec(spec)
+    spec.loader.exec_module(wsmod)
+    monkeypatch.setattr(wsmod, "REPO", tmp_path)
+    monkeypatch.setattr(wsmod, "BACKOFF_S", (0,))
+
+    class _Silent:
+        """Une socket qui connecte, accepte l'abonnement, et se tait."""
+
+        def __init__(self):
+            self.sent = []
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_a):
+            return False
+
+        async def send(self, frame):
+            self.sent.append(frame)
+
+        def __aiter__(self):
+            async def gen():
+                if False:                      # aucun frame, jamais
+                    yield ""
+            return gen()
+
+    sock = _Silent()
+    calls = []
+
+    def connect(_url):
+        calls.append(1)
+        if len(calls) > 1:
+            # La deuxième tentative arrête la boucle proprement : le
+            # daemon a connecté, s'est abonné et n'a rien reçu.
+            raise StopAsyncIteration
+        return sock
+
+    asyncio.run(wsmod.run(["xyz:GOLD"], connect, out=lambda *_a: None))
+    assert sock.sent, "le daemon doit s'abonner avant de se taire"
+    health = json.loads(
+        (tmp_path / "data" / "hlflow_health.json").read_text(encoding="utf-8"))
+    assert health.get("subscribed") == 1, (
+        "un daemon connecté et muet doit être discernable d'un daemon mort")
 
 
 def test_the_deploy_distinguishes_a_broken_checker_from_a_silent_daemon():

@@ -581,7 +581,15 @@ def axis_gate(family: str, asset: str, day_candles: list,
         return "no_flow"
     st = state or {}
     if family in POSITIONING_FAMILIES:
-        if not (st.get("oi_series") or st.get("funding_series")):
+        # ET, PAS OU. Le OU laissait passer une série OI vide tant que le
+        # funding était présent, et l'inverse — alors que ces familles
+        # lisent les DEUX. Sur un book Binance le drapeau de
+        # discontinuité est faux par construction, donc rien d'autre ne
+        # rattrapait le cas : `_flow_fn` ne calculait rien et l'axe se
+        # lisait comme calculé à zéro. R-05 restait ouverte pour tout
+        # instrument Binance dont l'API OI ou funding tombe (constat
+        # [Q2] du gate).
+        if not st.get("oi_series") or not st.get("funding_series"):
             return "no_positioning"
         # ET LE DRAPEAU DE DISCONTINUITÉ (siège CTO, 2026-08-13). Une
         # fenêtre tronquée n'est pas vide : elle laisse `_flow_fn` ne
@@ -1024,13 +1032,21 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
             # drapeau répondait « pas troué » : l'inversion R-05 que ce
             # lot prétend fermer, rouverte pour le seul axe funding
             # (constat [Q2] du gate).
-            _rows = hlpos.load(asset, CACHE_DIR) if not serves_positioning(asset) else []
+            # LE DRAPEAU JUGE LES LIGNES DÉJÀ SERVIES, pas une troisième
+            # lecture du même journal. `refresh_oi` et `refresh_funding`
+            # viennent de le lire ; un drapeau qui relit peut diverger de
+            # la série qu'il juge dès que l'un des deux chemins change de
+            # filtre — la surface jumelle que ce projet paie en boucle
+            # (constat [Q6] du gate).
+            # `is_usable` ne lit que `t` : il juge donc indifféremment
+            # les lignes brutes ou les deux séries SERVIES — et ce sont
+            # ces dernières qui comptent, parce que `refresh_funding`
+            # filtre sur la présence de `funding` APRÈS avoir découpé la
+            # fenêtre, ce qui peut la retrouer.
             state["oi_holed"] = (
                 not serves_positioning(asset)
-                and (not hlpos.is_usable(_rows, now_ts)
-                     or not hlpos.is_usable(
-                         [r for r in _rows if r.get("funding") is not None],
-                         now_ts)))
+                and (not hlpos.is_usable(oi_rows, now_ts)
+                     or not hlpos.is_usable(funding, now_ts)))
             state["funding_series"] = funding
             flow_at = _flow_fn(candles, perp, oi_rows, funding, day_ctx={
                 "coinbase_premium_pct": day_ctx["coinbase_premium_pct"]})

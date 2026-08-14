@@ -98,14 +98,27 @@ def test_the_gate_names_the_counter_it_will_increment():
     assert scan.axis_gate("t7_crowded", "xyz:GOLD", [], {}) == "no_positioning"
     assert scan.axis_gate("t8_liq_compression", "xyz:GOLD", [], {}) \
         == "no_positioning"
-    # Le même book AVEC de l'OI : plus aucune raison de sauter.
-    with_oi = {"oi_series": [{"t": 1, "c": 10.0}]}
-    assert scan.axis_gate("t7_crowded", "xyz:GOLD", [], with_oi) is None
+    # LES DEUX SÉRIES, PAS L'UNE OU L'AUTRE (constat [Q2] du gate, round
+    # 2). Ces familles lisent l'OI *et* le funding : n'exiger que l'un
+    # laissait `_flow_fn` ne rien calculer sur l'autre, et un axe non
+    # calculé se lit comme un axe calculé à zéro — R-05 par la porte de
+    # derrière.
+    oi_only = {"oi_series": [{"t": 1, "c": 10.0}]}
+    assert scan.axis_gate("t7_crowded", "xyz:GOLD", [], oi_only) \
+        == "no_positioning"
+    both = {"oi_series": [{"t": 1, "c": 10.0}], "funding_series": [{"t": 1}]}
+    assert scan.axis_gate("t7_crowded", "xyz:GOLD", [], both) is None
 
 
-def test_a_binance_book_is_never_gated_on_positioning():
+def test_a_binance_book_is_gated_on_the_series_it_reads():
+    """Un book Binance n'a pas de drapeau de discontinuité — il est faux
+    par construction. Rien ne rattrapait donc le cas où l'API OI ou
+    funding tombe : la série arrivait vide et l'axe se lisait comme
+    calculé à zéro. Les deux séries sont exigées ici aussi."""
+    both = {"oi_series": [{"t": 1}], "funding_series": [{"t": 1}]}
+    assert scan.axis_gate("t7_crowded", "BTC", [], both) is None
     assert scan.axis_gate("t7_crowded", "BTC", [],
-                          {"oi_series": [{"t": 1}]}) is None
+                          {"oi_series": [{"t": 1}]}) == "no_positioning"
 
 
 def test_a_flow_family_without_a_taker_split_is_gated_and_named():

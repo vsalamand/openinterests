@@ -199,7 +199,8 @@ def test_the_scan_gate_refuses_a_holed_series(tmp_path):
     scan = ilu.module_from_spec(spec2)
     spec2.loader.exec_module(scan)
     # Série présente mais trouée : la famille est sautée ET comptée.
-    st = {"oi_series": [{"t": T, "oi_btc": 1.0}], "oi_holed": True}
+    st = {"oi_series": [{"t": T, "oi_btc": 1.0}],
+          "funding_series": [{"t": T, "fr": 0.0}], "oi_holed": True}
     assert scan.axis_gate("t7_crowded", "xyz:GOLD", [], st) == "no_positioning"
     st["oi_holed"] = False
     assert scan.axis_gate("t7_crowded", "xyz:GOLD", [], st) is None
