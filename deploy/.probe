@@ -1,34 +1,44 @@
-# L'ARCHIVE DE POSITIONING PRODUIT-ELLE ? Lecture seule.
+# POURQUOI LE DEX xyz NE SERT-IL AUCUN DES CINQ RWA ?
 #
-# Le collecteur est prouvé : redémarré 15:40:37, santé horodatée APRÈS,
-# 69 frames en 30 s, six WAL qui grossissent. Reste le cron hlpos, posé
-# par le même installeur et qui tire toutes les 5 minutes — la seule
-# pièce du lot dont l'effet n'est pas encore mesuré.
+# L'archive PRODUIT (hlpos_HYPE.jsonl, funding 1.25e-05, oi 21 992 330,
+# horodatée) et l'alerte a fonctionné — elle dit que `xyz` répond mais
+# ne sert aucun de xyz:GOLD, xyz:SILVER, xyz:SP500, xyz:XYZ100,
+# xyz:BRENTOIL. Or le daemon WS reçoit bien leurs TRADES : les six WAL
+# grossissent. Le book existe donc ; c'est l'appariement du snapshot qui
+# échoue.
+#
+# Hypothèse à trancher : `meta.universe[i].name` sous `{"dex": "xyz"}`
+# renvoie-t-il le nom NU (GOLD) ou déjà préfixé — ou bien la requête
+# rend-elle l'univers PAR DÉFAUT, auquel cas aucun nom xyz:* n'y est.
 cd ~/openinterests
 echo "=== now: $(date -u +%FT%TZ) ==="
+set -a; . ./.env 2>/dev/null; set +a
+PYTHONPATH=src timeout 60 ./.venv/bin/python - <<'PY' 2>&1 | head -40
+import json
+from openinterests.data.http import post_json
+HL = "https://api.hyperliquid.xyz/info"
 
-echo "### 1. LA LIGNE DE CRON EST-ELLE POSÉE, ET EXÉCUTABLE ?"
-crontab -l 2>/dev/null | grep -o "hlpos_cron.py[^;]*" | head -2 || echo "!! absente"
-crontab -l 2>/dev/null | grep -c "env PYTHONPATH=src" || true
+for body in ({"type": "metaAndAssetCtxs"},
+             {"type": "metaAndAssetCtxs", "dex": "xyz"}):
+    tag = body.get("dex", "(default)")
+    try:
+        p = post_json(HL, body, timeout=8)
+    except Exception as e:
+        print(f"{tag}: {type(e).__name__}: {str(e)[:200]}")
+        continue
+    meta = (p[0] or {}) if isinstance(p, list) and p else {}
+    names = [(e or {}).get("name") for e in (meta.get("universe") or [])]
+    print(f"{tag}: {len(names)} books")
+    print(f"   30 premiers: {names[:30]}")
+    rwa = [n for n in names if n and any(
+        k in n.upper() for k in ("GOLD", "SILVER", "SP500", "XYZ100", "BRENT"))]
+    print(f"   RWA reconnus: {rwa}")
 
-echo
-echo "### 2. L'ARCHIVE EXISTE-T-ELLE, ET GROSSIT-ELLE ?"
-ls -l --time-style=+%H:%M data/hlpos_*.jsonl 2>/dev/null | head -10 \
-  || echo "!! aucun fichier d'archive"
-echo "-- lignes par book --"
-for f in data/hlpos_*.jsonl; do
-  [ -f "$f" ] && echo "  $(basename $f): $(wc -l < $f) lignes, derniere: $(tail -1 $f | head -c 120)"
-done 2>/dev/null
-
-echo
-echo "### 3. L'ÉTAT DU CRON — a-t-il tourné, a-t-il alerté ?"
-cat data/hlpos_state.json 2>/dev/null | head -c 600 || echo "!! pas d'etat"
-
-echo
-echo "### 4. CE QUE LE CRON A DIT DANS LE LOG"
-grep "hlpos" data/cron.log 2>/dev/null | tail -5 || echo "(rien)"
-
-echo
-echo "### 5. LE HEALTH_CHECK COMPLET, SUR LA BOX"
-PYTHONPATH=src ./.venv/bin/python deploy/health_check.py 2>&1 | tail -3
+# et la liste des dex que la venue déclare
+try:
+    print("perpDexs:", json.dumps(post_json(HL, {"type": "perpDexs"},
+                                            timeout=8))[:400])
+except Exception as e:
+    print("perpDexs:", type(e).__name__, str(e)[:200])
+PY
 echo "=== done ==="
