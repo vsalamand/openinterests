@@ -60,7 +60,15 @@ def read_health(path: "Path | None" = None) -> "dict | None":
 
 def main(argv=None) -> int:
     argv = list(argv if argv is not None else sys.argv[1:])
-    restart_ts = int(argv[0]) if argv else int(os.environ.get("RESTART_TS", 0))
+    # LE MÊME NOM DES DEUX CÔTÉS. `hlflow-install.sh` exporte
+    # HLFLOW_RESTART_TS ; ce fichier lisait RESTART_TS. Tant que
+    # l'appelant passe l'instant en argument le câblage tient, mais le
+    # jour où il ne le passe plus, `restart_ts` vaut 0, `at < restart_ts`
+    # ne peut plus jamais être vrai, et le contrôle censé voir « le
+    # daemon n'a rien écrit depuis ce redémarrage » repasse au vert sur
+    # un fichier de santé vieux de plusieurs jours (constat [Q1]).
+    restart_ts = (int(argv[0]) if argv
+                  else int(os.environ.get("HLFLOW_RESTART_TS", 0)))
     ok, why = verdict(read_health(), restart_ts)
     print(("OK: " if ok else "!! ") + why)
     return 0 if ok else 1

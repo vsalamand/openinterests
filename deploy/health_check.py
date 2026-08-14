@@ -496,9 +496,19 @@ def static_checks() -> None:
           "the DAILY path runs the effect check too — it was on the "
           "manual channel only, so the unattended 06:30 restart had no "
           "guard at all, which is the 13 August configuration exactly")
-    check("HLFLOW_RESTART_TS" in installer,
-          "the installer exports the restart instant so BOTH channels "
-          "can check the effect against it")
+    # LE MÊME NOM DES DEUX CÔTÉS, LU DES DEUX CÔTÉS. Vérifier la chaîne
+    # dans l'installeur puis, séparément, dans le lecteur, ne détecte pas
+    # une DIVERGENCE — et il y en avait une : l'installeur exportait
+    # HLFLOW_RESTART_TS, `hlflow_effect.py` lisait RESTART_TS. Le
+    # contrôle censé garantir que les deux canaux restent synchronisés
+    # était aveugle à exactement ce qu'il surveille (constat [Q6]).
+    eff = (REPO / "deploy" / "hlflow_effect.py").read_text(encoding="utf-8")
+    exported = set(re.findall(r"export\s+([A-Z_]*RESTART_TS)", installer))
+    read = set(re.findall(r'environ\.get\("([A-Z_]*RESTART_TS)"', eff))
+    check(bool(exported) and exported == read,
+          f"the restart instant carries ONE name end to end "
+          f"(installer exports {sorted(exported) or '—'}, the effect "
+          f"check reads {sorted(read) or '—'})")
     check("systemctl --user restart hlflow.service" in installer,
           "the daemon is restarted onto freshly reset code every run — "
           "it is the first process here that outlives its deployment, "

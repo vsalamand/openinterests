@@ -264,3 +264,27 @@ def test_the_positioning_counters_survive_the_daily_reset():
         sh = (REPO / "deploy" / name).read_text(encoding="utf-8")
         keep = sh.split("DATA_KEEP=", 1)[1][:600]
         assert "data/hlpos_state.json" in keep, name
+
+
+def test_the_two_runners_that_were_left_behind_now_journal_their_skips():
+    """CONSTAT [Q3/Q6] : les trois runners partagent le motif
+    verrou-flock-skip, et un seul avait reçu le correctif. `exit 0` sur
+    un saut rend le cron VERT sans qu'aucun run ait eu lieu — c'est ce
+    qui a rendu la panne des 12-14 août invisible. Les deux autres
+    restaient capables de rejouer le même incident muet."""
+    for name in ("run-daily.sh", "run-eventcheck.sh", "run-intraday.sh"):
+        sh = (REPO / "deploy" / name).read_text(encoding="utf-8")
+        block = sh.split("if ! flock -n 9; then", 1)[1].split("fi", 1)[0]
+        # Les commentaires CITENT `exit 0` pour dire pourquoi il est
+        # parti : on juge le code, pas la prose.
+        code = "\n".join(ln for ln in block.splitlines()
+                         if not ln.lstrip().startswith("#"))
+        assert "exit 0" not in code, f"{name}: un saut ne doit pas rendre 0"
+        assert "exit 75" in code, name
+        assert "daily_skips.log" in code, f"{name}: le saut doit laisser une trace"
+        # et le journal doit survivre au reset de CE runner
+        keep = sh.split("DATA_KEEP=", 1)[1][:700]
+        assert "data/daily_skips.log" in keep, name
+        assert "data/hlpos_*.jsonl" in keep, (
+            f"{name}: l'archive positioning est irrattrapable — Hyperliquid "
+            "ne sert aucun historique")

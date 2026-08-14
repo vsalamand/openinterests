@@ -137,6 +137,13 @@ def append(book: str, row: dict, ts: int, data_dir: Path) -> bool:
             if seen.get("t") == bucket:
                 return False
     with p.open("a", encoding="utf-8") as fh:
+        # ET LA LIGNE DÉCHIRÉE N'EMPORTE PAS LA SUIVANTE. Une panne en
+        # plein write laisse un fragment SANS retour à la ligne : y
+        # ajouter à la suite fabrique une ligne unique et illisible, donc
+        # DEUX enregistrements perdus au lieu d'un. Tolérer la corruption
+        # à la lecture ne suffit pas — il faut cesser de la propager.
+        if p.stat().st_size and not p.read_bytes().endswith(b"\n"):
+            fh.write("\n")
         fh.write(json.dumps({"t": bucket, "oi_btc": row["oi"],
                              "funding": row.get("funding")},
                             sort_keys=True) + "\n")

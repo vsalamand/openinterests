@@ -224,3 +224,59 @@ def test_a_funding_hole_is_a_hole_even_when_the_oi_is_continuous(tmp_path):
     fr_only = [r for r in rows if r.get("funding") is not None]
     assert hlpos.is_usable(fr_only, now) is False, (
         "la série funding, elle, est trouée — et c'est celle qu'on lit")
+
+
+def test_a_torn_line_does_not_stop_the_collection_for_good(tmp_path):
+    """CONSTAT [Q5] : la correction annoncée comme « celle qui bloque »
+    n'était prouvée nulle part. `load` tolère explicitement une ligne
+    tronquée — le cas qu'une panne en plein write produit — mais la
+    boucle de dédup d'`append` faisait `json.loads` à nu : UNE ligne
+    déchirée et tous les appends suivants levaient, arrêtant pour de bon
+    une collecte que le module déclare lui-même irrattrapable."""
+    from openinterests.intraday import hlpos
+    book = "xyz:GOLD"
+    now = 1_786_700_000 // hlpos.SPAN * hlpos.SPAN
+    hlpos.append(book, {"oi": 1.0, "funding": 0.0}, now - hlpos.SPAN, tmp_path)
+    # une panne au milieu du write suivant
+    with hlpos.path_for(book, tmp_path).open("a", encoding="utf-8") as fh:
+        fh.write('{"t": 178670, "oi_b')
+    assert hlpos.append(book, {"oi": 2.0, "funding": 0.1}, now, tmp_path) is True
+    rows = hlpos.load(book, tmp_path)
+    assert [r["oi_btc"] for r in rows] == [1.0, 2.0], (
+        "la ligne saine d'avant ET celle d'après doivent être là")
+
+
+def test_the_holed_flag_judges_the_series_the_scan_actually_serves(tmp_path,
+                                                                  monkeypatch):
+    """CONSTAT [Q6] : les tests fabriquaient `oi_holed` à la main dans le
+    dict d'état, donc rien ne prouvait que le code de production le
+    DÉRIVE des lignes déjà servies plutôt que d'une relecture
+    indépendante. On écrit par le chemin du cron, on lit par celui du
+    scan, et on fait calculer le drapeau par la fonction de production."""
+    from openinterests.intraday import hlpos
+    book = "xyz:GOLD"
+    now = 1_786_700_000 // hlpos.SPAN * hlpos.SPAN
+    monkeypatch.setattr(scan, "CACHE_DIR", tmp_path)
+
+    # 1. série pleine : servie, contiguë, non trouée
+    for k in range(hlpos.NEED_STEPS + 2):
+        ts = now - (hlpos.NEED_STEPS + 1 - k) * hlpos.SPAN
+        hlpos.append(book, {"oi": 1000.0 + k, "funding": 0.0001 * k}, ts,
+                     tmp_path)
+    oi, fr = scan.refresh_oi(book, now), scan.refresh_funding(book, now)
+    assert scan.positioning_holed(book, oi, fr, now) is False
+
+    # 2. le funding manque sur deux pas : l'OI reste continu, la série
+    #    funding ne l'est plus — et c'est celle-là que _flow_fn lit.
+    hlpos.path_for(book, tmp_path).unlink()
+    for k in range(hlpos.NEED_STEPS + 2):
+        ts = now - (hlpos.NEED_STEPS + 1 - k) * hlpos.SPAN
+        hlpos.append(book, {"oi": 1000.0 + k,
+                            "funding": None if k in (3, 4) else 0.0001 * k},
+                     ts, tmp_path)
+    oi, fr = scan.refresh_oi(book, now), scan.refresh_funding(book, now)
+    assert oi, "l'OI, lui, est bien servi"
+    assert scan.positioning_holed(book, oi, fr, now) is True
+
+    # 3. un book Binance n'est pas concerné : son historique est continu
+    assert scan.positioning_holed("BTC", [], [], now) is False

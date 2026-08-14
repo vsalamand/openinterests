@@ -564,6 +564,32 @@ def archive_instrument(asset: str, venue: str, now_ts: int,
 POSITIONING_FAMILIES = ("t6_cvd_oi", "t7_crowded", "t8_liq_compression")
 
 
+def positioning_holed(asset: str, oi_rows: list, funding: list,
+                      now_ts: int) -> bool:
+    """Les deux séries SERVIES portent-elles assez de points contigus ?
+
+    UNE FONCTION NOMMÉE, pas trois lignes au milieu du scan : le drapeau
+    doit être calculable — donc testable — à partir de ce que
+    `refresh_oi`/`refresh_funding` viennent de rendre. La version
+    précédente relisait le journal une TROISIÈME fois dans le même
+    passage ; la série jugée et la série servie pouvaient alors diverger
+    le jour où l'un des deux chemins change de filtre (constat [Q6]).
+
+    `is_usable` ne lit que `t`, donc il juge indifféremment les lignes
+    brutes ou les séries servies — et ce sont ces dernières qui comptent,
+    parce que `refresh_funding` filtre sur la présence de `funding` APRÈS
+    avoir découpé la fenêtre, ce qui peut la retrouer.
+
+    Un book Binance sert un historique continu par construction : le
+    drapeau ne le concerne pas (son cas est couvert par `axis_gate`, qui
+    exige les DEUX séries non vides).
+    """
+    if serves_positioning(asset):
+        return False
+    return (not hlpos.is_usable(oi_rows, now_ts)
+            or not hlpos.is_usable(funding, now_ts))
+
+
 def axis_gate(family: str, asset: str, day_candles: list,
               state: dict) -> "str | None":
     """Le nom du compteur si la famille ne peut PAS juger ici, sinon None.
@@ -1038,15 +1064,8 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
             # la série qu'il juge dès que l'un des deux chemins change de
             # filtre — la surface jumelle que ce projet paie en boucle
             # (constat [Q6] du gate).
-            # `is_usable` ne lit que `t` : il juge donc indifféremment
-            # les lignes brutes ou les deux séries SERVIES — et ce sont
-            # ces dernières qui comptent, parce que `refresh_funding`
-            # filtre sur la présence de `funding` APRÈS avoir découpé la
-            # fenêtre, ce qui peut la retrouer.
-            state["oi_holed"] = (
-                not serves_positioning(asset)
-                and (not hlpos.is_usable(oi_rows, now_ts)
-                     or not hlpos.is_usable(funding, now_ts)))
+            state["oi_holed"] = positioning_holed(asset, oi_rows, funding,
+                                                  now_ts)
             state["funding_series"] = funding
             flow_at = _flow_fn(candles, perp, oi_rows, funding, day_ctx={
                 "coinbase_premium_pct": day_ctx["coinbase_premium_pct"]})

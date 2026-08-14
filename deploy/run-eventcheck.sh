@@ -14,10 +14,18 @@ if [ -z "${OI_RUNNER_REEXEC:-}" ]; then
   # both share the working tree and the DATA_KEEP cp/mv dance.
   exec 9>/tmp/oi-daily.lock
   if ! flock -n 9; then
+    # LE MÊME CORRECTIF QUE run-daily, ET POUR LA MÊME RAISON. `exit 0`
+    # sur un saut rend le cron VERT sans qu'aucun run ait eu lieu : c'est
+    # ce qui a rendu la panne des 12-14 août invisible. Les trois runners
+    # partagent ce motif ; en corriger un seul laisse les deux autres
+    # capables de rejouer l'incident (constat [Q3/Q6] du gate).
+    mkdir -p data
+    echo "$(date -u +%FT%TZ) eventcheck-skip: another run holds the lock" \
+      >> data/daily_skips.log
     echo "another daily/eventcheck run is active — skipping"
-    exit 0
+    exit 75
   fi
-  DATA_KEEP="data/metrics.jsonl data/ratings.jsonl data/levels_outcomes.jsonl data/cards.jsonl data/market_history.jsonl data/shadow_cards.jsonl data/findings.jsonl data/filtered_cards.jsonl data/idea_pool.jsonl data/hlpos_state.json $(ls data/hlflow_5m_*.jsonl data/hlwal_*.jsonl 2>/dev/null)"
+  DATA_KEEP="data/metrics.jsonl data/ratings.jsonl data/levels_outcomes.jsonl data/cards.jsonl data/market_history.jsonl data/shadow_cards.jsonl data/findings.jsonl data/filtered_cards.jsonl data/idea_pool.jsonl data/hlpos_state.json data/daily_skips.log $(ls data/hlflow_5m_*.jsonl data/hlwal_*.jsonl data/hlpos_*.jsonl 2>/dev/null)"
   for f in $DATA_KEEP; do [ -f "$f" ] && cp -f "$f" "$f.keep"; done
   git fetch --quiet origin main && git reset --hard --quiet origin/main || echo "code update skipped"
   for f in $DATA_KEEP; do [ -f "$f.keep" ] && mv -f "$f.keep" "$f"; done
