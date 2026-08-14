@@ -1,40 +1,49 @@
-# LE PRODUIT EST-IL SORTI ? Lecture seule, aucun accès à .git.
+# BTC : POURQUOI CE RUN N'A RIEN PUBLIÉ.
 #
-# Le job run-now est vert et a duré 28 min. Vert ne prouve rien : c'est
-# exactement la classe que le gate QA existe pour fermer. La seule
-# preuve est un fichier de brief daté d'aujourd'hui et une ligne de
-# publication dans cron.log.
+# ETH est sorti (2026-08-14-ETH.md, 9051 o, chart, x, panel) — la
+# provenance des dates est bien réparée, et BTC est allé PLUS LOIN
+# qu'elle : il meurt maintenant sur le lint, ligne 9232 de cron.log :
+#
+#   BTC: GATE FAILED after retry: - [state-diff] «+1.2%» not found in
+#   state (half-unit rule at displayed precision)
+#
+# Ce n'est pas la même classe. Il faut voir la PHRASE qui porte ce
+# +1.2% pour savoir si c'est le modèle qui invente un nombre ou un
+# renderer qui en calcule un sans l'exempter.
 cd ~/openinterests
 echo "=== now: $(date -u +%FT%TZ) ==="
 
 echo
-echo "### 1. LES ARTEFACTS DU JOUR"
-ls -l --time-style=+%H:%M briefs/ 2>/dev/null | grep "$(date -u +%Y-%m-%d)" \
-  || echo "!! AUCUN artefact pour aujourd'hui"
+echo "### 1. LE BLOC COMPLET DE L'ÉCHEC BTC"
+awk 'NR>=9180 && NR<=9260' data/cron.log 2>/dev/null \
+  | grep -Ev "scan failed \(HttpError\)"
 
 echo
-echo "### 2. LE GATE A-T-IL ENCORE REJETÉ ?"
-grep -c "GATE FAILED" data/cron.log 2>/dev/null || echo 0
-echo "-- les dernières occurrences, avec leur date --"
-grep -n "GATE FAILED" data/cron.log 2>/dev/null | tail -5 || echo "(aucune)"
+echo "### 2. RESTE-T-IL UN CORPS BTC QUELQUE PART ?"
+ls -l --time-style=+%H:%M briefs/ 2>/dev/null | grep -i "BTC" | tail -8 \
+  || echo "(aucun artefact BTC)"
+ls -l --time-style=+%H:%M briefs/.preview/ 2>/dev/null | tail -5 \
+  || echo "(pas de .preview)"
+ls -lt /tmp/*.md /tmp/*brief* 2>/dev/null | head -5 || echo "(rien en /tmp)"
 
 echo
-echo "### 3. CE QUE LE RUN A ÉCRIT AUJOURD'HUI"
-awk -v d="$(date -u +%Y-%m-%d)" '$0 ~ d {found=1} found' data/cron.log 2>/dev/null \
-  | grep -Ev "scan failed \(HttpError\)" | tail -40
+echo "### 3. TOUTES LES OCCURRENCES DE 1.2 DANS L'ÉTAT BTC DU JOUR"
+S="briefs/$(date -u +%Y-%m-%d)-BTC.state.json"
+if [ -f "$S" ]; then
+  grep -o '"[a-z_0-9]*": *-\?1\.2[0-9]*' "$S" | head -20
+else
+  echo "!! pas de cache d'état BTC — le run n'a rien gardé"
+fi
 
 echo
-echo "### 4. L'ALARME PRODUIT DIT QUOI ?"
-PYTHONPATH=src ./.venv/bin/python - <<'PY' 2>&1 | tail -5
-import importlib.util, time
-from pathlib import Path
-s = importlib.util.spec_from_file_location("hc", "deploy/health_check.py")
-hc = importlib.util.module_from_spec(s); s.loader.exec_module(hc)
-print("product_is_alive ->", hc.product_is_alive(int(time.time())))
-PY
+echo "### 4. CE QUE L'ÉTAT ETH DIT DE SES POURCENTAGES (référence qui, elle, passe)"
+grep -o '"\(oi_d24h_pct\|chg_24h_pct\|dist_[a-z_]*_pct\)": *-\?[0-9.]*' \
+  "briefs/$(date -u +%Y-%m-%d)-ETH.state.json" 2>/dev/null | head -12
 
 echo
-echo "### 5. LE WORKTREE DU GATE A-T-IL ÉTÉ NETTOYÉ ?"
-ls -d /tmp/oi-qa-wt-* 2>/dev/null || echo "aucun worktree résiduel (attendu)"
+echo "### 5. LES ARTEFACTS QUE MON ALARME COMPTE COMME « PRODUIT »"
+echo "(product_is_alive a nommé 2026-08-14-tenx.md : c'est un DÉFAUT,"
+echo " -tenx et -dashboard ne sont pas des livraisons du brief)"
+ls briefs/ 2>/dev/null | grep "$(date -u +%Y-%m-%d)" | sed 's/^/  /'
 
 echo "=== done ==="
