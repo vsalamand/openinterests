@@ -1,30 +1,65 @@
 #!/usr/bin/env bash
 # LE GATE QA, sur le VPS — la clé ANTHROPIC n'existe que là.
 #
-# LECTURE SEULE : checkout ciblé, aucun `git reset`, rien écrit dans
-# data/, et l'arbre rendu à main en sortant. Un fichier de branche
-# oublié ici serait la dérive silencieuse que ce canal doit éviter.
+# IL NE TOUCHE PLUS L'ARBRE DE PRODUCTION. La version précédente posait
+# les fichiers de la branche SUR l'arbre partagé, les rendait à main en
+# sortant, et annonçait « arbre rendu a main ». Le gate a trouvé trois
+# défauts dans cette forme, sur sa propre livraison :
+#
+#   [Q1] la boucle de restauration ne couvrait pas `run-qa.sh` lui-même,
+#        checkouté par le workflow — le message affirmait un arbre propre
+#        que le script laissait sale.
+#   [Q2] `analysis/panel.py` de la BRANCHE restait posé sur l'arbre
+#        pendant toute la revue — plusieurs minutes par conception. Un
+#        gate qui chevauche 06:30 fait générer le brief PAYANT avec du
+#        code non revu et non mergé.
+#   [Q4] le workflow écrivait `run-qa.sh` dans l'arbre AVANT que le
+#        verrou soit pris ; bash lit un script par morceaux, un script
+#        réécrit en cours d'exécution exécute n'importe quoi.
+#
+# Un worktree git dédié ferme les trois d'un coup : la branche est
+# vérifiée dans /tmp, l'arbre de production n'est jamais écrit, et il
+# n'y a plus rien à « rendre » — donc plus rien à affirmer sans preuve.
 set -uo pipefail
-cd "$(dirname "$0")/.." || exit 1
+
+# PAS `dirname $0` : ce script s'exécute depuis /tmp (le workflow l'en
+# extrait par `git show`, justement pour ne pas écrire dans l'arbre).
+cd "${OI_HOME:-$HOME/openinterests}" || exit 1
 
 # LA REF EST UN ARGUMENT : le marqueur tire sur le push qui le touche,
 # et ce push atterrit sur la BRANCHE. Un script qui code `main` en dur
 # jugerait une version ne contenant pas encore ce qu'on lui soumet.
 REF="${1:-main}"
+TAG="${2:-manual}"
+WT="/tmp/oi-qa-wt-$TAG"
 
-# UN SEUL ARBRE, DONC UN SEUL ÉCRIVAIN À LA FOIS.
+cleanup() {
+  # La suppression écrit dans .git : elle reprend le verrou.
+  exec 9>/tmp/oi-tree.lock
+  flock -w 300 9 2>/dev/null
+  git worktree remove --force "$WT" 2>/dev/null \
+    || echo "!! worktree $WT non supprimé — le nettoyer à la main"
+  git worktree prune 2>/dev/null
+  exec 9>&-
+}
+trap cleanup EXIT
+
+# UN SEUL ARBRE, DONC UN SEUL ÉCRIVAIN DANS .git À LA FOIS.
 #
 # Le 1er run de ce canal est mort là-dessus :
 #   error: cannot lock ref 'refs/remotes/origin/<branche>':
 #          is at 033c5f2 but expected 3625acc
-# La sonde précédente tournait encore et tenait la ref pendant que ce
-# job la refetchait. Tous les canaux de marqueur partagent UN seul
-# ~/openinterests, et rien ne les sérialisait : chacun a été écrit
-# comme s'il était seul.
+# La sonde tournait encore et tenait la ref pendant que ce job la
+# refetchait. Tous les canaux de marqueur partagent UN seul
+# ~/openinterests, et rien ne les sérialisait.
 #
 # `-w`, pas `-n` : une revue qui attend son tour est correcte, une
-# revue sautée en silence ne l'est pas — et un `-n` ici rendrait 0
-# sans avoir rien jugé, ce qui est un feu vert imaginaire.
+# revue sautée en silence rendrait 0 sans avoir rien jugé — un feu vert
+# imaginaire, exactement ce que le gate existe pour empêcher.
+#
+# LE VERROU NE COUVRE QUE LES ÉCRITURES DANS .git. Les appels modèle
+# durent des minutes par conception ; les tenir sous le verrou
+# bloquerait les autres canaux sans rien protéger.
 exec 8>/tmp/oi-tree.lock
 flock -w "${TREE_LOCK_WAIT_S:-900}" 8 \
   || { echo "ABORT: l'arbre est occupé depuis plus de 15 min"; exit 1; }
@@ -32,50 +67,27 @@ flock -w "${TREE_LOCK_WAIT_S:-900}" 8 \
 git fetch --quiet origin main || { echo "fetch main failed"; exit 1; }
 git fetch --quiet origin "$REF" \
   || { echo "ABORT: la branche $REF n'existe plus (mergée ?)"; exit 1; }
+HEAD_SHA="$(git rev-parse FETCH_HEAD)" || exit 1
 
-# TOUS les fichiers dont le gate dépend. Un changement qui porte sur
-# deux fichiers checkouté à moitié est un changement qui n'existe pas :
-# le 3e passage est mort sur `_anthropic_call() got an unexpected
-# keyword argument` parce que seul qa.py avait été récupéré.
-git checkout --quiet FETCH_HEAD -- analysis/qa.py analysis/panel.py \
-  || { echo "checkout failed"; exit 1; }
-grep -q "DIRECTEUR QA" analysis/qa.py \
-  || { echo "ABORT: analysis/qa.py n'est pas dans cet arbre"; exit 1; }
+git worktree remove --force "$WT" 2>/dev/null   # reliquat d'un run tué
+git worktree add --quiet --detach "$WT" "$HEAD_SHA" \
+  || { echo "ABORT: worktree impossible"; exit 1; }
 
-echo "=== base $(git rev-parse --short origin/main) / head $(git rev-parse --short FETCH_HEAD) ==="
+exec 8>&-        # verrou relâché : plus une écriture dans .git ici
+
+# LE GATE JUGE-T-IL BIEN CETTE VERSION ? Un `grep` sur un marqueur du
+# fichier, et `exit 1` s'il manque : une revue qui juge le mauvais
+# artefact est pire qu'une revue qui échoue, parce que sa sortie
+# ressemble à une réponse.
+grep -q "DIRECTEUR QA" "$WT/analysis/qa.py" \
+  || { echo "ABORT: analysis/qa.py absent de $REF"; exit 1; }
+
+echo "=== base $(git rev-parse --short origin/main) / head $(git rev-parse --short "$HEAD_SHA") (worktree) ==="
 set -a; . ./.env; set +a
-PYTHONPATH=src ./.venv/bin/python analysis/qa.py \
-    --base origin/main --head FETCH_HEAD
+# REPO est dérivé de __file__ : lancer la copie du worktree suffit à
+# faire porter le diff sur elle.
+PYTHONPATH="$WT/src" ./.venv/bin/python "$WT/analysis/qa.py" \
+    --base origin/main --head "$HEAD_SHA"
 RC=$?
 echo "=== exit code du gate : $RC (0 = merge autorise, 1 = bloque) ==="
-
-# NE PAS AFFIRMER CE QU'ON N'A PAS VÉRIFIÉ (constat [Q1] du gate). Le
-# checkout de retour échouait en silence — stderr jeté, code ignoré —
-# et le script annonçait quand même un arbre propre, sur un arbre
-# PARTAGÉ par tous les canaux. Vert affirmé, effet non prouvé : la
-# classe exacte que ce gate existe pour attraper.
-# UN FICHIER QUI N'EXISTE PAS SUR `main` NE PEUT PAS EN ÊTRE RESTAURÉ.
-# C'est le cas de `analysis/qa.py` tant que le gate n'est pas mergé :
-#   error: pathspec 'analysis/qa.py' did not match any file(s)
-# Le checkout échouait donc À CHAQUE PASSAGE et laissait la version de
-# branche sur la box — y compris `panel.py`, que le run quotidien
-# utilise. Le garde ajouté au round précédent l'a vu immédiatement ;
-# voici la réparation, pas seulement l'alarme.
-RESTORED=1
-for f in analysis/qa.py analysis/panel.py; do
-  if git cat-file -e "origin/main:$f" 2>/dev/null; then
-    git checkout --quiet origin/main -- "$f" || RESTORED=0
-  else
-    # absent de main : il n'a rien à faire ici.
-    git rm --quiet --cached "$f" 2>/dev/null
-    rm -f "$f" || RESTORED=0
-  fi
-done
-if [ "$RESTORED" = "1" ]; then
-  echo "=== arbre rendu a main ==="
-else
-  echo "!! l'arbre est RESTÉ sur $REF — le prochain canal lira cette"
-  echo "!! version au lieu de main. Réparer avant tout autre marqueur."
-  exit 1
-fi
 exit "$RC"

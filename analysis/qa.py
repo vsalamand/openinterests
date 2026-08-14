@@ -220,12 +220,23 @@ def verdict_of(text: str) -> str:
     (défaut à PASS) transforme chaque panne du modèle, chaque troncature
     et chaque réponse vide en autorisation de merger, ce qui est
     exactement la classe de défaut que ce rôle existe pour fermer.
+
+    UNE LIGNE QUI CONTIENT LES DEUX VERDICTS N'EN REND AUCUN. Le
+    parseur remontait depuis la fin ; si le modèle CITAIT la consigne
+    (« termine par `VERDICT: PASS` ou `VERDICT: BLOCK` ») au lieu de
+    juger, il tombait sur cette ligne, lisait « PASS` ou `VERDICT:
+    BLOCK » et rendait PASS sur `startswith`. Fail-open exactement sur
+    le cas où le modèle n'a PAS jugé — constat [Q5] du gate sur sa
+    propre livraison.
     """
     for line in reversed((text or "").splitlines()):
         s = line.strip().lstrip("`*_ ").rstrip("`*_ ")
-        if s.upper().startswith(VERDICT_LINE):
-            return PASS if s.upper().split(VERDICT_LINE, 1)[1].strip(
-            ).startswith(PASS) else BLOCK
+        if not s.upper().startswith(VERDICT_LINE):
+            continue
+        tail = s.upper().split(VERDICT_LINE, 1)[1].strip()
+        if BLOCK in tail:
+            return BLOCK          # y compris quand PASS y est aussi
+        return PASS if tail.startswith(PASS) else BLOCK
     return BLOCK
 
 

@@ -516,25 +516,60 @@ def product_is_alive(now_ts: int, repo=None) -> "tuple[bool, str]":
 
     36h and not 24: the weekend carries no full brief, and an alarm that
     screams every Saturday is an alarm that gets turned off.
+
+    THE DATE COMES FROM THE FILENAME, NOT THE MTIME. A brief is named
+    for the day it covers ({date}-{ASSET}.md), and that name is written
+    once. An mtime is not: a re-clone, a checkout, a backup restore all
+    refresh it, and any of them would paint a dead product green for
+    another 36h — green by absence, on the very check that exists to
+    close that class (found by the QA gate on this diff).
+
+    TWO TIERS, because a check-in is a delivery but not the product. A
+    check-in day writes {date}-{ASSET}-checkin.md, so "something shipped
+    in the last 36h" stays green through a week in which every FULL
+    brief died at the gate — the same green-by-absence, one level down.
+    So: anything within 36h, AND a full brief within 6 days (the widest
+    normal gap is Thursday to Monday, four days).
     """
     root = repo or REPO
     briefs = root / "briefs"
     if not briefs.exists():
         return False, "no briefs/ directory at all"
-    newest, name = 0, None
+    newest, name = None, None
+    newest_full, full_name = None, None
     for f in briefs.glob("*.md"):
         if any(s in f.name for s in DERIVED_SUFFIXES):
             continue                     # a panel is not a product
-        m = f.stat().st_mtime
-        if m > newest:
-            newest, name = m, f.name
+        m = re.match(r"(\d{4}-\d{2}-\d{2})-", f.name)
+        if not m:
+            continue                     # not a dated product artefact
+        try:
+            d = datetime.strptime(m.group(1), "%Y-%m-%d").replace(
+                tzinfo=timezone.utc)
+        except ValueError:
+            continue
+        # A brief published at 06:30 UTC is stamped with its own day, so
+        # the day alone would read 6h30 too old. The publication hour is
+        # what the age is measured from.
+        ts = int(d.timestamp()) + 6 * 3600 + 30 * 60
+        if newest is None or ts > newest:
+            newest, name = ts, f.name
+        if "-checkin" not in f.name and (newest_full is None or ts > newest_full):
+            newest_full, full_name = ts, f.name
     if not name:
         return False, "no brief has EVER been produced"
     age_h = int((now_ts - newest) / 3600)
     if age_h > 36:
         return False, (f"the last brief is {age_h}h old ({name}) — the "
                        "product has stopped shipping and nothing said so")
-    return True, f"last brief {age_h}h old ({name})"
+    if newest_full is None:
+        return False, "check-ins only — no full brief has EVER been produced"
+    full_d = int((now_ts - newest_full) / 86400)
+    if full_d > 6:
+        return False, (f"check-ins keep shipping but the last FULL brief is "
+                       f"{full_d}d old ({full_name}) — the product is dead "
+                       "behind a green surface")
+    return True, f"last brief {age_h}h old ({name}), full brief {full_d}d old"
 
 
 def vps_checks(today: str) -> None:

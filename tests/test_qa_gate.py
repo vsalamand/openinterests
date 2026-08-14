@@ -75,17 +75,34 @@ def test_a_pass_verdict_lets_the_ship_loop_through():
 def test_the_brief_carries_the_intention_not_only_the_lines():
     """Un diff sans les messages de commit se lit comme une suite de
     fragments : la question 4 (« est-ce que ça atteint la production »)
-    est indécidable sans savoir ce que le changement PRÉTEND faire."""
+    est indécidable sans savoir ce que le changement PRÉTEND faire.
+
+    CONSTAT [Q5] DU GATE : le faux `run` rendait le même littéral pour
+    tout appel, donc un `diff_of` qui aurait mis le log sous « Forme du
+    changement » et le --stat sous « Intention » serait resté vert. On
+    fait rendre une sortie DISTINCTE par commande, et on vérifie que
+    chacune atterrit sous le bon en-tête.
+    """
     calls = []
 
-    class _R:
-        returncode, stdout = 0, "SORTIE"
+    def _run(a, **k):
+        calls.append(a)
+        out = ("STAT" if "--stat" in a else
+               "LOG" if "log" in a else "DIFF")
 
-    body = qa.diff_of("origin/main", REPO,
-                      run=lambda a, **k: calls.append(a) or _R())
-    assert "Intention" in body and "Forme du changement" in body
+        class _R:
+            returncode, stdout = 0, out
+        return _R()
+
+    body = qa.diff_of("origin/main", REPO, run=_run)
     assert any("--stat" in c for c in calls)
     assert any("log" in c for c in calls)
+    intention = body.split("## Intention", 1)[1].split("##", 1)[0]
+    forme = body.split("## Forme du changement", 1)[1].split("##", 1)[0]
+    diff = body.split("## Diff", 1)[1]
+    assert "LOG" in intention and "STAT" not in intention
+    assert "STAT" in forme and "LOG" not in forme
+    assert "DIFF" in diff
 
 
 def test_the_gate_runs_on_sonnet_not_fable():
@@ -248,3 +265,60 @@ def test_a_pass_prints_no_recap(capsys):
     qa.run_qa(call=lambda _p, _b: "rien\nVERDICT: PASS",
               diff="## Diff\n\n+ x", out=print)
     assert "POURQUOI ÇA BLOQUE" not in capsys.readouterr().out
+
+
+# ------------------------- constats du gate sur sa propre livraison, round 2
+
+def test_a_line_holding_BOTH_verdicts_is_a_block():
+    """[Q5] Le parseur remontait depuis la fin et lisait `startswith`.
+    Une réponse qui CITE la consigne sans juger — « termine par
+    `VERDICT: PASS` ou `VERDICT: BLOCK` » — était donc lue PASS :
+    fail-open exactement sur le cas où le modèle n'a rien jugé."""
+    assert qa.verdict_of(
+        "Je terminerai par `VERDICT: PASS` ou `VERDICT: BLOCK`.") == qa.BLOCK
+    assert qa.verdict_of("VERDICT: PASS ou BLOCK selon toi") == qa.BLOCK
+    # et le cas propre reste lisible
+    assert qa.verdict_of("un constat\n\nVERDICT: PASS") == qa.PASS
+
+
+def test_the_gate_never_writes_the_production_tree():
+    """[Q1][Q2][Q4] La version précédente posait les fichiers de la
+    BRANCHE sur l'arbre partagé pendant toute la revue — plusieurs
+    minutes par conception — puis prétendait l'avoir rendu à main sans
+    couvrir `run-qa.sh` lui-même. Un gate qui chevauche 06:30 faisait
+    générer le brief PAYANT avec du code non revu.
+
+    Le worktree ferme les trois : rien n'est écrit dans l'arbre, donc il
+    n'y a plus rien à rendre — ni rien à affirmer sans preuve."""
+    sh = (REPO / "deploy" / "run-qa.sh").read_text(encoding="utf-8")
+    # Les commentaires CITENT les anciennes commandes pour expliquer
+    # pourquoi elles sont parties : on juge le code, pas la prose.
+    code = "\n".join(ln for ln in sh.splitlines()
+                     if not ln.lstrip().startswith("#"))
+    assert "git worktree add" in code
+    assert "git checkout" not in code, (
+        "un checkout écrit dans l'arbre de production partagé")
+    assert "arbre rendu a main" not in code, (
+        "il n'y a plus rien à rendre — et l'affirmer serait le constat [Q1]")
+    # le worktree est nettoyé quoi qu'il arrive, y compris sur BLOCK
+    assert "trap cleanup EXIT" in code and "git worktree remove" in code
+    # et le verrou ne couvre que les écritures dans .git, pas la revue
+    assert "exec 8>&-" in code, "le verrou doit être relâché avant les appels modèle"
+
+
+def test_the_workflow_reads_the_script_without_writing_it_to_the_tree():
+    """[Q4] `git checkout FETCH_HEAD -- deploy/run-qa.sh` écrivait le
+    script dans l'arbre AVANT toute prise de verrou. bash lit un script
+    par morceaux : un second canal réécrivant le fichier en cours
+    d'exécution ferait exécuter n'importe quoi."""
+    y = (REPO / ".github" / "workflows" / "qa.yml").read_text(encoding="utf-8")
+    ycode = "\n".join(ln for ln in y.splitlines()
+                      if not ln.lstrip().startswith("#"))
+    assert "git show FETCH_HEAD:deploy/run-qa.sh" in ycode
+    assert "git checkout" not in ycode
+    # fetch et lecture de FETCH_HEAD sous LE MÊME verrou : un fetch
+    # concurrent déplacerait FETCH_HEAD entre les deux.
+    lock_line = [ln for ln in ycode.splitlines() if "git show FETCH_HEAD" in ln][0]
+    assert "flock" in lock_line and "git fetch" in lock_line
+    # deux revues simultanées ne peuvent pas se marcher dessus
+    assert "oi-run-qa-${{ github.run_id }}.sh" in ycode

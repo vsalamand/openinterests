@@ -310,7 +310,12 @@ def test_a_cited_date_is_not_reconciled_as_three_numbers():
 
 
 def test_a_wrong_date_still_fails_provenance():
-    """Text identity, no tolerance: the check must still bite."""
+    """NON-RÉGRESSION, pas preuve du correctif — et c'est le seul des
+    sept dans ce cas. Il passait DÉJÀ avant (l'ancien code rejetait
+    TOUTE date, y compris la bonne, via le crash de `float()`), donc il
+    ne démontre rien du fix : il garde la porte fermée pendant qu'on
+    l'élargit. Le nommer autrement le ferait compter comme preuve
+    (constat [Q5] du gate)."""
     errs = validate_provenance(_read_citing_expiry("2026-08-15"),
                                _state_with_expiry("2026-08-14"))
     assert any("trace" in e for e in errs)
