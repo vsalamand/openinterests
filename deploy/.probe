@@ -1,9 +1,23 @@
-# Canal au repos. Ce que la sonde du 2026-08-14 a établi :
-#   - le collecteur WS écrit (69 frames/30 s, six WAL qui grossissent) ;
-#   - l'archive de positioning produit (hlpos_HYPE.jsonl horodaté) ;
-#   - le dex `xyz` sert 114 books DÉJÀ nommés `xyz:GOLD` — on les
-#     repréfixait en `xyz:xyz:GOLD`, d'où cinq RWA sans archive. Corrigé.
+# LES CINQ RWA SONT-ILS ARCHIVÉS MAINTENANT ? Lecture seule.
 #
-# RÈGLE : toute sonde qui refait `git fetch` / `git reset` / `git
-# checkout` prend d'abord `flock -w 300 /tmp/oi-tree.lock`.
-echo "aucune sonde en attente — canal au repos"
+# L'alerte nommait exactement cinq books manquants. La preuve n'est pas
+# un code de sortie : ce sont ces cinq fichiers, avec de la donnée.
+cd ~/openinterests
+echo "=== now: $(date -u +%FT%TZ) ==="
+echo "### L'ARCHIVE, PAR BOOK"
+for f in data/hlpos_*.jsonl; do
+  [ -f "$f" ] && echo "  $(basename $f): $(wc -l < $f) l. | $(tail -1 $f | head -c 100)"
+done 2>/dev/null || echo "!! aucune archive"
+echo
+echo "### L'ÉTAT : l'alerte s'est-elle éteinte ?"
+cat data/hlpos_state.json 2>/dev/null | head -c 500
+echo
+echo
+echo "### LE DAEMON DE FLUX"
+timeout 10 systemctl --user is-active hlflow.service 2>&1
+ls -l --time-style=+%H:%M data/hlflow_5m_*.jsonl 2>/dev/null | head -8 \
+  || echo "(pas encore de bucket agrégé)"
+echo
+echo "### HEALTH_CHECK (arbre à jour depuis le déploiement)"
+PYTHONPATH=src ./.venv/bin/python deploy/health_check.py 2>&1 | tail -2
+echo "=== done ==="
