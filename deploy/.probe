@@ -1,49 +1,40 @@
-# BTC : POURQUOI CE RUN N'A RIEN PUBLIÉ.
+# BTC : LA PHRASE QUI PORTE «+1.2%».
 #
-# ETH est sorti (2026-08-14-ETH.md, 9051 o, chart, x, panel) — la
-# provenance des dates est bien réparée, et BTC est allé PLUS LOIN
-# qu'elle : il meurt maintenant sur le lint, ligne 9232 de cron.log :
+# Le probe précédent a visé des numéros de ligne qui avaient bougé — le
+# log grossit pendant qu'on le lit. On repart du DERNIER en-tête de run
+# et on ne filtre plus par position.
 #
-#   BTC: GATE FAILED after retry: - [state-diff] «+1.2%» not found in
-#   state (half-unit rule at displayed precision)
-#
-# Ce n'est pas la même classe. Il faut voir la PHRASE qui porte ce
-# +1.2% pour savoir si c'est le modèle qui invente un nombre ou un
-# renderer qui en calcule un sans l'exempter.
+# Acquis : ETH est sorti (wrote 2026-08-14-ETH.md, chart, panel, coût
+# 0,48 $). BTC n'a rien laissé — pas même son cache d'état — donc le
+# gate a rejeté avant toute écriture.
 cd ~/openinterests
 echo "=== now: $(date -u +%FT%TZ) ==="
 
 echo
-echo "### 1. LE BLOC COMPLET DE L'ÉCHEC BTC"
-awk 'NR>=9180 && NR<=9260' data/cron.log 2>/dev/null \
-  | grep -Ev "scan failed \(HttpError\)"
+echo "### 1. LE DERNIER RUN, DEPUIS SON EN-TÊTE, CÔTÉ BTC"
+LAST=$(grep -n "^=== .*Z run ===" data/cron.log | tail -1 | cut -d: -f1)
+echo "(en-tête au numéro de ligne $LAST)"
+tail -n +"${LAST:-1}" data/cron.log \
+  | grep -Ev "scan failed \(HttpError\)|hlflow aggregate" \
+  | grep -iE "BTC|GATE|lint|state-diff|retry|cost=" | head -40
 
 echo
-echo "### 2. RESTE-T-IL UN CORPS BTC QUELQUE PART ?"
-ls -l --time-style=+%H:%M briefs/ 2>/dev/null | grep -i "BTC" | tail -8 \
-  || echo "(aucun artefact BTC)"
-ls -l --time-style=+%H:%M briefs/.preview/ 2>/dev/null | tail -5 \
-  || echo "(pas de .preview)"
-ls -lt /tmp/*.md /tmp/*brief* 2>/dev/null | head -5 || echo "(rien en /tmp)"
+echo "### 2. TOUTES LES LIGNES «state-diff» DU LOG, AVEC LEUR RUN"
+grep -n "state-diff" data/cron.log | tail -8
 
 echo
-echo "### 3. TOUTES LES OCCURRENCES DE 1.2 DANS L'ÉTAT BTC DU JOUR"
-S="briefs/$(date -u +%Y-%m-%d)-BTC.state.json"
-if [ -f "$S" ]; then
-  grep -o '"[a-z_0-9]*": *-\?1\.2[0-9]*' "$S" | head -20
-else
-  echo "!! pas de cache d'état BTC — le run n'a rien gardé"
-fi
+echo "### 3. LE LINT GARDE-T-IL UNE TRACE DU CORPS REJETÉ ?"
+ls -lt --time-style=+%d/%H:%M /tmp/*.md /tmp/oi-* 2>/dev/null | head -8 \
+  || echo "(rien en /tmp)"
+grep -n "repair\|attempt\|retry" data/cron.log | tail -6
 
 echo
-echo "### 4. CE QUE L'ÉTAT ETH DIT DE SES POURCENTAGES (référence qui, elle, passe)"
-grep -o '"\(oi_d24h_pct\|chg_24h_pct\|dist_[a-z_]*_pct\)": *-\?[0-9.]*' \
-  "briefs/$(date -u +%Y-%m-%d)-ETH.state.json" 2>/dev/null | head -12
+echo "### 4. LE BRIEF BTC DU 13 EXISTE : QUE DIT-IL DE SES POURCENTAGES ?"
+echo "(référence — un corps BTC qui, lui, a passé le lint)"
+grep -oE "[+-][0-9]+\.[0-9]%" briefs/2026-08-13-BTC.md 2>/dev/null | sort | uniq -c | head -12
 
 echo
-echo "### 5. LES ARTEFACTS QUE MON ALARME COMPTE COMME « PRODUIT »"
-echo "(product_is_alive a nommé 2026-08-14-tenx.md : c'est un DÉFAUT,"
-echo " -tenx et -dashboard ne sont pas des livraisons du brief)"
-ls briefs/ 2>/dev/null | grep "$(date -u +%Y-%m-%d)" | sed 's/^/  /'
+echo "### 5. ET DANS L'ETH D'AUJOURD'HUI, QUI PASSE"
+grep -oE "[+-][0-9]+\.[0-9]%" briefs/2026-08-14-ETH.md 2>/dev/null | sort | uniq -c | head -12
 
 echo "=== done ==="
