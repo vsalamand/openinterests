@@ -103,3 +103,30 @@ def test_a_check_in_day_with_a_recent_full_brief_is_green(tmp_path):
     between. Nothing to shout about."""
     r = _repo(tmp_path, ["2026-08-13-BTC.md", "2026-08-14-BTC-checkin.md"])
     assert hc.product_is_alive(NOW, repo=r)[0] is True
+
+
+def test_the_friday_ideas_pass_is_not_the_product(tmp_path):
+    """FOUND IN PRODUCTION, THE DAY THIS ALARM SHIPPED. It reported
+    «last brief 6h old (2026-08-14-tenx.md)» on a morning when BTC had
+    published nothing at all. The Friday 10x pass, the dashboard and the
+    panel all wear the {date}-*.md shape and all keep running after the
+    brief dies — so the alarm meant to catch a dead product was being
+    held green by the artefacts that outlive it. Its own failure class,
+    on day one."""
+    for derived in ("2026-08-14-tenx.md", "2026-08-14-dashboard.md",
+                    "2026-08-14-panel-BTC.md", "2026-08-14-BTC-x.md",
+                    "2026-08-14-agent.md", "2026-08-14-BTC-tactical.md"):
+        r = _repo(tmp_path / derived.replace(".", "_"),
+                  ["2026-08-11-BTC.md", derived])
+        ok, why = hc.product_is_alive(NOW, repo=r)
+        assert ok is False, f"{derived} compté comme produit — {why}"
+
+
+def test_one_asset_shipping_keeps_the_alarm_green(tmp_path):
+    """The 2026-08-14 run: ETH published, BTC died at the lint. The
+    alarm watches delivery, not completeness — one brief out is a live
+    product. Naming the per-asset hole is the panel's job, not this
+    one's, and an alarm that fires on a partial day would be turned
+    off before it ever caught a dead one."""
+    r = _repo(tmp_path, ["2026-08-14-ETH.md"])
+    assert hc.product_is_alive(NOW, repo=r)[0] is True

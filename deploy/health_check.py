@@ -73,7 +73,20 @@ def check(ok: bool, label: str, warn: bool = False) -> None:
 #: shape. Every one of them was a real bug: a panel file panelled itself,
 #: a tactical brief counted as a swing one, and the agent digest fired the
 #: auto-panel on a check-in day (2026-08-07).
-DERIVED_SUFFIXES = ("-panel-", "-tactical", "-agent", "-x.md")
+#: 2026-08-14 adds four more, found the day the product-liveness alarm
+#: shipped: it reported «last brief 6h old (2026-08-14-tenx.md)» on a
+#: morning when BTC had published NOTHING. The Friday ideas pass, the
+#: dashboard and the check-in all wear the {date}-*.md shape, so the
+#: alarm meant to detect a dead product was being kept green by the
+#: artefacts that keep running after it dies — its own failure class,
+#: on its first day.
+DERIVED_SUFFIXES = ("-panel-", "-tactical", "-agent", "-x.md",
+                    "-dashboard", "-tenx", "-checkin")
+
+#: A CHECK-IN IS A DELIVERY, just not a full brief: on a non-swing day
+#: it is the whole product. `product_is_alive` counts it in its first
+#: tier (did anything ship) and nowhere else.
+_NOT_A_DELIVERY = tuple(s for s in DERIVED_SUFFIXES if s != "-checkin")
 
 
 def static_checks() -> None:
@@ -538,8 +551,8 @@ def product_is_alive(now_ts: int, repo=None) -> "tuple[bool, str]":
     newest, name = None, None
     newest_full, full_name = None, None
     for f in briefs.glob("*.md"):
-        if any(s in f.name for s in DERIVED_SUFFIXES):
-            continue                     # a panel is not a product
+        if any(s in f.name for s in _NOT_A_DELIVERY):
+            continue      # a panel, a dashboard, an ideas pass: not the product
         m = re.match(r"(\d{4}-\d{2}-\d{2})-", f.name)
         if not m:
             continue                     # not a dated product artefact
