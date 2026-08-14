@@ -1,9 +1,44 @@
-# Canal au repos. Ce que la sonde du 2026-08-14 a établi :
-#   - le collecteur WS écrit (69 frames/30 s, six WAL qui grossissent) ;
-#   - l'archive de positioning produit (hlpos_HYPE.jsonl horodaté) ;
-#   - le dex `xyz` sert 114 books DÉJÀ nommés `xyz:GOLD` — on les
-#     repréfixait en `xyz:xyz:GOLD`, d'où cinq RWA sans archive. Corrigé.
+# LE RECENSEMENT COMPLET DES REJETS DU GATE. Lecture seule.
 #
-# RÈGLE : toute sonde qui refait `git fetch` / `git reset` / `git
-# checkout` prend d'abord `flock -w 300 /tmp/oi-tree.lock`.
-echo "aucune sonde en attente — canal au repos"
+# « Il faut comprendre surtout pourquoi il y a des erreurs et les
+# corriger. C'est un kpi de qualité. » (Vincent, 2026-08-14)
+#
+# Je n'ai que cinq échantillons ; le panel parle de 17 briefs bloqués.
+# On compte TOUT, on classe par cause, et on date — sans ça je
+# corrigerais la cause la plus visible plutôt que la plus fréquente.
+cd ~/openinterests
+echo "=== now: $(date -u +%FT%TZ) ==="
+
+echo "### 1. COMBIEN, ET SUR QUELLE PÉRIODE"
+echo -n "  rejets au total : "; grep -c "GATE FAILED" data/cron.log
+echo -n "  briefs publiés  : "; grep -c "sent=True" data/cron.log
+echo -n "  premiere ligne  : "; head -1 data/cron.log | head -c 80; echo
+
+echo
+echo "### 2. LA CAUSE, PAR FAMILLE DE CONTRÔLE"
+grep "GATE FAILED" data/cron.log \
+  | grep -oE "\[(provenance|integrity|structure|reconcile|artefact|state-diff|lexicon|BAN|style|close|referent|bridge|register|iv-expiry)\]" \
+  | sort | uniq -c | sort -rn
+
+echo
+echo "### 3. LE DÉTAIL, DÉDUPLIQUÉ — la PHRASE de l'erreur"
+grep "GATE FAILED" data/cron.log \
+  | sed -E 's/.*GATE FAILED after retry: -? ?//; s/ cost=.*//' \
+  | sed -E 's/«[^»]*»/«X»/g; s/[0-9]+([.,][0-9]+)?/N/g' \
+  | sort | uniq -c | sort -rn | head -20
+
+echo
+echo "### 4. CE QUE ÇA A COÛTÉ"
+grep "GATE FAILED" data/cron.log | grep -oE "cost=\\\$[0-9.]+" \
+  | sed 's/cost=\$//' \
+  | awk '{s+=$1; n++} END {printf "  %d rejets, %.2f $ au total, %.2f $ en moyenne\n", n, s, s/n}'
+
+echo
+echo "### 5. PAR ACTIF ET PAR PRODUIT"
+grep "GATE FAILED" data/cron.log | grep -oE "^[A-Z]+:" | sort | uniq -c
+
+echo
+echo "### 6. LES DIX DERNIERS, AVEC LEUR PLACE DANS LE LOG"
+grep -n "GATE FAILED" data/cron.log | tail -10 \
+  | sed -E 's/(.{200}).*/\1…/'
+echo "=== done ==="

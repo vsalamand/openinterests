@@ -64,7 +64,12 @@ JOURNALS = ["data/metrics.jsonl", "data/cards.jsonl", "data/shadow_cards.jsonl",
             # compteurs `fail_*` seraient repartis de zéro chaque
             # matin et le seuil de deux échecs jamais franchi
             # (constat [Q6] du gate).
-            "data/hlpos_state.json"]
+            "data/hlpos_state.json",
+            # Le plafond de générations (Vincent 2026-08-14). Effacé
+            # par le reset, il se remet à zéro chaque matin et ne
+            # borne plus rien — un plafond qui ne compte pas est un
+            # plafond décoratif.
+            "data/gen_budget.json"]
 RUNNERS = ["deploy/run-daily.sh", "deploy/run-eventcheck.sh",
            "deploy/run-intraday.sh"]
 

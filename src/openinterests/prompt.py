@@ -431,10 +431,40 @@ def build_system_prompt(lexicon: str, rubric: str,
     return [{"type": "text", "text": text, "cache_control": {"type": "ephemeral"}}]
 
 
+def forward_bound(state: dict, cadence: str) -> str:
+    """La borne « le plan regarde devant », DONNÉE au lieu d'être devinée.
+
+    LA DEUXIÈME CAUSE DE REJET DU GATE, mesurée le 2026-08-14 sur onze
+    rejets : deux briefs morts sur « bearish trigger 63800 is already
+    satisfied: the last 4-hour close printed 63458 below it ». Les deux
+    le même jour, sur BTC ET sur ETH — donc pas un accident de
+    génération, une faiblesse systématique quand le marché tend.
+
+    Or cette borne est DÉTERMINISTE : l'état connaît la dernière
+    clôture. La faire deviner puis la refuser après avoir payé deux
+    générations (~0,88 $) est le mauvais bout du problème. Elle vient
+    de `validate.reference_close`, la même fonction que le gate — une
+    borne annoncée qui différerait de celle qui juge serait pire que
+    pas de borne du tout.
+    """
+    from openinterests.validate import reference_close
+    close, candle = reference_close(state or {}, cadence)
+    if close is None:
+        return ""
+    return (
+        f"FORWARD-LOOKING BOUND (deterministic, computed from the facts): "
+        f"the last {candle} candle close printed {close:g}. A BULLISH trigger "
+        f"must sit ABOVE {close:g} and a BEARISH trigger BELOW it. A trigger "
+        f"on the wrong side of that close has already fired — the plan would "
+        f"describe the past, and the gate rejects the whole brief for it.\n\n")
+
+
 def build_user_prompt(state_json: str, pointer_index_text: str,
-                      asset: str, cadence: str, lens: str) -> str:
+                      asset: str, cadence: str, lens: str,
+                      state: dict = None) -> str:
     return (
         f"Generate the read for asset={asset}, cadence={cadence}, lens={lens}.\n\n"
+        + forward_bound(state, cadence) +
         f"FACTS FILE:\n{state_json}\n\n"
         f"POINTER INDEX (path = value — pick every atom's pointer from this list):\n"
         f"{pointer_index_text}"
