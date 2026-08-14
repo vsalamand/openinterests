@@ -1016,9 +1016,21 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
             # Le drapeau vit à côté de la série, pas dans la tête du
             # lecteur : `hlpos.is_usable` répond pour Hyperliquid, et un
             # book Binance sert un historique continu par construction.
+            # LE DRAPEAU DOIT JUGER LA SÉRIE QU'ON LIT, PAS UNE AUTRE.
+            # Il ne testait que la continuité des lignes brutes, qui
+            # portent TOUJOURS `oi_btc` — jamais la présence de
+            # `funding`, que `refresh_funding` filtre ensuite. La série
+            # funding pouvait donc tomber sous NEED_STEPS pendant que le
+            # drapeau répondait « pas troué » : l'inversion R-05 que ce
+            # lot prétend fermer, rouverte pour le seul axe funding
+            # (constat [Q2] du gate).
+            _rows = hlpos.load(asset, CACHE_DIR) if not serves_positioning(asset) else []
             state["oi_holed"] = (
                 not serves_positioning(asset)
-                and not hlpos.is_usable(hlpos.load(asset, CACHE_DIR), now_ts))
+                and (not hlpos.is_usable(_rows, now_ts)
+                     or not hlpos.is_usable(
+                         [r for r in _rows if r.get("funding") is not None],
+                         now_ts)))
             state["funding_series"] = funding
             flow_at = _flow_fn(candles, perp, oi_rows, funding, day_ctx={
                 "coinbase_premium_pct": day_ctx["coinbase_premium_pct"]})

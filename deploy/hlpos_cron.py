@@ -60,10 +60,22 @@ def state_path(data_dir: Path) -> Path:
     return data_dir / "hlpos_state.json"
 
 
-def _load_state(data_dir: Path) -> dict:
+def _load_state(data_dir: Path, out=print) -> dict:
+    """L'état sur disque, ou {} — MAIS jamais en silence.
+
+    Avaler l'exception remet `fail_*`, `alerts` et `alerts_at` à zéro
+    sans le dire : le seuil de deux échecs consécutifs ne se franchit
+    alors jamais, et l'alerte n'existe plus alors que tout est vert.
+    Un fichier absent est le cas normal du premier tir ; un fichier
+    ILLISIBLE est un incident, et il se dit (constat [Q5] du gate)."""
+    p = state_path(data_dir)
+    if not p.exists():
+        return {}
     try:
-        return json.loads(state_path(data_dir).read_text(encoding="utf-8"))
-    except Exception:                        # noqa: BLE001
+        return json.loads(p.read_text(encoding="utf-8"))
+    except Exception as e:                   # noqa: BLE001
+        out(f"!! hlpos_state.json illisible ({type(e).__name__}) — "
+            "compteurs repartis de zero, l'alerte a seuil est aveugle")
         return {}
 
 
@@ -96,7 +108,7 @@ def snapshot(now_ts: int, poster=None, data_dir: Path = None,
             return post_json(url, body, timeout=TIMEOUT_S)
     known = {n for n, v in instruments.VENUE_OF.items() if v == "hyperliquid"}
     dexes = sorted({(b.split(":", 1)[0] if ":" in b else "") for b in known})
-    state = _load_state(data_dir)
+    state = _load_state(data_dir, out)
     report = {"written": 0, "dex_ok": [], "dex_failed": [], "alerts": []}
 
     for dex in dexes:

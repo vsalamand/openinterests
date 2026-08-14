@@ -176,3 +176,37 @@ def test_every_channel_that_touches_the_shared_tree_takes_the_lock():
                                             "git reset"))
     assert not touches_tree or "/tmp/oi-tree.lock" in probe, (
         "deploy/.probe touche l'arbre partagé sans prendre le verrou")
+
+
+def test_the_aggregator_cron_line_survived_the_move_to_the_installer():
+    """CONSTAT [Q4] DU GATE : le bloc qui portait HLAGG_LINE — le
+    correctif `env`/flock lui-même — a été RETIRÉ de run-daily.sh et
+    déplacé dans l'installeur. Si l'installeur ne la réinstallait pas, le
+    correctif ne survivrait que par la crontab déjà posée sur la box :
+    une machine reconstruite repartirait sans, et rien ne le dirait."""
+    inst = (REPO / "deploy" / "hlflow-install.sh").read_text(encoding="utf-8")
+    assert "HLAGG_LINE=" in inst
+    line = [ln for ln in inst.splitlines() if ln.startswith("HLAGG_LINE=")][0]
+    # flock exec DIRECTEMENT : un VAR=x inline devient le nom du programme
+    # et chaque tir meurt dans cron.log en ayant l'air installé.
+    assert "flock -n /tmp/oi-hlagg.lock env PYTHONPATH=src" in line
+    assert "flock -n /tmp/oi-hlpos.lock env PYTHONPATH=src" in line
+    assert "crontab" in inst, "l'installeur doit POSER la ligne, pas la définir"
+    daily = (REPO / "deploy" / "run-daily.sh").read_text(encoding="utf-8")
+    assert "hlflow-install.sh" in daily, "et le runner doit la sourcer"
+
+
+def test_the_positioning_counters_survive_the_daily_reset():
+    """CONSTAT [Q6] : `data/hlpos_state.json` n'est pas couvert par
+    `data/hlpos_*.jsonl` — un `.json` sans `l`. Traçable par git, donc
+    effaçable par le `reset --hard` quotidien : `fail_*`, `alerts` et
+    `alerts_at` repartiraient de zéro chaque matin et le seuil de deux
+    échecs consécutifs ne serait jamais franchi."""
+    import subprocess
+    r = subprocess.run(["git", "check-ignore", "-q", "data/hlpos_state.json"],
+                       cwd=REPO)
+    assert r.returncode == 0, "l'état du cron de positioning doit être gitignoré"
+    for name in ("run-daily.sh", "run-eventcheck.sh", "run-intraday.sh"):
+        sh = (REPO / "deploy" / name).read_text(encoding="utf-8")
+        keep = sh.split("DATA_KEEP=", 1)[1][:600]
+        assert "data/hlpos_state.json" in keep, name

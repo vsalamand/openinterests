@@ -57,7 +57,14 @@ JOURNALS = ["data/metrics.jsonl", "data/cards.jsonl", "data/shadow_cards.jsonl",
             "data/idea_pool.jsonl",
             "data/findings.jsonl",
             "data/market_history.jsonl", "data/levels_outcomes.jsonl",
-            "data/ratings.jsonl"]
+            "data/ratings.jsonl",
+            # Le compteur d'alertes du cron de positioning. Non
+            # couvert par `data/hlpos_*.jsonl` : un `.json` sans `l`,
+            # donc traçable par git et effaçable par le reset — les
+            # compteurs `fail_*` seraient repartis de zéro chaque
+            # matin et le seuil de deux échecs jamais franchi
+            # (constat [Q6] du gate).
+            "data/hlpos_state.json"]
 RUNNERS = ["deploy/run-daily.sh", "deploy/run-eventcheck.sh",
            "deploy/run-intraday.sh"]
 

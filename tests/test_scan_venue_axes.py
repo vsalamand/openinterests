@@ -21,6 +21,8 @@ import importlib.util
 import sys
 from pathlib import Path
 
+import pytest
+
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "src"))
 
@@ -137,3 +139,75 @@ def test_no_declared_instrument_can_be_missing_from_the_venue_table():
             assert asset in instruments.VENUE_OF, (
                 f"{asset} porte un dex mais n'est pas dans VENUE_OF — "
                 "il retomberait silencieusement sur Binance")
+
+
+# ---------------------------------------------------------------- bout en bout
+# CONSTAT [Q6] DU GATE, et il visait juste même en se trompant : rien ne
+# prouvait que l'IDENTIFIANT écrit par l'archive soit celui que la lecture
+# demande. `hlpos_cron` écrit `row["book"]` — un nom préfixé par le dex
+# (`xyz:GOLD`) — et `refresh_oi` lit `hlpos.load(asset, ...)`. Si l'`asset`
+# du scan avait été le nom nu, la lecture n'aurait JAMAIS trouvé ce que
+# l'archive écrit : `[]` pour toujours, `oi_holed` systématiquement vrai,
+# la famille proprement comptée en `no_positioning` — verte, silencieuse,
+# et le lot n'aurait jamais produit l'effet qu'il annonce.
+#
+# Des tests unitaires sur `hlpos.py` isolé ne pouvaient pas répondre :
+# ils choisissent eux-mêmes la clé des deux côtés. Celui-ci écrit par le
+# chemin du CRON et relit par le chemin du SCAN.
+
+def _hl_books():
+    from openinterests.intraday import instruments
+    return sorted(n for n, v in instruments.VENUE_OF.items()
+                  if v == "hyperliquid")
+
+
+@pytest.mark.parametrize("shape", ["bare", "prefixed"])
+def test_what_the_cron_writes_is_what_the_scan_reads(tmp_path, monkeypatch,
+                                                     shape):
+    from openinterests.intraday import hlpos
+    books = _hl_books()
+    # LES DEUX FORMES EXISTENT, et c'est ce qui rendait la question
+    # légitime : le coeur Hyperliquid est nommé nu (`HYPE`), les books
+    # déployés portent leur dex (`xyz:GOLD`). `pair_by_name` produit
+    # `f"{dex}:{name}"` quand le dex est non vide et le nom nu sinon —
+    # donc les deux doivent traverser.
+    book = next(b for b in books if (":" in b) == (shape == "prefixed"))
+
+    now = 1_786_700_000 // hlpos.SPAN * hlpos.SPAN
+    # écrit EXACTEMENT comme hlpos_cron : append(row["book"], row, ...)
+    for k in range(hlpos.NEED_STEPS + 2):
+        ts = now - (hlpos.NEED_STEPS + 1 - k) * hlpos.SPAN
+        hlpos.append(book, {"book": book, "oi": 1000.0 + k,
+                            "funding": 0.0001 * k}, ts, tmp_path)
+
+    monkeypatch.setattr(scan, "CACHE_DIR", tmp_path)
+    oi = scan.refresh_oi(book, now)
+    fr = scan.refresh_funding(book, now)
+    assert oi, "refresh_oi n'a rien trouvé de ce que le cron a écrit"
+    assert fr, "refresh_funding n'a rien trouvé de ce que le cron a écrit"
+    # les clés que `_flow_fn` consomme, pas d'autres
+    assert set(oi[0]) == {"t", "oi_btc"} and set(fr[0]) == {"t", "fr"}
+    assert oi[-1]["oi_btc"] == 1000.0 + hlpos.NEED_STEPS + 1
+
+
+def test_a_funding_hole_is_a_hole_even_when_the_oi_is_continuous(tmp_path):
+    """CONSTAT [Q2] : `oi_holed` ne jugeait que la continuité des lignes
+    BRUTES, qui portent toujours `oi_btc`. `refresh_funding` filtre
+    ensuite sur la présence de `funding`, donc la série réellement
+    transmise pouvait retomber sous NEED_STEPS pendant que le drapeau
+    répondait « pas troué » — l'inversion R-05 rouverte pour le seul axe
+    funding."""
+    from openinterests.intraday import hlpos
+    now = 1_786_700_000 // hlpos.SPAN * hlpos.SPAN
+    rows = []
+    for k in range(hlpos.NEED_STEPS + 2):
+        ts = now - (hlpos.NEED_STEPS + 1 - k) * hlpos.SPAN
+        # OI continu ; funding absent sur DEUX pas consécutifs — un seul
+        # trou est toléré par MAX_GAP_STEPS, deux ne le sont pas, et
+        # c'est la frontière que le drapeau doit voir.
+        rows.append({"t": ts, "oi_btc": 1000.0 + k,
+                     "funding": None if k in (3, 4) else 0.0001 * k})
+    assert hlpos.is_usable(rows, now) is True, "l'OI, lui, est continu"
+    fr_only = [r for r in rows if r.get("funding") is not None]
+    assert hlpos.is_usable(fr_only, now) is False, (
+        "la série funding, elle, est trouée — et c'est celle qu'on lit")
