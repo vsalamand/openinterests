@@ -1,17 +1,11 @@
-# LE HEALTH_CHECK DE main, LANCÉ DEPUIS LE BON RÉPERTOIRE.
+# Canal au repos.
 #
-# Le tir précédent a prouvé la moitié : l'arbre de la box ne contient
-# PAS la chaîne du lot 2 (arbre : 0) alors que main la contient
-# (main : 1) — le FAIL vient bien d'un arbre mixte, pas du code mergé.
-# La seconde moitié a raté par MA faute : lancé depuis /tmp,
-# `REPO = Path(__file__).parent.parent` vaut `/`, d'où
-# `FileNotFoundError: '/analysis/panel.py'`. On le pose donc dans
-# deploy/, sous un nom non suivi, et on le retire.
-cd ~/openinterests
-echo "=== now: $(date -u +%FT%TZ) ==="
-flock -w 300 /tmp/oi-tree.lock git fetch --quiet origin main || exit 1
-git show origin/main:deploy/health_check.py > deploy/.hc_merged.py
-PYTHONPATH=src ./.venv/bin/python deploy/.hc_merged.py 2>&1 | tail -3
-rm -f deploy/.hc_merged.py
-echo "(fichier temporaire retiré : $([ -f deploy/.hc_merged.py ] && echo NON || echo oui))"
-echo "=== done ==="
+# 2026-08-14, ce qui est établi en production :
+#   - le collecteur WS tourne sur le code mergé et écrit ;
+#   - les SIX books sont archivés (le dex xyz préfixait déjà ses noms) ;
+#   - l'alerte hlpos s'est levée puis ÉTEINTE, ce qui est le cycle
+#     complet d'un garde-fou qui sert.
+#
+# RÈGLE : toute sonde qui refait `git fetch` / `git reset` / `git
+# checkout` prend d'abord `flock -w 300 /tmp/oi-tree.lock`.
+echo "aucune sonde en attente — canal au repos"
