@@ -1,36 +1,19 @@
-# LE TABLEAU CROISÉ DÉCISIF : ruleset × bras, sur les lignes RÉSOLUES,
-# lues par le parseur de r_attribution lui-même — pas par un second
-# parseur qui pourrait diverger.
+# LE SIÈGE CTO SUR LA FRAGMENTATION DE LA CHAÎNE R.
 #
-# Acquis : 45 résolutions avec R, bras estampillés à l'émission. Le
-# readout dit pourtant « n=0 » sur chaque maillon. La chaîne se calcule
-# PAR COHORTE DE RULESET ; si chaque cohorte ne porte qu'un seul bras,
-# aucune ne peut se chaîner — et le ruleset a bougé cinq fois en cinq
-# jours (2.2, 2.4, 2.5, 2.6, 2.8).
+# Vincent : « Go pour le R, valide avec le CTO. » Le document est
+# docs/consult/2026-08-14-r-chain-fragmentation.md, mergé AVANT ce
+# marqueur — sinon la sonde relit un main qui ne le porte pas encore
+# (la leçon du 2026-08-12, enregistrée).
 cd ~/openinterests
-echo "=== now: $(date -u +%FT%TZ) ==="
-PYTHONPATH=src ./.venv/bin/python - <<'PY'
-import importlib.util, sys
-from collections import Counter
-from pathlib import Path
-s = importlib.util.spec_from_file_location("ra", "analysis/r_attribution.py")
-ra = importlib.util.module_from_spec(s); s.loader.exec_module(ra)
-
-rows = ra.load_rows(Path("data/filtered_cards.jsonl"))
-print(f"lignes résolues vues par le parseur : {len(rows)}")
-cross = Counter((r.get("ruleset"), r.get("arm")) for r in rows)
-rulesets = sorted({k[0] for k in cross}, key=str)
-arms = sorted({k[1] for k in cross}, key=str)
-print(f"\n{'ruleset':16s} " + " ".join(f"{str(a):>10s}" for a in arms) + "   total")
-for rs in rulesets:
-    line = [f"{cross[(rs, a)]:>10d}" for a in arms]
-    tot = sum(cross[(rs, a)] for a in arms)
-    print(f"{str(rs):16s} " + " ".join(line) + f"   {tot:>5d}")
-print("\ncombien de cohortes portent AU MOINS DEUX bras :",
-      sum(1 for rs in rulesets
-          if sum(1 for a in arms if cross[(rs, a)]) >= 2), "/", len(rulesets))
-print("SEUIL de la chaîne (SLICE/MIN) :", getattr(ra, "MIN_N", getattr(ra, "SLICE_MIN", "?")))
-print("\nsi on IGNORAIT le ruleset, les bras porteraient :",
-      dict(Counter(r.get("arm") for r in rows)))
-PY
+flock -w 300 /tmp/oi-tree.lock git fetch --quiet origin main || exit 1
+D=docs/consult/2026-08-14-r-chain-fragmentation.md
+git show "origin/main:$D" > /tmp/oi-consult.md 2>/dev/null \
+  || { echo "ABORT: $D absent de main — merger d'abord"; exit 1; }
+grep -q "LINK_MIN_N" /tmp/oi-consult.md \
+  || { echo "ABORT: ce n'est pas la bonne version du document"; exit 1; }
+echo "=== document soumis : $(wc -l < /tmp/oi-consult.md) lignes ==="
+set -a; . ./.env; set +a
+PYTHONPATH=src timeout 540 ./.venv/bin/python analysis/consult.py \
+  --context /tmp/oi-consult.md --lens comex 2>&1 | tail -120
+rm -f /tmp/oi-consult.md
 echo "=== done ==="
