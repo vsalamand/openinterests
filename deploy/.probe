@@ -1,11 +1,17 @@
-# Canal au repos.
-#
-# Acquis du 2026-08-14 : la provenance des dates est réparée (ETH est
-# sorti, BTC a franchi ce contrôle), et BTC est mort un cran plus loin
-# sur «+1.2%» — un nombre de prose qui ne trace pas. Une seule
-# occurrence de cette classe dans tout le log : ce n'est pas un défaut
-# de code, c'est le gate qui fait son travail.
-#
-# RÈGLE : toute sonde qui refait `git fetch` / `git reset` / `git
-# checkout` prend d'abord `flock -w 300 /tmp/oi-tree.lock`.
-echo "aucune sonde en attente — canal au repos"
+# BTC EST-IL SORTI CETTE FOIS ? Lecture seule.
+cd ~/openinterests
+echo "=== now: $(date -u +%FT%TZ) ==="
+echo "### LES ARTEFACTS DU JOUR"
+ls -l --time-style=+%H:%M briefs/ 2>/dev/null | grep "$(date -u +%Y-%m-%d)"
+echo
+echo "### LE VERDICT DU RUN, PAR ACTIF"
+grep -E "^(BTC|ETH): (sent=|GATE)" data/cron.log 2>/dev/null | tail -6
+echo
+echo "### L'ALARME PRODUIT (avec le correctif -tenx/-dashboard)"
+PYTHONPATH=src ./.venv/bin/python - <<'PY' 2>&1 | tail -3
+import importlib.util, time
+s = importlib.util.spec_from_file_location("hc", "deploy/health_check.py")
+hc = importlib.util.module_from_spec(s); s.loader.exec_module(hc)
+print("product_is_alive ->", hc.product_is_alive(int(time.time())))
+PY
+echo "=== done ==="
