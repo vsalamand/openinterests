@@ -1,17 +1,34 @@
-# BTC EST-IL SORTI CETTE FOIS ? Lecture seule.
+# L'ARCHIVE DE POSITIONING PRODUIT-ELLE ? Lecture seule.
+#
+# Le collecteur est prouvé : redémarré 15:40:37, santé horodatée APRÈS,
+# 69 frames en 30 s, six WAL qui grossissent. Reste le cron hlpos, posé
+# par le même installeur et qui tire toutes les 5 minutes — la seule
+# pièce du lot dont l'effet n'est pas encore mesuré.
 cd ~/openinterests
 echo "=== now: $(date -u +%FT%TZ) ==="
-echo "### LES ARTEFACTS DU JOUR"
-ls -l --time-style=+%H:%M briefs/ 2>/dev/null | grep "$(date -u +%Y-%m-%d)"
+
+echo "### 1. LA LIGNE DE CRON EST-ELLE POSÉE, ET EXÉCUTABLE ?"
+crontab -l 2>/dev/null | grep -o "hlpos_cron.py[^;]*" | head -2 || echo "!! absente"
+crontab -l 2>/dev/null | grep -c "env PYTHONPATH=src" || true
+
 echo
-echo "### LE VERDICT DU RUN, PAR ACTIF"
-grep -E "^(BTC|ETH): (sent=|GATE)" data/cron.log 2>/dev/null | tail -6
+echo "### 2. L'ARCHIVE EXISTE-T-ELLE, ET GROSSIT-ELLE ?"
+ls -l --time-style=+%H:%M data/hlpos_*.jsonl 2>/dev/null | head -10 \
+  || echo "!! aucun fichier d'archive"
+echo "-- lignes par book --"
+for f in data/hlpos_*.jsonl; do
+  [ -f "$f" ] && echo "  $(basename $f): $(wc -l < $f) lignes, derniere: $(tail -1 $f | head -c 120)"
+done 2>/dev/null
+
 echo
-echo "### L'ALARME PRODUIT (avec le correctif -tenx/-dashboard)"
-PYTHONPATH=src ./.venv/bin/python - <<'PY' 2>&1 | tail -3
-import importlib.util, time
-s = importlib.util.spec_from_file_location("hc", "deploy/health_check.py")
-hc = importlib.util.module_from_spec(s); s.loader.exec_module(hc)
-print("product_is_alive ->", hc.product_is_alive(int(time.time())))
-PY
+echo "### 3. L'ÉTAT DU CRON — a-t-il tourné, a-t-il alerté ?"
+cat data/hlpos_state.json 2>/dev/null | head -c 600 || echo "!! pas d'etat"
+
+echo
+echo "### 4. CE QUE LE CRON A DIT DANS LE LOG"
+grep "hlpos" data/cron.log 2>/dev/null | tail -5 || echo "(rien)"
+
+echo
+echo "### 5. LE HEALTH_CHECK COMPLET, SUR LA BOX"
+PYTHONPATH=src ./.venv/bin/python deploy/health_check.py 2>&1 | tail -3
 echo "=== done ==="
