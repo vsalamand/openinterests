@@ -1,40 +1,11 @@
-# BTC : LA PHRASE QUI PORTE «+1.2%».
+# Canal au repos.
 #
-# Le probe précédent a visé des numéros de ligne qui avaient bougé — le
-# log grossit pendant qu'on le lit. On repart du DERNIER en-tête de run
-# et on ne filtre plus par position.
+# Acquis du 2026-08-14 : la provenance des dates est réparée (ETH est
+# sorti, BTC a franchi ce contrôle), et BTC est mort un cran plus loin
+# sur «+1.2%» — un nombre de prose qui ne trace pas. Une seule
+# occurrence de cette classe dans tout le log : ce n'est pas un défaut
+# de code, c'est le gate qui fait son travail.
 #
-# Acquis : ETH est sorti (wrote 2026-08-14-ETH.md, chart, panel, coût
-# 0,48 $). BTC n'a rien laissé — pas même son cache d'état — donc le
-# gate a rejeté avant toute écriture.
-cd ~/openinterests
-echo "=== now: $(date -u +%FT%TZ) ==="
-
-echo
-echo "### 1. LE DERNIER RUN, DEPUIS SON EN-TÊTE, CÔTÉ BTC"
-LAST=$(grep -n "^=== .*Z run ===" data/cron.log | tail -1 | cut -d: -f1)
-echo "(en-tête au numéro de ligne $LAST)"
-tail -n +"${LAST:-1}" data/cron.log \
-  | grep -Ev "scan failed \(HttpError\)|hlflow aggregate" \
-  | grep -iE "BTC|GATE|lint|state-diff|retry|cost=" | head -40
-
-echo
-echo "### 2. TOUTES LES LIGNES «state-diff» DU LOG, AVEC LEUR RUN"
-grep -n "state-diff" data/cron.log | tail -8
-
-echo
-echo "### 3. LE LINT GARDE-T-IL UNE TRACE DU CORPS REJETÉ ?"
-ls -lt --time-style=+%d/%H:%M /tmp/*.md /tmp/oi-* 2>/dev/null | head -8 \
-  || echo "(rien en /tmp)"
-grep -n "repair\|attempt\|retry" data/cron.log | tail -6
-
-echo
-echo "### 4. LE BRIEF BTC DU 13 EXISTE : QUE DIT-IL DE SES POURCENTAGES ?"
-echo "(référence — un corps BTC qui, lui, a passé le lint)"
-grep -oE "[+-][0-9]+\.[0-9]%" briefs/2026-08-13-BTC.md 2>/dev/null | sort | uniq -c | head -12
-
-echo
-echo "### 5. ET DANS L'ETH D'AUJOURD'HUI, QUI PASSE"
-grep -oE "[+-][0-9]+\.[0-9]%" briefs/2026-08-14-ETH.md 2>/dev/null | sort | uniq -c | head -12
-
-echo "=== done ==="
+# RÈGLE : toute sonde qui refait `git fetch` / `git reset` / `git
+# checkout` prend d'abord `flock -w 300 /tmp/oi-tree.lock`.
+echo "aucune sonde en attente — canal au repos"
