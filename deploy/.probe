@@ -1,11 +1,28 @@
-# Canal au repos.
-#
-# 2026-08-14, ce qui est établi en production :
-#   - le collecteur WS tourne sur le code mergé et écrit ;
-#   - les SIX books sont archivés (le dex xyz préfixait déjà ses noms) ;
-#   - l'alerte hlpos s'est levée puis ÉTEINTE, ce qui est le cycle
-#     complet d'un garde-fou qui sert.
-#
-# RÈGLE : toute sonde qui refait `git fetch` / `git reset` / `git
-# checkout` prend d'abord `flock -w 300 /tmp/oi-tree.lock`.
-echo "aucune sonde en attente — canal au repos"
+# LA VÉRIFICATION FINALE : l'arbre est-il synchronisé, et tout est-il vert ?
+cd ~/openinterests
+echo "=== now: $(date -u +%FT%TZ) ==="
+echo "### 1. L'ARBRE PORTE-T-IL LE LOT 2 ?"
+echo -n "  health_check du lot 2 : "; grep -c "SIGTERM flushes then EXITS HARD" deploy/health_check.py
+echo -n "  hlflow.yml            : "; [ -f .github/workflows/hlflow.yml ] && echo present || echo ABSENT
+echo -n "  hlpos_cron.py         : "; [ -f deploy/hlpos_cron.py ] && echo present || echo ABSENT
+echo -n "  le fix de prefixe     : "; grep -c 'book = name if ":" in name' src/openinterests/intraday/hlpos.py
+
+echo
+echo "### 2. HEALTH_CHECK, sur l'arbre synchronise"
+PYTHONPATH=src ./.venv/bin/python deploy/health_check.py 2>&1 | tail -2
+
+echo
+echo "### 3. LE CONTROLE D'EFFET DU CHEMIN NON SURVEILLE"
+grep -E "hlflow|effect|daemon" data/cron.log 2>/dev/null | tail -4
+
+echo
+echo "### 4. L'ARCHIVE DE POSITIONING"
+for f in data/hlpos_*.jsonl; do
+  [ -f "$f" ] && echo "  $(basename $f): $(wc -l < $f) lignes"
+done 2>/dev/null
+python3 -c "import json;s=json.load(open('data/hlpos_state.json'));print('  alertes:',s.get('alerts'),'| dernier tir il y a',int(__import__('time').time())-s.get('last_run',0),'s')" 2>/dev/null
+
+echo
+echo "### 5. LE PRODUIT DU JOUR"
+ls briefs/ | grep "$(date -u +%Y-%m-%d)" | sed 's/^/  /'
+echo "=== done ==="
