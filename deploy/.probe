@@ -1,19 +1,43 @@
-# LE SIÈGE CTO SUR LA FRAGMENTATION DE LA CHAÎNE R.
+# LE SIÈGE COMEX SUR LES TROIS ARBITRAGES — avis du CPO demandé.
 #
-# Vincent : « Go pour le R, valide avec le CTO. » Le document est
-# docs/consult/2026-08-14-r-chain-fragmentation.md, mergé AVANT ce
-# marqueur — sinon la sonde relit un main qui ne le porte pas encore
-# (la leçon du 2026-08-12, enregistrée).
+# CONSTAT [Q1/Q4] DU GATE, et il visait juste : le lot précédent portait
+# un message de commit annonçant « fire the CTO seat » au-dessus d'une
+# sonde AU REPOS — aucun fetch, aucun grep, aucun appel à consult.py.
+# Le message affirmait une action que le code ne produisait pas, et le
+# document serait resté sur main sans que personne ne le lise.
+#
+# CONSTAT [Q3] : « canal au repos » écrit en dur se lit pareil qu'un
+# canal qui aurait perdu sa capacité à détecter une soumission. Le
+# message dépend donc de l'ÉTAT — le document est là, ou il ne l'est pas,
+# et la sonde le dit.
 cd ~/openinterests
+echo "=== now: $(date -u +%FT%TZ) ==="
+D=docs/consult/2026-08-14-arbitrages-cpo.md
 flock -w 300 /tmp/oi-tree.lock git fetch --quiet origin main || exit 1
-D=docs/consult/2026-08-14-r-chain-fragmentation.md
-git show "origin/main:$D" > /tmp/oi-consult.md 2>/dev/null \
-  || { echo "ABORT: $D absent de main — merger d'abord"; exit 1; }
-grep -q "LINK_MIN_N" /tmp/oi-consult.md \
+if ! git show "origin/main:$D" > /tmp/oi-consult.md 2>/dev/null; then
+  echo "EN ATTENTE: $D n'est pas encore sur main — le merge doit précéder"
+  echo "(la sonde tire sur le push qui la touche, pas sur le merge : c'est"
+  echo " la leçon du 2026-08-12, et ce garde est là pour qu'un passage"
+  echo " prématuré échoue bruyamment au lieu de juger le vide)"
+  exit 1
+fi
+grep -q "Arbitrage 3" /tmp/oi-consult.md \
   || { echo "ABORT: ce n'est pas la bonne version du document"; exit 1; }
 echo "=== document soumis : $(wc -l < /tmp/oi-consult.md) lignes ==="
 set -a; . ./.env; set +a
+# CONSTAT [Q1/Q3] DU GATE : `| tail` rend le statut de TAIL, pas celui du
+# consult. Une clé morte, un timeout, un crash — tous seraient sortis en
+# 0, avec une sortie tronquée qui ressemble à une consultation réussie.
+# Un avis qu'on croit avoir et qu'on n'a pas est pire que pas d'avis.
+set -o pipefail
 PYTHONPATH=src timeout 540 ./.venv/bin/python analysis/consult.py \
-  --context /tmp/oi-consult.md --lens comex 2>&1 | tail -120
+  --context /tmp/oi-consult.md --lens comex 2>&1 | tail -140
+RC=$?
+set +o pipefail
 rm -f /tmp/oi-consult.md
-echo "=== done ==="
+if [ "$RC" -ne 0 ]; then
+  echo "!! LE SIÈGE N'A PAS RÉPONDU (exit $RC) — aucun avis n'a été rendu."
+  echo "!! Ne pas lire la sortie ci-dessus comme une consultation."
+  exit "$RC"
+fi
+echo "=== avis rendu, exit 0 ==="
