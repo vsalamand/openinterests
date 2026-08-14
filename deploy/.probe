@@ -1,44 +1,54 @@
-# LE RECENSEMENT COMPLET DES REJETS DU GATE. Lecture seule.
+# POURQUOI AUCUNE CARTE NE SE RÉSOUT. Lecture seule.
 #
-# « Il faut comprendre surtout pourquoi il y a des erreurs et les
-# corriger. C'est un kpi de qualité. » (Vincent, 2026-08-14)
-#
-# Je n'ai que cinq échantillons ; le panel parle de 17 briefs bloqués.
-# On compte TOUT, on classe par cause, et on date — sans ça je
-# corrigerais la cause la plus visible plutôt que la plus fréquente.
+# `r_attribution` joint `emitted` et `resolved` par card_id et lit le
+# bras dans le contexte de l'ÉMISSION. Les émissions portent bien leur
+# bras (null=18, raw=12, selected=2). Donc soit il n'y a aucun
+# événement `resolved`, soit il y en a mais pour d'autres cartes.
+# C'est un FAIT à établir, pas une hypothèse à choisir.
 cd ~/openinterests
 echo "=== now: $(date -u +%FT%TZ) ==="
 
-echo "### 1. COMBIEN, ET SUR QUELLE PÉRIODE"
-echo -n "  rejets au total : "; grep -c "GATE FAILED" data/cron.log
-echo -n "  briefs publiés  : "; grep -c "sent=True" data/cron.log
-echo -n "  premiere ligne  : "; head -1 data/cron.log | head -c 80; echo
+for J in data/filtered_cards.jsonl data/cards.jsonl data/shadow_cards.jsonl; do
+  [ -f "$J" ] || { echo "$J : ABSENT"; continue; }
+  echo "### $J"
+  PYTHONPATH=src ./.venv/bin/python - "$J" <<'PY'
+import json, sys, time
+from collections import Counter
+p = sys.argv[1]
+ev = Counter(); arms = Counter(); res_with_r = 0; res_no_r = 0
+emitted = {}; resolved_ids = set(); expiries = []
+for ln in open(p, encoding="utf-8"):
+    if not ln.strip(): continue
+    try: e = json.loads(ln)
+    except ValueError: continue
+    ev[e.get("event")] += 1
+    if e.get("event") == "emitted":
+        c = e["card"]; emitted[c["card_id"]] = c
+        arms[(c.get("context") or {}).get("arm")] += 1
+        if c.get("expires_at"): expiries.append(c["expires_at"])
+    elif e.get("event") == "resolved":
+        resolved_ids.add(e.get("card_id"))
+        (res_with_r := res_with_r) 
+        if e.get("r") is not None: res_with_r += 1
+        else: res_no_r += 1
+print("  événements      :", dict(ev))
+print("  bras à l'émission:", {k: v for k, v in arms.items()})
+print(f"  résolutions      : {res_with_r} avec R, {res_no_r} sans R")
+print("  cartes émises    :", len(emitted), "| résolues :", len(resolved_ids & set(emitted)))
+open_ids = set(emitted) - resolved_ids
+print("  encore ouvertes  :", len(open_ids))
+if expiries:
+    exp = sorted(expiries)
+    print("  expiries         : de", exp[0][:16], "à", exp[-1][:16])
+    now = time.strftime("%Y-%m-%dT%H:%M", time.gmtime())
+    past = [x for x in expiries if x[:16] < now]
+    print(f"  DÉJÀ EXPIRÉES    : {len(past)} / {len(expiries)}  <-- si >0 et non résolues, le resolver ne les voit pas")
+PY
+done
 
 echo
-echo "### 2. LA CAUSE, PAR FAMILLE DE CONTRÔLE"
-grep "GATE FAILED" data/cron.log \
-  | grep -oE "\[(provenance|integrity|structure|reconcile|artefact|state-diff|lexicon|BAN|style|close|referent|bridge|register|iv-expiry)\]" \
-  | sort | uniq -c | sort -rn
-
-echo
-echo "### 3. LE DÉTAIL, DÉDUPLIQUÉ — la PHRASE de l'erreur"
-grep "GATE FAILED" data/cron.log \
-  | sed -E 's/.*GATE FAILED after retry: -? ?//; s/ cost=.*//' \
-  | sed -E 's/«[^»]*»/«X»/g; s/[0-9]+([.,][0-9]+)?/N/g' \
-  | sort | uniq -c | sort -rn | head -20
-
-echo
-echo "### 4. CE QUE ÇA A COÛTÉ"
-grep "GATE FAILED" data/cron.log | grep -oE "cost=\\\$[0-9.]+" \
-  | sed 's/cost=\$//' \
-  | awk '{s+=$1; n++} END {printf "  %d rejets, %.2f $ au total, %.2f $ en moyenne\n", n, s, s/n}'
-
-echo
-echo "### 5. PAR ACTIF ET PAR PRODUIT"
-grep "GATE FAILED" data/cron.log | grep -oE "^[A-Z]+:" | sort | uniq -c
-
-echo
-echo "### 6. LES DIX DERNIERS, AVEC LEUR PLACE DANS LE LOG"
-grep -n "GATE FAILED" data/cron.log | tail -10 \
-  | sed -E 's/(.{200}).*/\1…/'
+echo "### LE RESOLVER TOURNE-T-IL SUR CE JOURNAL ?"
+grep -n "filtered_cards\|FILTERED" deploy/run-daily.sh deploy/run-scan.sh 2>/dev/null | head -6
+grep -c "resolver" data/cron.log 2>/dev/null
+grep "resolver\|resolved" data/cron.log 2>/dev/null | tail -5
 echo "=== done ==="
