@@ -604,6 +604,17 @@ def vps_checks(today: str) -> None:
               "smart-money archiver heartbeat within 30h "
               "(data/hl_smart.jsonl; watchlist present)", warn=True)
 
+    # The QA gate reviews inside a throwaway worktree under /tmp. Its
+    # cleanup runs under the tree lock and gives up rather than write
+    # .git without it, so an orphan is a legitimate outcome — but an
+    # orphan nobody counts is disk filling in silence, and the CI log
+    # that shouted about it is closed by the time anyone could read it.
+    orphans = sorted(Path("/tmp").glob("oi-qa-wt-*"))
+    check(len(orphans) < 3,
+          f"QA worktrees not piling up in /tmp ({len(orphans)} present"
+          + (f": {', '.join(p.name for p in orphans[:4])})" if orphans else ")"),
+          warn=True)
+
     # THE PRODUCT FIRST. Everything above verifies a mechanism; this one
     # line verifies that a brief came OUT.
     ok, why = product_is_alive(int(datetime.now(timezone.utc).timestamp()))

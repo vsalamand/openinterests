@@ -34,11 +34,20 @@ TAG="${2:-manual}"
 WT="/tmp/oi-qa-wt-$TAG"
 
 cleanup() {
-  # La suppression écrit dans .git : elle reprend le verrou.
+  # La suppression écrit dans .git : elle REPREND le verrou, et
+  # n'écrit RIEN si elle ne l'obtient pas. La version précédente
+  # ignorait l'échec du flock et supprimait quand même — donc écrivait
+  # dans .git hors verrou, exactement la collision que ce script dit
+  # fermer (`cannot lock ref`, le run mort du premier passage).
   exec 9>/tmp/oi-tree.lock
-  flock -w 300 9 2>/dev/null
+  if ! flock -w 300 9 2>/dev/null; then
+    echo "!! verrou indisponible : worktree $WT LAISSÉ EN PLACE."
+    echo "!! health_check compte les /tmp/oi-qa-wt-* et le dira."
+    exec 9>&-
+    return
+  fi
   git worktree remove --force "$WT" 2>/dev/null \
-    || echo "!! worktree $WT non supprimé — le nettoyer à la main"
+    || echo "!! worktree $WT non supprimé — health_check le comptera"
   git worktree prune 2>/dev/null
   exec 9>&-
 }

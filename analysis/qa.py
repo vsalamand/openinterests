@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -180,7 +181,7 @@ def _cap(text: str, limit: int) -> str:
 
 
 def diff_of(base: str = "origin/main", repo: Path = REPO,
-            run=subprocess.run, head: str = "HEAD") -> str:
+            run=subprocess.run, head: str = "HEAD") -> tuple:
     """Le diff soumis au gate. `--stat` d'abord pour que la revue voie la
     FORME du changement avant son contenu — un diff de 2000 lignes sans
     carte se lit comme une suite de fragments.
@@ -208,9 +209,17 @@ def diff_of(base: str = "origin/main", repo: Path = REPO,
     # partiel en ayant l'air d'avoir tout lu — et un brief démesuré est
     # ce qui a fait tomber Sonnet en repli muet sur Fable au premier
     # passage (3-5x le coût, sans un mot).
-    return (f"## Intention (messages de commit)\n\n{_cap(log, 8_000)}\n\n"
-            f"## Forme du changement\n\n{_cap(stat, 8_000)}\n\n"
-            f"## Diff\n\n{body}")
+    # DEUX VALEURS, PAS UNE CHAÎNE À RE-DÉCOUPER. La version précédente
+    # rendait tout collé et `run_qa` retrouvait le diff en cherchant
+    # « ## Diff » dedans — or la section Intention contient les MESSAGES
+    # DE COMMIT, et les messages de ce dépôt citent la sortie du gate.
+    # Un commit dont le corps contenait « ## Diff » suivi de deux lignes
+    # vides faisait rendre « diff vide — rien à juger » et EXIT 0 sans
+    # qu'aucun modèle n'ait rien lu : un contournement du gate, écrit
+    # dans un message de commit, qui ressemble à un feu vert.
+    intro = (f"## Intention (messages de commit)\n\n{_cap(log, 8_000)}\n\n"
+             f"## Forme du changement\n\n{_cap(stat, 8_000)}")
+    return intro, body
 
 
 def verdict_of(text: str) -> str:
@@ -236,7 +245,12 @@ def verdict_of(text: str) -> str:
         tail = s.upper().split(VERDICT_LINE, 1)[1].strip()
         if BLOCK in tail:
             return BLOCK          # y compris quand PASS y est aussi
-        return PASS if tail.startswith(PASS) else BLOCK
+        # ET PASS EST UN TOKEN, PAS UN PRÉFIXE. `startswith` rendait vert
+        # sur « VERDICT: PASSABLE » et « VERDICT: PASS SOUS RÉSERVE » —
+        # un verdict conditionnel n'est pas un feu vert. On tolère une
+        # parenthèse (« PASS (aucun constat) ») et rien d'autre.
+        bare = re.sub(r"\([^)]*\)", " ", tail)
+        return PASS if re.sub(r"[^A-Z]", "", bare) == PASS else BLOCK
     return BLOCK
 
 
@@ -280,15 +294,20 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
            head: str = "HEAD") -> int:
     """0 quand le diff passe le gate, 1 quand il est bloqué."""
     try:
-        body = diff if diff is not None else diff_of(base, head=head)
+        # `diff` (les tests, un diff déjà en main) est du diff BRUT : il
+        # n'a pas d'intro à retrouver.
+        intro, raw = ("", diff) if diff is not None \
+            else diff_of(base, head=head)
     except GitFailed as e:
         # Fail CLOSED, comme pour l'API : un outillage qui ne répond pas
         # ne peut pas autoriser un merge.
         out(f"QA: git n'a pas pu produire le diff ({e}) — le gate BLOQUE.")
         out(f"{VERDICT_LINE} {BLOCK}")
         return 1
-    if not body.strip() or "## Diff\n\n\n" in body or body.rstrip().endswith(
-            "## Diff"):
+    # LE VIDE SE LIT SUR LA SORTIE BRUTE DE `git diff`, jamais sur la
+    # prose assemblée : c'est le seul endroit qu'un message de commit ne
+    # peut pas contrefaire.
+    if not raw.strip():
         out("QA: diff vide — rien à juger.")
         return 0
     if call is None:
@@ -302,8 +321,7 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
                                    max_tokens=QA_MAX_TOKENS)
     out(f"# QA — gate de livraison (base {base})\n")
 
-    intro, _, raw = body.partition("## Diff\n\n")
-    chunks = split_diff(raw or body)
+    chunks = split_diff(raw)
     verdicts, texts = [], []
     for i, chunk in enumerate(chunks, 1):
         tag = f"\n## Morceau {i}/{len(chunks)}\n"
