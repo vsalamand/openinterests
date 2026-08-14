@@ -93,7 +93,14 @@ def pair_by_name(payload: list, known: "set | tuple", dex: str = "") -> list:
         name = (entry or {}).get("name")
         if not name:
             continue
-        book = f"{dex}:{name}" if dex else name
+        # LE DEX RENVOIE DÉJÀ SES NOMS PRÉFIXÉS. Mesuré en production le
+        # 2026-08-14 : `{"type": "metaAndAssetCtxs", "dex": "xyz"}` sert
+        # 114 books nommés `xyz:GOLD`, `xyz:SP500`… Préfixer une seconde
+        # fois donnait `xyz:xyz:GOLD`, absent de `known`, donc les CINQ
+        # RWA étaient écartés — et l'archive ne couvrait qu'un book sur
+        # six. L'alerte « book renommé ou retiré ? » a levé ça dès le
+        # premier tir, ce qui est exactement ce pour quoi elle existe.
+        book = name if ":" in name else (f"{dex}:{name}" if dex else name)
         if book not in known:
             continue
         ctx = ctxs[i] or {}
