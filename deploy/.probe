@@ -1,13 +1,31 @@
-# Canal au repos.
+# LE SIÈGE COMEX SUR LES TROIS ARBITRAGES — avis du CPO demandé.
 #
-# Le siège CTO a rendu son avis sur la fragmentation de la chaîne R
-# (docs/consult/2026-08-14-r-chain-fragmentation.md) : 2/5. Le plan P1
-# est refusé en l'état — « comparabilité raw entre versions de sélecteur
-# non prouvée ; casse silencieuse probable ». La preuve d'indépendance
-# doit précéder le code, sur les données déjà journalisées.
+# CONSTAT [Q1/Q4] DU GATE, et il visait juste : le lot précédent portait
+# un message de commit annonçant « fire the CTO seat » au-dessus d'une
+# sonde AU REPOS — aucun fetch, aucun grep, aucun appel à consult.py.
+# Le message affirmait une action que le code ne produisait pas, et le
+# document serait resté sur main sans que personne ne le lise.
 #
-# NOTE À MOI : ce fichier est un SCRIPT. Y ajouter un horodatage avec
-# `>>` pour déclencher le canal a fait exécuter la date comme une
-# commande (exit 127, après un consult qui avait pourtant réussi). Le
-# marqueur se touche en RÉÉCRIVANT le fichier, jamais en y appendant.
-echo "aucune sonde en attente — canal au repos"
+# CONSTAT [Q3] : « canal au repos » écrit en dur se lit pareil qu'un
+# canal qui aurait perdu sa capacité à détecter une soumission. Le
+# message dépend donc de l'ÉTAT — le document est là, ou il ne l'est pas,
+# et la sonde le dit.
+cd ~/openinterests
+echo "=== now: $(date -u +%FT%TZ) ==="
+D=docs/consult/2026-08-14-arbitrages-cpo.md
+flock -w 300 /tmp/oi-tree.lock git fetch --quiet origin main || exit 1
+if ! git show "origin/main:$D" > /tmp/oi-consult.md 2>/dev/null; then
+  echo "EN ATTENTE: $D n'est pas encore sur main — le merge doit précéder"
+  echo "(la sonde tire sur le push qui la touche, pas sur le merge : c'est"
+  echo " la leçon du 2026-08-12, et ce garde est là pour qu'un passage"
+  echo " prématuré échoue bruyamment au lieu de juger le vide)"
+  exit 1
+fi
+grep -q "Arbitrage 3" /tmp/oi-consult.md \
+  || { echo "ABORT: ce n'est pas la bonne version du document"; exit 1; }
+echo "=== document soumis : $(wc -l < /tmp/oi-consult.md) lignes ==="
+set -a; . ./.env; set +a
+PYTHONPATH=src timeout 540 ./.venv/bin/python analysis/consult.py \
+  --context /tmp/oi-consult.md --lens comex 2>&1 | tail -140
+rm -f /tmp/oi-consult.md
+echo "=== done ==="
