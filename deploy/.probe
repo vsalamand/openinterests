@@ -17,3 +17,4 @@ PYTHONPATH=src timeout 540 ./.venv/bin/python analysis/consult.py \
   --context /tmp/oi-consult.md --lens comex 2>&1 | tail -120
 rm -f /tmp/oi-consult.md
 echo "=== done ==="
+2026-08-14T19:50:32Z
