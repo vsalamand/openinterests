@@ -1,44 +1,9 @@
-# POURQUOI LE DEX xyz NE SERT-IL AUCUN DES CINQ RWA ?
+# Canal au repos. Ce que la sonde du 2026-08-14 a établi :
+#   - le collecteur WS écrit (69 frames/30 s, six WAL qui grossissent) ;
+#   - l'archive de positioning produit (hlpos_HYPE.jsonl horodaté) ;
+#   - le dex `xyz` sert 114 books DÉJÀ nommés `xyz:GOLD` — on les
+#     repréfixait en `xyz:xyz:GOLD`, d'où cinq RWA sans archive. Corrigé.
 #
-# L'archive PRODUIT (hlpos_HYPE.jsonl, funding 1.25e-05, oi 21 992 330,
-# horodatée) et l'alerte a fonctionné — elle dit que `xyz` répond mais
-# ne sert aucun de xyz:GOLD, xyz:SILVER, xyz:SP500, xyz:XYZ100,
-# xyz:BRENTOIL. Or le daemon WS reçoit bien leurs TRADES : les six WAL
-# grossissent. Le book existe donc ; c'est l'appariement du snapshot qui
-# échoue.
-#
-# Hypothèse à trancher : `meta.universe[i].name` sous `{"dex": "xyz"}`
-# renvoie-t-il le nom NU (GOLD) ou déjà préfixé — ou bien la requête
-# rend-elle l'univers PAR DÉFAUT, auquel cas aucun nom xyz:* n'y est.
-cd ~/openinterests
-echo "=== now: $(date -u +%FT%TZ) ==="
-set -a; . ./.env 2>/dev/null; set +a
-PYTHONPATH=src timeout 60 ./.venv/bin/python - <<'PY' 2>&1 | head -40
-import json
-from openinterests.data.http import post_json
-HL = "https://api.hyperliquid.xyz/info"
-
-for body in ({"type": "metaAndAssetCtxs"},
-             {"type": "metaAndAssetCtxs", "dex": "xyz"}):
-    tag = body.get("dex", "(default)")
-    try:
-        p = post_json(HL, body, timeout=8)
-    except Exception as e:
-        print(f"{tag}: {type(e).__name__}: {str(e)[:200]}")
-        continue
-    meta = (p[0] or {}) if isinstance(p, list) and p else {}
-    names = [(e or {}).get("name") for e in (meta.get("universe") or [])]
-    print(f"{tag}: {len(names)} books")
-    print(f"   30 premiers: {names[:30]}")
-    rwa = [n for n in names if n and any(
-        k in n.upper() for k in ("GOLD", "SILVER", "SP500", "XYZ100", "BRENT"))]
-    print(f"   RWA reconnus: {rwa}")
-
-# et la liste des dex que la venue déclare
-try:
-    print("perpDexs:", json.dumps(post_json(HL, {"type": "perpDexs"},
-                                            timeout=8))[:400])
-except Exception as e:
-    print("perpDexs:", type(e).__name__, str(e)[:200])
-PY
-echo "=== done ==="
+# RÈGLE : toute sonde qui refait `git fetch` / `git reset` / `git
+# checkout` prend d'abord `flock -w 300 /tmp/oi-tree.lock`.
+echo "aucune sonde en attente — canal au repos"

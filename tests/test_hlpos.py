@@ -439,3 +439,32 @@ def test_a_cron_that_never_started_is_red_on_a_live_box(tmp_path):
     ok, why = hc.hlpos_alerts(T, data_dir=tmp_path / "absent",
                               expect_running=True)
     assert ok is False and "NEVER run" in why
+
+
+def test_a_dex_that_already_prefixes_its_names_is_not_prefixed_twice():
+    """MESURÉ EN PRODUCTION LE 2026-08-14, et l'alerte l'a dit la
+    première fois qu'elle a tiré :
+
+        ALERTE hlpos: dex xyz ne sert pas xyz:BRENTOIL, xyz:GOLD,
+        xyz:SILVER, xyz:SP500, xyz:XYZ100 — book renommé ou retiré ?
+
+    Le book existait pourtant : le daemon WS recevait ses trades au même
+    moment. C'est l'appariement du snapshot qui échouait —
+    `{"dex": "xyz"}` sert 114 books DÉJÀ nommés `xyz:GOLD`, et on les
+    repréfixait en `xyz:xyz:GOLD`. Cinq instruments sur six sans
+    archive, en silence, sur une collecte irrattrapable."""
+    payload = [{"universe": [{"name": "xyz:GOLD"}, {"name": "xyz:SILVER"}]},
+               [{"openInterest": "10", "funding": "0.00001"},
+                {"openInterest": "20", "funding": "0.00002"}]]
+    rows = hlpos.pair_by_name(payload, {"xyz:GOLD", "xyz:SILVER"}, "xyz")
+    assert [r["book"] for r in rows] == ["xyz:GOLD", "xyz:SILVER"]
+    assert rows[0]["oi"] == 10.0
+
+    # et le dex par défaut, qui sert des noms NUS, reste inchangé
+    bare = [{"universe": [{"name": "HYPE"}]}, [{"openInterest": "5"}]]
+    assert [r["book"] for r in hlpos.pair_by_name(bare, {"HYPE"}, "")] == ["HYPE"]
+
+    # un dex qui préfixe ET un book inconnu : toujours ignoré, jamais
+    # rebaptisé pour entrer de force
+    other = [{"universe": [{"name": "xyz:TSLA"}]}, [{"openInterest": "1"}]]
+    assert hlpos.pair_by_name(other, {"xyz:GOLD"}, "xyz") == []
