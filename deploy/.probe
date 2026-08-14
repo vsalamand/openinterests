@@ -1,32 +1,17 @@
-# LE HEALTH_CHECK EST-IL VERT CONTRE LE CODE MERGÉ ?
+# LE HEALTH_CHECK DE main, LANCÉ DEPUIS LE BON RÉPERTOIRE.
 #
-# Le dernier tir a rendu un FAIL — « SIGTERM flushes before leaving ».
-# Mon hypothèse est que l'arbre de la box est MIXTE : `restart-hlflow.sh`
-# n'y checkoute que les fichiers du collecteur, donc `health_check.py` y
-# est resté celui de main d'AVANT le lot 2, et il cherche une chaîne que
-# la nouvelle version de `hlflow_ws.py` n'a plus. Hypothèse ≠ preuve :
-# on fait tourner le health_check DU CODE MERGÉ, sans toucher l'arbre.
-#
-# `git show` écrit sur stdout, jamais dans l'arbre — mais il faut
-# fetcher, et un fetch écrit dans .git : on prend donc le verrou.
+# Le tir précédent a prouvé la moitié : l'arbre de la box ne contient
+# PAS la chaîne du lot 2 (arbre : 0) alors que main la contient
+# (main : 1) — le FAIL vient bien d'un arbre mixte, pas du code mergé.
+# La seconde moitié a raté par MA faute : lancé depuis /tmp,
+# `REPO = Path(__file__).parent.parent` vaut `/`, d'où
+# `FileNotFoundError: '/analysis/panel.py'`. On le pose donc dans
+# deploy/, sous un nom non suivi, et on le retire.
 cd ~/openinterests
 echo "=== now: $(date -u +%FT%TZ) ==="
-
-echo "### 1. LA VERSION SUR L'ARBRE vs CELLE DE main"
-flock -w 300 /tmp/oi-tree.lock git fetch --quiet origin main \
-  && echo "fetch ok" || { echo "!! fetch impossible"; exit 1; }
-echo -n "  arbre : "; grep -c "SIGTERM flushes then EXITS HARD" deploy/health_check.py
-echo -n "  main  : "; git show origin/main:deploy/health_check.py | grep -c "SIGTERM flushes then EXITS HARD"
-
-echo
-echo "### 2. LE HEALTH_CHECK DE main, SUR L'ÉTAT RÉEL DE LA BOX"
-git show origin/main:deploy/health_check.py > /tmp/oi-hc-merged.py
-PYTHONPATH=src ./.venv/bin/python /tmp/oi-hc-merged.py 2>&1 | tail -3
-rm -f /tmp/oi-hc-merged.py
-
-echo
-echo "### 3. L'ARCHIVE CONTINUE-T-ELLE DE GROSSIR ?"
-for f in data/hlpos_*.jsonl; do
-  [ -f "$f" ] && echo "  $(basename $f): $(wc -l < $f) lignes"
-done 2>/dev/null
+flock -w 300 /tmp/oi-tree.lock git fetch --quiet origin main || exit 1
+git show origin/main:deploy/health_check.py > deploy/.hc_merged.py
+PYTHONPATH=src ./.venv/bin/python deploy/.hc_merged.py 2>&1 | tail -3
+rm -f deploy/.hc_merged.py
+echo "(fichier temporaire retiré : $([ -f deploy/.hc_merged.py ] && echo NON || echo oui))"
 echo "=== done ==="
