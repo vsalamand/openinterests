@@ -1507,3 +1507,37 @@
 {"id": "NEW", "product": "chart", "round": "2026-08-12-tactical", "text": "Ligne POC 65,000 chevauche visuellement le bord/label de la boîte cible LONG, léger doublon de trait", "verdict": "ouvert"}
 {"id": "B-27", "product": "chart", "round": "2026-08-12-tactical", "text": "mur ask 64 900 toujours ignoré sous trigger long", "verdict": "persiste"}
 {"id": "NEW", "product": "chart", "round": "2026-08-12-tactical", "text": "short stop 63 700 chevauche légèrement la ligne AVWAP sans flag visuel", "verdict": "ouvert"}
+{"id": "B-28", "product": "brief", "round": "2026-08-13-swing", "text": "z-score 1.02 encore étiqueté « outside normal variation »", "verdict": "persiste"}
+{"id": "B-33", "product": "brief", "round": "2026-08-13-swing", "text": "grades A/B/C (« Setup B/C ») toujours présents malgré lettres différenciées", "verdict": "persiste"}
+{"id": "B-29", "product": "brief", "round": "2026-08-13-swing", "text": "whale exposure (n=5) toujours cité comme signal fort", "verdict": "persiste"}
+{"id": "B-27", "product": "brief", "round": "2026-08-13-swing", "text": "murs ask (63,600/63,700) entre spot et trigger toujours absents du plan", "verdict": "persiste"}
+{"id": "B-34", "product": "brief", "round": "2026-08-13-swing", "text": "mur non confronté au trigger, nouveaux prix, même défaut", "verdict": "persiste"}
+{"id": "B-26", "product": "brief", "round": "2026-08-13-swing", "text": "ΔOI sur bougie de trigger toujours manquant", "verdict": "persiste"}
+{"id": "B-32", "product": "brief", "round": "2026-08-13-swing", "text": "track record des setups toujours absent", "verdict": "persiste"}
+{"id": "B-24", "product": "brief", "round": "2026-08-13-swing", "text": "catalyseur listé en table mais toujours non intégré à la logique d'exécution", "verdict": "partiel"}
+{"id": "NEW", "product": "brief", "round": "2026-08-13-swing", "text": "contradiction interne : règle « daily close only » vs exécution « 15m candle close » comme gâchette d'entrée", "verdict": "ouvert"}
+{"id": "NEW", "product": "brief", "round": "2026-08-13-swing", "text": "narratif CVD « accumulation » contredit sa propre série 4h (-216→-16→-18) fournie pour tester la divergence", "verdict": "ouvert"}
+{"id": "B-28", "product": "brief", "round": "2026-08-13-swing", "text": "z-score 1.02 toujours étiqueté « outside normal variation » sans seuil", "verdict": "persiste"}
+{"id": "B-33", "product": "brief", "round": "2026-08-13-swing", "text": "grades A/B/C (« Setup B/C ») toujours présents", "verdict": "persiste"}
+{"id": "B-31", "product": "brief", "round": "2026-08-13-swing", "text": "métriques options “front” non alignées sur la fenêtre de décision 00:00 UTC", "verdict": "persiste"}
+{"id": "B-29", "product": "brief", "round": "2026-08-13-swing", "text": "whales mis en avant malgré échantillon faible (n=5)", "verdict": "persiste"}
+{"id": "B-24", "product": "brief", "round": "2026-08-13-swing", "text": "timeline events listée mais pas convertie en règle dans le bloc plan", "verdict": "partiel"}
+{"id": "B-26", "product": "brief", "round": "2026-08-13-swing", "text": "ΔOI sur la bougie/journée de trigger toujours manquant", "verdict": "persiste"}
+{"id": "B-32", "product": "brief", "round": "2026-08-13-swing", "text": "track record des setups/filters absent", "verdict": "persiste"}
+{"id": "NEW", "product": "brief", "round": "2026-08-13-swing", "text": "règle d’exécution 15m utilisée comme déclencheur contredit la contrainte “trigger = clôture daily 00:00 UTC”", "verdict": "ouvert"}
+{"id": "B-28", "product": "brief", "round": "2026-08-13-swing", "text": "z-score 1.02 toujours étiqueté « outside normal variation »", "verdict": "persiste"}
+{"id": "B-33", "product": "brief", "round": "2026-08-13-swing", "text": "grades A/B/C (« Setup C », « Setup B ») toujours présents", "verdict": "persiste"}
+{"id": "B-31", "product": "brief", "round": "2026-08-13-swing", "text": "IV front expire à 08:00 UTC, aveugle face aux catalyseurs de 12:30 UTC", "verdict": "persiste"}
+{"id": "B-26", "product": "brief", "round": "2026-08-13-swing", "text": "ΔOI sur bougie de trigger toujours manquant", "verdict": "persiste"}
+{"id": "B-29", "product": "brief", "round": "2026-08-13-swing", "text": "échantillon whales étendu à 5 mais toujours exploité sans avertissement sur la représentativité", "verdict": "partiel"}
+{"id": "B-28", "product": "brief", "round": "2026-08-13-swing", "text": "z-score 1.02 toujours étiqueté « outside normal variation »", "verdict": "persiste"}
+{"id": "B-33", "product": "brief", "round": "2026-08-13-swing", "text": "grades A/B/C (« Setup C », « Setup B ») toujours présents", "verdict": "persiste"}
+{"id": "B-27", "product": "brief", "round": "2026-08-13-swing", "text": "mur ask 63 700 ignoré dans la branche long", "verdict": "persiste"}
+{"id": "B-26", "product": "brief", "round": "2026-08-13-swing", "text": "ΔOI sur bougie de trigger toujours manquant", "verdict": "persiste"}
+{"id": "B-24", "product": "brief", "round": "2026-08-13-swing", "text": "timeline events absente du bloc plan", "verdict": "persiste"}
+{"id": "B-32", "product": "brief", "round": "2026-08-13-swing", "text": "track record setups filtrés toujours absent", "verdict": "persiste"}
+{"id": "NEW", "product": "chart", "round": "2026-08-13-swing", "text": "Boîte SHORT tag \"6.2R · below 2R\" contredit son propre chiffre (6.2R n'est pas <2R)", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-13-swing", "text": "Label \"64,000\" dupliqué (entrée LONG vs stop SHORT) sans suffixe distinctif, ambigu en 2s", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-13-swing", "text": "Suffixe d'alerte `below 2R` affiché à tort sur le setup SHORT à 6.2R", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-13-swing", "text": "Étiquette de prix 64 000 affichée en double à la jonction des boîtes long et short", "verdict": "ouvert"}
+{"id": "NEW", "product": "chart", "round": "2026-08-13-swing", "text": "Absence de mention « BRIEF » dans l’en-tête pour distinguer du rendu agent sur mobile.", "verdict": "ouvert"}
