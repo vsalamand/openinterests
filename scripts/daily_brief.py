@@ -33,6 +33,7 @@ from openinterests import weekly_report
 from openinterests.cards import emit as cards_emit
 from openinterests.cards import resolver as cards_resolver
 from openinterests.metrics import append_metrics
+from openinterests import gen_budget
 from openinterests.cost import CostTracker, cost as _cost
 from openinterests.data.assemble import assemble_state
 from openinterests.data.levels import build_derived
@@ -40,6 +41,7 @@ from openinterests.data.http import get_json as _default_getter, post_json as _d
 from openinterests.copywriter import build_prompts_for, generate_read
 from openinterests.judge import judge_read, verdict_passed
 from openinterests.read import load_read, read_from_dict
+from openinterests.validate import gate_failure_class
 from openinterests.renderers.long_form import render_long_form
 from openinterests.notify import telegram
 from openinterests.notify.format import brief_to_telegram
@@ -2421,11 +2423,40 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
                 (sleeper or time.sleep)(delay)
         raise last_err
 
+    # LE PLAFOND JOURNALIER (Vincent, 2026-08-14 : « capper à 2 »). Le cap
+    # par run existait déjà — une génération, une reprise. Ce qui manquait
+    # est le cap par JOUR : le run suivant repartait à zéro, et le 14 août
+    # un actif a payé quatre générations en six heures pour zéro brief.
+    budget_path = gen_budget.path_beside(metrics_path)
+    ok_budget, why_budget = gen_budget.allowed(date, asset, product,
+                                               budget_path)
+    if not ok_budget:
+        note = (f"⚠️ OpenInterests {asset} — pas de brief : {why_budget}. "
+                "Le plafond protège le budget ; les check-ins, la "
+                "résolution des cartes et le dashboard continuent.")
+        try:
+            telegram_send(token, chat_id, note)
+        except Exception:                    # noqa: BLE001
+            pass
+        append_metrics({
+            "ts": ts, "date": date, "asset": asset, "run_id": f"{date}-{asset}",
+            "product": product,
+            "judge_accuracy": None, "judge_recipe": None, "judge_voice": None,
+            "passed": False, "lint_pass": False, "cost_usd": 0.0, "attempts": 0,
+            "blocks_present": _blocks_present(state),
+            "gaps": len(state.get("_gaps") or []),
+            "aborted": "gen-budget-exhausted",
+        }, path=metrics_path)
+        print(f"{asset}: BUDGET STOP — {why_budget}")
+        return
+
     try:
         result, gen_cost = _generate()
+        gen_budget.charge(date, asset, product, path=budget_path)
         total_cost = gen_cost
         if not result.ok:
             result, gen_cost2 = _generate()  # retry once, fresh
+            gen_budget.charge(date, asset, product, path=budget_path)
             total_cost += gen_cost2
     except Exception as e:  # noqa: BLE001 — last resort: notify, never silence
         if read_cache_path.exists():
@@ -2460,6 +2491,13 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
 
     if not result.ok:
         first = result.violations[0] if result.violations else "unknown"
+        # LA VIOLATION ENTRE DANS LE JOURNAL. Elle n'y était pas : la ligne
+        # de métriques disait `passed: False` et rien d'autre, donc le seul
+        # endroit où la CAUSE existait était cron.log — un fichier que rien
+        # ne sauvegarde et que personne ne relit. « Comprendre pourquoi il y
+        # a des erreurs » (Vincent, 2026-08-14) demandait d'abord de les
+        # écrire quelque part de durable.
+        klass = gate_failure_class(result.violations)
         warn = f"⚠️ OpenInterests {asset} brief failed the quality gate today: {first}"
         try:
             telegram_send(token, chat_id, warn)
@@ -2471,6 +2509,9 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
             "judge_accuracy": None, "judge_recipe": None, "judge_voice": None,
             "passed": False, "lint_pass": False, "cost_usd": round(total_cost, 4),
             "attempts": result.attempts, "blocks_present": blocks, "gaps": gaps,
+            "gate_violation": first[:300],
+            "gate_class": klass,
+            "gate_violations_n": len(result.violations or []),
         }, path=metrics_path)
         print(f"{asset}: GATE FAILED after retry: {first}  cost=${total_cost:.4f}")
         return

@@ -110,7 +110,7 @@ def build_prompts_for(state: dict, state_path: str, *, asset: str = "BTC",
     index_text = format_pointer_index(flatten_state(view))
     user_text = build_user_prompt(
         json.dumps(view, ensure_ascii=False), index_text,
-        asset=asset, cadence=cadence, lens=lens,
+        asset=asset, cadence=cadence, lens=lens, state=state,
     )
     return system_blocks, user_text
 

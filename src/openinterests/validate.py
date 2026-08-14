@@ -172,6 +172,29 @@ def _last_daily_close(state: dict) -> "float | None":
     return closes[-1] if closes else None
 
 
+def reference_close(state: dict, cadence: str) -> tuple:
+    """(clôture de référence, nom de la bougie) pour la règle « le plan
+    regarde devant ».
+
+    UNE SEULE SOURCE, parce que deux en feraient des jumelles. Le gate
+    l'utilise pour REFUSER un plan que le marché a déjà exécuté, et le
+    prompt l'utilise pour DONNER la borne au modèle au lieu de la lui
+    faire deviner. Si les deux la calculaient chacune de leur côté, le
+    jour où l'une change de bougie l'autre refuserait des plans corrects
+    — et personne ne saurait pourquoi.
+
+    La bougie suit la règle du produit : le swing agit sur la clôture
+    quotidienne, l'intraday sur la 4 h. Juger un déclencheur intraday
+    contre la clôture d'hier faux-rejetterait tout plan bâti après un
+    mouvement de nuit.
+    """
+    if "swing" in (cadence or ""):
+        return _last_daily_close(state), "daily"
+    closes = ((state.get("structure") or {}).get("last_4h_closes")) or []
+    last = float(closes[-1]) if closes else _last_daily_close(state)
+    return last, "4-hour"
+
+
 def validate_integrity(read: Read, state: dict) -> list:
     """Pre-publication integrity — the checks a paying reader would run
     (panel 2026-07-31, first ETH brief: BTC units in an ETH read, both
@@ -193,12 +216,7 @@ def validate_integrity(read: Read, state: dict) -> list:
     # on the daily close, tactical/intraday on the 4-hour close — judging an
     # intraday trigger against yesterday's daily close would false-reject
     # every plan built after an overnight move.
-    if "swing" in (read.meta.cadence or ""):
-        last_close, candle = _last_daily_close(state), "daily"
-    else:
-        closes = ((state.get("structure") or {}).get("last_4h_closes")) or []
-        last_close = float(closes[-1]) if closes else _last_daily_close(state)
-        candle = "4-hour"
+    last_close, candle = reference_close(state, read.meta.cadence or "")
     if last_close is not None:
         if tu is not None and last_close > tu:
             v.append(f"[integrity] bullish trigger {tu:g} is already satisfied: "
@@ -229,3 +247,33 @@ def validate_read(read: Read, state: dict, profile: str = "full") -> list:
         + validate_integrity(read, state)
         + validate_artefacts(read)
     )
+
+
+#: The gate's check families, in the order a violation names them. The
+#: KPI groups by this: "11 rejections, 6 of them one dictionary word" is
+#: actionable, "11 rejections" is a number nobody can act on.
+GATE_CLASSES = (
+    "provenance", "integrity", "structure", "reconcile", "artefact",
+    "state-diff", "lexicon", "BAN", "style", "close", "referent",
+    "bridge", "register", "iv-expiry",
+)
+
+
+def gate_failure_class(violations) -> str:
+    """The family of the FIRST violation — the one that actually cost the
+    brief, since the gate reports the first and the run stops there.
+
+    Unrecognised prefixes return "other" rather than raising: a KPI that
+    crashes on a new check family would take the product down with it,
+    which is a strictly worse trade than an unclassified row.
+    """
+    first = (violations or [None])[0]
+    if not first:
+        return "unknown"
+    # `brief_lint` prefixes its own violations with "- " when the
+    # copywriter collects them, so the bracket is not always first.
+    m = re.match(r"\s*(?:-\s*)?\[([a-zA-Z-]+)\]", str(first))
+    if not m:
+        return "other"
+    name = m.group(1)
+    return name if name in GATE_CLASSES else "other"
