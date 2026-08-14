@@ -30,6 +30,13 @@ ExecStart=%h/openinterests/.venv/bin/python %h/openinterests/deploy/hlflow_ws.py
 Restart=on-failure
 RestartSec=5
 
+# A STOP THAT HANGS IS A DEPLOY THAT HANGS. The default TimeoutStopSec
+# is 90s, and the first deploy spent 20 of them watching `restart` time
+# out against a daemon whose SIGTERM handler could not unwind an asyncio
+# loop. The handler now flushes and calls os._exit, so this bound should
+# never be reached — which is exactly when a bound is worth setting.
+TimeoutStopSec=15
+
 # The OOM killer is a silent death (Gemini's CTO seat). The daemon
 # bounds its own buffers; this bounds the process, so an unexpected leak
 # stops THIS unit instead of letting the kernel choose a victim among

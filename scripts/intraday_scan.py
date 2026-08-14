@@ -42,6 +42,7 @@ from openinterests.cards.schema import iso, new_card_id
 from openinterests.intraday import aperture
 from openinterests.intraday import freshness
 from openinterests.intraday import hlflow
+from openinterests.intraday import hlpos
 from openinterests.intraday import instruments
 from openinterests.intraday import session as S
 from openinterests.intraday.context import build_states21
@@ -556,9 +557,101 @@ def archive_instrument(asset: str, venue: str, now_ts: int,
     return added
 
 
+#: Les familles qui LISENT le positioning (OI, funding). Elles ne
+#: peuvent pas tourner sans, et une série vide ne doit surtout pas se
+#: lire comme « pas de signal » : c'est l'inversion faux-négatif que le
+#: veto a fermée (R-05). Absence de donnée n'est pas preuve contre.
+POSITIONING_FAMILIES = ("t6_cvd_oi", "t7_crowded", "t8_liq_compression")
+
+
+def positioning_holed(asset: str, oi_rows: list, funding: list,
+                      now_ts: int) -> bool:
+    """Les deux séries SERVIES portent-elles assez de points contigus ?
+
+    UNE FONCTION NOMMÉE, pas trois lignes au milieu du scan : le drapeau
+    doit être calculable — donc testable — à partir de ce que
+    `refresh_oi`/`refresh_funding` viennent de rendre. La version
+    précédente relisait le journal une TROISIÈME fois dans le même
+    passage ; la série jugée et la série servie pouvaient alors diverger
+    le jour où l'un des deux chemins change de filtre (constat [Q6]).
+
+    `is_usable` ne lit que `t`, donc il juge indifféremment les lignes
+    brutes ou les séries servies — et ce sont ces dernières qui comptent,
+    parce que `refresh_funding` filtre sur la présence de `funding` APRÈS
+    avoir découpé la fenêtre, ce qui peut la retrouer.
+
+    Un book Binance sert un historique continu par construction : le
+    drapeau ne le concerne pas (son cas est couvert par `axis_gate`, qui
+    exige les DEUX séries non vides).
+    """
+    if serves_positioning(asset):
+        return False
+    return (not hlpos.is_usable(oi_rows, now_ts)
+            or not hlpos.is_usable(funding, now_ts))
+
+
+def axis_gate(family: str, asset: str, day_candles: list,
+              state: dict) -> "str | None":
+    """Le nom du compteur si la famille ne peut PAS juger ici, sinon None.
+
+    UNE FONCTION PURE, et pas quatre lignes noyées dans la boucle : le
+    gate QA a signalé que le test de ce comportement assérait du TEXTE
+    SOURCE — donc qu'il survivrait à un compteur incrémenté au mauvais
+    endroit, qui est précisément la forme du défaut du 13 août.
+
+    SAUTER, JAMAIS DÉGRADER. Une série absente se lirait comme « pas de
+    crowding », donc comme une preuve CONTRE le setup : l'inversion
+    faux-négatif fermée par R-05. Absence de donnée n'est pas evidence.
+    """
+    if family in FLOW_FAMILIES and not has_taker_flow(asset, day_candles):
+        return "no_flow"
+    st = state or {}
+    if family in POSITIONING_FAMILIES:
+        # ET, PAS OU. Le OU laissait passer une série OI vide tant que le
+        # funding était présent, et l'inverse — alors que ces familles
+        # lisent les DEUX. Sur un book Binance le drapeau de
+        # discontinuité est faux par construction, donc rien d'autre ne
+        # rattrapait le cas : `_flow_fn` ne calculait rien et l'axe se
+        # lisait comme calculé à zéro. R-05 restait ouverte pour tout
+        # instrument Binance dont l'API OI ou funding tombe (constat
+        # [Q2] du gate).
+        if not st.get("oi_series") or not st.get("funding_series"):
+            return "no_positioning"
+        # ET LE DRAPEAU DE DISCONTINUITÉ (siège CTO, 2026-08-13). Une
+        # fenêtre tronquée n'est pas vide : elle laisse `_flow_fn` ne
+        # RIEN calculer, et un axe non calculé se lit comme un axe
+        # calculé à zéro. L'inversion R-05 revenue par la porte du
+        # correctif censé la fermer.
+        if st.get("oi_holed"):
+            return "no_positioning"
+    return None
+
+
+def serves_positioning(asset: str) -> bool:
+    """Binance sert OI et funding par `{ASSET}USDT`. Aucun de nos six
+    books Hyperliquid n'y est coté.
+
+    LE CRASH QUE ÇA FERME (trouvé en production le 2026-08-13, il tirait
+    toutes les 5 minutes depuis la mise en service des RWA) :
+    `refresh_perp` demandait `xyz:GOLDUSDT` à fapi, l'HttpError remontait
+    jusqu'au `except` de l'asset, et le scan de l'instrument s'arrêtait
+    AVANT toute détection. Cinq instruments sur treize ne détectaient
+    donc rien du tout — pas « peu de setups » : zéro, par exception.
+
+    Hyperliquid SERT ce positioning (`metaAndAssetCtxs` avec `dex`), et
+    le commentaire de FLOW_FAMILIES l'affirmait déjà — mais la plomberie
+    n'a jamais été écrite. Tant qu'elle ne l'est pas, ces axes sont
+    ABSENTS là-bas, et les familles qui en dépendent sont sautées et
+    COMPTÉES, jamais devinées.
+    """
+    return VENUES.get(asset, "binance") == "binance"
+
+
 def refresh_perp(asset: str, now_ts: int, fetcher=None) -> list:
     """Perp 5m candles (fapi) — the perp-side taker delta for axes 5-6.
     Same incremental + stub-guard logic as the spot cache."""
+    if not serves_positioning(asset):
+        return []
     from openinterests.data.adapters.binance import fetch_candles
     fetcher = fetcher or fetch_candles
     path = CACHE_DIR / f"scan_5m_perp_{slug(asset)}.jsonl"
@@ -597,6 +690,17 @@ def refresh_oi(asset: str, now_ts: int, fetcher=None) -> list:
     for a while) would silently return only its most recent slice and
     leave the rest of the gap unfilled forever — the same pagination
     loop refresh_candles/refresh_perp already use for this reason."""
+    if not serves_positioning(asset):
+        # HYPERLIQUID : pas de Binance, mais une ARCHIVE que l'agrégateur
+        # écrit toutes les 5 minutes (la venue ne sert qu'un instantané,
+        # jamais un historique — la contrainte qui avait imposé le
+        # daemon). `usable_window` refuse une fenêtre trouée plutôt que
+        # d'interpoler : `_flow_fn` lit past_oi[-1] contre past_oi[-13],
+        # et deux points distants de plus de dix minutes produiraient une
+        # variation FABRIQUÉE que rien dans la donnée ne signalerait.
+        rows = hlpos.load(asset, CACHE_DIR)
+        return [{"t": r["t"], "oi_btc": r["oi_btc"]}
+                for r in hlpos.usable_window(rows, now_ts, 7 * S.DAY_S)]
     from openinterests.data.adapters.binance import fetch_oi_hist
     fetcher = fetcher or fetch_oi_hist
     path = CACHE_DIR / f"scan_oi_{asset}.jsonl"
@@ -722,6 +826,19 @@ def archive_smart_money(now_ts: int, poster=None, out=print) -> int:
 
 
 def refresh_funding(asset: str, now_ts: int, fetcher=None) -> list:
+    if not serves_positioning(asset):
+        # Même archive, même refus des trous. Hyperliquid publie un
+        # funding CONTINU (par heure, pas par tranche de huit) : la
+        # valeur est celle de l'instantané, pas un règlement.
+        rows = hlpos.load(asset, CACHE_DIR)
+        # `fr`, la clé exacte de l'adaptateur Binance (`_flow_fn` lit
+        # `settled[-1]["fr"]`) : deux producteurs d'une même série qui
+        # nomment le champ différemment, c'est le défaut de jumeau que
+        # ce projet paie en boucle — et il aurait levé un KeyError en
+        # production, sur les seuls instruments concernés.
+        return [{"t": r["t"], "fr": r["funding"]}
+                for r in hlpos.usable_window(rows, now_ts, 7 * S.DAY_S)
+                if r.get("funding") is not None]
     from openinterests.data.adapters.binance import fetch_funding
     fetcher = fetcher or fetch_funding
     path = CACHE_DIR / ("binance_funding.jsonl" if asset == "BTC"
@@ -930,6 +1047,25 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
             # DETECTION time, causally (`_series_at` takes rows stamped
             # at or before the candle's close and nothing after).
             state["oi_series"] = oi_rows
+            # Le drapeau vit à côté de la série, pas dans la tête du
+            # lecteur : `hlpos.is_usable` répond pour Hyperliquid, et un
+            # book Binance sert un historique continu par construction.
+            # LE DRAPEAU DOIT JUGER LA SÉRIE QU'ON LIT, PAS UNE AUTRE.
+            # Il ne testait que la continuité des lignes brutes, qui
+            # portent TOUJOURS `oi_btc` — jamais la présence de
+            # `funding`, que `refresh_funding` filtre ensuite. La série
+            # funding pouvait donc tomber sous NEED_STEPS pendant que le
+            # drapeau répondait « pas troué » : l'inversion R-05 que ce
+            # lot prétend fermer, rouverte pour le seul axe funding
+            # (constat [Q2] du gate).
+            # LE DRAPEAU JUGE LES LIGNES DÉJÀ SERVIES, pas une troisième
+            # lecture du même journal. `refresh_oi` et `refresh_funding`
+            # viennent de le lire ; un drapeau qui relit peut diverger de
+            # la série qu'il juge dès que l'un des deux chemins change de
+            # filtre — la surface jumelle que ce projet paie en boucle
+            # (constat [Q6] du gate).
+            state["oi_holed"] = positioning_holed(asset, oi_rows, funding,
+                                                  now_ts)
             state["funding_series"] = funding
             flow_at = _flow_fn(candles, perp, oi_rows, funding, day_ctx={
                 "coinbase_premium_pct": day_ctx["coinbase_premium_pct"]})
@@ -1021,8 +1157,9 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
                 # missing data is not evidence against a setup — that
                 # inversion is the false-negative class R-05 closed in
                 # the veto.
-                if setup["family"] in FLOW_FAMILIES \
-                        and not has_taker_flow(asset, day_candles):
+                axis = axis_gate(setup["family"], asset, day_candles, state)
+                if axis:
+                    summary[axis] = summary.get(axis, 0) + 1
                     continue
                 select_fn = (confluence_momentum
                              if setup["family"] == "t4_pullback"

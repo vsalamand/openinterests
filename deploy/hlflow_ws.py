@@ -258,6 +258,12 @@ async def run(coins: list, connect, now_fn=None, stop_after: "int | None" = None
                 for frame in subscribe_frames(coins):
                     await ws.send(frame)
                 attempt = 0
+                # SIGN THE START, before any frame arrives. Without this
+                # the health file only appears once the tape moves, so a
+                # legitimately silent market (a weekend, a closed RWA
+                # session) is indistinguishable from a daemon that never
+                # connected — and a deploy check cannot tell them apart.
+                write_health({**_vitals(now_fn()), "subscribed": len(coins)})
                 async for raw in ws:
                     frames += 1
                     for trade in parse_frame(raw):
@@ -340,9 +346,20 @@ def main(argv=None) -> int:
             flush_wal(col)
         write_health({"at": int(time.time()), "stopped": "SIGTERM",
                       "dropped": {c: col.dropped for c, col in _LIVE.items()}})
-        # 143 = terminated by SIGTERM, the exit systemd expects for a
-        # stop it asked for. `Restart=on-failure` does not count it.
-        sys.exit(143)
+        # os._exit, NOT sys.exit. sys.exit raises SystemExit, and inside
+        # a running asyncio loop that exception has to unwind through
+        # the event loop and an open WebSocket before the process dies —
+        # which it did not: the first deploy watched `systemctl --user
+        # restart` time out after 20 seconds with the unit stuck in
+        # `deactivating`, and systemd would have SIGKILLed it 70 seconds
+        # later, taking the buffer with it.
+        #
+        # The buffer is already flushed and fsynced two lines up, so
+        # there is nothing left to unwind for. Die now, deterministically.
+        # 143 = terminated by SIGTERM, the exit systemd expects for a stop
+        # it asked for; `Restart=on-failure` does not count it.
+        sys.stdout.flush()
+        os._exit(143)
     signal.signal(signal.SIGTERM, _stop)
 
     result = asyncio.run(run(coins, websockets.connect))

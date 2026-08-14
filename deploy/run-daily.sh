@@ -20,15 +20,32 @@ if [ -z "${OI_RUNNER_REEXEC:-}" ]; then
   # drop rows appended by the other run. Same pattern as run-intraday.sh.
   exec 9>/tmp/oi-daily.lock
   if ! flock -n 9; then
-    echo "another daily run is active — skipping"
-    exit 0
+    # LE SKIP EST UNE PANNE, PAS UN NON-ÉVÉNEMENT.
+    #
+    # TROUVÉ LE 2026-08-14, ET IL DURAIT DEPUIS DEUX JOURS : le dernier
+    # run quotidien réel date du 12 août. Le verrou est resté tenu, le
+    # cron a tiré chaque matin, ce bloc a écrit « skipping » et est
+    # sorti en ZÉRO — donc cron vert, job vert, et AUCUN brief produit.
+    # Pendant ce temps j'auditais le gate QA.
+    #
+    # C'est la classe de défaut de cette semaine appliquée au produit
+    # lui-même : rien n'était faux, tout était muet. Un saut est
+    # LÉGITIME (deux runs qui se croisent) ; un saut RÉPÉTÉ est une
+    # panne, et rien ne les distinguait.
+    #
+    # Trace horodatée que `health_check` lit, et sortie NON NULLE.
+    mkdir -p data
+    echo "$(date -u +%FT%TZ) daily-skip: another run holds /tmp/oi-daily.lock" \
+      >> data/daily_skips.log
+    echo "another daily run is active — skipping" >> data/cron.log
+    exit 75
   fi
   # Pick up the latest code before running, so changes you push (e.g. from
   # Claude Code on mobile) take effect on the next brief. briefs/ and .env
   # are gitignored, but some runtime data files are TRACKED in git — a hard
   # reset would wipe the rows appended by previous local runs. Carry them
   # across the code update: the local copy wins.
-  DATA_KEEP="data/metrics.jsonl data/ratings.jsonl data/levels_outcomes.jsonl data/cards.jsonl data/market_history.jsonl data/shadow_cards.jsonl data/findings.jsonl data/filtered_cards.jsonl data/idea_pool.jsonl $(ls data/hlflow_5m_*.jsonl data/hlwal_*.jsonl 2>/dev/null)"
+  DATA_KEEP="data/metrics.jsonl data/ratings.jsonl data/levels_outcomes.jsonl data/cards.jsonl data/market_history.jsonl data/shadow_cards.jsonl data/findings.jsonl data/filtered_cards.jsonl data/idea_pool.jsonl data/daily_skips.log data/hlpos_state.json $(ls data/hlflow_5m_*.jsonl data/hlwal_*.jsonl data/hlpos_*.jsonl 2>/dev/null)"
   for f in $DATA_KEEP; do [ -f "$f" ] && cp -f "$f" "$f.keep"; done
   git fetch --quiet origin main && git reset --hard --quiet origin/main || echo "code update skipped"
   for f in $DATA_KEEP; do [ -f "$f.keep" ] && mv -f "$f.keep" "$f"; done
@@ -47,89 +64,16 @@ if ! crontab -l 2>/dev/null | grep -qF "$CRON_LINE"; then
     && echo "vps crontab entry updated: daily 06:30 UTC"
 fi
 
+# THE HYPERLIQUID FLOW COLLECTOR — install, refresh, restart.
+# Shared with restart-hlflow.sh (the on-demand channel) so the two never
+# drift apart. Everything about WHY lives in that script.
+. "$HOME/openinterests/deploy/hlflow-install.sh"
+
 # End-to-end smoke on REAL data, 05:30 UTC — an hour before the product
 # goes out (2026-08-07). Every unit test drives fakes; live state has the
 # shapes the market actually produces, and each of those reached the reader
 # through a fully green suite. Own cron line so a failure is visible even
 # on a day the brief does not run.
-# THE HYPERLIQUID FLOW DAEMON (2026-08-13). Six of thirteen instruments
-# sit on a venue whose candles carry no buy/sell split, so five of eight
-# families cannot run there.
-#
-# THE REST POLLER IT REPLACES was a workaround for a missing library and
-# fragile in a way that mattered: a 280s loop in a 300s window left
-# ~20-25s blind EVERY five minutes, always at the same clock phase —
-# systematic loss correlated with time, not noise. And `recentTrades` is
-# hard-capped at ten trades, about one second of BTC tape.
-#
-# The unit is versioned in the repo (deploy/hlflow.service) and installed
-# from it, so the project's FIRST systemd service is not a thing that
-# lives only on the box and nobody knows how to restart.
-#
-# `Restart=on-failure` + StartLimitBurst, NOT `Restart=always`: the
-# comex arbitrated that a service restarting silently for ever is the
-# failure this project pays for most. A crash-loop stops the unit and
-# leaves it visible.
-# Its ONE dependency, installed here rather than by hand. The venv on
-# this box is maintained manually (playwright, chromium), and a daemon
-# whose library nobody remembered to install is a daemon that exits 1
-# three times and leaves the unit dead — loud, correct, and collecting
-# nothing. Guarded by an import so it is a no-op after the first run,
-# and `|| echo` so a PyPI outage at 06:30 never takes the brief down
-# with it: the collector may be degraded, the product may not.
-#
-# EVERY CALL HERE IS TIME-BOXED. This block sits BEFORE the brief, so
-# anything that blocks in it does not degrade the product — it deletes
-# it, silently, at 06:30. pip against a stalled mirror and
-# `systemctl --user` against a user manager that will not come up are
-# both hangs rather than failures, and a hang has no exit code to fall
-# back on.
-if [ -x ./.venv/bin/python ]; then
-  ./.venv/bin/python -c "import websockets" 2>/dev/null \
-    || { timeout 180 ./.venv/bin/pip install --quiet --timeout 30 websockets \
-         && echo "venv: websockets installed (hlflow daemon)" \
-         || echo "venv: websockets install FAILED — hlflow daemon will not run"; }
-fi
-
-UNIT_SRC="$HOME/openinterests/deploy/hlflow.service"
-UNIT_DST="$HOME/.config/systemd/user/hlflow.service"
-if [ -f "$UNIT_SRC" ]; then
-  mkdir -p "$(dirname "$UNIT_DST")"
-  if ! cmp -s "$UNIT_SRC" "$UNIT_DST"; then
-    cp -f "$UNIT_SRC" "$UNIT_DST"
-    timeout 15 systemctl --user daemon-reload 2>/dev/null \
-      && echo "systemd: hlflow unit installed/updated"
-  fi
-  timeout 15 systemctl --user enable --now hlflow.service 2>/dev/null \
-    || echo "systemd --user unavailable; hlflow daemon not started"
-  # AND RESTART IT, EVERY RUN. This script's entire deploy model is the
-  # hard reset above: the code changes under a process that is started
-  # fresh each time. A DAEMON is the first thing here that outlives its
-  # own deployment, so without this line it keeps running whatever code
-  # it was launched with — for ever, invisibly, including the version
-  # that collected nothing. Cost: the ~30s of buffer since the last
-  # flush, once a day, and the SIGTERM handler flushes even that.
-  timeout 20 systemctl --user restart hlflow.service 2>/dev/null \
-    && echo "systemd: hlflow restarted onto the freshly reset code" \
-    || echo "systemd: hlflow restart skipped (unit not available)"
-fi
-
-# The aggregator: folds the WAL into closed buckets and prunes. Cheap,
-# $0, and separate from the daemon on purpose — the daemon's one job is
-# to lose no trade, and anything it does beyond that is a way to die.
-# `env` is not decoration. `flock` EXECS its command directly — it does
-# not go through a shell — so `flock LOCK PYTHONPATH=src python ...`
-# makes `PYTHONPATH=src` the program NAME. The shipped line did exactly
-# that and every fire since printed
-#   flock: failed to execute PYTHONPATH=src: No such file or directory
-# into cron.log, which nobody reads line by line. Found in production
-# 2026-08-13 by a probe looking for something else.
-HLAGG_LINE="*/5 * * * * cd \$HOME/openinterests && flock -n /tmp/oi-hlagg.lock env PYTHONPATH=src ./.venv/bin/python deploy/hlflow_ws.py --once >> \$HOME/openinterests/data/cron.log 2>&1"
-if ! crontab -l 2>/dev/null | grep -qF "$HLAGG_LINE"; then
-  ( crontab -l 2>/dev/null | grep -v "hlflow_ws.py\|hlflow_collect.py"; echo "$HLAGG_LINE" ) | crontab - \
-    && echo "vps crontab entry updated: hyperliquid flow aggregator"
-fi
-
 SMOKE_LINE="30 5 * * * cd \$HOME/openinterests && PYTHONPATH=src ./.venv/bin/python deploy/smoke.py >> \$HOME/openinterests/data/cron.log 2>&1"
 if ! crontab -l 2>/dev/null | grep -qF "$SMOKE_LINE"; then
   ( crontab -l 2>/dev/null | grep -v "deploy/smoke.py"; echo "$SMOKE_LINE" ) | crontab - \
@@ -182,6 +126,28 @@ if true; then
     $(ls briefs/"$(date -u +%F)"-panel-*.md 2>/dev/null | grep -v -- '-tactical') \
     --date "$(date -u +%F)-swing" \
     >> data/cron.log 2>&1 || true
+fi
+
+# LE CONTRÔLE D'EFFET DU COLLECTEUR, SUR LE CHEMIN QUOTIDIEN.
+#
+# Constat [Q1/Q6] du gate QA : le contrôle bâti pour attraper « le
+# daemon tourne et n'a rien écrit » — le défaut du 13 août lui-même —
+# n'existait que sur le canal MANUEL. Le redémarrage de 06:30, qui est
+# le chemin NOMINAL et sans surveillance, redémarrait le même daemon
+# par le même installeur SANS aucune vérification. C'était la
+# configuration exacte de l'incident.
+#
+# Placé ICI, après le brief : la fenêtre de décantation ne doit pas
+# retarder le produit. Et NON BLOQUANT — le brief est déjà parti, faire
+# échouer le runner maintenant ne réparerait rien et apprendrait à
+# ignorer son code de sortie. Ce qui compte est que ce soit ÉCRIT dans
+# cron.log ET dans l'état que health_check lit.
+if [ -n "${HLFLOW_RESTART_TS:-}" ]; then
+  sleep "${HLFLOW_SETTLE_S:-45}"
+  PYTHONPATH=src ./.venv/bin/python deploy/hlflow_effect.py \
+    "$HLFLOW_RESTART_TS" >> data/cron.log 2>&1 \
+    || echo "!! hlflow: le daemon tourne et n'a RIEN écrit depuis le \
+redémarrage de ce run" >> data/cron.log
 fi
 
 # The weekly 10x pass (Vincent 2026-08-08): Friday, after the dashboard —

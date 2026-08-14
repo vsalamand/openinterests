@@ -41,10 +41,12 @@ RUNNER_OF = {
     "probe.yml": "deploy/.probe",
     "preview.yml": "deploy/preview.py",
     "web.yml": "deploy/setup-web.sh",
+    "hlflow.yml": "deploy/restart-hlflow.sh",
+    "qa.yml": "deploy/run-qa.sh",
 }
 MARKER_WORKFLOWS = ["intraday.yml", "run-now.yml", "report.yml", "panel.yml",
                     "envsync.yml", "backup.yml", "probe.yml", "preview.yml",
-                    "web.yml"]
+                    "web.yml", "hlflow.yml", "qa.yml"]
 #: journals written at runtime — each must ride DATA_KEEP and be gitignored.
 JOURNALS = ["data/metrics.jsonl", "data/cards.jsonl", "data/shadow_cards.jsonl",
             "data/filtered_cards.jsonl",
@@ -55,7 +57,14 @@ JOURNALS = ["data/metrics.jsonl", "data/cards.jsonl", "data/shadow_cards.jsonl",
             "data/idea_pool.jsonl",
             "data/findings.jsonl",
             "data/market_history.jsonl", "data/levels_outcomes.jsonl",
-            "data/ratings.jsonl"]
+            "data/ratings.jsonl",
+            # Le compteur d'alertes du cron de positioning. Non
+            # couvert par `data/hlpos_*.jsonl` : un `.json` sans `l`,
+            # donc traçable par git et effaçable par le reset — les
+            # compteurs `fail_*` seraient repartis de zéro chaque
+            # matin et le seuil de deux échecs jamais franchi
+            # (constat [Q6] du gate).
+            "data/hlpos_state.json"]
 RUNNERS = ["deploy/run-daily.sh", "deploy/run-eventcheck.sh",
            "deploy/run-intraday.sh"]
 
@@ -168,6 +177,33 @@ def static_checks() -> None:
     # a WebSocket daemon had no bearing on either. A committee with no
     # engineer cannot arbitrate an engineering decision, and this
     # project's expensive failures are engineering ones.
+    # THE QA GATE (2026-08-13, Vincent: "rien ne merge sans passage qa").
+    # A leader in the CTO's team, not a comex seat: the CTO answers
+    # before ("what breaks quietly by design"), QA answers after ("is the
+    # proof real or asserted"). Sonnet, not Fable — defect volume against
+    # a written grid.
+    qa = (REPO / "analysis" / "qa.py").read_text(encoding="utf-8")
+    check("models=ANTHROPIC_MODELS" in qa
+          and "FRONTIER_ANTHROPIC_MODELS" not in qa,
+          "the QA gate runs on Sonnet, not Fable (Vincent's cost call)")
+    check("return BLOCK" in qa,
+          "the QA gate fails CLOSED — an unreadable verdict must never "
+          "become an authorisation to merge")
+    ship_md = (REPO / ".claude" / "skills" / "ship" / "SKILL.md").read_text(
+        encoding="utf-8")
+    for name in ("run-qa.sh", "restart-hlflow.sh"):
+        sh = (REPO / "deploy" / name).read_text(encoding="utf-8")
+        check("/tmp/oi-tree.lock" in sh and "flock -w" in sh,
+              f"{name} serialises on the shared git tree — two channels "
+              "fetching one ~/openinterests corrupted each other's refs "
+              "on the QA runner's first fire")
+    check((REPO / "deploy" / "run-qa.sh").exists(),
+          "the QA gate has its own runner — it squatted the probe, whose "
+          "10-minute cap is correct for a diagnostic and an amputation "
+          "for a chunked review")
+    check("analysis/qa.py" in ship_md,
+          "the ship loop runs the QA gate — a gate nobody invokes is the "
+          "R-10 class, a check wired to no decision")
     consult = (REPO / "analysis" / "consult.py").read_text(encoding="utf-8")
     check("CTO (intégrité d'ingénierie" in consult,
           "the comex lens carries a CTO seat — an architecture decision "
@@ -378,19 +414,30 @@ def static_checks() -> None:
           is not None,
           "the X harvest is weekday-guarded (Vincent 2026-08-12: no "
           "weekend calls) — a weekend fire is spend on a tape nobody trades")
+    # THE HL FLOW COLLECTOR (2026-08-13). Its install/refresh/restart
+    # block is SHARED between run-daily (every morning) and
+    # restart-hlflow (the on-demand production channel), so the two can
+    # never drift — a second copy of it is the twin defect this project
+    # keeps paying for. run-daily must still SOURCE it, or the whole
+    # block silently stops running.
+    installer = (REPO / "deploy"
+                 / "hlflow-install.sh").read_text(encoding="utf-8")
+    check("deploy/hlflow-install.sh" in daily,
+          "run-daily sources the shared collector installer — extracted, "
+          "it must stay wired or the daemon is never deployed at all")
     # THE HL FLOW COLLECTOR (2026-08-13). Five of eight families cannot
     # run on six of thirteen instruments without it, and its collection
     # CANNOT BE BACKFILLED — trades are not served historically, so a
     # day it does not run is a day lost for good.
-    check("hlflow.service" in daily and "systemctl --user enable" in daily,
+    check("hlflow.service" in installer and "systemctl --user enable" in installer,
           "run-daily installs and enables the Hyperliquid flow DAEMON "
           "from the versioned unit — the project's first systemd service "
           "must not live only on the box")
-    check("import websockets" in daily and "pip install" in daily,
+    check("import websockets" in installer and "pip install" in installer,
           "run-daily installs the daemon's ONE dependency — a venv "
           "maintained by hand is how a daemon ships and collects nothing")
-    check("timeout 180 ./.venv/bin/pip install" in daily
-          and "timeout 15 systemctl --user enable" in daily,
+    check("timeout 180 ./.venv/bin/pip install" in installer
+          and "timeout 15 systemctl --user enable" in installer,
           "the daemon's install block is TIME-BOXED — it runs before the "
           "brief, so a hang there does not degrade the product, it "
           "deletes it, and a hang has no exit code to fall back on")
@@ -409,10 +456,14 @@ def static_checks() -> None:
     check(any(d.startswith("MemoryMax") for d in directives),
           "the daemon is memory-capped — the OOM killer is a silent "
           "death on a 961 MB box (comex CTO seat)")
-    check("hlflow_ws.py --once" in daily,
+    check("hlflow_ws.py --once" in installer,
           "the aggregator runs separately from the daemon: the daemon's "
           "one job is to lose no trade")
-    check("oi-hlagg.lock env PYTHONPATH=" in daily,
+    check("*/5 * * * *" in installer and "hlflow_ws.py --once" in installer,
+          "the aggregator's crontab line still gets installed — it moved "
+          "out of run-daily into the shared installer, and its absence "
+          "would be a regression onto the 13 August component")
+    check("oi-hlagg.lock env PYTHONPATH=" in installer,
           "the aggregator's cron line hands flock an EXECUTABLE — flock "
           "execs directly, so an inline VAR=x becomes the program name "
           "and every fire dies into cron.log looking installed")
@@ -430,19 +481,82 @@ def static_checks() -> None:
     # `cancelled` — which reads like a human stopped them — and the
     # orphan risks holding the `flock -n` daily lock, so the next
     # scheduled run skips in silence.
-    for wf in ("run-now.yml", "intraday.yml", "eventcheck.yml"):
+    # qa.yml rejoint la liste : le gate relit un diff par MORCEAUX
+    # avec un appel modele par morceau, donc plusieurs minutes sont
+    # son cas NORMAL — il a deja ete ampute une fois par le plafond
+    # de 10 min de la sonde, qu'il squattait le temps d'exister.
+    for wf in ("run-now.yml", "intraday.yml", "eventcheck.yml",
+               "qa.yml"):
         text = (REPO / ".github" / "workflows" / wf).read_text(encoding="utf-8")
         mins = [int(ln.split(":")[1]) for ln in text.splitlines()
                 if ln.strip().startswith("timeout-minutes:")]
         check(bool(mins) and min(mins) >= 30,
               f"{wf} allows a full pipeline run to finish (>= 30 min)")
-    check("systemctl --user restart hlflow.service" in daily,
+    check("hlflow_effect.py" in daily,
+          "the DAILY path runs the effect check too — it was on the "
+          "manual channel only, so the unattended 06:30 restart had no "
+          "guard at all, which is the 13 August configuration exactly")
+    # LE MÊME NOM DES DEUX CÔTÉS, LU DES DEUX CÔTÉS. Vérifier la chaîne
+    # dans l'installeur puis, séparément, dans le lecteur, ne détecte pas
+    # une DIVERGENCE — et il y en avait une : l'installeur exportait
+    # HLFLOW_RESTART_TS, `hlflow_effect.py` lisait RESTART_TS. Le
+    # contrôle censé garantir que les deux canaux restent synchronisés
+    # était aveugle à exactement ce qu'il surveille (constat [Q6]).
+    eff = (REPO / "deploy" / "hlflow_effect.py").read_text(encoding="utf-8")
+    exported = set(re.findall(r"export\s+([A-Z_]*RESTART_TS)", installer))
+    read = set(re.findall(r'environ\.get\("([A-Z_]*RESTART_TS)"', eff))
+    check(bool(exported) and exported == read,
+          f"the restart instant carries ONE name end to end "
+          f"(installer exports {sorted(exported) or '—'}, the effect "
+          f"check reads {sorted(read) or '—'})")
+    check("systemctl --user restart hlflow.service" in installer,
           "the daemon is restarted onto freshly reset code every run — "
           "it is the first process here that outlives its deployment, "
           "so without this a fix never reaches it")
-    check("sys.exit(143)" in coll and "_LIVE" in coll,
-          "SIGTERM flushes before leaving — the daily restart must not "
-          "cost the buffer, and collection cannot be backfilled")
+    check("os._exit(143)" in coll and "_LIVE" in coll,
+          "SIGTERM flushes then EXITS HARD — the daily restart must not "
+          "cost the buffer, and a SystemExit unwinding an asyncio loop "
+          "left the unit stuck `deactivating` on the first deploy")
+    check("hlpos" not in coll,
+          "the WAL aggregator kept its SINGLE job (CTO seat): a slow dex "
+          "call would not raise, it would DELAY the WAL fold — and the "
+          "WAL is the one thing here that cannot be re-taken")
+    check("hlpos_cron.py" in installer and "oi-hlpos.lock" in installer,
+          "the positioning snapshot is a SECOND script on the same clock, "
+          "with its own lock")
+    cron_src = (REPO / "deploy" / "hlpos_cron.py").read_text(encoding="utf-8")
+    # PAS DE LECTURE DE TEXTE SOURCE ICI (constat [Q5] du gate : elle
+    # resterait verte sur du code mort). Le COMPORTEMENT est couvert par
+    # tests/test_hlpos.py, qui appelle `snapshot()` avec un dex mort et
+    # un book manquant et assère les alertes produites. Ce qui reste ici
+    # est ce qu'un test ne peut pas voir : que le cron ait trois issues,
+    # donc qu'il puisse dire « dégradé ».
+    # Le COMPORTEMENT des trois codes est couvert par un test qui
+    # appelle `main()` ; ici on n'assère plus de texte source (constat
+    # [Q5] : la constante peut exister et n'être jamais atteinte).
+    # ON APPELLE, ON NE LIT PAS LE SOURCE (constat [Q5] du gate : la
+    # version précédente cherchait "def pair_by_name" dans le fichier,
+    # ce qui reste vert sur une fonction devenue morte — le défaut que
+    # le commentaire trois lignes plus haut venait justement de refuser
+    # de commettre).
+    sys.path.insert(0, str(REPO / "src"))
+    from openinterests.intraday import hlpos as _hlpos
+    _drifted = _hlpos.pair_by_name(
+        [{"universe": [{"name": "INCONNU"}, {"name": "GOLD"}]},
+         [{"openInterest": "999"}, {"openInterest": "100"}]],
+        {"xyz:GOLD"}, "xyz")
+    check(_drifted == [{"book": "xyz:GOLD", "oi": 100.0, "funding": None}],
+          "a book inserted by the dex cannot shift gold's open interest "
+          "onto another name (pairing is by NAME, not by array index)")
+    _holed = _hlpos.usable_window(
+        [{"t": 1000, "oi_btc": 1.0}, {"t": 4000, "oi_btc": 2.0}], 4000, 86400)
+    check(len(_holed) == 1,
+          "a holed series is REFUSED, never interpolated — two points ten "
+          "minutes apart would make a fabricated OI change nothing in the "
+          "data would flag")
+    check("data/hlpos_*.jsonl" in daily,
+          "the positioning archive rides DATA_KEEP — it cannot be "
+          "backfilled, so a reset that wipes it loses those days for good")
     check("FLUSH_EVERY_S" in coll and "last_flush" in coll,
           "the daemon journals on a HEALTHY socket too — flushing only "
           "on a disconnect makes correct operation the losing case, "
@@ -585,6 +699,92 @@ def product_is_alive(now_ts: int, repo=None) -> "tuple[bool, str]":
     return True, f"last brief {age_h}h old ({name}), full brief {full_d}d old"
 
 
+def daily_skips(now_ts: int, repo=None) -> "tuple[bool, str]":
+    """Un saut est légitime ; deux de suite sont une panne.
+
+    `run-daily` journalise chaque saut horodaté depuis 2026-08-14. Sans
+    ce compteur, un verrou coincé est indiscernable de deux runs qui se
+    croisent une fois — et c'est cette indistinction qui a laissé le
+    produit à l'arrêt deux jours.
+    """
+    root = repo or REPO
+    log = root / "data" / "daily_skips.log"
+    if not log.exists():
+        return True, "no daily skip recorded"
+    recent = [ln for ln in log.read_text(encoding="utf-8").splitlines()
+              if ln.strip()][-5:]
+    from datetime import datetime as _dt
+    fresh = []
+    for ln in recent:
+        try:
+            ts = _dt.strptime(ln.split()[0], "%Y-%m-%dT%H:%M:%SZ")
+            if now_ts - ts.replace(tzinfo=timezone.utc).timestamp() < 3 * 86400:
+                fresh.append(ln)
+        except Exception:                # noqa: BLE001
+            continue
+    if len(fresh) >= 2:
+        return False, (f"{len(fresh)} daily runs skipped in 3 days — the "
+                       "lock is stuck, the product is not shipping")
+    return True, f"{len(fresh)} daily skip(s) in 3 days"
+
+
+def hlpos_alerts(now_ts: int, data_dir=None,
+                 expect_running: bool = False) -> "tuple[bool, str]":
+    """(ok, pourquoi) — l'alerte de positioning a-t-elle un LECTEUR ?
+
+    CONSTAT [Q3] DU GATE QA : les alertes de `hlpos_cron` n'étaient
+    qu'un `print` dans cron.log, « exactement la classe de défaut muet
+    du 13 août — une erreur écrite dans un log que personne ne relit
+    n'est pas une alerte ». Ceci EST le lecteur : health_check tourne
+    déjà dans la boucle (report.yml + revue hebdo), et il échoue quand
+    une alerte récente traîne.
+
+    Fenêtre de 6 h : au-delà, une alerte est de l'histoire, pas un
+    incident — et une alerte qui ne s'éteint jamais devient un mur de
+    bruit qu'on apprend à ignorer, ce qui la ramène au point de départ.
+    """
+    import json as _json
+    d = data_dir or (REPO / "data")
+    path = d / "hlpos_state.json"
+    if not path.exists():
+        # CONSTAT [Q1] DU GATE : « un cron mort dès le premier tir
+        # (ImportError, venv cassé) n'écrit jamais hlpos_state.json : il
+        # reste indéfiniment dans le cas cold-start = vert. Rien ne
+        # distingue "pas encore déployé" de "déployé et jamais démarré". »
+        #
+        # Le marqueur de déploiement est le CONTEXTE : `vps_checks` ne
+        # tourne que quand data/cron.log existe, c'est-à-dire sur la
+        # machine de production. Là, l'absence d'état n'est pas un
+        # démarrage à froid, c'est un script qui n'a jamais démarré.
+        if expect_running:
+            return False, ("no hlpos_state.json on a live box — the "
+                           "positioning cron has NEVER run")
+        return True, "no positioning state yet (cold start)"
+    try:
+        st = _json.loads(path.read_text(encoding="utf-8"))
+    except Exception:                        # noqa: BLE001
+        return False, "hlpos_state.json is unreadable"
+    # UN CRON QUI NE TIRE JAMAIS EST VERT PARTOUT — constat [Q1] du
+    # gate, et c'est « exactement la classe de l'agrégateur du 13
+    # août ». Lire `alerts` sans lire `last_run` ne voit pas un script
+    # mort : il n'écrit simplement plus d'alertes.
+    #
+    # 20 minutes = quatre pas de 5. Un tir manqué est du bruit, quatre
+    # est un script qui ne démarre plus.
+    last = int(st.get("last_run") or 0)
+    if now_ts - last > 20 * 60:
+        return False, (f"the positioning cron has not run for "
+                       f"{(now_ts - last) // 60} min — the archive it "
+                       "keeps CANNOT be backfilled")
+    alerts = st.get("alerts") or []
+    if not alerts:
+        return True, "no positioning alert"
+    age = now_ts - int(st.get("alerts_at") or 0)
+    if age > 6 * 3600:
+        return True, f"positioning alert is {age // 3600}h old (stale)"
+    return False, "; ".join(alerts)
+
+
 def vps_checks(today: str) -> None:
     cron = subprocess.run(["crontab", "-l"], capture_output=True, text=True).stdout
     check("run-daily.sh" in cron, "crontab: daily 06:30 entry installed")
@@ -617,22 +817,15 @@ def vps_checks(today: str) -> None:
               "smart-money archiver heartbeat within 30h "
               "(data/hl_smart.jsonl; watchlist present)", warn=True)
 
-    # The QA gate reviews inside a throwaway worktree under /tmp. Its
-    # cleanup runs under the tree lock and gives up rather than write
-    # .git without it, so an orphan is a legitimate outcome — but an
-    # orphan nobody counts is disk filling in silence, and the CI log
-    # that shouted about it is closed by the time anyone could read it.
-    orphans = sorted(Path("/tmp").glob("oi-qa-wt-*"))
-    check(len(orphans) < 3,
-          f"QA worktrees not piling up in /tmp ({len(orphans)} present"
-          + (f": {', '.join(p.name for p in orphans[:4])})" if orphans else ")"),
-          warn=True)
-
-    # THE PRODUCT FIRST. Everything above verifies a mechanism; this one
-    # line verifies that a brief came OUT.
-    ok, why = product_is_alive(int(datetime.now(timezone.utc).timestamp()))
+    _now = int(datetime.now(timezone.utc).timestamp())
+    # LE PRODUIT D'ABORD. Tout le reste de ce fichier vérifie des
+    # mécanismes ; ces deux lignes vérifient qu'un brief est SORTI.
+    ok, why = product_is_alive(_now)
     check(ok, f"the product is shipping: {why}")
-
+    ok, why = daily_skips(_now)
+    check(ok, f"daily runs are not being skipped: {why}")
+    ok, why = hlpos_alerts(_now, expect_running=True)
+    check(ok, f"positioning alerts: {why}")
     ran_today = f"=== {today}" in (REPO / "data" / "cron.log").read_text(
         encoding="utf-8", errors="ignore")[-20000:]
     if not ran_today:

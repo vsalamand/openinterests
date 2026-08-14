@@ -179,11 +179,15 @@ def test_a_healthy_socket_still_reaches_the_wal(tmp_path, monkeypatch):
     frames = [json.dumps({"channel": "trades", "data": [_trade(i)]})
               for i in range(4)]
     # No `boom`: the socket behaves PERFECTLY. That is the point.
-    clock = iter([T0, T0, T0 + ws.FLUSH_EVERY_S, T0 + ws.FLUSH_EVERY_S,
-                  T0 + ws.FLUSH_EVERY_S, T0 + ws.FLUSH_EVERY_S])
+    # started, la signature de démarrage, puis la 1re frame lisent T0 ;
+    # tout le reste a dépassé la fenêtre. La dernière valeur se répète —
+    # un `StopIteration` ferait échouer ce test pour une raison qui n'a
+    # rien à voir avec ce qu'il mesure.
+    stamps = [T0, T0, T0] + [T0 + ws.FLUSH_EVERY_S] * 6
+    clock = iter(stamps)
     result = asyncio.run(ws.run(["xyz:GOLD"], lambda _u: _Watching(frames),
-                                now_fn=lambda: next(clock), stop_after=3,
-                                out=lambda _s: None))
+                                now_fn=lambda: next(clock, stamps[-1]),
+                                stop_after=3, out=lambda _s: None))
     assert result["disconnects"] == 0
     # Nothing durable after the first frame (the window has not elapsed),
     # then the second frame's tick journals BOTH. Without the periodic
@@ -226,11 +230,13 @@ def test_sigterm_flushes_instead_of_dropping_the_buffer(tmp_path,
     handler = handlers.get(sig.SIGTERM)
     assert handler is not None, "SIGTERM was never wired"
 
+    # os._exit, not sys.exit: SystemExit would have to unwind a running
+    # asyncio loop and an open socket, which is how the first deploy
+    # watched `systemctl restart` time out with the unit stuck
+    # `deactivating`. Stub it so the test survives its own subject.
     exited = []
-    try:
-        handler(sig.SIGTERM, None)
-    except SystemExit as e:
-        exited.append(e.code)
+    monkeypatch.setattr(ws.os, "_exit", lambda code: exited.append(code))
+    handler(sig.SIGTERM, None)
     # 143 = terminated by SIGTERM: the exit systemd asked for, and the
     # one `Restart=on-failure` must NOT count against StartLimitBurst.
     assert exited == [143]
@@ -243,8 +249,11 @@ def test_the_aggregator_cron_line_does_not_hand_flock_an_assignment():
     after the lock path becomes the program NAME. The shipped line did
     that and every fire printed `flock: failed to execute PYTHONPATH=src`
     into cron.log for hours while looking installed."""
-    daily = (REPO / "deploy" / "run-daily.sh").read_text(encoding="utf-8")
-    line = [ln for ln in daily.splitlines() if "HLAGG_LINE=" in ln][0]
+    # The block lives in the SHARED installer now — sourced by both
+    # run-daily and the on-demand channel, so the two cannot drift.
+    installer = (REPO / "deploy"
+                 / "hlflow-install.sh").read_text(encoding="utf-8")
+    line = [ln for ln in installer.splitlines() if "HLAGG_LINE=" in ln][0]
     assert "oi-hlagg.lock env PYTHONPATH=" in line, line
     assert "oi-hlagg.lock PYTHONPATH=" not in line, line
 
@@ -263,6 +272,9 @@ def test_the_unit_file_keeps_the_arbitrated_restart_policy():
     assert "Restart=on-failure" in directives
     assert not any(d.startswith("Restart=always") for d in directives)
     assert "StartLimitBurst=3" in directives
+    # A stop that hangs is a deploy that hangs — the default 90s bound
+    # was reached on the first deploy.
+    assert any(d.startswith("TimeoutStopSec") for d in directives)
     assert any(d.startswith("MemoryMax") for d in directives)
 
 
