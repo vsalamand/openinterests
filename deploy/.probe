@@ -1,20 +1,13 @@
-# LE SIÈGE CTO SUR LA FRAGMENTATION DE LA CHAÎNE R.
+# Canal au repos.
 #
-# Vincent : « Go pour le R, valide avec le CTO. » Le document est
-# docs/consult/2026-08-14-r-chain-fragmentation.md, mergé AVANT ce
-# marqueur — sinon la sonde relit un main qui ne le porte pas encore
-# (la leçon du 2026-08-12, enregistrée).
-cd ~/openinterests
-flock -w 300 /tmp/oi-tree.lock git fetch --quiet origin main || exit 1
-D=docs/consult/2026-08-14-r-chain-fragmentation.md
-git show "origin/main:$D" > /tmp/oi-consult.md 2>/dev/null \
-  || { echo "ABORT: $D absent de main — merger d'abord"; exit 1; }
-grep -q "LINK_MIN_N" /tmp/oi-consult.md \
-  || { echo "ABORT: ce n'est pas la bonne version du document"; exit 1; }
-echo "=== document soumis : $(wc -l < /tmp/oi-consult.md) lignes ==="
-set -a; . ./.env; set +a
-PYTHONPATH=src timeout 540 ./.venv/bin/python analysis/consult.py \
-  --context /tmp/oi-consult.md --lens comex 2>&1 | tail -120
-rm -f /tmp/oi-consult.md
-echo "=== done ==="
-2026-08-14T19:50:32Z
+# Le siège CTO a rendu son avis sur la fragmentation de la chaîne R
+# (docs/consult/2026-08-14-r-chain-fragmentation.md) : 2/5. Le plan P1
+# est refusé en l'état — « comparabilité raw entre versions de sélecteur
+# non prouvée ; casse silencieuse probable ». La preuve d'indépendance
+# doit précéder le code, sur les données déjà journalisées.
+#
+# NOTE À MOI : ce fichier est un SCRIPT. Y ajouter un horodatage avec
+# `>>` pour déclencher le canal a fait exécuter la date comme une
+# commande (exit 127, après un consult qui avait pourtant réussi). Le
+# marqueur se touche en RÉÉCRIVANT le fichier, jamais en y appendant.
+echo "aucune sonde en attente — canal au repos"
