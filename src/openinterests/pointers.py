@@ -56,7 +56,41 @@ def matches(display: str, value: float, state_value) -> bool:
     return abs(abs(sv) - abs(float(value))) <= tolerance(display)
 
 
+def is_numeric(state_value) -> bool:
+    """Does this state value have a magnitude `matches` can compare?
+
+    `None` is NOT numeric and NOT text either — a pointer resolving to a
+    hole must fail, never fall through to a string comparison against
+    "None".
+    """
+    if state_value is None or isinstance(state_value, bool):
+        return False
+    try:
+        float(state_value)
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
+def _norm_text(v) -> str:
+    return re.sub(r"\s+", " ", str(v)).strip().casefold()
+
+
+def matches_text(display: str, state_value) -> bool:
+    """Provenance for a state fact that has no magnitude — a date, a venue.
+
+    EXACT after case-folding and whitespace collapse, with no tolerance:
+    the half-unit rule is a rounding allowance for quantities, and an
+    expiry date is either the one the state holds or a different date.
+    """
+    return _norm_text(display) == _norm_text(state_value)
+
+
 _NUM_SKIP = [
+    # ISO date: one token, not the three quantities «2026», «-08», «-14».
+    # The year skip below eats only the year and leaves the month and day
+    # behind as phantom numbers to reconcile (2026-08-14).
+    r"\b\d{4}-\d{2}-\d{2}\b",
     r"\d{1,2}:\d{2}", r"\d{1,2}(?::\d{2})?\s*(?:am|pm)", r"\b20\d\d\b",
     r"\d+[\-‑]?(?:hour|day|week|month|minute)s?\b", r"\b\d+[hdwm]\b",
     r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2}",

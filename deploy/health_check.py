@@ -499,6 +499,79 @@ def static_checks() -> None:
         check(r.returncode != 0, f"{j} is not git-tracked")
 
 
+def product_is_alive(now_ts: int, repo=None) -> "tuple[bool, str]":
+    """(ok, why) — HAS THE PRODUCT SHIPPED RECENTLY?
+
+    The check that was missing, and it cost two days.
+
+    Found 2026-08-14: the last real brief dated from the 12th. The cron
+    fired every morning, the run started, the generation was PAID FOR —
+    and the integrity gate rejected the brief on a provenance check that
+    could not pass. cron.log said so, in writing, every single morning.
+    Nothing read cron.log.
+
+    Every other check in this file watches a MECHANISM: a crontab line,
+    a unit's state, a journal that is gitignored. This one watches the
+    only thing the reader cares about — did a brief come out.
+
+    36h and not 24: the weekend carries no full brief, and an alarm that
+    screams every Saturday is an alarm that gets turned off.
+
+    THE DATE COMES FROM THE FILENAME, NOT THE MTIME. A brief is named
+    for the day it covers ({date}-{ASSET}.md), and that name is written
+    once. An mtime is not: a re-clone, a checkout, a backup restore all
+    refresh it, and any of them would paint a dead product green for
+    another 36h — green by absence, on the very check that exists to
+    close that class (found by the QA gate on this diff).
+
+    TWO TIERS, because a check-in is a delivery but not the product. A
+    check-in day writes {date}-{ASSET}-checkin.md, so "something shipped
+    in the last 36h" stays green through a week in which every FULL
+    brief died at the gate — the same green-by-absence, one level down.
+    So: anything within 36h, AND a full brief within 6 days (the widest
+    normal gap is Thursday to Monday, four days).
+    """
+    root = repo or REPO
+    briefs = root / "briefs"
+    if not briefs.exists():
+        return False, "no briefs/ directory at all"
+    newest, name = None, None
+    newest_full, full_name = None, None
+    for f in briefs.glob("*.md"):
+        if any(s in f.name for s in DERIVED_SUFFIXES):
+            continue                     # a panel is not a product
+        m = re.match(r"(\d{4}-\d{2}-\d{2})-", f.name)
+        if not m:
+            continue                     # not a dated product artefact
+        try:
+            d = datetime.strptime(m.group(1), "%Y-%m-%d").replace(
+                tzinfo=timezone.utc)
+        except ValueError:
+            continue
+        # A brief published at 06:30 UTC is stamped with its own day, so
+        # the day alone would read 6h30 too old. The publication hour is
+        # what the age is measured from.
+        ts = int(d.timestamp()) + 6 * 3600 + 30 * 60
+        if newest is None or ts > newest:
+            newest, name = ts, f.name
+        if "-checkin" not in f.name and (newest_full is None or ts > newest_full):
+            newest_full, full_name = ts, f.name
+    if not name:
+        return False, "no brief has EVER been produced"
+    age_h = int((now_ts - newest) / 3600)
+    if age_h > 36:
+        return False, (f"the last brief is {age_h}h old ({name}) — the "
+                       "product has stopped shipping and nothing said so")
+    if newest_full is None:
+        return False, "check-ins only — no full brief has EVER been produced"
+    full_d = int((now_ts - newest_full) / 86400)
+    if full_d > 6:
+        return False, (f"check-ins keep shipping but the last FULL brief is "
+                       f"{full_d}d old ({full_name}) — the product is dead "
+                       "behind a green surface")
+    return True, f"last brief {age_h}h old ({name}), full brief {full_d}d old"
+
+
 def vps_checks(today: str) -> None:
     cron = subprocess.run(["crontab", "-l"], capture_output=True, text=True).stdout
     check("run-daily.sh" in cron, "crontab: daily 06:30 entry installed")
@@ -530,6 +603,22 @@ def vps_checks(today: str) -> None:
         check(_time.time() - last_ts < 30 * 3600,
               "smart-money archiver heartbeat within 30h "
               "(data/hl_smart.jsonl; watchlist present)", warn=True)
+
+    # The QA gate reviews inside a throwaway worktree under /tmp. Its
+    # cleanup runs under the tree lock and gives up rather than write
+    # .git without it, so an orphan is a legitimate outcome — but an
+    # orphan nobody counts is disk filling in silence, and the CI log
+    # that shouted about it is closed by the time anyone could read it.
+    orphans = sorted(Path("/tmp").glob("oi-qa-wt-*"))
+    check(len(orphans) < 3,
+          f"QA worktrees not piling up in /tmp ({len(orphans)} present"
+          + (f": {', '.join(p.name for p in orphans[:4])})" if orphans else ")"),
+          warn=True)
+
+    # THE PRODUCT FIRST. Everything above verifies a mechanism; this one
+    # line verifies that a brief came OUT.
+    ok, why = product_is_alive(int(datetime.now(timezone.utc).timestamp()))
+    check(ok, f"the product is shipping: {why}")
 
     ran_today = f"=== {today}" in (REPO / "data" / "cron.log").read_text(
         encoding="utf-8", errors="ignore")[-20000:]

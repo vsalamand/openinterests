@@ -1,0 +1,63 @@
+name: qa
+# LE GATE QA — son propre canal. Déclenché par un push touchant
+# deploy/.qa.
+#
+# POURQUOI IL QUITTE LA SONDE. Le gate a tourné dans deploy/.probe le
+# temps de le construire, et ça vient de coûter un run : la sonde est
+# plafonnée à 10 minutes, parce qu'une sonde de diagnostic qui traîne
+# EST une faute. Le gate, lui, relit un diff par morceaux avec un appel
+# modèle par morceau — plusieurs minutes sont son cas NORMAL. Un cap qui
+# se déclenche sur le cas normal n'est pas un garde-fou, c'est une
+# amputation programmée (run-now l'a montré deux fois, enregistrées en
+# `cancelled` comme si un humain avait appuyé sur stop).
+#
+# Et ça libère la sonde : le gate tourne à chaque livraison, un
+# diagnostic arrive quand on en a besoin, et les deux ne se marchent
+# plus dessus.
+#
+# LECTURE SEULE malgré son runner dédié : il ne touche ni la prod, ni
+# les journaux, ni une ligne de données. Il lit un diff et rend un
+# verdict.
+on:
+  workflow_dispatch: {}
+  push:
+    paths: ["deploy/.qa"]
+    branches-ignore: ["main"]
+jobs:
+  qa:
+    # A rebase force-push re-touches marker paths already merged to
+    # main — skip those, only genuine marker pushes (and dispatch) fire.
+    if: ${{ !github.event.forced }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # LE SCRIPT NE PASSE PLUS PAR L'ARBRE. `git checkout FETCH_HEAD --
+      # deploy/run-qa.sh` l'écrivait dans ~/openinterests AVANT toute prise
+      # de verrou : bash lit un script par morceaux, donc un second canal
+      # réécrivant le fichier en cours d'exécution ferait exécuter n'importe
+      # quoi (constat [Q4] du gate sur sa propre livraison). `git show`
+      # écrit sur stdout ; le fetch et la lecture de FETCH_HEAD tiennent le
+      # verrou ENSEMBLE, sinon un fetch concurrent déplace FETCH_HEAD entre
+      # les deux. Le nom du fichier porte le run id : deux revues
+      # simultanées ne peuvent pas se marcher dessus.
+      #
+      # ET LE SHA EST PASSÉ EXPLICITEMENT. Le workflow fetchait pour
+      # extraire le script, `run-qa.sh` refetchait pour bâtir son worktree :
+      # une branche qui avance entre les deux — la revue dure des minutes —
+      # faisait exécuter un script figé sur le premier fetch tout en jugeant
+      # un commit plus récent, jamais soumis par un push sur le marqueur
+      # (constat [Q4]). `github.sha` est LE commit qui a déclenché ce run :
+      # le script lu et le code jugé viennent maintenant du même.
+      - name: SSH to the VPS and run the QA gate
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=20 -i ~/.ssh/id_ed25519 \
+            "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
+            'cd ~/openinterests || exit 1
+             S=/tmp/oi-run-qa-${{ github.run_id }}.sh
+             flock -w 900 /tmp/oi-tree.lock sh -c "git fetch --quiet origin ${{ github.ref_name }} && git show ${{ github.sha }}:deploy/run-qa.sh" > $S || exit 1
+             test -s $S || { echo "ABORT: run-qa.sh vide"; exit 1; }
+             bash $S ${{ github.ref_name }} ${{ github.run_id }} ${{ github.sha }} 2>&1
+             RC=$?; rm -f $S; exit $RC'

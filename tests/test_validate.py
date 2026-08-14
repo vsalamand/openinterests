@@ -268,3 +268,108 @@ def test_clean_prose_passes_the_artefact_check():
     from openinterests.read import read_from_dict
     import json as _json
     assert validate_artefacts(read_from_dict(_json.loads(_json.dumps(GOOD)))) == []
+
+
+# --------------------------------------------------- non-numeric state facts
+# 2026-08-13→14: NO brief shipped for two days. Every generation died on
+#     [provenance] display «2026-08-14» does not trace to state at
+#     «options.front_expiry_date» (state holds 2026-08-14)
+# — the same string on both sides. `matches` coerces the state value with
+# float(), which raises on a date and fails closed, so a date atom could
+# never trace. The prompt ASKS for that atom ("citing the date"), and the
+# clause fires when the front expiry is within 2 days: a losing case that
+# arrives on its own schedule, with a $0.73 generation burned each time.
+
+def _state_with_expiry(date="2026-08-14"):
+    st = copy.deepcopy(STATE)
+    st.setdefault("options", {})["front_expiry_date"] = date
+    return st
+
+
+def _read_citing_expiry(display="2026-08-14"):
+    d = copy.deepcopy(GOOD)
+    d["story"][0]["prose"] = (
+        "The front expiry settles 2026-08-14, so pinning is context, not "
+        "a direction.")
+    d["story"][0]["atoms"] = [
+        {"value": 0, "display": display, "pointer": "options.front_expiry_date"}]
+    return read_from_dict(d)
+
+
+def test_a_cited_expiry_date_traces_to_state():
+    """The production case, verbatim. Before the fix this returned one
+    violation and the gate rejected the brief."""
+    assert validate_provenance(_read_citing_expiry(), _state_with_expiry()) == []
+
+
+def test_a_cited_date_is_not_reconciled_as_three_numbers():
+    """The year skip masks «2026» and leaves «-08» and «-14» behind as
+    prose numbers nobody declared — fixing provenance alone would have
+    moved the same block one check to the right."""
+    assert validate_reconciliation(_read_citing_expiry()) == []
+
+
+def test_a_wrong_date_still_fails_provenance():
+    """NON-RÉGRESSION, pas preuve du correctif — et c'est le seul des
+    sept dans ce cas. Il passait DÉJÀ avant (l'ancien code rejetait
+    TOUTE date, y compris la bonne, via le crash de `float()`), donc il
+    ne démontre rien du fix : il garde la porte fermée pendant qu'on
+    l'élargit. Le nommer autrement le ferait compter comme preuve
+    (constat [Q5] du gate)."""
+    errs = validate_provenance(_read_citing_expiry("2026-08-15"),
+                               _state_with_expiry("2026-08-14"))
+    assert any("trace" in e for e in errs)
+
+
+def test_a_pointer_holding_null_fails_provenance():
+    """front_expiry_date is None when Deribit serves no expiry. A hole is
+    not text: «None» must never match a display."""
+    errs = validate_provenance(_read_citing_expiry("None"),
+                               _state_with_expiry(None))
+    assert any("holds no value" in e for e in errs)
+
+
+import pytest
+
+
+@pytest.mark.parametrize(
+    "field", ["trigger", "first_target", "invalidation",
+              "distance_pct", "spot_ref"])
+def test_a_text_atom_can_never_back_a_level_number(field):
+    """A level's atoms are read as floats by the renderer and hashed into
+    the cards. Loosening provenance for prose must not let a date price a
+    plan — that would render a number nobody declared.
+
+    EVERY FIELD THE DOCSTRING CLAIMS TO PROTECT, not just the trigger:
+    the gate found that `_geometry_atoms` named five and one was tested,
+    so a date could still have priced a TARGET or a STOP with nothing
+    to see it."""
+    d = copy.deepcopy(GOOD)
+    d["levels"][0][field] = {
+        "value": 64100, "display": "2026-08-14",
+        "pointer": "options.front_expiry_date"}
+    errs = validate_provenance(read_from_dict(d), _state_with_expiry())
+    assert any("holds no number" in e for e in errs), errs
+
+
+def test_lint_does_not_reconcile_a_date_as_a_body_number():
+    """Twin surface: scripts/brief_lint.py scans the RENDERED brief with
+    its own skip-list. It only ever passed a date by accident — some
+    unrelated 8 or 14 in the facts file within half a unit."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "brief_lint_dates",
+        Path(__file__).resolve().parent.parent / "scripts" / "brief_lint.py")
+    bl = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bl)
+    assert bl.body_numbers("The front expiry settles 2026-08-14.") == []
+    # and a real number in the same sentence is still harvested
+    assert [n[0] for n in bl.body_numbers(
+        "Front expiry 2026-08-14, max pain 63,000.")] == ["63,000"]
+
+
+def test_the_whole_gate_passes_a_brief_that_cites_its_expiry():
+    """The composite the pipeline actually calls. Provenance and
+    reconciliation each rejected the date on their own; the run only
+    ships if EVERY check clears the same read at once."""
+    assert validate_read(_read_citing_expiry(), _state_with_expiry()) == []

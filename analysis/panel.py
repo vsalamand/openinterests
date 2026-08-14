@@ -534,7 +534,8 @@ def chart_review(png_path: Path, *, client=None,
 
 
 def _anthropic_call(prompt: str, brief: str, *, client=None,
-                    models: tuple = ANTHROPIC_MODELS) -> str:
+                    models: tuple = ANTHROPIC_MODELS,
+                    max_tokens: int = 8000) -> str:
     if client is None:
         import anthropic
         client = anthropic.Anthropic()
@@ -545,7 +546,7 @@ def _anthropic_call(prompt: str, brief: str, *, client=None,
                 # 1200 starved thinking models; 4000 still returned an empty
                 # tactical review from BOTH models (2026-08-02) — reasoning
                 # can consume the whole budget before any text.
-                model=model, max_tokens=8000,
+                model=model, max_tokens=max_tokens,
                 # Prompt caching (2026-08-10, platform email): the lens prompt
                 # is byte-identical across the assets/products one run reviews
                 # — later calls read it at 0.1x. Below the model's cacheable
