@@ -81,6 +81,12 @@ TEMPORAL_PATTERNS = [
 
 # number diff: skips for times/dates/durations/windows
 NUM_SKIP = [
+    # ISO date: one token, not the three quantities «2026», «-08», «-14».
+    # The year skip below eats only the year; without this the month and
+    # day survive as body numbers that must be found in the state, and
+    # they only ever were by accident — some unrelated 8 or 14 in the
+    # facts file. Mirrors pointers._NUM_SKIP (2026-08-14).
+    r"\b\d{4}-\d{2}-\d{2}\b",
     r"\d{1,2}:\d{2}", r"\d{1,2}(?::\d{2})?\s*(?:am|pm)", r"\b20\d\d\b",
     r"\d+[\-‑]?(?:hour|day|week|month|minute)s?\b", r"\b\d+[hdwm]\b",
     r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2}",

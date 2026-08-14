@@ -1,0 +1,41 @@
+name: qa
+# LE GATE QA — son propre canal. Déclenché par un push touchant
+# deploy/.qa.
+#
+# POURQUOI IL QUITTE LA SONDE. Le gate a tourné dans deploy/.probe le
+# temps de le construire, et ça vient de coûter un run : la sonde est
+# plafonnée à 10 minutes, parce qu'une sonde de diagnostic qui traîne
+# EST une faute. Le gate, lui, relit un diff par morceaux avec un appel
+# modèle par morceau — plusieurs minutes sont son cas NORMAL. Un cap qui
+# se déclenche sur le cas normal n'est pas un garde-fou, c'est une
+# amputation programmée (run-now l'a montré deux fois, enregistrées en
+# `cancelled` comme si un humain avait appuyé sur stop).
+#
+# Et ça libère la sonde : le gate tourne à chaque livraison, un
+# diagnostic arrive quand on en a besoin, et les deux ne se marchent
+# plus dessus.
+#
+# LECTURE SEULE malgré son runner dédié : il ne touche ni la prod, ni
+# les journaux, ni une ligne de données. Il lit un diff et rend un
+# verdict.
+on:
+  workflow_dispatch: {}
+  push:
+    paths: ["deploy/.qa"]
+    branches-ignore: ["main"]
+jobs:
+  qa:
+    # A rebase force-push re-touches marker paths already merged to
+    # main — skip those, only genuine marker pushes (and dispatch) fire.
+    if: ${{ !github.event.forced }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: SSH to the VPS and run the QA gate
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=20 -i ~/.ssh/id_ed25519 \
+            "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
+            'cd ~/openinterests && git fetch --quiet origin ${{ github.ref_name }} && git checkout --quiet FETCH_HEAD -- deploy/run-qa.sh && bash deploy/run-qa.sh ${{ github.ref_name }} 2>&1'

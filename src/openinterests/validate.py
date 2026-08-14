@@ -4,12 +4,13 @@ import re
 
 from openinterests.read import Read, Level
 from openinterests.pointers import (
-    resolve_pointer, matches, num_key, prose_number_tokens, display_value,
+    resolve_pointer, matches, matches_text, is_numeric, num_key,
+    prose_number_tokens, display_value,
 )
 
 
 def _all_atoms(read: Read) -> list:
-    return list(_iter_atoms(read))
+    return [a for a, _ in _iter_atoms(read)]
 
 
 def _level_atoms(level: Level) -> list:
@@ -17,21 +18,32 @@ def _level_atoms(level: Level) -> list:
     return [level.trigger, level.distance_pct, level.spot_ref] + extra + list(level.atoms)
 
 
+def _geometry_atoms(level: Level) -> list:
+    """The atoms the RENDERER reads as floats — trigger, target, stop and the
+    two computed distances. They price the plan and hash into the cards, so
+    they must trace to a NUMBER in state; a text atom here would render a
+    price nobody declared."""
+    return [a for a in (level.trigger, level.distance_pct, level.spot_ref,
+                        level.first_target, level.invalidation) if a is not None]
+
+
 def _iter_atoms(read: Read):
+    """Yield (atom, is_geometry) — geometry atoms carry the plan's prices."""
     if read.hook is not None:
         for a in read.hook.atoms:
-            yield a
+            yield a, False
     for a in read.verdict.atoms:
-        yield a
+        yield a, False
     for b in read.bias_check:
         for a in b.atoms:
-            yield a
+            yield a, False
     for b in read.story:
         for a in b.atoms:
-            yield a
+            yield a, False
     for l in read.levels:
+        geo = {id(a) for a in _geometry_atoms(l)}
         for a in _level_atoms(l):
-            yield a
+            yield a, id(a) in geo
 
 
 def _iter_blocks(read: Read):
@@ -92,11 +104,33 @@ def validate_structure(read: Read, profile: str = "full") -> list:
 
 def validate_provenance(read: Read, state: dict) -> list:
     v = []
-    for atom in _iter_atoms(read):
+    for atom, geometry in _iter_atoms(read):
         try:
             sv = resolve_pointer(state, atom.pointer)
         except (KeyError, IndexError, ValueError):
             v.append(f"[provenance] pointer «{atom.pointer}» does not resolve in state")
+            continue
+        if sv is None:
+            # A hole is not a text fact: without this, `matches_text` would
+            # happily trace a display reading "None" back to it.
+            v.append(f"[provenance] pointer «{atom.pointer}» holds no value in state")
+            continue
+        if not is_numeric(sv):
+            # A state fact with no magnitude — options.front_expiry_date, a
+            # venue name. The prompt ASKS the brief to cite the expiry date,
+            # so it needs a provenance path; run through `matches` it was
+            # rejected whatever the model wrote, because `float("2026-08-14")`
+            # raises and the check fails closed. That deterministic rejection
+            # killed every generation from 2026-08-13 (found 2026-08-14).
+            if geometry:
+                v.append(f"[provenance] «{atom.pointer}» holds no number ({sv!r}): "
+                         "a level's trigger, target, stop or distance must "
+                         "trace to a numeric state fact")
+            elif not matches_text(atom.display, sv):
+                v.append(
+                    f"[provenance] display «{atom.display}» does not trace to state "
+                    f"at «{atom.pointer}» (state holds {sv})"
+                )
             continue
         dv = display_value(atom.display)
         if not matches(atom.display, dv, sv):

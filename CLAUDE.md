@@ -6,6 +6,43 @@ runs unattended on an EU VPS; this repo is the whole system.
 
 ## Product decisions (do not re-litigate)
 
+- **NOTHING MERGES WITHOUT THE QA GATE** (2026-08-13, Vincent, after a
+  day in which seven defects were found in PRODUCTION — *"Tu trouves
+  des problèmes et des bugs à chaque message"* — then arbitrating the
+  scope himself: *"Le passage QA n'est pas un comex. C'est un leader
+  dans l'équipe du cto, qui est piloté avec sonnet, pas fable. Et il
+  doit faire un gate complet. Rien ne merge sans passage qa"*).
+  `analysis/qa.py --base origin/main` runs between the tests and the
+  merge, every time; exit 0 merges, exit 1 is fixed in the SAME loop.
+  **It fails CLOSED** — an unreadable verdict, an empty answer or a
+  dead API all BLOCK, because a gate that passes when it cannot judge
+  is decorative, which is the R-10 class one level up.
+  **Why it is not `/code-review` twice**: the six questions are derived
+  from the 13 August defects, not from a quality checklist, and code
+  review alone would have caught ONE of the seven. The other six were
+  GREEN — 1192 tests passing, health_check at zero failures,
+  `systemctl status` on `active (running)`, the cron firing every five
+  minutes. A daemon ran half an hour writing ZERO BYTES; an aggregator
+  never started once and said so in the log every five minutes for
+  hours. Nothing was false; everything was mute. So the gate asks one
+  question — **is the evidence that this works REAL or merely
+  ASSERTED?** — through six lenses that each carry the name of a real
+  incident: effect-not-invocation, is-the-nominal-case-the-losing-case,
+  who-reads-the-output, does-it-reach-production, green-by-absence,
+  twin-surfaces.
+  **Why a role and not a seat**: a comex gives weighted opinions, a QA
+  renders a VERDICT on a diff. It sits in the CTO's team — the CTO
+  answers BEFORE ("what breaks quietly, by design"), QA answers AFTER
+  ("is the proof real"). **Sonnet, not Fable** (Vincent's call): defect
+  volume against a written grid is exactly the 2026-08-10 model policy,
+  Fable stays for frontier judgement.
+  **The regularity to carry**: five of the seven defects were shouting
+  their own error, in writing, continuously, into a log or a status
+  page that nothing reads. The expensive gap in this project is not
+  correctness, it is the distance between "the code is right" and "the
+  deployed thing is doing its job" — and `health_check` cannot close it
+  alone, because it greps SOURCE TEXT and can never observe that a
+  daemon wrote zero bytes.
 - **EVERY ARCHITECTURE DECISION GOES THROUGH THE CTO SEAT,
   SYSTEMATICALLY** (2026-08-13, Vincent: *"Toute décision d'architecture
   doit dorénavant être validé par le cto systématiquement"*, after the

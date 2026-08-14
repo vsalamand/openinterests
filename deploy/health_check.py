@@ -499,6 +499,44 @@ def static_checks() -> None:
         check(r.returncode != 0, f"{j} is not git-tracked")
 
 
+def product_is_alive(now_ts: int, repo=None) -> "tuple[bool, str]":
+    """(ok, why) — HAS THE PRODUCT SHIPPED RECENTLY?
+
+    The check that was missing, and it cost two days.
+
+    Found 2026-08-14: the last real brief dated from the 12th. The cron
+    fired every morning, the run started, the generation was PAID FOR —
+    and the integrity gate rejected the brief on a provenance check that
+    could not pass. cron.log said so, in writing, every single morning.
+    Nothing read cron.log.
+
+    Every other check in this file watches a MECHANISM: a crontab line,
+    a unit's state, a journal that is gitignored. This one watches the
+    only thing the reader cares about — did a brief come out.
+
+    36h and not 24: the weekend carries no full brief, and an alarm that
+    screams every Saturday is an alarm that gets turned off.
+    """
+    root = repo or REPO
+    briefs = root / "briefs"
+    if not briefs.exists():
+        return False, "no briefs/ directory at all"
+    newest, name = 0, None
+    for f in briefs.glob("*.md"):
+        if any(s in f.name for s in DERIVED_SUFFIXES):
+            continue                     # a panel is not a product
+        m = f.stat().st_mtime
+        if m > newest:
+            newest, name = m, f.name
+    if not name:
+        return False, "no brief has EVER been produced"
+    age_h = int((now_ts - newest) / 3600)
+    if age_h > 36:
+        return False, (f"the last brief is {age_h}h old ({name}) — the "
+                       "product has stopped shipping and nothing said so")
+    return True, f"last brief {age_h}h old ({name})"
+
+
 def vps_checks(today: str) -> None:
     cron = subprocess.run(["crontab", "-l"], capture_output=True, text=True).stdout
     check("run-daily.sh" in cron, "crontab: daily 06:30 entry installed")
@@ -530,6 +568,11 @@ def vps_checks(today: str) -> None:
         check(_time.time() - last_ts < 30 * 3600,
               "smart-money archiver heartbeat within 30h "
               "(data/hl_smart.jsonl; watchlist present)", warn=True)
+
+    # THE PRODUCT FIRST. Everything above verifies a mechanism; this one
+    # line verifies that a brief came OUT.
+    ok, why = product_is_alive(int(datetime.now(timezone.utc).timestamp()))
+    check(ok, f"the product is shipping: {why}")
 
     ran_today = f"=== {today}" in (REPO / "data" / "cron.log").read_text(
         encoding="utf-8", errors="ignore")[-20000:]

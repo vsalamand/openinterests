@@ -1,0 +1,250 @@
+"""Le gate QA — rien ne merge sans son passage (Vincent, 2026-08-13).
+
+Les tests qui comptent portent tous sur la MÊME propriété : le gate
+échoue FERMÉ. Un gate qui laisse passer quand il ne sait pas est un
+gate décoratif, et ce projet a déjà payé pour des contrôles verts qui
+n'assèrent rien.
+"""
+import importlib.util
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "analysis"))
+
+spec = importlib.util.spec_from_file_location("qa", REPO / "analysis" / "qa.py")
+qa = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(qa)
+
+
+def test_a_verdict_it_cannot_read_is_a_block():
+    """UNE RÉPONSE QU'ON NE COMPREND PAS N'EST PAS UN FEU VERT. Défaut à
+    PASS, chaque panne du modèle, chaque troncature et chaque réponse
+    vide devient une autorisation de merger."""
+    assert qa.verdict_of("") == qa.BLOCK
+    assert qa.verdict_of("le diff a l'air correct") == qa.BLOCK
+    assert qa.verdict_of(None) == qa.BLOCK
+
+
+def test_the_verdict_survives_the_decorations_a_model_adds():
+    for line in ("VERDICT: PASS", "`VERDICT: PASS`", "**VERDICT: PASS**",
+                 "verdict: pass"):
+        assert qa.verdict_of(f"un constat\n\n{line}") == qa.PASS, line
+    assert qa.verdict_of("un constat\n\nVERDICT: BLOCK") == qa.BLOCK
+
+
+def test_the_last_verdict_wins_not_the_first():
+    """Une réponse qui CITE le contrat avant de rendre son verdict est
+    la forme la plus banale ; lire la première occurrence ferait dire au
+    gate l'inverse de la conclusion."""
+    text = ("Je terminerai par `VERDICT: PASS` ou `VERDICT: BLOCK`.\n"
+            "[Q2] deploy/x.py:10 — le tampon n'est vidé que sur erreur\n"
+            "VERDICT: BLOCK")
+    assert qa.verdict_of(text) == qa.BLOCK
+
+
+def test_a_reviewer_that_dies_blocks_instead_of_passing(capsys):
+    """« Rien ne merge sans passage QA » n'a qu'une lecture cohérente :
+    si le gate ne PEUT pas juger, il bloque."""
+    def boom(_p, _b):
+        raise RuntimeError("api down")
+
+    rc = qa.run_qa(call=boom, diff="## Diff\n\n+ du code", out=print)
+    assert rc == 1
+    assert "GATE INDISPONIBLE" in capsys.readouterr().out
+
+
+def test_an_empty_diff_is_not_blocked(capsys):
+    """Le gate protège la production, il ne rançonne pas les no-ops."""
+    assert qa.run_qa(call=None, diff="   ", out=print) == 0
+    assert "vide" in capsys.readouterr().out
+
+
+def test_a_block_verdict_fails_the_run():
+    said = []
+    rc = qa.run_qa(call=lambda _p, _b: "[Q1] a.py:1 — rien\nVERDICT: BLOCK",
+                   diff="## Diff\n\n+ x", out=said.append)
+    assert rc == 1 and any("BLOCK" in s for s in said)
+
+
+def test_a_pass_verdict_lets_the_ship_loop_through():
+    assert qa.run_qa(call=lambda _p, _b: "rien à signaler\nVERDICT: PASS",
+                     diff="## Diff\n\n+ x", out=lambda _s: None) == 0
+
+
+def test_the_brief_carries_the_intention_not_only_the_lines():
+    """Un diff sans les messages de commit se lit comme une suite de
+    fragments : la question 4 (« est-ce que ça atteint la production »)
+    est indécidable sans savoir ce que le changement PRÉTEND faire."""
+    calls = []
+
+    class _R:
+        returncode, stdout = 0, "SORTIE"
+
+    body = qa.diff_of("origin/main", REPO,
+                      run=lambda a, **k: calls.append(a) or _R())
+    assert "Intention" in body and "Forme du changement" in body
+    assert any("--stat" in c for c in calls)
+    assert any("log" in c for c in calls)
+
+
+def test_the_gate_runs_on_sonnet_not_fable():
+    """CONSTAT DU GATE QA : la version précédente vérifiait la présence
+    du LITTÉRAL `models=ANTHROPIC_MODELS` dans le fichier. Rien ne
+    garantissait que la constante pointe vraiment sur Sonnet. On lit la
+    valeur, et on capture le modèle réellement transmis."""
+    from panel import ANTHROPIC_MODELS, FRONTIER_ANTHROPIC_MODELS
+    assert ANTHROPIC_MODELS[0].startswith("claude-sonnet")
+    assert FRONTIER_ANTHROPIC_MODELS[0].startswith("claude-fable")
+
+    seen = {}
+
+    def fake_call(_prompt, _brief, *, models=None, max_tokens=None):
+        seen["models"], seen["max_tokens"] = models, max_tokens
+        return "rien\nVERDICT: PASS"
+
+    import panel as panel_mod
+    real = panel_mod._anthropic_call
+    panel_mod._anthropic_call = fake_call
+    try:
+        qa.run_qa(diff="## Diff\n\n+ x", out=lambda _s: None)
+    finally:
+        panel_mod._anthropic_call = real
+    assert seen["models"][0].startswith("claude-sonnet"), seen
+    assert seen["max_tokens"] == qa.QA_MAX_TOKENS
+
+
+def test_the_six_questions_are_all_in_the_brief():
+    """Chaque question porte le nom d'un défaut réel du 13 août. En
+    perdre une silencieusement, c'est rouvrir sa classe."""
+    p = qa.QA_PROMPT
+    for n in range(1, 7):
+        assert f"{n}." in p
+    for anchor in ("EFFET, PAS INVOCATION", "CAS PERDANT", "QUI LIT LA SORTIE",
+                   "ATTEINT LA PRODUCTION", "VERT PAR ABSENCE",
+                   "SURFACES JUMELLES"):
+        assert anchor in p, anchor
+
+
+def test_a_git_failure_blocks_instead_of_reading_as_an_empty_diff(capsys):
+    """CONSTAT DU GATE SUR SA PROPRE LIVRAISON (2026-08-13) : `_git`
+    rendait "" sur returncode != 0, indiscernable d'un diff réellement
+    vide — et un diff vide est un PASS. Le gate échouait fermé sur l'API
+    et OUVERT sur git : une base inexistante autorisait le merge."""
+    class _R:
+        returncode, stdout, stderr = 128, "", "fatal: bad revision 'nope'"
+
+    rc = qa.run_qa(base="nope", call=lambda _p, _b: "VERDICT: PASS",
+                   diff=None, out=print)
+    # Sans le correctif : rc == 0 (diff vide -> PASS).
+    assert rc == 1
+    said = capsys.readouterr().out
+    assert "BLOQUE" in said and "git" in said
+
+
+def test_git_failure_is_distinguished_from_a_genuinely_empty_diff():
+    class _Bad:
+        returncode, stdout, stderr = 1, "", "boom"
+    try:
+        qa.diff_of("nope", REPO, run=lambda *_a, **_k: _Bad())
+    except qa.GitFailed as e:
+        assert "boom" in str(e)
+    else:
+        raise AssertionError("a failing git must raise, never return empty")
+
+
+def test_a_huge_diff_is_CHUNKED_not_truncated():
+    """Tronquer, c'est la question 5 de la grille appliquée au gate
+    lui-même : une revue amputée rend un verdict sur un artefact partiel
+    en ayant l'air d'avoir tout lu. On coupe sur les frontières de
+    FICHIER et on relit chaque morceau."""
+    a = "diff --git a/one b/one\n" + "+x\n" * (qa.MAX_DIFF_CHARS // 3)
+    b = "diff --git a/two b/two\n" + "+y\n" * (qa.MAX_DIFF_CHARS // 3)
+    chunks = qa.split_diff(a + b)
+    assert len(chunks) == 2
+    # Aucune ligne perdue, et aucune coupe au milieu d'un fichier.
+    assert "".join(chunks) == a + b
+    assert all(c.startswith("diff --git") for c in chunks)
+
+
+def test_a_small_diff_is_a_single_chunk():
+    assert qa.split_diff("diff --git a/x b/x\n+1\n") == [
+        "diff --git a/x b/x\n+1\n"]
+    assert qa.split_diff("   ") == []
+
+
+def test_every_chunk_must_pass_for_the_gate_to_pass():
+    """Un seul morceau qui bloque bloque la livraison : sinon un défaut
+    grave se noie dans le volume du reste."""
+    a = "diff --git a/one b/one\n" + "+x\n" * (qa.MAX_DIFF_CHARS // 3)
+    b = "diff --git a/two b/two\n" + "+y\n" * (qa.MAX_DIFF_CHARS // 3)
+    seen = []
+
+    def call(_p, brief):
+        seen.append(brief)
+        return ("VERDICT: PASS" if "+x" in brief
+                else "[Q1] two:1 — rien n'assère\nVERDICT: BLOCK")
+
+    rc = qa.run_qa(call=call, diff="## Diff\n\n" + a + b,
+                   out=lambda _s: None)
+    assert len(seen) == 2          # les deux morceaux ONT été relus
+    assert rc == 1
+
+
+def test_an_empty_answer_is_named_a_TOOLING_failure_not_a_verdict(capsys):
+    """LE PREMIER PASSAGE SUR LE DIFF CORRIGÉ (2026-08-13) : le gate a
+    rendu BLOCK alors qu'aucun modèle n'avait rien dit — le raisonnement
+    avait mangé tout le budget de sortie. Un opérateur lisant ce BLOCK
+    aurait « corrigé » du code que personne n'a jugé."""
+    rc = qa.run_qa(call=lambda _p, _b: qa.EMPTY_ANSWER,
+                   diff="## Diff\n\n+ x", out=print)
+    said = capsys.readouterr().out
+    assert rc == 1                                  # ça bloque, c'est juste
+    assert "GATE INDISPONIBLE" in said              # mais ça se DIT
+    assert "VIDE" in said
+
+
+def test_a_model_fallback_is_announced_not_swallowed(capsys):
+    """Vincent : « piloté avec Sonnet, pas Fable ». `_anthropic_call`
+    bascule en silence, et ce projet a déjà payé un mois de Fable
+    facturé au tarif Opus par un repli muet — la décision de coût est
+    annulée par une exception que personne ne lit."""
+    qa.run_qa(call=lambda _p, _b: "[claude-fable-5]\nrien\nVERDICT: PASS",
+              diff="## Diff\n\n+ x", out=print)
+    assert "REPLI MODÈLE" in capsys.readouterr().out
+
+
+def test_sonnet_answering_raises_no_alarm(capsys):
+    qa.run_qa(call=lambda _p, _b: "[claude-sonnet-5]\nrien\nVERDICT: PASS",
+              diff="## Diff\n\n+ x", out=print)
+    assert "REPLI MODÈLE" not in capsys.readouterr().out
+
+
+def test_a_block_says_WHY_at_the_end_where_people_read(capsys):
+    """DEUX PASSAGES DE SUITE ont rendu BLOCK avec le morceau fautif
+    enterré au milieu de milliers de lignes : j'ai corrigé ce que je
+    voyais et relancé sans savoir ce qui bloquait. Un verdict dont la
+    raison n'est pas lisible depuis la FIN du log est un verdict que
+    personne n'applique — la question 3 de la grille du gate (« qui lit
+    la sortie ») retournée contre le gate lui-même."""
+    a = "diff --git a/one b/one\n" + "+x\n" * (qa.MAX_DIFF_CHARS // 3)
+    b = "diff --git a/two b/two\n" + "+y\n" * (qa.MAX_DIFF_CHARS // 3)
+
+    def call(_p, brief):
+        return ("VERDICT: PASS" if "+x" in brief
+                else "[Q1] two.py:1 — le compteur n'est jamais lu\n"
+                     "→ le brancher sur une décision\nVERDICT: BLOCK")
+
+    rc = qa.run_qa(call=call, diff="## Diff\n\n" + a + b, out=print)
+    said = capsys.readouterr().out
+    assert rc == 1
+    tail = said[said.index("=== POURQUOI ÇA BLOQUE ==="):]
+    assert "morceau 2/2" in tail
+    assert "[Q1] two.py:1" in tail          # le constat, pas juste le numéro
+    assert "→ le brancher" in tail          # et son action
+
+
+def test_a_pass_prints_no_recap(capsys):
+    qa.run_qa(call=lambda _p, _b: "rien\nVERDICT: PASS",
+              diff="## Diff\n\n+ x", out=print)
+    assert "POURQUOI ÇA BLOQUE" not in capsys.readouterr().out
