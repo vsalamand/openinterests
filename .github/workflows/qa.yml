@@ -40,6 +40,14 @@ jobs:
       # verrou ENSEMBLE, sinon un fetch concurrent déplace FETCH_HEAD entre
       # les deux. Le nom du fichier porte le run id : deux revues
       # simultanées ne peuvent pas se marcher dessus.
+      #
+      # ET LE SHA EST PASSÉ EXPLICITEMENT. Le workflow fetchait pour
+      # extraire le script, `run-qa.sh` refetchait pour bâtir son worktree :
+      # une branche qui avance entre les deux — la revue dure des minutes —
+      # faisait exécuter un script figé sur le premier fetch tout en jugeant
+      # un commit plus récent, jamais soumis par un push sur le marqueur
+      # (constat [Q4]). `github.sha` est LE commit qui a déclenché ce run :
+      # le script lu et le code jugé viennent maintenant du même.
       - name: SSH to the VPS and run the QA gate
         run: |
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
@@ -49,7 +57,7 @@ jobs:
             "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
             'cd ~/openinterests || exit 1
              S=/tmp/oi-run-qa-${{ github.run_id }}.sh
-             flock -w 900 /tmp/oi-tree.lock sh -c "git fetch --quiet origin ${{ github.ref_name }} && git show FETCH_HEAD:deploy/run-qa.sh" > $S || exit 1
+             flock -w 900 /tmp/oi-tree.lock sh -c "git fetch --quiet origin ${{ github.ref_name }} && git show ${{ github.sha }}:deploy/run-qa.sh" > $S || exit 1
              test -s $S || { echo "ABORT: run-qa.sh vide"; exit 1; }
-             bash $S ${{ github.ref_name }} ${{ github.run_id }} 2>&1
+             bash $S ${{ github.ref_name }} ${{ github.run_id }} ${{ github.sha }} 2>&1
              RC=$?; rm -f $S; exit $RC'

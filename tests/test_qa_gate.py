@@ -316,11 +316,11 @@ def test_the_workflow_reads_the_script_without_writing_it_to_the_tree():
     y = (REPO / ".github" / "workflows" / "qa.yml").read_text(encoding="utf-8")
     ycode = "\n".join(ln for ln in y.splitlines()
                       if not ln.lstrip().startswith("#"))
-    assert "git show FETCH_HEAD:deploy/run-qa.sh" in ycode
+    assert "git show ${{ github.sha }}:deploy/run-qa.sh" in ycode
     assert "git checkout" not in ycode
     # fetch et lecture de FETCH_HEAD sous LE MÊME verrou : un fetch
     # concurrent déplacerait FETCH_HEAD entre les deux.
-    lock_line = [ln for ln in ycode.splitlines() if "git show FETCH_HEAD" in ln][0]
+    lock_line = [ln for ln in ycode.splitlines() if "git show " in ln][0]
     assert "flock" in lock_line and "git fetch" in lock_line
     # deux revues simultanées ne peuvent pas se marcher dessus
     assert "oi-run-qa-${{ github.run_id }}.sh" in ycode
@@ -436,3 +436,71 @@ def test_a_conditional_pass_is_not_a_pass():
     # une parenthèse reste lisible comme un PASS propre
     assert qa.verdict_of("VERDICT: PASS (aucun constat)") == qa.PASS
     assert qa.verdict_of("VERDICT: PASS.") == qa.PASS
+
+
+def test_the_gate_judges_the_commit_that_fired_it(tmp_path):
+    """[Q4] Le workflow fetchait pour extraire le script, `run-qa.sh`
+    refetchait pour bâtir son worktree. Une branche qui avance entre les
+    deux — la revue dure des minutes — faisait exécuter un script figé
+    sur le premier fetch tout en jugeant un commit plus récent, que
+    personne n'avait soumis au gate.
+
+    Le SHA voyage donc explicitement, et ce test le VÉRIFIE À
+    L'EXÉCUTION : on fait avancer la branche après le fetch et on
+    contrôle que le worktree porte quand même le commit demandé."""
+    import os
+    import subprocess
+
+    def git(*a, cwd):
+        return subprocess.run(["git", *a], cwd=str(cwd), capture_output=True,
+                              text=True, check=True)
+
+    remote = tmp_path / "remote.git"
+    subprocess.run(["git", "init", "--quiet", "--bare", str(remote)], check=True)
+    src = tmp_path / "src"
+    src.mkdir()
+    git("init", "--quiet", "-b", "main", cwd=src)
+    git("config", "user.email", "t@t", cwd=src)
+    git("config", "user.name", "t", cwd=src)
+    (src / "analysis").mkdir()
+    (src / "analysis" / "qa.py").write_text("# DIRECTEUR QA\n", encoding="utf-8")
+    (src / "v.txt").write_text("v1\n", encoding="utf-8")
+    git("add", "-A", cwd=src)
+    git("commit", "--quiet", "-m", "base", cwd=src)
+    git("remote", "add", "origin", str(remote), cwd=src)
+    git("push", "--quiet", "origin", "main", cwd=src)
+    git("checkout", "--quiet", "-b", "feature", cwd=src)
+    (src / "v.txt").write_text("SOUMIS\n", encoding="utf-8")
+    git("commit", "--quiet", "-am", "le commit soumis au gate", cwd=src)
+    submitted = git("rev-parse", "HEAD", cwd=src).stdout.strip()
+    # la branche AVANCE après coup, sans nouveau passage au gate
+    (src / "v.txt").write_text("APRES\n", encoding="utf-8")
+    git("commit", "--quiet", "-am", "poussé pendant la revue", cwd=src)
+    git("push", "--quiet", "origin", "feature", cwd=src)
+    git("checkout", "--quiet", "main", cwd=src)
+
+    venv = src / ".venv" / "bin"
+    venv.mkdir(parents=True)
+    seen = src / "seen.txt"
+    (venv / "python").write_text(
+        f'#!/bin/sh\ncat "$(dirname "$1")/../v.txt" > {seen}\nexit 0\n',
+        encoding="utf-8")
+    os.chmod(venv / "python", 0o755)
+    (src / ".env").write_text("X=1\n", encoding="utf-8")
+
+    env = {**os.environ, "OI_HOME": str(src), "TREE_LOCK_WAIT_S": "30"}
+    subprocess.run(["bash", str(REPO / "deploy" / "run-qa.sh"),
+                    "feature", "pytestsha", submitted],
+                   capture_output=True, text=True, env=env, cwd=str(src))
+    assert seen.exists()
+    assert seen.read_text(encoding="utf-8").strip() == "SOUMIS", (
+        "le gate a jugé un commit que personne ne lui a soumis")
+
+
+def test_the_workflow_hands_the_gate_the_sha_that_fired_it():
+    y = (REPO / ".github" / "workflows" / "qa.yml").read_text(encoding="utf-8")
+    ycode = "\n".join(ln for ln in y.splitlines()
+                      if not ln.lstrip().startswith("#"))
+    assert "git show ${{ github.sha }}:deploy/run-qa.sh" in ycode
+    run_line = [ln for ln in ycode.splitlines() if "bash $S" in ln][0]
+    assert "${{ github.sha }}" in run_line

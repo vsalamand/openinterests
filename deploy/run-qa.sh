@@ -31,6 +31,13 @@ cd "${OI_HOME:-$HOME/openinterests}" || exit 1
 # jugerait une version ne contenant pas encore ce qu'on lui soumet.
 REF="${1:-main}"
 TAG="${2:-manual}"
+# LE COMMIT EXACT, quand l'appelant le connaît. Le workflow fetchait
+# pour extraire ce script, puis ce script refetchait pour son worktree :
+# une branche qui avance entre les deux — la revue dure des minutes —
+# faisait exécuter un script figé sur le premier fetch tout en jugeant
+# un commit plus récent, que personne n'avait soumis (constat [Q4]).
+# `github.sha` est LE commit qui a déclenché le run.
+WANT_SHA="${3:-}"
 WT="/tmp/oi-qa-wt-$TAG"
 
 cleanup() {
@@ -76,7 +83,10 @@ flock -w "${TREE_LOCK_WAIT_S:-900}" 8 \
 git fetch --quiet origin main || { echo "fetch main failed"; exit 1; }
 git fetch --quiet origin "$REF" \
   || { echo "ABORT: la branche $REF n'existe plus (mergée ?)"; exit 1; }
-HEAD_SHA="$(git rev-parse FETCH_HEAD)" || exit 1
+HEAD_SHA="${WANT_SHA:-$(git rev-parse FETCH_HEAD)}"
+[ -n "$HEAD_SHA" ] || exit 1
+git cat-file -e "$HEAD_SHA^{commit}" 2>/dev/null \
+  || { echo "ABORT: commit $HEAD_SHA absent après le fetch de $REF"; exit 1; }
 
 git worktree remove --force "$WT" 2>/dev/null   # reliquat d'un run tué
 git worktree add --quiet --detach "$WT" "$HEAD_SHA" \

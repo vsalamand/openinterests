@@ -329,16 +329,27 @@ def test_a_pointer_holding_null_fails_provenance():
     assert any("holds no value" in e for e in errs)
 
 
-def test_a_text_atom_can_never_back_a_level_trigger():
+import pytest
+
+
+@pytest.mark.parametrize(
+    "field", ["trigger", "first_target", "invalidation",
+              "distance_pct", "spot_ref"])
+def test_a_text_atom_can_never_back_a_level_number(field):
     """A level's atoms are read as floats by the renderer and hashed into
     the cards. Loosening provenance for prose must not let a date price a
-    plan — that would render a trigger nobody declared."""
+    plan — that would render a number nobody declared.
+
+    EVERY FIELD THE DOCSTRING CLAIMS TO PROTECT, not just the trigger:
+    the gate found that `_geometry_atoms` named five and one was tested,
+    so a date could still have priced a TARGET or a STOP with nothing
+    to see it."""
     d = copy.deepcopy(GOOD)
-    d["levels"][0]["trigger"] = {
+    d["levels"][0][field] = {
         "value": 64100, "display": "2026-08-14",
         "pointer": "options.front_expiry_date"}
     errs = validate_provenance(read_from_dict(d), _state_with_expiry())
-    assert any("holds no number" in e for e in errs)
+    assert any("holds no number" in e for e in errs), errs
 
 
 def test_lint_does_not_reconcile_a_date_as_a_body_number():
