@@ -1,0 +1,139 @@
+"""Les axes que Binance seul sert — et le crash qu'ils causaient.
+
+TROUVÉ EN PRODUCTION LE 2026-08-13, en tirant toutes les 5 minutes
+depuis la mise en service des RWA :
+
+    xyz:SP500: scan failed (HttpError); continuing
+    xyz:XYZ100: scan failed (HttpError); continuing
+    xyz:GOLD: scan failed (HttpError); continuing
+    xyz:SILVER: scan failed (HttpError); continuing
+    xyz:BRENTOIL: scan failed (HttpError); continuing
+
+`refresh_perp` / `refresh_oi` / `refresh_funding` demandent tous
+`{ASSET}USDT` à Binance. Pour `xyz:GOLD` cela donne `xyz:GOLDUSDT`, qui
+n'existe pas — l'HttpError remontait jusqu'au `except` de l'asset et le
+scan de l'instrument s'arrêtait AVANT toute détection.
+
+Ce n'était donc pas « peu de setups sur les RWA » : c'était ZÉRO
+détection sur cinq instruments sur treize, par exception, en silence.
+"""
+import importlib.util
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "src"))
+
+spec = importlib.util.spec_from_file_location(
+    "intraday_scan", REPO / "scripts" / "intraday_scan.py")
+scan = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(scan)
+
+NOW = 1_786_650_000
+
+
+def _explodes(*_a, **_k):
+    raise AssertionError("Binance must not be called for an off-venue book")
+
+
+def test_binance_is_never_asked_for_a_book_it_does_not_list():
+    """LE CRASH, en trois assertions. Sans le garde, chacune lève."""
+    for asset in ("xyz:GOLD", "xyz:SP500", "HYPE"):
+        assert scan.refresh_perp(asset, NOW, fetcher=_explodes) == []
+        assert scan.refresh_oi(asset, NOW, fetcher=_explodes) == []
+        assert scan.refresh_funding(asset, NOW, fetcher=_explodes) == []
+
+
+def test_the_guard_agrees_with_the_declared_venue_table():
+    """Un garde qui a sa propre idée de qui est sur quelle place est un
+    jumeau qui dérivera : la table déclarée est la seule source."""
+    # CONSTAT [Q6] DU GATE : `expected` se calculait avec le MÊME repli
+    # `.get(..., "binance")` que le code testé. Pour un asset absent de
+    # la table, les deux côtés retombaient sur « binance » et
+    # s'accordaient PAR CONSTRUCTION, sans jamais exercer le risque. On
+    # part de la source déclarée.
+    from openinterests.intraday import instruments
+    for asset in scan.ASSETS:
+        expected = instruments.VENUE_OF.get(asset) != "hyperliquid"
+        assert scan.serves_positioning(asset) is expected, asset
+    # Et la table est bien celle d'instruments.py, pas une copie locale.
+    assert scan.VENUES.get("xyz:GOLD") == "hyperliquid"
+    assert scan.serves_positioning("BTC") is True
+
+
+def test_binance_books_still_reach_binance():
+    """Le garde ne doit pas couper la main qui nourrit : les huit books
+    crypto gardent leurs trois axes."""
+    called = []
+
+    def spy(*_a, **kw):
+        called.append(kw.get("symbol"))
+        return []
+
+    scan.refresh_perp("BTC", NOW, fetcher=spy)
+    assert called == ["BTCUSDT"]
+
+
+def test_the_positioning_families_are_declared_and_disjoint_from_flow():
+    """t6 lit LES DEUX (split pour son CVD, OI pour sa jambe positioning)
+    donc il apparaît dans les deux ensembles ; t7 et t8 ne lisent que le
+    positioning, et le commentaire de FLOW_FAMILIES le dit déjà."""
+    assert "t7_crowded" in scan.POSITIONING_FAMILIES
+    assert "t8_liq_compression" in scan.POSITIONING_FAMILIES
+    assert "t6_cvd_oi" in scan.POSITIONING_FAMILIES
+    assert "t7_crowded" not in scan.FLOW_FAMILIES
+    assert "t8_liq_compression" not in scan.FLOW_FAMILIES
+
+
+def test_the_gate_names_the_counter_it_will_increment():
+    """CONSTAT DU GATE QA (2026-08-13) : la version précédente de ce test
+    assérait la PRÉSENCE TEXTUELLE de `summary["no_positioning"]` dans le
+    source. Il aurait donc survécu à un compteur incrémenté au mauvais
+    endroit — « exactement la forme du défaut du 13 août », dit le gate,
+    et il a raison. On teste la décision elle-même."""
+    # Un book Hyperliquid sans positioning : la famille est sautée, et le
+    # compteur est NOMMÉ.
+    assert scan.axis_gate("t7_crowded", "xyz:GOLD", [], {}) == "no_positioning"
+    assert scan.axis_gate("t8_liq_compression", "xyz:GOLD", [], {}) \
+        == "no_positioning"
+    # Le même book AVEC de l'OI : plus aucune raison de sauter.
+    with_oi = {"oi_series": [{"t": 1, "c": 10.0}]}
+    assert scan.axis_gate("t7_crowded", "xyz:GOLD", [], with_oi) is None
+
+
+def test_a_binance_book_is_never_gated_on_positioning():
+    assert scan.axis_gate("t7_crowded", "BTC", [],
+                          {"oi_series": [{"t": 1}]}) is None
+
+
+def test_a_flow_family_without_a_taker_split_is_gated_and_named():
+    """Sans split, le delta se calcule `2*tb - v` avec tb absent : le
+    signal ne serait pas faible, il serait FABRIQUÉ (-volume à chaque
+    bougie)."""
+    no_split = [{"t": 1, "v": 100.0, "c": 1.0}]
+    assert scan.axis_gate("t3_capitulation", "xyz:GOLD", no_split, {}) \
+        == "no_flow"
+    with_split = [{"t": 1, "v": 100.0, "tb": 60.0, "c": 1.0}]
+    assert scan.axis_gate("t3_capitulation", "xyz:GOLD", with_split, {}) \
+        is None
+
+
+def test_no_declared_instrument_can_be_missing_from_the_venue_table():
+    """CONSTAT [Q2] DU GATE : `VENUES.get(asset, "binance")` retombe sur
+    Binance pour tout asset absent de la table. Un book Hyperliquid
+    oublié là reproduirait EXACTEMENT le défaut que ce diff ferme —
+    requête fapi sur un symbole inexistant, exception avalée, zéro
+    détection — et contredirait la doctrine appliquée juste à côté dans
+    `pair_by_name`, qui refuse l'inconnu au lieu de le deviner.
+
+    Le défaut par nom est sûr à UNE condition : que tout instrument
+    scanné soit déclaré. C'est ce que ce test verrouille.
+    """
+    from openinterests.intraday import instruments
+    for asset in scan.ASSETS:
+        assert asset in instruments.ASSET_CLASS, (
+            f"{asset} est scanné mais absent d'ASSET_CLASS")
+        if ":" in asset:
+            assert asset in instruments.VENUE_OF, (
+                f"{asset} porte un dex mais n'est pas dans VENUE_OF — "
+                "il retomberait silencieusement sur Binance")

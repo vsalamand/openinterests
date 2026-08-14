@@ -1,0 +1,178 @@
+"""Le contrôle d'effet du déploiement — le garde du garde.
+
+CE FICHIER EXISTE PARCE QUE LE GATE QA A BLOQUÉ SA PROPRE LIVRAISON.
+Le premier contrôle demandait « est-ce que data/hlflow_health.json
+existe ? » — or le handler SIGTERM du daemon SORTANT écrit exactement ce
+fichier en partant. À partir du deuxième déploiement il est donc toujours
+là, toujours frais, écrit par le processus qui vient de MOURIR : un
+nouveau daemon écrivant zéro octet serait passé à chaque fois. Le
+contrôle construit pour attraper la demi-heure à zéro octet l'aurait
+masquée.
+"""
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+spec = importlib.util.spec_from_file_location(
+    "hlflow_effect", REPO / "deploy" / "hlflow_effect.py")
+eff = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(eff)
+
+T = 1_786_650_000
+
+
+def test_the_outgoing_daemons_farewell_note_is_not_proof_of_life():
+    """LE CONSTAT DU GATE, en une assertion. Sans elle, tout déploiement
+    ultérieur est vert par construction."""
+    ok, why = eff.verdict({"at": T + 1, "stopped": "SIGTERM",
+                           "dropped": {}}, T)
+    assert ok is False
+    assert "farewell" in why or "SIGTERM" in why
+
+
+def test_a_record_written_before_the_restart_is_stale():
+    ok, why = eff.verdict({"at": T - 30, "frames": 900}, T)
+    assert ok is False and "BEFORE" in why
+
+
+def test_a_record_from_this_daemon_passes():
+    ok, why = eff.verdict({"at": T + 5, "frames": 68, "uptime_s": 30}, T)
+    assert ok is True and str(T + 5) in why
+
+
+def test_no_record_at_all_fails():
+    ok, why = eff.verdict(None, T)
+    assert ok is False and "never signed on" in why
+
+
+def test_a_corrupt_timestamp_fails_rather_than_raising():
+    """Un vérificateur qui plante cesse de répondre, et le shell lit ce
+    silence comme un code de sortie qu'il n'a pas voulu dire."""
+    for bad in ({"at": None}, {"at": "hier"}, {}):
+        ok, _ = eff.verdict(bad, T)
+        assert ok is False, bad
+
+
+def test_an_unreadable_file_reads_as_no_record(tmp_path):
+    p = tmp_path / "health.json"
+    p.write_text("{ pas du json", encoding="utf-8")
+    assert eff.read_health(p) is None
+    assert eff.read_health(tmp_path / "absent.json") is None
+
+
+def test_the_exit_code_is_what_the_shell_gates_on(tmp_path, monkeypatch):
+    """CONSTAT DU GATE QA : la version précédente finissait par
+    `assert "!!" in ... or True` — une assertion qui ne peut JAMAIS
+    échouer. Le test serait resté vert même si tout le message
+    disparaissait. C'est le motif « vert par absence » que le gate
+    existe pour attraper, dans le fichier de test du garde lui-même."""
+    good = tmp_path / "good.json"
+    good.write_text(json.dumps({"at": T + 5, "frames": 1}), encoding="utf-8")
+    monkeypatch.setattr(eff, "read_health", lambda p=None: json.loads(
+        good.read_text()))
+    assert eff.main([str(T)]) == 0
+
+    farewell = {"at": T + 5, "stopped": "SIGTERM"}
+    monkeypatch.setattr(eff, "read_health", lambda p=None: farewell)
+    assert eff.main([str(T)]) == 1
+
+
+def test_the_reason_is_always_printed_whichever_way_it_goes(capsys,
+                                                            monkeypatch):
+    monkeypatch.setattr(eff, "read_health", lambda p=None: None)
+    eff.main([str(T)])
+    assert "!!" in capsys.readouterr().out
+    monkeypatch.setattr(eff, "read_health",
+                        lambda p=None: {"at": T + 1})
+    eff.main([str(T)])
+    assert "OK:" in capsys.readouterr().out
+
+
+def test_the_deploy_script_gates_on_the_effect_not_only_on_active():
+    """CONSTAT [Q3] DU GATE : la branche d'échec n'était qu'un `echo`,
+    seul `is-active` conditionnait l'exit 1 — donc un daemon actif et
+    muet laissait le job VERT, et personne ne relit un job vert."""
+    sh = (REPO / "deploy" / "restart-hlflow.sh").read_text(encoding="utf-8")
+    assert "hlflow_effect.py" in sh
+    assert 'if [ "$EFFECT" != "1" ]; then' in sh
+    # et l'exit doit être dans la branche, pas seulement un message
+    after = sh.split('if [ "$EFFECT" != "1" ]; then', 1)[1]
+    assert "exit 1" in after.split("fi", 1)[0]
+
+
+def test_the_daemon_signs_its_start_so_silence_is_not_death():
+    """Sans signature au démarrage, le fichier de santé n'apparaît qu'au
+    premier frame : un marché légitimement calme (week-end, session RWA
+    fermée) devient indiscernable d'un daemon qui n'a jamais connecté."""
+    ws_src = (REPO / "deploy" / "hlflow_ws.py").read_text(encoding="utf-8")
+    assert '"subscribed": len(coins)' in ws_src
+
+
+def test_the_deploy_distinguishes_a_broken_checker_from_a_silent_daemon():
+    """CONSTAT [Q3] DU GATE QA : si le vérificateur plante (ImportError,
+    venv cassé), la version précédente affichait « the daemon is ACTIVE
+    and has produced nothing » — une panne du CONTRÔLE déguisée en défaut
+    du CONTRÔLÉ. Trois issues, pas deux."""
+    sh = (REPO / "deploy" / "restart-hlflow.sh").read_text(encoding="utf-8")
+    assert 'EFFECT=x' in sh
+    assert "the effect CHECKER itself did not run" in sh
+    # et les deux branches sortent en 1 : bloquer est juste dans les deux
+    # cas, c'est le DIAGNOSTIC qui devait différer.
+    for marker in ('if [ "$EFFECT" = "x" ]; then',
+                   'if [ "$EFFECT" != "1" ]; then'):
+        # `\nfi`, pas `fi` : couper sur « fi » attrape le « fi » de
+        # « fix the checker first » et le test échoue pour une raison qui
+        # n'a rien à voir avec ce qu'il mesure.
+        assert "exit 1" in sh.split(marker, 1)[1].split("\nfi", 1)[0]
+
+
+def test_the_deploy_checks_out_everything_the_installer_uses():
+    """CONSTAT [Q6] DU GATE QA : restart-hlflow.sh prend 4 fichiers puis
+    source hlflow-install.sh, qui pourrait un jour en référencer un 5e —
+    absent du checkout, donc pris sur `main`, donc silencieusement
+    périmé. Ce test échoue le jour où ça arrive."""
+    sh = (REPO / "deploy" / "restart-hlflow.sh").read_text(encoding="utf-8")
+    inst = (REPO / "deploy" / "hlflow-install.sh").read_text(encoding="utf-8")
+    checked = sh.split("git checkout --quiet FETCH_HEAD --", 1)[1] \
+                .split("||", 1)[0]
+    for path in ("deploy/hlflow_ws.py", "deploy/hlflow.service"):
+        if path.split("/")[-1] in inst:
+            assert path in checked, f"{path} used by the installer, not fetched"
+    # hlflow_effect.py est lancé par restart-hlflow lui-même : il doit
+    # voyager avec, sinon le contrôle tourne dans sa version de `main`.
+    assert "hlflow_effect.py" in checked, \
+        "the effect checker must be fetched with the code it verifies"
+
+
+def test_every_channel_that_touches_the_shared_tree_takes_the_lock():
+    """TROUVÉ AU PREMIER TIR DU CANAL QA (2026-08-13) :
+
+        error: cannot lock ref 'refs/remotes/origin/<branche>':
+               is at 033c5f2 but expected 3625acc
+
+    La sonde précédente tournait encore et tenait la ref pendant que le
+    gate la refetchait. Tous les canaux de marqueur partagent UN seul
+    ~/openinterests, et chacun avait été écrit comme s'il était seul.
+
+    `-w` et non `-n` : une revue qui attend son tour est correcte, une
+    revue SAUTÉE rendrait 0 sans avoir rien jugé — un feu vert
+    imaginaire, exactement ce que le gate existe pour empêcher.
+    """
+    for name in ("run-qa.sh", "restart-hlflow.sh"):
+        sh = (REPO / "deploy" / name).read_text(encoding="utf-8")
+        assert "/tmp/oi-tree.lock" in sh, name
+        assert "flock -w" in sh, f"{name} must WAIT for the tree, not skip"
+        assert "flock -n 8" not in sh, name
+    # CONSTAT [Q5/Q6] DU GATE : le message de commit nommait TROIS
+    # canaux partageant l'arbre, la boucle n'en couvrait que deux. La
+    # sonde ne prend pas le verrou parce qu'elle ne touche plus l'arbre
+    # du tout — et c'est ÇA qu'il faut verrouiller, sinon la prochaine
+    # sonde qui refait un checkout rouvre la course sans que rien ne le
+    # dise.
+    probe = (REPO / "deploy" / ".probe").read_text(encoding="utf-8")
+    touches_tree = any(k in probe for k in ("git checkout", "git fetch",
+                                            "git reset"))
+    assert not touches_tree or "/tmp/oi-tree.lock" in probe, (
+        "deploy/.probe touche l'arbre partagé sans prendre le verrou")

@@ -32,6 +32,34 @@ called untradable). Four measures, in order of impact:
 Also: verify anything schedule-shaped with `date -u` before stating it —
 "the next Day Trade is Monday" on a Thursday was a plain attention slip.
 
+## NOTHING MERGES WITHOUT THE QA GATE (2026-08-13)
+
+Vincent, after a day in which seven defects were found in PRODUCTION:
+*"Le passage QA n'est pas un comex. C'est un leader dans l'équipe du
+cto, qui est piloté avec sonnet, pas fable. Et il doit faire un gate
+complet. Rien ne merge sans passage qa."*
+
+    # depuis le container : écrire l'heure UTC dans deploy/.qa,
+    # commit, push -> qa.yml SSH le VPS (seul porteur de la clé).
+    # En local avec une clé : python3 analysis/qa.py --base origin/main
+
+**Between the tests and the merge, every time.** Exit 0 = merge; exit 1
+= fix and re-run. It fails CLOSED: an unreadable verdict, an empty
+answer or a dead API all BLOCK, because a gate that passes when it
+cannot judge is decorative.
+
+- **It is not `/code-review` twice.** `/code-review` reads the code;
+  the QA gate asks one question — *is the evidence that this works real
+  or merely asserted?* On 2026-08-13 code review alone would have caught
+  one defect of seven. The other six were GREEN: 1192 tests passing,
+  health_check at zero, `active (running)`, cron firing every five
+  minutes. Nothing was wrong; everything was mute.
+- **It is the CTO's team, not a comex seat.** The CTO answers *before*
+  ("what breaks quietly, by design"); QA answers *after* ("is the proof
+  real"). Sonnet, not Fable — defect volume against a written grid.
+- **A finding it raises is fixed in the same loop**, not deferred. The
+  gate exists because deferral is how the six survived.
+
 ## Architecture decisions go through the CTO seat (2026-08-13)
 
 Vincent, standing: *"Toute décision d'architecture doit dorénavant être
