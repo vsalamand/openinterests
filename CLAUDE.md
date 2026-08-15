@@ -222,6 +222,21 @@ runs unattended on an EU VPS; this repo is the whole system.
   ("is the proof real"). **Sonnet, not Fable** (Vincent's call): defect
   volume against a written grid is exactly the 2026-08-10 model policy,
   Fable stays for frontier judgement.
+  **AND NO FALLBACK** (2026-08-15, Vincent: *"CE N'EST PAS NORMAL
+  D'UTILISER FABLE"*): the gate passed the shared model tuple, whose
+  second entry is Fable, and `_anthropic_call` switches to it whenever
+  Sonnet errors OR returns empty. That fired on every pass of that day —
+  about ten times, at 3-5x the price. The warning line existed and
+  prevented nothing: **an alert that does not block is a cost decision
+  annulled by an exception nobody reads.** The gate now takes
+  `(QA_MODEL,)`, a one-element tuple, and a model failure BLOCKS — which
+  is already its doctrine everywhere else (unreadable verdict, empty
+  answer, dead API). Buying a more expensive judge to route around a
+  failure was the one exception, and it was silent. The silence is
+  closed too: `_anthropic_call` now prints WHY it falls through — the
+  error, or an empty answer with its token budget — because the cause
+  was swallowed with the exception and nobody could tell an API overload
+  from a starved reasoning budget.
   **The regularity to carry**: five of the seven defects were shouting
   their own error, in writing, continuously, into a log or a status
   page that nothing reads. The expensive gap in this project is not

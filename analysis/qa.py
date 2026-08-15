@@ -70,6 +70,11 @@ EMPTY_ANSWER = "(empty response from all models)"
 #: qui doit citer fichier et ligne écrit davantage qu'un avis.
 QA_MAX_TOKENS = 16_000
 
+#: LE SEUL modèle du gate. Un tuple d'un élément, pas une liste avec un
+#: repli : la politique modèle du 2026-08-13 dit « Sonnet, pas Fable »,
+#: et un repli automatique la contourne sans que personne ne décide.
+QA_MODEL = "claude-sonnet-5"
+
 
 class GitFailed(RuntimeError):
     """git n'a pas pu produire le diff. Ce n'est PAS un diff vide."""
@@ -311,13 +316,24 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
         out("QA: diff vide — rien à juger.")
         return 0
     if call is None:
-        from panel import ANTHROPIC_MODELS, _anthropic_call
-        # SONNET D'ABORD (Vincent : « piloté avec Sonnet, pas Fable »).
-        # C'est du volume de chasse aux défauts contre une grille écrite,
-        # pas du jugement de frontière — le même argument que la politique
-        # modèle du 2026-08-10.
+        from panel import _anthropic_call
+        # SONNET, ET RIEN D'AUTRE (Vincent, 2026-08-15 : « CE N'EST PAS
+        # NORMAL D'UTILISER FABLE »).
+        #
+        # La version précédente passait `ANTHROPIC_MODELS`, dont Fable est
+        # le second. `_anthropic_call` bascule dessus quand Sonnet échoue
+        # OU rend une réponse vide — et le 2026-08-15 ça s'est produit à
+        # chaque passage de la journée, une dizaine de fois, à 3-5x le
+        # prix. La ligne d'alerte le disait ; elle n'empêchait rien.
+        #
+        # UN GATE QUI NE PEUT PAS JUGER BLOQUE, IL N'ACHÈTE PAS UN AUTRE
+        # JUGE. C'est déjà sa doctrine partout ailleurs (verdict
+        # illisible, réponse vide, API morte : BLOCK). Payer un modèle
+        # cinq fois plus cher pour contourner une panne était la seule
+        # exception, et elle annulait une décision de coût de Vincent.
         def call(prompt, brief):
-            return _anthropic_call(prompt, brief, models=ANTHROPIC_MODELS,
+            return _anthropic_call(prompt, brief,
+                                   models=(QA_MODEL,),
                                    max_tokens=QA_MAX_TOKENS)
     out(f"# QA — gate de livraison (base {base})\n")
 

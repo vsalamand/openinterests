@@ -565,7 +565,14 @@ def _anthropic_call(prompt: str, brief: str, *, client=None,
                            if getattr(b, "type", "") == "text").strip()
             if text:
                 return f"[{model}]\n{text}"
+            # VIDE N'EST PAS UNE PANNE SILENCIEUSE. Le repli coûte 3-5x
+            # et personne ne savait POURQUOI il se déclenchait : la
+            # cause était avalée avec l'exception. Elle s'imprime.
+            print(f"!! {model} a répondu VIDE (raisonnement au-delà du "
+                  f"budget de {max_tokens} jetons) — repli sur le suivant")
         except Exception as e:  # noqa: BLE001 — try the fallback model
+            print(f"!! {model} a échoué ({type(e).__name__}: "
+                  f"{str(e)[:160]}) — repli sur le suivant")
             last = e
     if last:
         raise last

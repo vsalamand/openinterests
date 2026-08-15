@@ -520,3 +520,40 @@ def test_the_fetch_retries_the_transient_that_killed_a_round():
     assert "-ge 3" in code, "le rejeu doit être BORNÉ"
     # et un échec définitif sort toujours en erreur
     assert 'echo "fetch main failed"; exit 1' in code
+
+
+def test_the_gate_never_falls_back_to_a_more_expensive_model():
+    """Vincent, 2026-08-15 : « CE N'EST PAS NORMAL D'UTILISER FABLE ».
+
+    La version précédente passait `ANTHROPIC_MODELS`, dont Fable est le
+    second : `_anthropic_call` basculait dessus dès que Sonnet échouait
+    ou rendait une réponse vide. C'est arrivé une dizaine de fois le
+    2026-08-15, à 3-5x le prix. La ligne d'alerte le signalait et
+    n'empêchait rien.
+
+    Un gate qui ne peut pas juger BLOQUE — c'est sa doctrine partout
+    ailleurs. Il n'achète pas un juge plus cher.
+    """
+    import inspect
+    src = inspect.getsource(qa.run_qa)
+    assert "models=(QA_MODEL,)" in src, \
+        "le gate peut de nouveau basculer de modèle"
+    assert qa.QA_MODEL == "claude-sonnet-5"
+
+
+def test_a_model_failure_blocks_instead_of_buying_another_one():
+    """L'effet, pas la constante : quand l'appel échoue, le verdict est
+    BLOCK et rien d'autre n'est appelé."""
+    calls = []
+
+    def dead(prompt, brief):
+        calls.append(prompt)
+        raise RuntimeError("529 overloaded")
+
+    lines = []
+    rc = qa.run_qa(diff="--- a/x\n+++ b/x\n@@\n+ligne\n", call=dead,
+                   out=lines.append)
+    text = "\n".join(lines)
+    assert rc == 1, text
+    assert qa.BLOCK in text
+    assert len(calls) == 1, "le gate a réessayé avec un autre modèle"
