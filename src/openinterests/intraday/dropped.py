@@ -61,12 +61,20 @@ def path_for(data_dir) -> Path:
 
 def record(data_dir, *, ts: int, asset: str, family: str, reason: str,
            direction: "str | None" = None,
-           missing_axes: "list | None" = None) -> dict:
-    """Écrit une ligne et la rend (les tests lisent le retour).
+           missing_axes: "list | None" = None) -> "dict | None":
+    """Écrit une ligne et la rend — ou **None si l'écriture a échoué**.
 
     Best-effort au sens strict : un journal qui ne peut pas s'écrire ne
     doit jamais tuer un scan — la donnée manquait déjà, perdre en plus le
-    scan serait la double peine. L'échec s'imprime, il ne se propage pas.
+    scan serait la double peine. L'échec ne se propage donc pas.
+
+    MAIS IL SE REMONTE. La première version imprimait une ligne et
+    rendait la `row` quand même : l'appelant ne pouvait pas savoir si
+    l'écriture avait eu lieu, et le seul témoin était un `print` que
+    rien n'agrège — *« le journal qui existe précisément pour ne plus
+    confondre pas d'alpha et pas de données peut lui-même échouer en
+    silence »* (constat [Q1/Q3] du gate QA). Le retour `None` est ce que
+    le scan compte, et ce compte part dans le résumé.
     """
     row = {"ts": int(ts), "asset": asset, "family": family,
            "reason": reason}
@@ -84,6 +92,7 @@ def record(data_dir, *, ts: int, asset: str, family: str, reason: str,
             os.fsync(fh.fileno())
     except OSError as e:      # noqa: BLE001 — jamais bloquant
         print(f"dropped_axis_gate non journalisé ({type(e).__name__}: {e})")
+        return None
     return row
 
 

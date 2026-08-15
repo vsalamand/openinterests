@@ -1170,11 +1170,20 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
                     # statut, jamais lu par un calcul de R — une carte à
                     # axes `None` contaminerait les dénominateurs et le
                     # résolveur, ce que trois voix sur quatre ont refusé.
-                    dropped.record(
-                        Path(cards_path).parent,
-                        ts=setup.get("ts") or now_ts, asset=asset,
-                        family=setup["family"], reason=axis,
-                        direction=setup.get("direction"))
+                    if dropped.record(
+                            Path(cards_path).parent,
+                            ts=setup.get("ts") or now_ts, asset=asset,
+                            family=setup["family"], reason=axis,
+                            direction=setup.get("direction")) is None:
+                        # LE JOURNAL DES REJETS PEUT LUI-MÊME ÉCHOUER,
+                        # et il ne doit pas échouer en silence : sans ce
+                        # compteur, l'instrument construit pour ne plus
+                        # confondre « pas d'alpha » et « pas de données »
+                        # porterait exactement ce défaut (constat
+                        # [Q1/Q3] du gate). Le compteur part dans le
+                        # résumé, donc dans cron.log.
+                        summary["dropped_unwritten"] = summary.get(
+                            "dropped_unwritten", 0) + 1
                     continue
                 select_fn = (confluence_momentum
                              if setup["family"] == "t4_pullback"

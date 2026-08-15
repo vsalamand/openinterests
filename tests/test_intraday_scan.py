@@ -1046,14 +1046,40 @@ def test_a_dropped_setup_carries_no_R_and_no_status():
         assert required in row, required
 
 
-def test_the_dropped_journal_never_kills_a_scan(capsys):
-    """La donnée manquait déjà ; perdre en plus le scan serait la double
-    peine. L'échec d'écriture s'imprime, il ne se propage pas."""
+def test_a_failed_journal_write_is_reported_not_swallowed(capsys):
+    """CONSTAT [Q1/Q3] DU GATE QA.
+
+    La donnée manquait déjà ; perdre en plus le scan serait la double
+    peine, donc l'échec d'écriture ne se propage pas. Mais la première
+    version rendait la ligne QUAND MÊME : l'appelant ne pouvait pas
+    savoir si l'écriture avait eu lieu, et le seul témoin était un
+    `print` que rien n'agrège — le journal construit pour ne plus
+    confondre « pas d'alpha » et « pas de données » portait exactement
+    ce défaut.
+    """
     from openinterests.intraday import dropped
-    row = dropped.record("/proc/impossible/nope", ts=1, asset="BTC",
-                         family="t3", reason="no_flow")
-    assert row["asset"] == "BTC"
+    assert dropped.record("/proc/impossible/nope", ts=1, asset="BTC",
+                          family="t3", reason="no_flow") is None
     assert "non journalisé" in capsys.readouterr().out
+
+
+def test_the_scan_counts_a_journal_write_it_could_not_make(tmp_path,
+                                                           monkeypatch):
+    """Et le compte remonte dans le résumé, donc dans cron.log : un
+    échec que personne n'agrège est un échec silencieux."""
+    from openinterests.intraday import dropped
+    scan = _scan(tmp_path, monkeypatch)
+    _seed_cascade(tmp_path)
+    _seed_funding(tmp_path, rate=0.0001)
+    monkeypatch.setattr(scan, "axis_gate", lambda *a, **k: "no_flow")
+    monkeypatch.setattr(dropped, "record", lambda *a, **k: None)
+    summary = scan.scan_once(
+        D + 10 * 3600, cards_path=tmp_path / "cards.jsonl",
+        filtered_path=tmp_path / "filtered.jsonl",
+        send=None, candle_fetcher=lambda *a, **k: [],
+        funding_fetcher=lambda *a, **k: [],
+        oi_fetcher=lambda *a, **k: [], out=lambda *_: None)
+    assert summary.get("dropped_unwritten", 0) > 0
 
 
 def test_a_setup_the_data_gate_kills_leaves_a_line_in_the_journal(

@@ -67,6 +67,16 @@ def is_shadow(env: dict) -> bool:
     return str(raw or "").strip().lower() in ("1", "true", "yes", "on")
 
 
+#: Ce que dit le repli quand aucun jeton de bot BRIEF n'est identifiable.
+#: Bruyant par conception : le cas est une configuration incomplète, pas
+#: un état normal.
+CANNOT_MUTE = (
+    "[shadow] AUCUN jeton de bot BRIEF identifié (OI_TG_TOKEN_AGENT "
+    "n'est probablement pas configuré séparément) : TOUT envoi est "
+    "coupé, y compris les événements de cartes. Le pipeline continue — "
+    "les cartes s'émettent et se résolvent.")
+
+
 class ShadowCannotMute(RuntimeError):
     """Le shadow est armé et n'a rien à couper.
 
@@ -115,20 +125,27 @@ def wrap_send(send, env: dict, *, muted_tokens):
     if not is_shadow(env):
         return send
     muted = {t for t in (muted_tokens or ()) if t}
-    # UN SHADOW QUI NE COUPE RIEN DOIT REFUSER DE TOURNER, PAS PUBLIER.
-    # C'est la seule direction sûre : entre « le produit s'arrête parce
-    # que la configuration est incomplète » et « le produit publie ce
-    # qu'on a décidé de taire », la première est bruyante et réparable,
-    # la seconde est silencieuse et contredit une décision de Vincent.
-    if not muted:
-        raise ShadowCannotMute(
-            "OI_SHADOW est armé mais aucun jeton de bot BRIEF n'a été "
-            "identifié : le bot AGENT n'est probablement pas configuré "
-            "séparément (OI_TG_TOKEN_AGENT). Publier ici reviendrait à "
-            "envoyer les briefs que la décision du 2026-08-15 fait taire.")
+    # UN SHADOW QUI NE SAIT PAS QUOI COUPER COUPE TOUT — il ne publie
+    # pas, et il n'arrête pas le pipeline non plus.
+    #
+    # La première version levait `ShadowCannotMute`, que `run()`
+    # transformait en `return 2` : le run ENTIER s'arrêtait, donc plus
+    # aucune carte émise ni résolue — exactement ce que « shadow n'est
+    # pas un gel » promettait d'éviter, sur la configuration même que le
+    # correctif visait (constat [Q2] du gate QA).
+    #
+    # Les trois issues possibles, et pourquoi celle-ci : publier
+    # contredit une décision de Vincent ; arrêter le pipeline arrête la
+    # mesure qui est la raison d'être du shadow ; tout couper ne perd
+    # que les événements de cartes sur une configuration à un seul bot,
+    # et le dit fort. Le coût est réel, il est nommé, il est le plus
+    # petit des trois.
+    mute_all = not muted
+    if mute_all:
+        print(CANNOT_MUTE)
 
     def _send(token, chat_id, text, *a, **kw):
-        if token in muted:
+        if mute_all or token in muted:
             head = (text or "").strip().splitlines()
             print(f"[shadow] envoi lecteur supprimé "
                   f"({len(text or '')} caractères) : "

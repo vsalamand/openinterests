@@ -1992,12 +1992,13 @@ def run(*, getter, poster, client, telegram_send, now_ts, env,
         muted = shadow.brief_tokens(env, assets,
                                     asset_creds=_asset_creds,
                                     agent_creds=_agent_creds)
-        try:
-            telegram_send = shadow.wrap_send(telegram_send, env,
-                                             muted_tokens=muted)
-        except shadow.ShadowCannotMute as e:
-            print(f"ABORT: {e}")
-            return 2
+        # AUCUN `return` ICI. La première version arrêtait le run entier
+        # quand rien n'était coupable — donc plus aucune carte émise ni
+        # résolue, ce qui contredisait la promesse même du shadow
+        # (constat [Q2] du gate). `wrap_send` coupe tout dans ce cas et
+        # le dit ; le pipeline continue.
+        telegram_send = shadow.wrap_send(telegram_send, env,
+                                         muted_tokens=muted)
         print(f"[shadow] {shadow.BANNER}")
         print(f"[shadow] {shadow.EXIT_CONDITION}")
 

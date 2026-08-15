@@ -64,20 +64,30 @@ def test_a_suppressed_send_says_so(capsys):
     assert "[shadow]" in out and "Decision Box" in out
 
 
-def test_a_shadow_that_can_mute_nothing_refuses_to_run():
-    """CONSTAT [Q1/Q6] DU GATE QA, et c'est le plus grave du lot.
+def test_a_shadow_that_cannot_tell_the_bots_apart_mutes_everything(capsys):
+    """DEUX CONSTATS DU GATE, dans les deux sens.
 
-    La première version rendait un envoyeur qui ne coupait RIEN quand
-    l'ensemble à couper était vide — shadow armé, bannière affichée,
-    health_check vert, et le produit publiant exactement les briefs
-    perdants qu'il prétendait taire. Entre « le produit s'arrête parce
-    que la configuration est incomplète » et « le produit publie ce
-    qu'on a décidé de taire », seule la première est réparable.
+    [Q1/Q6] La première version rendait un envoyeur qui ne coupait RIEN
+    quand l'ensemble à couper était vide — shadow armé, bannière
+    affichée, health_check vert, et le produit publiant exactement les
+    briefs perdants qu'il prétendait taire.
+
+    [Q2] La deuxième levait, et `run()` transformait ça en `return 2` :
+    le run entier s'arrêtait, donc plus aucune carte émise ni résolue —
+    ce que « shadow n'est pas un gel » promettait d'éviter, sur la
+    configuration même que le correctif visait.
+
+    Des trois issues, couper TOUT est la moins chère : publier
+    contredit une décision, arrêter le pipeline arrête la mesure qui est
+    la raison d'être du shadow. Le coût — les événements de cartes se
+    taisent aussi sur une configuration à un seul bot — est réel et il
+    est annoncé fort.
     """
-    import pytest
-    with pytest.raises(shadow.ShadowCannotMute):
-        shadow.wrap_send(lambda t, c, x: "sent", {"OI_SHADOW": "1"},
-                         muted_tokens=set())
+    wrapped = shadow.wrap_send(lambda t, c, x: "sent", {"OI_SHADOW": "1"},
+                               muted_tokens=set())
+    assert wrapped("n-importe-quel-jeton", "c", "un brief") is None
+    out = capsys.readouterr().out
+    assert "AUCUN jeton" in out and "pipeline continue" in out
 
 
 def test_one_bot_configurations_do_not_silently_empty_the_muted_set():
@@ -100,13 +110,16 @@ def test_one_bot_configurations_do_not_silently_empty_the_muted_set():
     one = {"TELEGRAM_BOT_TOKEN": "tok"}
     assert shadow.brief_tokens(one, ["BTC"], asset_creds=asset_creds,
                                agent_creds=agent_creds) == set()
-    # …et le shadow refuse alors de tourner plutôt que de publier
-    import pytest
-    with pytest.raises(shadow.ShadowCannotMute):
-        shadow.wrap_send(lambda *a: None, {"OI_SHADOW": "1"},
-                         muted_tokens=shadow.brief_tokens(
-                             one, ["BTC"], asset_creds=asset_creds,
-                             agent_creds=agent_creds))
+    # …et le shadow coupe alors TOUT plutôt que de publier — sans
+    # arrêter le pipeline, qui est la raison d'être du shadow.
+    sent = []
+    wrapped = shadow.wrap_send(lambda t, c, x: sent.append(x),
+                               {"OI_SHADOW": "1"},
+                               muted_tokens=shadow.brief_tokens(
+                                   one, ["BTC"], asset_creds=asset_creds,
+                                   agent_creds=agent_creds))
+    wrapped("tok", "c", "un brief perdant")
+    assert sent == [], "un brief est parti sur une configuration à un bot"
 
     # La configuration de production : deux bots, deux actifs
     prod = {"TELEGRAM_BOT_TOKEN": "tok-default",

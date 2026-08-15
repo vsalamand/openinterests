@@ -552,13 +552,22 @@ def static_checks() -> None:
     # run-intraday publierait le brief de 13:00 en croyant se taire —
     # une décision appliquée à moitié, ce qui est pire que pas appliquée
     # du tout, parce que personne ne la vérifie deux fois.
-    daily_sh = (REPO / "deploy" / "run-daily.sh").read_text(encoding="utf-8")
-    intra_sh = (REPO / "deploy" / "run-intraday.sh").read_text(encoding="utf-8")
-    armed = ["OI_SHADOW=1" in t for t in (daily_sh, intra_sh)]
-    check(all(armed) or not any(armed),
-          "the shadow decision is applied to BOTH runners or to neither "
-          "(a half-applied product decision publishes what it claims to "
-          "silence)")
+    # LES TROIS runners, pas deux : `run-eventcheck.sh` publie un BRIEF
+    # COMPLET quand une clôture casse un trigger permanent, de nuit. Il
+    # manquait au premier armement et la parité ne le regardait pas —
+    # la décision avait donc un trou que rien de vert ne signalait
+    # (constat [Q4] du gate QA).
+    armed = {sh: "OI_SHADOW=1" in (REPO / "deploy" / sh).read_text(
+        encoding="utf-8")
+        for sh in ("run-daily.sh", "run-intraday.sh", "run-eventcheck.sh")}
+    check(all(armed.values()) or not any(armed.values()),
+          "the shadow decision is applied to EVERY publishing runner or to "
+          "none (armed: "
+          + ", ".join(k for k, v in sorted(armed.items()) if v)
+          + " / not armed: "
+          + (", ".join(k for k, v in sorted(armed.items()) if not v) or "—")
+          + ") — a half-applied product decision publishes what it claims "
+            "to silence")
 
     # UNE QUESTION POSÉE À UN SIÈGE A-T-ELLE SA RÉPONSE DANS LE DÉPÔT ?
     #
