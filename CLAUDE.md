@@ -6,6 +6,53 @@ runs unattended on an EU VPS; this repo is the whole system.
 
 ## Product decisions (do not re-litigate)
 
+- **THE READER PRODUCT IS IN SHADOW — it runs, it no longer publishes**
+  (2026-08-15, Vincent: *"Ok avec A"*, on the unanimous recommendation of
+  all four comex voices, which scored the state of the product 2/5 · 2/5
+  · 2/5). **The fact that decided it**: the reader product loses
+  **−0.473R per trade** and a mechanical 2R control beats it (−0.166R;
+  on BTC, −0.123 against −0.516). Publishing losing briefs while the
+  measurement is being repaired was defensible to no seat — the CPO:
+  *"le lecteur reçoit des briefs perdants aujourd'hui ; geler ou passer
+  le produit en shadow jusqu'à ce que le maillon sélection soit mesuré
+  proprement est la seule position défendable"*.
+  **Shadow is not a freeze, and the difference is the whole point**:
+  generation, gate, lint, `briefs/`, card EMISSION and RESOLUTION, the
+  dashboard, the panel, the smoke and the AGENT bot all continue — the R
+  keeps accumulating, which is what lets the phase-4 clock start. Only
+  the BRIEF bot goes quiet.
+  **The cut is by DESTINATION, not by call site**: the runner carries
+  ~15 `telegram_send` calls, and a shadow that misses one publishes a
+  losing brief while believing it is silent. `shadow.wrap_send` replaces
+  the send function once, at the entry point, and mutes the BRIEF
+  tokens — the two-products/two-channels boundary of 2026-08-06 doing
+  the work. A call site added tomorrow is covered without anyone
+  thinking about it.
+  **It is ARMED IN THE REPO, not in `.env`** (`export OI_SHADOW=1` in
+  both runners): a product decision belongs where it can be read, not in
+  a secrets file nobody re-reads. health_check fails if it is armed in
+  one runner and not the other — a half-applied decision publishes what
+  it claims to silence.
+  **And it is VISIBLE**: the dashboard carries the banner above every
+  figure, asserted by health_check. A reader who stops receiving briefs
+  with nothing said anywhere cannot tell a DECISION from an OUTAGE, and
+  this project has already paid two days of dead product nobody saw.
+  **Exit condition, written on the day of entry** so the shadow cannot
+  become a permanent freeze nobody decided: when the selection link is
+  properly measured (phase 1 repaired, phase 2 pre-registered) — and it
+  is Vincent's call, never the agent's. Plan of record:
+  **docs/PLAN-FINIR.md**, whose four phases each cite the seat that
+  asked for them.
+  **What the comex corrected in the agent's framing** (worth carrying):
+  the expensive defect was neither throughput nor the threshold, but a
+  *causal chain break between "candidate" and "measured"* — `axis_gate`
+  killing setups with no trace, and the attribution reading the twin arm
+  (n=2) instead of deriving on the raw population (n=17) that already
+  carries the score. **A population-definition problem before an alpha
+  problem.** And the order that follows: measure first, tune second —
+  rebuilding selection rules before repairing the reading that measures
+  them is the drift the CEO seat named outright.
+
 - **THE RIGHT COMEX SEAT IS CONSULTED BEFORE A SOLUTION IS PROPOSED, NOT
   AFTER** (2026-08-15, Vincent: *"Je veux que tu consultes
   systématiquement les membres du comex approprié avant de proposer des

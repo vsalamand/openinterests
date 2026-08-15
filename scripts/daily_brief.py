@@ -34,6 +34,7 @@ from openinterests.cards import emit as cards_emit
 from openinterests.cards import resolver as cards_resolver
 from openinterests.metrics import append_metrics
 from openinterests import gen_budget
+from openinterests import shadow
 from openinterests.cost import CostTracker, cost as _cost
 from openinterests.data.assemble import assemble_state
 from openinterests.data.levels import build_derived
@@ -1768,6 +1769,7 @@ def _ruleset_changelog(n: int = 5) -> list:
 def _write_dashboard(ctx: dict, cards_path, *, metrics_path, outcomes_path,
                      shadow_path, now_ts: int, public_dir=None,
                      briefs_dir=None, health_line: "str | None" = None,
+                     shadow_banner: "str | None" = None,
                      ) -> "Path | None":
     """Write the state page. EVERY run, not only Friday.
 
@@ -1855,7 +1857,8 @@ def _write_dashboard(ctx: dict, cards_path, *, metrics_path, outcomes_path,
                                 filtered_states=filtered_states,
                                 changelog=_ruleset_changelog(),
                                 roadmap=_roadmap_status(),
-                                research=_research_state())
+                                research=_research_state(),
+                                shadow_banner=shadow_banner)
         (pub / "index.html").write_text(html, encoding="utf-8")
         print(f"dashboard written ({len(states)} card(s), {len(charts)} chart(s))")
         return pub / "index.html"
@@ -1970,6 +1973,22 @@ def run(*, getter, poster, client, telegram_send, now_ts, env,
     ts = _iso(now_ts)
     assets = [a.strip().upper()
               for a in (env.get("OI_ASSETS") or DEFAULT_ASSETS).split(",") if a.strip()]
+
+    # LE SHADOW EST POSÉ ICI, UNE FOIS (Vincent 2026-08-15, « Ok avec A »
+    # sur la recommandation unanime du comex). L'enveloppe remplace la
+    # fonction d'envoi elle-même : aucun des ~15 sites d'appel n'a de
+    # condition à porter, donc aucun ne peut la manquer — et un envoi
+    # ajouté demain est couvert sans que personne y pense. La coupure est
+    # par DESTINATION : le bot BRIEF se tait, le bot AGENT continue,
+    # parce que ce sont les faits de mesure et que le comex demande
+    # précisément qu'ils restent visibles.
+    if shadow.is_shadow(env):
+        brief_tokens = {token} | {_asset_creds(env, a)[0] for a in assets}
+        brief_tokens -= {_agent_creds(env, assets[0])[0]} if assets else set()
+        telegram_send = shadow.wrap_send(telegram_send, env,
+                                         muted_tokens=brief_tokens)
+        print(f"[shadow] {shadow.BANNER}")
+        print(f"[shadow] {shadow.EXIT_CONDITION}")
 
     # Setup-card resolver (SPEC §5): once per run — the journal spans all
     # assets and resolution is deterministic over candle history.
@@ -2104,6 +2123,8 @@ def run(*, getter, poster, client, telegram_send, now_ts, env,
                      outcomes_path=outcomes_path, shadow_path=shadow_path,
                      now_ts=now_ts, briefs_dir=briefs_dir,
                      health_line=health_line,
+                     shadow_banner=(shadow.BANNER if shadow.is_shadow(env)
+                                    else None),
                      public_dir=env.get("OI_PUBLIC_DIR"))
     _maybe_send_weekly(token, chat_id, telegram_send, now_ts,
                        metrics_path=metrics_path,

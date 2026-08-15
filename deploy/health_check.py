@@ -522,6 +522,21 @@ def static_checks() -> None:
             check("flock" in ln and "/tmp/oi-tree.lock" in ln,
                   f"{wf}: the line running `git fetch` takes the tree lock "
                   "(one tree, one writer at a time)")
+    # LE SHADOW EST-IL RÉELLEMENT ARMÉ DANS LES DEUX RUNNERS ?
+    #
+    # Vincent a tranché « A » le 2026-08-15 : le produit lecteur ne
+    # publie plus. Un shadow armé dans run-daily et oublié dans
+    # run-intraday publierait le brief de 13:00 en croyant se taire —
+    # une décision appliquée à moitié, ce qui est pire que pas appliquée
+    # du tout, parce que personne ne la vérifie deux fois.
+    daily_sh = (REPO / "deploy" / "run-daily.sh").read_text(encoding="utf-8")
+    intra_sh = (REPO / "deploy" / "run-intraday.sh").read_text(encoding="utf-8")
+    armed = ["OI_SHADOW=1" in t for t in (daily_sh, intra_sh)]
+    check(all(armed) or not any(armed),
+          "the shadow decision is applied to BOTH runners or to neither "
+          "(a half-applied product decision publishes what it claims to "
+          "silence)")
+
     # UNE QUESTION POSÉE À UN SIÈGE A-T-ELLE SA RÉPONSE DANS LE DÉPÔT ?
     #
     # Le 2026-08-15, répondre à « que dit le CTO » a demandé de
@@ -789,6 +804,37 @@ def daily_skips(now_ts: int, repo=None) -> "tuple[bool, str]":
     return True, f"{len(fresh)} daily skip(s) in 3 days"
 
 
+def shadow_is_visible(env=None, public_dir=None) -> "tuple[bool, str]":
+    """(ok, pourquoi) — si le produit est en shadow, la page le DIT-elle ?
+
+    Vincent a choisi le shadow le 2026-08-15 : le produit lecteur ne
+    publie plus, les cartes continuent. Un lecteur qui cesse de recevoir
+    ses briefs sans rien voir nulle part ne peut pas distinguer une
+    DÉCISION d'une PANNE — et ce projet a déjà payé deux jours d'arrêt
+    produit que personne n'a vus. La bannière n'est donc pas décorative :
+    elle est ce qui rend la décision lisible.
+
+    Conditionnelle dans les deux sens : shadow éteint ⇒ pas de bannière
+    attendue ; shadow allumé ⇒ bannière obligatoire sur la page servie.
+    """
+    import os
+    sys.path.insert(0, str(REPO / "src"))
+    from openinterests import shadow as _shadow
+    env = env if env is not None else os.environ
+    if not _shadow.is_shadow(env):
+        return True, "le produit publie (pas de shadow)"
+    page = Path(public_dir) if public_dir else Path("/var/www/openinterests")
+    index = page / "index.html"
+    if not index.exists():
+        return False, f"shadow actif et aucune page servie en {index}"
+    html = index.read_text(encoding="utf-8", errors="ignore")
+    if "SHADOW" not in html:
+        return False, ("shadow actif et la page servie ne le dit pas — "
+                       "un arrêt de publication invisible se lit comme "
+                       "une panne")
+    return True, "shadow actif et annoncé sur la page"
+
+
 def north_star_is_displayed(repo=None, public_dir=None) -> "tuple[bool, str]":
     """(ok, pourquoi) — le R cumulé est-il SUR LA PAGE SERVIE ?
 
@@ -947,6 +993,8 @@ def vps_checks(today: str) -> None:
     check(ok, f"positioning alerts: {why}")
     ok, why = north_star_is_displayed()
     check(ok, f"the north star is on the page: {why}")
+    ok, why = shadow_is_visible()
+    check(ok, f"shadow state: {why}")
     ran_today = f"=== {today}" in (REPO / "data" / "cron.log").read_text(
         encoding="utf-8", errors="ignore")[-20000:]
     if not ran_today:

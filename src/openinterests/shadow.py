@@ -1,0 +1,94 @@
+"""LE PRODUIT LECTEUR EN SHADOW — il tourne, il ne publie plus.
+
+Vincent, 2026-08-15 : *« Ok avec A »*, sur la recommandation unanime des
+quatre voix du comex. Le fait qui l'a emporté : le produit lecteur perd
+**−0,473R par trade** et un contrôle mécanique 2R le bat (−0,166R). Le
+CPO : *« le lecteur reçoit des briefs perdants aujourd'hui ; geler ou
+passer le produit en shadow jusqu'à ce que le maillon sélection soit
+mesuré proprement est la seule position défendable »*.
+
+CE QUI S'ARRÊTE, CE QUI CONTINUE
+--------------------------------
+Shadow n'est pas une pause. **Tout continue sauf la publication au
+lecteur** — c'est la condition pour que la mesure avance pendant la
+réparation, et c'est tout l'intérêt par rapport à un gel :
+
+* le brief est GÉNÉRÉ, gaté, linté, écrit dans `briefs/` ;
+* les cartes sont ÉMISES et RÉSOLUES — le R continue de s'accumuler,
+  donc la phase 4 peut démarrer son compteur ;
+* le dashboard, le panel, le smoke, le health check : inchangés ;
+* le bot de l'AGENT continue (post-mortems, événements de cartes) : ce
+  sont les faits de mesure, pas le brief perdant, et le comex demande
+  précisément que la mesure reste visible.
+
+Seul le **bot BRIEF** se tait.
+
+POURQUOI LA COUPURE EST PAR DESTINATION
+---------------------------------------
+Le projet porte déjà la frontière : deux produits, deux canaux
+(2026-08-06). Le bot BRIEF porte le brief et son `Previous call` ; le bot
+AGENT porte tout ce qui concerne les cartes. Couper par DESTINATAIRE
+plutôt que par site d'appel ferme la classe « on a oublié un envoi » par
+construction : il y a une quinzaine de `telegram_send` dans le runner, et
+un shadow qui en oublie un publie un brief perdant en croyant se taire.
+
+L'ENVELOPPE EST POSÉE UNE FOIS, À L'ENTRÉE
+------------------------------------------
+`wrap_send` remplace la fonction d'envoi elle-même. Aucun site d'appel
+n'a de condition à porter, donc aucun ne peut la manquer — et un envoi
+ajouté demain est couvert sans que personne y pense.
+"""
+from __future__ import annotations
+
+#: L'interrupteur. Absent ou vide -> le produit publie, exactement comme
+#: avant : un shadow qui s'active par défaut serait une panne muette.
+ENV_KEY = "OI_SHADOW"
+
+#: Ce que la bannière dit, sur toutes les surfaces. Une seule chaîne,
+#: parce qu'un état affiché à deux endroits avec deux libellés est le
+#: défaut de jumeaux que ce projet paie en boucle.
+BANNER = ("SHADOW — le produit lecteur ne publie pas. Les cartes "
+          "continuent d'être émises et résolues.")
+
+#: La condition de sortie, écrite le jour de l'entrée. Un shadow sans
+#: critère de fin devient un gel permanent que personne n'a décidé.
+EXIT_CONDITION = ("Sortie : quand le maillon sélection est mesuré "
+                  "proprement (phase 1 réparée, phase 2 pré-enregistrée) "
+                  "— arbitrage de Vincent, jamais de l'agent.")
+
+
+def is_shadow(env: dict) -> bool:
+    """Le produit lecteur est-il en shadow ?
+
+    Tolérant sur la forme (« 1 », « true », « yes ») et strict sur le
+    défaut : tout ce qui n'est pas explicitement vrai publie.
+    """
+    raw = (env or {}).get(ENV_KEY)
+    return str(raw or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def wrap_send(send, env: dict, *, muted_tokens):
+    """`send`, mais muet vers les destinations du produit lecteur.
+
+    `muted_tokens` est l'ensemble des jetons du bot BRIEF. Un envoi vers
+    un jeton absent de cet ensemble — le bot AGENT — passe normalement.
+
+    Rend une fonction qui a la MÊME signature, donc les appelants sont
+    inchangés ; et qui IMPRIME ce qu'elle avale, parce qu'un envoi
+    supprimé en silence est indiscernable d'un envoi qui a échoué, ce qui
+    est exactement la classe de défaut de ce projet.
+    """
+    if not is_shadow(env):
+        return send
+    muted = {t for t in (muted_tokens or ()) if t}
+
+    def _send(token, chat_id, text, *a, **kw):
+        if token in muted:
+            head = (text or "").strip().splitlines()
+            print(f"[shadow] envoi lecteur supprimé "
+                  f"({len(text or '')} caractères) : "
+                  f"{head[0][:70] if head else '(vide)'}")
+            return None
+        return send(token, chat_id, text, *a, **kw)
+
+    return _send

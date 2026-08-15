@@ -94,6 +94,27 @@ set -a
 [ -f .env ] && . ./.env
 set +a
 
+# LE PRODUIT LECTEUR EST EN SHADOW (Vincent, 2026-08-15 : « Ok avec A »,
+# sur la recommandation unanime des quatre voix du comex).
+#
+# Le fait qui a tranche : le produit lecteur perd -0,473R par trade et un
+# controle mecanique 2R le bat (-0,166R). Publier des briefs perdants
+# pendant qu'on repare la mesure n'etait defendable pour aucun siege.
+#
+# CE QUI CONTINUE : la generation, le gate, le lint, l'ecriture dans
+# briefs/, l'EMISSION et la RESOLUTION des cartes (le R continue de
+# s'accumuler, c'est la condition pour que le compteur de la phase 4
+# demarre), le dashboard, le panel, le smoke, le bot AGENT. Seul le bot
+# BRIEF se tait.
+#
+# SORTIE : quand le maillon selection est mesure proprement (phase 1
+# reparee, phase 2 pre-enregistree). Arbitrage de Vincent, jamais de
+# l'agent. Pour republier : supprimer la ligne ci-dessous.
+#
+# Ici et pas dans .env : une decision produit se lit dans le depot, pas
+# dans un fichier de secrets que personne ne relit.
+export OI_SHADOW=1
+
 mkdir -p data
 echo "=== $(date -u +%Y-%m-%dT%H:%MZ) run ===" >> data/cron.log
 PYTHONPATH=src ./.venv/bin/python scripts/daily_brief.py >> data/cron.log 2>&1

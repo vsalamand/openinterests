@@ -268,7 +268,8 @@ def render_dashboard(*, states: list, spots: dict, report: str,
                      filtered_states: "list | None" = None,
                      changelog: "list | None" = None,
                      roadmap: "str | None" = None,
-                     research: "list | None" = None) -> str:
+                     research: "list | None" = None,
+                     shadow_banner: "str | None" = None) -> str:
     """The whole page. `report` is the deterministic weekly text, reused
     verbatim — a second implementation of those numbers is the twin-drift
     defect this project keeps paying for."""
@@ -282,6 +283,15 @@ def render_dashboard(*, states: list, spots: dict, report: str,
 
     body = [f"<h1>OpenInterests</h1>",
             f'<p class="sub">État du système et du portefeuille · {_esc(stamp)}</p>']
+
+    # LE SHADOW SE VOIT, OU IL RESSEMBLE À UNE PANNE. Le produit ne
+    # publie plus (Vincent 2026-08-15) ; sans cette bannière, un lecteur
+    # qui ne reçoit plus rien ne peut pas distinguer une décision d'une
+    # panne — et c'est exactement la classe de défaut que ce projet paie
+    # en boucle. En tête, avant tout chiffre.
+    if shadow_banner:
+        body.append(f'<p class="sub" style="border-left:3px solid #c0392b;'
+                    f'padding-left:.7em"><b>{_esc(shadow_banner)}</b></p>')
 
     # LE R RÉALISÉ EN PREMIER — c'est la north star (clause du
     # 2026-08-12), et jusqu'au 15 août elle n'était affichée nulle part :
