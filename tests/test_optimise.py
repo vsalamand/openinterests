@@ -187,3 +187,68 @@ def test_health_check_sees_a_stage7_report_that_stopped(tmp_path):
     assert ok is False and "cessé de tourner" in why
     (briefs / "2026-08-16-stage7.md").write_text("x", encoding="utf-8")
     assert hc.stage7_has_a_reader(now, briefs=briefs)[0] is True
+
+
+def test_a_stage7_that_never_ran_stops_being_green(tmp_path):
+    """« Jamais tourné » ne peut pas rester indistinguable de « pas
+    encore dimanche », pour toujours.
+
+    FINDING [Q5] DU GATE sur la livraison de l'étape 7 : la branche
+    « aucun rapport » rendait `True` inconditionnellement. Si
+    `optimise.py` échouait à chaque fois — plantage, mauvais chemin,
+    permission — le contrôle restait vert indéfiniment. C'est mot pour
+    mot l'agrégateur qui n'a jamais démarré et dont personne ne s'est
+    aperçu pendant des heures.
+    """
+    import importlib.util as ilu
+    s = ilu.spec_from_file_location("health_check",
+                                    REPO / "deploy" / "health_check.py")
+    hc = ilu.module_from_spec(s)
+    s.loader.exec_module(hc)
+    briefs = tmp_path / "briefs"
+    briefs.mkdir()
+    now = 1786752000            # 2026-08-16
+
+    # Deux jours après la mise en service : l'attente est normale.
+    ok, why = hc.stage7_has_a_reader(now, briefs=briefs, since="2026-08-14")
+    assert ok is True, why
+    assert "aucun rapport encore" in why, why
+
+    # Un mois après, toujours rien : ce n'est plus de la patience.
+    ok, why = hc.stage7_has_a_reader(now, briefs=briefs, since="2026-07-14")
+    assert ok is False, why
+    assert "jamais tourné" in why, why
+
+
+def test_the_stage7_severity_follows_the_cause(tmp_path):
+    """FINDING [Q3] : tout partait en `warn`, y compris une panne.
+
+    « Aucun rapport encore » est de l'attente ; « l'étape a cessé de
+    tourner » est un échec. Les rendre au même niveau est exactement ce
+    que ce projet paie — des pannes restées au niveau log.
+
+    Le test EXÉCUTE la règle de sévérité sur les raisons que la fonction
+    produit vraiment. Première version : il relisait le site d'appel
+    dans le source — la faute que le gate venait de relever deux fois
+    dans le même lot.
+    """
+    import importlib.util as ilu
+    s = ilu.spec_from_file_location("health_check",
+                                    REPO / "deploy" / "health_check.py")
+    hc = ilu.module_from_spec(s)
+    s.loader.exec_module(hc)
+    briefs = tmp_path / "briefs"
+    briefs.mkdir()
+    now = 1786752000            # 2026-08-16
+
+    _ok, waiting = hc.stage7_has_a_reader(now, briefs=briefs,
+                                          since="2026-08-14")
+    assert hc.stage7_is_only_waiting(waiting), waiting
+
+    _ok, never = hc.stage7_has_a_reader(now, briefs=briefs,
+                                        since="2026-07-14")
+    assert not hc.stage7_is_only_waiting(never), never
+
+    (briefs / "2026-08-01-stage7.md").write_text("x", encoding="utf-8")
+    _ok, stopped = hc.stage7_has_a_reader(now, briefs=briefs)
+    assert not hc.stage7_is_only_waiting(stopped), stopped
