@@ -30,7 +30,7 @@ du dashboard, sans rien demander à personne.
    pas central dans la prise de décision"*). Le calcul de puissance
    est la raison : à n=20 OOS, l'IC est ±0,4R — le replay peut tuer
    les gros perdants et les fuites, il ne peut certifier aucun edge
-   fin. Ce qui valide : le FORWARD (bras témoins massifs en parallèle,
+   fin. Ce qui valide : le FORWARD (groupes témoins massifs en parallèle,
    $0, lectures pré-enregistrées) + les données qu'on contrôle de bout
    en bout. Un gate qui « passe » n'autorise plus un lancement à lui
    seul ; un gate qui échoue lourdement reste un veto.
@@ -64,27 +64,27 @@ fait pas partie.
 
 - Étape courante : **1**
 - swing-2.2 : ruleset actif, premier run produit lundi 2026-08-11
-  06:30 UTC (filtre + BE-only 15m + scratch 48h + bras témoins).
+  06:30 UTC (filtre + BE-only 15m + scratch 48h + groupes témoins).
 - **intraday-2.2 forward lab : SHIPPÉ** (go Vincent sur la proposition
   v2.2, comex 4/4/3) — sélection-first, tout-témoin, rien ne se
   publie. Triggers **T3 capitulation fade + T4 impulse-pullback**
   (T4 ajouté 2026-08-10 : 2 rounds comex notés — 4/4/2 au round 2 —
-  puis veto pass NON-veto ; son jumeau selected est noté sur le
+  puis veto pass NON-veto ; son doublon selected est noté sur le
   MIROIR momentum des 6 axes gelés — deux couches de sélection,
-  chacune mesurée contre son propre bras raw) × BTC/ETH ×
-  raw/selected + bras nul hash-seedé. Holds 2-8h, expiry 8h, aucun
+  chacune mesurée contre son propre groupe raw) × BTC/ETH ×
+  raw/selected + groupe null hash-seedé. Holds 2-8h, expiry 8h, aucun
   add, SELECT_MIN 4, axe injugeable = défavorable. Vetos du registre :
   **T1 sweep-reclaim** (−0.166R net n=85, mort n°7) et **T2
   absorption-à-structure** (−0.213R net n=24, négatif même brut —
   2e mort de la famille range, n°8). Lecture honnête de T4 au replay :
-  −0.082R net n=97 ≈ bras nul, MAIS slice trending +0.049R — le pari
+  −0.082R net n=97 ≈ groupe null, MAIS slice trending +0.049R — le pari
   mesuré, c'est le lift de la sélection momentum, en forward. Détection intraday/detect22.py,
   runner scripts/intraday_scan.py (cron */5 existant, stamp
   intraday-2.2), résolution Binance 5m via le walk partagé. Première
   fenêtre active : lundi 2026-08-11 07:00 UTC. Lecture PRIMAIRE
   pré-enregistrée : lift selected-vs-raw poolé à N≥40 fills ;
-  promotion = N≥15/bras + mean R > 0 + lift > 0 + go Vincent ; −8R
-  par bras auto-stop. Le candidat 2.1 (funding_fade) est retiré
+  promotion = N≥15/groupe + mean R > 0 + lift > 0 + go Vincent ; −8R
+  par groupe auto-stop. Le candidat 2.1 (funding_fade) est retiré
   SANS avoir journalisé une carte (cron jamais actif — funding jugé
   le moins fiable des indicateurs).
 - **Archiveur smart-money : DÉMARRÉ** — la watchlist des scalpers HL
@@ -98,7 +98,7 @@ fait pas partie.
   retiré pré-lancement (doctrine sélection-first) ; T1 hold-hours
   veto au replay 2.2 (mort n°7) ; T2 absorption-à-structure veto
   (mort n°8 — la famille range meurt une 2e fois ; T3 couvre les
-  jours ranging par son bras raw, la couverture se mesure au lieu
+  jours ranging par son groupe raw, la couverture se mesure au lieu
   de se décréter).
 - Alts : verrou levé — l'extension SOL+ arrive avec l'étape 2.
 - Prochain jalon visible : premiers fills témoins 2.2 dans la semaine ;

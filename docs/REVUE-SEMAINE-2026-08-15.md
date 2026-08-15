@@ -24,7 +24,7 @@ sessions de build.
 
 **10 août — brief compressé, format X livré.** Suppression de la
 répétition ×4 relevée par Grok. Chaque branche du plan tient en une
-ligne déterministe. Un jumeau X du Decision Box est persisté, jamais
+ligne déterministe. Un doublon X du Decision Box est persisté, jamais
 publié.
 
 **11 août — une mort est révisable si l'instrument est démontré
@@ -43,7 +43,7 @@ exécution simulée → analyse → optimisation. Diagnostic assumé : trois
 jours étaient partis dans les étapes 6 et 7, qui ne produisent aucun R.
 
 **12 août — trois règles restrictives supprimées** (barre à deux
-comptes, quota hebdomadaire, plancher de 2 setups/jour). Toutes venaient
+comptes, quota hebdomadaire, seuil minimum de 2 setups/jour). Toutes venaient
 de suggestions de panel adoptées parce qu'elles *ressemblaient* à de la
 rigueur. Clause permanente : toute règle qui refuse quelque chose est
 l'arbitrage de Vincent.
@@ -69,7 +69,7 @@ du produit 2/5 · 2/5 · 2/5.
 **15 août — plafond de portefeuille `cap5`** : au plus cinq positions
 simultanées, une position fermée rend sa place.
 
-**15 août — capital fictif à 1 % du courant** : 10 000 $ fictifs, 1R =
+**15 août — compte en paper trading à 1 % du courant** : 10 000 $ fictifs, 1R =
 1 % du capital courant.
 
 **15 août — protocole figé avant test** : la date d'inscription d'une
@@ -133,17 +133,17 @@ Cinq versions en une journée, chacune re-notée par le comex.
 - v2 : ferme la fuite de chemins bifurquants trouvée par le panel.
 - v3 : la barre à 12 semaines devient une formule, plus une phrase.
 - v4 : deux barres, parce qu'il y a deux décisions.
-- v5 : un plancher sur les deux barres, et un chiffre pour arbitrer le
+- v5 : un seuil minimum sur les deux barres, et un chiffre pour arbitrer le
   désaccord de goût.
 - **La barre d'accord passe de la capture à la promotion.**
 - **Trois règles restrictives supprimées** : barre à deux comptes,
-  quota hebdomadaire, plancher de 2 setups/jour.
+  quota hebdomadaire, seuil minimum de 2 setups/jour.
 
 ### C. La source X (12 août)
 
 - **Elle n'était jamais branchée sur X.** Le code appelait un endpoint
   qui ne cherchait rien.
-- Cinq rounds de sonde pour établir la forme réelle de l'API
+- Cinq rounds de script de diagnostic pour établir la forme réelle de l'API
   (`x_search` sur l'API Responses ; `sources` est un frère de `type`,
   pas une clé imbriquée).
 - **« Une source cassée n'est pas une journée calme »** : le système
@@ -161,7 +161,7 @@ Cinq versions en une journée, chacune re-notée par le comex.
 - **Étiquetage de cohorte à la date** — sinon l'étude regarde les
   gagnants d'aujourd'hui dans le passé.
 - Deux lectures enregistrées.
-- **Le canal de sonde ne synchronise pas l'arbre** : découvert ici,
+- **Le canal de script de diagnostic ne synchronise pas l'arbre** : découvert ici,
   l'étude tournait sur du code d'il y a plusieurs heures.
 
 ### E. Le cycle quotidien et la collecte (12 → 15 août)
@@ -220,14 +220,15 @@ pas ?
 | construit | lu par |
 |---|---|
 | R cumulé poolé | dashboard + rapport hebdo |
-| courbe de capital fictif | dashboard |
+| courbe du compte paper trading | dashboard |
 | journal des setups rejetés | `health_check` |
 | registre des hypothèses | `run-daily`, quotidien |
 | verdicts des sièges | fichier à côté de la question |
 | KPI qualité de la revue | rapport hebdo |
 | carte de couverture | — |
 | registre des findings de recherche | — |
-| **décomposition du R par étape** | `cron.log`, **et rien ne la consomme** |
+| **décomposition du R par étape** | l'étape 7, le dimanche |
+| rapport de l'étape 7 | `briefs/{date}-stage7.md`, relu par `health_check` |
 
 **Question** : combien de ces instruments déclenchent réellement une
 action ?
@@ -251,7 +252,7 @@ action ?
   pouvait simuler un diff vide et obtenir un feu vert sans qu'aucun
   modèle n'ait lu une ligne.
 - **La revue jugeait la tête de branche, pas le commit soumis.**
-- **Le canal de sonde ne synchronise pas l'arbre** : une sonde pouvait
+- **Le canal de script de diagnostic ne synchronise pas l'arbre** : un script de diagnostic pouvait
   juger du code vieux de plusieurs heures en rendant un résultat
   d'apparence normale.
 - **Deux runners portaient encore le bug que le troisième venait de
@@ -307,17 +308,66 @@ sept ne se mesurent pas ») est-elle exacte, ou l'instrument regarde-t-il
 au mauvais endroit — comme il l'a déjà fait aujourd'hui avec la règle de
 sélection ?
 
-## 8. Ce qui reste ouvert
+## 8. Le vocabulaire — une erreur d'agent, et un finding qui survit
 
-- L'étape 7 ne reboucle pas.
-- Le lot du 15 août n'est pas mergé.
+Vincent, le 15 août au matin : *« Tu utilises beaucoup de termes que je
+ne connais pas. »* Le soir, après que j'aie réutilisé `sonde` quinze
+fois dans la journée qui avait vu la règle s'écrire : *« Pourquoi tu
+n'utilises pas les termes standards comme on a convenu ? C'est fatiguant
+de lire du charabia. »*
+
+**Ce que j'ai fait de travers.** J'ai transformé une remarque sur ma
+façon d'écrire en une feature : un module portant la liste des mots
+bannis et un test qui faisait échouer le build. Vincent a corrigé
+immédiatement — *« Il ne faut absolument pas qu'un mot banni casse un
+build. Nous n'avons pas du tout validé cette feature. Je parlais de tes
+explications dans nos conversations. »* Les deux fichiers ont été
+supprimés le soir même.
+
+La classe d'erreur : une règle de style transformée en produit, livrée
+sans l'arbitrage que toute forme nouvelle exige — la clause écrite le
+matin même. Le projet avait déjà tranché dans le même sens le 10 août,
+sur la whitelist du lexique : *« au pire on le flag mais pas une
+erreur »*. **Un mot ne casse pas un build.**
+
+**Ce qui a été gardé** : les ~150 remplacements dans neuf documents.
+Rien ne les impose.
+
+**Le finding, qui survit à la feature qui l'a trouvé.** En remplaçant
+les mots un par un, `plancher` s'est révélé recouvrir **trois notions
+différentes** :
+
+| ce que disait `plancher` | le terme standard |
+|---|---|
+| le R de référence du groupe null, base de la décomposition | **référence** |
+| la taille d'échantillon minimum (`LINK_MIN_N`) | **n minimum** |
+| la barre de 0R sur l'espérance, côté survie | **seuil minimum** |
+
+Un mot maison avait fusionné trois choses qu'un lecteur doit distinguer,
+dans les documents qui portent le protocole. Le dialecte ne coûtait pas
+seulement une traduction : **il détruisait une distinction, en
+silence.**
+
+**Question pour la session** : y a-t-il d'autres endroits où un mot
+maison cache une distinction que personne ne voit plus ? Et, sur la
+méthode : qu'est-ce qui, dans ma façon de travailler, transforme une
+remarque conversationnelle en code livré ?
+
+## 9. Ce qui reste ouvert
+
+- L'étape 7 tourne le dimanche depuis le 15 août et écrit son rapport, mais
+  aucune de ses propositions n'a encore été suivie d'un bump : la boucle est
+  câblée, elle n'a pas encore fermé un tour complet.
+- Le lot du 15 août est mergé en partie : l'étape 7 et les deux
+  garde-fous sont en production ; le nettoyage de vocabulaire ne
+  l'est pas encore.
 - Le premier verdict sur la sélection est à ~5 jours au débit mesuré.
 - La cause de la perte de couverture des buckets n'est pas entièrement
   épinglée (le contrat de durabilité en explique une partie).
 - Sept décisions produit prises le 15 août, chacune séparément : aucune
   vérification qu'elles sont mutuellement compatibles.
 
-## 9. Ce que ce document ne contient pas
+## 10. Ce que ce document ne contient pas
 
 Le code, les diffs, les logs de la revue. Ils sont dans le dépôt et dans
 les journaux GitHub. Les redonner ici ferait relire à Fable ce que la

@@ -1,4 +1,4 @@
-# Intégrité de la recherche — constat, protocole, plan
+# Intégrité de la recherche — finding, protocole, plan
 
 Ouvert le 2026-08-11 après la découverte que **T1 sweep-reclaim avait
 été tué par une régression d'instrument, pas par le marché** (Vincent :
@@ -8,7 +8,7 @@ l'avenir ?"*). Ce document est la réponse : le diagnostic précis, les
 règles permanentes qui en découlent, et le plan de chantiers. Sa
 section **Statut** est tenue à jour comme celle de GALAXY-ROADMAP.
 
-## 1. Le constat
+## 1. Le finding
 
 ### La preuve, en deux lignes
 
@@ -18,7 +18,7 @@ section **Statut** est tenue à jour comme celle de GALAXY-ROADMAP.
 | Re-test du 2026-08-11 | grade B, **n=23** | grade C, **n=62** |
 
 Mêmes populations, mêmes effectifs, même détecteur. Ce qui a changé,
-c'est l'**instrument de mesure** : le gate 2.0 séparait les deux bras
+c'est l'**instrument de mesure** : le gate 2.0 séparait les deux groupes
 et publiait les deux chiffres ; `analysis/veto22.py`, réécrit pour le
 round 2.2, les a poolés en un seul (−0,166R) et n'a jamais lu le champ
 `grade` qui portait pourtant la distinction, intact, dans chaque setup.
@@ -29,13 +29,13 @@ Le test n'était pas « cassé depuis le début ». Il a **régressé** à la
 réécriture 2.2. Chaque version de l'instrument (gate 2.0 → gate 2.1 →
 veto22) a été revue par rapport à ses propres objectifs, jamais par
 rapport aux **capacités de la version précédente**. Deux garanties ont
-disparu en silence : la scission par bras de confirmation, et le détail
+disparu en silence : la scission par groupe de confirmation, et le détail
 par régime en mode grille (remis le 2026-08-11).
 
 ### La faille structurelle qui l'a rendue invisible
 
 Le projet protège lourdement contre les **faux positifs**
-(pré-enregistrement, ligne de veto, planchers de N, validation forward
+(protocole figé avant test, ligne de veto, n minimum, validation forward
 uniquement) et **pas du tout contre les faux négatifs**. Une mort est
 définitive, jamais auditée, jamais comptée comme un risque. Or le
 problème actuel du produit est « on ne trouve aucun setup » — dans cet
@@ -63,9 +63,9 @@ historiques hashées avec leurs résolutions attendues, rejoué à
 l'identique. 20 cartes en semaine 1, 200 ensuite. Échec = build rouge,
 sans exception.
 
-### P2 — Constats exécutables, qui FONT ÉCHOUER le build
+### P2 — Findings exécutables, qui FONT ÉCHOUER le build
 
-Amendé sur un point unanime : un constat n'est plus un avertissement.
+Amendé sur un point unanime : un finding n'est plus un avertissement.
 **Invariant de stratification** : tout champ que le détecteur produit
 (`grade`, confirmation de flux, régime) **DOIT** apparaître dans
 l'agrégat — sinon build rouge. C'est le bug sweep-reclaim transformé en
@@ -162,7 +162,7 @@ sélectionné dans un backtest. C'est le filtre le plus restrictif du
 système et il est resté intact pendant que tout le reste s'assouplissait.
 
 **Ne pas choisir un nouveau seuil — faire trancher le forward.** Chaque
-détection journalise des bras témoins parallèles ; la production reste
+détection journalise des groupes témoins parallèles ; la production reste
 à 4 pendant toute la mesure ; coût nul (même détection, une étiquette
 de plus par carte, zéro appel LLM, zéro capital).
 
@@ -180,7 +180,7 @@ adoptés :
   une règle fixée d'avance (le plus grand seuil dont la borne basse de
   l'IC de l'uplift vs `raw` est > 0), jamais un choix a posteriori.
 - **Le N=40 poolé est un leurre** (Fable, la critique la plus dure) :
-  les bras emboîtés partagent l'essentiel de leurs setups et ne
+  les groupes emboîtés partagent l'essentiel de leurs setups et ne
   diffèrent que par la **bande frontière** — les setups à score
   exactement 3, exactement 4. Le N de la comparaison, c'est cette
   bande, plusieurs fois plus petite. La lecture porte sur les
@@ -192,31 +192,31 @@ adoptés :
   journaliser le **score exact 0-6** et un **compteur d'axes
   manquants**, et lire la performance conditionnée à la complétude —
   sinon on mesure la disponibilité des flux, pas la confluence.
-- **Fenêtre maximale** (siège Risk de Fable) : sans timeout, le bras
+- **Fenêtre maximale** (siège Risk de Fable) : sans timeout, le groupe
   ≥5 ne résout jamais et la question reste ouverte indéfiniment.
 - Verdict sur **3 / 4 / 5** ; 2 et 6 journalisés en descriptif
-  seulement (≥2 ≈ le bras brut, ≥6 n'atteindra pas son N dans la
+  seulement (≥2 ≈ le groupe brut, ≥6 n'atteindra pas son N dans la
   fenêtre).
 - Pré-écrit avant collecte (Grok) : **si aucun seuil ne domine, c'est
   la couche de sélection entière qui est en cause, pas son seuil.**
 
 **Dissidence enregistrée** : Grok compte 3 jetons sans échappatoire et
-veut deux bras seulement (≥3 et ≥5) ; il place aussi le chantier après
+veut deux groupes seulement (≥3 et ≥5) ; il place aussi le chantier après
 B. Retenu contre lui : la procédure hiérarchique fermée est une
 construction statistique standard, et les trois autres voix la jugent
 suffisante pour ramener le coût à 1 jeton. Si elle n'est pas gravée
 avant la collecte, sa lecture est la bonne et le chantier coûte les
 trois quarts du budget du trimestre.
 
-- **Livrable** : bras témoins ≥3/≥4/≥5 journalisés avec le score exact
+- **Livrable** : groupes témoins ≥3/≥4/≥5 journalisés avec le score exact
   et le compteur d'axes manquants ; le protocole de lecture (test de
   tendance, gatekeeping, règle de choix du seuil, fenêtre max) écrit
   et pré-enregistré AVANT la première carte.
 
 **LIVRÉ le 2026-08-11**, avec un mécanisme MEILLEUR que celui que le
 panel a noté, et c'est dit ici plutôt que passé sous silence. Le panel
-a validé « des bras témoins parallèles à ≥3/≥4/≥5 ». Ce qui est câblé :
-le **score exact ride chaque carte du bras brut**, et les seuils sont
+a validé « des groupes témoins parallèles à ≥3/≥4/≥5 ». Ce qui est câblé :
+le **score exact ride chaque carte du groupe brut**, et les seuils sont
 donc **dérivés à la lecture** au lieu d'être dupliqués en cartes.
 Même courbe, aucune multiplication de cartes, aucun changement de
 dedupe, production intacte — et surtout la condition que les quatre
@@ -235,14 +235,14 @@ seuil dont la borne basse d'IC dépasse zéro) ; le N qui compte est la
 **bande frontière** (score exactement 3 ou 4), le N poolé étant affiché
 étiqueté comme le chiffre flatteur qu'il est ; une fenêtre maximale de
 120 jours force la lecture ; et le résultat nul est pré-écrit — si
-aucun seuil ne domine, le constat porte sur la COUCHE de sélection, pas
+aucun seuil ne domine, le finding porte sur la COUCHE de sélection, pas
 sur son seuil.
 - **Fin** : lecture au N frontière atteint, ou fenêtre expirée.
 - **Coût** : ~1 j humain, **0 $ d'API**, stockage négligeable.
 - **Échec** : si aucun seuil n'ordonne, on ne re-paramètre pas — on
   ouvre le suspect suivant, qui est déjà nommé ci-dessous.
 - **Ordre** : APRÈS le chantier A. Sans l'invariant de stratification,
-  une étiquette de bras peut disparaître de l'agrégat en silence —
+  une étiquette de groupe peut disparaître de l'agrégat en silence —
   c'est-à-dire exactement le bug R-01, reproduit sur la mesure censée
   le réparer. Deux voix voulaient la semaine 1 en parallèle de A ;
   l'argument de dépendance l'emporte.
@@ -315,7 +315,7 @@ la collecte cross-asset dans **dix semaines**, et le temps calendaire
 ne se compresse pas : si le cross-asset porte un edge, on l'apprendrait
 dix semaines trop tard. C'est le faux négatif que tout ce document
 combat, réintroduit par ce document. Même erreur de raisonnement que
-*« les bras témoins supplémentaires diluent le temps jusqu'à la
+*« les groupes témoins supplémentaires diluent le temps jusqu'à la
 preuve »*, corrigée deux jours plus tôt.
 
 **Donc : la CONCEPTION tourne (un domaine à la fois, deux semaines),
@@ -336,7 +336,7 @@ lecture.
   auction/TPO une fois B livré, puis positionnement, temporel,
   cross-asset.
 - **Livrable par domaine** : carte de couverture + soit 1 candidat
-  pré-enregistré en bras témoin, soit un verdict écrit « domaine
+  pré-enregistré en groupe témoin, soit un verdict écrit « domaine
   épuisé », soit une demande P3.
 - **Budget p-hacking** : **dénominateur unique partagé** entre tous
   les domaines, imprimé à chaque verdict. Cinq domaines ne font pas
@@ -430,7 +430,7 @@ que de cocher une case. Mais il se décompose en deux moitiés dont une
 seule peut attendre :
 
 - **Émettre des cartes sur SOL et HYPE : PAS FAIT.** Aucune carte,
-  aucun bras, aucune place dans une lecture. C'est ce que la porte
+  aucun groupe, aucune place dans une lecture. C'est ce que la porte
   garde.
 - **Archiver leurs bougies : FAIT, aujourd'hui.** Les venues servent
   une fenêtre bornée et ne rétro-remplissent jamais — HL ne donne le 5m
@@ -443,7 +443,7 @@ seule peut attendre :
 `archive_instrument` tourne à chaque passe du scan, best-effort : SOL
 via Binance, HYPE via un nouveau lecteur de bougies Hyperliquid (même
 forme de ligne que Binance — deux formes pour un concept est le défaut
-de jumeau que ce projet paie en boucle). Un échec d'archive ne casse
+de doublon que ce projet paie en boucle). Un échec d'archive ne casse
 jamais le labo vivant, ce qui est testé et pas seulement affirmé.
 
 ### Contrat de sortie, si la recherche reste stérile
@@ -498,7 +498,7 @@ un écran, c'est un bug produit**.
   population. Le deck a lui aussi payé : deux désaccords entre la
   dérivation à la main et le résolveur, **les deux étaient mes erreurs
   de dérivation**, aucune un bug du résolveur — un deck-instantané les
-  aurait enregistrées en silence et n'aurait rien certifié. Constats
+  aurait enregistrées en silence et n'aurait rien certifié. Findings
   R-06 et R-07 au registre, avec leurs tests. Effets assertés par
   `deploy/health_check.py`.
 - **2026-08-11 — chantier A′ ajouté au plan, validé par le panel**
@@ -506,9 +506,9 @@ un écran, c'est un bug produit**.
   sur quatre « OUI AVEC AMENDEMENT », notes **4 / 3,8 / 3,5 / 3** ;
   aucun refus. Question posée dans
   `analysis/consultations/2026-08-11-select-min.md`, réponses dans le
-  log de la sonde du run 31537268794. Rien n'est encore CÂBLÉ : A′
+  log de le script de diagnostic du run 31537268794. Rien n'est encore CÂBLÉ : A′
   s'exécute après le chantier A, et son protocole de lecture doit être
-  pré-enregistré avant la première carte. Les deux constats qu'il
+  pré-enregistré avant la première carte. Les deux findings qu'il
   produira (`SELECT_MIN` choisi et non dérivé ; « non jugeable =
   défavorable » mesure la disponibilité des flux) n'entrent PAS encore
   au registre `docs/RESEARCH-FINDINGS.md` : sa règle est « pas de test,
@@ -528,7 +528,7 @@ un écran, c'est un bug produit**.
   Aucun défaut démontré ⇒ **P3 ne s'applique pas**, aucune re-mesure
   n'est due. Les verdicts V1-V5 tiennent.
   Deux nuances gravées quand même : (1) ces familles ont été jugées
-  comme **règles mécaniques autonomes**, pas comme bras bruts
+  comme **règles mécaniques autonomes**, pas comme groupes bruts
   alimentant une couche de sélection — ce que le doc lui-même
   concluait déjà (*"the edge burden is entirely on the forward
   selection layer"*), et qui rejoint exactement R-03 ; (2) la clause

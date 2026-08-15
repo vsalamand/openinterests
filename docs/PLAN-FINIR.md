@@ -15,7 +15,7 @@ il est en tête.
    ordre.
 2. **Le vrai défaut n'est ni le débit ni le seuil** : c'est une *rupture
    de chaîne causale* entre « candidat » et « mesuré » — `axis_gate` tue
-   sans trace, et l'attribution lit le mauvais bras. **Un problème de
+   sans trace, et l'attribution lit le mauvais groupe. **Un problème de
    définition de population avant un problème d'alpha.**
 3. **Mesurer d'abord, régler ensuite.** Reconstruire les règles de
    sélection avant d'avoir réparé la lecture qui les mesure est la dérive
@@ -60,8 +60,8 @@ cela : « le §2 tient *si* l'émission `raw` est inconditionnelle
 post-détection ». Un test qui échoue si un chemin de code peut détecter
 sans émettre.
 
-**1.3 — `r_attribution` dérive le maillon sélection du `sel_score`** sur
-la population `raw`, et cesse de lire le bras `selected`. Le bras
+**1.3 — `r_attribution` dérive l'étape sélection du `sel_score`** sur
+la population `raw`, et cesse de lire le groupe `selected`. Le groupe
 `selected` **n'est pas supprimé** — il garde une valeur d'archive
 d'émission (fills, dédoublonnage), et le CTO dit explicitement « cessez
 de le lire, ne le supprimez pas encore ».
@@ -75,14 +75,14 @@ l'anti-chevauchement, ces règles deviennent des champs sur `raw`
 
 Demandée par Risk dans les quatre voix, et elle contraint la suite.
 
-**2.1 — La sonde d'aujourd'hui est étiquetée EXPLORATOIRE.** Risk est
+**2.1 — Le script de diagnostic d'aujourd'hui est étiquetée EXPLORATOIRE.** Risk est
 unanime sur le fond : regarder la *performance par seuil* grille la
 prétention confirmatoire sur ces 17 cartes. Aucune décision ne sortira
 d'elles.
 
-**2.2 — Un registre immuable de pré-enregistrement** : seuil, population,
+**2.2 — Un registre immuable de protocole figé avant test** : seuil, population,
 exclusions, métriques, horodatage. Tout seuil candidat n'est jugé que sur
-des cartes **futures**, hors échantillon.
+des cartes **futures**, out-of-sample.
 
 ## PHASE 3 — reconstruire la sélection (après 1 et 2)
 
@@ -103,7 +103,7 @@ demandent **aucun edge nouveau** :
 
 - **4 semaines** : la décomposition doit identifier un **terme dominant**.
 - **8 semaines** : un levier actionné doit avoir amélioré le R cumulé de
-  **son bras contrefactuel**.
+  **son groupe contrefactuel**.
 - **12 semaines** : le R du produit doit battre **le même flux sans
   sélection ni règles de portefeuille**.
 
@@ -118,7 +118,9 @@ lecture vers le 12 septembre**.
   politiques de portefeuille en parallèle. Aucune n'est vive parce que
   **le niveau du plafond est un arbitrage de Vincent** (clause du
   2026-08-12). L'agent a chiffré ; il n'a pas à choisir.
-- **L'étape 7 (optimisation)** ne reboucle pas encore. Elle ne peut pas :
+- **L'étape 7 (optimisation)** est câblée depuis le 15 août
+  (`analysis/optimise.py`, le dimanche) mais n'a pas encore fermé un
+  tour. Elle ne peut pas :
   elle consomme la décomposition que la phase 1 répare. Elle vient après
   la phase 4, pas avant.
 - **Le débit.** Je l'avais annoncé comme la contrainte structurelle du

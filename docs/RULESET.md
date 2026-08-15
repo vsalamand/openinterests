@@ -301,7 +301,7 @@ its interim cards belong to no decision count (round-1 closure note).
 
 ## Changelog
 
-- 2026-08-12 — **T5 long-gamma liquidity sweep CÂBLÉ en bras témoin**,
+- 2026-08-12 — **T5 long-gamma liquidity sweep CÂBLÉ en groupe témoin**,
   et **les données du jour remplacent le dernier brief** (Vincent :
   *« une fonctionnalité doit utiliser les données les plus récentes.
   Pas le brief le plus récent. »*).
@@ -357,7 +357,7 @@ its interim cards belong to no decision count (round-1 closure note).
   source autant que sur la famille.
 
   Aucun paramètre de T2 n'est touché : ce sont les constantes que le
-  veto a validées le 2026-08-09, câblées telles quelles. Bras témoin,
+  veto a validées le 2026-08-09, câblées telles quelles. Groupe témoin,
   comme toutes les 2.2.
 
 - 2026-08-13 — **intraday-2.8 : trois familles venues de l'étape 1**
@@ -385,13 +385,13 @@ its interim cards belong to no decision count (round-1 closure note).
   **Conséquence, écrite plutôt que découverte plus tard : ces trois
   familles NE PEUVENT PAS être vetoées par replay.** Le replay
   construit ses états à partir des bougies seules, donc sans OI ni
-  funding. C'est le constat R-03 une famille plus loin. Elles partent
-  **forward-only, en bras témoin** — zéro capital, rien de publié — et
+  funding. C'est le finding R-03 une famille plus loin. Elles partent
+  **forward-only, en groupe témoin** — zéro capital, rien de publié — et
   cette pré-inscription le dit au lieu de laisser croire qu'un veto a eu
   lieu.
 
   **Deux fenêtres opératoires DÉRIVÉES, écrites parce qu'une famille qui
-  ne tire jamais ressemble à une famille cassée.** Le plancher de stop
+  ne tire jamais ressemble à une famille cassée.** La distance minimum de stop
   (`min_stop_pct = 0,60 %`, géométrie, gelée) domine dès que la
   géométrie est petite :
   - **T6** vise le milieu de sa fenêtre, donc il lui faut une demi-plage
@@ -421,7 +421,7 @@ its interim cards belong to no decision count (round-1 closure note).
 
   **La mesure qui a décidé.** Les RWA d'Hyperliquid vivent dans les
   marchés HIP-3 déployés par des builders, que `metaAndAssetCtxs` ne
-  renvoie pas — ma première sonde a donc mesuré le mauvais carnet et
+  renvoie pas — ma première script de diagnostic a donc mesuré le mauvais carnet et
   conclu à 0,5 %. Sur le bon : **4,43 Md$ d'OI chez TradeXYZ seul**
   contre 7,31 Md$ sur le carnet natif, soit **~38 % de l'OI total** de
   la vénue. `xyz:SP500` (532 M$) porte **plus d'open interest que SOL**
@@ -447,7 +447,7 @@ its interim cards belong to no decision count (round-1 closure note).
 
   **La classe d'instrument, DÉCLARÉE et jamais déduite du nom**
   (`instruments.py`). Ce fichier existe à cause d'un échec précis du
-  même après-midi : une sonde classait les RWA en cherchant des
+  même après-midi : un script de diagnostic classait les RWA en cherchant des
   sous-chaînes de noms et rendait FARTCOIN (attrapé par « COIN »), PENGU
   et MOODENG (« NG »), HMSTR (« MSTR »). `MSTR` est une action, `HMSTR`
   un memecoin hamster, et aucune règle sur des chaînes ne les sépare.
@@ -478,7 +478,7 @@ its interim cards belong to no decision count (round-1 closure note).
   `aperture.WIDEN = 0.30`, relâche les seuils de SIGNAL — les
   percentiles de delta/flux/cascade, les mouvements minimaux, les
   fenêtres de reclaim. Les contraintes de GÉOMÉTRIE sont gelées et
-  listées explicitement (`min_rr`, plancher et plafond de stop, buffer,
+  listées explicitement (`min_rr`, minimum et plafond de stop, buffer,
   bande de retracement) : les relâcher ne trouve pas plus de setups, ça
   en émet de PIRES, à R:R plus faible sur des stops plus larges — ça
   achèterait du débit en abaissant la qualité de ce que la métrique R
@@ -494,7 +494,7 @@ its interim cards belong to no decision count (round-1 closure note).
 
   Propriété garantie par un test sur les fixtures des détecteurs
   eux-mêmes : **élargir ne peut qu'ajouter des setups, jamais en
-  retirer**. Sans elle le bras strict ne serait pas un SOUS-ENSEMBLE et
+  retirer**. Sans elle le groupe strict ne serait pas un SOUS-ENSEMBLE et
   la courbe comparerait deux populations différentes.
 
   **(2) Huit instruments au lieu de trois, et la liste est celle de
@@ -643,7 +643,7 @@ its interim cards belong to no decision count (round-1 closure note).
   Le régime est lu dans l'état du brief du jour (assemblé à 06:30, donc
   strictement passé pour tout signal de la fenêtre 07:00-21:00 : causal
   par construction) et non par un appel Deribit toutes les 5 minutes.
-  **Une famille bloquée journalise quand même son bras BRUT** — sans ce
+  **Une famille bloquée journalise quand même son groupe BRUT** — sans ce
   contrefactuel, le sélecteur serait infalsifiable.
 
   **2. La structure devient un VETO** (3 voix sur 4). *« La localisation
@@ -657,7 +657,7 @@ its interim cards belong to no decision count (round-1 closure note).
   **None**. Un axe non jugeable **sort du dénominateur** au lieu de
   compter contre le setup — l'ancienne règle faisait mesurer à la couche
   *« la fréquence à laquelle l'infrastructure capture le flux »* plutôt
-  que la qualité du setup. Avec un **plancher de 4 axes lisibles**,
+  que la qualité du setup. Avec un **minimum de 4 axes lisibles**,
   parce que la barre proportionnelle ouvre une faille que l'ancienne
   règle n'avait pas : 2 favorables sur 2 jugés font 100 % et ne veulent
   rien dire.
