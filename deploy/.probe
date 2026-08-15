@@ -1,36 +1,55 @@
-# LE BACKFILL, POUR DE VRAI.
+# QUI PERD QUOI ? Trois nombres sur UN MÊME bucket.
 #
-# Passage à blanc du 2026-08-15 09:54 : 273 buckets améliorés, ZÉRO
-# dégradé, ~2 900 trades récupérés, 12 buckets jamais agrégés. Exit 0 —
-# le garde a autorisé. L'ancien fichier est conservé en .bak.
+# Le backfill a recalculé depuis le WAL COMPLET et n'a bougé la médiane
+# que de 0,601 → 0,611. Donc ce n'est plus l'agrégation. Deux
+# possibilités restent, et une seule mesure les sépare :
+#
+#   A. notre WAL ≈ les trades que la venue LISTE, mais < le `n` de la
+#      bougie  →  le `n` compte autre chose (l'unité, après tout)
+#   B. notre WAL < les trades listés ≈ `n`
+#      →  le flux WebSocket ne reçoit pas tout
+#
+# Aucune des deux ne se déduit : on compte les trois.
 cd ~/openinterests
 echo "=== now: $(date -u +%FT%TZ) ==="
-flock -w 300 /tmp/oi-tree.lock git fetch --quiet origin main || exit 1
-git show origin/main:analysis/hlflow_backfill.py > analysis/.bf_tmp.py || exit 1
-grep -q "REFUSE" analysis/.bf_tmp.py || { echo "ABORT"; rm -f analysis/.bf_tmp.py; exit 1; }
-set -o pipefail
-PYTHONPATH=src timeout 300 ./.venv/bin/python analysis/.bf_tmp.py --write 2>&1 | tail -22
-RC=$?
-set +o pipefail
-rm -f analysis/.bf_tmp.py
-echo "=== exit $RC ==="
-echo
-echo "### LA COUVERTURE APRÈS RÉPARATION"
-PYTHONPATH=src ./.venv/bin/python - <<'PY'
-import json, statistics as st
+set -a; . ./.env 2>/dev/null; set +a
+PYTHONPATH=src timeout 120 ./.venv/bin/python - <<'PY' 2>&1 | tail -30
+import json, time
 from pathlib import Path
-v = []
-for p in sorted(Path("data").glob("hlflow_5m_*.jsonl")):
-    for ln in p.read_text(encoding="utf-8").splitlines():
-        if ln.strip():
-            try: r = json.loads(ln)
+from openinterests.data.http import post_json
+from openinterests.intraday import hlflow
+HL = "https://api.hyperliquid.xyz/info"
+SPAN = 300
+now = int(time.time())
+# le dernier bucket CLOS, et le précédent (recentTrades ne remonte pas loin)
+for back in (1, 2):
+    w = ((now // SPAN) - back) * SPAN
+    for book in ("xyz:GOLD", "HYPE"):
+        f = Path("data") / f"hlwal_{book.replace(':','-')}.jsonl"
+        if not f.exists():
+            continue
+        ours = set()
+        for ln in f.read_text(encoding="utf-8").splitlines()[-8000:]:
+            if not ln.strip(): continue
+            try: t = json.loads(ln)
             except ValueError: continue
-            if r.get("coverage") is not None: v.append(r["coverage"])
-v.sort()
-print(f"  {len(v)} buckets · med {st.median(v):.3f} · σ {st.pstdev(v):.3f} "
-      f"· ≥0.80 : {sum(1 for x in v if x >= 0.80)}/{len(v)} "
-      f"({100*sum(1 for x in v if x>=0.80)/len(v):.0f}%)")
-print("  AVANT : 708 buckets · med 0.601 · σ 0.336 · ≥0.80 : 273/708 (39%)")
+            if t.get("tid") is not None and w <= (t.get("time") or 0)//1000 < w+SPAN:
+                ours.add(t["tid"])
+        try:
+            rt = post_json(HL, {"type": "recentTrades", "coin": book}, timeout=8) or []
+        except Exception as e:
+            print(f"{book} w={w}: recentTrades {type(e).__name__}"); continue
+        venue = {r.get("tid") for r in rt
+                 if r.get("tid") is not None and w <= (r.get("time") or 0)//1000 < w+SPAN}
+        try:
+            cs = post_json(HL, {"type": "candleSnapshot", "req": {
+                "coin": book, "interval": "5m",
+                "startTime": w*1000, "endTime": (w+SPAN)*1000}}, timeout=8) or []
+        except Exception as e:
+            cs = []
+        n = next((int(c.get("n") or 0) for c in cs if int(c.get("t",0))//1000 == w), None)
+        print(f"{book:10s} w={w} | NOTRE WAL {len(ours):5d} | LISTÉS par la venue "
+              f"{len(venue):5d} | `n` de la bougie {n} | manquants chez nous "
+              f"{len(venue - ours):5d} | chez eux {len(ours - venue):4d}")
 PY
-ls data/*.bak 2>/dev/null | head -3
 echo "=== done ==="
