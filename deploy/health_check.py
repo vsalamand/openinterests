@@ -744,6 +744,46 @@ def daily_skips(now_ts: int, repo=None) -> "tuple[bool, str]":
     return True, f"{len(fresh)} daily skip(s) in 3 days"
 
 
+def north_star_is_displayed(repo=None, public_dir=None) -> "tuple[bool, str]":
+    """(ok, pourquoi) — le R cumulé est-il SUR LA PAGE SERVIE ?
+
+    UN CONTRÔLE D'EFFET, PAS D'INVOCATION (lentille 1 du gate QA). Un
+    `grep` sur `dashboard.py` prouverait que le code sait afficher le
+    chiffre ; il ne prouverait pas qu'il l'affiche. C'est exactement la
+    distance que ce projet paie en boucle — le code est juste, la chose
+    déployée est muette — et elle vient de coûter le pire cas possible :
+    la north star (clause du 2026-08-12, le R cumulé arbitre tous les
+    arbitrages) n'était calculée NULLE PART jusqu'au 2026-08-15, sur un
+    dashboard vert, avec 1332 tests verts.
+
+    La règle est conditionnelle, parce qu'une page sans résolution n'a
+    rien à afficher : **s'il existe au moins une résolution produit,
+    alors la page servie porte le bandeau**. Un journal vide passe ; un
+    journal plein sur une page muette échoue. C'est la forme exacte du
+    défaut « vert par absence ».
+    """
+    root = Path(repo) if repo else REPO
+    page = Path(public_dir) if public_dir else Path("/var/www/openinterests")
+    journal = root / "data" / "cards.jsonl"
+    if not journal.exists():
+        return True, "aucun journal de cartes produit — rien à afficher"
+    resolved = sum(1 for ln in journal.read_text(
+        encoding="utf-8", errors="ignore").splitlines()
+        if '"event": "resolved"' in ln or '"event":"resolved"' in ln)
+    if not resolved:
+        return True, "aucune résolution produit — rien à afficher"
+    index = page / "index.html"
+    if not index.exists():
+        return False, (f"{resolved} résolutions journalisées et aucune page "
+                       f"servie en {index}")
+    html = index.read_text(encoding="utf-8", errors="ignore")
+    if "R réalisé" not in html:
+        return False, (f"{resolved} résolutions journalisées et la page "
+                       "servie ne porte pas le bandeau « R réalisé » — "
+                       "la north star est de nouveau invisible")
+    return True, f"bandeau présent, {resolved} résolutions au journal"
+
+
 def hlpos_alerts(now_ts: int, data_dir=None,
                  expect_running: bool = False) -> "tuple[bool, str]":
     """(ok, pourquoi) — l'alerte de positioning a-t-elle un LECTEUR ?
@@ -842,6 +882,8 @@ def vps_checks(today: str) -> None:
     check(ok, f"daily runs are not being skipped: {why}")
     ok, why = hlpos_alerts(_now, expect_running=True)
     check(ok, f"positioning alerts: {why}")
+    ok, why = north_star_is_displayed()
+    check(ok, f"the north star is on the page: {why}")
     ran_today = f"=== {today}" in (REPO / "data" / "cron.log").read_text(
         encoding="utf-8", errors="ignore")[-20000:]
     if not ran_today:

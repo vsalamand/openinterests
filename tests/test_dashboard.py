@@ -452,3 +452,65 @@ def test_the_witness_arm_never_enters_the_realised_total():
     pooled = pooled_realised(_product_rows(states, witness, NOW))
     assert pooled["cum_r"] == 1.0
     assert pooled["resolved"] == 1
+
+
+def _hc():
+    import importlib.util as ilu
+    s = ilu.spec_from_file_location(
+        "health_check", REPO / "deploy" / "health_check.py")
+    m = ilu.module_from_spec(s)
+    s.loader.exec_module(m)
+    return m
+
+
+def _journal_with(tmp_path, n_resolved):
+    d = tmp_path / "data"
+    d.mkdir(parents=True, exist_ok=True)
+    rows = [json.dumps({"event": "emitted", "card": {"card_id": "a"}})]
+    rows += [json.dumps({"event": "resolved", "card_id": "a", "r": -1.0})
+             for _ in range(n_resolved)]
+    (d / "cards.jsonl").write_text("\n".join(rows) + "\n", encoding="utf-8")
+    return tmp_path
+
+
+def test_a_mute_page_with_a_full_journal_fails_the_health_check(tmp_path):
+    """VERT PAR ABSENCE — la forme exacte du défaut.
+
+    Un `grep` sur `dashboard.py` prouverait que le code SAIT afficher le
+    R cumulé. Il ne prouverait pas qu'il l'affiche : c'est précisément la
+    distance qui a coûté que la north star ne soit calculée nulle part
+    pendant des semaines, dashboard vert et 1332 tests verts.
+    """
+    hc = _hc()
+    repo = _journal_with(tmp_path, 3)
+    pub = tmp_path / "public"
+    pub.mkdir()
+    (pub / "index.html").write_text("<h1>OpenInterests</h1><h2>Exposition</h2>",
+                                    encoding="utf-8")
+    ok, why = hc.north_star_is_displayed(repo=repo, public_dir=pub)
+    assert ok is False and "R réalisé" in why and "3 résolutions" in why
+
+
+def test_the_health_check_passes_once_the_page_carries_the_figure(tmp_path):
+    hc = _hc()
+    repo = _journal_with(tmp_path, 2)
+    pub = tmp_path / "public"
+    pub.mkdir()
+    html = render_dashboard(
+        states=[{"status": "invalidated", "r": -1.0, "card": _vcard()}],
+        spots={}, report="", now_ts=NOW)
+    (pub / "index.html").write_text(html, encoding="utf-8")
+    ok, why = hc.north_star_is_displayed(repo=repo, public_dir=pub)
+    assert ok is True, why
+
+
+def test_an_empty_journal_is_not_a_failure(tmp_path):
+    """Une page sans résolution n'a rien à afficher : la règle est
+    conditionnelle, sinon elle échoue le premier jour et on la
+    désarme."""
+    hc = _hc()
+    repo = _journal_with(tmp_path, 0)
+    pub = tmp_path / "public"
+    pub.mkdir()
+    (pub / "index.html").write_text("<h1>x</h1>", encoding="utf-8")
+    assert hc.north_star_is_displayed(repo=repo, public_dir=pub)[0] is True
