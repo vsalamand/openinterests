@@ -60,14 +60,54 @@ def test_only_live_cards_are_carried_and_a_resolved_one_is_not():
     assert "LONG" in body and "SHORT" in body
 
 
-def test_exposure_is_in_R_and_never_in_euros():
-    """No capital is engaged by design during calibration, so a euro figure
-    would be a fiction — but a card IS one unit of risk, defined by its
-    stop (Vincent, 2026-08-07)."""
+def test_exposure_is_in_R_and_never_in_money():
+    """L'EXPOSITION reste en R, toujours (Vincent, 2026-08-07) : elle dit
+    ce qui est porté MAINTENANT, et un montant y serait une fiction.
+
+    La clause a été rouverte le 2026-08-15 pour une COURBE de capital
+    fictif, ce qui est une autre grandeur — un historique réalisé, pas
+    un risque en cours. Ce test garde donc la frontière exacte plutôt
+    que d'interdire le signe dollar partout : le bloc Exposition n'a
+    aucun montant.
+    """
     html = render_dashboard(states=_states(), spots={"BTC": 64500.0},
                             report="", now_ts=NOW)
     assert "risque 1R" in html
-    assert "€" not in html and "EUR" not in html and "$" not in html
+    expo = html.split("Exposition")[1].split("<h2>")[0]
+    assert "$" not in expo and "€" not in expo and "EUR" not in expo
+
+
+def test_any_money_figure_says_it_is_fictional():
+    """Aucun euro ne bouge. Un montant qu'on laisserait passer pour réel
+    serait exactement la fiction que la clause du 2026-08-07
+    interdisait — donc le mot est sur la surface, pas seulement dans un
+    commentaire."""
+    import re
+    states = [{"status": "invalidated", "r": -1.0, "card": _vcard()},
+              {"status": "target_hit", "r": 2.0, "card": _vcard()}]
+    html = render_dashboard(states=states, spots={}, report="", now_ts=NOW)
+    body = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
+    assert "$" in body, "la courbe de capital ne s'affiche pas"
+    assert "FICTIF" in body and "fictif" in body
+    # et le R garde sa place de métrique qui arbitre
+    assert "R reste la métrique" in body
+
+
+def test_the_equity_curve_and_the_r_total_describe_one_population():
+    """Deux filtres écrits séparément = deux chiffres qui divergent le
+    jour où un statut s'ajoute. La courbe part de `realised_totals`."""
+    from openinterests.cards.report import realised_equity, realised_totals
+    from openinterests import equity as eq
+    states = [{"status": "target_hit", "r": 2.0, "card": _vcard()},
+              {"status": "invalidated", "r": -1.0, "card": _vcard()},
+              {"status": "no_fill", "r": None, "card": _vcard()},
+              {"status": "invalidated", "r": -9.0,
+               "card": {**_vcard(), "direction": "flat"}}]
+    assert realised_totals(states)["resolved"] == 2
+    assert realised_equity(states)["n"] == 2
+    # 10000 × 1.02 × 0.99
+    assert abs(realised_equity(states)["end"] - 10000 * 1.02 * 0.99) < 1e-6
+    assert eq.unit_value(realised_equity(states)["end"]) > 0
 
 
 def test_the_unrealised_r_uses_the_live_price():

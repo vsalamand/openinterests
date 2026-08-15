@@ -23,9 +23,28 @@ runs unattended on an EU VPS; this repo is the whole system.
   constraint, and reintroduces the euro figures the 2026-08-07 clause
   banned precisely because no capital moves. It would only earn its
   place as **1% of CURRENT equity** (fixed-fractional) — a different
-  behaviour rather than a rescaling: positions shrink after losses, the
-  account cannot reach zero, and R stops converting to euros additively.
-  Deferred to the day the euro curve is actually wanted.
+  behaviour rather than a rescaling.
+  **ADOPTED the same day** (Vincent, shown the worked example: *"1% du
+  courant"*). `equity.py`: 10 000 fictional dollars, 1R = 1% of CURRENT
+  equity, rendered beside the R on the dashboard. What it buys:
+  positions shrink after losses (at 7 400, 1R is 74 and not 100 — fixed
+  sizing would risk 1.35% of what is left, i.e. MORE risk at the weakest
+  moment), and **the account can never reach zero** — 0.99 compounded
+  forever is an asymptote, not a floor. Worked example, tested: lose 30R
+  then win 30R and fixed sizing returns to exactly 10 000, while
+  fixed-fractional ends at 9 970.
+  **Two corrections I owed, both from writing the tests**: the endpoint
+  does NOT depend on trade order (`start × ∏(1+0.01r)` is a product, so
+  commutative) — I had told Vincent the euro conversion needed the
+  sequence replayed; and what governs the drawdown is not order but
+  CLUSTERING (losses-first and gains-first give the identical trough;
+  alternating gives a far shallower one).
+  **The R stays the north star**: R adds, money multiplies, so a late R
+  earns fewer dollars than an early one and "14R lost" never maps to a
+  fixed amount. The EXPOSURE block stays in R with no money in it at
+  all — it states what is carried NOW, where an amount would be a
+  fiction — and every money figure on any surface carries the word
+  FICTIF, asserted by a test.
   **`unlimited` stays in the table whatever happens**: without the
   reference arm, "what the cap cost" stops being a subtraction and
   becomes a story. Every other policy keeps replaying the same flow, so
