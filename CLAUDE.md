@@ -6,6 +6,80 @@ runs unattended on an EU VPS; this repo is the whole system.
 
 ## Product decisions (do not re-litigate)
 
+- **STAGE 5 CARRIES AT MOST FIVE POSITIONS — `cap5` is the live
+  portfolio policy** (2026-08-15, Vincent, in two steps: *"Décision
+  arbitrage = sans limite"*, then *"on suit ta recommandation cap5"*
+  once his own 5R proposal turned out to be already expressible). The
+  level at which a rule bites is his (2026-08-12 clause); the agent had
+  priced the policies and had no business choosing. **What it means
+  concretely**: at most five positions open at once, and a position that
+  closes frees its slot — which is what separates it from `risk3r`, a
+  DAILY budget that never recharges.
+  **His proposal, and what was left of it**: *"capital fictif 10k, 1R =
+  1%, max 5R toutes positions confondues"*. A card is 1R of risk by
+  construction of its stop, so **"5R carried at once" IS "5 open
+  positions"** — `max_open: 5`, and the machinery already existed. The
+  10k/1% layer was a MULTIPLICATION: it converts R into euros, adds no
+  constraint, and reintroduces the euro figures the 2026-08-07 clause
+  banned precisely because no capital moves. It would only earn its
+  place as **1% of CURRENT equity** (fixed-fractional) — a different
+  behaviour rather than a rescaling: positions shrink after losses, the
+  account cannot reach zero, and R stops converting to euros additively.
+  Deferred to the day the euro curve is actually wanted.
+  **`unlimited` stays in the table whatever happens**: without the
+  reference arm, "what the cap cost" stops being a subtraction and
+  becomes a story. Every other policy keeps replaying the same flow, so
+  the day one beats the live one, the number already exists.
+  `book.LIVE_POLICY`, rendered with a ← VIVE marker so the page never
+  states a policy the code does not run.
+
+- **THE READER PRODUCT IS IN SHADOW — it runs, it no longer publishes**
+  (2026-08-15, Vincent: *"Ok avec A"*, on the unanimous recommendation of
+  all four comex voices, which scored the state of the product 2/5 · 2/5
+  · 2/5). **The fact that decided it**: the reader product loses
+  **−0.473R per trade** and a mechanical 2R control beats it (−0.166R;
+  on BTC, −0.123 against −0.516). Publishing losing briefs while the
+  measurement is being repaired was defensible to no seat — the CPO:
+  *"le lecteur reçoit des briefs perdants aujourd'hui ; geler ou passer
+  le produit en shadow jusqu'à ce que le maillon sélection soit mesuré
+  proprement est la seule position défendable"*.
+  **Shadow is not a freeze, and the difference is the whole point**:
+  generation, gate, lint, `briefs/`, card EMISSION and RESOLUTION, the
+  dashboard, the panel, the smoke and the AGENT bot all continue — the R
+  keeps accumulating, which is what lets the phase-4 clock start. Only
+  the BRIEF bot goes quiet.
+  **The cut is by DESTINATION, not by call site**: the runner carries
+  ~15 `telegram_send` calls, and a shadow that misses one publishes a
+  losing brief while believing it is silent. `shadow.wrap_send` replaces
+  the send function once, at the entry point, and mutes the BRIEF
+  tokens — the two-products/two-channels boundary of 2026-08-06 doing
+  the work. A call site added tomorrow is covered without anyone
+  thinking about it.
+  **It is ARMED IN THE REPO, not in `.env`** (`export OI_SHADOW=1` in
+  both runners): a product decision belongs where it can be read, not in
+  a secrets file nobody re-reads. health_check fails if it is armed in
+  one runner and not the other — a half-applied decision publishes what
+  it claims to silence.
+  **And it is VISIBLE**: the dashboard carries the banner above every
+  figure, asserted by health_check. A reader who stops receiving briefs
+  with nothing said anywhere cannot tell a DECISION from an OUTAGE, and
+  this project has already paid two days of dead product nobody saw.
+  **Exit condition, written on the day of entry** so the shadow cannot
+  become a permanent freeze nobody decided: when the selection link is
+  properly measured (phase 1 repaired, phase 2 pre-registered) — and it
+  is Vincent's call, never the agent's. Plan of record:
+  **docs/PLAN-FINIR.md**, whose four phases each cite the seat that
+  asked for them.
+  **What the comex corrected in the agent's framing** (worth carrying):
+  the expensive defect was neither throughput nor the threshold, but a
+  *causal chain break between "candidate" and "measured"* — `axis_gate`
+  killing setups with no trace, and the attribution reading the twin arm
+  (n=2) instead of deriving on the raw population (n=17) that already
+  carries the score. **A population-definition problem before an alpha
+  problem.** And the order that follows: measure first, tune second —
+  rebuilding selection rules before repairing the reading that measures
+  them is the drift the CEO seat named outright.
+
 - **THE RIGHT COMEX SEAT IS CONSULTED BEFORE A SOLUTION IS PROPOSED, NOT
   AFTER** (2026-08-15, Vincent: *"Je veux que tu consultes
   systématiquement les membres du comex approprié avant de proposer des
@@ -232,6 +306,19 @@ runs unattended on an EU VPS; this repo is the whole system.
   TIME is the scarcest asset; a small-capital launch is acceptable
   tuition when the moment comes — CAPITAL-RULES stays the frame,
   ceremony is not.
+  **RE-STATED AS A STANDING BRIEF TO THE CPO SEAT** (2026-08-15,
+  Vincent: *"Le cpo doit garder en tête que le temps est notre asset le
+  plus précieux"*, after a comex round whose four voices converged on a
+  7-to-14-day freeze). It is wired into `COMEX_PROMPT`, not left in this
+  file: a seat only reads what it is handed. The clause it adds is
+  narrow and testable — **any recommendation to WAIT (a freeze window, an
+  extra round, a multi-stage validation) must price what the waiting
+  COSTS, not only what it protects.** A seat that prices one side of the
+  ledger is not arbitrating, it is deferring. Vincent has already ruled
+  against a unanimous panel on exactly this axis (2026-08-09: *"Je ne
+  suis pas convaincu. Je n'ai pas le temps d'attendre des semaines"*),
+  and he was right — so the cost of delay belongs IN the seat's mandate
+  rather than as a correction applied afterwards.
 - **BACKTESTS ARE A VETO, NEVER A PROOF; THE LAB IS FORWARD-FIRST**
   (2026-08-09, Vincent, closing the day's research loop: *"on change
   l'objectif des backtests. Ils ne servent plus à valider des setups

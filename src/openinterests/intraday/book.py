@@ -52,7 +52,37 @@ POLICIES = {
                      "max_daily_risk_r": None},
     "risk3r": {"max_open": None, "max_per_direction": None,
                "max_daily_risk_r": 3.0},
+    # LA PROPOSITION DE VINCENT DU 2026-08-15 : « max 5R toutes
+    # positions confondues ». Une carte vaut 1R de risque par
+    # construction de son stop, donc « 5R portés en même temps » EST
+    # « 5 positions ouvertes » — la règle se dit déjà entièrement avec
+    # `max_open`, et la machinerie existait. Ajoutée ici pour être
+    # CHIFFRÉE en parallèle ; elle ne devient vive que sur son mot.
+    "cap5": {"max_open": 5, "max_per_direction": None,
+             "max_daily_risk_r": None},
 }
+
+#: LA POLITIQUE VIVE — celle dont le R est celui de l'agent.
+#:
+#: Vincent, 2026-08-15, en deux temps : d'abord *« Décision arbitrage =
+#: sans limite »*, puis, après avoir proposé un plafond de 5R et vu
+#: qu'il était déjà exprimable, *« on suit ta recommandation cap5 »*.
+#: C'est le niveau auquel une règle mord, donc sa décision et pas celle
+#: de l'agent (clause du 2026-08-12) ; l'agent chiffre, il ne choisit
+#: pas.
+#:
+#: CE QUE ÇA VEUT DIRE, CONCRÈTEMENT : l'agent porte au maximum CINQ
+#: positions en même temps. Une carte valant 1R de risque par
+#: construction de son stop, « max 5R toutes positions confondues » et
+#: « 5 positions ouvertes » sont la même règle — et une position qui se
+#: ferme rend sa place, contrairement à un budget quotidien.
+#:
+#: CE QUE ÇA NE VEUT PAS DIRE : que la question est fermée. Les autres
+#: politiques continuent de tourner EN PARALLÈLE sur le même flux,
+#: `unlimited` en tête comme bras de référence obligatoire — donc « ce
+#: que le plafond a coûté » reste une soustraction et jamais une
+#: histoire, et le jour où une autre le bat, le chiffre existe déjà.
+LIVE_POLICY = "cap5"
 
 
 def _key(card: dict) -> tuple:
@@ -222,11 +252,22 @@ def render(result: dict) -> str:
         r = result.get(name)
         if not r:
             continue
-        out.append(f"| `{name}` | {r['taken']} | {r['refused']} | "
+        live = " ← **VIVE**" if name == LIVE_POLICY else ""
+        out.append(f"| `{name}`{live} | {r['taken']} | {r['refused']} | "
                    f"{r['cumulative_r']:+.2f}R | {r['refused_r']:+.2f}R |")
+    out.append("")
+    out.append(f"La politique VIVE est `{LIVE_POLICY}` — Vincent, "
+               "2026-08-15. L'agent porte au maximum CINQ positions en "
+               "même temps ; une position fermée rend sa place. "
+               "`unlimited` reste le bras de référence, donc ce que le "
+               "plafond coûte se lit par soustraction.")
     out.append("")
     out.append("**`R refusé` positif = la règle a coûté de l'argent.** "
                "C'est le seul chiffre qui doit décider d'un plafond, et "
                "il n'appartient pas à l'agent : le niveau auquel une "
-               "règle mord se tranche par Vincent (CLAUDE.md, 2026-08-12).")
+               "règle mord se tranche par Vincent (CLAUDE.md, 2026-08-12). "
+               "Les quatre autres politiques continuent de tourner en "
+               "parallèle, donc le jour où l'une bat la vive, le chiffre "
+               "existe déjà — la décision est réversible sans rien avoir "
+               "perdu.")
     return "\n".join(out) + "\n"

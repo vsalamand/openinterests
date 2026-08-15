@@ -56,6 +56,12 @@ JOURNALS = ["data/metrics.jsonl", "data/cards.jsonl", "data/shadow_cards.jsonl",
             # the CAPTURE DATES, which are the temporal lock.
             "data/idea_pool.jsonl",
             "data/findings.jsonl",
+            # Les setups tués par `axis_gate` (phase 1.1, siège CTO
+            # 2026-08-15). Le SEUL point de perte de capture du scan :
+            # non préservé, on reperd exactement ce qu'on vient de
+            # commencer à mesurer, et « pas d'alpha » redevient
+            # indiscernable de « pas de données ».
+            "data/dropped_axis_gate.jsonl",
             "data/market_history.jsonl", "data/levels_outcomes.jsonl",
             "data/ratings.jsonl",
             # Le compteur d'alertes du cron de positioning. Non
@@ -522,6 +528,47 @@ def static_checks() -> None:
             check("flock" in ln and "/tmp/oi-tree.lock" in ln,
                   f"{wf}: the line running `git fetch` takes the tree lock "
                   "(one tree, one writer at a time)")
+    # LE REGISTRE DE PRÉ-ENREGISTREMENT EST-IL LU, ET INTACT ?
+    #
+    # Phase 2 (siège Risk, 4 voix sur 4, 2026-08-15). La règle « un seuil
+    # ne se juge que sur des cartes futures » existait dans un document
+    # depuis le 2026-08-11 et demandait à quelqu'un de se souvenir, six
+    # semaines plus tard, de ce qui était déjà vu. Elle est structurelle
+    # maintenant — à condition que le lecteur tourne.
+    check("analysis/prereg_read.py" in daily,
+          "run-daily reads the pre-registered hypotheses — a registry "
+          "nobody executes is a document of intent")
+    sys.path.insert(0, str(REPO / "src"))
+    from openinterests.research import prereg as _prereg
+    entries = _prereg.load(REPO / "docs" / "PREREGISTRATIONS.jsonl")
+    check(not any(e.get("tampered") for e in entries),
+          "no pre-registered hypothesis was edited after the fact "
+          "(a threshold moved afterwards makes the timestamp decorative)")
+
+    # LE SHADOW EST-IL RÉELLEMENT ARMÉ DANS LES DEUX RUNNERS ?
+    #
+    # Vincent a tranché « A » le 2026-08-15 : le produit lecteur ne
+    # publie plus. Un shadow armé dans run-daily et oublié dans
+    # run-intraday publierait le brief de 13:00 en croyant se taire —
+    # une décision appliquée à moitié, ce qui est pire que pas appliquée
+    # du tout, parce que personne ne la vérifie deux fois.
+    # LES TROIS runners, pas deux : `run-eventcheck.sh` publie un BRIEF
+    # COMPLET quand une clôture casse un trigger permanent, de nuit. Il
+    # manquait au premier armement et la parité ne le regardait pas —
+    # la décision avait donc un trou que rien de vert ne signalait
+    # (constat [Q4] du gate QA).
+    armed = {sh: "OI_SHADOW=1" in (REPO / "deploy" / sh).read_text(
+        encoding="utf-8")
+        for sh in ("run-daily.sh", "run-intraday.sh", "run-eventcheck.sh")}
+    check(all(armed.values()) or not any(armed.values()),
+          "the shadow decision is applied to EVERY publishing runner or to "
+          "none (armed: "
+          + ", ".join(k for k, v in sorted(armed.items()) if v)
+          + " / not armed: "
+          + (", ".join(k for k, v in sorted(armed.items()) if not v) or "—")
+          + ") — a half-applied product decision publishes what it claims "
+            "to silence")
+
     # UNE QUESTION POSÉE À UN SIÈGE A-T-ELLE SA RÉPONSE DANS LE DÉPÔT ?
     #
     # Le 2026-08-15, répondre à « que dit le CTO » a demandé de
@@ -789,6 +836,37 @@ def daily_skips(now_ts: int, repo=None) -> "tuple[bool, str]":
     return True, f"{len(fresh)} daily skip(s) in 3 days"
 
 
+def shadow_is_visible(env=None, public_dir=None) -> "tuple[bool, str]":
+    """(ok, pourquoi) — si le produit est en shadow, la page le DIT-elle ?
+
+    Vincent a choisi le shadow le 2026-08-15 : le produit lecteur ne
+    publie plus, les cartes continuent. Un lecteur qui cesse de recevoir
+    ses briefs sans rien voir nulle part ne peut pas distinguer une
+    DÉCISION d'une PANNE — et ce projet a déjà payé deux jours d'arrêt
+    produit que personne n'a vus. La bannière n'est donc pas décorative :
+    elle est ce qui rend la décision lisible.
+
+    Conditionnelle dans les deux sens : shadow éteint ⇒ pas de bannière
+    attendue ; shadow allumé ⇒ bannière obligatoire sur la page servie.
+    """
+    import os
+    sys.path.insert(0, str(REPO / "src"))
+    from openinterests import shadow as _shadow
+    env = env if env is not None else os.environ
+    if not _shadow.is_shadow(env):
+        return True, "le produit publie (pas de shadow)"
+    page = Path(public_dir) if public_dir else Path("/var/www/openinterests")
+    index = page / "index.html"
+    if not index.exists():
+        return False, f"shadow actif et aucune page servie en {index}"
+    html = index.read_text(encoding="utf-8", errors="ignore")
+    if "SHADOW" not in html:
+        return False, ("shadow actif et la page servie ne le dit pas — "
+                       "un arrêt de publication invisible se lit comme "
+                       "une panne")
+    return True, "shadow actif et annoncé sur la page"
+
+
 def north_star_is_displayed(repo=None, public_dir=None) -> "tuple[bool, str]":
     """(ok, pourquoi) — le R cumulé est-il SUR LA PAGE SERVIE ?
 
@@ -947,6 +1025,8 @@ def vps_checks(today: str) -> None:
     check(ok, f"positioning alerts: {why}")
     ok, why = north_star_is_displayed()
     check(ok, f"the north star is on the page: {why}")
+    ok, why = shadow_is_visible()
+    check(ok, f"shadow state: {why}")
     ran_today = f"=== {today}" in (REPO / "data" / "cron.log").read_text(
         encoding="utf-8", errors="ignore")[-20000:]
     if not ran_today:

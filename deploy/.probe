@@ -1,71 +1,58 @@
-# LA SÉLECTION EST-ELLE DÉJÀ LISIBLE SUR LE BRAS RAW ?
+# LA LECTURE EST-ELLE DISPONIBLE AUJOURD'HUI ?
 #
-# Fait établi en lisant le code : `SELECT_MIN` ne PERD rien. Chaque
-# setup détecté est journalisé en carte `raw` AVEC son `sel_score` et le
-# détail de ses axes ; la carte `selected` n'est qu'un JUMEAU du sous-
-# ensemble qui passe. Le commentaire du scan le dit : « the exact score
-# rides EVERY raw card, so the arms are DERIVED at read time instead of
-# duplicated as cards ».
+# Le seuil SELECT_MIN=4 est fige dans le code depuis le commit b073040
+# (2026-08-09 19:07 UTC). Toutes les cartes du journal sont nees APRES.
+# La regle precede donc la donnee — c'est la definition du
+# pre-enregistrement, et attendre quatre semaines jetterait des cartes
+# valides sans rien proteger.
 #
-# Or `r_attribution` lit le champ `arm`, pas `sel_score` — donc il lit
-# le jumeau (n=2) au lieu de dériver la coupure sur la population raw
-# (n=17). Cette sonde mesure si la lecture dérivée est possible
-# AUJOURD'HUI, et à quel n de chaque côté.
-#
-# Elle mesure aussi les setups tués par `axis_gate`, qui eux ne sont
-# journalisés NULLE PART — la seule vraie perte de capture.
+# Cette sonde repond a une seule question : combien de cartes de chaque
+# cote du seuil, et quel debit reel — donc dans combien de jours, si le
+# plancher n'est pas deja atteint.
 set -o pipefail
 cd ~/openinterests || exit 1
-echo "=== now: $(date -u +%FT%TZ) ==="
-PYTHONPATH=src timeout 180 ./.venv/bin/python - <<'PY' 2>&1 | tail -60
-import importlib.util, json, statistics as st
+flock -w 900 /tmp/oi-tree.lock sh -c \
+  "git fetch --quiet origin main && git reset --hard --quiet origin/main" \
+  || { echo "ABORT: arbre non synchronise"; exit 1; }
+echo "=== head $(git rev-parse --short HEAD) · $(date -u +%FT%TZ) ==="
+grep -q "depuis-le-gel-du-seuil" docs/PREREGISTRATIONS.jsonl \
+  || { echo "ABORT: registre perime sur cet arbre"; exit 1; }
+
+echo "--- hypotheses pre-enregistrees ---"
+PYTHONPATH=src timeout 120 ./.venv/bin/python analysis/prereg_read.py \
+  --journal data/filtered_cards.jsonl 2>&1 | tail -40
+echo "--- debit reel ---"
+PYTHONPATH=src timeout 120 ./.venv/bin/python - <<'PY' 2>&1 | tail -25
+import importlib.util, statistics as st
 from collections import Counter
 from pathlib import Path
 s = importlib.util.spec_from_file_location("ra", "analysis/r_attribution.py")
 ra = importlib.util.module_from_spec(s); s.loader.exec_module(ra)
-
-rows = ra.load_rows(Path("data/filtered_cards.jsonl"),
-                    extra={"sel_score": "sel_score",
-                           "sel_judged": "sel_judged",
-                           "frontier": "sel_frontier"})
-raw = [r for r in rows if r.get("arm") == "raw"]
-print(f"bras raw resolu : n={len(raw)}")
-print("scores :", dict(sorted(Counter(
-    r.get('sel_score') for r in raw).items(), key=lambda kv: str(kv[0]))))
-
-print("\n### le maillon SELECTION derive du score, par seuil")
-print(f"{'seuil':>6} {'n>=':>5} {'R/trade>=':>10} {'n<':>4} {'R/trade<':>9}"
-      f" {'lift':>7}")
-for cut in (3, 4, 5, 6):
-    hi = [r["r"] for r in raw if (r.get("sel_score") or -1) >= cut]
-    lo = [r["r"] for r in raw if (r.get("sel_score") or -1) < cut
-          and r.get("sel_score") is not None]
-    if not hi or not lo:
-        print(f"{cut:>6} {len(hi):>5} {'-':>10} {len(lo):>4} {'-':>9}"
-              f"  (un cote vide)")
-        continue
-    print(f"{cut:>6} {len(hi):>5} {st.mean(hi):>+10.3f} {len(lo):>4} "
-          f"{st.mean(lo):>+9.3f} {st.mean(hi)-st.mean(lo):>+7.3f}")
-print(f"\nplancher de lecture LINK_MIN_N = {ra.LINK_MIN_N} par cote")
-
-print("\n### cartes sans score (donc non derivables)")
-n_none = sum(1 for r in raw if r.get("sel_score") is None)
-print(f"  {n_none}/{len(raw)} cartes raw resolues ne portent pas de score")
-
-print("\n### ce que axis_gate a tue (jamais journalise)")
-log = Path("data/scan.log")
-if not log.exists():
-    log = Path("data/cron.log")
-print(f"  source: {log} ({'existe' if log.exists() else 'ABSENTE'})")
-if log.exists():
-    txt = log.read_text(encoding="utf-8", errors="ignore")[-400000:]
-    c = Counter()
-    for tok in ("no_flow", "no_positioning", "no_oi", "no_funding"):
-        c[tok] = txt.count(tok)
-    print("  occurrences dans le log :", dict(c))
-    print("  (un compteur de log n'est PAS un journal : ces setups")
-    print("   n'existent nulle part comme donnee, seulement comme nombre)")
+rows = ra.derive_arms(ra.load_rows(Path("data/filtered_cards.jsonl"),
+                                   extra={"sel_score": "sel_score"}))
+raw = [r for r in rows if r.get("emitted_arm") == "raw"
+       and r.get("sel_score") is not None]
+days = sorted({r["day"] for r in raw if r.get("day")})
+print(f"cartes raw resolues avec score : {len(raw)}")
+print(f"jours avec resolution : {len(days)}  ({days[0] if days else '-'} "
+      f"-> {days[-1] if days else '-'})")
+if days:
+    print(f"debit : {len(raw)/len(days):.2f} resolutions/jour")
+print("scores :", dict(sorted(Counter(r['sel_score'] for r in raw).items())))
+hi = [r for r in raw if r["sel_score"] >= 4]
+lo = [r for r in raw if r["sel_score"] < 4]
+print(f"\ncote >=4 : n={len(hi)}   cote <4 : n={len(lo)}   "
+      f"plancher {ra.LINK_MIN_N}/cote")
+if hi and lo:
+    print(f"R/trade >=4 : {st.mean([r['r'] for r in hi]):+.3f}   "
+          f"<4 : {st.mean([r['r'] for r in lo]):+.3f}   "
+          f"lift {st.mean([r['r'] for r in hi])-st.mean([r['r'] for r in lo]):+.3f}")
+if days:
+    rate = len(raw)/len(days)
+    for side, n in (("cote >=4", len(hi)), ("cote <4", len(lo))):
+        share = (len(hi) if side.endswith("=4") else len(lo)) / max(1, len(raw))
+        need = max(0, ra.LINK_MIN_N - n)
+        j = "atteint" if need == 0 else f"~{need/(rate*share):.0f} jours"
+        print(f"  {side}: manque {need} -> {j}")
 PY
-RC=${PIPESTATUS[0]}
-echo "=== done (python rc=$RC) ==="
-exit "$RC"
+echo "=== done ==="

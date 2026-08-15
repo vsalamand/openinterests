@@ -1,0 +1,126 @@
+# Le plan pour finir — écrit à partir des réponses du comex
+
+**Source** : `docs/consult/2026-08-15-throughput-question-answers.md`
+(4 voix sur 4, notes 2/5 · 2/5 · 2/5). Ce document n'invente rien : chaque
+phase cite le siège qui l'a demandée. Un seul arbitrage revient à Vincent,
+il est en tête.
+
+---
+
+## 0. Ce que le comex a dit, en trois phrases
+
+1. **La priorité est inversée** (4/4). Le produit lecteur perd
+   −0,473R/trade et un contrôle mécanique 2R le bat (−0,166R). Régler la
+   sélection du laboratoire pendant que le lecteur perd est le mauvais
+   ordre.
+2. **Le vrai défaut n'est ni le débit ni le seuil** : c'est une *rupture
+   de chaîne causale* entre « candidat » et « mesuré » — `axis_gate` tue
+   sans trace, et l'attribution lit le mauvais bras. **Un problème de
+   définition de population avant un problème d'alpha.**
+3. **Mesurer d'abord, régler ensuite.** Reconstruire les règles de
+   sélection avant d'avoir réparé la lecture qui les mesure est la dérive
+   que le CEO signale nommément.
+
+---
+
+## ARBITRAGE — le seul, et il est à Vincent
+
+**Le produit lecteur continue-t-il de publier pendant la réparation ?**
+
+Les quatre voix disent geler ou passer en shadow. C'est une décision de
+périmètre produit, donc elle n'est pas à l'agent.
+
+| option | ce que ça coûte | ce que ça évite |
+|---|---|---|
+| **A — shadow** (recommandé 4/4) | plus de brief publié ; les cartes continuent d'être émises et résolues, sans destinataire | d'accumuler du R négatif et d'approcher l'auto-arrêt à −15R |
+| **B — continuer** | −0,47R/trade continue de courir ; la cohorte v1 est à −14,97R contre une ligne d'auto-arrêt à −15R | rien n'est interrompu côté lecture |
+| **C — réaligner sur le contrôle** (Gemini) | le produit publie la géométrie mécanique 2R, qui perd moins | garde un flux lecteur sans le lire perdant |
+
+**Défaut si tu ne tranches pas : B**, parce qu'arrêter un produit sans
+qu'on me le demande dépasse ce que l'agent décide seul.
+
+---
+
+## PHASE 1 — réparer la chaîne (≈ 1 jour, aucun arbitrage)
+
+Demandée par le CTO dans les quatre voix. Rien ici ne touche un seuil.
+
+**1.1 — Journaliser `axis_gate`.** C'est la seule vraie perte de
+capture : un setup tué faute de donnée n'existe nulle part, donc « pas
+d'alpha » et « pas de données » sont aujourd'hui indiscernables.
+Forme retenue — **majorité 3 voix contre 1** : un enregistrement
+**séparé**, `dropped_axis_gate`, avec `missing_axes`, `reason`, `asset`,
+`family`, horodatage, **exclu explicitement de toute métrique R**.
+*Pas* de carte `raw` à axes `None` : Claude, Gemini et ChatGPT disent que
+ça contamine les dénominateurs et le résolveur (Grok était pour, il est
+minoritaire et le risque qu'il ignore est nommé par les trois autres).
+
+**1.2 — Asserter détection == émission.** Le CTO conditionne mon §2 à
+cela : « le §2 tient *si* l'émission `raw` est inconditionnelle
+post-détection ». Un test qui échoue si un chemin de code peut détecter
+sans émettre.
+
+**1.3 — `r_attribution` dérive le maillon sélection du `sel_score`** sur
+la population `raw`, et cesse de lire le bras `selected`. Le bras
+`selected` **n'est pas supprimé** — il garde une valeur d'archive
+d'émission (fills, dédoublonnage), et le CTO dit explicitement « cessez
+de le lire, ne le supprimez pas encore ».
+
+**1.4 — Vérifier ce que `selected` encode d'autre.** Si ce n'est que le
+seuil, c'est un duplicata mort ; s'il porte du dédoublonnage ou de
+l'anti-chevauchement, ces règles deviennent des champs sur `raw`
+(ChatGPT). À trancher par lecture du code, pas par supposition.
+
+## PHASE 2 — verrouiller le protocole AVANT de décider (≈ ½ jour)
+
+Demandée par Risk dans les quatre voix, et elle contraint la suite.
+
+**2.1 — La sonde d'aujourd'hui est étiquetée EXPLORATOIRE.** Risk est
+unanime sur le fond : regarder la *performance par seuil* grille la
+prétention confirmatoire sur ces 17 cartes. Aucune décision ne sortira
+d'elles.
+
+**2.2 — Un registre immuable de pré-enregistrement** : seuil, population,
+exclusions, métriques, horodatage. Tout seuil candidat n'est jugé que sur
+des cartes **futures**, hors échantillon.
+
+## PHASE 3 — reconstruire la sélection (après 1 et 2)
+
+Le CPO donne les quatre points, et l'ordre compte :
+(i) définition du « setup candidat » **incluant `axis_gate`** ;
+(ii) calibration du score sur un **set gelé** ;
+(iii) séparation **train/test temporelle** ;
+(iv) métrique orientée lecteur : **R/trade net de frictions**.
+
+C'est ici que « revoyons les règles de sélection » se fait — après la
+réparation, pas avant. Le score de confluence actuel n'a jamais été
+mesuré : il a été choisi.
+
+## PHASE 4 — le compteur démarre
+
+Les critères sont déjà pré-enregistrés (`INTRADAY-CYCLE.md` §7) et ne
+demandent **aucun edge nouveau** :
+
+- **4 semaines** : la décomposition doit identifier un **terme dominant**.
+- **8 semaines** : un levier actionné doit avoir amélioré le R cumulé de
+  **son bras contrefactuel**.
+- **12 semaines** : le R du produit doit battre **le même flux sans
+  sélection ni règles de portefeuille**.
+
+**Le compteur démarre à la fin de la phase 1**, pas à la livraison du
+code — parce que le critère à 4 semaines exige une décomposition lisible,
+et elle ne l'est pas aujourd'hui. Phase 1 tenue demain ⇒ **première
+lecture vers le 12 septembre**.
+
+## Ce qui reste hors plan, et pourquoi
+
+- **L'étape 5 (exécution simulée)** est câblée : le livre rejoue cinq
+  politiques de portefeuille en parallèle. Aucune n'est vive parce que
+  **le niveau du plafond est un arbitrage de Vincent** (clause du
+  2026-08-12). L'agent a chiffré ; il n'a pas à choisir.
+- **L'étape 7 (optimisation)** ne reboucle pas encore. Elle ne peut pas :
+  elle consomme la décomposition que la phase 1 répare. Elle vient après
+  la phase 4, pas avant.
+- **Le débit.** Je l'avais annoncé comme la contrainte structurelle du
+  projet. Le comex dit que c'était le mauvais cadrage, et il a raison :
+  le problème est la définition de population, pas le volume.

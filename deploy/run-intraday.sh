@@ -31,7 +31,7 @@ if [ -z "${OI_RUNNER_REEXEC:-}" ]; then
     echo "another intraday run is active — skipping"
     exit 75
   fi
-  DATA_KEEP="data/metrics.jsonl data/ratings.jsonl data/levels_outcomes.jsonl data/cards.jsonl data/market_history.jsonl data/shadow_cards.jsonl data/findings.jsonl data/filtered_cards.jsonl data/idea_pool.jsonl data/hlpos_state.json data/gen_budget.json data/daily_skips.log $(ls data/hlflow_5m_*.jsonl data/hlwal_*.jsonl data/hlflushed_*.json data/hlpos_*.jsonl 2>/dev/null)"
+  DATA_KEEP="data/metrics.jsonl data/ratings.jsonl data/levels_outcomes.jsonl data/cards.jsonl data/market_history.jsonl data/shadow_cards.jsonl data/findings.jsonl data/filtered_cards.jsonl data/idea_pool.jsonl data/hlpos_state.json data/gen_budget.json data/dropped_axis_gate.jsonl data/daily_skips.log $(ls data/hlflow_5m_*.jsonl data/hlwal_*.jsonl data/hlflushed_*.json data/hlpos_*.jsonl 2>/dev/null)"
   for f in $DATA_KEEP; do [ -f "$f" ] && cp -f "$f" "$f.keep"; done
   git fetch --quiet origin main && git reset --hard --quiet origin/main || echo "code update skipped"
   for f in $DATA_KEEP; do [ -f "$f.keep" ] && mv -f "$f.keep" "$f"; done
@@ -69,6 +69,27 @@ fi
 set -a
 [ -f .env ] && . ./.env
 set +a
+
+# LE PRODUIT LECTEUR EST EN SHADOW (Vincent, 2026-08-15 : « Ok avec A »,
+# sur la recommandation unanime des quatre voix du comex).
+#
+# Le fait qui a tranche : le produit lecteur perd -0,473R par trade et un
+# controle mecanique 2R le bat (-0,166R). Publier des briefs perdants
+# pendant qu'on repare la mesure n'etait defendable pour aucun siege.
+#
+# CE QUI CONTINUE : la generation, le gate, le lint, l'ecriture dans
+# briefs/, l'EMISSION et la RESOLUTION des cartes (le R continue de
+# s'accumuler, c'est la condition pour que le compteur de la phase 4
+# demarre), le dashboard, le panel, le smoke, le bot AGENT. Seul le bot
+# BRIEF se tait.
+#
+# SORTIE : quand le maillon selection est mesure proprement (phase 1
+# reparee, phase 2 pre-enregistree). Arbitrage de Vincent, jamais de
+# l'agent. Pour republier : supprimer la ligne ci-dessous.
+#
+# Ici et pas dans .env : une decision produit se lit dans le depot, pas
+# dans un fichier de secrets que personne ne relit.
+export OI_SHADOW=1
 
 mkdir -p data
 echo "=== $(date -u +%Y-%m-%dT%H:%MZ) intraday run ===" >> data/cron.log

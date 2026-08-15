@@ -25,7 +25,7 @@ if [ -z "${OI_RUNNER_REEXEC:-}" ]; then
     echo "another daily/eventcheck run is active — skipping"
     exit 75
   fi
-  DATA_KEEP="data/metrics.jsonl data/ratings.jsonl data/levels_outcomes.jsonl data/cards.jsonl data/market_history.jsonl data/shadow_cards.jsonl data/findings.jsonl data/filtered_cards.jsonl data/idea_pool.jsonl data/hlpos_state.json data/gen_budget.json data/daily_skips.log $(ls data/hlflow_5m_*.jsonl data/hlwal_*.jsonl data/hlflushed_*.json data/hlpos_*.jsonl 2>/dev/null)"
+  DATA_KEEP="data/metrics.jsonl data/ratings.jsonl data/levels_outcomes.jsonl data/cards.jsonl data/market_history.jsonl data/shadow_cards.jsonl data/findings.jsonl data/filtered_cards.jsonl data/idea_pool.jsonl data/hlpos_state.json data/gen_budget.json data/dropped_axis_gate.jsonl data/daily_skips.log $(ls data/hlflow_5m_*.jsonl data/hlwal_*.jsonl data/hlflushed_*.json data/hlpos_*.jsonl 2>/dev/null)"
   for f in $DATA_KEEP; do [ -f "$f" ] && cp -f "$f" "$f.keep"; done
   git fetch --quiet origin main && git reset --hard --quiet origin/main || echo "code update skipped"
   for f in $DATA_KEEP; do [ -f "$f.keep" ] && mv -f "$f.keep" "$f"; done
@@ -36,6 +36,20 @@ fi
 set -a
 [ -f .env ] && . ./.env
 set +a
+
+# LE PRODUIT LECTEUR EST EN SHADOW (Vincent, 2026-08-15 : « Ok avec A »).
+#
+# CE RUNNER PUBLIE UN BRIEF COMPLET : une cloture qui casse un trigger
+# permanent declenche tout le pipeline, de nuit. Il etait absent du
+# premier armement, et le controle de parite ne regardait que
+# run-daily/run-intraday — donc la decision « le lecteur ne recoit plus
+# de brief perdant » avait un trou que rien de vert ne signalait
+# (constat [Q4] du gate QA). C'est exactement le defaut « shadow qui ne
+# coupe rien » que le meme lot venait de fermer ailleurs.
+#
+# SORTIE : voir deploy/run-daily.sh. Pour republier, supprimer la ligne
+# ci-dessous DANS LES TROIS runners — health_check echoue sinon.
+export OI_SHADOW=1
 
 mkdir -p data
 echo "=== $(date -u +%Y-%m-%dT%H:%MZ) event check ===" >> data/cron.log

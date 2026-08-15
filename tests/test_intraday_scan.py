@@ -1005,3 +1005,138 @@ def test_the_journal_key_carries_the_instant_not_the_day(tmp_path,
     keys = scan._existing_keys([path])
     assert keys == {("BTC", "t3_capitulation", "raw", "long",
                      "2026-08-13T09:00:00Z")}
+
+
+def test_a_setup_killed_for_missing_data_is_journalled_not_just_counted(tmp_path):
+    """PHASE 1.1 — la seule vraie perte de capture (siège CTO, 4 voix
+    sur 4, 2026-08-15).
+
+    `axis_gate` ne laissait qu'un compteur dans un dict imprimé en JSON
+    dans cron.log : il répond « combien » et jamais « où », donc « pas
+    d'alpha » et « pas de données » restaient indiscernables.
+    """
+    from openinterests.intraday import dropped
+    d = tmp_path / "data"
+    dropped.record(d, ts=1786000000, asset="BTC", family="t3_capitulation",
+                   reason="no_flow", direction="long")
+    dropped.record(d, ts=1786000300, asset="ETH", family="t7_crowded",
+                   reason="no_positioning", direction="short")
+    dropped.record(d, ts=1786000600, asset="BTC", family="t3_capitulation",
+                   reason="no_flow", direction="short")
+    rows = dropped.load(d)
+    assert len(rows) == 3
+    # « où », pas seulement « combien »
+    c = dropped.census(d)
+    assert c[("BTC", "t3_capitulation", "no_flow")] == 2
+    assert c[("ETH", "t7_crowded", "no_positioning")] == 1
+
+
+def test_a_dropped_setup_carries_no_R_and_no_status():
+    """Ce n'est PAS une carte. Trois voix sur quatre ont refusé la carte
+    `raw` à axes `None` : elle contaminerait les dénominateurs et le
+    résolveur. Un setup qu'on ne peut pas juger n'a ni score, ni R, ni
+    résolution — et ce test tombe le jour où quelqu'un ajoute le champ
+    « juste pour voir »."""
+    from openinterests.intraday import dropped
+    row = dropped.record("/tmp/oi-does-not-exist-ok", ts=1, asset="BTC",
+                         family="t3", reason="no_flow")
+    for forbidden in dropped.FORBIDDEN:
+        assert forbidden not in row, forbidden
+    for required in dropped.REQUIRED:
+        assert required in row, required
+
+
+def test_a_failed_journal_write_is_reported_not_swallowed(capsys):
+    """CONSTAT [Q1/Q3] DU GATE QA.
+
+    La donnée manquait déjà ; perdre en plus le scan serait la double
+    peine, donc l'échec d'écriture ne se propage pas. Mais la première
+    version rendait la ligne QUAND MÊME : l'appelant ne pouvait pas
+    savoir si l'écriture avait eu lieu, et le seul témoin était un
+    `print` que rien n'agrège — le journal construit pour ne plus
+    confondre « pas d'alpha » et « pas de données » portait exactement
+    ce défaut.
+    """
+    from openinterests.intraday import dropped
+    assert dropped.record("/proc/impossible/nope", ts=1, asset="BTC",
+                          family="t3", reason="no_flow") is None
+    assert "non journalisé" in capsys.readouterr().out
+
+
+def test_the_scan_counts_a_journal_write_it_could_not_make(tmp_path,
+                                                           monkeypatch):
+    """Et le compte remonte dans le résumé, donc dans cron.log : un
+    échec que personne n'agrège est un échec silencieux."""
+    from openinterests.intraday import dropped
+    scan = _scan(tmp_path, monkeypatch)
+    _seed_cascade(tmp_path)
+    _seed_funding(tmp_path, rate=0.0001)
+    monkeypatch.setattr(scan, "axis_gate", lambda *a, **k: "no_flow")
+    monkeypatch.setattr(dropped, "record", lambda *a, **k: None)
+    summary = scan.scan_once(
+        D + 10 * 3600, cards_path=tmp_path / "cards.jsonl",
+        filtered_path=tmp_path / "filtered.jsonl",
+        send=None, candle_fetcher=lambda *a, **k: [],
+        funding_fetcher=lambda *a, **k: [],
+        oi_fetcher=lambda *a, **k: [], out=lambda *_: None)
+    assert summary.get("dropped_unwritten", 0) > 0
+
+
+def test_a_setup_the_data_gate_kills_leaves_a_line_in_the_journal(
+        tmp_path, monkeypatch):
+    """CONSTAT [Q5] DU GATE QA sur la première version de ce test.
+
+    Elle lisait le TEXTE SOURCE par regex — « exactement le patron
+    d'alerte muette visé par la question 5 » : un refactor la cassait
+    sans toucher au comportement, et un vrai défaut passant par un
+    chemin non textuel (une exception avalée) lui échappait.
+
+    Celle-ci FAIT TOURNER LE SCAN avec un gate de données qui refuse,
+    et lit le journal. C'est l'effet, pas l'invocation.
+    """
+    from openinterests.intraday import dropped
+    scan = _scan(tmp_path, monkeypatch)
+    _seed_cascade(tmp_path)
+    _seed_funding(tmp_path, rate=0.0001)
+    # La donnée manque : la famille ne peut PAS être jugée ici.
+    monkeypatch.setattr(scan, "axis_gate", lambda *a, **k: "no_flow")
+    scan.scan_once(
+        D + 10 * 3600, cards_path=tmp_path / "cards.jsonl",
+        filtered_path=tmp_path / "filtered.jsonl",
+        send=None, candle_fetcher=lambda *a, **k: [],
+        funding_fetcher=lambda *a, **k: [],
+        oi_fetcher=lambda *a, **k: [], out=lambda *_: None)
+    rows = dropped.load(tmp_path)
+    assert rows, "un setup tué faute de donnée n'a laissé aucune trace"
+    assert {r["reason"] for r in rows} == {"no_flow"}
+    assert {r["asset"] for r in rows} == {"BTC"}
+    assert all(r.get("family") for r in rows), rows
+    # et il n'est PAS devenu une carte : un setup injugeable n'a ni
+    # score, ni R, ni résolution
+    assert not (tmp_path / "cards.jsonl").exists()
+    for r in rows:
+        assert "r" not in r and "status" not in r
+
+
+def test_the_data_gate_is_the_only_silent_exit(tmp_path, monkeypatch):
+    """La garantie « détection == émission » du siège CTO, mesurée.
+
+    Sans gate de données, chaque setup détecté doit atterrir dans le
+    journal des cartes ; avec le gate, dans celui des rejets. La somme
+    des deux est la population détectée — c'est ce que le comex appelle
+    la définition de population, et c'est ce qui manquait.
+    """
+    from openinterests.intraday import dropped
+    scan = _scan(tmp_path, monkeypatch)
+    _seed_cascade(tmp_path)
+    _seed_funding(tmp_path, rate=0.0001)
+    kw = dict(cards_path=tmp_path / "cards.jsonl",
+              filtered_path=tmp_path / "filtered.jsonl",
+              send=None, candle_fetcher=lambda *a, **k: [],
+              funding_fetcher=lambda *a, **k: [],
+              oi_fetcher=lambda *a, **k: [], out=lambda *_: None)
+    scan.scan_once(D + 10 * 3600, **kw)
+    emitted = [e for e in journal_mod.load_events(tmp_path / "filtered.jsonl")
+               if (e.get("arm_reason") or "").startswith("2.2 raw")]
+    assert emitted, "aucun setup détecté : le test ne prouverait rien"
+    assert dropped.load(tmp_path) == [], "rien ne devait être rejeté ici"

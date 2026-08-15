@@ -95,6 +95,72 @@ CHAIN = (
     ("sélection", "raw", "selected"),
 )
 
+#: LE SEUIL DE SÉLECTION TEL QU'IL A ÉTÉ ÉMIS. Le maillon sélection se
+#: dérive du score porté par chaque carte `raw`, PAS du bras jumeau.
+#:
+#: Phase 1.3 (docs/PLAN-FINIR.md), demandée par le siège CTO le
+#: 2026-08-15 : *« corriger r_attribution : dériver le maillon sélection
+#: de la population raw via sel_score, reléguer selected à archive »*.
+#: Le scan journalise le score exact sur CHAQUE carte raw — son propre
+#: commentaire dit « the arms are DERIVED at read time instead of
+#: duplicated as cards » — et le lecteur lisait quand même le duplicata,
+#: qui portait 2 résolutions contre 17.
+#:
+#: LA VALEUR N'EST PAS UN CHOIX. C'est `SELECT_MIN`, le seuil que la
+#: production applique depuis toujours : dériver AVEC LUI est une lecture
+#: de ce qui s'est passé. En choisir un autre au vu des R par seuil
+#: serait du reparamétrage jusqu'au vert, interdit par la clause du
+#: 2026-08-11 et signalé par Risk dans les quatre voix.
+DERIVED_SELECT_MIN = 4
+
+
+#: Le bras des cartes `selected` déjà émises. Elles ne sont ni lues ni
+#: supprimées : le CTO a demandé exactement ça — *« selected devient mort
+#: pour l'attribution mais garde une valeur d'archive d'émission (fills,
+#: dédoublonnage) — cessez de le lire, ne le supprimez pas encore »*.
+TWIN_ARM = "jumeau (archive)"
+
+#: Les cartes `raw` sans score. Un score ABSENT et un score FAIBLE sont
+#: deux faits différents : les confondre serait l'inversion faux-négatif
+#: R-05 que le veto a fermée. Elles restent comptées, dans leur propre
+#: seau, et n'entrent dans aucun maillon.
+UNSCORED_ARM = "raw (sans score)"
+
+
+def derived_arm(row: dict) -> str:
+    """Le bras d'une carte, dérivé de son score plutôt que de son étiquette.
+
+    Aucune ligne n'est jetée — chacune atterrit dans un seau nommé, parce
+    qu'une population qui rétrécit en silence est la règle 3 de
+    `strata` exactement.
+    """
+    arm = row.get("arm")
+    if arm == "selected":
+        return TWIN_ARM
+    if arm != "raw":
+        return arm                      # null, ou un bras à venir
+    score = row.get("sel_score")
+    if score is None:
+        return UNSCORED_ARM
+    return "selected" if score >= DERIVED_SELECT_MIN else "raw"
+
+
+def derive_arms(rows: list) -> list:
+    """Les mêmes lignes, avec `arm` dérivé et `emitted_arm` conservé.
+
+    L'étiquette d'origine reste sur la ligne : elle est ce qui permet de
+    vérifier la dérivation après coup, et l'effacer rendrait le
+    changement invérifiable — ce que le gate appellerait, à raison, une
+    correction qu'on ne peut pas auditer.
+    """
+    out = []
+    for row in rows:
+        new = dict(row)
+        new["emitted_arm"] = row.get("arm")
+        new["arm"] = derived_arm(row)
+        out.append(new)
+    return out
+
 #: Links the chain would carry if the stages existed. Printed as an
 #: honest absence rather than omitted: a decomposition that silently
 #: stops at the third link reads as complete.
@@ -452,7 +518,11 @@ def analyse(rows: list, candles: "dict | None" = None) -> dict:
 
 def read(path: Path, days: "int | None" = None,
          candles_dir: "Path | None" = None) -> dict:
-    rows = load_rows(path, days)
+    # LE SCORE EST CHARGÉ, ET LES BRAS SONT DÉRIVÉS DE LUI (phase 1.3).
+    # Sans `extra`, `sel_score` n'atteint jamais la ligne et la
+    # dérivation retomberait silencieusement sur « sans score » pour
+    # TOUT le journal — un correctif qui se désarme lui-même.
+    rows = derive_arms(load_rows(path, days, extra={"sel_score": "sel_score"}))
     candles = (load_candles(candles_dir, {r.get("asset") for r in rows})
                if candles_dir else {})
     return {"rows": rows,

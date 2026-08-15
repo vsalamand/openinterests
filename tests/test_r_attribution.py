@@ -75,22 +75,84 @@ def test_an_empty_arm_is_none_and_not_zero():
 
 
 def test_read_asserts_the_identity_end_to_end(tmp_path):
+    """LE BRAS EST DÉRIVÉ DU SCORE, DE BOUT EN BOUT (phase 1.3).
+
+    La production n'émet qu'un bras `raw` portant son `sel_score` ; le
+    bras `selected` du journal est un jumeau d'archive. Ce test écrit
+    donc ce que la production écrit, et vérifie que la chaîne retrouve
+    bien une population sélectionnée sans jamais lire le jumeau.
+    """
     journal = tmp_path / "filtered_cards.jsonl"
     lines = []
-    for i, (arm, r) in enumerate([("null", -0.5), ("raw", 0.5),
-                                  ("selected", 1.5)]):
+    rows = [("null", None, -0.5),      # contrôle, pas de score
+            ("raw", 3, 0.5),           # sous le seuil -> reste `raw`
+            ("raw", 5, 1.5)]           # au-dessus -> devient `selected`
+    for i, (arm, score, r) in enumerate(rows):
         cid = f"c{i}"
+        ctx = {"arm": arm, "family": "t3"}
+        if score is not None:
+            ctx["sel_score"] = score
         lines.append(json.dumps({
             "event": "emitted",
             "card": {"card_id": cid, "asset": "BTC",
-                     "ruleset": "intraday-2.4",
-                     "context": {"arm": arm, "family": "t3"}}}))
+                     "ruleset": "intraday-2.4", "context": ctx}}))
         lines.append(json.dumps({"event": "resolved", "card_id": cid,
                                  "ts": "2026-08-12T13:00:00Z", "r": r}))
     journal.write_text("\n".join(lines), encoding="utf-8")
     cohort = ra.read(journal)["cohorts"]["intraday-2.4"]
     assert abs(cohort["total"] - 1.5) < ra.EPS
     assert cohort["funnel"]["selected"]["n"] == 1
+
+
+def test_the_twin_arm_is_archived_and_never_read(tmp_path):
+    """Le siège CTO, 2026-08-15 : « selected devient mort pour
+    l'attribution mais garde une valeur d'archive d'émission — cessez de
+    le lire, ne le supprimez pas encore. » Un jumeau présent dans le
+    journal ne doit donc ni disparaître du décompte, ni entrer dans un
+    maillon : il aurait sinon compté DEUX FOIS le même setup.
+    """
+    journal = tmp_path / "filtered_cards.jsonl"
+    lines = []
+    for i, (arm, score, r) in enumerate([("raw", 5, 1.5),
+                                         ("selected", None, 1.5)]):
+        ctx = {"arm": arm, "family": "t3"}
+        if score is not None:
+            ctx["sel_score"] = score
+        lines.append(json.dumps({
+            "event": "emitted",
+            "card": {"card_id": f"c{i}", "asset": "BTC",
+                     "ruleset": "intraday-2.4", "context": ctx}}))
+        lines.append(json.dumps({"event": "resolved", "card_id": f"c{i}",
+                                 "ts": "2026-08-12T13:00:00Z", "r": r}))
+    journal.write_text("\n".join(lines), encoding="utf-8")
+    result = ra.read(journal)
+    arms = {r["arm"] for r in result["rows"]}
+    assert ra.TWIN_ARM in arms, "le jumeau a disparu du décompte"
+    # une seule carte dans le bras sélectionné, alors que le journal en
+    # porte deux qui décrivent le MÊME setup
+    cohort = result["cohorts"]["intraday-2.4"]
+    assert cohort["funnel"]["selected"]["n"] == 1
+    # et l'étiquette d'origine reste lisible, sinon la dérivation serait
+    # invérifiable après coup
+    assert {r.get("emitted_arm") for r in result["rows"]} == {"raw", "selected"}
+
+
+def test_a_raw_card_with_no_score_is_not_guessed(tmp_path):
+    """Un score ABSENT et un score FAIBLE sont deux faits différents :
+    les confondre est l'inversion faux-négatif R-05 que le veto a
+    fermée. La carte reste comptée, dans son propre seau, et n'entre
+    dans aucun maillon."""
+    journal = tmp_path / "filtered_cards.jsonl"
+    lines = [json.dumps({
+        "event": "emitted",
+        "card": {"card_id": "x", "asset": "BTC", "ruleset": "intraday-2.4",
+                 "context": {"arm": "raw", "family": "t3"}}}),
+        json.dumps({"event": "resolved", "card_id": "x",
+                    "ts": "2026-08-12T13:00:00Z", "r": -1.0})]
+    journal.write_text("\n".join(lines), encoding="utf-8")
+    result = ra.read(journal)
+    assert [r["arm"] for r in result["rows"]] == [ra.UNSCORED_ARM]
+    assert ra.mean_r(result["rows"], "raw") is None
 
 
 def test_two_rulesets_are_never_pooled_into_one_chain():
@@ -216,6 +278,36 @@ def test_empty_journal_says_absence_not_zero():
     assert "absence de données" in text
 
 
+def _emit_arm(c) -> str:
+    """LE BRAS ÉMIS, pas le bras lu (phase 1.3).
+
+    La production n'émet plus qu'un bras `raw` portant son score ; le
+    bras `selected` du journal est un JUMEAU d'archive. Une fixture qui
+    pose `arm: selected` à la main décrirait donc le duplicata, pas la
+    population sélectionnée — exactement le défaut que le comex a fait
+    corriger, réintroduit dans le test censé le garder.
+    """
+    arm = c.get("arm", "selected")
+    # Seul `selected` se traduit : tout autre bras — `null`, ou un bras
+    # hors vocabulaire que le test veut voir refusé — passe verbatim.
+    return "raw" if arm == "selected" else arm
+
+
+def _emit_score(c):
+    """Le score qui fera dériver la carte vers le bras voulu.
+
+    Un bras `null` n'a pas de score (c'est un contrôle). Sinon
+    l'intention de la fixture — `raw` ou `selected` — se traduit en un
+    score sous ou au-dessus du seuil de production.
+    """
+    arm = c.get("arm", "selected")
+    if arm not in ("raw", "selected"):
+        return None                      # un contrôle n'a pas de score
+    if "sel_score" in c:
+        return c["sel_score"]
+    return 3 if arm == "raw" else ra.DERIVED_SELECT_MIN
+
+
 def _journal(tmp_path, cards):
     """A witness journal on disk: emitted/resolved pairs."""
     lines = []
@@ -228,7 +320,8 @@ def _journal(tmp_path, cards):
                      "entry_zone": {"min": 100.0, "max": 100.0},
                      "invalidation": 98.0,
                      "ruleset": "intraday-2.4",
-                     "context": {"arm": c.get("arm", "selected"),
+                     "context": {"arm": _emit_arm(c),
+                                 "sel_score": _emit_score(c),
                                  "family": "t3"}}}))
         lines.append(json.dumps({"event": "resolved", "card_id": c["id"],
                                  "ts": c["res_ts"], "r": c["r"]}))
