@@ -1,19 +1,36 @@
-# LE BACKFILL, À BLANC, SUR LES VRAIS BUCKETS.
+# LE BACKFILL, POUR DE VRAI.
 #
-# Le canal hlflow ne checkoute que les fichiers du collecteur, donc
-# `analysis/hlflow_backfill.py` n'est pas encore sur la box — l'arbre ne
-# se synchronise qu'au run de 06:30. On le pose sous un nom temporaire
-# DANS analysis/ (et pas dans /tmp : le script dérive REPO de __file__,
-# la leçon d'hier), on le lance à blanc, on le retire.
+# Passage à blanc du 2026-08-15 09:54 : 273 buckets améliorés, ZÉRO
+# dégradé, ~2 900 trades récupérés, 12 buckets jamais agrégés. Exit 0 —
+# le garde a autorisé. L'ancien fichier est conservé en .bak.
 cd ~/openinterests
 echo "=== now: $(date -u +%FT%TZ) ==="
 flock -w 300 /tmp/oi-tree.lock git fetch --quiet origin main || exit 1
 git show origin/main:analysis/hlflow_backfill.py > analysis/.bf_tmp.py || exit 1
-grep -q "REFUSE" analysis/.bf_tmp.py || { echo "ABORT: mauvaise version"; rm -f analysis/.bf_tmp.py; exit 1; }
+grep -q "REFUSE" analysis/.bf_tmp.py || { echo "ABORT"; rm -f analysis/.bf_tmp.py; exit 1; }
 set -o pipefail
-PYTHONPATH=src timeout 300 ./.venv/bin/python analysis/.bf_tmp.py 2>&1 | tail -22
+PYTHONPATH=src timeout 300 ./.venv/bin/python analysis/.bf_tmp.py --write 2>&1 | tail -22
 RC=$?
 set +o pipefail
 rm -f analysis/.bf_tmp.py
-echo "(temporaire retiré : $([ -f analysis/.bf_tmp.py ] && echo NON || echo oui))"
-echo "=== exit $RC (1 = au moins un bucket DÉGRADÉ, rien n'a été écrit) ==="
+echo "=== exit $RC ==="
+echo
+echo "### LA COUVERTURE APRÈS RÉPARATION"
+PYTHONPATH=src ./.venv/bin/python - <<'PY'
+import json, statistics as st
+from pathlib import Path
+v = []
+for p in sorted(Path("data").glob("hlflow_5m_*.jsonl")):
+    for ln in p.read_text(encoding="utf-8").splitlines():
+        if ln.strip():
+            try: r = json.loads(ln)
+            except ValueError: continue
+            if r.get("coverage") is not None: v.append(r["coverage"])
+v.sort()
+print(f"  {len(v)} buckets · med {st.median(v):.3f} · σ {st.pstdev(v):.3f} "
+      f"· ≥0.80 : {sum(1 for x in v if x >= 0.80)}/{len(v)} "
+      f"({100*sum(1 for x in v if x>=0.80)/len(v):.0f}%)")
+print("  AVANT : 708 buckets · med 0.601 · σ 0.336 · ≥0.80 : 273/708 (39%)")
+PY
+ls data/*.bak 2>/dev/null | head -3
+echo "=== done ==="
