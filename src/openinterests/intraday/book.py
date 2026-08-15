@@ -52,6 +52,14 @@ POLICIES = {
                      "max_daily_risk_r": None},
     "risk3r": {"max_open": None, "max_per_direction": None,
                "max_daily_risk_r": 3.0},
+    # LA PROPOSITION DE VINCENT DU 2026-08-15 : « max 5R toutes
+    # positions confondues ». Une carte vaut 1R de risque par
+    # construction de son stop, donc « 5R portés en même temps » EST
+    # « 5 positions ouvertes » — la règle se dit déjà entièrement avec
+    # `max_open`, et la machinerie existait. Ajoutée ici pour être
+    # CHIFFRÉE en parallèle ; elle ne devient vive que sur son mot.
+    "cap5": {"max_open": 5, "max_per_direction": None,
+             "max_daily_risk_r": None},
 }
 
 #: LA POLITIQUE VIVE — celle dont le R est celui de l'agent.

@@ -41,3 +41,42 @@ def test_the_rendered_book_names_the_live_policy():
     cards = [{"card_id": "a", "asset": "BTC", "direction": "long", "ts": 100}]
     text = book.render(book.replay(cards, {"a": {"r": 1.0, "ts": 900}}))
     assert "VIVE" in text and "sans limite" in text
+
+
+def test_five_R_carried_at_once_is_five_open_positions():
+    """PROPOSITION DE VINCENT, 2026-08-15 : « max 5R toutes positions
+    confondues ».
+
+    Une carte vaut 1R de risque par construction de son stop (unité du
+    projet depuis le 2026-08-07). « 5R portés en même temps » et « 5
+    positions ouvertes » sont donc la MÊME règle — ce test le prouve
+    plutôt que de le supposer, parce que si un jour une carte cessait de
+    valoir exactement 1R, la règle changerait de sens en silence.
+    """
+    from openinterests.intraday import book
+    cards = [{"card_id": f"c{i}", "asset": f"A{i}", "direction": "long",
+              "ts": 100 + i} for i in range(7)]
+    res = {c["card_id"]: {"r": 1.0, "ts": 9000} for c in cards}
+    out = book.replay(cards, res)
+    assert out["cap5"]["taken"] == 5 and out["cap5"]["refused"] == 2
+    # et l'exposition portée n'a jamais dépassé 5R
+    b = book.Book(book.POLICIES["cap5"])
+    for c in cards:
+        b.offer(c)
+    assert b.exposure_r() == 5.0
+
+
+def test_a_slot_frees_when_a_position_closes():
+    """« Toutes positions confondues » est une contrainte de SIMULTANÉITÉ,
+    pas un budget quotidien : une position fermée rend sa place. C'est ce
+    qui distingue la proposition de `risk3r`, qui lui ne rend jamais rien
+    avant la fin de la journée."""
+    from openinterests.intraday import book
+    cards = [{"card_id": f"c{i}", "asset": f"A{i}", "direction": "long",
+              "ts": 100 + i * 100} for i in range(7)]
+    # les cinq premières se résolvent avant que la sixième soit offerte
+    res = {c["card_id"]: {"r": 1.0, "ts": 450} for c in cards[:5]}
+    res.update({c["card_id"]: {"r": 1.0, "ts": 9000} for c in cards[5:]})
+    out = book.replay(cards, res)
+    assert out["cap5"]["taken"] == 7, "une place libérée n'a pas été rendue"
+    assert out["risk3r"]["taken"] == 3, "le budget du jour ne se recharge pas"
