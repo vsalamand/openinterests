@@ -1,65 +1,37 @@
-# LA LECTURE EST-ELLE DISPONIBLE AUJOURD'HUI ?
-#
-# Le seuil SELECT_MIN=4 est fige dans le code depuis le commit b073040
-# (2026-08-09 19:07 UTC). Toutes les cartes du journal sont nees APRES.
-# La regle precede donc la donnee — c'est la definition du
-# pre-enregistrement, et attendre quatre semaines jetterait des cartes
-# valides sans rien proteger.
-#
-# Cette sonde repond a une seule question : combien de cartes de chaque
-# cote du seuil, et quel debit reel — donc dans combien de jours, si le
-# plancher n'est pas deja atteint.
-set -o pipefail
-cd ~/openinterests || exit 1
+# LE SIÈGE CTO SUR LE BRANCHEMENT DES GARDE-FOUS (CI) — v2.
+# Round rendu au run 31910738670 ; cette version répare les trois
+# findings QA sur le canal lui-même : (Q4) l'arbre est resynchronisé
+# et le HEAD effectif journalisé ; (Q6) le contexte soumis est hashé ;
+# (Q1) « avis rendu » exige les voix dans la sortie, pas un exit 0.
+cd ~/openinterests
+echo "=== now: $(date -u +%FT%TZ) ==="
+D=docs/consult/2026-08-15-ci-enforcement.md
 flock -w 900 /tmp/oi-tree.lock sh -c \
   "git fetch --quiet origin main && git reset --hard --quiet origin/main" \
   || { echo "ABORT: arbre non synchronise"; exit 1; }
-echo "=== head $(git rev-parse --short HEAD) · $(date -u +%FT%TZ) ==="
-grep -q "depuis-le-gel-du-seuil" docs/PREREGISTRATIONS.jsonl \
-  || { echo "ABORT: registre perime sur cet arbre"; exit 1; }
-
-echo "--- hypotheses pre-enregistrees ---"
-PYTHONPATH=src timeout 120 ./.venv/bin/python analysis/prereg_read.py \
-  --journal data/filtered_cards.jsonl 2>&1 | tail -40
-echo "--- debit reel ---"
-PYTHONPATH=src timeout 120 ./.venv/bin/python - <<'PY' 2>&1 | tail -25
-import importlib.util, statistics as st
-from collections import Counter
-from pathlib import Path
-s = importlib.util.spec_from_file_location("ra", "analysis/r_attribution.py")
-ra = importlib.util.module_from_spec(s); s.loader.exec_module(ra)
-rows = ra.derive_arms(ra.load_rows(Path("data/filtered_cards.jsonl"),
-                                   extra={"sel_score": "sel_score"}))
-raw = [r for r in rows if r.get("emitted_arm") == "raw"
-       and r.get("sel_score") is not None]
-days = sorted({r["day"] for r in raw if r.get("day")})
-print(f"cartes raw resolues avec score : {len(raw)}")
-print(f"jours avec resolution : {len(days)}  ({days[0] if days else '-'} "
-      f"-> {days[-1] if days else '-'})")
-if days:
-    print(f"debit : {len(raw)/len(days):.2f} resolutions/jour")
-print("scores :", dict(sorted(Counter(r['sel_score'] for r in raw).items())))
-hi = [r for r in raw if r["sel_score"] >= 4]
-lo = [r for r in raw if r["sel_score"] < 4]
-print(f"\ncote >=4 : n={len(hi)}   cote <4 : n={len(lo)}   "
-      f"plancher {ra.LINK_MIN_N}/cote")
-if hi and lo:
-    print(f"R/trade >=4 : {st.mean([r['r'] for r in hi]):+.3f}   "
-          f"<4 : {st.mean([r['r'] for r in lo]):+.3f}   "
-          f"lift {st.mean([r['r'] for r in hi])-st.mean([r['r'] for r in lo]):+.3f}")
-if days:
-    rate = len(raw)/len(days)
-    for side, n in (("cote >=4", len(hi)), ("cote <4", len(lo))):
-        share = (len(hi) if side.endswith("=4") else len(lo)) / max(1, len(raw))
-        need = max(0, ra.LINK_MIN_N - n)
-        j = "atteint" if need == 0 else f"~{need/(rate*share):.0f} jours"
-        print(f"  {side}: manque {need} -> {j}")
-if len(hi) >= ra.LINK_MIN_N and len(lo) >= ra.LINK_MIN_N:
-    print("\n>>> PLANCHER ATTEINT DES DEUX COTES : lecture disponible "
-          "AUJOURD'HUI.")
-PY
-RC=${PIPESTATUS[0]}
-echo "=== done (rc=$RC) ==="
-exit "$RC"
-
-# relance apres reecriture de branche.
+echo "=== head effectif: $(git rev-parse --short HEAD) ==="
+[ -f "$D" ] || { echo "EN ATTENTE: $D absent de main"; exit 1; }
+grep -q "brancher les garde-fous" "$D" \
+  || { echo "ABORT: mauvaise version du document"; exit 1; }
+echo "=== contexte soumis: $(wc -l < "$D") lignes, sha256 $(sha256sum "$D" | cut -c1-16) ==="
+set -a; . ./.env; set +a
+OUT=/tmp/oi-consult-out.$$
+set -o pipefail
+PYTHONPATH=src timeout 540 ./.venv/bin/python analysis/consult.py \
+  --context "$D" --lens comex > "$OUT" 2>&1
+RC=$?
+set +o pipefail
+tail -220 "$OUT"
+if [ "$RC" -ne 0 ]; then
+  echo "!! LE SIÈGE N'A PAS RÉPONDU (exit $RC) — aucun avis rendu."
+  rm -f "$OUT"; exit "$RC"
+fi
+# Un exit 0 sans substance n'est pas un avis : la sortie doit porter
+# le compte de voix ET au moins deux sections de voix nommées.
+VOICES=$(grep -c "^## " "$OUT")
+if ! grep -q "voices answered" "$OUT" || [ "$VOICES" -lt 2 ]; then
+  echo "!! SORTIE SANS SUBSTANCE ($VOICES section(s) de voix) — ce n'est pas un avis."
+  rm -f "$OUT"; exit 1
+fi
+rm -f "$OUT"
+echo "=== avis rendu, exit 0 ($VOICES sections de voix) ==="
