@@ -2,7 +2,8 @@
 
 **Pour qui** : une session Fable, le soir du 2026-08-15.
 **Période couverte** : du **10 août** (bascule des modèles vers Sonnet)
-au 15 août au soir. Six jours, ~90 pull requests mergées.
+au 15 août au soir. Six jours, ~90 pull requests mergées,
+112 commits substantiels relus un par un.
 **Pourquoi ce document** : que la session démarre sur des faits au lieu
 de reconstruire le contexte depuis l'historique git.
 
@@ -81,32 +82,108 @@ sans que personne le remarque.
 
 **15 août — vocabulaire standard** dans tous les échanges.
 
+**13 août — pas de plafond quotidien d'émission.** Refusé après
+arbitrage : un plafond aurait bridé l'étape qui produit le R.
+
+**13 août — les conseils de coût de Grok, triés** : un levier retenu,
+trois refus. Les trois refusés réduisaient la dépense en **voyant
+moins** — la régularité déjà notée le 12 août.
+
+**13 août — le prompt réécrit par Grok est adopté**, et ce qu'il ajoute
+est capturé plutôt que supposé.
+
 **15 août — la revue QA ne bascule plus de modèle.** Elle passait le
 tuple partagé dont Fable est le second, et basculait dessus à chaque
 réponse vide : une dizaine de fois dans la journée, à 3-5× le prix.
 
-## 2. Ce qui a été construit
+## 2. Les cinq chantiers de la semaine
 
-**Étapes du cycle.** Étape 1 (découverte) mise en production : moisson
-quotidienne des anomalies du journal + source X. Étape 5 (exécution
-simulée) câblée : cinq politiques de portefeuille rejouées en parallèle
-sur le même flux. Étape 6 : décomposition du R en chaîne qui télescope.
-**Étape 7 : toujours pas rebouclée.**
+Relecture des 112 commits substantiels. Le travail se répartit en cinq
+chantiers parallèles, pas en une ligne de progression.
 
-**Détecteurs.** Versions 2.3 à 2.8 en cinq jours — sélecteur gamma,
-volume et spot-dans-le-niveau, actifs du monde réel (or, argent, brent,
-SP500), trois nouvelles familles issues de l'étape 1.
+### A. Intégrité de la recherche (11 → 12 août)
 
-**Collecte.** Daemon de flux taker Hyperliquid, archive du positioning,
-contrat de durabilité sur les buckets, backfill de 273 buckets.
+Déclenché par une découverte : la famille T1 sweep-reclaim était morte
+d'un défaut d'agrégation, pas du marché. Le veto poolait une population
+que le détecteur séparait.
 
-**Intégrité de la recherche.** Registre des findings, invariant de
-stratification, Golden Deck de calibration, dénominateur des
-comparaisons multiples, carte de couverture.
+- **Deux morts annulées** (T1, T2) sur l'instrument corrigé.
+- **Protocole P3** : re-mesurer est obligatoire quand un défaut est
+  *démontré* ; reparamétrer jusqu'au vert reste interdit.
+- **La ligne de veto est dérivée, plus choisie** ; les cellules trop
+  fines cessent de compter comme des pertes.
+- **R-03 enregistré** : le veto ne mesure que le groupe test et ne peut
+  pas faire autrement.
+- **Dénominateur des comparaisons multiples** ajouté, puis audit de V1
+  à V5 : rien à rouvrir.
+- **Plan d'intégrité écrit par quatre IA**, synthétisé, noté 2/5 à
+  l'unanimité, révisé — dont une contradiction interne trouvée après
+  coup (le chantier D détruisait son propre garde-fou).
+- **Chantiers A, A′, B, C, D** : invariant de stratification + Golden
+  Deck ; le seuil de sélection devient une courbe mesurée ; une vraie
+  primitive de profil de volume, calibrée ; registre partagé, carte de
+  couverture, archive.
+- **Re-mesure P3 de V1 à V5** : la correction rend V1 *pire*, aucune
+  famille ne revient. Résultat négatif, publié tel quel.
 
-**Instruments de mesure.** R cumulé poolé, courbe de capital fictif,
-journal des setups rejetés faute de donnée, registre des hypothèses,
-KPI qualité de la revue.
+### B. Le moteur d'idées (12 août)
+
+Cinq versions en une journée, chacune re-notée par le comex.
+
+- v2 : ferme la fuite de chemins bifurquants trouvée par le panel.
+- v3 : la barre à 12 semaines devient une formule, plus une phrase.
+- v4 : deux barres, parce qu'il y a deux décisions.
+- v5 : un plancher sur les deux barres, et un chiffre pour arbitrer le
+  désaccord de goût.
+- **La barre d'accord passe de la capture à la promotion.**
+- **Trois règles restrictives supprimées** : barre à deux comptes,
+  quota hebdomadaire, plancher de 2 setups/jour.
+
+### C. La source X (12 août)
+
+- **Elle n'était jamais branchée sur X.** Le code appelait un endpoint
+  qui ne cherchait rien.
+- Cinq rounds de sonde pour établir la forme réelle de l'API
+  (`x_search` sur l'API Responses ; `sources` est un frère de `type`,
+  pas une clé imbriquée).
+- **« Une source cassée n'est pas une journée calme »** : le système
+  rendait le même silence dans les deux cas.
+- Première production : quatre mécanismes.
+- **« Le modèle rapporte, notre code juge »** et **« une attribution
+  que le modèle ne peut pas falsifier »** — le modèle ne s'auto-évalue
+  plus.
+- **« Cesser de régler une source variable sur des appels uniques »**.
+
+### D. L'étude des top-traders Hyperliquid (11 août)
+
+- Pagination sur l'historique complet, reprise sur erreur 429, rythme
+  imposé entre comptes.
+- **Étiquetage de cohorte à la date** — sinon l'étude regarde les
+  gagnants d'aujourd'hui dans le passé.
+- Deux lectures enregistrées.
+- **Le canal de sonde ne synchronise pas l'arbre** : découvert ici,
+  l'étude tournait sur du code d'il y a plusieurs heures.
+
+### E. Le cycle quotidien et la collecte (12 → 15 août)
+
+- **Le produit est défini comme un cycle de sept étapes**, north star =
+  R cumulé.
+- **Étape 1 en production** : moisson des anomalies du journal, puis la
+  source X. Effet asserté sur l'artefact, pas sur l'invocation.
+- **Étape 5 câblée** : cinq politiques de portefeuille en parallèle.
+- **Étape 6** : décomposition du R en chaîne qui télescope. *« Faire
+  tourner l'instrument a trouvé deux défauts dans l'instrument. »*
+- **Détecteurs 2.3 → 2.8** : couche de sélection reconstruite sur le
+  verdict du panel ; volume et spot-dans-le-niveau ; ouverture de
+  l'ouverture et sept instruments ; actifs du monde réel avec la classe
+  d'instrument comme découpage ; trois familles issues de l'étape 1.
+- **swing-2.3** : le profil de volume du brief devient une vraie
+  distribution.
+- **Collecte du flux taker Hyperliquid**, gatée sur la couverture
+  mesurée, puis le contrat de durabilité et le backfill de 273 buckets.
+- **Chaque appel est chiffré**, et ceux qu'on ne sait pas chiffrer sont
+  nommés.
+- **Smoke quotidien étendu au laboratoire**, plus seulement au brief.
 
 ## 3. Les chiffres à réconcilier entre eux
 
@@ -155,19 +232,30 @@ pas ?
 **Question** : combien de ces instruments déclenchent réellement une
 action ?
 
-## 5. Les incidents de la semaine
+## 5. Les incidents de production
 
 - **Deux jours de produit mort** (12→14 août) : la porte de provenance
   rejetait une date parce qu'elle n'était pas un nombre. Aucune alarme.
-- **Le collecteur tournait et perdait tout** — WAL non vidé.
-- **Le daemon de flux** : OOM, disque plein, redémarrages silencieux.
+- **Le sélecteur gamma a livré mort trois jours ouvrés sur cinq** sans
+  que rien ne le signale.
+- **Le collecteur tournait et perdait tout** — WAL jamais vidé.
+- **Le daemon de flux** : OOM sur une machine de 961 Mo, disque rempli
+  par un WAL non borné, redémarrages silencieux.
 - **Cinq instruments RWA sur six non archivés** : le dex préfixait déjà
   ses noms et on préfixait par-dessus.
-- **La revue QA a trouvé un défaut dans sa propre livraison** : elle
-  posait les fichiers de la branche sur l'arbre de production.
+- **La source X n'était jamais branchée sur X.**
+- **Un plafond de 15 minutes amputait les runs complets du pipeline.**
+- **La revue QA a trouvé trois défauts dans sa propre livraison** :
+  elle posait les fichiers de la branche sur l'arbre de production.
+- **La revue QA avait une porte dérobée** : un message de commit
+  pouvait simuler un diff vide et obtenir un feu vert sans qu'aucun
+  modèle n'ait lu une ligne.
+- **La revue jugeait la tête de branche, pas le commit soumis.**
 - **Le canal de sonde ne synchronise pas l'arbre** : une sonde pouvait
   juger du code vieux de plusieurs heures en rendant un résultat
   d'apparence normale.
+- **Deux runners portaient encore le bug que le troisième venait de
+  corriger.**
 
 ## 6. Les erreurs de l'agent, classées
 
