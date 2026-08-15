@@ -279,7 +279,35 @@ une assertion sur du texte source au lieu d'un effet.
 que « lots trop gros » et « affirmer avant vérifier » ? Quel garde-fou,
 qui tourne **sans l'agent**, les attraperait ?
 
-## 7. Ce qui reste ouvert
+## 7. L'étape 7, construite le 15 août au soir
+
+La dernière pièce du cycle. La décomposition du R tournait chaque matin
+et **rien ne la consommait** : le système mesurait sans apprendre.
+
+`analysis/optimise.py`, lancé le dimanche :
+
+1. **Lit les sept étapes du cycle** et rend, pour chacune, une mesure et
+   un axe d'amélioration. Une étape sans métrique est nommée comme
+   telle — inventer un chiffre pour remplir la ligne serait le défaut
+   que ce projet paie en boucle.
+2. **Propose au plus UN changement par semaine**, motivé par un terme
+   lisible de la décomposition, ou aucun.
+
+**Sa première exécution rend deux faits que personne n'avait mesurés :**
+
+- **Six étapes sur sept n'ont aucune métrique.** Découverte,
+  catégorisation, plans de trades, sélection, exécution, analyse. Seule
+  l'étape 7 se mesure elle-même.
+- **Quatorze bumps de ruleset en sept jours.** Deux changements la même
+  semaine rendent déjà l'attribution impossible ; quatorze rendent le
+  compteur de R vide de sens.
+
+**Question pour la session** : la première conclusion (« six étapes sur
+sept ne se mesurent pas ») est-elle exacte, ou l'instrument regarde-t-il
+au mauvais endroit — comme il l'a déjà fait aujourd'hui avec la règle de
+sélection ?
+
+## 8. Ce qui reste ouvert
 
 - L'étape 7 ne reboucle pas.
 - Le lot du 15 août n'est pas mergé.
@@ -289,7 +317,7 @@ qui tourne **sans l'agent**, les attraperait ?
 - Sept décisions produit prises le 15 août, chacune séparément : aucune
   vérification qu'elles sont mutuellement compatibles.
 
-## 8. Ce que ce document ne contient pas
+## 9. Ce que ce document ne contient pas
 
 Le code, les diffs, les logs de la revue. Ils sont dans le dépôt et dans
 les journaux GitHub. Les redonner ici ferait relire à Fable ce que la

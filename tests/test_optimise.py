@@ -107,3 +107,40 @@ def test_the_floor_is_the_chain_s_own():
     src = inspect.getsource(opt.dominant_term)
     assert "ra.LINK_MIN_N" in src
     assert opt.WINDOW_DAYS == 7
+
+
+def test_every_stage_of_the_cycle_gets_a_line():
+    """Vincent, 2026-08-15 : le rapport doit lire les SEPT étapes, pas
+    seulement le terme dominant. Le système entier s'améliore."""
+    rows = opt.stage_readings({"cohorts": {}}, 0, [])
+    assert len(rows) == 7
+    assert [r[0][0] for r in rows] == list("1234567")
+    for name, value, axis in rows:
+        assert axis, f"{name} n'a pas d'axe d'amélioration"
+
+
+def test_an_unmeasured_stage_is_named_not_filled_with_a_number():
+    """LE RÉSULTAT LE PLUS IMPORTANT DU TABLEAU. Le réflexe serait
+    d'inventer un chiffre pour remplir la ligne : ce serait le défaut
+    que ce projet paie en boucle — un nombre qui ressemble à une mesure
+    sans en être une."""
+    rows = opt.stage_readings({"cohorts": {}}, 0, [])
+    text = opt.render(opt.propose({"cohorts": {}}, "", "2026-08-15"),
+                      "2026-08-15", rows)
+    assert "non mesurée" in text
+    assert "étape(s) sur 7 sans mesure" in text
+    assert "inventer un chiffre" in text
+
+
+def test_a_readable_cohort_fills_stages_four_to_six():
+    cohort = {"links": {"détection": 0.3, "sélection": -0.2},
+              "levels": {"null": _n(20), "raw": _n(20), "selected": _n(20)},
+              "book": {"cap5": {"taken": 12, "refused": 3,
+                                "refused_r": 1.5}}}
+    rows = {r[0]: r for r in opt.stage_readings(
+        {"cohorts": {"c": cohort}}, 4, [])}
+    assert "-0.200R" in rows["4. Sélection"][1]
+    assert "lisible" == rows["4. Sélection"][2]
+    assert "12 pris" in rows["5. Exécution simulée"][1]
+    assert "+1.50R refusé" in rows["5. Exécution simulée"][1]
+    assert "4 idée(s)" in rows["1. Découverte"][1]

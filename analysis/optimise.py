@@ -46,6 +46,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import json
 import re
 import sys
 from datetime import datetime, timedelta, timezone
@@ -58,6 +59,8 @@ _spec = importlib.util.spec_from_file_location(
     "r_attribution", REPO / "analysis" / "r_attribution.py")
 ra = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ra)
+
+from openinterests.intraday import book as _book          # noqa: E402
 
 #: La fenêtre d'optimisation. Sept jours, parce que la règle dit
 #: « hebdomadaire » ; le module ne choisit pas ce nombre, il l'applique.
@@ -83,6 +86,101 @@ LEVERS = {
         "la règle de sélection : les axes de confluence, le veto de "
         "structure, le minimum d'axes évaluables"),
 }
+
+
+#: LES SEPT ÉTAPES DU CYCLE, et ce qui les mesure aujourd'hui.
+#:
+#: Vincent, 2026-08-15 : *« je veux aussi qu'il analyse chacune des 7
+#: étapes du cycle pour analyser les performances de chaque étape et de
+#: l'ensemble afin de fournir des axes d'amélioration. Le système en
+#: entier doit s'auto améliorer en continu. »*
+#:
+#: UNE ÉTAPE SANS MÉTRIQUE EST LE PLUS GROS RÉSULTAT DE CE RAPPORT. Le
+#: réflexe serait d'inventer un chiffre pour remplir la ligne ; ce
+#: serait exactement le défaut que ce projet paie en boucle — un nombre
+#: qui ressemble à une mesure sans en être une. Une étape non mesurée
+#: est donc rendue comme telle, et son axe d'amélioration est « la
+#: mesurer », ce qui est vrai et actionnable.
+STAGES = (
+    ("1. Découverte", "idées captées, et combien deviennent des setups"),
+    ("2. Catégorisation", "familles actives et couverture"),
+    ("3. Plans de trades", "géométrie des cartes émises"),
+    ("4. Sélection", "ce que l'étage de sélection ajoute, en R par trade"),
+    ("5. Exécution simulée", "ce que le plafond de portefeuille coûte"),
+    ("6. Analyse", "la décomposition est-elle lisible"),
+    ("7. Optimisation", "un bump par semaine, motivé"),
+)
+
+
+def stage_readings(result: dict, ideas: int, bumps: list) -> list:
+    """Une ligne par étape : (nom, mesure, axe d'amélioration).
+
+    La mesure est None quand rien ne la produit — et c'est alors l'axe
+    d'amélioration qui porte l'information.
+    """
+    cohorts = result.get("cohorts") or {}
+    # La cohorte la plus fournie : lire la somme de toutes mélangerait
+    # deux détecteurs, ce que `cohorts()` refuse par construction.
+    key, cohort = None, None
+    for k, c in cohorts.items():
+        n = sum((c.get("levels") or {}).get(a, {}).get("n", 0)
+                for a in ("null", "raw", "selected"))
+        if cohort is None or n > sum(
+                (cohort.get("levels") or {}).get(a, {}).get("n", 0)
+                for a in ("null", "raw", "selected")):
+            key, cohort = k, c
+    out = []
+
+    out.append(("1. Découverte",
+                f"{ideas} idée(s) au pool" if ideas else None,
+                "aucun lien mesuré entre une idée captée et une carte "
+                "émise : c'est le maillon manquant de l'étape 1"))
+
+    out.append(("2. Catégorisation", None,
+                "aucune métrique — la couverture des familles n'est "
+                "comparée à rien. La mesurer est l'axe."))
+
+    out.append(("3. Plans de trades", None,
+                "la géométrie n'est pas un terme attribuable : les deux "
+                "groupes partagent les niveaux du détecteur. "
+                "Recalculable sur MFE/MAE, pas encore fait."))
+
+    if cohort:
+        links = cohort.get("links") or {}
+        lev = cohort.get("levels") or {}
+        sel, raw = links.get("sélection"), (lev.get("raw") or {}).get("n", 0)
+        n_sel = (lev.get("selected") or {}).get("n", 0)
+        readable = raw >= ra.LINK_MIN_N and n_sel >= ra.LINK_MIN_N
+        out.append((
+            "4. Sélection",
+            (f"{sel:+.3f}R par trade ({key})" if sel is not None else None),
+            ("lisible" if readable else
+             f"sous le plancher ({n_sel}/{raw} contre {ra.LINK_MIN_N} par "
+             "côté) — c'est un chiffre, pas une lecture")))
+        book = cohort.get("book") or {}
+        live = book.get(getattr(_book, "LIVE_POLICY", "cap5")) or {}
+        out.append((
+            "5. Exécution simulée",
+            (f"{live.get('taken', 0)} pris, {live.get('refused', 0)} "
+             f"refusés, {live.get('refused_r', 0):+.2f}R refusé"
+             if live else None),
+            "le R refusé positif signifie que le plafond a coûté ; "
+            "négatif, qu'il a protégé"))
+        out.append((
+            "6. Analyse",
+            f"{sum(1 for v in links.values() if v is not None)} terme(s) "
+            f"calculé(s) sur {len(links)}",
+            ("la chaîne se lit" if readable else
+             "la chaîne rend des chiffres et pas des lectures")))
+    else:
+        for name in ("4. Sélection", "5. Exécution simulée", "6. Analyse"):
+            out.append((name, None, "aucune cohorte résolue"))
+
+    out.append(("7. Optimisation",
+                f"{len(bumps)} bump(s) dans la fenêtre",
+                ("au plus un par semaine — au-delà, l'attribution est "
+                 "perdue" if len(bumps) > 1 else "cadence tenue")))
+    return out
 
 
 def bumps_in_window(changelog: str, today: str,
@@ -166,9 +264,26 @@ def propose(result: dict, changelog: str, today: str) -> dict:
                     f"sur la cohorte {cohort_key}")}
 
 
-def render(out: dict, today: str) -> str:
-    lines = ["# Étape 7 — proposition d'optimisation hebdomadaire", "",
+def render(out: dict, today: str, stages: "list | None" = None) -> str:
+    lines = ["# Étape 7 — lecture du cycle et proposition hebdomadaire", "",
              f"Fenêtre : {WINDOW_DAYS} jours jusqu'au {today}.", ""]
+    if stages is not None:
+        lines += ["## Les sept étapes", "",
+                  "| étape | mesure | axe d'amélioration |", "|---|---|---|"]
+        for name, value, axis in stages:
+            lines.append(f"| {name} | {value or '**non mesurée**'} | {axis} |")
+        missing = [n for n, v, _ in stages if v is None]
+        lines.append("")
+        if missing:
+            lines.append(
+                f"**{len(missing)} étape(s) sur {len(stages)} sans "
+                f"mesure** : {', '.join(missing)}. C'est le résultat le "
+                "plus important de ce tableau — une étape non mesurée ne "
+                "peut pas s'améliorer, et inventer un chiffre pour "
+                "remplir la ligne serait pire que la laisser vide.")
+        else:
+            lines.append("Les sept étapes portent une mesure.")
+        lines += ["", "## Proposition", ""]
     if out["proposal"] is None:
         lines.append(f"**Aucune proposition cette semaine.** {out['why']}.")
         if out["blocked_by"]:
@@ -214,7 +329,15 @@ def main(argv=None) -> int:
         jp = REPO / jp
     rp = Path(a.ruleset)
     changelog = rp.read_text(encoding="utf-8") if rp.exists() else ""
-    print(render(propose(ra.read(jp), changelog, today), today))
+    result = ra.read(jp)
+    pool = REPO / "data" / "idea_pool.jsonl"
+    ideas = len([ln for ln in pool.read_text(encoding="utf-8",
+                                             errors="ignore").splitlines()
+                 if ln.strip()]) if pool.exists() else 0
+    out = propose(result, changelog, today)
+    stages = stage_readings(result, ideas,
+                            bumps_in_window(changelog, today))
+    print(render(out, today, stages))
     return 0
 
 
