@@ -97,6 +97,13 @@ def split_for(entry: dict) -> tuple:
         return (rule_split, _replayable,
                 "règle complète, rejouée via le bras dérivé "
                 "(select_verdict importée)")
+    if entry.get("exploratory"):
+        # Une lecture de distribution n'a pas de côté hi/lo : il n'y a
+        # rien à câbler, et la traiter en erreur ferait sonner une
+        # fausse alarme chaque matin — le bruit qui apprend à ignorer
+        # le rouge. Elle est rendue sans lift, et ce n'est pas un échec.
+        return None, None, ("pas de split — entrée exploratoire "
+                            "descriptive, aucun lift n'est calculé")
     return None, None, f"seuil non évaluable par ce module : {t!r}"
 
 
@@ -135,14 +142,15 @@ def render(entries: list, rows: list) -> str:
         split, pfilter, how = split_for(e)
         out.append(f"- évaluation : {how}")
         if split is None:
-            # FORT ET SANS CHIFFRE. Rendre un nombre calculé avec le
-            # mauvais split ressemblerait à une mesure ; ne rien dire
-            # ressemblerait à un jour sans données. Les deux sont les
-            # défauts que ce projet paie en boucle.
-            out.append("- **ÉVALUATION NON CÂBLÉE** — aucun chiffre "
-                       "n'est rendu ; câbler le split dans "
-                       "`analysis/prereg_read.py` avant de lire cette "
-                       "entrée")
+            if not e.get("exploratory"):
+                # FORT ET SANS CHIFFRE. Rendre un nombre calculé avec
+                # le mauvais split ressemblerait à une mesure ; ne rien
+                # dire ressemblerait à un jour sans données. Les deux
+                # sont les défauts que ce projet paie en boucle.
+                out.append("- **ÉVALUATION NON CÂBLÉE** — aucun chiffre "
+                           "n'est rendu ; câbler le split dans "
+                           "`analysis/prereg_read.py` avant de lire "
+                           "cette entrée")
             out.append("")
             continue
         pop_e = [r for r in pop if pfilter(r)] if pfilter else pop
@@ -188,7 +196,8 @@ def main(argv=None) -> int:
     # un readout qui saute une hypothèse en silence est un registre
     # partiel qui se présente comme complet.
     bad = any(e.get("tampered") for e in entries)
-    bad = bad or any(split_for(e)[0] is None for e in entries)
+    bad = bad or any(split_for(e)[0] is None and not e.get("exploratory")
+                     for e in entries)
     return 1 if bad else 0
 
 

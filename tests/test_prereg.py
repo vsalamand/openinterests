@@ -140,13 +140,7 @@ def test_the_registry_in_the_repo_is_intact_and_declares_the_burned_probe():
 def test_the_reader_refuses_a_tampered_registry(tmp_path):
     """Signaler une altération dans un texte que personne ne relit
     reviendrait au même que la taire : le lecteur sort en erreur."""
-    import importlib.util
-    from pathlib import Path
-    repo = Path(__file__).resolve().parent.parent
-    s = importlib.util.spec_from_file_location(
-        "prereg_read", repo / "analysis" / "prereg_read.py")
-    mod = importlib.util.module_from_spec(s)
-    s.loader.exec_module(mod)
+    mod = _load_reader()
     reg = tmp_path / "prereg.jsonl"
     prereg.register(reg, name="h", hypothesis="x", threshold=4,
                     population="p", exclusions="e", metric="m",
@@ -247,3 +241,23 @@ def test_an_unknown_threshold_blocks_instead_of_measuring_wrong(tmp_path):
     journal.write_text("", encoding="utf-8")
     assert mod.main(["--registry", str(reg),
                      "--journal", str(journal)]) == 1
+
+
+def test_the_real_registry_reads_green_end_to_end(tmp_path):
+    """`main()` contre le VRAI registre du dépôt doit sortir 0.
+
+    C'est le test que la revue de code a réclamé : la première version
+    du dispatch classait le script de diagnostic exploratoire
+    (seuil = texte libre, lecture de distribution) comme « non
+    évaluable » et sortait 1 — une fausse alarme quotidienne dans
+    run-daily, avec une suite entièrement verte. Un readout qui échoue
+    sur le registre de production n'est couvert par aucun registre
+    synthétique."""
+    from pathlib import Path
+    mod = _load_reader()
+    real = Path(__file__).resolve().parent.parent / "docs" / \
+        "PREREGISTRATIONS.jsonl"
+    journal = tmp_path / "empty.jsonl"
+    journal.write_text("", encoding="utf-8")
+    assert mod.main(["--registry", str(real),
+                     "--journal", str(journal)]) == 0
