@@ -128,21 +128,39 @@ UNSCORED_ARM = "raw (sans score)"
 
 
 def derived_arm(row: dict) -> str:
-    """Le bras d'une carte, dérivé de son score plutôt que de son étiquette.
+    """Le groupe d'une setup card, rejoué avec LA FONCTION DE PRODUCTION.
 
-    Aucune ligne n'est jetée — chacune atterrit dans un seau nommé, parce
-    qu'une population qui rétrécit en silence est la règle 3 de
-    `strata` exactement.
+    LE DÉFAUT QUE ÇA CORRIGE. La première version appliquait un simple
+    seuil, `sel_score >= 4`. Or la règle de production a TROIS
+    conditions : un veto de structure (un setup qui n'est pas à un
+    niveau est rejeté quel que soit son score), un minimum d'axes
+    évaluables, et la part de 4 sur 6 calculée sur les axes réellement
+    évaluables. Le seuil seul n'en reproduit qu'une.
+
+    Le chiffre publié ce jour-là mesurait donc une règle que la
+    production ne fait pas tourner. L'écart se voyait dans la donnée —
+    11 setup cards passaient le seuil, 2 doublons seulement avaient été
+    émis — et c'est ce qui a mené au code.
+
+    LA FONCTION EST IMPORTÉE, JAMAIS RECOPIÉE. Réécrire les trois
+    conditions ici créerait deux implémentations d'une même décision,
+    qui divergeraient au premier changement de règle : le défaut de
+    surfaces jumelles que ce projet paie en boucle.
+
+    Aucune ligne n'est jetée : chacune atterrit dans un groupe nommé,
+    parce qu'une population qui rétrécit en silence est la règle 3 de
+    `strata`.
     """
+    from openinterests.intraday.detect22 import select_verdict
     arm = row.get("arm")
     if arm == "selected":
         return TWIN_ARM
     if arm != "raw":
-        return arm                      # null, ou un bras à venir
-    score = row.get("sel_score")
-    if score is None:
+        return arm                      # contrôle, ou un groupe à venir
+    if row.get("sel_score") is None or row.get("sel_axes") is None:
         return UNSCORED_ARM
-    return "selected" if score >= DERIVED_SELECT_MIN else "raw"
+    selected, _reason, _n = select_verdict(row["sel_score"], row["sel_axes"])
+    return "selected" if selected else "raw"
 
 
 def derive_arms(rows: list) -> list:
@@ -522,7 +540,14 @@ def read(path: Path, days: "int | None" = None,
     # Sans `extra`, `sel_score` n'atteint jamais la ligne et la
     # dérivation retomberait silencieusement sur « sans score » pour
     # TOUT le journal — un correctif qui se désarme lui-même.
-    rows = derive_arms(load_rows(path, days, extra={"sel_score": "sel_score"}))
+    # LES AXES AUSSI, pas seulement le score : la règle de production
+    # les lit (veto de structure, minimum d'axes évaluables). Sans eux
+    # la dérivation retomberait sur « sans score » pour tout le journal
+    # — un correctif qui se désarme lui-même.
+    rows = derive_arms(load_rows(path, days,
+                                 extra={"sel_score": "sel_score",
+                                        "sel_axes": "sel_axes",
+                                        "sel_judged": "sel_judged"}))
     candles = (load_candles(candles_dir, {r.get("asset") for r in rows})
                if candles_dir else {})
     return {"rows": rows,
