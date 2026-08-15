@@ -90,44 +90,57 @@ def test_a_shadow_that_cannot_tell_the_bots_apart_mutes_everything(capsys):
     assert "AUCUN jeton" in out and "pipeline continue" in out
 
 
+def _daily_brief():
+    """Le module de production, chargé tel quel — pas une copie."""
+    import importlib.util as ilu
+    from pathlib import Path as _P
+    repo = _P(__file__).resolve().parent.parent
+    s = ilu.spec_from_file_location("daily_brief",
+                                    repo / "scripts" / "daily_brief.py")
+    m = ilu.module_from_spec(s)
+    s.loader.exec_module(m)
+    return m
+
+
 def test_one_bot_configurations_do_not_silently_empty_the_muted_set():
-    """LE CALCUL RÉEL, avec les vraies fonctions de résolution.
+    """LES VRAIES FONCTIONS DE RÉSOLUTION, pas des doublures.
 
-    `_agent_creds` RETOMBE sur le jeton du brief quand
-    `OI_TG_TOKEN_AGENT` est absent : la soustraction vidait alors
-    l'ensemble. Aucun test ne l'exerçait, tous passaient des jetons
-    construits à la main — la raison exacte pour laquelle le défaut
-    était invisible.
+    CONSTAT [Q6] DU GATE QA sur la première version : elle définissait
+    `asset_creds`/`agent_creds` en local tout en affirmant dans son
+    docstring utiliser les vraies. Si le repli réel sur
+    `OI_TG_TOKEN_AGENT` divergeait de la doublure, le test restait vert
+    pendant que la production republiait le brief perdant — le défaut
+    même qu'il existe pour garder, reproduit dans le garde.
+
+    Le défaut d'origine : `_agent_creds` RETOMBE sur le jeton du brief
+    quand `OI_TG_TOKEN_AGENT` est absent, donc la soustraction vidait
+    l'ensemble sur une configuration à un seul bot.
     """
-    def asset_creds(env, asset):
-        return env.get(f"OI_TG_TOKEN_{asset}") or env["TELEGRAM_BOT_TOKEN"], "c"
+    db = _daily_brief()
 
-    def agent_creds(env, asset):
-        tok = env.get("OI_TG_TOKEN_AGENT")
-        return (tok, "c") if tok else asset_creds(env, asset)
-
-    # Un seul bot : rien n'est distinguable, donc rien ne peut être coupé
-    one = {"TELEGRAM_BOT_TOKEN": "tok"}
-    assert shadow.brief_tokens(one, ["BTC"], asset_creds=asset_creds,
-                               agent_creds=agent_creds) == set()
-    # …et le shadow coupe alors TOUT plutôt que de publier — sans
+    # Un seul bot : rien n'est distinguable, donc rien n'est coupable.
+    one = {"TELEGRAM_BOT_TOKEN": "tok", "TELEGRAM_CHAT_ID": "c"}
+    assert shadow.brief_tokens(one, ["BTC"],
+                               asset_creds=db._asset_creds,
+                               agent_creds=db._agent_creds) == set()
+    # …et le shadow coupe alors TOUT plutôt que de publier, sans
     # arrêter le pipeline, qui est la raison d'être du shadow.
     sent = []
     wrapped = shadow.wrap_send(lambda t, c, x: sent.append(x),
                                {"OI_SHADOW": "1"},
                                muted_tokens=shadow.brief_tokens(
-                                   one, ["BTC"], asset_creds=asset_creds,
-                                   agent_creds=agent_creds))
+                                   one, ["BTC"], asset_creds=db._asset_creds,
+                                   agent_creds=db._agent_creds))
     wrapped("tok", "c", "un brief perdant")
     assert sent == [], "un brief est parti sur une configuration à un bot"
 
-    # La configuration de production : deux bots, deux actifs
-    prod = {"TELEGRAM_BOT_TOKEN": "tok-default",
+    # La configuration de PRODUCTION : deux bots, deux actifs.
+    prod = {"TELEGRAM_BOT_TOKEN": "tok-default", "TELEGRAM_CHAT_ID": "c",
             "OI_TG_TOKEN_BTC": "tok-btc", "OI_TG_TOKEN_ETH": "tok-eth",
             "OI_TG_TOKEN_AGENT": "tok-agent"}
     muted = shadow.brief_tokens(prod, ["BTC", "ETH"],
-                                asset_creds=asset_creds,
-                                agent_creds=agent_creds)
+                                asset_creds=db._asset_creds,
+                                agent_creds=db._agent_creds)
     assert muted == {"tok-default", "tok-btc", "tok-eth"}
     assert "tok-agent" not in muted, "le bot AGENT doit continuer à parler"
 
@@ -174,7 +187,14 @@ def test_health_check_fails_on_an_invisible_shadow(tmp_path):
 
 
 def test_the_exit_condition_is_written_down():
-    """Un shadow sans critère de fin devient un gel permanent que
-    personne n'a décidé."""
+    """PUREMENT DOCUMENTAIRE, et c'est assumé (constat [Q5] du gate).
+
+    `EXIT_CONDITION` ne gouverne aucune sortie automatique : la sortie
+    du shadow est l'arbitrage de Vincent, jamais celui de l'agent, donc
+    un code qui sortirait tout seul contredirait la décision. Ce que ce
+    test garde est étroit et réel — que le critère de fin soit ÉCRIT le
+    jour de l'entrée, sans quoi un shadow devient un gel permanent que
+    personne n'a décidé — et il ne prétend pas garder autre chose.
+    """
     assert "maillon sélection" in shadow.EXIT_CONDITION
     assert "Vincent" in shadow.EXIT_CONDITION
