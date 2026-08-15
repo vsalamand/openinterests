@@ -6,6 +6,42 @@ runs unattended on an EU VPS; this repo is the whole system.
 
 ## Product decisions (do not re-litigate)
 
+- **THE RIGHT COMEX SEAT IS CONSULTED BEFORE A SOLUTION IS PROPOSED, NOT
+  AFTER** (2026-08-15, Vincent: *"Je veux que tu consultes
+  systématiquement les membres du comex approprié avant de proposer des
+  solutions à partir de maintenant"*, in the same breath as *"je ne
+  comprends pas les arbitrages que tu me demandes de faire"* — the two
+  are one complaint, and the second names the cost of the first).
+  **The order that was wrong**: the agent designed the answer, wrote it
+  up as a decision doc, and sent it to a seat for a score. A seat asked
+  to grade a finished plan can only rate the plan it was shown; it
+  cannot say "you framed the question wrong", which is exactly what
+  happened on 2026-08-14 — ChatGPT's seat had to volunteer *"le problème
+  racine est la gouvernance d'évolution"* under a heading called *"ce
+  que vous n'avez pas vu"*, because nothing in the format invited it.
+  **The order now**: the FACT is established (measured, cited), the
+  QUESTION goes to the seat, and the proposal is written AFTERWARDS,
+  from the answer. What reaches Vincent is then one arbitrage he can
+  read, not a design already sunk.
+  **Which seat** — the same mandate grid the comex already carries:
+  architecture and silent failure modes → CTO; reader value, scope and
+  what an arbitrage costs the product → CPO; measurement integrity and
+  adaptive drift → Risk; anything monetisation → CRO; reading
+  experience → CDO; spend → CFO. Several seats when the question spans
+  them; the multi-AI comex lens when it is a whole plan.
+  **What does NOT need a seat**: a bug fix, a test, a doc, a renderer
+  detail, or executing a decision already taken. A rule that covers
+  everything gets ignored — this one covers PROPOSALS, i.e. anything the
+  agent would ask Vincent to arbitrate or would build as a new shape.
+  **The regularity to carry**: an AI asked to grade a plan grades the
+  plan. Asked a question, it can answer a different one — and the
+  different one is usually the expensive one.
+  **And the verdicts are PERSISTED** (same day, same complaint one level
+  down): every seat answer so far lived only in an ephemeral GitHub job
+  log, so answering "what did the CTO say" required archaeology on run
+  ids, and two CTO rounds had silently FAILED without anyone noticing.
+  A verdict nobody can retrieve is a verdict that was not rendered.
+
 - **NOTHING MERGES WITHOUT THE QA GATE** (2026-08-13, Vincent, after a
   day in which seven defects were found in PRODUCTION — *"Tu trouves
   des problèmes et des bugs à chaque message"* — then arbitrating the

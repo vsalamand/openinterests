@@ -17,6 +17,46 @@ from openinterests.cards import journal as journal_mod
 
 RESOLVED = ("no_fill", "invalidated", "target_hit", "expired", "scratched")
 
+#: Terminal statuses that mean the card FILLED and then resolved with an R.
+#: `no_fill` is a ZONE metric and never an outcome — it must not enter any
+#: R total.
+SCORED = ("invalidated", "target_hit", "expired", "scratched")
+
+
+def realised_totals(states) -> dict:
+    """LA NORTH STAR, EN UN SEUL ENDROIT — {cum_r, resolved, w, l}.
+
+    Le R cumulé arbitre tous les arbitrages (clause du 2026-08-12) et
+    s'affiche sur DEUX surfaces : le bandeau du dashboard et la section
+    AGENT du rapport hebdo. La première version en avait écrit deux
+    implémentations indépendantes — le gate QA l'a bloquée au constat
+    [Q6], et il avait raison : c'est exactement le défaut de jumeaux que
+    ce projet paie en boucle, reproduit dans le commentaire qui le
+    dénonce. Une seule fonction, donc, et les deux chiffres ne PEUVENT
+    plus diverger.
+
+    Ce qui entre : les cartes PRODUIT résolues avec un R. Ce qui n'entre
+    pas — et chaque exclusion a une raison, pas une préférence :
+
+    * `no_fill` est une mesure de la zone d'entrée, pas un résultat ;
+    * une carte `flat` ne porte aucun risque, donc aucun R à réaliser ;
+    * les bras témoins et le contrôle mécanique vivent dans d'autres
+      journaux et n'entrent jamais — le bras null existe pour PERDRE, sa
+      perte est une mesure et non un coût.
+
+    Une SOMME poole toutes les versions : une carte vaut 1R de risque par
+    construction de son stop, dans tout ruleset. Ce sont les MOYENNES par
+    maillon qui ne poolent pas, et `r_attribution.cohorts()` garde ce
+    refus entier.
+    """
+    scored = [s for s in states
+              if s.get("status") in SCORED
+              and s.get("r") is not None
+              and (s.get("card") or {}).get("direction") != "flat"]
+    wins = sum(1 for s in scored if s["r"] > 0)
+    return {"cum_r": sum(s["r"] for s in scored), "resolved": len(scored),
+            "w": wins, "l": len(scored) - wins}
+
 #: Minimum filled-card count before a slice section renders. The sections
 #: below APPEAR AUTOMATICALLY in the weekly/report dumps once the journal
 #: crosses these bars — nothing to remember, nothing to re-request.

@@ -1,28 +1,71 @@
-# LE SIÈGE CTO SUR LE DÉCALAGE DE VIDAGE.
-# Document : docs/consult/2026-08-15-coverage-flush-lag.md, mergé AVANT
-# ce marqueur — le garde ci-dessous échoue bruyamment sinon.
-# tir 2026-08-15T08:06Z — document mergé.
-cd ~/openinterests
-echo "=== now: $(date -u +%FT%TZ) ==="
-D=docs/consult/2026-08-15-coverage-flush-lag.md
-flock -w 300 /tmp/oi-tree.lock git fetch --quiet origin main || exit 1
-if ! git show "origin/main:$D" > /tmp/oi-consult.md 2>/dev/null; then
-  echo "EN ATTENTE: $D n'est pas encore sur main — le merge doit précéder"
-  exit 1
-fi
-grep -q "FLUSH_EVERY_S" /tmp/oi-consult.md \
-  || { echo "ABORT: mauvaise version du document"; exit 1; }
-echo "=== document soumis : $(wc -l < /tmp/oi-consult.md) lignes ==="
-set -a; . ./.env; set +a
+# LA SÉLECTION EST-ELLE DÉJÀ LISIBLE SUR LE BRAS RAW ?
+#
+# Fait établi en lisant le code : `SELECT_MIN` ne PERD rien. Chaque
+# setup détecté est journalisé en carte `raw` AVEC son `sel_score` et le
+# détail de ses axes ; la carte `selected` n'est qu'un JUMEAU du sous-
+# ensemble qui passe. Le commentaire du scan le dit : « the exact score
+# rides EVERY raw card, so the arms are DERIVED at read time instead of
+# duplicated as cards ».
+#
+# Or `r_attribution` lit le champ `arm`, pas `sel_score` — donc il lit
+# le jumeau (n=2) au lieu de dériver la coupure sur la population raw
+# (n=17). Cette sonde mesure si la lecture dérivée est possible
+# AUJOURD'HUI, et à quel n de chaque côté.
+#
+# Elle mesure aussi les setups tués par `axis_gate`, qui eux ne sont
+# journalisés NULLE PART — la seule vraie perte de capture.
 set -o pipefail
-PYTHONPATH=src timeout 540 ./.venv/bin/python analysis/consult.py \
-  --context /tmp/oi-consult.md --lens comex 2>&1 | tail -100
-RC=$?
-set +o pipefail
-rm -f /tmp/oi-consult.md
-if [ "$RC" -ne 0 ]; then
-  echo "!! LE SIÈGE N'A PAS RÉPONDU (exit $RC) — aucun avis rendu."
-  echo "!! Ne pas lire la sortie ci-dessus comme une consultation."
-  exit "$RC"
-fi
-echo "=== avis rendu, exit 0 ==="
+cd ~/openinterests || exit 1
+echo "=== now: $(date -u +%FT%TZ) ==="
+PYTHONPATH=src timeout 180 ./.venv/bin/python - <<'PY' 2>&1 | tail -60
+import importlib.util, json, statistics as st
+from collections import Counter
+from pathlib import Path
+s = importlib.util.spec_from_file_location("ra", "analysis/r_attribution.py")
+ra = importlib.util.module_from_spec(s); s.loader.exec_module(ra)
+
+rows = ra.load_rows(Path("data/filtered_cards.jsonl"),
+                    extra={"sel_score": "sel_score",
+                           "sel_judged": "sel_judged",
+                           "frontier": "sel_frontier"})
+raw = [r for r in rows if r.get("arm") == "raw"]
+print(f"bras raw resolu : n={len(raw)}")
+print("scores :", dict(sorted(Counter(
+    r.get('sel_score') for r in raw).items(), key=lambda kv: str(kv[0]))))
+
+print("\n### le maillon SELECTION derive du score, par seuil")
+print(f"{'seuil':>6} {'n>=':>5} {'R/trade>=':>10} {'n<':>4} {'R/trade<':>9}"
+      f" {'lift':>7}")
+for cut in (3, 4, 5, 6):
+    hi = [r["r"] for r in raw if (r.get("sel_score") or -1) >= cut]
+    lo = [r["r"] for r in raw if (r.get("sel_score") or -1) < cut
+          and r.get("sel_score") is not None]
+    if not hi or not lo:
+        print(f"{cut:>6} {len(hi):>5} {'-':>10} {len(lo):>4} {'-':>9}"
+              f"  (un cote vide)")
+        continue
+    print(f"{cut:>6} {len(hi):>5} {st.mean(hi):>+10.3f} {len(lo):>4} "
+          f"{st.mean(lo):>+9.3f} {st.mean(hi)-st.mean(lo):>+7.3f}")
+print(f"\nplancher de lecture LINK_MIN_N = {ra.LINK_MIN_N} par cote")
+
+print("\n### cartes sans score (donc non derivables)")
+n_none = sum(1 for r in raw if r.get("sel_score") is None)
+print(f"  {n_none}/{len(raw)} cartes raw resolues ne portent pas de score")
+
+print("\n### ce que axis_gate a tue (jamais journalise)")
+log = Path("data/scan.log")
+if not log.exists():
+    log = Path("data/cron.log")
+print(f"  source: {log} ({'existe' if log.exists() else 'ABSENTE'})")
+if log.exists():
+    txt = log.read_text(encoding="utf-8", errors="ignore")[-400000:]
+    c = Counter()
+    for tok in ("no_flow", "no_positioning", "no_oi", "no_funding"):
+        c[tok] = txt.count(tok)
+    print("  occurrences dans le log :", dict(c))
+    print("  (un compteur de log n'est PAS un journal : ces setups")
+    print("   n'existent nulle part comme donnee, seulement comme nombre)")
+PY
+RC=${PIPESTATUS[0]}
+echo "=== done (python rc=$RC) ==="
+exit "$RC"

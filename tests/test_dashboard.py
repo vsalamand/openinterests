@@ -386,3 +386,268 @@ def test_the_research_rows_are_derived_not_restated():
         "Dénominateur partagé"]
     assert f"plafond dérivé {denominator.cap()}" in rows[
         "Dénominateur partagé"]
+
+
+def test_the_pooled_realised_r_is_rendered_and_is_the_sum():
+    """LA NORTH STAR EST AFFICHÉE.
+
+    Vincent, 2026-08-12 : la métrique qui arbitre tout est le R cumulé.
+    Jusqu'au 2026-08-15 la page listait sept lignes de version à petit n
+    et jamais leur somme — la north star se calculait de tête, ou pas du
+    tout. Elle se calculait pas du tout : le premier calcul l'a trouvée
+    à −14R sans que personne l'ait vue.
+    """
+    states = [
+        {"status": "target_hit", "r": 2.1, "card": _vcard()},
+        {"status": "invalidated", "r": -1.0, "card": _vcard()},
+        {"status": "invalidated", "r": -1.0,
+         "card": _vcard(ruleset="swing-1.x")},          # version retirée
+        {"status": "open", "r": None, "card": _vcard()},
+    ]
+    html = render_dashboard(states=states, spots={}, report="", now_ts=NOW)
+    body = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
+    assert "R réalisé" in body
+    # 2.1 − 1.0 − 1.0 = +0.10R sur 3 résolutions, 1W/2L
+    assert "+0.10R" in body
+    assert "3 résolutions" in body and "1W/2L" in body
+    # les versions VIVES seules valent +1.10R : une version retirée pèse
+    # sur le cumul du projet et ne dit plus rien de ce qui tourne.
+    assert "+1.10R" in body
+
+
+def test_the_pooled_total_agrees_with_the_version_rows():
+    """UNE SEULE SOMME SUR LA PAGE.
+
+    Le bandeau du haut et la ligne Total du tableau affichent la même
+    grandeur ; deux implémentations est le défaut de jumeaux que ce
+    projet paie en boucle. La fonction est partagée — ce test le prouve
+    en additionnant les lignes de version à la main.
+    """
+    from openinterests.dashboard import _product_rows, pooled_realised
+    states = [
+        {"status": "target_hit", "r": 1.5, "card": _vcard()},
+        {"status": "invalidated", "r": -1.0, "card": _vcard(tf="intraday")},
+        {"status": "scratched", "r": 0.2, "card": _vcard(ruleset="swing-1.x")},
+    ]
+    prows = _product_rows(states, None, NOW)
+    pooled = pooled_realised(prows)
+    assert pooled["cum_r"] == sum(p["cum_r"] for p in prows)
+    assert pooled["resolved"] == sum(p["w"] + p["l"] for p in prows)
+    html = render_dashboard(states=states, spots={}, report="", now_ts=NOW)
+    # la valeur apparaît DEUX fois : bandeau et ligne Total du tableau
+    assert html.count(f'{pooled["cum_r"]:+.2f}R') >= 2
+
+
+def test_the_witness_arm_never_enters_the_realised_total():
+    """LE BRAS TÉMOIN N'EST PAS UN COÛT.
+
+    Les cartes filtrées sont journalisées et résolues pour mesurer ce
+    que le filtre refuse. Additionner leur R au R du produit ferait
+    payer au projet des trades qu'il n'a jamais pris.
+    """
+    from openinterests.dashboard import _product_rows, pooled_realised
+    states = [{"status": "target_hit", "r": 1.0, "card": _vcard()}]
+    witness = [{"status": "invalidated", "r": -1.0, "card": _vcard()},
+               {"status": "invalidated", "r": -1.0, "card": _vcard()}]
+    pooled = pooled_realised(_product_rows(states, witness, NOW))
+    assert pooled["cum_r"] == 1.0
+    assert pooled["resolved"] == 1
+
+
+def _hc():
+    import importlib.util as ilu
+    s = ilu.spec_from_file_location(
+        "health_check", REPO / "deploy" / "health_check.py")
+    m = ilu.module_from_spec(s)
+    s.loader.exec_module(m)
+    return m
+
+
+def _journal_with(tmp_path, n_resolved):
+    """Le journal ÉCRIT PAR LE CODE DU JOURNAL, jamais à la main.
+
+    CONSTAT [Q6] DU GATE QA : la première version de ce helper posait
+    `json.dumps({"event": "resolved", ...})` à la main, exactement comme
+    le contrôle le grepait — les deux partageaient donc la même
+    hypothèse de format, et le test ne pouvait pas voir qu'elle était
+    fausse. Un test qui reproduit le bug de l'implémentation ne teste
+    rien. Ici l'écriture passe par `journal.emit_event`/`append_event`,
+    donc le format est celui de la production.
+    """
+    from openinterests.cards import journal as _j
+    from openinterests.cards.schema import (
+        SetupCard, CardSource, EntryZone, new_card_id)
+    d = tmp_path / "data"
+    d.mkdir(parents=True, exist_ok=True)
+    jp = d / "cards.jsonl"
+    src = CardSource(brief_id="b", brief_hash="x" * 64,
+                     lexicon_version="0.6", model_id="m")
+    for _ in range(max(n_resolved, 1)):
+        c = SetupCard(
+            card_id=new_card_id(), created_at="2026-08-06T06:30:00Z",
+            source=src, asset="BTC", timeframe="swing", direction="long",
+            entry_zone=EntryZone(min=64000.0, max=64000.0),
+            invalidation=63400.0, targets=[65900.0],
+            horizon_expiry="2026-08-11T06:30:00Z", confidence="mod")
+        _j.emit_event(c, "2026-08-06T06:30Z", jp)
+        if not n_resolved:
+            continue
+        _j.append_event({"event": "filled", "card_id": c.card_id,
+                         "ts": "2026-08-06T08:00:00Z",
+                         "entry_ref": 64000.0}, jp)
+        _j.append_event({"event": "resolved", "card_id": c.card_id,
+                         "ts": "2026-08-07T08:00:00Z",
+                         "status": "invalidated", "r": -1.0,
+                         "exit_price": 63400.0}, jp)
+    return tmp_path
+
+
+def test_a_mute_page_with_a_full_journal_fails_the_health_check(tmp_path):
+    """VERT PAR ABSENCE — la forme exacte du défaut.
+
+    Un `grep` sur `dashboard.py` prouverait que le code SAIT afficher le
+    R cumulé. Il ne prouverait pas qu'il l'affiche : c'est précisément la
+    distance qui a coûté que la north star ne soit calculée nulle part
+    pendant des semaines, dashboard vert et 1332 tests verts.
+    """
+    hc = _hc()
+    repo = _journal_with(tmp_path, 3)
+    pub = tmp_path / "public"
+    pub.mkdir()
+    (pub / "index.html").write_text("<h1>OpenInterests</h1><h2>Exposition</h2>",
+                                    encoding="utf-8")
+    ok, why = hc.north_star_is_displayed(repo=repo, public_dir=pub)
+    assert ok is False and "R réalisé" in why and "3 résolutions" in why
+
+
+def test_the_health_check_passes_once_the_page_carries_the_figure(tmp_path):
+    hc = _hc()
+    repo = _journal_with(tmp_path, 2)
+    pub = tmp_path / "public"
+    pub.mkdir()
+    html = render_dashboard(
+        states=[{"status": "invalidated", "r": -1.0, "card": _vcard()}],
+        spots={}, report="", now_ts=NOW)
+    (pub / "index.html").write_text(html, encoding="utf-8")
+    ok, why = hc.north_star_is_displayed(repo=repo, public_dir=pub)
+    assert ok is True, why
+
+
+def test_an_empty_journal_is_not_a_failure(tmp_path):
+    """Une page sans résolution n'a rien à afficher : la règle est
+    conditionnelle, sinon elle échoue le premier jour et on la
+    désarme."""
+    hc = _hc()
+    repo = _journal_with(tmp_path, 0)
+    pub = tmp_path / "public"
+    pub.mkdir()
+    (pub / "index.html").write_text("<h1>x</h1>", encoding="utf-8")
+    assert hc.north_star_is_displayed(repo=repo, public_dir=pub)[0] is True
+
+
+def test_the_two_surfaces_cannot_state_a_different_north_star(tmp_path):
+    """CONSTAT [Q6] DU GATE QA, sur ce diff même.
+
+    La première version écrivait DEUX implémentations du R cumulé — une
+    dans le dashboard, une dans le rapport hebdo — que rien ne forçait à
+    coïncider, dans un diff dont les commentaires dénoncent ce défaut
+    trois lignes plus haut. Le gate a bloqué et il avait raison. Ce test
+    fait tourner les DEUX surfaces sur la MÊME donnée.
+    """
+    from openinterests import weekly_report as wr
+    from openinterests.cards import journal as _j
+    from openinterests.cards.schema import (
+        SetupCard, CardSource, EntryZone, new_card_id)
+    from openinterests.dashboard import _product_rows, pooled_realised
+    jp = tmp_path / "cards.jsonl"
+    src = CardSource(brief_id="b", brief_hash="x" * 64,
+                     lexicon_version="0.6", model_id="m")
+    for r, status in ((2.5, "target_hit"), (-1.0, "invalidated"),
+                      (0.3, "scratched"), (-1.0, "invalidated")):
+        c = SetupCard(
+            card_id=new_card_id(), created_at="2026-08-06T06:30:00Z",
+            source=src, asset="BTC", timeframe="swing", direction="long",
+            entry_zone=EntryZone(min=64000.0, max=64000.0),
+            invalidation=63400.0, targets=[65900.0],
+            horizon_expiry="2026-08-11T06:30:00Z", confidence="mod")
+        _j.emit_event(c, "2026-08-06T06:30Z", jp)
+        _j.append_event({"event": "filled", "card_id": c.card_id,
+                         "ts": "2026-08-06T08:00:00Z",
+                         "entry_ref": 64000.0}, jp)
+        _j.append_event({"event": "resolved", "card_id": c.card_id,
+                         "ts": "2026-08-07T08:00:00Z", "status": status,
+                         "r": r, "exit_price": 65900.0}, jp)
+    states = list(_j.cards_state(_j.load_events(jp)).values())
+    pooled = pooled_realised(_product_rows(states, None, NOW), states)
+    line = [l for l in wr._agent_lines(jp, None)
+            if l.startswith("R cumulé")][0]
+    assert f'{pooled["cum_r"]:+.2f}R' in line, (line, pooled)
+    assert f'{pooled["resolved"]} résolutions' in line, (line, pooled)
+    assert f'{pooled["w"]}W/{pooled["l"]}L' in line, (line, pooled)
+
+
+def test_a_flat_card_carries_no_risk_and_no_realised_r():
+    """CONSTAT [Q5] DU GATE : le filtre `direction != "flat"` n'était
+    exercé par aucun test — le correctif serait passé aussi bien sans
+    cette ligne, ce qui est la définition d'un garde non vérifié.
+
+    Une carte `flat` ne porte aucun stop, donc aucune unité de risque :
+    elle ne peut pas réaliser de R, et un R qui lui serait attaché
+    entrerait dans la north star sans qu'aucun risque ait été pris.
+    """
+    from openinterests.cards.report import realised_totals
+    states = [
+        {"status": "target_hit", "r": 1.0, "card": _vcard()},
+        {"status": "invalidated", "r": -9.0,
+         "card": {**_vcard(), "direction": "flat"}},
+        # `no_fill` est une mesure de la ZONE d'entrée, pas un résultat :
+        # elle ne doit pas non plus entrer dans un total de R.
+        {"status": "no_fill", "r": None, "card": _vcard()},
+    ]
+    totals = realised_totals(states)
+    assert totals["cum_r"] == 1.0 and totals["resolved"] == 1
+    assert totals["w"] == 1 and totals["l"] == 0
+
+
+def test_the_north_star_check_counts_the_same_population_as_the_page(tmp_path):
+    """CONSTAT [Q6] DU GATE : le contrôle comptait les résolutions par un
+    motif texte pendant que la page les comptait par `status in SCORED`.
+    Rien ne forçait les deux à coïncider — et si le journal n'écrit
+    jamais cette forme exacte, le compte tombe à zéro et le contrôle rend
+    « rien à afficher » VERT POUR TOUJOURS. Le vert par absence dans
+    l'instrument qui prétend le fermer.
+
+    Ici le compte du contrôle est comparé à celui de la page, sur le même
+    journal écrit par le code de production.
+    """
+    from openinterests.cards import journal as _j
+    from openinterests.cards.report import realised_totals
+    hc = _hc()
+    repo = _journal_with(tmp_path, 3)
+    pub = tmp_path / "public"
+    pub.mkdir()
+    (pub / "index.html").write_text("<h2>Exposition</h2>", encoding="utf-8")
+    states = list(_j.cards_state(
+        _j.load_events(repo / "data" / "cards.jsonl")).values())
+    n = realised_totals(states)["resolved"]
+    assert n == 3, "le journal de production ne porte pas 3 résolutions"
+    ok, why = hc.north_star_is_displayed(repo=repo, public_dir=pub)
+    assert ok is False, why
+    assert f"{n} résolutions" in why, (why, n)
+
+
+def test_the_banner_label_is_one_string_shared_by_both_sides(tmp_path):
+    """Le libellé était écrit en dur des deux côtés (constat [Q6]) : un
+    désaccord d'accent aurait donné un rouge permanent. Le contrôle
+    grepe désormais la constante que le renderer rend."""
+    from openinterests.dashboard import NORTH_STAR_LABEL
+    hc = _hc()
+    repo = _journal_with(tmp_path, 2)
+    pub = tmp_path / "public"
+    pub.mkdir()
+    html = render_dashboard(
+        states=[{"status": "invalidated", "r": -1.0, "card": _vcard()}],
+        spots={}, report="", now_ts=NOW)
+    assert NORTH_STAR_LABEL in html
+    (pub / "index.html").write_text(html, encoding="utf-8")
+    assert hc.north_star_is_displayed(repo=repo, public_dir=pub)[0] is True

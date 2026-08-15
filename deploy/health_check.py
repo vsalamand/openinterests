@@ -497,6 +497,51 @@ def static_checks() -> None:
                 if ln.strip().startswith("timeout-minutes:")]
         check(bool(mins) and min(mins) >= 30,
               f"{wf} allows a full pipeline run to finish (>= 30 min)")
+    # UN VERROU QUE DEUX ÉCRIVAINS SUR TROIS IGNORENT N'EST PAS UN
+    # VERROU. Tous les canaux de marqueur partagent UN seul
+    # ~/openinterests. `qa.yml` prenait `/tmp/oi-tree.lock` avant
+    # d'écrire dans `.git` ; `probe.yml` et `report.yml` fetchaient sans
+    # le prendre. Cause épinglée le 2026-08-15, après avoir été déclarée
+    # NON épinglée la veille :
+    #     error: cannot lock ref 'refs/remotes/origin/<branche>':
+    #            is at 0ac3735 but expected f859862
+    # Une sonde fetchait pendant que le gate fetchait ; le gate sortait
+    # en erreur SANS AVOIR RIEN JUGÉ — un blocage qui ressemble à un
+    # verdict, ce que ce gate existe précisément pour ne pas être.
+    #
+    # L'ASSERTION PORTE SUR LA LIGNE EXÉCUTABLE, PAS SUR LE FICHIER
+    # (constat [Q5] du gate QA sur la première version) : un `flock`
+    # retiré du code mais cité dans un COMMENTAIRE — et les commentaires
+    # ajoutés dans probe.yml le citent — passait vert. Chaque ligne qui
+    # contient `git fetch` doit elle-même porter le verrou.
+    for wf in ("probe.yml", "report.yml", "qa.yml"):
+        text = (WF / wf).read_text(encoding="utf-8")
+        fetches = [ln for ln in text.splitlines()
+                   if "git fetch" in ln and not ln.strip().startswith("#")]
+        for ln in fetches:
+            check("flock" in ln and "/tmp/oi-tree.lock" in ln,
+                  f"{wf}: the line running `git fetch` takes the tree lock "
+                  "(one tree, one writer at a time)")
+    # UNE QUESTION POSÉE À UN SIÈGE A-T-ELLE SA RÉPONSE DANS LE DÉPÔT ?
+    #
+    # Le 2026-08-15, répondre à « que dit le CTO » a demandé de
+    # l'archéologie sur des identifiants de run GitHub — et a révélé que
+    # DEUX rounds CTO avaient échoué sans que personne le remarque. Un
+    # siège muet se lit alors comme un siège d'accord, ce qui est la
+    # pire lecture possible d'une absence.
+    #
+    # WARN et pas FAIL : une question posée aujourd'hui attend
+    # légitimement sa réponse. Au-delà de deux jours, c'est un oubli.
+    from datetime import date as _date, timedelta as _td
+    cutoff = str(_date.today() - _td(days=2))
+    for q in sorted((REPO / "docs" / "consult").glob("*.md")):
+        if q.stem.endswith("-answers"):
+            continue
+        if q.name[:10] >= cutoff:          # posée il y a moins de 2 jours
+            continue
+        check(q.with_name(q.stem + "-answers.md").exists(),
+              f"docs/consult/{q.name} carries its seat answers in the repo "
+              "(a verdict nobody can retrieve was not rendered)", warn=True)
     # LE KPI QUALITÉ EST-IL LU ? Il a été construit et branché à rien le
     # même jour (2026-08-14) — la classe « qui lit la sortie » reproduite
     # dans l'instrument censé la mesurer. Cette assertion est ce qui
@@ -744,6 +789,64 @@ def daily_skips(now_ts: int, repo=None) -> "tuple[bool, str]":
     return True, f"{len(fresh)} daily skip(s) in 3 days"
 
 
+def north_star_is_displayed(repo=None, public_dir=None) -> "tuple[bool, str]":
+    """(ok, pourquoi) — le R cumulé est-il SUR LA PAGE SERVIE ?
+
+    UN CONTRÔLE D'EFFET, PAS D'INVOCATION (lentille 1 du gate QA). Un
+    `grep` sur `dashboard.py` prouverait que le code sait afficher le
+    chiffre ; il ne prouverait pas qu'il l'affiche. C'est exactement la
+    distance que ce projet paie en boucle — le code est juste, la chose
+    déployée est muette — et elle vient de coûter le pire cas possible :
+    la north star (clause du 2026-08-12, le R cumulé arbitre tous les
+    arbitrages) n'était calculée NULLE PART jusqu'au 2026-08-15, sur un
+    dashboard vert, avec 1332 tests verts.
+
+    La règle est conditionnelle, parce qu'une page sans résolution n'a
+    rien à afficher : **s'il existe au moins une résolution produit,
+    alors la page servie porte le bandeau**. Un journal vide passe ; un
+    journal plein sur une page muette échoue. C'est la forme exacte du
+    défaut « vert par absence ».
+
+    CONSTAT [Q6] DU GATE QA, sur la première version de cette fonction :
+    elle comptait les résolutions par le MOTIF TEXTE `'"event":
+    "resolved"'`, alors que `report.py` définit une résolution par
+    `status in SCORED`. Rien ne forçait les deux à coïncider — et si le
+    journal n'écrit jamais cette forme exacte (séparateurs compacts,
+    `sort_keys`, un champ renommé), le compte tombe à zéro et le
+    contrôle rend « rien à afficher » VERT POUR TOUJOURS, y compris sur
+    une page muette avec un journal plein. Le vert par absence à
+    l'intérieur de l'instrument qui prétend le fermer.
+
+    Donc : le journal est lu par LE CODE DU JOURNAL, et la population
+    comptée est celle que la page affiche — `realised_totals`, la même
+    fonction que les deux surfaces.
+    """
+    root = Path(repo) if repo else REPO
+    page = Path(public_dir) if public_dir else Path("/var/www/openinterests")
+    journal = root / "data" / "cards.jsonl"
+    if not journal.exists():
+        return True, "aucun journal de cartes produit — rien à afficher"
+    sys.path.insert(0, str(REPO / "src"))
+    from openinterests.cards import journal as journal_mod
+    from openinterests.cards.report import realised_totals
+    from openinterests.dashboard import NORTH_STAR_LABEL
+    states = list(journal_mod.cards_state(
+        journal_mod.load_events(journal)).values())
+    resolved = realised_totals(states)["resolved"]
+    if not resolved:
+        return True, "aucune résolution produit — rien à afficher"
+    index = page / "index.html"
+    if not index.exists():
+        return False, (f"{resolved} résolutions journalisées et aucune page "
+                       f"servie en {index}")
+    html = index.read_text(encoding="utf-8", errors="ignore")
+    if NORTH_STAR_LABEL not in html:
+        return False, (f"{resolved} résolutions journalisées et la page "
+                       f"servie ne porte pas le bandeau « {NORTH_STAR_LABEL} »"
+                       " — la north star est de nouveau invisible")
+    return True, f"bandeau présent, {resolved} résolutions au journal"
+
+
 def hlpos_alerts(now_ts: int, data_dir=None,
                  expect_running: bool = False) -> "tuple[bool, str]":
     """(ok, pourquoi) — l'alerte de positioning a-t-elle un LECTEUR ?
@@ -842,6 +945,8 @@ def vps_checks(today: str) -> None:
     check(ok, f"daily runs are not being skipped: {why}")
     ok, why = hlpos_alerts(_now, expect_running=True)
     check(ok, f"positioning alerts: {why}")
+    ok, why = north_star_is_displayed()
+    check(ok, f"the north star is on the page: {why}")
     ran_today = f"=== {today}" in (REPO / "data" / "cron.log").read_text(
         encoding="utf-8", errors="ignore")[-20000:]
     if not ran_today:

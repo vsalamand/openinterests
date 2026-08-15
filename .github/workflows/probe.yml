@@ -27,4 +27,17 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519
           ssh -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=20 -i ~/.ssh/id_ed25519 \
             "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
-            'cd ~/openinterests && git fetch --quiet origin ${{ github.ref_name }} && git checkout --quiet FETCH_HEAD -- deploy/.probe && bash deploy/.probe 2>&1'
+            'cd ~/openinterests || exit 1
+             # LE VERROU D ARBRE, comme qa.yml. Tous les canaux de
+             # marqueur partagent UN seul ~/openinterests ; ce canal
+             # ecrivait dans .git SANS le prendre, et un verrou qu un
+             # seul ecrivain sur trois respecte n est pas un verrou.
+             # Cause epinglee du 2026-08-15 :
+             #   error: cannot lock ref refs/remotes/origin/<branche>:
+             #          is at 0ac3735 but expected f859862
+             # une sonde fetchait pendant que le gate QA fetchait, et le
+             # gate mourait sans avoir rien juge. Le verrou ne couvre que
+             # les ecritures dans .git : la sonde elle-meme tourne
+             # dehors, sinon une sonde de 10 min bloquerait le gate.
+             flock -w 900 /tmp/oi-tree.lock sh -c "git fetch --quiet origin ${{ github.ref_name }} && git checkout --quiet FETCH_HEAD -- deploy/.probe" || exit 1
+             bash deploy/.probe 2>&1'

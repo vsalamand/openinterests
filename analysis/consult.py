@@ -111,15 +111,65 @@ def run_consult(context_path: Path, env: dict, reviewers_fn=None,
             return 1
     doc = context_path.read_text(encoding="utf-8")
     out(f"# {title} — {context_path.name}\n")
+    # LE VERDICT SE PERSISTE À CÔTÉ DE SA QUESTION.
+    #
+    # Constat du 2026-08-15, remonté par Vincent (« que dit le cto et le
+    # cpo sur l'arbitrage ? ») : répondre a demandé de l'archéologie sur
+    # des identifiants de run GitHub, parce que TOUT avis de siège rendu
+    # jusque-là vivait uniquement dans un log de job éphémère. Deux
+    # rounds CTO avaient d'ailleurs ÉCHOUÉ sans que personne le remarque
+    # — un avis qu'on ne peut pas retrouver n'a pas été rendu, et un
+    # siège muet ressemble alors à un siège d'accord.
+    #
+    # Écrit au fil de l'eau, pas à la fin : une voix qui tue le process
+    # (timeout, OOM) ne doit pas emporter celles qui ont déjà répondu.
+    answers = context_path.with_name(context_path.stem + "-answers.md")
+    log: list = [f"# Réponses — {context_path.name}", "",
+                 f"Lentille : {title}. Question posée telle quelle ; ce "
+                 "fichier est la trace, pas une synthèse.", ""]
+
+    def _flush() -> None:
+        try:
+            answers.write_text("\n".join(log) + "\n", encoding="utf-8")
+        except OSError as e:      # jamais bloquant : la trace sert l'avis
+            out(f"(trace non écrite: {type(e).__name__}: {e})")
+
     ok = 0
     for label, call in voices:
         out(f"\n## {label}\n")
+        log += [f"## {label}", ""]
         try:
-            out(call(prompt, doc).strip())
+            answer = call(prompt, doc).strip()
+            out(answer)
+            log += [answer, ""]
             ok += 1
         except Exception as e:  # noqa: BLE001 — one dead voice never blocks the rest
+            # UNE VOIX MORTE EST ÉCRITE, elle aussi. Un siège absent du
+            # fichier se lit comme un siège d'accord.
             out(f"(voice failed: {type(e).__name__}: {e})")
+            log += [f"*(voix en échec : {type(e).__name__}: {e})*", ""]
+        _flush()
+    log += ["---", f"{ok}/{len(voices)} voix ont répondu."]
+    _flush()
     out(f"\n---\n{ok}/{len(voices)} voices answered.")
+    # LA TRACE N'EST PAS ENCORE DANS LE DÉPÔT, ET LE DIRE EST LA MOITIÉ
+    # DU CORRECTIF.
+    #
+    # Constat [Q3/Q4] du gate QA sur la première version : le fichier est
+    # écrit sur la machine qui exécute — arbre VPS ou runner éphémère —
+    # et rien ne le commit, ne le pousse ni ne le lit. Le défaut annoncé
+    # corrigé changeait d'endroit, pas de nature. Le VPS ne PEUT pas
+    # pousser : son arbre est remis à origin/main tous les jours, un
+    # commit local y serait détruit.
+    #
+    # Donc le chemin réel est : la sortie ci-dessous est la copie de
+    # référence, elle est reprise dans le dépôt par la boucle de ship —
+    # et `health_check` compte les questions restées sans réponse
+    # committée, pour qu'un oubli soit visible plutôt que silencieux.
+    out(f"\n=== TRACE À REPRENDRE DANS LE DÉPÔT : {answers.name} ===")
+    out("(le VPS ne peut pas pousser — cette sortie EST la copie de "
+        "référence ; health_check signale une question sans réponse "
+        "committée)")
     return 0 if ok else 1
 
 

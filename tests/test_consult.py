@@ -84,3 +84,64 @@ def test_research_lens_demands_falsifiable_form():
     assert "DÉTERMINISTE" in RESEARCH_PROMPT
     assert "setups/semaine" in RESEARCH_PROMPT
     assert "SURVENDU" in RESEARCH_PROMPT
+
+
+def test_a_verdict_is_persisted_beside_its_question(tmp_path):
+    """UN AVIS QU'ON NE PEUT PAS RETROUVER N'A PAS ÉTÉ RENDU.
+
+    Constat du 2026-08-15, remonté par Vincent lui-même : répondre à
+    « que dit le CTO » a demandé de l'archéologie sur des identifiants
+    de run GitHub, parce que tout avis de siège vivait uniquement dans
+    un log de job éphémère — et deux rounds CTO avaient ÉCHOUÉ sans que
+    personne le remarque.
+    """
+    doc = _doc(tmp_path)
+
+    def voices(env):
+        return [("claude", lambda p, b: "CTO : le calcul du §2 tient."),
+                ("grok", lambda p, b: "NOTE: 4/5")]
+
+    run_consult(doc, {}, reviewers_fn=voices, out=lambda s: None)
+    trace = tmp_path / "2026-08-09-topic-answers.md"
+    assert trace.exists(), "aucune trace écrite à côté de la question"
+    text = trace.read_text(encoding="utf-8")
+    assert "## claude" in text and "le calcul du §2 tient" in text
+    assert "## grok" in text and "NOTE: 4/5" in text
+    assert "2/2 voix ont répondu" in text
+
+
+def test_a_dead_seat_is_written_down_rather_than_absent(tmp_path):
+    """Un siège absent du fichier se lit comme un siège d'accord. Une
+    voix morte laisse donc une ligne, et le compte final le dit."""
+    doc = _doc(tmp_path)
+
+    def voices(env):
+        def dead(p, b):
+            raise RuntimeError("429 quota")
+        return [("claude", lambda p, b: "avis"), ("gemini", dead)]
+
+    run_consult(doc, {}, reviewers_fn=voices, out=lambda s: None)
+    text = (tmp_path / "2026-08-09-topic-answers.md").read_text(
+        encoding="utf-8")
+    assert "## gemini" in text and "429 quota" in text
+    assert "1/2 voix ont répondu" in text
+
+
+def test_the_trace_survives_a_voice_that_kills_the_process(tmp_path):
+    """Écrite au fil de l'eau, pas à la fin : un timeout sur la
+    troisième voix ne doit pas emporter les deux qui ont répondu."""
+    doc = _doc(tmp_path)
+    trace = tmp_path / "2026-08-09-topic-answers.md"
+
+    def voices(env):
+        def boom(p, b):
+            assert trace.exists(), "rien n'était écrit avant la 2e voix"
+            assert "premier avis" in trace.read_text(encoding="utf-8")
+            raise KeyboardInterrupt("le process meurt ici")
+        return [("claude", lambda p, b: "premier avis"), ("grok", boom)]
+
+    try:
+        run_consult(doc, {}, reviewers_fn=voices, out=lambda s: None)
+    except KeyboardInterrupt:
+        pass
+    assert "premier avis" in trace.read_text(encoding="utf-8")
