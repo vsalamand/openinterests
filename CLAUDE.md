@@ -279,6 +279,19 @@ runs unattended on an EU VPS; this repo is the whole system.
   TIME is the scarcest asset; a small-capital launch is acceptable
   tuition when the moment comes — CAPITAL-RULES stays the frame,
   ceremony is not.
+  **RE-STATED AS A STANDING BRIEF TO THE CPO SEAT** (2026-08-15,
+  Vincent: *"Le cpo doit garder en tête que le temps est notre asset le
+  plus précieux"*, after a comex round whose four voices converged on a
+  7-to-14-day freeze). It is wired into `COMEX_PROMPT`, not left in this
+  file: a seat only reads what it is handed. The clause it adds is
+  narrow and testable — **any recommendation to WAIT (a freeze window, an
+  extra round, a multi-stage validation) must price what the waiting
+  COSTS, not only what it protects.** A seat that prices one side of the
+  ledger is not arbitrating, it is deferring. Vincent has already ruled
+  against a unanimous panel on exactly this axis (2026-08-09: *"Je ne
+  suis pas convaincu. Je n'ai pas le temps d'attendre des semaines"*),
+  and he was right — so the cost of delay belongs IN the seat's mandate
+  rather than as a correction applied afterwards.
 - **BACKTESTS ARE A VETO, NEVER A PROOF; THE LAB IS FORWARD-FIRST**
   (2026-08-09, Vincent, closing the day's research loop: *"on change
   l'objectif des backtests. Ils ne servent plus à valider des setups

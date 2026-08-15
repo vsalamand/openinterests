@@ -145,3 +145,21 @@ def test_the_trace_survives_a_voice_that_kills_the_process(tmp_path):
     except KeyboardInterrupt:
         pass
     assert "premier avis" in trace.read_text(encoding="utf-8")
+
+
+def test_the_comex_prompt_hands_the_cpo_the_cost_of_waiting():
+    """Vincent, 2026-08-15 : « le cpo doit garder en tête que le temps
+    est notre asset le plus précieux ».
+
+    Écrit dans le PROMPT, pas seulement dans CLAUDE.md : un siège ne lit
+    que ce qu'on lui donne, et le round du même jour a vu quatre voix
+    converger sur un gel de 7 à 14 jours sans qu'une seule chiffre ce
+    que l'attente coûte.
+    """
+    from consult import COMEX_PROMPT
+    assert "temps est l'actif le plus précieux" in COMEX_PROMPT
+    # la clause est TESTABLE : elle exige un chiffrage du coût, pas une
+    # sensibilité générale au temps
+    assert "chiffrer ce que l'attente coûte" in COMEX_PROMPT
+    for wait in ("gel", "round supplémentaire", "validation en plusieurs"):
+        assert wait in COMEX_PROMPT, wait
