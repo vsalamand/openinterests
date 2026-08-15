@@ -6,6 +6,63 @@ runs unattended on an EU VPS; this repo is the whole system.
 
 ## Product decisions (do not re-litigate)
 
+- **STANDARD VOCABULARY, ALWAYS — and prose that is easy to read**
+  (2026-08-15, Vincent: *"Tu utilises beaucoup de termes que je ne
+  connais pas. Tu peux utiliser les termes standards de la tech,
+  product, design, market, finance et trading ?"*, then *"tu dois
+  t'efforcer d'écrire du text qui soit plus facile à lire"*). The agent
+  had built a private dialect — French coinages for concepts that
+  already have accepted names — and every message cost Vincent a
+  translation he never asked for.
+  **The rule**: use the standard term of the relevant field (tech,
+  product, design, market, finance, trading). Where a project-specific
+  name genuinely exists (`setup card`, `R`, the ruleset versions), keep
+  it — it names something the standard vocabulary does not.
+  **The dialect and its replacements**, recorded so old logs stay
+  readable: *bras* → **groupe test / groupe contrôle** (A/B testing);
+  *jumeau* → **doublon**; *maillon* → **étape du funnel**; *sonde* →
+  **script de diagnostic**; *plancher* → **taille d'échantillon minimum
+  (n min)**; *creux maximal* → **drawdown**; *capital fictif* → **paper
+  trading**; *hors échantillon* → **out-of-sample**; *pré-
+  enregistrement* → **protocole figé avant test**; *constat* →
+  **finding**.
+  **And the writing itself**: short sentences, one idea each, no
+  rhetorical inversions, no piled-up subordinate clauses. A report is
+  read once, quickly, by someone deciding — not admired.
+
+- **A DERIVED READING REPLAYS THE PRODUCTION FUNCTION, IT NEVER
+  RE-IMPLEMENTS IT** (2026-08-15, found by chasing an anomaly in the
+  measurement built the same day). The agent had rebuilt the selection
+  link by deriving it from the score each setup card carries —
+  `sel_score >= 4`. **Production's rule has THREE conditions**: a
+  structure veto (a setup that is not AT a level is rejected whatever
+  its score), a floor on judgeable axes, and the 4-of-6 share computed
+  on the axes actually judged. The threshold reproduced one of them, so
+  the number published that day measured a rule production does not run
+  — and the first figure reported to Vincent, a −0.432R lift, had to be
+  withdrawn within the hour.
+  **What surfaced it**: an arithmetic gap in the data, not a test. 11
+  setup cards cleared the score while only 2 twins had ever been
+  emitted. **A number that does not reconcile with a neighbouring count
+  is the cheapest defect detector this project has**, and it works when
+  every test is green.
+  **The fix, and the general form**: `select_verdict` is now IMPORTED by
+  the readout. Rewriting its conditions in the analysis layer would
+  create two implementations of one decision, guaranteed to diverge at
+  the first rule change — the twin-surface defect, in the instrument
+  built to measure the thing. A card whose axes were not journalled is
+  NOT guessed: without them the rule is unreplayable, and guessing would
+  measure something else while looking like a measurement.
+  **The companion error, same day**: the agent reported a 4% pass rate
+  to Vincent and to the comex, which reasoned from it (the CPO: *"un
+  filtre à 4% n'est pas un filtre, c'est un abandon de l'étape"*). The
+  real figure is **79%** — 11 of the 14 scored cards. The 4% came from
+  dividing emitted twins by ALL resolutions, mixing the control group
+  and unscored cards into the denominator. **A rate whose numerator and
+  denominator come from different populations is not a weak measurement,
+  it is a different quantity** — and it had already been handed to four
+  seats as a fact.
+
 - **STAGE 5 CARRIES AT MOST FIVE POSITIONS — `cap5` is the live
   portfolio policy** (2026-08-15, Vincent, in two steps: *"Décision
   arbitrage = sans limite"*, then *"on suit ta recommandation cap5"*
