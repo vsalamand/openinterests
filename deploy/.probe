@@ -1,55 +1,36 @@
-# QUI PERD QUOI ? Trois nombres sur UN MÊME bucket.
+# LE R CUMULÉ, POOLÉ — le chiffre que personne n'a jamais calculé.
 #
-# Le backfill a recalculé depuis le WAL COMPLET et n'a bougé la médiane
-# que de 0,601 → 0,611. Donc ce n'est plus l'agrégation. Deux
-# possibilités restent, et une seule mesure les sépare :
+# `cumulative` est appelé DANS `analyse(rows)`, qui tourne par cohorte.
+# Le « +0.000R » du readout quotidien est donc le cumulé d'UNE cohorte,
+# pas celui du projet. Or pooler une SOMME de R réalisés est légitime —
+# l'unité est la même partout (une carte = 1R de risque, par définition,
+# quel que soit le ruleset). Ce qui ne l'est pas, c'est pooler les
+# MOYENNES par maillon, qui mesurent « ce que cet étage ajoute ».
 #
-#   A. notre WAL ≈ les trades que la venue LISTE, mais < le `n` de la
-#      bougie  →  le `n` compte autre chose (l'unité, après tout)
-#   B. notre WAL < les trades listés ≈ `n`
-#      →  le flux WebSocket ne reçoit pas tout
-#
-# Aucune des deux ne se déduit : on compte les trois.
+# La north star de Vincent est donc calculable aujourd'hui.
 cd ~/openinterests
 echo "=== now: $(date -u +%FT%TZ) ==="
-set -a; . ./.env 2>/dev/null; set +a
 PYTHONPATH=src timeout 120 ./.venv/bin/python - <<'PY' 2>&1 | tail -30
-import json, time
+import importlib.util, statistics as st
+from collections import Counter
 from pathlib import Path
-from openinterests.data.http import post_json
-from openinterests.intraday import hlflow
-HL = "https://api.hyperliquid.xyz/info"
-SPAN = 300
-now = int(time.time())
-# le dernier bucket CLOS, et le précédent (recentTrades ne remonte pas loin)
-for back in (1, 2):
-    w = ((now // SPAN) - back) * SPAN
-    for book in ("xyz:GOLD", "HYPE"):
-        f = Path("data") / f"hlwal_{book.replace(':','-')}.jsonl"
-        if not f.exists():
-            continue
-        ours = set()
-        for ln in f.read_text(encoding="utf-8").splitlines()[-8000:]:
-            if not ln.strip(): continue
-            try: t = json.loads(ln)
-            except ValueError: continue
-            if t.get("tid") is not None and w <= (t.get("time") or 0)//1000 < w+SPAN:
-                ours.add(t["tid"])
-        try:
-            rt = post_json(HL, {"type": "recentTrades", "coin": book}, timeout=8) or []
-        except Exception as e:
-            print(f"{book} w={w}: recentTrades {type(e).__name__}"); continue
-        venue = {r.get("tid") for r in rt
-                 if r.get("tid") is not None and w <= (r.get("time") or 0)//1000 < w+SPAN}
-        try:
-            cs = post_json(HL, {"type": "candleSnapshot", "req": {
-                "coin": book, "interval": "5m",
-                "startTime": w*1000, "endTime": (w+SPAN)*1000}}, timeout=8) or []
-        except Exception as e:
-            cs = []
-        n = next((int(c.get("n") or 0) for c in cs if int(c.get("t",0))//1000 == w), None)
-        print(f"{book:10s} w={w} | NOTRE WAL {len(ours):5d} | LISTÉS par la venue "
-              f"{len(venue):5d} | `n` de la bougie {n} | manquants chez nous "
-              f"{len(venue - ours):5d} | chez eux {len(ours - venue):4d}")
+s = importlib.util.spec_from_file_location("ra", "analysis/r_attribution.py")
+ra = importlib.util.module_from_spec(s); s.loader.exec_module(ra)
+rows = ra.load_rows(Path("data/filtered_cards.jsonl"))
+print(f"{len(rows)} résolutions, toutes cohortes confondues\n")
+print(f"{'bras':10s} {'n':>4s} {'R cumulé':>10s} {'R/trade':>9s} {'W':>4s} {'L':>4s}")
+for arm in ("null", "raw", "selected", None):
+    sub = [r for r in rows if r.get("arm") == arm]
+    if not sub: continue
+    rs = [r["r"] for r in sub]
+    w = sum(1 for x in rs if x > 0); l = sum(1 for x in rs if x <= 0)
+    print(f"{str(arm):10s} {len(sub):4d} {sum(rs):+10.3f} {st.mean(rs):+9.3f} "
+          f"{w:4d} {l:4d}")
+tot = [r["r"] for r in rows]
+print(f"\n{'TOUS':10s} {len(tot):4d} {sum(tot):+10.3f} {st.mean(tot):+9.3f}")
+print("\npar ruleset :")
+for rs_ in sorted({r.get('ruleset') for r in rows}, key=str):
+    sub = [r["r"] for r in rows if r.get("ruleset") == rs_]
+    print(f"  {str(rs_):16s} n={len(sub):3d}  R cumulé {sum(sub):+8.3f}")
 PY
 echo "=== done ==="
