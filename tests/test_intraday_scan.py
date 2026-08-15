@@ -1140,3 +1140,42 @@ def test_the_data_gate_is_the_only_silent_exit(tmp_path, monkeypatch):
                if (e.get("arm_reason") or "").startswith("2.2 raw")]
     assert emitted, "aucun setup détecté : le test ne prouverait rien"
     assert dropped.load(tmp_path) == [], "rien ne devait être rejeté ici"
+
+
+def test_the_scan_journals_the_axes_the_readout_needs(tmp_path, monkeypatch):
+    """FINDING [Q5] DE LA REVUE, deuxième fois aujourd'hui : la version
+    précédente cherchait `'"sel_axes": detail'` dans le TEXTE SOURCE.
+    Un assemblage par variable intermédiaire, ou une ligne jamais
+    exécutée, la laissait verte pendant que rien n'atterrissait au
+    journal.
+
+    Ici le scan TOURNE et on lit le JSON écrit. C'est ce qui compte :
+    `r_attribution` rejoue la règle de production à partir de ces axes,
+    et sans eux chaque ligne retombe silencieusement dans « sans score »
+    pendant que la lecture affiche « pas assez de données ».
+    """
+    scan = _scan(tmp_path, monkeypatch)
+    _seed_cascade(tmp_path)
+    _seed_funding(tmp_path, rate=0.0001)
+    scan.scan_once(
+        D + 10 * 3600, cards_path=tmp_path / "cards.jsonl",
+        filtered_path=tmp_path / "filtered.jsonl",
+        send=None, candle_fetcher=lambda *a, **k: [],
+        funding_fetcher=lambda *a, **k: [],
+        oi_fetcher=lambda *a, **k: [], out=lambda *_: None)
+    events = journal_mod.load_events(tmp_path / "filtered.jsonl")
+    raw = [e for e in events
+           if (e.get("arm_reason") or "").startswith("2.2 raw")]
+    assert raw, "aucune setup card émise : le test ne prouverait rien"
+    scored = [e for e in raw
+              if (e["card"].get("context") or {}).get("sel_score") is not None]
+    assert scored, "aucune carte notée"
+    for e in scored:
+        ctx = e["card"]["context"]
+        assert ctx.get("sel_axes"), (
+            "une carte notée sans ses axes : la règle de production "
+            "n'est pas rejouable et la lecture retombe en silence")
+        assert ctx.get("sel_judged") is not None
+        # la réconciliation : le score EST le compte des axes favorables
+        assert ctx["sel_score"] == sum(
+            1 for v in ctx["sel_axes"].values() if v is True)

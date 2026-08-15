@@ -1027,6 +1027,30 @@ def vps_checks(today: str) -> None:
     check(ok, f"the north star is on the page: {why}")
     ok, why = shadow_is_visible()
     check(ok, f"shadow state: {why}")
+    # LE COMPTEUR D'ÉCHECS D'ÉCRITURE DU JOURNAL DES REJETS A UN LECTEUR.
+    # Sans ceci il ne partait que dans cron.log — « écrit dans un log que
+    # personne ne relit », la classe exacte que ce journal existe pour
+    # fermer (constat [Q3] du gate QA).
+    log = (REPO / "data" / "cron.log")
+    tail = log.read_text(encoding="utf-8", errors="ignore")[-200000:] \
+        if log.exists() else ""
+    # VERT PAR ABSENCE, FERMÉ (finding [Q5] de la revue) : zéro occurrence
+    # du motif et zéro échec d'écriture étaient indistinguables. Le scan
+    # émet désormais la clé à 0 systématiquement, donc son ABSENCE
+    # signifie que l'écrivain n'a pas tourné — ce qu'on veut savoir.
+    unwritten = [int(n) for n in
+                 re.findall(r'"dropped_unwritten":\s*(\d+)', tail)]
+    stuck = [n for n in unwritten if n > 0]
+    if not unwritten:
+        check(False, "no scan reported dropped_unwritten in the recent log "
+                     "— the dropped-setup journal has no proof it ran",
+              warn=True)
+    else:
+        check(not stuck,
+              "the dropped-setup journal wrote every line it tried "
+              + (f"({sum(stuck)} failed write(s) — the only real capture "
+                 "loss is losing itself)" if stuck else
+                 f"({len(unwritten)} scan(s) reported in)"))
     ran_today = f"=== {today}" in (REPO / "data" / "cron.log").read_text(
         encoding="utf-8", errors="ignore")[-20000:]
     if not ran_today:

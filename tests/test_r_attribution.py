@@ -92,6 +92,7 @@ def test_read_asserts_the_identity_end_to_end(tmp_path):
         ctx = {"arm": arm, "family": "t3"}
         if score is not None:
             ctx["sel_score"] = score
+            ctx["sel_axes"] = _axes_for(score)
         lines.append(json.dumps({
             "event": "emitted",
             "card": {"card_id": cid, "asset": "BTC",
@@ -118,6 +119,7 @@ def test_the_twin_arm_is_archived_and_never_read(tmp_path):
         ctx = {"arm": arm, "family": "t3"}
         if score is not None:
             ctx["sel_score"] = score
+            ctx["sel_axes"] = _axes_for(score)
         lines.append(json.dumps({
             "event": "emitted",
             "card": {"card_id": f"c{i}", "asset": "BTC",
@@ -278,6 +280,15 @@ def test_empty_journal_says_absence_not_zero():
     assert "absence de données" in text
 
 
+def _axes_for(score):
+    """Six axes dont `score` sont favorables, structure incluse — la
+    forme que la production journalise."""
+    axes = {"structure": True}
+    for i in range(5):
+        axes[f"axe{i}"] = i < score - 1
+    return axes
+
+
 def _emit_arm(c) -> str:
     """LE BRAS ÉMIS, pas le bras lu (phase 1.3).
 
@@ -293,19 +304,34 @@ def _emit_arm(c) -> str:
     return "raw" if arm == "selected" else arm
 
 
-def _emit_score(c):
-    """Le score qui fera dériver la carte vers le bras voulu.
+def _emit_axes(c):
+    """Les six axes de confluence, cohérents avec l'intention.
 
-    Un bras `null` n'a pas de score (c'est un contrôle). Sinon
-    l'intention de la fixture — `raw` ou `selected` — se traduit en un
-    score sous ou au-dessus du seuil de production.
+    La règle de production a TROIS conditions — veto de structure,
+    minimum d'axes évaluables, part de 4 sur 6 — et une fixture qui ne
+    poserait qu'un score ferait dériver la carte sur une règle que la
+    production ne fait pas tourner. C'était le défaut du 2026-08-15.
     """
     arm = c.get("arm", "selected")
     if arm not in ("raw", "selected"):
-        return None                      # un contrôle n'a pas de score
-    if "sel_score" in c:
-        return c["sel_score"]
-    return 3 if arm == "raw" else ra.DERIVED_SELECT_MIN
+        return None                      # un contrôle n'est pas noté
+    if "sel_axes" in c:
+        return c["sel_axes"]
+    favourable = 4 if arm == "selected" else 3
+    axes = {"structure": True}
+    for i in range(5):
+        axes[f"axe{i}"] = i < favourable - 1
+    return axes
+
+
+def _emit_score(c):
+    """Le score, TOUJOURS cohérent avec les axes — c'est ce que la
+    production journalise, et les désaccorder testerait un cas qui
+    n'existe pas."""
+    axes = _emit_axes(c)
+    if axes is None:
+        return None
+    return c.get("sel_score", sum(1 for v in axes.values() if v is True))
 
 
 def _journal(tmp_path, cards):
@@ -322,6 +348,7 @@ def _journal(tmp_path, cards):
                      "ruleset": "intraday-2.4",
                      "context": {"arm": _emit_arm(c),
                                  "sel_score": _emit_score(c),
+                                 "sel_axes": _emit_axes(c),
                                  "family": "t3"}}}))
         lines.append(json.dumps({"event": "resolved", "card_id": c["id"],
                                  "ts": c["res_ts"], "r": c["r"]}))
@@ -489,3 +516,61 @@ def test_the_scoreboard_is_rendered_before_the_decomposition():
     assert text.index("Tableau d'affichage") < text.index("Populations")
     # et il ne se laisse pas lire comme une mesure de maillon
     assert "somme" in text.lower()
+
+
+def test_the_selection_replays_the_production_rule_not_a_bare_threshold(tmp_path):
+    """LE DÉFAUT DU 2026-08-15, transformé en test.
+
+    La première version dérivait le groupe avec `sel_score >= 4`. La
+    règle de production a trois conditions : veto de structure, minimum
+    d'axes évaluables, part de 4 sur 6. Un setup peut donc atteindre le
+    score ET être rejeté — c'est ce qui expliquait l'écart entre 11
+    setups au-dessus du seuil et 2 doublons émis.
+    """
+    # Score 5, mais PAS à un niveau : la production rejette.
+    hors_niveau = {"structure": False, "a": True, "b": True, "c": True,
+                   "d": True, "e": True}
+    row = {"arm": "raw", "sel_score": 5, "sel_axes": hors_niveau}
+    assert ra.derived_arm(row) == "raw", "le veto de structure est ignoré"
+
+    # Score 3 sur 3 axes évaluables : 100 % et pourtant trop peu jugés.
+    trop_peu = {"structure": True, "a": True, "b": True,
+                "c": None, "d": None, "e": None}
+    assert ra.derived_arm({"arm": "raw", "sel_score": 3,
+                           "sel_axes": trop_peu}) == "raw"
+
+    # Le cas qui passe vraiment : à un niveau, six axes jugés, quatre bons.
+    bon = {"structure": True, "a": True, "b": True, "c": True,
+           "d": False, "e": False}
+    assert ra.derived_arm({"arm": "raw", "sel_score": 4,
+                           "sel_axes": bon}) == "selected"
+
+
+def test_a_card_without_its_axes_is_not_guessed():
+    """Le score seul ne suffit plus à décider : sans les axes, la règle
+    de production n'est pas rejouable, et deviner reviendrait à mesurer
+    autre chose que ce qui a tourné."""
+    assert ra.derived_arm({"arm": "raw", "sel_score": 6}) == ra.UNSCORED_ARM
+
+
+def test_a_scored_card_without_axes_is_counted_and_named(tmp_path):
+    """Et si ça arrivait quand même, la population ne rétrécit pas en
+    silence : la ligne atterrit dans son propre groupe, comptée."""
+    journal = tmp_path / "filtered_cards.jsonl"
+    journal.write_text("\n".join([
+        _dumps({"event": "emitted",
+                "card": {"card_id": "x", "asset": "BTC",
+                         "ruleset": "intraday-2.4",
+                         "context": {"arm": "raw", "sel_score": 5,
+                                     "family": "t3"}}}),
+        _dumps({"event": "resolved", "card_id": "x",
+                "ts": "2026-08-12T13:00:00Z", "r": 1.0})]),
+        encoding="utf-8")
+    rows = ra.read(journal)["rows"]
+    assert [r["arm"] for r in rows] == [ra.UNSCORED_ARM]
+    assert rows[0]["emitted_arm"] == "raw"
+
+
+def _dumps(obj):
+    import json
+    return json.dumps(obj)

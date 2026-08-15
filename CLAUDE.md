@@ -6,6 +6,63 @@ runs unattended on an EU VPS; this repo is the whole system.
 
 ## Product decisions (do not re-litigate)
 
+- **STANDARD VOCABULARY, ALWAYS — and prose that is easy to read**
+  (2026-08-15, Vincent: *"Tu utilises beaucoup de termes que je ne
+  connais pas. Tu peux utiliser les termes standards de la tech,
+  product, design, market, finance et trading ?"*, then *"tu dois
+  t'efforcer d'écrire du text qui soit plus facile à lire"*). The agent
+  had built a private dialect — French coinages for concepts that
+  already have accepted names — and every message cost Vincent a
+  translation he never asked for.
+  **The rule**: use the standard term of the relevant field (tech,
+  product, design, market, finance, trading). Where a project-specific
+  name genuinely exists (`setup card`, `R`, the ruleset versions), keep
+  it — it names something the standard vocabulary does not.
+  **The dialect and its replacements**, recorded so old logs stay
+  readable: *bras* → **groupe test / groupe contrôle** (A/B testing);
+  *jumeau* → **doublon**; *maillon* → **étape du funnel**; *sonde* →
+  **script de diagnostic**; *plancher* → **taille d'échantillon minimum
+  (n min)**; *creux maximal* → **drawdown**; *capital fictif* → **paper
+  trading**; *hors échantillon* → **out-of-sample**; *pré-
+  enregistrement* → **protocole figé avant test**; *constat* →
+  **finding**.
+  **And the writing itself**: short sentences, one idea each, no
+  rhetorical inversions, no piled-up subordinate clauses. A report is
+  read once, quickly, by someone deciding — not admired.
+
+- **A DERIVED READING REPLAYS THE PRODUCTION FUNCTION, IT NEVER
+  RE-IMPLEMENTS IT** (2026-08-15, found by chasing an anomaly in the
+  measurement built the same day). The agent had rebuilt the selection
+  link by deriving it from the score each setup card carries —
+  `sel_score >= 4`. **Production's rule has THREE conditions**: a
+  structure veto (a setup that is not AT a level is rejected whatever
+  its score), a floor on judgeable axes, and the 4-of-6 share computed
+  on the axes actually judged. The threshold reproduced one of them, so
+  the number published that day measured a rule production does not run
+  — and the first figure reported to Vincent, a −0.432R lift, had to be
+  withdrawn within the hour.
+  **What surfaced it**: an arithmetic gap in the data, not a test. 11
+  setup cards cleared the score while only 2 twins had ever been
+  emitted. **A number that does not reconcile with a neighbouring count
+  is the cheapest defect detector this project has**, and it works when
+  every test is green.
+  **The fix, and the general form**: `select_verdict` is now IMPORTED by
+  the readout. Rewriting its conditions in the analysis layer would
+  create two implementations of one decision, guaranteed to diverge at
+  the first rule change — the twin-surface defect, in the instrument
+  built to measure the thing. A card whose axes were not journalled is
+  NOT guessed: without them the rule is unreplayable, and guessing would
+  measure something else while looking like a measurement.
+  **The companion error, same day**: the agent reported a 4% pass rate
+  to Vincent and to the comex, which reasoned from it (the CPO: *"un
+  filtre à 4% n'est pas un filtre, c'est un abandon de l'étape"*). The
+  real figure is **79%** — 11 of the 14 scored cards. The 4% came from
+  dividing emitted twins by ALL resolutions, mixing the control group
+  and unscored cards into the denominator. **A rate whose numerator and
+  denominator come from different populations is not a weak measurement,
+  it is a different quantity** — and it had already been handed to four
+  seats as a fact.
+
 - **STAGE 5 CARRIES AT MOST FIVE POSITIONS — `cap5` is the live
   portfolio policy** (2026-08-15, Vincent, in two steps: *"Décision
   arbitrage = sans limite"*, then *"on suit ta recommandation cap5"*
@@ -23,9 +80,28 @@ runs unattended on an EU VPS; this repo is the whole system.
   constraint, and reintroduces the euro figures the 2026-08-07 clause
   banned precisely because no capital moves. It would only earn its
   place as **1% of CURRENT equity** (fixed-fractional) — a different
-  behaviour rather than a rescaling: positions shrink after losses, the
-  account cannot reach zero, and R stops converting to euros additively.
-  Deferred to the day the euro curve is actually wanted.
+  behaviour rather than a rescaling.
+  **ADOPTED the same day** (Vincent, shown the worked example: *"1% du
+  courant"*). `equity.py`: 10 000 fictional dollars, 1R = 1% of CURRENT
+  equity, rendered beside the R on the dashboard. What it buys:
+  positions shrink after losses (at 7 400, 1R is 74 and not 100 — fixed
+  sizing would risk 1.35% of what is left, i.e. MORE risk at the weakest
+  moment), and **the account can never reach zero** — 0.99 compounded
+  forever is an asymptote, not a floor. Worked example, tested: lose 30R
+  then win 30R and fixed sizing returns to exactly 10 000, while
+  fixed-fractional ends at 9 970.
+  **Two corrections I owed, both from writing the tests**: the endpoint
+  does NOT depend on trade order (`start × ∏(1+0.01r)` is a product, so
+  commutative) — I had told Vincent the euro conversion needed the
+  sequence replayed; and what governs the drawdown is not order but
+  CLUSTERING (losses-first and gains-first give the identical trough;
+  alternating gives a far shallower one).
+  **The R stays the north star**: R adds, money multiplies, so a late R
+  earns fewer dollars than an early one and "14R lost" never maps to a
+  fixed amount. The EXPOSURE block stays in R with no money in it at
+  all — it states what is carried NOW, where an amount would be a
+  fiction — and every money figure on any surface carries the word
+  FICTIF, asserted by a test.
   **`unlimited` stays in the table whatever happens**: without the
   reference arm, "what the cap cost" stops being a subtraction and
   becomes a story. Every other policy keeps replaying the same flow, so
@@ -146,6 +222,21 @@ runs unattended on an EU VPS; this repo is the whole system.
   ("is the proof real"). **Sonnet, not Fable** (Vincent's call): defect
   volume against a written grid is exactly the 2026-08-10 model policy,
   Fable stays for frontier judgement.
+  **AND NO FALLBACK** (2026-08-15, Vincent: *"CE N'EST PAS NORMAL
+  D'UTILISER FABLE"*): the gate passed the shared model tuple, whose
+  second entry is Fable, and `_anthropic_call` switches to it whenever
+  Sonnet errors OR returns empty. That fired on every pass of that day —
+  about ten times, at 3-5x the price. The warning line existed and
+  prevented nothing: **an alert that does not block is a cost decision
+  annulled by an exception nobody reads.** The gate now takes
+  `(QA_MODEL,)`, a one-element tuple, and a model failure BLOCKS — which
+  is already its doctrine everywhere else (unreadable verdict, empty
+  answer, dead API). Buying a more expensive judge to route around a
+  failure was the one exception, and it was silent. The silence is
+  closed too: `_anthropic_call` now prints WHY it falls through — the
+  error, or an empty answer with its token budget — because the cause
+  was swallowed with the exception and nobody could tell an API overload
+  from a starved reasoning budget.
   **The regularity to carry**: five of the seven defects were shouting
   their own error, in writing, continuously, into a log or a status
   page that nothing reads. The expensive gap in this project is not

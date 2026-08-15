@@ -55,7 +55,22 @@ def realised_totals(states) -> dict:
               and (s.get("card") or {}).get("direction") != "flat"]
     wins = sum(1 for s in scored if s["r"] > 0)
     return {"cum_r": sum(s["r"] for s in scored), "resolved": len(scored),
-            "w": wins, "l": len(scored) - wins}
+            "w": wins, "l": len(scored) - wins, "scored": scored}
+
+
+def realised_equity(states) -> dict:
+    """La courbe de capital FICTIF sur la MÊME population que le R.
+
+    Vincent, 2026-08-15 : capital fictif 10 000 $, 1R = 1 % du capital
+    COURANT. Deux surfaces l'affichent, donc un seul calcul — et il part
+    de `realised_totals`, pour que la somme des R et la courbe ne
+    puissent jamais décrire deux populations différentes. C'est le
+    défaut de jumeaux que ce projet paie en boucle, et il se serait
+    glissé ici sans effort : deux filtres écrits séparément, deux
+    chiffres qui divergent le jour où un statut s'ajoute.
+    """
+    from openinterests import equity as _equity
+    return _equity.curve(realised_totals(states)["scored"])
 
 #: Minimum filled-card count before a slice section renders. The sections
 #: below APPEAR AUTOMATICALLY in the weekly/report dumps once the journal

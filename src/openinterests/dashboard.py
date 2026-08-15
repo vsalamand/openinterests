@@ -312,6 +312,35 @@ def render_dashboard(*, states: list, spots: dict, report: str,
             f'<span class="k">versions vives '
             f'({pooled["live_resolved"]} rés.)</span></td>'
             '</tr></table>')
+        # LE CAPITAL FICTIF, à côté du R et jamais à sa place (Vincent,
+        # 2026-08-15 : « 1% du courant »). Le mot « fictif » est sur la
+        # ligne : aucun euro ne bouge, et la clause du 2026-08-07
+        # bannissait les montants précisément pour ça.
+        from openinterests.cards.report import realised_equity
+        from openinterests import equity as _eq
+        eq = realised_equity(states)
+        ecls = "short" if eq["end"] < eq["start"] else "long"
+        body.append(
+            '<table><tr>'
+            f'<td><span class="big {ecls}">{eq["end"]:,.0f} $</span> '
+            f'<span class="k">capital FICTIF · {eq["pct"]:+.1f}% · '
+            f'départ {eq["start"]:,.0f} $</span></td>'
+            f'<td><span class="big">{_eq.unit_value(eq["end"]):,.0f} $</span> '
+            f'<span class="k">ce que vaut 1R aujourd\'hui</span></td>'
+            f'<td><span class="big short">{eq["max_drawdown_pct"]:.1f}%</span> '
+            '<span class="k">creux maximal</span></td>'
+            '</tr></table>')
+        if eq.get("skipped"):
+            body.append('<p class="k warn">⚠ '
+                        f'{len(eq["skipped"])} carte(s) écartée(s) de la '
+                        'courbe pour R impossible — la courbe porte donc '
+                        'moins de cartes que le R cumulé ci-dessus.</p>')
+        body.append('<p class="k">Capital <b>fictif</b> : aucun euro ne '
+                    'bouge. 1R vaut 1&nbsp;% du capital COURANT, donc les '
+                    'positions rétrécissent après des pertes et le compte '
+                    'ne peut pas atteindre zéro. Le R reste la métrique '
+                    'qui arbitre — il s\'additionne, les euros se '
+                    'multiplient.</p>')
         body.append('<p class="k">Somme des R réalisés sur les cartes '
                     'PRODUIT, toutes versions confondues — les bras '
                     'témoins et le contrôle mécanique n\'y entrent '

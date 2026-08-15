@@ -987,8 +987,12 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
     silently hitting the real API), and a new fetch shipping without one
     would repeat it knowingly.
     """
+    # `dropped_unwritten` PART DE ZÉRO ET EXISTE TOUJOURS. Sans clé, son
+    # absence du log et « aucun échec » sont indistinguables : vert par
+    # absence, la classe du 13 août (finding [Q5] de la revue). Sa
+    # présence à 0 est la preuve que l'écrivain a tourné.
     summary = {"cards": 0, "witness": 0, "resolved": 0, "smart": 0,
-               "archived": 0}
+               "archived": 0, "dropped_unwritten": 0}
     seen = _existing_keys([cards_path, filtered_path])
     caches = {}
     for asset in ASSETS:
