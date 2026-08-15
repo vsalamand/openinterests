@@ -1,6 +1,7 @@
 # LE SIÈGE CTO SUR LE DÉCALAGE DE VIDAGE.
 # Document : docs/consult/2026-08-15-coverage-flush-lag.md, mergé AVANT
 # ce marqueur — le garde ci-dessous échoue bruyamment sinon.
+# tir 2026-08-15T08:06Z — document mergé.
 cd ~/openinterests
 echo "=== now: $(date -u +%FT%TZ) ==="
 D=docs/consult/2026-08-15-coverage-flush-lag.md
