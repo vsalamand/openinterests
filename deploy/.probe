@@ -1,28 +1,37 @@
-# LE SIÈGE CTO SUR LE BRANCHEMENT DES GARDE-FOUS (CI).
-# Document : docs/consult/2026-08-15-ci-enforcement.md, mergé AVANT ce
-# marqueur (PR #328) — le garde ci-dessous échoue bruyamment sinon.
-# tir 2026-08-15T22:00Z
+# LE SIÈGE CTO SUR LE BRANCHEMENT DES GARDE-FOUS (CI) — v2.
+# Round rendu au run 31910738670 ; cette version répare les trois
+# findings QA sur le canal lui-même : (Q4) l'arbre est resynchronisé
+# et le HEAD effectif journalisé ; (Q6) le contexte soumis est hashé ;
+# (Q1) « avis rendu » exige les voix dans la sortie, pas un exit 0.
 cd ~/openinterests
 echo "=== now: $(date -u +%FT%TZ) ==="
 D=docs/consult/2026-08-15-ci-enforcement.md
-flock -w 300 /tmp/oi-tree.lock git fetch --quiet origin main || exit 1
-if ! git show "origin/main:$D" > /tmp/oi-consult.md 2>/dev/null; then
-  echo "EN ATTENTE: $D n'est pas encore sur main — le merge doit précéder"
-  exit 1
-fi
-grep -q "brancher les garde-fous" /tmp/oi-consult.md \
+flock -w 900 /tmp/oi-tree.lock sh -c \
+  "git fetch --quiet origin main && git reset --hard --quiet origin/main" \
+  || { echo "ABORT: arbre non synchronise"; exit 1; }
+echo "=== head effectif: $(git rev-parse --short HEAD) ==="
+[ -f "$D" ] || { echo "EN ATTENTE: $D absent de main"; exit 1; }
+grep -q "brancher les garde-fous" "$D" \
   || { echo "ABORT: mauvaise version du document"; exit 1; }
-echo "=== document soumis : $(wc -l < /tmp/oi-consult.md) lignes ==="
+echo "=== contexte soumis: $(wc -l < "$D") lignes, sha256 $(sha256sum "$D" | cut -c1-16) ==="
 set -a; . ./.env; set +a
+OUT=/tmp/oi-consult-out.$$
 set -o pipefail
 PYTHONPATH=src timeout 540 ./.venv/bin/python analysis/consult.py \
-  --context /tmp/oi-consult.md --lens comex 2>&1 | tail -220
+  --context "$D" --lens comex > "$OUT" 2>&1
 RC=$?
 set +o pipefail
-rm -f /tmp/oi-consult.md
+tail -220 "$OUT"
 if [ "$RC" -ne 0 ]; then
   echo "!! LE SIÈGE N'A PAS RÉPONDU (exit $RC) — aucun avis rendu."
-  echo "!! Ne pas lire la sortie ci-dessus comme une consultation."
-  exit "$RC"
+  rm -f "$OUT"; exit "$RC"
 fi
-echo "=== avis rendu, exit 0 ==="
+# Un exit 0 sans substance n'est pas un avis : la sortie doit porter
+# le compte de voix ET au moins deux sections de voix nommées.
+VOICES=$(grep -c "^## " "$OUT")
+if ! grep -q "voices answered" "$OUT" || [ "$VOICES" -lt 2 ]; then
+  echo "!! SORTIE SANS SUBSTANCE ($VOICES section(s) de voix) — ce n'est pas un avis."
+  rm -f "$OUT"; exit 1
+fi
+rm -f "$OUT"
+echo "=== avis rendu, exit 0 ($VOICES sections de voix) ==="

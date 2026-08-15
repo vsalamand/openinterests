@@ -2,6 +2,11 @@
 
 **Question** : `docs/consult/2026-08-15-ci-enforcement.md`.
 **Tir** : probe run 31910738670, 2026-08-15T21:55Z, 4/4 voix.
+**Contexte soumis, vérifiable** : le probe a lu le document depuis
+`origin/main` (`git show origin/main:docs/consult/2026-08-15-ci-enforcement.md`),
+c'est-à-dire la version mergée par la PR #328 (merge `e62c3b2`) — le
+texte soumis se réaffiche à l'identique avec cette commande, sans
+dépendre de la disponibilité du log de job.
 **Notes** : Claude **3/5** · ChatGPT **4/5** · Gemini **4/5** · Grok
 **1/5** (la note de Grok sanctionne l'état actuel, pas le plan — son
 texte converge avec les autres sur le remède).
