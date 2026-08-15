@@ -81,3 +81,5 @@ echo "=== consult rc=$RC ==="
 echo "--- trace persistee ---"
 cat docs/consult/2026-08-15-throughput-question-answers.md 2>/dev/null \
   || echo "!! trace absente"
+
+# relance : le push force apres rebase avait fait sauter le canal.
