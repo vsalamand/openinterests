@@ -152,7 +152,24 @@ def run_consult(context_path: Path, env: dict, reviewers_fn=None,
     log += ["---", f"{ok}/{len(voices)} voix ont répondu."]
     _flush()
     out(f"\n---\n{ok}/{len(voices)} voices answered.")
-    out(f"trace écrite : {answers}")
+    # LA TRACE N'EST PAS ENCORE DANS LE DÉPÔT, ET LE DIRE EST LA MOITIÉ
+    # DU CORRECTIF.
+    #
+    # Constat [Q3/Q4] du gate QA sur la première version : le fichier est
+    # écrit sur la machine qui exécute — arbre VPS ou runner éphémère —
+    # et rien ne le commit, ne le pousse ni ne le lit. Le défaut annoncé
+    # corrigé changeait d'endroit, pas de nature. Le VPS ne PEUT pas
+    # pousser : son arbre est remis à origin/main tous les jours, un
+    # commit local y serait détruit.
+    #
+    # Donc le chemin réel est : la sortie ci-dessous est la copie de
+    # référence, elle est reprise dans le dépôt par la boucle de ship —
+    # et `health_check` compte les questions restées sans réponse
+    # committée, pour qu'un oubli soit visible plutôt que silencieux.
+    out(f"\n=== TRACE À REPRENDRE DANS LE DÉPÔT : {answers.name} ===")
+    out("(le VPS ne peut pas pousser — cette sortie EST la copie de "
+        "référence ; health_check signale une question sans réponse "
+        "committée)")
     return 0 if ok else 1
 
 

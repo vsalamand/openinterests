@@ -198,6 +198,13 @@ def _product_rows(states: list, filtered_states: "list | None",
     return out
 
 
+#: LE LIBELLÉ DU BANDEAU, EXPORTÉ. `health_check` vérifie que la page
+#: servie le porte ; l'y réécrire à la main ferait de deux chaînes
+#: identiques une surface jumelle, et un simple désaccord d'accent
+#: donnerait un rouge permanent (constat [Q6] du gate QA).
+NORTH_STAR_LABEL = "R réalisé"
+
+
 def pooled_realised(prows: list, states: "list | None" = None) -> dict:
     """LE R CUMULÉ DU PROJET — la somme, toutes versions confondues.
 
@@ -285,7 +292,7 @@ def render_dashboard(*, states: list, spots: dict, report: str,
     pooled = pooled_realised(prows, states)
     if pooled["resolved"]:
         pcls = "short" if pooled["cum_r"] < 0 else "long"
-        body.append("<h2>R réalisé</h2>")
+        body.append(f"<h2>{NORTH_STAR_LABEL}</h2>")
         body.append(
             '<table><tr>'
             f'<td><span class="big {pcls}">{pooled["cum_r"]:+.2f}R</span> '

@@ -1,52 +1,71 @@
-# LE R CUMULÉ DU PROJET — les trois journaux, pas un seul.
+# LA SÉLECTION EST-ELLE DÉJÀ LISIBLE SUR LE BRAS RAW ?
 #
-# CONSTAT [Q1/Q3] DU GATE QA sur la version précédente de ce fichier :
-# elle pipait le Python dans `tail` sans `pipefail`, ne testait aucun
-# code retour, et se terminait sur un `echo "=== done ==="`
-# inconditionnel. Une exception, un fichier illisible ou un timeout
-# sortaient donc VERTS — la classe de défaut que ce projet paie en
-# boucle, dans l'outil qui sert justement à la détecter.
+# Fait établi en lisant le code : `SELECT_MIN` ne PERD rien. Chaque
+# setup détecté est journalisé en carte `raw` AVEC son `sel_score` et le
+# détail de ses axes ; la carte `selected` n'est qu'un JUMEAU du sous-
+# ensemble qui passe. Le commentaire du scan le dit : « the exact score
+# rides EVERY raw card, so the arms are DERIVED at read time instead of
+# duplicated as cards ».
+#
+# Or `r_attribution` lit le champ `arm`, pas `sel_score` — donc il lit
+# le jumeau (n=2) au lieu de dériver la coupure sur la population raw
+# (n=17). Cette sonde mesure si la lecture dérivée est possible
+# AUJOURD'HUI, et à quel n de chaque côté.
+#
+# Elle mesure aussi les setups tués par `axis_gate`, qui eux ne sont
+# journalisés NULLE PART — la seule vraie perte de capture.
 set -o pipefail
 cd ~/openinterests || exit 1
 echo "=== now: $(date -u +%FT%TZ) ==="
-PYTHONPATH=src timeout 180 ./.venv/bin/python - <<'PY' 2>&1 | tail -70
-import importlib.util, statistics as st
+PYTHONPATH=src timeout 180 ./.venv/bin/python - <<'PY' 2>&1 | tail -60
+import importlib.util, json, statistics as st
+from collections import Counter
 from pathlib import Path
 s = importlib.util.spec_from_file_location("ra", "analysis/r_attribution.py")
 ra = importlib.util.module_from_spec(s); s.loader.exec_module(ra)
 
-def table(rows, key):
-    for k in sorted({str(r.get(key)) for r in rows}):
-        sub = [r["r"] for r in rows if str(r.get(key)) == k]
-        w = sum(1 for x in sub if x > 0)
-        print(f"  {k:18s} n={len(sub):3d}  cumule {sum(sub):+8.3f}  "
-              f"/trade {st.mean(sub):+6.3f}  W {w:2d}/{len(sub):<3d}")
+rows = ra.load_rows(Path("data/filtered_cards.jsonl"),
+                    extra={"sel_score": "sel_score",
+                           "sel_judged": "sel_judged",
+                           "frontier": "sel_frontier"})
+raw = [r for r in rows if r.get("arm") == "raw"]
+print(f"bras raw resolu : n={len(raw)}")
+print("scores :", dict(sorted(Counter(
+    r.get('sel_score') for r in raw).items(), key=lambda kv: str(kv[0]))))
 
-for name in ("cards", "filtered_cards", "shadow_cards"):
-    p = Path("data") / f"{name}.jsonl"
-    rows = ra.load_rows(p)
-    print(f"\n### {name}.jsonl : {len(rows)} resolutions"
-          + ("" if p.exists() else "  (FICHIER ABSENT)"))
-    if not rows:
+print("\n### le maillon SELECTION derive du score, par seuil")
+print(f"{'seuil':>6} {'n>=':>5} {'R/trade>=':>10} {'n<':>4} {'R/trade<':>9}"
+      f" {'lift':>7}")
+for cut in (3, 4, 5, 6):
+    hi = [r["r"] for r in raw if (r.get("sel_score") or -1) >= cut]
+    lo = [r["r"] for r in raw if (r.get("sel_score") or -1) < cut
+          and r.get("sel_score") is not None]
+    if not hi or not lo:
+        print(f"{cut:>6} {len(hi):>5} {'-':>10} {len(lo):>4} {'-':>9}"
+              f"  (un cote vide)")
         continue
-    print(f"  TOTAL              n={len(rows):3d}  "
-          f"cumule {sum(r['r'] for r in rows):+8.3f}  "
-          f"/trade {st.mean([r['r'] for r in rows]):+6.3f}")
-    print("  -- par bras --"); table(rows, "arm")
-    print("  -- par ruleset --"); table(rows, "ruleset")
+    print(f"{cut:>6} {len(hi):>5} {st.mean(hi):>+10.3f} {len(lo):>4} "
+          f"{st.mean(lo):>+9.3f} {st.mean(hi)-st.mean(lo):>+7.3f}")
+print(f"\nplancher de lecture LINK_MIN_N = {ra.LINK_MIN_N} par cote")
 
-print("\n### croisement ruleset x bras (filtered_cards)")
-rows = ra.load_rows(Path("data/filtered_cards.jsonl"))
-for rs in sorted({str(r.get("ruleset")) for r in rows}):
-    for arm in ("null", "raw", "selected", "None"):
-        sub = [r["r"] for r in rows
-               if str(r.get("ruleset")) == rs and str(r.get("arm")) == arm]
-        if sub:
-            print(f"  {rs:16s} {arm:9s} n={len(sub):3d}  "
-                  f"cumule {sum(sub):+8.3f}  /trade {st.mean(sub):+6.3f}")
+print("\n### cartes sans score (donc non derivables)")
+n_none = sum(1 for r in raw if r.get("sel_score") is None)
+print(f"  {n_none}/{len(raw)} cartes raw resolues ne portent pas de score")
+
+print("\n### ce que axis_gate a tue (jamais journalise)")
+log = Path("data/scan.log")
+if not log.exists():
+    log = Path("data/cron.log")
+print(f"  source: {log} ({'existe' if log.exists() else 'ABSENTE'})")
+if log.exists():
+    txt = log.read_text(encoding="utf-8", errors="ignore")[-400000:]
+    c = Counter()
+    for tok in ("no_flow", "no_positioning", "no_oi", "no_funding"):
+        c[tok] = txt.count(tok)
+    print("  occurrences dans le log :", dict(c))
+    print("  (un compteur de log n'est PAS un journal : ces setups")
+    print("   n'existent nulle part comme donnee, seulement comme nombre)")
 PY
-# LE CODE RETOUR DU PYTHON, PAS CELUI DE `tail`. Sans ceci, la sonde
-# ment : elle imprime « done » et sort 0 sur un script mort.
 RC=${PIPESTATUS[0]}
 echo "=== done (python rc=$RC) ==="
 exit "$RC"
