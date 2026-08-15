@@ -1005,3 +1005,81 @@ def test_the_journal_key_carries_the_instant_not_the_day(tmp_path,
     keys = scan._existing_keys([path])
     assert keys == {("BTC", "t3_capitulation", "raw", "long",
                      "2026-08-13T09:00:00Z")}
+
+
+def test_a_setup_killed_for_missing_data_is_journalled_not_just_counted(tmp_path):
+    """PHASE 1.1 — la seule vraie perte de capture (siège CTO, 4 voix
+    sur 4, 2026-08-15).
+
+    `axis_gate` ne laissait qu'un compteur dans un dict imprimé en JSON
+    dans cron.log : il répond « combien » et jamais « où », donc « pas
+    d'alpha » et « pas de données » restaient indiscernables.
+    """
+    from openinterests.intraday import dropped
+    d = tmp_path / "data"
+    dropped.record(d, ts=1786000000, asset="BTC", family="t3_capitulation",
+                   reason="no_flow", direction="long")
+    dropped.record(d, ts=1786000300, asset="ETH", family="t7_crowded",
+                   reason="no_positioning", direction="short")
+    dropped.record(d, ts=1786000600, asset="BTC", family="t3_capitulation",
+                   reason="no_flow", direction="short")
+    rows = dropped.load(d)
+    assert len(rows) == 3
+    # « où », pas seulement « combien »
+    c = dropped.census(d)
+    assert c[("BTC", "t3_capitulation", "no_flow")] == 2
+    assert c[("ETH", "t7_crowded", "no_positioning")] == 1
+
+
+def test_a_dropped_setup_carries_no_R_and_no_status():
+    """Ce n'est PAS une carte. Trois voix sur quatre ont refusé la carte
+    `raw` à axes `None` : elle contaminerait les dénominateurs et le
+    résolveur. Un setup qu'on ne peut pas juger n'a ni score, ni R, ni
+    résolution — et ce test tombe le jour où quelqu'un ajoute le champ
+    « juste pour voir »."""
+    from openinterests.intraday import dropped
+    row = dropped.record("/tmp/oi-does-not-exist-ok", ts=1, asset="BTC",
+                         family="t3", reason="no_flow")
+    for forbidden in dropped.FORBIDDEN:
+        assert forbidden not in row, forbidden
+    for required in dropped.REQUIRED:
+        assert required in row, required
+
+
+def test_the_dropped_journal_never_kills_a_scan(capsys):
+    """La donnée manquait déjà ; perdre en plus le scan serait la double
+    peine. L'échec d'écriture s'imprime, il ne se propage pas."""
+    from openinterests.intraday import dropped
+    row = dropped.record("/proc/impossible/nope", ts=1, asset="BTC",
+                         family="t3", reason="no_flow")
+    assert row["asset"] == "BTC"
+    assert "non journalisé" in capsys.readouterr().out
+
+
+def test_detection_equals_emission_outside_the_data_gate():
+    """CONDITION DU SIÈGE CTO : « le §2 tient SI l'émission `raw` est
+    inconditionnelle post-détection ; à vérifier par assertion
+    détection==émission ».
+
+    Autrement dit : entre `axis_gate` et l'écriture du journal, aucun
+    chemin ne doit pouvoir jeter un setup en silence. Le seul `continue`
+    autorisé dans cette fenêtre est celui d'`axis_gate` — et il
+    journalise désormais. Ce test lit le code parce que c'est là que la
+    garantie vit : un `continue` ajouté demain la casserait sans qu'un
+    test de comportement le voie, la population perdue étant par
+    définition invisible.
+    """
+    import re
+    from pathlib import Path
+    src = (Path(__file__).resolve().parent.parent
+           / "scripts" / "intraday_scan.py").read_text(encoding="utf-8")
+    start = src.index("axis = axis_gate(")
+    end = src.index("nu = null_setup(")
+    window = src[start:end]
+    # chaque `continue` de la fenêtre doit être précédé d'une trace
+    for m in re.finditer(r"^\s*continue\s*$", window, re.MULTILINE):
+        before = window[:m.start()]
+        tail = before[-900:]
+        assert ("dropped.record(" in tail or "found.append(" in tail), (
+            "un setup peut être jeté sans trace entre axis_gate et "
+            "l'écriture du journal :\n" + tail[-300:])

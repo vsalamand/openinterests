@@ -40,6 +40,7 @@ from openinterests.cards import journal as journal_mod
 from openinterests.cards import resolver as cards_resolver
 from openinterests.cards.schema import iso, new_card_id
 from openinterests.intraday import aperture
+from openinterests.intraday import dropped
 from openinterests.intraday import freshness
 from openinterests.intraday import hlflow
 from openinterests.intraday import hlpos
@@ -1160,6 +1161,20 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
                 axis = axis_gate(setup["family"], asset, day_candles, state)
                 if axis:
                     summary[axis] = summary.get(axis, 0) + 1
+                    # PHASE 1.1 — LA SEULE VRAIE PERTE DE CAPTURE, ENFIN
+                    # JOURNALISÉE (siège CTO, 4 voix sur 4, 2026-08-15).
+                    # Le compteur ci-dessus finit en JSON dans cron.log :
+                    # il répond « combien » et jamais « où », donc « pas
+                    # d'alpha » et « pas de données » restaient
+                    # indiscernables. Enregistrement SÉPARÉ, sans R, sans
+                    # statut, jamais lu par un calcul de R — une carte à
+                    # axes `None` contaminerait les dénominateurs et le
+                    # résolveur, ce que trois voix sur quatre ont refusé.
+                    dropped.record(
+                        Path(cards_path).parent,
+                        ts=setup.get("ts") or now_ts, asset=asset,
+                        family=setup["family"], reason=axis,
+                        direction=setup.get("direction"))
                     continue
                 select_fn = (confluence_momentum
                              if setup["family"] == "t4_pullback"

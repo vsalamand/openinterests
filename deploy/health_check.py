@@ -56,6 +56,12 @@ JOURNALS = ["data/metrics.jsonl", "data/cards.jsonl", "data/shadow_cards.jsonl",
             # the CAPTURE DATES, which are the temporal lock.
             "data/idea_pool.jsonl",
             "data/findings.jsonl",
+            # Les setups tués par `axis_gate` (phase 1.1, siège CTO
+            # 2026-08-15). Le SEUL point de perte de capture du scan :
+            # non préservé, on reperd exactement ce qu'on vient de
+            # commencer à mesurer, et « pas d'alpha » redevient
+            # indiscernable de « pas de données ».
+            "data/dropped_axis_gate.jsonl",
             "data/market_history.jsonl", "data/levels_outcomes.jsonl",
             "data/ratings.jsonl",
             # Le compteur d'alertes du cron de positioning. Non
