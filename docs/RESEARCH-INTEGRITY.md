@@ -528,7 +528,7 @@ un écran, c'est un bug produit**.
   Aucun défaut démontré ⇒ **P3 ne s'applique pas**, aucune re-mesure
   n'est due. Les verdicts V1-V5 tiennent.
   Deux nuances gravées quand même : (1) ces familles ont été jugées
-  comme **règles mécaniques autonomes**, pas comme groupe bruts
+  comme **règles mécaniques autonomes**, pas comme groupes bruts
   alimentant une couche de sélection — ce que le doc lui-même
   concluait déjà (*"the edge burden is entirely on the forward
   selection layer"*), et qui rejoint exactement R-03 ; (2) la clause

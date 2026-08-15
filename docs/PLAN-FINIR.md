@@ -118,7 +118,9 @@ lecture vers le 12 septembre**.
   politiques de portefeuille en parallèle. Aucune n'est vive parce que
   **le niveau du plafond est un arbitrage de Vincent** (clause du
   2026-08-12). L'agent a chiffré ; il n'a pas à choisir.
-- **L'étape 7 (optimisation)** ne reboucle pas encore. Elle ne peut pas :
+- **L'étape 7 (optimisation)** est câblée depuis le 15 août
+  (`analysis/optimise.py`, le dimanche) mais n'a pas encore fermé un
+  tour. Elle ne peut pas :
   elle consomme la décomposition que la phase 1 répare. Elle vient après
   la phase 4, pas avant.
 - **Le débit.** Je l'avais annoncé comme la contrainte structurelle du

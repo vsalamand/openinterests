@@ -355,8 +355,12 @@ remarque conversationnelle en code livré ?
 
 ## 9. Ce qui reste ouvert
 
-- L'étape 7 ne reboucle pas.
-- Le lot du 15 août n'est pas mergé.
+- L'étape 7 tourne le dimanche depuis le 15 août et écrit son rapport, mais
+  aucune de ses propositions n'a encore été suivie d'un bump : la boucle est
+  câblée, elle n'a pas encore fermé un tour complet.
+- Le lot du 15 août est mergé en partie : l'étape 7 et les deux
+  garde-fous sont en production ; le nettoyage de vocabulaire ne
+  l'est pas encore.
 - Le premier verdict sur la sélection est à ~5 jours au débit mesuré.
 - La cause de la perte de couverture des buckets n'est pas entièrement
   épinglée (le contrat de durabilité en explique une partie).

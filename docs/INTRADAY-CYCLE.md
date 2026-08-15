@@ -45,7 +45,7 @@ proprement — pendant que les étapes 1 et 5 restaient vides.
 | 4. Sélection | `select_verdict`, SELECT_MIN, veto structure, `family_allowed` | existe, **jamais mesurée** |
 | 5. Exécution | rien. `paper_executor.py` est un comparateur de politiques, pas un exécuteur | **absent** |
 | 6. Analyse | resolver, MFE/MAE, post-mortems, rapport de cohorte | **le plus outillé** |
-| 7. Optimisation | `management_replay`, `select_min_read`, versioned iteration | en pièces, **ne reboucle pas** |
+| 7. Optimisation | `analysis/optimise.py`, le dimanche | **câblée** — lit les 7 étapes, propose au plus 1 bump/semaine |
 
 Deux étapes plaquées or, deux étapes vides, et aucune boucle. C'est la
 forme du problème.
