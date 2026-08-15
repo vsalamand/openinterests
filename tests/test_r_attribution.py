@@ -352,3 +352,47 @@ def test_a_card_with_no_candle_leaves_the_fill_census_counted(tmp_path):
     cohort = ra.analyse(ra.read(path)["rows"], {"BTC": []})
     assert cohort["execution"]["n"] == 0
     assert cohort["execution"]["dropped"] == 1
+
+
+def test_the_scoreboard_pools_what_the_chain_refuses_to_pool():
+    """LA LIGNE DE PARTAGE, en un test.
+
+    `cohorts()` refuse de pooler et ce refus reste entier — pour les
+    MOYENNES, qui prétendent mesurer un mécanisme. Une SOMME de R
+    réalisés n'a pas ce problème : 1R vaut 1R dans tout ruleset, par
+    construction du stop. Le refus mal placé avait un coût mesuré — la
+    north star du projet n'était calculée nulle part.
+    """
+    rows = (_rows({"null": [-1.0, -1.0], "raw": [2.0]})
+            + [{"arm": "raw", "family": "t1", "asset": "ETH",
+                "ruleset": "intraday-2.8", "day": "2026-08-13", "r": 0.5}])
+    board = ra.scoreboard(rows)
+    # les deux rulesets sont poolés dans la somme…
+    assert board["raw"]["n"] == 2
+    assert abs(board["raw"]["sum"] - 2.5) < ra.EPS
+    assert abs(board["null"]["sum"] + 2.0) < ra.EPS
+    # …et restent séparés dans la décomposition, qui n'a pas bougé
+    assert set(ra.cohorts(rows)) == {"intraday-2.4", "intraday-2.8"}
+
+
+def test_the_scoreboard_never_adds_the_control_arm_to_the_product():
+    """Le bras `null` existe pour PERDRE : sa perte est une mesure, pas un
+    coût. Un tableau d'affichage qui l'additionnerait au produit ferait
+    payer au projet des trades qu'il n'a jamais pris — et rendrait la
+    north star strictement décorative."""
+    board = ra.scoreboard(_rows({"null": [-5.0], "raw": [1.0]}))
+    assert board["null"]["sum"] == -5.0 and board["raw"]["sum"] == 1.0
+    assert "total" not in board and len(board) == 2
+
+
+def test_the_scoreboard_is_rendered_before_the_decomposition():
+    """Un chiffre calculé et non rendu n'est pas livré (lentille QA
+    « qui lit la sortie »). Il est en tête, au-dessus des cohortes."""
+    rows = _rows({"null": [-1.0], "raw": [1.0]})
+    text = ra.render(ra.analyse(rows) | {"rows": rows, "cohorts":
+                                         {k: ra.analyse(v) for k, v
+                                          in ra.cohorts(rows).items()}})
+    assert "Tableau d'affichage" in text
+    assert text.index("Tableau d'affichage") < text.index("Populations")
+    # et il ne se laisse pas lire comme une mesure de maillon
+    assert "somme" in text.lower()

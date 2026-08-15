@@ -359,6 +359,31 @@ def cumulative(rows: list, arm: str) -> float:
     return sum(r["r"] for r in rows if r["arm"] == arm)
 
 
+def scoreboard(rows: list) -> dict:
+    """{bras: {n, sum, mean}} — poolé sur toutes les cohortes.
+
+    La grandeur que `cohorts()` avait le droit de refuser est la
+    DIFFÉRENCE DE MOYENNES entre deux bras : elle prétend mesurer un
+    mécanisme, et la pooler pondère deux détecteurs par un accident de
+    calendrier. La SOMME de R réalisés n'a pas ce problème — 1R est 1R
+    dans tout ruleset, par construction du stop — et c'est elle la north
+    star (clause du 2026-08-12).
+
+    Les bras sont séparés et jamais additionnés entre eux : `null` est
+    un contrôle, il est là pour perdre. `mean` est reporté parce qu'un
+    cumul sans son n se lit comme une performance alors qu'il mesure
+    aussi le volume ; il décrit la population affichée et ne mesure
+    aucun maillon.
+    """
+    out: dict = {}
+    for arm in sorted({r.get("arm") for r in rows}, key=str):
+        rs = [r["r"] for r in rows if r.get("arm") == arm]
+        if rs:
+            out[arm if arm is not None else strata.UNKNOWN] = {
+                "n": len(rs), "sum": sum(rs), "mean": sum(rs) / len(rs)}
+    return out
+
+
 def cohorts(rows: list) -> dict:
     """{ruleset: rows} — the populations the chain may be computed on.
 
@@ -587,6 +612,46 @@ def render(result: dict) -> str:
                    "décomposer. Ce n'est pas un résultat nul, c'est une "
                    "absence de données.")
         return "\n".join(out) + "\n"
+
+    # LE TABLEAU D'AFFICHAGE, AVANT LA DÉCOMPOSITION.
+    #
+    # Vincent, 2026-08-15 : « pour le blocage du R, je n'ai pas
+    # l'impression que ce soit essentiel ». Il a raison sur la moitié qui
+    # compte, et voici la ligne de partage.
+    #
+    # `cohorts()` refuse de pooler, et ce refus est juste — pour les
+    # MOYENNES. Une moyenne de maillon qui mélange deux détecteurs est
+    # pondérée par le nombre de jours que chaque version a tourné : un
+    # accident de calendrier déguisé en mesure.
+    #
+    # Mais ce refus avait été appliqué à une grandeur qui n'en relève
+    # pas. Une SOMME de R réalisés est invariante à la version : une
+    # carte vaut 1R de risque par définition, fixée par son stop, dans
+    # tout ruleset. L'additionner est de l'arithmétique. Résultat du
+    # refus mal placé : le readout imprimait le cumul d'UNE cohorte, la
+    # north star du projet n'était calculée nulle part, et le premier
+    # calcul l'a trouvée très loin de zéro.
+    #
+    # Un tableau d'affichage ne prétend rien : il ne compare pas deux
+    # populations, il dit où on en est. C'est la décomposition qui
+    # infère, et elle reste stratifiée, entière, en dessous.
+    board = scoreboard(rows)
+    out.append("## Tableau d'affichage — la somme, toutes cohortes")
+    out.append("")
+    out.append("| bras | n | R cumulé | R/trade |")
+    out.append("|---|---|---|---|")
+    for arm, s in board.items():
+        out.append(f"| `{arm}` | {s['n']} | {s['sum']:+.2f}R | "
+                   f"{s['mean']:+.3f}R |")
+    out.append("")
+    out.append("Une SOMME poole (l'unité est la même dans toute "
+               "version) ; les MOYENNES par maillon, non — c'est "
+               "pourquoi la colonne R/trade est ici une description de "
+               "la population affichée, et jamais la mesure d'un "
+               "maillon. Les bras ne s'additionnent pas entre eux : le "
+               "bras `null` existe pour perdre, sa perte est une "
+               "mesure et non un coût.")
+    out.append("")
 
     cohort_results = result["cohorts"]
     if len(cohort_results) > 1:

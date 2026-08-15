@@ -386,3 +386,69 @@ def test_the_research_rows_are_derived_not_restated():
         "Dénominateur partagé"]
     assert f"plafond dérivé {denominator.cap()}" in rows[
         "Dénominateur partagé"]
+
+
+def test_the_pooled_realised_r_is_rendered_and_is_the_sum():
+    """LA NORTH STAR EST AFFICHÉE.
+
+    Vincent, 2026-08-12 : la métrique qui arbitre tout est le R cumulé.
+    Jusqu'au 2026-08-15 la page listait sept lignes de version à petit n
+    et jamais leur somme — la north star se calculait de tête, ou pas du
+    tout. Elle se calculait pas du tout : le premier calcul l'a trouvée
+    à −14R sans que personne l'ait vue.
+    """
+    states = [
+        {"status": "target_hit", "r": 2.1, "card": _vcard()},
+        {"status": "invalidated", "r": -1.0, "card": _vcard()},
+        {"status": "invalidated", "r": -1.0,
+         "card": _vcard(ruleset="swing-1.x")},          # version retirée
+        {"status": "open", "r": None, "card": _vcard()},
+    ]
+    html = render_dashboard(states=states, spots={}, report="", now_ts=NOW)
+    body = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
+    assert "R réalisé" in body
+    # 2.1 − 1.0 − 1.0 = +0.10R sur 3 résolutions, 1W/2L
+    assert "+0.10R" in body
+    assert "3 résolutions" in body and "1W/2L" in body
+    # les versions VIVES seules valent +1.10R : une version retirée pèse
+    # sur le cumul du projet et ne dit plus rien de ce qui tourne.
+    assert "+1.10R" in body
+
+
+def test_the_pooled_total_agrees_with_the_version_rows():
+    """UNE SEULE SOMME SUR LA PAGE.
+
+    Le bandeau du haut et la ligne Total du tableau affichent la même
+    grandeur ; deux implémentations est le défaut de jumeaux que ce
+    projet paie en boucle. La fonction est partagée — ce test le prouve
+    en additionnant les lignes de version à la main.
+    """
+    from openinterests.dashboard import _product_rows, pooled_realised
+    states = [
+        {"status": "target_hit", "r": 1.5, "card": _vcard()},
+        {"status": "invalidated", "r": -1.0, "card": _vcard(tf="intraday")},
+        {"status": "scratched", "r": 0.2, "card": _vcard(ruleset="swing-1.x")},
+    ]
+    prows = _product_rows(states, None, NOW)
+    pooled = pooled_realised(prows)
+    assert pooled["cum_r"] == sum(p["cum_r"] for p in prows)
+    assert pooled["resolved"] == sum(p["w"] + p["l"] for p in prows)
+    html = render_dashboard(states=states, spots={}, report="", now_ts=NOW)
+    # la valeur apparaît DEUX fois : bandeau et ligne Total du tableau
+    assert html.count(f'{pooled["cum_r"]:+.2f}R') >= 2
+
+
+def test_the_witness_arm_never_enters_the_realised_total():
+    """LE BRAS TÉMOIN N'EST PAS UN COÛT.
+
+    Les cartes filtrées sont journalisées et résolues pour mesurer ce
+    que le filtre refuse. Additionner leur R au R du produit ferait
+    payer au projet des trades qu'il n'a jamais pris.
+    """
+    from openinterests.dashboard import _product_rows, pooled_realised
+    states = [{"status": "target_hit", "r": 1.0, "card": _vcard()}]
+    witness = [{"status": "invalidated", "r": -1.0, "card": _vcard()},
+               {"status": "invalidated", "r": -1.0, "card": _vcard()}]
+    pooled = pooled_realised(_product_rows(states, witness, NOW))
+    assert pooled["cum_r"] == 1.0
+    assert pooled["resolved"] == 1

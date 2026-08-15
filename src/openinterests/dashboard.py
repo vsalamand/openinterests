@@ -198,6 +198,51 @@ def _product_rows(states: list, filtered_states: "list | None",
     return out
 
 
+def pooled_realised(prows: list) -> dict:
+    """LE R CUMULÉ DU PROJET — la somme, toutes versions confondues.
+
+    La north star est le R cumulé (clause du 2026-08-12), et le 15 août
+    personne ne l'avait jamais vu : le tableau ci-dessus affiche SEPT
+    lignes de version, toutes à petit n, et aucune ne dit où le produit
+    en est. La somme se lisait donc de tête, ou pas du tout.
+
+    Elle n'était pas rendue parce qu'un garde-fou réel — `cohorts()`
+    refuse de pooler — avait été appliqué à la mauvaise grandeur. La
+    distinction, qui est tout ce qui manquait :
+
+    * une **SOMME de R réalisés** poole, toujours. L'unité est la même
+      dans toutes les versions par définition (une carte = 1R de risque,
+      fixé par son stop), donc additionner est de l'arithmétique, pas une
+      inférence. C'est un tableau d'affichage : il dit OÙ ON EN EST.
+    * une **DIFFÉRENCE DE MOYENNES** (les maillons détection/sélection)
+      ne poole pas. Elle prétend mesurer un MÉCANISME, et une moyenne qui
+      mélange deux détecteurs est pondérée par le nombre de jours que
+      chaque version a tourné — un accident de calendrier. `cohorts()`
+      garde ce refus, entier.
+
+    Le bras témoin n'entre JAMAIS ici : `_product_rows` ne somme le R que
+    des cartes produit, et le bras null existe pour perdre — sa perte est
+    une mesure, pas un coût.
+    """
+    live = [p for p in prows if p["live"]]
+    return {
+        "cum_r": sum(p["cum_r"] for p in prows),
+        "resolved": sum(p["w"] + p["l"] for p in prows),
+        "w": sum(p["w"] for p in prows),
+        "l": sum(p["l"] for p in prows),
+        "versions": len(prows),
+        # Ce que les versions VIVES portent, à côté du total. Une version
+        # retirée pèse sur le cumul du projet — c'est du R réellement
+        # perdu, il ne s'efface pas — mais elle ne dit plus rien de ce
+        # qui tourne aujourd'hui, et confondre les deux est la façon la
+        # plus simple de se rassurer ou de se condamner à tort.
+        "live_r": sum(p["cum_r"] for p in live),
+        "live_resolved": sum(p["w"] + p["l"] for p in live),
+        "live_versions": sorted(f'{p["product"]} {p["version"]}'
+                                for p in live),
+    }
+
+
 def render_dashboard(*, states: list, spots: dict, report: str,
                      charts: "list | None" = None,
                      now_ts: int, cohort: str = "",
@@ -219,7 +264,33 @@ def render_dashboard(*, states: list, spots: dict, report: str,
     body = [f"<h1>OpenInterests</h1>",
             f'<p class="sub">État du système et du portefeuille · {_esc(stamp)}</p>']
 
-    # EXPOSURE FIRST, in R and never in euros: no capital is engaged by
+    # LE R RÉALISÉ EN PREMIER — c'est la north star (clause du
+    # 2026-08-12), et jusqu'au 15 août elle n'était affichée nulle part :
+    # la page listait sept versions à petit n et laissait la somme se
+    # faire de tête. Une métrique qui arbitre tous les arbitrages et que
+    # personne ne voit n'arbitre rien.
+    prows = _product_rows(states, filtered_states, now_ts)
+    pooled = pooled_realised(prows)
+    if pooled["resolved"]:
+        pcls = "short" if pooled["cum_r"] < 0 else "long"
+        body.append("<h2>R réalisé</h2>")
+        body.append(
+            '<table><tr>'
+            f'<td><span class="big {pcls}">{pooled["cum_r"]:+.2f}R</span> '
+            f'<span class="k">cumulé · {pooled["resolved"]} résolutions · '
+            f'{pooled["w"]}W/{pooled["l"]}L</span></td>'
+            f'<td><span class="big">{pooled["live_r"]:+.2f}R</span> '
+            f'<span class="k">versions vives '
+            f'({pooled["live_resolved"]} rés.)</span></td>'
+            '</tr></table>')
+        body.append('<p class="k">Somme des R réalisés sur les cartes '
+                    'PRODUIT, toutes versions confondues — les bras '
+                    'témoins et le contrôle mécanique n\'y entrent '
+                    'jamais. Une somme se poole (une carte = 1R de risque '
+                    'dans toute version) ; les moyennes par maillon, non.'
+                    '</p>')
+
+    # EXPOSURE, in R and never in euros: no capital is engaged by
     # design during calibration, so a euro figure would be a fiction — but a
     # card IS one unit of risk, defined by its stop.
     body.append("<h2>Exposition</h2>")
@@ -263,7 +334,6 @@ def render_dashboard(*, states: list, spots: dict, report: str,
 
     # PRODUCTS — per product×version (360 plan §B.1): status, funnel,
     # W-L, cumulative R with the distance to the −15R stop as a bar.
-    prows = _product_rows(states, filtered_states, now_ts)
     if prows:
         body.append("<h2>Produits</h2>")
         body.append('<div class="wrap"><table><tr>'
@@ -290,6 +360,19 @@ def render_dashboard(*, states: list, spots: dict, report: str,
                 f'<td class="n">{p["w"]}–{p["l"]}</td>'
                 f'<td class="n {rcls}">{p["cum_r"]:+.2f}R</td>'
                 f'<td>{bar}</td><td class="n">{age}</td></tr>')
+        # LA LIGNE TOTAL, calculée par la MÊME fonction que le bandeau du
+        # haut. Deux implémentations de la même somme sur une page qui
+        # l'affiche deux fois est exactement le défaut de jumeaux que ce
+        # projet paie en boucle : ici elles ne peuvent pas diverger.
+        tcls = "short" if pooled["cum_r"] < 0 else "long"
+        body.append(
+            f'<tr><td><b>Total</b></td>'
+            f'<td class="k">{pooled["versions"]} versions</td>'
+            f'<td>—</td><td class="n">—</td>'
+            f'<td class="n">{pooled["w"]}–{pooled["l"]}</td>'
+            f'<td class="n {tcls}"><b>{pooled["cum_r"]:+.2f}R</b></td>'
+            f'<td class="k">somme, pas une moyenne</td>'
+            f'<td class="n">—</td></tr>')
         body.append("</table></div>")
 
     # The deterministic report, verbatim. Its sections are already the

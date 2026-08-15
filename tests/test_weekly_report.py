@@ -240,3 +240,104 @@ def test_the_agent_arithmetic_closes(tmp_path):
     assert n == {"filled": 4, "resolved": 3, "still open": 1, "waiting": 1}, line
     # "open" no longer names two different things on two lines
     assert "live" not in line, line
+
+
+def test_the_pooled_cumulative_r_line_is_the_sum_of_every_version(tmp_path):
+    """LA NORTH STAR, DANS LA SECTION QUE QUELQU'UN LIT.
+
+    Le R cumulé arbitre tous les arbitrages (clause du 2026-08-12) et
+    n'était rendu sur aucune surface avant le 2026-08-15 : la section
+    AGENT donnait une MOYENNE par produit, jamais le cumul. Un maillon
+    ne se poole pas ; une somme, si — l'unité est la même dans toute
+    version, une carte vaut 1R de risque par construction du stop.
+    """
+    import re
+    from openinterests import weekly_report as wr
+    from openinterests.cards import journal as _j
+    from openinterests.cards.schema import (
+        SetupCard, CardSource, EntryZone, new_card_id)
+    jp = tmp_path / "cards.jsonl"
+    src = CardSource(brief_id="b", brief_hash="x" * 64,
+                     lexicon_version="0.6", model_id="m")
+
+    def _resolve(r, status, tf, ruleset):
+        c = SetupCard(
+            card_id=new_card_id(), created_at="2026-08-06T06:30:00Z",
+            source=src, asset="BTC", timeframe=tf, direction="long",
+            entry_zone=EntryZone(min=64000.0, max=64000.0),
+            invalidation=63400.0, targets=[65900.0], ruleset=ruleset,
+            horizon_expiry=("2026-08-06T18:30:00Z" if tf == "intraday"
+                            else "2026-08-11T06:30:00Z"),
+            confidence="mod")
+        _j.emit_event(c, "2026-08-06T06:30Z", jp)
+        _j.append_event({"event": "filled", "card_id": c.card_id,
+                         "ts": "2026-08-06T08:00:00Z",
+                         "entry_ref": 64000.0}, jp)
+        _j.append_event({"event": "resolved", "card_id": c.card_id,
+                         "ts": "2026-08-07T08:00:00Z", "status": status,
+                         "r": r, "exit_price": 65900.0}, jp)
+
+    # DEUX produits et TROIS versions : exactement la population que le
+    # refus de pooler rendait illisible.
+    _resolve(2.0, "target_hit", "swing", "swing-2.1")
+    _resolve(-1.0, "invalidated", "swing", "swing-2.2")
+    _resolve(-1.0, "invalidated", "intraday", "intraday-2.8")
+    _resolve(0.5, "scratched", "intraday", "intraday-2.8")
+
+    lines = wr._agent_lines(jp, None)
+    line = [l for l in lines if l.startswith("R cumulé")][0]
+    # 2.0 − 1.0 − 1.0 + 0.5 = +0.50R sur 4 résolutions, 2W/2L
+    assert "+0.50R" in line, line
+    assert "4 résolutions" in line and "2W/2L" in line, line
+    # et le mot qui empêche de la lire comme une performance par trade
+    assert "somme" in line, line
+    # LA COHÉRENCE AVEC LES LIGNES PRODUIT : la somme des cumuls par
+    # produit doit être celle-ci. Chaque ligne produit donne une moyenne
+    # et son n ; le total doit se retrouver.
+    total = 0.0
+    for label in ("Swing:", "Day Trade:"):
+        pl = [l for l in lines if l.startswith(label)]
+        if not pl:
+            continue
+        m = re.search(r"(\d+) resolved.*?([-+][\d.]+)R avg", pl[0])
+        if m:
+            total += int(m.group(1)) * float(m.group(2))
+    assert abs(total - 0.5) < 0.02, (total, lines)
+
+
+def test_the_pooled_line_names_the_cards_the_product_lines_drop(tmp_path):
+    """L'ARITHMÉTIQUE DOIT FERMER — constat du round 13, une fois de plus.
+
+    Les lignes produit excluent l'intraday d'avant le redémarrage du
+    comptage ; le cumul réalisé les inclut, parce qu'un R gagné ou perdu
+    l'est pour de bon. L'écart est réel et légitime ; muet, il se lit
+    comme une erreur de calcul. La ligne le nomme.
+    """
+    from openinterests import weekly_report as wr
+    from openinterests.cards import journal as _j
+    from openinterests.cards.schema import (
+        SetupCard, CardSource, EntryZone, new_card_id)
+    jp = tmp_path / "cards.jsonl"
+    src = CardSource(brief_id="b", brief_hash="x" * 64,
+                     lexicon_version="0.6", model_id="m")
+
+    def _resolve(r, created, expiry):
+        c = SetupCard(
+            card_id=new_card_id(), created_at=created, source=src,
+            asset="BTC", timeframe="intraday", direction="long",
+            entry_zone=EntryZone(min=64000.0, max=64000.0),
+            invalidation=63400.0, targets=[65900.0],
+            horizon_expiry=expiry, confidence="mod")
+        _j.emit_event(c, created, jp)
+        _j.append_event({"event": "filled", "card_id": c.card_id,
+                         "ts": created, "entry_ref": 64000.0}, jp)
+        _j.append_event({"event": "resolved", "card_id": c.card_id,
+                         "ts": created, "status": "invalidated",
+                         "r": r, "exit_price": 63400.0}, jp)
+
+    _resolve(-1.0, "2026-08-01T13:00:00Z", "2026-08-02T01:00:00Z")  # avant
+    _resolve(-1.0, "2026-08-06T13:00:00Z", "2026-08-07T01:00:00Z")  # après
+    line = [l for l in wr._agent_lines(jp, None)
+            if l.startswith("R cumulé")][0]
+    assert "-2.00R sur 2 résolutions" in line, line
+    assert "dont 1 d'avant le redémarrage" in line, line

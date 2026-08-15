@@ -144,11 +144,17 @@ def _product_lines(rows: list) -> list:
     return out
 
 
+#: Terminal statuses that mean the card FILLED and then resolved with an
+#: R. One list, because the pooled total and the per-cohort stats must
+#: count the same population — two hand-written tuples of the same four
+#: strings is the twin-drift defect, and the two numbers would disagree
+#: on the same page the day someone adds a fifth status.
+_RESOLVED_STATUSES = ("target_hit", "invalidated", "expired", "scratched")
+
+
 def _cohort_stats(states: list) -> dict:
     """Fill progress + outcomes over one cohort's card states (all-time)."""
-    resolved = [s for s in states
-                if s["status"] in ("target_hit", "invalidated", "expired",
-                                   "scratched")]
+    resolved = [s for s in states if s["status"] in _RESOLVED_STATUSES]
     live_filled = [s for s in states if s["status"] == "filled"]
     rs = [s["r"] for s in resolved if s.get("r") is not None]
     wins = sum(1 for r in rs if r > 0)
@@ -205,6 +211,48 @@ def _agent_lines(cards_path, shadow_path, book: "list | None" = None) -> list:
         if st["waiting"]:
             line += f" · {st['waiting']} waiting"
         out.append(line)
+    # LA NORTH STAR, POOLÉE — la somme des R réalisés, toutes versions.
+    #
+    # Les lignes ci-dessus donnent une MOYENNE par produit ; aucune ne
+    # donne le cumul, et c'est pourtant lui la métrique qui arbitre tous
+    # les arbitrages (clause du 2026-08-12). Il n'était affiché nulle
+    # part avant le 2026-08-15 : sept versions à petit n, et la somme à
+    # faire de tête.
+    #
+    # Une SOMME poole (l'unité est la même dans toute version : une carte
+    # = 1R de risque) ; une DIFFÉRENCE DE MOYENNES ne poole pas, et
+    # `r_attribution.cohorts()` garde ce refus entier. Le contrôle
+    # mécanique n'entre pas dans cette somme — c'est un autre journal, et
+    # son score reste scellé jusqu'à la lecture de bord de round.
+    # SANS LA DATE DE REDÉMARRAGE. `INTRADAY_COUNT_FROM` décide quelles
+    # cartes comptent pour un VERDICT — c'est une convention de mesure.
+    # Le R réalisé, lui, est un fait : une carte d'avant le redémarrage a
+    # gagné ou perdu son R pour de bon, et l'effacer du cumul ferait dire
+    # à la north star autre chose que « où on en est ». Le dashboard
+    # somme la même population, sans filtre de date non plus.
+    resolved = [s for s in states
+                if s.get("status") in _RESOLVED_STATUSES
+                and s.get("r") is not None
+                and (s.get("card") or {}).get("direction") != "flat"]
+    if resolved:
+        total = sum(s["r"] for s in resolved)
+        wins = sum(1 for s in resolved if s["r"] > 0)
+        # L'ARITHMÉTIQUE DOIT FERMER (constat du round 13, trois voix).
+        # Les lignes produit ci-dessus EXCLUENT les cartes intraday
+        # antérieures au redémarrage du comptage ; cette somme les
+        # inclut. Un lecteur qui additionne les lignes n'obtiendrait pas
+        # ce total, et un écart muet se lit comme une erreur. Il est donc
+        # nommé, avec son nombre, chaque fois qu'il existe.
+        pre = sum(1 for s in resolved
+                  if (s.get("card") or {}).get("timeframe") in VERDICT_N
+                  and (s.get("card") or {}).get("created_at", "")
+                  < INTRADAY_COUNT_FROM)
+        gap = (f" · dont {pre} d'avant le redémarrage du comptage "
+               f"intraday, absente{'s' if pre > 1 else ''} des lignes "
+               f"ci-dessus" if pre else "")
+        out.append(f"R cumulé (toutes versions): {total:+.2f}R sur "
+                   f"{len(resolved)} résolutions{gap} · {wins}W/"
+                   f"{len(resolved) - wins}L · somme, pas une moyenne")
     shadow = list(journal_mod.cards_state(
         journal_mod.load_events(shadow_path)).values()) if shadow_path else []
     if shadow:
