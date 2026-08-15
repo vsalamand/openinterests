@@ -224,6 +224,18 @@ PYTHONPATH=src ./.venv/bin/python analysis/r_attribution.py \
 # entre « le code est juste » et « la chose déployée fait son travail »,
 # que personne n'exécutait. `|| true` comme les autres lectures — un KPI
 # ne bloque pas un produit.
+# LES HYPOTHESES PRE-ENREGISTREES, lues sur les cartes qu'elles ont le
+# DROIT de voir (phase 2, siege Risk 4 voix sur 4 le 2026-08-15). Le
+# filtre temporel est applique par le module lui-meme, donc il ne peut
+# pas etre oublie ; ce qui pouvait l'etre, c'est de LANCER le lecteur —
+# la lentille « qui lit la sortie », que ce projet a deja payee deux
+# fois le meme jour. Sortie non nulle si une entree du registre a ete
+# editee apres coup : la, on veut le savoir.
+echo "--- prereg $(date -u +%H:%MZ) ---" >> data/cron.log
+PYTHONPATH=src ./.venv/bin/python analysis/prereg_read.py \
+  --journal data/filtered_cards.jsonl >> data/cron.log 2>&1 \
+  || echo "!! REGISTRE ALTERE ou lecture en echec" >> data/cron.log
+
 echo "--- gate KPI $(date -u +%H:%MZ) ---" >> data/cron.log
 PYTHONPATH=src ./.venv/bin/python analysis/gate_failures.py \
   --days 30 >> data/cron.log 2>&1 || true

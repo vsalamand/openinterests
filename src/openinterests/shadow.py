@@ -67,6 +67,40 @@ def is_shadow(env: dict) -> bool:
     return str(raw or "").strip().lower() in ("1", "true", "yes", "on")
 
 
+class ShadowCannotMute(RuntimeError):
+    """Le shadow est armé et n'a rien à couper.
+
+    CONSTAT [Q1/Q6] DU GATE QA, sur la première version : `brief_tokens`
+    se construit par union des jetons du bot BRIEF moins celui du bot
+    AGENT — et `_agent_creds` RETOMBE sur le jeton du brief quand
+    `OI_TG_TOKEN_AGENT` est absent. Sur une configuration à un seul bot,
+    la soustraction vidait donc l'ensemble : shadow armé, bannière
+    affichée, health_check vert, et le produit publiait exactement les
+    briefs perdants qu'il prétendait taire.
+
+    C'est la classe de défaut la plus chère de ce projet — l'écart entre
+    « le code est juste » et « la chose déployée fait son travail » — et
+    elle s'était glissée dans la mise en œuvre d'une décision prise pour
+    arrêter de perdre du R.
+    """
+
+
+def brief_tokens(env: dict, assets, *, asset_creds, agent_creds) -> set:
+    """Les jetons du produit LECTEUR, à couper — extrait pour être testé.
+
+    Le calcul vivait en ligne dans `run()`, donc aucun test ne pouvait
+    l'exercer avec les vraies fonctions de résolution : tous passaient
+    des jetons construits à la main. Le gate l'a signalé, et c'est
+    exactement pourquoi le défaut ci-dessus était invisible.
+    """
+    if not assets:
+        return set()
+    agent = {agent_creds(env, a)[0] for a in assets}
+    brief = {env.get("TELEGRAM_BOT_TOKEN")}
+    brief |= {asset_creds(env, a)[0] for a in assets}
+    return {t for t in brief - agent if t}
+
+
 def wrap_send(send, env: dict, *, muted_tokens):
     """`send`, mais muet vers les destinations du produit lecteur.
 
@@ -81,6 +115,17 @@ def wrap_send(send, env: dict, *, muted_tokens):
     if not is_shadow(env):
         return send
     muted = {t for t in (muted_tokens or ()) if t}
+    # UN SHADOW QUI NE COUPE RIEN DOIT REFUSER DE TOURNER, PAS PUBLIER.
+    # C'est la seule direction sûre : entre « le produit s'arrête parce
+    # que la configuration est incomplète » et « le produit publie ce
+    # qu'on a décidé de taire », la première est bruyante et réparable,
+    # la seconde est silencieuse et contredit une décision de Vincent.
+    if not muted:
+        raise ShadowCannotMute(
+            "OI_SHADOW est armé mais aucun jeton de bot BRIEF n'a été "
+            "identifié : le bot AGENT n'est probablement pas configuré "
+            "séparément (OI_TG_TOKEN_AGENT). Publier ici reviendrait à "
+            "envoyer les briefs que la décision du 2026-08-15 fait taire.")
 
     def _send(token, chat_id, text, *a, **kw):
         if token in muted:

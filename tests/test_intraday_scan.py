@@ -1056,30 +1056,61 @@ def test_the_dropped_journal_never_kills_a_scan(capsys):
     assert "non journalisé" in capsys.readouterr().out
 
 
-def test_detection_equals_emission_outside_the_data_gate():
-    """CONDITION DU SIÈGE CTO : « le §2 tient SI l'émission `raw` est
-    inconditionnelle post-détection ; à vérifier par assertion
-    détection==émission ».
+def test_a_setup_the_data_gate_kills_leaves_a_line_in_the_journal(
+        tmp_path, monkeypatch):
+    """CONSTAT [Q5] DU GATE QA sur la première version de ce test.
 
-    Autrement dit : entre `axis_gate` et l'écriture du journal, aucun
-    chemin ne doit pouvoir jeter un setup en silence. Le seul `continue`
-    autorisé dans cette fenêtre est celui d'`axis_gate` — et il
-    journalise désormais. Ce test lit le code parce que c'est là que la
-    garantie vit : un `continue` ajouté demain la casserait sans qu'un
-    test de comportement le voie, la population perdue étant par
-    définition invisible.
+    Elle lisait le TEXTE SOURCE par regex — « exactement le patron
+    d'alerte muette visé par la question 5 » : un refactor la cassait
+    sans toucher au comportement, et un vrai défaut passant par un
+    chemin non textuel (une exception avalée) lui échappait.
+
+    Celle-ci FAIT TOURNER LE SCAN avec un gate de données qui refuse,
+    et lit le journal. C'est l'effet, pas l'invocation.
     """
-    import re
-    from pathlib import Path
-    src = (Path(__file__).resolve().parent.parent
-           / "scripts" / "intraday_scan.py").read_text(encoding="utf-8")
-    start = src.index("axis = axis_gate(")
-    end = src.index("nu = null_setup(")
-    window = src[start:end]
-    # chaque `continue` de la fenêtre doit être précédé d'une trace
-    for m in re.finditer(r"^\s*continue\s*$", window, re.MULTILINE):
-        before = window[:m.start()]
-        tail = before[-900:]
-        assert ("dropped.record(" in tail or "found.append(" in tail), (
-            "un setup peut être jeté sans trace entre axis_gate et "
-            "l'écriture du journal :\n" + tail[-300:])
+    from openinterests.intraday import dropped
+    scan = _scan(tmp_path, monkeypatch)
+    _seed_cascade(tmp_path)
+    _seed_funding(tmp_path, rate=0.0001)
+    # La donnée manque : la famille ne peut PAS être jugée ici.
+    monkeypatch.setattr(scan, "axis_gate", lambda *a, **k: "no_flow")
+    scan.scan_once(
+        D + 10 * 3600, cards_path=tmp_path / "cards.jsonl",
+        filtered_path=tmp_path / "filtered.jsonl",
+        send=None, candle_fetcher=lambda *a, **k: [],
+        funding_fetcher=lambda *a, **k: [],
+        oi_fetcher=lambda *a, **k: [], out=lambda *_: None)
+    rows = dropped.load(tmp_path)
+    assert rows, "un setup tué faute de donnée n'a laissé aucune trace"
+    assert {r["reason"] for r in rows} == {"no_flow"}
+    assert {r["asset"] for r in rows} == {"BTC"}
+    assert all(r.get("family") for r in rows), rows
+    # et il n'est PAS devenu une carte : un setup injugeable n'a ni
+    # score, ni R, ni résolution
+    assert not (tmp_path / "cards.jsonl").exists()
+    for r in rows:
+        assert "r" not in r and "status" not in r
+
+
+def test_the_data_gate_is_the_only_silent_exit(tmp_path, monkeypatch):
+    """La garantie « détection == émission » du siège CTO, mesurée.
+
+    Sans gate de données, chaque setup détecté doit atterrir dans le
+    journal des cartes ; avec le gate, dans celui des rejets. La somme
+    des deux est la population détectée — c'est ce que le comex appelle
+    la définition de population, et c'est ce qui manquait.
+    """
+    from openinterests.intraday import dropped
+    scan = _scan(tmp_path, monkeypatch)
+    _seed_cascade(tmp_path)
+    _seed_funding(tmp_path, rate=0.0001)
+    kw = dict(cards_path=tmp_path / "cards.jsonl",
+              filtered_path=tmp_path / "filtered.jsonl",
+              send=None, candle_fetcher=lambda *a, **k: [],
+              funding_fetcher=lambda *a, **k: [],
+              oi_fetcher=lambda *a, **k: [], out=lambda *_: None)
+    scan.scan_once(D + 10 * 3600, **kw)
+    emitted = [e for e in journal_mod.load_events(tmp_path / "filtered.jsonl")
+               if (e.get("arm_reason") or "").startswith("2.2 raw")]
+    assert emitted, "aucun setup détecté : le test ne prouverait rien"
+    assert dropped.load(tmp_path) == [], "rien ne devait être rejeté ici"

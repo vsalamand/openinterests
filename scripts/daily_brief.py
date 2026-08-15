@@ -1983,10 +1983,21 @@ def run(*, getter, poster, client, telegram_send, now_ts, env,
     # parce que ce sont les faits de mesure et que le comex demande
     # précisément qu'ils restent visibles.
     if shadow.is_shadow(env):
-        brief_tokens = {token} | {_asset_creds(env, a)[0] for a in assets}
-        brief_tokens -= {_agent_creds(env, assets[0])[0]} if assets else set()
-        telegram_send = shadow.wrap_send(telegram_send, env,
-                                         muted_tokens=brief_tokens)
+        # LE CALCUL VIT DANS `shadow`, PAS ICI. En ligne, aucun test ne
+        # pouvait l'exercer avec les vraies fonctions de résolution —
+        # et c'est ainsi qu'un shadow armé pouvait ne rien couper du
+        # tout sur une configuration à un seul bot (constat [Q1/Q6] du
+        # gate). `wrap_send` refuse désormais de tourner dans ce cas
+        # plutôt que de publier ce qu'il prétend taire.
+        muted = shadow.brief_tokens(env, assets,
+                                    asset_creds=_asset_creds,
+                                    agent_creds=_agent_creds)
+        try:
+            telegram_send = shadow.wrap_send(telegram_send, env,
+                                             muted_tokens=muted)
+        except shadow.ShadowCannotMute as e:
+            print(f"ABORT: {e}")
+            return 2
         print(f"[shadow] {shadow.BANNER}")
         print(f"[shadow] {shadow.EXIT_CONDITION}")
 

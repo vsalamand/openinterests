@@ -528,6 +528,23 @@ def static_checks() -> None:
             check("flock" in ln and "/tmp/oi-tree.lock" in ln,
                   f"{wf}: the line running `git fetch` takes the tree lock "
                   "(one tree, one writer at a time)")
+    # LE REGISTRE DE PRÉ-ENREGISTREMENT EST-IL LU, ET INTACT ?
+    #
+    # Phase 2 (siège Risk, 4 voix sur 4, 2026-08-15). La règle « un seuil
+    # ne se juge que sur des cartes futures » existait dans un document
+    # depuis le 2026-08-11 et demandait à quelqu'un de se souvenir, six
+    # semaines plus tard, de ce qui était déjà vu. Elle est structurelle
+    # maintenant — à condition que le lecteur tourne.
+    check("analysis/prereg_read.py" in daily,
+          "run-daily reads the pre-registered hypotheses — a registry "
+          "nobody executes is a document of intent")
+    sys.path.insert(0, str(REPO / "src"))
+    from openinterests.research import prereg as _prereg
+    entries = _prereg.load(REPO / "docs" / "PREREGISTRATIONS.jsonl")
+    check(not any(e.get("tampered") for e in entries),
+          "no pre-registered hypothesis was edited after the fact "
+          "(a threshold moved afterwards makes the timestamp decorative)")
+
     # LE SHADOW EST-IL RÉELLEMENT ARMÉ DANS LES DEUX RUNNERS ?
     #
     # Vincent a tranché « A » le 2026-08-15 : le produit lecteur ne

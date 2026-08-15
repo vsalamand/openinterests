@@ -64,12 +64,59 @@ def test_a_suppressed_send_says_so(capsys):
     assert "[shadow]" in out and "Decision Box" in out
 
 
-def test_an_empty_muted_set_mutes_nothing():
-    """Sans jeton de bot brief (configuration par défaut, un seul bot),
-    la coupure ne doit pas avaler tout le trafic par accident."""
-    wrapped = shadow.wrap_send(lambda t, c, x: "sent", {"OI_SHADOW": "1"},
-                               muted_tokens=set())
-    assert wrapped("tok", "c", "x") == "sent"
+def test_a_shadow_that_can_mute_nothing_refuses_to_run():
+    """CONSTAT [Q1/Q6] DU GATE QA, et c'est le plus grave du lot.
+
+    La première version rendait un envoyeur qui ne coupait RIEN quand
+    l'ensemble à couper était vide — shadow armé, bannière affichée,
+    health_check vert, et le produit publiant exactement les briefs
+    perdants qu'il prétendait taire. Entre « le produit s'arrête parce
+    que la configuration est incomplète » et « le produit publie ce
+    qu'on a décidé de taire », seule la première est réparable.
+    """
+    import pytest
+    with pytest.raises(shadow.ShadowCannotMute):
+        shadow.wrap_send(lambda t, c, x: "sent", {"OI_SHADOW": "1"},
+                         muted_tokens=set())
+
+
+def test_one_bot_configurations_do_not_silently_empty_the_muted_set():
+    """LE CALCUL RÉEL, avec les vraies fonctions de résolution.
+
+    `_agent_creds` RETOMBE sur le jeton du brief quand
+    `OI_TG_TOKEN_AGENT` est absent : la soustraction vidait alors
+    l'ensemble. Aucun test ne l'exerçait, tous passaient des jetons
+    construits à la main — la raison exacte pour laquelle le défaut
+    était invisible.
+    """
+    def asset_creds(env, asset):
+        return env.get(f"OI_TG_TOKEN_{asset}") or env["TELEGRAM_BOT_TOKEN"], "c"
+
+    def agent_creds(env, asset):
+        tok = env.get("OI_TG_TOKEN_AGENT")
+        return (tok, "c") if tok else asset_creds(env, asset)
+
+    # Un seul bot : rien n'est distinguable, donc rien ne peut être coupé
+    one = {"TELEGRAM_BOT_TOKEN": "tok"}
+    assert shadow.brief_tokens(one, ["BTC"], asset_creds=asset_creds,
+                               agent_creds=agent_creds) == set()
+    # …et le shadow refuse alors de tourner plutôt que de publier
+    import pytest
+    with pytest.raises(shadow.ShadowCannotMute):
+        shadow.wrap_send(lambda *a: None, {"OI_SHADOW": "1"},
+                         muted_tokens=shadow.brief_tokens(
+                             one, ["BTC"], asset_creds=asset_creds,
+                             agent_creds=agent_creds))
+
+    # La configuration de production : deux bots, deux actifs
+    prod = {"TELEGRAM_BOT_TOKEN": "tok-default",
+            "OI_TG_TOKEN_BTC": "tok-btc", "OI_TG_TOKEN_ETH": "tok-eth",
+            "OI_TG_TOKEN_AGENT": "tok-agent"}
+    muted = shadow.brief_tokens(prod, ["BTC", "ETH"],
+                                asset_creds=asset_creds,
+                                agent_creds=agent_creds)
+    assert muted == {"tok-default", "tok-btc", "tok-eth"}
+    assert "tok-agent" not in muted, "le bot AGENT doit continuer à parler"
 
 
 def test_the_page_says_it_when_the_product_is_silent():
