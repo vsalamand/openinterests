@@ -1,15 +1,13 @@
 # LE R CUMULÉ DU PROJET — les trois journaux, pas un seul.
 #
-# Le passage précédent a répondu pour data/filtered_cards.jsonl seul :
-# 50 résolutions, -2.430R. Ce n'est PAS le R du projet — le produit
-# lecteur (swing, intraday-1.0) journalise dans data/cards.jsonl, et le
-# contrôle mécanique dans data/shadow_cards.jsonl. Additionner un bras
-# de contrôle avec le produit n'a par ailleurs aucun sens : le bras null
-# existe pour PERDRE, sa perte est une mesure, pas un coût.
-#
-# Donc : un tableau par journal, et un croisement ruleset x bras, pour
-# qu'on voie enfin QUI gagne et QUI perd au lieu d'une somme muette.
-cd ~/openinterests
+# CONSTAT [Q1/Q3] DU GATE QA sur la version précédente de ce fichier :
+# elle pipait le Python dans `tail` sans `pipefail`, ne testait aucun
+# code retour, et se terminait sur un `echo "=== done ==="`
+# inconditionnel. Une exception, un fichier illisible ou un timeout
+# sortaient donc VERTS — la classe de défaut que ce projet paie en
+# boucle, dans l'outil qui sert justement à la détecter.
+set -o pipefail
+cd ~/openinterests || exit 1
 echo "=== now: $(date -u +%FT%TZ) ==="
 PYTHONPATH=src timeout 180 ./.venv/bin/python - <<'PY' 2>&1 | tail -70
 import importlib.util, statistics as st
@@ -18,8 +16,7 @@ s = importlib.util.spec_from_file_location("ra", "analysis/r_attribution.py")
 ra = importlib.util.module_from_spec(s); s.loader.exec_module(ra)
 
 def table(rows, key):
-    seen = sorted({str(r.get(key)) for r in rows})
-    for k in seen:
+    for k in sorted({str(r.get(key)) for r in rows}):
         sub = [r["r"] for r in rows if str(r.get(key)) == k]
         w = sum(1 for x in sub if x > 0)
         print(f"  {k:18s} n={len(sub):3d}  cumule {sum(sub):+8.3f}  "
@@ -37,7 +34,6 @@ for name in ("cards", "filtered_cards", "shadow_cards"):
           f"/trade {st.mean([r['r'] for r in rows]):+6.3f}")
     print("  -- par bras --"); table(rows, "arm")
     print("  -- par ruleset --"); table(rows, "ruleset")
-    print("  -- par actif --"); table(rows, "asset")
 
 print("\n### croisement ruleset x bras (filtered_cards)")
 rows = ra.load_rows(Path("data/filtered_cards.jsonl"))
@@ -48,12 +44,9 @@ for rs in sorted({str(r.get("ruleset")) for r in rows}):
         if sub:
             print(f"  {rs:16s} {arm:9s} n={len(sub):3d}  "
                   f"cumule {sum(sub):+8.3f}  /trade {st.mean(sub):+6.3f}")
-
-print("\n### derniere resolution par journal")
-for name in ("cards", "filtered_cards", "shadow_cards"):
-    rows = ra.load_rows(Path("data") / f"{name}.jsonl")
-    days = sorted({r["day"] for r in rows if r.get("day")})
-    print(f"  {name:16s} {days[0] if days else '-'} -> "
-          f"{days[-1] if days else '-'}  ({len(days)} jours avec resolution)")
 PY
-echo "=== done ==="
+# LE CODE RETOUR DU PYTHON, PAS CELUI DE `tail`. Sans ceci, la sonde
+# ment : elle imprime « done » et sort 0 sur un script mort.
+RC=${PIPESTATUS[0]}
+echo "=== done (python rc=$RC) ==="
+exit "$RC"

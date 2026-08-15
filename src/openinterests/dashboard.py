@@ -198,7 +198,7 @@ def _product_rows(states: list, filtered_states: "list | None",
     return out
 
 
-def pooled_realised(prows: list) -> dict:
+def pooled_realised(prows: list, states: "list | None" = None) -> dict:
     """LE R CUMULÉ DU PROJET — la somme, toutes versions confondues.
 
     La north star est le R cumulé (clause du 2026-08-12), et le 15 août
@@ -223,13 +223,25 @@ def pooled_realised(prows: list) -> dict:
     Le bras témoin n'entre JAMAIS ici : `_product_rows` ne somme le R que
     des cartes produit, et le bras null existe pour perdre — sa perte est
     une mesure, pas un coût.
+
+    LE TOTAL VIENT DE `report.realised_totals`, PAS D'ICI. La première
+    version le recalculait, et le rapport hebdo le recalculait de son
+    côté : deux implémentations de la north star sur deux surfaces, que
+    rien ne forçait à coïncider. Le gate QA a bloqué au constat [Q6] et
+    il avait raison. Le total est donc calculé une fois, à partir des
+    états eux-mêmes ; ce qui reste ici est le SPLIT par version, qui est
+    une autre question et n'a qu'un lecteur.
     """
+    from openinterests.cards.report import realised_totals
     live = [p for p in prows if p["live"]]
+    totals = realised_totals(states if states is not None else [])
+    if states is None:                 # appelant historique : on retombe
+        totals = {"cum_r": sum(p["cum_r"] for p in prows),
+                  "resolved": sum(p["w"] + p["l"] for p in prows),
+                  "w": sum(p["w"] for p in prows),
+                  "l": sum(p["l"] for p in prows)}
     return {
-        "cum_r": sum(p["cum_r"] for p in prows),
-        "resolved": sum(p["w"] + p["l"] for p in prows),
-        "w": sum(p["w"] for p in prows),
-        "l": sum(p["l"] for p in prows),
+        **totals,
         "versions": len(prows),
         # Ce que les versions VIVES portent, à côté du total. Une version
         # retirée pèse sur le cumul du projet — c'est du R réellement
@@ -270,7 +282,7 @@ def render_dashboard(*, states: list, spots: dict, report: str,
     # faire de tête. Une métrique qui arbitre tous les arbitrages et que
     # personne ne voit n'arbitre rien.
     prows = _product_rows(states, filtered_states, now_ts)
-    pooled = pooled_realised(prows)
+    pooled = pooled_realised(prows, states)
     if pooled["resolved"]:
         pcls = "short" if pooled["cum_r"] < 0 else "long"
         body.append("<h2>R réalisé</h2>")

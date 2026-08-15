@@ -514,3 +514,67 @@ def test_an_empty_journal_is_not_a_failure(tmp_path):
     pub.mkdir()
     (pub / "index.html").write_text("<h1>x</h1>", encoding="utf-8")
     assert hc.north_star_is_displayed(repo=repo, public_dir=pub)[0] is True
+
+
+def test_the_two_surfaces_cannot_state_a_different_north_star(tmp_path):
+    """CONSTAT [Q6] DU GATE QA, sur ce diff même.
+
+    La première version écrivait DEUX implémentations du R cumulé — une
+    dans le dashboard, une dans le rapport hebdo — que rien ne forçait à
+    coïncider, dans un diff dont les commentaires dénoncent ce défaut
+    trois lignes plus haut. Le gate a bloqué et il avait raison. Ce test
+    fait tourner les DEUX surfaces sur la MÊME donnée.
+    """
+    from openinterests import weekly_report as wr
+    from openinterests.cards import journal as _j
+    from openinterests.cards.schema import (
+        SetupCard, CardSource, EntryZone, new_card_id)
+    from openinterests.dashboard import _product_rows, pooled_realised
+    jp = tmp_path / "cards.jsonl"
+    src = CardSource(brief_id="b", brief_hash="x" * 64,
+                     lexicon_version="0.6", model_id="m")
+    for r, status in ((2.5, "target_hit"), (-1.0, "invalidated"),
+                      (0.3, "scratched"), (-1.0, "invalidated")):
+        c = SetupCard(
+            card_id=new_card_id(), created_at="2026-08-06T06:30:00Z",
+            source=src, asset="BTC", timeframe="swing", direction="long",
+            entry_zone=EntryZone(min=64000.0, max=64000.0),
+            invalidation=63400.0, targets=[65900.0],
+            horizon_expiry="2026-08-11T06:30:00Z", confidence="mod")
+        _j.emit_event(c, "2026-08-06T06:30Z", jp)
+        _j.append_event({"event": "filled", "card_id": c.card_id,
+                         "ts": "2026-08-06T08:00:00Z",
+                         "entry_ref": 64000.0}, jp)
+        _j.append_event({"event": "resolved", "card_id": c.card_id,
+                         "ts": "2026-08-07T08:00:00Z", "status": status,
+                         "r": r, "exit_price": 65900.0}, jp)
+    states = list(_j.cards_state(_j.load_events(jp)).values())
+    pooled = pooled_realised(_product_rows(states, None, NOW), states)
+    line = [l for l in wr._agent_lines(jp, None)
+            if l.startswith("R cumulé")][0]
+    assert f'{pooled["cum_r"]:+.2f}R' in line, (line, pooled)
+    assert f'{pooled["resolved"]} résolutions' in line, (line, pooled)
+    assert f'{pooled["w"]}W/{pooled["l"]}L' in line, (line, pooled)
+
+
+def test_a_flat_card_carries_no_risk_and_no_realised_r():
+    """CONSTAT [Q5] DU GATE : le filtre `direction != "flat"` n'était
+    exercé par aucun test — le correctif serait passé aussi bien sans
+    cette ligne, ce qui est la définition d'un garde non vérifié.
+
+    Une carte `flat` ne porte aucun stop, donc aucune unité de risque :
+    elle ne peut pas réaliser de R, et un R qui lui serait attaché
+    entrerait dans la north star sans qu'aucun risque ait été pris.
+    """
+    from openinterests.cards.report import realised_totals
+    states = [
+        {"status": "target_hit", "r": 1.0, "card": _vcard()},
+        {"status": "invalidated", "r": -9.0,
+         "card": {**_vcard(), "direction": "flat"}},
+        # `no_fill` est une mesure de la ZONE d'entrée, pas un résultat :
+        # elle ne doit pas non plus entrer dans un total de R.
+        {"status": "no_fill", "r": None, "card": _vcard()},
+    ]
+    totals = realised_totals(states)
+    assert totals["cum_r"] == 1.0 and totals["resolved"] == 1
+    assert totals["w"] == 1 and totals["l"] == 0

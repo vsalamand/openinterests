@@ -19,6 +19,7 @@ were retired 2026-08-03.
 from __future__ import annotations
 
 from openinterests import cost as cost_mod
+from openinterests.cards import report as _report
 
 import json
 from datetime import datetime, timezone
@@ -149,7 +150,7 @@ def _product_lines(rows: list) -> list:
 #: count the same population — two hand-written tuples of the same four
 #: strings is the twin-drift defect, and the two numbers would disagree
 #: on the same page the day someone adds a fifth status.
-_RESOLVED_STATUSES = ("target_hit", "invalidated", "expired", "scratched")
+_RESOLVED_STATUSES = _report.SCORED
 
 
 def _cohort_stats(states: list) -> dict:
@@ -224,19 +225,27 @@ def _agent_lines(cards_path, shadow_path, book: "list | None" = None) -> list:
     # `r_attribution.cohorts()` garde ce refus entier. Le contrôle
     # mécanique n'entre pas dans cette somme — c'est un autre journal, et
     # son score reste scellé jusqu'à la lecture de bord de round.
+    #
+    # LA MÊME FONCTION QUE LE DASHBOARD. La première version recalculait
+    # ici ce que `dashboard.pooled_realised` calculait là-bas : deux
+    # implémentations de la north star, sur deux surfaces, que rien ne
+    # forçait à coïncider. Le gate QA a bloqué au constat [Q6], sur un
+    # diff dont les commentaires dénonçaient ce défaut trois lignes plus
+    # haut. Il n'y a plus qu'un calcul.
+    #
     # SANS LA DATE DE REDÉMARRAGE. `INTRADAY_COUNT_FROM` décide quelles
     # cartes comptent pour un VERDICT — c'est une convention de mesure.
     # Le R réalisé, lui, est un fait : une carte d'avant le redémarrage a
     # gagné ou perdu son R pour de bon, et l'effacer du cumul ferait dire
     # à la north star autre chose que « où on en est ». Le dashboard
     # somme la même population, sans filtre de date non plus.
+    totals = _report.realised_totals(states)
     resolved = [s for s in states
-                if s.get("status") in _RESOLVED_STATUSES
+                if s.get("status") in _report.SCORED
                 and s.get("r") is not None
                 and (s.get("card") or {}).get("direction") != "flat"]
     if resolved:
-        total = sum(s["r"] for s in resolved)
-        wins = sum(1 for s in resolved if s["r"] > 0)
+        total, wins = totals["cum_r"], totals["w"]
         # L'ARITHMÉTIQUE DOIT FERMER (constat du round 13, trois voix).
         # Les lignes produit ci-dessus EXCLUENT les cartes intraday
         # antérieures au redémarrage du comptage ; cette somme les
