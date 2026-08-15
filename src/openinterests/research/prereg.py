@@ -64,7 +64,7 @@ def _digest(entry: dict) -> str:
 
 def register(path, *, name: str, hypothesis: str, threshold, population: str,
              exclusions: str, metric: str, ts: str,
-             exploratory: bool = False) -> dict:
+             exploratory: bool = False, fixed_by: "str | None" = None) -> dict:
     """Inscrit une hypothèse et la rend. Refuse d'écraser un nom existant.
 
     `exploratory=True` inscrit une lecture qui NE DÉCIDE RIEN — la sonde
@@ -79,9 +79,21 @@ def register(path, *, name: str, hypothesis: str, threshold, population: str,
             f"« {name} » est déjà inscrit : une hypothèse pré-enregistrée "
             "ne se modifie pas, elle se remplace par une NOUVELLE entrée "
             "sous un autre nom — sinon l'horodatage ne veut plus rien dire")
+    # `ts` EST LE MOMENT OÙ LA RÈGLE A ÉTÉ FIGÉE, pas celui où on écrit
+    # la ligne. La différence est tout : une règle figée dans le code
+    # avant qu'aucune donnée n'existe EST pré-enregistrée, et attendre
+    # de nouvelles cartes pour la juger jetterait des données valides
+    # sans rien protéger.
+    #
+    # `fixed_by` est ce qui rend la date VÉRIFIABLE plutôt que déclarée :
+    # le sha du commit qui a figé le seuil. Une date qu'on s'attribue
+    # soi-même ne vaut rien ; une date ancrée dans l'historique git se
+    # contrôle en une commande.
     entry = {"name": name, "hypothesis": hypothesis, "threshold": threshold,
              "population": population, "exclusions": exclusions,
              "metric": metric, "ts": ts, "exploratory": bool(exploratory)}
+    if fixed_by:
+        entry["fixed_by"] = fixed_by
     missing = [k for k in REQUIRED if entry.get(k) in (None, "")]
     if missing:
         raise ValueError(f"champs manquants : {', '.join(missing)}")

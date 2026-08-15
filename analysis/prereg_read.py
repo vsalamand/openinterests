@@ -77,7 +77,13 @@ def render(entries: list, rows: list) -> str:
         tag = " · EXPLORATOIRE" if e.get("exploratory") else ""
         out.append(f"## {e['name']}{tag}{flag}")
         out.append("")
-        out.append(f"- inscrite le **{e['ts']}** — seuil `{e['threshold']}`")
+        out.append(f"- règle figée le **{e['ts']}** — seuil "
+                   f"`{e['threshold']}`")
+        if e.get("fixed_by"):
+            # La date VÉRIFIABLE, pas déclarée. Une date qu'on s'attribue
+            # soi-même ne vaut rien ; ancrée dans l'historique git, elle
+            # se contrôle en une commande.
+            out.append(f"- figée par : `{e['fixed_by']}`")
         out.append(f"- {e['hypothesis']}")
         out.append(f"- exclusions : {e['exclusions']}")
         res = prereg.evaluate(e, pop, split=score_split)
