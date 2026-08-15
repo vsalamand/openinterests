@@ -77,10 +77,15 @@ Sous-questions que le siège est mieux placé que moi pour trancher :
 
 ## Verdicts
 
-À remplir depuis les réponses (`consult.py --lens comex`, voix
-multiples, section CTO de chaque voix) :
+Rendus le 2026-08-15T21:55Z (probe run 31910738670, 4/4 voix) —
+détail et synthèse : `2026-08-15-ci-enforcement-answers.md`.
 
-- [ ] Claude —
-- [ ] Grok —
-- [ ] Gemini —
-- [ ] ChatGPT —
+- [x] Claude — 3/5 ; double verrou (workflow + refus du gate), skip
+      chromium = rouge, conséquence mécanique du rouge répété.
+- [x] Grok — 1/5 (sanctionne l'état, pas le plan) ; protection de
+      branche + pytest obligatoire, `set -e`, nightly indépendant.
+- [x] Gemini — 4/5 ; verrouillage dur du merge, interdiction du skip,
+      retry anti-bruit avant rouge.
+- [x] ChatGPT — 4/5 ; branchement minimum robuste en 5 points,
+      séparation smoke_infra/smoke_product, manifeste « la CI
+      n'atteste jamais ».
