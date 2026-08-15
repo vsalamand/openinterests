@@ -54,5 +54,10 @@ if days:
         need = max(0, ra.LINK_MIN_N - n)
         j = "atteint" if need == 0 else f"~{need/(rate*share):.0f} jours"
         print(f"  {side}: manque {need} -> {j}")
+if len(hi) >= ra.LINK_MIN_N and len(lo) >= ra.LINK_MIN_N:
+    print("\n>>> PLANCHER ATTEINT DES DEUX COTES : lecture disponible "
+          "AUJOURD'HUI.")
 PY
-echo "=== done ==="
+RC=${PIPESTATUS[0]}
+echo "=== done (rc=$RC) ==="
+exit "$RC"
