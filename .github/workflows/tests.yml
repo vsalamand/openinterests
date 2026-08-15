@@ -1,0 +1,50 @@
+name: tests
+# LE VÉRIFICATEUR QUI TOURNE SANS L'AGENT (2026-08-15, question
+# docs/consult/2026-08-15-ci-enforcement.md, 4 voix sur 4, arbitré par
+# Vincent : « go pour le noyau convergé »).
+#
+# La suite complète sur CHAQUE push et chaque PR. Avant ce workflow,
+# 1 420 tests n'avaient aucun exécuteur inconditionnel : la seule
+# invocation était une ligne de prose dans le skill de ship, exécutée
+# si l'agent y pensait — et l'agent est précisément l'entité que ces
+# tests vérifient.
+#
+# DEUX RÈGLES NON NÉGOCIABLES ICI :
+# - l'installation de chromium ÉCHOUE LE JOB si elle échoue (jamais
+#   `|| true`) ;
+# - un skip « no headless chromium » est un ÉCHEC : 37 tests de rendu
+#   qui passent par absence sont la classe V-57, déjà payée en
+#   production.
+#
+# CE QUE CE VERT NE PROUVE PAS : tout tourne sur doublures. La liste de
+# ce que la CI n'atteste jamais est docs/CI-LIMITS.md — seul le smoke
+# VPS (05:30 UTC) répond du live.
+#
+# Il tourne sur TOUS les pushes, marqueurs compris : le gate QA exige
+# un check `tests` vert sur le SHA qu'il juge, donc un push exclu ici
+# laisserait le gate attendre un vert qui ne peut pas exister.
+on:
+  push: {}
+  pull_request: {}
+  workflow_dispatch: {}
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install uv
+        run: pip install uv
+      - name: Install chromium — a failure here fails the job
+        run: uv run --with playwright playwright install --with-deps chromium
+      - name: Run the suite — render skips are failures
+        run: |
+          set -o pipefail
+          uv run --with pytest --with playwright python -m pytest tests -q -rs 2>&1 | tee /tmp/pytest-out
+          if grep -q "no headless chromium" /tmp/pytest-out; then
+            echo "::error::des tests de rendu ont été SKIPPÉS faute de chromium — en CI c'est un échec (classe V-57)"
+            exit 1
+          fi

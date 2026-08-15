@@ -23,6 +23,9 @@ on:
   push:
     paths: ["deploy/.qa"]
     branches-ignore: ["main"]
+permissions:
+  contents: read
+  checks: read
 jobs:
   qa:
     # A rebase force-push re-touches marker paths already merged to
@@ -31,6 +34,29 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      # LE GATE NE JUGE PAS UN SHA SANS CHECK `tests` VERT (2026-08-15,
+      # siège CTO, 3 voix sur 4 nommant ce verrou explicitement).
+      # L'agent merge via l'API : sans protection de branche un rouge
+      # n'empêche rien, et un gate qui juge un commit dont la suite n'a
+      # pas tourné rend un verdict sur du code non vérifié. Le refus est
+      # le filet même si la protection de branche est mal configurée.
+      # Même doctrine que le gate : l'attente qui expire BLOQUE — un
+      # check absent n'est pas un check vert.
+      - name: Require a green tests check on this SHA
+        run: |
+          for i in $(seq 1 40); do
+            st=$(curl -s -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+              "https://api.github.com/repos/${{ github.repository }}/commits/${{ github.sha }}/check-runs?check_name=tests" \
+              | python3 -c 'import json,sys; d=json.load(sys.stdin); rs=d.get("check_runs") or []; print(rs[0]["status"]+"/"+str(rs[0].get("conclusion")) if rs else "absent/none")')
+            echo "check tests sur ${{ github.sha }}: $st (essai $i/40)"
+            case "$st" in
+              completed/success) exit 0 ;;
+              completed/*) echo "::error::le check tests est $st — le gate refuse de juger un SHA rouge"; exit 1 ;;
+            esac
+            sleep 15
+          done
+          echo "::error::aucun check tests vert en 10 minutes — le gate refuse de juger sans preuve d'exécution"
+          exit 1
       # LE SCRIPT NE PASSE PLUS PAR L'ARBRE. `git checkout FETCH_HEAD --
       # deploy/run-qa.sh` l'écrivait dans ~/openinterests AVANT toute prise
       # de verrou : bash lit un script par morceaux, donc un second canal

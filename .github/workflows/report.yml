@@ -2,9 +2,25 @@ name: report
 # Lecture seule : affiche les données de feedback du VPS (metrics, ratings,
 # levels_outcomes, cards + rapport de cohorte, cron.log) dans les logs du job.
 # N'envoie rien sur Telegram.
-# Déclenché par un push touchant deploy/.report (canal Claude Code).
+#
+# PLANIFIÉ QUOTIDIEN ET LES CODES DE SORTIE DÉCIDENT (2026-08-15,
+# question docs/consult/2026-08-15-ci-enforcement.md, 4 voix sur 4,
+# arbitré par Vincent). Avant : déclenché seulement par le marqueur, et
+# la chaîne SSH en `;` rendait le statut du job égal à celui de la
+# dernière boucle `for` — health_check promettait « exit 1 = FAIL » et
+# rien ne le lisait. 137 checks, zéro lecteur.
+#
+# DEUX SIGNAUX SÉPARÉS (ChatGPT/Gemini, anti-bruit) : l'étape « reach »
+# échoue = INFRA (VPS injoignable — retry court d'abord, une
+# micro-coupure n'est pas un incident) ; l'étape « dump » échoue =
+# PRODUIT (health_check ou smoke a rendu FAIL). Sans cette séparation,
+# le rouge quotidien apprend à être ignoré.
+# Déclenché par un push touchant deploy/.report (canal Claude Code),
+# et chaque jour à 07:45 UTC.
 on:
   workflow_dispatch: {}
+  schedule:
+    - cron: "45 7 * * *"
   push:
     paths: ["deploy/.report"]
     branches-ignore: ["main"]
@@ -16,11 +32,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: SSH to the VPS and dump feedback data
+      - name: SSH key
         run: |
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
+      - name: Reach the VPS — a failure here is INFRA, not a product verdict
+        run: |
+          for i in 1 2 3; do
+            ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 -i ~/.ssh/id_ed25519 \
+              "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" true && exit 0
+            echo "tentative $i/3 échouée"; [ "$i" -lt 3 ] && sleep 60
+          done
+          echo "::error::VPS injoignable après 3 tentatives — signal INFRA, aucun verdict produit rendu"
+          exit 1
+      - name: Dump feedback data — health_check and smoke exit codes decide
+        run: |
           ssh -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=20 -i ~/.ssh/id_ed25519 \
             "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
-            'cd ~/openinterests/data && for f in metrics.jsonl ratings.jsonl levels_outcomes.jsonl cards.jsonl shadow_cards.jsonl filtered_cards.jsonl; do echo "=== $f ==="; tail -n 40 "$f" 2>/dev/null || echo "(absent)"; done; echo "=== cron.log (tail) ==="; tail -n 30 cron.log 2>/dev/null; echo "=== resolver check ==="; cd ~/openinterests && { flock -w 900 /tmp/oi-tree.lock sh -c "git fetch --quiet origin main && git checkout --quiet origin/main -- deploy/resolver_check.py deploy/health_check.py deploy/smoke.py analysis/paper_executor.py" || echo "!! verrou d arbre non obtenu — CODE PERIME, le rapport qui suit ne juge pas main"; } && ./.venv/bin/python deploy/resolver_check.py 2>&1; echo "=== health check ==="; ./.venv/bin/python deploy/health_check.py 2>&1; echo "=== real-data smoke ==="; PYTHONPATH=src ./.venv/bin/python deploy/smoke.py 2>&1; echo "=== findings journal (feed for the register) ==="; grep "\"round\": \"$(date -u +%F)" data/findings.jsonl 2>/dev/null | sort -u || echo "(none today)"; echo "=== cards cohort report ==="; cd ~/openinterests && PYTHONPATH=src ./.venv/bin/python -m openinterests.cards.report 2>&1; echo "=== paper executor ==="; cd ~/openinterests && PYTHONPATH=src ./.venv/bin/python analysis/paper_executor.py 2>&1; echo "=== brief du jour ==="; sed -n 1,60p ~/openinterests/briefs/$(date -u +%F)-BTC.md 2>/dev/null || echo "(pas de brief aujourd hui — jour de check-in)"; echo "=== panel du jour ==="; for p in ~/openinterests/briefs/$(date -u +%F)-panel-*.md; do [ -f "$p" ] && echo "--- $(basename "$p") ---" && cat "$p"; done 2>/dev/null || echo "(pas de panel aujourd hui)"'
+            'cd ~/openinterests/data && for f in metrics.jsonl ratings.jsonl levels_outcomes.jsonl cards.jsonl shadow_cards.jsonl filtered_cards.jsonl; do echo "=== $f ==="; tail -n 40 "$f" 2>/dev/null || echo "(absent)"; done; echo "=== cron.log (tail) ==="; tail -n 30 cron.log 2>/dev/null; echo "=== resolver check ==="; cd ~/openinterests && { flock -w 900 /tmp/oi-tree.lock sh -c "git fetch --quiet origin main && git checkout --quiet origin/main -- deploy/resolver_check.py deploy/health_check.py deploy/smoke.py analysis/paper_executor.py" || echo "!! verrou d arbre non obtenu — CODE PERIME, le rapport qui suit ne juge pas main"; } && ./.venv/bin/python deploy/resolver_check.py 2>&1; echo "=== health check ==="; ./.venv/bin/python deploy/health_check.py 2>&1; HC=$?; echo "=== real-data smoke ==="; PYTHONPATH=src ./.venv/bin/python deploy/smoke.py 2>&1; SM=$?; echo "=== findings journal (feed for the register) ==="; grep "\"round\": \"$(date -u +%F)" data/findings.jsonl 2>/dev/null | sort -u || echo "(none today)"; echo "=== cards cohort report ==="; cd ~/openinterests && PYTHONPATH=src ./.venv/bin/python -m openinterests.cards.report 2>&1; echo "=== paper executor ==="; cd ~/openinterests && PYTHONPATH=src ./.venv/bin/python analysis/paper_executor.py 2>&1; echo "=== brief du jour ==="; sed -n 1,60p ~/openinterests/briefs/$(date -u +%F)-BTC.md 2>/dev/null || echo "(pas de brief aujourd hui — jour de check-in)"; echo "=== panel du jour ==="; for p in ~/openinterests/briefs/$(date -u +%F)-panel-*.md; do [ -f "$p" ] && echo "--- $(basename "$p") ---" && cat "$p"; done 2>/dev/null; echo "=== VERDICTS: health_check=$HC smoke=$SM (0 = green) ==="; [ "$HC" -eq 0 ] && [ "$SM" -eq 0 ]'
