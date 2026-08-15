@@ -1,36 +1,59 @@
-# LE R CUMULÉ, POOLÉ — le chiffre que personne n'a jamais calculé.
+# LE R CUMULÉ DU PROJET — les trois journaux, pas un seul.
 #
-# `cumulative` est appelé DANS `analyse(rows)`, qui tourne par cohorte.
-# Le « +0.000R » du readout quotidien est donc le cumulé d'UNE cohorte,
-# pas celui du projet. Or pooler une SOMME de R réalisés est légitime —
-# l'unité est la même partout (une carte = 1R de risque, par définition,
-# quel que soit le ruleset). Ce qui ne l'est pas, c'est pooler les
-# MOYENNES par maillon, qui mesurent « ce que cet étage ajoute ».
+# Le passage précédent a répondu pour data/filtered_cards.jsonl seul :
+# 50 résolutions, -2.430R. Ce n'est PAS le R du projet — le produit
+# lecteur (swing, intraday-1.0) journalise dans data/cards.jsonl, et le
+# contrôle mécanique dans data/shadow_cards.jsonl. Additionner un bras
+# de contrôle avec le produit n'a par ailleurs aucun sens : le bras null
+# existe pour PERDRE, sa perte est une mesure, pas un coût.
 #
-# La north star de Vincent est donc calculable aujourd'hui.
+# Donc : un tableau par journal, et un croisement ruleset x bras, pour
+# qu'on voie enfin QUI gagne et QUI perd au lieu d'une somme muette.
 cd ~/openinterests
 echo "=== now: $(date -u +%FT%TZ) ==="
-PYTHONPATH=src timeout 120 ./.venv/bin/python - <<'PY' 2>&1 | tail -30
+PYTHONPATH=src timeout 180 ./.venv/bin/python - <<'PY' 2>&1 | tail -70
 import importlib.util, statistics as st
-from collections import Counter
 from pathlib import Path
 s = importlib.util.spec_from_file_location("ra", "analysis/r_attribution.py")
 ra = importlib.util.module_from_spec(s); s.loader.exec_module(ra)
+
+def table(rows, key):
+    seen = sorted({str(r.get(key)) for r in rows})
+    for k in seen:
+        sub = [r["r"] for r in rows if str(r.get(key)) == k]
+        w = sum(1 for x in sub if x > 0)
+        print(f"  {k:18s} n={len(sub):3d}  cumule {sum(sub):+8.3f}  "
+              f"/trade {st.mean(sub):+6.3f}  W {w:2d}/{len(sub):<3d}")
+
+for name in ("cards", "filtered_cards", "shadow_cards"):
+    p = Path("data") / f"{name}.jsonl"
+    rows = ra.load_rows(p)
+    print(f"\n### {name}.jsonl : {len(rows)} resolutions"
+          + ("" if p.exists() else "  (FICHIER ABSENT)"))
+    if not rows:
+        continue
+    print(f"  TOTAL              n={len(rows):3d}  "
+          f"cumule {sum(r['r'] for r in rows):+8.3f}  "
+          f"/trade {st.mean([r['r'] for r in rows]):+6.3f}")
+    print("  -- par bras --"); table(rows, "arm")
+    print("  -- par ruleset --"); table(rows, "ruleset")
+    print("  -- par actif --"); table(rows, "asset")
+
+print("\n### croisement ruleset x bras (filtered_cards)")
 rows = ra.load_rows(Path("data/filtered_cards.jsonl"))
-print(f"{len(rows)} résolutions, toutes cohortes confondues\n")
-print(f"{'bras':10s} {'n':>4s} {'R cumulé':>10s} {'R/trade':>9s} {'W':>4s} {'L':>4s}")
-for arm in ("null", "raw", "selected", None):
-    sub = [r for r in rows if r.get("arm") == arm]
-    if not sub: continue
-    rs = [r["r"] for r in sub]
-    w = sum(1 for x in rs if x > 0); l = sum(1 for x in rs if x <= 0)
-    print(f"{str(arm):10s} {len(sub):4d} {sum(rs):+10.3f} {st.mean(rs):+9.3f} "
-          f"{w:4d} {l:4d}")
-tot = [r["r"] for r in rows]
-print(f"\n{'TOUS':10s} {len(tot):4d} {sum(tot):+10.3f} {st.mean(tot):+9.3f}")
-print("\npar ruleset :")
-for rs_ in sorted({r.get('ruleset') for r in rows}, key=str):
-    sub = [r["r"] for r in rows if r.get("ruleset") == rs_]
-    print(f"  {str(rs_):16s} n={len(sub):3d}  R cumulé {sum(sub):+8.3f}")
+for rs in sorted({str(r.get("ruleset")) for r in rows}):
+    for arm in ("null", "raw", "selected", "None"):
+        sub = [r["r"] for r in rows
+               if str(r.get("ruleset")) == rs and str(r.get("arm")) == arm]
+        if sub:
+            print(f"  {rs:16s} {arm:9s} n={len(sub):3d}  "
+                  f"cumule {sum(sub):+8.3f}  /trade {st.mean(sub):+6.3f}")
+
+print("\n### derniere resolution par journal")
+for name in ("cards", "filtered_cards", "shadow_cards"):
+    rows = ra.load_rows(Path("data") / f"{name}.jsonl")
+    days = sorted({r["day"] for r in rows if r.get("day")})
+    print(f"  {name:16s} {days[0] if days else '-'} -> "
+          f"{days[-1] if days else '-'}  ({len(days)} jours avec resolution)")
 PY
 echo "=== done ==="
