@@ -535,6 +535,17 @@ def static_checks() -> None:
     # depuis le 2026-08-11 et demandait à quelqu'un de se souvenir, six
     # semaines plus tard, de ce qui était déjà vu. Elle est structurelle
     # maintenant — à condition que le lecteur tourne.
+    # L'ETAPE 7 A-T-ELLE UN DECLENCHEUR ? La decomposition du R tournait
+    # tous les matins sans que rien ne la consomme — l'etape 7 du cycle
+    # existait en pieces et ne rebouclait pas. Cette assertion est ce qui
+    # empeche qu'elle y retourne.
+    check("analysis/optimise.py" in daily,
+          "run-daily runs stage 7 weekly — the R decomposition had no "
+          "consumer, which is what separates measuring from learning")
+    check(re.search(r'date -u \+%u.*=\s*"?7[\s\S]{0,400}optimise\.py',
+                    daily) is not None,
+          "stage 7 fires WEEKLY, not daily — a proposal generator run "
+          "every morning is a drift generator")
     check("analysis/prereg_read.py" in daily,
           "run-daily reads the pre-registered hypotheses — a registry "
           "nobody executes is a document of intent")
