@@ -1,71 +1,83 @@
-# LA SÉLECTION EST-ELLE DÉJÀ LISIBLE SUR LE BRAS RAW ?
+# MESURER, PUIS DEMANDER — dans cet ordre, et sur l'arbre à jour.
 #
-# Fait établi en lisant le code : `SELECT_MIN` ne PERD rien. Chaque
-# setup détecté est journalisé en carte `raw` AVEC son `sel_score` et le
-# détail de ses axes ; la carte `selected` n'est qu'un JUMEAU du sous-
-# ensemble qui passe. Le commentaire du scan le dit : « the exact score
-# rides EVERY raw card, so the arms are DERIVED at read time instead of
-# duplicated as cards ».
-#
-# Or `r_attribution` lit le champ `arm`, pas `sel_score` — donc il lit
-# le jumeau (n=2) au lieu de dériver la coupure sur la population raw
-# (n=17). Cette sonde mesure si la lecture dérivée est possible
-# AUJOURD'HUI, et à quel n de chaque côté.
-#
-# Elle mesure aussi les setups tués par `axis_gate`, qui eux ne sont
-# journalisés NULLE PART — la seule vraie perte de capture.
+# 1. La sélection est-elle déjà lisible sur le bras raw ? (fait établi
+#    en lisant le code : SELECT_MIN ne perd rien, chaque carte raw porte
+#    son sel_score — mais r_attribution lit le JUMEAU, n=2, au lieu de
+#    dériver la coupure sur la population raw, n=17.)
+# 2. Où en est chaque version face à sa règle d'auto-arrêt à -15R ?
+# 3. Les sièges, sur la question du jour.
 set -o pipefail
 cd ~/openinterests || exit 1
-echo "=== now: $(date -u +%FT%TZ) ==="
-PYTHONPATH=src timeout 180 ./.venv/bin/python - <<'PY' 2>&1 | tail -60
-import importlib.util, json, statistics as st
+# L'ARBRE, PAS SEULEMENT LE MARQUEUR. Le canal sonde ne synchronise que
+# deploy/.probe ; le reste du dépôt reste à ce que le dernier cron a
+# laissé, donc potentiellement des heures derrière un merge du jour.
+flock -w 900 /tmp/oi-tree.lock sh -c \
+  "git fetch --quiet origin main && git reset --hard --quiet origin/main" \
+  || { echo "ABORT: arbre non synchronise"; exit 1; }
+echo "=== head $(git rev-parse --short HEAD) · $(date -u +%FT%TZ) ==="
+
+# LA SONDE JUGE-T-ELLE LA BONNE VERSION ? Un grep sur un marqueur du
+# document, et exit 1 s'il manque : une consultation qui juge le mauvais
+# artefact est pire qu'une qui echoue, sa sortie ressemble a une reponse.
+Q=docs/consult/2026-08-15-throughput-question.md
+grep -q "TROIS portes" "$Q" || { echo "ABORT: $Q absent ou perime"; exit 1; }
+
+PYTHONPATH=src timeout 120 ./.venv/bin/python - <<'PY' 2>&1 | tail -45
+import importlib.util, statistics as st
 from collections import Counter
 from pathlib import Path
 s = importlib.util.spec_from_file_location("ra", "analysis/r_attribution.py")
 ra = importlib.util.module_from_spec(s); s.loader.exec_module(ra)
 
 rows = ra.load_rows(Path("data/filtered_cards.jsonl"),
-                    extra={"sel_score": "sel_score",
-                           "sel_judged": "sel_judged",
-                           "frontier": "sel_frontier"})
+                    extra={"sel_score": "sel_score"})
 raw = [r for r in rows if r.get("arm") == "raw"]
-print(f"bras raw resolu : n={len(raw)}")
+print(f"### bras raw resolu : n={len(raw)}")
 print("scores :", dict(sorted(Counter(
     r.get('sel_score') for r in raw).items(), key=lambda kv: str(kv[0]))))
-
-print("\n### le maillon SELECTION derive du score, par seuil")
-print(f"{'seuil':>6} {'n>=':>5} {'R/trade>=':>10} {'n<':>4} {'R/trade<':>9}"
-      f" {'lift':>7}")
+print(f"\n### maillon SELECTION derive du score (plancher {ra.LINK_MIN_N}/cote)")
+print(f"{'seuil':>6} {'n>=':>4} {'R/trade>=':>10} {'n<':>4} {'R/trade<':>9} {'lift':>7}")
 for cut in (3, 4, 5, 6):
     hi = [r["r"] for r in raw if (r.get("sel_score") or -1) >= cut]
-    lo = [r["r"] for r in raw if (r.get("sel_score") or -1) < cut
-          and r.get("sel_score") is not None]
+    lo = [r["r"] for r in raw if r.get("sel_score") is not None
+          and r["sel_score"] < cut]
     if not hi or not lo:
-        print(f"{cut:>6} {len(hi):>5} {'-':>10} {len(lo):>4} {'-':>9}"
-              f"  (un cote vide)")
+        print(f"{cut:>6} {len(hi):>4} {'-':>10} {len(lo):>4} {'-':>9}   un cote vide")
         continue
-    print(f"{cut:>6} {len(hi):>5} {st.mean(hi):>+10.3f} {len(lo):>4} "
+    print(f"{cut:>6} {len(hi):>4} {st.mean(hi):>+10.3f} {len(lo):>4} "
           f"{st.mean(lo):>+9.3f} {st.mean(hi)-st.mean(lo):>+7.3f}")
-print(f"\nplancher de lecture LINK_MIN_N = {ra.LINK_MIN_N} par cote")
+print(f"sans score : {sum(1 for r in raw if r.get('sel_score') is None)}/{len(raw)}")
 
-print("\n### cartes sans score (donc non derivables)")
-n_none = sum(1 for r in raw if r.get("sel_score") is None)
-print(f"  {n_none}/{len(raw)} cartes raw resolues ne portent pas de score")
-
-print("\n### ce que axis_gate a tue (jamais journalise)")
-log = Path("data/scan.log")
-if not log.exists():
-    log = Path("data/cron.log")
-print(f"  source: {log} ({'existe' if log.exists() else 'ABSENTE'})")
-if log.exists():
-    txt = log.read_text(encoding="utf-8", errors="ignore")[-400000:]
-    c = Counter()
-    for tok in ("no_flow", "no_positioning", "no_oi", "no_funding"):
-        c[tok] = txt.count(tok)
-    print("  occurrences dans le log :", dict(c))
-    print("  (un compteur de log n'est PAS un journal : ces setups")
-    print("   n'existent nulle part comme donnee, seulement comme nombre)")
+print("\n### chaque version face a son auto-arret (-15R)")
+from openinterests.cards import journal as J
+from openinterests.cards.report import realised_totals
+st8 = list(J.cards_state(J.load_events(Path("data/cards.jsonl"))).values())
+g = {}
+for x in st8:
+    c = x.get("card") or {}
+    g.setdefault((c.get("timeframe") or "?", c.get("ruleset") or "v1"),
+                 []).append(x)
+for k, sub in sorted(g.items()):
+    t = realised_totals(sub)
+    if not t["resolved"]:
+        continue
+    pct = min(100.0, max(0.0, t["cum_r"] / -15.0 * 100)) if t["cum_r"] < 0 else 0.0
+    print(f"  {k[0]:9s} {k[1]:14s} n={t['resolved']:3d} "
+          f"cumule {t['cum_r']:+8.3f}R  {pct:5.1f}% de -15R")
+print(f"  TOTAL produit : {realised_totals(st8)['cum_r']:+.3f}R sur "
+      f"{realised_totals(st8)['resolved']} resolutions")
 PY
-RC=${PIPESTATUS[0]}
-echo "=== done (python rc=$RC) ==="
-exit "$RC"
+echo "--- mesure terminee (rc=${PIPESTATUS[0]}) ---"
+
+# LES SIEGES. Le rc de la mesure ne doit PAS empecher l'avis : ce sont
+# deux choses independantes, et une mesure morte ne rend pas la question
+# caduque.
+set -a; . ./.env; set +a
+PYTHONPATH=src timeout 480 ./.venv/bin/python analysis/consult.py \
+    --context "$Q" --lens comex 2>&1
+RC=$?
+echo "=== consult rc=$RC ==="
+[ "$RC" -eq 0 ] || { echo "!! AUCUN AVIS RENDU"; exit "$RC"; }
+echo "--- trace persistee ---"
+cat docs/consult/2026-08-15-throughput-question-answers.md 2>/dev/null \
+  || echo "!! trace absente"
