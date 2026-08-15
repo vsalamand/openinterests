@@ -54,6 +54,52 @@ def score_split(row: dict, threshold) -> bool:
     return (row.get("sel_score") or -1) >= threshold
 
 
+def rule_split(row: dict, threshold) -> bool:
+    """Le côté de la RÈGLE COMPLÈTE de production.
+
+    Le bras de la ligne a déjà été dérivé en amont par
+    `r_attribution.derive_arms`, qui importe `select_verdict` — les
+    trois conditions (veto de structure, minimum d'axes évaluables,
+    part de 4/6) ne sont recopiées nulle part ici. Ce module LIT la
+    dérivation, il ne la refait pas.
+    """
+    return row.get("arm") == "selected"
+
+
+def _replayable(row: dict) -> bool:
+    """La règle n'est rejouable que si le bras dérivé est tranché.
+
+    `derive_arms` rend un groupe nommé (« raw (sans score) ») quand les
+    axes ne sont pas journalisés : compter ces cartes du côté « rejeté »
+    mesurerait la capture de données, pas la règle — l'exclusion que
+    l'entrée du registre déclare elle-même.
+    """
+    return row.get("arm") in ("selected", "raw")
+
+
+def split_for(entry: dict) -> tuple:
+    """(split, filtre_population, libellé) pour une entrée — ou
+    (None, None, raison) quand le seuil déclaré n'est pas évaluable.
+
+    Le choix est porté par le TYPE du seuil déclaré : un nombre est un
+    seuil de score ; la chaîne qui nomme `select_verdict` est la règle
+    complète. Évaluer l'une avec le split de l'autre mesurerait une
+    règle que la production ne fait pas tourner — le défaut exact que
+    l'entrée `selection-2.3-lift-regle-complete` a été écrite pour
+    fermer, et que ce dispatch l'empêche de reproduire. Avant lui,
+    chaque entrée passait par `score_split`, et l'entrée règle-complète
+    (seuil = une chaîne) levait un TypeError avalé par le runner.
+    """
+    t = entry.get("threshold")
+    if isinstance(t, (int, float)) and not isinstance(t, bool):
+        return score_split, None, "seuil sur sel_score"
+    if "select_verdict" in str(t):
+        return (rule_split, _replayable,
+                "règle complète, rejouée via le bras dérivé "
+                "(select_verdict importée)")
+    return None, None, f"seuil non évaluable par ce module : {t!r}"
+
+
 def _scored(rows: list) -> list:
     """Le bras raw résolu portant un score — la population que le
     registre déclare, et rien d'autre."""
@@ -86,7 +132,25 @@ def render(entries: list, rows: list) -> str:
             out.append(f"- figée par : `{e['fixed_by']}`")
         out.append(f"- {e['hypothesis']}")
         out.append(f"- exclusions : {e['exclusions']}")
-        res = prereg.evaluate(e, pop, split=score_split)
+        split, pfilter, how = split_for(e)
+        out.append(f"- évaluation : {how}")
+        if split is None:
+            # FORT ET SANS CHIFFRE. Rendre un nombre calculé avec le
+            # mauvais split ressemblerait à une mesure ; ne rien dire
+            # ressemblerait à un jour sans données. Les deux sont les
+            # défauts que ce projet paie en boucle.
+            out.append("- **ÉVALUATION NON CÂBLÉE** — aucun chiffre "
+                       "n'est rendu ; câbler le split dans "
+                       "`analysis/prereg_read.py` avant de lire cette "
+                       "entrée")
+            out.append("")
+            continue
+        pop_e = [r for r in pop if pfilter(r)] if pfilter else pop
+        if len(pop_e) < len(pop):
+            out.append(f"- {len(pop) - len(pop_e)} carte(s) écartée(s) "
+                       "faute d'axes journalisés — la règle n'est pas "
+                       "rejouable sans eux")
+        res = prereg.evaluate(e, pop_e, split=split)
         out.append(f"- **hors échantillon : {res['n']} cartes** "
                    f"({res['excluded_before_registration']} écartées comme "
                    "antérieures à l'inscription)")
@@ -113,13 +177,19 @@ def main(argv=None) -> int:
     if not jp.is_absolute():
         jp = REPO / jp
     rows = ra.derive_arms(
-        ra.load_rows(jp, extra={"sel_score": "sel_score"}))
+        ra.load_rows(jp, extra={"sel_score": "sel_score",
+                                "sel_axes": "sel_axes"}))
     entries = prereg.load(a.registry)
     print(render(entries, rows))
     # UNE ENTRÉE ALTÉRÉE FAIT SORTIR EN ERREUR. Un registre dont on peut
     # éditer les seuils après coup ne garantit rien, et le signaler dans
-    # un texte que personne ne relit reviendrait au même.
-    return 1 if any(e.get("tampered") for e in entries) else 0
+    # un texte que personne ne relit reviendrait au même. Une entrée que
+    # le module ne sait pas évaluer sort en erreur pour la même raison :
+    # un readout qui saute une hypothèse en silence est un registre
+    # partiel qui se présente comme complet.
+    bad = any(e.get("tampered") for e in entries)
+    bad = bad or any(split_for(e)[0] is None for e in entries)
+    return 1 if bad else 0
 
 
 if __name__ == "__main__":

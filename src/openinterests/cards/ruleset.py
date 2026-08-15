@@ -29,6 +29,16 @@ from __future__ import annotations
 #: for: the one remaining measurement sin is silent drift.
 RULESET = {"swing": "swing-2.3", "intraday": "intraday-1.0"}
 
+#: The $0 lab scan (`scripts/intraday_scan.py`) is its OWN product line —
+#: witness arms, never published — and stamps its own version. The brief
+#: products above never share it, but the constant lives HERE: the stamp
+#: is the cohort key, and two literals for the same key in two files is
+#: the twin-surface defect (found on 2026-08-15 with the scan carrying
+#: "intraday-2.8" while this module still said only "intraday-1.0", and
+#: nothing relating the two). One module owns every live stamp;
+#: tests/test_ruleset_stamps.py holds each of them to a RULESET.md header.
+LAB_RULESET = "intraday-2.8"
+
 #: Trade management applied by the resolver to FILLED cards of a ruleset.
 #: swing-2.0 and swing-2.1 never emitted a card (2.0 suspended pre-launch,
 #: 2.1 superseded by the validated 2.2 before its Monday launch); their

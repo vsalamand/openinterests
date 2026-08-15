@@ -38,6 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from openinterests.cards import journal as journal_mod
 from openinterests.cards import resolver as cards_resolver
+from openinterests.cards.ruleset import LAB_RULESET
 from openinterests.cards.schema import iso, new_card_id
 from openinterests.intraday import aperture
 from openinterests.intraday import dropped
@@ -72,7 +73,7 @@ from datetime import datetime, timezone
 #: because the one remaining sin is silent drift, and because
 #: `r_attribution` cohorts on this key: a wide-aperture population must
 #: never be averaged with a strict one.
-RULESET_ID = "intraday-2.8"
+RULESET_ID = LAB_RULESET
 #: The hashed management: fill at the signal close, resolve on 5m, no
 #: BE, no scratch (the assumption audit removed the overlay; BE/scratch
 #: are virtual arms computed at readout from the raw excursions).

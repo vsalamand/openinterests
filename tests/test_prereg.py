@@ -157,3 +157,93 @@ def test_the_reader_refuses_a_tampered_registry(tmp_path):
     reg.write_text(reg.read_text(encoding="utf-8").replace(
         '"threshold": 4', '"threshold": 2'), encoding="utf-8")
     assert mod.main(["--registry", str(reg), "--journal", str(journal)]) == 1
+
+
+def _load_reader():
+    import importlib.util
+    from pathlib import Path
+    repo = Path(__file__).resolve().parent.parent
+    s = importlib.util.spec_from_file_location(
+        "prereg_read", repo / "analysis" / "prereg_read.py")
+    mod = importlib.util.module_from_spec(s)
+    s.loader.exec_module(mod)
+    return mod
+
+
+def _journal_line(card_id, sel_score, sel_axes, arm="raw"):
+    import json
+    emitted = {"event": "emitted",
+               "card": {"card_id": card_id, "asset": "BTC",
+                        "created_at": "2026-08-10T00:00:00Z",
+                        "direction": "long", "ruleset": "intraday-2.8",
+                        "context": {"arm": arm, "family": "t3_capitulation",
+                                    "sel_score": sel_score,
+                                    "sel_axes": sel_axes}}}
+    resolved = {"event": "resolved", "card_id": card_id, "r": 1.0,
+                "ts": "2026-08-11T00:00:00Z"}
+    return json.dumps(emitted) + "\n" + json.dumps(resolved) + "\n"
+
+
+def test_the_full_rule_entry_is_evaluated_not_crashed(tmp_path):
+    """L'entrée règle-complète porte un seuil TEXTE. Avant le dispatch,
+    `score_split` comparait un entier à cette chaîne : TypeError à la
+    première carte éligible, avalé par le runner — l'instrument au
+    statut le plus élevé plantait en silence."""
+    mod = _load_reader()
+    reg = tmp_path / "prereg.jsonl"
+    prereg.register(reg, name="regle-complete", hypothesis="x",
+                    threshold="select_verdict() de detect22.py, importée",
+                    population="p", exclusions="e", metric="m",
+                    ts="2026-08-09T00:00:00Z")
+    axes = {"structure": True, "volume": True, "funding": True,
+            "oi": True, "cvd": True, "basis": True}
+    journal = tmp_path / "cards.jsonl"
+    journal.write_text(_journal_line("c1", 6, axes), encoding="utf-8")
+    assert mod.main(["--registry", str(reg),
+                     "--journal", str(journal)]) == 0
+
+
+def test_the_rule_split_replays_the_veto_the_score_cannot_see(tmp_path):
+    """Un score qui passe avec un veto de structure qui refuse : la
+    production rejette, le seuil de score accepterait. Le dispatch doit
+    mesurer la production."""
+    mod = _load_reader()
+    axes_vetoed = {"structure": False, "volume": True, "funding": True,
+                   "oi": True, "cvd": True, "basis": True}
+    journal = tmp_path / "cards.jsonl"
+    journal.write_text(_journal_line("c1", 5, axes_vetoed),
+                       encoding="utf-8")
+    rows = mod.ra.derive_arms(mod.ra.load_rows(
+        journal, extra={"sel_score": "sel_score",
+                        "sel_axes": "sel_axes"}))
+    (row,) = rows
+    assert mod.score_split(row, 4) is True       # le score seul accepte
+    assert mod.rule_split(row, None) is False    # la production refuse
+
+
+def test_a_row_without_axes_is_excluded_from_the_rule_not_counted_lo(
+        tmp_path):
+    mod = _load_reader()
+    journal = tmp_path / "cards.jsonl"
+    journal.write_text(_journal_line("c1", 5, None), encoding="utf-8")
+    rows = mod.ra.derive_arms(mod.ra.load_rows(
+        journal, extra={"sel_score": "sel_score",
+                        "sel_axes": "sel_axes"}))
+    (row,) = rows
+    assert mod._replayable(row) is False
+
+
+def test_an_unknown_threshold_blocks_instead_of_measuring_wrong(tmp_path):
+    """Un seuil que le module ne sait pas évaluer sort en erreur — un
+    readout qui saute une hypothèse en silence est un registre partiel
+    qui se présente comme complet."""
+    mod = _load_reader()
+    reg = tmp_path / "prereg.jsonl"
+    prereg.register(reg, name="inconnu", hypothesis="x",
+                    threshold="la médiane mobile des scores",
+                    population="p", exclusions="e", metric="m",
+                    ts="2026-08-09T00:00:00Z")
+    journal = tmp_path / "empty.jsonl"
+    journal.write_text("", encoding="utf-8")
+    assert mod.main(["--registry", str(reg),
+                     "--journal", str(journal)]) == 1
