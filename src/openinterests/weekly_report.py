@@ -232,6 +232,45 @@ def _agent_lines(cards_path, shadow_path, book: "list | None" = None) -> list:
     return out
 
 
+
+
+def gate_kpi_line(rows: list) -> str:
+    """LE KPI QUALITÉ DU GATE, dans la section que quelqu'un lit.
+
+    Vincent, 2026-08-14 : « Il faut comprendre surtout pourquoi il y a
+    des erreurs et les corriger. C'est un kpi de qualité. »
+
+    J'ai construit `analysis/gate_failures.py` le jour même et je ne l'ai
+    branché À RIEN — un instrument qui mesure la distance entre « le code
+    est juste » et « la chose déployée fait son travail », que personne
+    n'exécutait. La classe exacte que ce projet paie en boucle, reproduite
+    dans le correctif censé la fermer, deux heures après l'avoir nommée.
+
+    LE TAUX, JAMAIS LE COMPTE SEUL. « 11 rejets » se lit comme une
+    catastrophe ou comme rien selon l'humeur du lecteur ; « 11 sur 90 »
+    se lit. Et la CAUSE DOMINANTE est nommée, parce que c'est elle qui
+    dit quoi corriger : le comptage du 14 août a montré six rejets sur
+    onze pour un seul acronyme absent d'un dictionnaire.
+    """
+    fails = [m for m in rows
+             if not m.get("passed") and not m.get("aborted")
+             and (m.get("gate_class") or m.get("gate_violation"))]
+    total = len([m for m in rows if m.get("passed")]) + len(fails)
+    if not total:
+        return "Gate: no generation this week"
+    if not fails:
+        return f"Gate: 0 rejection / {total} generations"
+    classes: dict = {}
+    for m in fails:
+        k = m.get("gate_class") or "unknown"
+        classes[k] = classes.get(k, 0) + 1
+    top, n = max(classes.items(), key=lambda kv: kv[1])
+    burned = sum(float(m.get("cost_usd") or 0.0) for m in fails)
+    return (f"Gate: {len(fails)} rejection(s) / {total} generations "
+            f"({100 * len(fails) / total:.0f}%), {burned:.2f}$ burned — "
+            f"top cause `{top}` ({n})")
+
+
 def build_report(*, metrics_path, outcomes_path,
                  cards_path=None, shadow_path=None,
                  health_line: "str | None" = None,
@@ -261,6 +300,7 @@ def build_report(*, metrics_path, outcomes_path,
     if gapped:
         lines.append(f"Data gaps: {sum(gapped) / len(gapped):.1f} avg "
                      f"source failure(s) per run")
+    lines.append(gate_kpi_line(rows))
     lines.append("")
 
     lines.append(f"COÛTS (cap ~{COST_CAP_USD:.0f}$/mois)")

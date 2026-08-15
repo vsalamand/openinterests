@@ -504,3 +504,19 @@ def test_the_workflow_hands_the_gate_the_sha_that_fired_it():
     assert "git show ${{ github.sha }}:deploy/run-qa.sh" in ycode
     run_line = [ln for ln in ycode.splitlines() if "bash $S" in ln][0]
     assert "${{ github.sha }}" in run_line
+
+
+def test_the_fetch_retries_the_transient_that_killed_a_round():
+    """`cannot lock ref ... is at X but expected Y` a tué un passage le
+    2026-08-14 alors que tous les fetch de ce dépôt tiennent déjà le
+    verrou d'arbre. La cause n'est PAS épinglée — et ce test ne prétend
+    pas le contraire. Ce qu'il garde fermé : la revue n'avait rien jugé,
+    l'échec coûtait dix minutes, et le rejeu est borné pour ne pas
+    masquer un vrai problème."""
+    sh = (REPO / "deploy" / "run-qa.sh").read_text(encoding="utf-8")
+    code = "\n".join(ln for ln in sh.splitlines()
+                     if not ln.lstrip().startswith("#"))
+    assert "_fetch()" in code and "_fetch main" in code
+    assert "-ge 3" in code, "le rejeu doit être BORNÉ"
+    # et un échec définitif sort toujours en erreur
+    assert 'echo "fetch main failed"; exit 1' in code

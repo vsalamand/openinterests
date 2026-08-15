@@ -497,6 +497,17 @@ def static_checks() -> None:
                 if ln.strip().startswith("timeout-minutes:")]
         check(bool(mins) and min(mins) >= 30,
               f"{wf} allows a full pipeline run to finish (>= 30 min)")
+    # LE KPI QUALITÉ EST-IL LU ? Il a été construit et branché à rien le
+    # même jour (2026-08-14) — la classe « qui lit la sortie » reproduite
+    # dans l'instrument censé la mesurer. Cette assertion est ce qui
+    # empêche qu'il y retourne.
+    check("analysis/gate_failures.py" in daily,
+          "run-daily prints the gate quality KPI — an instrument nobody "
+          "runs measures nothing, which is the defect it exists to name")
+    wr = (REPO / "src" / "openinterests" / "weekly_report.py").read_text(
+        encoding="utf-8")
+    check("gate_kpi_line(" in wr and "gate_kpi_line(rows)" in wr,
+          "the weekly report carries the gate rejection rate in OPS")
     check("hlflow_effect.py" in daily,
           "the DAILY path runs the effect check too — it was on the "
           "manual channel only, so the unattended 06:30 restart had no "

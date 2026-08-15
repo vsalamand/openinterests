@@ -141,3 +141,46 @@ def test_no_close_means_no_bound_rather_than_a_wrong_one():
     from openinterests.prompt import forward_bound
     assert forward_bound({}, "intraday") == ""
     assert forward_bound(None, "swing") == ""
+
+
+# ---------------------------------------- l'instrument est-il LU quelque part
+
+def test_the_kpi_is_actually_wired_to_something():
+    """MON PROPRE DÉFAUT, trouvé deux heures après avoir nommé la classe.
+    `analysis/gate_failures.py` a été construit le 2026-08-14 et branché
+    à RIEN : ni le run quotidien, ni le rapport hebdo, ni le dashboard.
+    Un instrument qui mesure « la distance entre le code est juste et la
+    chose déployée fait son travail », que personne n'exécute."""
+    daily = (REPO / "deploy" / "run-daily.sh").read_text(encoding="utf-8")
+    assert "analysis/gate_failures.py" in daily
+    # et il ne doit pas pouvoir tuer le produit
+    line = [ln for ln in daily.splitlines() if "gate_failures.py" in ln][0]
+    tail = daily.split("gate_failures.py", 1)[1][:200]
+    assert "|| true" in tail, "un KPI ne bloque pas un brief"
+
+
+def test_the_weekly_report_carries_the_rate_and_the_top_cause():
+    """Le rapport du vendredi est le tableau de bord système. Un taux
+    sans sa cause dominante ne dit pas quoi corriger : le comptage du
+    14 août a montré six rejets sur onze pour un seul acronyme."""
+    from openinterests.weekly_report import gate_kpi_line
+    rows = [{"passed": True},
+            {"passed": False, "gate_class": "lexicon", "cost_usd": 0.99},
+            {"passed": False, "gate_class": "lexicon", "cost_usd": 0.96},
+            {"passed": False, "gate_class": "integrity", "cost_usd": 0.85}]
+    line = gate_kpi_line(rows)
+    assert "3 rejection(s) / 4 generations (75%)" in line
+    assert "2.80$ burned" in line
+    assert "`lexicon` (2)" in line, "la cause dominante est nommée"
+
+
+def test_the_weekly_line_does_not_count_an_api_outage_as_a_rejection():
+    from openinterests.weekly_report import gate_kpi_line
+    rows = [{"passed": False, "aborted": "generation-api:Timeout"},
+            {"passed": True}]
+    assert gate_kpi_line(rows) == "Gate: 0 rejection / 1 generations"
+
+
+def test_a_quiet_week_says_so_rather_than_dividing_by_zero():
+    from openinterests.weekly_report import gate_kpi_line
+    assert gate_kpi_line([]) == "Gate: no generation this week"

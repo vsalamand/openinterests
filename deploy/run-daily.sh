@@ -197,3 +197,12 @@ fi
 echo "--- R chain $(date -u +%H:%MZ) ---" >> data/cron.log
 PYTHONPATH=src ./.venv/bin/python analysis/r_attribution.py \
   --journal data/filtered_cards.jsonl >> data/cron.log 2>&1 || true
+
+# LE KPI QUALITÉ DU GATE, tiré tous les jours. Construit le 2026-08-14 et
+# branché à RIEN le même jour : un instrument qui mesure la distance
+# entre « le code est juste » et « la chose déployée fait son travail »,
+# que personne n'exécutait. `|| true` comme les autres lectures — un KPI
+# ne bloque pas un produit.
+echo "--- gate KPI $(date -u +%H:%MZ) ---" >> data/cron.log
+PYTHONPATH=src ./.venv/bin/python analysis/gate_failures.py \
+  --days 30 >> data/cron.log 2>&1 || true
