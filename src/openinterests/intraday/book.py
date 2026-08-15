@@ -54,6 +54,25 @@ POLICIES = {
                "max_daily_risk_r": 3.0},
 }
 
+#: LA POLITIQUE VIVE — celle dont le R est celui de l'agent.
+#:
+#: Vincent, 2026-08-15 : *« Décision arbitrage = sans limite »*. C'est
+#: le niveau auquel une règle mord, donc sa décision et pas celle de
+#: l'agent (clause du 2026-08-12) ; l'agent avait chiffré les cinq
+#: politiques, il n'avait pas à choisir.
+#:
+#: CE QUE ÇA VEUT DIRE, CONCRÈTEMENT : quand l'agent trouve quatre
+#: setups le même jour, il les prend tous les quatre. Le risque porté
+#: n'est plafonné par rien.
+#:
+#: CE QUE ÇA NE VEUT PAS DIRE : que la question est fermée. Les quatre
+#: autres politiques continuent de tourner EN PARALLÈLE sur le même
+#: flux, donc le jour où l'une d'elles bat `unlimited`, le chiffre
+#: existe déjà — la décision est réversible sans avoir rien perdu, ce
+#: qui est exactement pourquoi « sans limite » est le bon défaut à
+#: capital nul : il ne coûte que du R simulé et il achète la mesure.
+LIVE_POLICY = "unlimited"
+
 
 def _key(card: dict) -> tuple:
     return (card.get("asset"), card.get("direction"))
@@ -222,11 +241,21 @@ def render(result: dict) -> str:
         r = result.get(name)
         if not r:
             continue
-        out.append(f"| `{name}` | {r['taken']} | {r['refused']} | "
+        live = " ← **VIVE**" if name == LIVE_POLICY else ""
+        out.append(f"| `{name}`{live} | {r['taken']} | {r['refused']} | "
                    f"{r['cumulative_r']:+.2f}R | {r['refused_r']:+.2f}R |")
+    out.append("")
+    out.append(f"La politique VIVE est `{LIVE_POLICY}` — Vincent, "
+               "2026-08-15 : « Décision arbitrage = sans limite ». "
+               "L'agent prend donc tous les setups qu'il trouve, sans "
+               "plafonner le nombre de positions simultanées.")
     out.append("")
     out.append("**`R refusé` positif = la règle a coûté de l'argent.** "
                "C'est le seul chiffre qui doit décider d'un plafond, et "
                "il n'appartient pas à l'agent : le niveau auquel une "
-               "règle mord se tranche par Vincent (CLAUDE.md, 2026-08-12).")
+               "règle mord se tranche par Vincent (CLAUDE.md, 2026-08-12). "
+               "Les quatre autres politiques continuent de tourner en "
+               "parallèle, donc le jour où l'une bat la vive, le chiffre "
+               "existe déjà — la décision est réversible sans rien avoir "
+               "perdu.")
     return "\n".join(out) + "\n"

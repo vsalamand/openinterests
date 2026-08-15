@@ -6,6 +6,21 @@ runs unattended on an EU VPS; this repo is the whole system.
 
 ## Product decisions (do not re-litigate)
 
+- **STAGE 5 RUNS UNCAPPED — `unlimited` is the live portfolio policy**
+  (2026-08-15, Vincent: *"Décision arbitrage = sans limite"*). The level
+  at which a rule bites is his (2026-08-12 clause); the agent had priced
+  all five policies and had no business choosing. **What it means
+  concretely**: when the agent finds four setups the same day, it takes
+  all four — nothing caps simultaneous exposure.
+  **Why it is the right default at zero capital, and this is the part
+  worth carrying**: the four other policies keep replaying IN PARALLEL on
+  the same flow, so the day one of them beats `unlimited`, the number
+  already exists. The decision is reversible with nothing lost — an
+  uncapped book costs only simulated R and it BUYS the measurement,
+  while a cap chosen before the curve exists would have cost the curve
+  itself. `book.LIVE_POLICY`, rendered with a ← VIVE marker so the page
+  never states a policy the code does not run.
+
 - **THE READER PRODUCT IS IN SHADOW — it runs, it no longer publishes**
   (2026-08-15, Vincent: *"Ok avec A"*, on the unanimous recommendation of
   all four comex voices, which scored the state of the product 2/5 · 2/5
