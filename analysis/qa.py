@@ -59,6 +59,31 @@ PASS, BLOCK = "PASS", "BLOCK"
 #: sur Fable au premier passage : 3-5x le coût, sans un mot.)
 MAX_DIFF_CHARS = 40_000
 
+#: LE PLAFOND DE TAILLE DE LOT, appliqué par le gate lui-même.
+#:
+#: 2026-08-15, Vincent : *« comment on fait alors si tu ne respectes même
+#: pas les règles que nous avons établies ? »* La réponse honnête : une
+#: règle que l'agent doit se rappeler ne marche pas. La règle « grouper
+#: par thème » existe depuis le 2026-08-07 et a été enfreinte tout le
+#: 15 août — quatre décisions produit dans un seul diff, huit tours de
+#: revue, chaque correction repoussant la tête de branche.
+#:
+#: Ce plafond passe le seul test qui compte : **il tourne sans l'agent**.
+#: Le gate est sur CI et bloque le merge, donc il ne peut pas être
+#: sauté.
+#:
+#: LA GRANDEUR EST LE NOMBRE DE FICHIERS, pas le nombre de morceaux.
+#: Première version : je bornais les morceaux — or `split_diff` découpe
+#: par TAILLE, pas par sujet, donc un lot de vingt fichiers courts tenait
+#: en un seul morceau et passait. Le garde mesurait une approximation
+#: qui ressemblait à la règle : la classe d'erreur exacte que cette
+#: journée a produite six fois.
+#:
+#: Douze fichiers : un changement ciblé en touche trois à huit (module,
+#: test, câblage, doc). Au-delà, le lot mélange des sujets, et chaque
+#: correction relance la revue entière — huit tours le 2026-08-15.
+MAX_FILES = 12
+
 #: Ce que `_anthropic_call` rend quand TOUS les modèles répondent vide.
 #: Ce n'est pas un verdict, c'est une panne — et le premier passage sur
 #: le diff corrigé est tombé exactement dessus : le raisonnement consomme
@@ -338,6 +363,26 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
     out(f"# QA — gate de livraison (base {base})\n")
 
     chunks = split_diff(raw)
+    # LE LOT EST-IL RELISIBLE ? Au-delà du plafond, le gate ne juge pas
+    # le contenu : il refuse la FORME. Un lot qui mélange six sujets
+    # coûte un tour de revue par sujet, et chaque correction relance
+    # tout — c'est ce qui a coûté huit tours le 2026-08-15.
+    # COMPTÉ SUR LES DÉBUTS DE LIGNE, comme `split_diff`. `raw.count` sur
+    # la chaîne comptait aussi ses occurrences DANS le contenu des
+    # fichiers — `qa.py` porte lui-même le littéral `"diff --git "`, donc
+    # le gate s'attribuait trois fichiers fantômes et se bloquait sur son
+    # propre code source. Il bloquait du bon côté ; il mesurait quand
+    # même la mauvaise grandeur, ce qui est la classe d'erreur que ce
+    # projet paie en boucle.
+    n_files = sum(1 for line in raw.splitlines()
+                  if line.startswith("diff --git "))
+    if n_files > MAX_FILES:
+        out(f"QA: {n_files} fichiers modifiés — au-delà du plafond de "
+            f"{MAX_FILES}. Le lot mélange trop de sujets pour être relu.")
+        out("Découper en plusieurs livraisons est PLUS RAPIDE que de "
+            "corriger un diff dont la taille rend la revue infinie.")
+        out(f"{VERDICT_LINE} {BLOCK}")
+        return 1
     verdicts, texts = [], []
     for i, chunk in enumerate(chunks, 1):
         tag = f"\n## Morceau {i}/{len(chunks)}\n"

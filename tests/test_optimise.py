@@ -1,0 +1,254 @@
+"""ÉTAPE 7 — la boucle qui referme le cycle.
+
+Ce qui est asséré ici est ce que le module REFUSE de faire. Un
+optimiseur qui trouve toujours quelque chose à changer est un
+générateur de dérive, une semaine à la fois — donc le cas par défaut,
+et le plus important, est « aucune proposition ».
+"""
+from __future__ import annotations
+
+import importlib.util
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "analysis"))
+
+_s = importlib.util.spec_from_file_location(
+    "optimise", REPO / "analysis" / "optimise.py")
+opt = importlib.util.module_from_spec(_s)
+_s.loader.exec_module(opt)
+import r_attribution as ra  # noqa: E402
+
+
+def _cohort(links, levels):
+    return {"links": links, "levels": levels}
+
+
+def _n(n):
+    return {"n": n, "mean": 0.0}
+
+
+def test_nothing_readable_means_no_proposal():
+    """LE CAS PAR DÉFAUT, et il doit rester le plus fréquent. Sous le
+    plancher d'échantillon, la décomposition rend des chiffres et pas
+    des lectures ; proposer ici serait un réglage."""
+    result = {"cohorts": {"intraday-2.8": _cohort(
+        {"détection": 0.9, "sélection": -0.4},
+        {"null": _n(3), "raw": _n(4), "selected": _n(2)})}}
+    out = opt.propose(result, "", "2026-08-15")
+    assert out["proposal"] is None
+    assert "aucun terme lisible" in out["why"]
+
+
+def test_a_big_but_thin_term_is_not_picked_over_a_readable_one():
+    """LISIBLE est la condition, pas GRAND. Retenir le terme le plus
+    gros parce qu'il est gros, alors qu'il est sous le plancher, c'est
+    choisir le bruit le plus flatteur — du data-mining hebdomadaire."""
+    result = {"cohorts": {"c": _cohort(
+        {"détection": 0.15, "sélection": 5.0},
+        # sélection est ÉNORME mais n'a que 2 résolutions d'un côté
+        {"null": _n(20), "raw": _n(20), "selected": _n(2)})}}
+    out = opt.propose(result, "", "2026-08-15")
+    assert out["term"] == "détection", out
+    assert abs(out["value"] - 0.15) < 1e-9
+
+
+def test_a_second_bump_in_the_same_week_is_refused():
+    """Deux bumps la même semaine rendent l'attribution impossible : le
+    R de la semaine suivante ne se rattache plus à l'un ni à l'autre.
+    Ce n'est pas de la prudence, c'est la condition pour que le
+    compteur signifie quelque chose."""
+    result = {"cohorts": {"c": _cohort(
+        {"détection": 0.9},
+        {"null": _n(20), "raw": _n(20)})}}
+    changelog = "- 2026-08-13 — intraday-2.8 : trois familles\n"
+    out = opt.propose(result, changelog, "2026-08-15")
+    assert out["proposal"] is None
+    assert out["blocked_by"] == [("2026-08-13", "intraday-2.8 : trois familles")]
+    assert "attribution impossible" in out["why"]
+
+
+def test_a_bump_outside_the_window_does_not_block():
+    result = {"cohorts": {"c": _cohort(
+        {"détection": 0.9}, {"null": _n(20), "raw": _n(20)})}}
+    changelog = "- 2026-08-01 — intraday-2.5 : ancien\n"
+    out = opt.propose(result, changelog, "2026-08-15")
+    assert out["proposal"] is not None and out["blocked_by"] == []
+
+
+def test_the_report_never_names_a_threshold_level():
+    """Tout réglage qui refuse quelque chose est l'arbitrage de Vincent
+    (clause du 2026-08-12). Le module nomme le TERME et le LEVIER ; le
+    chiffre se tranche ailleurs."""
+    result = {"cohorts": {"c": _cohort(
+        {"sélection": -0.5},
+        {"raw": _n(20), "selected": _n(20), "null": _n(20)})}}
+    text = opt.render(opt.propose(result, "", "2026-08-15"), "2026-08-15")
+    assert "arbitrage de Vincent" in text
+    assert "choisir un niveau" in text
+    # aucune valeur de seuil proposée dans la prose
+    assert "SELECT_MIN" not in text
+
+
+def test_an_empty_week_says_it_is_normal_not_broken():
+    """Un module qui rend « rien » sans dire pourquoi se lit comme une
+    panne, et ce projet a déjà payé cette confusion deux jours."""
+    text = opt.render(opt.propose({"cohorts": {}}, "", "2026-08-15"),
+                      "2026-08-15")
+    assert "Aucune proposition" in text
+    assert "cas NORMAL" in text
+
+
+def test_the_floor_is_the_chain_s_own():
+    """Pas un second plancher écrit ici : celui de la chaîne, importé.
+    Deux planchers divergeraient au premier changement."""
+    import inspect
+    src = inspect.getsource(opt.dominant_term)
+    assert "ra.LINK_MIN_N" in src
+    assert opt.WINDOW_DAYS == 7
+
+
+def test_every_stage_of_the_cycle_gets_a_line():
+    """Vincent, 2026-08-15 : le rapport doit lire les SEPT étapes, pas
+    seulement le terme dominant. Le système entier s'améliore."""
+    rows = opt.stage_readings({"cohorts": {}}, 0, [])
+    assert len(rows) == 7
+    assert [r[0][0] for r in rows] == list("1234567")
+    for name, value, axis in rows:
+        assert axis, f"{name} n'a pas d'axe d'amélioration"
+
+
+def test_an_unmeasured_stage_is_named_not_filled_with_a_number():
+    """LE RÉSULTAT LE PLUS IMPORTANT DU TABLEAU. Le réflexe serait
+    d'inventer un chiffre pour remplir la ligne : ce serait le défaut
+    que ce projet paie en boucle — un nombre qui ressemble à une mesure
+    sans en être une."""
+    rows = opt.stage_readings({"cohorts": {}}, 0, [])
+    text = opt.render(opt.propose({"cohorts": {}}, "", "2026-08-15"),
+                      "2026-08-15", rows)
+    assert "non mesurée" in text
+    assert "étape(s) sur 7 sans mesure" in text
+    assert "inventer un chiffre" in text
+
+
+def test_a_readable_cohort_fills_stages_four_to_six():
+    cohort = {"links": {"détection": 0.3, "sélection": -0.2},
+              "levels": {"null": _n(20), "raw": _n(20), "selected": _n(20)},
+              "book": {"cap5": {"taken": 12, "refused": 3,
+                                "refused_r": 1.5}}}
+    rows = {r[0]: r for r in opt.stage_readings(
+        {"cohorts": {"c": cohort}}, 4, [])}
+    assert "-0.200R" in rows["4. Sélection"][1]
+    assert "lisible" == rows["4. Sélection"][2]
+    assert "12 pris" in rows["5. Exécution simulée"][1]
+    assert "+1.50R refusé" in rows["5. Exécution simulée"][1]
+    assert "4 idée(s)" in rows["1. Découverte"][1]
+
+
+def test_the_report_is_written_to_disk_dated(tmp_path):
+    """FINDING [Q3] DE LA REVUE : la sortie partait dans `cron.log`
+    derrière `|| true`. Aucun lecteur, et un échec avalé — le défaut
+    même que l'étape 7 existe pour fermer, dans sa propre livraison."""
+    briefs = tmp_path / "briefs"
+    journal = tmp_path / "empty.jsonl"
+    journal.write_text("", encoding="utf-8")
+    rc = opt.main(["--journal", str(journal), "--briefs", str(briefs),
+                   "--today", "2026-08-16", "--ruleset", str(tmp_path / "x")])
+    assert rc == 0
+    written = briefs / "2026-08-16-stage7.md"
+    assert written.exists()
+    assert "Les sept étapes" in written.read_text(encoding="utf-8")
+
+
+def test_a_report_that_cannot_be_written_exits_non_zero(tmp_path):
+    """Un rapport qu'on ne peut pas écrire n'est pas un rapport. Le
+    runner ne masque plus le code retour."""
+    journal = tmp_path / "empty.jsonl"
+    journal.write_text("", encoding="utf-8")
+    rc = opt.main(["--journal", str(journal), "--briefs", "/proc/nope",
+                   "--today", "2026-08-16", "--ruleset", str(tmp_path / "x")])
+    assert rc == 1
+
+
+def test_health_check_sees_a_stage7_report_that_stopped(tmp_path):
+    """Le lecteur : au-delà de huit jours sans rapport, l'étape 7 a
+    cessé de tourner et ça se voit."""
+    import importlib.util as ilu
+    s = ilu.spec_from_file_location("health_check",
+                                    REPO / "deploy" / "health_check.py")
+    hc = ilu.module_from_spec(s)
+    s.loader.exec_module(hc)
+    briefs = tmp_path / "briefs"
+    briefs.mkdir()
+    (briefs / "2026-08-01-stage7.md").write_text("x", encoding="utf-8")
+    now = 1786752000            # 2026-08-16
+    ok, why = hc.stage7_has_a_reader(now, briefs=briefs)
+    assert ok is False and "cessé de tourner" in why
+    (briefs / "2026-08-16-stage7.md").write_text("x", encoding="utf-8")
+    assert hc.stage7_has_a_reader(now, briefs=briefs)[0] is True
+
+
+def test_a_stage7_that_never_ran_stops_being_green(tmp_path):
+    """« Jamais tourné » ne peut pas rester indistinguable de « pas
+    encore dimanche », pour toujours.
+
+    FINDING [Q5] DU GATE sur la livraison de l'étape 7 : la branche
+    « aucun rapport » rendait `True` inconditionnellement. Si
+    `optimise.py` échouait à chaque fois — plantage, mauvais chemin,
+    permission — le contrôle restait vert indéfiniment. C'est mot pour
+    mot l'agrégateur qui n'a jamais démarré et dont personne ne s'est
+    aperçu pendant des heures.
+    """
+    import importlib.util as ilu
+    s = ilu.spec_from_file_location("health_check",
+                                    REPO / "deploy" / "health_check.py")
+    hc = ilu.module_from_spec(s)
+    s.loader.exec_module(hc)
+    briefs = tmp_path / "briefs"
+    briefs.mkdir()
+    now = 1786752000            # 2026-08-16
+
+    # Deux jours après la mise en service : l'attente est normale.
+    ok, why = hc.stage7_has_a_reader(now, briefs=briefs, since="2026-08-14")
+    assert ok is True, why
+    assert "aucun rapport encore" in why, why
+
+    # Un mois après, toujours rien : ce n'est plus de la patience.
+    ok, why = hc.stage7_has_a_reader(now, briefs=briefs, since="2026-07-14")
+    assert ok is False, why
+    assert "jamais tourné" in why, why
+
+
+def test_the_stage7_severity_follows_the_cause(tmp_path):
+    """FINDING [Q3] : tout partait en `warn`, y compris une panne.
+
+    « Aucun rapport encore » est de l'attente ; « l'étape a cessé de
+    tourner » est un échec. Les rendre au même niveau est exactement ce
+    que ce projet paie — des pannes restées au niveau log.
+
+    Le test EXÉCUTE la règle de sévérité sur les raisons que la fonction
+    produit vraiment. Première version : il relisait le site d'appel
+    dans le source — la faute que le gate venait de relever deux fois
+    dans le même lot.
+    """
+    import importlib.util as ilu
+    s = ilu.spec_from_file_location("health_check",
+                                    REPO / "deploy" / "health_check.py")
+    hc = ilu.module_from_spec(s)
+    s.loader.exec_module(hc)
+    briefs = tmp_path / "briefs"
+    briefs.mkdir()
+    now = 1786752000            # 2026-08-16
+
+    _ok, waiting = hc.stage7_has_a_reader(now, briefs=briefs,
+                                          since="2026-08-14")
+    assert hc.stage7_is_only_waiting(waiting), waiting
+
+    _ok, never = hc.stage7_has_a_reader(now, briefs=briefs,
+                                        since="2026-07-14")
+    assert not hc.stage7_is_only_waiting(never), never
+
+    (briefs / "2026-08-01-stage7.md").write_text("x", encoding="utf-8")
+    _ok, stopped = hc.stage7_has_a_reader(now, briefs=briefs)
+    assert not hc.stage7_is_only_waiting(stopped), stopped

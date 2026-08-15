@@ -557,3 +557,60 @@ def test_a_model_failure_blocks_instead_of_buying_another_one():
     assert rc == 1, text
     assert qa.BLOCK in text
     assert len(calls) == 1, "le gate a réessayé avec un autre modèle"
+
+
+def test_a_batch_too_large_to_review_is_refused_on_its_shape():
+    """Vincent, 2026-08-15 : « comment on fait si tu ne respectes même
+    pas les règles qu'on a établies ? »
+
+    La règle « grouper par thème » existe depuis le 2026-08-07 et a été
+    enfreinte toute la journée du 15 août : quatre décisions produit
+    dans un diff, huit tours de revue. Une règle que l'agent doit se
+    rappeler ne marche pas ; celle-ci tourne sur CI et bloque le merge.
+    """
+    diff = "".join(
+        f"diff --git a/f{i}.py b/f{i}.py\n--- a/f{i}.py\n+++ b/f{i}.py\n"
+        f"@@\n+ligne {i}\n" for i in range(qa.MAX_FILES + 3))
+    calls = []
+    lines = []
+    rc = qa.run_qa(diff=diff, call=lambda p, b: calls.append(b) or "PASS",
+                   out=lines.append)
+    text = "\n".join(lines)
+    assert rc == 1, text
+    assert qa.BLOCK in text
+    assert "fichiers modifiés" in text and "plafond" in text
+    assert calls == [], "le gate a payé un modèle sur un lot irrelisible"
+
+
+def test_the_cap_counts_files_not_mentions_of_the_word_file():
+    """Un fichier qui PARLE de `diff --git` n'est pas douze fichiers.
+
+    Première version du plafond : `raw.count("diff --git ")`, qui compte
+    aussi les occurrences DANS le contenu des fichiers. `qa.py` porte
+    lui-même ce littéral, donc le gate s'attribuait des fichiers
+    fantômes et a bloqué son propre lot sur son propre code source.
+
+    Il bloquait du bon côté — mais il mesurait une grandeur qui n'est
+    pas celle de la règle, et un garde-fou qui mesure autre chose que ce
+    qu'il annonce finit par se tromper dans l'autre sens.
+    """
+    body = "".join(f'+    if line.startswith("diff --git "):  # {i}\n'
+                   for i in range(qa.MAX_FILES + 5))
+    diff = ("diff --git a/qa.py b/qa.py\n--- a/qa.py\n+++ b/qa.py\n@@\n"
+            + body)
+    lines = []
+    rc = qa.run_qa(diff=diff,
+                   call=lambda p, b: f"{qa.VERDICT_LINE} {qa.PASS}",
+                   out=lines.append)
+    text = "\n".join(lines)
+    assert "plafond" not in text, text
+    assert rc == 0, text
+
+
+def test_a_batch_within_the_cap_is_still_reviewed():
+    """Le plafond refuse une FORME, il ne remplace pas la revue."""
+    diff = ("diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@\n+x\n")
+    lines = []
+    rc = qa.run_qa(diff=diff, call=lambda p, b: f"{qa.VERDICT_LINE} {qa.PASS}",
+                   out=lines.append)
+    assert rc == 0, "\n".join(lines)
