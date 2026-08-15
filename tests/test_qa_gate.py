@@ -582,6 +582,31 @@ def test_a_batch_too_large_to_review_is_refused_on_its_shape():
     assert calls == [], "le gate a payé un modèle sur un lot irrelisible"
 
 
+def test_the_cap_counts_files_not_mentions_of_the_word_file():
+    """Un fichier qui PARLE de `diff --git` n'est pas douze fichiers.
+
+    Première version du plafond : `raw.count("diff --git ")`, qui compte
+    aussi les occurrences DANS le contenu des fichiers. `qa.py` porte
+    lui-même ce littéral, donc le gate s'attribuait des fichiers
+    fantômes et a bloqué son propre lot sur son propre code source.
+
+    Il bloquait du bon côté — mais il mesurait une grandeur qui n'est
+    pas celle de la règle, et un garde-fou qui mesure autre chose que ce
+    qu'il annonce finit par se tromper dans l'autre sens.
+    """
+    body = "".join(f'+    if line.startswith("diff --git "):  # {i}\n'
+                   for i in range(qa.MAX_FILES + 5))
+    diff = ("diff --git a/qa.py b/qa.py\n--- a/qa.py\n+++ b/qa.py\n@@\n"
+            + body)
+    lines = []
+    rc = qa.run_qa(diff=diff,
+                   call=lambda p, b: f"{qa.VERDICT_LINE} {qa.PASS}",
+                   out=lines.append)
+    text = "\n".join(lines)
+    assert "plafond" not in text, text
+    assert rc == 0, text
+
+
 def test_a_batch_within_the_cap_is_still_reviewed():
     """Le plafond refuse une FORME, il ne remplace pas la revue."""
     diff = ("diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@\n+x\n")

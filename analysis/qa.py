@@ -367,7 +367,15 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
     # le contenu : il refuse la FORME. Un lot qui mélange six sujets
     # coûte un tour de revue par sujet, et chaque correction relance
     # tout — c'est ce qui a coûté huit tours le 2026-08-15.
-    n_files = raw.count("diff --git ")
+    # COMPTÉ SUR LES DÉBUTS DE LIGNE, comme `split_diff`. `raw.count` sur
+    # la chaîne comptait aussi ses occurrences DANS le contenu des
+    # fichiers — `qa.py` porte lui-même le littéral `"diff --git "`, donc
+    # le gate s'attribuait trois fichiers fantômes et se bloquait sur son
+    # propre code source. Il bloquait du bon côté ; il mesurait quand
+    # même la mauvaise grandeur, ce qui est la classe d'erreur que ce
+    # projet paie en boucle.
+    n_files = sum(1 for line in raw.splitlines()
+                  if line.startswith("diff --git "))
     if n_files > MAX_FILES:
         out(f"QA: {n_files} fichiers modifiés — au-delà du plafond de "
             f"{MAX_FILES}. Le lot mélange trop de sujets pour être relu.")
