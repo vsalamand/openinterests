@@ -64,22 +64,25 @@ POLICIES = {
 
 #: LA POLITIQUE VIVE — celle dont le R est celui de l'agent.
 #:
-#: Vincent, 2026-08-15 : *« Décision arbitrage = sans limite »*. C'est
-#: le niveau auquel une règle mord, donc sa décision et pas celle de
-#: l'agent (clause du 2026-08-12) ; l'agent avait chiffré les cinq
-#: politiques, il n'avait pas à choisir.
+#: Vincent, 2026-08-15, en deux temps : d'abord *« Décision arbitrage =
+#: sans limite »*, puis, après avoir proposé un plafond de 5R et vu
+#: qu'il était déjà exprimable, *« on suit ta recommandation cap5 »*.
+#: C'est le niveau auquel une règle mord, donc sa décision et pas celle
+#: de l'agent (clause du 2026-08-12) ; l'agent chiffre, il ne choisit
+#: pas.
 #:
-#: CE QUE ÇA VEUT DIRE, CONCRÈTEMENT : quand l'agent trouve quatre
-#: setups le même jour, il les prend tous les quatre. Le risque porté
-#: n'est plafonné par rien.
+#: CE QUE ÇA VEUT DIRE, CONCRÈTEMENT : l'agent porte au maximum CINQ
+#: positions en même temps. Une carte valant 1R de risque par
+#: construction de son stop, « max 5R toutes positions confondues » et
+#: « 5 positions ouvertes » sont la même règle — et une position qui se
+#: ferme rend sa place, contrairement à un budget quotidien.
 #:
-#: CE QUE ÇA NE VEUT PAS DIRE : que la question est fermée. Les quatre
-#: autres politiques continuent de tourner EN PARALLÈLE sur le même
-#: flux, donc le jour où l'une d'elles bat `unlimited`, le chiffre
-#: existe déjà — la décision est réversible sans avoir rien perdu, ce
-#: qui est exactement pourquoi « sans limite » est le bon défaut à
-#: capital nul : il ne coûte que du R simulé et il achète la mesure.
-LIVE_POLICY = "unlimited"
+#: CE QUE ÇA NE VEUT PAS DIRE : que la question est fermée. Les autres
+#: politiques continuent de tourner EN PARALLÈLE sur le même flux,
+#: `unlimited` en tête comme bras de référence obligatoire — donc « ce
+#: que le plafond a coûté » reste une soustraction et jamais une
+#: histoire, et le jour où une autre le bat, le chiffre existe déjà.
+LIVE_POLICY = "cap5"
 
 
 def _key(card: dict) -> tuple:
@@ -254,9 +257,10 @@ def render(result: dict) -> str:
                    f"{r['cumulative_r']:+.2f}R | {r['refused_r']:+.2f}R |")
     out.append("")
     out.append(f"La politique VIVE est `{LIVE_POLICY}` — Vincent, "
-               "2026-08-15 : « Décision arbitrage = sans limite ». "
-               "L'agent prend donc tous les setups qu'il trouve, sans "
-               "plafonner le nombre de positions simultanées.")
+               "2026-08-15. L'agent porte au maximum CINQ positions en "
+               "même temps ; une position fermée rend sa place. "
+               "`unlimited` reste le bras de référence, donc ce que le "
+               "plafond coûte se lit par soustraction.")
     out.append("")
     out.append("**`R refusé` positif = la règle a coûté de l'argent.** "
                "C'est le seul chiffre qui doit décider d'un plafond, et "

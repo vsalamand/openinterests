@@ -9,8 +9,11 @@ def test_the_live_policy_is_the_one_vincent_arbitrated():
     passer par lui.
     """
     from openinterests.intraday import book
-    assert book.LIVE_POLICY == "unlimited"
+    assert book.LIVE_POLICY == "cap5"
     assert book.LIVE_POLICY in book.POLICIES
+    # `unlimited` reste dans la table quoi qu'il arrive : sans le bras
+    # de référence, « ce que le plafond a coûté » redevient une histoire
+    assert "unlimited" in book.POLICIES
 
 
 def test_every_other_policy_keeps_running_beside_the_live_one():
@@ -40,7 +43,8 @@ def test_the_rendered_book_names_the_live_policy():
     from openinterests.intraday import book
     cards = [{"card_id": "a", "asset": "BTC", "direction": "long", "ts": 100}]
     text = book.render(book.replay(cards, {"a": {"r": 1.0, "ts": 900}}))
-    assert "VIVE" in text and "sans limite" in text
+    assert "VIVE" in text and "CINQ positions" in text
+    assert "`cap5`" in text
 
 
 def test_five_R_carried_at_once_is_five_open_positions():
