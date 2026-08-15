@@ -26,6 +26,27 @@ def _scan(tmp_path, monkeypatch):
     spec.loader.exec_module(mod)
     monkeypatch.setattr(mod, "CACHE_DIR", tmp_path)
     monkeypatch.setattr(mod, "ASSETS", ("BTC",))
+    # LE RÉSEAU EST SCELLÉ, PAS SEULEMENT ABSENT. `_fetch_day_context`
+    # appelle les vrais adaptateurs quand aucun seam n'est injecté, et
+    # quatre tests ne passaient ICI que parce que ce conteneur est
+    # géo-bloqué : le premier run CI (runner non bloqué, 2026-08-15) a
+    # obtenu un vrai premium Coinbase contre des prix de fixture — la
+    # classe exacte du fix `oi_fetcher` du 2026-08-09. Sceller les
+    # adaptateurs rend le comportement identique partout : un défaut
+    # non injecté échoue proprement et retombe sur l'état du brief,
+    # comme les tests le supposaient. Les tests du chemin live gardent
+    # leurs fakes injectés, qui contournent ces défauts.
+    import openinterests.data.adapters.coinbase as _cb
+    import openinterests.data.adapters.deribit as _dr
+    import openinterests.data.adapters.hyperliquid as _hl
+
+    def _sealed(*_a, **_k):
+        raise RuntimeError(
+            "network sealed in tests — inject a fetcher seam")
+
+    monkeypatch.setattr(_cb, "fetch_candles", _sealed)
+    monkeypatch.setattr(_dr, "fetch_option_chain", _sealed)
+    monkeypatch.setattr(_hl, "fetch_whale_positions", _sealed)
     return mod
 
 

@@ -1218,6 +1218,25 @@ fakes, zero network.
 
 ## Dev workflow
 
+- **THE GUARDRAILS RUN WITHOUT THE AGENT** (2026-08-15, Vincent: *"go
+  pour le noyau convergé"*, on the 4/4 CTO-seat convergence in
+  docs/consult/2026-08-15-ci-enforcement.md — the week's review had
+  found the deeper cause of every agent-error class: the agent was
+  verified only by artifacts the agent writes). Four pieces:
+  `tests.yml` runs the full suite on EVERY push and PR, chromium
+  installed, a "no headless chromium" skip is a FAILURE (V-57 class);
+  `qa.yml` REFUSES to judge a SHA without a green `tests` check (the
+  agent merges via API, so a red check alone stops nothing — the gate's
+  refusal is the net, branch protection the belt: Vincent's one manual
+  step, Settings → Branches → require `tests`); `report.yml` runs DAILY
+  at 07:45 UTC and the exit codes of health_check and smoke decide its
+  conclusion (they were promised as "exit 1 = FAIL" and read by
+  nothing), with INFRA (VPS unreachable, retried) separated from
+  PRODUCT failure so red stays a signal; and **docs/CI-LIMITS.md** is
+  the versioned boundary of what a green CI never attests (live
+  market shapes, crons firing, daemon bytes, Telegram delivery) — the
+  smoke/health/effect checks on the VPS answer those, and citing "CI
+  is green" for them is a category error.
 - Tests: `uv run --with pytest --with playwright python -m pytest tests -q`
   (system python has no pytest/pydantic). All green before any push.
   **`--with playwright` is not optional**: without it the 19 render tests
