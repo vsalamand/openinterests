@@ -74,13 +74,24 @@ def test_the_endpoint_ignores_the_order_and_the_drawdown_follows_clustering():
     assert alternating["max_drawdown_pct"] > -2.0
 
 
-def test_a_corrupt_R_fails_loudly_instead_of_printing_a_negative_capital():
+def test_a_corrupt_R_is_refused_by_the_primitive():
     """Un R en dessous de −100 signifierait une carte perdant cent fois
     son propre risque : ce n'est pas un mauvais trade, c'est une donnée
     corrompue, et la traiter comme un résultat afficherait un capital
     négatif présenté comme un fait."""
     with pytest.raises(ValueError, match="corrompue"):
-        equity.curve(_rows(-150.0))
+        equity.factor(-150.0)
+
+
+def test_one_corrupt_row_does_not_take_the_whole_curve_down():
+    """CONSTAT [Q2] DU GATE QA : la courbe propageait l'erreur jusqu'au
+    rendu, donc une seule carte fautive effaçait la page entière — on
+    perdait aussi les trente autres, correctes. Sautée, mais JAMAIS en
+    silence : le compte revient dans le résultat."""
+    c = equity.curve(_rows(-1.0, -150.0, 1.0))
+    assert c["n"] == 2, "la ligne corrompue a été comptée"
+    assert c["skipped"] == [-150.0]
+    assert abs(c["end"] - 10000 * 0.99 * 1.01) < 1e-6
 
 
 def test_an_empty_journal_is_the_starting_capital_and_not_zero():

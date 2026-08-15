@@ -79,15 +79,32 @@ def curve(rows: list, *, start: float = START_EQUITY) -> dict:
     peak = eq
     worst = 0.0
     points = [eq]
+    used = 0
+    skipped: list = []
     for row in ordered:
-        eq *= factor(row["r"])
+        # UNE LIGNE CORROMPUE NE FAIT PAS TOMBER LA PAGE (constat [Q2] du
+        # gate QA). `factor` lève, parce qu'une primitive doit dire non à
+        # une donnée impossible ; mais faire dépendre TOUT le dashboard
+        # d'une seule carte fautive remplacerait un chiffre douteux par
+        # une page blanche, ce qui est pire : on perdrait aussi les
+        # trente autres cartes, correctes.
+        #
+        # Sautée, JAMAIS en silence : le compte revient dans le résultat
+        # et s'affiche, sinon la page dirait « voici la courbe » sur une
+        # population amputée.
+        try:
+            eq *= factor(row["r"])
+        except ValueError:
+            skipped.append(row.get("r"))
+            continue
+        used += 1
         peak = max(peak, eq)
         worst = min(worst, eq / peak - 1.0)
         points.append(eq)
     return {"start": float(start), "end": eq,
             "pct": (eq / start - 1.0) * 100.0 if start else 0.0,
             "peak": peak, "max_drawdown_pct": worst * 100.0,
-            "n": len(ordered), "points": points}
+            "n": used, "skipped": skipped, "points": points}
 
 
 def unit_value(equity: float) -> float:

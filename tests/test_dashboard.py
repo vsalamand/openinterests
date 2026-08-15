@@ -691,3 +691,40 @@ def test_the_banner_label_is_one_string_shared_by_both_sides(tmp_path):
     assert NORTH_STAR_LABEL in html
     (pub / "index.html").write_text(html, encoding="utf-8")
     assert hc.north_star_is_displayed(repo=repo, public_dir=pub)[0] is True
+
+
+def test_the_curve_and_the_pooled_total_read_the_same_states(monkeypatch):
+    """CONSTAT [Q6] DU GATE : rien ne PROUVAIT que la courbe et le R
+    cumulé décrivaient la même population, alors que c'était le but
+    annoncé. Ce test intercepte les deux appels et compare l'objet reçu.
+    """
+    from openinterests.cards import report as rpt
+    seen = {}
+    real_totals, real_eq = rpt.realised_totals, rpt.realised_equity
+
+    def spy_totals(s):
+        seen["totals"] = s
+        return real_totals(s)
+
+    def spy_equity(s):
+        seen["equity"] = s
+        return real_eq(s)
+
+    monkeypatch.setattr(rpt, "realised_totals", spy_totals)
+    monkeypatch.setattr(rpt, "realised_equity", spy_equity)
+    states = [{"status": "target_hit", "r": 2.0, "card": _vcard()},
+              {"status": "invalidated", "r": -1.0, "card": _vcard()}]
+    render_dashboard(states=states, spots={}, report="", now_ts=NOW)
+    assert seen["totals"] is seen["equity"], \
+        "le R cumulé et la courbe lisent deux listes différentes"
+
+
+def test_a_curve_missing_cards_says_so_on_the_page():
+    """Une courbe amputée qui se présente comme complète est pire qu'une
+    erreur : elle a l'air d'un fait."""
+    import re
+    states = [{"status": "invalidated", "r": -1.0, "card": _vcard()},
+              {"status": "invalidated", "r": -150.0, "card": _vcard()}]
+    html = render_dashboard(states=states, spots={}, report="", now_ts=NOW)
+    body = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
+    assert "écartée" in body and "R impossible" in body

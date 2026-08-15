@@ -330,6 +330,11 @@ def render_dashboard(*, states: list, spots: dict, report: str,
             f'<td><span class="big short">{eq["max_drawdown_pct"]:.1f}%</span> '
             '<span class="k">creux maximal</span></td>'
             '</tr></table>')
+        if eq.get("skipped"):
+            body.append('<p class="k warn">⚠ '
+                        f'{len(eq["skipped"])} carte(s) écartée(s) de la '
+                        'courbe pour R impossible — la courbe porte donc '
+                        'moins de cartes que le R cumulé ci-dessus.</p>')
         body.append('<p class="k">Capital <b>fictif</b> : aucun euro ne '
                     'bouge. 1R vaut 1&nbsp;% du capital COURANT, donc les '
                     'positions rétrécissent après des pertes et le compte '
