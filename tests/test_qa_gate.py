@@ -557,3 +557,35 @@ def test_a_model_failure_blocks_instead_of_buying_another_one():
     assert rc == 1, text
     assert qa.BLOCK in text
     assert len(calls) == 1, "le gate a réessayé avec un autre modèle"
+
+
+def test_a_batch_too_large_to_review_is_refused_on_its_shape():
+    """Vincent, 2026-08-15 : « comment on fait si tu ne respectes même
+    pas les règles qu'on a établies ? »
+
+    La règle « grouper par thème » existe depuis le 2026-08-07 et a été
+    enfreinte toute la journée du 15 août : quatre décisions produit
+    dans un diff, huit tours de revue. Une règle que l'agent doit se
+    rappeler ne marche pas ; celle-ci tourne sur CI et bloque le merge.
+    """
+    diff = "".join(
+        f"diff --git a/f{i}.py b/f{i}.py\n--- a/f{i}.py\n+++ b/f{i}.py\n"
+        f"@@\n+ligne {i}\n" for i in range(qa.MAX_FILES + 3))
+    calls = []
+    lines = []
+    rc = qa.run_qa(diff=diff, call=lambda p, b: calls.append(b) or "PASS",
+                   out=lines.append)
+    text = "\n".join(lines)
+    assert rc == 1, text
+    assert qa.BLOCK in text
+    assert "fichiers modifiés" in text and "plafond" in text
+    assert calls == [], "le gate a payé un modèle sur un lot irrelisible"
+
+
+def test_a_batch_within_the_cap_is_still_reviewed():
+    """Le plafond refuse une FORME, il ne remplace pas la revue."""
+    diff = ("diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@\n+x\n")
+    lines = []
+    rc = qa.run_qa(diff=diff, call=lambda p, b: f"{qa.VERDICT_LINE} {qa.PASS}",
+                   out=lines.append)
+    assert rc == 0, "\n".join(lines)

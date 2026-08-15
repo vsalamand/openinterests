@@ -128,14 +128,13 @@ def test_the_registry_in_the_repo_is_intact_and_declares_the_burned_probe():
         "la sonde qui a grillé l'échantillon doit être exploratoire"
     live = by_name["select-min-4-lift"]
     assert live["exploratory"] is False and live["threshold"] == 4
-    # le seuil inscrit est celui de la PRODUCTION, pas un nouveau choisi
-    # au vu des R — ce serait le reparamétrage interdit
-    import importlib.util
-    s = importlib.util.spec_from_file_location(
-        "ra", repo / "analysis" / "r_attribution.py")
-    ra = importlib.util.module_from_spec(s)
-    s.loader.exec_module(ra)
-    assert live["threshold"] == ra.DERIVED_SELECT_MIN
+    # le seuil inscrit est celui de la PRODUCTION, lu à sa source — pas
+    # une valeur recopiée dans la couche d'analyse, qui divergerait au
+    # premier changement de règle
+    import sys
+    sys.path.insert(0, str(repo / "src"))
+    from openinterests.intraday.detect22 import SELECT_MIN
+    assert live["threshold"] == SELECT_MIN
 
 
 def test_the_reader_refuses_a_tampered_registry(tmp_path):

@@ -144,3 +144,46 @@ def test_a_readable_cohort_fills_stages_four_to_six():
     assert "12 pris" in rows["5. Exécution simulée"][1]
     assert "+1.50R refusé" in rows["5. Exécution simulée"][1]
     assert "4 idée(s)" in rows["1. Découverte"][1]
+
+
+def test_the_report_is_written_to_disk_dated(tmp_path):
+    """FINDING [Q3] DE LA REVUE : la sortie partait dans `cron.log`
+    derrière `|| true`. Aucun lecteur, et un échec avalé — le défaut
+    même que l'étape 7 existe pour fermer, dans sa propre livraison."""
+    briefs = tmp_path / "briefs"
+    journal = tmp_path / "empty.jsonl"
+    journal.write_text("", encoding="utf-8")
+    rc = opt.main(["--journal", str(journal), "--briefs", str(briefs),
+                   "--today", "2026-08-16", "--ruleset", str(tmp_path / "x")])
+    assert rc == 0
+    written = briefs / "2026-08-16-stage7.md"
+    assert written.exists()
+    assert "Les sept étapes" in written.read_text(encoding="utf-8")
+
+
+def test_a_report_that_cannot_be_written_exits_non_zero(tmp_path):
+    """Un rapport qu'on ne peut pas écrire n'est pas un rapport. Le
+    runner ne masque plus le code retour."""
+    journal = tmp_path / "empty.jsonl"
+    journal.write_text("", encoding="utf-8")
+    rc = opt.main(["--journal", str(journal), "--briefs", "/proc/nope",
+                   "--today", "2026-08-16", "--ruleset", str(tmp_path / "x")])
+    assert rc == 1
+
+
+def test_health_check_sees_a_stage7_report_that_stopped(tmp_path):
+    """Le lecteur : au-delà de huit jours sans rapport, l'étape 7 a
+    cessé de tourner et ça se voit."""
+    import importlib.util as ilu
+    s = ilu.spec_from_file_location("health_check",
+                                    REPO / "deploy" / "health_check.py")
+    hc = ilu.module_from_spec(s)
+    s.loader.exec_module(hc)
+    briefs = tmp_path / "briefs"
+    briefs.mkdir()
+    (briefs / "2026-08-01-stage7.md").write_text("x", encoding="utf-8")
+    now = 1786752000            # 2026-08-16
+    ok, why = hc.stage7_has_a_reader(now, briefs=briefs)
+    assert ok is False and "cessé de tourner" in why
+    (briefs / "2026-08-16-stage7.md").write_text("x", encoding="utf-8")
+    assert hc.stage7_has_a_reader(now, briefs=briefs)[0] is True

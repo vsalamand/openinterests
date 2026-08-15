@@ -95,23 +95,6 @@ CHAIN = (
     ("sélection", "raw", "selected"),
 )
 
-#: LE SEUIL DE SÉLECTION TEL QU'IL A ÉTÉ ÉMIS. Le maillon sélection se
-#: dérive du score porté par chaque carte `raw`, PAS du bras jumeau.
-#:
-#: Phase 1.3 (docs/PLAN-FINIR.md), demandée par le siège CTO le
-#: 2026-08-15 : *« corriger r_attribution : dériver le maillon sélection
-#: de la population raw via sel_score, reléguer selected à archive »*.
-#: Le scan journalise le score exact sur CHAQUE carte raw — son propre
-#: commentaire dit « the arms are DERIVED at read time instead of
-#: duplicated as cards » — et le lecteur lisait quand même le duplicata,
-#: qui portait 2 résolutions contre 17.
-#:
-#: LA VALEUR N'EST PAS UN CHOIX. C'est `SELECT_MIN`, le seuil que la
-#: production applique depuis toujours : dériver AVEC LUI est une lecture
-#: de ce qui s'est passé. En choisir un autre au vu des R par seuil
-#: serait du reparamétrage jusqu'au vert, interdit par la clause du
-#: 2026-08-11 et signalé par Risk dans les quatre voix.
-DERIVED_SELECT_MIN = 4
 
 
 #: Le bras des cartes `selected` déjà émises. Elles ne sont ni lues ni

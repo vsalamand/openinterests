@@ -847,6 +847,41 @@ def daily_skips(now_ts: int, repo=None) -> "tuple[bool, str]":
     return True, f"{len(fresh)} daily skip(s) in 3 days"
 
 
+def stage7_has_a_reader(now_ts: int, briefs=None) -> "tuple[bool, str]":
+    """(ok, pourquoi) — le rapport hebdomadaire de l'étape 7 existe-t-il ?
+
+    FINDING [Q3] DE LA REVUE, sur la première livraison de l'étape 7 :
+    sa sortie partait dans `cron.log` derrière `|| true`. Aucun lecteur,
+    et un échec avalé — exactement le défaut que cette étape existe pour
+    fermer, reproduit dans sa propre livraison.
+    
+    Le rapport s'écrit maintenant daté dans `briefs/`. Ce contrôle est
+    le lecteur : au-delà de huit jours sans rapport, l'étape 7 a cessé
+    de tourner et ça se voit.
+
+    WARN et non FAIL : l'étape est hebdomadaire, et le premier dimanche
+    n'est pas encore passé le jour de sa livraison.
+    """
+    d = Path(briefs) if briefs else (REPO / "briefs")
+    if not d.exists():
+        return True, "aucun répertoire de briefs — rien à attendre"
+    reports = sorted(d.glob("*-stage7.md"))
+    if not reports:
+        return True, ("aucun rapport encore — l'étape 7 est hebdomadaire, "
+                      "le premier dimanche n'est peut-être pas passé")
+    last = reports[-1].name[:10]
+    from datetime import datetime as _dt
+    try:
+        age = (now_ts - _dt.strptime(last, "%Y-%m-%d").replace(
+            tzinfo=timezone.utc).timestamp()) / 86400
+    except ValueError:
+        return False, f"nom de rapport illisible : {reports[-1].name}"
+    if age > 8:
+        return False, (f"dernier rapport il y a {age:.0f} jours ({last}) — "
+                       "l'étape 7 a cessé de tourner")
+    return True, f"dernier rapport {last} ({age:.0f} j)"
+
+
 def shadow_is_visible(env=None, public_dir=None) -> "tuple[bool, str]":
     """(ok, pourquoi) — si le produit est en shadow, la page le DIT-elle ?
 
@@ -1038,6 +1073,8 @@ def vps_checks(today: str) -> None:
     check(ok, f"the north star is on the page: {why}")
     ok, why = shadow_is_visible()
     check(ok, f"shadow state: {why}")
+    ok, why = stage7_has_a_reader(_now)
+    check(ok, f"stage 7: {why}", warn=True)
     # LE COMPTEUR D'ÉCHECS D'ÉCRITURE DU JOURNAL DES REJETS A UN LECTEUR.
     # Sans ceci il ne partait que dans cron.log — « écrit dans un log que
     # personne ne relit », la classe exacte que ce journal existe pour

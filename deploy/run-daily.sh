@@ -243,8 +243,15 @@ PYTHONPATH=src ./.venv/bin/python analysis/r_attribution.py \
 # consommait : c'est ce trou que cette ligne ferme.
 if [ "$(date -u +%u)" = "7" ]; then
   echo "--- etape 7 $(date -u +%H:%MZ) ---" >> data/cron.log
-  PYTHONPATH=src ./.venv/bin/python analysis/optimise.py \
-    --journal data/filtered_cards.jsonl >> data/cron.log 2>&1 || true
+  # PAS DE `|| true` ICI. La sortie de l'etape 7 est un RAPPORT, pas une
+  # trace : un echec avale par `|| true` reproduirait le defaut que
+  # cette etape existe pour fermer (finding [Q3] de la revue). Le
+  # rapport s'ecrit dans briefs/{date}-stage7.md, et health_check
+  # verifie sa fraicheur.
+  if ! PYTHONPATH=src ./.venv/bin/python analysis/optimise.py \
+      --journal data/filtered_cards.jsonl >> data/cron.log 2>&1; then
+    echo "!! ETAPE 7 EN ECHEC — aucun rapport ecrit" >> data/cron.log
+  fi
 fi
 
 echo "--- prereg $(date -u +%H:%MZ) ---" >> data/cron.log

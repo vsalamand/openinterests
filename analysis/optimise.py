@@ -158,7 +158,11 @@ def stage_readings(result: dict, ideas: int, bumps: list) -> list:
              f"sous le plancher ({n_sel}/{raw} contre {ra.LINK_MIN_N} par "
              "côté) — c'est un chiffre, pas une lecture")))
         book = cohort.get("book") or {}
-        live = book.get(getattr(_book, "LIVE_POLICY", "cap5")) or {}
+        # PAS DE REPLI SILENCIEUX SUR UNE CHAÎNE LITTÉRALE (finding
+        # [Q1]) : si la politique vive changeait de nom, l'étape 5
+        # rendrait `None` sans qu'on sache si c'est faute de données ou
+        # faute de mauvaise clé — deux causes qu'il faut distinguer.
+        live = book.get(_book.LIVE_POLICY) or {}
         out.append((
             "5. Exécution simulée",
             (f"{live.get('taken', 0)} pris, {live.get('refused', 0)} "
@@ -316,10 +320,20 @@ def render(out: dict, today: str, stages: "list | None" = None) -> str:
     return "\n".join(lines) + "\n"
 
 
+#: Où le rapport est ÉCRIT. `cron.log` n'est pas un lecteur : la sortie
+#: de l'étape 7 y était noyée derrière `|| true`, donc un échec passait
+#: inaperçu et personne ne pouvait dire quand le rapport avait tourné
+#: pour la dernière fois — le défaut exact que cette étape prétend
+#: fermer, reproduit dans sa propre livraison (finding [Q3] de la revue).
+def report_path(briefs_dir, today: str) -> Path:
+    return Path(briefs_dir) / f"{today}-stage7.md"
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--journal", default="data/filtered_cards.jsonl")
     ap.add_argument("--ruleset", default=str(REPO / "docs" / "RULESET.md"))
+    ap.add_argument("--briefs", default=str(REPO / "briefs"))
     ap.add_argument("--today", default=None,
                     help="AAAA-MM-JJ ; épingle la fenêtre pour les tests")
     a = ap.parse_args(argv)
@@ -337,7 +351,20 @@ def main(argv=None) -> int:
     out = propose(result, changelog, today)
     stages = stage_readings(result, ideas,
                             bumps_in_window(changelog, today))
-    print(render(out, today, stages))
+    text = render(out, today, stages)
+    print(text)
+    # LE RAPPORT EST PERSISTÉ, DATÉ. C'est ce qui donne un lecteur à
+    # l'étape 7 : `health_check` vérifie sa fraîcheur, et un dimanche
+    # sans fichier devient visible au lieu d'être une ligne manquante
+    # dans un log que personne ne relit.
+    try:
+        path = report_path(a.briefs, today)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        print(f"écrit : {path}")
+    except OSError as e:      # noqa: BLE001
+        print(f"!! rapport NON écrit ({type(e).__name__}: {e})")
+        return 1
     return 0
 
 
