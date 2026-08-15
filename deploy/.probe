@@ -61,3 +61,5 @@ PY
 RC=${PIPESTATUS[0]}
 echo "=== done (rc=$RC) ==="
 exit "$RC"
+
+# relance apres reecriture de branche.
