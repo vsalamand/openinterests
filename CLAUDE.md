@@ -6,20 +6,32 @@ runs unattended on an EU VPS; this repo is the whole system.
 
 ## Product decisions (do not re-litigate)
 
-- **STAGE 5 RUNS UNCAPPED — `unlimited` is the live portfolio policy**
-  (2026-08-15, Vincent: *"Décision arbitrage = sans limite"*). The level
-  at which a rule bites is his (2026-08-12 clause); the agent had priced
-  all five policies and had no business choosing. **What it means
-  concretely**: when the agent finds four setups the same day, it takes
-  all four — nothing caps simultaneous exposure.
-  **Why it is the right default at zero capital, and this is the part
-  worth carrying**: the four other policies keep replaying IN PARALLEL on
-  the same flow, so the day one of them beats `unlimited`, the number
-  already exists. The decision is reversible with nothing lost — an
-  uncapped book costs only simulated R and it BUYS the measurement,
-  while a cap chosen before the curve exists would have cost the curve
-  itself. `book.LIVE_POLICY`, rendered with a ← VIVE marker so the page
-  never states a policy the code does not run.
+- **STAGE 5 CARRIES AT MOST FIVE POSITIONS — `cap5` is the live
+  portfolio policy** (2026-08-15, Vincent, in two steps: *"Décision
+  arbitrage = sans limite"*, then *"on suit ta recommandation cap5"*
+  once his own 5R proposal turned out to be already expressible). The
+  level at which a rule bites is his (2026-08-12 clause); the agent had
+  priced the policies and had no business choosing. **What it means
+  concretely**: at most five positions open at once, and a position that
+  closes frees its slot — which is what separates it from `risk3r`, a
+  DAILY budget that never recharges.
+  **His proposal, and what was left of it**: *"capital fictif 10k, 1R =
+  1%, max 5R toutes positions confondues"*. A card is 1R of risk by
+  construction of its stop, so **"5R carried at once" IS "5 open
+  positions"** — `max_open: 5`, and the machinery already existed. The
+  10k/1% layer was a MULTIPLICATION: it converts R into euros, adds no
+  constraint, and reintroduces the euro figures the 2026-08-07 clause
+  banned precisely because no capital moves. It would only earn its
+  place as **1% of CURRENT equity** (fixed-fractional) — a different
+  behaviour rather than a rescaling: positions shrink after losses, the
+  account cannot reach zero, and R stops converting to euros additively.
+  Deferred to the day the euro curve is actually wanted.
+  **`unlimited` stays in the table whatever happens**: without the
+  reference arm, "what the cap cost" stops being a subtraction and
+  becomes a story. Every other policy keeps replaying the same flow, so
+  the day one beats the live one, the number already exists.
+  `book.LIVE_POLICY`, rendered with a ← VIVE marker so the page never
+  states a policy the code does not run.
 
 - **THE READER PRODUCT IS IN SHADOW — it runs, it no longer publishes**
   (2026-08-15, Vincent: *"Ok avec A"*, on the unanimous recommendation of
