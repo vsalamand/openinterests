@@ -27,7 +27,10 @@ in `tests/test_ruleset_v2.py` are this file's guards.
 - The cohort key (lexicon, model, timeframe, asset) is unchanged; the
   ruleset version is a slicing axis inside it.
 
-## swing — active version: **swing-2.2**
+## swing — active version: **swing-2.3**
+
+Base spec = swing-2.2 below, unchanged; the 2.3 delta (the volume
+profile becomes a real distribution) is its dated changelog entry.
 
 ### swing-2.2 (2026-08-09; arbitrated "BE seul, oui, oui" + scored
 ### validation loop closed at 4.1/5; launches Monday 2026-08-11)
@@ -196,7 +199,15 @@ Not changed by swing-2.0: shadow control rules (SHADOW-CARDS.md —
 unmanaged by design, its count continues), dedupe, expiry, R:R
 minimum, grades, friction constants.
 
-## intraday — forward lab: **intraday-2.2** (all-witness)
+## intraday — forward lab: **intraday-2.8** (all-witness)
+
+Base spec = intraday-2.2 below, unchanged; the 2.3→2.8 deltas
+(selection layer rebuild, missing axes, SOL, aperture + seven
+instruments, real-world assets, stage-1 families) are dated changelog
+entries. The stamp lives in `cards/ruleset.py:LAB_RULESET` — one module
+owns every live version, so this header and the code cannot drift
+silently again (they did: this header said 2.2 while the scan stamped
+2.8, found 2026-08-15).
 
 ### intraday-2.2 (2026-08-09; Vincent's "Ok go sur la proposition
 ### v2.2" — comex-scored 4/4/3, amendments folded)
@@ -291,7 +302,7 @@ ride the agent bot with an unmissable EXPLORATORY flag, never the brief.
   gate) + 2.1 iterations 1-4 (4 families, 1 leak burned, 1 framework
   audit) — the denominator of every claim this experiment ever makes.
 
-## intraday — active version: **intraday-1.0**
+## intraday — active version (brief product): **intraday-1.0**
 
 The launch ruleset (touch fill, 12h expiry, no filter, no management),
 kept while the decorrelated session product is built
