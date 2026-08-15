@@ -77,10 +77,10 @@ chaque terme est la différence entre deux étages consécutifs.
 R(null) → R(détecté) → R(sélectionné) → R(pris) → R(rempli) → R(géré)
 ```
 
-La somme des maillons **télescope** vers le R réalisé, exactement, sans
+La somme des étapes **télescope** vers le R réalisé, exactement, sans
 qu'aucune indépendance ne soit supposée. Ce qu'on abandonne à la place :
-l'indépendance à l'ORDRE — un maillon vaut ce qu'il vaut *sachant les
-maillons précédents*. C'est un vrai coût, il est déclaré, et l'ordre
+l'indépendance à l'ORDRE — une étape vaut ce qu'elle vaut *sachant les
+étapes précédentes*. C'est un vrai coût, il est déclaré, et l'ordre
 retenu est le seul qui se défende : celui du pipeline lui-même. C'est
 aussi celui qui répond à la question opérationnelle — *« qu'est-ce que
 cette étape ajoute par-dessus ce qui la précède »* — qui est la
@@ -90,14 +90,14 @@ question dont on a besoin pour décider où dépenser l'effort.
 
 Le plus important, et je l'avais raté dans la v1 : **la géométrie n'est
 pas un terme attribuable aujourd'hui**. `intraday_scan.py` journalise le
-bras SELECTED comme une copie du setup — les deux bras **partagent la
+groupe SELECTED comme une copie du setup — les deux groupes **partagent la
 même géométrie**. Rien de réalisé ne les sépare sur cet axe, donc un
 terme « géométrie » calculé depuis le journal mesurerait zéro en se
 faisant passer pour une mesure.
 
-| Maillon | Différence | Statut |
+| Étape | Différence | Statut |
 |---|---|---|
-| plancher | R du bras null (une entrée déterministe par actif et par jour) | **réalisé** |
+| référence | R du groupe null (une entrée déterministe par actif et par jour) | **réalisé** |
 | détection | R(détecté) − R(null) | **réalisé** |
 | sélection | R(sélectionné) − R(détecté) | **réalisé** |
 | géométrie | R(autre géométrie) − R(géométrie du détecteur) | **virtuel** — recalculable sur MFE/MAE, jamais réalisé |
@@ -106,23 +106,23 @@ faisant passer pour une mesure.
 | gestion | R(géré) − R(plan tenu) (Fable, round 1) | **virtuel** — l'intraday tourne UNMANAGED par doctrine |
 
 Les deux termes que le panel voulait ajouter — coût de non-exécution
-(Grok) et coût de gestion (Fable) — sont adoptés **comme maillons de la
+(Grok) et coût de gestion (Fable) — sont adoptés **comme étapes de la
 chaîne**, ce qui règle au passage le recouvrement que Fable signalait
-entre gestion et géométrie : dans une chaîne, deux maillons ne peuvent
+entre gestion et géométrie : dans une chaîne, deux étapes ne peuvent
 pas se recouvrir, ils se succèdent.
 
 **Et ce tableau dit quelque chose que ni le plan ni le panel n'avaient
-formulé** : trois maillons seulement sont réalisés aujourd'hui, et deux
+formulé** : trois étapes seulement sont réalisées aujourd'hui, et deux
 des trois sont exactement la **détection** et la **sélection** — les
 étapes 1 et 4. L'instrument confirme l'inversion de priorité au lieu de
 se contenter de l'affirmer.
 
-> **`analysis/r_attribution.py`** : calcule les maillons réalisés sur la
-> période, avec `assert somme(maillons) == R réalisé` comme test — non
+> **`analysis/r_attribution.py`** : calcule les étapes réalisées sur la
+> période, avec `assert somme(étapes) == R réalisé` comme test — non
 > pas parce qu'on l'espère, mais parce que la construction le garantit
 > et qu'un test le protège d'une régression future (ChatGPT).
 > Chaque ligne est estampillée `(ruleset, model_id, timeframe, asset)` —
-> la clé de cohorte qui existe déjà — parce que le maillon de détection
+> la clé de cohorte qui existe déjà — parce que l'étape de détection
 > n'est comparable dans le temps que si la version du détecteur et de la
 > donnée sont identifiées (ChatGPT, siège Risk).
 
@@ -157,7 +157,7 @@ Ce que l'étape 5 apporte au R, concrètement : les règles de
 portefeuille sont un levier de R **indépendant de l'edge**. Refuser le
 troisième trade corrélé de la journée change le R cumulé sans
 qu'aucun détecteur ne change. C'est mesurable dès le premier jour, par
-bras virtuels — le même trade compté avec et sans la règle.
+groupes virtuels — le même trade compté avec et sans la règle.
 
 ## 4. Étape 7 — optimiser sans data-mining
 
@@ -174,7 +174,7 @@ Ce plan s'y range sans la rouvrir, avec une seule règle propre :
 > **Le cycle est quotidien, l'optimisation est hebdomadaire.** Le jour
 > produit des observations ; la semaine produit au plus **un** bump de
 > version, motivé par un terme identifié de la décomposition du R, avec
-> son bras contrefactuel virtuel. Un changement qu'aucun terme ne
+> son groupe contrefactuel virtuel. Un changement qu'aucun terme ne
 > motive n'est pas une optimisation, c'est un réglage.
 
 Le contrefactuel virtuel est ce qui rend l'itération non-destructive :
@@ -207,7 +207,7 @@ L'ordre suit la north star : ce qui produit ou révèle du R d'abord.
    Sans lui, tout le reste est aveugle.
 2. **`analysis/select_min_read`, exécuté** — la sélection existe et n'a
    jamais été mesurée. Le read est pré-enregistré et n'attend que
-   d'être lancé sur le N accumulé. C'est le maillon « sélection »
+   d'être lancé sur le N accumulé. C'est l'étape « sélection »
    regardé de près.
 3. **Puis 1 ou 5, selon une MESURE, pas selon un goût.** Gemini et
    ChatGPT font la même objection : construire un moteur de
@@ -215,7 +215,7 @@ L'ordre suit la north star : ce qui produit ou révèle du R d'abord.
    *« un gestionnaire de risque complexe appliqué à un goulot de
    candidates produit de la sur-ingénierie sur un échantillon
    insuffisant »*. Ils ont probablement raison : le scan tourne une
-   fois par jour, sur deux actifs, et le bras null est calibré à UNE
+   fois par jour, sur deux actifs, et le groupe null est calibré à UNE
    entrée par actif et par jour. Des règles qui gouvernent l'exposition
    simultanée n'ont alors presque rien à gouverner.
 
@@ -251,7 +251,7 @@ mesuré. Rien dans la doctrine n'interdit de publier un résultat ; ce
 qui est interdit est de publier une idée non mesurée.
 
 > **Chaque vendredi, quatre lignes dans le brief existant** : le R
-> cumulé de la semaine, et les maillons réalisés — plancher, détection,
+> cumulé de la semaine, et les étapes réalisées — référence, détection,
 > sélection. Rendu depuis la sortie de `r_attribution.py`, jamais
 > saisi. Aucun setup, aucun niveau, aucune direction.
 
@@ -292,14 +292,14 @@ mécanismes qui existent déjà :
 
 ## 7. Comment on saura que ça marche
 
-La north star est le **R cumulé**, tous bras confondus, lu chaque
+La north star est le **R cumulé**, tous groupes confondus, lu chaque
 semaine. Les critères, pré-écrits :
 
 - **4 semaines** : la décomposition du R doit **identifier un terme
   dominant**. Si les quatre termes sont du bruit, l'instrument est
   insuffisant et c'est lui qu'on corrige, pas les détecteurs.
 - **8 semaines** : au moins un levier actionné doit avoir amélioré le R
-  cumulé **de son bras contrefactuel** — un levier, pas l'edge : une
+  cumulé **de son groupe contrefactuel** — un levier, pas l'edge : une
   règle de portefeuille, une politique de fill, un seuil de sélection.
   C'est atteignable sans aucun edge nouveau, et c'est le test que la
   boucle reboucle.
@@ -328,15 +328,15 @@ Round 1 : **3/5, 4/5, 3/5, 3/5** — moyenne 3,25. Adopté en v2 :
 | Objection | Voix | Réponse en v2 |
 |---|---|---|
 | Les quatre termes supposent à tort l'indépendance sélection/géométrie ; le résidu biaise l'edge brut | Gemini | §2, **chaîne séquentielle** — somme exacte sans hypothèse d'indépendance ; le coût déclaré est l'ordre |
-| Il manque le coût de non-exécution (trades refusés par le portefeuille) | Grok | §2, maillon `portefeuille` |
-| Il manque le coût de gestion, qui recouvre la géométrie | Fable | §2, maillon `gestion` — dans une chaîne, deux maillons se succèdent au lieu de se recouvrir |
+| Il manque le coût de non-exécution (trades refusés par le portefeuille) | Grok | §2, étape `portefeuille` |
+| Il manque le coût de gestion, qui recouvre la géométrie | Fable | §2, étape `gestion` — dans une chaîne, deux étapes se succèdent au lieu de se recouvrir |
 | La somme des termes doit être ASSERTÉE, pas supposée ; l'edge brut est confondu par la version du détecteur | ChatGPT | §2, test d'invariant + estampille de cohorte sur chaque ligne |
 | Zéro valeur lecteur en 12 semaines | **4/4** | §6bis, la décomposition part au lecteur chaque vendredi |
 | Les contrefactuels virtuels sur tout le passé = overfitting ; le critère 8 semaines sera atteint par hasard | **4/4** | §6ter, split temporel + catalogue fermé + multiplicité facturée au dénominateur partagé |
 | Construire l'étape 5 sur un entonnoir vide est de la sur-ingénierie | Gemini, ChatGPT | §6, l'ordre est décidé par un **débit mesuré**, seuil écrit d'avance |
 
 Et une correction que le panel n'a pas trouvée, plus lourde que celles
-qu'il a trouvées : **la géométrie n'était pas calculable**. Les bras
+qu'il a trouvées : **la géométrie n'était pas calculable**. Les groupes
 RAW et SELECTED partagent le même setup, donc le terme « géométrie » de
 la v1 aurait mesuré zéro en se présentant comme une mesure. Il est
 reclassé en virtuel.
@@ -345,20 +345,20 @@ reclassé en virtuel.
 
 `r_attribution.py` a tourné sur les vrais journaux le jour où il a été
 écrit, ce qui était l'argument du §6. Il a produit un résultat **et
-deux constats sur lui-même**, ce qu'aucun round de panel n'aurait donné.
+deux findings sur lui-même**, ce qu'aucun round de panel n'aurait donné.
 
-**Constat 1 — la porte tranchait sur une population non estampillée.**
-Sur `data/cards.jsonl` : 29 résolutions, dix jours, et tous les bras à
+**Finding 1 — la porte tranchait sur une population non estampillée.**
+Sur `data/cards.jsonl` : 29 résolutions, dix jours, et tous les groupes à
 zéro — non pas parce que rien n'a été sélectionné, mais parce que rien
-ne porte d'estampille de bras. La porte a quand même imprimé son
+ne porte d'estampille de groupe. La porte a quand même imprimé son
 verdict, calculé sur ce zéro. Un verdict tiré d'une métadonnée absente
 est indiscernable d'un verdict tiré d'une mesure, et c'est la classe de
 défaut que tout ce projet paie en boucle. La porte refuse désormais de
 trancher sans estampille, et le dit.
 
-**Constat 2 — la chaîne poolait deux produits.** Sur
+**Finding 2 — la chaîne poolait deux produits.** Sur
 `data/filtered_cards.jsonl` : `intraday-2.2`, `intraday-2.4` **et
-`swing-2.1`** moyennés dans les mêmes maillons. C'est R-01 un cran plus
+`swing-2.1`** moyennés dans les mêmes étapes. C'est R-01 un cran plus
 haut, et l'invariant de stratification ne l'a pas vu parce qu'il vérifie
 qu'un agrégat RAPPORTE ses axes, pas que l'arithmétique les RESPECTE —
 le bloc « Populations » affichait fidèlement les trois rulesets, sous
@@ -367,19 +367,19 @@ une chaîne qui les avait déjà mélangés. La séparation se fait maintenant
 de deux produits n'est pas une mesure plus faible, c'est une autre
 quantité, sans signification.
 
-Deux ajouts venus du même passage : chaque maillon porte son `n` et
+Deux ajouts venus du même passage : chaque étape porte son `n` et
 refuse de s'appeler une lecture sous `LINK_MIN_N`, parce que le premier
-maillon de sélection valait −0,604R **sur un seul trade** ; et les
-NIVEAUX par bras sont publiés à côté des maillons, ce qui rend toute
+étape de sélection valait −0,604R **sur un seul trade** ; et les
+NIVEAUX par groupe sont publiés à côté des étapes, ce qui rend toute
 autre chaîne recalculable par le lecteur — la réponse continue et
 gratuite à la dépendance à l'ordre, là où Gemini demandait un audit de
 permutation trimestriel.
 
 **Ce que la mesure dit, et ce qu'elle ne dit pas.** Le débit sélectionné
-est de **0,33 setup/jour** contre un plancher pré-enregistré de 2,0 : la
+est de **0,33 setup/jour** contre un seuil minimum pré-enregistré de 2,0 : la
 porte tranche pour **l'étape 1 avant l'étape 5**, et c'est le seul
 chiffre du lot qui soit solide, parce que l'écart ne dépend pas du N.
-Tout le reste — les maillons — repose sur n=1 à n=5 et n'est pas une
+Tout le reste — les étapes — repose sur n=1 à n=5 et n'est pas une
 lecture. Le panel est arrivé à la même conclusion par un autre chemin
 (trois voix sur quatre en font leur amélioration n°1), ce qui est le
 seul endroit où son avis ajoute de la confiance plutôt que du bruit.
@@ -388,7 +388,7 @@ seul endroit où son avis ajoute de la confiance plutôt que du bruit.
 
 Le livre (`src/openinterests/intraday/book.py`) tourne dans la chaîne :
 cinq politiques de portefeuille rejouées **en parallèle** sur le même
-flux, `unlimited` en bras de référence obligatoire. Sans ce bras, « ce
+flux, `unlimited` en groupe de référence obligatoire. Sans ce groupe, « ce
 que le plafond a coûté » serait un contrefactuel invérifiable ; avec
 lui, le coût de chaque restriction est une soustraction.
 
@@ -404,9 +404,9 @@ Trois défauts trouvés en le construisant, tous par un test :
    comme gratuits**. Une place est désormais tenue de l'émission à la
    résolution : la capacité est une propriété de RECOUVREMENT.
 2. **Le livre lisait `terminal_arm`**, qui vaut `None` dès que la chaîne
-   ne télescope pas. Une cohorte dont le bras null est vide mais dont le
-   bras sélectionné a résolu affichait « rien à rejouer » en portant des
-   trades. Quel bras la chaîne peut DÉCOMPOSER et quel bras le livre
+   ne télescope pas. Une cohorte dont le groupe null est vide mais dont le
+   groupe sélectionné a résolu affichait « rien à rejouer » en portant des
+   trades. Quel groupe la chaîne peut DÉCOMPOSER et quel groupe le livre
    peut REJOUER sont deux questions distinctes.
 3. **`card_id` et les deux instants devenaient des axes de population**
    — un identifiant n'est pas une strate et un instant est continu.
@@ -417,7 +417,7 @@ Trois défauts trouvés en le construisant, tous par un test :
 jours, 5 cohortes).** Le débit sélectionné est de **0,50 setup/jour**
 sur `intraday-2.2` et de **0,00** sur `2.4` et `2.5`. La lecture
 pré-enregistrée de l'étape 4 (`select_min_read`) sort à **N=1** contre
-un plancher de 40, et sa frontière à N=1 contre 25 : pas de test de
+un n minimum de 40, et sa frontière à N=1 contre 25 : pas de test de
 tendance possible, faute de deux niveaux de score. La moisson du
 journal ne remonte **aucune anomalie**, non parce que le journal est
 sain mais parce qu'il est trop petit.
@@ -431,21 +431,21 @@ d'afficher un zéro qui se lit « le plafond est gratuit ».
 **Le trou d'instrumentation, diagnostiqué.** Les 3 résolutions sur 12
 qui sortaient en `arm: unknown` sont exactement les cohortes `swing-2.1`
 et `swing-2.2`. Ce n'était pas un oubli d'estampille : le produit swing
-émet **UNE carte sur UN chemin**, donc son bras filtré ne contient que
-des REFUS. L'intraday, lui, émet un **jumeau RAW** de chaque setup — son
-bras `raw` est la population complète des détections et `selected` en est
-un SOUS-ENSEMBLE, ce qui fait du maillon un contraste emboîté.
+émet **UNE carte sur UN chemin**, donc son groupe filtré ne contient que
+des REFUS. L'intraday, lui, émet un **doublon RAW** de chaque setup — son
+groupe `raw` est la population complète des détections et `selected` en est
+un SOUS-ENSEMBLE, ce qui fait de l'étape un contraste emboîté.
 
 Estampiller les cartes swing `raw`/`selected` aurait donc donné un
 contraste DISJOINT portant le nom d'un contraste emboîté : R-01, un cran
 plus haut. Les cartes swing portent maintenant leurs propres noms —
-`product` et `filtered`, avec `arm_reason` sur les refus — aucun maillon
+`product` et `filtered`, avec `arm_reason` sur les refus — aucun étape
 n'est calculé à partir d'elles, et le readout écrit pourquoi plutôt que
 d'afficher « aucune estampille », qui était faux.
 
 **Ce que ça laisse ouvert (décision Vincent).** Pour que le swing ait
 une chaîne décomposable comme l'intraday, il faudrait lui faire émettre
-un jumeau RAW de chaque carte — coût : un doublement du volume du
+un doublon RAW de chaque carte — coût : un doublement du volume du
 journal témoin, zéro capital, aucune publication. C'est une décision de
 produit, pas une correction, donc elle attend son arbitrage.
 
@@ -461,7 +461,7 @@ non jugeables : moyenne 1,00/4 · pleinement jugés sur 0/1 ». Bâtir un
 chantier de données sur une lecture à n=1 est exactement l'erreur que ce
 projet paie en boucle, et je l'ai commise dans une recommandation.
 
-**Ce que le recensement mesure** (2026-08-13, tous les bras raw du
+**Ce que le recensement mesure** (2026-08-13, tous les groupes raw du
 journal, `sel_axes` étant journalisé sur chaque carte) :
 
 | axe | non jugeable | vu |
@@ -480,7 +480,7 @@ et les instruments ont produit exactement ce qu'ils devaient produire ;
 il n'y avait pas de blocage en aval à débloquer.
 
 **Un « trou » supplémentaire que j'avais annoncé n'existait pas non
-plus** : ma sonde imprimait « funding ABSENT » sur les huit instruments
+plus** : mon script de diagnostic imprimait « funding ABSENT » sur les huit instruments
 parce qu'elle cherchait `scan_funding_{asset}.jsonl` — le cache
 s'appelle `binance_funding_{asset}.jsonl`. Le recensement confirme
 l'axe funding à 0 % non jugeable.
@@ -496,10 +496,10 @@ tient sur la population, pas sur un exemplaire.
 
 1. La **chaîne séquentielle** est-elle la bonne forme — la somme exacte
    contre la dépendance à l'ordre est-elle le bon arbitrage, ou faut-il
-   payer le coût de valeurs de Shapley pour des maillons indépendants
+   payer le coût de valeurs de Shapley pour des étapes indépendants
    de l'ordre ?
 2. Le tableau **réalisé / virtuel / inexistant** est-il honnête, ou
-   reste-t-il un maillon qui se prétend mesuré sans l'être ?
+   reste-t-il une étape qui se prétend mesuré sans l'être ?
 3. Les critères à 4 / 8 / 12 semaines survivent-ils aux verrous du
    §6ter, ou le split temporel les rend-il inatteignables au N dont on
    dispose ?

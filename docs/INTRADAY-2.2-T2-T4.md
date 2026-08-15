@@ -15,7 +15,7 @@ fade axes — is resolved for both voices that raised it (ChatGPT Risk:
 "mesure nettement assainie… bonne intégrité expérimentale"; Gemini
 Risk: "le miroir d'axes isole parfaitement la mesure"). Grok reversed
 its own round-1 ask (round 1: "créer des axes momentum-only"; round 2:
-"supprimer le jumeau momentum") — the taste-oscillation convergence
+"supprimer le doublon momentum") — the taste-oscillation convergence
 signal, recorded as in the swing-2.2 loop. Round-2 folds: T2 stop cap
 1.5% (aberrant wicks, Gemini), T4 `episode_ts` audit key (ChatGPT),
 T2/T3 co-fire overlap tag journaled in context (Gemini — measured,

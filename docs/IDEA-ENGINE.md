@@ -28,7 +28,7 @@ moins huit semaines. Les quatre voix le notent ; trois le jugent
 acceptable **à condition que le brief existant continue de vivre en
 parallèle**, ce qui est le cas.
 
-## 1. Le constat qui motive ce plan
+## 1. Le finding qui motive ce plan
 
 En trois jours de travail : beaucoup d'instrumentation, **une seule
 nouvelle idée de trade** (T5, le long-gamma liquidity sweep) — et elle
@@ -53,7 +53,7 @@ pré-enregistrée par jour »**. La résolution proposée :
 |---|---|---|
 | **Capter** une idée | nul | quotidienne, illimitée |
 | **Spécifier** en règles exécutables | attention d'agent | **libre** |
-| **Câbler** un détecteur en bras témoin | nul en $ — un témoin ne revendique rien | **libre** |
+| **Câbler** un détecteur en groupe témoin | nul en $ — un témoin ne revendique rien | **libre** |
 | **REVENDIQUER** un résultat | **1 jeton sur 4** | rare |
 
 Les idées sont gratuites. Les **revendications** ne le sont pas. Le
@@ -109,7 +109,7 @@ Objection de Fable, round 1, et elle est juste :
 
 > *« Moissonner les anomalies de notre propre tape puis câbler sur
 > cette même tape, c'est du garden of forking paths institutionnalisé —
-> le pré-enregistrement ne protège pas contre une hypothèse née des
+> le protocole figé avant test ne protège pas contre une hypothèse née des
 > données qu'elle re-testera. »*
 
 Ma source « gratuite » était la plus dangereuse des quatre. Une idée
@@ -226,7 +226,7 @@ l'objection est structurelle, pas de réglage.
 Ce que le plafond était censé protéger : un budget d'attention estimé à
 ~3 h/semaine. Estimé, jamais mesuré — et il porte sur le temps de
 l'AGENT, qui n'est pas rare de la même façon que celui d'un humain. À
-capital zéro, avec des bras témoins qui journalisent leur R sans
+capital zéro, avec des groupes témoins qui journalisent leur R sans
 qu'aucun euro ne bouge, un quota hebdomadaire ne protège rien du tout.
 
 Pire, il contredit le principe que ce document énonce lui-même au §2 :
@@ -249,7 +249,7 @@ est une idée qu'on ne spécifiera jamais — mais c'est une observation,
 plus une règle.
 
 **Par quinzaine** — le câblage. La spécification devient un détecteur en
-bras témoin, avec sa ligne au dénominateur partagé. C'est ici que la
+groupe témoin, avec sa ligne au dénominateur partagé. C'est ici que la
 cadence est plafonnée, et nulle part ailleurs.
 
 ## 4bis. Le verrou d'état est MÉCANIQUE, pas textuel
@@ -538,7 +538,7 @@ son activité produira de l'activité.
 
 ### La barre à 12 semaines, chiffrée — le blocage unanime du round 2
 
-Les **quatre voix** ont refusé « battre le bras témoin » comme critère :
+Les **quatre voix** ont refusé « battre le groupe témoin » comme critère :
 *« un plan qui ne sait pas mesurer sa propre réussite n'est pas prêt »*
 (Fable). Voici la formule, inscrite au registre **avant tout câblage**
 (durcissement de Grok : c'est une précondition de transition d'état, pas
@@ -549,7 +549,7 @@ une intention).
 > intraday il est dominé par le bruit d'échantillonnage, et Gemini
 > proposait « Sharpe > 1,2 à N ≥ 30 » sans que ce seuil soit dérivable.
 >
-> **Comparateur** : le MEILLEUR bras témoin existant à la date de
+> **Comparateur** : le MEILLEUR groupe témoin existant à la date de
 > câblage, gelé à cette date pour que la barre ne se déplace pas sous
 > les pieds du candidat.
 >
@@ -575,7 +575,7 @@ sensibilité qu'on n'a pas.
 
 Le round 3 a produit une contradiction apparente : Fable veut la barre
 **plus dure** — *« la borne basse doit dépasser max(témoin gelé, 0R) ;
-sans ce plancher, battre un témoin perdant déclenche la bascule vers le
+sans ce seuil minimum, battre un témoin perdant déclenche la bascule vers le
 lecteur »* — et Grok la veut **plus détectable** — *« n=40 avec IC 80 %
 pour rendre la décision détectable sans exiger un edge large »*.
 
@@ -587,15 +587,15 @@ différentes**, et la v3 les confondait sous une seule barre.
 | **Le moteur survit-il ?** | tuer un moteur qui marche | **permissive** : n ≥ 40, IC 80 %, borne basse > témoin gelé |
 | **Un détecteur va-t-il au lecteur ?** | publier un détecteur perdant | **stricte** : n ≥ 30, IC 90 %, borne basse > `max(témoin gelé, 0R net de friction)` |
 
-**Le plancher manquait du côté SURVIE (Fable, round 4).** La v4 posait
-le plancher absolu sur la barre stricte seulement, et Fable a trouvé le
+**Le seuil minimum manquait du côté SURVIE (Fable, round 4).** La v4 posait
+le seuil minimum absolu sur la barre stricte seulement, et Fable a trouvé le
 trou que ça laissait : *« un détecteur à −0,1R maintient le moteur en
 vie indéfiniment »*, puisque tous nos témoins gelés sont négatifs. Un
 moteur qui survit en produisant du −0,1R est un tunnel de recherche
 financé à perte — exactement ce que le §4quater prétendait empêcher.
 
-Le plancher passe donc des deux côtés, et **ce qui distingue les deux
-barres n'est plus la présence du plancher mais l'estimateur qu'on lui
+Le seuil minimum passe donc des deux côtés, et **ce qui distingue les deux
+barres n'est plus la présence du seuil minimum mais l'estimateur qu'on lui
 oppose** :
 
 | Décision | n | IC | Contre le témoin gelé | Contre 0R net de friction |
@@ -614,10 +614,10 @@ l'erreur chère est de publier du faux, on est strict. Fable a raison sur
 la seconde, Grok sur la première, et la v3 avait tort d'avoir une seule
 barre pour les deux.
 
-**Le trou que Fable a trouvé est réel et sérieux** : tous nos bras
+**Le trou que Fable a trouvé est réel et sérieux** : tous nos groupes
 témoins sont actuellement négatifs. « Battre le meilleur témoin » était
 donc une barre proche de zéro — un détecteur à −0,1R passait devant un
-témoin à −0,3R, et partait vers le lecteur. Le plancher absolu ferme ça.
+témoin à −0,3R, et partait vers le lecteur. Le seuil minimum absolu ferme ça.
 
 ### Preuve d'exécutabilité avant le premier câblage (ChatGPT)
 
@@ -659,7 +659,7 @@ Round 2 : **3/5, 3/5, 4/5, 3/5**. Une seule voix a bougé. Adopté en v3 :
 
 | Objection | Voix | Réponse en v3 |
 |---|---|---|
-| « Battre le bras témoin » n'est pas mesurable | **4/4** | §6, formule chiffrée, mécanique, avant tout câblage |
+| « Battre le groupe témoin » n'est pas mesurable | **4/4** | §6, formule chiffrée, mécanique, avant tout câblage |
 | Le verrou temporel rétrécit la fuite sans la fermer | 3/4 | §3bis, trois fermetures supplémentaires |
 | 3-4 spécifications/semaine n'est validé par personne | 4/4 (aucun soutien) | ramené à 2/sem, plus stock et latence |
 | Le verrou d'état est textuel, donc inopérant | Gemini | §4bis, JSON + CI |
@@ -676,7 +676,7 @@ Round 3 : **4/5, 4/5, 4/5, 3/5** — moyenne 3,75. Adopté en v4 :
 | Le budget d'attention est supposé, pas mesuré | **4/4** | §4sexies, quinzaine à 1 idée/sem |
 | Aucun modèle de revenu | **4/4** | §4octies — **refus enregistré**, avec son motif |
 | Les verrous risquent de paralyser le flux | 3/4 | §4septies, tout automatique + purge CI |
-| Un témoin gelé perdant suffit à passer la barre | Fable | plancher absolu, barre STRICTE |
+| Un témoin gelé perdant suffit à passer la barre | Fable | seuil minimum absolu, barre STRICTE |
 | La barre n'est pas assez détectable | Grok | barre PERMISSIVE pour la survie du moteur |
 | La barre n'a jamais tourné | ChatGPT | `engine_bar.py` + dry-run avant câblage |
 | SOL/HYPE : 1 jour d'archive | Fable | 4 semaines minimum pour qualifier |
@@ -690,7 +690,7 @@ conteste ; ce qui reste bloquant est ailleurs. Adopté en v5 :
 
 | Objection | Voix | Réponse en v5 |
 |---|---|---|
-| Le plancher 0R manque du côté SURVIE — un −0,1R vit indéfiniment | Fable | §6, plancher des deux côtés ; les barres se distinguent par l'ESTIMATEUR |
+| Le seuil minimum 0R manque du côté SURVIE — un −0,1R vit indéfiniment | Fable | §6, seuil minimum des deux côtés ; les barres se distinguent par l'ESTIMATEUR |
 | La gouvernance grossit plus vite que la production | Fable (2 rounds) | §4nonies, ratio process/production + compte net de verrous inchangé |
 | Le refus revenu est une esquive opérationnelle | 3/4 | §4octies, refus MAINTENU sur le prix, déclencheur pré-écrit |
 | La validation croisée est décorative jusqu'en octobre | Fable | §3bis, correction : l'historique d'un autre instrument est disponible aujourd'hui pour les axes prix/structure |
@@ -703,7 +703,7 @@ conteste ; ce qui reste bloquant est ailleurs. Adopté en v5 :
 
 **Questions du round 5 :**
 
-1. Le plancher « espérance ponctuelle > 0R » pour la survie et
+1. Le seuil minimum « espérance ponctuelle > 0R » pour la survie et
    « borne basse > 0R » pour la publication est-il un vrai gradient de
    preuve, ou deux seuils arbitraires habillés ?
 2. Le ratio process/production avec démontage pré-ordonné répond-il à
@@ -721,7 +721,7 @@ Trois voix sur quatre ont relevé que le vrai coût n'est pas l'API mais
 **l'attention de spécification**, absente de la v1. Chiffré : ~30-45
 minutes d'agent par idée spécifiée, soit ~2 h par semaine à 3-4 idées,
 et ~1 h par quinzaine pour un câblage (détecteur, tests,
-pré-enregistrement). Environ **3 h par semaine**, contre ~4 $/mois d'API.
+protocole figé avant test). Environ **3 h par semaine**, contre ~4 $/mois d'API.
 
 Ce coût est aussi le mécanisme d'arrêt le plus probable : si la
 spécification glisse, le moteur meurt d'inanition sans que personne ne
