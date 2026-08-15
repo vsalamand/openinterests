@@ -497,6 +497,24 @@ def static_checks() -> None:
                 if ln.strip().startswith("timeout-minutes:")]
         check(bool(mins) and min(mins) >= 30,
               f"{wf} allows a full pipeline run to finish (>= 30 min)")
+    # UN VERROU QUE DEUX ÉCRIVAINS SUR TROIS IGNORENT N'EST PAS UN
+    # VERROU. Tous les canaux de marqueur partagent UN seul
+    # ~/openinterests. `qa.yml` prenait `/tmp/oi-tree.lock` avant
+    # d'écrire dans `.git` ; `probe.yml` et `report.yml` fetchaient sans
+    # le prendre. Cause épinglée le 2026-08-15, après avoir été déclarée
+    # NON épinglée la veille :
+    #     error: cannot lock ref 'refs/remotes/origin/<branche>':
+    #            is at 0ac3735 but expected f859862
+    # Une sonde fetchait pendant que le gate fetchait ; le gate sortait
+    # en erreur SANS AVOIR RIEN JUGÉ — un blocage qui ressemble à un
+    # verdict, ce que ce gate existe précisément pour ne pas être.
+    for wf in ("probe.yml", "report.yml", "qa.yml"):
+        text = (WF / wf).read_text(encoding="utf-8")
+        if "git fetch" not in text:
+            continue
+        check("flock" in text and "/tmp/oi-tree.lock" in text,
+              f"{wf} takes the tree lock before writing into .git "
+              "(one tree, one writer at a time)")
     # LE KPI QUALITÉ EST-IL LU ? Il a été construit et branché à rien le
     # même jour (2026-08-14) — la classe « qui lit la sortie » reproduite
     # dans l'instrument censé la mesurer. Cette assertion est ce qui

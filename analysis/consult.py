@@ -111,15 +111,48 @@ def run_consult(context_path: Path, env: dict, reviewers_fn=None,
             return 1
     doc = context_path.read_text(encoding="utf-8")
     out(f"# {title} — {context_path.name}\n")
+    # LE VERDICT SE PERSISTE À CÔTÉ DE SA QUESTION.
+    #
+    # Constat du 2026-08-15, remonté par Vincent (« que dit le cto et le
+    # cpo sur l'arbitrage ? ») : répondre a demandé de l'archéologie sur
+    # des identifiants de run GitHub, parce que TOUT avis de siège rendu
+    # jusque-là vivait uniquement dans un log de job éphémère. Deux
+    # rounds CTO avaient d'ailleurs ÉCHOUÉ sans que personne le remarque
+    # — un avis qu'on ne peut pas retrouver n'a pas été rendu, et un
+    # siège muet ressemble alors à un siège d'accord.
+    #
+    # Écrit au fil de l'eau, pas à la fin : une voix qui tue le process
+    # (timeout, OOM) ne doit pas emporter celles qui ont déjà répondu.
+    answers = context_path.with_name(context_path.stem + "-answers.md")
+    log: list = [f"# Réponses — {context_path.name}", "",
+                 f"Lentille : {title}. Question posée telle quelle ; ce "
+                 "fichier est la trace, pas une synthèse.", ""]
+
+    def _flush() -> None:
+        try:
+            answers.write_text("\n".join(log) + "\n", encoding="utf-8")
+        except OSError as e:      # jamais bloquant : la trace sert l'avis
+            out(f"(trace non écrite: {type(e).__name__}: {e})")
+
     ok = 0
     for label, call in voices:
         out(f"\n## {label}\n")
+        log += [f"## {label}", ""]
         try:
-            out(call(prompt, doc).strip())
+            answer = call(prompt, doc).strip()
+            out(answer)
+            log += [answer, ""]
             ok += 1
         except Exception as e:  # noqa: BLE001 — one dead voice never blocks the rest
+            # UNE VOIX MORTE EST ÉCRITE, elle aussi. Un siège absent du
+            # fichier se lit comme un siège d'accord.
             out(f"(voice failed: {type(e).__name__}: {e})")
+            log += [f"*(voix en échec : {type(e).__name__}: {e})*", ""]
+        _flush()
+    log += ["---", f"{ok}/{len(voices)} voix ont répondu."]
+    _flush()
     out(f"\n---\n{ok}/{len(voices)} voices answered.")
+    out(f"trace écrite : {answers}")
     return 0 if ok else 1
 
 
