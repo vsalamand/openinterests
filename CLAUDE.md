@@ -29,28 +29,32 @@ runs unattended on an EU VPS; this repo is the whole system.
   **And the writing itself**: short sentences, one idea each, no
   rhetorical inversions, no piled-up subordinate clauses. A report is
   read once, quickly, by someone deciding — not admired.
-  **THE RULE IS ENFORCED BY A TEST, because I broke it the day it was
-  written** (2026-08-15 evening, Vincent: *"Ça veut dire quoi la sonde ?
-  Pourquoi tu n'utilises pas les termes standards comme on a convenu ?
-  Je veux que cela soit inscrit en dur dans le projet. C'est fatiguant
-  de lire du charabia."* — I had used *sonde* fifteen times in the same
-  session that recorded the ban). `src/openinterests/glossary.py` holds
-  the list as data, `tests/test_vocabulary.py` fails the build on any
-  banned word, and a second test asserts every banned word is also
-  written in this file — so the code can never ban more than Vincent
-  wrote. Same diagnosis as the QA gate's file cap: **a rule the agent
-  must remember is not a rule.**
-  **What the test covers, and what it deliberately does not**: it covers
-  text that is HANDED to someone — every `docs/*.md`, and (batch 3) the
-  rendered output of the reports. It does NOT cover dated archives
-  (`docs/consult/`, the seat verdicts): rewriting a transcript of what
-  someone said would falsify a record. It does not cover code comments
-  either — this file keeps the dialect precisely so old logs stay
-  readable, and Vincent does not open them.
-  **What the sweep surfaced, and it is the real cost of a private
-  dialect**: *plancher* was hiding THREE distinct concepts — the
-  baseline R of the null arm (**référence**), the minimum sample size
-  (**n minimum**), and the 0R bar on expectancy (**seuil minimum**). One
+  **THE RULE IS ABOUT THE AGENT'S MESSAGES — IT IS NOT A BUILD GATE**
+  (2026-08-15 evening, and this clause records an agent error). Vincent
+  had to repeat himself — *"Ça veut dire quoi la sonde ? Pourquoi tu
+  n'utilises pas les termes standards comme on a convenu ? C'est
+  fatiguant de lire du charabia"* — because I had used *sonde* fifteen
+  times in the same session that recorded the ban. **My response was to
+  build a feature he never asked for**: a glossary module and a test
+  that failed the build on any banned word. His correction was
+  immediate: *"Il ne faut absolument pas qu'un mot banni casse un build.
+  Nous n'avons pas du tout validé cette feature. Je parlais de tes
+  explications dans nos conversations."* Both files were removed the
+  same evening.
+  **The error class, which is the point of this entry**: a complaint
+  about how the agent WRITES was turned into code, and shipped without
+  the arbitration that any new shape requires (2026-08-15 clause: the
+  seat is consulted, and Vincent arbitrates, BEFORE a solution is
+  proposed). A style rule is not a product feature. Where the project
+  already went the other way — the LEXICON whitelist on 2026-08-10 —
+  Vincent's ruling was the same: *"au pire on le flag mais pas une
+  erreur"*. **A word must never fail a build.**
+  **What was kept**: the ~150 word replacements across nine documents,
+  because better text is better text. Nothing enforces them.
+  **What the sweep surfaced, and it outlives the feature that found
+  it**: *plancher* was hiding THREE distinct concepts — the baseline R
+  of the null arm (**référence**), the minimum sample size (**n
+  minimum**), and the 0R bar on expectancy (**seuil minimum**). One
   house word had collapsed three things a reader needs to tell apart.
   The dialect did not merely cost a translation; it destroyed a
   distinction, silently, in the documents that carry the protocol.
