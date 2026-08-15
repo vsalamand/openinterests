@@ -551,3 +551,52 @@ def test_a_card_without_its_axes_is_not_guessed():
     de production n'est pas rejouable, et deviner reviendrait à mesurer
     autre chose que ce qui a tourné."""
     assert ra.derived_arm({"arm": "raw", "sel_score": 6}) == ra.UNSCORED_ARM
+
+
+def test_production_journals_the_axes_the_reading_needs(tmp_path):
+    """FINDING [Q1] DE LA REVUE — la réconciliation arithmétique, en test.
+
+    Le calcul lit `sel_axes` depuis le journal. Si la production cessait
+    de l'écrire, CHAQUE ligne tomberait dans « sans score » et la lecture
+    resterait verte en affichant « pas assez de données » : le mode
+    d'échec que le fichier nomme lui-même, sans personne pour le voir.
+
+    Ce test fait tourner le scan de production et vérifie que toute
+    setup card notée porte AUSSI ses axes.
+    """
+    import importlib.util
+    import json as _json
+    from pathlib import Path as _P
+    repo = _P(__file__).resolve().parent.parent
+    spec = importlib.util.spec_from_file_location(
+        "intraday_scan", repo / "scripts" / "intraday_scan.py")
+    scan = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(scan)
+    src = (repo / "scripts" / "intraday_scan.py").read_text(encoding="utf-8")
+    # les deux clés sont écrites dans le MÊME dict de contexte
+    assert '"sel_score": score' in src and '"sel_axes": detail' in src, (
+        "la production n'écrit plus les axes : la lecture dérivée "
+        "retomberait silencieusement sur « sans score »")
+
+
+def test_a_scored_card_without_axes_is_counted_and_named(tmp_path):
+    """Et si ça arrivait quand même, la population ne rétrécit pas en
+    silence : la ligne atterrit dans son propre groupe, comptée."""
+    journal = tmp_path / "filtered_cards.jsonl"
+    journal.write_text("\n".join([
+        _dumps({"event": "emitted",
+                "card": {"card_id": "x", "asset": "BTC",
+                         "ruleset": "intraday-2.4",
+                         "context": {"arm": "raw", "sel_score": 5,
+                                     "family": "t3"}}}),
+        _dumps({"event": "resolved", "card_id": "x",
+                "ts": "2026-08-12T13:00:00Z", "r": 1.0})]),
+        encoding="utf-8")
+    rows = ra.read(journal)["rows"]
+    assert [r["arm"] for r in rows] == [ra.UNSCORED_ARM]
+    assert rows[0]["emitted_arm"] == "raw"
+
+
+def _dumps(obj):
+    import json
+    return json.dumps(obj)

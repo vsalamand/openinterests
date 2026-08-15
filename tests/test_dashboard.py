@@ -693,30 +693,36 @@ def test_the_banner_label_is_one_string_shared_by_both_sides(tmp_path):
     assert hc.north_star_is_displayed(repo=repo, public_dir=pub)[0] is True
 
 
-def test_the_curve_and_the_pooled_total_read_the_same_states(monkeypatch):
-    """CONSTAT [Q6] DU GATE : rien ne PROUVAIT que la courbe et le R
-    cumulé décrivaient la même population, alors que c'était le but
-    annoncé. Ce test intercepte les deux appels et compare l'objet reçu.
+def test_the_curve_and_the_r_total_agree_on_the_rendered_page():
+    """FINDING [Q5] DE LA REVUE : la première version était tautologique.
+
+    Elle interceptait `realised_totals` et `realised_equity`, mais
+    `realised_equity` appelle `realised_totals` en interne avec le même
+    objet — donc l'assertion ne pouvait PAS échouer, quelle que soit la
+    population que la page donnait au R cumulé. Un test vert qui ne
+    garde rien.
+
+    Celle-ci lit les DEUX CHIFFRES RENDUS et les compare. C'est l'effet,
+    pas l'appel.
     """
-    from openinterests.cards import report as rpt
-    seen = {}
-    real_totals, real_eq = rpt.realised_totals, rpt.realised_equity
-
-    def spy_totals(s):
-        seen["totals"] = s
-        return real_totals(s)
-
-    def spy_equity(s):
-        seen["equity"] = s
-        return real_eq(s)
-
-    monkeypatch.setattr(rpt, "realised_totals", spy_totals)
-    monkeypatch.setattr(rpt, "realised_equity", spy_equity)
+    import re
     states = [{"status": "target_hit", "r": 2.0, "card": _vcard()},
-              {"status": "invalidated", "r": -1.0, "card": _vcard()}]
-    render_dashboard(states=states, spots={}, report="", now_ts=NOW)
-    assert seen["totals"] is seen["equity"], \
-        "le R cumulé et la courbe lisent deux listes différentes"
+              {"status": "invalidated", "r": -1.0, "card": _vcard()},
+              {"status": "scratched", "r": 0.5, "card": _vcard()},
+              {"status": "no_fill", "r": None, "card": _vcard()},
+              {"status": "invalidated", "r": -9.0,
+               "card": {**_vcard(), "direction": "flat"}}]
+    html = render_dashboard(states=states, spots={}, report="", now_ts=NOW)
+    body = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
+    n_r = int(re.search(r"(\d+) résolutions", body).group(1))
+    # le capital rendu doit être exactement celui des mêmes n trades
+    from openinterests import equity as eq
+    expected = 10000 * 1.02 * 0.99 * 1.005
+    assert n_r == 3, body
+    assert f"{expected:,.0f}".replace(",", "\u202f") in body \
+        or f"{expected:,.0f}" in body.replace("\u202f", ","), body
+    assert abs(eq.curve([{"r": 2.0}, {"r": -1.0}, {"r": 0.5}])["end"]
+               - expected) < 1e-6
 
 
 def test_a_curve_missing_cards_says_so_on_the_page():
