@@ -282,7 +282,16 @@ def test_a_broken_source_is_not_a_quiet_day(monkeypatch, capsys, tmp_path):
     def boom():
         raise RuntimeError("HTTP Error 410: Gone — Live search is deprecated")
     monkeypatch.setattr(hx, "harvest_x", boom)
-    monkeypatch.setattr(sys, "argv", ["harvest_x.py", "--pool",
+    # LE JOUR EST ÉPINGLÉ, ET C'EST LE DÉFAUT QUE CE TEST PORTAIT.
+    # Sans `--today`, `main()` retombait sur l'horloge : la garde
+    # week-end sortait en 0 avant d'atteindre le chemin de panne, donc
+    # ce test passait du lundi au vendredi et ROUGISSAIT le samedi. Une
+    # suite dont le verdict dépend du calendrier est verte pour une
+    # raison qui n'est pas celle qu'elle annonce — trouvé le
+    # 2026-08-15, trois heures après un « 1318 passed » de vendredi.
+    monkeypatch.setattr(sys, "argv", ["harvest_x.py", "--today",
+                                      "2026-08-12",          # un mercredi
+                                      "--pool",
                                       str(tmp_path / "p.jsonl")])
     assert hx.main() == 1
     out = capsys.readouterr().out

@@ -10,6 +10,7 @@
 # canal qui aurait perdu sa capacité à détecter une soumission. Le
 # message dépend donc de l'ÉTAT — le document est là, ou il ne l'est pas,
 # et la sonde le dit.
+# tir 2026-08-14T23:11Z — le document est mergé, le canal peut le lire.
 cd ~/openinterests
 echo "=== now: $(date -u +%FT%TZ) ==="
 D=docs/consult/2026-08-14-arbitrages-cpo.md

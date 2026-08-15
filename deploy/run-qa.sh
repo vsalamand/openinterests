@@ -80,8 +80,28 @@ exec 8>/tmp/oi-tree.lock
 flock -w "${TREE_LOCK_WAIT_S:-900}" 8 \
   || { echo "ABORT: l'arbre est occupé depuis plus de 15 min"; exit 1; }
 
-git fetch --quiet origin main || { echo "fetch main failed"; exit 1; }
-git fetch --quiet origin "$REF" \
+# LE FETCH REJOUE, PARCE QUE `cannot lock ref` EST TRANSITOIRE.
+#
+#   error: cannot lock ref 'refs/remotes/origin/<branche>':
+#          is at f644372 but expected e3ef21b
+#
+# A tué un passage le 2026-08-14 alors que TOUS les fetch de ce dépôt
+# tiennent déjà le verrou d'arbre — je n'ai donc PAS épinglé la cause,
+# et je ne prétends pas l'avoir fait. Ce que je sais : la revue n'avait
+# rien jugé, l'échec coûtait dix minutes, et un rejeu borné le rattrape
+# sans masquer un vrai problème (trois essais, puis on sort en erreur).
+_fetch() {
+  local what="$1" n=0
+  until git fetch --quiet origin "$what"; do
+    n=$((n + 1))
+    [ "$n" -ge 3 ] && return 1
+    echo "fetch $what a échoué ($n/3) — nouvel essai dans ${n}0s"
+    sleep "${n}0"
+  done
+  return 0
+}
+_fetch main || { echo "fetch main failed"; exit 1; }
+_fetch "$REF" \
   || { echo "ABORT: la branche $REF n'existe plus (mergée ?)"; exit 1; }
 HEAD_SHA="${WANT_SHA:-$(git rev-parse FETCH_HEAD)}"
 [ -n "$HEAD_SHA" ] || exit 1
