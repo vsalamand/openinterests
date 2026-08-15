@@ -1,44 +1,46 @@
-# LE SIÈGE COMEX SUR LES TROIS ARBITRAGES — avis du CPO demandé.
+# LE DÉNOMINATEUR DE COUVERTURE — mesure-t-on la même chose des deux côtés ?
 #
-# CONSTAT [Q1/Q4] DU GATE, et il visait juste : le lot précédent portait
-# un message de commit annonçant « fire the CTO seat » au-dessus d'une
-# sonde AU REPOS — aucun fetch, aucun grep, aucun appel à consult.py.
-# Le message affirmait une action que le code ne produisait pas, et le
-# document serait resté sur main sans que personne ne le lise.
+# `MIN_COVERAGE = 0.80` compare les trades vus par le WebSocket au `n`
+# de la bougie que la venue publie. Médianes observées : 0,457–0,737.
+# Si c'était de la PERTE, la distribution serait large et dépendrait des
+# déconnexions. Si c'est une UNITÉ différente (la venue comptant des
+# fills là où le flux compte des trades), elle se serrera autour d'une
+# constante — et le seuil juge alors contre la mauvaise référence.
 #
-# CONSTAT [Q3] : « canal au repos » écrit en dur se lit pareil qu'un
-# canal qui aurait perdu sa capacité à détecter une soumission. Le
-# message dépend donc de l'ÉTAT — le document est là, ou il ne l'est pas,
-# et la sonde le dit.
-# tir 2026-08-14T23:11Z — le document est mergé, le canal peut le lire.
+# Le comex a demandé la même chose autrement : « auditer l'ingestion
+# pour restaurer la couverture réelle >0,65 SANS baisser le seuil ».
 cd ~/openinterests
 echo "=== now: $(date -u +%FT%TZ) ==="
-D=docs/consult/2026-08-14-arbitrages-cpo.md
-flock -w 300 /tmp/oi-tree.lock git fetch --quiet origin main || exit 1
-if ! git show "origin/main:$D" > /tmp/oi-consult.md 2>/dev/null; then
-  echo "EN ATTENTE: $D n'est pas encore sur main — le merge doit précéder"
-  echo "(la sonde tire sur le push qui la touche, pas sur le merge : c'est"
-  echo " la leçon du 2026-08-12, et ce garde est là pour qu'un passage"
-  echo " prématuré échoue bruyamment au lieu de juger le vide)"
-  exit 1
-fi
-grep -q "Arbitrage 3" /tmp/oi-consult.md \
-  || { echo "ABORT: ce n'est pas la bonne version du document"; exit 1; }
-echo "=== document soumis : $(wc -l < /tmp/oi-consult.md) lignes ==="
-set -a; . ./.env; set +a
-# CONSTAT [Q1/Q3] DU GATE : `| tail` rend le statut de TAIL, pas celui du
-# consult. Une clé morte, un timeout, un crash — tous seraient sortis en
-# 0, avec une sortie tronquée qui ressemble à une consultation réussie.
-# Un avis qu'on croit avoir et qu'on n'a pas est pire que pas d'avis.
-set -o pipefail
-PYTHONPATH=src timeout 540 ./.venv/bin/python analysis/consult.py \
-  --context /tmp/oi-consult.md --lens comex 2>&1 | tail -140
-RC=$?
-set +o pipefail
-rm -f /tmp/oi-consult.md
-if [ "$RC" -ne 0 ]; then
-  echo "!! LE SIÈGE N'A PAS RÉPONDU (exit $RC) — aucun avis n'a été rendu."
-  echo "!! Ne pas lire la sortie ci-dessus comme une consultation."
-  exit "$RC"
-fi
-echo "=== avis rendu, exit 0 ==="
+PYTHONPATH=src ./.venv/bin/python - <<'PY'
+import json, statistics as st
+from collections import Counter
+from pathlib import Path
+rows = []
+for p in sorted(Path("data").glob("hlflow_5m_*.jsonl")):
+    book = p.name[len("hlflow_5m_"):-len(".jsonl")]
+    for ln in p.read_text(encoding="utf-8").splitlines():
+        if not ln.strip(): continue
+        try: r = json.loads(ln)
+        except ValueError: continue
+        r["_book"] = book
+        rows.append(r)
+print(f"buckets agrégés : {len(rows)}")
+if rows:
+    print("clés d'un bucket :", sorted(rows[-1].keys()))
+cov = [r for r in rows if r.get("coverage") is not None]
+print(f"buckets portant une couverture : {len(cov)}")
+if cov:
+    v = sorted(r["coverage"] for r in cov)
+    print(f"  min {v[0]:.3f} | q1 {v[len(v)//4]:.3f} | med {st.median(v):.3f} "
+          f"| q3 {v[3*len(v)//4]:.3f} | max {v[-1]:.3f}")
+    print(f"  écart-type {st.pstdev(v):.3f}  <-- serré = unité, large = perte")
+    print("  histogramme par dixième :",
+          dict(sorted(Counter(min(int(x*10), 9) for x in v).items())))
+    print("  au-dessus de 0.80 :", sum(1 for x in v if x >= 0.80), "/", len(v))
+    for b in sorted({r["_book"] for r in cov}):
+        s = sorted(r["coverage"] for r in cov if r["_book"] == b)
+        print(f"    {b:16s} n={len(s):4d} med={st.median(s):.3f}")
+    ex = cov[-1]
+    print("  exemple brut :", {k: ex[k] for k in list(ex)[:9]})
+PY
+echo "=== done ==="
