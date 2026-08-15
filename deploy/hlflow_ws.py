@@ -108,6 +108,54 @@ def bucket_path(coin: str) -> Path:
     return REPO / "data" / f"hlflow_5m_{coin.replace(':', '-')}.jsonl"
 
 
+def flushed_path(coin: str) -> Path:
+    """Le MARQUEUR DE DURABILITÉ d'un book : l'instant jusqu'auquel tout
+    ce que le daemon a reçu est sur le disque."""
+    return REPO / "data" / f"hlflushed_{coin.replace(':', '-')}.json"
+
+
+def read_flushed(coin: str) -> int:
+    """L'instant garanti durable, ou 0 — et 0 ferme la porte plutôt que
+    de l'ouvrir : sans marqueur, aucun bucket n'est déclaré complet."""
+    p = flushed_path(coin)
+    if not p.exists():
+        return 0
+    try:
+        return int(json.loads(p.read_text(encoding="utf-8")).get("through") or 0)
+    except (ValueError, OSError, TypeError):
+        return 0
+
+
+def write_flushed(coin: str, through: int) -> None:
+    """LE CONTRAT QUE LE SIÈGE A EXIGÉ, à la place d'une marge de 30 s.
+
+    Le daemon ÉCRIT, l'agrégateur LIT, et rien ne les synchronisait :
+    `aggregate` déclarait un bucket clos à l'instant où sa fenêtre se
+    terminait, alors que le WAL n'est vidé que toutes les 30 secondes et
+    que l'agrégateur est un processus séparé qui ne voit que le FICHIER.
+    Chaque bucket était donc figé sur ce que le fichier contenait au
+    passage — couverture médiane mesurée 0,601 sur 708 buckets, avec des
+    valeurs jusqu'à 0,003.
+
+    « Remplacer la marge temporelle par un marqueur explicite écrit par
+    le daemon après chaque flush » (siège comex, 2026-08-15) : une marge
+    fixe est un pansement sur une absence de contrat, et elle ment dès
+    qu'un fsync traîne ou qu'une reconnexion décale le vidage.
+
+    Écrit APRÈS le fsync du WAL, jamais avant — l'ordre est le contrat.
+    """
+    import tempfile
+    p = flushed_path(coin)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = tempfile.NamedTemporaryFile(mode="wt", delete=False,
+                                      dir=str(p.parent), encoding="utf-8")
+    with tmp as out:
+        json.dump({"through": int(through)}, out, sort_keys=True)
+        out.flush()
+        os.fsync(out.fileno())
+    os.replace(tmp.name, p)
+
+
 def health_path() -> Path:
     return REPO / "data" / "hlflow_health.json"
 
@@ -209,9 +257,16 @@ def aggregate(coin: str, now_ts: int, venue_counts: dict) -> int:
                     continue
     folded = hlflow.fold(rows)
     store = hlflow.FlowStore(bucket_path(coin))
+    # UN BUCKET EST CLOS QUAND SA FIN EST DURABLE, PAS QUAND ELLE EST
+    # PASSÉE. `now_ts` ne dit rien de ce qui est sur le disque : il
+    # déclarait complet un bucket dont les dernières secondes vivaient
+    # encore dans la mémoire du daemon. Le marqueur, lui, est écrit
+    # APRÈS le fsync du WAL — c'est le seul instant dont on puisse dire
+    # « tout ce qui précède est là ».
+    durable = min(now_ts, read_flushed(coin))
     ready = [hlflow.row_for(w, r, venue_counts.get(w))
              for w, r in sorted(folded.items())
-             if w + hlflow.SPAN <= now_ts]
+             if w + hlflow.SPAN <= durable]
     return store.append(ready) if ready else 0
 
 
@@ -278,6 +333,11 @@ async def run(coins: list, connect, now_fn=None, stop_after: "int | None" = None
                     if now - last_flush >= FLUSH_EVERY_S:
                         for col in cols.values():
                             flush_wal(col)
+                            # APRÈS le fsync, jamais avant : l'ordre EST
+                            # le contrat. Écrire le marqueur d'abord
+                            # promettrait une durabilité que le disque
+                            # n'a pas encore.
+                            write_flushed(col.coin, now)
                         write_health(_vitals(now))
                         last_flush = now
                     if stop_after and frames >= stop_after:
@@ -287,13 +347,19 @@ async def run(coins: list, connect, now_fn=None, stop_after: "int | None" = None
         except Exception as e:            # noqa: BLE001 — reconnect, loudly
             disconnects += 1
             out(f"hlflow: disconnected ({type(e).__name__}: {e})")
+            _dc = now_fn()
             for col in cols.values():
                 flush_wal(col)
+                write_flushed(col.coin, _dc)
             delay = BACKOFF_S[min(attempt, len(BACKOFF_S) - 1)]
             attempt += 1
             await asyncio.sleep(delay)
             continue
-    written = {c: flush_wal(col) for c, col in cols.items()}
+    written = {}
+    _end = now_fn()
+    for c, col in cols.items():
+        written[c] = flush_wal(col)
+        write_flushed(c, _end)
     return {"frames": frames, "disconnects": disconnects,
             "wal_written": written,
             "dropped": {c: col.dropped for c, col in cols.items()},
@@ -342,9 +408,16 @@ def main(argv=None) -> int:
     # dead code wearing the shape of a guarantee — so a restart dropped
     # whatever sat in the buffer. Flush, then leave.
     def _stop(*_a):
+        _now = int(time.time())
         for col in _LIVE.values():
             flush_wal(col)
-        write_health({"at": int(time.time()), "stopped": "SIGTERM",
+            # LE REDÉMARRAGE QUOTIDIEN EST LE CAS LE PLUS DANGEREUX POUR
+            # LE MARQUEUR : sans cette ligne, le bucket en cours au
+            # moment du SIGTERM resterait à jamais sous l'ancien
+            # marqueur, donc jamais agrégé — un trou permanent créé par
+            # le déploiement lui-même.
+            write_flushed(col.coin, _now)
+        write_health({"at": _now, "stopped": "SIGTERM",
                       "dropped": {c: col.dropped for c, col in _LIVE.items()}})
         # os._exit, NOT sys.exit. sys.exit raises SystemExit, and inside
         # a running asyncio loop that exception has to unwind through

@@ -43,6 +43,7 @@ public/
 data/hlflow_5m_*.jsonl
 data/hlwal_*.jsonl
 data/hlpos_*
+data/hlflushed_*
 data/gen_budget.json
 data/daily_skips.log
 data/hlflow_health.json
