@@ -1,12 +1,23 @@
 # Priori — MVP « données seulement » (collecte HIP-3 + export brut)
 
-**Statut : DRAFT, validé sur le principe par Priori et Vincent
-(2026-08-16), détails techniques encore ouverts.** Synthèse des deux
-demandes de Priori, réduites au principe issu de la consultation comex
-du même jour (4 voix, `docs/consult/2026-08-16-priori-hip3-collection-
-answers.md`) : **OpenInterests collecte et EXPOSE des données, il ne
-calcule jamais de signal de décision pour un tiers.** Rien n'est
-construit tant que ce document n'est pas validé dans son intégralité.
+> **REMPLACÉ le 2026-08-16 par `docs/ACCORD-PRIORI-v1.2.md`**, qui est
+> désormais le document de référence : périmètre, garanties, accès et
+> livrable. Deux choses ont changé depuis ce document et ne sont PAS à
+> jour ci-dessous : (1) **Priori a abandonné la feature 2** — l'export
+> des données archivées de `market_history.jsonl` n'est plus demandé,
+> donc tout le §4 ci-dessous est hors périmètre ; (2) les modalités
+> d'accès, d'intégrité et de sauvegarde ont été précisées et négociées.
+>
+> Ce fichier est conservé **comme trace du raisonnement** — l'inventaire
+> mesuré, le verdict du comex, la correction disque/RAM — que l'accord
+> ne reprend pas. Il ne décrit plus ce qui sera construit.
+
+**Statut historique : DRAFT, validé sur le principe par Priori et
+Vincent (2026-08-16).** Synthèse des deux demandes de Priori, réduites
+au principe issu de la consultation comex du même jour (4 voix,
+`docs/consult/2026-08-16-priori-hip3-collection-answers.md`) :
+**OpenInterests collecte et EXPOSE des données, il ne calcule jamais de
+signal de décision pour un tiers.**
 
 ---
 
