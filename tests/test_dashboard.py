@@ -458,6 +458,24 @@ def test_the_cycle_reader_survives_an_empty_or_missing_briefs_dir(
     assert db._cycle_reports(tmp_path / "empty") is None
 
 
+def test_a_malformed_artefact_costs_one_line_not_the_page(tmp_path):
+    """Constat [Q2/Q5] du gate QA sur la première version : un
+    `except OSError` seul laissait `UnicodeDecodeError` remonter jusqu'à
+    `_write_dashboard` en entier — « illisible coûte une ligne, jamais
+    la page » était faux pour un fichier mal encodé. Un artefact
+    illisible ne doit ni faire tomber le lecteur, ni priver les deux
+    autres artefacts de leur ligne."""
+    db = _load_daily_brief()
+    (tmp_path / "2026-08-16-stage7.md").write_bytes(
+        b"\xff\xfe\x00\x01bytes non-UTF-8")
+    (tmp_path / "2026-08-16-calibration.md").write_text(
+        "calib lisible", encoding="utf-8")
+    reports = db._cycle_reports(tmp_path)
+    labels = {label for label, _date, _text in reports}
+    assert "Étape 7 — lecture du cycle" not in labels
+    assert "Calibration par axe" in "".join(labels)
+
+
 def test_the_research_rows_are_derived_not_restated():
     """A number on the page that does not come from the ledger is a
     number that will drift from it — the twin-drift defect, one level

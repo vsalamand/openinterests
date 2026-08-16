@@ -1761,7 +1761,13 @@ def _cycle_reports(briefs_dir) -> "list | None":
             date = latest.name[: -(len(suffix) + 4)].rstrip("-")
             try:
                 text = latest.read_text(encoding="utf-8")
-            except OSError:
+            except (OSError, UnicodeDecodeError):
+                # CONSTAT [Q2] DU GATE QA : un fichier mal encodé (BOM,
+                # écriture partielle) faisait remonter l'exception
+                # jusqu'à `_write_dashboard` en entier — « illisible
+                # coûte une ligne » était faux pour ce cas précis, elle
+                # coûtait la page. Un artefact ne bloque plus les
+                # deux autres.
                 continue
             out.append((label, date, text))
     except OSError:
