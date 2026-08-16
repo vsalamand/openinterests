@@ -123,6 +123,15 @@ set +a
 # Ici et pas dans .env : une decision produit se lit dans le depot, pas
 # dans un fichier de secrets que personne ne relit.
 export OI_SHADOW=1
+# LE CRAN ZERO (Vincent, 2026-08-16 : « je veux qu'on passe a zero a
+# moins que ca empeche de faire tourner l'agent de trading ») : en
+# shadow, la generation Sonnet, le judge et les panels payaient encore
+# ~30-45 $/mois pour des briefs sans destinataire. Ce cran les coupe ;
+# l'agent de trading (scan, cartes, chaine R, etape 7, calibration,
+# dashboard, bot AGENT) ne consomme aucun LLM et continue tel quel.
+# Inerte sans OI_SHADOW=1. A la sortie du shadow, supprimer LES DEUX
+# lignes dans les trois runners.
+export OI_SHADOW_ZERO=1
 
 mkdir -p data
 echo "=== $(date -u +%Y-%m-%dT%H:%MZ) run ===" >> data/cron.log

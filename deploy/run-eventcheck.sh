@@ -59,6 +59,15 @@ set +a
 # SORTIE : voir deploy/run-daily.sh. Pour republier, supprimer la ligne
 # ci-dessous DANS LES TROIS runners — health_check echoue sinon.
 export OI_SHADOW=1
+# LE CRAN ZERO (Vincent, 2026-08-16 : « je veux qu'on passe a zero a
+# moins que ca empeche de faire tourner l'agent de trading ») : en
+# shadow, la generation Sonnet, le judge et les panels payaient encore
+# ~30-45 $/mois pour des briefs sans destinataire. Ce cran les coupe ;
+# l'agent de trading (scan, cartes, chaine R, etape 7, calibration,
+# dashboard, bot AGENT) ne consomme aucun LLM et continue tel quel.
+# Inerte sans OI_SHADOW=1. A la sortie du shadow, supprimer LES DEUX
+# lignes dans les trois runners.
+export OI_SHADOW_ZERO=1
 
 mkdir -p data
 echo "=== $(date -u +%Y-%m-%dT%H:%MZ) event check ===" >> data/cron.log

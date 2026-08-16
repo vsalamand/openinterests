@@ -13,7 +13,11 @@ Shadow n'est pas une pause. **Tout continue sauf la publication au
 lecteur** — c'est la condition pour que la mesure avance pendant la
 réparation, et c'est tout l'intérêt par rapport à un gel :
 
-* le brief est GÉNÉRÉ, gaté, linté, écrit dans `briefs/` ;
+* le brief est GÉNÉRÉ, gaté, linté, écrit dans `briefs/` — SAUF si le
+  cran zéro (`OI_SHADOW_ZERO`, Vincent 2026-08-16) est armé : la
+  génération, le judge et les panels s'arrêtent alors aussi, parce
+  qu'ils coûtaient ~30-45 $/mois pour des briefs sans destinataire ;
+  tout le reste de cette liste tient à 0 $ par construction ;
 * les cartes sont ÉMISES et RÉSOLUES — le R continue de s'accumuler,
   donc la phase 4 peut démarrer son compteur ;
 * le dashboard, le panel, le smoke, le health check : inchangés ;
@@ -65,6 +69,32 @@ def is_shadow(env: dict) -> bool:
     """
     raw = (env or {}).get(ENV_KEY)
     return str(raw or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+#: Le cran au-dessus (Vincent, 2026-08-16 : *« je veux qu'on passe à
+#: zéro à moins que ça empêche de faire tourner l'agent de trading »*) :
+#: en shadow, le brief était encore GÉNÉRÉ — Sonnet, judge, panels,
+#: ~30-45 $/mois dépensés pour des briefs que personne ne reçoit. Ce
+#: cran coupe la dépense LLM du produit lecteur : pas de génération,
+#: donc pas de judge ni de panel. Ce qui reste tourne à 0 $ par
+#: construction : l'état est assemblé (l'archive market_history est
+#: quotidienne et irrécupérable), les cartes ouvertes se résolvent, le
+#: labo intraday scanne, la chaîne R, l'étape 7 et la calibration
+#: lisent, le dashboard s'écrit, le bot AGENT parle. La vérification a
+#: précédé la décision : la boucle de l'agent ne consomme aucun LLM.
+ZERO_KEY = "OI_SHADOW_ZERO"
+
+
+def zero_cost(env: dict) -> bool:
+    """Shadow à dépense nulle ? SUBORDONNÉ à `is_shadow` par
+    construction : le cran zéro sans le shadow serait un produit qui
+    publie sans rien générer — un état qui n'existe pas. Un
+    `OI_SHADOW_ZERO=1` orphelin est donc inerte, et health_check tient
+    la paire cohérente dans les runners.
+    """
+    raw = (env or {}).get(ZERO_KEY)
+    on = str(raw or "").strip().lower() in ("1", "true", "yes", "on")
+    return on and is_shadow(env)
 
 
 #: Ce que dit le repli quand aucun jeton de bot BRIEF n'est identifiable.

@@ -179,6 +179,34 @@ runs unattended on an EU VPS; this repo is the whole system.
   journal hash, and the six axis-looks billed to the shared denominator
   as six entries. An instrument that reads, never a rule that acts: a
   candidate rule is born only by registration.
+- **THE SHADOW IS ZERO-COST — generation, judge and panels stop too**
+  (2026-08-16, Vincent: *"comme les briefs sont en shadow, ils ne
+  génèrent plus de coûts ? Si c'est le cas je veux qu'on passe à zéro à
+  moins que ça empêche de faire tourner l'agent de trading"*). The
+  shadow cut DELIVERY only: Sonnet generation (2 swing briefs/day + the
+  weekday intraday), the judge and the daily panels kept paying
+  ~$30-45/month for briefs nobody received. **The verification preceded
+  the decision**: the trading agent's whole loop — scan, card
+  emission/resolution, R chain, prereg, Sunday stage 7, calibration,
+  dashboard, AGENT bot — consumes zero LLM by construction, so cutting
+  to zero blocks nothing. **What stops**: brief generation (and with it
+  the swing-cohort and 2R-control accumulation — the product already
+  under repair), judge, panels, chart vision. **What stays paid**:
+  `harvest_x` (stage 1 OF the agent, ~$1.50/mo) and the QA gate (build
+  cost, per merge). **The wiring**: `OI_SHADOW_ZERO=1` beside
+  `OI_SHADOW=1` in the three runners (in the repo, like the shadow —
+  a cost decision reads where decisions read); `shadow.zero_cost(env)`
+  is subordinate to `is_shadow` (an orphan zero flag is inert); the
+  guard sits at the generation threshold in `_run_asset`, same spot as
+  the daily budget cap, so it covers the 06:30 run, the 13:00 intraday
+  and event_check's overnight regen through one site. Everything before
+  it still runs: state assembly, the market_history archive (daily and
+  unrecoverable), card resolution, level tracking, check-ins ($0), the
+  dashboard. **`product_is_alive` changes instrument, not meaning**:
+  under the zero notch, "no fresh full brief" is the decision — the
+  check reads pipeline liveness off market_history freshness instead,
+  and stale stays a hard red. Exit: remove both export lines in the
+  three runners in the same PR (pinned by tests, like the shadow).
 - **THE READER PRODUCT IS IN SHADOW — it runs, it no longer publishes**
   (2026-08-15, Vincent: *"Ok avec A"*, on the unanimous recommendation of
   all four comex voices, which scored the state of the product 2/5 · 2/5
