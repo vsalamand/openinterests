@@ -2422,6 +2422,46 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
                   f"wrote {out_path.name}")
             return
 
+    # LE CRAN ZÉRO DU SHADOW (Vincent, 2026-08-16 : « je veux qu'on
+    # passe à zéro à moins que ça empêche de faire tourner l'agent de
+    # trading »). Le shadow coupait la PUBLICATION ; la génération, le
+    # judge et les panels continuaient de payer pour des briefs sans
+    # destinataire. Le garde vit ICI, au seuil de la génération — même
+    # emplacement que le plafond budget — donc il couvre tous les
+    # appelants du pipeline : le run de 06:30, le 13:00 intraday et la
+    # régénération de nuit d'event_check. Tout ce qui précède a déjà
+    # tourné et coûte 0 $ : état assemblé, market_history archivée,
+    # cartes résolues, suivi des niveaux. Le book du dashboard garde son
+    # entrée via le plan de référence, comme un jour de check-in.
+    if shadow.zero_cost(env):
+        standing = levels_tracker.latest_prior_read(
+            briefs_dir, date, asset=asset, include_today=True)
+        standing_read = None
+        if standing is not None:
+            try:
+                standing_read = read_from_dict(standing)
+            except Exception as e:  # noqa: BLE001 — le book ne bloque jamais
+                # Trace obligatoire (constat [Q3] du gate) : un plan de
+                # référence illisible prive le dashboard de son book, et
+                # avalé sans un mot il resterait invisible derrière un
+                # run rapporté réussi.
+                print(f"shadow zéro : plan de référence illisible "
+                      f"({type(e).__name__}) — book du dashboard sans "
+                      f"entrée pour {asset}")
+        _send_agent_note(standing_read)
+        append_metrics({
+            "ts": ts, "date": date, "asset": asset,
+            "run_id": f"{date}-{asset}-shadow0", "product": product,
+            "judge_accuracy": None, "judge_recipe": None,
+            "judge_voice": None,
+            "passed": True, "lint_pass": True, "cost_usd": 0.0,
+            "attempts": 0, "blocks_present": present,
+            "gaps": len(gap_list), "shadow_zero": True,
+        }, path=metrics_path)
+        print(f"{asset}: shadow zéro — pas de génération, pas de judge, "
+              f"pas de panel ; cost=$0.0000")
+        return
+
     cadence = {"swing": "swing-2x-week",
                "intraday": "intraday-pre-newyork"}.get(gen_profile, "daily-pre-asia")
     system_blocks, user_text = build_prompts_for(

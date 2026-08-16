@@ -632,6 +632,25 @@ def static_checks() -> None:
           + (", ".join(k for k, v in sorted(armed.items()) if not v) or "—")
           + ") — a half-applied product decision publishes what it claims "
             "to silence")
+    # LE CRAN ZÉRO suit la même règle (Vincent, 2026-08-16) : armé dans
+    # un runner et pas l'autre, le 06:30 paierait la génération que le
+    # 13:00 croit coupée — une décision de coût appliquée à moitié. Et
+    # jamais SANS le shadow : zéro sans shadow serait un produit qui
+    # publie sans rien générer (le code le rend inerte, ce check rend
+    # l'incohérence VISIBLE au lieu de silencieusement inoffensive).
+    zero = {sh: "OI_SHADOW_ZERO=1" in (REPO / "deploy" / sh).read_text(
+        encoding="utf-8")
+        for sh in ("run-daily.sh", "run-intraday.sh", "run-eventcheck.sh")}
+    check(all(zero.values()) or not any(zero.values()),
+          "the shadow ZERO notch is armed in EVERY runner or in none "
+          "(armed: "
+          + (", ".join(k for k, v in sorted(zero.items()) if v) or "—")
+          + ") — a half-applied cost decision keeps paying what it claims "
+            "to cut")
+    check(not any(zero.values()) or all(armed.values()),
+          "the zero notch never rides without the shadow itself — "
+          "OI_SHADOW_ZERO=1 without OI_SHADOW=1 is an inert flag that "
+          "reads as a decision")
 
     # UNE QUESTION POSÉE À UN SIÈGE A-T-ELLE SA RÉPONSE DANS LE DÉPÔT ?
     #
@@ -798,6 +817,26 @@ def static_checks() -> None:
         check(r.returncode != 0, f"{j} is not git-tracked")
 
 
+def shadow_zero_is_armed(repo=None) -> bool:
+    """Le cran zéro du shadow est-il armé dans le dépôt ?
+
+    Même autorité que la visibilité du shadow : le TEXTE des runners, où
+    la décision vit (`export OI_SHADOW_ZERO=1`, littéral — le contrat).
+    `any` et pas `all` : un seul runner armé suffit à couper une
+    génération ; la parité entre runners est un échec à part entière.
+    Un dépôt de test sans `deploy/` lit simplement « désarmé ».
+    """
+    root = repo or REPO
+    try:
+        return any(
+            "OI_SHADOW_ZERO=1" in (root / "deploy" / sh).read_text(
+                encoding="utf-8")
+            for sh in ("run-daily.sh", "run-intraday.sh",
+                       "run-eventcheck.sh"))
+    except OSError:
+        return False
+
+
 def product_is_alive(now_ts: int, repo=None) -> "tuple[bool, str]":
     """(ok, why) — HAS THE PRODUCT SHIPPED RECENTLY?
 
@@ -831,6 +870,39 @@ def product_is_alive(now_ts: int, repo=None) -> "tuple[bool, str]":
     normal gap is Thursday to Monday, four days).
     """
     root = repo or REPO
+    # LE CRAN ZÉRO DU SHADOW (Vincent, 2026-08-16) : la génération est
+    # coupée, donc « pas de brief complet frais » est la DÉCISION, pas
+    # une panne — l'alarme qui hurlerait chaque mardi serait éteinte en
+    # une semaine. La vitalité change d'instrument, elle ne disparaît
+    # pas : market_history est écrite par CHAQUE run avant le garde
+    # zéro, week-ends compris, donc une archive fraîche prouve que le
+    # pipeline tourne, et une archive vieille reste un rouge franc.
+    if shadow_zero_is_armed(root):
+        newest = None
+        hist = root / "data" / "market_history.jsonl"
+        try:
+            for ln in hist.read_text(
+                    encoding="utf-8").splitlines()[-40:]:
+                m = re.search(r'"date":\s*"(\d{4}-\d{2}-\d{2})"', ln)
+                if not m:
+                    continue
+                d = datetime.strptime(m.group(1), "%Y-%m-%d").replace(
+                    tzinfo=timezone.utc)
+                ts = int(d.timestamp()) + 6 * 3600 + 30 * 60
+                newest = ts if newest is None else max(newest, ts)
+        except OSError:
+            newest = None
+        if newest is None:
+            return False, ("shadow zéro armé et aucune ligne "
+                           "market_history — le run quotidien ne tourne "
+                           "pas du tout")
+        age_h = int((now_ts - newest) / 3600)
+        if age_h > 36:
+            return False, (f"shadow zéro armé et market_history vieille "
+                           f"de {age_h}h — le pipeline a cessé de tourner "
+                           "derrière un silence décidé")
+        return True, (f"shadow zéro : le lecteur est volontairement muet, "
+                      f"le pipeline vit (market_history {age_h}h)")
     briefs = root / "briefs"
     if not briefs.exists():
         return False, "no briefs/ directory at all"
