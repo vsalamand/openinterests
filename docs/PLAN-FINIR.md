@@ -66,7 +66,15 @@ la population `raw`, et cesse de lire le groupe `selected`. Le groupe
 d'émission (fills, dédoublonnage), et le CTO dit explicitement « cessez
 de le lire, ne le supprimez pas encore ».
 
-**1.4 — Vérifier ce que `selected` encode d'autre.** Si ce n'est que le
+**1.4 — Vérifier ce que `selected` encode d'autre.** VÉRIFIÉ le
+2026-08-16, par lecture du code (scripts/intraday_scan.py) : le jumeau
+est un `dict(setup)` pur — même géométrie, même expiry, même clé
+d'épisode que le raw (le bras fait partie de la clé, symétriquement).
+Aucune règle propre : pas d'anti-chevauchement, pas de cap, pas de
+dédoublonnage spécifique. C'est un duplicata mort de la décision de
+seuil ; conformément à la consigne du CTO il reste émis comme archive,
+et la lecture l'ignore déjà (`derive_arms` → « jumeau (archive) »).
+Rien à migrer sur `raw`. L'énoncé d'origine, pour mémoire : si ce n'est que le
 seuil, c'est un duplicata mort ; s'il porte du dédoublonnage ou de
 l'anti-chevauchement, ces règles deviennent des champs sur `raw`
 (ChatGPT). À trancher par lecture du code, pas par supposition.
