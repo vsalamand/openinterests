@@ -45,6 +45,7 @@ signifie quelque chose. Le module lit le changelog daté de
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.util
 import json
 import re
@@ -71,6 +72,18 @@ WINDOW_DAYS = 7
 #: déclenche rien tout seul — c'est le mot que le rapport emploie. En
 #: dessous, le terme est rendu avec sa valeur et sans adjectif.
 DOMINANT_R = 0.20
+
+#: LA BARRE DE PERSISTANCE — arbitrage de Vincent (2026-08-16, option B
+#: du round docs/consult/2026-08-16-weekly-cadence-phase3-answers.md :
+#: « Ok go avec B »). Un terme ne motive un bump de la règle VIVE que si
+#: son signe a tenu PERSIST_READS lectures dominicales lisibles
+#: consécutives, OU si ses deux côtés portent au moins PERSIST_N
+#: résolutions. La forme « OU » est ce qui la rend adaptative : plus
+#: rapide que la persistance seule quand le débit est bon, plus
+#: protectrice quand il est mauvais. Les niveaux sont les siens, pas
+#: ceux de l'agent (clause du 2026-08-12).
+PERSIST_READS = 3
+PERSIST_N = 16
 
 #: Les termes de la chaîne et le levier que chacun désignerait. La table
 #: est explicite pour que « ce terme motive ce changement » soit une
@@ -233,8 +246,65 @@ def dominant_term(cohort: dict) -> "tuple | None":
     return max(readable, key=lambda kv: abs(kv[1]))
 
 
-def propose(result: dict, changelog: str, today: str) -> dict:
-    """{proposal | None, why, cohort, term, value, blocked_by}.
+def _term_ns(cohort: dict, term: str) -> tuple:
+    """(n_from, n_to) du terme — les deux côtés que la barre B compare."""
+    for name, from_arm, to_arm in ra.CHAIN:
+        if name == term:
+            lev = cohort.get("levels") or {}
+            n_to = (lev.get(to_arm) or {}).get("n") or 0
+            n_from = (((lev.get(from_arm) or {}).get("n") or 0)
+                      if from_arm else n_to)
+            return n_from, n_to
+    return 0, 0
+
+
+def best_readable(result: dict) -> "tuple | None":
+    """(cohort_key, term, value, n_from, n_to) du terme lisible le plus
+    lourd, toutes cohortes — ou None. Une seule implémentation : la
+    proposition ET le journal des lectures lisent la même."""
+    best = None
+    for key, cohort in (result.get("cohorts") or {}).items():
+        term = dominant_term(cohort)
+        if term is None:
+            continue
+        if best is None or abs(term[1]) > abs(best[2]):
+            n_from, n_to = _term_ns(cohort, term[0])
+            best = (key, term[0], term[1], n_from, n_to)
+    return best
+
+
+def persistence_streak(reads: "list | None", term: str, value: float) -> int:
+    """Lectures dominicales consécutives (les plus récentes d'abord) où
+    CE terme, avec CE signe, était lisible — aujourd'hui comprise.
+
+    Dérivée du journal immuable des lectures, jamais d'un état en
+    mémoire (verrou CTO, 4 voix sur 4 : un compteur que personne ne
+    journalise se manipule sans le vouloir)."""
+    sign = "+" if value >= 0 else "-"
+    streak = 1
+    for r in reversed(reads or []):
+        if (r.get("term") == term and r.get("sign") == sign
+                and r.get("readable")):
+            streak += 1
+        else:
+            break
+    return streak
+
+
+def stalled(reads: "list | None", n_to: int, readable: bool) -> bool:
+    """Vrai quand rien n'est lisible ET que le N n'a pas progressé sur
+    les deux dernières lectures journalisées — le silence n'est pas une
+    absence de problème (verrou (c) du round 2026-08-16)."""
+    if readable or len(reads or []) < 2:
+        return False
+    return all(not p.get("readable") and (p.get("n_to") or 0) >= n_to
+               for p in (reads or [])[-2:])
+
+
+def propose(result: dict, changelog: str, today: str,
+            reads: "list | None" = None) -> dict:
+    """{proposal | None, why, cohort, term, value, blocked_by,
+    persistence}.
 
     Une seule proposition, ou aucune. Le champ `why` est rempli dans
     tous les cas : un module qui rend « rien » sans dire pourquoi se lit
@@ -246,26 +316,38 @@ def propose(result: dict, changelog: str, today: str) -> dict:
                 "why": (f"{len(already)} bump(s) déjà dans la fenêtre de "
                         f"{WINDOW_DAYS} jours — deux changements la même "
                         "semaine rendent l'attribution impossible")}
-    best = None
-    for key, cohort in (result.get("cohorts") or {}).items():
-        term = dominant_term(cohort)
-        if term is None:
-            continue
-        if best is None or abs(term[1]) > abs(best[2]):
-            best = (key, term[0], term[1])
+    best = best_readable(result)
     if best is None:
         return {"proposal": None, "blocked_by": [],
                 "why": (f"aucun terme lisible : chaque maillon reste sous "
                         f"{ra.LINK_MIN_N} résolutions par côté. Une "
                         "proposition ici serait un réglage, pas une "
                         "optimisation")}
-    cohort_key, term, value = best
+    cohort_key, term, value, n_from, n_to = best
+    streak = persistence_streak(reads, term, value)
+    passed = streak >= PERSIST_READS or (n_from >= PERSIST_N
+                                         and n_to >= PERSIST_N)
+    persist = {"streak": streak, "n_from": n_from, "n_to": n_to,
+               "passed": passed,
+               "bar": (f"{PERSIST_READS} lectures consécutives OU "
+                       f"N >= {PERSIST_N} par côté")}
+    if not passed:
+        return {"proposal": None, "blocked_by": [], "persistence": persist,
+                "cohort": cohort_key, "term": term, "value": value,
+                "why": (f"terme lisible (`{term}` à {value:+.3f}R, cohorte "
+                        f"{cohort_key}) mais BARRE DE PERSISTANCE non "
+                        f"atteinte : {streak} lecture(s) consécutive(s) "
+                        f"sur {PERSIST_READS}, N {n_from}/{n_to} contre "
+                        f"{PERSIST_N} par côté (arbitrage de Vincent, "
+                        "2026-08-16, option B). Le terme se re-lit "
+                        "dimanche prochain")}
     return {"proposal": LEVERS.get(term, "levier non répertorié"),
             "cohort": cohort_key, "term": term, "value": value,
-            "blocked_by": [],
+            "blocked_by": [], "persistence": persist,
             "dominant": abs(value) >= DOMINANT_R,
             "why": (f"terme le plus lourd parmi ceux qui sont lisibles, "
-                    f"sur la cohorte {cohort_key}")}
+                    f"sur la cohorte {cohort_key} — barre de persistance "
+                    f"atteinte ({streak} lecture(s), N {n_from}/{n_to})")}
 
 
 def render(out: dict, today: str, stages: "list | None" = None) -> str:
@@ -301,9 +383,14 @@ def render(out: dict, today: str, stages: "list | None" = None) -> str:
         return "\n".join(lines) + "\n"
     adj = "**dominant**" if out["dominant"] else "le plus lourd (sous "\
         f"{DOMINANT_R:+.2f}R, donc à lire prudemment)"
+    p = out.get("persistence") or {}
     lines += [
         f"**Terme {adj}** : `{out['term']}` à {out['value']:+.3f}R par "
         f"trade, cohorte `{out['cohort']}`.",
+        "",
+        f"**Barre de persistance** : atteinte — {p.get('streak')} "
+        f"lecture(s) consécutive(s), N {p.get('n_from')}/{p.get('n_to')} "
+        f"(règle : {p.get('bar')}).",
         "",
         f"**Levier que ce terme désigne** : {out['proposal']}.",
         "",
@@ -316,6 +403,14 @@ def render(out: dict, today: str, stages: "list | None" = None) -> str:
         "avec sa ligne datée au changelog. Un bump sans ligne datée est "
         "la dérive silencieuse — le seul péché que la clause du "
         "2026-08-09 nomme.",
+        "",
+        "**L'invariant P3** (comex 2026-08-16, 4 voix sur 4) : un bump "
+        "de la règle de sélection VIVE exige une règle candidate "
+        "pré-inscrite au registre (`docs/PREREGISTRATIONS.jsonl`) — axes "
+        "utilisés, signe attendu par axe, forme du seuil, date de "
+        "coupure — jugée sur cartes postérieures uniquement, UN SEUL "
+        "candidat actif à la fois. Tout ce qui n'est pas inscrit est un "
+        "instrument de lecture sans droit d'action.",
     ]
     return "\n".join(lines) + "\n"
 
@@ -329,11 +424,29 @@ def report_path(briefs_dir, today: str) -> Path:
     return Path(briefs_dir) / f"{today}-stage7.md"
 
 
+def load_reads(path: Path) -> list:
+    """Le journal immuable des lectures dominicales, dans l'ordre."""
+    if not path.exists():
+        return []
+    out = []
+    for ln in path.read_text(encoding="utf-8").splitlines():
+        if not ln.strip():
+            continue
+        try:
+            out.append(json.loads(ln))
+        except ValueError:
+            continue
+    return out
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--journal", default="data/filtered_cards.jsonl")
     ap.add_argument("--ruleset", default=str(REPO / "docs" / "RULESET.md"))
     ap.add_argument("--briefs", default=str(REPO / "briefs"))
+    ap.add_argument("--reads", default=None,
+                    help="journal des lectures dominicales ; par défaut "
+                         "stage7_reads.jsonl à côté du journal de cartes")
     ap.add_argument("--today", default=None,
                     help="AAAA-MM-JJ ; épingle la fenêtre pour les tests")
     a = ap.parse_args(argv)
@@ -348,10 +461,44 @@ def main(argv=None) -> int:
     ideas = len([ln for ln in pool.read_text(encoding="utf-8",
                                              errors="ignore").splitlines()
                  if ln.strip()]) if pool.exists() else 0
-    out = propose(result, changelog, today)
+    reads_path = Path(a.reads) if a.reads else jp.parent / "stage7_reads.jsonl"
+    reads = load_reads(reads_path)
+    out = propose(result, changelog, today, reads=reads)
     stages = stage_readings(result, ideas,
                             bumps_in_window(changelog, today))
+    best = best_readable(result)
+    # LA LECTURE DU JOUR EST JOURNALISÉE, LISIBLE OU PAS (verrou (b) du
+    # round 2026-08-16, 4 voix sur 4) : le compteur de persistance se
+    # DÉRIVE de ces lignes, jamais d'un état en mémoire, et le scellé du
+    # set (hash du journal de cartes) rend chaque lecture vérifiable
+    # après coup. Une ligne existe même quand rien n'est lisible — c'est
+    # elle qui prouve que le lecteur a tourné.
+    line = {"day": today,
+            "term": best[1] if best else None,
+            "value": best[2] if best else None,
+            "sign": ("+" if best[2] >= 0 else "-") if best else None,
+            "readable": bool(best),
+            "n_from": best[3] if best else 0,
+            "n_to": best[4] if best else 0,
+            "cohort": best[0] if best else None,
+            "journal_sha16": (hashlib.sha256(
+                jp.read_bytes()).hexdigest()[:16] if jp.exists() else None),
+            "bumps_in_window": len(bumps_in_window(changelog, today))}
+    alert = stalled(reads, line["n_to"], line["readable"])
+    try:
+        reads_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(reads_path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(line, sort_keys=True) + "\n")
+    except OSError as e:  # noqa: BLE001
+        print(f"!! lecture NON journalisée ({type(e).__name__}: {e})")
     text = render(out, today, stages)
+    if alert:
+        text += ("\n**ALERTE — le N ne progresse plus** : rien n'est "
+                 "lisible et le côté le plus mince n'a pas avancé sur "
+                 "les deux dernières lectures. Le silence n'est pas une "
+                 "absence de problème — la contrainte est en amont "
+                 "(étape 1 ou capture de données), et elle se regarde "
+                 "MAINTENANT, pas au prochain terme lisible.\n")
     print(text)
     # LE RAPPORT EST PERSISTÉ, DATÉ. C'est ce qui donne un lecteur à
     # l'étape 7 : `health_check` vérifie sa fraîcheur, et un dimanche

@@ -252,3 +252,116 @@ def test_the_stage7_severity_follows_the_cause(tmp_path):
     (briefs / "2026-08-01-stage7.md").write_text("x", encoding="utf-8")
     _ok, stopped = hc.stage7_has_a_reader(now, briefs=briefs)
     assert not hc.stage7_is_only_waiting(stopped), stopped
+
+
+# --- La barre de persistance (option B, Vincent 2026-08-16) -----------
+
+
+def _readable_cohort(n=12):
+    """Un terme lisible (n >= 8 par côté) mais SOUS la barre N de 16."""
+    return {"cohorts": {"c": _cohort(
+        {"détection": 0.9}, {"null": _n(n), "raw": _n(n)})}}
+
+
+def _read(term="détection", sign="+", readable=True, n_to=12):
+    return {"term": term, "sign": sign, "readable": readable,
+            "n_from": n_to, "n_to": n_to}
+
+
+def test_a_readable_term_below_the_bar_does_not_propose():
+    """Lisible n'est plus suffisant : sans persistance ni N >= 16, le
+    terme se re-lit dimanche prochain au lieu de motiver un bump."""
+    out = opt.propose(_readable_cohort(12), "", "2026-08-16", reads=[])
+    assert out["proposal"] is None
+    assert "BARRE DE PERSISTANCE" in out["why"]
+    assert out["persistence"]["passed"] is False
+    assert out["persistence"]["streak"] == 1
+
+
+def test_three_consecutive_readable_reads_pass_the_bar():
+    reads = [_read(), _read()]          # deux dimanches antérieurs
+    out = opt.propose(_readable_cohort(12), "", "2026-08-16", reads=reads)
+    assert out["proposal"] is not None
+    assert out["persistence"]["streak"] == 3
+
+
+def test_sixteen_per_side_passes_without_any_history():
+    out = opt.propose(_readable_cohort(16), "", "2026-08-16", reads=[])
+    assert out["proposal"] is not None
+    assert out["persistence"]["passed"] is True
+
+
+def test_a_sign_flip_resets_the_streak():
+    """Le compteur se dérive du journal : un dimanche où le signe a
+    changé casse la série, il ne se « pardonne » pas."""
+    reads = [_read(sign="+"), _read(sign="-")]
+    out = opt.propose(_readable_cohort(12), "", "2026-08-16", reads=reads)
+    assert out["proposal"] is None
+    assert out["persistence"]["streak"] == 1
+
+
+def test_an_unreadable_prior_read_breaks_the_streak():
+    reads = [_read(), _read(readable=False)]
+    out = opt.propose(_readable_cohort(12), "", "2026-08-16", reads=reads)
+    assert out["persistence"]["streak"] == 1
+
+
+def test_the_bar_levels_are_vincents_option_b():
+    """2026-08-16, « Ok go avec B » : 3 lectures OU N >= 16 par côté.
+    Un bump de ces niveaux est un arbitrage, jamais une dérive."""
+    assert opt.PERSIST_READS == 3
+    assert opt.PERSIST_N == 16
+
+
+# --- Le journal immuable des lectures et l'alerte de stagnation -------
+
+
+def test_every_run_journals_a_read_even_when_nothing_is_readable(tmp_path):
+    journal = tmp_path / "empty.jsonl"
+    journal.write_text("", encoding="utf-8")
+    rc = opt.main(["--journal", str(journal),
+                   "--briefs", str(tmp_path / "briefs"),
+                   "--today", "2026-08-16",
+                   "--ruleset", str(tmp_path / "x")])
+    assert rc == 0
+    reads = opt.load_reads(tmp_path / "stage7_reads.jsonl")
+    assert len(reads) == 1
+    assert reads[0]["readable"] is False
+    assert reads[0]["day"] == "2026-08-16"
+
+
+def test_the_reads_journal_accumulates_and_defaults_beside_the_cards(
+        tmp_path):
+    journal = tmp_path / "empty.jsonl"
+    journal.write_text("", encoding="utf-8")
+    for day in ("2026-08-16", "2026-08-23"):
+        opt.main(["--journal", str(journal),
+                  "--briefs", str(tmp_path / "briefs"),
+                  "--today", day, "--ruleset", str(tmp_path / "x")])
+    reads = opt.load_reads(tmp_path / "stage7_reads.jsonl")
+    assert [r["day"] for r in reads] == ["2026-08-16", "2026-08-23"]
+
+
+def test_a_stalled_floor_is_an_alert_not_a_silence(tmp_path):
+    """Verrou (c) du comex : rien de lisible ET un N qui ne progresse
+    pas sur deux lectures = une ligne d'alerte dans le rapport."""
+    assert opt.stalled([_read(readable=False, n_to=4),
+                        _read(readable=False, n_to=4)], 4, False) is True
+    assert opt.stalled([_read(readable=False, n_to=2),
+                        _read(readable=False, n_to=4)], 6, False) is False
+    assert opt.stalled([_read(), _read()], 12, True) is False
+    journal = tmp_path / "empty.jsonl"
+    journal.write_text("", encoding="utf-8")
+    briefs = tmp_path / "briefs"
+    for day in ("2026-08-16", "2026-08-23", "2026-08-30"):
+        opt.main(["--journal", str(journal), "--briefs", str(briefs),
+                  "--today", day, "--ruleset", str(tmp_path / "x")])
+    text = (briefs / "2026-08-30-stage7.md").read_text(encoding="utf-8")
+    assert "ALERTE — le N ne progresse plus" in text
+
+
+def test_the_report_names_the_p3_invariant_when_it_proposes():
+    out = opt.propose(_readable_cohort(20), "", "2026-08-16", reads=[])
+    text = opt.render(out, "2026-08-16")
+    assert "invariant P3" in text
+    assert "UN SEUL" in text and "candidat actif" in text
