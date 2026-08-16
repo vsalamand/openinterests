@@ -73,6 +73,12 @@ JOURNALS = ["data/metrics.jsonl", "data/cards.jsonl", "data/shadow_cards.jsonl",
             # commencer à mesurer, et « pas d'alpha » redevient
             # indiscernable de « pas de données ».
             "data/dropped_axis_gate.jsonl",
+            # Le journal immuable des lectures dominicales de l'étape 7
+            # (comex 2026-08-16, verrou (b), 4 voix sur 4) : le compteur
+            # de persistance de la barre B se DÉRIVE de ces lignes.
+            # Perdu au reset, la barre repart de zéro en silence et un
+            # terme peut motiver un bump avec une persistance inventée.
+            "data/stage7_reads.jsonl",
             "data/market_history.jsonl", "data/levels_outcomes.jsonl",
             "data/ratings.jsonl",
             # Le compteur d'alertes du cron de positioning. Non

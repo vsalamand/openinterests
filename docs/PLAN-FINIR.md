@@ -106,19 +106,29 @@ mesuré : il a été choisi.
 
 ## PHASE 4 — le compteur démarre
 
-Les critères sont déjà pré-enregistrés (`INTRADAY-CYCLE.md` §7) et ne
-demandent **aucun edge nouveau** :
+**RÉVISÉ le 2026-08-16** (Vincent : *« 4 semaines c'est trop… À la
+semaine »* ; comex 4/4, verrous adoptés — voir
+`consult/2026-08-16-weekly-cadence-phase3-answers.md` et
+`INTRADAY-CYCLE.md` §7, la version de référence) : les critères sont
+**événementiels, N-gatés**, plus calendaires. Lecture chaque dimanche
+sur le journal cumulé ; un critère tombe quand son N tombe :
 
-- **4 semaines** : la décomposition doit identifier un **terme dominant**.
-- **8 semaines** : un levier actionné doit avoir amélioré le R cumulé de
-  **son groupe contrefactuel**.
-- **12 semaines** : le R du produit doit battre **le même flux sans
-  sélection ni règles de portefeuille**.
+- **Premier terme dominant** : première lecture dominicale lisible
+  (8 résolutions par côté) où un terme domine.
+- **Levier jugé** : à la première lecture lisible suivante de son
+  groupe contrefactuel.
+- **Produit vs flux nu** : N poolé ≥ 40, sans date.
 
-**Le compteur démarre à la fin de la phase 1**, pas à la livraison du
-code — parce que le critère à 4 semaines exige une décomposition lisible,
-et elle ne l'est pas aujourd'hui. Phase 1 tenue demain ⇒ **première
-lecture vers le 12 septembre**.
+Barre de persistance avant tout bump de la règle vive : **3 lectures
+lisibles consécutives OU N ≥ 16 par côté** (option B, arbitrage de
+Vincent). Au débit mesuré (13 instruments), le premier terme lisible
+est attendu en **1 à 2 semaines** — le calendrier de 4 semaines était
+conservateur, et surtout il était la mauvaise forme de porte.
+
+La phase 3 démarre en parallèle, sans attendre : calibration par axe
+exploratoire immédiate, recalibrée chaque dimanche
+(`analysis/axis_calibration.py`), règle candidate figée au registre à
+la promotion seulement.
 
 ## Ce qui reste hors plan, et pourquoi
 

@@ -293,19 +293,61 @@ mécanismes qui existent déjà :
 ## 7. Comment on saura que ça marche
 
 La north star est le **R cumulé**, tous groupes confondus, lu chaque
-semaine. Les critères, pré-écrits :
+semaine.
 
-- **4 semaines** : la décomposition du R doit **identifier un terme
-  dominant**. Si les quatre termes sont du bruit, l'instrument est
-  insuffisant et c'est lui qu'on corrige, pas les détecteurs.
-- **8 semaines** : au moins un levier actionné doit avoir amélioré le R
-  cumulé **de son groupe contrefactuel** — un levier, pas l'edge : une
-  règle de portefeuille, une politique de fill, un seuil de sélection.
-  C'est atteignable sans aucun edge nouveau, et c'est le test que la
-  boucle reboucle.
-- **12 semaines** : le R cumulé du produit doit être supérieur à celui
-  du même flux de setups sans sélection ni règles de portefeuille.
-  Sinon, les étapes 4, 5 et 7 ne servent à rien et il faut le dire.
+**LES CRITÈRES SONT ÉVÉNEMENTIELS, PLUS CALENDAIRES** (2026-08-16,
+Vincent : *« 4 semaines c'est trop. Notre asset le plus précieux est le
+temps. Il faut qu'on soit plus agile. À la semaine »* ; design validé
+par le comex 4 voix sur 4, verrous compris —
+`consult/2026-08-16-weekly-cadence-phase3-answers.md`). Ce qui rend une
+lecture possible est le N, pas la date : un calendrier force soit
+l'attente d'un terme déjà lisible, soit un « verdict » sous le plancher
+qui est une pièce de monnaie déguisée. La version calendaire d'origine
+(4/8/12 semaines) reste au changelog de ce round pour mémoire.
+
+- **Premier terme dominant** : à la première lecture dominicale où un
+  terme de la décomposition est **lisible** (8 résolutions par côté,
+  le plancher de la chaîne) **et dominant**. Si tous les termes restent
+  du bruit alors que le N monte, l'instrument est insuffisant et c'est
+  lui qu'on corrige, pas les détecteurs.
+- **Levier jugé** : un levier actionné est jugé à la **première lecture
+  lisible suivante** de son groupe contrefactuel — plus une échéance
+  fixe.
+- **Produit vs flux nu** : critère inchangé — le R cumulé du produit
+  doit battre le même flux sans sélection ni règles de portefeuille à
+  **N poolé ≥ 40** (le plancher pré-enregistré de
+  `select_min_read.py`) — sans date.
+
+**Les verrous qui rendent la cadence hebdomadaire honnête** (comex
+2026-08-16, tous exécutables) :
+
+1. **La barre de persistance — option B, arbitrée par Vincent** («
+   Ok go avec B ») : un terme ne motive un bump de la règle VIVE que si
+   son signe a tenu **3 lectures dominicales lisibles consécutives OU**
+   si ses deux côtés portent **N ≥ 16** (`optimise.PERSIST_READS`,
+   `optimise.PERSIST_N`). La forme « OU » s'adapte au débit au lieu de
+   parier dessus. Les câblages de groupes témoins restent libres.
+2. **Le journal immuable des lectures** (`data/stage7_reads.jsonl`) :
+   une ligne par lecture dominicale — terme, signe, N par côté, hash du
+   journal de cartes — écrite même quand rien n'est lisible. Le
+   compteur de persistance se DÉRIVE de ces lignes, jamais d'un état en
+   mémoire ; chaque regard est comptable.
+3. **L'invariant P3** : un bump de la règle de sélection vive exige une
+   règle candidate pré-inscrite au registre
+   (`docs/PREREGISTRATIONS.jsonl`) — axes utilisés, signe attendu par
+   axe, forme du seuil, date de coupure — jugée sur cartes postérieures
+   uniquement, **un seul candidat actif à la fois**. Tout ce qui n'est
+   pas inscrit est un instrument de lecture sans droit d'action.
+   L'enforcement automatique à l'inscription arrive avec le premier
+   candidat ; le construire avant serait de la machinerie spéculative.
+4. **L'alerte de stagnation** : quand rien n'est lisible et que le N
+   n'a pas progressé sur deux lectures, l'étape 7 le dit en clair — le
+   silence n'est pas une absence de problème, la contrainte est en
+   amont.
+5. **La calibration par axe** (`analysis/axis_calibration.py`,
+   dimanche) : exploratoire, contrôles de signe uniquement — jamais de
+   poids ajustés sous N < 40 par axe — moyennes nettes de friction, set
+   scellé par hash, les six regards facturés au dénominateur partagé.
 
 Aucun de ces critères ne demande un edge nouveau. C'est délibéré : on
 teste d'abord que **la machine transforme un flux donné en plus de R**,

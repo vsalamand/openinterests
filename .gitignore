@@ -16,6 +16,7 @@ data/idea_pool.jsonl
 data/findings.jsonl
 data/market_history.jsonl
 data/levels_outcomes.jsonl
+data/stage7_reads.jsonl
 data/cron.log
 data/scan_5m_*.jsonl
 data/scan_5m_perp_*.jsonl
