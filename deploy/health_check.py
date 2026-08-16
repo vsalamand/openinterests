@@ -582,6 +582,11 @@ def static_checks() -> None:
           and daily.count("optimise.py") == _sun.group(1).count("optimise.py"),
           "stage 7 fires WEEKLY, not daily — a proposal generator run "
           "every morning is a drift generator")
+    # Le recensement de la sélection vit dans le MÊME bloc dominical
+    # (comex 2026-08-16) — même cadence, même doctrine sans `|| true`.
+    check(_sun is not None and "selection_census.py" in _sun.group(1),
+          "the Sunday block runs the selection census — the converged "
+          "answer to 'why zero selected cards' needs a weekly reader")
     check("analysis/prereg_read.py" in daily,
           "run-daily reads the pre-registered hypotheses — a registry "
           "nobody executes is a document of intent")

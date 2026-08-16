@@ -278,6 +278,15 @@ if [ "$(date -u +%u)" = "7" ]; then
       --journal data/filtered_cards.jsonl >> data/cron.log 2>&1; then
     echo "!! CALIBRATION EN ECHEC — aucun rapport ecrit" >> data/cron.log
   fi
+  # LE RECENSEMENT DE LA SELECTION (comex 2026-08-16, 4/4 : le fait
+  # alarmant est la selection a ZERO carte). Raisons de non-selection
+  # en rejouant select_verdict importee, funnel axis_gate, n effectif
+  # par clusters de fills. Pas de `|| true` : meme doctrine que
+  # l'etape 7 — un rapport qui ne s'ecrit pas doit se voir.
+  if ! PYTHONPATH=src ./.venv/bin/python analysis/selection_census.py \
+      --journal data/filtered_cards.jsonl >> data/cron.log 2>&1; then
+    echo "!! RECENSEMENT SELECTION EN ECHEC — aucun rapport ecrit" >> data/cron.log
+  fi
 fi
 
 echo "--- prereg $(date -u +%H:%MZ) ---" >> data/cron.log
