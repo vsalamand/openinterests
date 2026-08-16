@@ -1,6 +1,1 @@
-# Canal de consultation : les rounds passent desormais par
-# deploy/consult_probe.sh (v3 — trace brute conservee et hashee dans
-# data/consult/, controle de substance par voix). Exemple :
-#   bash deploy/consult_probe.sh docs/consult/<doc>.md "<marqueur>" comex
-# Ce marqueur est volontairement un no-op.
-true
+bash deploy/consult_probe.sh docs/consult/2026-08-16-priori-hip3-collection.md "priori-features-1-2-v1" comex
