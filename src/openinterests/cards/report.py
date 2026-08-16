@@ -72,6 +72,94 @@ def realised_equity(states) -> dict:
     from openinterests import equity as _equity
     return _equity.curve(realised_totals(states)["scored"])
 
+
+def strategy_stats(states) -> dict:
+    """Le panneau de performance, vocabulaire du Strategy Tester.
+
+    Vincent, 2026-08-16 : *« je veux que tu t'inspires de TradingView
+    [Strategy Tester] pour le dashboard. Ils ont bien étudié le sujet »*
+    — la clause « standards d'affichage des traders » du 2026-08-07,
+    appliquée à la performance et plus seulement aux charts. Chaque
+    métrique porte donc le nom que les traders savent lire : profit
+    factor, % profitable, avg trade, payoff, runup/drawdown par trade.
+
+    TOUT EN R : l'exposition se mesure en R, jamais en euros (clause du
+    2026-08-07) ; la courbe de capital reste FICTIVE et vit à côté.
+
+    MÊME POPULATION QUE LA NORTH STAR, par construction : tout dérive
+    de `realised_totals` — un panneau qui filtrerait à sa façon serait
+    le défaut de jumeaux que le gate a déjà bloqué deux fois ici.
+
+    Conventions, écrites pour ne pas être devinées :
+    * gain = R > 0, perte = R <= 0 — le MÊME partage que le W/L du
+      bandeau, pour qu'aucune surface ne conteste l'autre ; le profit
+      factor et la perte moyenne, eux, ne comptent que les R < 0
+      (un 0R n'est pas une perte brute) ;
+    * la durée moyenne ne compte que les trades portant fill ET
+      résolution horodatés — jamais estimée ;
+    * la liste des trades rend runup (MFE) et drawdown (MAE) tels que
+      le résolveur les a journalisés — absents sur les cartes d'avant
+      le 2026-07-30, rendus « — », jamais recalculés.
+    """
+    t = realised_totals(states)
+    scored = sorted(t["scored"],
+                    key=lambda s: str(s.get("resolved_ts") or ""))
+    rs = [s["r"] for s in scored]
+    wins = [r for r in rs if r > 0]
+    negs = [r for r in rs if r < 0]
+    gross_win = sum(wins)
+    gross_loss = sum(negs)                     # <= 0
+    n = len(rs)
+
+    durations = []
+    for s in scored:
+        f, r_ts = s.get("filled_ts"), s.get("resolved_ts")
+        if not f or not r_ts:
+            continue
+        try:
+            from openinterests.cards.schema import parse_iso
+            hours = (parse_iso(r_ts) - parse_iso(f)).total_seconds() / 3600
+        except Exception:  # noqa: BLE001 — un horodatage illisible = trade non compté
+            continue
+        if hours >= 0:
+            durations.append(hours)
+
+    trades, cum = [], 0.0
+    for s in scored:
+        card = s.get("card") or {}
+        cum += s["r"]
+        trades.append({
+            "date": str(s.get("resolved_ts") or "")[:10],
+            "asset": card.get("asset"),
+            "direction": card.get("direction"),
+            "entry": s.get("entry_ref"),
+            "exit": s.get("exit_price"),
+            "r": s["r"],
+            "mfe_r": s.get("mfe_r"),
+            "mae_r": s.get("mae_r"),
+            "cum_r": cum,
+        })
+
+    avg_win = gross_win / len(wins) if wins else None
+    avg_loss = gross_loss / len(negs) if negs else None
+    return {
+        "net_r": t["cum_r"],
+        "n": n,
+        "pct_profitable": (t["w"] / n * 100) if n else None,
+        "profit_factor": (gross_win / -gross_loss) if gross_loss else None,
+        "gross_win_r": gross_win,
+        "gross_loss_r": gross_loss,
+        "avg_trade_r": (t["cum_r"] / n) if n else None,
+        "avg_win_r": avg_win,
+        "avg_loss_r": avg_loss,
+        "payoff": (avg_win / -avg_loss) if avg_win and avg_loss else None,
+        "largest_win_r": max(wins) if wins else None,
+        "largest_loss_r": min(negs) if negs else None,
+        "avg_duration_h": (sum(durations) / len(durations))
+        if durations else None,
+        "trades": trades,
+    }
+
 #: Minimum filled-card count before a slice section renders. The sections
 #: below APPEAR AUTOMATICALLY in the weekly/report dumps once the journal
 #: crosses these bars — nothing to remember, nothing to re-request.

@@ -1750,28 +1750,29 @@ def _cycle_reports(briefs_dir) -> "list | None":
     intrant du dashboard : un rapport absent (pas encore dimanche) ou
     illisible coûte une ligne, jamais la page.
     """
+    # Pas de try/except autour de la boucle (constat [Q1/Q5] du gate :
+    # un except qui ne peut jamais s'exécuter laisse croire à une
+    # protection qui ne joue aucun rôle) : `glob` sur un dossier absent
+    # rend un itérable vide, il ne lève pas. La seule opération qui
+    # peut échouer est la LECTURE, gardée ci-dessous.
     out = []
-    try:
-        d = Path(briefs_dir)
-        for label, suffix in _CYCLE_ARTEFACTS:
-            files = sorted(d.glob(f"*-{suffix}.md"))
-            if not files:
-                continue
-            latest = files[-1]
-            date = latest.name[: -(len(suffix) + 4)].rstrip("-")
-            try:
-                text = latest.read_text(encoding="utf-8")
-            except (OSError, UnicodeDecodeError):
-                # CONSTAT [Q2] DU GATE QA : un fichier mal encodé (BOM,
-                # écriture partielle) faisait remonter l'exception
-                # jusqu'à `_write_dashboard` en entier — « illisible
-                # coûte une ligne » était faux pour ce cas précis, elle
-                # coûtait la page. Un artefact ne bloque plus les
-                # deux autres.
-                continue
-            out.append((label, date, text))
-    except OSError:
-        return out or None
+    d = Path(briefs_dir)
+    for label, suffix in _CYCLE_ARTEFACTS:
+        files = sorted(d.glob(f"*-{suffix}.md"))
+        if not files:
+            continue
+        latest = files[-1]
+        date = latest.name[: -(len(suffix) + 4)].rstrip("-")
+        try:
+            text = latest.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            # CONSTAT [Q2] DU GATE QA : un fichier mal encodé (BOM,
+            # écriture partielle) faisait remonter l'exception jusqu'à
+            # `_write_dashboard` en entier — « illisible coûte une
+            # ligne » était faux pour ce cas précis, elle coûtait la
+            # page. Un artefact ne bloque plus les deux autres.
+            continue
+        out.append((label, date, text))
     return out or None
 
 
