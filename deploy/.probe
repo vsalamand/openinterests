@@ -1,1 +1,4 @@
+# relance n2 : l'arbre VPS n'avait pas encore le fix .env au tir precedent
+# (le reset interne de consult_probe.sh se produit trop tard pour
+# s'appliquer a sa propre execution — il ne beneficie que la fois d'apres)
 bash deploy/consult_probe.sh docs/consult/2026-08-16-priori-hip3-collection.md "priori-features-1-2-v1" comex

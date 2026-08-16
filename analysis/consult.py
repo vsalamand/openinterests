@@ -26,6 +26,21 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
+#: N'UTILISE JAMAIS '## ' DANS TA RÉPONSE. Trouvé en production
+#: (2026-08-16) : le titre '## <voix>' est le séparateur que ce script
+#: utilise pour délimiter chaque réponse et que consult_probe.sh relit
+#: pour vérifier qu'un avis a une substance minimale — une voix qui
+#: structure sa propre réponse avec ses propres titres '## ' coupe son
+#: bloc en plusieurs fragments dont le premier (juste le nom de la
+#: voix) tombe sous le seuil et se lit comme une voix muette. Cette
+#: clause est répétée dans les trois prompts pour la même raison que le
+#: rappel CPO du temps : un siège ne lit que ce qu'on lui donne.
+_HEADING_GUARD = (
+    " Consigne de forme impérative : n'utilise JAMAIS de titre '## ' "
+    "(deux dièses) dans ta réponse, c'est le séparateur réservé à "
+    "chaque voix — utilise '### ' ou du gras pour ta propre structure."
+)
+
 CONSULT_PROMPT = (
     "Tu es consulté comme EXPERT DU TRADING par une équipe qui construit "
     "un système de briefs de marché mesuré par cartes falsifiables. Le "
@@ -35,7 +50,7 @@ CONSULT_PROMPT = (
     "par question, 400 mots max. Ne récite pas le contexte. Pas de langue "
     "de bois, pas de 'ça dépend' sans dire de quoi. Si une conclusion "
     "dérange (tuer un produit, changer sa nature), écris-la quand même."
-)
+) + _HEADING_GUARD
 
 #: The multi-AI comex lens (Vincent 2026-08-10: "je veux que le comex
 #: soit aussi multi IA… note chaque plan produit sur 5, puis itère").
@@ -82,7 +97,7 @@ COMEX_PROMPT = (
     "améliorations qui gagneraient le plus de points, concrètes et "
     "actionnables. FRANÇAIS, 450 mots max, sévérité honnête — une note "
     "gonflée coûte de l'argent réel."
-)
+) + _HEADING_GUARD
 
 
 #: Research lens (2026-08-09, Vincent: "trouver de l'inspiration
@@ -102,7 +117,7 @@ RESEARCH_PROMPT = (
     "stop, cible, débit attendu en setups/semaine, régime où elle marche, "
     "données requises). Signale explicitement ce qui est SURVENDU ou "
     "infalsifiable. 800 mots max, position tranchée, pas de langue de bois."
-)
+) + _HEADING_GUARD
 
 
 def run_consult(context_path: Path, env: dict, reviewers_fn=None,
