@@ -23,10 +23,23 @@
 #      hors de portée du reset) — le reset n'écrase que des fichiers
 #      suivis, que le prochain run aurait resynchronisés de toute
 #      façon. Les tests le contournent avec OI_CONSULT_NOSYNC=1.
+#
+# Défaut trouvé en production (2026-08-16, premier tir réel du canal) :
+# ce script, seul parmi tous les runners (run-daily.sh, run-qa.sh,
+# panel.yml, preview.yml…), ne chargeait jamais .env. `probe.yml` SSHe
+# une commande unique, sans shell de login — ANTHROPIC_API_KEY et les
+# autres clés vendeur n'existaient donc jamais dans l'environnement de
+# `analysis/consult.py`. `reviewers()` (analysis/panel.py) rendait une
+# liste vide, `consult.py` répondait "0/0 voices answered" en une
+# fraction de seconde (aucun appel réseau tenté), et le contrôle de
+# substance [Q5] bloquait — pour la bonne raison de fond (aucun avis
+# rendu) mais le mauvais diagnostic (clés absentes, pas un siège muet).
 set -u
 D="${1:?usage: consult_probe.sh <doc.md> <marqueur> [lens]}"
 MARKER="${2:?marqueur de version requis}"
 LENS="${3:-comex}"
+
+if [ -f .env ]; then set -a; . ./.env; set +a; fi
 
 if [ "${OI_CONSULT_NOSYNC:-}" != "1" ]; then
   flock -w 900 /tmp/oi-tree.lock sh -c \
