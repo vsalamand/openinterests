@@ -215,6 +215,22 @@ def test_the_armed_state_is_read_from_the_runners_not_the_environ(tmp_path):
         assert ok is True and "pas de shadow" in why
 
 
+def test_the_shadow_decision_of_2026_08_15_is_still_armed_in_the_repo():
+    """Constat [Q5] du gate sur le correctif de visibilité : le test
+    ci-dessus suit l'état du dépôt, donc si la clause du 2026-08-15
+    (`export OI_SHADOW=1`, littéral et inconditionnel — c'est le
+    CONTRAT que le contrôle greppe, constat [Q6]) disparaissait des
+    runners, il basculerait de branche en silence. Ce test-ci FIGE la
+    décision : la sortie du shadow est l'arbitrage de Vincent, et le
+    jour où il la prononce, cette assertion se retire dans la même PR
+    — une régression accidentelle, elle, échoue ici."""
+    from pathlib import Path
+    repo = Path(__file__).resolve().parent.parent
+    for sh in ("run-daily.sh", "run-intraday.sh", "run-eventcheck.sh"):
+        text = (repo / "deploy" / sh).read_text(encoding="utf-8")
+        assert "export OI_SHADOW=1" in text, sh
+
+
 def test_the_exit_condition_is_written_down():
     """PUREMENT DOCUMENTAIRE, et c'est assumé (constat [Q5] du gate).
 
