@@ -17,7 +17,18 @@ green the whole time). This script asserts the resulting STATE:
     - a full brief published today produced shadow-journal activity.
 
 Read-only, $0, no network. Exit 0 = all green; exit 1 = at least one FAIL
-(warnings don't fail). Run by the report workflow and the weekly review.
+(warnings don't fail).
+
+QUI LIT L'EXIT CODE, EN CONTINU (finding [Q3] du gate, 2026-08-16 —
+« sinon la classe de défaut n'est pas close, seulement son instance ») :
+`report.yml` tourne CHAQUE JOUR à 07:45 UTC et son étape « Dump » se
+termine par `[ "$HC" -eq 0 ] && [ "$SM" -eq 0 ]` — un FAIL ici rend le
+job GitHub rouge ET poste une notification sur le bot Telegram AGENT
+(décision de Vincent, 2026-08-16 : alerte sans blocage). Un check de ce
+fichier qui se désynchronise du code est donc visible en un jour au
+plus, sur deux canaux. C'est ce circuit qui a exposé, dès son premier
+passage, les deux invariants restés FAIL muets pendant des jours.
+La revue hebdomadaire le lit aussi (docs/WEEKLY-REVIEW.md, étape 1).
 """
 from __future__ import annotations
 

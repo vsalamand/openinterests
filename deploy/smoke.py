@@ -230,6 +230,7 @@ def lab_invariants(now_ts: int, data_dir: "Path | None" = None,
     emitted = [e for e in events if e.get("event") == "emitted"]
     check(bool(emitted), "lab: the witness journal holds emitted cards")
     recent = [e["card"] for e in emitted[-10:] if e.get("card")]
+    lab_seen = 0
     for card in recent:
         ctx = card.get("context") or {}
         if ctx.get("arm") == "null":
@@ -243,11 +244,22 @@ def lab_invariants(now_ts: int, data_dir: "Path | None" = None,
         # numérateur/dénominateur, dans l'instrument de surveillance.
         if not str(card.get("ruleset") or "").startswith("intraday-2"):
             continue
+        lab_seen += 1
         missing = [k for k in REQUIRED_CTX if k not in ctx]
         check(not missing,
               f"lab: recent card carries every sliced field "
               f"({card.get('ruleset')})",
               f"missing {missing}")
+    # UN FILTRE QUI EXCUSE TOUTES LES CARTES EST UN LABO MORT LU VERT
+    # (finding [Q5] du gate sur le correctif de population lui-même) :
+    # si aucune carte intraday-2.x n'apparaît dans la fenêtre récente,
+    # la boucle ci-dessus ne vérifie RIEN — exactement le scénario que
+    # l'invariant existe pour détecter. Le null arm émet chaque jour
+    # ouvré par construction, donc une fenêtre récente sans AUCUNE
+    # carte du labo est une panne, jamais un hasard de calendrier.
+    check(lab_seen > 0,
+          "lab: the recent window holds at least one intraday-2.x card "
+          "(a filter that excuses every card is a dead lab reading green)")
 
     # 4. The chain still telescopes on the REAL journal. The identity is
     #    asserted inside the code, so running it here is what turns that
