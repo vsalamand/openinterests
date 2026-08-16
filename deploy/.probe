@@ -1,37 +1,6 @@
-# LE COMEX SUR LE CHANTIER SUIVANT — instrumenter, grossir, ou attendre.
-# Document : docs/consult/2026-08-16-next-after-measure-first.md, mergé
-# AVANT ce marqueur (PR #341) — les gardes ci-dessous échouent
-# bruyamment sinon. Canal v2 : arbre resynchronisé + HEAD journalisé,
-# contexte hashé, « avis rendu » exige la substance, pas un exit 0.
-# tir 2026-08-16 après-midi
-cd ~/openinterests
-echo "=== now: $(date -u +%FT%TZ) ==="
-D=docs/consult/2026-08-16-next-after-measure-first.md
-flock -w 900 /tmp/oi-tree.lock sh -c \
-  "git fetch --quiet origin main && git reset --hard --quiet origin/main" \
-  || { echo "ABORT: arbre non synchronise"; exit 1; }
-echo "=== head effectif: $(git rev-parse --short HEAD) ==="
-[ -f "$D" ] || { echo "EN ATTENTE: $D absent de main"; exit 1; }
-grep -q "instrumenter vs grossir vs attendre" "$D" \
-  || grep -q "Quel est le bon chantier suivant" "$D" \
-  || { echo "ABORT: mauvaise version du document"; exit 1; }
-echo "=== contexte soumis: $(wc -l < "$D") lignes, sha256 $(sha256sum "$D" | cut -c1-16) ==="
-set -a; . ./.env; set +a
-OUT=/tmp/oi-consult-out.$$
-set -o pipefail
-PYTHONPATH=src timeout 540 ./.venv/bin/python analysis/consult.py \
-  --context "$D" --lens comex > "$OUT" 2>&1
-RC=$?
-set +o pipefail
-tail -260 "$OUT"
-if [ "$RC" -ne 0 ]; then
-  echo "!! LE SIÈGE N'A PAS RÉPONDU (exit $RC) — aucun avis rendu."
-  rm -f "$OUT"; exit "$RC"
-fi
-VOICES=$(grep -c "^## " "$OUT")
-if ! grep -q "voices answered" "$OUT" || [ "$VOICES" -lt 2 ]; then
-  echo "!! SORTIE SANS SUBSTANCE ($VOICES section(s) de voix) — ce n'est pas un avis."
-  rm -f "$OUT"; exit 1
-fi
-rm -f "$OUT"
-echo "=== avis rendu, exit 0 ($VOICES sections de voix) ==="
+# Canal de consultation : les rounds passent desormais par
+# deploy/consult_probe.sh (v3 — trace brute conservee et hashee dans
+# data/consult/, controle de substance par voix). Exemple :
+#   bash deploy/consult_probe.sh docs/consult/<doc>.md "<marqueur>" comex
+# Ce marqueur est volontairement un no-op.
+true

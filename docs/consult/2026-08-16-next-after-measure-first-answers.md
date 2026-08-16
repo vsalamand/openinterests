@@ -1,10 +1,18 @@
 # Réponses — 2026-08-16-next-after-measure-first.md
 
-Lentille : Comex multi-IA, 4 voix sur 4. Trace reprise du log de sonde
-(run 31947977742 ; le VPS ne peut pas pousser — cette copie est la
-référence). Contexte soumis : 120 lignes, sha256 `d560ff1696999777`,
-head effectif `b6b2474`. Notes : claude 3/5, gemini 2,5/5, grok
-4/5 (plan a) · 2/5 (plan b) · 1/5 (plan c), chatgpt sans note chiffrée.
+Lentille : Comex multi-IA, 4 voix sur 4. Contexte soumis : 120 lignes,
+sha256 `d560ff1696999777`, head effectif `b6b2474`. Notes : claude 3/5,
+gemini 2,5/5, grok 4/5 (plan a) · 2/5 (plan b) · 1/5 (plan c), chatgpt
+sans note chiffrée.
+
+**Provenance de la trace** : ce round a tourné sur le canal v2, qui
+effaçait la sortie brute après lecture — la trace de référence est donc
+le log du run GitHub Actions `31947977742` (job `95166920851`, tir du
+2026-08-16T12:46Z), horodaté ligne à ligne, et cette copie en est la
+transcription. Le gate QA a bloqué ce défaut le jour même : depuis, le
+canal v3 (`deploy/consult_probe.sh`) CONSERVE la sortie brute datée et
+hashée dans `data/consult/` sur le VPS, et le fichier -answers.md des
+rounds futurs cite ce hash.
 
 **Convergence des quatre voix** : (c) est rejeté par tous ; le fait
 alarmant n'est pas les trois étapes muettes mais **la sélection à zéro
