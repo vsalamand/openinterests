@@ -66,6 +66,59 @@ def test_the_runners_pin_the_2026_08_16_zero_decision():
         assert "export OI_SHADOW_ZERO=1" in text, sh
 
 
+def test_a_swing_day_under_zero_pays_nothing_and_writes_no_brief(tmp_path):
+    """LE COMPORTEMENT, pas le source (constat [Q5] du gate sur la
+    première version de ce fichier) : `_run_asset` est exécuté pour de
+    vrai, un lundi (jour de brief complet), sous le cran zéro. `client`
+    vaut None — toute tentative de génération planterait — et le poster
+    lève : le test prouve qu'aucun LLM n'est appelé, qu'aucun brief
+    n'est écrit, que rien ne part sur Telegram, et que la ligne de
+    métriques porte la décision avec un coût nul. `OI_STATE_PATH` est le
+    seam qui rend le run pilotable sans réseau."""
+    import importlib.util as ilu
+    s = ilu.spec_from_file_location("daily_brief",
+                                    REPO / "scripts" / "daily_brief.py")
+    db = ilu.module_from_spec(s)
+    s.loader.exec_module(db)
+
+    state = {"structure": {"spot_usd": 100.0}, "spot": {"px": 100.0},
+             "perps": {"funding": 0.0}}
+    state_path = tmp_path / "state.json"
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+    briefs = tmp_path / "briefs"
+    briefs.mkdir()
+    sends = []
+
+    def _raise(*a, **kw):
+        raise AssertionError("network reached under shadow zero")
+
+    from datetime import datetime, timezone
+    monday = int(datetime(2026, 8, 17, 6, 30,
+                          tzinfo=timezone.utc).timestamp())
+    db._run_asset(
+        "BTC", getter=_raise, poster=_raise, client=None,
+        telegram_send=lambda *a, **kw: sends.append(a), now_ts=monday,
+        env={"OI_SHADOW": "1", "OI_SHADOW_ZERO": "1",
+             "OI_STATE_PATH": str(state_path),
+             "TELEGRAM_BOT_TOKEN": "tok", "TELEGRAM_CHAT_ID": "c"},
+        sleeper=lambda s: None, metrics_path=tmp_path / "metrics.jsonl",
+        briefs_dir=briefs, outcomes_path=tmp_path / "outcomes.jsonl",
+        cards_path=tmp_path / "cards.jsonl",
+        history_path=tmp_path / "history.jsonl",
+        token="tok", chat_id="c", date="2026-08-17",
+        ts="2026-08-17T06:30Z")
+    assert sends == [], "quelque chose est parti sur Telegram"
+    assert not list(briefs.glob("*.md")), "un brief a été écrit"
+    rows = [json.loads(ln) for ln in
+            (tmp_path / "metrics.jsonl").read_text(
+                encoding="utf-8").splitlines()]
+    assert len(rows) == 1
+    assert rows[0]["shadow_zero"] is True
+    assert rows[0]["cost_usd"] == 0.0
+    # et l'archive quotidienne, elle, a bien été écrite AVANT le garde
+    assert (tmp_path / "history.jsonl").read_text(encoding="utf-8").strip()
+
+
 def _repo_with(tmp_path, *, zero: bool, hist_dates=()):
     (tmp_path / "deploy").mkdir(parents=True)
     line = "export OI_SHADOW=1\nexport OI_SHADOW_ZERO=1\n" if zero \

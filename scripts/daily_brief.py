@@ -2440,8 +2440,14 @@ def _run_asset(asset: str, *, getter, poster, client, telegram_send, now_ts, env
         if standing is not None:
             try:
                 standing_read = read_from_dict(standing)
-            except Exception:  # noqa: BLE001 — le book ne bloque jamais
-                standing_read = None
+            except Exception as e:  # noqa: BLE001 — le book ne bloque jamais
+                # Trace obligatoire (constat [Q3] du gate) : un plan de
+                # référence illisible prive le dashboard de son book, et
+                # avalé sans un mot il resterait invisible derrière un
+                # run rapporté réussi.
+                print(f"shadow zéro : plan de référence illisible "
+                      f"({type(e).__name__}) — book du dashboard sans "
+                      f"entrée pour {asset}")
         _send_agent_note(standing_read)
         append_metrics({
             "ts": ts, "date": date, "asset": asset,
