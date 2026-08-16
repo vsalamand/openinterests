@@ -987,12 +987,33 @@ def shadow_is_visible(env=None, public_dir=None) -> "tuple[bool, str]":
 
     Conditionnelle dans les deux sens : shadow éteint ⇒ pas de bannière
     attendue ; shadow allumé ⇒ bannière obligatoire sur la page servie.
+
+    L'ARMEMENT SE LIT DANS LES RUNNERS, PAS DANS L'ENVIRONNEMENT DU
+    PROCESSUS (2026-08-16, trouvé en relisant le premier report.yml
+    vert) : la décision vit dans le dépôt (`export OI_SHADOW=1` dans
+    les trois runners, clause du 2026-08-15), mais ce contrôle lisait
+    `os.environ` — or report.yml lance health_check hors des runners,
+    donc sans la variable. La branche « bannière obligatoire » ne
+    s'exécutait dans AUCUN contexte qui la consomme : le contrôle
+    rendait « pas de shadow » pendant que le shadow supprimait des
+    envois — vert par absence, la classe du 13 août, dans le contrôle
+    construit pour la fermer. `env` reste le seam des tests ; sans lui,
+    l'autorité est le texte des runners, comme pour la parité.
     """
-    import os
     sys.path.insert(0, str(REPO / "src"))
     from openinterests import shadow as _shadow
-    env = env if env is not None else os.environ
-    if not _shadow.is_shadow(env):
+    if env is not None:
+        armed = _shadow.is_shadow(env)
+    else:
+        # ANY, pas ALL : un seul runner armé suffit à supprimer des
+        # envois, donc à exiger la bannière ; la parité runner-à-runner
+        # est déjà un échec à part entière (contrôle ci-dessus).
+        armed = any(
+            "OI_SHADOW=1" in (REPO / "deploy" / sh).read_text(
+                encoding="utf-8")
+            for sh in ("run-daily.sh", "run-intraday.sh",
+                       "run-eventcheck.sh"))
+    if not armed:
         return True, "le produit publie (pas de shadow)"
     page = Path(public_dir) if public_dir else Path("/var/www/openinterests")
     index = page / "index.html"
