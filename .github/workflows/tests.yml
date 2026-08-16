@@ -20,13 +20,32 @@ name: tests
 # ce que la CI n'atteste jamais est docs/CI-LIMITS.md — seul le smoke
 # VPS (05:30 UTC) répond du live.
 #
-# Il tourne sur TOUS les pushes, marqueurs compris : le gate QA exige
-# un check `tests` vert sur le SHA qu'il juge, donc un push exclu ici
-# laisserait le gate attendre un vert qui ne peut pas exister.
+# QUI CONSOMME CE VERT, ET DONC QUAND IL DOIT TOURNER (optimisation
+# minutes du 2026-08-16, Vincent : 90 % du quota Actions consommé —
+# « vois si tu peux optimiser ») : le seul lecteur du check `tests` est
+# le gate QA, qui ne juge que les pushes touchant deploy/.qa. Donc :
+# - PAS de déclencheur pull_request : les PRs viennent des branches du
+#   même dépôt, l'événement push a déjà testé le SHA — le double
+#   déclencheur payait chaque suite DEUX fois ;
+# - les pushes qui ne touchent QUE des marqueurs d'ops sans gate
+#   (.report, .probe, .trigger, .panel, .preview) sont exclus : leur
+#   vert n'a aucun lecteur. deploy/.qa n'est PAS dans la liste — un
+#   push .qa (seul ou avec du code) garde sa suite, sinon le gate
+#   attendrait un vert qui ne peut pas exister ;
+# - un push qui remplace le précédent ANNULE sa suite en vol
+#   (concurrency) : seul le SHA de tête a un juge.
 on:
-  push: {}
-  pull_request: {}
+  push:
+    paths-ignore:
+      - "deploy/.report"
+      - "deploy/.probe"
+      - "deploy/.trigger"
+      - "deploy/.panel"
+      - "deploy/.preview"
   workflow_dispatch: {}
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   tests:
     runs-on: ubuntu-latest
@@ -38,6 +57,14 @@ jobs:
           python-version: "3.12"
       - name: Install uv
         run: pip install uv
+      # Le cache évite de RETÉLÉCHARGER chromium (~150 Mo) à chaque
+      # run ; l'étape d'installation tourne toujours derrière lui, et
+      # son échec reste un échec du job — le cache accélère, il ne
+      # remplace jamais la vérification.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}
       - name: Install chromium — a failure here fails the job
         run: uv run --with playwright playwright install --with-deps chromium
       - name: Run the suite — render skips are failures
