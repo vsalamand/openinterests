@@ -85,6 +85,45 @@ def _px(v, scale) -> str:
     return f"{v:,.0f}" if (scale or 0) >= 5000 else f"{v:,.10g}"
 
 
+def _r(v, digits: int = 2) -> str:
+    """Un R signé, ou « — » quand la donnée n'existe pas (les MFE/MAE
+    d'avant le 2026-07-30) — jamais un zéro inventé."""
+    return f"{v:+.{digits}f}R" if v is not None else "—"
+
+
+def _equity_svg(points: list, start: float) -> str:
+    """La courbe de capital FICTIF, en SVG inline — l'Overview du
+    Strategy Tester (Vincent, 2026-08-16 : « inspire-toi de TradingView,
+    ils ont bien étudié le sujet »). Auto-contenue comme tout le reste
+    de la page : pas de librairie, pas de CDN. La ligne pointillée est
+    le capital de départ ; vert au-dessus à l'arrivée, rouge en dessous
+    — la même sémantique de couleur que chaque R de la page."""
+    if len(points) < 2:
+        return ""
+    w, h, pad = 640, 130, 8
+    lo, hi = min(points), max(points)
+    if hi <= lo:
+        hi = lo + 1.0
+    def _x(i: int) -> float:
+        return pad + i * (w - 2 * pad) / (len(points) - 1)
+    def _y(v: float) -> float:
+        return pad + (hi - v) * (h - 2 * pad) / (hi - lo)
+    line = " ".join(f"{_x(i):.1f},{_y(v):.1f}"
+                    for i, v in enumerate(points))
+    cls = "long" if points[-1] >= start else "short"
+    base = ""
+    if lo <= start <= hi:
+        yb = _y(start)
+        base = (f'<line x1="{pad}" y1="{yb:.1f}" x2="{w - pad}" '
+                f'y2="{yb:.1f}" stroke="var(--line)" '
+                'stroke-dasharray="4 4"/>')
+    return (f'<svg viewBox="0 0 {w} {h}" role="img" '
+            'aria-label="courbe de capital fictif" '
+            'style="width:100%;height:auto;display:block">'
+            f'{base}<polyline points="{line}" fill="none" class="{cls}" '
+            'stroke="currentColor" stroke-width="2"/></svg>')
+
+
 def _rows(states: list, spots: dict) -> list:
     """One row per live card: what it is, where it sits, what it risks."""
     out = []
@@ -269,6 +308,7 @@ def render_dashboard(*, states: list, spots: dict, report: str,
                      changelog: "list | None" = None,
                      roadmap: "str | None" = None,
                      research: "list | None" = None,
+                     cycle_reports: "list | None" = None,
                      shadow_banner: "str | None" = None) -> str:
     """The whole page. `report` is the deterministic weekly text, reused
     verbatim — a second implementation of those numbers is the twin-drift
@@ -347,6 +387,92 @@ def render_dashboard(*, states: list, spots: dict, report: str,
                     'jamais. Une somme se poole (une carte = 1R de risque '
                     'dans toute version) ; les moyennes par maillon, non.'
                     '</p>')
+
+        # LE PANNEAU STRATEGY TESTER (Vincent, 2026-08-16 : « je veux
+        # que tu t'inspires de TradingView pour le dashboard. Ils ont
+        # bien étudié le sujet ») — la clause « standards d'affichage
+        # des traders » du 2026-08-07, appliquée à la performance.
+        # Overview (courbe + tuiles), résumé, liste des trades avec
+        # runup/drawdown. Tout dérive de `strategy_stats`, qui dérive
+        # de `realised_totals` : même population que le bandeau
+        # ci-dessus, par construction et non par discipline.
+        from openinterests.cards.report import strategy_stats
+        stats = strategy_stats(states)
+        if stats["n"]:
+            body.append("<h2>Performance</h2>")
+            svg = _equity_svg(eq.get("points") or [], eq["start"])
+            if svg:
+                body.append(svg)
+                body.append('<p class="k">Courbe de capital FICTIF — '
+                            f'départ {eq["start"]:,.0f} $, la ligne '
+                            'pointillée. Un trade par pas.</p>')
+            pf = stats["profit_factor"]
+            pcls = ("long" if (pf or 0) >= 1 else "short")
+            body.append(
+                '<table><tr>'
+                f'<td><span class="big">{stats["pct_profitable"]:.0f}%'
+                '</span> <span class="k">profitable</span></td>'
+                f'<td><span class="big {pcls}">'
+                + (f"{pf:.2f}" if pf is not None
+                   else ("∞" if stats["gross_win_r"] > 0 else "—"))
+                + '</span> <span class="k">profit factor</span></td>'
+                f'<td class="n"><span class="big">'
+                f'{_r(stats["avg_trade_r"])}</span> '
+                '<span class="k">par trade</span></td>'
+                '</tr></table>')
+            body.append(
+                '<table><tr>'
+                f'<td><span class="k">gain moyen</span> '
+                f'<span class="long">{_r(stats["avg_win_r"])}</span> · '
+                f'<span class="k">perte moyenne</span> '
+                f'<span class="short">{_r(stats["avg_loss_r"])}</span>'
+                + (f' · <span class="k">payoff</span> '
+                   f'{stats["payoff"]:.2f}' if stats["payoff"] else "")
+                + '</td>'
+                f'<td class="n"><span class="k">plus gros</span> '
+                f'<span class="long">{_r(stats["largest_win_r"])}</span> '
+                f'/ <span class="short">{_r(stats["largest_loss_r"])}'
+                '</span></td>'
+                + (f'<td class="n"><span class="k">durée moyenne</span> '
+                   f'{stats["avg_duration_h"]:.0f} h</td>'
+                   if stats["avg_duration_h"] is not None else "")
+                + '</tr></table>')
+
+            # LA LISTE DES TRADES — le troisième onglet du Strategy
+            # Tester. Les plus récents d'abord (la page se lit sur un
+            # téléphone), le cumul reste celui de l'ordre réel. Cap
+            # AFFICHÉ, jamais silencieux — la règle du book chart.
+            shown = stats["trades"][::-1][:30]
+            older = len(stats["trades"]) - len(shown)
+            body.append('<div class="wrap"><table><tr>'
+                        '<th>Date</th><th>Actif</th><th>Sens</th>'
+                        '<th>Entrée</th><th>Sortie</th>'
+                        '<th class="n">R</th><th class="n">Runup</th>'
+                        '<th class="n">Drawdown</th>'
+                        '<th class="n">Cumul</th></tr>')
+            for tr in shown:
+                side = "LONG" if tr["direction"] == "long" else "SHORT"
+                scls = "long" if tr["direction"] == "long" else "short"
+                rcls = "short" if tr["r"] < 0 else "long"
+                ccls = "short" if tr["cum_r"] < 0 else "long"
+                entry = (_px(tr["entry"], tr["entry"])
+                         if tr["entry"] is not None else "—")
+                exit_ = (_px(tr["exit"], tr["exit"])
+                         if tr["exit"] is not None else "—")
+                body.append(
+                    f'<tr><td class="k">{_esc(tr["date"])}</td>'
+                    f'<td>{_esc(tr["asset"] or "—")}</td>'
+                    f'<td class="{scls}">{side}</td>'
+                    f'<td>{entry}</td><td>{exit_}</td>'
+                    f'<td class="n {rcls}">{_r(tr["r"])}</td>'
+                    f'<td class="n k">{_r(tr["mfe_r"])}</td>'
+                    f'<td class="n k">{_r(tr["mae_r"])}</td>'
+                    f'<td class="n {ccls}">{_r(tr["cum_r"])}</td></tr>')
+            body.append("</table></div>")
+            if older > 0:
+                body.append(f'<p class="k">+{older} trade(s) plus '
+                            'ancien(s), non affichés — la liste '
+                            'complète vit dans le journal.</p>')
 
     # EXPOSURE, in R and never in euros: no capital is engaged by
     # design during calibration, so a euro figure would be a fiction — but a
@@ -432,6 +558,29 @@ def render_dashboard(*, states: list, spots: dict, report: str,
             f'<td class="k">somme, pas une moyenne</td>'
             f'<td class="n">—</td></tr>')
         body.append("</table></div>")
+
+    # LE CYCLE DES 7 ÉTAPES (Vincent, 2026-08-16 : « il manque surtout
+    # un moyen de suivi. Tracking des étapes, trades en cours,
+    # performances »). Les deux derniers existaient déjà — Exposition,
+    # Ce qui est porté et Produits couvrent le portefeuille et le R.
+    # Ce qui manquait : les trois lectures dominicales (étape 7, le
+    # recensement de sélection, la calibration par axe) s'écrivaient
+    # dans briefs/ sans qu'aucune page n'y renvoie — un lecteur devait
+    # savoir qu'elles existaient pour les trouver.
+    #
+    # RENDU VERBATIM, comme la roadmap : le texte est déjà celui du
+    # rapport scellé (hash du journal inclus), donc l'afficher est une
+    # LECTURE, jamais un second calcul — la classe de défaut jumeau que
+    # ce projet paie en boucle est fermée par construction ici, pas par
+    # discipline.
+    if cycle_reports:
+        body.append("<h2>Cycle des 7 étapes</h2>")
+        for label, date, text in cycle_reports:
+            body.append(f'<p class="k">{_esc(label)} · {_esc(date)}</p>')
+            body.append('<pre style="white-space:pre-wrap;font:14px/1.6 '
+                        'ui-monospace,SFMono-Regular,Menlo,monospace;'
+                        'color:var(--fg);margin:0 0 18px">'
+                        + _esc(text) + "</pre>")
 
     # The deterministic report, verbatim. Its sections are already the
     # dashboard's four questions and they are computed in one place.

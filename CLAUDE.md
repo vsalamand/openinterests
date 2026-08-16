@@ -649,6 +649,19 @@ runs unattended on an EU VPS; this repo is the whole system.
   no, the freeze holds. Everything else stays frozen until the cohort
   verdict: no new data axes, no new products, no SOL, no execution, no
   1h/scalping.
+- **THE DASHBOARD SURFACES THE 7-STAGE CYCLE** (2026-08-16, Vincent:
+  *"il manque surtout un moyen de suivi. Tracking des étapes, trades en
+  cours, performances"*): the last two already existed — Exposition,
+  Ce qui est porté and Produits already covered the book and the R.
+  What was missing: the three Sunday readings (stage 7, the selection
+  census, the axis calibration) were written to `briefs/` with no page
+  pointing at them — a reader had to know they existed to find them.
+  `_cycle_reports()` reads the LATEST file of each artefact and renders
+  it VERBATIM on the dashboard, same doctrine as the roadmap block: a
+  derived reading replays the sealed report, it never recomputes it —
+  the twin-drift defect is closed by construction, not by discipline.
+  Best-effort like every dashboard input: a missing Sunday reading
+  (not yet Sunday) costs a line, never the page.
 - **THE DASHBOARD IS A PAGE, not a message** (2026-08-08, Vincent:
   *"je préfère un Dashboard html pour le suivi des états… je veux y accéder
   par une url"*, reversing the previous day's destination while KEEPING the
