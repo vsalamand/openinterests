@@ -100,9 +100,12 @@ def _lab(tmp_path, monkeypatch, *, cards=None, pool=True, caches=None,
     return list(smoke.fails)
 
 
-def _card(ruleset="intraday-2.6", ctx=None):
+def _card(ruleset="intraday-2.6", ctx=None, created="2026-08-11T12:00:00Z"):
+    # `now` in `_lab` is 2026-08-12 (a Wednesday), so the default
+    # `created` sits on the last scan weekday and reads as a live lab.
     return {"event": "emitted",
             "card": {"card_id": "a", "asset": "BTC", "ruleset": ruleset,
+                     "created_at": created,
                      "context": ctx if ctx is not None else
                      {"arm": "raw", "family": "t3_capitulation",
                       "strict": True, "aperture": 0.3}}}
@@ -144,6 +147,41 @@ def test_the_null_arm_is_exempt_from_the_scoring_fields(tmp_path, monkeypatch):
                  cards=[_card(ctx={"arm": "null", "family": "null"})],
                  caches={})
     assert not any("sliced field" in f for f in fails)
+
+
+def test_a_weekend_of_swing_cards_is_not_a_dead_lab(tmp_path, monkeypatch):
+    """The guard's own first false positive (2026-08-16, a Sunday): the
+    scan is weekday-only, so by Sunday the shared journal's tail was all
+    swing cards and `emitted[-10:]` held zero lab cards — the guard read
+    a closed weekend as a dead lab. The window must be the lab's own
+    tail, and freshness must be measured against the last scan WEEKDAY."""
+    sunday = 1_786_858_200                        # 2026-08-16T05:30Z
+    cards = [_card(created="2026-08-14T15:00:00Z")]      # Friday
+    cards += [_card(ruleset="swing-2.3", ctx={"arm": "filtered"})
+              for _ in range(12)]                 # weekend swing tail
+    fails = _lab(tmp_path, monkeypatch, cards=cards, caches={}, now=sunday)
+    assert not any("intraday-2.x emission" in f for f in fails)
+    assert not any("sliced field" in f for f in fails)
+
+
+def test_a_lab_silent_across_a_scan_day_is_a_failure(tmp_path, monkeypatch):
+    """The invariant the window fix must not lose: the null arm emits
+    every weekday by construction, so a newest lab card OLDER than the
+    last scan weekday means a full scan day produced nothing."""
+    fails = _lab(tmp_path, monkeypatch,
+                 cards=[_card(created="2026-08-10T12:00:00Z")],  # Monday
+                 caches={})                       # now = Wednesday 08-12
+    assert any("intraday-2.x emission" in f for f in fails)
+
+
+def test_the_sliced_field_window_is_the_labs_own_tail(tmp_path, monkeypatch):
+    """A dozen swing cards after a defective lab card must not push it
+    out of the check's window — filter first, then window."""
+    cards = [_card(ctx={"arm": "raw", "family": "t3"})]  # missing fields
+    cards += [_card(ruleset="swing-2.3", ctx={"arm": "filtered"})
+              for _ in range(12)]
+    fails = _lab(tmp_path, monkeypatch, cards=cards, caches={})
+    assert any("sliced field" in f for f in fails)
 
 
 def test_an_absent_idea_pool_is_a_failure(tmp_path, monkeypatch):
