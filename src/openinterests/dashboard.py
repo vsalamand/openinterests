@@ -269,6 +269,7 @@ def render_dashboard(*, states: list, spots: dict, report: str,
                      changelog: "list | None" = None,
                      roadmap: "str | None" = None,
                      research: "list | None" = None,
+                     cycle_reports: "list | None" = None,
                      shadow_banner: "str | None" = None) -> str:
     """The whole page. `report` is the deterministic weekly text, reused
     verbatim — a second implementation of those numbers is the twin-drift
@@ -432,6 +433,29 @@ def render_dashboard(*, states: list, spots: dict, report: str,
             f'<td class="k">somme, pas une moyenne</td>'
             f'<td class="n">—</td></tr>')
         body.append("</table></div>")
+
+    # LE CYCLE DES 7 ÉTAPES (Vincent, 2026-08-16 : « il manque surtout
+    # un moyen de suivi. Tracking des étapes, trades en cours,
+    # performances »). Les deux derniers existaient déjà — Exposition,
+    # Ce qui est porté et Produits couvrent le portefeuille et le R.
+    # Ce qui manquait : les trois lectures dominicales (étape 7, le
+    # recensement de sélection, la calibration par axe) s'écrivaient
+    # dans briefs/ sans qu'aucune page n'y renvoie — un lecteur devait
+    # savoir qu'elles existaient pour les trouver.
+    #
+    # RENDU VERBATIM, comme la roadmap : le texte est déjà celui du
+    # rapport scellé (hash du journal inclus), donc l'afficher est une
+    # LECTURE, jamais un second calcul — la classe de défaut jumeau que
+    # ce projet paie en boucle est fermée par construction ici, pas par
+    # discipline.
+    if cycle_reports:
+        body.append("<h2>Cycle des 7 étapes</h2>")
+        for label, date, text in cycle_reports:
+            body.append(f'<p class="k">{_esc(label)} · {_esc(date)}</p>')
+            body.append('<pre style="white-space:pre-wrap;font:14px/1.6 '
+                        'ui-monospace,SFMono-Regular,Menlo,monospace;'
+                        'color:var(--fg);margin:0 0 18px">'
+                        + _esc(text) + "</pre>")
 
     # The deterministic report, verbatim. Its sections are already the
     # dashboard's four questions and they are computed in one place.

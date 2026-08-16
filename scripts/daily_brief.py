@@ -1730,6 +1730,45 @@ def _research_state() -> "list | None":
         return None
 
 
+#: (libellé, suffixe de nom de fichier) pour les trois lectures
+#: dominicales. Dans l'ordre où un lecteur voudrait les voir : le cycle
+#: complet d'abord, puis pourquoi la sélection est ce qu'elle est,
+#: puis les indices par axe qui pourraient la faire bouger.
+_CYCLE_ARTEFACTS = (
+    ("Étape 7 — lecture du cycle", "stage7"),
+    ("Recensement de la sélection (étape 4)", "selection"),
+    ("Calibration par axe (exploratoire)", "calibration"),
+)
+
+
+def _cycle_reports(briefs_dir) -> "list | None":
+    """[(libellé, date, texte)] du DERNIER fichier de chaque artefact
+    dominical — lu verbatim, jamais recalculé (même doctrine que la
+    roadmap : une lecture rejoue le rapport scellé, elle ne le
+    réimplémente pas). Vincent, 2026-08-16 : « il manque surtout un
+    moyen de suivi. Tracking des étapes ». Best-effort comme tout
+    intrant du dashboard : un rapport absent (pas encore dimanche) ou
+    illisible coûte une ligne, jamais la page.
+    """
+    out = []
+    try:
+        d = Path(briefs_dir)
+        for label, suffix in _CYCLE_ARTEFACTS:
+            files = sorted(d.glob(f"*-{suffix}.md"))
+            if not files:
+                continue
+            latest = files[-1]
+            date = latest.name[: -(len(suffix) + 4)].rstrip("-")
+            try:
+                text = latest.read_text(encoding="utf-8")
+            except OSError:
+                continue
+            out.append((label, date, text))
+    except OSError:
+        return out or None
+    return out or None
+
+
 def _roadmap_status() -> "str | None":
     """The Statut section of docs/GALAXY-ROADMAP.md — the plan's single
     source of truth, rendered verbatim on the dashboard so "où on en
@@ -1858,6 +1897,8 @@ def _write_dashboard(ctx: dict, cards_path, *, metrics_path, outcomes_path,
                                 changelog=_ruleset_changelog(),
                                 roadmap=_roadmap_status(),
                                 research=_research_state(),
+                                cycle_reports=_cycle_reports(briefs_dir)
+                                if briefs_dir else None,
                                 shadow_banner=shadow_banner)
         (pub / "index.html").write_text(html, encoding="utf-8")
         print(f"dashboard written ({len(states)} card(s), {len(charts)} chart(s))")
