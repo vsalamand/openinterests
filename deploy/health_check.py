@@ -193,8 +193,17 @@ def static_checks() -> None:
     # before ("what breaks quietly by design"), QA answers after ("is the
     # proof real or asserted"). Sonnet, not Fable — defect volume against
     # a written grid.
+    # DÉSYNCHRONISÉ PUIS RÉPARÉ (2026-08-16, premier rouge du report
+    # planifié) : ce check assertait `models=ANTHROPIC_MODELS`, l'état
+    # d'AVANT le correctif sans-repli du 2026-08-15 (Vincent : « CE
+    # N'EST PAS NORMAL D'UTILISER FABLE ») — le code est passé au tuple
+    # à un élément et l'invariant est resté sur l'ancien monde, en FAIL
+    # muet pendant que rien ne lisait l'exit code. Il asserte maintenant
+    # le contrat COURANT, qui est plus fort : un seul modèle, Sonnet,
+    # aucun repli possible.
     qa = (REPO / "analysis" / "qa.py").read_text(encoding="utf-8")
-    check("models=ANTHROPIC_MODELS" in qa
+    check("models=(QA_MODEL,)" in qa
+          and 'QA_MODEL = "claude-sonnet-5"' in qa
           and "FRONTIER_ANTHROPIC_MODELS" not in qa,
           "the QA gate runs on Sonnet, not Fable (Vincent's cost call)")
     check("return BLOCK" in qa,
@@ -542,13 +551,40 @@ def static_checks() -> None:
     check("analysis/optimise.py" in daily,
           "run-daily runs stage 7 weekly — the R decomposition had no "
           "consumer, which is what separates measuring from learning")
-    check(re.search(r'date -u \+%u.*=\s*"?7[\s\S]{0,400}optimise\.py',
-                    daily) is not None,
+    # DÉSYNCHRONISÉ PUIS RÉPARÉ (2026-08-16, premier rouge du report
+    # planifié) : l'ancienne version exigeait `optimise.py` à moins de
+    # 400 caractères du garde dominical — les blocs de commentaires du
+    # runner l'ont poussé au-delà et le check est passé FAIL en silence.
+    # La forme robuste : extraire le bloc `if ... = "7" ... fi` (le `fi`
+    # fermant est en colonne 0, les blocs internes sont indentés) et
+    # asserter que CHAQUE appel d'optimise.py vit dedans — la distance
+    # en caractères n'a jamais été l'invariant, le garde l'est.
+    _sun = re.search(r'if \[ "\$\(date -u \+%u\)" = "7" \]([\s\S]*?)\nfi\b',
+                     daily)
+    check(_sun is not None and "optimise.py" in _sun.group(1)
+          and daily.count("optimise.py") == _sun.group(1).count("optimise.py"),
           "stage 7 fires WEEKLY, not daily — a proposal generator run "
           "every morning is a drift generator")
     check("analysis/prereg_read.py" in daily,
           "run-daily reads the pre-registered hypotheses — a registry "
           "nobody executes is a document of intent")
+    # LE RUNNER ATTEND LE SCAN, IL NE MEURT PAS DESSUS (2026-08-16,
+    # premier rouge du report planifié) : run-scan.sh (*/5) tient les
+    # verrous des runners pendant ses secondes de démarrage, et un
+    # `flock -n` à :30 pile perdait la course et sautait le RUN DU JOUR.
+    # L'attente est BORNÉE : un vrai double-run dépasse toujours 120 s
+    # et le saut reste journalisé comme la panne qu'il est. Le scan,
+    # lui, DOIT rester non-bloquant — une passe de 5 minutes qui attend
+    # est une passe qui s'empile.
+    for runner in ("run-daily.sh", "run-eventcheck.sh", "run-intraday.sh"):
+        rtext = (REPO / "deploy" / runner).read_text(encoding="utf-8")
+        check("flock -w 120 9" in rtext and "if ! flock -n 9" not in rtext,
+              f"{runner} WAITS (bounded) for the 5-min scan's lock instead "
+              "of skipping the whole day on a seconds-long race")
+    scan_sh = (REPO / "deploy" / "run-scan.sh").read_text(encoding="utf-8")
+    check(scan_sh.count("flock -n") >= 3 and "flock -w" not in scan_sh,
+          "run-scan stays NON-blocking on every lock — a 5-minute pass "
+          "that waits is a pass that piles up")
     sys.path.insert(0, str(REPO / "src"))
     from openinterests.research import prereg as _prereg
     entries = _prereg.load(REPO / "docs" / "PREREGISTRATIONS.jsonl")

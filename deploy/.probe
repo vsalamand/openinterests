@@ -1,36 +1,23 @@
-# LE COMEX SUR LA CADENCE HEBDOMADAIRE ET LA CALIBRATION PHASE 3 — v2.
-# Document : docs/consult/2026-08-16-weekly-cadence-phase3.md, mergé
-# AVANT ce marqueur (PR #332) — les gardes ci-dessous échouent
-# bruyamment sinon. Canal v2 : arbre resynchronisé + HEAD journalisé,
-# contexte hashé, « avis rendu » exige la substance, pas un exit 0.
-# tir 2026-08-16
+# DIAGNOSTIC LECTURE SEULE #2 : QUI tient /tmp/oi-daily.lock ?
+# Le run de 06:30 a saute dessus ; la page servie date d hier.
 cd ~/openinterests
 echo "=== now: $(date -u +%FT%TZ) ==="
-D=docs/consult/2026-08-16-weekly-cadence-phase3.md
-flock -w 900 /tmp/oi-tree.lock sh -c \
-  "git fetch --quiet origin main && git reset --hard --quiet origin/main" \
-  || { echo "ABORT: arbre non synchronise"; exit 1; }
-echo "=== head effectif: $(git rev-parse --short HEAD) ==="
-[ -f "$D" ] || { echo "EN ATTENTE: $D absent de main"; exit 1; }
-grep -q "cadence hebdomadaire du verdict" "$D" \
-  || { echo "ABORT: mauvaise version du document"; exit 1; }
-echo "=== contexte soumis: $(wc -l < "$D") lignes, sha256 $(sha256sum "$D" | cut -c1-16) ==="
-set -a; . ./.env; set +a
-OUT=/tmp/oi-consult-out.$$
-set -o pipefail
-PYTHONPATH=src timeout 540 ./.venv/bin/python analysis/consult.py \
-  --context "$D" --lens comex > "$OUT" 2>&1
-RC=$?
-set +o pipefail
-tail -220 "$OUT"
-if [ "$RC" -ne 0 ]; then
-  echo "!! LE SIÈGE N'A PAS RÉPONDU (exit $RC) — aucun avis rendu."
-  rm -f "$OUT"; exit "$RC"
+echo "--- le verrou ---"
+ls -la /tmp/oi-daily.lock 2>/dev/null
+PIDS=$(fuser /tmp/oi-daily.lock 2>/dev/null)
+echo "détenteurs: ${PIDS:-<aucun>}"
+if [ -n "$PIDS" ]; then
+  for p in $PIDS; do
+    echo "--- pid $p ---"
+    ps -o pid,ppid,etime,stat,cmd -p "$p" 2>/dev/null
+    echo "arbre:"
+    ps -o pid,ppid,etime,stat,cmd --ppid "$p" 2>/dev/null | head -10
+  done
 fi
-VOICES=$(grep -c "^## " "$OUT")
-if ! grep -q "voices answered" "$OUT" || [ "$VOICES" -lt 2 ]; then
-  echo "!! SORTIE SANS SUBSTANCE ($VOICES section(s) de voix) — ce n'est pas un avis."
-  rm -f "$OUT"; exit 1
-fi
-rm -f "$OUT"
-echo "=== avis rendu, exit 0 ($VOICES sections de voix) ==="
+echo "--- processus run-daily / daily_brief encore vivants ---"
+ps aux 2>/dev/null | grep -E "run-daily|daily_brief|run-eventcheck|event_check" | grep -v grep | head -10
+echo "--- dernier marqueur de run complet dans cron.log ---"
+grep -n "Z run ===\|event check ===" data/cron.log | tail -5
+echo "--- fin des lignes du event check de 01:54 ---"
+sed -n "$(grep -n '2026-08-16T01:54Z event check' data/cron.log | tail -1 | cut -d: -f1),+30p" data/cron.log
+echo "--- fin diagnostic ---"

@@ -234,6 +234,15 @@ def lab_invariants(now_ts: int, data_dir: "Path | None" = None,
         ctx = card.get("context") or {}
         if ctx.get("arm") == "null":
             continue          # the null arm is deterministic, no scoring
+        # LA POPULATION DU CHECK EST CELLE QUI PORTE CES CHAMPS (premier
+        # rouge du report planifié, 2026-08-16) : le journal témoin est
+        # PARTAGÉ — le bras filtré swing y écrit aussi, sans `family`/
+        # `strict`/`aperture`, qui sont des tampons du labo intraday.
+        # Les exiger sur une carte swing faisait échouer le smoke sur
+        # une population que l'assertion n'a jamais visée — la classe
+        # numérateur/dénominateur, dans l'instrument de surveillance.
+        if not str(card.get("ruleset") or "").startswith("intraday-2"):
+            continue
         missing = [k for k in REQUIRED_CTX if k not in ctx]
         check(not missing,
               f"lab: recent card carries every sliced field "

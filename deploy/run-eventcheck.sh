@@ -13,7 +13,16 @@ if [ -z "${OI_RUNNER_REEXEC:-}" ]; then
   # Same lock as run-daily.sh: an event regen must not race a marker fire —
   # both share the working tree and the DATA_KEEP cp/mv dance.
   exec 9>/tmp/oi-daily.lock
-  if ! flock -n 9; then
+  # ATTENDRE, PAS MOURIR (2026-08-16, premier rouge du report planifie).
+  # run-scan.sh (*/5) prend les verrous des runners AVANT que python ne
+  # decide s'il est dans sa fenetre : quelques secondes de demarrage
+  # toutes les 5 minutes. Le cron de ce runner tire a :30 pile — un
+  # flock -n perdait la course et sautait le RUN DU JOUR entier (c'est
+  # arrive le 16 aout : page servie figee, pas de check-in, pas de
+  # market_history). 120 s couvrent n'importe quelle passe de scan ; un
+  # VRAI double-run (l'autre cas, un runner pendu) depasse toujours ce
+  # delai et le saut reste journalise comme la panne qu'il est.
+  if ! flock -w 120 9; then
     # LE MÊME CORRECTIF QUE run-daily, ET POUR LA MÊME RAISON. `exit 0`
     # sur un saut rend le cron VERT sans qu'aucun run ait eu lieu : c'est
     # ce qui a rendu la panne des 12-14 août invisible. Les trois runners
