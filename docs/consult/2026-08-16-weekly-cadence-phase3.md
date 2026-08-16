@@ -116,7 +116,14 @@ seulement ce qu'elle protège.
 
 ## Verdicts
 
-- [ ] Claude —
-- [ ] Grok —
-- [ ] Gemini —
-- [ ] ChatGPT —
+Rendus le 2026-08-16T07:47Z (probe run 31934765080, 4/4 voix) — détail
+et synthèse : `2026-08-16-weekly-cadence-phase3-answers.md`.
+
+- [x] Claude — 3/5 ; lançable après l'invariant P3 vérifiable ; trois
+      assertions automatiques dans l'étape 7.
+- [x] Grok — 2/5 ; journal immuable des lectures, seuil chiffré sous
+      lequel la calibration ne propose rien, planchers visibles.
+- [x] Gemini — 3/5 ; persistance 3 lectures OU N≥16, étanchéité
+      train/test scellée par hash.
+- [x] ChatGPT — 4/5 ; invariant P3 formel, un candidat actif à la
+      fois, artefact hebdo traçant N/signe/persistance/décision.
