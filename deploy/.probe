@@ -1,6 +1,13 @@
-# Canal de consultation : les rounds passent desormais par
-# deploy/consult_probe.sh (v3 — trace brute conservee et hashee dans
-# data/consult/, controle de substance par voix). Exemple :
-#   bash deploy/consult_probe.sh docs/consult/<doc>.md "<marqueur>" comex
-# Ce marqueur est volontairement un no-op.
-true
+# DIAGNOSTIC LECTURE SEULE : premier run reel du recensement de la
+# selection (merge PR #344) — la reponse a « pourquoi zero carte
+# selectionnee ». Arbre resynchronise d'abord (le code vient de merger).
+cd ~/openinterests
+echo "=== now: $(date -u +%FT%TZ) ==="
+flock -w 900 /tmp/oi-tree.lock sh -c \
+  "git fetch --quiet origin main && git reset --hard --quiet origin/main" \
+  || { echo "ABORT: arbre non synchronise"; exit 1; }
+echo "=== head effectif: $(git rev-parse --short HEAD) ==="
+grep -c "selection_census" analysis/selection_census.py >/dev/null 2>&1 \
+  || { echo "ABORT: module absent"; exit 1; }
+PYTHONPATH=src ./.venv/bin/python analysis/selection_census.py \
+  --journal data/filtered_cards.jsonl
