@@ -23,6 +23,15 @@ on:
   push:
     paths: ["deploy/.qa"]
     branches-ignore: ["main"]
+# Un tir de gate remplacé par un plus récent s'annule (optimisation
+# minutes 2026-08-16) : le verdict qui autorise le merge est celui du
+# SHA de tête — un gate en vol sur un SHA déjà dépassé brûle des
+# minutes pour un verdict que rien ne lira. Le verrou d'arbre du VPS
+# sérialise déjà l'exécution côté serveur ; ceci coupe la file côté
+# runner.
+concurrency:
+  group: qa-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
   checks: read
