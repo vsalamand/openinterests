@@ -1,71 +1,37 @@
-# DIAGNOSTIC LECTURE SEULE : le dex xyz sert-il encore nos 5 carnets RWA ?
-# (SP500, XYZ100, GOLD, SILVER, BRENTOIL — caches vides depuis plusieurs
-# jours, smoke rouge). Cherche aussi renommages et memes marches chez
-# d'autres deployeurs. Vincent a arbitre : sonde d'abord, retrait ensuite.
+# LE COMEX SUR LE CHANTIER SUIVANT — instrumenter, grossir, ou attendre.
+# Document : docs/consult/2026-08-16-next-after-measure-first.md, mergé
+# AVANT ce marqueur (PR #341) — les gardes ci-dessous échouent
+# bruyamment sinon. Canal v2 : arbre resynchronisé + HEAD journalisé,
+# contexte hashé, « avis rendu » exige la substance, pas un exit 0.
+# tir 2026-08-16 après-midi
 cd ~/openinterests
 echo "=== now: $(date -u +%FT%TZ) ==="
-PYTHONPATH=src ./.venv/bin/python - <<'PY'
-import json, urllib.request
-
-def info(payload):
-    req = urllib.request.Request(
-        "https://api.hyperliquid.xyz/info",
-        data=json.dumps(payload).encode(),
-        headers={"Content-Type": "application/json"})
-    return json.loads(urllib.request.urlopen(req, timeout=20).read())
-
-OURS = ["xyz:SP500", "xyz:XYZ100", "xyz:GOLD", "xyz:SILVER", "xyz:BRENTOIL"]
-KEYWORDS = ("SP500", "SPX", "XYZ100", "NASDAQ", "USTECH", "NDX",
-            "GOLD", "XAU", "SILVER", "XAG", "BRENT", "OIL", "WTI", "CRUDE")
-
-# 1. Le dex xyz lui-meme
-try:
-    meta, ctxs = info({"type": "metaAndAssetCtxs", "dex": "xyz"})
-    uni = [(u.get("name"), (c or {}).get("openInterest"))
-           for u, c in zip(meta.get("universe", []), ctxs)]
-    print(f"--- dex xyz : {len(uni)} carnets servis ---")
-    served = {n for n, _ in uni}
-    for b in OURS:
-        n = b if b in served else (b.split(":", 1)[1]
-                                   if b.split(":", 1)[1] in served else None)
-        row = next(((nm, oi) for nm, oi in uni
-                    if nm in (b, b.split(":", 1)[1])), None)
-        print(f"  {b}: {'PRESENT oi=' + str(row[1]) if row else 'ABSENT'}")
-    hits = [(n, oi) for n, oi in uni
-            if any(k in (n or "").upper() for k in KEYWORDS)]
-    print("--- carnets xyz ressemblant a nos marches ---")
-    for n, oi in hits[:20]:
-        print(f"  {n} oi={oi}")
-    if not hits:
-        print("  (aucun)")
-except Exception as e:
-    print(f"dex xyz: ECHEC {type(e).__name__}: {e}")
-
-# 2. Tous les deployeurs : qui sert ces marches aujourd'hui ?
-try:
-    dexs = info({"type": "perpDexs"})
-    names = [(d or {}).get("name") for d in dexs if d]
-    names = [n for n in names if n]
-    print(f"--- {len(names)} deployeurs listes ---")
-    for dx in names:
-        try:
-            m, cx = info({"type": "metaAndAssetCtxs", "dex": dx})
-            hit = [((u.get("name")), (c or {}).get("openInterest"))
-                   for u, c in zip(m.get("universe", []), cx)
-                   if any(k in (u.get("name") or "").upper()
-                          for k in KEYWORDS)]
-            if hit:
-                print(f"  {dx}: " + ", ".join(
-                    f"{n}(oi={oi})" for n, oi in hit[:8]))
-        except Exception as e:
-            print(f"  {dx}: echec {type(e).__name__}")
-except Exception as e:
-    print(f"perpDexs: ECHEC {type(e).__name__}: {e}")
-PY
-echo "===== caches locaux ====="
-ls -la data/scan_5m_xyz* 2>/dev/null || echo "(aucun fichier xyz)"
-echo "===== derniere ligne hlpos pour les books xyz ====="
-for b in "xyz:SP500" "xyz:XYZ100" "xyz:GOLD" "xyz:SILVER" "xyz:BRENTOIL"; do
-  echo "-- $b --"
-  grep -F "\"$b\"" data/hlpos.jsonl 2>/dev/null | tail -1 || true
-done
+D=docs/consult/2026-08-16-next-after-measure-first.md
+flock -w 900 /tmp/oi-tree.lock sh -c \
+  "git fetch --quiet origin main && git reset --hard --quiet origin/main" \
+  || { echo "ABORT: arbre non synchronise"; exit 1; }
+echo "=== head effectif: $(git rev-parse --short HEAD) ==="
+[ -f "$D" ] || { echo "EN ATTENTE: $D absent de main"; exit 1; }
+grep -q "instrumenter vs grossir vs attendre" "$D" \
+  || grep -q "Quel est le bon chantier suivant" "$D" \
+  || { echo "ABORT: mauvaise version du document"; exit 1; }
+echo "=== contexte soumis: $(wc -l < "$D") lignes, sha256 $(sha256sum "$D" | cut -c1-16) ==="
+set -a; . ./.env; set +a
+OUT=/tmp/oi-consult-out.$$
+set -o pipefail
+PYTHONPATH=src timeout 540 ./.venv/bin/python analysis/consult.py \
+  --context "$D" --lens comex > "$OUT" 2>&1
+RC=$?
+set +o pipefail
+tail -260 "$OUT"
+if [ "$RC" -ne 0 ]; then
+  echo "!! LE SIÈGE N'A PAS RÉPONDU (exit $RC) — aucun avis rendu."
+  rm -f "$OUT"; exit "$RC"
+fi
+VOICES=$(grep -c "^## " "$OUT")
+if ! grep -q "voices answered" "$OUT" || [ "$VOICES" -lt 2 ]; then
+  echo "!! SORTIE SANS SUBSTANCE ($VOICES section(s) de voix) — ce n'est pas un avis."
+  rm -f "$OUT"; exit 1
+fi
+rm -f "$OUT"
+echo "=== avis rendu, exit 0 ($VOICES sections de voix) ==="
