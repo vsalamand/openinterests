@@ -1,16 +1,28 @@
-# Question aux sièges — collecte horaire OI/funding, extension HIP-3,
-# pour un consommateur externe (projet Priori)
+# Question aux sièges — deux demandes du projet Priori : collecte
+# horaire OI/funding (HIP-3) et six signaux normalisés dérivés
 
 **Statut : QUESTION posée AVANT toute proposition (clause du 2026-08-15,
 Vincent). Aucun plan n'est joint. Aucun code n'est écrit.
-MARQUEUR: priori-hip3-collection-v1**
+MARQUEUR: priori-features-1-2-v1**
 
-Un projet distinct de Vincent, Priori, a envoyé une demande de feature à
-OpenInterests : une collecte horaire d'open interest et de funding sur
+Un projet distinct de Vincent, Priori, a envoyé DEUX demandes de feature
+à OpenInterests, la seconde dépendant de la première. Elles partagent
+une question d'architecture commune (comment un consommateur externe
+lit les données d'OpenInterests) — traitées dans un seul round plutôt
+que deux, sur validation de Vincent.
+
+**Feature 1** : une collecte horaire d'open interest et de funding sur
 Hyperliquid, élargie aux marchés HIP-3 (equities/commodities/forex
 tokenisés par des builders tiers), pour construire un signal qui a
-besoin d'un historique permanent. Avant de concevoir quoi que ce soit,
-la question du périmètre et de l'architecture va aux sièges — pas à moi.
+besoin d'un historique permanent.
+
+**Feature 2** : à partir de cette collecte (et d'autres données déjà
+détenues par OpenInterests), calculer et exposer six signaux normalisés
+en z-score par actif et par jour, qui nourrissent une décision
+d'allocation de capital dans le vault on-chain de Priori.
+
+Avant de concevoir quoi que ce soit, la question du périmètre et de
+l'architecture va aux sièges — pas à moi.
 
 ---
 
@@ -144,3 +156,109 @@ périmètre demandé (tous les marchés HIP-3, sans filtrage).
    conception technique — ça viendra après, une fois la question de
    principe tranchée. Je demande le go/no-go, et les garde-fous non
    négociables si c'est un go.
+
+---
+
+## 5. Feature 2 — six signaux normalisés (dépend de la feature 1)
+
+Priori veut qu'OpenInterests calcule, pour chaque actif et chaque jour,
+six signaux z-score bornés (momentum, flux d'OI, funding/premium,
+Coinbase premium, skew d'options, un signal discret alimenté par un
+LLM côté Priori), agrégés en un rendement attendu `E[r]` en points de
+base sur 20 jours, qui pilote directement une décision d'allocation de
+capital dans le vault on-chain de Priori. Chaque ligne doit porter un
+hash des entrées et une version de ruleset, pour qu'un tiers puisse
+recalculer `E[r]` et vérifier le chiffre.
+
+Le document demandait explicitement un inventaire avant toute
+proposition — fait, sans coder de solution. Les faits, mesurés :
+
+**Existe déjà, archivé en continu dans `data/market_history.jsonl`** :
+prix quotidien par actif (`spot`, reconstructible ligne à ligne) ; IV et
+skew 25-delta (front/30j) depuis Deribit (`data/compute/options.py`) ;
+Coinbase premium (`coinbase_premium_pct`, `data/compute/flow.py:71`) ;
+OI horaire via `hlpos_cron.py` (14 jours, périmètre couvert par la
+feature 1) et OI quotidien permanent via `market_history.jsonl`.
+Autrement dit : les deux inconnues que le document de Priori identifiait
+comme décisives pour le périmètre (options, Coinbase premium) existent
+déjà, ce qui change la lecture du scénario dégradé à 4 slots de leur
+§10 — sous réserve de `s_flow`, bloqué sur les 90 jours d'historique OI
+de la feature 1.
+
+**N'existe pas** : volatilité réalisée de prix (aucun calcul nulle
+part) ; momentum/rendement glissant générique (rien au-delà d'une
+distance au plus haut/bas 7j/20j) ; fonction de z-score générique et
+partagée (chaque métrique existante — percentile funding, percentile
+OI, z stablecoins — a sa propre implémentation, non réutilisée) ;
+historique du champ `premium` Hyperliquid (seul `funding` brut est
+capté aujourd'hui — `premium` n'existe nulle part, alors que la demande
+l'exige explicitement pour être comparable entre dex).
+
+**N'existe pas non plus, et c'est commun aux deux features** : aucun
+mode d'exposition en lecture pour un tiers. Aucune API, aucune base de
+données interrogeable. Tout est en fichiers JSONL locaux au VPS, lus
+uniquement par le pipeline lui-même ; le dashboard sert du HTML déjà
+rendu, jamais de données brutes. Répondre à la demande de Priori — quel
+que soit le format retenu — crée une surface qui n'existe pas
+aujourd'hui : quelqu'un d'extérieur au VPS doit pouvoir lire un flux
+qu'OpenInterests produit.
+
+## 6. Les questions pour la feature 2, par siège
+
+**CTO — modes de défaillance silencieux, dette opérationnelle.**
+
+10. Comment un consommateur externe (Priori) doit-il lire ce que produit
+    OpenInterests — fichier exposé, endpoint, base de données ? Quelles
+    sont les implications de sécurité (le journal actuel est privé,
+    protégé par l'authentification basique du dashboard ; CLAUDE.md
+    pose « journal privé pendant la calibration ») d'ouvrir un accès en
+    lecture à un tiers ?
+11. Priori cite la règle du projet « une mesure dérivée réimporte
+    toujours la fonction de production, elle ne la réimplémente
+    jamais » pour justifier que ce calcul vive côté OpenInterests. La
+    règle existe pour les cartes/le resolver, en interne. S'applique-t-
+    elle à l'identique quand le consommateur est un système EXTERNE, ou
+    est-ce une catégorie différente (contrat d'interface versionné,
+    plutôt qu'un import direct de fonction) ?
+12. Aucune fonction de z-score générique n'existe (A4). En construire
+    une pour ce besoin — qui pourrait aussi remplacer les trois
+    implémentations bespoke actuelles (percentile funding, percentile
+    OI, z stablecoins) — est-ce souhaitable maintenant, ou un risque de
+    élargir le chantier au-delà de ce qui est demandé ?
+
+**CPO — coût du temps, ce qu'un arbitrage coûte au produit.**
+
+13. La feature 1 collecte des données brutes ; la feature 2 calcule un
+    rendement attendu qui pilote directement une allocation de capital
+    chez un tiers. C'est un engagement plus lourd que « fournir un
+    journal » — une erreur de calcul ou une divergence de version a un
+    impact direct sur l'argent alloué par Priori. Est-ce toujours dans
+    le périmètre produit d'OpenInterests, aux mêmes conditions que la
+    feature 1, ou cela change-t-il la nature de l'arbitrage ?
+14. `s_evt` (le signal discret) est câblé côté Priori, pas
+    OpenInterests — donc aucun appel LLM n'est demandé ici. Le reste de
+    la feature 2 est déterministe. Confirmer qu'il n'y a pas de coût
+    modèle caché dans cette demande, seulement du calcul et du stockage.
+
+**Risk — intégrité de la mesure, dérive adaptative, versioning.**
+
+15. `inputs_hash` et `ruleset_version` sont la garantie de
+    reproductibilité que Priori demande. Le projet a déjà une doctrine
+    de versioning (ruleset des cartes, cohortes par
+    `lexicon_version`/`model_id`). Le même mécanisme suffit-il pour
+    versionner des paramètres figés (β, fenêtres, bornes) qui ne
+    doivent JAMAIS être retouchés après observation des résultats, ou
+    faut-il un registre séparé, plus strict ?
+16. Le document assume `β négatif = résultat à enregistrer, pas un bug`
+    pour `s_flow`. Est-ce cohérent avec la doctrine du projet sur la
+    différence entre reparamétrage interdit et re-mesure autorisée sur
+    défaut démontré (docs/RESEARCH-INTEGRITY.md), ou une zone grise à
+    clarifier avant d'écrire le premier chiffre ?
+
+**À tous les sièges.**
+
+17. Qu'est-ce que je n'ai pas vu, spécifiquement sur la feature 2 ?
+18. Ce que je ne demande PAS : le schéma des six formules, leur code —
+    la spec de Priori est déjà pré-enregistrée et figée de leur côté ;
+    je demande le go/no-go sur le PRINCIPE (calculer et exposer ceci
+    pour un tiers) et le mode d'exposition, pas la formule.
