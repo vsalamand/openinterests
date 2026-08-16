@@ -73,6 +73,19 @@ LEDGER = (
     ("2026-08-16", "selection",
      "axe spot_perp_div (calibration hebdomadaire)",
      "en cours (exploratoire)"),
+    # NEUF regards, pas huit — trouvé en lisant le PREMIER rapport de
+    # calibration (2026-08-16) : la calibration découvre les axes depuis
+    # les cartes, et quatre cartes anciennes portent `spot_confirm`, un
+    # axe que `confluence` n'émet plus. Le test de parité tient le
+    # ledger aux axes émis AUJOURD'HUI ; celui-ci est un regard sur les
+    # cartes d'HIER, rendu chaque dimanche tant que ces cartes sont dans
+    # le set — un regard rendu est un regard facturé. Libellé hors du
+    # motif « (calibration » exprès : la parité ne le compare pas à
+    # `confluence`, qui ne l'émettra plus jamais.
+    ("2026-08-16", "selection",
+     "axe spot_confirm (historique — porté par d'anciennes cartes, "
+     "lu par la calibration)",
+     "en cours (exploratoire)"),
     # T6/T7/T8 — the first families harvested through stage 1 rather
     # than proposed by a panel (2026-08-13, from named X accounts).
     # They count from the day they are WIRED, not from a verdict: the

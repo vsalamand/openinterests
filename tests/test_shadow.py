@@ -186,6 +186,51 @@ def test_health_check_fails_on_an_invisible_shadow(tmp_path):
     assert hc.shadow_is_visible(env={"OI_SHADOW": "1"}, public_dir=pub)[0]
 
 
+def test_the_armed_state_is_read_from_the_runners_not_the_environ(tmp_path):
+    """Trouvé en relisant le premier report.yml vert (2026-08-16) :
+    report.yml lance health_check HORS des runners, donc sans
+    `OI_SHADOW` dans l'environnement — et le contrôle rendait « pas de
+    shadow » pendant que le shadow supprimait des envois. Sans le seam
+    `env`, l'autorité doit être le texte des runners, où la décision
+    vit (clause du 2026-08-15). Le test suit l'état réel du dépôt :
+    runners armés ⇒ une page muette est rouge même sans variable
+    d'environnement ; runners désarmés ⇒ rien à exiger."""
+    import importlib.util as ilu
+    from pathlib import Path
+    repo = Path(__file__).resolve().parent.parent
+    s = ilu.spec_from_file_location("health_check",
+                                    repo / "deploy" / "health_check.py")
+    hc = ilu.module_from_spec(s)
+    s.loader.exec_module(hc)
+    armed_in_repo = any(
+        "OI_SHADOW=1" in (repo / "deploy" / sh).read_text(encoding="utf-8")
+        for sh in ("run-daily.sh", "run-intraday.sh", "run-eventcheck.sh"))
+    pub = tmp_path / "public"
+    pub.mkdir()
+    (pub / "index.html").write_text("<h1>OpenInterests</h1>", encoding="utf-8")
+    ok, why = hc.shadow_is_visible(public_dir=pub)      # env=None
+    if armed_in_repo:
+        assert ok is False and "panne" in why
+    else:
+        assert ok is True and "pas de shadow" in why
+
+
+def test_the_shadow_decision_of_2026_08_15_is_still_armed_in_the_repo():
+    """Constat [Q5] du gate sur le correctif de visibilité : le test
+    ci-dessus suit l'état du dépôt, donc si la clause du 2026-08-15
+    (`export OI_SHADOW=1`, littéral et inconditionnel — c'est le
+    CONTRAT que le contrôle greppe, constat [Q6]) disparaissait des
+    runners, il basculerait de branche en silence. Ce test-ci FIGE la
+    décision : la sortie du shadow est l'arbitrage de Vincent, et le
+    jour où il la prononce, cette assertion se retire dans la même PR
+    — une régression accidentelle, elle, échoue ici."""
+    from pathlib import Path
+    repo = Path(__file__).resolve().parent.parent
+    for sh in ("run-daily.sh", "run-intraday.sh", "run-eventcheck.sh"):
+        text = (repo / "deploy" / sh).read_text(encoding="utf-8")
+        assert "export OI_SHADOW=1" in text, sh
+
+
 def test_the_exit_condition_is_written_down():
     """PUREMENT DOCUMENTAIRE, et c'est assumé (constat [Q5] du gate).
 

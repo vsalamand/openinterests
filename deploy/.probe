@@ -1,23 +1,13 @@
-# DIAGNOSTIC LECTURE SEULE #2 : QUI tient /tmp/oi-daily.lock ?
-# Le run de 06:30 a saute dessus ; la page servie date d hier.
+# DIAGNOSTIC LECTURE SEULE : les deux premieres lectures du dimanche
+# (etape 7 + calibration par axe), produites par le run recupere du
+# 2026-08-16. Rapport d'incident pour Vincent.
 cd ~/openinterests
 echo "=== now: $(date -u +%FT%TZ) ==="
-echo "--- le verrou ---"
-ls -la /tmp/oi-daily.lock 2>/dev/null
-PIDS=$(fuser /tmp/oi-daily.lock 2>/dev/null)
-echo "détenteurs: ${PIDS:-<aucun>}"
-if [ -n "$PIDS" ]; then
-  for p in $PIDS; do
-    echo "--- pid $p ---"
-    ps -o pid,ppid,etime,stat,cmd -p "$p" 2>/dev/null
-    echo "arbre:"
-    ps -o pid,ppid,etime,stat,cmd --ppid "$p" 2>/dev/null | head -10
-  done
-fi
-echo "--- processus run-daily / daily_brief encore vivants ---"
-ps aux 2>/dev/null | grep -E "run-daily|daily_brief|run-eventcheck|event_check" | grep -v grep | head -10
-echo "--- dernier marqueur de run complet dans cron.log ---"
-grep -n "Z run ===\|event check ===" data/cron.log | tail -5
-echo "--- fin des lignes du event check de 01:54 ---"
-sed -n "$(grep -n '2026-08-16T01:54Z event check' data/cron.log | tail -1 | cut -d: -f1),+30p" data/cron.log
-echo "--- fin diagnostic ---"
+for f in briefs/2026-08-16-stage7.md briefs/2026-08-16-calibration.md; do
+  echo "===== $f ====="
+  if [ -f "$f" ]; then cat "$f"; else echo "(absent)"; fi
+done
+echo "===== data/stage7_reads.jsonl (queue) ====="
+tail -3 data/stage7_reads.jsonl 2>/dev/null || echo "(absent)"
+echo "===== etape 7 dans cron.log ====="
+grep -n "etape 7\|ETAPE 7\|CALIBRATION" data/cron.log | tail -5
