@@ -1,17 +1,18 @@
-# LE SIÈGE CTO SUR LE BRANCHEMENT DES GARDE-FOUS (CI) — v2.
-# Round rendu au run 31910738670 ; cette version répare les trois
-# findings QA sur le canal lui-même : (Q4) l'arbre est resynchronisé
-# et le HEAD effectif journalisé ; (Q6) le contexte soumis est hashé ;
-# (Q1) « avis rendu » exige les voix dans la sortie, pas un exit 0.
+# LE COMEX SUR LA CADENCE HEBDOMADAIRE ET LA CALIBRATION PHASE 3 — v2.
+# Document : docs/consult/2026-08-16-weekly-cadence-phase3.md, mergé
+# AVANT ce marqueur (PR #332) — les gardes ci-dessous échouent
+# bruyamment sinon. Canal v2 : arbre resynchronisé + HEAD journalisé,
+# contexte hashé, « avis rendu » exige la substance, pas un exit 0.
+# tir 2026-08-16
 cd ~/openinterests
 echo "=== now: $(date -u +%FT%TZ) ==="
-D=docs/consult/2026-08-15-ci-enforcement.md
+D=docs/consult/2026-08-16-weekly-cadence-phase3.md
 flock -w 900 /tmp/oi-tree.lock sh -c \
   "git fetch --quiet origin main && git reset --hard --quiet origin/main" \
   || { echo "ABORT: arbre non synchronise"; exit 1; }
 echo "=== head effectif: $(git rev-parse --short HEAD) ==="
 [ -f "$D" ] || { echo "EN ATTENTE: $D absent de main"; exit 1; }
-grep -q "brancher les garde-fous" "$D" \
+grep -q "cadence hebdomadaire du verdict" "$D" \
   || { echo "ABORT: mauvaise version du document"; exit 1; }
 echo "=== contexte soumis: $(wc -l < "$D") lignes, sha256 $(sha256sum "$D" | cut -c1-16) ==="
 set -a; . ./.env; set +a
@@ -26,8 +27,6 @@ if [ "$RC" -ne 0 ]; then
   echo "!! LE SIÈGE N'A PAS RÉPONDU (exit $RC) — aucun avis rendu."
   rm -f "$OUT"; exit "$RC"
 fi
-# Un exit 0 sans substance n'est pas un avis : la sortie doit porter
-# le compte de voix ET au moins deux sections de voix nommées.
 VOICES=$(grep -c "^## " "$OUT")
 if ! grep -q "voices answered" "$OUT" || [ "$VOICES" -lt 2 ]; then
   echo "!! SORTIE SANS SUBSTANCE ($VOICES section(s) de voix) — ce n'est pas un avis."
