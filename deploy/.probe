@@ -1,1 +1,2 @@
+# relance apres le fix .env de consult_probe.sh
 bash deploy/consult_probe.sh docs/consult/2026-08-16-priori-hip3-collection.md "priori-features-1-2-v1" comex
