@@ -61,11 +61,31 @@ def test_below_the_chain_floor_it_is_a_number_not_a_reading(tmp_path):
     assert e["uplift"] is not None      # rendu, mais jamais « lecture »
 
 
-def test_the_bootstrap_is_deterministic(tmp_path):
-    rows = cal.rows_for_calibration(_journal(tmp_path))
+def _noisy_journal(tmp_path):
+    """Des R variés des deux côtés — un IC dégénéré serait un bootstrap
+    cassé, pas une donnée plate."""
+    lines = []
+    for i, r in enumerate((0.4, 1.2, -0.3, 0.9, 2.1, 0.1, 1.6, -0.5, 0.8)):
+        lines.append(_card(f"t{i}", r, {"structure": True}))
+    for i, r in enumerate((-1.0, -0.2, 0.3, -1.4, -0.6, 0.1, -0.9, -1.1,
+                           -0.4)):
+        lines.append(_card(f"f{i}", r, {"structure": False}))
+    p = tmp_path / "cards.jsonl"
+    p.write_text("".join(lines), encoding="utf-8")
+    return p
+
+
+def test_the_bootstrap_is_deterministic_and_not_degenerate(tmp_path):
+    """Deux exigences, parce que l'une sans l'autre ne prouve rien
+    (finding [Q5] du gate) : même IC à chaque exécution, ET un IC qui
+    encadre l'uplift avec une largeur non nulle — un bootstrap cassé qui
+    rendrait (uplift, uplift) passerait le seul test de déterminisme."""
+    rows = cal.rows_for_calibration(_noisy_journal(tmp_path))
     a = cal.calibrate(rows)["structure"]
     b = cal.calibrate(rows)["structure"]
     assert (a["ci_lo"], a["ci_hi"]) == (b["ci_lo"], b["ci_hi"])
+    assert a["ci_lo"] < a["uplift"] < a["ci_hi"]
+    assert a["ci_hi"] - a["ci_lo"] > 0.05
 
 
 def test_the_population_is_the_raw_arm_with_axes_only(tmp_path):
@@ -79,16 +99,51 @@ def test_the_population_is_the_raw_arm_with_axes_only(tmp_path):
     assert len(rows) == 1               # raw + axes présents, rien d'autre
 
 
-def test_no_code_path_produces_a_weight():
+def test_no_code_path_produces_a_weight(tmp_path):
     """La condition du comex sous N < 40 par axe : des contrôles de
-    signe, jamais un ajustement. Le module ne contient ni régression ni
-    optimisation — l'assertion la moins contournable est sur l'API."""
+    signe, jamais un ajustement. L'assertion COMPORTEMENTALE (finding
+    [Q5] du gate : un grep sur le source se contourne en renommant) :
+    le schéma de sortie est FERMÉ — pour chaque axe, exactement les
+    champs du contrôle de signe, rien qui puisse porter un coefficient,
+    un rang ou une pondération, quel que soit son nom."""
+    rows = cal.rows_for_calibration(_noisy_journal(tmp_path))
+    result = cal.calibrate(rows)
+    schema = {"n_true", "n_false", "mean_true_net", "mean_false_net",
+              "uplift", "ci_lo", "ci_hi", "readable"}
+    for axis, entry in result.items():
+        assert set(entry.keys()) == schema, axis
+    # Et la double sécurité sur le module lui-même.
     public = {k for k in vars(cal) if not k.startswith("_")}
     banned = {"fit", "weights", "optimize", "minimize", "regress"}
     assert not (public & banned)
     src = (REPO / "analysis" / "axis_calibration.py").read_text(
         encoding="utf-8")
     assert "numpy" not in src and "scipy" not in src
+
+
+def test_the_ledger_axes_match_the_axes_confluence_actually_emits():
+    """Finding [Q6] du gate : le dénominateur facture six regards NOMMÉS
+    en dur, la calibration découvre les axes depuis les données. Si
+    `confluence` gagne, perd ou renomme un axe, un seul des deux bouge.
+    Ce test tient les deux ensembles l'un à l'autre — la source de
+    vérité est ce que `confluence` émet réellement."""
+    import re as _re
+
+    from openinterests.intraday.detect22 import confluence
+
+    _, detail = confluence({"direction": "long", "entry": 100.0}, {}, {}, [])
+    spec = __import__("importlib.util", fromlist=["util"])
+    s = spec.spec_from_file_location(
+        "denominator", REPO / "analysis" / "denominator.py")
+    den = spec.module_from_spec(s)
+    s.loader.exec_module(den)
+    ledger_axes = {
+        m.group(1)
+        for _, domain, hyp, _ in den.LEDGER if domain == "selection"
+        for m in [_re.match(r"axe (\w+) \(calibration", hyp)] if m}
+    assert ledger_axes == set(detail.keys()), (
+        f"ledger {sorted(ledger_axes)} vs confluence "
+        f"{sorted(detail.keys())}")
 
 
 def test_the_report_seals_the_set_and_disclaims_action(tmp_path):

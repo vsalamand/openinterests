@@ -365,3 +365,21 @@ def test_the_report_names_the_p3_invariant_when_it_proposes():
     text = opt.render(out, "2026-08-16")
     assert "invariant P3" in text
     assert "UN SEUL" in text and "candidat actif" in text
+
+
+def test_a_reads_journal_write_failure_exits_non_zero(tmp_path):
+    """Finding [Q1/Q3] du gate : le journal des lectures est la SEULE
+    source du compteur de persistance — une panne d'écriture durable le
+    rendait muet en vert. La panne est écrite DANS le rapport (le canal
+    surveillé) et le run sort en erreur."""
+    journal = tmp_path / "empty.jsonl"
+    journal.write_text("", encoding="utf-8")
+    briefs = tmp_path / "briefs"
+    bad_reads = tmp_path / "reads-as-dir"
+    bad_reads.mkdir()                    # open(dir, "a") -> OSError
+    rc = opt.main(["--journal", str(journal), "--briefs", str(briefs),
+                   "--today", "2026-08-16", "--reads", str(bad_reads),
+                   "--ruleset", str(tmp_path / "x")])
+    assert rc == 1
+    text = (briefs / "2026-08-16-stage7.md").read_text(encoding="utf-8")
+    assert "PANNE — la lecture du jour n'a PAS été journalisée" in text

@@ -62,6 +62,17 @@ LEDGER = (
     ("2026-08-16", "selection",
      "axe spot_premium (calibration hebdomadaire)",
      "en cours (exploratoire)"),
+    # HUIT axes, pas six (finding [Q6] du gate, qui a attrapé une vraie
+    # sous-facturation) : « 6 axes » était le cadrage historique de la
+    # part 4/6, mais `confluence` émet AUSSI volume et spot_perp_div
+    # depuis intraday-2.4 — et la calibration lira tout ce que les
+    # cartes portent. Deux regards de plus, facturés ; le test de
+    # parité tient désormais ce ledger à ce que `confluence` émet.
+    ("2026-08-16", "selection", "axe volume (calibration hebdomadaire)",
+     "en cours (exploratoire)"),
+    ("2026-08-16", "selection",
+     "axe spot_perp_div (calibration hebdomadaire)",
+     "en cours (exploratoire)"),
     # T6/T7/T8 — the first families harvested through stage 1 rather
     # than proposed by a panel (2026-08-13, from named X accounts).
     # They count from the day they are WIRED, not from a verdict: the

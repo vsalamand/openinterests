@@ -425,11 +425,21 @@ def report_path(briefs_dir, today: str) -> Path:
 
 
 def load_reads(path: Path) -> list:
-    """Le journal immuable des lectures dominicales, dans l'ordre."""
-    if not path.exists():
+    """Le journal immuable des lectures dominicales, dans l'ordre.
+
+    Un journal ILLISIBLE rend une liste vide plutôt qu'une exception :
+    la persistance repart de 1 (le côté prudent — jamais une barre
+    gonflée), et c'est l'ÉCRITURE qui porte l'alarme, dans le rapport
+    et le code de sortie.
+    """
+    try:
+        if not path.exists():
+            return []
+        text = path.read_text(encoding="utf-8")
+    except OSError:
         return []
     out = []
-    for ln in path.read_text(encoding="utf-8").splitlines():
+    for ln in text.splitlines():
         if not ln.strip():
             continue
         try:
@@ -485,12 +495,18 @@ def main(argv=None) -> int:
                 jp.read_bytes()).hexdigest()[:16] if jp.exists() else None),
             "bumps_in_window": len(bumps_in_window(changelog, today))}
     alert = stalled(reads, line["n_to"], line["readable"])
+    # UNE PANNE D'ÉCRITURE DU JOURNAL EST UNE PANNE DU RUN (finding
+    # [Q1/Q3] du gate) : ce journal est la SEULE source du compteur de
+    # persistance — muette, la barre B lit une persistance inventée. La
+    # panne est donc écrite DANS le rapport (le canal surveillé, pas un
+    # print que personne ne relit) et le run sort en erreur.
+    journal_error = None
     try:
         reads_path.parent.mkdir(parents=True, exist_ok=True)
         with open(reads_path, "a", encoding="utf-8") as fh:
             fh.write(json.dumps(line, sort_keys=True) + "\n")
     except OSError as e:  # noqa: BLE001
-        print(f"!! lecture NON journalisée ({type(e).__name__}: {e})")
+        journal_error = f"{type(e).__name__}: {e}"
     text = render(out, today, stages)
     if alert:
         text += ("\n**ALERTE — le N ne progresse plus** : rien n'est "
@@ -499,6 +515,11 @@ def main(argv=None) -> int:
                  "absence de problème — la contrainte est en amont "
                  "(étape 1 ou capture de données), et elle se regarde "
                  "MAINTENANT, pas au prochain terme lisible.\n")
+    if journal_error:
+        text += ("\n**PANNE — la lecture du jour n'a PAS été journalisée** "
+                 f"({journal_error}). Le compteur de persistance se dérive "
+                 "de ce journal et de lui seul : sans cette ligne, la "
+                 "barre B compte sur du vide. Ce run sort en ERREUR.\n")
     print(text)
     # LE RAPPORT EST PERSISTÉ, DATÉ. C'est ce qui donne un lecteur à
     # l'étape 7 : `health_check` vérifie sa fraîcheur, et un dimanche
@@ -512,7 +533,7 @@ def main(argv=None) -> int:
     except OSError as e:      # noqa: BLE001
         print(f"!! rapport NON écrit ({type(e).__name__}: {e})")
         return 1
-    return 0
+    return 1 if journal_error else 0
 
 
 if __name__ == "__main__":
