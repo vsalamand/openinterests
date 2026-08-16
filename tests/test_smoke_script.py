@@ -75,8 +75,12 @@ def _lab(tmp_path, monkeypatch, *, cards=None, pool=True, caches=None,
     """
     import json
     (tmp_path / "data").mkdir(exist_ok=True)
+    from openinterests.intraday.instruments import slug
     for asset, rows in (caches or {}).items():
-        (tmp_path / "data" / f"scan_5m_{asset}.jsonl").write_text(
+        # Écrit LÀ OÙ LE SCAN ÉCRIT (slug du `:` HIP-3) — un helper qui
+        # recompose le chemin à la main masquerait le défaut jumeau que
+        # le smoke vient de payer trois jours.
+        (tmp_path / "data" / f"scan_5m_{slug(asset)}.jsonl").write_text(
             "\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
     (tmp_path / "data" / "filtered_cards.jsonl").write_text(
         "\n".join(json.dumps(c) for c in (cards or [])) + "\n"
@@ -182,6 +186,20 @@ def test_the_sliced_field_window_is_the_labs_own_tail(tmp_path, monkeypatch):
               for _ in range(12)]
     fails = _lab(tmp_path, monkeypatch, cards=cards, caches={})
     assert any("sliced field" in f for f in fails)
+
+
+def test_a_hip3_assets_cache_is_found_under_the_scans_own_name(
+        tmp_path, monkeypatch):
+    """Le faux « perte amont » du 2026-08-16 : le scan écrit
+    `scan_5m_xyz-SP500.jsonl` (slug du `:`), le smoke cherchait
+    `scan_5m_xyz:SP500.jsonl` et a lu « absent » trois jours de suite
+    des caches bien vivants. Le chemin vient du scan, jamais recomposé."""
+    now = 1_786_500_000                               # Wednesday 02:00Z
+    fresh = [{"t": now - 120, "o": 1, "h": 1, "l": 1, "c": 1, "v": 1}]
+    fails = _lab(tmp_path, monkeypatch, cards=[_card()],
+                 caches={"xyz:SP500": fresh}, now=now)
+    assert not any("5m cache" in f for f in fails)
+    assert not any("fresh" in f for f in fails)
 
 
 def test_an_absent_idea_pool_is_a_failure(tmp_path, monkeypatch):

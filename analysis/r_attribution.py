@@ -80,6 +80,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from openinterests.intraday import book                    # noqa: E402
+from openinterests.intraday.instruments import slug        # noqa: E402
 from openinterests.intraday import execution               # noqa: E402
 from openinterests.research import strata                  # noqa: E402
 
@@ -302,7 +303,11 @@ def load_candles(directory: Path, assets: "set | list") -> dict:
     """
     out = {}
     for asset in sorted(set(assets)):
-        path = directory / f"scan_5m_{asset}.jsonl"
+        # The scan's own slug, never a hand-rebuilt path (2026-08-16):
+        # HIP-3 names carry a colon the scan strips from file names, so
+        # this line was silently reading every RWA asset's candles as
+        # an empty list — "missing is missing" hid a name mismatch.
+        path = directory / f"scan_5m_{slug(asset)}.jsonl"
         rows = []
         if path.exists():
             for line in path.read_text(encoding="utf-8").splitlines():

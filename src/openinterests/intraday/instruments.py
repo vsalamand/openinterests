@@ -90,6 +90,23 @@ VENUE_OF["HYPE"] = "hyperliquid"
 TAKER_SPLIT_VENUES = ("binance",)
 
 
+def slug(instrument: str) -> str:
+    """Filesystem-safe instrument name: `xyz:SP500` -> `xyz-SP500`.
+
+    The colon of a HIP-3 name is legal on ext4 and a trap everywhere
+    else — shell globs, log greps, anything that ever crosses a
+    non-POSIX boundary. ONE authority on purpose (2026-08-16): the
+    function lived in `intraday_scan.py` while `smoke.py` and
+    `r_attribution.load_candles` rebuilt the path by hand WITHOUT it —
+    so the smoke checked `scan_5m_xyz:SP500.jsonl`, a file the scan
+    never writes, and reported the five RWA caches "absent" for three
+    days while they were alive; the first diagnosis blamed the dex.
+    A derived reading replays the production function, it never
+    re-implements it — this is that clause, applied to a file name.
+    """
+    return instrument.replace(":", "-")
+
+
 def asset_class(instrument: str) -> str:
     """The instrument's class, or `unknown`.
 

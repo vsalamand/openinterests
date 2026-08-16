@@ -574,3 +574,16 @@ def test_a_scored_card_without_axes_is_counted_and_named(tmp_path):
 def _dumps(obj):
     import json
     return json.dumps(obj)
+
+
+def test_load_candles_finds_a_hip3_assets_cache_under_the_scans_name(
+        tmp_path):
+    """Le faux « perte amont » du 2026-08-16 : le scan slugifie le `:`
+    des noms HIP-3 dans ses noms de fichiers ; `load_candles` recomposait
+    le chemin à la main et lisait les bougies RWA comme une liste vide —
+    « missing is missing » cachait un désaccord de nom, pas une absence."""
+    (tmp_path / "scan_5m_xyz-SP500.jsonl").write_text(
+        json.dumps({"t": 100, "o": 1, "h": 1, "l": 1, "c": 1, "v": 1})
+        + "\n", encoding="utf-8")
+    out = ra.load_candles(tmp_path, ["xyz:SP500"])
+    assert len(out["xyz:SP500"]) == 1

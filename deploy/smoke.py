@@ -202,7 +202,13 @@ def lab_invariants(now_ts: int, data_dir: "Path | None" = None,
     from openinterests.intraday import session as S
     weekday = S.is_weekday(S.day_of(now_ts))
     for asset in scan.ASSETS:
-        path = data / f"scan_5m_{asset}.jsonl"
+        # LE NOM DE FICHIER EST CELUI DU SCAN, JAMAIS RECOMPOSÉ (premier
+        # faux « perte amont » du 2026-08-16) : le scan slugifie le `:`
+        # des noms HIP-3 (`scan_5m_xyz-SP500.jsonl`) ; ce check
+        # recomposait le chemin à la main avec le deux-points et a lu
+        # « absent » pendant trois jours des caches bien vivants — le
+        # défaut jumeau, dans un nom de fichier.
+        path = data / scan.cache_path(asset).name
         rows = _tail_ts(path)
         check(rows is not None and rows > 0,
               f"lab: {asset} has a 5m cache with candles in it",
@@ -219,7 +225,7 @@ def lab_invariants(now_ts: int, data_dir: "Path | None" = None,
     for asset in scan.ASSETS:
         if scan.has_taker_flow(asset):
             continue
-        rows = _rows(data / f"scan_5m_{asset}.jsonl")
+        rows = _rows(data / scan.cache_path(asset).name)
         check(all("tb" not in r for r in rows),
               f"lab: {asset} carries no fabricated taker split",
               f"{sum(1 for r in rows if 'tb' in r)} candle(s) with tb")
