@@ -1,5 +1,10 @@
 # Accord de fourniture de données — OpenInterests vers Priori
 
+> **REMPLACÉ le 2026-08-16 par `docs/ACCORD-PRIORI-v1.3.md`**, qui
+> précise que l'accord porte sur une intégration bilatérale, pas un
+> service multi-consommateurs (§1 et §10). Rien d'autre ne change.
+> Conservé pour l'historique des versions.
+
 **Version 1.2 — 16 août 2026.** Version de référence, prête à valider.
 Sans valeur juridique. Document de travail entre deux projets du même
 propriétaire, destiné à figer les attentes de part et d'autre.
