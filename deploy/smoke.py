@@ -31,6 +31,7 @@ from __future__ import annotations
 import json
 import sys
 import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -229,37 +230,47 @@ def lab_invariants(now_ts: int, data_dir: "Path | None" = None,
     events = _rows(data / "filtered_cards.jsonl")
     emitted = [e for e in events if e.get("event") == "emitted"]
     check(bool(emitted), "lab: the witness journal holds emitted cards")
-    recent = [e["card"] for e in emitted[-10:] if e.get("card")]
-    lab_seen = 0
-    for card in recent:
+    # LA POPULATION DU CHECK EST CELLE QUI PORTE CES CHAMPS (premier
+    # rouge du report planifié, 2026-08-16) : le journal témoin est
+    # PARTAGÉ — le bras filtré swing y écrit aussi, sans `family`/
+    # `strict`/`aperture`, qui sont des tampons du labo intraday. Et la
+    # FENÊTRE est celle du labo, pas celle du journal partagé (deuxième
+    # rouge, le soir même) : un week-end où seul le bras swing écrit
+    # remplissait `emitted[-10:]` de cartes swing, et le labo — fermé le
+    # week-end par construction — disparaissait de la fenêtre sans être
+    # en panne. Filtrer d'abord, fenêtrer ensuite.
+    lab_cards = [e["card"] for e in emitted
+                 if e.get("card")
+                 and str(e["card"].get("ruleset") or "")
+                 .startswith("intraday-2")]
+    for card in lab_cards[-10:]:
         ctx = card.get("context") or {}
         if ctx.get("arm") == "null":
             continue          # the null arm is deterministic, no scoring
-        # LA POPULATION DU CHECK EST CELLE QUI PORTE CES CHAMPS (premier
-        # rouge du report planifié, 2026-08-16) : le journal témoin est
-        # PARTAGÉ — le bras filtré swing y écrit aussi, sans `family`/
-        # `strict`/`aperture`, qui sont des tampons du labo intraday.
-        # Les exiger sur une carte swing faisait échouer le smoke sur
-        # une population que l'assertion n'a jamais visée — la classe
-        # numérateur/dénominateur, dans l'instrument de surveillance.
-        if not str(card.get("ruleset") or "").startswith("intraday-2"):
-            continue
-        lab_seen += 1
         missing = [k for k in REQUIRED_CTX if k not in ctx]
         check(not missing,
               f"lab: recent card carries every sliced field "
               f"({card.get('ruleset')})",
               f"missing {missing}")
     # UN FILTRE QUI EXCUSE TOUTES LES CARTES EST UN LABO MORT LU VERT
-    # (finding [Q5] du gate sur le correctif de population lui-même) :
-    # si aucune carte intraday-2.x n'apparaît dans la fenêtre récente,
-    # la boucle ci-dessus ne vérifie RIEN — exactement le scénario que
-    # l'invariant existe pour détecter. Le null arm émet chaque jour
-    # ouvré par construction, donc une fenêtre récente sans AUCUNE
-    # carte du labo est une panne, jamais un hasard de calendrier.
-    check(lab_seen > 0,
-          "lab: the recent window holds at least one intraday-2.x card "
-          "(a filter that excuses every card is a dead lab reading green)")
+    # (finding [Q5] du gate sur le correctif de population lui-même),
+    # mais l'invariant exact est TEMPOREL, pas positionnel : le null arm
+    # émet une carte par actif chaque jour ouvré par construction
+    # (`null_setup`, hash-seeded), donc la plus récente émission du labo
+    # doit dater du dernier jour ouvré de scan — vendredi quand le smoke
+    # tourne samedi, dimanche ou lundi matin. Plus ancienne = un jour de
+    # scan entier sans une seule carte, une panne, jamais le calendrier.
+    today = datetime.fromtimestamp(now_ts, timezone.utc).date()
+    last_scan_day = today - timedelta(days=1)
+    while last_scan_day.weekday() >= 5:          # Sat/Sun: step back
+        last_scan_day -= timedelta(days=1)
+    newest = str((lab_cards[-1] if lab_cards else {})
+                 .get("created_at") or "")[:10]
+    check(bool(lab_cards) and newest >= last_scan_day.isoformat(),
+          "lab: the newest intraday-2.x emission dates from the last "
+          "scan weekday (a lab silent across a scan day is down, not "
+          "unlucky)",
+          f"newest {newest or 'none'} < {last_scan_day.isoformat()}")
 
     # 4. The chain still telescopes on the REAL journal. The identity is
     #    asserted inside the code, so running it here is what turns that
