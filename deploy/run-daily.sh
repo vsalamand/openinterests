@@ -54,7 +54,7 @@ if [ -z "${OI_RUNNER_REEXEC:-}" ]; then
   # are gitignored, but some runtime data files are TRACKED in git — a hard
   # reset would wipe the rows appended by previous local runs. Carry them
   # across the code update: the local copy wins.
-  DATA_KEEP="data/metrics.jsonl data/ratings.jsonl data/levels_outcomes.jsonl data/cards.jsonl data/market_history.jsonl data/shadow_cards.jsonl data/findings.jsonl data/filtered_cards.jsonl data/idea_pool.jsonl data/daily_skips.log data/hlpos_state.json data/gen_budget.json data/dropped_axis_gate.jsonl $(ls data/hlflow_5m_*.jsonl data/hlwal_*.jsonl data/hlflushed_*.json data/hlpos_*.jsonl 2>/dev/null)"
+  DATA_KEEP="data/metrics.jsonl data/ratings.jsonl data/levels_outcomes.jsonl data/cards.jsonl data/market_history.jsonl data/shadow_cards.jsonl data/findings.jsonl data/filtered_cards.jsonl data/idea_pool.jsonl data/daily_skips.log data/hlpos_state.json data/gen_budget.json data/dropped_axis_gate.jsonl data/stage7_reads.jsonl $(ls data/hlflow_5m_*.jsonl data/hlwal_*.jsonl data/hlflushed_*.json data/hlpos_*.jsonl 2>/dev/null)"
   for f in $DATA_KEEP; do [ -f "$f" ] && cp -f "$f" "$f.keep"; done
   git fetch --quiet origin main && git reset --hard --quiet origin/main || echo "code update skipped"
   for f in $DATA_KEEP; do [ -f "$f.keep" ] && mv -f "$f.keep" "$f"; done
@@ -260,6 +260,14 @@ if [ "$(date -u +%u)" = "7" ]; then
   if ! PYTHONPATH=src ./.venv/bin/python analysis/optimise.py \
       --journal data/filtered_cards.jsonl >> data/cron.log 2>&1; then
     echo "!! ETAPE 7 EN ECHEC — aucun rapport ecrit" >> data/cron.log
+  fi
+  # LA CALIBRATION PAR AXE (phase 3, Vincent 2026-08-16 : calibrer
+  # maintenant, recalibrer chaque semaine). Exploratoire, sans droit
+  # d'action — et pas de `|| true` pour la meme raison que l'etape 7 :
+  # c'est un RAPPORT, un echec avale serait un instrument mort muet.
+  if ! PYTHONPATH=src ./.venv/bin/python analysis/axis_calibration.py \
+      --journal data/filtered_cards.jsonl >> data/cron.log 2>&1; then
+    echo "!! CALIBRATION EN ECHEC — aucun rapport ecrit" >> data/cron.log
   fi
 fi
 

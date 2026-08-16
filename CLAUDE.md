@@ -138,6 +138,47 @@ runs unattended on an EU VPS; this repo is the whole system.
   `book.LIVE_POLICY`, rendered with a ← VIVE marker so the page never
   states a policy the code does not run.
 
+- **THE VERDICT CLOCK IS N-GATED AND WEEKLY, NOT CALENDAR — and phase 3
+  calibrates NOW, recalibrated every Sunday** (2026-08-16, Vincent, in
+  three steps: *"4 semaines c'est trop. Notre asset le plus précieux
+  est le temps. Il faut qu'on soit plus agile. A la semaine"*, then
+  *"ok avec ta proposition de calibrer maintenant et recalibrer chaque
+  semaine. L'approche itérative en cycle court est la bonne approche de
+  manière générale au stade du projet"*, then — after the comex round
+  he required first (*"je veux que tu valides avec les ia et le comex
+  d'abord"*, 4/4 voices, docs/consult/2026-08-16-weekly-cadence-phase3-
+  answers.md) — arbitrating the one divergence: *"Ok go avec B"*.)
+  **What replaced the 4/8/12-week milestones** (INTRADAY-CYCLE.md §7 is
+  the reference): event-based criteria — first dominant term at the
+  first READABLE Sunday read (8 resolutions per side, the chain's own
+  floor); a lever judged at the next readable read of its counterfactual
+  arm; product-vs-raw at pooled N≥40, dateless. A calendar gate either
+  waits past a readable term or forces a coin-flip below the floor —
+  the floor is the gate, the date never was.
+  **The persistence bar (option B, his level)**: a term motivates a
+  bump of the LIVE rule only after its sign held **3 consecutive
+  readable Sunday reads OR N ≥ 16 per side** (`optimise.PERSIST_READS`
+  / `PERSIST_N`). The OR-form adapts to throughput instead of betting
+  on it. Witness wirings stay free — at zero capital the expensive
+  error is the false negative (2026-08-11 doctrine).
+  **The comex's three locks, all wired the same day**: (1) the
+  persistence counter is DERIVED from an immutable Sunday-read journal
+  (`data/stage7_reads.jsonl`, one line per read even when nothing is
+  readable, sealed with the card-journal hash — a counter nobody
+  journals gets manipulated without intent, 4/4); (2) the P3 invariant
+  — no bump of the live selection rule without a candidate rule
+  pre-registered (axes, expected sign per axis, form, cut date), judged
+  on future cards only, ONE active candidate at a time; enforcement at
+  registration ships with the first candidate, not speculatively;
+  (3) a stall alert when nothing is readable and N stopped progressing
+  — silence is not absence of a problem.
+  **Phase 3 machinery** (`analysis/axis_calibration.py`, Sundays):
+  per-axis SIGN CHECKS only — fitted weights explicitly forbidden under
+  N<40 per axis — net-of-friction means (FRICTION_R imported, never
+  copied), deterministic bootstrap CIs, the set sealed by cut date +
+  journal hash, and the six axis-looks billed to the shared denominator
+  as six entries. An instrument that reads, never a rule that acts: a
+  candidate rule is born only by registration.
 - **THE READER PRODUCT IS IN SHADOW — it runs, it no longer publishes**
   (2026-08-15, Vincent: *"Ok avec A"*, on the unanimous recommendation of
   all four comex voices, which scored the state of the product 2/5 · 2/5
