@@ -223,12 +223,11 @@ def _read_jsonl(path: Path) -> list:
     return out
 
 
-def slug(asset: str) -> str:
-    """Filesystem-safe instrument name. A HIP-3 coin carries its
-    deployer prefix (`xyz:SP500`) and the colon has no business in a
-    path — it is legal on ext4 and a trap everywhere else, including in
-    every shell glob and log grep this project already relies on."""
-    return asset.replace(":", "-")
+# Filesystem-safe instrument name (`xyz:SP500` -> `xyz-SP500`). Owned by
+# `instruments` since 2026-08-16: smoke.py and r_attribution rebuilt this
+# path by hand without the slug and read the five RWA caches as absent
+# for three days — the twin-surface defect, in a file name.
+from openinterests.intraday.instruments import slug  # noqa: E402
 
 
 def cache_path(asset: str) -> Path:
