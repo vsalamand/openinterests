@@ -1,0 +1,9 @@
+# Canal de notification : ce fichier est lu par .github/workflows/notify.yml
+# au SHA qui a déclenché le job (git show, jamais l'arbre courant en
+# écriture concurrente — même discipline que qa.yml) et son contenu est
+# envoyé VERBATIM sur Telegram, bot AGENT. Vide ou uniquement des lignes
+# `#` = aucun envoi (voir analysis/send_notify.py:is_blank).
+#
+# Pour envoyer : remplacer ce contenu par le message, commit, push sur
+# une branche non-main. Après l'envoi, remettre ce placeholder neutre —
+# la même discipline que deploy/.probe.

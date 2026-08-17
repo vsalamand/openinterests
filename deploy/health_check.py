@@ -50,6 +50,10 @@ RUNNER_OF = {
     "panel.yml": "analysis/panel.py",
     "report.yml": "resolver_check.py",
     "probe.yml": "deploy/.probe",
+    # Le canal de livraison de la revue hebdo (2026-08-17, Vincent :
+    # « où est-ce que je les reçois ? ») — même classe que probe.yml,
+    # un marqueur lu et consommé, jamais un runner de production.
+    "notify.yml": "analysis/send_notify.py",
     "preview.yml": "deploy/preview.py",
     "web.yml": "deploy/setup-web.sh",
     "hlflow.yml": "deploy/restart-hlflow.sh",
@@ -57,7 +61,7 @@ RUNNER_OF = {
 }
 MARKER_WORKFLOWS = ["intraday.yml", "run-now.yml", "report.yml", "panel.yml",
                     "envsync.yml", "backup.yml", "probe.yml", "preview.yml",
-                    "web.yml", "hlflow.yml", "qa.yml"]
+                    "web.yml", "hlflow.yml", "qa.yml", "notify.yml"]
 #: journals written at runtime — each must ride DATA_KEEP and be gitignored.
 JOURNALS = ["data/metrics.jsonl", "data/cards.jsonl", "data/shadow_cards.jsonl",
             "data/filtered_cards.jsonl",

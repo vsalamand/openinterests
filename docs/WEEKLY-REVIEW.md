@@ -14,16 +14,24 @@ protocol evolves.
 *"où est-ce que je les reçois ?"*, after three straight firings that
 collected data — step 1 below — then stopped, with nothing ever reaching
 him). A fresh session's output sits in a new Claude session Vincent has
-to notice and open; nothing pushes it. **Send a short status message on
-the AGENT Telegram bot (the channel Vincent already reads daily for
-cards/events) immediately after step 1 completes** — health_check/smoke
-verdict, one line — BEFORE attempting the deeper audit, so a session that
-dies partway has already delivered something real. Send a second,
-fuller message at the end if anything material changed. A **Monday
-watchdog Routine** (itself `create_new_session_on_fire`, so it never
-depends on any session surviving either) checks whether Sunday's review
-actually sent its Telegram message and, if not, runs the protocol itself
-— self-healing without any single point of failure.
+to notice and open; nothing pushes it. A Claude session has no Telegram
+token of its own (they live only in the VPS `.env`), so the mechanism
+is: **write the message to `deploy/.notify`, commit, push on a
+non-main branch** — `.github/workflows/notify.yml` reads the file at
+the SHA that fired it (never the live tree, same discipline as
+`qa.yml`) and sends it verbatim via `analysis/send_notify.py` on the
+AGENT Telegram bot (the channel Vincent already reads daily for
+cards/events). **Send a short status message THIS WAY immediately
+after step 1 completes** — health_check/smoke verdict, one line —
+BEFORE attempting the deeper audit, so a session that dies partway has
+already delivered something real. Send a second, fuller message the
+same way at the end if anything material changed, then reset
+`deploy/.notify` to its neutral placeholder (same discipline as
+`deploy/.probe`). A **Monday watchdog Routine** (itself
+`create_new_session_on_fire`, so it never depends on any session
+surviving either) checks whether Sunday's review actually sent its
+Telegram message and, if not, runs the protocol itself — self-healing
+without any single point of failure.
 
 The 2026-08-03 audit found ~25 real defects, almost all introduced in the
 72 hours before it ran. Lesson: at this build velocity, debt compounds in

@@ -28,10 +28,10 @@ name: tests
 #   même dépôt, l'événement push a déjà testé le SHA — le double
 #   déclencheur payait chaque suite DEUX fois ;
 # - les pushes qui ne touchent QUE des marqueurs d'ops sans gate
-#   (.report, .probe, .trigger, .panel, .preview) sont exclus : leur
-#   vert n'a aucun lecteur. deploy/.qa n'est PAS dans la liste — un
-#   push .qa (seul ou avec du code) garde sa suite, sinon le gate
-#   attendrait un vert qui ne peut pas exister ;
+#   (.report, .probe, .trigger, .panel, .preview, .notify) sont
+#   exclus : leur vert n'a aucun lecteur. deploy/.qa n'est PAS dans la
+#   liste — un push .qa (seul ou avec du code) garde sa suite, sinon
+#   le gate attendrait un vert qui ne peut pas exister ;
 # - un push qui remplace le précédent ANNULE sa suite en vol
 #   (concurrency) : seul le SHA de tête a un juge.
 on:
@@ -42,6 +42,7 @@ on:
       - "deploy/.trigger"
       - "deploy/.panel"
       - "deploy/.preview"
+      - "deploy/.notify"
   workflow_dispatch: {}
 concurrency:
   group: tests-${{ github.ref }}

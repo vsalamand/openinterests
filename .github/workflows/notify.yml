@@ -1,0 +1,44 @@
+name: notify
+# Envoie sur Telegram (bot AGENT) le contenu commis dans deploy/.notify.
+#
+# LE CANAL DE LIVRAISON DE LA REVUE HEBDOMADAIRE (2026-08-17, Vincent :
+# « où est-ce que je les reçois ? »). Une session Claude fraîche
+# (create_new_session_on_fire — jamais liée à une session précise,
+# Vincent : « je ne veux pas que cela dépende d'une session ») n'a pas
+# les jetons Telegram, qui ne vivent que dans le .env du VPS. Ce
+# workflow est le seul pont : il lit deploy/.notify et envoie son
+# contenu verbatim, sans qu'aucune session n'ait besoin de parler à
+# Telegram elle-même ni de survivre pour que le message parte.
+#
+# LE CONTENU EST LU AU SHA QUI A DÉCLENCHÉ LE JOB (git show), PAS DANS
+# L'ARBRE COURANT — même discipline que qa.yml (constat épinglé le
+# 2026-08-15) : un second push pendant que ce job tourne ne doit
+# jamais faire envoyer un message différent de celui qui a déclenché
+# l'envoi.
+on:
+  workflow_dispatch: {}
+  push:
+    paths: ["deploy/.notify"]
+    branches-ignore: ["main"]
+jobs:
+  notify:
+    # A rebase force-push re-touche des chemins de marqueur déjà
+    # mergés sur main — on les ignore, seul un push de marqueur
+    # authentique (et le déclenchement manuel) tire ce job.
+    if: ${{ !github.event.forced }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: SSH key
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+      - name: Send the message committed at this SHA over the AGENT bot
+        run: |
+          git show ${{ github.sha }}:deploy/.notify > /tmp/notify_msg.txt
+          ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 -i ~/.ssh/id_ed25519 \
+            "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
+            'cd ~/openinterests && set -a; [ -f .env ] && . ./.env; set +a; PYTHONPATH=src ./.venv/bin/python analysis/send_notify.py' \
+            < /tmp/notify_msg.txt
