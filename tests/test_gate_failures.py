@@ -66,6 +66,44 @@ def test_a_row_from_before_the_instrumentation_is_not_counted():
     assert gf.from_metrics(rows)["fails"] == []
 
 
+def test_the_kpi_reads_the_ts_format_production_actually_writes():
+    """TROUVÉ LE 2026-08-17 : `metrics.jsonl` porte TOUJOURS un `ts` ISO
+    (`daily_brief.py` n'écrit jamais d'entier), donc `int(r.get("ts")
+    or 0)` levait `ValueError` sur CHAQUE ligne réelle — ce KPI n'avait
+    tourné avec succès aucune fois en production depuis sa création,
+    avalé en silence par le `|| true` du runner. Les autres tests de ce
+    fichier utilisent un `ts` entier synthétique et n'auraient donc
+    JAMAIS attrapé ce défaut — celui-ci rejoue la forme réelle, minute
+    ET seconde-précision, les deux vues en production."""
+    rows = [{"ts": "2026-08-10T13:56Z", "passed": False,
+             "gate_class": "integrity", "cost_usd": 0.85},
+            {"ts": "2026-08-10T14:21:00Z", "passed": True}]
+    out = gf.from_metrics(rows)
+    assert len(out["fails"]) == 1 and out["passes"] == 1
+    assert out["classes"]["integrity"] == 1
+
+
+def test_the_since_filter_still_works_on_iso_timestamps():
+    old = {"ts": "2026-08-01T00:00Z", "passed": False,
+           "gate_class": "integrity", "cost_usd": 1.0}
+    recent = {"ts": "2026-08-16T00:00Z", "passed": False,
+              "gate_class": "integrity", "cost_usd": 1.0}
+    from datetime import datetime, timezone
+    since_ts = int(datetime(2026, 8, 10, tzinfo=timezone.utc).timestamp())
+    out = gf.from_metrics([old, recent], since_ts)
+    assert len(out["fails"]) == 1
+    assert out["fails"][0] is recent
+
+
+def test_an_unparseable_ts_is_treated_as_epoch_zero_not_a_crash():
+    rows = [{"ts": "n'importe quoi", "passed": False,
+             "gate_class": "integrity", "cost_usd": 1.0}]
+    out = gf.from_metrics(rows, since_ts=0)
+    assert len(out["fails"]) == 1
+    out2 = gf.from_metrics(rows, since_ts=1)
+    assert out2["fails"] == []
+
+
 def test_the_cron_log_reader_finds_cause_cost_and_denominator():
     log = (
         "=== 2026-08-13T06:30Z run ===\n"
