@@ -137,6 +137,21 @@ def test_the_registry_in_the_repo_is_intact_and_declares_the_burned_probe():
     assert live["threshold"] == SELECT_MIN
 
 
+def test_perp_cvd_inverted_sign_is_registered_exploratory_not_actionable():
+    """Comex 2026-08-16 (4/4) : « perp_cvd inversé au registre comme
+    hypothèse pré-enregistrée, rien d'autre » — pas de modification de
+    la règle de sélection, jugée sur cartes futures uniquement."""
+    from pathlib import Path
+    repo = Path(__file__).resolve().parent.parent
+    entries = prereg.load(repo / "docs" / "PREREGISTRATIONS.jsonl")
+    by_name = {e["name"]: e for e in entries}
+    axis = by_name["perp-cvd-inverted-sign-2026-08-16"]
+    assert axis["exploratory"] is True, \
+        "signe observé sous le plancher — aucune décision ne s'appuie dessus"
+    assert axis["ts"] == "2026-08-16T12:46:00Z"
+    assert "INVERSE" in axis["hypothesis"]
+
+
 def test_the_reader_refuses_a_tampered_registry(tmp_path):
     """Signaler une altération dans un texte que personne ne relit
     reviendrait au même que la taire : le lecteur sort en erreur."""
