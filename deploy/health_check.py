@@ -1219,6 +1219,22 @@ def hlpos_alerts(now_ts: int, data_dir=None,
     return False, "; ".join(alerts)
 
 
+def unread_tracebacks(text: str) -> list:
+    """Les tracebacks Python présentes dans `text`, une entrée par
+    traceback (la ligne d'exception finale, ex. `ValueError: ...`).
+
+    Fonction PURE, extraite de `vps_checks` pour être testable sans
+    dépendre de `REPO / "data" / "cron.log"` (2026-08-17, siège CTO).
+    Une ligne de traceback commence en colonne 0 avec `Error` ou
+    `Exception` — les lignes `File "...", line N` et les carets `^^^`
+    sont indentés et donc ignorés par construction, jamais par un motif
+    de nom de fichier fragile.
+    """
+    return [(m.group(1) or "").strip() for m in re.finditer(
+        r"^Traceback \(most recent call last\):\n(?:.*\n)*?"
+        r"^(\S.*(?:Error|Exception)[^\n]*)$", text, re.M)]
+
+
 def vps_checks(today: str) -> None:
     cron = subprocess.run(["crontab", "-l"], capture_output=True, text=True).stdout
     check("run-daily.sh" in cron, "crontab: daily 06:30 entry installed")
@@ -1305,6 +1321,23 @@ def vps_checks(today: str) -> None:
               + (f"({sum(stuck)} failed write(s) — the only real capture "
                  "loss is losing itself)" if stuck else
                  f"({len(unwritten)} scan(s) reported in)"))
+    # AUCUNE TRACE PYTHON NON LUE DANS LE LOG RÉCENT (siège CTO,
+    # 2026-08-17 : « ce qui casse en silence »). Les sept vrais défauts
+    # trouvés cette semaine partagent une seule forme — un instrument
+    # faux depuis sa propre naissance, jamais détecté avant qu'un
+    # humain relise `cron.log` à la main. `gate_failures.py` a levé
+    # `ValueError` sur CHAQUE ligne depuis sa création le 14/08,
+    # avalé par le `|| true` du runner, invisible trois jours parce que
+    # la revue hebdo qui aurait dû le lire ne tournait pas. Ce contrôle
+    # ferme le trou : une trace que rien n'a lue devient un rouge
+    # quotidien, pas une découverte hebdomadaire hasardeuse.
+    tbs = unread_tracebacks(tail)
+    if tbs:
+        check(False,
+              f"cron.log carries {len(tbs)} unread Python "
+              f"traceback(s) in the recent window — first: {tbs[0][:120]}")
+    else:
+        check(True, "no unread Python traceback in the recent cron.log window")
     ran_today = f"=== {today}" in (REPO / "data" / "cron.log").read_text(
         encoding="utf-8", errors="ignore")[-20000:]
     if not ran_today:

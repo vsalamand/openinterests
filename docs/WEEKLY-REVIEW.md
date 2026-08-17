@@ -1,10 +1,29 @@
 # Weekly review — standing protocol
 
-Fired by Vincent's claude.ai Routine (created 2026-08-03 from the web UI;
-session-local crons are deprecated — they died twice in-memory). The
-Routine's prompt should simply say: *run the weekly review per
-docs/WEEKLY-REVIEW.md and report in French* — this file is the protocol of
-record, so the prompt never needs editing when the protocol evolves.
+Fired by Vincent's claude.ai Routine (created 2026-08-03 from the web UI,
+`create_new_session_on_fire`: a FRESH, disposable session every time —
+never bound to a particular Claude session, Vincent's explicit correction
+2026-08-17: *"je ne veux pas que cela dépende d'une session. Les sessions
+ne sont pas persistantes."* Session-local crons are deprecated — they
+died twice in-memory). The Routine's prompt should simply say: *run the
+weekly review per docs/WEEKLY-REVIEW.md and report in French* — this file
+is the protocol of record, so the prompt never needs editing when the
+protocol evolves.
+
+**DELIVERY IS TELEGRAM, NOT THE SESSION ITSELF** (2026-08-17, Vincent:
+*"où est-ce que je les reçois ?"*, after three straight firings that
+collected data — step 1 below — then stopped, with nothing ever reaching
+him). A fresh session's output sits in a new Claude session Vincent has
+to notice and open; nothing pushes it. **Send a short status message on
+the AGENT Telegram bot (the channel Vincent already reads daily for
+cards/events) immediately after step 1 completes** — health_check/smoke
+verdict, one line — BEFORE attempting the deeper audit, so a session that
+dies partway has already delivered something real. Send a second,
+fuller message at the end if anything material changed. A **Monday
+watchdog Routine** (itself `create_new_session_on_fire`, so it never
+depends on any session surviving either) checks whether Sunday's review
+actually sent its Telegram message and, if not, runs the protocol itself
+— self-healing without any single point of failure.
 
 The 2026-08-03 audit found ~25 real defects, almost all introduced in the
 72 hours before it ran. Lesson: at this build velocity, debt compounds in
@@ -65,10 +84,34 @@ or budgets (the two-layers governance rule).
    comex — folded into this review rather than a second ritual: same
    cadence, no meeting inflation; the FULL comex review re-runs at round
    boundaries only). One line per seat, only escalate what changed:
+   - *CTO*: standing line, added 2026-08-17 (Vincent: "le siège le plus
+     important à ce stade"). What new failure surface did this week's
+     shipping add, and did each new instrument's FIRST real production
+     run actually succeed — a diff review is not that test. Run
+     `deploy/health_check.py` and read the `unread_tracebacks` line: a
+     Python traceback sitting unread in `cron.log` is exactly the
+     shape every real defect this project has shipped shares (an
+     instrument wrong since its own birth, caught only by a human
+     eyeballing the log).
    - *CEO*: are we still inside docs/VICTORY-CONDITIONS.md, or is scope
-     drifting toward an outcome nobody pre-committed to?
+     drifting toward an outcome nobody pre-committed to? Go past
+     surface framing (2026-08-17: "débit" was wrong, then "3 étapes
+     muettes" was still wrong) — separate the null↔raw link (a
+     sanity check) from the raw↔selected link (the one that answers
+     whether selection adds value) and say plainly whether the second
+     can even accumulate N under the CURRENT rule, or whether waiting
+     is structurally pointless until a barrier moves.
    - *CPO (reader value)*: the latest Friday reader-value answer
      (brief-layer only — never a trading signal), and what it changes.
+     Go past "the shadow protects the reader" (2026-08-17 correction):
+     check the shadow's OWN written exit condition against
+     `docs/PLAN-FINIR.md` and say explicitly whether it is met — a met
+     condition being ignored needs a named reason, not silence.
+   - *CMO (external positioning)*: standing seat, added 2026-08-17
+     (Vincent). Tracks whether the story OpenInterests tells a THIRD
+     PARTY (a data-supply agreement, a future public journal, the
+     README) stays honest about where the product actually stands —
+     never oversold, never implying a commitment nobody made.
    - *Risk*: docs/CAPITAL-RULES.md untouched? any exposure creep
      (execution-flavored features shipping before their phase)?
    - *CRO (revenue)*: standing seat, added 2026-08-05. Revenue is 0 BY

@@ -6,6 +6,61 @@ runs unattended on an EU VPS; this repo is the whole system.
 
 ## Product decisions (do not re-litigate)
 
+- **THE WEEKLY COMEX CHECKPOINT GAINS A STANDING CTO LINE AND A CMO
+  SEAT; CEO AND CPO GO DEEPER** (2026-08-17, Vincent, on the first
+  weekly-review deliverable this session produced: *"Pourquoi il n'y a
+  pas de point du comex sur le CTO ? C'est le siège le plus important à
+  ce stade. Il manque aussi le CMO. En ce qui concerne le CPO et le
+  CEO ils ne vont pas assez loin dans leur analyse."*).
+  **CTO — standing weekly line, not only ad-hoc architecture consults.**
+  Building the first real one surfaced the thread connecting every
+  defect found that week: gate_failures.py (never once succeeded in
+  production since its 08-14 birth), the smoke dead-lab guard's own
+  bug, the RWA cache-path twin, the shadow-visibility environ bug —
+  all the same shape, an instrument wrong since its own creation,
+  caught only by a human reading `cron.log` by hand. Standing
+  question: **what new failure surface did this week's shipping add,
+  and did anything new go untested against its FIRST real production
+  run** (a diff review is not that test). Instrumented now by
+  `health_check.unread_tracebacks()` — a Python traceback sitting
+  unread in `cron.log` is a daily FAIL, closing exactly the gap that
+  let gate_failures.py stay silently broken for three days.
+  **CMO — new standing seat, mandate proposed and confirmed 2026-08-17**:
+  tracks EXTERNAL POSITIONING COHERENCE — what OpenInterests IS to a
+  third party (the Priori data-supply agreement, a future public
+  journal, the README) — is the story told outside honest about where
+  the product actually stands, never oversold. First instance: the
+  Priori agreement (v1.0→v1.3) explicitly scopes itself as a bilateral
+  integration, not a commitment to serve future consumers — exactly
+  the discipline this seat exists to keep.
+  **CEO, deeper**: distinguish the null↔raw link (readable, N=13/side,
+  `LINK_MIN_N` cleared) from the raw↔selected link — the one that
+  actually answers "does selection add value" — stuck near 1 selected
+  card out of 17 since inception. Under the current `SELECT_MIN=4`
+  barrier the selected arm will likely never reach 8, let alone the
+  16-per-side persistence bar: this is not a calendar problem waiting
+  out will not fix — only the axis calibration moving the barrier
+  (the comex-converged path) can unblock it.
+  **CPO, deeper**: the shadow's own written exit condition — "phase 1
+  réparée, phase 2 pré-enregistrée" — is MET as of this week (verified
+  against `docs/PLAN-FINIR.md`: 1.1-1.4 and 2.1-2.2 all done). This
+  does not mean exit now (N is still thin), but staying in shadow past
+  a satisfied written condition needs its own NAMED reason instead of
+  silently riding the original one.
+  **Delivery, separately raised the same day** (*"où est-ce que je les
+  reçois ?"*, on the weekly review's own report): a fresh, disposable
+  Routine session's output sits in a NEW Claude session Vincent has to
+  go find and open — nothing pushes it to him. Fixed by having the
+  Routine speak over TELEGRAM on the AGENT bot (the channel Vincent
+  already reads daily for cards/events), never by binding to any
+  particular Claude session — Vincent's explicit correction to an
+  earlier proposal of mine: *"je ne veux pas que cela dépende d'une
+  session. Les sessions ne sont pas persistantes."* A Monday watchdog
+  Routine (itself session-independent, fresh-fired) checks whether
+  Sunday's review actually delivered and re-runs the protocol if not —
+  self-healing without depending on any session surviving to notice
+  its own failure.
+
 - **STANDARD VOCABULARY, ALWAYS — and prose that is easy to read**
   (2026-08-15, Vincent: *"Tu utilises beaucoup de termes que je ne
   connais pas. Tu peux utiliser les termes standards de la tech,
