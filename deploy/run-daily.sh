@@ -191,9 +191,10 @@ fi
 
 # The weekly 10x pass (Vincent 2026-08-08): Friday, after the dashboard —
 # one idea per voice per product, into briefs/{date}-tenx.md. It feeds the
-# ROUND-2 idea queue (docs/BACKLOG.md), read at the Friday ritual; it
-# never changes anything mid-round. The defect lenses converge on zero;
-# this is the lens that asks the other question.
+# idea queue (docs/BACKLOG.md), never a mid-version change (versioned
+# iteration, 2026-08-09 — adopted via its own pre-registered ruleset
+# bump). The defect lenses converge on zero; this is the lens that asks
+# the other question.
 if [ "$(date -u +%u)" = "5" ]; then
   echo "--- tenx pass $(date -u +%H:%MZ) ---" >> data/cron.log
   PYTHONPATH=src ./.venv/bin/python analysis/panel.py --tenx >> data/cron.log 2>&1 || true
