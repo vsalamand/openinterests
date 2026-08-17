@@ -83,9 +83,31 @@ the register: a fix with no test is a fix with a re-offence date. When no
 test can exist (taste, prose, a judgement call), write `judgement` — and
 accept that this one WILL come back, which is information too.
 
+**Grooming 2026-08-17 — most of the open list is DORMANT, not stale.**
+The reader product went into shadow (2026-08-15) then shadow-zero cost
+(2026-08-16): brief generation, the judge and daily panels all stopped.
+~650 of the ~830 open rows — the whole `Open — brief` and `Open —
+check-in` sections, most of `Open — chart`, and about a third of `Open —
+dashboard` — describe something that only a generated brief or a running
+panel could ever recur or re-verify. None of that is `fixed` (nobody
+checked) or `refused` (nobody decided against it), so none of it was
+closed; each affected section now says so explicitly, with the unblock
+condition (`docs/PLAN-FINIR.md`'s shadow exit). `Open — trading agent`
+and most of `Open — dashboard` are unaffected — that product keeps
+running through the shadow.
+
 ---
 
 ## Open — brief
+
+**DORMANT since 2026-08-15/16** (grooming pass 2026-08-17, not a verdict on
+any individual row): the reader product entered shadow (brief bot stops
+publishing) then shadow-zero cost (generation, judge and daily panels ALL
+stopped). Every row below describes prose/state in a GENERATED brief;
+with nothing generating, none can recur, regress, or be re-verified —
+they are neither fixed nor refused, just unreachable until the shadow
+exits (`docs/PLAN-FINIR.md`). Left open rather than closed on nothing,
+per this file's own rule.
 
 | ID | Finding | Raised | Test that closes it |
 |---|---|---|---|
@@ -257,6 +279,13 @@ arrive here automatically, from the reviewers' own REGISTRE blocks.)*
 | A-47 | Espérance négative (5W/16L, -0,59R) affichée sans aucune alerte ni recommandation | 2026-08-07 (1×) | (à définir) |
 
 ## Open — check-in
+
+**DORMANT since 2026-08-15/16**, same reason as `Open — brief` above: the
+check-in's entire content points back into the swing brief's live plan
+(trigger levels, "this morning's brief"). With brief generation stopped,
+there is no live plan left to reference, so a new check-in cannot be
+produced and none of these can recur or be re-verified. Unblocks with the
+shadow exit (`docs/PLAN-FINIR.md`).
 
 | ID | Finding | Raised | Test that closes it |
 |---|---|---|---|
@@ -447,6 +476,16 @@ arrive here automatically, from the reviewers' own REGISTRE blocks.)*
 
 ## Open — dashboard
 
+**Partially DORMANT since 2026-08-15/16** — this section mixes ops/wiring
+rows that are still live with rows fed entirely by the stopped
+generation/judge/panel pipeline. DORMANT (unblocks with the shadow exit,
+`docs/PLAN-FINIR.md`): the swing/day-trade verdict-progress counters
+(D-07, D-08, D-09, D-14 through D-18, D-21, D-24, D-25, D-27, D-31 through
+D-33, D-37, D-38, D-43, D-47 through D-49, D-54), the judge-score display
+(D-11, D-13, D-23, D-29, D-35), and the shadow-control-card warnings
+(D-34, D-41, D-45, D-52, D-53, D-55) — none can move without a panel run.
+Everything else in this table is a still-live dashboard/ops finding.
+
 | ID | Finding | Raised | Test that closes it |
 |---|---|---|---|
 | D-55 | Warning shadow control card émis sur full brief sans investigation | 2026-08-08-preview-1837-2fe29e9 (1×) | (à définir) |
@@ -504,6 +543,18 @@ arrive here automatically, from the reviewers' own REGISTRE blocks.)*
 | D-07 | Espérance négative persistante sur la cohorte Swing (−0.53R de moyenne sur 17 résolutions) affichée sans commentaire — le reviewer la lit comme un défaut de produit | 08-08 → 2026-08-09-swing (8×) | (à définir) |
 
 ## Open — chart
+
+**Overwhelmingly DORMANT since 2026-08-15/16** — this table mixes the
+brief's plan chart (the vast majority) with a small, explicitly-tagged
+minority about the trading agent's own book chart, which is NOT affected
+by the brief's shadow status and stays genuinely open: **V-430, V-380,
+V-365, V-353, V-488**. Every other `V-xxx` row here is DORMANT (unblocks
+with the shadow exit, `docs/PLAN-FINIR.md`): chart vision review stopped
+under shadow-zero along with generation and the judge, so a brief-chart
+finding cannot recur or be re-verified until it resumes. Also mis-filed
+under this section rather than their own (grooming note, not moved to
+avoid a transcription error in a 400+ row table): C-06, C-07, C-11 are
+check-in text findings, and A-46 is a trading-agent Telegram-send finding.
 
 | ID | Finding | Raised | Test that closes it |
 |---|---|---|---|

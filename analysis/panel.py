@@ -687,8 +687,8 @@ def run_tenx(briefs_dir: Path, env: dict, reviewers_fn=None,
     except OSError:
         path = None
     print("\n".join(out))
-    print(f"tenx: {asked} idea call(s); ideas feed the ROUND-2 queue "
-          f"(docs/BACKLOG.md), never a mid-round change")
+    print(f"tenx: {asked} idea call(s); ideas feed the idea queue "
+          f"(docs/BACKLOG.md), never a mid-version change")
     return path
 
 
