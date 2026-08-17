@@ -60,11 +60,45 @@ def _class_of(violation: str) -> str:
     return gate_failure_class([violation])
 
 
+def _row_ts(r: dict) -> int:
+    """L'horodatage de la ligne, en epoch.
+
+    TROUVÉ LE 2026-08-17, dans le cron.log de la revue hebdomadaire :
+    `int(r.get("ts") or 0)` levait `ValueError` sur CHAQUE ligne de
+    production — `metrics.jsonl` porte toujours un `ts` ISO
+    (`"2026-08-10T13:56Z"`), jamais un entier. Les tests de ce fichier
+    passaient un entier synthétique (`"ts": 10`), donc rien ne l'a
+    jamais fait échouer avant le vrai journal. Résultat : ce KPI n'a
+    tourné avec succès AUCUNE fois depuis sa création le 14/08 — avalé
+    en silence par le `|| true` du runner, exactement la classe de
+    défaut qu'il existe pour éviter un niveau plus haut (une trace
+    qu'un `print` avale, que rien n'agrège).
+
+    Accepte les deux formes : l'entier des tests et des lignes qu'un
+    futur appelant écrirait déjà en epoch, et l'ISO minute/seconde que
+    la production écrit réellement — même normalisation que le reste
+    du projet (`cards.schema.norm_ts` + `parse_iso`), jamais une
+    deuxième implémentation du parsing.
+    """
+    raw = r.get("ts")
+    if raw is None:
+        return 0
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        pass
+    try:
+        from openinterests.cards.schema import norm_ts, parse_iso
+        return int(parse_iso(norm_ts(str(raw))).timestamp())
+    except (ValueError, TypeError):
+        return 0
+
+
 def from_metrics(rows: list, since_ts: int = 0) -> dict:
     """Les rejets tels que le JOURNAL les porte. Source de référence."""
     fails, passes, cost = [], 0, 0.0
     for r in rows:
-        if int(r.get("ts") or 0) < since_ts:
+        if _row_ts(r) < since_ts:
             continue
         if r.get("passed"):
             passes += 1
