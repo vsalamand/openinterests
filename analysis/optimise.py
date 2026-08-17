@@ -258,6 +258,26 @@ def _term_ns(cohort: dict, term: str) -> tuple:
     return 0, 0
 
 
+def _term_effective_ns(cohort: dict, term: str) -> tuple:
+    """(n_from_effectif, n_to_effectif) — le même terme, compté en
+    clusters indépendants (`r_attribution.effective_n`) plutôt qu'en
+    cartes (Risk, comex 2026-08-16, 4/4 : « LINK_MIN_N trivialement
+    satisfait par des cartes non indépendantes »).
+
+    DISCLOSURE SEULEMENT. La barre de persistance continue de compter en
+    N NOMINAL ci-dessous — passer au n effectif rendrait la barre plus
+    stricte sans que Vincent l'ait arbitré (clause du 2026-08-12 : tout
+    seuil qui refuse quelque chose est son arbitrage, jamais imposé)."""
+    for name, from_arm, to_arm in ra.CHAIN:
+        if name == term:
+            lev = cohort.get("levels") or {}
+            n_to = (lev.get(to_arm) or {}).get("n_effectif") or 0
+            n_from = (((lev.get(from_arm) or {}).get("n_effectif") or 0)
+                      if from_arm else n_to)
+            return n_from, n_to
+    return 0, 0
+
+
 def best_readable(result: dict) -> "tuple | None":
     """(cohort_key, term, value, n_from, n_to) du terme lisible le plus
     lourd, toutes cohortes — ou None. Une seule implémentation : la
@@ -327,7 +347,10 @@ def propose(result: dict, changelog: str, today: str,
     streak = persistence_streak(reads, term, value)
     passed = streak >= PERSIST_READS or (n_from >= PERSIST_N
                                          and n_to >= PERSIST_N)
+    eff_from, eff_to = _term_effective_ns(
+        (result.get("cohorts") or {}).get(cohort_key) or {}, term)
     persist = {"streak": streak, "n_from": n_from, "n_to": n_to,
+               "n_from_effectif": eff_from, "n_to_effectif": eff_to,
                "passed": passed,
                "bar": (f"{PERSIST_READS} lectures consécutives OU "
                        f"N >= {PERSIST_N} par côté")}
@@ -376,6 +399,14 @@ def render(out: dict, today: str, stages: "list | None" = None) -> str:
             lines.append("")
             for date, what in out["blocked_by"]:
                 lines.append(f"- {date} — {what}")
+        p = out.get("persistence")
+        if p:
+            lines.append("")
+            lines.append(
+                f"n indépendant (disclosure, Risk 2026-08-16) : "
+                f"{p.get('n_from_effectif')}/{p.get('n_to_effectif')} "
+                f"contre {p.get('n_from')}/{p.get('n_to')} nominal — la "
+                "barre de persistance ci-dessus compte en nominal.")
         lines.append("")
         lines.append("C'est le cas NORMAL, pas une panne. Un optimiseur "
                      "qui trouve toujours quelque chose à changer est un "
@@ -391,6 +422,12 @@ def render(out: dict, today: str, stages: "list | None" = None) -> str:
         f"**Barre de persistance** : atteinte — {p.get('streak')} "
         f"lecture(s) consécutive(s), N {p.get('n_from')}/{p.get('n_to')} "
         f"(règle : {p.get('bar')}).",
+        "",
+        f"n indépendant (disclosure, Risk 2026-08-16) : "
+        f"{p.get('n_from_effectif')}/{p.get('n_to_effectif')} contre "
+        f"{p.get('n_from')}/{p.get('n_to')} nominal — la barre ci-dessus "
+        "compte en nominal ; passer au n indépendant est un arbitrage, "
+        "pas fait ici (clause du 2026-08-12).",
         "",
         f"**Levier que ce terme désigne** : {out['proposal']}.",
         "",

@@ -75,6 +75,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
@@ -372,6 +373,58 @@ def chain(rows: list) -> dict:
             "terminal_arm": terminal_arm, "levels": levels(rows)}
 
 
+def _ts(value) -> "int | None":
+    """ISO instant -> epoch seconds, or None. Same tolerance as the rest
+    of the pipeline: a missing or malformed instant is missing, never a
+    zero that would read as an interval starting at the epoch."""
+    try:
+        return int(datetime.fromisoformat(
+            str(value).replace("Z", "+00:00")).timestamp())
+    except (ValueError, TypeError):
+        return None
+
+
+def effective_n(rows: list) -> dict:
+    """{asset: (n_nominal, n_effectif)} — l'indépendance des fills.
+
+    Instrumentation demandée par Risk au comex du 2026-08-16 (4/4) :
+    *« LINK_MIN_N trivialement satisfait par des cartes non
+    indépendantes »*. Le résolveur (resolver.py) n'a aucune conscience
+    inter-cartes — rien n'empêche deux cartes du même actif de partager
+    une fenêtre d'ouverture (émission→résolution) et donc le même
+    mouvement de marché. Deux cartes dont les fenêtres se chevauchent
+    sont comptées comme UNE observation indépendante, jamais deux — même
+    algorithme que `analysis/selection_census.py:clusters` (fusion par
+    balayage, triée par début de fenêtre), appliqué ici aux mêmes lignes
+    que `levels()` compte.
+
+    Les lignes sans `asset` ou sans les deux horodatages (`created_at`,
+    `res_ts`) sont exclues du calcul plutôt que devinées — un
+    horodatage absent n'est pas une fenêtre nulle (R-05). `n_nominal`
+    ici peut donc être inférieur au nombre total de lignes de l'arme :
+    la différence est déclarée par l'appelant, jamais taise.
+    """
+    by_asset: dict = {}
+    for r in rows:
+        asset = r.get("asset")
+        start, end = _ts(r.get("created_at")), _ts(r.get("res_ts"))
+        if asset is None or start is None or end is None:
+            continue
+        by_asset.setdefault(asset, []).append((start, end))
+    out = {}
+    for asset, spans in by_asset.items():
+        spans.sort()
+        n_eff, reach = 0, None
+        for start, end in spans:
+            if reach is None or start > reach:
+                n_eff += 1
+                reach = end
+            else:
+                reach = max(reach, end)
+        out[asset] = (len(spans), n_eff)
+    return out
+
+
 def levels(rows: list) -> dict:
     """Mean R and n per arm — the LEVELS the links are derived from.
 
@@ -384,12 +437,23 @@ def levels(rows: list) -> dict:
 
     The `n` is what stops a single trade reading as an expectancy — the
     first real run produced a selection link of -0.604R on n=1.
+
+    `n_effectif` and `n_date` are DISCLOSURE, never a gate — see
+    `effective_n`. `n_date` is how many of the `n` rows carried both
+    timestamps `effective_n` needs; when it is under `n`, some cards are
+    excluded from `n_effectif` for missing data, not for overlapping —
+    printing only `n_effectif` without `n_date` would make that
+    invisible.
     """
     out: dict = {}
     for arm in ("null", "raw", "selected"):
-        values = [r["r"] for r in rows if r["arm"] == arm]
+        arm_rows = [r for r in rows if r["arm"] == arm]
+        values = [r["r"] for r in arm_rows]
+        eff = effective_n(arm_rows)
         out[arm] = {"n": len(values),
-                    "mean": (sum(values) / len(values)) if values else None}
+                    "mean": (sum(values) / len(values)) if values else None,
+                    "n_effectif": sum(n_eff for _n_nom, n_eff in eff.values()),
+                    "n_date": sum(n_nom for n_nom, _n_eff in eff.values())}
     return out
 
 
@@ -589,6 +653,16 @@ def _render_cohort(key: str, result: dict) -> list:
                "recalculable) : "
                + " · ".join(f"`{a}` {_fmt(lv[a]['mean'])} (n={lv[a]['n']})"
                             for a in ("null", "raw", "selected")))
+    out.append("")
+    out.append("n indépendant (disclosure, Risk 2026-08-16) — cartes du "
+               "même actif dont les fenêtres émission→résolution se "
+               "chevauchent comptées comme UNE observation : "
+               + " · ".join(f"`{a}` {lv[a]['n_effectif']} contre "
+                            f"{lv[a]['n']} nominal"
+                            for a in ("null", "raw", "selected"))
+               + ". LINK_MIN_N ci-dessus compte en nominal — passer au "
+                 "n indépendant est un arbitrage, pas fait ici (clause "
+                 "du 2026-08-12).")
     out.append("")
 
     out.append(f"Débit sur les {f['window_days']} derniers jours de "
