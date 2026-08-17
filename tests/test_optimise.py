@@ -383,3 +383,47 @@ def test_a_reads_journal_write_failure_exits_non_zero(tmp_path):
     assert rc == 1
     text = (briefs / "2026-08-16-stage7.md").read_text(encoding="utf-8")
     assert "PANNE — la lecture du jour n'a PAS été journalisée" in text
+
+
+# --- Indépendance des fills (disclosure, Risk 2026-08-16) -------------
+
+
+def _n_eff(n, n_effectif):
+    return {"n": n, "mean": 0.0, "n_effectif": n_effectif, "n_date": n}
+
+
+def test_effective_ns_are_read_from_the_levels_disclosure():
+    cohort = _cohort({"détection": 0.9},
+                     {"null": _n_eff(20, 5), "raw": _n_eff(20, 20)})
+    assert opt._term_effective_ns(cohort, "détection") == (5, 20)
+
+
+def test_an_unknown_term_has_no_effective_n():
+    assert opt._term_effective_ns(_cohort({}, {}), "détection") == (0, 0)
+
+
+def test_the_persistence_disclosure_never_changes_whether_the_bar_passes():
+    """Même avec un n effectif très inférieur au n nominal, la barre
+    reste tranchée sur le N NOMINAL — passer au n effectif serait un
+    seuil plus strict que Vincent n'a pas arbitré (clause 2026-08-12)."""
+    cohort = {"cohorts": {"c": _cohort(
+        {"détection": 0.9},
+        {"null": _n_eff(16, 2), "raw": _n_eff(16, 2)})}}
+    out = opt.propose(cohort, "", "2026-08-16", reads=[])
+    assert out["proposal"] is not None            # N nominal >= 16 : passe
+    assert out["persistence"]["n_from_effectif"] == 2
+    assert out["persistence"]["n_to_effectif"] == 2
+    text = opt.render(out, "2026-08-16")
+    assert "n indépendant (disclosure, Risk 2026-08-16)" in text
+    assert "2/2 contre 16/16 nominal" in text
+
+
+def test_the_disclosure_also_renders_when_the_bar_is_not_met():
+    cohort = {"cohorts": {"c": _cohort(
+        {"détection": 0.9},
+        {"null": _n_eff(12, 3), "raw": _n_eff(12, 3)})}}
+    out = opt.propose(cohort, "", "2026-08-16", reads=[])
+    assert out["proposal"] is None
+    text = opt.render(out, "2026-08-16")
+    assert "n indépendant (disclosure, Risk 2026-08-16)" in text
+    assert "3/3 contre 12/12 nominal" in text

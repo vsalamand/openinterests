@@ -587,3 +587,67 @@ def test_load_candles_finds_a_hip3_assets_cache_under_the_scans_name(
         + "\n", encoding="utf-8")
     out = ra.load_candles(tmp_path, ["xyz:SP500"])
     assert len(out["xyz:SP500"]) == 1
+
+
+# ------------------------- indépendance des fills (Risk, comex 2026-08-16)
+
+def _row(asset, created_at, res_ts, arm="raw", r=1.0):
+    return {"arm": arm, "family": "t3", "asset": asset,
+           "ruleset": "intraday-2.4", "day": created_at[:10],
+           "created_at": created_at, "res_ts": res_ts, "r": r}
+
+
+def test_overlapping_windows_on_the_same_asset_count_as_one_cluster():
+    """Deux cartes BTC dont les fenêtres émission→résolution se
+    chevauchent partagent le même mouvement de marché — une seule
+    observation indépendante, jamais deux (Risk, comex 2026-08-16)."""
+    rows = [_row("BTC", "2026-08-12T00:00:00Z", "2026-08-12T06:00:00Z"),
+           _row("BTC", "2026-08-12T02:00:00Z", "2026-08-12T08:00:00Z")]
+    out = ra.effective_n(rows)
+    assert out["BTC"] == (2, 1)
+
+
+def test_non_overlapping_windows_stay_independent():
+    rows = [_row("BTC", "2026-08-12T00:00:00Z", "2026-08-12T02:00:00Z"),
+           _row("BTC", "2026-08-12T03:00:00Z", "2026-08-12T05:00:00Z")]
+    assert ra.effective_n(rows)["BTC"] == (2, 2)
+
+
+def test_different_assets_never_merge_into_the_same_cluster():
+    rows = [_row("BTC", "2026-08-12T00:00:00Z", "2026-08-12T06:00:00Z"),
+           _row("ETH", "2026-08-12T00:00:00Z", "2026-08-12T06:00:00Z")]
+    out = ra.effective_n(rows)
+    assert out == {"BTC": (1, 1), "ETH": (1, 1)}
+
+
+def test_a_row_missing_a_timestamp_is_excluded_not_guessed():
+    """Un horodatage absent n'est pas une fenêtre nulle (R-05) : la
+    ligne sort du calcul plutôt que d'être devinée indépendante ou
+    chevauchante."""
+    rows = [_row("BTC", "2026-08-12T00:00:00Z", "2026-08-12T06:00:00Z"),
+           {**_row("BTC", "2026-08-12T00:00:00Z", "2026-08-12T06:00:00Z"),
+            "res_ts": None}]
+    assert ra.effective_n(rows)["BTC"] == (1, 1)
+
+
+def test_levels_carries_the_effective_n_disclosure():
+    rows = [_row("BTC", "2026-08-12T00:00:00Z", "2026-08-12T06:00:00Z"),
+           _row("BTC", "2026-08-12T02:00:00Z", "2026-08-12T08:00:00Z")]
+    lv = ra.levels(rows)
+    assert lv["raw"]["n"] == 2
+    assert lv["raw"]["n_effectif"] == 1
+    assert lv["raw"]["n_date"] == 2
+
+
+def test_the_render_discloses_effective_n_without_changing_the_gate():
+    """DISCLOSURE seulement : la ligne apparaît, mais le maillon reste
+    « réalisé »/« lisible » sur le N NOMINAL, jamais sur le n effectif —
+    tout seuil qui refuse est l'arbitrage de Vincent (clause 2026-08-12)."""
+    rows = [_row("BTC", f"2026-08-1{2 + i % 3}T00:00:00Z",
+                 f"2026-08-1{2 + i % 3}T06:00:00Z", arm="raw")
+           for i in range(9)]
+    text = ra.render({"rows": rows,
+                      "cohorts": {k: ra.analyse(v)
+                                  for k, v in ra.cohorts(rows).items()}})
+    assert "n indépendant (disclosure, Risk 2026-08-16)" in text
+    assert "`raw` 3 contre 9 nominal" in text
