@@ -1,14 +1,15 @@
 # Weekly review — standing protocol
 
-Fired by Vincent's claude.ai Routine (created 2026-08-03 from the web UI,
-`create_new_session_on_fire`: a FRESH, disposable session every time —
-never bound to a particular Claude session, Vincent's explicit correction
-2026-08-17: *"je ne veux pas que cela dépende d'une session. Les sessions
-ne sont pas persistantes."* Session-local crons are deprecated — they
-died twice in-memory). The Routine's prompt should simply say: *run the
-weekly review per docs/WEEKLY-REVIEW.md and report in French* — this file
-is the protocol of record, so the prompt never needs editing when the
-protocol evolves.
+Fired by Vincent's claude.ai Routine (`trig_01PJbEyxubkbQXBMxtGKM6RU`,
+created 2026-08-03 from the web UI, `create_new_session_on_fire`: a
+FRESH, disposable session every time — never bound to a particular
+Claude session, Vincent's explicit correction 2026-08-17: *"je ne veux
+pas que cela dépende d'une session. Les sessions ne sont pas
+persistantes."* Session-local crons are deprecated — they died twice
+in-memory). The Routine's prompt names this file as the protocol of
+record, so the prompt never needs editing when the protocol evolves —
+but it also spells out the delivery order explicitly (below), because
+three straight firings stalled at step 1 before ever reaching it.
 
 **DELIVERY IS TELEGRAM, NOT THE SESSION ITSELF** (2026-08-17, Vincent:
 *"où est-ce que je les reçois ?"*, after three straight firings that
@@ -27,11 +28,15 @@ BEFORE attempting the deeper audit, so a session that dies partway has
 already delivered something real. Send a second, fuller message the
 same way at the end if anything material changed, then reset
 `deploy/.notify` to its neutral placeholder (same discipline as
-`deploy/.probe`). A **Monday watchdog Routine** (itself
-`create_new_session_on_fire`, so it never depends on any session
-surviving either) checks whether Sunday's review actually sent its
-Telegram message and, if not, runs the protocol itself — self-healing
-without any single point of failure.
+`deploy/.probe`). A **Monday watchdog Routine**
+(`trig_01WqfZtef6yjmxcXWasXUewC`, itself `create_new_session_on_fire`,
+so it never depends on any session surviving either) checks — via
+`git log` on `deploy/.notify`, NOT the GitHub Actions API: a fresh
+Routine session was found not to carry the GitHub MCP connector by
+default, so any check depending on it would itself be silently
+unrunnable — whether Sunday's review actually sent its Telegram
+message and, if not, runs the protocol itself. Self-healing without
+any single point of failure.
 
 The 2026-08-03 audit found ~25 real defects, almost all introduced in the
 72 hours before it ran. Lesson: at this build velocity, debt compounds in

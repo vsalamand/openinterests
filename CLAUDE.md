@@ -56,10 +56,15 @@ runs unattended on an EU VPS; this repo is the whole system.
   particular Claude session — Vincent's explicit correction to an
   earlier proposal of mine: *"je ne veux pas que cela dépende d'une
   session. Les sessions ne sont pas persistantes."* A Monday watchdog
-  Routine (itself session-independent, fresh-fired) checks whether
-  Sunday's review actually delivered and re-runs the protocol if not —
-  self-healing without depending on any session surviving to notice
-  its own failure.
+  Routine (`trig_01WqfZtef6yjmxcXWasXUewC`, itself
+  `create_new_session_on_fire` — session-independent, fresh-fired every
+  time) checks via `git log` on `deploy/.notify` — no GitHub API/MCP
+  dependency, since a fresh Routine session was found NOT to carry the
+  GitHub connector by default — whether Sunday's review actually
+  delivered, and re-runs the protocol itself if not: self-healing
+  without depending on any session surviving to notice its own
+  failure. The Sunday Routine itself is
+  `trig_01PJbEyxubkbQXBMxtGKM6RU`.
 
 - **STANDARD VOCABULARY, ALWAYS — and prose that is easy to read**
   (2026-08-15, Vincent: *"Tu utilises beaucoup de termes que je ne
