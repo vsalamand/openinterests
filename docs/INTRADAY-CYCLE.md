@@ -328,10 +328,17 @@ qui est une pièce de monnaie déguisée. La version calendaire d'origine
    `optimise.PERSIST_N`). La forme « OU » s'adapte au débit au lieu de
    parier dessus. Les câblages de groupes témoins restent libres.
 2. **Le journal immuable des lectures** (`data/stage7_reads.jsonl`) :
-   une ligne par lecture dominicale — terme, signe, N par côté, hash du
-   journal de cartes — écrite même quand rien n'est lisible. Le
-   compteur de persistance se DÉRIVE de ces lignes, jamais d'un état en
-   mémoire ; chaque regard est comptable.
+   une ligne par lecture dominicale — terme, signe, cohorte (version de
+   ruleset), N par côté, hash du journal de cartes — écrite même quand
+   rien n'est lisible. Le compteur de persistance se DÉRIVE de ces
+   lignes, jamais d'un état en mémoire ; chaque regard est comptable.
+   **La série exige la MÊME cohorte, pas seulement le même terme et le
+   même signe** (Risk, comex 2026-08-16, 4/4 : « stratifier par version
+   de ruleset est obligatoire, le tampon [changelog] ne suffit pas — la
+   persistance 3-dimanches comparerait deux populations si un bump
+   démarre entre-temps ») : `optimise.persistence_streak` casse la
+   série dès que la cohorte change, au lieu de continuer sur une
+   population différente.
 3. **L'invariant P3** : un bump de la règle de sélection vive exige une
    règle candidate pré-inscrite au registre
    (`docs/PREREGISTRATIONS.jsonl`) — axes utilisés, signe attendu par

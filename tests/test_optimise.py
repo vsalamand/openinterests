@@ -8,6 +8,7 @@ et le plus important, est « aucune proposition ».
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
@@ -263,9 +264,9 @@ def _readable_cohort(n=12):
         {"détection": 0.9}, {"null": _n(n), "raw": _n(n)})}}
 
 
-def _read(term="détection", sign="+", readable=True, n_to=12):
+def _read(term="détection", sign="+", readable=True, n_to=12, cohort="c"):
     return {"term": term, "sign": sign, "readable": readable,
-            "n_from": n_to, "n_to": n_to}
+            "n_from": n_to, "n_to": n_to, "cohort": cohort}
 
 
 def test_a_readable_term_below_the_bar_does_not_propose():
@@ -427,3 +428,64 @@ def test_the_disclosure_also_renders_when_the_bar_is_not_met():
     text = opt.render(out, "2026-08-16")
     assert "n indépendant (disclosure, Risk 2026-08-16)" in text
     assert "3/3 contre 12/12 nominal" in text
+
+
+def test_a_ruleset_bump_breaks_the_persistence_streak():
+    """Risk, comex 2026-08-16 (4/4) : « stratifier par version de
+    ruleset est OBLIGATOIRE, le tampon [changelog] ne suffit pas — la
+    persistance 3-dimanches comparerait deux populations si un bump
+    démarre entre-temps. » Deux lectures dominicales lisibles, même
+    terme, même signe, mais une COHORTE différente (bump de ruleset
+    entre les deux) : la série NE continue PAS."""
+    reads = [_read(cohort="intraday-2.7"), _read(cohort="intraday-2.7")]
+    cohort = {"cohorts": {"intraday-2.8": _cohort(
+        {"détection": 0.9}, {"null": _n(12), "raw": _n(12)})}}
+    out = opt.propose(cohort, "", "2026-08-16", reads=reads)
+    assert out["persistence"]["streak"] == 1, (
+        "le bump de ruleset doit casser la série, pas la continuer sur "
+        "une population différente")
+
+
+def test_persistence_streak_requires_the_same_cohort_directly():
+    assert opt.persistence_streak(
+        [_read(cohort="intraday-2.7")], "détection", 0.9,
+        cohort="intraday-2.8") == 1
+    assert opt.persistence_streak(
+        [_read(cohort="intraday-2.8")], "détection", 0.9,
+        cohort="intraday-2.8") == 2
+
+
+def test_a_none_cohort_is_not_a_wildcard():
+    """Les lectures écrites avant ce correctif n'ont pas de `cohort` :
+    elles ne doivent matcher NI entre elles par accident de None==None
+    dans un sens dangereux, NI une cohorte nommée — seulement se
+    comporter comme une rupture propre si le contexte a changé."""
+    old_read = {"term": "détection", "sign": "+", "readable": True,
+               "n_from": 12, "n_to": 12}          # pas de clé "cohort"
+    assert opt.persistence_streak(
+        [old_read], "détection", 0.9, cohort="intraday-2.8") == 1
+
+
+def test_the_journaled_read_carries_its_cohort(tmp_path):
+    """La ligne de stage7_reads.jsonl porte déjà `cohort` (best[0]) —
+    ce correctif ne fait QUE la lire enfin dans le compteur de
+    persistance, il n'ajoute aucun nouveau champ au journal."""
+    journal = tmp_path / "cards.jsonl"
+    journal.write_text("\n".join([
+        json.dumps({"event": "emitted", "card": {
+            "card_id": f"c{i}", "asset": "BTC", "ruleset": "intraday-2.9",
+            "context": {"arm": "raw" if i % 2 else "null",
+                        "family": "t3"}}})
+        for i in range(20)] + [
+        json.dumps({"event": "resolved", "card_id": f"c{i}",
+                   "ts": "2026-08-16T00:00:00Z", "r": 1.0})
+        for i in range(20)]), encoding="utf-8")
+    briefs = tmp_path / "briefs"
+    reads_path = tmp_path / "reads.jsonl"
+    rc = opt.main(["--journal", str(journal), "--briefs", str(briefs),
+                   "--today", "2026-08-16", "--reads", str(reads_path),
+                   "--ruleset", str(tmp_path / "x")])
+    assert rc == 0
+    lines = [json.loads(ln) for ln in
+            reads_path.read_text(encoding="utf-8").splitlines() if ln]
+    assert lines[0]["cohort"] == "intraday-2.9"

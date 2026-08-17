@@ -293,9 +293,22 @@ def best_readable(result: dict) -> "tuple | None":
     return best
 
 
-def persistence_streak(reads: "list | None", term: str, value: float) -> int:
+def persistence_streak(reads: "list | None", term: str, value: float,
+                       cohort: "str | None" = None) -> int:
     """Lectures dominicales consécutives (les plus récentes d'abord) où
-    CE terme, avec CE signe, était lisible — aujourd'hui comprise.
+    CE terme, avec CE signe, sur CETTE COHORTE, était lisible —
+    aujourd'hui comprise.
+
+    LA COHORTE (version de ruleset — `r_attribution.cohorts()` groupe
+    dessus) EST EXIGÉE IDENTIQUE, pas seulement le terme et le signe
+    (Risk, comex 2026-08-16, 4 voix sur 4 : « stratifier par version de
+    ruleset est OBLIGATOIRE, le tampon [changelog] ne suffit pas : la
+    persistance 3-dimanches comparerait deux populations si un bump
+    démarre entre-temps »). Un bump de ruleset change `cohort` sur les
+    lectures suivantes — la série casse au lieu de continuer sur une
+    population différente. `cohort=None` (lectures écrites avant ce
+    correctif) ne matche que d'autres lectures sans cohorte, jamais une
+    cohorte nommée : un None n'est pas un joker.
 
     Dérivée du journal immuable des lectures, jamais d'un état en
     mémoire (verrou CTO, 4 voix sur 4 : un compteur que personne ne
@@ -304,7 +317,7 @@ def persistence_streak(reads: "list | None", term: str, value: float) -> int:
     streak = 1
     for r in reversed(reads or []):
         if (r.get("term") == term and r.get("sign") == sign
-                and r.get("readable")):
+                and r.get("cohort") == cohort and r.get("readable")):
             streak += 1
         else:
             break
@@ -344,7 +357,7 @@ def propose(result: dict, changelog: str, today: str,
                         "proposition ici serait un réglage, pas une "
                         "optimisation")}
     cohort_key, term, value, n_from, n_to = best
-    streak = persistence_streak(reads, term, value)
+    streak = persistence_streak(reads, term, value, cohort=cohort_key)
     passed = streak >= PERSIST_READS or (n_from >= PERSIST_N
                                          and n_to >= PERSIST_N)
     eff_from, eff_to = _term_effective_ns(
