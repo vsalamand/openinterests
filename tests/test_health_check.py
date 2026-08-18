@@ -7,6 +7,7 @@ the dashboard prints must be actionable.
 from __future__ import annotations
 
 import importlib.util
+from datetime import datetime, timezone
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -69,6 +70,123 @@ def test_indented_file_and_caret_lines_never_match_as_the_exception():
            'ZeroDivisionError: division by zero\n')
     tbs = hc.unread_tracebacks(log)
     assert tbs == ["ZeroDivisionError: division by zero"]
+
+
+def test_since_last_run_anchors_on_the_last_boundary_line():
+    """Les trois seules lignes que cron.log porte sous cette forme
+    (`run-daily.sh`, `run-intraday.sh`, `run-eventcheck.sh`, une par
+    tir) — le repère, pas un compte d'octets."""
+    log = ("stale content before any run\n"
+           "=== 2026-08-16T09:49Z run ===\n"
+           "old stuff\n"
+           "=== 2026-08-17T06:30Z run ===\n"
+           "fresh stuff\n")
+    assert hc._since_last_run(log) == "=== 2026-08-17T06:30Z run ===\nfresh stuff\n"
+
+
+def test_since_last_run_recognises_every_boundary_shape():
+    for header in ("=== 2026-08-18T06:30Z run ===",
+                  "=== 2026-08-18T13:00Z intraday run ===",
+                  "=== 2026-08-18T01:47Z event check ==="):
+        log = f"old\n{header}\nnew\n"
+        assert hc._since_last_run(log) == f"{header}\nnew\n"
+
+
+def test_since_last_run_returns_everything_when_no_boundary_exists():
+    log = "no run header anywhere in this text\n"
+    assert hc._since_last_run(log) == log
+
+
+def test_a_traceback_from_a_past_run_is_not_reported_after_a_clean_one():
+    """FOUND 2026-08-18: the exact regression. gate_failures.py's fix
+    landed 2026-08-17 and was confirmed live on the VPS the next day —
+    but cron.log is never rotated, so the byte-bounded tail still held
+    the OLD traceback, and `unread_tracebacks` kept failing on a defect
+    that was already fixed, three runs later. Bounding on the last run
+    boundary is what makes the check judge the CURRENT run."""
+    log = (
+        '=== 2026-08-17T06:30Z run ===\n'
+        '--- gate KPI 06:34Z ---\n'
+        'Traceback (most recent call last):\n'
+        '  File "analysis/gate_failures.py", line 67, in from_metrics\n'
+        '    if int(r.get("ts") or 0) < since_ts:\n'
+        "ValueError: invalid literal for int() with base 10:"
+        " '2026-07-23T09:35Z'\n"
+        '=== 2026-08-18T06:30Z run ===\n'
+        '--- gate KPI 06:38Z ---\n'
+        'no failures\n')
+    assert hc.unread_tracebacks(log) != []          # the old defect is real
+    assert hc.unread_tracebacks(hc._since_last_run(log)) == []
+
+
+def _skips_log(tmp_path, lines):
+    (tmp_path / "data").mkdir(exist_ok=True)
+    (tmp_path / "data" / "daily_skips.log").write_text(
+        "\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
+    return tmp_path
+
+
+def test_no_skip_file_is_the_clean_state(tmp_path):
+    ok, why = hc.daily_skips(1000, repo=tmp_path)
+    assert ok and "no daily skip" in why
+    ok, why = hc.intraday_skips(1000, repo=tmp_path)
+    assert ok and "no intraday skip" in why
+
+
+def test_one_daily_skip_is_legitimate(tmp_path):
+    """« Un saut est légitime ; deux de suite sont une panne »."""
+    now = int(datetime(2026, 8, 18, 12, tzinfo=timezone.utc).timestamp())
+    _skips_log(tmp_path, [
+        "2026-08-17T06:30:01Z daily-skip: another run holds "
+        "/tmp/oi-daily.lock"])
+    ok, why = hc.daily_skips(now, repo=tmp_path)
+    assert ok and "1 daily skip" in why
+
+
+def test_a_daily_skip_and_an_unrelated_intraday_skip_are_not_pooled(
+        tmp_path):
+    """FOUND 2026-08-18: run-daily.sh/run-eventcheck.sh (one lock,
+    /tmp/oi-daily.lock) and run-intraday.sh (a SEPARATE lock,
+    /tmp/oi-intraday.lock) both journal to data/daily_skips.log. One
+    isolated skip on each lock — both individually legitimate — used to
+    sum to "2 in 3 days" and accuse /tmp/oi-daily.lock of being stuck
+    when it never had a second skip at all."""
+    now = int(datetime(2026, 8, 18, 12, tzinfo=timezone.utc).timestamp())
+    _skips_log(tmp_path, [
+        "2026-08-16T06:30:01Z daily-skip: another run holds "
+        "/tmp/oi-daily.lock",
+        "2026-08-17T13:02:01Z intraday-skip: another run holds "
+        "the lock"])
+    ok, why = hc.daily_skips(now, repo=tmp_path)
+    assert ok, why
+    assert "1 daily skip" in why
+    ok, why = hc.intraday_skips(now, repo=tmp_path)
+    assert ok, why
+    assert "1 intraday skip" in why
+
+
+def test_two_real_daily_lock_skips_in_3_days_is_a_fault(tmp_path):
+    now = int(datetime(2026, 8, 18, 12, tzinfo=timezone.utc).timestamp())
+    _skips_log(tmp_path, [
+        "2026-08-16T06:30:01Z daily-skip: another run holds "
+        "/tmp/oi-daily.lock",
+        "2026-08-17T06:30:01Z eventcheck-skip: another run holds "
+        "the lock"])
+    ok, why = hc.daily_skips(now, repo=tmp_path)
+    assert not ok
+    assert "oi-daily.lock is stuck" in why
+
+
+def test_two_real_intraday_lock_skips_in_3_days_is_a_fault(tmp_path):
+    now = int(datetime(2026, 8, 18, 12, tzinfo=timezone.utc).timestamp())
+    _skips_log(tmp_path, [
+        "2026-08-16T13:00:01Z intraday-skip: another run holds "
+        "the lock",
+        "2026-08-17T13:00:01Z intraday-skip: another run holds "
+        "the lock"])
+    ok, why = hc.intraday_skips(now, repo=tmp_path)
+    assert not ok
+    assert "oi-intraday.lock is stuck" in why
 
 
 def test_the_ops_line_names_what_is_wrong():

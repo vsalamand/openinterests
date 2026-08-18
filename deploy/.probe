@@ -1,34 +1,5 @@
-# Sonde lecture seule (2026-08-18, suite) : dater precisement les 3
-# occurrences de la traceback gate_failures.py (avant/apres le correctif
-# du 2026-08-17 PR #354 ?), et verifier si run-daily.sh a bien tourne
-# et hard-reset le code aujourd'hui. RIEN N'EST ECRIT.
-set -u
-cd ~/openinterests || exit 1
-
-echo "=== pour chaque occurrence de la traceback, la date '=== ... run ===' la plus proche AVANT elle ==="
-grep -n "invalid literal for int" data/cron.log 2>/dev/null | cut -d: -f1 | while read -r ln; do
-  echo "--- traceback a la ligne $ln ---"
-  awk -v target="$ln" '
-    /^=== / { last = $0; lastline = NR }
-    NR == target { print "  date la plus proche AVANT: " last " (ligne " lastline ")"; exit }
-  ' data/cron.log
-done
-
-echo
-echo "=== toutes les entetes '=== ... run ===' des 3 derniers jours ==="
-grep -n "^=== .*run ===" data/cron.log 2>/dev/null | tail -15
-
-echo
-echo "=== le fichier gate_failures.py DEPLOYE en ce moment sur le VPS (ligne 60-70) ==="
-sed -n '60,70p' analysis/gate_failures.py 2>/dev/null
-
-echo
-echo "=== git log local (HEAD, le code que les runners ont hard-reset) ==="
-git log --oneline -3 2>&1
-git log -1 --format=%cI 2>&1
-
-echo
-echo "=== la derniere execution de run-daily.sh a-t-elle hard-reset aujourd'hui ? ==="
-grep -n "^=== $(date -u +%F)" data/cron.log 2>/dev/null | head -5
-
-echo "(fin de sonde, lecture seule, rien ecrit)"
+# Canal de diagnostic en lecture seule : lu par probe.yml sur push,
+# exécuté sur le VPS, jamais d'action de production. Vide ou uniquement
+# des lignes `#` = rien à tourner. Un usage récent a diagnostiqué les
+# deux FAIL du report.yml du 2026-08-18 (voir le commit de correctif
+# associé) ; remis à l'état neutre après lecture, discipline standing.

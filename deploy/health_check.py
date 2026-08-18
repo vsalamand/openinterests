@@ -952,33 +952,77 @@ def product_is_alive(now_ts: int, repo=None) -> "tuple[bool, str]":
     return True, f"last brief {age_h}h old ({name}), full brief {full_d}d old"
 
 
-def daily_skips(now_ts: int, repo=None) -> "tuple[bool, str]":
-    """Un saut est légitime ; deux de suite sont une panne.
+def _fresh_skip_lines(now_ts: int, repo, predicate) -> "list | None":
+    """Lines of `data/daily_skips.log` within the last 3 days that
+    `predicate` accepts, or `None` if the file does not exist yet.
 
-    `run-daily` journalise chaque saut horodaté depuis 2026-08-14. Sans
-    ce compteur, un verrou coincé est indiscernable de deux runs qui se
-    croisent une fois — et c'est cette indistinction qui a laissé le
-    produit à l'arrêt deux jours.
+    THREE runners write to this ONE file, over TWO unrelated locks:
+    `run-daily.sh` and `run-eventcheck.sh` share `/tmp/oi-daily.lock`
+    ("daily-skip:"/"eventcheck-skip:"), `run-intraday.sh` holds its OWN
+    `/tmp/oi-intraday.lock` ("intraday-skip:"). `predicate` is what
+    keeps a caller from pooling them — see `daily_skips`.
     """
     root = repo or REPO
     log = root / "data" / "daily_skips.log"
     if not log.exists():
-        return True, "no daily skip recorded"
-    recent = [ln for ln in log.read_text(encoding="utf-8").splitlines()
-              if ln.strip()][-5:]
+        return None
     from datetime import datetime as _dt
     fresh = []
-    for ln in recent:
+    for ln in [l for l in log.read_text(encoding="utf-8").splitlines()
+              if l.strip()][-20:]:
+        if not predicate(ln):
+            continue
         try:
             ts = _dt.strptime(ln.split()[0], "%Y-%m-%dT%H:%M:%SZ")
             if now_ts - ts.replace(tzinfo=timezone.utc).timestamp() < 3 * 86400:
                 fresh.append(ln)
         except Exception:                # noqa: BLE001
             continue
+    return fresh
+
+
+def daily_skips(now_ts: int, repo=None) -> "tuple[bool, str]":
+    """Un saut est légitime ; deux de suite sont une panne.
+
+    `run-daily`/`run-eventcheck` journalisent chaque saut horodaté sur
+    `/tmp/oi-daily.lock` depuis 2026-08-14. Sans ce compteur, un verrou
+    coincé est indiscernable de deux runs qui se croisent une fois — et
+    c'est cette indistinction qui a laissé le produit à l'arrêt deux
+    jours.
+
+    TROUVÉ 2026-08-18 : `run-intraday.sh` écrit ses propres sauts
+    ("intraday-skip:") dans ce MÊME fichier, sur un verrou SÉPARÉ
+    (`/tmp/oi-intraday.lock`) — les compter ensemble faisait d'un saut
+    daily isolé (légitime) plus un saut intraday isolé (légitime,
+    ailleurs) un « 2 en 3 jours » qui accusait le mauvais verrou d'être
+    coincé. Exclus ici ; `intraday_skips` les lit séparément.
+    """
+    fresh = _fresh_skip_lines(now_ts, repo,
+                              lambda ln: "intraday-skip:" not in ln)
+    if fresh is None:
+        return True, "no daily skip recorded"
     if len(fresh) >= 2:
-        return False, (f"{len(fresh)} daily runs skipped in 3 days — the "
-                       "lock is stuck, the product is not shipping")
+        return False, (f"{len(fresh)} daily/eventcheck runs skipped in "
+                       "3 days — /tmp/oi-daily.lock is stuck, the "
+                       "product is not shipping")
     return True, f"{len(fresh)} daily skip(s) in 3 days"
+
+
+def intraday_skips(now_ts: int, repo=None) -> "tuple[bool, str]":
+    """`daily_skips`'s counterpart on `/tmp/oi-intraday.lock` — same
+    rule (one skip is legitimate, two in 3 days is a stuck lock), read
+    from the same shared log but its own line prefix, so an intraday
+    incident is never silently pooled into (or hidden behind) a daily
+    one."""
+    fresh = _fresh_skip_lines(now_ts, repo,
+                              lambda ln: "intraday-skip:" in ln)
+    if fresh is None:
+        return True, "no intraday skip recorded"
+    if len(fresh) >= 2:
+        return False, (f"{len(fresh)} intraday runs skipped in 3 days — "
+                       "/tmp/oi-intraday.lock is stuck, the product is "
+                       "not shipping")
+    return True, f"{len(fresh)} intraday skip(s) in 3 days"
 
 
 #: Date de mise en service de l'étape 7. Elle borne la période pendant
@@ -1239,6 +1283,29 @@ def unread_tracebacks(text: str) -> list:
         r"^(\S.*(?:Error|Exception)[^\n]*)$", text, re.M)]
 
 
+def _since_last_run(text: str) -> str:
+    """`text` from its LAST run-boundary line onward (`=== ... run ===`
+    / `intraday run ===` / `event check ===`) — the three, and only
+    three, lines this shape ever gets written to `cron.log`
+    (`run-daily.sh`, `run-intraday.sh`, `run-eventcheck.sh`, each one
+    line per fire).
+
+    FOUND 2026-08-18, in the report the day after the gate_failures.py
+    fix shipped: `unread_tracebacks` kept FAILING on the traceback that
+    fix had already closed. `cron.log` is never rotated, so a fixed
+    defect's OLD traceback sits inside the byte-bounded tail
+    (`[-200000:]`) for as long as that many characters of log keep
+    accumulating slower than it takes to push the old bytes out — days,
+    at this log's density. The instrument was judging a run that
+    already ended, not the one that just ran; a fix could ship and this
+    check would keep reporting it broken regardless. Anchoring on the
+    most recent run boundary makes it judge THIS run, always — the
+    literal point of a daily check.
+    """
+    marks = [m.start() for m in re.finditer(r"^=== .* ===\s*$", text, re.M)]
+    return text[marks[-1]:] if marks else text
+
+
 def vps_checks(today: str) -> None:
     cron = subprocess.run(["crontab", "-l"], capture_output=True, text=True).stdout
     check("run-daily.sh" in cron, "crontab: daily 06:30 entry installed")
@@ -1278,6 +1345,8 @@ def vps_checks(today: str) -> None:
     check(ok, f"the product is shipping: {why}")
     ok, why = daily_skips(_now)
     check(ok, f"daily runs are not being skipped: {why}")
+    ok, why = intraday_skips(_now)
+    check(ok, f"intraday runs are not being skipped: {why}")
     ok, why = hlpos_alerts(_now, expect_running=True)
     check(ok, f"positioning alerts: {why}")
     ok, why = north_star_is_displayed()
@@ -1325,7 +1394,7 @@ def vps_checks(today: str) -> None:
               + (f"({sum(stuck)} failed write(s) — the only real capture "
                  "loss is losing itself)" if stuck else
                  f"({len(unwritten)} scan(s) reported in)"))
-    # AUCUNE TRACE PYTHON NON LUE DANS LE LOG RÉCENT (siège CTO,
+    # AUCUNE TRACE PYTHON NON LUE DEPUIS LE DERNIER RUN (siège CTO,
     # 2026-08-17 : « ce qui casse en silence »). Les sept vrais défauts
     # trouvés cette semaine partagent une seule forme — un instrument
     # faux depuis sa propre naissance, jamais détecté avant qu'un
@@ -1335,13 +1404,22 @@ def vps_checks(today: str) -> None:
     # la revue hebdo qui aurait dû le lire ne tournait pas. Ce contrôle
     # ferme le trou : une trace que rien n'a lue devient un rouge
     # quotidien, pas une découverte hebdomadaire hasardeuse.
-    tbs = unread_tracebacks(tail)
+    #
+    # BORNÉ AU DERNIER RUN, PAS AU DERNIER TAMPON D'OCTETS (trouvé le
+    # 2026-08-18 : le correctif du 08-17 était déployé et vérifié, ce
+    # contrôle échouait quand même sur la MÊME trace, trois runs plus
+    # tard — `cron.log` n'est jamais tourné, donc une trace corrigée
+    # reste dans les 200 000 derniers caractères tant que le journal ne
+    # grossit pas plus vite qu'elle n'en sort). `_since_last_run` borne
+    # sur le dernier repère de run, pas sur un compte d'octets qui ne
+    # dit rien de QUAND.
+    tbs = unread_tracebacks(_since_last_run(tail))
     if tbs:
         check(False,
               f"cron.log carries {len(tbs)} unread Python "
-              f"traceback(s) in the recent window — first: {tbs[0][:120]}")
+              f"traceback(s) since the last run — first: {tbs[0][:120]}")
     else:
-        check(True, "no unread Python traceback in the recent cron.log window")
+        check(True, "no unread Python traceback since the last run")
     ran_today = f"=== {today}" in (REPO / "data" / "cron.log").read_text(
         encoding="utf-8", errors="ignore")[-20000:]
     if not ran_today:
