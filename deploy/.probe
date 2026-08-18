@@ -1,80 +1,37 @@
-# Sonde lecture seule : repondre aux 3 questions bloquantes de Priori
-# sur data/market_history.jsonl, et MESURER le disque plutot que le
-# supposer (Priori a chiffre 920 Mo/an contre "961 Mo" — or 961 Mo est
-# la RAM de cette machine, pas son disque ; leur conclusion "ne passe
-# pas" repose peut-etre sur la mauvaise ressource).
+# Sonde lecture seule (2026-08-18) : diagnostiquer les deux FAIL du
+# report.yml quotidien — (1) 2 runs quotidiens sautes en 3 jours (verrou
+# /tmp/oi-daily.lock coince ?), (2) une traceback Python non lue dans
+# cron.log (ValueError sur '2026-07-23T09:35Z'). RIEN N'EST ECRIT.
 set -u
 cd ~/openinterests || exit 1
 
-echo "=== RESSOURCES REELLES DE LA MACHINE ==="
-echo "--- disque ---"
-df -h . 2>&1 | head -5
-echo "--- memoire ---"
-free -m 2>&1 | head -3
-echo "--- taille de data/ ---"
-du -sh data/ 2>/dev/null
-echo "--- les 5 plus gros fichiers de data/ ---"
-du -ah data/ 2>/dev/null | sort -rh | head -6
+echo "=== data/daily_skips.log (les 10 dernieres lignes) ==="
+tail -n 10 data/daily_skips.log 2>/dev/null || echo "(absent)"
 
 echo
-echo "=== MARKET_HISTORY.JSONL — les 3 questions de Priori ==="
-python3 - <<'PY'
-import json, os
-p = "data/market_history.jsonl"
-if not os.path.exists(p):
-    print("ABSENT:", p); raise SystemExit(0)
-print("taille sur disque: %.1f Ko" % (os.path.getsize(p) / 1024))
-rows, bad = [], 0
-for line in open(p, encoding="utf-8"):
-    line = line.strip()
-    if not line:
-        continue
-    try:
-        rows.append(json.loads(line))
-    except ValueError:
-        bad += 1
-print("lignes lisibles: %d (illisibles: %d)" % (len(rows), bad))
-if not rows:
-    raise SystemExit(0)
-
-dates = sorted(r.get("date") for r in rows if r.get("date"))
-print("Q2 — PREMIERE ligne: %s" % dates[0])
-print("Q2 — DERNIERE ligne: %s" % dates[-1])
-print("Q2 — jours distincts couverts: %d" % len(set(dates)))
-
-assets = {}
-for r in rows:
-    assets.setdefault(r.get("asset", "BTC"), []).append(r)
-print("Q3 — actifs presents: %s" % ", ".join(sorted(assets)))
-
-print()
-print("Q1 — champs d'OI, par actif (non-nuls / total) :")
-for a in sorted(assets):
-    rs = assets[a]
-    d = sorted(x.get("date") for x in rs if x.get("date"))
-    line = "  %-10s %4d lignes  %s -> %s" % (a, len(rs), d[0] if d else "?",
-                                             d[-1] if d else "?")
-    print(line)
-    for f in ("oi_btc", "oi_d24h_pct", "oi_pctile_30d", "spot",
-              "funding_8h_pct", "coinbase_premium_pct", "skew_25d_pts",
-              "skew_7d_pts", "iv_30d_pct"):
-        n = sum(1 for x in rs if x.get(f) is not None)
-        if n or f in ("oi_btc", "spot"):
-            print("      %-22s %4d/%d" % (f, n, len(rs)))
-
-print()
-print("Q1bis — l'OI Hyperliquid est-il archive ? (oi_btc = Binance)")
-for f in ("oi_btc_hl", "oi_btc_total", "premium"):
-    n = sum(1 for r in rows if r.get(f) is not None)
-    print("  %-16s present sur %d/%d lignes" % (f, n, len(rows)))
-
-print()
-print("Echantillon — cles reellement presentes sur la derniere ligne :")
-last = rows[-1]
-print("  %s" % ", ".join(sorted(last)))
-PY
+echo "=== etat actuel du verrou /tmp/oi-daily.lock ==="
+ls -la /tmp/oi-daily.lock 2>&1
+echo "--- qui le detient (fuser) ---"
+fuser -v /tmp/oi-daily.lock 2>&1 || true
+echo "--- processus daily_brief/run-daily/run-scan/run-eventcheck actifs ---"
+ps -eo pid,etimes,stat,cmd 2>&1 | grep -E "daily_brief|run-daily|run-scan|run-eventcheck|intraday_scan" | grep -v grep
 
 echo
-echo "=== JOURNAUX HLPOS (collecte 5min, TTL 14j) — pour comparaison ==="
-ls -la data/hlpos_*.jsonl 2>/dev/null | head -10
+echo "=== la traceback complete (contexte autour de 'invalid literal for int') ==="
+grep -n "invalid literal for int" data/cron.log 2>/dev/null | tail -5
+echo "--- 25 lignes avant/apres chaque occurrence ---"
+grep -n "invalid literal for int" data/cron.log 2>/dev/null | tail -5 | cut -d: -f1 | while read -r ln; do
+  echo "----- occurrence a la ligne $ln -----"
+  start=$((ln > 30 ? ln - 30 : 1))
+  sed -n "${start},$((ln + 2))p" data/cron.log
+  echo
+done
+
+echo
+echo "=== combien de traces au total, et la plus ancienne/recente heure de cron.log ==="
+grep -c "^Traceback (most recent call last):" data/cron.log 2>/dev/null
+head -1 data/cron.log 2>/dev/null
+tail -1 data/cron.log 2>/dev/null
+wc -l data/cron.log 2>/dev/null
+
 echo "(fin de sonde, lecture seule, rien ecrit)"
