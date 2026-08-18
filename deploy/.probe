@@ -1,37 +1,34 @@
-# Sonde lecture seule (2026-08-18) : diagnostiquer les deux FAIL du
-# report.yml quotidien — (1) 2 runs quotidiens sautes en 3 jours (verrou
-# /tmp/oi-daily.lock coince ?), (2) une traceback Python non lue dans
-# cron.log (ValueError sur '2026-07-23T09:35Z'). RIEN N'EST ECRIT.
+# Sonde lecture seule (2026-08-18, suite) : dater precisement les 3
+# occurrences de la traceback gate_failures.py (avant/apres le correctif
+# du 2026-08-17 PR #354 ?), et verifier si run-daily.sh a bien tourne
+# et hard-reset le code aujourd'hui. RIEN N'EST ECRIT.
 set -u
 cd ~/openinterests || exit 1
 
-echo "=== data/daily_skips.log (les 10 dernieres lignes) ==="
-tail -n 10 data/daily_skips.log 2>/dev/null || echo "(absent)"
-
-echo
-echo "=== etat actuel du verrou /tmp/oi-daily.lock ==="
-ls -la /tmp/oi-daily.lock 2>&1
-echo "--- qui le detient (fuser) ---"
-fuser -v /tmp/oi-daily.lock 2>&1 || true
-echo "--- processus daily_brief/run-daily/run-scan/run-eventcheck actifs ---"
-ps -eo pid,etimes,stat,cmd 2>&1 | grep -E "daily_brief|run-daily|run-scan|run-eventcheck|intraday_scan" | grep -v grep
-
-echo
-echo "=== la traceback complete (contexte autour de 'invalid literal for int') ==="
-grep -n "invalid literal for int" data/cron.log 2>/dev/null | tail -5
-echo "--- 25 lignes avant/apres chaque occurrence ---"
-grep -n "invalid literal for int" data/cron.log 2>/dev/null | tail -5 | cut -d: -f1 | while read -r ln; do
-  echo "----- occurrence a la ligne $ln -----"
-  start=$((ln > 30 ? ln - 30 : 1))
-  sed -n "${start},$((ln + 2))p" data/cron.log
-  echo
+echo "=== pour chaque occurrence de la traceback, la date '=== ... run ===' la plus proche AVANT elle ==="
+grep -n "invalid literal for int" data/cron.log 2>/dev/null | cut -d: -f1 | while read -r ln; do
+  echo "--- traceback a la ligne $ln ---"
+  awk -v target="$ln" '
+    /^=== / { last = $0; lastline = NR }
+    NR == target { print "  date la plus proche AVANT: " last " (ligne " lastline ")"; exit }
+  ' data/cron.log
 done
 
 echo
-echo "=== combien de traces au total, et la plus ancienne/recente heure de cron.log ==="
-grep -c "^Traceback (most recent call last):" data/cron.log 2>/dev/null
-head -1 data/cron.log 2>/dev/null
-tail -1 data/cron.log 2>/dev/null
-wc -l data/cron.log 2>/dev/null
+echo "=== toutes les entetes '=== ... run ===' des 3 derniers jours ==="
+grep -n "^=== .*run ===" data/cron.log 2>/dev/null | tail -15
+
+echo
+echo "=== le fichier gate_failures.py DEPLOYE en ce moment sur le VPS (ligne 60-70) ==="
+sed -n '60,70p' analysis/gate_failures.py 2>/dev/null
+
+echo
+echo "=== git log local (HEAD, le code que les runners ont hard-reset) ==="
+git log --oneline -3 2>&1
+git log -1 --format=%cI 2>&1
+
+echo
+echo "=== la derniere execution de run-daily.sh a-t-elle hard-reset aujourd'hui ? ==="
+grep -n "^=== $(date -u +%F)" data/cron.log 2>/dev/null | head -5
 
 echo "(fin de sonde, lecture seule, rien ecrit)"
