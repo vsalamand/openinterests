@@ -1,30 +1,4 @@
-# Sonde lecture seule (2026-08-19) : diagnostiquer le nouveau FAIL
-# intraday_skips — 2 sauts intraday en 3 jours, /tmp/oi-intraday.lock
-# reporte comme coince. RIEN N'EST ECRIT.
-set -u
-cd ~/openinterests || exit 1
-
-echo "=== data/daily_skips.log (les 15 dernieres lignes) ==="
-tail -n 15 data/daily_skips.log 2>/dev/null || echo "(absent)"
-
-echo
-echo "=== etat actuel du verrou /tmp/oi-intraday.lock ==="
-ls -la /tmp/oi-intraday.lock 2>&1
-echo "--- qui le detient (fuser) ---"
-fuser -v /tmp/oi-intraday.lock 2>&1 || true
-echo "--- processus daily_brief/run-intraday/intraday_scan actifs, avec age ---"
-ps -eo pid,etimes,stat,cmd 2>&1 | grep -E "daily_brief|run-intraday|intraday_scan|run-scan" | grep -v grep
-
-echo
-echo "=== crontab actuel (l'entree intraday existe-t-elle toujours ?) ==="
-crontab -l 2>&1 | grep -i intraday
-
-echo
-echo "=== dernieres entetes de run dans cron.log (intraday inclus) ==="
-grep -n "^=== .*===" data/cron.log 2>/dev/null | tail -20
-
-echo
-echo "=== contexte autour de chaque 'intraday-skip' dans cron.log ==="
-grep -n "intraday-skip\|another daily/eventcheck\|another run is active" data/cron.log 2>/dev/null | tail -10
-
-echo "(fin de sonde, lecture seule, rien ecrit)"
+# Canal de diagnostic en lecture seule : lu par probe.yml sur push,
+# exécuté sur le VPS, jamais d'action de production. Vide ou uniquement
+# des lignes `#` = rien à tourner. Dernier usage : diagnostic du FAIL
+# intraday_skips du 2026-08-19 (voir la conversation de build).
