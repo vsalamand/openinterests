@@ -1,4 +1,19 @@
-# Canal de diagnostic en lecture seule : lu par probe.yml sur push,
-# exécuté sur le VPS, jamais d'action de production. Vide ou uniquement
-# des lignes `#` = rien à tourner. Dernier usage : diagnostic du FAIL
-# intraday_skips du 2026-08-19 (voir la conversation de build).
+# Sonde lecture seule (2026-08-20) : 3e jour consecutif du FAIL
+# intraday_skips. Verifier si le declencheur redondant a quand meme
+# termine le cycle chaque jour (pas de perte reelle), et l'entree
+# exacte d'hier (2026-08-19). RIEN N'EST ECRIT.
+set -u
+cd ~/openinterests || exit 1
+
+echo "=== data/daily_skips.log (les 10 dernieres lignes) ==="
+tail -n 10 data/daily_skips.log 2>/dev/null || echo "(absent)"
+
+echo
+echo "=== toutes les entetes 'intraday run' des 5 derniers jours ==="
+grep -n "intraday run ===" data/cron.log 2>/dev/null | tail -8
+
+echo
+echo "=== market_history.jsonl a-t-il une ligne pour hier (2026-08-19) ? ==="
+grep -c "2026-08-19" data/market_history.jsonl 2>/dev/null || echo "0"
+
+echo "(fin de sonde, lecture seule, rien ecrit)"
