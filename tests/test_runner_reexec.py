@@ -95,3 +95,42 @@ def test_a_bounded_wait_actually_waits_out_a_short_holder(tmp_path):
         assert time.monotonic() - t0 < 10   # a attendu, pas expiré
     finally:
         holder.wait()
+
+
+def test_a_waited_lock_leaves_its_duration_in_the_skip_journal(tmp_path):
+    """Preuve d'EFFET pour la ligne `*-lock: waited Ns` (finding
+    [Q1/Q5] du gate sur le correctif du 2026-08-21) : le bloc de verrou
+    RÉEL de chaque runner — extrait du fichier, jamais recopié, seul le
+    chemin du verrou est substitué — est exécuté contre un détenteur
+    réel qui tient le verrou ~4 s. L'attente dépasse le seuil de 2 s et
+    la durée doit se retrouver dans data/daily_skips.log : c'est la
+    seule mesure qui recalibrera un jour le budget de 300 s, et une
+    ligne jamais exercée est une mesure qui n'existe pas."""
+    import subprocess
+    import time
+    for name, tag in (("run-daily.sh", "daily-lock"),
+                      ("run-eventcheck.sh", "eventcheck-lock"),
+                      ("run-intraday.sh", "intraday-lock")):
+        sh = (REPO / "deploy" / name).read_text(encoding="utf-8")
+        block = "exec 9>" + sh.split("exec 9>", 1)[1].split("DATA_KEEP=", 1)[0]
+        workdir = tmp_path / name
+        workdir.mkdir()
+        lock = workdir / "the.lock"
+        # Le vrai chemin /tmp/oi-*.lock est substitué : même logique,
+        # verrou isolé du poste de test.
+        block = block.replace("/tmp/oi-daily.lock", str(lock))
+        block = block.replace("/tmp/oi-intraday.lock", str(lock))
+        holder = subprocess.Popen(["flock", str(lock), "-c", "sleep 4"])
+        time.sleep(0.3)
+        try:
+            rc = subprocess.run(["bash", "-c", block], cwd=workdir,
+                                capture_output=True, text=True,
+                                timeout=30).returncode
+            assert rc == 0, f"{name}: le bloc de verrou a rendu {rc}"
+        finally:
+            holder.wait()
+        journal = (workdir / "data" / "daily_skips.log").read_text(
+            encoding="utf-8")
+        line = next(ln for ln in journal.splitlines() if tag in ln)
+        waited = int(line.split("waited ", 1)[1].rstrip("s"))
+        assert waited >= 2, f"{name}: durée journalisée invraisemblable"

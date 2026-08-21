@@ -19,8 +19,10 @@ if [ -z "${OI_RUNNER_REEXEC:-}" ]; then
   # toutes les 5 minutes. Le cron de ce runner tire a :30 pile — un
   # flock -n perdait la course et sautait le RUN DU JOUR entier (c'est
   # arrive le 16 aout : page servie figee, pas de check-in, pas de
-  # market_history). 120 s couvrent n'importe quelle passe de scan ; un
-  # VRAI double-run (l'autre cas, un runner pendu) depasse toujours ce
+  # market_history). Budget monte de 120 a 300 s le 2026-08-21 (verdict
+  # CTO 4/4, docs/consult/2026-08-21-intraday-lock-race-answers.md) :
+  # la passe de scan a grossi avec SOL/HYPE/ZEC/RWA/T6-T8 et depassait
+  # 120 s. Un VRAI double-run (un runner pendu) depasse toujours ce
   # delai et le saut reste journalise comme la panne qu'il est.
   WAIT_START=$SECONDS
   if ! flock -w 300 9; then

@@ -1319,6 +1319,13 @@ def vps_checks(today: str) -> None:
     check(bool(re.search(r"^33 6 \* \* \* .*run-daily\.sh", cron, re.MULTILINE)),
           "crontab: daily entry fires 7/7 (weekend archives)")
     check("run-intraday.sh" in cron, "crontab: intraday weekday entry installed")
+    # La MINUTE est l'invariant, pas la seule présence (finding [Q5] du
+    # gate sur ce correctif) : le cœur du fix est 13:00 → 13:03, hors
+    # grille */5 — une ligne retombée sur `0 13` (rollback partiel,
+    # édition manuelle) rejouerait la collision avec un check vert.
+    check(bool(re.search(r"^3 13 \* \* 1-5 .*run-intraday\.sh", cron,
+                         re.MULTILINE)),
+          "crontab: intraday entry fires at 13:03 (off the */5 scan grid)")
     check("deploy/smoke.py" in cron, "crontab: real-data smoke installed")
     # Intraday-2.2 forward lab (2026-08-09): the $0 scan runner —
     # every 5 minutes, window-guarded in the script itself.
