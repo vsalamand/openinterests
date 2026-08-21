@@ -1,20 +1,5 @@
-# Sonde lecture seule (2026-08-21, verification d'EFFET du correctif
-# verrou) : la crontab VPS porte-t-elle les NOUVELLES minutes hors
-# grille */5 (3 13 intraday, 33 6 daily), et les scripts sur disque le
-# nouveau budget 300 s ? RIEN N'EST ECRIT.
-set -u
-cd ~/openinterests || exit 1
-
-echo "=== crontab actuelle ==="
-crontab -l 2>&1
-
-echo
-echo "=== budget flock des scripts SUR DISQUE ==="
-grep -n "flock -w" deploy/run-daily.sh deploy/run-intraday.sh deploy/run-eventcheck.sh
-
-echo
-echo "=== les deux fires manuels de ce soir dans cron.log ==="
-grep -n "^=== 2026-08-21T2" data/cron.log 2>/dev/null | tail -5
-tail -n 5 data/daily_skips.log 2>/dev/null
-
-echo "(fin de sonde, lecture seule, rien ecrit)"
+# Canal de diagnostic en lecture seule : lu par probe.yml sur push,
+# exécuté sur le VPS, jamais d'action de production. Vide ou uniquement
+# des lignes `#` = rien à tourner. Dernier usage : vérification d'effet
+# du correctif verrou du 2026-08-21 (crontab 3 13 / 33 6 et budget
+# 300 s confirmés vivants sur la machine).
