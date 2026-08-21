@@ -596,15 +596,18 @@ def static_checks() -> None:
           "nobody executes is a document of intent")
     # LE RUNNER ATTEND LE SCAN, IL NE MEURT PAS DESSUS (2026-08-16,
     # premier rouge du report planifié) : run-scan.sh (*/5) tient les
-    # verrous des runners pendant ses secondes de démarrage, et un
-    # `flock -n` à :30 pile perdait la course et sautait le RUN DU JOUR.
-    # L'attente est BORNÉE : un vrai double-run dépasse toujours 120 s
-    # et le saut reste journalisé comme la panne qu'il est. Le scan,
-    # lui, DOIT rester non-bloquant — une passe de 5 minutes qui attend
-    # est une passe qui s'empile.
+    # verrous des runners pendant TOUTE sa passe, et un `flock -n` à
+    # :30 pile perdait la course et sautait le RUN DU JOUR. Budget
+    # monté de 120 à 300 s le 2026-08-21 (verdict CTO 4/4) : la passe
+    # de scan a grossi avec SOL/HYPE/ZEC/RWA/T6-T8 et dépassait 120 s
+    # à 13:00 — saut à 13:02:01 pile trois jours de suite. L'attente
+    # reste BORNÉE : un vrai double-run dépasse toujours 300 s et le
+    # saut reste journalisé comme la panne qu'il est. Le scan, lui,
+    # DOIT rester non-bloquant — une passe de 5 minutes qui attend est
+    # une passe qui s'empile.
     for runner in ("run-daily.sh", "run-eventcheck.sh", "run-intraday.sh"):
         rtext = (REPO / "deploy" / runner).read_text(encoding="utf-8")
-        check("flock -w 120 9" in rtext and "if ! flock -n 9" not in rtext,
+        check("flock -w 300 9" in rtext and "if ! flock -n 9" not in rtext,
               f"{runner} WAITS (bounded) for the 5-min scan's lock instead "
               "of skipping the whole day on a seconds-long race")
     scan_sh = (REPO / "deploy" / "run-scan.sh").read_text(encoding="utf-8")
@@ -1308,8 +1311,12 @@ def _since_last_run(text: str) -> str:
 
 def vps_checks(today: str) -> None:
     cron = subprocess.run(["crontab", "-l"], capture_output=True, text=True).stdout
-    check("run-daily.sh" in cron, "crontab: daily 06:30 entry installed")
-    check(bool(re.search(r"^30 6 \* \* \* .*run-daily\.sh", cron, re.MULTILINE)),
+    check("run-daily.sh" in cron, "crontab: daily 06:33 entry installed")
+    # 06:33 et non 06:30 depuis le 2026-08-21 (verdict CTO 4/4) : les
+    # minutes des runners quittent la grille */5 du scan, qui tient les
+    # verrous pendant toute sa passe — un départ à la même seconde
+    # perdait la course de façon déterministe.
+    check(bool(re.search(r"^33 6 \* \* \* .*run-daily\.sh", cron, re.MULTILINE)),
           "crontab: daily entry fires 7/7 (weekend archives)")
     check("run-intraday.sh" in cron, "crontab: intraday weekday entry installed")
     check("deploy/smoke.py" in cron, "crontab: real-data smoke installed")

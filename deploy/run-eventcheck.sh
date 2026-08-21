@@ -22,7 +22,8 @@ if [ -z "${OI_RUNNER_REEXEC:-}" ]; then
   # market_history). 120 s couvrent n'importe quelle passe de scan ; un
   # VRAI double-run (l'autre cas, un runner pendu) depasse toujours ce
   # delai et le saut reste journalise comme la panne qu'il est.
-  if ! flock -w 120 9; then
+  WAIT_START=$SECONDS
+  if ! flock -w 300 9; then
     # LE MÊME CORRECTIF QUE run-daily, ET POUR LA MÊME RAISON. `exit 0`
     # sur un saut rend le cron VERT sans qu'aucun run ait eu lieu : c'est
     # ce qui a rendu la panne des 12-14 août invisible. Les trois runners
@@ -34,6 +35,8 @@ if [ -z "${OI_RUNNER_REEXEC:-}" ]; then
     echo "another daily/eventcheck run is active — skipping"
     exit 75
   fi
+  [ $((SECONDS - WAIT_START)) -gt 2 ] && mkdir -p data \
+    && echo "$(date -u +%FT%TZ) eventcheck-lock: waited $((SECONDS - WAIT_START))s" >> data/daily_skips.log
   DATA_KEEP="data/metrics.jsonl data/ratings.jsonl data/levels_outcomes.jsonl data/cards.jsonl data/market_history.jsonl data/shadow_cards.jsonl data/findings.jsonl data/filtered_cards.jsonl data/idea_pool.jsonl data/hlpos_state.json data/gen_budget.json data/dropped_axis_gate.jsonl data/stage7_reads.jsonl data/daily_skips.log $(ls data/hlflow_5m_*.jsonl data/hlwal_*.jsonl data/hlflushed_*.json data/hlpos_*.jsonl 2>/dev/null)"
   for f in $DATA_KEEP; do [ -f "$f" ] && cp -f "$f" "$f.keep"; done
   git fetch --quiet origin main && git reset --hard --quiet origin/main || echo "code update skipped"

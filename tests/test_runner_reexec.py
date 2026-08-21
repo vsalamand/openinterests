@@ -63,9 +63,9 @@ def test_the_lock_is_never_dropped_across_the_re_exec():
     prise, avant le re-exec, jamais reprise après."""
     for sh in RUNNERS:
         text = (REPO / sh).read_text(encoding="utf-8")
-        assert text.count("flock -w 120 9") == 1, sh
+        assert text.count("flock -w 300 9") == 1, sh
         assert "flock -n 9" not in text, sh
-        assert text.index("flock -w 120 9") < text.index('exec bash "$0"'), sh
+        assert text.index("flock -w 300 9") < text.index('exec bash "$0"'), sh
 
 
 def test_a_bounded_wait_actually_waits_out_a_short_holder(tmp_path):

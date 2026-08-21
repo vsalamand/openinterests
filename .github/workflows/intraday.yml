@@ -9,7 +9,7 @@ name: intraday
 on:
   workflow_dispatch: {}
   schedule:
-    - cron: "0 13 * * 1-5"
+    - cron: "7 13 * * 1-5"
   push:
     paths: ["deploy/.intraday"]
     branches-ignore: ["main"]
