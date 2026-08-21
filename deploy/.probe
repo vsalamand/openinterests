@@ -1,5 +1,5 @@
 # Canal de diagnostic en lecture seule : lu par probe.yml sur push,
 # exécuté sur le VPS, jamais d'action de production. Vide ou uniquement
-# des lignes `#` = rien à tourner. Un usage récent a diagnostiqué les
-# deux FAIL du report.yml du 2026-08-18 (voir le commit de correctif
-# associé) ; remis à l'état neutre après lecture, discipline standing.
+# des lignes `#` = rien à tourner. Dernier usage : confirmation du
+# pattern intraday_skips sur 3 jours (2026-08-20, voir la conversation
+# de build).
