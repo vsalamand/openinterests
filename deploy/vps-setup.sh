@@ -47,8 +47,8 @@ TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID}
 EOF
 chmod +x deploy/run-daily.sh
 
-echo "→ installing cron (Mon–Fri 06:30 UTC)"
-CRON="30 6 * * * $REPO/deploy/run-daily.sh >> $REPO/data/cron.log 2>&1"
+echo "→ installing cron (daily 06:33 UTC, off the */5 scan grid)"
+CRON="33 6 * * * $REPO/deploy/run-daily.sh >> $REPO/data/cron.log 2>&1"
 ( crontab -l 2>/dev/null | grep -v 'run-daily.sh' ; echo "$CRON" ) | crontab -
 
 echo ""

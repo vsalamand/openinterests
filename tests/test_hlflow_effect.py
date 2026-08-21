@@ -274,7 +274,7 @@ def test_the_two_runners_that_were_left_behind_now_journal_their_skips():
     restaient capables de rejouer le même incident muet."""
     for name in ("run-daily.sh", "run-eventcheck.sh", "run-intraday.sh"):
         sh = (REPO / "deploy" / name).read_text(encoding="utf-8")
-        block = sh.split("if ! flock -w 120 9; then", 1)[1].split("fi", 1)[0]
+        block = sh.split("if ! flock -w 300 9; then", 1)[1].split("fi", 1)[0]
         # Les commentaires CITENT `exit 0` pour dire pourquoi il est
         # parti : on juge le code, pas la prose.
         code = "\n".join(ln for ln in block.splitlines()

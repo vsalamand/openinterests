@@ -21,14 +21,21 @@ if [ -z "${OI_RUNNER_REEXEC:-}" ]; then
   exec 9>/tmp/oi-intraday.lock
   # ATTENDRE, PAS MOURIR (2026-08-16, premier rouge du report planifie).
   # run-scan.sh (*/5) prend les verrous des runners AVANT que python ne
-  # decide s'il est dans sa fenetre : quelques secondes de demarrage
-  # toutes les 5 minutes. Le cron de ce runner tire a :30 pile — un
-  # flock -n perdait la course et sautait le RUN DU JOUR entier (c'est
-  # arrive le 16 aout : page servie figee, pas de check-in, pas de
-  # market_history). 120 s couvrent n'importe quelle passe de scan ; un
-  # VRAI double-run (l'autre cas, un runner pendu) depasse toujours ce
-  # delai et le saut reste journalise comme la panne qu'il est.
-  if ! flock -w 120 9; then
+  # decide s'il est dans sa fenetre, et les garde pendant TOUTE la
+  # passe. « 120 s couvrent n'importe quelle passe de scan » etait vrai
+  # a son calibrage (2026-08-16) et faux dix jours plus tard : la passe
+  # a grossi avec SOL/HYPE/ZEC, les RWA et les familles T6-T8, et le
+  # cron de ce runner (13:00, SUR la grille */5) partait a la meme
+  # seconde qu'une passe — saut a 13:02:01 pile trois jours de suite
+  # (17-19 aout), le produit ne sortant que par le fallback GitHub en
+  # derive. Verdict CTO 4/4 (docs/consult/2026-08-21-intraday-lock-
+  # race-answers.md) : cron decale hors grille (13:03) ET budget monte
+  # a 300 s — le decalage supprime la collision deterministe, le budget
+  # absorbe une passe qui gonfle encore. Un VRAI double-run (un runner
+  # pendu) depasse toujours 300 s et le saut reste journalise comme la
+  # panne qu'il est.
+  WAIT_START=$SECONDS
+  if ! flock -w 300 9; then
     # LE MÊME CORRECTIF QUE run-daily, ET POUR LA MÊME RAISON. `exit 0`
     # sur un saut rend le cron VERT sans qu'aucun run ait eu lieu : c'est
     # ce qui a rendu la panne des 12-14 août invisible. Les trois runners
@@ -40,6 +47,10 @@ if [ -z "${OI_RUNNER_REEXEC:-}" ]; then
     echo "another intraday run is active — skipping"
     exit 75
   fi
+  # Observabilite demandee par le round CTO : la duree d'attente reelle
+  # est la seule mesure qui recalibrera le budget de 300 s un jour.
+  [ $((SECONDS - WAIT_START)) -gt 2 ] && mkdir -p data \
+    && echo "$(date -u +%FT%TZ) intraday-lock: waited $((SECONDS - WAIT_START))s" >> data/daily_skips.log
   DATA_KEEP="data/metrics.jsonl data/ratings.jsonl data/levels_outcomes.jsonl data/cards.jsonl data/market_history.jsonl data/shadow_cards.jsonl data/findings.jsonl data/filtered_cards.jsonl data/idea_pool.jsonl data/hlpos_state.json data/gen_budget.json data/dropped_axis_gate.jsonl data/stage7_reads.jsonl data/daily_skips.log $(ls data/hlflow_5m_*.jsonl data/hlwal_*.jsonl data/hlflushed_*.json data/hlpos_*.jsonl 2>/dev/null)"
   for f in $DATA_KEEP; do [ -f "$f" ] && cp -f "$f" "$f.keep"; done
   git fetch --quiet origin main && git reset --hard --quiet origin/main || echo "code update skipped"
@@ -60,10 +71,10 @@ fi
 # after the 13:30 UTC open misses its window. The VPS cron (like the 06:30
 # swing run) is punctual; the GitHub schedule stays as a $0 fallback
 # (skip-if-published). Any older run-intraday line is replaced.
-CRON_LINE="0 13 * * 1-5 \$HOME/openinterests/deploy/run-intraday.sh --skip-if-published >> \$HOME/openinterests/data/cron.log 2>&1"
+CRON_LINE="3 13 * * 1-5 \$HOME/openinterests/deploy/run-intraday.sh --skip-if-published >> \$HOME/openinterests/data/cron.log 2>&1"
 if ! crontab -l 2>/dev/null | grep -qF "$CRON_LINE"; then
   ( crontab -l 2>/dev/null | grep -v "run-intraday.sh"; echo "$CRON_LINE" ) | crontab - \
-    && echo "vps crontab entry updated: intraday 13:00 UTC weekdays"
+    && echo "vps crontab entry updated: intraday 13:03 UTC weekdays (off the */5 scan grid)"
 fi
 
 # --skip-if-published (cron fires pass it): a delayed schedule must not

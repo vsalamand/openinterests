@@ -25,10 +25,13 @@ if [ -z "${OI_RUNNER_REEXEC:-}" ]; then
   # toutes les 5 minutes. Le cron de ce runner tire a :30 pile — un
   # flock -n perdait la course et sautait le RUN DU JOUR entier (c'est
   # arrive le 16 aout : page servie figee, pas de check-in, pas de
-  # market_history). 120 s couvrent n'importe quelle passe de scan ; un
-  # VRAI double-run (l'autre cas, un runner pendu) depasse toujours ce
+  # market_history). Budget monte de 120 a 300 s le 2026-08-21 (verdict
+  # CTO 4/4, docs/consult/2026-08-21-intraday-lock-race-answers.md) :
+  # la passe de scan a grossi avec SOL/HYPE/ZEC/RWA/T6-T8 et depassait
+  # 120 s. Un VRAI double-run (un runner pendu) depasse toujours ce
   # delai et le saut reste journalise comme la panne qu'il est.
-  if ! flock -w 120 9; then
+  WAIT_START=$SECONDS
+  if ! flock -w 300 9; then
     # LE SKIP EST UNE PANNE, PAS UN NON-ÉVÉNEMENT.
     #
     # TROUVÉ LE 2026-08-14, ET IL DURAIT DEPUIS DEUX JOURS : le dernier
@@ -49,6 +52,8 @@ if [ -z "${OI_RUNNER_REEXEC:-}" ]; then
     echo "another daily run is active — skipping" >> data/cron.log
     exit 75
   fi
+  [ $((SECONDS - WAIT_START)) -gt 2 ] && mkdir -p data \
+    && echo "$(date -u +%FT%TZ) daily-lock: waited $((SECONDS - WAIT_START))s" >> data/daily_skips.log
   # Pick up the latest code before running, so changes you push (e.g. from
   # Claude Code on mobile) take effect on the next brief. briefs/ and .env
   # are gitignored, but some runtime data files are TRACKED in git — a hard
@@ -67,10 +72,10 @@ fi
 # promises daily check-ins ("checks continue daily") — after a VPS rebuild
 # the weekend archive rows and check-ins would silently vanish. Like
 # run-intraday.sh, the runner heals its own schedule on every fire.
-CRON_LINE="30 6 * * * \$HOME/openinterests/deploy/run-daily.sh >> \$HOME/openinterests/data/cron.log 2>&1"
+CRON_LINE="33 6 * * * \$HOME/openinterests/deploy/run-daily.sh >> \$HOME/openinterests/data/cron.log 2>&1"
 if ! crontab -l 2>/dev/null | grep -qF "$CRON_LINE"; then
   ( crontab -l 2>/dev/null | grep -v "run-daily.sh"; echo "$CRON_LINE" ) | crontab - \
-    && echo "vps crontab entry updated: daily 06:30 UTC"
+    && echo "vps crontab entry updated: daily 06:33 UTC (off the */5 scan grid)"
 fi
 
 # THE HYPERLIQUID FLOW COLLECTOR — install, refresh, restart.
