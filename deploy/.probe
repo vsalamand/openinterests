@@ -1,5 +1,8 @@
-# Canal de diagnostic en lecture seule : lu par probe.yml sur push,
-# exécuté sur le VPS, jamais d'action de production. Vide ou uniquement
-# des lignes `#` = rien à tourner. Dernier usage : confirmation du
-# pattern intraday_skips sur 3 jours (2026-08-20, voir la conversation
-# de build).
+# Consultation comex/CTO (2026-08-21) : le runner intraday perd son
+# verrou a 13:02:01 pile depuis 3 jours — quel correctif ?
+# Doc merge sur main (PR #362) AVANT ce tir, discipline 2026-08-12 ;
+# consult_probe.sh hard-reset sur origin/main puis verifie le marqueur.
+bash deploy/consult_probe.sh \
+  docs/consult/2026-08-21-intraday-lock-race.md \
+  intraday-lock-race-v1 \
+  comex
