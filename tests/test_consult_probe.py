@@ -76,3 +76,23 @@ def test_a_wrong_document_version_aborts_before_spending(tmp_path):
         cwd=tmp_path, env=env, capture_output=True, text=True)
     assert r.returncode == 1
     assert "mauvaise version" in r.stdout
+
+
+def test_a_voice_structuring_its_answer_with_headers_is_one_voice(tmp_path):
+    """La régression du 2026-08-21 : un round COMPLET (4/4 voix) est
+    sorti en erreur parce que ChatGPT avait structuré sa réponse en
+    sous-sections `## CEO`, `## CPO`... malgré la consigne de forme —
+    chaque sous-section comptait comme une « voix » de moins de 300
+    caractères. Une tête de voix est `## <vendeur>`, un jeton minuscule
+    seul sur sa ligne (la forme exacte que consult.py émet) ; les
+    titres internes d'une voix ne découpent plus rien."""
+    voice = "une analyse substantielle de plus de trois cents caracteres " * 8
+    chatgpt = ("## CEO — cadrage / périmètre\ncourt.\n"
+               "## CPO — valeur lecteur & coût du temps\ncourt aussi.\n"
+               "## Risk — intégrité mesure\ncourt encore.\n"
+               f"## CTO — réponse\n{voice}\n")
+    body = (f"## claude\n{voice}\n## chatgpt\n{chatgpt}\n"
+            f"## grok\n{voice}\n---\n3/3 voices answered.\n")
+    r = _run(tmp_path, body)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "3 voix" in r.stdout

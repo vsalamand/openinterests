@@ -73,7 +73,15 @@ text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
 if "voices answered" not in text:
     print("!! SORTIE SANS SUBSTANCE : pas de bilan 'voices answered'")
     sys.exit(1)
-parts = re.split(r"^## ", text, flags=re.M)[1:]
+# UNE TETE DE VOIX EST `## <vendeur>` — un jeton minuscule SEUL sur sa
+# ligne, la forme exacte que consult.py emet (`out(f"\n## {label}\n")`).
+# Decouper sur n'importe quel `^## ` a fait sortir en erreur un round
+# COMPLET (2026-08-21, 4/4 voix) : ChatGPT avait structure sa reponse
+# en sous-sections `## CEO`, `## CPO`... malgre la consigne de forme,
+# et chaque sous-section comptait comme une « voix » de moins de 300
+# caracteres. La consigne du prompt reste (defense declarative) ; le
+# decoupage n'en depend plus (defense structurelle).
+parts = re.split(r"^## (?=[a-z][a-z0-9_-]*[ \t]*$)", text, flags=re.M)[1:]
 if len(parts) < 2:
     print(f"!! SORTIE SANS SUBSTANCE : {len(parts)} section(s) de voix")
     sys.exit(1)
