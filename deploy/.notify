@@ -1,9 +1,3 @@
-# Canal de notification : ce fichier est lu par .github/workflows/notify.yml
-# au SHA qui a déclenché le job (git show, jamais l'arbre courant en
-# écriture concurrente — même discipline que qa.yml) et son contenu est
-# envoyé VERBATIM sur Telegram, bot AGENT. Vide ou uniquement des lignes
-# `#` = aucun envoi (voir analysis/send_notify.py:is_blank).
-#
-# Pour envoyer : remplacer ce contenu par le message, commit, push sur
-# une branche non-main. Après l'envoi, remettre ce placeholder neutre —
-# la même discipline que deploy/.probe.
+Test de bout en bout du canal de notification (2026-08-22, avant la revue de demain).
+
+Si tu lis ceci sur le bot AGENT, la chaîne deploy/.notify → notify.yml → send_notify.py fonctionne en réel — la revue hebdo de dimanche pourra livrer son rapport ici. État du système au même moment : daily 06:33 tiré proprement ce matin (nouvelle ligne, zéro saut), intraday recalé à 13:03 (premier tir lundi, jour ouvré), dernier rouge résiduel du report s'éteint demain matin.
