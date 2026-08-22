@@ -103,3 +103,4 @@
 {"card_id": "74e5a19a-461e-4243-abee-a51c9a3462ed", "entry_ref": null, "event": "resolved", "exit_price": null, "r": null, "status": "no_fill", "ts": "2026-08-19T12:13:00Z"}
 {"card_id": "ba5eaea5-09ea-46f6-bc12-366371327dc8", "entry_ref": 64300.0, "event": "resolved", "exit_price": 67300.0, "mae_r": -0.2413, "mfe_r": 2.0, "r": 2.0, "status": "target_hit", "ts": "2026-08-19T16:00:00Z"}
 {"card_id": "fb28de6a-8995-400f-8847-7c7a5d7bb987", "entry_ref": 1897.5, "event": "resolved", "exit_price": 1962.5, "mae_r": -0.3908, "mfe_r": 2.0, "r": 2.0, "status": "target_hit", "ts": "2026-08-19T15:00:00Z"}
+{"card_id": "b6e5fb23-e885-4130-b72d-98f9a28808fc", "entry_ref": null, "event": "resolved", "exit_price": null, "r": null, "status": "no_fill", "ts": "2026-08-21T09:49:00Z"}
