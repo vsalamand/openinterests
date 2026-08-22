@@ -1,14 +1,5 @@
-# Sonde lecture seule (2026-08-22) : le PREMIER tir reel du daily sur
-# la nouvelle ligne 06:33 (hors grille */5) vient de partir — a-t-il
-# pris son verrou sans saut ? RIEN N'EST ECRIT.
-set -u
-cd ~/openinterests || exit 1
-
-echo "=== entetes de run de ce matin ==="
-grep -n "^=== 2026-08-22" data/cron.log 2>/dev/null | tail -5
-
-echo
-echo "=== nouvelles lignes de saut ou d'attente aujourd'hui ==="
-grep "^2026-08-22" data/daily_skips.log 2>/dev/null || echo "(aucune — ni saut ni attente > 2 s)"
-
-echo "(fin de sonde, lecture seule, rien ecrit)"
+# Canal de diagnostic en lecture seule : lu par probe.yml sur push,
+# exécuté sur le VPS, jamais d'action de production. Vide ou uniquement
+# des lignes `#` = rien à tourner. Dernier usage : premier tir réel du
+# daily à 06:33 (2026-08-22) vérifié propre — verrou pris sans saut ni
+# attente, correctif du 2026-08-21 confirmé en conditions réelles.
