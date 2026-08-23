@@ -1309,6 +1309,31 @@ def _since_last_run(text: str) -> str:
     return text[marks[-1]:] if marks else text
 
 
+def last_run_day(text: str) -> "str | None":
+    """La DATE du dernier repère de run de `text`, ou None si la fenêtre
+    n'en contient aucun.
+
+    MÊME DÉFAUT QUE LES TRACEBACKS, UN CRAN PLUS BAS, ET IL COÛTAIT PLUS
+    CHER (trouvé le 2026-08-23) : `ran_today` cherchait `=== {today}`
+    dans les 20 000 DERNIERS caractères de `cron.log`. Mesuré ce
+    matin-là : l'en-tête du run de 06:33 était à 41 163 caractères de la
+    fin — deux fois hors fenêtre — parce que le run écrit lui-même
+    beaucoup, puis le scan `*/5` empile ~20 000 caractères par heure.
+    Le contrôle concluait donc « no run logged today yet » et RENDAIT LA
+    MAIN : tous les contrôles d'effet du jour (ligne market_history,
+    carte de contrôle shadow) étaient sautés en silence, chaque jour,
+    depuis que le scan a grossi. Vert par absence, dans l'instrument
+    construit pour fermer cette classe.
+
+    Un compte d'octets ne dit rien de QUAND. On lit donc la date du
+    dernier repère RÉEL, et l'absence de repère dans la fenêtre devient
+    un signal explicite au lieu de se déguiser en « pas encore tourné ».
+    """
+    days = re.findall(r"^=== (\d{4}-\d{2}-\d{2})T\d{2}:\d{2}Z .*===\s*$",
+                      text, re.M)
+    return days[-1] if days else None
+
+
 def vps_checks(today: str) -> None:
     cron = subprocess.run(["crontab", "-l"], capture_output=True, text=True).stdout
     check("run-daily.sh" in cron, "crontab: daily 06:33 entry installed")
@@ -1434,11 +1459,21 @@ def vps_checks(today: str) -> None:
               f"traceback(s) since the last run — first: {tbs[0][:120]}")
     else:
         check(True, "no unread Python traceback since the last run")
-    ran_today = f"=== {today}" in (REPO / "data" / "cron.log").read_text(
-        encoding="utf-8", errors="ignore")[-20000:]
-    if not ran_today:
-        check(True, "no run logged today yet — journal effect checks skipped",
-              warn=False)
+    # LA DATE DU DERNIER REPÈRE, PAS UN MOTIF DANS UN TAMPON D'OCTETS
+    # (voir `last_run_day` : la fenêtre de 20 000 caractères ratait le
+    # run du matin de deux fois sa taille, et sautait en silence tous
+    # les contrôles ci-dessous).
+    last_day = last_run_day(tail)
+    if last_day is None:
+        # PAS « pas encore tourné » : la fenêtre ne porte aucun repère,
+        # donc on ne SAIT pas. Le dire, plutôt que de rendre vert.
+        check(False, "cron.log holds no run boundary in the recent window — "
+                     "journal effect checks cannot be decided (log volume?)",
+              warn=True)
+        return
+    if last_day != today:
+        check(True, f"no run logged today yet (last: {last_day}) — "
+                    "journal effect checks skipped", warn=False)
         return
     hist = (REPO / "data" / "market_history.jsonl")
     rows = [ln for ln in (hist.read_text(encoding="utf-8").splitlines()

@@ -1,42 +1,5 @@
-# Sonde lecture seule (2026-08-23) : MESURER le defaut de `ran_today`.
-# Le health check de 08:03 a dit « no run logged today yet » alors que
-# cron.log porte `=== 2026-08-23T06:33Z run ===`. Le controle lit les
-# 20 000 DERNIERS CARACTERES ; si l'entete du run est plus loin que ca,
-# tous les controles d'effet du jour sont SAUTES en silence.
-# Question : a quelle distance de la fin se trouve l'entete, et quelle
-# fenetre faudrait-il ? RIEN N'EST ECRIT.
-set -u
-cd ~/openinterests || exit 1
-
-python3 - <<'PY'
-import datetime, pathlib
-p = pathlib.Path("data/cron.log")
-raw = p.read_bytes()
-text = raw.decode("utf-8", errors="ignore")
-today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
-needle = f"=== {today}"
-print(f"taille de cron.log      : {len(raw)/1e6:.2f} Mo ({len(text)} caracteres)")
-print(f"motif cherche           : {needle!r}")
-i = text.rfind(needle)
-if i < 0:
-    print("ATTENDU MAIS ABSENT : aucun entete du jour dans TOUT le fichier")
-else:
-    dist = len(text) - i
-    print(f"derniere occurrence a   : {dist} caracteres de la fin")
-    print(f"fenetre actuelle 20 000 : {'TROUVE' if dist <= 20000 else 'MANQUE — controles du jour SAUTES'}")
-    for w in (50_000, 200_000, 500_000):
-        print(f"fenetre {w:>7}        : {'trouve' if dist <= w else 'manque'}")
-# toutes les occurrences du jour, pour voir combien de runs ont tire
-occ = [j for j in range(len(text)) if text.startswith(needle, j)]
-print(f"runs/checks journalises aujourd'hui : {len(occ)}")
-for j in occ:
-    print("   " + text[j:text.find(chr(10), j)])
-# le premier entete DU JOUR est le plus loin : c'est lui qui dimensionne
-if occ:
-    print(f"le PLUS ANCIEN entete du jour est a {len(text)-occ[0]} caracteres de la fin")
-PY
-
-echo
-echo "=== les controles d'effet qui ont ete sautes auraient-ils passe ? ==="
-echo "market_history lignes du jour : $(grep -c "\"date\": \"$(date -u +%F)\"" data/market_history.jsonl 2>/dev/null || echo 0)"
-echo "(fin de sonde, lecture seule, rien ecrit)"
+# Canal de diagnostic en lecture seule : lu par probe.yml sur push,
+# exécuté sur le VPS, jamais d'action de production. Vide ou uniquement
+# des lignes `#` = rien à tourner. Dernier usage : mesure du défaut de
+# fenêtre de `ran_today` (2026-08-23) — en-tête du run à 41 163
+# caractères de la fin contre une fenêtre de 20 000.
