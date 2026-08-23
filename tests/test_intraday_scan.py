@@ -1300,3 +1300,76 @@ def test_a_weekday_pass_is_untouched_by_the_weekend_stratum(
     ctx = card.get("context") or {}
     assert ctx.get("weekend") is False
     assert ctx.get("hour_bucket") == 9
+
+
+def _seed_t6_saturday(tmp_path, saturday):
+    """Le samedi porte la forme exacte que T6 fade (fixture unitaire de
+    test_detect_t678 transposée au niveau du scan) : une tape qui monte
+    sous achat taker agressif (delta +80/bougie) pendant que l'open
+    interest FOND — personne à squeezer, l'extrême se fade. Les 20
+    jours précédents alternent delta 0 / delta +80, donc le percentile
+    90 vaut 80 et la fenêtre du jour (cum 80×13 ≥ 80×12) le franchit.
+    Hors de la tape, tout est plat À DELTA NUL avec un OI CONSTANT :
+    aucune autre fenêtre ne peut ni presser ni voir l'OI baisser."""
+    import json
+    rows, oi_rows = [], []
+    for d in range(20, -1, -1):
+        day = saturday - d * S.DAY_S
+        for m in range(0, 1260, 5):
+            t = day + m * 60
+            i = m // 5
+            if d == 0 and 540 <= m < 840:          # 09:00-14:00, la tape
+                k = (m - 540) // 5
+                px = 70000.0 * (1 + 0.0030 * k)
+                rows.append({"t": t, "o": px, "h": px * 1.001,
+                             "l": px * 0.999, "c": px, "v": 100.0,
+                             "tb": 90.0})
+                oi_rows.append({"t": t, "oi_btc": 1000.0 * (1 - 0.002 * k)})
+            else:
+                tb = 90.0 if (d > 0 and i % 2 == 0) else 50.0
+                rows.append({"t": t, "o": 70000.0, "h": 70020.0,
+                             "l": 69980.0, "c": 70000.0, "v": 100.0,
+                             "tb": tb})
+                if d == 0:
+                    oi_rows.append({"t": t, "oi_btc": 880.0 if m >= 840
+                                    else 1000.0})
+    (tmp_path / "scan_5m_BTC.jsonl").write_text(
+        "\n".join(json.dumps(r, sort_keys=True) for r in rows) + "\n",
+        encoding="utf-8")
+    (tmp_path / "scan_oi_BTC.jsonl").write_text(
+        "\n".join(json.dumps(r, sort_keys=True) for r in oi_rows) + "\n",
+        encoding="utf-8")
+
+
+def test_a_flow_family_actually_emits_on_a_saturday(tmp_path, monkeypatch):
+    """LE TEST POSITIF exigé par le gate QA (BLOCK du 2026-08-23,
+    constats [Q1]/[Q5], tous deux fondés) : le test samedi précédent ne
+    prouvait que le chemin où RIEN ne détecte — supprimer toute la
+    branche d'émission week-end restait vert. Vert par absence, dans la
+    livraison qui prétend fermer cette classe. Ici T6 TIRE un samedi et
+    la carte écrite porte tout ce que la strate promet : bras raw,
+    ruleset intraday-2.8-weekend, contexte weekend/hour_bucket,
+    probe_axes capturés — et toujours aucun jumeau selected."""
+    scan = _scan(tmp_path, monkeypatch)
+    saturday = D + 4 * S.DAY_S
+    _seed_t6_saturday(tmp_path, saturday)
+    _seed_funding(tmp_path, rate=0.0001)
+    scan.scan_once(
+        saturday + 14 * 3600 + 300, cards_path=tmp_path / "cards.jsonl",
+        filtered_path=tmp_path / "filtered.jsonl",
+        send=None, candle_fetcher=lambda *a, **k: [],
+        funding_fetcher=lambda *a, **k: [],
+        oi_fetcher=lambda *a, **k: [], out=lambda *_: None)
+    events = journal_mod.load_events(tmp_path / "filtered.jsonl")
+    reasons = [e.get("arm_reason") or "" for e in events]
+    assert "2.2 raw: t6_cvd_oi" in reasons, reasons
+    assert not any("selected" in r for r in reasons), reasons
+    raw = next(e for e in events
+               if e.get("arm_reason") == "2.2 raw: t6_cvd_oi")
+    card = raw["card"] if "card" in raw else raw
+    assert card.get("ruleset") == "intraday-2.8-weekend"
+    ctx = card.get("context") or {}
+    assert ctx.get("weekend") is True
+    assert isinstance(ctx.get("hour_bucket"), int)
+    assert "probe_axes" in ctx, sorted(ctx)
+    assert ctx.get("family") == "t6_cvd_oi" and ctx.get("arm") == "raw"
