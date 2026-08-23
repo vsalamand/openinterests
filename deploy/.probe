@@ -1,4 +1,38 @@
 # Canal de diagnostic en lecture seule : lu par probe.yml sur push,
-# exécuté sur le VPS. Au repos — les deux rounds du 2026-08-23
-# (stages-2-3-v1, qa-gate-polling-v1) ont rendu leur avis 4/4 et leurs
-# verdicts sont repris dans docs/consult/*-answers.md.
+# exécuté sur le VPS. 2026-08-23, « Ok go » de Vincent : chiffrer
+# l'option « runner auto-hébergé » sortie du round CTO (minutes
+# facturées ≈ 0, sémantique inchangée). Deux inconnues à MESURER, pas
+# à supposer : la marge mémoire de la boîte 961 Mo, où le siège CTO a
+# déjà trouvé un OOM killer, et ce que le gate consomme réellement.
+cd ~/openinterests || exit 1
+echo "=== MEMOIRE ==="
+free -m
+echo
+echo "=== les 8 plus gros consommateurs ==="
+ps -eo rss,comm --sort=-rss | head -9 | awk '{printf "  %6.1f Mo  %s\n", $1/1024, $2}'
+echo
+echo "=== l OOM killer a-t-il frappe recemment ? ==="
+(journalctl -k --since "14 days ago" 2>/dev/null | grep -ci "out of memory\|oom-kill" \
+  || dmesg 2>/dev/null | grep -ci "out of memory\|oom-kill" || echo "0") \
+  | sed 's/^/  evenements OOM (14j) : /'
+echo
+echo "=== DISQUE ==="
+df -h / | tail -1 | awk '{print "  /  utilise "$3" sur "$2" ("$5"), libre "$4}'
+echo
+echo "=== CPU ==="
+nproc | sed 's/^/  coeurs : /'
+uptime | sed 's/^/  charge : /'
+echo
+echo "=== un runner auto-heberge est-il deja installe ? ==="
+ls -d ~/actions-runner 2>/dev/null || echo "  aucun (~/actions-runner absent)"
+systemctl list-units --type=service --state=running 2>/dev/null \
+  | grep -ci "actions.runner" | sed 's/^/  services runner actifs : /'
+echo
+echo "=== services longs deja en place (ce que le runner devrait cotoyer) ==="
+systemctl list-units --type=service --state=running --no-legend 2>/dev/null \
+  | awk '{print "  "$1}' | head -12
+echo
+echo "=== combien de temps le gate met-il VRAIMENT, cote VPS ? ==="
+grep -h "exit code du gate\|=== base " data/cron.log 2>/dev/null | tail -4 | sed 's/^/  /'
+echo "  (le gate tourne via run-qa.sh, pas dans cron.log — reference : les"
+echo "   logs de job GitHub donnent 1:48 a 2:35 pour l etape SSH)"
