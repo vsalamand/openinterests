@@ -184,3 +184,43 @@ def wrap_send(send, env: dict, *, muted_tokens):
         return send(token, chat_id, text, *a, **kw)
 
     return _send
+
+
+def wrap_send_photo(send_photo, env: dict, *, muted_tokens):
+    """`send_photo`, mais muet vers les destinations du produit lecteur —
+    le pendant image de `wrap_send`.
+
+    TROUVÉ 2026-08-23 (revue hebdo) : `wrap_send` ne couvrait que
+    `telegram_send`. Le chart de plan (`_send_plan_chart`) appelle
+    `send_photo` directement avec le jeton/chat BRUTS du bot BRIEF —
+    jamais enveloppé — donc chaque check-in (5 jours sur 7) et chaque
+    resend depuis le cache envoyaient encore l'image du plan, légende
+    entrée/cible/invalidation comprise, pendant que le texte se taisait.
+    Exactement le brief perdant que la décision du 2026-08-15 existe
+    pour arrêter de publier, un canal que la première version de
+    l'enveloppe n'a jamais couvert.
+
+    Signature différente de `wrap_send` à dessein — `text or ""` ne
+    tient pas pour un chemin de fichier PNG, donc pas de réutilisation
+    générique ici, sous peine de faire planter le log de suppression."""
+    if not is_shadow(env):
+        return send_photo
+
+    def _noop(*a, **kw):
+        return None
+    if send_photo is None:
+        return _noop
+    muted = {t for t in (muted_tokens or ()) if t}
+    mute_all = not muted
+    # `mute_all` est déjà annoncé par `wrap_send` pour le même run — pas
+    # de second CANNOT_MUTE ici, un seul suffit à alerter.
+
+    def _send_photo(token, chat_id, png_path, *a, **kw):
+        if mute_all or token in muted:
+            caption = kw.get("caption") or (a[0] if a else "")
+            print(f"[shadow] chart lecteur supprimé : "
+                  f"{(caption or '(sans légende)')[:70]}")
+            return None
+        return send_photo(token, chat_id, png_path, *a, **kw)
+
+    return _send_photo

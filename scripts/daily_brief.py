@@ -32,6 +32,7 @@ from openinterests import levels_tracker
 from openinterests import weekly_report
 from openinterests.cards import emit as cards_emit
 from openinterests.cards import resolver as cards_resolver
+from openinterests.cards.ruleset import X_SETUPS_RULESET
 from openinterests.metrics import append_metrics
 from openinterests import gen_budget
 from openinterests import shadow
@@ -2047,6 +2048,13 @@ def run(*, getter, poster, client, telegram_send, now_ts, env,
         # le dit ; le pipeline continue.
         telegram_send = shadow.wrap_send(telegram_send, env,
                                          muted_tokens=muted)
+        # LE CHART DU PLAN A SA PROPRE FONCTION D'ENVOI, DONC SA PROPRE
+        # ENVELOPPE (revue hebdo 2026-08-23) : `wrap_send` ne couvrait
+        # que `telegram_send`, si bien que `_send_plan_chart` envoyait
+        # encore l'image (légende entrée/cible/invalidation) sur le bot
+        # BRIEF à chaque check-in et resend, texte muet ou pas.
+        send_photo = shadow.wrap_send_photo(send_photo, env,
+                                            muted_tokens=muted)
         print(f"[shadow] {shadow.BANNER}")
         print(f"[shadow] {shadow.EXIT_CONDITION}")
 
@@ -2063,7 +2071,7 @@ def run(*, getter, poster, client, telegram_send, now_ts, env,
         # sur le fetcher HL du pipeline — même clause de venue que les
         # cartes at_signal, portée par le ruleset.
         return ((c.get("management") or {}).get("entry") != "at_signal"
-                and c.get("ruleset") != "x-setups-1.0")
+                and c.get("ruleset") != X_SETUPS_RULESET)
     try:
         new_events: list = []
         n_ev = cards_resolver.run_resolver(cards_path, poster=poster,
