@@ -121,8 +121,23 @@ def check(ok: bool, label: str, warn: bool = False) -> None:
 #: alarm meant to detect a dead product was being kept green by the
 #: artefacts that keep running after it dies — its own failure class,
 #: on its first day.
+#: 2026-08-23 ajoute les trois RAPPORTS D'ANALYSE du dimanche, et c'est
+#: la MÊME classe une troisième fois : l'étape 7, le recensement de
+#: sélection et la calibration par axe (livrés les 15-16 août) portent
+#: la forme `{date}-*.md` et n'ont jamais rejoint cette liste. Ils sont
+#: donc comptés comme des LIVRAISONS : `product_is_alive` aurait tenu
+#: ses deux alarmes au vert un dimanche où le produit n'a rien publié —
+#: y compris « le dernier brief COMPLET a 6 jours, le produit est mort
+#: derrière une surface verte », que trois fichiers d'analyse suffisent
+#: à éteindre. Masqué aujourd'hui par le cran zéro (qui lit la
+#: fraîcheur de market_history), donc dormant jusqu'au jour où le
+#: shadow sort — c'est-à-dire le jour exact où l'alarme redevient
+#: nécessaire. Trouvé en démasquant le saut silencieux de `ran_today` :
+#: le WARN « un brief complet émet une carte de contrôle » réclamait
+#: une carte shadow pour trois rapports d'analyse.
 DERIVED_SUFFIXES = ("-panel-", "-tactical", "-agent", "-x.md",
-                    "-dashboard", "-tenx", "-checkin")
+                    "-dashboard", "-tenx", "-checkin",
+                    "-stage7", "-selection", "-calibration")
 
 #: A CHECK-IN IS A DELIVERY, just not a full brief: on a non-swing day
 #: it is the whole product. `product_is_alive` counts it in its first
