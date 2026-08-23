@@ -1,7 +1,21 @@
 # Canal de diagnostic en lecture seule : lu par probe.yml sur push,
 # exécuté sur le VPS, jamais d'action de production. Vide ou uniquement
-# des lignes `#` = rien à tourner. Usage courant (2026-08-23) : round
-# CPO+Risk sur le flux quotidien de setups X (doc mergé sur main avant
-# ce tir ; la synchronisation vit DANS consult_probe.sh sous
-# /tmp/oi-tree.lock).
-bash deploy/consult_probe.sh docs/consult/2026-08-23-daily-x-setups.md daily-x-setups-v1 comex
+# des lignes `#` = rien à tourner. Usage courant (2026-08-23) : Vincent
+# n'a reçu aucun message Telegram alors que notify.yml (run
+# 32654062537) a imprimé "notification Telegram envoyée (bot AGENT)"
+# à 17:12:10 UTC — vérifier quel bot/chat a réellement reçu l'appel
+# API, sans rien envoyer de nouveau (read-only : getMe + getChat).
+set -a; [ -f .env ] && . ./.env; set +a
+echo "=== jetons presents ==="
+[ -n "${OI_TG_TOKEN_AGENT:-}" ] && echo "OI_TG_TOKEN_AGENT: present (finit par ...${OI_TG_TOKEN_AGENT: -6})" || echo "OI_TG_TOKEN_AGENT: ABSENT"
+[ -n "${OI_TG_CHAT_AGENT:-}" ] && echo "OI_TG_CHAT_AGENT: ${OI_TG_CHAT_AGENT}" || echo "OI_TG_CHAT_AGENT: ABSENT"
+[ -n "${TELEGRAM_CHAT_ID:-}" ] && echo "TELEGRAM_CHAT_ID (fallback): ${TELEGRAM_CHAT_ID}" || echo "TELEGRAM_CHAT_ID (fallback): ABSENT"
+echo "=== getMe (identite du bot AGENT) ==="
+curl -s "https://api.telegram.org/bot${OI_TG_TOKEN_AGENT}/getMe"
+echo
+echo "=== getChat (chat cible OI_TG_CHAT_AGENT) ==="
+curl -s "https://api.telegram.org/bot${OI_TG_TOKEN_AGENT}/getChat?chat_id=${OI_TG_CHAT_AGENT}"
+echo
+echo "=== dernieres updates recues par ce bot (pour reperer le bon chat_id) ==="
+curl -s "https://api.telegram.org/bot${OI_TG_TOKEN_AGENT}/getUpdates?limit=5"
+echo
