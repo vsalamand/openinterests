@@ -1,9 +1,8 @@
 # Canal de diagnostic en lecture seule : lu par probe.yml sur push,
 # exécuté sur le VPS, jamais d'action de production. Vide ou uniquement
-# des lignes `#` = rien à tourner. Dernier usage (2026-08-23) : mesure
-# du tape week-end pour la question de Vincent (volume 0,45x, range
-# 0,43x de la semaine ; aucune carte jamais ÉMISE un week-end).
-# Leçon reprise au passage, épinglée par test_hlflow_effect.py : une
-# sonde qui fetch/reset l'arbre partagé DOIT prendre /tmp/oi-tree.lock
-# (flock -w) — celle de la mesure ne le faisait pas, le suite l'a
-# bloquée au push suivant. Le garde-fou a fonctionné.
+# des lignes `#` = rien à tourner. Usage courant (2026-08-23) : round de
+# consultation CPO+Risk sur la question week-end de Vincent — le doc est
+# mergé sur main AVANT ce tir (leçon d'ordre du 2026-08-12), et la
+# synchronisation de l'arbre vit DANS consult_probe.sh, sous
+# /tmp/oi-tree.lock.
+bash deploy/consult_probe.sh docs/consult/2026-08-23-weekend-intraday.md weekend-intraday-v1 comex
