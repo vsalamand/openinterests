@@ -1,5 +1,5 @@
 # Canal de diagnostic en lecture seule : lu par probe.yml sur push,
 # exécuté sur le VPS, jamais d'action de production. Vide ou uniquement
-# des lignes `#` = rien à tourner. Dernier usage : identification du
-# WARN démasqué par le correctif de `ran_today` (2026-08-23) — les trois
-# rapports d'analyse du dimanche comptaient comme des briefs lecteur.
+# des lignes `#` = rien à tourner. Dernier usage : datation des sauts du
+# verrou intraday contre le correctif du 21/08 (2026-08-23) — les deux
+# sauts restants sont du 20 et du 21, antérieurs au correctif.

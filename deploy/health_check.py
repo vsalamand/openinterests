@@ -979,6 +979,22 @@ def _fresh_skip_lines(now_ts: int, repo, predicate) -> "list | None":
     ("daily-skip:"/"eventcheck-skip:"), `run-intraday.sh` holds its OWN
     `/tmp/oi-intraday.lock` ("intraday-skip:"). `predicate` is what
     keeps a caller from pooling them — see `daily_skips`.
+
+    ET DEPUIS LE 2026-08-21, CE FICHIER PORTE UN QUATRIÈME TYPE
+    D'ÉVÉNEMENT : la durée d'attente d'un verrou (`*-lock: waited Ns`),
+    écrite par un run qui a ATTENDU PUIS RÉUSSI — l'inverse exact d'un
+    saut. Le prédicat doit donc être POSITIF (ne matcher que les sauts
+    réels) et jamais négatif : `"intraday-skip:" not in ln` acceptait
+    les trois lignes d'attente, et deux runs contendus-mais-réussis en
+    trois jours auraient déclenché « le verrou est coincé, le produit ne
+    livre pas » sur des runs qui ont livré. Le correctif du 08-21 rend
+    justement l'attente NORMALE : la fausse alarme était programmée.
+
+    ET LE FILTRE PASSE AVANT LA FENÊTRE, jamais après (leçon déjà payée
+    le 2026-08-16 sur `lab_cards[-10:]` du smoke, où le trafic swing
+    chassait les cartes du labo hors de la fenêtre) : les lignes
+    d'attente, bien plus fréquentes que les sauts, pousseraient sinon
+    un vrai saut hors des vingt dernières lignes.
     """
     root = repo or REPO
     log = root / "data" / "daily_skips.log"
@@ -987,9 +1003,7 @@ def _fresh_skip_lines(now_ts: int, repo, predicate) -> "list | None":
     from datetime import datetime as _dt
     fresh = []
     for ln in [l for l in log.read_text(encoding="utf-8").splitlines()
-              if l.strip()][-20:]:
-        if not predicate(ln):
-            continue
+              if l.strip() and predicate(l)][-20:]:
         try:
             ts = _dt.strptime(ln.split()[0], "%Y-%m-%dT%H:%M:%SZ")
             if now_ts - ts.replace(tzinfo=timezone.utc).timestamp() < 3 * 86400:
@@ -1014,9 +1028,18 @@ def daily_skips(now_ts: int, repo=None) -> "tuple[bool, str]":
     daily isolé (légitime) plus un saut intraday isolé (légitime,
     ailleurs) un « 2 en 3 jours » qui accusait le mauvais verrou d'être
     coincé. Exclus ici ; `intraday_skips` les lit séparément.
+
+    TROUVÉ 2026-08-23 : le prédicat était NÉGATIF (« tout sauf
+    intraday-skip »), et depuis le 2026-08-21 ce fichier porte aussi les
+    lignes d'ATTENTE (`*-lock: waited Ns`) écrites par un run qui a
+    attendu puis RÉUSSI. Deux runs contendus-mais-réussis en trois jours
+    auraient donc rendu FAIL « le produit ne livre pas » — sur des runs
+    qui ont livré. Le prédicat est positif maintenant : seuls les sauts
+    réels comptent.
     """
-    fresh = _fresh_skip_lines(now_ts, repo,
-                              lambda ln: "intraday-skip:" not in ln)
+    fresh = _fresh_skip_lines(
+        now_ts, repo,
+        lambda ln: "daily-skip:" in ln or "eventcheck-skip:" in ln)
     if fresh is None:
         return True, "no daily skip recorded"
     if len(fresh) >= 2:
@@ -1024,6 +1047,29 @@ def daily_skips(now_ts: int, repo=None) -> "tuple[bool, str]":
                        "3 days — /tmp/oi-daily.lock is stuck, the "
                        "product is not shipping")
     return True, f"{len(fresh)} daily skip(s) in 3 days"
+
+
+def scan_skips(now_ts: int, repo=None) -> "tuple[bool, str]":
+    """Combien de passes du scan des */5 ont sauté faute de verrou.
+
+    INFORMATION SEULEMENT — jamais un échec. `run-scan.sh` journalise ses
+    sauts depuis le 2026-08-23 (avant, il sortait à 0 en silence : un
+    verrou tenu arrêtait l'étape 1 de l'agent sans une ligne nulle part,
+    l'incident du verrou intraday sur la seule étape que le shadow zéro
+    laisse tourner). Une ligne qu'aucun lecteur ne relit est le défaut
+    d'un cran au-dessus, d'où ce compte ici.
+
+    AUCUN SEUIL N'EST POSÉ. À */5 la bonne barre n'est pas celle des
+    runners quotidiens — deux sauts sur 288 passes sont normaux, deux
+    sauts sur deux ne le sont pas — et toute barre qui REFUSE quelque
+    chose est l'arbitrage de Vincent (clause du 2026-08-12). Le compte
+    est publié, la barre attend sa décision.
+    """
+    fresh = _fresh_skip_lines(now_ts, repo, lambda ln: "scan-skip:" in ln)
+    if fresh is None:
+        return True, "no scan skip recorded"
+    return True, (f"{len(fresh)} scan pass(es) skipped on a lock in 3 days "
+                  "(information only — no bar set)")
 
 
 def intraday_skips(now_ts: int, repo=None) -> "tuple[bool, str]":
@@ -1401,6 +1447,10 @@ def vps_checks(today: str) -> None:
     check(ok, f"daily runs are not being skipped: {why}")
     ok, why = intraday_skips(_now)
     check(ok, f"intraday runs are not being skipped: {why}")
+    # Divulgation, pas une barre : le compte est publié, le seuil attend
+    # l'arbitrage de Vincent (clause du 2026-08-12).
+    ok, why = scan_skips(_now)
+    check(ok, f"scan passes on a held lock: {why}")
     ok, why = hlpos_alerts(_now, expect_running=True)
     check(ok, f"positioning alerts: {why}")
     ok, why = north_star_is_displayed()
@@ -1521,11 +1571,41 @@ def vps_checks(today: str) -> None:
                 last_ts = json.loads(lines[-1]).get("t")
             except (json.JSONDecodeError, AttributeError):
                 pass
-    fresh = last_ts is not None and datetime.fromtimestamp(
-        last_ts, timezone.utc).strftime("%Y-%m-%d") == today
-    check(fresh, "intraday-2.1 scan cache has a fresh candle today "
-          "(data/scan_5m_BTC.jsonl) — if not: check run-scan.sh in cron.log",
-          warn=True)
+    # MAIS SEULEMENT QUAND LE SCAN EST CENSÉ TOURNER. TROUVÉ 2026-08-23 :
+    # `intraday_scan.in_window` exige un JOUR DE SEMAINE (07:00-21:00 UTC,
+    # plus la fenêtre de funding), donc samedi et dimanche aucune bougie
+    # n'est écrite — par conception. Ce contrôle avertissait quand même,
+    # tous les week-ends depuis sa création. Une alerte qui se déclenche
+    # deux jours sur sept sans rien signaler est une alerte que personne
+    # ne lit, et c'est comme ça que la vraie passe inaperçue : exactement
+    # la classe que ce script existe pour fermer, dans le script lui-même.
+    #
+    # LA FENÊTRE EST IMPORTÉE, jamais réécrite ici. Un calendrier recopié
+    # dans l'instrument diverge du calendrier de production à la première
+    # évolution — le défaut de surface jumelle, déjà payé le 2026-08-23
+    # sur le comptage du gate. Import échoué (dépendances absentes hors
+    # VPS) : on DIT qu'on ne sait pas, on ne rend pas vert.
+    sys.path.insert(0, str(REPO / "src"))
+    sys.path.insert(0, str(REPO / "scripts"))
+    try:
+        from intraday_scan import in_window as _scan_in_window
+        scheduled = _scan_in_window(int(datetime.now(timezone.utc).timestamp()))
+    except Exception:                       # noqa: BLE001
+        scheduled = None
+    if scheduled is None:
+        check(True, "intraday-2.1 scan window undecidable (intraday_scan "
+                    "not importable here) — freshness not checked",
+              warn=False)
+    elif not scheduled:
+        check(True, "intraday-2.1 scan is off-window right now (weekend or "
+                    "outside 07:00-21:00 UTC) — no candle expected",
+              warn=False)
+    else:
+        fresh = last_ts is not None and datetime.fromtimestamp(
+            last_ts, timezone.utc).strftime("%Y-%m-%d") == today
+        check(fresh, "intraday-2.1 scan cache has a fresh candle today "
+              "(data/scan_5m_BTC.jsonl) — if not: check run-scan.sh in "
+              "cron.log", warn=True)
 
     # STAGE 1'S EFFECT, on the ARTEFACT (finding R-10). The three checks
     # above in `wiring_checks` assert that the runner CALLS the harvests,

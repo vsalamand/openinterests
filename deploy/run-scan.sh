@@ -14,14 +14,34 @@
 # freeze decision counts on. Hold BOTH of their locks (non-blocking) before
 # writing anything: a busy slot just skips this pass, the next one 5
 # minutes later picks it back up, and nothing is ever lost silently.
+#
+# ET UN SAUT SE JOURNALISE. TROUVÉ 2026-08-23 : les trois `flock -n ...
+# || exit 0` ci-dessous sortaient en silence, sans une ligne nulle part.
+# Le commentaire au-dessus affirme « nothing is ever lost silently » — et
+# c'est faux dès qu'un verrou reste tenu : chaque passe des */5 sort à 0,
+# l'étape 1 de l'agent (celle qui trouve les candidats, donc la seule
+# avec l'étape 4 à produire du R) s'arrête net, et rien ne l'écrit. C'est
+# mot pour mot l'incident du verrou intraday, cinq jours muets, sur la
+# seule étape que le shadow zéro laisse tourner.
+# Journalisé comme les trois runners, dans le MÊME fichier : une ligne
+# `scan-skip:` horodatée par passe sautée. Information seulement — aucun
+# seuil n'est posé ici : à */5 la bonne barre n'est pas celle des runners
+# quotidiens, et toute barre qui REFUSE quelque chose est l'arbitrage de
+# Vincent (clause du 2026-08-12).
+_skip() {
+  mkdir -p "$HOME/openinterests/data"
+  echo "$(date -u +%FT%TZ) scan-skip: $1" \
+    >> "$HOME/openinterests/data/daily_skips.log"
+  exit 0
+}
 set -u
 cd "$HOME/openinterests" || exit 0
 exec 9>"$HOME/openinterests/data/.scan.lock"
-flock -n 9 || exit 0
+flock -n 9 || _skip "another scan pass holds data/.scan.lock"
 exec 7>/tmp/oi-daily.lock
-flock -n 7 || exit 0
+flock -n 7 || _skip "a daily run holds /tmp/oi-daily.lock"
 exec 8>/tmp/oi-intraday.lock
-flock -n 8 || exit 0
+flock -n 8 || _skip "an intraday run holds /tmp/oi-intraday.lock"
 set -a
 [ -f .env ] && . ./.env
 set +a

@@ -103,6 +103,46 @@ def _calls_line(outcomes_path, since: float, until: float) -> str:
     return f"Calls: {len(outs)} scored — " + ", ".join(parts)
 
 
+def is_gate_rejection(m: dict) -> bool:
+    """La ligne de métriques est-elle un REJET DU GATE — un brief qui
+    n'a jamais été publié ?
+
+    TROUVÉ LE 2026-08-23, sur le vrai journal du VPS, en chassant une
+    contradiction que le panel signalait depuis deux semaines : OPS
+    disait « 0 rejet / 102 générations » quand PRODUITS disait « 34
+    run(s) published nothing (34 gate) ». Les deux comptaient
+    `passed is False` — mais `passed` porte DEUX sens selon l'étape qui
+    écrit la ligne :
+
+      * au gate (`daily_brief` ~l.2631) : le brief est mort, rien n'est
+        parti, `lint_pass: False`, plus `gate_class` depuis le 14/08 ;
+      * APRÈS publication (~l.2719) : `passed` est le verdict du JUGE,
+        et `lint_pass: True`. Le brief a été rendu, envoyé sur Telegram,
+        ses cartes émises — il a simplement scoré sous la barre.
+
+    Les 34 « rejets gate » du dashboard étaient les seconds : 34 briefs
+    PUBLIÉS. Le nombre le plus fort de la page — celui que le panel
+    lisait comme une panne de production — parlait de qualité
+    éditoriale, sous une étiquette qui disait l'inverse. Le compte réel
+    de rejets du gate sur trente jours est zéro.
+
+    LE DISCRIMINANT EST `lint_pass`, PAS `gate_class` : le gate écrit
+    `lint_pass: False` DEPUIS TOUJOURS, là où `gate_class` n'existe que
+    depuis le 2026-08-14 — s'ancrer dessus effacerait silencieusement
+    l'historique d'avant. Les trois autres écrivains de `passed: False`
+    (données de base absentes, plafond de génération, API de génération
+    morte) posent tous `aborted`, d'où l'exclusion.
+
+    ET IL Y A UNE SEULE IMPLÉMENTATION, importée par les deux lecteurs.
+    C'est exactement le défaut de surface jumelle que ce projet paie en
+    boucle : une décision réécrite à deux endroits diverge à la première
+    évolution — ici dès que le juge a commencé à écrire `passed`.
+    """
+    return (m.get("passed") is False
+            and m.get("lint_pass") is False
+            and not m.get("aborted"))
+
+
 def _product_lines(rows: list) -> list:
     out = []
     for product, label in (("swing", "Swing"), ("intraday", "Day Trade")):
@@ -113,7 +153,11 @@ def _product_lines(rows: list) -> list:
         gen = [m for m in prows if (m.get("attempts") or 0) > 0]
         judged = [m for m in prows if m.get("judge_accuracy") is not None]
         aborted = [m for m in prows if m.get("aborted")
-                   or m.get("passed") is False]
+                   or is_gate_rejection(m)]
+        # SOUS LA BARRE DU JUGE, ce n'est PAS « rien publié » : le brief
+        # est parti. Compté à part, jamais fondu dans les pannes.
+        below_bar = [m for m in prows if m.get("passed") is False
+                     and not is_gate_rejection(m) and not m.get("aborted")]
         line = f"{label}: {len(gen)} brief(s)"
         if judged:
             acc = sum(m["judge_accuracy"] for m in judged) / len(judged)
@@ -130,14 +174,15 @@ def _product_lines(rows: list) -> list:
             # what went wrong (round 14). The two causes need different
             # actions: a gate failure is the read's problem, a starved run
             # is the data's.
-            gate = [m for m in aborted if m.get("passed") is False
-                    and not m.get("aborted")]
+            gate = [m for m in aborted if is_gate_rejection(m)]
             starved = [m for m in aborted if m.get("aborted")]
             why = ", ".join(p for p in (f"{len(gate)} gate" if gate else "",
                                         f"{len(starved)} data" if starved
                                         else "") if p)
             line += (f" · {len(aborted)} run(s) published nothing"
                      + (f" ({why})" if why else ""))
+        if below_bar:
+            line += f" · {len(below_bar)} published under the judge bar"
         out.append(line)
     checkins = sum(1 for m in rows if m.get("checkin"))
     if checkins:
@@ -309,17 +354,30 @@ def gate_kpi_line(rows: list) -> str:
     dit quoi corriger : le comptage du 14 août a montré six rejets sur
     onze pour un seul acronyme absent d'un dictionnaire.
     """
-    fails = [m for m in rows
-             if not m.get("passed") and not m.get("aborted")
-             and (m.get("gate_class") or m.get("gate_violation"))]
-    total = len([m for m in rows if m.get("passed")]) + len(fails)
+    fails = [m for m in rows if is_gate_rejection(m)]
+    # LE DÉNOMINATEUR EST « CE QUI A ÉTÉ GÉNÉRÉ », littéralement :
+    # `attempts > 0`, le même critère que la ligne PRODUITS. Il comptait
+    # `passed` truthy, ce qui mélangeait DEUX populations étrangères au
+    # gate (2026-08-23, troisième défaut de la même ligne) :
+    #   * un brief publié puis scoré sous la barre du JUGE avait
+    #     `passed: False` et disparaissait des DEUX termes du taux ;
+    #   * un check-in, une réutilisation de cache et une journée en
+    #     shadow zéro écrivent tous `passed: True, attempts: 0` — aucune
+    #     génération, aucun appel au gate. Sous shadow zéro, où RIEN
+    #     n'est généré depuis le 16/08, la ligne annonçait quand même
+    #     « 0 rejet / 36 générations » : vert par absence, dans le KPI.
+    # Un taux dont numérateur et dénominateur viennent de populations
+    # différentes n'est pas une mesure faible, c'est une autre quantité
+    # (clause du 2026-08-15). Zéro génération se dit maintenant.
+    total = len([m for m in rows
+                 if (m.get("attempts") or 0) > 0 and not m.get("aborted")])
     if not total:
         return "Gate: no generation this week"
     if not fails:
         return f"Gate: 0 rejection / {total} generations"
     classes: dict = {}
     for m in fails:
-        k = m.get("gate_class") or "unknown"
+        k = m.get("gate_class") or "cause not journalled (before 08-14)"
         classes[k] = classes.get(k, 0) + 1
     top, n = max(classes.items(), key=lambda kv: kv[1])
     burned = sum(float(m.get("cost_usd") or 0.0) for m in fails)

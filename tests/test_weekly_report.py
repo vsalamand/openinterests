@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 
+from openinterests import weekly_report as wr
 from openinterests.weekly_report import build_report
 
 NOW = int(datetime(2026, 7, 31, 6, 30, tzinfo=timezone.utc).timestamp())  # a Friday
@@ -64,11 +65,11 @@ def test_a_run_that_published_nothing_says_why(tmp_path):
     a starved run is the data's."""
     metrics = [
         {"ts": "2026-07-28T06:30Z", "product": "swing", "passed": False,
-         "attempts": 2},
+         "lint_pass": False, "attempts": 2},
         {"ts": "2026-07-29T06:30Z", "product": "swing", "passed": False,
-         "attempts": 1},
+         "lint_pass": False, "attempts": 1},
         {"ts": "2026-07-29T06:31Z", "product": "swing", "aborted": True,
-         "attempts": 0},
+         "lint_pass": False, "attempts": 0},
     ]
     text = build_report(now_ts=NOW, **_paths(tmp_path, metrics))
     assert "3 run(s) published nothing (2 gate, 1 data)" in text
@@ -341,3 +342,96 @@ def test_the_pooled_line_names_the_cards_the_product_lines_drop(tmp_path):
             if l.startswith("R cumulé")][0]
     assert "-2.00R sur 2 résolutions" in line, line
     assert "dont 1 d'avant le redémarrage" in line, line
+
+
+def _judge_row(ts, passed, product="swing", asset="BTC"):
+    """La ligne écrite APRÈS publication : le brief est parti sur
+    Telegram, `passed` porte le verdict du JUGE, `lint_pass` est vrai."""
+    return {"ts": ts, "asset": asset, "product": product, "attempts": 2,
+            "passed": passed, "lint_pass": True, "cost_usd": 0.4,
+            "judge_accuracy": 3.0, "judge_recipe": 3.0, "judge_voice": 3.0}
+
+
+def _gate_row(ts, product="swing", asset="BTC", klass="ban"):
+    """La ligne écrite AU GATE : rien n'est publié."""
+    return {"ts": ts, "asset": asset, "product": product, "attempts": 2,
+            "passed": False, "lint_pass": False, "cost_usd": 0.4,
+            "gate_violation": "banned word", "gate_class": klass}
+
+
+def test_a_brief_under_the_judge_bar_is_not_a_gate_rejection():
+    """TROUVÉ 2026-08-23 sur le journal réel du VPS, en chassant une
+    contradiction que le panel signalait depuis deux semaines : OPS
+    « 0 rejet / 102 générations » contre PRODUITS « 34 run(s) published
+    nothing (34 gate) ». Les 34 étaient des briefs PUBLIÉS — envoyés,
+    cartes émises — scorés sous la barre du juge. Le nombre le plus fort
+    du dashboard parlait de qualité éditoriale sous une étiquette qui
+    annonçait une panne de production."""
+    rows = [_judge_row("2026-08-20T06:34Z", False),
+            _judge_row("2026-08-21T06:34Z", False, asset="ETH"),
+            _judge_row("2026-08-22T06:34Z", True)]
+    lines = wr._product_lines(rows)
+    text = "\n".join(lines)
+    assert "published nothing" not in text, text
+    assert "2 published under the judge bar" in text, text
+    assert wr.gate_kpi_line(rows) == "Gate: 0 rejection / 3 generations"
+
+
+def test_a_real_gate_rejection_is_still_counted_on_both_surfaces():
+    rows = [_gate_row("2026-08-20T06:34Z"),
+            _judge_row("2026-08-21T06:34Z", True)]
+    text = "\n".join(wr._product_lines(rows))
+    assert "1 run(s) published nothing (1 gate)" in text, text
+    assert "under the judge bar" not in text, text
+    line = wr.gate_kpi_line(rows)
+    assert "1 rejection(s) / 2 generations (50%)" in line, line
+    assert "top cause `ban`" in line, line
+
+
+def test_a_pre_instrumentation_gate_rejection_is_not_erased():
+    """`gate_class` n'existe que depuis le 2026-08-14 ; `lint_pass:
+    False` depuis toujours. S'ancrer sur la classe effacerait
+    silencieusement l'historique — l'ancien OPS le faisait."""
+    old = _gate_row("2026-08-01T06:34Z")
+    del old["gate_class"], old["gate_violation"]
+    assert wr.is_gate_rejection(old)
+    line = wr.gate_kpi_line([old, _judge_row("2026-08-02T06:34Z", True)])
+    assert "1 rejection(s) / 2 generations" in line, line
+    assert "before 08-14" in line, line
+
+
+def test_a_starved_run_is_never_read_as_a_gate_rejection():
+    starved = {"ts": "2026-08-20T06:34Z", "asset": "BTC", "product": "swing",
+               "attempts": 0, "passed": False, "lint_pass": False,
+               "aborted": "core-data-missing"}
+    assert not wr.is_gate_rejection(starved)
+    text = "\n".join(wr._product_lines([starved]))
+    assert "1 run(s) published nothing (1 data)" in text, text
+
+
+def test_a_shadow_zero_day_is_not_counted_as_a_generation():
+    """TROUVÉ 2026-08-23, troisième défaut de la même ligne. Un
+    check-in, une réutilisation de cache et une journée en shadow zéro
+    écrivent tous `passed: True, attempts: 0` : aucune génération,
+    aucun appel au gate. Le dénominateur comptait `passed` truthy, donc
+    sous shadow zéro — où plus rien n'est généré depuis le 16/08 — la
+    ligne OPS annonçait « 0 rejet / 36 générations ». Vert par absence,
+    dans le KPI qui existe pour mesurer le gate."""
+    rows = [{"passed": True, "lint_pass": True, "attempts": 0,
+             "checkin": True},
+            {"passed": True, "lint_pass": True, "attempts": 0,
+             "cached": True},
+            {"passed": True, "lint_pass": True, "attempts": 0,
+             "shadow_zero": True}]
+    assert wr.gate_kpi_line(rows) == "Gate: no generation this week"
+
+
+def test_the_rate_counts_only_what_actually_reached_the_gate():
+    rows = [_gate_row("2026-08-20T06:34Z"),
+            _judge_row("2026-08-20T06:34Z", True, asset="ETH"),
+            {"passed": True, "lint_pass": True, "attempts": 0,
+             "checkin": True},
+            {"passed": False, "lint_pass": False, "attempts": 0,
+             "aborted": "core-data-missing"}]
+    line = wr.gate_kpi_line(rows)
+    assert "1 rejection(s) / 2 generations (50%)" in line, line

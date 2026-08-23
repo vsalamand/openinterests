@@ -134,3 +134,73 @@ def test_a_waited_lock_leaves_its_duration_in_the_skip_journal(tmp_path):
         line = next(ln for ln in journal.splitlines() if tag in ln)
         waited = int(line.split("waited ", 1)[1].rstrip("s"))
         assert waited >= 2, f"{name}: durée journalisée invraisemblable"
+
+
+def test_a_scan_pass_that_cannot_take_a_lock_journals_instead_of_vanishing(
+        tmp_path):
+    """TROUVÉ 2026-08-23. `run-scan.sh` sortait sur `flock -n ... ||
+    exit 0` — trois fois, en silence, sans une ligne nulle part. Son
+    propre commentaire affirme « nothing is ever lost silently », et
+    c'est faux dès qu'un verrou reste tenu : chaque passe des */5 sort à
+    0, l'étape 1 de l'agent s'arrête net et rien ne l'écrit. Mot pour
+    mot l'incident du verrou intraday — cinq jours muets — sur la seule
+    étape que le shadow zéro laisse tourner.
+
+    Preuve d'EFFET, comme le test au-dessus : le bloc RÉEL du fichier
+    est exécuté contre un détenteur réel, verrou substitué."""
+    import subprocess
+    import time
+    sh = (REPO / "deploy" / "run-scan.sh").read_text(encoding="utf-8")
+    for held, tag in ((".scan.lock", "data/.scan.lock"),
+                      ("/tmp/oi-daily.lock", "/tmp/oi-daily.lock"),
+                      ("/tmp/oi-intraday.lock", "/tmp/oi-intraday.lock")):
+        workdir = tmp_path / held.replace("/", "_")
+        (workdir / "openinterests" / "data").mkdir(parents=True)
+        home = workdir
+        block = ("_skip() {" + sh.split("_skip() {", 1)[1]
+                 .split("set -a", 1)[0])
+        lock = workdir / "openinterests" / "data" / (
+            ".scan.lock" if held == ".scan.lock" else "other.lock")
+        block = block.replace('"$HOME/openinterests"', str(home / "openinterests"))
+        block = block.replace('$HOME/openinterests', str(home / "openinterests"))
+        if held != ".scan.lock":
+            block = block.replace(held, str(lock))
+        holder = subprocess.Popen(["flock", str(lock), "-c", "sleep 3"])
+        time.sleep(0.3)
+        try:
+            r = subprocess.run(["bash", "-c", block], capture_output=True,
+                               text=True, timeout=30)
+            assert r.returncode == 0, f"{tag}: {r.returncode} {r.stderr}"
+        finally:
+            holder.wait()
+        journal = (home / "openinterests" / "data"
+                   / "daily_skips.log").read_text(encoding="utf-8")
+        assert "scan-skip:" in journal, f"{tag}: saut non journalisé"
+        assert tag.split("/")[-1] in journal, journal
+
+
+def test_a_scan_skip_is_counted_by_neither_daily_nor_intraday_counter(
+        tmp_path):
+    """Les quatre écrivains partagent UN fichier. Une ligne `scan-skip:`
+    ne doit jamais accuser `/tmp/oi-daily.lock` ni `/tmp/oi-intraday.lock`
+    d'être coincé — et l'une d'elles porte littéralement le mot
+    « intraday » dans son motif."""
+    import importlib.util
+    from datetime import datetime, timezone
+    spec = importlib.util.spec_from_file_location(
+        "hc_scan", REPO / "deploy" / "health_check.py")
+    hc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(hc)
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "daily_skips.log").write_text(
+        "2026-08-22T13:05:01Z scan-skip: an intraday run holds "
+        "/tmp/oi-intraday.lock\n"
+        "2026-08-22T13:10:01Z scan-skip: a daily run holds "
+        "/tmp/oi-daily.lock\n"
+        "2026-08-23T06:35:01Z scan-skip: another scan pass holds "
+        "data/.scan.lock\n", encoding="utf-8")
+    now = int(datetime(2026, 8, 23, 12, tzinfo=timezone.utc).timestamp())
+    ok, why = hc.daily_skips(now, repo=tmp_path)
+    assert ok and "0 daily skip" in why, why
+    ok, why = hc.intraday_skips(now, repo=tmp_path)
+    assert ok and "0 intraday skip" in why, why

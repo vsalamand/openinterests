@@ -200,12 +200,23 @@ def test_the_kpi_is_actually_wired_to_something():
 def test_the_weekly_report_carries_the_rate_and_the_top_cause():
     """Le rapport du vendredi est le tableau de bord système. Un taux
     sans sa cause dominante ne dit pas quoi corriger : le comptage du
-    14 août a montré six rejets sur onze pour un seul acronyme."""
+    14 août a montré six rejets sur onze pour un seul acronyme.
+
+    Les lignes portent `lint_pass` PARCE QUE LA PRODUCTION L'ÉCRIT :
+    au gate `False`, après publication `True`. Les fixtures l'omettaient,
+    et c'est ce qui a laissé passer la confusion du 2026-08-23 entre un
+    rejet du gate et un brief publié sous la barre du juge — même classe
+    que le `ts` entier de `_row_ts`, un test vert sur une forme que le
+    vrai journal ne porte pas.
+    """
     from openinterests.weekly_report import gate_kpi_line
-    rows = [{"passed": True},
-            {"passed": False, "gate_class": "lexicon", "cost_usd": 0.99},
-            {"passed": False, "gate_class": "lexicon", "cost_usd": 0.96},
-            {"passed": False, "gate_class": "integrity", "cost_usd": 0.85}]
+    rows = [{"passed": True, "lint_pass": True, "attempts": 2},
+            {"passed": False, "lint_pass": False, "attempts": 2,
+             "gate_class": "lexicon", "cost_usd": 0.99},
+            {"passed": False, "lint_pass": False, "attempts": 2,
+             "gate_class": "lexicon", "cost_usd": 0.96},
+            {"passed": False, "lint_pass": False, "attempts": 2,
+             "gate_class": "integrity", "cost_usd": 0.85}]
     line = gate_kpi_line(rows)
     assert "3 rejection(s) / 4 generations (75%)" in line
     assert "2.80$ burned" in line
@@ -214,8 +225,9 @@ def test_the_weekly_report_carries_the_rate_and_the_top_cause():
 
 def test_the_weekly_line_does_not_count_an_api_outage_as_a_rejection():
     from openinterests.weekly_report import gate_kpi_line
-    rows = [{"passed": False, "aborted": "generation-api:Timeout"},
-            {"passed": True}]
+    rows = [{"passed": False, "lint_pass": False, "attempts": 0,
+             "aborted": "generation-api:Timeout"},
+            {"passed": True, "lint_pass": True, "attempts": 2}]
     assert gate_kpi_line(rows) == "Gate: 0 rejection / 1 generations"
 
 
