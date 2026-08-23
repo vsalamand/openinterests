@@ -353,3 +353,29 @@ def test_the_smart_money_watchlist_absence_is_stated_not_skipped():
     # la présence du watchlist est AFFIRMÉE avant tout `if wl.exists()`
     assert tail.index("smart-money watchlist present") < tail.index(
         "if wl.exists():"), "l'absence doit se dire avant de sauter"
+
+
+def test_the_x_setups_flow_warns_after_two_quiet_days(tmp_path):
+    """Siège CTO (round daily-x-setups-v1) : « un jour à zéro setup
+    est-il un marché calme ou une panne Grok ? » Deux jours pleins de
+    silence sur un flux à deux tirs/jour se signalent — en WARN, jamais
+    en échec (le rendement de Grok est variable par nature) — et la
+    jeunesse du bras ne compte pas comme silence."""
+    young = int(datetime(2026, 8, 24, 12, tzinfo=timezone.utc).timestamp())
+    ok, why = hc.x_setups_quiet(young, repo=tmp_path)
+    assert ok and "too young" in why
+    later = int(datetime(2026, 8, 28, 12, tzinfo=timezone.utc).timestamp())
+    # LE PIRE CAS D'ABORD ([Q2] du gate) : le journal qui n'existe PAS
+    # après l'armement — « jamais tourné » ne doit pas se lire comme
+    # « rien à dire ».
+    ok, why = hc.x_setups_quiet(later, repo=tmp_path)
+    assert not ok and "absent" in why
+    (tmp_path / "data").mkdir(exist_ok=True)
+    j = tmp_path / "data" / "filtered_cards.jsonl"
+    j.write_text("", encoding="utf-8")
+    ok, why = hc.x_setups_quiet(later, repo=tmp_path)
+    assert not ok and "no x-setups card captured in 2 days" in why
+    j.write_text('{"event": "emitted", "ts": "2026-08-28T06:33:00Z", '
+                 '"card_id": "xs-abc", "card": {}}\n', encoding="utf-8")
+    ok, why = hc.x_setups_quiet(later, repo=tmp_path)
+    assert ok and "within the last 2 days" in why

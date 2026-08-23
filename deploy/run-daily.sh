@@ -244,6 +244,14 @@ if [ "$(date -u +%u)" -eq 1 ]; then
   PYTHONPATH=src ./.venv/bin/python analysis/harvest_x.py \
     --focus weekend --write >> data/cron.log 2>&1 || true
 fi
+# LE FLUX QUOTIDIEN DES SETUPS X (2026-08-23, « Ok go » de Vincent ;
+# round daily-x-setups-v1, 4/4) : la fenêtre du matin, 7 jours sur 7 —
+# un setup publié un jour est périmé le lendemain, chaque jour sans
+# capture est irrécupérable. ~$0.07/tir. Bras témoin x-setups-1.0 :
+# jamais publié, jamais poolé, gardes anti-hallucination avant toute
+# journalisation (analysis/x_setups.py).
+PYTHONPATH=src ./.venv/bin/python analysis/x_setups.py \
+  --window 0633 --write >> data/cron.log 2>&1 || true
 
 # The R chain, printed every morning. A decomposition nobody reads does
 # not iterate — this line is what makes stage 7 a loop instead of a script
