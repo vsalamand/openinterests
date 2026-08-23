@@ -533,6 +533,16 @@ def chart_review(png_path: Path, *, client=None,
                 f"{str(e)[:200]}{_billing_hint(e)})")
 
 
+#: Au-delà de ce budget de sortie, le SDK Anthropic REFUSE une requête
+#: non-streamée : il estime la durée à partir de `max_tokens` et lève
+#: `ValueError: Streaming is required for operations that may take longer
+#: than 10 minutes`. Trouvé le 2026-08-23 en montant le gate QA de 16 000
+#: à 24 000 jetons — les trois morceaux du diff sont revenus « GATE
+#: INDISPONIBLE », donc un correctif censé rendre l'instrument capable de
+#: juger l'a rendu incapable d'appeler.
+STREAM_ABOVE_TOKENS = 16_000
+
+
 def _anthropic_call(prompt: str, brief: str, *, client=None,
                     models: tuple = ANTHROPIC_MODELS,
                     max_tokens: int = 8000) -> str:
@@ -542,7 +552,7 @@ def _anthropic_call(prompt: str, brief: str, *, client=None,
     last = None
     for model in models:
         try:
-            resp = client.messages.create(
+            kw = dict(
                 # 1200 starved thinking models; 4000 still returned an empty
                 # tactical review from BOTH models (2026-08-02) — reasoning
                 # can consume the whole budget before any text.
@@ -555,6 +565,16 @@ def _anthropic_call(prompt: str, brief: str, *, client=None,
                          "cache_control": {"type": "ephemeral"}}],
                 messages=[{"role": "user", "content": brief}],
             )
+            # LE STREAMING N'EST PAS UN CONFORT ICI, C'EST UNE EXIGENCE DU
+            # SDK au-delà de STREAM_ABOVE_TOKENS. Le chemin non-streamé
+            # reste celui du panel (8 000) : ne pas changer ce qui marche
+            # pour ce qui n'en a pas besoin.
+            if max_tokens > STREAM_ABOVE_TOKENS and hasattr(
+                    client.messages, "stream"):
+                with client.messages.stream(**kw) as stream:
+                    resp = stream.get_final_message()
+            else:
+                resp = client.messages.create(**kw)
             u = getattr(resp, "usage", None)
             _meter("text", model,
                    getattr(u, "input_tokens", 0),

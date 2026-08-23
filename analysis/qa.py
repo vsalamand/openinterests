@@ -57,7 +57,20 @@ PASS, BLOCK = "PASS", "BLOCK"
 #: amputée rend un verdict sur un artefact partiel en ayant l'air d'avoir
 #: tout lu. (Et un diff énorme est ce qui a fait tomber Sonnet en repli
 #: sur Fable au premier passage : 3-5x le coût, sans un mot.)
-MAX_DIFF_CHARS = 40_000
+# ABAISSÉ DE 40 000 À 24 000 LE 2026-08-23, après un « GATE INDISPONIBLE »
+# en production : un diff de 40 864 caractères produisait un premier
+# morceau de ~40 000, et le modèle a consommé la totalité de son budget de
+# sortie en raisonnement avant d'écrire un seul mot. Le gate a bloqué —
+# sa doctrine, fermer plutôt que passer quand il ne peut pas juger — mais
+# il n'avait rien jugé.
+#
+# LE CHOIX ENTRE LES DEUX REMÈDES QU'IL PROPOSE. Augmenter le budget seul
+# achète la place d'écrire un avis sur un morceau qu'on ne peut pas lire
+# de près ; réduire le morceau le rend RÉELLEMENT relisible. C'est la même
+# logique que le plafond de 12 fichiers de ce gate — « un lot qui mélange
+# trop de sujets ne se relit pas ». Les deux bougent quand même : plus de
+# morceaux coûtent plus d'appels, chacun doit pouvoir aboutir.
+MAX_DIFF_CHARS = 24_000
 
 #: LE PLAFOND DE TAILLE DE LOT, appliqué par le gate lui-même.
 #:
@@ -92,8 +105,12 @@ MAX_FILES = 12
 EMPTY_ANSWER = "(empty response from all models)"
 
 #: Budget de sortie du gate. Plus large que les 8000 du panel : une revue
-#: qui doit citer fichier et ligne écrit davantage qu'un avis.
-QA_MAX_TOKENS = 16_000
+#: qui doit citer fichier et ligne écrit davantage qu'un avis. Monté de
+#: 16 000 à 24 000 le 2026-08-23 : le RAISONNEMENT se paie sur ce même
+#: budget, donc un plafond calibré sur la longueur de la réponse laisse
+#: le modèle rendre VIDE sur un morceau dense — ce qui bloque à juste
+#: titre, mais sans avoir rien jugé.
+QA_MAX_TOKENS = 24_000
 
 #: LE SEUL modèle du gate. Un tuple d'un élément, pas une liste avec un
 #: repli : la politique modèle du 2026-08-13 dit « Sonnet, pas Fable »,
