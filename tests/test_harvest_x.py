@@ -279,7 +279,7 @@ def test_a_broken_source_is_not_a_quiet_day(monkeypatch, capsys, tmp_path):
     source survives unnoticed — but the count of quiet days must NOT
     advance on a breakdown, or the source looks sterile when it is
     merely unplugged."""
-    def boom():
+    def boom(**_kw):        # la vraie signature porte question_text=None
         raise RuntimeError("HTTP Error 410: Gone — Live search is deprecated")
     monkeypatch.setattr(hx, "harvest_x", boom)
     # LE JOUR EST ÉPINGLÉ, ET C'EST LE DÉFAUT QUE CE TEST PORTAIT.
@@ -615,3 +615,74 @@ def test_a_live_call_clocks_its_own_capture_date(tmp_path, monkeypatch,
     assert pool.exists()
     row = json.loads(pool.read_text(encoding="utf-8").splitlines()[0])
     assert row["captured"] and row["source"] == "x"
+
+
+# ------------------------------------ la moisson week-end (2026-08-23)
+
+def test_the_weekend_question_is_a_second_fixed_question():
+    """Vincent, 2026-08-23 : « il y a probablement des setups spéciales
+    week-end à chercher ». Une SECONDE question figée, jamais une
+    mutation de la première : modifier la question quotidienne rendrait
+    tout changement de rendement inattribuable, et sa fenêtre du lundi
+    (décision de Vincent du 2026-08-12, le saut du week-end) doit rester
+    intacte — les deux décisions coexistent explicitement."""
+    assert "Focalisation week-end" in hx.WEEKEND_QUESTION
+    assert "week-end qui vient de s'écouler" in hx.WEEKEND_QUESTION
+    assert "CME" in hx.WEEKEND_QUESTION
+    # la question QUOTIDIENNE n'a pas bougé
+    assert "Focalisation week-end" not in hx.QUESTION
+    assert "ignore le week-end" in hx.question("2026-08-24")  # un lundi
+    # même contrat : attribution, budget de recherche, pas de pilotage
+    for clause in ("post_url", "TROIS appels", "N'écarte AUCUN compte"):
+        assert clause in hx.WEEKEND_QUESTION, clause
+
+
+def test_the_weekend_focus_reaches_the_caller_verbatim():
+    seen = {}
+
+    def caller(question, followup):
+        seen["q"], seen["f"] = question, followup
+        return json.dumps([])
+
+    hx.harvest_x(caller=caller, question_text=hx.WEEKEND_QUESTION)
+    assert seen["q"] == hx.WEEKEND_QUESTION
+    assert "week-end" in seen["f"]
+    hx.harvest_x(caller=caller)
+    assert seen["q"] == hx.QUESTION
+    assert "24 heures" in seen["f"]
+
+
+def test_the_weekend_harvest_fires_on_mondays_only(capsys, monkeypatch):
+    """Le lundi est le seul jour où la fenêtre week-end est à la fois
+    complète et fraîche. Les autres jours : sortie 0 et un message —
+    jamais un appel, jamais une alerte."""
+    calls = []
+    monkeypatch.setattr(hx, "harvest_x",
+                        lambda **k: calls.append(k) or {
+                            "seen": 0, "kept": [], "refused": [],
+                            "raw_len": 0, "raw_prefix": "",
+                            "searches": [], "citations": [], "usage": {}})
+    monkeypatch.setattr(sys, "argv",
+                        ["harvest_x", "--focus", "weekend",
+                         "--today", "2026-08-25"])       # un mardi
+    assert hx.main() == 0
+    assert calls == []
+    assert "pas un lundi" in capsys.readouterr().out
+    monkeypatch.setattr(sys, "argv",
+                        ["harvest_x", "--focus", "weekend",
+                         "--today", "2026-08-24"])       # un lundi
+    assert hx.main() == 0
+    assert len(calls) == 1
+    assert calls[0].get("question_text") == hx.WEEKEND_QUESTION
+
+
+def test_the_runner_fires_the_weekend_harvest_on_mondays():
+    """Le câblage, pas seulement la fonction : run-daily.sh porte la
+    ligne du lundi, gardée sur `date -u +%u -eq 1`, en `|| true` comme
+    toute découverte — une moisson morte ne coûte rien au brief."""
+    sh = (Path(__file__).resolve().parent.parent
+          / "deploy" / "run-daily.sh").read_text(encoding="utf-8")
+    i = sh.index("--focus weekend")
+    block = sh[max(0, i - 400):i + 100]
+    assert '-eq 1' in block
+    assert "|| true" in sh[i:i + 200]
