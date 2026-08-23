@@ -1,8 +1,4 @@
 # Canal de diagnostic en lecture seule : lu par probe.yml sur push,
-# exécuté sur le VPS. Round comex sur les deux étapes non mesurées du
-# cycle (2026-08-23, Vincent : « Je veux un plan d'action là-dessus »).
-# Le document est mergé sur main AVANT ce tir — consult_probe.sh grep
-# son marqueur de version et sort en erreur si le compte est zéro, donc
-# une sonde qui relirait la mauvaise version échoue au lieu de rendre
-# une réponse qui ressemble à une réponse.
-bash deploy/consult_probe.sh docs/consult/2026-08-23-stages-2-3-measurement.md stages-2-3-v1 comex
+# exécuté sur le VPS. Au repos — le round stages-2-3-v1 a rendu son
+# avis (4/4) et ses verdicts sont repris dans le dépôt
+# (docs/consult/2026-08-23-stages-2-3-measurement-answers.md).
