@@ -1,69 +1,42 @@
-# Sonde lecture seule (2026-08-23) — PREUVE IMMEDIATE, pas d'attente.
-# Trois questions, maintenant :
-#  (1) le daily 06:33 a-t-il tire ce matin ? (le health check de 08:03
-#      dit « no run logged today yet » : soit il n'a pas tire, soit le
-#      controle lit mal — les deux comptent).
-#  (2) combien de temps dure VRAIMENT une passe de scan sur cette
-#      machine ? C'est le nombre qui valide (ou non) le budget 300 s et
-#      le decalage de 3 minutes. Mesure par echantillonnage de `ps`,
-#      lecture seule.
-#  (3) le bloc de verrou du script DEPLOYE journalise-t-il bien son
-#      attente sur cette machine ? Rejoue contre un verrou de TEST
-#      (/tmp/oi-probe-test.lock) dans un repertoire temporaire : les
-#      verrous et les journaux de PRODUCTION ne sont jamais touches.
+# Sonde lecture seule (2026-08-23) : MESURER le defaut de `ran_today`.
+# Le health check de 08:03 a dit « no run logged today yet » alors que
+# cron.log porte `=== 2026-08-23T06:33Z run ===`. Le controle lit les
+# 20 000 DERNIERS CARACTERES ; si l'entete du run est plus loin que ca,
+# tous les controles d'effet du jour sont SAUTES en silence.
+# Question : a quelle distance de la fin se trouve l'entete, et quelle
+# fenetre faudrait-il ? RIEN N'EST ECRIT.
 set -u
 cd ~/openinterests || exit 1
 
-echo "=== (1) LE DAILY A-T-IL TIRE CE MATIN ? ==="
-echo "--- entetes de run des 2 derniers jours ---"
-grep -n "^=== 2026-08-2[23]" data/cron.log 2>/dev/null | tail -8
-echo "--- sauts/attentes recents ---"
-tail -n 6 data/daily_skips.log 2>/dev/null
-echo "--- fraicheur des artefacts du jour ---"
-date -u +"maintenant: %F %T UTC"
-ls -la --time-style=+%F_%T data/market_history.jsonl 2>/dev/null
-echo "lignes market_history pour aujourd'hui: $(grep -c "$(date -u +%F)" data/market_history.jsonl 2>/dev/null || echo 0)"
-
-echo
-echo "=== (2) DUREE REELLE D'UNE PASSE DE SCAN (echantillonnage 4 min) ==="
-echo "le scan tire toutes les 5 min : au moins une passe doit etre vue."
-SEEN=0
-MAXAGE=0
-for i in $(seq 1 96); do
-  AGE=$(ps -eo etimes,cmd 2>/dev/null | grep "intraday_scan.py" | grep -v grep | awk '{print $1}' | sort -rn | head -1)
-  if [ -n "${AGE:-}" ]; then
-    SEEN=1
-    [ "$AGE" -gt "$MAXAGE" ] && MAXAGE=$AGE
-    echo "  t=${i}x2.5s : passe de scan vivante, age ${AGE}s"
-  fi
-  sleep 2.5
-done
-if [ "$SEEN" = "1" ]; then
-  echo "  => passe de scan la plus longue observee : ${MAXAGE}s"
-  echo "     (budget flock actuel : 300 s ; decalage des runners : 3 min)"
-else
-  echo "  => AUCUNE passe de scan vue en 4 minutes — anormal a */5,"
-  echo "     verifier que run-scan.sh tourne encore"
-fi
-
-echo
-echo "=== (3) LE VERROU DU SCRIPT DEPLOYE, REJOUE SUR UN VERROU DE TEST ==="
-WORK=$(mktemp -d)
-python3 - "$WORK" <<'PY'
-import pathlib, sys
-work = pathlib.Path(sys.argv[1])
-sh = pathlib.Path("deploy/run-intraday.sh").read_text()
-block = "exec 9>" + sh.split("exec 9>", 1)[1].split("DATA_KEEP=", 1)[0]
-block = block.replace("/tmp/oi-intraday.lock", "/tmp/oi-probe-test.lock")
-(work / "block.sh").write_text(block)
-print("  bloc extrait du script DEPLOYE, verrou substitue par un verrou de test")
+python3 - <<'PY'
+import datetime, pathlib
+p = pathlib.Path("data/cron.log")
+raw = p.read_bytes()
+text = raw.decode("utf-8", errors="ignore")
+today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+needle = f"=== {today}"
+print(f"taille de cron.log      : {len(raw)/1e6:.2f} Mo ({len(text)} caracteres)")
+print(f"motif cherche           : {needle!r}")
+i = text.rfind(needle)
+if i < 0:
+    print("ATTENDU MAIS ABSENT : aucun entete du jour dans TOUT le fichier")
+else:
+    dist = len(text) - i
+    print(f"derniere occurrence a   : {dist} caracteres de la fin")
+    print(f"fenetre actuelle 20 000 : {'TROUVE' if dist <= 20000 else 'MANQUE — controles du jour SAUTES'}")
+    for w in (50_000, 200_000, 500_000):
+        print(f"fenetre {w:>7}        : {'trouve' if dist <= w else 'manque'}")
+# toutes les occurrences du jour, pour voir combien de runs ont tire
+occ = [j for j in range(len(text)) if text.startswith(needle, j)]
+print(f"runs/checks journalises aujourd'hui : {len(occ)}")
+for j in occ:
+    print("   " + text[j:text.find(chr(10), j)])
+# le premier entete DU JOUR est le plus loin : c'est lui qui dimensionne
+if occ:
+    print(f"le PLUS ANCIEN entete du jour est a {len(text)-occ[0]} caracteres de la fin")
 PY
-flock /tmp/oi-probe-test.lock -c "sleep 4" &
-sleep 1
-( cd "$WORK" && bash block.sh >/dev/null 2>&1; echo "  code retour du bloc : $?" )
-wait
-echo "  ligne d'attente journalisee :"
-cat "$WORK"/data/daily_skips.log 2>/dev/null || echo "  (AUCUNE — la mesure d'attente ne fonctionne pas)"
-rm -rf "$WORK" /tmp/oi-probe-test.lock
 
-echo "(fin de sonde : production jamais ecrite, verrous de prod jamais pris)"
+echo
+echo "=== les controles d'effet qui ont ete sautes auraient-ils passe ? ==="
+echo "market_history lignes du jour : $(grep -c "\"date\": \"$(date -u +%F)\"" data/market_history.jsonl 2>/dev/null || echo 0)"
+echo "(fin de sonde, lecture seule, rien ecrit)"
