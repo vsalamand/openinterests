@@ -1,10 +1,7 @@
 # Canal de diagnostic en lecture seule : lu par probe.yml sur push,
 # exécuté sur le VPS, jamais d'action de production. Vide ou uniquement
-# des lignes `#` = rien à tourner. Dernier usage (2026-08-23) : preuve
-# de bout en bout de la strate week-end intraday-2.8-weekend, le jour
-# de sa livraison — arbre à jour (f7e5037), in_window(dimanche)=True,
-# bougie 5m fraîche de 9 min, 17 cartes journalisées dès le premier
-# après-midi (10 bras null — un par actif —, 2 T6, 5 T7, 0 T8, aucun
-# selected, aucune famille de session). Densité de l'archive HL le
-# week-end : 2576 lignes contre 5481 en semaine — le gain de T8 est
-# réel, pas théorique.
+# des lignes `#` = rien à tourner. Usage courant (2026-08-23) : round
+# CPO+Risk sur le flux quotidien de setups X (doc mergé sur main avant
+# ce tir ; la synchronisation vit DANS consult_probe.sh sous
+# /tmp/oi-tree.lock).
+bash deploy/consult_probe.sh docs/consult/2026-08-23-daily-x-setups.md daily-x-setups-v1 comex
