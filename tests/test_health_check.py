@@ -379,3 +379,32 @@ def test_the_x_setups_flow_warns_after_two_quiet_days(tmp_path):
                  '"card_id": "xs-abc", "card": {}}\n', encoding="utf-8")
     ok, why = hc.x_setups_quiet(later, repo=tmp_path)
     assert ok and "within the last 2 days" in why
+
+
+def test_an_undecidable_scan_window_warns_instead_of_passing_green():
+    """CONSTAT [Q3] DU GATE QA, et le défaut d'origine en une phrase :
+    la branche « on ne sait pas » rendait `warn=False`, donc un PASS
+    indiscernable d'un vrai, pendant que son propre commentaire au
+    dessus affirmait « on ne rend pas vert ».
+
+    Un défaut logé dans l'écart entre un commentaire et le code exécuté
+    ne se referme pas en corrigeant la ligne — il se referme quand la
+    décision devient exerçable. D'où la fonction pure, et ce test.
+    """
+    # Indécidable : vrai (ne bloque pas) MAIS visible.
+    ok, warn, msg = hc.scan_freshness_verdict(None, None, "2026-08-23")
+    assert ok is True and warn is True and "undecidable" in msg
+
+    # Hors fenêtre (week-end) : un vrai PASS, aucune bougie attendue.
+    ok, warn, _ = hc.scan_freshness_verdict(False, None, "2026-08-23")
+    assert ok is True and warn is False
+
+    # Dans la fenêtre, sans bougie du jour : un ÉCHEC réel.
+    ok, warn, _ = hc.scan_freshness_verdict(True, None, "2026-08-23")
+    assert ok is False and warn is True
+
+    # Dans la fenêtre, avec une bougie du jour : PASS.
+    import datetime as _dt
+    noon = _dt.datetime(2026, 8, 23, 12, tzinfo=_dt.timezone.utc).timestamp()
+    ok, _, _ = hc.scan_freshness_verdict(True, noon, "2026-08-23")
+    assert ok is True
