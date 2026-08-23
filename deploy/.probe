@@ -77,3 +77,4 @@ for name in ("hlpos_BTC.jsonl", "hlpos_ETH.jsonl"):
             wk += 1
     print(f"{name} (5000 dernieres) : {wk} semaine, {we} week-end")
 PYEOF
+# Relance apres ~7 min : une passe des */5 a eu le temps de tourner.
