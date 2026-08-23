@@ -1133,6 +1133,36 @@ def intraday_skips(now_ts: int, repo=None) -> "tuple[bool, str]":
     return True, f"{len(fresh)} intraday skip(s) in 3 days"
 
 
+def scan_freshness_verdict(scheduled, last_ts, today) -> "tuple[bool, bool, str]":
+    """`(ok, warn, message)` pour la fraîcheur du cache 5m du scan.
+
+    Extrait de `vps_checks` pour être TESTABLE (constat [Q3] du gate,
+    2026-08-23). La branche « on ne sait pas » disait `warn=False`,
+    c'est-à-dire un PASS indiscernable d'un vrai — l'inverse exact de ce
+    que son propre commentaire affirmait. Un défaut logé dans un écart
+    entre le commentaire et le code exécuté ne se referme pas en
+    corrigeant la ligne : il se referme en rendant la décision
+    exerçable par un test.
+
+    `scheduled` est le verdict de `intraday_scan.in_window` : `True`
+    (le scan doit tourner), `False` (hors fenêtre : week-end ou hors
+    07:00-21:00 UTC) ou `None` (import impossible — indécidable).
+    """
+    if scheduled is None:
+        return True, True, ("intraday-2.1 scan window undecidable "
+                            "(intraday_scan not importable here) — "
+                            "freshness not checked")
+    if not scheduled:
+        return True, False, ("intraday-2.1 scan is off-window right now "
+                             "(weekend or outside 07:00-21:00 UTC) — no "
+                             "candle expected")
+    fresh = last_ts is not None and datetime.fromtimestamp(
+        last_ts, timezone.utc).strftime("%Y-%m-%d") == today
+    return fresh, True, ("intraday-2.1 scan cache has a fresh candle today "
+                         "(data/scan_5m_BTC.jsonl) — if not: check "
+                         "run-scan.sh in cron.log")
+
+
 #: Date de mise en service de l'étape 7. Elle borne la période pendant
 #: laquelle « aucun rapport » est un état normal. Sans elle, le contrôle
 #: rendait vert POUR TOUJOURS si `optimise.py` échouait systématiquement
@@ -1651,26 +1681,14 @@ def vps_checks(today: str) -> None:
         scheduled = _scan_in_window(int(datetime.now(timezone.utc).timestamp()))
     except Exception:                       # noqa: BLE001
         scheduled = None
-    if scheduled is None:
-        # TROUVÉ 2026-08-23 (revue hebdo) : `warn=False` rend cette
-        # branche indiscernable d'un vrai PASS dans le résumé — le
-        # contraire exact de ce que dit le commentaire ci-dessus
-        # ("on ne rend pas vert"). `warn=True` la rend visible sans
-        # bloquer le gate, même discipline que les autres "on ne sait
-        # pas" de ce fichier.
-        check(True, "intraday-2.1 scan window undecidable (intraday_scan "
-                    "not importable here) — freshness not checked",
-              warn=True)
-    elif not scheduled:
-        check(True, "intraday-2.1 scan is off-window right now (weekend or "
-                    "outside 07:00-21:00 UTC) — no candle expected",
-              warn=False)
-    else:
-        fresh = last_ts is not None and datetime.fromtimestamp(
-            last_ts, timezone.utc).strftime("%Y-%m-%d") == today
-        check(fresh, "intraday-2.1 scan cache has a fresh candle today "
-              "(data/scan_5m_BTC.jsonl) — if not: check run-scan.sh in "
-              "cron.log", warn=True)
+    # TROUVÉ 2026-08-23 (revue hebdo) : la branche « indécidable »
+    # rendait `warn=False`, c'est-à-dire un PASS — le contraire exact de
+    # ce que dit le commentaire ci-dessus ("on ne rend pas vert"). La
+    # décision vit maintenant dans `scan_freshness_verdict`, une fonction
+    # pure et testée : un écart commentaire/code ne peut plus s'y loger
+    # sans casser un test.
+    _ok, _warn, _msg = scan_freshness_verdict(scheduled, last_ts, today)
+    check(_ok, _msg, warn=_warn)
 
     # STAGE 1'S EFFECT, on the ARTEFACT (finding R-10). The three checks
     # above in `wiring_checks` assert that the runner CALLS the harvests,

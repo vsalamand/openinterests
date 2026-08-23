@@ -1,80 +1,29 @@
 # Canal de diagnostic en lecture seule : lu par probe.yml sur push,
 # exécuté sur le VPS, jamais d'action de production.
 #
-# 2026-08-23, Vincent : « Je ne sais tjs pas s'il marche de bout en
-# bout. » Personne ne l'a jamais démontré : health_check vérifie des
-# invariants, smoke vérifie des formes, les tests tournent sur des
-# doublures — aucun des trois ne raconte le PARCOURS. Cette sonde
-# marche les 7 étapes du cycle (docs/INTRADAY-CYCLE.md) et imprime,
-# pour chacune, la trace la plus RÉCENTE avec son horodatage. Des
-# preuves datées, jamais une affirmation.
+# 2026-08-23, suite de la revue hebdo. La sonde précédente a montré
+# que la chaîne tourne de bout en bout ET qu'une lecture d'étape 7 a
+# été scellée AUJOURD'HUI, lisible, avec sign "-" sur le terme
+# « sélection » (n_from=109, n_to=14). C'est le fait produit le plus
+# important de la semaine et il n'a été livré nulle part. Cette sonde
+# rapatrie les rapports scellés eux-mêmes — verbatim, jamais recalculés
+# (un rejeu recalculé serait la surface jumelle dans l'instrument de
+# mesure, clause du 2026-08-15).
 cd ~/openinterests || exit 1
-D=data
-now=$(date -u +%FT%TZ)
-echo "### PREUVE DE BOUT EN BOUT — $now (UTC)"
-echo
-
-# Un helper : dernière ligne d'un journal + son age en minutes.
-last() {  # last <fichier> <etiquette>
-  if [ ! -s "$1" ]; then echo "  $2 : ABSENT ou VIDE ($1)"; return; fi
-  age=$(( ( $(date -u +%s) - $(stat -c %Y "$1") ) / 60 ))
-  echo "  $2 : $(wc -l < "$1") lignes, derniere ecriture il y a ${age} min"
-}
-
-echo "== ETAPE 1 — decouverte (scan */5) =="
-last $D/dropped_axis_gate.jsonl "morts axis_gate"
-last $D/idea_pool.jsonl        "pool d idees"
-echo "  derniers passages du scan dans cron.log :"
-grep -o "scan pass [0-9T:-]*Z" $D/cron.log 2>/dev/null | tail -3 | sed 's/^/    /'
-tail -c 200000 $D/cron.log 2>/dev/null | grep -c "=== .* run ===" \
-  | sed 's/^/    bornes de run dans la fin du log : /'
-
-echo
-echo "== ETAPES 2-4 — plan et selection =="
-last $D/filtered_cards.jsonl "cartes filtrees (raw/selected/null)"
-echo "  cartes emises AUJOURD HUI ($(date -u +%F)) par ruleset :"
-grep "$(date -u +%F)" $D/filtered_cards.jsonl 2>/dev/null \
-  | grep -o '"ruleset": *"[^"]*"' | sort | uniq -c | sed 's/^/    /'
-echo "  (vide = aucune carte emise aujourd hui)"
-
-echo
-echo "== ETAPE 5 — execution simulee (fills) =="
-echo "  evenements de fill des 7 derniers jours :"
-for i in 6 5 4 3 2 1 0; do
-  d=$(date -u -d "$i days ago" +%F 2>/dev/null) || continue
-  n=$(grep -c "\"$d" $D/filtered_cards.jsonl 2>/dev/null || echo 0)
-  echo "    $d : $n lignes journalisees"
+for f in briefs/2026-08-23-stage7.md briefs/2026-08-23-calibration.md; do
+  echo "########## $f ##########"
+  if [ -s "$f" ]; then head -c 3500 "$f"; echo; else echo "(absent ou vide)"; fi
+  echo
 done
-
+echo "########## recensement de selection — les 3 dernieres lectures ##########"
+tail -3 data/stage7_reads.jsonl 2>/dev/null | cut -c1-400
 echo
-echo "== ETAPE 6 — resolution et R =="
-echo "  10 dernieres resolutions (R reel, journal de production) :"
-grep '"r"' $D/filtered_cards.jsonl 2>/dev/null | tail -10 \
-  | grep -o '"ts": *"[^"]*"\|"r": *-\?[0-9.]*\|"ruleset": *"[^"]*"' \
-  | paste - - - 2>/dev/null | sed 's/^/    /'
-last $D/cards.jsonl "journal cartes produit"
-
-echo
-echo "== ETAPE 7 — lectures du dimanche =="
-last $D/stage7_reads.jsonl "journal des lectures scellees"
-tail -1 $D/stage7_reads.jsonl 2>/dev/null | cut -c1-200 | sed 's/^/    derniere : /'
-ls -t briefs/*-stage7*.md briefs/*-census*.md briefs/*-calib*.md 2>/dev/null \
-  | head -3 | sed 's/^/    rapport : /'
-
-echo
-echo "== LIVRAISON — ce qui atteint reellement Vincent =="
-last $D/market_history.jsonl "archive marche (1 ligne/jour)"
-echo "  dashboard :"
-ls -l --time-style=+%FT%TZ ${OI_PUBLIC_DIR:-/var/www/oi}/index.html 2>/dev/null \
-  | awk '{print "    "$6"  "$7}' || echo "    introuvable a OI_PUBLIC_DIR"
-echo "  derniers envois AGENT vus dans cron.log :"
-tail -c 200000 $D/cron.log 2>/dev/null \
-  | grep -i "telegram\|envoi\|\[shadow\]" | tail -5 | cut -c1-150 | sed 's/^/    /'
-
-echo
-echo "== VERDICTS DES INSTRUMENTS =="
-PYTHONPATH=src ./.venv/bin/python deploy/health_check.py 2>&1 | tail -6
-echo "  --- smoke ---"
-PYTHONPATH=src ./.venv/bin/python deploy/smoke.py 2>&1 | tail -4
-echo
-echo "### FIN — chaque ligne ci-dessus est une trace datee, pas une assertion"
+echo "########## le dashboard est-il servi, et frais ? ##########"
+echo "OI_PUBLIC_DIR declare : ${OI_PUBLIC_DIR:-<non defini dans cet env>}"
+set -a; [ -f .env ] && . ./.env; set +a
+echo "OI_PUBLIC_DIR apres .env : ${OI_PUBLIC_DIR:-<non defini>}"
+for d in "${OI_PUBLIC_DIR:-}" /var/www/oi /srv/oi /var/www/html; do
+  [ -n "$d" ] && [ -f "$d/index.html" ] && \
+    echo "  trouve : $d/index.html — $(stat -c '%y  %s octets' "$d/index.html")"
+done
+echo "  (aucune ligne ci-dessus = index.html introuvable aux emplacements testes)"

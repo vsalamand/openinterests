@@ -38,7 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from openinterests.cards import journal as journal_mod
 from openinterests.cards import resolver as cards_resolver
-from openinterests.cards.ruleset import LAB_RULESET, X_SETUPS_RULESET, weekend_stamp
+from openinterests.cards.ruleset import LAB_RULESET, is_scan_card, weekend_stamp
 from openinterests.cards.schema import iso, new_card_id
 from openinterests.intraday import aperture
 from openinterests.intraday import dropped
@@ -1383,13 +1383,10 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
                 events_out=events,
                 # Scope by SEMANTICS, not version string: every at_signal
                 # card is the scan's (Binance venue), whatever 2.x stamped
-                # it — symmetric with the pipeline's exclusion.
-                card_filter=lambda c: (
-                    (c.get("management") or {}).get("entry") == "at_signal"
-                    # x-setups-1.0 (2026-08-23) : entrée TOUCH, mais la
-                    # venue est la nôtre (whitelist Binance 5m locale) —
-                    # le pipeline les exclut symétriquement.
-                    or c.get("ruleset") == X_SETUPS_RULESET))
+                # it — symmetric with the pipeline's exclusion, et porté
+                # par LE MÊME prédicat importé (revue hebdo 2026-08-23) :
+                # le pipeline applique littéralement sa négation.
+                card_filter=is_scan_card)
         except Exception as e:  # noqa: BLE001
             out(f"scan resolver failed ({type(e).__name__}); continuing")
         if path == cards_path and send is not None:

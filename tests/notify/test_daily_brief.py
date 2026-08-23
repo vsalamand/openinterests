@@ -1827,3 +1827,49 @@ def test_a_flat_position_shows_zero_without_a_sign(tmp_path):
     book = db._agent_book(p, {"BTC": 63990.0}, NOW)   # down 0.016%
     assert "(0.0% · 0.0R)" in book, book
     assert "+0.0" not in book and "-0.0" not in book
+
+
+def test_shadow_mutes_the_plan_chart_at_the_real_call_site(tmp_path):
+    """LE SITE D'APPEL RÉEL, pas l'enveloppe isolée.
+
+    CONSTAT [Q1/Q6] DU GATE QA sur la première version du correctif : les
+    tests n'exerçaient que `shadow.wrap_send_photo` appelé directement.
+    Rien ne prouvait que la réaffectation de `send_photo` dans `run()`
+    atteint vraiment `_send_plan_chart`, qui reçoit la fonction en
+    ARGUMENT depuis `_run_asset`. Le gate avait raison, et sa remarque
+    nomme la géométrie du bug d'origine : une preuve à un niveau
+    présentée comme preuve à un autre.
+
+    Le défaut gardé ici : `wrap_send` ne couvrait que `telegram_send`, si
+    bien que chaque check-in (5 jours sur 7) envoyait encore le PNG du
+    plan — légende entrée/cible/invalidation comprise — sur le bot
+    LECTEUR pendant que le shadow se croyait muet. Huit jours en
+    production, décision du 2026-08-15 contredite en silence.
+
+    Ce test n'assère PAS via le vrai pipeline de chart : sans navigateur
+    headless `screenshot_html` rend False et `_send_plan_chart` sort
+    AVANT d'appeler `send_photo` — le test passerait par absence, la
+    classe V-57. Il capture donc la fonction que `_run_asset` reçoit
+    réellement et l'exerce avec les identifiants du bot lecteur.
+    """
+    db = _load_daily_brief()
+    seen = {}
+
+    def _capture(asset, **kw):
+        seen["send_photo"] = kw.get("send_photo")
+        seen["token"] = kw.get("token")
+
+    db._run_asset = _capture
+    photos = []
+    kwargs = _run_kwargs(tmp_path, _FakeClient([]), [], [])
+    kwargs["env"] = _env(OI_SHADOW="1")
+    kwargs["send_photo"] = lambda t, c, p, **kw: photos.append((t, p))
+    db.run(**kwargs)
+
+    passed = seen.get("send_photo")
+    assert passed is not None, "_run_asset n'a jamais reçu de send_photo"
+    # Le jeton du bot LECTEUR, celui que `_run_asset` utilise pour le
+    # chart du check-in — il doit être avalé.
+    assert passed(seen["token"], "42", tmp_path / "plan.png",
+                  caption="Entry 64000 · Stop 63000") is None
+    assert photos == [], "le chart du plan est parti sur le bot lecteur"

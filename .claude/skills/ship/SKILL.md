@@ -43,6 +43,22 @@ complet. Rien ne merge sans passage qa."*
     # commit, push -> qa.yml SSH le VPS (seul porteur de la clé).
     # En local avec une clé : python3 analysis/qa.py --base origin/main
 
+**LE MARQUEUR `.qa` VOYAGE DANS LE COMMIT DE CODE, JAMAIS SEUL**
+(2026-08-23, Vincent, à 90 % du quota Actions pour la deuxième fois du
+mois — « option C », réduire la consommation). `deploy/.qa` ne peut pas
+être dans le `paths-ignore` de `tests.yml` : le gate attendrait un vert
+qui ne peut pas exister. Donc un commit marqueur-seul paie une suite
+complète (~4,5 min) dont le vert n'atteste RIEN de neuf — le code avait
+déjà été testé au commit précédent — puis le gate attend cette suite sur
+un runner facturé. Deux suites au lieu d'une, à chaque boucle.
+
+    git add <code> deploy/.qa && git commit && git push   # UN commit
+
+La règle : `git add` le code ET le marqueur ensemble, un seul commit, un
+seul push. La suite tourne une fois, le gate juge le même SHA. Et un
+commit marqueur-seul ne se pousse jamais « pour relancer le gate » : s'il
+n'y a pas de code nouveau, il n'y a rien à juger.
+
 **Between the tests and the merge, every time.** Exit 0 = merge; exit 1
 = fix and re-run. It fails CLOSED: an unreadable verdict, an empty
 answer or a dead API all BLOCK, because a gate that passes when it

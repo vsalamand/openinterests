@@ -32,7 +32,7 @@ from openinterests import levels_tracker
 from openinterests import weekly_report
 from openinterests.cards import emit as cards_emit
 from openinterests.cards import resolver as cards_resolver
-from openinterests.cards.ruleset import X_SETUPS_RULESET
+from openinterests.cards.ruleset import is_scan_card
 from openinterests.metrics import append_metrics
 from openinterests import gen_budget
 from openinterests import shadow
@@ -2065,13 +2065,13 @@ def run(*, getter, poster, client, telegram_send, now_ts, env,
     # fetcher must not touch them (RULESET.md venue clause). Keyed on the
     # management SEMANTICS so a version bump cannot silently re-expose
     # them (review 2026-08-09).
+    # LE PRÉDICAT EST IMPORTÉ, PAS RÉÉCRIT (revue hebdo 2026-08-23) :
+    # `cards.ruleset.is_scan_card` porte la clause de venue pour les deux
+    # résolveurs, et celui-ci est exactement sa négation. Réécrire la
+    # condition ici, c'est la surface jumelle qui diverge au premier
+    # changement de règle.
     def not_scan(c):
-        # x-setups-1.0 aussi : ces cartes se résolvent sur les bougies
-        # Binance 5m locales du scan (la venue de leur whitelist), jamais
-        # sur le fetcher HL du pipeline — même clause de venue que les
-        # cartes at_signal, portée par le ruleset.
-        return ((c.get("management") or {}).get("entry") != "at_signal"
-                and c.get("ruleset") != X_SETUPS_RULESET)
+        return not is_scan_card(c)
     try:
         new_events: list = []
         n_ev = cards_resolver.run_resolver(cards_path, poster=poster,
