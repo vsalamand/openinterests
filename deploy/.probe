@@ -1,7 +1,9 @@
 # Canal de diagnostic en lecture seule : lu par probe.yml sur push,
 # exécuté sur le VPS, jamais d'action de production. Vide ou uniquement
-# des lignes `#` = rien à tourner. Dernier usage (2026-08-23) : preuve
-# sur la machine des correctifs du balayage — le compteur de sauts du
-# scan est vivant (« 0 scan pass(es) skipped »), la fausse alerte du
-# week-end a disparu (« off-window right now »), et l'archiveur
-# smart-money tourne (watchlist présent, dernière ligne à ~10 min).
+# des lignes `#` = rien à tourner. Dernier usage (2026-08-23) : mesure
+# du tape week-end pour la question de Vincent (volume 0,45x, range
+# 0,43x de la semaine ; aucune carte jamais ÉMISE un week-end).
+# Leçon reprise au passage, épinglée par test_hlflow_effect.py : une
+# sonde qui fetch/reset l'arbre partagé DOIT prendre /tmp/oi-tree.lock
+# (flock -w) — celle de la mesure ne le faisait pas, le suite l'a
+# bloquée au push suivant. Le garde-fou a fonctionné.
