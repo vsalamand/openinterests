@@ -1,7 +1,88 @@
 # Canal de diagnostic en lecture seule : lu par probe.yml sur push,
 # exécuté sur le VPS, jamais d'action de production. Vide ou uniquement
-# des lignes `#` = rien à tourner. Dernier usage (2026-08-23) : preuve
-# finale des six correctifs du balayage, sur main à jour (bb1abee).
-# Les deux surfaces se réconcilient enfin sur 30 jours — OPS « 11 rejets
-# / 51 générations » contre PRODUITS 10+1 = 11 gate — et la fenêtre 7
-# jours dit « no generation this week », ce que le shadow zéro impose.
+# des lignes `#` = rien à tourner. Usage courant (2026-08-23) : Vincent
+# demande si le produit intraday peut inclure les week-ends. Le FAIT
+# avant la proposition — ce que le tape du week-end a réellement donné.
+git fetch --quiet origin main && git reset --hard --quiet origin/main
+echo "=== 1. cartes : semaine contre week-end ==="
+PYTHONPATH=src ./.venv/bin/python - <<'PYEOF'
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+
+def rows(p):
+    f = Path(p)
+    if not f.exists():
+        return []
+    out = []
+    for ln in f.read_text(encoding="utf-8").splitlines():
+        if ln.strip():
+            try: out.append(json.loads(ln))
+            except Exception: pass
+    return out
+
+def dow(ts):
+    if ts is None: return None
+    if isinstance(ts, str):
+        try:
+            ts = int(datetime.strptime(ts[:19].replace("Z", ""),
+                                       "%Y-%m-%dT%H:%M:%S")
+                     .replace(tzinfo=timezone.utc).timestamp())
+        except Exception:
+            return None
+    try: return datetime.fromtimestamp(int(ts), timezone.utc).weekday()
+    except Exception: return None
+
+for path in ("data/cards.jsonl", "data/filtered_cards.jsonl"):
+    rs = rows(path)
+    print(f"--- {path} : {len(rs)} lignes ---")
+    if rs:
+        print(f"    cles d'un exemplaire : {sorted(rs[-1])[:14]}")
+    wk, we = [], []
+    for c in rs:
+        r = c.get("r")
+        if r is None:
+            r = (c.get("result") or {}).get("r")
+        d = dow(c.get("filled_ts") or c.get("created_ts") or c.get("ts"))
+        if d is None:
+            continue
+        (we if d >= 5 else wk).append(r)
+    for lbl, arr in (("semaine ", wk), ("week-end", we)):
+        got = [x for x in arr if isinstance(x, (int, float))]
+        avg = f"{sum(got)/len(got):+.3f}R" if got else "n/a"
+        print(f"    {lbl}: {len(arr)} cartes, {len(got)} avec R, moyenne {avg}")
+PYEOF
+echo
+echo "=== 2. le tape lui-meme : 5m BTC, semaine contre week-end ==="
+PYTHONPATH=src ./.venv/bin/python - <<'PYEOF'
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+f = Path("data/scan_5m_BTC.jsonl")
+if not f.exists():
+    print("  (cache absent)")
+else:
+    wk, we, rwk, rwe = [], [], [], []
+    for ln in f.read_text(encoding="utf-8").splitlines():
+        if not ln.strip():
+            continue
+        try: c = json.loads(ln)
+        except Exception: continue
+        t = c.get("t")
+        if t is None: continue
+        d = datetime.fromtimestamp(int(t), timezone.utc).weekday()
+        v = float(c.get("v") or 0)
+        rg = float(c.get("h") or 0) - float(c.get("l") or 0)
+        (we if d >= 5 else wk).append(v)
+        (rwe if d >= 5 else rwk).append(rg)
+    def med(a):
+        a = sorted(x for x in a if x)
+        return a[len(a) // 2] if a else 0.0
+    print(f"  semaine : {len(wk)} bougies · volume median {med(wk):.2f} "
+          f"· range median {med(rwk):.1f}$")
+    print(f"  week-end: {len(we)} bougies · volume median {med(we):.2f} "
+          f"· range median {med(rwe):.1f}$")
+    if med(wk) and med(rwk):
+        print(f"  ratio week-end/semaine : volume {med(we)/med(wk):.2f}x "
+              f"· range {med(rwe)/med(rwk):.2f}x")
+PYEOF
