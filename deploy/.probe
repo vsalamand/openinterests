@@ -1,80 +1,27 @@
 # Canal de diagnostic en lecture seule : lu par probe.yml sur push,
 # exécuté sur le VPS, jamais d'action de production. Vide ou uniquement
-# des lignes `#` = rien à tourner. Usage courant (2026-08-23) : preuve
-# de bout en bout de la strate week-end — l'arbre est à jour, la
-# fenêtre est ouverte CE dimanche, et la passe des */5 écrit réellement.
-echo "=== arbre VPS ==="
-git log --oneline -1
-grep -c "weekend_stamp" scripts/intraday_scan.py src/openinterests/cards/ruleset.py
-echo
-echo "=== la fenetre, maintenant (dimanche ~13h45 UTC) ==="
-PYTHONPATH=src ./.venv/bin/python - <<'PYEOF'
-import sys, time
-sys.path.insert(0, "scripts")
-from intraday_scan import in_window
-now = int(time.time())
-print(f"in_window(now) = {in_window(now)}  (epoch {now})")
-PYEOF
-echo
-echo "=== effet reel : fraicheur du cache 5m BTC (la passe */5 ecrit-elle ?) ==="
-PYTHONPATH=src ./.venv/bin/python - <<'PYEOF'
-import json, time
-from pathlib import Path
-p = Path("data/scan_5m_BTC.jsonl")
-lines = p.read_text(encoding="utf-8").splitlines() if p.exists() else []
-if lines:
-    last = json.loads(lines[-1])
-    age = (time.time() - last["t"]) / 60
-    print(f"derniere bougie il y a {age:.0f} min (t={last['t']})")
-else:
-    print("cache absent")
-PYEOF
-echo
-echo "=== cartes week-end deja journalisees ==="
-grep -c "intraday-2.8-weekend" data/filtered_cards.jsonl 2>/dev/null || echo 0
-echo
-echo "=== audit T8 (siege claude) : densite des clusters HL le week-end ==="
+# des lignes `#` = rien à tourner. Usage courant (2026-08-23) : la
+# répartition des 17 premières cartes week-end — bras null attendus
+# (1/actif/jour par construction) ou sur-tir d'une famille de flux ?
 PYTHONPATH=src ./.venv/bin/python - <<'PYEOF'
 import json
-from datetime import datetime, timezone
+from collections import Counter
 from pathlib import Path
-p = Path("data/hl_smart.jsonl")
-wk = we = 0
-if p.exists():
-    for ln in p.read_text(encoding="utf-8").splitlines():
-        if not ln.strip():
-            continue
-        try:
-            r = json.loads(ln)
-        except Exception:
-            continue
-        t = r.get("ts")
-        if t is None:
-            continue
-        d = datetime.fromtimestamp(int(t), timezone.utc).weekday()
-        if d >= 5:
-            we += 1
-        else:
-            wk += 1
-print(f"archive smart-money : {wk} lignes semaine, {we} lignes week-end")
-for name in ("hlpos_BTC.jsonl", "hlpos_ETH.jsonl"):
-    q = Path("data") / name
-    if not q.exists():
+fam = Counter()
+for ln in Path("data/filtered_cards.jsonl").read_text(
+        encoding="utf-8").splitlines():
+    if not ln.strip():
         continue
-    wk = we = 0
-    for ln in q.read_text(encoding="utf-8").splitlines()[-5000:]:
-        try:
-            r = json.loads(ln)
-        except Exception:
-            continue
-        t = r.get("t") or r.get("ts")
-        if t is None:
-            continue
-        d = datetime.fromtimestamp(int(t), timezone.utc).weekday()
-        if d >= 5:
-            we += 1
-        else:
-            wk += 1
-    print(f"{name} (5000 dernieres) : {wk} semaine, {we} week-end")
+    try:
+        e = json.loads(ln)
+    except Exception:
+        continue
+    card = e.get("card") or e
+    if card.get("ruleset") != "intraday-2.8-weekend":
+        continue
+    ctx = card.get("context") or {}
+    fam[(ctx.get("family"), ctx.get("arm"), card.get("asset"))] += 1
+for (f, a, asset), n in sorted(fam.items()):
+    print(f"  {asset:12s} {f or '?':22s} {a or '?':8s} x{n}")
+print(f"total: {sum(fam.values())}")
 PYEOF
-# Relance apres ~7 min : une passe des */5 a eu le temps de tourner.
