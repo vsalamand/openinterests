@@ -1,0 +1,128 @@
+"""Le script d'installation du runner auto-hébergé.
+
+Il ne peut pas tourner ici (il veut sudo, systemd et une machine de
+production), donc ce qui est asséré est ce qui a RÉELLEMENT cassé : les
+trois constats du gate QA du 2026-08-23, plus la syntaxe. Un script
+d'installation qu'on ne peut lancer qu'une fois, sur la seule machine qui
+compte, mérite au moins que ses pièges connus soient épinglés.
+"""
+from __future__ import annotations
+
+import re
+import subprocess
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+SRC = (REPO / "deploy" / "setup-runner.sh").read_text(encoding="utf-8")
+
+
+def test_the_script_parses():
+    """`bash -n` : une faute de frappe dans un script qui tourne en root
+    sur la production ne se découvre pas en production."""
+    out = subprocess.run(["bash", "-n", str(REPO / "deploy" / "setup-runner.sh")],
+                         capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+
+
+def test_the_service_name_appears_exactly_once():
+    """CONSTAT [Q6] DU GATE, et il était mérité : ce script fermait la
+    surface jumelle côté `health_check` tout en écrivant le même nom de
+    service à TROIS endroits chez lui. Une seule source, dérivée
+    ensuite — et `health_check.runner_unit()` lit cette ligne."""
+    hits = re.findall(r"actions\.runner\.openinterests\.vps", SRC)
+    assert len(hits) == 1, f"{len(hits)} littéraux du nom de service"
+    assert re.search(r"^UNIT=/etc/systemd/system/\S+\.service$", SRC,
+                     re.MULTILINE)
+    assert 'SERVICE=$(basename "$UNIT" .service)' in SRC
+    # …et c'est bien la variable qui est utilisée ensuite.
+    assert 'systemctl enable --now "$SERVICE"' in SRC
+    assert 'systemctl is-active "$SERVICE"' in SRC
+
+
+def test_running_as_root_uses_runuser_not_a_broken_sudo():
+    """CONSTAT [Q4] : avec `SUDO=""`, `$SUDO -u "$RUNNER_USER" curl …`
+    devenait la commande invalide `-u ghrunner curl …`, et sous
+    `set -euo pipefail` l'installation cassait au premier
+    téléchargement. La branche « déjà root » n'avait jamais pu aboutir."""
+    assert 'as_runner() { runuser -u "$RUNNER_USER" -- "$@"; }' in SRC
+    assert 'as_runner() { sudo -n -u "$RUNNER_USER" "$@"; }' in SRC
+    # Plus aucun appel « en tant que runner » ne passe par `$SUDO -u`.
+    # HORS COMMENTAIRES : le commentaire qui EXPLIQUE le bug cite le
+    # motif fautif, et une recherche naïve s'attrape elle-même — un test
+    # qui échoue sur sa propre documentation apprend à ignorer les tests.
+    code = [ln for ln in SRC.splitlines() if not ln.lstrip().startswith("#")]
+    assert not [ln for ln in code if "$SUDO -u" in ln]
+
+
+def _if_block(lines: list, start: int) -> "tuple[list, list]":
+    """(corps du `then`, corps du `else`) du `if` ouvert à `start`.
+
+    Compte les `if`/`fi` pour trouver le `fi` CORRESPONDANT, et ne
+    reconnaît le `else` qu'à la profondeur 0 — sinon un `if/else` niché
+    dans le `then` serait pris pour celui qu'on cherche.
+    """
+    depth, then_body, else_body, cur = 0, [], [], None
+    for ln in lines[start:]:
+        st = ln.strip()
+        if st.startswith("if ") or st == "if":
+            depth += 1
+            if depth == 1:
+                cur = then_body
+                continue
+        elif st in ("fi", "fi;"):
+            depth -= 1
+            if depth == 0:
+                break
+        elif st == "else" and depth == 1:
+            cur = else_body
+            continue
+        if cur is not None:
+            cur.append(ln)
+    return then_body, else_body
+
+
+def test_an_unverifiable_env_refuses_to_install():
+    """CONSTAT [Q2], le plus mérité des trois. Le commit affirmait
+    « vérifié, pas asserté, parce qu'un commentaire ne protège rien » —
+    et une mauvaise résolution de `$VPS_USER` sautait le contrôle EN
+    SILENCE, rendant vert un contrôle jamais exécuté. L'inverse exact de
+    ce qui était promis, dans la ligne qui le promettait.
+
+    ET LA PREMIÈRE VERSION DE CE TEST REFAISAIT LA MÊME FAUTE (constat
+    [Q5] du gate) : elle découpait le texte du premier `if` au marqueur
+    `# --- Le runner`, prenait le PREMIER `else` du bloc entier, puis
+    cherchait `FATAL`/`exit 1` n'importe où après. Un `if/else` niché, ou
+    un `FATAL` appartenant à un tout autre contrôle, suffisait à la faire
+    passer alors que la branche « `.env` irrésolu » ne refuserait plus
+    rien. Une assertion sur du texte non borné, dans le test censé clouer
+    une assertion sur du texte non borné. Le bloc est maintenant délimité
+    par son `fi` correspondant, et le `else` reconnu à sa profondeur.
+    """
+    lines = SRC.splitlines()
+    start = next(i for i, ln in enumerate(lines)
+                 if ln.strip().startswith('if [ -f "$ENV_FILE" ]'))
+    then_body, else_body = _if_block(lines, start)
+
+    # Le `then` fait la vraie vérification et refuse si elle échoue.
+    then_txt = "\n".join(then_body)
+    assert "as_runner test -r" in then_txt and "exit 1" in then_txt
+
+    # Le `else` — le cas « je ne peux pas vérifier » — REFUSE aussi.
+    assert else_body, "le cas « .env introuvable » est encore muet"
+    else_txt = "\n".join(else_body)
+    assert "FATAL" in else_txt, else_txt
+    assert any(ln.strip() == "exit 1" for ln in else_body), else_txt
+
+
+def test_the_seat_s_settled_semantics_are_in_the_unit_file():
+    """Ce que le round CTO a tranché, 3 voix contre 1 : `on-failure`,
+    jamais `always` — « la mort doit crier, jamais boucler » — avec la
+    limite de rafale qui garantit qu'un service qui bat de l'aile FINIT
+    en échec au lieu de se réparer en silence pour toujours."""
+    assert "Restart=on-failure" in SRC
+    assert "Restart=always" not in SRC
+    assert "StartLimitBurst=" in SRC and "StartLimitIntervalSec=" in SRC
+    # Et les décisions d'isolation du siège.
+    assert "--disableupdate" in SRC          # version épinglée
+    assert "/usr/sbin/nologin" in SRC        # pas de shell
+    assert "SystemMaxUse=" in SRC            # journald borné AVANT

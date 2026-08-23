@@ -445,3 +445,119 @@ def test_a_declared_candidate_never_registered_is_a_visible_gap(tmp_path):
         '{"name": "cand-x"}\n', encoding="utf-8")
     ok, why = hc.prereg_applied(tmp_path)
     assert ok and "toutes inscrites" in why
+
+
+def test_an_offline_self_hosted_runner_is_a_failure_not_a_silence(monkeypatch):
+    """LE MODE DE PANNE DE L'OPTION RETENUE (round CTO 2026-08-23, GO 4/4
+    « garde-fou dans le même commit que l'installation »).
+
+    Un runner auto-hébergé hors ligne ne fait pas échouer les jobs : il
+    les met en file, indéfiniment. Pas de rouge, pas d'alerte, pas de
+    délai côté dépôt — le gate ne rend jamais de verdict et l'agent
+    fusionne par API. « Vert par absence » d'un cran.
+    """
+    import subprocess as _sp
+    import types as _types
+
+    # NE JAMAIS PATCHER `hc.subprocess.run` : `hc.subprocess` EST le
+    # module global, donc muter son attribut le mute pour TOUT LE MONDE
+    # — y compris ce qui lance chromium dans les tests de rendu. La
+    # restauration de monkeypatch le rattrape en fin de test, mais
+    # l'ordre de collecte diffère entre local et CI, et une contamination
+    # qui dépend de l'ordre est exactement le genre de rouge qu'on passe
+    # une soirée à ne pas comprendre. On remplace la RÉFÉRENCE dans `hc`.
+    def _fake(run):
+        return _types.SimpleNamespace(
+            run=run, SubprocessError=_sp.SubprocessError,
+            CompletedProcess=_sp.CompletedProcess)
+
+    # TANT QU'IL N'EST PAS INSTALLÉ, LE CONTRÔLE SE TAIT : une alerte
+    # qui se déclenche à vide est une alerte que personne ne lit.
+    monkeypatch.setattr(hc, "RUNNER_EXPECTED_SINCE", None)
+    ok, why = hc.runner_service()
+    assert ok and "not expected yet" in why
+
+    monkeypatch.setattr(hc, "RUNNER_EXPECTED_SINCE", "2026-08-24")
+
+    def _state(value):
+        def _run(*a, **k):
+            return _sp.CompletedProcess(a[0], 0, stdout=value + "\n", stderr="")
+        return _run
+
+    monkeypatch.setattr(hc, "subprocess", _fake(_state("active")))
+    ok, why = hc.runner_service()
+    assert ok and "active" in why
+
+    # Arrêté : ÉCHEC, et le message nomme la conséquence réelle — la
+    # file d'attente, pas juste « service down ».
+    monkeypatch.setattr(hc, "subprocess", _fake(_state("inactive")))
+    ok, why = hc.runner_service()
+    assert ok is False and "QUEUEING" in why and "unjudged" in why
+
+    # Et « je ne peux pas savoir » ne rend pas vert : c'est la classe de
+    # défaut que ce fichier a déjà payée deux fois aujourd'hui.
+    def _boom(*a, **k):
+        raise OSError("systemctl absent")
+    monkeypatch.setattr(hc, "subprocess", _fake(_boom))
+    ok, why = hc.runner_service()
+    assert ok is False and "undecidable" in why
+
+
+def test_the_unit_name_is_read_from_the_installer_not_copied():
+    """CONSTAT [Q6] DU GATE : le nom du service vivait en dur des deux
+    côtés — le script qui CRÉE l'unité et la constante qui la VÉRIFIE.
+    Renommer d'un seul côté et le garde-fou interroge un service qui
+    n'existe plus, en rendant vert. Surface jumelle, dans le garde-fou."""
+    name = hc.runner_unit()
+    assert name == "actions.runner.openinterests.vps"
+    src = (REPO / "deploy" / "setup-runner.sh").read_text(encoding="utf-8")
+    assert f"UNIT=/etc/systemd/system/{name}.service" in src
+
+
+def test_the_guard_and_the_switch_over_must_move_together(tmp_path, monkeypatch):
+    """CONSTAT [Q5] DU GATE : livrer le garde-fou avec
+    RUNNER_EXPECTED_SINCE=None le rend INERTE, actif seulement à un
+    commit ultérieur « non garanti d'arriver » — mot pour mot ce que
+    `prereg` a fait pendant huit jours ce mois-ci. Une promesse ne ferme
+    pas cette classe ; ce contrôle si."""
+    wf = tmp_path / ".github" / "workflows"
+    wf.mkdir(parents=True)
+
+    # Rien sur le runner, garde-fou non armé : cohérent.
+    (wf / "qa.yml").write_text("jobs:\n  qa:\n    runs-on: ubuntu-latest\n",
+                               encoding="utf-8")
+    monkeypatch.setattr(hc, "RUNNER_EXPECTED_SINCE", None)
+    ok, why = hc.runner_armed_coherently(tmp_path)
+    assert ok and "idle" in why
+
+    # Bascule SANS armer : un gate sans filet.
+    (wf / "qa.yml").write_text(
+        "jobs:\n  qa:\n    runs-on: [self-hosted, vps]\n", encoding="utf-8")
+    ok, why = hc.runner_armed_coherently(tmp_path)
+    assert ok is False and "guard is inert" in why and "qa.yml" in why
+
+    # Armé ET basculé : cohérent.
+    monkeypatch.setattr(hc, "RUNNER_EXPECTED_SINCE", "2026-08-24")
+    ok, why = hc.runner_armed_coherently(tmp_path)
+    assert ok and "guard armed" in why
+
+    # Armé sans rien dessus : une alarme qui crie dans le vide.
+    (wf / "qa.yml").write_text("jobs:\n  qa:\n    runs-on: ubuntu-latest\n",
+                               encoding="utf-8")
+    ok, why = hc.runner_armed_coherently(tmp_path)
+    assert ok is False and "empty room" in why
+
+
+def test_the_runner_install_never_runs_code_from_the_triggering_branch():
+    """CONSTAT [Q4] DU GATE, et le plus grave de la soirée. Ce canal tire
+    depuis n'importe quelle branche non fusionnée — convention des
+    marqueurs, saine tant que le CONTENU exécuté a été relu. La première
+    version checkoutait le script depuis `github.ref_name` : n'importe
+    quelle branche pouvait donc exécuter un script arbitraire, avec sudo
+    ET le jeton d'administration du dépôt, sur la machine de production,
+    sans passer par le gate ni par main."""
+    wf = (REPO / ".github" / "workflows" / "runner.yml").read_text(
+        encoding="utf-8")
+    install = wf[wf.index("ssh -o StrictHostKeyChecking"):]
+    assert "origin/main -- deploy/setup-runner.sh" in install
+    assert "github.ref_name" not in install
