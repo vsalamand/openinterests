@@ -1094,7 +1094,12 @@ def x_setups_quiet(now_ts: int, repo=None) -> "tuple[bool, str]":
         return True, "x-setups arm too young to judge (armed from "                      f"{X_SETUPS_SINCE} + 2d)"
     log = root / "data" / "filtered_cards.jsonl"
     if not log.exists():
-        return True, "no filtered journal yet — x-setups quiet check skipped"
+        # APRÈS l'armement, un journal qui n'existe PAS est le cas le
+        # plus grave, pas un cas à sauter : « jamais tourné » et « pas
+        # encore l'heure » rendus identiques, c'est mot pour mot
+        # l'agrégateur du 13 août ([Q2] du gate sur cette livraison).
+        return False, ("filtered journal absent after the x-setups arm "
+                       "armed — the flow may never have run at all")
     cutoff = _dt.fromtimestamp(now_ts - 2 * 86400, _tz.utc).strftime(
         "%Y-%m-%dT%H:%M")
     for ln in log.read_text(encoding="utf-8").splitlines()[::-1]:

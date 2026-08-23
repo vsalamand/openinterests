@@ -203,6 +203,17 @@ def test_both_resolvers_route_x_setups_to_the_local_binance_venue():
 
 
 def test_the_runners_fire_both_windows():
+    """Câblage ET exécutabilité ([Q5] du gate : un grep de texte source
+    passerait même si le script n'existait pas ou plantait à l'import).
+    Le smoke `--prompt` exécute réellement analysis/x_setups.py dans un
+    sous-processus — zéro réseau, zéro écriture."""
+    import subprocess
+    r = subprocess.run(
+        [sys.executable, str(REPO / "analysis" / "x_setups.py"),
+         "--window", "0633", "--prompt"],
+        capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    assert "TROIS appels" in r.stdout
     daily = (REPO / "deploy" / "run-daily.sh").read_text(encoding="utf-8")
     i = daily.index("x_setups.py")
     assert "--window 0633" in daily[i:i + 120]

@@ -365,6 +365,11 @@ def test_the_x_setups_flow_warns_after_two_quiet_days(tmp_path):
     ok, why = hc.x_setups_quiet(young, repo=tmp_path)
     assert ok and "too young" in why
     later = int(datetime(2026, 8, 28, 12, tzinfo=timezone.utc).timestamp())
+    # LE PIRE CAS D'ABORD ([Q2] du gate) : le journal qui n'existe PAS
+    # après l'armement — « jamais tourné » ne doit pas se lire comme
+    # « rien à dire ».
+    ok, why = hc.x_setups_quiet(later, repo=tmp_path)
+    assert not ok and "absent" in why
     (tmp_path / "data").mkdir(exist_ok=True)
     j = tmp_path / "data" / "filtered_cards.jsonl"
     j.write_text("", encoding="utf-8")
