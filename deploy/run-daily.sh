@@ -235,6 +235,15 @@ if [ "$(date -u +%u)" -le 5 ]; then
   PYTHONPATH=src ./.venv/bin/python analysis/harvest_x.py \
     --write >> data/cron.log 2>&1 || true
 fi
+# La SECONDE question figée (2026-08-23, Vincent : « il y a probablement
+# des setups spéciales week-end à chercher ») : le lundi seulement, sur
+# le week-end qui vient de passer. ~$0.07/semaine. La question
+# quotidienne et sa fenêtre du lundi (décision du 2026-08-12) restent
+# intactes — les deux moissons coexistent, chacune figée à sa date.
+if [ "$(date -u +%u)" -eq 1 ]; then
+  PYTHONPATH=src ./.venv/bin/python analysis/harvest_x.py \
+    --focus weekend --write >> data/cron.log 2>&1 || true
+fi
 
 # The R chain, printed every morning. A decomposition nobody reads does
 # not iterate — this line is what makes stage 7 a loop instead of a script

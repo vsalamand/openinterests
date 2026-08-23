@@ -298,6 +298,32 @@ def question(day: "str | None" = None) -> str:
 #: Back-compat for callers and tests that read a plain constant.
 QUESTION = question("2026-08-12")
 
+#: LA SECONDE QUESTION FIGÉE — les mécanismes SPÉCIFIQUES AU WEEK-END
+#: (2026-08-23, Vincent : *« il y a probablement des setups spéciales
+#: week-end à chercher. Le but est d'augmenter le débit »*, le jour où
+#: la strate d'observation intraday-2.8-weekend est entrée en
+#: production). Une question à part, figée à sa date comme la première :
+#: modifier la question quotidienne aurait rendu tout changement de
+#: rendement inattribuable (la doctrine « une question qui bouge est une
+#: règle de sélection déguisée »), et sa fenêtre du lundi — qui SAUTE le
+#: week-end, décision de Vincent du 2026-08-12 — reste intacte : les
+#: deux décisions coexistent explicitement au lieu que la nouvelle
+#: écrase l'ancienne en silence. Même contrat que la première :
+#: attribution par compte nommé, déclencheur spécifiable, budget de
+#: trois recherches, aucun pilotage de compte ou de style.
+WEEKEND_QUESTION = QUESTION_TEMPLATE.format(
+    window="sur le week-end qui vient de s'écouler (samedi et dimanche)"
+) + """
+
+### Focalisation week-end (obligatoire pour CETTE mission)
+Ne retiens QUE les mécanismes dont la condition ou la raison est
+SPÉCIFIQUE au week-end : carnet mince, CME fermé, événements de funding
+du samedi/dimanche, cascades de liquidation sur faible profondeur,
+comportement de l'ouverture du dimanche soir / re-ouverture CME, écarts
+week-end (« CME gap »), rotations propres aux sessions sans horaires de
+bourse US. Un mécanisme valable tous les jours n'appartient PAS à cette
+moisson — il sera capté par la moisson quotidienne."""
+
 
 #: HOW THIS ENDPOINT WAS FOUND — six probe rounds on 2026-08-12,
 #: recorded so nobody re-derives it and nobody trusts prose over the
@@ -629,7 +655,7 @@ def to_anomalies(rows: list) -> list:
     return out
 
 
-def harvest_x(caller=None) -> dict:
+def harvest_x(caller=None, question_text=None) -> dict:
     """One call, parsed, filtered. `caller` is injectable so the tests
     never touch the network — the seam `oi_fetcher` had to be added
     retroactively for, and which no new fetch ships without.
@@ -644,7 +670,13 @@ def harvest_x(caller=None) -> dict:
     rather than something to add when it bites.
     """
     caller = caller or _vendor_call
-    resp = caller(QUESTION, "Réponds pour les dernières 24 heures.")
+    # `question_text` : la SECONDE question figée (WEEKEND_QUESTION) —
+    # jamais un texte libre. Le défaut reste la question quotidienne.
+    q = question_text or QUESTION
+    followup = ("Réponds pour le week-end qui vient de s'écouler."
+                if question_text is not None
+                else "Réponds pour les dernières 24 heures.")
+    resp = caller(q, followup)
     # A caller may hand back the full response or just its text; both are
     # accepted so the tests can stay strings while production carries the
     # citations that prove live search ran.
@@ -817,9 +849,13 @@ def main() -> int:
                          "pasted out of the Grok app")
     ap.add_argument("--prompt", action="store_true",
                     help="print the prompt to paste into Grok, and exit")
+    ap.add_argument("--focus", choices=("weekend",), default=None,
+                    help="run the SECOND fixed question (weekend-specific "
+                         "mechanisms) instead of the daily one — fired on "
+                         "Mondays, over the weekend just past")
     args = ap.parse_args()
     if args.prompt:
-        print(QUESTION)
+        print(WEEKEND_QUESTION if args.focus == "weekend" else QUESTION)
         return 0
     pool = Path(args.pool)
     if not pool.is_absolute():
@@ -840,13 +876,28 @@ def main() -> int:
         print(render(result, pool))
         return _write(result, args, pool)
     today = args.today or args.captured or date.today().isoformat()
-    if not args.force and not is_weekday(today):
+    if args.focus == "weekend":
+        # La question week-end se tire le LUNDI, sur le week-end qui
+        # vient de passer — le seul jour où sa fenêtre est à la fois
+        # complète et fraîche. Exit 0 les autres jours, comme le garde
+        # ci-dessous : un mauvais jour n'est pas une panne.
+        try:
+            y, m, d = (int(x) for x in today.split("-"))
+            monday = date(y, m, d).weekday() == 0
+        except (ValueError, AttributeError):
+            monday = False
+        if not args.force and not monday:
+            print(f"# Moisson X week-end — {today} n'est pas un lundi, "
+                  "pas d'appel.")
+            return 0
+    elif not args.force and not is_weekday(today):
         # $0 and silent, like the scan's own weekend guard. Exit 0: a
         # weekend is not a failure, and a runner must not alert on it.
         print(f"# Moisson X — {today} est un week-end, pas d'appel.")
         return 0
     try:
-        result = harvest_x()
+        result = harvest_x(question_text=WEEKEND_QUESTION
+                           if args.focus == "weekend" else None)
     except Exception as exc:  # noqa: BLE001
         # A daily cron that prints a traceback is noise, and noise is how
         # a broken source survives for weeks unnoticed. The vendor's own
