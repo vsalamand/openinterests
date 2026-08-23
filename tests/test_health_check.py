@@ -408,3 +408,40 @@ def test_an_undecidable_scan_window_warns_instead_of_passing_green():
     noon = _dt.datetime(2026, 8, 23, 12, tzinfo=_dt.timezone.utc).timestamp()
     ok, _, _ = hc.scan_freshness_verdict(True, noon, "2026-08-23")
     assert ok is True
+
+
+def test_a_declared_candidate_never_registered_is_a_visible_gap(tmp_path):
+    """L'EFFET, PAS L'INVOCATION. `run-daily.sh` appelle prereg_apply.py
+    derrière `|| true` : la ligne peut échouer chaque matin sans que rien
+    ne rougisse. Ce qui compte est que la coupure train/test EXISTE.
+
+    C'est littéralement l'histoire de ce module : research/prereg.py a
+    vécu du 2026-08-15 au 2026-08-23 sans un seul appel en production,
+    invisible parce que rien ne vérifiait son effet.
+    """
+    (tmp_path / "analysis").mkdir()
+    (tmp_path / "data").mkdir()
+    decl = tmp_path / "analysis" / "prereg_apply.py"
+
+    # Rien de déclaré : rien à signaler.
+    decl.write_text("CANDIDATES = ()\n", encoding="utf-8")
+    ok, why = hc.prereg_applied(tmp_path)
+    assert ok and "aucune" in why
+
+    # Déclarée, aucun registre : l'écart se voit.
+    decl.write_text('CANDIDATES = (dict(name="cand-x"),)\n', encoding="utf-8")
+    ok, why = hc.prereg_applied(tmp_path)
+    assert ok is False and "AUCUN registre" in why
+
+    # Registre présent mais sans elle : l'écart se voit toujours, et la
+    # conséquence est nommée — la candidate n'est jugée sur rien.
+    (tmp_path / "data" / "prereg.jsonl").write_text(
+        '{"name": "autre-chose"}\n', encoding="utf-8")
+    ok, why = hc.prereg_applied(tmp_path)
+    assert ok is False and "cand-x" in why and "jugée sur rien" in why
+
+    # Inscrite : vert.
+    (tmp_path / "data" / "prereg.jsonl").write_text(
+        '{"name": "cand-x"}\n', encoding="utf-8")
+    ok, why = hc.prereg_applied(tmp_path)
+    assert ok and "toutes inscrites" in why

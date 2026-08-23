@@ -66,6 +66,40 @@ runs unattended on an EU VPS; this repo is the whole system.
   failure. The Sunday Routine itself is
   `trig_01PJbEyxubkbQXBMxtGKM6RU`.
 
+- **THE FIRST CANDIDATE RULE IS PRE-REGISTERED — AND `prereg` HAD NEVER
+  ONCE BEEN CALLED IN PRODUCTION** (2026-08-23, Vincent, on the two
+  selection axes measured as harmful: *"1. Oui maintenant"*).
+  **What the measurement says**: the sealed calibration of 2026-08-23
+  puts `spot_premium` at −0.706 uplift [CI95 −1.17, −0.28] and `funding`
+  at −0.485 [−0.91, −0.03] — two intervals excluding zero, on 131
+  test-group cards. When those axes say "take it", the trade LOSES;
+  when they say "don't", it wins. That is most of why the selection
+  term reads −0.247R per trade.
+  **Why that is not a conclusion**: the reading is IN-SAMPLE. It burned
+  those cards, which is exactly the case `prereg` exists for — so the
+  same claim is re-registered to be judged on FUTURE cards only,
+  `sel-axes-inverted-v1`, axes and expected sign frozen before looking.
+  **No live rule moves.** A pre-registration is a falsifiable
+  prediction, not a change; the bump stays Vincent's call (2026-08-12
+  clause) and P3 requires a candidate to have held first.
+  **The defect found while wiring it, and it is the point of this
+  entry**: `research/prereg.py` shipped 2026-08-15 with tests and full
+  documentation, and had **never been called once in production** —
+  verified, zero call sites outside tests. Eight days of a mechanism
+  built, reviewed, merged, and connected to nothing. The same shape as
+  gate_failures.py and the shadow chart leak, in the module whose job is
+  to protect the measurement. So the wiring ships with its own EFFECT
+  CHECK (`health_check.prereg_applied`): a candidate declared in the
+  repo but absent from the registry is a visible gap, because the runner
+  line sits behind `|| true` and could fail every morning in silence.
+  **The form**: candidates are DECLARED in `analysis/prereg_apply.py`, a
+  git-tracked file, and `fixed_by` is filled from the sha of the commit
+  that last touched it — the module's own demand ("une date qu'on
+  s'attribue soi-même ne vaut rien"). Idempotent by construction, so the
+  daily runner replays it harmlessly. The comex's one-candidate lock
+  (2026-08-16, 4/4) ships here too, with the first candidate and not
+  speculatively, as that round required.
+
 - **THE SHADOW LEAKED THROUGH THE CHART FOR EIGHT DAYS; AND "DOES IT
   WORK END TO END" NOW HAS A DATED ANSWER** (2026-08-23, Vincent, on the
   weekly review that had delivered only a one-line status: *"le niveau de

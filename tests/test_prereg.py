@@ -276,3 +276,61 @@ def test_the_real_registry_reads_green_end_to_end(tmp_path):
     journal.write_text("", encoding="utf-8")
     assert mod.main(["--registry", str(real),
                      "--journal", str(journal)]) == 0
+
+
+def test_one_candidate_rule_at_a_time(tmp_path):
+    """LE VERROU DU COMEX (2026-08-16, 4/4 — invariant P3), livré AVEC
+    la première règle candidate et pas avant, comme le siège l'a demandé :
+    un verrou construit spéculativement se révèle faux au premier usage.
+
+    Deux candidates en vol sur la même population et l'attribution est
+    perdue — on saurait que quelque chose a bougé, jamais laquelle des
+    deux l'a fait.
+    """
+    p = tmp_path / "prereg.jsonl"
+    common = dict(hypothesis="h", threshold=0, population="pop",
+                  exclusions="none", metric="R")
+
+    first = prereg.register(p, name="cand-a", ts="2026-08-23T00:00:00Z",
+                            kind=prereg.CANDIDATE,
+                            axes={"funding": "-"}, **common)
+    assert first["kind"] == prereg.CANDIDATE
+    assert prereg.active_candidate(prereg.load(p))["name"] == "cand-a"
+
+    # Une SECONDE candidate est refusée tant que la première est ouverte.
+    try:
+        prereg.register(p, name="cand-b", ts="2026-08-24T00:00:00Z",
+                        kind=prereg.CANDIDATE, axes={"oi": "+"}, **common)
+        raise AssertionError("une deuxième candidate a été acceptée")
+    except ValueError as e:
+        assert "cand-a" in str(e)
+
+    # Une LECTURE ordinaire n'est pas concernée par le verrou.
+    prereg.register(p, name="lecture", ts="2026-08-24T00:00:00Z",
+                    exploratory=True, **common)
+
+    # Fermée, le verrou se libère — et la fermeture est une ligne de
+    # plus, jamais une édition : le registre garde ce qui a été tenté.
+    prereg.close_candidate(p, name="cand-a", verdict="abandonnée",
+                           ts="2026-08-30T00:00:00Z")
+    assert prereg.active_candidate(prereg.load(p)) is None
+    prereg.register(p, name="cand-b", ts="2026-08-30T00:00:00Z",
+                    kind=prereg.CANDIDATE, axes={"oi": "+"}, **common)
+    assert prereg.active_candidate(prereg.load(p))["name"] == "cand-b"
+    # Rien n'a été effacé.
+    assert any(e.get("name") == "cand-a" for e in prereg.load(p))
+    assert not any(e.get("tampered") for e in prereg.load(p))
+
+
+def test_a_candidate_rule_must_declare_its_expected_sign_per_axis(tmp_path):
+    """L'invariant P3 exige axes + signe attendu PAR AXE, figés avant de
+    regarder. Sans eux, « la règle a marché » se raconte après coup dans
+    le sens qui arrange."""
+    p = tmp_path / "prereg.jsonl"
+    try:
+        prereg.register(p, name="sans-axes", hypothesis="h", threshold=0,
+                        population="pop", exclusions="none", metric="R",
+                        ts="2026-08-23T00:00:00Z", kind=prereg.CANDIDATE)
+        raise AssertionError("une candidate sans axes a été acceptée")
+    except ValueError as e:
+        assert "axes" in str(e)

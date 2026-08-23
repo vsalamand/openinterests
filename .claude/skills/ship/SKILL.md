@@ -59,6 +59,22 @@ seul push. La suite tourne une fois, le gate juge le même SHA. Et un
 commit marqueur-seul ne se pousse jamais « pour relancer le gate » : s'il
 n'y a pas de code nouveau, il n'y a rien à juger.
 
+**UN `--amend` SUIVI D'UN PUSH FORCÉ SAUTE LE GATE, EN SILENCE**
+(2026-08-23, vécu sur cette même livraison). `qa.yml` porte
+`if: ${{ !github.event.forced }}` — un garde correct, sans lequel le
+force-push de rebase re-déclencherait tous les canaux de marqueur. Mais
+il ne distingue pas un rebase d'un `--amend` qui corrige le commit :
+dans les deux cas le job est `skipped`, **et un run `skipped` ressemble
+à un run terminé** dans la liste des workflows. La livraison se retrouve
+non jugée sans que rien ne le dise.
+
+Donc : après tout `--amend` ou tout `push --force-with-lease` sur une
+livraison en cours, **vérifier la conclusion du gate**, et ne jamais
+lire `skipped` comme un feu vert. Pour le rejuger, il faut un push NON
+forcé — un nouveau commit, pas un amend. Corollaire pratique : corriger
+un message de commit ne vaut pas la peine de perdre un gate ; laisser le
+message imparfait et livrer est le bon arbitrage.
+
 **Between the tests and the merge, every time.** Exit 0 = merge; exit 1
 = fix and re-run. It fails CLOSED: an unreadable verdict, an empty
 answer or a dead API all BLOCK, because a gate that passes when it
