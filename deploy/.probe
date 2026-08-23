@@ -1,5 +1,7 @@
 # Canal de diagnostic en lecture seule : lu par probe.yml sur push,
 # exécuté sur le VPS, jamais d'action de production. Vide ou uniquement
-# des lignes `#` = rien à tourner. Dernier usage : datation des sauts du
-# verrou intraday contre le correctif du 21/08 (2026-08-23) — les deux
-# sauts restants sont du 20 et du 21, antérieurs au correctif.
+# des lignes `#` = rien à tourner. Dernier usage (2026-08-23) : preuve
+# sur la machine des correctifs du balayage — le compteur de sauts du
+# scan est vivant (« 0 scan pass(es) skipped »), la fausse alerte du
+# week-end a disparu (« off-window right now »), et l'archiveur
+# smart-money tourne (watchlist présent, dernière ligne à ~10 min).

@@ -331,3 +331,19 @@ def test_the_scan_skip_count_is_published_and_never_a_bar(tmp_path):
     assert "no bar set" in why
     ok, why = hc.scan_skips(now, repo=tmp_path / "vide")
     assert ok and "no scan skip recorded" in why
+
+
+def test_the_smart_money_watchlist_absence_is_stated_not_skipped():
+    """TROUVÉ 2026-08-23. Sans `data/hl_watchlist.json`, trois choses se
+    taisaient ensemble : l'archiveur rendait 0 sans rien dire, le
+    contrôle de heartbeat sautait entièrement, et l'axe smart-money —
+    24/7, capture-or-lose, irrécupérable a posteriori — mourait sans une
+    ligne nulle part. Le fichier a été écrit UNE fois à la main le
+    11/08 ; ni git ni DATA_KEEP ne le régénèrent. Un contrôle qui
+    s'efface avec son entrée est vert par absence, la classe même que ce
+    script existe pour fermer."""
+    src = (REPO / "deploy" / "health_check.py").read_text(encoding="utf-8")
+    head, _, tail = src.partition('wl = REPO / "data" / "hl_watchlist.json"')
+    # la présence du watchlist est AFFIRMÉE avant tout `if wl.exists()`
+    assert tail.index("smart-money watchlist present") < tail.index(
+        "if wl.exists():"), "l'absence doit se dire avant de sauter"
