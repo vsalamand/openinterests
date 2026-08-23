@@ -1072,6 +1072,45 @@ def scan_skips(now_ts: int, repo=None) -> "tuple[bool, str]":
                   "(information only — no bar set)")
 
 
+#: Premier jour de capture du bras x-setups (2026-08-24, tir 06:33) ;
+#: l'alerte « zéro capté deux jours de suite » (siège CTO, round
+#: daily-x-setups-v1 : « un jour à zéro setup est-il un marché calme ou
+#: une panne Grok ? ») ne s'arme qu'après deux jours pleins.
+X_SETUPS_SINCE = "2026-08-24"
+
+
+def x_setups_quiet(now_ts: int, repo=None) -> "tuple[bool, str]":
+    """WARN si le bras x-setups n'a rien émis depuis 2 jours pleins.
+
+    Un avertissement, jamais un échec : le rendement de Grok est
+    variable par nature (des journées à zéro mécanisme existent sur la
+    moisson d'idées), mais DEUX jours de silence sur un flux qui compte
+    deux tirs par jour se lit — et sans lecteur, ce bras peut mourir en
+    silence pendant une semaine (la classe du 13 août)."""
+    from datetime import datetime as _dt, timezone as _tz
+    root = repo or REPO
+    day0 = _dt.strptime(X_SETUPS_SINCE, "%Y-%m-%d").replace(tzinfo=_tz.utc)
+    if now_ts < day0.timestamp() + 2 * 86400:
+        return True, "x-setups arm too young to judge (armed from "                      f"{X_SETUPS_SINCE} + 2d)"
+    log = root / "data" / "filtered_cards.jsonl"
+    if not log.exists():
+        return True, "no filtered journal yet — x-setups quiet check skipped"
+    cutoff = _dt.fromtimestamp(now_ts - 2 * 86400, _tz.utc).strftime(
+        "%Y-%m-%dT%H:%M")
+    for ln in log.read_text(encoding="utf-8").splitlines()[::-1]:
+        if '"xs-' not in ln:
+            continue
+        try:
+            ev = json.loads(ln)
+        except ValueError:
+            continue
+        if str(ev.get("ts") or "") >= cutoff:
+            return True, "x-setups captured within the last 2 days"
+    return False, ("no x-setups card captured in 2 days — quiet market or "
+                   "broken Grok flow? read the `x-setups` counter lines "
+                   "in cron.log")
+
+
 def intraday_skips(now_ts: int, repo=None) -> "tuple[bool, str]":
     """`daily_skips`'s counterpart on `/tmp/oi-intraday.lock` — same
     rule (one skip is legitimate, two in 3 days is a stuck lock), read
@@ -1464,6 +1503,8 @@ def vps_checks(today: str) -> None:
     # l'arbitrage de Vincent (clause du 2026-08-12).
     ok, why = scan_skips(_now)
     check(ok, f"scan passes on a held lock: {why}")
+    ok, why = x_setups_quiet(_now)
+    check(ok, f"x-setups flow: {why}", warn=True)
     ok, why = hlpos_alerts(_now, expect_running=True)
     check(ok, f"positioning alerts: {why}")
     ok, why = north_star_is_displayed()

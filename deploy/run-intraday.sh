@@ -120,6 +120,12 @@ export OI_SHADOW=1
 # lignes dans les trois runners.
 export OI_SHADOW_ZERO=1
 
+# LE FLUX DES SETUPS X, FENÊTRE PRÉ-NEW YORK (2026-08-23, « Ok go » de
+# Vincent) : le deuxième tir quotidien, là où l'intraday du jour se
+# publie. Jours de semaine par construction (ce runner l'est). ~$0.07.
+PYTHONPATH=src ./.venv/bin/python analysis/x_setups.py \
+  --window 1300 --write >> data/cron.log 2>&1 || true
+
 mkdir -p data
 echo "=== $(date -u +%Y-%m-%dT%H:%MZ) intraday run ===" >> data/cron.log
 OI_PROFILE=intraday OI_ASSETS=BTC PYTHONPATH=src ./.venv/bin/python scripts/daily_brief.py >> data/cron.log 2>&1

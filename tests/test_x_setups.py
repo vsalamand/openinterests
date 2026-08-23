@@ -200,3 +200,15 @@ def test_both_resolvers_route_x_setups_to_the_local_binance_venue():
     scan = (REPO / "scripts" / "intraday_scan.py").read_text(encoding="utf-8")
     j = scan.index("card_filter=lambda c:")
     assert "x-setups-1.0" in scan[j:j + 400]
+
+
+def test_the_runners_fire_both_windows():
+    daily = (REPO / "deploy" / "run-daily.sh").read_text(encoding="utf-8")
+    i = daily.index("x_setups.py")
+    assert "--window 0633" in daily[i:i + 120]
+    assert "|| true" in daily[i:i + 160]
+    intraday = (REPO / "deploy" / "run-intraday.sh").read_text(
+        encoding="utf-8")
+    j = intraday.index("x_setups.py")
+    assert "--window 1300" in intraday[j:j + 120]
+    assert "|| true" in intraday[j:j + 160]

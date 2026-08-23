@@ -66,6 +66,32 @@ runs unattended on an EU VPS; this repo is the whole system.
   failure. The Sunday Routine itself is
   `trig_01PJbEyxubkbQXBMxtGKM6RU`.
 
+- **THE DAILY X-SETUPS STREAM IS CAPTURED — witness ruleset
+  `x-setups-1.0`, goal: discover setups that WORK and traders that
+  PERFORM** (2026-08-23, Vincent, correcting the harvest design: *« Les
+  traders sur X publient tous les jours des setups. Un setup publié un
+  jour est périmé le lendemain. Il faut l'utiliser quotidiennement »*,
+  then *« Ok go. Prend le chiffre qui a le plus de sens. Le but de tout
+  ça est surtout de découvrir des setups qui marchent et des traders
+  qui performent »*). He was right that the mechanism harvest discards
+  the perishable stream BY DESIGN — it covers only half of his stage-1
+  definition. Comex round daily-x-setups-v1 (4/4; Grok dissent on the
+  LLM-extraction clause recorded): concrete X setups (instrument, side,
+  entry, invalidation, target, author+URL, setup type) captured twice
+  daily (06:33 7/7 + 13:00 weekdays, `fenetre_capture` field) into
+  witness cards resolved on local Binance 5m — NEVER published, NEVER
+  pooled; the measured object is X's alpha (R per author, R per setup
+  type), `source: llm-extracted` explicit, the product's
+  never-LLM-extracted clause untouched. Deterministic anti-hallucination
+  guards before journalling, every rejection counted: mandatory URL,
+  resolvable instrument, plan coherence, level within 5% of spot
+  (majors) / 10% (alts) — the figure Vincent delegated — and level not
+  already touched. Expiry: declared horizon else end-of-day UTC, 24h
+  cap, mark-to-market close. Metric firewall: no product decision
+  optimises on this arm without pre-registration; a health WARN fires
+  after two quiet days. The schema serves the stated GOAL: author and
+  setup-type ride every card so the read ranks both.
+
 - **STANDARD VOCABULARY, ALWAYS — and prose that is easy to read**
   (2026-08-15, Vincent: *"Tu utilises beaucoup de termes que je ne
   connais pas. Tu peux utiliser les termes standards de la tech,
