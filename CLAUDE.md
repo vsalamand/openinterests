@@ -581,6 +581,20 @@ runs unattended on an EU VPS; this repo is the whole system.
   suis pas convaincu. Je n'ai pas le temps d'attendre des semaines"*),
   and he was right — so the cost of delay belongs IN the seat's mandate
   rather than as a correction applied afterwards.
+  **HARDENED 2026-08-23 — NO SOLUTION THAT REQUIRES WAITING; STARTUP
+  MODE** (Vincent, on the weekend round: *« Qu'est-ce que ça coûte de
+  faire tourner le week-end en parallèle ? Le temps est l'actif le plus
+  précieux. Enregistre. Je ne veux plus de solution qui nécessite
+  d'attendre ok ? Le CPO doit bien l'intégrer. […] Le but est
+  d'augmenter le débit. Il faut être en mode startup »*). Pricing the
+  wait is no longer enough: the DEFAULT shape of any proposal is the
+  one that starts learning TODAY — parallel observation, witness arm,
+  incremental delivery — and a solution whose first data point only
+  arrives after a wait gets reformulated before being proposed. Wired
+  into COMEX_PROMPT the same day (a seat only reads what it is
+  handed). Corollary he stated in the same breath: the goal is
+  THROUGHPUT (N per week) — weekend-specific setup families are a
+  standing discovery target, not an afterthought.
 - **BACKTESTS ARE A VETO, NEVER A PROOF; THE LAB IS FORWARD-FIRST**
   (2026-08-09, Vincent, closing the day's research loop: *"on change
   l'objectif des backtests. Ils ne servent plus à valider des setups

@@ -207,3 +207,47 @@ def test_an_absent_idea_pool_is_a_failure(tmp_path, monkeypatch):
     (finding R-10)."""
     fails = _lab(tmp_path, monkeypatch, cards=[_card()], pool=False)
     assert any("idea pool" in f for f in fails)
+
+
+def test_after_the_weekend_stratum_a_mute_saturday_is_a_dead_lab(
+        tmp_path, monkeypatch):
+    """La bascule du 2026-08-23 (ruleset intraday-2.8-weekend) : le bras
+    null émet AUSSI le samedi et le dimanche à partir du premier
+    week-end couvert (WEEKEND_LAB_SINCE). Un dimanche matin dont la
+    carte la plus récente date du vendredi signifie un samedi de scan
+    entier sans une seule émission — une panne, plus jamais le
+    calendrier. L'ancien recul par-dessus le week-end aurait couvert ce
+    samedi mort avec le vendredi : vert par absence."""
+    sunday = 1_788_067_800                        # 2026-08-30T05:30Z
+    fails = _lab(tmp_path, monkeypatch,
+                 cards=[_card(created="2026-08-28T15:00:00Z")],  # Friday
+                 caches={}, now=sunday)
+    assert any("intraday-2.x emission" in f for f in fails), fails
+
+
+def test_before_the_stratum_weekends_still_step_back_to_friday(
+        tmp_path, monkeypatch):
+    """La transition est datée : les week-ends ANTÉRIEURS à
+    WEEKEND_LAB_SINCE restent des jours sans scan — exiger d'eux une
+    émission accuserait tout l'historique d'une panne qui n'a jamais
+    existé (le test du dimanche 2026-08-16 ci-dessus épingle déjà le cas
+    vivant ; celui-ci épingle que la BASCULE ne le casse pas)."""
+    sunday_before = 1_786_858_200                 # 2026-08-16T05:30Z
+    fails = _lab(tmp_path, monkeypatch,
+                 cards=[_card(created="2026-08-14T15:00:00Z")],  # Friday
+                 caches={}, now=sunday_before)
+    assert not any("intraday-2.x emission" in f for f in fails), fails
+
+
+def test_after_the_stratum_a_stale_saturday_cache_is_a_failure(
+        tmp_path, monkeypatch):
+    """La fraîcheur du cache se juge 7 jours sur 7 depuis la strate
+    week-end : un scan mort le samedi ne doit plus attendre le lundi
+    pour se voir — c'est la classe « vert par absence » que le smoke
+    existe pour fermer, et le week-end en était l'angle mort."""
+    saturday = 1_788_004_800                      # 2026-08-29T12:00Z
+    old = [{"t": saturday - 3 * 3600, "o": 1, "h": 1, "l": 1, "c": 1,
+            "v": 1}]
+    fails = _lab(tmp_path, monkeypatch, cards=[_card()],
+                 caches={"BTC": old}, now=saturday)
+    assert any("fresh" in f for f in fails), fails

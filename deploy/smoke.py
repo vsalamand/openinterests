@@ -171,6 +171,15 @@ def read_path_invariants(state: dict, asset: str, date: str) -> None:
 #: and cannot be a blip.
 STALE_CACHE_MIN = 90
 
+#: Premier jour de week-end COUVERT par la strate intraday-2.8-weekend
+#: (livrée le 2026-08-23 : le scan tourne 7j/7, familles de flux
+#: seules). Avant cette date, samedi et dimanche étaient muets PAR
+#: RÈGLE : exiger d'eux une émission serait une fausse alerte sur tout
+#: l'historique. À partir d'elle, un week-end muet est une PANNE — le
+#: contraire exact — et la constante est ce qui fait basculer les deux
+#: contrôles ci-dessous au bon moment, sans fenêtre d'ambiguïté.
+WEEKEND_LAB_SINCE = "2026-08-29"
+
 #: Fields the readouts SLICE ON. A card missing one is not a cosmetic
 #: regression: the R chain, the selection census and the aperture's
 #: response curve each go blind on exactly one of them, silently, while
@@ -200,7 +209,14 @@ def lab_invariants(now_ts: int, data_dir: "Path | None" = None,
     #    fetched is the HYPE defect, which stayed invisible precisely
     #    because a missing file looks like nothing at all.
     from openinterests.intraday import session as S
-    weekday = S.is_weekday(S.day_of(now_ts))
+    # DEPUIS LA STRATE WEEK-END (2026-08-23) le scan tourne 7 jours sur
+    # 7 : la fraîcheur se juge tous les jours, sinon un scan mort le
+    # samedi resterait invisible jusqu'au lundi — vert par absence, la
+    # classe exacte que ce fichier existe pour fermer. La bascule est
+    # datée (WEEKEND_LAB_SINCE) pour ne pas accuser l'historique.
+    today_iso = datetime.fromtimestamp(now_ts, timezone.utc).date().isoformat()
+    weekday = (S.is_weekday(S.day_of(now_ts))
+               or today_iso >= WEEKEND_LAB_SINCE)
     for asset in scan.ASSETS:
         # LE NOM DE FICHIER EST CELUI DU SCAN, JAMAIS RECOMPOSÉ (premier
         # faux « perte amont » du 2026-08-16) : le scan slugifie le `:`
@@ -268,7 +284,15 @@ def lab_invariants(now_ts: int, data_dir: "Path | None" = None,
     # scan entier sans une seule carte, une panne, jamais le calendrier.
     today = datetime.fromtimestamp(now_ts, timezone.utc).date()
     last_scan_day = today - timedelta(days=1)
-    while last_scan_day.weekday() >= 5:          # Sat/Sun: step back
+    # Un jour de week-end n'est plus « pas un jour de scan » depuis la
+    # strate intraday-2.8-weekend : le bras null émet aussi le samedi et
+    # le dimanche. On ne recule par-dessus que les week-ends ANTÉRIEURS
+    # à la bascule — sinon le premier lundi couvert exigerait du
+    # dimanche une émission que l'ancien code n'a jamais faite (fausse
+    # alerte de transition), et à l'inverse un samedi mort après la
+    # bascule resterait couvert par le vendredi (vert par absence).
+    while (last_scan_day.weekday() >= 5
+           and last_scan_day.isoformat() < WEEKEND_LAB_SINCE):
         last_scan_day -= timedelta(days=1)
     newest = str((lab_cards[-1] if lab_cards else {})
                  .get("created_at") or "")[:10]

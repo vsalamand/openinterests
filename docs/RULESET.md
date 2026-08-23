@@ -312,6 +312,28 @@ its interim cards belong to no decision count (round-1 closure note).
 
 ## Changelog
 
+- 2026-08-23 — **intraday-2.8-weekend : la strate d'observation
+  week-end** (Vincent : *« Je ne veux plus de solution qui nécessite
+  d'attendre. Il faut être en mode startup »* ; round comex
+  weekend-intraday-v1, 4/4 voix, verdicts persistés dans
+  docs/consult/2026-08-23-weekend-intraday-answers.md). Le garde
+  jour-de-semaine sort de l'horloge du scan (`in_window`) : mêmes
+  fenêtres horaires, 7 jours sur 7. Le week-end, SEULES les trois
+  familles de flux détectent — T6 (delta contre OI en baisse), T7
+  (funding au percentile, payé 7j/7), T8 (compression entre clusters
+  de liquidation observés) ; les cinq familles de session (T1-T5)
+  restent fermées le week-end, leurs références (Asia/London/IB)
+  n'existant pas. BRAS BRUT UNIQUEMENT — pas de jumeau « selected » :
+  la confluence a été calibrée sur la population de semaine et son
+  gamma vient du brief de 06:30, inexistant le week-end. Chaque carte
+  week-end (bras null compris) porte le ruleset `intraday-2.8-weekend`
+  (`cards.ruleset.weekend_stamp`) : la séparation semaine/week-end est
+  mécanique — tous les lecteurs cohortent par ruleset — jamais
+  disciplinaire. Contexte : `weekend` (bool) et `hour_bucket` (0-23
+  UTC) sur toutes les cartes du scan. AUCUN seuil ne change ; aucune
+  carte week-end n'entre dans un dénominateur de semaine ; le cohort
+  de semaine `intraday-2.8` continue sans redémarrage.
+
 - 2026-08-12 — **T5 long-gamma liquidity sweep CÂBLÉ en groupe témoin**,
   et **les données du jour remplacent le dernier brief** (Vincent :
   *« une fonctionnalité doit utiliser les données les plus récentes.

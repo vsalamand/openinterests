@@ -39,6 +39,23 @@ RULESET = {"swing": "swing-2.3", "intraday": "intraday-1.0"}
 #: tests/test_ruleset_stamps.py holds each of them to a RULESET.md header.
 LAB_RULESET = "intraday-2.8"
 
+
+def weekend_stamp(ruleset_id: str) -> str:
+    """Le tampon de la STRATE WEEK-END (2026-08-23, « go » de Vincent
+    sur le round comex weekend-intraday-v1, 4/4 voix).
+
+    Une carte émise un samedi ou un dimanche porte un ruleset DISTINCT
+    (`intraday-2.8-weekend`), jamais celui de la semaine. C'est ce qui
+    rend la séparation MÉCANIQUE au lieu de disciplinaire : la chaîne R,
+    la persistance et chaque readout cohortent déjà par ruleset, donc
+    aucune moyenne commune semaine/week-end ne peut se produire par
+    accident — l'exigence unanime du siège Risk (un tape à 0,45x le
+    volume est un régime distinct, ses R ne se poolent pas). Le tampon
+    vit ICI, à côté du ruleset qu'il suffixe, parce que deux écrivains
+    qui fabriquent chacun leur chaîne divergent au premier renommage —
+    la surface jumelle, encore."""
+    return ruleset_id + "-weekend"
+
 #: Trade management applied by the resolver to FILLED cards of a ruleset.
 #: swing-2.0 and swing-2.1 never emitted a card (2.0 suspended pre-launch,
 #: 2.1 superseded by the validated 2.2 before its Monday launch); their

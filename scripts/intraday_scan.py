@@ -38,7 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from openinterests.cards import journal as journal_mod
 from openinterests.cards import resolver as cards_resolver
-from openinterests.cards.ruleset import LAB_RULESET
+from openinterests.cards.ruleset import LAB_RULESET, weekend_stamp
 from openinterests.cards.schema import iso, new_card_id
 from openinterests.intraday import aperture
 from openinterests.intraday import dropped
@@ -374,9 +374,19 @@ def day_context(asset: str, now_ts: int, briefs_dir=None,
 
 
 def in_window(now_ts: int) -> bool:
-    if not S.is_weekday(S.day_of(now_ts)) \
-            and not S.is_weekday(S.day_of(now_ts + 1200)):
-        return False
+    """Mêmes horaires (07:00-21:00 + 23:40-00:40 UTC), 7 jours sur 7.
+
+    LE GARDE JOUR-DE-SEMAINE EST PARTI D'ICI LE 2026-08-23 (Vincent :
+    « je ne veux plus de solution qui nécessite d'attendre » ; round
+    comex weekend-intraday-v1, 4/4). Il était GLOBAL alors que sa
+    justification est PAR FAMILLE : cinq familles ont besoin de la
+    session NY (impossible le week-end), trois lisent du positionnement
+    pur (funding payé 7j/7, OI, clusters de liquidation observés). Le
+    tri par famille vit dans `scan_once` (WEEKEND_FAMILIES), plus dans
+    l'horloge — un garde codé ici fermait aussi, par accident, les
+    fenêtres de funding du samedi et du dimanche 00:00 (voir
+    docs/consult/2026-08-23-weekend-intraday-answers.md).
+    """
     t = now_ts % S.DAY_S
     return (7 * 3600 <= t < 21 * 3600) or t >= 85200 or t < 2400
 
@@ -1028,11 +1038,16 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
             days: dict = {}
             for c in candles:
                 days.setdefault(S.day_of(c["t"]), []).append(c)
-            states = build_states21(days)
+            states = build_states21(days, include_weekends=True)
             today = S.day_of(now_ts)
             state = states.get(today)
             if state is None:
                 continue
+            # LA STRATE WEEK-END (2026-08-23, round weekend-intraday-v1,
+            # 4/4). Le drapeau vient de l'état, pas d'un recalcul local :
+            # une deuxième implémentation du calendrier divergerait du
+            # constructeur à la première évolution.
+            weekend = bool(state.get("weekend"))
             day_candles = days.get(today) or []
             day_ctx = day_context(asset, now_ts, briefs_dir=briefs_dir,
                                   chain_fetcher=chain_fetcher,
@@ -1124,7 +1139,21 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
                 return out
 
             found = []
-            for setup in (_detect(detect_t3_capitulation, T3_PARAMS)
+            # LE WEEK-END N'OFFRE QUE LES FAMILLES DE FLUX. Les cinq
+            # familles de session (T1-T5) lisent la structure du jour de
+            # bourse — Asia/London/Initial Balance — qui n'existe pas un
+            # samedi : les faire tourner ne produirait pas un signal
+            # faible mais un signal FABRIQUÉ sur des références vides.
+            # T6/T7/T8 ne lisent que le positionnement (audit statique du
+            # 2026-08-23, cité dans le doc de consult -answers) : delta
+            # taker, OI, funding, clusters de liquidation — tous payés ou
+            # observés 7 jours sur 7.
+            weekend_families = (_detect(detect_t6_cvd_oi, T6_PARAMS)
+                                + _detect(detect_t7_crowded, T7_PARAMS)
+                                + _detect(detect_t8_liq_compression,
+                                          T8_PARAMS))
+            for setup in (weekend_families if weekend else
+                          _detect(detect_t3_capitulation, T3_PARAMS)
                           # T2 absorption, WIRED 2026-08-12. It has been
                           # coded and un-vetoed since 2026-08-09 and sat
                           # on the shelf for one reason only: the ~1
@@ -1152,9 +1181,7 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
                           # earlier family came from a panel
                           # consultation; this is the discovery cycle
                           # closing for the first time.
-                          + _detect(detect_t6_cvd_oi, T6_PARAMS)
-                          + _detect(detect_t7_crowded, T7_PARAMS)
-                          + _detect(detect_t8_liq_compression, T8_PARAMS)):
+                          + weekend_families):
                 # A venue with no taker split cannot judge a flow
                 # family, and running one anyway would not produce a
                 # weak signal but a FABRICATED one (delta = -volume on
@@ -1189,10 +1216,29 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
                         summary["dropped_unwritten"] = summary.get(
                             "dropped_unwritten", 0) + 1
                     continue
+                flow = flow_at(setup["ts"])
+                if weekend:
+                    # BRAS BRUT SEULEMENT. La couche de sélection (les
+                    # six axes, SELECT_MIN) a été calibrée sur la
+                    # population de semaine et son gamma vient du brief
+                    # de 06:30 — qui n'existe pas le week-end (le dernier
+                    # date du vendredi). Un jumeau « selected » scoré sur
+                    # des axes d'un autre régime mesurerait autre chose
+                    # en ayant l'air d'une mesure (clause du 2026-08-15).
+                    # Les axes candidats restent capturés (probe_axes) :
+                    # ce qui n'est pas capturé maintenant ne pourra pas
+                    # être mesuré plus tard.
+                    found.append((setup, "raw",
+                                  f"2.2 raw: {setup['family']}",
+                                  {"strict": bool(setup.get("strict")),
+                                   "aperture": aperture.WIDEN,
+                                   "gamma_regime": gamma,
+                                   "probe_axes": probe_axes(
+                                       setup, state, day_candles, flow)}))
+                    continue
                 select_fn = (confluence_momentum
                              if setup["family"] == "t4_pullback"
                              else confluence)
-                flow = flow_at(setup["ts"])
                 score, detail = select_fn(setup, state, flow,
                                           candles=day_candles)
                 # CHANTIER A′ (docs/RESEARCH-INTEGRITY.md): SELECT_MIN = 4
@@ -1281,6 +1327,20 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
                 if key in seen:
                     continue
                 d = _witness_dict(setup, asset, arm=arm)
+                if weekend:
+                    # Strate hermétique : le ruleset distinct rend le
+                    # mélange semaine/week-end impossible par accident
+                    # dans chaque lecteur existant (ils cohortent tous
+                    # par ruleset). Le bras null du week-end porte le
+                    # même tampon — sa ligne zéro appartient à sa strate.
+                    d["ruleset"] = weekend_stamp(d["ruleset"])
+                # Deux clés additives sur TOUTES les cartes du scan
+                # (siège ChatGPT, round weekend-intraday-v1) : le régime
+                # calendaire, et l'heure — pour ne jamais confondre
+                # « week-end » avec « nuit » au moment de lire.
+                d["context"]["weekend"] = weekend
+                d["context"]["hour_bucket"] = int(
+                    (setup["ts"] % S.DAY_S) // 3600)
                 if extra_ctx:
                     d["context"].update(extra_ctx)
                 journal_mod.emit_raw(d, ts_iso, filtered_path, reason=reason)

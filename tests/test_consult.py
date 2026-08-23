@@ -158,8 +158,14 @@ def test_the_comex_prompt_hands_the_cpo_the_cost_of_waiting():
     """
     from consult import COMEX_PROMPT
     assert "temps est l'actif le plus précieux" in COMEX_PROMPT
-    # la clause est TESTABLE : elle exige un chiffrage du coût, pas une
-    # sensibilité générale au temps
-    assert "chiffrer ce que l'attente coûte" in COMEX_PROMPT
-    for wait in ("gel", "round supplémentaire", "validation en plusieurs"):
-        assert wait in COMEX_PROMPT, wait
+    # DURCIE LE 2026-08-23 (Vincent : « Je ne veux plus de solution qui
+    # nécessite d'attendre. Le CPO doit bien l'intégrer. Il faut être en
+    # mode startup ») : la forme par défaut est celle qui apprend
+    # AUJOURD'HUI ; l'attente n'est plus un coût à chiffrer d'abord,
+    # c'est un défaut de conception à reformuler. Le chiffrage reste
+    # exigé pour l'attente incompressible résiduelle.
+    assert "ne propose JAMAIS une solution qui nécessite d'attendre" \
+        in COMEX_PROMPT
+    assert "MODE STARTUP" in COMEX_PROMPT
+    assert "AUJOURD'HUI" in COMEX_PROMPT
+    assert "chiffre ce qu'elle coûte" in COMEX_PROMPT
