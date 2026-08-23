@@ -1,6 +1,4 @@
 # Canal de diagnostic en lecture seule : lu par probe.yml sur push,
-# exécuté sur le VPS. Round CTO sur l'attente du gate QA (2026-08-23,
-# Vincent : « Oui » puis « Ok lance le round du cto »). Le document est
-# mergé sur main avant ce tir ; consult_probe.sh grep son marqueur de
-# version et sort en erreur si le compte est zéro.
-bash deploy/consult_probe.sh docs/consult/2026-08-23-qa-gate-polling.md qa-gate-polling-v1 comex
+# exécuté sur le VPS. Au repos — les deux rounds du 2026-08-23
+# (stages-2-3-v1, qa-gate-polling-v1) ont rendu leur avis 4/4 et leurs
+# verdicts sont repris dans docs/consult/*-answers.md.
