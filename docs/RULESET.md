@@ -312,6 +312,32 @@ its interim cards belong to no decision count (round-1 closure note).
 
 ## Changelog
 
+- 2026-08-23 — **x-setups-1.0 : le flux quotidien des setups X entre en
+  bras témoin** (Vincent : *« Les traders sur X publient tous les jours
+  des setups. Un setup publié un jour est périmé le lendemain. […] Le
+  but de tout ça est surtout de découvrir des setups qui marchent et
+  des traders qui performent »* ; round comex daily-x-setups-v1, 4/4,
+  verdicts dans docs/consult/2026-08-23-daily-x-setups-answers.md).
+  Deux tirs par jour — 06:33 (7 j/7, run-daily) et 13:00 (jours de
+  semaine, run-intraday), champ `fenetre_capture` — extraient les
+  setups CONCRETS publiés sur X (instrument, sens, entrée,
+  invalidation, cible, auteur+URL, type de setup). Chaque setup
+  qualifié devient une carte témoin `x-setups-1.0` : entrée TOUCH,
+  résolue sur les bougies Binance 5m locales du scan (le pipeline
+  l'exclut symétriquement), expiration = horizon déclaré sinon fin de
+  journée UTC, plafond 24 h, clôture au dernier prix à l'expiration.
+  JAMAIS publiée, JAMAIS poolée — l'objet mesuré est l'ALPHA DE X (le
+  R par auteur et par type de setup), pas notre lecture ; `source:
+  llm-extracted` en toutes lettres, la clause « never LLM-extracted »
+  du produit reste vraie. Gardes anti-hallucination déterministes
+  avant journalisation, chaque rejet compté : URL obligatoire,
+  instrument résolvable, cohérence du plan, niveau ≤ 5 % du spot
+  (majors) / 10 % (alts) — chiffre délégué par Vincent (*« prends le
+  chiffre qui a le plus de sens »*) —, niveau pas déjà touché.
+  Dissentiment Grok (2/5) enregistré au doc de réponses. Coût
+  ~3-4 $/mois. Firewall métrique : aucune décision produit ne
+  s'optimise sur ce bras sans pré-enregistrement.
+
 - 2026-08-23 — **intraday-2.8-weekend : la strate d'observation
   week-end** (Vincent : *« Je ne veux plus de solution qui nécessite
   d'attendre. Il faut être en mode startup »* ; round comex

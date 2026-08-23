@@ -1373,3 +1373,48 @@ def test_a_flow_family_actually_emits_on_a_saturday(tmp_path, monkeypatch):
     assert isinstance(ctx.get("hour_bucket"), int)
     assert "probe_axes" in ctx, sorted(ctx)
     assert ctx.get("family") == "t6_cvd_oi" and ctx.get("arm") == "raw"
+
+
+def test_an_x_setups_card_resolves_on_the_scan_s_local_binance_tape(
+        tmp_path, monkeypatch):
+    """Preuve d'EFFET du routage de venue (bras x-setups-1.0,
+    2026-08-23) : une carte témoin X — entrée TOUCH, pas at_signal —
+    émise dans le journal filtré se remplit et se résout sur les bougies
+    Binance 5m LOCALES du scan, sans réseau. C'est le filtre étendu du
+    résolveur du scan qui fait le travail ; le pipeline l'exclut
+    symétriquement (épinglé côté test_x_setups)."""
+    import sys as _sys
+    _sys.path.insert(0, str(REPO / "analysis"))
+    import x_setups as xs
+    scan = _scan(tmp_path, monkeypatch)
+    _seed_cascade(tmp_path)                       # tape plate 70000±20
+    _seed_funding(tmp_path, rate=0.0001)
+    row = {"instrument": "BTC", "direction": "long", "entry": 69990.0,
+           "invalidation": 69300.0, "target": 70010.0,
+           "setup_type": "range fade", "horizon_h": 12,
+           "accounts": [{"handle": "@alice",
+                         "post_url": "https://x.com/alice/status/1"}],
+           "quote": "long 69990 stop 69300 tp 70010"}
+    kept, rejected = xs.qualify([row], D + 7 * 3600, ("BTC",), tmp_path)
+    # 69990 est dans [69980, 70020] : déjà touché — la garde le refuse.
+    assert rejected == {"already_touched": 1}
+    # On journalise donc la carte DIRECTEMENT (le chemin résolveur est ce
+    # que ce test prouve, pas la garde, déjà couverte ailleurs).
+    row.update({"asset": "BTC", "accounts": row["accounts"]})
+    card = xs.to_card(row, D + 7 * 3600, "0633")
+    from openinterests.cards.schema import iso as _iso
+    from datetime import datetime as _dt, timezone as _tz
+    journal_mod.emit_raw(card, _iso(_dt.fromtimestamp(D + 7 * 3600, _tz.utc)),
+                         tmp_path / "filtered.jsonl", reason="x-setups raw")
+    summary = scan.scan_once(
+        D + 10 * 3600, cards_path=tmp_path / "cards.jsonl",
+        filtered_path=tmp_path / "filtered.jsonl",
+        send=None, candle_fetcher=lambda *a, **k: [],
+        funding_fetcher=lambda *a, **k: [],
+        oi_fetcher=lambda *a, **k: [], out=lambda *_: None)
+    assert summary["resolved"] >= 1
+    events = journal_mod.load_events(tmp_path / "filtered.jsonl")
+    res = [e for e in events if e.get("event") == "resolved"
+           and str(e.get("card_id", "")).startswith("xs-")]
+    assert res, "la carte x-setups n'a pas été résolue par le scan"
+    assert res[0]["status"] == "target_hit"

@@ -40,6 +40,15 @@ RULESET = {"swing": "swing-2.3", "intraday": "intraday-1.0"}
 LAB_RULESET = "intraday-2.8"
 
 
+#: Le bras témoin des setups X (2026-08-23, « Ok go » de Vincent ; round
+#: daily-x-setups-v1, 4/4). Des cartes EXTRAITES PAR LLM d'une parole de
+#: trader — jamais poolées avec quoi que ce soit, jamais publiées :
+#: l'objet mesuré est l'alpha de X (le R par auteur et par type de
+#: setup), pas notre lecture. La clause « never LLM-extracted » du
+#: produit reste vraie ; ces cartes portent source: llm-extracted.
+X_SETUPS_RULESET = "x-setups-1.0"
+
+
 def weekend_stamp(ruleset_id: str) -> str:
     """Le tampon de la STRATE WEEK-END (2026-08-23, « go » de Vincent
     sur le round comex weekend-intraday-v1, 4/4 voix).

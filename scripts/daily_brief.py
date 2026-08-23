@@ -2058,7 +2058,12 @@ def run(*, getter, poster, client, telegram_send, now_ts, env,
     # management SEMANTICS so a version bump cannot silently re-expose
     # them (review 2026-08-09).
     def not_scan(c):
-        return (c.get("management") or {}).get("entry") != "at_signal"
+        # x-setups-1.0 aussi : ces cartes se résolvent sur les bougies
+        # Binance 5m locales du scan (la venue de leur whitelist), jamais
+        # sur le fetcher HL du pipeline — même clause de venue que les
+        # cartes at_signal, portée par le ruleset.
+        return ((c.get("management") or {}).get("entry") != "at_signal"
+                and c.get("ruleset") != "x-setups-1.0")
     try:
         new_events: list = []
         n_ev = cards_resolver.run_resolver(cards_path, poster=poster,
