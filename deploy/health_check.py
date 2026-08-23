@@ -1422,7 +1422,20 @@ def vps_checks(today: str) -> None:
     # watchlist exists, the scan must be heartbeating positions into
     # hl_smart.jsonl — a silent stall loses unrecoverable archive days.
     # Warn-only on quiet days (weekends have no scan window).
+    # LE WATCHLIST ABSENT NE DOIT PAS FAIRE DISPARAÎTRE LE CONTRÔLE.
+    # TROUVÉ 2026-08-23 : sans `data/hl_watchlist.json`, TROIS choses se
+    # taisent ensemble — `intraday_scan.archive_smart_money` rend 0 sans
+    # rien dire, ce contrôle sautait entièrement, et l'axe smart-money
+    # (24/7, capture-or-lose, irrécupérable a posteriori par
+    # construction) mourait sans une ligne nulle part. Le fichier a été
+    # écrit UNE fois à la main le 11/08 par `analysis/hl_traders.py`, il
+    # n'est ni suivi par git ni dans DATA_KEEP : rien ne le régénère.
+    # Un contrôle qui s'efface avec son entrée est vert par absence.
     wl = REPO / "data" / "hl_watchlist.json"
+    check(wl.exists(),
+          "smart-money watchlist present (data/hl_watchlist.json) — sans "
+          "lui l'archive 24/7 capture-or-lose ne tourne pas et rien "
+          "d'autre ne le dirait", warn=True)
     if wl.exists():
         import time as _time
         smart = REPO / "data" / "hl_smart.jsonl"

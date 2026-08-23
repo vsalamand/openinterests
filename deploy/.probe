@@ -1,22 +1,7 @@
 # Canal de diagnostic en lecture seule : lu par probe.yml sur push,
 # exécuté sur le VPS, jamais d'action de production. Vide ou uniquement
-# des lignes `#` = rien à tourner. Usage courant (2026-08-23) : prouver
-# les correctifs du balayage SUR LA MACHINE, et lever le doute sur
-# l'archiveur smart-money (heartbeat sauté quand le watchlist manque).
-git fetch --quiet origin main && git reset --hard --quiet origin/main
-echo "=== SHA apres reset ==="; git rev-parse --short HEAD
-grep -c "scan-skip:" deploy/run-scan.sh
-echo
-echo "=== health_check : lignes reelles ==="
-PYTHONPATH=src ./.venv/bin/python deploy/health_check.py 2>&1 \
-  | grep -E '^(!!|FAIL|WARN|health:)|scan passes|scan window|scan is off' || true
-echo
-echo "=== archiveur smart-money : le doute a lever ==="
-ls -l data/hl_watchlist.json 2>&1 || echo "hl_watchlist.json ABSENT"
-if [ -f data/hl_smart.jsonl ]; then
-  echo "hl_smart.jsonl: $(wc -l < data/hl_smart.jsonl) lignes"
-  tail -1 data/hl_smart.jsonl | cut -c1-160
-else
-  echo "hl_smart.jsonl ABSENT"
-fi
-# Relance (le push force apres rebase est ignore par les workflows).
+# des lignes `#` = rien à tourner. Dernier usage (2026-08-23) : preuve
+# sur la machine des correctifs du balayage — le compteur de sauts du
+# scan est vivant (« 0 scan pass(es) skipped »), la fausse alerte du
+# week-end a disparu (« off-window right now »), et l'archiveur
+# smart-money tourne (watchlist présent, dernière ligne à ~10 min).
