@@ -75,6 +75,20 @@ forcé — un nouveau commit, pas un amend. Corollaire pratique : corriger
 un message de commit ne vaut pas la peine de perdre un gate ; laisser le
 message imparfait et livrer est le bon arbitrage.
 
+**ET ÇA VAUT AUSSI POUR UN DÉCOUPAGE DE LOT** (2026-08-23, le même soir,
+en retombant dedans deux heures après l'avoir écrit — ce qui prouve que
+la règle ci-dessus était incomplète). Découper une livraison que le gate
+a bloquée sur son plafond de 12 fichiers passe par
+`git checkout -B <branche> origin/main` puis un nouveau commit : la
+branche est RÉÉCRITE, donc le push est forcé, donc le gate est sauté —
+sur une livraison qui n'a JAMAIS été jugée, pas sur un simple message
+retouché.
+
+La règle complète : **toute réécriture d'historique coûte un gate.** En
+prévoir un commit de plus, PORTEUR (un vrai correctif, une règle, jamais
+un commit vide ni un marqueur seul), qui sert de push non forcé. Ou
+mieux : découper AVANT de pousser, tant qu'on peut encore.
+
 **Between the tests and the merge, every time.** Exit 0 = merge; exit 1
 = fix and re-run. It fails CLOSED: an unreadable verdict, an empty
 answer or a dead API all BLOCK, because a gate that passes when it
