@@ -89,6 +89,19 @@ runs unattended on an EU VPS; this repo is the whole system.
   **And the writing itself**: short sentences, one idea each, no
   rhetorical inversions, no piled-up subordinate clauses. A report is
   read once, quickly, by someone deciding — not admired.
+  **TLDR OBLIGATOIRE, TOUJOURS — et des explications qu'on comprend du
+  premier coup** (2026-08-23, Vincent, sur la proposition week-end :
+  *"Pour 2 j'ai rien compris. Tu peux t'exprimer de façon plus claire
+  et facile à comprendre ? Garde ça en tête pour tout. Aussi enregistre
+  de tjs faire un tldr facile à comprendre"*). Every report, proposal
+  or status the agent sends Vincent OPENS with a TLDR in plain
+  language: what it is, what changes for him, what he must decide —
+  two or three short sentences, no jargon, no internal names
+  (T6/T7/T8, bras témoin, in_window…) unless immediately explained in
+  everyday words. The detail comes AFTER, for whoever wants it. The
+  test: a proposal Vincent cannot understand was not proposed — it
+  goes unarbitrated, which is the real cost (the weekend round's
+  piece 2 had to be re-explained before he could decide).
   **THE RULE IS ABOUT THE AGENT'S MESSAGES — IT IS NOT A BUILD GATE**
   (2026-08-15 evening, and this clause records an agent error). Vincent
   had to repeat himself — *"Ça veut dire quoi la sonde ? Pourquoi tu
