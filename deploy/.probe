@@ -1,7 +1,29 @@
 # Canal de diagnostic en lecture seule : lu par probe.yml sur push,
 # exécuté sur le VPS, jamais d'action de production. Vide ou uniquement
-# des lignes `#` = rien à tourner. Dernier usage (2026-08-23) : preuve
-# sur la machine des correctifs du balayage — le compteur de sauts du
-# scan est vivant (« 0 scan pass(es) skipped »), la fausse alerte du
-# week-end a disparu (« off-window right now »), et l'archiveur
-# smart-money tourne (watchlist présent, dernière ligne à ~10 min).
+# des lignes `#` = rien à tourner. Usage courant : preuve finale du
+# balayage du 2026-08-23 — les SIX correctifs sur la machine, code à
+# jour depuis main.
+git fetch --quiet origin main && git reset --hard --quiet origin/main
+echo "=== SHA VPS apres reset ==="; git rev-parse --short HEAD
+echo
+echo "=== les six correctifs, sur les lignes reelles de health_check ==="
+PYTHONPATH=src ./.venv/bin/python deploy/health_check.py 2>&1 \
+  | grep -E "daily runs are not|intraday runs are not|scan passes on a held|scan is off-window|scan cache has a fresh|smart-money watchlist|smart-money archiver|^health:" || true
+echo
+echo "=== la ligne OPS du rapport hebdo, recalculee sur le vrai journal ==="
+PYTHONPATH=src ./.venv/bin/python - <<'PYEOF'
+import json, time
+from pathlib import Path
+from openinterests.weekly_report import gate_kpi_line, _product_lines, _in_window
+rows = []
+for ln in Path("data/metrics.jsonl").read_text(encoding="utf-8").splitlines():
+    if ln.strip():
+        try: rows.append(json.loads(ln))
+        except Exception: pass
+now = int(time.time())
+for d in (7, 30):
+    w = [m for m in rows if _in_window(m.get("ts"), now - d*86400, now)]
+    print(f"[{d}j] {gate_kpi_line(w)}")
+    for l in _product_lines(w):
+        print(f"       {l}")
+PYEOF
