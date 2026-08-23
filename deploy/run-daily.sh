@@ -253,6 +253,16 @@ fi
 PYTHONPATH=src ./.venv/bin/python analysis/x_setups.py \
   --window 0633 --write >> data/cron.log 2>&1 || true
 
+# LES RÈGLES CANDIDATES DÉCLARÉES SONT INSCRITES AU REGISTRE. Idempotent
+# par construction (`register` refuse un nom déjà présent), donc rejouer
+# à chaque passe ne duplique rien. Ici et pas dans un appel à la main :
+# `research/prereg.py` existait depuis le 2026-08-15 et n'avait JAMAIS
+# été appelé en production — un mécanisme construit puis jamais branché,
+# la classe de défaut que ce projet paie en boucle. Aucune règle vive
+# n'est modifiée par cette ligne ; elle pose une coupure train/test.
+PYTHONPATH=src ./.venv/bin/python analysis/prereg_apply.py \
+  >> data/cron.log 2>&1 || true
+
 # The R chain, printed every morning. A decomposition nobody reads does
 # not iterate — this line is what makes stage 7 a loop instead of a script
 # somebody remembers to run.

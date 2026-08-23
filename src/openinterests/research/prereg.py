@@ -62,18 +62,86 @@ def _digest(entry: dict) -> str:
     return hashlib.sha256(payload).hexdigest()[:16]
 
 
+#: Le `kind` d'une RÈGLE CANDIDATE — une hypothèse qui, si elle tient,
+#: motiverait un changement de la règle de sélection VIVE. Distincte
+#: d'une simple lecture : c'est sur elle seule que porte le verrou « un
+#: seul candidat actif à la fois » du comex du 2026-08-16 (4/4).
+CANDIDATE = "candidate_rule"
+
+
+def active_candidate(entries: list) -> "dict | None":
+    """La règle candidate ouverte, ou None.
+
+    LE VERROU DU COMEX (2026-08-16, invariant P3) : un seul candidat
+    actif à la fois. Deux candidats en vol sur la même population et
+    l'attribution est perdue — on saurait que quelque chose a bougé,
+    jamais lequel des deux l'a fait.
+
+    Une candidate est ouverte tant qu'aucune entrée POSTÉRIEURE ne la
+    ferme (`closes: <nom>`). La fermeture est une ligne de plus dans un
+    journal en append seul, jamais une édition : le registre garde la
+    trace de ce qui a été tenté ET de ce qui a été conclu, ce qui est
+    précisément ce qu'un registre effaçable ne prouve plus.
+    """
+    closed = {e.get("closes") for e in entries if e.get("closes")}
+    for e in entries:
+        if e.get("kind") == CANDIDATE and e.get("name") not in closed:
+            return e
+    return None
+
+
+def close_candidate(path, *, name: str, verdict: str, ts: str) -> dict:
+    """Ferme une règle candidate — et libère le verrou pour la suivante."""
+    path = Path(path)
+    entries = load(path)
+    open_c = active_candidate(entries)
+    if open_c is None or open_c.get("name") != name:
+        raise ValueError(
+            f"« {name} » n'est pas la candidate ouverte — "
+            f"ouverte : {open_c.get('name') if open_c else 'aucune'}")
+    entry = {"closes": name, "verdict": verdict, "ts": ts}
+    entry["sha"] = _digest(entry)
+    with open(path, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(entry, sort_keys=True) + "\n")
+    return entry
+
+
 def register(path, *, name: str, hypothesis: str, threshold, population: str,
              exclusions: str, metric: str, ts: str,
-             exploratory: bool = False, fixed_by: "str | None" = None) -> dict:
+             exploratory: bool = False, fixed_by: "str | None" = None,
+             kind: "str | None" = None, axes: "dict | None" = None) -> dict:
     """Inscrit une hypothèse et la rend. Refuse d'écraser un nom existant.
 
     `exploratory=True` inscrit une lecture qui NE DÉCIDE RIEN — la sonde
     du 2026-08-15 en est une. L'inscrire quand même a un but précis :
     dire quelles données sont désormais BRÛLÉES pour un usage
     confirmatoire, ce que personne ne retrouverait autrement.
+
+    `kind=CANDIDATE` inscrit une RÈGLE CANDIDATE, et déclenche alors le
+    verrou du comex : l'inscription est REFUSÉE tant qu'une autre
+    candidate est ouverte. `axes` devient obligatoire — le signe ATTENDU
+    par axe, figé maintenant, sans quoi « la règle a marché » se
+    raconterait après coup dans le sens qui arrange (l'invariant P3
+    demande explicitement axes, signe attendu par axe, forme et date de
+    coupure ; `ts` est la coupure, la forme vit dans `hypothesis`).
+
+    L'enforcement arrive AVEC la première candidate et pas avant, comme
+    le comex l'a demandé : un verrou construit spéculativement se serait
+    révélé faux au premier usage réel.
     """
     path = Path(path)
     entries = load(path)
+    if kind == CANDIDATE:
+        open_c = active_candidate(entries)
+        if open_c is not None:
+            raise ValueError(
+                f"« {open_c.get('name')} » est déjà la règle candidate "
+                "active — un seul candidat à la fois (verrou du comex "
+                "2026-08-16). La fermer d'abord (close_candidate).")
+        if not axes:
+            raise ValueError(
+                "une règle candidate doit déclarer `axes` : le signe "
+                "ATTENDU par axe, figé avant de regarder")
     if any(e.get("name") == name for e in entries):
         raise ValueError(
             f"« {name} » est déjà inscrit : une hypothèse pré-enregistrée "
@@ -94,6 +162,10 @@ def register(path, *, name: str, hypothesis: str, threshold, population: str,
              "metric": metric, "ts": ts, "exploratory": bool(exploratory)}
     if fixed_by:
         entry["fixed_by"] = fixed_by
+    if kind:
+        entry["kind"] = kind
+    if axes:
+        entry["axes"] = axes
     missing = [k for k in REQUIRED if entry.get(k) in (None, "")]
     if missing:
         raise ValueError(f"champs manquants : {', '.join(missing)}")

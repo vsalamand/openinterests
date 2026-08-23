@@ -1079,6 +1079,54 @@ def scan_skips(now_ts: int, repo=None) -> "tuple[bool, str]":
 X_SETUPS_SINCE = "2026-08-24"
 
 
+def prereg_applied(repo=None) -> "tuple[bool, str]":
+    """La règle candidate déclarée est-elle VRAIMENT au registre ?
+
+    L'EFFET, PAS L'INVOCATION (garde-fou du 2026-08-03). `run-daily.sh`
+    appelle `analysis/prereg_apply.py` derrière un `|| true` : la ligne
+    peut échouer chaque matin sans que rien ne rougisse. Or ce qui
+    compte n'est pas que le script tourne, c'est que la coupure
+    train/test EXISTE — sans elle, la candidate n'est jugée sur rien et
+    on ne l'apprendrait qu'en allant lire le registre à la main.
+
+    Et c'est exactement l'histoire de ce module : `research/prereg.py`
+    a vécu du 2026-08-15 au 2026-08-23 sans un seul appel en production,
+    invisible parce que rien ne vérifiait son effet.
+
+    AVERTISSEMENT, JAMAIS UN ÉCHEC : la déclaration peut légitimement
+    être vide (aucune candidate en cours), et le verrou du comex peut
+    légitimement refuser une inscription. Aucun des deux n'est une
+    panne — mais un écart entre ce qui est déclaré et ce qui est inscrit
+    se lit.
+    """
+    root = repo or REPO
+    declared = set()
+    try:
+        src = (root / "analysis" / "prereg_apply.py").read_text(
+            encoding="utf-8")
+        declared = set(re.findall(r'name="([^"]+)"', src))
+    except OSError:
+        return True, "prereg_apply.py absent — rien de déclaré"
+    if not declared:
+        return True, "aucune règle candidate déclarée"
+    reg = root / "data" / "prereg.jsonl"
+    if not reg.exists():
+        return False, (f"{len(declared)} candidate(s) déclarée(s) et AUCUN "
+                       "registre — prereg_apply.py n'a jamais abouti")
+    try:
+        known = {json.loads(ln).get("name")
+                 for ln in reg.read_text(encoding="utf-8").splitlines()
+                 if ln.strip()}
+    except (OSError, ValueError):
+        return False, "registre illisible (data/prereg.jsonl)"
+    missing = sorted(declared - known)
+    if missing:
+        return False, (f"déclarée(s) mais jamais inscrite(s) : "
+                       f"{', '.join(missing)} — la coupure train/test "
+                       "n'existe pas, la candidate n'est jugée sur rien")
+    return True, f"{len(declared)} candidate(s) déclarée(s), toutes inscrites"
+
+
 def x_setups_quiet(now_ts: int, repo=None) -> "tuple[bool, str]":
     """WARN si le bras x-setups n'a rien émis depuis 2 jours pleins.
 
@@ -1540,6 +1588,8 @@ def vps_checks(today: str) -> None:
     check(ok, f"scan passes on a held lock: {why}")
     ok, why = x_setups_quiet(_now)
     check(ok, f"x-setups flow: {why}", warn=True)
+    ok, why = prereg_applied()
+    check(ok, f"pre-registered candidate rules: {why}", warn=True)
     ok, why = hlpos_alerts(_now, expect_running=True)
     check(ok, f"positioning alerts: {why}")
     ok, why = north_star_is_displayed()
