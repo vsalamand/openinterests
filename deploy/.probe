@@ -1,8 +1,79 @@
 # Canal de diagnostic en lecture seule : lu par probe.yml sur push,
 # exécuté sur le VPS, jamais d'action de production. Vide ou uniquement
-# des lignes `#` = rien à tourner. Usage courant (2026-08-23) : round de
-# consultation CPO+Risk sur la question week-end de Vincent — le doc est
-# mergé sur main AVANT ce tir (leçon d'ordre du 2026-08-12), et la
-# synchronisation de l'arbre vit DANS consult_probe.sh, sous
-# /tmp/oi-tree.lock.
-bash deploy/consult_probe.sh docs/consult/2026-08-23-weekend-intraday.md weekend-intraday-v1 comex
+# des lignes `#` = rien à tourner. Usage courant (2026-08-23) : preuve
+# de bout en bout de la strate week-end — l'arbre est à jour, la
+# fenêtre est ouverte CE dimanche, et la passe des */5 écrit réellement.
+echo "=== arbre VPS ==="
+git log --oneline -1
+grep -c "weekend_stamp" scripts/intraday_scan.py src/openinterests/cards/ruleset.py
+echo
+echo "=== la fenetre, maintenant (dimanche ~13h45 UTC) ==="
+PYTHONPATH=src ./.venv/bin/python - <<'PYEOF'
+import sys, time
+sys.path.insert(0, "scripts")
+from intraday_scan import in_window
+now = int(time.time())
+print(f"in_window(now) = {in_window(now)}  (epoch {now})")
+PYEOF
+echo
+echo "=== effet reel : fraicheur du cache 5m BTC (la passe */5 ecrit-elle ?) ==="
+PYTHONPATH=src ./.venv/bin/python - <<'PYEOF'
+import json, time
+from pathlib import Path
+p = Path("data/scan_5m_BTC.jsonl")
+lines = p.read_text(encoding="utf-8").splitlines() if p.exists() else []
+if lines:
+    last = json.loads(lines[-1])
+    age = (time.time() - last["t"]) / 60
+    print(f"derniere bougie il y a {age:.0f} min (t={last['t']})")
+else:
+    print("cache absent")
+PYEOF
+echo
+echo "=== cartes week-end deja journalisees ==="
+grep -c "intraday-2.8-weekend" data/filtered_cards.jsonl 2>/dev/null || echo 0
+echo
+echo "=== audit T8 (siege claude) : densite des clusters HL le week-end ==="
+PYTHONPATH=src ./.venv/bin/python - <<'PYEOF'
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+p = Path("data/hl_smart.jsonl")
+wk = we = 0
+if p.exists():
+    for ln in p.read_text(encoding="utf-8").splitlines():
+        if not ln.strip():
+            continue
+        try:
+            r = json.loads(ln)
+        except Exception:
+            continue
+        t = r.get("ts")
+        if t is None:
+            continue
+        d = datetime.fromtimestamp(int(t), timezone.utc).weekday()
+        if d >= 5:
+            we += 1
+        else:
+            wk += 1
+print(f"archive smart-money : {wk} lignes semaine, {we} lignes week-end")
+for name in ("hlpos_BTC.jsonl", "hlpos_ETH.jsonl"):
+    q = Path("data") / name
+    if not q.exists():
+        continue
+    wk = we = 0
+    for ln in q.read_text(encoding="utf-8").splitlines()[-5000:]:
+        try:
+            r = json.loads(ln)
+        except Exception:
+            continue
+        t = r.get("t") or r.get("ts")
+        if t is None:
+            continue
+        d = datetime.fromtimestamp(int(t), timezone.utc).weekday()
+        if d >= 5:
+            we += 1
+        else:
+            wk += 1
+    print(f"{name} (5000 dernieres) : {wk} semaine, {we} week-end")
+PYEOF
