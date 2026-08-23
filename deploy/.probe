@@ -1,29 +1,8 @@
 # Canal de diagnostic en lecture seule : lu par probe.yml sur push,
-# exécuté sur le VPS, jamais d'action de production.
-#
-# 2026-08-23, suite de la revue hebdo. La sonde précédente a montré
-# que la chaîne tourne de bout en bout ET qu'une lecture d'étape 7 a
-# été scellée AUJOURD'HUI, lisible, avec sign "-" sur le terme
-# « sélection » (n_from=109, n_to=14). C'est le fait produit le plus
-# important de la semaine et il n'a été livré nulle part. Cette sonde
-# rapatrie les rapports scellés eux-mêmes — verbatim, jamais recalculés
-# (un rejeu recalculé serait la surface jumelle dans l'instrument de
-# mesure, clause du 2026-08-15).
-cd ~/openinterests || exit 1
-for f in briefs/2026-08-23-stage7.md briefs/2026-08-23-calibration.md; do
-  echo "########## $f ##########"
-  if [ -s "$f" ]; then head -c 3500 "$f"; echo; else echo "(absent ou vide)"; fi
-  echo
-done
-echo "########## recensement de selection — les 3 dernieres lectures ##########"
-tail -3 data/stage7_reads.jsonl 2>/dev/null | cut -c1-400
-echo
-echo "########## le dashboard est-il servi, et frais ? ##########"
-echo "OI_PUBLIC_DIR declare : ${OI_PUBLIC_DIR:-<non defini dans cet env>}"
-set -a; [ -f .env ] && . ./.env; set +a
-echo "OI_PUBLIC_DIR apres .env : ${OI_PUBLIC_DIR:-<non defini>}"
-for d in "${OI_PUBLIC_DIR:-}" /var/www/oi /srv/oi /var/www/html; do
-  [ -n "$d" ] && [ -f "$d/index.html" ] && \
-    echo "  trouve : $d/index.html — $(stat -c '%y  %s octets' "$d/index.html")"
-done
-echo "  (aucune ligne ci-dessus = index.html introuvable aux emplacements testes)"
+# exécuté sur le VPS. Round comex sur les deux étapes non mesurées du
+# cycle (2026-08-23, Vincent : « Je veux un plan d'action là-dessus »).
+# Le document est mergé sur main AVANT ce tir — consult_probe.sh grep
+# son marqueur de version et sort en erreur si le compte est zéro, donc
+# une sonde qui relirait la mauvaise version échoue au lieu de rendre
+# une réponse qui ressemble à une réponse.
+bash deploy/consult_probe.sh docs/consult/2026-08-23-stages-2-3-measurement.md stages-2-3-v1 comex
