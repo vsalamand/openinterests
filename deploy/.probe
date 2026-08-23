@@ -19,3 +19,4 @@ if [ -f data/hl_smart.jsonl ]; then
 else
   echo "hl_smart.jsonl ABSENT"
 fi
+# Relance (le push force apres rebase est ignore par les workflows).
