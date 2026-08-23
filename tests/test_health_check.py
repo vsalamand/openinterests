@@ -242,3 +242,45 @@ def test_the_morning_run_is_seen_even_when_the_log_grew_past_20k(tmp_path):
     assert f"=== 2026-08-23" not in log[-20_000:]
     # le nouveau, borné au dernier repère RÉEL, voit le run du jour
     assert hc.last_run_day(log) == "2026-08-23"
+
+
+def test_a_lock_wait_line_is_never_counted_as_a_skip(tmp_path):
+    """TROUVÉ 2026-08-23, défaut auto-infligé. Depuis le 2026-08-21 les
+    trois runners écrivent leur DURÉE D'ATTENTE (`*-lock: waited Ns`)
+    dans `data/daily_skips.log` — un run qui a attendu puis RÉUSSI,
+    l'inverse exact d'un saut. `daily_skips` filtrait par un prédicat
+    NÉGATIF (« tout sauf intraday-skip ») : ces lignes passaient, et
+    deux runs contendus-mais-réussis en trois jours auraient rendu FAIL
+    « /tmp/oi-daily.lock est coincé, le produit ne livre pas » sur des
+    runs qui ont livré. Le correctif du 08-21 rend justement l'attente
+    normale : la fausse alarme était programmée."""
+    now = int(datetime(2026, 8, 23, 12, tzinfo=timezone.utc).timestamp())
+    _skips_log(tmp_path, [
+        "2026-08-22T06:33:04Z daily-lock: waited 3s",
+        "2026-08-22T13:03:02Z intraday-lock: waited 2s",
+        "2026-08-23T00:12:05Z eventcheck-lock: waited 7s"])
+    ok, why = hc.daily_skips(now, repo=tmp_path)
+    assert ok, why
+    assert "0 daily skip" in why
+    ok, why = hc.intraday_skips(now, repo=tmp_path)
+    assert ok, why
+    assert "0 intraday skip" in why
+
+
+def test_a_real_skip_survives_a_flood_of_wait_lines(tmp_path):
+    """Le filtre passe AVANT la fenêtre des vingt dernières lignes.
+    Sinon les lignes d'attente — bien plus fréquentes que les sauts —
+    chassent le vrai saut hors de la fenêtre et le compteur rend vert.
+    Exactement la leçon déjà payée le 2026-08-16 sur `lab_cards[-10:]`
+    du smoke, où le trafic swing chassait les cartes du labo."""
+    now = int(datetime(2026, 8, 23, 12, tzinfo=timezone.utc).timestamp())
+    lines = ["2026-08-21T06:33:01Z daily-skip: another run holds "
+             "/tmp/oi-daily.lock",
+             "2026-08-21T13:03:01Z eventcheck-skip: another run holds "
+             "the lock"]
+    lines += [f"2026-08-22T06:33:{s:02d}Z daily-lock: waited 3s"
+              for s in range(40)]
+    _skips_log(tmp_path, lines)
+    ok, why = hc.daily_skips(now, repo=tmp_path)
+    assert not ok, why
+    assert "oi-daily.lock is stuck" in why

@@ -979,6 +979,22 @@ def _fresh_skip_lines(now_ts: int, repo, predicate) -> "list | None":
     ("daily-skip:"/"eventcheck-skip:"), `run-intraday.sh` holds its OWN
     `/tmp/oi-intraday.lock` ("intraday-skip:"). `predicate` is what
     keeps a caller from pooling them — see `daily_skips`.
+
+    ET DEPUIS LE 2026-08-21, CE FICHIER PORTE UN QUATRIÈME TYPE
+    D'ÉVÉNEMENT : la durée d'attente d'un verrou (`*-lock: waited Ns`),
+    écrite par un run qui a ATTENDU PUIS RÉUSSI — l'inverse exact d'un
+    saut. Le prédicat doit donc être POSITIF (ne matcher que les sauts
+    réels) et jamais négatif : `"intraday-skip:" not in ln` acceptait
+    les trois lignes d'attente, et deux runs contendus-mais-réussis en
+    trois jours auraient déclenché « le verrou est coincé, le produit ne
+    livre pas » sur des runs qui ont livré. Le correctif du 08-21 rend
+    justement l'attente NORMALE : la fausse alarme était programmée.
+
+    ET LE FILTRE PASSE AVANT LA FENÊTRE, jamais après (leçon déjà payée
+    le 2026-08-16 sur `lab_cards[-10:]` du smoke, où le trafic swing
+    chassait les cartes du labo hors de la fenêtre) : les lignes
+    d'attente, bien plus fréquentes que les sauts, pousseraient sinon
+    un vrai saut hors des vingt dernières lignes.
     """
     root = repo or REPO
     log = root / "data" / "daily_skips.log"
@@ -987,9 +1003,7 @@ def _fresh_skip_lines(now_ts: int, repo, predicate) -> "list | None":
     from datetime import datetime as _dt
     fresh = []
     for ln in [l for l in log.read_text(encoding="utf-8").splitlines()
-              if l.strip()][-20:]:
-        if not predicate(ln):
-            continue
+              if l.strip() and predicate(l)][-20:]:
         try:
             ts = _dt.strptime(ln.split()[0], "%Y-%m-%dT%H:%M:%SZ")
             if now_ts - ts.replace(tzinfo=timezone.utc).timestamp() < 3 * 86400:
@@ -1014,9 +1028,18 @@ def daily_skips(now_ts: int, repo=None) -> "tuple[bool, str]":
     daily isolé (légitime) plus un saut intraday isolé (légitime,
     ailleurs) un « 2 en 3 jours » qui accusait le mauvais verrou d'être
     coincé. Exclus ici ; `intraday_skips` les lit séparément.
+
+    TROUVÉ 2026-08-23 : le prédicat était NÉGATIF (« tout sauf
+    intraday-skip »), et depuis le 2026-08-21 ce fichier porte aussi les
+    lignes d'ATTENTE (`*-lock: waited Ns`) écrites par un run qui a
+    attendu puis RÉUSSI. Deux runs contendus-mais-réussis en trois jours
+    auraient donc rendu FAIL « le produit ne livre pas » — sur des runs
+    qui ont livré. Le prédicat est positif maintenant : seuls les sauts
+    réels comptent.
     """
-    fresh = _fresh_skip_lines(now_ts, repo,
-                              lambda ln: "intraday-skip:" not in ln)
+    fresh = _fresh_skip_lines(
+        now_ts, repo,
+        lambda ln: "daily-skip:" in ln or "eventcheck-skip:" in ln)
     if fresh is None:
         return True, "no daily skip recorded"
     if len(fresh) >= 2:

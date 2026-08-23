@@ -1,5 +1,42 @@
 # Canal de diagnostic en lecture seule : lu par probe.yml sur push,
 # exécuté sur le VPS, jamais d'action de production. Vide ou uniquement
-# des lignes `#` = rien à tourner. Dernier usage : identification du
-# WARN démasqué par le correctif de `ran_today` (2026-08-23) — les trois
-# rapports d'analyse du dimanche comptaient comme des briefs lecteur.
+# des lignes `#` = rien à tourner. Usage courant : la contradiction de
+# comptage du gate (OPS « 0 rejet / 29 générations » contre Swing
+# « 5 run(s) published nothing (5 gate) »), relevée deux semaines de
+# suite par le panel et jamais diagnostiquée.
+PYTHONPATH=src ./.venv/bin/python - <<'PYEOF'
+import json, time
+from pathlib import Path
+rows = []
+for ln in Path("data/metrics.jsonl").read_text(encoding="utf-8").splitlines():
+    ln = ln.strip()
+    if ln:
+        try: rows.append(json.loads(ln))
+        except Exception: pass
+print(f"metrics.jsonl: {len(rows)} lignes au total")
+
+from openinterests.weekly_report import _in_window, _product_of
+now = int(time.time())
+for days in (7, 14, 30):
+    w = [m for m in rows if _in_window(m.get("ts"), now - days*86400, now)]
+    fails_ops = [m for m in w if not m.get("passed") and not m.get("aborted")
+                 and (m.get("gate_class") or m.get("gate_violation"))]
+    passed = [m for m in w if m.get("passed")]
+    gate_prod = [m for m in w if m.get("passed") is False
+                 and not m.get("aborted") and not m.get("checkin")]
+    orphan = [m for m in gate_prod if not (m.get("gate_class")
+                                           or m.get("gate_violation"))]
+    print(f"\n--- fenetre {days}j : {len(w)} lignes ---")
+    print(f"  OPS   : {len(fails_ops)} rejet(s) / "
+          f"{len(passed)+len(fails_ops)} generations")
+    print(f"  PRODUITS gate : {len(gate_prod)}")
+    print(f"  ecart (passed=False, pas aborted, SANS gate_class/violation) : "
+          f"{len(orphan)}")
+    for m in orphan[:8]:
+        print(f"    orphelin ts={m.get('ts')} asset={m.get('asset')} "
+              f"product={m.get('product')} checkin={m.get('checkin')} "
+              f"attempts={m.get('attempts')} cles={sorted(m)}")
+    for m in fails_ops[:8]:
+        print(f"    ops-fail ts={m.get('ts')} asset={m.get('asset')} "
+              f"class={m.get('gate_class')}")
+PYEOF
