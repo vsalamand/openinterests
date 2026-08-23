@@ -191,15 +191,41 @@ def test_the_question_is_fixed_and_reports_rather_than_judges():
         assert "TRADERS QUI PERFORMENT" in q
 
 
-def test_both_resolvers_route_x_setups_to_the_local_binance_venue():
+def test_the_venue_clause_is_one_predicate_that_actually_sorts_cards():
     """La carte se résout sur NOS bougies 5m (le scan), jamais sur le
-    fetcher HL du pipeline — deux filtres symétriques, épinglés."""
-    daily = (REPO / "scripts" / "daily_brief.py").read_text(encoding="utf-8")
-    i = daily.index("def not_scan")
-    assert "x-setups-1.0" in daily[i:i + 600]
-    scan = (REPO / "scripts" / "intraday_scan.py").read_text(encoding="utf-8")
-    j = scan.index("card_filter=lambda c:")
-    assert "x-setups-1.0" in scan[j:j + 400]
+    fetcher HL du pipeline — et les deux résolveurs appliquent LE MÊME
+    prédicat, l'un étant la négation exacte de l'autre.
+
+    CONSTAT [Q5] DU GATE QA : la version précédente cherchait un
+    SYMBOLE dans le texte des deux fichiers, jamais n'appelait le
+    filtre. Un test textuel épingle une orthographe, pas un
+    comportement — et le défaut visé (deux surfaces qui divergent) se
+    manifeste précisément à l'exécution.
+    """
+    import importlib.util as ilu
+
+    from openinterests.cards.ruleset import X_SETUPS_RULESET, is_scan_card
+
+    # Le prédicat trie vraiment, sur des cartes construites ici.
+    x_card = {"ruleset": X_SETUPS_RULESET, "management": {"entry": "touch"}}
+    scan_card = {"ruleset": "intraday-2.8", "management": {"entry": "at_signal"}}
+    brief_card = {"ruleset": "swing-2.3", "management": {"entry": "touch"}}
+    assert is_scan_card(x_card) is True
+    assert is_scan_card(scan_card) is True
+    assert is_scan_card(brief_card) is False
+    # Une carte sans bloc `management` (les cartes x-setups en portent
+    # None) ne doit pas exploser le filtre.
+    assert is_scan_card({"ruleset": X_SETUPS_RULESET,
+                         "management": None}) is True
+
+    # Et les DEUX résolveurs tiennent le MÊME objet fonction, pas une
+    # copie qui lui ressemble — l'assertion d'identité est ce qui ferme
+    # la surface jumelle (même discipline que test_ruleset_stamps.py).
+    for script in ("daily_brief.py", "intraday_scan.py"):
+        spec = ilu.spec_from_file_location(f"_{script}", REPO / "scripts" / script)
+        mod = ilu.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        assert mod.is_scan_card is is_scan_card, script
 
 
 def test_the_runners_fire_both_windows():

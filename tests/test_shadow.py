@@ -90,6 +90,47 @@ def test_a_shadow_that_cannot_tell_the_bots_apart_mutes_everything(capsys):
     assert "AUCUN jeton" in out and "pipeline continue" in out
 
 
+def test_off_returns_the_very_same_photo_sender():
+    def send_photo(t, c, p, caption=""):
+        return "sent"
+    assert shadow.wrap_send_photo(send_photo, {},
+                                  muted_tokens={"brief"}) is send_photo
+
+
+def test_the_plan_chart_is_muted_on_the_brief_bot_too(capsys):
+    """TROUVÉ 2026-08-23 (revue hebdo) : `wrap_send` ne couvrait que le
+    texte. `_send_plan_chart` appelle `send_photo` directement avec le
+    jeton BRUT du bot BRIEF — chaque check-in (5 jours sur 7) et chaque
+    resend depuis le cache envoyaient encore l'image du plan, légende
+    entrée/cible/invalidation comprise, texte muet ou pas. Même
+    discipline que `wrap_send` : couper par DESTINATION, jamais par
+    site d'appel, et le dire fort plutôt qu'avaler en silence."""
+    seen = []
+
+    def send_photo(token, chat_id, png_path, caption=""):
+        seen.append((token, png_path, caption))
+        return "sent"
+
+    wrapped = shadow.wrap_send_photo(
+        send_photo, {"OI_SHADOW": "1"},
+        muted_tokens={"tok-brief-BTC"})
+    assert wrapped("tok-brief-BTC", "c", "/tmp/plan.png",
+                   caption="Entry 100 / Stop 90") is None
+    assert wrapped("tok-agent", "c", "/tmp/book.png",
+                   caption="Open cards.") == "sent"
+    assert seen == [("tok-agent", "/tmp/book.png", "Open cards.")]
+    out = capsys.readouterr().out
+    assert "[shadow]" in out and "Entry 100" in out
+
+
+def test_a_shadow_with_no_photo_sender_stays_a_noop():
+    """`send_photo=None` (pas de navigateur headless) ne doit pas faire
+    planter l'enveloppe — même best-effort que le chemin non-shadow."""
+    wrapped = shadow.wrap_send_photo(None, {"OI_SHADOW": "1"},
+                                     muted_tokens={"tok"})
+    assert wrapped("tok", "c", "/tmp/plan.png", caption="x") is None
+
+
 def _daily_brief():
     """Le module de production, chargé tel quel — pas une copie."""
     import importlib.util as ilu

@@ -66,6 +66,62 @@ runs unattended on an EU VPS; this repo is the whole system.
   failure. The Sunday Routine itself is
   `trig_01PJbEyxubkbQXBMxtGKM6RU`.
 
+- **THE SHADOW LEAKED THROUGH THE CHART FOR EIGHT DAYS; AND "DOES IT
+  WORK END TO END" NOW HAS A DATED ANSWER** (2026-08-23, Vincent, on the
+  weekly review that had delivered only a one-line status: *"le niveau de
+  qualité du produit est très faible. Je ne sais tjs pas s'il marche de
+  bout en bout."*).
+  **The leak**: `shadow.wrap_send` replaced the TEXT sender once, at the
+  entry point — the 2026-08-15 design whose whole point was that no call
+  site carries a condition. But the plan chart has its OWN sender,
+  `send_photo`, passed as an argument down to `_send_plan_chart`, and it
+  was never wrapped. So every check-in (5 days of 7) and every same-day
+  cache resend still pushed the plan PNG — caption naming entry, target
+  and stop — to the READER bot while the text stayed silent. The losing
+  brief the comex voted to stop publishing kept being published, as a
+  picture, for eight days. `shadow.wrap_send_photo` closes it at the same
+  spot.
+  **The lesson, one level up, and it is the one to carry**: "cut by
+  destination, not by call site" was the right doctrine and it was
+  applied to ONE of the two senders. A surface with two transports needs
+  the envelope on both — enumerate the transports, not the call sites.
+  **What the QA gate caught, and it was right**: the first fix shipped
+  with tests that exercised `wrap_send_photo` in ISOLATION. The gate
+  blocked it — *"une preuve à un niveau présentée comme preuve à un
+  autre"* — because nothing proved the reassignment in `run()` actually
+  reaches `_send_plan_chart`. The replacement test captures the
+  `send_photo` that `_run_asset` really receives, and was verified to
+  FAIL with the fix removed (the PNG leaves with the real BRIEF token).
+  A test that has never failed has never been shown to test anything.
+  **The end-to-end proof**: `health_check` asserts invariants, `smoke`
+  asserts shapes, the suite runs on fakes — none of the three walks the
+  PATH, which is exactly why Vincent could not tell. The answer is a
+  read-only probe that walks the seven stages of INTRADAY-CYCLE.md and
+  prints, per stage, the most recent trace WITH ITS TIMESTAMP. First run
+  (2026-08-23 19:30 UTC): every stage alive — 2 127 axis_gate deaths and
+  a 50-idea pool at stage 1, 23 cards emitted today at stages 2-4, fills
+  journalled all seven days, real resolutions today (+1.0, −1.0, +0.2108,
+  +0.8137…), a stage-7 read sealed the same day and READABLE, today's
+  market_history row; health 0 FAIL / 9 WARN (all the same: consult docs
+  with no `-answers.md`), smoke 38 checks 0 failures. Dated traces beat
+  any assertion, and this is the artefact to re-run whenever the question
+  comes back.
+- **THE `.qa` MARKER RIDES IN THE CODE COMMIT — Actions minutes, option
+  C** (2026-08-23, Vincent at 90 % of the 3 000-minute quota for the
+  SECOND time this month: *"Pour GitHub je choisis l'option C"* —
+  reduce what the system consumes). `deploy/.qa` cannot join
+  `tests.yml`'s `paths-ignore`: the gate would wait for a green that
+  cannot exist. So a marker-ONLY commit pays a full suite (~4.5 min)
+  whose green attests nothing new — the code was already tested one
+  commit earlier — and the gate then waits for it on a billed runner.
+  Two suites per ship loop instead of one. The rule is now in the ship
+  skill: `git add <code> deploy/.qa` in ONE commit, and a marker-only
+  commit is never pushed "to re-fire the gate". Recorded here because it
+  is a method change (2026-08-03 clause). The enforceable version — a
+  `workflow_run` trigger so the gate starts when the suite ENDS instead
+  of polling it for ~4 min on a paid runner — is CI supervision
+  semantics, so it needs the CTO seat before it ships.
+
 - **THE DAILY X-SETUPS STREAM IS CAPTURED — witness ruleset
   `x-setups-1.0`, goal: discover setups that WORK and traders that
   PERFORM** (2026-08-23, Vincent, correcting the harvest design: *« Les

@@ -49,6 +49,30 @@ LAB_RULESET = "intraday-2.8"
 X_SETUPS_RULESET = "x-setups-1.0"
 
 
+def is_scan_card(card: dict) -> bool:
+    """La carte se résout-elle sur NOS bougies 5m (le scan) ?
+
+    LA CLAUSE DE VENUE, EN UN SEUL ENDROIT (revue hebdo 2026-08-23,
+    constat [Q5] du gate). Deux résolveurs doivent trancher la même
+    question de façon exactement opposée — `scripts/intraday_scan.py`
+    prend ces cartes, `scripts/daily_brief.py` doit les laisser au
+    fetcher HL — et chacun portait sa propre copie du prédicat, avec le
+    tampon en dur. Deux copies d'une même décision divergent au premier
+    changement de règle : c'est le défaut de surface jumelle que ce
+    projet a déjà payé, et le partage de la seule CONSTANTE ne le
+    fermait qu'à moitié. Le prédicat entier vit ici ; les deux sites
+    l'importent, et le second est littéralement `not is_scan_card(c)`.
+
+    Deux familles, une seule venue :
+    - `entry == "at_signal"` : les cartes du scan 2.x, rejouées sur
+      Binance ;
+    - `ruleset == X_SETUPS_RULESET` : entrée TOUCH, mais résolues sur la
+      whitelist Binance 5m locale (RULESET.md, clause de venue).
+    """
+    return ((card.get("management") or {}).get("entry") == "at_signal"
+            or card.get("ruleset") == X_SETUPS_RULESET)
+
+
 def weekend_stamp(ruleset_id: str) -> str:
     """Le tampon de la STRATE WEEK-END (2026-08-23, « go » de Vincent
     sur le round comex weekend-intraday-v1, 4/4 voix).
