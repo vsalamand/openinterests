@@ -284,3 +284,50 @@ def test_a_real_skip_survives_a_flood_of_wait_lines(tmp_path):
     ok, why = hc.daily_skips(now, repo=tmp_path)
     assert not ok, why
     assert "oi-daily.lock is stuck" in why
+
+
+def test_the_scan_freshness_check_is_gated_on_the_scan_s_own_window():
+    """TROUVÉ 2026-08-23 (un dimanche, sur le vrai health_check du VPS).
+    `intraday_scan.in_window` exige un JOUR DE SEMAINE, donc samedi et
+    dimanche aucune bougie n'est écrite — par conception. Le contrôle de
+    fraîcheur avertissait quand même, tous les week-ends depuis sa
+    création. Une alerte qui se déclenche deux jours sur sept sans rien
+    signaler est une alerte que personne ne lit, et c'est comme ça que la
+    vraie passe inaperçue.
+
+    Et la fenêtre est IMPORTÉE de la production, jamais recopiée : un
+    calendrier réécrit dans l'instrument diverge du calendrier réel à la
+    première évolution (défaut de surface jumelle)."""
+    import sys
+    sys.path.insert(0, str(REPO / "src"))
+    sys.path.insert(0, str(REPO / "scripts"))
+    from intraday_scan import in_window
+    # dimanche 2026-08-23 12:00 UTC — en pleine plage horaire, mais
+    # week-end : le scan sort en millisecondes.
+    sunday = int(datetime(2026, 8, 23, 12, tzinfo=timezone.utc).timestamp())
+    assert not in_window(sunday)
+    # lundi 2026-08-24 12:00 UTC — le scan tourne, la fraîcheur se juge.
+    monday = int(datetime(2026, 8, 24, 12, tzinfo=timezone.utc).timestamp())
+    assert in_window(monday)
+    # et le code du contrôle importe bien cette fonction-là
+    src = (REPO / "deploy" / "health_check.py").read_text(encoding="utf-8")
+    assert "from intraday_scan import in_window" in src
+
+
+def test_the_scan_skip_count_is_published_and_never_a_bar(tmp_path):
+    """La ligne journalisée par `run-scan.sh` depuis le 2026-08-23 a un
+    LECTEUR. Une trace que rien ne relit est le défaut d'un cran
+    au-dessus — c'est exactement ce qui a laissé `gate_failures.py`
+    cassé trois jours. Et c'est une divulgation : aucune barre n'est
+    posée ici, toute barre qui refuse quelque chose est l'arbitrage de
+    Vincent."""
+    now = int(datetime(2026, 8, 23, 12, tzinfo=timezone.utc).timestamp())
+    _skips_log(tmp_path, [
+        f"2026-08-22T13:{m:02d}:01Z scan-skip: a daily run holds "
+        "/tmp/oi-daily.lock" for m in range(30)])
+    ok, why = hc.scan_skips(now, repo=tmp_path)
+    assert ok, "un compte de sauts de scan ne fait jamais échouer"
+    assert "scan pass(es) skipped on a lock in 3 days" in why
+    assert "no bar set" in why
+    ok, why = hc.scan_skips(now, repo=tmp_path / "vide")
+    assert ok and "no scan skip recorded" in why

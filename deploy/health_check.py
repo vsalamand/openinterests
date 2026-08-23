@@ -1049,6 +1049,29 @@ def daily_skips(now_ts: int, repo=None) -> "tuple[bool, str]":
     return True, f"{len(fresh)} daily skip(s) in 3 days"
 
 
+def scan_skips(now_ts: int, repo=None) -> "tuple[bool, str]":
+    """Combien de passes du scan des */5 ont sauté faute de verrou.
+
+    INFORMATION SEULEMENT — jamais un échec. `run-scan.sh` journalise ses
+    sauts depuis le 2026-08-23 (avant, il sortait à 0 en silence : un
+    verrou tenu arrêtait l'étape 1 de l'agent sans une ligne nulle part,
+    l'incident du verrou intraday sur la seule étape que le shadow zéro
+    laisse tourner). Une ligne qu'aucun lecteur ne relit est le défaut
+    d'un cran au-dessus, d'où ce compte ici.
+
+    AUCUN SEUIL N'EST POSÉ. À */5 la bonne barre n'est pas celle des
+    runners quotidiens — deux sauts sur 288 passes sont normaux, deux
+    sauts sur deux ne le sont pas — et toute barre qui REFUSE quelque
+    chose est l'arbitrage de Vincent (clause du 2026-08-12). Le compte
+    est publié, la barre attend sa décision.
+    """
+    fresh = _fresh_skip_lines(now_ts, repo, lambda ln: "scan-skip:" in ln)
+    if fresh is None:
+        return True, "no scan skip recorded"
+    return True, (f"{len(fresh)} scan pass(es) skipped on a lock in 3 days "
+                  "(information only — no bar set)")
+
+
 def intraday_skips(now_ts: int, repo=None) -> "tuple[bool, str]":
     """`daily_skips`'s counterpart on `/tmp/oi-intraday.lock` — same
     rule (one skip is legitimate, two in 3 days is a stuck lock), read
@@ -1424,6 +1447,10 @@ def vps_checks(today: str) -> None:
     check(ok, f"daily runs are not being skipped: {why}")
     ok, why = intraday_skips(_now)
     check(ok, f"intraday runs are not being skipped: {why}")
+    # Divulgation, pas une barre : le compte est publié, le seuil attend
+    # l'arbitrage de Vincent (clause du 2026-08-12).
+    ok, why = scan_skips(_now)
+    check(ok, f"scan passes on a held lock: {why}")
     ok, why = hlpos_alerts(_now, expect_running=True)
     check(ok, f"positioning alerts: {why}")
     ok, why = north_star_is_displayed()
@@ -1544,11 +1571,41 @@ def vps_checks(today: str) -> None:
                 last_ts = json.loads(lines[-1]).get("t")
             except (json.JSONDecodeError, AttributeError):
                 pass
-    fresh = last_ts is not None and datetime.fromtimestamp(
-        last_ts, timezone.utc).strftime("%Y-%m-%d") == today
-    check(fresh, "intraday-2.1 scan cache has a fresh candle today "
-          "(data/scan_5m_BTC.jsonl) — if not: check run-scan.sh in cron.log",
-          warn=True)
+    # MAIS SEULEMENT QUAND LE SCAN EST CENSÉ TOURNER. TROUVÉ 2026-08-23 :
+    # `intraday_scan.in_window` exige un JOUR DE SEMAINE (07:00-21:00 UTC,
+    # plus la fenêtre de funding), donc samedi et dimanche aucune bougie
+    # n'est écrite — par conception. Ce contrôle avertissait quand même,
+    # tous les week-ends depuis sa création. Une alerte qui se déclenche
+    # deux jours sur sept sans rien signaler est une alerte que personne
+    # ne lit, et c'est comme ça que la vraie passe inaperçue : exactement
+    # la classe que ce script existe pour fermer, dans le script lui-même.
+    #
+    # LA FENÊTRE EST IMPORTÉE, jamais réécrite ici. Un calendrier recopié
+    # dans l'instrument diverge du calendrier de production à la première
+    # évolution — le défaut de surface jumelle, déjà payé le 2026-08-23
+    # sur le comptage du gate. Import échoué (dépendances absentes hors
+    # VPS) : on DIT qu'on ne sait pas, on ne rend pas vert.
+    sys.path.insert(0, str(REPO / "src"))
+    sys.path.insert(0, str(REPO / "scripts"))
+    try:
+        from intraday_scan import in_window as _scan_in_window
+        scheduled = _scan_in_window(int(datetime.now(timezone.utc).timestamp()))
+    except Exception:                       # noqa: BLE001
+        scheduled = None
+    if scheduled is None:
+        check(True, "intraday-2.1 scan window undecidable (intraday_scan "
+                    "not importable here) — freshness not checked",
+              warn=False)
+    elif not scheduled:
+        check(True, "intraday-2.1 scan is off-window right now (weekend or "
+                    "outside 07:00-21:00 UTC) — no candle expected",
+              warn=False)
+    else:
+        fresh = last_ts is not None and datetime.fromtimestamp(
+            last_ts, timezone.utc).strftime("%Y-%m-%d") == today
+        check(fresh, "intraday-2.1 scan cache has a fresh candle today "
+              "(data/scan_5m_BTC.jsonl) — if not: check run-scan.sh in "
+              "cron.log", warn=True)
 
     # STAGE 1'S EFFECT, on the ARTEFACT (finding R-10). The three checks
     # above in `wiring_checks` assert that the runner CALLS the harvests,

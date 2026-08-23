@@ -1,19 +1,5 @@
 # Canal de diagnostic en lecture seule : lu par probe.yml sur push,
 # exécuté sur le VPS, jamais d'action de production. Vide ou uniquement
-# des lignes `#` = rien à tourner. Usage courant : le FAIL health_check
-# du 2026-08-23 — « 2 intraday runs skipped in 3 days ». Est-ce un écho
-# de l'incident corrigé le 21/08, ou le verrou saute encore APRÈS le
-# correctif ? Seuls les horodatages le disent.
-echo "=== data/daily_skips.log (30 dernieres lignes) ==="
-tail -30 data/daily_skips.log 2>&1 || echo "(absent)"
-echo
-echo "=== crontab installee ==="
-crontab -l 2>&1 | grep -E "run-(daily|intraday|eventcheck|scan)" || echo "(rien)"
-echo
-echo "=== derniers demarrages intraday dans cron.log ==="
-grep -aE "^=== .*intraday run ===" cron.log | tail -6 || echo "(aucun)"
-echo
-echo "=== SHA de l arbre VPS ==="
-git rev-parse --short HEAD
-grep -c "flock -w 300" deploy/run-intraday.sh deploy/run-daily.sh \
-  deploy/run-eventcheck.sh 2>&1
+# des lignes `#` = rien à tourner. Dernier usage : datation des sauts du
+# verrou intraday contre le correctif du 21/08 (2026-08-23) — les deux
+# sauts restants sont du 20 et du 21, antérieurs au correctif.
