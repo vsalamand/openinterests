@@ -193,13 +193,21 @@ def test_the_question_is_fixed_and_reports_rather_than_judges():
 
 def test_both_resolvers_route_x_setups_to_the_local_binance_venue():
     """La carte se résout sur NOS bougies 5m (le scan), jamais sur le
-    fetcher HL du pipeline — deux filtres symétriques, épinglés."""
+    fetcher HL du pipeline — deux filtres symétriques, épinglés.
+
+    Contre la CONSTANTE importée, pas contre le littéral (revue hebdo
+    2026-08-23) : un grep du littéral restait vert même après qu'un
+    site bascule sur `X_SETUPS_RULESET` et que l'autre reste sur
+    `"x-setups-1.0"` en dur — exactement le défaut à double surface
+    que ce test existe pour épingler."""
     daily = (REPO / "scripts" / "daily_brief.py").read_text(encoding="utf-8")
+    assert "from openinterests.cards.ruleset import X_SETUPS_RULESET" in daily
     i = daily.index("def not_scan")
-    assert "x-setups-1.0" in daily[i:i + 600]
+    assert "X_SETUPS_RULESET" in daily[i:i + 600]
     scan = (REPO / "scripts" / "intraday_scan.py").read_text(encoding="utf-8")
+    assert "X_SETUPS_RULESET" in scan[:scan.index("card_filter=lambda c:")]
     j = scan.index("card_filter=lambda c:")
-    assert "x-setups-1.0" in scan[j:j + 400]
+    assert "X_SETUPS_RULESET" in scan[j:j + 400]
 
 
 def test_the_runners_fire_both_windows():

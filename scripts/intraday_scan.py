@@ -38,7 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from openinterests.cards import journal as journal_mod
 from openinterests.cards import resolver as cards_resolver
-from openinterests.cards.ruleset import LAB_RULESET, weekend_stamp
+from openinterests.cards.ruleset import LAB_RULESET, X_SETUPS_RULESET, weekend_stamp
 from openinterests.cards.schema import iso, new_card_id
 from openinterests.intraday import aperture
 from openinterests.intraday import dropped
@@ -1389,7 +1389,7 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
                     # x-setups-1.0 (2026-08-23) : entrée TOUCH, mais la
                     # venue est la nôtre (whitelist Binance 5m locale) —
                     # le pipeline les exclut symétriquement.
-                    or c.get("ruleset") == "x-setups-1.0"))
+                    or c.get("ruleset") == X_SETUPS_RULESET))
         except Exception as e:  # noqa: BLE001
             out(f"scan resolver failed ({type(e).__name__}); continuing")
         if path == cards_path and send is not None:

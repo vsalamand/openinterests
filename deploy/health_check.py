@@ -1652,9 +1652,15 @@ def vps_checks(today: str) -> None:
     except Exception:                       # noqa: BLE001
         scheduled = None
     if scheduled is None:
+        # TROUVÉ 2026-08-23 (revue hebdo) : `warn=False` rend cette
+        # branche indiscernable d'un vrai PASS dans le résumé — le
+        # contraire exact de ce que dit le commentaire ci-dessus
+        # ("on ne rend pas vert"). `warn=True` la rend visible sans
+        # bloquer le gate, même discipline que les autres "on ne sait
+        # pas" de ce fichier.
         check(True, "intraday-2.1 scan window undecidable (intraday_scan "
                     "not importable here) — freshness not checked",
-              warn=False)
+              warn=True)
     elif not scheduled:
         check(True, "intraday-2.1 scan is off-window right now (weekend or "
                     "outside 07:00-21:00 UTC) — no candle expected",
