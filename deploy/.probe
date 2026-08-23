@@ -1,27 +1,10 @@
 # Canal de diagnostic en lecture seule : lu par probe.yml sur push,
 # exécuté sur le VPS, jamais d'action de production. Vide ou uniquement
-# des lignes `#` = rien à tourner. Usage courant (2026-08-23) : la
-# répartition des 17 premières cartes week-end — bras null attendus
-# (1/actif/jour par construction) ou sur-tir d'une famille de flux ?
-PYTHONPATH=src ./.venv/bin/python - <<'PYEOF'
-import json
-from collections import Counter
-from pathlib import Path
-fam = Counter()
-for ln in Path("data/filtered_cards.jsonl").read_text(
-        encoding="utf-8").splitlines():
-    if not ln.strip():
-        continue
-    try:
-        e = json.loads(ln)
-    except Exception:
-        continue
-    card = e.get("card") or e
-    if card.get("ruleset") != "intraday-2.8-weekend":
-        continue
-    ctx = card.get("context") or {}
-    fam[(ctx.get("family"), ctx.get("arm"), card.get("asset"))] += 1
-for (f, a, asset), n in sorted(fam.items()):
-    print(f"  {asset:12s} {f or '?':22s} {a or '?':8s} x{n}")
-print(f"total: {sum(fam.values())}")
-PYEOF
+# des lignes `#` = rien à tourner. Dernier usage (2026-08-23) : preuve
+# de bout en bout de la strate week-end intraday-2.8-weekend, le jour
+# de sa livraison — arbre à jour (f7e5037), in_window(dimanche)=True,
+# bougie 5m fraîche de 9 min, 17 cartes journalisées dès le premier
+# après-midi (10 bras null — un par actif —, 2 T6, 5 T7, 0 T8, aucun
+# selected, aucune famille de session). Densité de l'archive HL le
+# week-end : 2576 lignes contre 5481 en semaine — le gain de T8 est
+# réel, pas théorique.
