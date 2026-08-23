@@ -1384,8 +1384,12 @@ def scan_once(now_ts: int, *, cards_path, filtered_path,
                 # Scope by SEMANTICS, not version string: every at_signal
                 # card is the scan's (Binance venue), whatever 2.x stamped
                 # it — symmetric with the pipeline's exclusion.
-                card_filter=lambda c: (c.get("management") or {}).get(
-                    "entry") == "at_signal")
+                card_filter=lambda c: (
+                    (c.get("management") or {}).get("entry") == "at_signal"
+                    # x-setups-1.0 (2026-08-23) : entrée TOUCH, mais la
+                    # venue est la nôtre (whitelist Binance 5m locale) —
+                    # le pipeline les exclut symétriquement.
+                    or c.get("ruleset") == "x-setups-1.0"))
         except Exception as e:  # noqa: BLE001
             out(f"scan resolver failed ({type(e).__name__}); continuing")
         if path == cards_path and send is not None:

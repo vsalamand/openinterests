@@ -421,15 +421,11 @@ def unpack(resp: dict) -> tuple:
     return text, searches, (annotations or list(resp.get("citations") or []))
 
 
-def parse(text: str) -> list:
-    """Ideas from the model's answer, tolerantly.
-
-    A model that wraps its JSON in prose or a code fence has still
-    answered; a run that throws that away pays for a call and reports
-    nothing. What is NOT tolerated is inventing structure — a row missing
-    `mechanism` is dropped, because a mechanism is the only thing this
-    source exists to produce.
-    """
+def parse_array(text: str) -> list:
+    """Le tableau JSON de la réponse, tolérant sur l'emballage (prose,
+    code fence) et STRICT sur la structure. Partagé avec x_setups.py —
+    une deuxième extraction divergerait au premier modèle qui change son
+    emballage (surface jumelle)."""
     if not text:
         return []
     blob = text.strip()
@@ -445,10 +441,20 @@ def parse(text: str) -> list:
         rows = json.loads(blob)
     except ValueError:
         return []
-    if not isinstance(rows, list):
-        return []
+    return rows if isinstance(rows, list) else []
+
+
+def parse(text: str) -> list:
+    """Ideas from the model's answer, tolerantly.
+
+    A model that wraps its JSON in prose or a code fence has still
+    answered; a run that throws that away pays for a call and reports
+    nothing. What is NOT tolerated is inventing structure — a row missing
+    `mechanism` is dropped, because a mechanism is the only thing this
+    source exists to produce.
+    """
     out = []
-    for row in rows:
+    for row in parse_array(text):
         if isinstance(row, dict) and str(row.get("mechanism") or "").strip():
             out.append(row)
     return out
