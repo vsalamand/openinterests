@@ -43,6 +43,7 @@ on:
       - "deploy/.panel"
       - "deploy/.preview"
       - "deploy/.notify"
+      - "deploy/.runner"
   workflow_dispatch: {}
 concurrency:
   group: tests-${{ github.ref }}
@@ -78,7 +79,16 @@ jobs:
           set -o pipefail
           PYTEST_RC=0
           uv run --with pytest --with playwright python -m pytest tests -q -rs 2>&1 | tee /tmp/pytest-out || PYTEST_RC=$?
-          if grep -q "no headless chromium" /tmp/pytest-out; then
+          # LE MOTIF EST CELUI DU RAPPORT DE SKIP (`-rs`), PAS LA PHRASE
+          # NUE (trouvé 2026-08-23). `grep "no headless chromium"` matchait
+          # aussi la LIGNE DU DÉCORATEUR `@pytest.mark.skipif(...,
+          # reason="no headless chromium")` que pytest recopie dans la
+          # trace d'un test de rendu qui ÉCHOUE. Résultat : un vrai échec
+          # d'assertion était rapporté comme « chromium manquant », et le
+          # `exit 1` du garde masquait le code de sortie de pytest. Un
+          # garde qui accuse la mauvaise cause coûte le temps qu'on met à
+          # le croire — la classe de défaut de ce projet, dans le garde.
+          if grep -qE "^SKIPPED .*: no headless chromium" /tmp/pytest-out; then
             echo "::error::des tests de rendu ont été SKIPPÉS faute de chromium — en CI c'est un échec (classe V-57)"
             exit 1
           fi
