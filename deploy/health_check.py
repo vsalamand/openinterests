@@ -58,10 +58,15 @@ RUNNER_OF = {
     "web.yml": "deploy/setup-web.sh",
     "hlflow.yml": "deploy/restart-hlflow.sh",
     "qa.yml": "deploy/run-qa.sh",
+    # Le canal d'installation du runner auto-heberge (round CTO
+    # self-hosted-runner-v1, 2026-08-23) : action de PRODUCTION, son
+    # propre canal, jamais la sonde.
+    "runner.yml": "deploy/setup-runner.sh",
 }
 MARKER_WORKFLOWS = ["intraday.yml", "run-now.yml", "report.yml", "panel.yml",
                     "envsync.yml", "backup.yml", "probe.yml", "preview.yml",
-                    "web.yml", "hlflow.yml", "qa.yml", "notify.yml"]
+                    "web.yml", "hlflow.yml", "qa.yml", "notify.yml",
+                    "runner.yml"]
 #: journals written at runtime — each must ride DATA_KEEP and be gitignored.
 JOURNALS = ["data/metrics.jsonl", "data/cards.jsonl", "data/shadow_cards.jsonl",
             "data/filtered_cards.jsonl",
@@ -1079,6 +1084,126 @@ def scan_skips(now_ts: int, repo=None) -> "tuple[bool, str]":
 X_SETUPS_SINCE = "2026-08-24"
 
 
+#: Le runner auto-hébergé est-il CENSÉ tourner ? `None` tant qu'il n'est
+#: pas installé — sinon le contrôle ci-dessous crierait tous les jours
+#: pour une machine qui n'existe pas, et une alerte qui se déclenche à
+#: vide est une alerte que personne ne lit (la leçon du contrôle
+#: week-end du scan). On bascule cette constante DANS le même commit que
+#: la migration de `qa`/`probe` vers le runner, jamais avant.
+RUNNER_EXPECTED_SINCE = None
+
+def runner_unit(repo=None) -> str:
+    """Le nom du service systemd, LU dans `setup-runner.sh` — jamais
+    recopié (constat [Q6] du gate QA, 2026-08-23).
+
+    Le nom vivait en dur des deux côtés : le script qui CRÉE l'unité, et
+    la constante qui la VÉRIFIE. Renommer d'un côté seulement, et
+    `runner_service()` interrogerait un service qui n'existe plus, en
+    rendant vert par absence de correspondance — le défaut de surface
+    jumelle, dans le garde-fou lui-même. Même discipline que
+    `is_scan_card` ce matin : une décision, un seul endroit.
+    """
+    root = repo or REPO
+    try:
+        src = (root / "deploy" / "setup-runner.sh").read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    m = re.search(r"^UNIT=/etc/systemd/system/(\S+)\.service\s*$",
+                  src, re.MULTILINE)
+    return m.group(1) if m else ""
+
+
+def runner_service(runner=None) -> "tuple[bool, str]":
+    """Le runner auto-hébergé tourne-t-il ? (round CTO 2026-08-23, 4/4 GO
+    « garde-fou dans le même commit que l'installation ».)
+
+    LE MODE DE PANNE QU'IL FERME, et il est du type le plus cher ici :
+    **un runner hors ligne ne fait pas échouer les jobs, il les met en
+    file, indéfiniment.** Pas de rouge, pas d'alerte, pas de délai côté
+    dépôt — le gate ne rend simplement jamais de verdict, et l'agent
+    fusionne par API. « Vert par absence » déplacé d'un cran.
+
+    POURQUOI `systemctl` ET PAS L'API GITHUB, contrairement à ce que le
+    siège proposait : ce script tourne SUR le VPS, sans jeton GitHub, et
+    en poser un ici mettrait une clé d'administration du dépôt sur la
+    machine — exactement ce que la ligne « un runner qui lit les clés
+    est un incident en attente » demande d'éviter. La vérification
+    locale attrape en plus un cas que l'API ne voit pas : le service
+    arrêté alors que GitHub garde le runner marqué `online` jusqu'à
+    l'expiration de son sondage.
+
+    CE QU'ELLE NE COUVRE PAS, dit franchement : le runner « en ligne
+    mais bloqué » (processus vivant, jobs jamais lancés — mode nommé par
+    ChatGPT). C'est le `timeout-minutes` au niveau du job qui force le
+    rouge dans ce cas, et c'est lui la PREMIÈRE ligne — la correction de
+    Claude : « un check quotidien pour un défaut qui bloque par job est
+    mal calibré ; la fenêtre aveugle est de 24 h alors que l'agent
+    fusionne en minutes ». Ce contrôle-ci est la défense en profondeur.
+    """
+    if RUNNER_EXPECTED_SINCE is None:
+        return True, "self-hosted runner not expected yet (not installed)"
+    unit = runner or runner_unit()
+    if not unit:
+        return False, ("cannot read the unit name out of setup-runner.sh — "
+                       "the guard cannot check what it cannot name")
+    try:
+        out = subprocess.run(["systemctl", "is-active", unit],
+                             capture_output=True, text=True, timeout=10)
+        state = (out.stdout or "").strip() or "unknown"
+    except (OSError, subprocess.SubprocessError) as e:
+        return False, (f"cannot read {unit} state ({type(e).__name__}) — "
+                       "undecidable, and a gate whose runner cannot be "
+                       "checked is a gate that may be queueing in silence")
+    if state != "active":
+        return False, (f"{unit} is '{state}' — qa/probe jobs are QUEUEING, "
+                       "not failing: no verdict will ever come, and a "
+                       "merge would go through unjudged")
+    return True, f"{unit} active (expected since {RUNNER_EXPECTED_SINCE})"
+
+
+def runner_armed_coherently(repo=None) -> "tuple[bool, str]":
+    """Le garde-fou est-il ARMÉ en même temps que la bascule ?
+
+    CONSTAT [Q5] DU GATE QA (2026-08-23) : `RUNNER_EXPECTED_SINCE = None`
+    livre le garde-fou INERTE, actif seulement à un commit ultérieur
+    « non garanti d'arriver ». C'est mot pour mot ce que `prereg` a fait
+    pendant huit jours ce mois-ci — construit, relu, fusionné, branché à
+    rien.
+
+    Une promesse ne ferme pas cette classe ; un contrôle si. Les deux
+    faits doivent bouger ENSEMBLE : un workflow qui tourne sur le runner
+    sans attente armée est un gate sans filet, et une attente armée sans
+    aucun workflow dessus est une alarme qui criera à vide.
+    """
+    root = repo or REPO
+    on_runner = []
+    wf = root / ".github" / "workflows"
+    if wf.is_dir():
+        for f in sorted(wf.glob("*.yml")):
+            try:
+                txt = f.read_text(encoding="utf-8")
+            except OSError:
+                continue
+            for ln in txt.splitlines():
+                st = ln.strip()
+                if st.startswith("runs-on:") and "self-hosted" in st:
+                    on_runner.append(f.name)
+                    break
+    armed = RUNNER_EXPECTED_SINCE is not None
+    if on_runner and not armed:
+        return False, (f"{', '.join(on_runner)} run(s) on the self-hosted "
+                       "runner but RUNNER_EXPECTED_SINCE is None — the "
+                       "guard is inert: an offline runner would queue "
+                       "those jobs for ever and nothing would say so")
+    if armed and not on_runner:
+        return False, ("RUNNER_EXPECTED_SINCE is armed but no workflow "
+                       "runs on the self-hosted runner — an alarm that "
+                       "fires over an empty room stops being read")
+    if armed:
+        return True, f"{len(on_runner)} workflow(s) on the runner, guard armed"
+    return True, "no workflow on the self-hosted runner yet, guard idle"
+
+
 def prereg_applied(repo=None) -> "tuple[bool, str]":
     """La règle candidate déclarée est-elle VRAIMENT au registre ?
 
@@ -1590,6 +1715,10 @@ def vps_checks(today: str) -> None:
     check(ok, f"x-setups flow: {why}", warn=True)
     ok, why = prereg_applied()
     check(ok, f"pre-registered candidate rules: {why}", warn=True)
+    ok, why = runner_service()
+    check(ok, f"self-hosted runner: {why}")
+    ok, why = runner_armed_coherently()
+    check(ok, f"runner guard vs workflows: {why}")
     ok, why = hlpos_alerts(_now, expect_running=True)
     check(ok, f"positioning alerts: {why}")
     ok, why = north_star_is_displayed()
