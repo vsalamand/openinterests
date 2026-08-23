@@ -1,39 +1,5 @@
-# Sonde lecture seule (2026-08-23) : le correctif de `ran_today` a fait
-# apparaitre un WARN qui etait cache derriere le saut silencieux —
-# « a full brief today emits a shadow control card ». Or on est en
-# shadow ZERO : aucune generation, donc AUCUN brief complet ne devrait
-# exister aujourd'hui. Que contient reellement briefs/ pour aujourd'hui,
-# et le journal shadow ? RIEN N'EST ECRIT.
-set -u
-cd ~/openinterests || exit 1
-T=$(date -u +%F)
-
-echo "=== fichiers briefs/ du jour ($T) ==="
-ls -la --time-style=+%F_%T briefs/${T}-*.md 2>/dev/null || echo "(aucun)"
-
-echo
-echo "=== ce que le controle considere comme un 'brief complet' ==="
-echo "(il exclut les suffixes derives : -panel-, -x, -tactical, -dashboard...)"
-python3 - <<'PY'
-import datetime, pathlib, sys
-sys.path.insert(0, "deploy")
-import importlib.util
-spec = importlib.util.spec_from_file_location("hc", "deploy/health_check.py")
-hc = importlib.util.module_from_spec(spec); spec.loader.exec_module(hc)
-today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
-full = [p.name for p in pathlib.Path("briefs").glob(f"{today}-*.md")
-        if not any(s in p.name for s in hc.DERIVED_SUFFIXES)]
-print("suffixes derives connus :", hc.DERIVED_SUFFIXES)
-print("comptes comme brief COMPLET aujourd'hui :", full or "(aucun)")
-PY
-
-echo
-echo "=== journal shadow : lignes du jour ==="
-grep -c "$T" data/shadow_cards.jsonl 2>/dev/null || echo 0
-echo "--- derniere ligne du journal shadow ---"
-tail -n 1 data/shadow_cards.jsonl 2>/dev/null | cut -c1-200
-
-echo
-echo "=== la generation est-elle bien coupee ? (cran zero dans le log du run) ==="
-grep -n "shadow_zero\|zero_cost\|generation" data/cron.log 2>/dev/null | tail -5
-echo "(fin de sonde, lecture seule, rien ecrit)"
+# Canal de diagnostic en lecture seule : lu par probe.yml sur push,
+# exécuté sur le VPS, jamais d'action de production. Vide ou uniquement
+# des lignes `#` = rien à tourner. Dernier usage : identification du
+# WARN démasqué par le correctif de `ran_today` (2026-08-23) — les trois
+# rapports d'analyse du dimanche comptaient comme des briefs lecteur.

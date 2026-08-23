@@ -130,3 +130,35 @@ def test_one_asset_shipping_keeps_the_alarm_green(tmp_path):
     off before it ever caught a dead one."""
     r = _repo(tmp_path, ["2026-08-14-ETH.md"])
     assert hc.product_is_alive(NOW, repo=r)[0] is True
+
+
+def test_sunday_analysis_reports_are_not_deliveries(tmp_path):
+    """TROUVÉ LE 2026-08-23, en démasquant le saut silencieux de
+    `ran_today` : l'étape 7, le recensement de sélection et la
+    calibration par axe (livrés les 15-16 août) portent la forme
+    `{date}-*.md` et n'étaient pas dans DERIVED_SUFFIXES. Ils comptaient
+    donc comme des LIVRAISONS du produit.
+
+    La conséquence est exactement la classe que ce fichier documente
+    depuis le 2026-08-14, une troisième fois : trois rapports d'analyse
+    écrits un dimanche matin suffisaient à tenir au vert « le dernier
+    brief COMPLET a 6 jours — le produit est mort derrière une surface
+    verte ». Ici, aucun vrai brief depuis dix jours, seulement les trois
+    rapports du jour : le contrôle doit être ROUGE."""
+    repo = _repo(tmp_path, (f"{'2026-08-23'}-stage7.md",
+                            f"{'2026-08-23'}-selection.md",
+                            f"{'2026-08-23'}-calibration.md"))
+    now = int(datetime(2026, 8, 23, 12, tzinfo=timezone.utc).timestamp())
+    ok, why = hc.product_is_alive(now, repo=repo)
+    assert not ok, why
+    assert "no brief has EVER been produced" in why
+
+
+def test_a_real_brief_beside_the_analysis_reports_still_counts(tmp_path):
+    """L'inverse doit rester vrai : les rapports d'analyse n'effacent
+    pas un vrai brief publié le même jour."""
+    repo = _repo(tmp_path, ("2026-08-23-stage7.md", "2026-08-23-BTC.md"))
+    now = int(datetime(2026, 8, 23, 12, tzinfo=timezone.utc).timestamp())
+    ok, why = hc.product_is_alive(now, repo=repo)
+    assert ok, why
+    assert "BTC" in why
