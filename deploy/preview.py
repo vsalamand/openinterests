@@ -64,6 +64,42 @@ def _git_sha() -> str:
         return ""
 
 
+def _shadow_reason(env: "dict | None" = None) -> "str | None":
+    """None quand le panel peut tirer ; sinon la raison du saut.
+
+    LE PREVIEW EST EN PAUSE TANT QUE LE PRODUIT LECTEUR EST EN SHADOW
+    (2026-08-23, Vincent : « Oui en pause »). Ce canal existe pour faire
+    NOTER par le panel la version shippée du produit lecteur — or ce
+    produit ne publie plus depuis le 2026-08-15, et le cran zéro du
+    2026-08-16 a déjà coupé la génération, le judge et les panels
+    quotidiens pour la même raison. Le preview était le dernier payeur
+    resté debout : mesuré sur le cycle en cours, 242 minutes de runner
+    et une tournée de tous les vendeurs par round, pour noter des
+    artefacts que personne ne reçoit.
+
+    LA REPRISE EST AUTOMATIQUE : la condition est lue sur `OI_SHADOW`,
+    pas sur un interrupteur séparé. À la sortie du shadow, le preview
+    redevient utile le jour même sans que personne ait à s'en souvenir —
+    un second interrupteur qu'il faudrait penser à rebasculer serait la
+    panne muette habituelle.
+
+    La RECONSTRUCTION, elle, continue : elle est gratuite et c'est elle
+    qui prouve que les artefacts se rebâtissent depuis HEAD. Seul
+    l'appel au panel — la dépense — est coupé, même découpe que
+    `shadow.zero_cost` au seuil de génération.
+    """
+    src = os.environ if env is None else env
+    if str(src.get("OI_PREVIEW_FORCE") or "") == "1":
+        return None
+    sys.path.insert(0, str(REPO / "src"))
+    from openinterests import shadow as _shadow
+    if _shadow.is_shadow(src):
+        return ("le produit lecteur est en shadow — le panel de preview "
+                "noterait des artefacts que personne ne reçoit "
+                "(OI_PREVIEW_FORCE=1 pour passer outre)")
+    return None
+
+
 def _cooldown_reason(now_ts: int) -> "str | None":
     """None when a round may fire; else the reason it is skipping."""
     if os.environ.get("OI_PREVIEW_FORCE") == "1":
@@ -260,7 +296,7 @@ def main(argv=None) -> int:
     # the same spend as a scheduled round. AFTER build (never blocks a
     # build-only rebuild) and BEFORE the panel call (the token spend).
     wall_ts = int(time.time())
-    reason = _cooldown_reason(wall_ts)
+    reason = _shadow_reason() or _cooldown_reason(wall_ts)
     if reason is not None:
         print(f"preview: skipping the panel round — {reason}")
         return 0

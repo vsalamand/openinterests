@@ -267,3 +267,27 @@ def test_a_missing_git_still_produces_a_usable_round_id():
     mod = importlib.util.module_from_spec(spec2)
     spec2.loader.exec_module(mod)
     assert isinstance(mod._git_sha(), str)
+
+
+def test_the_panel_is_paused_while_the_reader_product_is_in_shadow():
+    """LE PREVIEW EST EN PAUSE TANT QUE LE SHADOW EST ARMÉ (2026-08-23,
+    Vincent : « Oui en pause »).
+
+    Ce canal fait NOTER par le panel la version shippée du produit
+    lecteur — un produit qui ne publie plus depuis le 2026-08-15. Le
+    cran zéro du 08-16 avait déjà coupé génération, judge et panels
+    quotidiens pour cette raison ; le preview était le dernier payeur
+    debout (242 min de runner sur le cycle, plus une tournée de tous les
+    vendeurs par round).
+
+    LA CONDITION EST LUE SUR `OI_SHADOW`, jamais sur un second
+    interrupteur : à la sortie du shadow le preview reprend le jour
+    même, sans que personne ait à s'en souvenir. Un interrupteur qu'il
+    faut penser à rebasculer est la panne muette habituelle.
+    """
+    assert preview._shadow_reason({}) is None
+    assert preview._shadow_reason({"OI_SHADOW": "0"}) is None
+    why = preview._shadow_reason({"OI_SHADOW": "1"})
+    assert why is not None and "shadow" in why
+    # La porte de sortie explicite reste ouverte.
+    assert preview._shadow_reason({"OI_SHADOW": "1", "OI_PREVIEW_FORCE": "1"}) is None
