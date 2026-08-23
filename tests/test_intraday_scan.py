@@ -83,21 +83,29 @@ def _seed_funding(tmp_path, rate=0.0009):
 
 
 def test_the_window_guard_is_the_registered_clock(tmp_path, monkeypatch):
+    """Mise à jour du 2026-08-23 (ruleset intraday-2.8-weekend, « go »
+    de Vincent) : les mêmes fenêtres horaires valent 7 jours sur 7 —
+    le tri jour-de-semaine est descendu dans scan_once, par famille.
+    L'ancienne ligne « Sunday → False » épinglait la règle d'avant ;
+    la changer ici, datée, est le contraire d'une dérive silencieuse."""
     scan = _scan(tmp_path, monkeypatch)
     assert scan.in_window(D + 8 * 3600)            # Tuesday 08:00
     assert scan.in_window(D + 20 * 3600 + 3300)    # 20:55
     assert not scan.in_window(D + 22 * 3600)       # 22:00: closed
     assert scan.in_window(D + S.DAY_S - 600)       # 23:50 pre-funding
-    assert not scan.in_window(D + 5 * S.DAY_S)     # Sunday
-    assert scan.in_window(D + 6 * S.DAY_S - 600)   # Sun 23:50 -> Monday 00:00
+    assert scan.in_window(D + 5 * S.DAY_S)         # Sunday 00:00: funding
+    assert scan.in_window(D + 5 * S.DAY_S + 12 * 3600)   # Sunday noon
+    assert not scan.in_window(D + 4 * S.DAY_S + 22 * 3600)  # Sat 22:00
+    assert scan.in_window(D + 6 * S.DAY_S - 600)   # Sun 23:50 pre-funding
 
 
-def _seed_cascade(tmp_path):
+def _seed_cascade(tmp_path, base=D):
     """A -2% three-candle cascade at 09:00 with a flow-flip 20min later
-    (T3's shape), on an otherwise flat day."""
+    (T3's shape), on an otherwise flat day. `base` = the cascade's day
+    (défaut : le mardi D ; la strate week-end le pose un samedi)."""
     rows = []
     for d in range(20, -1, -1):
-        day = D - d * S.DAY_S
+        day = base - d * S.DAY_S
         for m in range(0, 1260, 5):
             t = day + m * 60
             px = 70000.0
@@ -302,10 +310,12 @@ def test_off_window_fires_only_the_smart_archiver(tmp_path, monkeypatch):
     called = []
     monkeypatch.setattr(scan, "archive_smart_money",
                         lambda ts, **k: called.append(ts) or 0)
-    sunday_noon = D + 5 * S.DAY_S + 12 * 3600
-    monkeypatch.setattr(scan.time, "time", lambda: sunday_noon)
+    # Depuis le 2026-08-23 le dimanche midi est DANS la fenêtre (strate
+    # week-end) ; le hors-fenêtre est desormais purement horaire.
+    sunday_late = D + 5 * S.DAY_S + 22 * 3600
+    monkeypatch.setattr(scan.time, "time", lambda: sunday_late)
     assert scan.main() == 0
-    assert called == [sunday_noon]
+    assert called == [sunday_late]
     assert not (tmp_path / "scan_5m_BTC.jsonl").exists()   # lab untouched
 
 
@@ -1200,3 +1210,166 @@ def test_the_scan_journals_the_axes_the_readout_needs(tmp_path, monkeypatch):
         # la réconciliation : le score EST le compte des axes favorables
         assert ctx["sel_score"] == sum(
             1 for v in ctx["sel_axes"].values() if v is True)
+
+
+def test_weekend_states_are_opt_in_and_never_change_the_weekday_chain():
+    """La population du replay est ÉPINGLÉE : `build_states21` par
+    défaut ne rend AUCUN état week-end (le gate 2.1 rejoue cette
+    fonction — des jours ajoutés par défaut changeraient chaque chiffre
+    historique en silence, la classe « lecture dérivée » du
+    2026-08-15). En opt-in, le samedi apparaît marqué `weekend: True`,
+    et la chaîne `regime_prior` des jours de semaine reste identique au
+    mode par défaut : un état week-end la lit, ne l'alimente jamais."""
+    from openinterests.intraday.context import build_states21
+    days = {}
+    saturday = D + 4 * S.DAY_S
+    for d in range(20, -1, -1):
+        day = saturday - d * S.DAY_S
+        days[day] = [{"t": day + m * 60, "o": 70000.0, "h": 70020.0,
+                      "l": 69980.0, "c": 70000.0, "v": 10.0, "tb": 5.0}
+                     for m in range(0, 1260, 5)]
+    default = build_states21(days)
+    assert saturday not in default
+    assert not any(st.get("weekend") for st in default.values())
+    both = build_states21(days, include_weekends=True)
+    assert both[saturday]["weekend"] is True
+    for day, st in default.items():
+        assert both[day]["regime_prior"] == st["regime_prior"], day
+        assert both[day].get("weekend") is False
+
+
+def test_a_saturday_pass_runs_flow_families_only_in_its_own_stratum(
+        tmp_path, monkeypatch):
+    """La strate week-end (2026-08-23, « go » de Vincent, round comex
+    4/4) : un samedi, la cascade T3 — qui émettrait un mardi — n'émet
+    RIEN (famille de session, ses références n'existent pas), le bras
+    null journalise, et TOUT ce qui journalise porte le ruleset
+    `intraday-2.8-weekend` plus `weekend: True` et `hour_bucket` en
+    contexte. Aucun jumeau « selected » : bras brut seulement."""
+    scan = _scan(tmp_path, monkeypatch)
+    saturday = D + 4 * S.DAY_S
+    _seed_cascade(tmp_path, base=saturday)
+    _seed_funding(tmp_path, rate=0.0001)
+    sent = []
+    summary = scan.scan_once(
+        saturday + 10 * 3600, cards_path=tmp_path / "cards.jsonl",
+        filtered_path=tmp_path / "filtered.jsonl",
+        send=sent.append, candle_fetcher=lambda *a, **k: [],
+        funding_fetcher=lambda *a, **k: [],
+        oi_fetcher=lambda *a, **k: [], out=lambda *_: None)
+    assert summary["cards"] == 0 and sent == []
+    assert not (tmp_path / "cards.jsonl").exists()
+    events = journal_mod.load_events(tmp_path / "filtered.jsonl")
+    assert events, "le bras null du samedi doit journaliser"
+    reasons = sorted(e.get("arm_reason") or "" for e in events)
+    assert not any("t3_capitulation" in r for r in reasons), reasons
+    assert not any("t1_sweep" in r or "t2_absorption" in r
+                   or "t4_pullback" in r or "t5_liq_sweep" in r
+                   for r in reasons), reasons
+    assert "2.2 null arm" in reasons
+    assert not any("selected" in r for r in reasons), reasons
+    for e in events:
+        card = e["card"] if "card" in e else e
+        assert card.get("ruleset") == "intraday-2.8-weekend", card.get(
+            "ruleset")
+        ctx = card.get("context") or {}
+        assert ctx.get("weekend") is True
+        assert isinstance(ctx.get("hour_bucket"), int)
+
+
+def test_a_weekday_pass_is_untouched_by_the_weekend_stratum(
+        tmp_path, monkeypatch):
+    """Le cohort de semaine `intraday-2.8` continue SANS redémarrage :
+    le mardi, la même cascade émet toujours son bras brut T3 sous le
+    ruleset de semaine, avec `weekend: False` — les nouvelles clés de
+    contexte sont additives, jamais un nouveau cohort."""
+    scan = _scan(tmp_path, monkeypatch)
+    _seed_cascade(tmp_path)
+    _seed_funding(tmp_path, rate=0.0001)
+    scan.scan_once(
+        D + 10 * 3600, cards_path=tmp_path / "cards.jsonl",
+        filtered_path=tmp_path / "filtered.jsonl",
+        send=None, candle_fetcher=lambda *a, **k: [],
+        funding_fetcher=lambda *a, **k: [],
+        oi_fetcher=lambda *a, **k: [], out=lambda *_: None)
+    events = journal_mod.load_events(tmp_path / "filtered.jsonl")
+    raw = next(e for e in events
+               if e.get("arm_reason") == "2.2 raw: t3_capitulation")
+    card = raw["card"] if "card" in raw else raw
+    assert card.get("ruleset") == "intraday-2.8"
+    ctx = card.get("context") or {}
+    assert ctx.get("weekend") is False
+    assert ctx.get("hour_bucket") == 9
+
+
+def _seed_t6_saturday(tmp_path, saturday):
+    """Le samedi porte la forme exacte que T6 fade (fixture unitaire de
+    test_detect_t678 transposée au niveau du scan) : une tape qui monte
+    sous achat taker agressif (delta +80/bougie) pendant que l'open
+    interest FOND — personne à squeezer, l'extrême se fade. Les 20
+    jours précédents alternent delta 0 / delta +80, donc le percentile
+    90 vaut 80 et la fenêtre du jour (cum 80×13 ≥ 80×12) le franchit.
+    Hors de la tape, tout est plat À DELTA NUL avec un OI CONSTANT :
+    aucune autre fenêtre ne peut ni presser ni voir l'OI baisser."""
+    import json
+    rows, oi_rows = [], []
+    for d in range(20, -1, -1):
+        day = saturday - d * S.DAY_S
+        for m in range(0, 1260, 5):
+            t = day + m * 60
+            i = m // 5
+            if d == 0 and 540 <= m < 840:          # 09:00-14:00, la tape
+                k = (m - 540) // 5
+                px = 70000.0 * (1 + 0.0030 * k)
+                rows.append({"t": t, "o": px, "h": px * 1.001,
+                             "l": px * 0.999, "c": px, "v": 100.0,
+                             "tb": 90.0})
+                oi_rows.append({"t": t, "oi_btc": 1000.0 * (1 - 0.002 * k)})
+            else:
+                tb = 90.0 if (d > 0 and i % 2 == 0) else 50.0
+                rows.append({"t": t, "o": 70000.0, "h": 70020.0,
+                             "l": 69980.0, "c": 70000.0, "v": 100.0,
+                             "tb": tb})
+                if d == 0:
+                    oi_rows.append({"t": t, "oi_btc": 880.0 if m >= 840
+                                    else 1000.0})
+    (tmp_path / "scan_5m_BTC.jsonl").write_text(
+        "\n".join(json.dumps(r, sort_keys=True) for r in rows) + "\n",
+        encoding="utf-8")
+    (tmp_path / "scan_oi_BTC.jsonl").write_text(
+        "\n".join(json.dumps(r, sort_keys=True) for r in oi_rows) + "\n",
+        encoding="utf-8")
+
+
+def test_a_flow_family_actually_emits_on_a_saturday(tmp_path, monkeypatch):
+    """LE TEST POSITIF exigé par le gate QA (BLOCK du 2026-08-23,
+    constats [Q1]/[Q5], tous deux fondés) : le test samedi précédent ne
+    prouvait que le chemin où RIEN ne détecte — supprimer toute la
+    branche d'émission week-end restait vert. Vert par absence, dans la
+    livraison qui prétend fermer cette classe. Ici T6 TIRE un samedi et
+    la carte écrite porte tout ce que la strate promet : bras raw,
+    ruleset intraday-2.8-weekend, contexte weekend/hour_bucket,
+    probe_axes capturés — et toujours aucun jumeau selected."""
+    scan = _scan(tmp_path, monkeypatch)
+    saturday = D + 4 * S.DAY_S
+    _seed_t6_saturday(tmp_path, saturday)
+    _seed_funding(tmp_path, rate=0.0001)
+    scan.scan_once(
+        saturday + 14 * 3600 + 300, cards_path=tmp_path / "cards.jsonl",
+        filtered_path=tmp_path / "filtered.jsonl",
+        send=None, candle_fetcher=lambda *a, **k: [],
+        funding_fetcher=lambda *a, **k: [],
+        oi_fetcher=lambda *a, **k: [], out=lambda *_: None)
+    events = journal_mod.load_events(tmp_path / "filtered.jsonl")
+    reasons = [e.get("arm_reason") or "" for e in events]
+    assert "2.2 raw: t6_cvd_oi" in reasons, reasons
+    assert not any("selected" in r for r in reasons), reasons
+    raw = next(e for e in events
+               if e.get("arm_reason") == "2.2 raw: t6_cvd_oi")
+    card = raw["card"] if "card" in raw else raw
+    assert card.get("ruleset") == "intraday-2.8-weekend"
+    ctx = card.get("context") or {}
+    assert ctx.get("weekend") is True
+    assert isinstance(ctx.get("hour_bucket"), int)
+    assert "probe_axes" in ctx, sorted(ctx)
+    assert ctx.get("family") == "t6_cvd_oi" and ctx.get("arm") == "raw"

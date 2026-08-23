@@ -10,21 +10,37 @@ from __future__ import annotations
 from openinterests.intraday import session as S
 
 
-def build_states21(days: dict) -> dict:
+def build_states21(days: dict, include_weekends: bool = False) -> dict:
     """{weekday_session: day_state} with 2.1 context: the regime label
     (router), YESTERDAY'S label (`regime_prior`, causal from 00:00) and
     the sorted taker-delta distribution of the prior 14 calendar days
     (the percentile thresholds F1/F3 read). `days` = {day_epoch:
-    [5m candles]}, calendar days included."""
+    [5m candles]}, calendar days included.
+
+    `include_weekends` (2026-08-23, bras week-end T6/T7/T8) : en plus,
+    un état par jour de WEEK-END, marqué `weekend: True`. OPT-IN et
+    faux par défaut, parce que ce constructeur est partagé avec le
+    replay du gate (`analysis/intraday_gate21.py`) : ajouter des jours
+    à la population par défaut changerait les chiffres de chaque replay
+    historique en silence — la classe « une lecture dérivée rejoue la
+    fonction de production » (2026-08-15). Les seuls lecteurs d'un état
+    week-end sont les familles de flux (T6/T7/T8), qui ne lisent aucun
+    champ de session (audit du 2026-08-23, verbatim au doc de consult) ;
+    les percentiles de delta/volume sont calculés sur jours CALENDAIRES
+    des deux côtés, donc identiques dans les deux modes. La chaîne
+    `regime_prior` des jours de semaine reste STRICTEMENT celle du mode
+    par défaut : un état week-end la lit, ne l'alimente jamais."""
     all_keys = sorted(days)
     out = {}
     for i, day in enumerate(all_keys):
         if not S.is_weekday(day):
-            continue
+            if not include_weekends:
+                continue
         prior = [days[d] for d in all_keys[max(0, i - 28):i]]
         if len(prior) < 16:
             continue
         st = S.day_state(days[day], day, prior_days=prior)
+        st["weekend"] = not S.is_weekday(day)
         deltas = [2 * float(c["tb"]) - float(c.get("v") or 0)
                   for d in prior[-14:] for c in d if c.get("tb") is not None]
         st["delta_sorted"] = sorted(deltas)
@@ -54,7 +70,11 @@ def build_states21(days: dict) -> dict:
     prev = None
     for day in sorted(out):
         out[day]["regime_prior"] = prev
-        prev = out[day].get("regime")
+        # Un jour de week-end LIT le dernier régime de semaine mais ne
+        # l'alimente jamais : le lundi garde le régime du vendredi comme
+        # prior, exactement comme en mode par défaut.
+        if not out[day].get("weekend"):
+            prev = out[day].get("regime")
     return out
 
 

@@ -302,11 +302,17 @@ def test_the_scan_freshness_check_is_gated_on_the_scan_s_own_window():
     sys.path.insert(0, str(REPO / "src"))
     sys.path.insert(0, str(REPO / "scripts"))
     from intraday_scan import in_window
-    # dimanche 2026-08-23 12:00 UTC — en pleine plage horaire, mais
-    # week-end : le scan sort en millisecondes.
+    # MISE À JOUR DU MÊME JOUR : la strate week-end (intraday-2.8-weekend)
+    # a ouvert les mêmes plages horaires 7 jours sur 7 — le dimanche midi
+    # est maintenant DANS la fenêtre, et la fraîcheur s'y juge aussi.
+    # L'important épinglé ici ne change pas : le contrôle importe la
+    # fenêtre de production au lieu de la réécrire, donc il a suivi ce
+    # changement de règle TOUT SEUL — c'est exactement pourquoi la
+    # réécrire ici serait le défaut de surface jumelle.
     sunday = int(datetime(2026, 8, 23, 12, tzinfo=timezone.utc).timestamp())
-    assert not in_window(sunday)
-    # lundi 2026-08-24 12:00 UTC — le scan tourne, la fraîcheur se juge.
+    assert in_window(sunday)
+    late = int(datetime(2026, 8, 23, 22, tzinfo=timezone.utc).timestamp())
+    assert not in_window(late)          # hors plage horaire, tout jour
     monday = int(datetime(2026, 8, 24, 12, tzinfo=timezone.utc).timestamp())
     assert in_window(monday)
     # et le code du contrôle importe bien cette fonction-là
