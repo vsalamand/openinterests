@@ -1,5 +1,69 @@
-# Canal de diagnostic en lecture seule : lu par probe.yml sur push,
-# exécuté sur le VPS, jamais d'action de production. Vide ou uniquement
-# des lignes `#` = rien à tourner. Dernier usage : premier tir réel du
-# daily à 06:33 (2026-08-22) vérifié propre — verrou pris sans saut ni
-# attente, correctif du 2026-08-21 confirmé en conditions réelles.
+# Sonde lecture seule (2026-08-23) — PREUVE IMMEDIATE, pas d'attente.
+# Trois questions, maintenant :
+#  (1) le daily 06:33 a-t-il tire ce matin ? (le health check de 08:03
+#      dit « no run logged today yet » : soit il n'a pas tire, soit le
+#      controle lit mal — les deux comptent).
+#  (2) combien de temps dure VRAIMENT une passe de scan sur cette
+#      machine ? C'est le nombre qui valide (ou non) le budget 300 s et
+#      le decalage de 3 minutes. Mesure par echantillonnage de `ps`,
+#      lecture seule.
+#  (3) le bloc de verrou du script DEPLOYE journalise-t-il bien son
+#      attente sur cette machine ? Rejoue contre un verrou de TEST
+#      (/tmp/oi-probe-test.lock) dans un repertoire temporaire : les
+#      verrous et les journaux de PRODUCTION ne sont jamais touches.
+set -u
+cd ~/openinterests || exit 1
+
+echo "=== (1) LE DAILY A-T-IL TIRE CE MATIN ? ==="
+echo "--- entetes de run des 2 derniers jours ---"
+grep -n "^=== 2026-08-2[23]" data/cron.log 2>/dev/null | tail -8
+echo "--- sauts/attentes recents ---"
+tail -n 6 data/daily_skips.log 2>/dev/null
+echo "--- fraicheur des artefacts du jour ---"
+date -u +"maintenant: %F %T UTC"
+ls -la --time-style=+%F_%T data/market_history.jsonl 2>/dev/null
+echo "lignes market_history pour aujourd'hui: $(grep -c "$(date -u +%F)" data/market_history.jsonl 2>/dev/null || echo 0)"
+
+echo
+echo "=== (2) DUREE REELLE D'UNE PASSE DE SCAN (echantillonnage 4 min) ==="
+echo "le scan tire toutes les 5 min : au moins une passe doit etre vue."
+SEEN=0
+MAXAGE=0
+for i in $(seq 1 96); do
+  AGE=$(ps -eo etimes,cmd 2>/dev/null | grep "intraday_scan.py" | grep -v grep | awk '{print $1}' | sort -rn | head -1)
+  if [ -n "${AGE:-}" ]; then
+    SEEN=1
+    [ "$AGE" -gt "$MAXAGE" ] && MAXAGE=$AGE
+    echo "  t=${i}x2.5s : passe de scan vivante, age ${AGE}s"
+  fi
+  sleep 2.5
+done
+if [ "$SEEN" = "1" ]; then
+  echo "  => passe de scan la plus longue observee : ${MAXAGE}s"
+  echo "     (budget flock actuel : 300 s ; decalage des runners : 3 min)"
+else
+  echo "  => AUCUNE passe de scan vue en 4 minutes — anormal a */5,"
+  echo "     verifier que run-scan.sh tourne encore"
+fi
+
+echo
+echo "=== (3) LE VERROU DU SCRIPT DEPLOYE, REJOUE SUR UN VERROU DE TEST ==="
+WORK=$(mktemp -d)
+python3 - "$WORK" <<'PY'
+import pathlib, sys
+work = pathlib.Path(sys.argv[1])
+sh = pathlib.Path("deploy/run-intraday.sh").read_text()
+block = "exec 9>" + sh.split("exec 9>", 1)[1].split("DATA_KEEP=", 1)[0]
+block = block.replace("/tmp/oi-intraday.lock", "/tmp/oi-probe-test.lock")
+(work / "block.sh").write_text(block)
+print("  bloc extrait du script DEPLOYE, verrou substitue par un verrou de test")
+PY
+flock /tmp/oi-probe-test.lock -c "sleep 4" &
+sleep 1
+( cd "$WORK" && bash block.sh >/dev/null 2>&1; echo "  code retour du bloc : $?" )
+wait
+echo "  ligne d'attente journalisee :"
+cat "$WORK"/data/daily_skips.log 2>/dev/null || echo "  (AUCUNE — la mesure d'attente ne fonctionne pas)"
+rm -rf "$WORK" /tmp/oi-probe-test.lock
+
+echo "(fin de sonde : production jamais ecrite, verrous de prod jamais pris)"
