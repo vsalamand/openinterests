@@ -355,14 +355,22 @@ def gate_kpi_line(rows: list) -> str:
     onze pour un seul acronyme absent d'un dictionnaire.
     """
     fails = [m for m in rows if is_gate_rejection(m)]
-    # LE DÉNOMINATEUR EST « CE QUI A ÉTÉ GÉNÉRÉ », pas « ce que le juge a
-    # validé » : il comptait `passed` truthy, donc un brief publié puis
-    # scoré sous la barre du juge disparaissait des DEUX termes du taux
-    # (2026-08-23). Un taux dont numérateur et dénominateur viennent de
-    # populations différentes n'est pas une mesure faible, c'est une
-    # autre quantité — clause du 2026-08-15, payée une deuxième fois.
-    published = [m for m in rows if m.get("lint_pass") and not m.get("aborted")]
-    total = len(published) + len(fails)
+    # LE DÉNOMINATEUR EST « CE QUI A ÉTÉ GÉNÉRÉ », littéralement :
+    # `attempts > 0`, le même critère que la ligne PRODUITS. Il comptait
+    # `passed` truthy, ce qui mélangeait DEUX populations étrangères au
+    # gate (2026-08-23, troisième défaut de la même ligne) :
+    #   * un brief publié puis scoré sous la barre du JUGE avait
+    #     `passed: False` et disparaissait des DEUX termes du taux ;
+    #   * un check-in, une réutilisation de cache et une journée en
+    #     shadow zéro écrivent tous `passed: True, attempts: 0` — aucune
+    #     génération, aucun appel au gate. Sous shadow zéro, où RIEN
+    #     n'est généré depuis le 16/08, la ligne annonçait quand même
+    #     « 0 rejet / 36 générations » : vert par absence, dans le KPI.
+    # Un taux dont numérateur et dénominateur viennent de populations
+    # différentes n'est pas une mesure faible, c'est une autre quantité
+    # (clause du 2026-08-15). Zéro génération se dit maintenant.
+    total = len([m for m in rows
+                 if (m.get("attempts") or 0) > 0 and not m.get("aborted")])
     if not total:
         return "Gate: no generation this week"
     if not fails:

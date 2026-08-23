@@ -210,12 +210,12 @@ def test_the_weekly_report_carries_the_rate_and_the_top_cause():
     vrai journal ne porte pas.
     """
     from openinterests.weekly_report import gate_kpi_line
-    rows = [{"passed": True, "lint_pass": True},
-            {"passed": False, "lint_pass": False,
+    rows = [{"passed": True, "lint_pass": True, "attempts": 2},
+            {"passed": False, "lint_pass": False, "attempts": 2,
              "gate_class": "lexicon", "cost_usd": 0.99},
-            {"passed": False, "lint_pass": False,
+            {"passed": False, "lint_pass": False, "attempts": 2,
              "gate_class": "lexicon", "cost_usd": 0.96},
-            {"passed": False, "lint_pass": False,
+            {"passed": False, "lint_pass": False, "attempts": 2,
              "gate_class": "integrity", "cost_usd": 0.85}]
     line = gate_kpi_line(rows)
     assert "3 rejection(s) / 4 generations (75%)" in line
@@ -225,9 +225,9 @@ def test_the_weekly_report_carries_the_rate_and_the_top_cause():
 
 def test_the_weekly_line_does_not_count_an_api_outage_as_a_rejection():
     from openinterests.weekly_report import gate_kpi_line
-    rows = [{"passed": False, "lint_pass": False,
+    rows = [{"passed": False, "lint_pass": False, "attempts": 0,
              "aborted": "generation-api:Timeout"},
-            {"passed": True, "lint_pass": True}]
+            {"passed": True, "lint_pass": True, "attempts": 2}]
     assert gate_kpi_line(rows) == "Gate: 0 rejection / 1 generations"
 
 

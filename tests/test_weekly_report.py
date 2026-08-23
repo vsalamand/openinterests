@@ -407,3 +407,31 @@ def test_a_starved_run_is_never_read_as_a_gate_rejection():
     assert not wr.is_gate_rejection(starved)
     text = "\n".join(wr._product_lines([starved]))
     assert "1 run(s) published nothing (1 data)" in text, text
+
+
+def test_a_shadow_zero_day_is_not_counted_as_a_generation():
+    """TROUVÉ 2026-08-23, troisième défaut de la même ligne. Un
+    check-in, une réutilisation de cache et une journée en shadow zéro
+    écrivent tous `passed: True, attempts: 0` : aucune génération,
+    aucun appel au gate. Le dénominateur comptait `passed` truthy, donc
+    sous shadow zéro — où plus rien n'est généré depuis le 16/08 — la
+    ligne OPS annonçait « 0 rejet / 36 générations ». Vert par absence,
+    dans le KPI qui existe pour mesurer le gate."""
+    rows = [{"passed": True, "lint_pass": True, "attempts": 0,
+             "checkin": True},
+            {"passed": True, "lint_pass": True, "attempts": 0,
+             "cached": True},
+            {"passed": True, "lint_pass": True, "attempts": 0,
+             "shadow_zero": True}]
+    assert wr.gate_kpi_line(rows) == "Gate: no generation this week"
+
+
+def test_the_rate_counts_only_what_actually_reached_the_gate():
+    rows = [_gate_row("2026-08-20T06:34Z"),
+            _judge_row("2026-08-20T06:34Z", True, asset="ETH"),
+            {"passed": True, "lint_pass": True, "attempts": 0,
+             "checkin": True},
+            {"passed": False, "lint_pass": False, "attempts": 0,
+             "aborted": "core-data-missing"}]
+    line = wr.gate_kpi_line(rows)
+    assert "1 rejection(s) / 2 generations (50%)" in line, line
