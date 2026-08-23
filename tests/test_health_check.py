@@ -207,3 +207,38 @@ def test_a_green_run_stays_one_short_line():
     line = hc.summary([], [])
     assert line == "health: 0 failure(s), 0 warning(s)"
     assert "\n" not in hc.summary(["a", "b"], ["c", "d"])
+
+
+def test_last_run_day_reads_the_date_of_the_most_recent_boundary():
+    log = ("=== 2026-08-22T06:33Z run ===\ndes choses\n"
+           "=== 2026-08-23T01:57Z event check ===\nautre chose\n"
+           "=== 2026-08-23T06:33Z run ===\nle run du jour\n")
+    assert hc.last_run_day(log) == "2026-08-23"
+
+
+def test_last_run_day_is_none_when_the_window_holds_no_boundary():
+    """Cas distinct de « pas encore tourné » : on ne SAIT pas. L'appelant
+    doit le dire au lieu de rendre vert."""
+    assert hc.last_run_day("scan 08:20 {}\nhlpos {}\n") is None
+
+
+def test_the_morning_run_is_seen_even_when_the_log_grew_past_20k(tmp_path):
+    """LA MESURE RÉELLE DU 2026-08-23, rejouée. Ce matin-là l'en-tête du
+    run de 06:33 était à 41 163 caractères de la fin de cron.log — le
+    scan */5 empile ~20 000 caractères par heure — donc la fenêtre de
+    20 000 caractères que `ran_today` lisait le ratait de plus du
+    double. Résultat : « no run logged today yet » et TOUS les contrôles
+    d'effet du jour sautés en silence, chaque matin, depuis que le scan
+    a grossi (SOL/HYPE/ZEC/RWA, 2026-08-12/13).
+
+    Le produit, lui, allait bien : market_history portait ses deux
+    lignes du jour. C'est l'instrument qui était aveugle — vert par
+    absence, dans le contrôle bâti pour fermer cette classe."""
+    noise = "scan 08:20 {\"archived\": 2, \"cards\": 0}\nhlpos {\"written\": 6}\n"
+    log = ("=== 2026-08-23T06:33Z run ===\nla sortie du run\n"
+           + noise * 1200)                      # ~50 000 caracteres apres
+    assert len(log) > 41_163, "le test doit dépasser la distance mesurée"
+    # l'ancien contrôle (motif dans les 20 000 derniers caractères) rate
+    assert f"=== 2026-08-23" not in log[-20_000:]
+    # le nouveau, borné au dernier repère RÉEL, voit le run du jour
+    assert hc.last_run_day(log) == "2026-08-23"

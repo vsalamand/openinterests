@@ -1,5 +1,5 @@
 # Canal de diagnostic en lecture seule : lu par probe.yml sur push,
 # exécuté sur le VPS, jamais d'action de production. Vide ou uniquement
-# des lignes `#` = rien à tourner. Dernier usage : vérification d'effet
-# du correctif verrou du 2026-08-21 (crontab 3 13 / 33 6 et budget
-# 300 s confirmés vivants sur la machine).
+# des lignes `#` = rien à tourner. Dernier usage : mesure du défaut de
+# fenêtre de `ran_today` (2026-08-23) — en-tête du run à 41 163
+# caractères de la fin contre une fenêtre de 20 000.
