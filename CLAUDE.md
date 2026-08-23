@@ -66,6 +66,40 @@ runs unattended on an EU VPS; this repo is the whole system.
   failure. The Sunday Routine itself is
   `trig_01PJbEyxubkbQXBMxtGKM6RU`.
 
+- **THE GOAL IS TO MAKE SETUPS WORK, NOT TO CLOSE THEM WHEN THEY DON'T**
+  (2026-08-23, Vincent, rejecting all three of the comex's decision
+  rules on the per-family reading: *"Je ne suis pas satisfait des
+  propositions. Le but est d'optimiser le produit et les setups, pas de
+  les fermer dès que ça marche pas."*).
+  **What every voice proposed, and it is the point**: cut a family under
+  −0.3R; merge the thin ones into "Autres/rare"; "fusion ou abandon";
+  or, at best, find the ONE family that survives. Four voices out of
+  four, and every single proposal was SUBTRACTIVE. Not one asked what
+  would make a losing family win.
+  **This is the 2026-08-12 regularity, recurring**: *an AI asked to make
+  a system more rigorous or cheaper will propose seeing less.* It was
+  recorded after three deleted rules; it just reappeared at 4/4 on a
+  measurement design, which says the clause is not a historical note —
+  it is a standing property of the instrument, and the agent must
+  correct for it BEFORE putting a proposal to Vincent, not after.
+  **Why subtraction is the expensive direction here**: at zero capital
+  the costly error is the FALSE NEGATIVE (2026-08-11 doctrine, and
+  RESEARCH-INTEGRITY.md's own diagnosis — this project guarded heavily
+  against false positives while its actual problem is finding nothing).
+  A family at −0.3R is not a dead family; it is a family whose PLAN or
+  SELECTION is wrong, and killing it destroys the evidence that would
+  have said which.
+  **What this changes in the measurement design**: a per-family reading
+  whose output is a verdict (`keep`/`cut`) answers the wrong question. It
+  must output the CONDITIONS — R per family crossed with regime, session,
+  axis, geometry — so the finding reads *"this family works when X"*
+  rather than *"this family is dead"*. Same for the two harmful axes:
+  `spot_premium` and `funding` measured harmful does NOT mean delete
+  them. Deleting loses the information; INVERTING or CONDITIONING keeps
+  it, which is exactly what `sel-axes-inverted-v1` already
+  pre-registers. **A death is a last resort with a demonstrated cost of
+  keeping, never the default move when a number comes back negative.**
+
 - **THE FIRST CANDIDATE RULE IS PRE-REGISTERED — AND `prereg` HAD NEVER
   ONCE BEEN CALLED IN PRODUCTION** (2026-08-23, Vincent, on the two
   selection axes measured as harmful: *"1. Oui maintenant"*).

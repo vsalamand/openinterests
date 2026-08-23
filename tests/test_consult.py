@@ -169,3 +169,31 @@ def test_the_comex_prompt_hands_the_cpo_the_cost_of_waiting():
     assert "MODE STARTUP" in COMEX_PROMPT
     assert "AUJOURD'HUI" in COMEX_PROMPT
     assert "chiffre ce qu'elle coûte" in COMEX_PROMPT
+
+
+def test_the_comex_prompt_forbids_the_reflex_to_subtract():
+    """LE BUT EST DE FAIRE MARCHER, PAS DE FERMER (2026-08-23, Vincent,
+    rejetant les trois règles de décision du round stages-2-3 : « Le but
+    est d'optimiser le produit et les setups, pas de les fermer dès que
+    ça marche pas »).
+
+    Ce que les quatre voix avaient proposé : couper une famille sous
+    -0,3R, fusionner les maigres en « Autres/rare », « fusion ou
+    abandon », ou au mieux trouver la SEULE famille qui survit. 4 voix
+    sur 4, et chaque proposition était SOUSTRACTIVE — aucune n'a demandé
+    ce qui ferait gagner une famille perdante.
+
+    C'est la régularité du 2026-08-12 qui se reproduit : une IA à qui
+    l'on demande de rendre un système plus rigoureux propose de voir
+    moins. Elle est donc CÂBLÉE ICI et pas laissée dans un fichier
+    mémoire — un siège ne lit que ce qu'on lui donne, exactement le
+    raisonnement qui a mis la clause du temps dans ce même prompt.
+    """
+    from consult import COMEX_PROMPT
+    assert "faire MARCHER" in COMEX_PROMPT.replace("FAIRE MARCHER",
+                                                   "faire MARCHER")
+    assert "SOUSTRACTIVES" in COMEX_PROMPT
+    assert "faux négatif" in COMEX_PROMPT
+    # La sortie n'est pas interdite — elle exige une démonstration.
+    assert "coût DÉMONTRÉ de garder" in COMEX_PROMPT
+    assert "jamais un chiffre négatif" in COMEX_PROMPT
