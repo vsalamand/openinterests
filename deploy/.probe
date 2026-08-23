@@ -1,5 +1,21 @@
 # Canal de diagnostic en lecture seule : lu par probe.yml sur push,
 # exécuté sur le VPS, jamais d'action de production. Vide ou uniquement
-# des lignes `#` = rien à tourner. Dernier usage : datation des sauts du
-# verrou intraday contre le correctif du 21/08 (2026-08-23) — les deux
-# sauts restants sont du 20 et du 21, antérieurs au correctif.
+# des lignes `#` = rien à tourner. Usage courant (2026-08-23) : prouver
+# les correctifs du balayage SUR LA MACHINE, et lever le doute sur
+# l'archiveur smart-money (heartbeat sauté quand le watchlist manque).
+git fetch --quiet origin main && git reset --hard --quiet origin/main
+echo "=== SHA apres reset ==="; git rev-parse --short HEAD
+grep -c "scan-skip:" deploy/run-scan.sh
+echo
+echo "=== health_check : lignes reelles ==="
+PYTHONPATH=src ./.venv/bin/python deploy/health_check.py 2>&1 \
+  | grep -E '^(!!|FAIL|WARN|health:)|scan passes|scan window|scan is off' || true
+echo
+echo "=== archiveur smart-money : le doute a lever ==="
+ls -l data/hl_watchlist.json 2>&1 || echo "hl_watchlist.json ABSENT"
+if [ -f data/hl_smart.jsonl ]; then
+  echo "hl_smart.jsonl: $(wc -l < data/hl_smart.jsonl) lignes"
+  tail -1 data/hl_smart.jsonl | cut -c1-160
+else
+  echo "hl_smart.jsonl ABSENT"
+fi
