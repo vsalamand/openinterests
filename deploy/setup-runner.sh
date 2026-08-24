@@ -146,6 +146,22 @@ $SUDO tee "$UNIT" >/dev/null <<UNITEOF
 [Unit]
 Description=GitHub Actions self-hosted runner (openinterests / vps)
 After=network-online.target
+# LA MORT DOIT CRIER, JAMAIS BOUCLER (siège CTO, 3 voix contre 1, et
+# doctrine du 2026-08-13). on-failure restaure la capacité ; la limite
+# de rafale garantit qu'un service qui bat de l'aile FINIT en échec au
+# lieu de se réparer en silence pour toujours.
+#
+# CES DEUX CLÉS VIVENT ICI, DANS [Unit], JAMAIS DANS [Service] : sondé
+# en production le 2026-08-24, StartLimitIntervalSec= sous [Service]
+# est une clé INCONNUE pour ce systemd (« Unknown key name
+# 'StartLimitIntervalSec' in section 'Service', ignoring » — vu dans
+# systemd-analyze verify ET le journal), donc la limite retombait sur
+# le défaut de 10s. Avec RestartSec=30 > 10s, le compteur de rafale ne
+# s'accumule JAMAIS et le service aurait redémarré à l'infini — l'exact
+# défaut que ce réglage devait fermer. Voir test_start_limit_lives_in_
+# the_unit_section.
+StartLimitBurst=4
+StartLimitIntervalSec=600
 
 [Service]
 User=$RUNNER_USER
@@ -154,14 +170,12 @@ ExecStart=$RUNNER_HOME/run.sh
 KillMode=process
 KillSignal=SIGTERM
 TimeoutStopSec=5min
-# LA MORT DOIT CRIER, JAMAIS BOUCLER (siège CTO, 3 voix contre 1, et
-# doctrine du 2026-08-13). `on-failure` restaure la capacité ; la limite
-# de rafale garantit qu'un service qui bat de l'aile FINIT en échec au
-# lieu de se réparer en silence pour toujours.
+# ATTENTION : ce heredoc est NON QUOTÉ (les variables $RUNNER_USER /
+# $RUNNER_HOME doivent s'y développer) — donc tout backtick ou toute
+# substitution de commande dans ces commentaires serait EXÉCUTÉE par
+# bash. N'en mets jamais ici — voir test_no_command_substitution_risk.
 Restart=on-failure
 RestartSec=30
-StartLimitBurst=4
-StartLimitIntervalSec=600
 
 [Install]
 WantedBy=multi-user.target
