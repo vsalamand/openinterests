@@ -114,6 +114,86 @@ def test_an_unverifiable_env_refuses_to_install():
     assert any(ln.strip() == "exit 1" for ln in else_body), else_txt
 
 
+def test_no_command_substitution_risk_in_the_unit_heredoc():
+    """BUG VÉCU EN PRODUCTION (2026-08-24, run réel du runner.yml) : le
+    heredoc qui écrit l'unité systemd est NON QUOTÉ (`<<UNITEOF`, requis
+    pour que `$RUNNER_USER`/`$RUNNER_HOME` s'y développent) — donc bash y
+    exécute aussi tout backtick ou `$(...)`. Un commentaire citant
+    `on-failure` entre backticks a fait tourner la commande inexistante
+    `on-failure`, et le job log a montré :
+    `deploy/setup-runner.sh: line 145: on-failure: command not found`.
+    Cosmétique cette fois (seul un commentaire était touché, la vraie
+    directive `Restart=on-failure` sans backticks n'a jamais bougé), mais
+    la même faute sur une ligne moins chanceuse écrirait n'importe quoi
+    dans l'unité qui tourne en root.
+
+    On rejoue le heredoc réel à travers bash lui-même, jamais une regex
+    qui pourrait rater une forme de substitution — c'est l'oracle qui a
+    trouvé le bug la première fois.
+    """
+    m = re.search(r"<<UNITEOF\n(.*?)\nUNITEOF", SRC, re.DOTALL)
+    assert m, "le heredoc de l'unité systemd a disparu du script"
+    body = m.group(1)
+
+    # Neutralise les variables légitimes ($RUNNER_USER, $RUNNER_HOME) pour
+    # ne laisser passer que ce qu'un `$(` ou un backtick ferait vraiment :
+    # si bash tente d'exécuter quoi que ce soit, "cat" capture sa sortie.
+    probe = f"cat <<UNITEOF\n{body}\nUNITEOF\n"
+    import os
+    env = dict(os.environ, RUNNER_USER="ghrunner",
+               RUNNER_HOME="/var/lib/actions-runner")
+    out = subprocess.run(
+        ["bash", "-c", probe], env=env, capture_output=True, text=True,
+    )
+    assert out.returncode == 0, out.stderr
+    # Toute substitution de commande imprévue laisserait une trace sur
+    # stderr (commande introuvable) — le vrai symptôme observé en prod.
+    assert out.stderr == "", out.stderr
+
+
+def test_start_limit_lives_in_the_unit_section():
+    """BUG VÉCU EN PRODUCTION (2026-08-24, sondé sur le VPS après le
+    premier tir réel du service) : `StartLimitIntervalSec=` sous
+    `[Service]` est une clé INCONNUE pour ce systemd —
+    `systemd-analyze verify` et le journal ont tous deux imprimé
+    « Unknown key name 'StartLimitIntervalSec' in section 'Service',
+    ignoring » — donc la limite de rafale retombait sur le défaut
+    (10 s). `RestartSec=30` étant plus long que cette fenêtre, le
+    compteur de rafale ne s'accumulait jamais : le service aurait
+    redémarré à l'infini, l'exact défaut que le siège CTO avait tranché
+    de fermer (« la mort doit crier, jamais boucler »).
+
+    `StartLimitBurst=`/`StartLimitIntervalSec=` configurent une limite
+    au niveau de l'UNITÉ — leur place canonique, valable quelle que
+    soit la version de systemd, est `[Unit]`, jamais `[Service]`.
+    """
+    m = re.search(r"<<UNITEOF\n(.*?)\nUNITEOF", SRC, re.DOTALL)
+    assert m, "le heredoc de l'unité systemd a disparu du script"
+    body = m.group(1)
+
+    section, in_unit, in_service = None, [], []
+    for ln in body.splitlines():
+        st = ln.strip()
+        if st.startswith("[") and st.endswith("]"):
+            section = st
+            continue
+        if section == "[Unit]":
+            in_unit.append(ln)
+        elif section == "[Service]":
+            in_service.append(ln)
+
+    unit_txt, service_txt = "\n".join(in_unit), "\n".join(in_service)
+    assert "StartLimitBurst=4" in unit_txt, unit_txt
+    assert "StartLimitIntervalSec=600" in unit_txt, unit_txt
+    assert "StartLimitBurst" not in service_txt, service_txt
+    assert "StartLimitIntervalSec" not in service_txt, service_txt
+    # Et Restart=/RestartSec=, eux, restent bien où systemd les attend :
+    # ce sont des réglages PAR TENTATIVE de redémarrage, propres au
+    # service — les déplacer serait la même faute dans l'autre sens.
+    assert "Restart=on-failure" in service_txt, service_txt
+    assert "RestartSec=30" in service_txt, service_txt
+
+
 def test_the_seat_s_settled_semantics_are_in_the_unit_file():
     """Ce que le round CTO a tranché, 3 voix contre 1 : `on-failure`,
     jamais `always` — « la mort doit crier, jamais boucler » — avec la
