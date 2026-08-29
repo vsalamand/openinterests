@@ -94,6 +94,19 @@ if ! crontab -l 2>/dev/null | grep -qF "$SMOKE_LINE"; then
     && echo "vps crontab entry updated: smoke 05:30 UTC"
 fi
 
+# LE WATCHDOG D'EXÉCUTION (phase 0d, docs/PRODUIT-ROADMAP.md) : pour
+# chaque mécanisme vivant, la date de son dernier EFFET observable —
+# rouge au-delà de 48 h, alerte « message du matin » sur le bot AGENT.
+# Sur le VPS et pas dans un workflow : l'instrument qui détecte les
+# défauts de liaison ne peut pas dépendre d'une machine hors de celle
+# qu'il surveille (invariant 6). 07:40 : après le run de 06:33, avant le
+# report de 07:45 — et sans verrou, il est en lecture seule.
+WATCHDOG_LINE="40 7 * * * cd \$HOME/openinterests && PYTHONPATH=src ./.venv/bin/python deploy/watchdog.py >> \$HOME/openinterests/data/cron.log 2>&1"
+if ! crontab -l 2>/dev/null | grep -qF "$WATCHDOG_LINE"; then
+  ( crontab -l 2>/dev/null | grep -v "deploy/watchdog.py"; echo "$WATCHDOG_LINE" ) | crontab - \
+    && echo "vps crontab entry updated: watchdog 07:40 UTC"
+fi
+
 # Intraday-2.1 detection runner (docs/INTRADAY-2.1-LAUNCH.md): every 5
 # minutes — the script window-guards itself (07-21 UTC weekdays + the
 # 00:00 funding window) and exits in milliseconds otherwise. $0, no LLM.

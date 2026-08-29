@@ -683,6 +683,33 @@ def static_checks() -> None:
           "the zero notch never rides without the shadow itself — "
           "OI_SHADOW_ZERO=1 without OI_SHADOW=1 is an inert flag that "
           "reads as a decision")
+    # PHASE 0a DE LA ROADMAP (docs/PRODUIT-ROADMAP.md, 2026-08-29) : LE
+    # PANEL EST COUPÉ PAR DESTINATION. La décision du 2026-08-16 a coexisté
+    # treize jours avec des rounds payés chaque jour — le cran zéro coupait
+    # la génération dans daily_brief, mais le panel est un AUTRE processus
+    # et ses chemins d'appel (dont un `if true` dans run-daily.sh) ne
+    # portaient aucun garde. Deux assertions, au sens du principe
+    # affirmation → observable → preuve → horodatage : le garde existe au
+    # seuil de la dépense (wiring), et le journal des métriques ne porte
+    # AUCUNE ligne d'usage panel datée d'après la coupure (effet — lu sur
+    # le VPS, où le journal vit ; voir panel_spend_after_cut).
+    check("shadow.zero_cost(env)" in panel,
+          "panel.py carries the zero-notch guard at its own threshold — "
+          "the spend — so every call site is covered by destination")
+    ok, why = panel_spend_after_cut()
+    check(ok, "panel spend since the 0a cut: " + why)
+    # PHASE 0d : le watchdog d'exécution est CÂBLÉ — le script existe, le
+    # runner installe son cron, le smoke écrit la trace datée que la table
+    # lit. L'effet (il a tourné, il alerte) se vérifie côté VPS dans
+    # vps_checks — ceci n'est que le wiring, jamais la preuve.
+    check((REPO / "deploy" / "watchdog.py").exists(),
+          "deploy/watchdog.py exists (phase 0d execution monitor)")
+    daily_wd = (REPO / "deploy" / "run-daily.sh").read_text(encoding="utf-8")
+    check("deploy/watchdog.py" in daily_wd and "WATCHDOG_LINE" in daily_wd,
+          "run-daily installs the watchdog cron line (07:40 UTC)")
+    smoke_wd = (REPO / "deploy" / "smoke.py").read_text(encoding="utf-8")
+    check("smoke_last.json" in smoke_wd,
+          "smoke writes its dated execution trace (data/smoke_last.json)")
 
     # UNE QUESTION POSÉE À UN SIÈGE A-T-ELLE SA RÉPONSE DANS LE DÉPÔT ?
     #
@@ -867,6 +894,51 @@ def shadow_zero_is_armed(repo=None) -> bool:
                        "run-eventcheck.sh"))
     except OSError:
         return False
+
+
+#: Premier jour UTC où le garde du panel est en production. Les rounds du
+#: 2026-08-29 (06:33, 13:03) ont pu tourner AVANT le merge du garde — le
+#: contrôle d'effet commence donc au lendemain, pour ne jamais compter
+#: comme fuite un round antérieur à la coupure. SI LE SHADOW SORT PUIS
+#: QUE LE CRAN ZÉRO EST RÉARMÉ un jour : le réarmement est une nouvelle
+#: décision, et cette date se met à jour dans la MÊME livraison — sinon
+#: les rounds légitimes de l'intervalle seraient comptés comme fuite.
+PANEL_CUT_DAY = "2026-08-30"
+
+
+def panel_spend_after_cut(repo=None) -> "tuple[bool, str]":
+    """(ok, why) — LE PANEL A-T-IL DÉPENSÉ APRÈS SA COUPURE ?
+
+    Le contrôle d'EFFET de la phase 0a : le garde dans panel.py est du
+    wiring, ceci est la preuve. Chaque round de panel écrit une ligne
+    `product: "panel"` dans data/metrics.jsonl (journal_usage) — tant que
+    le cran zéro est armé dans les runners, toute ligne datée d'après
+    PANEL_CUT_DAY est un round payé contre la décision. Lu sur le VPS, où
+    le journal vit ; un arbre de dev sans journal lit « rien à lire ».
+    """
+    root = repo or REPO
+    if not shadow_zero_is_armed(repo=root):
+        return True, "cran zéro désarmé — le panel a le droit de dépenser"
+    mp = root / "data" / "metrics.jsonl"
+    if not mp.exists():
+        return True, "pas de journal de métriques ici — rien à lire"
+    bad = []
+    try:
+        for ln in mp.read_text(encoding="utf-8").splitlines():
+            try:
+                row = json.loads(ln)
+            except ValueError:
+                continue
+            if row.get("product") == "panel" \
+                    and str(row.get("ts", ""))[:10] >= PANEL_CUT_DAY:
+                bad.append(f"{row.get('ts')} ({row.get('round')})")
+    except OSError:
+        return True, "journal illisible — rien à conclure"
+    if bad:
+        return False, ("des jetons panel dépensés APRÈS la coupure : "
+                       + ", ".join(bad[:6]))
+    return True, (f"aucune ligne d'usage panel depuis {PANEL_CUT_DAY} — "
+                  "la coupure par destination tient")
 
 
 def product_is_alive(now_ts: int, repo=None) -> "tuple[bool, str]":
@@ -1725,6 +1797,46 @@ def vps_checks(today: str) -> None:
     check(ok, f"the north star is on the page: {why}")
     ok, why = shadow_is_visible()
     check(ok, f"shadow state: {why}")
+    # PHASE 0d (roadmap v4) : LE CRITÈRE DE FIN DE PHASE, EXÉCUTABLE —
+    # health_check ne peut plus passer au vert si un mécanisme livré n'a
+    # produit aucun effet observable au-delà de son budget (48 h par
+    # défaut). La table vit dans deploy/watchdog.py (le cron de 07:40 qui
+    # alerte sur le bot AGENT) ; ici elle est REJOUÉE, pas relue — un état
+    # de watchdog périmé ne pourrait pas tenir ce contrôle au vert.
+    try:
+        import importlib.util as _ilu
+        _ws = _ilu.spec_from_file_location("oi_watchdog",
+                                           REPO / "deploy" / "watchdog.py")
+        _wd = _ilu.module_from_spec(_ws)
+        _ws.loader.exec_module(_wd)
+        _rows = _wd.collect(repo=REPO)
+        # LE WATCHDOG LUI-MÊME EST UN MÉCANISME VIVANT : sa trace datée
+        # (data/watchdog_state.json) prouve que l'ALERTE de 07:40 tourne —
+        # la table ne prouve que la lecture. Une LIGNE de la même table,
+        # jugée par le même verdict() : la fenêtre de mise en service n'a
+        # qu'une implémentation (constat twin-surfaces de la revue de code
+        # sur la première version de ce bloc).
+        _wstate = REPO / "data" / "watchdog_state.json"
+        _wts = None
+        if _wstate.exists():
+            try:
+                _wts = _wd._ts(str(json.loads(_wstate.read_text(
+                    encoding="utf-8")).get("ts") or ""))
+            except ValueError:
+                pass
+        _rows.append(("watchdog lui-même (trace datée)", _wts, 48,
+                      "data/watchdog_state.json — le cron de 07:40",
+                      _wd.WATCHDOG_SINCE))
+        _reds, _wlines = _wd.verdict(_rows, _now)
+        for _ln in _wlines:
+            print("      " + _ln)
+        check(not _reds,
+              "every living mechanism produced an observable effect within "
+              "its budget — red: "
+              + (", ".join(r[0] for r in _reds) or "none"))
+    except Exception as _exc:  # noqa: BLE001 — un moniteur illisible est un échec
+        check(False, "watchdog table unreadable: "
+                     f"{type(_exc).__name__}: {str(_exc)[:200]}")
     # LA SÉVÉRITÉ SUIT LA CAUSE (finding [Q3] du gate). Tout était en
     # `warn` : « aucun rapport encore » (normal) et « l'étape a cessé de
     # tourner » (une panne) arrivaient au même niveau, dans un projet

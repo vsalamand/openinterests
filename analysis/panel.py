@@ -31,6 +31,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
+from openinterests import shadow
 from openinterests.data.http import HttpError, post_json
 
 REPO = Path(__file__).resolve().parent.parent
@@ -958,7 +959,30 @@ def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=None,
                          "product, into briefs/{date}-tenx.md — an ideas "
                          "queue for the round-2 boundary, not a review")
     args = ap.parse_args(argv)
+    # LA COUPURE DU 2026-08-16, PAR DESTINATION (roadmap v4 phase 0a,
+    # docs/PRODUIT-ROADMAP.md). Le cran zéro coupait la génération au seuil
+    # de `_run_asset` — mais le panel est un AUTRE processus, et ses quatre
+    # chemins d'appel (auto-panel 06:30 sous `if true`, passe 10x du
+    # vendredi, auto-panel tactical 13:00, marqueur panel.yml) ne portaient
+    # aucun garde : treize jours de rounds payés contre une décision de
+    # coupure. Le garde vit ICI, au seuil de la dépense, pour la même
+    # raison que `wrap_send` : un site d'appel ajouté demain est couvert
+    # sans que personne y pense. Il tombe seul à la sortie du shadow
+    # (les deux exports retirés des runners), rien d'autre à retirer.
+    #
+    # UN PROCESSUS RÉEL LIT AUSSI LA DÉCISION DANS LE DÉPÔT (constat de la
+    # revue de code sur la première version) : les exports vivent dans les
+    # runners, et panel.yml ne charge que `.env` — l'environnement seul
+    # laissait donc le canal marqueur payer, sur le seul chemin qui
+    # n'hérite pas. `env is None` distingue le vrai CLI (os.environ) d'un
+    # env INJECTÉ par un test ou un appelant, qui reste souverain.
+    cli_process = env is None
     env = dict(os.environ) if env is None else env
+    if shadow.zero_cost(env) or (cli_process
+                                 and shadow.zero_armed_in_runners(REPO)):
+        print("panel: coupé — OI_SHADOW_ZERO (décision du 2026-08-16). "
+              "Aucun appel vendeur, aucun fichier de panel écrit.")
+        return 0
     if args.tenx:
         # The ideas pass keeps Fable first (frontier/ideation, not
         # volume defect-hunting) — only when the caller left the
