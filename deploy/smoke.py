@@ -370,6 +370,20 @@ def main(argv=None) -> int:
     print(f"\nsmoke: {checked} check(s), {len(fails)} failure(s)")
     for f in fails:
         print(f"  - {f}")
+    # LA TRACE DATÉE DE SA PROPRE EXÉCUTION (phase 0d de la roadmap) : la
+    # sortie du smoke part dans cron.log SANS horodatage exploitable — le
+    # watchdog ne peut pas dire « le smoke a tourné il y a moins de 48 h »
+    # sans une trace que le mécanisme écrit lui-même. Écrite que le smoke
+    # soit vert ou rouge : l'observable est « il a TOURNÉ », le verdict
+    # voyage dans la même ligne. Best-effort — une trace ne casse pas un
+    # smoke.
+    try:
+        (REPO / "data" / "smoke_last.json").write_text(json.dumps(
+            {"ts": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"),
+             "checked": checked, "failures": len(fails)},
+            sort_keys=True), encoding="utf-8")
+    except OSError:
+        pass
     return 1 if fails else 0
 
 

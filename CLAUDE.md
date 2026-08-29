@@ -6,6 +6,39 @@ runs unattended on an EU VPS; this repo is the whole system.
 
 ## Product decisions (do not re-litigate)
 
+- **ROADMAP V4 IS THE PLAN OF RECORD — docs/PRODUIT-ROADMAP.md**
+  (2026-08-29, Vincent, delivering the document himself: version 4,
+  integrating two external reviews, "remplace les versions
+  précédentes"; its two declared readers are Vincent and the executing
+  Claude Code instance). **Where it conflicts with an earlier clause in
+  this file, the roadmap wins** — notably: the panel and the comex are
+  to be REMOVED (part 6), the 7-stage daily cycle stops being a rhythm
+  and becomes functions of a continuous loop, the X harvest stops as a
+  feed source (the x-setups witness arm of 08-23 stays, measured
+  apart), the brief stays frozen in shadow. The end goal is an
+  autonomous Hyperliquid trading bot; cards/hash/replay/veto/prereg are
+  the control instrument around it, not the product. Execution order is
+  its phase table — ONE PHASE AT A TIME, in order, each closing on its
+  acceptance criterion PROVEN ON THE VPS (affirmation → observable →
+  proof → timestamp), never "the tests pass". Invariant 10 is the
+  document's own top rule: the experimental protocol is never modified
+  to make an acceptance criterion pass — a protocol change is a new
+  hashed version that invalidates prior results. No new version of the
+  document itself before phase 3 has run. **Phase 0 executed
+  2026-08-29** (this session): 0a — the 08-16 panel cut finally applied
+  BY DESTINATION (guard in `panel.py::main` at the spend threshold; its
+  three call paths, one behind `if true`, had paid rounds for 13 days
+  against the decision; effect check `panel_spend_after_cut` reads the
+  metrics journal); 0d — `deploy/watchdog.py`, VPS cron 07:40, last
+  OBSERVABLE EFFECT per living mechanism, red beyond its budget (48h
+  default), morning-message alert on the AGENT bot, no GitHub Actions
+  dependency (invariant 6), its own dated trace watched by
+  health_check, whose report now REPLAYS the table (phase 0 exit
+  criterion made executable); 0b/0c — docs/DECISION-EFFECTS.md, the
+  decision→executing-line→runtime-proof ledger since round 1 (5/5
+  holes of the roadmap dispositioned: 2 repaired, 1 instrumented
+  awaiting Monday's verdict, 2 deferred to phase 4b by the plan).
+
 - **THE WEEKLY COMEX CHECKPOINT GAINS A STANDING CTO LINE AND A CMO
   SEAT; CEO AND CPO GO DEEPER** (2026-08-17, Vincent, on the first
   weekly-review deliverable this session produced: *"Pourquoi il n'y a

@@ -158,6 +158,95 @@ def test_liveness_changes_instrument_under_zero_not_meaning(tmp_path):
     assert ok is False
 
 
+def _panel():
+    s = ilu.spec_from_file_location("panel_for_zero",
+                                    REPO / "analysis" / "panel.py")
+    m = ilu.module_from_spec(s)
+    s.loader.exec_module(m)
+    return m
+
+
+def test_the_panel_pays_nothing_under_zero(tmp_path):
+    """PHASE 0a DE LA ROADMAP (docs/PRODUIT-ROADMAP.md) : la coupure du
+    2026-08-16 visait aussi les panels, mais le panel est un AUTRE
+    processus que daily_brief et ses chemins d'appel (dont un `if true`
+    dans run-daily.sh) ne portaient aucun garde — treize jours de rounds
+    payés contre la décision. LE COMPORTEMENT est asséré : un brief du
+    jour existe, un reviewer est configuré — sans le garde, le round
+    partirait. Le reviewer plante à l'appel : aucun vendeur n'est
+    touché, aucun fichier de panel n'est écrit, et la passe 10x passe
+    par le même seuil. Vérifié FAUX avec le garde retiré."""
+    panel = _panel()
+    briefs = tmp_path / "briefs"
+    briefs.mkdir()
+    from datetime import datetime, timezone
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    (briefs / f"{today}-BTC.md").write_text("# brief", encoding="utf-8")
+
+    def _exploding(env):
+        raise AssertionError("vendor reached under shadow zero")
+
+    env = {"OI_SHADOW": "1", "OI_SHADOW_ZERO": "1",
+           "ANTHROPIC_API_KEY": "k"}
+    rc = panel.main(["--assets", "BTC", "--products", "swing"], env=env,
+                    briefs_dir=briefs, reviewers_fn=_exploding,
+                    metrics_path=tmp_path / "metrics.jsonl")
+    assert rc == 0
+    assert not list(briefs.glob("*-panel-*")), "un fichier de panel écrit"
+    assert not (tmp_path / "metrics.jsonl").exists(), "des jetons métrés"
+    rc = panel.main(["--tenx"], env=env, briefs_dir=briefs,
+                    reviewers_fn=_exploding,
+                    metrics_path=tmp_path / "metrics.jsonl")
+    assert rc == 0
+    assert not list(briefs.glob("*-tenx*")), "la passe 10x a écrit"
+
+
+def test_the_panel_still_runs_when_the_notch_is_off(tmp_path):
+    """Le garde coupe la dépense sous le cran zéro et RIEN d'autre : cran
+    désarmé, le round tourne comme avant — c'est ce qui fait de la sortie
+    du shadow un simple retrait des deux exports, sans second chantier."""
+    panel = _panel()
+    briefs = tmp_path / "briefs"
+    briefs.mkdir()
+    from datetime import datetime, timezone
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    (briefs / f"{today}-BTC.md").write_text("# brief", encoding="utf-8")
+    calls = []
+    rc = panel.main(["--assets", "BTC", "--products", "swing"],
+                    env={"ANTHROPIC_API_KEY": "k"}, briefs_dir=briefs,
+                    reviewers_fn=lambda e: [
+                        ("claude", lambda p, b: calls.append(p) or "ok")],
+                    chart_review_fn=lambda png, kind=None: "(no chart)",
+                    metrics_path=tmp_path / "metrics.jsonl")
+    assert rc == 0 and calls, "le panel n'a pas tourné hors shadow zéro"
+
+
+def test_panel_spend_effect_check_reads_the_journal(tmp_path):
+    """Le contrôle d'EFFET de la phase 0a : une ligne d'usage panel datée
+    d'après PANEL_CUT_DAY, cran zéro armé, est un round payé contre la
+    décision — FAIL. Avant la coupure, ou cran désarmé : légitime."""
+    hc = _hc()
+    root = _repo_with(tmp_path / "a", zero=True)
+    mp = root / "data" / "metrics.jsonl"
+    mp.write_text(json.dumps(
+        {"product": "panel", "ts": "2026-08-28T06:45Z",
+         "round": "2026-08-28"}) + "\n", encoding="utf-8")
+    ok, why = hc.panel_spend_after_cut(repo=root)
+    assert ok is True
+    with mp.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(
+            {"product": "panel", "ts": "2026-08-31T06:45Z",
+             "round": "2026-08-31"}) + "\n")
+    ok, why = hc.panel_spend_after_cut(repo=root)
+    assert ok is False and "2026-08-31" in why
+    plain = _repo_with(tmp_path / "b", zero=False)
+    (plain / "data" / "metrics.jsonl").write_text(json.dumps(
+        {"product": "panel", "ts": "2026-08-31T06:45Z",
+         "round": "x"}) + "\n", encoding="utf-8")
+    ok, _ = hc.panel_spend_after_cut(repo=plain)
+    assert ok is True
+
+
 def test_without_the_zero_notch_the_brief_tiers_still_rule(tmp_path):
     """Le cran désarmé, product_is_alive garde son exigence d'origine :
     un dépôt sans aucun brief reste rouge — le zéro ne desserre rien
