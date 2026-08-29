@@ -24,6 +24,8 @@ data/archive_5m_*.jsonl
 data/.scan.lock
 data/.preview.lock
 data/.preview-last-run
+data/smoke_last.json
+data/watchdog_state.json
 
 # python venv (created on the VPS)
 .venv/

@@ -105,7 +105,10 @@ def test_collect_reads_dated_effects(tmp_path):
     assert by_name["run quotidien (market_history)"][1] is not None
     assert by_name["runners (en-têtes cron.log)"][1] is not None
     assert by_name["smoke 05:30"][1] is not None
-    assert by_name["capture x-setups (journal)"][1] is not None
+    # PAS de ligne x-setups : les lignes `xs-` mesurent le rendement de
+    # Grok, pas l'exécution — les jours calmes sont un WARN (décision du
+    # 2026-08-23, health_check.x_setups_quiet), jamais un rouge watchdog.
+    assert "capture x-setups (journal)" not in by_name
     # le dépôt de test n'est pas un dépôt git : la revue hebdo n'a pas
     # d'effet observable ici — et c'est bien « jamais », pas un crash
     assert by_name["revue hebdo livrée (deploy/.notify)"][1] is None
@@ -162,7 +165,13 @@ def test_health_check_replays_the_table_and_reads_the_trace(tmp_path):
     fenêtre de mise en service, c'est un échec."""
     hc_src = (REPO / "deploy" / "health_check.py").read_text(
         encoding="utf-8")
-    assert "_wd.verdict(_wd.collect(repo=REPO), _now)" in hc_src
+    assert "_wd.collect(repo=REPO)" in hc_src
+    assert "_wd.verdict(_rows, _now)" in hc_src
+    # la trace du watchdog est UNE LIGNE de la même table, jugée par le
+    # même verdict() — la fenêtre de mise en service n'a qu'une
+    # implémentation (constat twin-surfaces de la revue de code)
+    assert '"watchdog lui-même (trace datée)"' in hc_src \
+        or "watchdog lui-même (trace datée)" in hc_src
     assert "watchdog_state.json" in hc_src
     # et le câblage : le runner installe le cron, le smoke écrit sa trace
     daily = (REPO / "deploy" / "run-daily.sh").read_text(encoding="utf-8")

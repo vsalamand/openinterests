@@ -899,7 +899,10 @@ def shadow_zero_is_armed(repo=None) -> bool:
 #: Premier jour UTC où le garde du panel est en production. Les rounds du
 #: 2026-08-29 (06:33, 13:03) ont pu tourner AVANT le merge du garde — le
 #: contrôle d'effet commence donc au lendemain, pour ne jamais compter
-#: comme fuite un round antérieur à la coupure.
+#: comme fuite un round antérieur à la coupure. SI LE SHADOW SORT PUIS
+#: QUE LE CRAN ZÉRO EST RÉARMÉ un jour : le réarmement est une nouvelle
+#: décision, et cette date se met à jour dans la MÊME livraison — sinon
+#: les rounds légitimes de l'intervalle seraient comptés comme fuite.
 PANEL_CUT_DAY = "2026-08-30"
 
 
@@ -1806,16 +1809,13 @@ def vps_checks(today: str) -> None:
                                            REPO / "deploy" / "watchdog.py")
         _wd = _ilu.module_from_spec(_ws)
         _ws.loader.exec_module(_wd)
-        _reds, _wlines = _wd.verdict(_wd.collect(repo=REPO), _now)
-        for _ln in _wlines:
-            print("      " + _ln)
-        check(not _reds,
-              "every living mechanism produced an observable effect within "
-              "its budget — red: "
-              + (", ".join(r[0] for r in _reds) or "none"))
-        # ET LE WATCHDOG LUI-MÊME EST UN MÉCANISME VIVANT : sa trace datée
-        # (data/watchdog_state.json) prouve que l'ALERTE tourne — la table
-        # ci-dessus ne prouve que la lecture.
+        _rows = _wd.collect(repo=REPO)
+        # LE WATCHDOG LUI-MÊME EST UN MÉCANISME VIVANT : sa trace datée
+        # (data/watchdog_state.json) prouve que l'ALERTE de 07:40 tourne —
+        # la table ne prouve que la lecture. Une LIGNE de la même table,
+        # jugée par le même verdict() : la fenêtre de mise en service n'a
+        # qu'une implémentation (constat twin-surfaces de la revue de code
+        # sur la première version de ce bloc).
         _wstate = REPO / "data" / "watchdog_state.json"
         _wts = None
         if _wstate.exists():
@@ -1824,15 +1824,16 @@ def vps_checks(today: str) -> None:
                     encoding="utf-8")).get("ts") or ""))
             except ValueError:
                 pass
-        _wsince = _wd._ts(_wd.WATCHDOG_SINCE) or 0
-        if _wts is None:
-            check(_now < _wsince + 3 * 86400,
-                  "watchdog state: no dated trace beyond the 3-day "
-                  "commissioning window — the 07:40 cron never fired")
-        else:
-            check(_now - _wts < 48 * 3600,
-                  "the watchdog itself ran within 48h "
-                  "(data/watchdog_state.json)")
+        _rows.append(("watchdog lui-même (trace datée)", _wts, 48,
+                      "data/watchdog_state.json — le cron de 07:40",
+                      _wd.WATCHDOG_SINCE))
+        _reds, _wlines = _wd.verdict(_rows, _now)
+        for _ln in _wlines:
+            print("      " + _ln)
+        check(not _reds,
+              "every living mechanism produced an observable effect within "
+              "its budget — red: "
+              + (", ".join(r[0] for r in _reds) or "none"))
     except Exception as _exc:  # noqa: BLE001 — un moniteur illisible est un échec
         check(False, "watchdog table unreadable: "
                      f"{type(_exc).__name__}: {str(_exc)[:200]}")

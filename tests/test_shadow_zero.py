@@ -221,6 +221,30 @@ def test_the_panel_still_runs_when_the_notch_is_off(tmp_path):
     assert rc == 0 and calls, "le panel n'a pas tourné hors shadow zéro"
 
 
+def test_zero_armed_reads_the_runner_text(tmp_path):
+    """Constat de la revue de code sur la phase 0a : les exports vivent
+    dans les RUNNERS, pas dans `.env` — un processus lancé hors des
+    runners (le canal marqueur panel.yml) n'hérite de rien. La décision
+    se lit donc aussi dans le dépôt, même autorité que
+    health_check.shadow_zero_is_armed. ET entre les deux drapeaux : un
+    cran zéro sans shadow n'existe pas."""
+    armed = _repo_with(tmp_path / "a", zero=True)
+    assert shadow.zero_armed_in_runners(armed) is True
+    shadow_only = _repo_with(tmp_path / "b", zero=False)
+    assert shadow.zero_armed_in_runners(shadow_only) is False
+    assert shadow.zero_armed_in_runners(tmp_path / "nulle-part") is False
+
+
+def test_the_panel_guard_covers_the_marker_channel():
+    """Le câblage : un VRAI processus CLI (env non injecté) lit aussi la
+    décision dans les runners du dépôt — c'est ce qui couvre panel.yml,
+    le seul chemin d'appel qui ne charge que `.env`. Un env injecté
+    (tests, appelants) reste souverain."""
+    src = (REPO / "analysis" / "panel.py").read_text(encoding="utf-8")
+    assert "cli_process = env is None" in src
+    assert "shadow.zero_armed_in_runners(REPO)" in src
+
+
 def test_panel_spend_effect_check_reads_the_journal(tmp_path):
     """Le contrôle d'EFFET de la phase 0a : une ligne d'usage panel datée
     d'après PANEL_CUT_DAY, cran zéro armé, est un round payé contre la

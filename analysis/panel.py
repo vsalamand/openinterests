@@ -959,7 +959,6 @@ def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=None,
                          "product, into briefs/{date}-tenx.md — an ideas "
                          "queue for the round-2 boundary, not a review")
     args = ap.parse_args(argv)
-    env = dict(os.environ) if env is None else env
     # LA COUPURE DU 2026-08-16, PAR DESTINATION (roadmap v4 phase 0a,
     # docs/PRODUIT-ROADMAP.md). Le cran zéro coupait la génération au seuil
     # de `_run_asset` — mais le panel est un AUTRE processus, et ses quatre
@@ -970,7 +969,17 @@ def main(argv=None, *, env=None, briefs_dir=BRIEFS, reviewers_fn=None,
     # raison que `wrap_send` : un site d'appel ajouté demain est couvert
     # sans que personne y pense. Il tombe seul à la sortie du shadow
     # (les deux exports retirés des runners), rien d'autre à retirer.
-    if shadow.zero_cost(env):
+    #
+    # UN PROCESSUS RÉEL LIT AUSSI LA DÉCISION DANS LE DÉPÔT (constat de la
+    # revue de code sur la première version) : les exports vivent dans les
+    # runners, et panel.yml ne charge que `.env` — l'environnement seul
+    # laissait donc le canal marqueur payer, sur le seul chemin qui
+    # n'hérite pas. `env is None` distingue le vrai CLI (os.environ) d'un
+    # env INJECTÉ par un test ou un appelant, qui reste souverain.
+    cli_process = env is None
+    env = dict(os.environ) if env is None else env
+    if shadow.zero_cost(env) or (cli_process
+                                 and shadow.zero_armed_in_runners(REPO)):
         print("panel: coupé — OI_SHADOW_ZERO (décision du 2026-08-16). "
               "Aucun appel vendeur, aucun fichier de panel écrit.")
         return 0

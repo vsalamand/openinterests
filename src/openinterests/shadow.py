@@ -97,6 +97,33 @@ def zero_cost(env: dict) -> bool:
     return on and is_shadow(env)
 
 
+def zero_armed_in_runners(root) -> bool:
+    """Le cran zéro est-il armé DANS LE DÉPÔT — le texte des runners ?
+
+    Constat de la revue de code sur la phase 0a : le garde du panel ne
+    lisait que l'environnement, or les décisions shadow/zéro vivent dans
+    les runners (`export OI_SHADOW=1` / `export OI_SHADOW_ZERO=1`), pas
+    dans `.env`. Un processus lancé HORS des runners — le canal marqueur
+    panel.yml, qui ne charge que `.env` — n'hérite d'aucun export et
+    payait donc un round complet contre la coupure, sur le seul chemin
+    qui n'hérite pas. Même autorité que health_check.shadow_zero_is_armed :
+    une décision produit se lit là où elle est écrite.
+
+    ET (pas OU) entre les deux drapeaux, comme `zero_cost` : un cran
+    zéro sans shadow n'existe pas. `any` par runner : un seul runner
+    armé suffit — la parité entre runners est déjà un échec à part
+    entière côté health_check.
+    """
+    try:
+        texts = [(root / "deploy" / sh).read_text(encoding="utf-8")
+                 for sh in ("run-daily.sh", "run-intraday.sh",
+                            "run-eventcheck.sh")]
+    except OSError:
+        return False
+    return (any("export OI_SHADOW=1" in t for t in texts)
+            and any("export OI_SHADOW_ZERO=1" in t for t in texts))
+
+
 #: Ce que dit le repli quand aucun jeton de bot BRIEF n'est identifiable.
 #: Bruyant par conception : le cas est une configuration incomplète, pas
 #: un état normal.

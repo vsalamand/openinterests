@@ -194,14 +194,17 @@ def collect(repo: "Path | None" = None,
                  _mtime(pub / "index.html"),
                  DEFAULT_BUDGET_H, str(pub / "index.html")))
 
-    # 7. Le flux x-setups — deux tirs/jour, rendement Grok variable : 72 h
-    # avant rouge (le WARN à 2 jours vit déjà dans health_check).
-    rows.append(("capture x-setups (journal)",
-                 _last_jsonl_ts(data / "filtered_cards.jsonl",
-                                needle='"xs-'),
-                 72, "data/filtered_cards.jsonl"))
+    # PAS DE LIGNE X-SETUPS ICI (constat de la revue de code sur la
+    # première version) : les lignes `xs-` du journal mesurent le
+    # RENDEMENT de Grok, pas l'exécution de la capture — un week-end
+    # calme où chaque candidat meurt sur les gardes déterministes est
+    # sain et aurait sonné rouge. La décision du 2026-08-23 met les
+    # jours calmes au niveau WARN, et ce WARN vit déjà dans
+    # health_check.x_setups_quiet. Une ligne d'exécution exigerait une
+    # trace datée écrite par x_setups lui-même (le motif smoke_last) —
+    # à poser le jour où ce mécanisme le mérite, pas en le mesurant mal.
 
-    # 8-9. Les lectures du dimanche — hebdomadaires, budget 9 jours.
+    # 7-8. Les lectures du dimanche — hebdomadaires, budget 9 jours.
     for name, glob in (("étape 7 (dimanche)", "*-stage7.md"),
                        ("calibration par axe (dimanche)",
                         "*-calibration*.md")):
@@ -211,7 +214,7 @@ def collect(repo: "Path | None" = None,
                      _ts(reports[-1].name[:10]) if reports else None,
                      9 * 24, f"briefs/{glob}"))
 
-    # 10. La revue hebdomadaire LIVRÉE — le commit de deploy/.notify, la
+    # 9. La revue hebdomadaire LIVRÉE — le commit de deploy/.notify, la
     # même autorité que le Routine-watchdog du lundi : pas d'API GitHub,
     # le dépôt local suffit.
     rows.append(("revue hebdo livrée (deploy/.notify)",
