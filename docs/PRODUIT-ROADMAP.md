@@ -261,7 +261,28 @@ Volumes en jours pleins. À un ou deux jours par semaine, multiplier par trois o
 
 Détruire le lien entre le signal et le futur : conserver la distribution des setups, mélanger les horodatages ou les labels, rejouer, vérifier que l'edge disparaît.
 
-**Si le système continue d'afficher un edge après permutation, quelque chose fuit.** Lookahead, leakage, biais de sélection, ou erreur de résolution. C'est un test de type A, et il passe **avant** la phase 3. Un GO/NO-GO sur un protocole qui fuit ne vaut rien.
+**Si le système continue d'afficher un edge après permutation, quelque chose fuit.** Biais de sélection, erreur de résolution, ou corrélation accidentelle du protocole avec le futur. C'est un test de type A, et il passe **avant** la phase 3. Un GO/NO-GO sur un protocole qui fuit ne vaut rien.
+
+**Le permutation test est nécessaire mais pas suffisant. Limite à comprendre.**
+
+Si une feature est calculée avec de l'information future, l'information fuitée porte sur le **vrai** futur. Une fois les labels mélangés, elle ne prédit plus la cible mélangée, l'edge disparaît, et le test passe au vert alors que la fuite est toujours là. Elle ressortira en live.
+
+Le permutation test attrape les fuites de protocole. Il n'attrape pas de façon fiable les fuites de feature.
+
+**1e-bis. Audit point-in-time, test structurel et non statistique.**
+
+Pour chaque feature qui entre dans une décision, prouver qu'au bar `t`, seules des données d'horodatage inférieur ou égal à `t` sont entrées dans son calcul. Test automatisé, pas une relecture.
+
+Vecteurs à vérifier nommément dans ce dépôt :
+
+- **Profil de volume et TPO.** POC, VAH et VAL calculés sur la session complète puis utilisés pour décider **pendant** cette session sont du lookahead. Il faut une value area en développement, recalculée à chaque bar.
+- **Normalisation du CVD.** Tout z-score ou toute normalisation dont les statistiques sont calculées sur la session entière.
+- **ATR et normalisation de volatilité.** Fenêtre qui inclut des bars postérieurs à `t`. Point critique, la phase 6 normalise les seuils en ATR.
+- **Statistiques de scaling ajustées sur l'ensemble du dataset.** Le classique. Toute normalisation ajustée sur research plus validation contamine les deux.
+- **Niveaux de swing et confirmation de reclaim.** Le sweep d'un plus haut antérieur est légitime. La confirmation du reclaim doit être datée du bar où elle est observable, pas du bar où elle devient évidente.
+- **Labels de régime, s'il en existe.** Probabilité filtrée, jamais lissée. Une probabilité d'état conditionnée à l'ensemble des données, futur compris, est la forme la plus courante et la plus invisible du lookahead : le backtest est parfait, le live ne l'est pas.
+
+*Critère : un test qui échoue si une feature de décision lit une donnée postérieure à son horodatage de décision. Vert obligatoire avant la phase 3.*
 
 **1f. Interfaces d'exécution, définies mais non connectées.** `Target`, `Order`, `Fill`, `Position`, `ExchangeState`. Sans Hyperliquid derrière. L'implémentation arrive en phase 8, mais définir les contrats maintenant évite un gros chantier d'exécution découvert à la fin.
 
