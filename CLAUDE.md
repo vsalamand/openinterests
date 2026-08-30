@@ -38,6 +38,19 @@ runs unattended on an EU VPS; this repo is the whole system.
   decision→executing-line→runtime-proof ledger since round 1 (5/5
   holes of the roadmap dispositioned: 2 repaired, 1 instrumented
   awaiting Monday's verdict, 2 deferred to phase 4b by the plan).
+  **Phase 1 opened 2026-08-30** ("Go", Vincent): 1a — management
+  extracted into `intraday/policy.py::PolicyV1`, `replay.walk` takes
+  `policy=` (invariant 2 untouched: same one function, gate + live;
+  `mgmt=` dicts still work); golden test captured BEFORE the refactor
+  (191 cases, all six exit kinds, proven red under mutation); the
+  byte-for-byte proof on the archived sessions is
+  `analysis/policy_regression.py` (replays the REAL pre-refactor walk
+  extracted from git at 02e6a29 against the new one — runs on the VPS).
+  1g — docs/DEFINITIONS-R.md v1.0 (1R, portfolio R, realized R incl.
+  hourly HL funding), sha256-pinned by test: editing it without a new
+  protocol version breaks the build (invariant 10 made executable).
+  Remaining in phase 1: 1b holdout lock, 1c metrics, 1d variance,
+  1e permutation test, 1f execution interfaces.
 
 - **THE WEEKLY COMEX CHECKPOINT GAINS A STANDING CTO LINE AND A CMO
   SEAT; CEO AND CPO GO DEEPER** (2026-08-17, Vincent, on the first
