@@ -10,12 +10,19 @@
     "k3_sign_amendment": "applied same day under Vincent's authorization (arbitrage 4)",
     "status": "FROZEN \u2014 E2-0 preconditions then C1, C2; STOP after C2 readout for ChatGPT checkpoint"
   },
+  "experiment3": {
+    "freeze_commit": "3f2b5100d01a207fdddbc1fabc466d8cad4c2255",
+    "frozen_at": "2026-08-31",
+    "review": "DOSSIER-003 (Codex): BLOCK 6 objections, all instructed VALID, corrections committed (fe85976)",
+    "status": "FROZEN \u2014 stage E (traced exploration) may begin; confirmation strictly post-candidate-T0; dead zone 2026-09-01->T0"
+  },
   "freeze_commit": "4e5c1f5d8ac136a9c5ae2feb0a244d980ffb7abe",
   "frozen_at": "2026-08-31",
   "invariant": "invariant 10 / 19: any modification is a new hashed version invalidating prior results",
   "protocol": "ROADMAP-V5.2",
   "sha256": {
     "docs/EXPERIMENT-2-PROPOSAL.md": "4bdfc4a4e233a4c599a2c2e280a10b6bacfb907662dcb0031faefbab3cdb8ae3",
+    "docs/EXPERIMENT-3-M1-PROTOCOL.md": "a51607cdd078201dab5bbffd64846a310aeca1884ea135208a07d8c3ab1547ed",
     "docs/ROADMAP-V5.1.md": "701195e563e345c2954eedd6519a0d25a1745d65e087e3bd30aa88e47f1faf55",
     "docs/ROADMAP-V5.2.md": "b1bfee31ba356856c89ef12f2bcef81080f52b9f58764f0c0e08912ad3210ac4",
     "docs/ROADMAP-V5.md": "34934073383f141ee1b01d34587ba32df0f17a3559864b420eae45d328b4c1c6",
