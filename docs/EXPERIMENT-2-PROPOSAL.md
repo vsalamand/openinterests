@@ -1,0 +1,167 @@
+# Experiment #2 · PROPOSITION DE PROTOCOLE · DRAFT — NON GELÉ
+
+2026-08-31. **Statut : proposition soumise à revue adversariale (ChatGPT)
+puis décision Vincent. Aucune évaluation d'issue n'a été exécutée et aucune
+ne le sera avant gel + pré-enregistrement.** Rédigée par le builder à partir
+de l'information acquise par Experiment #1 (clos K1, jamais réinterprété).
+
+---
+
+## 1. La question exacte
+
+> **L'exposition de régime déclarée dans V5.2 sous le nom C0 — long, à risque
+> égal, chaque instrument de l'univers point-in-time dont le propre
+> `close_1d > SMA50_1d`, flat sinon — possède-t-elle, net de friction ET de
+> funding complet, (a) un R_an positif et (b) un `R_an/maxDD_robuste`
+> SUPÉRIEUR à celui du même panier détenu sans filtre, suffisants pour en
+> faire le premier système live de la machine ?**
+
+La clause (b) est le cœur : la valeur documentée d'un filtre de tendance est
+la **réduction du drawdown**, pas l'augmentation du rendement — et comme
+`rendement = ratio × tolérance` (V5.2 §1.1), battre le buy-and-hold en Calmar
+**est** battre l'alternative économique réelle (détenir le panier sans rien
+faire). Un filtre qui ne bat pas le B&H du même panier n'a pas de raison
+d'exister, quel que soit son R_an absolu.
+
+## 2. Hypothèse et témoins
+
+**H-R1 (« Regime-1 »)** — la spec C0 de V5.2, **à l'identique, zéro
+paramètre modifié** : régime par instrument `close_1d > SMA50_1d` (bougies
+closes seulement) ; univers point-in-time top-25 (règle V5.2 §7 inchangée) ;
+entrée à l'ouverture 4h suivant le basculement ; sortie au basculement
+inverse ; sizing 1R = 2,5×ATR(14) (dénominateur de sizing, pas un stop) ;
+une position par coin ; taker, barème de slippage par rang inchangé ;
+funding horaire facturé aux taux réalisés.
+
+*Une seule correction, d'implémentation et non de réglage :* dans Exp1, une
+position C0 expirait à 60 bougies et ne ré-entrait qu'au basculement suivant
+— un accident d'implémentation documenté au verdict (« l'exposition du
+témoin est PARTIELLE »). La spec déclarée était « long TANT QUE le régime
+est haussier » : H-R1 l'implémente telle quelle (détention continue), avec
+un test doré dédié écrit avant le correctif. Aucun autre écart.
+
+**T-BH (témoin décisionnel)** — le même panier, le même univers
+point-in-time, le même sizing, la même friction, **sans filtre** : long en
+permanence tant que le coin est dans l'univers. C'est le coût d'opportunité
+réel, et tout `Δ` décisionnel se lit contre lui.
+
+**Descriptif (jamais décisionnel)** : B&H BTC seul (le panier vs l'actif
+unique), et la décomposition funding/frais/prix du R.
+
+**Explicitement exclus de cette expérience** (chacun = un futur
+pré-enregistrement séparé s'il doit exister) : le côté short en régime
+baissier, toute variante de SMA (20/100/200), tout filtre additionnel
+(funding, vol), toute pondération non égale. **Toute variante tue la
+propreté du test — la spec est à prendre ou à laisser, pas à améliorer.**
+
+## 3. Données propres / données contaminées
+
+| Fenêtre / donnée | Statut | Pourquoi |
+|---|---|---|
+| **Research-1 : 2024-05-20 → 2025-08-31** | **CONTAMINÉE — interdite à toute évaluation d'issue Exp2** | Les 4 regards d'Exp1 y ont lu le résultat de C0 (+100R/an). Elle a produit le lead ; elle ne peut plus le juger. Usage résiduel autorisé : recensements sans `R` (comptages, expositions), rien d'autre |
+| Le readout C2 d'Exp1 (`C2-research-readout.json`) | **CONTAMINÉ** | Aucun seuil, calibration ou attente chiffrée d'Exp2 ne peut en dériver |
+| **Research-2 : 2025-09-01 → 2026-05-31 (0,74 an)** | **PROPRE** | Ancienne fenêtre validation V5.2 : l'étape E n'a jamais tourné, aucune issue n'y a jamais été calculée (vérifiable : LOOKS.jsonl ne contient que des évaluations research-1) |
+| **Holdout-2 : 2026-06-01 → 2026-08-31 (0,25 an)** | **PROPRE, scellé** | Jamais lu ; le verrou temporel de `run.evaluate` en refuse la lecture |
+| **Forward : > 2026-08-31** | **PROPRE, croît chaque jour** | Le gel du protocole en fait du N3 |
+| Archive bougies/funding elle-même | Non contaminée | La contamination porte sur les **issues lues**, pas sur les données |
+
+**Total propre : ~1,0 an + le forward.** À dire sans fard : c'est peu, la
+fenêtre couvre surtout la phase 2025-2026 (volumes en décrue — plutôt
+défavorable à un long-only, donc un test *dur*, pas complaisant), et le
+verdict sera de la classe « estimation ponctuelle + doctrine du pari borné »,
+comme le prévoit V5.2 §3.4. La conviction N3 viendra du forward gelé.
+
+## 4. Séquence minimale et gates
+
+| # | Étape | Regards | GO | KILL |
+|---|---|---|---|---|
+| **E2-0** | Outillage : *(a)* **fix « une évaluation = un regard »** (tous modèles/fenêtres/témoins d'une même évaluation = 1 entrée LOOKS) + test ; *(b)* correctif détention continue H-R1 + doré ; *(c)* **funding 233/233 complet et vérifié** — bloquant, voir §6 ; *(d)* verrou : Research-1 refusée par `evaluate()` pour Exp2 | 0 | tests verts | — |
+| **E2-C1** | Recensement **sans R** sur Research-2 : basculements/an, temps en position, expositions simultanées, `L`, `C_min` re-lu | 0 | — (mesure) | — |
+| **E2-C2** | **Évaluation unique sur Research-2** — H-R1 et T-BH, 3 fills × 2 stops, pessimiste × pire stop décide. **Regard 1/2** | 1 | `R_an(H-R1) > 0` **et** `Calmar_R(H-R1) ≥ Calmar_R(T-BH)`, en ponctuel | **E2-K1** : l'un des deux échoue → **STOP, coût total ~2-3 jours** — pas de rattrapage, pas de variante |
+| **E2-D** | Validité : invariance par préfixe (régime 1d inclus) ; permutation | 0 (validité) | fuite exclue | fuite → retour E2-0 |
+| **E2-E** | **Holdout-2, une fois** (**regard 2/2**) + dérivation de `r` + stress de capacité à `C_max` | 1 | **E2-N2** : signe conservé · `Calmar(H-R1) ≥ Calmar(T-BH)` tenu · `R_an/maxDD_robuste ≥ 0,4` (`maxDD_robuste = max(Q95 bootstrap-365j Research-2, maxDD observé Holdout-2)`) | **E2-K2** : dégradation totale ou ratio < 0,4 ou ≤ T-BH |
+| **E2-F/G/H** | *(seulement si E2-N2 passe, et rien n'en est construit avant)* : exécuteur + testnet 7 j → shadow 14 j (parité signal) → **micro-live borné à `C_min` = 2 000 $**, 90 j, gelé | 0 | portes V5.2 §12.1 inchangées | K3/K4/K5 inchangés — **avec l'amendement de signe K3 requis avant G** (incohérence déjà déclarée au handoff) |
+
+**N3 (conviction)** : borne basse 95 % de `R_an` > 0 sur **Holdout-2 +
+forward gelé uniquement**, Bonferroni sur le registre confirmatoire.
+
+## 5. Budget de regards et multiplicité
+
+- **Deux évaluations d'issue pour toute l'expérience** (E2-C2, E2-E), après
+  correction de l'outillage — la leçon des 4/3 d'Exp1 est corrigée AVANT, pas
+  après. Aucune exemption ; toute exécution supplémentaire compte,
+  `α/(k×m)`.
+- **Registre confirmatoire : 2 tests** — `R_an(H-R1)` sur données propres, et
+  `Calmar(H-R1) − Calmar(T-BH)`. z ≈ 2,24. Tout le reste est descriptif et ne
+  peut fonder aucune acceptation.
+- Zéro paramètre libre : la spec H-R1 est un copier-coller de la déclaration
+  C0 pré-Exp1 ; le seul choix nouveau (T-BH comme témoin) ne comporte aucun
+  nombre à régler.
+
+## 6. Économie, et le risque économique n°1 : le funding
+
+Arithmétique de constantes (pas un regard) : la seule composante d'INTÉRÊT du
+funding HL est 0,00125 %/h ≈ **10,9 %/an du notionnel**. Au sizing
+`1R = 2,5×ATR`, le notionnel vaut 13-40× le risque, donc **l'intérêt seul
+coûte ~1,5-4,4R/an par position tenue en continu** — avant la prime, qui est
+positive (contre les longs) précisément en régime haussier. Un système
+long-quasi-permanent sur perps porte donc un drag structurel de première
+grandeur que le +100R d'Exp1 ne facturait que partiellement (funding 29/233
+au moment du run — biais optimiste déclaré au verdict).
+
+**Conséquences protocolaires :** *(a)* funding complet = bloquant E2-0 ;
+*(b)* la décomposition prix/frais/funding est publiée à chaque readout ;
+*(c)* si H-R1 échoue à cause du funding, c'est un **résultat économique**
+(la forme perp ne convient pas à une exposition longue permanente) — pas un
+motif d'inventer un correctif dans cette expérience.
+
+Barre économique : inchangée de V5.2 — `R_an/maxDD_robuste ≥ 0,4` à E2-E,
+K5(c) à 6,2 %/an à `C_max`, tolérance 20 %, kill à 25 %. **Micro-live borné :
+`C_min` = 2 000 $** (courbe C1 re-lue en E2-C1), perte maximale au kill
+= 25 % × 2 000 $ = **500 $**.
+
+## 7. Temps et coût jusqu'au premier verdict utile
+
+| | Effort |
+|---|---|
+| E2-0 outillage | 0,5-1 j |
+| E2-C1 + E2-C2 | 0,75 j |
+| E2-D + E2-E | 1 j |
+| **Total dev jusqu'au verdict recherche** | **~2-3 jours** |
+| Chemin STOP le plus court | E2-K1 au jour ~2 |
+| Si GO complet : F/G/H | +2,5 j dev, puis 7+14+90 jours calendaires |
+
+Coût API/infra : ~0 $ (données publiques, VPS existant, zéro LLM).
+
+## 8. Décisions qui nécessitent Vincent
+
+1. **Geler ou amender cette proposition** après la revue ChatGPT — puis
+   pré-enregistrement hashé (nouvelle entrée, nouveau doc versionné).
+2. **Signature de mandat** : le premier système live serait un **timing de
+   bêta long-only** (long crypto en régime haussier, flat sinon). C'est
+   directionnel au sens strict, mais c'est une identité — elle mérite un
+   oui explicite, pas un défaut.
+3. **Confirmer l'exclusion du côté short** de cette expérience (différé,
+   futur prereg séparé) — ou l'exiger maintenant, ce qui ajoute un slot de
+   multiplicité et ~0,5 j.
+4. **Confirmer la reconduction** de `C_max`/`J`/`V`/tolérance et du
+   micro-live à `C_min` = 2 000 $.
+5. L'amendement de signe K3 (déjà signalé) — à hasher avec le gel Exp2 ou
+   avant toute étape G.
+
+## 9. Risques de contamination/overfit — le fait que C0 a été découvert par Exp1
+
+| # | Risque | Réalité | Mitigation dans ce protocole |
+|---|---|---|---|
+| 1 | **Sélection conditionnée au résultat observé** : on étudie C0 PARCE QU'il a brillé sur Research-1 | Réel et irréductible — c'est du post-hoc de sélection | *(a)* les paramètres de C0 ont été gelés AVANT toute évaluation d'Exp1 (jamais réglés sur le résultat) ; *(b)* le mécanisme (filtre de tendance SMA) a 50 ans de littérature multi-actifs — le prior existe hors de nos données ; *(c)* l'évaluation n'utilise QUE des fenêtres jamais lues ; *(d)* la barre exige de battre T-BH, pas seulement d'être positif |
+| 2 | **Forking paths sur les variantes** (SMA100 ? short ? filtre funding ?) | Le chemin classique vers le faux positif | Spec verrouillée à l'identique ; toute variante = prereg séparé + slot de multiplicité ; interdiction écrite §2 |
+| 3 | **Le builder connaît Research-1** | Je sais ce qui y a marché | Aucun nombre d'Exp2 ne diffère de la déclaration pré-Exp1 ; le seul ajout (T-BH) durcit le test, il ne l'assouplit pas |
+| 4 | **Fenêtre propre courte (~1 an), une seule phase de marché** | Verdict sous-puissant, « indéterminé » probable | Assumé et écrit (§3) ; doctrine du pari borné (500 $ de perte max au kill) ; le forward gelé est l'accumulateur N3 ; la phase couverte est plutôt DÉFAVORABLE au long-only — le biais de fenêtre joue contre l'hypothèse, pas pour |
+| 5 | **Le +100R d'Exp1 comme ancre mentale** | Attentes gonflées (funding partiel, borne basse d'exposition, phase haussière) | Aucun seuil d'Exp2 ne référence ce chiffre ; le readout Exp1 est déclaré contaminé (§3) ; le drag de funding est chiffré d'avance (§6) |
+| 6 | Réutiliser la fenêtre validation de V5.2 comme research d'Exp2 | Changement d'affectation d'une fenêtre | Légitime : jamais lue (LOOKS en fait foi) ; l'affectation est re-déclarée dans le nouveau prereg hashé |
+
+---
+
+*STOP. Aucun backtest, aucun readout Exp2 n'a été exécuté. Prochaine étape :
+revue adversariale ChatGPT de ce document, arbitrages §8, gel + prereg, puis
+E2-0.*
