@@ -16,6 +16,13 @@
       "pre_outcome": true,
       "what": "ChatGPT strategic review 3/3 VALID: forward witness comparison frozen (SR, pessimistic, margin 0.10), GO gate declared economic bounded-bet (confirmatory claims use alpha/m), single terminal look at 52w"
     },
+    "candidate": {
+      "T0": "= timestamp du commit de gel (ci-dessous)",
+      "name": "M1-C1",
+      "registered": "339d2be04f28b98b",
+      "sha256": "3d029f3e7bdb1fccab9253449cf9c2b5811725d8bacae3c30363616ae2f6111d",
+      "stage_E": "3 essais/20, 1.8j/2, gate de sortie PASS"
+    },
     "freeze_commit": "3f2b5100d01a207fdddbc1fabc466d8cad4c2255",
     "frozen_at": "2026-08-31",
     "review": "DOSSIER-003 (Codex): BLOCK 6 objections, all instructed VALID, corrections committed (fe85976)",

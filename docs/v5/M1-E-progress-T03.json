@@ -1,0 +1,20 @@
+{
+ "decides": {
+  "R_an": 20.0,
+  "SR": 0.74,
+  "calmar_robuste": 0.831,
+  "maxDD_robuste": 24.1,
+  "mean_r": 0.081,
+  "n_trades": 394
+ },
+ "models": {
+  "intrabar": {
+   "R_an": 20.0,
+   "SR": 0.74,
+   "calmar_robuste": 0.831,
+   "maxDD_robuste": 24.1,
+   "mean_r": 0.081,
+   "n_trades": 394
+  }
+ }
+}
