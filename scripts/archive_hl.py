@@ -34,17 +34,24 @@ INTERVALS = ("4h", "1d", "1h")
 GRID_S = {"4h": 4 * 3600, "1d": 86400, "1h": 3600}
 
 
-def post(payload: dict, tries: int = 4, timeout: int = 30):
+def post(payload: dict, tries: int = 8, timeout: int = 30):
+    """429-aware: the info API rate-limits sustained pagination; a 429 gets
+    a long backoff instead of burning the retry budget (learned 2026-08-31:
+    the first funding backfill died at coin 29/233 on 429s)."""
     body = json.dumps(payload).encode()
     for i in range(tries):
         try:
             req = urllib.request.Request(
                 API, data=body, headers={"Content-Type": "application/json"})
             return json.load(urllib.request.urlopen(req, timeout=timeout))
+        except urllib.error.HTTPError as e:
+            if i == tries - 1:
+                raise
+            time.sleep(30.0 if e.code == 429 else 2.0 * (i + 1))
         except Exception:
             if i == tries - 1:
                 raise
-            time.sleep(1.5 * (i + 1))
+            time.sleep(2.0 * (i + 1))
 
 
 def rows(path: Path):
@@ -119,7 +126,7 @@ def archive_funding() -> None:
             frm = int(d[-1]["time"]) + 1
             if len(d) < 400:          # short page = end of history
                 break
-            time.sleep(0.12)
+            time.sleep(0.35)          # pace: the 0.12s cadence earned 429s
         n = append(path, batch)
         if n or (i + 1) % 25 == 0:
             print(f"  funding {i+1}/{len(uni)} {u['coin']}: +{n}", flush=True)
