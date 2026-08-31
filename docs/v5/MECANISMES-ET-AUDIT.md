@@ -33,10 +33,13 @@ forward.** L'historique achète du développement de candidats, pas des GO.
 - **Horizon exploitable estimé** : heures → jours ⇒ **latence de production
   requise : minutes, pas millisecondes** ; recherche possible en barres
   1-15 min reconstruites.
-- **Observables minimaux** : OI, funding, mark−index, prix — **tous dans un
-  seul flux** (ticker ~1 s vérifié sur échantillon ; nos snapshots forward
-  horaires les portent déjà, cadence à densifier si M1 retenu — coût ~nul).
-- **Compat exécution HL** : totale (même venue, taker, tailles P0 triviales).
+- **Observables minimaux** : OI, funding, mark−index, prix — présents dans
+  un seul flux **sur l'échantillon vérifié (BTC, un jour)** ; couverture
+  par instrument et continuité : en cours d'audit. Nos snapshots forward
+  horaires portent déjà ces champs ; densification à la minute = coût
+  d'implémentation faible, charge et fiabilité à mesurer, pas « nulles ».
+- **Compat exécution HL** : même venue, taker, tailles P0 petites — la
+  faisabilité NETTE de coûts reste à établir au protocole.
 - **Motifs d'échec principaux** : l'OI agrégé n'observe NI le sens des
   positions NI les dealers ; signal régime-dépendant ; crowdé ; et l'
   historique HL disponible chevauche nos fenêtres brûlées → exploration
@@ -45,11 +48,15 @@ forward.** L'historique achète du développement de candidats, pas des GO.
   vraisemblablement faible — à chiffrer) et/ou Tardis (devis). Exploration
   gratuite partielle : 19 « 1ers du mois ».
 
-### M2 · Conditionnement de régime par options Deribit — **REPLI**
+### M2 · Options Deribit — **SECOND PROGRAMME (deux rôles distincts)**
 
 - **Pression** : le positionnement optionnel module la convexité du marché
   (hypothèse empirique, jamais mécanique acquise — réserve V5 §7b
-  maintenue) ; usage en CONDITIONNEUR de M1, pas en détecteur.
+  maintenue). **Deux rôles logiquement distincts** (la revue a raison : un
+  conditionneur de M1 ne remplace pas M1) : *(i)* complément-conditionneur
+  si M1 vit ; *(ii)* si M1 meurt, M2-autonome = signal directionnel de
+  régime dérivé de la chaîne (IV/skew) — une hypothèse plus faible et
+  différente, qui aurait son propre protocole.
 - **Horizon** : jours → semaines ⇒ latence minutes/heures.
 - **Observables** : chaîne (OI par strike, IV, skew) — `options_chain`
   Tardis depuis 2019 ; champs exacts à auditer sur l'échantillon gratuit
@@ -58,11 +65,15 @@ forward.** L'historique achète du développement de candidats, pas des GO.
   aux alts faible ; **les expositions dealers ne sont pas observées** —
   toute mesure « GEX » est une estimation sous hypothèse.
 - **Échec** : proxy grossier, événements concentrés (expiries), BTC/ETH
-  seulement. **Avantage propre : 2019→2024-05 n'a jamais été touché par ce
-  projet ni son legacy** (le legacy n'a jamais eu d'historique d'options —
-  vérifié : R-09/gamma utilisait un snapshot live, pas d'archive) — une
-  vraie fenêtre d'évaluation externe réservée est CONSTRUCTIBLE ici, chose
-  impossible pour M1.
+  seulement.
+- **Avantage propre, borné après revue** : une fenêtre d'évaluation externe
+  réservée est peut-être constructible sur **2019 → ~2023-05 au plus** (le
+  legacy a évalué des issues BTC jusqu'à ~2023 via `--years 3` ; les
+  résultats de marché de 2023-2024 sont donc connus du projet, et une
+  colonne options nouvelle ne les réinitialise pas). La propreté exacte de
+  la borne se ferait par **audit de l'historique legacy AVANT affectation,
+  affectation avant toute lecture** — c'est une possibilité à établir, pas
+  un acquis.
 - **Coût** : échantillons gratuits, puis devis.
 
 ### M3 · Microstructure L2 (asymétrie de profondeur/flux) — **DIFFÉRÉ**
@@ -81,7 +92,7 @@ forward.** L'historique achète du développement de candidats, pas des GO.
 | Le flux OI/funding/mark existe-t-il, à quelle cadence, avec quels champs ? (M1) | Échantillon réel BTC 2025-03-01 | **FAIT — vérifié** (~1,1 s, 11 champs, double timestamp) |
 | Couverture PAR INSTRUMENT dans le temps ? (M1 : un signal de positionnement multi-coins a besoin des alts) | 19 « 1ers du mois » × 6 coins, ranged GET | **EN COURS — anomalie déclarée** : la 1re passe (190 HEAD parallèles) a déclenché un rate-limit du provider ; sonde relancée POLIMENT (séquentielle, 8 s d'écart, backoff), détachée. La matrice s'insérera ici |
 | Champs réels d'`options_chain` ? (M2) | Échantillon gratuit 2020-03-01 | **EN COURS** (même sonde détachée) |
-| Les buckets S3 HL existent-ils ? (M1, voie d'acquisition) | 403 vs contrôle 404 | **FAIT** (corroboration forte ; preuve définitive = HeadBucket authentifié) |
+| Les buckets S3 HL existent-ils ? (M1, voie d'acquisition) | 403 vs contrôle 404 | **CORROBORÉ** — pas « fait » : preuve définitive = HeadBucket authentifié, bloquée par credentials |
 | Profondeur/coût réels S3 `asset_ctxs` | `aws s3 ls --request-payer` | **BLOQUÉ** : credentials AWS (arbitrage budget) |
 
 Bornes respectées : aucune sonde ≥ 2026-06 (Holdout-2), aucun achat, aucun
@@ -89,14 +100,15 @@ téléchargement payant.
 
 ## 3. Recommandation du builder
 
-**M1 prioritaire, M2 en repli-conditionneur, M3 différé.** M1 domine sur
-quatre des cinq critères (pression documentée native au venue, latence
-modérée, observables déjà partiellement collectés par nous, coût
-d'acquisition le plus bas) ; sa faiblesse — pas de fenêtre de confirmation
-historique — est PARTAGÉE par tout mécanisme HL et traitée par la doctrine
-forward. M2 garde l'avantage unique d'une fenêtre externe réservée
-constructible (options 2019-2024, jamais touchées par ce projet), ce qui en
-fait le meilleur second.
+**M1 prioritaire, M2 second programme, M3 différé** — un jugement de
+builder fondé sur les priors et les vérifications PARTIELLES décrites, pas
+une dominance mesurée (la revue a raison : la matrice de couverture est en
+cours, les coûts S3/Tardis non chiffrés). **Ce qui renverserait la
+recommandation, dit d'avance** : couverture alts trouée sur la matrice →
+M1 s'affaiblit fortement (un signal de positionnement multi-coins a besoin
+des alts) ; coût d'acquisition prohibitif ET S3 inaccessible → bascule vers
+M2 ; audit legacy montrant que même ≤2023 est inutilisable → M2 perd son
+avantage de fenêtre réservée.
 
 **Conséquences si M1 est retenu** (à chiffrer avant tout engagement) :
 1. Acquisition : demande AWS S3 `asset_ctxs` (plafond de dépense à
