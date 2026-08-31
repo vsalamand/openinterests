@@ -25,6 +25,7 @@ Trois états, et un seul compte pour décider :
 | **`ROADMAP-V5.2.md`** 🔒 | **La spécification.** 68 ko, gelée le 2026-08-31. | Ne le lisez pas en entier — [`GUIDE.md`](GUIDE.md) vous dit quoi lire selon votre question |
 | **`PREREGISTRATIONS.jsonl`** | Le registre append-only des pré-enregistrements. Une hypothèse non enregistrée ici n'existe pas | 8 entrées, la dernière est `experiment-2-freeze` |
 | **`EXPERIMENT-2-PROPOSAL.md`** 🔒 | **Le protocole en cours.** Gelé, pré-enregistré | [`ETAT.md`](ETAT.md) pour savoir où on en est dedans |
+| **`EXPERIMENT-3-M1-PROTOCOL.md`** | **Le protocole suivant — Experiment #3 (M1, pression de positionnement).** DRAFT : un tour de revue, puis gel + pré-enregistrement par Vincent | Aucune évaluation d'issue avant gel |
 | **`v5/`** | Les sorties de la machine : verdicts, regards, recensements, gel | Voir ci-dessous |
 | `CI-LIMITS.md` | Ce que la CI ne prouve jamais. Explicitement **gardé** par V5.2 partie 13 | 3 ko, à lire une fois |
 | `CHATGPT-HANDOFF.md` | État compact du repo pour le reviewer adversarial externe. Outil de travail, **pas** une spec | Régénéré à chaque checkpoint |
@@ -39,6 +40,13 @@ Trois états, et un seul compte pour décider :
 | `LOOKS.jsonl` | **Le budget de regards.** Chaque évaluation d'issue y est journalisée AVANT de toucher un `R` |
 | `C2-research-readout.json` | La lecture complète de C2 (Exp1). **Contaminé** — aucun seuil d'Exp2 ne peut en dériver |
 | `E2-C1-census.json` | Recensement E2-C1 : cadence, `L`, courbe de survie par capital |
+| `EXPERIMENT-2-VERDICT.md` | Verdict d'Experiment #2 : **KILL E2-K1**, close au regard 1/2 dès le jour 2. Validé par revue adversariale |
+| `E2-C2-readout.json` | La lecture de l'écran E2-C2, trois modèles de fill |
+| `M1-FAISABILITE.md` | Contrôle de faisabilité d'Experiment #3 contre les seuils pré-déclarés. **PASS, coût d'acquisition 0 $** |
+| `NEXT-DIRECTION-PROPOSAL.md` | La direction suivante, v3 après seconde revue. DRAFT pour décision |
+| `MECANISMES-ET-AUDIT.md` | Présélection de mécanismes économiques + audit des sources qui les discriminent. **Pas un protocole** |
+| `DILIGENCE-SOURCES.md` | Diligence des sources de données — *vérifié par requête réelle, pas lu* |
+| `review-loop/` | Les dossiers de revue adversariale (un dossier = un cycle), pilotés par `scripts/review_loop.sh` |
 | `ARBITRAGES.md` | Les arbitrages rendus par Vincent |
 | `hl-census-2026-08-31.json` 🔒 | Le recensement du substrat Hyperliquid au jour du gel |
 
