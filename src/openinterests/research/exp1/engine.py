@@ -119,3 +119,43 @@ def resolve_trade(cs: list, *, entry_bar: int, side: int, stop_mult: float,
     return {"r_net": r_net, "exit_bar": exit_bar, "exit_kind": kind,
             "bars_held": (exit_bar or len(cs) - 1) - entry_bar + 1,
             "entry_bar": entry_bar, "marks": marks}
+
+
+def resolve_hold(cs: list, *, entry_bar: int, exit_bar: int, slip: float,
+                 fee_rt: float, funding=None) -> "dict | None":
+    """EXPERIMENT #2 resolution — a pure hold between two known bars.
+
+    NO stop path exists in this function AT ALL (Vincent's arbitrage 5,
+    2026-08-31, after the Exp1 implicit-stop deviation: `resolve_trade`
+    sets level=stop0 unconditionally, so Exp1's C0 carried a stop its
+    declaration denied — golden-pinned by test_no_stop_a_crash_does_not_exit).
+    Exits are DECISIONS (regime flip, universe exit, delisting) known from
+    signals, executed taker at the exit bar's open. 1R = 2.5*ATR14 at the
+    signal bar is a sizing denominator only. Same function for backtest
+    and live (invariant 2)."""
+    if entry_bar >= len(cs) or entry_bar < 1:
+        return None
+    a = atr(cs, entry_bar - 1)
+    if a <= 0:
+        return None
+    exit_bar = min(exit_bar, len(cs) - 1)
+    entry = cs[entry_bar]["o"] * (1 + slip)
+    stop_dist = 2.5 * a
+    exit_px = cs[exit_bar]["o"] * (1 - slip)
+    marks: dict = {}
+    prev = entry
+    for i in range(entry_bar, exit_bar + 1):
+        b = cs[i]
+        day = (b["t"] // 86400) * 86400
+        mark = exit_px if i == exit_bar else b["c"]
+        marks[day] = marks.get(day, 0.0) + (mark - prev) / stop_dist
+        prev = mark
+        if funding is not None and i < exit_bar:
+            hours = range(b["t"], b["t"] + 4 * 3600, 3600)
+            marks[day] = marks.get(day, 0.0) - sum(
+                funding.get(h, 0.0) for h in hours) * entry / stop_dist
+    last_day = (cs[exit_bar]["t"] // 86400) * 86400
+    marks[last_day] = marks.get(last_day, 0.0) - fee_rt * entry / stop_dist
+    return {"r_net": sum(marks.values()), "exit_bar": exit_bar,
+            "entry_bar": entry_bar, "bars_held": exit_bar - entry_bar,
+            "marks": marks}
