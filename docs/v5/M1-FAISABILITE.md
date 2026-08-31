@@ -7,32 +7,37 @@ faisable/renversé. Décompte d'effort (seuil ≤ 3 j) : **~0,5 j consommé**.
 | Seuil pré-déclaré | Verdict | Preuve |
 |---|---|---|
 | **1a. Funding continu ≥ 15 instruments** (2024-10-29 → 2026-05-31) | **PASS — 152 instruments à ≥ 99 %** | Notre propre archive (`data/hl/funding.jsonl.gz`), zéro coût |
-| **1b. OI continu ≥ 15 instruments** | **EN ATTENTE** | Tardis rate-limité (retry unique en attente) ; **voie primaire : inventaire S3 `asset_ctxs`** — bloqué par credentials AWS (demande précise ci-dessous) |
+| **1b. OI continu ≥ 15 instruments** | **PASS — 15 instruments à 100 %** (+ 7 partiels depuis leur listing) | **Binance archives publiques, gratuit** (proposition de Vincent, vérifiée) : listing réel S3, fenêtre 2024-10-29 → 2026-05-31, 580/580 jours pour 15 des instruments de l'univers HL ; champs vérifiés sur fichier réel (2024-11-05) : `sum_open_interest`, `sum_open_interest_value`, ratios long/short top-traders et takers, **pas 5 min mais un point/5 min sur 288 lignes/jour** |
 | **2. Marge fraîcheur/demi-vie ≥ 10×** | **PASS — marge ≥ 60×** | Benchmark réel : `metaAndAssetCtxs` = 0,33 s médian pour les 233 instruments en un appel → cadence minute triviale vs demi-vie ≥ 1 h |
-| **3a. Coût récurrent ≤ 250 $/an** | **Tardis complet : FAIL** — grille publique vérifiée : Solo 700 $/mois (perpetuals), achat one-off minimum 300 $ > plafond 100 $. **La voie S3 est donc la seule compatible** avec les seuils gelés ; son coût : à chiffrer par inventaire AVANT tout octet | tardis.dev (grille publique) |
+| **3a. Coût récurrent ≤ 250 $/an** | **PASS — coût d'acquisition : 0 $** (Binance gratuit ; Tardis hors seuils : Solo 700 $/mois, one-off min 300 $ ; **S3 HL : DIFFÉRÉ-OPTIONNEL**, plafond 100 $ autorisé mais NON consommé) | tardis.dev, data.binance.vision |
 | **3b. Effort ≤ 3 j jusqu'au premier dataset exploitable** | EN COURS (0,5 j) | ce document |
 
-## Conséquence intermédiaire
+## VERDICT DE FAISABILITÉ : **PASS** (2026-08-31)
 
-Le chemin d'acquisition M1 se résout de lui-même : **S3 `asset_ctxs`
-(officiel, requester-pays, sous plafond 100 $) pour l'historique OI, notre
-archive pour le funding, notre collecte minute pour le forward.** Tardis
-reste utile uniquement via ses échantillons gratuits (audit ponctuel, si le
-rate-limit se lève) — l'abonnement est hors seuils et n'est pas demandé.
+Les quatre seuils tiennent, à coût d'acquisition **nul** — la proposition de
+Vincent (OI Binance gratuit) a remplacé la voie S3 :
 
-## Demande précise à Vincent (débloquante pour 1b)
+**Substrat d'exploration M1** = OI + ratios Binance (5 min, 15 instruments
+pleins + 7 partiels, 2024-10→2026-05) + funding HL (notre archive, 152
+instruments) + forward HL minute (notre collecte).
 
-1. Créer un compte AWS (aws.amazon.com) — la facturation ne portera que les
-   transferts requester-pays réellement effectués.
-2. Console IAM → utilisateur `openinterests-data`, politique
-   `AmazonS3ReadOnlyAccess`, générer une access key.
-3. Déposer les deux valeurs dans `.env` local (JAMAIS commité — le
-   .gitignore couvre déjà `.env`) :
-   `AWS_ACCESS_KEY_ID=…` / `AWS_SECRET_ACCESS_KEY=…`
-4. Je lance alors : inventaire `aws s3 ls --request-payer requester`
-   (coût ~négligeable), **chiffrage écrit du transfert** (~0,09 $/Go
-   sortant), et téléchargement SEULEMENT si le chiffre tient sous 100 $ —
-   sinon retour à vous avec le chiffre. Outillage prêt (`awscli` installé).
+**Caveats déclarés, tous testables** : *(i)* l'OI Binance est une feature
+EXOGÈNE mesurant le positionnement global — l'invariant 4 de V5.2 exige que
+sa contribution marginale soit démontrée, et la correspondance OI
+Binance ↔ OI HL sera mesurable contre notre collecte forward ; *(ii)* les
+natifs HL (HYPE partiel, PONS absent…) ne sont couverts que depuis leur
+listing Binance ou pas du tout ; *(iii)* fenêtres 2023+ Binance = brûlées
+pour la confirmation (exploration tracée seulement, comme tout le reste).
+
+**AWS : plus nécessaire — DIFFÉRÉ-OPTIONNEL.** Ne redevient utile que si la
+divergence OI HL-spécifique se révèle matérielle, ou si un candidat exige
+les natifs HL. Le plafond 100 $ reste autorisé, dépensé : 0 $.
+
+## Prochaine étape (déterminée par le mémo)
+
+Faisabilité PASS → **rédaction du protocole M1** : exploration tracée
+(registre des essais) sur le substrat ci-dessus, confirmation forward,
+témoins, budget de regards — un tour de revue, gel, exécution.
 
 ## Ce qui renverse (rappel des conditions gelées)
 
