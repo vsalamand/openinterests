@@ -103,12 +103,37 @@ téléchargement payant.
 **M1 prioritaire, M2 second programme, M3 différé** — un jugement de
 builder fondé sur les priors et les vérifications PARTIELLES décrites, pas
 une dominance mesurée (la revue a raison : la matrice de couverture est en
-cours, les coûts S3/Tardis non chiffrés). **Ce qui renverserait la
-recommandation, dit d'avance** : couverture alts trouée sur la matrice →
-M1 s'affaiblit fortement (un signal de positionnement multi-coins a besoin
-des alts) ; coût d'acquisition prohibitif ET S3 inaccessible → bascule vers
-M2 ; audit legacy montrant que même ≤2023 est inutilisable → M2 perd son
-avantage de fenêtre réservée.
+cours, les coûts S3/Tardis non chiffrés). **Les conditions de DÉCISION, complétées après revue stratégique
+(2026-08-31, objection VALID : les conditions initiales étaient
+données-centrées) — toutes dites d'avance :**
+
+*Conditions de viabilité de M1 (cumulatives — l'échec d'une seule
+renverse) :*
+1. **Couverture** : la matrice doit couvrir le périmètre M1 réel —
+   ≥ 15 instruments de l'univers avec OI/funding continus sur la période
+   d'exploration (un signal de positionnement multi-coins a besoin des
+   alts, pas seulement de BTC/ETH).
+2. **Compatibilité horizon/fraîcheur/exécution** : la fraîcheur de flux
+   atteignable en production (collecte minute visée) doit couvrir la
+   demi-vie estimée du signal (heures-jours) avec une marge ≥ 10×, et
+   l'exécution taker HL doit rester compatible avec cet horizon — sinon le
+   mécanisme est inaccessible à nos moyens, quelle que soit la couverture.
+3. **Coûts récurrents et effort** : coût de données récurrent ≤ le budget
+   opérationnel V5.2 (~250 $/an) hors acquisition initiale plafonnée, et
+   **borne d'effort d'intégration : ≤ 3 jours de travail** jusqu'au premier
+   dataset exploitable en exploration. Dépassement = condition de
+   renversement, pas motif de rallonge silencieuse.
+
+*Règles de bascule (asymétriques, exigées par la revue) :*
+- **Une difficulté M1 ne justifie JAMAIS automatiquement M2** : toute
+  bascule exige la justification PROPRE de M2 (audit legacy de la fenêtre
+  ≤ 2023-05 concluant, champs options_chain vérifiés, et les trois mêmes
+  conditions de viabilité appliquées à M2).
+- **M3 ne s'active jamais par défaut** — ni par échec des autres : il
+  faudrait une raison positive que la microstructure résout, plus une
+  révision explicite de son verdict de cartographie (14/45).
+- Aucune condition remplie nulle part → la clause de clôture V5.2 §5.5
+  revient, établie.
 
 **Conséquences si M1 est retenu** (à chiffrer avant tout engagement) :
 1. Acquisition : demande AWS S3 `asset_ctxs` (plafond de dépense à
