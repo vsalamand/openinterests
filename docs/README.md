@@ -28,6 +28,7 @@ Trois états, et un seul compte pour décider :
 | **`v5/`** | Les sorties de la machine : verdicts, regards, recensements, gel | Voir ci-dessous |
 | `CI-LIMITS.md` | Ce que la CI ne prouve jamais. Explicitement **gardé** par V5.2 partie 13 | 3 ko, à lire une fois |
 | `CHATGPT-HANDOFF.md` | État compact du repo pour le reviewer adversarial externe. Outil de travail, **pas** une spec | Régénéré à chaque checkpoint |
+| **`BRIQUES.md`** | **Le registre du patrimoine technique.** Fait foi sur ce qui se conserve : 11 briques réutilisables, leurs limites connues, leurs tests | À consulter **avant** toute reconstruction, tout achat, toute suppression |
 
 ### `v5/` — les sorties
 
@@ -58,12 +59,33 @@ destructives qui ont produit la V5.2.
 
 ## ⚫ L'histoire — époques v1 → v4, produit éditorial mort
 
-Le produit éditorial (briefs, cartes, panel, comex, harvest X, confluence,
-veto, Binance spot) **est mort**. V5.2 partie 13 le supprime explicitement.
+Le produit éditorial (briefs, cartes, panel, comex, harvest X, confluence)
+**est mort**. V5.2 partie 13 le supprime explicitement.
 
-**Ne les supprimez pas encore :** les crons du VPS exécutent toujours le
-pipeline v4 et le VPS fait `git reset --hard origin/main` à chaque run.
-Le décommissionnement est un chantier séparé — voir [`ETAT.md`](ETAT.md).
+> ### ⚠️ « Mort » qualifie un document, jamais un composant
+>
+> **Règle de conservation `REGLE-CONSERVATION-BRIQUES`** (Vincent, 2026-08-31) —
+> [`BRIQUES.md`](BRIQUES.md) fait foi : **l'abandon d'un produit ou d'une
+> stratégie ne rend JAMAIS ses composants supprimables. Inactif ≠ supprimable.**
+>
+> Trois couches, à ne pas confondre :
+>
+> | Couche | Sort |
+> |---|---|
+> | **Produit** éditorial | décommissionné |
+> | **Stratégies** (H1, H2, H-R1…) | closes par verdict |
+> | **Briques** techniques (connecteurs Binance/Deribit, CVD, volume profile, métriques options, assemblage, collecteurs HL) | **conservées** — ce sont des *capacités* du projet. Leur usage dans une stratégie se justifie ; leur existence ne se rediscute pas |
+>
+> Protection effective, pas intention documentaire :
+> `tests/test_briques_registry.py` **fait échouer le build** si une brique
+> enregistrée est supprimée ou déplacée sans mise à jour du registre.
+
+**Deux raisons distinctes de ne rien supprimer ici**, et il faut les deux :
+
+1. **Les crons du VPS lisent encore ces fichiers** au runtime, et le VPS fait `git reset --hard origin/main` à chaque run.
+2. **Certains composants sont des briques protégées** — notamment les collecteurs `deploy/hlflow_*` (**collecte irremplaçable : son arrêt est une escalade Vincent**) et `deploy/hlpos_cron.py`.
+
+Le décommissionnement du *produit* est un chantier séparé — voir [`ETAT.md`](ETAT.md).
 
 ### Encore lus par le code legacy au runtime — suppression = casse de prod
 
@@ -101,3 +123,4 @@ Le décommissionnement est un chantier séparé — voir [`ETAT.md`](ETAT.md).
 | Où on en est, qu'est-ce qui attend une décision ? | [`ETAT.md`](ETAT.md) |
 | Comment lire la spec sans lire 68 ko ? | [`GUIDE.md`](GUIDE.md) |
 | Quelles sont les règles de travail ? | [`../CLAUDE.md`](../CLAUDE.md) |
+| Puis-je supprimer / dois-je reconstruire ce composant ? | [`BRIQUES.md`](BRIQUES.md) — **à lire avant, toujours** |
