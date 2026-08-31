@@ -22,11 +22,19 @@ un présupposé.
 
 Exp1/Exp2 ont montré ce que vaut un candidat figé a priori sur ce substrat :
 deux kills en deux jours. M1 inverse : l'exploration précède le gel, ET la
-confirmation est structurellement hors d'atteinte de l'exploration (les
-données de jugement n'existent pas encore). Le risque d'overfit
-d'exploration est ASSUMÉ et borné par : le registre des essais, la
-confirmation forward-only, et le pari borné (perte max = kill à 25 % de
-`C_min`).
+confirmation est postérieure au gel par construction. **Découpage temporel
+exact (corrigé après revue — la collecte forward pré-gel EXISTE déjà)** :
+
+| Zone | Bornes | Usage |
+|---|---|---|
+| Exploration | ≤ 2026-05-31 | étage E, tracé |
+| Holdout-2 | 2026-06-01 → 2026-08-31 | **scellé, aucun usage** |
+| **Zone morte** | 2026-09-01 → **T0** | **aucun usage, ni E ni C** (données existantes au gel) |
+| Confirmation | **strictement > T0 = horodatage du commit de gel** | étage C uniquement |
+
+Le risque d'overfit d'exploration est ASSUMÉ et borné par : le registre des
+essais, la confirmation strictement post-T0, et le pari borné (perte max =
+kill à 25 % de `C_min`).
 
 ## 3. Substrat et features — déclarés, tous gratuits, briques réutilisées
 
@@ -58,9 +66,15 @@ carnet L2 (M3), tout achat (aucun manque documenté ne l'exige).
    est déclarée, pas cachée).
 3. **Témoins présents dès l'exploration** : T-BH (panier long, code Exp2
    réutilisé) et **jumeau prix-seul** (même logique de déclenchement, features
-   OI/funding retirées) — un candidat qui ne bat pas son jumeau prix-seul en
-   exploration ne sort même pas de l'étage E (c'est la contribution marginale
-   de l'invariant 10, appliquée AVANT le gel).
+   OI/funding retirées). **Définition opérationnelle de « battre », unique
+   pour tout le protocole** : sur la fenêtre d'exploration COMPLÈTE
+   (2024-10-29 → 2026-05-31), même univers, mêmes coûts (modèle pessimiste),
+   agrégation = série journalière de portefeuille,
+   `Calmar_robuste = R_an / max(Q95 bootstrap-365j du maxDD, maxDD observé)`
+   calculé par bras ; le candidat bat un témoin ssi son Calmar_robuste
+   dépasse celui du témoin de **plus de 0,05** (égalité ou moins = non
+   battu). Un candidat qui ne bat pas ses DEUX témoins ainsi définis ne sort
+   pas de l'étage E — quelle que soit sa place parmi les ≤ 20 essais.
 4. Outillage hérité tel quel : univers PIT, série journalière de portefeuille,
    bootstrap stationnaire, 3 modèles de fill (pessimiste décide),
    `resolve_hold`/`resolve_trade` selon la forme du candidat, une position
@@ -74,19 +88,31 @@ témoins) est **hashé + pré-enregistré**, puis :
 
 1. **Shadow forward sur le VPS** : signaux journalisés en temps réel, zéro
    ordre, parité signal-backtest vérifiée (l'étape G de V5.2, inchangée).
-2. **Regards forward pré-calés à la double condition** (leçon de l'objection
-   « calendrier ≠ verdict ») : regard k autorisé quand `N_trades ≥ 40` **et**
-   `T ≥ 8 semaines` depuis le gel (puis par tranches équivalentes). Chaque
-   regard journalisé dans LOOKS. Télémétrie opérationnelle (ça tourne ?)
-   lisible en continu, performances scellées entre les regards.
-3. **Gates au premier regard** : réfutation si borne haute 90 % du SR < 0 ;
-   continuation sinon ; « indéterminé » = continuer le shadow (il ne coûte
-   rien), avec la règle des re-tests héritée (2 max par tranche nouvelle).
-4. **Micro-live** : conditions V5.2 §12.1 inchangées (validité verte, parité
-   shadow, testnet, pre-live gate) + `R_an > 0` ponctuel ET jumeau prix-seul
-   battu au même regard. Capital = `C_min` re-dérivé (~1 000 $ indicatif,
-   perte max au kill 25 % = ~250 $). Échelle et K3/K4/K5 : V5.2, signes
-   amendés.
+2. **Regards forward : 4 au maximum, OBLIGATOIRES dès leur double condition
+   atteinte** (jamais « autorisés » — pas d'arrêt optionnel après observation) :
+   le regard k (k = 1..4) se déclenche quand `N_trades ≥ 40×k` **et**
+   `T ≥ 8×k semaines` depuis T0 — ou, à défaut, à `T = 52 semaines` quoi
+   qu'il arrive (horizon terminal). Chaque regard est journalisé dans LOOKS
+   et publié. Télémétrie opérationnelle lisible en continu ; performances
+   scellées entre les regards.
+3. **Gates, définis aux deux bouts** :
+   - **Réfutation (E3-K2)** à tout regard : borne haute 90 % bootstrap du
+     SR < 0.
+   - **Confirmation positive (GO micro-live)** au regard k : SR ponctuel
+     ≥ 0,5 **et** borne basse 90 % > −0,5 **et** jumeau prix-seul ET T-BH
+     strictement battus (au sens du §6) **et** validité/parité vertes.
+   - **Ni l'un ni l'autre au regard 4 / à 52 semaines** → **E3-K2′ :
+     clôture, verdict « indéterminé définitif »** — pas de prolongation.
+4. **Micro-live** : le GO ci-dessus + les préconditions V5.2 §12.1, citées
+   pour que ce document soit autonome : validité verte (permutation,
+   préfixe), 14 j de parité shadow sans écart inexpliqué, 7 j testnet sans
+   intervention, pre-live gate haché (retrait refusé par l'agent wallet,
+   `UNKNOWN` reconstruit, redémarrage VPS avec position ouverte). Capital =
+   `C_min` re-dérivé (~1 000 $ indicatif → perte max au kill = 25 % ≈
+   250 $). Kills live hérités, cités : **K3** = `R_modélisé − R_réalisé`
+   > 0,10R sur ≥ 60 trades sans cause corrigée (signe amendé 2026-08-31) ;
+   **K4** = DD live > 25 % ; **K5** = à 12 mois, profit < opex OU ratio
+   live < 0,3 OU rendement extrapolé à `C_max` < `J×V+opex` (6,2 %/an).
 
 ## 6. Kills propres à Experiment #3
 
@@ -102,8 +128,12 @@ se modifie jamais pour le sauver (invariant 10).
 
 ## 7. Effort, coût, prochain résultat décidable
 
-Téléchargeur Binance 0,5 j · features + exploration ≤ 2 j · gel + shadow
-0,5 j → **≤ 3 j de travail** jusqu'au shadow qui tourne. Coût données : 0 $.
+Trois bornes DISTINCTES (la revue a relevé leur conflation) : *(a)* le
+seuil gelé 3b du mémo — « ≤ 3 j jusqu'au premier dataset exploitable » —
+se consomme au téléchargeur + chargement features (~0,5-1 j restant sur son
+décompte, actuellement 0,7 j consommé, seuil **EN COURS**, pas PASS) ;
+*(b)* budget d'exploration propre à ce protocole : ≤ 2 j / ≤ 20 essais ;
+*(c)* gel + mise en shadow : ≤ 0,5 j. Coût données : 0 $.
 Dépense : rien sans manque documenté (plafond 100 $ intact).
 **Prochain résultat décidable** : soit E3-K1 (~jour 3), soit un candidat gelé
 + shadow actif, premier regard forward à `N≥40 & T≥8 sem`.

@@ -12,9 +12,11 @@ faisable/renversé. Décompte d'effort (seuil ≤ 3 j) : **~0,5 j consommé**.
 | **3a. Coût récurrent ≤ 250 $/an** | **PASS — coût d'acquisition : 0 $** (Binance gratuit ; Tardis hors seuils : Solo 700 $/mois, one-off min 300 $ ; **S3 HL : DIFFÉRÉ-OPTIONNEL**, plafond 100 $ autorisé mais NON consommé) | tardis.dev, data.binance.vision |
 | **3b. Effort ≤ 3 j jusqu'au premier dataset exploitable** | EN COURS (0,5 j) | ce document |
 
-## VERDICT DE FAISABILITÉ : **PASS** (2026-08-31)
+## VERDICT DE FAISABILITÉ : **PASS sur 1a, 1b, 2, 3a — 3b EN DÉCOMPTE** (2026-08-31, précision après revue DOSSIER-003 : un seuil en cours ne se déclare pas PASS)
 
-Les quatre seuils tiennent, à coût d'acquisition **nul** — la proposition de
+Les quatre seuils vérifiables tiennent, à coût d'acquisition **nul** ; le
+seuil d'effort 3b (≤ 3 j jusqu'au premier dataset exploitable) reste en
+décompte (0,7 j consommé) et se solde au téléchargeur — la proposition de
 Vincent (OI Binance gratuit) a remplacé la voie S3 :
 
 **Substrat d'exploration M1** = OI + ratios Binance (5 min, 15 instruments

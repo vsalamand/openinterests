@@ -1,0 +1,500 @@
+Reading additional input from stdin...
+OpenAI Codex v0.151.0-alpha.7.2
+--------
+[1mworkdir:[0m /tmp/review-iso.ioCRbj
+[1mmodel:[0m gpt-5.6-sol
+[1mprovider:[0m openai
+[1mapproval:[0m never
+[1msandbox:[0m read-only
+[1mreasoning effort:[0m medium
+[1mreasoning summaries:[0m none
+[1msession id:[0m 01a0591e-bf6b-71b3-9065-616919d10378
+--------
+[36muser[0m
+Tu es reviewer adversarial en LECTURE SEULE, borne a UN tour. Lis BRIEF.md puis les fichiers de artefacts/ et rends ta revue au format exige. N'ecris aucun fichier.
+[35m[3mcodex[0m[0m
+Je vais lire `BRIEF.md`, inventorier `artefacts/`, puis confronter chaque livrable aux critères du brief. Je reste strictement en lecture seule et je rendrai la revue dans le format demandé.
+[35m[3mexec[0m[0m
+[1m/bin/zsh -lc "pwd && rg --files -g 'BRIEF.md' -g 'artefacts/**' -g 'AGENTS.md'"[0m in /tmp/review-iso.ioCRbj
+[31m exited 127 in 0ms:[0m
+/private/tmp/review-iso.ioCRbj
+zsh:1: command not found: rg
+
+[35m[3mexec[0m[0m
+[1m/bin/zsh -lc 'find . -maxdepth 4 -type f -print'[0m in /tmp/review-iso.ioCRbj
+[32m succeeded in 0ms:[0m
+./artefacts/M1-FAISABILITE.md
+./artefacts/MECANISMES-ET-AUDIT.md
+./artefacts/EXPERIMENT-3-M1-PROTOCOL.md
+./BRIEF.md
+
+[35m[3mexec[0m[0m
+[1m/bin/zsh -lc 'wc -l BRIEF.md artefacts/*.md && cat BRIEF.md && cat artefacts/M1-FAISABILITE.md && cat artefacts/MECANISMES-ET-AUDIT.md && cat artefacts/EXPERIMENT-3-M1-PROTOCOL.md'[0m in /tmp/review-iso.ioCRbj
+[32m succeeded in 0ms:[0m
+      12 BRIEF.md
+     115 artefacts/EXPERIMENT-3-M1-PROTOCOL.md
+      46 artefacts/M1-FAISABILITE.md
+     272 artefacts/MECANISMES-ET-AUDIT.md
+     445 total
+# DOSSIER-003 · Revue du protocole Experiment #3 (M1) avant gel
+
+Rôle : reviewer adversarial LECTURE SEULE, UN tour. Artefacts :
+artefacts/EXPERIMENT-3-M1-PROTOCOL.md (objet), artefacts/M1-FAISABILITE.md
+et artefacts/MECANISMES-ET-AUDIT.md (contexte). Chercher UNIQUEMENT :
+contamination (fenêtres, exploration vs confirmation), degrés de liberté non
+fermés, incohérences avec les règles gelées citées, gates ambigus ou
+non implémentables. INTERDIT : proposer une stratégie, juger l'opportunité
+économique, rouvrir Exp1/Exp2. Format : verdict + objections numérotées
+{gravité, citation, motif}. Max 350 mots.
+commit_reviewed: 3227fd1c927176c462a0383e2dd0aad52733f881
+turn_budget: 1 · timeout_s: 300 · sandbox: read-only · scope: ce dossier isole uniquement
+# M1 · Contrôle de faisabilité contre les seuils pré-déclarés
+
+Ouvert 2026-08-31 sur GO conditionnel de Vincent (plafond données : 100 $,
+dépensé à ce jour : **0 $**). Document vivant jusqu'au verdict
+faisable/renversé. Décompte d'effort (seuil ≤ 3 j) : **~0,5 j consommé**.
+
+| Seuil pré-déclaré | Verdict | Preuve |
+|---|---|---|
+| **1a. Funding continu ≥ 15 instruments** (2024-10-29 → 2026-05-31) | **PASS — 152 instruments à ≥ 99 %** | Notre propre archive (`data/hl/funding.jsonl.gz`), zéro coût |
+| **1b. OI continu ≥ 15 instruments** | **PASS — 15 instruments à 100 %** (+ 7 partiels depuis leur listing) | **Binance archives publiques, gratuit** (proposition de Vincent, vérifiée) : listing réel S3, fenêtre 2024-10-29 → 2026-05-31, 580/580 jours pour 15 des instruments de l'univers HL ; champs vérifiés sur fichier réel (2024-11-05) : `sum_open_interest`, `sum_open_interest_value`, ratios long/short top-traders et takers, **pas 5 min mais un point/5 min sur 288 lignes/jour** |
+| **2. Marge fraîcheur/demi-vie ≥ 10×** | **PASS — marge ≥ 60×** | Benchmark réel : `metaAndAssetCtxs` = 0,33 s médian pour les 233 instruments en un appel → cadence minute triviale vs demi-vie ≥ 1 h |
+| **3a. Coût récurrent ≤ 250 $/an** | **PASS — coût d'acquisition : 0 $** (Binance gratuit ; Tardis hors seuils : Solo 700 $/mois, one-off min 300 $ ; **S3 HL : DIFFÉRÉ-OPTIONNEL**, plafond 100 $ autorisé mais NON consommé) | tardis.dev, data.binance.vision |
+| **3b. Effort ≤ 3 j jusqu'au premier dataset exploitable** | EN COURS (0,5 j) | ce document |
+
+## VERDICT DE FAISABILITÉ : **PASS** (2026-08-31)
+
+Les quatre seuils tiennent, à coût d'acquisition **nul** — la proposition de
+Vincent (OI Binance gratuit) a remplacé la voie S3 :
+
+**Substrat d'exploration M1** = OI + ratios Binance (5 min, 15 instruments
+pleins + 7 partiels, 2024-10→2026-05) + funding HL (notre archive, 152
+instruments) + forward HL minute (notre collecte).
+
+**Caveats déclarés, tous testables** : *(i)* l'OI Binance est une feature
+EXOGÈNE mesurant le positionnement global — l'invariant 4 de V5.2 exige que
+sa contribution marginale soit démontrée, et la correspondance OI
+Binance ↔ OI HL sera mesurable contre notre collecte forward ; *(ii)* les
+natifs HL (HYPE partiel, PONS absent…) ne sont couverts que depuis leur
+listing Binance ou pas du tout ; *(iii)* fenêtres 2023+ Binance = brûlées
+pour la confirmation (exploration tracée seulement, comme tout le reste).
+
+**AWS : plus nécessaire — DIFFÉRÉ-OPTIONNEL.** Ne redevient utile que si la
+divergence OI HL-spécifique se révèle matérielle, ou si un candidat exige
+les natifs HL. Le plafond 100 $ reste autorisé, dépensé : 0 $.
+
+## Prochaine étape (déterminée par le mémo)
+
+Faisabilité PASS → **rédaction du protocole M1** : exploration tracée
+(registre des essais) sur le substrat ci-dessus, confirmation forward,
+témoins, budget de regards — un tour de revue, gel, exécution.
+
+## Ce qui renverse (rappel des conditions gelées)
+
+Couverture OI < 15 instruments continus → M1 s'affaiblit (bascule non
+automatique — M2 exigerait sa propre justification) · coût S3 > plafond ET
+Tardis hors seuils → M1 inaccessible à nos moyens · effort > 3 j → idem.
+# Mécanismes × audit · mémo v3 · DRAFT — 1 tour de revue max, puis décision
+
+2026-08-31. Le livrable couplé demandé par la revue v2 : présélection de
+mécanismes économiques ET audit minimal des sources qui les discriminent,
+aboutissant à UNE recommandation priorisée + un repli. Pas un protocole.
+**Garde anti-boucle-méta : ce mémo subit au plus UN tour de revue, puis la
+décision revient à Vincent** — critère de passage au protocole : mécanisme
+économique + faisabilité nette de coûts.
+
+## 0. La contrainte de confirmation, posée d'abord (objection 2, VALID, vérifiée)
+
+**Vérifié dans le repo** : le projet legacy a exploité des fenêtres Binance
+anciennes (`analysis/backtest_structure.py --fetch --years 3`, lignée V1→V5
+— des runs 2026 remontent à ~2023). Donc :
+
+| Niveau | Ce que c'est | Fenêtres |
+|---|---|---|
+| **Exploration** (tracée, registre des essais) | développer des candidats, comprendre des mécanismes ; ne confirme jamais | historique Tardis/S3/Binance, fenêtres brûlées incluses |
+| **Évaluation externe RÉSERVÉE** | fenêtre externe affectée AVANT toute lecture, propreté établie sur l'historique COMPLET du projet (legacy inclus) — et même alors : ne démontre ni transférabilité ni coûts HL | à établir cas par cas, jamais par la seule date |
+| **Évaluation HL** | la seule qui compte pour le GO | **forward gelé** (+ Holdout-2, scellé, un seul tir) |
+
+Conséquence structurante : **pour tout mécanisme HL, la confirmation est le
+forward.** L'historique achète du développement de candidats, pas des GO.
+
+## 1. La shortlist de mécanismes (3, documentés)
+
+### M1 · Pression de positionnement perps (OI × funding × prix) — **RECOMMANDÉ**
+
+- **Pression économique** : le levier encombré se dénoue de force ; l'OI qui
+  gonfle contre le prix + funding extrême = carburant de squeeze/purge. Le
+  mécanisme est documenté (le funding est le prix de l'encombrement — déjà
+  l'ossature de H4/V5.2) et natif au produit perp.
+- **Horizon exploitable estimé** : heures → jours ⇒ **latence de production
+  requise : minutes, pas millisecondes** ; recherche possible en barres
+  1-15 min reconstruites.
+- **Observables minimaux** : OI, funding, mark−index, prix — présents dans
+  un seul flux **sur l'échantillon vérifié (BTC, un jour)** ; couverture
+  par instrument et continuité : en cours d'audit. Nos snapshots forward
+  horaires portent déjà ces champs ; densification à la minute = coût
+  d'implémentation faible, charge et fiabilité à mesurer, pas « nulles ».
+- **Compat exécution HL** : même venue, taker, tailles P0 petites — la
+  faisabilité NETTE de coûts reste à établir au protocole.
+- **Motifs d'échec principaux** : l'OI agrégé n'observe NI le sens des
+  positions NI les dealers ; signal régime-dépendant ; crowdé ; et l'
+  historique HL disponible chevauche nos fenêtres brûlées → exploration
+  seulement, confirmation forward.
+- **Coût données** : S3 `asset_ctxs` (AWS requester-pays, transfert
+  vraisemblablement faible — à chiffrer) et/ou Tardis (devis). Exploration
+  gratuite partielle : 19 « 1ers du mois ».
+
+### M2 · Options Deribit — **SECOND PROGRAMME (deux rôles distincts)**
+
+- **Pression** : le positionnement optionnel module la convexité du marché
+  (hypothèse empirique, jamais mécanique acquise — réserve V5 §7b
+  maintenue). **Deux rôles logiquement distincts** (la revue a raison : un
+  conditionneur de M1 ne remplace pas M1) : *(i)* complément-conditionneur
+  si M1 vit ; *(ii)* si M1 meurt, M2-autonome = signal directionnel de
+  régime dérivé de la chaîne (IV/skew) — une hypothèse plus faible et
+  différente, qui aurait son propre protocole.
+- **Horizon** : jours → semaines ⇒ latence minutes/heures.
+- **Observables** : chaîne (OI par strike, IV, skew) — `options_chain`
+  Tardis depuis 2019 ; champs exacts à auditer sur l'échantillon gratuit
+  (sonde en cours, voir §2).
+- **Compat HL** : indirecte (signal BTC/ETH → ordres HL) ; transferabilité
+  aux alts faible ; **les expositions dealers ne sont pas observées** —
+  toute mesure « GEX » est une estimation sous hypothèse.
+- **Échec** : proxy grossier, événements concentrés (expiries), BTC/ETH
+  seulement.
+- **Avantage propre, borné après revue** : une fenêtre d'évaluation externe
+  réservée est peut-être constructible sur **2019 → ~2023-05 au plus** (le
+  legacy a évalué des issues BTC jusqu'à ~2023 via `--years 3` ; les
+  résultats de marché de 2023-2024 sont donc connus du projet, et une
+  colonne options nouvelle ne les réinitialise pas). La propreté exacte de
+  la borne se ferait par **audit de l'historique legacy AVANT affectation,
+  affectation avant toute lecture** — c'est une possibilité à établir, pas
+  un acquis.
+- **Coût** : échantillons gratuits, puis devis.
+
+### M3 · Microstructure L2 (asymétrie de profondeur/flux) — **DIFFÉRÉ**
+
+- Pression réelle (pression d'exécution visible au carnet), mais : horizon
+  minutes ⇒ latence de production événementielle (WS) ; volumes de données
+  et coût de traitement les plus lourds ; **concurrence maximale** (le
+  terrain des MM — la leçon de la cartographie V5, note 14/45, tient) ;
+  coût Tardis le plus élevé. À réexaminer seulement si M1/M2 échouent pour
+  des raisons que la microstructure résoudrait.
+
+## 1-bis. Fondements économiques des trois mécanismes (complément demandé par Vincent, 2026-08-31)
+
+Synthèse des fondements DÉJÀ disponibles — littérature externe et faits
+propres du projet — sans nouvel audit. Trois statuts, jamais mélangés :
+**[DOC]** connaissance documentée (littérature académique/praticienne robuste,
+répliquée) · **[HYP]** hypothèse plausible (mécanisme cohérent, preuve
+partielle ou transposée) · **[INC]** inconnue. Les performances de traders et
+les arguments commerciaux de plateformes ne sont comptés nulle part.
+
+### M1 · Pression de positionnement (OI × funding × prix)
+
+- **Origine du rendement attendu — qui paie ?** Le perp a une clientèle à
+  levier contraint. Quand le levier s'encombre d'un côté (OI qui gonfle +
+  funding unilatéral), le débouclage forcé (liquidations, appels de marge)
+  produit un flux d'ordres **insensible au prix**. Se placer face à ce flux
+  capture un transfert du trader contraint vers le porteur de risque
+  directionnel — un transfert mécanique identifiable, pas un artefact
+  statistique. **Statuts corrigés après l'étude de fond (2026-08-31,
+  3/3 VALID)** : le PHÉNOMÈNE est [DOC] — le carry crypto relie écarts et
+  demande de levier, et le carry élevé au risque de krach ultérieur (BRI,
+  Crypto carry, WP 1087) ; le problème de levier/liquidation est réel
+  (arXiv:2102.04591) ; le funding ancre le perp (arXiv:2310.11771). **La
+  CAPTURE directionnelle exploitable est [HYP]**, avec cinq chaînons
+  manquants explicités par l'étude : l'OI agrégé n'est pas une conviction
+  nette (chaque contrat = 1 long + 1 short, et l'OI en $ monte avec le
+  prix) ; funding élevé ≠ retournement imminent (et funding/prime HL ne
+  sont pas deux confirmations indépendantes) ; accompagner la cascade et
+  acheter son épuisement sont deux trades OPPOSÉS que « la cascade » ne
+  tranche pas ; durée de formation ≠ durée de vie de l'opportunité (donc
+  « heures-jours ⇒ minutes » est [HYP] opérationnelle, pas une dérivation) ;
+  l'exécution se dégrade au moment même du signal (le coût pertinent est
+  celui des épisodes visés).
+- **Preuves externes** : [DOC] le phénomène (réfs ci-dessus) ; [HYP] la
+  prévisibilité, la capture nette, la magnitude post-2022 et la
+  transposition HL — et des incohérences OI/volume/liquidations sont
+  documentées ailleurs (arXiv:2310.14973) : vigilance sur définitions et
+  délais des données.
+- **Faits propres du projet (des faits de substrat, pas des validations)** :
+  Exp1/Exp2 ont montré que les signaux prix seuls n'ont rien porté sur ce
+  substrat même à friction nulle — cohérent avec « l'information résiduelle
+  vit dans le positionnement », mais c'est une inférence [HYP], pas une
+  preuve de M1.
+- **Limites connues** : [DOC] l'OI agrégé n'observe ni le sens des positions
+  ni les acteurs ; [DOC] signal épisodique et régime-dépendant ; [HYP] décrue
+  par encombrement (le funding est l'observable le plus regardé du crypto) ;
+  [INC] le slippage réalisé pendant les épisodes mêmes que le mécanisme
+  cible ; [INC] couverture/continuité des données HL (matrice en cours).
+- **Accessibilité** : horizon heures-jours ⇒ latence minutes — **le
+  transfert documenté se produit à un horizon que nos moyens capturent**.
+  Observables bon marché, même venue.
+
+### M2 · Options Deribit (conditionneur ; autonome en second rôle)
+
+- **Origine** : deux canaux. *(i)* Information : **corrigé — une
+  littérature options-Bitcoin EXISTE** (Alexander-Deng-Feng-Wan, « Net
+  Buying Pressure and the Information in Bitcoin Option Trades » :
+  pression de volatilité vs composante directionnelle, ATM ↔ vol, certaines
+  OTM ↔ direction ; + FRL 2024 sur le caractère informé des trades). [DOC] :
+  les trades d'options Bitcoin portent de l'information. [HYP] : une
+  stratégie directionnelle NETTE sur HL en dérive. Trois rôles à ne jamais
+  confondre : prévoir la direction / décrire le risque (l'IV est un prix du
+  risque, pas un sens) / inférer les flux de couverture (sous hypothèses).
+  *(ii)* Mécanique dealers : [DOC] en indices actions, [HYP] en crypto — et
+  le signe du portefeuille dealers reste un MODÈLE, jamais une observation
+  (réserve V5.2 §7b, maintenue).
+- **Limites connues** : [DOC] l'exposition dealers n'est PAS observable —
+  toute mesure « GEX » est une estimation sous hypothèses ; [DOC] effets
+  concentrés aux expiries ; [DOC] BTC/ETH seulement → transfert aux alts
+  faible ; [INC] pouvoir prédictif crypto net de coûts.
+- **Accessibilité** : données 2019+ existantes, effort modéré — mais le
+  livrable naturel est un CONDITIONNEUR (dépendance actée au DOSSIER-002) ;
+  la forme autonome est l'hypothèse la plus faible des trois.
+
+### M3 · Microstructure L2
+
+- **Origine — corrigé** : Cont-Kukanov-Stoikov (arXiv:1011.6402) établit
+  la relation flux-prix **sur le même intervalle** : un IMPACT contemporain
+  [DOC], pas la preuve qu'un flux connu à t finance un profit après t. La
+  prédictibilité à très court horizon est abordée par la littérature
+  microprice (Stoikov) [DOC/HYP] ; la capture anticipative rentable,
+  accessible à nos moyens, nette de sélection adverse et d'ordres non
+  servis, est [INC].
+- **La limite qui décide** : report motivé par la complexité PRÉSUMÉE et
+  la concurrence, pas par une inaccessibilité démontrée ; abaisser la
+  latence ne le promouvrait pas automatiquement. Comprendre spread,
+  profondeur et impact sert M1 et M2 sans activer un troisième programme
+  d'alpha.
+
+### Ce que ce complément change à la décision
+
+**Corrigé après l'étude de fond : le classement global « preuve
+M3 > M1 > M2 » est RETIRÉ** — il comparait des objets différents (impact
+contemporain, risque de financement, information des options), et la
+formule « seul transfert documenté que nos moyens peuvent capturer » est
+retirée avec lui. La comparaison qui décide est celle du **chaînon
+manquant pour NOTRE usage** :
+
+| | Chaînon documenté | Chaînon manquant pour nous |
+|---|---|---|
+| M1 | le phénomène (levier, fragilité, funding) | prévisibilité → capture nette → adéquation d'horizon (tous [HYP]) |
+| M2 | l'information des trades d'options Bitcoin | la traduction en signal directionnel HL net |
+| M3 | l'impact contemporain du flux | l'anticipation rentable accessible |
+
+Effet net : **M1 reste la priorité — comme investissement de recherche
+CONDITIONNEL** (la recommandation de l'étude elle-même), son dossier étant
+le plus proche du produit et son chaînon manquant précisément ce qu'une
+exploration tracée peut attaquer ; **M2 est légèrement RENFORCÉ** (sa
+littérature crypto existe — ma grille l'avait sous-coté) et reste second
+programme pour limiter la dispersion du travail, pas pour faiblesse
+scientifique ; **M3 différé**, complexité présumée et non inaccessibilité
+démontrée.
+
+**Statut des seuils (clarification demandée)** : les seuils « ≥ 15
+instruments », « marge fraîcheur ≥ 10× » et « effort ≤ 3 jours » sont des
+**hypothèses de travail pré-déclarées** dans ce mémo, figées avant toute
+lecture de données — ils deviennent contraignants au gel du protocole M1
+(votre validation), et restent amendables par vous AVANT ce gel, jamais
+après. Le « ≤ 250 $/an » est différent : c'est le budget opex de V5.2
+DÉJÀ gelé, simplement référencé — aucune règle gelée n'est modifiée
+rétroactivement.
+
+## 2. L'audit minimal, ciblé sur ce qui discrimine
+
+| Question discriminante | Sonde | Statut |
+|---|---|---|
+| Le flux OI/funding/mark existe-t-il, à quelle cadence, avec quels champs ? (M1) | Échantillon réel BTC 2025-03-01 | **FAIT — vérifié** (~1,1 s, 11 champs, double timestamp) |
+| Couverture PAR INSTRUMENT dans le temps ? (M1 : un signal de positionnement multi-coins a besoin des alts) | « 1ers du mois » × 6 coins, ranged GET | **BLOQUÉE — rate-limit persistant** (>25 min après la passe parallèle fautive ; abandon poli exécuté, un unique retry très espacé programmé à +3 h). **Voie de contournement : l'inventaire S3 `asset_ctxs`** (chiffré, sous le plafond de 100 $ à autoriser) répond MIEUX à la même question — source officielle du venue. La condition de viabilité M1 n°1 reste donc décidable |
+| Champs réels d'`options_chain` ? (M2) | Échantillon gratuit 2020-03-01 | **EN COURS** (même sonde détachée) |
+| Les buckets S3 HL existent-ils ? (M1, voie d'acquisition) | 403 vs contrôle 404 | **CORROBORÉ** — pas « fait » : preuve définitive = HeadBucket authentifié, bloquée par credentials |
+| Profondeur/coût réels S3 `asset_ctxs` | `aws s3 ls --request-payer` | **BLOQUÉ** : credentials AWS (arbitrage budget) |
+
+Bornes respectées : aucune sonde ≥ 2026-06 (Holdout-2), aucun achat, aucun
+téléchargement payant.
+
+## 3. Recommandation du builder
+
+**M1 prioritaire, M2 second programme, M3 différé** — un jugement de
+builder fondé sur les priors et les vérifications PARTIELLES décrites, pas
+une dominance mesurée (la revue a raison : la matrice de couverture est en
+cours, les coûts S3/Tardis non chiffrés). **Les conditions de DÉCISION, complétées après revue stratégique
+(2026-08-31, objection VALID : les conditions initiales étaient
+données-centrées) — toutes dites d'avance :**
+
+*Conditions de viabilité de M1 (cumulatives — l'échec d'une seule
+renverse) :*
+1. **Couverture** : la matrice doit couvrir le périmètre M1 réel —
+   ≥ 15 instruments de l'univers avec OI/funding continus sur la période
+   d'exploration (un signal de positionnement multi-coins a besoin des
+   alts, pas seulement de BTC/ETH).
+2. **Compatibilité horizon/fraîcheur/exécution** : la fraîcheur de flux
+   atteignable en production (collecte minute visée) doit couvrir la
+   demi-vie estimée du signal (heures-jours) avec une marge ≥ 10×, et
+   l'exécution taker HL doit rester compatible avec cet horizon — sinon le
+   mécanisme est inaccessible à nos moyens, quelle que soit la couverture.
+3. **Coûts récurrents et effort** : coût de données récurrent ≤ le budget
+   opérationnel V5.2 (~250 $/an) hors acquisition initiale plafonnée, et
+   **borne d'effort d'intégration : ≤ 3 jours de travail** jusqu'au premier
+   dataset exploitable en exploration. Dépassement = condition de
+   renversement, pas motif de rallonge silencieuse.
+
+*Règles de bascule (asymétriques, exigées par la revue) :*
+- **Une difficulté M1 ne justifie JAMAIS automatiquement M2** : toute
+  bascule exige la justification PROPRE de M2 (audit legacy de la fenêtre
+  ≤ 2023-05 concluant, champs options_chain vérifiés, et les trois mêmes
+  conditions de viabilité appliquées à M2).
+- **M3 ne s'active jamais par défaut** — ni par échec des autres : il
+  faudrait une raison positive que la microstructure résout, plus une
+  révision explicite de son verdict de cartographie (14/45).
+- Aucune condition remplie nulle part → la clause de clôture V5.2 §5.5
+  revient, établie.
+
+**Conséquences si M1 est retenu** (à chiffrer avant tout engagement) :
+1. Acquisition : demande AWS S3 `asset_ctxs` (plafond de dépense à
+   autoriser — vraisemblablement < 100 $ de transfert, à confirmer par un
+   `ls` chiffré avant tout `cp`) ; devis Tardis en parallèle (sans achat).
+2. Collecte forward : densifier le snapshot OI/mark de horaire → minute
+   (coût ~nul, API publique) — la fraîcheur requise par un horizon
+   heures-jours, établie AVANT tout protocole.
+3. Puis : protocole M1 (exploration tracée sur historique, confirmation
+   forward, témoins, budget de regards) — APRÈS votre GO de direction.
+
+## 4. Ce que ce mémo ne fait pas
+
+Pas de protocole, pas d'évaluation de performance, pas de lecture d'issue
+nulle part, pas d'achat. Exp1/Exp2 closes ; Holdout-2 scellé.
+# Experiment #3 · M1 — pression de positionnement · PROTOCOLE · DRAFT
+
+2026-08-31. Suite du GO conditionnel (faisabilité PASS, 4 seuils tenus,
+coût d'acquisition 0 $). **DRAFT : un tour de revue, puis gel + prereg par
+Vincent. Aucune évaluation d'issue avant gel.**
+
+## 1. Question décisionnelle
+
+> La pression de positionnement sur perps — encombrement de levier lisible
+> dans OI, funding et prix — porte-t-elle un R directionnel exploitable sur
+> Hyperliquid, net de coûts, confirmable en forward ?
+
+Chaînon manquant attaqué (étude de fond) : passer du PHÉNOMÈNE documenté à
+une CAPTURE datée — y compris trancher l'ambiguïté centrale *accompagner la
+cascade vs acheter son épuisement*, qui est une question d'exploration, pas
+un présupposé.
+
+## 2. Architecture en deux étages — la leçon des kills
+
+**Étage E (exploration, fenêtres brûlées, TRACÉE)** : développer UN candidat.
+**Étage C (confirmation, forward uniquement)** : le juger, gelé, sans retouche.
+
+Exp1/Exp2 ont montré ce que vaut un candidat figé a priori sur ce substrat :
+deux kills en deux jours. M1 inverse : l'exploration précède le gel, ET la
+confirmation est structurellement hors d'atteinte de l'exploration (les
+données de jugement n'existent pas encore). Le risque d'overfit
+d'exploration est ASSUMÉ et borné par : le registre des essais, la
+confirmation forward-only, et le pari borné (perte max = kill à 25 % de
+`C_min`).
+
+## 3. Substrat et features — déclarés, tous gratuits, briques réutilisées
+
+| Donnée | Source | Rôle mécanique | Brique (registre) |
+|---|---|---|---|
+| OI 5 min + ratios L/S (15 instruments pleins, 2024-10→2026-05) | archives publiques Binance (téléchargeur à écrire — le seul manque) | l'encombrement et son évolution | — (nouveau, ~0,5 j) |
+| Funding horaire HL (152 instruments, 2023-05→) | notre archive | le prix payé par le côté encombré | `data/hl/funding.jsonl.gz` |
+| Klines perp Binance (taker volume → **CVD**) | archives publiques | trancher cascade-vs-épuisement (flux réalisé) | `adapters/binance.py`, `compute/flow.py` |
+| Prix/volume | klines Binance (exploration) ; bougies HL 4h (contrôle croisé) ; HL minute (forward) | résolution, contexte | archive exp1 + `structure.py` (profil, contexte seulement) |
+| OI/mark HL minute | notre collecte forward (depuis 2026-08-31) | correspondance OI Binance↔HL + confirmation | `scripts/archive_hl.py` |
+
+**Déclaration de substrat** (taxonomie gelée) : l'exploration vit sur données
+Binance (où vivent l'OI historique et le positionnement global) — usage
+EXPLORATOIRE de fenêtres brûlées, tracé ; **la confirmation et le live vivent
+sur HL forward** — c'est là que l'invariant 4 (contribution d'une feature
+exogène) et la transférabilité se jugent, pas avant. Exclus : options (M2),
+carnet L2 (M3), tout achat (aucun manque documenté ne l'exige).
+
+## 4. Étage E — règles d'exploration
+
+1. **Registre des essais** (`docs/v5/M1-TRIALS.jsonl`, append-only) : chaque
+   essai regardé = une ligne AVANT le regard {hypothèse de l'essai, features,
+   fenêtre, ce qui invaliderait}. Les essais morts restent visibles. Aucun
+   essai hors registre.
+2. **Budget d'exploration : ≤ 2 jours de travail et ≤ 20 essais**, un seul
+   candidat en sortie. Le candidat final est justifié par son MÉCANISME et
+   son comportement à travers les essais — jamais « le meilleur des N » (le
+   nombre d'essais est publié à côté du candidat : la pénalité de sélection
+   est déclarée, pas cachée).
+3. **Témoins présents dès l'exploration** : T-BH (panier long, code Exp2
+   réutilisé) et **jumeau prix-seul** (même logique de déclenchement, features
+   OI/funding retirées) — un candidat qui ne bat pas son jumeau prix-seul en
+   exploration ne sort même pas de l'étage E (c'est la contribution marginale
+   de l'invariant 10, appliquée AVANT le gel).
+4. Outillage hérité tel quel : univers PIT, série journalière de portefeuille,
+   bootstrap stationnaire, 3 modèles de fill (pessimiste décide),
+   `resolve_hold`/`resolve_trade` selon la forme du candidat, une position
+   par (coin, candidat).
+5. **Aucune lecture au-delà de 2026-05-31.** Holdout-2 scellé.
+
+## 5. Étage C — confirmation forward, gelée
+
+À la sortie de E : le candidat (règles, features, paramètres, signe attendu,
+témoins) est **hashé + pré-enregistré**, puis :
+
+1. **Shadow forward sur le VPS** : signaux journalisés en temps réel, zéro
+   ordre, parité signal-backtest vérifiée (l'étape G de V5.2, inchangée).
+2. **Regards forward pré-calés à la double condition** (leçon de l'objection
+   « calendrier ≠ verdict ») : regard k autorisé quand `N_trades ≥ 40` **et**
+   `T ≥ 8 semaines` depuis le gel (puis par tranches équivalentes). Chaque
+   regard journalisé dans LOOKS. Télémétrie opérationnelle (ça tourne ?)
+   lisible en continu, performances scellées entre les regards.
+3. **Gates au premier regard** : réfutation si borne haute 90 % du SR < 0 ;
+   continuation sinon ; « indéterminé » = continuer le shadow (il ne coûte
+   rien), avec la règle des re-tests héritée (2 max par tranche nouvelle).
+4. **Micro-live** : conditions V5.2 §12.1 inchangées (validité verte, parité
+   shadow, testnet, pre-live gate) + `R_an > 0` ponctuel ET jumeau prix-seul
+   battu au même regard. Capital = `C_min` re-dérivé (~1 000 $ indicatif,
+   perte max au kill 25 % = ~250 $). Échelle et K3/K4/K5 : V5.2, signes
+   amendés.
+
+## 6. Kills propres à Experiment #3
+
+| | Condition | Quand |
+|---|---|---|
+| **E3-K1** | L'exploration ne produit aucun candidat battant son jumeau prix-seul ET T-BH en Calmar robuste, dans le budget (2 j / 20 essais) | fin étage E |
+| **E3-K2** | Réfutation au premier regard forward (hi90 SR < 0) | étage C |
+| **E3-K3/K4/K5** | Suivi/DD/économie — hérités V5.2 | live |
+
+**E3-K1 est le STOP rapide** : coût total ~3 jours si le mécanisme ne
+s'exprime pas. Un candidat mort en forward est un résultat ; le protocole ne
+se modifie jamais pour le sauver (invariant 10).
+
+## 7. Effort, coût, prochain résultat décidable
+
+Téléchargeur Binance 0,5 j · features + exploration ≤ 2 j · gel + shadow
+0,5 j → **≤ 3 j de travail** jusqu'au shadow qui tourne. Coût données : 0 $.
+Dépense : rien sans manque documenté (plafond 100 $ intact).
+**Prochain résultat décidable** : soit E3-K1 (~jour 3), soit un candidat gelé
++ shadow actif, premier regard forward à `N≥40 & T≥8 sem`.
+
+## 8. Rôles
+
+Builder : tout ce qui précède. Reviewer (un tour avant gel) : logique,
+contamination, degrés de liberté. **Vincent : gel + prereg, et le GO
+micro-live le moment venu.** Aucune autre sollicitation prévue.
+
+[35m[3mcodex[0m[0m
+**Verdict : NON GELABLE.** Le protocole laisse des risques de contamination et plusieurs gates non déterministes ou non implémentables.
+
+1. **{Gravité : CRITIQUE · Citation :** « confirmation […] forward uniquement », « OI/mark HL minute […] depuis 2026-08-31 », puis « à la sortie de E […] hashé + pré-enregistré » **· Motif :** la collecte C commence avant le gel du candidat. Le protocole n’interdit ni la lecture ni l’emploi des observations pré-gel et ne fixe pas le début admissible de la fenêtre confirmatoire. L’affirmation selon laquelle les données de jugement « n’existent pas encore » est donc fausse.**}**
+
+2. **{Gravité : CRITIQUE · Citation :** « puis par tranches équivalentes », « règle des re-tests héritée (2 max par tranche nouvelle) » **· Motif :** une tranche n’est pas définie : 40 nouveaux trades, huit nouvelles semaines, ou les deux. Le nombre total de regards, leur calendrier et l’horizon terminal sont absents. Cela laisse un arrêt optionnel après observation des performances.**}**
+
+3. **{Gravité : MAJEURE · Citation :** « réfutation si borne haute 90 % du SR < 0 ; continuation sinon » ; micro-live si « `R_an > 0` ponctuel » **· Motif :** aucun gate de confirmation positive n’existe. Un intervalle très incertain incluant largement des valeurs négatives évite le kill, tandis qu’un simple point positif peut ouvrir le micro-live. « Confirmable » n’a donc pas de critère de succès défini.**}**
+
+4. **{Gravité : MAJEURE · Citation :** « battant […] en Calmar robuste » **· Motif :** “robuste”, la marge minimale, l’agrégation multi-instruments, la période, les coûts et la règle en cas d’égalité ne sont pas définis. E3-K1 ne peut pas être exécuté de façon reproductible et laisse libre la sélection du candidat parmi 20 essais.**}**
+
+5. **{Gravité : MAJEURE · Citation :** mémo gelé : « ≤ 3 jours […] jusqu’au premier dataset exploitable » ; protocole : « ≤ 3 j […] jusqu’au shadow qui tourne » ; faisabilité : seuil 3b « EN COURS » mais verdict « les quatre seuils tiennent » **· Motif :** la borne et son point d’arrêt changent, tandis qu’un seuil non vérifié est déclaré PASS.**}**
+
+6. **{Gravité : MAJEURE · Citation :** « conditions V5.2 §12.1 inchangées », « K3/K4/K5 […] signes amendés » **· Motif :** ces gates et amendements ne figurent pas dans le dossier isolé ; leur conformité aux règles gelées et leur implémentabilité sont invérifiables.**}**
+[2mtokens used[0m
+16,236
