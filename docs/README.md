@@ -1,0 +1,103 @@
+# Carte de `docs/`
+
+**Ce répertoire mélange quatre époques du projet.** Cette page dit, pour
+chaque fichier : est-il vivant, est-il gelé, est-il mort — et s'il est
+mort, pourquoi il est encore là.
+
+Trois états, et un seul compte pour décider :
+
+| | État | Ce que ça veut dire |
+|---|---|---|
+| 🟢 | **Actif** | Vivant. Peut fonder une décision. |
+| 🔒 | **Gelé** | Son sha256 est épinglé dans `v5/FREEZE.json` **à ce chemin exact**. Le déplacer ou l'éditer casse l'invariant 10/19. |
+| ⚫ | **Mort** | Époque révolue (roadmaps v1 → v4, produit éditorial). **Jamais un argument.** Certains sont encore lus par le code legacy — voir la colonne « pourquoi il reste ». |
+
+> **La règle en une ligne :** seuls `ROADMAP-V5.2.md`, `PREREGISTRATIONS.jsonl`,
+> `EXPERIMENT-2-PROPOSAL.md` et `v5/` sont décisionnels. Un fichier ⚫ ne peut
+> **jamais** servir à implémenter, interpréter ou contester la spec active.
+
+---
+
+## 🟢 Ce qui est vivant
+
+| Fichier | Rôle | Par où commencer |
+|---|---|---|
+| **`ROADMAP-V5.2.md`** 🔒 | **La spécification.** 68 ko, gelée le 2026-08-31. | Ne le lisez pas en entier — [`GUIDE.md`](GUIDE.md) vous dit quoi lire selon votre question |
+| **`PREREGISTRATIONS.jsonl`** | Le registre append-only des pré-enregistrements. Une hypothèse non enregistrée ici n'existe pas | 8 entrées, la dernière est `experiment-2-freeze` |
+| **`EXPERIMENT-2-PROPOSAL.md`** 🔒 | **Le protocole en cours.** Gelé, pré-enregistré | [`ETAT.md`](ETAT.md) pour savoir où on en est dedans |
+| **`v5/`** | Les sorties de la machine : verdicts, regards, recensements, gel | Voir ci-dessous |
+| `CI-LIMITS.md` | Ce que la CI ne prouve jamais. Explicitement **gardé** par V5.2 partie 13 | 3 ko, à lire une fois |
+| `CHATGPT-HANDOFF.md` | État compact du repo pour le reviewer adversarial externe. Outil de travail, **pas** une spec | Régénéré à chaque checkpoint |
+
+### `v5/` — les sorties
+
+| Fichier | Contenu |
+|---|---|
+| `FREEZE.json` | **Le manifeste de gel.** Les 5 sha256 épinglés, les commits de freeze, l'invariant |
+| `EXPERIMENT-1-VERDICT.md` | Verdict d'Experiment #1 : **KILL K1**. Les chiffres, les 3 faits achetés, les anomalies déclarées |
+| `LOOKS.jsonl` | **Le budget de regards.** Chaque évaluation d'issue y est journalisée AVANT de toucher un `R` |
+| `C2-research-readout.json` | La lecture complète de C2 (Exp1). **Contaminé** — aucun seuil d'Exp2 ne peut en dériver |
+| `E2-C1-census.json` | Recensement E2-C1 : cadence, `L`, courbe de survie par capital |
+| `ARBITRAGES.md` | Les arbitrages rendus par Vincent |
+| `hl-census-2026-08-31.json` 🔒 | Le recensement du substrat Hyperliquid au jour du gel |
+
+---
+
+## 🔒 Gelés par hash — immobiles, non décisionnels
+
+`FREEZE.json` épingle leur sha256 **à leur chemin**. Ils restent dans `docs/`
+pour cette seule raison : ce sont la trace d'audit des deux revues
+destructives qui ont produit la V5.2.
+
+| Fichier | Pourquoi il est immobile |
+|---|---|
+| `ROADMAP-V5.md` | Premier jet. **Remplacé par V5.2** |
+| `ROADMAP-V5.1.md` | Deuxième jet. **Remplacé par V5.2** |
+
+---
+
+## ⚫ L'histoire — époques v1 → v4, produit éditorial mort
+
+Le produit éditorial (briefs, cartes, panel, comex, harvest X, confluence,
+veto, Binance spot) **est mort**. V5.2 partie 13 le supprime explicitement.
+
+**Ne les supprimez pas encore :** les crons du VPS exécutent toujours le
+pipeline v4 et le VPS fait `git reset --hard origin/main` à chaque run.
+Le décommissionnement est un chantier séparé — voir [`ETAT.md`](ETAT.md).
+
+### Encore lus par le code legacy au runtime — suppression = casse de prod
+
+| Fichier | Lu par |
+|---|---|
+| `RULESET.md` (56 ko) | `scripts/daily_brief.py`, `analysis/optimise.py` |
+| `PANEL-FINDINGS.md` (207 ko) | `deploy/health_check.py`, `analysis/findings.py`, `analysis/panel.py` |
+| `RESEARCH-FINDINGS.md` | `deploy/health_check.py`, `analysis/research_state.py` |
+| `COVERAGE-MAP.md` | `deploy/health_check.py` |
+| `GALAXY-ROADMAP.md` | `scripts/daily_brief.py` |
+| `LEXICON.md` | `src/openinterests/copywriter.py`, `scripts/brief_lint.py` |
+| `voice-rubric.md` | `src/openinterests/copywriter.py` |
+| `consult/` (31 fichiers) | `deploy/health_check.py` |
+
+### Pure histoire — aucun code ne les lit
+
+| Fichier | Époque |
+|---|---|
+| `PRODUIT-ROADMAP.md` (38 ko) | roadmap v4 · produit éditorial |
+| `IDEA-ENGINE.md` (39 ko), `IDEA-POOL.md` | moteur d'idées v4 |
+| `INTRADAY-V2-SPEC.md`, `INTRADAY-CYCLE.md`, `INTRADAY-2.1-*`, `INTRADAY-2.2-*` (6 fichiers) | cycle intraday v2 |
+| `RESEARCH-INTEGRITY.md` (31 ko) | doctrine research v4 → **remplacée par V5.2 partie 5** |
+| `CAPITAL-RULES.md` | règles de capital v4 (DRAFT) → **remplacées par V5.2 partie 12** |
+| `SURFACES.md`, `SHADOW-CARDS.md`, `SWING-V2-RULES-REVIEW.md` | cartes et surfaces v4 |
+| `BACKLOG.md`, `PLAN-FINIR.md`, `WEEKLY-REVIEW.md`, `ROUND-1-HYPOTHESES.md` | pilotage v4 |
+| `archive/` (19 fichiers) | PRD, accords Priori, revues de semaine — déjà balisé par son propre README |
+
+---
+
+## Où aller maintenant
+
+| Votre question | Le fichier |
+|---|---|
+| C'est quoi ce projet ? | [`../README.md`](../README.md) |
+| Où on en est, qu'est-ce qui attend une décision ? | [`ETAT.md`](ETAT.md) |
+| Comment lire la spec sans lire 68 ko ? | [`GUIDE.md`](GUIDE.md) |
+| Quelles sont les règles de travail ? | [`../CLAUDE.md`](../CLAUDE.md) |
