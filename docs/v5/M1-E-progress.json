@@ -1,0 +1,102 @@
+{
+ "T01": {
+  "decides": {
+   "R_an": 14.0,
+   "SR": 0.56,
+   "calmar_robuste": 0.621,
+   "maxDD_robuste": 22.5,
+   "mean_r": 0.069,
+   "n_trades": 320
+  },
+  "models": {
+   "intrabar": {
+    "R_an": 14.0,
+    "SR": 0.56,
+    "calmar_robuste": 0.621,
+    "maxDD_robuste": 22.5,
+    "mean_r": 0.069,
+    "n_trades": 320
+   }
+  }
+ },
+ "T01-twin": {
+  "decides": {
+   "R_an": -29.0,
+   "SR": -0.3,
+   "calmar_robuste": -0.179,
+   "maxDD_robuste": 161.8,
+   "mean_r": -0.032,
+   "n_trades": 1445
+  },
+  "models": {
+   "intrabar": {
+    "R_an": -29.0,
+    "SR": -0.3,
+    "calmar_robuste": -0.179,
+    "maxDD_robuste": 161.8,
+    "mean_r": -0.032,
+    "n_trades": 1445
+   }
+  }
+ },
+ "T02": {
+  "decides": {
+   "R_an": 5.8,
+   "SR": 0.45,
+   "calmar_robuste": 0.28,
+   "maxDD_robuste": 20.9,
+   "mean_r": 0.112,
+   "n_trades": 83
+  },
+  "models": {
+   "intrabar": {
+    "R_an": 5.8,
+    "SR": 0.45,
+    "calmar_robuste": 0.28,
+    "maxDD_robuste": 20.9,
+    "mean_r": 0.112,
+    "n_trades": 83
+   }
+  }
+ },
+ "T02-twin": {
+  "decides": {
+   "R_an": 38.9,
+   "SR": 0.4,
+   "calmar_robuste": 0.172,
+   "maxDD_robuste": 226.4,
+   "mean_r": 0.041,
+   "n_trades": 1513
+  },
+  "models": {
+   "intrabar": {
+    "R_an": 38.9,
+    "SR": 0.4,
+    "calmar_robuste": 0.172,
+    "maxDD_robuste": 226.4,
+    "mean_r": 0.041,
+    "n_trades": 1513
+   }
+  }
+ },
+ "W-TBH": {
+  "decides": {
+   "R_an": -2.3,
+   "SR": -0.01,
+   "calmar_robuste": -0.008,
+   "maxDD_robuste": 272.1,
+   "mean_r": -0.005,
+   "n_trades": 791
+  },
+  "models": {
+   "intrabar": {
+    "R_an": -2.3,
+    "SR": -0.01,
+    "calmar_robuste": -0.008,
+    "maxDD_robuste": 272.1,
+    "mean_r": -0.005,
+    "n_trades": 791
+   }
+  }
+ }
+}
