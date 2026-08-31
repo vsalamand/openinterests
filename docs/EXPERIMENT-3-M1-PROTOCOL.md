@@ -1,8 +1,9 @@
-# Experiment #3 · M1 — pression de positionnement · PROTOCOLE · DRAFT
+# Experiment #3 · M1 — pression de positionnement · PROTOCOLE · GELÉ (amendé A1)
 
-2026-08-31. Suite du GO conditionnel (faisabilité PASS, 4 seuils tenus,
-coût d'acquisition 0 $). **DRAFT : un tour de revue, puis gel + prereg par
-Vincent. Aucune évaluation d'issue avant gel.**
+2026-08-31. Gelé au commit 4c69157 (revue Codex DOSSIER-003 : 6/6 VALID).
+**Amendement A1 (même jour, PRÉ-OUTCOME — aucune issue lue) : les trois
+conditions de la revue stratégique ChatGPT, 3/3 VALID, intégrées ci-dessous
+(§5.3bis, §5.2). GO d'exécution acquis sous ces conditions.**
 
 ## 1. Question décisionnelle
 
@@ -101,8 +102,34 @@ témoins) est **hashé + pré-enregistré**, puis :
    - **Confirmation positive (GO micro-live)** au regard k : SR ponctuel
      ≥ 0,5 **et** borne basse 90 % > −0,5 **et** jumeau prix-seul ET T-BH
      strictement battus (au sens du §6) **et** validité/parité vertes.
-   - **Ni l'un ni l'autre au regard 4 / à 52 semaines** → **E3-K2′ :
+   - **Ni l'un ni l'autre au regard 4 / au regard terminal** → **E3-K2′ :
      clôture, verdict « indéterminé définitif »** — pas de prolongation.
+   - **Regard terminal (amendement A1, point 3)** : si à T = 52 semaines
+     tous les déclencheurs k n'ont pas été atteints, il y a **UN SEUL regard
+     terminal** sur l'ensemble des données post-T0 disponibles — jamais
+     plusieurs « regards manquants » exécutés sur le même échantillon — puis
+     GO, réfutation, ou E3-K2′.
+
+**3bis. Comparaison aux témoins EN FORWARD — figée avant T0 (amendement A1,
+point 1)** : à chaque regard k, pour chacun des deux témoins (jumeau
+prix-seul, T-BH), calculés sur la MÊME fenêtre (tout le forward accumulé
+T0 → regard k), même univers, même agrégation journalière, même modèle de
+coûts (`pessimistic`) : **métrique = SR de la série journalière** — pas le
+Calmar : sur une fenêtre forward courte, le maxDD est un épisode observé une
+fois, l'argument exact qui a déplacé le Calmar de C2 vers N2 dans V5.2 —
+**battu ssi `SR(candidat) − SR(témoin) > 0,10` ; égalité ou moins = non
+battu.** Aucun choix après observation.
+
+**3ter. Statut du gate GO et regards répétés — figé avant T0 (amendement A1,
+point 2)** : le gate GO micro-live est **délibérément un gate ÉCONOMIQUE de
+pari borné** (doctrine V5.2 §3.5/§5.5), PAS une confirmation statistique :
+le franchir n'affirme aucune preuve — il autorise l'engagement de `C_min`
+sous perte plafonnée (~250 $). Le candidat a jusqu'à 4 occasions de le
+franchir, et ce repeated-looking est traité ainsi : **toute revendication
+CONFIRMATOIRE** (échelle de capital au-delà de `C_min`, verdict N3) utilise
+la borne basse 95 % de `R_an` sur données strictement post-T0 **avec α
+corrigé du nombre de regards effectivement pris** (`α/m`, m ≤ 4, journalisé
+dans LOOKS). Sémantique cohérente : GO = pari borné ; preuve = N3 corrigé.
 4. **Micro-live** : le GO ci-dessus + les préconditions V5.2 §12.1, citées
    pour que ce document soit autonome : validité verte (permutation,
    préfixe), 14 j de parité shadow sans écart inexpliqué, 7 j testnet sans

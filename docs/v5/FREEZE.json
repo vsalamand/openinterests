@@ -11,6 +11,11 @@
     "status": "FROZEN \u2014 E2-0 preconditions then C1, C2; STOP after C2 readout for ChatGPT checkpoint"
   },
   "experiment3": {
+    "amendment_A1": {
+      "date": "2026-08-31",
+      "pre_outcome": true,
+      "what": "ChatGPT strategic review 3/3 VALID: forward witness comparison frozen (SR, pessimistic, margin 0.10), GO gate declared economic bounded-bet (confirmatory claims use alpha/m), single terminal look at 52w"
+    },
     "freeze_commit": "3f2b5100d01a207fdddbc1fabc466d8cad4c2255",
     "frozen_at": "2026-08-31",
     "review": "DOSSIER-003 (Codex): BLOCK 6 objections, all instructed VALID, corrections committed (fe85976)",
@@ -22,7 +27,7 @@
   "protocol": "ROADMAP-V5.2",
   "sha256": {
     "docs/EXPERIMENT-2-PROPOSAL.md": "4bdfc4a4e233a4c599a2c2e280a10b6bacfb907662dcb0031faefbab3cdb8ae3",
-    "docs/EXPERIMENT-3-M1-PROTOCOL.md": "a51607cdd078201dab5bbffd64846a310aeca1884ea135208a07d8c3ab1547ed",
+    "docs/EXPERIMENT-3-M1-PROTOCOL.md": "514aa10e4a6eb4aa88dd536a27f147583aa9cc8bc49c74a2a62c7bc4d41bb8d0",
     "docs/ROADMAP-V5.1.md": "701195e563e345c2954eedd6519a0d25a1745d65e087e3bd30aa88e47f1faf55",
     "docs/ROADMAP-V5.2.md": "b1bfee31ba356856c89ef12f2bcef81080f52b9f58764f0c0e08912ad3210ac4",
     "docs/ROADMAP-V5.md": "34934073383f141ee1b01d34587ba32df0f17a3559864b420eae45d328b4c1c6",
