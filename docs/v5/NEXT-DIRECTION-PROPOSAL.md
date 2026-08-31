@@ -1,8 +1,18 @@
-# Direction suivante · v2 après revue · DRAFT pour décision
+# Direction suivante · v3 après seconde revue · DRAFT pour décision
 
-2026-08-31. Révise la v1 suite à la revue stratégique (BLOCK sur le choix
-exclusif « attendre ou arrêter ») et aux vérifications de
-`DILIGENCE-SOURCES.md`. Toujours une note de direction, pas un protocole.
+2026-08-31. v3 : instruit la seconde revue (3,5/5, GO WITH CONDITIONS
+diligence). **Les 4 objections : VALID** — (1) mécanismes AVANT audit large →
+le livrable devient `MECANISMES-ET-AUDIT.md`, couplé ; (2) l'antériorité à
+Exp1 n'établit PAS la propreté (vérifié : le legacy a exploité des fenêtres
+Binance ≥2023 via `backtest_structure --years 3`, V1→V5) → taxonomie
+exploration / évaluation externe réservée / évaluation HL, la confirmation HL
+étant le forward ; (3) « tick = vitesse de recherche acquise » RETIRÉ — la
+latence dérive de l'horizon de chaque mécanisme, mesures OI sans supposer
+l'observation du sens des positions ni des dealers ; (4) garanties de la
+boucle rendues exécutables (sha épinglé, plafonds écrits, dossier ISOLÉ qui
+ferme le trou « read-only peut lire les bougies de la période Holdout-2 »,
+arrêt sur désaccord persistant plutôt qu'itération jusqu'au GO). Toujours une
+note de direction, pas un protocole.
 
 ## Instruction des objections de la revue
 
@@ -34,8 +44,10 @@ exclusif « attendre ou arrêter ») et aux vérifications de
 La machine devra réagir vite au price action et aux signaux options/spot/
 perps. Conséquences tenues : la **latence de production dérive de la
 demi-vie des mécanismes retenus** — elle sera spécifiée au protocole, pas
-promise ici ; la **vitesse de recherche** est déjà acquise (les données
-qualifiées sont au tick) ; les flux externes peuvent informer des ordres
+promise ici ; la vitesse de
+recherche et la latence de production s'évaluent PAR MÉCANISME (horizon →
+fraîcheur des flux requise → coût de traitement), jamais déduites de la
+granularité des données ; les flux externes peuvent informer des ordres
 directionnels HL sans mandat d'exécution ailleurs ; LLM hors du chemin des
 ordres, inchangé.
 
@@ -58,10 +70,12 @@ d'acquisition chiffré, fenêtres de confirmation disponibles (jamais
 donc exigence de latence, complexité. **C'est là que Vincent choisit la
 direction et le budget** — puis seulement vient un protocole, avec revue.
 
-**La boucle reviewer est opérationnelle** (DOSSIER-001 : cycle complet
-builder → Codex lecture seule → BLOCK 5 objections → instruction →
-corrections, sans intervention de Vincent, borné). Elle servira aux mémos et
-protocoles à venir ; un accord entre modèles reste non-empirique.
+**La boucle reviewer a fait un cycle réel** (DOSSIER-001) ; ses garanties
+sont désormais EXÉCUTABLES et non déclaratives : `scripts/review_loop.sh`
+(sha de commit épinglé dans le brief, dossier isolé ne contenant que les
+artefacts autorisés, `--sandbox read-only`, timeout et budget de tours
+écrits, stdin fermé, arrêt sur erreur/désaccord). Un accord entre modèles
+reste non-empirique.
 
 ## Prochain résultat décidable
 
