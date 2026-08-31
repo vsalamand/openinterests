@@ -16,7 +16,7 @@ tourne**, **qu'est-ce qui attend une décision**, **quelle est la dette**.
 écrans d'élimination ont réfuté leur hypothèse sur données propres. La clause
 de clôture §5.5 n'a PAS été activée — une direction #3 a été ouverte
 (M1, pression de positionnement), faisabilité PASS à coût d'acquisition nul,
-protocole en DRAFT avant gel. Capital engagé : 0 $.**
+protocole gelé et pré-enregistré, étage E ouvert. Capital engagé : 0 $.**
 
 ---
 
@@ -39,7 +39,7 @@ flowchart LR
     end
 
     E2 --> LIVE["D / E / F / G / H<br/><i>ne tournent pas.</i><br/>Elles valident un écran positif"]
-    E2 --> E3["<b>Experiment #3 · M1</b><br/>pression de positionnement<br/>faisabilité PASS · 0 $<br/>protocole DRAFT, non gelé"]
+    E2 --> E3["<b>Experiment #3 · M1</b><br/>pression de positionnement<br/>faisabilité PASS · 0 $<br/>protocole GELÉ · étage E ouvert"]
 
     style V52 fill:#1e3a5f,stroke:#3b82f6,color:#dbeafe
     style E1K fill:#7f1d1d,stroke:#dc2626,color:#fee2e2
@@ -148,7 +148,7 @@ Ce point d'arrêt est atteint.
 | **2** | **Sort du *produit* legacy — pas de ses briques** | `src/` (hors `research/exp1/`), `analysis/`, une partie de `deploy/`. Suit la décision 1. **Périmètre restreint depuis `daa5f58`** : la décision porte sur le produit éditorial décommissionné, jamais sur les briques du registre — connecteurs Binance/Deribit, CVD, volume profile, métriques options, assemblage, et surtout les collecteurs `deploy/hlflow_*` (**collecte irremplaçable, arrêt = escalade Vincent**) et `deploy/hlpos_cron.py` |
 | **3** | **Le checkpoint de revue adversariale sur E2-C2** | Imposé par `FREEZE.json` : STOP après la lecture de E2-C2. Le point d'arrêt est atteint, la revue n'est pas faite |
 | **4** | ~~Formaliser le verdict d'Experiment #2~~ **FAIT** (`fa997b8`) | [`v5/EXPERIMENT-2-VERDICT.md`](v5/EXPERIMENT-2-VERDICT.md) — validé par la revue adversariale (checkpoint E2-C2 : VALID), chaîne d'audit freeze `5208079` / readout `0088374` distinguée, **Holdout-2 scellé et jamais lu** (fenêtre propre préservée pour toute expérience future) |
-| **5** | **Geler et pré-enregistrer le protocole d'Experiment #3 (M1)** | [`EXPERIMENT-3-M1-PROTOCOL.md`](EXPERIMENT-3-M1-PROTOCOL.md) est en **DRAFT** : un tour de revue, puis gel + prereg par Vincent. **Aucune évaluation d'issue ne doit tourner avant le gel.** Architecture en deux étages (exploration tracée sur fenêtres brûlées → confirmation gelée en forward uniquement) — la leçon des deux kills |
+| **5** | ~~Geler et pré-enregistrer le protocole M1~~ **FAIT** (`4c69157`, gel `3f2b510`) | [`EXPERIMENT-3-M1-PROTOCOL.md`](EXPERIMENT-3-M1-PROTOCOL.md) est gelé, hashé dans `v5/FREEZE.json` et pré-enregistré. **L'étage E (exploration tracée) peut commencer.** Architecture en deux étages — exploration sur fenêtres brûlées, puis confirmation gelée en forward uniquement : la leçon des deux kills |
 | **6** | *(refermée)* La clause de clôture §5.5 | Deux kills la mettaient sur la table. Elle n'a pas été activée : la faisabilité M1 est passée (4 seuils tenus, **0 $ d'acquisition**, ~0,5 j d'effort) et une direction #3 est ouverte sur GO conditionnel. À rouvrir si M1 échoue à son tour |
 
 ---

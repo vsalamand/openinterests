@@ -25,7 +25,7 @@ Trois états, et un seul compte pour décider :
 | **`ROADMAP-V5.2.md`** 🔒 | **La spécification.** 68 ko, gelée le 2026-08-31. | Ne le lisez pas en entier — [`GUIDE.md`](GUIDE.md) vous dit quoi lire selon votre question |
 | **`PREREGISTRATIONS.jsonl`** | Le registre append-only des pré-enregistrements. Une hypothèse non enregistrée ici n'existe pas | 8 entrées, la dernière est `experiment-2-freeze` |
 | **`EXPERIMENT-2-PROPOSAL.md`** 🔒 | **Le protocole en cours.** Gelé, pré-enregistré | [`ETAT.md`](ETAT.md) pour savoir où on en est dedans |
-| **`EXPERIMENT-3-M1-PROTOCOL.md`** | **Le protocole suivant — Experiment #3 (M1, pression de positionnement).** DRAFT : un tour de revue, puis gel + pré-enregistrement par Vincent | Aucune évaluation d'issue avant gel |
+| **`EXPERIMENT-3-M1-PROTOCOL.md`** 🔒 | **Le protocole en cours — Experiment #3 (M1, pression de positionnement).** Gelé et pré-enregistré (`3f2b510`) : l'étage E (exploration tracée) peut commencer | Deux étages : exploration sur fenêtres brûlées, puis confirmation gelée en forward uniquement |
 | **`v5/`** | Les sorties de la machine : verdicts, regards, recensements, gel | Voir ci-dessous |
 | `CI-LIMITS.md` | Ce que la CI ne prouve jamais. Explicitement **gardé** par V5.2 partie 13 | 3 ko, à lire une fois |
 | `CHATGPT-HANDOFF.md` | État compact du repo pour le reviewer adversarial externe. Outil de travail, **pas** une spec | Régénéré à chaque checkpoint |
@@ -35,7 +35,7 @@ Trois états, et un seul compte pour décider :
 
 | Fichier | Contenu |
 |---|---|
-| `FREEZE.json` | **Le manifeste de gel.** Les 5 sha256 épinglés, les commits de freeze, l'invariant |
+| `FREEZE.json` | **Le manifeste de gel.** Les sha256 épinglés (6 chemins), les commits de freeze par expérience, l'invariant 10/19 |
 | `EXPERIMENT-1-VERDICT.md` | Verdict d'Experiment #1 : **KILL K1**. Les chiffres, les 3 faits achetés, les anomalies déclarées |
 | `LOOKS.jsonl` | **Le budget de regards.** Chaque évaluation d'issue y est journalisée AVANT de toucher un `R` |
 | `C2-research-readout.json` | La lecture complète de C2 (Exp1). **Contaminé** — aucun seuil d'Exp2 ne peut en dériver |
@@ -62,6 +62,8 @@ destructives qui ont produit la V5.2.
 |---|---|
 | `ROADMAP-V5.md` | Premier jet. **Remplacé par V5.2** |
 | `ROADMAP-V5.1.md` | Deuxième jet. **Remplacé par V5.2** |
+
+Les protocoles d'expérience sont eux aussi épinglés, mais ils restent **vivants** et sont listés plus haut : `ROADMAP-V5.2.md`, `EXPERIMENT-2-PROPOSAL.md`, `EXPERIMENT-3-M1-PROTOCOL.md`, `v5/hl-census-2026-08-31.json`. Six chemins au total sont épinglés dans `v5/FREEZE.json`.
 
 ---
 
