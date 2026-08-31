@@ -67,6 +67,16 @@ if [ -z "${OI_RUNNER_REEXEC:-}" ]; then
   exec bash "$0" "$@"
 fi
 
+# DECOMMISSION GUARD (2026-08-31, Vincent's go on the V5.2 partie-13 kill):
+# the v4 editorial pipeline is decommissioned. The flag file ships in git,
+# so the guard lands via this script's own pull+re-exec on the next cron
+# fire. One dated line proves the cron ran (the watchdog reads it as the
+# mechanism's observable effect), then we stop before any product work.
+if [ -f "deploy/.decommissioned" ]; then
+  echo "$(date -u +%FT%TZ) decommissioned: $(basename "$0") exits (V5.2 partie 13)"
+  exit 0
+fi
+
 # Self-install/refresh the VPS crontab entry (idempotent, audit 2026-08-03):
 # vps-setup.sh used to install a weekdays-only line while the product
 # promises daily check-ins ("checks continue daily") — after a VPS rebuild

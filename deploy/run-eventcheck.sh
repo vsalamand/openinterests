@@ -47,6 +47,12 @@ if [ -z "${OI_RUNNER_REEXEC:-}" ]; then
   exec bash "$0" "$@"
 fi
 
+# DECOMMISSION GUARD (2026-08-31): v4 pipeline decommissioned — V5.2 p.13.
+if [ -f "$(dirname "$0")/.decommissioned" ]; then
+  echo "$(date -u +%FT%TZ) decommissioned: $(basename "$0") exits (V5.2 partie 13)"
+  exit 0
+fi
+
 set -a
 [ -f .env ] && . ./.env
 set +a

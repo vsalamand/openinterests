@@ -59,6 +59,16 @@ if [ -z "${OI_RUNNER_REEXEC:-}" ]; then
   exec bash "$0" "$@"
 fi
 
+# DECOMMISSION GUARD (2026-08-31, Vincent's go on the V5.2 partie-13 kill):
+# the v4 editorial pipeline is decommissioned. The flag file ships in git,
+# so the guard lands via this script's own pull+re-exec on the next cron
+# fire. One dated line proves the cron ran (the watchdog reads it as the
+# mechanism's observable effect), then we stop before any product work.
+if [ -f "deploy/.decommissioned" ]; then
+  echo "$(date -u +%FT%TZ) decommissioned: $(basename "$0") exits (V5.2 partie 13)"
+  exit 0
+fi
+
 # Weekdays only (Vincent 2026-08-02): weekend tape is thin and the reader
 # does not day-trade it. Hard guard so stale crons and fallbacks obey too.
 if [ "$(date -u +%u)" -gt 5 ]; then

@@ -36,6 +36,12 @@ _skip() {
 }
 set -u
 cd "$HOME/openinterests" || exit 0
+
+# DECOMMISSION GUARD (2026-08-31): v4 pipeline decommissioned — V5.2 p.13.
+if [ -f "$(dirname "$0")/.decommissioned" ]; then
+  echo "$(date -u +%FT%TZ) decommissioned: $(basename "$0") exits (V5.2 partie 13)"
+  exit 0
+fi
 exec 9>"$HOME/openinterests/data/.scan.lock"
 flock -n 9 || _skip "another scan pass holds data/.scan.lock"
 exec 7>/tmp/oi-daily.lock
