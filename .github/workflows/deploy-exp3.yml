@@ -1,0 +1,15 @@
+# Déploiement du shadow M1-C1 + archivage sur le VPS, via le runner
+# auto-hébergé. Déclenchement manuel uniquement. La preuve d'effet est
+# imprimée (crontab + ligne t_shadow), conformément à la discipline
+# affirmation -> observable -> preuve -> horodatage.
+name: deploy-exp3
+on: [workflow_dispatch]
+jobs:
+  deploy:
+    runs-on: [self-hosted]
+    timeout-minutes: 15
+    steps:
+      - name: pull latest main
+        run: cd ~/openinterests && git fetch -q origin && git reset --hard -q origin/main
+      - name: install crons + first shadow cycle (T_shadow)
+        run: bash ~/openinterests/deploy/setup-exp3.sh

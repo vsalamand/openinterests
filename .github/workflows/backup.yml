@@ -34,7 +34,7 @@ jobs:
           mkdir -p backup
           ssh -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=20 -i ~/.ssh/id_ed25519 \
             "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
-            'cd ~/openinterests/data && tar czf - --ignore-failed-read metrics.jsonl ratings.jsonl levels_outcomes.jsonl cards.jsonl market_history.jsonl shadow_cards.jsonl findings.jsonl last_weekly_report.txt hlflow_5m_*.jsonl hlwal_*.jsonl hlpos_* scan_5m_*.jsonl scan_5m_perp_*.jsonl archive_5m_*.jsonl hl/forward_*.jsonl.gz 2>/dev/null' \
+            'cd ~/openinterests/data && tar czf - --ignore-failed-read metrics.jsonl ratings.jsonl levels_outcomes.jsonl cards.jsonl market_history.jsonl shadow_cards.jsonl findings.jsonl last_weekly_report.txt hlflow_5m_*.jsonl hlwal_*.jsonl hlpos_* scan_5m_*.jsonl scan_5m_perp_*.jsonl archive_5m_*.jsonl hl/forward_*.jsonl.gz shadow_m1c1.jsonl shadow_oi_binance.jsonl 2>/dev/null' \
             | tar xzf - -C backup
           ls -la backup
       - name: Commit to the vps-data-backup branch
