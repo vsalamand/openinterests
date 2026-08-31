@@ -52,3 +52,4 @@ data/daily_skips.log
 data/hlflow_health.json
 data/dropped_axis_gate.jsonl
 data/telegram_offset.json
+data/binance/
