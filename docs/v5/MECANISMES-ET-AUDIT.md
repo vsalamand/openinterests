@@ -85,6 +85,99 @@ forward.** L'historique achète du développement de candidats, pas des GO.
   coût Tardis le plus élevé. À réexaminer seulement si M1/M2 échouent pour
   des raisons que la microstructure résoudrait.
 
+## 1-bis. Fondements économiques des trois mécanismes (complément demandé par Vincent, 2026-08-31)
+
+Synthèse des fondements DÉJÀ disponibles — littérature externe et faits
+propres du projet — sans nouvel audit. Trois statuts, jamais mélangés :
+**[DOC]** connaissance documentée (littérature académique/praticienne robuste,
+répliquée) · **[HYP]** hypothèse plausible (mécanisme cohérent, preuve
+partielle ou transposée) · **[INC]** inconnue. Les performances de traders et
+les arguments commerciaux de plateformes ne sont comptés nulle part.
+
+### M1 · Pression de positionnement (OI × funding × prix)
+
+- **Origine du rendement attendu — qui paie ?** Le perp a une clientèle à
+  levier contraint. Quand le levier s'encombre d'un côté (OI qui gonfle +
+  funding unilatéral), le débouclage forcé (liquidations, appels de marge)
+  produit un flux d'ordres **insensible au prix**. Se placer face à ce flux
+  capture un transfert du trader contraint vers le porteur de risque
+  directionnel — un transfert mécanique identifiable, pas un artefact
+  statistique. **[DOC]** pour l'existence du canal : microstructure des
+  perpétuels documentée depuis 2016 (le funding EST le prix de
+  l'encombrement) ; cascades de liquidation documentées par la littérature
+  académique et les analyses institutionnelles (épisodes 2020-2021 étudiés :
+  purge d'OI et déplacement de prix concomitants) ; effet carry/funding sur
+  les rendements crypto documenté par plusieurs études (funding élevé →
+  rendements perp subséquents négatifs).
+- **Preuves externes** : [DOC] classe carry-crypto et cascades ci-dessus.
+  [HYP] la magnitude et la persistance POST-2022 (marché plus
+  institutionnalisé), et la transposition à Hyperliquid spécifiquement.
+- **Faits propres du projet (des faits de substrat, pas des validations)** :
+  Exp1/Exp2 ont montré que les signaux prix seuls n'ont rien porté sur ce
+  substrat même à friction nulle — cohérent avec « l'information résiduelle
+  vit dans le positionnement », mais c'est une inférence [HYP], pas une
+  preuve de M1.
+- **Limites connues** : [DOC] l'OI agrégé n'observe ni le sens des positions
+  ni les acteurs ; [DOC] signal épisodique et régime-dépendant ; [HYP] décrue
+  par encombrement (le funding est l'observable le plus regardé du crypto) ;
+  [INC] le slippage réalisé pendant les épisodes mêmes que le mécanisme
+  cible ; [INC] couverture/continuité des données HL (matrice en cours).
+- **Accessibilité** : horizon heures-jours ⇒ latence minutes — **le
+  transfert documenté se produit à un horizon que nos moyens capturent**.
+  Observables bon marché, même venue.
+
+### M2 · Options Deribit (conditionneur ; autonome en second rôle)
+
+- **Origine** : deux canaux. *(i)* Information : la chaîne (IV, skew, OI par
+  strike) agrège une demande informée/de couverture — **[DOC] en actions**
+  (le skew implicite prédit les rendements — littérature établie, p.ex.
+  An-Ang-Bali-Cakici) ; **[HYP] en crypto** (littérature mince, Deribit
+  concentre le flux BTC/ETH). *(ii)* Mécanique : les flux de couverture des
+  dealers modulent la convexité — [DOC] en indices actions (études de
+  gamma-imbalance), **[HYP] en crypto** où la part des dealers est plus
+  faible (réserve V5.2 §7b, maintenue).
+- **Limites connues** : [DOC] l'exposition dealers n'est PAS observable —
+  toute mesure « GEX » est une estimation sous hypothèses ; [DOC] effets
+  concentrés aux expiries ; [DOC] BTC/ETH seulement → transfert aux alts
+  faible ; [INC] pouvoir prédictif crypto net de coûts.
+- **Accessibilité** : données 2019+ existantes, effort modéré — mais le
+  livrable naturel est un CONDITIONNEUR (dépendance actée au DOSSIER-002) ;
+  la forme autonome est l'hypothèse la plus faible des trois.
+
+### M3 · Microstructure L2
+
+- **Origine** : le déséquilibre de flux d'ordres prédit les rendements à
+  court horizon — **le fait de microstructure le mieux documenté qui existe**
+  [DOC] (classe Cont-Kukanov-Stoikov et sa descendance, répliqué sur de
+  nombreux marchés). Qui paie : le trader pressé, capturé par celui qui est
+  DANS la file au bon moment.
+- **La limite qui décide** : [DOC] l'horizon de prédictibilité est
+  secondes-minutes ; la capture est une compétition de latence/priorité de
+  file contre les market makers. **Edge documenté ≠ edge accessible** : pour
+  un opérateur solo REST/VPS, le coût (données tick les plus lourdes, infra
+  événementielle, traitement) et la concurrence sont maximaux. [INC] ce
+  qu'il en resterait à un horizon dégradé accessible.
+
+### Ce que ce complément change à la décision
+
+Classement par **preuve externe documentée** : M3 > M1 > M2. Classement par
+**accessibilité à nos moyens** : M1 > M2 > M3. Le croisement donne la vraie
+raison de la priorité, plus propre que le « 4/5 critères » initial :
+
+> **M1 est le seul mécanisme où un transfert de richesse documenté se
+> produit à un horizon que nos moyens peuvent capturer.** M3 a la meilleure
+> preuve mais à un horizon qui nous est inaccessible ; M2 a la preuve crypto
+> la plus mince des trois — son rang de second programme tient à la
+> disponibilité de ses données et à sa fenêtre réservée potentielle, pas à
+> son dossier de preuves.
+
+Effet net : la priorité M1 sort **renforcée** (et mieux fondée) ; le statut
+de M2 est **affaibli à la marge** (sa justification propre, exigée pour
+toute bascule, devra surmonter la minceur de sa littérature crypto) ; le
+report de M3 est confirmé pour cause d'accessibilité, PAS de preuve — note
+pour l'avenir, sans activation : si la machine industrialise un jour la
+latence, M3 porte la meilleure base documentée.
+
 ## 2. L'audit minimal, ciblé sur ce qui discrimine
 
 | Question discriminante | Sonde | Statut |
