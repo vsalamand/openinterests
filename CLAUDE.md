@@ -51,6 +51,17 @@ passer un critère. Toute révision est une nouvelle version hashée qui
    et leurs docs (RULESET, INTRADAY-*, LEXICON, SHADOW-CARDS, consult/, exemplars/…)
 ```
 
+**Patrimoine technique — [`docs/BRIQUES.md`](docs/BRIQUES.md) fait foi**
+(règle de conservation, Vincent 2026-08-31) : l'abandon d'un produit ou d'une
+stratégie ne rend JAMAIS ses composants supprimables. Consulter le registre
+AVANT toute reconstruction ou achat ; protection effective par
+`tests/test_briques_registry.py` ; mises en réserve réversibles gérées sans
+solliciter Vincent, escalade seulement pour perte irréversible, arrêt d'une
+collecte irremplaçable, ou dépense hors autorisation. Les connecteurs
+Binance/Deribit, CVD, volume profile, métriques options, assemblage et
+collecteurs HL sont des CAPACITÉS du projet — leur usage dans une stratégie
+se justifie, leur existence ne se rediscute pas.
+
 **Les trois règles de la quarantaine :**
 
 1. **Ne pas l'utiliser** pour V5.2+.
