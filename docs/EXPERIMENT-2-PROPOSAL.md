@@ -40,10 +40,27 @@ témoin est PARTIELLE »). La spec déclarée était « long TANT QUE le régime
 est haussier » : H-R1 l'implémente telle quelle (détention continue), avec
 un test doré dédié écrit avant le correctif. Aucun autre écart.
 
-**T-BH (témoin décisionnel)** — le même panier, le même univers
-point-in-time, le même sizing, la même friction, **sans filtre** : long en
-permanence tant que le coin est dans l'univers. C'est le coût d'opportunité
-réel, et tout `Δ` décisionnel se lit contre lui.
+**T-BH (témoin décisionnel), formalisé** — le témoin d'**attribution** :
+même univers point-in-time, même venue, même sizing, mêmes coûts, seule
+différence = le filtre. *(i)* Entrée à l'ouverture 4h suivant l'entrée du
+coin dans le top-25 ; sortie à l'ouverture 4h suivant sa sortie d'univers ;
+clôture forcée au délisting. L'appartenance est son seul « signal ».
+*(ii)* Sizing `1R = 2,5×ATR(14, 4h)` **à l'entrée, figé pour la vie de la
+position** — jamais re-basé, aucun rebalance ; l'ATR ne sert qu'une fois, au
+dénominateur. *(iii)* Frais : même barème taker/slippage, sur ses seules
+entrées/sorties de churn — T-BH trade structurellement moins que H-R1 : le
+biais de friction joue **contre** H-R1. *(iv)* Funding horaire aux taux
+réalisés, payé en continu. *(v)* **Limite déclarée** : T-BH isole la
+contribution du timing dans le même instrument ; il ne répond pas à
+« fallait-il détenir du spot » (autre instrument, sans funding) — question de
+mandat, hors expérience. Tout `Δ` décisionnel se lit contre lui.
+
+**Règle de symétrie, tranchée ici (pré-outcome)** : V5.2 fait survivre une
+position à la sortie d'univers (l'univers ne gate que les entrées), mais la
+sortie d'univers EST la sortie de T-BH — les deux livres divergeraient pour
+une raison étrangère au filtre. **Pour Exp2, la sortie d'univers force la
+clôture dans les DEUX bras** : déviation pré-enregistrée de la convention
+V5.2, motivée par l'attribution, appliquée symétriquement, jamais réglée.
 
 **Descriptif (jamais décisionnel)** : B&H BTC seul (le panier vs l'actif
 unique), et la décomposition funding/frais/prix du R.
@@ -76,10 +93,10 @@ comme le prévoit V5.2 §3.4. La conviction N3 viendra du forward gelé.
 | # | Étape | Regards | GO | KILL |
 |---|---|---|---|---|
 | **E2-0** | Outillage : *(a)* **fix « une évaluation = un regard »** (tous modèles/fenêtres/témoins d'une même évaluation = 1 entrée LOOKS) + test ; *(b)* correctif détention continue H-R1 + doré ; *(c)* **funding 233/233 complet et vérifié** — bloquant, voir §6 ; *(d)* verrou : Research-1 refusée par `evaluate()` pour Exp2 | 0 | tests verts | — |
-| **E2-C1** | Recensement **sans R** sur Research-2 : basculements/an, temps en position, expositions simultanées, `L`, `C_min` re-lu | 0 | — (mesure) | — |
-| **E2-C2** | **Évaluation unique sur Research-2** — H-R1 et T-BH, 3 fills × 2 stops, pessimiste × pire stop décide. **Regard 1/2** | 1 | `R_an(H-R1) > 0` **et** `Calmar_R(H-R1) ≥ Calmar_R(T-BH)`, en ponctuel | **E2-K1** : l'un des deux échoue → **STOP, coût total ~2-3 jours** — pas de rattrapage, pas de variante |
+| **E2-C1** | Recensement **sans R** sur Research-2 : basculements/an, temps en position, expositions simultanées, `L`, **`C_min` re-dérivé par la règle gelée sur les signaux H-R1** (le 2 000 $ d'Exp1 est indicatif, pas hérité) | 0 | — (mesure) | — |
+| **E2-C2** | **Évaluation unique sur Research-2** — H-R1 et T-BH, 3 fills × 2 stops, pessimiste × pire stop décide. **Regard 1/2** | 1 | **Écran d'existence, forme V5.2** : `R_an(H-R1) > 0` et `SR > 0,3` en ponctuel ; réfutation si borne haute 90 % de `SR` < 0,3. La comparaison à T-BH est publiée ici en **descriptif** (même regard, ne fonde rien) — *le Calmar sur 0,74 an pend à un épisode de maxDD observé une fois : la revue ChatGPT a relevé, à raison, que c'est le défaut exact qui avait fait descendre le gate Calmar de C2 vers N2 dans V5.2* | **E2-K1** : l'écran échoue → **STOP, coût total ~2-3 jours** — pas de rattrapage, pas de variante |
 | **E2-D** | Validité : invariance par préfixe (régime 1d inclus) ; permutation | 0 (validité) | fuite exclue | fuite → retour E2-0 |
-| **E2-E** | **Holdout-2, une fois** (**regard 2/2**) + dérivation de `r` + stress de capacité à `C_max` | 1 | **E2-N2** : signe conservé · `Calmar(H-R1) ≥ Calmar(T-BH)` tenu · `R_an/maxDD_robuste ≥ 0,4` (`maxDD_robuste = max(Q95 bootstrap-365j Research-2, maxDD observé Holdout-2)`) | **E2-K2** : dégradation totale ou ratio < 0,4 ou ≤ T-BH |
+| **E2-E** | **Holdout-2, une fois** (**regard 2/2**) + dérivation de `r` + stress de capacité à `C_max` | 1 | **E2-N2** : signe conservé · **`Calmar_robuste(H-R1) ≥ Calmar_robuste(T-BH)` — décisionnel ICI et seulement ici**, avec `maxDD_robuste = max(Q95 bootstrap-365j Research-2, maxDD observé Holdout-2)` calculé **pour chaque bras** · `R_an/maxDD_robuste ≥ 0,4` | **E2-K2** : dégradation totale ou ratio < 0,4 ou ≤ T-BH en robuste |
 | **E2-F/G/H** | *(seulement si E2-N2 passe, et rien n'en est construit avant)* : exécuteur + testnet 7 j → shadow 14 j (parité signal) → **micro-live borné à `C_min` = 2 000 $**, 90 j, gelé | 0 | portes V5.2 §12.1 inchangées | K3/K4/K5 inchangés — **avec l'amendement de signe K3 requis avant G** (incohérence déjà déclarée au handoff) |
 
 **N3 (conviction)** : borne basse 95 % de `R_an` > 0 sur **Holdout-2 +
@@ -116,9 +133,14 @@ au moment du run — biais optimiste déclaré au verdict).
 motif d'inventer un correctif dans cette expérience.
 
 Barre économique : inchangée de V5.2 — `R_an/maxDD_robuste ≥ 0,4` à E2-E,
-K5(c) à 6,2 %/an à `C_max`, tolérance 20 %, kill à 25 %. **Micro-live borné :
-`C_min` = 2 000 $** (courbe C1 re-lue en E2-C1), perte maximale au kill
-= 25 % × 2 000 $ = **500 $**.
+K5(c) à 6,2 %/an à `C_max`, tolérance 20 %, kill à 25 %. **Micro-live borné
+au `C_min` D'EXP2** : ce qui est gelé est la **règle** (survie ≥ 90 % à
+l'arrondi `szDecimals`, arrondi aux 500 $ sup., notionnel min 10 $, `N_max`
+finançable), le nombre est une **sortie** — re-dérivé en E2-C1 sur la
+distribution de signaux de H-R1, puis re-lu avec le `r` dérivé à E2-E, avant
+tout engagement. *Les 2 000 $ d'Exp1 (signaux H1/H2, `r` provisoire 0,5 %)
+ne sont qu'une mesure indicative ; à ce niveau la perte max au kill serait
+25 % × 2 000 = 500 $.*
 
 ## 7. Temps et coût jusqu'au premier verdict utile
 
@@ -161,6 +183,14 @@ Coût API/infra : ~0 $ (données publiques, VPS existant, zéro LLM).
 | 6 | Réutiliser la fenêtre validation de V5.2 comme research d'Exp2 | Changement d'affectation d'une fenêtre | Légitime : jamais lue (LOOKS en fait foi) ; l'affectation est re-déclarée dans le nouveau prereg hashé |
 
 ---
+
+**Revue adversariale ChatGPT (2026-08-31) : GO WITH CONDITIONS — les trois
+objections instruites VALID et intégrées ci-dessus** : (1) le gate Calmar
+retiré de E2-C2 (statistique d'extrême sur 0,74 an), décisionnel à E2-E en
+robuste seulement ; (2) T-BH formalisé (sizing figé à l'entrée, churn
+d'univers, funding continu, limite spot déclarée, symétrie de sortie
+d'univers tranchée) ; (3) `C_min` redevient une sortie mécanique de la règle
+gelée, le 2 000 $ d'Exp1 est indicatif.
 
 *STOP. Aucun backtest, aucun readout Exp2 n'a été exécuté. Prochaine étape :
 revue adversariale ChatGPT de ce document, arbitrages §8, gel + prereg, puis
