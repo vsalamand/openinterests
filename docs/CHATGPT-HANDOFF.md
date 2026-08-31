@@ -284,3 +284,25 @@ Status: DONE / BLOCKED / KILL
 Aux checkpoints critiques, fournir à ChatGPT : le diff des fichiers touchés,
 le readout JSON complet (pas un résumé), l'entrée LOOKS correspondante, et la
 section de spec qui définit le gate invoqué.
+
+## Quoi envoyer, par type de conversation (guide opérateur)
+
+**Base du Project ChatGPT** — chargée une fois, à RAFRAÎCHIR seulement quand
+l'un d'eux change (un gel, un verdict, un amendement) :
+`CHATGPT-HANDOFF.md` · `ROADMAP-V5.2.md` · le protocole d'expérience gelé en
+cours · `PREREGISTRATIONS.jsonl` · `docs/v5/FREEZE.json` · les
+`EXPERIMENT-*-VERDICT.md` · `docs/ETAT.md`. Fichiers **vivants** (se périment
+vite) : `ETAT.md`, `LOOKS.jsonl`, `FREEZE.json`, `PREREGISTRATIONS.jsonl`.
+
+| Situation | À envoyer | À NE PAS envoyer |
+|---|---|---|
+| **Checkpoint d'étape** (readout C1/C2/E…) | Le bloc `### CHECKPOINT` fourni par Claude, verbatim + le readout **JSON complet** + `LOOKS.jsonl` + le census amont + la section §gate du protocole gelé | Un résumé du readout ; toute interprétation |
+| **Revue d'un nouveau protocole** (proposition ExpN) | Le seul document de proposition + une ligne : « la base du Project est à jour au commit `<sha>` » | Les vieilles roadmaps, `docs/archive/` |
+| **Retour d'instruction** (après VALID/INVALID/UNCERTAIN de Claude) | Le texte d'instruction de Claude, verbatim + le diff des fichiers modifiés (`git show <sha>`) | Une reformulation |
+| **Question stratégique/risque** (hors protocole, ex. « Exp3 ou clôture ? ») | `docs/ETAT.md` frais + la question + le rappel de rôle : « conseil stratégique, pas de nouveau protocole ni d'accès aux outcomes scellés » | Les readouts scellés (Holdout-2) |
+| **Anomalie/incident** | Description factuelle + commit + artefact concerné + le sens du biais si connu | Un correctif déjà décidé (l'instruction vient après la revue) |
+| **Amendement de spec** | Le diff exact avant/après + la justification + le nouveau hash | — |
+
+**Trois règles transverses** : toujours citer le commit sha ; toujours le JSON
+complet plutôt qu'un résumé ; jamais rien de `docs/archive/` ni des readouts
+de fenêtres scellées.
