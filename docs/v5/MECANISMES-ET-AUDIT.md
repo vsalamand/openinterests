@@ -102,16 +102,26 @@ les arguments commerciaux de plateformes ne sont comptés nulle part.
   produit un flux d'ordres **insensible au prix**. Se placer face à ce flux
   capture un transfert du trader contraint vers le porteur de risque
   directionnel — un transfert mécanique identifiable, pas un artefact
-  statistique. **[DOC]** pour l'existence du canal : microstructure des
-  perpétuels documentée depuis 2016 (le funding EST le prix de
-  l'encombrement) ; cascades de liquidation documentées par la littérature
-  académique et les analyses institutionnelles (épisodes 2020-2021 étudiés :
-  purge d'OI et déplacement de prix concomitants) ; effet carry/funding sur
-  les rendements crypto documenté par plusieurs études (funding élevé →
-  rendements perp subséquents négatifs).
-- **Preuves externes** : [DOC] classe carry-crypto et cascades ci-dessus.
-  [HYP] la magnitude et la persistance POST-2022 (marché plus
-  institutionnalisé), et la transposition à Hyperliquid spécifiquement.
+  statistique. **Statuts corrigés après l'étude de fond (2026-08-31,
+  3/3 VALID)** : le PHÉNOMÈNE est [DOC] — le carry crypto relie écarts et
+  demande de levier, et le carry élevé au risque de krach ultérieur (BRI,
+  Crypto carry, WP 1087) ; le problème de levier/liquidation est réel
+  (arXiv:2102.04591) ; le funding ancre le perp (arXiv:2310.11771). **La
+  CAPTURE directionnelle exploitable est [HYP]**, avec cinq chaînons
+  manquants explicités par l'étude : l'OI agrégé n'est pas une conviction
+  nette (chaque contrat = 1 long + 1 short, et l'OI en $ monte avec le
+  prix) ; funding élevé ≠ retournement imminent (et funding/prime HL ne
+  sont pas deux confirmations indépendantes) ; accompagner la cascade et
+  acheter son épuisement sont deux trades OPPOSÉS que « la cascade » ne
+  tranche pas ; durée de formation ≠ durée de vie de l'opportunité (donc
+  « heures-jours ⇒ minutes » est [HYP] opérationnelle, pas une dérivation) ;
+  l'exécution se dégrade au moment même du signal (le coût pertinent est
+  celui des épisodes visés).
+- **Preuves externes** : [DOC] le phénomène (réfs ci-dessus) ; [HYP] la
+  prévisibilité, la capture nette, la magnitude post-2022 et la
+  transposition HL — et des incohérences OI/volume/liquidations sont
+  documentées ailleurs (arXiv:2310.14973) : vigilance sur définitions et
+  délais des données.
 - **Faits propres du projet (des faits de substrat, pas des validations)** :
   Exp1/Exp2 ont montré que les signaux prix seuls n'ont rien porté sur ce
   substrat même à friction nulle — cohérent avec « l'information résiduelle
@@ -128,14 +138,18 @@ les arguments commerciaux de plateformes ne sont comptés nulle part.
 
 ### M2 · Options Deribit (conditionneur ; autonome en second rôle)
 
-- **Origine** : deux canaux. *(i)* Information : la chaîne (IV, skew, OI par
-  strike) agrège une demande informée/de couverture — **[DOC] en actions**
-  (le skew implicite prédit les rendements — littérature établie, p.ex.
-  An-Ang-Bali-Cakici) ; **[HYP] en crypto** (littérature mince, Deribit
-  concentre le flux BTC/ETH). *(ii)* Mécanique : les flux de couverture des
-  dealers modulent la convexité — [DOC] en indices actions (études de
-  gamma-imbalance), **[HYP] en crypto** où la part des dealers est plus
-  faible (réserve V5.2 §7b, maintenue).
+- **Origine** : deux canaux. *(i)* Information : **corrigé — une
+  littérature options-Bitcoin EXISTE** (Alexander-Deng-Feng-Wan, « Net
+  Buying Pressure and the Information in Bitcoin Option Trades » :
+  pression de volatilité vs composante directionnelle, ATM ↔ vol, certaines
+  OTM ↔ direction ; + FRL 2024 sur le caractère informé des trades). [DOC] :
+  les trades d'options Bitcoin portent de l'information. [HYP] : une
+  stratégie directionnelle NETTE sur HL en dérive. Trois rôles à ne jamais
+  confondre : prévoir la direction / décrire le risque (l'IV est un prix du
+  risque, pas un sens) / inférer les flux de couverture (sous hypothèses).
+  *(ii)* Mécanique dealers : [DOC] en indices actions, [HYP] en crypto — et
+  le signe du portefeuille dealers reste un MODÈLE, jamais une observation
+  (réserve V5.2 §7b, maintenue).
 - **Limites connues** : [DOC] l'exposition dealers n'est PAS observable —
   toute mesure « GEX » est une estimation sous hypothèses ; [DOC] effets
   concentrés aux expiries ; [DOC] BTC/ETH seulement → transfert aux alts
@@ -146,37 +160,51 @@ les arguments commerciaux de plateformes ne sont comptés nulle part.
 
 ### M3 · Microstructure L2
 
-- **Origine** : le déséquilibre de flux d'ordres prédit les rendements à
-  court horizon — **le fait de microstructure le mieux documenté qui existe**
-  [DOC] (classe Cont-Kukanov-Stoikov et sa descendance, répliqué sur de
-  nombreux marchés). Qui paie : le trader pressé, capturé par celui qui est
-  DANS la file au bon moment.
-- **La limite qui décide** : [DOC] l'horizon de prédictibilité est
-  secondes-minutes ; la capture est une compétition de latence/priorité de
-  file contre les market makers. **Edge documenté ≠ edge accessible** : pour
-  un opérateur solo REST/VPS, le coût (données tick les plus lourdes, infra
-  événementielle, traitement) et la concurrence sont maximaux. [INC] ce
-  qu'il en resterait à un horizon dégradé accessible.
+- **Origine — corrigé** : Cont-Kukanov-Stoikov (arXiv:1011.6402) établit
+  la relation flux-prix **sur le même intervalle** : un IMPACT contemporain
+  [DOC], pas la preuve qu'un flux connu à t finance un profit après t. La
+  prédictibilité à très court horizon est abordée par la littérature
+  microprice (Stoikov) [DOC/HYP] ; la capture anticipative rentable,
+  accessible à nos moyens, nette de sélection adverse et d'ordres non
+  servis, est [INC].
+- **La limite qui décide** : report motivé par la complexité PRÉSUMÉE et
+  la concurrence, pas par une inaccessibilité démontrée ; abaisser la
+  latence ne le promouvrait pas automatiquement. Comprendre spread,
+  profondeur et impact sert M1 et M2 sans activer un troisième programme
+  d'alpha.
 
 ### Ce que ce complément change à la décision
 
-Classement par **preuve externe documentée** : M3 > M1 > M2. Classement par
-**accessibilité à nos moyens** : M1 > M2 > M3. Le croisement donne la vraie
-raison de la priorité, plus propre que le « 4/5 critères » initial :
+**Corrigé après l'étude de fond : le classement global « preuve
+M3 > M1 > M2 » est RETIRÉ** — il comparait des objets différents (impact
+contemporain, risque de financement, information des options), et la
+formule « seul transfert documenté que nos moyens peuvent capturer » est
+retirée avec lui. La comparaison qui décide est celle du **chaînon
+manquant pour NOTRE usage** :
 
-> **M1 est le seul mécanisme où un transfert de richesse documenté se
-> produit à un horizon que nos moyens peuvent capturer.** M3 a la meilleure
-> preuve mais à un horizon qui nous est inaccessible ; M2 a la preuve crypto
-> la plus mince des trois — son rang de second programme tient à la
-> disponibilité de ses données et à sa fenêtre réservée potentielle, pas à
-> son dossier de preuves.
+| | Chaînon documenté | Chaînon manquant pour nous |
+|---|---|---|
+| M1 | le phénomène (levier, fragilité, funding) | prévisibilité → capture nette → adéquation d'horizon (tous [HYP]) |
+| M2 | l'information des trades d'options Bitcoin | la traduction en signal directionnel HL net |
+| M3 | l'impact contemporain du flux | l'anticipation rentable accessible |
 
-Effet net : la priorité M1 sort **renforcée** (et mieux fondée) ; le statut
-de M2 est **affaibli à la marge** (sa justification propre, exigée pour
-toute bascule, devra surmonter la minceur de sa littérature crypto) ; le
-report de M3 est confirmé pour cause d'accessibilité, PAS de preuve — note
-pour l'avenir, sans activation : si la machine industrialise un jour la
-latence, M3 porte la meilleure base documentée.
+Effet net : **M1 reste la priorité — comme investissement de recherche
+CONDITIONNEL** (la recommandation de l'étude elle-même), son dossier étant
+le plus proche du produit et son chaînon manquant précisément ce qu'une
+exploration tracée peut attaquer ; **M2 est légèrement RENFORCÉ** (sa
+littérature crypto existe — ma grille l'avait sous-coté) et reste second
+programme pour limiter la dispersion du travail, pas pour faiblesse
+scientifique ; **M3 différé**, complexité présumée et non inaccessibilité
+démontrée.
+
+**Statut des seuils (clarification demandée)** : les seuils « ≥ 15
+instruments », « marge fraîcheur ≥ 10× » et « effort ≤ 3 jours » sont des
+**hypothèses de travail pré-déclarées** dans ce mémo, figées avant toute
+lecture de données — ils deviennent contraignants au gel du protocole M1
+(votre validation), et restent amendables par vous AVANT ce gel, jamais
+après. Le « ≤ 250 $/an » est différent : c'est le budget opex de V5.2
+DÉJÀ gelé, simplement référencé — aucune règle gelée n'est modifiée
+rétroactivement.
 
 ## 2. L'audit minimal, ciblé sur ce qui discrimine
 
