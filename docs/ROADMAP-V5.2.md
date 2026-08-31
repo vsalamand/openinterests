@@ -685,7 +685,7 @@ risque de faux positif plus qu'il n'augmente l'information** (corollaire 2).
 | **E′** | **T2, seulement si E a un survivant** : H3 + son témoin, H4, surface de paramètres. **Consomme le regard 3/3** | T2 | **1,2 j** | Peut-on améliorer le portefeuille ? | `ΔR_an` positif contre C0, intervalle corrigé compatible | Chaque ajout **durcit z pour tous**. *(Le funding en feature est REPORTÉ post-GO : il ne peut changer aucune décision de capital en V1)* |
 | **F** | Exécuteur HL : SDK, agent wallet, machine à états `TARGET→SUBMITTED→PARTIAL→FILLED→RECONCILED`, réconciliateur idempotent, kill switch | T1 | **2 j** | Le système sait-il exécuter sans se perdre ? | 7 j testnet sans intervention · coupure VPS avec position ouverte récupérée · `UNKNOWN` reconstruit | — |
 | **G** | Shadow live 14 j : signaux journalisés, **aucun ordre** ; parité signal à signal ; calibration du slippage par instrument | T1 | **0,5 j + 14 j** | Le bot produit-il les signaux du backtest ? | Zéro écart de signal inexpliqué | Écarts systématiques → retour à B |
-| **H** | Pre-live gate haché, puis **micro-live à `C_min`** (annexe G.2), 90 j | T1 | **1 j + 90 j** | Le R réel suit-il le R modélisé ? | `R_réalisé − R_modélisé` < 0,05R sur ≥ 60 trades | **K3** ou **K4** |
+| **H** | Pre-live gate haché, puis **micro-live à `C_min`** (annexe G.2), 90 j | T1 | **1 j + 90 j** | Le R réel suit-il le R modélisé ? | `R_modélisé − R_réalisé` < 0,05R sur ≥ 60 trades *(signe corrigé par amendement 2026-08-31 : la sous-performance est l'écart surveillé)* | **K3** ou **K4** |
 
 **Total T1 : 11,5 jours de développement**, ~5 mois calendaires jusqu'à la
 décision 25 k$ dont 90 jours incompressibles. T2 ajoute 1,5 jour, **et seulement
@@ -705,7 +705,7 @@ la preuve n'arrive qu'après le live.
 |---|---|---|
 | **K1** | Aucune hypothèse à `R_an > 0` et `SR > 0,3` en ponctuel ; ou borne haute 90 % de `SR` < 0,3 pour toutes. *(La comparaison à C0 n'est PAS un gate par hypothèse : une jambe diversifiante peut légitimement rendre moins que le bêta témoin. C'est le PORTEFEUILLE qui doit battre C0, en N2 — sinon K2)* | C2 |
 | **K2** | Dégradation totale à N2, ou `R_an / maxDD_robuste` < 0,4 | E |
-| **K3** | `R_réalisé − R_modélisé` > 0,10R sur ≥ 60 trades, sans cause identifiée et corrigée | G / H |
+| **K3** | `R_modélisé − R_réalisé` > 0,10R sur ≥ 60 trades, sans cause identifiée et corrigée *(signe corrigé par amendement 2026-08-31 — tel qu'écrit à l'origine, K3 se déclenchait sur une SURperformance)* | G / H |
 | **K4** | Drawdown live > 1,25 × la tolérance déclarée | Live |
 | **K5** | **Critère économique à l'échelle** (ci-dessous) | 12 mois de live gelé |
 | ~~K6~~ | **Supprimé** — la cadence n'est plus un seuil | — |

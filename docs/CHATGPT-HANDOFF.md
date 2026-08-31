@@ -220,7 +220,7 @@ min 10 $, `N_max` finançable. **Mesuré en C1 : `C_min` = 2 000 $** (survie
 
 | # | Risque | Impact | Mitigation existante | Statut |
 |---|---|---|---|---|
-| 1 | **Signes incohérents K3/porte-H vs porte 25 k$** (§F) | Un gate live inversé | Signalé ; G/H à des mois | **OUVERT — amendement hashé requis avant G** |
+| 1 | **Signes incohérents K3/porte-H vs porte 25 k$** (§F) | Un gate live inversé | Signalé ; G/H à des mois | **CORRIGÉ — amendement hashé 2026-08-31 (autorisation Vincent)** |
 | 2 | Cron d'archivage quotidien non déployé sur VPS | ~1 060 bougies 4h/jour perdues définitivement | Runs manuels pendant la session | **OUVERT — dette n°1** |
 | 3 | Pipeline legacy VPS encore actif (brief shadow, scans) | Dépense quotidienne pour un produit supprimé par V5.2 ; surface d'accident | Quarantaine documentée ; schedules Actions retirés | OUVERT — décision Vincent |
 | 4 | Budget de regards : 4 exécutions journalisées pour 3 | Aucun sur le verdict (K1 : nulle acceptation) ; leçon d'outillage | Anomalie déclarée au verdict ; « 1 évaluation = 1 regard » à coder avant Exp2 | DÉCLARÉ |

@@ -1,9 +1,26 @@
-# Experiment #2 · PROPOSITION DE PROTOCOLE · DRAFT — NON GELÉ
+# Experiment #2 · PROTOCOLE · GELÉ
 
-2026-08-31. **Statut : proposition soumise à revue adversariale (ChatGPT)
-puis décision Vincent. Aucune évaluation d'issue n'a été exécutée et aucune
-ne le sera avant gel + pré-enregistrement.** Rédigée par le builder à partir
-de l'information acquise par Experiment #1 (clos K1, jamais réinterprété).
+2026-08-31. **Statut : GELÉ ET PRÉ-ENREGISTRÉ** après deux passes de revue
+adversariale ChatGPT (6 objections, toutes instruites VALID et intégrées) et
+décision Vincent (GO — FREEZE). Aucune évaluation d'issue exécutée avant ce
+gel. sha256 dans `docs/v5/FREEZE.json`.
+
+**Arbitrages Vincent (2026-08-31, verbatim opérationnel) :**
+1. **Mandat H-R1 long-only : OUI** — le timing de bêta long-only est un
+   candidat légitime au premier système live ; sans préjuger de
+   l'architecture future de la machine.
+2. **Côté short : EXCLU** — toute hypothèse short = challenger/expérience
+   séparée avec son propre pré-enregistrement.
+3. **Économie reconduite** : `C_max` = 100 000 $, `J` = 15 j/an,
+   `V` = 400 $/j, tolérance DD 20 %, kill 25 %, K5(c) = 6,2 %/an.
+   **Le micro-live n'est PAS fixé à 2 000 $** : la règle de dérivation
+   `C_min` est validée, le montant concret sera la sortie mécanique du
+   protocole, connu avant tout engagement.
+4. **Amendement de signe K3 autorisé** — appliqué le même jour à
+   ROADMAP-V5.2.md (K3 et porte H lisent désormais `R_modélisé − R_réalisé`).
+5. **La déviation « stop implicite sur C0 » est documentée comme anomalie
+   spec/code d'Exp1** — pas de rerun, pas de réinterprétation, aucun
+   résultat corrigé ; le doré no-stop d'E2-0 la verrouille pour l'avenir.
 
 ---
 
