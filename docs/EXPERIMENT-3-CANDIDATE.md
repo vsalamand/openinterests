@@ -1,4 +1,4 @@
-# Experiment #3 · CANDIDAT M1-C1 « les deux branches de la contrainte » · GELÉ à T0
+# Experiment #3 · CANDIDAT M1-C1 « les deux branches de la contrainte » · GELÉ à T0 · amendé C-A1 (documentaire, pré-outcome)
 
 Sorti de l'étage E le 2026-08-31 : 3 essais sur 20, ~1,8 j sur 2, registre
 complet dans `docs/v5/M1-TRIALS.jsonl`. **T0 = horodatage du commit de gel.**
@@ -59,3 +59,30 @@ Shadow VPS → regards obligatoires à `N ≥ 40k & T ≥ 8k semaines` (4 max,
 terminal 52 sem). Réfutation : hi90(SR) < 0. GO micro-live (pari borné
 ~250 $ de perte max à `C_min`) : SR ≥ 0,5 ET LB90 > −0,5 ET les deux témoins
 forward battus (SR, marge 0,10) ET validité verte.
+
+
+## Amendement C-A1 (2026-08-31, documentaire, pré-outcome — checkpoint adversarial)
+
+1. **Erratum de registre (objection 1, VALID)** : la ligne T03 de M1-TRIALS
+   disait « une position par (coin,branche) » ; le code évalué était **une
+   position par coin** (m1run.py:110), ce que ce document décrivait déjà.
+   Preuves : 0 signal A∧B au même bar (exclusion mutuelle par le funding) ;
+   29 chevauchements temporels supprimés (5 B-pendant-A, 24 A-pendant-B) —
+   les deux livres diffèrent, celui évalué ET gelé est 1/coin. Erratum
+   append-only au registre ; aucun re-run.
+2. **Règles du gap T0 → activation shadow (objection 2, VALID), figées avant
+   tout regard** : *(a)* la période T0 → activation VÉRIFIÉE du shadow
+   (horodatage journalisé de son premier cycle complet) est du **forward non
+   évaluable** — aucun signal ni trade de cette période n'est reconstruit ou
+   backfillé, jamais ; *(b)* la série évaluée commence à `T_shadow` ;
+   *(c)* **`T` des déclencheurs de regards (8k semaines) et l'horizon
+   terminal (52 sem) se comptent en calendaire depuis T0** — un retard de
+   déploiement CONSOMME la fenêtre du candidat, il ne l'étend pas
+   (non-gamable) ; *(d)* `N` = trades enregistrés par le shadow uniquement.
+3. **Conformité des sources (point 3, CONFORME)** : l'OI live est la même
+   série Binance (`sum_open_interest`) via `fapi openInterestHist` (autre
+   chemin d'accès, même grandeur) — aucune substitution Binance→HL n'est
+   apparue au gel ; le funding est HL aux deux étages ; HL reste le lieu
+   d'exécution et de mesure des outcomes. **Ajout au checklist shadow** : la
+   parité archive↔API de l'OI est mesurée sur jours de recouvrement avant le
+   premier regard (contrôle de données, hors outcome).

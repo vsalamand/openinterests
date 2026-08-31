@@ -18,9 +18,14 @@
     },
     "candidate": {
       "T0": "= timestamp du commit de gel (ci-dessous)",
+      "amendment_C-A1": {
+        "date": "2026-08-31",
+        "pre_outcome": true,
+        "what": "registry erratum (1-pos/coin proven from code, 29 suppressed overlaps censused), gap rules T0->T_shadow (calendar T from T0, series from T_shadow, no backfill), source conformity confirmed (same Binance OI series via API, no substitution)"
+      },
       "name": "M1-C1",
       "registered": "339d2be04f28b98b",
-      "sha256": "3d029f3e7bdb1fccab9253449cf9c2b5811725d8bacae3c30363616ae2f6111d",
+      "sha256": "270bfba73367e0a19dc2c11f13a05cae4a2b360d011c3f9b9eaff72e279cc7f5",
       "stage_E": "3 essais/20, 1.8j/2, gate de sortie PASS"
     },
     "freeze_commit": "3f2b5100d01a207fdddbc1fabc466d8cad4c2255",
