@@ -1,10 +1,26 @@
 # Machine de trading directionnel Hyperliquid · V5.2 · spécification finale
 
-Version 5.2 amendée avant gel, 31 août 2026. **Remplace V5 et V5.1**
+Version 5.2 amendée et gelée, 31 août 2026. **Remplace V5 et V5.1**
 (conservées non modifiées comme trace d'audit — invariant 10). Intègre la revue
 adversariale finale : 3 blockers corrigés, 2 corrections proposées rejetées
-après vérification (annexe F), 6 degrés de liberté résiduels fermés. **Prête à
-être pré-enregistrée.**
+après vérification (annexe F), 6 degrés de liberté résiduels fermés.
+
+**Statut : ce document est l'EXPERIMENT #1 (bootstrap)** de l'objectif
+supérieur — construire à terme la meilleure machine directionnelle
+raisonnablement construisible sur Hyperliquid, maximisant la vitesse
+d'amélioration du R réel sans que le research contamine le capital en
+production (architecture champion/challenger, à concevoir APRÈS le verdict de
+cet experiment, jamais avant). La mission d'Experiment #1 est bornée :
+déterminer aussi vite et proprement que possible si H1/H2 produisent un
+premier portefeuille directionnel crédible et économiquement viable méritant
+un petit capital réel. Critère d'exécution : **time-to-information minimal
+sans dégrader l'intégrité expérimentale.**
+
+**Les quatre arbitrages de l'annexe C sont RENDUS (Vincent, 2026-08-31)** :
+`C_max = 100 000 $` · `J = 15 j/an` · `V = 400 $/j` · tolérance de drawdown
+**20 %** · H3 reste en T2, non activée tant que T1 n'a pas de survivant ·
+doctrine du pari borné **acceptée**. K5(c) exige donc **≥ 6,2 %/an net à
+l'échelle `C_max`** (15×400+250 / 100 000). Enregistrés en annexe G.
 
 ---
 
@@ -540,8 +556,9 @@ réalisés de `fundingHistory`.
 modélisé, et **tout signal dont l'arrondi déplace le risque de plus de 10 % est
 rejeté** — dans le backtest comme en live, par la même fonction. **Contrôle de
 faisabilité obligatoire à l'étape C1 : à 10 000 $, quelle fraction des signaux
-de l'univers survit à cette règle ?** Un système intradable à 10 k$ n'est pas un
-système.
+de l'univers survit à cette règle, en fonction du capital (courbe 2 k$ → 10 k$,
+pas de 500 $) ?** `C_min` en est lu mécaniquement (annexe G.2). Un système
+intradable à petit capital n'est pas un système.
 
 **Trois modèles de fill, et c'est le pessimiste qui décide.**
 
@@ -661,21 +678,21 @@ risque de faux positif plus qu'il n'augmente l'information** (corollaire 2).
 |---|---|---|---|---|---|---|
 | **A** | Archivage 4h/1d/funding, 233 perps délistés inclus + collecte forward (OI, `markPx`, funding cross-venue) | T1 | **1 j** | Le substrat existe-t-il et est-il capturable ? | ≥ 800 k bougies 4h, ≥ 200 instruments à ≥ 1 000 bougies | Archivage impossible → arrêt |
 | **B** | Moteur : `universe_membership` + 3 tests bloquants · résolution unique · 3 modèles de fill × 2 modèles de stop · arrondi de taille · série journalière · bootstrap stationnaire · batterie | T1 | **3-4 j** | — (outillage) | Reproduit à l'octet un jeu doré écrit **avant** ; tests d'invariance verts | — |
-| **C1** | **Recensement des signaux, sans toucher `R`** · faisabilité à 10 k$ · dérivation de `L` | T1 | **0,5 j** | La cadence permet-elle un verdict ? Le système est-il tradable à 10 k$ ? | ≥ 50 entrées par hypothèse | **PIVOT unique** ici (`N=40`). Sous 50 après pivot → indéterminée |
+| **C1** | **Recensement des signaux, sans toucher `R`** · courbe de tradabilité par capital → **`C_min`** (annexe G.2) · dérivation de `L` | T1 | **0,5 j** | La cadence permet-elle un verdict ? Quel est le capital d'entrée minimal viable ? | ≥ 50 entrées par hypothèse | **PIVOT unique** ici (`N=40`). Sous 50 après pivot → indéterminée |
 | **C2** | **Écran d'élimination** — H1, H2, C0 sur research. **Regard 1/3** | T1 | **1 j** | Une famille au prior fort porte-t-elle du R sur HL, net de friction ? | ≥ 1 hypothèse à `R_an > 0` et `SR > 0,3` en ponctuel | **K1** : aucune, ou borne haute 90 % de `SR` < 0,3 pour toutes |
 | **D** | Validité : permutation, invariance de préfixe. **Hors budget de regards.** *(Portées distinctes et complémentaires : la permutation attrape les fuites de pipeline/résolution — un edge qui survit au mélange des rendements futurs lit le futur ; l'invariance de préfixe attrape les fuites de FEATURES — normalisations globales, fenêtres qui débordent. Aucun des deux ne remplace l'autre)* | T1 | **1 j** | Le résultat de C2 est-il une fuite ? | Edge disparaît sous permutation ; features invariantes par préfixe | Edge survit à la permutation → **fuite, retour à B** |
 | **E** | Découverte du portefeuille sur research (**regard 2/3**), gel, puis validation + holdout. **Gate économique N2 + stress de capacité à `C_max`.** Dérivation de `r` | T1 | **1 j** | Le résultat tient-il hors fenêtre, est-il économiquement viable, et porte-t-il l'échelle cible ? | N2 franchi | **K2** : dégradation totale, ou `R_an/maxDD_robuste` < 0,4, ou le portefeuille ne bat pas C0 |
 | **E′** | **T2, seulement si E a un survivant** : H3 + son témoin, H4, surface de paramètres. **Consomme le regard 3/3** | T2 | **1,2 j** | Peut-on améliorer le portefeuille ? | `ΔR_an` positif contre C0, intervalle corrigé compatible | Chaque ajout **durcit z pour tous**. *(Le funding en feature est REPORTÉ post-GO : il ne peut changer aucune décision de capital en V1)* |
 | **F** | Exécuteur HL : SDK, agent wallet, machine à états `TARGET→SUBMITTED→PARTIAL→FILLED→RECONCILED`, réconciliateur idempotent, kill switch | T1 | **2 j** | Le système sait-il exécuter sans se perdre ? | 7 j testnet sans intervention · coupure VPS avec position ouverte récupérée · `UNKNOWN` reconstruit | — |
 | **G** | Shadow live 14 j : signaux journalisés, **aucun ordre** ; parité signal à signal ; calibration du slippage par instrument | T1 | **0,5 j + 14 j** | Le bot produit-il les signaux du backtest ? | Zéro écart de signal inexpliqué | Écarts systématiques → retour à B |
-| **H** | Pre-live gate haché, puis **micro-live 10 k$**, 90 j | T1 | **1 j + 90 j** | Le R réel suit-il le R modélisé ? | `R_réalisé − R_modélisé` < 0,05R sur ≥ 60 trades | **K3** ou **K4** |
+| **H** | Pre-live gate haché, puis **micro-live à `C_min`** (annexe G.2), 90 j | T1 | **1 j + 90 j** | Le R réel suit-il le R modélisé ? | `R_réalisé − R_modélisé` < 0,05R sur ≥ 60 trades | **K3** ou **K4** |
 
 **Total T1 : 11,5 jours de développement**, ~5 mois calendaires jusqu'à la
 décision 25 k$ dont 90 jours incompressibles. T2 ajoute 1,5 jour, **et seulement
 si T1 a produit un survivant**.
 
 **Ce que C établit et ce qu'elle n'établit pas.** C1 donne la cadence, la
-faisabilité à 10 k$ et déclenche le pivot, **sans rien coûter**. C2 élimine les
+la courbe de tradabilité (→ `C_min`) et déclenche le pivot, **sans rien coûter**. C2 élimine les
 estimations ponctuelles négatives. **Ni l'une ni l'autre ne démontre un edge** —
 la puissance n'existe pas sur 1,28 an. Le point de décision réel est l'étape E ;
 la preuve n'arrive qu'après le live.
@@ -709,14 +726,15 @@ inférieur à `J × V + coût opérationnel`. Jamais d'extrapolation linéaire d
 | 100 000 $ | 20 j × 500 $ + 250 $ | **10,2 %** |
 | 200 000 $ | 20 j × 500 $ + 250 $ | **5,1 %** |
 
-**Portes de capital.** → **10 k$** : N1 et N2 franchis · validité verte · verdict
+**Portes de capital** (échelle amendée annexe G.2 : `C_min` → 10 k$ → 25 k$ →
+50 k$ → 100 k$). → **`C_min` (micro-live)** : N1 et N2 franchis · validité verte · verdict
 tenant sous le pire des deux modèles de stop · 14 j de shadow sans écart · 7 j
 testnet · pre-live gate complet (holdout intact, retrait refusé, `UNKNOWN`
 reconstruit, redémarrage VPS avec position ouverte). → **25 k$** : 3 mois live,
 ≥ 60 trades, **écart moyen `R_modélisé − R_réalisé` < 0,05R en estimation
 ponctuelle** (SE attendu ≈ 0,026R à 60 trades : un système bien calibré échoue
 par bruit dans ~3-10 % des cas, et c'est accepté — **un échec de cette porte
-n'est PAS un kill : c'est une retenue à 10 k$, ré-évaluée sur l'échantillon
+n'est PAS un kill : c'est une retenue au palier courant, ré-évaluée sur l'échantillon
 cumulé 30 trades plus tard**, K3 restant le seuil de kill à 0,10R), zéro
 incident sur 4 semaines, DD < 50 % de la tolérance. → **50 k$** : 6 mois, ≥ 150 trades, `R_an/maxDD_robuste` live ≥ 0,4,
 friction réelle dans les 2× du modèle. → **100 k$** : 12 mois, ≥ 300 trades, deux
@@ -874,7 +892,7 @@ pas.
 | E-6 | ~~`v` en unités de base~~ | **VÉRIFIÉ** — `v × close` = `dayNtlVlm` à 1,00 | — |
 | E-7 | `fundingHistory` sans trous sur la fenêtre | Non vérifié | A |
 | E-8 | Les délistés continueront de servir leur historique | Vérifié 10/10 à un instant `t`. **L'archivage de J1 est l'assurance contre une purge** | A |
-| E-9 | Le système est tradable à 10 k$ après arrondi de taille | Non vérifié — **et un système intradable à 10 k$ n'est pas un système** | **C1** |
+| E-9 | Le système est tradable à petit capital après arrondi de taille | Non vérifié — la courbe de tradabilité C1 le mesure et `C_min` en est lu | **C1** |
 | E-10 | Archive S3 `hyperliquid-archive` | Non vérifiée (pas de credentials AWS). Test d'1 h, hors chemin critique | — |
 | E-11 | Seuil de volume de `scheduleCancel` | Non vérifié. **Le dead-man côté client est obligatoire de toute façon** | F |
 
@@ -976,3 +994,56 @@ rétroactivement.
   convention conservatrice contaminée par la microstructure d'aujourd'hui.
 - La décroissance de l'edge TSMOM n'est pas testable en backtest ; seul le
   forward gelé la mesure.
+
+---
+
+# Annexe G · Arbitrages rendus et amendement de capital initial (2026-08-31)
+
+## G.1 Les quatre arbitrages (Vincent, 2026-08-31, verbatim opérationnel)
+
+| Paramètre | Valeur |
+|---|---|
+| `C_max` (taille cible économique/capacité) | **100 000 $** |
+| `J` (jours-opérateur/an, régime stationnaire) | **15** |
+| `V` (valeur d'une journée) | **400 $** |
+| Tolérance de drawdown | **20 %** (K4 kill à 25 %) |
+| H3 | **T2, non activée** tant que T1 n'a pas produit un survivant |
+| Doctrine du pari borné | **Acceptée** : capital réel petit dès les conditions pré-enregistrées franchies, sans attendre la preuve complète |
+
+Conséquences mécaniques : barre K5(c) = **6,2 %/an net à `C_max`** ·
+`r = 20 % / maxDD_robuste` · `N_max = 3 % / r` · rendement attendu sous
+l'hypothèse E-2 (ratio 0,4-0,8) : 8-16 %/an — **la barre K5 est sous le bas de
+la fourchette attendue : l'économie du projet est cohérente d'avance.**
+
+## G.2 Amendement de capital initial · `C_min` remplace le 10 k$ forfaitaire
+
+**Principe (Vincent) : `C_max` est une cible de capacité, pas le capital
+d'entrée. Le premier probe live achète l'information au coût de capital risqué
+minimal.** Le palier d'entrée n'est plus 10 000 $ par défaut : c'est
+**`C_min`, déterminé à l'étape C1** — donc sans toucher `R`, ce qui rend
+l'amendement **libre de contamination** : `C_min` dérive du recensement de
+signaux et de la mécanique de sizing, jamais des résultats.
+
+**Règle de calcul, figée avant que C1 ne tourne** (constantes nouvelles,
+déclarées ici même — c'est le seul degré de liberté ajouté par cet amendement
+et il est fermé avant observation) :
+
+> `C_min` = le plus petit capital, arrondi aux **500 $ supérieurs**, tel que :
+> *(a)* **≥ 90 %** des signaux du recensement C1 survivent à la règle d'arrondi
+> de taille (le pas `szDecimals` déplace le risque de moins de 10 %) ;
+> *(b)* chaque position respecte le **notionnel minimal d'ordre de 10 $** de
+> Hyperliquid (à re-vérifier en étape F sur testnet) ;
+> *(c)* `N_max` positions simultanées sont finançables sous le budget de
+> risque brut de 3 %.
+
+**Échelle de capital amendée** :
+`C_min` → 10 000 $ → 25 000 $ → 50 000 $ → 100 000 $ (= `C_max`).
+La porte `C_min` → 10 k$ porte les preuves de l'ancienne porte 25 k$
+(3 mois live, ≥ 60 trades, écart de suivi < 0,05R ponctuel — échec = retenue,
+jamais kill —, zéro incident sur 4 semaines, DD < 50 % de la tolérance).
+Les portes suivantes gardent leurs preuves inchangées. Les kills K3/K4/K5
+s'appliquent en % et en R : ils sont invariants au capital.
+
+Le contrôle de tradabilité C1 publie la **courbe de survie des signaux en
+fonction du capital** (2 k$ → 10 k$ par pas de 500 $), dont `C_min` est lu
+mécaniquement. Aucun autre critère de survie d'hypothèse ne change.
