@@ -1,0 +1,66 @@
+name: vps-inventory
+# Inventaire LECTURE SEULE du VPS, préalable au décommissionnement des crons v4.
+#
+# Tourne sur le runner auto-hébergé (donc SUR le VPS) : pas de ssh, aucun
+# secret, et les minutes self-hosted ne consomment pas le quota Actions.
+#
+# workflow_dispatch UNIQUEMENT : aucun déclencheur automatique, ce job ne peut
+# pas partir tout seul. Toutes les commandes sont des lectures — rien n'est
+# arrêté, désinstallé ni modifié. L'arrêt effectif des crons sera une décision
+# séparée et explicite de Vincent.
+on:
+  workflow_dispatch: {}
+jobs:
+  inventory:
+    runs-on: [self-hosted, vps]
+    timeout-minutes: 5
+    steps:
+      - name: Identité de la machine
+        run: |
+          echo "user=$(whoami)  host=$(hostname)"
+          uptime
+          echo "disque:"; df -h / | tail -1
+
+      - name: Crontabs
+        run: |
+          echo "--- crontab de $(whoami) ---"
+          crontab -l 2>/dev/null || echo "(aucun)"
+          echo "--- /etc/crontab ---"
+          cat /etc/crontab 2>/dev/null || echo "(absent)"
+          echo "--- /etc/cron.d/ ---"
+          ls -la /etc/cron.d/ 2>/dev/null || echo "(vide)"
+          for f in /etc/cron.d/*; do
+            [ -f "$f" ] && { echo "== $f =="; cat "$f"; }
+          done 2>/dev/null || true
+
+      - name: Crontabs des autres utilisateurs
+        run: |
+          for u in root ubuntu; do
+            echo "--- crontab de $u ---"
+            sudo -n crontab -u "$u" -l 2>/dev/null || echo "(inaccessible sans sudo, ou aucun)"
+          done
+
+      - name: Timers et services systemd
+        run: |
+          echo "--- timers ---"
+          systemctl list-timers --all --no-pager 2>/dev/null | head -30 || echo "(indisponible)"
+          echo "--- services du projet ---"
+          systemctl list-units --type=service --all --no-pager 2>/dev/null \
+            | grep -iE "hlflow|openinterest|runner|actions" || echo "(aucun)"
+
+      - name: État du dépôt sur le VPS
+        run: |
+          for d in "$HOME/openinterests" /home/ubuntu/openinterests /root/openinterests; do
+            if [ -d "$d/.git" ]; then
+              echo "== $d =="
+              git -C "$d" log --oneline -3
+              git -C "$d" status --short | head -20
+              break
+            fi
+          done || echo "(dépôt introuvable)"
+
+      - name: Traces d'exécution récentes
+        run: |
+          for f in "$HOME/openinterests/data/cron.log" /home/ubuntu/openinterests/data/cron.log; do
+            [ -f "$f" ] && { echo "== $f (30 dernières lignes) =="; tail -30 "$f"; break; }
+          done || echo "(aucun journal cron trouvé)"
