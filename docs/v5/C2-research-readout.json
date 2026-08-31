@@ -1,0 +1,200 @@
+{
+ "optimistic": {
+  "close": {
+   "C0": {
+    "R_an": 129.1,
+    "SR": 1.33,
+    "SR_hi90": 2.76,
+    "maxDD_R": 79.97,
+    "mean_r_per_trade": 0.3617,
+    "n_trades": 456,
+    "worst_5d": -33.406,
+    "worst_day": -18.934
+   },
+   "H1": {
+    "R_an": -4.71,
+    "SR": -0.05,
+    "SR_hi90": 0.81,
+    "maxDD_R": 65.25,
+    "mean_r_per_trade": -0.0102,
+    "n_trades": 621,
+    "worst_5d": -30.8,
+    "worst_day": -25.709
+   },
+   "H2": {
+    "R_an": -41.01,
+    "SR": -0.81,
+    "SR_hi90": 0.14,
+    "maxDD_R": 79.22,
+    "mean_r_per_trade": -0.0803,
+    "n_trades": 655,
+    "worst_5d": -18.216,
+    "worst_day": -15.309
+   }
+  },
+  "intrabar": {
+   "C0": {
+    "R_an": 121.79,
+    "SR": 1.36,
+    "SR_hi90": 2.75,
+    "maxDD_R": 70.88,
+    "mean_r_per_trade": 0.3419,
+    "n_trades": 456,
+    "worst_5d": -29.265,
+    "worst_day": -17.764
+   },
+   "H1": {
+    "R_an": -13.22,
+    "SR": -0.15,
+    "SR_hi90": 0.77,
+    "maxDD_R": 71.75,
+    "mean_r_per_trade": -0.0289,
+    "n_trades": 621,
+    "worst_5d": -25.667,
+    "worst_day": -23.416
+   },
+   "H2": {
+    "R_an": -26.09,
+    "SR": -0.58,
+    "SR_hi90": 0.36,
+    "maxDD_R": 56.25,
+    "mean_r_per_trade": -0.0511,
+    "n_trades": 655,
+    "worst_5d": -13.345,
+    "worst_day": -11.677
+   }
+  }
+ },
+ "pessimistic": {
+  "close": {
+   "C0": {
+    "R_an": 111.43,
+    "SR": 1.16,
+    "SR_hi90": 2.57,
+    "maxDD_R": 83.39,
+    "mean_r_per_trade": 0.3116,
+    "n_trades": 456,
+    "worst_5d": -33.901,
+    "worst_day": -19.207
+   },
+   "H1": {
+    "R_an": -20.39,
+    "SR": -0.2,
+    "SR_hi90": 0.66,
+    "maxDD_R": 71.45,
+    "mean_r_per_trade": -0.0427,
+    "n_trades": 621,
+    "worst_5d": -31.341,
+    "worst_day": -25.956
+   },
+   "H2": {
+    "R_an": -63.84,
+    "SR": -1.26,
+    "SR_hi90": -0.29,
+    "maxDD_R": 105.6,
+    "mean_r_per_trade": -0.125,
+    "n_trades": 655,
+    "worst_5d": -18.313,
+    "worst_day": -15.877
+   }
+  },
+  "intrabar": {
+   "C0": {
+    "R_an": 100.19,
+    "SR": 1.13,
+    "SR_hi90": 2.53,
+    "maxDD_R": 80.48,
+    "mean_r_per_trade": 0.2809,
+    "n_trades": 456,
+    "worst_5d": -29.756,
+    "worst_day": -16.395
+   },
+   "H1": {
+    "R_an": -29.24,
+    "SR": -0.34,
+    "SR_hi90": 0.59,
+    "maxDD_R": 77.47,
+    "mean_r_per_trade": -0.0622,
+    "n_trades": 621,
+    "worst_5d": -26.119,
+    "worst_day": -23.569
+   },
+   "H2": {
+    "R_an": -51.14,
+    "SR": -1.13,
+    "SR_hi90": -0.19,
+    "maxDD_R": 83.94,
+    "mean_r_per_trade": -0.1001,
+    "n_trades": 655,
+    "worst_5d": -13.904,
+    "worst_day": -12.228
+   }
+  }
+ },
+ "realistic": {
+  "close": {
+   "C0": {
+    "R_an": 120.2,
+    "SR": 1.25,
+    "SR_hi90": 2.66,
+    "maxDD_R": 80.16,
+    "mean_r_per_trade": 0.3366,
+    "n_trades": 456,
+    "worst_5d": -33.411,
+    "worst_day": -19.009
+   },
+   "H1": {
+    "R_an": -9.07,
+    "SR": -0.09,
+    "SR_hi90": 0.77,
+    "maxDD_R": 67.23,
+    "mean_r_per_trade": -0.0192,
+    "n_trades": 621,
+    "worst_5d": -30.942,
+    "worst_day": -25.773
+   },
+   "H2": {
+    "R_an": -46.99,
+    "SR": -0.93,
+    "SR_hi90": 0.03,
+    "maxDD_R": 85.67,
+    "mean_r_per_trade": -0.092,
+    "n_trades": 655,
+    "worst_5d": -17.665,
+    "worst_day": -15.497
+   }
+  },
+  "intrabar": {
+   "C0": {
+    "R_an": 118.54,
+    "SR": 1.32,
+    "SR_hi90": 2.72,
+    "maxDD_R": 71.88,
+    "mean_r_per_trade": 0.3327,
+    "n_trades": 456,
+    "worst_5d": -29.358,
+    "worst_day": -17.821
+   },
+   "H1": {
+    "R_an": -18.13,
+    "SR": -0.21,
+    "SR_hi90": 0.71,
+    "maxDD_R": 73.48,
+    "mean_r_per_trade": -0.0391,
+    "n_trades": 621,
+    "worst_5d": -25.773,
+    "worst_day": -23.443
+   },
+   "H2": {
+    "R_an": -35.08,
+    "SR": -0.78,
+    "SR_hi90": 0.17,
+    "maxDD_R": 66.02,
+    "mean_r_per_trade": -0.0687,
+    "n_trades": 655,
+    "worst_5d": -13.488,
+    "worst_day": -11.83
+   }
+  }
+ }
+}

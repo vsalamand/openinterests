@@ -15,6 +15,7 @@ import json
 import time
 from pathlib import Path
 
+import json as _json
 from . import data as D
 from . import stats as S
 from .engine import MODELS, resolve_trade, slip_for_rank, atr
@@ -26,6 +27,8 @@ RESEARCH = (1716163200, 1756598400)     # 2024-05-20 .. 2025-08-31 (end excl.)
 VALIDATION = (1756684800, 1780272000)   # 2025-09-01 .. 2026-05-31
 HOLDOUT = (1780272000, 1788220800)      # 2026-06-01 .. 2026-08-31
 LOOKS = Path(__file__).resolve().parents[4] / "docs" / "v5" / "LOOKS.jsonl"
+_META_P = Path(__file__).resolve().parents[4] / "data" / "hl" / "meta.json"
+META = _json.loads(_META_P.read_text()) if _META_P.exists() else {}
 
 
 def ts(d: str) -> int:
@@ -43,9 +46,18 @@ def _entries(window: tuple, top_n: int = 25):
     for w, coins in members.items():
         for rank, coin in enumerate(coins, 1):
             ranks.setdefault((w, coin), rank)
+    #: ONE position per (coin, hypothesis) at a time — a signal that fires
+    #: while the previous position is still open is ignored. Without this
+    #: rule H1 is unimplementable (a Donchian close beyond the band fires
+    #: on EVERY bar of a sustained trend). Mechanical necessity, not a
+    #: tunable: the suppression horizon in this R-free pass is the FORCED
+    #: horizon (the hypothesis's expiry), a deterministic upper bound of
+    #: the true holding; evaluate() re-applies it with actual exits.
+    forced = {"H1": H1["expiry"], "H2": H2["expiry"], "C0": 10 ** 9}
     for coin, cs in c4.items():
         dly = c1d.get(coin, [])
         in_c0 = False
+        open_until = {"H1": -1, "H2": -1}
         for i, b in enumerate(cs[:-1]):
             t = b["t"]
             if not (window[0] <= t < window[1]):
@@ -57,10 +69,12 @@ def _entries(window: tuple, top_n: int = 25):
                 continue
             ctx = daily_context(dly, t)
             s1, s2 = h1_signal(cs, i, ctx), h2_signal(cs, i, ctx)
-            if s1:
+            if s1 and i + 1 > open_until["H1"]:
                 out.append(("H1", coin, i + 1, s1, rank))
-            if s2:
+                open_until["H1"] = i + 1 + forced["H1"]
+            if s2 and i + 1 > open_until["H2"]:
                 out.append(("H2", coin, i + 1, s2, rank))
+                open_until["H2"] = i + 1 + forced["H2"]
             c0 = c0_signal(ctx)
             if c0 and not in_c0:
                 out.append(("C0", coin, i + 1, 1, rank))
@@ -85,12 +99,18 @@ def census(window=RESEARCH, top_n: int = 25) -> dict:
         if eb < len(cs):
             a = atr(cs, eb - 1)
             px = cs[eb]["o"]
-            if a > 0 and px > 0:
+            szd = META.get(coin, {}).get("szDecimals")
+            if a > 0 and px > 0 and szd is not None:
                 stop_pct = 2.5 * a / px
+                step = 10.0 ** (-szd)
                 for cap in range(2000, 10500, 500):
                     risk = 0.005 * cap
                     notional = risk / stop_pct
-                    surv.setdefault(cap, []).append(notional)
+                    units = notional / px
+                    rounded = round(units / step) * step
+                    ok = (rounded > 0 and rounded * px >= 10.0
+                          and abs(rounded - units) / units <= 0.10)
+                    surv.setdefault(cap, []).append(ok)
     mean_hold_days = (sum(bar_hold) / len(bar_hold)) * 4 / 24 if bar_hold else 0
     return {"window_years": round(years, 2),
             "entries_total": len(entries),
@@ -101,9 +121,10 @@ def census(window=RESEARCH, top_n: int = 25) -> dict:
             "top5_coins": sorted(per_coin.items(), key=lambda x: -x[1])[:5],
             "forced_mean_hold_days": round(mean_hold_days, 1),
             "L_bootstrap": max(2.0, round(2 * mean_hold_days, 1)),
-            "notional_curve": {c: {"median": round(sorted(v)[len(v)//2]),
-                                   "min": round(min(v))}
-                               for c, v in sorted(surv.items())}}
+            "survival_curve": {c: round(sum(v) / len(v), 3)
+                               for c, v in sorted(surv.items())},
+            "C_min": next((c for c, v in sorted(surv.items())
+                           if sum(v) / len(v) >= 0.90), None)}
 
 
 def _consume_look(trigger: str) -> None:

@@ -1,0 +1,4 @@
+{"kind": "issue_eval", "n": 1, "trigger": "C2 \u2014 ecran d'elimination initial, protocole V5.2 gele (commit e1bfdef), premiere evaluation d'issue du projet", "ts": 1788173557}
+{"kind": "issue_eval", "n": 2, "trigger": "correction mecanique: L=14 (prereg B-5, derive de C1) au lieu du defaut 4.0 laisse par erreur; publication des trois modeles de fill de la MEME evaluation", "ts": 1788173641}
+{"kind": "issue_eval", "n": 3, "trigger": "modele realistic de la meme evaluation (publication obligatoire \u00a78.5)", "ts": 1788173650}
+{"kind": "issue_eval", "n": 4, "trigger": "modele optimistic de la meme evaluation (publication obligatoire \u00a78.5)", "ts": 1788173660}
