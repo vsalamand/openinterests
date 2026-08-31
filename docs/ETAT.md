@@ -143,7 +143,7 @@ Ce point d'arrêt est atteint.
 | **1** | **Décommissionnement des crons VPS legacy** | Le VPS exécute encore le pipeline v4 en shadow, tous les jours, pour un produit mort. Tant que ces crons tournent, ni le code ni les docs legacy ne peuvent être supprimés (`git reset --hard origin/main` à chaque run). **Bloqué sur un inventaire : le repo ne déclare qu'un cron (`run-daily.sh`, 06:33 UTC) alors que 6 autres runners existent.** Il faut un `crontab -l` du VPS |
 | **2** | **Sort définitif du code legacy** | `src/` (hors `research/exp1/`), `analysis/`, la plupart de `deploy/`. Suit la décision 1 |
 | **3** | **Le checkpoint de revue adversariale sur E2-C2** | Imposé par `FREEZE.json` : STOP après la lecture de E2-C2. Le point d'arrêt est atteint, la revue n'est pas faite |
-| **4** | **Formaliser le verdict d'Experiment #2** | Exp1 a son `EXPERIMENT-1-VERDICT.md`. Exp2 n'a que son readout brut et un message de commit |
+| **4** | ~~Formaliser le verdict d'Experiment #2~~ **FAIT** (`fa997b8`) | [`v5/EXPERIMENT-2-VERDICT.md`](v5/EXPERIMENT-2-VERDICT.md) — validé par la revue adversariale (checkpoint E2-C2 : VALID), chaîne d'audit freeze `5208079` / readout `0088374` distinguée, **Holdout-2 scellé et jamais lu** (fenêtre propre préservée pour toute expérience future) |
 | **5** | **La question de fond : Experiment #3, ou la clause de clôture ?** | Deux expériences, deux kills. V5.2 §5.5 prévoit explicitement le cas : « aucune indéterminée au-dessus de la barre → **arrêt** », et « il n'y a pas d'edge directionnel simple accessible à cette échelle sur HL » **est un résultat**, l'archive restant un actif. Ce n'est pas une décision à prendre dans l'heure, mais elle est désormais posée |
 
 ---
