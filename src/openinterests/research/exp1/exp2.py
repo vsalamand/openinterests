@@ -139,12 +139,13 @@ def census2(window=RESEARCH2) -> dict:
     for arm in ("HR1", "TBH"):
         spans = build_spans(window, arm, c4, c1d, members)
         holds = [(xb - eb) * 4 / 24 for _, eb, xb, _ in spans]
-        # concurrency by day
+        # concurrency by day — one count per (position, day), not per 4h
+        # bar (v1 counted bars: 6x inflation, caught at first census read)
         conc = {}
         for coin, eb, xb, _ in spans:
             cs = c4[coin]
-            for i in range(eb, min(xb, len(cs) - 1)):
-                d = cs[i]["t"] // DAY
+            days = {cs[i]["t"] // DAY for i in range(eb, min(xb, len(cs) - 1))}
+            for d in days:
                 conc[d] = conc.get(d, 0) + 1
         out[arm] = {"positions": len(spans),
                     "entries_per_year": round(len(spans) / years),

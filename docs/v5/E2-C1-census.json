@@ -1,0 +1,42 @@
+{
+ "C_min_provisional_r0.5%": 1000,
+ "HR1": {
+  "concurrency_max": 25,
+  "concurrency_mean": 8.5,
+  "entries_per_year": 358,
+  "mean_hold_days": 8.7,
+  "median_hold_days": 3.0,
+  "positions": 268
+ },
+ "L_bootstrap": 17.4,
+ "TBH": {
+  "concurrency_max": 25,
+  "concurrency_mean": 25.0,
+  "entries_per_year": 114,
+  "mean_hold_days": 80.3,
+  "median_hold_days": 28.0,
+  "positions": 85
+ },
+ "survival_curve": {
+  "1000": 1.0,
+  "1500": 1.0,
+  "2000": 1.0,
+  "2500": 1.0,
+  "3000": 1.0,
+  "3500": 1.0,
+  "4000": 1.0,
+  "4500": 1.0,
+  "5000": 1.0,
+  "5500": 1.0,
+  "6000": 1.0,
+  "6500": 1.0,
+  "7000": 1.0,
+  "7500": 1.0,
+  "8000": 1.0,
+  "8500": 1.0,
+  "9000": 1.0,
+  "9500": 1.0,
+  "10000": 1.0
+ },
+ "window_years": 0.75
+}
