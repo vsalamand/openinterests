@@ -90,7 +90,7 @@ forward.** L'historique achète du développement de candidats, pas des GO.
 | Question discriminante | Sonde | Statut |
 |---|---|---|
 | Le flux OI/funding/mark existe-t-il, à quelle cadence, avec quels champs ? (M1) | Échantillon réel BTC 2025-03-01 | **FAIT — vérifié** (~1,1 s, 11 champs, double timestamp) |
-| Couverture PAR INSTRUMENT dans le temps ? (M1 : un signal de positionnement multi-coins a besoin des alts) | 19 « 1ers du mois » × 6 coins, ranged GET | **EN COURS — anomalie déclarée** : la 1re passe (190 HEAD parallèles) a déclenché un rate-limit du provider ; sonde relancée POLIMENT (séquentielle, 8 s d'écart, backoff), détachée. La matrice s'insérera ici |
+| Couverture PAR INSTRUMENT dans le temps ? (M1 : un signal de positionnement multi-coins a besoin des alts) | « 1ers du mois » × 6 coins, ranged GET | **BLOQUÉE — rate-limit persistant** (>25 min après la passe parallèle fautive ; abandon poli exécuté, un unique retry très espacé programmé à +3 h). **Voie de contournement : l'inventaire S3 `asset_ctxs`** (chiffré, sous le plafond de 100 $ à autoriser) répond MIEUX à la même question — source officielle du venue. La condition de viabilité M1 n°1 reste donc décidable |
 | Champs réels d'`options_chain` ? (M2) | Échantillon gratuit 2020-03-01 | **EN COURS** (même sonde détachée) |
 | Les buckets S3 HL existent-ils ? (M1, voie d'acquisition) | 403 vs contrôle 404 | **CORROBORÉ** — pas « fait » : preuve définitive = HeadBucket authentifié, bloquée par credentials |
 | Profondeur/coût réels S3 `asset_ctxs` | `aws s3 ls --request-payer` | **BLOQUÉ** : credentials AWS (arbitrage budget) |
