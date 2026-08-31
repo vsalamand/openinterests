@@ -29,7 +29,10 @@ d'exister, quel que soit son R_an absolu.
 paramètre modifié** : régime par instrument `close_1d > SMA50_1d` (bougies
 closes seulement) ; univers point-in-time top-25 (règle V5.2 §7 inchangée) ;
 entrée à l'ouverture 4h suivant le basculement ; sortie au basculement
-inverse ; sizing 1R = 2,5×ATR(14) (dénominateur de sizing, pas un stop) ;
+inverse ; sizing 1R = 2,5×ATR(14) (dénominateur de sizing, pas un stop — **aucun ordre
+stop dans aucun des deux bras** : les sorties sont des décisions à la clôture
+exécutées taker, donc la limite mark-vs-last de V5.2 §8.2 est SANS OBJET pour
+cette expérience, en backtest comme en live) ;
 une position par coin ; taker, barème de slippage par rang inchangé ;
 funding horaire facturé aux taux réalisés.
 
@@ -92,12 +95,12 @@ comme le prévoit V5.2 §3.4. La conviction N3 viendra du forward gelé.
 
 | # | Étape | Regards | GO | KILL |
 |---|---|---|---|---|
-| **E2-0** | Outillage : *(a)* **fix « une évaluation = un regard »** (tous modèles/fenêtres/témoins d'une même évaluation = 1 entrée LOOKS) + test ; *(b)* correctif détention continue H-R1 + doré ; *(c)* **funding 233/233 complet et vérifié** — bloquant, voir §6 ; *(d)* verrou : Research-1 refusée par `evaluate()` pour Exp2 | 0 | tests verts | — |
+| **E2-0** | Outillage : *(a)* **fix « une évaluation = un regard »** + test ; *(b)* correctif détention continue H-R1 + doré ; *(c)* **funding 233/233 complet et vérifié** — bloquant, voir §6 ; *(d)* **vrai chemin sans stop** dans le moteur + doré — **divulgation (fait de code, pas de résultat)** : `resolve_trade` pose `level = stop0` inconditionnellement, donc le C0 d'Exp1 portait un stop implicite 2,5×ATR contraire à sa déclaration « dénominateur de sizing seulement » — 3e déviation d'implémentation, biais encore BAISSIER sur le chiffre Exp1 (un stop-out attend le re-flip), chiffre de toute façon contaminé ; *(e)* verrou : Research-1 refusée par `evaluate()` pour Exp2 | 0 | tests verts | — |
 | **E2-C1** | Recensement **sans R** sur Research-2 : basculements/an, temps en position, expositions simultanées, `L`, **`C_min` re-dérivé par la règle gelée sur les signaux H-R1** (le 2 000 $ d'Exp1 est indicatif, pas hérité) | 0 | — (mesure) | — |
-| **E2-C2** | **Évaluation unique sur Research-2** — H-R1 et T-BH, 3 fills × 2 stops, pessimiste × pire stop décide. **Regard 1/2** | 1 | **Écran d'existence, forme V5.2** : `R_an(H-R1) > 0` et `SR > 0,3` en ponctuel ; réfutation si borne haute 90 % de `SR` < 0,3. La comparaison à T-BH est publiée ici en **descriptif** (même regard, ne fonde rien) — *le Calmar sur 0,74 an pend à un épisode de maxDD observé une fois : la revue ChatGPT a relevé, à raison, que c'est le défaut exact qui avait fait descendre le gate Calmar de C2 vers N2 dans V5.2* | **E2-K1** : l'écran échoue → **STOP, coût total ~2-3 jours** — pas de rattrapage, pas de variante |
+| **E2-C2** | **Évaluation unique sur Research-2** — H-R1 et T-BH, **3 modèles de fill, `pessimistic` décide** (la dimension « modèles de stop » est SANS OBJET : aucun des deux bras ne porte d'ordre stop, voir E2-0d). **Regard 1/2** | 1 | **Écran d'existence, forme V5.2** : `R_an(H-R1) > 0` et `SR > 0,3` en ponctuel ; réfutation si borne haute 90 % de `SR` < 0,3. La comparaison à T-BH est publiée ici en **descriptif** (même regard, ne fonde rien) — *le Calmar sur 0,74 an pend à un épisode de maxDD observé une fois : la revue ChatGPT a relevé, à raison, que c'est le défaut exact qui avait fait descendre le gate Calmar de C2 vers N2 dans V5.2* | **E2-K1** : l'écran échoue → **STOP, coût total ~2-3 jours** — pas de rattrapage, pas de variante |
 | **E2-D** | Validité : invariance par préfixe (régime 1d inclus) ; permutation | 0 (validité) | fuite exclue | fuite → retour E2-0 |
 | **E2-E** | **Holdout-2, une fois** (**regard 2/2**) + dérivation de `r` + stress de capacité à `C_max` | 1 | **E2-N2** : signe conservé · **`Calmar_robuste(H-R1) ≥ Calmar_robuste(T-BH)` — décisionnel ICI et seulement ici**, avec `maxDD_robuste = max(Q95 bootstrap-365j Research-2, maxDD observé Holdout-2)` calculé **pour chaque bras** · `R_an/maxDD_robuste ≥ 0,4` | **E2-K2** : dégradation totale ou ratio < 0,4 ou ≤ T-BH en robuste |
-| **E2-F/G/H** | *(seulement si E2-N2 passe, et rien n'en est construit avant)* : exécuteur + testnet 7 j → shadow 14 j (parité signal) → **micro-live borné à `C_min` = 2 000 $**, 90 j, gelé | 0 | portes V5.2 §12.1 inchangées | K3/K4/K5 inchangés — **avec l'amendement de signe K3 requis avant G** (incohérence déjà déclarée au handoff) |
+| **E2-F/G/H** | *(seulement si E2-N2 passe, et rien n'en est construit avant)* : exécuteur + testnet 7 j → shadow 14 j (parité signal) → **micro-live borné au `C_min` DÉRIVÉ d'Exp2** (règle gelée, re-lu avec le `r` d'E2-E ; les 2 000 $ d'Exp1 sont indicatifs), 90 j, gelé | 0 | portes V5.2 §12.1 inchangées | K3/K4/K5 inchangés — **avec l'amendement de signe K3 requis avant G** (incohérence déjà déclarée au handoff) |
 
 **N3 (conviction)** : borne basse 95 % de `R_an` > 0 sur **Holdout-2 +
 forward gelé uniquement**, Bonferroni sur le registre confirmatoire.
@@ -108,9 +111,19 @@ forward gelé uniquement**, Bonferroni sur le registre confirmatoire.
   correction de l'outillage — la leçon des 4/3 d'Exp1 est corrigée AVANT, pas
   après. Aucune exemption ; toute exécution supplémentaire compte,
   `α/(k×m)`.
-- **Registre confirmatoire : 2 tests** — `R_an(H-R1)` sur données propres, et
-  `Calmar(H-R1) − Calmar(T-BH)`. z ≈ 2,24. Tout le reste est descriptif et ne
-  peut fonder aucune acceptation.
+- **Registre confirmatoire : 2 tests** — `R_an(H-R1)` en borne sur données
+  propres, et `Calmar_robuste(H-R1) − Calmar_robuste(T-BH)` à E2-E. z ≈ 2,24.
+- **Statut de l'écran E2-C2, formalisé** : c'est un **gate d'ÉLIMINATION**
+  (le statut N1 de V5.2 — « élimine, ne démontre rien »), PAS un test
+  confirmatoire, et il ne consomme pas la multiplicité. Justification
+  pré-outcome : la correction de multiplicité borne la probabilité de fausse
+  ACCEPTATION ; passer l'écran n'affirme rien (37 % des nulles le passent,
+  caractéristique pré-enregistrée) — un gate qui ne peut que tuer ne produit
+  pas de fausse acceptation. L'effet de sélection qu'il induit (seuls les
+  survivants atteignent E2-E) est neutralisé par construction : l'estimation
+  confirmatoire porte sur **Holdout-2, fenêtre disjointe jamais utilisée par
+  l'écran** — conditionnellement au passage, elle reste non biaisée. Tout le
+  reste est descriptif et ne peut fonder aucune acceptation.
 - Zéro paramètre libre : la spec H-R1 est un copier-coller de la déclaration
   C0 pré-Exp1 ; le seul choix nouveau (T-BH comme témoin) ne comporte aucun
   nombre à régler.
@@ -166,8 +179,9 @@ Coût API/infra : ~0 $ (données publiques, VPS existant, zéro LLM).
 3. **Confirmer l'exclusion du côté short** de cette expérience (différé,
    futur prereg séparé) — ou l'exiger maintenant, ce qui ajoute un slot de
    multiplicité et ~0,5 j.
-4. **Confirmer la reconduction** de `C_max`/`J`/`V`/tolérance et du
-   micro-live à `C_min` = 2 000 $.
+4. **Confirmer la reconduction** de `C_max`/`J`/`V`/tolérance, et que le
+   capital micro-live sera le **`C_min` dérivé d'Exp2** par la règle gelée
+   (2 000 $ Exp1 = indicatif seulement).
 5. L'amendement de signe K3 (déjà signalé) — à hasher avec le gel Exp2 ou
    avant toute étape G.
 
