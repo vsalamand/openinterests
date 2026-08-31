@@ -1,13 +1,18 @@
 {
+  "amended": {
+    "commit": "b59ec38d89c7203b3e909aedb63cd7c5be573aec",
+    "date": "2026-08-31",
+    "what": "annexe G: arbitrages C_max=100k/J=15/V=400/tol=20%/H3-T2/doctrine acceptee + C_min via courbe C1"
+  },
   "freeze_commit": "4e5c1f5d8ac136a9c5ae2feb0a244d980ffb7abe",
   "frozen_at": "2026-08-31",
   "invariant": "invariant 10 / 19: any modification is a new hashed version invalidating prior results",
   "protocol": "ROADMAP-V5.2",
   "sha256": {
     "docs/ROADMAP-V5.1.md": "701195e563e345c2954eedd6519a0d25a1745d65e087e3bd30aa88e47f1faf55",
-    "docs/ROADMAP-V5.2.md": "3d8b605ef60eb13225658d4f59cb44fb8edb667a050f20de209ca262efce50a0",
+    "docs/ROADMAP-V5.2.md": "4632e95669d61e06cbdd3ddcb8415d63e5cdd493319e1f12be3ccce2070618a9",
     "docs/ROADMAP-V5.md": "34934073383f141ee1b01d34587ba32df0f17a3559864b420eae45d328b4c1c6",
     "docs/v5/hl-census-2026-08-31.json": "22ec2f659b11dd66849ed5f85db6e7b5fdb231dacf5529f1112fc6d054ffcace"
   },
-  "status": "FROZEN \u2014 no issue evaluation (C2/E) may run before the annexe C arbitrages are registered; step A does not depend on them"
+  "status": "FROZEN \u2014 arbitrages rendered; C2/E unblocked; execution per partie 11"
 }
