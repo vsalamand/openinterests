@@ -6,8 +6,6 @@ name: eventcheck
 # Déclenchable aussi par push touchant deploy/.eventcheck (canal Claude Code).
 on:
   workflow_dispatch: {}
-  schedule:
-    - cron: "12 0 * * *"
   push:
     paths: ["deploy/.eventcheck"]
     branches-ignore: ["main"]

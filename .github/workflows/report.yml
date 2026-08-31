@@ -34,8 +34,6 @@ name: report
 # et chaque jour à 07:45 UTC.
 on:
   workflow_dispatch: {}
-  schedule:
-    - cron: "45 7 * * *"
   push:
     paths: ["deploy/.report"]
     branches-ignore: ["main"]

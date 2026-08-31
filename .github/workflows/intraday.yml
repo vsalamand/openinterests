@@ -8,8 +8,6 @@ name: intraday
 # Déclenchement manuel : push touchant deploy/.intraday, ou workflow_dispatch.
 on:
   workflow_dispatch: {}
-  schedule:
-    - cron: "7 13 * * 1-5"
   push:
     paths: ["deploy/.intraday"]
     branches-ignore: ["main"]
