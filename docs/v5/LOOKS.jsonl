@@ -2,3 +2,4 @@
 {"kind": "issue_eval", "n": 2, "trigger": "correction mecanique: L=14 (prereg B-5, derive de C1) au lieu du defaut 4.0 laisse par erreur; publication des trois modeles de fill de la MEME evaluation", "ts": 1788173641}
 {"kind": "issue_eval", "n": 3, "trigger": "modele realistic de la meme evaluation (publication obligatoire \u00a78.5)", "ts": 1788173650}
 {"kind": "issue_eval", "n": 4, "trigger": "modele optimistic de la meme evaluation (publication obligatoire \u00a78.5)", "ts": 1788173660}
+{"kind": "issue_eval_exp2", "n": 1, "trigger": "E2-C2 \u2014 ecran d'elimination Exp2, protocole gele (prereg experiment-2-freeze, commit 5208079), L=17.4 de E2-C1, funding 233/233 verifie", "ts": 1788185393}

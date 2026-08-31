@@ -1,0 +1,68 @@
+{
+ "optimistic": {
+  "HR1": {
+   "R_an": -160.67,
+   "SR": -1.17,
+   "SR_hi90": -0.19,
+   "maxDD_obs": 183.61,
+   "maxDD_q95_365": 385.83,
+   "mean_r_per_position": -0.4486,
+   "n_positions": 268,
+   "worst_day": -42.749
+  },
+  "TBH": {
+   "R_an": -403.81,
+   "SR": -1.36,
+   "SR_hi90": -0.24,
+   "maxDD_obs": 451.21,
+   "maxDD_q95_365": 1009.68,
+   "mean_r_per_position": -3.5585,
+   "n_positions": 85,
+   "worst_day": -121.629
+  }
+ },
+ "pessimistic": {
+  "HR1": {
+   "R_an": -176.93,
+   "SR": -1.29,
+   "SR_hi90": -0.3,
+   "maxDD_obs": 192.58,
+   "maxDD_q95_365": 402.98,
+   "mean_r_per_position": -0.495,
+   "n_positions": 268,
+   "worst_day": -42.88
+  },
+  "TBH": {
+   "R_an": -407.7,
+   "SR": -1.37,
+   "SR_hi90": -0.25,
+   "maxDD_obs": 452.4,
+   "maxDD_q95_365": 1013.0,
+   "mean_r_per_position": -3.6036,
+   "n_positions": 85,
+   "worst_day": -121.628
+  }
+ },
+ "realistic": {
+  "HR1": {
+   "R_an": -165.67,
+   "SR": -1.21,
+   "SR_hi90": -0.22,
+   "maxDD_obs": 186.33,
+   "maxDD_q95_365": 390.96,
+   "mean_r_per_position": -0.4629,
+   "n_positions": 268,
+   "worst_day": -42.775
+  },
+  "TBH": {
+   "R_an": -405.19,
+   "SR": -1.37,
+   "SR_hi90": -0.24,
+   "maxDD_obs": 451.61,
+   "maxDD_q95_365": 1010.84,
+   "mean_r_per_position": -3.573,
+   "n_positions": 85,
+   "worst_day": -121.629
+  }
+ }
+}
