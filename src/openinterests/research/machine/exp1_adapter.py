@@ -1,0 +1,496 @@
+"""THE exp1 ADAPTER — drives the S2 battery from the real engine.
+
+Mandate E2. Plan: `docs/machine/E2-DIAGNOSTIC-MANIFEST.md`, committed BEFORE
+the first real run. This module supplies the `measure(variant)` callable the
+E1 battery takes, and nothing else: it computes no verdict, applies no
+threshold, and knows nothing about kills.
+
+WHAT IT REUSES, AND WHY IT REIMPLEMENTS ONE THING
+--------------------------------------------------
+Conservation rule (`BRIQUES.md`): consult before rebuilding. Resolution
+(`engine.resolve_trade` / `resolve_hold`), signals (`signals.h1_signal`,
+`h2_signal`, `c0_signal`, `daily_context`), the point-in-time universe,
+the daily portfolio series and the stationary bootstrap are all reused
+verbatim. No second engine exists.
+
+ONE piece is re-expressed here: the entry-generation loop. `run._entries`
+hardcodes the three frozen hypotheses and offers no hook for a placebo, a
+parameter override or a twin, and the battery needs all three. So
+`_entries_for` takes the signal function as an argument — and
+`tests/test_e2_adapter.py` pins it to reproduce `run._entries` EXACTLY on
+the baseline, for both H1 and H2. It is a validated re-expression, not an
+unchecked copy: if it ever drifts from the historical path, that test goes
+red before any diagnostic is published.
+
+FAIL-CLOSED IS THE POINT
+------------------------
+Every refusal below is a way a diagnostic could quietly read something it
+must not, or silently ignore a perturbation it was asked to apply. E1 was
+blocked five times, always for the same shape of defect: the permissive
+silent path. So here: an unknown `Variant` field combination raises, an
+unsupported arm raises, a window outside the control's allowlist raises,
+Holdout-2 raises, an unknown parameter name raises, a cross-venue request
+raises. Nothing is skipped.
+
+Windows actually read are RECORDED (`windows_read`) rather than declared,
+so the report can carry proof instead of a promise.
+"""
+from __future__ import annotations
+
+import contextlib
+
+from ..exp1 import data as D
+from ..exp1 import exp2 as X2
+from ..exp1 import run as RUN
+from ..exp1 import signals as SIG
+from ..exp1 import stats as S
+from ..exp1.engine import (FEE_RT, STOP_SLIP, atr, donchian, resolve_hold,
+                           resolve_trade, slip_for_rank)
+from ..exp1.universe import WEEK, membership_table
+from . import stress
+
+DAY = 86400
+
+#: The three burnt windows, and the sealed one. Copied from the frozen
+#: modules rather than retyped: `run.RESEARCH`, `exp2.RESEARCH2`,
+#: `exp2.HOLDOUT2`.
+RESEARCH1 = RUN.RESEARCH
+RESEARCH2 = X2.RESEARCH2
+HOLDOUT2 = X2.HOLDOUT2
+
+#: The placebo lag (manifest §4): the mechanism's confirming feature is read
+#: 180 days late, so the trigger keeps its shape while the feature stops
+#: describing the price in front of it. Deterministic, fixed in the
+#: manifest before any run, identical for the three controls, and a LAG
+#: rather than a lead — a forward shift would be lookahead.
+PLACEBO_LAG = 180 * DAY
+
+#: Per-control specification. `window` is the ONLY admissible window.
+CONTROLS = {
+    "H1": {"program": "Exp1", "window": RESEARCH1, "L": 14.0,
+           "kind": "trade", "witnesses": (stress.TWIN, stress.T_BH),
+           "params": {"d_in": 55, "d_out": 20, "stop_mult": 2.5,
+                      "expiry": 60}},
+    "H2": {"program": "Exp1", "window": RESEARCH1, "L": 14.0,
+           "kind": "trade", "witnesses": (stress.TWIN, stress.T_BH),
+           "params": {"z": 3.0, "lookback": 6, "exit_len": 20,
+                      "stop_mult": 2.0, "expiry": 12}},
+    "HR1": {"program": "Exp2", "window": RESEARCH2, "L": 17.4,
+            "kind": "hold", "witnesses": (stress.T_BH,),
+            "params": {"sma_regime": 50}},
+}
+
+_PARAM_OWNER = {"d_in": "H1", "d_out": "H1", "z": "H2", "lookback": "H2",
+                "exit_len": "H2", "sma_regime": "HR1",
+                "stop_mult": None, "expiry": None}
+
+
+class AdapterRefusal(Exception):
+    """The adapter refuses rather than measuring something else than what
+    it was asked for. Every raise site is a silent-permissive path that
+    would otherwise publish a diagnostic nobody could trust."""
+
+
+# ----------------------------------------------------------------- loading
+
+_CACHE: dict = {}
+
+
+def _candles(interval: str) -> dict:
+    """Memoised archive read. `data.load_candles` is a pure function of the
+    interval over an immutable, committed archive, so caching it changes no
+    semantics — it only stops K-S2e's 20-odd variants from re-reading and
+    re-parsing the same gzip twenty times."""
+    if interval not in _CACHE:
+        _CACHE[interval] = D.load_candles(interval)
+    return _CACHE[interval]
+
+
+def _funding() -> dict:
+    if "funding" not in _CACHE:
+        _CACHE["funding"] = D.load_funding()
+    return _CACHE["funding"]
+
+
+# ------------------------------------------------------- frozen parameters
+
+@contextlib.contextmanager
+def _overridden(control: str, overrides: dict):
+    """Temporarily apply `param_overrides` to the FROZEN signal parameters.
+
+    The frozen dicts are mutated IN PLACE and restored in `finally`, because
+    `signals.h1_signal` and `run._entries` both close over those exact
+    objects: rebinding would leave one of them reading the old values, and
+    copying the signal bodies to make them parameterisable would duplicate
+    the mechanism the conservation rule says not to rebuild. A test asserts
+    the frozen values come back even when the body raises.
+    """
+    saved_h1, saved_h2 = dict(SIG.H1), dict(SIG.H2)
+    saved_sma, saved_sma_x2 = SIG.SMA_REGIME, X2.SMA_REGIME
+    try:
+        for key, value in overrides.items():
+            if key not in _PARAM_OWNER:
+                raise AdapterRefusal(
+                    f"paramètre inconnu {key!r} — les seuls perturbables "
+                    f"sont {sorted(_PARAM_OWNER)}")
+            owner = _PARAM_OWNER[key]
+            if owner is not None and owner != control:
+                raise AdapterRefusal(
+                    f"paramètre {key!r} appartient à {owner}, pas à "
+                    f"{control} — une perturbation qui ne s'applique pas "
+                    "n'est jamais ignorée en silence")
+            if key == "sma_regime":
+                SIG.SMA_REGIME = int(value)
+                X2.SMA_REGIME = int(value)
+            elif control == "H1":
+                SIG.H1[key] = value
+            else:
+                SIG.H2[key] = value
+        yield
+    finally:
+        SIG.H1.clear(), SIG.H1.update(saved_h1)
+        SIG.H2.clear(), SIG.H2.update(saved_h2)
+        SIG.SMA_REGIME, X2.SMA_REGIME = saved_sma, saved_sma_x2
+
+
+# ------------------------------------------------------ entry generation
+
+def _entries_for(signal_fn, forced: int, window: tuple, top_n: int,
+                 lag: int = 0) -> list:
+    """[(coin, entry_bar, side, rank)] — the entry loop of `run._entries`,
+    with the signal function injected.
+
+    Pinned to reproduce `run._entries` exactly on the baseline (see the
+    module docstring). `lag` shifts the DAILY CONTEXT into the past, which
+    is how the placebo is applied without touching the trigger's shape.
+    """
+    c4, c1d = _candles("4h"), _candles("1d")
+    members = membership_table(c1d, window[0], window[1], top_n)
+    ranks = {}
+    for w, coins in members.items():
+        for rank, coin in enumerate(coins, 1):
+            ranks.setdefault((w, coin), rank)
+    out = []
+    for coin, cs in c4.items():
+        dly = c1d.get(coin, [])
+        open_until = -1
+        prev_on = False
+        for i, b in enumerate(cs[:-1]):
+            t = b["t"]
+            if not (window[0] <= t < window[1]):
+                continue
+            w = t - ((t - 4 * DAY) % WEEK)
+            rank = ranks.get((w, coin))
+            if rank is None:
+                prev_on = False
+                continue
+            ctx = SIG.daily_context(dly, t - lag)
+            side = signal_fn(cs, i, ctx)
+            if forced == 0:                      # C0-style edge trigger
+                if side and not prev_on:
+                    out.append((coin, i + 1, side, rank))
+                prev_on = bool(side)
+                continue
+            if side and i + 1 > open_until:
+                out.append((coin, i + 1, side, rank))
+                open_until = i + 1 + forced
+    return out
+
+
+def _twin_h1(cs, i, ctx):
+    """H1's price-only twin: the Donchian-55 break WITHOUT the ret_30d
+    confirmation. Reuses `engine.donchian`; only the mechanism feature is
+    removed, which is what a price-only twin means."""
+    if i < SIG.H1["d_in"] or ctx is None:
+        return 0
+    if cs[i]["c"] > donchian(cs, i, SIG.H1["d_in"], hi=True):
+        return 1
+    if cs[i]["c"] < donchian(cs, i, SIG.H1["d_in"], hi=False):
+        return -1
+    return 0
+
+
+def _twin_h2(cs, i, ctx):
+    """H2's price-only twin: the |ret_6| > z*ATR reversal WITHOUT the daily
+    regime condition. Direction is taken as mean-reverting on the move."""
+    lb = SIG.H2["lookback"]
+    if i < lb + 14 or ctx is None:
+        return 0
+    a = atr(cs, i)
+    if a <= 0 or cs[i - lb]["c"] <= 0:
+        return 0
+    move = cs[i]["c"] - cs[i - lb]["c"]
+    if move < -SIG.H2["z"] * a:
+        return 1
+    if move > SIG.H2["z"] * a:
+        return -1
+    return 0
+
+
+def _hr1_spans(window: tuple, top_n: int, lag: int) -> list:
+    """H-R1 spans with the regime flips lagged by `lag` (0 = the historical
+    path). Built from `exp2`'s own primitives — `_regime_flips`,
+    `_member_spans`, `_bar_at_or_after`, `_rank_of` — so the span semantics
+    stay the frozen ones."""
+    c4, c1d = _candles("4h"), _candles("1d")
+    members = membership_table(c1d, window[0], window[1], top_n)
+    out = []
+    for coin, cs in c4.items():
+        dly = c1d.get(coin, [])
+        flips = [(eff + lag, up) for eff, up in X2._regime_flips(dly)]
+        for m0, m1 in X2._member_spans(members, coin, window):
+            pre = [u for e, u in flips if e <= m0]
+            segs, cur = [], (m0 if (pre and pre[-1]) else None)
+            for eff, up in flips:
+                if eff <= m0:
+                    continue
+                if eff >= m1:
+                    break
+                if up and cur is None:
+                    cur = eff
+                elif not up and cur is not None:
+                    segs.append((cur, eff))
+                    cur = None
+            if cur is not None:
+                segs.append((cur, m1))
+            for s0, s1 in segs:
+                eb = X2._bar_at_or_after(cs, s0)
+                xb = X2._bar_at_or_after(cs, s1)
+                if eb is None:
+                    continue
+                if xb is None:
+                    xb = len(cs) - 1
+                if xb > eb:
+                    out.append((coin, eb, xb, X2._rank_of(members, coin, s0)))
+    return out
+
+
+# ------------------------------------------------------------- resolution
+
+def _slip(rank: int, variant) -> float:
+    """Pessimistic slippage, then the variant's adverse modifiers.
+
+    `worst_fill` forces the WORST rank tier for every position regardless of
+    its real rank; `cost_mult` multiplies on top. They are separate levers
+    on purpose — one hits the fill, the other the fees — so K-S2b and K-S2a
+    cannot be confused for one another.
+    """
+    base = slip_for_rank(99 if variant.worst_fill else rank, pessimistic=True)
+    return base * variant.cost_mult
+
+
+def _metrics(trades: list, window: tuple, L: float, by_coin: bool) -> "stress.Arm":
+    series = S.daily_series([t["marks"] for t in trades], *window)
+    ra = S.r_an(series)
+    dd_dist = S.bootstrap(series, L, S.max_dd, reps=1000, path_len=365)
+    ddr = max(S.pct(dd_dist, 0.95), S.max_dd(series))
+    per_coin = None
+    if by_coin:
+        grouped: dict = {}
+        for t in trades:
+            grouped.setdefault(t["_coin"], []).append(t["marks"])
+        per_coin = {c: S.r_an(S.daily_series(m, *window))
+                    for c, m in grouped.items()}
+    return stress.Arm(
+        r_an=ra, calmar_robuste=(ra / ddr) if ddr > 0 else None,
+        per_coin_r_an=per_coin, n_trades=len(trades))
+
+
+class Exp1Measure:
+    """`measure(variant) -> {arm: Arm}` for ONE diagnostic control.
+
+    Stateless with respect to outcomes: it resolves what the variant asks
+    for and hands back numbers. It never writes a file, never touches
+    `LOOKS.jsonl`, and never calls `run.evaluate` or `exp2.evaluate2` — the
+    two functions that would consume a look.
+    """
+
+    def __init__(self, control: str):
+        if control not in CONTROLS:
+            raise AdapterRefusal(
+                f"contrôle inconnu {control!r} — les trois diagnostics sont "
+                f"{sorted(CONTROLS)}")
+        self.control = control
+        self.spec = CONTROLS[control]
+        #: PROOF, not a declaration: every window actually resolved.
+        self.windows_read: list = []
+
+    # -- window allowlist, fail-closed ---------------------------------
+    def _window(self, variant) -> tuple:
+        allowed = self.spec["window"]
+        w = tuple(variant.window) if variant.window else allowed
+        if len(w) != 2 or not all(isinstance(x, int) for x in w) or w[0] >= w[1]:
+            raise AdapterRefusal(f"fenêtre malformée {w!r}")
+        if w[0] < HOLDOUT2[1] and HOLDOUT2[0] < w[1]:
+            raise AdapterRefusal(
+                f"HOLDOUT-2 {HOLDOUT2} est SCELLÉ — aucun stage n'y a droit "
+                "par défaut (MACHINE-V2 §1.2.3) ; ouverture unique sur "
+                "décision Vincent, pré-enregistrée AVANT")
+        if not (allowed[0] <= w[0] and w[1] <= allowed[1]):
+            raise AdapterRefusal(
+                f"fenêtre {w} hors de l'allowlist de {self.control} "
+                f"{allowed} — une sous-période diagnostique ne peut être "
+                "qu'un sous-intervalle de la fenêtre déclarée au manifeste")
+        if w not in self.windows_read:
+            self.windows_read.append(w)
+        return w
+
+    # -- one arm --------------------------------------------------------
+    def _resolve_trade_arm(self, entries, window, variant) -> "stress.Arm":
+        funding = _funding()
+        c4 = _candles("4h")
+        p = dict(self.spec["params"])
+        p.update({k: v for k, v in variant.param_overrides})
+        if self.control == "H1":
+            ek, el = "donchian", int(p["d_out"])
+        else:
+            ek, el = "sma", int(p["exit_len"])
+        best = None
+        for stop_model in ("intrabar", "close"):
+            trades = []
+            for coin, eb, side, rank in entries:
+                cs = c4[coin]
+                tr = resolve_trade(
+                    cs, entry_bar=eb + variant.entry_delay_bars, side=side,
+                    stop_mult=float(p["stop_mult"]), exit_kind=ek,
+                    exit_len=el, expiry=int(p["expiry"]),
+                    slip=_slip(rank, variant),
+                    stop_slip=2 * STOP_SLIP * variant.cost_mult,
+                    fee_rt=2 * FEE_RT * variant.cost_mult,
+                    stop_model=stop_model,
+                    funding=self._funding_for(coin, variant))
+                if tr:
+                    tr["_coin"] = coin
+                    trades.append(tr)
+            arm = _metrics(trades, window, self.spec["L"], by_coin=True)
+            # THE WORST OF THE TWO STOP MODELS DECIDES (V5.2 §8.5).
+            if best is None or arm.r_an < best.r_an:
+                best = arm
+        return best
+
+    def _resolve_hold_arm(self, spans, window, variant) -> "stress.Arm":
+        c4 = _candles("4h")
+        trades = []
+        for coin, eb, xb, rank in spans:
+            tr = resolve_hold(
+                c4[coin], entry_bar=eb + variant.entry_delay_bars,
+                exit_bar=xb, slip=_slip(rank, variant),
+                fee_rt=2 * FEE_RT * variant.cost_mult,
+                funding=self._funding_for(coin, variant))
+            if tr:
+                tr["_coin"] = coin
+                trades.append(tr)
+        return _metrics(trades, window, self.spec["L"], by_coin=True)
+
+    def _funding_for(self, coin: str, variant):
+        f = _funding().get(coin)
+        if f is None or variant.funding_shock in (0.0, 1.0):
+            return f
+        return {h: r * variant.funding_shock for h, r in f.items()}
+
+    # -- the callable the battery holds ---------------------------------
+    def __call__(self, variant) -> dict:
+        if variant.venue is not None:
+            raise AdapterRefusal(
+                f"transfert inter-venue demandé ({variant.venue!r}) : "
+                "l'archive est Hyperliquid seule pour ces trois contrôles — "
+                "aucun transfert n'est mesurable, et une option qui ne fait "
+                "rien est un mensonge d'API (manifeste §5)")
+        window = self._window(variant)
+        top_n = int(variant.top_n) if variant.top_n else 25
+        drop = set(variant.drop_coins)
+        overrides = {k: v for k, v in variant.param_overrides}
+        lag = PLACEBO_LAG if variant.placebo else 0
+        out = {}
+        with _overridden(self.control, overrides):
+            for arm in variant.arms:
+                out[arm] = self._arm(arm, window, top_n, drop, lag, variant)
+        return out
+
+    def _arm(self, arm, window, top_n, drop, lag, variant) -> "stress.Arm":
+        known = (stress.CANDIDATE, stress.PLACEBO, stress.T_BH, "c0")
+        if arm not in known + self.spec["witnesses"]:
+            raise AdapterRefusal(
+                f"arme {arm!r} non définie pour {self.control} — armes "
+                f"disponibles : {sorted(set(known + self.spec['witnesses']))}")
+        if arm == stress.TWIN and self.control == "HR1":
+            raise AdapterRefusal(
+                "H-R1 n'a pas de jumeau prix-seul : son mécanisme EST le "
+                "régime dérivé du prix, il n'y a aucune feature non-prix à "
+                "retirer (manifeste §4). Témoin unique : T-BH")
+        if arm == stress.T_BH:
+            spans = [s for s in X2.build_spans(
+                window, "TBH", _candles("4h"), _candles("1d"),
+                membership_table(_candles("1d"), window[0], window[1], top_n))
+                if s[0] not in drop]
+            return self._resolve_hold_arm(spans, window, variant)
+        if self.control == "HR1":
+            spans = [s for s in _hr1_spans(window, top_n,
+                                           lag if arm != stress.T_BH else 0)
+                     if s[0] not in drop]
+            return self._resolve_hold_arm(spans, window, variant)
+        # H1 / H2 family
+        if arm == stress.CANDIDATE or arm == stress.PLACEBO:
+            fn = SIG.h1_signal if self.control == "H1" else SIG.h2_signal
+            forced = int(SIG.H1["expiry"] if self.control == "H1"
+                         else SIG.H2["expiry"])
+            use_lag = lag if arm == stress.PLACEBO else 0
+        elif arm == stress.TWIN:
+            fn = _twin_h1 if self.control == "H1" else _twin_h2
+            forced = int(SIG.H1["expiry"] if self.control == "H1"
+                         else SIG.H2["expiry"])
+            use_lag = 0
+        else:                                   # c0, diagnostic only
+            fn, forced, use_lag = (lambda cs, i, ctx: SIG.c0_signal(ctx)), 0, 0
+        entries = [e for e in _entries_for(fn, forced, window, top_n, use_lag)
+                   if e[0] not in drop]
+        if forced == 0:                          # C0 holds to expiry 60
+            return self._c0_arm(entries, window, variant)
+        return self._resolve_trade_arm(entries, window, variant)
+
+    def _c0_arm(self, entries, window, variant) -> "stress.Arm":
+        """C0 is resolved as the historical readout does: no stop path of
+        its own, expiry 60 bars, exit_kind 'none' (`run.evaluate`'s
+        `exit_of["C0"]`)."""
+        c4 = _candles("4h")
+        best = None
+        for stop_model in ("intrabar", "close"):
+            trades = []
+            for coin, eb, side, rank in entries:
+                tr = resolve_trade(
+                    c4[coin], entry_bar=eb + variant.entry_delay_bars,
+                    side=side, stop_mult=2.5, exit_kind="none", exit_len=0,
+                    expiry=60, slip=_slip(rank, variant),
+                    stop_slip=2 * STOP_SLIP * variant.cost_mult,
+                    fee_rt=2 * FEE_RT * variant.cost_mult,
+                    stop_model=stop_model,
+                    funding=self._funding_for(coin, variant))
+                if tr:
+                    tr["_coin"] = coin
+                    trades.append(tr)
+            arm = _metrics(trades, window, self.spec["L"], by_coin=True)
+            if best is None or arm.r_an < best.r_an:
+                best = arm
+        return best
+
+
+def candidate_for(control: str) -> "stress.Candidate":
+    """The `stress.Candidate` describing one diagnostic control.
+
+    `sha_bundle` is NOT a candidate freeze hash — there is no candidate and
+    no T0 here. It identifies the diagnostic bundle, and says so.
+    """
+    spec = CONTROLS[control]
+    numeric = {k: v for k, v in spec["params"].items()}
+    return stress.Candidate(
+        name=f"E2-DIAG-{control}",
+        sha_bundle=f"e2diag-{control}",
+        frozen_params=numeric,
+        placebo_spec=(
+            f"contexte/régime décalé de +{PLACEBO_LAG // DAY} jours "
+            "(lag déterministe, manifeste §4, fixé avant tout run) — "
+            "la forme du déclencheur est conservée, la feature de "
+            "confirmation ne décrit plus le prix qu'elle précède"),
+        witnesses=spec["witnesses"],
+        cross_venues=(),
+    )
