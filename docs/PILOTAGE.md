@@ -72,6 +72,27 @@ décevante, Fable ne rejoue pas la conversation. Fable **n'est pas
 délégable** : un sous-agent frais n'hérite pas du contexte, et un `fork` qui
 en hérite tourne sur le modèle du parent.
 
+**Revue indépendante — format (convention Vincent, 2026-09-01).** ChatGPT est
+strictement **READ-ONLY** : aucun fichier, patch, commit, branche, registre,
+PR ni artefact modifié. Une revue = **un message consolidé** transmis par
+Vincent, que les annotations localisées complètent sans jamais le remplacer ;
+toute annotation porte chemin relatif, ligne ou plage minimale, **et le SHA du
+commit revu** — sans lui elle périme au premier commit. **L'orientation suit
+l'artefact, jamais le modèle actif** : spec ou protocole → objection, risque,
+arbitrage adverse ; code → comportement observé et critère d'acceptation
+testable. Le reviewer **ne propose jamais de correctif** : un reviewer qui
+écrit le patch devient auteur, et la revue cesse d'être indépendante. Claude
+répond à **chaque** objection — VALID → correction + preuve ; INVALID →
+contradiction argumentée + preuve ; UNCERTAIN → escalade à Vincent :
+satisfaire une objection fausse pour la clore dégrade le code. Chaque revue
+porte une ligne « Dans le périmètre / Hors périmètre », des sévérités
+**BLOCKER** (bloque le merge ou le stage suivant) / **IMPORTANT** (avant usage
+décisionnel) / **MINOR** (ne bloque pas le chemin décisionnel), des « à
+vérifier » formulés en **conditions testables**, et se termine par un
+**verdict** et la **prochaine action autorisée**. Vincent porte l'équivalent
+aux instructions du projet ChatGPT, pour les conversations qui ne chargent pas
+le repo.
+
 ---
 *Sources : spec `ROADMAP-V5.2` + `EXPERIMENT-3-M1-PROTOCOL` (gelés,
 `docs/v5/FREEZE.json`) · état daté `docs/ETAT.md` · patrimoine
