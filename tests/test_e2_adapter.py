@@ -36,8 +36,9 @@ def _sha(path):
 def test_the_entry_loop_reproduces_run_entries_exactly():
     """LA JUSTIFICATION DE LA SEULE RÉEXPRESSION DU MODULE. Comparé en
     `bound=False`, parce que la boucle historique tournait sur des séries
-    NON tronquées ; les runs publiés, eux, sont bornés (manifeste §8.2). `_entries_for`
-    n'est pas une copie non vérifiée de `run._entries` : il en reproduit la
+    NON tronquées ; les runs publiés, eux, sont bornés (manifeste §8.2).
+    `_entries_for` n'est pas une copie non vérifiée de `run._entries` :
+    il en reproduit la
     sortie tuple pour tuple, pour les trois familles d'entrées. S'il dérive
     un jour du chemin historique, ce test rougit avant qu'un diagnostic ne
     soit publié."""
