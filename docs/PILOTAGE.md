@@ -29,6 +29,29 @@ cronés sur le VPS, backup couvrant les collectes.
 challengers (`docs/MACHINE-V2.md`, gelée après revue ChatGPT GO FREEZE ;
 tour de contrôle `docs/machine/CONTROL-TOWER.md`). S'applique aux
 challengers futurs ; M1-C1 grandfathered sous son protocole propre.
+**R3 gelée (2026-09-01, dernière modification, mandat Vincent)** : §1.0bis
+*North Star & Operating Metrics* — le cap économique et ses cinq métriques
+primaires vivent dans la spec, plus dans la mémoire des conversations.
+**Toute nouvelle tâche nomme l'incertitude décisionnelle qu'elle réduit et
+la métrique primaire qu'elle protège** ; sophistication de research qui
+retarde le capital réel sans réduction matérielle du risque = ne pas faire.
+Et **§5bis Migration legacy** (décision Vincent après revue ChatGPT) :
+règle générale, non nominative — la ré-instanciation V2, une seule fois, à
+règle strictement identique, d'un candidat gelé avant V2, vivant et sans
+regard, ne consomme pas le quota mensuel de gels (elle compte partout
+ailleurs). Ensemble éligible fermé : {Stratégie Positionnement, candidat
+historique (M1-C1)}. Le candidat historique continue **intact** sous son
+protocole ; il est **hors chemin critique V2**. R3 remplace R2 sans rien
+invalider (aucun candidat V2).
+**Prochain mandat (Opus, thread neuf, depuis la spec gelée)** : la
+migration de la Stratégie Positionnement (programme, bundle avec filiation,
+crash-test historique (S2), validation technique (S3)) **et** l'exécuteur
+HL (micro-live, S4) en parallèle ; chaque mandat passe par §1.0bis ; le
+harnais à aligner d'abord (§7.7 : verrou prereg, compteur throttle).
+**Convention de nommage (Vincent 2026-09-01)** : dans la documentation
+humaine, noms descriptifs d'abord — « Stratégie Positionnement »,
+« Crash-test historique », « Validation technique », « Micro-live » — codes
+techniques entre parenthèses, pour l'audit seulement.
 **Mandat E1 (harnais) CLOS et mergé** le 2026-09-01 après quatre tours de
 revue : batterie S2, registre, sources append-only, Control Tower
 entièrement régénérable. **Mandat E2 CLOS et mergé** le 2026-09-01

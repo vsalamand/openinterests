@@ -34,11 +34,18 @@
     "status": "FROZEN \u2014 stage E (traced exploration) may begin; confirmation strictly post-candidate-T0; dead zone 2026-09-01->T0"
   },
   "machine_v2": {
-    "freeze_commit": "1fe00b38f83338260f704a39da3329c74f731fd9",
+    "freeze_commit": "857e4cbd4cddcf6ec930504637b90f7caa53d803",
     "frozen_at": "2026-09-01",
-    "review": "ChatGPT strategic review, all pre-outcome: R0 GO WITH CONDITIONS (3/3 integrated: plan-based sequential correction, machine-wide selection doctrine, S4 terminal) then R1 GO FREEZE WITH ONE AMENDMENT (champion = mandatory published comparator, never a hard gate for first C_min; S2 negative controls diagnostic-only; finality clause §1.0)",
-    "sha256": "49e884e24c92cc8eab3b601faa28d908e4f377d4eaf5b909d3fac5c203fef604",
-    "status": "FROZEN — applies to future challengers only; M1-C1 grandfathered under EXPERIMENT-3-M1-PROTOCOL (A1); execution mandate (harness, tests) separate, not started"
+    "revision": "R3",
+    "sha256": "803924b742ab9a3588da35074db1f21123a718deb2387fc674853e23fc567bf3",
+    "review": "ChatGPT strategic review, all pre-outcome: R0 GO WITH CONDITIONS (3/3 integrated: plan-based sequential correction, machine-wide selection doctrine, S4 terminal) then R1 GO FREEZE WITH ONE AMENDMENT (champion = mandatory published comparator, never a hard gate for first C_min; S2 negative controls diagnostic-only; finality clause §1.0); R3 (Vincent mandate, same day, pre-outcome; ChatGPT review GO WITH CONDITIONS on the migration rule — four protections VALID, §1.2.2 scope narrowed as instructed): §1.0bis North Star & Operating Metrics (five primary metrics on append-only sources, task-governance rule, M1-C1 off the V2 critical path) + §5bis general legacy-migration rule (one re-instantiation under V2 of a pre-V2, alive, zero-look candidate with strictly identical rules does not consume the monthly new-freeze quota; counts everywhere else; eligible set closed at freeze = {M1-C1}; a legacy look after the new T0 leaves the migrated candidate its own post-T0 under its pre-registered gates, the window stays burned machine-wide for any new selection, both readings are correlated evidence); §1.0/§4.2/§5/§6.2 aligned; §2–§6 gates/kills/thresholds unchanged",
+    "status": "FROZEN (R3) — applies to future challengers and to §5bis legacy re-instantiations; M1-C1 itself grandfathered under EXPERIMENT-3-M1-PROTOCOL (A1), untouched; E1/E2 harness built against R2 remains valid (no gate/kill/threshold changed); harness alignment deferred §7.7 (Control Tower KPI line + throttle counter, prereg single-candidate lock, fill journal); any further mandate goes through §1.0bis governance",
+    "superseded": {
+      "revision": "R2",
+      "freeze_commit": "1fe00b38f83338260f704a39da3329c74f731fd9",
+      "sha256": "49e884e24c92cc8eab3b601faa28d908e4f377d4eaf5b909d3fac5c203fef604",
+      "note": "replaced by R3 the same day, before any candidate entered the V2 pipeline — nothing invalidated"
+    }
   },
   "freeze_commit": "4e5c1f5d8ac136a9c5ae2feb0a244d980ffb7abe",
   "frozen_at": "2026-08-31",
@@ -46,7 +53,7 @@
   "protocol": "ROADMAP-V5.2",
   "sha256": {
     "docs/EXPERIMENT-2-PROPOSAL.md": "4bdfc4a4e233a4c599a2c2e280a10b6bacfb907662dcb0031faefbab3cdb8ae3",
-    "docs/MACHINE-V2.md": "49e884e24c92cc8eab3b601faa28d908e4f377d4eaf5b909d3fac5c203fef604",
+    "docs/MACHINE-V2.md": "803924b742ab9a3588da35074db1f21123a718deb2387fc674853e23fc567bf3",
     "docs/EXPERIMENT-3-M1-PROTOCOL.md": "514aa10e4a6eb4aa88dd536a27f147583aa9cc8bc49c74a2a62c7bc4d41bb8d0",
     "docs/ROADMAP-V5.1.md": "701195e563e345c2954eedd6519a0d25a1745d65e087e3bd30aa88e47f1faf55",
     "docs/ROADMAP-V5.2.md": "b1bfee31ba356856c89ef12f2bcef81080f52b9f58764f0c0e08912ad3210ac4",
