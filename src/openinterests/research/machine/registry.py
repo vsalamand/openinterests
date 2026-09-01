@@ -8,7 +8,7 @@ was believed on the day, which is the only thing a registry is for.
 THE STATE MACHINE IS THE POINT
 ------------------------------
     EXPLORING -> FROZEN -> STRESSED -> SHADOW -> MICRO_LIVE
-                                            -> CHAMPION | KILLED | INDETERMINATE
+        -> CHAMPION | KILLED | INDETERMINATE
 
 "Aucune autre transition. Un retour en arrière n'existe pas : un candidat
 modifié est un candidat neuf" (§2). Enforcing that in code rather than in a
