@@ -28,8 +28,17 @@ cronés sur le VPS, backup couvrant les collectes.
 **Adopté (2026-09-01)** : **Machine V2** — l'architecture d'usine à
 challengers (`docs/MACHINE-V2.md`, gelée après revue ChatGPT GO FREEZE ;
 tour de contrôle `docs/machine/CONTROL-TOWER.md`). S'applique aux
-challengers futurs ; M1-C1 grandfathered sous son protocole propre ;
-l'exécution (harnais) est un mandat séparé, pas encore lancé.
+challengers futurs ; M1-C1 grandfathered sous son protocole propre.
+**Mandat E1 (harnais) CLOS et mergé** le 2026-09-01 après quatre tours de
+revue : batterie S2, registre, sources append-only, Control Tower
+entièrement régénérable. **E2 attend son mandat** — il commence par
+l'adaptateur exp1 (la batterie n'a jamais tourné contre le moteur réel),
+ses gardes sur les fenêtres admissibles, puis H1/H2/H-R1 en diagnostic
+seulement, sans calibration.
+**Contrainte active — throttle §5 dépassé (arbitrage Vincent 2026-09-01)** :
+interprétation rétrospective et machine-wide, H1+H2+H-R1+M1-C1 comptent →
+**4/2**. **Aucun nouveau gel de candidat** jusqu'à la sortie effective de
+la fenêtre (~2026-09-30). N'empêche ni E2 ni le shadow M1-C1.
 **Incertitude principale** : le candidat vient d'une exploration sur fenêtres
 brûlées dont la sous-période récente était plate — le forward tranche, et lui
 seul.
