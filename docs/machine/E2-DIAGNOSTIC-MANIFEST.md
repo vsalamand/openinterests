@@ -140,7 +140,7 @@ réellement** l'exécution ; tout champ non supporté par un contrôle donné
 | `entry_delay_bars` | `entry_bar += n` (bougies 4h). L'entrée décalée hors série ⇒ trade abandonné, compté dans le rapport. |
 | `worst_fill` | slippage forcé au **pire palier de rang** (5 bp) pour toutes les positions, quel que soit le rang réel, en plus du doublement pessimiste. Distinct de `cost_mult` : frappe le fill, pas les frais. |
 | `placebo` | remplace le contexte 1d (H1/H2) ou les flips de régime (H-R1) par leur version **décalée de +180 j**, cf. §4. |
-| `drop_coins` | les coins nommés sont retirés de l'univers et de la génération d'entrées (jackknife). |
+| `drop_coins` | les positions sur les coins nommés ne sont pas prises (jackknife *leave-one-out sur l'ensemble réalisé*). **L'univers n'est PAS re-classé** : retirer un coin du top-25 décalerait le rang de tous les autres, et le jackknife mesurerait alors deux choses à la fois — la concentration ET un changement d'univers. Précision apportée AVANT le premier run. |
 | `param_overrides` | écrase les paramètres gelés du §3, par nom (`d_in`, `d_out`, `stop_mult`, `expiry`, `z`, `lookback`, `exit_len`, `sma_regime`). Un nom inconnu **lève**. |
 | `top_n` | passé à `universe.membership_table(top_n=…)`. |
 | `window` | sous-intervalle de la fenêtre autorisée ; **hors allowlist ⇒ lève**. |
