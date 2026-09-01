@@ -1,0 +1,61 @@
+# Pilotage — le point unique
+
+*Règle d'origine : `PILOTAGE-PROJET` (Vincent, 2026-09-01). Ce fichier répond
+en une page à : où sommes-nous, pourquoi cette étape, quoi ensuite, qui agit.
+Il POINTE vers les sources, il ne les duplique pas. Mis à jour à chaque
+changement de phase ou décision importante.*
+
+## 1 · Cap (stable)
+
+Machine de trading directionnel Hyperliquid maximisant la probabilité
+raisonnable de R net réel et durable ET la vitesse d'amélioration de ce R —
+sous contraintes de drawdown, capital, capacité, temps, complexité,
+overfitting. La machine s'améliore par **champion/challenger** : production
+protégée, recherche séparée, validation sur données admissibles, promotion
+pré-enregistrée. Jamais de réoptimisation automatique du champion sur ses
+propres données ; jamais de recherche « jusqu'au premier résultat positif ».
+
+## 2 · Position actuelle (2026-09-01)
+
+**Phase : Experiment #3 (M1, pression de positionnement) — étage C ACTIF**
+depuis `T_shadow = 2026-09-01 06:56 UTC` (candidat M1-C1 gelé à
+`T0 = 2026-08-31 22:57 +02`, sha `docs/v5/FREEZE.json`).
+**Acquis** : archive substrat (2,27 M bougies HL + funding 233/233 + OI
+Binance 15 pleins), moteur golden-pinné, candidat sorti de l'exploration en
+3 essais/20 (Calmar_robuste 0,831 vs témoins ≤ −0,008), shadow + archivage
+cronés sur le VPS, backup couvrant les collectes.
+**Clos** : Exp1 (K1), Exp2 (E2-K1) — jamais rouverts. Holdout-2 scellé.
+**Incertitude principale** : le candidat vient d'une exploration sur fenêtres
+brûlées dont la sous-période récente était plate — le forward tranche, et lui
+seul.
+
+## 3 · Pourquoi cette étape
+
+Le shadow forward est **l'unique génération de preuve admissible** restante
+(tout l'historique propre a été consommé par Exp1/Exp2). Périmètre du
+candidat : OI/funding/prix, 20 symboles, hold 3 j. Périmètre durable de la
+machine : tout le registre `docs/BRIQUES.md` — l'un ne borne pas l'autre.
+M1-C1 est le **premier challenger** de la future boucle ; s'il passe ses
+regards, il devient le premier champion (micro-live borné).
+
+## 4 · Prochaine décision, et le livrable qui la permet
+
+**Premier regard forward obligatoire** : dès `N ≥ 40 trades ET T ≥ 8 sem`
+(≈ fin octobre 2026) — livrable = readout du journal shadow aux gates gelés
+(réfutation hi90(SR) < 0 ; GO micro-live SR ≥ 0,5 & LB90 > −0,5 & témoins
+battus & validité verte). D'ici là : **aucune décision, aucune retouche,
+aucun regard**. Seul événement qui avance la date : un incident matériel
+(parité/data/exécution).
+
+## 5 · Qui agit
+
+**Claude** construit, exécute, surveille — sans solliciter Vincent.
+**ChatGPT** : prochain checkpoint = incident matériel OU premier regard,
+rien d'autre (sa propre directive). **Vincent** : aucun arbitrage en attente
+— le prochain sera le GO micro-live (~250 $ de perte max), si et seulement si
+le gate le propose.
+
+---
+*Sources : spec `ROADMAP-V5.2` + `EXPERIMENT-3-M1-PROTOCOL` (gelés,
+`docs/v5/FREEZE.json`) · état daté `docs/ETAT.md` · patrimoine
+`docs/BRIQUES.md` · registre `docs/PREREGISTRATIONS.jsonl`.*

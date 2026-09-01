@@ -4,6 +4,13 @@ Machine de trading **directionnel Hyperliquid**. Un lecteur : Vincent.
 **Répondre en français ; code, commits et docs techniques en anglais.**
 Le VPS UE exécute la production ; ce repo est tout le système.
 
+**Pilotage — lire d'abord [`docs/PILOTAGE.md`](docs/PILOTAGE.md)** (règle
+Vincent 2026-09-01) : le point unique « où/pourquoi/ensuite/qui », à
+rafraîchir à chaque changement de phase, et dont le format en 5 points ouvre
+chaque nouvelle conversation et chaque décision importante. Vincent ne
+transporte plus le contexte : les passages Claude ↔ ChatGPT passent par les
+artefacts et la boucle de revue, bornés à une décision par échange.
+
 **Pour se situer :** [`README.md`](README.md) · état daté →
 [`docs/ETAT.md`](docs/ETAT.md) · carte de `docs/` →
 [`docs/README.md`](docs/README.md) · lecture de la spec →
