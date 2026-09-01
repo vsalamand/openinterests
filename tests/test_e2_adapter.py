@@ -2,8 +2,11 @@
 
 Tests d'acceptation du mandat E2, à passer AVANT tout diagnostic publié.
 Ils tournent sur l'archive réelle `data/hl/` (lecture seule) et sur les
-seules fenêtres brûlées autorisées ; Holdout-2 n'est jamais lu — c'est
-l'objet d'un test.
+seules fenêtres brûlées autorisées ; **aucune donnée remise aux calculs de
+ces runs ne provient de Holdout-2** — c'est l'objet d'un test. Affirmation
+bornée à dessein : elle porte sur les séries remises aux consommateurs du
+chemin corrigé, jamais sur la fenêtre « en général » (arbitrage Vincent,
+`docs/machine/DATA-EPOCHS.md`).
 
 L'archive est chargée une fois pour toute la session (mémoïsation dans
 l'adaptateur), donc le premier test paie ~10 s et les suivants sont
