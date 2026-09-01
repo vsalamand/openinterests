@@ -1,42 +1,41 @@
-"""`docs/machine/CONTROL-TOWER.md` — the VIEW, regenerated from the JSONL.
+"""`docs/machine/CONTROL-TOWER.md` — the VIEW, regenerated from the sources.
 
 Spec: `docs/MACHINE-V2.md` §4 — "Deux fichiers, un principe : le JSONL est
 la vérité, le MD est une vue." This module is the arrow between them.
 
-WHAT IS DERIVABLE, AND WHAT IS HONESTLY NOT
--------------------------------------------
-The registry holds one line per transition of the V2 machine. From it we
-can derive, mechanically and without judgement: the candidate table, M
-(candidates ever entered in MICRO_LIVE — an INPUT of the S4.10 gate, §4.2),
-engaged capital and aggregate max loss against the §5 envelope, the kill
-rate per stage, and the rolling-month freeze throttle.
+NOTHING ON THE PAGE IS INJECTED BY HAND
+---------------------------------------
+`render` takes the two append-only sources and NOTHING ELSE: no context
+object, no defaults, no parameter a caller could use to type a number onto
+the page. An earlier version accepted a `Context` for the facts the
+registry does not hold, which meant the page's most important counter — the
+selection denominator — was whatever the person running the generator
+passed in. That is the same failure as a hand-maintained page, one level
+further from view.
 
-Three things in the current page are NOT in the registry and cannot be
-invented here:
+  - `REGISTRY.jsonl` (§4.1) carries candidate transitions. From it:
+    the candidate table, M (candidates ever in MICRO_LIVE — an INPUT of the
+    S4.10 gate), capital vs the §5 envelope, the kill rate WITH its
+    denominator, the rolling-month freeze throttle, and `as_of`;
+  - `MACHINE-FACTS.jsonl` carries what is not a transition: the pre-V2
+    frozen candidates, the per-programme S1 budgets, and the page's two
+    prose lines.
 
-  1. **the five finality KPIs (§1.0)** — they are measured on real orders
-     and real R, and no line of the registry carries them yet;
-  2. **"candidats gelés depuis l'origine"** — the selection denominator
-     cited in every scale dossier. The committed page says 4 (H1, H2, H-R1,
-     M1-C1); the registry only knows M1-C1, because the first three were
-     frozen before the V2 registry existed. Deriving it from the JSONL
-     alone would print **1**, and quietly shrinking the multiple-testing
-     denominator by a factor of four is the single most dangerous number
-     this file could get wrong. So it is REFUSED, not guessed: absent a
-     supplied value, the generator prints a visible marker;
-  3. **the programmes table** (S1 budget consumed) — it lives in
-     `M1-TRIALS.jsonl` and in each programme's own dossier.
+The selection denominator is therefore COMPUTED — pre-V2 freezes plus the
+candidates the registry knows — rather than asserted. §4.2 calls that
+counter "l'anti-multiple-testing rendu visible"; a number typed onto a page
+is not visible, it is claimed.
 
-`Context` carries those three, and only those. Everything a `Context` field
-holds is a fact the JSONL does not contain — which makes the class itself
-the list of things still to be wired, rather than a place to park anything
-awkward.
+`as_of` is the latest timestamp across both sources, never `today`: a
+generator whose output changes when nobody changed a fact cannot be checked
+in CI, and the rolling window would silently slide under a stale page.
 """
 from __future__ import annotations
 
-import dataclasses
+import datetime
 import textwrap
 
+from . import facts as F
 from . import registry as R
 
 #: Prose is wrapped, tables are not. A generated page with 300-character
@@ -49,32 +48,39 @@ WRAP = 76
 #: his head. Quoted, never recomputed.
 ENVELOPE_USD = 500
 
+#: §5 freeze throttle: "<= 2 / mois glissant", the main anti-multiple-
+#: testing brake. 30 days, counted back from `as_of`.
+THROTTLE_MAX = 2
+THROTTLE_DAYS = 30
+
 _OUTCOMES_FR = {"sealed": "scellés", "visible": "visibles"}
 
-#: What is printed when a non-derivable number was not supplied. Loud on
-#: purpose: a dash reads as "zero" to a tired reader, and one of these
-#: fields is the selection denominator.
-MISSING = "**⚠ NON DÉRIVABLE DU JSONL — à fournir**"
+
+class TowerError(Exception):
+    """A source that does not validate is not drawn."""
 
 
-@dataclasses.dataclass
-class Context:
-    """The facts the registry does not hold. See the module docstring."""
-    as_of: str = ""
-    #: The five §1.0 KPIs, in order, plus the note under the table.
-    kpi: tuple = ("—", "—", "—", "—", "—")
-    kpi_note: str = ""
-    #: Selection denominator INCLUDING the pre-V2 frozen candidates.
-    frozen_since_origin: "int | None" = None
-    frozen_since_origin_detail: str = ""
-    kill_rate_note: str = ""
-    #: ((programme, statut, budget S1 consommé, notes), ...)
-    programs: tuple = ()
+def _dt(ts: str):
+    """Parse an ISO timestamp, date-only or with a trailing Z."""
+    s = str(ts).replace("Z", "+00:00")
+    try:
+        d = datetime.datetime.fromisoformat(s)
+    except ValueError:
+        return None
+    if d.tzinfo is None:
+        d = d.replace(tzinfo=datetime.timezone.utc)
+    return d
 
 
 def _wrap(text: str, indent: str = "") -> list:
     return textwrap.wrap(text, WRAP, subsequent_indent=indent,
                          break_long_words=False, break_on_hyphens=False)
+
+
+def _fr_num(x) -> str:
+    """French decimal comma — the page is read by one person, in French."""
+    s = f"{x:g}" if isinstance(x, float) else str(x)
+    return s.replace(".", ",")
 
 
 def _stage_label(entry: dict) -> str:
@@ -98,24 +104,61 @@ def _gate(entry: dict) -> str:
     return f"{g} ({when})" if when else g
 
 
-def counters(entries: list) -> dict:
-    """The machine counters that ARE derivable (§4.2).
+def as_of(reg_entries: list, fact_entries: list) -> str:
+    """The machine's own clock: the latest fact anybody recorded."""
+    stamps = [_dt(e["ts"]) for e in list(reg_entries) + list(fact_entries)
+              if e.get("ts")]
+    stamps = [s for s in stamps if s]
+    return max(stamps).date().isoformat() if stamps else ""
 
-    `m_s4` is not documentary: it divides alpha at the single promotion
-    point (§S4.10), so it is computed from the registry rather than
-    maintained by hand — a hand-maintained M is a gate threshold that
-    drifts.
-    """
-    cur = R.current(entries)
-    m_s4 = len({e.get("candidate") for e in entries
+
+def counters(reg_entries: list, fact_entries: list) -> dict:
+    """Every machine counter of §4.2, computed from the two sources."""
+    cur = R.current(reg_entries)
+    ref = _dt(as_of(reg_entries, fact_entries) or "2000-01-01")
+
+    m_s4 = len({e.get("candidate") for e in reg_entries
                 if e.get("status") == "MICRO_LIVE"})
-    live = [e for e in cur.values()
-            if e.get("status") not in R.TERMINAL]
-    kills_by_stage = {}
-    for e in entries:
-        if e.get("event") == "kill" or e.get("status") == "KILLED":
-            prev = _stage_before_kill(entries, e)
-            kills_by_stage[prev] = kills_by_stage.get(prev, 0) + 1
+    live = [e for e in cur.values() if e.get("status") not in R.TERMINAL]
+
+    # KILL RATE WITH ITS DENOMINATOR. A bare count of kills says nothing
+    # about the health of a stage: §4.2 asks whether a stage kills too much
+    # or too little, and neither question has an answer without how many
+    # candidates entered it.
+    entered, killed = {}, {}
+    for e in reg_entries:
+        st, stage = e.get("status"), e.get("stage")
+        if e.get("event") == "stage_enter" and st in R.STATUSES:
+            entered.setdefault(stage, set()).add(e.get("candidate"))
+        if e.get("event") == "kill":
+            prev = _stage_before_kill(reg_entries, e)
+            killed.setdefault(prev, set()).add(e.get("candidate"))
+    kill_rate = {}
+    for stage in sorted(set(entered) | set(killed)):
+        n_in = len(entered.get(stage, ()))
+        n_k = len(killed.get(stage, ()))
+        kill_rate[stage] = {"killed": n_k, "entered": n_in}
+
+    # ROLLING-MONTH FREEZE THROTTLE (§5), computed from the timestamps of
+    # the FROZEN transitions — not from the whole history, which is what an
+    # unfiltered count would report. Only V2 freezes count: a pre-V2 freeze
+    # was never subject to this throttle, and M1-C1 is grandfathered out of
+    # the state machine (it has no FROZEN line at all).
+    frozen_recent = set()
+    for e in reg_entries:
+        if e.get("status") != "FROZEN":
+            continue
+        t = _dt(e.get("ts", ""))
+        if t and ref and (ref - t).days <= THROTTLE_DAYS:
+            frozen_recent.add(e.get("candidate"))
+
+    # SELECTION DENOMINATOR — computed, never typed: the pre-V2 freezes the
+    # facts file carries, plus every candidate the registry knows.
+    priors = F.prior_freezes(fact_entries)
+    denom_rows = [(p["candidate"], p["program"], p["verdict"]) for p in priors]
+    denom_rows += [(c, e.get("program", "?"),
+                    str(e.get("status", "")).lower())
+                   for c, e in sorted(cur.items())]
     return {
         "m_s4": m_s4,
         "capital_engaged_usd": sum(e.get("capital_engaged_usd", 0)
@@ -123,10 +166,11 @@ def counters(entries: list) -> dict:
         "capital_max_loss_usd": sum(e.get("capital_max_loss_usd", 0)
                                     for e in live),
         "envelope_usd": ENVELOPE_USD,
-        "kills_by_stage": kills_by_stage,
-        "frozen_in_registry": len({e.get("candidate") for e in entries
-                                   if e.get("status") == "FROZEN"}),
-        "candidates_known": len(cur),
+        "kill_rate": kill_rate,
+        "throttle_used": len(frozen_recent),
+        "throttle_max": THROTTLE_MAX,
+        "frozen_since_origin": len(denom_rows),
+        "denominator_rows": denom_rows,
     }
 
 
@@ -140,24 +184,31 @@ def _stage_before_kill(entries: list, killed: dict) -> str:
     return prev or killed.get("stage") or "?"
 
 
-def render(entries: list, context: "Context | None" = None) -> str:
-    """The Control Tower page, as text. Deterministic: same JSONL + same
-    context -> byte-identical output, which is what makes a `--check` mode
-    meaningful."""
-    ctx = context or Context()
-    cur = R.current(entries)
-    c = counters(entries)
+def render(reg_entries: list, fact_entries: list) -> str:
+    """The Control Tower page, as text. Deterministic: same sources ->
+    byte-identical output, which is what makes `--check` meaningful."""
+    c = counters(reg_entries, fact_entries)
+    cur = R.current(reg_entries)
+    notes = F.notes(fact_entries)
+    stamp = as_of(reg_entries, fact_entries)
+
     o = ["# Control Tower — Machine V2", ""]
-    o += _wrap("*Vue régénérée depuis `REGISTRY.jsonl` (la vérité est le "
-               "JSONL, jamais cette page). Spec : `docs/MACHINE-V2.md` §4."
-               + (f" État au {ctx.as_of}.*" if ctx.as_of else "*"))
+    o += _wrap("*Vue régénérée depuis `REGISTRY.jsonl` et "
+               "`MACHINE-FACTS.jsonl` (la vérité est dans les JSONL, jamais "
+               "cette page). Spec : `docs/MACHINE-V2.md` §4. "
+               f"État au {stamp}.*")
+
     o += ["", "## KPI de finalité (§1.0) — la première ligne qu'on lit", ""]
     o.append("| time-to-micro-live | capital risqué / verdict | "
              "time-to-scale | R net réel | vitesse d'amélioration |")
     o.append("|---|---|---|---|---|")
-    o.append("| " + " | ".join(str(x) for x in ctx.kpi) + " |")
-    if ctx.kpi_note:
-        o += [""] + _wrap(f"*{ctx.kpi_note}*")
+    # The five KPIs are measured on real orders. While no candidate has
+    # reached micro-live they are not "0" — a 0 in time-to-micro-live reads
+    # as "immediate". `UNKNOWN` is never `FLAT` (CLAUDE.md §5).
+    o.append("| " + " | ".join(["—"] * 5) + " |")
+    if notes.get("kpi"):
+        o += [""] + _wrap(f"*{notes['kpi']}*")
+
     o += ["", "## Candidats", ""]
     o.append("| Programme | Candidat | Stage | Hash | Capital (perte max) | "
              "Outcomes | Prochain gate (au plus tôt) | Statut | "
@@ -168,52 +219,74 @@ def render(entries: list, context: "Context | None" = None) -> str:
         o.append("| {p} | {c} | {st} | `{h}` | {m} | {oc} | {g} | {s} | "
                  "{a} |".format(
                      p=e.get("program", "?"), c=name, st=_stage_label(e),
-                     h=str(e.get("sha_bundle") or "")[:8],
-                     m=_money(e),
+                     h=str(e.get("sha_bundle") or "")[:8], m=_money(e),
                      oc=_OUTCOMES_FR.get(e.get("outcomes"),
                                          str(e.get("outcomes"))),
                      g=_gate(e), s=e.get("status", "?"),
                      a=e.get("owner_action") or "—"))
+
     o += ["", "## Compteurs machine", ""]
-    bullets = []
-    if ctx.frozen_since_origin is None:
-        bullets.append(
-            f"- **Candidats gelés depuis l'origine : {MISSING}** — le "
-            f"registre V2 n'en connaît que {c['candidates_known']} ; les "
-            "candidats gelés avant lui n'y ont pas de ligne. Ce compteur "
-            "est le DÉNOMINATEUR DE SÉLECTION cité dans tout dossier de "
-            "scale : le sous-estimer est la pire erreur que cette page "
-            "puisse faire.")
+    detail = ", ".join(f"{n} ({p}, {v})" for n, p, v in
+                       c["denominator_rows"])
+    bullets = [
+        f"- **Candidats gelés depuis l'origine : {c['frozen_since_origin']}** "
+        f"— {detail}. Dénominateur de sélection, cité dans tout dossier de "
+        "scale.",
+        f"- **M (candidats entrés en S4, input du gate S4.10) : "
+        f"{c['m_s4']}.**",
+        f"- **Capital engagé : {c['capital_engaged_usd']:g} $ · perte max "
+        f"agrégée : {c['capital_max_loss_usd']:g} $** / enveloppe "
+        f"{c['envelope_usd']} $ (§5).",
+    ]
+    if c["kill_rate"]:
+        rate = " · ".join(
+            f"{s.replace('S_', 'S-')} {v['killed']}/{v['entered']}"
+            for s, v in sorted(c["kill_rate"].items()))
+        line = f"- **Taux de kill par stage (V2)** : {rate} (tués/entrés)"
     else:
-        bullets.append(
-            f"- **Candidats gelés depuis l'origine : "
-            f"{ctx.frozen_since_origin}**" +
-            (f" — {ctx.frozen_since_origin_detail}"
-             if ctx.frozen_since_origin_detail else "") +
-            " Dénominateur de sélection, cité dans tout dossier de scale.")
-    bullets.append(f"- **M (candidats entrés en S4, input du gate S4.10) : "
-                   f"{c['m_s4']}.**")
-    bullets.append(f"- **Capital engagé : {c['capital_engaged_usd']:g} $ · "
-                   f"perte max agrégée : {c['capital_max_loss_usd']:g} $** / "
-                   f"enveloppe {c['envelope_usd']} $ (§5).")
-    if c["kills_by_stage"]:
-        kb = " · ".join(f"{k} : {v}" for k, v in
-                        sorted(c["kills_by_stage"].items()))
-        bullets.append(f"- **Taux de kill par stage (V2)** : {kb}.")
+        line = ("- **Taux de kill par stage (V2)** : aucun stage encore "
+                "traversé")
+    if notes.get("kill_rate"):
+        line += f" — {notes['kill_rate']}"
     else:
-        bullets.append(
-            "- **Taux de kill par stage (V2)** : aucun kill enregistré" +
-            (f" — {ctx.kill_rate_note}" if ctx.kill_rate_note else "."))
+        line += "."
+    bullets.append(line)
     bullets.append("- **Fenêtres brûlées** → "
                    "[`DATA-EPOCHS.md`](DATA-EPOCHS.md).")
-    bullets.append(f"- **Throttle gels** : {c['frozen_in_registry']}/2 sur le "
-                   "mois glissant.")
+    bullets.append(
+        f"- **Throttle gels** : {c['throttle_used']}/{c['throttle_max']} sur "
+        f"les {THROTTLE_DAYS} derniers jours glissants (§5).")
     for b in bullets:
         o += _wrap(b, "  ")
-    if ctx.programs:
+
+    budgets = F.program_budgets(fact_entries)
+    if budgets:
         o += ["", "## Programmes", ""]
         o.append("| Programme | Statut | Budget S1 consommé | Notes |")
         o.append("|---|---|---|---|")
-        for row in ctx.programs:
-            o.append("| " + " | ".join(str(x) for x in row) + " |")
+        for prog in sorted(budgets):
+            b = budgets[prog]
+            # The STATUS column is derived from the registry, not declared:
+            # a programme's state is what its candidates are doing.
+            live = [e for cand, e in sorted(cur.items())
+                    if e.get("program") == prog
+                    and e.get("status") not in R.TERMINAL]
+            statut = (f"candidat en {str(live[0]['status']).lower()}"
+                      if live else "aucun candidat vivant")
+            budget = (f"{_fr_num(b['trials_used'])} essais / "
+                      f"{_fr_num(b['trials_budget'])} · "
+                      f"{_fr_num(b['days_used'])} j / "
+                      f"{_fr_num(b['days_budget'])}")
+            o.append(f"| {b['label']} | {statut} | {budget} | {b['note']} |")
     return "\n".join(o) + "\n"
+
+
+def build(registry_path=R.DEFAULT_PATH, facts_path=F.DEFAULT_PATH) -> str:
+    """Validate BOTH sources, then draw. A tower drawn from a source that
+    does not validate is a picture of a machine that does not exist."""
+    problems = [f"REGISTRY.jsonl : {p}" for p in R.validate(registry_path)]
+    problems += [f"MACHINE-FACTS.jsonl : {p}" for p in F.validate(facts_path)]
+    if problems:
+        raise TowerError("SOURCE INVALIDE — la vue n'est pas rendue :\n  "
+                         + "\n  ".join(problems))
+    return render(R.load(registry_path), F.load(facts_path))

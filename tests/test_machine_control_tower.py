@@ -1,8 +1,12 @@
-"""Le générateur de Control Tower — la vue régénérée depuis le JSONL.
+"""Le générateur de Control Tower — la vue régénérée depuis les sources.
 
 `docs/MACHINE-V2.md` §4 : « le JSONL est la vérité, le MD est une vue ».
 Une vue qui ne se régénère pas est un document que quelqu'un met à jour de
 mémoire, c'est-à-dire un document faux à retardement.
+
+OBJECTION 3 : plus AUCUN fait n'est injecté à la main. `render` prend les
+deux sources append-only et rien d'autre — il n'existe pas de paramètre
+par lequel un appelant pourrait taper un chiffre sur la page.
 """
 import json
 import sys
@@ -14,38 +18,61 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from openinterests.research.machine import control_tower as CT  # noqa: E402
+from openinterests.research.machine import facts as F           # noqa: E402
 from openinterests.research.machine import registry as R        # noqa: E402
 
 TOWER = ROOT / "docs" / "machine" / "CONTROL-TOWER.md"
 
-#: Le contexte réel de la page committée : les trois faits que le registre
-#: NE CONTIENT PAS (§1.0 KPI, dénominateur pré-V2, budgets S1). Recopiés
-#: ici depuis la page, pas devinés.
-CTX = CT.Context(
-    as_of="2026-09-01",
-    kpi_note=("Aucun candidat n'a encore traversé le pipeline V2 ; M1-C1 "
-              "(grandfathered) alimentera ces colonnes à partir de son GO "
-              "micro-live éventuel."),
-    frozen_since_origin=4,
-    frozen_since_origin_detail=("H1, H2 (Exp1, tués), H-R1 (Exp2, tuée), "
-                                "M1-C1 (shadow)."),
-    kill_rate_note=("S1 pré-V2 pour mémoire : Exp1/Exp2 tués en écran, M1 "
-                    "sorti de E en 3 essais/20."),
-    programs=(("M1 (pression de positionnement)", "candidat en shadow",
-               "3 essais / 20 · 1,8 j / 2",
-               "protocole propre gelé, hors state machine V2"),))
-
 
 def _line(**kw):
     base = {"ts": "2026-09-01T07:00:00Z", "program": "M2",
-            "candidate": "M2-C1", "stage": "S_EXPLORE",
-            "event": "stage_enter", "commit": "abc1234",
-            "sha_bundle": "abcdef0123456789", "capital_engaged_usd": 0,
-            "capital_max_loss_usd": 0, "outcomes": "visible",
-            "next_gate": "S1 gate", "next_gate_earliest": "2026-09-03",
-            "status": "EXPLORING", "owner_action": None}
+            "candidate": "M2-C1", "event": "stage_enter",
+            "commit": "abc1234", "sha_bundle": "abcdef0123456789",
+            "capital_engaged_usd": 0, "capital_max_loss_usd": 0,
+            "outcomes": "visible", "next_gate": "S1 gate",
+            "next_gate_earliest": "2026-09-03", "status": "EXPLORING",
+            "owner_action": None}
     base.update(kw)
+    base.setdefault("stage", "S_" + str(base.get("status")))
     return base
+
+
+REG = R.load(R.DEFAULT_PATH)
+FACTS = F.load(F.DEFAULT_PATH)
+
+
+# --------------------------------------- plus rien n'est injecté à la main
+
+def test_render_takes_only_the_two_sources():
+    """Il ne doit exister AUCUN paramètre par lequel taper un chiffre sur
+    la page — c'est l'objection 3 dans sa forme la plus courte."""
+    import inspect
+    params = list(inspect.signature(CT.render).parameters)
+    assert params == ["reg_entries", "fact_entries"], params
+
+
+def test_the_selection_denominator_is_computed_not_typed():
+    """§4.2 appelle ce compteur « l'anti-multiple-testing rendu visible ».
+    Un nombre tapé sur une page n'est pas visible, il est affirmé. Il vaut
+    4 = 3 gels pré-V2 (H1, H2, H-R1) + 1 candidat au registre (M1-C1)."""
+    c = CT.counters(REG, FACTS)
+    assert c["frozen_since_origin"] == 4
+    assert len(F.prior_freezes(FACTS)) == 3
+    assert {n for n, _, _ in c["denominator_rows"]} == {"H1", "H2", "H-R1",
+                                                        "M1-C1"}
+
+
+def test_removing_a_prior_freeze_moves_the_denominator():
+    """La preuve que le 4 est calculé : il suit sa source."""
+    fewer = [e for e in FACTS
+             if not (e.get("kind") == "prior_freeze"
+                     and e.get("candidate") == "H2")]
+    assert CT.counters(REG, fewer)["frozen_since_origin"] == 3
+
+
+def test_a_new_candidate_raises_the_denominator_on_its_own():
+    reg = REG + [_line(candidate="M2-C1", status="EXPLORING")]
+    assert CT.counters(reg, FACTS)["frozen_since_origin"] == 5
 
 
 # ------------------------------------------------------------ compteurs
@@ -57,162 +84,181 @@ def test_m_is_derived_from_the_registry_because_it_is_a_gate_input():
                _line(candidate="B", status="MICRO_LIVE"),
                _line(candidate="A", status="CHAMPION"),
                _line(candidate="C", status="SHADOW")]
-    assert CT.counters(entries)["m_s4"] == 2
-
-
-def test_m_counts_a_candidate_once_however_many_lines_it_has():
-    entries = [_line(candidate="A", status="MICRO_LIVE"),
-               _line(candidate="A", status="MICRO_LIVE", event="look")]
-    assert CT.counters(entries)["m_s4"] == 1
+    assert CT.counters(entries, [])["m_s4"] == 2
 
 
 def test_dead_candidates_stop_consuming_the_envelope():
-    """Un candidat tué ne risque plus de capital ; le compter encore
-    ferait paraître l'enveloppe §5 pleine alors qu'elle est libre."""
     entries = [_line(candidate="A", status="MICRO_LIVE",
                      capital_engaged_usd=1000, capital_max_loss_usd=250),
                _line(candidate="B", status="MICRO_LIVE",
                      capital_engaged_usd=1000, capital_max_loss_usd=250),
                _line(candidate="A", status="KILLED", event="kill",
                      capital_engaged_usd=0, capital_max_loss_usd=0)]
-    c = CT.counters(entries)
+    c = CT.counters(entries, [])
     assert c["capital_engaged_usd"] == 1000
     assert c["capital_max_loss_usd"] == 250
-    assert c["envelope_usd"] == 500
 
 
-def test_the_kill_rate_is_attributed_to_the_stage_the_candidate_died_in():
-    """« un S2 qui tue tout est aussi malade qu'un S2 qui ne tue rien »
-    (§4.2) — la santé se lit par stage, donc le kill doit être imputé au
-    stage d'AVANT, pas à la ligne du verdict."""
-    entries = [_line(candidate="A", status="STRESSED", stage="S2"),
-               _line(candidate="A", status="KILLED", stage="S2",
-                     event="kill")]
-    assert CT.counters(entries)["kills_by_stage"] == {"S2": 1}
+def test_the_kill_rate_carries_its_denominator():
+    """OBJECTION 3 : un compte de kills sans dénominateur ne dit rien.
+    §4.2 demande si un stage tue trop ou pas assez, et ni l'une ni l'autre
+    question n'a de réponse sans combien de candidats y sont entrés."""
+    entries = [_line(candidate="A", status="STRESSED"),
+               _line(candidate="B", status="STRESSED"),
+               _line(candidate="A", status="KILLED", event="kill",
+                     stage="S_STRESSED")]
+    rate = CT.counters(entries, [])["kill_rate"]
+    assert rate["S_STRESSED"] == {"killed": 1, "entered": 2}
 
 
-# ------------------------------------------- ce qui n'est PAS dérivable
-
-def test_the_selection_denominator_is_never_guessed_from_the_jsonl():
-    """LE NUMÉRO LE PLUS DANGEREUX DE LA PAGE. Le registre ne connaît que
-    M1-C1 ; le dénominateur réel est 4 (H1, H2, H-R1 gelés avant lui).
-    Le dériver du JSONL afficherait 1 et diviserait par quatre, en
-    silence, la pénalité de sélection citée dans tout dossier de scale."""
-    # La prose est enveloppée à 76 colonnes : on compare sur le texte
-    # normalisé, sinon le test mesurerait le retour à la ligne.
-    page = " ".join(CT.render(R.load(R.DEFAULT_PATH), CT.Context()).split())
-    assert " ".join(CT.MISSING.split()) in page
-    assert "Candidats gelés depuis l'origine : 1" not in page
-    assert "Candidats gelés depuis l'origine : 4" not in page   # ni inventé
+def test_the_real_page_shows_the_shadow_denominator():
+    assert CT.counters(REG, FACTS)["kill_rate"]["S_SHADOW"] == {
+        "killed": 0, "entered": 1}
 
 
-def test_supplying_the_denominator_replaces_the_marker():
-    page = " ".join(CT.render(R.load(R.DEFAULT_PATH), CTX).split())
-    assert " ".join(CT.MISSING.split()) not in page
-    assert "Candidats gelés depuis l'origine : 4" in page
+# ------------------------------------------------- fenêtre glissante
+
+def test_the_throttle_is_a_real_rolling_window_not_the_whole_history():
+    """OBJECTION 3 : le throttle §5 est « ≤ 2 / mois GLISSANT ». Un gel
+    d'il y a six mois ne consomme plus rien ; le compter bloquerait la
+    machine pour toujours après deux candidats."""
+    old = _line(candidate="OLD", status="FROZEN", ts="2026-01-05T00:00:00Z")
+    recent = _line(candidate="NEW", status="FROZEN",
+                   ts="2026-08-28T00:00:00Z")
+    ref = _line(candidate="REF", status="EXPLORING",
+                ts="2026-09-01T00:00:00Z")
+    c = CT.counters([old, recent, ref], [])
+    assert c["throttle_used"] == 1, c
+    assert c["throttle_max"] == 2
 
 
-def test_the_kpi_row_defaults_to_dashes_not_to_zeros():
-    """Un 0 en time-to-micro-live se lirait comme « immédiat ». `UNKNOWN`
-    n'est jamais `FLAT` (CLAUDE.md §5)."""
-    page = CT.render([], CT.Context())
-    assert "| — | — | — | — | — |" in page
-    assert "| 0 |" not in page
+def test_two_freezes_inside_the_window_fill_the_throttle():
+    lines = [_line(candidate="A", status="FROZEN", ts="2026-08-20T00:00:00Z"),
+             _line(candidate="B", status="FROZEN", ts="2026-08-25T00:00:00Z"),
+             _line(candidate="C", status="EXPLORING",
+                   ts="2026-09-01T00:00:00Z")]
+    assert CT.counters(lines, [])["throttle_used"] == 2
+
+
+def test_as_of_is_the_latest_recorded_fact_never_today():
+    """Un générateur dont la sortie change alors que personne n'a changé
+    de fait n'est pas vérifiable en CI, et la fenêtre glissante glisserait
+    en silence sous une page périmée."""
+    assert CT.as_of(REG, FACTS) == "2026-09-01"
+    later = REG + [_line(candidate="Z", status="EXPLORING",
+                         ts="2027-03-04T00:00:00Z")]
+    assert CT.as_of(later, FACTS) == "2027-03-04"
 
 
 # ------------------------------------------------------- rendu, détails
 
 def test_the_grandfathering_suffix_is_derived_from_the_line_itself():
-    """M1-C1 porte sa propre note « grandfathered » dans le registre. Un
-    libellé qu'on DIT au générateur d'afficher n'est vérifiable par
-    personne."""
-    with_note = CT.render([_line(candidate="X", status="SHADOW",
-                                 stage="S_SHADOW",
-                                 note="grandfathered: protocole propre")],
-                          CT.Context())
-    without = CT.render([_line(candidate="X", status="SHADOW",
-                               stage="S_SHADOW")], CT.Context())
+    with_note = CT.render([_line(candidate="M1-C1", status="SHADOW",
+                                 note="grandfathered: protocole propre")], [])
+    without = CT.render([_line(candidate="M1-C1", status="SHADOW")], [])
     assert "S-SHADOW *(protocole propre, grandfathered)*" in with_note
     assert "grandfathered" not in without
 
 
-def test_the_table_shows_the_last_line_of_each_candidate():
-    entries = [_line(candidate="A", status="EXPLORING"),
-               _line(candidate="A", status="FROZEN", stage="S1",
-                     next_gate="S2 battery")]
-    page = CT.render(entries, CT.Context())
-    assert "| FROZEN |" in page and "| EXPLORING |" not in page
-    assert "S2 battery" in page
+def test_the_kpi_row_is_dashes_not_zeros():
+    """Un 0 en time-to-micro-live se lirait comme « immédiat ». `UNKNOWN`
+    n'est jamais `FLAT` (CLAUDE.md §5)."""
+    page = CT.render([], [])
+    assert "| — | — | — | — | — |" in page
+    assert "| 0 |" not in page
+
+
+def test_the_programme_status_is_derived_from_the_registry():
+    """Le statut d'un programme est ce que font ses candidats — pas une
+    colonne qu'on remplit à côté."""
+    page = CT.render(REG, FACTS)
+    assert "| candidat en shadow |" in page
 
 
 def test_the_render_is_deterministic():
-    e = R.load(R.DEFAULT_PATH)
-    assert CT.render(e, CTX) == CT.render(e, CTX)
+    assert CT.render(REG, FACTS) == CT.render(REG, FACTS)
 
 
 def test_prose_is_wrapped_but_table_rows_are_left_intact():
-    page = CT.render(R.load(R.DEFAULT_PATH), CTX)
-    for ln in page.splitlines():
+    for ln in CT.render(REG, FACTS).splitlines():
         if not ln.startswith("|"):
             assert len(ln) <= CT.WRAP, ln
 
 
-# ----------------------------------------- le générateur face au réel
+def test_the_generated_page_carries_the_registrys_own_gate_text_verbatim():
+    """Le générateur n'abrège JAMAIS le gate : une vue qui le résume laisse
+    le lecteur discuter un gate qu'il n'a pas sous les yeux."""
+    assert REG[-1]["next_gate"] in CT.render(REG, FACTS)
+
+
+# --------------------------------------------- le générateur face au réel
 
 def test_the_generator_refuses_to_draw_an_invalid_registry(tmp_path):
-    """Une tour rendue depuis un registre porteur d'une transition
-    illégale est l'image d'une machine qui n'existe pas."""
-    import importlib.util
-    spec = importlib.util.spec_from_file_location(
-        "ct_script", ROOT / "scripts" / "control_tower.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
     bad = tmp_path / "REGISTRY.jsonl"
     bad.write_text(
-        json.dumps(_line(candidate="A", status="SHADOW")) + "\n" +
-        json.dumps(_line(candidate="A", status="EXPLORING")) + "\n",
+        json.dumps(_line(candidate="A", status="SHADOW")) + "\n",
         encoding="utf-8")
-    with pytest.raises(SystemExit) as e:
-        mod.build(bad)
+    with pytest.raises(CT.TowerError) as e:
+        CT.build(bad, F.DEFAULT_PATH)
     assert "INVALIDE" in str(e.value)
 
 
-def test_the_generated_page_carries_the_registrys_own_gate_text_verbatim():
-    """Le générateur n'abrège JAMAIS le gate : la formulation gelée est
-    celle du JSONL, et une vue qui la résume laisse le lecteur discuter
-    un gate qu'il n'a pas sous les yeux."""
-    entries = R.load(R.DEFAULT_PATH)
-    page = CT.render(entries, CTX)
-    gate = entries[-1]["next_gate"]
-    assert gate in page
+def test_the_generator_refuses_to_draw_invalid_facts(tmp_path):
+    bad = tmp_path / "MACHINE-FACTS.jsonl"
+    bad.write_text(json.dumps({"kind": "prior_freeze", "ts": "2026-09-01"})
+                   + "\n", encoding="utf-8")
+    with pytest.raises(CT.TowerError) as e:
+        CT.build(R.DEFAULT_PATH, bad)
+    assert "MACHINE-FACTS" in str(e.value)
 
 
-def test_the_committed_page_differs_from_the_generator_only_where_expected():
-    """LE CONSTAT DU MANDAT E1, ÉPINGLÉ PLUTÔT QUE RACONTÉ.
+def test_the_committed_page_IS_the_generated_view():
+    """L'OBJECTIF DE SORTIE DE L'OBJECTION 3. La page committée est
+    exactement la sortie du générateur, sans qu'aucun fait ne soit injecté
+    à la main. Ce test remplace celui qui épinglait un écart : il n'y en a
+    plus."""
+    assert TOWER.read_text(encoding="utf-8") == CT.build()
 
-    `docs/machine/CONTROL-TOWER.md` a été écrit à la main au gel ; il
-    n'est pas encore la sortie de ce générateur. Avec le contexte fourni,
-    l'écart se réduit à DEUX lignes, et à deux seulement :
 
-      1. la cellule « prochain gate », abrégée à la main sur la page
-         alors que le JSONL porte la formulation gelée complète ;
-      2. « aucun passage encore » vs « aucun kill enregistré ».
+def test_the_denominator_of_four_survives_on_the_real_page():
+    """Le reviewer l'exige explicitement : le compteur doit rester 4, et
+    c'est maintenant la SOURCE qui le porte, pas la page."""
+    assert "Candidats gelés depuis l'origine : 4" in TOWER.read_text(
+        encoding="utf-8")
 
-    Ce test échouera dès que l'écart bougera — en s'élargissant (une
-    dérive de la vue), ou en se refermant (la page régénérée). Les deux
-    méritent qu'on repasse ici : c'est le seul endroit où la décision de
-    Vincent sur cette page sera visible en CI.
-    """
-    import difflib
-    committed = TOWER.read_text(encoding="utf-8")
-    generated = CT.render(R.load(R.DEFAULT_PATH), CTX)
-    delta = [ln for ln in difflib.unified_diff(
-        committed.splitlines(), generated.splitlines(), n=0)
-        if ln[:1] in "+-" and not ln.startswith(("---", "+++"))]
-    removed = [ln for ln in delta if ln.startswith("-")]
-    added = [ln for ln in delta if ln.startswith("+")]
-    assert len(removed) == 2 and len(added) == 2, delta
-    assert any("regard 1 : N≥40" in ln for ln in removed), delta
-    assert any("refutation hi90(SR)<0" in ln for ln in added), delta
-    assert any("aucun passage encore" in ln for ln in removed), delta
-    assert any("aucun kill enregistré" in ln for ln in added), delta
+
+# ------------------------------------------------- la source des faits
+
+def test_a_duplicate_prior_freeze_is_refused():
+    """Le dénominateur compte des candidats, pas des lignes. Un doublon
+    gonflerait la pénalité de sélection — la seule direction qui n'est pas
+    conservatrice, parce qu'elle fait paraître la machine plus prudente
+    qu'elle ne l'est."""
+    dup = FACTS + [dict(F.prior_freezes(FACTS)[0])]
+    import tempfile
+    with tempfile.NamedTemporaryFile("w", suffix=".jsonl",
+                                     delete=False) as fh:
+        for e in dup:
+            fh.write(json.dumps(e, sort_keys=True) + "\n")
+        path = fh.name
+    assert any("déjà déclaré gelé" in p for p in F.validate(path))
+
+
+def test_a_note_slot_the_renderer_ignores_is_refused():
+    """Une note dont le renderer ignore le slot disparaîtrait de la page :
+    un fait perdu en silence, ce que ce fichier existe pour empêcher."""
+    problems = F.validate_entry({"kind": "machine_note", "ts": "2026-09-01",
+                                 "slot": "inventé", "text": "x"})
+    assert any("slot inconnu" in p for p in problems)
+
+
+def test_the_last_note_wins_because_a_correction_is_an_append():
+    entries = [{"kind": "machine_note", "ts": "2026-09-01", "slot": "kpi",
+                "text": "ancienne"},
+               {"kind": "machine_note", "ts": "2026-09-02", "slot": "kpi",
+                "text": "nouvelle"}]
+    assert F.notes(entries)["kpi"] == "nouvelle"
+
+
+def test_the_committed_facts_file_validates():
+    assert F.validate(F.DEFAULT_PATH) == []

@@ -2,33 +2,33 @@
 """REGENERATE (or check) the Control Tower view from `REGISTRY.jsonl`.
 
     PYTHONPATH=src python3 scripts/control_tower.py --check
-    PYTHONPATH=src python3 scripts/control_tower.py --context ctx.json -o -
+    PYTHONPATH=src python3 scripts/control_tower.py \
+        -o docs/machine/CONTROL-TOWER.md
 
 Spec: `docs/MACHINE-V2.md` §4.2. The JSONL is the truth, this page is a
 view — so the view has to be REGENERABLE, and something has to be able to
 say when it has drifted. That is `--check`: it renders and diffs, exit 1 on
 any difference, and it never writes.
 
-THE REGISTRY IS VALIDATED FIRST, ALWAYS
+THE SOURCES ARE VALIDATED FIRST, ALWAYS
 ---------------------------------------
 A tower rendered from a registry with an illegal transition in it is a
 picture of a machine that does not exist. `--check` and rendering both
-refuse on a registry that does not validate, rather than drawing it
-anyway.
+refuse on a source that does not validate, rather than drawing it anyway.
 
-WHAT `--context` IS FOR
------------------------
-Three facts on the page are not in the registry — the five §1.0 KPIs, the
-selection denominator including pre-V2 frozen candidates, and the
-programmes' S1 budgets (see `control_tower.Context`). They are supplied,
-never inferred; without them the render prints a loud marker instead of a
-plausible-looking number.
+NOTHING IS INJECTED BY HAND
+---------------------------
+There is no `--context`. The page is drawn from two append-only sources and
+nothing else: `REGISTRY.jsonl` (candidate transitions, §4.1) and
+`MACHINE-FACTS.jsonl` (the pre-V2 selection denominator, the per-programme
+S1 budgets, the page's prose). A flag that let the caller type the
+selection denominator onto the page would be a hand-maintained counter one
+level further from view.
 """
 from __future__ import annotations
 
 import argparse
 import difflib
-import json
 import sys
 from pathlib import Path
 
@@ -36,36 +36,25 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "src"))
 
 from openinterests.research.machine import control_tower as CT   # noqa: E402
+from openinterests.research.machine import facts as F            # noqa: E402
 from openinterests.research.machine import registry as R         # noqa: E402
 
 TOWER = REPO / "docs" / "machine" / "CONTROL-TOWER.md"
 
 
-def build(registry_path, context_path=None) -> str:
-    problems = R.validate(registry_path)
-    if problems:
-        raise SystemExit("REGISTRE INVALIDE — la vue n'est pas rendue :\n  "
-                         + "\n  ".join(problems))
-    ctx = CT.Context()
-    if context_path:
-        raw = json.loads(Path(context_path).read_text(encoding="utf-8"))
-        raw["kpi"] = tuple(raw.get("kpi", CT.Context().kpi))
-        raw["programs"] = tuple(tuple(r) for r in raw.get("programs", ()))
-        ctx = CT.Context(**raw)
-    return CT.render(R.load(registry_path), ctx)
-
-
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--registry", default=str(R.DEFAULT_PATH))
-    ap.add_argument("--context", default=None,
-                    help="JSON with the facts the registry does not hold")
+    ap.add_argument("--facts", default=str(F.DEFAULT_PATH))
     ap.add_argument("--check", action="store_true",
                     help="diff against the committed page; never writes")
     ap.add_argument("-o", "--out", default=None,
                     help="write here ('-' = stdout); default: stdout")
     a = ap.parse_args(argv)
-    text = build(a.registry, a.context)
+    try:
+        text = CT.build(a.registry, a.facts)
+    except CT.TowerError as e:
+        raise SystemExit(str(e))
     if a.check:
         have = TOWER.read_text(encoding="utf-8") if TOWER.exists() else ""
         if have == text:

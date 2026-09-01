@@ -1,0 +1,6 @@
+{"candidate": "H1", "kind": "prior_freeze", "program": "Exp1", "source": "ROADMAP-V5.2 / readout Exp1 (écran C2)", "ts": "2026-09-01T07:30:00Z", "verdict": "tué"}
+{"candidate": "H2", "kind": "prior_freeze", "program": "Exp1", "source": "ROADMAP-V5.2 / readout Exp1 (écran C2)", "ts": "2026-09-01T07:30:00Z", "verdict": "tué"}
+{"candidate": "H-R1", "kind": "prior_freeze", "program": "Exp2", "source": "EXPERIMENT-2-PROPOSAL.md / readout E2-C2", "ts": "2026-09-01T07:30:00Z", "verdict": "tuée"}
+{"days_budget": 2, "days_used": 1.8, "kind": "program_budget", "label": "M1 (pression de positionnement)", "note": "protocole propre gelé, hors state machine V2", "program": "M1", "trials_budget": 20, "trials_used": 3, "ts": "2026-09-01T07:30:00Z"}
+{"kind": "machine_note", "slot": "kpi", "text": "Aucun candidat n'a encore traversé le pipeline V2 ; M1-C1 (grandfathered) alimentera ces colonnes à partir de son GO micro-live éventuel.", "ts": "2026-09-01T07:30:00Z"}
+{"kind": "machine_note", "slot": "kill_rate", "text": "S1 pré-V2 pour mémoire : Exp1/Exp2 tués en écran, M1 sorti de E en 3 essais/20.", "ts": "2026-09-01T07:30:00Z"}
