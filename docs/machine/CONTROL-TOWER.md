@@ -30,7 +30,9 @@ alimentera ces colonnes à partir de son GO micro-live éventuel.*
   stage — S1 pré-V2 pour mémoire : Exp1/Exp2 tués en écran, M1 sorti de E en
   3 essais/20.
 - **Fenêtres brûlées** → [`DATA-EPOCHS.md`](DATA-EPOCHS.md).
-- **Throttle gels** : 1/2 sur les 30 derniers jours glissants (§5).
+- **⚠ Throttle gels : 4/2 — PLAFOND §5 DÉPASSÉ** sur les 30 derniers jours
+  glissants (H1, H2, H-R1, M1-C1). Le frein anti-multiple-testing est
+  franchi : aucun nouveau gel ne peut être justifié sans arbitrage Vincent.
 
 ## Programmes
 

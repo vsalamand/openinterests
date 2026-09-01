@@ -37,6 +37,7 @@ the page used to say.
 """
 from __future__ import annotations
 
+import datetime
 import json
 from pathlib import Path
 
@@ -56,7 +57,12 @@ _REQUIRED = {
     # this fact was recorded). The freeze throttle is a rolling window over
     # `frozen_at`, so conflating the two would count every historical freeze
     # as if it had happened the day someone wrote it down.
-    "freeze": ("kind", "ts", "candidate", "program", "frozen_at", "source"),
+    # `frozen_at_is_upper_bound` is REQUIRED and must be a real boolean. It
+    # used to be optional with absence meaning False, so a recorder who only
+    # knew "frozen no later than X" and omitted the flag silently asserted
+    # an exact date — and the throttle believed it.
+    "freeze": ("kind", "ts", "candidate", "program", "frozen_at",
+               "frozen_at_is_upper_bound", "source"),
     "program_budget": ("kind", "ts", "program", "label", "trials_used",
                        "trials_budget", "days_used", "days_budget", "note"),
     "machine_note": ("kind", "ts", "slot", "text"),
@@ -68,6 +74,26 @@ DEFAULT_PATH = (Path(__file__).resolve().parents[4] / "docs" / "machine"
 
 class FactsError(Exception):
     """A write that would corrupt the machine's own counters is refused."""
+
+
+def parse_iso(value) -> "datetime.datetime | None":
+    """The ONE timestamp parser for every machine source. None if `value`
+    is not a real ISO instant.
+
+    It exists because "starts with 20" was accepted as a date check, and
+    `2026-13-45` starts with 20. A freeze whose date did not parse was then
+    skipped by the throttle — silently subtracting a slot from the
+    anti-multiple-testing brake, the one direction that must never fail
+    quietly.
+    """
+    if value is None:
+        return None
+    txt = str(value).strip().replace("Z", "+00:00")
+    try:
+        d = datetime.datetime.fromisoformat(txt)
+    except ValueError:
+        return None
+    return d if d.tzinfo else d.replace(tzinfo=datetime.timezone.utc)
 
 
 def load(path=DEFAULT_PATH) -> list:
@@ -89,14 +115,23 @@ def validate_entry(entry: dict) -> list:
     kind = entry.get("kind")
     if kind not in KINDS:
         return [f"kind inconnu {kind!r} — les seuls kinds sont {KINDS}"]
+    # NB: `False` is a legitimate value for `frozen_at_is_upper_bound`, so
+    # presence is tested by membership, never by truthiness.
     problems = [f"champ requis manquant ou vide : {k!r}"
                 for k in _REQUIRED[kind]
-                if entry.get(k) in (None, "")]
+                if k not in entry or entry[k] is None or entry[k] == ""]
     if kind == "freeze":
         fa = entry.get("frozen_at")
-        if fa is not None and not str(fa).startswith("20"):
+        if fa is not None and parse_iso(fa) is None:
             problems.append(
-                f"frozen_at {fa!r} n'est pas une date ISO plausible")
+                f"frozen_at {fa!r} n'est pas un instant ISO analysable — "
+                "« commence par 20 » n'est pas une date (2026-13-45 aussi)")
+        ub = entry.get("frozen_at_is_upper_bound")
+        if ub is not None and not isinstance(ub, bool):
+            problems.append(
+                f"frozen_at_is_upper_bound doit être un BOOLÉEN, pas {ub!r} "
+                "— la nature d'une date de gel se déclare, elle ne se "
+                "devine pas")
     if kind == "machine_note" and entry.get("slot") not in NOTE_SLOTS:
         problems.append(
             f"slot inconnu {entry.get('slot')!r} — une note dont le "

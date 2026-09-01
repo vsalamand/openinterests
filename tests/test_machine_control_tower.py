@@ -159,29 +159,57 @@ def test_the_two_counter_families_disagree_and_that_is_the_point():
     l'une des deux a cessé de mesurer quoi que ce soit."""
     c = CT.counters(REG, FACTS)
     assert "M1-C1" in {r["candidate"] for r in c["denominator_rows"]}
-    assert c["throttle_used"] == 1          # il consomme un slot
-    assert c["kill_rate"] == {}             # il ne compte pas en santé V2
+    assert "M1-C1" in c["throttle_candidates"]   # il consomme un slot
+    assert c["kill_rate"] == {}                  # pas en santé V2
 
 
 # ------------------------------------------------- fenêtre glissante
 
-def test_m1c1_consumes_a_throttle_slot():
-    """OBJECTION 1 (tranchée par Vincent). Le grandfathering exempte M1-C1
-    de la STATE MACHINE V2, jamais de la pression de sélection qu'il a
-    réellement exercée. À 0/2, la machine s'autoriserait TROIS gels réels
-    dans le mois — le frein §5 cesserait de freiner."""
+def test_every_historical_freeze_is_anchored_to_a_rule_fixing_event():
+    """OBJECTION 1, condition (1). Chaque `frozen_at` historique est relié à
+    un événement IMMUABLE qui fige effectivement les règles du candidat, et
+    la source le cite. Les fins de fenêtres de données (Research-1/2) ne
+    sont PAS des événements de gel : elles sont ANTÉRIEURES aux commits qui
+    ont figé ces règles, donc n'en sont même pas des bornes supérieures.
+    Une borne qui sous-estime n'est pas une borne."""
+    anchors = {"H1": "4e5c1f5", "H2": "4e5c1f5", "H-R1": "8b8cffa",
+               "M1-C1": "719407c"}
+    for f in F.freezes(FACTS):
+        src = f["source"]
+        assert anchors[f["candidate"]] in src, (f["candidate"], src)
+        assert F.parse_iso(f["frozen_at"]) is not None
+        assert f["frozen_at_is_upper_bound"] is False
+
+
+def test_no_data_window_end_is_used_as_a_freeze_date():
+    """OBJECTION 1, condition (2). Les dates de fin de Research-1
+    (2025-08-31) et Research-2 (2026-05-31) ne doivent plus apparaître
+    nulle part comme date ou borne de gel."""
+    banned = ("2025-08-31", "2026-05-31")
+    for f in F.freezes(FACTS):
+        assert not any(str(f["frozen_at"]).startswith(b) for b in banned), f
+
+
+def test_the_throttle_is_exceeded_and_the_page_says_so_loudly():
+    """OBJECTION 1, conditions (3) et (4). Les QUATRE gels sont datés du
+    2026-08-31 par leurs ancres sourcées, donc tous dans la fenêtre de 30
+    jours au 2026-09-01 : le frein vaut 4/2, DÉPASSÉ. Un frein franchi qui
+    s'affiche comme respecté est le pire état de cette page."""
     c = CT.counters(REG, FACTS)
-    assert c["throttle_used"] == 1 and c["throttle_max"] == 2
-    assert "**Throttle gels** : 1/2" in CT.render(REG, FACTS)
+    assert c["throttle_used"] == 4 and c["throttle_max"] == 2
+    assert c["throttle_exceeded"] is True
+    assert sorted(c["throttle_candidates"]) == ["H-R1", "H1", "H2", "M1-C1"]
+    page = " ".join(CT.render(REG, FACTS).split())
+    assert "PLAFOND §5 DÉPASSÉ" in page
+    assert "4/2" in page
 
 
-def test_old_freezes_outside_the_window_consume_nothing():
-    """Les trois morts pré-V2 sont au dénominateur mais hors fenêtre : un
-    gel de 2025 ne consomme plus rien en 2026."""
-    ledger = CT.freeze_ledger(REG, FACTS)
-    old = [r for r in ledger if r["candidate"] in ("H1", "H2", "H-R1")]
-    assert len(old) == 3
-    assert CT.counters(REG, FACTS)["throttle_used"] == 1
+def test_an_unexceeded_throttle_reads_plainly():
+    """La ligne bruyante ne doit pas devenir le décor permanent : sous le
+    plafond, la page redevient sobre."""
+    reg = [_line(candidate="A", status="FROZEN", ts="2026-08-28T00:00:00Z")]
+    page = CT.render(reg, [])
+    assert "DÉPASSÉ" not in page and "**Throttle gels** : 1/2" in page
 
 
 def test_the_throttle_is_a_real_rolling_window_not_the_whole_history():
@@ -196,20 +224,27 @@ def test_the_throttle_is_a_real_rolling_window_not_the_whole_history():
     assert c["frozen_since_origin"] == 2       # REF n'est pas gelé
 
 
-def test_two_freezes_inside_the_window_fill_the_throttle():
-    reg = [_line(candidate="A", status="FROZEN", ts="2026-08-20T00:00:00Z"),
-           _line(candidate="B", status="FROZEN", ts="2026-08-25T00:00:00Z"),
-           _line(candidate="C", status="EXPLORING",
+def test_an_unparseable_freeze_date_RAISES_and_is_never_skipped():
+    """OBJECTION 2, condition (3). Le calcul faisait `continue` : un gel à
+    date illisible disparaissait du frein, soustrayant en silence un slot
+    à la protection anti-multiple-testing."""
+    facts = [{"kind": "freeze", "ts": "2026-09-01", "candidate": "X",
+              "program": "P", "frozen_at": "2026-13-45",
+              "frozen_at_is_upper_bound": False, "source": "s"}]
+    reg = [_line(candidate="REF", status="EXPLORING",
                  ts="2026-09-01T00:00:00Z")]
-    assert CT.counters(reg, [])["throttle_used"] == 2
+    with pytest.raises(CT.TowerError) as e:
+        CT.counters(reg, facts)
+    assert "inanalysable" in str(e.value)
 
 
 def test_an_upper_bound_inside_the_window_REFUSES_instead_of_guessing():
-    """UNE BORNE NE PEUT PAS TRANCHER UN FREIN. Si tout ce qu'on sait est
-    « gelé au plus tard le X » et que X tombe dans la fenêtre, on ignore si
-    ce gel consomme un slot. Le générateur refuse plutôt que de choisir le
-    côté qui l'arrange — c'est la garantie qui rend honnête l'usage de
-    bornes pour H1/H2/H-R1."""
+    """UNE BORNE NE PEUT PAS TRANCHER UN FREIN. Plus aucun fait committé
+    n'en porte — mais `frozen_at_is_upper_bound` reste un champ REQUIS dont
+    `true` est une valeur légale, et cette garde est ce qui rend `true`
+    sûr. La retirer en gardant le champ laisserait une borne décider du
+    frein en silence : la garde protège un état atteignable, elle n'est pas
+    morte."""
     facts = [{"kind": "freeze", "ts": "2026-09-01", "candidate": "X",
               "program": "P", "frozen_at": "2026-08-28",
               "frozen_at_is_upper_bound": True, "source": "s"}]
@@ -388,3 +423,49 @@ def test_a_valid_append_still_goes_through(tmp_path):
     F.append({"kind": "machine_note", "ts": "2026-09-02", "slot": "kpi",
               "text": "x"}, path=p)
     assert len(F.load(p)) == 1 and F.validate(p) == []
+
+
+# ------------------- OBJECTION 2 : le schéma temporel de `freeze`
+
+def test_a_freeze_without_an_explicit_bound_qualification_is_refused():
+    """Condition (1). L'absence valait implicitement False : un enregistreur
+    qui ne connaissait qu'une borne et omettait le champ affirmait
+    silencieusement une date exacte, et le frein le croyait."""
+    e = {"kind": "freeze", "ts": "2026-09-01", "candidate": "X",
+         "program": "P", "frozen_at": "2026-08-31", "source": "s"}
+    assert any("frozen_at_is_upper_bound" in p
+               for p in F.validate_entry(e)), F.validate_entry(e)
+
+
+def test_a_non_boolean_bound_qualification_is_refused():
+    """Condition (4). « oui », 1, "false" : la nature d'une date de gel se
+    déclare, elle ne se devine pas."""
+    for bad in ("oui", 1, "false", None):
+        e = {"kind": "freeze", "ts": "2026-09-01", "candidate": "X",
+             "program": "P", "frozen_at": "2026-08-31",
+             "frozen_at_is_upper_bound": bad, "source": "s"}
+        assert F.validate_entry(e), bad
+
+
+def test_false_is_accepted_because_it_is_a_real_answer():
+    e = {"kind": "freeze", "ts": "2026-09-01", "candidate": "X",
+         "program": "P", "frozen_at": "2026-08-31",
+         "frozen_at_is_upper_bound": False, "source": "s"}
+    assert F.validate_entry(e) == []
+
+
+def test_a_date_starting_with_20_but_unparseable_is_refused():
+    """Condition (2). « commence par 20 » n'est pas un contrôle de date :
+    2026-13-45 commence par 20."""
+    for bad in ("2026-13-45", "2026-99-99", "20 août", "2026-08-31T99:00"):
+        e = {"kind": "freeze", "ts": "2026-09-01", "candidate": "X",
+             "program": "P", "frozen_at": bad,
+             "frozen_at_is_upper_bound": False, "source": "s"}
+        assert any("instant ISO analysable" in p
+                   for p in F.validate_entry(e)), bad
+
+
+def test_one_parser_is_shared_by_both_modules():
+    """Deux parseurs finiraient par diverger, et une date passerait la
+    validation avant d'échouer au point d'usage."""
+    assert CT._dt is F.parse_iso

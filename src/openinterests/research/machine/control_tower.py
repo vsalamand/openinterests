@@ -57,7 +57,6 @@ measuring anything.
 """
 from __future__ import annotations
 
-import datetime
 import textwrap
 
 from . import facts as F
@@ -85,16 +84,10 @@ class TowerError(Exception):
     """A source that does not validate is not drawn."""
 
 
-def _dt(ts: str):
-    """Parse an ISO timestamp, date-only or with a trailing Z."""
-    s = str(ts).replace("Z", "+00:00")
-    try:
-        d = datetime.datetime.fromisoformat(s)
-    except ValueError:
-        return None
-    if d.tzinfo is None:
-        d = d.replace(tzinfo=datetime.timezone.utc)
-    return d
+#: ONE parser for every machine timestamp — see `facts.parse_iso`. Having
+#: two would let one of them accept what the other refuses, which is how a
+#: date passes validation and then fails silently at the point of use.
+_dt = F.parse_iso
 
 
 def _wrap(text: str, indent: str = "") -> list:
@@ -201,11 +194,22 @@ def counters(reg_entries: list, fact_entries: list) -> dict:
 
     # ---- SELECTION PRESSURE: machine-wide, protocol-agnostic.
     ledger = freeze_ledger(reg_entries, fact_entries)
-    throttle_used, ambiguous = 0, []
+    throttle_used, ambiguous, throttled = 0, [], []
+    if ledger and not ref:
+        raise TowerError(
+            "aucun horodatage de référence : `as_of` est indéterminé alors "
+            "que des gels existent — le frein ne peut pas se calculer")
     for row in ledger:
         t = _dt(row["frozen_at"])
-        if not t or not ref:
-            continue
+        if not t:
+            # NEVER `continue`. Skipping an unparseable freeze subtracts a
+            # slot from the anti-multiple-testing brake without telling
+            # anyone — a silent under-count of the exact quantity this
+            # counter exists to enforce.
+            raise TowerError(
+                f"gel {row['candidate']!r} : date {row['frozen_at']!r} "
+                "inanalysable — un gel ne peut pas être ignoré dans le "
+                "calcul du frein §5 ; corriger la source ou escalader")
         inside = (ref - t).days <= THROTTLE_DAYS
         if inside and row["upper_bound"]:
             # A BOUND CANNOT DECIDE A BRAKE. If the only thing known is
@@ -216,6 +220,7 @@ def counters(reg_entries: list, fact_entries: list) -> dict:
             ambiguous.append(row["candidate"])
         elif inside:
             throttle_used += 1
+            throttled.append(row["candidate"])
     if ambiguous:
         raise TowerError(
             "throttle indécidable : " + ", ".join(ambiguous) + " ne "
@@ -232,6 +237,8 @@ def counters(reg_entries: list, fact_entries: list) -> dict:
         "kill_rate": kill_rate,
         "throttle_used": throttle_used,
         "throttle_max": THROTTLE_MAX,
+        "throttle_candidates": throttled,
+        "throttle_exceeded": throttle_used > THROTTLE_MAX,
         "frozen_since_origin": len(ledger),
         "denominator_rows": ledger,
     }
@@ -323,9 +330,22 @@ def render(reg_entries: list, fact_entries: list) -> str:
     bullets.append(line)
     bullets.append("- **Fenêtres brûlées** → "
                    "[`DATA-EPOCHS.md`](DATA-EPOCHS.md).")
-    bullets.append(
-        f"- **Throttle gels** : {c['throttle_used']}/{c['throttle_max']} sur "
-        f"les {THROTTLE_DAYS} derniers jours glissants (§5).")
+    if c["throttle_exceeded"]:
+        # A BRAKE THAT IS EXCEEDED MUST READ AS EXCEEDED. A page showing a
+        # breached limit as if it were respected is the worst state this
+        # file can be in — worse than showing nothing.
+        bullets.append(
+            f"- **⚠ Throttle gels : {c['throttle_used']}/"
+            f"{c['throttle_max']} — PLAFOND §5 DÉPASSÉ** sur les "
+            f"{THROTTLE_DAYS} derniers jours glissants "
+            f"({', '.join(c['throttle_candidates'])}). Le frein "
+            "anti-multiple-testing est franchi : aucun nouveau gel ne "
+            "peut être justifié sans arbitrage Vincent.")
+    else:
+        bullets.append(
+            f"- **Throttle gels** : {c['throttle_used']}/"
+            f"{c['throttle_max']} sur les {THROTTLE_DAYS} derniers jours "
+            "glissants (§5).")
     for b in bullets:
         o += _wrap(b, "  ")
 
