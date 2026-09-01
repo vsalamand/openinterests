@@ -17,14 +17,17 @@ from openinterests.research.machine import registry as R   # noqa: E402
 
 
 def _line(**kw):
+    """Une ligne saine. `stage` suit AUTOMATIQUEMENT `status` (convention
+    §4.1 `S_<STATUS>`, désormais vérifiée) sauf mention explicite."""
     base = {"ts": "2026-09-01T07:00:00Z", "program": "M2",
-            "candidate": "M2-C1", "stage": "S_EXPLORE",
-            "event": "stage_enter", "commit": "abc1234",
-            "sha_bundle": "0" * 16, "capital_engaged_usd": 0,
-            "capital_max_loss_usd": 0, "outcomes": "visible",
-            "next_gate": "S1 gate", "next_gate_earliest": "2026-09-03",
-            "status": "EXPLORING", "owner_action": None}
+            "candidate": "M2-C1", "event": "stage_enter",
+            "commit": "abc1234", "sha_bundle": "0" * 16,
+            "capital_engaged_usd": 0, "capital_max_loss_usd": 0,
+            "outcomes": "visible", "next_gate": "S1 gate",
+            "next_gate_earliest": "2026-09-03", "status": "EXPLORING",
+            "owner_action": None}
     base.update(kw)
+    base.setdefault("stage", "S_" + str(base.get("status")))
     return base
 
 
@@ -71,7 +74,7 @@ def test_a_missing_status_is_a_problem_not_a_default():
 def test_the_whole_legal_path_validates():
     path = ["EXPLORING", "FROZEN", "STRESSED", "SHADOW", "MICRO_LIVE",
             "CHAMPION"]
-    lines = [_line(status=s, stage="S_" + s) for s in path]
+    lines = [_line(status=s) for s in path]
     assert R.validate_transitions(lines) == []
 
 
@@ -88,7 +91,7 @@ def test_the_whole_legal_path_validates():
 ])
 def test_illegal_transitions_are_refused(pair):
     a, b = pair
-    lines = [_line(status=a, stage="S_" + a), _line(status=b, stage="S_" + b)]
+    lines = [_line(status=a), _line(status=b)]
     problems = R.validate_transitions(lines)
     assert any("ILLÉGALE" in p for p in problems), (pair, problems)
 
@@ -122,9 +125,9 @@ def test_indeterminate_comes_only_from_micro_live():
 
 def test_a_terminal_verdict_closes_the_candidate_for_good():
     for term in R.TERMINAL:
-        lines = [_line(status="MICRO_LIVE", stage="S4"),
-                 _line(status=term, stage="S4", event="kill"),
-                 _line(status="CHAMPION", stage="S5")]
+        lines = [_line(status="MICRO_LIVE"),
+                 _line(status=term, event="kill"),
+                 _line(status="CHAMPION")]
         problems = R.validate_transitions(lines)
         assert any("TERMINAL" in p for p in problems), (term, problems)
 
@@ -134,15 +137,15 @@ def test_a_note_or_a_block_cannot_move_the_status():
     stage. S'il pouvait déplacer le statut, BLOCK deviendrait un stage
     silencieux que la state machine ne connaît pas."""
     for ev in ("note", "block"):
-        lines = [_line(status="SHADOW", stage="S3"),
-                 _line(status="MICRO_LIVE", stage="S4", event=ev)]
+        lines = [_line(status="SHADOW"),
+                 _line(status="MICRO_LIVE", event=ev)]
         problems = R.validate_transitions(lines)
         assert any("change le statut" in p for p in problems), (ev, problems)
 
 
 def test_a_kill_event_must_land_on_killed():
-    lines = [_line(status="SHADOW", stage="S3"),
-             _line(status="MICRO_LIVE", stage="S4", event="kill")]
+    lines = [_line(status="SHADOW"),
+             _line(status="MICRO_LIVE", event="kill")]
     assert any("event `kill`" in p for p in R.validate_transitions(lines))
 
 
@@ -152,9 +155,9 @@ def test_two_candidates_do_not_contaminate_each_others_state():
     candidats vivants — ou pire, en laisserait passer un illégal."""
     lines = [_line(candidate="A", status="EXPLORING"),
              _line(candidate="B", status="EXPLORING"),
-             _line(candidate="A", status="FROZEN", stage="S1"),
-             _line(candidate="B", status="FROZEN", stage="S1"),
-             _line(candidate="A", status="STRESSED", stage="S2")]
+             _line(candidate="A", status="FROZEN"),
+             _line(candidate="B", status="FROZEN"),
+             _line(candidate="A", status="STRESSED")]
     assert R.validate_transitions(lines) == []
 
 
@@ -163,7 +166,7 @@ def test_file_order_is_the_chronology_not_the_timestamp(tmp_path):
     par `ts` laisserait une ligne antidatée réécrire l'histoire sans
     toucher un octet du passé."""
     lines = [_line(status="EXPLORING", ts="2026-09-05T00:00:00Z"),
-             _line(status="FROZEN", stage="S1", ts="2026-09-01T00:00:00Z")]
+             _line(status="FROZEN", ts="2026-09-01T00:00:00Z")]
     assert R.validate_transitions(lines) == []
 
 
@@ -173,7 +176,7 @@ def test_append_never_rewrites_a_single_byte_of_the_past(tmp_path):
     p = tmp_path / "REGISTRY.jsonl"
     _write(p, [_line(status="EXPLORING")])
     before = p.read_bytes()
-    R.append(_line(status="FROZEN", stage="S1"), path=p)
+    R.append(_line(status="FROZEN"), path=p)
     after = p.read_bytes()
     assert after.startswith(before), (
         "l'append a modifié l'existant — un registre réécrivable ne prouve "
@@ -183,10 +186,11 @@ def test_append_never_rewrites_a_single_byte_of_the_past(tmp_path):
 
 def test_append_refuses_an_illegal_transition_and_writes_nothing(tmp_path):
     p = tmp_path / "REGISTRY.jsonl"
-    _write(p, [_line(status="SHADOW", stage="S3")])
+    _write(p, [_line(status="EXPLORING"), _line(status="FROZEN"),
+               _line(status="STRESSED"), _line(status="SHADOW")])
     before = p.read_bytes()
     with pytest.raises(R.RegistryError) as e:
-        R.append(_line(status="STRESSED", stage="S2"), path=p)
+        R.append(_line(status="STRESSED"), path=p)   # retour en arrière
     assert "ILLÉGALE" in str(e.value)
     assert p.read_bytes() == before, "refus, mais la ligne a été écrite"
 
@@ -196,20 +200,9 @@ def test_append_refuses_a_malformed_line_and_writes_nothing(tmp_path):
     _write(p, [_line(status="EXPLORING")])
     before = p.read_bytes()
     with pytest.raises(R.RegistryError):
-        R.append(_line(status="FROZEN", stage="S1", outcomes="peut-être"),
+        R.append(_line(status="FROZEN", outcomes="peut-être"),
                  path=p)
     assert p.read_bytes() == before
-
-
-def test_append_does_not_choke_on_a_registry_that_was_already_dirty(tmp_path):
-    """Un registre déjà porteur d'un problème ne doit pas bloquer une
-    ligne LÉGALE : sinon la seule issue serait d'éditer le passé, c'est-
-    à-dire exactement ce que l'append-only interdit."""
-    p = tmp_path / "REGISTRY.jsonl"
-    _write(p, [_line(status="SHADOW", stage="S3"),
-               _line(status="STRESSED", stage="S2")])   # déjà illégal
-    R.append(_line(status="SHADOW", stage="S3"), path=p)
-    assert len(R.load(p)) == 3
 
 
 def test_an_unparseable_line_raises_instead_of_being_dropped(tmp_path):
@@ -228,9 +221,103 @@ def test_the_committed_registry_validates():
     assert problems == [], problems
 
 
-def test_m1c1_is_flagged_as_entering_outside_the_front_of_the_pipeline():
-    """M1-C1 entre le registre en SHADOW — c'est LÉGITIME (grandfathered
-    sous son protocole propre) et ça doit rester VISIBLE : le jour où un
-    candidat non-grandfathered fait pareil, c'est un stage sauté."""
-    adv = R.entry_point_advisories(R.load(R.DEFAULT_PATH))
-    assert any("M1-C1" in a for a in adv), adv
+# --------------------------- OBJECTION 2 : les invariants durcis
+
+def test_only_a_NAMED_grandfathered_candidate_may_enter_above_exploring():
+    """Le grandfathering est une exception NOMMÉE, jamais une dérogation
+    générale. M1-C1 entre en SHADOW parce qu'il est dans GRANDFATHERED ;
+    n'importe qui d'autre a sauté les stages censés pouvoir le tuer."""
+    assert R.GRANDFATHERED == ("M1-C1",)
+    ok = [_line(candidate="M1-C1", status="SHADOW")]
+    assert R.validate_transitions(ok) == []
+    bad = [_line(candidate="M2-C1", status="SHADOW")]
+    problems = R.validate_transitions(bad)
+    assert any("EXPLORING" in p and "GRANDFATHERED" in p for p in problems), \
+        problems
+
+
+def test_a_note_saying_grandfathered_does_not_grant_the_exception():
+    """La dérogation ne s'auto-attribue pas : écrire « grandfathered »
+    dans une note serait exactement la porte de sortie qu'un candidat
+    pressé emprunterait."""
+    bad = [_line(candidate="M3-C1", status="SHADOW",
+                 note="grandfathered: je le dis moi-même")]
+    assert any("GRANDFATHERED" in p for p in R.validate_transitions(bad))
+
+
+def test_the_bundle_hash_is_immutable_for_a_given_candidate():
+    """§1.1 : le candidat EST le sha256 de son bundle ; « toute
+    modification = nouveau candidat, nouveau T0, preuve antérieure
+    annulée ». Un bundle qui change sous un nom constant est la chose la
+    plus rentable à falsifier ici : elle fait hériter à un candidat
+    modifié les stages que l'ancien avait franchis."""
+    lines = [_line(status="EXPLORING", sha_bundle="a" * 16),
+             _line(status="FROZEN", sha_bundle="b" * 16)]
+    problems = R.validate_transitions(lines)
+    assert any("sha_bundle change" in p for p in problems), problems
+
+
+def test_the_same_bundle_across_stages_is_fine():
+    lines = [_line(status="EXPLORING", sha_bundle="a" * 16),
+             _line(status="FROZEN", sha_bundle="a" * 16),
+             _line(status="STRESSED", sha_bundle="a" * 16)]
+    assert R.validate_transitions(lines) == []
+
+
+def test_sha_bundle_is_a_required_field():
+    e = _line()
+    del e["sha_bundle"]
+    assert any("sha_bundle" in p for p in R.validate_schema(e))
+
+
+def test_a_kill_event_that_does_not_kill_is_caught_even_without_a_move():
+    """LE TROU DE LA PREMIÈRE VERSION : le contrôle `kill` vivait dans la
+    branche des transitions et n'était atteint que si le statut changeait.
+    Un `kill` sur une ligne dont le statut ne bouge pas passait."""
+    lines = [_line(status="SHADOW"),
+             _line(status="SHADOW", event="kill")]
+    assert any("event `kill`" in p for p in R.validate_transitions(lines))
+
+
+def test_a_kill_event_on_the_very_first_line_is_also_caught():
+    lines = [_line(candidate="M1-C1", status="SHADOW", event="kill")]
+    assert any("event `kill`" in p for p in R.validate_transitions(lines))
+
+
+def test_a_killed_status_must_be_carried_by_a_kill_event():
+    lines = [_line(status="EXPLORING"),
+             _line(status="KILLED", event="note")]
+    assert any("s'écrit `kill`" in p for p in R.validate_transitions(lines))
+
+
+def test_stage_and_status_may_not_diverge():
+    """Une ligne où les deux divergent est une ligne que la Control Tower
+    afficherait comme un stage où le candidat n'est pas."""
+    assert any("divergent" in p for p in
+               R.validate_schema(_line(status="SHADOW", stage="S_MICRO_LIVE")))
+    assert R.validate_schema(_line(status="SHADOW", stage="S_SHADOW")) == []
+
+
+def test_append_refuses_to_write_on_top_of_an_ALREADY_invalid_registry(
+        tmp_path):
+    """OBJECTION 2(d), VALIDE — et mon rapport précédent la décrivait mal.
+    L'ancienne version soustrayait les problèmes préexistants et ne
+    rejetait que les nouveaux, au motif qu'un refus total ne laisserait
+    d'issue qu'en éditant le passé. Faux deux fois : le seul écrivain de
+    ce fichier est `append`, donc un registre invalide a été édité à la
+    main ; et la Control Tower refuse déjà de le rendre. Un registre
+    corrompu arrête la machine et remonte à Vincent."""
+    p = tmp_path / "REGISTRY.jsonl"
+    _write(p, [_line(status="SHADOW"), _line(status="STRESSED")])  # illégal
+    before = p.read_bytes()
+    with pytest.raises(R.RegistryError) as e:
+        R.append(_line(status="SHADOW"), path=p)
+    assert "INVALIDE" in str(e.value)
+    assert p.read_bytes() == before
+
+
+def test_append_still_works_on_a_clean_registry(tmp_path):
+    p = tmp_path / "REGISTRY.jsonl"
+    _write(p, [_line(status="EXPLORING")])
+    R.append(_line(status="FROZEN"), path=p)
+    assert len(R.load(p)) == 2 and R.validate(p) == []
