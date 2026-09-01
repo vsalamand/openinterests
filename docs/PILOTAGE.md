@@ -25,6 +25,11 @@ Binance 15 pleins), moteur golden-pinné, candidat sorti de l'exploration en
 3 essais/20 (Calmar_robuste 0,831 vs témoins ≤ −0,008), shadow + archivage
 cronés sur le VPS, backup couvrant les collectes.
 **Clos** : Exp1 (K1), Exp2 (E2-K1) — jamais rouverts. Holdout-2 scellé.
+**Adopté (2026-09-01)** : **Machine V2** — l'architecture d'usine à
+challengers (`docs/MACHINE-V2.md`, gelée après revue ChatGPT GO FREEZE ;
+tour de contrôle `docs/machine/CONTROL-TOWER.md`). S'applique aux
+challengers futurs ; M1-C1 grandfathered sous son protocole propre ;
+l'exécution (harnais) est un mandat séparé, pas encore lancé.
 **Incertitude principale** : le candidat vient d'une exploration sur fenêtres
 brûlées dont la sous-période récente était plate — le forward tranche, et lui
 seul.
