@@ -135,10 +135,24 @@ def validate_entry(entry: dict) -> list:
                 f"frozen_at_is_upper_bound doit être un BOOLÉEN, pas {ub!r} "
                 "— la nature d'une date de gel se déclare, elle ne se "
                 "devine pas")
-    if kind == "as_of" and entry.get("as_of") is not None \
-            and parse_iso(entry["as_of"]) is None:
-        problems.append(
-            f"as_of {entry['as_of']!r} n'est pas un instant ISO analysable")
+    if kind == "as_of":
+        declared = parse_iso(entry.get("as_of"))
+        asserted = parse_iso(entry.get("ts"))
+        if entry.get("as_of") is not None and declared is None:
+            problems.append(
+                f"as_of {entry['as_of']!r} n'est pas un instant ISO "
+                "analysable")
+        elif declared and asserted and declared > asserted:
+            # A clock may not run ahead of the hand that set it. Without
+            # this, one line written today could declare the page current
+            # as of next month and slide every freeze out of the §5 window
+            # — no freeze expired, no time passed, brake released.
+            problems.append(
+                f"as_of {entry['as_of']!r} est POSTÉRIEUR à son propre ts "
+                f"{entry.get('ts')!r} — on ne déclare pas l'état d'un futur "
+                "qu'on n'a "
+                "pas vu ; l'horloge de la page ne peut pas devancer "
+                "l'instant où quelqu'un l'a écrite")
     if kind == "machine_note" and entry.get("slot") not in NOTE_SLOTS:
         problems.append(
             f"slot inconnu {entry.get('slot')!r} — une note dont le "
@@ -150,8 +164,15 @@ def validate_entry(entry: dict) -> list:
                                   or not isinstance(v, (int, float))):
                 problems.append(f"{k} doit être un nombre, pas {v!r}")
     ts = entry.get("ts")
-    if ts is not None and not str(ts).startswith("20"):
-        problems.append(f"ts {ts!r} n'est pas un horodatage ISO plausible")
+    if ts is not None and parse_iso(ts) is None:
+        # "Plausible" used to mean "starts with 20", which `2026-13-45`
+        # satisfies. Every ts here feeds a temporal comparison somewhere —
+        # a string that only looks like a date is a comparison waiting to
+        # be wrong.
+        problems.append(
+            f"ts {ts!r} n'est pas un instant ISO analysable — un horodatage "
+            "qui ne s'analyse pas ne peut pas être comparé, donc ne peut "
+            "pas garder une fenêtre")
     return problems
 
 

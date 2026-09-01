@@ -174,10 +174,59 @@ def freeze_ledger(reg_entries: list, fact_entries: list) -> list:
     return rows
 
 
+def _refuse_entries_after_the_clock(ref, reg_entries, fact_entries) -> None:
+    """A page may not report an event it claims not to have seen yet.
+
+    The two clocks — the declared `as_of` and the `ts` of each recorded
+    entry — were separated so that no unrelated fact could answer for the
+    page's own clock. Separating them was necessary and not sufficient:
+    nothing tied them back together, so a page could read "État au
+    2026-09-01" while folding in a fact recorded on 2026-10-05. Either the
+    page is stale and must not be rendered, or its clock is wrong; both
+    are refusals, never a silent render.
+
+    Compared at DATE granularity, which is what the page displays: the
+    registry's own seed line is timestamped hours after midnight of the
+    declared day, and refusing that would be pedantry, not protection.
+    """
+    if not ref:
+        return
+    late = []
+    for label, entries in (("registre", reg_entries), ("faits", fact_entries)):
+        for i, e in enumerate(entries, 1):
+            t = _dt(e.get("ts"))
+            if t and t.date() > ref.date():
+                what = e.get("kind") or e.get("event")
+                late.append(f"{label} ligne {i} ({what}, ts={e.get('ts')})")
+    if late:
+        raise TowerError(
+            f"`as_of` déclare l'état au {ref.date().isoformat()}, mais la vue "
+            f"intègre des entrées POSTÉRIEURES : {', '.join(late)} — une page "
+            "ne peut pas être arrêtée à une date et rapporter ce qui s'est "
+            "passé après. Avancer l'horloge (fait `as_of` cohérent) ou "
+            "retirer l'entrée ; jamais rendre antidaté")
+
+
 def counters(reg_entries: list, fact_entries: list) -> dict:
-    """Every machine counter of §4.2, computed from the two sources."""
+    """Every machine counter of §4.2, computed from the two sources.
+
+    THE PROPERTY THIS FUNCTION OWES THE §5 BRAKE, stated once because
+    four separate defects have now attacked it, all in the same direction
+    — under-counting, which is the direction that grants permission:
+
+        Only an explicit AND temporally coherent advance of the page's
+        declared state can carry a freeze out of the rolling window.
+        No other licit append can lower the throttle.
+
+    Enumerating the four known routes was never going to be enough; what
+    is tested is the property. `tests/test_machine_control_tower.py`
+    pins it by attempting every shape of licit append and asserting the
+    counter cannot fall, then asserting an honest advance still can — a
+    guard that also blocks the legitimate case would be the opposite bug.
+    """
     cur = R.current(reg_entries)
     ref = F.as_of_declared(fact_entries)
+    _refuse_entries_after_the_clock(ref, reg_entries, fact_entries)
 
     m_s4 = len({e.get("candidate") for e in reg_entries
                 if e.get("status") == "MICRO_LIVE"})

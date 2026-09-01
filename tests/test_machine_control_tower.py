@@ -280,18 +280,20 @@ def test_an_unrelated_note_dated_later_MOVES_NOTHING():
     frein §5 de 4/2 DÉPASSÉ à 0/2 respecté. Aucun gel n'avait expiré.
 
     Une grandeur décisionnelle se DÉCLARE ; elle ne se déduit pas d'un
-    maximum sur des faits sans rapport."""
+    maximum sur des faits sans rapport.
+
+    Corrigé une deuxième fois : ne pas déplacer l'horloge ne suffisait
+    pas. La note était encore INTÉGRÉE à une page se déclarant arrêtée au
+    1er septembre — arrêtée à une date, rapportant le 5 octobre. C'est
+    maintenant un refus : l'horloge et les faits doivent être cohérents,
+    pas seulement distincts."""
     note = {"kind": "machine_note", "slot": "kpi", "text": "note anodine",
             "ts": "2026-10-05T00:00:00Z"}
-    before, after = CT.counters(REG, FACTS), CT.counters(REG, FACTS + [note])
     assert CT.as_of(FACTS) == CT.as_of(FACTS + [note]) == "2026-09-01"
-    assert after["throttle_used"] == before["throttle_used"] == 4
-    assert after["throttle_exceeded"] is True
-
-    def throttle_line(facts):
-        return [l for l in CT.render(REG, facts).splitlines()
-                if "Throttle" in l][0]
-    assert throttle_line(FACTS + [note]) == throttle_line(FACTS)
+    with pytest.raises(CT.TowerError) as e:
+        CT.counters(REG, FACTS + [note])
+    assert "POSTÉRIEURES" in str(e.value)
+    assert CT.counters(REG, FACTS)["throttle_used"] == 4
 
 
 def test_as_of_is_declared_and_only_an_as_of_fact_can_answer_for_it():
@@ -324,9 +326,26 @@ def test_a_missing_as_of_refuses_rather_than_inventing_a_clock():
 def test_an_as_of_BEFORE_the_most_recent_freeze_is_refused():
     """Condition (3). Une page ne peut pas avoir été calculée avant
     l'événement qu'elle rapporte — et un `as_of` antidaté sortirait les
-    gels récents de la fenêtre : le même sous-comptage par l'autre bout."""
-    with pytest.raises(CT.TowerError) as e:
+    gels récents de la fenêtre : le même sous-comptage par l'autre bout.
+
+    Deux gardes distinctes protègent ce bout, et elles comparent des
+    grandeurs différentes : l'une l'horloge contre les `ts` ENREGISTRÉS,
+    l'autre l'horloge contre les `frozen_at` RÉELS. Sur les vraies
+    sources, la première parle en premier ; la seconde est donc exercée
+    isolément ci-dessous, sinon elle cesserait d'être testée."""
+    with pytest.raises(CT.TowerError):
         CT.counters(REG, FACTS + [_asof("2026-08-01T00:00:00Z")])
+
+    # Aucune entrée n'est postérieure à l'horloge ici : seule la garde des
+    # gels peut parler, et elle doit parler.
+    freeze = {"kind": "freeze", "ts": "2026-08-01T00:00:00Z",
+              "candidate": "X", "program": "P",
+              "frozen_at": "2026-08-31T00:00:00Z",
+              "frozen_at_is_upper_bound": False, "source": "fixture"}
+    facts = [freeze, {"kind": "as_of", "ts": "2026-08-15T00:00:00Z",
+                      "as_of": "2026-08-15T00:00:00Z", "source": "fixture"}]
+    with pytest.raises(CT.TowerError) as e:
+        CT.counters([], facts)
     assert "ANTÉRIEUR" in str(e.value)
 
 
@@ -538,3 +557,90 @@ def test_one_parser_is_shared_by_both_modules():
     """Deux parseurs finiraient par diverger, et une date passerait la
     validation avant d'échouer au point d'usage."""
     assert CT._dt is F.parse_iso
+
+
+# ---------------------------------------------------------------- clock
+# The §5 brake has now been attacked four times, always in the same
+# direction: under-counting, the direction that grants permission. These
+# tests stop enumerating routes and pin the PROPERTY instead.
+
+def _as_of(declared, asserted):
+    return {"kind": "as_of", "ts": asserted, "as_of": declared,
+            "source": "test"}
+
+
+def test_an_as_of_declared_AFTER_its_own_assertion_is_refused():
+    """Écrire aujourd'hui « état au mois prochain » avancerait la fenêtre
+    d'un mois sans qu'une seconde ne passe. Une horloge ne devance pas la
+    main qui la règle."""
+    bad = _as_of("2026-10-05T00:00:00Z", "2026-09-01T08:00:00Z")
+    problems = F.validate_entry(bad)
+    assert any("POSTÉRIEUR à son propre ts" in p for p in problems), problems
+    assert F.validate_entry(_as_of("2026-09-01T00:00:00Z",
+                                   "2026-09-01T08:00:00Z")) == []
+
+
+def test_a_ts_that_merely_starts_with_20_is_refused():
+    """`2026-13-45` commence par 20. Un horodatage qui ne s'analyse pas ne
+    peut pas garder une fenêtre."""
+    bad = {"kind": "machine_note", "slot": "kpi", "text": "x",
+           "ts": "2026-13-45"}
+    assert any("instant ISO analysable" in p for p in F.validate_entry(bad))
+
+
+def test_the_four_temporal_scenarios():
+    """Les quatre scénarios exigés par la revue, dans l'ordre."""
+    # (a) source réelle -> 4/2 dépassé
+    real = CT.counters(REG, FACTS)
+    assert (real["throttle_used"], real["throttle_exceeded"]) == (4, True)
+
+    # (b) note future SANS avancement cohérent de l'horloge -> refus
+    note = {"kind": "machine_note", "slot": "kpi", "text": "n",
+            "ts": "2026-10-05T00:00:00Z"}
+    with pytest.raises(CT.TowerError):
+        CT.counters(REG, FACTS + [note])
+
+    # (c) as_of futur déclaré par un ts antérieur -> refus à la source
+    assert F.validate_entry(_as_of("2026-10-05T00:00:00Z",
+                                   "2026-09-01T08:00:00Z")) != []
+
+    # (d) avancement COHÉRENT au-delà de la fenêtre -> la baisse est permise
+    honest = _as_of("2026-10-05T00:00:00Z", "2026-10-05T00:00:00Z")
+    assert F.validate_entry(honest) == []
+    later = CT.counters(REG, FACTS + [honest])
+    assert later["throttle_used"] == 0, "un avancement honnête doit compter"
+    assert later["throttle_exceeded"] is False
+
+
+def test_THE_PROPERTY_no_licit_append_can_lower_the_brake():
+    """LA PROPRIÉTÉ, pas ses violations connues.
+
+    Seul un avancement explicite ET temporellement cohérent de l'état
+    déclaré peut faire sortir un gel de la fenêtre. On tente ici toutes
+    les formes d'append licites qui ne sont PAS un tel avancement : aucune
+    ne doit faire baisser le compteur — soit elle le laisse intact, soit
+    elle fait refuser la vue. Les deux sont des issues sûres ; rendre un
+    compteur plus bas ne l'est pas.
+    """
+    base = CT.counters(REG, FACTS)["throttle_used"]
+    candidates = [
+        {"kind": "machine_note", "slot": "kpi", "text": "n",
+         "ts": "2026-10-05T00:00:00Z"},
+        {"kind": "machine_note", "slot": "kill_rate", "text": "n",
+         "ts": "2026-09-01T09:00:00Z"},
+        {"kind": "program_budget", "ts": "2026-09-01T09:00:00Z",
+         "program": "M2", "label": "M2", "trials_used": 1,
+         "trials_budget": 20, "days_used": 0.1, "days_budget": 2,
+         "note": "n"},
+        _as_of("2026-09-01T00:00:00Z", "2026-09-01T09:00:00Z"),
+        _as_of("2026-08-20T00:00:00Z", "2026-09-01T09:00:00Z"),
+    ]
+    for extra in candidates:
+        if F.validate_entry(extra):
+            continue          # refusé à la source : issue sûre
+        try:
+            got = CT.counters(REG, FACTS + [extra])["throttle_used"]
+        except CT.TowerError:
+            continue          # refusé au rendu : issue sûre
+        assert got >= base, (
+            f"cet append licite a FAIT BAISSER le frein §5 : {extra}")
