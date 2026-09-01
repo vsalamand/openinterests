@@ -54,6 +54,15 @@ arm beats witness iff its Calmar_robuste exceeds the witness's by MORE than
 the margin — **equality is not beating**. K-S2b and K-S2c both use that
 convention rather than inventing a second comparison semantics, because two
 notions of "beats" in one protocol is how a gate gets argued past.
+
+DECLARED LIMIT: `delta > margin` IS A FLOAT COMPARISON. An exact tie at the
+margin resolves whichever way binary rounding falls (0.90 - 0.85 is
+0.05000000000000004, which is > 0.05). No tolerance is applied, because a
+tolerance would be a threshold the frozen spec does not contain, and
+inventing one to tidy an edge case is how a gate quietly moves (invariant
+10/19). The exposure is a coin flip on an exact tie, symmetric, and only
+where the candidate lands to within 1e-16 of the margin; it is recorded
+here rather than papered over.
 """
 from __future__ import annotations
 
@@ -268,7 +277,8 @@ def _check_execution(cand: Candidate, measure, th: dict) -> dict:
         wc = _need_calmar(_need(arms, w, v), f"witness {w!r}", v)
         delta = c - wc
         beaten = delta > margin          # equality is NOT beating
-        per_w[w] = {"calmar_robuste": wc, "delta": delta, "still_beaten": beaten}
+        per_w[w] = {"calmar_robuste": wc, "delta": delta,
+                    "still_beaten": beaten}
         if not beaten:
             lost.append(w)
     return {"triggered": bool(lost),
@@ -357,6 +367,17 @@ def _check_fragility(cand: Candidate, measure, th: dict) -> dict:
             per_param[key] = {"skipped": "not a numeric threshold"}
             continue
         grid = neighborhood(value, rel, pts)
+        if not grid:
+            # A SMALL INTEGER THRESHOLD IS A TRAP: +/-20% around 1 rounds
+            # back to 1 at every grid point, the neighbourhood is empty,
+            # and K-S2e would report "not fragile" having measured
+            # nothing. Same rule as an empty `frozen_params`: a check that
+            # CANNOT fail is never recorded as a check that did not fail.
+            raise StressRefusal(
+                f"K-S2e: the +/-{rel:.0%} neighbourhood of {key!r} "
+                f"(= {value!r}) collapses onto the frozen value itself — "
+                "nothing would be measured. Widen the grid at T0, or "
+                "declare why this threshold is not perturbable")
         pts_out, dead = [], 0
         for v_ in grid:
             var = Variant(f"neighborhood:{key}={v_}", check="K-S2e",
@@ -375,6 +396,11 @@ def _check_fragility(cand: Candidate, measure, th: dict) -> dict:
         pooled_n += n
         if over:
             fragile.append(key)
+    if pooled_n == 0:
+        raise StressRefusal(
+            "K-S2e measured nothing: the candidate declares thresholds, but "
+            "none of them is a perturbable number. A vacuous check must not "
+            "be reported as a survived one")
     return {"triggered": bool(fragile),
             "measured": {"per_param": per_param, "fragile_params": fragile,
                          "pooled_dead_share": (pooled_dead / pooled_n)
