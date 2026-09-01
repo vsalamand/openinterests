@@ -237,6 +237,24 @@ Deux non-conformités, toutes deux fondées :
 
 Les trois rapports sont conservés en `*-INVALID-*.json` avec leur cause.
 
+### 8.1bis ARBITRAGE VINCENT — rendu, formel
+
+Le contact historique avec Holdout-2 (7 lectures de la barre d'ouverture
+`1780272000` par le run non borné, et par `E2-C2-readout.json` lui-même)
+est classé **contact technique NON INFLUENT, sans contamination
+informationnelle**.
+
+**Holdout-2 n'est PAS brûlé.** Il conserve l'intégralité de sa valeur
+probante future, et reste ouvrable une seule fois, sur décision Vincent,
+avec pré-enregistrement AVANT ouverture (`MACHINE-V2.md` §1.2.3).
+
+**Conséquence de rédaction, permanente** : Holdout-2 ne doit **plus jamais**
+être décrit globalement comme « jamais lu » ou « jamais touché ». Toute
+affirmation doit être **bornée à ce qu'elle prouve réellement** — par
+exemple « non touché par ce run », adossée à une preuve couvrant tout le
+chemin de calcul. Les champs `holdout2_never_read` puis
+`holdout2_never_touched` ont été retirés pour cette raison.
+
 ### 8.2 Politique de bord — CHOISIE ICI, avant d'en voir l'effet
 
 **Les séries sont TRONQUÉES à `t < window[1]` avant d'atteindre les

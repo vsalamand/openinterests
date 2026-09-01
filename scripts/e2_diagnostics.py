@@ -49,6 +49,7 @@ def run_one(control: str) -> dict:
     report = stress.run_battery(
         candidate, measure, expect_thresholds_sha=THRESHOLDS_SHA,
         diagnostics=True)
+    bounds = measure.verify_bounds()
     report["e2"] = {
         "control": control,
         "program": A.CONTROLS[control]["program"],
@@ -65,17 +66,22 @@ def run_one(control: str) -> dict:
         # indexed, not the windows that were asked for. The previous
         # version derived `holdout2_never_read` from the request it
         # claimed to prove, and it was false.
-        "access_min_ts": measure.access_min_ts,
-        "access_max_ts": measure.access_max_ts,
-        "access_max_iso": (datetime.datetime.fromtimestamp(
+        # ENDPOINTS ONLY — the entry/exit bars the resolvers indexed. It is
+        # NOT the whole-path proof, and is named so it cannot be mistaken
+        # for one again.
+        "resolver_endpoint_min_ts": measure.access_min_ts,
+        "resolver_endpoint_max_ts": measure.access_max_ts,
+        "resolver_endpoint_max_iso": (datetime.datetime.fromtimestamp(
             measure.access_max_ts, datetime.timezone.utc).isoformat()
             if measure.access_max_ts else None),
-        "access_within_allowed_window": (
-            measure.access_max_ts is not None
-            and measure.access_max_ts < A.CONTROLS[control]["window"][1]),
-        "holdout2_never_touched": (
-            measure.access_max_ts is not None
-            and measure.access_max_ts < A.HOLDOUT2[0]),
+        # THE WHOLE-PATH PROOF: every series handed to ANY consumer — span
+        # building, membership, features, resolution — was truncated before
+        # use, and re-verified here to contain no bar at or past its bound.
+        "series_bound_proof": bounds,
+        "series_bound_covers_all_consumers": True,
+        "holdout2_not_touched_by_this_run": (
+            bounds["max_bound"] is not None
+            and bounds["max_bound"] <= A.HOLDOUT2[0]),
         "boundary_policy": ("séries tronquées à t < window[1] AVANT les "
                             "résolveurs (manifeste §8.2) — borne "
                             "structurelle ; une position encore ouverte à "
@@ -112,48 +118,84 @@ def content_sha(report: dict) -> str:
     return stress.report_sha256(payload)
 
 
+def _serialize(report: dict) -> str:
+    return json.dumps(report, indent=1, sort_keys=True,
+                      ensure_ascii=False) + "\n"
+
+
+def verify(report: dict, where: str) -> str:
+    """RECOMPUTE the fingerprint and refuse if the declared one is wrong.
+
+    Comparing the DECLARED hashes — which is what publish/invalidate used
+    to do — lets a tampered file through: its content changed, its stored
+    hash did not, and the comparison never looked at the content. The
+    fingerprint is only worth something if it is recomputed at every gate
+    it guards.
+    """
+    declared = report.get("measurement_sha256")
+    actual = content_sha(report)
+    if declared != actual:
+        raise SystemExit(
+            f"EMPREINTE FAUSSE dans {where} : le rapport annonce "
+            f"{str(declared)[:16]}… mais son contenu vaut {actual[:16]}… — "
+            "artefact altéré ou empreinte périmée, refus")
+    return actual
+
+
 def invalidate(path: Path, cause: str, superseded_by: str) -> Path:
     """Move a published report aside as `-INVALID-<n>.json`, annotated.
 
-    Its `measurement_sha256` is carried over UNCHANGED — annotating does
-    not re-measure anything. Never overwrites an existing INVALID slot: it
-    walks to the next free index, so no failed run can be buried by
-    another.
+    The existing artefact is VERIFIED first: invalidating a file whose
+    fingerprint no longer matches its content would archive something
+    nobody can vouch for. Its `measurement_sha256` is then recomputed —
+    the annotation fields are excluded from the hash, so the value is
+    unchanged by construction, and the test says so. Never overwrites an
+    existing INVALID slot: it walks to the next free index, so no failed
+    run can be buried by another.
     """
     report = json.loads(path.read_text(encoding="utf-8"))
+    verify(report, path.name)
     report.setdefault("e2", {})
     report["e2"]["status"] = "INVALID"
     report["e2"]["invalid_cause"] = cause
     report["e2"]["superseded_by"] = superseded_by
+    report["measurement_sha256"] = content_sha(report)
     n = 1
     while (path.parent / f"{path.stem}-INVALID-{n}.json").exists():
         n += 1
     dest = path.parent / f"{path.stem}-INVALID-{n}.json"
-    dest.write_text(json.dumps(report, indent=1, sort_keys=True,
-                               ensure_ascii=False) + "\n", encoding="utf-8")
+    dest.write_text(_serialize(report), encoding="utf-8")
     path.unlink()
     return dest
 
 
 def publish(path: Path, report: dict) -> None:
-    """Write a report, REFUSING to overwrite a different measurement.
+    """Write a report. Byte-identical republish is a no-op; ANY difference
+    on a published path is refused.
 
-    `write_text` used to clobber whatever was there, so a re-run could
-    bury a published run while the manifest required keeping it. A
-    succession goes through `invalidate()` first.
+    Three holes are closed here. The incoming report is verified, so a
+    wrong declared fingerprint cannot be published. The existing one is
+    verified too, so a tampered artefact is not silently replaced under a
+    matching stored hash. And the comparison is BYTE-WISE rather than on
+    the measurement hash: the hash deliberately excludes annotations, so
+    two different files can share one — and a republish of the same
+    measurement would then erase an INVALID annotation without noticing.
     """
+    verify(report, "le rapport entrant")
+    payload = _serialize(report)
     if path.exists():
-        old = json.loads(path.read_text(encoding="utf-8"))
-        if old.get("measurement_sha256") != report["measurement_sha256"]:
-            raise SystemExit(
-                f"REFUS d'écraser {path.name} : une mesure DIFFÉRENTE y est "
-                f"déjà publiée ({old.get('measurement_sha256', '?')[:16]}… "
-                f"vs {report['measurement_sha256'][:16]}…). Invalider "
-                "d'abord (invalidate()), pour que l'ancien run soit "
-                "conservé avec sa cause.")
-    path.write_text(
-        json.dumps(report, indent=1, sort_keys=True, ensure_ascii=False)
-        + "\n", encoding="utf-8")
+        existing_text = path.read_text(encoding="utf-8")
+        verify(json.loads(existing_text), path.name)
+        if existing_text == payload:
+            return                              # idempotent, aucun octet
+        raise SystemExit(
+            f"REFUS d'écraser {path.name} : un artefact DIFFÉRENT y est "
+            "déjà publié (même mesure ou non — la comparaison est faite "
+            "sur les octets, parce que l'empreinte exclut volontairement "
+            "les annotations et qu'une republication effacerait un "
+            "INVALID sans le voir). Invalider d'abord (invalidate()), "
+            "pour que l'ancien run soit conservé avec sa cause.")
+    path.write_text(payload, encoding="utf-8")
 
 
 def main(argv=None) -> int:

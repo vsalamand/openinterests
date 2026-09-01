@@ -100,16 +100,34 @@ class AdapterRefusal(Exception):
 # ----------------------------------------------------------------- loading
 
 _CACHE: dict = {}
+#: Bounds materialised since the last reset — the scope of the proof.
+_BOUNDS_USED: set = set()
 
 
-def _candles(interval: str) -> dict:
-    """Memoised archive read. `data.load_candles` is a pure function of the
-    interval over an immutable, committed archive, so caching it changes no
-    semantics — it only stops K-S2e's 20-odd variants from re-reading and
-    re-parsing the same gzip twenty times."""
+def _load(interval: str) -> dict:
+    """Memoised archive read — the ONLY place the raw archive is opened.
+
+    `data.load_candles` is a pure function of the interval over an
+    immutable, committed archive, so caching it changes no semantics; it
+    only stops K-S2e's twenty-odd variants from re-parsing the same gzip
+    twenty times.
+    """
     if interval not in _CACHE:
         _CACHE[interval] = D.load_candles(interval)
     return _CACHE[interval]
+
+
+def _candles(interval: str) -> dict:
+    """THE UNBOUNDED SERIES — the parity path, and nothing else.
+
+    A measurement must never reach this: it hands out bars past the
+    window, which is exactly how T-BH was still being built from the full
+    archive after the resolvers had been bounded. The adversarial test
+    replaces this function with one that raises and then runs the whole
+    battery, so any consumer that still takes the unbounded route fails
+    loudly instead of quietly measuring the wrong thing.
+    """
+    return _load(interval)
 
 
 def _funding() -> dict:
@@ -139,9 +157,19 @@ def _bounded(interval: str, end_ts: int) -> dict:
     censoring bias).
     """
     key = (interval, end_ts)
+    _BOUNDS_USED.add(key)
     if key not in _CACHE:
-        _CACHE[key] = {c: [b for b in rows if b["t"] < end_ts]
-                       for c, rows in _candles(interval).items()}
+        out = {c: [b for b in rows if b["t"] < end_ts]
+               for c, rows in _load(interval).items()}
+        # POSTCONDITION, CHECKED, NOT ASSUMED. The published proof rests on
+        # this and on nothing else: if no series contains a bar at or past
+        # the bound, no consumer downstream can index one, whatever it does.
+        for coin, rows in out.items():
+            if rows and rows[-1]["t"] >= end_ts:
+                raise AdapterRefusal(
+                    f"troncature ratée pour {coin} ({interval}) : barre "
+                    f"{rows[-1]['t']} >= borne {end_ts}")
+        _CACHE[key] = out
     return _CACHE[key]
 
 
@@ -383,6 +411,10 @@ class Exp1Measure:
         #: derived from the request.
         self.access_min_ts: "int | None" = None
         self.access_max_ts: "int | None" = None
+        #: Every (interval, bound) actually materialised for this measure.
+        #: `_bounded` verifies its own postcondition, so this set IS the
+        #: scope of the structural proof.
+        self.bounds_used: set = set()
 
     def _record(self, cs: list, tr: dict) -> None:
         """Record the real span of bars a resolved position indexed.
@@ -422,7 +454,37 @@ class Exp1Measure:
                 "qu'un sous-intervalle de la fenêtre déclarée au manifeste")
         if w not in self.windows_read:
             self.windows_read.append(w)
+        self.bounds_used.add(w[1])
         return w
+
+    def verify_bounds(self) -> dict:
+        """Re-check, over EVERY series this measure materialised, that no
+        row reaches its bound — and report the scope of that check.
+
+        This is what the published claim rests on. The previous version
+        published `holdout2_never_touched` while proving only that the
+        resolvers' entry and exit endpoints stayed inside: a local check
+        presented as a whole-path guarantee. Here the guarantee is a
+        property of the DATA every consumer received, so it covers span
+        building, membership, features and resolution alike.
+        """
+        checked = 0
+        allowed_end = self.spec["window"][1]
+        for bound in sorted(self.bounds_used):
+            if bound > allowed_end:
+                raise AdapterRefusal(
+                    f"borne {bound} au-delà de la fenêtre autorisée "
+                    f"{allowed_end}")
+            for interval in ("4h", "1d"):
+                for coin, rows in _bounded(interval, bound).items():
+                    if rows and rows[-1]["t"] >= bound:
+                        raise AdapterRefusal(
+                            f"{coin} ({interval}) dépasse la borne {bound}")
+                    checked += 1
+        return {"bounds": sorted(self.bounds_used),
+                "series_checked": checked,
+                "max_bound": max(self.bounds_used) if self.bounds_used
+                else None}
 
     # -- one arm --------------------------------------------------------
     def _resolve_trade_arm(self, entries, window, variant) -> "stress.Arm":
@@ -525,9 +587,17 @@ class Exp1Measure:
                 f"arme {arm!r} non définie pour {self.control} — armes "
                 f"disponibles : {sorted(set(known + self.spec['witnesses']))}")
         if arm == stress.T_BH:
+            # BOUNDED BEFORE ANY PROCESSING. This branch used to build the
+            # witness from the FULL archive — `build_spans` searched its
+            # indices in it and `membership_table` walked the whole daily
+            # series — and only the resolver was bounded afterwards. The
+            # bound has to come first, or the proof covers one step of the
+            # path and is presented as covering all of it.
+            c4b = _bounded("4h", window[1])
+            c1b = _bounded("1d", window[1])
             spans = [s for s in X2.build_spans(
-                window, "TBH", _candles("4h"), _candles("1d"),
-                membership_table(_candles("1d"), window[0], window[1], top_n))
+                window, "TBH", c4b, c1b,
+                membership_table(c1b, window[0], window[1], top_n))
                 if s[0] not in drop]
             return self._resolve_hold_arm(spans, window, variant)
         if self.control == "HR1":

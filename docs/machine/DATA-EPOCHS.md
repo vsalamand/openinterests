@@ -15,6 +15,16 @@ monde — l'historique explore et casse (S1/S2), seul le post-T0 promeut.*
 | Forward M1-C1 | strictement > T0 | 🟢 confirmation M1-C1 uniquement | scellé entre regards ; chaque regard publié brûle la fenêtre lue — réutilisable ensuite par les successeurs comme historique brûlé (S1/S2), jamais pour confirmer |
 | Archive forward (data/hl, OI/mark minute, funding) | croît quotidiennement | 🌱 VIERGE pour tout T0 futur | brûlée candidat par candidat, à mesure des regards |
 
+**Arbitrage Vincent (2026-09, mandat E2) — Holdout-2 n'est PAS brûlé.** Un
+contact technique avec sa barre d'ouverture (`1780272000`) a eu lieu : 7
+lectures par le diagnostic E2 non borné, et par `docs/v5/E2-C2-readout.json`
+lui-même, artefact de bord d'un backtest. Classé **non influent, sans
+contamination informationnelle** : la fenêtre garde toute sa valeur
+probante et son ouverture unique reste soumise à décision + prereg
+préalables. **Ne plus écrire « jamais lu » / « jamais touché »** à son
+sujet : borner toute affirmation à ce qu'elle prouve. Récit complet :
+[`E2-DIAGNOSTIC-MANIFEST.md`](E2-DIAGNOSTIC-MANIFEST.md) §8.1 et §8.1bis.
+
 **À l'ajout d'un candidat** : une ligne « Forward <candidat> | > T0_<candidat> ».
 **À chaque regard** : la fenêtre lue passe explicitement en 🔥 pour la
 confirmation, avec pointeur vers le readout.
