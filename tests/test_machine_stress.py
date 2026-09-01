@@ -55,7 +55,13 @@ def degrade(check, **kw):
 
 
 def run(measure, cand=CAND, **kw):
-    return stress.run_battery(cand, measure, **kw)
+    """Le hash T0 est OBLIGATOIRE (objection 1) : ce helper le calcule sur
+    les seuils réellement passés, comme le ferait un candidat dont la
+    ligne prereg porte ce hash."""
+    th = dict(stress.DEFAULT_THRESHOLDS)
+    th.update(kw.pop("thresholds", None) or {})
+    kw.setdefault("expect_thresholds_sha", stress.thresholds_sha(th))
+    return stress.run_battery(cand, measure, thresholds=th, **kw)
 
 
 # ------------------------------------------------------- la ligne de base
@@ -135,22 +141,39 @@ def test_k_s2b_treats_an_exact_tie_at_the_margin_as_not_beaten():
         stress.TWIN]["delta"] == 0.25
 
 
-def test_the_float_tie_limit_is_real_and_declared_rather_than_papered_over():
-    """LIMITE DÉCLARÉE : `delta > margin` est une comparaison flottante.
-    0.90 − 0.85 vaut 0.05000000000000004, donc ce cas-là passe alors que
-    l'arithmétique exacte tuerait. Aucune tolérance n'est appliquée : ce
-    serait un seuil que la spec gelée ne contient pas, et l'inventer pour
-    ranger un cas limite est la façon dont un gate se déplace en douce
-    (invariant 10/19). Le test EXISTE pour que la limite soit visible et
-    ne se redécouvre pas en revue."""
-    assert (0.90 - 0.85) > 0.05
+def test_the_decimal_tie_is_not_beaten_where_float_would_say_it_is():
+    """OBJECTION 4b. En binaire, 0.90 - 0.85 vaut 0.05000000000000004 > 0.05
+    et la règle gelée « égalité = non battu » tombait exactement à la
+    frontière qu'elle définit. La correction n'est PAS un epsilon — ce
+    serait un seuil absent de la spec gelée — mais une comparaison
+    DÉCIMALE EXACTE : Decimal('0.90') - Decimal('0.85') == Decimal('0.05'),
+    donc égalité, donc non battu, donc KILL."""
+    assert (0.90 - 0.85) > 0.05                  # le piège flottant, tel quel
+    assert stress._beats(0.90, 0.85, 0.05) is False   # la règle, exacte
 
     def measure(v):
         arms = healthy(v)
         if v.check == "K-S2b":
             arms[stress.TWIN] = stress.Arm(r_an=30.0, calmar_robuste=0.85)
         return arms
-    assert run(measure)["kills"] == []
+    assert run(measure)["kills"] == ["K-S2b"]
+
+
+def test_the_decimal_comparison_still_lets_a_real_margin_through():
+    """La correction ne durcit rien : au-delà de la marge, on bat."""
+    assert stress._beats(0.91, 0.85, 0.05) is True
+    assert stress._beats(0.90, 0.85, 0.049) is True
+
+
+def test_the_placebo_tie_is_also_exact():
+    def measure(v):
+        arms = healthy(v)
+        if v.check == "K-S2c":
+            arms[stress.CANDIDATE] = dataclasses.replace(
+                arms[stress.CANDIDATE], calmar_robuste=0.90)
+            arms[stress.PLACEBO] = stress.Arm(r_an=20.0, calmar_robuste=0.85)
+        return arms
+    assert run(measure)["kills"] == ["K-S2c"]
 
 
 def test_k_s2b_delays_entry_by_one_bar_and_asks_for_the_worst_fill():
@@ -358,7 +381,8 @@ def test_a_catastrophic_diagnostic_cannot_flip_the_verdict():
     dans `kills` et nulle part ailleurs."""
     cand = dataclasses.replace(
         CAND, subperiods=(("2024H2", 0, 1), ("2025H1", 1, 2)),
-        top_n_grid=(15, 40), funding_shocks=(3.0,))
+        top_n_grid=(15, 40), funding_shocks=(3.0,),
+        cross_venues=("binance",))
 
     def measure(v):
         arms = healthy(v)
@@ -371,6 +395,8 @@ def test_a_catastrophic_diagnostic_cannot_flip_the_verdict():
     assert rep["diagnostics"]["subperiods"]["2024H2"]["R_an"] == -9999.0
     assert rep["diagnostics"]["top_n_sensitivity"]["15"]["R_an"] == -9999.0
     assert rep["diagnostics"]["funding_shock"]["3.0"]["R_an"] == -9999.0
+    assert rep["diagnostics"]["cross_venue_transfer"]["binance"]["R_an"] \
+        == -9999.0
 
 
 def test_the_diagnostics_declare_their_own_low_power():
@@ -389,15 +415,23 @@ def test_diagnostics_can_be_switched_off_without_touching_the_kills():
 
 # ----------------------------------------------- seuils gelés et rapport
 
-def test_the_thresholds_are_hashed_and_a_mismatch_refuses_the_run():
-    """§S2.6 : « seuils instanciés et hashés à T0, AVANT exécution ». Une
-    batterie qui tourne avec des seuils discrètement édités transforme
-    cette exigence en phrase de document (invariant 10/19)."""
-    good = stress.thresholds_sha(stress.DEFAULT_THRESHOLDS)
-    run(healthy, expect_thresholds_sha=good)
+def test_the_t0_threshold_hash_is_MANDATORY_not_optional():
+    """§S2.6 : « seuils instanciés ET HASHÉS à T0, AVANT exécution ». Un
+    paramètre optionnel rend l'invariant optionnel, donc nul — il n'existe
+    aucune façon d'appeler la batterie sans déclarer le gel auquel on
+    prétend appartenir."""
+    with pytest.raises(TypeError):
+        stress.run_battery(CAND, healthy)            # pas de hash = refus
     with pytest.raises(stress.StressRefusal) as e:
-        run(healthy, thresholds={"cost_mult": 1.1},
-            expect_thresholds_sha=good)
+        stress.run_battery(CAND, healthy, expect_thresholds_sha="")
+    assert "hashed at T0" in str(e.value) or "HASHED at T0" in str(e.value)
+
+
+def test_a_threshold_mismatch_refuses_the_run():
+    good = stress.thresholds_sha(stress.DEFAULT_THRESHOLDS)
+    with pytest.raises(stress.StressRefusal) as e:
+        stress.run_battery(CAND, healthy, thresholds={"cost_mult": 1.1},
+                           expect_thresholds_sha=good)
     assert "10/19" in str(e.value)
 
 
@@ -483,8 +517,44 @@ def test_the_battery_imports_nothing_that_could_reach_data():
             imported.update(a.name.split(".")[0] for a in node.names)
         elif isinstance(node, ast.ImportFrom):
             imported.add((node.module or "").split(".")[0])
-    assert imported == {"__future__", "dataclasses", "hashlib",
+    # Liste FERMÉE et volontairement courte : que du stdlib pur calcul.
+    # `decimal` est arrivé avec la comparaison exacte (objection 4b) — il
+    # ne sait pas plus ouvrir un fichier que `hashlib`.
+    assert imported == {"__future__", "dataclasses", "decimal", "hashlib",
                         "json"}, imported
     called = {n.func.id for n in ast.walk(ast.parse(src))
               if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
     assert "open" not in called
+
+
+def test_a_declared_transfer_venue_actually_produces_a_diagnostic():
+    """OBJECTION 4a. `cross_venue=True` ne produisait RIEN : une option qui
+    ne fait rien est un mensonge d'API. Les venues sont désormais NOMMÉES,
+    et chacune donne son variant."""
+    seen = []
+
+    def measure(v):
+        seen.append(v)
+        return healthy(v)
+    cand = dataclasses.replace(CAND, cross_venues=("binance", "bybit"))
+    rep = run(measure, cand=cand)
+    assert set(rep["diagnostics"]["cross_venue_transfer"]) == {"binance",
+                                                               "bybit"}
+    assert {v.venue for v in seen if v.venue} == {"binance", "bybit"}
+
+
+def test_no_declared_venue_says_so_instead_of_staying_silent():
+    rep = run(healthy)
+    assert "no transfer venue declared" in \
+        rep["diagnostics"]["cross_venue_transfer"]
+
+
+def test_the_transfer_diagnostic_cannot_kill():
+    def measure(v):
+        arms = healthy(v)
+        if v.venue:
+            arms[stress.CANDIDATE] = dataclasses.replace(
+                arms[stress.CANDIDATE], r_an=-5000.0)
+        return arms
+    cand = dataclasses.replace(CAND, cross_venues=("binance",))
+    assert run(measure, cand=cand)["verdict"] == "PASS"

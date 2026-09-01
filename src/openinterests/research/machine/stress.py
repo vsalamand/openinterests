@@ -55,18 +55,21 @@ the margin — **equality is not beating**. K-S2b and K-S2c both use that
 convention rather than inventing a second comparison semantics, because two
 notions of "beats" in one protocol is how a gate gets argued past.
 
-DECLARED LIMIT: `delta > margin` IS A FLOAT COMPARISON. An exact tie at the
-margin resolves whichever way binary rounding falls (0.90 - 0.85 is
-0.05000000000000004, which is > 0.05). No tolerance is applied, because a
-tolerance would be a threshold the frozen spec does not contain, and
-inventing one to tidy an edge case is how a gate quietly moves (invariant
-10/19). The exposure is a coin flip on an exact tie, symmetric, and only
-where the candidate lands to within 1e-16 of the margin; it is recorded
-here rather than papered over.
+THE COMPARISON IS EXACT DECIMAL, NOT FLOAT, AND NOT AN EPSILON. In binary
+floating point 0.90 - 0.85 is 0.05000000000000004, which is > 0.05: the
+frozen rule "equality is not beating" would silently fail at exactly the
+boundary it exists to define. The fix is NOT a tolerance — a tolerance
+would be a threshold the frozen spec does not contain, and inventing one to
+tidy an edge case is how a gate quietly moves (invariant 10/19). Instead
+`_beats` converts each operand with `Decimal(str(x))` and subtracts in
+Decimal, so `Decimal('0.90') - Decimal('0.85') == Decimal('0.05')` and the
+boundary falls exactly where the spec puts it. No margin is widened, none
+is narrowed; only the arithmetic is made exact.
 """
 from __future__ import annotations
 
 import dataclasses
+import decimal
 import hashlib
 import json
 
@@ -132,6 +135,7 @@ class Variant:
     """
     name: str
     check: str = ""
+    venue: "str | None" = None
     cost_mult: float = 1.0
     entry_delay_bars: int = 0
     worst_fill: bool = False
@@ -177,7 +181,12 @@ class Candidate:
     subperiods: tuple = ()          # ((label, start, end), ...)
     top_n_grid: tuple = ()          # (15, 25, 40)
     funding_shocks: tuple = ()      # (0.5, 2.0) multipliers on funding
-    cross_venue: bool = False
+    #: Venues the mechanism claims to transfer to, e.g. ("binance",). Named
+    #: rather than a boolean: a `cross_venue=True` flag promises a transfer
+    #: test without saying to WHERE, so nothing can honour it and the
+    #: option silently does nothing. Empty = not applicable, and the report
+    #: says so instead of staying quiet.
+    cross_venues: tuple = ()
 
 
 def _sha(obj) -> str:
@@ -196,6 +205,20 @@ def thresholds_sha(thresholds: dict) -> str:
 
 def _sign(x: float) -> int:
     return 1 if x > 0 else (-1 if x < 0 else 0)
+
+
+def _beats(value: float, other: float, margin: float) -> bool:
+    """`value` beats `other` by MORE than `margin` — exactly, in Decimal.
+
+    The frozen definition (M1 §4.3, reused by §S1.6) says equality is not
+    beating. In binary float it silently is: 0.90 - 0.85 evaluates to
+    0.05000000000000004 > 0.05. Converting each operand through
+    `Decimal(str(x))` — the shortest round-tripping decimal form — and
+    subtracting in Decimal puts the boundary back exactly where the spec
+    put it, WITHOUT introducing a tolerance the spec does not contain.
+    """
+    d = decimal.Decimal(str(value)) - decimal.Decimal(str(other))
+    return d > decimal.Decimal(str(margin))
 
 
 def _need(arms: dict, name: str, variant: Variant) -> Arm:
@@ -275,8 +298,8 @@ def _check_execution(cand: Candidate, measure, th: dict) -> dict:
     per_w, lost = {}, []
     for w in cand.witnesses:
         wc = _need_calmar(_need(arms, w, v), f"witness {w!r}", v)
-        delta = c - wc
-        beaten = delta > margin          # equality is NOT beating
+        delta = float(decimal.Decimal(str(c)) - decimal.Decimal(str(wc)))
+        beaten = _beats(c, wc, margin)   # equality is NOT beating
         per_w[w] = {"calmar_robuste": wc, "delta": delta,
                     "still_beaten": beaten}
         if not beaten:
@@ -302,8 +325,8 @@ def _check_placebo(cand: Candidate, measure, th: dict) -> dict:
     c = _need_calmar(_need(arms, CANDIDATE, v), "the candidate", v)
     p = _need_calmar(_need(arms, PLACEBO, v), "the placebo", v)
     margin = float(th["placebo_margin_calmar"])
-    delta = c - p
-    return {"triggered": not (delta > margin),
+    delta = float(decimal.Decimal(str(c)) - decimal.Decimal(str(p)))
+    return {"triggered": not _beats(c, p, margin),
             "measured": {"candidate_calmar_robuste": c,
                          "placebo_calmar_robuste": p, "delta": delta},
             "variant": v.as_dict(),
@@ -449,14 +472,22 @@ def _diagnostics(cand: Candidate, measure) -> dict:
             a = _need(measure(v), CANDIDATE, v)
             rows[str(s)] = {"R_an": a.r_an}
         out["funding_shock"] = rows
-    if not cand.cross_venue:
-        out["cross_venue_transfer"] = "not applicable — not declared at freeze"
+    if cand.cross_venues:
+        rows = {}
+        for venue in cand.cross_venues:
+            v = Variant(f"cross_venue:{venue}", check="diagnostic",
+                        venue=venue, arms=(CANDIDATE,))
+            a = _need(measure(v), CANDIDATE, v)
+            rows[venue] = {"R_an": a.r_an, "n_trades": a.n_trades}
+        out["cross_venue_transfer"] = rows
+    else:
+        out["cross_venue_transfer"] = ("not applicable — no transfer venue "
+                                       "declared at freeze")
     return out
 
 
-def run_battery(candidate: Candidate, measure, *, thresholds=None,
-                expect_thresholds_sha: "str | None" = None,
-                diagnostics: bool = True) -> dict:
+def run_battery(candidate: Candidate, measure, *, expect_thresholds_sha: str,
+                thresholds=None, diagnostics: bool = True) -> dict:
     """Run S2 on a FROZEN candidate and return a structured verdict.
 
     `measure(variant) -> {arm_name: Arm}` is the only door to data. It is
@@ -464,11 +495,14 @@ def run_battery(candidate: Candidate, measure, *, thresholds=None,
     candidate declared — the battery never opens a file and therefore can
     never read Holdout-2 by accident.
 
-    `expect_thresholds_sha`, when given, is the hash written into the
-    candidate's prereg line at T0. A mismatch REFUSES the run: the spec
-    requires the thresholds to be hashed before execution (§S2.6), and a
-    battery that would happily run with quietly-edited thresholds turns
-    that requirement into a sentence in a document.
+    `expect_thresholds_sha` is the hash written into the candidate's prereg
+    line at T0, and it is REQUIRED — keyword-only, no default. §S2.6 says
+    the thresholds are "instanciés et hashés à T0, AVANT exécution"; an
+    optional parameter makes that invariant optional, which is the same as
+    not having it. There is deliberately no way to call this function
+    without stating which frozen thresholds you believe you are running,
+    and a mismatch refuses the run rather than producing a report whose
+    thresholds nobody can tie back to the freeze.
 
     The returned dict is the `STRESS-REPORT.json` payload of §S2.9. Hash it
     with `report_sha256` and file it with the candidate: it is part of what
@@ -486,7 +520,13 @@ def run_battery(candidate: Candidate, measure, *, thresholds=None,
     th = dict(DEFAULT_THRESHOLDS)
     th.update(thresholds or {})
     sha_th = thresholds_sha(th)
-    if expect_thresholds_sha and expect_thresholds_sha != sha_th:
+    if not expect_thresholds_sha:
+        raise StressRefusal(
+            "no T0 threshold hash was stated. §S2.6 requires the thresholds "
+            "to be instantiated AND HASHED at T0, before execution — a run "
+            "that cannot name the freeze it belongs to produces a report "
+            "that proves nothing about which gate was applied")
+    if expect_thresholds_sha != sha_th:
         raise StressRefusal(
             "the thresholds handed to the battery do not hash to the value "
             f"frozen at T0 ({expect_thresholds_sha} != {sha_th}) — a gate "
