@@ -29,6 +29,31 @@ is not visible, it is claimed.
 `as_of` is the latest timestamp across both sources, never `today`: a
 generator whose output changes when nobody changed a fact cannot be checked
 in CI, and the rolling window would silently slide under a stale page.
+
+THE ONE PRINCIPLE THAT DECIDES WHO IS COUNTED (name it before touching a
+counter, because the two families read the same registry and want opposite
+things from it):
+
+  - **SELECTION-PRESSURE counters are machine-wide and PROTOCOL-AGNOSTIC.**
+    The denominator "candidats gelés depuis l'origine" and the freeze
+    throttle answer "how much searching has this machine done?". A freeze
+    is a freeze: the three pre-V2 deaths count, and M1-C1 counts. Its
+    grandfathering exempts it from the V2 STATE MACHINE, never from the
+    selection pressure it genuinely exerted — a freeze that pays no
+    throttle would let the machine grant itself a third real freeze in the
+    month, which is the brake §5 calls "le frein anti-multiple-testing
+    principal".
+
+  - **PIPELINE-HEALTH counters are STRICTLY V2.** The kill rate per stage
+    answers "is this machine's S2/S3/S4 killing too much or too little?".
+    M1-C1 runs under its own frozen protocol with its own gates, so
+    counting it would dilute the rate of the real challengers with a
+    candidate those stages never judged.
+
+Both families are computed here, from the same two sources, and they must
+not be made consistent with each other: they are answering different
+questions, and the day they agree by construction one of them has stopped
+measuring anything.
 """
 from __future__ import annotations
 
@@ -112,6 +137,42 @@ def as_of(reg_entries: list, fact_entries: list) -> str:
     return max(stamps).date().isoformat() if stamps else ""
 
 
+def freeze_ledger(reg_entries: list, fact_entries: list) -> list:
+    """Every candidate EVER FROZEN, machine-wide, once each.
+
+    Two sources, one set: a `freeze` fact for the freezes that have no
+    FROZEN transition (the three pre-V2 deaths, and M1-C1 which was seeded
+    straight into SHADOW), plus the FIRST FROZEN transition of every V2
+    candidate. Sorted by freeze date, then name, so the page is stable.
+
+    Only actual freezes are here. A candidate that has merely entered
+    EXPLORING has NOT been frozen — it has no T0, no hashed bundle, and
+    nothing it could exert selection pressure with. Counting it under a
+    heading that reads "candidats GELÉS depuis l'origine" would inflate the
+    denominator with searches that never happened.
+    """
+    seen, rows = {}, []
+    for f in F.freezes(fact_entries):
+        seen[f["candidate"]] = {
+            "candidate": f["candidate"], "program": f.get("program", "?"),
+            "frozen_at": f["frozen_at"],
+            "upper_bound": bool(f.get("frozen_at_is_upper_bound")),
+            "verdict": f.get("verdict")}
+    for e in reg_entries:
+        c = e.get("candidate")
+        if e.get("status") == "FROZEN" and c not in seen:
+            # FIRST FROZEN line only — a candidate re-entering FROZEN is
+            # impossible (§2 forbids going back), but counting per line
+            # instead of per candidate would still be the wrong shape.
+            seen[c] = {"candidate": c, "program": e.get("program", "?"),
+                       "frozen_at": e.get("ts"), "upper_bound": False,
+                       "verdict": None}
+    for c in sorted(seen):
+        rows.append(seen[c])
+    rows.sort(key=lambda r: (str(r["frozen_at"]), r["candidate"]))
+    return rows
+
+
 def counters(reg_entries: list, fact_entries: list) -> dict:
     """Every machine counter of §4.2, computed from the two sources."""
     cur = R.current(reg_entries)
@@ -121,44 +182,46 @@ def counters(reg_entries: list, fact_entries: list) -> dict:
                 if e.get("status") == "MICRO_LIVE"})
     live = [e for e in cur.values() if e.get("status") not in R.TERMINAL]
 
-    # KILL RATE WITH ITS DENOMINATOR. A bare count of kills says nothing
-    # about the health of a stage: §4.2 asks whether a stage kills too much
-    # or too little, and neither question has an answer without how many
-    # candidates entered it.
+    # ---- PIPELINE HEALTH: strictly V2. Grandfathered candidates run under
+    # their own protocol and their own gates; folding them in would dilute
+    # the rate of the challengers these stages actually judged.
     entered, killed = {}, {}
     for e in reg_entries:
+        if e.get("candidate") in R.GRANDFATHERED:
+            continue
         st, stage = e.get("status"), e.get("stage")
         if e.get("event") == "stage_enter" and st in R.STATUSES:
             entered.setdefault(stage, set()).add(e.get("candidate"))
         if e.get("event") == "kill":
-            prev = _stage_before_kill(reg_entries, e)
-            killed.setdefault(prev, set()).add(e.get("candidate"))
-    kill_rate = {}
-    for stage in sorted(set(entered) | set(killed)):
-        n_in = len(entered.get(stage, ()))
-        n_k = len(killed.get(stage, ()))
-        kill_rate[stage] = {"killed": n_k, "entered": n_in}
+            killed.setdefault(_stage_before_kill(reg_entries, e),
+                              set()).add(e.get("candidate"))
+    kill_rate = {s: {"killed": len(killed.get(s, ())),
+                     "entered": len(entered.get(s, ()))}
+                 for s in sorted(set(entered) | set(killed))}
 
-    # ROLLING-MONTH FREEZE THROTTLE (§5), computed from the timestamps of
-    # the FROZEN transitions — not from the whole history, which is what an
-    # unfiltered count would report. Only V2 freezes count: a pre-V2 freeze
-    # was never subject to this throttle, and M1-C1 is grandfathered out of
-    # the state machine (it has no FROZEN line at all).
-    frozen_recent = set()
-    for e in reg_entries:
-        if e.get("status") != "FROZEN":
+    # ---- SELECTION PRESSURE: machine-wide, protocol-agnostic.
+    ledger = freeze_ledger(reg_entries, fact_entries)
+    throttle_used, ambiguous = 0, []
+    for row in ledger:
+        t = _dt(row["frozen_at"])
+        if not t or not ref:
             continue
-        t = _dt(e.get("ts", ""))
-        if t and ref and (ref - t).days <= THROTTLE_DAYS:
-            frozen_recent.add(e.get("candidate"))
-
-    # SELECTION DENOMINATOR — computed, never typed: the pre-V2 freezes the
-    # facts file carries, plus every candidate the registry knows.
-    priors = F.prior_freezes(fact_entries)
-    denom_rows = [(p["candidate"], p["program"], p["verdict"]) for p in priors]
-    denom_rows += [(c, e.get("program", "?"),
-                    str(e.get("status", "")).lower())
-                   for c, e in sorted(cur.items())]
+        inside = (ref - t).days <= THROTTLE_DAYS
+        if inside and row["upper_bound"]:
+            # A BOUND CANNOT DECIDE A BRAKE. If the only thing known is
+            # "frozen no later than X" and X falls inside the window, the
+            # honest answer is that we do not know whether this freeze
+            # consumes a slot — so the generator refuses instead of picking
+            # the convenient side.
+            ambiguous.append(row["candidate"])
+        elif inside:
+            throttle_used += 1
+    if ambiguous:
+        raise TowerError(
+            "throttle indécidable : " + ", ".join(ambiguous) + " ne "
+            "porte(nt) qu'une BORNE SUPÉRIEURE de date de gel, et elle "
+            "tombe dans la fenêtre glissante. Une borne ne peut pas "
+            "trancher un frein — sourcer le T0 exact, ou escalader.")
     return {
         "m_s4": m_s4,
         "capital_engaged_usd": sum(e.get("capital_engaged_usd", 0)
@@ -167,10 +230,10 @@ def counters(reg_entries: list, fact_entries: list) -> dict:
                                     for e in live),
         "envelope_usd": ENVELOPE_USD,
         "kill_rate": kill_rate,
-        "throttle_used": len(frozen_recent),
+        "throttle_used": throttle_used,
         "throttle_max": THROTTLE_MAX,
-        "frozen_since_origin": len(denom_rows),
-        "denominator_rows": denom_rows,
+        "frozen_since_origin": len(ledger),
+        "denominator_rows": ledger,
     }
 
 
@@ -226,8 +289,15 @@ def render(reg_entries: list, fact_entries: list) -> str:
                      a=e.get("owner_action") or "—"))
 
     o += ["", "## Compteurs machine", ""]
-    detail = ", ".join(f"{n} ({p}, {v})" for n, p, v in
-                       c["denominator_rows"])
+    detail = ", ".join(
+        "{c} ({p}, {v})".format(
+            c=r["candidate"], p=r["program"],
+            # A candidate the registry tracks shows its LIVE status; one it
+            # does not (the pre-V2 deaths) shows the verdict its fact
+            # recorded.
+            v=str(cur[r["candidate"]]["status"]).lower()
+            if r["candidate"] in cur else r["verdict"])
+        for r in c["denominator_rows"])
     bullets = [
         f"- **Candidats gelés depuis l'origine : {c['frozen_since_origin']}** "
         f"— {detail}. Dénominateur de sélection, cité dans tout dossier de "
@@ -244,8 +314,8 @@ def render(reg_entries: list, fact_entries: list) -> str:
             for s, v in sorted(c["kill_rate"].items()))
         line = f"- **Taux de kill par stage (V2)** : {rate} (tués/entrés)"
     else:
-        line = ("- **Taux de kill par stage (V2)** : aucun stage encore "
-                "traversé")
+        line = ("- **Taux de kill par stage (V2)** : aucun candidat V2 n'a "
+                "encore traversé de stage")
     if notes.get("kill_rate"):
         line += f" — {notes['kill_rate']}"
     else:

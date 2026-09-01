@@ -40,6 +40,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from .appendonly import append_validated
+
 #: The statuses of §2, and nothing else.
 STATUSES = ("EXPLORING", "FROZEN", "STRESSED", "SHADOW", "MICRO_LIVE",
             "CHAMPION", "KILLED", "INDETERMINATE")
@@ -253,14 +255,17 @@ def validate_transitions(entries: list) -> list:
     return problems
 
 
-def validate(path=DEFAULT_PATH) -> list:
-    """Schema + transitions over a whole file, one flat list of problems."""
-    entries = load(path)
+def validate_entries(entries: list) -> list:
+    """Schema + transitions over a WHOLE list, one flat list of problems."""
     problems = []
     for i, e in enumerate(entries, 1):
         problems += [f"ligne {i} ({e.get('candidate')}) : {p}"
                      for p in validate_schema(e)]
     return problems + validate_transitions(entries)
+
+
+def validate(path=DEFAULT_PATH) -> list:
+    return validate_entries(load(path))
 
 
 def current(entries: list) -> dict:
@@ -272,37 +277,16 @@ def current(entries: list) -> dict:
 
 
 def append(entry: dict, path=DEFAULT_PATH) -> dict:
-    """Append ONE validated transition. Never rewrites, never reorders.
+    """Append ONE transition iff the RESULTING WHOLE validates.
 
-    THE EXISTING FILE MUST BE CLEAN FIRST. An earlier version subtracted
-    the problems the registry already had and rejected only the NEW ones,
-    reasoning that refusing everything would leave no way forward but
-    editing the past. That reasoning was wrong twice: the only writer of
-    this file is `append` itself, so a registry that does not validate has
-    been hand-edited or written by a tool that no longer exists — and the
-    Control Tower already refuses to render it, so "keep working" was never
-    on the table. A corrupted registry stops the machine and escalates to
-    Vincent; it does not quietly accumulate more lines on top of a state
-    nobody can trust.
+    The guarantee itself lives in `appendonly.append_validated`, shared
+    with `facts.append`: an earlier version of each validated the parts
+    (the new line alone, the existing file alone) and wrote anyway, which
+    can never establish the property — an illegal transition and a
+    duplicate candidate are both properties of the PAIR, invisible in
+    either half. Re-deriving a safety property per module means getting
+    half the derivations wrong, and this one was wrong twice.
     """
-    problems = validate_schema(entry)
-    if problems:
-        raise RegistryError("ligne refusée — " + " ; ".join(problems))
-    path = Path(path)
-    existing = load(path)
-    dirty = validate_transitions(existing)
-    for i, e in enumerate(existing, 1):
-        dirty += [f"ligne {i} ({e.get('candidate')}) : {p}"
-                  for p in validate_schema(e)]
-    if dirty:
-        raise RegistryError(
-            "REGISTRE EXISTANT INVALIDE — aucun append n'est accepté "
-            "au-dessus d'un état auquel personne ne peut se fier ; "
-            "escalade Vincent : " + " ; ".join(dirty))
-    new = validate_transitions(existing + [entry])
-    if new:
-        raise RegistryError("transition refusée — " + " ; ".join(new))
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "a", encoding="utf-8") as fh:
-        fh.write(json.dumps(entry, sort_keys=True, ensure_ascii=False) + "\n")
-    return entry
+    return append_validated(path, entry, load=load,
+                            validate_entries=validate_entries,
+                            error=RegistryError)

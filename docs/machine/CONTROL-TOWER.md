@@ -26,10 +26,11 @@ alimentera ces colonnes à partir de son GO micro-live éventuel.*
   dans tout dossier de scale.
 - **M (candidats entrés en S4, input du gate S4.10) : 0.**
 - **Capital engagé : 0 $ · perte max agrégée : 0 $** / enveloppe 500 $ (§5).
-- **Taux de kill par stage (V2)** : S-SHADOW 0/1 (tués/entrés) — S1 pré-V2
-  pour mémoire : Exp1/Exp2 tués en écran, M1 sorti de E en 3 essais/20.
+- **Taux de kill par stage (V2)** : aucun candidat V2 n'a encore traversé de
+  stage — S1 pré-V2 pour mémoire : Exp1/Exp2 tués en écran, M1 sorti de E en
+  3 essais/20.
 - **Fenêtres brûlées** → [`DATA-EPOCHS.md`](DATA-EPOCHS.md).
-- **Throttle gels** : 0/2 sur les 30 derniers jours glissants (§5).
+- **Throttle gels** : 1/2 sur les 30 derniers jours glissants (§5).
 
 ## Programmes
 

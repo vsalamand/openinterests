@@ -8,12 +8,13 @@ candidate through the V2 state machine. Three facts the Control Tower has
 to show are not transitions, and forcing them into that file would corrupt
 everything computed from it:
 
-  - **the pre-V2 frozen candidates** (H1, H2 for Exp1, H-R1 for Exp2).
-    They never entered the V2 state machine — they were frozen and killed
-    before it existed. Giving them registry lines would make them appear
-    in the candidate table as V2 candidates, would put them through
-    `current()`, and would drag dead pre-V2 hypotheses into M and into the
-    capital counters. They belong to the SELECTION DENOMINATOR and to
+  - **freezes with no FROZEN transition in the registry** (`freeze`):
+    H1, H2 (Exp1), H-R1 (Exp2), and M1-C1. The first three never entered
+    the V2 state machine; M1-C1 is grandfathered and was seeded straight
+    into SHADOW. Giving any of them registry lines would make them appear
+    in the candidate table as V2 candidates, drag them through `current()`,
+    and pollute M and the capital counters. They belong to the machine-wide
+    SELECTION-PRESSURE counters (denominator, freeze throttle) and to
     nothing else;
   - **the S1 budget consumed per programme** — a property of a programme,
     not of a candidate transition;
@@ -39,9 +40,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from .appendonly import append_validated
+
 #: Pre-V2 frozen candidates (selection denominator), per-programme S1
 #: budgets, and the page's prose slots.
-KINDS = ("prior_freeze", "program_budget", "machine_note")
+KINDS = ("freeze", "program_budget", "machine_note")
 
 #: Slots a `machine_note` may fill. Closed on purpose: a note whose slot
 #: the renderer does not know would be a fact silently dropped from the
@@ -49,8 +52,11 @@ KINDS = ("prior_freeze", "program_budget", "machine_note")
 NOTE_SLOTS = ("kpi", "kill_rate")
 
 _REQUIRED = {
-    "prior_freeze": ("kind", "ts", "candidate", "program", "verdict",
-                     "source"),
+    # `frozen_at` is the candidate's ACTUAL T0, distinct from `ts` (the day
+    # this fact was recorded). The freeze throttle is a rolling window over
+    # `frozen_at`, so conflating the two would count every historical freeze
+    # as if it had happened the day someone wrote it down.
+    "freeze": ("kind", "ts", "candidate", "program", "frozen_at", "source"),
     "program_budget": ("kind", "ts", "program", "label", "trials_used",
                        "trials_budget", "days_used", "days_budget", "note"),
     "machine_note": ("kind", "ts", "slot", "text"),
@@ -86,6 +92,11 @@ def validate_entry(entry: dict) -> list:
     problems = [f"champ requis manquant ou vide : {k!r}"
                 for k in _REQUIRED[kind]
                 if entry.get(k) in (None, "")]
+    if kind == "freeze":
+        fa = entry.get("frozen_at")
+        if fa is not None and not str(fa).startswith("20"):
+            problems.append(
+                f"frozen_at {fa!r} n'est pas une date ISO plausible")
     if kind == "machine_note" and entry.get("slot") not in NOTE_SLOTS:
         problems.append(
             f"slot inconnu {entry.get('slot')!r} — une note dont le "
@@ -102,24 +113,29 @@ def validate_entry(entry: dict) -> list:
     return problems
 
 
-def validate(path=DEFAULT_PATH) -> list:
-    problems = []
-    for i, e in enumerate(load(path), 1):
+def validate_entries(entries: list) -> list:
+    """Every problem in a WHOLE list — including those that exist only
+    relative to another line, which is why `append` judges the resulting
+    state instead of the new line on its own."""
+    problems, seen = [], set()
+    for i, e in enumerate(entries, 1):
         problems += [f"ligne {i} : {p}" for p in validate_entry(e)]
-    seen = set()
-    for i, e in enumerate(load(path), 1):
-        if e.get("kind") == "prior_freeze":
+        if e.get("kind") == "freeze":
             c = e.get("candidate")
             if c in seen:
                 # The denominator counts CANDIDATES, not lines. A duplicate
-                # would inflate the multiple-testing penalty — the one
-                # direction that is not conservative to get wrong, because
-                # it makes the machine look more careful than it is.
+                # inflates the multiple-testing penalty — the one direction
+                # that is not conservative to get wrong, because it makes
+                # the machine look more careful than it is.
                 problems.append(
                     f"ligne {i} : {c!r} est déjà déclaré gelé — le "
                     "dénominateur compte des candidats, pas des lignes")
             seen.add(c)
     return problems
+
+
+def validate(path=DEFAULT_PATH) -> list:
+    return validate_entries(load(path))
 
 
 def notes(entries: list) -> dict:
@@ -128,8 +144,8 @@ def notes(entries: list) -> dict:
             if e.get("kind") == "machine_note"}
 
 
-def prior_freezes(entries: list) -> list:
-    return [e for e in entries if e.get("kind") == "prior_freeze"]
+def freezes(entries: list) -> list:
+    return [e for e in entries if e.get("kind") == "freeze"]
 
 
 def program_budgets(entries: list) -> dict:
@@ -143,16 +159,13 @@ def program_budgets(entries: list) -> dict:
 
 
 def append(entry: dict, path=DEFAULT_PATH) -> dict:
-    problems = validate_entry(entry)
-    if problems:
-        raise FactsError("ligne refusée — " + " ; ".join(problems))
-    path = Path(path)
-    dirty = validate(path)
-    if dirty:
-        raise FactsError(
-            "FICHIER EXISTANT INVALIDE — aucun append au-dessus d'un état "
-            "auquel personne ne peut se fier : " + " ; ".join(dirty))
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "a", encoding="utf-8") as fh:
-        fh.write(json.dumps(entry, sort_keys=True, ensure_ascii=False) + "\n")
-    return entry
+    """Append iff the RESULTING WHOLE validates — shared guarantee, see
+    `appendonly.append_validated`. The previous version validated the new
+    line alone and the existing file alone, then wrote: a `freeze`
+    duplicating a candidate already present passed it and left the source
+    invalid afterwards. Same defect `registry.append` had one review
+    earlier, which is exactly why the property now lives in one place.
+    """
+    return append_validated(path, entry, load=load,
+                            validate_entries=validate_entries,
+                            error=FactsError)

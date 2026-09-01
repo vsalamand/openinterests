@@ -54,25 +54,47 @@ def test_render_takes_only_the_two_sources():
 def test_the_selection_denominator_is_computed_not_typed():
     """§4.2 appelle ce compteur « l'anti-multiple-testing rendu visible ».
     Un nombre tapé sur une page n'est pas visible, il est affirmé. Il vaut
-    4 = 3 gels pré-V2 (H1, H2, H-R1) + 1 candidat au registre (M1-C1)."""
+    4 = H1, H2, H-R1 (gels sans transition FROZEN) + M1-C1."""
     c = CT.counters(REG, FACTS)
     assert c["frozen_since_origin"] == 4
-    assert len(F.prior_freezes(FACTS)) == 3
-    assert {n for n, _, _ in c["denominator_rows"]} == {"H1", "H2", "H-R1",
-                                                        "M1-C1"}
+    assert {r["candidate"] for r in c["denominator_rows"]} == {
+        "H1", "H2", "H-R1", "M1-C1"}
 
 
-def test_removing_a_prior_freeze_moves_the_denominator():
+def test_removing_a_freeze_fact_moves_the_denominator():
     """La preuve que le 4 est calculé : il suit sa source."""
     fewer = [e for e in FACTS
-             if not (e.get("kind") == "prior_freeze"
+             if not (e.get("kind") == "freeze"
                      and e.get("candidate") == "H2")]
     assert CT.counters(REG, fewer)["frozen_since_origin"] == 3
 
 
-def test_a_new_candidate_raises_the_denominator_on_its_own():
+def test_a_candidate_that_only_EXPLORES_is_not_counted_as_frozen():
+    """OBJECTION 2. Le compteur s'intitule « candidats GELÉS depuis
+    l'origine ». Un candidat qui n'a fait qu'entrer en EXPLORING n'a ni T0,
+    ni bundle hashé, ni rien avec quoi exercer une pression de sélection.
+    La version précédente le comptait — et un test le CONSACRAIT."""
     reg = REG + [_line(candidate="M2-C1", status="EXPLORING")]
+    assert CT.counters(reg, FACTS)["frozen_since_origin"] == 4
+
+
+def test_the_first_freeze_raises_the_denominator_exactly_once():
+    reg = REG + [_line(candidate="M2-C1", status="EXPLORING"),
+                 _line(candidate="M2-C1", status="FROZEN")]
     assert CT.counters(reg, FACTS)["frozen_since_origin"] == 5
+    # ...et aucune transition ULTÉRIEURE ne le recompte.
+    reg += [_line(candidate="M2-C1", status="STRESSED"),
+            _line(candidate="M2-C1", status="SHADOW"),
+            _line(candidate="M2-C1", status="SHADOW", event="look")]
+    assert CT.counters(reg, FACTS)["frozen_since_origin"] == 5
+
+
+def test_m1c1_stays_counted_through_its_grandfathered_exception():
+    """Il n'a AUCUNE ligne FROZEN au registre — il est compté parce que le
+    fichier de faits porte son gel."""
+    assert not any(e.get("status") == "FROZEN" for e in REG)
+    assert "M1-C1" in {r["candidate"] for r in
+                       CT.counters(REG, FACTS)["denominator_rows"]}
 
 
 # ------------------------------------------------------------ compteurs
@@ -111,33 +133,100 @@ def test_the_kill_rate_carries_its_denominator():
     assert rate["S_STRESSED"] == {"killed": 1, "entered": 2}
 
 
-def test_the_real_page_shows_the_shadow_denominator():
-    assert CT.counters(REG, FACTS)["kill_rate"]["S_SHADOW"] == {
-        "killed": 0, "entered": 1}
+def test_m1c1_does_not_contaminate_the_V2_kill_rate():
+    """OBJECTION 3. M1-C1 tourne sous son protocole propre, avec ses
+    propres gates : le compter diluerait le taux des vrais challengers
+    avec un candidat que ces stages n'ont jamais jugé."""
+    assert CT.counters(REG, FACTS)["kill_rate"] == {}
+    # prose enveloppée à 76 colonnes : on compare le texte normalisé
+    assert "aucun candidat V2 n'a encore traversé de stage" in \
+        " ".join(CT.render(REG, FACTS).split())
+
+
+def test_a_real_V2_candidate_creates_the_first_denominator():
+    reg = REG + [_line(candidate="M2-C1", status="EXPLORING"),
+                 _line(candidate="M2-C1", status="FROZEN"),
+                 _line(candidate="M2-C1", status="STRESSED")]
+    rate = CT.counters(reg, FACTS)["kill_rate"]
+    assert rate["S_STRESSED"] == {"killed": 0, "entered": 1}
+    assert "S_SHADOW" not in rate, "M1-C1 s'est réinvité dans la santé V2"
+
+
+def test_the_two_counter_families_disagree_and_that_is_the_point():
+    """LE PRINCIPE, ÉPINGLÉ. Pression de sélection = machine-wide et
+    agnostique au protocole (M1-C1 dedans) ; santé du pipeline = strictement
+    V2 (M1-C1 dehors). Le jour où les deux s'accordent par construction,
+    l'une des deux a cessé de mesurer quoi que ce soit."""
+    c = CT.counters(REG, FACTS)
+    assert "M1-C1" in {r["candidate"] for r in c["denominator_rows"]}
+    assert c["throttle_used"] == 1          # il consomme un slot
+    assert c["kill_rate"] == {}             # il ne compte pas en santé V2
 
 
 # ------------------------------------------------- fenêtre glissante
 
+def test_m1c1_consumes_a_throttle_slot():
+    """OBJECTION 1 (tranchée par Vincent). Le grandfathering exempte M1-C1
+    de la STATE MACHINE V2, jamais de la pression de sélection qu'il a
+    réellement exercée. À 0/2, la machine s'autoriserait TROIS gels réels
+    dans le mois — le frein §5 cesserait de freiner."""
+    c = CT.counters(REG, FACTS)
+    assert c["throttle_used"] == 1 and c["throttle_max"] == 2
+    assert "**Throttle gels** : 1/2" in CT.render(REG, FACTS)
+
+
+def test_old_freezes_outside_the_window_consume_nothing():
+    """Les trois morts pré-V2 sont au dénominateur mais hors fenêtre : un
+    gel de 2025 ne consomme plus rien en 2026."""
+    ledger = CT.freeze_ledger(REG, FACTS)
+    old = [r for r in ledger if r["candidate"] in ("H1", "H2", "H-R1")]
+    assert len(old) == 3
+    assert CT.counters(REG, FACTS)["throttle_used"] == 1
+
+
 def test_the_throttle_is_a_real_rolling_window_not_the_whole_history():
-    """OBJECTION 3 : le throttle §5 est « ≤ 2 / mois GLISSANT ». Un gel
-    d'il y a six mois ne consomme plus rien ; le compter bloquerait la
-    machine pour toujours après deux candidats."""
-    old = _line(candidate="OLD", status="FROZEN", ts="2026-01-05T00:00:00Z")
-    recent = _line(candidate="NEW", status="FROZEN",
-                   ts="2026-08-28T00:00:00Z")
-    ref = _line(candidate="REF", status="EXPLORING",
-                ts="2026-09-01T00:00:00Z")
-    c = CT.counters([old, recent, ref], [])
+    """Le throttle §5 est « ≤ 2 / mois GLISSANT ». Compter toute
+    l'histoire bloquerait la machine pour toujours après deux candidats."""
+    reg = [_line(candidate="OLD", status="FROZEN", ts="2026-01-05T00:00:00Z"),
+           _line(candidate="NEW", status="FROZEN", ts="2026-08-28T00:00:00Z"),
+           _line(candidate="REF", status="EXPLORING",
+                 ts="2026-09-01T00:00:00Z")]
+    c = CT.counters(reg, [])
     assert c["throttle_used"] == 1, c
-    assert c["throttle_max"] == 2
+    assert c["frozen_since_origin"] == 2       # REF n'est pas gelé
 
 
 def test_two_freezes_inside_the_window_fill_the_throttle():
-    lines = [_line(candidate="A", status="FROZEN", ts="2026-08-20T00:00:00Z"),
-             _line(candidate="B", status="FROZEN", ts="2026-08-25T00:00:00Z"),
-             _line(candidate="C", status="EXPLORING",
-                   ts="2026-09-01T00:00:00Z")]
-    assert CT.counters(lines, [])["throttle_used"] == 2
+    reg = [_line(candidate="A", status="FROZEN", ts="2026-08-20T00:00:00Z"),
+           _line(candidate="B", status="FROZEN", ts="2026-08-25T00:00:00Z"),
+           _line(candidate="C", status="EXPLORING",
+                 ts="2026-09-01T00:00:00Z")]
+    assert CT.counters(reg, [])["throttle_used"] == 2
+
+
+def test_an_upper_bound_inside_the_window_REFUSES_instead_of_guessing():
+    """UNE BORNE NE PEUT PAS TRANCHER UN FREIN. Si tout ce qu'on sait est
+    « gelé au plus tard le X » et que X tombe dans la fenêtre, on ignore si
+    ce gel consomme un slot. Le générateur refuse plutôt que de choisir le
+    côté qui l'arrange — c'est la garantie qui rend honnête l'usage de
+    bornes pour H1/H2/H-R1."""
+    facts = [{"kind": "freeze", "ts": "2026-09-01", "candidate": "X",
+              "program": "P", "frozen_at": "2026-08-28",
+              "frozen_at_is_upper_bound": True, "source": "s"}]
+    reg = [_line(candidate="REF", status="EXPLORING",
+                 ts="2026-09-01T00:00:00Z")]
+    with pytest.raises(CT.TowerError) as e:
+        CT.counters(reg, facts)
+    assert "indécidable" in str(e.value)
+
+
+def test_an_upper_bound_outside_the_window_is_decidable():
+    facts = [{"kind": "freeze", "ts": "2026-09-01", "candidate": "X",
+              "program": "P", "frozen_at": "2025-01-01",
+              "frozen_at_is_upper_bound": True, "source": "s"}]
+    reg = [_line(candidate="REF", status="EXPLORING",
+                 ts="2026-09-01T00:00:00Z")]
+    assert CT.counters(reg, facts)["throttle_used"] == 0
 
 
 def test_as_of_is_the_latest_recorded_fact_never_today():
@@ -205,7 +294,7 @@ def test_the_generator_refuses_to_draw_an_invalid_registry(tmp_path):
 
 def test_the_generator_refuses_to_draw_invalid_facts(tmp_path):
     bad = tmp_path / "MACHINE-FACTS.jsonl"
-    bad.write_text(json.dumps({"kind": "prior_freeze", "ts": "2026-09-01"})
+    bad.write_text(json.dumps({"kind": "freeze", "ts": "2026-09-01"})
                    + "\n", encoding="utf-8")
     with pytest.raises(CT.TowerError) as e:
         CT.build(R.DEFAULT_PATH, bad)
@@ -229,12 +318,12 @@ def test_the_denominator_of_four_survives_on_the_real_page():
 
 # ------------------------------------------------- la source des faits
 
-def test_a_duplicate_prior_freeze_is_refused():
+def test_a_duplicate_freeze_is_refused():
     """Le dénominateur compte des candidats, pas des lignes. Un doublon
     gonflerait la pénalité de sélection — la seule direction qui n'est pas
     conservatrice, parce qu'elle fait paraître la machine plus prudente
     qu'elle ne l'est."""
-    dup = FACTS + [dict(F.prior_freezes(FACTS)[0])]
+    dup = FACTS + [dict(F.freezes(FACTS)[0])]
     import tempfile
     with tempfile.NamedTemporaryFile("w", suffix=".jsonl",
                                      delete=False) as fh:
@@ -262,3 +351,40 @@ def test_the_last_note_wins_because_a_correction_is_an_append():
 
 def test_the_committed_facts_file_validates():
     assert F.validate(F.DEFAULT_PATH) == []
+
+
+def test_append_of_a_duplicate_freeze_raises_BEFORE_writing_a_byte(tmp_path):
+    """OBJECTION 4, et la récurrence exacte du défaut 2(d) du tour
+    précédent : `append` validait la ligne seule ET le fichier existant,
+    puis écrivait — sans jamais valider `existant + nouvelle`. Un doublon
+    passait et rendait la source invalide APRÈS coup."""
+    p = tmp_path / "MACHINE-FACTS.jsonl"
+    for e in FACTS:
+        with open(p, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(e, sort_keys=True, ensure_ascii=False) + "\n")
+    before = p.read_bytes()
+    dup = dict(F.freezes(FACTS)[0])
+    with pytest.raises(F.FactsError) as e:
+        F.append(dup, path=p)
+    assert "déjà déclaré gelé" in str(e.value)
+    assert p.read_bytes() == before, "refusé, mais la ligne a été écrite"
+    assert F.validate(p) == []
+
+
+def test_both_sources_share_ONE_append_only_guarantee():
+    """Ré-implémenter une propriété de sûreté par module revient à la
+    re-dériver, et la moitié des dérivations seront fausses — celle-ci
+    l'a été deux fois. Elle vit désormais à un seul endroit."""
+    from openinterests.research.machine import appendonly
+    import inspect
+    assert "append_validated" in inspect.getsource(R.append)
+    assert "append_validated" in inspect.getsource(F.append)
+    src = inspect.getsource(appendonly.append_validated)
+    assert "existing" in src and "after" in src
+
+
+def test_a_valid_append_still_goes_through(tmp_path):
+    p = tmp_path / "MACHINE-FACTS.jsonl"
+    F.append({"kind": "machine_note", "ts": "2026-09-02", "slot": "kpi",
+              "text": "x"}, path=p)
+    assert len(F.load(p)) == 1 and F.validate(p) == []
