@@ -104,6 +104,16 @@ def split_for(entry: dict) -> tuple:
         # le rouge. Elle est rendue sans lift, et ce n'est pas un échec.
         return None, None, ("pas de split — entrée exploratoire "
                             "descriptive, aucun lift n'est calculé")
+    if entry.get("kind") in ("protocol_freeze", "candidate_rule")             and not isinstance(t, (int, float)):
+        # Ère V5.2+ (2026-08-31) : le registre porte aussi des GELS DE
+        # PROTOCOLE et des candidats jugés par leur propre protocole
+        # (regards forward journalisés dans LOOKS), pas par le journal de
+        # cartes v4. Ce module n'a pas à les évaluer — et les compter en
+        # « non évaluable » referait la fausse alarme quotidienne que le
+        # test de bout en bout garde (même classe que l'exploratoire).
+        return None, None, ("hors périmètre cartes — gel de protocole ou "
+                            "candidat V5.2+, jugé par ses propres regards "
+                            "pré-enregistrés")
     return None, None, f"seuil non évaluable par ce module : {t!r}"
 
 
@@ -196,8 +206,11 @@ def main(argv=None) -> int:
     # un readout qui saute une hypothèse en silence est un registre
     # partiel qui se présente comme complet.
     bad = any(e.get("tampered") for e in entries)
-    bad = bad or any(split_for(e)[0] is None and not e.get("exploratory")
-                     for e in entries)
+    bad = bad or any(
+        split_for(e)[0] is None and not e.get("exploratory")
+        and not (e.get("kind") in ("protocol_freeze", "candidate_rule")
+                 and not isinstance(e.get("threshold"), (int, float)))
+        for e in entries)
     return 1 if bad else 0
 
 
