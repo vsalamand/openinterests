@@ -211,6 +211,83 @@ nouveau rapport est ajouté à côté. On ne fait pas disparaître un run raté.
 
 ---
 
+## 8 · CORRECTION 1 — écrite AVANT le re-run (revue indépendante, 3456f53)
+
+Le texte scellé au §0-§7 **n'est pas modifié** : le réécrire après lecture
+serait l'antidate que les revues traquent. Cette section s'y **ajoute**, et
+elle est committée avant toute nouvelle exécution.
+
+### 8.1 Les runs de `3456f53` sont NON CONFORMES — invalidés, conservés
+
+Deux non-conformités, toutes deux fondées :
+
+1. **La preuve de fenêtre prouvait la requête, pas les données lues.**
+   `windows_read` enregistrait la fenêtre *demandée* ; les résolveurs
+   recevaient ensuite les séries **complètes** et pouvaient indexer
+   au-delà. Instrumenté et confirmé : H1 sort 9 fois après la borne
+   Research-1, et **H-R1 lit 7 fois la barre `1780272000` — la première
+   barre de Holdout-2**. L'affirmation `holdout2_never_read: true` était
+   donc **fausse**. Il s'agit de l'artefact de bord classique d'un
+   backtest, pas d'une exploration du holdout ; **la portée de ce contact
+   est remontée à Vincent et n'est pas préjugée ici.**
+2. **Le placebo ne mettait pas en œuvre le caractère CIRCULAIRE scellé**
+   au §4 : le code appliquait un simple retard (`t − lag`,
+   `eff + lag`), sans rebouclage. Le mot scellé est « circulaire ». Les
+   rapports ne sont donc pas conformes au plan.
+
+Les trois rapports sont conservés en `*-INVALID-*.json` avec leur cause.
+
+### 8.2 Politique de bord — CHOISIE ICI, avant d'en voir l'effet
+
+**Les séries sont TRONQUÉES à `t < window[1]` avant d'atteindre les
+résolveurs.** Une position encore ouverte à la borne se clôt à la dernière
+barre intra-fenêtre.
+
+*Pourquoi celle-ci.* C'est une **borne structurelle** : aucun index dans
+une série tronquée ne peut dépasser la fenêtre, donc la preuve ne dépend
+plus d'une déclaration. Et elle **préserve la population d'entrées** (déjà
+filtrée par la fenêtre), donc la batterie continue de juger le même
+candidat que l'historique.
+
+*Biais déclaré, et il est réel.* Les dernières positions sont **censurées**
+: leur R est mesuré sur un horizon raccourci, ce qui comprime les issues
+extrêmes dans les deux sens. L'alternative — refuser d'ouvrir ce qui ne
+peut pas se clore dans la fenêtre — a été **considérée et écartée** : elle
+change la population d'entrées, et la batterie jugerait alors un candidat
+différent de celui de l'historique. Ce choix n'est pas rediscuté après
+lecture des résultats.
+
+*Conséquence attendue et assumée* : les métriques ne coïncideront plus au
+centième avec `E2-C2-readout.json`, **parce que l'artefact historique
+lui-même faisait ce contact de bord**. Le verdict historique Exp2 n'est ni
+touché ni rediscuté — hors périmètre.
+
+### 8.3 Placebo — la sémantique scellée, mise en œuvre
+
+**Rotation CIRCULAIRE de la série journalière de 180 barres**, horodatages
+conservés : la valeur utilisée à l'indice `i` est celle de l'indice
+`(i − 180) mod N`. Les premières barres rebouclent depuis la fin — c'est ce
+que « circulaire » veut dire, et c'est ce que le §4 avait scellé. Une seule
+primitive, appliquée aux trois contrôles : H1/H2 en tirent leur contexte
+1d, H-R1 ses flips de régime.
+
+*Limite déclarée* : une rotation circulaire réintroduit de l'information
+postérieure dans les premières barres du placebo. C'est inhérent au mot
+scellé, et le placebo n'est **pas** un bras de promotion — il ne sert qu'à
+mesurer si le candidat le domine.
+
+### 8.4 Empreintes — sémantique explicite
+
+- `measurement_sha256` : empreinte de la **MESURE**. Exclut
+  `generated_at` et les champs d'annotation (`status`, `invalid_cause`,
+  `superseded_by`). **Invariante quand un rapport est annoté INVALID** :
+  la mesure est ce qu'elle a été, l'annotation est une métadonnée.
+- La publication **REFUSE d'écraser** un rapport existant dont la mesure
+  diffère. Une reprise passe par `invalidate()`, qui déplace l'ancien vers
+  `-INVALID-<n>.json` en préservant son `measurement_sha256`.
+
+---
+
 *Sources : `docs/MACHINE-V2.md` §S2 et §7.4 (gelée, sha256 49e884e2…) ·
 `docs/ROADMAP-V5.2.md` annexes B-1/B-9/§8.5 · `docs/EXPERIMENT-2-PROPOSAL.md` ·
 `docs/v5/FREEZE.json` · `docs/v5/LOOKS.jsonl` (n=2 : L=14) ·
