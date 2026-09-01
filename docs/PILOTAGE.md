@@ -25,6 +25,11 @@ Binance 15 pleins), moteur golden-pinné, candidat sorti de l'exploration en
 3 essais/20 (Calmar_robuste 0,831 vs témoins ≤ −0,008), shadow + archivage
 cronés sur le VPS, backup couvrant les collectes.
 **Clos** : Exp1 (K1), Exp2 (E2-K1) — jamais rouverts. Holdout-2 scellé.
+**Adopté (2026-09-01)** : **Machine V2** — l'architecture d'usine à
+challengers (`docs/MACHINE-V2.md`, gelée après revue ChatGPT GO FREEZE ;
+tour de contrôle `docs/machine/CONTROL-TOWER.md`). S'applique aux
+challengers futurs ; M1-C1 grandfathered sous son protocole propre ;
+l'exécution (harnais) est un mandat séparé, pas encore lancé.
 **Incertitude principale** : le candidat vient d'une exploration sur fenêtres
 brûlées dont la sous-période récente était plate — le forward tranche, et lui
 seul.
@@ -54,6 +59,18 @@ aucun regard**. Seul événement qui avance la date : un incident matériel
 rien d'autre (sa propre directive). **Vincent** : aucun arbitrage en attente
 — le prochain sera le GO micro-live (~250 $ de perte max), si et seulement si
 le gate le propose.
+
+**Choix du modèle — bascule Fable (règle Vincent, 2026-09-01).** Claude ne
+peut pas changer son propre modèle : `/model` est une commande de Vincent.
+Défaut = **Opus 5** (exécution, code, chaîne de preuve). **Fable 5** ne se
+justifie que sur la **conception adverse** : figer un protocole d'expérience,
+chercher ce qui invaliderait un résultat, arbitrer une décision structurante.
+Claude **signale** ces moments en une ligne avant de répondre ; Vincent
+bascule ou passe. La bascule se fait **entre deux tâches** (elle vide le cache
+de contexte) et **avant** la question de fond — jamais après une réponse
+décevante, Fable ne rejoue pas la conversation. Fable **n'est pas
+délégable** : un sous-agent frais n'hérite pas du contexte, et un `fork` qui
+en hérite tourne sur le modèle du parent.
 
 ---
 *Sources : spec `ROADMAP-V5.2` + `EXPERIMENT-3-M1-PROTOCOL` (gelés,
