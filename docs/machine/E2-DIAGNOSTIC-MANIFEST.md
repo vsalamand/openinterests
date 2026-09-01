@@ -128,6 +128,25 @@ comme **arme diagnostique supplémentaire**, sans rôle de gate.
 
 ---
 
+## 4bis · Diagnostics NON TUEURS — grilles déclarées
+
+§S2.6 dernier point : sous-périodes, sensibilité top-N, choc de funding,
+transfert inter-venue « rapportent sans tuer ». Grilles fixées ici, avant
+le run, identiques pour les trois contrôles :
+
+- **sous-périodes** : les deux moitiés calendaires de la fenêtre autorisée
+  (`H1`/`H2` : Research-1 coupée en deux ; `H-R1` : Research-2 coupée en
+  deux). **Puissance faible par construction**, et le rapport le dit.
+- **top-N** : `15`, `25` (l'historique), `40`.
+- **choc de funding** : `×0,5` et `×2,0` sur les taux réalisés.
+- **transfert inter-venue** : **sans objet** — archive Hyperliquid seule ;
+  `cross_venues` reste vide et l'adaptateur lève si on le demande.
+
+Aucun de ces chiffres n'entre dans `verdict` : la batterie le calcule à
+partir de `kills` seul, et un test d'E1 l'épingle.
+
+---
+
 ## 5 · Traduction exacte de chaque champ de `Variant`
 
 `Variant` est défini en E1 (`stress.py`). Chaque champ actif **modifie

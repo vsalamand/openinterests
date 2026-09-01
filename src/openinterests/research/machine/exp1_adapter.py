@@ -279,7 +279,8 @@ def _slip(rank: int, variant) -> float:
     return base * variant.cost_mult
 
 
-def _metrics(trades: list, window: tuple, L: float, by_coin: bool) -> "stress.Arm":
+def _metrics(trades: list, window: tuple, L: float,
+             by_coin: bool) -> "stress.Arm":
     series = S.daily_series([t["marks"] for t in trades], *window)
     ra = S.r_an(series)
     dd_dist = S.bootstrap(series, L, S.max_dd, reps=1000, path_len=365)
@@ -319,7 +320,8 @@ class Exp1Measure:
     def _window(self, variant) -> tuple:
         allowed = self.spec["window"]
         w = tuple(variant.window) if variant.window else allowed
-        if len(w) != 2 or not all(isinstance(x, int) for x in w) or w[0] >= w[1]:
+        if (len(w) != 2 or not all(isinstance(x, int) for x in w)
+                or w[0] >= w[1]):
             raise AdapterRefusal(f"fenêtre malformée {w!r}")
         if w[0] < HOLDOUT2[1] and HOLDOUT2[0] < w[1]:
             raise AdapterRefusal(
@@ -439,8 +441,14 @@ class Exp1Measure:
                 if s[0] not in drop]
             return self._resolve_hold_arm(spans, window, variant)
         if self.control == "HR1":
-            spans = [s for s in _hr1_spans(window, top_n,
-                                           lag if arm != stress.T_BH else 0)
+            # THE LAG BELONGS TO THE PLACEBO ARM AND TO NOTHING ELSE. This
+            # branch used to lag every arm, candidate included: both came
+            # back identical, K-S2c's delta collapsed to 0.000, and the
+            # check "killed" a coding artefact instead of measuring a
+            # placebo. It invalidated the first H-R1 report, which is kept
+            # at STRESS-REPORT-HR1-INVALID-1.json with its cause.
+            use_lag = lag if arm == stress.PLACEBO else 0
+            spans = [s for s in _hr1_spans(window, top_n, use_lag)
                      if s[0] not in drop]
             return self._resolve_hold_arm(spans, window, variant)
         # H1 / H2 family
@@ -496,6 +504,7 @@ def candidate_for(control: str) -> "stress.Candidate":
     """
     spec = CONTROLS[control]
     numeric = {k: v for k, v in spec["params"].items()}
+    w0, w1 = spec["window"]
     return stress.Candidate(
         name=f"E2-DIAG-{control}",
         sha_bundle=f"e2diag-{control}",
@@ -506,5 +515,15 @@ def candidate_for(control: str) -> "stress.Candidate":
             "la forme du déclencheur est conservée, la feature de "
             "confirmation ne décrit plus le prix qu'elle précède"),
         witnesses=spec["witnesses"],
+        # Non-killing diagnostics (manifest §4bis), declared before the run.
+        # Sub-periods are the two calendar halves of the allowed window —
+        # low power by construction, and the report says so itself.
+        subperiods=((f"{control}-H1st", w0, w0 + (w1 - w0) // 2),
+                    (f"{control}-H2nd", w0 + (w1 - w0) // 2, w1)),
+        top_n_grid=(15, 25, 40),
+        funding_shocks=(0.5, 2.0),
+        # Hyperliquid-only archive: no transfer is measurable, so nothing is
+        # declared and the report says "not applicable" instead of staying
+        # quiet. Asking for one raises (manifest §5).
         cross_venues=(),
     )

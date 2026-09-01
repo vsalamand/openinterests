@@ -58,7 +58,8 @@ def test_hr1_and_tbh_match_the_committed_E2_C2_readout_exactly():
     pas bougé depuis pour cette fenêtre. Les chiffres doivent tomber au
     centième."""
     readout = json.loads(
-        (ROOT / "docs" / "v5" / "E2-C2-readout.json").read_text())["pessimistic"]
+        (ROOT / "docs" / "v5"
+         / "E2-C2-readout.json").read_text())["pessimistic"]
     m = A.Exp1Measure("HR1")
     arms = m(stress.Variant("baseline",
                             arms=(stress.CANDIDATE, stress.T_BH)))
@@ -216,6 +217,21 @@ def test_the_placebo_arm_really_differs_from_the_candidate_arm():
     assert arms[stress.CANDIDATE].r_an == _r("H1").r_an
 
 
+@pytest.mark.parametrize("ctl", ["H1", "H2", "HR1"])
+def test_the_candidate_arm_of_a_placebo_variant_is_NEVER_lagged(ctl):
+    """LE DÉFAUT QUI A INVALIDÉ LE PREMIER RAPPORT H-R1. La branche H-R1
+    appliquait le lag à TOUTES les armes, candidate comprise : les deux
+    arrivaient identiques, `delta` tombait à 0.000, et K-S2c « tuait » un
+    artefact de code au lieu de mesurer un placebo. Vérifié pour les trois
+    contrôles, pas seulement celui où le bug était visible."""
+    m = A.Exp1Measure(ctl)
+    arms = m(stress.Variant("p", placebo=True,
+                            arms=(stress.CANDIDATE, stress.PLACEBO)))
+    base = A.Exp1Measure(ctl)(BASE)[stress.CANDIDATE]
+    assert arms[stress.CANDIDATE].r_an == base.r_an, "arme candidate décalée"
+    assert arms[stress.PLACEBO].r_an != arms[stress.CANDIDATE].r_an
+
+
 def test_a_placebo_variant_that_would_perturb_nothing_is_refused():
     """LE CHEMIN PERMISSIF SILENCIEUX, ATTRAPÉ PAR SON PROPRE TEST.
     `placebo=True` sans l'arme placebo ne perturbait RIEN, et rendait la
@@ -365,3 +381,61 @@ def test_the_candidate_bundle_says_it_is_a_diagnostic_not_a_freeze():
         assert cand.sha_bundle.startswith("e2diag-")
         assert "manifeste" in cand.placebo_spec
         assert cand.cross_venues == ()
+
+
+# --------------------------------- (6) REPRODUCTIBILITÉ DU RAPPORT
+
+def _diag_script():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "e2_diagnostics", ROOT / "scripts" / "e2_diagnostics.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_the_report_hash_covers_the_measurement_not_the_wall_clock():
+    """Le hash a d'abord couvert `generated_at` : deux runs identiques
+    rendaient deux hashes différents alors que TOUTES les valeurs mesurées
+    étaient identiques — le hash ne pouvait donc pas témoigner de la
+    reproductibilité, sa seule raison d'être."""
+    mod = _diag_script()
+    a = {"verdict": "KILL", "kills": ["K-S2a"],
+         "e2": {"control": "H1", "generated_at": "2026-09-01T00:00:00+00:00"}}
+    b = {"verdict": "KILL", "kills": ["K-S2a"],
+         "e2": {"control": "H1", "generated_at": "2027-05-05T12:00:00+00:00"}}
+    assert mod.content_sha(a) == mod.content_sha(b)
+    c = {"verdict": "PASS", "kills": [],
+         "e2": {"control": "H1", "generated_at": "2026-09-01T00:00:00+00:00"}}
+    assert mod.content_sha(c) != mod.content_sha(a)
+
+
+def test_the_published_reports_hash_to_what_they_claim():
+    """Chaque rapport committé porte son propre hash de contenu : on le
+    recalcule et il doit tomber juste."""
+    mod = _diag_script()
+    for ctl in ("H1", "H2", "HR1"):
+        r = json.loads((ROOT / "docs" / "machine" / "e2"
+                        / f"STRESS-REPORT-{ctl}.json").read_text())
+        assert r["report_sha256"] == mod.content_sha(r), ctl
+        assert r["e2"]["status"] == "VALID"
+        assert r["e2"]["holdout2_never_read"] is True
+        allowed = A.CONTROLS[ctl]["window"]
+        read = r["e2"]["windows_read"]
+        # La fenêtre pleine est lue, plus les sous-périodes diagnostiques —
+        # et CHAQUE fenêtre lue est un sous-intervalle de l'allowlist, sans
+        # aucun contact avec Holdout-2. C'est la preuve, pas la déclaration.
+        assert list(allowed) in read, ctl
+        for w in read:
+            assert allowed[0] <= w[0] and w[1] <= allowed[1], (ctl, w)
+            assert not (w[0] < A.HOLDOUT2[1] and A.HOLDOUT2[0] < w[1]), w
+
+
+def test_the_invalidated_run_is_kept_with_its_cause():
+    """« On ne fait pas disparaître un run raté » (mandat E2-D)."""
+    p = (ROOT / "docs" / "machine" / "e2"
+         / "STRESS-REPORT-HR1-INVALID-1.json")
+    r = json.loads(p.read_text())
+    assert r["e2"]["status"] == "INVALID"
+    assert "lag placebo" in r["e2"]["invalid_cause"]
+    assert r["e2"]["superseded_by"].endswith("STRESS-REPORT-HR1.json")
