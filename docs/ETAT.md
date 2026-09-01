@@ -133,8 +133,10 @@ Ce point d'arrêt est atteint.
 
 | Quoi | Où | État |
 |---|---|---|
-| Archive Hyperliquid (`archive_hl.py`) | manuel, ce Mac | ⚠️ **cron VPS jamais déployé** — voir dette |
-| Pipeline v4 (briefs, cartes, panel) | crons VPS | 🔴 **encore actif** — dépense quotidienne pour un produit que V5.2 partie 13 supprime |
+| Archive Hyperliquid (`archive_hl.py`) | **cron VPS** `10 6 * * *` + snapshot horaire | ✅ **déployé et vérifié** le 2026-09-01 |
+| Collecteurs HL (`hlflow_ws`, `hlpos_cron`) | cron VPS `*/5` + `hlflow.service` | ✅ actifs — fichiers écrits à 3 min du contrôle |
+| Shadow Experiment #3 (`shadow_m1c1.py`) | cron VPS, 6×/jour | ✅ actif |
+| Pipeline v4 (briefs, cartes, panel) | crons VPS | 🔴 **encore actif** — mais le périmètre réel est **3 crons sur 9**, pas tout le VPS ([`VPS-INVENTAIRE.md`](VPS-INVENTAIRE.md)) |
 | Surveillance (`watchdog`, `health_check`, smoke) | VPS | ✅ actif, explicitement **gardé** par V5.2 |
 | GitHub Actions | — | ⛔ quota épuisé depuis le 25/08, retour attendu **2026-09-01**. Schedules legacy retirés le 31/08 ; workflows encore déclenchables à la main |
 
@@ -144,7 +146,7 @@ Ce point d'arrêt est atteint.
 
 | # | Décision | Pourquoi ça bloque |
 |---|---|---|
-| **1** | **Décommissionnement des crons VPS legacy** | Le VPS exécute encore le pipeline v4 en shadow, tous les jours, pour un produit mort. Tant que ces crons tournent, ni le code ni les docs legacy ne peuvent être supprimés (`git reset --hard origin/main` à chaque run). **Bloqué sur un inventaire : le repo ne déclare qu'un cron (`run-daily.sh`, 06:33 UTC) alors que 6 autres runners existent.** Il faut un `crontab -l` du VPS. **L'inventaire est un constat, pas un plan d'arrêt** : le classement d'un cron en « à décommissionner » passe par le registre des briques |
+| **1** | **Décommissionnement des crons VPS legacy** | Le VPS exécute encore le pipeline v4 en shadow, tous les jours, pour un produit mort. Tant que ces crons tournent, ni le code ni les docs legacy ne peuvent être supprimés (`git reset --hard origin/main` à chaque run). **Bloqué sur un inventaire : le repo ne déclare qu'un cron (`run-daily.sh`, 06:33 UTC) alors que 6 autres runners existent.** **Inventaire FAIT le 2026-09-01** ([`VPS-INVENTAIRE.md`](VPS-INVENTAIRE.md)) : 9 crons, dont seulement 3 relèvent du produit v4. **L'inventaire est un constat, pas un plan d'arrêt** : le classement d'un cron en « à décommissionner » passe par le registre des briques |
 | **2** | **Sort du *produit* legacy — pas de ses briques** | `src/` (hors `research/exp1/`), `analysis/`, une partie de `deploy/`. Suit la décision 1. **Périmètre restreint depuis `daa5f58`** : la décision porte sur le produit éditorial décommissionné, jamais sur les briques du registre — connecteurs Binance/Deribit, CVD, volume profile, métriques options, assemblage, et surtout les collecteurs `deploy/hlflow_*` (**collecte irremplaçable, arrêt = escalade Vincent**) et `deploy/hlpos_cron.py` |
 | **3** | **Le checkpoint de revue adversariale sur E2-C2** | Imposé par `FREEZE.json` : STOP après la lecture de E2-C2. Le point d'arrêt est atteint, la revue n'est pas faite |
 | **4** | ~~Formaliser le verdict d'Experiment #2~~ **FAIT** (`fa997b8`) | [`v5/EXPERIMENT-2-VERDICT.md`](v5/EXPERIMENT-2-VERDICT.md) — validé par la revue adversariale (checkpoint E2-C2 : VALID), chaîne d'audit freeze `5208079` / readout `0088374` distinguée, **Holdout-2 scellé et jamais lu** (fenêtre propre préservée pour toute expérience future) |
@@ -155,13 +157,14 @@ Ce point d'arrêt est atteint.
 
 ## La dette technique, par gravité
 
+✅ **Résolu — vérifié le 2026-09-01** : la dette 🔴 « cron d'archivage non déployé » **était fausse**. L'inventaire du VPS montre `archive_hl.py candles`/`funding` à `10 6 * * *` et `snapshot` à `15 * * * *`. Aucune bougie ne meurt. Voir [`VPS-INVENTAIRE.md`](VPS-INVENTAIRE.md).
+
 ✅ **Résolu le 2026-08-31** — le funding était incomplet (208 coins sur 233), ce
 qui bloquait `E2-0(c)`. Backfill terminé et committé (`781f82b`) : **233/233
 coins, 4,56 M de lignes horaires**. E2-C2 a tourné sur funding complet.
 
 | Gravité | Dette | Conséquence si on ne fait rien |
 |---|---|---|
-| 🔴 **Irréversible** | **Cron d'archivage quotidien non déployé sur le VPS** | **~1 060 bougies 4h meurent définitivement par jour.** Hyperliquid ne garde qu'une fenêtre glissante — ces données ne se rachètent pas |
 | 🟡 **Coût** | Crons v4 en shadow sur le VPS | Dépense quotidienne, surface d'incident, et blocage de tout nettoyage |
 | ⚪ **Confort** | Python 3.9 sur ce Mac → 95 échecs legacy pré-existants | Bruit dans la suite de tests. **Ne pas « corriger » ici** : la suite est écrite pour le Python du VPS. Les tests exp1 passent en 3.9 |
 
