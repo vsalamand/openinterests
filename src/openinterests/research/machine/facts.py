@@ -37,11 +37,10 @@ the page used to say.
 """
 from __future__ import annotations
 
-import datetime
 import json
 from pathlib import Path
 
-from .appendonly import append_validated
+from .appendonly import append_validated, parse_iso  # noqa: F401 (re-export)
 
 #: Pre-V2 frozen candidates (selection denominator), per-programme S1
 #: budgets, and the page's prose slots.
@@ -50,7 +49,7 @@ KINDS = ("freeze", "as_of", "program_budget", "machine_note")
 #: Slots a `machine_note` may fill. Closed on purpose: a note whose slot
 #: the renderer does not know would be a fact silently dropped from the
 #: page, which is the failure this whole file exists to prevent.
-NOTE_SLOTS = ("kpi", "kill_rate")
+NOTE_SLOTS = ("kpi", "kill_rate", "throttle")
 
 _REQUIRED = {
     # `frozen_at` is the candidate's ACTUAL T0, distinct from `ts` (the day
@@ -77,26 +76,6 @@ DEFAULT_PATH = (Path(__file__).resolve().parents[4] / "docs" / "machine"
 
 class FactsError(Exception):
     """A write that would corrupt the machine's own counters is refused."""
-
-
-def parse_iso(value) -> "datetime.datetime | None":
-    """The ONE timestamp parser for every machine source. None if `value`
-    is not a real ISO instant.
-
-    It exists because "starts with 20" was accepted as a date check, and
-    `2026-13-45` starts with 20. A freeze whose date did not parse was then
-    skipped by the throttle — silently subtracting a slot from the
-    anti-multiple-testing brake, the one direction that must never fail
-    quietly.
-    """
-    if value is None:
-        return None
-    txt = str(value).strip().replace("Z", "+00:00")
-    try:
-        d = datetime.datetime.fromisoformat(txt)
-    except ValueError:
-        return None
-    return d if d.tzinfo else d.replace(tzinfo=datetime.timezone.utc)
 
 
 def load(path=DEFAULT_PATH) -> list:
@@ -149,10 +128,9 @@ def validate_entry(entry: dict) -> list:
             # — no freeze expired, no time passed, brake released.
             problems.append(
                 f"as_of {entry['as_of']!r} est POSTÉRIEUR à son propre ts "
-                f"{entry.get('ts')!r} — on ne déclare pas l'état d'un futur "
-                "qu'on n'a "
-                "pas vu ; l'horloge de la page ne peut pas devancer "
-                "l'instant où quelqu'un l'a écrite")
+                f"{entry.get('ts')!r} — on ne déclare pas l'état d'un "
+                "futur qu'on n'a pas vu ; l'horloge de la page ne peut pas "
+                "devancer l'instant où quelqu'un l'a écrite")
     if kind == "machine_note" and entry.get("slot") not in NOTE_SLOTS:
         problems.append(
             f"slot inconnu {entry.get('slot')!r} — une note dont le "

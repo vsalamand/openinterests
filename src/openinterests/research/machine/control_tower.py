@@ -195,7 +195,17 @@ def _refuse_entries_after_the_clock(ref, reg_entries, fact_entries) -> None:
     for label, entries in (("registre", reg_entries), ("faits", fact_entries)):
         for i, e in enumerate(entries, 1):
             t = _dt(e.get("ts"))
-            if t and t.date() > ref.date():
+            if t is None:
+                # NEVER skip. A guard that only judges what happens to parse
+                # is a guard an unparseable date walks past — the entry then
+                # affects the view while escaping the comparison entirely.
+                # Both sources validate `ts` now, so reaching this means a
+                # hand-edited file: stop, do not render.
+                raise TowerError(
+                    f"{label} ligne {i} : ts {e.get('ts')!r} inanalysable — "
+                    "une entrée dont la date ne s'analyse pas ne peut pas "
+                    "être comparée à `as_of`, donc ne peut pas être rendue")
+            if t.date() > ref.date():
                 what = e.get("kind") or e.get("event")
                 late.append(f"{label} ligne {i} ({what}, ts={e.get('ts')})")
     if late:
@@ -413,7 +423,8 @@ def render(reg_entries: list, fact_entries: list) -> str:
             f"{THROTTLE_DAYS} derniers jours glissants "
             f"({', '.join(c['throttle_candidates'])}). Le frein "
             "anti-multiple-testing est franchi : aucun nouveau gel ne "
-            "peut être justifié sans arbitrage Vincent.")
+            "peut être justifié sans arbitrage Vincent."
+            + (f" {notes['throttle']}" if notes.get("throttle") else ""))
     else:
         bullets.append(
             f"- **Throttle gels** : {c['throttle_used']}/"

@@ -33,6 +33,11 @@ alimentera ces colonnes à partir de son GO micro-live éventuel.*
 - **⚠ Throttle gels : 4/2 — PLAFOND §5 DÉPASSÉ** sur les 30 derniers jours
   glissants (H1, H2, H-R1, M1-C1). Le frein anti-multiple-testing est
   franchi : aucun nouveau gel ne peut être justifié sans arbitrage Vincent.
+  Arbitrage Vincent du 2026-09-01, formel : l'interpretation du throttle §5
+  est RETROSPECTIVE et machine-wide — H1, H2, H-R1 et M1-C1 comptent ;
+  l'option prospective post-V2 a 0/2 est ecartee. Interdit un nouveau gel
+  jusqu'a la sortie effective de la fenetre ; ne bloque ni l'adaptateur E2
+  ni le shadow M1-C1.
 
 ## Programmes
 

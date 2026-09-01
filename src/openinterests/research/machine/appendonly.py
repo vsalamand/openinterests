@@ -28,8 +28,32 @@ Tower already refuses to render it.
 """
 from __future__ import annotations
 
+import datetime
 import json
 from pathlib import Path
+
+
+def parse_iso(value):
+    """The ONE timestamp parser for EVERY machine source. None if `value`
+    is not a real ISO instant.
+
+    It lives here, beside the append guarantee, for the same reason that
+    guarantee does: both sources need it, and a property re-derived per
+    module gets half its derivations wrong. `facts` had a real parser
+    while `registry` still accepted anything starting with "20" — and
+    `2026-13-45` starts with 20. Every `ts` here feeds a temporal
+    comparison somewhere; a string that merely looks like a date is a
+    comparison waiting to be skipped, and skipping is how the §5 brake
+    loses a slot without telling anyone.
+    """
+    if value is None:
+        return None
+    txt = str(value).strip().replace("Z", "+00:00")
+    try:
+        d = datetime.datetime.fromisoformat(txt)
+    except ValueError:
+        return None
+    return d if d.tzinfo else d.replace(tzinfo=datetime.timezone.utc)
 
 
 def append_validated(path, entry: dict, *, load, validate_entries,

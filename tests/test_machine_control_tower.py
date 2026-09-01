@@ -555,8 +555,13 @@ def test_a_date_starting_with_20_but_unparseable_is_refused():
 
 def test_one_parser_is_shared_by_both_modules():
     """Deux parseurs finiraient par diverger, et une date passerait la
-    validation avant d'échouer au point d'usage."""
-    assert CT._dt is F.parse_iso
+    validation avant d'échouer au point d'usage.
+
+    Le registre a été le contre-exemple : il gardait son propre « commence
+    par 20 » pendant que les faits avaient un vrai parseur. Le parseur vit
+    donc désormais dans `appendonly`, à côté de la garantie d'append, et
+    les trois modules pointent sur le MÊME objet."""
+    assert CT._dt is F.parse_iso is R.parse_iso
 
 
 # ---------------------------------------------------------------- clock
@@ -644,3 +649,71 @@ def test_THE_PROPERTY_no_licit_append_can_lower_the_brake():
             continue          # refusé au rendu : issue sûre
         assert got >= base, (
             f"cet append licite a FAIT BAISSER le frein §5 : {extra}")
+
+
+# ------------------------------------------- la deuxième source du temps
+# La propriété avait été portée aux faits seulement. Le registre gardait
+# son « commence par 20 », et la garde de la Tower ne jugeait que ce qui
+# s'analysait : une transition datée n'importe comment passait sans être
+# comparée à `as_of`.
+
+def test_a_registry_ts_that_merely_starts_with_20_is_refused():
+    """Condition (1). `2026-13-45` commence par 20."""
+    bad = _line(ts="2026-13-45")
+    problems = R.validate_schema(bad)
+    assert any("instant ISO analysable" in p for p in problems), problems
+
+
+def test_an_unparseable_registry_ts_cannot_be_SKIPPED_by_the_guard():
+    """Condition (2). Défense en profondeur : même si une ligne illisible
+    atteignait la Tower (fichier édité à la main), la garde refuse au lieu
+    de la laisser passer sans comparaison."""
+    with pytest.raises(CT.TowerError) as e:
+        CT.counters(REG + [_line(ts="2026-13-45")], FACTS)
+    assert "inanalysable" in str(e.value)
+
+
+def test_a_registry_transition_dated_after_the_clock_refuses_the_view():
+    """Condition (3). Une page arrêtée au 1er septembre ne peut pas
+    rapporter une transition du 5 octobre, quelle que soit la source."""
+    with pytest.raises(CT.TowerError) as e:
+        CT.counters(REG + [_line(ts="2026-10-05T00:00:00Z")], FACTS)
+    assert "POSTÉRIEURES" in str(e.value)
+
+
+def test_a_registry_transition_on_the_SAME_DAY_stays_accepted():
+    """Condition (4). La granularité est celle que la page affiche : la
+    ligne seedée du registre est horodatée quelques heures après minuit du
+    jour déclaré, et la refuser serait de la pédanterie, pas une
+    protection."""
+    c = CT.counters(REG + [_line(ts="2026-09-01T23:59:00Z")], FACTS)
+    assert c["throttle_used"] == 4
+
+
+def test_THE_PROPERTY_holds_on_BOTH_sources():
+    """LA PROPRIÉTÉ, sur les deux sources qu'elle prétend couvrir.
+
+    Le test précédent n'essayait que des appends de faits — il ne prouvait
+    donc rien sur le registre, qui est l'autre moitié de la vue. On tente
+    ici les formes licites des DEUX sources : aucune ne doit faire baisser
+    le frein. Refus à la source ou refus au rendu sont deux issues sûres ;
+    rendre un compteur plus bas ne l'est pas.
+    """
+    base = CT.counters(REG, FACTS)["throttle_used"]
+    reg_appends = [
+        _line(candidate="M2-C1", status="EXPLORING"),
+        _line(candidate="M2-C1", status="EXPLORING",
+              ts="2026-10-05T00:00:00Z"),
+        _line(candidate="M2-C1", status="EXPLORING", ts="2026-13-45"),
+        _line(candidate="M2-C1", status="FROZEN"),
+        _line(candidate="M1-C1", status="SHADOW", event="look"),
+    ]
+    for extra in reg_appends:
+        if R.validate_entries(REG + [extra]):
+            continue                      # refusé à la source : issue sûre
+        try:
+            got = CT.counters(REG + [extra], FACTS)["throttle_used"]
+        except CT.TowerError:
+            continue                      # refusé au rendu : issue sûre
+        assert got >= base, (
+            f"cet append de REGISTRE a fait baisser le frein §5 : {extra}")

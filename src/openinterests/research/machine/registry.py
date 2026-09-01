@@ -40,7 +40,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from .appendonly import append_validated
+from .appendonly import append_validated, parse_iso
 
 #: The statuses of §2, and nothing else.
 STATUSES = ("EXPLORING", "FROZEN", "STRESSED", "SHADOW", "MICRO_LIVE",
@@ -142,8 +142,15 @@ def validate_schema(entry: dict) -> list:
         elif isinstance(v, (int, float)) and not isinstance(v, bool) and v < 0:
             problems.append(f"{k} négatif ({v}) — le capital ne se déduit pas")
     ts = entry.get("ts")
-    if ts is not None and not str(ts).startswith("20"):
-        problems.append(f"ts {ts!r} n'est pas un horodatage ISO plausible")
+    if ts is not None and parse_iso(ts) is None:
+        # The facts source was hardened first and this one was left behind,
+        # so a registry line dated `2026-13-45` still passed as "plausible"
+        # — and the Tower's clock guard, which can only compare what parses,
+        # let that transition through uncompared. Same brake, same
+        # direction, second source.
+        problems.append(
+            f"ts {ts!r} n'est pas un instant ISO analysable — un horodatage "
+            "qui ne s'analyse pas échappe à la comparaison avec `as_of`")
     stage, st = entry.get("stage"), entry.get("status")
     if stage and st in STATUSES and stage != "S_" + st:
         # `stage` IS redundant with `status` by design, and checked for it.
