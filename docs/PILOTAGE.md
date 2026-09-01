@@ -31,14 +31,26 @@ tour de contrôle `docs/machine/CONTROL-TOWER.md`). S'applique aux
 challengers futurs ; M1-C1 grandfathered sous son protocole propre.
 **Mandat E1 (harnais) CLOS et mergé** le 2026-09-01 après quatre tours de
 revue : batterie S2, registre, sources append-only, Control Tower
-entièrement régénérable. **E2 attend son mandat** — il commence par
-l'adaptateur exp1 (la batterie n'a jamais tourné contre le moteur réel),
-ses gardes sur les fenêtres admissibles, puis H1/H2/H-R1 en diagnostic
-seulement, sans calibration.
+entièrement régénérable. **Mandat E2 CLOS et mergé** le 2026-09-01
+(`24cdf74`, PR #396) après trois tours de revue : adaptateur exp1
+fail-closed à bornage structurel, publication vérifiée, trois diagnostics
+publiés (`docs/machine/e2/`). **E3 n'existe pas — il exige un nouveau
+mandat.**
+**Ce que E2 n'établit PAS, et qu'il faut porter** : les trois contrôles
+ayant un `R_an` de base négatif, deux kills sur cinq se déclenchent
+trivialement et K-S2d est structurellement inerte. La batterie est prouvée
+correctement branchée, **son pouvoir de discrimination ne l'est pas** — le
+régime d'un candidat à `R_an` positif reste non exercé.
 **Contrainte active — throttle §5 dépassé (arbitrage Vincent 2026-09-01)** :
 interprétation rétrospective et machine-wide, H1+H2+H-R1+M1-C1 comptent →
 **4/2**. **Aucun nouveau gel de candidat** jusqu'à la sortie effective de
-la fenêtre (~2026-09-30). N'empêche ni E2 ni le shadow M1-C1.
+la fenêtre (~2026-09-30). N'empêche pas le shadow M1-C1.
+**Holdout-2 (arbitrage Vincent 2026-09-01)** : **NON BRÛLÉE**, valeur
+probante intégrale, ouverture unique toujours soumise à décision + prereg.
+Un contact technique non influent avec sa barre d'ouverture est déclaré —
+il **préexistait à E2** (`E2-C2-readout.json` le faisait). Ne plus écrire
+« jamais lu » : borner toute affirmation à ce qu'elle prouve
+(`docs/machine/DATA-EPOCHS.md`).
 **Incertitude principale** : le candidat vient d'une exploration sur fenêtres
 brûlées dont la sous-période récente était plate — le forward tranche, et lui
 seul.
