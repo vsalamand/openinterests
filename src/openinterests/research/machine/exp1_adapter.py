@@ -396,6 +396,18 @@ class Exp1Measure:
                 "l'archive est Hyperliquid seule pour ces trois contrôles — "
                 "aucun transfert n'est mesurable, et une option qui ne fait "
                 "rien est un mensonge d'API (manifeste §5)")
+        if variant.placebo and stress.PLACEBO not in variant.arms:
+            # THE SILENT-PERMISSIVE PATH, CAUGHT BY ITS OWN TEST. The lag
+            # applies to the PLACEBO arm only — the candidate arm of a
+            # placebo variant must stay unperturbed, since K-S2c compares
+            # the two. So asking for `placebo=True` without asking for the
+            # placebo arm perturbs nothing at all, and returning the
+            # untouched baseline would look like a measured placebo.
+            raise AdapterRefusal(
+                "placebo=True sans l'arme 'placebo' dans `arms` : le lag ne "
+                "s'applique qu'à l'arme placebo (l'arme candidate d'une "
+                "variante placebo reste non perturbée, c'est ce que K-S2c "
+                "compare). Cette demande ne perturberait rien")
         window = self._window(variant)
         top_n = int(variant.top_n) if variant.top_n else 25
         drop = set(variant.drop_coins)
@@ -408,16 +420,18 @@ class Exp1Measure:
         return out
 
     def _arm(self, arm, window, top_n, drop, lag, variant) -> "stress.Arm":
-        known = (stress.CANDIDATE, stress.PLACEBO, stress.T_BH, "c0")
-        if arm not in known + self.spec["witnesses"]:
-            raise AdapterRefusal(
-                f"arme {arm!r} non définie pour {self.control} — armes "
-                f"disponibles : {sorted(set(known + self.spec['witnesses']))}")
+        # The specific refusal FIRST: the generic one would swallow it and
+        # report "arm undefined" where the real reason is a mechanism fact.
         if arm == stress.TWIN and self.control == "HR1":
             raise AdapterRefusal(
                 "H-R1 n'a pas de jumeau prix-seul : son mécanisme EST le "
                 "régime dérivé du prix, il n'y a aucune feature non-prix à "
                 "retirer (manifeste §4). Témoin unique : T-BH")
+        known = (stress.CANDIDATE, stress.PLACEBO, stress.T_BH, "c0")
+        if arm not in known + self.spec["witnesses"]:
+            raise AdapterRefusal(
+                f"arme {arm!r} non définie pour {self.control} — armes "
+                f"disponibles : {sorted(set(known + self.spec['witnesses']))}")
         if arm == stress.T_BH:
             spans = [s for s in X2.build_spans(
                 window, "TBH", _candles("4h"), _candles("1d"),
