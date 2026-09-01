@@ -1,0 +1,304 @@
+{
+ "candidate": "E2-DIAG-HR1",
+ "checks": {
+  "K-S2a": {
+   "kill_id": "K-S2a",
+   "measured": {
+    "R_an": -199.4716773545245
+   },
+   "rule": "R_an <= 0 with costs x2.0 = KILL",
+   "triggered": true,
+   "variant": {
+    "arms": [
+     "candidate"
+    ],
+    "check": "K-S2a",
+    "cost_mult": 2.0,
+    "drop_coins": [],
+    "entry_delay_bars": 0,
+    "funding_shock": 0.0,
+    "name": "costs_x2",
+    "param_overrides": [],
+    "placebo": false,
+    "top_n": null,
+    "venue": null,
+    "window": null,
+    "worst_fill": false
+   }
+  },
+  "K-S2b": {
+   "kill_id": "K-S2b",
+   "measured": {
+    "candidate_calmar_robuste": -0.44719488148662684,
+    "margin_lost_over": [
+     "t_bh"
+    ],
+    "witnesses": {
+     "t_bh": {
+      "calmar_robuste": -0.40511319302776894,
+      "delta": -0.0420816884588579,
+      "still_beaten": false
+     }
+    }
+   },
+   "rule": "margin > 0.05 over BOTH witnesses must survive the delayed entry; equality is not beating",
+   "triggered": true,
+   "variant": {
+    "arms": [
+     "candidate",
+     "t_bh"
+    ],
+    "check": "K-S2b",
+    "cost_mult": 1.0,
+    "drop_coins": [],
+    "entry_delay_bars": 1,
+    "funding_shock": 0.0,
+    "name": "delayed_entry_worst_fill",
+    "param_overrides": [],
+    "placebo": false,
+    "top_n": null,
+    "venue": null,
+    "window": null,
+    "worst_fill": true
+   }
+  },
+  "K-S2c": {
+   "kill_id": "K-S2c",
+   "measured": {
+    "candidate_calmar_robuste": -0.43228837668128295,
+    "delta": 0.08195718859070575,
+    "placebo_calmar_robuste": -0.5142455652719887
+   },
+   "placebo_spec": "contexte/régime décalé de +180 jours (lag déterministe, manifeste §4, fixé avant tout run) — la forme du déclencheur est conservée, la feature de confirmation ne décrit plus le prix qu'elle précède",
+   "rule": "placebo within 0.05 Calmar_robuste of the candidate = KILL (equality included)",
+   "triggered": false,
+   "variant": {
+    "arms": [
+     "candidate",
+     "placebo"
+    ],
+    "check": "K-S2c",
+    "cost_mult": 1.0,
+    "drop_coins": [],
+    "entry_delay_bars": 0,
+    "funding_shock": 0.0,
+    "name": "placebo_features",
+    "param_overrides": [],
+    "placebo": true,
+    "top_n": null,
+    "venue": null,
+    "window": null,
+    "worst_fill": false
+   }
+  },
+  "K-S2d": {
+   "kill_id": "K-S2d",
+   "measured": {
+    "R_an_baseline": -176.93465349918645,
+    "R_an_without_best": -207.27311363796994,
+    "best_coin": "ZEC",
+    "per_coin_r_an": {
+     "AAVE": -15.200085444909924,
+     "ADA": -11.069851355059022,
+     "ARB": -2.1556338911658086,
+     "AVAX": -12.890276355833933,
+     "AXS": -0.3817006049252606,
+     "BCH": -1.2136919953058005,
+     "BERA": -0.6523149328252429,
+     "BIO": -2.0645411392489703,
+     "BNB": 17.089459891091348,
+     "BTC": -4.304484358420476,
+     "CRV": -4.403598674176398,
+     "DOGE": -15.667406493658882,
+     "EIGEN": -5.027506911688375,
+     "ENA": -2.5300136860556526,
+     "ETH": -8.753907640714743,
+     "FARTCOIN": -10.859444126288441,
+     "HYPE": 11.20024680786354,
+     "IP": -2.8985206316034584,
+     "LDO": -1.8487172473327098,
+     "LINK": -21.382758879184895,
+     "LTC": -11.820711746464834,
+     "MNT": -4.812826743434678,
+     "MON": -1.062895895429284,
+     "NEAR": 6.494747579883168,
+     "ONDO": 0.9464052479725666,
+     "PAXG": 15.253551781171804,
+     "PENDLE": -1.195735097899876,
+     "PENGU": -9.321028594707819,
+     "PUMP": -11.174290333027022,
+     "SEI": -2.905430903603702,
+     "SOL": -18.579500204101073,
+     "SPX": -4.255145098962465,
+     "STRK": -0.535230014932305,
+     "SUI": -10.277374341243755,
+     "TAO": -5.0571987337381215,
+     "TON": -0.16330768253589445,
+     "TRUMP": -5.70239316611127,
+     "UNI": -4.608899928102194,
+     "VIRTUAL": -5.302210571534253,
+     "VVV": 15.77498164757193,
+     "WIF": -3.1335068692196186,
+     "WLD": -6.304893733103226,
+     "XMR": -10.823638686506849,
+     "XPL": -4.606868478830295,
+     "XRP": -11.080522854030498,
+     "ZEC": 30.33846013878332,
+     "ZRO": -6.784483775250634,
+     "kBONK": -3.540890412850891,
+     "kPEPE": -7.6790683595057425
+    }
+   },
+   "rule": "sign(R_an) changes when the best coin is removed = KILL",
+   "triggered": false,
+   "variant": {
+    "arms": [
+     "candidate"
+    ],
+    "check": "K-S2d",
+    "cost_mult": 1.0,
+    "drop_coins": [
+     "ZEC"
+    ],
+    "entry_delay_bars": 0,
+    "funding_shock": 0.0,
+    "name": "jackknife_best_coin",
+    "param_overrides": [],
+    "placebo": false,
+    "top_n": null,
+    "venue": null,
+    "window": null,
+    "worst_fill": false
+   }
+  },
+  "K-S2e": {
+   "kill_id": "K-S2e",
+   "measured": {
+    "fragile_params": [
+     "sma_regime"
+    ],
+    "per_param": {
+     "sma_regime": {
+      "dead": 4,
+      "dead_share": 1.0,
+      "frozen_value": 50,
+      "n": 4,
+      "over_threshold": true,
+      "points": [
+       {
+        "R_an": -168.6065702702094,
+        "dead": true,
+        "value": 40
+       },
+       {
+        "R_an": -174.06553520159116,
+        "dead": true,
+        "value": 45
+       },
+       {
+        "R_an": -187.3521564952899,
+        "dead": true,
+        "value": 55
+       },
+       {
+        "R_an": -156.70786576531287,
+        "dead": true,
+        "value": 60
+       }
+      ]
+     }
+    },
+    "pooled_dead_share": 1.0
+   },
+   "rule": "> 50% of the +/-20% neighbourhood of ANY single frozen threshold with R_an <= 0 = KILL",
+   "triggered": true
+  }
+ },
+ "diagnostics": {
+  "_note": "REPORTS WITHOUT KILLING (§S2.6). None of this feeds `verdict`. Sub-period splits have low power BY CONSTRUCTION and prove nothing either way.",
+  "cross_venue_transfer": "not applicable — no transfer venue declared at freeze",
+  "funding_shock": {
+   "0.5": {
+    "R_an": -170.13667532894218
+   },
+   "2.0": {
+    "R_an": -190.53060983967532
+   }
+  },
+  "subperiods": {
+   "HR1-H1st": {
+    "R_an": -179.14851432264575,
+    "n_trades": 130
+   },
+   "HR1-H2nd": {
+    "R_an": -109.77461529766614,
+    "n_trades": 146
+   }
+  },
+  "top_n_sensitivity": {
+   "15": {
+    "R_an": -112.33077276692009,
+    "n_trades": 178
+   },
+   "25": {
+    "R_an": -176.93465349918645,
+    "n_trades": 268
+   },
+   "40": {
+    "R_an": -295.2590018496368,
+    "n_trades": 415
+   }
+  }
+ },
+ "e2": {
+  "allowed_window": [
+   1756684800,
+   1780272000
+  ],
+  "announced_sha256_before_correction": "e223b74eaadf8e2a68e2d907573aa2a1ec55caeec04d30267dab1109ae4ed2eb",
+  "bootstrap_L": 17.4,
+  "control": "HR1",
+  "generated_at": "2026-09-01T13:27:04+00:00",
+  "holdout2_never_read": true,
+  "invalid_cause": "NON CONFORME AU PLAN SCELLÉ, run conservé tel quel (manifeste §8.1). (1) PREUVE DE FENÊTRE INVALIDE : `windows_read` enregistrait la fenêtre DEMANDÉE ; les résolveurs recevaient les séries complètes et indexaient au-delà — H1 sort 9 fois après la borne Research-1, H-R1 lit 7 fois la barre 1780272000 (première barre de Holdout-2). L'assertion `holdout2_never_read: true` était FAUSSE. (2) PLACEBO NON CONFORME : le §4 scelle une rotation CIRCULAIRE de 180 jours ; le code appliquait un simple retard sans rebouclage. Corrigé : bornage structurel par troncature des séries + rotation circulaire réelle.",
+  "manifest": "docs/machine/E2-DIAGNOSTIC-MANIFEST.md",
+  "nature": "diagnostic rétrospectif du COMPORTEMENT DE LA BATTERIE ; ni un T0, ni un gel, ni une preuve sur l'hypothèse. Placebo et témoins choisis en 2026-09, jamais pré-enregistrés au T0 historique",
+  "program": "Exp2",
+  "status": "INVALID",
+  "superseded_by": "docs/machine/e2/STRESS-REPORT-HR1.json",
+  "windows_read": [
+   [
+    1756684800,
+    1780272000
+   ],
+   [
+    1756684800,
+    1768478400
+   ],
+   [
+    1768478400,
+    1780272000
+   ]
+  ]
+ },
+ "kills": [
+  "K-S2a",
+  "K-S2b",
+  "K-S2e"
+ ],
+ "measurement_sha256": "93d4040b1b0425db929fecca66d4147cf151413bc8fb3cdc3a8d0cd1364b204b",
+ "reading": "PASS is the ABSENCE OF OBJECTION on burnt windows, never evidence for the candidate: it was fitted on these windows, so surviving proves nothing (§S2.1, §6.4). Only post-T0 data promotes.",
+ "sha_bundle": "e2diag-HR1",
+ "spec": "docs/MACHINE-V2.md S2",
+ "thresholds": {
+  "cost_mult": 2.0,
+  "entry_delay_bars": 1,
+  "neighborhood_dead_fraction": 0.5,
+  "neighborhood_points": 4,
+  "neighborhood_rel": 0.2,
+  "placebo_margin_calmar": 0.05,
+  "witness_margin_calmar": 0.05
+ },
+ "thresholds_sha": "a49130ee1688e22054ea6f50339c29fdec0b98317304964faf2e364b98ce82d3",
+ "verdict": "KILL"
+}

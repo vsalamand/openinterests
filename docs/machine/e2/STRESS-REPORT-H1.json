@@ -4,7 +4,7 @@
   "K-S2a": {
    "kill_id": "K-S2a",
    "measured": {
-    "R_an": -61.45801090120186
+    "R_an": -61.674966173516346
    },
    "rule": "R_an <= 0 with costs x2.0 = KILL",
    "triggered": true,
@@ -29,19 +29,19 @@
   "K-S2b": {
    "kill_id": "K-S2b",
    "measured": {
-    "candidate_calmar_robuste": -0.22791613041542483,
+    "candidate_calmar_robuste": -0.2287739697603143,
     "margin_lost_over": [
      "t_bh"
     ],
     "witnesses": {
      "t_bh": {
-      "calmar_robuste": 0.08958089770668476,
-      "delta": -0.3174970281221096,
+      "calmar_robuste": 0.08429177593628108,
+      "delta": -0.3130657456965954,
       "still_beaten": false
      },
      "twin_price_only": {
-      "calmar_robuste": -0.5086026549362616,
-      "delta": 0.28068652452083676,
+      "calmar_robuste": -0.5093419211921725,
+      "delta": 0.2805679514318582,
       "still_beaten": true
      }
     }
@@ -71,11 +71,11 @@
   "K-S2c": {
    "kill_id": "K-S2c",
    "measured": {
-    "candidate_calmar_robuste": -0.2727631566506102,
-    "delta": 0.19656776367434972,
-    "placebo_calmar_robuste": -0.46933092032495993
+    "candidate_calmar_robuste": -0.27351779299835993,
+    "delta": 0.21385687386950447,
+    "placebo_calmar_robuste": -0.4873746668678644
    },
-   "placebo_spec": "contexte/régime décalé de +180 jours (lag déterministe, manifeste §4, fixé avant tout run) — la forme du déclencheur est conservée, la feature de confirmation ne décrit plus le prix qu'elle précède",
+   "placebo_spec": "série journalière tournée circulairement de 180 barres (rotation CIRCULAIRE déterministe, manifeste §4, scellé avant tout run ; §8.3 pour la mise en œuvre) — la forme du déclencheur est conservée, la feature de confirmation ne décrit plus le prix qu'elle précède",
    "rule": "placebo within 0.05 Calmar_robuste of the candidate = KILL (equality included)",
    "triggered": false,
    "variant": {
@@ -100,8 +100,8 @@
   "K-S2d": {
    "kill_id": "K-S2d",
    "measured": {
-    "R_an_baseline": -39.23013264368274,
-    "R_an_without_best": -47.71588274911593,
+    "R_an_baseline": -39.33866813793165,
+    "R_an_without_best": -47.82441824336484,
     "best_coin": "LINK",
     "per_coin_r_an": {
      "AAVE": 1.717533305932796,
@@ -114,13 +114,13 @@
      "BCH": -1.6418355934800943,
      "BNB": -10.094208365085203,
      "BTC": -0.6205065558719491,
-     "CRV": -4.818204765085745,
+     "CRV": -4.83593296150443,
      "DOGE": 5.437788817507572,
      "EIGEN": -0.790165304349712,
      "ENA": -3.054970154499011,
      "ENS": -0.49968163116229114,
      "ETH": 7.688723883546484,
-     "FARTCOIN": -0.9252424950936096,
+     "FARTCOIN": -0.9379782847381213,
      "FET": 0.7622821388204856,
      "FTM": -4.622971460819744,
      "GRASS": -0.06752218914866119,
@@ -148,10 +148,10 @@
      "SOL": -2.9260485976574167,
      "SPX": -2.3250673660773633,
      "STX": -0.7297116351120472,
-     "SUI": 0.9626108899020686,
+     "SUI": 0.9325034673389585,
      "TAO": 2.239347537857069,
      "TIA": 1.0857667269248554,
-     "TON": -1.8272967587628175,
+     "TON": -1.8752608443854224,
      "TRUMP": -2.2613179682821984,
      "UNI": 0.5727707233139363,
      "VIRTUAL": -1.5975777494377827,
@@ -205,22 +205,22 @@
       "over_threshold": true,
       "points": [
        {
-        "R_an": -23.84102406633697,
+        "R_an": -23.931831364167195,
         "dead": true,
         "value": 44
        },
        {
-        "R_an": -38.428086865776834,
+        "R_an": -38.51889416360705,
         "dead": true,
         "value": 50
        },
        {
-        "R_an": -21.290152752730414,
+        "R_an": -21.398688246979326,
         "dead": true,
         "value": 61
        },
        {
-        "R_an": -12.567692790296814,
+        "R_an": -12.676228284545727,
         "dead": true,
         "value": 66
        }
@@ -234,22 +234,22 @@
       "over_threshold": true,
       "points": [
        {
-        "R_an": -29.40243884916199,
+        "R_an": -29.534068366973028,
         "dead": true,
         "value": 16
        },
        {
-        "R_an": -40.357373635571335,
+        "R_an": -40.48900315338237,
         "dead": true,
         "value": 18
        },
        {
-        "R_an": -32.33664069337552,
+        "R_an": -32.44517618762443,
         "dead": true,
         "value": 22
        },
        {
-        "R_an": -32.28605167724111,
+        "R_an": -32.41768119505215,
         "dead": true,
         "value": 24
        }
@@ -263,22 +263,22 @@
       "over_threshold": true,
       "points": [
        {
-        "R_an": -37.119094344726506,
+        "R_an": -37.270821652147234,
         "dead": true,
         "value": 48
        },
        {
-        "R_an": -40.21469588396949,
+        "R_an": -40.377512911392365,
         "dead": true,
         "value": 54
        },
        {
-        "R_an": -34.667544375005406,
+        "R_an": -34.79719232257347,
         "dead": true,
         "value": 66
        },
        {
-        "R_an": -35.568472704887185,
+        "R_an": -35.69812065245526,
         "dead": true,
         "value": 72
        }
@@ -292,22 +292,22 @@
       "over_threshold": true,
       "points": [
        {
-        "R_an": -27.005622009537166,
+        "R_an": -27.141291377348313,
         "dead": true,
         "value": 2.0
        },
        {
-        "R_an": -37.80729728036694,
+        "R_an": -37.92789227397684,
         "dead": true,
         "value": 2.25
        },
        {
-        "R_an": -43.4972756272905,
+        "R_an": -43.59594425842587,
         "dead": true,
         "value": 2.75
        },
        {
-        "R_an": -36.96486381052926,
+        "R_an": -37.05531005573668,
         "dead": true,
         "value": 3.0
        }
@@ -325,51 +325,56 @@
   "cross_venue_transfer": "not applicable — no transfer venue declared at freeze",
   "funding_shock": {
    "0.5": {
-    "R_an": -34.23320723516777
+    "R_an": -34.34174272941668
    },
    "2.0": {
-    "R_an": -49.223983460712844
+    "R_an": -49.332518954961756
    }
   },
   "subperiods": {
    "H1-H1st": {
-    "R_an": -21.174402539856423,
+    "R_an": -21.407418851316546,
     "n_trades": 319
    },
    "H1-H2nd": {
-    "R_an": -61.51902568648244,
+    "R_an": -61.736096674980274,
     "n_trades": 307
    }
   },
   "top_n_sensitivity": {
    "15": {
-    "R_an": -26.573189549286415,
+    "R_an": -26.633760957912724,
     "n_trades": 384
    },
    "25": {
-    "R_an": -39.23013264368274,
+    "R_an": -39.33866813793165,
     "n_trades": 621
    },
    "40": {
-    "R_an": -97.93000943660816,
+    "R_an": -98.09687950229109,
     "n_trades": 980
    }
   }
  },
  "e2": {
+  "access_max_iso": "2025-08-30T20:00:00+00:00",
+  "access_max_ts": 1756584000,
+  "access_min_ts": 1716177600,
+  "access_within_allowed_window": true,
   "allowed_window": [
    1716163200,
    1756598400
   ],
   "bootstrap_L": 14.0,
+  "boundary_policy": "séries tronquées à t < window[1] AVANT les résolveurs (manifeste §8.2) — borne structurelle ; une position encore ouverte à la borne se clôt à la dernière barre intra-fenêtre (biais de censure déclaré)",
   "control": "H1",
-  "generated_at": "2026-09-01T13:23:46+00:00",
-  "holdout2_never_read": true,
+  "generated_at": "2026-09-01T14:04:36+00:00",
+  "holdout2_never_touched": true,
   "manifest": "docs/machine/E2-DIAGNOSTIC-MANIFEST.md",
   "nature": "diagnostic rétrospectif du COMPORTEMENT DE LA BATTERIE ; ni un T0, ni un gel, ni une preuve sur l'hypothèse. Placebo et témoins choisis en 2026-09, jamais pré-enregistrés au T0 historique",
   "program": "Exp1",
   "status": "VALID",
-  "windows_read": [
+  "windows_requested": [
    [
     1716163200,
     1756598400
@@ -389,8 +394,8 @@
   "K-S2b",
   "K-S2e"
  ],
+ "measurement_sha256": "534cc911a4107fdec6fc71ef91e5d4a4b2bf0433f087420468abc997149a0184",
  "reading": "PASS is the ABSENCE OF OBJECTION on burnt windows, never evidence for the candidate: it was fitted on these windows, so surviving proves nothing (§S2.1, §6.4). Only post-T0 data promotes.",
- "report_sha256": "50ede67c26d683e09aa62c0ba3b291b89ccfe222fffb31c2914b4e8dce65e170",
  "sha_bundle": "e2diag-H1",
  "spec": "docs/MACHINE-V2.md S2",
  "thresholds": {

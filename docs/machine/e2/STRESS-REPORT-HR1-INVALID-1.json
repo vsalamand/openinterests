@@ -223,6 +223,7 @@
    1756684800,
    1780272000
   ],
+  "announced_sha256_before_correction": "02e3545acd04c64a (premier run)",
   "bootstrap_L": 17.4,
   "control": "HR1",
   "generated_at": "2026-09-01T13:02:07+00:00",
@@ -246,8 +247,8 @@
   "K-S2c",
   "K-S2e"
  ],
+ "measurement_sha256": "ff2174a82087d5939a4127ed4a58bdd2deda7cbec24a5a97ecec06b02a25dead",
  "reading": "PASS is the ABSENCE OF OBJECTION on burnt windows, never evidence for the candidate: it was fitted on these windows, so surviving proves nothing (§S2.1, §6.4). Only post-T0 data promotes.",
- "report_sha256": "02e3545acd04c64a0e8a5e48dd3ce42b756eabfe438dac9559e4781477c85749",
  "sha_bundle": "e2diag-HR1",
  "spec": "docs/MACHINE-V2.md S2",
  "thresholds": {

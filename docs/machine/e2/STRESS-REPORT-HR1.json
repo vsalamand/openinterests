@@ -4,7 +4,7 @@
   "K-S2a": {
    "kill_id": "K-S2a",
    "measured": {
-    "R_an": -199.4716773545245
+    "R_an": -206.9739719035234
    },
    "rule": "R_an <= 0 with costs x2.0 = KILL",
    "triggered": true,
@@ -29,14 +29,14 @@
   "K-S2b": {
    "kill_id": "K-S2b",
    "measured": {
-    "candidate_calmar_robuste": -0.44719488148662684,
+    "candidate_calmar_robuste": -0.46136424969457035,
     "margin_lost_over": [
      "t_bh"
     ],
     "witnesses": {
      "t_bh": {
-      "calmar_robuste": -0.40511319302776894,
-      "delta": -0.0420816884588579,
+      "calmar_robuste": -0.4139579140575033,
+      "delta": -0.04740633563706705,
       "still_beaten": false
      }
     }
@@ -65,11 +65,11 @@
   "K-S2c": {
    "kill_id": "K-S2c",
    "measured": {
-    "candidate_calmar_robuste": -0.43228837668128295,
-    "delta": 0.08195718859070575,
-    "placebo_calmar_robuste": -0.5142455652719887
+    "candidate_calmar_robuste": -0.44622028246436707,
+    "delta": 0.05673978476976273,
+    "placebo_calmar_robuste": -0.5029600672341298
    },
-   "placebo_spec": "contexte/régime décalé de +180 jours (lag déterministe, manifeste §4, fixé avant tout run) — la forme du déclencheur est conservée, la feature de confirmation ne décrit plus le prix qu'elle précède",
+   "placebo_spec": "série journalière tournée circulairement de 180 barres (rotation CIRCULAIRE déterministe, manifeste §4, scellé avant tout run ; §8.3 pour la mise en œuvre) — la forme du déclencheur est conservée, la feature de confirmation ne décrit plus le prix qu'elle précède",
    "rule": "placebo within 0.05 Calmar_robuste of the candidate = KILL (equality included)",
    "triggered": false,
    "variant": {
@@ -94,8 +94,8 @@
   "K-S2d": {
    "kill_id": "K-S2d",
    "measured": {
-    "R_an_baseline": -176.93465349918645,
-    "R_an_without_best": -207.27311363796994,
+    "R_an_baseline": -183.93990821660012,
+    "R_an_without_best": -211.8987327731736,
     "best_coin": "ZEC",
     "per_coin_r_an": {
      "AAVE": -15.200085444909924,
@@ -106,7 +106,7 @@
      "BCH": -1.2136919953058005,
      "BERA": -0.6523149328252429,
      "BIO": -2.0645411392489703,
-     "BNB": 17.089459891091348,
+     "BNB": 16.80161664885161,
      "BTC": -4.304484358420476,
      "CRV": -4.403598674176398,
      "DOGE": -15.667406493658882,
@@ -114,15 +114,15 @@
      "ENA": -2.5300136860556526,
      "ETH": -8.753907640714743,
      "FARTCOIN": -10.859444126288441,
-     "HYPE": 11.20024680786354,
+     "HYPE": 9.770344436217579,
      "IP": -2.8985206316034584,
      "LDO": -1.8487172473327098,
      "LINK": -21.382758879184895,
      "LTC": -11.820711746464834,
      "MNT": -4.812826743434678,
      "MON": -1.062895895429284,
-     "NEAR": 6.494747579883168,
-     "ONDO": 0.9464052479725666,
+     "NEAR": 5.415653892721198,
+     "ONDO": 0.5749414400045083,
      "PAXG": 15.253551781171804,
      "PENDLE": -1.195735097899876,
      "PENGU": -9.321028594707819,
@@ -133,17 +133,17 @@
      "STRK": -0.535230014932305,
      "SUI": -10.277374341243755,
      "TAO": -5.0571987337381215,
-     "TON": -0.16330768253589445,
+     "TON": -0.514587817657483,
      "TRUMP": -5.70239316611127,
      "UNI": -4.608899928102194,
      "VIRTUAL": -5.302210571534253,
-     "VVV": 15.77498164757193,
+     "VVV": 14.668945756505577,
      "WIF": -3.1335068692196186,
      "WLD": -6.304893733103226,
      "XMR": -10.823638686506849,
      "XPL": -4.606868478830295,
      "XRP": -11.080522854030498,
-     "ZEC": 30.33846013878332,
+     "ZEC": 27.95882455657337,
      "ZRO": -6.784483775250634,
      "kBONK": -3.540890412850891,
      "kPEPE": -7.6790683595057425
@@ -186,22 +186,22 @@
       "over_threshold": true,
       "points": [
        {
-        "R_an": -168.6065702702094,
+        "R_an": -174.60213575863446,
         "dead": true,
         "value": 40
        },
        {
-        "R_an": -174.06553520159116,
+        "R_an": -180.06110069001622,
         "dead": true,
         "value": 45
        },
        {
-        "R_an": -187.3521564952899,
+        "R_an": -194.35741121270354,
         "dead": true,
         "value": 55
        },
        {
-        "R_an": -156.70786576531287,
+        "R_an": -163.7131204827265,
         "dead": true,
         "value": 60
        }
@@ -219,51 +219,56 @@
   "cross_venue_transfer": "not applicable — no transfer venue declared at freeze",
   "funding_shock": {
    "0.5": {
-    "R_an": -170.13667532894218
+    "R_an": -177.14849948279019
    },
    "2.0": {
-    "R_an": -190.53060983967532
+    "R_an": -197.52272568422015
    }
   },
   "subperiods": {
    "HR1-H1st": {
-    "R_an": -179.14851432264575,
+    "R_an": -181.77276751171098,
     "n_trades": 130
    },
    "HR1-H2nd": {
-    "R_an": -109.77461529766614,
+    "R_an": -123.73399148638087,
     "n_trades": 146
    }
   },
   "top_n_sensitivity": {
    "15": {
-    "R_an": -112.33077276692009,
+    "R_an": -117.4048616868504,
     "n_trades": 178
    },
    "25": {
-    "R_an": -176.93465349918645,
+    "R_an": -183.93990821660012,
     "n_trades": 268
    },
    "40": {
-    "R_an": -295.2590018496368,
+    "R_an": -303.42739746372393,
     "n_trades": 415
    }
   }
  },
  "e2": {
+  "access_max_iso": "2026-05-31T20:00:00+00:00",
+  "access_max_ts": 1780257600,
+  "access_min_ts": 1756684800,
+  "access_within_allowed_window": true,
   "allowed_window": [
    1756684800,
    1780272000
   ],
   "bootstrap_L": 17.4,
+  "boundary_policy": "séries tronquées à t < window[1] AVANT les résolveurs (manifeste §8.2) — borne structurelle ; une position encore ouverte à la borne se clôt à la dernière barre intra-fenêtre (biais de censure déclaré)",
   "control": "HR1",
-  "generated_at": "2026-09-01T13:27:04+00:00",
-  "holdout2_never_read": true,
+  "generated_at": "2026-09-01T14:07:31+00:00",
+  "holdout2_never_touched": true,
   "manifest": "docs/machine/E2-DIAGNOSTIC-MANIFEST.md",
   "nature": "diagnostic rétrospectif du COMPORTEMENT DE LA BATTERIE ; ni un T0, ni un gel, ni une preuve sur l'hypothèse. Placebo et témoins choisis en 2026-09, jamais pré-enregistrés au T0 historique",
   "program": "Exp2",
   "status": "VALID",
-  "windows_read": [
+  "windows_requested": [
    [
     1756684800,
     1780272000
@@ -283,8 +288,8 @@
   "K-S2b",
   "K-S2e"
  ],
+ "measurement_sha256": "0b5879889741d7b3354883ba0727f23e66c8963aa08c17fe021438c207650dc7",
  "reading": "PASS is the ABSENCE OF OBJECTION on burnt windows, never evidence for the candidate: it was fitted on these windows, so surviving proves nothing (§S2.1, §6.4). Only post-T0 data promotes.",
- "report_sha256": "e223b74eaadf8e2a68e2d907573aa2a1ec55caeec04d30267dab1109ae4ed2eb",
  "sha_bundle": "e2diag-HR1",
  "spec": "docs/MACHINE-V2.md S2",
  "thresholds": {
