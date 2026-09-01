@@ -41,6 +41,12 @@ REG = R.load(R.DEFAULT_PATH)
 FACTS = F.load(F.DEFAULT_PATH)
 
 
+def _asof(when="2026-09-01T00:00:00Z"):
+    """L'horloge de la page, DÉCLARÉE — comme dans la vraie source."""
+    return {"kind": "as_of", "ts": "2026-09-01T07:30:00Z", "as_of": when,
+            "source": "fixture"}
+
+
 # --------------------------------------- plus rien n'est injecté à la main
 
 def test_render_takes_only_the_two_sources():
@@ -79,14 +85,15 @@ def test_a_candidate_that_only_EXPLORES_is_not_counted_as_frozen():
 
 
 def test_the_first_freeze_raises_the_denominator_exactly_once():
+    facts = FACTS + [_asof("2026-09-02T00:00:00Z")]
     reg = REG + [_line(candidate="M2-C1", status="EXPLORING"),
                  _line(candidate="M2-C1", status="FROZEN")]
-    assert CT.counters(reg, FACTS)["frozen_since_origin"] == 5
+    assert CT.counters(reg, facts)["frozen_since_origin"] == 5
     # ...et aucune transition ULTÉRIEURE ne le recompte.
     reg += [_line(candidate="M2-C1", status="STRESSED"),
             _line(candidate="M2-C1", status="SHADOW"),
             _line(candidate="M2-C1", status="SHADOW", event="look")]
-    assert CT.counters(reg, FACTS)["frozen_since_origin"] == 5
+    assert CT.counters(reg, facts)["frozen_since_origin"] == 5
 
 
 def test_m1c1_stays_counted_through_its_grandfathered_exception():
@@ -147,7 +154,8 @@ def test_a_real_V2_candidate_creates_the_first_denominator():
     reg = REG + [_line(candidate="M2-C1", status="EXPLORING"),
                  _line(candidate="M2-C1", status="FROZEN"),
                  _line(candidate="M2-C1", status="STRESSED")]
-    rate = CT.counters(reg, FACTS)["kill_rate"]
+    facts = FACTS + [_asof("2026-09-02T00:00:00Z")]
+    rate = CT.counters(reg, facts)["kill_rate"]
     assert rate["S_STRESSED"] == {"killed": 0, "entered": 1}
     assert "S_SHADOW" not in rate, "M1-C1 s'est réinvité dans la santé V2"
 
@@ -208,7 +216,7 @@ def test_an_unexceeded_throttle_reads_plainly():
     """La ligne bruyante ne doit pas devenir le décor permanent : sous le
     plafond, la page redevient sobre."""
     reg = [_line(candidate="A", status="FROZEN", ts="2026-08-28T00:00:00Z")]
-    page = CT.render(reg, [])
+    page = CT.render(reg, [_asof()])
     assert "DÉPASSÉ" not in page and "**Throttle gels** : 1/2" in page
 
 
@@ -219,7 +227,7 @@ def test_the_throttle_is_a_real_rolling_window_not_the_whole_history():
            _line(candidate="NEW", status="FROZEN", ts="2026-08-28T00:00:00Z"),
            _line(candidate="REF", status="EXPLORING",
                  ts="2026-09-01T00:00:00Z")]
-    c = CT.counters(reg, [])
+    c = CT.counters(reg, [_asof()])
     assert c["throttle_used"] == 1, c
     assert c["frozen_since_origin"] == 2       # REF n'est pas gelé
 
@@ -230,7 +238,7 @@ def test_an_unparseable_freeze_date_RAISES_and_is_never_skipped():
     à la protection anti-multiple-testing."""
     facts = [{"kind": "freeze", "ts": "2026-09-01", "candidate": "X",
               "program": "P", "frozen_at": "2026-13-45",
-              "frozen_at_is_upper_bound": False, "source": "s"}]
+              "frozen_at_is_upper_bound": False, "source": "s"}, _asof()]
     reg = [_line(candidate="REF", status="EXPLORING",
                  ts="2026-09-01T00:00:00Z")]
     with pytest.raises(CT.TowerError) as e:
@@ -247,7 +255,7 @@ def test_an_upper_bound_inside_the_window_REFUSES_instead_of_guessing():
     morte."""
     facts = [{"kind": "freeze", "ts": "2026-09-01", "candidate": "X",
               "program": "P", "frozen_at": "2026-08-28",
-              "frozen_at_is_upper_bound": True, "source": "s"}]
+              "frozen_at_is_upper_bound": True, "source": "s"}, _asof()]
     reg = [_line(candidate="REF", status="EXPLORING",
                  ts="2026-09-01T00:00:00Z")]
     with pytest.raises(CT.TowerError) as e:
@@ -258,20 +266,81 @@ def test_an_upper_bound_inside_the_window_REFUSES_instead_of_guessing():
 def test_an_upper_bound_outside_the_window_is_decidable():
     facts = [{"kind": "freeze", "ts": "2026-09-01", "candidate": "X",
               "program": "P", "frozen_at": "2025-01-01",
-              "frozen_at_is_upper_bound": True, "source": "s"}]
+              "frozen_at_is_upper_bound": True, "source": "s"}, _asof()]
     reg = [_line(candidate="REF", status="EXPLORING",
                  ts="2026-09-01T00:00:00Z")]
     assert CT.counters(reg, facts)["throttle_used"] == 0
 
 
-def test_as_of_is_the_latest_recorded_fact_never_today():
-    """Un générateur dont la sortie change alors que personne n'a changé
-    de fait n'est pas vérifiable en CI, et la fenêtre glissante glisserait
-    en silence sous une page périmée."""
-    assert CT.as_of(REG, FACTS) == "2026-09-01"
-    later = REG + [_line(candidate="Z", status="EXPLORING",
-                         ts="2027-03-04T00:00:00Z")]
-    assert CT.as_of(later, FACTS) == "2027-03-04"
+def test_an_unrelated_note_dated_later_MOVES_NOTHING():
+    """LA REPRODUCTION EXACTE DU DÉFAUT, telle que le coordinateur l'a
+    trouvée. `as_of` était le max des horodatages de TOUS les faits, donc
+    ajouter cette note — l'action la plus anodine qu'offre la source —
+    faisait glisser la fenêtre au-delà des quatre gels et retournait le
+    frein §5 de 4/2 DÉPASSÉ à 0/2 respecté. Aucun gel n'avait expiré.
+
+    Une grandeur décisionnelle se DÉCLARE ; elle ne se déduit pas d'un
+    maximum sur des faits sans rapport."""
+    note = {"kind": "machine_note", "slot": "kpi", "text": "note anodine",
+            "ts": "2026-10-05T00:00:00Z"}
+    before, after = CT.counters(REG, FACTS), CT.counters(REG, FACTS + [note])
+    assert CT.as_of(FACTS) == CT.as_of(FACTS + [note]) == "2026-09-01"
+    assert after["throttle_used"] == before["throttle_used"] == 4
+    assert after["throttle_exceeded"] is True
+
+    def throttle_line(facts):
+        return [l for l in CT.render(REG, facts).splitlines()
+                if "Throttle" in l][0]
+    assert throttle_line(FACTS + [note]) == throttle_line(FACTS)
+
+
+def test_as_of_is_declared_and_only_an_as_of_fact_can_answer_for_it():
+    """Condition (2) : explicite, jamais déduit. Seul le kind `as_of`
+    répond — ni le registre, ni un budget, ni une note."""
+    import inspect
+    assert list(inspect.signature(CT.as_of).parameters) == ["fact_entries"]
+    assert CT.as_of([_asof("2026-11-20T00:00:00Z")]) == "2026-11-20"
+    noise = [{"kind": "machine_note", "slot": "kpi", "text": "x",
+              "ts": "2027-01-01T00:00:00Z"},
+             {"kind": "program_budget", "ts": "2027-01-01T00:00:00Z",
+              "program": "M1", "label": "M1", "trials_used": 1,
+              "trials_budget": 20, "days_used": 1, "days_budget": 2,
+              "note": "n"}]
+    assert CT.as_of(noise) == ""
+    assert CT.as_of(noise + [_asof()]) == "2026-09-01"
+
+
+def test_the_last_declared_as_of_wins_like_every_other_correction():
+    assert CT.as_of([_asof(), _asof("2026-12-01T00:00:00Z")]) == "2026-12-01"
+
+
+def test_a_missing_as_of_refuses_rather_than_inventing_a_clock():
+    reg = [_line(candidate="A", status="FROZEN", ts="2026-08-28T00:00:00Z")]
+    with pytest.raises(CT.TowerError) as e:
+        CT.counters(reg, [])
+    assert "`as_of` déclaré" in str(e.value)
+
+
+def test_an_as_of_BEFORE_the_most_recent_freeze_is_refused():
+    """Condition (3). Une page ne peut pas avoir été calculée avant
+    l'événement qu'elle rapporte — et un `as_of` antidaté sortirait les
+    gels récents de la fenêtre : le même sous-comptage par l'autre bout."""
+    with pytest.raises(CT.TowerError) as e:
+        CT.counters(REG, FACTS + [_asof("2026-08-01T00:00:00Z")])
+    assert "ANTÉRIEUR" in str(e.value)
+
+
+def test_the_real_source_declares_its_clock():
+    assert F.as_of_declared(FACTS) is not None
+    assert CT.as_of(FACTS) == "2026-09-01"
+
+
+def test_check_stays_deterministic_because_the_clock_is_committed():
+    """Condition (4). L'horloge est un fait committé, pas celle de qui
+    lance le générateur : deux rendus successifs sont identiques, et
+    `--check` reste reproductible."""
+    assert CT.build() == CT.build()
+    assert TOWER.read_text(encoding="utf-8") == CT.build()
 
 
 # ------------------------------------------------------- rendu, détails

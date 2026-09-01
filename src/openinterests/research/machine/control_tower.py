@@ -26,9 +26,15 @@ candidates the registry knows — rather than asserted. §4.2 calls that
 counter "l'anti-multiple-testing rendu visible"; a number typed onto a page
 is not visible, it is claimed.
 
-`as_of` is the latest timestamp across both sources, never `today`: a
-generator whose output changes when nobody changed a fact cannot be checked
-in CI, and the rolling window would silently slide under a stale page.
+`as_of` — the page's clock — is DECLARED, as an `as_of` fact. It is never
+`today` (a generator whose output moves when nobody changed a fact cannot be
+checked in CI) and no longer the latest timestamp across the sources either:
+that conflated "when was this page computed?" with "when did anything last
+happen?", and appending an unrelated `machine_note` dated a month out slid
+the rolling window past every freeze, turning the §5 brake from 4/2 DÉPASSÉ
+into 0/2 respecté without a single freeze expiring. Any decisional quantity
+here is declared or computed from the things it is about — never folded out
+of every fact in the file.
 
 THE ONE PRINCIPLE THAT DECIDES WHO IS COUNTED (name it before touching a
 counter, because the two families read the same registry and want opposite
@@ -122,12 +128,14 @@ def _gate(entry: dict) -> str:
     return f"{g} ({when})" if when else g
 
 
-def as_of(reg_entries: list, fact_entries: list) -> str:
-    """The machine's own clock: the latest fact anybody recorded."""
-    stamps = [_dt(e["ts"]) for e in list(reg_entries) + list(fact_entries)
-              if e.get("ts")]
-    stamps = [s for s in stamps if s]
-    return max(stamps).date().isoformat() if stamps else ""
+def as_of(fact_entries: list) -> str:
+    """The declared page clock as a date string, or "" if none is declared.
+
+    Takes ONLY the facts, and only the `as_of` kind within them: nothing
+    else in either source is allowed to answer this question.
+    """
+    d = F.as_of_declared(fact_entries)
+    return d.date().isoformat() if d else ""
 
 
 def freeze_ledger(reg_entries: list, fact_entries: list) -> list:
@@ -169,7 +177,7 @@ def freeze_ledger(reg_entries: list, fact_entries: list) -> list:
 def counters(reg_entries: list, fact_entries: list) -> dict:
     """Every machine counter of §4.2, computed from the two sources."""
     cur = R.current(reg_entries)
-    ref = _dt(as_of(reg_entries, fact_entries) or "2000-01-01")
+    ref = F.as_of_declared(fact_entries)
 
     m_s4 = len({e.get("candidate") for e in reg_entries
                 if e.get("status") == "MICRO_LIVE"})
@@ -197,19 +205,35 @@ def counters(reg_entries: list, fact_entries: list) -> dict:
     throttle_used, ambiguous, throttled = 0, [], []
     if ledger and not ref:
         raise TowerError(
-            "aucun horodatage de référence : `as_of` est indéterminé alors "
-            "que des gels existent — le frein ne peut pas se calculer")
+            "aucun `as_of` déclaré alors que des gels existent — l'horloge "
+            "de la page se DÉCLARE (fait `as_of`), elle ne se déduit pas "
+            "d'un maximum sur des faits sans rapport ; le frein §5 ne peut "
+            "pas se calculer sans elle")
+    # PARSE EVERY FREEZE FIRST. Never `continue`: skipping an unparseable
+    # date subtracts a slot from the anti-multiple-testing brake without
+    # telling anyone. Doing it before anything else also means the newest
+    # freeze is computed over dates that are known to exist.
+    dated = []
     for row in ledger:
         t = _dt(row["frozen_at"])
         if not t:
-            # NEVER `continue`. Skipping an unparseable freeze subtracts a
-            # slot from the anti-multiple-testing brake without telling
-            # anyone — a silent under-count of the exact quantity this
-            # counter exists to enforce.
             raise TowerError(
                 f"gel {row['candidate']!r} : date {row['frozen_at']!r} "
                 "inanalysable — un gel ne peut pas être ignoré dans le "
                 "calcul du frein §5 ; corriger la source ou escalader")
+        dated.append((row, t))
+    if dated:
+        newest = max(t for _, t in dated)
+        if ref < newest:
+            # A page cannot have been computed before the last event it
+            # reports. Left unchecked, a back-dated as_of would push recent
+            # freezes out of the window — the same under-count, other route.
+            raise TowerError(
+                f"`as_of` ({ref.isoformat()}) est ANTÉRIEUR au gel le plus "
+                f"récent ({newest.isoformat()}) — non-sens temporel : une "
+                "page ne peut pas être calculée avant l'événement qu'elle "
+                "rapporte")
+    for row, t in dated:
         inside = (ref - t).days <= THROTTLE_DAYS
         if inside and row["upper_bound"]:
             # A BOUND CANNOT DECIDE A BRAKE. If the only thing known is
@@ -260,7 +284,7 @@ def render(reg_entries: list, fact_entries: list) -> str:
     c = counters(reg_entries, fact_entries)
     cur = R.current(reg_entries)
     notes = F.notes(fact_entries)
-    stamp = as_of(reg_entries, fact_entries)
+    stamp = as_of(fact_entries)
 
     o = ["# Control Tower — Machine V2", ""]
     o += _wrap("*Vue régénérée depuis `REGISTRY.jsonl` et "

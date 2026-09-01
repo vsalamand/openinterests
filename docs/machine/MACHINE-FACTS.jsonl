@@ -5,3 +5,4 @@
 {"days_budget": 2, "days_used": 1.8, "kind": "program_budget", "label": "M1 (pression de positionnement)", "note": "protocole propre gelé, hors state machine V2", "program": "M1", "trials_budget": 20, "trials_used": 3, "ts": "2026-09-01T07:30:00Z"}
 {"kind": "machine_note", "slot": "kpi", "text": "Aucun candidat n'a encore traversé le pipeline V2 ; M1-C1 (grandfathered) alimentera ces colonnes à partir de son GO micro-live éventuel.", "ts": "2026-09-01T07:30:00Z"}
 {"kind": "machine_note", "slot": "kill_rate", "text": "S1 pré-V2 pour mémoire : Exp1/Exp2 tués en écran, M1 sorti de E en 3 essais/20.", "ts": "2026-09-01T07:30:00Z"}
+{"as_of": "2026-09-01T00:00:00Z", "kind": "as_of", "source": "horloge de la page declaree explicitement (E1) : etat publie au 2026-09-01, jour du gel MACHINE-V2. Ne se deduit d'aucun autre fait — un fait sans rapport ne doit jamais pouvoir deplacer la fenetre glissante §5", "ts": "2026-09-01T07:30:00Z"}

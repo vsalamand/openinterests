@@ -45,7 +45,7 @@ from .appendonly import append_validated
 
 #: Pre-V2 frozen candidates (selection denominator), per-programme S1
 #: budgets, and the page's prose slots.
-KINDS = ("freeze", "program_budget", "machine_note")
+KINDS = ("freeze", "as_of", "program_budget", "machine_note")
 
 #: Slots a `machine_note` may fill. Closed on purpose: a note whose slot
 #: the renderer does not know would be a fact silently dropped from the
@@ -63,6 +63,9 @@ _REQUIRED = {
     # an exact date — and the throttle believed it.
     "freeze": ("kind", "ts", "candidate", "program", "frozen_at",
                "frozen_at_is_upper_bound", "source"),
+    # THE PAGE'S OWN CLOCK, DECLARED. It answers "when was this page
+    # computed?", and nothing else may answer for it — see `as_of_declared`.
+    "as_of": ("kind", "ts", "as_of", "source"),
     "program_budget": ("kind", "ts", "program", "label", "trials_used",
                        "trials_budget", "days_used", "days_budget", "note"),
     "machine_note": ("kind", "ts", "slot", "text"),
@@ -132,6 +135,10 @@ def validate_entry(entry: dict) -> list:
                 f"frozen_at_is_upper_bound doit être un BOOLÉEN, pas {ub!r} "
                 "— la nature d'une date de gel se déclare, elle ne se "
                 "devine pas")
+    if kind == "as_of" and entry.get("as_of") is not None \
+            and parse_iso(entry["as_of"]) is None:
+        problems.append(
+            f"as_of {entry['as_of']!r} n'est pas un instant ISO analysable")
     if kind == "machine_note" and entry.get("slot") not in NOTE_SLOTS:
         problems.append(
             f"slot inconnu {entry.get('slot')!r} — une note dont le "
@@ -181,6 +188,31 @@ def notes(entries: list) -> dict:
 
 def freezes(entries: list) -> list:
     return [e for e in entries if e.get("kind") == "freeze"]
+
+
+def as_of_declared(entries: list):
+    """The DECLARED page clock, parsed — or None if nobody declared one.
+
+    WHY THIS IS A FACT AND NOT A DEDUCTION. `as_of` used to be the latest
+    timestamp across every fact and registry line. That conflated two
+    different questions — "when was this page computed?" and "when did
+    anything last happen?" — and the conflation was reachable by the most
+    innocent action available: appending a `machine_note`. A note dated
+    2026-10-05 slid the rolling window past every freeze and turned the
+    §5 brake from 4/2 DÉPASSÉ into 0/2 respecté, with no freeze having
+    expired. A decisional quantity is declared, never inferred from
+    unrelated neighbours.
+
+    Declared as a FACT rather than a render parameter so that `--check`
+    stays deterministic and reproducible: the value is committed with the
+    source it describes, instead of coming from the clock of whoever runs
+    the generator. Last declaration wins, like every other correction here.
+    """
+    last = None
+    for e in entries:
+        if e.get("kind") == "as_of":
+            last = e
+    return parse_iso(last["as_of"]) if last else None
 
 
 def program_budgets(entries: list) -> dict:
