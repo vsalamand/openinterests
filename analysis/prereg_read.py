@@ -43,6 +43,36 @@ _spec.loader.exec_module(ra)
 
 REGISTRY = REPO / "docs" / "PREREGISTRATIONS.jsonl"
 
+#: LES KINDS QUI NE SE JUGENT PAS SUR LE JOURNAL DE CARTES v4.
+#:
+#: `protocol_freeze` et `candidate_rule` : ère V5.2 (2026-08-31) — gels de
+#: protocole, et candidats jugés par leurs propres regards forward
+#: journalisés dans LOOKS.
+#: `program_open` et `stress_readout` : ère Machine V2 (`docs/MACHINE-V2.md`
+#: §S0.9, §S2.9, §4.1, gelée 2026-09-01) — l'ouverture d'un programme est un
+#: memo de mécanisme, et un readout de stress est un verdict KILL-ONLY sur
+#: fenêtres brûlées. Ni l'un ni l'autre n'a de population de cartes, et ni
+#: l'un ni l'autre ne rend un lift.
+#:
+#: La liste est UNE constante lue à deux endroits (`split_for` et `main`)
+#: parce qu'elle l'était en double avant : deux copies d'une même règle
+#: divergent, et ici la divergence aurait fait sortir le lecteur en erreur
+#: chaque matin sur une entrée qu'il venait d'accepter.
+OUT_OF_CARD_SCOPE_KINDS = ("protocol_freeze", "candidate_rule",
+                           "program_open", "stress_readout")
+
+
+def out_of_card_scope(entry: dict) -> bool:
+    """Une entrée jugée ailleurs que sur le journal de cartes.
+
+    Le garde `not isinstance(threshold, (int, float))` est conservé tel
+    quel : un seuil NUMÉRIQUE reste un seuil de score évaluable, quel que
+    soit le kind. Sans lui, ajouter un kind suffirait à faire disparaître
+    en silence une hypothèse que ce module sait mesurer.
+    """
+    return (entry.get("kind") in OUT_OF_CARD_SCOPE_KINDS
+            and not isinstance(entry.get("threshold"), (int, float)))
+
 
 def score_split(row: dict, threshold) -> bool:
     """Le côté du seuil où tombe une carte, sur son score d'émission.
@@ -104,16 +134,19 @@ def split_for(entry: dict) -> tuple:
         # le rouge. Elle est rendue sans lift, et ce n'est pas un échec.
         return None, None, ("pas de split — entrée exploratoire "
                             "descriptive, aucun lift n'est calculé")
-    if entry.get("kind") in ("protocol_freeze", "candidate_rule")             and not isinstance(t, (int, float)):
-        # Ère V5.2+ (2026-08-31) : le registre porte aussi des GELS DE
-        # PROTOCOLE et des candidats jugés par leur propre protocole
-        # (regards forward journalisés dans LOOKS), pas par le journal de
-        # cartes v4. Ce module n'a pas à les évaluer — et les compter en
-        # « non évaluable » referait la fausse alarme quotidienne que le
-        # test de bout en bout garde (même classe que l'exploratoire).
-        return None, None, ("hors périmètre cartes — gel de protocole ou "
-                            "candidat V5.2+, jugé par ses propres regards "
-                            "pré-enregistrés")
+    if out_of_card_scope(entry):
+        # Ère V5.2+ (2026-08-31) puis Machine V2 (2026-09-01) : le registre
+        # porte aussi des GELS DE PROTOCOLE, des candidats jugés par leur
+        # propre protocole (regards forward journalisés dans LOOKS), des
+        # OUVERTURES DE PROGRAMME (memo de mécanisme, aucun outcome ne peut
+        # exister — MACHINE-V2 §S0.3) et des READOUTS DE STRESS (verdict
+        # KILL-ONLY sur fenêtres brûlées, §S2). Aucun ne se juge sur le
+        # journal de cartes v4 — et les compter en « non évaluable »
+        # referait la fausse alarme quotidienne que le test de bout en bout
+        # garde (même classe que l'exploratoire).
+        return None, None, (
+            f"hors périmètre cartes — `{entry.get('kind')}` (V5.2+ / "
+            "Machine V2), jugé par ses propres regards pré-enregistrés")
     return None, None, f"seuil non évaluable par ce module : {t!r}"
 
 
@@ -208,8 +241,7 @@ def main(argv=None) -> int:
     bad = any(e.get("tampered") for e in entries)
     bad = bad or any(
         split_for(e)[0] is None and not e.get("exploratory")
-        and not (e.get("kind") in ("protocol_freeze", "candidate_rule")
-                 and not isinstance(e.get("threshold"), (int, float)))
+        and not out_of_card_scope(e)
         for e in entries)
     return 1 if bad else 0
 

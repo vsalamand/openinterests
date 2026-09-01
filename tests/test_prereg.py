@@ -334,3 +334,69 @@ def test_a_candidate_rule_must_declare_its_expected_sign_per_axis(tmp_path):
         raise AssertionError("une candidate sans axes a été acceptée")
     except ValueError as e:
         assert "axes" in str(e)
+
+
+def test_the_machine_v2_kinds_are_out_of_card_scope(tmp_path):
+    """MACHINE V2 (`docs/MACHINE-V2.md` §7.5, gelée 2026-09-01) ajoute deux
+    kinds au registre : `program_open` (memo de mécanisme — §S0.3 : « aucun
+    outcome ne peut être produit ») et `stress_readout` (verdict KILL-ONLY
+    sur fenêtres brûlées — §S2.9). Ni l'un ni l'autre n'a de population de
+    cartes v4. Les compter en « non évaluable » ferait sortir le lecteur en
+    erreur dans `run-daily.sh` chaque matin — la fausse alarme quotidienne
+    que le test de bout en bout garde depuis l'ère V5.2."""
+    mod = _load_reader()
+    reg = tmp_path / "prereg.jsonl"
+    for name, kind in (("prog-m2", "program_open"),
+                       ("stress-m2c1", "stress_readout")):
+        prereg.register(reg, name=name, hypothesis="x",
+                        threshold={"s2_cost_mult": 2},
+                        population="p", exclusions="e", metric="m",
+                        ts="2026-09-01T00:00:00Z", kind=kind)
+    journal = tmp_path / "empty.jsonl"
+    journal.write_text("", encoding="utf-8")
+    assert mod.main(["--registry", str(reg), "--journal", str(journal)]) == 0
+    entries = prereg.load(reg)
+    assert all(mod.out_of_card_scope(e) for e in entries)
+    assert all(mod.split_for(e)[0] is None for e in entries)
+
+
+def test_the_v5_2_kinds_keep_behaving_exactly_as_before(tmp_path):
+    """Le commit d6974f8 a mis `protocol_freeze` et `candidate_rule` hors
+    périmètre cartes. L'ajout des kinds Machine V2 ne doit rien y changer :
+    c'est la régression que la factorisation aurait pu introduire."""
+    mod = _load_reader()
+    reg = tmp_path / "prereg.jsonl"
+    prereg.register(reg, name="gel", hypothesis="x", threshold={"a": 1},
+                    population="p", exclusions="e", metric="m",
+                    ts="2026-08-31T00:00:00Z", kind="protocol_freeze")
+    journal = tmp_path / "empty.jsonl"
+    journal.write_text("", encoding="utf-8")
+    assert mod.main(["--registry", str(reg), "--journal", str(journal)]) == 0
+    (e,) = prereg.load(reg)
+    assert mod.out_of_card_scope(e)
+    assert "hors périmètre cartes" in mod.split_for(e)[2]
+
+
+def test_a_numeric_threshold_stays_evaluable_whatever_the_kind(tmp_path):
+    """LE GARDE QUI EMPÊCHE UN KIND DE FAIRE DISPARAÎTRE UNE MESURE. Un
+    seuil NUMÉRIQUE reste un seuil de score : sans ce garde, ajouter un
+    kind suffirait à retirer en silence une hypothèse que ce module sait
+    mesurer."""
+    mod = _load_reader()
+    e = {"kind": "program_open", "threshold": 4}
+    assert mod.out_of_card_scope(e) is False
+    assert mod.split_for(e)[0] is mod.score_split
+
+
+def test_an_unknown_kind_still_blocks_instead_of_measuring_wrong(tmp_path):
+    """La liste est FERMÉE : un kind inconnu porteur d'un seuil texte
+    n'est pas silencieusement toléré."""
+    mod = _load_reader()
+    reg = tmp_path / "prereg.jsonl"
+    prereg.register(reg, name="inconnu", hypothesis="x",
+                    threshold="une règle non câblée", population="p",
+                    exclusions="e", metric="m", ts="2026-09-01T00:00:00Z",
+                    kind="shadow_readout")
+    journal = tmp_path / "empty.jsonl"
+    journal.write_text("", encoding="utf-8")
+    assert mod.main(["--registry", str(reg), "--journal", str(journal)]) == 1
