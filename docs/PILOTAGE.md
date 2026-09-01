@@ -55,6 +55,18 @@ rien d'autre (sa propre directive). **Vincent** : aucun arbitrage en attente
 — le prochain sera le GO micro-live (~250 $ de perte max), si et seulement si
 le gate le propose.
 
+**Choix du modèle — bascule Fable (règle Vincent, 2026-09-01).** Claude ne
+peut pas changer son propre modèle : `/model` est une commande de Vincent.
+Défaut = **Opus 5** (exécution, code, chaîne de preuve). **Fable 5** ne se
+justifie que sur la **conception adverse** : figer un protocole d'expérience,
+chercher ce qui invaliderait un résultat, arbitrer une décision structurante.
+Claude **signale** ces moments en une ligne avant de répondre ; Vincent
+bascule ou passe. La bascule se fait **entre deux tâches** (elle vide le cache
+de contexte) et **avant** la question de fond — jamais après une réponse
+décevante, Fable ne rejoue pas la conversation. Fable **n'est pas
+délégable** : un sous-agent frais n'hérite pas du contexte, et un `fork` qui
+en hérite tourne sur le modèle du parent.
+
 ---
 *Sources : spec `ROADMAP-V5.2` + `EXPERIMENT-3-M1-PROTOCOL` (gelés,
 `docs/v5/FREEZE.json`) · état daté `docs/ETAT.md` · patrimoine
