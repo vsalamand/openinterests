@@ -1,4 +1,4 @@
-# OpenInterests Machine V2 — architecture opérationnelle · GELÉE (R2)
+# OpenInterests Machine V2 — architecture opérationnelle · GELÉE (R3)
 
 2026-09-01. Mandat Vincent 2026-09-01. Chaîne de revue ChatGPT, entièrement
 pré-outcome : **R0 → GO WITH CONDITIONS** (3 conditions : correction
@@ -18,6 +18,25 @@ modifié, aucun outcome lu hors regards prévus. Exp1/Exp2 restent clos.
 Holdout-2 reste scellé. Ce document ne propose aucun signal, ne lance aucun
 backtest, ne construit aucun code.
 
+**R3 (2026-09-01, mandat Vincent « dernière modification avant freeze »).**
+Deux ajouts normatifs. **§1.0bis North Star & Operating Metrics** :
+cap économique, cinq métriques primaires définies sur les sources
+append-only, règle de gouvernance des tâches, M1-C1 hors chemin critique.
+§1.0 et §4.2 renvoient désormais à §1.0bis. **§5bis Migration legacy** :
+règle générale (décision Vincent après revue ChatGPT, même jour) corrigeant
+une erreur de classification du throttle §5 — la ré-instanciation V2, une
+seule fois, à règle strictement identique, d'un candidat gelé avant V2 et
+encore vivant ne consomme pas le quota mensuel de nouveaux gels, qui
+continue de s'appliquer intégralement aux nouvelles hypothèses ; ensemble
+éligible fermé au gel : {M1-C1}. **Rien d'autre ne change** :
+stages, gates, kills, seuils, budgets (§2–§6) et l'amendement champion R1
+(déjà intégré en R2 — §1.1, §S5) sont repris à l'identique. R3 remplace R2
+(sha256 `49e884e2…`, commit `1fe00b3`) ; **aucun résultat n'est invalidé** —
+aucun candidat n'a traversé le pipeline V2. Le harnais E1/E2 a été construit
+contre R2 : ses tests n'épinglent pas le hash de la spec et R3 ne change
+aucun comportement qu'ils prouvent ; sa docstring et la ligne KPI de la
+Control Tower citent encore R2 (§7.7, différé).
+
 ---
 
 ## 1 · Architecture cible
@@ -28,13 +47,8 @@ backtest, ne construit aucun code.
 des filtres dont l'unique raison d'être est de minimiser le temps et le
 capital gaspillés **avant le vrai trading**. Le centre de la machine est
 S4/S5, et ses indicateurs — publiés dans la Control Tower, revus à chaque
-readout machine — sont :
-
-1. **time-to-micro-live** : T0 → premier ordre réel ;
-2. **capital risqué par verdict** (un verdict = KILL, INDÉTERMINÉ ou palier) ;
-3. **time-to-scale** : T0 → premier palier au-delà de `C_min` ;
-4. **R net réel** du portefeuille ;
-5. **vitesse d'amélioration** de ce R.
+readout machine — sont **les cinq métriques primaires du §1.0bis** (R3 ;
+la liste R2 de cette clause est remplacée, pas complétée).
 
 Une machine excellente pour tuer des candidats mais lente à engager du
 capital réel est un **échec** au regard du cap OpenInterests. Quand un
@@ -42,6 +56,55 @@ arbitrage de conception oppose une protection marginale à du
 time-to-micro-live, la charge de la preuve est sur la protection (les
 protections non négociables restent §1.2 et les invariants — tout le reste
 se justifie contre cette clause).
+
+### 1.0bis North Star & Operating Metrics (R3 — normatif)
+
+*Objet : que le cap économique ne dépende ni de la mémoire d'une
+conversation ni du modèle actif. Cette section est canonique — §1.0 et
+§4.2 y renvoient. Elle ne modifie aucun stage, gate, kill, seuil ni budget
+des §2–§6.*
+
+**North Star.** Maximiser le R net réel et durable du portefeuille et la
+vitesse d'amélioration de ce R, sous contraintes de drawdown, capital,
+capacité, temps et complexité opérationnelle. Le research, les stress
+tests, le shadow et les kills sont des **moyens de réduire le coût de
+l'information**. Ils ne sont jamais des objectifs de la machine.
+
+**Métriques primaires.** Mesurées sur les sources append-only (registre,
+pré-enregistrements, journal de fills réels) — jamais déclarées.
+`UNKNOWN` tant qu'elles ne sont pas mesurables, jamais 0.
+`programme_open` = `ts` de la ligne `program_open` du programme dans
+`PREREGISTRATIONS.jsonl`.
+
+| # | Métrique | Définition opérationnelle | Source |
+|---|---|---|---|
+| 1 | **R net réel du portefeuille** | `R_an` sur fills réels, net des frais, du funding et du slippage réalisés | journal de fills réels S4/S5 |
+| 2 | **Time-to-first-real-risk** | `programme_open` → premier fill réel en S4. L'entrée en S4 au registre n'arrête pas l'horloge : c'est le fill | prereg → journal de fills |
+| 3 | **Time-to-economic-verdict** | `programme_open` → première transition registre d'un candidat du programme vers KILL, INDÉTERMINÉ ou production (S5). Un programme dont S1 ne produit aucun candidat est clos par KILL | prereg → `REGISTRY.jsonl` |
+| 4 | **R improvement velocity** | variation de (1) entre deux readouts machine consécutifs, rapportée au temps écoulé ; `UNKNOWN` avant deux readouts | readouts machine |
+| 5 | **Capital maximal perdable par verdict** | somme des `capital_max_loss_usd` déclarés à l'entrée de chaque palier S4/S5 du candidat, à la date de son verdict | `REGISTRY.jsonl` |
+
+**Diagnostiques uniquement** : taux de kill, nombres de backtests, de
+candidats, d'essais et de signaux. Ils se publient (§4.2, santé machine),
+ils ne se pilotent pas. Le *time-to-scale* de R2 devient secondaire,
+subsumé par 3 et 4.
+
+**Règle de gouvernance.** Toute nouvelle tâche (mandat, PR, ligne de
+pré-enregistrement) identifie explicitement :
+
+- l'**incertitude décisionnelle** qu'elle réduit ;
+- la **métrique primaire** qu'elle améliore ou protège.
+
+Une tâche qui améliore uniquement la sophistication du research et retarde
+le capital réel sans réduction matérielle du risque : **défaut = ne pas
+faire**. Cette règle arbitre entre tâches ; elle ne lève jamais §1.2, les
+invariants, le registre de pré-enregistrement, ni un kill déclenché.
+
+**M1-C1** reste grandfathered (protocole propre, `EXPERIMENT-3-M1-PROTOCOL`
+A1) et **ne constitue pas le chemin critique de Machine V2** : le chemin
+critique est le premier candidat V2 — ré-instanciation legacy (§5bis) ou
+programme ouvert en S0 sous cette spec — jusqu'à son premier fill réel
+(métrique 2).
 
 ### 1.1 Les objets
 
@@ -435,10 +498,10 @@ rendu **visible**) :
   malade qu'un S2 qui ne tue rien) ;
 - **fenêtres brûlées** → pointeur `docs/machine/DATA-EPOCHS.md` (la carte
   brûlé / scellé / forward, mise à jour à chaque T0 et chaque regard) ;
-- **les cinq KPI de finalité (§1.0)** — time-to-micro-live, capital risqué
-  par verdict, time-to-scale, R net réel, vitesse d'amélioration — la
-  première ligne qu'on lit, parce que c'est la machine qu'on pilote, pas
-  ses filtres.
+- **les cinq métriques primaires (§1.0bis)** — R net réel,
+  time-to-first-real-risk, time-to-economic-verdict, R improvement velocity,
+  capital maximal perdable par verdict — la première ligne qu'on lit, parce
+  que c'est la machine qu'on pilote, pas ses filtres.
 
 `PILOTAGE.md` pointe vers la Control Tower ; il reste le « où/pourquoi/
 ensuite/qui » narratif, la tour est l'état exhaustif.
@@ -451,7 +514,7 @@ ensuite/qui » narratif, la tour est l'état exhaustif.
 |---|---|---|
 | Programmes ouverts (S0 passé, non clos) | **3** (M1 en occupe un) | assez pour pipeline plein, pas assez pour mitrailler |
 | Explorations S1 simultanées | **2**, mécanismes disjoints | l'effort et la contamination-chercheur se concentrent ici |
-| **Gels de candidats** (throttle machine) | **≤ 2 / mois glissant** | le frein anti-multiple-testing principal : on ne peut pas industrialiser ce qu'on ne peut pas geler |
+| **Gels de candidats** (throttle machine) | **≤ 2 / mois glissant** — nouvelles hypothèses et nouveaux candidats de recherche ; **une ré-instanciation legacy conforme à §5bis n'y compte pas** (elle compte partout ailleurs) | le frein anti-multiple-testing principal : on ne peut pas industrialiser ce qu'on ne peut pas geler |
 | Shadows S3 concurrents | 3 | coût VPS marginal, surface d'incident bornée |
 | Micro-lives S4 concurrents | **2**, jamais 2 du même programme | indépendance des paris ; 2 candidats du même mécanisme = preuve corrélée déguisée en réplication |
 | **Perte max agrégée S4+** | **500 $** (2 × 250 $) tant que la machine n'a pas de champion ; revu par Vincent au premier passage S5 | la seule enveloppe que Vincent doit garder en tête |
@@ -460,6 +523,84 @@ ensuite/qui » narratif, la tour est l'état exhaustif.
 Le parallélisme est **sans partage d'état** : chaque candidat a son T0, son
 dossier, ses gates instanciés ; le seul couplage autorisé est le harnais
 (read-only, versionné) et les compteurs machine (append-only).
+
+### 5bis · Migration legacy — règle générale (R3, décision Vincent après revue ChatGPT)
+
+*Objet : corriger une erreur de classification du throttle §5, pas créer
+une exception pour obtenir un résultat plus vite. Le throttle est un frein
+anti-multiple-testing sur les **hypothèses** ; ré-instancier sous V2 une
+règle déjà gelée, à l'identique, n'ajoute ni hypothèse ni degré de liberté
+— elle est déjà comptée. Rien ici n'est nominatif.*
+
+**Éligibilité — ensemble fermé au gel.** Est *legacy* un candidat dont le
+T0 est antérieur au commit d'adoption de Machine V2 (`1fe00b3`,
+2026-09-01), **vivant** sous son protocole propre (aucun verdict KILL /
+INDÉTERMINÉ) **et n'ayant journalisé aucun regard forward**
+(`docs/v5/LOOKS.jsonl`). Aucun candidat futur ne peut être legacy : geler
+hors V2 pour migrer ensuite est impossible par construction. Au gel de R3,
+l'ensemble éligible est exactement **{M1-C1}** ; H1, H2 et H-R1 sont tués
+— les ré-instancier serait la redite d'une hypothèse tuée sans information
+nouvelle (S0.6) et rouvrirait Exp1/Exp2, clos.
+
+**Un candidat legacy peut être ré-instancié UNE SEULE FOIS sous V2 sans
+consommer le quota mensuel de nouveaux gels si, cumulativement :**
+
+1. règles de trading **strictement identiques** ;
+2. paramètres **strictement identiques** ;
+3. features et signes attendus **identiques** ; témoins identiques ; sizing
+   par position identique — seuls le capital `C_micro`, l'instanciation des
+   gates S2/S3/S4 et la version de protocole sont nouveaux (c'est ce qui
+   rend le `sha_bundle` différent, §1.1, pour une règle au hash identique :
+   les deux hashs sont journalisés) ;
+4. **aucune exploration ni optimisation supplémentaire** — S1 est déclaré
+   consommé par référence au registre d'essais legacy, jamais rejoué ;
+5. **aucun outcome post-gel lu ou utilisé** pour décider ou modifier la
+   migration — condition testable : zéro regard journalisé pour le legacy à
+   la date du nouveau T0 ; son premier regard clôt l'éligibilité ;
+6. **nouveau T0 obligatoire** (commit de gel du bundle V2) ;
+7. **aucun forward antérieur au nouveau T0** n'est utilisable pour
+   promouvoir ; la fenêtre `[T0 legacy, T0 nouveau)` est déclarée
+   **interdite** au candidat migré dans `DATA-EPOCHS.md` (c'est le forward
+   scellé du legacy — y lire un outcome serait un regard volé) ; le
+   crash-test S2 ne lit que les fenêtres brûlées par l'exploration legacy ;
+8. **filiation `derived_from` obligatoire et auditable** : ligne prereg et
+   ligne registre portent le nom et le `sha_bundle` du legacy, le hash de
+   règle commun, et le commit épinglé du code de règle ;
+9. la migration **compte comme tentative supplémentaire du programme**
+   (2ᵉ gel du budget S1 — ≤ 2, §S2.10 : un KILL au crash-test tue le
+   **programme**) **et dans les compteurs globaux de sélection** (candidats
+   gelés depuis l'origine, M à l'entrée en S4) — partout sauf le throttle ;
+10. **aucune troisième ré-instanciation** ; tout candidat dérivé d'un
+    candidat migré (correction d'infra changeant la sémantique, §1.2.4)
+    est un candidat V2 **ordinaire** : throttle plein ;
+11. **jamais deux expositions live simultanées du même programme** (§5) :
+    tant que le candidat migré est en S4/S5, le gate GO du legacy ne peut
+    ouvrir aucun capital — le legacy continue intact (regards calculés,
+    publiés, journalisés), sa décision économique est absorbée ;
+12. **aucune décision ne traverse les deux voies** : un KILL du migré
+    n'arrête pas le legacy, une réfutation du legacy n'arrête pas le migré
+    (ses propres kills voient les mêmes trades). Seule circule de
+    l'**information** : le rapport de stress S2 figure dans tout dossier de
+    GO du legacy — information, jamais gate (même principe que le
+    champion-comparateur, §S5.5).
+
+**Portée exacte vis-à-vis de §1.2.2 (revue ChatGPT, R3).** Un regard pris
+par la voie legacy après le nouveau T0 ne retire pas au candidat migré,
+**déjà gelé**, le droit d'utiliser **son propre post-T0** selon **ses gates
+pré-enregistrés** — et rien de plus :
+
+- la fenêtre lue par la voie legacy est et reste **brûlée machine-wide**
+  pour toute nouvelle sélection : aucun futur candidat, aucune nouvelle
+  recherche, aucun autre usage confirmatoire ne la retrouve « non brûlée » ;
+- cette portée ne réinterprète pas §1.2.2 pour un autre candidat ni un
+  autre cas : elle ne vaut que pour un candidat dont le T0 précède le
+  regard, et seulement pour son propre forward ;
+- les deux lectures (legacy et migré) sont déclarées **preuves corrélées**
+  (§6.7), constat obligatoire au dossier de scale — jamais deux preuves
+  indépendantes.
+
+**Le throttle mensuel continue de s'appliquer intégralement à toute
+nouvelle hypothèse et à tout nouveau candidat de recherche.**
 
 ---
 
@@ -472,7 +613,9 @@ dossier, ses gates instanciés ; le seul couplage autorisé est le harnais
    déjà regardée.*
 2. **Multiple-testing industriel par empilement de candidats.** 20 essais ×
    N programmes × gels répétés = un « survivant » garanti par hasard.
-   *Parades : throttle ≤ 2 gels/mois ; ≤ 2 gels par budget S1 ; témoins
+   *Parades : throttle ≤ 2 gels/mois (nouvelles hypothèses ; la migration
+   legacy §5bis en est exclue mais compte dans M et le dénominateur) ; ≤ 2
+   gels par budget S1 ; témoins
    battus avec marge à CHAQUE étage de promotion ; et depuis R1 le compteur
    a des dents — `α/M` au point de promotion (M = candidats entrés en S4).
    Limite déclarée : M sous-compte la sélection réelle (les essais S1 et mes
@@ -534,6 +677,10 @@ dossier, ses gates instanciés ; le seul couplage autorisé est le harnais
    grandfathered sous son protocole propre), `CONTROL-TOWER.md` (vue),
    `DATA-EPOCHS.md` (carte brûlé/scellé/forward).
 3. **`PILOTAGE.md`** : pointeur Control Tower.
+   - **R3 (même jour)** : §1.0bis et §5bis ajoutés, nouveau sha256 dans `FREEZE.json`
+     (`machine_v2` : R2 conservé comme `superseded`), ligne
+     `machine-v2-r3-freeze` au registre. Documentaire uniquement — la
+     numérotation §7.4–7.6 citée par le harnais est inchangée.
 
 **Différés au mandat d'exécution (Opus, à partir de cette spec — RIEN de ceci
 n'est construit ici) :**
@@ -553,12 +700,25 @@ n'est construit ici) :**
 6. **Rien d'autre ne bouge** : M1-C1, ses crons, Holdout-2, la quarantaine
    v4, les décisions Vincent en attente (ETAT §décisions) restent exactement
    où ils sont.
+7. **Alignement R3 du harnais (différé, aucun code touché ici)** : la ligne
+   KPI de la Control Tower (`control_tower.py`) rend encore les cinq noms de
+   R2 — à renommer selon §1.0bis, `UNKNOWN` conservé ; la docstring du
+   harnais cite R2 ; le **journal de fills réels** (source de 1 et 2)
+   n'existe pas et se construit avec le premier S4. Pour §5bis : le compteur
+   de throttle de la Control Tower compte aujourd'hui tout gel — il doit
+   exclure les lignes portant `derived_from` ; le verrou « un seul candidat
+   ouvert » de `research/prereg.py` (comex 2026-08-16, ère v4) refuse une
+   deuxième `candidate_rule` tant que le legacy est ouvert — amendement de
+   harnais versionné requis avant toute migration. Chacune de ces tâches
+   passe par la règle de gouvernance §1.0bis.
 
 ---
 
 *Sources : mandat Vincent 2026-09-01 · revues stratégiques ChatGPT du même
 jour (R0 : GO WITH CONDITIONS, 3/3 intégrées ; R1 : GO FREEZE WITH ONE
-AMENDMENT, intégré) · `ROADMAP-V5.2.md` + `FREEZE.json` ·
+AMENDMENT, intégré) · mandat Vincent R3 du même jour (North Star &
+Operating Metrics ; règle générale de migration legacy après revue
+ChatGPT — dernière modification avant freeze) · `ROADMAP-V5.2.md` + `FREEZE.json` ·
 `EXPERIMENT-3-M1-PROTOCOL.md` (doctrine deux-étages, définitions Calmar
 robuste / témoins / regards reprises telles quelles) · `PREREGISTRATIONS.jsonl` ·
 `BRIQUES.md`.*
