@@ -251,10 +251,6 @@
   }
  },
  "e2": {
-  "access_max_iso": "2026-05-31T20:00:00+00:00",
-  "access_max_ts": 1780257600,
-  "access_min_ts": 1756684800,
-  "access_within_allowed_window": true,
   "allowed_window": [
    1756684800,
    1780272000
@@ -262,11 +258,23 @@
   "bootstrap_L": 17.4,
   "boundary_policy": "séries tronquées à t < window[1] AVANT les résolveurs (manifeste §8.2) — borne structurelle ; une position encore ouverte à la borne se clôt à la dernière barre intra-fenêtre (biais de censure déclaré)",
   "control": "HR1",
-  "generated_at": "2026-09-01T14:07:31+00:00",
-  "holdout2_never_touched": true,
+  "generated_at": "2026-09-01T17:06:18+00:00",
+  "holdout2_not_touched_by_this_run": true,
   "manifest": "docs/machine/E2-DIAGNOSTIC-MANIFEST.md",
   "nature": "diagnostic rétrospectif du COMPORTEMENT DE LA BATTERIE ; ni un T0, ni un gel, ni une preuve sur l'hypothèse. Placebo et témoins choisis en 2026-09, jamais pré-enregistrés au T0 historique",
   "program": "Exp2",
+  "resolver_endpoint_max_iso": "2026-05-31T20:00:00+00:00",
+  "resolver_endpoint_max_ts": 1780257600,
+  "resolver_endpoint_min_ts": 1756684800,
+  "series_bound_covers_all_consumers": true,
+  "series_bound_proof": {
+   "bounds": [
+    1768478400,
+    1780272000
+   ],
+   "max_bound": 1780272000,
+   "series_checked": 932
+  },
   "status": "VALID",
   "windows_requested": [
    [
@@ -288,7 +296,7 @@
   "K-S2b",
   "K-S2e"
  ],
- "measurement_sha256": "0b5879889741d7b3354883ba0727f23e66c8963aa08c17fe021438c207650dc7",
+ "measurement_sha256": "28fbca639ea93d85ea8be7946258b87361ad3086d3589c5f8775b536747e6e77",
  "reading": "PASS is the ABSENCE OF OBJECTION on burnt windows, never evidence for the candidate: it was fitted on these windows, so surviving proves nothing (§S2.1, §6.4). Only post-T0 data promotes.",
  "sha_bundle": "e2diag-HR1",
  "spec": "docs/MACHINE-V2.md S2",

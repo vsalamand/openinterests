@@ -428,20 +428,73 @@ def test_the_published_reports_hash_to_what_they_claim():
 
 
 @pytest.mark.parametrize("ctl", ["H1", "H2", "HR1"])
-def test_the_published_access_proof_is_real_and_inside_the_window(ctl):
-    """L'OBJECTION 1, ÉPINGLÉE. La preuve n'est plus la fenêtre DEMANDÉE
-    mais les horodatages des barres réellement indexées par les
-    résolveurs."""
+def test_the_published_proof_covers_every_consumer_not_just_endpoints(ctl):
+    """OBJECTION 1, ÉPINGLÉE. La preuve publiée porte sur les SÉRIES
+    remises à tous les consommateurs — construction de spans, appartenance
+    à l'univers, features, résolution — et pas seulement sur les bornes
+    d'entrée/sortie des résolveurs."""
     r = json.loads((ROOT / "docs" / "machine" / "e2"
                     / f"STRESS-REPORT-{ctl}.json").read_text())["e2"]
     allowed = A.CONTROLS[ctl]["window"]
-    assert r["access_max_ts"] is not None
-    assert r["access_max_ts"] < allowed[1], ctl
-    assert r["access_max_ts"] < A.HOLDOUT2[0], ctl
-    assert r["access_within_allowed_window"] is True
-    assert r["holdout2_never_touched"] is True
-    # et le champ trompeur d'avant a disparu
+    proof = r["series_bound_proof"]
+    assert proof["series_checked"] > 0
+    assert proof["max_bound"] <= allowed[1], ctl
+    assert proof["max_bound"] <= A.HOLDOUT2[0], ctl
+    assert r["series_bound_covers_all_consumers"] is True
+    assert r["holdout2_not_touched_by_this_run"] is True
+    # les formulations globales interdites par l'arbitrage ont disparu
     assert "holdout2_never_read" not in r
+    assert "holdout2_never_touched" not in r
+    # le chiffre d'endpoints survit, sous un nom qui ne peut plus être
+    # confondu avec la preuve de chemin complet
+    assert r["resolver_endpoint_max_ts"] < allowed[1]
+
+
+@pytest.mark.parametrize("ctl", ["H1", "H2", "HR1"])
+def test_ADVERSARIAL_no_consumer_reaches_the_unbounded_archive(ctl):
+    """LE TEST ADVERSARIAL. `_candles` — le seul accès non borné — est
+    remplacé par une fonction qui LÈVE, puis la batterie COMPLÈTE tourne :
+    tous les checks, tous les bras, tous les diagnostics. Si un
+    consommateur situé après le chargement prend encore la route non
+    bornée (c'est ce que faisait T-BH), il échoue bruyamment au lieu de
+    mesurer discrètement la mauvaise chose."""
+    A._bounded("4h", A.CONTROLS[ctl]["window"][1])      # amorce le cache
+    A._bounded("1d", A.CONTROLS[ctl]["window"][1])
+    original = A._candles
+
+    def forbidden(interval):
+        raise AssertionError(
+            f"série NON BORNÉE demandée ({interval}) pendant une mesure — "
+            "un consommateur contourne la troncature")
+    A._candles = forbidden
+    try:
+        measure = A.Exp1Measure(ctl)
+        stress.run_battery(
+            A.candidate_for(ctl), measure,
+            expect_thresholds_sha=stress.thresholds_sha(
+                stress.DEFAULT_THRESHOLDS),
+            diagnostics=True)
+        bounds = measure.verify_bounds()
+    finally:
+        A._candles = original
+    assert bounds["max_bound"] <= A.HOLDOUT2[0]
+
+
+@pytest.mark.parametrize("ctl", ["H1", "H2", "HR1"])
+def test_the_witness_arm_is_bounded_like_everything_else(ctl):
+    """T-BH était le chemin oublié : construit sur l'archive complète,
+    borné seulement au résolveur."""
+    if stress.T_BH not in A.CONTROLS[ctl]["witnesses"]:
+        pytest.skip("pas de témoin T-BH")
+    A._bounded("4h", A.CONTROLS[ctl]["window"][1])
+    A._bounded("1d", A.CONTROLS[ctl]["window"][1])
+    original = A._candles
+    A._candles = lambda i: (_ for _ in ()).throw(
+        AssertionError("T-BH lit l'archive complète"))
+    try:
+        A.Exp1Measure(ctl)(stress.Variant("w", arms=(stress.T_BH,)))
+    finally:
+        A._candles = original
 
 
 def test_every_invalidated_run_is_kept_with_its_cause_and_a_fingerprint():
@@ -449,7 +502,17 @@ def test_every_invalidated_run_is_kept_with_its_cause_and_a_fingerprint():
     l'empreinte d'un rapport annoté doit rester vérifiable (objection 3)."""
     mod = _diag_script()
     found = sorted((ROOT / "docs" / "machine" / "e2").glob("*INVALID*.json"))
-    assert len(found) == 4, [p.name for p in found]
+    # PAS un compte figé : le nombre de reprises n'est pas la propriété, et
+    # le figer ne fait que rougir à la reprise suivante. Ce qui compte :
+    # chacun est conservé, annoté, vérifiable — et les index se suivent
+    # sans trou ni doublon, donc aucun run raté n'a été enterré.
+    assert found, "aucun run invalidé conservé"
+    by_ctl = {}
+    for q in found:
+        ctl, idx = q.stem.rsplit("-INVALID-", 1)
+        by_ctl.setdefault(ctl, []).append(int(idx))
+    for ctl, idxs in by_ctl.items():
+        assert sorted(idxs) == list(range(1, len(idxs) + 1)), (ctl, idxs)
     for p in found:
         r = json.loads(p.read_text())
         assert r["e2"]["status"] == "INVALID", p.name
@@ -582,3 +645,85 @@ def test_invalidate_never_buries_an_existing_failed_run(tmp_path):
                      "STRESS-REPORT-X-INVALID-2.json"]
     kept = json.loads((tmp_path / names[0]).read_text())
     assert kept["e2"]["n"] == 1 and kept["e2"]["invalid_cause"] == "cause 1"
+
+
+# ------------- OBJECTION 2 : publication et empreintes vérifiées
+
+def test_a_tampered_artefact_with_a_stale_hash_is_refused(tmp_path):
+    """Le contenu change, l'empreinte STOCKÉE ne bouge pas : comparer les
+    hashes déclarés laissait passer. On recalcule désormais."""
+    mod = _diag_script()
+    p = tmp_path / "STRESS-REPORT-X.json"
+    r = {"verdict": "KILL", "e2": {"control": "X"}}
+    r["measurement_sha256"] = mod.content_sha(r)
+    mod.publish(p, r)
+    tampered = json.loads(p.read_text())
+    tampered["verdict"] = "PASS"                  # hash inchangé
+    p.write_text(json.dumps(tampered, indent=1, sort_keys=True,
+                            ensure_ascii=False) + "\n", encoding="utf-8")
+    new = {"verdict": "KILL", "e2": {"control": "X", "n": 2}}
+    new["measurement_sha256"] = mod.content_sha(new)
+    with pytest.raises(SystemExit) as e:
+        mod.publish(p, new)
+    assert "EMPREINTE FAUSSE" in str(e.value)
+    with pytest.raises(SystemExit):
+        mod.invalidate(p, "cause", "x.json")
+
+
+def test_an_incoming_report_with_a_wrong_fingerprint_is_refused(tmp_path):
+    mod = _diag_script()
+    bad = {"verdict": "KILL", "e2": {"control": "X"},
+           "measurement_sha256": "0" * 64}
+    with pytest.raises(SystemExit) as e:
+        mod.publish(tmp_path / "X.json", bad)
+    assert "EMPREINTE FAUSSE" in str(e.value)
+
+
+def test_republishing_the_identical_artefact_touches_no_byte(tmp_path):
+    mod = _diag_script()
+    p = tmp_path / "X.json"
+    r = {"verdict": "KILL", "e2": {"control": "X"}}
+    r["measurement_sha256"] = mod.content_sha(r)
+    mod.publish(p, r)
+    before = p.read_bytes()
+    mod.publish(p, r)                              # idempotent
+    assert p.read_bytes() == before
+
+
+def test_the_same_measurement_cannot_erase_an_existing_annotation(tmp_path):
+    """L'empreinte EXCLUT volontairement les annotations : deux fichiers
+    différents peuvent la partager. Une republication de la même mesure
+    effacerait donc un INVALID sans rien voir — d'où la comparaison par
+    OCTETS, pas par empreinte."""
+    mod = _diag_script()
+    p = tmp_path / "X.json"
+    annotated = {"verdict": "KILL",
+                 "e2": {"control": "X", "status": "INVALID",
+                        "invalid_cause": "à conserver",
+                        "superseded_by": "y.json"}}
+    annotated["measurement_sha256"] = mod.content_sha(annotated)
+    p.write_text(json.dumps(annotated, indent=1, sort_keys=True,
+                            ensure_ascii=False) + "\n", encoding="utf-8")
+    before = p.read_bytes()
+    plain = {"verdict": "KILL", "e2": {"control": "X", "status": "VALID"}}
+    plain["measurement_sha256"] = mod.content_sha(plain)
+    assert plain["measurement_sha256"] == annotated["measurement_sha256"]
+    with pytest.raises(SystemExit) as e:
+        mod.publish(p, plain)
+    assert "REFUS" in str(e.value)
+    assert p.read_bytes() == before
+
+
+# ------------- OBJECTION 3 : le readout PROJETTE les rapports
+
+def test_the_readout_projects_the_reports_and_invents_no_number():
+    """Le READOUT est une PROJECTION des rapports, jamais une seconde
+    mesure : §1.4 avait été rempli avec une instrumentation qui ne voyait
+    que les barres de sortie, sous le nom d'une grandeur qui couvre tous
+    les accès."""
+    text = (ROOT / "docs" / "machine" / "e2" / "READOUT.md").read_text()
+    for ctl in ("H1", "H2", "HR1"):
+        r = json.loads((ROOT / "docs" / "machine" / "e2"
+                        / f"STRESS-REPORT-{ctl}.json").read_text())
+        assert r["measurement_sha256"][:16] in text, ctl
+        assert r["e2"]["resolver_endpoint_max_iso"] in text, ctl
