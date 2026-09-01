@@ -1,0 +1,8 @@
+{"atr_bar": 1788220800, "coin": "kPEPE", "event": "enter", "exit_due": 1788494400, "px": 0.0035579, "side": 1, "t": 1788235200}
+{"atr_bar": 1788220800, "coin": "SUI", "event": "enter", "exit_due": 1788494400, "px": 0.733, "side": 1, "t": 1788235200}
+{"atr_bar": 1788220800, "coin": "ENA", "event": "enter", "exit_due": 1788494400, "px": 0.151, "side": 1, "t": 1788235200}
+{"atr_bar": 1788220800, "coin": "PUMP", "event": "enter", "exit_due": 1788494400, "px": 0.004517, "side": 1, "t": 1788235200}
+{"event": "t_shadow", "note": "stage-C activation \u2014 first complete cycle", "t": 1788245782}
+{"boundary": 1788235200, "event": "cycle", "signals": 4, "t": 1788245782, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "XMR", "XRP", "ZEC", "kPEPE"]}
+{"boundary": 1788249600, "event": "cycle", "signals": 0, "t": 1788249901, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "XMR", "XRP", "ZEC", "kPEPE"]}
+{"boundary": 1788264000, "event": "cycle", "signals": 0, "t": 1788264302, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "XMR", "XRP", "ZEC", "kPEPE"]}
