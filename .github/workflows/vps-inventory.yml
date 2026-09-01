@@ -1,66 +1,72 @@
 name: vps-inventory
-# Inventaire LECTURE SEULE du VPS, préalable au décommissionnement des crons v4.
+# Inventaire LECTURE SEULE du VPS, préalable à toute décision sur les crons v4.
 #
-# Tourne sur le runner auto-hébergé (donc SUR le VPS) : pas de ssh, aucun
-# secret, et les minutes self-hosted ne consomment pas le quota Actions.
+# v2 — la v1 tournait sur le runner auto-hébergé et s'est révélée AVEUGLE :
+# le runner s'exécute sous `ghrunner`, alors que le projet vit sous root
+# (/root/openinterests). Elle ne pouvait donc lire ni la crontab de root, ni
+# les unités `systemctl --user` de root — or hlflow.service en est une
+# (deploy/hlflow-install.sh:54). Résultat : "aucun cron, aucun service",
+# ce qui est faux et dangereusement rassurant.
 #
-# workflow_dispatch UNIQUEMENT : aucun déclencheur automatique, ce job ne peut
-# pas partir tout seul. Toutes les commandes sont des lectures — rien n'est
-# arrêté, désinstallé ni modifié. L'arrêt effectif des crons sera une décision
-# séparée et explicite de Vincent.
+# v2 emprunte le canal SSH déjà établi (mêmes secrets que runner.yml et
+# run-now.yml) pour interroger le VPS SOUS SON PROPRE UTILISATEUR.
+#
+# workflow_dispatch UNIQUEMENT : aucun déclencheur automatique.
+# Toutes les commandes sont des lectures — rien n'est arrêté, désactivé,
+# désinstallé, purgé ni modifié. L'arrêt d'un cron est une décision de
+# Vincent, prise ailleurs, avec docs/BRIQUES.md sous les yeux.
 on:
   workflow_dispatch: {}
 jobs:
   inventory:
-    runs-on: [self-hosted, vps]
-    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - name: Identité de la machine
+      - name: Inventaire distant, en lecture seule
         run: |
-          echo "user=$(whoami)  host=$(hostname)"
-          uptime
-          echo "disque:"; df -h / | tail -1
+          if [ -z "${{ secrets.VPS_SSH_KEY }}" ]; then
+            echo "::error::secret VPS_SSH_KEY absent — rien n'est interrogé."
+            exit 1
+          fi
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 \
+            -i ~/.ssh/id_ed25519 \
+            "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" bash -s <<'REMOTE'
+          set +e
+          echo "=== IDENTITE ==="
+          echo "user=$(whoami) host=$(hostname) home=$HOME"
+          uptime; echo "disque:"; df -h / | tail -1
 
-      - name: Crontabs
-        run: |
-          echo "--- crontab de $(whoami) ---"
+          echo; echo "=== CRONTAB DE CET UTILISATEUR ==="
           crontab -l 2>/dev/null || echo "(aucun)"
-          echo "--- /etc/crontab ---"
-          cat /etc/crontab 2>/dev/null || echo "(absent)"
-          echo "--- /etc/cron.d/ ---"
-          ls -la /etc/cron.d/ 2>/dev/null || echo "(vide)"
-          for f in /etc/cron.d/*; do
-            [ -f "$f" ] && { echo "== $f =="; cat "$f"; }
-          done 2>/dev/null || true
 
-      - name: Crontabs des autres utilisateurs
-        run: |
-          for u in root ubuntu; do
-            echo "--- crontab de $u ---"
-            sudo -n crontab -u "$u" -l 2>/dev/null || echo "(inaccessible sans sudo, ou aucun)"
-          done
+          echo; echo "=== UNITES SYSTEMD --user (c'est la que vit hlflow) ==="
+          systemctl --user list-units --type=service --all --no-pager 2>/dev/null || echo "(pas de gestionnaire user)"
+          echo "--- etat detaille hlflow ---"
+          systemctl --user status hlflow.service --no-pager 2>/dev/null | head -15 || echo "(hlflow.service absent du scope user)"
 
-      - name: Timers et services systemd
-        run: |
-          echo "--- timers ---"
-          systemctl list-timers --all --no-pager 2>/dev/null | head -30 || echo "(indisponible)"
-          echo "--- services du projet ---"
+          echo; echo "=== UNITES SYSTEMD SYSTEME (projet) ==="
           systemctl list-units --type=service --all --no-pager 2>/dev/null \
-            | grep -iE "hlflow|openinterest|runner|actions" || echo "(aucun)"
+            | grep -iE "hlflow|openinterest|runner|actions" || echo "(aucune)"
 
-      - name: État du dépôt sur le VPS
-        run: |
-          for d in "$HOME/openinterests" /home/ubuntu/openinterests /root/openinterests; do
-            if [ -d "$d/.git" ]; then
-              echo "== $d =="
-              git -C "$d" log --oneline -3
-              git -C "$d" status --short | head -20
-              break
-            fi
-          done || echo "(dépôt introuvable)"
+          echo; echo "=== TIMERS ==="
+          systemctl list-timers --all --no-pager 2>/dev/null | head -25
 
-      - name: Traces d'exécution récentes
-        run: |
-          for f in "$HOME/openinterests/data/cron.log" /home/ubuntu/openinterests/data/cron.log; do
-            [ -f "$f" ] && { echo "== $f (30 dernières lignes) =="; tail -30 "$f"; break; }
-          done || echo "(aucun journal cron trouvé)"
+          echo; echo "=== DEPOT ==="
+          D="$HOME/openinterests"
+          if [ -d "$D/.git" ]; then
+            echo "== $D =="
+            git -C "$D" log --oneline -3 2>/dev/null
+            git -C "$D" status --short 2>/dev/null | head -20
+          else
+            echo "(pas de depot dans $HOME)"
+          fi
+
+          echo; echo "=== JOURNAL CRON (60 dernieres lignes) ==="
+          tail -60 "$D/data/cron.log" 2>/dev/null || echo "(aucun journal)"
+
+          echo; echo "=== FRAICHEUR DES COLLECTES (lecture seule) ==="
+          ls -la "$D/data/" 2>/dev/null | grep -E "hlflow|hlpos|hlwal" | head -10 || echo "(aucun fichier de collecte)"
+          REMOTE
