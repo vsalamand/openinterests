@@ -35,8 +35,15 @@ awkward.
 from __future__ import annotations
 
 import dataclasses
+import textwrap
 
 from . import registry as R
+
+#: Prose is wrapped, tables are not. A generated page with 300-character
+#: bullets produces a git diff nobody reads, and an unreadable diff on the
+#: machine's own state page defeats the reason it is in git at all. Table
+#: rows are left long on purpose: wrapping one breaks the Markdown.
+WRAP = 76
 
 #: §5 aggregate max-loss envelope, the only figure Vincent has to hold in
 #: his head. Quoted, never recomputed.
@@ -63,6 +70,11 @@ class Context:
     kill_rate_note: str = ""
     #: ((programme, statut, budget S1 consommé, notes), ...)
     programs: tuple = ()
+
+
+def _wrap(text: str, indent: str = "") -> list:
+    return textwrap.wrap(text, WRAP, subsequent_indent=indent,
+                         break_long_words=False, break_on_hyphens=False)
 
 
 def _stage_label(entry: dict) -> str:
@@ -136,17 +148,16 @@ def render(entries: list, context: "Context | None" = None) -> str:
     cur = R.current(entries)
     c = counters(entries)
     o = ["# Control Tower — Machine V2", ""]
-    o.append("*Vue régénérée depuis `REGISTRY.jsonl` (la vérité est le "
-             "JSONL, jamais cette")
-    o.append("page). Spec : `docs/MACHINE-V2.md` §4." +
-             (f" État au {ctx.as_of}.*" if ctx.as_of else "*"))
+    o += _wrap("*Vue régénérée depuis `REGISTRY.jsonl` (la vérité est le "
+               "JSONL, jamais cette page). Spec : `docs/MACHINE-V2.md` §4."
+               + (f" État au {ctx.as_of}.*" if ctx.as_of else "*"))
     o += ["", "## KPI de finalité (§1.0) — la première ligne qu'on lit", ""]
     o.append("| time-to-micro-live | capital risqué / verdict | "
              "time-to-scale | R net réel | vitesse d'amélioration |")
     o.append("|---|---|---|---|---|")
     o.append("| " + " | ".join(str(x) for x in ctx.kpi) + " |")
     if ctx.kpi_note:
-        o += ["", f"*{ctx.kpi_note}*"]
+        o += [""] + _wrap(f"*{ctx.kpi_note}*")
     o += ["", "## Candidats", ""]
     o.append("| Programme | Candidat | Stage | Hash | Capital (perte max) | "
              "Outcomes | Prochain gate (au plus tôt) | Statut | "
@@ -164,35 +175,41 @@ def render(entries: list, context: "Context | None" = None) -> str:
                      g=_gate(e), s=e.get("status", "?"),
                      a=e.get("owner_action") or "—"))
     o += ["", "## Compteurs machine", ""]
+    bullets = []
     if ctx.frozen_since_origin is None:
-        o.append(f"- **Candidats gelés depuis l'origine : {MISSING}** — le "
-                 "registre V2 n'en connaît que "
-                 f"{c['candidates_known']} ; les candidats gelés avant lui "
-                 "n'y ont pas de ligne. Ce compteur est le DÉNOMINATEUR DE "
-                 "SÉLECTION cité dans tout dossier de scale : le sous-"
-                 "estimer est la pire erreur que cette page puisse faire.")
+        bullets.append(
+            f"- **Candidats gelés depuis l'origine : {MISSING}** — le "
+            f"registre V2 n'en connaît que {c['candidates_known']} ; les "
+            "candidats gelés avant lui n'y ont pas de ligne. Ce compteur "
+            "est le DÉNOMINATEUR DE SÉLECTION cité dans tout dossier de "
+            "scale : le sous-estimer est la pire erreur que cette page "
+            "puisse faire.")
     else:
-        o.append(f"- **Candidats gelés depuis l'origine : "
-                 f"{ctx.frozen_since_origin}**" +
-                 (f" — {ctx.frozen_since_origin_detail}"
-                  if ctx.frozen_since_origin_detail else "") +
-                 " Dénominateur de sélection, cité dans tout dossier de "
-                 "scale.")
-    o.append(f"- **M (candidats entrés en S4, input du gate S4.10) : "
-             f"{c['m_s4']}.**")
-    o.append(f"- **Capital engagé : {c['capital_engaged_usd']:g} $ · perte "
-             f"max agrégée : {c['capital_max_loss_usd']:g} $** / enveloppe "
-             f"{c['envelope_usd']} $ (§5).")
+        bullets.append(
+            f"- **Candidats gelés depuis l'origine : "
+            f"{ctx.frozen_since_origin}**" +
+            (f" — {ctx.frozen_since_origin_detail}"
+             if ctx.frozen_since_origin_detail else "") +
+            " Dénominateur de sélection, cité dans tout dossier de scale.")
+    bullets.append(f"- **M (candidats entrés en S4, input du gate S4.10) : "
+                   f"{c['m_s4']}.**")
+    bullets.append(f"- **Capital engagé : {c['capital_engaged_usd']:g} $ · "
+                   f"perte max agrégée : {c['capital_max_loss_usd']:g} $** / "
+                   f"enveloppe {c['envelope_usd']} $ (§5).")
     if c["kills_by_stage"]:
         kb = " · ".join(f"{k} : {v}" for k, v in
                         sorted(c["kills_by_stage"].items()))
-        o.append(f"- **Taux de kill par stage (V2)** : {kb}.")
+        bullets.append(f"- **Taux de kill par stage (V2)** : {kb}.")
     else:
-        o.append("- **Taux de kill par stage (V2)** : aucun kill enregistré" +
-                 (f" — {ctx.kill_rate_note}" if ctx.kill_rate_note else "."))
-    o.append("- **Fenêtres brûlées** → [`DATA-EPOCHS.md`](DATA-EPOCHS.md).")
-    o.append(f"- **Throttle gels** : {c['frozen_in_registry']}/2 sur le mois "
-             "glissant.")
+        bullets.append(
+            "- **Taux de kill par stage (V2)** : aucun kill enregistré" +
+            (f" — {ctx.kill_rate_note}" if ctx.kill_rate_note else "."))
+    bullets.append("- **Fenêtres brûlées** → "
+                   "[`DATA-EPOCHS.md`](DATA-EPOCHS.md).")
+    bullets.append(f"- **Throttle gels** : {c['frozen_in_registry']}/2 sur le "
+                   "mois glissant.")
+    for b in bullets:
+        o += _wrap(b, "  ")
     if ctx.programs:
         o += ["", "## Programmes", ""]
         o.append("| Programme | Statut | Budget S1 consommé | Notes |")
