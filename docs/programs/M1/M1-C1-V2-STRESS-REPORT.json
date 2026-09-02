@@ -1,0 +1,558 @@
+{
+  "access_proof": {
+    "access_max_ts": 1780257600,
+    "access_min_ts": 1730692800,
+    "exploration_window": [
+      1730160000,
+      1780272000
+    ],
+    "holdout2": [
+      1780272000,
+      1788469200
+    ],
+    "legacy_T0": 1788209820,
+    "stayed_inside_burnt_windows": true,
+    "windows_requested": [
+      [
+        1730160000,
+        1780272000
+      ],
+      [
+        1730160000,
+        1755216000
+      ],
+      [
+        1755216000,
+        1780272000
+      ]
+    ]
+  },
+  "candidate": "M1-C1-V2",
+  "checks": {
+    "K-S2a": {
+      "kill_id": "K-S2a",
+      "measured": {
+        "R_an": 15.702865242426004
+      },
+      "rule": "R_an <= 0 with costs x2.0 = KILL",
+      "triggered": false,
+      "variant": {
+        "arms": [
+          "candidate"
+        ],
+        "check": "K-S2a",
+        "cost_mult": 2.0,
+        "drop_coins": [],
+        "entry_delay_bars": 0,
+        "funding_shock": 0.0,
+        "name": "costs_x2",
+        "param_overrides": [],
+        "placebo": false,
+        "top_n": null,
+        "venue": null,
+        "window": null,
+        "worst_fill": false
+      }
+    },
+    "K-S2b": {
+      "kill_id": "K-S2b",
+      "measured": {
+        "candidate_calmar_robuste": 0.247624224013649,
+        "margin_lost_over": [],
+        "witnesses": {
+          "t_bh": {
+            "calmar_robuste": -0.11567568763324608,
+            "delta": 0.36329991164689507,
+            "still_beaten": true
+          },
+          "twin_price_only": {
+            "calmar_robuste": 0.051846046878995786,
+            "delta": 0.1957781771346532,
+            "still_beaten": true
+          }
+        }
+      },
+      "rule": "margin > 0.05 over BOTH witnesses must survive the delayed entry; equality is not beating",
+      "triggered": false,
+      "variant": {
+        "arms": [
+          "candidate",
+          "twin_price_only",
+          "t_bh"
+        ],
+        "check": "K-S2b",
+        "cost_mult": 1.0,
+        "drop_coins": [],
+        "entry_delay_bars": 1,
+        "funding_shock": 0.0,
+        "name": "delayed_entry_worst_fill",
+        "param_overrides": [],
+        "placebo": false,
+        "top_n": null,
+        "venue": null,
+        "window": null,
+        "worst_fill": true
+      }
+    },
+    "K-S2c": {
+      "kill_id": "K-S2c",
+      "measured": {
+        "candidate_calmar_robuste": 0.8305675596122546,
+        "delta": 0.6328417191740582,
+        "placebo_calmar_robuste": 0.19772584043819638
+      },
+      "placebo_spec": "séries `oi` et `fund` tournées CIRCULAIREMENT de 180 barres 4h (30 jours), horodatages conservés, prix INTACT — la forme du déclencheur est conservée, les features de pression de positionnement ne décrivent plus le marché qu'elles précèdent. Scellé au T0 du candidat migré, avant toute exécution de la batterie.",
+      "rule": "placebo within 0.05 Calmar_robuste of the candidate = KILL (equality included)",
+      "triggered": false,
+      "variant": {
+        "arms": [
+          "candidate",
+          "placebo"
+        ],
+        "check": "K-S2c",
+        "cost_mult": 1.0,
+        "drop_coins": [],
+        "entry_delay_bars": 0,
+        "funding_shock": 0.0,
+        "name": "placebo_features",
+        "param_overrides": [],
+        "placebo": true,
+        "top_n": null,
+        "venue": null,
+        "window": null,
+        "worst_fill": false
+      }
+    },
+    "K-S2d": {
+      "kill_id": "K-S2d",
+      "measured": {
+        "R_an_baseline": 20.011326854036728,
+        "R_an_without_best": 16.619917111927098,
+        "best_coin": "SUI",
+        "per_coin_r_an": {
+          "AVAX": 0.8716617289806439,
+          "BTC": 3.3444363021326367,
+          "DOGE": 1.8980843082762966,
+          "ENA": 1.404241551827662,
+          "ETH": 2.881806468374682,
+          "FARTCOIN": 0.8108097472679775,
+          "HYPE": 1.2320150471252582,
+          "LINK": -0.3745766566547026,
+          "NEAR": -0.8260427299130425,
+          "PUMP": -0.6483081370717186,
+          "SOL": 1.2738939576951331,
+          "SUI": 3.3914097421096683,
+          "TAO": 1.048681878391112,
+          "TRUMP": -1.2172787016989954,
+          "WIF": 2.3297231695508414,
+          "XMR": 0.2652599680110562,
+          "XRP": -0.7179723026673734,
+          "ZEC": 0.02524304431024337,
+          "kPEPE": 3.018238467989371
+        }
+      },
+      "rule": "sign(R_an) changes when the best coin is removed = KILL",
+      "triggered": false,
+      "variant": {
+        "arms": [
+          "candidate"
+        ],
+        "check": "K-S2d",
+        "cost_mult": 1.0,
+        "drop_coins": [
+          "SUI"
+        ],
+        "entry_delay_bars": 0,
+        "funding_shock": 0.0,
+        "name": "jackknife_best_coin",
+        "param_overrides": [],
+        "placebo": false,
+        "top_n": null,
+        "venue": null,
+        "window": null,
+        "worst_fill": false
+      }
+    },
+    "K-S2e": {
+      "kill_id": "K-S2e",
+      "measured": {
+        "fragile_params": [],
+        "per_param": {
+          "ATR_MULT_SIZING": {
+            "dead": 0,
+            "dead_share": 0.0,
+            "frozen_value": 2.5,
+            "n": 4,
+            "over_threshold": false,
+            "points": [
+              {
+                "R_an": 20.011326854036728,
+                "dead": false,
+                "value": 2.0
+              },
+              {
+                "R_an": 20.011326854036728,
+                "dead": false,
+                "value": 2.25
+              },
+              {
+                "R_an": 20.011326854036728,
+                "dead": false,
+                "value": 2.75
+              },
+              {
+                "R_an": 20.011326854036728,
+                "dead": false,
+                "value": 3.0
+              }
+            ]
+          },
+          "A_OI_DD": {
+            "dead": 0,
+            "dead_share": 0.0,
+            "frozen_value": -0.1,
+            "n": 4,
+            "over_threshold": false,
+            "points": [
+              {
+                "R_an": 29.248306209110122,
+                "dead": false,
+                "value": -0.08000000000000002
+              },
+              {
+                "R_an": 25.755644972452522,
+                "dead": false,
+                "value": -0.09000000000000001
+              },
+              {
+                "R_an": 24.410680368559174,
+                "dead": false,
+                "value": -0.11000000000000001
+              },
+              {
+                "R_an": 16.77334454229001,
+                "dead": false,
+                "value": -0.12
+              }
+            ]
+          },
+          "A_OI_WIN": {
+            "dead": 0,
+            "dead_share": 0.0,
+            "frozen_value": 42,
+            "n": 4,
+            "over_threshold": false,
+            "points": [
+              {
+                "R_an": 7.711043653620927,
+                "dead": false,
+                "value": 34
+              },
+              {
+                "R_an": 10.915456344372783,
+                "dead": false,
+                "value": 38
+              },
+              {
+                "R_an": 20.977985639074898,
+                "dead": false,
+                "value": 46
+              },
+              {
+                "R_an": 20.306339427331775,
+                "dead": false,
+                "value": 50
+              }
+            ]
+          },
+          "A_PX_DD": {
+            "dead": 0,
+            "dead_share": 0.0,
+            "frozen_value": -0.1,
+            "n": 4,
+            "over_threshold": false,
+            "points": [
+              {
+                "R_an": 18.813944556904627,
+                "dead": false,
+                "value": -0.08000000000000002
+              },
+              {
+                "R_an": 16.573671292440235,
+                "dead": false,
+                "value": -0.09000000000000001
+              },
+              {
+                "R_an": 18.59943495597838,
+                "dead": false,
+                "value": -0.11000000000000001
+              },
+              {
+                "R_an": 17.975634979890014,
+                "dead": false,
+                "value": -0.12
+              }
+            ]
+          },
+          "B_OI_FRAC": {
+            "dead": 0,
+            "dead_share": 0.0,
+            "frozen_value": 0.999,
+            "n": 4,
+            "over_threshold": false,
+            "points": [
+              {
+                "R_an": 34.86125290144605,
+                "dead": false,
+                "value": 0.7992
+              },
+              {
+                "R_an": 14.074748861529832,
+                "dead": false,
+                "value": 0.8991
+              },
+              {
+                "R_an": 13.992832509584108,
+                "dead": false,
+                "value": 1.0989
+              },
+              {
+                "R_an": 13.992832509584108,
+                "dead": false,
+                "value": 1.1987999999999999
+              }
+            ]
+          },
+          "B_OI_WIN": {
+            "dead": 0,
+            "dead_share": 0.0,
+            "frozen_value": 180,
+            "n": 4,
+            "over_threshold": false,
+            "points": [
+              {
+                "R_an": 22.070073596418233,
+                "dead": false,
+                "value": 144
+              },
+              {
+                "R_an": 19.534742607434325,
+                "dead": false,
+                "value": 162
+              },
+              {
+                "R_an": 15.295858924459395,
+                "dead": false,
+                "value": 198
+              },
+              {
+                "R_an": 13.772729190026869,
+                "dead": false,
+                "value": 216
+              }
+            ]
+          },
+          "B_PX_UP": {
+            "dead": 0,
+            "dead_share": 0.0,
+            "frozen_value": 0.1,
+            "n": 4,
+            "over_threshold": false,
+            "points": [
+              {
+                "R_an": 20.284660417766872,
+                "dead": false,
+                "value": 0.08000000000000002
+              },
+              {
+                "R_an": 17.824705774643252,
+                "dead": false,
+                "value": 0.09000000000000001
+              },
+              {
+                "R_an": 20.704427599134263,
+                "dead": false,
+                "value": 0.11000000000000001
+              },
+              {
+                "R_an": 21.066274481729728,
+                "dead": false,
+                "value": 0.12
+              }
+            ]
+          },
+          "B_PX_WIN": {
+            "dead": 0,
+            "dead_share": 0.0,
+            "frozen_value": 42,
+            "n": 4,
+            "over_threshold": false,
+            "points": [
+              {
+                "R_an": 19.70273598442152,
+                "dead": false,
+                "value": 34
+              },
+              {
+                "R_an": 19.923114934750068,
+                "dead": false,
+                "value": 38
+              },
+              {
+                "R_an": 19.1758764515653,
+                "dead": false,
+                "value": 46
+              },
+              {
+                "R_an": 19.1758764515653,
+                "dead": false,
+                "value": 50
+              }
+            ]
+          },
+          "HOLD_BARS": {
+            "dead": 0,
+            "dead_share": 0.0,
+            "frozen_value": 18,
+            "n": 4,
+            "over_threshold": false,
+            "points": [
+              {
+                "R_an": 19.398744491575126,
+                "dead": false,
+                "value": 14
+              },
+              {
+                "R_an": 17.83236558008099,
+                "dead": false,
+                "value": 16
+              },
+              {
+                "R_an": 9.984023568859016,
+                "dead": false,
+                "value": 20
+              },
+              {
+                "R_an": 7.564521306682675,
+                "dead": false,
+                "value": 22
+              }
+            ]
+          }
+        },
+        "pooled_dead_share": 0.0
+      },
+      "rule": "> 50% of the +/-20% neighbourhood of ANY single frozen threshold with R_an <= 0 = KILL",
+      "triggered": false
+    }
+  },
+  "diagnostics": {
+    "_note": "REPORTS WITHOUT KILLING (§S2.6). None of this feeds `verdict`. Sub-period splits have low power BY CONSTRUCTION and prove nothing either way.",
+    "cross_venue_transfer": "not applicable — no transfer venue declared at freeze",
+    "funding_shock": {
+      "0.5": {
+        "R_an": 18.96656484470532
+      },
+      "2.0": {
+        "R_an": 22.100850872699592
+      }
+    },
+    "subperiods": {
+      "M1-H1st": {
+        "R_an": 35.25118948414232,
+        "n_trades": 185
+      },
+      "M1-H2nd": {
+        "R_an": 5.099302464528825,
+        "n_trades": 208
+      }
+    },
+    "top_n_sensitivity": {
+      "15": {
+        "R_an": 22.858431160787607,
+        "n_trades": 322
+      },
+      "25": {
+        "R_an": 20.011326854036728,
+        "n_trades": 394
+      },
+      "40": {
+        "R_an": 10.393189645282773,
+        "n_trades": 443
+      }
+    }
+  },
+  "elapsed_seconds": 47.7,
+  "kills": [],
+  "migration": {
+    "clause": "docs/MACHINE-V2.md R3 §5bis",
+    "derived_from": {
+      "candidate": "experiment-3-candidate-M1C1",
+      "commit": "910d302da3476c8cd6097428ad07581c8146b531",
+      "sha_bundle_legacy": "3d029f3e7bdb1fcc",
+      "sha_rule": "fa6f5525854fa3e8"
+    }
+  },
+  "parity": {
+    "arms": {
+      "candidate": {
+        "measured": 0.8305675596122546,
+        "n_trades": 394,
+        "ok": true,
+        "published": 0.831,
+        "r_an": 20.011326854036728
+      },
+      "t_bh": {
+        "measured": -0.008403133231737603,
+        "n_trades": 790,
+        "ok": true,
+        "published": -0.008,
+        "r_an": -2.286838865165044
+      },
+      "twin_price_only": {
+        "measured": -0.023024349957481493,
+        "n_trades": 2077,
+        "ok": true,
+        "published": -0.023,
+        "r_an": -3.6074260596878207
+      }
+    },
+    "bounds": {
+      "access_max_ts": 1780257600,
+      "access_min_ts": 1730692800,
+      "exploration_window": [
+        1730160000,
+        1780272000
+      ],
+      "holdout2": [
+        1780272000,
+        1788469200
+      ],
+      "legacy_T0": 1788209820,
+      "stayed_inside_burnt_windows": true,
+      "windows_requested": [
+        [
+          1730160000,
+          1780272000
+        ]
+      ]
+    },
+    "parity_ok": true,
+    "source": "prereg `experiment-3-candidate-M1C1` (sha 339d2be04f28b98b) : Calmar_robuste 0.831 candidat, -0.023 jumeau, -0.008 T-BH"
+  },
+  "reading": "PASS is the ABSENCE OF OBJECTION on burnt windows, never evidence for the candidate: it was fitted on these windows, so surviving proves nothing (§S2.1, §6.4). Only post-T0 data promotes.",
+  "sha256": "83ecc55078bf00cc3d92a5553746ca018c39d4ef97e1321054a701ec2c0ec3d4",
+  "sha_bundle": "8886859535eb167e",
+  "spec": "docs/MACHINE-V2.md S2",
+  "thresholds": {
+    "cost_mult": 2.0,
+    "entry_delay_bars": 1,
+    "neighborhood_dead_fraction": 0.5,
+    "neighborhood_points": 4,
+    "neighborhood_rel": 0.2,
+    "placebo_margin_calmar": 0.05,
+    "witness_margin_calmar": 0.05
+  },
+  "thresholds_sha": "a49130ee1688e22054ea6f50339c29fdec0b98317304964faf2e364b98ce82d3",
+  "verdict": "PASS"
+}

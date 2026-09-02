@@ -40,6 +40,20 @@ def _line(**kw):
 REG = R.load(R.DEFAULT_PATH)
 FACTS = F.load(F.DEFAULT_PATH)
 
+#: THE REGISTRY AS IT STOOD BEFORE THE FIRST V2 FREEZE — the grandfathered
+#: M1-C1 seed line, and nothing else.
+#:
+#: The counter tests below are UNIT tests of `counters`, not assertions
+#: about today's state of the machine. Written against the live file, they
+#: broke the day the first candidate was frozen — and a test that has to be
+#: re-fixed every time the machine advances teaches the reader to re-fix it
+#: rather than to read it. Derived from the live file rather than typed, so
+#: it cannot drift from the real seed's shape.
+#:
+#: The handful of tests that DO assert today's state say so in their name
+#: and read `REG` directly.
+SEED = [e for e in REG if e.get("candidate") == "M1-C1"]
+
 
 def _asof(when="2026-09-01T00:00:00Z"):
     """L'horloge de la page, DÉCLARÉE — comme dans la vraie source."""
@@ -67,7 +81,7 @@ def test_the_selection_denominator_is_computed_not_typed():
     """§4.2 appelle ce compteur « l'anti-multiple-testing rendu visible ».
     Un nombre tapé sur une page n'est pas visible, il est affirmé. Il vaut
     4 = H1, H2, H-R1 (gels sans transition FROZEN) + M1-C1."""
-    c = CT.counters(REG, FACTS)
+    c = CT.counters(SEED, FACTS)
     assert c["frozen_since_origin"] == 4
     assert {r["candidate"] for r in c["denominator_rows"]} == {
         "H1", "H2", "H-R1", "M1-C1"}
@@ -78,7 +92,7 @@ def test_removing_a_freeze_fact_moves_the_denominator():
     fewer = [e for e in FACTS
              if not (e.get("kind") == "freeze"
                      and e.get("candidate") == "H2")]
-    assert CT.counters(REG, fewer)["frozen_since_origin"] == 3
+    assert CT.counters(SEED, fewer)["frozen_since_origin"] == 3
 
 
 def test_a_candidate_that_only_EXPLORES_is_not_counted_as_frozen():
@@ -86,14 +100,14 @@ def test_a_candidate_that_only_EXPLORES_is_not_counted_as_frozen():
     l'origine ». Un candidat qui n'a fait qu'entrer en EXPLORING n'a ni T0,
     ni bundle hashé, ni rien avec quoi exercer une pression de sélection.
     La version précédente le comptait — et un test le CONSACRAIT."""
-    reg = REG + [_line(candidate="M2-C1", status="EXPLORING")]
+    reg = SEED + [_line(candidate="M2-C1", status="EXPLORING")]
     assert CT.counters(reg, FACTS)["frozen_since_origin"] == 4
 
 
 def test_the_first_freeze_raises_the_denominator_exactly_once():
     facts = FACTS + [_asof("2026-09-02T00:00:00Z")]
-    reg = REG + [_line(candidate="M2-C1", status="EXPLORING"),
-                 _line(candidate="M2-C1", status="FROZEN")]
+    reg = SEED + [_line(candidate="M2-C1", status="EXPLORING"),
+                  _line(candidate="M2-C1", status="FROZEN")]
     assert CT.counters(reg, facts)["frozen_since_origin"] == 5
     # ...et aucune transition ULTÉRIEURE ne le recompte.
     reg += [_line(candidate="M2-C1", status="STRESSED"),
@@ -105,9 +119,9 @@ def test_the_first_freeze_raises_the_denominator_exactly_once():
 def test_m1c1_stays_counted_through_its_grandfathered_exception():
     """Il n'a AUCUNE ligne FROZEN au registre — il est compté parce que le
     fichier de faits porte son gel."""
-    assert not any(e.get("status") == "FROZEN" for e in REG)
+    assert not any(e.get("status") == "FROZEN" for e in SEED)
     assert "M1-C1" in {r["candidate"] for r in
-                       CT.counters(REG, FACTS)["denominator_rows"]}
+                       CT.counters(SEED, FACTS)["denominator_rows"]}
 
 
 # ------------------------------------------------------------ compteurs
@@ -150,16 +164,16 @@ def test_m1c1_does_not_contaminate_the_V2_kill_rate():
     """OBJECTION 3. M1-C1 tourne sous son protocole propre, avec ses
     propres gates : le compter diluerait le taux des vrais challengers
     avec un candidat que ces stages n'ont jamais jugé."""
-    assert CT.counters(REG, FACTS)["kill_rate"] == {}
+    assert CT.counters(SEED, FACTS)["kill_rate"] == {}
     # prose enveloppée à 76 colonnes : on compare le texte normalisé
     assert "aucun candidat V2 n'a encore traversé de stage" in \
-        " ".join(CT.render(REG, FACTS).split())
+        " ".join(CT.render(SEED, FACTS).split())
 
 
 def test_a_real_V2_candidate_creates_the_first_denominator():
-    reg = REG + [_line(candidate="M2-C1", status="EXPLORING"),
-                 _line(candidate="M2-C1", status="FROZEN"),
-                 _line(candidate="M2-C1", status="STRESSED")]
+    reg = SEED + [_line(candidate="M2-C1", status="EXPLORING"),
+                  _line(candidate="M2-C1", status="FROZEN"),
+                  _line(candidate="M2-C1", status="STRESSED")]
     facts = FACTS + [_asof("2026-09-02T00:00:00Z")]
     rate = CT.counters(reg, facts)["kill_rate"]
     assert rate["S_STRESSED"] == {"killed": 0, "entered": 1}
@@ -171,7 +185,7 @@ def test_the_two_counter_families_disagree_and_that_is_the_point():
     agnostique au protocole (M1-C1 dedans) ; santé du pipeline = strictement
     V2 (M1-C1 dehors). Le jour où les deux s'accordent par construction,
     l'une des deux a cessé de mesurer quoi que ce soit."""
-    c = CT.counters(REG, FACTS)
+    c = CT.counters(SEED, FACTS)
     assert "M1-C1" in {r["candidate"] for r in c["denominator_rows"]}
     assert "M1-C1" in c["throttle_candidates"]   # il consomme un slot
     assert c["kill_rate"] == {}                  # pas en santé V2
@@ -457,11 +471,22 @@ def test_the_committed_page_IS_the_generated_view():
     assert TOWER.read_text(encoding="utf-8") == CT.build()
 
 
-def test_the_denominator_of_four_survives_on_the_real_page():
-    """Le reviewer l'exige explicitement : le compteur doit rester 4, et
-    c'est maintenant la SOURCE qui le porte, pas la page."""
-    assert "Candidats gelés depuis l'origine : 4" in TOWER.read_text(
-        encoding="utf-8")
+def test_the_real_page_carries_the_denominator_its_sources_compute():
+    """Le reviewer l'exige explicitement : le compteur vient de la SOURCE,
+    pas de la page.
+
+    Épinglé comme une ÉGALITÉ entre le calcul et l'affichage, plus comme
+    le littéral « 4 » : le dénominateur monte à chaque gel — il est monté à
+    5 avec la ré-instanciation §5bis M1-C1-V2 — et un littéral aurait fait
+    de chaque avance de la machine une réparation de test. Ce qui doit
+    tenir n'a pas changé : la page ne peut pas afficher un nombre que ses
+    sources ne produisent pas."""
+    computed = CT.counters(REG, FACTS)["frozen_since_origin"]
+    assert f"Candidats gelés depuis l'origine : {computed}" in \
+        TOWER.read_text(encoding="utf-8")
+    # Et il ne descend jamais : les quatre gels historiques sont toujours
+    # là, quoi qu'il arrive après eux.
+    assert computed >= 4
 
 
 # ------------------------------------------------- la source des faits

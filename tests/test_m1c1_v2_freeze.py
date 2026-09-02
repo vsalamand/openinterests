@@ -239,19 +239,26 @@ def test_an_unrecognised_look_kind_BLOCKS_the_freeze(tmp_path, monkeypatch):
         FZ.refuse_unless_eligible()
 
 
-def test_the_real_LOOKS_file_still_holds_zero_legacy_look():
-    """L'état de fait au gel, épinglé : le forward de M1-C1 n'a jamais été
-    regardé. Ce test tombera le jour du premier regard legacy — et c'est
-    voulu : il documente la condition qui a rendu la migration possible."""
-    FZ.refuse_unless_eligible()
+def test_the_LOOKS_file_still_holds_zero_legacy_look():
+    """LA CONDITION QUI A RENDU LA MIGRATION POSSIBLE (§5bis.5), épinglée
+    séparément de tout le reste : zéro regard journalisé pour le legacy.
+
+    Vérifiée sur le fichier réel, avec l'allowlist du script — donc un
+    regard M1 sous un kind que personne n'a anticipé la fait tomber. Le
+    jour du premier regard legacy, elle tombera : c'est voulu. §5bis.5 dit
+    que ce regard CLÔT l'éligibilité, et un test vert ce jour-là dirait le
+    contraire."""
+    looks = [json.loads(x) for x
+             in FZ.LOOKS.read_text(encoding="utf-8").splitlines() if x.strip()]
+    assert {x.get("kind") for x in looks} <= {"issue_eval", "issue_eval_exp2"}
 
 
 def test_the_freeze_refuses_a_second_reinstantiation():
-    """§5bis : « UNE SEULE FOIS ». Une fois la migration inscrite, le
-    script doit refuser de recommencer — vivante ou tuée."""
+    """§5bis : « UNE SEULE FOIS ». La migration étant inscrite, le script
+    doit maintenant refuser de recommencer — et il refuserait de même si
+    elle avait été tuée (§5bis.10 : aucune troisième ré-instanciation)."""
     entries = prereg.load(REPO / "docs" / "PREREGISTRATIONS.jsonl")
-    already = prereg.migrations_of(entries, LEGACY_PREREG)
-    if not already:
-        pytest.skip("la migration n'est pas encore inscrite")
+    assert prereg.migrations_of(entries, LEGACY_PREREG), \
+        "la migration devrait être inscrite à ce stade"
     with pytest.raises(FZ.FreezeRefusal, match="déjà"):
         FZ.refuse_unless_eligible()

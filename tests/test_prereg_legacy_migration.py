@@ -225,13 +225,40 @@ def test_the_first_candidate_may_not_claim_a_filiation_out_of_nowhere(
 
 # ------------------------------------------------------- non-régression
 
-def test_the_committed_registry_still_has_exactly_one_open_candidate():
-    """Sur le vrai fichier, avant toute migration : M1-C1 seule. Ce test
-    tombera le jour du gel du migré — et c'est voulu : il documente
-    l'état d'AVANT et force la mise à jour consciente."""
+def test_the_committed_registry_holds_the_legacy_AND_its_one_migration():
+    """Sur le vrai fichier, après le gel du 2026-09-02 : deux candidates
+    ouvertes, et c'est l'état que §5bis.11 EXIGE — « le legacy continue
+    intact » pendant que le migré vit.
+
+    La version précédente de ce test épinglait l'état d'avant (une seule
+    ouverte) et devait tomber au gel ; elle est tombée, et voici ce qu'elle
+    est devenue. Ce qui est épinglé maintenant est plus fort que le
+    décompte : que la deuxième soit une migration §5bis conforme, et pas
+    une deuxième hypothèse."""
     from pathlib import Path
     real = Path(__file__).resolve().parents[1] / "docs" / \
         "PREREGISTRATIONS.jsonl"
-    opened = prereg.open_candidates(prereg.load(real))
-    assert [e["name"] for e in opened] == ["experiment-3-candidate-M1C1"]
-    assert not any(e.get("derived_from") for e in prereg.load(real))
+    entries = prereg.load(real)
+    opened = prereg.open_candidates(entries)
+    assert [e["name"] for e in opened] == [
+        "experiment-3-candidate-M1C1", "machine-v2-M1C1-migration"]
+    # La seule filiation du fichier, et elle pointe sur le legacy.
+    derived = [e for e in entries if e.get("derived_from")]
+    assert len(derived) == 1
+    assert derived[0]["derived_from"]["candidate"] == \
+        "experiment-3-candidate-M1C1"
+    assert prereg.filiation_shape_problems(
+        derived[0]["derived_from"], derived[0]["name"]) == []
+    assert not any(e.get("tampered") for e in entries)
+
+
+def test_the_committed_registry_refuses_a_SECOND_migration():
+    """« UNE SEULE FOIS » (§5bis), sur le vrai fichier. C'est le test qui
+    empêche de contourner le quota mensuel en migrant le même ancêtre
+    autant de fois qu'on veut."""
+    from pathlib import Path
+    real = Path(__file__).resolve().parents[1] / "docs" / \
+        "PREREGISTRATIONS.jsonl"
+    entries = prereg.load(real)
+    assert len(prereg.migrations_of(
+        entries, "experiment-3-candidate-M1C1")) == 1
