@@ -218,6 +218,16 @@ class HyperliquidTransport:
         except Exception as exc:
             # L'exchange n'a pas répondu. Il peut avoir reçu l'ordre, l'avoir
             # accepté, et la réponse s'être perdue : rien n'est établi.
+            #
+            # ET AUCUNE EXCEPTION N'EST TRIÉE ICI, C'EST DÉLIBÉRÉ. Un appel
+            # invalide de notre côté — un mot-clé disparu d'une version du
+            # SDK — se distingue AVANT l'appel, dans `_signing()`, où il est
+            # connu avec certitude. Après, il ne se distingue plus : la même
+            # `TypeError` peut venir de la construction de la requête (rien
+            # n'est parti) ou du décodage de la réponse (l'ordre est passé).
+            # Trier par type d'exception à cet endroit rendrait « rien n'a
+            # été demandé » sur un ordre peut-être vivant — le sens dangereux
+            # de l'erreur. « Inconnu » est le seul verdict qu'on puisse tenir.
             return {"outcome": UNKNOWN,
                     "why": _redact(f"{type(exc).__name__}: {exc}")[:300]}
         return read_order_answer(answer)
