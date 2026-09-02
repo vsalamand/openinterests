@@ -113,17 +113,27 @@ def check_4_durable_journal() -> dict:
     # s'écrive — on perdrait le diagnostic au moment précis où il sert.
     # Échouer bruyamment et continuer est ce qu'on veut ; s'interrompre en
     # silence ne l'est pas.
-    problem = None
+    # UNE PERMISSION N'EST PAS UNE ÉCRITURE. Interroger `os.access` laissait
+    # passer un montage qui répond « inscriptible » sans rien persister —
+    # quota atteint, montage réseau particulier, système de fichiers en
+    # lecture-écriture apparente. C'est exactement le défaut « invocation
+    # sans effet » que cette porte prétend exclure. On écrit un marqueur,
+    # on le RELIT, et on le retire.
+    problem, writable = None, False
     try:
         DURABLE_DIR.mkdir(parents=True, exist_ok=True)
-        writable = os.access(DURABLE_DIR, os.W_OK)
+        probe = DURABLE_DIR / f".prelive-probe-{os.getpid()}"
+        token = f"prelive {time.time_ns()}"
+        probe.write_text(token, encoding="utf-8")
+        writable = probe.read_text(encoding="utf-8") == token
+        probe.unlink()
     except OSError as e:
         problem, writable = f"{type(e).__name__}: {e}", False
     inside_repo = str(JOURNAL.resolve()).startswith(str(REPO.resolve()))
     return _ok("4. journal sur stockage durable",
                (not inside_repo) and writable,
                path=str(JOURNAL), inside_git_tree=inside_repo,
-               writable=writable, error=problem,
+               write_read_verified=writable, error=problem,
                why=("le VPS fait `git reset --hard` à chaque exécution : un "
                     "journal dans l'arbre disparaîtrait au déploiement "
                     "suivant, soit exactement quand on a besoin de savoir "
@@ -202,16 +212,64 @@ def check_6_cycle(tx) -> dict:
                drift=rep["drift"])
 
 
+def decide(checks: list, started: int, commit: str) -> list:
+    """Les six contrôles décident du septième — et rien d'autre.
+
+    Extrait en fonction parce que le gate QA a relevé que le test
+    recalculait `all_ok` lui-même : aucune orchestration réelle n'était
+    exercée, donc un oubli dans l'agrégation serait resté vert. Ce qui
+    décide du départ de l'horloge doit être appelable, et appelé.
+    """
+    all_ok = all(c["passed"] for c in checks)
+    return checks + [_ok(
+        "7. départ des 7 jours de testnet", all_ok,
+        testnet_start_ts=started if all_ok else None,
+        testnet_start_iso=(time.strftime("%Y-%m-%dT%H:%M:%SZ",
+                                         time.gmtime(started))
+                           if all_ok else None),
+        commit=commit or None,
+        why=None if all_ok else
+        "au moins un contrôle a échoué — l'horloge ne part pas, et la "
+        "faire partir quand même reviendrait à compter sept jours de "
+        "quelque chose qu'on n'a pas vérifié")]
+
+
+def _write_report(checks: list, started: int, commit: str) -> bool:
+    all_ok = all(c["passed"] for c in checks)
+    REPORT.parent.mkdir(parents=True, exist_ok=True)
+    REPORT.write_text(json.dumps(
+        {"spec": "ROADMAP-V5.2 §12.1 · MACHINE-V2 §S3.6",
+         "candidate": CANDIDATE, "network": NETWORK,
+         "ran_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(started)),
+         "commit": commit or None, "checks": checks, "all_passed": all_ok,
+         "journal": str(JOURNAL),
+         "note": ("aucune clé n'est créée, remplacée, affichée, journalisée "
+                  "ni exportée ; seule l'adresse publique dérivée de "
+                  "l'agent apparaît")},
+        indent=2, sort_keys=True, ensure_ascii=False) + "\n",
+        encoding="utf-8")
+    return all_ok
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--run", action="store_true", required=True)
     ap.add_argument("--commit", default=os.environ.get("GITHUB_SHA", ""))
-    ap.parse_args(argv)
+    a = ap.parse_args(argv)
+    commit = a.commit
 
     started = int(time.time())
     try:
         tx = HL.HyperliquidTransport(NETWORK)
     except HL.TransportRefusal as e:
+        # LE RAPPORT DOIT TOUJOURS DÉCRIRE CE RUN-CI. Sans cette écriture,
+        # l'étape « rapatrier le rapport » (`if: always()`) publiait le
+        # fichier du run PRÉCÉDENT — potentiellement `all_passed: true` —
+        # comme s'il était le résultat du run en cours. Un lecteur qui se
+        # fie au rapport plutôt qu'au statut CI verrait une porte franchie
+        # qui ne l'a jamais été.
+        _write_report([_ok("0. montage du transport", False,
+                           error=str(e)[:300])], started, commit)
         print(f"REFUS au montage du transport : {e}")
         return 1
 
@@ -229,35 +287,9 @@ def main(argv=None) -> int:
         checks.append(_ok("6. cycle testnet complet et réconcilié", False,
                           skipped="idem"))
 
-    all_ok = all(c["passed"] for c in checks)
     # 7. L'HORLOGE NE PART QUE SI LES SIX AUTRES SONT VERTS.
-    checks.append(_ok(
-        "7. départ des 7 jours de testnet", all_ok,
-        testnet_start_ts=started if all_ok else None,
-        testnet_start_iso=(time.strftime("%Y-%m-%dT%H:%M:%SZ",
-                                         time.gmtime(started))
-                           if all_ok else None),
-        commit=os.environ.get("GITHUB_SHA", "") or None,
-        why=None if all_ok else
-        "au moins un contrôle a échoué — l'horloge ne part pas, et la "
-        "faire partir quand même reviendrait à compter sept jours de "
-        "quelque chose qu'on n'a pas vérifié"))
-
-    report = {"spec": "ROADMAP-V5.2 §12.1 · MACHINE-V2 §S3.6",
-              "candidate": CANDIDATE, "network": NETWORK,
-              "ran_at": time.strftime("%Y-%m-%dT%H:%M:%SZ",
-                                      time.gmtime(started)),
-              "commit": os.environ.get("GITHUB_SHA", "") or None,
-              "checks": checks,
-              "all_passed": all_ok,
-              "journal": str(JOURNAL),
-              "note": ("aucune clé n'est créée, remplacée, affichée, "
-                       "journalisée ni exportée ; seule l'adresse publique "
-                       "dérivée de l'agent apparaît")}
-    REPORT.parent.mkdir(parents=True, exist_ok=True)
-    REPORT.write_text(json.dumps(report, indent=2, sort_keys=True,
-                                 ensure_ascii=False) + "\n",
-                      encoding="utf-8")
+    checks = decide(checks, started, commit)
+    all_ok = _write_report(checks, started, commit)
     for c in checks:
         print(f"  {'OK  ' if c['passed'] else 'ÉCHEC'} | {c['check']}")
         for k, v in sorted(c.items()):

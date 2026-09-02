@@ -214,6 +214,17 @@ def replay(lines: list) -> dict:
                                 and filled >= total) else PARTIAL
         elif ev == "reconcile":
             target = ln.get("state", RECONCILED)
+            # LA TAILLE VIENT DE L'EXCHANGE, ET ELLE DOIT ENTRER DANS LE
+            # LIVRE. Marquer un ordre FILLED sans reprendre la quantité
+            # qu'il détient laissait `filled_sz` à zéro : le livre affichait
+            # « rien » sur un coin où l'exchange porte une position, et
+            # `unprotected()` ne la voyait pas non plus. Même famille que
+            # le PARTIAL-puis-CANCELLED, découverte en corrigeant celui-là.
+            if target == FILLED and ln.get("exchange_sz") is not None:
+                o = orders.get(cid)
+                if o is not None:
+                    o["filled_sz"] = abs(float(ln["exchange_sz"]))
+                    o["sz"] = o.get("sz") or o["filled_sz"]
         elif ev in ("stop_placed", "stop_removed"):
             o = orders.get(cid)
             if o is not None:
@@ -254,6 +265,24 @@ def replay(lines: list) -> dict:
     return orders
 
 
+def holds_position(order: dict) -> bool:
+    """Cet ordre laisse-t-il une position OUVERTE chez l'exchange ?
+
+    UNE SEULE DÉFINITION, consultée par les deux garde-fous. Le gate QA a
+    trouvé l'oubli DUPLIQUÉ dans `position_book` et `unprotected`, et l'a
+    dit : corriger l'un sans l'autre laisse le risque entier.
+
+    `CANCELLED` compte dès qu'il porte du fill. `PARTIAL -> CANCELLED` est
+    une transition légale et un cas réel — exécution partielle, puis
+    annulation du reste — et le solde exécuté existe CHEZ L'EXCHANGE. Le
+    traiter comme une non-position le rendait invisible aux deux gardes à
+    la fois : livre à zéro, et jamais signalé « sans stop ». C'est
+    exactement « croire plat ce qui ne l'est pas ».
+    """
+    return (order.get("state") in (FILLED, PARTIAL, CANCELLED, RECONCILED)
+            and bool(order.get("filled_sz")))
+
+
 def position_book(orders: dict) -> dict:
     """{coin: état} — ce que l'exécuteur croit détenir, et sa certitude.
 
@@ -272,7 +301,7 @@ def position_book(orders: dict) -> dict:
             continue
         if book.get(coin) == UNKNOWN:
             continue
-        if o["state"] in (FILLED, PARTIAL, RECONCILED) and o["filled_sz"]:
+        if holds_position(o):
             signed = o["filled_sz"] * (1 if o.get("side") == 1 else -1)
             if o.get("reduce_only"):
                 signed = -signed
@@ -516,26 +545,32 @@ class Executor:
                 continue                      # toujours en vol, rien à dire
             pos = positions.get(o["coin"])
             held = float(pos.get("sz", 0)) if pos else 0.0
-            if o["state"] == UNKNOWN:
-                # L'exchange ne le connaît plus et ne porte rien : l'ordre
-                # n'est jamais passé. C'est la seule lecture qui autorise
-                # à déclarer plat, et elle vient de l'exchange, pas de nous.
-                state = FILLED if held else CANCELLED
-                self.j.append({"event": "reconcile", "cloid": cid,
-                               "coin": o["coin"], "state": state,
-                               "exchange_sz": held,
-                               "why": "levée d'INDÉTERMINÉ par l'exchange",
-                               "candidate": self.candidate})
-                resolved.append(cid)
-                continue
             ours = o.get("filled_sz", 0) * (1 if o.get("side") == 1 else -1)
             if abs(held - abs(ours)) > 1e-9 and o["state"] in (FILLED,
                                                                PARTIAL):
                 drift.append({"cloid": cid, "coin": o["coin"],
                               "ours": ours, "exchange": held})
-            self.j.append({"event": "reconcile", "cloid": cid,
-                           "coin": o["coin"], "state": RECONCILED,
-                           "exchange_sz": held, "candidate": self.candidate})
+            # LE CHEMIN DE SECOURS NE DOIT PAS CASSER CE QU'IL RÉPARE.
+            # Cette boucle écrivait `RECONCILED` quel que soit l'état de
+            # départ. Or `RECONCILED` n'est légal ni depuis INTENT, ni
+            # depuis SUBMITTED, ni depuis PARTIAL : `reconcile()` — appelé
+            # précisément après un plantage entre le journal et le réseau —
+            # écrivait une ligne que `replay()` refuserait au redémarrage
+            # suivant. La récupération corrompait le journal, en silence,
+            # et la casse n'apparaissait qu'au prochain `state()`.
+            #
+            # On passe donc par l'état que l'EXCHANGE établit, puis par
+            # RECONCILED — deux lignes, deux transitions légales.
+            for state in self._reconcile_path(o["state"], held):
+                self.j.append({"event": "reconcile", "cloid": cid,
+                               "coin": o["coin"], "state": state,
+                               "exchange_sz": held,
+                               "why": ("levée d'INDÉTERMINÉ par l'exchange"
+                                       if o["state"] == UNKNOWN else
+                                       "état établi par l'exchange"),
+                               "candidate": self.candidate})
+            if o["state"] == UNKNOWN:
+                resolved.append(cid)
         if drift:
             # DÉSYNCHRONISATION : notre livre et celui de l'exchange ne
             # disent pas la même chose. Le coupe-circuit s'arme, parce que
@@ -548,6 +583,54 @@ class Executor:
         return {"resolved": resolved, "drift": drift,
                 "orders": len(orders),
                 "unknown_remaining": unknown_orders(self.state())}
+
+    @staticmethod
+    def _reconcile_path(state: str, held: float) -> list:
+        """Le chemin LÉGAL de `state` vers son état final, vu ce que porte
+        l'exchange. Chaque arc est vérifié contre `TRANSITIONS` : un chemin
+        qui n'existe pas fait lever ICI, plutôt que de laisser une ligne
+        illégale dans le journal.
+
+        LE DÉFAUT ÉTAIT PLUS LARGE QUE SON CONSTAT. Le gate a vu que
+        `reconcile()` écrivait `RECONCILED` depuis INTENT/SUBMITTED/PARTIAL,
+        trois transitions illégales. En le corrigeant, un second chemin est
+        apparu : l'ancien code résolvait un INDÉTERMINÉ en `CANCELLED` et
+        s'arrêtait là, ce qui laissait `submit()` le renvoyer — et l'accusé
+        de réception écrivait alors `CANCELLED -> SUBMITTED`, illégal
+        aussi. Les tests ne le voyaient pas parce qu'aucun ne rappelait
+        `replay()` après la reprise.
+
+        D'où la règle, plus stricte et plus sûre : une réconciliation qui
+        ÉTABLIT avec l'exchange qu'un ordre n'a jamais abouti le rend
+        TERMINAL. Pas de reprise à cette frontière de barre — la stratégie
+        ré-émettra à la suivante. Le coût est une entrée manquée ; le prix
+        de l'autre choix est un double envoi.
+
+        `INTENT` + position détenue s'arrête à `UNKNOWN` : un ordre dont on
+        n'a jamais eu l'accusé de réception ne se déclare pas exécuté sur
+        la seule présence d'une position, qui peut venir d'ailleurs. Ne pas
+        savoir se journalise ; se tromper coûte.
+        """
+        if state in TERMINAL:
+            path = []
+        elif state in (FILLED, CANCELLED, REJECTED):
+            path = [RECONCILED]
+        elif state == INTENT and held:
+            path = [UNKNOWN]
+        elif held:
+            path = [FILLED, RECONCILED]
+        else:
+            path = [CANCELLED, RECONCILED]
+        prev = state
+        for step in path:
+            if step not in TRANSITIONS[prev]:
+                raise ExecutorRefusal(
+                    f"réconciliation impossible : {prev} -> {step} n'est "
+                    "pas une transition légale (§2). Écrire cette ligne "
+                    "rendrait le journal irrejouable — ne rien écrire et "
+                    "escalader est le seul comportement sûr")
+            prev = step
+        return path
 
     # -- les stops côté exchange ----------------------------------------
     def place_stop(self, cid: str, coin: str, trigger_px: float) -> dict:
@@ -571,6 +654,5 @@ class Executor:
         sans stop est la seule chose qui puisse dépasser la perte maximale
         déclarée pendant que personne ne regarde."""
         return sorted({o["coin"] for o in self.state().values()
-                       if o["state"] in (FILLED, PARTIAL)
-                       and o.get("filled_sz") and not o.get("stop")
+                       if holds_position(o) and not o.get("stop")
                        and not o.get("reduce_only")})

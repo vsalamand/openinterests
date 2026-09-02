@@ -227,17 +227,43 @@ def test_the_client_id_is_derived_so_a_retry_is_the_SAME_order():
 
 
 def test_a_retry_after_a_timeout_resends_the_same_id_not_a_new_order(ex):
-    """Le chemin NORMAL après un timeout, pas une exception."""
+    """Le chemin NORMAL après un timeout : on renvoie le MÊME identifiant,
+    AVANT toute réconciliation. C'est là que l'idempotence sert — le
+    timeout ne dit rien, l'ordre a pu passer, et seul un identifiant
+    identique laisse l'exchange dédupliquer."""
     e, x, _ = ex
     x.fail_place = True
     with pytest.raises(E.ExecutorRefusal):
         e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
     first = x.placed[0]["cloid"]
     x.fail_place = False
-    x.pos = {}
-    e.reconcile()                      # lève l'indéterminé : rien côté HL
     e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
     assert [p["cloid"] for p in x.placed] == [first, first]
+
+
+def test_a_reconciled_never_landed_order_is_NOT_retried(ex):
+    """LE CHOIX INVERSE, ET IL EST DÉLIBÉRÉ. Une réconciliation qui
+    ÉTABLIT avec l'exchange que l'ordre n'a jamais abouti le rend
+    TERMINAL : pas de reprise à cette frontière de barre.
+
+    L'ancien comportement le laissait en `CANCELLED`, donc renvoyable — et
+    l'accusé de réception écrivait alors `CANCELLED -> SUBMITTED`, une
+    transition illégale que `replay()` refuserait. Aucun test ne le voyait
+    parce qu'aucun ne rappelait `replay()` après la reprise.
+
+    Le coût du choix actuel est une entrée manquée ; le prix de l'autre
+    était un double envoi."""
+    e, x, j = ex
+    x.fail_place = True
+    with pytest.raises(E.ExecutorRefusal):
+        e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
+    x.fail_place = False
+    x.pos = {}
+    e.reconcile()
+    assert e.state()[x.placed[0]["cloid"]]["state"] == E.RECONCILED
+    with pytest.raises(E.ExecutorRefusal, match="déjà terminé"):
+        e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
+    E.replay(j.read())          # et le journal reste rejouable
 
 
 def test_a_terminated_order_is_never_resent(ex):
@@ -330,7 +356,14 @@ def test_only_the_exchange_may_declare_an_unknown_order_flat(ex):
     x.fail_place = False
     x.pos = {"BTC": 1.0}               # l'ordre ÉTAIT passé
     e.reconcile()
-    assert e.state()[cid]["state"] == E.FILLED
+    # L'exchange établit FILLED, puis la ligne de clôture. Ce qui compte
+    # est que l'indéterminé ait été levé PAR L'EXCHANGE, et que la position
+    # reste visible — pas l'étiquette finale.
+    states = [ln.get("state") for ln in e.j.read()
+              if ln.get("event") == "reconcile" and ln.get("cloid") == cid]
+    assert states == [E.FILLED, E.RECONCILED]
+    assert e.state()[cid]["state"] == E.RECONCILED
+    assert E.position_book(e.state())["BTC"] == 1.0
 
 
 # --------------------------------------------------- redémarrage
@@ -442,3 +475,143 @@ def test_a_rejected_order_is_journalled_and_does_not_block_forever(ex):
     assert out["state"] == E.REJECTED
     assert e.state()[out["cloid"]]["state"] == E.REJECTED
     assert "BTC" not in E.blocked_coins(e.state())
+
+
+# ============ constats du gate QA (2026-09-02) — corrigés ici ============
+
+def test_reconciling_an_INTENT_never_sent_leaves_a_REPLAYABLE_journal(ex):
+    """[Q2] LE PLUS GRAVE DES CONSTATS, et il visait le chemin de secours.
+
+    `reconcile()` écrivait `state: RECONCILED` pour tout ordre non
+    terminal disparu de l'exchange. Or `RECONCILED` n'est PAS une
+    transition légale depuis `INTENT`, `SUBMITTED` ni `PARTIAL`. Le
+    scénario que ce module revendique comme sa raison d'être — un
+    plantage entre le journal et le réseau — appelait donc `reconcile()`,
+    qui écrivait une ligne que `replay()` refuserait au redémarrage
+    suivant.
+
+    Le chemin de récupération cassait l'exécuteur, définitivement et en
+    silence : `reconcile()` rendait un dict normal, aucune alerte, et la
+    corruption n'apparaissait qu'au prochain `state()`.
+    """
+    e, x, j = ex
+    cid = E.cloid(CAND, "BTC", BOUNDARY, "open")
+    j.append({"event": "intent", "cloid": cid, "coin": "BTC", "side": 1,
+              "sz": 1.0, "boundary": BOUNDARY})      # plantage juste après
+    x.open.clear()
+    x.pos = {}                                        # l'exchange ne sait rien
+    e.reconcile()
+    # LE TEST QUI COMPTE : le journal se rejoue encore.
+    orders = E.replay(j.read())
+    assert orders[cid]["state"] == E.RECONCILED
+    assert "BTC" not in E.blocked_coins(orders)
+
+
+@pytest.mark.parametrize("start", [E.SUBMITTED, E.PARTIAL])
+def test_reconciling_any_live_state_stays_replayable(ex, start):
+    """La même garantie depuis les deux autres états vivants."""
+    e, x, j = ex
+    cid = E.cloid(CAND, "ETH", BOUNDARY, "open")
+    j.append({"event": "intent", "cloid": cid, "coin": "ETH", "side": 1,
+              "sz": 2.0, "boundary": BOUNDARY})
+    j.append({"event": "ack", "cloid": cid, "coin": "ETH"})
+    if start == E.PARTIAL:
+        e.record_fill(cid, "ETH", 1.0, 2.0)
+    x.open.clear()
+    x.pos = {}
+    e.reconcile()
+    assert E.replay(j.read())[cid]["state"] == E.RECONCILED
+
+
+def test_reconcile_NEVER_writes_a_transition_replay_would_refuse(ex):
+    """La propriété générale, plutôt qu'un cas par état : quoi que
+    l'exchange réponde, le journal reste rejouable."""
+    e, x, j = ex
+    for i, (coin, held) in enumerate((("BTC", 0.0), ("ETH", 3.0))):
+        cid = E.cloid(CAND, coin, BOUNDARY + i, "open")
+        j.append({"event": "intent", "cloid": cid, "coin": coin, "side": 1,
+                  "sz": 3.0, "boundary": BOUNDARY + i})
+        j.append({"event": "ack", "cloid": cid, "coin": coin})
+        e.record_fill(cid, coin, 1.0, 3.0)
+    x.open.clear()
+    x.pos = {"ETH": 3.0}
+    e.reconcile()
+    E.replay(j.read())          # ne doit pas lever
+
+
+def test_a_PARTIAL_then_CANCELLED_position_stays_VISIBLE(ex):
+    """[Q1] `PARTIAL -> CANCELLED` est légal et réel : exécution partielle,
+    puis annulation du reste. Le solde exécuté existe CHEZ L'EXCHANGE.
+
+    Il disparaissait des DEUX garde-fous à la fois — le livre de positions
+    affichait 0 sur ce coin, et la position n'apparaissait jamais « sans
+    stop ». Invisible aux deux, sans erreur, sans log : c'est exactement
+    « croire plat ce qui ne l'est pas », l'unique erreur que ce module
+    existe pour empêcher."""
+    e, x, j = ex
+    e.submit(coin="BTC", side=1, sz=3.0, boundary=BOUNDARY)
+    cid = x.placed[0]["cloid"]
+    e.record_fill(cid, "BTC", 1.0, 3.0)          # un tiers exécuté
+    j.append({"event": "cancel", "cloid": cid, "coin": "BTC"})
+    orders = e.state()
+    assert orders[cid]["state"] == E.CANCELLED
+    assert orders[cid]["filled_sz"] == 1.0
+    # La position existe : les deux garde-fous doivent la voir.
+    assert E.position_book(orders)["BTC"] == 1.0
+    assert "BTC" in e.unprotected()
+
+
+def test_exposure_is_defined_ONCE_for_both_guards():
+    """Le gate note que l'oubli était DUPLIQUÉ aux deux endroits :
+    corriger l'un sans l'autre laissait le risque entier. Une seule
+    définition, donc, et les deux la consultent."""
+    o = {"cloid": "0x1", "coin": "BTC", "side": 1, "sz": 3.0,
+         "filled_sz": 1.0, "state": E.CANCELLED, "stop": False,
+         "reduce_only": False}
+    assert E.holds_position(o) is True
+    assert E.holds_position(dict(o, filled_sz=0)) is False
+
+
+def test_the_intent_is_written_BEFORE_the_network_call(tmp_path):
+    """[Q1] Le test précédent fabriquait la ligne d'intention à la main :
+    rien ne prouvait que `submit()` l'écrit AVANT d'appeler le réseau. Une
+    inversion aurait produit le même état final.
+
+    Ici l'ORDRE des opérations est observé, pas son résultat."""
+    order = []
+    j = E.Journal(tmp_path / "orders.jsonl")
+    real_append = j.append
+
+    def spy_append(rec):
+        order.append("journal:" + str(rec.get("event")))
+        return real_append(rec)
+
+    j.append = spy_append
+    x = FakeExchange()
+    real_place = x.place
+
+    def spy_place(o):
+        order.append("network:place")
+        return real_place(o)
+
+    x.place = spy_place
+    E.Executor(j, x, candidate=CAND).submit(
+        coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
+    assert order[0] == "journal:intent", order
+    assert order.index("journal:intent") < order.index("network:place")
+
+
+def test_the_reconcile_event_shape_is_the_one_replay_expects(ex):
+    """[Q5/Q6] Un test injectait la ligne de réconciliation à la main : si
+    `reconcile()` écrivait un autre schéma, il restait vert sans jamais
+    exercer le vrai code."""
+    e, x, _ = ex
+    e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
+    cid = x.placed[0]["cloid"]
+    e.record_fill(cid, "BTC", 1.0, 1.0)
+    x.open.clear()
+    x.pos = {"BTC": 1.0}
+    e.reconcile()                                  # le VRAI chemin
+    assert e.state()[cid]["state"] == E.RECONCILED
+    with pytest.raises(E.ExecutorRefusal, match="déjà terminé"):
+        e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)

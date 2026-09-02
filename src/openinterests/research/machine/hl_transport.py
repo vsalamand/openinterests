@@ -71,6 +71,34 @@ def _redact(text: str) -> str:
     return text
 
 
+def hl_error(res) -> "str | None":
+    """L'erreur RÉELLE d'une réponse Hyperliquid, ou None si tout va bien.
+
+    LE POINT AVEUGLE QUE LE GATE A TROUVÉ, et il touchait directement
+    l'argent. Hyperliquid répond `{"status": "ok"}` au niveau de la
+    REQUÊTE même quand l'ordre a été refusé — marge insuffisante, prix
+    hors limite — le refus réel étant niché dans
+    `response.data.statuses[i].error`. Tester le statut de surface faisait
+    donc revenir un ordre REJETÉ comme un succès, et l'exécuteur le croyait
+    soumis alors qu'il n'avait jamais existé.
+
+    Une seule fonction pour les trois appelants (`place`, `cancel`,
+    `withdrawal_is_refused`) : le gate a noté que le même test superficiel
+    était dupliqué à deux endroits, donc que corriger l'un laissait
+    l'autre. Un point aveugle dupliqué se corrige une fois ou pas du tout.
+    """
+    if not isinstance(res, dict):
+        return f"réponse inattendue : {type(res).__name__}"
+    if str(res.get("status")) != "ok":
+        return _redact(str(res))[:300]
+    statuses = (((res.get("response") or {}).get("data") or {})
+                .get("statuses") or [])
+    for st in statuses:
+        if isinstance(st, dict) and st.get("error"):
+            return _redact(str(st["error"]))[:300]
+    return None
+
+
 class HyperliquidTransport:
     """`executor.Exchange` contre Hyperliquid, réseau déclaré."""
 
@@ -188,12 +216,20 @@ class HyperliquidTransport:
             # transforme ça en état indéterminé, ce qui est la seule
             # lecture sûre.
             raise TransportRefusal(_redact(f"{type(e).__name__}: {e}")) from e
-        if str(res.get("status")) != "ok":
-            return {"status": "rejected", "why": _redact(str(res))}
+        err = hl_error(res)
+        if err is not None:
+            return {"status": "rejected", "why": err}
         return {"status": "ok", "oid": res, "raw": res}
 
     def cancel(self, cloid: str) -> dict:
-        return self._ex().cancel_by_cloid(cloid)
+        """Une annulation refusée par l'exchange ne remonte pas comme un
+        succès : le gate a relevé que `cancel` ne vérifiait rien du tout,
+        là où `place` tentait au moins un contrôle."""
+        res = self._ex().cancel_by_cloid(cloid)
+        err = hl_error(res)
+        if err is not None:
+            raise TransportRefusal(f"annulation refusée : {err}")
+        return {"status": "ok", "raw": res}
 
     def open_orders(self) -> list:
         rows = self.info({"type": "openOrders",
@@ -238,6 +274,7 @@ class HyperliquidTransport:
         except Exception as e:
             return {"withdrawal_refused": True, "how": "exception",
                     "detail": _redact(f"{type(e).__name__}: {e}")[:400]}
-        ok = str(res.get("status")) != "ok"
-        return {"withdrawal_refused": ok, "how": "réponse de l'exchange",
-                "detail": _redact(str(res))[:400]}
+        err = hl_error(res)
+        return {"withdrawal_refused": err is not None,
+                "how": "réponse de l'exchange",
+                "detail": err or _redact(str(res))[:400]}
