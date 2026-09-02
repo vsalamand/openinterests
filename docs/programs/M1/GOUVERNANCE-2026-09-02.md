@@ -79,7 +79,7 @@ favorable.*
 | Capital engagé / perte max | **0 $**, inchangé |
 | Throttle mensuel | **4/2, inchangé.** La ré-instanciation n'y comptait pas (§5bis) et l'invalidation ne rend aucun slot |
 | Budget de gels du programme M1 | **consommé : 2/2** (§5bis.9 — la migration était le 2ᵉ et dernier). Un nouveau candidat sous M1 **n'a plus de budget S1** |
-| Taux de kill par stage | affiche `S-STRESSED 1/1`, **avec une note de lecture** : ce n'est pas un verdict de stage |
+| Taux de kill par stage | **`S-STRESSED 0/1`** — l'invalidation n'y entre pas, parce qu'elle ne répond ni à « ce stage tue-t-il trop » ni à « pas assez » |
 
 Le point dur est la ligne « budget de gels » : **la spec gelée ne prévoit
 pas de rendre un gel invalidé.** C'est le premier obstacle formel à un
