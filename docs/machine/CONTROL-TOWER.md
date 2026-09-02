@@ -25,7 +25,7 @@ candidat V2 jusqu'a son premier fill reel (metrique 2).*
 | Programme | Candidat | Stage | Hash | Capital (perte max) | Outcomes | Prochain gate (au plus tôt) | Statut | Action owner |
 |---|---|---|---|---|---|---|---|---|
 | M1 | M1-C1 | S-SHADOW *(protocole propre, grandfathered)* | `3d029f3e` | 0 $ (0 $) | scellés | regard 1 (protocole propre, grandfathered): N>=40 ET T>=8 sem depuis T0 — refutation hi90(SR)<0 ; GO micro-live SR>=0.5 ET lb90>-0.5 ET temoins battus (SR, marge 0.10) ET validite/parite vertes (2026-10-26) | SHADOW | — |
-| M1 | M1-C1-V2 | S-STRESSED | `88868595` | 0 $ (0 $) | visibles | S3 shadow technique : 14 j de parité consécutifs ET >= 5 signaux bout-en-bout ET >= 7 j propres après le dernier fix d'infra ET préconditions V5.2 §12.1 (7 j testnet, pre-live gate haché). Performance paper SCELLÉE. Puis GO Vincent (2026-09-16) | STRESSED | — |
+| M1 | M1-C1-V2 | S-STRESSED | `88868595` | 0 $ (0 $) | visibles | BLOQUE — crash-test historique declare INVALIDE : funding absent converti en zero sur 18,1 % des barres evaluees (branche A se declenche sur funding<=0). Le PASS du rapport 83ecc550 ne vaut plus ; ce n'est pas un KILL, un crash-test invalide n'a rien tranche. Reprise conditionnee a un arbitrage Vincent : erratum mecanique ou nouveau candidat (§1.2.4) | STRESSED | vincent: arbitrage de gouvernance sur la correction du funding |
 
 ## Compteurs machine
 

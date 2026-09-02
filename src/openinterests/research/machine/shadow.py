@@ -274,6 +274,33 @@ def data_parity(previous: dict, current: dict) -> dict:
             "ok": not diffs}
 
 
+#: L'INVARIANT, énoncé une fois et appliqué partout (Vincent, 2026-09-02).
+#:
+#:     Une donnée REQUISE absente rend le cycle INVALIDE et interdit toute
+#:     nouvelle exposition. Elle n'est jamais remplacée par une valeur par
+#:     défaut, et surtout pas par zéro.
+#:
+#: Il n'est pas abstrait : le funding manquant, lu comme zéro, satisfaisait
+#: `funding <= 0` — la condition d'entrée de la branche A des règles
+#: gelées. Le défaut ne dégradait pas le signal, il en FABRIQUAIT. Un zéro
+#: par défaut sur une feature de mécanisme est une position ouverte sur
+#: rien.
+#:
+#: Les trois chemins qui lisent du funding, et ce que chacun en fait :
+#:
+#:   - CRASH-TEST HISTORIQUE : `m1data.build_coin` — zéro par défaut,
+#:     mesuré CONTAMINÉ (18,1 % des barres évaluées ont une fenêtre de
+#:     règle touchant du zéro fabriqué). Verdict et suite : voir le
+#:     rapport de contamination ;
+#:   - VALIDATION TECHNIQUE : ce module et `scripts/shadow_m1c1_v2.py` —
+#:     corrigé, `funding_coverage` ci-dessous en est le gardien ;
+#:   - EXÉCUTEUR : ne lit AUCUN funding. Il place des ordres et réconcilie ;
+#:     la feature ne l'atteint jamais.
+REQUIRED_DATA_INVARIANT = (
+    "une donnée requise absente rend le cycle INVALIDE et interdit toute "
+    "nouvelle exposition ; jamais de valeur par défaut, jamais zéro")
+
+
 def funding_coverage(window: list, need: int) -> dict:
     """La fenêtre que lisent les règles est-elle COMPLÈTEMENT couverte ?
 

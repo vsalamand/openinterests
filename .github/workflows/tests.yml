@@ -51,7 +51,18 @@ concurrency:
 jobs:
   tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # 30 MINUTES, PARCE QUE 20 SE DECLENCHAIT SUR LE CAS NORMAL.
+    # Les deux derniers runs verts de main ont mis 19 min 53 s et 17 min 07 s :
+    # la suite vivait a sept secondes du plafond, et le commit suivant — quel
+    # qu'il soit — devait le franchir. Un plafond qui coupe une suite SAINE
+    # n'apprend rien ; il apprend seulement a relancer. Meme doctrine que la
+    # sonde et que le gate QA : « un cap qui se declenche sur le cas normal
+    # n'est pas un garde-fou, c'est une amputation programmee ».
+    #
+    # Le cout est reel (quota Actions epuise deux fois ce mois-ci) et la vraie
+    # reponse est d'accelerer la suite — `tests/test_e2_adapter.py` pese a lui
+    # seul ~9 min 30. C'est une dette nommee ici, pas resolue.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

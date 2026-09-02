@@ -159,7 +159,30 @@ def test_the_registry_records_the_verdict_either_way():
     entries = R.load()
     lines = [e for e in entries if e.get("candidate") == "M1-C1-V2"]
     assert lines, "le candidat migré n'est pas au registre"
-    last = lines[-1]
-    assert last["status"] in ("STRESSED", "KILLED")
-    assert "jamais une preuve" in last["note"]
+    # La ligne du crash-test lui-même : elle porte le verdict ET la clause
+    # de lecture, quel que soit ce qui s'est écrit après.
+    readout = next(e for e in lines if "jamais une preuve" in
+                   str(e.get("note", "")))
+    assert readout["status"] in ("STRESSED", "KILLED")
     assert R.validate_entries(entries) == []
+
+
+def test_the_stress_PASS_is_now_marked_INVALID_by_a_later_line():
+    """Le rapport a été invalidé le 2026-09-02 : un funding absent était
+    converti en zéro sur 18,1 % des barres évaluées, et la branche A des
+    règles gelées se déclenche sur `funding <= 0`.
+
+    Le blocage est une LIGNE DE PLUS, jamais une réécriture : le registre
+    est append-only, et ce qu'on croyait le jour du PASS reste lisible à
+    côté de ce qui l'a annulé. Un registre qui effacerait le PASS ne
+    prouverait plus qu'on a cru l'avoir."""
+    lines = [e for e in R.load() if e.get("candidate") == "M1-C1-V2"]
+    block = [e for e in lines if e.get("event") == "block"]
+    assert block, "l'invalidation du crash-test n'est pas au registre"
+    last = block[-1]
+    assert "INVALIDE" in last["next_gate"]
+    # Invalide n'est pas KILL : un crash-test invalide n'a rien tranché.
+    assert last["status"] == "STRESSED"
+    assert "n'a rien" in last["next_gate"] or "pas un KILL" in \
+        last["next_gate"]
+    assert last["owner_action"].startswith("vincent:")

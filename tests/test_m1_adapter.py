@@ -283,8 +283,22 @@ def test_the_bundle_hash_is_supplied_not_invented():
 
 # ----------------------------------------------------- la parité (lente)
 
+@pytest.fixture(scope="module")
+def parity_run():
+    """UNE SEULE mesure de parite pour les deux tests lents.
+
+    Chacun rappelait `verify_parity()`, soit deux passages complets du
+    moteur sur l'archive reelle (~35 s chacun) pour la meme mesure. La
+    suite vivait deja a sept secondes de son plafond CI : payer deux fois
+    la meme chose etait la difference entre un plafond franchi et pas.
+    """
+    m = A.M1Measure()
+    return m, A.verify_parity(m)
+
+
 @pytest.mark.slow
-def test_the_reexpression_reproduces_the_frozen_exploration_numbers():
+def test_the_reexpression_reproduces_the_frozen_exploration_numbers(
+        parity_run):
     """LA LICENCE DU MODULE. Le candidat est importé (invariant 2), mais
     les deux témoins n'ont jamais existé en code — seuls leurs résultats
     ont survécu, dans la prereg `experiment-3-candidate-M1C1` :
@@ -294,7 +308,7 @@ def test_the_reexpression_reproduces_the_frozen_exploration_numbers():
     jusqu'à ce que le chiffre tombe : ce serait ajuster le témoin à la
     réponse qu'il est censé fournir indépendamment.
     """
-    rep = A.verify_parity()
+    _m, rep = parity_run
     assert rep["parity_ok"], rep["arms"]
     # 394 entrées : le même nombre que le run gelé (`BRIQUES.md`, parité
     # vérifiée). Une confirmation indépendante du Calmar.
@@ -302,12 +316,11 @@ def test_the_reexpression_reproduces_the_frozen_exploration_numbers():
 
 
 @pytest.mark.slow
-def test_the_resolvers_never_index_past_the_burnt_windows():
+def test_the_resolvers_never_index_past_the_burnt_windows(parity_run):
     """La preuve d'accès est le TIMESTAMP RÉELLEMENT INDEXÉ, jamais la
     fenêtre demandée : une preuve dérivée de la déclaration qu'elle
     prétend prouver n'est pas une preuve."""
-    m = A.M1Measure()
-    A.verify_parity(m)
+    m, _rep = parity_run
     b = m.verify_bounds()
     assert b["stayed_inside_burnt_windows"] is True
     assert b["access_max_ts"] < A.WINDOW[1]
