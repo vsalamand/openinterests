@@ -1,17 +1,24 @@
 # Control Tower — Machine V2
 
-*Vue régénérée depuis `REGISTRY.jsonl` et `MACHINE-FACTS.jsonl` (la vérité
-est dans les JSONL, jamais cette page). Spec : `docs/MACHINE-V2.md` §4. État
-au 2026-09-01.*
+*Vue régénérée depuis `REGISTRY.jsonl`, `MACHINE-FACTS.jsonl` et
+`PREREGISTRATIONS.jsonl` (la vérité est dans les JSONL, jamais cette page).
+Spec : `docs/MACHINE-V2.md` §4. État au 2026-09-02.*
 
-## KPI de finalité (§1.0) — la première ligne qu'on lit
+## Métriques primaires (§1.0bis) — la première ligne qu'on lit
 
-| time-to-micro-live | capital risqué / verdict | time-to-scale | R net réel | vitesse d'amélioration |
-|---|---|---|---|---|
-| — | — | — | — | — |
+| # | Métrique | Valeur | Source · pourquoi |
+|---|---|---|---|
+| 1 | **R net réel du portefeuille** | `UNKNOWN` | journal de fills réels S4/S5 — n'existe pas encore ; se construit avec le premier S4 (§7.7) |
+| 2 | **Time-to-first-real-risk** | `UNKNOWN` | prereg → journal de fills — n'existe pas encore ; se construit avec le premier S4 (§7.7). L'entrée en S4 au registre n'arrêterait pas cette horloge : c'est le fill qui compte |
+| 3 | **Time-to-economic-verdict** | `UNKNOWN` | prereg → REGISTRY.jsonl — aucune ligne `program_open` au registre de pré-enregistrement — aucun programme V2 n'a démarré d'horloge |
+| 4 | **R improvement velocity** | `UNKNOWN` | readouts machine (journal de fills) — n'existe pas encore ; se construit avec le premier S4 (§7.7) |
+| 5 | **Capital maximal perdable par verdict** | `UNKNOWN` | REGISTRY.jsonl — aucun verdict rendu — la métrique se lit PAR VERDICT, et 0 se lirait comme des verdicts déjà rendus à coût nul |
 
-*Aucun candidat n'a encore traversé le pipeline V2 ; M1-C1 (grandfathered)
-alimentera ces colonnes à partir de son GO micro-live éventuel.*
+*Les cinq metriques sont celles de MACHINE-V2 R3 §1.0bis, mesurees sur les
+sources append-only, jamais declarees. Aucun candidat n'a traverse le
+pipeline V2 : elles restent UNKNOWN, jamais 0. M1-C1 est grandfathered et
+HORS chemin critique V2 (§1.0bis) — le chemin critique est le premier
+candidat V2 jusqu'a son premier fill reel (metrique 2).*
 
 ## Candidats
 

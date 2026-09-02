@@ -40,6 +40,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from .. import prereg as _P
 from .appendonly import append_validated, parse_iso
 
 #: The statuses of §2, and nothing else.
@@ -84,6 +85,19 @@ REQUIRED = ("ts", "program", "candidate", "stage", "event", "commit",
             "sha_bundle", "capital_engaged_usd", "capital_max_loss_usd",
             "outcomes", "status")
 
+#: Optional, but ANNOUNCED — so the schema stops calling them typos.
+OPTIONAL = ("next_gate", "next_gate_earliest", "owner_action", "note",
+            "derived_from")
+
+#: §5bis.8's filiation, field for field: "ligne prereg et ligne registre
+#: portent le nom et le `sha_bundle` du legacy, le hash de règle commun, et
+#: le commit épinglé du code de règle". IMPORTED, never re-declared: the
+#: prereg line and the registry line carry the SAME filiation, and two
+#: definitions written side by side diverge — a filiation would then pass
+#: one auditor and fail the other, which is how a source becomes invalid
+#: after it was accepted.
+DERIVED_FROM_FIELDS = _P.DERIVED_FROM_FIELDS
+
 _OUTCOMES = ("sealed", "visible")
 
 DEFAULT_PATH = (Path(__file__).resolve().parents[4] / "docs" / "machine"
@@ -111,6 +125,36 @@ def load(path=DEFAULT_PATH) -> list:
             raise RegistryError(f"{path}:{n}: unparseable JSONL line ({e}) — "
                                 "a dropped line is a state that never was")
     return out
+
+
+def filiation_problems(entry: dict) -> list:
+    """What is wrong with this line's §5bis filiation (empty = clean or
+    absent). Shared by the schema and by the Control Tower's throttle.
+
+    A FILIATION IS A PERMISSION, SO IT IS CHECKED LIKE ONE. It buys two
+    things a candidate cannot otherwise have: entry into the registry at
+    FROZEN without an S1 of its own, and exemption from the §5 monthly
+    freeze throttle. Both are exactly what a new hypothesis would want to
+    wear as a costume. So the four fields of §5bis.8 are demanded here,
+    once, and every consumer of the permission asks THIS function rather
+    than testing `if entry.get("derived_from")` — a truthiness test grants
+    the exemption to `{"x": 1}`.
+    """
+    df = entry.get("derived_from")
+    if df is None:
+        return []
+    return _P.filiation_shape_problems(df, entry.get("candidate"))
+
+
+def is_migration(entry: dict) -> bool:
+    """True iff this line carries a filiation that VALIDATES.
+
+    The distinction the whole clause rests on. `entry.get("derived_from")`
+    answers "does it claim an ancestor?"; this answers "has it produced
+    one?". Only the second may open a door.
+    """
+    return (entry.get("derived_from") is not None
+            and not filiation_problems(entry))
 
 
 def validate_schema(entry: dict) -> list:
@@ -160,9 +204,8 @@ def validate_schema(entry: dict) -> list:
         problems.append(
             f"stage {stage!r} et status {st!r} divergent — la convention "
             f"§4.1 est `S_<STATUS>`, ici {'S_' + st!r}")
-    unknown = [k for k in entry
-               if k not in REQUIRED + ("next_gate", "next_gate_earliest",
-                                       "owner_action", "note")]
+    problems += filiation_problems(entry)
+    unknown = [k for k in entry if k not in REQUIRED + OPTIONAL]
     if unknown:
         # NOT an error: the spec's example is a shape, not a closed schema,
         # and a future stage may need a field. But an unannounced key is
@@ -186,12 +229,27 @@ def validate_transitions(entries: list) -> list:
     graph itself.
     """
     problems = []
-    last, bundles = {}, {}
+    last, bundles, filiations = {}, {}, {}
     for i, e in enumerate(entries, 1):
         cand = e.get("candidate")
         st, ev = e.get("status"), e.get("event")
         if st not in STATUSES:
             continue                     # already reported by the schema
+
+        # FILIATION IDENTITY, same protection as `sha_bundle` below. §5bis.8
+        # calls the filiation auditable; an ancestry that changes under a
+        # constant name is an ancestry rewritten after the fact, and it is
+        # what decides both the entry point and the throttle exemption.
+        df = e.get("derived_from")
+        if df is not None:
+            known = filiations.get(cand)
+            if known is not None and known != df:
+                problems.append(
+                    f"ligne {i} ({cand}) : derived_from change "
+                    f"({known} -> {df}) — la filiation §5bis fait partie de "
+                    "l'identité du migré ; la voir bouger, c'est voir une "
+                    "ascendance réécrite après coup")
+            filiations.setdefault(cand, df)
 
         # IDENTITY. §1.1: the candidate IS the sha256 of its frozen bundle,
         # and "toute modification = nouveau candidat, nouveau T0, preuve
@@ -224,14 +282,28 @@ def validate_transitions(entries: list) -> list:
 
         prev = last.get(cand)
         if prev is None:
-            # ENTRY POINT. A named exception, never a general derogation.
-            if st != "EXPLORING" and cand not in GRANDFATHERED:
+            # ENTRY POINT. Two exceptions, both narrow, never a general
+            # derogation:
+            #   - GRANDFATHERED, a list of proper names (M1-C1);
+            #   - a §5bis legacy re-instantiation, which enters AT ITS
+            #     FREEZE and nowhere above it. §5bis.4 declares S1 consumed
+            #     by reference to the legacy trial registry and forbids
+            #     replaying it, and §5bis.6 makes the freeze commit the new
+            #     T0: there is no EXPLORING for it to pass through. One
+            #     notch, not two — entering at STRESSED or beyond would
+            #     skip the crash-test, which is the only thing that can
+            #     still kill this candidate on burnt windows.
+            if st == "FROZEN" and is_migration(e):
+                pass
+            elif st != "EXPLORING" and cand not in GRANDFATHERED:
                 problems.append(
                     f"ligne {i} ({cand}) : entre le registre en {st!r} et "
                     "non EXPLORING. Seuls les candidats nommés dans "
-                    f"GRANDFATHERED ({', '.join(GRANDFATHERED)}) le "
-                    "peuvent — un challenger qui apparaît en cours de "
-                    "pipeline a sauté les stages censés pouvoir le tuer")
+                    f"GRANDFATHERED ({', '.join(GRANDFATHERED)}) et les "
+                    "ré-instanciations legacy §5bis (en FROZEN, filiation "
+                    "complète) le peuvent — un challenger qui apparaît en "
+                    "cours de pipeline a sauté les stages censés pouvoir "
+                    "le tuer")
             last[cand] = st
             continue
         if prev in TERMINAL:

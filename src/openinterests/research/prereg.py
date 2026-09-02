@@ -68,37 +68,165 @@ def _digest(entry: dict) -> str:
 #: seul candidat actif à la fois » du comex du 2026-08-16 (4/4).
 CANDIDATE = "candidate_rule"
 
+#: LA FILIATION DE §5bis, champ par champ. MACHINE-V2 R3 §5bis.8 exige que
+#: « ligne prereg et ligne registre portent le nom et le `sha_bundle` du
+#: legacy, le hash de règle commun, et le commit épinglé du code de règle ».
+#: Trois sur quatre ne sont pas une filiation auditable : c'est une
+#: filiation qu'il faut croire, et le mot du protocole est « auditable ».
+DERIVED_FROM_FIELDS = ("candidate", "sha_bundle_legacy", "sha_rule", "commit")
 
-def active_candidate(entries: list) -> "dict | None":
-    """La règle candidate ouverte, ou None.
 
-    LE VERROU DU COMEX (2026-08-16, invariant P3) : un seul candidat
-    actif à la fois. Deux candidats en vol sur la même population et
-    l'attribution est perdue — on saurait que quelque chose a bougé,
-    jamais lequel des deux l'a fait.
+def filiation_shape_problems(derived_from, owner: "str | None" = None) -> list:
+    """Ce qui cloche dans la FORME d'une filiation (vide = propre).
+
+    LA MÊME FONCTION POUR LES DEUX AUDITEURS. §5bis.8 fait porter la même
+    filiation à la ligne prereg ET à la ligne registre
+    (`machine/registry.py`), et deux vérifications écrites séparément
+    finissent par diverger — une filiation passerait l'un et échouerait
+    l'autre, ce qui est la manière la plus discrète de rendre une source
+    invalide après l'avoir écrite. La forme se juge ici, une fois ; chaque
+    auditeur ajoute ensuite ce que son fichier seul peut vérifier.
+    """
+    if not isinstance(derived_from, dict):
+        return [f"derived_from doit être un objet portant "
+                f"{', '.join(DERIVED_FROM_FIELDS)}, pas {derived_from!r} — "
+                "une filiation en prose se lit, elle ne s'audite pas"]
+    problems = []
+    missing = [k for k in DERIVED_FROM_FIELDS
+               if derived_from.get(k) in (None, "")]
+    if missing:
+        problems.append(
+            f"filiation §5bis.8 incomplète — manque : {', '.join(missing)} ; "
+            "le protocole exige le nom et le `sha_bundle` du legacy, le "
+            "hash de règle commun et le commit épinglé du code de règle : "
+            "trois sur quatre est une filiation qu'il faut croire")
+    extra = [k for k in derived_from if k not in DERIVED_FROM_FIELDS]
+    if extra:
+        problems.append(
+            f"champs inconnus dans derived_from : {extra} — la filiation "
+            "est une liste fermée (§5bis.8)")
+    if owner is not None and derived_from.get("candidate") == owner:
+        problems.append(
+            f"filiation circulaire : {owner!r} se déclare dérivé de "
+            "lui-même — un candidat sans ancêtre réel, avec l'apparence "
+            "qui achèterait l'exemption §5bis")
+    return problems
+
+
+def open_candidates(entries: list) -> list:
+    """Toutes les règles candidates OUVERTES, dans l'ordre du fichier.
 
     Une candidate est ouverte tant qu'aucune entrée POSTÉRIEURE ne la
     ferme (`closes: <nom>`). La fermeture est une ligne de plus dans un
     journal en append seul, jamais une édition : le registre garde la
     trace de ce qui a été tenté ET de ce qui a été conclu, ce qui est
     précisément ce qu'un registre effaçable ne prouve plus.
+
+    PLURIEL DEPUIS MACHINE-V2 R3. Le verrou du comex (2026-08-16) n'a
+    jamais admis qu'une seule ouverte, et pendant un an c'était vrai.
+    §5bis.11 rend l'état à deux LÉGITIME et même obligatoire : « le legacy
+    continue intact » pendant que le migré vit. Une fonction qui rend « la »
+    candidate active devait donc en choisir une, et choisissait la première
+    — c'est-à-dire le legacy, y compris quand l'appelant parlait du migré.
     """
     closed = {e.get("closes") for e in entries if e.get("closes")}
-    for e in entries:
-        if e.get("kind") == CANDIDATE and e.get("name") not in closed:
-            return e
-    return None
+    return [e for e in entries
+            if e.get("kind") == CANDIDATE and e.get("name") not in closed]
+
+
+def active_candidate(entries: list) -> "dict | None":
+    """La PREMIÈRE règle candidate ouverte, ou None.
+
+    LE VERROU DU COMEX (2026-08-16, invariant P3) : un seul candidat
+    actif à la fois. Deux candidats en vol sur la même population et
+    l'attribution est perdue — on saurait que quelque chose a bougé,
+    jamais lequel des deux l'a fait.
+
+    Conservée telle quelle pour les appelants qui veulent une candidate à
+    nommer dans un message. Toute DÉCISION passe par `open_candidates` :
+    depuis §5bis l'ensemble peut avoir deux éléments, et décider sur le
+    premier serait décider sur le legacy en croyant parler du migré.
+    """
+    opened = open_candidates(entries)
+    return opened[0] if opened else None
+
+
+def migrations_of(entries: list, legacy: str) -> list:
+    """Les ré-instanciations déjà inscrites pour ce candidat legacy.
+
+    Compte les LIGNES, jamais les vivantes : §5bis dit « UNE SEULE FOIS »
+    et §5bis.10 « aucune troisième ré-instanciation ». Si un migré tué
+    libérait l'occasion, un KILL en S2 deviendrait un droit de rejouer —
+    exactement ce que §S2.10 refuse déjà au niveau du programme.
+    """
+    return [e for e in entries
+            if isinstance(e.get("derived_from"), dict)
+            and e["derived_from"].get("candidate") == legacy]
+
+
+def _check_filiation(entries: list, derived_from, owner: str) -> dict:
+    """La clause §5bis, rendue structurelle. Refuse, ou rend le legacy.
+
+    §5bis corrige une ERREUR DE CLASSIFICATION du throttle : ré-instancier
+    à l'identique une règle déjà gelée n'ajoute aucune hypothèse, donc ne
+    consomme pas le quota mensuel. Une exemption de frein
+    anti-multiple-testing est exactement ce qu'une hypothèse neuve a
+    intérêt à porter comme déguisement — ce qui suit vérifie donc chaque
+    condition testable ICI, dans le fichier lui-même, plutôt que de faire
+    confiance à la ligne qu'on est en train d'écrire.
+
+    Ce qui N'EST PAS vérifiable ici, et qui est donc dit plutôt que tu :
+    l'identité stricte des règles, paramètres, features et sizing
+    (§5bis.1-3) vit dans le code de la règle et son hash ; l'absence de
+    regard forward (§5bis.5) vit dans `docs/v5/LOOKS.jsonl` ; l'interdit
+    de fenêtre (§5bis.7) vit dans `DATA-EPOCHS.md` et dans l'allowlist du
+    driver S2. Chacune a son gardien ; aucune n'est présumée par celui-ci.
+    """
+    shape = filiation_shape_problems(derived_from, owner)
+    if shape:
+        raise ValueError(" ; ".join(shape))
+
+    legacy_name = derived_from["candidate"]
+    legacy = next((e for e in entries if e.get("name") == legacy_name), None)
+    if legacy is None or legacy.get("kind") != CANDIDATE:
+        raise ValueError(
+            f"« {legacy_name} » n'est pas une règle candidate inscrite dans "
+            "ce registre — une filiation qui ne pointe sur rien n'est pas "
+            "auditable, elle affirme un ancêtre")
+    if legacy.get("derived_from"):
+        # §5bis.10 : « tout candidat dérivé d'un candidat migré est un
+        # candidat V2 ORDINAIRE : throttle plein ». Une chaîne de
+        # filiations ferait du throttle une formalité.
+        raise ValueError(
+            f"« {legacy_name} » est lui-même une ré-instanciation §5bis — "
+            "un candidat dérivé d'un migré est un candidat V2 ORDINAIRE, "
+            "throttle plein (§5bis.10). Aucune chaîne de filiations")
+    if legacy_name not in {e.get("name") for e in open_candidates(entries)}:
+        # §5bis exige un legacy VIVANT. Une fermeture EST un verdict rendu.
+        raise ValueError(
+            f"« {legacy_name} » est CLOS — §5bis ne migre qu'un candidat "
+            "vivant sous son protocole propre (aucun verdict KILL / "
+            "INDÉTERMINÉ). Migrer après un verdict ressusciterait une "
+            "preuve close")
+    already = migrations_of(entries, legacy_name)
+    if already:
+        raise ValueError(
+            f"« {legacy_name} » a déjà été ré-instancié par "
+            f"« {already[0].get('name')} » — §5bis n'en autorise QU'UNE, "
+            "vivante ou tuée (§5bis.10 : aucune troisième "
+            "ré-instanciation)")
+    return legacy
 
 
 def close_candidate(path, *, name: str, verdict: str, ts: str) -> dict:
     """Ferme une règle candidate — et libère le verrou pour la suivante."""
     path = Path(path)
     entries = load(path)
-    open_c = active_candidate(entries)
-    if open_c is None or open_c.get("name") != name:
+    opened = [e.get("name") for e in open_candidates(entries)]
+    if name not in opened:
         raise ValueError(
-            f"« {name} » n'est pas la candidate ouverte — "
-            f"ouverte : {open_c.get('name') if open_c else 'aucune'}")
+            f"« {name} » n'est pas une candidate ouverte — "
+            f"ouvertes : {', '.join(opened) if opened else 'aucune'}")
     entry = {"closes": name, "verdict": verdict, "ts": ts}
     entry["sha"] = _digest(entry)
     with open(path, "a", encoding="utf-8") as fh:
@@ -109,7 +237,8 @@ def close_candidate(path, *, name: str, verdict: str, ts: str) -> dict:
 def register(path, *, name: str, hypothesis: str, threshold, population: str,
              exclusions: str, metric: str, ts: str,
              exploratory: bool = False, fixed_by: "str | None" = None,
-             kind: "str | None" = None, axes: "dict | None" = None) -> dict:
+             kind: "str | None" = None, axes: "dict | None" = None,
+             derived_from: "dict | None" = None) -> dict:
     """Inscrit une hypothèse et la rend. Refuse d'écraser un nom existant.
 
     `exploratory=True` inscrit une lecture qui NE DÉCIDE RIEN — la sonde
@@ -128,16 +257,36 @@ def register(path, *, name: str, hypothesis: str, threshold, population: str,
     L'enforcement arrive AVEC la première candidate et pas avant, comme
     le comex l'a demandé : un verrou construit spéculativement se serait
     révélé faux au premier usage réel.
+
+    `derived_from` inscrit une RÉ-INSTANCIATION LEGACY au sens de
+    MACHINE-V2 R3 §5bis, et c'est la SEULE chose qui fasse céder le verrou
+    — une fois par candidat legacy, jamais en chaîne. Voir
+    `_check_filiation` : la clause est une correction de classification du
+    throttle, pas une porte ; le vérifier ailleurs que dans le code qui
+    écrit la ligne reviendrait à redemander à quelqu'un de s'en souvenir,
+    ce que ce module tout entier existe pour éviter.
     """
     path = Path(path)
     entries = load(path)
+    if derived_from is not None and kind != CANDIDATE:
+        # Une filiation portée par une lecture ordinaire n'est vérifiée
+        # par rien et ne dispense de rien : elle ne pourrait que tromper
+        # un lecteur du registre.
+        raise ValueError(
+            "`derived_from` n'a de sens que sur une règle candidate "
+            f"(kind={CANDIDATE!r}) : c'est la clause §5bis de MACHINE-V2, "
+            "pas une annotation libre")
     if kind == CANDIDATE:
-        open_c = active_candidate(entries)
-        if open_c is not None:
+        opened = open_candidates(entries)
+        if derived_from is not None:
+            _check_filiation(entries, derived_from, name)
+        elif opened:
             raise ValueError(
-                f"« {open_c.get('name')} » est déjà la règle candidate "
+                f"« {opened[0].get('name')} » est déjà la règle candidate "
                 "active — un seul candidat à la fois (verrou du comex "
-                "2026-08-16). La fermer d'abord (close_candidate).")
+                "2026-08-16). La fermer d'abord (close_candidate), ou "
+                "inscrire une ré-instanciation legacy §5bis conforme "
+                "(`derived_from`).")
         if not axes:
             raise ValueError(
                 "une règle candidate doit déclarer `axes` : le signe "
@@ -166,6 +315,8 @@ def register(path, *, name: str, hypothesis: str, threshold, population: str,
         entry["kind"] = kind
     if axes:
         entry["axes"] = axes
+    if derived_from:
+        entry["derived_from"] = dict(derived_from)
     missing = [k for k in REQUIRED if entry.get(k) in (None, "")]
     if missing:
         raise ValueError(f"champs manquants : {', '.join(missing)}")

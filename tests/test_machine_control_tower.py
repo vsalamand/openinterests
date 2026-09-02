@@ -49,12 +49,18 @@ def _asof(when="2026-09-01T00:00:00Z"):
 
 # --------------------------------------- plus rien n'est injecté à la main
 
-def test_render_takes_only_the_two_sources():
+def test_render_takes_only_append_only_sources():
     """Il ne doit exister AUCUN paramètre par lequel taper un chiffre sur
-    la page — c'est l'objection 3 dans sa forme la plus courte."""
+    la page — c'est l'objection 3 dans sa forme la plus courte.
+
+    Trois sources depuis §1.0bis : `PREREGISTRATIONS.jsonl` s'ajoute parce
+    que les métriques 2 et 3 démarrent à `programme_open`, qui n'existe
+    que là. La propriété n'a pas changé — le nombre de sources n'a jamais
+    été la garantie, leur NATURE l'est : append-only, committée, hachée.
+    Un quatrième paramètre libre serait la régression."""
     import inspect
     params = list(inspect.signature(CT.render).parameters)
-    assert params == ["reg_entries", "fact_entries"], params
+    assert params == ["reg_entries", "fact_entries", "prereg_entries"], params
 
 
 def test_the_selection_denominator_is_computed_not_typed():
@@ -289,7 +295,10 @@ def test_an_unrelated_note_dated_later_MOVES_NOTHING():
     pas seulement distincts."""
     note = {"kind": "machine_note", "slot": "kpi", "text": "note anodine",
             "ts": "2026-10-05T00:00:00Z"}
-    assert CT.as_of(FACTS) == CT.as_of(FACTS + [note]) == "2026-09-01"
+    # Pas de date en dur : l'horloge avance légitimement à chaque mandat,
+    # et ce qui est épinglé est l'INVARIANCE, pas la valeur du jour.
+    assert CT.as_of(FACTS) == CT.as_of(FACTS + [note])
+    assert CT.as_of(FACTS) != "2026-10-05"
     with pytest.raises(CT.TowerError) as e:
         CT.counters(REG, FACTS + [note])
     assert "POSTÉRIEURES" in str(e.value)
@@ -350,8 +359,19 @@ def test_an_as_of_BEFORE_the_most_recent_freeze_is_refused():
 
 
 def test_the_real_source_declares_its_clock():
-    assert F.as_of_declared(FACTS) is not None
-    assert CT.as_of(FACTS) == "2026-09-01"
+    """L'horloge de la vraie source est DÉCLARÉE, et c'est la DERNIÈRE
+    déclaration qui fait foi — comme toute correction append-only ici.
+
+    Épinglé sans date en dur : l'horloge avance à chaque mandat, et un
+    littéral ferait de chaque avance une réparation de test plutôt qu'une
+    décision. Ce qui doit tenir est la chaîne : dernier fait `as_of` →
+    valeur rendue → aucune entrée postérieure."""
+    declared = [e for e in FACTS if e.get("kind") == "as_of"]
+    assert declared, "la source réelle ne déclare aucune horloge"
+    assert F.as_of_declared(FACTS) == F.parse_iso(declared[-1]["as_of"])
+    assert CT.as_of(FACTS) == F.parse_iso(
+        declared[-1]["as_of"]).date().isoformat()
+    CT.counters(REG, FACTS)          # cohérence horloge / entrées
 
 
 def test_check_stays_deterministic_because_the_clock_is_committed():
@@ -372,11 +392,16 @@ def test_the_grandfathering_suffix_is_derived_from_the_line_itself():
     assert "grandfathered" not in without
 
 
-def test_the_kpi_row_is_dashes_not_zeros():
-    """Un 0 en time-to-micro-live se lirait comme « immédiat ». `UNKNOWN`
-    n'est jamais `FLAT` (CLAUDE.md §5)."""
+def test_the_kpi_row_is_UNKNOWN_not_zeros():
+    """Un 0 en time-to-first-real-risk se lirait comme « immédiat ».
+    `UNKNOWN` n'est jamais `FLAT` (CLAUDE.md §5).
+
+    Les cinq colonnes de tirets de R2 sont devenues cinq lignes nommées et
+    CALCULÉES (§1.0bis, R3) — le détail vit dans
+    `tests/test_machine_primary_metrics.py`. Ce qui est épinglé ici est
+    l'invariant qui n'a pas bougé : jamais de 0 à la place d'un inconnu."""
     page = CT.render([], [])
-    assert "| — | — | — | — | — |" in page
+    assert f"`{CT.UNKNOWN}`" in page
     assert "| 0 |" not in page
 
 

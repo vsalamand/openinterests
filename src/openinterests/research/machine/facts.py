@@ -40,6 +40,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from . import registry as R
 from .appendonly import append_validated, parse_iso  # noqa: F401 (re-export)
 
 #: Pre-V2 frozen candidates (selection denominator), per-programme S1
@@ -114,6 +115,13 @@ def validate_entry(entry: dict) -> list:
                 f"frozen_at_is_upper_bound doit être un BOOLÉEN, pas {ub!r} "
                 "— la nature d'une date de gel se déclare, elle ne se "
                 "devine pas")
+        # A freeze may be a §5bis legacy re-instantiation, which the §5
+        # throttle does not count. That exemption is decided from the SAME
+        # four fields wherever the freeze is recorded — if it were checked
+        # only on the registry side, a migration known through a fact alone
+        # would obtain (or lose) the exemption for no reason but which file
+        # happens to carry it.
+        problems += R.filiation_problems(entry)
     if kind == "as_of":
         declared = parse_iso(entry.get("as_of"))
         asserted = parse_iso(entry.get("ts"))

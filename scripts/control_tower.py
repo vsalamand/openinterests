@@ -18,12 +18,14 @@ refuse on a source that does not validate, rather than drawing it anyway.
 
 NOTHING IS INJECTED BY HAND
 ---------------------------
-There is no `--context`. The page is drawn from two append-only sources and
-nothing else: `REGISTRY.jsonl` (candidate transitions, §4.1) and
+There is no `--context`. The page is drawn from three append-only sources
+and nothing else: `REGISTRY.jsonl` (candidate transitions, §4.1),
 `MACHINE-FACTS.jsonl` (the pre-V2 selection denominator, the per-programme
-S1 budgets, the page's prose). A flag that let the caller type the
-selection denominator onto the page would be a hand-maintained counter one
-level further from view.
+S1 budgets, the page's prose) and `PREREGISTRATIONS.jsonl` (read ONLY for
+its `program_open` lines, which start metrics 2 and 3 of §1.0bis). A flag
+that let the caller type the selection denominator — or a primary metric —
+onto the page would be a hand-maintained counter one level further from
+view.
 """
 from __future__ import annotations
 
@@ -46,13 +48,14 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--registry", default=str(R.DEFAULT_PATH))
     ap.add_argument("--facts", default=str(F.DEFAULT_PATH))
+    ap.add_argument("--prereg", default=str(CT.PREREG_PATH))
     ap.add_argument("--check", action="store_true",
                     help="diff against the committed page; never writes")
     ap.add_argument("-o", "--out", default=None,
                     help="write here ('-' = stdout); default: stdout")
     a = ap.parse_args(argv)
     try:
-        text = CT.build(a.registry, a.facts)
+        text = CT.build(a.registry, a.facts, a.prereg)
     except CT.TowerError as e:
         raise SystemExit(str(e))
     if a.check:
