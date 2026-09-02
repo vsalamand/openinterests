@@ -184,10 +184,17 @@ def test_signal_parity_catches_a_round_trip_through_storage():
 
 # ------------------------------------------------------------ le gate
 
-def _cycle(t, conforming=True, boundary=None, cycle_id=None):
+def _cycle(t, conforming=True, boundary=None, cycle_id=None,
+           evidence=True):
+    """Un cycle de test. `evidence` porte ce que le collecteur joint
+    réellement : la parité a été exercée, et au moins un coin évalué. Un
+    cycle qui se déclare conforme sans ces champs ne crédite rien —
+    c'est le garde de non-vacuité de `gate_status`."""
     return {"event": "cycle", "t": t, "conforming": conforming,
             "cycle_id": cycle_id if cycle_id is not None else t,
-            "boundary": boundary if boundary is not None else t}
+            "boundary": boundary if boundary is not None else t,
+            "parity_exercised": bool(evidence),
+            "coins_ok": ["BTC", "ETH"] if evidence else []}
 
 
 def _signal(t, cycle_id):
@@ -527,3 +534,50 @@ def test_the_real_journal_is_invalidated_and_credits_nothing():
     assert st["invalidated"] is True
     assert st["signals_end_to_end"] == 0
     assert st["earliest_first_real_risk_ts"] is None
+
+
+# ===== inventaire « zéro travail vérifiable » — le dernier chemin ouvert ===
+
+def test_a_cycle_claiming_conformity_WITHOUT_evidence_credits_no_day():
+    """LE CHEMIN QUI RESTAIT. `data_parity` et `signal_parity` refusent
+    désormais de rendre vert sans avoir comparé — mais `gate_status`, lui,
+    croyait le champ `conforming` sur parole.
+
+    Une ligne de cycle portant `conforming: true` sans preuve de travail
+    créditait donc une journée d'horloge. Zéro barre, zéro coin, zéro
+    signal : rien de vérifiable, donc rien de crédité."""
+    now = 100 * DAY
+    hollow = {"event": "cycle", "t": now - 30 * DAY, "cycle_id": 1,
+              "conforming": True}          # aucune preuve jointe
+    st = SH.gate_status([hollow], now_ts=now, testnet_start=now - 30 * DAY,
+                        prelive_gate_passed=True)
+    assert st["cycles_conforming"] == 0
+    assert st["clocks"]["parity"]["start"] is None
+    assert st["ready"] is False
+
+
+@pytest.mark.parametrize("evidence", [
+    {"parity_exercised": False, "coins_ok": ["BTC"], "signals": 0},
+    {"parity_exercised": True, "coins_ok": [], "signals": 0},
+])
+def test_zero_bars_or_zero_coins_never_counts(evidence):
+    """Les deux formes de vacuité, séparément : la parité n'a rien
+    exercé, ou aucun coin n'a été évalué."""
+    now = 100 * DAY
+    ln = {"event": "cycle", "t": now - 30 * DAY, "cycle_id": 1,
+          "conforming": True, **evidence}
+    st = SH.gate_status([ln], now_ts=now, testnet_start=now - 30 * DAY,
+                        prelive_gate_passed=True)
+    assert st["cycles_conforming"] == 0
+
+
+def test_a_cycle_WITH_evidence_does_count():
+    """La contrepartie, sans laquelle le garde bloquerait tout."""
+    now = 100 * DAY
+    ln = {"event": "cycle", "t": now - 30 * DAY, "cycle_id": 1,
+          "conforming": True, "parity_exercised": True,
+          "coins_ok": ["BTC", "ETH"], "signals": 0}
+    st = SH.gate_status([ln], now_ts=now, testnet_start=now - 30 * DAY,
+                        prelive_gate_passed=True)
+    assert st["cycles_conforming"] == 1
+    assert st["clocks"]["parity"]["start"] == now - 30 * DAY

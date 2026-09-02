@@ -458,7 +458,23 @@ def gate_status(lines: list, *, now_ts: int, testnet_start: "int | None",
     # qu'un audit doit pouvoir voir.
     invalidations = [ln for ln in lines if ln.get("event") == "invalidate"]
     cycles = [ln for ln in lines if ln.get("event") == "cycle"]
-    conforming = [ln for ln in cycles if ln.get("conforming")]
+    # UN CYCLE NE SE DÉCLARE PAS CONFORME : IL LE PROUVE.
+    #
+    # `data_parity` et `signal_parity` refusent maintenant de rendre vert
+    # sans avoir comparé quoi que ce soit — mais ce gate-ci croyait le
+    # champ `conforming` sur parole. Une ligne portant `conforming: true`
+    # sans preuve de travail créditait donc une journée d'horloge vers le
+    # capital réel. Dernier chemin de la famille « zéro travail
+    # vérifiable », recensé sur demande de Vincent le 2026-09-02.
+    #
+    # La preuve exigée est celle que le collecteur joint déjà : la parité
+    # a été EXERCÉE, et au moins un coin a été évalué. Fail-closed — une
+    # ligne écrite par une version antérieure, sans ces champs, ne compte
+    # pas : on ne crédite pas un travail qu'on ne peut pas constater.
+    conforming = [ln for ln in cycles
+                  if ln.get("conforming")
+                  and ln.get("parity_exercised") is True
+                  and ln.get("coins_ok")]
     fixes = [ln for ln in lines if ln.get("event") == "infra_fix"]
     # UN SIGNAL NE COMPTE QUE S'IL A ÉTÉ COMPARÉ DE BOUT EN BOUT.
     #
