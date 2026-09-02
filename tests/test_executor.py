@@ -956,23 +956,76 @@ def test_F5_oracles_across_every_surface(tmp_path):
     assert illegal_seen, "aucun refus mesuré — l'oracle ne prouve rien"
 
 
-def test_F6_target_is_computed_once(tmp_path):
-    """F6 — la cible de `fill` et `reconcile` se calculait à la main dans
-    `replay()` ET dans `_write()`. Prouvé par EFFET : les deux chemins
-    rendent le même état pour la même ligne, sur toute la grille des
-    quantités."""
+def _fill_journal(tmp_path, name, total=3.0, have=0.0):
+    """Un ordre accusé, éventuellement partiellement exécuté."""
+    j = E.Journal(tmp_path / name)
+    e = E.Executor(j, FakeExchange(), candidate=CAND)
+    cid = E.cloid(CAND, "BTC", BOUNDARY, "open")
+    j.append({"event": "intent", "cloid": cid, "coin": "BTC", "side": 1,
+              "sz": total, "boundary": BOUNDARY})
+    j.append({"event": "ack", "cloid": cid, "coin": "BTC"})
+    if have:
+        j.append({"event": "fill", "cloid": cid, "coin": "BTC",
+                  "filled_sz": have, "total_sz": total})
+    return j, e, cid
+
+
+def _only_fill(monkeypatch, answer):
+    """Détourne la fonction autoritative POUR `fill` seulement, en
+    délégant le reste au vrai calcul. Aucune lecture de source : on change
+    la réponse et on regarde qui la suit."""
+    real = E.target_state
+
+    def stub(event, rec, current):
+        return answer if event == "fill" else real(event, rec, current)
+
+    monkeypatch.setattr(E, "target_state", stub)
+
+
+def test_F6_the_WRITE_DOOR_asks_the_authoritative_function(tmp_path,
+                                                           monkeypatch):
+    """F6.2 — LE TEST QUI SÉPARE « unifié » de « d'accord ».
+
+    L'ancien test vérifiait que les deux chemins TOMBAIENT D'ACCORD sur
+    trois cas de quantités. Deux copies identiques tombent d'accord, et
+    continueraient jusqu'à ce que l'une bouge : il prouvait un accord, pas
+    une unicité — et la porte d'écriture gardait bien sa propre copie.
+
+    Ici, la fonction autoritative rend une cible ILLÉGALE depuis
+    `SUBMITTED`. Si la porte la consulte, elle refuse ; si elle recalcule
+    dans son coin, elle trouve une cible légale et écrit. Une copie
+    survivante ne peut pas passer ce test.
+    """
+    j, e, cid = _fill_journal(tmp_path, "f6-door.jsonl")
+    assert E.RECONCILED not in E.TRANSITIONS[E.SUBMITTED]   # le piège est bien un piège
+    _only_fill(monkeypatch, E.RECONCILED)
+    with pytest.raises(E.ExecutorRefusal, match="transition"):
+        e.record_fill(cid, "BTC", 3.0, 3.0)
+    # Et rien n'a été écrit : le refus tombe AVANT l'octet.
+    assert E.replay(j.read())[cid]["state"] == E.SUBMITTED
+
+
+def test_F6_the_REPLAY_asks_the_same_authoritative_function(tmp_path,
+                                                            monkeypatch):
+    """F6.1 — l'autre chemin suit la même réponse. Ensemble, les deux
+    tests disent : il y a UNE définition, et les deux chemins la lisent."""
+    j, e, cid = _fill_journal(tmp_path, "f6-replay.jsonl")
+    _only_fill(monkeypatch, E.CANCELLED)          # légal depuis SUBMITTED
+    e.record_fill(cid, "BTC", 3.0, 3.0)
+    assert E.replay(j.read())[cid]["state"] == E.CANCELLED
+    # …et sans le détournement, la même ligne rend la VRAIE cible.
+    monkeypatch.undo()
+    assert E.replay(j.read())[cid]["state"] == E.FILLED
+
+
+def test_F6_the_semantics_of_the_grid_are_unchanged(tmp_path):
+    """La sémantique ne bouge pas : sur toute la grille des quantités, la
+    cible reste celle d'avant l'unification."""
     for have, add, total, expect in [(0, 1.0, 3.0, E.PARTIAL),
                                      (2.0, 1.0, 3.0, E.FILLED),
                                      (0, 3.0, 3.0, E.FILLED)]:
-        j = E.Journal(tmp_path / f"t{have}{add}.jsonl")
-        e = E.Executor(j, FakeExchange(), candidate=CAND)
-        cid = E.cloid(CAND, "BTC", BOUNDARY, "open")
-        j.append({"event": "intent", "cloid": cid, "coin": "BTC", "side": 1,
-                  "sz": total, "boundary": BOUNDARY})
-        j.append({"event": "ack", "cloid": cid, "coin": "BTC"})
-        if have:
-            j.append({"event": "fill", "cloid": cid, "coin": "BTC",
-                      "filled_sz": have, "total_sz": total})
+        j, e, cid = _fill_journal(tmp_path, f"f6-{have}{add}.jsonl",
+                                  total, have)
         cur = E.replay(j.read())[cid]
         rec = {"event": "fill", "cloid": cid, "coin": "BTC",
                "filled_sz": add, "total_sz": total}

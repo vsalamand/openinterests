@@ -506,17 +506,15 @@ class Executor:
             return self.j.append(rec)
         orders = self.state() if orders is None else orders
         cur = orders.get(cid)
-        if ev == "fill":
-            filled = (cur or {}).get("filled_sz", 0) + rec.get("filled_sz", 0)
-            total = rec.get("total_sz") or (cur or {}).get("sz")
-            target = FILLED if (total is not None
-                                and filled >= total) else PARTIAL
-        elif ev == "reconcile":
-            target = rec.get("state", RECONCILED)
-        elif ev in ("stop_placed", "stop_removed"):
-            return self.j.append(rec)
-        else:
-            target = EVENT_TARGET.get(ev)
+        # LA CIBLE SE DEMANDE, ELLE NE SE RECALCULE PAS. Cette porte
+        # gardait sa PROPRE copie du calcul de `fill` et de `reconcile` —
+        # les deux seules cibles qui se calculent, c'est-à-dire exactement
+        # les deux que `target_state` existait pour unifier. Les deux
+        # copies étaient d'accord, et l'auraient été jusqu'à ce que l'une
+        # bouge : c'est la définition d'un invariant annoncé et non tenu.
+        # `stop_placed`/`stop_removed` ne visent aucun état : `target_state`
+        # rend `None`, et le `None` ci-dessous les journalise tels quels.
+        target = target_state(ev, rec, cur)
         if target is None:
             return self.j.append(rec)
         if cur is None:

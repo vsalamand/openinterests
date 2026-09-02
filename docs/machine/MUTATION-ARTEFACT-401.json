@@ -1,78 +1,104 @@
 {
- "genere": "2026-09-02T17:48:47Z",
+ "genere": "2026-09-02T17:59:50Z",
  "objet": "F5.4 — campagne REJOUEE sur la composition de la livraison 1 (machine a etats + transport). Le lot d'origine a ete decoupe en deux : onze tests de la porte pre-live ont quitte tests/test_hl_transport.py, dont ceux qui couvraient F4.3, extraits vers test_F4_3_a_BROKEN_withdrawal_call_is_not_a_refusal_by_the_exchange. Un artefact mesure sur une autre composition ne dit rien de celle-ci.",
  "suites": [
   "tests/test_executor.py",
   "tests/test_hl_transport.py"
  ],
- "mutations_totales": 11,
+ "mutations_totales": 13,
  "non_detectees": 0,
  "mutations": [
   {
    "famille": "F1",
    "mutation": "signe inverse sur reduce_only reintroduit",
    "detectee": true,
-   "resultat": "6 failed, 73 passed in 0.42s"
+   "resultat": "6 failed, 75 passed in 0.34s"
   },
   {
    "famille": "F1",
    "mutation": "unprotected redevient une lecture ordre-par-ordre",
    "detectee": true,
-   "resultat": "1 failed, 78 passed in 0.31s"
+   "resultat": "1 failed, 80 passed in 0.29s"
   },
   {
    "famille": "F1",
    "mutation": "derive ne regarde plus le net par coin",
    "detectee": true,
-   "resultat": "1 failed, 78 passed in 0.31s"
+   "resultat": "1 failed, 80 passed in 0.29s"
   },
   {
    "famille": "F2",
    "mutation": "reduce_only cesse d etre transmis au SDK",
    "detectee": true,
-   "resultat": "1 failed, 78 passed in 0.31s"
+   "resultat": "1 failed, 80 passed in 0.30s"
   },
   {
    "famille": "F2",
    "mutation": "le stop repart du mauvais sens",
    "detectee": true,
-   "resultat": "2 failed, 77 passed in 0.32s"
+   "resultat": "2 failed, 79 passed in 0.30s"
   },
   {
    "famille": "F2",
    "mutation": "cancel perd son contrat de panne",
    "detectee": true,
-   "resultat": "3 failed, 76 passed in 0.32s"
+   "resultat": "3 failed, 78 passed in 0.32s"
   },
   {
    "famille": "F2",
    "mutation": "stop journalise sans verifier l accuse",
    "detectee": true,
-   "resultat": "1 failed, 78 passed in 0.31s"
+   "resultat": "1 failed, 80 passed in 0.29s"
   },
   {
    "famille": "F3",
    "mutation": "fsync retire",
    "detectee": true,
-   "resultat": "1 failed, 78 passed in 0.30s"
+   "resultat": "1 failed, 80 passed in 0.29s"
   },
   {
    "famille": "F4",
    "mutation": "toute exception redevient un refus de retrait",
    "detectee": true,
-   "resultat": "1 failed, 78 passed in 0.33s"
+   "resultat": "1 failed, 80 passed in 0.31s"
   },
   {
    "famille": "F5",
    "mutation": "porte d ecriture desarmee",
    "detectee": true,
-   "resultat": "1 failed, 78 passed in 0.30s"
+   "resultat": "2 failed, 79 passed in 0.32s"
   },
   {
    "famille": "F6",
-   "mutation": "cible fill recalculee a la main dans replay",
+   "mutation": "relecture cesse d appeler la fonction commune",
    "detectee": true,
-   "resultat": "29 failed, 50 passed in 0.68s"
+   "resultat": "30 failed, 51 passed in 0.68s"
+  },
+  {
+   "famille": "F6",
+   "mutation": "porte d ecriture cesse d appeler la fonction commune",
+   "detectee": true,
+   "resultat": "2 failed, 79 passed in 0.29s"
+  },
+  {
+   "famille": "F6",
+   "mutation": "LA FONCTION COMMUNE elle-meme : fill ne vise plus jamais FILLED",
+   "detectee": true,
+   "resultat": "6 failed, 75 passed in 0.35s"
   }
- ]
+ ],
+ "preuve_f6_deux_chemins": {
+  "question": "apres l'unification, une modification de la fonction autoritative atteint-elle LES DEUX chemins ?",
+  "mutation": "target_state : fill ne vise plus jamais FILLED",
+  "tests_tombes": [
+   "test_F5_oracles_across_every_surface — la matrice des 18 triplets, qui exerce LA PORTE D'ECRITURE",
+   "test_F6_the_REPLAY_asks_the_same_authoritative_function — LA RELECTURE",
+   "test_partial_fills_accumulate_and_only_close_at_the_total",
+   "test_a_terminated_order_is_never_resent",
+   "test_a_position_mismatch_ARMS_the_kill_switch",
+   "test_F6_the_semantics_of_the_grid_are_unchanged"
+  ],
+  "conclusion": "un seul changement, les deux chemins touches. Avant l'unification, la porte d'ecriture gardait sa propre copie et ne bougeait pas."
+ },
+ "note_f6": "la mutation « porte d ecriture cesse d appeler la fonction commune » n'aurait eu AUCUN ancrage avant cette livraison : l'appel n'existait pas, le calcul etait recopie sur place."
 }

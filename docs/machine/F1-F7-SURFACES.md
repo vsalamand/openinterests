@@ -20,6 +20,11 @@ exposition nette, un refus levé.
 > testnet et le déploiement suivent dans la livraison 2, avec les familles
 > F4 et F7, leurs onze tests déplacés et la partie « à vérifier ».
 >
+> **F6 a été trouvée non close en vérifiant ce découpage, puis corrigée**
+> sur autorisation nommée de Vincent — seule correction fonctionnelle de
+> cette livraison, et le reste du code reste octet pour octet celui de
+> `235f146`.
+>
 > **F4 n'est donc plus close par un seul test.** Sa surface F4.3 — la
 > classification des exceptions du retrait — est une propriété de
 > `hl_transport`, elle reste ici sous
@@ -95,41 +100,41 @@ couvre les **18** triplets, `fill` inclus avec ses **deux cibles**.
 
 ---
 
-## F6 · Cible calculée une fois — **NON CLOSE**, constat du 2026-09-02
+## F6 · Cible calculée une fois — **CLOSE** le 2026-09-02
 
-| # | Surface | Fichier | État |
+| # | Surface | Fichier | Test qui la tient |
 |---|---|---|---|
-| F6.1 | `replay` | `executor.py:345` | ✅ appelle `target_state()` |
-| F6.2 | `_write` | `executor.py:509-519` | ❌ **recalcule la cible à la main** |
+| F6.1 | `replay` | `executor.py` | `test_F6_the_REPLAY_asks_the_same_authoritative_function` |
+| F6.2 | `_write` | `executor.py` | `test_F6_the_WRITE_DOOR_asks_the_authoritative_function` |
 
-**La propriété annoncée par cette famille est fausse.** `target_state()`
-existe et sa docstring revendique « UNE seule implémentation » ; `replay()`
-l'appelle ; **`_write()` ne l'appelle pas** et refait le calcul de `fill` et
-de `reconcile` dans son propre corps, c'est-à-dire exactement les deux
-cibles que cette fonction avait été créée pour unifier.
+**Ce qui n'allait pas, et pourquoi le test ne le voyait pas.**
+`target_state()` revendiquait « UNE seule implémentation », `replay()`
+l'appelait — et `_write()` **ne l'appelait pas** : elle refaisait à la main
+le calcul de `fill` et de `reconcile`, les deux seules cibles qui se
+calculent, c'est-à-dire exactement les deux que cette fonction existait
+pour unifier.
 
-Et le test qui porte le nom de la famille ne le voit pas.
-`test_F6_target_is_computed_once` vérifie que les deux chemins **tombent
-d'accord** sur trois cas de quantités. Deux copies identiques tombent
-d'accord ; elles continueraient de le faire jusqu'à ce que l'une des deux
-soit modifiée. Le test prouve un accord, pas une unicité.
+Le test qui portait le nom de la famille vérifiait que les deux chemins
+**tombaient d'accord** sur trois cas de quantités. Deux copies identiques
+tombent d'accord, et continueraient jusqu'à ce que l'une bouge : il
+prouvait un accord, pas une unicité.
 
-**Ce que ça ne casse pas, aujourd'hui.** Les deux copies sont
-actuellement équivalentes, et une divergence introduite dans celle de
-`_write` **est** détectée — par `test_F5_oracles_across_every_surface`,
-la matrice des 18 triplets, vérifié par mutation le 2026-09-02. Le risque
-n'est donc pas un trou ouvert : c'est un invariant annoncé qui n'est pas
-tenu, dans la famille dont c'était l'unique objet.
+**Ce qui le tient maintenant.** La porte d'écriture demande la cible au
+lieu de la recalculer. Le nouveau test ne lit aucune source : il fait
+rendre à la fonction autoritative une cible **illégale** depuis
+`SUBMITTED`, et exige que la porte refuse. Une porte qui garderait sa
+propre copie trouverait une cible légale et écrirait — **elle échoue
+effectivement sur l'ancien code**, vérifié en le remettant en place.
 
-**Pourquoi ce n'est pas corrigé ici.** Faire appeler `target_state()` par
-`_write()` est un changement fonctionnel, et cette livraison est un
-découpage à comportement constant. La correction appartient à une décision
-séparée.
+**Deux chemins, une définition — prouvé par mutation.** Une seule
+modification de la fonction commune fait tomber la matrice des 18 triplets
+(qui exerce la porte d'écriture) **et** le test de la relecture, plus
+quatre tests de comportement. Avant l'unification, la porte ne bougeait
+pas. Détail dans `MUTATION-ARTEFACT-401.json`.
 
-**C'est la même classe d'erreur que celle déjà rapportée** : une famille
-déclarée close alors qu'une de ses surfaces restait ouverte, avec un
-message qui l'affirmait. Cette fois, elle est écrite ici avant d'être
-affirmée ailleurs.
+**Sémantique inchangée** : les 18 transitions sont celles d'avant, et
+`test_F6_the_semantics_of_the_grid_are_unchanged` le tient sur toute la
+grille des quantités.
 
 ---
 
