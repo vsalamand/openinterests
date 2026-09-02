@@ -243,19 +243,42 @@ def test_a_resend_from_UNKNOWN_is_refused_and_says_to_reconcile(ex):
     with pytest.raises(E.ExecutorRefusal, match="INDÉTERMINÉ"):
         e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
     x.fail_place = False
-    with pytest.raises(E.ExecutorRefusal, match="Réconcilier"):
+    with pytest.raises(E.ExecutorRefusal, match="réconciliation"):
         e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
 
 
-def test_a_resend_from_SUBMITTED_keeps_the_same_id(ex):
-    """Le seul renvoi qui reste permis, et celui qui compte : un ordre
-    accusé mais non exécuté. Même identifiant, donc l'exchange
-    déduplique — c'est là que l'idempotence sert."""
+def test_NO_resend_is_permitted_without_reconciling_first(ex):
+    """LE DOUBLE ORDRE, FERMÉ PAR CONSTRUCTION.
+
+    Renvoyer depuis SUBMITTED reposait sur une propriété NON DÉMONTRÉE :
+    que l'exchange déduplique deux ordres au même `cloid`. Si ce n'est pas
+    le cas, un ordre déjà accepté part une seconde fois — un double ordre,
+    avec du capital réel en face.
+
+    Un exécuteur ne s'appuie pas sur une propriété d'exchange qu'il n'a pas
+    vérifiée. La réconciliation, elle, rend une information vraie."""
     e, x, _ = ex
     e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
-    first = x.placed[0]["cloid"]
-    e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
-    assert [o["cloid"] for o in x.placed] == [first, first]
+    assert len(x.placed) == 1
+    with pytest.raises(E.ExecutorRefusal, match="réconciliation"):
+        e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
+    assert len(x.placed) == 1, "un second ordre est parti"
+
+
+def test_the_derived_id_still_lets_reconciliation_find_the_order(ex):
+    """Ce que le `cloid` dérivé garde : retrouver l'ordre même quand
+    l'accusé s'est perdu. On n'en dépend plus pour la déduplication, on
+    s'en sert pour l'identification."""
+    e, x, _ = ex
+    x.fail_place = True
+    with pytest.raises(E.ExecutorRefusal):
+        e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
+    sent = x.placed[0]["cloid"]
+    assert sent == E.cloid(CAND, "BTC", BOUNDARY, "open")
+    x.fail_place = False
+    x.open = {sent: {"cloid": sent, "coin": "BTC", "sz": 1.0}}
+    e.reconcile()                       # l'ordre est retrouvé par son id
+    assert e.state()[sent]["state"] == E.UNKNOWN   # toujours en vol
 
 
 def test_a_reconciled_never_landed_order_is_NOT_retried(ex):
@@ -634,24 +657,52 @@ def test_the_reconcile_event_shape_is_the_one_replay_expects(ex):
         e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
 
 
+#: LA TABLE §2, TRANSCRITE À LA MAIN DEPUIS LA SPEC — pas importée.
+#:
+#: Un oracle qui déduit l'attendu de la table de production ne prouve que
+#: la cohérence de cette table avec elle-même. Celle-ci est recopiée à
+#: partir de `docs/ROADMAP-V5.2.md` étape F et de la state machine §2 :
+#: si quelqu'un élargit `TRANSITIONS` en production, ce test tombe.
+SPEC_TRANSITIONS = {
+    "INTENT": {"SUBMITTED", "REJECTED", "UNKNOWN", "CANCELLED"},
+    "SUBMITTED": {"PARTIAL", "FILLED", "CANCELLED", "REJECTED", "UNKNOWN"},
+    "PARTIAL": {"PARTIAL", "FILLED", "CANCELLED", "UNKNOWN"},
+    "FILLED": {"RECONCILED", "UNKNOWN"},
+    "CANCELLED": {"RECONCILED", "UNKNOWN"},
+    "REJECTED": {"RECONCILED"},
+    "UNKNOWN": {"PARTIAL", "FILLED", "CANCELLED", "REJECTED", "RECONCILED"},
+    "RECONCILED": set(),
+}
+SPEC_EVENT_TARGET = {"ack": "SUBMITTED", "cancel": "CANCELLED",
+                     "reject": "REJECTED", "unknown": "UNKNOWN"}
+
+
+def test_the_production_table_matches_the_spec_transcribed_by_hand():
+    """L'ORACLE INDÉPENDANT. Sans lui, le test de matrice ci-dessous
+    prouverait seulement que la table de production est cohérente avec
+    elle-même."""
+    assert {k: set(v) for k, v in E.TRANSITIONS.items()} == SPEC_TRANSITIONS
+    assert {k: v for k, v in E.EVENT_TARGET.items() if k != "intent"} == \
+        SPEC_EVENT_TARGET
+
+
 def test_NO_event_can_write_an_illegal_transition_from_ANY_state(tmp_path):
     """LA PROPRIÉTÉ, PLUTÔT QUE SES DIX-HUIT CAS.
 
-    Le recensement a donné 18 écritures illégales possibles sur
-    5 événements × 6 états vivants. Le gate QA en avait trouvé une ; les
-    corriger une par une aurait laissé les dix-sept autres. Ce test
-    parcourt la matrice entière et exige un REFUS, jamais une ligne
-    écrite."""
+    Le recensement autoritatif donne **18 triplets (événement, depuis,
+    vers) illégaux** sur 7 états vivants — `RECONCILED` étant terminal.
+    Le gate QA en avait trouvé un ; les corriger un par un aurait laissé
+    les dix-sept autres.
+
+    L'attendu vient de `SPEC_TRANSITIONS`, transcrite à la main, JAMAIS de
+    la table de production."""
     written, refused = 0, 0
-    for src in E.STATES:
-        if src in E.TERMINAL:
-            continue
-        for ev, tgt in E.EVENT_TARGET.items():
-            if ev == "intent":
-                continue
+    live = [s for s in E.STATES if s not in E.TERMINAL]
+    assert len(live) == 7
+    for src in live:
+        for ev, tgt in SPEC_EVENT_TARGET.items():
             j = E.Journal(tmp_path / f"{src}-{ev}.jsonl")
-            x = FakeExchange()
-            e = E.Executor(j, x, candidate=CAND)
+            e = E.Executor(j, FakeExchange(), candidate=CAND)
             cid = E.cloid(CAND, "BTC", BOUNDARY, "open")
             j.append({"event": "intent", "cloid": cid, "coin": "BTC",
                       "side": 1, "sz": 2.0, "boundary": BOUNDARY})
@@ -659,16 +710,14 @@ def test_NO_event_can_write_an_illegal_transition_from_ANY_state(tmp_path):
                          "FILLED": ["ack", "full"], "CANCELLED": ["cancel"],
                          "REJECTED": ["reject"],
                          "UNKNOWN": ["unknown"]}.get(src, []):
-                if step == "fill":
+                if step in ("fill", "full"):
                     j.append({"event": "fill", "cloid": cid, "coin": "BTC",
-                              "filled_sz": 1.0, "total_sz": 2.0})
-                elif step == "full":
-                    j.append({"event": "fill", "cloid": cid, "coin": "BTC",
-                              "filled_sz": 2.0, "total_sz": 2.0})
+                              "filled_sz": 1.0 if step == "fill" else 2.0,
+                              "total_sz": 2.0})
                 else:
                     j.append({"event": step, "cloid": cid, "coin": "BTC"})
             assert E.replay(j.read())[cid]["state"] == src, (src, ev)
-            legal = tgt == src or tgt in E.TRANSITIONS[src]
+            legal = tgt == src or tgt in SPEC_TRANSITIONS[src]
             try:
                 e._write({"event": ev, "cloid": cid, "coin": "BTC"})
                 written += 1
@@ -677,4 +726,18 @@ def test_NO_event_can_write_an_illegal_transition_from_ANY_state(tmp_path):
                 refused += 1
                 assert not legal, f"{src} -> {tgt} via {ev} est légal"
             E.replay(j.read())          # le journal reste rejouable
-    assert refused >= 10 and written >= 5, (refused, written)
+    assert (refused, written) == (11, 17), (refused, written)
+
+
+def test_EVERY_production_write_goes_through_the_single_door():
+    """« Aucun chemin direct ne contourne la porte » — vérifié sur le
+    source, pas sur la bonne volonté. Seule `_write` a le droit d'appeler
+    `self.j.append` pour un événement d'ordre."""
+    import inspect
+    src = inspect.getsource(E.Executor)
+    door = inspect.getsource(E.Executor._write)
+    outside = src.replace(door, "")
+    assert "self.j.append" not in outside, (
+        "une écriture contourne la porte unique `_write`")
+    # Et la porte, elle, écrit — sinon ce test passerait sur un module muet.
+    assert door.count("self.j.append") >= 1

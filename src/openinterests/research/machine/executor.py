@@ -449,16 +449,16 @@ class Executor:
         return armed
 
     def arm_kill_switch(self, why: str) -> None:
-        self.j.append({"event": "kill_switch", "armed": True, "why": why,
+        self._write({"event": "kill_switch", "armed": True, "why": why,
                        "candidate": self.candidate})
 
     def disarm_kill_switch(self, why: str) -> None:
-        self.j.append({"event": "kill_switch", "armed": False, "why": why,
+        self._write({"event": "kill_switch", "armed": False, "why": why,
                        "candidate": self.candidate})
 
     # -- le heartbeat et son fail-safe ----------------------------------
     def beat(self) -> None:
-        self.j.append({"event": "heartbeat", "candidate": self.candidate})
+        self._write({"event": "heartbeat", "candidate": self.candidate})
 
     def heartbeat_age(self, now: "int | None" = None) -> "int | None":
         now = now if now is not None else int(time.time())
@@ -513,21 +513,28 @@ class Executor:
                     f"{cid} est déjà terminé ({existing['state']}) — le "
                     "renvoyer serait un second ordre sous une identité qui "
                     "en désigne un premier")
-            if existing["state"] not in (INTENT, SUBMITTED):
-                # Un renvoi depuis PARTIAL, CANCELLED, UNKNOWN ou REJECTED
-                # produirait `-> SUBMITTED`, illégal depuis chacun d'eux.
-                # Le garde d'écriture le refuserait de toute façon ; le
-                # dire ICI donne à l'appelant la raison utile plutôt qu'un
-                # refus de bas niveau.
-                raise ExecutorRefusal(
-                    f"{cid} est en {existing['state']} — un renvoi ne peut "
-                    "partir que d'une intention ou d'un ordre soumis. "
-                    "Réconcilier d'abord : l'état doit venir de l'exchange, "
-                    "pas d'une supposition")
-            # RÉESSAI IDEMPOTENT : même identifiant, donc l'exchange
-            # déduplique. C'est le chemin normal après un timeout, pas une
-            # exception.
-            return self._send(existing, px)
+            # AUCUN RENVOI SANS RÉCONCILIATION PRÉALABLE.
+            #
+            # Le renvoi depuis SUBMITTED reposait sur une propriété NON
+            # DÉMONTRÉE : que l'exchange déduplique deux ordres portant le
+            # même `cloid`. Si ce n'est pas le cas, un ordre déjà accepté
+            # est envoyé une seconde fois — un double ordre, avec du
+            # capital réel en face. Un exécuteur ne s'appuie pas sur une
+            # propriété d'exchange qu'il n'a pas vérifiée.
+            #
+            # Le `cloid` dérivé garde toute sa valeur : il retrouve l'ordre
+            # à la réconciliation même quand l'accusé s'est perdu, et il
+            # déduplique SI l'exchange le fait. On n'en DÉPEND simplement
+            # plus.
+            #
+            # Le coût est un aller-retour de réconciliation, qui rend une
+            # information vraie. Le prix de l'autre choix était un ordre
+            # que personne n'a voulu.
+            raise ExecutorRefusal(
+                f"{cid} existe déjà en {existing['state']} — aucun renvoi "
+                "n'est permis sans réconciliation préalable. L'état doit "
+                "venir de l'exchange, jamais d'une supposition sur sa "
+                "déduplication")
         if coin in blocked_coins(orders):
             raise ExecutorRefusal(
                 f"{coin} porte déjà un ordre en vol ou INDÉTERMINÉ "
@@ -718,7 +725,7 @@ class Executor:
         ack = self.x.place({"cloid": cid + "s", "coin": coin,
                             "trigger_px": trigger_px, "reduce_only": True,
                             "kind": "stop"})
-        return self.j.append({"event": "stop_placed", "cloid": cid,
+        return self._write({"event": "stop_placed", "cloid": cid,
                               "coin": coin, "trigger_px": trigger_px,
                               "oid": ack.get("oid"),
                               "candidate": self.candidate})
