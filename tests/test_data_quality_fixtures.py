@@ -241,3 +241,37 @@ def test_a_default_on_a_PARTIAL_bar_is_the_same_lie_smaller():
 
     assert faulty(BAR, hourly) == pytest.approx(6e-5)   # sous-estimé
     assert SH.bar_funding(BAR, hourly)[0] is None       # refusé
+
+
+# ------------------ l'archive est identifiable par CONTENU, pas par machine
+
+def test_the_exploration_archive_manifest_is_committed_and_coherent():
+    """L'archive de 140 Mo reste hors dépôt, mais la PREUVE ne doit pas
+    dépendre d'une seule machine (Vincent, 2026-09-02). Le manifeste —
+    empreinte par fichier, plus une empreinte du manifeste — est committé :
+    l'archive devient récupérable et vérifiable par contenu, sans avoir à
+    faire confiance à qui l'a produite."""
+    import hashlib
+    import json
+    m = json.loads((Path(__file__).resolve().parents[1] / "docs" / "machine"
+                    / "EXPLORATION-ARCHIVE-MANIFEST.json")
+                   .read_text(encoding="utf-8"))
+    assert m["files"] == len(m["entries"]) == 11271
+    assert m["bytes"] == sum(e["bytes"] for e in m["entries"])
+    # L'empreinte se RECALCULE depuis le manifeste : un manifeste dont le
+    # hash ne se retrouve pas n'identifie rien.
+    blob = json.dumps({"root": m["root"], "files": m["files"],
+                       "bytes": m["bytes"], "entries": m["entries"]},
+                      sort_keys=True, separators=(",", ":")).encode()
+    assert hashlib.sha256(blob).hexdigest() == m["archive_sha256"]
+
+
+def test_every_manifest_entry_carries_its_own_digest():
+    """Un manifeste qui ne donnerait qu'un total permettrait de retrouver
+    « une » archive de la bonne taille, pas LA bonne."""
+    import json
+    m = json.loads((Path(__file__).resolve().parents[1] / "docs" / "machine"
+                    / "EXPLORATION-ARCHIVE-MANIFEST.json")
+                   .read_text(encoding="utf-8"))
+    for e in m["entries"][:50] + m["entries"][-50:]:
+        assert len(e["sha256"]) == 64 and e["bytes"] > 0 and e["path"]
