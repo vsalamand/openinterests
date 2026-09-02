@@ -53,3 +53,15 @@ data/hlflow_health.json
 data/dropped_axis_gate.jsonl
 data/telegram_offset.json
 data/binance/
+
+# Validation technique de la Strategie Positionnement re-instanciee
+# (candidat M1-C1-V2). Journaux d'EXECUTION, ecrits par le collecteur :
+# ils vivent sur la machine qui collecte, comme tout le reste du runtime.
+# Le journal SCELLE n'est pas commite non plus — non pas parce qu'il est
+# lisible (il ne l'est pas), mais parce que la regle est la meme pour tout
+# ce qui s'ecrit a chaque cycle, et qu'une exception se discute une fois
+# puis s'oublie. Leur durabilite passe par la sauvegarde, pas par git.
+data/shadow_m1c1_v2.jsonl
+data/shadow_m1c1_v2_sealed.jsonl
+data/shadow_m1c1_v2_bars.jsonl
+data/executor_*.jsonl
