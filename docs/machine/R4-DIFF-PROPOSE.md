@@ -176,11 +176,12 @@ ne pouvait rien mesurer. Livrées :
 | 4 | **Périodes réellement cotées** | Par instrument, la fenêtre évaluable commence à la première donnée de funding disponible sur le venue. Bornes publiées |
 | 5 | **Donnée requise absente ⇒ barre non évaluable** | Une barre sans couverture complète ne porte pas la feature ; un coin dont la fenêtre de règle est trouée est indéterminé. Testé aux deux bornes |
 | 6 | **Aucune valeur par défaut** | Test de mutation livré : la version fautive est réimplémentée à côté de la correcte et leur divergence est asserée |
-| 11 | **Validation portable** | Toute règle de qualité de donnée est prouvée par fixture synthétique, sans archive. Un contrôle qui ne tourne que sur une machine ne garde rien ailleurs |
 | 7 | **Allowlist de fenêtre fail-closed** | Holdout-2 et tout forward postérieur au T0 refusés, séries tronquées avant les résolveurs, postcondition vérifiée |
 | 8 | **Preuve d'accès mesurée** | Les horodatages réellement indexés sont enregistrés, jamais les fenêtres demandées |
 | 9 | **Seuils hashés au T0** | Le crash-test refuse de tourner si les seuils ne hashent pas à la valeur gelée |
 | 10 | **Arbre propre et commit épinglé** | Un run produit par du code non committé n'est pas recevable |
+| 11 | **Validation portable** | Toute règle de qualité de donnée est prouvée par fixture synthétique, sans archive. Un contrôle qui ne tourne que sur une machine ne garde rien ailleurs |
+| 12 | **Archive identifiable par contenu** | Empreinte publiée et manifeste par fichier committé ; la parité historique se rejoue depuis l'empreinte, jamais depuis « ma machine » |
 
 ---
 
