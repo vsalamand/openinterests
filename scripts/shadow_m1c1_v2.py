@@ -67,6 +67,31 @@ CANDIDATE = "M1-C1-V2"
 T0 = 1788332327   # 2026-09-02T06:58:47Z (vérifié : calendar.timegm)
 
 
+def code_state() -> dict:
+    """Le commit exact du code qui tourne, et si l'arbre est PROPRE.
+
+    Sans ces deux champs, un cycle n'est pas verifiable : personne ne peut
+    dire, plus tard, quel code a produit ce verdict. Et un arbre SALE veut
+    dire que le code execute n'existe dans aucun commit — le rapport
+    pointerait alors vers une version qui n'est pas celle qui a tourne.
+
+    C'est exactement ce qui s'est passe le 2026-09-02 a 08:57:39Z : un
+    cycle conforme, produit par du code non committe, dont le rapport ne
+    pouvait rien epingler. La lecture fail-closed (Vincent, meme jour) a
+    invalide ce depart, et ce champ existe pour que la question ne se
+    repose plus.
+    """
+    import subprocess
+    def _run(*args):
+        return subprocess.run(args, cwd=REPO, capture_output=True,
+                              text=True).stdout.strip()
+    dirty = _run("git", "status", "--porcelain")
+    return {"commit": _run("git", "rev-parse", "HEAD"),
+            "tree_clean": dirty == "",
+            "dirty_paths": sorted(
+                l[3:] for l in dirty.splitlines())[:20] if dirty else []}
+
+
 def _get(url, body=None):
     for i in range(4):
         try:
@@ -230,6 +255,17 @@ def cycle(now: int, key: bytes, dry: bool = False) -> dict:
                                             if k not in bar)})
             continue
 
+    # POSTCONDITION VERIFIEE, PAS SUPPOSEE : aucune barre a ou apres la
+    # frontiere qui vient de s'ouvrir. La barre en cours est INCOMPLETE, et
+    # l'evaluer reviendrait a lire un futur partiel.
+    for coin, cs in live.items():
+        late = [b["t"] for b in cs if b["t"] >= boundary]
+        if late:
+            raise RuntimeError(
+                f"{coin} : {len(late)} barre(s) a ou apres la frontiere "
+                f"{boundary} — une barre en cours est INCOMPLETE et ne "
+                f"s'evalue pas (premiere: {late[0]})")
+
     par_data = SH.data_parity(prev_bars, live)
     par_sig = SH.signal_parity(signal, live, prev_bars, index)
 
@@ -299,10 +335,26 @@ def cycle(now: int, key: bytes, dry: bool = False) -> dict:
     # qui n'a pas échoué. La validation technique commence donc au
     # deuxième cycle, celui qui a du passé à comparer.
     exercised = par_data["bars_checked"] > 0 and par_sig["signals_checked"] > 0
+    code = code_state()
+    # UN CYCLE PRODUIT PAR DU CODE NON COMMITTE N'EST PAS CONFORME. Son
+    # verdict n'est rattachable a aucune version : il ne peut ni etre
+    # reproduit, ni etre audite, ni servir de depart d'horloge.
     conforming = (not errors and not missing and par_data["ok"]
-                  and par_sig["ok"] and exercised)
+                  and par_sig["ok"] and exercised and code["tree_clean"])
+    # BORNES DE L'ARCHIVE, mesurees et publiees : elles disent jusqu'ou
+    # remonte ce que la parite de signal a pu rejouer.
+    spans = {c: (rows[0]["t"], rows[-1]["t"], len(rows))
+             for c, rows in prev_bars.items() if rows}
+    archive = {"coins": len(spans),
+               "min_ts": min((v[0] for v in spans.values()), default=None),
+               "max_ts": max((v[1] for v in spans.values()), default=None),
+               "min_bars": min((v[2] for v in spans.values()), default=0),
+               "max_bars": max((v[2] for v in spans.values()), default=0)}
     rec = {"event": "cycle", "t": now, "candidate": CANDIDATE,
            "cycle_id": cycle_id,
+           "commit": code["commit"], "tree_clean": code["tree_clean"],
+           "dirty_paths": code["dirty_paths"],
+           "archive": archive,
            "boundary": boundary, "conforming": conforming,
            "universe": sorted(universe), "coins_ok": sorted(index),
            "signals": len(emitted), "unknown": sorted(unknowns),
@@ -312,10 +364,13 @@ def cycle(now: int, key: bytes, dry: bool = False) -> dict:
            "archive_completeness": round(len(index) / len(coins), 3)}
     par = {"event": "parity", "t": now, "candidate": CANDIDATE,
            "ok": par_data["ok"] and par_sig["ok"],
+           "commit": code["commit"], "tree_clean": code["tree_clean"],
            "data": {"bars_checked": par_data["bars_checked"],
                     "mismatches": par_data["mismatches"][:20]},
            "signal": {"signals_checked": par_sig["signals_checked"],
-                      "mismatches": par_sig["mismatches"][:20]}}
+                      "mismatches": par_sig["mismatches"][:20],
+                      "skipped": par_sig["skipped"][:20],
+                      "min_history": par_sig["min_history"]}}
     if not dry:
         journal(par)
         journal(rec)

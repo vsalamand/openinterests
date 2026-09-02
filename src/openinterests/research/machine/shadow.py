@@ -274,8 +274,15 @@ def data_parity(previous: dict, current: dict) -> dict:
             "ok": not diffs}
 
 
+#: L'HISTORIQUE MINIMAL POUR REJOUER UN SIGNAL. La branche B des règles
+#: gelées regarde 180 barres en arrière (`m1candidate.B_OI_WIN`). Rejouer
+#: un signal sur moins que ça ne reproduit pas la règle : ça mesure la
+#: règle sur une fenêtre tronquée, c'est-à-dire une autre règle.
+MIN_HISTORY_BARS = 180
+
+
 def signal_parity(signal_fn, live_bars: dict, stored_bars: dict,
-                  index: dict) -> dict:
+                  index: dict, min_history: int = MIN_HISTORY_BARS) -> dict:
     """Does the runner emit what the same rules rebuild from the ARCHIVE?
 
     §S3.1's "parité signal : le runner VPS émet ce que le backtest
@@ -284,22 +291,43 @@ def signal_parity(signal_fn, live_bars: dict, stored_bars: dict,
     the round trip through storage: serialisation, archival, bucketing,
     the order fields come back in. Which is the plumbing S3 exists to
     validate, and the only part of it that can realistically be wrong.
+
+    UN HISTORIQUE INSUFFISANT FAIT ÉCHOUER, IL NE FAIT PLUS SAUTER.
+    La première version passait au coin suivant quand l'archive était trop
+    courte, et c'est exactement le défaut qui a rendu ce contrôle
+    inopérant : avec trois barres archivées par coin, TOUS les coins
+    étaient sautés, `signals_checked` valait zéro, et rien ne le disait.
+    Un saut partiel est le même défaut en moins visible — quelques coins
+    profonds suffiraient à faire passer le contrôle pendant que les autres
+    ne vérifient rien. Les coins sans historique suffisant sont donc
+    RAPPORTÉS et rendent le contrôle NON valide.
     """
-    checked, diffs = 0, []
+    checked, diffs, skipped = 0, [], []
     for coin, i in sorted(index.items()):
         live, stored = live_bars.get(coin), stored_bars.get(coin)
         if not live or not stored:
+            skipped.append({"coin": coin, "why": "aucune barre archivée",
+                            "have": 0, "need": min_history})
             continue
         ts = live[i]["t"]
         j = next((k for k, b in enumerate(stored) if b["t"] == ts), None)
-        if j is None or j < 60:
+        if j is None:
+            skipped.append({"coin": coin, "why": "barre close absente de "
+                                                 "l'archive", "bar": ts,
+                            "have": len(stored), "need": min_history})
+            continue
+        if j < min_history:
+            skipped.append({"coin": coin, "why": "historique trop court "
+                                                 "pour rejouer la règle",
+                            "bar": ts, "have": j, "need": min_history})
             continue
         checked += 1
         a, b = signal_fn(live, i), signal_fn(stored, j)
         if a != b:
             diffs.append({"coin": coin, "t": ts, "live": a, "rebuilt": b})
     return {"signals_checked": checked, "mismatches": diffs,
-            "ok": not diffs}
+            "skipped": skipped, "min_history": min_history,
+            "ok": (not diffs) and (not skipped)}
 
 
 # --------------------------------------------------------------- le gate

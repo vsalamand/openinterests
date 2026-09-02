@@ -156,15 +156,18 @@ def test_signal_parity_catches_a_round_trip_through_storage():
     sérialisation, archivage, ordre des champs. C'est la plomberie que
     cette étape existe pour valider, et la seule partie qui puisse
     réellement être fausse."""
-    live = {"BTC": [{"t": i, "c": 1.0} for i in range(80)]}
-    stored = {"BTC": [{"t": i, "c": 1.0} for i in range(80)]}
-    stored["BTC"][70] = {"t": 70, "c": 999.0}       # l'archive a dérivé
+    # 300 barres, et le point comparé est au-delà des 180 exigées : sinon
+    # c'est le garde d'historique qui répondrait, pas la comparaison.
+    live = {"BTC": [{"t": i, "c": 1.0} for i in range(300)]}
+    stored = {"BTC": [{"t": i, "c": 1.0} for i in range(300)]}
+    stored["BTC"][200] = {"t": 200, "c": 999.0}     # l'archive a dérivé
 
     def sig(cs, i):
         return 1 if cs[i]["c"] > 500 else 0
 
-    r = SH.signal_parity(sig, live, stored, {"BTC": 70})
+    r = SH.signal_parity(sig, live, stored, {"BTC": 200})
     assert not r["ok"] and r["mismatches"][0]["rebuilt"] == 1
+    assert r["skipped"] == []
 
 
 # ------------------------------------------------------------ le gate
@@ -349,3 +352,63 @@ def test_a_signal_with_no_cycle_id_never_counts():
     st = SH.gate_status(lines, now_ts=now, testnet_start=now - 30 * DAY,
                         prelive_gate_passed=True)
     assert st["signals_end_to_end"] == 0
+
+
+# ------------------- l'historique insuffisant FAIT ÉCHOUER le contrôle
+
+def _bars(n, c=1.0):
+    return [{"t": i, "c": c} for i in range(n)]
+
+
+def _sig(cs, i):
+    return 1 if cs[i]["c"] > 500 else 0
+
+
+def test_a_history_shorter_than_180_bars_FAILS_the_check():
+    """LE DÉFAUT QUI A RENDU CE CONTRÔLE INOPÉRANT, épinglé.
+
+    La branche B des règles gelées regarde 180 barres en arrière. Rejouer
+    un signal sur moins que ça ne reproduit pas la règle : ça mesure la
+    règle sur une fenêtre tronquée, c'est-à-dire une autre règle. La
+    première version passait simplement au coin suivant — avec trois
+    barres archivées, TOUS les coins étaient sautés, `signals_checked`
+    valait zéro, et rien ne le disait."""
+    live = {"BTC": _bars(300)}
+    r = SH.signal_parity(_sig, live, {"BTC": _bars(50)}, {"BTC": 40})
+    assert r["ok"] is False
+    assert r["signals_checked"] == 0
+    assert r["skipped"][0]["need"] == 180
+    assert "trop court" in r["skipped"][0]["why"] \
+        or "absente" in r["skipped"][0]["why"]
+
+
+def test_a_PARTIAL_skip_also_fails_the_check():
+    """Un saut partiel est le même défaut, en moins visible : quelques
+    coins profonds suffiraient à faire passer le contrôle pendant que les
+    autres ne vérifient rien."""
+    live = {"BTC": _bars(300), "ETH": _bars(300)}
+    stored = {"BTC": _bars(300), "ETH": _bars(50)}
+    r = SH.signal_parity(_sig, live, stored, {"BTC": 200, "ETH": 40})
+    assert r["signals_checked"] == 1          # BTC a bien été vérifié
+    assert r["ok"] is False                   # mais ETH n'a rien vérifié
+    assert [s["coin"] for s in r["skipped"]] == ["ETH"]
+
+
+def test_a_deep_enough_history_passes():
+    live = {"BTC": _bars(300)}
+    r = SH.signal_parity(_sig, live, {"BTC": _bars(300)}, {"BTC": 200})
+    assert r["ok"] is True and r["signals_checked"] == 1
+    assert r["skipped"] == []
+
+
+def test_a_coin_absent_from_the_archive_is_reported_not_ignored():
+    r = SH.signal_parity(_sig, {"BTC": _bars(300)}, {}, {"BTC": 200})
+    assert r["ok"] is False
+    assert r["skipped"][0]["why"] == "aucune barre archivée"
+
+
+def test_the_minimum_history_is_the_frozen_lookback_of_the_rules():
+    """180 n'est pas un chiffre choisi : c'est `B_OI_WIN`, la fenêtre que
+    la branche B des règles gelées regarde."""
+    from openinterests.research.exp1 import m1candidate as M1C
+    assert SH.MIN_HISTORY_BARS == M1C.B_OI_WIN == 180
