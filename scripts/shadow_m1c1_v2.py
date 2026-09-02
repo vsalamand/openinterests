@@ -170,6 +170,12 @@ def hl_funding(coins, now) -> dict:
 
 
 def cycle(now: int, key: bytes, dry: bool = False) -> dict:
+    # IDENTIFIANT UNIQUE DE CE CYCLE. Il rattache chaque signal au verdict
+    # de conformite du cycle qui l'a emis. La frontiere de barre ne suffit
+    # pas : deux cycles peuvent tomber dans la meme fenetre de 4 h (un
+    # rattrapage manuel apres un cycle rate), et un signal emis pendant le
+    # premier serait alors credite par le second.
+    cycle_id = now
     boundary = now - now % H4          # barre qui vient de S'OUVRIR
     closed = boundary - H4             # barre dont on lit la clôture
     started = time.time()
@@ -244,7 +250,7 @@ def cycle(now: int, key: bytes, dry: bool = False) -> dict:
         # traverse aucune comparaison de bout en bout.
         journal({"event": "signal", "coin": coin, "t": boundary,
                  "candidate": CANDIDATE, "side": side, "bar": closed,
-                 "boundary": boundary})
+                 "boundary": boundary, "cycle_id": cycle_id})
         journal({"event": "enter", "coin": coin, "t": boundary,
                  "candidate": CANDIDATE, "side": side,
                  "exit_due": boundary + HOLD_BARS * H4})
@@ -279,6 +285,7 @@ def cycle(now: int, key: bytes, dry: bool = False) -> dict:
     conforming = (not errors and not missing and par_data["ok"]
                   and par_sig["ok"] and exercised)
     rec = {"event": "cycle", "t": now, "candidate": CANDIDATE,
+           "cycle_id": cycle_id,
            "boundary": boundary, "conforming": conforming,
            "universe": sorted(universe), "coins_ok": sorted(index),
            "signals": len(emitted), "unknown": sorted(unknowns),

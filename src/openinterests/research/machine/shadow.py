@@ -338,12 +338,23 @@ def gate_status(lines: list, *, now_ts: int, testnet_start: "int | None",
     # comparaison, et le compter reviendrait à créditer le compteur d'un
     # travail que personne n'a fait. Correction Vincent, 2026-09-02.
     #
-    # La jointure se fait sur la frontière de barre : le cycle porte son
-    # verdict, le signal porte la frontière à laquelle il a été émis.
-    ok_boundaries = {ln.get("boundary") for ln in conforming
-                     if ln.get("boundary") is not None}
+    # LA JOINTURE SE FAIT SUR L'IDENTIFIANT DU CYCLE, PAS SUR LA FRONTIÈRE
+    # DE BARRE. La frontière semblait suffire et ne l'est pas : deux cycles
+    # peuvent tomber dans la même fenêtre de 4 h — un rattrapage manuel
+    # après un cycle raté, par exemple. Le second, ayant enfin une archive
+    # à comparer, serait conforme, et un signal émis pendant le PREMIER se
+    # retrouverait crédité par le second. C'est exactement le signal que la
+    # correction devait écarter, revenu par la porte de derrière.
+    #
+    # `cycle_id` est unique par exécution. Un signal qui n'en porte pas ne
+    # compte pas : il vient d'une version du collecteur qui ne savait pas
+    # rattacher ses signaux à un verdict, et un signal sans verdict n'a pas
+    # de comparaison prouvée.
+    ok_cycles = {ln.get("cycle_id") for ln in conforming
+                 if ln.get("cycle_id") is not None}
     signals = [ln for ln in lines if ln.get("event") == "signal"
-               and ln.get("boundary") in ok_boundaries]
+               and ln.get("cycle_id") is not None
+               and ln.get("cycle_id") in ok_cycles]
     signals_all = [ln for ln in lines if ln.get("event") == "signal"]
     parities = [ln for ln in lines if ln.get("event") == "parity"]
     breaks = [ln for ln in parities if not ln.get("ok")]

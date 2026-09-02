@@ -169,9 +169,14 @@ def test_signal_parity_catches_a_round_trip_through_storage():
 
 # ------------------------------------------------------------ le gate
 
-def _cycle(t, conforming=True, boundary=None):
+def _cycle(t, conforming=True, boundary=None, cycle_id=None):
     return {"event": "cycle", "t": t, "conforming": conforming,
+            "cycle_id": cycle_id if cycle_id is not None else t,
             "boundary": boundary if boundary is not None else t}
+
+
+def _signal(t, cycle_id):
+    return {"event": "signal", "t": t, "cycle_id": cycle_id}
 
 
 def test_the_binding_clock_is_NAMED_not_just_a_boolean():
@@ -231,9 +236,8 @@ def test_an_infra_fix_restarts_the_seven_clean_days():
 
 def test_five_end_to_end_signals_are_required():
     now = 100 * DAY
-    lines = [_cycle(now - 30 * DAY, boundary=1)] + [
-        {"event": "signal", "t": now - 10 * DAY, "boundary": 1}
-        for _ in range(4)]
+    lines = [_cycle(now - 30 * DAY, cycle_id=1)] + [
+        _signal(now - 10 * DAY, 1) for _ in range(4)]
     st = SH.gate_status(lines, now_ts=now, testnet_start=now - 30 * DAY,
                         prelive_gate_passed=True)
     assert st["signals_end_to_end"] == 4
@@ -252,10 +256,10 @@ def test_a_signal_from_a_NON_conforming_cycle_does_not_count():
     La première version comptait tout événement `signal` et affichait donc
     1/5 là où la vérité est 0/5."""
     now = 100 * DAY
-    lines = [_cycle(now - 30 * DAY, conforming=False, boundary=1),
-             {"event": "signal", "t": now - 30 * DAY, "boundary": 1},
-             _cycle(now - 29 * DAY, conforming=True, boundary=2),
-             {"event": "signal", "t": now - 29 * DAY, "boundary": 2}]
+    lines = [_cycle(now - 30 * DAY, conforming=False, cycle_id=1),
+             _signal(now - 30 * DAY, 1),
+             _cycle(now - 29 * DAY, conforming=True, cycle_id=2),
+             _signal(now - 29 * DAY, 2)]
     st = SH.gate_status(lines, now_ts=now, testnet_start=now - 30 * DAY,
                         prelive_gate_passed=True)
     assert st["signals_end_to_end"] == 1
@@ -270,8 +274,8 @@ def test_a_signal_with_no_cycle_of_its_own_never_counts():
     """Fail-closed : un signal qu'aucun cycle ne revendique n'a pas de
     verdict de conformité, donc pas de comparaison prouvée."""
     now = 100 * DAY
-    lines = [_cycle(now - 30 * DAY, boundary=1),
-             {"event": "signal", "t": now - 20 * DAY, "boundary": 999}]
+    lines = [_cycle(now - 30 * DAY, cycle_id=1),
+             _signal(now - 20 * DAY, 999)]
     st = SH.gate_status(lines, now_ts=now, testnet_start=now - 30 * DAY,
                         prelive_gate_passed=True)
     assert st["signals_end_to_end"] == 0
@@ -280,9 +284,8 @@ def test_a_signal_with_no_cycle_of_its_own_never_counts():
 
 def test_the_prelive_gate_is_required_even_when_every_clock_is_green():
     now = 100 * DAY
-    lines = [_cycle(now - 30 * DAY, boundary=1)] + [
-        {"event": "signal", "t": now - 10 * DAY, "boundary": 1}
-        for _ in range(5)]
+    lines = [_cycle(now - 30 * DAY, cycle_id=1)] + [
+        _signal(now - 10 * DAY, 1) for _ in range(5)]
     st = SH.gate_status(lines, now_ts=now, testnet_start=now - 30 * DAY,
                         prelive_gate_passed=False)
     assert st["ready"] is False
@@ -312,3 +315,37 @@ def test_nothing_in_the_gate_reads_performance():
     for field in SH.FORBIDDEN_IN_CLEAR:
         with pytest.raises(SH.ShadowRefusal):
             SH.check_clear({"event": "cycle", field: 1.0})
+
+
+def test_two_cycles_in_the_SAME_bar_window_do_not_launder_a_signal():
+    """LE PIÈGE QUE LA JOINTURE PAR FRONTIÈRE AURAIT LAISSÉ PASSER.
+
+    Un rattrapage manuel après un cycle raté tombe dans la même fenêtre de
+    4 h. Le second cycle, ayant enfin une archive à comparer, est conforme.
+    Si la jointure se faisait sur la frontière de barre, le signal émis
+    pendant le PREMIER cycle — celui qui n'a rien vérifié — serait crédité
+    par le second. C'est exactement le signal que la correction devait
+    écarter, revenu par la porte de derrière.
+    """
+    now = 100 * DAY
+    lines = [_cycle(now - 30 * DAY, conforming=False, boundary=7, cycle_id=1),
+             {"event": "signal", "t": now - 30 * DAY, "boundary": 7,
+              "cycle_id": 1},
+             _cycle(now - 30 * DAY + 600, conforming=True, boundary=7,
+                    cycle_id=2)]
+    st = SH.gate_status(lines, now_ts=now, testnet_start=now - 30 * DAY,
+                        prelive_gate_passed=True)
+    assert st["signals_end_to_end"] == 0
+    assert st["signals_not_counted"] == 1
+
+
+def test_a_signal_with_no_cycle_id_never_counts():
+    """Fail-closed pour les lignes écrites par une version antérieure du
+    collecteur : un signal qu'aucun verdict ne revendique n'a pas de
+    comparaison prouvée."""
+    now = 100 * DAY
+    lines = [_cycle(now - 30 * DAY, cycle_id=1),
+             {"event": "signal", "t": now - 20 * DAY}]
+    st = SH.gate_status(lines, now_ts=now, testnet_start=now - 30 * DAY,
+                        prelive_gate_passed=True)
+    assert st["signals_end_to_end"] == 0
