@@ -1,0 +1,78 @@
+{
+  "genere": "2026-09-02T15:58:28Z",
+  "objet": "F5.4 — « mutation-checked » avait ete affirme dans un message de commit sans artefact. En voici un. Chaque ligne casse volontairement une famille et rapporte si la suite le voit. Deux trous ont ete trouves PAR CET ARTEFACT et combles : la frontiere SDK (F2.1) n'avait aucun oracle, et le correctif F1.4 n'avait jamais ete applique — les tests passaient par coincidence.",
+  "suites": [
+    "tests/test_executor.py",
+    "tests/test_hl_transport.py"
+  ],
+  "mutations_totales": 11,
+  "non_detectees": 0,
+  "mutations": [
+    {
+      "famille": "F1",
+      "mutation": "signe inverse sur reduce_only reintroduit",
+      "detectee": true,
+      "resultat": "6 failed, 75 passed in 0.38s"
+    },
+    {
+      "famille": "F1",
+      "mutation": "unprotected redevient une lecture ordre-par-ordre",
+      "detectee": true,
+      "resultat": "2 failed, 79 passed in 0.29s"
+    },
+    {
+      "famille": "F1",
+      "mutation": "derive ne regarde plus le net par coin",
+      "detectee": true,
+      "resultat": "1 failed, 80 passed in 0.30s"
+    },
+    {
+      "famille": "F2",
+      "mutation": "reduce_only cesse d etre transmis au SDK",
+      "detectee": true,
+      "resultat": "1 failed, 80 passed in 0.29s"
+    },
+    {
+      "famille": "F2",
+      "mutation": "le stop repart du mauvais sens",
+      "detectee": true,
+      "resultat": "2 failed, 79 passed in 0.28s"
+    },
+    {
+      "famille": "F2",
+      "mutation": "cancel perd son contrat de panne",
+      "detectee": true,
+      "resultat": "1 failed, 80 passed in 0.28s"
+    },
+    {
+      "famille": "F2",
+      "mutation": "stop journalise sans verifier l accuse",
+      "detectee": true,
+      "resultat": "1 failed, 80 passed in 0.29s"
+    },
+    {
+      "famille": "F3",
+      "mutation": "fsync retire",
+      "detectee": true,
+      "resultat": "1 failed, 80 passed in 0.28s"
+    },
+    {
+      "famille": "F4",
+      "mutation": "toute exception redevient un refus de retrait",
+      "detectee": true,
+      "resultat": "1 failed, 80 passed in 0.29s"
+    },
+    {
+      "famille": "F5",
+      "mutation": "porte d ecriture desarmee",
+      "detectee": true,
+      "resultat": "1 failed, 80 passed in 0.27s"
+    },
+    {
+      "famille": "F6",
+      "mutation": "cible fill recalculee a la main dans replay",
+      "detectee": true,
+      "resultat": "1 failed, 80 passed in 0.27s"
+    }
+  ]
+}

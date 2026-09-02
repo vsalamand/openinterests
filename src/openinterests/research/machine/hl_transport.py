@@ -198,10 +198,23 @@ class HyperliquidTransport:
         return self._exchange
 
     def place(self, order: dict) -> dict:
+        """Envoie un ordre. `reduce_only` et le SENS sont transmis au SDK.
+
+        F2.1 — `reduce_only` N'ÉTAIT JAMAIS TRANSMIS pour un ordre normal :
+        `market_open` était appelé sans lui, donc une FERMETURE partait
+        comme une ouverture en sens inverse. Sur un compte sans position
+        opposée, cela ouvre une position au lieu d'en solder une — le
+        contraire exact de l'intention journalisée.
+
+        F2.2 — un stop FERME une position, donc il prend le sens INVERSE
+        de celle-ci. Le sens est désormais fourni par l'appelant
+        (`executor.place_stop`), qui seul connaît la position à protéger ;
+        le déduire ici d'un défaut était une supposition.
+        """
         try:
             if order.get("kind") == "stop":
                 res = self._ex().order(
-                    order["coin"], order.get("side", 1) < 0, order["sz"],
+                    order["coin"], order["side"] > 0, order["sz"],
                     order["trigger_px"],
                     {"trigger": {"triggerPx": order["trigger_px"],
                                  "isMarket": True, "tpsl": "sl"}},
@@ -209,7 +222,8 @@ class HyperliquidTransport:
             else:
                 res = self._ex().market_open(
                     order["coin"], order["side"] > 0, order["sz"],
-                    None, 0.01, cloid=order["cloid"])
+                    None, 0.01, cloid=order["cloid"],
+                    reduce_only=bool(order.get("reduce_only")))
         except Exception as e:
             # Relevée telle quelle : l'appelant DOIT la voir comme une
             # absence de réponse, pas comme un refus. `executor._send`
@@ -222,10 +236,20 @@ class HyperliquidTransport:
         return {"status": "ok", "oid": res, "raw": res}
 
     def cancel(self, cloid: str) -> dict:
-        """Une annulation refusée par l'exchange ne remonte pas comme un
-        succès : le gate a relevé que `cancel` ne vérifiait rien du tout,
-        là où `place` tentait au moins un contrôle."""
-        res = self._ex().cancel_by_cloid(cloid)
+        """F2.4 — MÊME CONTRAT DE PANNE QUE `place`.
+
+        `cancel` n'avait aucun `try/except` : une panne réseau remontait
+        comme une exception brute du SDK, donc PAS comme l'état
+        indéterminé que `place` documente pour exactement le même motif —
+        appel exchange, pas de réponse, on ne sait pas. Le même événement
+        physique était traité de deux façons selon la méthode appelée.
+        """
+        try:
+            res = self._ex().cancel_by_cloid(cloid)
+        except Exception as e:
+            raise TransportRefusal(
+                _redact(f"annulation sans réponse : {type(e).__name__}: {e}")
+            ) from e
         err = hl_error(res)
         if err is not None:
             raise TransportRefusal(f"annulation refusée : {err}")
@@ -249,10 +273,12 @@ class HyperliquidTransport:
                             "side": 1 if sz > 0 else -1})
         return out
 
-    def fills(self, since: int) -> list:
-        return self.info({"type": "userFillsByTime",
-                          "user": self.account_address,
-                          "startTime": since * 1000}) or []
+    # F2.6 — `fills()` RETIRÉ. Il n'était appelé par personne : le suivi
+    # des exécutions passe par `record_fill` (réponse d'ordre) et par la
+    # réconciliation (`positions()`, qui rend la vérité de l'exchange).
+    # Une méthode d'interface que rien n'appelle promet une capacité que
+    # rien n'exerce — et le jour où quelqu'un s'y fie, elle n'a jamais été
+    # testée. La retirer est plus honnête que la garder « au cas où ».
 
     # -- le contrôle pré-live du retrait --------------------------------
     def withdrawal_is_refused(self) -> dict:
@@ -271,8 +297,21 @@ class HyperliquidTransport:
         try:
             res = self._ex().withdraw_from_bridge(
                 1.0, self.account_address or self.agent_address())
+        except (TypeError, AttributeError) as e:
+            # F4.3 — UNE ERREUR D'APPEL N'EST PAS UN REFUS DE L'EXCHANGE.
+            # Toute exception valait « retrait refusé » : une méthode
+            # renommée dans le SDK, un mauvais argument, et le contrôle
+            # rendait le MÊME verdict positif qu'un vrai refus. Le contrôle
+            # passait sans avoir jamais testé la garantie — « vert par
+            # absence », précisément ce que la porte existe pour attraper.
+            raise TransportRefusal(
+                _redact(f"appel de retrait INVALIDE ({type(e).__name__}: "
+                        f"{e}) — ce n'est pas un refus de l'exchange, c'est "
+                        "un contrôle qui n'a pas pu s'exécuter")) from e
         except Exception as e:
-            return {"withdrawal_refused": True, "how": "exception",
+            # Une panne réseau ou une erreur d'API : l'exchange n'a pas
+            # laissé passer le retrait. C'est le seul refus recevable.
+            return {"withdrawal_refused": True, "how": "exception réseau/API",
                     "detail": _redact(f"{type(e).__name__}: {e}")[:400]}
         err = hl_error(res)
         return {"withdrawal_refused": err is not None,

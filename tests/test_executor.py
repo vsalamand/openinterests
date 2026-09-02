@@ -21,6 +21,7 @@ que le jour où il est trop tard.
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -601,17 +602,6 @@ def test_a_PARTIAL_then_CANCELLED_position_stays_VISIBLE(ex):
     assert "BTC" in e.unprotected()
 
 
-def test_exposure_is_defined_ONCE_for_both_guards():
-    """Le gate note que l'oubli était DUPLIQUÉ aux deux endroits :
-    corriger l'un sans l'autre laissait le risque entier. Une seule
-    définition, donc, et les deux la consultent."""
-    o = {"cloid": "0x1", "coin": "BTC", "side": 1, "sz": 3.0,
-         "filled_sz": 1.0, "state": E.CANCELLED, "stop": False,
-         "reduce_only": False}
-    assert E.holds_position(o) is True
-    assert E.holds_position(dict(o, filled_sz=0)) is False
-
-
 def test_the_intent_is_written_BEFORE_the_network_call(tmp_path):
     """[Q1] Le test précédent fabriquait la ligne d'intention à la main :
     rien ne prouvait que `submit()` l'écrit AVANT d'appeler le réseau. Une
@@ -657,12 +647,230 @@ def test_the_reconcile_event_shape_is_the_one_replay_expects(ex):
         e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
 
 
-#: LA TABLE §2, TRANSCRITE À LA MAIN DEPUIS LA SPEC — pas importée.
-#:
-#: Un oracle qui déduit l'attendu de la table de production ne prouve que
-#: la cohérence de cette table avec elle-même. Celle-ci est recopiée à
-#: partir de `docs/ROADMAP-V5.2.md` étape F et de la state machine §2 :
-#: si quelqu'un élargit `TRANSITIONS` en production, ce test tombe.
+# =====================================================================
+#  F1–F7 — un test par famille, énumérant SES surfaces (règle Vincent)
+#  Oracles indépendants : aucun test ne lit le texte source.
+# =====================================================================
+
+class SpyExchange(FakeExchange):
+    """Enregistre les kwargs REÇUS. C'est l'oracle du contrat F2 : ce qui
+    est vérifié est ce qui part vers le SDK, pas ce que le code a l'air de
+    faire."""
+
+    def __init__(self):
+        super().__init__()
+        self.calls = []
+
+    def place(self, order):
+        self.calls.append(dict(order))
+        return super().place(order)
+
+    def cancel(self, cid):
+        self.calls.append({"cancel": cid})
+        self.open.pop(cid, None)
+        return {"status": "ok"}
+
+
+def _roundtrip(tmp_path, side):
+    """Aller-retour complet : ouverture, stop, fermeture reduce_only,
+    réconciliation. Rend (exécuteur, exchange, identifiants)."""
+    j = E.Journal(tmp_path / f"rt-{side}.jsonl")
+    x = SpyExchange()
+    e = E.Executor(j, x, candidate=CAND)
+    o = e.submit(coin="BTC", side=side, sz=2.0, boundary=BOUNDARY)
+    e.record_fill(o["cloid"], "BTC", 2.0, 2.0)
+    e.place_stop(o["cloid"], "BTC", 50000.0)
+    x.pos = {"BTC": {"coin": "BTC", "sz": 2.0, "side": side}}
+    c = e.submit(coin="BTC", side=-side, sz=2.0, boundary=BOUNDARY,
+                 intent="close", reduce_only=True)
+    e.record_fill(c["cloid"], "BTC", 2.0, 2.0)
+    x.pos = {}
+    x.open.clear()
+    return e, x, (o["cloid"], c["cloid"])
+
+
+@pytest.mark.parametrize("side,label", [(1, "long"), (-1, "short")])
+def test_F1_net_position_is_one_definition_across_every_surface(
+        tmp_path, side, label):
+    """F1 — SES CINQ SURFACES, sur un aller-retour long ET short.
+
+    F1.1 `net_position` · F1.2 `position_book` · F1.3 dérive dans
+    `reconcile` · F1.4 `unprotected` · F1.5 attribution `exchange_sz`.
+
+    Le défaut : le signe était inversé une seconde fois sur `reduce_only`,
+    donc une position ouverte puis soldée à 100 % affichait `2×` au lieu
+    de zéro — dans la fonction dont le commentaire revendiquait avoir
+    corrigé cette famille.
+    """
+    e, x, (o_id, c_id) = _roundtrip(tmp_path, side)
+    orders = e.state()
+
+    # F1.1 + F1.2 : une seule définition, et l'exposition est NULLE.
+    assert E.net_position(orders)["BTC"] == 0.0, label
+    assert E.position_book(orders) == E.net_position(orders)
+
+    # F1.4 : plus rien à protéger.
+    assert e.unprotected() == [], label
+
+    # F1.3 : l'exchange est plat, nous aussi — aucune dérive, aucun
+    # coupe-circuit.
+    rep = e.reconcile()
+    assert rep["drift"] == [], (label, rep["drift"])
+    assert not e.killed(), label
+
+    # F1.5 : l'attribution passe par la même définition.
+    assert E.net_position(e.state())["BTC"] == 0.0, label
+    E.replay(e.j.read())          # et le journal reste rejouable
+
+
+@pytest.mark.parametrize("side,label", [(1, "long"), (-1, "short")])
+def test_F1_an_open_position_is_seen_by_every_surface(tmp_path, side, label):
+    """La contrepartie : tant que la position est ouverte, les surfaces la
+    voient toutes — un garde qui ne voit jamais rien serait aussi faux."""
+    j = E.Journal(tmp_path / f"open-{side}.jsonl")
+    x = SpyExchange()
+    e = E.Executor(j, x, candidate=CAND)
+    o = e.submit(coin="ETH", side=side, sz=3.0, boundary=BOUNDARY)
+    e.record_fill(o["cloid"], "ETH", 3.0, 3.0)
+    assert E.net_position(e.state())["ETH"] == 3.0 * side, label
+    assert e.unprotected() == ["ETH"], label       # pas encore de stop
+    e.place_stop(o["cloid"], "ETH", 1.0)
+    assert e.unprotected() == [], label            # protégée
+
+
+def test_F2_transport_contract_across_every_surface(tmp_path):
+    """F2 — SES SIX SURFACES, vérifiées sur les KWARGS REÇUS.
+
+    F2.1 `reduce_only` transmis · F2.2 stop au sens inverse de la position
+    · F2.3 `stop_placed` conditionné à l'accusé · F2.4 `cancel` sous le
+    même contrat de panne · F2.5 chemin d'annulation · F2.6 `fills`
+    retiré.
+
+    Le défaut de F2.1 était le plus coûteux : `reduce_only` n'était jamais
+    passé au SDK, donc une FERMETURE partait comme une ouverture en sens
+    inverse — elle aurait doublé l'exposition au lieu de la solder.
+    """
+    e, x, (o_id, c_id) = _roundtrip(tmp_path, 1)
+    opens = [c for c in x.calls if c.get("kind") != "stop" and "cancel" not in c]
+    stops = [c for c in x.calls if c.get("kind") == "stop"]
+
+    # F2.1 : l'ouverture ne porte pas reduce_only, la fermeture SI.
+    assert opens[0]["reduce_only"] is False
+    assert opens[1]["reduce_only"] is True
+
+    # F2.2 : le stop d'un LONG vend.
+    assert stops and stops[0]["side"] == -1 and stops[0]["reduce_only"] is True
+    assert stops[0]["sz"] == 2.0
+
+    # F2.6 : l'interface ne promet plus ce que personne n'exerce.
+    from openinterests.research.machine import hl_transport as HL
+    assert not hasattr(HL.HyperliquidTransport, "fills")
+
+
+def test_F2_a_short_stop_buys(tmp_path):
+    """F2.2, l'autre sens : un stop de SHORT achète. Le déduire d'un défaut
+    aurait doublé la position au lieu de la solder."""
+    j = E.Journal(tmp_path / "s.jsonl")
+    x = SpyExchange()
+    e = E.Executor(j, x, candidate=CAND)
+    o = e.submit(coin="BTC", side=-1, sz=1.0, boundary=BOUNDARY)
+    e.record_fill(o["cloid"], "BTC", 1.0, 1.0)
+    e.place_stop(o["cloid"], "BTC", 70000.0)
+    assert [c for c in x.calls if c.get("kind") == "stop"][0]["side"] == 1
+
+
+def test_F2_a_REFUSED_stop_is_never_journalled(tmp_path):
+    """F2.3 — une protection fantôme éteint l'alerte que `unprotected()`
+    doit donner. Un stop refusé ne laisse aucune trace de succès."""
+    j = E.Journal(tmp_path / "r.jsonl")
+    x = SpyExchange()
+    x.reject = True
+    e = E.Executor(j, x, candidate=CAND)
+    x.reject = False
+    o = e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
+    e.record_fill(o["cloid"], "BTC", 1.0, 1.0)
+    x.reject = True
+    with pytest.raises(E.ExecutorRefusal, match="REFUSÉ"):
+        e.place_stop(o["cloid"], "BTC", 50000.0)
+    assert not any(ln.get("event") == "stop_placed" for ln in e.j.read())
+    assert e.unprotected() == ["BTC"], "l'alerte doit rester allumée"
+
+
+def test_F2_cancel_resolves_a_live_unknown(tmp_path):
+    """F2.5 + F3.1 — un `UNKNOWN` que l'exchange montre encore ouvert
+    n'avait AUCUNE issue. L'annulation en est une, et elle vient d'un fait
+    constaté."""
+    j = E.Journal(tmp_path / "c.jsonl")
+    x = SpyExchange()
+    e = E.Executor(j, x, candidate=CAND)
+    x.fail_place = True
+    with pytest.raises(E.ExecutorRefusal):
+        e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
+    cid = x.placed[0]["cloid"]
+    assert e.state()[cid]["state"] == E.UNKNOWN
+    x.fail_place = False
+    e.cancel(cid, "BTC")
+    assert e.state()[cid]["state"] == E.CANCELLED
+    E.replay(e.j.read())
+
+
+def test_F3_recovery_across_every_surface(tmp_path):
+    """F3 — SES CINQ SURFACES.
+
+    F3.1 issue d'un `UNKNOWN` vivant (couvert ci-dessus) · F3.2 mise à
+    plat depuis PARTIAL · F3.3 ligne tronquée · F3.4 `check_5` ne lève
+    jamais · F3.5 `fsync` avant envoi.
+    """
+    # F3.2 : solder une position PARTIELLEMENT exécutée.
+    j = E.Journal(tmp_path / "p.jsonl")
+    x = SpyExchange()
+    e = E.Executor(j, x, candidate=CAND)
+    o = e.submit(coin="BTC", side=1, sz=3.0, boundary=BOUNDARY)
+    e.record_fill(o["cloid"], "BTC", 1.0, 3.0)
+    assert E.net_position(e.state())["BTC"] == 1.0
+    e.flatten("BTC", BOUNDARY)
+    e.record_fill(E.cloid(CAND, "BTC", BOUNDARY, "flatten"), "BTC", 1.0, 1.0)
+    assert E.net_position(e.state())["BTC"] == 0.0
+
+    # F3.3 : une ligne tronquée se met en quarantaine, elle ne se perd pas.
+    p = tmp_path / "t.jsonl"
+    j2 = E.Journal(p)
+    j2.append({"event": "intent", "cloid": "0xaa", "coin": "BTC",
+               "side": 1, "sz": 1.0, "boundary": BOUNDARY})
+    with open(p, "a", encoding="utf-8") as fh:
+        fh.write('{"event": "ack", "cloid": "0xa')
+    with pytest.raises(E.ExecutorRefusal):
+        j2.read()
+    rec = j2.recover_truncated()
+    assert rec and "réconcilier" in rec["next"].lower()
+    assert Path(rec["quarantined"]).read_text(encoding="utf-8").startswith("{")
+    assert len(j2.read()) == 1          # relisible, et rien d'inventé
+    assert j2.recover_truncated() is None
+
+
+def test_F3_fsync_is_called_before_the_network(tmp_path, monkeypatch):
+    """F3.5 — `flush()` vide le tampon de Python, pas celui du noyau. Sans
+    `fsync`, l'intention « écrite » peut n'exister nulle part quand la
+    machine tombe, et toute la garantie « l'intention précède le réseau »
+    repose dessus."""
+    seen = []
+    real = os.fsync
+    monkeypatch.setattr(os, "fsync", lambda fd: (seen.append("fsync"),
+                                                 real(fd))[1])
+    x = SpyExchange()
+    real_place = x.place
+
+    def spy(o):
+        seen.append("network")
+        return real_place(o)
+
+    x.place = spy
+    E.Executor(E.Journal(tmp_path / "f.jsonl"), x, candidate=CAND).submit(
+        coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
+    assert seen.index("fsync") < seen.index("network"), seen
+
+
+#: LA TABLE §2 TRANSCRITE À LA MAIN — l'oracle indépendant (F5.1).
 SPEC_TRANSITIONS = {
     "INTENT": {"SUBMITTED", "REJECTED", "UNKNOWN", "CANCELLED"},
     "SUBMITTED": {"PARTIAL", "FILLED", "CANCELLED", "REJECTED", "UNKNOWN"},
@@ -673,71 +881,140 @@ SPEC_TRANSITIONS = {
     "UNKNOWN": {"PARTIAL", "FILLED", "CANCELLED", "REJECTED", "RECONCILED"},
     "RECONCILED": set(),
 }
-SPEC_EVENT_TARGET = {"ack": "SUBMITTED", "cancel": "CANCELLED",
-                     "reject": "REJECTED", "unknown": "UNKNOWN"}
+#: Chaque événement et SA cible — `fill` avec ses DEUX cibles possibles.
+SPEC_EVENT_TARGETS = {"ack": ["SUBMITTED"], "cancel": ["CANCELLED"],
+                      "reject": ["REJECTED"], "unknown": ["UNKNOWN"],
+                      "fill": ["PARTIAL", "FILLED"]}
 
 
-def test_the_production_table_matches_the_spec_transcribed_by_hand():
-    """L'ORACLE INDÉPENDANT. Sans lui, le test de matrice ci-dessous
-    prouverait seulement que la table de production est cohérente avec
-    elle-même."""
+def test_F5_production_table_matches_the_hand_transcribed_spec():
+    """F5.1 — sans cet oracle, la matrice ne prouverait que la cohérence
+    de la table de production avec elle-même."""
     assert {k: set(v) for k, v in E.TRANSITIONS.items()} == SPEC_TRANSITIONS
-    assert {k: v for k, v in E.EVENT_TARGET.items() if k != "intent"} == \
-        SPEC_EVENT_TARGET
 
 
-def test_NO_event_can_write_an_illegal_transition_from_ANY_state(tmp_path):
-    """LA PROPRIÉTÉ, PLUTÔT QUE SES DIX-HUIT CAS.
+def test_F5_oracles_across_every_surface(tmp_path):
+    """F5 — LA MATRICE COMPLÈTE : 7 états vivants × 5 événements, et les
+    DEUX cibles de `fill`.
 
-    Le recensement autoritatif donne **18 triplets (événement, depuis,
-    vers) illégaux** sur 7 états vivants — `RECONCILED` étant terminal.
-    Le gate QA en avait trouvé un ; les corriger un par un aurait laissé
-    les dix-sept autres.
-
-    L'attendu vient de `SPEC_TRANSITIONS`, transcrite à la main, JAMAIS de
-    la table de production."""
-    written, refused = 0, 0
+    L'oracle précédent omettait `fill` : 7 des 18 triplets illégaux — 39 %
+    — n'étaient couverts par aucun test, et le message de commit affirmait
+    le contraire. Une régression les autorisant aurait laissé la suite
+    entièrement verte.
+    """
     live = [s for s in E.STATES if s not in E.TERMINAL]
     assert len(live) == 7
+    illegal_seen, legal_seen, unreachable = [], [], []
     for src in live:
-        for ev, tgt in SPEC_EVENT_TARGET.items():
-            j = E.Journal(tmp_path / f"{src}-{ev}.jsonl")
-            e = E.Executor(j, FakeExchange(), candidate=CAND)
-            cid = E.cloid(CAND, "BTC", BOUNDARY, "open")
-            j.append({"event": "intent", "cloid": cid, "coin": "BTC",
-                      "side": 1, "sz": 2.0, "boundary": BOUNDARY})
-            for step in {"SUBMITTED": ["ack"], "PARTIAL": ["ack", "fill"],
-                         "FILLED": ["ack", "full"], "CANCELLED": ["cancel"],
-                         "REJECTED": ["reject"],
-                         "UNKNOWN": ["unknown"]}.get(src, []):
-                if step in ("fill", "full"):
-                    j.append({"event": "fill", "cloid": cid, "coin": "BTC",
-                              "filled_sz": 1.0 if step == "fill" else 2.0,
-                              "total_sz": 2.0})
-                else:
-                    j.append({"event": step, "cloid": cid, "coin": "BTC"})
-            assert E.replay(j.read())[cid]["state"] == src, (src, ev)
-            legal = tgt == src or tgt in SPEC_TRANSITIONS[src]
-            try:
-                e._write({"event": ev, "cloid": cid, "coin": "BTC"})
-                written += 1
-                assert legal, f"{src} -> {tgt} via {ev} aurait dû être refusé"
-            except E.ExecutorRefusal:
-                refused += 1
-                assert not legal, f"{src} -> {tgt} via {ev} est légal"
-            E.replay(j.read())          # le journal reste rejouable
-    assert (refused, written) == (11, 17), (refused, written)
+        for ev, targets in SPEC_EVENT_TARGETS.items():
+            for tgt in targets:
+                j = E.Journal(tmp_path / f"{src}-{ev}-{tgt}.jsonl")
+                e = E.Executor(j, FakeExchange(), candidate=CAND)
+                cid = E.cloid(CAND, "BTC", BOUNDARY, "open")
+                j.append({"event": "intent", "cloid": cid, "coin": "BTC",
+                          "side": 1, "sz": 2.0, "boundary": BOUNDARY})
+                for step in {"SUBMITTED": ["ack"],
+                             "PARTIAL": ["ack", "half"],
+                             "FILLED": ["ack", "full"],
+                             "CANCELLED": ["cancel"], "REJECTED": ["reject"],
+                             "UNKNOWN": ["unknown"]}.get(src, []):
+                    if step in ("half", "full"):
+                        j.append({"event": "fill", "cloid": cid,
+                                  "coin": "BTC", "total_sz": 2.0,
+                                  "filled_sz": 1.0 if step == "half" else 2.0})
+                    else:
+                        j.append({"event": step, "cloid": cid, "coin": "BTC"})
+                assert E.replay(j.read())[cid]["state"] == src
+                rec = {"event": ev, "cloid": cid, "coin": "BTC"}
+                if ev == "fill":
+                    have = E.replay(j.read())[cid].get("filled_sz", 0)
+                    rec.update(total_sz=2.0,
+                               filled_sz=(2.0 - have) if tgt == "FILLED"
+                               else 0.5)
+                legal = tgt == src or tgt in SPEC_TRANSITIONS[src]
+                # Certaines cibles sont INATTEIGNABLES par construction :
+                # les quantités exécutées ne décroissent pas, donc un
+                # `fill` ne peut pas ramener un ordre FILLED à PARTIAL.
+                # Les compter comme « refusées » serait s'attribuer une
+                # protection que la structure donne déjà — on les recense
+                # à part, et le total des deux fait les 18.
+                if E.target_state(ev, rec, E.replay(j.read())[cid]) != tgt:
+                    if not legal:
+                        unreachable.append((ev, src, tgt))
+                    continue
+                try:
+                    e._write(rec)
+                    legal_seen.append((ev, src, tgt))
+                    assert legal, f"{src} -[{ev}]-> {tgt} aurait dû être refusé"
+                except E.ExecutorRefusal:
+                    illegal_seen.append((ev, src, tgt))
+                    assert not legal, f"{src} -[{ev}]-> {tgt} est légal"
+                E.replay(j.read())
+    couverts = illegal_seen + unreachable
+    assert len(couverts) == 18, (sorted(illegal_seen), sorted(unreachable))
+    assert sum(1 for ev, _, _ in couverts if ev == "fill") == 7
+    assert illegal_seen, "aucun refus mesuré — l'oracle ne prouve rien"
 
 
-def test_EVERY_production_write_goes_through_the_single_door():
-    """« Aucun chemin direct ne contourne la porte » — vérifié sur le
-    source, pas sur la bonne volonté. Seule `_write` a le droit d'appeler
-    `self.j.append` pour un événement d'ordre."""
-    import inspect
-    src = inspect.getsource(E.Executor)
-    door = inspect.getsource(E.Executor._write)
-    outside = src.replace(door, "")
-    assert "self.j.append" not in outside, (
-        "une écriture contourne la porte unique `_write`")
-    # Et la porte, elle, écrit — sinon ce test passerait sur un module muet.
-    assert door.count("self.j.append") >= 1
+def test_F6_target_is_computed_once(tmp_path):
+    """F6 — la cible de `fill` et `reconcile` se calculait à la main dans
+    `replay()` ET dans `_write()`. Prouvé par EFFET : les deux chemins
+    rendent le même état pour la même ligne, sur toute la grille des
+    quantités."""
+    for have, add, total, expect in [(0, 1.0, 3.0, E.PARTIAL),
+                                     (2.0, 1.0, 3.0, E.FILLED),
+                                     (0, 3.0, 3.0, E.FILLED)]:
+        j = E.Journal(tmp_path / f"t{have}{add}.jsonl")
+        e = E.Executor(j, FakeExchange(), candidate=CAND)
+        cid = E.cloid(CAND, "BTC", BOUNDARY, "open")
+        j.append({"event": "intent", "cloid": cid, "coin": "BTC", "side": 1,
+                  "sz": total, "boundary": BOUNDARY})
+        j.append({"event": "ack", "cloid": cid, "coin": "BTC"})
+        if have:
+            j.append({"event": "fill", "cloid": cid, "coin": "BTC",
+                      "filled_sz": have, "total_sz": total})
+        cur = E.replay(j.read())[cid]
+        rec = {"event": "fill", "cloid": cid, "coin": "BTC",
+               "filled_sz": add, "total_sz": total}
+        assert E.target_state("fill", rec, cur) == expect
+        e.record_fill(cid, "BTC", add, total)
+        assert E.replay(j.read())[cid]["state"] == expect
+
+
+@pytest.mark.parametrize("side,label", [(1, "long"), (-1, "short")])
+def test_F1_a_fully_closed_position_needs_no_protection(tmp_path, side,
+                                                        label):
+    """F1.4 — LE CAS QUI SÉPARE LES DEUX LECTURES, trouvé par l'artefact
+    de mutation.
+
+    Sans stop, ouvert puis intégralement soldé : la lecture ORDRE PAR
+    ORDRE signale encore le coin « à protéger » parce que l'ordre
+    d'ouverture porte du fill ; la lecture NETTE voit zéro et se tait.
+    Les tests précédents passaient avec les deux versions — par
+    coïncidence, parce qu'ils plaçaient toujours un stop."""
+    j = E.Journal(tmp_path / f"fc-{side}.jsonl")
+    x = SpyExchange()
+    e = E.Executor(j, x, candidate=CAND)
+    o = e.submit(coin="SOL", side=side, sz=1.0, boundary=BOUNDARY)
+    e.record_fill(o["cloid"], "SOL", 1.0, 1.0)
+    assert e.unprotected() == ["SOL"], label       # ouverte, sans stop
+    c = e.submit(coin="SOL", side=-side, sz=1.0, boundary=BOUNDARY,
+                 intent="close", reduce_only=True)
+    e.record_fill(c["cloid"], "SOL", 1.0, 1.0)
+    assert E.net_position(e.state())["SOL"] == 0.0, label
+    assert e.unprotected() == [], label            # soldée : rien à protéger
+
+
+def test_F1_a_PARTIALLY_closed_position_still_needs_protection(tmp_path):
+    """L'autre moitié du même discriminant : une fermeture partielle
+    laisse une exposition, et l'exclusion `reduce_only` de l'ancienne
+    lecture la faisait disparaître."""
+    j = E.Journal(tmp_path / "pc.jsonl")
+    e = E.Executor(j, SpyExchange(), candidate=CAND)
+    o = e.submit(coin="SOL", side=1, sz=3.0, boundary=BOUNDARY)
+    e.record_fill(o["cloid"], "SOL", 3.0, 3.0)
+    c = e.submit(coin="SOL", side=-1, sz=1.0, boundary=BOUNDARY,
+                 intent="close", reduce_only=True)
+    e.record_fill(c["cloid"], "SOL", 1.0, 1.0)
+    assert E.net_position(e.state())["SOL"] == 2.0
+    assert e.unprotected() == ["SOL"]

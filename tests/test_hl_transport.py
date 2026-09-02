@@ -99,9 +99,11 @@ def test_only_the_public_address_is_derived_from_the_key(monkeypatch):
     """C'est la seule information dont la vérification a besoin :
     confirmer que l'agent qui signera est celui que le compte a autorisé.
     La clé, elle, ne quitte jamais le processus."""
-    eth = pytest.importorskip("eth_account",
-                              reason="eth-account n'est installé que là où "
-                                     "la porte pré-live tourne")
+    # F5.3 — PLUS D'`importorskip`. Un contrôle qui se saute dans
+    # l'environnement du gate n'y garde rien : `eth-account` est
+    # désormais une dépendance déclarée de la suite (pyproject/CI), donc
+    # ce test tourne partout où le gate juge.
+    import eth_account          # noqa: F401 — dépendance déclarée
     monkeypatch.setenv(HL.KEY_ENV, FAKE)
     tx = HL.HyperliquidTransport("testnet", account_address="0xabc")
     addr = tx.agent_address()
@@ -259,20 +261,137 @@ def test_a_response_that_is_not_even_a_dict_is_an_error():
     assert HL.hl_error(None) is not None
 
 
-def test_the_nested_check_is_ONE_function_used_by_every_caller():
-    """Le gate a noté que le même test superficiel était dupliqué à deux
-    endroits : corriger l'un laissait l'autre. Un point aveugle dupliqué
-    se corrige une fois ou pas du tout."""
-    import inspect
-    src = inspect.getsource(HL)
-    # Plus aucun test de statut de surface écrit à la main.
-    assert 'str(res.get("status")) != "ok"' not in src.replace(
-        'if str(res.get("status")) != "ok":\n        return _redact', 'X')
-    for fn in ("place", "cancel", "withdrawal_is_refused"):
-        assert "hl_error" in inspect.getsource(getattr(
-            HL.HyperliquidTransport, fn))
-
-
 def test_an_error_never_leaks_the_key(monkeypatch):
     monkeypatch.setenv(HL.KEY_ENV, FAKE)
     assert FAKE not in HL.hl_error({"status": "err", "why": FAKE})
+
+
+def test_F4_prelive_gate_across_every_surface(tmp_path, monkeypatch):
+    """F4 — SES QUATRE SURFACES.
+
+    F4.1 `check_5` échoue à vide · F4.2 `check_6` mesure le delta et finit
+    à plat · F4.3 `check_3` classe les exceptions · F4.4 le rapport est
+    invalidé avant tout.
+    """
+    monkeypatch.setenv("OI_EXECUTOR_DIR", str(tmp_path / "d"))
+    for m in list(sys.modules):
+        if m == "prelive_gate":
+            del sys.modules[m]
+    import prelive_gate as PG
+
+    # F4.1 : journal vide -> aucun coin bloqué -> la propriété n'a pas pu
+    # être prouvée -> ÉCHEC, pas succès.
+    r5 = PG.check_5_restart(_FlatExchange())
+    assert r5["passed"] is False and "ne peut pas être prouvée" in r5["why"]
+
+    # F4.3 : une erreur d'APPEL n'est pas un refus de l'exchange.
+    tx = HL.HyperliquidTransport("testnet", account_address="0xabc")
+    tx._exchange = _BrokenSDK()
+    with pytest.raises(HL.TransportRefusal, match="INVALIDE"):
+        tx.withdrawal_is_refused()
+    # …mais une panne réseau, elle, EST un refus recevable.
+    tx._exchange = _NetworkDownSDK()
+    assert tx.withdrawal_is_refused()["withdrawal_refused"] is True
+
+    # Le contrat openOrders/cloid n'est pas prouvé : la porte le dit.
+    r8 = PG.check_8_cloid_contract()
+    assert r8["passed"] is False and "fixture testnet absente" in r8["why"]
+
+
+class _FlatExchange(HL.HyperliquidTransport):
+    def __init__(self):
+        self.network, self.base, self.account_address = "testnet", "", "0x"
+        self._exchange = None
+
+    def open_orders(self):
+        return []
+
+    def positions(self):
+        return []
+
+
+class _BrokenSDK:
+    def withdraw_from_bridge(self, *a, **k):
+        raise TypeError("withdraw_from_bridge() got an unexpected keyword")
+
+
+class _NetworkDownSDK:
+    def withdraw_from_bridge(self, *a, **k):
+        raise ConnectionError("connexion perdue")
+
+
+def test_F2_cancel_turns_a_network_failure_into_an_indeterminate_state():
+    """F2.4 — le même événement physique (appel exchange, pas de réponse)
+    était traité de deux façons selon la méthode : `place` en faisait un
+    état indéterminé, `cancel` laissait remonter l'exception brute du SDK."""
+    tx = HL.HyperliquidTransport("testnet", account_address="0xabc")
+
+    class _Down:
+        def cancel_by_cloid(self, cid):
+            raise ConnectionError("coupure")
+
+    tx._exchange = _Down()
+    with pytest.raises(HL.TransportRefusal, match="sans réponse"):
+        tx.cancel("0xdead")
+
+
+class _SDKSpy:
+    """Faux SDK Hyperliquid qui enregistre les kwargs REÇUS.
+
+    L'ORACLE MANQUANT, TROUVÉ PAR L'ARTEFACT DE MUTATION. Le test F2 du
+    fichier voisin espionne l'interface `Exchange`, donc ce que
+    l'EXÉCUTEUR passe au transport. Retirer `reduce_only` de l'appel SDK
+    dans `hl_transport.place` ne le faisait pas broncher : la frontière la
+    plus coûteuse — celle où l'ordre part vraiment — n'avait aucun oracle.
+    """
+
+    def __init__(self):
+        self.calls = []
+
+    def market_open(self, coin, is_buy, sz, px, slippage, **kw):
+        self.calls.append({"m": "market_open", "coin": coin,
+                           "is_buy": is_buy, "sz": sz, **kw})
+        return {"status": "ok", "response": {"data": {"statuses": [{}]}}}
+
+    def order(self, coin, is_buy, sz, px, kind, **kw):
+        self.calls.append({"m": "order", "coin": coin, "is_buy": is_buy,
+                           "sz": sz, "kind": kind, **kw})
+        return {"status": "ok", "response": {"data": {"statuses": [{}]}}}
+
+
+def test_F2_reduce_only_and_side_REACH_the_sdk():
+    """F2.1 et F2.2 à la frontière qui compte.
+
+    `reduce_only` n'était jamais transmis au SDK : une FERMETURE partait
+    comme une ouverture en sens inverse, donc doublait l'exposition au
+    lieu de la solder. Et le sens du stop était déduit d'un défaut plutôt
+    que fourni par l'appelant.
+    """
+    tx = HL.HyperliquidTransport("testnet", account_address="0xabc")
+    sdk = _SDKSpy()
+    tx._exchange = sdk
+
+    tx.place({"cloid": "0x1", "coin": "BTC", "side": 1, "sz": 2.0,
+              "reduce_only": False})
+    tx.place({"cloid": "0x2", "coin": "BTC", "side": -1, "sz": 2.0,
+              "reduce_only": True})
+    tx.place({"cloid": "0x3", "coin": "BTC", "side": -1, "sz": 2.0,
+              "trigger_px": 50000.0, "kind": "stop"})
+
+    ouverture, fermeture, stop = sdk.calls
+    assert ouverture["is_buy"] is True and ouverture["reduce_only"] is False
+    assert fermeture["is_buy"] is False and fermeture["reduce_only"] is True
+    # Le stop d'un long VEND, et il réduit.
+    assert stop["m"] == "order" and stop["is_buy"] is False
+    assert stop["reduce_only"] is True
+    # L'identifiant client atteint le SDK sur les trois chemins.
+    assert [c["cloid"] for c in sdk.calls] == ["0x1", "0x2", "0x3"]
+
+
+def test_F2_a_short_stop_reaches_the_sdk_as_a_buy():
+    tx = HL.HyperliquidTransport("testnet", account_address="0xabc")
+    sdk = _SDKSpy()
+    tx._exchange = sdk
+    tx.place({"cloid": "0x9", "coin": "BTC", "side": 1, "sz": 1.0,
+              "trigger_px": 70000.0, "kind": "stop"})
+    assert sdk.calls[0]["is_buy"] is True and sdk.calls[0]["reduce_only"]

@@ -79,7 +79,7 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ runner.os }}
       - name: Install chromium — a failure here fails the job
-        run: uv run --with playwright playwright install --with-deps chromium
+        run: uv run --with playwright --with eth-account playwright install --with-deps chromium
       - name: Run the suite — render skips are failures
         # Le code de sortie de pytest est capturé EXPLICITEMENT (finding
         # QA [Q1/Q5]) : la première version s'en remettait au `-e` que le
@@ -89,7 +89,7 @@ jobs:
         run: |
           set -o pipefail
           PYTEST_RC=0
-          uv run --with pytest --with playwright python -m pytest tests -q -rs 2>&1 | tee /tmp/pytest-out || PYTEST_RC=$?
+          uv run --with pytest --with playwright --with eth-account python -m pytest tests -q -rs 2>&1 | tee /tmp/pytest-out || PYTEST_RC=$?
           # LE MOTIF EST CELUI DU RAPPORT DE SKIP (`-rs`), PAS LA PHRASE
           # NUE (trouvé 2026-08-23). `grep "no headless chromium"` matchait
           # aussi la LIGNE DU DÉCORATEUR `@pytest.mark.skipif(...,

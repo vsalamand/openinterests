@@ -2,8 +2,20 @@ name: prelive
 
 # LA PORTE PRÉ-LIVE — les sept contrôles avant que l'horloge testnet parte.
 #
-# TOURNE SUR LE VPS, PAS SUR LE RUNNER, et c'est le point entier du
-# fichier. Un runner GitHub est jetable : un journal écrit dessus serait
+# TOURNE SUR LE VPS, DANS SON PROPRE ARBRE, et les deux comptent.
+#
+# F7.1 — la porte faisait `git checkout` dans ~/openinterests, l'arbre que
+# les crons de production utilisent et que le VPS remet à zéro à chaque
+# run. Une porte qui déplace la tête de l'arbre de production peut faire
+# tourner un cron sur un commit que personne n'a déployé. Elle a désormais
+# son propre clone, ~/oi-prelive, et ne touche jamais celui des crons.
+#
+# F4.4 — le rapport est SUPPRIMÉ avant le checkout. Sans ça, un échec du
+# clone ou de l'installation laissait le fichier d'un run PRÉCÉDENT en
+# place, que l'étape `if: always()` rapatriait et affichait comme s'il
+# décrivait celui-ci — potentiellement `all_passed: true`.
+#
+# Le point entier du fichier reste : Un runner GitHub est jetable : un journal écrit dessus serait
 # « hors de l'arbre git » et disparaîtrait quand même avec le job. Le
 # contrôle 4 passerait pour de mauvaises raisons, ce qui est pire qu'un
 # échec. Le VPS est la seule machine où « durable » veut dire quelque
@@ -61,8 +73,13 @@ jobs:
             -o ServerAliveCountMax=20 -i ~/.ssh/id_ed25519 \
             "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
             'read -r K; read -r A; \
-             cd ~/openinterests && git fetch --all -q && git checkout -q ${{ github.sha }} && \
-             python3 -m pip install --quiet --user "hyperliquid-python-sdk" "eth-account" && \
+             set -e; \
+             W=$HOME/oi-prelive; \
+             rm -f $W/PRELIVE-GATE.json; \
+             mkdir -p $W && cd $W && \
+             if [ ! -d .git ]; then git clone -q --no-checkout ~/openinterests .; fi && \
+             git fetch -q origin ${{ github.sha }} && git checkout -q -f ${{ github.sha }} && \
+             python3 -m pip install --quiet --user -r deploy/requirements.txt && \
              mkdir -p ~/oi-executor && \
              HL_AGENT_KEY="$K" HL_ACCOUNT_ADDRESS="$A" \
              OI_EXECUTOR_DIR=$HOME/oi-executor PYTHONPATH=src \
@@ -77,7 +94,7 @@ jobs:
         if: always()
         run: |
           scp -o StrictHostKeyChecking=accept-new -i ~/.ssh/id_ed25519 \
-            "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:~/openinterests/docs/programs/M1/PRELIVE-GATE.json" \
+            "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:~/oi-prelive/docs/programs/M1/PRELIVE-GATE.json" \
             ./PRELIVE-GATE.json || echo "pas de rapport à rapatrier"
           [ -f ./PRELIVE-GATE.json ] && cat ./PRELIVE-GATE.json || true
 

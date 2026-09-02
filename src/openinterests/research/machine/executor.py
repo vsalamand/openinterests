@@ -53,6 +53,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import time
 from pathlib import Path
 
@@ -164,7 +165,53 @@ class Journal:
             fh.write(json.dumps(rec, sort_keys=True, ensure_ascii=False)
                      + "\n")
             fh.flush()
+            # F3.5 — `flush()` VIDE LE TAMPON DE PYTHON, PAS CELUI DU
+            # NOYAU. Sans `fsync`, une intention « écrite » avant l'appel
+            # réseau peut encore n'exister nulle part sur le disque quand
+            # la machine tombe : l'ordre part, la ligne disparaît, et le
+            # redémarrage lit un journal qui ne sait rien d'un ordre peut-
+            # être passé. Toute la garantie « l'intention précède le
+            # réseau » repose sur cette ligne.
+            os.fsync(fh.fileno())
         return rec
+
+    def recover_truncated(self):
+        """Met la dernière ligne tronquée en quarantaine et la rend.
+
+        F3.3 — une ligne tronquée est le cas NORMAL d'un arrêt brutal, et
+        `read()` levait sans offrir de suite : le journal devenait
+        illisible, donc l'exécuteur inutilisable, exactement après le
+        plantage qu'il est censé encaisser.
+
+        La ligne n'est pas jetée : elle part dans un fichier `.truncated`
+        à côté, horodaté. Elle décrit un ordre dont l'issue est inconnue —
+        c'est précisément ce qu'il faut donner à la réconciliation, et
+        jamais ce qu'il faut effacer.
+
+        Rend `None` si rien n'était tronqué.
+        """
+        if not self.path.exists():
+            return None
+        raw = self.path.read_text(encoding="utf-8")
+        lines = raw.splitlines(keepends=True)
+        if not lines:
+            return None
+        last = lines[-1]
+        try:
+            json.loads(last)
+            return None                      # rien de tronqué
+        except ValueError:
+            pass
+        quarantine = self.path.with_suffix(
+            f".truncated-{int(time.time())}.jsonl")
+        quarantine.write_text(last, encoding="utf-8")
+        with open(self.path, "w", encoding="utf-8") as fh:
+            fh.writelines(lines[:-1])
+            fh.flush()
+            os.fsync(fh.fileno())
+        return {"quarantined": str(quarantine), "line": last[:200],
+                "next": ("réconcilier AVANT toute action : cette ligne "
+                         "décrivait un ordre dont l'issue est inconnue")}
 
     def read(self) -> list:
         if not self.path.exists():
@@ -192,6 +239,65 @@ class Journal:
 
 # ----------------------------------------------------------- reconstruction
 
+def target_state(event: str, rec: dict, current: "dict | None") -> "str | None":
+    """L'état qu'une ligne fait atteindre — UNE seule implémentation.
+
+    F6. La table `EVENT_TARGET` couvrait les cinq événements triviaux ;
+    `fill` et `reconcile`, les deux seuls dont la cible se CALCULE, étaient
+    recopiés à la main dans `replay()` et dans `_write()`. Le message de
+    commit affirmait « declared ONCE and read by both » : c'était vrai de
+    la partie facile et faux de la partie délicate, exactement aux deux
+    endroits que le correctif prétendait unifier.
+
+    Rend `None` pour un événement qui ne déplace aucun état.
+    """
+    if event == "fill":
+        filled = (current or {}).get("filled_sz", 0) + rec.get("filled_sz", 0)
+        total = rec.get("total_sz") or (current or {}).get("sz")
+        return FILLED if (total is not None and filled >= total) else PARTIAL
+    if event == "reconcile":
+        return rec.get("state", RECONCILED)
+    return EVENT_TARGET.get(event)
+
+
+def net_position(orders: dict) -> dict:
+    """{coin: position NETTE signée} — LA définition, et la seule.
+
+    F1. L'appartenance avait été unifiée dans `holds_position`, mais le
+    SIGNE vivait encore dans `position_book`, la DÉRIVE comparait ordre par
+    ordre, et la PROTECTION regardait des ordres plutôt qu'une exposition.
+    Trois lectures de « il y a une position », trois occasions de diverger.
+
+    LE SIGNE VIENT DE `side`, ET DE LUI SEUL. `side` est ce qui part vers
+    l'exchange : +1 achète, −1 vend. Une fermeture `reduce_only` d'un long
+    est un `side = −1`, donc −taille, donc zéro net. L'ancien code
+    inversait EN PLUS le signe quand `reduce_only`, ce qui faisait afficher
+    +2× après une clôture complète — « croire qu'on tient » là où il n'y a
+    plus rien, dans la fonction dont le commentaire revendiquait avoir
+    corrigé cette famille.
+
+    `UNKNOWN` gagne toujours : un coin portant le moindre ordre
+    indéterminé est indéterminé, quelle que soit la netteté du reste.
+    """
+    book: dict = {}
+    for o in orders.values():
+        coin = o.get("coin")
+        if not coin:
+            continue
+        if o["state"] == UNKNOWN:
+            book[coin] = UNKNOWN
+            continue
+        if book.get(coin) == UNKNOWN:
+            continue
+        if holds_position(o):
+            signed = o["filled_sz"] * (1 if o.get("side") == 1 else -1)
+            cur = book.get(coin, 0)
+            book[coin] = (cur if isinstance(cur, (int, float)) else 0) + signed
+        else:
+            book.setdefault(coin, 0)
+    return book
+
+
 def replay(lines: list) -> dict:
     """{cloid: ordre} — l'état de chaque ordre, reconstruit du journal SEUL.
 
@@ -211,15 +317,8 @@ def replay(lines: list) -> dict:
         ev, cid = ln.get("event"), ln.get("cloid")
         if ev in ("heartbeat", "kill_switch", "infra_fix") or not cid:
             continue
-        target = EVENT_TARGET.get(ev)
-        if ev == "fill":
-            filled = ln.get("filled_sz", 0) + orders.get(cid, {}).get(
-                "filled_sz", 0)
-            total = ln.get("total_sz") or orders.get(cid, {}).get("sz")
-            target = FILLED if (total is not None
-                                and filled >= total) else PARTIAL
-        elif ev == "reconcile":
-            target = ln.get("state", RECONCILED)
+        target = target_state(ev, ln, orders.get(cid))
+        if ev == "reconcile":
             # LA TAILLE VIENT DE L'EXCHANGE, ET ELLE DOIT ENTRER DANS LE
             # LIVRE. Marquer un ordre FILLED sans reprendre la quantité
             # qu'il détient laissait `filled_sz` à zéro : le livre affichait
@@ -290,33 +389,8 @@ def holds_position(order: dict) -> bool:
 
 
 def position_book(orders: dict) -> dict:
-    """{coin: état} — ce que l'exécuteur croit détenir, et sa certitude.
-
-    `UNKNOWN` gagne toujours. Un coin qui porte le moindre ordre
-    indéterminé est indéterminé, même si d'autres ordres du même coin sont
-    parfaitement clairs : on ne sait pas ce qui est ouvert, et le reste
-    des certitudes n'y change rien.
-    """
-    book: dict = {}
-    for o in orders.values():
-        coin = o.get("coin")
-        if not coin:
-            continue
-        if o["state"] == UNKNOWN:
-            book[coin] = UNKNOWN
-            continue
-        if book.get(coin) == UNKNOWN:
-            continue
-        if holds_position(o):
-            signed = o["filled_sz"] * (1 if o.get("side") == 1 else -1)
-            if o.get("reduce_only"):
-                signed = -signed
-            book[coin] = book.get(coin, 0)
-            book[coin] = (book[coin] if isinstance(book[coin], (int, float))
-                          else 0) + signed
-        elif o["state"] in BLOCKING:
-            book.setdefault(coin, 0)
-    return book
+    """Alias historique de `net_position`. Une seule implémentation."""
+    return net_position(orders)
 
 
 def blocked_coins(orders: dict) -> list:
@@ -535,7 +609,16 @@ class Executor:
                 "n'est permis sans réconciliation préalable. L'état doit "
                 "venir de l'exchange, jamais d'une supposition sur sa "
                 "déduplication")
-        if coin in blocked_coins(orders):
+        if reduce_only:
+            # UNE MISE À PLAT N'EST PAS UNE EXPOSITION NOUVELLE. Le blocage
+            # du coin protège contre l'ouverture par-dessus une
+            # incertitude ; l'appliquer à une SORTIE enfermerait une
+            # position partiellement exécutée sans aucun moyen de la
+            # solder. Un garde qui empêche de se mettre à plat est un
+            # piège, pas une sécurité — même raison que pour le
+            # coupe-circuit.
+            pass
+        elif coin in blocked_coins(orders):
             raise ExecutorRefusal(
                 f"{coin} porte déjà un ordre en vol ou INDÉTERMINÉ "
                 f"({[o['state'] for o in orders.values() if o.get('coin') == coin]}) "
@@ -622,15 +705,6 @@ class Executor:
                 continue                      # toujours en vol, rien à dire
             pos = positions.get(o["coin"])
             held = float(pos.get("sz", 0)) if pos else 0.0
-            ours = o.get("filled_sz", 0) * (1 if o.get("side") == 1 else -1)
-            # LA MÊME DÉFINITION QUE LES DEUX AUTRES GARDES. Restreindre
-            # la détection de dérive à (FILLED, PARTIAL) laissait un ordre
-            # partiellement exécuté puis annulé hors du contrôle : sa
-            # position existe, mais un écart avec l'exchange n'aurait armé
-            # aucun coupe-circuit. Troisième surface de la même famille.
-            if abs(held - abs(ours)) > 1e-9 and holds_position(o):
-                drift.append({"cloid": cid, "coin": o["coin"],
-                              "ours": ours, "exchange": held})
             # LE CHEMIN DE SECOURS NE DOIT PAS CASSER CE QU'IL RÉPARE.
             # Cette boucle écrivait `RECONCILED` quel que soit l'état de
             # départ. Or `RECONCILED` n'est légal ni depuis INTENT, ni
@@ -652,6 +726,20 @@ class Executor:
                                "candidate": self.candidate})
             if o["state"] == UNKNOWN:
                 resolved.append(cid)
+        # F1.3 — LA DÉRIVE SE MESURE SUR LE NET PAR COIN, une seule fois,
+        # après réconciliation. Comparer ordre par ordre criait au
+        # désaccord dès qu'une position était portée par deux ordres, et
+        # taisait un désaccord réel quand l'ordre qui la portait sortait
+        # de la liste regardée. Une exposition se compare à une exposition.
+        for coin, ours in sorted(net_position(self.state()).items()):
+            if ours == UNKNOWN:
+                continue
+            pos = positions.get(coin)
+            theirs = (float(pos.get("sz", 0))
+                      * (1 if pos.get("side", 1) > 0 else -1)) if pos else 0.0
+            if abs(float(ours) - theirs) > 1e-9:
+                drift.append({"coin": coin, "ours": float(ours),
+                              "exchange": theirs})
         if drift:
             # DÉSYNCHRONISATION : notre livre et celui de l'exchange ne
             # disent pas la même chose. Le coupe-circuit s'arme, parce que
@@ -713,27 +801,96 @@ class Executor:
             prev = step
         return path
 
+    # -- annulation et mise à plat (F2.5, F3.1, F3.2) --------------------
+
+    def cancel(self, cid: str, coin: str) -> dict:
+        """Annule un ordre à l'exchange, puis journalise.
+
+        F2.5 — il n'existait AUCUN chemin d'annulation : rien ne pouvait
+        retirer un ordre en vol, et un `UNKNOWN` que l'exchange montrait
+        encore ouvert n'avait aucune issue (F3.1). L'annulation est cette
+        issue : `UNKNOWN -> CANCELLED` est une transition légale, et elle
+        vient d'un fait constaté chez l'exchange, pas d'une supposition.
+
+        L'ordre des opérations est le même que pour un envoi : l'exchange
+        d'abord, le journal ensuite. Une annulation qui échoue ne doit pas
+        laisser une ligne disant qu'elle a réussi.
+        """
+        self.x.cancel(cid)
+        return self._write({"event": "cancel", "cloid": cid, "coin": coin,
+                            "candidate": self.candidate})
+
+    def flatten(self, coin: str, boundary: int) -> dict:
+        """Met un coin à plat, quelle que soit l'exposition qui reste.
+
+        F3.2 — `submit` refuse tout ordre existant, ce qui rendait une
+        position PARTIELLEMENT exécutée impossible à solder : le coin était
+        bloqué, et le seul chemin restant aurait été de ne rien faire. Une
+        mise à plat n'est pas une exposition nouvelle ; elle est toujours
+        permise, coupe-circuit armé compris.
+        """
+        net = net_position(self.state()).get(coin, 0)
+        if net == UNKNOWN:
+            raise ExecutorRefusal(
+                f"{coin} est INDÉTERMINÉ — réconcilier avant de solder : "
+                "on ne met pas à plat une position dont on ignore la taille")
+        if not isinstance(net, (int, float)) or abs(net) <= 1e-12:
+            return {"state": "déjà plat", "coin": coin, "net": net}
+        return self.submit(coin=coin, side=-1 if net > 0 else 1,
+                           sz=abs(net), boundary=boundary,
+                           intent="flatten", reduce_only=True)
+
     # -- les stops côté exchange ----------------------------------------
+
     def place_stop(self, cid: str, coin: str, trigger_px: float) -> dict:
         """Le stop vit CHEZ L'EXCHANGE, pas dans ce processus.
 
         Un stop tenu côté client disparaît avec le processus : c'est
-        exactement au moment où l'exécuteur tombe qu'on en a besoin. Il est
-        journalisé pour que le rejeu sache qu'une position est protégée —
-        et surtout pour qu'il sache quand elle ne l'est pas.
+        exactement au moment où l'exécuteur tombe qu'on en a besoin.
+
+        F2.2 — IL FERME, DONC IL PREND LE SENS INVERSE DE LA POSITION. Le
+        sens était laissé au défaut du transport ; un stop de position
+        SHORT partait alors du mauvais côté et aurait doublé la position au
+        lieu de la solder.
+
+        F2.3 — IL N'EST JOURNALISÉ QUE S'IL EST ACCEPTÉ. L'accusé n'était
+        pas vérifié : un stop REFUSÉ — marge, prix hors bornes — était
+        enregistré comme placé, et `unprotected()` ne signalait donc jamais
+        cette position. Une protection fantôme est pire qu'aucune : elle
+        éteint l'alerte.
         """
+        net = net_position(self.state()).get(coin, 0)
+        if net == UNKNOWN or not isinstance(net, (int, float)) or not net:
+            raise ExecutorRefusal(
+                f"aucune position nette connue sur {coin} — un stop protège "
+                "une exposition, il ne s'en invente pas une")
         ack = self.x.place({"cloid": cid + "s", "coin": coin,
+                            "side": -1 if net > 0 else 1, "sz": abs(net),
                             "trigger_px": trigger_px, "reduce_only": True,
                             "kind": "stop"})
+        if str(ack.get("status")) != "ok":
+            raise ExecutorRefusal(
+                f"stop REFUSÉ sur {coin} ({ack.get('why')}) — rien n'est "
+                "journalisé : une protection fantôme éteint l'alerte que "
+                "`unprotected()` doit donner")
         return self._write({"event": "stop_placed", "cloid": cid,
-                              "coin": coin, "trigger_px": trigger_px,
-                              "oid": ack.get("oid"),
-                              "candidate": self.candidate})
+                            "coin": coin, "trigger_px": trigger_px,
+                            "oid": ack.get("oid"),
+                            "candidate": self.candidate})
 
     def unprotected(self) -> list:
-        """Positions ouvertes SANS stop à l'exchange. Une position vivante
-        sans stop est la seule chose qui puisse dépasser la perte maximale
-        déclarée pendant que personne ne regarde."""
-        return sorted({o["coin"] for o in self.state().values()
-                       if holds_position(o) and not o.get("stop")
-                       and not o.get("reduce_only")})
+        """Coins dont l'exposition NETTE n'est pas nulle et qu'aucun stop
+        ne protège.
+
+        F1.4 — la version précédente parcourait les ORDRES. Un long ouvert
+        SANS stop puis intégralement soldé restait signalé « à protéger »
+        alors que le net était zéro ; et l'exclusion `reduce_only` cachait
+        au contraire l'exposition qu'une fermeture partielle laissait
+        derrière. Une exposition se lit sur le net, jamais ordre par ordre.
+        """
+        orders = self.state()
+        protected = {o["coin"] for o in orders.values() if o.get("stop")}
+        return sorted(c for c, n in net_position(orders).items()
+                      if n == UNKNOWN or (isinstance(n, (int, float))
+                                          and abs(n) > 1e-12
+                                          and c not in protected))

@@ -143,73 +143,121 @@ def check_4_durable_journal() -> dict:
 def check_5_restart(tx) -> dict:
     """Un redémarrage relit l'état, puis réconcilie AVANT d'agir.
 
-    Prouvé sur le journal RÉEL : on construit un exécuteur neuf sur le même
-    fichier et on vérifie qu'il retrouve exactement l'état, qu'il refuse
-    d'agir sur un coin indéterminé, et que la réconciliation précède toute
-    action.
+    F4.1 — LE CONTRÔLE ÉCHOUE À VIDE. Sa condition de succès ne regardait
+    jamais `refused_before_reconcile` : sur un journal sans coin bloqué —
+    premier run — la propriété que le docstring prétend prouver n'était
+    jamais testée, et rien dans le résultat ne distinguait ce cas d'un
+    vrai passage. Un contrôle qui ne peut pas échouer n'est pas un
+    contrôle qui n'a pas échoué.
+
+    F3.4 — ET IL NE LÈVE JAMAIS. Une exception ici tuerait le run avant
+    que les contrôles suivants tournent et avant que le rapport s'écrive.
     """
-    fresh = EX.Executor(EX.Journal(JOURNAL), tx, candidate=CANDIDATE)
-    before = fresh.state()
-    blocked = EX.blocked_coins(before)
-    unknown = EX.unknown_orders(before)
-    refused_before_reconcile = None
-    if blocked:
+    try:
+        fresh = EX.Executor(EX.Journal(JOURNAL), tx, candidate=CANDIDATE)
+        before = fresh.state()
+        blocked = EX.blocked_coins(before)
+        unknown = EX.unknown_orders(before)
+        if not blocked:
+            return _ok("5. redémarrage : état relu puis réconcilié", False,
+                       orders_replayed=len(before), blocked_coins=[],
+                       why=("aucun coin bloqué dans le journal : la "
+                            "propriété « refuse d'agir avant "
+                            "réconciliation » ne peut pas être prouvée ce "
+                            "run-ci. Un contrôle qui ne peut pas échouer "
+                            "n'est pas un contrôle qui n'a pas échoué"))
         try:
             fresh.submit(coin=blocked[0], side=1, sz=0.0,
                          boundary=int(time.time()))
-            refused_before_reconcile = False
+            refused = False
         except EX.ExecutorRefusal:
-            refused_before_reconcile = True
-    try:
+            refused = True
         rep = fresh.reconcile()
-    except EX.ExecutorRefusal as e:
+        return _ok("5. redémarrage : état relu puis réconcilié",
+                   refused and not rep["unknown_remaining"],
+                   orders_replayed=len(before), blocked_coins=blocked,
+                   unknown_before=unknown,
+                   unknown_after=rep["unknown_remaining"],
+                   refused_new_action_before_reconcile=refused,
+                   drift=rep["drift"])
+    except Exception as e:                      # noqa: BLE001 — voir F3.4
         return _ok("5. redémarrage : état relu puis réconcilié", False,
-                   error=str(e)[:300])
-    after = fresh.state()
-    return _ok("5. redémarrage : état relu puis réconcilié",
-               after is not None and not rep["unknown_remaining"],
-               orders_replayed=len(before), blocked_coins=blocked,
-               unknown_before=unknown,
-               unknown_after=rep["unknown_remaining"],
-               refused_new_action_before_reconcile=refused_before_reconcile,
-               drift=rep["drift"])
+                   error=f"{type(e).__name__}: {str(e)[:300]}")
 
 
 def check_6_cycle(tx) -> dict:
     """Un premier cycle testnet complet, journalisé et réconcilié.
 
-    Aucun ordre n'est envoyé si le journal en porte déjà un : ce contrôle
-    prouve que le chemin fonctionne, il n'est pas une raison d'ouvrir des
-    positions. Sur un compte testnet vide, l'ordre sera refusé faute de
-    marge — et c'est un cycle complet quand même : intention journalisée,
-    refus journalisé, état réconcilié. Ce qui est prouvé est la
-    PLOMBERIE, pas la capacité à prendre une position.
+    F4.2 — IL MESURE LE DELTA ET EXIGE DE FINIR À PLAT. La version
+    précédente envoyait un ordre réel de 0,001 et concluait sans jamais
+    vérifier ce qu'il laissait derrière : sur un compte testnet ayant de
+    la marge, une position restait ouverte, sans que rien ne la referme.
+    Une sonde qui laisse une position ouverte n'est pas une sonde.
     """
-    ex = EX.Executor(EX.Journal(JOURNAL), tx, candidate=CANDIDATE)
-    boundary = int(time.time()) // 14400 * 14400
-    coin = "BTC"
-    outcome = {}
     try:
-        outcome = ex.submit(coin=coin, side=1, sz=0.001, boundary=boundary,
-                            intent="prelive_probe")
-    except EX.ExecutorRefusal as e:
-        outcome = {"state": "refusé", "why": str(e)[:200]}
-    try:
+        ex = EX.Executor(EX.Journal(JOURNAL), tx, candidate=CANDIDATE)
+        boundary = int(time.time()) // 14400 * 14400
+        coin = "BTC"
+        before = EX.net_position(ex.state()).get(coin, 0)
+        try:
+            outcome = ex.submit(coin=coin, side=1, sz=0.001,
+                                boundary=boundary, intent="prelive_probe")
+        except EX.ExecutorRefusal as e:
+            outcome = {"state": "refusé", "why": str(e)[:200]}
         rep = ex.reconcile()
-    except EX.ExecutorRefusal as e:
+        # Ce que la sonde a ouvert, la sonde le referme.
+        after = EX.net_position(ex.state()).get(coin, 0)
+        if isinstance(after, (int, float)) and abs(after) > 1e-12:
+            try:
+                ex.flatten(coin, boundary)
+                rep = ex.reconcile()
+            except EX.ExecutorRefusal as e:
+                return _ok("6. cycle testnet complet et réconcilié", False,
+                           error=f"mise à plat impossible : {str(e)[:200]}",
+                           net_before=before, net_after=after)
+        final = EX.net_position(ex.state()).get(coin, 0)
+        kinds = sorted({ln.get("event") for ln in ex.j.read()})
+        flat = isinstance(final, (int, float)) and abs(final) <= 1e-12
+        complete = ("intent" in kinds
+                    and bool({"ack", "reject", "unknown"} & set(kinds))
+                    and "reconcile" in kinds
+                    and not rep["unknown_remaining"] and flat)
+        return _ok("6. cycle testnet complet et réconcilié", complete,
+                   journal_events=kinds, journal_lines=len(ex.j.read()),
+                   submit_outcome=outcome.get("state"),
+                   net_before=before, net_after=final, ends_flat=flat,
+                   unknown_remaining=rep["unknown_remaining"],
+                   drift=rep["drift"])
+    except Exception as e:                      # noqa: BLE001
         return _ok("6. cycle testnet complet et réconcilié", False,
-                   error=str(e)[:300])
-    lines = ex.j.read()
-    kinds = sorted({ln.get("event") for ln in lines})
-    complete = ("intent" in kinds
-                and bool({"ack", "reject", "unknown"} & set(kinds))
-                and "reconcile" in kinds
-                and not rep["unknown_remaining"])
-    return _ok("6. cycle testnet complet et réconcilié", complete,
-               journal_events=kinds, journal_lines=len(lines),
-               submit_outcome=outcome.get("state"),
-               unknown_remaining=rep["unknown_remaining"],
-               drift=rep["drift"])
+                   error=f"{type(e).__name__}: {str(e)[:300]}")
+
+
+def check_8_cloid_contract() -> dict:
+    """`openOrders` rend-il le `cloid` d'un ordre placé avec `cloid` ?
+
+    NON PROUVÉ, et la porte le dit. Toute la réconciliation retrouve les
+    ordres par cet identifiant : si l'API ne le renvoie pas, un ordre
+    vivant serait lu comme disparu, donc résolu en « jamais abouti », donc
+    déclaré plat alors qu'il ne l'est pas.
+
+    Le prouver exige de placer un ordre testnet et de relire la liste —
+    donc la clé, donc l'exécution en CI. Tant que la fixture n'existe pas,
+    ce contrôle ÉCHOUE : la porte ne démarre pas sept jours sur une
+    supposition. Jamais sur mainnet.
+    """
+    fixture = REPO / "tests" / "fixtures" / "hl-testnet-openorders.json"
+    if not fixture.exists():
+        return _ok("8. contrat openOrders/cloid", False,
+                   fixture=str(fixture),
+                   why=("fixture testnet absente — le contrat n'est pas "
+                        "prouvé. Lancer `scripts/probe_cloid_contract.py` "
+                        "en CI (testnet, jamais mainnet) pour l'enregistrer"))
+    rows = json.loads(fixture.read_text(encoding="utf-8"))
+    with_cloid = [r for r in rows if r.get("cloid")]
+    return _ok("8. contrat openOrders/cloid", bool(with_cloid),
+               rows=len(rows), rows_with_cloid=len(with_cloid),
+               source=str(fixture))
 
 
 def decide(checks: list, started: int, commit: str) -> list:
@@ -274,7 +322,7 @@ def main(argv=None) -> int:
         return 1
 
     checks = [check_1_network(tx), check_2_agent(tx), check_3_withdrawal(tx),
-              check_4_durable_journal()]
+              check_4_durable_journal(), check_8_cloid_contract()]
     # 5 et 6 n'ont de sens que si le journal a un endroit où vivre.
     if checks[-1]["passed"]:
         checks.append(check_5_restart(tx))
