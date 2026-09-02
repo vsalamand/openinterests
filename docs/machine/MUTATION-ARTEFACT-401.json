@@ -1,0 +1,78 @@
+{
+ "genere": "2026-09-02T17:48:47Z",
+ "objet": "F5.4 — campagne REJOUEE sur la composition de la livraison 1 (machine a etats + transport). Le lot d'origine a ete decoupe en deux : onze tests de la porte pre-live ont quitte tests/test_hl_transport.py, dont ceux qui couvraient F4.3, extraits vers test_F4_3_a_BROKEN_withdrawal_call_is_not_a_refusal_by_the_exchange. Un artefact mesure sur une autre composition ne dit rien de celle-ci.",
+ "suites": [
+  "tests/test_executor.py",
+  "tests/test_hl_transport.py"
+ ],
+ "mutations_totales": 11,
+ "non_detectees": 0,
+ "mutations": [
+  {
+   "famille": "F1",
+   "mutation": "signe inverse sur reduce_only reintroduit",
+   "detectee": true,
+   "resultat": "6 failed, 73 passed in 0.42s"
+  },
+  {
+   "famille": "F1",
+   "mutation": "unprotected redevient une lecture ordre-par-ordre",
+   "detectee": true,
+   "resultat": "1 failed, 78 passed in 0.31s"
+  },
+  {
+   "famille": "F1",
+   "mutation": "derive ne regarde plus le net par coin",
+   "detectee": true,
+   "resultat": "1 failed, 78 passed in 0.31s"
+  },
+  {
+   "famille": "F2",
+   "mutation": "reduce_only cesse d etre transmis au SDK",
+   "detectee": true,
+   "resultat": "1 failed, 78 passed in 0.31s"
+  },
+  {
+   "famille": "F2",
+   "mutation": "le stop repart du mauvais sens",
+   "detectee": true,
+   "resultat": "2 failed, 77 passed in 0.32s"
+  },
+  {
+   "famille": "F2",
+   "mutation": "cancel perd son contrat de panne",
+   "detectee": true,
+   "resultat": "3 failed, 76 passed in 0.32s"
+  },
+  {
+   "famille": "F2",
+   "mutation": "stop journalise sans verifier l accuse",
+   "detectee": true,
+   "resultat": "1 failed, 78 passed in 0.31s"
+  },
+  {
+   "famille": "F3",
+   "mutation": "fsync retire",
+   "detectee": true,
+   "resultat": "1 failed, 78 passed in 0.30s"
+  },
+  {
+   "famille": "F4",
+   "mutation": "toute exception redevient un refus de retrait",
+   "detectee": true,
+   "resultat": "1 failed, 78 passed in 0.33s"
+  },
+  {
+   "famille": "F5",
+   "mutation": "porte d ecriture desarmee",
+   "detectee": true,
+   "resultat": "1 failed, 78 passed in 0.30s"
+  },
+  {
+   "famille": "F6",
+   "mutation": "cible fill recalculee a la main dans replay",
+   "detectee": true,
+   "resultat": "29 failed, 50 passed in 0.68s"
+  }
+ ]
+}
