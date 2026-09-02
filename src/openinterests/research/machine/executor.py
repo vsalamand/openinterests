@@ -104,6 +104,15 @@ EVENTS = ("intent", "ack", "fill", "cancel", "reject", "unknown",
           "stop_removed", "infra_fix")
 
 
+#: L'ÉTAT QU'UN ÉVÉNEMENT VISE. Une seule table, lue par l'écriture ET
+#: par la relecture — elles ne peuvent donc plus diverger.
+#:
+#: `fill` est absent : sa cible dépend des quantités (PARTIAL ou FILLED),
+#: elle se calcule et ne se déclare pas.
+EVENT_TARGET = {"intent": INTENT, "ack": SUBMITTED, "cancel": CANCELLED,
+                "reject": REJECTED, "unknown": UNKNOWN}
+
+
 class ExecutorRefusal(Exception):
     """Refus plutôt qu'action sur un état incertain. Chaque site de levée
     est un chemin par lequel l'exécuteur agirait sans savoir où il en
@@ -202,10 +211,7 @@ def replay(lines: list) -> dict:
         ev, cid = ln.get("event"), ln.get("cloid")
         if ev in ("heartbeat", "kill_switch", "infra_fix") or not cid:
             continue
-        target = {
-            "intent": INTENT, "ack": SUBMITTED, "cancel": CANCELLED,
-            "reject": REJECTED, "unknown": UNKNOWN,
-        }.get(ev)
+        target = EVENT_TARGET.get(ev)
         if ev == "fill":
             filled = ln.get("filled_sz", 0) + orders.get(cid, {}).get(
                 "filled_sz", 0)
@@ -377,6 +383,59 @@ class Executor:
         self.candidate = candidate
         self.heartbeat_max_s = heartbeat_max_s
 
+    # -- LA SEULE PORTE PAR LAQUELLE UN ÉVÉNEMENT D'ORDRE S'ÉCRIT -------
+
+    def _write(self, rec: dict, orders: "dict | None" = None) -> dict:
+        """Journalise APRÈS avoir vérifié que la transition est légale.
+
+        L'INVARIANT QUI MANQUAIT, ET IL MANQUAIT PARTOUT. « Toute écriture
+        au journal est une transition légale depuis l'état courant » était
+        vérifié à la RELECTURE et jamais à l'ÉCRITURE. Le journal pouvait
+        donc accepter une ligne que `replay()` refuserait ensuite — le
+        fichier devenait irrejouable, en silence, et la casse n'apparaissait
+        qu'au redémarrage suivant, c'est-à-dire au pire moment.
+
+        Le recensement a donné **18 écritures illégales possibles** sur
+        5 événements × 6 états vivants, dont 6 atteignables par le simple
+        renvoi d'un ordre non terminal. Le gate QA en avait trouvé une ;
+        les corriger une par une aurait laissé les dix-sept autres.
+
+        Une seule porte, donc, et le refus tombe AVANT que l'octet parte.
+        """
+        ev, cid = rec.get("event"), rec.get("cloid")
+        if ev in ("heartbeat", "kill_switch", "infra_fix") or not cid:
+            return self.j.append(rec)
+        orders = self.state() if orders is None else orders
+        cur = orders.get(cid)
+        if ev == "fill":
+            filled = (cur or {}).get("filled_sz", 0) + rec.get("filled_sz", 0)
+            total = rec.get("total_sz") or (cur or {}).get("sz")
+            target = FILLED if (total is not None
+                                and filled >= total) else PARTIAL
+        elif ev == "reconcile":
+            target = rec.get("state", RECONCILED)
+        elif ev in ("stop_placed", "stop_removed"):
+            return self.j.append(rec)
+        else:
+            target = EVENT_TARGET.get(ev)
+        if target is None:
+            return self.j.append(rec)
+        if cur is None:
+            if target != INTENT:
+                raise ExecutorRefusal(
+                    f"{cid} : écriture {ev!r} sans intention journalisée — "
+                    "l'intention s'écrit AVANT l'appel réseau")
+        elif target != cur["state"] and target not in TRANSITIONS[
+                cur["state"]]:
+            raise ExecutorRefusal(
+                f"{cid} : écriture REFUSÉE — {ev!r} viserait "
+                f"{cur['state']} -> {target}, qui n'est pas une transition "
+                f"légale (§2 : depuis {cur['state']}, seules "
+                f"{TRANSITIONS[cur['state']]}). Écrire cette ligne rendrait "
+                "le journal irrejouable ; refuser est le seul comportement "
+                "sûr")
+        return self.j.append(rec)
+
     # -- lecture d'état -------------------------------------------------
     def state(self) -> dict:
         return replay(self.j.read())
@@ -454,6 +513,17 @@ class Executor:
                     f"{cid} est déjà terminé ({existing['state']}) — le "
                     "renvoyer serait un second ordre sous une identité qui "
                     "en désigne un premier")
+            if existing["state"] not in (INTENT, SUBMITTED):
+                # Un renvoi depuis PARTIAL, CANCELLED, UNKNOWN ou REJECTED
+                # produirait `-> SUBMITTED`, illégal depuis chacun d'eux.
+                # Le garde d'écriture le refuserait de toute façon ; le
+                # dire ICI donne à l'appelant la raison utile plutôt qu'un
+                # refus de bas niveau.
+                raise ExecutorRefusal(
+                    f"{cid} est en {existing['state']} — un renvoi ne peut "
+                    "partir que d'une intention ou d'un ordre soumis. "
+                    "Réconcilier d'abord : l'état doit venir de l'exchange, "
+                    "pas d'une supposition")
             # RÉESSAI IDEMPOTENT : même identifiant, donc l'exchange
             # déduplique. C'est le chemin normal après un timeout, pas une
             # exception.
@@ -464,7 +534,7 @@ class Executor:
                 f"({[o['state'] for o in orders.values() if o.get('coin') == coin]}) "
                 "— réconcilier d'abord. Travailler par-dessus une "
                 "incertitude construit deux positions là où on en croit une")
-        rec = self.j.append({
+        rec = self._write({
             "event": "intent", "cloid": cid, "coin": coin, "side": side,
             "sz": sz, "boundary": boundary, "intent": intent,
             "reduce_only": reduce_only, "candidate": self.candidate})
@@ -484,7 +554,7 @@ class Executor:
             # L'ÉCHEC RÉSEAU NE DIT RIEN SUR L'ORDRE. Il peut être arrivé,
             # avoir été accepté, et la réponse s'être perdue. C'est le cas
             # exact pour lequel UNKNOWN existe.
-            self.j.append({"event": "unknown", "cloid": order["cloid"],
+            self._write({"event": "unknown", "cloid": order["cloid"],
                            "coin": order["coin"],
                            "why": f"envoi sans réponse : {type(e).__name__} "
                                   f"{str(e)[:120]}",
@@ -493,12 +563,12 @@ class Executor:
                 f"{order['cloid']} : envoi sans réponse — état INDÉTERMINÉ, "
                 "réconcilier avant toute action sur ce coin") from e
         if ack.get("status") == "rejected":
-            self.j.append({"event": "reject", "cloid": order["cloid"],
+            self._write({"event": "reject", "cloid": order["cloid"],
                            "coin": order["coin"],
                            "why": str(ack.get("why"))[:200],
                            "candidate": self.candidate})
             return {"state": REJECTED, "cloid": order["cloid"], "ack": ack}
-        self.j.append({"event": "ack", "cloid": order["cloid"],
+        self._write({"event": "ack", "cloid": order["cloid"],
                        "coin": order["coin"], "oid": ack.get("oid"),
                        "candidate": self.candidate})
         return {"state": SUBMITTED, "cloid": order["cloid"], "ack": ack}
@@ -508,7 +578,7 @@ class Executor:
         """Une exécution, partielle ou totale. Les tailles s'ACCUMULENT :
         trois exécutions partielles de 1/3 font un ordre plein, et c'est
         le journal qui l'établit, pas un drapeau que quelqu'un met à jour."""
-        return self.j.append({"event": "fill", "cloid": cid, "coin": coin,
+        return self._write({"event": "fill", "cloid": cid, "coin": coin,
                               "filled_sz": filled_sz, "total_sz": total_sz,
                               "candidate": self.candidate})
 
@@ -546,8 +616,12 @@ class Executor:
             pos = positions.get(o["coin"])
             held = float(pos.get("sz", 0)) if pos else 0.0
             ours = o.get("filled_sz", 0) * (1 if o.get("side") == 1 else -1)
-            if abs(held - abs(ours)) > 1e-9 and o["state"] in (FILLED,
-                                                               PARTIAL):
+            # LA MÊME DÉFINITION QUE LES DEUX AUTRES GARDES. Restreindre
+            # la détection de dérive à (FILLED, PARTIAL) laissait un ordre
+            # partiellement exécuté puis annulé hors du contrôle : sa
+            # position existe, mais un écart avec l'exchange n'aurait armé
+            # aucun coupe-circuit. Troisième surface de la même famille.
+            if abs(held - abs(ours)) > 1e-9 and holds_position(o):
                 drift.append({"cloid": cid, "coin": o["coin"],
                               "ours": ours, "exchange": held})
             # LE CHEMIN DE SECOURS NE DOIT PAS CASSER CE QU'IL RÉPARE.
@@ -562,7 +636,7 @@ class Executor:
             # On passe donc par l'état que l'EXCHANGE établit, puis par
             # RECONCILED — deux lignes, deux transitions légales.
             for state in self._reconcile_path(o["state"], held):
-                self.j.append({"event": "reconcile", "cloid": cid,
+                self._write({"event": "reconcile", "cloid": cid,
                                "coin": o["coin"], "state": state,
                                "exchange_sz": held,
                                "why": ("levée d'INDÉTERMINÉ par l'exchange"

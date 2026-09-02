@@ -226,19 +226,36 @@ def test_the_client_id_is_derived_so_a_retry_is_the_SAME_order():
     assert E.cloid(CAND, "ETH", BOUNDARY, "open") != a
 
 
-def test_a_retry_after_a_timeout_resends_the_same_id_not_a_new_order(ex):
-    """Le chemin NORMAL après un timeout : on renvoie le MÊME identifiant,
-    AVANT toute réconciliation. C'est là que l'idempotence sert — le
-    timeout ne dit rien, l'ordre a pu passer, et seul un identifiant
-    identique laisse l'exchange dédupliquer."""
+def test_a_resend_from_UNKNOWN_is_refused_and_says_to_reconcile(ex):
+    """L'IDEMPOTENCE VIT DANS L'IDENTIFIANT, PAS DANS LE RENVOI.
+
+    Un envoi sans réponse laisse l'ordre INDÉTERMINÉ, et le module tient
+    depuis le début que l'indéterminé ne se quitte QUE par réconciliation.
+    Le renvoyer directement écrirait `UNKNOWN -> SUBMITTED`, illégal — une
+    des dix-huit écritures que le garde d'écriture ferme désormais.
+
+    Le test précédent affirmait le contraire : il renvoyait depuis
+    INDÉTERMINÉ et vérifiait que l'identifiant était le même. Il encodait
+    un comportement que la machine à états n'autorise pas, et qui aurait
+    rendu le journal irrejouable."""
     e, x, _ = ex
     x.fail_place = True
-    with pytest.raises(E.ExecutorRefusal):
+    with pytest.raises(E.ExecutorRefusal, match="INDÉTERMINÉ"):
         e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
-    first = x.placed[0]["cloid"]
     x.fail_place = False
+    with pytest.raises(E.ExecutorRefusal, match="Réconcilier"):
+        e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
+
+
+def test_a_resend_from_SUBMITTED_keeps_the_same_id(ex):
+    """Le seul renvoi qui reste permis, et celui qui compte : un ordre
+    accusé mais non exécuté. Même identifiant, donc l'exchange
+    déduplique — c'est là que l'idempotence sert."""
+    e, x, _ = ex
     e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
-    assert [p["cloid"] for p in x.placed] == [first, first]
+    first = x.placed[0]["cloid"]
+    e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
+    assert [o["cloid"] for o in x.placed] == [first, first]
 
 
 def test_a_reconciled_never_landed_order_is_NOT_retried(ex):
@@ -615,3 +632,49 @@ def test_the_reconcile_event_shape_is_the_one_replay_expects(ex):
     assert e.state()[cid]["state"] == E.RECONCILED
     with pytest.raises(E.ExecutorRefusal, match="déjà terminé"):
         e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
+
+
+def test_NO_event_can_write_an_illegal_transition_from_ANY_state(tmp_path):
+    """LA PROPRIÉTÉ, PLUTÔT QUE SES DIX-HUIT CAS.
+
+    Le recensement a donné 18 écritures illégales possibles sur
+    5 événements × 6 états vivants. Le gate QA en avait trouvé une ; les
+    corriger une par une aurait laissé les dix-sept autres. Ce test
+    parcourt la matrice entière et exige un REFUS, jamais une ligne
+    écrite."""
+    written, refused = 0, 0
+    for src in E.STATES:
+        if src in E.TERMINAL:
+            continue
+        for ev, tgt in E.EVENT_TARGET.items():
+            if ev == "intent":
+                continue
+            j = E.Journal(tmp_path / f"{src}-{ev}.jsonl")
+            x = FakeExchange()
+            e = E.Executor(j, x, candidate=CAND)
+            cid = E.cloid(CAND, "BTC", BOUNDARY, "open")
+            j.append({"event": "intent", "cloid": cid, "coin": "BTC",
+                      "side": 1, "sz": 2.0, "boundary": BOUNDARY})
+            for step in {"SUBMITTED": ["ack"], "PARTIAL": ["ack", "fill"],
+                         "FILLED": ["ack", "full"], "CANCELLED": ["cancel"],
+                         "REJECTED": ["reject"],
+                         "UNKNOWN": ["unknown"]}.get(src, []):
+                if step == "fill":
+                    j.append({"event": "fill", "cloid": cid, "coin": "BTC",
+                              "filled_sz": 1.0, "total_sz": 2.0})
+                elif step == "full":
+                    j.append({"event": "fill", "cloid": cid, "coin": "BTC",
+                              "filled_sz": 2.0, "total_sz": 2.0})
+                else:
+                    j.append({"event": step, "cloid": cid, "coin": "BTC"})
+            assert E.replay(j.read())[cid]["state"] == src, (src, ev)
+            legal = tgt == src or tgt in E.TRANSITIONS[src]
+            try:
+                e._write({"event": ev, "cloid": cid, "coin": "BTC"})
+                written += 1
+                assert legal, f"{src} -> {tgt} via {ev} aurait dû être refusé"
+            except E.ExecutorRefusal:
+                refused += 1
+                assert not legal, f"{src} -> {tgt} via {ev} est légal"
+            E.replay(j.read())          # le journal reste rejouable
+    assert refused >= 10 and written >= 5, (refused, written)
