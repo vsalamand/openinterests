@@ -69,7 +69,7 @@ FLAT, LONG, SHORT, UNKNOWN = "FLAT", "LONG", "SHORT", "UNKNOWN"
 #: the book is what decides whether a coin is free to trade.
 EVENTS = ("cycle", "signal", "enter", "exit", "unknown", "parity",
           "infra_fix", "t_shadow", "fetch_error", "bar_missing",
-          "reconcile")
+          "reconcile", "invalidate")
 
 #: Events that MOVE the position book. Everything else is observation.
 POSITION_EVENTS = ("enter", "exit", "unknown", "reconcile")
@@ -401,6 +401,16 @@ def gate_status(lines: list, *, now_ts: int, testnet_start: "int | None",
     EMITTED end to end — an event, not an outcome.
     """
     day = 86400
+    # UNE INVALIDATION RETIRE TOUT CRÉDIT DÉCISIONNEL, et ne retire rien
+    # du journal. Le candidat invalidé garde ses cycles, ses parités et ses
+    # signaux : c'est ce qui permet de relire plus tard ce qu'on croyait.
+    # Mais aucune de ces lignes ne fait plus avancer une horloge, ni ne
+    # compte un signal, ni ne rapproche du capital réel.
+    #
+    # Effacer serait pire que bloquer : un journal qui supprime ses propres
+    # lignes ne prouve plus qu'elles ont existé, et c'est justement ce
+    # qu'un audit doit pouvoir voir.
+    invalidations = [ln for ln in lines if ln.get("event") == "invalidate"]
     cycles = [ln for ln in lines if ln.get("event") == "cycle"]
     conforming = [ln for ln in cycles if ln.get("conforming")]
     fixes = [ln for ln in lines if ln.get("event") == "infra_fix"]
@@ -477,6 +487,36 @@ def gate_status(lines: list, *, now_ts: int, testnet_start: "int | None",
         end = c["start"] + c["need"] * day
         earliest = end if earliest is None or end > earliest else earliest
 
+    if invalidations:
+        why = invalidations[-1].get("why", "candidat invalidé")
+        return {
+            "first_conforming_cycle": first,
+            "cycles_total": len(cycles),
+            "cycles_conforming": len(conforming),
+            "signals_end_to_end": 0,
+            "signals_needed": MIN_SIGNALS,
+            "signals_emitted_total": len(signals_all),
+            "signals_not_counted": len(signals_all),
+            "last_infra_fix": last_fix,
+            "unexplained_parity_breaks": len(breaks),
+            "invalidated": True,
+            "invalidated_why": why,
+            "invalidated_at": invalidations[-1].get("t"),
+            # AUCUNE HORLOGE N'A DE DÉPART. Pas « en retard » : sans
+            # départ. Un candidat invalidé ne progresse pas lentement vers
+            # le micro-live, il n'y va pas.
+            "clocks": {k: {"days": None, "need": v, "start": None,
+                           "ok": False}
+                       for k, v in (("parity", PARITY_DAYS),
+                                    ("clean_after_last_fix",
+                                     CLEAN_DAYS_AFTER_FIX),
+                                    ("testnet", TESTNET_DAYS))},
+            "binding_clock": None,
+            "earliest_first_real_risk_ts": None,
+            "prelive_gate_passed": False,
+            "ready": False,
+            "blocking": [f"candidat INVALIDÉ — {why}"],
+        }
     return {
         "first_conforming_cycle": first,
         "cycles_total": len(cycles),

@@ -462,3 +462,56 @@ def test_the_coverage_names_WHICH_bars_are_holed():
     for k in (10, 20, 30):
         win[k] = _bar(k, hours=1)
     assert SH.funding_coverage(win, 180)["holes"] == [10, 20, 30]
+
+
+# ------------------- une invalidation retire tout crédit décisionnel
+
+def test_an_invalidation_strips_every_clock_and_every_signal():
+    """Décision Vincent, 2026-09-02. Un candidat invalidé ne progresse pas
+    lentement vers le micro-live : il n'y va pas. Les horloges n'ont pas de
+    départ — pas « en retard », SANS départ — et aucun signal ne compte."""
+    now = 100 * DAY
+    lines = [_cycle(now - 30 * DAY, cycle_id=1),
+             _signal(now - 30 * DAY, 1), _signal(now - 29 * DAY, 1),
+             {"event": "invalidate", "t": now - 1 * DAY,
+              "why": "crash-test invalide"}]
+    st = SH.gate_status(lines, now_ts=now, testnet_start=now - 30 * DAY,
+                        prelive_gate_passed=True)
+    assert st["invalidated"] is True
+    assert st["signals_end_to_end"] == 0
+    assert all(c["start"] is None and c["ok"] is False
+               for c in st["clocks"].values())
+    assert st["earliest_first_real_risk_ts"] is None
+    assert st["ready"] is False
+    assert st["blocking"] and "INVALIDÉ" in st["blocking"][0]
+
+
+def test_an_invalidation_deletes_nothing_from_the_journal():
+    """Effacer serait pire que bloquer : un journal qui supprime ses
+    propres lignes ne prouve plus qu'elles ont existé, et c'est exactement
+    ce qu'un audit doit pouvoir voir."""
+    now = 100 * DAY
+    lines = [_cycle(now - 30 * DAY, cycle_id=1), _signal(now - 30 * DAY, 1),
+             {"event": "invalidate", "t": now, "why": "x"}]
+    st = SH.gate_status(lines, now_ts=now, testnet_start=None,
+                        prelive_gate_passed=False)
+    assert st["cycles_total"] == 1               # le cycle est toujours là
+    assert st["signals_emitted_total"] == 1      # le signal aussi
+    assert st["signals_not_counted"] == 1        # mais il ne compte plus
+
+
+def test_the_real_journal_is_invalidated_and_credits_nothing():
+    """L'état de fait, épinglé sur le vrai fichier."""
+    import json
+    from pathlib import Path as P
+    import time as _t
+    j = P(__file__).resolve().parents[1] / "data" / "shadow_m1c1_v2.jsonl"
+    if not j.exists():
+        pytest.skip("journal absent sur cette machine")
+    lines = [json.loads(x) for x in j.read_text(encoding="utf-8").splitlines()
+             if x.strip()]
+    st = SH.gate_status(lines, now_ts=int(_t.time()), testnet_start=None,
+                        prelive_gate_passed=False)
+    assert st["invalidated"] is True
+    assert st["signals_end_to_end"] == 0
+    assert st["earliest_first_real_risk_ts"] is None

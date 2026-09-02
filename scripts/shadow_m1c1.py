@@ -112,7 +112,40 @@ def append(obj):
         fh.write(json.dumps(obj, sort_keys=True) + "\n")
 
 
+#: MISE EN QUARANTAINE — decision Vincent, 2026-09-02.
+#:
+#: Ce collecteur porte le meme defaut que celui qui a fait invalider le
+#: crash-test historique : il demande 32 jours de funding (768 points
+#: horaires) a une API plafonnee a 500 lignes, recoit une serie TRONQUEE
+#: sans erreur, et remplace 11,2 jours de funding manquant par 0.0
+#: (ligne `fh_.get(b + i * 3600, 0.0)`).
+#:
+#: La branche A des regles gelees se declenche sur `funding <= 0`. Le
+#: defaut ne degrade pas le signal : il en FABRIQUE. Ses sorties depuis le
+#: 2026-09-01 sont suspectes et ne doivent alimenter aucun compteur, aucun
+#: rapport decisionnel et aucune selection future.
+#:
+#: IL REFUSE DE TOURNER PLUTOT QUE DE CHANGER DE COMPORTEMENT EN SILENCE.
+#: Le corriger ici reviendrait a modifier la Strategie Positionnement, ce
+#: que le mandat interdit — et un collecteur qu'on repare discretement
+#: laisserait croire que les lignes d'avant et d'apres sont comparables.
+#: Le journal existant est CONSERVE, jamais efface : il faut pouvoir
+#: relire ce qui a ete emis, precisement parce que c'etait faux.
+QUARANTINED = (
+    "collecteur EN QUARANTAINE (Vincent, 2026-09-02) : funding tronque par "
+    "le plafond de 500 lignes de l'API, ~11,2 jours remplaces par 0.0, et "
+    "la branche A se declenche sur funding<=0 — ce collecteur FABRIQUE des "
+    "signaux. Ses sorties n'alimentent aucun compteur ni aucune selection. "
+    "Voir docs/programs/M1/CONTAMINATION-FUNDING-2026-09-02.md. La levee "
+    "de quarantaine est une decision de Vincent, pas un correctif.")
+
+
 def main():
+    print(f"REFUS — {QUARANTINED}", flush=True)
+    raise SystemExit(2)
+
+
+def _main_quarantined():
     now = int(time.time())
     boundary = now - now % H4                  # bar that just OPENED
     closed = boundary - H4                     # bar whose close we evaluate

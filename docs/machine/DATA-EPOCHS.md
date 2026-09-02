@@ -14,7 +14,7 @@ monde — l'historique explore et casse (S1/S2), seul le post-T0 promeut.*
 | Zone morte M1 | fin d'exploration → T0 (2026-08-31 22:57 +02) | ⛔ AUCUN USAGE | données existantes au gel — ni E ni C (protocole M1 §2) |
 | Forward M1-C1 | strictement > T0 (2026-08-31 22:57 +02) | 🟢 confirmation M1-C1 uniquement | scellé entre regards ; chaque regard publié brûle la fenêtre lue — réutilisable ensuite par les successeurs comme historique brûlé (S1/S2), jamais pour confirmer |
 | **Zone interdite M1-C1-V2** | T0 legacy (2026-08-31 22:57 +02) → T0 migré (2026-09-02 06:58:47 Z) | ⛔ **INTERDITE au candidat migré** (§5bis.7) | c'est le forward SCELLÉ du legacy : y lire un outcome serait un regard volé. Structurel, pas déclaré — `m1_adapter` n'admet que la fenêtre d'exploration legacy et tronque les séries à sa borne |
-| Forward M1-C1-V2 | strictement > 2026-09-02 06:58:47 Z | 🟢 confirmation M1-C1-V2 uniquement | archive forward HL. Les lectures legacy et migré sont des **preuves corrélées** (§6.7), jamais deux preuves indépendantes |
+| ~~Forward M1-C1-V2~~ | strictement > 2026-09-02 06:58:47 Z | ⚫ **SANS OBJET — candidat INVALIDÉ et stoppé le 2026-09-02** (crash-test tourné sur un funding absent converti en zéro). Aucune confirmation ne s'y fera | archive forward HL. Les lectures legacy et migré sont des **preuves corrélées** (§6.7), jamais deux preuves indépendantes |
 | Archive forward (data/hl, OI/mark minute, funding) | croît quotidiennement | 🌱 VIERGE pour tout T0 futur | brûlée candidat par candidat, à mesure des regards |
 
 **Arbitrage Vincent (2026-09, mandat E2) — Holdout-2 n'est PAS brûlé.** Un
