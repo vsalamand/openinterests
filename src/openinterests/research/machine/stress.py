@@ -1,6 +1,8 @@
 """THE S2 STRESS BATTERY — it can KILL, it can never CONFIRM.
 
-Spec: `docs/MACHINE-V2.md` §S2 (FROZEN, sha256 49e884e2…). Stage S2 runs on
+Spec: `docs/MACHINE-V2.md` §S2 (FROZEN at R3, sha256 803924b7…; §S2 is
+verbatim what R2 sha256 49e884e2… held, against which this was built —
+R3 changed no stage, gate, kill or threshold). Stage S2 runs on
 BURNT windows, on a candidate that was built by looking at those very
 windows. Surviving is therefore worth nothing; dying is information. That
 asymmetry is not a comment here, it is the shape of the module: there is no
