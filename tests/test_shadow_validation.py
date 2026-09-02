@@ -412,3 +412,53 @@ def test_the_minimum_history_is_the_frozen_lookback_of_the_rules():
     la branche B des règles gelées regarde."""
     from openinterests.research.exp1 import m1candidate as M1C
     assert SH.MIN_HISTORY_BARS == M1C.B_OI_WIN == 180
+
+
+# ---------------- une feature absente n'est jamais une feature nulle
+
+def _bar(t, hours=4):
+    return {"t": t, "fund_hours": hours}
+
+
+def test_a_missing_funding_rate_is_never_read_as_zero():
+    """LE DÉFAUT LE PLUS GRAVE TROUVÉ PAR CETTE ÉTAPE, épinglé.
+
+    Le collecteur demandait 40 jours de funding d'un coup ; l'API plafonne
+    à 500 lignes et rendait ~21 jours, sans erreur. Les 19 derniers jours
+    n'avaient donc AUCUN funding, et le calcul par barre les remplaçait par
+    0,0. Ce n'est pas une imprécision : la branche A des règles gelées se
+    déclenche sur `funding <= 0`, donc un funding absent lu comme zéro
+    SATISFAIT la condition à chaque barre récente. Le bug ne dégradait pas
+    le signal — il en FABRIQUAIT."""
+    win = [_bar(i) for i in range(180)]
+    win[90] = _bar(90, hours=2)          # une barre à moitié couverte
+    cov = SH.funding_coverage(win, 180)
+    assert cov["complete"] is False
+    assert cov["holes"] == [90]
+
+
+def test_the_whole_rule_window_is_checked_not_just_the_evaluated_bar():
+    """La branche B compare le funding courant à un percentile sur 180
+    barres : un trou n'importe où dans la fenêtre déplace le percentile."""
+    win = [_bar(i) for i in range(180)]
+    win[0] = _bar(0, hours=0)            # le trou est au bout le plus loin
+    assert SH.funding_coverage(win, 180)["complete"] is False
+
+
+def test_a_window_shorter_than_the_rules_need_is_incomplete():
+    assert SH.funding_coverage([_bar(i) for i in range(179)],
+                               180)["complete"] is False
+
+
+def test_a_fully_covered_window_passes():
+    cov = SH.funding_coverage([_bar(i) for i in range(180)], 180)
+    assert cov["complete"] is True and cov["holes"] == []
+
+
+def test_the_coverage_names_WHICH_bars_are_holed():
+    """« Couverture incomplète » ne se corrige pas ; « il manque ces
+    trois barres-là » si."""
+    win = [_bar(i) for i in range(180)]
+    for k in (10, 20, 30):
+        win[k] = _bar(k, hours=1)
+    assert SH.funding_coverage(win, 180)["holes"] == [10, 20, 30]

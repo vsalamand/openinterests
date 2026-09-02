@@ -178,23 +178,72 @@ def fetch_bars(sym: str, coin: str, funding: dict, now: int) -> list:
         bar = buckets[b]
         for k in ("_first", "_last", "_oit"):
             bar.pop(k, None)
-        bar["fund"] = sum(fh.get(b + i * 3600, 0.0) for i in range(4))
+        # AUCUN ZERO PAR DEFAUT. On compte les taux horaires REELLEMENT
+        # presents ; une barre incomplete porte `fund_hours < 4` et sera
+        # traitee comme INDETERMINEE, jamais comme une barre a funding nul.
+        # Un taux absent n'est pas un taux faible (R-05).
+        hours = [fh[b + i * 3600] for i in range(4) if b + i * 3600 in fh]
+        bar["fund_hours"] = len(hours)
+        if len(hours) == 4:
+            bar["fund"] = sum(hours)
         out.append(bar)
     return out
 
 
-def hl_funding(coins, now) -> dict:
+#: L'API `fundingHistory` plafonne sa reponse a 500 lignes. Une fenetre
+#: plus large que ca ne rend PAS une erreur : elle rend un debut de serie,
+#: silencieusement tronque.
+FUNDING_PAGE_HOURS = 480
+
+
+def hl_funding(coins, now, days: int = 45) -> dict:
+    """Le funding horaire, PAGINE — et jamais complete par un zero.
+
+    LE DEFAUT QUE CECI CORRIGE, parce qu'il vaut d'etre ecrit : la version
+    precedente demandait 40 jours d'un coup, soit 960 points horaires. Le
+    plafond de 500 lignes de l'API rendait la serie tronquee a ~21 jours,
+    sans erreur et sans avertissement. Les 19 derniers jours n'avaient donc
+    AUCUN funding, et le calcul par barre les remplacait par 0,0 via un
+    `.get(..., 0.0)`.
+
+    Ce n'est pas une imprecision. La branche A des regles gelees se
+    declenche sur `funding <= 0` : un funding absent lu comme zero satisfait
+    cette condition A CHAQUE BARRE RECENTE. Le bug ne degradait pas le
+    signal, il en FABRIQUAIT. Le seul signal emis jusqu'ici (PUMP, cycle
+    non conforme du 08:20Z) en vient tres probablement.
+
+    Trouve par la parite de donnees : la meme barre, refetchee au cycle
+    suivant, ne disait plus la meme chose parce que la fenetre glissante
+    avait deplace la troncature. C'est exactement ce que ce controle
+    existe pour attraper.
+    """
     out = {}
+    span = FUNDING_PAGE_HOURS * 3600
     for coin in coins:
+        got = {}
+        start = now - days * DAY
         try:
-            rows = _get("https://api.hyperliquid.xyz/info",
-                        {"type": "fundingHistory", "coin": coin,
-                         "startTime": (now - 40 * DAY) * 1000})
-            out[coin] = {int(r["time"]) // 1000: float(r["fundingRate"])
-                         for r in rows}
+            while start < now:
+                end = min(start + span, now)
+                rows = _get("https://api.hyperliquid.xyz/info",
+                            {"type": "fundingHistory", "coin": coin,
+                             "startTime": start * 1000,
+                             "endTime": end * 1000})
+                for r in rows:
+                    got[int(r["time"]) // 1000] = float(r["fundingRate"])
+                if not rows:
+                    # Pas de ligne sur une page entiere : on avance quand
+                    # meme, sinon une periode sans funding boucle a l'infini.
+                    pass
+                start = end
+                time.sleep(0.12)
         except Exception:
-            out[coin] = {}
-        time.sleep(0.15)
+            # Une page manquante laisse des trous, et les trous se voient
+            # plus bas : ils rendent la barre INDETERMINEE au lieu d'etre
+            # comblee par un zero.
+            pass
+        out[coin] = got
+        time.sleep(0.1)
     return out
 
 
@@ -253,6 +302,26 @@ def cycle(now: int, key: bytes, dry: bool = False) -> dict:
                          "why": "feature du mécanisme absente : "
                                 + ", ".join(k for k in ("oi", "fund")
                                             if k not in bar)})
+            continue
+        # LA FENETRE QUE LES REGLES LISENT DOIT ETRE COMPLETE, pas
+        # seulement la barre evaluee. La branche B compare le funding
+        # courant a un percentile sur 180 barres : un trou n'importe ou
+        # dans cette fenetre deplace le percentile. Un coin dont la fenetre
+        # est trouee est INDETERMINE — on ne l'evalue pas sur des donnees
+        # partielles, et on ne comble surtout pas avec des zeros.
+        win = cs[max(0, i - SH.MIN_HISTORY_BARS + 1):i + 1]
+        cov = SH.funding_coverage(win, SH.MIN_HISTORY_BARS)
+        holes = cov["holes"]
+        if not cov["complete"]:
+            unknowns.append(coin)
+            if not dry:
+                journal({"event": "unknown", "coin": coin, "t": closed,
+                         "candidate": CANDIDATE,
+                         "why": (f"couverture funding incomplete sur la "
+                                 f"fenetre des {SH.MIN_HISTORY_BARS} barres "
+                                 f"que lisent les regles : {len(holes)} "
+                                 f"barre(s) trouee(s), {len(win)} barres "
+                                 f"disponibles")})
             continue
 
     # POSTCONDITION VERIFIEE, PAS SUPPOSEE : aucune barre a ou apres la

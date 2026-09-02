@@ -274,6 +274,28 @@ def data_parity(previous: dict, current: dict) -> dict:
             "ok": not diffs}
 
 
+def funding_coverage(window: list, need: int) -> dict:
+    """La fenêtre que lisent les règles est-elle COMPLÈTEMENT couverte ?
+
+    UNE FEATURE ABSENTE N'EST PAS UNE FEATURE NULLE. Le collecteur
+    complétait un taux de funding manquant par 0,0, et ce n'était pas une
+    imprécision : la branche A des règles gelées se déclenche sur
+    `funding <= 0`, donc un funding absent lu comme zéro SATISFAIT la
+    condition. Le défaut ne dégradait pas le signal, il en fabriquait.
+
+    Vérifié sur toute la fenêtre, pas seulement sur la barre évaluée : la
+    branche B compare le funding courant à un percentile sur 180 barres,
+    donc un trou n'importe où dans cette fenêtre déplace le percentile.
+
+    Rend un constat, jamais un booléen seul : quelles barres sont trouées,
+    et combien il en manque — « couverture incomplète » ne se corrige pas,
+    « il manque ces trois barres-là » si.
+    """
+    holes = [b["t"] for b in window if b.get("fund_hours", 0) != 4]
+    return {"bars": len(window), "need": need, "holes": holes,
+            "complete": len(window) >= need and not holes}
+
+
 #: L'HISTORIQUE MINIMAL POUR REJOUER UN SIGNAL. La branche B des règles
 #: gelées regarde 180 barres en arrière (`m1candidate.B_OI_WIN`). Rejouer
 #: un signal sur moins que ça ne reproduit pas la règle : ça mesure la
