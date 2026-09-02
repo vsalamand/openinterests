@@ -15,3 +15,10 @@ where = ["src"]
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+markers = [
+    # Tests that read the real committed archive and run the engine. They
+    # are declared, never deselected by default: the M1 parity check is the
+    # LICENCE of the S2 driver, and a licence that only runs when someone
+    # remembers to ask for it is not a licence.
+    "slow: reads the real archive and runs the engine (tens of seconds)",
+]

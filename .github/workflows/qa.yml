@@ -41,7 +41,11 @@ jobs:
     # main — skip those, only genuine marker pushes (and dispatch) fire.
     if: ${{ !github.event.forced }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Doit couvrir l'attente du check `tests` (32 min) PLUS le travail
+    # propre du gate. Un gate qui expire pendant qu'il attend legitimement
+    # rend le meme verdict qu'un gate qui a juge et refuse — et ce n'est pas
+    # le meme fait.
+    timeout-minutes: 50
     steps:
       # LE GATE NE JUGE PAS UN SHA SANS CHECK `tests` VERT (2026-08-15,
       # siège CTO, 3 voix sur 4 nommant ce verrou explicitement).
@@ -51,20 +55,41 @@ jobs:
       # le filet même si la protection de branche est mal configurée.
       # Même doctrine que le gate : l'attente qui expire BLOQUE — un
       # check absent n'est pas un check vert.
+      # L'ATTENTE COUVRE LA DURÉE RÉELLE DE LA SUITE — 128 x 15 s = 32 min.
+      #
+      # Elle était de 10 minutes, et la suite met 17 à 20 minutes : sur les
+      # deux dernières livraisons de main, 20 min et 17 min. Comme le
+      # marqueur `.qa` VOYAGE DANS LE COMMIT DE CODE (règle 2026-08-23, pour
+      # ne pas payer deux suites), les deux workflows démarrent ENSEMBLE et
+      # le gate abandonnait toujours avant que `tests` ait fini. Le gate ne
+      # pouvait donc structurellement jamais voir un vert : il refusait par
+      # chronomètre, pas par jugement.
+      #
+      # C'est exactement ce que ce fichier reproche à la sonde quelques
+      # lignes plus haut : « un cap qui se déclenche sur le cas normal n'est
+      # pas un garde-fou, c'est une amputation programmée ». La doctrine ne
+      # bouge pas d'un pouce — l'attente qui expire BLOQUE toujours, un
+      # check absent n'est toujours pas un check vert — seule la patience
+      # est mise à la mesure de ce qu'elle attend. `timeout-minutes: 50` du
+      # job reste au-dessus.
       - name: Require a green tests check on this SHA
         run: |
-          for i in $(seq 1 40); do
+          for i in $(seq 1 128); do
             st=$(curl -s -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
               "https://api.github.com/repos/${{ github.repository }}/commits/${{ github.sha }}/check-runs?check_name=tests" \
               | python3 -c 'import json,sys; d=json.load(sys.stdin); rs=d.get("check_runs") or []; print(rs[0]["status"]+"/"+str(rs[0].get("conclusion")) if rs else "absent/none")')
-            echo "check tests sur ${{ github.sha }}: $st (essai $i/40)"
+            echo "check tests sur ${{ github.sha }}: $st (essai $i/128)"
             case "$st" in
               completed/success) exit 0 ;;
               completed/*) echo "::error::le check tests est $st — le gate refuse de juger un SHA rouge"; exit 1 ;;
             esac
             sleep 15
           done
-          echo "::error::aucun check tests vert en 10 minutes — le gate refuse de juger sans preuve d'exécution"
+          # Le message distingue les deux cas, parce qu'ils appellent des
+          # actions opposées : une suite ENCORE EN COURS après 32 minutes
+          # veut dire qu'elle a ralenti et qu'il faut la mesurer ; une suite
+          # ABSENTE veut dire qu'elle n'a pas été déclenchée du tout.
+          echo "::error::aucun check tests vert en 32 minutes (dernier état: $st) — le gate refuse de juger sans preuve d'exécution. « in_progress » = la suite a ralenti au-delà de l'attente ; « absent » = elle n'a pas été déclenchée"
           exit 1
       # LE SCRIPT NE PASSE PLUS PAR L'ARBRE. `git checkout FETCH_HEAD --
       # deploy/run-qa.sh` l'écrivait dans ~/openinterests AVANT toute prise
