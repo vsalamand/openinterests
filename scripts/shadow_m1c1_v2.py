@@ -238,8 +238,13 @@ def cycle(now: int, key: bytes, dry: bool = False) -> dict:
         emitted.append({"coin": coin, "side": side})
         if dry:
             continue
+        # `boundary` est ce qui permet au gate de ne compter ce signal que
+        # si le cycle de cette meme frontiere s'est declare conforme. Un
+        # signal emis pendant un cycle dont la parite n'a rien verifie n'a
+        # traverse aucune comparaison de bout en bout.
         journal({"event": "signal", "coin": coin, "t": boundary,
-                 "candidate": CANDIDATE, "side": side, "bar": closed})
+                 "candidate": CANDIDATE, "side": side, "bar": closed,
+                 "boundary": boundary})
         journal({"event": "enter", "coin": coin, "t": boundary,
                  "candidate": CANDIDATE, "side": side,
                  "exit_due": boundary + HOLD_BARS * H4})

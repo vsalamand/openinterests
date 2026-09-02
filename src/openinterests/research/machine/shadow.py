@@ -327,7 +327,24 @@ def gate_status(lines: list, *, now_ts: int, testnet_start: "int | None",
     cycles = [ln for ln in lines if ln.get("event") == "cycle"]
     conforming = [ln for ln in cycles if ln.get("conforming")]
     fixes = [ln for ln in lines if ln.get("event") == "infra_fix"]
-    signals = [ln for ln in lines if ln.get("event") == "signal"]
+    # UN SIGNAL NE COMPTE QUE S'IL A ÉTÉ COMPARÉ DE BOUT EN BOUT.
+    #
+    # La première version comptait tout événement `signal`, et comptait
+    # donc celui du tout premier cycle — celui qui est NON conforme par
+    # construction, parce qu'avec une archive vide les deux contrôles de
+    # parité répondent « d'accord » sans avoir comparé une seule barre. Le
+    # gate demande « >= 5 signaux émis BOUT-EN-BOUT » : un signal émis
+    # pendant un cycle dont la parité n'a rien vérifié n'a traversé aucune
+    # comparaison, et le compter reviendrait à créditer le compteur d'un
+    # travail que personne n'a fait. Correction Vincent, 2026-09-02.
+    #
+    # La jointure se fait sur la frontière de barre : le cycle porte son
+    # verdict, le signal porte la frontière à laquelle il a été émis.
+    ok_boundaries = {ln.get("boundary") for ln in conforming
+                     if ln.get("boundary") is not None}
+    signals = [ln for ln in lines if ln.get("event") == "signal"
+               and ln.get("boundary") in ok_boundaries]
+    signals_all = [ln for ln in lines if ln.get("event") == "signal"]
     parities = [ln for ln in lines if ln.get("event") == "parity"]
     breaks = [ln for ln in parities if not ln.get("ok")]
 
@@ -378,6 +395,12 @@ def gate_status(lines: list, *, now_ts: int, testnet_start: "int | None",
         "cycles_conforming": len(conforming),
         "signals_end_to_end": len(signals),
         "signals_needed": MIN_SIGNALS,
+        # Publié à côté, jamais à la place : l'écart entre les deux dit
+        # combien de signaux ont été émis pendant des cycles qui n'ont rien
+        # prouvé. Le cacher ferait disparaître un signal du dossier ; le
+        # compter le créditerait d'une comparaison qui n'a pas eu lieu.
+        "signals_emitted_total": len(signals_all),
+        "signals_not_counted": len(signals_all) - len(signals),
         "last_infra_fix": last_fix,
         "unexplained_parity_breaks": len(breaks),
         "clocks": clocks,

@@ -1,0 +1,89 @@
+name: prelive
+
+# LA PORTE PRÉ-LIVE — les sept contrôles avant que l'horloge testnet parte.
+#
+# TOURNE SUR LE VPS, PAS SUR LE RUNNER, et c'est le point entier du
+# fichier. Un runner GitHub est jetable : un journal écrit dessus serait
+# « hors de l'arbre git » et disparaîtrait quand même avec le job. Le
+# contrôle 4 passerait pour de mauvaises raisons, ce qui est pire qu'un
+# échec. Le VPS est la seule machine où « durable » veut dire quelque
+# chose ici, et le journal y vit dans ~/oi-executor, hors de l'arbre que
+# `git reset --hard` remet à zéro à chaque exécution.
+#
+# La clé de l'agent EXISTE DÉJÀ (secret `HL_AGENT_KEY`). Rien ici n'en
+# crée, n'en remplace, n'en affiche, n'en journalise ni n'en exporte une :
+# elle est passée au processus distant par son environnement, sert à
+# signer, et seule l'ADRESSE PUBLIQUE dérivée ressort.
+#
+# Déclenchement MANUEL uniquement. Une porte qui s'ouvrirait à chaque push
+# finirait par être franchie sans que personne regarde, ce qui est le
+# contraire d'une porte.
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Taper TESTNET pour confirmer le réseau'
+        required: true
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  prelive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Refuser tout réseau autre que testnet
+        # Le réseau est nommé à la main, à chaque exécution. Ce workflow
+        # n'a aucun chemin vers le mainnet, et le transport en refuserait
+        # un de toute façon sans opt-in explicite.
+        run: |
+          if [ "${{ inputs.confirm }}" != "TESTNET" ]; then
+            echo "::error::confirmation attendue « TESTNET » — le réseau se déclare, il ne se devine pas"
+            exit 1
+          fi
+
+      - name: Sept contrôles pré-live, sur le VPS
+        env:
+          HL_AGENT_KEY: ${{ secrets.HL_AGENT_KEY }}
+          HL_ACCOUNT_ADDRESS: ${{ secrets.HL_ACCOUNT_ADDRESS }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          # La clé part par STDIN de ssh, jamais dans la ligne de commande :
+          # un argument est visible dans la table des processus du serveur,
+          # pour tout le monde, tant que la commande tourne.
+          printf '%s\n%s\n' "$HL_AGENT_KEY" "$HL_ACCOUNT_ADDRESS" | ssh \
+            -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 \
+            -o ServerAliveCountMax=20 -i ~/.ssh/id_ed25519 \
+            "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
+            'read -r K; read -r A; \
+             cd ~/openinterests && git fetch --all -q && git checkout -q ${{ github.sha }} && \
+             python3 -m pip install --quiet --user "hyperliquid-python-sdk" "eth-account" && \
+             mkdir -p ~/oi-executor && \
+             HL_AGENT_KEY="$K" HL_ACCOUNT_ADDRESS="$A" \
+             OI_EXECUTOR_DIR=$HOME/oi-executor PYTHONPATH=src \
+             python3 scripts/prelive_gate.py --run; \
+             rc=$?; unset K; \
+             echo "--- journal durable, hors arbre git ---"; \
+             ls -l ~/oi-executor/ 2>/dev/null; \
+             wc -l ~/oi-executor/*.jsonl 2>/dev/null; \
+             exit $rc'
+
+      - name: Rapatrier le rapport (aucun secret dedans)
+        if: always()
+        run: |
+          scp -o StrictHostKeyChecking=accept-new -i ~/.ssh/id_ed25519 \
+            "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:~/openinterests/docs/programs/M1/PRELIVE-GATE.json" \
+            ./PRELIVE-GATE.json || echo "pas de rapport à rapatrier"
+          [ -f ./PRELIVE-GATE.json ] && cat ./PRELIVE-GATE.json || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: prelive-gate
+          path: PRELIVE-GATE.json
+          if-no-files-found: warn

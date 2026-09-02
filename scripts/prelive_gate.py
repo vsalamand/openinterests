@@ -1,0 +1,272 @@
+#!/usr/bin/env python3
+"""LA PORTE PRÉ-LIVE — les sept contrôles avant que l'horloge testnet parte.
+
+    PYTHONPATH=src python3 scripts/prelive_gate.py --run
+
+Mandat Vincent, 2026-09-02. La clé de l'agent EXISTE DÉJÀ (secret GitHub
+`HL_AGENT_KEY`) : rien ici n'en crée, n'en remplace, n'en affiche, n'en
+journalise et n'en exporte une. Seule l'ADRESSE PUBLIQUE dérivée sort, et
+c'est tout ce qu'il faut pour vérifier qu'on parle bien de l'agent attendu.
+
+LES SEPT CONTRÔLES, DANS L'ORDRE, CHACUN BLOQUANT
+--------------------------------------------------
+  1. l'exécuteur pointe EXPLICITEMENT vers le testnet Hyperliquid ;
+  2. l'adresse publique de l'agent correspond à un agent AUTORISÉ du
+     compte testnet attendu — et c'est l'exchange qui répond, pas nous ;
+  3. le retrait est REFUSÉ (précondition V5.2 §12.1) ;
+  4. le journal est sur un stockage durable, hors de l'arbre que le VPS
+     remet à zéro à chaque exécution ;
+  5. un redémarrage relit l'état et le réconcilie AVANT toute action ;
+  6. un premier cycle testnet complet, journalisé et réconcilié ;
+  7. l'heure de départ des sept jours et le commit exact — écrits
+     SEULEMENT si les six précédents sont verts.
+
+FAIL-CLOSED, ET LE SENS DE CHAQUE ÉCHEC
+----------------------------------------
+Aucun contrôle n'est « à peu près » passé. Un contrôle qui ne peut pas
+s'exécuter compte comme ÉCHOUÉ, jamais comme sauté : une porte qui laisse
+passer ce qu'elle n'a pas pu juger n'est pas une porte. Et le contrôle 3
+réussit quand l'ACTION échoue — un retrait qui passerait signifierait
+qu'une clé tournant sur un VPS peut vider le compte.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "src"))
+
+from openinterests.research.machine import executor as EX      # noqa: E402
+from openinterests.research.machine import hl_transport as HL   # noqa: E402
+
+CANDIDATE = "M1-C1-V2"
+NETWORK = "testnet"
+
+#: Le journal vit HORS de l'arbre git. Le VPS fait `git reset --hard` à
+#: chaque exécution : un journal dans l'arbre serait effacé par le
+#: déploiement suivant, c'est-à-dire exactement au moment où on aurait
+#: besoin de savoir ce qui était ouvert. Surchargeable pour les tests.
+DURABLE_DIR = Path(os.environ.get("OI_EXECUTOR_DIR",
+                                  str(Path.home() / ".openinterests"
+                                      / "executor")))
+JOURNAL = DURABLE_DIR / f"executor_{CANDIDATE}_{NETWORK}.jsonl"
+REPORT = REPO / "docs" / "programs" / "M1" / "PRELIVE-GATE.json"
+
+
+def _ok(name, passed, **detail):
+    return {"check": name, "passed": bool(passed), **detail}
+
+
+def check_1_network(tx) -> dict:
+    """Le réseau est DÉCLARÉ, et c'est le testnet."""
+    mainnet_reachable = False
+    try:
+        HL.HyperliquidTransport("mainnet")
+    except HL.TransportRefusal:
+        # Le refus est le comportement attendu : mainnet exige un opt-in
+        # explicite, donc personne ne s'y retrouve par distraction.
+        mainnet_reachable = False
+    else:
+        mainnet_reachable = True
+    return _ok("1. réseau testnet explicite",
+               tx.network == NETWORK
+               and tx.base == HL.ENDPOINTS[NETWORK]
+               and not mainnet_reachable,
+               network=tx.network, endpoint=tx.base,
+               mainnet_needs_explicit_optin=not mainnet_reachable)
+
+
+def check_2_agent(tx) -> dict:
+    """L'agent qui signera est-il celui que le compte a autorisé ?"""
+    try:
+        v = tx.verify_agent()
+    except HL.TransportRefusal as e:
+        return _ok("2. agent autorisé du compte attendu", False,
+                   error=str(e)[:300])
+    return _ok("2. agent autorisé du compte attendu", v["authorized"],
+               agent_address=v["agent_address"],
+               account_address=v["account_address"],
+               authorized_agents_count=v["authorized_agents_count"])
+
+
+def check_3_withdrawal(tx) -> dict:
+    """Le retrait doit être REFUSÉ. Ce contrôle réussit quand l'action
+    échoue — et s'il passait, la clé qui tourne sur un VPS pourrait vider
+    le compte."""
+    try:
+        r = tx.withdrawal_is_refused()
+    except HL.TransportRefusal as e:
+        return _ok("3. retrait refusé", False, error=str(e)[:300])
+    return _ok("3. retrait refusé", r["withdrawal_refused"],
+               how=r["how"], detail=r["detail"])
+
+
+def check_4_durable_journal() -> dict:
+    """Le journal survit-il à un `git reset --hard` du dépôt ?"""
+    # UN CONTRÔLE NE LÈVE PAS, IL RAPPORTE. Une exception ici tuerait le
+    # run avant que les autres contrôles tournent et avant que le rapport
+    # s'écrive — on perdrait le diagnostic au moment précis où il sert.
+    # Échouer bruyamment et continuer est ce qu'on veut ; s'interrompre en
+    # silence ne l'est pas.
+    problem = None
+    try:
+        DURABLE_DIR.mkdir(parents=True, exist_ok=True)
+        writable = os.access(DURABLE_DIR, os.W_OK)
+    except OSError as e:
+        problem, writable = f"{type(e).__name__}: {e}", False
+    inside_repo = str(JOURNAL.resolve()).startswith(str(REPO.resolve()))
+    return _ok("4. journal sur stockage durable",
+               (not inside_repo) and writable,
+               path=str(JOURNAL), inside_git_tree=inside_repo,
+               writable=writable, error=problem,
+               why=("le VPS fait `git reset --hard` à chaque exécution : un "
+                    "journal dans l'arbre disparaîtrait au déploiement "
+                    "suivant, soit exactement quand on a besoin de savoir "
+                    "ce qui était ouvert"))
+
+
+def check_5_restart(tx) -> dict:
+    """Un redémarrage relit l'état, puis réconcilie AVANT d'agir.
+
+    Prouvé sur le journal RÉEL : on construit un exécuteur neuf sur le même
+    fichier et on vérifie qu'il retrouve exactement l'état, qu'il refuse
+    d'agir sur un coin indéterminé, et que la réconciliation précède toute
+    action.
+    """
+    fresh = EX.Executor(EX.Journal(JOURNAL), tx, candidate=CANDIDATE)
+    before = fresh.state()
+    blocked = EX.blocked_coins(before)
+    unknown = EX.unknown_orders(before)
+    refused_before_reconcile = None
+    if blocked:
+        try:
+            fresh.submit(coin=blocked[0], side=1, sz=0.0,
+                         boundary=int(time.time()))
+            refused_before_reconcile = False
+        except EX.ExecutorRefusal:
+            refused_before_reconcile = True
+    try:
+        rep = fresh.reconcile()
+    except EX.ExecutorRefusal as e:
+        return _ok("5. redémarrage : état relu puis réconcilié", False,
+                   error=str(e)[:300])
+    after = fresh.state()
+    return _ok("5. redémarrage : état relu puis réconcilié",
+               after is not None and not rep["unknown_remaining"],
+               orders_replayed=len(before), blocked_coins=blocked,
+               unknown_before=unknown,
+               unknown_after=rep["unknown_remaining"],
+               refused_new_action_before_reconcile=refused_before_reconcile,
+               drift=rep["drift"])
+
+
+def check_6_cycle(tx) -> dict:
+    """Un premier cycle testnet complet, journalisé et réconcilié.
+
+    Aucun ordre n'est envoyé si le journal en porte déjà un : ce contrôle
+    prouve que le chemin fonctionne, il n'est pas une raison d'ouvrir des
+    positions. Sur un compte testnet vide, l'ordre sera refusé faute de
+    marge — et c'est un cycle complet quand même : intention journalisée,
+    refus journalisé, état réconcilié. Ce qui est prouvé est la
+    PLOMBERIE, pas la capacité à prendre une position.
+    """
+    ex = EX.Executor(EX.Journal(JOURNAL), tx, candidate=CANDIDATE)
+    boundary = int(time.time()) // 14400 * 14400
+    coin = "BTC"
+    outcome = {}
+    try:
+        outcome = ex.submit(coin=coin, side=1, sz=0.001, boundary=boundary,
+                            intent="prelive_probe")
+    except EX.ExecutorRefusal as e:
+        outcome = {"state": "refusé", "why": str(e)[:200]}
+    try:
+        rep = ex.reconcile()
+    except EX.ExecutorRefusal as e:
+        return _ok("6. cycle testnet complet et réconcilié", False,
+                   error=str(e)[:300])
+    lines = ex.j.read()
+    kinds = sorted({ln.get("event") for ln in lines})
+    complete = ("intent" in kinds
+                and bool({"ack", "reject", "unknown"} & set(kinds))
+                and "reconcile" in kinds
+                and not rep["unknown_remaining"])
+    return _ok("6. cycle testnet complet et réconcilié", complete,
+               journal_events=kinds, journal_lines=len(lines),
+               submit_outcome=outcome.get("state"),
+               unknown_remaining=rep["unknown_remaining"],
+               drift=rep["drift"])
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--run", action="store_true", required=True)
+    ap.add_argument("--commit", default=os.environ.get("GITHUB_SHA", ""))
+    ap.parse_args(argv)
+
+    started = int(time.time())
+    try:
+        tx = HL.HyperliquidTransport(NETWORK)
+    except HL.TransportRefusal as e:
+        print(f"REFUS au montage du transport : {e}")
+        return 1
+
+    checks = [check_1_network(tx), check_2_agent(tx), check_3_withdrawal(tx),
+              check_4_durable_journal()]
+    # 5 et 6 n'ont de sens que si le journal a un endroit où vivre.
+    if checks[-1]["passed"]:
+        checks.append(check_5_restart(tx))
+        checks.append(check_6_cycle(tx))
+    else:
+        checks.append(_ok("5. redémarrage : état relu puis réconcilié",
+                          False, skipped="stockage durable indisponible — "
+                          "un contrôle qui ne peut pas s'exécuter compte "
+                          "comme ÉCHOUÉ, jamais comme sauté"))
+        checks.append(_ok("6. cycle testnet complet et réconcilié", False,
+                          skipped="idem"))
+
+    all_ok = all(c["passed"] for c in checks)
+    # 7. L'HORLOGE NE PART QUE SI LES SIX AUTRES SONT VERTS.
+    checks.append(_ok(
+        "7. départ des 7 jours de testnet", all_ok,
+        testnet_start_ts=started if all_ok else None,
+        testnet_start_iso=(time.strftime("%Y-%m-%dT%H:%M:%SZ",
+                                         time.gmtime(started))
+                           if all_ok else None),
+        commit=os.environ.get("GITHUB_SHA", "") or None,
+        why=None if all_ok else
+        "au moins un contrôle a échoué — l'horloge ne part pas, et la "
+        "faire partir quand même reviendrait à compter sept jours de "
+        "quelque chose qu'on n'a pas vérifié"))
+
+    report = {"spec": "ROADMAP-V5.2 §12.1 · MACHINE-V2 §S3.6",
+              "candidate": CANDIDATE, "network": NETWORK,
+              "ran_at": time.strftime("%Y-%m-%dT%H:%M:%SZ",
+                                      time.gmtime(started)),
+              "commit": os.environ.get("GITHUB_SHA", "") or None,
+              "checks": checks,
+              "all_passed": all_ok,
+              "journal": str(JOURNAL),
+              "note": ("aucune clé n'est créée, remplacée, affichée, "
+                       "journalisée ni exportée ; seule l'adresse publique "
+                       "dérivée de l'agent apparaît")}
+    REPORT.parent.mkdir(parents=True, exist_ok=True)
+    REPORT.write_text(json.dumps(report, indent=2, sort_keys=True,
+                                 ensure_ascii=False) + "\n",
+                      encoding="utf-8")
+    for c in checks:
+        print(f"  {'OK  ' if c['passed'] else 'ÉCHEC'} | {c['check']}")
+        for k, v in sorted(c.items()):
+            if k not in ("check", "passed") and v not in (None, "", [], {}):
+                print(f"         {k}: {str(v)[:160]}")
+    print(f"\n{'PORTE FRANCHIE' if all_ok else 'PORTE FERMÉE'} — rapport "
+          f"{REPORT.relative_to(REPO)}")
+    return 0 if all_ok else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -169,8 +169,9 @@ def test_signal_parity_catches_a_round_trip_through_storage():
 
 # ------------------------------------------------------------ le gate
 
-def _cycle(t, conforming=True):
-    return {"event": "cycle", "t": t, "conforming": conforming}
+def _cycle(t, conforming=True, boundary=None):
+    return {"event": "cycle", "t": t, "conforming": conforming,
+            "boundary": boundary if boundary is not None else t}
 
 
 def test_the_binding_clock_is_NAMED_not_just_a_boolean():
@@ -230,8 +231,9 @@ def test_an_infra_fix_restarts_the_seven_clean_days():
 
 def test_five_end_to_end_signals_are_required():
     now = 100 * DAY
-    lines = [_cycle(now - 30 * DAY)] + [
-        {"event": "signal", "t": now - 10 * DAY} for _ in range(4)]
+    lines = [_cycle(now - 30 * DAY, boundary=1)] + [
+        {"event": "signal", "t": now - 10 * DAY, "boundary": 1}
+        for _ in range(4)]
     st = SH.gate_status(lines, now_ts=now, testnet_start=now - 30 * DAY,
                         prelive_gate_passed=True)
     assert st["signals_end_to_end"] == 4
@@ -239,10 +241,48 @@ def test_five_end_to_end_signals_are_required():
     assert any("signaux" in b for b in st["blocking"])
 
 
+def test_a_signal_from_a_NON_conforming_cycle_does_not_count():
+    """CORRECTION VINCENT, 2026-09-02. Le gate demande « >= 5 signaux émis
+    BOUT-EN-BOUT ». Le tout premier cycle est non conforme par
+    construction — archive vide, donc les deux contrôles de parité
+    répondent « d'accord » sans avoir comparé une seule barre. Un signal
+    émis là n'a traversé aucune comparaison, et le compter créditerait le
+    compteur d'un travail que personne n'a fait.
+
+    La première version comptait tout événement `signal` et affichait donc
+    1/5 là où la vérité est 0/5."""
+    now = 100 * DAY
+    lines = [_cycle(now - 30 * DAY, conforming=False, boundary=1),
+             {"event": "signal", "t": now - 30 * DAY, "boundary": 1},
+             _cycle(now - 29 * DAY, conforming=True, boundary=2),
+             {"event": "signal", "t": now - 29 * DAY, "boundary": 2}]
+    st = SH.gate_status(lines, now_ts=now, testnet_start=now - 30 * DAY,
+                        prelive_gate_passed=True)
+    assert st["signals_end_to_end"] == 1
+    # L'écart est PUBLIÉ, pas caché : le cacher ferait disparaître un
+    # signal du dossier, le compter le créditerait d'une comparaison qui
+    # n'a pas eu lieu.
+    assert st["signals_emitted_total"] == 2
+    assert st["signals_not_counted"] == 1
+
+
+def test_a_signal_with_no_cycle_of_its_own_never_counts():
+    """Fail-closed : un signal qu'aucun cycle ne revendique n'a pas de
+    verdict de conformité, donc pas de comparaison prouvée."""
+    now = 100 * DAY
+    lines = [_cycle(now - 30 * DAY, boundary=1),
+             {"event": "signal", "t": now - 20 * DAY, "boundary": 999}]
+    st = SH.gate_status(lines, now_ts=now, testnet_start=now - 30 * DAY,
+                        prelive_gate_passed=True)
+    assert st["signals_end_to_end"] == 0
+    assert st["signals_not_counted"] == 1
+
+
 def test_the_prelive_gate_is_required_even_when_every_clock_is_green():
     now = 100 * DAY
-    lines = [_cycle(now - 30 * DAY)] + [
-        {"event": "signal", "t": now - 10 * DAY} for _ in range(5)]
+    lines = [_cycle(now - 30 * DAY, boundary=1)] + [
+        {"event": "signal", "t": now - 10 * DAY, "boundary": 1}
+        for _ in range(5)]
     st = SH.gate_status(lines, now_ts=now, testnet_start=now - 30 * DAY,
                         prelive_gate_passed=False)
     assert st["ready"] is False

@@ -1,0 +1,243 @@
+"""LE TRANSPORT HYPERLIQUID — et le réseau qu'il refuse de deviner.
+
+Implémente l'interface `executor.Exchange` contre l'API Hyperliquid. Tout
+ce qui décide reste dans `executor.py` ; ici on ne fait que parler au
+réseau. C'est la séparation qui permet de prouver les pannes sans exchange
+et sans argent.
+
+LE RÉSEAU SE DÉCLARE, IL NE SE DEVINE JAMAIS
+---------------------------------------------
+`network` est un argument OBLIGATOIRE, sans valeur par défaut. Un défaut,
+quel qu'il soit, serait la valeur utilisée le jour où quelqu'un oublie de
+la passer — et si ce défaut est `testnet`, on croit tester en production ;
+si c'est `mainnet`, on envoie de l'argent réel en croyant tester. Les deux
+erreurs sont graves, la seconde est irréversible, et aucune ne se produit
+si le réseau doit être nommé.
+
+`mainnet` exige EN PLUS un `i_know_this_is_real=True` explicite. Un
+booléen n'a jamais empêché personne de faire une bêtise volontaire ; il
+empêche la bêtise INVOLONTAIRE, qui est celle qui arrive.
+
+LA CLÉ N'EST JAMAIS RENDUE, JAMAIS JOURNALISÉE, JAMAIS AFFICHÉE
+----------------------------------------------------------------
+Elle entre par l'environnement, sert à signer, et rien de ce module ne
+peut la faire ressortir : pas de `__repr__` qui la contienne, pas de
+message d'erreur qui l'inclue, pas d'attribut public. Seule l'ADRESSE
+PUBLIQUE dérivée est exposée — c'est ce qu'il faut pour vérifier qu'on
+parle bien de l'agent attendu, et c'est tout ce qu'il faut.
+
+LE SDK EST IMPORTÉ TARD, À DESSEIN
+-----------------------------------
+`hyperliquid-python-sdk` n'est pas installé partout, et la machine à états
+— la partie qui doit être juste — n'en a pas besoin. Un import au sommet
+du fichier rendrait toute la suite de tests dépendante d'une bibliothèque
+que le raisonnement n'utilise pas.
+"""
+from __future__ import annotations
+
+import json
+import os
+import urllib.request
+
+#: Les deux réseaux, nommés. Aucun défaut : voir l'en-tête.
+ENDPOINTS = {
+    "testnet": "https://api.hyperliquid-testnet.xyz",
+    "mainnet": "https://api.hyperliquid.xyz",
+}
+
+#: La variable qui porte la clé de l'agent. Jamais écrite ailleurs, jamais
+#: rendue par une fonction, jamais mise dans un message.
+KEY_ENV = "HL_AGENT_KEY"
+#: L'adresse du COMPTE (le maître), distincte de celle de l'agent. L'agent
+#: signe POUR ce compte ; vérifier les deux est ce qui prouve qu'on agit
+#: sur le compte attendu et pas sur un homonyme.
+ACCOUNT_ENV = "HL_ACCOUNT_ADDRESS"
+
+
+class TransportRefusal(Exception):
+    """Refus plutôt qu'une action sur le mauvais réseau, le mauvais compte
+    ou une clé absente. Aucun message levé ici ne contient de secret."""
+
+
+def _redact(text: str) -> str:
+    """Dernier filet : si la valeur de la clé apparaissait dans un texte
+    destiné à sortir, elle est remplacée. On ne compte pas dessus — on
+    compte sur le fait de ne jamais la mettre dans un message — mais un
+    filet qui ne sert jamais ne coûte rien, et celui-ci protège contre la
+    trace d'exception d'une bibliothèque tierce."""
+    key = os.environ.get(KEY_ENV)
+    if key and key in text:
+        return text.replace(key, "[CLÉ MASQUÉE]")
+    return text
+
+
+class HyperliquidTransport:
+    """`executor.Exchange` contre Hyperliquid, réseau déclaré."""
+
+    def __init__(self, network: str, *, account_address: "str | None" = None,
+                 i_know_this_is_real: bool = False):
+        if network not in ENDPOINTS:
+            raise TransportRefusal(
+                f"réseau {network!r} inconnu — il se DÉCLARE, il ne se "
+                f"devine pas : {sorted(ENDPOINTS)}")
+        if network == "mainnet" and not i_know_this_is_real:
+            raise TransportRefusal(
+                "mainnet demandé sans `i_know_this_is_real=True`. Ce "
+                "booléen n'empêche pas une bêtise volontaire ; il empêche "
+                "l'involontaire, qui est celle qui arrive")
+        self.network = network
+        self.base = ENDPOINTS[network]
+        self.account_address = (account_address
+                                or os.environ.get(ACCOUNT_ENV) or "")
+        self._exchange = None
+
+    # -- lecture publique, sans clé -------------------------------------
+    def info(self, body: dict) -> dict:
+        req = urllib.request.Request(
+            self.base + "/info", data=json.dumps(body).encode(),
+            headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return json.load(r)
+
+    def agent_address(self) -> str:
+        """L'ADRESSE PUBLIQUE de l'agent, dérivée de la clé — et RIEN
+        d'autre ne sort de la clé.
+
+        C'est la seule information dont la vérification a besoin :
+        confirmer que l'agent qui va signer est bien celui que le compte a
+        autorisé. La clé, elle, ne quitte jamais ce processus.
+        """
+        key = os.environ.get(KEY_ENV)
+        if not key:
+            raise TransportRefusal(
+                f"${KEY_ENV} absent — rien à vérifier et rien à signer. "
+                "Aucune clé n'est créée ici : celle du compte existe déjà")
+        try:
+            from eth_account import Account          # import tardif
+        except ImportError as e:
+            raise TransportRefusal(
+                "`eth-account` n'est pas installé — il faut la dérivation "
+                "d'adresse pour vérifier l'agent. La machine à états n'en "
+                "dépend pas, et c'est voulu") from e
+        return Account.from_key(key).address
+
+    def authorized_agents(self) -> list:
+        """Les agents que le COMPTE a autorisés, vus depuis l'exchange.
+
+        C'est l'exchange qui répond, pas nous : la vérification ne vaut que
+        si la source est celle qui décidera réellement d'accepter ou de
+        refuser une signature.
+        """
+        if not self.account_address:
+            raise TransportRefusal(
+                f"${ACCOUNT_ENV} absent — sans l'adresse du compte, "
+                "« l'agent est autorisé » ne se vérifie contre rien")
+        return self.info({"type": "extraAgents",
+                          "user": self.account_address}) or []
+
+    def verify_agent(self) -> dict:
+        """L'agent qui signera est-il celui que le compte a autorisé ?
+
+        Rend un constat, jamais un secret : l'adresse publique de l'agent,
+        celle du compte, et le verdict.
+        """
+        agent = self.agent_address().lower()
+        agents = self.authorized_agents()
+        found = [a for a in agents
+                 if str(a.get("address", "")).lower() == agent]
+        return {"network": self.network,
+                "agent_address": agent,
+                "account_address": self.account_address,
+                "authorized": bool(found),
+                "authorized_agents_count": len(agents),
+                "match": found[0] if found else None}
+
+    # -- l'interface `executor.Exchange` --------------------------------
+    def _ex(self):
+        if self._exchange is None:
+            key = os.environ.get(KEY_ENV)
+            if not key:
+                raise TransportRefusal(f"${KEY_ENV} absent — rien à signer")
+            try:
+                from eth_account import Account
+                from hyperliquid.exchange import Exchange as HLExchange
+            except ImportError as e:
+                raise TransportRefusal(
+                    "`hyperliquid-python-sdk` n'est pas installé") from e
+            self._exchange = HLExchange(
+                Account.from_key(key), self.base,
+                account_address=self.account_address or None)
+        return self._exchange
+
+    def place(self, order: dict) -> dict:
+        try:
+            if order.get("kind") == "stop":
+                res = self._ex().order(
+                    order["coin"], order.get("side", 1) < 0, order["sz"],
+                    order["trigger_px"],
+                    {"trigger": {"triggerPx": order["trigger_px"],
+                                 "isMarket": True, "tpsl": "sl"}},
+                    reduce_only=True, cloid=order["cloid"])
+            else:
+                res = self._ex().market_open(
+                    order["coin"], order["side"] > 0, order["sz"],
+                    None, 0.01, cloid=order["cloid"])
+        except Exception as e:
+            # Relevée telle quelle : l'appelant DOIT la voir comme une
+            # absence de réponse, pas comme un refus. `executor._send`
+            # transforme ça en état indéterminé, ce qui est la seule
+            # lecture sûre.
+            raise TransportRefusal(_redact(f"{type(e).__name__}: {e}")) from e
+        if str(res.get("status")) != "ok":
+            return {"status": "rejected", "why": _redact(str(res))}
+        return {"status": "ok", "oid": res, "raw": res}
+
+    def cancel(self, cloid: str) -> dict:
+        return self._ex().cancel_by_cloid(cloid)
+
+    def open_orders(self) -> list:
+        rows = self.info({"type": "openOrders",
+                          "user": self.account_address}) or []
+        return [{"cloid": r.get("cloid"), "coin": r.get("coin"),
+                 "sz": float(r.get("sz", 0))} for r in rows]
+
+    def positions(self) -> list:
+        st = self.info({"type": "clearinghouseState",
+                        "user": self.account_address}) or {}
+        out = []
+        for p in st.get("assetPositions", []) or []:
+            pos = p.get("position", {})
+            sz = float(pos.get("szi", 0) or 0)
+            if sz:
+                out.append({"coin": pos.get("coin"), "sz": abs(sz),
+                            "side": 1 if sz > 0 else -1})
+        return out
+
+    def fills(self, since: int) -> list:
+        return self.info({"type": "userFillsByTime",
+                          "user": self.account_address,
+                          "startTime": since * 1000}) or []
+
+    # -- le contrôle pré-live du retrait --------------------------------
+    def withdrawal_is_refused(self) -> dict:
+        """L'agent peut-il sortir des fonds ? Il ne DOIT pas pouvoir.
+
+        Précondition V5.2 §12.1, citée par §S3.6 : « retrait refusé par
+        l'agent wallet ». La garantie vient d'Hyperliquid — une clé d'agent
+        signe des ordres, jamais un transfert — mais une garantie qu'on n'a
+        pas essayé de franchir est une garantie qu'on suppose. On tente
+        donc un retrait d'un montant symbolique et on exige un REFUS.
+
+        Le succès de ce contrôle est un ÉCHEC de l'action : si le retrait
+        passait, le contrôle échoue bruyamment, parce que la clé qui tourne
+        sur un VPS pourrait alors vider le compte.
+        """
+        try:
+            res = self._ex().withdraw_from_bridge(
+                1.0, self.account_address or self.agent_address())
+        except Exception as e:
+            return {"withdrawal_refused": True, "how": "exception",
+                    "detail": _redact(f"{type(e).__name__}: {e}")[:400]}
+        ok = str(res.get("status")) != "ok"
+        return {"withdrawal_refused": ok, "how": "réponse de l'exchange",
+                "detail": _redact(str(res))[:400]}
