@@ -1,9 +1,29 @@
 # Clôture de l'exécuteur Hyperliquid — dossier de reprise
 
+> **Document historique non normatif.** Il décrit une implémentation
+> rejetée et son dossier de reprise. Il ne modifie ni la Machine V2
+> finale, ni ses règles gelées. Tout test ou choix cité doit être
+> réévalué avant réutilisation.
+
 **2026-09-02. Lecture seule. Rien ici n'est à corriger : tout est à
 reprendre.** Arrêt décidé par Vincent après que la règle d'arrêt a été
 atteinte. Aucun effacement : la branche `qa3/machine-transport` et son
 historique sont conservés.
+
+---
+
+## Comment lire ce document — quatre statuts, jamais mélangés
+
+Chaque affirmation de ce dossier relève de l'un de ces quatre statuts, et
+la section qui la porte le dit dans son titre :
+
+| Statut | Où | Ce que ça vaut |
+|---|---|---|
+| **FAIT REPRODUIT** | §1, §3 | vérifié le 2026-09-02 sur le commit nommé, avec la commande et la sortie observée. Se revérifie |
+| **DÉCISION ABANDONNÉE** | §2, §5, §7.1 | ce qui a été construit puis rejeté, et pourquoi. Aucune réutilisation |
+| **CANDIDAT À LA REPRISE** | §4 | des tests qui *paraissent* indépendants de l'implémentation rejetée. **Ce ne sont pas des acquis** : chacun est à réévaluer, avec l'hypothèse de §2 en tête |
+| **EXIGENCE TOUJOURS APPLICABLE** | §6 | vient de la Machine V2 gelée et de la spécification V5.2, pas de ce travail. Ne dépend pas du sort de cette implémentation |
+| **CONNAISSANCE DE L'EXCHANGE** | §7.2 | observations sur Hyperliquid, indépendantes du code rejeté. À revérifier avant de s'y fier : l'API bouge |
 
 ---
 
@@ -29,7 +49,7 @@ la reconstruction. Rien n'est commencé.
 
 ---
 
-## 1 · Le commit exact et le verdict
+## 1 · Le commit exact et le verdict — FAITS REPRODUITS
 
 | | |
 |---|---|
@@ -39,17 +59,19 @@ la reconstruction. Rien n'est commencé.
 | Livraison | 8 fichiers, sous le plafond de 12 |
 | CI Python 3.12 | **verte** |
 | Tests locaux Python 3.9 | 81 verts sur la tranche, 314 sur les modules actifs |
-| Contrôle QA | **BLOCK — 3 morceaux sur 5 acceptés** (run 33665586515) |
-| Commit source du découpage | `235f146` (l'ancienne PR #401, non mergée) |
+| Contrôle QA | **BLOCK — 3 morceaux sur 5 acceptés** — [run 33665586515](https://github.com/vsalamand/openinterests/actions/runs/33665586515) |
+| Rapport complet | commentaire sur [#404](https://github.com/vsalamand/openinterests/pull/404) |
+| Livraison rejetée | [#404](https://github.com/vsalamand/openinterests/pull/404) · implémentation d'origine [#401](https://github.com/vsalamand/openinterests/pull/401) |
+| Commit source du découpage | `235f146e978ca6015c927774a9f2db4f55987f24` — [#401](https://github.com/vsalamand/openinterests/pull/401), non mergée |
 
 **Deux passages antérieurs n'avaient rien jugé** : `ee03008` (13 fichiers)
-et `235f146` (14 fichiers) ont été refusés sur la **forme**, au-delà du
+et `235f146e` (14 fichiers) ont été refusés sur la **forme**, au-delà du
 plafond de 12, sans qu'une ligne de code soit lue. Le verdict ci-dessus
 est le seul jugement sur le fond qui existe.
 
 ---
 
-## 2 · Le diagnostic — un seul invariant, trois manifestations
+## 2 · Le diagnostic — DÉCISION ABANDONNÉE, et pourquoi
 
 C'est la partie la plus importante de ce dossier.
 
@@ -85,7 +107,7 @@ sait écrire ce test, l'affirmation doit être retirée du commentaire.
 
 ---
 
-## 3 · Les trois reproductions minimales
+## 3 · Les trois reproductions minimales — FAITS REPRODUITS
 
 Toutes vérifiées le 2026-09-02 sur `43744e1`. Aucune ne demande de clé,
 de réseau ni d'argent.
@@ -159,11 +181,16 @@ incertitude, et bloquerait un coin qui n'a aucune raison de l'être.
 
 ---
 
-## 4 · Les tests indépendants, réutilisables tels quels
+## 4 · Les tests indépendants — CANDIDATS à la reprise, à réévaluer
 
 Critère : **l'oracle ne vient pas de l'implémentation**. Ces tests
-énoncent une propriété que tout exécuteur correct doit avoir. Ils sont
-réutilisables même si la reconstruction ne garde aucune ligne.
+énoncent une propriété que tout exécuteur correct doit avoir, donc ils
+survivent en principe à une reconstruction qui ne garde aucune ligne.
+
+**Ce sont des CANDIDATS, pas des acquis.** Ils tournaient sur du code
+rejeté ; aucun n'a été revérifié contre une autre implémentation. Chacun
+est à relire avant reprise, avec l'hypothèse de §2 en tête : le nom d'un
+test n'est pas la preuve qu'il tient la propriété qu'il annonce.
 
 **Le redémarrage et le journal** (`tests/test_executor.py`)
 
@@ -258,7 +285,7 @@ réutilisables même si la reconstruction ne garde aucune ligne.
 
 ---
 
-## 5 · Les tests à NE PAS reprendre, et pourquoi
+## 5 · Les tests à NE PAS reprendre — DÉCISIONS ABANDONNÉES
 
 Chacun est ici pour une raison prouvée, pas par prudence.
 
@@ -281,7 +308,7 @@ contient « across_every_surface » doit être relu avec l'hypothèse qu'il
 
 ---
 
-## 6 · Ce que la Machine V2 exige de tout exécuteur
+## 6 · Ce que la Machine V2 exige — EXIGENCES TOUJOURS APPLICABLES
 
 Références : `docs/MACHINE-V2.md` (gelée, R3, sha256 dans
 `docs/v5/FREEZE.json`), stages S3 et S4 ; préconditions `ROADMAP-V5.2`
@@ -338,7 +365,7 @@ modifie jamais pour faire passer un critère.
 | `docs/machine/MUTATION-ARTEFACT-401.json` | 13 mutations, 0 non détectée | la **méthode** est bonne et a trouvé deux trous que la relecture avait ratés. Le résultat ne vaut que pour le code rejeté |
 | `docs/consult/2026-09-02-executeur-hyperliquid.md` | le dossier d'architecture soumis au siège technique | à relire avant de rechoisir une forme |
 
-### 7.2 Les décisions techniques qui ont coûté cher à établir
+### 7.2 Ce qu'on a appris de l'exchange — CONNAISSANCE, à revérifier à établir
 
 **À conserver, elles sont vraies indépendamment du code.**
 
@@ -390,8 +417,8 @@ modifie jamais pour faire passer un critère.
 - **L'environnement Python ment** : le projet déclare supporter 3.9, le
   code legacy exige 3.10, la CI tourne en 3.12 et c'est la seule version
   où la suite passe. 94 échecs et 19 erreurs de collecte en 3.9 sont
-  **préexistants** — mesurés identiques sur `main`. Voir la PR de journal
-  séparée.
+  **préexistants** — mesurés identiques sur `main` (`90d1d89`). Journalisé
+  dans [#405](https://github.com/vsalamand/openinterests/pull/405).
 
 ---
 
