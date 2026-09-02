@@ -87,7 +87,26 @@ REQUIRED = ("ts", "program", "candidate", "stage", "event", "commit",
 
 #: Optional, but ANNOUNCED — so the schema stops calling them typos.
 OPTIONAL = ("next_gate", "next_gate_earliest", "owner_action", "note",
-            "derived_from")
+            "derived_from", "verdict_kind", "corrects")
+
+#: POURQUOI UN CANDIDAT EST TERMINAL — vocabulaire fermé, et la seule
+#: chose dont les compteurs et §S2.10 ont le droit de dépendre.
+#:
+#: `KILLED` est le seul état terminal que §2 rende atteignable depuis
+#: STRESSED, et il porte donc deux faits qui n'ont RIEN en commun :
+#:
+#:   - `battery_kill` : la batterie a déclenché un kill. C'est un VERDICT.
+#:     Il compte dans la santé du pipeline et il déclenche §S2.10 (mort du
+#:     programme si le budget de gels est épuisé) ;
+#:   - `invalidation` : l'exécution du crash-test était invalide — données
+#:     fausses, code non committé, seuils non conformes. La batterie n'a
+#:     RIEN tranché. Ça ne compte dans aucun taux de kill et ça ne
+#:     déclenche PAS §S2.10, dont la condition porte sur un kill DÉCLARÉ.
+#:
+#: Confondre les deux ferait tuer un programme par un bug de collecte.
+#: La source de vérité ne doit jamais appeler une invalidation un verdict
+#: du crash-test (décision Vincent, 2026-09-02).
+VERDICT_KINDS = ("battery_kill", "invalidation")
 
 #: §5bis.8's filiation, field for field: "ligne prereg et ligne registre
 #: portent le nom et le `sha_bundle` du legacy, le hash de règle commun, et
@@ -175,6 +194,12 @@ def validate_schema(entry: dict) -> list:
     ev = entry.get("event")
     if ev is not None and ev not in EVENTS:
         problems.append(f"event inconnu {ev!r} — vocabulaire §4.1 : {EVENTS}")
+    vk = entry.get("verdict_kind")
+    if vk is not None and vk not in VERDICT_KINDS:
+        problems.append(
+            f"verdict_kind inconnu {vk!r} — les seuls motifs terminaux sont "
+            f"{VERDICT_KINDS} ; un motif hors vocabulaire ne pourrait être "
+            "lu par aucun compteur")
     oc = entry.get("outcomes")
     if oc is not None and oc not in _OUTCOMES:
         problems.append(f"outcomes doit valoir {_OUTCOMES}, pas {oc!r}")
@@ -275,10 +300,17 @@ def validate_transitions(entries: list) -> list:
                 f"ligne {i} ({cand}) : event `kill` mais statut {st!r} — "
                 "un kill qui ne tue pas est un verdict que le registre "
                 "affiche sans le porter")
-        if ev != "kill" and st == "KILLED":
+        if ev != "kill" and st == "KILLED" and last.get(cand) != "KILLED":
+            # L'exception est étroite et se lit dans la condition : un
+            # `note` qui porte KILLED sur un candidat DÉJÀ tué ne PRONONCE
+            # pas un verdict, il en parle. C'est l'erratum, la seule façon
+            # honnête de corriger une ligne dans un journal append-only.
+            # Sur un candidat encore vivant, la règle tient : un verdict de
+            # mort s'écrit `kill`.
             problems.append(
                 f"ligne {i} ({cand}) : statut KILLED porté par un event "
-                f"{ev!r} — un verdict de mort s'écrit `kill`")
+                f"{ev!r} sur un candidat qui n'était pas déjà tué — un "
+                "verdict de mort s'écrit `kill`")
 
         prev = last.get(cand)
         if prev is None:
@@ -307,10 +339,22 @@ def validate_transitions(entries: list) -> list:
             last[cand] = st
             continue
         if prev in TERMINAL:
+            # UN ERRATUM EST PERMIS, ET LUI SEUL. Le registre est
+            # append-only : quand une ligne déjà écrite dit une chose
+            # fausse, la seule façon honnête de la corriger est d'en
+            # ajouter une qui le dise — jamais de réécrire la première.
+            #
+            # Strictement borné : un `note` qui laisse le statut EXACTEMENT
+            # où il est. Il ne peut donc pas ressusciter un candidat, ce
+            # que §1.1 interdit ; il ne peut que nommer ce qui s'est passé.
+            if e.get("event") == "note" and st == prev:
+                last[cand] = st
+                continue
             problems.append(
                 f"ligne {i} ({cand}) : {prev} est TERMINAL — un candidat "
                 "rouvert après un verdict est un candidat NEUF, avec son "
-                "propre T0 (§1.1), jamais une ligne de plus ici")
+                "propre T0 (§1.1), jamais une ligne de plus ici. Seul un "
+                "erratum (`note`, statut inchangé) est recevable")
             last[cand] = st
             continue
         if st == prev:
@@ -334,13 +378,49 @@ def validate_transitions(entries: list) -> list:
     return problems
 
 
+def terminal_reason(entries: list, candidate: str) -> "str | None":
+    """Pourquoi ce candidat est terminal — DÉCLARÉ, jamais déduit.
+
+    Rend `None` quand le candidat n'est pas terminal, et `"UNDECLARED"`
+    quand il l'est sans qu'aucune ligne ne dise pourquoi. Ce dernier cas
+    est fail-closed par construction : un motif non déclaré ne compte NI
+    comme verdict de la batterie, NI comme invalidation. Il ne peut donc
+    pas déclencher §S2.10 par défaut, et il se voit sur la page au lieu de
+    se ranger silencieusement du côté qui arrange.
+    """
+    reason, terminal = None, False
+    for e in entries:
+        if e.get("candidate") != candidate:
+            continue
+        if e.get("status") in TERMINAL:
+            terminal = True
+        if e.get("verdict_kind"):
+            reason = e["verdict_kind"]
+    if not terminal:
+        return None
+    return reason or "UNDECLARED"
+
+
 def validate_entries(entries: list) -> list:
     """Schema + transitions over a WHOLE list, one flat list of problems."""
     problems = []
     for i, e in enumerate(entries, 1):
         problems += [f"ligne {i} ({e.get('candidate')}) : {p}"
                      for p in validate_schema(e)]
-    return problems + validate_transitions(entries)
+    problems += validate_transitions(entries)
+    # TOUT CANDIDAT TERMINAL DIT POURQUOI. Vérifié sur le FICHIER, pas sur
+    # la ligne : le motif peut arriver par erratum, après coup. Ce qui est
+    # interdit est qu'il n'arrive jamais — un terminal muet laisserait
+    # chaque lecteur, et chaque compteur, choisir sa propre lecture.
+    for cand in sorted({e.get("candidate") for e in entries
+                        if e.get("candidate")}):
+        if terminal_reason(entries, cand) == "UNDECLARED":
+            problems.append(
+                f"{cand} est TERMINAL sans `verdict_kind` déclaré — un "
+                f"verdict de batterie ({VERDICT_KINDS[0]}) et une exécution "
+                f"invalide ({VERDICT_KINDS[1]}) n'ont rien en commun, et "
+                "seul le second ne déclenche pas §S2.10")
+    return problems
 
 
 def validate(path=DEFAULT_PATH) -> list:

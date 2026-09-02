@@ -155,9 +155,17 @@ def test_the_kill_rate_carries_its_denominator():
     entries = [_line(candidate="A", status="STRESSED"),
                _line(candidate="B", status="STRESSED"),
                _line(candidate="A", status="KILLED", event="kill",
-                     stage="S_STRESSED")]
+                     stage="S_STRESSED", verdict_kind="battery_kill")]
     rate = CT.counters(entries, [])["kill_rate"]
     assert rate["S_STRESSED"] == {"killed": 1, "entered": 2}
+    # `verdict_kind` n'est pas décoratif : sans lui le terminal est
+    # NON DÉCLARÉ, et un motif non déclaré ne compte ni comme verdict de
+    # batterie ni comme invalidation — fail-closed, il se voit au lieu de
+    # se ranger du côté qui arrange.
+    undeclared = entries[:2] + [_line(candidate="A", status="KILLED",
+                                      event="kill", stage="S_STRESSED")]
+    assert CT.counters(undeclared, [])["kill_rate"]["S_STRESSED"][
+        "killed"] == 0
 
 
 def test_m1c1_does_not_contaminate_the_V2_kill_rate():

@@ -35,8 +35,10 @@ répare pas sous la même identité.
 | | |
 |---|---|
 | Candidat | `M1-C1-V2`, `sha_bundle` `8886859535eb167e` |
-| Registre | `KILLED`, **terminal** — aucune ligne ne peut suivre (§2) |
-| Nature | **INVALIDATION**, pas verdict de la batterie |
+| Registre | statut technique `KILLED` — le seul terminal que §2 rende atteignable depuis STRESSED |
+| **Motif terminal déclaré** | **`invalidation`** — champ autoritatif `verdict_kind`, dont dépendent TOUS les compteurs et §S2.10 |
+| Page d'état | affiche **`S-INVALIDÉ`** et **INVALIDÉ *(exécution invalide — aucun verdict)*** — jamais « killed » |
+| Crash-test, issues | **0 PASS · 0 KILL · 1 INVALIDATION** |
 | Micro-live | **non éligible**, définitivement sous cette identité |
 | Crash-test | rapport `83ecc550…` conservé, **son PASS ne vaut plus** |
 | Validation technique | horloge du `2026-09-02T09:11:34Z` **sans aucun crédit décisionnel** |
@@ -47,6 +49,16 @@ répare pas sous la même identité.
 **Rien n'est supprimé.** Les cycles, parités, signaux et rapports restent
 lisibles : un journal qui efface ses lignes ne prouve plus qu'elles ont
 existé, et c'est précisément ce qu'un audit doit voir.
+
+**Le motif est une donnée, plus une phrase.** `KILLED` est le seul état
+terminal que la state machine rende atteignable depuis STRESSED : il porte
+donc deux faits sans rapport. Le champ `verdict_kind` les sépare —
+`battery_kill` (un verdict, qui compte et déclenche §S2.10) contre
+`invalidation` (une exécution invalide, qui ne compte nulle part et ne
+déclenche rien). Un terminal sans motif déclaré **invalide le registre** :
+ni l'un ni l'autre par défaut, et visible au lieu de se ranger du côté qui
+arrange. Confondre les deux ferait tuer un programme par un bug de
+collecte.
 
 **Invalidation ≠ KILL.** Le §S2.10 fait tuer le *programme* par un KILL
 **déclaré par la batterie** quand le budget de gels est épuisé. Ici la

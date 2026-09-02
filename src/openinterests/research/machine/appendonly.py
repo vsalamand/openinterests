@@ -15,6 +15,12 @@ So the property lives here, once, stated in one sentence:
     Therefore: refuse unless the EXISTING state is valid AND the RESULTING
     state — existing plus the new line — is valid, and only then write.
 
+    With ONE narrow exception, added when it turned out the rule made an
+    invalid file unrepairable except by hand — the very editing this module
+    exists to prevent. An append onto an invalid file is accepted iff it
+    STRICTLY REDUCES the set of problems: an erratum. Never a build on
+    rubble; a repair, or a refusal.
+
 Validating the parts can never establish that. An illegal transition and a
 duplicate candidate are both properties of the PAIR, invisible in either
 half. Every caller passes a `validate_entries(entries) -> [problems]` that
@@ -68,12 +74,29 @@ def append_validated(path, entry: dict, *, load, validate_entries,
     path = Path(path)
     existing = load(path)
     dirty = validate_entries(existing)
-    if dirty:
+    after = validate_entries(list(existing) + [entry])
+    if dirty and set(after) >= set(dirty):
+        # L'ERRATUM EST LA SEULE ÉCRITURE PERMISE SUR UN FICHIER INVALIDE,
+        # et il doit RÉPARER.
+        #
+        # Le refus d'écrire au-dessus d'un état auquel personne ne se fie
+        # est juste, et il créait pourtant un blocage : quand une ligne
+        # déjà écrite dit une chose fausse, le registre est append-only —
+        # la seule façon honnête de la corriger est d'en ajouter une, et
+        # c'est précisément ce que le garde interdisait. Un fichier
+        # invalide devenait irréparable autrement qu'à la main, c'est-à-dire
+        # par l'édition que tout ce module existe pour empêcher.
+        #
+        # La règle est donc étroite : l'append passe seulement si
+        # l'ensemble des problèmes DIMINUE STRICTEMENT. On ne construit
+        # jamais sur des gravats — on répare, ou on est refusé. Un append
+        # qui laisse les mêmes problèmes, ou en ajoute, reste bloqué comme
+        # avant.
         raise error(
             "SOURCE EXISTANTE INVALIDE — aucun append n'est accepté au-dessus "
-            "d'un état auquel personne ne peut se fier ; escalade Vincent : "
-            + " ; ".join(dirty))
-    after = validate_entries(list(existing) + [entry])
+            "d'un état auquel personne ne peut se fier, sauf un ERRATUM qui "
+            "réduit strictement les problèmes ; celui-ci ne les réduit pas. "
+            "Escalade Vincent : " + " ; ".join(dirty))
     if after:
         # The RESULTING state is what is refused, which is the only check
         # that catches a problem living in the pair: an illegal transition,

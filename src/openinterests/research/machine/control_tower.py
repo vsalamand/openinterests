@@ -170,11 +170,34 @@ def _fr_num(x) -> str:
     return s.replace(".", ",")
 
 
-def _stage_label(entry: dict) -> str:
+def _status_label(entries: list, entry: dict) -> str:
+    """Le STATUT affiché. `KILLED` est le seul terminal que la state
+    machine rende atteignable depuis STRESSED, et il porte donc deux faits
+    sans rapport. La page dit lequel : un candidat invalidé n'a pas été
+    tué, il n'a pas été jugé."""
+    st = str(entry.get("status") or "?")
+    if st == "KILLED":
+        reason = R.terminal_reason(entries, entry.get("candidate"))
+        if reason == "invalidation":
+            return "INVALIDÉ *(exécution invalide — aucun verdict)*"
+        if reason == "UNDECLARED":
+            return "KILLED *(motif NON DÉCLARÉ)*"
+    return st
+
+
+def _stage_label(entry: dict, entries: list = ()) -> str:
     """The stage cell. The grandfathering suffix is DERIVED from the line's
     own note, not supplied: M1-C1 says so itself in the registry, and a
-    label the generator is told to print is a label nobody can check."""
+    label the generator is told to print is a label nobody can check.
+
+    `S_KILLED` is renamed on the page when the declared terminal reason is
+    an invalidation. Le statut technique est imposé par la state machine —
+    c'est le seul terminal atteignable depuis STRESSED — mais la page ne
+    doit jamais présenter comme tué un candidat que personne n'a jugé."""
     stage = str(entry.get("stage") or "").replace("S_", "S-")
+    if stage == "S-KILLED" and entries and R.terminal_reason(
+            entries, entry.get("candidate")) == "invalidation":
+        stage = "S-INVALIDÉ"
     if "grandfathered" in str(entry.get("note") or ""):
         stage += " *(protocole propre, grandfathered)*"
     return stage
@@ -325,11 +348,37 @@ def counters(reg_entries: list, fact_entries: list) -> dict:
         if e.get("event") == "stage_enter" and st in R.STATUSES:
             entered.setdefault(stage, set()).add(e.get("candidate"))
         if e.get("event") == "kill":
-            killed.setdefault(_stage_before_kill(reg_entries, e),
-                              set()).add(e.get("candidate"))
+            # SEUL UN VERDICT DE BATTERIE ENTRE DANS LA SANTÉ DU PIPELINE.
+            # Un taux de kill répond à « ce stage tue-t-il trop ou pas
+            # assez ». Une INVALIDATION ne répond ni à l'un ni à l'autre :
+            # la batterie n'a rien tranché, elle a tourné sur des données
+            # fausses. La compter ferait lire un bug de collecte comme un
+            # jugement du stage (décision Vincent, 2026-09-02).
+            if R.terminal_reason(reg_entries, e.get("candidate")) \
+                    == "battery_kill":
+                killed.setdefault(_stage_before_kill(reg_entries, e),
+                                  set()).add(e.get("candidate"))
     kill_rate = {s: {"killed": len(killed.get(s, ())),
                      "entered": len(entered.get(s, ()))}
                  for s in sorted(set(entered) | set(killed))}
+
+    # ---- ISSUES DU CRASH-TEST, comptées séparément et nommées.
+    # §S2.6 ne connaît que PASS et KILL. Une INVALIDATION n'est ni l'un ni
+    # l'autre — c'est l'absence de verdict — et la ranger dans une des deux
+    # colonnes serait attribuer à la batterie une décision qu'elle n'a pas
+    # prise. Trois nombres, donc, et §S2.10 ne regarde que le deuxième.
+    stress = {"pass": 0, "kill": 0, "invalidation": 0}
+    for cand in sorted({e.get("candidate") for e in reg_entries
+                        if e.get("candidate")}):
+        lines_c = [e for e in reg_entries if e.get("candidate") == cand]
+        reached = {e.get("status") for e in lines_c}
+        reason = R.terminal_reason(reg_entries, cand)
+        if reason == "invalidation":
+            stress["invalidation"] += 1
+        elif reason == "battery_kill" and "STRESSED" not in reached:
+            stress["kill"] += 1
+        elif "STRESSED" in reached and reason != "invalidation":
+            stress["pass"] += 1
 
     # ---- SELECTION PRESSURE: machine-wide, protocol-agnostic.
     ledger = freeze_ledger(reg_entries, fact_entries)
@@ -415,6 +464,7 @@ def counters(reg_entries: list, fact_entries: list) -> dict:
                                     for e in live),
         "envelope_usd": ENVELOPE_USD,
         "kill_rate": kill_rate,
+        "stress_outcomes": stress,
         "throttle_used": throttle_used,
         "throttle_max": THROTTLE_MAX,
         "throttle_candidates": throttled,
@@ -585,11 +635,12 @@ def render(reg_entries: list, fact_entries: list, prereg_entries=()) -> str:
         e = cur[name]
         o.append("| {p} | {c} | {st} | `{h}` | {m} | {oc} | {g} | {s} | "
                  "{a} |".format(
-                     p=e.get("program", "?"), c=name, st=_stage_label(e),
+                     p=e.get("program", "?"), c=name,
+                     st=_stage_label(e, reg_entries),
                      h=str(e.get("sha_bundle") or "")[:8], m=_money(e),
                      oc=_OUTCOMES_FR.get(e.get("outcomes"),
                                          str(e.get("outcomes"))),
-                     g=_gate(e), s=e.get("status", "?"),
+                     g=_gate(e), s=_status_label(reg_entries, e),
                      a=e.get("owner_action") or "—"))
 
     o += ["", "## Compteurs machine", ""]
@@ -599,7 +650,13 @@ def render(reg_entries: list, fact_entries: list, prereg_entries=()) -> str:
             # A candidate the registry tracks shows its LIVE status; one it
             # does not (the pre-V2 deaths) shows the verdict its fact
             # recorded.
-            v=str(cur[r["candidate"]]["status"]).lower()
+            # Le dénominateur nomme l'état RÉEL, pas le statut technique :
+            # écrire « killed » à côté d'un candidat que la batterie n'a
+            # jamais jugé serait le compter comme un verdict dans la seule
+            # ligne que tout dossier de scale doit citer.
+            v=("invalidé" if R.terminal_reason(
+                reg_entries, r["candidate"]) == "invalidation"
+               else str(cur[r["candidate"]]["status"]).lower())
             if r["candidate"] in cur else r["verdict"])
         for r in c["denominator_rows"])
     bullets = [
@@ -612,6 +669,13 @@ def render(reg_entries: list, fact_entries: list, prereg_entries=()) -> str:
         f"agrégée : {c['capital_max_loss_usd']:g} $** / enveloppe "
         f"{c['envelope_usd']} $ (§5).",
     ]
+    so = c["stress_outcomes"]
+    bullets.append(
+        f"- **Crash-test historique — issues : {so['pass']} PASS · "
+        f"{so['kill']} KILL · {so['invalidation']} INVALIDATION.** Une "
+        "invalidation n'est pas un verdict : la batterie n'a rien tranché. "
+        "Elle ne compte dans aucun taux de kill et ne déclenche pas §S2.10, "
+        "dont la condition porte sur un kill DÉCLARÉ par la batterie.")
     if c["kill_rate"]:
         rate = " · ".join(
             f"{s.replace('S_', 'S-')} {v['killed']}/{v['entered']}"

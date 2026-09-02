@@ -293,3 +293,126 @@ def test_a_new_hypothesis_still_pays_the_full_throttle():
     c = CT.counters(reg, facts)
     assert c["throttle_used"] == 5
     assert "M2-C1" in c["throttle_candidates"]
+
+
+# ------------- INVALIDATION n'est jamais un verdict du crash-test
+
+def _killed(**kw):
+    kw.setdefault("event", "kill")
+    return _line(status="KILLED", stage="S_KILLED", **kw)
+
+
+def test_a_terminal_candidate_MUST_declare_why():
+    """Un verdict de batterie et une exécution invalide n'ont rien en
+    commun, et seul le second ne déclenche pas §S2.10. Un terminal muet
+    laisserait chaque compteur choisir sa propre lecture."""
+    entries = [_line(derived_from=FILIATION), _killed(derived_from=FILIATION)]
+    problems = R.validate_entries(entries)
+    assert any("verdict_kind" in p for p in problems)
+    assert R.terminal_reason(entries, "M1-C1-V2") == "UNDECLARED"
+
+
+def test_an_undeclared_reason_counts_as_NEITHER():
+    """Fail-closed : un motif non déclaré ne compte ni comme verdict, ni
+    comme invalidation. Il ne peut donc pas déclencher §S2.10 par défaut,
+    et il se voit au lieu de se ranger du côté qui arrange."""
+    entries = [_line(derived_from=FILIATION), _killed(derived_from=FILIATION)]
+    facts = _asof() + [_freeze_fact("M1-C1", "2026-08-31T22:57:00+02:00")]
+    c = CT.counters(entries, facts)
+    assert c["stress_outcomes"]["kill"] == 0
+    assert c["stress_outcomes"]["invalidation"] == 0
+
+
+def test_an_INVALIDATION_never_enters_the_kill_rate():
+    """Un taux de kill répond à « ce stage tue-t-il trop ou pas assez ».
+    Une invalidation ne répond ni à l'un ni à l'autre : la batterie n'a
+    rien tranché, elle a tourné sur des données fausses."""
+    entries = [_line(derived_from=FILIATION),
+               _line(derived_from=FILIATION, stage="S_STRESSED",
+                     status="STRESSED", ts="2026-09-02T01:00:00Z"),
+               _killed(derived_from=FILIATION, ts="2026-09-02T02:00:00Z",
+                       verdict_kind="invalidation")]
+    facts = _asof() + [_freeze_fact("M1-C1", "2026-08-31T22:57:00+02:00")]
+    c = CT.counters(entries, facts)
+    assert c["kill_rate"].get("S_STRESSED", {}).get("killed") == 0
+    assert c["stress_outcomes"] == {"pass": 0, "kill": 0, "invalidation": 1}
+
+
+def test_a_REAL_battery_kill_still_counts():
+    """La contrepartie, sans laquelle l'exemption serait une porte : un
+    vrai verdict de la batterie compte comme avant."""
+    entries = [_line(derived_from=FILIATION),
+               _killed(derived_from=FILIATION, ts="2026-09-02T02:00:00Z",
+                       verdict_kind="battery_kill")]
+    facts = _asof() + [_freeze_fact("M1-C1", "2026-08-31T22:57:00+02:00")]
+    c = CT.counters(entries, facts)
+    assert c["stress_outcomes"]["kill"] == 1
+    assert c["stress_outcomes"]["invalidation"] == 0
+
+
+def test_an_unknown_verdict_kind_is_refused():
+    assert R.validate_schema(_killed(derived_from=FILIATION,
+                                     verdict_kind="peut-etre")) != []
+
+
+def test_the_page_never_calls_an_invalidation_a_kill():
+    """La source de vérité ne doit jamais appeler cette invalidation un
+    verdict du crash-test (décision Vincent, 2026-09-02)."""
+    entries = [_line(derived_from=FILIATION),
+               _line(derived_from=FILIATION, stage="S_STRESSED",
+                     status="STRESSED", ts="2026-09-02T01:00:00Z"),
+               _killed(derived_from=FILIATION, ts="2026-09-02T02:00:00Z",
+                       verdict_kind="invalidation")]
+    page = CT.render(entries, _asof() + [
+        _freeze_fact("M1-C1", "2026-08-31T22:57:00+02:00")])
+    assert "S-INVALIDÉ" in page and "INVALIDÉ *(exécution invalide" in page
+    assert "0 PASS · 0 KILL · 1 INVALIDATION" in page
+
+
+# ------------------------- l'erratum : réparer sans réécrire
+
+def test_an_erratum_may_follow_a_terminal_line_but_may_not_move_it():
+    """Le registre est append-only : quand une ligne déjà écrite dit une
+    chose fausse, la seule façon honnête de la corriger est d'en ajouter
+    une. Strictement borné à un `note` qui laisse le statut où il est —
+    il ne peut donc pas ressusciter un candidat (§1.1)."""
+    base = [_line(derived_from=FILIATION),
+            _killed(derived_from=FILIATION, ts="2026-09-02T02:00:00Z")]
+    erratum = _killed(derived_from=FILIATION, ts="2026-09-02T03:00:00Z",
+                      event="note", verdict_kind="invalidation")
+    assert R.validate_entries(base + [erratum]) == []
+    # …mais rien qui bouge le statut.
+    revived = _line(derived_from=FILIATION, stage="S_SHADOW",
+                    status="SHADOW", ts="2026-09-02T03:00:00Z")
+    assert R.validate_entries(base + [revived]) != []
+
+
+def test_an_append_onto_an_invalid_file_passes_ONLY_if_it_repairs(tmp_path):
+    """Le garde « pas d'écriture au-dessus d'un état invalide » est juste,
+    et il rendait un fichier invalide irréparable autrement qu'à la main —
+    l'édition que tout ce module existe pour empêcher. La règle est donc
+    étroite : l'append passe si l'ensemble des problèmes DIMINUE
+    STRICTEMENT. On répare, ou on est refusé."""
+    import json as _j
+    p = tmp_path / "REGISTRY.jsonl"
+    base = [_line(derived_from=FILIATION),
+            _killed(derived_from=FILIATION, ts="2026-09-02T02:00:00Z")]
+    p.write_text("".join(_j.dumps(e, sort_keys=True) + "\n" for e in base),
+                 encoding="utf-8")
+    assert R.validate(p) != []            # motif terminal non déclaré
+    # Un append qui ne répare rien reste refusé.
+    with pytest.raises(R.RegistryError, match="réduit strictement"):
+        R.append(_line(candidate="M2-C1", program="M2", status="EXPLORING",
+                       stage="S_EXPLORING", sha_bundle="feed0002feed0002",
+                       ts="2026-09-02T03:00:00Z"), p)
+    # L'erratum, lui, passe — et le fichier redevient valide.
+    R.append(_killed(derived_from=FILIATION, ts="2026-09-02T03:00:00Z",
+                     event="note", verdict_kind="invalidation"), p)
+    assert R.validate(p) == []
+
+
+def test_the_real_registry_declares_INVALIDATION_and_validates():
+    """L'état de fait, épinglé sur le vrai fichier."""
+    entries = R.load()
+    assert R.validate_entries(entries) == []
+    assert R.terminal_reason(entries, "M1-C1-V2") == "invalidation"
