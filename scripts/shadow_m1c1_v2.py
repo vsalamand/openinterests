@@ -55,6 +55,10 @@ JOURNAL = DATA / "shadow_m1c1_v2.jsonl"          # lisible — zéro prix
 SEALED = DATA / "shadow_m1c1_v2_sealed.jsonl"    # chiffré — jamais relu
 BARS = DATA / "shadow_m1c1_v2_bars.jsonl"        # archive des barres closes
 H4, DAY = 4 * 3600, 86400
+#: Profondeur d'archive au-dela de laquelle on n'ecrit plus que la queue.
+#: 200 > 180 (fenetre de la branche B) + la marge des 60 barres que le
+#: rejeu exige avant d'evaluer quoi que ce soit.
+BOOTSTRAP_BARS = 200
 CANDIDATE = "M1-C1-V2"
 #: T0 du candidat gelé. La fenêtre de confirmation est strictement
 #: postérieure ; la validation technique ne confirme rien, mais son horloge
@@ -264,8 +268,21 @@ def cycle(now: int, key: bytes, dry: bool = False) -> dict:
                              f"{CANDIDATE}|{coin}|{boundary}")})
 
     if not dry:
+        # AMORCAGE PUIS ENTRETIEN. Les regles gelees regardent jusqu'a 180
+        # barres en arriere (branche B). Un archivage qui ne garde que les
+        # trois dernieres barres par cycle mettrait des SEMAINES a contenir
+        # assez d'histoire pour rejouer un signal — la parite de signal ne
+        # verifierait rien pendant tout ce temps, et l'horloge des 14 jours
+        # partirait d'autant plus tard. On ecrit donc l'historique COMPLET
+        # tant que le coin n'en a pas assez, puis seulement la queue.
+        #
+        # Le fichier est append-only : la derniere ecriture par (coin, t)
+        # gagne, une barre corrigee est une ligne de plus, jamais une
+        # edition.
         for coin, cs in sorted(live.items()):
-            for b in cs[-3:]:
+            have = len(prev_bars.get(coin, []))
+            tail = cs if have < BOOTSTRAP_BARS else cs[-3:]
+            for b in tail:
                 _append(BARS, {"coin": coin, "bar": b})
 
     latency = round(time.time() - started, 1)
