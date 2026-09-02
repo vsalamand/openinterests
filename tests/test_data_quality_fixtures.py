@@ -247,17 +247,24 @@ def test_a_default_on_a_PARTIAL_bar_is_the_same_lie_smaller():
 
 def test_the_exploration_archive_manifest_is_committed_and_coherent():
     """L'archive de 140 Mo reste hors dépôt, mais la PREUVE ne doit pas
-    dépendre d'une seule machine (Vincent, 2026-09-02). Le manifeste —
-    empreinte par fichier, plus une empreinte du manifeste — est committé :
-    l'archive devient récupérable et vérifiable par contenu, sans avoir à
-    faire confiance à qui l'a produite."""
+    dépendre d'une seule machine (Vincent, 2026-09-02).
+
+    Le manifeste est COMPRESSÉ : en clair il pesait 2 Mo, et le gate QA a
+    répondu « prompt is too long: 1 287 016 tokens » — il n'a PAS pu juger
+    ce morceau. Une preuve qui empêche la revue de tourner se retourne
+    contre elle-même. Le résumé lisible reste à côté, à 890 octets."""
+    import gzip
     import hashlib
     import json
-    m = json.loads((Path(__file__).resolve().parents[1] / "docs" / "machine"
-                    / "EXPLORATION-ARCHIVE-MANIFEST.json")
-                   .read_text(encoding="utf-8"))
-    assert m["files"] == len(m["entries"]) == 11271
+    d = Path(__file__).resolve().parents[1] / "docs" / "machine"
+    summary = json.loads((d / "EXPLORATION-ARCHIVE.json")
+                         .read_text(encoding="utf-8"))
+    with gzip.open(d / "EXPLORATION-ARCHIVE-MANIFEST.json.gz", "rt",
+                   encoding="utf-8") as fh:
+        m = json.load(fh)
+    assert m["files"] == len(m["entries"]) == summary["files"] == 11271
     assert m["bytes"] == sum(e["bytes"] for e in m["entries"])
+    assert summary["archive_sha256"] == m["archive_sha256"]
     # L'empreinte se RECALCULE depuis le manifeste : un manifeste dont le
     # hash ne se retrouve pas n'identifie rien.
     blob = json.dumps({"root": m["root"], "files": m["files"],
@@ -269,9 +276,54 @@ def test_the_exploration_archive_manifest_is_committed_and_coherent():
 def test_every_manifest_entry_carries_its_own_digest():
     """Un manifeste qui ne donnerait qu'un total permettrait de retrouver
     « une » archive de la bonne taille, pas LA bonne."""
+    import gzip
     import json
-    m = json.loads((Path(__file__).resolve().parents[1] / "docs" / "machine"
-                    / "EXPLORATION-ARCHIVE-MANIFEST.json")
-                   .read_text(encoding="utf-8"))
+    d = Path(__file__).resolve().parents[1] / "docs" / "machine"
+    with gzip.open(d / "EXPLORATION-ARCHIVE-MANIFEST.json.gz", "rt",
+                   encoding="utf-8") as fh:
+        m = json.load(fh)
     for e in m["entries"][:50] + m["entries"][-50:]:
         assert len(e["sha256"]) == 64 and e["bytes"] > 0 and e["path"]
+
+
+# ===== constat du gate QA : un contrôle vide n'est pas un contrôle vert ====
+
+def test_data_parity_with_NOTHING_to_compare_is_not_ok():
+    """LE MÊME DÉFAUT QUE CELUI CORRIGÉ AILLEURS, laissé ouvert ici.
+
+    Sans barre commune — archive vide, redémarrage — `diffs` reste vide et
+    le contrôle se déclarait « conforme » sans avoir comparé une seule
+    barre. C'est exactement « `signals_checked` valait zéro, et rien ne le
+    disait », le défaut que ce module corrige deux fonctions plus loin.
+
+    La conséquence nommée par le gate est la bonne : un candidat pourrait
+    accumuler des jours de parité propre et avancer vers le micro-live
+    pendant des cycles qui n'ont rien vérifié."""
+    r = SH.data_parity({}, {"BTC": [{"t": 100, "c": 1.0}]})
+    assert r["bars_checked"] == 0
+    assert r["ok"] is False
+    assert r["why"]
+
+
+def test_signal_parity_with_an_EMPTY_index_is_not_ok():
+    """Même porte, autre entrée : aucun coin à tester du tout."""
+    r = SH.signal_parity(_sig_true, {"BTC": _bars300()}, {"BTC": _bars300()},
+                         {})
+    assert r["signals_checked"] == 0
+    assert r["ok"] is False
+    assert r["why"]
+
+
+def test_a_real_comparison_still_passes():
+    """La contrepartie : dès qu'une comparaison a lieu, le contrôle vaut."""
+    live = stored = {"BTC": _bars300()}
+    assert SH.signal_parity(_sig_true, live, stored, {"BTC": 200})["ok"]
+    assert SH.data_parity(stored, live)["ok"]
+
+
+def _bars300():
+    return [{"t": i, "c": 1.0} for i in range(300)]
+
+
+def _sig_true(cs, i):
+    return 1 if cs[i]["c"] > 500 else 0

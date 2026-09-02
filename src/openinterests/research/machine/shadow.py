@@ -270,8 +270,18 @@ def data_parity(previous: dict, current: dict) -> dict:
                 if f in old and f in b and old[f] != b[f]:
                     diffs.append({"coin": coin, "t": b["t"], "field": f,
                                   "was": old[f], "now": b[f]})
+    # UN CONTRÔLE QUI N'A RIEN COMPARÉ N'EST PAS UN CONTRÔLE VERT.
+    # Sans barre commune — archive vide, redémarrage — `diffs` restait vide
+    # et la parité se déclarait conforme sans avoir regardé une seule
+    # barre. C'est le défaut corrigé deux fonctions plus loin, laissé
+    # ouvert ici : un candidat aurait pu accumuler des jours de « parité
+    # propre » et avancer vers le capital réel pendant des cycles qui ne
+    # vérifiaient rien. Constat du gate QA, 2026-09-02.
     return {"bars_checked": checked, "mismatches": diffs,
-            "ok": not diffs}
+            "ok": checked > 0 and not diffs,
+            "why": (None if checked else
+                    "aucune barre commune à comparer — rien n'a été "
+                    "vérifié, donc rien n'est validé")}
 
 
 #: L'INVARIANT, énoncé une fois et appliqué partout (Vincent, 2026-09-02).
@@ -403,9 +413,16 @@ def signal_parity(signal_fn, live_bars: dict, stored_bars: dict,
         a, b = signal_fn(live, i), signal_fn(stored, j)
         if a != b:
             diffs.append({"coin": coin, "t": ts, "live": a, "rebuilt": b})
+    # Même porte, autre entrée : un `index` vide ne faisait jamais tourner
+    # la boucle, et le contrôle rendait vert sans une seule comparaison.
+    # La correction sur l'historique insuffisant couvrait le cas « ce coin
+    # n'a pas assez de passé », pas le cas « aucun coin à tester ».
     return {"signals_checked": checked, "mismatches": diffs,
             "skipped": skipped, "min_history": min_history,
-            "ok": (not diffs) and (not skipped)}
+            "ok": checked > 0 and not diffs and not skipped,
+            "why": (None if checked else
+                    "aucun signal reconstruit — rien n'a été vérifié, "
+                    "donc rien n'est validé")}
 
 
 # --------------------------------------------------------------- le gate

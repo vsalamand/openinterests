@@ -1,0 +1,10 @@
+{
+  "archive_sha256": "f7794754aa6904432f42bf9ca82192b9755a570687d9701548af703a3a936942",
+  "bytes": 135858040,
+  "files": 11271,
+  "full_manifest": "EXPLORATION-ARCHIVE-MANIFEST.json.gz (gzip — un manifeste de 2 Mo en clair rend la revue de diff impossible : le gate QA a repondu « prompt too long, 1 287 016 tokens » et n'a PAS pu juger ce morceau)",
+  "generated_at": "2026-09-02T10:29:36Z",
+  "method": "sha256 du manifeste JSON canonique {path, sha256, bytes} trie par chemin — reproductible sans archivage ni compression, independant de l'ordre du systeme de fichiers",
+  "root": "data/binance",
+  "verify": "python3 -c \"import gzip,json,hashlib;m=json.load(gzip.open('docs/machine/EXPLORATION-ARCHIVE-MANIFEST.json.gz','rt'));print(hashlib.sha256(json.dumps({k:m[k] for k in ('root','files','bytes','entries')},sort_keys=True,separators=(',',':')).encode()).hexdigest())\""
+}

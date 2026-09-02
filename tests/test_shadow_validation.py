@@ -145,9 +145,21 @@ def test_data_parity_names_the_field_that_moved():
 
 
 def test_data_parity_only_compares_bars_it_has_seen_before():
-    """Une barre nouvelle n'est pas une divergence."""
+    """Une barre nouvelle n'est pas une divergence — mais un contrôle qui
+    n'a comparé AUCUNE barre n'est pas vert pour autant.
+
+    La version précédente asseyait `ok` à `True` avec zéro barre comparée,
+    et c'était le défaut : « aucune divergence » et « rien de vérifié » se
+    ressemblent dans un booléen, et seule la seconde lecture est vraie ici
+    (constat du gate QA, 2026-09-02)."""
     r = SH.data_parity({}, {"BTC": [{"t": 100, "c": 1.0}]})
-    assert r["ok"] and r["bars_checked"] == 0
+    assert r["bars_checked"] == 0
+    assert r["ok"] is False and r["why"]
+    # Et une barre nouvelle À CÔTÉ d'une barre connue ne crée pas d'écart.
+    prev = {"BTC": [{"t": 100, "c": 1.0}]}
+    cur = {"BTC": [{"t": 100, "c": 1.0}, {"t": 200, "c": 2.0}]}
+    r2 = SH.data_parity(prev, cur)
+    assert r2["ok"] is True and r2["bars_checked"] == 1
 
 
 def test_signal_parity_catches_a_round_trip_through_storage():
