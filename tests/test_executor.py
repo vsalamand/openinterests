@@ -1018,3 +1018,97 @@ def test_F1_a_PARTIALLY_closed_position_still_needs_protection(tmp_path):
     e.record_fill(c["cloid"], "SOL", 1.0, 1.0)
     assert E.net_position(e.state())["SOL"] == 2.0
     assert e.unprotected() == ["SOL"]
+
+
+# ============ F3.1bis — la réponse AMBIGUË (mandat Vincent 2026-09-02) ====
+
+class AmbiguousExchange(FakeExchange):
+    """L'exchange rend un ordre VIVANT sans identifiant exploitable."""
+
+    def __init__(self, coin="BTC"):
+        super().__init__()
+        self.coin = coin
+        self.ambiguous = True
+
+    def open_orders(self):
+        if self.fail_query:
+            raise ConnectionError("exchange injoignable")
+        rows = list(self.open.values())
+        if self.ambiguous:
+            rows.append({"cloid": None, "coin": self.coin, "sz": 1.0})
+        return rows
+
+
+def test_F3_an_ambiguous_open_order_makes_the_WHOLE_coin_indeterminate(
+        tmp_path):
+    """Toute la réconciliation retrouve les ordres par leur identifiant
+    client. Si l'exchange rend un ordre VIVANT sans identifiant
+    exploitable, l'ordre local n'est plus retrouvé — et il était alors
+    résolu en « jamais abouti », donc terminal, donc position PLATE.
+
+    Un ordre vivant devenait invisible. C'est « croire plat ce qui ne
+    l'est pas » par le seul chemin qui reste après un plantage.
+    """
+    j = E.Journal(tmp_path / "amb.jsonl")
+    x = AmbiguousExchange("BTC")
+    e = E.Executor(j, x, candidate=CAND)
+    o = e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
+    cid = o["cloid"]
+    x.open.clear()                      # notre ordre n'est plus retrouvable
+    rep = e.reconcile()
+
+    # 1 — aucun ordre local du coin ne devient terminal
+    assert e.state()[cid]["state"] not in E.TERMINAL
+    # 2 — l'exposition inconnue n'est PAS représentée par zéro
+    assert e.net_positions()["BTC"] == E.UNKNOWN
+    # 3 — aucune exposition nouvelle
+    with pytest.raises(E.ExecutorRefusal, match="INDÉTERMIN"):
+        e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY + 14400)
+    # 4 — la cause est rapportée, pas devinée
+    assert "BTC" in rep["ambiguous_coins"]
+    assert any("identifiant" in str(ln.get("why", "")) for ln in j.read())
+    E.replay(j.read())
+
+
+def test_F3_an_ambiguous_coin_is_still_reported_as_needing_protection(
+        tmp_path):
+    """Une exposition qu'on ne sait pas mesurer est la première à
+    protéger, pas la dernière."""
+    j = E.Journal(tmp_path / "amb2.jsonl")
+    x = AmbiguousExchange("ETH")
+    e = E.Executor(j, x, candidate=CAND)
+    e.submit(coin="ETH", side=1, sz=1.0, boundary=BOUNDARY)
+    x.open.clear()
+    e.reconcile()
+    assert "ETH" in e.unprotected()
+
+
+def test_F3_another_coin_stays_usable_when_one_is_ambiguous(tmp_path):
+    """L'indétermination est BORNÉE AU COIN. Bloquer tout l'exécuteur sur
+    une ligne mal formée d'un seul instrument serait un garde qui coûte
+    plus qu'il ne protège."""
+    j = E.Journal(tmp_path / "amb3.jsonl")
+    x = AmbiguousExchange("BTC")
+    e = E.Executor(j, x, candidate=CAND)
+    e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
+    x.open.clear()
+    e.reconcile()
+    e.submit(coin="ETH", side=1, sz=1.0, boundary=BOUNDARY)   # doit passer
+    assert e.net_positions()["BTC"] == E.UNKNOWN
+
+
+def test_F3_a_clean_response_resolves_the_coin_again(tmp_path):
+    """La contrepartie : dès que l'exchange redevient lisible, le coin
+    cesse d'être indéterminé. Un garde qui ne se lève jamais est un
+    exécuteur définitivement arrêté."""
+    j = E.Journal(tmp_path / "amb4.jsonl")
+    x = AmbiguousExchange("BTC")
+    e = E.Executor(j, x, candidate=CAND)
+    e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
+    x.open.clear()
+    e.reconcile()
+    assert e.net_positions()["BTC"] == E.UNKNOWN
+    x.ambiguous = False
+    e.reconcile()
+    assert e.net_positions().get("BTC") != E.UNKNOWN
+    assert e.ambiguous_coins() == set()

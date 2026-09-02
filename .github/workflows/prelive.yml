@@ -10,6 +10,14 @@ name: prelive
 # tourner un cron sur un commit que personne n'a déployé. Elle a désormais
 # son propre clone, ~/oi-prelive, et ne touche jamais celui des crons.
 #
+# CONTRÔLE 9 (mandat Vincent 2026-09-02) — la porte RAPPORTE depuis le
+# VPS trois observables qu'aucune relecture de diff ne peut établir : le
+# chemin de l'arbre qu'elle utilise, la tête de l'arbre des crons AVANT et
+# APRÈS son passage, et la version du SDK réellement chargée. Le témoin
+# est doublé : le script les écrit dans le rapport, et ce workflow les
+# mesure de l'extérieur, autour de l'appel. Une tête qui bouge fait
+# échouer l'étape même si le script, lui, avait déjà rendu la main.
+#
 # F4.4 — le rapport est SUPPRIMÉ avant le checkout. Sans ça, un échec du
 # clone ou de l'installation laissait le fichier d'un run PRÉCÉDENT en
 # place, que l'étape `if: always()` rapatriait et affichait comme s'il
@@ -81,10 +89,24 @@ jobs:
              git fetch -q origin ${{ github.sha }} && git checkout -q -f ${{ github.sha }} && \
              python3 -m pip install --quiet --user -r deploy/requirements.txt && \
              mkdir -p ~/oi-executor && \
+             echo "--- observables de deploiement, VUS DU VPS ---"; \
+             echo "arbre de la porte : $W"; \
+             echo "arbre des crons   : $HOME/openinterests"; \
+             CB=$(git -C $HOME/openinterests rev-parse HEAD 2>&1 || echo ILLISIBLE); \
+             echo "tete des crons AVANT : $CB"; \
              HL_AGENT_KEY="$K" HL_ACCOUNT_ADDRESS="$A" \
-             OI_EXECUTOR_DIR=$HOME/oi-executor PYTHONPATH=src \
+             OI_EXECUTOR_DIR=$HOME/oi-executor \
+             OI_CRON_TREE=$HOME/openinterests PYTHONPATH=src \
              python3 scripts/prelive_gate.py --run --commit ${{ github.sha }}; \
              rc=$?; unset K; \
+             CA=$(git -C $HOME/openinterests rev-parse HEAD 2>&1 || echo ILLISIBLE); \
+             echo "tete des crons APRES : $CA"; \
+             if [ "$CB" != "$CA" ]; then \
+               echo "::error::la porte a DEPLACE la tete de l arbre des crons ($CB -> $CA)"; \
+               rc=1; \
+             fi; \
+             echo "--- SDK reellement charge ---"; \
+             python3 -c "import hyperliquid,importlib.metadata as m; print(m.version(\"hyperliquid-python-sdk\"), hyperliquid.__file__)" 2>&1 || echo "SDK NON CHARGE"; \
              echo "--- journal durable, hors arbre git ---"; \
              ls -l ~/oi-executor/ 2>/dev/null; \
              wc -l ~/oi-executor/*.jsonl 2>/dev/null; \

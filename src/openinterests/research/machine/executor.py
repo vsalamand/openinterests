@@ -102,7 +102,7 @@ BLOCKING = (INTENT, SUBMITTED, PARTIAL, UNKNOWN)
 #: événement qui disparaît de l'état, et l'état décide d'engager du capital.
 EVENTS = ("intent", "ack", "fill", "cancel", "reject", "unknown",
           "reconcile", "heartbeat", "kill_switch", "stop_placed",
-          "stop_removed", "infra_fix")
+          "stop_removed", "infra_fix", "ambiguous")
 
 
 #: L'ÉTAT QU'UN ÉVÉNEMENT VISE. Une seule table, lue par l'écriture ET
@@ -258,6 +258,31 @@ def target_state(event: str, rec: dict, current: "dict | None") -> "str | None":
     if event == "reconcile":
         return rec.get("state", RECONCILED)
     return EVENT_TARGET.get(event)
+
+
+def ambiguous_coins(lines: list) -> set:
+    """Coins dont la réponse de l'exchange n'est PAS interprétable.
+
+    Toute la réconciliation retrouve les ordres par leur identifiant
+    client. Si l'exchange rend un ordre VIVANT sans identifiant
+    exploitable, l'ordre local n'est plus retrouvé — et il était alors
+    résolu en « jamais abouti », donc terminal, donc position PLATE. Un
+    ordre vivant devenait invisible, par le seul chemin qui reste après un
+    plantage.
+
+    L'ambiguïté est BORNÉE AU COIN, et elle se lève : une réponse
+    redevenue lisible écrit `resolved: True`. Un garde qui ne se lève
+    jamais est un exécuteur définitivement arrêté.
+    """
+    out = set()
+    for ln in lines:
+        if ln.get("event") != "ambiguous":
+            continue
+        coin = ln.get("coin")
+        if not coin:
+            continue
+        out.discard(coin) if ln.get("resolved") else out.add(coin)
+    return out
 
 
 def net_position(orders: dict) -> dict:
@@ -514,6 +539,19 @@ class Executor:
     def state(self) -> dict:
         return replay(self.j.read())
 
+    def ambiguous_coins(self) -> set:
+        """Les coins dont la réponse de l'exchange n'est pas lisible."""
+        return ambiguous_coins(self.j.read())
+
+    def net_positions(self) -> dict:
+        """L'exposition nette par coin, INDÉTERMINÉE là où la réponse de
+        l'exchange ne l'est pas. Une exposition qu'on ne sait pas mesurer
+        n'est jamais représentée par zéro."""
+        book = net_position(self.state())
+        for coin in self.ambiguous_coins():
+            book[coin] = UNKNOWN
+        return book
+
     def killed(self) -> bool:
         """Le coupe-circuit est-il armé ? Dernière ligne qui en parle."""
         armed = False
@@ -609,6 +647,13 @@ class Executor:
                 "n'est permis sans réconciliation préalable. L'état doit "
                 "venir de l'exchange, jamais d'une supposition sur sa "
                 "déduplication")
+        if coin in ambiguous_coins(self.j.read()) and not reduce_only:
+            raise ExecutorRefusal(
+                f"{coin} est INDÉTERMINÉ : l'exchange rend un ordre vivant "
+                "sans identifiant exploitable, donc son exposition n'est "
+                "pas mesurable. Aucune exposition nouvelle tant que la "
+                "réponse n'est pas lisible — une taille qu'on ne sait pas "
+                "lire ne se dimensionne pas")
         if reduce_only:
             # UNE MISE À PLAT N'EST PAS UNE EXPOSITION NOUVELLE. Le blocage
             # du coin protège contre l'ouverture par-dessus une
@@ -688,7 +733,13 @@ class Executor:
         """
         orders = self.state()
         try:
-            open_orders = {o.get("cloid"): o for o in self.x.open_orders()}
+            rows = list(self.x.open_orders())
+            # Les lignes SANS identifiant sont écartées de l'index : les y
+            # laisser les agrégerait toutes sous la clé `None`, où elles
+            # se masqueraient l'une l'autre. Elles sont jugées ci-dessous,
+            # sur CETTE réponse — pas sur une seconde, qui pourrait ne pas
+            # dire la même chose.
+            open_orders = {o["cloid"]: o for o in rows if o.get("cloid")}
             positions = {p.get("coin"): p for p in self.x.positions()}
         except Exception as e:
             raise ExecutorRefusal(
@@ -696,9 +747,32 @@ class Executor:
                 "reste INDÉTERMINÉ. Ne rien faire est le comportement "
                 "correct : agir sans savoir est la seule erreur qui coûte "
                 "du capital") from e
+        # UNE RÉPONSE AMBIGUË SE TRAITE AVANT TOUT LE RESTE. Un ordre
+        # vivant sans identifiant exploitable rend le COIN entier
+        # indéterminé : sans identifiant, rien ne dit à quel ordre local il
+        # correspond, donc rien n'autorise à déclarer disparu ce qui ne
+        # l'est pas.
+        ambiguous = {r.get("coin") for r in rows
+                     if not r.get("cloid") and r.get("coin")}
+        known = ambiguous_coins(self.j.read())
+        for coin in sorted(ambiguous - known):
+            self.j.append({"event": "ambiguous", "coin": coin, "t": None,
+                           "candidate": self.candidate,
+                           "why": ("l'exchange rend un ordre VIVANT sans "
+                                   "identifiant exploitable : l'exposition "
+                                   "de ce coin n'est pas mesurable")})
+        for coin in sorted(known - ambiguous):
+            self.j.append({"event": "ambiguous", "coin": coin, "t": None,
+                           "resolved": True, "candidate": self.candidate,
+                           "why": "réponse redevenue lisible"})
+        ambiguous |= (known & ambiguous)
+
         resolved, drift = [], []
         for cid, o in sorted(orders.items()):
             if o["state"] in TERMINAL:
+                continue
+            if o.get("coin") in ambiguous:
+                # Aucun ordre de ce coin ne devient terminal.
                 continue
             live = open_orders.get(cid)
             if live is not None:
@@ -732,7 +806,7 @@ class Executor:
         # taisait un désaccord réel quand l'ordre qui la portait sortait
         # de la liste regardée. Une exposition se compare à une exposition.
         for coin, ours in sorted(net_position(self.state()).items()):
-            if ours == UNKNOWN:
+            if ours == UNKNOWN or coin in ambiguous:
                 continue
             pos = positions.get(coin)
             theirs = (float(pos.get("sz", 0))
@@ -751,6 +825,7 @@ class Executor:
         self.beat()
         return {"resolved": resolved, "drift": drift,
                 "orders": len(orders),
+                "ambiguous_coins": sorted(ambiguous),
                 "unknown_remaining": unknown_orders(self.state())}
 
     @staticmethod
@@ -890,7 +965,7 @@ class Executor:
         """
         orders = self.state()
         protected = {o["coin"] for o in orders.values() if o.get("stop")}
-        return sorted(c for c, n in net_position(orders).items()
+        return sorted(c for c, n in self.net_positions().items()
                       if n == UNKNOWN or (isinstance(n, (int, float))
                                           and abs(n) > 1e-12
                                           and c not in protected))

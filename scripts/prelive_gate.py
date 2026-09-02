@@ -34,6 +34,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -56,6 +58,12 @@ DURABLE_DIR = Path(os.environ.get("OI_EXECUTOR_DIR",
                                       / "executor")))
 JOURNAL = DURABLE_DIR / f"executor_{CANDIDATE}_{NETWORK}.jsonl"
 REPORT = REPO / "docs" / "programs" / "M1" / "PRELIVE-GATE.json"
+
+#: L'ARBRE DES CRONS — celui que la production utilise et que le VPS remet
+#: à zéro à chaque run. La porte doit tourner AILLEURS et le prouver.
+CRON_TREE = Path(os.environ.get("OI_CRON_TREE", str(Path.home()
+                                                    / "openinterests")))
+REQUIREMENTS = REPO / "deploy" / "requirements.txt"
 
 
 def _ok(name, passed, **detail):
@@ -260,6 +268,99 @@ def check_8_cloid_contract() -> dict:
                source=str(fixture))
 
 
+def tree_head(path: Path) -> str:
+    """La tête d'un arbre git, ou la RAISON de ne pas la connaître.
+
+    Jamais une chaîne vide : « je n'ai pas pu lire » et « rien n'a bougé »
+    doivent se distinguer dans le rapport, sinon le contrôle 9 se
+    satisferait de sa propre cécité.
+    """
+    try:
+        out = subprocess.run(["git", "-C", str(path), "rev-parse", "HEAD"],
+                             capture_output=True, text=True, timeout=30)
+    except Exception as e:                                # noqa: BLE001
+        return f"ILLISIBLE: {type(e).__name__}"
+    if out.returncode != 0:
+        return f"ILLISIBLE: {(out.stderr or '').strip()[:120]}"
+    return out.stdout.strip() or "ILLISIBLE: réponse vide"
+
+
+def loaded_sdk() -> dict:
+    """La version du SDK RÉELLEMENT CHARGÉE dans ce processus.
+
+    Pas celle écrite dans `requirements.txt` : le fichier dit ce qu'on a
+    demandé, l'import dit ce qui signe les ordres. Sur une machine où
+    `pip install --user` cohabite avec des paquets système, les deux
+    divergent silencieusement.
+    """
+    try:
+        import hyperliquid
+    except Exception as e:                                # noqa: BLE001
+        return {"version": None, "path": None, "error": f"{type(e).__name__}"}
+    try:
+        from importlib import metadata
+        version = metadata.version("hyperliquid-python-sdk")
+    except Exception:                                     # noqa: BLE001
+        version = getattr(hyperliquid, "__version__", None)
+    return {"version": version, "path": getattr(hyperliquid, "__file__", None)}
+
+
+def pinned_sdk() -> "str | None":
+    try:
+        txt = REQUIREMENTS.read_text(encoding="utf-8")
+    except Exception:                                     # noqa: BLE001
+        return None
+    m = re.search(r"^hyperliquid-python-sdk==([^\s#]+)", txt, re.M)
+    return m.group(1) if m else None
+
+
+def check_9_deployment(head_before: str) -> dict:
+    """LE CONTRÔLE OPÉRATOIRE — ce que seul le VPS peut montrer.
+
+    Trois observables, et un échec pour chacun :
+
+    - **l'arbre utilisé** : la porte doit tourner dans son propre clone.
+      Tant qu'elle faisait `git checkout` dans l'arbre des crons, elle
+      pouvait faire tourner un cron de production sur un commit que
+      personne n'a déployé. Un diff ne prouve pas ça — seule la machine
+      qui exécute peut dire dans quel répertoire elle est ;
+    - **la tête de l'arbre des crons, avant ET après** : la preuve
+      qu'elle ne l'a pas déplacée. « Ne pas toucher » est une propriété
+      d'exécution, pas une propriété de texte ;
+    - **le SDK réellement chargé** : celui qui signe, comparé à l'épingle.
+    """
+    head_after = tree_head(CRON_TREE)
+    sdk, pin = loaded_sdk(), pinned_sdk()
+    own_tree = REPO.resolve() != CRON_TREE.resolve()
+    readable = not (head_before.startswith("ILLISIBLE")
+                    or head_after.startswith("ILLISIBLE"))
+    unmoved = readable and head_before == head_after
+    sdk_ok = bool(sdk.get("version")) and (pin is None
+                                           or sdk["version"] == pin)
+    why = []
+    if not own_tree:
+        why.append("la porte tourne DANS l'arbre des crons")
+    if not readable:
+        why.append("la tête de l'arbre des crons est illisible — une "
+                   "propriété non observée n'est pas une propriété tenue")
+    elif not unmoved:
+        why.append(f"la tête de l'arbre des crons a BOUGÉ pendant la porte "
+                   f"({head_before[:12]} -> {head_after[:12]})")
+    if not sdk.get("version"):
+        why.append(f"SDK non chargé ou sans version ({sdk.get('error')})")
+    elif pin and sdk["version"] != pin:
+        why.append(f"le SDK chargé ({sdk['version']}) n'est pas l'épingle "
+                   f"({pin}) : ce qui signe n'est pas ce qui est déclaré")
+    return _ok("9. observables de déploiement (VPS)",
+               own_tree and unmoved and sdk_ok,
+               gate_tree=str(REPO), cron_tree=str(CRON_TREE),
+               cron_head_before=head_before, cron_head_after=head_after,
+               cron_head_unmoved=unmoved,
+               sdk_version=sdk.get("version"), sdk_path=sdk.get("path"),
+               sdk_pinned=pin,
+               why="; ".join(why) or None)
+
+
 def decide(checks: list, started: int, commit: str) -> list:
     """Les six contrôles décident du septième — et rien d'autre.
 
@@ -307,6 +408,9 @@ def main(argv=None) -> int:
     commit = a.commit
 
     started = int(time.time())
+    # AVANT tout : la tête de l'arbre des crons, pour pouvoir prouver
+    # ensuite qu'elle n'a pas bougé.
+    before = tree_head(CRON_TREE)
     try:
         tx = HL.HyperliquidTransport(NETWORK)
     except HL.TransportRefusal as e:
@@ -317,14 +421,20 @@ def main(argv=None) -> int:
         # fie au rapport plutôt qu'au statut CI verrait une porte franchie
         # qui ne l'a jamais été.
         _write_report([_ok("0. montage du transport", False,
-                           error=str(e)[:300])], started, commit)
+                           error=str(e)[:300]),
+                       check_9_deployment(before)], started, commit)
         print(f"REFUS au montage du transport : {e}")
         return 1
 
+    durable = check_4_durable_journal()
     checks = [check_1_network(tx), check_2_agent(tx), check_3_withdrawal(tx),
-              check_4_durable_journal(), check_8_cloid_contract()]
-    # 5 et 6 n'ont de sens que si le journal a un endroit où vivre.
-    if checks[-1]["passed"]:
+              durable, check_8_cloid_contract(), check_9_deployment(before)]
+    # 5 et 6 n'ont de sens que si le journal a un endroit où vivre. Ce
+    # garde lisait `checks[-1]`, devenu le contrôle 8 : une fixture
+    # manquante faisait sauter 5 et 6 en invoquant un « stockage durable
+    # indisponible » qui n'avait rien à voir. Un échec doit nommer SA
+    # cause, sinon il envoie chercher au mauvais endroit.
+    if durable["passed"]:
         checks.append(check_5_restart(tx))
         checks.append(check_6_cycle(tx))
     else:

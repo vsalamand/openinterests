@@ -113,6 +113,67 @@ couvre les **18** triplets, `fill` inclus avec ses **deux cibles**.
 
 ---
 
+## Correction bornée du 2026-09-02 — trois points, autorisés avant le contrôle
+
+Trois défauts trouvés APRÈS la passe `ee03008`, en la relisant plutôt qu'en
+la déclarant finie. Périmètre fermé, autorisé nommément.
+
+### 1 · Une réponse `openOrders` AMBIGUË rend le coin entier indéterminé
+
+Toute la réconciliation retrouve les ordres par leur identifiant client. Un
+ordre **vivant** rendu **sans identifiant exploitable** n'était plus
+retrouvé — donc résolu en « jamais abouti », donc terminal, donc position
+**PLATE**. Reproduit : `RECONCILED`, net `0`, alors que l'ordre existe.
+C'est « croire plat ce qui ne l'est pas » par le seul chemin qui reste
+après un plantage.
+
+Désormais, à partir d'une telle réponse et pour ce coin seulement :
+aucun ordre local ne devient terminal · l'exposition se lit `UNKNOWN`,
+jamais `0` · aucune exposition nouvelle n'est autorisée · la cause est
+écrite au journal et rendue par `reconcile`. L'indétermination **se lève**
+dès que la réponse redevient lisible.
+
+**Tests** : `test_F3_an_ambiguous_open_order_makes_the_WHOLE_coin_indeterminate`,
+`…_is_still_reported_as_needing_protection`,
+`…_another_coin_stays_usable_when_one_is_ambiguous`,
+`…_a_clean_response_resolves_the_coin_again`.
+
+### 2 · La sonde testnet referme ce qu'elle ouvre, ou le dit fort
+
+L'annulation était tentée une fois et un échec ne produisait qu'un
+avertissement : la sonde pouvait laisser un ordre ouvert en sortant `0`.
+Désormais : nombre d'essais **borné**, **relecture de l'état exchange**
+après chaque essai — une annulation acceptée n'est pas une annulation
+constatée —, et si un ordre ou une position subsiste, échec **bruyant**
+portant réseau, compte, identifiant et lignes restantes. Une relecture
+impossible n'est jamais « propre ».
+
+**Tests** : `tests/test_probe_cleanup.py`, neuf cas dont la panne
+permanente, la panne passagère, l'exchange illisible et la position
+résiduelle.
+
+### 3 · La porte pré-live rapporte les observables du déploiement (contrôle 9)
+
+Une relecture de diff ne peut pas établir qu'un script ne déplace pas la
+tête d'un arbre git sur une machine distante : c'est une propriété
+**d'exécution**. La porte rapporte donc depuis le VPS le chemin de l'arbre
+qu'elle utilise, la tête de l'arbre des crons **avant et après** son
+passage, et la version du SDK **réellement chargée** face à l'épingle. Le
+témoin est doublé : le script l'écrit dans le rapport, le workflow le
+mesure de l'extérieur. Le contrôle **bloque** tant que les trois ne sont
+pas observés.
+
+Au passage : le garde qui saute les contrôles 5 et 6 lisait `checks[-1]`,
+devenu le contrôle 8 — une fixture manquante invoquait un « stockage
+durable indisponible » sans rapport. Un échec doit nommer SA cause.
+
+**Tests** : `test_F7_deployment_observables_across_every_surface`,
+`test_F7_the_pinned_sdk_is_read_from_the_deployment_requirements`,
+`test_F7_an_unreadable_tree_says_so_instead_of_returning_empty`,
+`test_F4_a_missing_cloid_fixture_no_longer_blames_durable_storage`.
+
+---
+
 ## À vérifier — conditions testables
 
 **(a) `openOrders` rend le `cloid`** d'un ordre placé avec `cloid`.

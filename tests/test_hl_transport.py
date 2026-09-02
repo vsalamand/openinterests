@@ -14,7 +14,10 @@ n'en remplace ni n'en exporte une.
 """
 from __future__ import annotations
 
+import inspect
 import json
+import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -395,3 +398,101 @@ def test_F2_a_short_stop_reaches_the_sdk_as_a_buy():
     tx.place({"cloid": "0x9", "coin": "BTC", "side": 1, "sz": 1.0,
               "trigger_px": 70000.0, "kind": "stop"})
     assert sdk.calls[0]["is_buy"] is True and sdk.calls[0]["reduce_only"]
+
+
+# ============ F7 — LES OBSERVABLES DE DÉPLOIEMENT (mandat 2026-09-02) =====
+
+def _gate():
+    """La porte, rechargée : les tests la reconfigurent par module."""
+    sys.modules.pop("prelive_gate", None)
+    import prelive_gate as PG
+    return PG
+
+
+def test_F7_deployment_observables_across_every_surface(tmp_path,
+                                                        monkeypatch):
+    """F7 ne se prouve pas par relecture de diff : « la porte ne déplace
+    pas la tête de l'arbre des crons » est une propriété D'EXÉCUTION. Le
+    contrôle 9 la rend observable — et échoue tant qu'elle ne l'est pas.
+
+    Surfaces : F7.1 arbre propre · tête des crons avant/après ·
+    F7.2 SDK réellement chargé face à l'épingle.
+    """
+    G = _gate()
+    cron = tmp_path / "openinterests"
+    subprocess.run(["git", "init", "-q", str(cron)], check=True)
+    (cron / "f").write_text("x")
+    subprocess.run(["git", "-C", str(cron), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(cron), "-c", "user.email=t@t",
+                    "-c", "user.name=t", "commit", "-qm", "un"], check=True)
+    monkeypatch.setattr(G, "CRON_TREE", cron)
+    head = G.tree_head(cron)
+    assert re.fullmatch(r"[0-9a-f]{40}", head)
+
+    # a) nominal : arbre distinct, tête immobile, SDK à l'épingle
+    monkeypatch.setattr(G, "loaded_sdk", lambda: {"version": "9.9.9",
+                                                  "path": "/x/hyperliquid"})
+    monkeypatch.setattr(G, "pinned_sdk", lambda: "9.9.9")
+    c = G.check_9_deployment(head)
+    assert c["passed"]
+    assert c["cron_head_before"] == c["cron_head_after"] == head
+    assert c["gate_tree"] != c["cron_tree"]
+    assert c["sdk_version"] == "9.9.9"
+
+    # b) la tête des crons a BOUGÉ pendant la porte
+    (cron / "f").write_text("y")
+    subprocess.run(["git", "-C", str(cron), "-c", "user.email=t@t",
+                    "-c", "user.name=t", "commit", "-qam", "deux"],
+                   check=True)
+    moved = G.check_9_deployment(head)
+    assert moved["passed"] is False and "BOUGÉ" in moved["why"]
+    assert moved["cron_head_after"] != head
+
+    # c) tête ILLISIBLE : jamais « immobile » par défaut
+    blind = G.check_9_deployment("ILLISIBLE: pas un dépôt")
+    assert blind["passed"] is False and "illisible" in blind["why"]
+    assert blind["cron_head_unmoved"] is False
+
+    # d) le SDK chargé n'est pas l'épingle : ce qui signe n'est pas ce
+    #    qui est déclaré
+    monkeypatch.setattr(G, "loaded_sdk", lambda: {"version": "0.1.0",
+                                                  "path": "/x"})
+    bad = G.check_9_deployment(G.tree_head(cron))
+    assert bad["passed"] is False and "épingle" in bad["why"]
+
+    # e) SDK absent
+    monkeypatch.setattr(G, "loaded_sdk",
+                        lambda: {"version": None, "path": None,
+                                 "error": "ModuleNotFoundError"})
+    assert G.check_9_deployment(G.tree_head(cron))["passed"] is False
+
+    # f) la porte tourne DANS l'arbre des crons — le défaut F7.1 lui-même
+    monkeypatch.setattr(G, "loaded_sdk", lambda: {"version": "9.9.9",
+                                                  "path": "/x"})
+    monkeypatch.setattr(G, "REPO", cron)
+    same = G.check_9_deployment(G.tree_head(cron))
+    assert same["passed"] is False and "arbre des crons" in same["why"]
+
+
+def test_F7_the_pinned_sdk_is_read_from_the_deployment_requirements():
+    """L'épingle lue est celle que le VPS installe, pas une constante."""
+    G = _gate()
+    assert G.pinned_sdk() == "0.19.0"
+    assert "hyperliquid-python-sdk==0.19.0" in (
+        G.REQUIREMENTS.read_text(encoding="utf-8"))
+
+
+def test_F7_an_unreadable_tree_says_so_instead_of_returning_empty(tmp_path):
+    G = _gate()
+    assert G.tree_head(tmp_path / "nulle-part").startswith("ILLISIBLE")
+
+
+def test_F4_a_missing_cloid_fixture_no_longer_blames_durable_storage():
+    """Un échec doit nommer SA cause. Le garde de 5/6 lisait `checks[-1]`,
+    devenu le contrôle 8 : une fixture manquante faisait sauter 5 et 6 en
+    invoquant un « stockage durable indisponible » sans rapport, ce qui
+    envoie chercher la panne au mauvais endroit."""
+    G = _gate()
+    src = inspect.getsource(G.main)
+    assert 'if durable["passed"]:' in src
+    assert 'if checks[-1]["passed"]:' not in src
