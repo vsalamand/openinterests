@@ -1,0 +1,126 @@
+{
+  "derived_from": {
+    "candidate": "experiment-3-candidate-M1C1",
+    "commit": "910d302da3476c8cd6097428ad07581c8146b531",
+    "sha_bundle_legacy": "3d029f3e7bdb1fcc",
+    "sha_rule": "fa6f5525854fa3e8"
+  },
+  "expected_signs": {
+    "branchA_long_after_purge": "+",
+    "branchB_short_into_crowding": "+"
+  },
+  "gates": {
+    "S2": {
+      "forbidden_windows": {
+        "holdout2": [
+          1780272000,
+          1788469200
+        ],
+        "legacy_forward_from": 1788209820
+      },
+      "non_perturbable": {
+        "A_FUND_MAX": "seuil de SIGNE (funding ≤ 0), pas d'échelle : ±20 % de zéro est zéro, le voisinage s'effondre sur la valeur gelée et ne mesurerait rien",
+        "B_FUND_PCTILE": "indexe un percentile d'un échantillon fini ; à +20 % (1,08) la règle est INDÉFINIE — il n'existe pas de 108ᵉ percentile — et la moitié du voisinage mesurerait la gestion d'erreur de l'adaptateur"
+      },
+      "perturbable": [
+        "ATR_MULT_SIZING",
+        "A_OI_DD",
+        "A_OI_WIN",
+        "A_PX_DD",
+        "B_OI_FRAC",
+        "B_OI_WIN",
+        "B_PX_UP",
+        "B_PX_WIN",
+        "HOLD_BARS"
+      ],
+      "placebo_spec": "séries `oi` et `fund` tournées CIRCULAIREMENT de 180 barres 4h (30 jours), horodatages conservés, prix INTACT — la forme du déclencheur est conservée, les features de pression de positionnement ne décrivent plus le marché qu'elles précèdent. Scellé au T0 du candidat migré, avant toute exécution de la batterie.",
+      "thresholds": {
+        "cost_mult": 2.0,
+        "entry_delay_bars": 1,
+        "neighborhood_dead_fraction": 0.5,
+        "neighborhood_points": 4,
+        "neighborhood_rel": 0.2,
+        "placebo_margin_calmar": 0.05,
+        "witness_margin_calmar": 0.05
+      },
+      "thresholds_sha": "a49130ee1688e22054ea6f50339c29fdec0b98317304964faf2e364b98ce82d3",
+      "window": [
+        1730160000,
+        1780272000
+      ]
+    },
+    "S3": {
+      "cap_weeks": 6,
+      "clean_days_after_last_infra_fix": 7,
+      "clock_starts": "au T0 du candidat migré ; les jours de parité accumulés par la voie legacy ne sont PAS comptés (lecture conservatrice, aucun assouplissement demandé)",
+      "extension_step_days": 7,
+      "min_signals": 5,
+      "paper_performance": "SCELLÉE — jamais lue, jamais rapportée",
+      "parity_days": 14,
+      "v52_preconditions": "7 j testnet sans intervention (concurrent) ; pre-live gate haché : retrait refusé par l'agent wallet, UNKNOWN reconstruit, redémarrage VPS avec position ouverte"
+    },
+    "S4": {
+      "C_micro": "re-dérivé au GO (§S4.8), non fixé ici",
+      "exit_look": "N >= 60 ET T >= 9 semaines",
+      "intermediate_looks": "k=1,2 à N >= 20k ET T >= 3k semaines — KILL (hi90(SR) < 0) ou CONTINUE, JAMAIS promouvoir",
+      "kills": {
+        "dd": "> 25 % de C_micro = hard stop",
+        "ops": "incident non résolu en 72 h -> flat + BLOCK",
+        "tracking": "|R_modélisé − R_réalisé| > 0.10R médian sur >= 30 fills sans cause d'infra corrigée"
+      },
+      "max_loss_pct_of_C_micro": 25,
+      "promotion": "LB_{1−0.05/M}(R_an) > 0, M = candidats entrés en S4 depuis l'origine à la date du regard, ET les deux témoins battus (SR, marge 0.10), ET tracking vert, ET données strictement post-T0 live",
+      "promotion_points": 1,
+      "terminal": "T = 26 semaines, calendaire pur ; N seul ne le déclenche jamais"
+    }
+  },
+  "legacy_names": {
+    "prereg_entry": "experiment-3-candidate-M1C1",
+    "registry_candidate": "M1-C1"
+  },
+  "migration_terms": {
+    "correlated_evidence": "les lectures legacy et migré sont des preuves CORRÉLÉES (§6.7), jamais deux preuves indépendantes",
+    "counts_as_programme_attempt": "2e et DERNIER gel du budget S1 (§S2.10 : un KILL au crash-test tue le PROGRAMME M1)",
+    "counts_in_M_at_S4_entry": true,
+    "counts_in_selection_denominator": true,
+    "counts_in_throttle": false,
+    "no_decision_crosses": "un KILL du migré n'arrête pas le legacy, une réfutation du legacy n'arrête pas le migré ; seule circule de l'information (§5bis.12)",
+    "no_simultaneous_live": "tant que le migré est en S4/S5, le gate GO du legacy n'ouvre aucun capital (§5bis.11)",
+    "s1_consumed_by_reference": "docs/v5/M1-TRIALS.jsonl — jamais rejoué"
+  },
+  "name": "M1-C1-V2",
+  "parameters": {
+    "ATR_MULT_SIZING": 2.5,
+    "A_FUND_MAX": 0.0,
+    "A_OI_DD": -0.1,
+    "A_OI_WIN": 42,
+    "A_PX_DD": -0.1,
+    "B_FUND_PCTILE": 0.9,
+    "B_OI_FRAC": 0.999,
+    "B_OI_WIN": 180,
+    "B_PX_UP": 0.1,
+    "B_PX_WIN": 42,
+    "HOLD_BARS": 18
+  },
+  "portfolio_sign": "R_an > 0 en forward strictement post-T0",
+  "program": "M1",
+  "protocol": "docs/MACHINE-V2.md R3 (sha256 803924b7…), §5bis",
+  "rules": {
+    "entry": "signal(cs, i) — branche A évaluée avant B, une position par coin",
+    "exit": "hold fixe 18 barres 4h, AUCUN ordre stop",
+    "sha256_full": "fa6f5525854fa3e8c957599c356e9369b072faa5db8f6b88be2bed9edffbd4aa",
+    "sizing": "1R = 2.5 x ATR14, dénominateur de sizing UNIQUEMENT",
+    "source": "src/openinterests/research/exp1/m1candidate.py"
+  },
+  "sha_bundle": "8886859535eb167e",
+  "witnesses": {
+    "parity_note": "les deux témoins n'ont jamais existé en code ; leur ré-expression est vérifiée contre les Calmar_robuste publiés de l'exploration legacy AVANT tout usage (m1_adapter.assert_parity)",
+    "parity_published": {
+      "candidate": 0.831,
+      "t_bh": -0.008,
+      "twin_price_only": -0.023
+    },
+    "t_bh": "panier long quasi-continu sur l'univers PIT, hold 60 barres roulant — `m1_adapter._tbh_signal`",
+    "twin_price_only": "même déclencheur SANS features OI/funding (union drawdown -10% -> long, rally +10% -> short) — `m1_adapter.twin_signal`"
+  }
+}
