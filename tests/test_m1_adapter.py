@@ -283,6 +283,30 @@ def test_the_bundle_hash_is_supplied_not_invented():
 
 # ----------------------------------------------------- la parité (lente)
 
+#: L'ARCHIVE D'EXPLORATION N'EST PAS DANS LE DÉPÔT (`data/binance/`,
+#: 140 Mo, gitignorée). Les deux tests ci-dessous ne peuvent donc tourner
+#: que là où elle existe — la machine du chercheur, le VPS.
+#:
+#: Ils échouaient en intégration continue, et pas franchement : l'archive
+#: absente rendait ZÉRO trade, et la parité comparait du vide à des
+#: nombres publiés. Un contrôle qui produit « faux » là où il ne peut rien
+#: mesurer est pire qu'un contrôle absent — il apprend à ignorer sa propre
+#: couleur.
+#:
+#: D'où le saut EXPLICITE, avec sa raison. Et d'où, surtout,
+#: `tests/test_data_quality_fixtures.py` : des fixtures synthétiques qui
+#: prouvent les mêmes règles de qualité de donnée SANS archive, donc
+#: partout et tout le temps. C'est là que vit la garantie portable ; ici
+#: vit la parité contre le run historique, là où le run historique est
+#: lisible.
+_ARCHIVE = (Path(__file__).resolve().parents[1] / "data" / "binance")
+_NO_ARCHIVE = not (_ARCHIVE / "klines_1h").exists()
+_WHY = ("archive d'exploration absente (`data/binance/`, hors dépôt) — la "
+        "parité contre le run historique ne peut se mesurer que là où ce "
+        "run est rejouable ; les règles de qualité de donnée sont prouvées "
+        "sans archive dans tests/test_data_quality_fixtures.py")
+
+
 @pytest.fixture(scope="module")
 def parity_run():
     """UNE SEULE mesure de parite pour les deux tests lents.
@@ -292,6 +316,8 @@ def parity_run():
     suite vivait deja a sept secondes de son plafond CI : payer deux fois
     la meme chose etait la difference entre un plafond franchi et pas.
     """
+    if _NO_ARCHIVE:
+        pytest.skip(_WHY)
     m = A.M1Measure()
     return m, A.verify_parity(m)
 

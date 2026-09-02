@@ -301,6 +301,35 @@ REQUIRED_DATA_INVARIANT = (
     "nouvelle exposition ; jamais de valeur par défaut, jamais zéro")
 
 
+def bar_funding(bucket_ts: int, hourly: dict, hours: int = 4):
+    """Le funding d'une barre 4 h — ou RIEN, jamais un zéro de remplacement.
+
+    Rend `(somme, heures_présentes)`. La somme vaut `None` dès qu'un seul
+    des taux horaires manque : une somme partielle n'est pas une somme
+    approximative, c'est un autre nombre. Et pour la branche A des règles
+    gelées, qui teste `funding <= 0`, ce nombre-là penche systématiquement
+    vers le déclenchement.
+
+    Extrait ici, hors du collecteur, pour être testable SANS réseau et
+    SANS archive — la validation d'une règle de qualité de donnée ne doit
+    pas dépendre de la machine qui la lance.
+    """
+    got = [hourly[bucket_ts + i * 3600] for i in range(hours)
+           if bucket_ts + i * 3600 in hourly]
+    return (sum(got) if len(got) == hours else None), len(got)
+
+
+def funding_gaps(hourly: dict, start: int, end: int) -> list:
+    """Les heures manquantes sur `[start, end)` — la détection d'une
+    réponse TRONQUÉE.
+
+    L'API plafonne sa réponse et rend une série coupée SANS erreur : une
+    fenêtre plus large que le plafond ne lève pas, elle ment. Compter ce
+    qu'on a reçu contre ce qu'on a demandé est la seule façon de le voir.
+    """
+    return [t for t in range(start, end, 3600) if t not in hourly]
+
+
 def funding_coverage(window: list, need: int) -> dict:
     """La fenêtre que lisent les règles est-elle COMPLÈTEMENT couverte ?
 

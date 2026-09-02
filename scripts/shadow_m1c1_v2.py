@@ -182,10 +182,10 @@ def fetch_bars(sym: str, coin: str, funding: dict, now: int) -> list:
         # presents ; une barre incomplete porte `fund_hours < 4` et sera
         # traitee comme INDETERMINEE, jamais comme une barre a funding nul.
         # Un taux absent n'est pas un taux faible (R-05).
-        hours = [fh[b + i * 3600] for i in range(4) if b + i * 3600 in fh]
-        bar["fund_hours"] = len(hours)
-        if len(hours) == 4:
-            bar["fund"] = sum(hours)
+        total, n_hours = SH.bar_funding(b, fh)
+        bar["fund_hours"] = n_hours
+        if total is not None:
+            bar["fund"] = total
         out.append(bar)
     return out
 
