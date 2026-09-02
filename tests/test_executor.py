@@ -1,0 +1,444 @@
+"""L'EXÉCUTEUR HYPERLIQUID — les pannes, provoquées une par une.
+
+`ROADMAP-V5.2.md` étape F et `MACHINE-V2.md` §S3.6 (préconditions V5.2
+§12.1) exigent que l'exécuteur survive à des situations précises avant
+qu'un centime réel bouge : redémarrage avec position ouverte, `UNKNOWN`
+reconstruit, retrait refusé par l'agent wallet, 7 jours de testnet sans
+intervention.
+
+CE QUE CES TESTS CHERCHENT
+--------------------------
+Une seule erreur coûte de l'argent réel : croire plat ce qui ne l'est pas.
+Tout le reste — un ordre rejeté, un doublon refusé, un stop replacé — se
+rattrape. Chaque test ci-dessous provoque donc une panne et vérifie que
+l'exécuteur s'arrête plutôt que de supposer.
+
+Aucun réseau, aucune clé, aucun argent : le transport est un faux
+exchange qu'on peut casser à volonté. C'est la seule façon de prouver un
+comportement de panne — un exécuteur soudé à un vrai exchange n'est testé
+que le jour où il est trop tard.
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from openinterests.research.machine import executor as E   # noqa: E402
+
+CAND = "M1-C1-V2"
+BOUNDARY = 1788336000
+
+
+class FakeExchange(E.Exchange):
+    """Un exchange qu'on peut casser. Chaque drapeau reproduit une panne
+    réelle : le réseau qui ne répond pas, l'exchange qui refuse, l'ordre
+    qui n'existe plus, la position qui ne correspond pas."""
+
+    def __init__(self):
+        self.placed, self.open, self.pos = [], {}, {}
+        self.fail_place = False
+        self.reject = False
+        self.fail_query = False
+
+    def place(self, order):
+        self.placed.append(order)
+        if self.fail_place:
+            raise TimeoutError("pas de réponse")
+        if self.reject:
+            return {"status": "rejected", "why": "insufficient margin"}
+        self.open[order["cloid"]] = order
+        return {"status": "ok", "oid": len(self.placed)}
+
+    def cancel(self, cid):
+        self.open.pop(cid, None)
+        return {"status": "ok"}
+
+    def open_orders(self):
+        if self.fail_query:
+            raise ConnectionError("exchange injoignable")
+        return list(self.open.values())
+
+    def positions(self):
+        if self.fail_query:
+            raise ConnectionError("exchange injoignable")
+        return [{"coin": c, "sz": s} for c, s in self.pos.items()]
+
+    def fills(self, since):
+        return []
+
+
+@pytest.fixture
+def ex(tmp_path):
+    j = E.Journal(tmp_path / "orders.jsonl")
+    x = FakeExchange()
+    return E.Executor(j, x, candidate=CAND), x, j
+
+
+# ------------------------------------------------- la machine à états
+
+def test_every_state_has_declared_transitions():
+    """Fail-closed : ce qui n'est pas écrit est refusé, pas toléré."""
+    assert set(E.TRANSITIONS) == set(E.STATES)
+    for src, dsts in E.TRANSITIONS.items():
+        for d in dsts:
+            assert d in E.STATES, (src, d)
+
+
+def test_UNKNOWN_is_reachable_from_every_non_terminal_state():
+    """N'importe quel appel réseau peut ne pas répondre — depuis n'importe
+    quel état où un ordre attend encore quelque chose."""
+    for s in (E.INTENT, E.SUBMITTED, E.PARTIAL, E.FILLED, E.CANCELLED):
+        assert E.UNKNOWN in E.TRANSITIONS[s], s
+
+
+def test_UNKNOWN_is_left_ONLY_by_reconciliation():
+    """Il n'expire pas, il ne se présume pas résolu. Les seules sorties
+    sont des états qu'une réponse de l'exchange peut établir."""
+    assert E.SUBMITTED not in E.TRANSITIONS[E.UNKNOWN]
+    assert set(E.TRANSITIONS[E.UNKNOWN]) == {
+        E.PARTIAL, E.FILLED, E.CANCELLED, E.REJECTED, E.RECONCILED}
+
+
+def test_RECONCILED_is_terminal():
+    assert E.TRANSITIONS[E.RECONCILED] == ()
+
+
+def test_an_illegal_transition_in_the_journal_RAISES(tmp_path):
+    """Un journal qui décrit une trajectoire impossible décrit un état qui
+    n'a jamais existé. Agir dessus serait pire que s'arrêter."""
+    cid = E.cloid(CAND, "BTC", BOUNDARY, "open")
+    lines = [{"event": "intent", "cloid": cid, "coin": "BTC", "side": 1,
+              "sz": 1.0, "t": 1},
+             {"event": "ack", "cloid": cid, "coin": "BTC", "t": 2},
+             {"event": "fill", "cloid": cid, "coin": "BTC",
+              "filled_sz": 1.0, "total_sz": 1.0, "t": 3},
+             {"event": "ack", "cloid": cid, "coin": "BTC", "t": 4}]
+    with pytest.raises(E.ExecutorRefusal, match="ILLÉGALE"):
+        E.replay(lines)
+
+
+def test_an_order_that_appears_without_an_intent_RAISES():
+    """L'intention s'écrit AVANT l'appel réseau. Un ordre qui apparaît
+    déjà envoyé signifie qu'une ligne manque ou que quelqu'un a
+    court-circuité le journal : dans les deux cas on ne sait pas ce qu'on
+    a demandé."""
+    with pytest.raises(E.ExecutorRefusal, match="sans intention"):
+        E.replay([{"event": "ack", "cloid": "0xdead", "coin": "BTC",
+                   "t": 1}])
+
+
+# --------------------------------------- UNKNOWN n'est jamais FLAT
+
+def test_a_crash_between_the_journal_and_the_network_leaves_INTENT(ex):
+    """LE TEST QUI JUSTIFIE L'ORDRE D'ÉCRITURE. L'intention est sur disque
+    avant l'envoi ; si le processus meurt là, le rejeu la retrouve et le
+    coin reste bloqué. Écrire après l'envoi perdrait exactement les ordres
+    qu'on a le plus besoin de retrouver."""
+    _, _, j = ex
+    cid = E.cloid(CAND, "BTC", BOUNDARY, "open")
+    j.append({"event": "intent", "cloid": cid, "coin": "BTC", "side": 1,
+              "sz": 1.0, "boundary": BOUNDARY})
+    orders = E.replay(j.read())
+    assert orders[cid]["state"] == E.INTENT
+    assert E.blocked_coins(orders) == ["BTC"]
+
+
+def test_a_send_without_an_answer_becomes_UNKNOWN_not_nothing(ex):
+    """Un timeout ne dit RIEN sur l'ordre : il peut être arrivé, avoir été
+    accepté, et la réponse s'être perdue."""
+    e, x, _ = ex
+    x.fail_place = True
+    with pytest.raises(E.ExecutorRefusal, match="INDÉTERMINÉ"):
+        e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
+    orders = e.state()
+    assert list(orders.values())[0]["state"] == E.UNKNOWN
+    assert E.unknown_orders(orders)
+
+
+def test_an_UNKNOWN_order_BLOCKS_every_new_intent_on_that_coin(ex):
+    """Travailler par-dessus une incertitude construit deux positions là
+    où on en croit une."""
+    e, x, _ = ex
+    x.fail_place = True
+    with pytest.raises(E.ExecutorRefusal):
+        e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
+    x.fail_place = False
+    with pytest.raises(E.ExecutorRefusal, match="INDÉTERMINÉ"):
+        e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY + 14400)
+
+
+@pytest.mark.parametrize("unknown_first", [True, False])
+def test_an_unknown_coin_is_UNKNOWN_in_the_book_whatever_else_is_clear(
+        tmp_path, unknown_first):
+    """`UNKNOWN` gagne toujours : un coin qui porte le moindre ordre
+    indéterminé est indéterminé, même si d'autres ordres du même coin sont
+    parfaitement clairs.
+
+    LES DEUX ORDRES D'ITÉRATION SONT TESTÉS, et ce n'est pas du zèle : une
+    mutation qui supprimait la protection « un ordre clair ne réécrit pas
+    un INDÉTERMINÉ déjà posé » a survécu à la première version de ce test,
+    qui plaçait toujours l'indéterminé en dernier. Le rejeu lit le journal
+    dans l'ordre du fichier, et rien ne garantit lequel des deux arrive en
+    premier."""
+    j = E.Journal(tmp_path / "orders.jsonl")
+    a = E.cloid(CAND, "BTC", BOUNDARY, "open")
+    b = E.cloid(CAND, "BTC", BOUNDARY + 14400, "open")
+    clear, murky = (b, a) if unknown_first else (a, b)
+    for cid, sz in ((a, 1.0), (b, 2.0)):
+        j.append({"event": "intent", "cloid": cid, "coin": "BTC", "side": 1,
+                  "sz": sz, "boundary": BOUNDARY})
+        j.append({"event": "ack", "cloid": cid, "coin": "BTC"})
+    j.append({"event": "unknown", "cloid": murky, "coin": "BTC",
+              "why": "test"})
+    j.append({"event": "fill", "cloid": clear, "coin": "BTC",
+              "filled_sz": 1.0, "total_sz": 1.0})
+    assert E.position_book(E.replay(j.read()))["BTC"] == E.UNKNOWN
+
+
+def test_a_truncated_journal_line_RAISES_instead_of_being_skipped(tmp_path):
+    """Une ligne tronquée est le cas NORMAL d'un arrêt brutal — le
+    processus est mort en écrivant. La sauter, c'est perdre exactement
+    l'ordre dont on ignore le sort."""
+    p = tmp_path / "orders.jsonl"
+    cid = E.cloid(CAND, "BTC", BOUNDARY, "open")
+    p.write_text(json.dumps({"event": "intent", "cloid": cid, "coin": "BTC",
+                             "side": 1, "sz": 1.0, "t": 1}) + "\n"
+                 + '{"event": "ack", "cloid": "0xab', encoding="utf-8")
+    with pytest.raises(E.ExecutorRefusal, match="illisible"):
+        E.Journal(p).read()
+
+
+# ------------------------------------------------ doublon et réessai
+
+def test_the_client_id_is_derived_so_a_retry_is_the_SAME_order():
+    """Un identifiant tiré au sort par tentative ferait de chaque timeout
+    réseau un doublon possible, et la seule protection serait que
+    l'appelant pense à ne pas réessayer."""
+    a = E.cloid(CAND, "BTC", BOUNDARY, "open")
+    b = E.cloid(CAND, "BTC", BOUNDARY, "open")
+    assert a == b and a.startswith("0x") and len(a) == 34
+    assert E.cloid(CAND, "BTC", BOUNDARY, "close") != a
+    assert E.cloid(CAND, "ETH", BOUNDARY, "open") != a
+
+
+def test_a_retry_after_a_timeout_resends_the_same_id_not_a_new_order(ex):
+    """Le chemin NORMAL après un timeout, pas une exception."""
+    e, x, _ = ex
+    x.fail_place = True
+    with pytest.raises(E.ExecutorRefusal):
+        e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
+    first = x.placed[0]["cloid"]
+    x.fail_place = False
+    x.pos = {}
+    e.reconcile()                      # lève l'indéterminé : rien côté HL
+    e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
+    assert [p["cloid"] for p in x.placed] == [first, first]
+
+
+def test_a_terminated_order_is_never_resent(ex):
+    """Le renvoyer serait un second ordre sous une identité qui en désigne
+    un premier."""
+    e, x, j = ex
+    e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
+    cid = x.placed[0]["cloid"]
+    e.record_fill(cid, "BTC", 1.0, 1.0)
+    j.append({"event": "reconcile", "cloid": cid, "coin": "BTC",
+              "state": E.RECONCILED})
+    with pytest.raises(E.ExecutorRefusal, match="déjà terminé"):
+        e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
+
+
+# ------------------------------------------------------ fill partiel
+
+def test_partial_fills_accumulate_and_only_close_at_the_total(ex):
+    """Trois tiers font un ordre plein, et c'est le JOURNAL qui
+    l'établit — pas un drapeau que quelqu'un met à jour."""
+    e, x, _ = ex
+    e.submit(coin="BTC", side=1, sz=3.0, boundary=BOUNDARY)
+    cid = x.placed[0]["cloid"]
+    e.record_fill(cid, "BTC", 1.0, 3.0)
+    assert e.state()[cid]["state"] == E.PARTIAL
+    e.record_fill(cid, "BTC", 1.0, 3.0)
+    assert e.state()[cid]["state"] == E.PARTIAL
+    e.record_fill(cid, "BTC", 1.0, 3.0)
+    assert e.state()[cid]["state"] == E.FILLED
+    assert e.state()[cid]["filled_sz"] == 3.0
+
+
+def test_a_partially_filled_order_still_blocks_the_coin(ex):
+    """Une exécution partielle est une position ouverte, pas une
+    non-position."""
+    e, x, _ = ex
+    e.submit(coin="BTC", side=1, sz=3.0, boundary=BOUNDARY)
+    e.record_fill(x.placed[0]["cloid"], "BTC", 1.0, 3.0)
+    assert "BTC" in E.blocked_coins(e.state())
+
+
+# ---------------------------------------------- désynchronisation
+
+def test_a_position_mismatch_ARMS_the_kill_switch(ex):
+    """Continuer à dimensionner sur un livre faux est la manière la plus
+    directe de dépasser la perte maximale déclarée."""
+    e, x, _ = ex
+    e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
+    cid = x.placed[0]["cloid"]
+    e.record_fill(cid, "BTC", 1.0, 1.0)
+    x.open.clear()
+    x.pos = {"BTC": 5.0}               # l'exchange en voit cinq fois plus
+    rep = e.reconcile()
+    assert rep["drift"] and e.killed()
+
+
+def test_reconciliation_is_idempotent(ex):
+    """Elle tourne précisément quand on ne sait plus combien de fois
+    quelque chose a eu lieu : la relancer doit donner le même état."""
+    e, x, _ = ex
+    e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
+    cid = x.placed[0]["cloid"]
+    e.record_fill(cid, "BTC", 1.0, 1.0)
+    x.open.clear()
+    x.pos = {"BTC": 1.0}
+    e.reconcile()
+    first = {c: o["state"] for c, o in e.state().items()}
+    e.reconcile()
+    assert {c: o["state"] for c, o in e.state().items()} == first
+
+
+def test_reconciliation_refuses_when_the_exchange_is_unreachable(ex):
+    """Ne rien faire est le comportement CORRECT : agir sans savoir est la
+    seule erreur qui coûte du capital."""
+    e, x, _ = ex
+    e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
+    x.fail_query = True
+    with pytest.raises(E.ExecutorRefusal, match="INDÉTERMINÉ"):
+        e.reconcile()
+
+
+def test_only_the_exchange_may_declare_an_unknown_order_flat(ex):
+    """La seule lecture qui autorise à déclarer plat vient de l'exchange,
+    jamais de nous."""
+    e, x, _ = ex
+    x.fail_place = True
+    with pytest.raises(E.ExecutorRefusal):
+        e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
+    cid = x.placed[0]["cloid"]
+    x.fail_place = False
+    x.pos = {"BTC": 1.0}               # l'ordre ÉTAIT passé
+    e.reconcile()
+    assert e.state()[cid]["state"] == E.FILLED
+
+
+# --------------------------------------------------- redémarrage
+
+def test_the_state_is_a_function_of_the_file_not_of_memory(tmp_path):
+    """LE REDÉMARRAGE AVEC POSITION OUVERTE (précondition V5.2 §12.1). Un
+    nouvel exécuteur, sur le même fichier, retrouve exactement le même
+    état — sans rien avoir gardé en mémoire."""
+    p = tmp_path / "orders.jsonl"
+    x = FakeExchange()
+    e1 = E.Executor(E.Journal(p), x, candidate=CAND)
+    e1.submit(coin="BTC", side=1, sz=2.0, boundary=BOUNDARY)
+    e1.record_fill(x.placed[0]["cloid"], "BTC", 1.0, 2.0)
+    before = e1.state()
+    e2 = E.Executor(E.Journal(p), FakeExchange(), candidate=CAND)
+    assert e2.state() == before
+    assert E.blocked_coins(e2.state()) == ["BTC"]
+
+
+# --------------------------------------------------- stop et heartbeat
+
+def test_the_stop_lives_at_the_exchange(ex):
+    """Un stop tenu côté client disparaît avec le processus — c'est
+    exactement au moment où l'exécuteur tombe qu'on en a besoin."""
+    e, x, _ = ex
+    e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
+    cid = x.placed[0]["cloid"]
+    e.record_fill(cid, "BTC", 1.0, 1.0)
+    assert e.unprotected() == ["BTC"]
+    e.place_stop(cid, "BTC", 50000.0)
+    assert e.unprotected() == []
+    assert any(o.get("kind") == "stop" for o in x.placed)
+    assert all(o.get("reduce_only") for o in x.placed
+               if o.get("kind") == "stop")
+
+
+def test_an_open_position_without_a_stop_is_reported(ex):
+    """Une position vivante sans stop est la seule chose qui puisse
+    dépasser la perte maximale déclarée pendant que personne ne regarde."""
+    e, x, _ = ex
+    e.submit(coin="ETH", side=-1, sz=1.0, boundary=BOUNDARY)
+    e.record_fill(x.placed[0]["cloid"], "ETH", 1.0, 1.0)
+    assert "ETH" in e.unprotected()
+
+
+def test_a_stale_heartbeat_arms_the_kill_switch_BY_ITSELF(ex):
+    """Une sécurité qui exige qu'un humain la déclenche est une sécurité
+    qui n'agit pas la nuit."""
+    e, _, j = ex
+    j.append({"event": "heartbeat", "t": 1000})
+    assert e.check_heartbeat(now=1000 + 60)["stale"] is False
+    assert not e.killed()
+    assert e.check_heartbeat(now=1000 + 100000)["stale"] is True
+    assert e.killed()
+
+
+def test_an_ABSENT_heartbeat_is_stale_not_fresh(ex):
+    """Absent n'est pas frais — la même règle que partout ailleurs ici."""
+    e, _, _ = ex
+    assert e.check_heartbeat(now=1_000_000)["stale"] is True
+    assert e.killed()
+
+
+# ------------------------------------------------------ coupe-circuit
+
+def test_the_kill_switch_forbids_new_exposure(ex):
+    e, _, _ = ex
+    e.arm_kill_switch("test")
+    with pytest.raises(E.ExecutorRefusal, match="coupe-circuit"):
+        e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
+
+
+def test_the_kill_switch_still_allows_GETTING_FLAT(ex):
+    """Un coupe-circuit qui empêche de se mettre à plat est un piège, pas
+    une sécurité."""
+    e, x, _ = ex
+    e.arm_kill_switch("test")
+    e.submit(coin="BTC", side=-1, sz=1.0, boundary=BOUNDARY,
+             intent="close", reduce_only=True)
+    assert x.placed and x.placed[0]["reduce_only"] is True
+
+
+def test_the_last_line_decides_whether_the_switch_is_armed(ex):
+    """Append-only : un désarmement est une ligne de plus, jamais une
+    édition, et l'historique garde qui a coupé quoi et quand."""
+    e, _, _ = ex
+    e.arm_kill_switch("incident")
+    assert e.killed()
+    e.disarm_kill_switch("incident résolu et expliqué")
+    assert not e.killed()
+    assert sum(1 for ln in e.j.read()
+               if ln.get("event") == "kill_switch") == 2
+
+
+def test_an_unknown_journal_event_is_refused(ex):
+    """Un événement que le rejeu ignore disparaît de l'état — et l'état
+    décide d'engager du capital."""
+    e, _, j = ex
+    with pytest.raises(E.ExecutorRefusal, match="event inconnu"):
+        j.append({"event": "oops", "cloid": "0x1"})
+
+
+# ------------------------------------------------------- l'ordre rejeté
+
+def test_a_rejected_order_is_journalled_and_does_not_block_forever(ex):
+    e, x, _ = ex
+    x.reject = True
+    out = e.submit(coin="BTC", side=1, sz=1.0, boundary=BOUNDARY)
+    assert out["state"] == E.REJECTED
+    assert e.state()[out["cloid"]]["state"] == E.REJECTED
+    assert "BTC" not in E.blocked_coins(e.state())

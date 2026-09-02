@@ -1,0 +1,576 @@
+"""L'EXÉCUTEUR HYPERLIQUID — la machine à états, le journal, la
+réconciliation. Aucun réseau, aucune clé, aucune dépendance.
+
+`docs/ROADMAP-V5.2.md` étape F : « Exécuteur HL : SDK, agent wallet,
+machine à états TARGET→SUBMITTED→PARTIAL→FILLED→RECONCILED, réconciliateur
+idempotent, kill switch ». Ce module est tout sauf le transport : c'est là
+que vit la justesse, et c'est la partie qu'on peut prouver sans clé, sans
+argent et sans exchange.
+
+`BRIQUES.md` ligne 28 : « **Moteur d'ordres LIVE — N'EXISTE PAS** — jamais
+construit (étape F jamais atteinte). Les simulateurs ci-dessus n'en
+tiennent pas lieu. » C'est donc du neuf, et la règle de conservation est
+respectée : rien de réutilisable n'existait.
+
+LA SEULE ERREUR QUI COÛTE DE L'ARGENT RÉEL
+-------------------------------------------
+Croire plat ce qui ne l'est pas. Tout le reste se rattrape ; une position
+oubliée sur un exchange, non. D'où la forme de ce module :
+
+  - **l'INTENTION est écrite AVANT l'appel réseau.** C'est ce qui rend le
+    redémarrage possible : un plantage entre l'envoi et l'accusé de
+    réception laisse une intention sans réponse, que le rejeu relit comme
+    `UNKNOWN` — pas comme « rien ne s'est passé ». L'ordre inverse
+    (envoyer puis journaliser) perd exactement les ordres qu'on a le plus
+    besoin de retrouver ;
+  - **`UNKNOWN` est un état de PREMIÈRE CLASSE**, pas un code d'erreur. Il
+    ne se résout que par réconciliation contre l'exchange, jamais par une
+    hypothèse, jamais par expiration ;
+  - **`UNKNOWN` BLOQUE.** Tant qu'un coin porte un ordre indéterminé,
+    aucune nouvelle intention ne peut être écrite pour lui. Un exécuteur
+    qui continue à travailler par-dessus une incertitude construit deux
+    positions là où il en croit une.
+
+L'IDEMPOTENCE EST DANS L'IDENTIFIANT, PAS DANS LA PRUDENCE
+-----------------------------------------------------------
+Chaque ordre porte un `cloid` DÉRIVÉ de façon déterministe de (candidat,
+coin, frontière de barre, intention). Un réessai après timeout renvoie le
+MÊME identifiant : c'est l'exchange qui déduplique, et la réconciliation
+retrouve l'ordre par cet identifiant même si l'accusé de réception s'est
+perdu. Un `cloid` aléatoire par tentative transformerait chaque timeout
+réseau en doublon potentiel, et la prudence de l'appelant serait la seule
+chose entre nous et une position double.
+
+CE QUE CE MODULE NE FAIT PAS
+-----------------------------
+Il ne signe rien, n'ouvre aucune socket et ne connaît aucune clé. Le
+transport est injecté (`Exchange`), pour la même raison que la batterie du
+crash-test prend son `measure` : ce qui doit être prouvé se prouve sur des
+pannes provoquées, et une machine à états soudée à un vrai exchange est
+une machine à états qu'on ne teste que quand il est trop tard.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import time
+from pathlib import Path
+
+# --------------------------------------------------------------- états
+
+INTENT = "INTENT"           # décidé et journalisé, RIEN n'est encore parti
+SUBMITTED = "SUBMITTED"     # envoyé, accusé de réception reçu
+PARTIAL = "PARTIAL"         # exécuté en partie
+FILLED = "FILLED"           # exécuté en totalité
+CANCELLED = "CANCELLED"     # annulé avant exécution complète
+REJECTED = "REJECTED"       # refusé par l'exchange
+UNKNOWN = "UNKNOWN"         # envoyé, issue INCONNUE — bloque tout
+RECONCILED = "RECONCILED"   # notre vue == la vue de l'exchange. Terminal.
+
+STATES = (INTENT, SUBMITTED, PARTIAL, FILLED, CANCELLED, REJECTED,
+          UNKNOWN, RECONCILED)
+
+#: Les transitions LÉGALES, et rien d'autre. Fail-closed : ce qui n'est pas
+#: écrit ici est refusé, pas toléré.
+#:
+#: Deux asymétries voulues :
+#:   - `UNKNOWN` est atteignable depuis TOUT état non terminal, parce que
+#:     n'importe quel appel réseau peut ne pas répondre ;
+#:   - `UNKNOWN` ne se quitte QUE par réconciliation. Il n'expire pas, il
+#:     ne se « présume » pas résolu : la seule sortie est d'avoir demandé à
+#:     l'exchange ce qu'il croit, lui.
+TRANSITIONS = {
+    INTENT: (SUBMITTED, REJECTED, UNKNOWN, CANCELLED),
+    SUBMITTED: (PARTIAL, FILLED, CANCELLED, REJECTED, UNKNOWN),
+    PARTIAL: (PARTIAL, FILLED, CANCELLED, UNKNOWN),
+    FILLED: (RECONCILED, UNKNOWN),
+    CANCELLED: (RECONCILED, UNKNOWN),
+    REJECTED: (RECONCILED,),
+    UNKNOWN: (PARTIAL, FILLED, CANCELLED, REJECTED, RECONCILED),
+    RECONCILED: (),
+}
+
+#: Un ordre dans un de ces états n'attend plus rien de l'exchange.
+TERMINAL = (RECONCILED,)
+
+#: Un ordre dans un de ces états EMPÊCHE toute nouvelle intention sur le
+#: même coin. `UNKNOWN` en fait partie, et c'est le cœur du module.
+BLOCKING = (INTENT, SUBMITTED, PARTIAL, UNKNOWN)
+
+#: Vocabulaire du journal. Fermé : un événement que le rejeu ignore est un
+#: événement qui disparaît de l'état, et l'état décide d'engager du capital.
+EVENTS = ("intent", "ack", "fill", "cancel", "reject", "unknown",
+          "reconcile", "heartbeat", "kill_switch", "stop_placed",
+          "stop_removed", "infra_fix")
+
+
+class ExecutorRefusal(Exception):
+    """Refus plutôt qu'action sur un état incertain. Chaque site de levée
+    est un chemin par lequel l'exécuteur agirait sans savoir où il en
+    est — c'est-à-dire par lequel il perdrait de l'argent réel."""
+
+
+# ---------------------------------------------------------- identifiants
+
+def cloid(candidate: str, coin: str, boundary: int, intent: str) -> str:
+    """L'identifiant client, DÉRIVÉ — jamais tiré au sort.
+
+    Même (candidat, coin, frontière, intention) => même identifiant, donc
+    un réessai après timeout est le MÊME ordre pour l'exchange, et la
+    réconciliation le retrouve même quand l'accusé de réception s'est
+    perdu. Un identifiant aléatoire par tentative ferait de chaque timeout
+    réseau un doublon possible, et la seule protection serait que
+    l'appelant pense à ne pas réessayer.
+
+    Format Hyperliquid : 128 bits en hexadécimal préfixé.
+    """
+    raw = f"{candidate}|{coin}|{boundary}|{intent}".encode("utf-8")
+    return "0x" + hashlib.sha256(raw).hexdigest()[:32]
+
+
+# --------------------------------------------------------------- journal
+
+class Journal:
+    """Journal append-only des intentions, ordres, accusés, exécutions et
+    réconciliations. Le fichier EST l'état ; rien n'est gardé en mémoire
+    entre deux exécutions du processus.
+
+    Une ligne ne se modifie jamais. Une correction est une ligne de plus,
+    ce qui laisse voir ce qu'on croyait au moment où on le croyait — la
+    seule chose qui permette, après coup, de comprendre une divergence.
+    """
+
+    def __init__(self, path):
+        self.path = Path(path)
+
+    def append(self, rec: dict) -> dict:
+        ev = rec.get("event")
+        if ev not in EVENTS:
+            raise ExecutorRefusal(
+                f"event inconnu {ev!r} — le rejeu l'ignorerait, donc l'état "
+                f"reconstruit serait faux ({EVENTS})")
+        rec.setdefault("t", int(time.time()))
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with open(self.path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(rec, sort_keys=True, ensure_ascii=False)
+                     + "\n")
+            fh.flush()
+        return rec
+
+    def read(self) -> list:
+        if not self.path.exists():
+            return []
+        out = []
+        for n, ln in enumerate(
+                self.path.read_text(encoding="utf-8").splitlines(), 1):
+            if not ln.strip():
+                continue
+            try:
+                out.append(json.loads(ln))
+            except ValueError as e:
+                # UNE LIGNE TRONQUÉE EST LE CAS NORMAL D'UN CRASH, pas une
+                # anomalie exotique : le processus est mort en écrivant. La
+                # sauter serait perdre précisément l'ordre dont on ignore
+                # le sort. On refuse, et l'opérateur réconcilie.
+                raise ExecutorRefusal(
+                    f"{self.path}:{n} illisible ({e}) — probablement un "
+                    "arrêt brutal pendant l'écriture. Cette ligne est "
+                    "justement celle dont l'issue est inconnue : la sauter "
+                    "reviendrait à déclarer plat un ordre peut-être passé. "
+                    "Réconcilier contre l'exchange avant toute action")
+        return out
+
+
+# ----------------------------------------------------------- reconstruction
+
+def replay(lines: list) -> dict:
+    """{cloid: ordre} — l'état de chaque ordre, reconstruit du journal SEUL.
+
+    C'EST LE REDÉMARRAGE. Le processus peut mourir à n'importe quel point ;
+    ce qui compte est que l'état d'après soit une FONCTION du fichier, pas
+    un souvenir. Les transitions illégales lèvent : un journal qui décrit
+    une trajectoire impossible décrit un état qui n'a jamais existé, et
+    agir dessus serait pire que s'arrêter.
+
+    Le cas qui justifie tout le reste : une `intent` sans `ack`, sans
+    `reject` et sans `unknown` — le processus est mort entre le journal et
+    le réseau. Elle reste `INTENT`, ce qui BLOQUE le coin. Elle ne devient
+    jamais « rien ne s'est passé ».
+    """
+    orders: dict = {}
+    for i, ln in enumerate(lines, 1):
+        ev, cid = ln.get("event"), ln.get("cloid")
+        if ev in ("heartbeat", "kill_switch", "infra_fix") or not cid:
+            continue
+        target = {
+            "intent": INTENT, "ack": SUBMITTED, "cancel": CANCELLED,
+            "reject": REJECTED, "unknown": UNKNOWN,
+        }.get(ev)
+        if ev == "fill":
+            filled = ln.get("filled_sz", 0) + orders.get(cid, {}).get(
+                "filled_sz", 0)
+            total = ln.get("total_sz") or orders.get(cid, {}).get("sz")
+            target = FILLED if (total is not None
+                                and filled >= total) else PARTIAL
+        elif ev == "reconcile":
+            target = ln.get("state", RECONCILED)
+        elif ev in ("stop_placed", "stop_removed"):
+            o = orders.get(cid)
+            if o is not None:
+                o["stop"] = ev == "stop_placed"
+            continue
+        if target is None:
+            continue
+        cur = orders.get(cid)
+        if cur is None:
+            if target != INTENT:
+                # UN ORDRE QUI APPARAÎT DÉJÀ ENVOYÉ n'a pas d'intention
+                # journalisée : soit une ligne manque, soit quelqu'un a
+                # court-circuité le journal. Dans les deux cas l'exécuteur
+                # ne sait pas ce qu'il a fait.
+                raise ExecutorRefusal(
+                    f"journal ligne {i} : {cid} apparaît en {target} sans "
+                    "intention journalisée. L'intention s'écrit AVANT "
+                    "l'appel réseau ; sans elle on ne peut pas savoir ce "
+                    "qui a été demandé")
+            orders[cid] = {"cloid": cid, "state": INTENT,
+                           "coin": ln.get("coin"), "side": ln.get("side"),
+                           "sz": ln.get("sz"), "filled_sz": 0,
+                           "boundary": ln.get("boundary"), "stop": False,
+                           "reduce_only": bool(ln.get("reduce_only"))}
+            continue
+        if target != cur["state"] and target not in TRANSITIONS[cur["state"]]:
+            raise ExecutorRefusal(
+                f"journal ligne {i} : transition ILLÉGALE {cur['state']} -> "
+                f"{target} pour {cid}. Depuis {cur['state']}, seules "
+                f"{TRANSITIONS[cur['state']]} existent — un journal qui "
+                "décrit une trajectoire impossible décrit un état qui n'a "
+                "jamais existé")
+        if ev == "fill":
+            cur["filled_sz"] = cur.get("filled_sz", 0) + ln.get("filled_sz", 0)
+            if ln.get("total_sz"):
+                cur["sz"] = ln["total_sz"]
+        cur["state"] = target
+    return orders
+
+
+def position_book(orders: dict) -> dict:
+    """{coin: état} — ce que l'exécuteur croit détenir, et sa certitude.
+
+    `UNKNOWN` gagne toujours. Un coin qui porte le moindre ordre
+    indéterminé est indéterminé, même si d'autres ordres du même coin sont
+    parfaitement clairs : on ne sait pas ce qui est ouvert, et le reste
+    des certitudes n'y change rien.
+    """
+    book: dict = {}
+    for o in orders.values():
+        coin = o.get("coin")
+        if not coin:
+            continue
+        if o["state"] == UNKNOWN:
+            book[coin] = UNKNOWN
+            continue
+        if book.get(coin) == UNKNOWN:
+            continue
+        if o["state"] in (FILLED, PARTIAL, RECONCILED) and o["filled_sz"]:
+            signed = o["filled_sz"] * (1 if o.get("side") == 1 else -1)
+            if o.get("reduce_only"):
+                signed = -signed
+            book[coin] = book.get(coin, 0)
+            book[coin] = (book[coin] if isinstance(book[coin], (int, float))
+                          else 0) + signed
+        elif o["state"] in BLOCKING:
+            book.setdefault(coin, 0)
+    return book
+
+
+def blocked_coins(orders: dict) -> list:
+    """Les coins sur lesquels aucune intention nouvelle n'est permise."""
+    return sorted({o["coin"] for o in orders.values()
+                   if o["state"] in BLOCKING and o.get("coin")})
+
+
+def unknown_orders(orders: dict) -> list:
+    return sorted(c for c, o in orders.items() if o["state"] == UNKNOWN)
+
+
+# ------------------------------------------------------------- l'exchange
+
+class Exchange:
+    """Le transport, INJECTÉ. Interface minimale et suffisante.
+
+    Injecté plutôt que codé ici, pour la raison qui vaut aussi pour la
+    batterie du crash-test : ce qui doit être prouvé — reprise après
+    plantage, doublon, exécution partielle, désynchronisation — se prouve
+    sur des pannes PROVOQUÉES. Une machine à états soudée à un vrai
+    exchange n'est testée que le jour où il est trop tard.
+    """
+
+    def place(self, order: dict) -> dict:
+        raise NotImplementedError
+
+    def cancel(self, cloid: str) -> dict:
+        raise NotImplementedError
+
+    def open_orders(self) -> list:
+        raise NotImplementedError
+
+    def positions(self) -> list:
+        raise NotImplementedError
+
+    def fills(self, since: int) -> list:
+        raise NotImplementedError
+
+
+# ------------------------------------------------------------- l'exécuteur
+
+class Executor:
+    """La machine à états, au-dessus du journal et d'un transport.
+
+    Invariants tenus par le code, pas par l'appelant :
+
+      1. rien ne part sur le réseau avant que l'intention soit journalisée
+         ET écrite sur disque ;
+      2. aucune action nouvelle tant qu'un ordre indéterminé traîne — la
+         réconciliation d'abord ;
+      3. la réconciliation est idempotente : la relancer deux fois donne le
+         même état, parce qu'elle compare par identifiant client et écrit
+         des lignes, jamais des deltas ;
+      4. le coupe-circuit interdit toute NOUVELLE exposition, jamais la
+         sortie d'une position existante — un coupe-circuit qui empêche de
+         se mettre à plat est un piège, pas une sécurité.
+    """
+
+    def __init__(self, journal: Journal, exchange: Exchange, *,
+                 candidate: str, heartbeat_max_s: int = 900):
+        self.j = journal
+        self.x = exchange
+        self.candidate = candidate
+        self.heartbeat_max_s = heartbeat_max_s
+
+    # -- lecture d'état -------------------------------------------------
+    def state(self) -> dict:
+        return replay(self.j.read())
+
+    def killed(self) -> bool:
+        """Le coupe-circuit est-il armé ? Dernière ligne qui en parle."""
+        armed = False
+        for ln in self.j.read():
+            if ln.get("event") == "kill_switch":
+                armed = bool(ln.get("armed"))
+        return armed
+
+    def arm_kill_switch(self, why: str) -> None:
+        self.j.append({"event": "kill_switch", "armed": True, "why": why,
+                       "candidate": self.candidate})
+
+    def disarm_kill_switch(self, why: str) -> None:
+        self.j.append({"event": "kill_switch", "armed": False, "why": why,
+                       "candidate": self.candidate})
+
+    # -- le heartbeat et son fail-safe ----------------------------------
+    def beat(self) -> None:
+        self.j.append({"event": "heartbeat", "candidate": self.candidate})
+
+    def heartbeat_age(self, now: "int | None" = None) -> "int | None":
+        now = now if now is not None else int(time.time())
+        last = max((ln["t"] for ln in self.j.read()
+                    if ln.get("event") == "heartbeat"), default=None)
+        return None if last is None else now - last
+
+    def check_heartbeat(self, now: "int | None" = None) -> dict:
+        """Un exécuteur muet est un exécuteur dont personne ne sait s'il
+        tient une position. Passé le délai, le coupe-circuit s'arme TOUT
+        SEUL : la sécurité qui exige qu'un humain la déclenche est une
+        sécurité qui n'agit pas la nuit.
+
+        Un heartbeat ABSENT (aucun encore écrit) n'est pas « frais ». Il
+        est inconnu, donc traité comme périmé — même règle que partout
+        ailleurs ici.
+        """
+        age = self.heartbeat_age(now)
+        stale = age is None or age > self.heartbeat_max_s
+        if stale and not self.killed():
+            self.arm_kill_switch(
+                f"heartbeat périmé (âge={age}s > {self.heartbeat_max_s}s) — "
+                "un exécuteur muet peut tenir une position que personne ne "
+                "surveille ; aucune nouvelle exposition tant que ce n'est "
+                "pas expliqué"
+                if age is not None else
+                "aucun heartbeat journalisé — absent n'est pas frais")
+        return {"age_s": age, "stale": stale, "max_s": self.heartbeat_max_s}
+
+    # -- le chemin d'un ordre -------------------------------------------
+    def submit(self, *, coin: str, side: int, sz: float, boundary: int,
+               intent: str = "open", reduce_only: bool = False,
+               px: "float | None" = None) -> dict:
+        """Journalise l'intention, PUIS envoie. Jamais l'inverse.
+
+        Les refus, dans l'ordre où ils comptent : coupe-circuit armé
+        (aucune exposition nouvelle), coin bloqué (un ordre en vol ou
+        indéterminé), ordre déjà connu (l'identifiant est déterministe,
+        donc un doublon se voit avant de partir).
+        """
+        cid = cloid(self.candidate, coin, boundary, intent)
+        orders = self.state()
+        if self.killed() and not reduce_only:
+            raise ExecutorRefusal(
+                "coupe-circuit ARMÉ — aucune exposition nouvelle. Une "
+                "sortie (reduce_only) reste permise : un coupe-circuit qui "
+                "empêche de se mettre à plat est un piège")
+        existing = orders.get(cid)
+        if existing is not None:
+            if existing["state"] in TERMINAL:
+                raise ExecutorRefusal(
+                    f"{cid} est déjà terminé ({existing['state']}) — le "
+                    "renvoyer serait un second ordre sous une identité qui "
+                    "en désigne un premier")
+            # RÉESSAI IDEMPOTENT : même identifiant, donc l'exchange
+            # déduplique. C'est le chemin normal après un timeout, pas une
+            # exception.
+            return self._send(existing, px)
+        if coin in blocked_coins(orders):
+            raise ExecutorRefusal(
+                f"{coin} porte déjà un ordre en vol ou INDÉTERMINÉ "
+                f"({[o['state'] for o in orders.values() if o.get('coin') == coin]}) "
+                "— réconcilier d'abord. Travailler par-dessus une "
+                "incertitude construit deux positions là où on en croit une")
+        rec = self.j.append({
+            "event": "intent", "cloid": cid, "coin": coin, "side": side,
+            "sz": sz, "boundary": boundary, "intent": intent,
+            "reduce_only": reduce_only, "candidate": self.candidate})
+        return self._send({"cloid": cid, "coin": coin, "side": side,
+                           "sz": sz, "state": INTENT, "filled_sz": 0,
+                           "reduce_only": reduce_only,
+                           "boundary": boundary}, px, rec)
+
+    def _send(self, order: dict, px, _intent_rec=None) -> dict:
+        try:
+            ack = self.x.place({"cloid": order["cloid"], "coin": order["coin"],
+                                "side": order["side"], "sz": order["sz"],
+                                "px": px,
+                                "reduce_only": order.get("reduce_only",
+                                                         False)})
+        except Exception as e:
+            # L'ÉCHEC RÉSEAU NE DIT RIEN SUR L'ORDRE. Il peut être arrivé,
+            # avoir été accepté, et la réponse s'être perdue. C'est le cas
+            # exact pour lequel UNKNOWN existe.
+            self.j.append({"event": "unknown", "cloid": order["cloid"],
+                           "coin": order["coin"],
+                           "why": f"envoi sans réponse : {type(e).__name__} "
+                                  f"{str(e)[:120]}",
+                           "candidate": self.candidate})
+            raise ExecutorRefusal(
+                f"{order['cloid']} : envoi sans réponse — état INDÉTERMINÉ, "
+                "réconcilier avant toute action sur ce coin") from e
+        if ack.get("status") == "rejected":
+            self.j.append({"event": "reject", "cloid": order["cloid"],
+                           "coin": order["coin"],
+                           "why": str(ack.get("why"))[:200],
+                           "candidate": self.candidate})
+            return {"state": REJECTED, "cloid": order["cloid"], "ack": ack}
+        self.j.append({"event": "ack", "cloid": order["cloid"],
+                       "coin": order["coin"], "oid": ack.get("oid"),
+                       "candidate": self.candidate})
+        return {"state": SUBMITTED, "cloid": order["cloid"], "ack": ack}
+
+    def record_fill(self, cid: str, coin: str, filled_sz: float,
+                    total_sz: float) -> dict:
+        """Une exécution, partielle ou totale. Les tailles s'ACCUMULENT :
+        trois exécutions partielles de 1/3 font un ordre plein, et c'est
+        le journal qui l'établit, pas un drapeau que quelqu'un met à jour."""
+        return self.j.append({"event": "fill", "cloid": cid, "coin": coin,
+                              "filled_sz": filled_sz, "total_sz": total_sz,
+                              "candidate": self.candidate})
+
+    # -- la réconciliation ----------------------------------------------
+    def reconcile(self) -> dict:
+        """Comparer notre vue à celle de l'exchange, et écrire l'écart.
+
+        IDEMPOTENTE : elle compare par identifiant client et journalise un
+        état, jamais un delta. La relancer deux fois donne le même
+        résultat — ce qui est indispensable, parce qu'elle tourne
+        précisément quand on ne sait plus combien de fois quelque chose a
+        eu lieu.
+
+        C'est la SEULE sortie de `UNKNOWN`. Un ordre indéterminé ne se
+        résout pas par expiration ni par supposition : on demande à
+        l'exchange ce qu'il croit, et on écrit sa réponse.
+        """
+        orders = self.state()
+        try:
+            open_orders = {o.get("cloid"): o for o in self.x.open_orders()}
+            positions = {p.get("coin"): p for p in self.x.positions()}
+        except Exception as e:
+            raise ExecutorRefusal(
+                f"réconciliation impossible ({type(e).__name__}) — l'état "
+                "reste INDÉTERMINÉ. Ne rien faire est le comportement "
+                "correct : agir sans savoir est la seule erreur qui coûte "
+                "du capital") from e
+        resolved, drift = [], []
+        for cid, o in sorted(orders.items()):
+            if o["state"] in TERMINAL:
+                continue
+            live = open_orders.get(cid)
+            if live is not None:
+                continue                      # toujours en vol, rien à dire
+            pos = positions.get(o["coin"])
+            held = float(pos.get("sz", 0)) if pos else 0.0
+            if o["state"] == UNKNOWN:
+                # L'exchange ne le connaît plus et ne porte rien : l'ordre
+                # n'est jamais passé. C'est la seule lecture qui autorise
+                # à déclarer plat, et elle vient de l'exchange, pas de nous.
+                state = FILLED if held else CANCELLED
+                self.j.append({"event": "reconcile", "cloid": cid,
+                               "coin": o["coin"], "state": state,
+                               "exchange_sz": held,
+                               "why": "levée d'INDÉTERMINÉ par l'exchange",
+                               "candidate": self.candidate})
+                resolved.append(cid)
+                continue
+            ours = o.get("filled_sz", 0) * (1 if o.get("side") == 1 else -1)
+            if abs(held - abs(ours)) > 1e-9 and o["state"] in (FILLED,
+                                                               PARTIAL):
+                drift.append({"cloid": cid, "coin": o["coin"],
+                              "ours": ours, "exchange": held})
+            self.j.append({"event": "reconcile", "cloid": cid,
+                           "coin": o["coin"], "state": RECONCILED,
+                           "exchange_sz": held, "candidate": self.candidate})
+        if drift:
+            # DÉSYNCHRONISATION : notre livre et celui de l'exchange ne
+            # disent pas la même chose. Le coupe-circuit s'arme, parce que
+            # continuer à dimensionner sur un livre faux est la manière la
+            # plus directe de dépasser la perte maximale déclarée.
+            self.arm_kill_switch(
+                "désynchronisation avec l'exchange : "
+                + json.dumps(drift, sort_keys=True))
+        self.beat()
+        return {"resolved": resolved, "drift": drift,
+                "orders": len(orders),
+                "unknown_remaining": unknown_orders(self.state())}
+
+    # -- les stops côté exchange ----------------------------------------
+    def place_stop(self, cid: str, coin: str, trigger_px: float) -> dict:
+        """Le stop vit CHEZ L'EXCHANGE, pas dans ce processus.
+
+        Un stop tenu côté client disparaît avec le processus : c'est
+        exactement au moment où l'exécuteur tombe qu'on en a besoin. Il est
+        journalisé pour que le rejeu sache qu'une position est protégée —
+        et surtout pour qu'il sache quand elle ne l'est pas.
+        """
+        ack = self.x.place({"cloid": cid + "s", "coin": coin,
+                            "trigger_px": trigger_px, "reduce_only": True,
+                            "kind": "stop"})
+        return self.j.append({"event": "stop_placed", "cloid": cid,
+                              "coin": coin, "trigger_px": trigger_px,
+                              "oid": ack.get("oid"),
+                              "candidate": self.candidate})
+
+    def unprotected(self) -> list:
+        """Positions ouvertes SANS stop à l'exchange. Une position vivante
+        sans stop est la seule chose qui puisse dépasser la perte maximale
+        déclarée pendant que personne ne regarde."""
+        return sorted({o["coin"] for o in self.state().values()
+                       if o["state"] in (FILLED, PARTIAL)
+                       and o.get("filled_sz") and not o.get("stop")
+                       and not o.get("reduce_only")})

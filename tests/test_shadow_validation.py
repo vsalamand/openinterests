@@ -1,0 +1,274 @@
+"""LA VALIDATION TECHNIQUE — le scellement, la parité, et l'indéterminé.
+
+Étape S3 de `docs/MACHINE-V2.md`. Trois propriétés valent tous les autres
+tests de ce fichier :
+
+  1. la performance paper part CHIFFRÉE et le journal lisible refuse
+     mécaniquement tout champ dont un P&L se déduirait (§S3.3, §6.5) ;
+  2. une position dont l'état ne peut pas être déterminé est `UNKNOWN`,
+     jamais « pas de position » — et `UNKNOWN` bloque ;
+  3. les horloges du gate sont mesurées séparément, et celle qui retient
+     est NOMMÉE : « pas prêt » n'est pas une information exploitable.
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from openinterests.research.machine import shadow as SH   # noqa: E402
+
+KEY = b"cle-de-test-jamais-celle-de-production"
+DAY = 86400
+
+
+# ------------------------------------------------------------ scellement
+
+def test_the_seal_round_trips():
+    """Un scellé que personne ne peut ouvrir n'est pas un scellement,
+    c'est une destruction de données : un regard pré-enregistré doit
+    pouvoir exister un jour."""
+    payload = {"entry_open": 63421.5, "side": 1, "bar": 1788321600}
+    c = SH.seal(payload, KEY, "n1")
+    assert SH.unseal(c, KEY, "n1") == payload
+
+
+def test_the_sealed_text_contains_no_readable_number():
+    """Le mode de défaillance réel n'est pas l'attaque, c'est le coup
+    d'œil : lire « juste une fois » le P&L paper transformerait la
+    validation technique en regard non compté (§6.5)."""
+    c = SH.seal({"entry_open": 63421.5}, KEY, "n1")
+    assert "63421" not in c and "entry_open" not in c
+
+
+def test_a_different_nonce_gives_a_different_ciphertext():
+    """Sinon deux entrées au même prix se reconnaîtraient à l'œil."""
+    p = {"entry_open": 100.0}
+    assert SH.seal(p, KEY, "a") != SH.seal(p, KEY, "b")
+
+
+def test_the_key_never_appears_beside_what_it_seals():
+    """L'empreinte identifie la clé pour un regard futur sans jamais la
+    révéler."""
+    fp = SH.key_fingerprint(KEY)
+    assert len(fp) == 16 and KEY.hex() not in fp and "cle-de-test" not in fp
+
+
+def test_a_missing_key_REFUSES_instead_of_writing_in_clear(monkeypatch,
+                                                           tmp_path):
+    """Un collecteur qui se rabat sur du clair quand la clé manque n'a pas
+    de scellement — il en a l'apparence, ce qui est pire, parce que
+    personne ne va vérifier une garantie qu'il croit déjà acquise."""
+    monkeypatch.delenv(SH.KEY_ENV, raising=False)
+    monkeypatch.setattr(SH, "KEY_FILE", tmp_path / "absente.key")
+    with pytest.raises(SH.ShadowRefusal, match="aucune clé"):
+        SH.load_key()
+
+
+@pytest.mark.parametrize("field", ["px", "entry_px", "pnl", "r_net",
+                                   "marks", "equity", "notional"])
+def test_the_clear_journal_refuses_anything_a_pnl_could_come_from(field):
+    """Un seul prix suffit à reconstruire une performance."""
+    with pytest.raises(SH.ShadowRefusal, match="interdits"):
+        SH.check_clear({"event": "enter", "coin": "BTC", field: 1.0})
+
+
+def test_the_clear_journal_refuses_an_event_the_replayer_ignores():
+    """Un événement que le rejeu ne connaît pas disparaît du livre de
+    positions, et le livre décide si un coin est libre."""
+    with pytest.raises(SH.ShadowRefusal, match="event inconnu"):
+        SH.check_clear({"event": "profit", "coin": "BTC"})
+
+
+# ------------------------------------------- UNKNOWN n'est jamais FLAT
+
+def test_a_coin_never_seen_is_flat_but_a_coin_lost_is_UNKNOWN():
+    """La distinction qui compte : « rien ne s'est jamais passé » contre
+    « quelque chose s'est passé et on ne sait pas quoi »."""
+    book = SH.replay([{"event": "unknown", "coin": "ETH", "t": 1}])
+    assert book["ETH"] == SH.UNKNOWN
+    assert SH.tradable(book, "BTC") is True      # jamais vu = plat
+    assert SH.tradable(book, "ETH") is False     # perdu = bloqué
+
+
+def test_an_entry_without_a_side_is_UNKNOWN_not_flat():
+    """Une entrée qui ne dit pas dans quel sens elle est partie est
+    exactement le cas pour lequel l'état indéterminé existe."""
+    assert SH.replay([{"event": "enter", "coin": "BTC", "t": 1}])["BTC"] \
+        == SH.UNKNOWN
+
+
+def test_a_reconciliation_to_an_unknown_state_RAISES():
+    """Une réconciliation qui ne sait pas dans quel état elle remet le
+    livre ne réconcilie rien."""
+    with pytest.raises(SH.ShadowRefusal, match="état inconnu"):
+        SH.replay([{"event": "reconcile", "coin": "BTC", "state": "PEUT-"
+                    "ÊTRE", "t": 1}])
+
+
+def test_the_book_is_rebuilt_from_the_journal_alone():
+    """C'EST LE REDÉMARRAGE. Le livre n'est jamais gardé en mémoire entre
+    deux exécutions : un plantage laisse un état recalculable, pas un état
+    perdu."""
+    lines = [{"event": "enter", "coin": "BTC", "side": 1, "t": 1},
+             {"event": "enter", "coin": "ETH", "side": -1, "t": 2},
+             {"event": "exit", "coin": "BTC", "t": 3},
+             {"event": "unknown", "coin": "SOL", "t": 4}]
+    assert SH.replay(lines) == {"BTC": SH.FLAT, "ETH": SH.SHORT,
+                                "SOL": SH.UNKNOWN}
+    assert SH.unknown_coins(SH.replay(lines)) == ["SOL"]
+
+
+def test_a_reconciliation_can_clear_an_unknown():
+    """La seule sortie de l'indéterminé, et elle vient d'un constat, pas
+    d'une supposition."""
+    lines = [{"event": "unknown", "coin": "SOL", "t": 1},
+             {"event": "reconcile", "coin": "SOL", "state": SH.FLAT,
+              "t": 2}]
+    assert SH.tradable(SH.replay(lines), "SOL") is True
+
+
+# ---------------------------------------------------------- la parité
+
+def test_data_parity_names_the_field_that_moved():
+    """« La parité a échoué » n'est pas quelque chose sur quoi on peut
+    agir ; « l'open interest de BTC à telle barre a changé » l'est."""
+    prev = {"BTC": [{"t": 100, "o": 1.0, "c": 2.0, "oi": 50.0}]}
+    cur = {"BTC": [{"t": 100, "o": 1.0, "c": 2.0, "oi": 51.0}]}
+    r = SH.data_parity(prev, cur)
+    assert not r["ok"]
+    assert r["mismatches"][0]["field"] == "oi"
+    assert r["mismatches"][0]["was"] == 50.0
+
+
+def test_data_parity_only_compares_bars_it_has_seen_before():
+    """Une barre nouvelle n'est pas une divergence."""
+    r = SH.data_parity({}, {"BTC": [{"t": 100, "c": 1.0}]})
+    assert r["ok"] and r["bars_checked"] == 0
+
+
+def test_signal_parity_catches_a_round_trip_through_storage():
+    """Les deux côtés appellent la MÊME fonction gelée (invariant 2), donc
+    ce qui est réellement testé est l'aller-retour par le stockage :
+    sérialisation, archivage, ordre des champs. C'est la plomberie que
+    cette étape existe pour valider, et la seule partie qui puisse
+    réellement être fausse."""
+    live = {"BTC": [{"t": i, "c": 1.0} for i in range(80)]}
+    stored = {"BTC": [{"t": i, "c": 1.0} for i in range(80)]}
+    stored["BTC"][70] = {"t": 70, "c": 999.0}       # l'archive a dérivé
+
+    def sig(cs, i):
+        return 1 if cs[i]["c"] > 500 else 0
+
+    r = SH.signal_parity(sig, live, stored, {"BTC": 70})
+    assert not r["ok"] and r["mismatches"][0]["rebuilt"] == 1
+
+
+# ------------------------------------------------------------ le gate
+
+def _cycle(t, conforming=True):
+    return {"event": "cycle", "t": t, "conforming": conforming}
+
+
+def test_the_binding_clock_is_NAMED_not_just_a_boolean():
+    """« Pas prêt » ne dit pas quoi faire. « C'est l'horloge testnet qui
+    te retient » le dit."""
+    now = 100 * DAY
+    st = SH.gate_status(
+        [_cycle(now - 20 * DAY)], now_ts=now,
+        testnet_start=now - 1 * DAY, prelive_gate_passed=False)
+    assert st["binding_clock"] == "testnet"
+    assert st["clocks"]["parity"]["ok"] is True
+    assert st["clocks"]["testnet"]["ok"] is False
+
+
+def test_the_earliest_date_is_the_LATEST_of_the_three_clocks():
+    """La première date possible n'est pas la fin du shadow : c'est la
+    plus tardive des trois horloges."""
+    now = 100 * DAY
+    st = SH.gate_status([_cycle(now - 20 * DAY)], now_ts=now,
+                        testnet_start=now, prelive_gate_passed=False)
+    assert st["earliest_first_real_risk_ts"] == now + SH.TESTNET_DAYS * DAY
+
+
+def test_an_unexplained_parity_break_RESTARTS_the_fourteen_days():
+    """§S3.6 demande 14 jours CONSÉCUTIFS « sans écart inexpliqué » : un
+    écart non expliqué n'est pas un jour qui compte."""
+    now = 100 * DAY
+    lines = [_cycle(now - 20 * DAY),
+             {"event": "parity", "t": now - 2 * DAY, "ok": False}]
+    st = SH.gate_status(lines, now_ts=now, testnet_start=now - 30 * DAY,
+                        prelive_gate_passed=True)
+    assert st["clocks"]["parity"]["ok"] is False
+    assert st["unexplained_parity_breaks"] == 1
+
+
+def test_an_EXPLAINED_parity_break_does_not_restart_the_clock():
+    """Sinon aucune anomalie ne pourrait jamais être close, et l'étape ne
+    finirait pas."""
+    now = 100 * DAY
+    lines = [_cycle(now - 20 * DAY),
+             {"event": "parity", "t": now - 2 * DAY, "ok": False,
+              "explained": "révision amont d'une barre close, documentée"}]
+    st = SH.gate_status(lines, now_ts=now, testnet_start=now - 30 * DAY,
+                        prelive_gate_passed=True)
+    assert st["clocks"]["parity"]["ok"] is True
+
+
+def test_an_infra_fix_restarts_the_seven_clean_days():
+    now = 100 * DAY
+    lines = [_cycle(now - 30 * DAY),
+             {"event": "infra_fix", "t": now - 2 * DAY, "what": "x"}]
+    st = SH.gate_status(lines, now_ts=now, testnet_start=now - 30 * DAY,
+                        prelive_gate_passed=True)
+    assert st["clocks"]["clean_after_last_fix"]["ok"] is False
+    assert st["ready"] is False
+
+
+def test_five_end_to_end_signals_are_required():
+    now = 100 * DAY
+    lines = [_cycle(now - 30 * DAY)] + [
+        {"event": "signal", "t": now - 10 * DAY} for _ in range(4)]
+    st = SH.gate_status(lines, now_ts=now, testnet_start=now - 30 * DAY,
+                        prelive_gate_passed=True)
+    assert st["signals_end_to_end"] == 4
+    assert st["ready"] is False
+    assert any("signaux" in b for b in st["blocking"])
+
+
+def test_the_prelive_gate_is_required_even_when_every_clock_is_green():
+    now = 100 * DAY
+    lines = [_cycle(now - 30 * DAY)] + [
+        {"event": "signal", "t": now - 10 * DAY} for _ in range(5)]
+    st = SH.gate_status(lines, now_ts=now, testnet_start=now - 30 * DAY,
+                        prelive_gate_passed=False)
+    assert st["ready"] is False
+    assert "contrôle pré-live gelé" in st["blocking"]
+    st2 = SH.gate_status(lines, now_ts=now, testnet_start=now - 30 * DAY,
+                         prelive_gate_passed=True)
+    assert st2["ready"] is True and st2["blocking"] == []
+
+
+def test_nothing_in_the_gate_reads_performance():
+    """L'étape valide la plomberie. Le compteur compte des SIGNAUX ÉMIS —
+    un événement, pas un résultat.
+
+    La garantie est COMPOSITIONNELLE, et c'est plus fort qu'une inspection
+    du source : le gate ne lit que le journal LISIBLE, et aucune ligne
+    portant un champ de performance ne peut y entrer (`check_clear` la
+    refuse). La performance ne peut donc pas atteindre le gate, quoi que
+    fasse son code. Une première version de ce test cherchait des mots
+    dans le source et trébuchait sur le mot-clé `return` — elle vérifiait
+    l'orthographe, pas la propriété."""
+    now = 100 * DAY
+    st = SH.gate_status([_cycle(now - 20 * DAY)], now_ts=now,
+                        testnet_start=now, prelive_gate_passed=False)
+    # Rien de ce que le gate rend ne parle de résultat.
+    assert not (set(st) & set(SH.FORBIDDEN_IN_CLEAR))
+    # Et une ligne qui en parlerait n'aurait pas pu être journalisée.
+    for field in SH.FORBIDDEN_IN_CLEAR:
+        with pytest.raises(SH.ShadowRefusal):
+            SH.check_clear({"event": "cycle", field: 1.0})

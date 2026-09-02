@@ -1,0 +1,401 @@
+"""LA VALIDATION TECHNIQUE — la plomberie, jamais la performance.
+
+Étape S3 de `docs/MACHINE-V2.md` pour la version ré-instanciée de la
+Stratégie Positionnement (candidat `M1-C1-V2`, gelé le 2026-09-02).
+
+CE QUE CETTE ÉTAPE VALIDE, ET CE QU'ELLE NE REGARDE JAMAIS
+-----------------------------------------------------------
+§S3.1 : « valider la PLOMBERIE, pas la performance » — parité des données
+(source live ≡ source recherche), parité du signal (le runner émet ce que
+le backtest reconstruit), `UNKNOWN` reconstruit, redémarrage avec position,
+latence, complétude d'archive.
+
+§S3.3 : « la performance paper est SCELLÉE — écrite chiffrée/inaccessible,
+jamais lue, jamais rapportée. C'est ce qui rend la durée courte légitime :
+un shadow dont on ne lit pas la performance ne consomme aucun regard et
+n'invite aucune décision. »
+
+D'où DEUX journaux, et c'est la décision structurante de ce module :
+
+  - le journal de PARITÉ, en clair : signaux émis, contrôles de parité,
+    latence, reconstructions `UNKNOWN`, correctifs d'infrastructure,
+    cycles. Aucun prix, aucun rendement, rien dont on puisse tirer un P&L ;
+  - le journal SCELLÉ : les prix d'entrée et de sortie, chiffrés. Il
+    existe pour qu'un regard futur puisse exister ; rien dans ce dépôt ne
+    le déchiffre, et le seul code qui sait le faire est appelé par un test
+    sur des données de test.
+
+Séparer les deux fichiers plutôt que chiffrer un champ dans un seul : un
+journal mixte se lit d'un `grep` distrait, et le mode de défaillance réel
+n'est pas l'attaque, c'est le coup d'œil.
+
+LA LIMITE DU SCELLEMENT, DÉCLARÉE PLUTÔT QUE MASQUÉE
+-----------------------------------------------------
+§6.5 le dit lui-même : « le scellement est PROCÉDURAL, pas adversarial —
+le constructeur du collecteur est aussi le chercheur ; la garantie réelle
+est le journal append-only, le hash, et la revue externe, pas la
+cryptographie. » Le chiffrement ici est un flux HMAC-SHA256 en mode
+compteur : suffisant pour qu'on ne lise pas par accident, et il ne prétend
+à rien de plus. La clé vit HORS du dépôt ; sans elle le collecteur REFUSE
+de tourner, parce qu'un collecteur qui se rabat sur du clair quand la clé
+manque n'a pas de scellement du tout — il en a l'apparence.
+
+`UNKNOWN` N'EST JAMAIS `FLAT`
+-----------------------------
+C'est l'invariant du projet (CLAUDE.md §5) et il a ici un sens très
+concret : au redémarrage, l'état des positions est REJOUÉ depuis le
+journal. Une position dont l'état ne peut pas être déterminé — journal
+tronqué, cycle interrompu entre l'intention et la confirmation — est
+`UNKNOWN`. Elle n'est pas « pas de position ». Un `UNKNOWN` bloque toute
+nouvelle entrée sur ce coin et exige une réconciliation, parce que la
+seule erreur qui coûte du capital réel est de croire plat ce qui ne l'est
+pas.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import os
+from pathlib import Path
+
+#: The three states a coin can be in for this strategy. `UNKNOWN` is a
+#: first-class state, not an error code: it is what the book holds when the
+#: journal cannot answer, and it is the ONLY state that forbids acting.
+FLAT, LONG, SHORT, UNKNOWN = "FLAT", "LONG", "SHORT", "UNKNOWN"
+
+#: Journal event vocabulary. Closed on purpose: an event the replayer does
+#: not know would be an event silently dropped from the position book, and
+#: the book is what decides whether a coin is free to trade.
+EVENTS = ("cycle", "signal", "enter", "exit", "unknown", "parity",
+          "infra_fix", "t_shadow", "fetch_error", "bar_missing",
+          "reconcile")
+
+#: Events that MOVE the position book. Everything else is observation.
+POSITION_EVENTS = ("enter", "exit", "unknown", "reconcile")
+
+#: Where the sealing key is looked for, in order. Never the repo — a key
+#: committed beside the ciphertext seals nothing.
+KEY_ENV = "OI_SHADOW_SEAL_KEY"
+KEY_FILE = Path.home() / ".openinterests" / "shadow_seal.key"
+
+
+class ShadowRefusal(Exception):
+    """The collector refuses rather than run without a guarantee it
+    claims. Every raise site is a way the sealed performance could leak,
+    or a way an unknown position could be mistaken for a flat one."""
+
+
+# ------------------------------------------------------------- scellement
+
+def load_key() -> bytes:
+    """The sealing key, from the environment or a file OUTSIDE the repo.
+
+    Absent = refusal, never a fallback to clear text. A collector that
+    quietly writes performance in the open when the key is missing has no
+    seal at all — it has the appearance of one, which is worse, because
+    nobody goes looking for a guarantee they believe they already have.
+    """
+    raw = os.environ.get(KEY_ENV)
+    if raw:
+        return raw.encode("utf-8")
+    if KEY_FILE.exists():
+        data = KEY_FILE.read_bytes().strip()
+        if data:
+            return data
+    raise ShadowRefusal(
+        f"aucune clé de scellement — ni ${KEY_ENV}, ni {KEY_FILE}. §S3.3 "
+        "exige que la performance paper soit écrite CHIFFRÉE ; sans clé, "
+        "le collecteur ne tourne pas. Il n'écrit jamais en clair « faute "
+        "de mieux » : ce serait un scellement qui n'existe pas mais que "
+        "tout le monde croit acquis")
+
+
+def key_fingerprint(key: bytes) -> str:
+    """A public name for the key, so a future look can prove it used the
+    right one without the key ever appearing in the journal."""
+    return hashlib.sha256(b"oi-shadow-seal-v1|" + key).hexdigest()[:16]
+
+
+def _keystream(key: bytes, nonce: str, n: int) -> bytes:
+    out = bytearray()
+    counter = 0
+    while len(out) < n:
+        out += hmac.new(key, f"{nonce}|{counter}".encode("utf-8"),
+                        hashlib.sha256).digest()
+        counter += 1
+    return bytes(out[:n])
+
+
+def seal(payload: dict, key: bytes, nonce: str) -> str:
+    """Encrypt one execution record. HMAC-SHA256 counter-mode keystream.
+
+    Deliberately modest, and it says so: this stops an accidental read,
+    which is the failure mode §6.5 names ("lire « juste une fois » le
+    paper P&L transforme un test technique en regard non compté"). It is
+    not a defence against the person holding the key, who is also the
+    researcher — the real guarantee is the append-only journal, the hash
+    and the external review.
+    """
+    clear = json.dumps(payload, sort_keys=True,
+                       ensure_ascii=False).encode("utf-8")
+    ks = _keystream(key, nonce, len(clear))
+    return bytes(a ^ b for a, b in zip(clear, ks)).hex()
+
+
+def unseal(cipher: str, key: bytes, nonce: str) -> dict:
+    """The inverse. CALLED BY NOTHING IN THIS REPOSITORY except its own
+    test, on test data. It exists so that a pre-registered look can one
+    day exist — a seal nobody can open is data destruction, not sealing."""
+    raw = bytes.fromhex(cipher)
+    ks = _keystream(key, nonce, len(raw))
+    return json.loads(bytes(a ^ b for a, b in zip(raw, ks)).decode("utf-8"))
+
+
+#: Fields that may NEVER appear in the clear journal. Checked on every
+#: append rather than trusted to the caller: the collector's author and
+#: the researcher are the same person, and §6.5 is explicit that the
+#: guarantee has to be mechanical.
+FORBIDDEN_IN_CLEAR = ("px", "price", "entry_px", "exit_px", "pnl", "r",
+                      "r_net", "marks", "ret", "equity", "notional")
+
+
+def check_clear(record: dict) -> None:
+    """Refuse a clear-journal record that carries anything performance can
+    be computed from. A single price is enough to rebuild a P&L."""
+    bad = sorted(k for k in record if k in FORBIDDEN_IN_CLEAR)
+    if bad:
+        raise ShadowRefusal(
+            f"champs interdits au journal EN CLAIR : {bad}. §S3.3 scelle "
+            "la performance paper ; un seul prix suffit à la reconstruire, "
+            "et la lire « une fois » transformerait la validation technique "
+            "en regard non compté (§6.5)")
+    ev = record.get("event")
+    if ev not in EVENTS:
+        raise ShadowRefusal(
+            f"event inconnu {ev!r} — le rejoueur ignorerait cette ligne, "
+            f"donc le livre de positions serait faux ({EVENTS})")
+
+
+# --------------------------------------------------- le livre de positions
+
+def replay(lines: list) -> dict:
+    """{coin: state} — the position book, rebuilt from the journal ALONE.
+
+    THIS IS THE RESTART. §S3.1 lists "redémarrage avec position" among the
+    things the technical validation must prove, and §12.1 of V5.2 makes it
+    a pre-live gate condition. The book is never held in memory across
+    runs: it is derived, every time, from the append-only file, so a crash
+    at any point leaves a state that can be recomputed rather than a state
+    that was lost.
+
+    The rule that costs real money if it is wrong: a coin whose last
+    position-moving event is `enter` is IN a position; a coin whose entry
+    was written but whose confirmation never arrived is `UNKNOWN`; and
+    `UNKNOWN` is never `FLAT`. A coin absent from the journal has no
+    history, which IS flat — the distinction is between "nothing ever
+    happened" and "something happened and we cannot tell what".
+    """
+    book: dict = {}
+    for ln in lines:
+        ev = ln.get("event")
+        if ev not in POSITION_EVENTS:
+            continue
+        coin = ln.get("coin")
+        if not coin:
+            continue
+        if ev == "enter":
+            side = ln.get("side")
+            if side not in (1, -1):
+                # An entry that does not say which way it went is exactly
+                # the case UNKNOWN exists for.
+                book[coin] = UNKNOWN
+            else:
+                book[coin] = LONG if side == 1 else SHORT
+        elif ev == "exit":
+            book[coin] = FLAT
+        elif ev == "unknown":
+            book[coin] = UNKNOWN
+        elif ev == "reconcile":
+            st = ln.get("state")
+            if st not in (FLAT, LONG, SHORT, UNKNOWN):
+                raise ShadowRefusal(
+                    f"réconciliation vers un état inconnu {st!r} pour "
+                    f"{coin} — une réconciliation qui ne sait pas dans quel "
+                    "état elle remet le livre ne réconcilie rien")
+            book[coin] = st
+    return book
+
+
+def tradable(book: dict, coin: str) -> bool:
+    """May a new position be opened on this coin?
+
+    Only from a known-flat state. `UNKNOWN` blocks — and that is the whole
+    point: the one mistake that costs real capital is believing flat what
+    is not. A coin the journal has never mentioned is flat by absence,
+    which is a fact, not an assumption.
+    """
+    return book.get(coin, FLAT) == FLAT
+
+
+def unknown_coins(book: dict) -> list:
+    return sorted(c for c, s in book.items() if s == UNKNOWN)
+
+
+# ------------------------------------------------------------- la parité
+
+def data_parity(previous: dict, current: dict) -> dict:
+    """Do the bars we fetched before still say the same thing now?
+
+    §S3.1's "parité data". The research source stops at 2026-05-31, so
+    there is nothing to diff the live feed against except ITSELF over
+    time — and that turns out to be the check that matters: an upstream
+    revision of a closed bar is precisely the silent divergence that would
+    make the live runner and the backtest disagree about a signal nobody
+    re-examines.
+
+    Compared on CLOSED bars only, field by field, and a mismatch is
+    reported with its field rather than as a boolean: "parity failed" is
+    not something anyone can act on.
+    """
+    checked, diffs = 0, []
+    for coin, rows in sorted(current.items()):
+        prev = {b["t"]: b for b in previous.get(coin, [])}
+        for b in rows:
+            old = prev.get(b["t"])
+            if old is None:
+                continue
+            checked += 1
+            for f in ("o", "h", "l", "c", "v", "oi", "fund"):
+                if f in old and f in b and old[f] != b[f]:
+                    diffs.append({"coin": coin, "t": b["t"], "field": f,
+                                  "was": old[f], "now": b[f]})
+    return {"bars_checked": checked, "mismatches": diffs,
+            "ok": not diffs}
+
+
+def signal_parity(signal_fn, live_bars: dict, stored_bars: dict,
+                  index: dict) -> dict:
+    """Does the runner emit what the same rules rebuild from the ARCHIVE?
+
+    §S3.1's "parité signal : le runner VPS émet ce que le backtest
+    reconstruit". Both sides call the SAME frozen function — that is
+    invariant 2 and it is not negotiable — so what this actually tests is
+    the round trip through storage: serialisation, archival, bucketing,
+    the order fields come back in. Which is the plumbing S3 exists to
+    validate, and the only part of it that can realistically be wrong.
+    """
+    checked, diffs = 0, []
+    for coin, i in sorted(index.items()):
+        live, stored = live_bars.get(coin), stored_bars.get(coin)
+        if not live or not stored:
+            continue
+        ts = live[i]["t"]
+        j = next((k for k, b in enumerate(stored) if b["t"] == ts), None)
+        if j is None or j < 60:
+            continue
+        checked += 1
+        a, b = signal_fn(live, i), signal_fn(stored, j)
+        if a != b:
+            diffs.append({"coin": coin, "t": ts, "live": a, "rebuilt": b})
+    return {"signals_checked": checked, "mismatches": diffs,
+            "ok": not diffs}
+
+
+# --------------------------------------------------------------- le gate
+
+#: §S3.6, the four clocks, instantiated at T0 in the candidate's bundle.
+PARITY_DAYS = 14
+MIN_SIGNALS = 5
+CLEAN_DAYS_AFTER_FIX = 7
+TESTNET_DAYS = 7
+
+
+def gate_status(lines: list, *, now_ts: int, testnet_start: "int | None",
+                prelive_gate_passed: bool) -> dict:
+    """Where the technical validation stands — every clock, measured.
+
+    Returns numbers and reasons, never a bare boolean: the earliest date
+    real capital can move is the LATEST of these clocks, and a caller who
+    only gets `ready: False` cannot tell which one is binding, which is
+    the only thing worth knowing on any given day.
+
+    Nothing here reads performance. The signal counter counts SIGNALS
+    EMITTED end to end — an event, not an outcome.
+    """
+    day = 86400
+    cycles = [ln for ln in lines if ln.get("event") == "cycle"]
+    conforming = [ln for ln in cycles if ln.get("conforming")]
+    fixes = [ln for ln in lines if ln.get("event") == "infra_fix"]
+    signals = [ln for ln in lines if ln.get("event") == "signal"]
+    parities = [ln for ln in lines if ln.get("event") == "parity"]
+    breaks = [ln for ln in parities if not ln.get("ok")]
+
+    first = conforming[0]["t"] if conforming else None
+    last_fix = max((ln["t"] for ln in fixes), default=None)
+    # An unexplained parity break restarts the consecutive run: §S3.6 asks
+    # for 14 CONSECUTIVE days "sans écart inexpliqué", so a break that is
+    # not explained is not a day that counts.
+    last_break = max((ln["t"] for ln in breaks
+                      if not ln.get("explained")), default=None)
+    clock_start = max(x for x in (first, last_break) if x is not None) \
+        if first is not None else None
+
+    def _days(since):
+        return None if since is None else (now_ts - since) / day
+
+    parity_days = _days(clock_start)
+    clean_days = _days(last_fix) if last_fix is not None else parity_days
+    testnet_days = _days(testnet_start)
+
+    clocks = {
+        "parity": {"days": parity_days, "need": PARITY_DAYS,
+                   "start": clock_start,
+                   "ok": parity_days is not None
+                   and parity_days >= PARITY_DAYS},
+        "clean_after_last_fix": {"days": clean_days,
+                                 "need": CLEAN_DAYS_AFTER_FIX,
+                                 "start": last_fix if last_fix else
+                                 clock_start,
+                                 "ok": clean_days is not None
+                                 and clean_days >= CLEAN_DAYS_AFTER_FIX},
+        "testnet": {"days": testnet_days, "need": TESTNET_DAYS,
+                    "start": testnet_start,
+                    "ok": testnet_days is not None
+                    and testnet_days >= TESTNET_DAYS},
+    }
+    earliest = None
+    for c in clocks.values():
+        if c["start"] is None:
+            earliest = None
+            break
+        end = c["start"] + c["need"] * day
+        earliest = end if earliest is None or end > earliest else earliest
+
+    return {
+        "first_conforming_cycle": first,
+        "cycles_total": len(cycles),
+        "cycles_conforming": len(conforming),
+        "signals_end_to_end": len(signals),
+        "signals_needed": MIN_SIGNALS,
+        "last_infra_fix": last_fix,
+        "unexplained_parity_breaks": len(breaks),
+        "clocks": clocks,
+        # The binding clock, named. "Not ready" is not actionable; "the
+        # testnet clock is the one holding you" is.
+        "binding_clock": max(
+            clocks, key=lambda k: (clocks[k]["start"] or 0)
+            + clocks[k]["need"] * day) if all(
+                c["start"] is not None for c in clocks.values()) else None,
+        "earliest_first_real_risk_ts": earliest,
+        "prelive_gate_passed": bool(prelive_gate_passed),
+        "ready": bool(
+            all(c["ok"] for c in clocks.values())
+            and len(signals) >= MIN_SIGNALS
+            and prelive_gate_passed),
+        "blocking": sorted(
+            [f"horloge {k}" for k, c in clocks.items() if not c["ok"]]
+            + ([f"signaux bout-en-bout {len(signals)}/{MIN_SIGNALS}"]
+               if len(signals) < MIN_SIGNALS else [])
+            + ([] if prelive_gate_passed else ["contrôle pré-live gelé"])),
+    }

@@ -11,6 +11,27 @@ chaque nouvelle conversation et chaque décision importante. Vincent ne
 transporte plus le contexte : les passages Claude ↔ ChatGPT passent par les
 artefacts et la boucle de revue, bornés à une décision par échange.
 
+**Règle de communication — permanente (Vincent 2026-09-01, renforcée
+2026-09-02).** Tout checkpoint, plan, compte rendu ou alerte doit être
+compréhensible **sans connaître aucun code interne**, et commence par
+quatre réponses en langage courant, avant tout le reste :
+
+1. Qu'est-ce qui vient d'être terminé ?
+2. Qu'est-ce que cela permet — et ne permet pas ?
+3. Qu'est-ce qui bloque encore le premier ordre réel ?
+4. Quelle est la prochaine action concrète ?
+
+Nommer d'abord, coder ensuite entre parenthèses et une seule fois :
+**Stratégie Positionnement** (`M1-C1`) · **Crash-test historique** (`S2`) ·
+**Validation technique** (`S3`) · **Micro-live** (`S4`) · **Machine V2
+finale** (`R3`, seulement si nécessaire). Bannis en prose : les raccourcis
+sans sens extérieur (« Track B », « bundle migré », « licence du driver »).
+Dire l'exécuteur Hyperliquid, la version ré-instanciée de la stratégie, la
+vérification qui autorise à se servir des témoins. **Présentation
+uniquement** : ne renomme rien dans le code, les registres, les specs
+gelées, les pré-enregistrements ni les tests — la piste d'audit garde les
+codes, et ni Machine V2, ni ses gates, ni ses artefacts ne changent.
+
 **Pour se situer :** [`README.md`](README.md) · état daté →
 [`docs/ETAT.md`](docs/ETAT.md) · carte de `docs/` →
 [`docs/README.md`](docs/README.md) · lecture de la spec →
