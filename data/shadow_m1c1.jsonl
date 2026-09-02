@@ -6,3 +6,10 @@
 {"boundary": 1788235200, "event": "cycle", "signals": 4, "t": 1788245782, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "XMR", "XRP", "ZEC", "kPEPE"]}
 {"boundary": 1788249600, "event": "cycle", "signals": 0, "t": 1788249901, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "XMR", "XRP", "ZEC", "kPEPE"]}
 {"boundary": 1788264000, "event": "cycle", "signals": 0, "t": 1788264302, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "XMR", "XRP", "ZEC", "kPEPE"]}
+{"boundary": 1788278400, "event": "cycle", "signals": 0, "t": 1788278702, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "XMR", "XRP", "ZEC", "kPEPE"]}
+{"boundary": 1788292800, "event": "cycle", "signals": 0, "t": 1788293101, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "XMR", "XRP", "ZEC", "kPEPE"]}
+{"boundary": 1788307200, "event": "cycle", "signals": 0, "t": 1788307501, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "XMR", "XRP", "ZEC", "kPEPE"]}
+{"boundary": 1788321600, "event": "cycle", "signals": 0, "t": 1788321902, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "XMR", "XRP", "ZEC", "kPEPE"]}
+{"boundary": 1788336000, "event": "cycle", "signals": 0, "t": 1788336302, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "XMR", "XRP", "ZEC", "kPEPE"]}
+{"atr_bar": 1788336000, "coin": "ZEC", "event": "enter", "exit_due": 1788609600, "px": 798.64, "side": 1, "t": 1788350400}
+{"boundary": 1788350400, "event": "cycle", "signals": 1, "t": 1788350701, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "XMR", "XRP", "ZEC", "kPEPE"]}
