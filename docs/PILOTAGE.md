@@ -15,7 +15,7 @@ protégée, recherche séparée, validation sur données admissibles, promotion
 pré-enregistrée. Jamais de réoptimisation automatique du champion sur ses
 propres données ; jamais de recherche « jusqu'au premier résultat positif ».
 
-## 2 · Position actuelle (2026-09-01)
+## 2 · Position actuelle (2026-09-03)
 
 **Phase : Experiment #3 (M1, pression de positionnement) — étage C ACTIF**
 depuis `T_shadow = 2026-09-01 06:56 UTC` (candidat M1-C1 gelé à
@@ -43,11 +43,31 @@ ailleurs). Ensemble éligible fermé : {Stratégie Positionnement, candidat
 historique (M1-C1)}. Le candidat historique continue **intact** sous son
 protocole ; il est **hors chemin critique V2**. R3 remplace R2 sans rien
 invalider (aucun candidat V2).
-**Prochain mandat (Opus, thread neuf, depuis la spec gelée)** : la
-migration de la Stratégie Positionnement (programme, bundle avec filiation,
-crash-test historique (S2), validation technique (S3)) **et** l'exécuteur
-HL (micro-live, S4) en parallèle ; chaque mandat passe par §1.0bis ; le
-harnais à aligner d'abord (§7.7 : verrou prereg, compteur throttle).
+**R4 gelée (2026-09-03, PR #410)** : §2bis contrat de capital du
+micro-live (`B0 ≤ 250 $` financé, `C_micro` `UNKNOWN` jusqu'à dérivation,
+INEXÉCUTABLE par `block`) et §2ter contrat d'identité des ordres
+(`cloid ↔ oid`, accusé perdu, `unknownOid` INDÉTERMINÉ, mise à plat
+bloquer-neutraliser-réconcilier-relire, quatre classes de preuve). Noyau
+d'exécution #407 mergé (`9614940`, P1–P8) ; coupe-circuit et porte
+pré-live #409 **rejetée** (trois constats, tests rouges du prochain mandat).
+**R5 (2026-09-03, décision produit Vincent — roadmap MVP 0 → 3, en
+revue)** : §2quater *Expositions d'acceptation*. L'exécuteur cesse
+d'attendre un candidat admissible pour son premier vrai fill : **canary**
+(MVP 0, un aller-retour réel minimal, sans stratégie) puis **driver**
+(MVP 1, `driver-ema-v1`, stratégie de référence, driver d'acceptation)
+sur un compte d'acceptation distinct, `B_acc ≤ 50 $` recommandé,
+**jamais une preuve** (pas de candidat, pas de regard, pas de throttle,
+pas de `M`). Catalogue (MVP 2) et recherche/sélection (MVP 3 = §2–§6, tels
+quels) différés. La Stratégie Positionnement sort du chemin critique du
+premier fill ; elle continue intacte sous son protocole.
+**Prochain mandat (Opus, thread neuf, depuis la spec gelée R5)** : **le
+mandat de code MVP 0** (`MACHINE-V2.md` §2quater.6) — supersession du
+transport et du port par `oid`/`orderStatus`, coupe-circuit et porte
+pré-live reconstruits, runner canary, sonde testnet de classe C, plan de
+déploiement VPS soumis à part ; tests rouges d'abord, ≤ 12 fichiers par PR,
+chaque PR passe par §1.0bis. Aucun dépôt, aucune clé, aucun ordre avant le
+GO de Vincent. La migration de la Stratégie Positionnement (S2/S3) et
+l'alignement du harnais (§7.7) relèvent de MVP 3, plus tard.
 **Convention de nommage (Vincent 2026-09-01)** : dans la documentation
 humaine, noms descriptifs d'abord — « Stratégie Positionnement »,
 « Crash-test historique », « Validation technique », « Micro-live » — codes
@@ -89,20 +109,27 @@ regards, il devient le premier champion (micro-live borné).
 
 ## 4 · Prochaine décision, et le livrable qui la permet
 
-**Premier regard forward obligatoire** : dès `N ≥ 40 trades ET T ≥ 8 sem`
-(≈ fin octobre 2026) — livrable = readout du journal shadow aux gates gelés
-(réfutation hi90(SR) < 0 ; GO micro-live SR ≥ 0,5 & LB90 > −0,5 & témoins
-battus & validité verte). D'ici là : **aucune décision, aucune retouche,
-aucun regard**. Seul événement qui avance la date : un incident matériel
-(parité/data/exécution).
+**Revue unique de R5** (PR documentaire ouverte, non mergée) : verdict
+`PRÊT POUR REVUE UNIQUE` — le livrable est la spec R5 hashée. Puis, à
+l'issue du mandat MVP 0 : **GO de financement du canary** — livrable =
+porte pré-live verte, mesures de classe C publiées, `CANARY-PLAN.json`
+hashé et pré-enregistré, montant proposé ≤ 50 $ (§2quater.2.5). Le GO
+canary est le premier arbitrage ; le GO driver live (MVP 1) le second.
+**Premier regard forward M1-C1, inchangé** : dès `N ≥ 40 trades ET T ≥ 8
+sem` (≈ fin octobre 2026) — readout aux gates gelés (réfutation hi90(SR)
+< 0 ; GO micro-live SR ≥ 0,5 & LB90 > −0,5 & témoins battus & validité
+verte). D'ici là : **aucune décision, aucune retouche, aucun regard**. Seul
+événement qui avance la date : un incident matériel (parité/data/exécution).
 
 ## 5 · Qui agit
 
 **Claude** construit, exécute, surveille — sans solliciter Vincent.
 **ChatGPT** : prochain checkpoint = incident matériel OU premier regard,
-rien d'autre (sa propre directive). **Vincent** : aucun arbitrage en attente
-— le prochain sera le GO micro-live (~250 $ de perte max), si et seulement si
-le gate le propose.
+rien d'autre (sa propre directive). **Vincent** : un arbitrage en attente —
+la revue unique de R5 (merge de la PR documentaire). Ensuite : le GO
+canary (dépôt ≤ 50 $, après porte pré-live verte), puis le GO driver live
+(MVP 1) ; le GO micro-live M1-C1 (`B0 ≤ 250 $`) seulement si son gate le
+propose, sur un compte distinct.
 
 **Choix du modèle — bascule Fable (règle Vincent, 2026-09-01).** Claude ne
 peut pas changer son propre modèle : `/model` est une commande de Vincent.
@@ -138,6 +165,7 @@ aux instructions du projet ChatGPT, pour les conversations qui ne chargent pas
 le repo.
 
 ---
-*Sources : spec `ROADMAP-V5.2` + `EXPERIMENT-3-M1-PROTOCOL` (gelés,
-`docs/v5/FREEZE.json`) · état daté `docs/ETAT.md` · patrimoine
-`docs/BRIQUES.md` · registre `docs/PREREGISTRATIONS.jsonl`.*
+*Sources : spec `ROADMAP-V5.2` + `EXPERIMENT-3-M1-PROTOCOL` + `MACHINE-V2`
+(gelés, `docs/v5/FREEZE.json`) · état daté `docs/ETAT.md` (2026-08-31, non
+rafraîchi — dette déclarée) · patrimoine `docs/BRIQUES.md` · registre
+`docs/PREREGISTRATIONS.jsonl`.*

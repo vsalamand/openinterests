@@ -1,4 +1,4 @@
-# OpenInterests Machine V2 — architecture opérationnelle · GELÉE (R4)
+# OpenInterests Machine V2 — architecture opérationnelle · GELÉE (R5)
 
 2026-09-01. Mandat Vincent 2026-09-01. Chaîne de revue ChatGPT, entièrement
 pré-outcome : **R0 → GO WITH CONDITIONS** (3 conditions : correction
@@ -86,6 +86,41 @@ adjugée ; les versions soumises antérieurement (sha256 `e556d93a…`, commit
 `3b73898` ; sha256 `619fd049…`, commit `9dd1db4`) n'ont jamais été en
 vigueur.
 
+**R5 (2026-09-03, décision produit de Vincent — roadmap incrémentale
+MVP 0 → MVP 3 ; mandat de conception et de gouvernance, aucun code).**
+Un ajout normatif, **§2quater Expositions d'acceptation**, et rien
+d'autre : la construction de l'exécuteur cesse de dépendre de la
+gouvernance complète des stratégies. R4 écrivait « aucun vrai fill sans
+candidat V2 admissible » (§2ter.7) : cette clause ne vaut plus que pour
+les fills **de candidat**. Deux expositions réelles hors pipeline sont
+définies, fermées et bornées — le **canary** (MVP 0 : un aller-retour réel
+minimal, sans stratégie) et le **driver** (MVP 1 : une stratégie de
+référence unique, `driver-ema-v1`, driver d'acceptation du système) — sur
+un **compte d'acceptation** distinct de tout compte S4, sous un capital
+recommandé `B_acc ≤ 50 $`, strictement inférieur à `B0`. **Clause de
+non-preuve** (§2quater.1.2) : ni le canary ni le driver ne sont des
+candidats, ne produisent de regard, de readout, de preuve d'alpha ni
+d'argument de promotion ; ils ne comptent ni dans le throttle, ni dans `M`,
+ni dans le dénominateur de sélection ; le driver n'est ni une
+ré-instanciation §5bis ni une résurrection de H1. La gouvernance complète
+(§2–§6 : génération, sélection, stress, champion/challenger) devient
+**MVP 3, différée — pas modifiée**. Gouvernance §1.0bis : incertitude
+décisionnelle réduite = *l'exécuteur peut-il réaliser sur Hyperliquid un
+aller-retour réel sûr, récupérable et comptabilisé, indépendamment de tout
+candidat ?* ; métriques primaires protégées = **time-to-first-real-risk**
+(2 — le chemin d'exécution n'attend plus le chemin candidat) et **capital
+maximal perdable par verdict** (5 — `B_acc < B0`, hors métrique, dans
+l'enveloppe §5). **Rien d'autre ne change** : stages, gates, kills,
+seuils, budgets (§2–§6), §1.0bis, §2bis, §2ter.1–2ter.6, §5bis et
+l'amendement champion R1 sont repris à l'identique ; §1.0bis (métriques 1
+et 2), §2ter.6.4, §2ter.7 et §5 renvoient à §2quater. R5 remplace R4
+(sha256 `58a9eb11…`, commit `67bda1b`) ; **aucun résultat n'est
+invalidé** — aucun candidat n'a traversé le pipeline V2 sous R4. **V5.2,
+son annexe G.2, la Stratégie Positionnement (M1-C1), ses règles, son
+sizing, son absence de stop, son hash, son protocole et son shadow restent
+strictement inchangés.** Aucun fichier de #407 n'est touché ; le mandat de
+code MVP 0 (§2quater.6) est celui que §2ter.6.4 annonçait.
+
 ---
 
 ## 1 · Architecture cible
@@ -132,6 +167,13 @@ pré-enregistrements, journal de fills réels) — jamais déclarées.
 | 3 | **Time-to-economic-verdict** | `programme_open` → première transition registre d'un candidat du programme vers KILL, INDÉTERMINÉ ou production (S5). Un programme dont S1 ne produit aucun candidat est clos par KILL | prereg → `REGISTRY.jsonl` |
 | 4 | **R improvement velocity** | variation de (1) entre deux readouts machine consécutifs, rapportée au temps écoulé ; `UNKNOWN` avant deux readouts | readouts machine |
 | 5 | **Capital maximal perdable par verdict** | somme des `capital_max_loss_usd` déclarés à l'entrée de chaque palier S4/S5 du candidat, à la date de son verdict | `REGISTRY.jsonl` |
+
+**Expositions d'acceptation (R5, §2quater).** Les fills du canary et du
+driver ne sont pas des fills S4 : ils n'arrêtent pas l'horloge de la
+métrique 2 et n'entrent pas dans la métrique 1 — ils vivent dans un journal
+d'acceptation distinct du journal de fills réels S4/S5, attribués par
+`strategy_id`. Leur capital n'entre pas dans la métrique 5 (aucun verdict de
+candidat) mais compte dans l'enveloppe §5 tant qu'il est déposé.
 
 **Diagnostiques uniquement** : taux de kill, nombres de backtests, de
 candidats, d'essais et de signaux. Ils se publient (§4.2, santé machine),
@@ -896,7 +938,8 @@ conception, nouvelle version — jamais un contournement dans le code.
    §2ter.4.3 ; sa mise à plat n'inventorie ni ne neutralise les ordres
    potentiellement vivants (§2ter.2.6). Ce n'est pas une retouche de
    surface.
-4. **Cela fera l'objet d'un mandat distinct**, avec tests rouges préalables
+4. **Cela fera l'objet d'un mandat distinct** — le mandat de code MVP 0,
+   périmètre §2quater.6 (R5) —, avec tests rouges préalables
    (chaque clause §2ter.2–2ter.5 a son test qui tombe d'abord) et
    **maintien explicite des invariants #407** : chaque propriété P1–P8 reste
    verte à l'identique, ou son remplaçant est nommé avec la raison ; la
@@ -909,12 +952,345 @@ conception, nouvelle version — jamais un contournement dans le code.
 
 | Chemin | Séquence | Ce qui l'arrête |
 |---|---|---|
-| **Exécution** | cette révision (R4) → revue ChatGPT, un seul passage → décision Vincent → mandat de code (transport supersédé, port / `execution.py` modifiés, tests rouges d'abord, invariants #407 maintenus) → preuves hors ligne (suite, campagne de pannes, mutations) → sonde testnet de la classe C (§2ter.5) → coupe-circuit, surveillance, porte pré-live → 7 j testnet (V5.2 §12.1) | tout test rouge ; toute propriété de classe C non mesurée ; tout fichier #407 modifié hors mandat |
-| **Candidat** | décision Vincent sur la proposition de remplacement après invalidation (« R4/remplacement » dans le mandat : `docs/machine/R4-DIFF-PROPOSE.md` sur la branche non fusionnée `claude/machine-v2-e0-harness-alignment` — **absente de `main`, non gelée, sans effet** ; son adoption éventuelle serait une révision hashée distincte, postérieure à celle-ci) et correction du collecteur de funding (sur `main`, `research/exp1/m1data.py:89` lit un taux absent comme `0.0` ; aucune correction n'est fusionnée) → nouveau T0 → crash-test → validation technique | **aucun vrai fill sans candidat V2 admissible** : exécutable (§2bis), gelé sous V2, S2 PASS, S3 PASS, GO Vincent |
+| **Exécution** | R4 → revue → décision Vincent (rendue : R5, roadmap MVP) → mandat de code MVP 0 (§2quater.6 : transport supersédé, port / `execution.py` modifiés, tests rouges d'abord, invariants #407 maintenus, coupe-circuit, surveillance, porte pré-live) → preuves hors ligne (suite, campagne de pannes, mutations) → sonde testnet de la classe C (§2ter.5) et sonde de mise à plat → porte pré-live → **canary réel (MVP 0, §2quater.2)** → driver (MVP 1, §2quater.3 : paper, testnet ≥ 7 j, live). Les 7 j testnet et 14 j de parité de V5.2 §12.1 / §S3.6 restent une précondition **du candidat**, pas du canary (§2quater.2.3) | tout test rouge ; toute propriété de classe C non mesurée ; tout fichier #407 modifié hors mandat ; tout dépôt sans GO Vincent ; tout état INDÉTERMINÉ résiduel au terme du canary |
+| **Candidat** | décision Vincent sur la proposition de remplacement après invalidation (« R4/remplacement » dans le mandat : `docs/machine/R4-DIFF-PROPOSE.md` sur la branche non fusionnée `claude/machine-v2-e0-harness-alignment` — **absente de `main`, non gelée, sans effet** ; son adoption éventuelle serait une révision hashée distincte, postérieure à celle-ci) et correction du collecteur de funding (sur `main`, `research/exp1/m1data.py:89` lit un taux absent comme `0.0` ; aucune correction n'est fusionnée) → nouveau T0 → crash-test → validation technique. **Hors chemin critique du premier vrai fill depuis R5** (§2quater.5 : MVP 3) | **aucun vrai fill de candidat sans candidat V2 admissible** : exécutable (§2bis), gelé sous V2, S2 PASS, S3 PASS, GO Vincent. Les seules expositions réelles hors candidat sont les expositions d'acceptation de §2quater — canary et driver, sous leur contrat propre, jamais une preuve |
 
-**Les deux chemins ne se croisent qu'au GO** : un exécuteur prouvé sans
-candidat admissible n'envoie rien ; un candidat admissible sans exécuteur
-prouvé n'entre pas en S4. `B0` n'est déposé qu'après les deux.
+**Les deux chemins ne se croisent qu'au GO d'un candidat** : un candidat
+admissible sans exécuteur prouvé n'entre pas en S4 ; `B0` n'est déposé
+qu'après les deux. **Depuis R5, le chemin d'exécution porte sa propre
+preuve réelle** (§2quater) : un exécuteur prouvé n'attend plus un candidat
+admissible pour son premier fill — il l'attend pour son premier fill *de
+candidat*.
+
+---
+
+## 2quater · Expositions d'acceptation — canary (MVP 0) et driver (MVP 1) (R5 — normatif)
+
+*Objet : sortir la construction de l'exécuteur de la dépendance à la
+gouvernance complète des stratégies, sans en amender une ligne. Décision
+produit de Vincent (2026-09-03) : la cible se construit dans l'ordre
+MVP 0 (canary d'exécution réel) → MVP 1 (bot minimal end-to-end sur une
+stratégie de référence) → MVP 2 (catalogue, orchestration) → MVP 3
+(recherche, sélection, apprentissage). Cette section définit les deux
+seules expositions réelles qui existent hors d'un candidat, leur contrat de
+capital, leurs gates, leurs critères d'acceptation terminaux et le
+périmètre du premier mandat de code. Elle ne modifie aucun stage, gate,
+kill, seuil ni budget des §2–§6, ni §2bis, ni §2ter.1–2ter.6. Métriques
+primaires protégées (§1.0bis) : 2 et 5.*
+
+### 2quater.1 Définition, et clause de non-preuve
+
+1. **Une exposition d'acceptation est une exposition réelle dont l'objet
+   est de prouver le système d'exécution, jamais une règle de trading.**
+   Deux formes, et seulement deux : le **canary** (§2quater.2) et le
+   **driver** (§2quater.3). Toute autre exposition réelle est un
+   micro-live S4 ou un palier S5, sous §2bis.
+2. **Clause de non-preuve — testable, sans exception.**
+   - **Ni le canary ni le driver ne sont des candidats** : aucune ligne
+     dans `REGISTRY.jsonl`, aucun fait `freeze` dans `MACHINE-FACTS.jsonl`,
+     aucun `T0`, aucun programme S0, aucune ligne `candidate_rule`. Ils
+     n'entrent ni dans « candidats gelés depuis l'origine », ni dans `M`,
+     ni dans le throttle §5, ni dans le taux de kill. *Vérifié par
+     construction* : la Control Tower compte les faits `freeze` et les
+     lignes `stage_enter S4` du registre (`tests/test_machine_control_tower.py`) ;
+     le verrou prereg compte les `candidate_rule` (`tests/test_prereg.py`).
+     Aucune de ces sources ne reçoit de ligne pour eux.
+   - **Leurs fills vivent dans un journal d'acceptation** distinct du
+     journal de fills réels S4/S5 (§1.0bis) ; chaque intention, ordre,
+     fill, frais et ligne de P&L porte un `strategy_id` univoque —
+     `canary-<run>` ou `driver-ema-v1` — jamais un identifiant de candidat.
+   - **Leurs résultats ne sont jamais une preuve** : aucune ligne dans
+     `LOOKS.jsonl`, aucun readout, aucun argument dans un dossier de GO, de
+     scale, de S0, ni aucune comparaison avec la Stratégie Positionnement
+     ou tout candidat. Les lignes de pré-enregistrement qui les décrivent
+     (plan du canary, contrat du driver) portent **`exploratory: true`** :
+     le lecteur du registre ne peut pas les convertir en lecture
+     (`test_an_exploratory_entry_never_becomes_a_reading`). Un chiffre du
+     driver se **publie** comme diagnostic du système ; il ne se **pilote**
+     pas et ne se **cite** pas.
+   - **Le driver n'est ni une ré-instanciation ni une résurrection.** Il
+     est hors de l'ensemble éligible fermé de §5bis ({M1-C1}) ; il n'a ni
+     `derived_from`, ni filiation. « Suivi de tendance sur EMA » appartient
+     à la famille de H1 (Exp1, Donchian, tuée) — c'est précisément pourquoi
+     il ne peut porter **aucune** revendication : il est choisi pour sa
+     simplicité d'implémentation et sa fréquence de signaux, pas pour un
+     edge. Tout candidat construit plus tard à partir des règles du driver
+     est un **candidat V2 ordinaire** : S0 avec le test de redite §S0.6
+     contre H1, throttle plein, nouveau `T0` — et les outcomes du driver
+     sont pour lui des outcomes de **fenêtre brûlée**, jamais un forward.
+   - **§1.2.2 s'applique, sans exception créée** : la fenêtre calendaire
+     pendant laquelle le driver tourne avec outcomes visibles est déclarée
+     dans `DATA-EPOCHS.md` (instrument, bornes) dès le premier jour de
+     paper ; brûlée pour toute nouvelle sélection sur cet instrument. Elle
+     ne retire à aucun candidat **déjà gelé** son propre post-`T0` sous ses
+     gates pré-enregistrés — même portée que §5bis vis-à-vis de §1.2.2 ;
+     M1-C1 inclus, dont le regard est mécanique et pré-enregistré.
+3. **Ce que R5 ne change pas** : §2 à §6, §2bis, §2ter.1–2ter.6, §5bis, les
+   invariants, `ROADMAP-V5.2`, son annexe G.2, la Stratégie Positionnement,
+   son protocole et son shadow. Le pipeline S0 → S5 est la gouvernance de
+   **MVP 3** : différée, pas amendée (§2quater.5).
+
+### 2quater.2 Le canary (MVP 0) — un aller-retour réel, minimal, prouvé
+
+1. **Objet** : prouver sur le réseau réel l'identité des ordres, le
+   traitement de l'accusé perdu, la neutralisation, la réconciliation, la
+   mise à plat et la comptabilité — avec un capital minimal et **sans
+   stratégie**. Le canary n'est pas un candidat, pas un micro-live, ne
+   produit aucune preuve d'alpha et ne participe à aucun gate de promotion.
+2. **Périmètre fermé** : le compte d'acceptation (§2quater.4) ; **un**
+   instrument liquide (défaut : BTC — rang 1 de liquidité, demi-spread
+   mesuré 0,06 bp le 2026-08-31 ; instancié dans le plan) ; **un** ordre
+   d'ouverture au **notionnel minimal praticable** = le plus petit multiple
+   du pas `szDecimals` dont le notionnel au prix de marque lu est ≥ 10 $
+   (§2ter.5, classe A) ; une protection reduce-only (stop) posée dès
+   l'accusé d'ouverture ; une sortie reduce-only dimensionnée sur la
+   position relue ; puis le protocole complet de mise à plat §2ter.2.6
+   *(a)–(f)* exécuté **comme étape terminale, même à inventaire vide**.
+   Levier réglé `L = 1` (`updateLeverage(isCross = true)`), publié : la
+   borne de notionnel la plus serrée que l'exchange offre. `E_max` = un
+   ordre au notionnel minimal. **Au plus deux intentions d'ouverture par
+   run**, la seconde seulement si la première est positivement établie de
+   classe *Rejeté* (§2ter.4.2) et réconciliée ; tout autre état = arrêt,
+   flat + BLOCK.
+3. **Attentes supprimées, preuves conservées.** Les 14 jours de parité,
+   les ≥ 5 signaux, les 7 jours propres après fix et les 7 jours de testnet
+   sans intervention (§S3.6, V5.2 §12.1) protègent une **stratégie** : ils
+   ne réduisent pas le risque de cet aller-retour et sont **supprimés pour
+   le canary**. Sont **conservés, préalables au premier ordre réel** —
+   aucun ne se supprime, parce que chacun protège l'identité,
+   l'annulation, la réconciliation, la mise à plat ou le capital :
+   - *(a)* **preuves hors ligne** : suite rouge-puis-verte clause par
+     clause (§2ter.2–2ter.5), P1–P8 de #407 maintenues ou remplaçant nommé
+     avec sa raison, campagne de pannes et de mutations régénérée
+     (`measured_on`) ;
+   - *(b)* **mesures de classe C publiées sur testnet** — C1a–d, C2, C3,
+     C4a–c (§2ter.5) — plus la **sonde de mise à plat** : §2ter.2.6 exécuté
+     après un accusé perdu provoqué, et après un redémarrage du processus
+     avec position ouverte ; chaque mesure avec commit, run, réseau, compte
+     public, date. Si C1, C2 ou C4 échoue : retour en conception, jamais
+     un contournement (§2ter.5) ;
+   - *(c)* **porte pré-live hachée** : retrait tenté par la clé d'agent et
+     **refus structuré** (appel réellement exécuté — jamais une exception
+     convertie en refus, leçon #404 §3.2), `UNKNOWN` reconstruit depuis le
+     journal, redémarrage avec position ouverte (sur testnet) ;
+   - *(d)* **coupe-circuit armé par défaut** : absent, illisible ou
+     tronqué = **armé** ; désarmé uniquement par l'autorisation de Vincent
+     (point 4) pour la durée du run ; réarmé automatiquement au terme ;
+   - *(e)* **déclaration** avant le premier ordre : réseau (mainnet
+     **explicite**, jamais par défaut — #407, conservé), adresse publique du
+     compte, `B_canary` déposé, `E_max`, instrument, `szDecimals`, prix de
+     marque, barème de frais — chaque valeur avec sa date de lecture.
+4. **Déclenchement et autorisation explicites.** Rien ne part sans, dans
+   cet ordre : *(i)* `CANARY-PLAN.json` — instrument, taille, `B_canary`,
+   réseau, compte, kills, séquence — hashé, publié, pré-enregistré
+   (`exploratory: true`, `fixed_by` = commit du plan) **avant tout dépôt** ;
+   *(ii)* un **GO Vincent** explicite : un fichier d'autorisation portant le
+   hash du plan et le montant à déposer, journalisé ; l'exécuteur **refuse**
+   d'envoyer si le hash autorisé ≠ hash du plan. **Le financement réel est
+   interdit avant ce GO.** Aucun dépôt, aucune clé, aucun ordre sous R5
+   même.
+5. **Capital.** `B_canary` = le capital déposé sur le compte d'acceptation,
+   engagé et entièrement perdable, **recommandé ≤ 50 $** ; dérivé
+   mécaniquement dans le plan, jamais choisi : `B_canary ≥ notionnel_min ×
+   (1 + 2 × f_taker + 10 bp) + notionnel_min` (marge initiale à `L = 1`
+   plus le coût de clôture au modèle `pessimistic` de V5.2 partie 8, même
+   convention que §2bis.3.1), arrondi au dollar supérieur, avec chaque
+   entrée publiée (valeur, date, source). Le montant exact déposé est celui
+   du GO ; **il n'est pas supposé engagé**. `B_canary < B0` par
+   construction ; compté dans l'enveloppe §5 tant qu'il est déposé. Mêmes
+   trois niveaux qu'en §2bis.1.2 — structure du dépôt / règle interne de
+   pilotage / résiduel non borné — et aucune garantie absolue. Retrait après
+   verdict, ou conservation sur le même compte pour le driver (§2quater.4).
+6. **Kills propres, évalués à la cadence de la surveillance** : position ou
+   ordre hors plan (coin ≠ instrument, taille > `E_max`, `oid` inconnu du
+   journal) → flat + BLOCK ; aller-retour non clos 24 h après le premier
+   ordre → flat + BLOCK ; `unknownOid` ou `UNKNOWN` persistant → BLOCK
+   maintenu, escalade Vincent — qui peut ordonner flat + BLOCK, jamais créer
+   un fait d'exchange (§2ter.2.5). Coupe-circuit armé → aucune intention non
+   reduce-only ne part (§2ter.2.6 *(a)*).
+7. **Critères d'acceptation terminaux — PASS ssi tous, publiés dans
+   `CANARY-REPORT.json` hashé** (journal d'acceptation joint) :
+
+| # | Critère | Preuve |
+|---|---|---|
+| C1 | compte neuf, dédié, adresse publiée ; clé d'agent seule ; **retrait refusé**, appel exécuté | porte pré-live hachée, réponse structurée de l'exchange |
+| C2 | réseau mainnet déclaré explicitement ; hash du GO = hash du plan | ligne de journal, refus testé sur hash divergent |
+| C3 | dépôt lu sur l'exchange = `B_canary` déclaré, avant le premier ordre | `clearinghouseState` daté |
+| C4 | intention durable (`cloid` déterministe, `fsync`) **avant** l'appel réseau | journal : intention précède l'`ack` ; P1/P8 |
+| C5 | accusé → association `cloid ↔ oid` durable avant tout autre envoi | journal `ack{cloid, oid}` |
+| C6 | protection reduce-only acceptée (`oid`) dans la cadence de surveillance qui suit le fill d'entrée | journal + `openOrders` par `oid` |
+| C7 | fermeture reduce-only : fills rattachés par `oid`, taille = position relue | `userFills` par `oid`, position relue |
+| C8 | mise à plat §2ter.2.6 exécutée en terminal : `block` → inventaire depuis le journal → `cancelByCloid` de tout non-terminal (stop compris) → réconciliation (`orderStatus`, fills par `oid`, position relue) → flat déclaré seulement sous *(f)* | journal, chaque étape horodatée |
+| C9 | **état final prouvé** : deux lectures indépendantes séparées d'au moins la latence C3 mesurée — position nulle, `openOrders` vide, chaque `oid` du journal terminal et réconcilié, aucune intention en vol | les deux lectures au rapport |
+| C10 | **comptabilité** : chaque fill avec prix, taille, frais (`fee` de `userFills`) ; P&L net = Σ fills − frais − funding ; rapproché à la variation d'`accountValue` avant/après — écart inexpliqué = FAIL | tableau de fills + soldes datés |
+| C11 | coupe-circuit **armé au démarrage** (première ligne du journal), désarmé une fois par le GO, réarmé au terme | journal |
+| C12 | aucun ordre hors plan n'a atteint le transport | compteur du transport = ordres du plan |
+| C13 | aucun état `UNKNOWN` / INDÉTERMINÉ résiduel — sinon le verdict est **NON TERMINÉ, BLOCK maintenu**, jamais « PASS avec réserve » | rapport |
+| C14 | rapport hashé publié, `PILOTAGE.md` rafraîchi ; aucune ligne dans `REGISTRY.jsonl`, `LOOKS.jsonl`, `MACHINE-FACTS.jsonl` | diff de la PR |
+
+   Le canary s'exécute **depuis le VPS, dans son propre clone** (leçon #404
+   §7.2.8 : jamais dans l'arbre des crons, tête prouvée non déplacée), avec
+   un journal hors de l'arbre git (chemin obligatoire, #407). Un canary
+   FAIL ou NON TERMINÉ se rejoue sous un **nouveau plan hashé** et un nouveau
+   GO — jamais en retouchant le plan en cours.
+
+### 2quater.3 Le driver (MVP 1) — la stratégie de référence, driver d'acceptation
+
+1. **Objet** : faire tourner **une** stratégie déterministe sur **un**
+   instrument, en paper, testnet puis live, pour exercer entrée,
+   protection, sortie, retournement, récupération après redémarrage,
+   tracking net par trade, performance agrégée et attribution — avec un
+   journal exploitable et réconcilié avec Hyperliquid. Ses résultats sont
+   **enregistrés** ; ils ne sont jamais interprétés (§2quater.1.2).
+2. **Contrat déterministe `driver-ema-v1`.** Paramètres fixés **a priori**,
+   pour la simplicité d'implémentation et une fréquence raisonnable de
+   signaux ; **aucun backtest n'a servi ni ne servira à les choisir**. Le
+   seul usage d'un replay du driver est la référence `R_modélisé` du
+   tracking, sur la fenêtre live elle-même.
+
+| Élément | Règle, sans degré de liberté |
+|---|---|
+| instrument | BTC (perp Hyperliquid) — le même que le canary |
+| bougies | `candleSnapshot` Hyperliquid, intervalle `1h`, prix de clôture. Une bougie d'ouverture `t` est **close** ssi `t + 3600 s ≤ now`. Une décision par heure, à `t + 3600 s + 60 s`, sur bougies closes uniquement — jamais sur la bougie en cours |
+| EMA | EMA 20 et EMA 50 sur les clôtures, `α = 2 / (n + 1)`, amorcées par la SMA des `n` premières clôtures d'une **fenêtre de 200 bougies closes contiguës**, recalculées à chaque décision depuis cette fenêtre — aucun état flottant entre deux décisions |
+| signal | `d_t = EMA20_t − EMA50_t`. **Croisement haussier** : `d_{t−1} ≤ 0` et `d_t > 0` → LONG. **Croisement baissier** : `d_{t−1} ≥ 0` et `d_t < 0` → SHORT. Sinon : aucune action |
+| entrée | à la décision qui constate le croisement : ordre **IOC limite** au prix de marque × (1 + 0,5 %) à l'achat, × (1 − 0,5 %) à la vente ; **taille fixe = notionnel minimal praticable** (§2quater.2.2), jamais ajustée au capital ni aux résultats. Non rempli ou partiel → aucune re-tentative avant la décision suivante, et seulement si aucun croisement opposé n'est survenu ; un partiel est une position (P7) |
+| position | **une seule**, dans le sens du dernier croisement ; **jamais de pyramiding** ; taille fixe |
+| sortie / retournement | croisement opposé → mise à plat reduce-only de la position relue, réconciliation, **puis** entrée opposée à la décision suivante — un retournement est deux ordres réconciliés, jamais un ordre net |
+| protection | stop reduce-only à déclenchement sur le prix de marque, à `prix d'entrée × (1 − 2 %)` pour un LONG, `× (1 + 2 %)` pour un SHORT, posé dès l'accusé d'entrée, **jamais déplacé** ; remplacement d'un stop : poser, obtenir l'accusé accepté, puis annuler l'ancien (#409, constat conservé comme règle) ; stop déclenché → flat jusqu'au **prochain croisement**, dans n'importe quel sens |
+| données manquantes | fenêtre de 200 bougies closes non contiguë, dernière bougie close absente, lecture illisible ou horloge de bougie incohérente → **aucune décision**, position et stop conservés, ligne `UNKNOWN` journalisée — jamais FLAT ; > 3 décisions consécutives sans donnée = incident |
+| approbation humaine | commutateur journalisé à chaque décision. ON → une **entrée** attend une approbation Vincent journalisée, caduque à la décision suivante ; sorties, stops et mises à plat **n'attendent jamais**. OFF → automatique. **Défaut ON au premier live** |
+| injection synthétique | signal injecté autorisé **hors ligne et sur testnet seulement** ; refus structurel sur mainnet (testé) ; chaque signal injecté marqué comme tel dans le journal et exclu du tracking |
+| identité | `strategy_id = driver-ema-v1`, `version = 1`, hash = sha256 de `DRIVER.json` (ces paramètres, instanciés), pré-enregistré (`exploratory: true`) **avant le premier run paper** ; toute modification = `driver-ema-v2`, nouveau hash, journal du v1 clos — aucune stratégie mutable en production |
+
+3. **Modes déclarés, jamais par défaut** : `paper` (données live, aucun
+   transport, fills simulés au modèle `pessimistic` de V5.2 partie 8 — la
+   référence de tracking), `testnet`, `live` (mainnet, opt-in explicite —
+   #407 conservé ; compte d'acceptation). Le mode est une entrée du journal
+   à chaque décision.
+4. **Capital live** : `B_acc ≤ 50 $` recommandé, sur le compte
+   d'acceptation, `B_canary` restant réutilisé, jamais augmenté (§2quater.4)
+   ; **GO Vincent distinct** du GO canary, même mécanisme (hash du
+   `DRIVER.json` + montant). Kills : DD > 25 % de `B_acc` → flat + BLOCK ;
+   incident opérationnel non résolu en 72 h → flat + BLOCK ; position ou
+   ordre hors plan → flat + BLOCK ; coupe-circuit armé par défaut, comme le
+   canary.
+5. **Gates de passage** :
+   - **paper → testnet** : replay hors ligne **déterministe** (mêmes bougies
+     → mêmes décisions, deux exécutions indépendantes, hash identique du
+     journal de décisions) ; ≥ 1 cycle de chaque type — long, short, stop,
+     retournement — obtenu par injection ; données manquantes exercées ;
+   - **testnet → live** : **≥ 7 jours sans intervention** (V5.2 §12.1,
+     conservé : c'est la preuve de fonctionnement non surveillé, qui réduit
+     le risque du live) avec ≥ 5 cycles complets (injectés admis) dont ≥ 2
+     non injectés ; ≥ 1 redémarrage avec position ouverte (exposition et
+     protection retrouvées) ; ≥ 1 accusé perdu provoqué et résolu par
+     §2ter.2.3 ; 0 désaccord livre / exchange non réconcilié ; canary PASS
+     (§2quater.2.7) ; GO Vincent.
+6. **Critères d'acceptation terminaux MVP 1 (live) — PASS ssi tous,
+   `DRIVER-REPORT.json` hashé** :
+
+| # | Critère |
+|---|---|
+| D1 | ≥ 10 trades réels complets (entrée → sortie), dont ≥ 1 retournement et ≥ 1 sortie par stop |
+| D2 | chaque trade : tracking net publié — fills, frais, funding, P&L net, `R_modélisé` (paper, mêmes bougies) vs `R_réalisé` |
+| D3 | performance agrégée publiée **comme diagnostic du système**, avec la mention « aucune interprétation » — jamais un résultat, jamais comparée à un candidat |
+| D4 | journal réconcilié avec Hyperliquid : chaque fill de `userFills` du compte attribué à une intention par `oid`, **zéro orphelin**, zéro désaccord |
+| D5 | ≥ 1 redémarrage **en live** avec position ouverte : exposition et protection retrouvées depuis le journal, sans ordre nouveau |
+| D6 | zéro action hors gate (toute action manuelle = incident journalisé) |
+| D7 | mise à plat terminale §2ter.2.6 et état final prouvé comme C9 ; retrait ou conservation du solde déclaré |
+| D8 | rapport hashé, `DATA-EPOCHS.md` porte la fenêtre du driver, `PILOTAGE.md` rafraîchi ; aucune ligne dans `REGISTRY.jsonl`, `LOOKS.jsonl`, `MACHINE-FACTS.jsonl` |
+
+   **Aucun critère calendaire** au-delà des 7 jours de testnet : un driver
+   rare rallonge le délai, il ne le raccourcit jamais.
+
+### 2quater.4 Le compte d'acceptation
+
+**Un compte maître neuf, dédié aux expositions d'acceptation, distinct de
+tout compte S4** — §2bis.1.3 reste intact : le compte d'un micro-live est
+un autre compte, neuf, sans autre activité. Clé d'agent seule, jamais la
+clé maître (invariant). Capital déposé `B_acc ≤ 50 $` recommandé,
+**jamais augmenté** : un réapprovisionnement est un nouveau run, avec sa
+propre ligne pré-enregistrée et son propre GO. Aucun transfert pendant un
+run hors le dépôt initial et le retrait final. Enveloppe §5 :
+`B_acc + Σ B0 ≤ 500 $`. Mêmes trois niveaux que §2bis.1.2 ; aucune
+affirmation qu'un utilisateur ne peut pas perdre plus que son collatéral.
+
+### 2quater.5 La roadmap MVP, et ce qui est différé
+
+| MVP | Objet | Entrée | Sortie | Gouvernance |
+|---|---|---|---|---|
+| **0 — canary** | un aller-retour réel prouvé (§2quater.2) | mandat de code §2quater.6, sonde testnet, porte pré-live, GO Vincent | C1–C14 PASS | aucune stratégie |
+| **1 — bot minimal** | `driver-ema-v1` en paper, testnet, live (§2quater.3) | canary PASS | D1–D8 PASS | identifiant, version, règles figées, hash, attribution univoque — **et rien de plus** |
+| **2 — catalogue et orchestration** | plusieurs stratégies et instruments, activation paper/live configurable, allocation, comparaison, instances centralisées | MVP 1 PASS | *à définir par une révision hashée ultérieure* | différé |
+| **3 — recherche et apprentissage** | génération et sélection de candidats, stress, champion/challenger, apprentissage, optimisation, anti-leakage / overfit / contamination | fonctionnement réel de MVP 0–2 | — | **c'est §2–§6, §2bis, §5bis, tels quels** : différés, non modifiés |
+
+**Gouvernance minimale conservée dès MVP 1** : chaque stratégie possède
+un identifiant, une version, des règles figées, un hash, et une
+attribution univoque de ses ordres, fills et P&L (§2quater.3.2). Différer la
+gouvernance complète **n'autorise aucune stratégie mutable en
+production** : toute modification est une nouvelle version hashée. Aucun
+catalogue, quota, mécanisme de promotion ni optimisation automatique n'est
+requis avant MVP 2 ou 3 — et **rien de MVP 2 ou 3 ne commence** avant le
+verdict PASS du MVP précédent.
+
+**Le candidat V2** (Stratégie Positionnement, migration §5bis, ou programme
+S0) **sort du chemin critique du premier vrai fill** : il reste le chemin
+critique du premier fill **de candidat** (métrique 2), intact, à reprendre
+sous MVP 3.
+
+### 2quater.6 Le premier mandat de code (MVP 0) — périmètre
+
+Mandat Opus, thread neuf, depuis cette spec gelée ; chaque PR nomme
+l'incertitude réduite et la métrique protégée (§1.0bis) et respecte le
+plafond de **12 fichiers** par livraison (relecture QA).
+
+1. **Supersession du transport et du port** (§2ter.6) : rapprochement des
+   ordres ouverts et des fills par `oid` ; `orderStatus(cloid)` ; association
+   `cloid ↔ oid` journalisée ; taxonomie §2ter.4 fermée, `UNKNOWN` par
+   défaut ; protocole de mise à plat §2ter.2.6 ; `cancelByCloid` aux trois
+   issues. **Tests rouges d'abord**, clause par clause ; **P1–P8 maintenues**
+   ou remplaçant nommé avec sa raison ; campagne de mutations régénérée.
+   Réutilisé de #407 tel quel : `Journal` et `write_durably` (P1),
+   `rebuild`/`exposure` et les cinq phases (P2), les trois issues et
+   `TransportUnavailable` (P3), `_Undetermined` (P4), le garde du coin
+   indéterminé (P5), `client_id` déterministe (P8 — le premier argument
+   devient le `strategy_id`), `read_order_answer` (statut niché), la
+   redaction du secret et le réseau déclaré avec opt-in mainnet. Modifié :
+   `_open_rows`, `_fills`, `reconcile` (clé `cloid` → `oid`), `snapshot`
+   (ajout `orderStatus`), `close_position` (supersédé par §2ter.2.6), le
+   vocabulaire du journal (événements `ack`, `neutralise`, `reconciled`
+   sous la même règle de fermeture aux deux bouts).
+2. **Coupe-circuit, surveillance minimale, porte pré-live — reconstruits.**
+   Aucune ligne de #409 (rejetée, branche conservée) ; ses **trois constats
+   deviennent des tests rouges** : un coin absent des positions lues →
+   refus, jamais « plat » ; un ordre absent du `rebuild` → protégé par
+   défaut ; un seul prédicat « est un stop » partagé par les deux chemins.
+   La limite établie par #409 est **reprise comme fait** : si le processus
+   meurt avec une position ouverte, aucun composant ne détecte
+   l'expiration — la garantie est la chaîne stop chez l'exchange →
+   heartbeat périmé → coupe-circuit armé → réconciliation au redémarrage,
+   un fail-safe à la reprise, pas une surveillance proactive.
+3. **Runner canary** : `CANARY-PLAN.json` hashé, GO vérifié par hash,
+   journal d'acceptation hors de l'arbre git (chemin obligatoire),
+   `strategy_id`, séquence §2quater.2.2, kills §2quater.2.6,
+   `CANARY-REPORT.json` avec C1–C14.
+4. **Sonde testnet** : classe C (C1a–d, C2, C3, C4a–c) et sonde de mise à
+   plat (accusé perdu provoqué, redémarrage avec position ouverte) ;
+   mesures publiées (commit, run, réseau, compte public, date). Aucune
+   sonde hors classe C.
+5. **Plan de déploiement VPS**, soumis **séparément pour autorisation** :
+   clone propre, dépendances SDK / `eth-account` (absentes du VPS — fait
+   établi par #409), Python 3.12.3 (mesuré). Rien n'est installé ni lancé
+   sans cette autorisation ; le VPS n'est pas touché par le mandat lui-même.
+6. **Hors mandat** : le driver (MVP 1), tout catalogue, toute stratégie,
+   toute modification de #407 hors ce périmètre, tout dépôt réel avant GO,
+   tout testnet avant la suite verte, toute retouche de la Stratégie
+   Positionnement, de son collecteur ou de son shadow.
+
+**Le verdict du mandat** : la porte pré-live verte et les mesures de
+classe C publiées ouvrent la **décision de financement** de Vincent (GO
+canary, montant). Rien d'autre ne l'ouvre.
 
 ---
 
@@ -1019,6 +1395,7 @@ ensuite/qui » narratif, la tour est l'état exhaustif.
 | Shadows S3 concurrents | 3 | coût VPS marginal, surface d'incident bornée |
 | Micro-lives S4 concurrents | **2**, jamais 2 du même programme | indépendance des paris ; 2 candidats du même mécanisme = preuve corrélée déguisée en réplication |
 | **Perte max agrégée S4+** | **500 $** (2 × `B0`, `B0 ≤ 250 $` chacun — §2bis) tant que la machine n'a pas de champion ; revu par Vincent au premier passage S5 | la seule enveloppe que Vincent doit garder en tête |
+| **Expositions d'acceptation** (R5, §2quater) | **un seul compte d'acceptation**, `B_acc ≤ 50 $` recommandé, jamais augmenté, **compté dans les 500 $** tant qu'il est déposé (`B_acc + Σ B0 ≤ 500 $`) ; jamais un candidat, jamais dans `M`, le throttle ni le dénominateur | prouver l'exécution sans attendre un candidat, sans jamais pouvoir la faire passer pour une preuve |
 | Ouverture Holdout-2 | 1 fois, jamais par défaut, prereg avant | réserve stratégique |
 
 Le parallélisme est **sans partage d'état** : chaque candidat a son T0, son
@@ -1198,6 +1575,16 @@ nouvelle hypothèse et à tout nouveau candidat de recherche.**
      §2ter.5 C1–C4, §2bis.1.1–1.2, §2bis.3.1, §2bis.4.3, §S4.6) ; nouveau
      sha256, ligne `machine-v2-r4-freeze-adjugee-2` qui remplace
      `machine-v2-r4-freeze-adjugee` (jamais en vigueur).
+   - **R5 (2026-09-03, décision produit Vincent — roadmap MVP 0 → 3)** :
+     §2quater ajouté ; §1.0bis (métriques 1, 2, 5), §2ter.6.4, §2ter.7 et
+     §5 alignés par renvoi ; nouveau sha256 dans `FREEZE.json` (`machine_v2` :
+     R4 rejoint R3 et R2 en `superseded`), ligne `machine-v2-r5-freeze` au
+     registre. Documentaire uniquement, aucun code, aucun fichier de #407,
+     aucun registre de candidats touché (`REGISTRY.jsonl`,
+     `MACHINE-FACTS.jsonl` inchangés — le canary et le driver n'y ont pas
+     de place, par construction). `PILOTAGE.md` rafraîchi (changement de
+     phase) ; Control Tower et `ETAT.md` non rafraîchis (dette déclarée,
+     inchangée depuis R4).
 
 **Différés au mandat d'exécution (Opus, à partir de cette spec — RIEN de ceci
 n'est construit ici) :**
@@ -1237,6 +1624,9 @@ AMENDMENT, intégré) · mandat Vincent R3 du même jour (North Star &
 Operating Metrics ; règle générale de migration legacy après revue
 ChatGPT — dernière modification avant freeze) · mandat documentaire Vincent
 2026-09-03 (R4 : capital + identité, après revue ChatGPT GO WITH CONDITIONS)
+· décision produit Vincent 2026-09-03 (R5 : roadmap MVP 0 → 3, expositions
+d'acceptation) · verdicts #407 (noyau, mergé `9614940`) et #409 (rejetée,
+trois constats devenus tests rouges du mandat MVP 0)
 · documentation officielle de l'API Hyperliquid, pages *Info endpoint* et
 *Exchange endpoint* (`hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api`,
 lues le 2026-09-03) · `ROADMAP-V5.2.md` + `FREEZE.json` ·
