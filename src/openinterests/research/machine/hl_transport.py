@@ -76,7 +76,7 @@ import os
 import urllib.request
 
 from .execution import (ACCEPTED, REJECTED, UNKNOWN, TransportUnavailable,
-                        read_oid)
+                        read_oid, read_quantity)
 
 #: Les deux réseaux, nommés. Aucun défaut : voir l'en-tête.
 ENDPOINTS = {
@@ -146,7 +146,13 @@ def read_order_answer(response, *, verb: str = ORDER) -> dict:
         return {"outcome": UNKNOWN,
                 "why": _redact(f"réponse illisible : {type(response).__name__}")}
     if str(response.get("status")) != "ok":
-        return {"outcome": REJECTED, "why": _redact(str(response))[:300]}
+        # §2ter.4.2 : le rejet positif d'un envoi a UNE forme, et une seule
+        # — `statuses[i].error` sans `oid`. Une enveloppe qu'on ne
+        # comprend pas n'est pas cette forme. La ranger dans « refusé »
+        # LIBÈRE le coin et autorise une entrée nouvelle, sur un ordre qui
+        # a très bien pu partir.
+        return {"outcome": UNKNOWN,
+                "why": _redact(f"enveloppe inattendue : {response!r}")[:300]}
 
     body = response.get("response")
     if not isinstance(body, dict):
@@ -164,6 +170,16 @@ def read_order_answer(response, *, verb: str = ORDER) -> dict:
     status = statuses[0]
 
     if isinstance(status, dict) and status.get("error"):
+        # « SANS `oid` » : une erreur qui porte quand même une identité
+        # d'exchange décrit un ordre qui a EXISTÉ. Ce n'est pas le « jamais
+        # arrivé », et deviner lequel des deux faits compte serait choisir
+        # au hasard.
+        for shape in ("resting", "filled"):
+            body = status.get(shape)
+            if isinstance(body, dict) and read_oid(body.get("oid")) is not None:
+                return {"outcome": UNKNOWN,
+                        "why": _redact(f"refus portant une identité "
+                                       f"d'exchange : {status!r}")[:300]}
         return {"outcome": REJECTED,
                 "why": _redact(str(status["error"]))[:300]}
 
@@ -198,16 +214,20 @@ def read_order_answer(response, *, verb: str = ORDER) -> dict:
                                f"{shape.get('oid')!r}")[:300]}
     out = {"outcome": ACCEPTED, "oid": oid}
     if filled is not None:
+        # `filled {oid, totalSz, avgPx}` est la forme documentée : un
+        # `filled` sans quantité exploitable n'est pas cette forme. Absente
+        # ou nulle, l'exécution devient invisible — position ouverte,
+        # exposition affichée à zéro ; négative, elle INVERSE l'exposition.
         try:
-            got = float(shape.get("totalSz") or 0.0)
+            got = read_quantity(float(shape.get("totalSz")))
         except (TypeError, ValueError):
+            got = None
+        if got is None:
             return {"outcome": UNKNOWN,
-                    "why": "exécution à l'envoi sans quantité lisible"}
-        if not math.isfinite(got):
-            return {"outcome": UNKNOWN,
-                    "why": "exécution à l'envoi hors domaine"}
-        if got:
-            out["filled_qty"] = got
+                    "why": _redact(f"exécution à l'envoi sans quantité "
+                                   f"exploitable : "
+                                   f"{shape.get('totalSz')!r}")[:300]}
+        out["filled_qty"] = got
     return out
 
 
@@ -473,6 +493,21 @@ def _identity(row, what) -> int:
     return oid
 
 
+def _quantity(row, what) -> float:
+    """La taille d'un ordre ouvert ou d'une exécution : un nombre fini et
+    NON NÉGATIF.
+
+    Le sens d'une exposition est porté par la position, jamais par la
+    taille. Une exécution négative se soustrairait d'une exécution réelle
+    et la rendrait invisible — « croire plat ce qui ne l'est pas », par
+    l'arithmétique. (Les positions, elles, sont signées : voir `_size`.)
+    """
+    number = _size(row.get("sz"))
+    if number < 0:
+        raise _Unreadable(f"{what} d'une taille négative : {number}")
+    return number
+
+
 def _coin(row, what) -> str:
     """Le coin d'une ligne de lecture, ou un aveu.
 
@@ -501,7 +536,7 @@ def _open_rows(rows: list) -> list:
             raise _Unreadable(f"ligne d'ordre illisible : {type(row).__name__}")
         out.append({"oid": _identity(row, "ordre ouvert"),
                     "coin": _coin(row, "ordre ouvert"),
-                    "qty": _size(row.get("sz"))})
+                    "qty": _quantity(row, "ordre ouvert")})
     return out
 
 
@@ -530,9 +565,8 @@ def _positions(state: dict) -> list:
         net = _size(position.get("szi"))
         if not net:
             continue                      # lisible et nulle : vraiment plate
-        if not position.get("coin"):
-            raise _Unreadable("position ouverte qu'on ne sait pas situer")
-        out.append({"coin": position["coin"], "net": net})
+        out.append({"coin": _coin(position, "position ouverte"),
+                    "net": net})
     return out
 
 
@@ -554,5 +588,5 @@ def _fills(history: list) -> "list | None":
                 f"ligne d'exécution illisible : {type(row).__name__}")
         out.append({"oid": _identity(row, "exécution"),
                     "coin": _coin(row, "exécution"),
-                    "qty": _size(row.get("sz"))})
+                    "qty": _quantity(row, "exécution")})
     return out

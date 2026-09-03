@@ -64,8 +64,8 @@ l'endroit où elle vit dans le code.
 
 ## 2 · Propriété → scénarios → tests
 
-209 tests (97 de #407, adaptés là où la clé de rapprochement change ;
-112 ajoutés par L1). Aucun ne lit une source, aucun n'assère un commentaire,
+248 tests (97 de #407, adaptés là où la clé de rapprochement change ;
+151 ajoutés par L1). Aucun ne lit une source, aucun n'assère un commentaire,
 aucun ne détourne une fonction interne par son nom. Ce qui est vérifié est un effet :
 des octets sur le disque, des ordres reçus par le transport, une exposition
 rendue, un journal relu.
@@ -233,7 +233,7 @@ jamais une licence de reprendre du code.
 
 ## 4 · La campagne de pannes et de mutations
 
-**47 mutations, 0 survivante** (23 de #407, 24 ajoutées par L1). Rejouable
+**54 mutations, 0 survivante** (22 de #407 telles quelles, 1 re-clée du `cloid` vers l'`oid`, 31 ajoutées par L1). Rejouable
 en une commande :
 
 ```
@@ -434,6 +434,33 @@ l'accusé s'est perdu garde son indétermination **jusqu'à un statut terminal
 réconcilié**. Le coin reste donc fermé à `protect()` entre-temps. C'est le
 sens fermé, et la re-protection après réconciliation est écrite en
 §2ter.4.3 — donc L2.
+
+### 8.4bis Le second tour de revue — trois variantes de la même famille
+
+Le tour précédent avait fermé la porte ; il restait trois fenêtres, toutes
+sur la même **frontière de validation**, et chacune produisait un fait
+certain à partir d'une valeur qu'on ne sait pas lire.
+
+| Constat | Ce que ça coûtait | Ce qui le ferme |
+|---|---|---|
+| `{"status":"wat","response":{}}` valait un REFUS | Un refus LIBÈRE le coin et autorise une entrée nouvelle — sur un ordre qui a très bien pu partir. §2ter.4.2 ne connaît qu'une forme de rejet positif à l'envoi : `statuses[i].error` **sans `oid`** | Toute enveloppe que l'exchange n'appelle pas `ok` vaut `UNKNOWN`. Et une erreur nichée qui porte quand même une identité d'exchange décrit un ordre qui a EXISTÉ : ambiguë, donc `UNKNOWN` |
+| Un `filled` sans `totalSz`, à `"0"` ou à `"-1"` était accepté | Absent ou nul, l'exécution devient invisible : position ouverte, exposition affichée à zéro. **Négatif, il INVERSE l'exposition** — une ouverture longue de 1 s'inscrit comme un short de 1 dans le journal | `filled {oid, totalSz, avgPx}` exige une quantité exploitable — finie et strictement positive. Le noyau ne fait pas confiance à son port : `read_quantity` refuse la même chose à l'entrée du journal, et une taille NÉGATIVE dans un ordre ouvert ou une exécution rend la lecture inutilisable |
+| Une position portant `coin=123` ou `coin=True` était acceptée | `123` et `True` sont « vrais » au sens de Python et ne nomment aucun instrument. La sortie cherche BTC, ne trouve rien, et conclut « il n'y a rien » sur un compte qui porte une position | Une position doit porter un NOM. La lecture des positions est validée **une seule fois**, à la frontière (`_read_exchange`) : la sortie, la dérive et la réconciliation lisent toutes des lignes déjà éprouvées, au lieu de refaire chacune sa vérification |
+
+**Ce que la campagne a appris, cette fois encore.** Deux survivantes. La
+première était une mutation MAL ÉCRITE : elle faisait retomber la fonction
+au lieu de rejouer le défaut réel (« redevient un REFUS »), et rendait donc
+le même verdict que le code correct — une mutation qui ne reproduit pas un
+défaut ne mesure rien. La seconde était un test qui avait CESSÉ de
+discriminer : le nouveau contrôle de `totalSz` masquait la mutation sur le
+garde de forme, et il a fallu un accusé dont les deux formes sont complètes
+pour que seul ce garde puisse le refuser.
+
+**Et une erreur de ma part, rattrapée par la campagne :** une chirurgie de
+texte trop large sur `mutate_execution.py` avait supprimé **onze**
+mutations de #407 (P4 à P8). Le compte total, comparé à celui de `main`,
+l'a montré ; elles sont restaurées, et le seul écart restant avec #407 est
+la mutation re-clée du `cloid` vers l'`oid`.
 
 ### 8.5 Une limite que L1 ne ferme pas, et qui appartient à L2
 

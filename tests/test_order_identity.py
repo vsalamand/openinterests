@@ -905,7 +905,11 @@ SHAPELESS = [[], [{}], [{"resting": {}}], [{"filled": {}}],
              # Les DEUX formes à la fois : aucune documentation ne décrit
              # ça, et en retenir une serait choisir au hasard si l'ordre
              # repose ou s'il est exécuté.
-             [{"resting": {"oid": 7}, "filled": {"oid": 8, "totalSz": "1"}}]]
+             [{"resting": {"oid": 7}, "filled": {"oid": 8, "totalSz": "1"}}],
+             # Et la variante que SEUL le garde de forme peut refuser : les
+             # deux formes complètes, chacune plausible prise isolément.
+             [{"resting": {"oid": 7, "totalSz": "1"},
+               "filled": {"oid": 8, "totalSz": "2"}}]]
 
 
 @pytest.mark.parametrize("statuses", SHAPELESS + [["success"]])
@@ -957,6 +961,157 @@ def test_an_unreadable_answer_never_closes_an_order_as_cancelled(tmp_path,
         e.cancel_order(cid)
     assert caught.value.outcome == X.UNKNOWN, statuses
     assert e.orders()[cid]["closed"] is None, statuses
+
+
+# --- objection 4 · seul le refus DOCUMENTÉ est un refus ---
+
+@pytest.mark.parametrize("verb", ["order", "cancel"])
+@pytest.mark.parametrize("response", [
+    {"status": "wat", "response": {}},
+    {"status": "err", "response": "quelque chose s'est mal passé"},
+    {"status": None, "response": {}},
+    {"status": 500, "response": {}},
+])
+def test_an_envelope_the_exchange_did_not_call_ok_is_unknown(verb, response):
+    """§2ter.4.2 — le rejet positif d'un ENVOI a une forme, et une seule :
+    `statuses[i].error` **sans `oid`**. Aucune autre enveloppe ne l'établit.
+
+    Ranger une enveloppe qu'on ne comprend pas dans « refusé » LIBÈRE le
+    coin et autorise une nouvelle entrée, sur un ordre qui a très bien pu
+    partir.
+    """
+    got = HL.read_order_answer(response, verb=verb)
+    assert got["outcome"] == "unknown", (verb, response)
+
+
+def test_a_nested_error_that_also_names_an_identifier_is_ambiguous():
+    """§2ter.4.2 — « `statuses[i].error` SANS `oid` ». Une erreur qui porte
+    quand même une identité d'exchange décrit un ordre qui a existé : ce
+    n'est pas le « jamais arrivé », et deviner lequel des deux faits
+    compte serait choisir au hasard."""
+    got = HL.read_order_answer({"status": "ok", "response": {"data": {
+        "statuses": [{"error": "…", "resting": {"oid": 7}}]}}})
+    assert got["outcome"] == "unknown"
+
+
+def test_an_envelope_we_cannot_read_never_frees_the_coin(tmp_path):
+    """L'effet, mesuré dans le JOURNAL et sur la frontière suivante : un
+    refus libère le coin, l'inconnu le bloque. Ranger l'un dans l'autre est
+    l'unique erreur qui coûte."""
+    class Odd(FakeExchange):
+        def place(self, order):
+            self.placed.append(dict(order))
+            return HL.read_order_answer({"status": "wat", "response": {}})
+
+    x = Odd()
+    e = X.Executor(X.Journal(tmp_path / "enveloppe.jsonl"), x, candidate=CAND)
+    with pytest.raises(X.ExecutionRefusal) as caught:
+        e.open_position(coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
+    assert caught.value.outcome == X.UNKNOWN
+    assert not [ln for ln in e.journal.read() if ln["event"] == "closed"]
+    assert e.exposure()["BTC"] is X.UNDETERMINED
+    sent = len(x.placed)
+    with pytest.raises(X.ExecutionRefusal):
+        e.open_position(coin="BTC", side=1, qty=1.0, boundary=BOUNDARY + 14400)
+    assert len(x.placed) == sent, "le coin a été libéré par une enveloppe illisible"
+
+
+# --- objection 5 · une quantité qui n'en est pas une n'entre pas ---
+
+@pytest.mark.parametrize("body", [
+    {"oid": 7},                                  # `filled` sans totalSz
+    {"oid": 7, "totalSz": "0"},
+    {"oid": 7, "totalSz": "-1"},
+    {"oid": 7, "totalSz": None},
+    {"oid": 7, "totalSz": "beaucoup"},
+    {"oid": 7, "totalSz": "nan"},
+    {"oid": 7, "totalSz": "inf"},
+])
+def test_a_fill_at_send_time_without_a_usable_quantity_is_unknown(body):
+    """`filled {oid, totalSz, avgPx}` est la forme documentée. Un `filled`
+    sans quantité exploitable n'est pas cette forme.
+
+    LE CAS QUI COÛTE LE PLUS : `totalSz = "-1"`. Il ne fait pas que perdre
+    la quantité, il INVERSE l'exposition — une ouverture longue de 1
+    s'inscrit comme un short de 1 dans le journal. Et `totalSz` absent ou
+    nul rend une exécution invisible : position ouverte, exposition
+    affichée à zéro.
+    """
+    got = HL.read_order_answer({"status": "ok", "response": {"data": {
+        "statuses": [{"filled": dict(body)}]}}})
+    assert got["outcome"] == "unknown", body
+
+
+@pytest.mark.parametrize("qty", [-1.0, "2.0", float("nan"), float("inf"),
+                                 True, [2.0]])
+def test_a_quantity_that_is_not_one_never_reaches_the_journal(tmp_path, qty):
+    """L'effet, mesuré dans le JOURNAL. Le noyau ne fait pas confiance à son
+    port : c'est ici que vit la justesse, et une quantité qu'on ne sait pas
+    lire ne se dimensionne pas. L'ordre est accusé, donc il existe — mais son
+    exécution est INDÉTERMINÉE, jamais un nombre inventé."""
+    class Odd(FakeExchange):
+        def place(self, order):
+            self.placed.append(dict(order))
+            return {"outcome": "accepted", "oid": OID, "filled_qty": qty}
+
+    x = Odd()
+    e = X.Executor(X.Journal(tmp_path / f"qte-{type(qty).__name__}.jsonl"), x,
+                   candidate=CAND)
+    with pytest.raises(X.ExecutionRefusal) as caught:
+        e.open_position(coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
+    assert caught.value.outcome == X.UNKNOWN, qty
+    assert not [ln for ln in e.journal.read() if ln["event"] == "fill"], qty
+    assert e.exposure()["BTC"] is X.UNDETERMINED, qty
+
+
+@pytest.mark.parametrize("kind", ["openOrders", "userFills"])
+@pytest.mark.parametrize("sz", ["-1", "-0.5"])
+def test_a_negative_quantity_in_a_reading_row_makes_it_unusable(kind, sz):
+    """Une quantité négative dans un ordre ouvert ou une exécution n'existe
+    pas : le SENS est porté par la position, jamais par la taille. Une
+    exécution négative se soustrairait d'une exécution réelle et la
+    rendrait invisible — « croire plat ce qui ne l'est pas », par
+    l'arithmétique."""
+    answers = {"openOrders": [], "clearinghouseState": {"assetPositions": []},
+               "userFills": []}
+    answers[kind] = [{"oid": 11, "coin": "BTC", "sz": sz}]
+    tx = _transport(http=lambda body: answers[body["type"]])
+    assert tx.snapshot()["outcome"] == "unknown", (kind, sz)
+
+
+# --- objection 6 · une position qu'on ne sait pas nommer ---
+
+@pytest.mark.parametrize("coin", [123, True, "", None, 1.5, ["BTC"]])
+def test_a_position_whose_coin_is_not_a_name_makes_the_reading_unusable(coin):
+    """§2ter.3.4 — une exposition qu'on ne sait pas SITUER rend la lecture
+    inutilisable. `123` et `True` sont « vrais » au sens de Python et ne
+    sont le nom d'aucun instrument : les laisser passer met dans le livre
+    une position que personne ne retrouvera jamais en cherchant BTC."""
+    tx = _transport(http=lambda body: {
+        "openOrders": [],
+        "clearinghouseState": {"assetPositions": [
+            {"position": {"coin": coin, "szi": "5.0"}}]},
+        "userFills": []}[body["type"]])
+    assert tx.snapshot()["outcome"] == "unknown", coin
+
+
+@pytest.mark.parametrize("coin", [123, True, 1.5])
+def test_a_position_under_an_unusable_name_never_lets_an_exit_conclude_flat(
+        core, coin):
+    """L'EFFET, MESURÉ DANS `close_position`. La sortie cherche son coin
+    dans la lecture ; une position rangée sous un nom qui n'en est pas un
+    ne correspond à rien, la boucle ne trouve rien, et la sortie conclut
+    « il n'y a rien » — sur un compte qui porte 5 BTC.
+
+    C'est l'unique erreur qui coûte, atteinte par le chemin le plus discret
+    qui soit : une valeur mal typée dans une lecture par ailleurs propre.
+    """
+    e, x = core
+    x.positions = [{"coin": coin, "net": 5.0}]
+    sent = len(x.placed)
+    with pytest.raises(X.ExecutionRefusal):
+        e.close_position(coin="BTC", boundary=BOUNDARY)
+    assert len(x.placed) == sent
 
 
 def test_a_documented_cancel_success_is_an_accepted_outcome():

@@ -82,6 +82,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import time
 from pathlib import Path
@@ -184,6 +185,28 @@ def classify_status(status) -> str:
     if not isinstance(status, str):
         return STATUS_UNCLASSIFIED
     return STATUS_CLASSES.get(status, STATUS_UNCLASSIFIED)
+
+
+def read_quantity(value) -> "float | None":
+    """Une quantité EXÉCUTÉE, ou `None` s'il n'y en a pas d'exploitable.
+
+    Un nombre fini et positif, et rien d'autre. Le SENS d'une exposition est
+    porté par `side`, jamais par la taille : une quantité négative ne
+    perdrait pas l'information, elle l'INVERSERAIT — une ouverture longue de
+    1 s'inscrirait comme un short de 1. Zéro, une chaîne, `NaN`, un booléen
+    ne dimensionnent rien non plus, et une exécution qu'on ne sait pas
+    mesurer laisse une position ouverte face à une exposition affichée à
+    zéro.
+
+    Le noyau ne fait pas confiance à son port : c'est ici que vit la
+    justesse, et le port est injecté.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    number = float(value)
+    if not math.isfinite(number) or number <= 0:
+        return None
+    return number
 
 
 def read_oid(value) -> "int | None":
@@ -739,15 +762,8 @@ class Executor:
         reading = self._read_exchange()
         net = None
         for row in reading["positions"]:
-            if row.get("coin") != coin:
-                continue
-            value = row.get("net")
-            if isinstance(value, bool) or not isinstance(value, (int, float)):
-                raise ExecutionRefusal(
-                    f"la position de {coin} rendue par l'exchange n'est pas "
-                    f"exploitable ({value!r}) — aucun ordre automatique, "
-                    "intervention explicite")
-            net = float(value)
+            if row["coin"] == coin:
+                net = row["net"]
         if net is None:
             net = 0.0                     # lecture saine : il n'y a rien
         if abs(net) <= _EPS:
@@ -1070,6 +1086,36 @@ class Executor:
                     _derive(self.journal.read())["undetermined_coins"])}
 
     @staticmethod
+    def _position_row(row) -> dict:
+        """Une ligne de position, ou un refus de la lecture ENTIÈRE.
+
+        Le nom doit être un NOM. `123` et `True` sont « vrais » au sens de
+        Python et ne désignent aucun instrument : une position rangée sous
+        eux ne correspond à rien quand la sortie cherche son coin, la
+        boucle ne trouve rien, et la sortie conclut « il n'y a rien » sur
+        un compte qui porte une position. C'est l'unique erreur qui coûte,
+        atteinte par le chemin le plus discret : une valeur mal typée dans
+        une lecture par ailleurs propre.
+
+        La taille, elle, est SIGNÉE — c'est le sens de l'exposition — mais
+        elle doit être un nombre fini.
+        """
+        coin = row.get("coin")
+        if not isinstance(coin, str) or not coin:
+            raise ExecutionRefusal(
+                f"l'exchange rend une position qu'on ne sait pas nommer "
+                f"({coin!r}) — une exposition qu'on ne sait pas situer ne "
+                "se borne à rien", outcome=UNKNOWN)
+        value = row.get("net")
+        if isinstance(value, bool) or not isinstance(value, (int, float)) \
+                or not math.isfinite(value):
+            raise ExecutionRefusal(
+                f"la position de {coin} rendue par l'exchange n'est pas "
+                f"exploitable ({value!r}) — aucun ordre automatique, "
+                "intervention explicite", outcome=UNKNOWN)
+        return {"coin": coin, "net": float(value)}
+
+    @staticmethod
     def _row_key(row, what) -> int:
         """L'`oid` d'une ligne de lecture, ou un refus de la lecture ENTIÈRE.
 
@@ -1086,7 +1132,13 @@ class Executor:
                 f"({row.get('oid')!r}) — la lecture entière est "
                 "inutilisable ; ce qu'on ne sait pas lire n'est jamais une "
                 "liste vide", outcome=UNKNOWN)
-        if not row.get("coin"):
+        got = row.get("qty")
+        if got is not None and read_quantity(got) is None and got != 0:
+            raise ExecutionRefusal(
+                f"l'exchange rend {what} d'une taille inexploitable "
+                f"({got!r}) — une quantité négative ne perdrait pas "
+                "l'information, elle l'inverserait", outcome=UNKNOWN)
+        if not isinstance(row.get("coin"), str) or not row.get("coin"):
             raise ExecutionRefusal(
                 f"l'exchange rend {what} qu'on ne sait même pas situer : "
                 "sans coin, l'indétermination ne se borne à rien, et la "
@@ -1099,11 +1151,7 @@ class Executor:
         réconciliation. Comparer ordre par ordre crie au désaccord dès
         qu'une position est portée par deux ordres, et tait un désaccord
         réel quand l'ordre qui la porte sort de la liste regardée."""
-        theirs = {}
-        for row in positions:
-            value = row.get("net")
-            if not isinstance(value, bool) and isinstance(value, (int, float)):
-                theirs[row.get("coin")] = float(value)
+        theirs = {row["coin"]: row["net"] for row in positions}
         ours = _derive(self.journal.read())["exposure"]
         out = []
         for coin in sorted(set(ours) | set(theirs)):
@@ -1173,12 +1221,28 @@ class Executor:
                                  "coin": coin, "trigger_px": trigger_px,
                                  "candidate": self.candidate})
         got = answer.get("filled_qty")
-        if got:
+        if got is not None:
             # Un ordre au marché peut s'exécuter dans la réponse même. Ne
             # pas la lire laisserait une position ouverte face à une
             # exposition affichée à zéro jusqu'à la réconciliation.
+            #
+            # Mais une quantité qu'on ne sait pas lire ne se dimensionne
+            # PAS. L'ordre est accusé, donc il existe ; son exécution est
+            # INDÉTERMINÉE, et un nombre inventé — négatif surtout —
+            # inverserait l'exposition dans le journal.
+            done = read_quantity(got)
+            if done is None:
+                self.journal.append({
+                    "event": "undetermined", "cloid": cloid, "coin": coin,
+                    "candidate": self.candidate,
+                    "why": f"quantité exécutée inexploitable ({got!r})"})
+                raise ExecutionRefusal(
+                    f"{cloid} : accusé avec une quantité exécutée "
+                    f"inexploitable ({got!r}) — l'ordre existe, son "
+                    "exécution est INDÉTERMINÉE ; réconcilier",
+                    outcome=UNKNOWN)
             self.journal.append({"event": "fill", "cloid": cloid,
-                                 "coin": coin, "qty": float(got),
+                                 "coin": coin, "qty": done,
                                  "total": qty, "candidate": self.candidate,
                                  "why": "exécuté à l'envoi"})
         return {"outcome": ACCEPTED, "cloid": cloid}
@@ -1223,7 +1287,12 @@ class Executor:
             raise ExecutionRefusal(
                 "lecture de l'exchange illisible — ce qu'on ne sait pas lire "
                 "n'est jamais une liste vide", outcome=UNKNOWN)
-        return {"open": rows, "positions": positions,
+        # LA LECTURE EST VALIDÉE UNE FOIS, ICI. Une règle tenue à un
+        # endroit et pas à l'autre est la forme de défaut que ce projet
+        # paie en boucle : la sortie, la dérive et la réconciliation lisent
+        # donc toutes les mêmes lignes, déjà éprouvées.
+        return {"open": rows, "positions": [self._position_row(p)
+                                            for p in positions],
                 "fills": answer.get("fills")}
 
 

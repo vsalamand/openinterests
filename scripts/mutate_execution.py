@@ -317,11 +317,66 @@ MUTATIONS = [
 
     {"property": "P4", "file": T,
      "what": "seul le statut de surface est lu",
-     "old": """    if isinstance(status, dict) and status.get("error"):
-        return {"outcome": REJECTED,""",
-     "new": """    if False:
+     "old": '    if isinstance(status, dict) and status.get("error"):',
+     "new": '    if False:'},
+
+    {"property": "L1", "file": T,
+     "what": "une enveloppe inattendue redevient un REFUS",
+     "old": """    if str(response.get("status")) != "ok":
+        # §2ter.4.2 : le rejet positif d'un envoi a UNE forme, et une seule
+        # — `statuses[i].error` sans `oid`. Une enveloppe qu'on ne
+        # comprend pas n'est pas cette forme. La ranger dans « refusé »
+        # LIBÈRE le coin et autorise une entrée nouvelle, sur un ordre qui
+        # a très bien pu partir.
+        return {"outcome": UNKNOWN,""",
+     "new": """    if str(response.get("status")) != "ok":
         return {"outcome": REJECTED,"""},
 
+    {"property": "L1", "file": T,
+     "what": "un refus portant une identité d'exchange reste un refus",
+     "old": """            if isinstance(body, dict) and read_oid(body.get("oid")) is not None:""",
+     "new": """            if False:"""},
+
+    {"property": "L1", "file": T,
+     "what": "une exécution à l'envoi sans quantité passe quand même",
+     "old": """        if got is None:
+            return {"outcome": UNKNOWN,""",
+     "new": """        if False:
+            return {"outcome": UNKNOWN,"""},
+
+    {"property": "L1", "file": T,
+     "what": "une taille de ligne négative est acceptée",
+     "old": """    number = _size(row.get("sz"))
+    if number < 0:""",
+     "new": """    number = _size(row.get("sz"))
+    if False:"""},
+
+    {"property": "L1", "file": E,
+     "what": "une quantité exécutée inexploitable est prise pour un nombre",
+     "old": """    if not math.isfinite(number) or number <= 0:
+        return None""",
+     "new": """    if False:
+        return None"""},
+
+    {"property": "L1", "file": E,
+     "what": "une quantité exécutée non numérique passe pour une taille",
+     "old": """    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    number = float(value)
+    if not math.isfinite(number) or number <= 0:""",
+     "new": """    if False:
+        return None
+    number = float(value)
+    if not math.isfinite(number) or number <= 0:"""},
+
+    {"property": "L1", "file": E,
+     "what": "une position rangée sous un nom qui n'en est pas un passe",
+     "old": """        coin = row.get("coin")
+        if not isinstance(coin, str) or not coin:
+            raise ExecutionRefusal(""",
+     "new": """        coin = row.get("coin")
+        if False:
+            raise ExecutionRefusal("""},
     {"property": "P4", "file": T,
      "what": "une taille de position illisible redevient une absence",
      "old": """        net = _size(position.get("szi"))
