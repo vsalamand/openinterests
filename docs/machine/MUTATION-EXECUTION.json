@@ -1,17 +1,17 @@
 {
- "generated": "2026-09-02T20:22:38Z",
+ "generated": "2026-09-03T06:34:11Z",
  "measured_on": {
-  "execution.py": "236dc32ea07a63ee",
-  "hl_transport.py": "58b8e2dc3b6338a5"
+  "execution.py": "00931de177d04d49",
+  "hl_transport.py": "483ac59ee36b043f"
  },
- "base_commit": "0afa10431977d697d99119081fe1ba40eae7e5fd",
+ "base_commit": "2d21a31ca27f772ed335996e22c4d98c07cb137b",
  "suites": [
   "tests/test_execution_journal.py",
   "tests/test_execution_core.py",
   "tests/test_hl_transport.py"
  ],
- "clean_run": "76 passed, 1 deselected in 0.42s",
- "mutations": 20,
+ "clean_run": "95 passed, 2 deselected in 0.32s",
+ "mutations": 23,
  "survivors": 0,
  "results": [
   {
@@ -23,7 +23,7 @@
     "tests/test_execution_journal.py::test_a_crash_during_the_recovery_always_leaves_the_prefix_on_disk",
     "tests/test_execution_journal.py::test_a_crash_during_the_recovery_never_destroys_the_only_valid_copy"
    ],
-   "result": "2 failed, 74 passed, 1 deselected in 0.32s"
+   "result": "2 failed, 93 passed, 2 deselected in 0.31s"
   },
   {
    "property": "P1",
@@ -33,17 +33,27 @@
    "tests_that_fell": [
     "tests/test_execution_journal.py::test_the_torn_line_is_kept_aside_and_not_thrown_away"
    ],
-   "result": "1 failed, 75 passed, 1 deselected in 0.26s"
+   "result": "1 failed, 94 passed, 2 deselected in 0.30s"
   },
   {
    "property": "P1",
-   "mutation": "l'ajout n'est plus mis sur disque",
+   "mutation": "l'écriture n'est plus mise sur disque",
    "file": "execution.py",
    "detected": true,
    "tests_that_fell": [
     "tests/test_execution_core.py::test_the_intention_is_durable_before_the_transport_is_called"
    ],
-   "result": "1 failed, 75 passed, 1 deselected in 0.37s"
+   "result": "1 failed, 94 passed, 2 deselected in 0.33s"
+  },
+  {
+   "property": "P1",
+   "mutation": "l'entrée de répertoire d'un fichier neuf n'est plus durable",
+   "file": "execution.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_execution_journal.py::test_the_same_durability_covers_appending_setting_aside_and_replacing"
+   ],
+   "result": "1 failed, 94 passed, 2 deselected in 0.33s"
   },
   {
    "property": "P2",
@@ -53,7 +63,7 @@
    "tests_that_fell": [
     "tests/test_execution_journal.py::test_a_torn_tail_makes_the_read_refuse_instead_of_shrugging"
    ],
-   "result": "1 failed, 75 passed, 1 deselected in 0.22s"
+   "result": "1 failed, 94 passed, 2 deselected in 0.19s"
   },
   {
    "property": "P2",
@@ -63,7 +73,7 @@
    "tests_that_fell": [
     "tests/test_execution_journal.py::test_an_event_the_rebuild_does_not_know_is_refused_when_written"
    ],
-   "result": "1 failed, 75 passed, 1 deselected in 0.36s"
+   "result": "1 failed, 94 passed, 2 deselected in 0.35s"
   },
   {
    "property": "P2",
@@ -73,7 +83,7 @@
    "tests_that_fell": [
     "tests/test_execution_journal.py::test_an_order_that_appears_without_an_intention_is_refused"
    ],
-   "result": "1 failed, 75 passed, 1 deselected in 0.36s"
+   "result": "1 failed, 94 passed, 2 deselected in 0.35s"
   },
   {
    "property": "P3",
@@ -84,7 +94,7 @@
     "tests/test_execution_core.py::test_an_answer_the_core_cannot_read_is_unknown_and_never_a_refusal[garbage1]",
     "tests/test_execution_core.py::test_an_answer_the_core_cannot_read_is_unknown_and_never_a_refusal[garbage2]"
    ],
-   "result": "2 failed, 74 passed, 1 deselected in 0.36s"
+   "result": "2 failed, 93 passed, 2 deselected in 0.35s"
   },
   {
    "property": "P3",
@@ -94,7 +104,7 @@
    "tests_that_fell": [
     "tests/test_execution_core.py::test_the_three_outcomes_of_a_verb_have_three_different_consequences[cancel]"
    ],
-   "result": "1 failed, 75 passed, 1 deselected in 0.37s"
+   "result": "1 failed, 94 passed, 2 deselected in 0.35s"
   },
   {
    "property": "P4",
@@ -109,7 +119,7 @@
     "tests/test_execution_core.py::test_an_answer_the_core_cannot_read_is_unknown_and_never_a_refusal[None]",
     "tests/test_execution_core.py::test_an_answer_the_core_cannot_read_is_unknown_and_never_a_refusal[garbage1]"
    ],
-   "result": "13 failed, 63 passed, 1 deselected in 0.36s"
+   "result": "13 failed, 82 passed, 2 deselected in 0.35s"
   },
   {
    "property": "P4",
@@ -123,7 +133,7 @@
     "tests/test_execution_core.py::test_no_new_exposure_reaches_the_transport_on_an_undetermined_coin",
     "tests/test_execution_core.py::test_the_indeterminacy_is_bounded_to_its_coin_and_lifts"
    ],
-   "result": "5 failed, 71 passed, 1 deselected in 0.37s"
+   "result": "5 failed, 90 passed, 2 deselected in 0.35s"
   },
   {
    "property": "P4",
@@ -135,7 +145,35 @@
     "tests/test_hl_transport.py::test_a_verb_reports_three_outcomes_the_caller_can_tell_apart[cancel]",
     "tests/test_hl_transport.py::test_a_verb_reports_three_outcomes_the_caller_can_tell_apart[place]"
    ],
-   "result": "3 failed, 73 passed, 1 deselected in 0.37s"
+   "result": "3 failed, 92 passed, 2 deselected in 0.35s"
+  },
+  {
+   "property": "P4",
+   "mutation": "une taille de position illisible redevient une absence",
+   "file": "hl_transport.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_hl_transport.py::test_a_position_size_that_cannot_be_read_makes_the_reading_undetermined[NaN]",
+    "tests/test_hl_transport.py::test_a_position_size_that_cannot_be_read_makes_the_reading_undetermined[None]",
+    "tests/test_hl_transport.py::test_a_position_size_that_cannot_be_read_makes_the_reading_undetermined[]",
+    "tests/test_hl_transport.py::test_a_position_size_that_cannot_be_read_makes_the_reading_undetermined[beaucoup]",
+    "tests/test_hl_transport.py::test_a_position_size_that_cannot_be_read_makes_the_reading_undetermined[inf]",
+    "tests/test_hl_transport.py::test_a_position_size_that_cannot_be_read_makes_the_reading_undetermined[szi3]"
+   ],
+   "result": "7 failed, 88 passed, 2 deselected in 0.36s"
+  },
+  {
+   "property": "P4",
+   "mutation": "une ligne d'ordre non conforme est filtrée en silence",
+   "file": "hl_transport.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_hl_transport.py::test_an_order_row_that_is_not_even_a_record_makes_the_reading_undetermined[42]",
+    "tests/test_hl_transport.py::test_an_order_row_that_is_not_even_a_record_makes_the_reading_undetermined[None]",
+    "tests/test_hl_transport.py::test_an_order_row_that_is_not_even_a_record_makes_the_reading_undetermined[row3]",
+    "tests/test_hl_transport.py::test_an_order_row_that_is_not_even_a_record_makes_the_reading_undetermined[une"
+   ],
+   "result": "4 failed, 91 passed, 2 deselected in 0.35s"
   },
   {
    "property": "P4",
@@ -145,7 +183,7 @@
    "tests_that_fell": [
     "tests/test_hl_transport.py::test_a_fill_history_at_its_cap_proves_the_absence_of_nothing"
    ],
-   "result": "1 failed, 75 passed, 1 deselected in 0.36s"
+   "result": "1 failed, 94 passed, 2 deselected in 0.35s"
   },
   {
    "property": "P5",
@@ -155,7 +193,7 @@
    "tests_that_fell": [
     "tests/test_execution_core.py::test_nothing_new_goes_out_on_an_undetermined_coin_with_nothing_in_flight"
    ],
-   "result": "1 failed, 75 passed, 1 deselected in 0.40s"
+   "result": "1 failed, 94 passed, 2 deselected in 0.36s"
   },
   {
    "property": "P5",
@@ -166,7 +204,7 @@
     "tests/test_execution_core.py::test_an_exit_on_an_undetermined_coin_is_sized_only_by_a_fresh_reading",
     "tests/test_execution_core.py::test_no_automatic_exit_when_the_exchange_position_is_itself_unknown"
    ],
-   "result": "2 failed, 74 passed, 1 deselected in 0.41s"
+   "result": "2 failed, 93 passed, 2 deselected in 0.39s"
   },
   {
    "property": "P6",
@@ -180,7 +218,7 @@
     "tests/test_execution_core.py::test_open_protect_close_and_reconcile_leaves_no_exposure[-1-short]",
     "tests/test_execution_core.py::test_open_protect_close_and_reconcile_leaves_no_exposure[1-long]"
    ],
-   "result": "5 failed, 71 passed, 1 deselected in 0.37s"
+   "result": "5 failed, 90 passed, 2 deselected in 0.36s"
   },
   {
    "property": "P6",
@@ -191,7 +229,7 @@
     "tests/test_execution_core.py::test_a_protection_reaches_the_transport_facing_the_position[-1-short]",
     "tests/test_execution_core.py::test_a_protection_reaches_the_transport_facing_the_position[1-long]"
    ],
-   "result": "2 failed, 74 passed, 1 deselected in 0.37s"
+   "result": "2 failed, 93 passed, 2 deselected in 0.51s"
   },
   {
    "property": "P6",
@@ -199,9 +237,11 @@
    "file": "hl_transport.py",
    "detected": true,
    "tests_that_fell": [
+    "tests/test_execution_core.py::test_a_protection_reaches_the_transport_facing_the_position[-1-short]",
+    "tests/test_execution_core.py::test_a_protection_reaches_the_transport_facing_the_position[1-long]",
     "tests/test_hl_transport.py::test_the_order_reaches_the_sdk_with_its_side_size_and_identifier"
    ],
-   "result": "1 failed, 75 passed, 1 deselected in 0.37s"
+   "result": "3 failed, 92 passed, 2 deselected in 0.36s"
   },
   {
    "property": "P7",
@@ -212,7 +252,7 @@
     "tests/test_execution_core.py::test_a_partial_fill_then_a_cancel_is_still_a_real_position[-1-short]",
     "tests/test_execution_core.py::test_a_partial_fill_then_a_cancel_is_still_a_real_position[1-long]"
    ],
-   "result": "2 failed, 74 passed, 1 deselected in 0.37s"
+   "result": "2 failed, 93 passed, 2 deselected in 0.37s"
   },
   {
    "property": "P8",
@@ -222,7 +262,7 @@
    "tests_that_fell": [
     "tests/test_execution_core.py::test_an_order_the_exchange_says_never_landed_is_never_sent_again"
    ],
-   "result": "1 failed, 75 passed, 1 deselected in 0.37s"
+   "result": "1 failed, 94 passed, 2 deselected in 0.39s"
   },
   {
    "property": "P8",
@@ -237,7 +277,7 @@
     "tests/test_execution_core.py::test_every_prefix_of_a_session_rebuilds_to_the_state_it_had",
     "tests/test_execution_core.py::test_never_landed_is_not_concluded_from_the_open_orders_alone"
    ],
-   "result": "10 failed, 66 passed, 1 deselected in 0.37s"
+   "result": "10 failed, 85 passed, 2 deselected in 0.35s"
   }
  ]
 }

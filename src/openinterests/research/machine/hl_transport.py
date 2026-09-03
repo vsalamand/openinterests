@@ -26,6 +26,16 @@ La distinction coûte de l'argent dans les deux sens. Un refus libère le
 coin ; l'inconnu le bloque. Ranger l'illisible dans « refusé » revient à
 déclarer plat ce dont on ne sait rien — l'unique erreur qui coûte.
 
+ET « ILLISIBLE » VAUT LIGNE PAR LIGNE, PAS SEULEMENT POUR LA RÉPONSE ENTIÈRE
+----------------------------------------------------------------------------
+Une ligne qu'on ne sait pas lire — un ordre qui n'est pas un enregistrement,
+une taille de position malformée, une exécution sans quantité lisible — rend
+la LECTURE inutilisable. La filtrer ferait disparaître ce qu'elle décrit :
+une position ouverte deviendrait une absence de position, et le noyau
+lèverait sa protection. Une seule règle pour les trois listes, parce qu'une
+règle tenue sur deux listes et pas sur la troisième est la forme de défaut
+que ce projet paie en boucle.
+
 LE RÉSEAU SE DÉCLARE, IL NE SE DEVINE JAMAIS
 ---------------------------------------------
 `network` est obligatoire et sans défaut. Un défaut serait la valeur
@@ -49,6 +59,7 @@ appartiennent à la porte pré-live, qui n'est pas dans cette livraison.
 from __future__ import annotations
 
 import json
+import math
 import os
 import urllib.request
 
@@ -275,51 +286,95 @@ class HyperliquidTransport:
                 or not isinstance(history, list):
             return {"outcome": UNKNOWN, "why": "lecture de forme inattendue"}
 
-        return {"outcome": ACCEPTED,
-                "open": [{"cloid": r.get("cloid"), "coin": r.get("coin"),
-                          "qty": _number(r.get("sz"))}
-                         for r in rows if isinstance(r, dict)],
-                "positions": _positions(state),
-                "fills": _fills(history)}
+        try:
+            return {"outcome": ACCEPTED, "open": _open_rows(rows),
+                    "positions": _positions(state), "fills": _fills(history)}
+        except _Unreadable as exc:
+            return {"outcome": UNKNOWN, "why": _redact(str(exc))[:300]}
 
 
-def _number(value) -> "float | None":
+class _Unreadable(Exception):
+    """Une ligne de la réponse qu'on ne sait pas lire.
+
+    Elle ne se filtre pas et ne se remplace pas par une valeur par défaut :
+    elle rend la LECTURE ENTIÈRE inutilisable, donc l'issue inconnue. C'est
+    le seul traitement qui ne transforme pas une ambiguïté d'exchange en
+    absence — la manière la plus discrète de croire plat ce qui ne l'est
+    pas.
+    """
+
+
+def _size(value) -> float:
+    """Une quantité, ou un aveu.
+
+    `NaN` et les infinis sont des flottants parfaitement légaux et des
+    tailles parfaitement inutilisables : les laisser passer ferait
+    dimensionner un ordre sur une valeur qui n'en est pas une.
+    """
     try:
-        return float(value)
+        number = float(value)
     except (TypeError, ValueError):
-        return None
+        raise _Unreadable(f"taille illisible : {value!r}") from None
+    if not math.isfinite(number):
+        raise _Unreadable(f"taille hors domaine : {value!r}")
+    return number
+
+
+def _open_rows(rows: list) -> list:
+    """Les ordres ouverts. Une ligne SANS identifiant remonte telle quelle
+    avec `cloid: None` — c'est le coin qui deviendra indéterminé. Une ligne
+    qui n'est pas un enregistrement, elle, ne remonte pas du tout : elle
+    rend la lecture inutilisable, parce qu'on ne sait même pas ce qu'elle
+    décrivait."""
+    out = []
+    for row in rows:
+        if not isinstance(row, dict):
+            raise _Unreadable(f"ligne d'ordre illisible : {type(row).__name__}")
+        out.append({"cloid": row.get("cloid"), "coin": row.get("coin"),
+                    "qty": _size(row.get("sz"))})
+    return out
 
 
 def _positions(state: dict) -> list:
-    """Le NET SIGNÉ par coin, tel que l'exchange le donne. Un short rendu
-    positif serait une exposition inversée, et la protection partirait du
-    mauvais côté."""
+    """Le NET SIGNÉ par coin, tel que l'exchange le donne.
+
+    Un short rendu positif serait une exposition inversée, et la protection
+    partirait du mauvais côté. Une taille ILLISIBLE n'est ni zéro ni « pas
+    de position » : elle rend la lecture inutilisable. Seul un `szi`
+    lisible ET nul est une vraie absence.
+    """
     out = []
     for entry in state.get("assetPositions") or []:
         if not isinstance(entry, dict):
-            continue
+            raise _Unreadable("ligne de position illisible")
         position = entry.get("position")
         if not isinstance(position, dict):
-            continue
-        net = _number(position.get("szi"))
-        if net:
-            out.append({"coin": position.get("coin"), "net": net})
+            raise _Unreadable("position illisible")
+        net = _size(position.get("szi"))
+        if not net:
+            continue                      # lisible et nulle : vraiment plate
+        if not position.get("coin"):
+            raise _Unreadable("position ouverte qu'on ne sait pas situer")
+        out.append({"coin": position["coin"], "net": net})
     return out
 
 
 def _fills(history: list) -> "list | None":
     """L'historique d'exécutions, ou `None` s'il ne prouve rien.
 
-    À son plafond, la réponse est tronquée en silence : un ordre absent de
-    cette liste peut très bien y être plus loin. Rendre `None` est le seul
-    aveu correct — le noyau refuse alors de conclure « jamais abouti ».
+    `None` est réservé à UN seul cas : le plafond. À son plafond, la
+    réponse est tronquée en silence, un ordre absent de cette liste peut
+    très bien y être plus loin, et le noyau refuse alors de conclure
+    « jamais abouti ». Une ligne illisible, elle, ne rend pas `None` : elle
+    rend la lecture inutilisable, comme les deux listes voisines.
     """
     if len(history) >= FILLS_CAP:
         return None
     out = []
     for row in history:
         if not isinstance(row, dict):
-            return None
+            raise _Unreadable(
+                f"ligne d'exécution illisible : {type(row).__name__}")
         out.append({"cloid": row.get("cloid"), "coin": row.get("coin"),
-                    "qty": _number(row.get("sz"))})
+                    "qty": _size(row.get("sz"))})
     return out

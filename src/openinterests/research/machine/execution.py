@@ -167,6 +167,81 @@ def client_id(candidate: str, coin: str, boundary: int, intent: str) -> str:
     return "0x" + hashlib.sha256(raw).hexdigest()[:32]
 
 
+# --------------------------------------------------- l'écriture durable
+
+def sync_directory(directory) -> None:
+    """Rendre durable l'ENTRÉE de répertoire, pas seulement le fichier.
+
+    `fsync` sur un descripteur de fichier rend durables les données et
+    l'inode ; il ne dit RIEN de l'entrée qui référence un fichier neuf. Un
+    plantage juste après la première écriture d'un journal neuf peut donc
+    faire disparaître le fichier entier au redémarrage, alors que
+    l'écriture a rendu la main normalement. Sur un VPS remis à zéro à
+    chaque exécution, ce cas n'est pas exotique : c'est le premier.
+    """
+    fd = os.open(str(directory), os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def write_durably(path, text: str, *, append: bool = False) -> None:
+    """LA SEULE PRIMITIVE D'ÉCRITURE DURABLE DU MODULE.
+
+    Ajout, mise de côté d'une fin illisible et écriture du remplaçant
+    passent tous par ici. C'est délibéré : la même vérité — une écriture
+    n'est durable que si l'entrée qui la référence l'est aussi — était
+    tenue à la reprise et pas à l'ajout, alors que l'ajout tourne à chaque
+    ordre et la reprise seulement après un plantage. Une propriété tenue à
+    un endroit et pas à l'autre est la forme de défaut que ce projet paie
+    en boucle ; elle n'a donc plus qu'un seul endroit.
+
+    Ce que « durable » recouvre ici, dans l'ordre :
+
+      1. l'arborescence manquante est créée, et CHAQUE entrée créée est
+         rendue durable dans son parent ;
+      2. les octets sont écrits, vidés du tampon de Python, puis `fsync`és
+         — `flush()` seul ne vide que le tampon de Python, pas celui du
+         noyau ;
+      3. si le fichier vient d'être CRÉÉ, son entrée de répertoire est
+         `fsync`ée à son tour.
+
+    Le remplacement atomique reste chez l'appelant (`os.replace`), parce
+    que lui seul sait quel fichier remplace quoi ; la synchronisation du
+    répertoire qui le suit passe par `sync_directory`, la même fonction.
+    """
+    path = Path(path)
+    _make_directory(path.parent)
+    existed = path.exists()
+    with open(path, "a" if append else "w", encoding="utf-8") as fh:
+        fh.write(text)
+        fh.flush()
+        os.fsync(fh.fileno())
+    if not existed:
+        sync_directory(path.parent)
+
+
+def _make_directory(directory) -> None:
+    """Crée l'arborescence manquante et rend durable chaque entrée créée.
+
+    Créer `data/journal/` puis y écrire ne sert à rien si l'entrée
+    `journal` elle-même n'a pas survécu : le fichier serait durable dans un
+    répertoire qui n'existe plus.
+    """
+    directory = Path(directory)
+    missing = []
+    probe = directory
+    while not probe.exists():
+        missing.append(probe)
+        probe = probe.parent
+    if not missing:
+        return
+    directory.mkdir(parents=True, exist_ok=True)
+    for created in reversed(missing):
+        sync_directory(created.parent)
+
+
 # --------------------------------------------------------------- le journal
 
 class Journal:
@@ -188,11 +263,9 @@ class Journal:
     def append(self, record: dict) -> dict:
         """Ajoute une ligne et ne rend la main qu'une fois DURABLE.
 
-        `flush()` vide le tampon de Python, pas celui du noyau. Sans
-        `fsync`, une intention « écrite » avant l'appel réseau peut encore
-        n'exister nulle part quand la machine tombe : l'ordre part, la
-        ligne disparaît, et le redémarrage lit un journal qui ne sait rien
-        d'un ordre peut-être passé.
+        « Durable » passe par `write_durably`, qui est la SEULE primitive
+        d'écriture de ce module — voir sa docstring pour ce que le mot
+        recouvre, y compris la création du fichier.
         """
         event = record.get("event")
         if event not in EVENTS:
@@ -201,12 +274,9 @@ class Journal:
                 f"donc l'état reconstruit serait faux ({EVENTS})")
         record = dict(record)
         record.setdefault("t", int(time.time()))
-        line = json.dumps(record, sort_keys=True, ensure_ascii=False) + "\n"
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with open(self.path, "a", encoding="utf-8") as fh:
-            fh.write(line)
-            fh.flush()
-            os.fsync(fh.fileno())
+        write_durably(self.path,
+                      json.dumps(record, sort_keys=True, ensure_ascii=False)
+                      + "\n", append=True)
         return record
 
     # -- lecture -------------------------------------------------------
@@ -284,29 +354,15 @@ class Journal:
 
         stamp = int(time.time() * 1000)
         kept = self.path.with_name(f"{self.path.name}.torn-{stamp}")
-        self._write_durably(kept, tail)       # 1
+        write_durably(kept, tail)             # 1
         tmp = self.path.with_name(f"{self.path.name}.rewrite-{stamp}")
-        self._write_durably(tmp, prefix)      # 2
+        write_durably(tmp, prefix)            # 2
         os.replace(tmp, self.path)            # 3 — atomique
-        self._sync_directory()                # 4
+        sync_directory(self.path.parent)      # 4
         return {"kept": str(kept), "bytes": len(tail),
                 "next": ("réconcilier AVANT toute action : cette fin de "
                          "fichier décrivait un ordre dont l'issue est "
                          "inconnue")}
-
-    @staticmethod
-    def _write_durably(path, text: str) -> None:
-        with open(path, "w", encoding="utf-8") as fh:
-            fh.write(text)
-            fh.flush()
-            os.fsync(fh.fileno())
-
-    def _sync_directory(self) -> None:
-        fd = os.open(str(self.path.parent), os.O_RDONLY)
-        try:
-            os.fsync(fd)
-        finally:
-            os.close(fd)
 
 
 # ----------------------------------------------------------- l'état dérivé

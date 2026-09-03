@@ -55,7 +55,7 @@ l'endroit où elle vit dans le code.
 
 ## 2 · Propriété → scénarios → tests
 
-77 tests. Aucun ne lit une source, aucun n'assère un commentaire, aucun ne
+97 tests. Aucun ne lit une source, aucun n'assère un commentaire, aucun ne
 détourne une fonction interne par son nom. Ce qui est vérifié est un effet :
 des octets sur le disque, des ordres reçus par le transport, une exposition
 rendue, un journal relu.
@@ -72,12 +72,21 @@ rendue, un journal relu.
 | La fin illisible est gardée, pas jetée | `test_the_torn_line_is_kept_aside_and_not_thrown_away` |
 | Une reprise sans rien à reprendre ne touche rien | `test_the_recovery_of_an_intact_journal_changes_nothing` |
 | L'intention est **durable** avant l'appel réseau | `test_the_intention_is_durable_before_the_transport_is_called` |
+| Panne à chaque opération du **tout premier** ajout, journal neuf | `test_a_crash_at_any_point_of_the_very_first_append_keeps_the_journal` |
+| La création d'un journal rend durable son **entrée de répertoire** | `test_creating_a_journal_makes_its_directory_entry_durable` |
+| Ajout, mise de côté et remplacement passent par la **même** garantie | `test_the_same_durability_covers_appending_setting_aside_and_replacing` |
 
 Le harnais (`tests/crash_harness.py`) compte les opérations qui touchent
-réellement le disque — **troncature à l'ouverture comprise**, et c'est ce
-point qui décide : `open(chemin, "w")` vide le fichier avant le premier
-octet écrit. Le dossier de clôture ne pouvait qu'établir ce défaut *par
-lecture* ; ici il est reproduit.
+réellement le disque — **troncature à l'ouverture comprise**, par ses
+**deux** chemins (`open(chemin, "w")` et `os.open(..., O_TRUNC)`), et c'est
+ce point qui décide : le fichier est vidé avant le premier octet écrit. Le
+dossier de clôture ne pouvait qu'établir ce défaut *par lecture* ; ici il
+est reproduit.
+
+Deux tests portent sur le harnais lui-même — une sonde qui ment sur sa
+couverture rendrait toute la campagne muette :
+`test_the_harness_counts_a_truncation_opened_through_os_open` et
+`test_the_harness_refuses_a_campaign_that_exercised_nothing`.
 
 ### P2 · Relecture et exécution s'accordent sur chaque préfixe
 
@@ -113,6 +122,10 @@ correctif.
 | Bornée au coin, et elle **se lève** | `test_the_indeterminacy_is_bounded_to_its_coin_and_lifts` |
 | Ligne vivante qu'on ne sait même pas situer → rien n'est conclu | `test_a_live_row_that_cannot_even_be_attributed_to_a_coin_stops_everything` |
 | Une lecture illisible n'écrit rien | `test_an_unreadable_reading_leaves_the_journal_untouched` |
+| Une **taille de position** illisible rend la lecture inconnue — jamais zéro, jamais « pas de position » | `test_a_position_size_that_cannot_be_read_makes_the_reading_undetermined` |
+| … et une taille lisible et nulle reste une vraie absence | `test_a_position_the_exchange_reports_as_flat_is_simply_absent` |
+| Une **ligne d'ordre** non conforme rend la lecture inconnue, jamais filtrée | `test_an_order_row_that_is_not_even_a_record_makes_the_reading_undetermined` |
+| Une **ligne d'exécution** illisible, de même | `test_a_fill_row_that_cannot_be_read_makes_the_reading_undetermined` |
 | Réponse illisible côté noyau → inconnu, jamais refus | `test_an_answer_the_core_cannot_read_is_unknown_and_never_a_refusal` |
 | Idem côté transport, sur six formes de réponse | `test_a_response_that_cannot_be_read_is_unknown_and_never_a_refusal` |
 | Le refus **niché** sous un `status: ok` est vu | `test_a_refusal_hidden_under_an_ok_status_is_seen_as_a_refusal` |
@@ -210,7 +223,7 @@ jamais une licence de reprendre du code.
 
 ## 4 · La campagne de pannes et de mutations
 
-**20 mutations, 0 survivante.** Rejouable en une commande :
+**23 mutations, 0 survivante.** Rejouable en une commande :
 
 ```
 python scripts/mutate_execution.py          # rejoue et réécrit l'artefact
@@ -238,6 +251,43 @@ quelque chose** — c'est la raison d'être de l'exercice :
 Les trois tests manquants ont été ajoutés, et la campagne est repassée à
 zéro survivante.
 
+Deux gardes empêchent l'artefact de vieillir en silence, et **aucun des deux
+ne remplace l'exécution de la campagne** :
+`test_the_mutation_campaign_still_applies_to_this_code` vérifie que chaque
+ancre s'applique encore, et
+`test_the_mutation_artefact_was_measured_on_this_exact_code` recalcule
+l'empreinte des deux fichiers mesurés et exige qu'elle corresponde à
+`measured_on`. Toute modification de `execution.py` ou `hl_transport.py`
+force donc une régénération explicite.
+
+---
+
+## 4bis · Le passage QA du 2026-09-02, et ce qu'il a changé
+
+Premier passage : **CI verte, contrôle QA BLOCK** sur le commit `2d21a31`
+(5 morceaux sur 8 en PASS). **Six constats distincts** dans trois morceaux
+bloquants — cinq causes racines, les deux constats du morceau 4 visant le
+même manque sous deux angles. Tous valides, aucun contesté.
+
+| Constat | Correction |
+|---|---|
+| `Journal.append()` ne `fsync` jamais le répertoire à la **création** du fichier — un plantage après le tout premier ajout peut faire disparaître le journal entier | `write_durably` rend durable l'entrée de répertoire quand le fichier vient d'être créé, et `_make_directory` fait de même pour chaque répertoire créé |
+| La même vérité est tenue à la reprise et pas à l'ajout, alors que l'ajout tourne à chaque ordre | **Une seule primitive** couvre désormais ajout, mise de côté et remplacement |
+| `_positions()` traite un `szi` **illisible** comme un `szi` nul : une position ouverte disparaît du snapshot | `_size` refuse ce qui ne se lit pas, `NaN` et infinis compris ; la lecture entière devient inconnue |
+| `snapshot()` filtre en silence une ligne d'ordre non conforme | Une ligne illisible rend la lecture inconnue, dans les **trois** listes |
+| Le harnais ne compte pas la troncature par `os.O_TRUNC` | Comptée, et étiquetée ; les `fsync` distinguent fichier et répertoire |
+| `test_a_crash_during_the_recovery_always_leaves_the_prefix_on_disk` n'a pas la garde « au moins deux points de panne » de ses tests frères | La garde vit maintenant dans **`every_crash_point`**, où on ne peut pas l'oublier — et un test l'exerce |
+
+Le dernier est le plus instructif : **la campagne de mutations ne pouvait
+pas l'attraper**, parce qu'un test qui ne vérifie rien ne devient pas rouge
+quand le code devient faux. Une campagne mesure la sensibilité des tests au
+code ; elle ne mesure pas qu'un test tourne. C'est une limite du procédé, et
+le contrôle QA l'a couverte.
+
+Constat non bloquant décliné, et pourquoi : faire rejouer les mutations
+d'argent dans une CI planifiée demande un workflow, hors du périmètre de
+cette tranche. Nommé ici, à porter dans la livraison suivante.
+
 ---
 
 ## 5 · Ce que cette livraison n'est pas
@@ -257,7 +307,9 @@ Positionnement.
 
 1. **Le harnais modèle la mort du processus, pas la perte
    d'alimentation** : les octets déjà remis au noyau sont supposés
-   atteindre le disque. C'est le modèle FAVORABLE au code testé — une
+   atteindre le disque. Il ne peut donc pas simuler une entrée de
+   répertoire perdue ; la garantie correspondante est tenue par
+   l'observation du `fsync(répertoire)`, pas par une panne provoquée. C'est le modèle FAVORABLE au code testé — une
    implémentation qui échoue ici échoue a fortiori sous une panne plus
    dure. La présence du `fsync` est tenue séparément, par l'observation de
    l'ordre des opérations avant l'appel réseau.

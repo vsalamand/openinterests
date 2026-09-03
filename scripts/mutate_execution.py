@@ -68,22 +68,29 @@ MUTATIONS = [
     {"property": "P1", "file": E,
      "what": "la reprise réécrit le journal EN PLACE",
      "old": """        tmp = self.path.with_name(f"{self.path.name}.rewrite-{stamp}")
-        self._write_durably(tmp, prefix)      # 2
+        write_durably(tmp, prefix)            # 2
         os.replace(tmp, self.path)            # 3 — atomique""",
-     "new": """        self._write_durably(self.path, prefix)"""},
+     "new": """        write_durably(self.path, prefix)"""},
 
     {"property": "P1", "file": E,
      "what": "la fin torse n'est plus mise de côté",
-     "old": "        self._write_durably(kept, tail)       # 1",
+     "old": "        write_durably(kept, tail)             # 1",
      "new": "        pass                                  # 1"},
 
     {"property": "P1", "file": E,
-     "what": "l'ajout n'est plus mis sur disque",
-     "old": """            fh.write(line)
-            fh.flush()
-            os.fsync(fh.fileno())""",
-     "new": """            fh.write(line)
-            fh.flush()"""},
+     "what": "l'écriture n'est plus mise sur disque",
+     "old": """        fh.write(text)
+        fh.flush()
+        os.fsync(fh.fileno())""",
+     "new": """        fh.write(text)
+        fh.flush()"""},
+
+    {"property": "P1", "file": E,
+     "what": "l'entrée de répertoire d'un fichier neuf n'est plus durable",
+     "old": """    if not existed:
+        sync_directory(path.parent)""",
+     "new": """    if False:
+        sync_directory(path.parent)"""},
 
     {"property": "P2", "file": E,
      "what": "une ligne illisible est sautée au lieu d'être refusée",
@@ -144,6 +151,23 @@ MUTATIONS = [
             return {"outcome": REJECTED,""",
      "new": """        if False:
             return {"outcome": REJECTED,"""},
+
+    {"property": "P4", "file": T,
+     "what": "une taille de position illisible redevient une absence",
+     "old": """        net = _size(position.get("szi"))
+        if not net:""",
+     "new": """        try:
+            net = _size(position.get("szi"))
+        except _Unreadable:
+            net = 0.0
+        if not net:"""},
+
+    {"property": "P4", "file": T,
+     "what": "une ligne d'ordre non conforme est filtrée en silence",
+     "old": """        if not isinstance(row, dict):
+            raise _Unreadable(f"ligne d'ordre illisible : {type(row).__name__}")""",
+     "new": """        if not isinstance(row, dict):
+            continue"""},
 
     {"property": "P4", "file": T,
      "what": "un historique plafonné est rendu comme s'il prouvait l'absence",
@@ -241,19 +265,25 @@ def _tree(work: Path) -> Path:
     return root
 
 
-#: Le test qui vérifie les ancres est écarté des runs de campagne : dans
-#: l'arbre muté il jugerait la COPIE mutée, dont l'ancre vient justement
-#: d'être remplacée. Il tomberait à chaque mutation et la ferait paraître
-#: détectée sans que la propriété soit en cause. Sa place est la suite
-#: ordinaire, où il juge le code du dépôt.
-_NOT_IN_CAMPAIGN = ("tests/test_execution_core.py::"
-                    "test_the_mutation_campaign_still_applies_to_this_code")
+#: Les deux tests qui jugent la CAMPAGNE elle-même sont écartés des runs de
+#: campagne. Dans l'arbre muté, l'un vérifierait des ancres qui viennent
+#: d'être remplacées et l'autre une empreinte qui vient de changer : tous
+#: deux tomberaient à chaque mutation, et la feraient paraître détectée
+#: sans que la propriété mesurée soit en cause. Leur place est la suite
+#: ordinaire, où ils jugent le code du dépôt.
+_NOT_IN_CAMPAIGN = (
+    "tests/test_execution_core.py::"
+    "test_the_mutation_campaign_still_applies_to_this_code",
+    "tests/test_execution_core.py::"
+    "test_the_mutation_artefact_was_measured_on_this_exact_code",
+)
 
 
 def _suite(root: Path) -> dict:
     done = subprocess.run(
         [sys.executable, "-m", "pytest", "tests", "-q", "--tb=no", "-rf",
-         "-p", "no:cacheprovider", "--deselect", _NOT_IN_CAMPAIGN],
+         "-p", "no:cacheprovider",
+         *[arg for name in _NOT_IN_CAMPAIGN for arg in ("--deselect", name)]],
         cwd=root, capture_output=True, text=True)
     fallen = sorted({re.sub(r"^FAILED |^ERROR ", "", line).split(" ")[0]
                      for line in done.stdout.splitlines()

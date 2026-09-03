@@ -22,6 +22,7 @@ atomique passait dessous sans faire tomber une seule ligne.
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -30,7 +31,8 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from openinterests.research.machine import execution as X   # noqa: E402
-from tests.crash_harness import every_crash_point            # noqa: E402
+from tests.crash_harness import (crash_after,                 # noqa: E402
+                                 every_crash_point)
 
 BOUNDARY = 1788336000
 CID = "0x0000000000000000000000000000dead"
@@ -352,3 +354,104 @@ def test_the_state_is_read_from_the_file_and_not_from_the_writer(tmp_path):
     for r in SEQUENCE:
         writer.append(dict(r))
     assert X.rebuild(X.Journal(p).read()) == X.rebuild(writer.read())
+
+
+# =========================================== le harnais lui-même
+
+def test_the_harness_counts_a_truncation_opened_through_os_open(tmp_path):
+    """`open(chemin, "w")` N'EST PAS LE SEUL CHEMIN VERS UNE TRONCATURE.
+
+    `os.open(..., O_TRUNC)` vide le fichier tout aussi complètement, et à
+    la même instruction. Un harnais qui ne compte que le premier prétend
+    couvrir « le point qui décide » sans le couvrir : la campagne
+    passerait au vert sans avoir jamais tué le processus à l'instant
+    qu'elle annonce viser.
+    """
+    victim = tmp_path / "cible.txt"
+    victim.write_text("l'état qui compte", encoding="utf-8")
+    with crash_after(10 ** 6, root=tmp_path) as counter:
+        os.close(os.open(str(victim), os.O_WRONLY | os.O_TRUNC))
+    assert any("troncature" in op for op in counter.log), counter.log
+
+
+def test_the_harness_refuses_a_campaign_that_exercised_nothing(tmp_path):
+    """UNE BOUCLE D'INJECTION QUI NE TUE JAMAIS EST UN VERT PAR ABSENCE.
+
+    Si l'action ne touche pas le disque, la campagne rend un seul point —
+    l'exécution complète — et la boucle qui l'itère ne vérifie rien tout en
+    passant. Le refus vit dans le HARNAIS, pas dans chaque appelant : une
+    garde qu'il faut penser à écrire est une garde qu'on oublie, et elle a
+    déjà été oubliée une fois dans cette livraison.
+    """
+    with pytest.raises(AssertionError):
+        every_crash_point(lambda: tmp_path, lambda work: None)
+
+
+# ================================= la durabilité de l'entrée de répertoire
+
+def test_creating_a_journal_makes_its_directory_entry_durable(tmp_path):
+    """`fsync` SUR LE FICHIER NE SUFFIT PAS QUAND LE FICHIER EST NEUF.
+
+    `fsync(fd)` rend durables les données et l'inode, PAS l'entrée du
+    répertoire qui pointe vers un fichier nouvellement créé. Un plantage
+    juste après le tout premier ajout peut donc faire disparaître le
+    journal entier, alors que l'ajout a rendu la main normalement — au
+    redémarrage d'un VPS remis à zéro, c'est-à-dire exactement quand le
+    journal porte ce qu'on ignore.
+    """
+    with crash_after(10 ** 6, root=tmp_path) as counter:
+        X.Journal(tmp_path / "neuf" / "orders.jsonl").append(dict(SEQUENCE[0]))
+    assert "fsync(répertoire)" in counter.log, counter.log
+
+
+def test_the_same_durability_covers_appending_setting_aside_and_replacing(
+        tmp_path):
+    """UNE SEULE GARANTIE, LES TROIS CHEMINS.
+
+    La même vérité — une écriture n'est durable que si l'entrée qui la
+    référence l'est aussi — était tenue à la reprise et pas à l'ajout,
+    alors que l'ajout tourne à chaque ordre et la reprise seulement après
+    un plantage. La même vérité traitée à deux endroits différemment est la
+    forme de défaut que ce projet paie en boucle.
+    """
+    seen = {}
+    for name, act in (
+            ("ajout", lambda p: X.Journal(p).append(dict(SEQUENCE[0]))),
+            ("quarantaine", _torn_then_recover)):
+        work = tmp_path / name
+        work.mkdir()
+        with crash_after(10 ** 6, root=work) as counter:
+            act(work / "orders.jsonl")
+        seen[name] = [op for op in counter.log if "répertoire" in op]
+    for name, syncs in seen.items():
+        assert syncs, f"{name} ne rend durable aucune entrée de répertoire"
+
+
+def _torn_then_recover(path):
+    journal = X.Journal(path)
+    for record in SEQUENCE[:2]:
+        journal.append(dict(record))
+    with open(path, "a", encoding="utf-8") as fh:
+        fh.write('{"event": "fill", "cloid": "0xbe')
+    journal.quarantine_torn_tail()
+
+
+def test_a_crash_at_any_point_of_the_very_first_append_keeps_the_journal(
+        tmp_path):
+    """LE JOURNAL NEUF EST LE CAS LE PLUS EXPOSÉ : rien n'existe encore, et
+    tout ce qui existe après dépend de cette première écriture."""
+    n_dirs = [0]
+
+    def prepare():
+        d = tmp_path / f"first-{n_dirs[0]}"
+        n_dirs[0] += 1
+        d.mkdir()
+        return d
+
+    def act(d):
+        X.Journal(d / "neuf" / "orders.jsonl").append(dict(SEQUENCE[0]))
+
+    for n, d, crashed in every_crash_point(prepare, act):
+        got = _read_through_recovery(d / "neuf" / "orders.jsonl")
+        assert got in ([], [SEQUENCE[0]]), (
+            f"point de panne {n} : le journal neuf rend {got}")

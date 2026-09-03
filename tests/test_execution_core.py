@@ -249,7 +249,7 @@ def test_the_intention_is_durable_before_the_transport_is_called(tmp_path):
     assert seen, "le transport n'a jamais été appelé"
     before_the_network = seen[0]
     assert "write" in before_the_network, before_the_network
-    assert "fsync" in before_the_network, (
+    assert "fsync(fichier)" in before_the_network, (
         "l'intention n'était pas sur le disque quand l'ordre est parti")
 
 
@@ -835,3 +835,32 @@ def test_the_mutation_campaign_still_applies_to_this_code():
     import mutate_execution
 
     assert mutate_execution.check_anchors() == []
+
+
+def test_the_mutation_artefact_was_measured_on_this_exact_code():
+    """UN ARTEFACT MESURÉ SUR AUTRE CHOSE NE DIT RIEN DE CE CODE-CI.
+
+    « 20 mutations, 0 survivante » est un fait daté. Sans lien mécanique
+    entre ce fait et le code, les deux dérivent : le code change, l'artefact
+    reste, et le chiffre continue d'être lu comme s'il valait encore.
+
+    Ce test ne remplace PAS l'exécution de la campagne — il ne rejoue rien.
+    Il empêche seulement qu'un résultat périmé passe pour actuel, et force
+    une régénération explicite après toute modification des deux fichiers
+    mesurés.
+    """
+    import hashlib
+    import json
+
+    repo = Path(__file__).resolve().parents[1]
+    artefact = json.loads(
+        (repo / "docs/machine/MUTATION-EXECUTION.json")
+        .read_text(encoding="utf-8"))
+    measured = artefact["measured_on"]
+    assert measured, "l'artefact ne dit pas sur quoi il a été mesuré"
+    for name, want in measured.items():
+        path = repo / "src/openinterests/research/machine" / name
+        got = hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+        assert got == want, (
+            f"{name} a changé depuis la dernière campagne ({got} != {want}) — "
+            "relancer `python scripts/mutate_execution.py`")

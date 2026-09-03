@@ -21,6 +21,18 @@ LA TRONCATURE COMPTE COMME UNE OPÉRATION, ET C'EST LE POINT QUI DÉCIDE
 côté du seul instant où le journal n'existe plus nulle part. C'est cet
 instant-là qu'il faut pouvoir viser.
 
+ET IL Y A DEUX CHEMINS VERS CE MÊME INSTANT : `open(chemin, "w")` et
+`os.open(..., O_TRUNC)`. N'en compter qu'un laisserait la campagne verte
+sans avoir jamais tué le processus au point qu'elle annonce viser — un
+harnais qui ment sur sa propre couverture.
+
+LES `fsync` SONT ÉTIQUETÉS PAR CE QU'ILS RENDENT DURABLE
+---------------------------------------------------------
+Fichier ou répertoire : ce n'est pas la même garantie. `fsync` sur un
+descripteur de fichier ne rend PAS durable l'entrée de répertoire qui
+pointe vers un fichier neuf. Distinguer les deux dans le journal
+d'opérations est ce qui permet à un test d'exiger la seconde.
+
 `SimulatedCrash` HÉRITE DE `BaseException`
 -------------------------------------------
 Un processus mort ne se rattrape pas. Si la panne héritait d'`Exception`,
@@ -70,6 +82,7 @@ class _Killer:
         self.ops = 0
         self.log: list = []
         self.fds: set = set()
+        self.dir_fds: set = set()
         self.crashed = False
 
     def under(self, path) -> bool:
@@ -148,14 +161,22 @@ def crash_after(budget: int, root):
         return _CountedFile(fh, killer)
 
     def os_opener(path, flags, *a, **kw):
+        watched = killer.under(path)
+        if watched and flags & getattr(os, "O_TRUNC", 0):
+            # Le second chemin vers la troncature, compté comme le premier
+            # et AVANT l'ouverture : une panne ici laisse le fichier intact.
+            killer.tick("os.open(O_TRUNC) troncature")
+        was_dir = watched and os.path.isdir(os.fsdecode(path))
         fd = real_osopen(path, flags, *a, **kw)
-        if killer.under(path):
-            killer.fds.add(fd)
+        if watched:
+            (killer.dir_fds if was_dir else killer.fds).add(fd)
         return fd
 
     def fsync(fd):
-        if fd in killer.fds:
-            killer.tick("fsync")
+        if fd in killer.dir_fds:
+            killer.tick("fsync(répertoire)")
+        elif fd in killer.fds:
+            killer.tick("fsync(fichier)")
         return real_fsync(fd)
 
     def moved(name, real):
@@ -187,7 +208,8 @@ def crash_after(budget: int, root):
         os.remove, os.unlink = real_remove, real_unlink
 
 
-def every_crash_point(prepare, act, *, limit: int = 200) -> list:
+def every_crash_point(prepare, act, *, limit: int = 200,
+                      min_points: int = 2) -> list:
     """Rejoue `prepare()` puis `act(dir)` en tuant à chaque point.
 
     `prepare()` rend un répertoire de travail neuf ; `act(dir)` fait le
@@ -196,6 +218,13 @@ def every_crash_point(prepare, act, *, limit: int = 200) -> list:
 
     La campagne s'arrête au premier `n` où l'action termine : au-delà, on
     rejouerait indéfiniment la même exécution sans panne.
+
+    UNE CAMPAGNE QUI N'A TUÉ PERSONNE ÉCHOUE ICI, ET PAS CHEZ L'APPELANT.
+    Sans ce refus, une action qui ne touche pas le disque rend un seul
+    point, la boucle de l'appelant ne s'exécute qu'une fois sans panne, et
+    le test passe en n'ayant rien vérifié. La garde a déjà été oubliée une
+    fois dans un appelant de ce fichier : sa place est donc ici, où on ne
+    peut pas l'oublier.
     """
     out = []
     for n in range(limit + 1):
@@ -209,6 +238,10 @@ def every_crash_point(prepare, act, *, limit: int = 200) -> list:
                 pass
         out.append((n, work, crashed))
         if not crashed:
+            assert len(out) >= min_points, (
+                f"la campagne n'a exercé que {len(out)} point(s) de panne : "
+                "l'action ne touche pas le disque sous `root`, et une boucle "
+                "sur ce résultat ne vérifierait rien tout en passant")
             return out
     raise AssertionError(
         f"l'action n'a jamais terminé en {limit} points de panne — le "

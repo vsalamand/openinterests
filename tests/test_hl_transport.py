@@ -225,6 +225,62 @@ def test_a_position_keeps_the_sign_the_exchange_gave_it():
     assert nets == {"BTC": -2.5, "ETH": 1.5}
 
 
+@pytest.mark.parametrize("szi", [None, "", "beaucoup", {}, [], "NaN", "inf"])
+def test_a_position_size_that_cannot_be_read_makes_the_reading_undetermined(
+        szi):
+    """UNE TAILLE ILLISIBLE N'EST NI ZÉRO, NI « PAS DE POSITION ».
+
+    Les traiter pareil fait disparaître du snapshot une position réellement
+    ouverte dont un seul champ est malformé. Le noyau croit alors le coin
+    plat et lève sa protection — l'unique erreur qui coûte, par le chemin
+    le plus discret qui soit.
+    """
+    tx = transport(http=fake_http({
+        "openOrders": [],
+        "clearinghouseState": {"assetPositions": [
+            {"position": {"coin": "BTC", "szi": szi}}]},
+        "userFills": []}))
+    assert tx.snapshot()["outcome"] == "unknown", szi
+
+
+def test_a_position_the_exchange_reports_as_flat_is_simply_absent():
+    """La contrepartie, sans laquelle le garde précédent bloquerait tout :
+    un `szi` lisible et nul est une vraie absence de position."""
+    tx = transport(http=fake_http({
+        "openOrders": [],
+        "clearinghouseState": {"assetPositions": [
+            {"position": {"coin": "SOL", "szi": "0"}}]},
+        "userFills": []}))
+    snap = tx.snapshot()
+    assert snap["outcome"] == "accepted" and snap["positions"] == []
+
+
+@pytest.mark.parametrize("row", ["une ligne", 42, None, ["BTC", 1.0]])
+def test_an_order_row_that_is_not_even_a_record_makes_the_reading_undetermined(
+        row):
+    """L'écarter en silence ferait disparaître un ordre vivant, et le noyau
+    conclurait à une position plate. La promesse « une ligne sans
+    identifiant remonte telle quelle » ne vaut que si AUCUNE ligne ne
+    disparaît."""
+    tx = transport(http=fake_http({
+        "openOrders": [{"coin": "ETH", "cloid": "0xabc", "sz": "2.0"}, row],
+        "clearinghouseState": {"assetPositions": []},
+        "userFills": []}))
+    assert tx.snapshot()["outcome"] == "unknown", row
+
+
+@pytest.mark.parametrize("row", ["surprise", {"cloid": "0x1", "sz": "beaucoup"}])
+def test_a_fill_row_that_cannot_be_read_makes_the_reading_undetermined(row):
+    """Une exécution dont on ne sait pas lire la quantité ne s'additionne
+    pas. La même règle que pour les deux listes voisines : ce qu'on ne sait
+    pas lire rend la lecture inutilisable, jamais silencieusement vide."""
+    tx = transport(http=fake_http({
+        "openOrders": [],
+        "clearinghouseState": {"assetPositions": []},
+        "userFills": [{"cloid": "0x1", "coin": "BTC", "sz": "1.0"}, row]}))
+    assert tx.snapshot()["outcome"] == "unknown", row
+
+
 def test_a_fill_history_at_its_cap_proves_the_absence_of_nothing():
     """Un historique plafonné tronque en silence. Le rendre tel quel
     laisserait conclure « cet ordre n'a jamais abouti » à partir d'une
