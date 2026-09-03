@@ -67,17 +67,25 @@ ordres. Catalogue (MVP 2) et recherche/sélection (MVP 3 = §2–§6, tels
 quels) différés. La Stratégie Positionnement sort du chemin critique du
 premier fill ; elle continue intacte sous son protocole.
 **Mandat de code MVP 0 (`MACHINE-V2.md` §2quater.6), séquence L1 → L4.**
-**L1 · identité : livré le 2026-09-03, PR ouverte, EN ATTENTE DE REVUE
-INDÉPENDANTE.** Le rapprochement des ordres ouverts et des exécutions passe
+**L1 · identité : MERGÉ sur `main` le 2026-09-03** (PR #412, merge
+`38f5b04`) après trois tours de revue indépendante (six constats, tous
+valides, tous fermés) puis **deux tours du gate QA** (deux constats de plus,
+de la même famille et tous deux justes : la même vérité tenue sur une
+surface et pas sur sa jumelle — une quantité nulle acceptée à la lecture et
+refusée à l'accusé, puis deux chemins de conversion pour la même question,
+dont le trou réel était qu'un booléen valait une taille de 1). Le rapprochement des ordres ouverts et des exécutions passe
 du `cloid` à l'`oid`, `orderStatus(cloid)` existe, l'association
 `cloid ↔ oid` est journalisée, la taxonomie des statuts est fermée
 (`UNKNOWN` par défaut), et **l'inférence « absent des ordres ouverts donc
 jamais abouti » de #407 est retirée** — seul un rejet positif établit la
 non-exécution. Tests rouges d'abord (183 nouveaux), P1–P8 vertes, 58
-mutations 0 survivante, 10 fichiers, aucun appel réel à Hyperliquid
-([dossier §8](machine/EXECUTION-PROPRIETES.md)). **L2 (mise à plat +
-coupe-circuit), L3 (sonde testnet de classe C + porte pré-live) et L4
-(runner canary) ne commencent pas avant le verdict sur L1.** Plan de
+mutations 0 survivante, 11 fichiers, aucun appel réel à Hyperliquid
+([dossier §8](machine/EXECUTION-PROPRIETES.md)). **L2 · mise à plat et
+coupe-circuit est le prochain lot** — protocole §2ter.2.6 *(a)–(g)*,
+coupe-circuit armé par défaut, surveillance minimale, les trois constats de
+#409 en tests rouges, les six frontières F1–F6 rejouées en campagne de
+pannes ; métrique protégée : la 7. L3 (sonde testnet de classe C + porte
+pré-live) et L4 (runner canary) ne commencent pas avant son verdict. Plan de
 déploiement VPS soumis à part ; ≤ 12 fichiers par PR, chaque PR passe par
 §1.0bis. Aucun dépôt, aucune clé, aucun ordre avant le GO de Vincent. La migration de la Stratégie Positionnement (S2/S3) et
 l'alignement du harnais (§7.7) relèvent de MVP 3, plus tard.
@@ -122,8 +130,9 @@ regards, il devient le premier champion (micro-live borné).
 
 ## 4 · Prochaine décision, et le livrable qui la permet
 
-**Revue de la PR L1** (identité des ordres) : c'est le prochain livrable
-qui débloque quelque chose. Verdict attendu avant toute ouverture de L2.
+**Livraison du lot L2** (mise à plat et coupe-circuit) : c'est le
+prochain livrable qui débloque quelque chose. La revue de L1 est close —
+PASS indépendant, puis gate QA 7/7, merge le 2026-09-03.
 La revue unique de R5 est faite (2026-09-03 : sept objections, six
 corrigées, deux arbitrages tranchés) — la spec R5 adjugée est en vigueur
 depuis le merge de la PR #411. Puis, à
