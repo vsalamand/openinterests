@@ -56,6 +56,7 @@ CARRIED = [
     "tests/test_execution_journal.py",
     "tests/test_execution_core.py",
     "tests/test_hl_transport.py",
+    "tests/test_order_identity.py",
 ]
 
 E = f"{MODULE}/execution.py"
@@ -141,17 +142,274 @@ MUTATIONS = [
         book.pop(coin, None)"""},
 
     {"property": "P4", "file": E,
-     "what": "une ligne vivante sans identifiant est écartée",
-     "old": "            murky.add(coin)",
-     "new": "            continue"},
+     "what": "un ordre vivant d'`oid` inconnu est écarté",
+     "old": """        for row in reading["open"]:
+            if read_oid(row.get("oid")) not in by_oid:
+                murky.add(row["coin"])""",
+     "new": """        for row in reading["open"]:
+            if False:
+                murky.add(row["coin"])"""},
+
+    {"property": "L1", "file": E,
+     "what": "une exécution d'`oid` inconnu est écartée en silence",
+     "old": """                murky.add(row["coin"])
+                continue""",
+     "new": """                continue"""},
+
+    {"property": "L1", "file": E,
+     "what": "un accusé sans `oid` redevient un accusé",
+     "old": """        oid = read_oid(answer.get("oid"))
+        if oid is None:""",
+     "new": """        oid = read_oid(answer.get("oid"))
+        if False:"""},
+
+    {"property": "L1", "file": E,
+     "what": "n'importe quelle valeur passe pour un `oid`",
+     "old": """    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return None""",
+     "new": """    if False:
+        return None"""},
+
+    {"property": "L1", "file": E,
+     "what": "un statut non classé est rangé parmi les annulations",
+     "old": "    return STATUS_CLASSES.get(status, STATUS_UNCLASSIFIED)",
+     "new": "    return STATUS_CLASSES.get(status, STATUS_CANCELLED)"},
+
+    {"property": "L1", "file": E,
+     "what": "un statut non terminal permet quand même de conclure",
+     "old": """        if seen["category"] not in TERMINAL_STATUS:
+            return False""",
+     "new": """        if False:
+            return False"""},
+
+    {"property": "L1", "file": E,
+     "what": "l'annulation par liquidation redevient ordinaire",
+     "old": """        if seen["status"] in INCIDENT_STATUSES:
+            return False""",
+     "new": """        if False:
+            return False"""},
+
+    {"property": "L1", "file": E,
+     "what": "un rejet démenti par une exécution est quand même clos",
+     "old": '            if seen["category"] == STATUS_REJECTED and got > _EPS:',
+     "new": '            if False and seen["category"] == STATUS_REJECTED '
+            'and got > _EPS:'},
+
+    {"property": "L1", "file": E,
+     "what": "un second `oid` remplace celui de l'accusé",
+     "old": """            if order["oid"] is not None and order["oid"] != oid:
+                raise ExecutionRefusal(""",
+     "new": """            if False:
+                raise ExecutionRefusal("""},
+
+    {"property": "L1", "file": E,
+     "what": "deux intentions peuvent partager un `oid`",
+     "old": """            order["oid"] = oid
+            by_oid[oid] = cloid""",
+     "new": """            order["oid"] = oid"""},
+
+    {"property": "L1", "file": E,
+     "what": "une ligne de lecture sans `oid` est rendue anonyme",
+     "old": """        oid = read_oid(row.get("oid"))
+        if oid is None:
+            raise ExecutionRefusal(""",
+     "new": """        oid = read_oid(row.get("oid"))
+        if False:
+            raise ExecutionRefusal("""},
+
+    {"property": "L1", "file": E,
+     "what": "tout ordre non résolu passe pour jamais arrivé",
+     "old": '        return order["closed"] == "rejected" '
+            'and order["oid"] is None',
+     "new": '        return True'},
+
+    {"property": "L1", "file": E,
+     "what": "la consultation est remplacée par une supposition",
+     "old": '            consulted[cloid] = self._consult(cloid, order)',
+     "new": '            consulted[cloid] = {"status": "filled",\n'
+            '                                "category": STATUS_EXECUTED,\n'
+            '                                "oid": order["oid"]}'},
+
+    {"property": "L1", "file": E,
+     "what": "un stop déclenché compte encore comme protection",
+     "old": """    protected &= {o["coin"] for o in orders.values()
+                  if o.get("kind") == "stop"
+                  and not o["closed"] and not o["undetermined"]}""",
+     "new": """    protected = set(protected)"""},
+
+    {"property": "L1", "file": T,
+     "what": "une ligne de réponse sans `oid` est filtrée en silence",
+     "old": """    oid = read_oid(row.get("oid"))
+    if oid is None:
+        raise _Unreadable(""",
+     "new": """    oid = read_oid(row.get("oid"))
+    if False:
+        raise _Unreadable("""},
+
+    {"property": "L1", "file": T,
+     "what": "l'`oid` de l'accusé n'est plus lu",
+     "old": '    oid = read_oid(shape.get("oid"))',
+     "new": '    oid = 0'},
+
+    {"property": "L1", "file": T,
+     "what": "n'importe quel statut vaut un succès d'annulation",
+     "old": '        if status == "success":',
+     "new": '        if True:'},
+
+    {"property": "L1", "file": T,
+     "what": "l'annulation accepte la forme documentée d'un ENVOI",
+     "old": "    if verb == CANCEL:",
+     "new": "    if False:"},
+
+    {"property": "L1", "file": T,
+     "what": "plusieurs statuts passent pour un seul",
+     "old": "    if not isinstance(statuses, list) or len(statuses) != 1:",
+     "new": "    if not isinstance(statuses, list) or len(statuses) < 1:"},
+
+    {"property": "L1", "file": T,
+     "what": "un accusé nommant deux formes en retient une au hasard",
+     "old": """    if (resting is None) == (filled is None):
+        # Ni l'une ni l'autre, ou les deux : aucune forme documentée ne
+        # décrit ça, et deviner laquelle compte serait choisir au hasard.
+        return {"outcome": UNKNOWN,
+                "why": _redact(f"accusé sans forme documentée : "
+                               f"{status!r}")[:300]}
+
+    shape = resting if resting is not None else filled""",
+     "new": """    shape = resting if resting is not None else (filled or {})"""},
+
+    {"property": "L1", "file": T,
+     "what": "une réponse de positions illisible redevient une absence",
+     "old": """    if not isinstance(entries, list):""",
+     "new": """    if False:"""},
+
+    {"property": "L1", "file": T,
+     "what": "une ligne sans coin est rendue anonyme",
+     "old": """    coin = row.get("coin")
+    if not isinstance(coin, str) or not coin:""",
+     "new": """    coin = row.get("coin")
+    if False:"""},
+
+    {"property": "L1", "file": E,
+     "what": "le rapport de réconciliation est tenu à côté du journal",
+     "old": """                "undetermined_coins": sorted(
+                    _derive(self.journal.read())["undetermined_coins"])}""",
+     "new": """                "undetermined_coins": sorted(
+                    murky | {d["coin"] for d in drift})}"""},
+
+    {"property": "L1", "file": T,
+     "what": "une consultation sans `oid` est quand même exploitée",
+     "old": """    if oid is None:
+        # Sans `oid`, la réponse ne rattache l'ordre à RIEN : ni aux ordres
+        # ouverts, ni aux exécutions. Elle n'est donc pas exploitable.
+        return {"outcome": UNKNOWN,
+                "why": "réponse sans `oid` exploitable"}""",
+     "new": """    if False:
+        return {"outcome": UNKNOWN,
+                "why": "réponse sans `oid` exploitable"}"""},
+
+    {"property": "L1", "file": T,
+     "what": "une réponse de consultation inattendue devient un REFUS",
+     "old": """    if outer != "order":
+        return {"outcome": UNKNOWN,""",
+     "new": """    if outer != "order":
+        return {"outcome": REJECTED,"""},
 
     {"property": "P4", "file": T,
      "what": "seul le statut de surface est lu",
-     "old": """        if status.get("error"):
-            return {"outcome": REJECTED,""",
-     "new": """        if False:
-            return {"outcome": REJECTED,"""},
+     "old": '    if isinstance(status, dict) and status.get("error"):',
+     "new": '    if False:'},
 
+    {"property": "L1", "file": T,
+     "what": "une enveloppe inattendue redevient un REFUS",
+     "old": """    if str(response.get("status")) != "ok":
+        # §2ter.4.2 : le rejet positif d'un envoi a UNE forme, et une seule
+        # — `statuses[i].error` sans `oid`. Une enveloppe qu'on ne
+        # comprend pas n'est pas cette forme. La ranger dans « refusé »
+        # LIBÈRE le coin et autorise une entrée nouvelle, sur un ordre qui
+        # a très bien pu partir.
+        return {"outcome": UNKNOWN,""",
+     "new": """    if str(response.get("status")) != "ok":
+        return {"outcome": REJECTED,"""},
+
+    {"property": "L1", "file": T,
+     "what": "un refus portant une identité d'exchange reste un refus",
+     "old": """        if _names_an_order(status):""",
+     "new": """        if False:"""},
+
+    {"property": "L1", "file": T,
+     "what": "l'identité d'un refus n'est cherchée que dans ses formes",
+     "old": """    if read_oid(status.get("oid")) is not None:
+        return True""",
+     "new": """    if False:
+        return True"""},
+
+    {"property": "L1", "file": T,
+     "what": "une exécution à l'envoi sans quantité passe quand même",
+     "old": """            out["filled_qty"] = _quantity(shape.get("totalSz"),
+                                          "exécution à l'envoi")
+        except _Unreadable as exc:
+            return {"outcome": UNKNOWN, "why": _redact(str(exc))[:300]}""",
+     "new": """            out["filled_qty"] = _quantity(shape.get("totalSz"),
+                                          "exécution à l'envoi")
+        except _Unreadable:
+            pass"""},
+
+    {"property": "L1", "file": T,
+     "what": "une taille de ligne qui n'en est pas une est acceptée",
+     "old": """    number = read_quantity(_size(value))
+    if number is None:""",
+     "new": """    number = _size(value)
+    if False:"""},
+
+    {"property": "L1", "file": T,
+     "what": "un booléen redevient une taille",
+     "old": """    if isinstance(value, bool):
+        raise _Unreadable(f"taille booléenne : {value!r}")""",
+     "new": """    if False:
+        raise _Unreadable(f"taille booléenne : {value!r}")"""},
+
+    {"property": "L1", "file": T,
+     "what": "l'accusé reprend son propre chemin de conversion (constat QA)",
+     "old": """            out["filled_qty"] = _quantity(shape.get("totalSz"),
+                                          "exécution à l'envoi")""",
+     "new": """            out["filled_qty"] = read_quantity(
+                float(shape.get("totalSz")))
+            if out["filled_qty"] is None:
+                raise _Unreadable("sans quantité")"""},
+
+    {"property": "L1", "file": E,
+     "what": "une taille de ligne nulle échappe au refus (constat QA)",
+     "old": '        if got is not None and read_quantity(got) is None:',
+     "new": '        if got is not None and read_quantity(got) is None '
+            'and got != 0:'},
+
+    {"property": "L1", "file": E,
+     "what": "une quantité exécutée inexploitable est prise pour un nombre",
+     "old": """    if not math.isfinite(number) or number <= 0:
+        return None""",
+     "new": """    if False:
+        return None"""},
+
+    {"property": "L1", "file": E,
+     "what": "une quantité exécutée non numérique passe pour une taille",
+     "old": """    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    number = float(value)
+    if not math.isfinite(number) or number <= 0:""",
+     "new": """    if False:
+        return None
+    number = float(value)
+    if not math.isfinite(number) or number <= 0:"""},
+
+    {"property": "L1", "file": E,
+     "what": "une position rangée sous un nom qui n'en est pas un passe",
+     "old": """        coin = row.get("coin")
+        if not isinstance(coin, str) or not coin:
+            raise ExecutionRefusal(""",
+     "new": """        coin = row.get("coin")
+        if False:
+            raise ExecutionRefusal("""},
     {"property": "P4", "file": T,
      "what": "une taille de position illisible redevient une absence",
      "old": """        net = _size(position.get("szi"))

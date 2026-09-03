@@ -44,9 +44,15 @@ ACCOUNT = "0x00000000000000000000000000000000000000ff"
 OK_RESTING = {"status": "ok", "response": {"data": {"statuses": [
     {"resting": {"oid": 77}}]}}}
 OK_FILLED = {"status": "ok", "response": {"data": {"statuses": [
-    {"filled": {"totalSz": "2.0", "avgPx": "63000"}}]}}}
+    {"filled": {"oid": 78, "totalSz": "2.0", "avgPx": "63000"}}]}}}
 NESTED_REFUSAL = {"status": "ok", "response": {"data": {"statuses": [
     {"error": "Insufficient margin to place order."}]}}}
+#: LE SUCCÈS DOCUMENTÉ DE `cancelByCloid` — une chaîne, pas un
+#: enregistrement. La forme positive n'est pas la même selon le verbe, et
+#: un décodeur qui les confond accepte la forme d'un envoi comme une
+#: annulation certaine.
+OK_CANCEL = {"status": "ok", "response": {"type": "cancel", "data": {
+    "statuses": ["success"]}}}
 
 
 class FakeSigner:
@@ -91,7 +97,7 @@ def fake_http(answers, boom=None):
 def transport(signer=None, http=None, network="testnet", **kw):
     return HL.HyperliquidTransport(
         network, account_address=ACCOUNT, signer=signer,
-        http=http or fake_http({"openOrders": [], "clearinghouseState": {},
+        http=http or fake_http({"openOrders": [], "clearinghouseState": {"assetPositions": []},
                                 "userFills": []}), **kw)
 
 
@@ -109,11 +115,12 @@ def test_a_verb_reports_three_outcomes_the_caller_can_tell_apart(verb):
     clean = {"openOrders": [], "clearinghouseState": {"assetPositions": []},
              "userFills": []}
     scenes = {
-        "accepted": dict(signer=FakeSigner(OK_RESTING),
+        "accepted": dict(signer=FakeSigner(OK_CANCEL if verb == "cancel"
+                                           else OK_RESTING),
                          http=fake_http(clean)),
         "rejected": dict(signer=FakeSigner(NESTED_REFUSAL),
                          http=fake_http({"openOrders": {"error": "no user"},
-                                         "clearinghouseState": {},
+                                         "clearinghouseState": {"assetPositions": []},
                                          "userFills": []})),
         "unknown": dict(signer=FakeSigner(boom=ConnectionError("coupure")),
                         http=fake_http(clean, boom=TimeoutError("silence"))),
@@ -197,18 +204,28 @@ def test_an_order_filled_on_arrival_reports_the_quantity_it_got():
     assert out["outcome"] == "accepted" and out["filled_qty"] == 2.0
 
 
-def test_a_live_order_without_an_identifier_survives_into_the_snapshot():
-    """La ligne sans identifiant est justement celle qui doit remonter :
-    l'écarter ferait disparaître un ordre vivant, et le noyau conclurait à
-    une position plate."""
+def test_a_live_order_without_an_identifier_makes_the_reading_unusable():
+    """§2ter.3.4 — une ligne SANS `oid` lisible rend la lecture ENTIÈRE
+    inutilisable. Elle n'est ni filtrée (l'ordre vivant disparaîtrait), ni
+    remontée anonyme.
+
+    REMPLACE `test_a_live_order_without_an_identifier_survives_into_the_snapshot`
+    (#407). La propriété — « une ligne qu'on ne sait pas rattacher ne se
+    filtre jamais » — est INCHANGÉE ; ce qui change est la clé. #407
+    rapprochait par `cloid` et devait donc accepter une ligne sans `cloid`,
+    puisque la documentation n'en promet aucun (classe D). Le
+    rapprochement se fait maintenant par `oid`, que `openOrders` rend
+    toujours : son absence est une réponse malformée, et le contrat
+    ferme plus fort qu'avant au lieu de fermer moins.
+    """
     tx = transport(http=fake_http({
         "openOrders": [{"coin": "BTC", "sz": "1.0"},
-                       {"coin": "ETH", "cloid": "0xabc", "sz": "2.0"}],
+                       {"coin": "ETH", "oid": 12, "sz": "2.0"}],
         "clearinghouseState": {"assetPositions": []},
         "userFills": []}))
-    rows = tx.snapshot()["open"]
-    assert {r["coin"]: r["cloid"] for r in rows} == {"BTC": None,
-                                                    "ETH": "0xabc"}
+    reading = tx.snapshot()
+    assert reading["outcome"] == "unknown"
+    assert "open" not in reading, "une lecture inutilisable a rendu des lignes"
 
 
 def test_a_position_keeps_the_sign_the_exchange_gave_it():
@@ -263,13 +280,15 @@ def test_an_order_row_that_is_not_even_a_record_makes_the_reading_undetermined(
     identifiant remonte telle quelle » ne vaut que si AUCUNE ligne ne
     disparaît."""
     tx = transport(http=fake_http({
-        "openOrders": [{"coin": "ETH", "cloid": "0xabc", "sz": "2.0"}, row],
+        "openOrders": [{"coin": "ETH", "oid": 12, "sz": "2.0"}, row],
         "clearinghouseState": {"assetPositions": []},
         "userFills": []}))
     assert tx.snapshot()["outcome"] == "unknown", row
 
 
-@pytest.mark.parametrize("row", ["surprise", {"cloid": "0x1", "sz": "beaucoup"}])
+@pytest.mark.parametrize("row", ["surprise",
+                                 {"oid": 13, "coin": "BTC",
+                                  "sz": "beaucoup"}])
 def test_a_fill_row_that_cannot_be_read_makes_the_reading_undetermined(row):
     """Une exécution dont on ne sait pas lire la quantité ne s'additionne
     pas. La même règle que pour les deux listes voisines : ce qu'on ne sait
@@ -277,7 +296,7 @@ def test_a_fill_row_that_cannot_be_read_makes_the_reading_undetermined(row):
     tx = transport(http=fake_http({
         "openOrders": [],
         "clearinghouseState": {"assetPositions": []},
-        "userFills": [{"cloid": "0x1", "coin": "BTC", "sz": "1.0"}, row]}))
+        "userFills": [{"oid": 12, "coin": "BTC", "sz": "1.0"}, row]}))
     assert tx.snapshot()["outcome"] == "unknown", row
 
 
@@ -286,7 +305,7 @@ def test_a_fill_history_at_its_cap_proves_the_absence_of_nothing():
     laisserait conclure « cet ordre n'a jamais abouti » à partir d'une
     liste qui s'arrête avant lui — le défaut qui a contaminé une campagne
     entière sur le funding."""
-    full = [{"cloid": f"0x{i:032x}", "coin": "BTC", "sz": "1.0"}
+    full = [{"oid": 5000 + i, "coin": "BTC", "sz": "1.0"}
             for i in range(HL.FILLS_CAP)]
     tx = transport(http=fake_http({"openOrders": [],
                                    "clearinghouseState": {"assetPositions": []},

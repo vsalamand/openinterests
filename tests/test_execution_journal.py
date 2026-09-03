@@ -43,7 +43,9 @@ CID = "0x0000000000000000000000000000dead"
 SEQUENCE = [
     {"event": "target", "cloid": CID, "coin": "BTC", "side": 1, "qty": 2.0,
      "boundary": BOUNDARY, "intent": "open", "reduce_only": False, "t": 1},
-    {"event": "ack", "cloid": CID, "coin": "BTC", "t": 2},
+    # L'accusé porte l'`oid` : une réponse sans `oid` lisible n'est pas
+    # un accusé (§2ter.2.2), et la relecture la refuse.
+    {"event": "ack", "cloid": CID, "coin": "BTC", "oid": 77, "t": 2},
     {"event": "fill", "cloid": CID, "coin": "BTC", "qty": 1.0, "total": 2.0,
      "t": 3},
     {"event": "fill", "cloid": CID, "coin": "BTC", "qty": 1.0, "total": 2.0,
@@ -288,7 +290,8 @@ def test_an_order_that_appears_without_an_intention_is_refused(tmp_path):
     coûte du capital.
     """
     p = tmp_path / "orphan.jsonl"
-    X.Journal(p).append({"event": "ack", "cloid": CID, "coin": "BTC"})
+    X.Journal(p).append({"event": "ack", "cloid": CID, "coin": "BTC",
+                         "oid": 77})
     with pytest.raises(X.ExecutionRefusal):
         X.rebuild(X.Journal(p).read())
 
