@@ -279,14 +279,24 @@ _NOT_IN_CAMPAIGN = (
 )
 
 
+def _node_id(line: str) -> str:
+    """Le node-id d'une ligne `-rf`, ENTIER.
+
+    Couper au premier espace tronque les identifiants paramétrés qui en
+    contiennent : `…undetermined[une ligne]` devenait `…undetermined[une`,
+    et le dossier de preuve nommait alors un test qui n'existe pas. Le
+    séparateur de pytest est ` - `, jamais l'espace.
+    """
+    return re.sub(r"^(?:FAILED|ERROR) ", "", line).split(" - ", 1)[0].strip()
+
+
 def _suite(root: Path) -> dict:
     done = subprocess.run(
         [sys.executable, "-m", "pytest", "tests", "-q", "--tb=no", "-rf",
          "-p", "no:cacheprovider",
          *[arg for name in _NOT_IN_CAMPAIGN for arg in ("--deselect", name)]],
         cwd=root, capture_output=True, text=True)
-    fallen = sorted({re.sub(r"^FAILED |^ERROR ", "", line).split(" ")[0]
-                     for line in done.stdout.splitlines()
+    fallen = sorted({_node_id(line) for line in done.stdout.splitlines()
                      if line.startswith(("FAILED ", "ERROR "))})
     tail = [ln for ln in done.stdout.splitlines()
             if " passed" in ln or " failed" in ln or " error" in ln]
@@ -321,7 +331,10 @@ def run() -> dict:
                 "mutation": mutation["what"],
                 "file": Path(mutation["file"]).name,
                 "detected": bool(out["fallen"]),
-                "tests_that_fell": out["fallen"][:6],
+                # LA LISTE ENTIÈRE. La tronquer faisait annoncer « 13
+                # failed » à côté de six tests nommés : un dossier de preuve
+                # qui ne nomme pas ce qui a détecté la mutation.
+                "tests_that_fell": out["fallen"],
                 "result": out["summary"]})
             flag = "vue" if out["fallen"] else "SURVÉCUE"
             print(f"  {mutation['property']}  {flag:9} {mutation['what']}")
@@ -332,9 +345,13 @@ def run() -> dict:
             # Le contenu EXACT de ce qui a été muté. Un numéro de commit ne
             # dirait rien : l'artefact est produit avant que la livraison
             # soit committée. Ces empreintes se revérifient à tout moment.
+            #
+            # SHA-256 COMPLET, PAS UN PRÉFIXE. Le stocker tronqué obligeait
+            # à écrire « sha256 » en parlant de 64 bits — une affirmation
+            # fausse d'un mot, dans le fichier même qui sert de preuve.
             "measured_on": {
                 Path(f).name: hashlib.sha256(
-                    (REPO / f).read_bytes()).hexdigest()[:16]
+                    (REPO / f).read_bytes()).hexdigest()
                 for f in (E, T)},
             "base_commit": subprocess.run(
                 ["git", "rev-parse", "HEAD"], cwd=REPO,

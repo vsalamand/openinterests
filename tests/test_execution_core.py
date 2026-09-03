@@ -844,6 +844,10 @@ def test_the_mutation_artefact_was_measured_on_this_exact_code():
     entre ce fait et le code, les deux dérivent : le code change, l'artefact
     reste, et le chiffre continue d'être lu comme s'il valait encore.
 
+    L'empreinte est un SHA-256 ENTIER : un préfixe obligerait à écrire
+    « sha256 » en parlant d'autre chose, dans le fichier même qui sert de
+    preuve.
+
     Ce test ne remplace PAS l'exécution de la campagne — il ne rejoue rien.
     Il empêche seulement qu'un résultat périmé passe pour actuel, et force
     une régénération explicite après toute modification des deux fichiers
@@ -860,7 +864,7 @@ def test_the_mutation_artefact_was_measured_on_this_exact_code():
     assert measured, "l'artefact ne dit pas sur quoi il a été mesuré"
     for name, want in measured.items():
         path = repo / "src/openinterests/research/machine" / name
-        got = hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+        got = hashlib.sha256(path.read_bytes()).hexdigest()
         assert got == want, (
             f"{name} a changé depuis la dernière campagne ({got} != {want}) — "
             "relancer `python scripts/mutate_execution.py`")
