@@ -123,8 +123,11 @@ par construction (§2quater.3.6–3.7), frontières d'exposition et fenêtre
 non protégée reconnues (§2quater.2.8), « flat + BLOCK » = §2ter.2.6
 partout (§2quater.0), niveaux de preuve H / T / M séparés
 (§2quater.2.1, 2.7), mandat de code séquencé avec règles d'arrêt
-(§2quater.6) — et une arbitrée par Vincent : le plafond `B_acc ≤ 50 $`
-devient **normatif** (§2quater.4, option recommandée retenue). La première
+(§2quater.6) — et **deux arbitrages Vincent, tranchés le 2026-09-03** :
+le plafond `B_acc ≤ 50 $` devient **normatif** (§2quater.4) et les bornes
+terminales de MVP 1 sont fixées à **quatre semaines live et vingt ordres
+non reduce-only**, capital déposé une seule fois (§2quater.3.6) — les
+valeurs recommandées, ratifiées. La première
 soumission R5 (sha256 `270d0ced…`, commit `27a64b3`) n'a jamais été en
 vigueur. R5 remplace R4
 (sha256 `58a9eb11…`, commit `67bda1b`) ; **aucun résultat n'est
@@ -1280,10 +1283,14 @@ ensuite réussi.
    flat + BLOCK (§2ter.2.6) ; coupe-circuit armé par défaut, comme le
    canary. **Fenêtre non protégée, SHORT compris** : le driver ouvre aussi
    des shorts ; entre le fill d'entrée et l'accusé du stop, la perte d'un
-   short n'est pas bornée par son notionnel — elle l'est par le capital
-   financé (`B_acc`, liquidation = résiduel §2bis.1.2). Le driver accepte
-   cette fenêtre parce que `B_acc ≤ 50 $` est normatif (§2quater.4) ; il ne
-   revendique aucune protection continue.
+   short n'est **pas bornée par son notionnel**, et **`B_acc` ne borne pas
+   davantage la perte totale** : il borne le capital financé et
+   volontairement exposé (règle R4, §2bis.1.1–1.2), la liquidation,
+   l'insolvabilité, une panne ou un comportement de l'exchange restant des
+   scénarios résiduels que ni la machine ni la documentation ne bornent.
+   Le driver accepte cette fenêtre parce que `B_acc ≤ 50 $` est normatif
+   (§2quater.4) — c'est ce qui rend le résiduel supportable, pas ce qui
+   l'exclut ; il ne revendique aucune protection continue.
 5. **Gates de passage** :
    - **paper → testnet** : replay hors ligne **déterministe** (mêmes bougies
      → mêmes décisions, deux exécutions indépendantes, hash identique du
@@ -1306,8 +1313,9 @@ ensuite réussi.
    deux ordres réconciliés ; l'attribution par `oid` sans orphelin ; la
    comptabilité rapprochée. Tout le reste — cycles répétés, redémarrage,
    accusé perdu, données manquantes, injection — est H ou T (point 5).
-   Bornes, **fixées par arbitrage Vincent à la revue unique de R5**
-   (valeurs recommandées retenues ; toute autre valeur = révision hashée) :
+   Bornes, **fixées par arbitrage Vincent, tranché le 2026-09-03 à la
+   revue unique de R5** (second des deux arbitrages ; valeurs recommandées
+   ratifiées ; toute autre valeur = révision hashée) :
    - **horizon live maximal : 4 semaines** à compter du premier ordre réel ;
    - **budget d'ordres : ≤ 20 ordres non reduce-only** ;
    - **capital consommable : `B_acc`**, déposé une fois, jamais
@@ -1342,7 +1350,9 @@ ensuite réussi.
 tout compte S4** — §2bis.1.3 reste intact : le compte d'un micro-live est
 un autre compte, neuf, sans autre activité. Clé d'agent seule, jamais la
 clé maître (invariant). **Plafond normatif : `B_acc ≤ 50 $`** — arbitrage
-Vincent à la revue unique de R5 (option recommandée retenue : un canary
+Vincent tranché le 2026-09-03 à la revue unique de R5, premier des deux
+arbitrages, l'autre étant les bornes de MVP 1 (§2quater.3.6) (option
+recommandée ratifiée : un canary
 minimal ne peut pas approcher `B0` ; toute autre valeur est une révision
 hashée, invariant 10/19). Le montant exact de chaque GO est ≤ plafond ; la
 dérivation de §2quater.2.5 qui rend un montant > plafond rend le run
@@ -1738,10 +1748,17 @@ nouvelle hypothèse et à tout nouveau candidat de recherche.**
      phase) ; Control Tower et `ETAT.md` non rafraîchis (dette déclarée,
      inchangée depuis R4). **Adjudication unique, même jour** (revue
      indépendante, sept objections : six VALID corrigées — §1.0bis 6–7,
-     §2quater.0, 2.1, 2.2, 2.6–2.8, 3.4–3.7, 5, 6 — une arbitrée par
-     Vincent : plafond `B_acc ≤ 50 $` normatif, §2quater.4) ; nouveau
-     sha256, ligne `machine-v2-r5-freeze-adjugee` qui remplace
-     `machine-v2-r5-freeze` (jamais en vigueur).
+     §2quater.0, 2.1, 2.2, 2.6–2.8, 3.4–3.7, 5, 6 — deux arbitrages
+     Vincent, tranchés le 2026-09-03 : plafond `B_acc ≤ 50 $` normatif
+     (§2quater.4) et bornes terminales de MVP 1, quatre semaines / vingt
+     ordres (§2quater.3.6)) ; nouveau sha256, ligne
+     `machine-v2-r5-freeze-adjugee` qui remplace `machine-v2-r5-freeze`
+     (jamais en vigueur). **Passe mécanique de cohérence, même jour, après
+     ratification** : deux arbitrages nommés partout, la perte d'un short
+     n'est bornée ni par le notionnel ni par `B_acc` (règle R4 rappelée
+     en §2quater.3.4) ; nouveau sha256, ligne
+     `machine-v2-r5-freeze-final` qui remplace
+     `machine-v2-r5-freeze-adjugee` (jamais en vigueur).
 
 **Différés au mandat d'exécution (Opus, à partir de cette spec — RIEN de ceci
 n'est construit ici) :**

@@ -56,12 +56,14 @@ d'attendre un candidat admissible pour son premier vrai fill : **canary**
 (MVP 0, un aller-retour réel minimal, sans stratégie) puis **driver**
 (MVP 1, `driver-ema-v1`, stratégie de référence, driver d'acceptation)
 sur un compte d'acceptation distinct, **`B_acc ≤ 50 $` plafond normatif**
-(arbitrage Vincent à la revue unique), **jamais une preuve** (pas de
+(arbitrage Vincent tranché le 2026-09-03), **jamais une preuve** (pas de
 candidat, pas de regard, pas de throttle, pas de `M`) mais **toujours
 comptabilisé** (métriques 6 et 7 : premier fill réel de la machine, coût
 réel d'acceptation). MVP 1 fermé par construction : 4 semaines live, 20
 ordres, PASS / NON TERMINÉ / FAIL. Adjudication unique du 2026-09-03 : sept
-objections, six VALID corrigées, une arbitrée (le plafond). Catalogue (MVP 2) et recherche/sélection (MVP 3 = §2–§6, tels
+objections, six VALID corrigées, **deux arbitrages Vincent tranchés le
+même jour** — le plafond de 50 $ et les bornes quatre semaines / vingt
+ordres. Catalogue (MVP 2) et recherche/sélection (MVP 3 = §2–§6, tels
 quels) différés. La Stratégie Positionnement sort du chemin critique du
 premier fill ; elle continue intacte sous son protocole.
 **Prochain mandat (Opus, thread neuf, depuis la spec gelée R5)** : **le
@@ -113,8 +115,9 @@ regards, il devient le premier champion (micro-live borné).
 
 ## 4 · Prochaine décision, et le livrable qui la permet
 
-**Revue unique de R5** (PR documentaire ouverte, non mergée) : verdict
-`PRÊT POUR REVUE UNIQUE` — le livrable est la spec R5 hashée. Puis, à
+**Revue unique de R5** : faite le 2026-09-03 (sept objections, six
+corrigées, deux arbitrages tranchés) — la spec R5 adjugée est la version
+en vigueur dès le merge de la PR #411. Puis, à
 l'issue du mandat MVP 0 : **GO de financement du canary** — livrable =
 porte pré-live verte, mesures de classe C publiées, `CANARY-PLAN.json`
 hashé et pré-enregistré, montant proposé ≤ 50 $ (§2quater.2.5). Le GO
@@ -129,12 +132,13 @@ verte). D'ici là : **aucune décision, aucune retouche, aucun regard**. Seul
 
 **Claude** construit, exécute, surveille — sans solliciter Vincent.
 **ChatGPT** : prochain checkpoint = incident matériel OU premier regard,
-rien d'autre (sa propre directive). **Vincent** : deux arbitrages en attente,
-portés par la PR #411 — (1) le plafond normatif `B_acc ≤ 50 $` (option
-recommandée, écrite dans le texte) ; (2) les bornes terminales de MVP 1
-(4 semaines live, ≤ 20 ordres, capital = `B_acc`, valeurs recommandées
-écrites dans le texte). Toute autre valeur = nouvelle révision hashée.
-Puis le merge de la PR documentaire. Ensuite : le GO
+rien d'autre (sa propre directive). **Vincent** : les deux arbitrages
+de la PR #411 sont **tranchés le 2026-09-03** — (1) plafond normatif
+`B_acc ≤ 50 $`, dérivation au-dessus = INEXÉCUTABLE sous plafond ; (2)
+bornes terminales de MVP 1 : 4 semaines live, ≤ 20 ordres non reduce-only,
+capital déposé une seule fois ; PASS / NON TERMINÉ / FAIL arrête le run,
+mise à plat complète, aucune relance sans décision explicite. Aucun
+arbitrage en attente. Ensuite : le GO
 canary (dépôt ≤ 50 $, après porte pré-live verte), puis le GO driver live
 (MVP 1) ; le GO micro-live M1-C1 (`B0 ≤ 250 $`) seulement si son gate le
 propose, sur un compte distinct.
