@@ -73,7 +73,7 @@ du `cloid` à l'`oid`, `orderStatus(cloid)` existe, l'association
 `cloid ↔ oid` est journalisée, la taxonomie des statuts est fermée
 (`UNKNOWN` par défaut), et **l'inférence « absent des ordres ouverts donc
 jamais abouti » de #407 est retirée** — seul un rejet positif établit la
-non-exécution. Tests rouges d'abord (159 nouveaux), P1–P8 vertes, 55
+non-exécution. Tests rouges d'abord (167 nouveaux), P1–P8 vertes, 56
 mutations 0 survivante, 10 fichiers, aucun appel réel à Hyperliquid
 ([dossier §8](machine/EXECUTION-PROPRIETES.md)). **L2 (mise à plat +
 coupe-circuit), L3 (sonde testnet de classe C + porte pré-live) et L4

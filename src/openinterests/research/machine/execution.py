@@ -1133,11 +1133,20 @@ class Executor:
                 "inutilisable ; ce qu'on ne sait pas lire n'est jamais une "
                 "liste vide", outcome=UNKNOWN)
         got = row.get("qty")
-        if got is not None and read_quantity(got) is None and got != 0:
+        if got is not None and read_quantity(got) is None:
+            # UNE SEULE RÈGLE, ET C'EST `read_quantity`. La version
+            # précédente désamorçait ce refus pour une taille EXACTEMENT
+            # nulle (`and got != 0`), alors que la même question tranchée
+            # dix lignes plus haut refuse zéro : la même vérité tenue par
+            # deux critères différents dans le même fichier — la forme de
+            # défaut que ce projet paie en boucle, trouvée ici par le gate
+            # QA. Une exécution nulle ne dimensionne rien, et un ordre
+            # ouvert de taille nulle n'est pas ouvert.
             raise ExecutionRefusal(
                 f"l'exchange rend {what} d'une taille inexploitable "
                 f"({got!r}) — une quantité négative ne perdrait pas "
-                "l'information, elle l'inverserait", outcome=UNKNOWN)
+                "l'information, elle l'inverserait ; une quantité nulle ne "
+                "dimensionne rien", outcome=UNKNOWN)
         if not isinstance(row.get("coin"), str) or not row.get("coin"):
             raise ExecutionRefusal(
                 f"l'exchange rend {what} qu'on ne sait même pas situer : "

@@ -64,8 +64,8 @@ l'endroit où elle vit dans le code.
 
 ## 2 · Propriété → scénarios → tests
 
-256 tests (97 de #407, adaptés là où la clé de rapprochement change ;
-159 ajoutés par L1). Aucun ne lit une source, aucun n'assère un commentaire,
+264 tests (97 de #407, adaptés là où la clé de rapprochement change ;
+167 ajoutés par L1). Aucun ne lit une source, aucun n'assère un commentaire,
 aucun ne détourne une fonction interne par son nom. Ce qui est vérifié est un effet :
 des octets sur le disque, des ordres reçus par le transport, une exposition
 rendue, un journal relu.
@@ -233,7 +233,7 @@ jamais une licence de reprendre du code.
 
 ## 4 · La campagne de pannes et de mutations
 
-**55 mutations, 0 survivante** (22 de #407 telles quelles, 1 re-clée du `cloid` vers l'`oid`, 32 ajoutées par L1). Rejouable
+**56 mutations, 0 survivante** (22 de #407 telles quelles, 1 re-clée du `cloid` vers l'`oid`, 33 ajoutées par L1). Rejouable
 en une commande :
 
 ```
@@ -480,6 +480,33 @@ de la racine.
 
 Une garantie cherchée à un endroit et pas à l'autre — c'est la troisième
 fois dans cette livraison, sous trois formes différentes.
+
+### 8.4quater Le gate QA — un constat, et il visait juste
+
+Le gate a rendu **BLOCK** (6 morceaux sur 7 en PASS) sur un constat `[Q6]`
+dans `execution.py` : la même question — *est-ce une quantité ?* — était
+tranchée par **deux critères différents dans le même fichier**.
+`read_quantity` refuse zéro à l'accusé (« zéro ne dimensionne rien ») ;
+`_row_key`, qui filtre les lignes `openOrders` et `userFills`, le laissait
+passer par une clause `and got != 0`. Une exécution de taille nulle
+traversait donc la réconciliation sans refus ni alerte.
+
+C'est **exactement** la classe de défaut que cette livraison a fermée trois
+fois dans le code de l'exchange — une garantie tenue sur une surface et pas
+sur sa jumelle — et elle valait aussi contre moi. Une seule règle désormais,
+et c'est `read_quantity` : dans le noyau (`_row_key`) comme dans le
+transport (`_quantity`). Les positions, elles, restent SIGNÉES, et une
+taille lisible et nulle y demeure une vraie absence : ce sont deux
+questions différentes, et elles ont deux fonctions différentes.
+
+Deux tests, dont l'un mesure l'effet dans la réconciliation, et une
+mutation qui rejoue la clause exacte (`and got != 0`).
+
+Constat `[Q6]` non bloquant, accepté tel quel par le gate : la table des
+statuts est recopiée à la main dans le test en plus de vivre dans le code,
+donc une erreur de transcription identique aux deux endroits ne serait pas
+vue. Le fichier le reconnaît explicitement — surface jumelle **assumée**,
+pas accidentelle.
 
 ### 8.5 Une limite que L1 ne ferme pas, et qui appartient à L2
 

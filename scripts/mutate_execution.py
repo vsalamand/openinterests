@@ -352,11 +352,17 @@ MUTATIONS = [
             return {"outcome": UNKNOWN,"""},
 
     {"property": "L1", "file": T,
-     "what": "une taille de ligne négative est acceptée",
-     "old": """    number = _size(row.get("sz"))
-    if number < 0:""",
+     "what": "une taille de ligne qui n'en est pas une est acceptée",
+     "old": """    number = read_quantity(_size(row.get("sz")))
+    if number is None:""",
      "new": """    number = _size(row.get("sz"))
     if False:"""},
+
+    {"property": "L1", "file": E,
+     "what": "une taille de ligne nulle échappe au refus (constat QA)",
+     "old": '        if got is not None and read_quantity(got) is None:',
+     "new": '        if got is not None and read_quantity(got) is None '
+            'and got != 0:'},
 
     {"property": "L1", "file": E,
      "what": "une quantité exécutée inexploitable est prise pour un nombre",

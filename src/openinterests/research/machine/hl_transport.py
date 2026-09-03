@@ -506,17 +506,21 @@ def _identity(row, what) -> int:
 
 
 def _quantity(row, what) -> float:
-    """La taille d'un ordre ouvert ou d'une exécution : un nombre fini et
-    NON NÉGATIF.
+    """La taille d'un ordre ouvert ou d'une exécution : la MÊME règle que
+    `read_quantity` du noyau — un nombre fini et strictement positif.
 
     Le sens d'une exposition est porté par la position, jamais par la
     taille. Une exécution négative se soustrairait d'une exécution réelle
     et la rendrait invisible — « croire plat ce qui ne l'est pas », par
-    l'arithmétique. (Les positions, elles, sont signées : voir `_size`.)
+    l'arithmétique. Une exécution nulle ne dimensionne rien, et un ordre
+    ouvert de taille nulle n'est pas ouvert. (Les positions, elles, sont
+    SIGNÉES, et une taille lisible et nulle y est une vraie absence : voir
+    `_size` et `_positions`.)
     """
-    number = _size(row.get("sz"))
-    if number < 0:
-        raise _Unreadable(f"{what} d'une taille négative : {number}")
+    number = read_quantity(_size(row.get("sz")))
+    if number is None:
+        raise _Unreadable(f"{what} d'une taille qui n'en est pas une : "
+                          f"{row.get('sz')!r}")
     return number
 
 

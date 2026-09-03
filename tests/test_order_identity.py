@@ -1115,13 +1115,23 @@ def test_a_quantity_that_is_not_one_never_reaches_the_journal(tmp_path, qty):
 
 
 @pytest.mark.parametrize("kind", ["openOrders", "userFills"])
-@pytest.mark.parametrize("sz", ["-1", "-0.5"])
-def test_a_negative_quantity_in_a_reading_row_makes_it_unusable(kind, sz):
-    """Une quantité négative dans un ordre ouvert ou une exécution n'existe
-    pas : le SENS est porté par la position, jamais par la taille. Une
-    exécution négative se soustrairait d'une exécution réelle et la
-    rendrait invisible — « croire plat ce qui ne l'est pas », par
-    l'arithmétique."""
+@pytest.mark.parametrize("sz", ["-1", "-0.5", "0", "0.0", "-0"])
+def test_a_quantity_that_is_not_one_in_a_reading_row_makes_it_unusable(kind,
+                                                                       sz):
+    """UNE SEULE RÈGLE POUR UNE SEULE QUESTION : `read_quantity`.
+
+    Le sens d'une exposition est porté par la position, jamais par la
+    taille. Une exécution négative se soustrairait d'une exécution réelle
+    et la rendrait invisible — « croire plat ce qui ne l'est pas », par
+    l'arithmétique. Une exécution NULLE ne dimensionne rien non plus, et
+    un ordre ouvert de taille nulle n'est pas ouvert.
+
+    Le gate QA a trouvé le trou : la même question — « est-ce une
+    quantité ? » — était tranchée par deux critères différents dans le
+    même fichier, l'un refusant zéro à l'accusé et l'autre le laissant
+    passer à la lecture. C'est la forme de défaut que ce projet paie en
+    boucle, et elle vaut aussi contre moi.
+    """
     answers = {"openOrders": [], "clearinghouseState": {"assetPositions": []},
                "userFills": []}
     answers[kind] = [{"oid": 11, "coin": "BTC", "sz": sz}]
@@ -1130,6 +1140,26 @@ def test_a_negative_quantity_in_a_reading_row_makes_it_unusable(kind, sz):
 
 
 # --- objection 6 · une position qu'on ne sait pas nommer ---
+
+@pytest.mark.parametrize("kind", ["openOrders", "userFills"])
+def test_a_zero_quantity_never_travels_as_far_as_the_reconciliation(core,
+                                                                    kind):
+    """L'EFFET, MESURÉ DANS LA RÉCONCILIATION. Le noyau ne fait pas
+    confiance à son port : une ligne de taille nulle qui traverserait la
+    lecture contribuerait `0` à l'exposition, sans lever ni refus ni
+    alerte — le défaut invisible, sur le module dont l'en-tête dit que la
+    seule erreur qui coûte est de croire plat ce qui ne l'est pas."""
+    e, x = core
+    cid = _opened(e, x)
+    row = {"oid": OID, "coin": "BTC", "qty": 0.0}
+    setattr(x, "open_rows" if kind == "openOrders" else "fills", [row])
+    before = e.journal.path.read_bytes()
+    with pytest.raises(X.ExecutionRefusal) as caught:
+        e.reconcile()
+    assert caught.value.outcome == X.UNKNOWN, kind
+    assert e.journal.path.read_bytes() == before, kind
+    assert e.orders()[cid]["phase"] != X.RECONCILED, kind
+
 
 @pytest.mark.parametrize("coin", [123, True, "", None, 1.5, ["BTC"]])
 def test_a_position_whose_coin_is_not_a_name_makes_the_reading_unusable(coin):
