@@ -1,18 +1,18 @@
 {
- "generated": "2026-09-03T21:52:04Z",
+ "generated": "2026-09-03T22:41:21Z",
  "measured_on": {
   "execution.py": "281b2050e85491626f422375ccce1880de9909006e3221ac47d18a4409d28a33",
-  "hl_transport.py": "b35681742e61eef755a58f000c3ec9144c69682271bda087ca366ab33c588bbb"
+  "hl_transport.py": "a22b0e3d55b7c82e8ccbf975c87d2765b619b09fe7887acee7b597f272f9af9d"
  },
- "base_commit": "7c308834e23b83edebf31959128c46d1e5d43090",
+ "base_commit": "398e466a66246f07f7aa173ad03dc5b3f23badf4",
  "suites": [
   "tests/test_execution_journal.py",
   "tests/test_execution_core.py",
   "tests/test_hl_transport.py",
   "tests/test_order_identity.py"
  ],
- "clean_run": "262 passed, 2 deselected in 0.62s",
- "mutations": 56,
+ "clean_run": "278 passed, 2 deselected in 0.51s",
+ "mutations": 58,
  "survivors": 0,
  "results": [
   {
@@ -24,7 +24,7 @@
     "tests/test_execution_journal.py::test_a_crash_during_the_recovery_always_leaves_the_prefix_on_disk",
     "tests/test_execution_journal.py::test_a_crash_during_the_recovery_never_destroys_the_only_valid_copy"
    ],
-   "result": "2 failed, 260 passed, 2 deselected in 0.38s"
+   "result": "2 failed, 276 passed, 2 deselected in 0.31s"
   },
   {
    "property": "P1",
@@ -34,7 +34,7 @@
    "tests_that_fell": [
     "tests/test_execution_journal.py::test_the_torn_line_is_kept_aside_and_not_thrown_away"
    ],
-   "result": "1 failed, 261 passed, 2 deselected in 0.47s"
+   "result": "1 failed, 277 passed, 2 deselected in 0.40s"
   },
   {
    "property": "P1",
@@ -45,7 +45,7 @@
     "tests/test_execution_core.py::test_the_intention_is_durable_before_the_transport_is_called",
     "tests/test_order_identity.py::test_the_association_is_durable_before_the_next_call_to_the_transport"
    ],
-   "result": "2 failed, 260 passed, 2 deselected in 0.49s"
+   "result": "2 failed, 276 passed, 2 deselected in 0.41s"
   },
   {
    "property": "P1",
@@ -55,7 +55,7 @@
    "tests_that_fell": [
     "tests/test_execution_journal.py::test_the_same_durability_covers_appending_setting_aside_and_replacing"
    ],
-   "result": "1 failed, 261 passed, 2 deselected in 0.53s"
+   "result": "1 failed, 277 passed, 2 deselected in 0.42s"
   },
   {
    "property": "P2",
@@ -65,7 +65,7 @@
    "tests_that_fell": [
     "tests/test_execution_journal.py::test_a_torn_tail_makes_the_read_refuse_instead_of_shrugging"
    ],
-   "result": "1 failed, 261 passed, 2 deselected in 0.32s"
+   "result": "1 failed, 277 passed, 2 deselected in 0.27s"
   },
   {
    "property": "P2",
@@ -75,7 +75,7 @@
    "tests_that_fell": [
     "tests/test_execution_journal.py::test_an_event_the_rebuild_does_not_know_is_refused_when_written"
    ],
-   "result": "1 failed, 261 passed, 2 deselected in 0.54s"
+   "result": "1 failed, 277 passed, 2 deselected in 0.43s"
   },
   {
    "property": "P2",
@@ -85,7 +85,7 @@
    "tests_that_fell": [
     "tests/test_execution_journal.py::test_an_order_that_appears_without_an_intention_is_refused"
    ],
-   "result": "1 failed, 261 passed, 2 deselected in 0.52s"
+   "result": "1 failed, 277 passed, 2 deselected in 0.43s"
   },
   {
    "property": "P3",
@@ -96,7 +96,7 @@
     "tests/test_execution_core.py::test_an_answer_the_core_cannot_read_is_unknown_and_never_a_refusal[garbage1]",
     "tests/test_execution_core.py::test_an_answer_the_core_cannot_read_is_unknown_and_never_a_refusal[garbage2]"
    ],
-   "result": "2 failed, 260 passed, 2 deselected in 0.52s"
+   "result": "2 failed, 276 passed, 2 deselected in 0.44s"
   },
   {
    "property": "P3",
@@ -108,7 +108,7 @@
     "tests/test_order_identity.py::test_the_documented_cancel_error_proves_neither_absence_nor_fill",
     "tests/test_order_identity.py::test_the_three_outcomes_of_a_cancellation_stay_observably_distinct"
    ],
-   "result": "3 failed, 259 passed, 2 deselected in 0.51s"
+   "result": "3 failed, 275 passed, 2 deselected in 0.44s"
   },
   {
    "property": "P4",
@@ -159,7 +159,7 @@
     "tests/test_order_identity.py::test_open_orders_are_matched_by_the_exchange_identifier",
     "tests/test_order_identity.py::test_the_report_of_a_reconciliation_never_contradicts_the_journal"
    ],
-   "result": "42 failed, 220 passed, 2 deselected in 0.53s"
+   "result": "42 failed, 236 passed, 2 deselected in 0.44s"
   },
   {
    "property": "P4",
@@ -169,7 +169,7 @@
    "tests_that_fell": [
     "tests/test_order_identity.py::test_open_orders_are_matched_by_the_exchange_identifier"
    ],
-   "result": "1 failed, 261 passed, 2 deselected in 0.54s"
+   "result": "1 failed, 277 passed, 2 deselected in 0.46s"
   },
   {
    "property": "L1",
@@ -179,7 +179,7 @@
    "tests_that_fell": [
     "tests/test_order_identity.py::test_a_fill_whose_identifier_is_unknown_makes_the_coin_undetermined"
    ],
-   "result": "1 failed, 261 passed, 2 deselected in 0.53s"
+   "result": "1 failed, 277 passed, 2 deselected in 0.44s"
   },
   {
    "property": "L1",
@@ -195,7 +195,7 @@
     "tests/test_order_identity.py::test_an_identifier_that_is_not_a_whole_number_is_no_identifier[junk4]",
     "tests/test_order_identity.py::test_an_identifier_that_is_not_a_whole_number_is_no_identifier[junk5]"
    ],
-   "result": "7 failed, 255 passed, 2 deselected in 0.52s"
+   "result": "7 failed, 271 passed, 2 deselected in 0.44s"
   },
   {
    "property": "L1",
@@ -215,7 +215,7 @@
     "tests/test_order_identity.py::test_an_open_row_without_a_readable_identifier_makes_the_reading_unusable[row2]",
     "tests/test_order_identity.py::test_an_order_status_that_cannot_be_read_is_unknown_and_never_a_refusal[junk8]"
    ],
-   "result": "11 failed, 251 passed, 2 deselected in 0.53s"
+   "result": "11 failed, 267 passed, 2 deselected in 0.44s"
   },
   {
    "property": "L1",
@@ -228,7 +228,7 @@
     "tests/test_order_identity.py::test_a_status_the_table_does_not_know_is_unknown_and_blocks_the_coin[canceledLater]",
     "tests/test_order_identity.py::test_a_status_the_table_does_not_know_is_unknown_and_blocks_the_coin[queued]"
    ],
-   "result": "4 failed, 258 passed, 2 deselected in 0.54s"
+   "result": "4 failed, 274 passed, 2 deselected in 0.50s"
   },
   {
    "property": "L1",
@@ -246,7 +246,7 @@
     "tests/test_order_identity.py::test_an_absence_from_the_open_orders_never_establishes_never_landed",
     "tests/test_order_identity.py::test_an_absent_order_that_had_been_acknowledged_blocks_its_coin"
    ],
-   "result": "9 failed, 253 passed, 2 deselected in 0.53s"
+   "result": "9 failed, 269 passed, 2 deselected in 0.45s"
   },
   {
    "property": "L1",
@@ -256,7 +256,7 @@
    "tests_that_fell": [
     "tests/test_order_identity.py::test_a_liquidation_cancel_leaves_the_coin_undetermined"
    ],
-   "result": "1 failed, 261 passed, 2 deselected in 0.53s"
+   "result": "1 failed, 277 passed, 2 deselected in 0.54s"
   },
   {
    "property": "L1",
@@ -266,7 +266,7 @@
    "tests_that_fell": [
     "tests/test_order_identity.py::test_a_rejection_contradicted_by_a_fill_leaves_the_coin_undetermined"
    ],
-   "result": "1 failed, 261 passed, 2 deselected in 0.52s"
+   "result": "1 failed, 277 passed, 2 deselected in 0.46s"
   },
   {
    "property": "L1",
@@ -276,7 +276,7 @@
    "tests_that_fell": [
     "tests/test_order_identity.py::test_a_second_acknowledgement_that_contradicts_the_first_is_refused"
    ],
-   "result": "1 failed, 261 passed, 2 deselected in 0.55s"
+   "result": "1 failed, 277 passed, 2 deselected in 0.46s"
   },
   {
    "property": "L1",
@@ -293,7 +293,7 @@
     "tests/test_order_identity.py::test_a_triggered_order_is_never_read_as_a_protection_still_in_place",
     "tests/test_order_identity.py::test_two_intentions_can_never_share_one_exchange_identifier"
    ],
-   "result": "8 failed, 254 passed, 2 deselected in 0.68s"
+   "result": "8 failed, 270 passed, 2 deselected in 0.48s"
   },
   {
    "property": "L1",
@@ -307,7 +307,7 @@
     "tests/test_order_identity.py::test_an_open_row_without_a_readable_identifier_makes_the_reading_unusable[row1]",
     "tests/test_order_identity.py::test_an_open_row_without_a_readable_identifier_makes_the_reading_unusable[row2]"
    ],
-   "result": "5 failed, 257 passed, 2 deselected in 0.55s"
+   "result": "5 failed, 273 passed, 2 deselected in 0.48s"
   },
   {
    "property": "L1",
@@ -323,7 +323,7 @@
     "tests/test_order_identity.py::test_an_absence_from_the_open_orders_never_establishes_never_landed",
     "tests/test_order_identity.py::test_the_report_of_a_reconciliation_never_contradicts_the_journal"
    ],
-   "result": "7 failed, 255 passed, 2 deselected in 0.56s"
+   "result": "7 failed, 271 passed, 2 deselected in 0.44s"
   },
   {
    "property": "L1",
@@ -340,7 +340,7 @@
     "tests/test_order_identity.py::test_an_absence_from_the_open_orders_never_establishes_never_landed",
     "tests/test_order_identity.py::test_the_report_of_a_reconciliation_never_contradicts_the_journal"
    ],
-   "result": "8 failed, 254 passed, 2 deselected in 0.58s"
+   "result": "8 failed, 270 passed, 2 deselected in 0.43s"
   },
   {
    "property": "L1",
@@ -350,7 +350,7 @@
    "tests_that_fell": [
     "tests/test_order_identity.py::test_a_triggered_order_is_never_read_as_a_protection_still_in_place"
    ],
-   "result": "1 failed, 261 passed, 2 deselected in 0.60s"
+   "result": "1 failed, 277 passed, 2 deselected in 0.44s"
   },
   {
    "property": "L1",
@@ -368,7 +368,7 @@
     "tests/test_order_identity.py::test_a_row_without_a_readable_identifier_makes_the_whole_reading_unknown[row3-openOrders]",
     "tests/test_order_identity.py::test_a_row_without_a_readable_identifier_makes_the_whole_reading_unknown[row3-userFills]"
    ],
-   "result": "9 failed, 253 passed, 2 deselected in 0.70s"
+   "result": "9 failed, 269 passed, 2 deselected in 0.60s"
   },
   {
    "property": "L1",
@@ -379,7 +379,7 @@
     "tests/test_order_identity.py::test_an_acknowledgement_reports_the_identifier_the_exchange_gave",
     "tests/test_order_identity.py::test_an_order_answer_without_a_documented_shape_is_not_an_acknowledgement[statuses2]"
    ],
-   "result": "2 failed, 260 passed, 2 deselected in 0.54s"
+   "result": "2 failed, 276 passed, 2 deselected in 0.45s"
   },
   {
    "property": "L1",
@@ -400,7 +400,7 @@
     "tests/test_order_identity.py::test_an_unreadable_answer_never_closes_an_order_as_cancelled[statuses5]",
     "tests/test_order_identity.py::test_an_unreadable_answer_never_closes_an_order_as_cancelled[statuses6]"
    ],
-   "result": "12 failed, 250 passed, 2 deselected in 0.54s"
+   "result": "12 failed, 266 passed, 2 deselected in 0.44s"
   },
   {
    "property": "L1",
@@ -412,7 +412,7 @@
     "tests/test_order_identity.py::test_a_cancel_answer_without_its_documented_success_is_unknown[statuses9]",
     "tests/test_order_identity.py::test_a_documented_cancel_success_is_an_accepted_outcome"
    ],
-   "result": "3 failed, 259 passed, 2 deselected in 0.53s"
+   "result": "3 failed, 275 passed, 2 deselected in 0.43s"
   },
   {
    "property": "L1",
@@ -426,7 +426,7 @@
     "tests/test_order_identity.py::test_an_acknowledgement_naming_two_identifiers_is_ambiguous",
     "tests/test_order_identity.py::test_an_order_answer_without_a_documented_shape_is_not_an_acknowledgement[statuses4]"
    ],
-   "result": "5 failed, 257 passed, 2 deselected in 0.52s"
+   "result": "5 failed, 273 passed, 2 deselected in 0.44s"
   },
   {
    "property": "L1",
@@ -436,7 +436,7 @@
    "tests_that_fell": [
     "tests/test_order_identity.py::test_an_order_answer_without_a_documented_shape_is_not_an_acknowledgement[statuses6]"
    ],
-   "result": "1 failed, 261 passed, 2 deselected in 0.53s"
+   "result": "1 failed, 277 passed, 2 deselected in 0.43s"
   },
   {
    "property": "L1",
@@ -449,7 +449,7 @@
     "tests/test_order_identity.py::test_a_reading_without_a_positions_list_is_never_a_flat_position[state2]",
     "tests/test_order_identity.py::test_a_reading_without_a_positions_list_is_never_a_flat_position[state4]"
    ],
-   "result": "4 failed, 258 passed, 2 deselected in 0.52s"
+   "result": "4 failed, 274 passed, 2 deselected in 0.44s"
   },
   {
    "property": "L1",
@@ -470,7 +470,7 @@
     "tests/test_order_identity.py::test_a_row_without_a_usable_coin_makes_the_whole_reading_unknown[row2-openOrders]",
     "tests/test_order_identity.py::test_a_row_without_a_usable_coin_makes_the_whole_reading_unknown[row2-userFills]"
    ],
-   "result": "12 failed, 250 passed, 2 deselected in 0.53s"
+   "result": "12 failed, 266 passed, 2 deselected in 0.44s"
   },
   {
    "property": "L1",
@@ -480,7 +480,7 @@
    "tests_that_fell": [
     "tests/test_order_identity.py::test_the_report_of_a_reconciliation_never_contradicts_the_journal"
    ],
-   "result": "1 failed, 261 passed, 2 deselected in 0.53s"
+   "result": "1 failed, 277 passed, 2 deselected in 0.44s"
   },
   {
    "property": "L1",
@@ -491,7 +491,7 @@
     "tests/test_order_identity.py::test_an_order_status_that_cannot_be_read_is_unknown_and_never_a_refusal[junk6]",
     "tests/test_order_identity.py::test_an_order_status_that_cannot_be_read_is_unknown_and_never_a_refusal[junk8]"
    ],
-   "result": "2 failed, 260 passed, 2 deselected in 0.55s"
+   "result": "2 failed, 276 passed, 2 deselected in 0.57s"
   },
   {
    "property": "L1",
@@ -501,7 +501,7 @@
    "tests_that_fell": [
     "tests/test_order_identity.py::test_an_order_status_that_cannot_be_read_is_unknown_and_never_a_refusal[junk4]"
    ],
-   "result": "1 failed, 261 passed, 2 deselected in 0.52s"
+   "result": "1 failed, 277 passed, 2 deselected in 0.43s"
   },
   {
    "property": "P4",
@@ -520,7 +520,7 @@
     "tests/test_order_identity.py::test_an_error_that_also_names_an_identifier_is_ambiguous[status2]",
     "tests/test_order_identity.py::test_an_error_that_also_names_an_identifier_is_ambiguous[status3]"
    ],
-   "result": "10 failed, 252 passed, 2 deselected in 0.53s"
+   "result": "10 failed, 268 passed, 2 deselected in 0.44s"
   },
   {
    "property": "L1",
@@ -538,7 +538,7 @@
     "tests/test_order_identity.py::test_an_envelope_the_exchange_did_not_call_ok_is_unknown[response3-order]",
     "tests/test_order_identity.py::test_an_envelope_we_cannot_read_never_frees_the_coin"
    ],
-   "result": "9 failed, 253 passed, 2 deselected in 0.52s"
+   "result": "9 failed, 269 passed, 2 deselected in 0.43s"
   },
   {
    "property": "L1",
@@ -555,7 +555,7 @@
     "tests/test_order_identity.py::test_an_error_that_also_names_an_identifier_is_ambiguous[status2]",
     "tests/test_order_identity.py::test_an_error_that_also_names_an_identifier_is_ambiguous[status3]"
    ],
-   "result": "8 failed, 254 passed, 2 deselected in 0.57s"
+   "result": "8 failed, 270 passed, 2 deselected in 0.44s"
   },
   {
    "property": "L1",
@@ -566,7 +566,7 @@
     "tests/test_order_identity.py::test_an_error_naming_an_identifier_never_frees_the_coin[status0]",
     "tests/test_order_identity.py::test_an_error_that_also_names_an_identifier_is_ambiguous[status0]"
    ],
-   "result": "2 failed, 260 passed, 2 deselected in 0.53s"
+   "result": "2 failed, 276 passed, 2 deselected in 0.47s"
   },
   {
    "property": "L1",
@@ -580,9 +580,21 @@
     "tests/test_order_identity.py::test_a_fill_at_send_time_without_a_usable_quantity_is_unknown[body3]",
     "tests/test_order_identity.py::test_a_fill_at_send_time_without_a_usable_quantity_is_unknown[body4]",
     "tests/test_order_identity.py::test_a_fill_at_send_time_without_a_usable_quantity_is_unknown[body5]",
-    "tests/test_order_identity.py::test_a_fill_at_send_time_without_a_usable_quantity_is_unknown[body6]"
+    "tests/test_order_identity.py::test_a_fill_at_send_time_without_a_usable_quantity_is_unknown[body6]",
+    "tests/test_order_identity.py::test_a_size_that_is_a_boolean_is_not_a_size[False]",
+    "tests/test_order_identity.py::test_a_size_that_is_a_boolean_is_not_a_size[True]",
+    "tests/test_order_identity.py::test_one_question_gets_one_answer_across_the_transport[-1]",
+    "tests/test_order_identity.py::test_one_question_gets_one_answer_across_the_transport[0]",
+    "tests/test_order_identity.py::test_one_question_gets_one_answer_across_the_transport[False]",
+    "tests/test_order_identity.py::test_one_question_gets_one_answer_across_the_transport[None]",
+    "tests/test_order_identity.py::test_one_question_gets_one_answer_across_the_transport[True]",
+    "tests/test_order_identity.py::test_one_question_gets_one_answer_across_the_transport[]",
+    "tests/test_order_identity.py::test_one_question_gets_one_answer_across_the_transport[beaucoup]",
+    "tests/test_order_identity.py::test_one_question_gets_one_answer_across_the_transport[inf]",
+    "tests/test_order_identity.py::test_one_question_gets_one_answer_across_the_transport[nan]",
+    "tests/test_order_identity.py::test_one_question_gets_one_answer_across_the_transport[value11]"
    ],
-   "result": "7 failed, 255 passed, 2 deselected in 0.52s"
+   "result": "19 failed, 259 passed, 2 deselected in 0.45s"
   },
   {
    "property": "L1",
@@ -590,6 +602,8 @@
    "file": "hl_transport.py",
    "detected": true,
    "tests_that_fell": [
+    "tests/test_order_identity.py::test_a_fill_at_send_time_without_a_usable_quantity_is_unknown[body1]",
+    "tests/test_order_identity.py::test_a_fill_at_send_time_without_a_usable_quantity_is_unknown[body2]",
     "tests/test_order_identity.py::test_a_quantity_that_is_not_one_in_a_reading_row_makes_it_unusable[-0-openOrders]",
     "tests/test_order_identity.py::test_a_quantity_that_is_not_one_in_a_reading_row_makes_it_unusable[-0-userFills]",
     "tests/test_order_identity.py::test_a_quantity_that_is_not_one_in_a_reading_row_makes_it_unusable[-0.5-openOrders]",
@@ -601,7 +615,36 @@
     "tests/test_order_identity.py::test_a_quantity_that_is_not_one_in_a_reading_row_makes_it_unusable[0.0-openOrders]",
     "tests/test_order_identity.py::test_a_quantity_that_is_not_one_in_a_reading_row_makes_it_unusable[0.0-userFills]"
    ],
-   "result": "10 failed, 252 passed, 2 deselected in 0.53s"
+   "result": "12 failed, 266 passed, 2 deselected in 0.44s"
+  },
+  {
+   "property": "L1",
+   "mutation": "un booléen redevient une taille",
+   "file": "hl_transport.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_order_identity.py::test_a_size_that_is_a_boolean_is_not_a_size[False]",
+    "tests/test_order_identity.py::test_a_size_that_is_a_boolean_is_not_a_size[True]"
+   ],
+   "result": "2 failed, 276 passed, 2 deselected in 0.45s"
+  },
+  {
+   "property": "L1",
+   "mutation": "l'accusé reprend son propre chemin de conversion (constat QA)",
+   "file": "hl_transport.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_order_identity.py::test_a_fill_at_send_time_without_a_usable_quantity_is_unknown[body0]",
+    "tests/test_order_identity.py::test_a_fill_at_send_time_without_a_usable_quantity_is_unknown[body3]",
+    "tests/test_order_identity.py::test_a_fill_at_send_time_without_a_usable_quantity_is_unknown[body4]",
+    "tests/test_order_identity.py::test_a_size_that_is_a_boolean_is_not_a_size[True]",
+    "tests/test_order_identity.py::test_one_question_gets_one_answer_across_the_transport[None]",
+    "tests/test_order_identity.py::test_one_question_gets_one_answer_across_the_transport[True]",
+    "tests/test_order_identity.py::test_one_question_gets_one_answer_across_the_transport[]",
+    "tests/test_order_identity.py::test_one_question_gets_one_answer_across_the_transport[beaucoup]",
+    "tests/test_order_identity.py::test_one_question_gets_one_answer_across_the_transport[value11]"
+   ],
+   "result": "9 failed, 269 passed, 2 deselected in 0.45s"
   },
   {
    "property": "L1",
@@ -612,7 +655,7 @@
     "tests/test_order_identity.py::test_a_zero_quantity_never_travels_as_far_as_the_reconciliation[openOrders]",
     "tests/test_order_identity.py::test_a_zero_quantity_never_travels_as_far_as_the_reconciliation[userFills]"
    ],
-   "result": "2 failed, 260 passed, 2 deselected in 0.53s"
+   "result": "2 failed, 276 passed, 2 deselected in 0.51s"
   },
   {
    "property": "L1",
@@ -622,8 +665,6 @@
    "tests_that_fell": [
     "tests/test_order_identity.py::test_a_fill_at_send_time_without_a_usable_quantity_is_unknown[body1]",
     "tests/test_order_identity.py::test_a_fill_at_send_time_without_a_usable_quantity_is_unknown[body2]",
-    "tests/test_order_identity.py::test_a_fill_at_send_time_without_a_usable_quantity_is_unknown[body5]",
-    "tests/test_order_identity.py::test_a_fill_at_send_time_without_a_usable_quantity_is_unknown[body6]",
     "tests/test_order_identity.py::test_a_quantity_that_is_not_one_in_a_reading_row_makes_it_unusable[-0-openOrders]",
     "tests/test_order_identity.py::test_a_quantity_that_is_not_one_in_a_reading_row_makes_it_unusable[-0-userFills]",
     "tests/test_order_identity.py::test_a_quantity_that_is_not_one_in_a_reading_row_makes_it_unusable[-0.5-openOrders]",
@@ -640,7 +681,7 @@
     "tests/test_order_identity.py::test_a_zero_quantity_never_travels_as_far_as_the_reconciliation[openOrders]",
     "tests/test_order_identity.py::test_a_zero_quantity_never_travels_as_far_as_the_reconciliation[userFills]"
    ],
-   "result": "19 failed, 243 passed, 2 deselected in 0.53s"
+   "result": "17 failed, 261 passed, 2 deselected in 0.45s"
   },
   {
    "property": "L1",
@@ -652,7 +693,7 @@
     "tests/test_order_identity.py::test_a_quantity_that_is_not_one_never_reaches_the_journal[True]",
     "tests/test_order_identity.py::test_a_quantity_that_is_not_one_never_reaches_the_journal[qty5]"
    ],
-   "result": "3 failed, 259 passed, 2 deselected in 0.60s"
+   "result": "3 failed, 275 passed, 2 deselected in 0.47s"
   },
   {
    "property": "L1",
@@ -664,7 +705,7 @@
     "tests/test_order_identity.py::test_a_position_under_an_unusable_name_never_lets_an_exit_conclude_flat[123]",
     "tests/test_order_identity.py::test_a_position_under_an_unusable_name_never_lets_an_exit_conclude_flat[True]"
    ],
-   "result": "3 failed, 259 passed, 2 deselected in 0.53s"
+   "result": "3 failed, 275 passed, 2 deselected in 0.44s"
   },
   {
    "property": "P4",
@@ -678,9 +719,11 @@
     "tests/test_hl_transport.py::test_a_position_size_that_cannot_be_read_makes_the_reading_undetermined[beaucoup]",
     "tests/test_hl_transport.py::test_a_position_size_that_cannot_be_read_makes_the_reading_undetermined[inf]",
     "tests/test_hl_transport.py::test_a_position_size_that_cannot_be_read_makes_the_reading_undetermined[szi3]",
-    "tests/test_hl_transport.py::test_a_position_size_that_cannot_be_read_makes_the_reading_undetermined[szi4]"
+    "tests/test_hl_transport.py::test_a_position_size_that_cannot_be_read_makes_the_reading_undetermined[szi4]",
+    "tests/test_order_identity.py::test_a_size_that_is_a_boolean_is_not_a_size[False]",
+    "tests/test_order_identity.py::test_a_size_that_is_a_boolean_is_not_a_size[True]"
    ],
-   "result": "7 failed, 255 passed, 2 deselected in 0.58s"
+   "result": "9 failed, 269 passed, 2 deselected in 0.44s"
   },
   {
    "property": "P4",
@@ -693,7 +736,7 @@
     "tests/test_hl_transport.py::test_an_order_row_that_is_not_even_a_record_makes_the_reading_undetermined[row3]",
     "tests/test_hl_transport.py::test_an_order_row_that_is_not_even_a_record_makes_the_reading_undetermined[une ligne]"
    ],
-   "result": "4 failed, 258 passed, 2 deselected in 0.55s"
+   "result": "4 failed, 274 passed, 2 deselected in 0.44s"
   },
   {
    "property": "P4",
@@ -703,7 +746,7 @@
    "tests_that_fell": [
     "tests/test_hl_transport.py::test_a_fill_history_at_its_cap_proves_the_absence_of_nothing"
    ],
-   "result": "1 failed, 261 passed, 2 deselected in 0.63s"
+   "result": "1 failed, 277 passed, 2 deselected in 0.47s"
   },
   {
    "property": "P5",
@@ -713,7 +756,7 @@
    "tests_that_fell": [
     "tests/test_execution_core.py::test_nothing_new_goes_out_on_an_undetermined_coin_with_nothing_in_flight"
    ],
-   "result": "1 failed, 261 passed, 2 deselected in 0.55s"
+   "result": "1 failed, 277 passed, 2 deselected in 0.49s"
   },
   {
    "property": "P5",
@@ -727,7 +770,7 @@
     "tests/test_order_identity.py::test_a_position_under_an_unusable_name_never_lets_an_exit_conclude_flat[123]",
     "tests/test_order_identity.py::test_a_position_under_an_unusable_name_never_lets_an_exit_conclude_flat[True]"
    ],
-   "result": "5 failed, 257 passed, 2 deselected in 0.54s"
+   "result": "5 failed, 273 passed, 2 deselected in 0.56s"
   },
   {
    "property": "P6",
@@ -741,7 +784,7 @@
     "tests/test_execution_core.py::test_open_protect_close_and_reconcile_leaves_no_exposure[-1-short]",
     "tests/test_execution_core.py::test_open_protect_close_and_reconcile_leaves_no_exposure[1-long]"
    ],
-   "result": "5 failed, 257 passed, 2 deselected in 0.54s"
+   "result": "5 failed, 273 passed, 2 deselected in 0.44s"
   },
   {
    "property": "P6",
@@ -752,7 +795,7 @@
     "tests/test_execution_core.py::test_a_protection_reaches_the_transport_facing_the_position[-1-short]",
     "tests/test_execution_core.py::test_a_protection_reaches_the_transport_facing_the_position[1-long]"
    ],
-   "result": "2 failed, 260 passed, 2 deselected in 0.54s"
+   "result": "2 failed, 276 passed, 2 deselected in 0.44s"
   },
   {
    "property": "P6",
@@ -762,7 +805,7 @@
    "tests_that_fell": [
     "tests/test_hl_transport.py::test_the_order_reaches_the_sdk_with_its_side_size_and_identifier"
    ],
-   "result": "1 failed, 261 passed, 2 deselected in 0.53s"
+   "result": "1 failed, 277 passed, 2 deselected in 0.44s"
   },
   {
    "property": "P7",
@@ -773,7 +816,7 @@
     "tests/test_execution_core.py::test_a_partial_fill_then_a_cancel_is_still_a_real_position[-1-short]",
     "tests/test_execution_core.py::test_a_partial_fill_then_a_cancel_is_still_a_real_position[1-long]"
    ],
-   "result": "2 failed, 260 passed, 2 deselected in 0.53s"
+   "result": "2 failed, 276 passed, 2 deselected in 0.44s"
   },
   {
    "property": "P8",
@@ -783,7 +826,7 @@
    "tests_that_fell": [
     "tests/test_execution_core.py::test_an_order_the_exchange_positively_rejected_is_never_sent_again"
    ],
-   "result": "1 failed, 261 passed, 2 deselected in 0.52s"
+   "result": "1 failed, 277 passed, 2 deselected in 0.44s"
   },
   {
    "property": "P8",
@@ -810,7 +853,7 @@
     "tests/test_order_identity.py::test_the_association_learned_afterwards_is_read_back_from_the_file",
     "tests/test_order_identity.py::test_the_report_of_a_reconciliation_never_contradicts_the_journal"
    ],
-   "result": "18 failed, 244 passed, 2 deselected in 0.56s"
+   "result": "18 failed, 260 passed, 2 deselected in 0.44s"
   }
  ]
 }

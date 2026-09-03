@@ -221,16 +221,16 @@ def read_order_answer(response, *, verb: str = ORDER) -> dict:
         # `filled` sans quantité exploitable n'est pas cette forme. Absente
         # ou nulle, l'exécution devient invisible — position ouverte,
         # exposition affichée à zéro ; négative, elle INVERSE l'exposition.
+        # PAR `_quantity`, COMME TOUTE AUTRE TAILLE DE CE FICHIER. La
+        # version précédente convertissait par un `float()` brut : les deux
+        # chemins ne divergeaient pas encore, et ils divergent le jour où
+        # une protection est ajoutée à l'un des deux — ce que le refus des
+        # booléens vient de faire. Une question, une fonction.
         try:
-            got = read_quantity(float(shape.get("totalSz")))
-        except (TypeError, ValueError):
-            got = None
-        if got is None:
-            return {"outcome": UNKNOWN,
-                    "why": _redact(f"exécution à l'envoi sans quantité "
-                                   f"exploitable : "
-                                   f"{shape.get('totalSz')!r}")[:300]}
-        out["filled_qty"] = got
+            out["filled_qty"] = _quantity(shape.get("totalSz"),
+                                          "exécution à l'envoi")
+        except _Unreadable as exc:
+            return {"outcome": UNKNOWN, "why": _redact(str(exc))[:300]}
     return out
 
 
@@ -476,7 +476,14 @@ def _size(value) -> float:
     `NaN` et les infinis sont des flottants parfaitement légaux et des
     tailles parfaitement inutilisables : les laisser passer ferait
     dimensionner un ordre sur une valeur qui n'en est pas une.
+
+    UN BOOLÉEN NON PLUS N'EST PAS UNE TAILLE. `float(True)` vaut `1.0` : un
+    `szi`, un `sz` ou un `totalSz` booléen entrait donc dans le livre comme
+    une position d'une unité — le jumeau exact de `coin=True`, sur l'autre
+    moitié de la ligne.
     """
+    if isinstance(value, bool):
+        raise _Unreadable(f"taille booléenne : {value!r}")
     try:
         number = float(value)
     except (TypeError, ValueError):
@@ -505,7 +512,7 @@ def _identity(row, what) -> int:
     return oid
 
 
-def _quantity(row, what) -> float:
+def _quantity(value, what) -> float:
     """La taille d'un ordre ouvert ou d'une exécution : la MÊME règle que
     `read_quantity` du noyau — un nombre fini et strictement positif.
 
@@ -517,10 +524,10 @@ def _quantity(row, what) -> float:
     SIGNÉES, et une taille lisible et nulle y est une vraie absence : voir
     `_size` et `_positions`.)
     """
-    number = read_quantity(_size(row.get("sz")))
+    number = read_quantity(_size(value))
     if number is None:
         raise _Unreadable(f"{what} d'une taille qui n'en est pas une : "
-                          f"{row.get('sz')!r}")
+                          f"{value!r}")
     return number
 
 
@@ -552,7 +559,7 @@ def _open_rows(rows: list) -> list:
             raise _Unreadable(f"ligne d'ordre illisible : {type(row).__name__}")
         out.append({"oid": _identity(row, "ordre ouvert"),
                     "coin": _coin(row, "ordre ouvert"),
-                    "qty": _quantity(row, "ordre ouvert")})
+                    "qty": _quantity(row.get("sz"), "ordre ouvert")})
     return out
 
 
@@ -604,5 +611,5 @@ def _fills(history: list) -> "list | None":
                 f"ligne d'exécution illisible : {type(row).__name__}")
         out.append({"oid": _identity(row, "exécution"),
                     "coin": _coin(row, "exécution"),
-                    "qty": _quantity(row, "exécution")})
+                    "qty": _quantity(row.get("sz"), "exécution")})
     return out

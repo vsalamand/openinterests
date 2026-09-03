@@ -346,17 +346,37 @@ MUTATIONS = [
 
     {"property": "L1", "file": T,
      "what": "une exécution à l'envoi sans quantité passe quand même",
-     "old": """        if got is None:
-            return {"outcome": UNKNOWN,""",
-     "new": """        if False:
-            return {"outcome": UNKNOWN,"""},
+     "old": """            out["filled_qty"] = _quantity(shape.get("totalSz"),
+                                          "exécution à l'envoi")
+        except _Unreadable as exc:
+            return {"outcome": UNKNOWN, "why": _redact(str(exc))[:300]}""",
+     "new": """            out["filled_qty"] = _quantity(shape.get("totalSz"),
+                                          "exécution à l'envoi")
+        except _Unreadable:
+            pass"""},
 
     {"property": "L1", "file": T,
      "what": "une taille de ligne qui n'en est pas une est acceptée",
-     "old": """    number = read_quantity(_size(row.get("sz")))
+     "old": """    number = read_quantity(_size(value))
     if number is None:""",
-     "new": """    number = _size(row.get("sz"))
+     "new": """    number = _size(value)
     if False:"""},
+
+    {"property": "L1", "file": T,
+     "what": "un booléen redevient une taille",
+     "old": """    if isinstance(value, bool):
+        raise _Unreadable(f"taille booléenne : {value!r}")""",
+     "new": """    if False:
+        raise _Unreadable(f"taille booléenne : {value!r}")"""},
+
+    {"property": "L1", "file": T,
+     "what": "l'accusé reprend son propre chemin de conversion (constat QA)",
+     "old": """            out["filled_qty"] = _quantity(shape.get("totalSz"),
+                                          "exécution à l'envoi")""",
+     "new": """            out["filled_qty"] = read_quantity(
+                float(shape.get("totalSz")))
+            if out["filled_qty"] is None:
+                raise _Unreadable("sans quantité")"""},
 
     {"property": "L1", "file": E,
      "what": "une taille de ligne nulle échappe au refus (constat QA)",

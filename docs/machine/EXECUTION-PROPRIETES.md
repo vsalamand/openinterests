@@ -64,8 +64,8 @@ l'endroit où elle vit dans le code.
 
 ## 2 · Propriété → scénarios → tests
 
-264 tests (97 de #407, adaptés là où la clé de rapprochement change ;
-167 ajoutés par L1). Aucun ne lit une source, aucun n'assère un commentaire,
+280 tests (97 de #407, adaptés là où la clé de rapprochement change ;
+183 ajoutés par L1). Aucun ne lit une source, aucun n'assère un commentaire,
 aucun ne détourne une fonction interne par son nom. Ce qui est vérifié est un effet :
 des octets sur le disque, des ordres reçus par le transport, une exposition
 rendue, un journal relu.
@@ -233,7 +233,7 @@ jamais une licence de reprendre du code.
 
 ## 4 · La campagne de pannes et de mutations
 
-**56 mutations, 0 survivante** (22 de #407 telles quelles, 1 re-clée du `cloid` vers l'`oid`, 33 ajoutées par L1). Rejouable
+**58 mutations, 0 survivante** (22 de #407 telles quelles, 1 re-clée du `cloid` vers l'`oid`, 35 ajoutées par L1). Rejouable
 en une commande :
 
 ```
@@ -501,6 +501,24 @@ questions différentes, et elles ont deux fonctions différentes.
 
 Deux tests, dont l'un mesure l'effet dans la réconciliation, et une
 mutation qui rejoue la clause exacte (`and got != 0`).
+
+**Second tour du gate, même famille, et il visait juste encore.** « Est-ce
+une quantité ? » se posait par **deux chemins de conversion** dans
+`hl_transport.py` : un `float()` brut à l'accusé, `_size()` à la lecture.
+Le gate a nommé le risque et son exemple — « une protection ajoutée à
+`_size`, contre les booléens comme pour `coin=True`, que `float()` n'a
+pas ». L'exemple était un vrai trou : `float(True)` vaut `1.0`, donc un
+`szi`, un `sz` ou un `totalSz` booléen entrait dans le livre comme une
+position d'une unité, sur les trois chemins. `_size` refuse désormais les
+booléens, et l'accusé passe par la MÊME fonction que toute autre taille du
+fichier (`_quantity`).
+
+Le second point du gate était structurel : deux chemins qui ne divergeaient
+pas encore. Il n'y avait donc rien à rendre rouge — jusqu'à ce que le refus
+des booléens les fasse diverger. C'est ce qui rend la mutation
+correspondante détectable, et c'est pourquoi la propriété est épinglée par
+un test de cohérence (`test_one_question_gets_one_answer_across_the_transport`)
+plutôt que par une assertion sur l'implémentation.
 
 Constat `[Q6]` non bloquant, accepté tel quel par le gate : la table des
 statuts est recopiée à la main dans le test en plus de vivre dans le code,

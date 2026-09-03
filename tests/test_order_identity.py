@@ -1161,6 +1161,58 @@ def test_a_zero_quantity_never_travels_as_far_as_the_reconciliation(core,
     assert e.orders()[cid]["phase"] != X.RECONCILED, kind
 
 
+@pytest.mark.parametrize("value", [True, False])
+def test_a_size_that_is_a_boolean_is_not_a_size(value):
+    """`True` vaut `1.0` pour `float()` — donc un `szi`, un `sz` ou un
+    `totalSz` booléen entrait dans le livre comme une position d'une unité.
+    C'est le jumeau exact de `coin=True`, sur l'autre moitié de la ligne, et
+    les trois chemins doivent le refuser."""
+    ack = HL.read_order_answer({"status": "ok", "response": {"data": {
+        "statuses": [{"filled": {"oid": 7, "totalSz": value}}]}}})
+    assert ack["outcome"] == "unknown", value
+
+    for kind, answers in (
+        ("position", {"openOrders": [],
+                      "clearinghouseState": {"assetPositions": [
+                          {"position": {"coin": "BTC", "szi": value}}]},
+                      "userFills": []}),
+        ("ordre ouvert", {"openOrders": [{"oid": 7, "coin": "BTC",
+                                          "sz": value}],
+                          "clearinghouseState": {"assetPositions": []},
+                          "userFills": []}),
+        ("exécution", {"openOrders": [],
+                       "clearinghouseState": {"assetPositions": []},
+                       "userFills": [{"oid": 7, "coin": "BTC",
+                                      "sz": value}]}),
+    ):
+        tx = _transport(http=lambda body, a=answers: a[body["type"]])
+        assert tx.snapshot()["outcome"] == "unknown", (kind, value)
+
+
+@pytest.mark.parametrize("value", ["1.0", "0", "-1", "", "nan", "inf", "2",
+                                   None, True, False, "beaucoup", [1], 2, 2.5])
+def test_one_question_gets_one_answer_across_the_transport(value):
+    """LE SECOND CONSTAT DU GATE QA, épinglé comme PROPRIÉTÉ.
+
+    « Est-ce une quantité ? » se posait par deux chemins de conversion dans
+    le même fichier : `float()` brut à l'accusé, `_size()` à la lecture. Les
+    deux ne divergeaient pas encore ; ils divergent le jour où une
+    protection est ajoutée à l'un des deux — et c'est exactement ce que le
+    refus des booléens vient de faire.
+
+    Le test ne fixe donc pas une implémentation : il exige que sur la MÊME
+    valeur, l'accusé et la lecture disent la même chose.
+    """
+    ack = HL.read_order_answer({"status": "ok", "response": {"data": {
+        "statuses": [{"filled": {"oid": 7, "totalSz": value}}]}}})
+    reading = _transport(http=lambda body: {
+        "openOrders": [], "clearinghouseState": {"assetPositions": []},
+        "userFills": [{"oid": 7, "coin": "BTC", "sz": value}]}[body["type"]]
+    ).snapshot()
+    assert (ack["outcome"] == "accepted") == \
+        (reading["outcome"] == "accepted"), value
+
+
 @pytest.mark.parametrize("coin", [123, True, "", None, 1.5, ["BTC"]])
 def test_a_position_whose_coin_is_not_a_name_makes_the_reading_unusable(coin):
     """§2ter.3.4 — une exposition qu'on ne sait pas SITUER rend la lecture
