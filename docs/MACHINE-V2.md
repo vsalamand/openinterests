@@ -574,7 +574,8 @@ et §5 y renvoient. Métriques primaires protégées (§1.0bis) : 2 et 5.*
    jamais des résultats (principe G.2, repris).
 4. **`C_micro` n'est pas borné par `B0` a priori.** Le capital de référence
    du sizing et le capital financé sont deux objets : le premier fixe la
-   taille des positions, le second ce que la machine peut perdre. Leur
+   taille des positions, le second ce que la machine engage volontairement
+   (§2bis.1.1, §2bis.4.3 : pas une borne de toute perte possible). Leur
    relation est la condition d'exécutabilité de §2bis.3, et rien d'autre ;
    le sizing par position se calcule sur `C_micro`, jamais sur `B0`.
 
@@ -623,7 +624,7 @@ et §5 y renvoient. Métriques primaires protégées (§1.0bis) : 2 et 5.*
    un plafond posé ici. `C-MICRO-DERIVATION.json` publie chaque entrée du
    tableau avec sa valeur lue, sa date et sa source, de sorte que le verdict
    se recalcule sans le producteur.
-2. **INEXÉCUTABLE.** Si *(i)*, *(ii)* ou *(iii)* ne tient pas, le candidat
+2. **INEXÉCUTABLE.** Si *(i)*, *(ii)*, *(iii)* ou *(iv)* ne tient pas, le candidat
    est **INEXÉCUTABLE sous `B0`**. Ce verdict **n'est ni un statut, ni un
    stage, ni un kind de fait** : le registre (§4.1, `registry.py`) a un
    vocabulaire fermé — huit statuts, cinq événements, dont `block` qui n'en
