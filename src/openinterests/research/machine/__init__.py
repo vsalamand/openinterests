@@ -21,8 +21,24 @@ reconstruction mandate — a verified core, NOT a finished executor:
                     never confused, and a fourth thing that is none of them
                     ("the check could not run").
 
-Deliberately absent from this delivery, and required by the next one before
-any testnet: the kill switch, the monitoring, and the pre-live gate.
+And the safety layer that #407 declared absent, added on 2026-09-03 WITHOUT
+reopening the verified core — it composes above it, it does not insert into
+it:
+
+  - `safety`        the kill switch and the monitoring. The guard sits at
+                    the TRANSPORT boundary, so no caller can route around
+                    it; it tells risk-increasing from risk-decreasing by
+                    comparing the order to the position the exchange really
+                    holds, read in the same operation. Absent, unreadable or
+                    torn state means ARMED;
+  - `prelive`       the pre-live gate. It refuses to START when the running
+                    environment does not meet the declared contract, and it
+                    never calls a withdrawal "refused" without an executed
+                    call and a structured refusal.
+
+Still absent, and still required before any testnet: the deployment of an
+isolated Python 3.12 tree for the gate, and the identifier-contract probe
+against the real exchange. No order has ever been sent.
 
 R2 → R3, AND WHAT IT DID NOT INVALIDATE
 ---------------------------------------

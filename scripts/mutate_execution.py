@@ -51,15 +51,21 @@ CARRIED = [
     f"{MODULE}/__init__.py",
     f"{MODULE}/execution.py",
     f"{MODULE}/hl_transport.py",
+    f"{MODULE}/safety.py",
+    f"{MODULE}/prelive.py",
     "tests/__init__.py",
     "tests/crash_harness.py",
     "tests/test_execution_journal.py",
     "tests/test_execution_core.py",
     "tests/test_hl_transport.py",
+    "tests/test_safety.py",
+    "tests/test_prelive.py",
 ]
 
 E = f"{MODULE}/execution.py"
 T = f"{MODULE}/hl_transport.py"
+S = f"{MODULE}/safety.py"
+G = f"{MODULE}/prelive.py"
 
 #: `old` doit apparaître EXACTEMENT UNE FOIS dans le fichier. Une ancre qui
 #: ne s'applique plus est une campagne qui a vieilli sans le dire — c'est
@@ -235,7 +241,189 @@ MUTATIONS = [
      "old": '    raw = f"{candidate}|{coin}|{boundary}|{intent}".encode("utf-8")',
      "new": '    raw = f"{candidate}|{coin}|{boundary}|{intent}|{time.time()}"'
             '.encode("utf-8")'},
+
+    # ------ livraison 2 : coupe-circuit, surveillance, porte pré-live ------
+
+    {"property": "P1", "file": S,
+     "what": "le sens de l'ordre n'est plus comparé à la position",
+     "old": """    if side * net >= 0:
+        return False""",
+     "new": """    if False:
+        return False"""},
+
+    {"property": "P1", "file": S,
+     "what": "la quantité n'est plus bornée par la position",
+     "old": '    return float(order.get("qty") or 0.0) <= abs(net) + _EPS',
+     "new": "    return True"},
+
+    {"property": "P1", "file": S,
+     "what": "le drapeau reduce_only suffit à autoriser",
+     "old": """    if not order.get("reduce_only"):
+        return False""",
+     "new": """    if False:
+        return False"""},
+
+    {"property": "P1", "file": S,
+     "what": "l'armement ne bloque plus rien",
+     "old": """        verdict = self.switch.state(now=self._now())
+        if verdict["state"] == DISARMED:
+            return self.inner.place(order)""",
+     "new": """        verdict = self.switch.state(now=self._now())
+        if True:
+            return self.inner.place(order)"""},
+
+    {"property": "P1", "file": S,
+     "what": "un stop protecteur redevient annulable n'importe quand",
+     "old": """        if not self._is_protective(cloid):
+            return self.inner.cancel(cloid, coin)""",
+     "new": """        if True:
+            return self.inner.cancel(cloid, coin)"""},
+
+    {"property": "P1", "file": S,
+     "what": "l'ancien stop est annulé même quand le remplaçant est refusé",
+     "old": """    if new.get("outcome") != ACCEPTED:
+        return {"replaced": False, "still_protected_by": old_cloid,""",
+     "new": """    if False:
+        return {"replaced": False, "still_protected_by": old_cloid,"""},
+
+    {"property": "P2", "file": S,
+     "what": "une lecture inexploitable n'empêche plus l'envoi",
+     "old": """        answer = self.inner.snapshot()
+        if not isinstance(answer, dict) or answer.get("outcome") != ACCEPTED:""",
+     "new": """        answer = self.inner.snapshot()
+        if False:"""},
+
+    {"property": "P3", "file": S,
+     "what": "un état absent signifie DÉSARMÉ",
+     "old": """        if not records:
+            return {"state": ARMED, "needs_recovery": False, "silence_s": None,""",
+     "new": """        if not records:
+            return {"state": DISARMED, "needs_recovery": False,
+                    "silence_s": None,"""},
+
+    {"property": "P3", "file": S,
+     "what": "un état illisible signifie DÉSARMÉ",
+     "old": """            return {"state": ARMED, "needs_recovery": True,""",
+     "new": """            return {"state": DISARMED, "needs_recovery": True,"""},
+
+    {"property": "P3", "file": S,
+     "what": "le silence de la surveillance n'arme plus",
+     "old": "        if silence is None or silence > self.max_silence_s:",
+     "new": "        if False:"},
+
+    {"property": "P3", "file": S,
+     "what": "le désarmement ne se relit plus",
+     "old": """        for record in reversed(self.records()):     # la RELECTURE, obligatoire
+            if record["event"] in ("arm", "disarm"):
+                if record["event"] == "disarm":
+                    return self.state(now)
+                break""",
+     "new": """        return self.state(now)
+        for record in []:
+            break"""},
+
+    {"property": "P3", "file": S,
+     "what": "un désarmement anonyme redevient permis",
+     "old": """        if not str(authorisation or "").strip():
+            raise ExecutionRefusal(""",
+     "new": """        if False:
+            raise ExecutionRefusal("""},
+
+    {"property": "P5", "file": G,
+     "what": "une panne pendant le retrait redevient un refus valide",
+     "old": """        return {"refused": False, "conclusive": False, "withdrew": False,
+                "why": f"appel exécuté, sans réponse exploitable \"""",
+     "new": """        return {"refused": True, "conclusive": True, "withdrew": False,
+                "why": f"appel exécuté, sans réponse exploitable \""""},
+
+    {"property": "P5", "file": G,
+     "what": "une réponse inexploitable redevient un refus valide",
+     "old": """    return {"refused": False, "conclusive": False, "withdrew": False,
+            "why": f"réponse inexploitable ({verdict.get('why')})"}""",
+     "new": """    return {"refused": True, "conclusive": True, "withdrew": False,
+            "why": f"réponse inexploitable ({verdict.get('why')})"}"""},
+
+    {"property": "P5", "file": G,
+     "what": "un signataire absent redevient un refus de l'exchange",
+     "old": """    if signer is None:
+        raise TransportUnavailable(""",
+     "new": """    if signer is None:
+        return {"refused": True, "conclusive": True, "withdrew": False}
+    if False:
+        raise TransportUnavailable("""},
+
+    {"property": "P6", "file": G,
+     "what": "la publication du rapport n'est plus atomique",
+     "old": """    tmp = path.with_name(path.name + ".partiel")
+    write_durably(tmp, body + "\\n")
+    import os
+    os.replace(tmp, path)
+    sync_directory(path.parent)""",
+     "new": """    write_durably(path, body + "\\n")"""},
+
+    {"property": "P6", "file": G,
+     "what": "un rapport sans la marque COMPLETE est accepté",
+     "old": '    if not isinstance(report, dict) or report.get("status") != COMPLETE:',
+     "new": "    if False:"},
+
+    {"property": "P6", "file": G,
+     "what": "un rapport d'un autre run ou d'un autre commit est accepté",
+     "old": '    if report.get("run") != run or report.get("commit") != commit:',
+     "new": "    if False:"},
+
+    {"property": "P7", "file": G,
+     "what": "la porte accepte de travailler dans l'arbre des crons",
+     "old": "    if gate == crons or crons in gate.parents:",
+     "new": "    if False:"},
+
+    {"property": "P7", "file": G,
+     "what": "un déplacement de l'arbre des crons n'est plus constaté",
+     "old": "    if before != after:",
+     "new": "    if False:"},
+
+    {"property": "P8", "file": G,
+     "what": "une version divergente ne bloque plus le démarrage",
+     "old": "        if got != want:",
+     "new": "        if False:"},
+
+    {"property": "P8", "file": G,
+     "what": "le plancher de version de Python ne bloque plus",
+     "old": "    if tuple(python_version[:2]) < MIN_PYTHON:",
+     "new": "    if False:"},
+
+    {"property": "P8", "file": G,
+     "what": "un environnement non identifié ne bloque plus",
+     "old": '    if not str(environment or "").strip():',
+     "new": "    if False:"},
+
+    {"property": "P8", "file": G,
+     "what": "un verrou qui n'épingle pas les deux paquets est accepté",
+     "old": """    if missing:
+        raise TransportUnavailable(""",
+     "new": """    if False:
+        raise TransportUnavailable("""},
+
+    {"property": "P9", "file": G,
+     "what": "une lecture ratée redevient un compte propre",
+     "old": '        return {"clean": False, "why": "lecture de l\'exchange inexploitable — "',
+     "new": '        return {"clean": True, "why": "lecture de l\'exchange inexploitable — "'},
+
+    {"property": "P9", "file": G,
+     "what": "ce qui reste chez l'exchange est ignoré",
+     "old": "    if orders or positions:",
+     "new": "    if False:"},
+
+    {"property": "P10", "file": G,
+     "what": "les cinq liens de la preuve ne sont plus comparés",
+     "old": '        if str(got or "").lower() != str(want or "").lower():',
+     "new": "        if False:"},
+
+    {"property": "P10", "file": G,
+     "what": "une preuve qui n'a pas conclu démarre quand même l'horloge",
+     "old": '        if proof.get(field) is not True:',
+     "new": "        if False:"},
 ]
+
 
 
 def check_anchors(repo: Path = REPO) -> list:
@@ -352,7 +540,7 @@ def run() -> dict:
             "measured_on": {
                 Path(f).name: hashlib.sha256(
                     (REPO / f).read_bytes()).hexdigest()
-                for f in (E, T)},
+                for f in (E, T, S, G)},
             "base_commit": subprocess.run(
                 ["git", "rev-parse", "HEAD"], cwd=REPO,
                 capture_output=True, text=True).stdout.strip(),

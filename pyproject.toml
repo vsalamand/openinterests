@@ -2,8 +2,31 @@
 name = "openinterests"
 version = "0.1.0"
 description = "Configurable market-read engine"
-requires-python = ">=3.9"
-dependencies = ["anthropic>=0.40", "pydantic>=2"]
+# LE CONTRAT D'EXÉCUTION, RENDU VRAI (2026-09-03, remplace #405).
+#
+# La déclaration disait ">=3.9" pendant que le code legacy exigeait 3.10,
+# que la CI tournait en 3.12 et que 3.12 était la seule version où la suite
+# passe. Un lecteur qui s'y fiait installait un environnement où rien ne
+# pouvait passer, puis lisait 94 échecs comme des régressions.
+#
+# Vérifié en lecture seule sur le VPS le 2026-09-03 : les crons exécutent
+# déjà `/root/openinterests/.venv/bin/python` → Python 3.12.3 (Ubuntu
+# 24.04.3, aucune autre version présente). La contrainte décrit donc ce qui
+# tourne, elle ne le change pas.
+requires-python = ">=3.12"
+
+# Les deux dernières sont les dépendances RÉELLES de la porte pré-live :
+# signer un ordre, et dériver l'adresse publique de l'agent. Le noyau
+# d'exécution ne les importe que tardivement et n'en dépend pas ; la porte,
+# elle, ne peut pas s'exécuter sans. Les versions exactes vivent dans
+# `deploy/requirements.txt`, qui est le verrou — et c'est LUI que la porte
+# lit pour savoir quoi exiger.
+dependencies = [
+    "anthropic>=0.40",
+    "pydantic>=2",
+    "hyperliquid-python-sdk>=0.24",
+    "eth-account>=0.13",
+]
 
 [build-system]
 requires = ["setuptools>=61"]

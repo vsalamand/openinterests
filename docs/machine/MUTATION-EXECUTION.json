@@ -1,17 +1,21 @@
 {
- "generated": "2026-09-03T07:24:22Z",
+ "generated": "2026-09-03T08:03:43Z",
  "measured_on": {
   "execution.py": "00931de177d04d4988ccfc2f4128bcd1a21db53d8b5dd5a3648b6cc2a2a77700",
-  "hl_transport.py": "483ac59ee36b043f1c4ad83890907b50df623c41ccc35ddabdbbf3a655fdf4ad"
+  "hl_transport.py": "483ac59ee36b043f1c4ad83890907b50df623c41ccc35ddabdbbf3a655fdf4ad",
+  "safety.py": "9232f8e280392d9c9f7a8d5d2b640571beaa5c8ad9937a1906a3843eb5f55838",
+  "prelive.py": "8a186eeb445dfb3c2682060e6479b90e83510d80d4bd220aedca72499d7e4949"
  },
- "base_commit": "9614940032a2b39cd8d951fb8e4bf3e0babad1e6",
+ "base_commit": "183f6ce3c99441e0530f37d78d501ef02979078f",
  "suites": [
   "tests/test_execution_journal.py",
   "tests/test_execution_core.py",
-  "tests/test_hl_transport.py"
+  "tests/test_hl_transport.py",
+  "tests/test_safety.py",
+  "tests/test_prelive.py"
  ],
- "clean_run": "95 passed, 2 deselected in 0.37s",
- "mutations": 23,
+ "clean_run": "161 passed, 2 deselected in 0.72s",
+ "mutations": 51,
  "survivors": 0,
  "results": [
   {
@@ -23,7 +27,7 @@
     "tests/test_execution_journal.py::test_a_crash_during_the_recovery_always_leaves_the_prefix_on_disk",
     "tests/test_execution_journal.py::test_a_crash_during_the_recovery_never_destroys_the_only_valid_copy"
    ],
-   "result": "2 failed, 93 passed, 2 deselected in 0.27s"
+   "result": "2 failed, 159 passed, 2 deselected in 0.59s"
   },
   {
    "property": "P1",
@@ -33,7 +37,7 @@
    "tests_that_fell": [
     "tests/test_execution_journal.py::test_the_torn_line_is_kept_aside_and_not_thrown_away"
    ],
-   "result": "1 failed, 94 passed, 2 deselected in 0.28s"
+   "result": "1 failed, 160 passed, 2 deselected in 0.55s"
   },
   {
    "property": "P1",
@@ -43,7 +47,7 @@
    "tests_that_fell": [
     "tests/test_execution_core.py::test_the_intention_is_durable_before_the_transport_is_called"
    ],
-   "result": "1 failed, 94 passed, 2 deselected in 0.38s"
+   "result": "1 failed, 160 passed, 2 deselected in 0.63s"
   },
   {
    "property": "P1",
@@ -53,7 +57,7 @@
    "tests_that_fell": [
     "tests/test_execution_journal.py::test_the_same_durability_covers_appending_setting_aside_and_replacing"
    ],
-   "result": "1 failed, 94 passed, 2 deselected in 0.35s"
+   "result": "1 failed, 160 passed, 2 deselected in 0.65s"
   },
   {
    "property": "P2",
@@ -61,9 +65,10 @@
    "file": "execution.py",
    "detected": true,
    "tests_that_fell": [
-    "tests/test_execution_journal.py::test_a_torn_tail_makes_the_read_refuse_instead_of_shrugging"
+    "tests/test_execution_journal.py::test_a_torn_tail_makes_the_read_refuse_instead_of_shrugging",
+    "tests/test_safety.py::test_a_torn_switch_state_means_armed_AND_says_it_needs_recovery"
    ],
-   "result": "1 failed, 94 passed, 2 deselected in 0.19s"
+   "result": "2 failed, 159 passed, 2 deselected in 0.45s"
   },
   {
    "property": "P2",
@@ -73,7 +78,7 @@
    "tests_that_fell": [
     "tests/test_execution_journal.py::test_an_event_the_rebuild_does_not_know_is_refused_when_written"
    ],
-   "result": "1 failed, 94 passed, 2 deselected in 0.36s"
+   "result": "1 failed, 160 passed, 2 deselected in 0.67s"
   },
   {
    "property": "P2",
@@ -83,7 +88,7 @@
    "tests_that_fell": [
     "tests/test_execution_journal.py::test_an_order_that_appears_without_an_intention_is_refused"
    ],
-   "result": "1 failed, 94 passed, 2 deselected in 0.41s"
+   "result": "1 failed, 160 passed, 2 deselected in 0.70s"
   },
   {
    "property": "P3",
@@ -94,7 +99,7 @@
     "tests/test_execution_core.py::test_an_answer_the_core_cannot_read_is_unknown_and_never_a_refusal[garbage1]",
     "tests/test_execution_core.py::test_an_answer_the_core_cannot_read_is_unknown_and_never_a_refusal[garbage2]"
    ],
-   "result": "2 failed, 93 passed, 2 deselected in 0.37s"
+   "result": "2 failed, 159 passed, 2 deselected in 0.64s"
   },
   {
    "property": "P3",
@@ -104,7 +109,7 @@
    "tests_that_fell": [
     "tests/test_execution_core.py::test_the_three_outcomes_of_a_verb_have_three_different_consequences[cancel]"
    ],
-   "result": "1 failed, 94 passed, 2 deselected in 0.40s"
+   "result": "1 failed, 160 passed, 2 deselected in 0.66s"
   },
   {
    "property": "P4",
@@ -126,7 +131,7 @@
     "tests/test_execution_core.py::test_never_landed_is_not_concluded_from_the_open_orders_alone",
     "tests/test_execution_core.py::test_nothing_new_goes_out_on_an_undetermined_coin_with_nothing_in_flight"
    ],
-   "result": "13 failed, 82 passed, 2 deselected in 0.44s"
+   "result": "13 failed, 148 passed, 2 deselected in 0.67s"
   },
   {
    "property": "P4",
@@ -140,7 +145,7 @@
     "tests/test_execution_core.py::test_no_new_exposure_reaches_the_transport_on_an_undetermined_coin",
     "tests/test_execution_core.py::test_the_indeterminacy_is_bounded_to_its_coin_and_lifts"
    ],
-   "result": "5 failed, 90 passed, 2 deselected in 0.40s"
+   "result": "5 failed, 156 passed, 2 deselected in 0.67s"
   },
   {
    "property": "P4",
@@ -150,9 +155,10 @@
    "tests_that_fell": [
     "tests/test_hl_transport.py::test_a_refusal_hidden_under_an_ok_status_is_seen_as_a_refusal",
     "tests/test_hl_transport.py::test_a_verb_reports_three_outcomes_the_caller_can_tell_apart[cancel]",
-    "tests/test_hl_transport.py::test_a_verb_reports_three_outcomes_the_caller_can_tell_apart[place]"
+    "tests/test_hl_transport.py::test_a_verb_reports_three_outcomes_the_caller_can_tell_apart[place]",
+    "tests/test_prelive.py::test_the_withdrawal_is_refused_only_after_a_structured_refusal"
    ],
-   "result": "3 failed, 92 passed, 2 deselected in 0.37s"
+   "result": "4 failed, 157 passed, 2 deselected in 0.65s"
   },
   {
    "property": "P4",
@@ -168,7 +174,7 @@
     "tests/test_hl_transport.py::test_a_position_size_that_cannot_be_read_makes_the_reading_undetermined[szi3]",
     "tests/test_hl_transport.py::test_a_position_size_that_cannot_be_read_makes_the_reading_undetermined[szi4]"
    ],
-   "result": "7 failed, 88 passed, 2 deselected in 0.37s"
+   "result": "7 failed, 154 passed, 2 deselected in 0.65s"
   },
   {
    "property": "P4",
@@ -181,7 +187,7 @@
     "tests/test_hl_transport.py::test_an_order_row_that_is_not_even_a_record_makes_the_reading_undetermined[row3]",
     "tests/test_hl_transport.py::test_an_order_row_that_is_not_even_a_record_makes_the_reading_undetermined[une ligne]"
    ],
-   "result": "4 failed, 91 passed, 2 deselected in 0.38s"
+   "result": "4 failed, 157 passed, 2 deselected in 0.62s"
   },
   {
    "property": "P4",
@@ -191,7 +197,7 @@
    "tests_that_fell": [
     "tests/test_hl_transport.py::test_a_fill_history_at_its_cap_proves_the_absence_of_nothing"
    ],
-   "result": "1 failed, 94 passed, 2 deselected in 0.37s"
+   "result": "1 failed, 160 passed, 2 deselected in 0.65s"
   },
   {
    "property": "P5",
@@ -201,7 +207,7 @@
    "tests_that_fell": [
     "tests/test_execution_core.py::test_nothing_new_goes_out_on_an_undetermined_coin_with_nothing_in_flight"
    ],
-   "result": "1 failed, 94 passed, 2 deselected in 0.39s"
+   "result": "1 failed, 160 passed, 2 deselected in 0.63s"
   },
   {
    "property": "P5",
@@ -210,9 +216,10 @@
    "detected": true,
    "tests_that_fell": [
     "tests/test_execution_core.py::test_an_exit_on_an_undetermined_coin_is_sized_only_by_a_fresh_reading",
-    "tests/test_execution_core.py::test_no_automatic_exit_when_the_exchange_position_is_itself_unknown"
+    "tests/test_execution_core.py::test_no_automatic_exit_when_the_exchange_position_is_itself_unknown",
+    "tests/test_safety.py::test_flattening_still_reaches_the_exchange_when_armed"
    ],
-   "result": "2 failed, 93 passed, 2 deselected in 0.37s"
+   "result": "3 failed, 158 passed, 2 deselected in 0.64s"
   },
   {
    "property": "P6",
@@ -226,7 +233,7 @@
     "tests/test_execution_core.py::test_open_protect_close_and_reconcile_leaves_no_exposure[-1-short]",
     "tests/test_execution_core.py::test_open_protect_close_and_reconcile_leaves_no_exposure[1-long]"
    ],
-   "result": "5 failed, 90 passed, 2 deselected in 0.37s"
+   "result": "5 failed, 156 passed, 2 deselected in 0.69s"
   },
   {
    "property": "P6",
@@ -237,7 +244,7 @@
     "tests/test_execution_core.py::test_a_protection_reaches_the_transport_facing_the_position[-1-short]",
     "tests/test_execution_core.py::test_a_protection_reaches_the_transport_facing_the_position[1-long]"
    ],
-   "result": "2 failed, 93 passed, 2 deselected in 0.37s"
+   "result": "2 failed, 159 passed, 2 deselected in 0.65s"
   },
   {
    "property": "P6",
@@ -245,11 +252,9 @@
    "file": "hl_transport.py",
    "detected": true,
    "tests_that_fell": [
-    "tests/test_execution_core.py::test_a_protection_reaches_the_transport_facing_the_position[-1-short]",
-    "tests/test_execution_core.py::test_a_protection_reaches_the_transport_facing_the_position[1-long]",
     "tests/test_hl_transport.py::test_the_order_reaches_the_sdk_with_its_side_size_and_identifier"
    ],
-   "result": "3 failed, 92 passed, 2 deselected in 0.37s"
+   "result": "1 failed, 160 passed, 2 deselected in 0.63s"
   },
   {
    "property": "P7",
@@ -260,7 +265,7 @@
     "tests/test_execution_core.py::test_a_partial_fill_then_a_cancel_is_still_a_real_position[-1-short]",
     "tests/test_execution_core.py::test_a_partial_fill_then_a_cancel_is_still_a_real_position[1-long]"
    ],
-   "result": "2 failed, 93 passed, 2 deselected in 0.42s"
+   "result": "2 failed, 159 passed, 2 deselected in 0.62s"
   },
   {
    "property": "P8",
@@ -270,7 +275,7 @@
    "tests_that_fell": [
     "tests/test_execution_core.py::test_an_order_the_exchange_says_never_landed_is_never_sent_again"
    ],
-   "result": "1 failed, 94 passed, 2 deselected in 0.44s"
+   "result": "1 failed, 160 passed, 2 deselected in 0.64s"
   },
   {
    "property": "P8",
@@ -289,7 +294,308 @@
     "tests/test_execution_core.py::test_the_indeterminacy_is_bounded_to_its_coin_and_lifts",
     "tests/test_execution_core.py::test_the_three_outcomes_of_a_verb_have_three_different_consequences[cancel]"
    ],
-   "result": "10 failed, 85 passed, 2 deselected in 0.40s"
+   "result": "10 failed, 151 passed, 2 deselected in 0.67s"
+  },
+  {
+   "property": "P1",
+   "mutation": "le sens de l'ordre n'est plus comparé à la position",
+   "file": "safety.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_safety.py::test_only_an_order_that_really_reduces_gets_through_when_armed[order1-dans le SENS de la position]"
+   ],
+   "result": "1 failed, 160 passed, 2 deselected in 0.63s"
+  },
+  {
+   "property": "P1",
+   "mutation": "la quantité n'est plus bornée par la position",
+   "file": "safety.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_safety.py::test_only_an_order_that_really_reduces_gets_through_when_armed[order2-plus grand que la position]"
+   ],
+   "result": "1 failed, 160 passed, 2 deselected in 0.73s"
+  },
+  {
+   "property": "P1",
+   "mutation": "le drapeau reduce_only suffit à autoriser",
+   "file": "safety.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_safety.py::test_only_an_order_that_really_reduces_gets_through_when_armed[order0-sans reduce_only]"
+   ],
+   "result": "1 failed, 160 passed, 2 deselected in 0.66s"
+  },
+  {
+   "property": "P1",
+   "mutation": "l'armement ne bloque plus rien",
+   "file": "safety.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_safety.py::test_an_opening_order_never_reaches_the_exchange_when_armed",
+    "tests/test_safety.py::test_an_unusable_reading_blocks_even_when_it_carries_plausible_numbers",
+    "tests/test_safety.py::test_no_order_leaves_when_the_fresh_reading_is_not_usable[<lambda>-coin ambigu]",
+    "tests/test_safety.py::test_no_order_leaves_when_the_fresh_reading_is_not_usable[<lambda>-lecture refus\\xe9e]",
+    "tests/test_safety.py::test_no_order_leaves_when_the_fresh_reading_is_not_usable[<lambda>-lecture sans r\\xe9ponse]",
+    "tests/test_safety.py::test_only_an_order_that_really_reduces_gets_through_when_armed[order0-sans reduce_only]",
+    "tests/test_safety.py::test_only_an_order_that_really_reduces_gets_through_when_armed[order1-dans le SENS de la position]",
+    "tests/test_safety.py::test_only_an_order_that_really_reduces_gets_through_when_armed[order2-plus grand que la position]",
+    "tests/test_safety.py::test_the_guard_reads_the_exchange_in_the_same_operation_each_time"
+   ],
+   "result": "9 failed, 152 passed, 2 deselected in 0.63s"
+  },
+  {
+   "property": "P1",
+   "mutation": "un stop protecteur redevient annulable n'importe quand",
+   "file": "safety.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_safety.py::test_a_protective_stop_cannot_be_cancelled_while_a_position_is_open"
+   ],
+   "result": "1 failed, 160 passed, 2 deselected in 0.66s"
+  },
+  {
+   "property": "P1",
+   "mutation": "l'ancien stop est annulé même quand le remplaçant est refusé",
+   "file": "safety.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_safety.py::test_when_the_exchange_refuses_a_second_stop_the_old_one_is_kept"
+   ],
+   "result": "1 failed, 160 passed, 2 deselected in 0.64s"
+  },
+  {
+   "property": "P2",
+   "mutation": "une lecture inexploitable n'empêche plus l'envoi",
+   "file": "safety.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_safety.py::test_an_unusable_reading_blocks_even_when_it_carries_plausible_numbers"
+   ],
+   "result": "1 failed, 160 passed, 2 deselected in 0.66s"
+  },
+  {
+   "property": "P3",
+   "mutation": "un état absent signifie DÉSARMÉ",
+   "file": "safety.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_safety.py::test_a_switch_state_that_does_not_exist_yet_means_armed"
+   ],
+   "result": "1 failed, 160 passed, 2 deselected in 0.65s"
+  },
+  {
+   "property": "P3",
+   "mutation": "un état illisible signifie DÉSARMÉ",
+   "file": "safety.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_safety.py::test_a_disarm_the_file_does_not_confirm_does_not_disarm",
+    "tests/test_safety.py::test_a_torn_switch_state_means_armed_AND_says_it_needs_recovery"
+   ],
+   "result": "2 failed, 159 passed, 2 deselected in 0.65s"
+  },
+  {
+   "property": "P3",
+   "mutation": "le silence de la surveillance n'arme plus",
+   "file": "safety.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_safety.py::test_a_stale_heartbeat_arms_without_any_external_service",
+    "tests/test_safety.py::test_an_absent_heartbeat_is_stale_not_fresh"
+   ],
+   "result": "2 failed, 159 passed, 2 deselected in 0.72s"
+  },
+  {
+   "property": "P3",
+   "mutation": "le désarmement ne se relit plus",
+   "file": "safety.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_safety.py::test_a_disarm_the_file_does_not_confirm_does_not_disarm"
+   ],
+   "result": "1 failed, 160 passed, 2 deselected in 0.65s"
+  },
+  {
+   "property": "P3",
+   "mutation": "un désarmement anonyme redevient permis",
+   "file": "safety.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_safety.py::test_only_an_authorised_disarm_disarms"
+   ],
+   "result": "1 failed, 160 passed, 2 deselected in 0.66s"
+  },
+  {
+   "property": "P5",
+   "mutation": "une panne pendant le retrait redevient un refus valide",
+   "file": "prelive.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_prelive.py::test_nothing_but_a_structured_refusal_counts_as_refused[signer0-panne r\\xe9seau]",
+    "tests/test_prelive.py::test_nothing_but_a_structured_refusal_counts_as_refused[signer1-pas de r\\xe9ponse]"
+   ],
+   "result": "2 failed, 159 passed, 2 deselected in 0.64s"
+  },
+  {
+   "property": "P5",
+   "mutation": "une réponse inexploitable redevient un refus valide",
+   "file": "prelive.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_prelive.py::test_nothing_but_a_structured_refusal_counts_as_refused[signer0-panne r\\xe9seau]",
+    "tests/test_prelive.py::test_nothing_but_a_structured_refusal_counts_as_refused[signer1-pas de r\\xe9ponse]"
+   ],
+   "result": "2 failed, 159 passed, 2 deselected in 0.66s"
+  },
+  {
+   "property": "P5",
+   "mutation": "un signataire absent redevient un refus de l'exchange",
+   "file": "prelive.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_prelive.py::test_a_missing_signer_is_a_check_that_could_not_run"
+   ],
+   "result": "1 failed, 160 passed, 2 deselected in 0.64s"
+  },
+  {
+   "property": "P6",
+   "mutation": "la publication du rapport n'est plus atomique",
+   "file": "prelive.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_prelive.py::test_no_crash_during_publication_leaves_a_report_a_reader_would_accept"
+   ],
+   "result": "1 failed, 160 passed, 2 deselected in 0.65s"
+  },
+  {
+   "property": "P6",
+   "mutation": "un rapport sans la marque COMPLETE est accepté",
+   "file": "prelive.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_prelive.py::test_a_report_without_the_complete_mark_is_refused"
+   ],
+   "result": "1 failed, 160 passed, 2 deselected in 0.65s"
+  },
+  {
+   "property": "P6",
+   "mutation": "un rapport d'un autre run ou d'un autre commit est accepté",
+   "file": "prelive.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_prelive.py::test_a_report_is_only_readable_when_complete_current_and_ours"
+   ],
+   "result": "1 failed, 160 passed, 2 deselected in 0.63s"
+  },
+  {
+   "property": "P7",
+   "mutation": "la porte accepte de travailler dans l'arbre des crons",
+   "file": "prelive.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_prelive.py::test_the_gate_refuses_to_work_inside_the_crons_tree"
+   ],
+   "result": "1 failed, 160 passed, 2 deselected in 0.66s"
+  },
+  {
+   "property": "P7",
+   "mutation": "un déplacement de l'arbre des crons n'est plus constaté",
+   "file": "prelive.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_prelive.py::test_a_run_that_moves_the_crons_tree_is_reported_as_a_failure"
+   ],
+   "result": "1 failed, 160 passed, 2 deselected in 0.64s"
+  },
+  {
+   "property": "P8",
+   "mutation": "une version divergente ne bloque plus le démarrage",
+   "file": "prelive.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_prelive.py::test_the_gate_refuses_to_start_when_the_contract_is_not_met[broken1-SDK divergent]",
+    "tests/test_prelive.py::test_the_gate_refuses_to_start_when_the_contract_is_not_met[broken2-eth-account divergent]",
+    "tests/test_prelive.py::test_the_gate_refuses_to_start_when_the_contract_is_not_met[broken3-eth-account absent]"
+   ],
+   "result": "3 failed, 158 passed, 2 deselected in 0.64s"
+  },
+  {
+   "property": "P8",
+   "mutation": "le plancher de version de Python ne bloque plus",
+   "file": "prelive.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_prelive.py::test_a_divergence_stops_every_check_from_running_at_all",
+    "tests/test_prelive.py::test_the_gate_refuses_to_start_when_the_contract_is_not_met[broken0-Python trop ancien]"
+   ],
+   "result": "2 failed, 159 passed, 2 deselected in 0.65s"
+  },
+  {
+   "property": "P8",
+   "mutation": "un environnement non identifié ne bloque plus",
+   "file": "prelive.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_prelive.py::test_the_gate_refuses_to_start_when_the_contract_is_not_met[broken4-environnement non identifi\\xe9]",
+    "tests/test_prelive.py::test_the_gate_refuses_to_start_when_the_contract_is_not_met[broken5-environnement inconnu]"
+   ],
+   "result": "2 failed, 159 passed, 2 deselected in 0.64s"
+  },
+  {
+   "property": "P8",
+   "mutation": "un verrou qui n'épingle pas les deux paquets est accepté",
+   "file": "prelive.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_prelive.py::test_a_lock_that_does_not_pin_the_two_packages_is_refused"
+   ],
+   "result": "1 failed, 160 passed, 2 deselected in 0.64s"
+  },
+  {
+   "property": "P9",
+   "mutation": "une lecture ratée redevient un compte propre",
+   "file": "prelive.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_prelive.py::test_a_reading_that_fails_is_never_a_clean_account"
+   ],
+   "result": "1 failed, 160 passed, 2 deselected in 0.66s"
+  },
+  {
+   "property": "P9",
+   "mutation": "ce qui reste chez l'exchange est ignoré",
+   "file": "prelive.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_prelive.py::test_anything_left_behind_makes_the_cleanup_incomplete[leftover0-ordre r\\xe9siduel]",
+    "tests/test_prelive.py::test_anything_left_behind_makes_the_cleanup_incomplete[leftover1-position r\\xe9siduelle]"
+   ],
+   "result": "2 failed, 159 passed, 2 deselected in 0.73s"
+  },
+  {
+   "property": "P10",
+   "mutation": "les cinq liens de la preuve ne sont plus comparés",
+   "file": "prelive.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_prelive.py::test_the_seven_days_cannot_start_on_a_proof_that_is_not_this_one[broken0-preuve d'un autre r\\xe9seau]",
+    "tests/test_prelive.py::test_the_seven_days_cannot_start_on_a_proof_that_is_not_this_one[broken1-preuve d'un autre compte]",
+    "tests/test_prelive.py::test_the_seven_days_cannot_start_on_a_proof_that_is_not_this_one[broken2-preuve d'un autre commit]",
+    "tests/test_prelive.py::test_the_seven_days_cannot_start_on_a_proof_that_is_not_this_one[broken3-preuve d'un autre run]"
+   ],
+   "result": "4 failed, 157 passed, 2 deselected in 0.63s"
+  },
+  {
+   "property": "P10",
+   "mutation": "une preuve qui n'a pas conclu démarre quand même l'horloge",
+   "file": "prelive.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_prelive.py::test_the_seven_days_cannot_start_on_a_proof_that_is_not_this_one[broken4-contrat d'identifiant non \\xe9tabli]",
+    "tests/test_prelive.py::test_the_seven_days_cannot_start_on_a_proof_that_is_not_this_one[broken5-nettoyage non \\xe9tabli]"
+   ],
+   "result": "2 failed, 159 passed, 2 deselected in 0.63s"
   }
  ]
 }

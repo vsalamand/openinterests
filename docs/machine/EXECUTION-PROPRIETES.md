@@ -1,4 +1,4 @@
-# Le noyau d'exécution Hyperliquid — propriétés, scénarios, tests
+# La machine d'exécution Hyperliquid — propriétés, scénarios, tests
 
 > **Document de livraison, non normatif.** Il décrit ce qui a été construit
 > et ce qui a été mesuré. Il ne modifie ni `ROADMAP-V5.2.md`, ni
@@ -287,6 +287,69 @@ le contrôle QA l'a couverte.
 Constat non bloquant décliné, et pourquoi : faire rejouer les mutations
 d'argent dans une CI planifiée demande un workflow, hors du périmètre de
 cette tranche. Nommé ici, à porter dans la livraison suivante.
+
+---
+
+## 4ter · Livraison 2 — coupe-circuit, surveillance, porte pré-live
+
+**2026-09-03.** Dix propriétés de plus, construites depuis le `main` qui
+porte le noyau. **Le noyau n'est pas rouvert** : la sûreté se compose
+au-dessus de lui.
+
+### Où vit le garde, et pourquoi ce n'est pas dans l'exécuteur
+
+Au niveau du **transport**. Un garde posé dans l'exécuteur ne protège que
+les appelants qui passent par cet exécuteur-là ; posé sous lui, il voit tout
+ce qui part, quelle que soit la porte empruntée. La garantie devient
+structurelle au lieu d'être une politesse — et `execution.py`, dont chaque
+propriété a été mesurée, n'a pas changé d'un octet.
+
+| # | Propriété | Ce que l'oracle observe |
+|---|---|---|
+| **P1** | Sous armement : ouverture et augmentation bloquées · stop protecteur permis s'il réduit vraiment · mise à plat permise · annulation d'un ordre augmentant permise · stop protecteur retirable seulement position plate ou après remplacement accepté | Les **ordres reçus** par le faux exchange, jamais le refus levé. « Réduire » est un prédicat à trois conditions indissociables : `reduce_only`, sens **opposé** à la position réelle, quantité **≤** la position |
+| **P2** | La lecture qui autorise est fraîche : réussie, non ambiguë, prise dans la même opération, jamais un cache | Le compteur de lectures augmente à **chaque** décision ; et une lecture inexploitable bloque **même quand elle charrie des chiffres plausibles** |
+| **P3** | Absent, illisible ou tronqué = **ARMÉ**. Seul un désarmement explicite, autorisé, écrit durablement et **relu** désarme. Le silence de la surveillance arme **sans dépendre d'aucun service** | Le verdict relu du fichier ; et la campagne de pannes sur le désarmement : jamais désarmé sur la foi d'un enregistrement partiel |
+| **P4** | Redémarrage avec position ouverte : réconcilié sur la vue de l'exchange | L'exposition et la phase après redémarrage sur le même fichier |
+| **P5** | Retrait « refusé » **seulement** après un appel exécuté **et** un refus structuré | Le faux SDK enregistre ses appels : `calls == []` ⇒ jamais « refusé ». Une panne réseau non plus — appel exécuté, pas de réponse ⇒ on ne sait pas |
+| **P6** | Rapport portant run, commit et `COMPLETE`, publié **atomiquement** ; partiel, ancien ou d'un autre run refusé | La campagne de pannes sur la publication : aucun instant où un lecteur accepterait un rapport à moitié écrit |
+| **P7** | Arbre de la porte isolé de celui des crons, et **prouvé** | La tête de l'arbre des crons, relue après coup, sur deux dépôts git réels |
+| **P8** | La porte **refuse de démarrer** si l'exécution réelle ne satisfait pas le contrat | **Aucun contrôle n'a tourné** et **aucun rapport n'a été publié** — pas un champ de rapport rempli |
+| **P9** | Nettoyage final sans ordre ni position, établi par une **lecture fraîche** | Le compteur de lectures ; et « ne pas savoir n'est pas propre » |
+| **P10** | Preuve du contrat d'identifiant liée à **cinq** choses : commit, run, réseau, compte public, nettoyage | Un seul lien qui manque et l'horloge des sept jours ne part pas |
+
+### Le contrat d'exécution, rendu vrai
+
+`requires-python = ">=3.12"` — vérifié en lecture seule sur le VPS le
+2026-09-03 : les crons exécutent déjà Python **3.12.3** (Ubuntu 24.04.3,
+aucune autre version présente). La contrainte décrit ce qui tourne, elle ne
+le change pas. Remplace [#405](https://github.com/vsalamand/openinterests/pull/405).
+
+`deploy/requirements.txt` a été **régénéré par résolution** dans un
+environnement 3.12 propre, en prenant le fichier précédent comme contrainte :
+les 19 épingles antérieures sont **inchangées, vérifiées une par une**, et
+les 23 ajouts sont les dépendances transitives des deux paquets demandés. La
+porte lit ce verrou pour savoir quelles versions exiger — une constante
+recopiée dans le code aurait fini par en diverger.
+
+### Ce que la campagne a encore trouvé
+
+**51 mutations, 0 survivante** — mais la première passe en a laissé une, et
+c'est le même motif que la fois précédente : **un test qui passait pour la
+mauvaise raison.** La mutation « une lecture inexploitable n'empêche plus
+l'envoi » survivait parce que la doublure ne rendait aucune donnée quand la
+lecture échouait : c'était le garde « position nulle » qui refusait, pas
+celui qu'on croyait éprouver. Une doublure qui charrie des chiffres
+plausibles malgré une lecture ratée l'a fait tomber.
+
+### Ce que ces tests n'établiront jamais
+
+L'isolation de l'arbre (P7) et le contrat d'identifiant (P10) sont des
+propriétés d'**exécution**. Les tests prouvent ce que la procédure fait sur
+des doublures et sur deux dépôts git réels ; seuls le VPS et l'exchange
+peuvent dire ce qui s'y passe. **Aucun vert de la suite ne vaut passage de
+la porte.** Et déclarer les dépendances ne les installe pas : la porte ne
+peut pas encore tourner sur le VPS, où ni le SDK ni `eth-account` ne sont
+présents.
 
 ---
 
