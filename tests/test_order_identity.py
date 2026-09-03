@@ -812,6 +812,44 @@ def test_a_cancellation_reaches_the_transport_under_the_client_identifier(
 
 
 # ============================================================================
+# Objection 3 · le rapport rendu et l'état relu ne se contredisent jamais
+# ============================================================================
+
+def test_the_report_of_a_reconciliation_never_contradicts_the_journal(core):
+    """LE JOURNAL EST L'ÉTAT ; ce que `reconcile` REND doit en être une
+    lecture, jamais un compte tenu à côté.
+
+    Le scénario qui les faisait diverger : accusé perdu, `orderStatus(cloid)`
+    retrouve l'`oid`, l'ordre est partiellement exécuté et TOUJOURS ouvert,
+    la lecture concorde de bout en bout. Rien n'est trouble du point de vue
+    de la lecture — donc le rapport disait « aucun coin indéterminé » —
+    alors que l'ordre porte encore son indétermination d'accusé perdu et que
+    l'exposition relue vaut `UNDETERMINED`. Le lot suivant croirait le coin
+    résolu.
+    """
+    e, x = core
+    cid = X.client_id(CAND, "BTC", BOUNDARY, "open")
+    x.place_outcome = "unknown"
+    with pytest.raises(X.ExecutionRefusal):
+        e.open_position(coin="BTC", side=1, qty=3.0, boundary=BOUNDARY)
+
+    x.place_outcome = "accepted"
+    x.says(cid, "open", oid=4242)
+    x.open_rows = [{"oid": 4242, "coin": "BTC", "qty": 2.0}]
+    x.fills = [{"oid": 4242, "coin": "BTC", "qty": 1.0}]
+    x.positions = [{"coin": "BTC", "net": 1.0}]
+    rep = e.reconcile()
+
+    assert e.orders()[cid]["oid"] == 4242, "l'oid perdu n'a pas été retrouvé"
+    assert e.orders()[cid]["filled"] == 1.0, "le partiel n'a pas été rapproché"
+    relu = sorted(coin for coin, net in e.exposure().items()
+                  if net is X.UNDETERMINED)
+    assert rep["undetermined_coins"] == relu, (
+        f"le rapport dit {rep['undetermined_coins']} et le journal relu dit "
+        f"{relu}")
+
+
+# ============================================================================
 # Le transport · ce qu'il range, et ce qu'il refuse de ranger
 # ============================================================================
 
@@ -846,13 +884,79 @@ def test_an_acknowledgement_naming_two_identifiers_is_ambiguous():
     assert "oid" not in got
 
 
-def test_an_acknowledgement_repeating_one_identifier_stays_readable():
-    """Le même `oid` deux fois n'est pas une ambiguïté : c'est le même
-    ordre, et le refuser bloquerait un coin sans raison."""
+@pytest.mark.parametrize("oid_bis", [77, 78])
+def test_an_acknowledgement_carrying_more_than_one_status_is_unknown(oid_bis):
+    """Un verbe, un ordre, UN statut. Deux statuts — même sous le même
+    `oid` — décrivent une réponse dont on ne sait pas laquelle est la
+    nôtre ; en retenir une serait choisir au hasard l'ordre qu'on suivra."""
     got = HL.read_order_answer({"status": "ok", "response": {"data": {
         "statuses": [{"resting": {"oid": 77}},
-                     {"filled": {"oid": 77, "totalSz": "1.0"}}]}}})
-    assert got["outcome"] == "accepted" and got["oid"] == 77
+                     {"filled": {"oid": oid_bis, "totalSz": "1.0"}}]}}})
+    assert got["outcome"] == "unknown"
+    assert "oid" not in got
+
+
+# --- objection 1 · la forme positive n'est pas la même selon le verbe ---
+
+#: Des réponses qui ne portent AUCUNE forme documentée. Aucune n'est un
+#: succès, et aucune n'est un refus : l'exchange n'a rien établi.
+SHAPELESS = [[], [{}], [{"resting": {}}], [{"filled": {}}],
+             [{"resting": {"oid": 7}}, {"resting": {"oid": 7}}],
+             # Les DEUX formes à la fois : aucune documentation ne décrit
+             # ça, et en retenir une serait choisir au hasard si l'ordre
+             # repose ou s'il est exécuté.
+             [{"resting": {"oid": 7}, "filled": {"oid": 8, "totalSz": "1"}}]]
+
+
+@pytest.mark.parametrize("statuses", SHAPELESS + [["success"]])
+def test_an_order_answer_without_a_documented_shape_is_not_an_acknowledgement(
+        statuses):
+    """§2ter.2.2 / §2ter.5 classe A — un accusé d'ENVOI est
+    `statuses[i]` ∈ {`resting {oid}`, `filled {oid, totalSz, avgPx}`}, une
+    fois et une seule. Une liste vide, un enregistrement creux, une forme
+    d'un AUTRE verbe : rien de tout cela n'accuse quoi que ce soit."""
+    got = HL.read_order_answer({"status": "ok", "response": {
+        "data": {"statuses": statuses}}}, verb="order")
+    assert got["outcome"] == "unknown", statuses
+
+
+@pytest.mark.parametrize("statuses", SHAPELESS + [["success", "success"],
+                                                  ["succes"],
+                                                  [{"resting": {"oid": 7}}]])
+def test_a_cancel_answer_without_its_documented_success_is_unknown(statuses):
+    """§2ter.2.6 *(c)* — le succès documenté de `cancelByCloid` est
+    `statuses: ["success"]`, UNE fois. Tout le reste est inconnu.
+
+    LE DÉFAUT QUE CE TEST FERME : un décodeur commun aux deux verbes
+    rendait « accepté » sur une liste vide, sur un enregistrement creux et
+    sur la forme d'un envoi — et l'annulation écrivait alors un fait
+    d'annulation certain à partir d'une réponse illisible.
+    """
+    got = HL.read_order_answer({"status": "ok", "response": {
+        "type": "cancel", "data": {"statuses": statuses}}}, verb="cancel")
+    assert got["outcome"] == "unknown", statuses
+
+
+@pytest.mark.parametrize("statuses", SHAPELESS)
+def test_an_unreadable_answer_never_closes_an_order_as_cancelled(tmp_path,
+                                                                 statuses):
+    """L'effet du défaut, mesuré là où il coûte : dans le JOURNAL. Une
+    réponse sans forme documentée ne doit rien écrire sur le sort de
+    l'ordre — ni annulé, ni absent, ni exécuté."""
+    class Shapeless(FakeExchange):
+        def cancel(self, cloid, coin):
+            self.cancelled.append((cloid, coin))
+            return HL.read_order_answer(
+                {"status": "ok", "response": {"data": {
+                    "statuses": statuses}}}, verb="cancel")
+
+    x = Shapeless()
+    e = X.Executor(X.Journal(tmp_path / "creux.jsonl"), x, candidate=CAND)
+    cid = _opened(e, x)
+    with pytest.raises(X.ExecutionRefusal) as caught:
+        e.cancel_order(cid)
+    assert caught.value.outcome == X.UNKNOWN, statuses
+    assert e.orders()[cid]["closed"] is None, statuses
 
 
 def test_a_documented_cancel_success_is_an_accepted_outcome():
@@ -860,7 +964,7 @@ def test_a_documented_cancel_success_is_an_accepted_outcome():
     chaîne et non un enregistrement. La ranger dans « illisible »
     rendrait l'issue ACCEPTÉE inatteignable contre le vrai exchange."""
     got = HL.read_order_answer({"status": "ok", "response": {
-        "type": "cancel", "data": {"statuses": ["success"]}}})
+        "type": "cancel", "data": {"statuses": ["success"]}}}, verb="cancel")
     assert got["outcome"] == "accepted"
 
 
@@ -949,6 +1053,43 @@ def test_the_snapshot_carries_the_exchange_identifier_of_every_row():
     reading = tx.snapshot()
     assert [r["oid"] for r in reading["open"]] == [11]
     assert [f["oid"] for f in reading["fills"]] == [12]
+
+
+# --- objection 2 · une lecture incomplète n'est pas une absence ---
+
+@pytest.mark.parametrize("state", [{}, {"assetPositions": None},
+                                   {"assetPositions": {}},
+                                   {"assetPositions": "aucune"},
+                                   {"autreChose": []}])
+def test_a_reading_without_a_positions_list_is_never_a_flat_position(state):
+    """§2ter.3.4 — une réponse de positions qu'on ne sait pas lire rend la
+    lecture inutilisable. La lire comme « aucune position » est le défaut
+    jumeau de « funding absent donc zéro » : une réponse incomplète
+    deviendrait une absence d'exposition, et le noyau lèverait sa
+    protection sur une position bien réelle."""
+    tx = _transport(http=lambda body: {
+        "openOrders": [], "clearinghouseState": state, "userFills": []
+    }[body["type"]])
+    assert tx.snapshot()["outcome"] == "unknown", state
+
+
+@pytest.mark.parametrize("kind", ["openOrders", "userFills"])
+@pytest.mark.parametrize("row", [{"oid": 11, "sz": "1.0"},
+                                 {"oid": 11, "coin": None, "sz": "1.0"},
+                                 {"oid": 11, "coin": "", "sz": "1.0"}])
+def test_a_row_without_a_usable_coin_makes_the_whole_reading_unknown(kind,
+                                                                     row):
+    """§2ter.3.4 — « une ligne sans `oid` lisible (OU SANS COIN) rend la
+    lecture entière inutilisable ». Une exposition qu'on ne sait pas situer
+    ne se borne à rien, et la borner quand même déclarerait sûrs des coins
+    dont on ne sait rien. La règle est tenue au même endroit que celle de
+    l'`oid` — une garantie tenue à un endroit et pas à l'autre est la forme
+    de défaut que ce projet paie en boucle."""
+    answers = {"openOrders": [], "clearinghouseState": {"assetPositions": []},
+               "userFills": []}
+    answers[kind] = [dict(row)]
+    tx = _transport(http=lambda body: answers[body["type"]])
+    assert tx.snapshot()["outcome"] == "unknown", (kind, row)
 
 
 @pytest.mark.parametrize("kind", ["openOrders", "userFills"])

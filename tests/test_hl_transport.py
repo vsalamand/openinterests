@@ -47,6 +47,12 @@ OK_FILLED = {"status": "ok", "response": {"data": {"statuses": [
     {"filled": {"oid": 78, "totalSz": "2.0", "avgPx": "63000"}}]}}}
 NESTED_REFUSAL = {"status": "ok", "response": {"data": {"statuses": [
     {"error": "Insufficient margin to place order."}]}}}
+#: LE SUCCÈS DOCUMENTÉ DE `cancelByCloid` — une chaîne, pas un
+#: enregistrement. La forme positive n'est pas la même selon le verbe, et
+#: un décodeur qui les confond accepte la forme d'un envoi comme une
+#: annulation certaine.
+OK_CANCEL = {"status": "ok", "response": {"type": "cancel", "data": {
+    "statuses": ["success"]}}}
 
 
 class FakeSigner:
@@ -91,7 +97,7 @@ def fake_http(answers, boom=None):
 def transport(signer=None, http=None, network="testnet", **kw):
     return HL.HyperliquidTransport(
         network, account_address=ACCOUNT, signer=signer,
-        http=http or fake_http({"openOrders": [], "clearinghouseState": {},
+        http=http or fake_http({"openOrders": [], "clearinghouseState": {"assetPositions": []},
                                 "userFills": []}), **kw)
 
 
@@ -109,11 +115,12 @@ def test_a_verb_reports_three_outcomes_the_caller_can_tell_apart(verb):
     clean = {"openOrders": [], "clearinghouseState": {"assetPositions": []},
              "userFills": []}
     scenes = {
-        "accepted": dict(signer=FakeSigner(OK_RESTING),
+        "accepted": dict(signer=FakeSigner(OK_CANCEL if verb == "cancel"
+                                           else OK_RESTING),
                          http=fake_http(clean)),
         "rejected": dict(signer=FakeSigner(NESTED_REFUSAL),
                          http=fake_http({"openOrders": {"error": "no user"},
-                                         "clearinghouseState": {},
+                                         "clearinghouseState": {"assetPositions": []},
                                          "userFills": []})),
         "unknown": dict(signer=FakeSigner(boom=ConnectionError("coupure")),
                         http=fake_http(clean, boom=TimeoutError("silence"))),

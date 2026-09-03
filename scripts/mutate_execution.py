@@ -248,20 +248,54 @@ MUTATIONS = [
 
     {"property": "L1", "file": T,
      "what": "l'`oid` de l'accusé n'est plus lu",
-     "old": '                got = read_oid(body.get("oid"))',
-     "new": '                got = None'},
+     "old": '    oid = read_oid(shape.get("oid"))',
+     "new": '    oid = 0'},
 
     {"property": "L1", "file": T,
-     "what": "un accusé nommant deux `oid` en retient un au hasard",
-     "old": """                    if oid is not None and oid != got:""",
-     "new": """                    if False:"""},
+     "what": "n'importe quel statut vaut un succès d'annulation",
+     "old": '        if status == "success":',
+     "new": '        if True:'},
 
     {"property": "L1", "file": T,
-     "what": "n'importe quelle chaîne de statut vaut un succès",
-     "old": """            if status != "success":
-                return {"outcome": UNKNOWN,""",
-     "new": """            if False:
-                return {"outcome": UNKNOWN,"""},
+     "what": "l'annulation accepte la forme documentée d'un ENVOI",
+     "old": "    if verb == CANCEL:",
+     "new": "    if False:"},
+
+    {"property": "L1", "file": T,
+     "what": "plusieurs statuts passent pour un seul",
+     "old": "    if not isinstance(statuses, list) or len(statuses) != 1:",
+     "new": "    if not isinstance(statuses, list) or len(statuses) < 1:"},
+
+    {"property": "L1", "file": T,
+     "what": "un accusé nommant deux formes en retient une au hasard",
+     "old": """    if (resting is None) == (filled is None):
+        # Ni l'une ni l'autre, ou les deux : aucune forme documentée ne
+        # décrit ça, et deviner laquelle compte serait choisir au hasard.
+        return {"outcome": UNKNOWN,
+                "why": _redact(f"accusé sans forme documentée : "
+                               f"{status!r}")[:300]}
+
+    shape = resting if resting is not None else filled""",
+     "new": """    shape = resting if resting is not None else (filled or {})"""},
+
+    {"property": "L1", "file": T,
+     "what": "une réponse de positions illisible redevient une absence",
+     "old": """    if not isinstance(entries, list):""",
+     "new": """    if False:"""},
+
+    {"property": "L1", "file": T,
+     "what": "une ligne sans coin est rendue anonyme",
+     "old": """    coin = row.get("coin")
+    if not isinstance(coin, str) or not coin:""",
+     "new": """    coin = row.get("coin")
+    if False:"""},
+
+    {"property": "L1", "file": E,
+     "what": "le rapport de réconciliation est tenu à côté du journal",
+     "old": """                "undetermined_coins": sorted(
+                    _derive(self.journal.read())["undetermined_coins"])}""",
+     "new": """                "undetermined_coins": sorted(
+                    murky | {d["coin"] for d in drift})}"""},
 
     {"property": "L1", "file": T,
      "what": "une consultation sans `oid` est quand même exploitée",
@@ -283,10 +317,10 @@ MUTATIONS = [
 
     {"property": "P4", "file": T,
      "what": "seul le statut de surface est lu",
-     "old": """        if status.get("error"):
-            return {"outcome": REJECTED,""",
-     "new": """        if False:
-            return {"outcome": REJECTED,"""},
+     "old": """    if isinstance(status, dict) and status.get("error"):
+        return {"outcome": REJECTED,""",
+     "new": """    if False:
+        return {"outcome": REJECTED,"""},
 
     {"property": "P4", "file": T,
      "what": "une taille de position illisible redevient une absence",

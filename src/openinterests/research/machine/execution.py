@@ -1056,9 +1056,18 @@ class Executor:
                 "event": "undetermined", "coin": row["coin"],
                 "candidate": self.candidate,
                 "why": f"désaccord avec l'exchange : {json.dumps(row)}"})
+        # CE QUI EST RENDU EST UNE LECTURE DU JOURNAL, pas un compte tenu
+        # à côté. Les deux divergeaient sur un chemin bien réel : accusé
+        # perdu, `orderStatus(cloid)` retrouve l'`oid`, l'ordre est
+        # partiellement exécuté et TOUJOURS ouvert, la lecture concorde de
+        # bout en bout — rien n'était trouble du point de vue de la lecture,
+        # donc le rapport disait « aucun coin indéterminé », alors que
+        # l'ordre porte encore l'indétermination de son accusé perdu et que
+        # l'exposition relue vaut UNDETERMINED. Un appelant qui croit le
+        # rapport travaille alors par-dessus une incertitude.
         return {"outcome": ACCEPTED, "drift": drift,
-                "undetermined_coins": sorted(murky | {d["coin"]
-                                                      for d in drift})}
+                "undetermined_coins": sorted(
+                    _derive(self.journal.read())["undetermined_coins"])}
 
     @staticmethod
     def _row_key(row, what) -> int:

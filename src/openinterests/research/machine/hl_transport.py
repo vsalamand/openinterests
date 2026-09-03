@@ -110,17 +110,37 @@ def _redact(text: str) -> str:
     return text
 
 
-def read_order_answer(response) -> dict:
-    """Ranger une réponse d'ordre dans l'une des trois issues.
+#: Les deux verbes qui envoient, et la forme documentée de leur succès. Un
+#: décodeur commun aux deux ferait passer le succès de l'un pour celui de
+#: l'autre — et une liste vide pour les deux.
+ORDER, CANCEL = "order", "cancel"
 
-    LE POINT AVEUGLE QU'IL NE FAUT PAS REPERDRE : Hyperliquid répond
+
+def read_order_answer(response, *, verb: str = ORDER) -> dict:
+    """Ranger une réponse d'ordre ou d'annulation dans l'une des trois issues.
+
+    LE PREMIER POINT AVEUGLE QU'IL NE FAUT PAS REPERDRE : Hyperliquid répond
     `status: ok` au niveau de la REQUÊTE même quand l'ordre est refusé, le
     refus réel étant niché dans `response.data.statuses[i].error`. Tester le
-    statut de surface fait revenir un ordre REJETÉ comme un succès, et
-    l'appelant le croit soumis alors qu'il n'a jamais existé.
+    statut de surface fait revenir un ordre REJETÉ comme un succès.
 
-    Une seule fonction pour tous les verbes : un point aveugle dupliqué se
-    corrige une fois, ou pas du tout.
+    LE SECOND : **la forme positive n'est pas la même selon le verbe**, et
+    un décodeur qui les confond accepte tout ce qui n'est ni une erreur ni
+    une absurdité — une liste vide, un enregistrement creux, la forme de
+    l'autre verbe. L'annulation écrivait alors un fait d'annulation CERTAIN
+    à partir d'une réponse illisible. Chaque verbe exige donc ici sa forme
+    documentée, une fois et une seule :
+
+      - `order`  : `statuses[0]` ∈ {`resting {oid}`, `filled {oid, totalSz,
+                   avgPx}`}, exactement l'une des deux, avec un `oid`
+                   exploitable ;
+      - `cancel` : `statuses[0] == "success"`, la chaîne documentée.
+
+    Tout le reste vaut INCONNU. Un refus libère ; l'inconnu bloque : ranger
+    l'illisible du côté qui libère est l'unique erreur qui coûte.
+
+    Le refus niché, lui, se lit sous les deux verbes — un point aveugle
+    dupliqué se corrige une fois, ou pas du tout.
     """
     if not isinstance(response, dict) or "status" not in response:
         return {"outcome": UNKNOWN,
@@ -135,49 +155,59 @@ def read_order_answer(response) -> dict:
     if not isinstance(data, dict):
         return {"outcome": UNKNOWN, "why": "données de réponse illisibles"}
     statuses = data.get("statuses")
-    if not isinstance(statuses, list):
-        return {"outcome": UNKNOWN, "why": "statuts de réponse illisibles"}
+    if not isinstance(statuses, list) or len(statuses) != 1:
+        # Un verbe, un ordre, un statut. Zéro n'accuse rien ; deux ne disent
+        # pas lequel des deux est le nôtre.
+        return {"outcome": UNKNOWN,
+                "why": _redact(f"statuts de réponse illisibles : "
+                               f"{statuses!r}")[:300]}
+    status = statuses[0]
 
-    filled, oid = 0.0, None
-    for status in statuses:
-        if isinstance(status, str):
-            # `cancelByCloid` rend `statuses: ["success"]` — une chaîne, pas
-            # un enregistrement. La ranger dans « illisible » rendrait
-            # l'issue ACCEPTÉE inatteignable contre le vrai exchange ;
-            # accepter n'importe quelle chaîne ouvrirait le vocabulaire.
-            if status != "success":
-                return {"outcome": UNKNOWN,
-                        "why": _redact(f"statut inconnu : {status!r}")[:300]}
-            continue
-        if not isinstance(status, dict):
-            return {"outcome": UNKNOWN, "why": "statut illisible"}
-        if status.get("error"):
-            return {"outcome": REJECTED,
-                    "why": _redact(str(status["error"]))[:300]}
-        # L'ACCUSÉ PORTE L'`oid`, et c'est LUI l'identité du fait
-        # d'exchange : `openOrders` et `userFills` ne portent que celle-là
-        # (§2ter.3). Un accusé sans `oid` lisible n'est pas un accusé — le
-        # noyau en décide, le transport se contente de rendre ce qu'il lit.
-        for shape in ("resting", "filled"):
-            body = status.get(shape)
-            if isinstance(body, dict):
-                got = read_oid(body.get("oid"))
-                if got is not None:
-                    if oid is not None and oid != got:
-                        # Deux `oid` dans un même accusé : on ne sait pas
-                        # lequel porte l'intention. En retenir un serait
-                        # choisir au hasard l'ordre qu'on suivra, et
-                        # abandonner l'autre chez l'exchange.
-                        return {"outcome": UNKNOWN,
-                                "why": f"accusé ambigu : oid {oid} et {got}"}
-                    oid = got
-                if shape == "filled":
-                    filled += float(body.get("totalSz") or 0.0)
-    out = {"outcome": ACCEPTED}
-    if oid is not None:
-        out["oid"] = oid
-    if filled:
-        out["filled_qty"] = filled
+    if isinstance(status, dict) and status.get("error"):
+        return {"outcome": REJECTED,
+                "why": _redact(str(status["error"]))[:300]}
+
+    if verb == CANCEL:
+        if status == "success":
+            return {"outcome": ACCEPTED}
+        return {"outcome": UNKNOWN,
+                "why": _redact(f"annulation sans son succès documenté : "
+                               f"{status!r}")[:300]}
+
+    if not isinstance(status, dict):
+        return {"outcome": UNKNOWN,
+                "why": _redact(f"statut illisible : {status!r}")[:300]}
+    resting = status.get("resting") if isinstance(status.get("resting"),
+                                                  dict) else None
+    filled = status.get("filled") if isinstance(status.get("filled"),
+                                                dict) else None
+    if (resting is None) == (filled is None):
+        # Ni l'une ni l'autre, ou les deux : aucune forme documentée ne
+        # décrit ça, et deviner laquelle compte serait choisir au hasard.
+        return {"outcome": UNKNOWN,
+                "why": _redact(f"accusé sans forme documentée : "
+                               f"{status!r}")[:300]}
+
+    shape = resting if resting is not None else filled
+    # L'ACCUSÉ PORTE L'`oid`, et c'est LUI l'identité du fait d'exchange :
+    # `openOrders` et `userFills` ne portent que celle-là (§2ter.3).
+    oid = read_oid(shape.get("oid"))
+    if oid is None:
+        return {"outcome": UNKNOWN,
+                "why": _redact(f"accusé sans `oid` exploitable : "
+                               f"{shape.get('oid')!r}")[:300]}
+    out = {"outcome": ACCEPTED, "oid": oid}
+    if filled is not None:
+        try:
+            got = float(shape.get("totalSz") or 0.0)
+        except (TypeError, ValueError):
+            return {"outcome": UNKNOWN,
+                    "why": "exécution à l'envoi sans quantité lisible"}
+        if not math.isfinite(got):
+            return {"outcome": UNKNOWN,
+                    "why": "exécution à l'envoi hors domaine"}
+        if got:
+            out["filled_qty"] = got
     return out
 
 
@@ -323,7 +353,7 @@ class HyperliquidTransport:
             # de l'erreur. « Inconnu » est le seul verdict qu'on puisse tenir.
             return {"outcome": UNKNOWN,
                     "why": _redact(f"{type(exc).__name__}: {exc}")[:300]}
-        return read_order_answer(answer)
+        return read_order_answer(answer, verb=ORDER)
 
     def cancel(self, cloid: str, coin: str) -> dict:
         """Annule un ordre. MÊME CLASSIFICATION QUE `place`, et c'est le
@@ -337,7 +367,7 @@ class HyperliquidTransport:
         except Exception as exc:
             return {"outcome": UNKNOWN,
                     "why": _redact(f"{type(exc).__name__}: {exc}")[:300]}
-        return read_order_answer(answer)
+        return read_order_answer(answer, verb=CANCEL)
 
     def order_status(self, cloid: str) -> dict:
         """`orderStatus(user, cloid)` — RETROUVER un ordre par l'identité de
@@ -443,6 +473,23 @@ def _identity(row, what) -> int:
     return oid
 
 
+def _coin(row, what) -> str:
+    """Le coin d'une ligne de lecture, ou un aveu.
+
+    §2ter.3.4 nomme les deux causes dans la même phrase : « une ligne sans
+    `oid` lisible (OU SANS COIN) rend la lecture entière inutilisable ». Une
+    exposition qu'on ne sait pas situer ne se borne à rien, et la borner
+    quand même déclarerait sûrs des coins dont on ne sait rien. La règle
+    vit donc au même endroit que celle de l'`oid` : une garantie tenue à un
+    endroit et pas à l'autre est la forme de défaut que ce projet paie en
+    boucle.
+    """
+    coin = row.get("coin")
+    if not isinstance(coin, str) or not coin:
+        raise _Unreadable(f"{what} qu'on ne sait pas situer : {coin!r}")
+    return coin
+
+
 def _open_rows(rows: list) -> list:
     """Les ordres ouverts, rapprochés par leur `oid`. Une ligne qui n'est
     pas un enregistrement, ou dont l'`oid` n'est pas exploitable, ne remonte
@@ -453,7 +500,8 @@ def _open_rows(rows: list) -> list:
         if not isinstance(row, dict):
             raise _Unreadable(f"ligne d'ordre illisible : {type(row).__name__}")
         out.append({"oid": _identity(row, "ordre ouvert"),
-                    "coin": row.get("coin"), "qty": _size(row.get("sz"))})
+                    "coin": _coin(row, "ordre ouvert"),
+                    "qty": _size(row.get("sz"))})
     return out
 
 
@@ -465,8 +513,15 @@ def _positions(state: dict) -> list:
     de position » : elle rend la lecture inutilisable. Seul un `szi`
     lisible ET nul est une vraie absence.
     """
+    entries = state.get("assetPositions")
+    if not isinstance(entries, list):
+        # LE DÉFAUT JUMEAU DE « FUNDING ABSENT DONC ZÉRO ». Lire une réponse
+        # incomplète comme « aucune position » ferait disparaître une
+        # position ouverte, et le noyau lèverait sa protection sur elle.
+        # Seule une LISTE, même vide, dit quelque chose.
+        raise _Unreadable(f"positions illisibles : {entries!r}")
     out = []
-    for entry in state.get("assetPositions") or []:
+    for entry in entries:
         if not isinstance(entry, dict):
             raise _Unreadable("ligne de position illisible")
         position = entry.get("position")
@@ -498,5 +553,6 @@ def _fills(history: list) -> "list | None":
             raise _Unreadable(
                 f"ligne d'exécution illisible : {type(row).__name__}")
         out.append({"oid": _identity(row, "exécution"),
-                    "coin": row.get("coin"), "qty": _size(row.get("sz"))})
+                    "coin": _coin(row, "exécution"),
+                    "qty": _size(row.get("sz"))})
     return out

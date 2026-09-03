@@ -64,8 +64,8 @@ l'endroit où elle vit dans le code.
 
 ## 2 · Propriété → scénarios → tests
 
-174 tests (97 de #407, adaptés là où la clé de rapprochement change ;
-77 ajoutés par L1). Aucun ne lit une source, aucun n'assère un commentaire,
+209 tests (97 de #407, adaptés là où la clé de rapprochement change ;
+112 ajoutés par L1). Aucun ne lit une source, aucun n'assère un commentaire,
 aucun ne détourne une fonction interne par son nom. Ce qui est vérifié est un effet :
 des octets sur le disque, des ordres reçus par le transport, une exposition
 rendue, un journal relu.
@@ -233,7 +233,7 @@ jamais une licence de reprendre du code.
 
 ## 4 · La campagne de pannes et de mutations
 
-**42 mutations, 0 survivante** (23 de #407, 19 ajoutées par L1). Rejouable
+**47 mutations, 0 survivante** (23 de #407, 24 ajoutées par L1). Rejouable
 en une commande :
 
 ```
@@ -395,7 +395,7 @@ il ne sert plus qu'à retrouver l'`oid` quand l'accusé s'est perdu.
 | §2ter.4.1 — un statut terminal ne prouve pas zéro fill | La libération exige les exécutions par `oid` ET la position, lues dans la même opération ; le désaccord rend le coin indéterminé |
 | §2ter.4.2 — seul un rejet positif établit la non-exécution | **L'inférence « absent des ordres ouverts donc jamais abouti » de #407 est retirée** |
 | §2ter.4.3 — taxonomie officielle, fermée, `UNKNOWN` par défaut | `STATUS_CLASSES` (30 statuts) et `classify_status` |
-| §2ter.2.6 *(c)* — `cancelByCloid` aux trois issues | `Executor.cancel_order`, conservé de #407 ; le transport sait désormais lire la réponse `statuses: ["success"]` documentée |
+| §2ter.2.6 *(c)* — `cancelByCloid` aux trois issues | `Executor.cancel_order`, conservé de #407 ; **la forme positive est propre à chaque verbe** — un envoi exige `resting {oid}` ou `filled {oid, …}`, une annulation exige exactement `statuses: ["success"]`, une fois. Tout le reste est INCONNU |
 
 ### 8.2 Ce que L1 n'est pas
 
@@ -416,7 +416,26 @@ aux consultations), jamais dans ce qu'ils assèrent.
 | `test_a_live_order_without_a_usable_identifier_makes_the_coin_undetermined` | `test_a_live_order_whose_identifier_is_unknown_makes_the_coin_undetermined` + `test_an_open_row_without_a_readable_identifier_makes_the_reading_unusable` | §2ter sépare en deux le cas unique de #407 : `oid` lisible mais inconnu → coin indéterminé (3.3) ; `oid` illisible → lecture entière inutilisable (3.4). Le contrat ferme **plus** fort, pas moins |
 | `test_a_live_order_without_an_identifier_survives_into_the_snapshot` | `test_a_live_order_without_an_identifier_makes_the_reading_unusable` | Même raison, côté transport : #407 devait accepter une ligne sans `cloid` faute de contrat documenté ; `openOrders` rend toujours l'`oid`, donc son absence est une réponse malformée |
 
-### 8.4 Une limite que L1 ne ferme pas, et qui appartient à L2
+### 8.4 Les trois défauts trouvés par la revue, et ce qui les ferme
+
+La première soumission (`696cbd3`) a été bloquée par la revue indépendante
+sur une seule famille : **une réponse qu'on ne sait pas lire redevenait un
+fait certain**. Les trois constats étaient valides, chacun a sa
+reproduction rouge, et la campagne de mutations a été étendue à chacun.
+
+| Constat | Ce qui le ferme |
+|---|---|
+| Le décodeur commun acceptait comme succès d'ANNULATION une liste vide, un enregistrement creux, plusieurs `"success"` ou la forme d'un ENVOI — et `cancel_order` journalisait alors `cancelled` | La forme positive est désormais propre à chaque verbe, et il en faut **exactement une** : `order` exige `resting {oid}` **ou** `filled {oid, …}` (jamais les deux, jamais aucune) ; `cancel` exige la chaîne `"success"`. Le refus niché se lit toujours sous les deux |
+| `clearinghouseState={}` était lu comme une position plate, et les lignes d'ordres ou d'exécutions passaient sans coin | `assetPositions` doit être une **liste** — le défaut jumeau de « funding absent donc zéro » —, et chaque ligne doit porter un coin exploitable, à l'endroit même où l'`oid` est exigé |
+| `reconcile()` pouvait rendre `undetermined_coins=[]` alors que le journal relu gardait l'exposition `UNDETERMINED` — accusé perdu retrouvé, ordre partiel encore ouvert, lecture concordante | Ce qui est rendu est une **lecture du journal**, plus un compte tenu à côté. Le journal est l'état ; le rapport en est une vue |
+
+Le troisième laisse une conséquence assumée et déclarée : un ordre dont
+l'accusé s'est perdu garde son indétermination **jusqu'à un statut terminal
+réconcilié**. Le coin reste donc fermé à `protect()` entre-temps. C'est le
+sens fermé, et la re-protection après réconciliation est écrite en
+§2ter.4.3 — donc L2.
+
+### 8.5 Une limite que L1 ne ferme pas, et qui appartient à L2
 
 Une lecture rendue **inutilisable** (§2ter.3.4) ne fait rien écrire — c'est
 la règle « toute la lecture est validée avant qu'une seule ligne soit
