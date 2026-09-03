@@ -1,0 +1,380 @@
+"""LE TRANSPORT HYPERLIQUID — et les trois issues qu'il ne confond jamais.
+
+Il implémente le port que `execution.Executor` attend : `place`, `cancel`,
+`snapshot`. Tout ce qui décide vit dans `execution.py` ; ici on ne fait que
+parler au réseau et RANGER ce qu'on reçoit. C'est cette séparation qui
+permet de prouver les pannes sans exchange et sans argent.
+
+TROIS ISSUES, ET UNE QUATRIÈME CHOSE QUI N'EN EST PAS UNE
+----------------------------------------------------------
+  - **accepté** : l'exchange a pris l'ordre ;
+  - **refusé** : l'exchange dit lui-même qu'il n'en veut pas. Fait
+    déterministe : le coin est libre, on peut réessayer plus tard ;
+  - **inconnu** : pas de réponse, ou une réponse qu'on ne sait pas lire.
+    Rien n'est établi — l'ordre a pu partir.
+
+Et `TransportUnavailable` : on n'a PAS PU demander. Clé absente,
+bibliothèque absente, réseau non déclaré, compte inconnu. Ce n'est aucune
+des trois. La livraison précédente rangeait ce cas dans « refusé », et son
+contrôle de retrait rapportait donc « retrait refusé » sans avoir jamais
+appelé l'exchange — le contrôle le mieux noté aurait été celui qui n'appelle
+rien.
+
+UNE RÉPONSE ILLISIBLE N'EST PAS UN REFUS
+-----------------------------------------
+La distinction coûte de l'argent dans les deux sens. Un refus libère le
+coin ; l'inconnu le bloque. Ranger l'illisible dans « refusé » revient à
+déclarer plat ce dont on ne sait rien — l'unique erreur qui coûte.
+
+ET « ILLISIBLE » VAUT LIGNE PAR LIGNE, PAS SEULEMENT POUR LA RÉPONSE ENTIÈRE
+----------------------------------------------------------------------------
+Une ligne qu'on ne sait pas lire — un ordre qui n'est pas un enregistrement,
+une taille de position malformée, une exécution sans quantité lisible — rend
+la LECTURE inutilisable. La filtrer ferait disparaître ce qu'elle décrit :
+une position ouverte deviendrait une absence de position, et le noyau
+lèverait sa protection. Une seule règle pour les trois listes, parce qu'une
+règle tenue sur deux listes et pas sur la troisième est la forme de défaut
+que ce projet paie en boucle.
+
+LE RÉSEAU SE DÉCLARE, IL NE SE DEVINE JAMAIS
+---------------------------------------------
+`network` est obligatoire et sans défaut. Un défaut serait la valeur
+utilisée le jour où quelqu'un oublie de la passer : si c'est le testnet, on
+croit tester en production ; si c'est le mainnet, on envoie de l'argent réel
+en croyant tester. Le mainnet exige en plus un consentement explicite — un
+booléen n'empêche pas une bêtise volontaire, il empêche l'involontaire.
+
+LA CLÉ N'EST JAMAIS RENDUE, JAMAIS JOURNALISÉE, JAMAIS AFFICHÉE
+----------------------------------------------------------------
+Elle entre par l'environnement, sert à signer, et rien de ce module ne peut
+la faire ressortir : aucun attribut ne la porte, aucun message ne l'inclut,
+et un filet de dernier recours masque sa valeur dans tout texte sortant —
+pour la trace d'exception d'une bibliothèque tierce, qu'on ne contrôle pas.
+
+CE QUE CE MODULE NE FAIT PAS
+-----------------------------
+Ni contrôle de retrait, ni vérification d'agent, ni sonde de contrat : ils
+appartiennent à la porte pré-live, qui n'est pas dans cette livraison.
+"""
+from __future__ import annotations
+
+import json
+import math
+import os
+import urllib.request
+
+from .execution import ACCEPTED, REJECTED, UNKNOWN, TransportUnavailable
+
+#: Les deux réseaux, nommés. Aucun défaut : voir l'en-tête.
+ENDPOINTS = {
+    "testnet": "https://api.hyperliquid-testnet.xyz",
+    "mainnet": "https://api.hyperliquid.xyz",
+}
+
+#: La variable qui porte la clé de l'agent. Jamais écrite ailleurs, jamais
+#: rendue par une fonction, jamais mise dans un message.
+KEY_ENV = "HL_AGENT_KEY"
+#: L'adresse du COMPTE (le maître), distincte de celle de l'agent.
+ACCOUNT_ENV = "HL_ACCOUNT_ADDRESS"
+
+#: Plafond de l'historique d'exécutions rendu par Hyperliquid. Un historique
+#: QUI TOUCHE SON PLAFOND tronque en silence : il ne prouve alors l'absence
+#: de rien, et le noyau doit le savoir. Le défaut jumeau — « funding absent
+#: donc zéro » — a contaminé une campagne entière ; il ne se repaie pas.
+FILLS_CAP = 2000
+
+_SLIPPAGE = 0.01
+
+
+def _redact(text: str) -> str:
+    """Le filet de dernier recours. On ne compte pas dessus — on compte sur
+    le fait de ne jamais mettre la clé dans un message — mais un filet qui
+    ne sert jamais ne coûte rien, et celui-ci couvre ce qu'on n'écrit pas
+    soi-même."""
+    key = os.environ.get(KEY_ENV)
+    if key and key in text:
+        return text.replace(key, "[CLÉ MASQUÉE]")
+    return text
+
+
+def read_order_answer(response) -> dict:
+    """Ranger une réponse d'ordre dans l'une des trois issues.
+
+    LE POINT AVEUGLE QU'IL NE FAUT PAS REPERDRE : Hyperliquid répond
+    `status: ok` au niveau de la REQUÊTE même quand l'ordre est refusé, le
+    refus réel étant niché dans `response.data.statuses[i].error`. Tester le
+    statut de surface fait revenir un ordre REJETÉ comme un succès, et
+    l'appelant le croit soumis alors qu'il n'a jamais existé.
+
+    Une seule fonction pour tous les verbes : un point aveugle dupliqué se
+    corrige une fois, ou pas du tout.
+    """
+    if not isinstance(response, dict) or "status" not in response:
+        return {"outcome": UNKNOWN,
+                "why": _redact(f"réponse illisible : {type(response).__name__}")}
+    if str(response.get("status")) != "ok":
+        return {"outcome": REJECTED, "why": _redact(str(response))[:300]}
+
+    body = response.get("response")
+    if not isinstance(body, dict):
+        return {"outcome": UNKNOWN, "why": "corps de réponse illisible"}
+    data = body.get("data")
+    if not isinstance(data, dict):
+        return {"outcome": UNKNOWN, "why": "données de réponse illisibles"}
+    statuses = data.get("statuses")
+    if not isinstance(statuses, list):
+        return {"outcome": UNKNOWN, "why": "statuts de réponse illisibles"}
+
+    filled = 0.0
+    for status in statuses:
+        if not isinstance(status, dict):
+            return {"outcome": UNKNOWN, "why": "statut illisible"}
+        if status.get("error"):
+            return {"outcome": REJECTED,
+                    "why": _redact(str(status["error"]))[:300]}
+        got = status.get("filled")
+        if isinstance(got, dict):
+            filled += float(got.get("totalSz") or 0.0)
+    out = {"outcome": ACCEPTED}
+    if filled:
+        out["filled_qty"] = filled
+    return out
+
+
+class HyperliquidTransport:
+    """Le port d'exécution, contre Hyperliquid, réseau déclaré.
+
+    Le signataire et le lecteur d'endpoints publics sont des PARAMÈTRES.
+    Les injecter permet de prouver les trois issues sans clé, sans réseau
+    et sans argent — et une machine soudée à un vrai exchange n'est testée
+    que le jour où il est trop tard.
+    """
+
+    def __init__(self, network: str, *, account_address: "str | None" = None,
+                 i_know_this_is_real: bool = False, signer=None, http=None):
+        if network not in ENDPOINTS:
+            raise TransportUnavailable(
+                f"réseau {network!r} inconnu — il se DÉCLARE, il ne se "
+                f"devine pas : {sorted(ENDPOINTS)}")
+        if network == "mainnet" and not i_know_this_is_real:
+            raise TransportUnavailable(
+                "mainnet demandé sans `i_know_this_is_real=True`. Ce booléen "
+                "n'empêche pas une bêtise volontaire ; il empêche "
+                "l'involontaire, qui est celle qui arrive")
+        self.network = network
+        self.base = ENDPOINTS[network]
+        self.account_address = (account_address
+                                or os.environ.get(ACCOUNT_ENV) or "")
+        self._signer = signer
+        self._http = http
+
+    # -- ce qui parle au réseau ----------------------------------------
+    def _info(self, body: dict):
+        if self._http is not None:
+            return self._http(body)
+        request = urllib.request.Request(
+            self.base + "/info", data=json.dumps(body).encode(),
+            headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(request, timeout=20) as answer:
+            return json.load(answer)
+
+    def _signing(self):
+        """Le signataire, ou un aveu qu'on ne peut pas demander."""
+        if self._signer is not None:
+            return self._signer
+        key = os.environ.get(KEY_ENV)
+        if not key:
+            raise TransportUnavailable(
+                f"${KEY_ENV} absent — rien à signer, donc rien n'a été "
+                "demandé à l'exchange. Ce n'est pas un refus")
+        try:                                   # import tardif, à dessein
+            from eth_account import Account
+            from hyperliquid.exchange import Exchange as HLExchange
+        except ImportError as exc:
+            raise TransportUnavailable(
+                "`hyperliquid-python-sdk` ou `eth-account` absent — rien "
+                "n'a été demandé à l'exchange") from exc
+        self._signer = HLExchange(Account.from_key(key), self.base,
+                                  account_address=self.account_address or None)
+        return self._signer
+
+    def _account(self) -> str:
+        if not self.account_address:
+            raise TransportUnavailable(
+                f"${ACCOUNT_ENV} absent — sans l'adresse du compte, il n'y a "
+                "personne à interroger")
+        return self.account_address
+
+    # -- le port -------------------------------------------------------
+    def place(self, order: dict) -> dict:
+        """Envoie un ordre. `reduce_only`, le SENS et l'identifiant client
+        vont au SDK — les omettre ferait partir une fermeture comme une
+        ouverture en sens inverse, qui double l'exposition au lieu de la
+        solder."""
+        signer = self._signing()
+        buys = order["side"] > 0
+        try:
+            if order.get("kind") == "stop":
+                trigger = order["trigger_px"]
+                answer = signer.order(
+                    order["coin"], buys, order["qty"], trigger,
+                    {"trigger": {"triggerPx": trigger, "isMarket": True,
+                                 "tpsl": "sl"}},
+                    reduce_only=True, cloid=order["cloid"])
+            else:
+                answer = signer.market_open(
+                    order["coin"], buys, order["qty"], None, _SLIPPAGE,
+                    cloid=order["cloid"],
+                    reduce_only=bool(order.get("reduce_only")))
+        except Exception as exc:
+            # L'exchange n'a pas répondu. Il peut avoir reçu l'ordre, l'avoir
+            # accepté, et la réponse s'être perdue : rien n'est établi.
+            #
+            # ET AUCUNE EXCEPTION N'EST TRIÉE ICI, C'EST DÉLIBÉRÉ. Un appel
+            # invalide de notre côté — un mot-clé disparu d'une version du
+            # SDK — se distingue AVANT l'appel, dans `_signing()`, où il est
+            # connu avec certitude. Après, il ne se distingue plus : la même
+            # `TypeError` peut venir de la construction de la requête (rien
+            # n'est parti) ou du décodage de la réponse (l'ordre est passé).
+            # Trier par type d'exception à cet endroit rendrait « rien n'a
+            # été demandé » sur un ordre peut-être vivant — le sens dangereux
+            # de l'erreur. « Inconnu » est le seul verdict qu'on puisse tenir.
+            return {"outcome": UNKNOWN,
+                    "why": _redact(f"{type(exc).__name__}: {exc}")[:300]}
+        return read_order_answer(answer)
+
+    def cancel(self, cloid: str, coin: str) -> dict:
+        """Annule un ordre. MÊME CLASSIFICATION QUE `place`, et c'est le
+        cœur du contrat : un refus métier déterministe (« cet ordre n'a
+        jamais existé ») et une coupure réseau d'issue inconnue ne sortent
+        pas par le même signal. Les confondre bloque un coin sain, ou pire,
+        en libère un qui ne l'est pas."""
+        signer = self._signing()
+        try:
+            answer = signer.cancel_by_cloid(coin, cloid)
+        except Exception as exc:
+            return {"outcome": UNKNOWN,
+                    "why": _redact(f"{type(exc).__name__}: {exc}")[:300]}
+        return read_order_answer(answer)
+
+    def snapshot(self) -> dict:
+        """Une lecture de l'exchange : ordres ouverts, positions,
+        historique d'exécutions.
+
+        Les trois voyagent ENSEMBLE parce qu'elles se jugent ensemble : une
+        lecture partielle laisserait conclure « cet ordre n'a jamais
+        abouti » à partir d'une moitié de réponse.
+
+        Une ligne d'ordre SANS identifiant exploitable remonte telle
+        quelle, avec `cloid: None`. L'écarter ferait disparaître un ordre
+        vivant, et le noyau conclurait à une position plate.
+        """
+        user = self._account()
+        try:
+            rows = self._info({"type": "openOrders", "user": user})
+            state = self._info({"type": "clearinghouseState", "user": user})
+            history = self._info({"type": "userFills", "user": user})
+        except Exception as exc:
+            return {"outcome": UNKNOWN,
+                    "why": _redact(f"{type(exc).__name__}: {exc}")[:300]}
+
+        for answer in (rows, state, history):
+            if isinstance(answer, dict) and answer.get("error"):
+                return {"outcome": REJECTED,
+                        "why": _redact(str(answer["error"]))[:300]}
+        if not isinstance(rows, list) or not isinstance(state, dict) \
+                or not isinstance(history, list):
+            return {"outcome": UNKNOWN, "why": "lecture de forme inattendue"}
+
+        try:
+            return {"outcome": ACCEPTED, "open": _open_rows(rows),
+                    "positions": _positions(state), "fills": _fills(history)}
+        except _Unreadable as exc:
+            return {"outcome": UNKNOWN, "why": _redact(str(exc))[:300]}
+
+
+class _Unreadable(Exception):
+    """Une ligne de la réponse qu'on ne sait pas lire.
+
+    Elle ne se filtre pas et ne se remplace pas par une valeur par défaut :
+    elle rend la LECTURE ENTIÈRE inutilisable, donc l'issue inconnue. C'est
+    le seul traitement qui ne transforme pas une ambiguïté d'exchange en
+    absence — la manière la plus discrète de croire plat ce qui ne l'est
+    pas.
+    """
+
+
+def _size(value) -> float:
+    """Une quantité, ou un aveu.
+
+    `NaN` et les infinis sont des flottants parfaitement légaux et des
+    tailles parfaitement inutilisables : les laisser passer ferait
+    dimensionner un ordre sur une valeur qui n'en est pas une.
+    """
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        raise _Unreadable(f"taille illisible : {value!r}") from None
+    if not math.isfinite(number):
+        raise _Unreadable(f"taille hors domaine : {value!r}")
+    return number
+
+
+def _open_rows(rows: list) -> list:
+    """Les ordres ouverts. Une ligne SANS identifiant remonte telle quelle
+    avec `cloid: None` — c'est le coin qui deviendra indéterminé. Une ligne
+    qui n'est pas un enregistrement, elle, ne remonte pas du tout : elle
+    rend la lecture inutilisable, parce qu'on ne sait même pas ce qu'elle
+    décrivait."""
+    out = []
+    for row in rows:
+        if not isinstance(row, dict):
+            raise _Unreadable(f"ligne d'ordre illisible : {type(row).__name__}")
+        out.append({"cloid": row.get("cloid"), "coin": row.get("coin"),
+                    "qty": _size(row.get("sz"))})
+    return out
+
+
+def _positions(state: dict) -> list:
+    """Le NET SIGNÉ par coin, tel que l'exchange le donne.
+
+    Un short rendu positif serait une exposition inversée, et la protection
+    partirait du mauvais côté. Une taille ILLISIBLE n'est ni zéro ni « pas
+    de position » : elle rend la lecture inutilisable. Seul un `szi`
+    lisible ET nul est une vraie absence.
+    """
+    out = []
+    for entry in state.get("assetPositions") or []:
+        if not isinstance(entry, dict):
+            raise _Unreadable("ligne de position illisible")
+        position = entry.get("position")
+        if not isinstance(position, dict):
+            raise _Unreadable("position illisible")
+        net = _size(position.get("szi"))
+        if not net:
+            continue                      # lisible et nulle : vraiment plate
+        if not position.get("coin"):
+            raise _Unreadable("position ouverte qu'on ne sait pas situer")
+        out.append({"coin": position["coin"], "net": net})
+    return out
+
+
+def _fills(history: list) -> "list | None":
+    """L'historique d'exécutions, ou `None` s'il ne prouve rien.
+
+    `None` est réservé à UN seul cas : le plafond. À son plafond, la
+    réponse est tronquée en silence, un ordre absent de cette liste peut
+    très bien y être plus loin, et le noyau refuse alors de conclure
+    « jamais abouti ». Une ligne illisible, elle, ne rend pas `None` : elle
+    rend la lecture inutilisable, comme les deux listes voisines.
+    """
+    if len(history) >= FILLS_CAP:
+        return None
+    out = []
+    for row in history:
+        if not isinstance(row, dict):
+            raise _Unreadable(
+                f"ligne d'exécution illisible : {type(row).__name__}")
+        out.append({"cloid": row.get("cloid"), "coin": row.get("coin"),
+                    "qty": _size(row.get("sz"))})
+    return out

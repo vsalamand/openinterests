@@ -11,6 +11,19 @@ to the execution mandate, and nothing else:
   - `control_tower` the Control Tower view, regenerated from the JSONL,
                     plus the five §1.0bis primary metrics.
 
+Plus the V5.2 stage F execution core, added under the 2026-09-02
+reconstruction mandate — a verified core, NOT a finished executor:
+
+  - `execution`     the durable replayable journal, the five normative
+                    phases, net exposure per coin, and fail-closed
+                    reconciliation. No network, no key, no dependency;
+  - `hl_transport`  the Hyperliquid port: three exchange outcomes that are
+                    never confused, and a fourth thing that is none of them
+                    ("the check could not run").
+
+Deliberately absent from this delivery, and required by the next one before
+any testnet: the kill switch, the monitoring, and the pre-live gate.
+
 R2 → R3, AND WHAT IT DID NOT INVALIDATE
 ---------------------------------------
 This package was built against R2 (sha256 49e884e2…, commit 1fe00b3). R3
