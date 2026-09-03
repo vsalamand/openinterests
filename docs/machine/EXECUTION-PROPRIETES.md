@@ -10,28 +10,37 @@ précédente ([dossier de clôture](CLOTURE-EXECUTEUR-2026-09-02.md), #404
 rejetée). Aucune ligne de code de #404 n'est reprise ; son dossier a servi
 de **catalogue de défauts et de tests adverses**, jamais de base.
 
+**2026-09-03, lot L1 · identité.** Premier lot du mandat de code MVP 0
+(`MACHINE-V2.md` §2quater.6). Le noyau ci-dessous est **modifié**, comme
+§2ter.6.3 l'annonçait : le rapprochement passe du `cloid` à l'`oid`.
+Aucune ligne de code de la couche de sûreté rejetée (#409) n'est reprise.
+Ce que L1 ajoute est décrit au [§8](#8--le-lot-l1--identité-2026-09-03).
+
 ---
 
 ## Les quatre questions, d'abord
 
-**Qu'est-ce qui vient d'être terminé ?** Un **noyau d'exécution vérifié** :
-journal durable et rejouable, cinq phases normatives, exposition nette par
-coin, transport Hyperliquid, réconciliation fail-closed. Huit propriétés de
-comportement, écrites et exécutées **avant** toute implémentation.
+**Qu'est-ce qui vient d'être terminé ?** Le **contrat d'identité des
+ordres**, hors ligne et fail-closed : chaque ordre porte l'identifiant que
+l'exchange lui a donné (`oid`), les ordres ouverts et les exécutions se
+rapprochent par lui, un accusé perdu se rattrape en interrogeant l'exchange
+par l'identifiant d'intention (`cloid`), et la table officielle des statuts
+est fermée — tout statut qu'elle ne connaît pas bloque le coin.
 
 **Qu'est-ce que cela permet — et ne permet pas ?** Permet : construire la
-livraison suivante sur un noyau dont chaque propriété a un test qui tombe
-quand elle est violée. **Ne permet pas** de lancer quoi que ce soit :
-ce n'est pas un exécuteur terminé. Il manque le coupe-circuit, la
-surveillance et la porte pré-live, tous trois exigés **avant tout testnet**.
+mise à plat et le coupe-circuit sur une identité qui tient. **Ne permet
+pas** de lancer quoi que ce soit. Absents, et absents exprès : le protocole
+de mise à plat complet, le coupe-circuit, la surveillance, la porte
+pré-live, le runner canary. Aucune preuve ici ne dépend d'un appel réel à
+Hyperliquid.
 
-**Qu'est-ce qui bloque le premier ordre réel ?** La livraison suivante,
-puis les deux blocages antérieurs, entiers : le contrat sur l'identifiant
-des ordres ouverts n'a jamais été vérifié contre le vrai exchange, et le
-contrôle d'exploitation n'a jamais tourné sur le VPS.
+**Qu'est-ce qui bloque le premier ordre réel ?** Les trois lots suivants,
+dans l'ordre : la mise à plat et le coupe-circuit (L2), la sonde testnet de
+classe C et la porte pré-live (L3), le runner canary (L4). Puis la
+décision de financement de Vincent.
 
-**Quelle est la prochaine action concrète ?** Le verdict QA indépendant sur
-cette livraison. Aucun testnet avant lui.
+**Quelle est la prochaine action concrète ?** La revue indépendante de la
+PR L1. Aucun L2 avant son verdict.
 
 ---
 
@@ -55,8 +64,9 @@ l'endroit où elle vit dans le code.
 
 ## 2 · Propriété → scénarios → tests
 
-97 tests. Aucun ne lit une source, aucun n'assère un commentaire, aucun ne
-détourne une fonction interne par son nom. Ce qui est vérifié est un effet :
+174 tests (97 de #407, adaptés là où la clé de rapprochement change ;
+77 ajoutés par L1). Aucun ne lit une source, aucun n'assère un commentaire,
+aucun ne détourne une fonction interne par son nom. Ce qui est vérifié est un effet :
 des octets sur le disque, des ordres reçus par le transport, une exposition
 rendue, un journal relu.
 
@@ -117,7 +127,7 @@ correctif.
 
 | Scénario | Test |
 |---|---|
-| Ordre vivant sans identifiant exploitable | `test_a_live_order_without_a_usable_identifier_makes_the_coin_undetermined` |
+| Ordre vivant dont l'identifiant est inconnu du journal | `test_a_live_order_whose_identifier_is_unknown_makes_the_coin_undetermined` (L1 — remplaçant nommé au §8.3) |
 | L'exposition indéterminée ne se lit jamais `0` — ni par défaut, ni par arithmétique | `test_an_undetermined_exposure_can_never_be_read_as_zero` |
 | Bornée au coin, et elle **se lève** | `test_the_indeterminacy_is_bounded_to_its_coin_and_lifts` |
 | Ligne vivante qu'on ne sait même pas situer → rien n'est conclu | `test_a_live_row_that_cannot_even_be_attributed_to_a_coin_stops_everything` |
@@ -169,7 +179,7 @@ indéterminé, et le garde de P5 fait le reste. Un mécanisme au lieu de deux.
 | **Panne à chaque écriture, puis redémarrage et nouvelle demande** : au plus un ordre part | `test_no_crash_and_restart_can_make_the_same_order_go_out_twice` |
 | Un accusé perdu ne produit pas de second ordre | `test_a_lost_acknowledgement_never_produces_a_second_order` |
 | L'identifiant est dérivé | `test_the_client_identifier_is_derived_so_a_retry_is_the_same_order` |
-| Un ordre établi « jamais abouti » n'est plus renvoyé ; la frontière suivante reste ouverte | `test_an_order_the_exchange_says_never_landed_is_never_sent_again` |
+| Un ordre que l'exchange a POSITIVEMENT rejeté n'est plus renvoyé ; la frontière suivante reste ouverte | `test_an_order_the_exchange_positively_rejected_is_never_sent_again` (L1 — remplaçant nommé au §8.3) |
 | Et ce fait ne se déduit pas des seuls ordres ouverts | `test_never_landed_is_not_concluded_from_the_open_orders_alone` |
 
 La campagne de panne d'un envoi couvre cinq points, et le relevé montre le
@@ -223,7 +233,8 @@ jamais une licence de reprendre du code.
 
 ## 4 · La campagne de pannes et de mutations
 
-**23 mutations, 0 survivante.** Rejouable en une commande :
+**42 mutations, 0 survivante** (23 de #407, 19 ajoutées par L1). Rejouable
+en une commande :
 
 ```
 python scripts/mutate_execution.py          # rejoue et réécrit l'artefact
@@ -314,9 +325,10 @@ Positionnement.
    dure. La présence du `fsync` est tenue séparément, par l'observation de
    l'ordre des opérations avant l'appel réseau.
 2. **Le contrat sur l'identifiant des ordres ouverts reste non vérifié**
-   contre le vrai exchange. C'est pourquoi « pas d'identifiant exploitable »
-   est traité comme le cas NORMAL et non comme l'exception : la propriété 4
-   ne suppose pas le contrat, elle suppose son absence.
+   contre le vrai exchange. L1 l'a rendu conforme au texte gelé — le
+   rapprochement se fait par `oid`, jamais par `cloid` — mais **aucune
+   preuve de cette livraison ne dépend d'un appel réel à Hyperliquid** :
+   la vérification est la sonde de classe C du lot L3.
 3. **L'historique d'exécutions est plafonné** et tronque en silence. À son
    plafond, le transport rend `None` et le noyau refuse de conclure. Le
    plafond exact est une valeur d'API, à revérifier : elle bouge.
@@ -354,3 +366,69 @@ propriété 1 : il écrit sans `fsync`, sans remplacement atomique, et il
 une bonne garantie — l'ajout ne peut pas rendre la source invalide — mais
 aucune durabilité. Aucun des deux ne convient ; les deux ont été lus avant
 d'écrire.
+
+---
+
+## 8 · Le lot L1 · identité (2026-09-03)
+
+**Incertitude réduite** : le contrat d'identité des ordres Hyperliquid
+(`MACHINE-V2.md` §2ter.2–2ter.4) est-il implémentable **hors ligne** et
+**fail-closed** sans casser P1–P8 ? **Métrique protégée** : la 6 —
+délai jusqu'au premier vrai fill de la machine (§1.0bis).
+
+### 8.1 Ce qui change, en une phrase
+
+**L'identité du fait d'exchange est l'`oid`, pas le `cloid`.** #407
+rapprochait les ordres ouverts et les exécutions par le `cloid` — un
+contrat que la documentation d'Hyperliquid n'établit nulle part
+(§2ter.3.1, classe D). Le `cloid` reste l'identité de l'**intention**, et
+il ne sert plus qu'à retrouver l'`oid` quand l'accusé s'est perdu.
+
+| Clause gelée | Ce qui la tient dans le code |
+|---|---|
+| §2ter.2.2 — l'accusé porte l'`oid`, écrit durablement avant l'envoi suivant | `Executor._send` exige un `oid` exploitable ; sans lui l'issue est INCONNUE et rien n'est accusé. La ligne `ack` porte `{cloid, oid}` |
+| §2ter.2.3 — accusé perdu → `orderStatus(cloid)` | `Executor.order_status` / `HyperliquidTransport.order_status`. L'association apprise est ÉCRITE, donc relue du fichier au redémarrage |
+| §2ter.2.4 — `unknownOid` reste INDÉTERMINÉ | `STATUS_ABSENT` n'est pas dans `TERMINAL_STATUS` : ni règle, ni délai, ni répétition n'en font une absence |
+| §2ter.3.1–3.2 — ordres ouverts et exécutions rapprochés par `oid` | `_open_rows`, `_fills`, `Executor.reconcile` (annuaire `by_oid` reconstruit du journal seul) |
+| §2ter.3.3 — `oid` inconnu du journal → coin INDÉTERMINÉ | `reconcile` ; #407 laissait tomber ces lignes en silence |
+| §2ter.3.4 — ligne sans `oid` lisible → lecture ENTIÈRE inutilisable | `_identity` (transport) et `Executor._row_key` (noyau) |
+| §2ter.4.1 — un statut terminal ne prouve pas zéro fill | La libération exige les exécutions par `oid` ET la position, lues dans la même opération ; le désaccord rend le coin indéterminé |
+| §2ter.4.2 — seul un rejet positif établit la non-exécution | **L'inférence « absent des ordres ouverts donc jamais abouti » de #407 est retirée** |
+| §2ter.4.3 — taxonomie officielle, fermée, `UNKNOWN` par défaut | `STATUS_CLASSES` (30 statuts) et `classify_status` |
+| §2ter.2.6 *(c)* — `cancelByCloid` aux trois issues | `Executor.cancel_order`, conservé de #407 ; le transport sait désormais lire la réponse `statuses: ["success"]` documentée |
+
+### 8.2 Ce que L1 n'est pas
+
+Ni le protocole de mise à plat §2ter.2.6 *(a)–(g)*, ni le coupe-circuit, ni
+la surveillance, ni la porte pré-live, ni le runner canary, ni la moindre
+sonde testnet : **L2, L3 et L4**. `close_position` reste celui de #407 et
+sera supersédé par L2.
+
+### 8.3 Les trois tests remplacés, et pourquoi
+
+Aucun autre test de #407 n'est retiré ; les autres sont **adaptés dans leur
+mise en scène** (la doublure d'exchange rend maintenant des `oid` et répond
+aux consultations), jamais dans ce qu'ils assèrent.
+
+| Retiré | Remplaçant | Raison |
+|---|---|---|
+| `test_an_order_the_exchange_says_never_landed_is_never_sent_again` | `test_an_order_the_exchange_positively_rejected_is_never_sent_again` + `test_an_absence_from_the_open_orders_never_establishes_never_landed` | Le test établissait « jamais abouti » par une ABSENCE. §2ter.4.2 ferme ce chemin : seul un rejet positif l'établit. La propriété (terminal ⇒ jamais renvoyé, frontière suivante ouverte) est inchangée ; l'ancien chemin est lui-même devenu un test |
+| `test_a_live_order_without_a_usable_identifier_makes_the_coin_undetermined` | `test_a_live_order_whose_identifier_is_unknown_makes_the_coin_undetermined` + `test_an_open_row_without_a_readable_identifier_makes_the_reading_unusable` | §2ter sépare en deux le cas unique de #407 : `oid` lisible mais inconnu → coin indéterminé (3.3) ; `oid` illisible → lecture entière inutilisable (3.4). Le contrat ferme **plus** fort, pas moins |
+| `test_a_live_order_without_an_identifier_survives_into_the_snapshot` | `test_a_live_order_without_an_identifier_makes_the_reading_unusable` | Même raison, côté transport : #407 devait accepter une ligne sans `cloid` faute de contrat documenté ; `openOrders` rend toujours l'`oid`, donc son absence est une réponse malformée |
+
+### 8.4 Une limite que L1 ne ferme pas, et qui appartient à L2
+
+Une lecture rendue **inutilisable** (§2ter.3.4) ne fait rien écrire — c'est
+la règle « toute la lecture est validée avant qu'une seule ligne soit
+écrite ». Elle ne pose donc **aucun blocage durable** sur un coin qui ne
+porte encore aucune intention journalisée. Rien n'est conclu et rien n'est
+libéré, mais rien n'est armé non plus : la parade est le coupe-circuit de
+L2, dont la règle est « absent / illisible / tronqué = armé ». C'est écrit
+ici pour que personne ne le découvre dans un diff.
+
+Deux autres faits restent à mesurer en L3, et **aucune preuve de cette
+livraison n'en dépend** : que `orderStatus(cloid)` retrouve réellement un
+ordre bout en bout (classe C1), et le délai d'indexation qui décide de
+l'**opérabilité** du chemin « accusé perdu » (classe C3). `liquidatedCanceled`
+laisse ici le coin indéterminé ; son escalade en mise à plat + BLOCK est
+la règle de L2.

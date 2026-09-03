@@ -66,13 +66,20 @@ même jour** — le plafond de 50 $ et les bornes quatre semaines / vingt
 ordres. Catalogue (MVP 2) et recherche/sélection (MVP 3 = §2–§6, tels
 quels) différés. La Stratégie Positionnement sort du chemin critique du
 premier fill ; elle continue intacte sous son protocole.
-**Prochain mandat (Opus, thread neuf, depuis la spec gelée R5)** : **le
-mandat de code MVP 0** (`MACHINE-V2.md` §2quater.6) — supersession du
-transport et du port par `oid`/`orderStatus`, coupe-circuit et porte
-pré-live reconstruits, runner canary, sonde testnet de classe C, plan de
-déploiement VPS soumis à part ; tests rouges d'abord, ≤ 12 fichiers par PR,
-chaque PR passe par §1.0bis. Aucun dépôt, aucune clé, aucun ordre avant le
-GO de Vincent. La migration de la Stratégie Positionnement (S2/S3) et
+**Mandat de code MVP 0 (`MACHINE-V2.md` §2quater.6), séquence L1 → L4.**
+**L1 · identité : livré le 2026-09-03, PR ouverte, EN ATTENTE DE REVUE
+INDÉPENDANTE.** Le rapprochement des ordres ouverts et des exécutions passe
+du `cloid` à l'`oid`, `orderStatus(cloid)` existe, l'association
+`cloid ↔ oid` est journalisée, la taxonomie des statuts est fermée
+(`UNKNOWN` par défaut), et **l'inférence « absent des ordres ouverts donc
+jamais abouti » de #407 est retirée** — seul un rejet positif établit la
+non-exécution. Tests rouges d'abord (77 nouveaux), P1–P8 vertes, 42
+mutations 0 survivante, 10 fichiers, aucun appel réel à Hyperliquid
+([dossier §8](machine/EXECUTION-PROPRIETES.md)). **L2 (mise à plat +
+coupe-circuit), L3 (sonde testnet de classe C + porte pré-live) et L4
+(runner canary) ne commencent pas avant le verdict sur L1.** Plan de
+déploiement VPS soumis à part ; ≤ 12 fichiers par PR, chaque PR passe par
+§1.0bis. Aucun dépôt, aucune clé, aucun ordre avant le GO de Vincent. La migration de la Stratégie Positionnement (S2/S3) et
 l'alignement du harnais (§7.7) relèvent de MVP 3, plus tard.
 **Convention de nommage (Vincent 2026-09-01)** : dans la documentation
 humaine, noms descriptifs d'abord — « Stratégie Positionnement »,
@@ -115,9 +122,11 @@ regards, il devient le premier champion (micro-live borné).
 
 ## 4 · Prochaine décision, et le livrable qui la permet
 
-**Revue unique de R5** : faite le 2026-09-03 (sept objections, six
-corrigées, deux arbitrages tranchés) — la spec R5 adjugée est la version
-en vigueur dès le merge de la PR #411. Puis, à
+**Revue de la PR L1** (identité des ordres) : c'est le prochain livrable
+qui débloque quelque chose. Verdict attendu avant toute ouverture de L2.
+La revue unique de R5 est faite (2026-09-03 : sept objections, six
+corrigées, deux arbitrages tranchés) — la spec R5 adjugée est en vigueur
+depuis le merge de la PR #411. Puis, à
 l'issue du mandat MVP 0 : **GO de financement du canary** — livrable =
 porte pré-live verte, mesures de classe C publiées, `CANARY-PLAN.json`
 hashé et pré-enregistré, montant proposé ≤ 50 $ (§2quater.2.5). Le GO

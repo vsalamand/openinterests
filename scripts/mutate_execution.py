@@ -56,6 +56,7 @@ CARRIED = [
     "tests/test_execution_journal.py",
     "tests/test_execution_core.py",
     "tests/test_hl_transport.py",
+    "tests/test_order_identity.py",
 ]
 
 E = f"{MODULE}/execution.py"
@@ -141,9 +142,144 @@ MUTATIONS = [
         book.pop(coin, None)"""},
 
     {"property": "P4", "file": E,
-     "what": "une ligne vivante sans identifiant est écartée",
-     "old": "            murky.add(coin)",
-     "new": "            continue"},
+     "what": "un ordre vivant d'`oid` inconnu est écarté",
+     "old": """        for row in reading["open"]:
+            if read_oid(row.get("oid")) not in by_oid:
+                murky.add(row["coin"])""",
+     "new": """        for row in reading["open"]:
+            if False:
+                murky.add(row["coin"])"""},
+
+    {"property": "L1", "file": E,
+     "what": "une exécution d'`oid` inconnu est écartée en silence",
+     "old": """                murky.add(row["coin"])
+                continue""",
+     "new": """                continue"""},
+
+    {"property": "L1", "file": E,
+     "what": "un accusé sans `oid` redevient un accusé",
+     "old": """        oid = read_oid(answer.get("oid"))
+        if oid is None:""",
+     "new": """        oid = read_oid(answer.get("oid"))
+        if False:"""},
+
+    {"property": "L1", "file": E,
+     "what": "n'importe quelle valeur passe pour un `oid`",
+     "old": """    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return None""",
+     "new": """    if False:
+        return None"""},
+
+    {"property": "L1", "file": E,
+     "what": "un statut non classé est rangé parmi les annulations",
+     "old": "    return STATUS_CLASSES.get(status, STATUS_UNCLASSIFIED)",
+     "new": "    return STATUS_CLASSES.get(status, STATUS_CANCELLED)"},
+
+    {"property": "L1", "file": E,
+     "what": "un statut non terminal permet quand même de conclure",
+     "old": """        if seen["category"] not in TERMINAL_STATUS:
+            return False""",
+     "new": """        if False:
+            return False"""},
+
+    {"property": "L1", "file": E,
+     "what": "l'annulation par liquidation redevient ordinaire",
+     "old": """        if seen["status"] in INCIDENT_STATUSES:
+            return False""",
+     "new": """        if False:
+            return False"""},
+
+    {"property": "L1", "file": E,
+     "what": "un rejet démenti par une exécution est quand même clos",
+     "old": '            if seen["category"] == STATUS_REJECTED and got > _EPS:',
+     "new": '            if False and seen["category"] == STATUS_REJECTED '
+            'and got > _EPS:'},
+
+    {"property": "L1", "file": E,
+     "what": "un second `oid` remplace celui de l'accusé",
+     "old": """            if order["oid"] is not None and order["oid"] != oid:
+                raise ExecutionRefusal(""",
+     "new": """            if False:
+                raise ExecutionRefusal("""},
+
+    {"property": "L1", "file": E,
+     "what": "deux intentions peuvent partager un `oid`",
+     "old": """            order["oid"] = oid
+            by_oid[oid] = cloid""",
+     "new": """            order["oid"] = oid"""},
+
+    {"property": "L1", "file": E,
+     "what": "une ligne de lecture sans `oid` est rendue anonyme",
+     "old": """        oid = read_oid(row.get("oid"))
+        if oid is None:
+            raise ExecutionRefusal(""",
+     "new": """        oid = read_oid(row.get("oid"))
+        if False:
+            raise ExecutionRefusal("""},
+
+    {"property": "L1", "file": E,
+     "what": "tout ordre non résolu passe pour jamais arrivé",
+     "old": '        return order["closed"] == "rejected" '
+            'and order["oid"] is None',
+     "new": '        return True'},
+
+    {"property": "L1", "file": E,
+     "what": "la consultation est remplacée par une supposition",
+     "old": '            consulted[cloid] = self._consult(cloid, order)',
+     "new": '            consulted[cloid] = {"status": "filled",\n'
+            '                                "category": STATUS_EXECUTED,\n'
+            '                                "oid": order["oid"]}'},
+
+    {"property": "L1", "file": E,
+     "what": "un stop déclenché compte encore comme protection",
+     "old": """    protected &= {o["coin"] for o in orders.values()
+                  if o.get("kind") == "stop"
+                  and not o["closed"] and not o["undetermined"]}""",
+     "new": """    protected = set(protected)"""},
+
+    {"property": "L1", "file": T,
+     "what": "une ligne de réponse sans `oid` est filtrée en silence",
+     "old": """    oid = read_oid(row.get("oid"))
+    if oid is None:
+        raise _Unreadable(""",
+     "new": """    oid = read_oid(row.get("oid"))
+    if False:
+        raise _Unreadable("""},
+
+    {"property": "L1", "file": T,
+     "what": "l'`oid` de l'accusé n'est plus lu",
+     "old": '                got = read_oid(body.get("oid"))',
+     "new": '                got = None'},
+
+    {"property": "L1", "file": T,
+     "what": "un accusé nommant deux `oid` en retient un au hasard",
+     "old": """                    if oid is not None and oid != got:""",
+     "new": """                    if False:"""},
+
+    {"property": "L1", "file": T,
+     "what": "n'importe quelle chaîne de statut vaut un succès",
+     "old": """            if status != "success":
+                return {"outcome": UNKNOWN,""",
+     "new": """            if False:
+                return {"outcome": UNKNOWN,"""},
+
+    {"property": "L1", "file": T,
+     "what": "une consultation sans `oid` est quand même exploitée",
+     "old": """    if oid is None:
+        # Sans `oid`, la réponse ne rattache l'ordre à RIEN : ni aux ordres
+        # ouverts, ni aux exécutions. Elle n'est donc pas exploitable.
+        return {"outcome": UNKNOWN,
+                "why": "réponse sans `oid` exploitable"}""",
+     "new": """    if False:
+        return {"outcome": UNKNOWN,
+                "why": "réponse sans `oid` exploitable"}"""},
+
+    {"property": "L1", "file": T,
+     "what": "une réponse de consultation inattendue devient un REFUS",
+     "old": """    if outer != "order":
+        return {"outcome": UNKNOWN,""",
+     "new": """    if outer != "order":
+        return {"outcome": REJECTED,"""},
 
     {"property": "P4", "file": T,
      "what": "seul le statut de surface est lu",

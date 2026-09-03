@@ -19,6 +19,24 @@ LA SEULE ERREUR QUI COÛTE DE L'ARGENT RÉEL
 Croire plat ce qui ne l'est pas. Tout le reste se rattrape ; une position
 oubliée sur un exchange, non.
 
+DEUX IDENTIFIANTS, ET ILS NE DISENT PAS LA MÊME CHOSE (§2ter, lot L1)
+----------------------------------------------------------------------
+Le `cloid` est l'identité de l'INTENTION : nous le dérivons, il est écrit
+avant tout appel réseau, et il ne prouve rien sur l'exchange. L'`oid` est
+l'identité du FAIT D'EXCHANGE : l'exchange le donne à l'acceptation, et
+c'est la SEULE clé que portent les ordres ouverts et les exécutions. Tout
+le rapprochement passe donc par l'`oid` ; le `cloid` sert à retrouver
+l'`oid` par `orderStatus` quand l'accusé s'est perdu.
+
+Trois conséquences, et chacune a son test :
+
+  - une réponse sans `oid` lisible N'EST PAS un accusé ;
+  - un `oid` que le journal ne connaît pas rend le coin INDÉTERMINÉ — il
+    n'est jamais ignoré, jamais attribué par ressemblance ;
+  - `unknownOid` ne devient JAMAIS « jamais arrivé », et l'absence d'un
+    ordre parmi les ordres ouverts n'établit rien. Seul un rejet positif
+    de l'exchange établit la non-exécution.
+
 CINQ PHASES, ET AUCUNE TABLE D'ARCS
 ------------------------------------
 La spécification gelée nomme cinq phases et les ordonne. Une phase ne
@@ -54,9 +72,11 @@ lequel un appelant peut inventer une position.
 
 CE QUE CE MODULE NE FAIT PAS, ET C'EST DÉLIBÉRÉ
 ------------------------------------------------
-Ni coupe-circuit, ni surveillance, ni porte pré-live, ni sonde testnet.
-Cette livraison est un noyau d'exécution vérifié, pas un exécuteur terminé
-— et les deux ne se ressemblent que de loin.
+Ni coupe-circuit, ni surveillance, ni porte pré-live, ni sonde testnet, ni
+le protocole de mise à plat complet de §2ter.2.6 — `close_position` est
+encore celui de #407, et L2 le supersédera. Cette livraison est un noyau
+d'exécution vérifié, pas un exécuteur terminé — et les deux ne se
+ressemblent que de loin.
 """
 from __future__ import annotations
 
@@ -91,6 +111,92 @@ EVENTS = ("target", "ack", "fill", "closed", "undetermined", "reconciled",
 ACCEPTED, REJECTED, UNKNOWN = "accepted", "rejected", "unknown"
 
 _EPS = 1e-12
+
+
+# ------------------------------------------- la taxonomie des statuts
+
+#: Les sept classes de `MACHINE-V2.md` §2ter.4.3. Une classe dit ce que
+#: l'exécuteur a le droit de CONCLURE, jamais ce qu'il aimerait croire.
+STATUS_LIVE = "live"                    # `open` : en vie, rien n'est libéré
+STATUS_TRIGGERED = "triggered"          # la suite n'est pas documentée
+STATUS_EXECUTED = "executed"            # terminal, à rapprocher des fills
+STATUS_CANCELLED = "cancelled"          # terminal, NE PROUVE PAS zéro fill
+STATUS_REJECTED = "rejected_by_exchange"  # rejet positif : non-exécution
+STATUS_ABSENT = "absent"                # `unknownOid` : INDÉTERMINÉ
+STATUS_UNCLASSIFIED = "unclassified"    # tout le reste : UNKNOWN
+
+#: Les seules classes qui autorisent à clore un ordre. `STATUS_ABSENT` n'en
+#: est PAS : « ordre absent » n'est pas « ordre qui n'a jamais existé ».
+TERMINAL_STATUS = (STATUS_EXECUTED, STATUS_CANCELLED, STATUS_REJECTED)
+
+#: LA TABLE OFFICIELLE, RECOPIÉE DE §2ter.4.3 ET FERMÉE. Elle a été classée
+#: « une fois pour toutes » : déplacer un statut d'une classe à l'autre
+#: change ce que la machine s'autorise à conclure, donc c'est une révision
+#: hashée de la spec, jamais une retouche de code.
+STATUS_CLASSES = {
+    "open": STATUS_LIVE,
+    "triggered": STATUS_TRIGGERED,
+    "filled": STATUS_EXECUTED,
+    "canceled": STATUS_CANCELLED,
+    "marginCanceled": STATUS_CANCELLED,
+    "vaultWithdrawalCanceled": STATUS_CANCELLED,
+    "openInterestCapCanceled": STATUS_CANCELLED,
+    "selfTradeCanceled": STATUS_CANCELLED,
+    "reduceOnlyCanceled": STATUS_CANCELLED,
+    "siblingFilledCanceled": STATUS_CANCELLED,
+    "delistedCanceled": STATUS_CANCELLED,
+    "liquidatedCanceled": STATUS_CANCELLED,
+    "scheduledCancel": STATUS_CANCELLED,
+    "rejected": STATUS_REJECTED,
+    "tickRejected": STATUS_REJECTED,
+    "minTradeNtlRejected": STATUS_REJECTED,
+    "perpMarginRejected": STATUS_REJECTED,
+    "reduceOnlyRejected": STATUS_REJECTED,
+    "badAloPxRejected": STATUS_REJECTED,
+    "iocCancelRejected": STATUS_REJECTED,
+    "badTriggerPxRejected": STATUS_REJECTED,
+    "marketOrderNoLiquidityRejected": STATUS_REJECTED,
+    "positionIncreaseAtOpenInterestCapRejected": STATUS_REJECTED,
+    "positionFlipAtOpenInterestCapRejected": STATUS_REJECTED,
+    "tooAggressiveAtOpenInterestCapRejected": STATUS_REJECTED,
+    "openInterestIncreaseRejected": STATUS_REJECTED,
+    "insufficientSpotBalanceRejected": STATUS_REJECTED,
+    "oracleRejected": STATUS_REJECTED,
+    "perpMaxPositionRejected": STATUS_REJECTED,
+    "unknownOid": STATUS_ABSENT,
+}
+
+#: Les statuts qui sont un INCIDENT et pas un aléa. Le protocole complet
+#: (mise à plat puis BLOCK, §2ter.2.6) appartient au lot suivant ; ici on
+#: tient le minimum qui ne se rattrape pas : le coin ne se libère pas.
+INCIDENT_STATUSES = frozenset({"liquidatedCanceled"})
+
+
+def classify_status(status) -> str:
+    """La classe d'un statut `orderStatus`, `UNKNOWN` par défaut.
+
+    « Tout statut absent de cette table — Y COMPRIS TOUT STATUT AJOUTÉ PAR
+    L'EXCHANGE APRÈS R4 — vaut `UNKNOWN`, coin INDÉTERMINÉ. » Deviner la
+    classe d'un statut inconnu à sa ressemblance (« ça finit par
+    `Canceled`, donc c'est une annulation ») est la manière la plus
+    naturelle de libérer un coin sur un fait qu'on n'a pas lu.
+    """
+    if not isinstance(status, str):
+        return STATUS_UNCLASSIFIED
+    return STATUS_CLASSES.get(status, STATUS_UNCLASSIFIED)
+
+
+def read_oid(value) -> "int | None":
+    """L'`oid` d'exchange, ou `None` s'il n'y en a pas d'exploitable.
+
+    C'est un entier u64 (documenté). Une chaîne, un flottant, un booléen ne
+    se rapprochent de rien : les accepter ferait échouer EN SILENCE le
+    rapprochement des ordres ouverts et des exécutions, qui ne portent que
+    cette clé.
+    """
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return None
+    return value
 
 
 class ExecutionRefusal(Exception):
@@ -385,6 +491,10 @@ def _derive(lines: list) -> dict:
     net: dict = {}
     murky_coins: set = set()
     protected: set = set()
+    #: L'ANNUAIRE DU RAPPROCHEMENT : `oid` d'exchange → `cloid` d'intention.
+    #: Il ne vient que du journal — jamais de la mémoire, jamais d'une
+    #: ressemblance de coin, de taille ou de sens.
+    by_oid: dict = {}
 
     def _move(order, coin, delta):
         net[coin] = net.get(coin, 0.0) + delta
@@ -423,7 +533,7 @@ def _derive(lines: list) -> dict:
                 "intent": line.get("intent"),
                 "reduce_only": bool(line.get("reduce_only")),
                 "kind": line.get("kind"),
-                "phase": TARGET, "filled": 0.0,
+                "phase": TARGET, "filled": 0.0, "oid": None,
                 "closed": None, "undetermined": False}
             net.setdefault(line.get("coin"), 0.0)
             continue
@@ -439,6 +549,30 @@ def _derive(lines: list) -> dict:
                 "intention journalisée")
 
         if event == "ack":
+            # « Une réponse sans `oid` lisible n'est pas un accusé »
+            # (§2ter.2.2). Un accusé amputé de sa clé décrirait un ordre
+            # qu'on ne pourra plus jamais rapprocher : ni des ordres
+            # ouverts, ni des exécutions, qui ne portent QUE l'`oid`.
+            oid = read_oid(line.get("oid"))
+            if oid is None:
+                raise ExecutionRefusal(
+                    f"journal ligne {n} : accusé sans `oid` exploitable "
+                    f"({line.get('oid')!r}) — ce n'est pas un accusé, et "
+                    "l'ordre qu'il décrit ne se rapproche de rien")
+            if order["oid"] is not None and order["oid"] != oid:
+                raise ExecutionRefusal(
+                    f"journal ligne {n} : {cloid} porte déjà l'oid "
+                    f"{order['oid']} et s'en voit attribuer {oid} — on ne "
+                    "sait plus lequel porte la position ; l'ambiguïté se "
+                    "refuse, elle ne se départage pas")
+            if by_oid.get(oid, cloid) != cloid:
+                raise ExecutionRefusal(
+                    f"journal ligne {n} : l'oid {oid} désigne déjà "
+                    f"{by_oid[oid]} — deux intentions sous une même "
+                    "identité d'exchange rendraient chaque exécution "
+                    "attribuable à deux ordres")
+            order["oid"] = oid
+            by_oid[oid] = cloid
             order["phase"] = _at_least(order["phase"], SUBMITTED)
         elif event == "fill":
             got = float(line.get("qty") or 0.0)
@@ -457,13 +591,22 @@ def _derive(lines: list) -> dict:
         elif event == "stop":
             protected.add(order["coin"])
 
+    # UNE PROTECTION N'EST PRÉSUMÉE EN PLACE QUE TANT QUE SON ORDRE VIT.
+    # `triggered` en particulier n'est pas documenté au-delà de « Trigger
+    # order triggered » (§2ter.4.3) : même `oid` ou ordre enfant, exécution
+    # ou repos, nul ne sait. Un stop déclenché, clos ou indéterminé qui
+    # continuerait de compter comme protection serait une alerte éteinte.
+    protected &= {o["coin"] for o in orders.values()
+                  if o.get("kind") == "stop"
+                  and not o["closed"] and not o["undetermined"]}
+
     book: dict = {c: v for c, v in net.items() if c}
     for order in orders.values():
         if order["undetermined"]:
             murky_coins.add(order["coin"])
     for coin in murky_coins:
         book[coin] = UNDETERMINED
-    return {"orders": orders, "exposure": book,
+    return {"orders": orders, "exposure": book, "by_oid": by_oid,
             "undetermined_coins": murky_coins, "protected": protected}
 
 
@@ -646,6 +789,107 @@ class Executor:
             f"{cloid} : annulation sans réponse — issue INDÉTERMINÉE, "
             "réconcilier avant toute action sur ce coin", outcome=UNKNOWN)
 
+    # -- la consultation ------------------------------------------------
+    def order_status(self, cloid: str) -> dict:
+        """`orderStatus(user, cloid)` — RETROUVER un ordre par son identité
+        d'intention, et ranger ce que l'exchange en dit.
+
+        C'est le chemin de retour de l'accusé perdu (§2ter.2.3) : la requête
+        accepte le `cloid` hexadécimal, et sa réponse établit l'association
+        `cloid ↔ oid` A POSTERIORI. L'association est ÉCRITE, donc relue du
+        journal au redémarrage et jamais d'un souvenir de processus.
+
+        ELLE NE CLÔT RIEN. Une consultation est une lecture : elle apprend
+        l'identité, et elle bloque le coin quand ce qu'elle lit ne permet
+        pas de conclure. Rapprocher les exécutions et la position — donc
+        libérer — appartient à `reconcile`, qui les lit dans la MÊME
+        opération (§2ter.4.1).
+        """
+        state = _derive(self.journal.read())
+        order = state["orders"].get(cloid)
+        if order is None:
+            raise ExecutionRefusal(f"{cloid} n'a aucune intention journalisée")
+        seen = self._consult(cloid, order)
+        for record in self._identity_records(cloid, order, seen):
+            self.journal.append(record)
+        return {"outcome": ACCEPTED, "status": seen["status"],
+                "category": seen["category"],
+                "oid": order["oid"] if order["oid"] is not None
+                else seen["oid"]}
+
+    def _consult(self, cloid, order) -> dict:
+        """La lecture seule. Elle n'écrit rien : l'appelant écrit après
+        avoir validé TOUTE sa lecture, jamais au milieu."""
+        answer = self.transport.order_status(cloid)
+        outcome = _outcome(answer)
+        if outcome != ACCEPTED:
+            raise ExecutionRefusal(
+                f"{cloid} : consultation {outcome!r} — rien n'est établi, "
+                "et rien n'est écrit", outcome=outcome)
+        status = answer.get("status")
+        oid = read_oid(answer.get("oid"))
+        if oid is not None and order["oid"] is not None \
+                and oid != order["oid"]:
+            # L'association a posteriori CONFIRME celle de l'accusé ; elle
+            # ne la remplace pas. Deux `oid` pour une intention signifient
+            # qu'on ne sait plus lequel porte la position.
+            return {"status": status, "category": STATUS_UNCLASSIFIED,
+                    "oid": None,
+                    "why": (f"l'exchange rend l'oid {oid} pour {cloid}, "
+                            f"accusé sous {order['oid']}")}
+        return {"status": status, "category": classify_status(status),
+                "oid": oid}
+
+    def _identity_records(self, cloid, order, seen) -> list:
+        """Ce qu'une consultation donne le droit d'écrire : l'association
+        apprise, et l'indétermination quand rien ne permet de conclure.
+        Jamais un sort."""
+        out = []
+        if seen["oid"] is not None and order["oid"] is None:
+            out.append({"event": "ack", "cloid": cloid, "coin": order["coin"],
+                        "oid": seen["oid"], "candidate": self.candidate,
+                        "why": "association établie par orderStatus(cloid)"})
+        if self._conclusive(order, seen) or order["undetermined"]:
+            return out
+        out.append({"event": "undetermined", "cloid": cloid,
+                    "coin": order["coin"], "candidate": self.candidate,
+                    "why": seen.get("why") or
+                    f"statut {seen['status']!r} ({seen['category']}) — "
+                    "rien n'est conclu"})
+        return out
+
+    @staticmethod
+    def _never_existed(order) -> bool:
+        """L'ordre que l'exchange a refusé À L'ENVOI, sans jamais lui donner
+        d'identité.
+
+        §2ter.4.2 *(i)* : `statuses[i].error` sans `oid` — « l'ordre n'a
+        jamais existé chez l'exchange : c'est le seul “jamais arrivé” ». Le
+        fait est déjà positif, et il n'y a pas d'`oid` par lequel une
+        exécution pourrait lui être rattachée. L'interroger quand même
+        rendrait `unknownOid`, donc INDÉTERMINÉ, donc un coin sain bloqué
+        pour toujours par une réponse qui n'apprend rien.
+        """
+        return order["closed"] == "rejected" and order["oid"] is None
+
+    @staticmethod
+    def _conclusive(order, seen) -> bool:
+        """Un statut permet-il de conclure quelque chose ?
+
+        `open` : oui, l'ordre est vivant, rien n'est libéré. Un statut
+        terminal : oui, sous réserve du rapprochement des exécutions. Tout
+        le reste — `triggered`, `unknownOid`, un statut non classé, une
+        annulation par liquidation, un ordre terminal sans `oid` pour le
+        rapprocher — NON, et le coin reste INDÉTERMINÉ.
+        """
+        if seen["status"] in INCIDENT_STATUSES:
+            return False
+        if seen["category"] == STATUS_LIVE:
+            return True
+        if seen["category"] not in TERMINAL_STATUS:
+            return False
+        return (order["oid"] is not None) or (seen["oid"] is not None)
+
     # -- la réconciliation ----------------------------------------------
     def reconcile(self) -> dict:
         """Comparer notre vue à celle de l'exchange, et écrire l'écart.
@@ -673,67 +917,135 @@ class Executor:
                 "les ordres ouverts ne prouve pas qu'il n'a jamais abouti",
                 outcome=UNKNOWN)
 
+        state = _derive(self.journal.read())
+        orders = state["orders"]
+
+        # ---- 1. les ordres ouverts, lus par leur `oid` ----------------
         murky, live = set(), set()
         for row in reading["open"]:
-            if row.get("cloid"):
-                live.add(row["cloid"])
-                continue
-            coin = row.get("coin")
-            if not coin:
-                raise ExecutionRefusal(
-                    "l'exchange rend un ordre VIVANT qu'on ne sait même pas "
-                    "situer : sans coin, l'indétermination ne se borne à "
-                    "rien, et la borner quand même déclarerait sûres des "
-                    "expositions qu'on ne sait pas situer", outcome=UNKNOWN)
-            # Toute la réconciliation retrouve les ordres par leur
-            # identifiant. Un ordre vivant SANS identifiant exploitable
-            # n'est plus retrouvé — il serait alors résolu en « jamais
-            # abouti », donc plat. Le coin entier devient indéterminé.
-            murky.add(coin)
+            live.add(self._row_key(row, "un ordre VIVANT"))
 
-        got_by_id: dict = {}
+        # ---- 2. la consultation de tout ordre que la lecture ne situe
+        #         pas comme vivant. L'ABSENCE N'ÉTABLIT RIEN (§2ter.4.2) :
+        #         seul l'exchange, interrogé, dit ce qu'un ordre est devenu.
+        consulted: dict = {}
+        for cloid, order in sorted(orders.items()):
+            if order["phase"] == RECONCILED or self._never_existed(order):
+                continue
+            if order["oid"] is not None and order["oid"] in live:
+                continue                     # l'exchange le montre vivant
+            consulted[cloid] = self._consult(cloid, order)
+
+        # ---- 3. l'annuaire `oid` → intention, complété par ce que la
+        #         consultation vient d'apprendre.
+        by_oid, learned = dict(state["by_oid"]), {}
+        for cloid, seen in sorted(consulted.items()):
+            oid = seen["oid"]
+            if oid is None:
+                continue
+            if by_oid.get(oid, cloid) != cloid:
+                raise ExecutionRefusal(
+                    f"l'oid {oid} désignerait à la fois {by_oid[oid]} et "
+                    f"{cloid} — l'ambiguïté se refuse, elle ne se départage "
+                    "pas", outcome=UNKNOWN)
+            by_oid[oid] = cloid
+            if orders[cloid]["oid"] is None:
+                learned[cloid] = oid
+
+        # ---- 4. ce que la lecture ne sait rattacher à aucune intention
+        for row in reading["open"]:
+            if read_oid(row.get("oid")) not in by_oid:
+                murky.add(row["coin"])
+        got_by_oid: dict = {}
         for row in fills:
-            cloid = row.get("cloid")
-            if cloid:
-                got_by_id[cloid] = got_by_id.get(cloid, 0.0) + \
-                    float(row.get("qty") or 0.0)
+            oid = self._row_key(row, "une EXÉCUTION")
+            if oid not in by_oid:
+                # Quelqu'un porte cette position. #407 laissait tomber la
+                # ligne en silence : elle disparaissait du livre, ce qui est
+                # « croire plat ce qui ne l'est pas ».
+                murky.add(row["coin"])
+                continue
+            got_by_oid[oid] = got_by_oid.get(oid, 0.0) + \
+                float(row.get("qty") or 0.0)
 
         # ---- à partir d'ici seulement, on écrit -----------------------
-        state = _derive(self.journal.read())
+        blocked = set()
+        for cloid, oid in sorted(learned.items()):
+            self.journal.append({
+                "event": "ack", "cloid": cloid, "coin": orders[cloid]["coin"],
+                "oid": oid, "candidate": self.candidate,
+                "why": "association établie par orderStatus(cloid)"})
+
         known = state["undetermined_coins"]
         for coin in sorted(murky - known):
             self.journal.append({
                 "event": "undetermined", "coin": coin,
                 "candidate": self.candidate,
-                "why": ("l'exchange rend un ordre VIVANT sans identifiant "
-                        "exploitable : l'exposition de ce coin n'est pas "
-                        "mesurable")})
+                "why": ("l'exchange rend un ordre ou une exécution dont "
+                        "l'`oid` n'est rattaché à aucune intention : "
+                        "l'exposition de ce coin n'est pas mesurable")})
         for coin in sorted(known - murky):
             self.journal.append({"event": "undetermined", "coin": coin,
                                  "resolved": True, "candidate": self.candidate,
                                  "why": "lecture redevenue exploitable"})
 
-        for cloid, order in sorted(state["orders"].items()):
+        for cloid, order in sorted(orders.items()):
             if order["phase"] == RECONCILED or order["coin"] in murky:
                 continue
-            got = got_by_id.get(cloid, 0.0)
+            oid = order["oid"] if order["oid"] is not None \
+                else learned.get(cloid)
+            got = got_by_oid.get(oid, 0.0) if oid is not None else 0.0
             if got > order["filled"] + _EPS:
                 self.journal.append({
                     "event": "fill", "cloid": cloid, "coin": order["coin"],
                     "qty": got - order["filled"], "total": order["qty"],
                     "candidate": self.candidate, "why": "établi par l'exchange"})
-            if cloid in live:
+            if oid is not None and oid in live:
                 continue                     # toujours en vol, rien à clore
-            if order["filled"] <= _EPS and got <= _EPS and not order["closed"]:
+            seen = consulted.get(cloid)
+            if seen is None:
+                if self._never_existed(order):
+                    # Le refus à l'envoi a DÉJÀ établi le fait, positivement
+                    # (§2ter.4.2 (i)) : il ne reste rien à demander.
+                    self.journal.append({"event": "reconciled",
+                                         "cloid": cloid,
+                                         "coin": order["coin"],
+                                         "candidate": self.candidate})
+                continue                     # sinon : vivant, rien à clore
+            if seen["category"] == STATUS_LIVE:
+                continue                     # l'exchange le dit en vie
+            if not self._conclusive(order, seen):
+                # `unknownOid`, `triggered`, statut non classé, incident :
+                # rien n'est conclu, et surtout pas « jamais abouti ».
+                blocked.add(order["coin"])
+                if not order["undetermined"]:
+                    self.journal.append({
+                        "event": "undetermined", "cloid": cloid,
+                        "coin": order["coin"], "candidate": self.candidate,
+                        "why": seen.get("why") or
+                        f"statut {seen['status']!r} ({seen['category']}) — "
+                        "rien n'est conclu"})
+                continue
+            if seen["category"] == STATUS_REJECTED and got > _EPS:
+                # « un fill trouvé est un désaccord » (§2ter.4.2).
+                blocked.add(order["coin"])
+                self.journal.append({
+                    "event": "undetermined", "cloid": cloid,
+                    "coin": order["coin"], "candidate": self.candidate,
+                    "why": (f"rejet {seen['status']!r} démenti par "
+                            f"{got} exécuté(s) sur l'oid {oid}")})
+                continue
+            if seen["category"] == STATUS_REJECTED and not order["closed"]:
                 self.journal.append({
                     "event": "closed", "cloid": cloid, "coin": order["coin"],
-                    "reason": "never_landed", "candidate": self.candidate,
-                    "why": ("absent des ordres ouverts ET absent d'un "
-                            "historique d'exécutions lisible")})
+                    "reason": "rejected", "candidate": self.candidate,
+                    "why": (f"rejet positif de l'exchange : "
+                            f"{seen['status']!r}")})
             self.journal.append({"event": "reconciled", "cloid": cloid,
                                  "coin": order["coin"],
                                  "candidate": self.candidate})
 
+        murky |= blocked
         drift = self._drift(reading["positions"], murky)
         for row in drift:
             # Le désaccord ne se tranche pas en faveur de l'un des deux : il
@@ -747,6 +1059,31 @@ class Executor:
         return {"outcome": ACCEPTED, "drift": drift,
                 "undetermined_coins": sorted(murky | {d["coin"]
                                                       for d in drift})}
+
+    @staticmethod
+    def _row_key(row, what) -> int:
+        """L'`oid` d'une ligne de lecture, ou un refus de la lecture ENTIÈRE.
+
+        §2ter.3.4 : « une ligne sans `oid` lisible (ou sans coin) rend la
+        lecture entière inutilisable : UNKNOWN, jamais filtrée ».
+        `openOrders` et `userFills` portent l'`oid` — son absence est une
+        réponse malformée, pas un ordre anonyme, et la filtrer ferait
+        disparaître ce qu'elle décrivait.
+        """
+        oid = read_oid(row.get("oid"))
+        if oid is None:
+            raise ExecutionRefusal(
+                f"l'exchange rend {what} sans `oid` exploitable "
+                f"({row.get('oid')!r}) — la lecture entière est "
+                "inutilisable ; ce qu'on ne sait pas lire n'est jamais une "
+                "liste vide", outcome=UNKNOWN)
+        if not row.get("coin"):
+            raise ExecutionRefusal(
+                f"l'exchange rend {what} qu'on ne sait même pas situer : "
+                "sans coin, l'indétermination ne se borne à rien, et la "
+                "borner quand même déclarerait sûres des expositions qu'on "
+                "ne sait pas situer", outcome=UNKNOWN)
+        return oid
 
     def _drift(self, positions, murky) -> list:
         """La dérive se mesure sur le NET par coin, une seule fois, après
@@ -804,8 +1141,24 @@ class Executor:
                 f"{cloid} : envoi sans réponse — issue INDÉTERMINÉE, "
                 "réconcilier avant toute action sur ce coin", outcome=UNKNOWN)
 
+        oid = read_oid(answer.get("oid"))
+        if oid is None:
+            # §2ter.2.2 : « une réponse sans `oid` lisible n'est pas un
+            # accusé ». Le ranger dans « accepté » donnerait un ordre qu'on
+            # croit soumis et qu'on ne pourra plus retrouver — ni parmi les
+            # ordres ouverts, ni parmi les exécutions. L'issue est INCONNUE,
+            # et `orderStatus(cloid)` est le seul chemin de retour.
+            self.journal.append({"event": "undetermined", "cloid": cloid,
+                                 "coin": coin, "candidate": self.candidate,
+                                 "why": "accusé sans `oid` exploitable"})
+            raise ExecutionRefusal(
+                f"{cloid} : accusé sans `oid` exploitable "
+                f"({answer.get('oid')!r}) — ce n'est pas un accusé ; issue "
+                "INDÉTERMINÉE, retrouver l'ordre par `orderStatus(cloid)`",
+                outcome=UNKNOWN)
+
         self.journal.append({"event": "ack", "cloid": cloid, "coin": coin,
-                             "candidate": self.candidate})
+                             "oid": oid, "candidate": self.candidate})
         if kind:
             self.journal.append({"event": "stop", "cloid": cloid,
                                  "coin": coin, "trigger_px": trigger_px,

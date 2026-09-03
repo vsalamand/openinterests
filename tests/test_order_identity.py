@@ -1,0 +1,967 @@
+"""LE CONTRAT D'IDENTITÉ DES ORDRES — clause par clause, hors ligne.
+
+`MACHINE-V2.md` §2ter.2 à §2ter.4, lot **L1** de §2quater.6. Chaque test de
+ce fichier matérialise UNE clause du texte gelé, et son nom dit laquelle.
+
+CE QUE CE FICHIER TIENT, ET QUE #407 NE TENAIT PAS
+---------------------------------------------------
+#407 rapproche les ordres ouverts et les exécutions par le `cloid` — un
+contrat que la documentation d'Hyperliquid n'établit nulle part
+(§2ter.3.1, classe D). Ici l'identité du FAIT D'EXCHANGE est l'`oid`, et le
+`cloid` ne sert qu'à retrouver l'`oid` quand l'accusé s'est perdu.
+
+LES QUATRE MENSONGES QUE CES TESTS INTERDISENT
+------------------------------------------------
+1. « l'ordre n'est pas dans les ordres ouverts, donc il n'a jamais
+   abouti » — l'absence n'établit rien (§2ter.4.2) ;
+2. « le statut est terminal, donc il n'y a pas eu d'exécution » — toute la
+   famille des annulations peut suivre un partiel (§2ter.4.1) ;
+3. « `unknownOid` veut dire jamais arrivé » — son sens pour un ordre qu'on
+   vient d'envoyer n'est pas documenté (§2ter.2.4) ;
+4. « ce statut inconnu ressemble à une annulation » — tout statut absent de
+   la table vaut `UNKNOWN` (§2ter.4.3).
+
+AUCUN APPEL RÉEL À HYPERLIQUID
+-------------------------------
+Le transport est injecté. Ce qui est vérifié est un effet : des lignes de
+journal, une exposition rendue, des ordres REÇUS par le transport, une
+lecture refusée.
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from openinterests.research.machine import execution as X        # noqa: E402
+from openinterests.research.machine import hl_transport as HL    # noqa: E402
+from tests.crash_harness import crash_after, every_crash_point   # noqa: E402
+
+CAND = "M1-C1-V2"
+BOUNDARY = 1788336000
+ACCOUNT = "0x00000000000000000000000000000000000000ff"
+
+#: L'`oid` que le faux exchange rend par défaut à l'acceptation.
+OID = 991_733
+
+
+class FakeExchange:
+    """L'exchange, piloté fait par fait — et il rend des `oid`.
+
+    Il enregistre ce qu'il a REÇU : les ordres partis, les annulations, les
+    consultations. C'est l'oracle de « rien n'est parti » et de « la
+    consultation a bien eu lieu ».
+    """
+
+    def __init__(self):
+        self.placed, self.cancelled, self.consulted = [], [], []
+        self.snapshots = 0
+        self.place_outcome = "accepted"
+        self.place_oid = OID
+        self.place_filled = None
+        self.cancel_outcome = "accepted"
+        self.snapshot_outcome = "accepted"
+        self.unavailable = False
+        self.open_rows, self.positions, self.fills = [], [], []
+        #: `cloid` → réponse de `orderStatus`. Le défaut est le seul honnête :
+        #: l'exchange ne connaît pas cet ordre, et ça n'établit RIEN.
+        self.statuses: dict = {}
+
+    def _guard(self):
+        if self.unavailable:
+            raise X.TransportUnavailable("rien à signer — rien n'a été demandé")
+
+    def place(self, order):
+        self._guard()
+        self.placed.append(dict(order))
+        out = {"outcome": self.place_outcome}
+        if self.place_outcome == "accepted":
+            if self.place_oid is not None:
+                out["oid"] = self.place_oid
+            if self.place_filled is not None:
+                out["filled_qty"] = self.place_filled
+        return out
+
+    def cancel(self, cloid, coin):
+        self._guard()
+        self.cancelled.append((cloid, coin))
+        return {"outcome": self.cancel_outcome}
+
+    def order_status(self, cloid):
+        self._guard()
+        self.consulted.append(cloid)
+        return dict(self.statuses.get(
+            cloid, {"outcome": "accepted", "status": "unknownOid",
+                    "oid": None}))
+
+    def snapshot(self):
+        self._guard()
+        self.snapshots += 1
+        if self.snapshot_outcome != "accepted":
+            return {"outcome": self.snapshot_outcome}
+        return {"outcome": "accepted",
+                "open": [dict(r) for r in self.open_rows],
+                "positions": [dict(p) for p in self.positions],
+                "fills": (None if self.fills is None
+                          else [dict(f) for f in self.fills])}
+
+    # -- mise en scène --------------------------------------------------
+    def says(self, cloid, status, oid=OID, outcome="accepted"):
+        self.statuses[cloid] = {"outcome": outcome, "status": status,
+                                "oid": oid}
+
+    def flat(self):
+        self.positions, self.fills, self.open_rows = [], [], []
+
+
+@pytest.fixture
+def core(tmp_path):
+    x = FakeExchange()
+    return X.Executor(X.Journal(tmp_path / "orders.jsonl"), x,
+                      candidate=CAND), x
+
+
+def _opened(e, x, coin="BTC", side=1, qty=1.0, boundary=BOUNDARY):
+    """Une intention envoyée et accusée. Rend son `cloid`."""
+    return e.open_position(coin=coin, side=side, qty=qty,
+                           boundary=boundary)["cloid"]
+
+
+def _events(e):
+    return [ln["event"] for ln in e.journal.read()]
+
+
+# ============================================================================
+# §2ter.2.2 · l'accusé, et l'association `cloid ↔ oid` écrite AVANT la suite
+# ============================================================================
+
+def test_an_acknowledgement_carries_the_exchange_identifier_it_was_given(core):
+    """§2ter.2.2 — sur `resting` ou `filled`, l'association `cloid ↔ oid`
+    est écrite durablement. Le `cloid` identifie l'INTENTION ; l'`oid`
+    identifie le FAIT D'EXCHANGE, et c'est lui qui rapproche tout le
+    reste."""
+    e, x = core
+    cid = _opened(e, x)
+    acks = [ln for ln in e.journal.read() if ln["event"] == "ack"]
+    assert [ln.get("oid") for ln in acks] == [OID]
+    assert e.orders()[cid]["oid"] == OID
+
+
+def test_an_answer_without_a_readable_identifier_is_not_an_acknowledgement(
+        core):
+    """§2ter.2.2 — « une réponse sans `oid` lisible n'est pas un accusé ».
+
+    L'accepter en ferait un ordre qu'on croit soumis et qu'on ne pourra
+    plus jamais rapprocher : ni des ordres ouverts, ni des exécutions, qui
+    ne portent que l'`oid`.
+    """
+    e, x = core
+    x.place_oid = None
+    with pytest.raises(X.ExecutionRefusal) as caught:
+        e.open_position(coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
+    assert caught.value.outcome == X.UNKNOWN
+    assert "ack" not in _events(e)
+    assert e.exposure()["BTC"] is X.UNDETERMINED
+
+
+@pytest.mark.parametrize("junk", [None, "77", 77.5, True, [], {}])
+def test_an_identifier_that_is_not_a_whole_number_is_no_identifier(tmp_path,
+                                                                   junk):
+    """§2ter.2.2 / §2ter.5 classe A — l'`oid` est un entier u64. Une chaîne,
+    un flottant ou un booléen ne se rapprochent de rien : les ranger comme
+    un identifiant ferait échouer le rapprochement en silence."""
+    x = FakeExchange()
+    x.place_oid = junk
+    e = X.Executor(X.Journal(tmp_path / f"oid-{type(junk).__name__}.jsonl"),
+                   x, candidate=CAND)
+    with pytest.raises(X.ExecutionRefusal):
+        e.open_position(coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
+    assert "ack" not in _events(e), junk
+
+
+def test_the_association_is_durable_before_the_next_call_to_the_transport(
+        tmp_path):
+    """§2ter.2.2 *testable* — « le journal porte `ack{cloid, oid}` AVANT le
+    prochain appel au transport ».
+
+    L'oracle est LE FICHIER, relu au moment exact où le second ordre part —
+    pas un souvenir du processus, ni l'état rendu par l'objet. Un `fsync`
+    est exigé en plus entre les deux appels : `flush()` seul ne vide que le
+    tampon de Python.
+    """
+    x = FakeExchange()
+    path = tmp_path / "o.jsonl"
+    real_place, on_disk, ops = x.place, [], []
+
+    with crash_after(10 ** 6, root=tmp_path) as counter:
+        def watched(order):
+            on_disk.append(path.read_text(encoding="utf-8")
+                           if path.exists() else "")
+            ops.append(list(counter.log))
+            return real_place(order)
+
+        x.place = watched
+        e = X.Executor(X.Journal(path), x, candidate=CAND)
+        e.open_position(coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
+        e.open_position(coin="ETH", side=1, qty=1.0, boundary=BOUNDARY)
+
+    assert len(on_disk) == 2, "le transport n'a pas été appelé deux fois"
+    lines = [json.loads(ln) for ln in on_disk[1].splitlines() if ln.strip()]
+    acks = [ln for ln in lines if ln["event"] == "ack"]
+    assert [ln.get("oid") for ln in acks] == [OID], (
+        f"l'association n'était pas dans le fichier quand l'ordre suivant "
+        f"est parti : {lines}")
+    between = ops[1][len(ops[0]):]
+    assert [op for op in between if op.startswith("fsync")], (
+        f"l'écriture n'a pas été mise sur disque : {between}")
+
+
+def test_no_crash_can_leave_an_acknowledgement_without_its_identifier(
+        tmp_path):
+    """§2ter.2.2 sous panne (P1/P8 étendues à la frontière d'accusé).
+
+    On tue le processus à chaque écriture d'un envoi. À aucun point de
+    panne le journal ne rend un accusé amputé de son `oid` : soit
+    l'association est là entière, soit elle n'est pas là du tout et l'ordre
+    reste INDÉTERMINÉ. Un accusé sans `oid` serait un ordre définitivement
+    irrapprochable.
+    """
+    made, n_dirs = {}, [0]
+
+    def prepare():
+        d = tmp_path / f"ack-{n_dirs[0]}"
+        n_dirs[0] += 1
+        d.mkdir()
+        return d
+
+    def act(d):
+        x = FakeExchange()
+        made[d] = x
+        X.Executor(X.Journal(d / "orders.jsonl"), x,
+                   candidate=CAND).open_position(
+                       coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
+
+    points = every_crash_point(prepare, act)
+    for n, d, _crashed in points:
+        journal = X.Journal(d / "orders.jsonl")
+        journal.quarantine_torn_tail()
+        for line in journal.read():
+            if line["event"] == "ack":
+                assert isinstance(line.get("oid"), int) \
+                    and not isinstance(line.get("oid"), bool), \
+                    f"point de panne {n} : accusé sans oid exploitable {line}"
+
+
+def test_two_intentions_can_never_share_one_exchange_identifier(tmp_path):
+    """§2ter.3 — l'`oid` est LA clé du rapprochement. Deux intentions sous
+    le même `oid` rendraient chaque exécution attribuable à deux ordres :
+    l'ambiguïté se refuse, elle ne se départage pas."""
+    p = tmp_path / "collision.jsonl"
+    j = X.Journal(p)
+    for cid in ("0xaaaa", "0xbbbb"):
+        j.append({"event": "target", "cloid": cid, "coin": "BTC", "side": 1,
+                  "qty": 1.0, "boundary": BOUNDARY, "intent": "open",
+                  "reduce_only": False})
+        j.append({"event": "ack", "cloid": cid, "coin": "BTC", "oid": OID})
+    with pytest.raises(X.ExecutionRefusal):
+        X.rebuild(X.Journal(p).read())
+
+
+def test_a_second_acknowledgement_that_contradicts_the_first_is_refused(
+        tmp_path):
+    """§2ter.2.3 — l'association établie a posteriori CONFIRME celle de
+    l'accusé ; elle ne la remplace pas. Deux `oid` pour une intention
+    signifient qu'on ne sait plus lequel porte la position."""
+    p = tmp_path / "contradiction.jsonl"
+    j = X.Journal(p)
+    j.append({"event": "target", "cloid": "0xaaaa", "coin": "BTC", "side": 1,
+              "qty": 1.0, "boundary": BOUNDARY, "intent": "open",
+              "reduce_only": False})
+    j.append({"event": "ack", "cloid": "0xaaaa", "coin": "BTC", "oid": OID})
+    j.append({"event": "ack", "cloid": "0xaaaa", "coin": "BTC", "oid": OID + 1})
+    with pytest.raises(X.ExecutionRefusal):
+        X.rebuild(X.Journal(p).read())
+
+
+# ============================================================================
+# §2ter.2.3 · l'accusé perdu, et `orderStatus(cloid)`
+# ============================================================================
+
+def test_a_lost_acknowledgement_is_resolved_by_asking_for_the_order(core):
+    """§2ter.2.3 — après un accusé perdu, l'exécuteur interroge
+    `orderStatus(user, cloid)`, qui accepte le `cloid` hex. La réponse
+    établit l'association `cloid ↔ oid` A POSTERIORI, et elle est écrite."""
+    e, x = core
+    cid = X.client_id(CAND, "BTC", BOUNDARY, "open")
+    x.place_outcome = "unknown"
+    with pytest.raises(X.ExecutionRefusal):
+        e.open_position(coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
+
+    x.says(cid, "open", oid=4242)
+    out = e.order_status(cid)
+
+    assert x.consulted == [cid], "l'exchange n'a pas été interrogé par cloid"
+    assert out["oid"] == 4242 and out["status"] == "open"
+    assert e.orders()[cid]["oid"] == 4242
+
+
+def test_the_association_learned_afterwards_is_read_back_from_the_file(
+        tmp_path):
+    """§2ter.2.3 *testable* — « la réponse écrite est relue du journal,
+    jamais de la mémoire ». Un objet neuf sur le même fichier connaît
+    l'association ; c'est le redémarrage."""
+    x = FakeExchange()
+    path = tmp_path / "relecture.jsonl"
+    cid = X.client_id(CAND, "BTC", BOUNDARY, "open")
+    x.place_outcome = "unknown"
+    with pytest.raises(X.ExecutionRefusal):
+        X.Executor(X.Journal(path), x, candidate=CAND).open_position(
+            coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
+
+    x.says(cid, "open", oid=4242)
+    X.Executor(X.Journal(path), x, candidate=CAND).order_status(cid)
+
+    after = X.Executor(X.Journal(path), FakeExchange(), candidate=CAND)
+    assert after.orders()[cid]["oid"] == 4242
+
+
+def test_a_consultation_that_could_not_be_read_writes_nothing(core):
+    """§2ter.2.3 — une consultation dont l'issue n'est pas exploitable
+    n'établit rien, et ne laisse aucune trace : agir sur une réponse qu'on
+    ne sait pas lire est exactement ce que le contrat interdit."""
+    e, x = core
+    cid = _opened(e, x)
+    before = e.journal.path.read_bytes()
+    for outcome in ("rejected", "unknown"):
+        x.says(cid, "open", outcome=outcome)
+        with pytest.raises(X.ExecutionRefusal) as caught:
+            e.order_status(cid)
+        assert caught.value.outcome == outcome
+        assert e.journal.path.read_bytes() == before
+
+
+def test_a_consultation_that_could_not_be_asked_is_none_of_the_three(core):
+    """« Le contrôle n'a pas pu s'exécuter » n'est aucune des trois issues,
+    sur la consultation comme sur les autres verbes (P3, conservée)."""
+    e, x = core
+    _opened(e, x)
+    x.unavailable = True
+    with pytest.raises(X.TransportUnavailable):
+        e.order_status(X.client_id(CAND, "BTC", BOUNDARY, "open"))
+
+
+def test_no_resend_is_possible_after_a_lost_acknowledgement(core):
+    """§2ter.2.3 *testable* — « aucun renvoi n'est possible ». Ni avant que
+    la consultation ait répondu, ni après : la frontière est terminale pour
+    cette identité (P8, conservée)."""
+    e, x = core
+    cid = X.client_id(CAND, "BTC", BOUNDARY, "open")
+    x.place_outcome = "unknown"
+    with pytest.raises(X.ExecutionRefusal):
+        e.open_position(coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
+    assert len(x.placed) == 1
+
+    x.place_outcome = "accepted"
+    for _ in range(2):
+        with pytest.raises(X.ExecutionRefusal):
+            e.open_position(coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
+    x.says(cid, "open", oid=4242)
+    e.order_status(cid)
+    with pytest.raises(X.ExecutionRefusal):
+        e.open_position(coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
+    assert len(x.placed) == 1, "un second ordre est parti sous la même identité"
+
+
+# ============================================================================
+# §2ter.2.4 · `unknownOid` reste INDÉTERMINÉ — jamais « jamais arrivé »
+# ============================================================================
+
+def test_an_absent_order_is_never_turned_into_one_that_never_landed(core):
+    """§2ter.2.4 — `unknownOid` est documenté « ordre absent », mais son
+    sens pour un ordre qu'on vient d'envoyer ne l'est PAS (classe C3).
+    L'exécuteur ne le convertit jamais en « jamais arrivé »."""
+    e, x = core
+    cid = X.client_id(CAND, "BTC", BOUNDARY, "open")
+    x.place_outcome = "unknown"
+    with pytest.raises(X.ExecutionRefusal):
+        e.open_position(coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
+
+    out = e.order_status(cid)                     # le défaut : `unknownOid`
+    assert out["status"] == "unknownOid"
+    assert out["category"] == "absent"
+    assert e.exposure()["BTC"] is X.UNDETERMINED
+    assert not [ln for ln in e.journal.read() if ln["event"] == "closed"]
+
+
+def test_no_repetition_turns_an_absent_order_into_an_absence(core):
+    """§2ter.2.4 — « ni par règle, ni par délai, ni par décision humaine ».
+    Interroger dix fois ne fabrique pas un fait d'exchange."""
+    e, x = core
+    cid = X.client_id(CAND, "BTC", BOUNDARY, "open")
+    x.place_outcome = "unknown"
+    with pytest.raises(X.ExecutionRefusal):
+        e.open_position(coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
+    for _ in range(10):
+        assert e.order_status(cid)["category"] == "absent"
+    assert e.exposure()["BTC"] is X.UNDETERMINED
+    assert not [ln for ln in e.journal.read() if ln["event"] == "closed"]
+
+
+def test_an_absent_order_that_had_been_acknowledged_blocks_its_coin(core):
+    """§2ter.2.4 — un ordre ACCUSÉ que l'exchange dit ensuite absent est une
+    contradiction, pas une absence. Le coin devient INDÉTERMINÉ."""
+    e, x = core
+    cid = _opened(e, x)
+    x.says(cid, "unknownOid", oid=None)
+    e.order_status(cid)
+    assert e.exposure()["BTC"] is X.UNDETERMINED
+    sent = len(x.placed)
+    with pytest.raises(X.ExecutionRefusal):
+        e.open_position(coin="BTC", side=1, qty=1.0, boundary=BOUNDARY + 14400)
+    assert len(x.placed) == sent
+
+
+# ============================================================================
+# §2ter.3 · rapprochement par `oid`
+# ============================================================================
+
+def test_open_orders_are_matched_by_the_exchange_identifier(core):
+    """§2ter.3.1 — la présence d'un `cloid` dans `openOrders` n'est PAS
+    documentée (classe D). Une ligne qui porte notre `cloid` mais un `oid`
+    étranger n'est donc pas notre ordre : c'est l'`oid` qui décide."""
+    e, x = core
+    cid = _opened(e, x)
+    x.open_rows = [{"oid": OID + 5, "cloid": cid, "coin": "BTC", "qty": 1.0}]
+    x.says(cid, "open")
+    rep = e.reconcile()
+    assert "BTC" in rep["undetermined_coins"]
+    assert e.exposure()["BTC"] is X.UNDETERMINED
+
+
+def test_fills_are_matched_by_the_exchange_identifier(core):
+    """§2ter.3.2 — les lignes de `userFills` portent `oid` et `tid`, jamais
+    de `cloid` (documenté). L'exécution se rapproche par `oid`."""
+    e, x = core
+    cid = _opened(e, x, qty=2.0)
+    x.open_rows = []
+    x.fills = [{"oid": OID, "coin": "BTC", "qty": 2.0}]
+    x.positions = [{"coin": "BTC", "net": 2.0}]
+    x.says(cid, "filled")
+    e.reconcile()
+    assert e.exposure()["BTC"] == 2.0
+    assert e.orders()[cid]["filled"] == 2.0
+
+
+def test_a_live_order_whose_identifier_is_unknown_makes_the_coin_undetermined(
+        core):
+    """§2ter.3.3 — un ordre ouvert d'`oid` inconnu du journal n'est jamais
+    ignoré, et jamais attribué par ressemblance. L'exposition du coin n'est
+    plus mesurable.
+
+    La ligne porte un `cloid` étranger EXPRÈS : #407 l'aurait rangée parmi
+    les ordres vivants et l'aurait simplement oubliée.
+    """
+    e, x = core
+    _opened(e, x)
+    x.open_rows = [{"oid": 555_001, "cloid": "0xetranger", "coin": "BTC",
+                    "qty": 3.0}]
+    rep = e.reconcile()
+    assert "BTC" in rep["undetermined_coins"]
+    assert e.exposure()["BTC"] is X.UNDETERMINED
+
+
+def test_a_fill_whose_identifier_is_unknown_makes_the_coin_undetermined(core):
+    """§2ter.3.3 — une exécution d'`oid` inconnu est une position que
+    quelqu'un porte. #407 la laissait tomber en silence : elle disparaissait
+    du livre, ce qui est « croire plat ce qui ne l'est pas »."""
+    e, x = core
+    cid = _opened(e, x, coin="BTC")
+    x.says(cid, "open")                  # notre ordre, lui, n'a rien de trouble
+    x.open_rows = [{"oid": OID, "coin": "BTC", "qty": 1.0}]
+    x.fills = [{"oid": 555_002, "coin": "ETH", "qty": 3.0}]
+    rep = e.reconcile()
+    assert "ETH" in rep["undetermined_coins"]
+    assert e.exposure()["ETH"] is X.UNDETERMINED
+    assert e.exposure()["BTC"] == 0.0, (
+        "le coin de notre propre ordre a été entraîné : le test passerait "
+        "alors sans que la règle mesurée soit en cause")
+
+
+def test_an_unknown_identifier_blocks_every_new_order_on_that_coin(core):
+    """§2ter.3.3 *testable* — le coin bloque tout ordre nouveau (P5, la clé
+    passant de `cloid` à `oid`), et lui seul."""
+    e, x = core
+    _opened(e, x)
+    x.open_rows = [{"oid": 555_003, "cloid": "0xetranger", "coin": "BTC",
+                    "qty": 3.0}]
+    e.reconcile()
+    sent = len(x.placed)
+    with pytest.raises(X.ExecutionRefusal):
+        e.open_position(coin="BTC", side=1, qty=1.0, boundary=BOUNDARY + 14400)
+    assert len(x.placed) == sent
+    e.open_position(coin="ETH", side=1, qty=1.0, boundary=BOUNDARY)
+    assert len(x.placed) == sent + 1, "un autre coin est devenu inutilisable"
+
+
+@pytest.mark.parametrize("row", [{"coin": "BTC", "qty": 1.0},
+                                 {"oid": None, "coin": "BTC", "qty": 1.0},
+                                 {"oid": "77", "coin": "BTC", "qty": 1.0}])
+def test_an_open_row_without_a_readable_identifier_makes_the_reading_unusable(
+        core, row):
+    """§2ter.3.4 — « une ligne sans `oid` lisible rend la lecture ENTIÈRE
+    inutilisable : UNKNOWN, jamais filtrée ». `openOrders` rend l'`oid` :
+    son absence est une réponse malformée, pas un ordre anonyme."""
+    e, x = core
+    _opened(e, x)
+    before = e.journal.path.read_bytes()
+    x.open_rows = [dict(row)]
+    with pytest.raises(X.ExecutionRefusal) as caught:
+        e.reconcile()
+    assert caught.value.outcome == X.UNKNOWN
+    assert e.journal.path.read_bytes() == before
+
+
+@pytest.mark.parametrize("row", [{"coin": "BTC", "qty": 1.0},
+                                 {"oid": None, "coin": "BTC", "qty": 1.0}])
+def test_a_fill_row_without_a_readable_identifier_makes_the_reading_unusable(
+        core, row):
+    """§2ter.3.4, côté exécutions — une exécution qu'on ne sait pas
+    rattacher rend la lecture inutilisable ; la filtrer ferait disparaître
+    une position réelle."""
+    e, x = core
+    _opened(e, x)
+    x.fills = [dict(row)]
+    with pytest.raises(X.ExecutionRefusal) as caught:
+        e.reconcile()
+    assert caught.value.outcome == X.UNKNOWN
+
+
+# ============================================================================
+# §2ter.4.1 · un statut terminal ne prouve jamais zéro fill
+# ============================================================================
+
+def test_a_terminal_status_never_proves_the_absence_of_fills(core):
+    """§2ter.4.1 — `canceled` et toute la famille `*Canceled` peuvent SUIVRE
+    une exécution partielle. Traiter l'annulation comme une non-position
+    rendait la position invisible aux deux garde-fous à la fois."""
+    e, x = core
+    cid = _opened(e, x, qty=3.0)
+    x.open_rows = []
+    x.fills = [{"oid": OID, "coin": "BTC", "qty": 1.0}]
+    x.positions = [{"coin": "BTC", "net": 1.0}]
+    x.says(cid, "canceled")
+    e.reconcile()
+    assert e.exposure()["BTC"] == 1.0
+    assert e.unprotected() == ["BTC"]
+
+
+def test_a_terminal_status_releases_nothing_when_the_book_disagrees(core):
+    """§2ter.4.1 — « un désaccord rend le coin INDÉTERMINÉ ». La libération
+    exige les exécutions par `oid` ET la position lue, sur la MÊME
+    opération."""
+    e, x = core
+    cid = _opened(e, x, qty=3.0)
+    x.open_rows = []
+    x.fills = [{"oid": OID, "coin": "BTC", "qty": 1.0}]
+    x.positions = [{"coin": "BTC", "net": 7.0}]      # l'exchange dit autre chose
+    x.says(cid, "filled")
+    e.reconcile()
+    assert e.exposure()["BTC"] is X.UNDETERMINED
+    assert x.consulted == [cid], "le statut n'a jamais été demandé"
+    assert e.orders()[cid]["filled"] == 1.0, "l'exécution n'a pas été rapprochée"
+
+
+# ============================================================================
+# §2ter.4.2 · seul un rejet positif établit l'absence d'exécution
+# ============================================================================
+
+def test_an_absence_from_the_open_orders_never_establishes_never_landed(core):
+    """§2ter.4.2 — « tout autre chemin — absence dans `openOrders`, absence
+    dans un historique plafonné, silence, délai écoulé — n'établit rien ».
+
+    C'EST LE DÉFAUT DE #407 : il concluait « jamais abouti » d'une absence
+    parmi les ordres ouverts et d'un historique lisible sans l'ordre.
+    """
+    e, x = core
+    cid = _opened(e, x)
+    x.flat()                                  # ni ouvert, ni exécuté, ni statut
+    rep = e.reconcile()
+
+    closures = [ln for ln in e.journal.read() if ln["event"] == "closed"]
+    assert closures == [], f"une absence a été convertie en fait : {closures}"
+    assert e.orders()[cid]["phase"] != X.RECONCILED
+    assert "BTC" in rep["undetermined_coins"]
+
+
+def test_a_refusal_at_send_time_is_the_other_positive_rejection(core):
+    """§2ter.4.2 *(i)* — `statuses[i].error` SANS `oid` : « l'ordre n'a
+    jamais existé chez l'exchange : c'est le seul “jamais arrivé” ».
+
+    Le fait est déjà établi, et il l'est POSITIVEMENT. Rien ne reste à
+    demander à l'exchange sur un ordre qu'il vient de refuser : l'interroger
+    rendrait `unknownOid`, donc INDÉTERMINÉ, donc un coin bloqué pour
+    toujours par une réponse qui n'apprend rien. Un garde qui immobilise un
+    coin sain coûte des entrées sans rien protéger.
+    """
+    e, x = core
+    cid = X.client_id(CAND, "BTC", BOUNDARY, "open")
+    x.place_outcome = "rejected"
+    e.open_position(coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
+    x.place_outcome = "accepted"
+    x.flat()
+    e.reconcile()
+
+    assert x.consulted == [], "un ordre jamais arrivé a été interrogé"
+    assert e.orders()[cid]["phase"] == X.RECONCILED
+    assert e.exposure()["BTC"] == 0.0
+    e.open_position(coin="BTC", side=1, qty=1.0, boundary=BOUNDARY + 14400)
+    assert len(x.placed) == 2, "le coin est resté bloqué après un refus"
+
+
+def test_a_positive_rejection_by_the_exchange_establishes_non_execution(core):
+    """§2ter.4.2 *(ii)* — un statut de la classe *Rejeté* établit que
+    l'ordre a existé et n'a pas été exécuté. C'est le SEUL chemin, avec le
+    refus à l'envoi, et il libère le coin."""
+    e, x = core
+    cid = _opened(e, x)
+    x.flat()
+    x.says(cid, "perpMarginRejected")
+    e.reconcile()
+
+    assert x.consulted == [cid], "le statut n'a jamais été demandé"
+    assert e.orders()[cid]["phase"] == X.RECONCILED
+    assert e.orders()[cid]["closed"] == "rejected", (
+        "le sort écrit ne vient pas du statut rendu par l'exchange")
+    assert e.exposure()["BTC"] == 0.0
+    e.open_position(coin="BTC", side=1, qty=1.0, boundary=BOUNDARY + 14400)
+    assert len(x.placed) == 2, "le coin est resté bloqué après un rejet positif"
+
+
+def test_a_rejection_contradicted_by_a_fill_leaves_the_coin_undetermined(core):
+    """§2ter.4.2 — « rapproché aux fills par `oid` (attendu : aucun — un
+    fill trouvé est un désaccord → INDÉTERMINÉ) »."""
+    e, x = core
+    cid = _opened(e, x)
+    x.open_rows = []
+    x.fills = [{"oid": OID, "coin": "BTC", "qty": 1.0}]
+    x.positions = [{"coin": "BTC", "net": 1.0}]
+    x.says(cid, "rejected")
+    e.reconcile()
+    assert e.exposure()["BTC"] is X.UNDETERMINED
+    assert x.consulted == [cid], "le statut n'a jamais été demandé"
+    assert not [ln for ln in e.journal.read()
+                if ln["event"] == "closed"], "un rejet démenti a clos l'ordre"
+
+
+# ============================================================================
+# §2ter.4.3 · la taxonomie officielle, fermée, `UNKNOWN` par défaut
+# ============================================================================
+
+#: La table gelée, recopiée depuis §2ter.4.3. Elle est ici pour être
+#: comparée à celle du code : deux copies qui divergent se voient.
+OFFICIAL = {
+    "open": "live",
+    "triggered": "triggered",
+    "filled": "executed",
+    "canceled": "cancelled",
+    "marginCanceled": "cancelled",
+    "vaultWithdrawalCanceled": "cancelled",
+    "openInterestCapCanceled": "cancelled",
+    "selfTradeCanceled": "cancelled",
+    "reduceOnlyCanceled": "cancelled",
+    "siblingFilledCanceled": "cancelled",
+    "delistedCanceled": "cancelled",
+    "liquidatedCanceled": "cancelled",
+    "scheduledCancel": "cancelled",
+    "rejected": "rejected_by_exchange",
+    "tickRejected": "rejected_by_exchange",
+    "minTradeNtlRejected": "rejected_by_exchange",
+    "perpMarginRejected": "rejected_by_exchange",
+    "reduceOnlyRejected": "rejected_by_exchange",
+    "badAloPxRejected": "rejected_by_exchange",
+    "iocCancelRejected": "rejected_by_exchange",
+    "badTriggerPxRejected": "rejected_by_exchange",
+    "marketOrderNoLiquidityRejected": "rejected_by_exchange",
+    "positionIncreaseAtOpenInterestCapRejected": "rejected_by_exchange",
+    "positionFlipAtOpenInterestCapRejected": "rejected_by_exchange",
+    "tooAggressiveAtOpenInterestCapRejected": "rejected_by_exchange",
+    "openInterestIncreaseRejected": "rejected_by_exchange",
+    "insufficientSpotBalanceRejected": "rejected_by_exchange",
+    "oracleRejected": "rejected_by_exchange",
+    "perpMaxPositionRejected": "rejected_by_exchange",
+    "unknownOid": "absent",
+}
+
+
+def test_the_official_taxonomy_is_classified_exactly_as_the_frozen_table():
+    """§2ter.4.3 — la table est gelée « une fois pour toutes ». Un statut
+    déplacé de classe change ce que la machine s'autorise à conclure."""
+    assert X.STATUS_CLASSES == OFFICIAL
+
+
+@pytest.mark.parametrize("status", ["queued", "Filled", "", "canceledLater",
+                                    None, 17])
+def test_a_status_the_table_does_not_know_is_unknown_and_blocks_the_coin(
+        core, status):
+    """§2ter.4.3 — « tout statut absent de cette table — y compris tout
+    statut ajouté par l'exchange après R4 — vaut `UNKNOWN`, coin
+    INDÉTERMINÉ, jusqu'à une nouvelle version hashée »."""
+    e, x = core
+    cid = _opened(e, x)
+    x.says(cid, status)
+    assert e.order_status(cid)["category"] == "unclassified", status
+    assert e.exposure()["BTC"] is X.UNDETERMINED, status
+    assert not [ln for ln in e.journal.read() if ln["event"] == "closed"]
+
+
+def test_a_triggered_order_is_never_read_as_a_protection_still_in_place(core):
+    """§2ter.4.3 — « la suite n'est pas documentée » : même `oid` ou ordre
+    enfant, exécution ou repos. La protection n'est plus PRÉSUMÉE en place,
+    et rien n'est conclu avant réconciliation."""
+    e, x = core
+    cid = _opened(e, x, qty=2.0)
+    x.fills = [{"oid": OID, "coin": "BTC", "qty": 2.0}]
+    x.positions = [{"coin": "BTC", "net": 2.0}]
+    x.says(cid, "filled")
+    e.reconcile()
+
+    x.place_oid = OID + 1                    # le stop a sa propre identité
+    stop = e.protect(coin="BTC", boundary=BOUNDARY, trigger_px=50000.0)
+    assert e.unprotected() == []
+
+    x.says(stop["cloid"], "triggered", oid=OID + 1)
+    x.open_rows = []
+    e.reconcile()
+    assert e.exposure()["BTC"] is X.UNDETERMINED
+    assert "BTC" in e.unprotected(), "le stop déclenché passe pour vivant"
+
+
+def test_a_liquidation_cancel_leaves_the_coin_undetermined(core):
+    """§2ter.4.3 — `liquidatedCanceled` est un INCIDENT, jamais une
+    annulation ordinaire. Le protocole complet (mise à plat + BLOCK) est du
+    ressort de L2 ; L1 tient le minimum : le coin ne se libère pas."""
+    e, x = core
+    cid = _opened(e, x)
+    x.flat()
+    x.says(cid, "liquidatedCanceled")
+    e.reconcile()
+    assert e.exposure()["BTC"] is X.UNDETERMINED
+
+
+# ============================================================================
+# §2ter.2.6 *(c)* · `cancelByCloid` — trois issues, et une chaîne qui ne
+# prouve rien
+# ============================================================================
+
+def test_the_three_outcomes_of_a_cancellation_stay_observably_distinct(
+        tmp_path):
+    """§2ter.2.6 *(c)* / P3 conservée — accepté, refusé et inconnu ont trois
+    conséquences observables deux à deux différentes, et aucune n'est
+    `TransportUnavailable`."""
+    signatures = {}
+    for outcome in ("accepted", "rejected", "unknown"):
+        x = FakeExchange()
+        j = X.Journal(tmp_path / f"cancel-{outcome}.jsonl")
+        e = X.Executor(j, x, candidate=CAND)
+        cid = _opened(e, x)
+        x.cancel_outcome = outcome
+        try:
+            told = ("rendu", e.cancel_order(cid).get("outcome"))
+        except X.ExecutionRefusal as exc:
+            told = ("levé", exc.outcome)
+        signatures[outcome] = (tuple(ln["event"] for ln in j.read()), told)
+
+    for a, b in (("accepted", "rejected"), ("accepted", "unknown"),
+                 ("rejected", "unknown")):
+        assert signatures[a] != signatures[b], (a, b, signatures[a])
+
+
+def test_the_documented_cancel_error_proves_neither_absence_nor_fill(core):
+    """§2ter.2.6 *(c)* — « Order was never placed, already canceled, or
+    filled. » couvre TROIS faits contraires sous une seule chaîne. Elle ne
+    libère pas l'ordre : rien n'est écrit sur son sort, et le coin reste
+    fermé aux ordres nouveaux jusqu'à réconciliation."""
+    e, x = core
+    cid = _opened(e, x)
+    x.cancel_outcome = "rejected"
+    out = e.cancel_order(cid)
+    assert out["outcome"] == "rejected"
+
+    order = e.orders()[cid]
+    assert order["closed"] is None, "l'annulation a inventé un sort"
+    assert order["phase"] != X.RECONCILED
+    sent = len(x.placed)
+    with pytest.raises(X.ExecutionRefusal):
+        e.open_position(coin="BTC", side=1, qty=1.0, boundary=BOUNDARY + 14400)
+    assert len(x.placed) == sent
+
+
+def test_a_cancellation_reaches_the_transport_under_the_client_identifier(
+        core):
+    """§2ter.2.6 *(c)* — l'annulation part par `cancelByCloid`, donc sous
+    l'identité de l'INTENTION : c'est le seul identifiant qu'on possède
+    quand l'accusé s'est perdu."""
+    e, x = core
+    cid = _opened(e, x)
+    e.cancel_order(cid)
+    assert x.cancelled == [(cid, "BTC")]
+
+
+# ============================================================================
+# Le transport · ce qu'il range, et ce qu'il refuse de ranger
+# ============================================================================
+
+def _transport(http=None, signer=None):
+    return HL.HyperliquidTransport(
+        "testnet", account_address=ACCOUNT, signer=signer,
+        http=http or (lambda body: {}))
+
+
+def test_an_acknowledgement_reports_the_identifier_the_exchange_gave():
+    """§2ter.2.2, classe A — `statuses[i]` ∈ {`resting {oid}`,
+    `filled {oid, totalSz, avgPx}`}. Les deux formes portent l'`oid`."""
+    resting = HL.read_order_answer({"status": "ok", "response": {"data": {
+        "statuses": [{"resting": {"oid": 77}}]}}})
+    filled = HL.read_order_answer({"status": "ok", "response": {"data": {
+        "statuses": [{"filled": {"oid": 78, "totalSz": "2.0",
+                                 "avgPx": "63000"}}]}}})
+    assert resting["outcome"] == "accepted" and resting["oid"] == 77
+    assert filled["outcome"] == "accepted" and filled["oid"] == 78
+    assert filled["filled_qty"] == 2.0
+
+
+def test_an_acknowledgement_naming_two_identifiers_is_ambiguous():
+    """Un accusé qui nomme DEUX `oid` différents ne dit pas lequel porte
+    l'intention. En retenir un — le premier, le dernier — serait choisir au
+    hasard l'ordre qu'on suivra et abandonner l'autre chez l'exchange.
+    L'ambiguïté se refuse : issue INCONNUE."""
+    got = HL.read_order_answer({"status": "ok", "response": {"data": {
+        "statuses": [{"resting": {"oid": 77}},
+                     {"filled": {"oid": 78, "totalSz": "1.0"}}]}}})
+    assert got["outcome"] == "unknown"
+    assert "oid" not in got
+
+
+def test_an_acknowledgement_repeating_one_identifier_stays_readable():
+    """Le même `oid` deux fois n'est pas une ambiguïté : c'est le même
+    ordre, et le refuser bloquerait un coin sans raison."""
+    got = HL.read_order_answer({"status": "ok", "response": {"data": {
+        "statuses": [{"resting": {"oid": 77}},
+                     {"filled": {"oid": 77, "totalSz": "1.0"}}]}}})
+    assert got["outcome"] == "accepted" and got["oid"] == 77
+
+
+def test_a_documented_cancel_success_is_an_accepted_outcome():
+    """§2ter.2.6 *(c)* — `cancelByCloid` rend `statuses: ["success"]`, une
+    chaîne et non un enregistrement. La ranger dans « illisible »
+    rendrait l'issue ACCEPTÉE inatteignable contre le vrai exchange."""
+    got = HL.read_order_answer({"status": "ok", "response": {
+        "type": "cancel", "data": {"statuses": ["success"]}}})
+    assert got["outcome"] == "accepted"
+
+
+def test_a_status_string_the_transport_does_not_know_is_unknown():
+    """Fermé aux deux bouts : une chaîne de statut inconnue n'est ni un
+    succès ni un refus."""
+    got = HL.read_order_answer({"status": "ok", "response": {
+        "data": {"statuses": ["peut-être"]}}})
+    assert got["outcome"] == "unknown"
+
+
+def test_the_transport_asks_for_the_order_by_its_client_identifier():
+    """§2ter.2.3, classe A — `orderStatus` accepte « soit l'`oid` u64, soit
+    le `cloid` hex de 16 octets », sur l'endpoint public : aucune clé."""
+    asked = []
+
+    def http(body):
+        asked.append(dict(body))
+        return {"status": "unknownOid"}
+
+    _transport(http=http).order_status("0xdead")
+    assert asked == [{"type": "orderStatus", "user": ACCOUNT, "oid": "0xdead"}]
+
+
+def test_the_transport_reads_the_status_and_the_identifier_it_was_given():
+    """La réponse documentée : `{"status": "order", "order": {"order":
+    {"oid": …}, "status": …}}`."""
+    got = _transport(http=lambda body: {
+        "status": "order",
+        "order": {"order": {"coin": "BTC", "oid": 91490942},
+                  "status": "filled", "statusTimestamp": 1724361546645}}
+    ).order_status("0xdead")
+    assert got == {"outcome": "accepted", "status": "filled", "oid": 91490942}
+
+
+def test_the_transport_reports_an_absent_order_as_the_exchange_said_it():
+    """`unknownOid` est une réponse LISIBLE de l'exchange : le transport la
+    range telle quelle, et c'est le noyau qui refuse de la convertir."""
+    got = _transport(http=lambda body: {"status": "unknownOid"}).order_status(
+        "0xdead")
+    assert got == {"outcome": "accepted", "status": "unknownOid", "oid": None}
+
+
+@pytest.mark.parametrize("junk", [
+    None, 42, [], "unknownOid", {"statut": "order"},
+    {"status": "order"},
+    {"status": "order", "order": {"status": "filled"}},
+    {"status": "order", "order": {"order": {"oid": 7}}},
+    {"status": "order", "order": {"order": {"oid": "7"}, "status": "filled"}},
+    {"status": "order", "order": {"order": {"oid": 7}, "status": 3}},
+])
+def test_an_order_status_that_cannot_be_read_is_unknown_and_never_a_refusal(
+        junk):
+    """P4 étendue à la consultation — l'illisible n'est jamais un refus. Un
+    refus libère ; l'inconnu bloque."""
+    got = _transport(http=lambda body: junk).order_status("0xdead")
+    assert got["outcome"] == "unknown", junk
+
+
+def test_a_consultation_the_transport_could_not_make_is_no_outcome_at_all(
+        monkeypatch):
+    """P3 conservée — sans adresse de compte, il n'y a personne à
+    interroger, et ce n'est aucune des trois issues."""
+    monkeypatch.delenv(HL.ACCOUNT_ENV, raising=False)
+    tx = HL.HyperliquidTransport("testnet", account_address=None)
+    with pytest.raises(X.TransportUnavailable):
+        tx.order_status("0xdead")
+
+
+def test_a_consultation_the_network_swallowed_is_unknown():
+    """Pas de réponse du tout : l'ordre a pu vivre, rien n'est établi."""
+    def http(body):
+        raise TimeoutError("silence")
+
+    assert _transport(http=http).order_status("0xdead")["outcome"] == "unknown"
+
+
+def test_the_snapshot_carries_the_exchange_identifier_of_every_row():
+    """§2ter.3.1 / 3.2 — `openOrders` et `userFills` remontent avec leur
+    `oid` : c'est la clé du rapprochement, et la seule."""
+    tx = _transport(http=lambda body: {
+        "openOrders": [{"coin": "BTC", "oid": 11, "sz": "1.0"}],
+        "clearinghouseState": {"assetPositions": []},
+        "userFills": [{"coin": "BTC", "oid": 12, "sz": "2.0", "tid": 9}],
+    }.get(body["type"]))
+    reading = tx.snapshot()
+    assert [r["oid"] for r in reading["open"]] == [11]
+    assert [f["oid"] for f in reading["fills"]] == [12]
+
+
+@pytest.mark.parametrize("kind", ["openOrders", "userFills"])
+@pytest.mark.parametrize("row", [{"coin": "BTC", "sz": "1.0"},
+                                 {"coin": "BTC", "sz": "1.0", "oid": None},
+                                 {"coin": "BTC", "sz": "1.0", "oid": "11"},
+                                 {"coin": "BTC", "sz": "1.0", "oid": 1.5}])
+def test_a_row_without_a_readable_identifier_makes_the_whole_reading_unknown(
+        kind, row):
+    """§2ter.3.4 — la ligne n'est pas filtrée, et elle n'est pas rendue
+    anonyme : c'est la LECTURE ENTIÈRE qui devient inutilisable."""
+    answers = {"openOrders": [], "clearinghouseState": {"assetPositions": []},
+               "userFills": []}
+    answers[kind] = [dict(row)]
+    tx = _transport(http=lambda body: answers[body["type"]])
+    assert tx.snapshot()["outcome"] == "unknown", (kind, row)

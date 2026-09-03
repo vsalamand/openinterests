@@ -48,6 +48,11 @@ from tests.crash_harness import crash_after, every_crash_point  # noqa: E402
 CAND = "M1-C1-V2"
 BOUNDARY = 1788336000
 
+#: Un `oid` que le journal ne connaît pas. C'est la mise en scène de
+#: §2ter.3.3 : un ordre vivant qu'on ne sait rattacher à aucune intention
+#: rend l'exposition du coin non mesurable.
+FOREIGN_OID = 424242
+
 
 class FakeExchange:
     """Un exchange qu'on pilote issue par issue.
@@ -65,6 +70,11 @@ class FakeExchange:
         self.snapshot_outcome = "accepted"
         self.unavailable = False
         self.open_rows, self.positions, self.fills = [], [], []
+        #: L'`oid` que l'exchange attribue à l'acceptation, et l'annuaire
+        #: qu'il en garde. C'est LUI qui rapproche les ordres ouverts et
+        #: les exécutions (§2ter.3) ; le `cloid` ne sert plus qu'à
+        #: retrouver l'ordre quand l'accusé s'est perdu.
+        self.next_oid, self.oids, self.statuses = 1000, {}, {}
 
     def _guard(self):
         if self.unavailable:
@@ -74,14 +84,25 @@ class FakeExchange:
         self._guard()
         self.placed.append(dict(order))
         out = {"outcome": self.place_outcome}
-        if self.place_outcome == "accepted" and self.place_filled is not None:
-            out["filled_qty"] = self.place_filled
+        if self.place_outcome == "accepted":
+            self.oids[order["cloid"]] = out["oid"] = self.next_oid
+            self.next_oid += 1
+            if self.place_filled is not None:
+                out["filled_qty"] = self.place_filled
         return out
 
     def cancel(self, cloid, coin):
         self._guard()
         self.cancelled.append((cloid, coin))
         return {"outcome": self.cancel_outcome}
+
+    def order_status(self, cloid):
+        """Le défaut est le seul honnête : l'exchange ne connaît pas cet
+        ordre, et ça n'établit RIEN (§2ter.2.4)."""
+        self._guard()
+        return dict(self.statuses.get(
+            cloid, {"outcome": "accepted", "status": "unknownOid",
+                    "oid": None}))
 
     def snapshot(self):
         self._guard()
@@ -95,11 +116,19 @@ class FakeExchange:
                           else [dict(f) for f in self.fills])}
 
     # -- raccourcis de mise en scène ----------------------------------
+    def says(self, cloid, status):
+        """Ce que `orderStatus(cloid)` répondra pour cet ordre."""
+        self.statuses[cloid] = {"outcome": "accepted", "status": status,
+                                "oid": self.oids.get(cloid)}
+
     def holds(self, coin, net, cloid=None):
         """L'exchange porte `net` sur `coin`, exécuté par `cloid`."""
         self.positions = [{"coin": coin, "net": net}]
-        self.fills = [{"cloid": cloid, "qty": abs(net)}] if cloid else []
+        self.fills = ([{"oid": self.oids[cloid], "coin": coin,
+                        "qty": abs(net)}] if cloid else [])
         self.open_rows = []
+        if cloid:
+            self.says(cloid, "filled")
 
     def flat(self):
         self.positions, self.fills, self.open_rows = [], [], []
@@ -311,7 +340,7 @@ def test_a_live_order_without_a_usable_identifier_makes_the_coin_undetermined(
     e, x = core
     cid = X.client_id(CAND, "BTC", BOUNDARY, "open")
     e.open_position(coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
-    x.open_rows = [{"cloid": None, "coin": "BTC", "qty": 1.0}]
+    x.open_rows = [{"oid": FOREIGN_OID, "coin": "BTC", "qty": 1.0}]
     rep = e.reconcile()
 
     assert e.exposure()["BTC"] is X.UNDETERMINED
@@ -328,7 +357,7 @@ def test_an_undetermined_exposure_can_never_be_read_as_zero(core):
     """
     e, x = core
     e.open_position(coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
-    x.open_rows = [{"cloid": None, "coin": "BTC", "qty": 1.0}]
+    x.open_rows = [{"oid": FOREIGN_OID, "coin": "BTC", "qty": 1.0}]
     e.reconcile()
 
     book = e.exposure()
@@ -346,7 +375,7 @@ def test_the_indeterminacy_is_bounded_to_its_coin_and_lifts(core):
     e, x = core
     cid = X.client_id(CAND, "BTC", BOUNDARY, "open")
     e.open_position(coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
-    x.open_rows = [{"cloid": None, "coin": "BTC", "qty": 1.0}]
+    x.open_rows = [{"oid": FOREIGN_OID, "coin": "BTC", "qty": 1.0}]
     e.reconcile()
 
     before = len(x.placed)
@@ -365,7 +394,7 @@ def test_a_live_row_that_cannot_even_be_attributed_to_a_coin_stops_everything(
     situer. Le seul comportement correct est de ne rien conclure."""
     e, x = core
     e.open_position(coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
-    x.open_rows = [{"cloid": None, "coin": None, "qty": 1.0}]
+    x.open_rows = [{"oid": FOREIGN_OID, "coin": None, "qty": 1.0}]
     with pytest.raises(X.ExecutionRefusal):
         e.reconcile()
 
@@ -394,7 +423,7 @@ def test_no_new_exposure_reaches_the_transport_on_an_undetermined_coin(core):
     """
     e, x = core
     e.open_position(coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
-    x.open_rows = [{"cloid": None, "coin": "BTC", "qty": 1.0}]
+    x.open_rows = [{"oid": FOREIGN_OID, "coin": "BTC", "qty": 1.0}]
     e.reconcile()
     sent = len(x.placed)
 
@@ -424,7 +453,7 @@ def test_nothing_new_goes_out_on_an_undetermined_coin_with_nothing_in_flight(
     e, x = core
     cloid = _open_and_fill(e, x, qty=1.0)
     x.positions = [{"coin": "BTC", "net": 5.0}]       # l'exchange dit autre chose
-    x.fills = [{"cloid": cloid, "qty": 1.0}]
+    x.fills = [{"oid": x.oids[cloid], "coin": "BTC", "qty": 1.0}]
     e.reconcile()
 
     assert e.exposure()["BTC"] is X.UNDETERMINED
@@ -446,7 +475,7 @@ def test_an_exit_on_an_undetermined_coin_is_sized_only_by_a_fresh_reading(
     """
     e, x = core
     e.open_position(coin="BTC", side=1, qty=5.0, boundary=BOUNDARY)
-    x.open_rows = [{"cloid": None, "coin": "BTC", "qty": 5.0}]
+    x.open_rows = [{"oid": FOREIGN_OID, "coin": "BTC", "qty": 5.0}]
     e.reconcile()
     assert e.exposure()["BTC"] is X.UNDETERMINED
 
@@ -471,7 +500,7 @@ def test_no_automatic_exit_when_the_exchange_position_is_itself_unknown(core):
     for broken in ([{"coin": "BTC", "net": None}], [{"coin": "BTC"}],
                    [{"coin": "BTC", "net": "beaucoup"}]):
         x.positions = broken
-        x.open_rows = [{"cloid": None, "coin": "BTC", "qty": 5.0}]
+        x.open_rows = [{"oid": FOREIGN_OID, "coin": "BTC", "qty": 5.0}]
         with pytest.raises(X.ExecutionRefusal):
             e.close_position(coin="BTC", boundary=BOUNDARY)
     assert len(x.placed) == sent
@@ -495,13 +524,17 @@ def test_open_protect_close_and_reconcile_leaves_no_exposure(tmp_path, side,
     _open_and_fill(e, x, side=side, qty=2.0)
     assert e.exposure()["BTC"] == 2.0 * side, label
 
-    e.protect(coin="BTC", boundary=BOUNDARY, trigger_px=50000.0)
+    stop = e.protect(coin="BTC", boundary=BOUNDARY, trigger_px=50000.0)
     assert e.unprotected() == [], label
 
     x.place_filled = 2.0
-    e.close_position(coin="BTC", boundary=BOUNDARY)
+    exit_order = e.close_position(coin="BTC", boundary=BOUNDARY)
     x.place_filled = None
     x.flat()
+    # L'ABSENCE N'ÉTABLIT PLUS RIEN (§2ter.4.2) : pour que le tour se
+    # ferme, l'exchange doit DIRE ce qu'est devenu chaque ordre.
+    x.says(stop["cloid"], "canceled")
+    x.says(exit_order["cloid"], "filled")
     rep = e.reconcile()
 
     assert e.exposure()["BTC"] == 0.0, label
@@ -555,11 +588,13 @@ def test_a_stop_from_a_closed_position_does_not_protect_the_next_one(
     x = FakeExchange()
     e = X.Executor(X.Journal(tmp_path / "stale.jsonl"), x, candidate=CAND)
     _open_and_fill(e, x, side=1, qty=1.0)
-    e.protect(coin="BTC", boundary=BOUNDARY, trigger_px=50000.0)
+    stop = e.protect(coin="BTC", boundary=BOUNDARY, trigger_px=50000.0)
     x.place_filled = 1.0
-    e.close_position(coin="BTC", boundary=BOUNDARY)
+    exit_order = e.close_position(coin="BTC", boundary=BOUNDARY)
     x.place_filled = None
     x.flat()
+    x.says(stop["cloid"], "canceled")
+    x.says(exit_order["cloid"], "filled")
     e.reconcile()
     assert e.exposure()["BTC"] == 0.0
 
@@ -590,7 +625,7 @@ def test_a_book_that_disagrees_with_the_exchange_becomes_undetermined(
     e = X.Executor(X.Journal(tmp_path / "drift.jsonl"), x, candidate=CAND)
     cid = _open_and_fill(e, x, side=1, qty=1.0)
     x.positions = [{"coin": "BTC", "net": 5.0}]     # l'exchange en voit cinq
-    x.fills = [{"cloid": cid, "qty": 1.0}]
+    x.fills = [{"oid": x.oids[cid], "coin": "BTC", "qty": 1.0}]
     rep = e.reconcile()
     assert rep["drift"], "le désaccord n'a pas été vu"
     assert e.exposure()["BTC"] is X.UNDETERMINED
@@ -614,8 +649,8 @@ def test_a_partial_fill_then_a_cancel_is_still_a_real_position(tmp_path, side,
     cid = X.client_id(CAND, "BTC", BOUNDARY, "open")
     e.open_position(coin="BTC", side=side, qty=3.0, boundary=BOUNDARY)
 
-    x.open_rows = [{"cloid": cid, "coin": "BTC", "qty": 2.0}]
-    x.fills = [{"cloid": cid, "qty": 1.0}]
+    x.open_rows = [{"oid": x.oids[cid], "coin": "BTC", "qty": 2.0}]
+    x.fills = [{"oid": x.oids[cid], "coin": "BTC", "qty": 1.0}]
     x.positions = [{"coin": "BTC", "net": 1.0 * side}]
     e.reconcile()
     assert e.exposure()["BTC"] == 1.0 * side, label
@@ -626,9 +661,14 @@ def test_a_partial_fill_then_a_cancel_is_still_a_real_position(tmp_path, side,
     assert e.unprotected() == ["BTC"], label
 
     x.place_filled = 1.0
-    e.close_position(coin="BTC", boundary=BOUNDARY)
+    exit_order = e.close_position(coin="BTC", boundary=BOUNDARY)
     x.place_filled = None
     x.flat()
+    # « Un statut terminal ne prouve pas zéro fill » (§2ter.4.1) : le
+    # partiel exécuté est retrouvé par son `oid`, sous une ANNULATION.
+    x.fills = [{"oid": x.oids[cid], "coin": "BTC", "qty": 1.0}]
+    x.says(cid, "canceled")
+    x.says(exit_order["cloid"], "filled")
     e.reconcile()
     assert e.exposure()["BTC"] == 0.0, label
 
@@ -641,10 +681,12 @@ def test_partial_fills_accumulate_until_the_order_is_whole(tmp_path):
     cid = X.client_id(CAND, "BTC", BOUNDARY, "open")
     e.open_position(coin="BTC", side=1, qty=3.0, boundary=BOUNDARY)
     for got in (1.0, 2.0, 3.0):
-        x.open_rows = ([{"cloid": cid, "coin": "BTC", "qty": 3.0 - got}]
-                       if got < 3.0 else [])
-        x.fills = [{"cloid": cid, "qty": got}]
+        x.open_rows = ([{"oid": x.oids[cid], "coin": "BTC",
+                         "qty": 3.0 - got}] if got < 3.0 else [])
+        x.fills = [{"oid": x.oids[cid], "coin": "BTC", "qty": got}]
         x.positions = [{"coin": "BTC", "net": got}]
+        if got >= 3.0:
+            x.says(cid, "filled")
         e.reconcile()
         assert e.exposure()["BTC"] == got
         assert e.orders()[cid]["filled"] == got
@@ -687,17 +729,29 @@ def test_a_lost_acknowledgement_never_produces_a_second_order(core):
     assert len(x.placed) == 1, "un second ordre est parti"
 
 
-def test_an_order_the_exchange_says_never_landed_is_never_sent_again(core):
+def test_an_order_the_exchange_positively_rejected_is_never_sent_again(core):
     """DÉCISION VINCENT 2026-09-02 : l'intention devient terminale et n'est
     jamais renvoyée. Une décision à une frontière ultérieure créera une
-    nouvelle intention."""
+    nouvelle intention.
+
+    REMPLACE `test_an_order_the_exchange_says_never_landed_is_never_sent_again`
+    (#407). La propriété est INCHANGÉE ; sa mise en scène ne l'est pas. Le
+    test d'origine établissait « jamais abouti » par l'ABSENCE de l'ordre
+    parmi les ordres ouverts — précisément le chemin que §2ter.4.2 ferme :
+    « seul un rejet positif établit l'absence d'exécution ». Le fait vient
+    donc désormais d'un statut de la classe *Rejeté*, et l'ancien chemin est
+    lui-même devenu un test — `test_an_absence_from_the_open_orders_never_
+    establishes_never_landed` (`tests/test_order_identity.py`).
+    """
     e, x = core
     cid = X.client_id(CAND, "BTC", BOUNDARY, "open")
     x.place_outcome = "unknown"
     with pytest.raises(X.ExecutionRefusal):
         e.open_position(coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
     x.place_outcome = "accepted"
-    x.flat()                                   # l'exchange ne sait rien
+    x.flat()
+    x.statuses[cid] = {"outcome": "accepted", "status": "tickRejected",
+                       "oid": 7001}
     e.reconcile()
 
     assert e.orders()[cid]["phase"] == X.RECONCILED
@@ -795,8 +849,8 @@ def test_every_prefix_of_a_session_rebuilds_to_the_state_it_had(tmp_path):
     mark()
     e.open_position(coin="BTC", side=1, qty=3.0, boundary=BOUNDARY)
     mark()
-    x.open_rows = [{"cloid": cid, "coin": "BTC", "qty": 2.0}]
-    x.fills = [{"cloid": cid, "qty": 1.0}]
+    x.open_rows = [{"oid": x.oids[cid], "coin": "BTC", "qty": 2.0}]
+    x.fills = [{"oid": x.oids[cid], "coin": "BTC", "qty": 1.0}]
     x.positions = [{"coin": "BTC", "net": 1.0}]
     e.reconcile()
     mark()
