@@ -55,9 +55,13 @@ revue)** : §2quater *Expositions d'acceptation*. L'exécuteur cesse
 d'attendre un candidat admissible pour son premier vrai fill : **canary**
 (MVP 0, un aller-retour réel minimal, sans stratégie) puis **driver**
 (MVP 1, `driver-ema-v1`, stratégie de référence, driver d'acceptation)
-sur un compte d'acceptation distinct, `B_acc ≤ 50 $` recommandé,
-**jamais une preuve** (pas de candidat, pas de regard, pas de throttle,
-pas de `M`). Catalogue (MVP 2) et recherche/sélection (MVP 3 = §2–§6, tels
+sur un compte d'acceptation distinct, **`B_acc ≤ 50 $` plafond normatif**
+(arbitrage Vincent à la revue unique), **jamais une preuve** (pas de
+candidat, pas de regard, pas de throttle, pas de `M`) mais **toujours
+comptabilisé** (métriques 6 et 7 : premier fill réel de la machine, coût
+réel d'acceptation). MVP 1 fermé par construction : 4 semaines live, 20
+ordres, PASS / NON TERMINÉ / FAIL. Adjudication unique du 2026-09-03 : sept
+objections, six VALID corrigées, une arbitrée (le plafond). Catalogue (MVP 2) et recherche/sélection (MVP 3 = §2–§6, tels
 quels) différés. La Stratégie Positionnement sort du chemin critique du
 premier fill ; elle continue intacte sous son protocole.
 **Prochain mandat (Opus, thread neuf, depuis la spec gelée R5)** : **le
@@ -125,8 +129,12 @@ verte). D'ici là : **aucune décision, aucune retouche, aucun regard**. Seul
 
 **Claude** construit, exécute, surveille — sans solliciter Vincent.
 **ChatGPT** : prochain checkpoint = incident matériel OU premier regard,
-rien d'autre (sa propre directive). **Vincent** : un arbitrage en attente —
-la revue unique de R5 (merge de la PR documentaire). Ensuite : le GO
+rien d'autre (sa propre directive). **Vincent** : deux arbitrages en attente,
+portés par la PR #411 — (1) le plafond normatif `B_acc ≤ 50 $` (option
+recommandée, écrite dans le texte) ; (2) les bornes terminales de MVP 1
+(4 semaines live, ≤ 20 ordres, capital = `B_acc`, valeurs recommandées
+écrites dans le texte). Toute autre valeur = nouvelle révision hashée.
+Puis le merge de la PR documentaire. Ensuite : le GO
 canary (dépôt ≤ 50 $, après porte pré-live verte), puis le GO driver live
 (MVP 1) ; le GO micro-live M1-C1 (`B0 ≤ 250 $`) seulement si son gate le
 propose, sur un compte distinct.
