@@ -53,21 +53,32 @@ le candidat est INEXÉCUTABLE et `B0` n'augmente pas. **§2ter Contrat
 d'identité des ordres** : ce que le futur exécuteur doit rendre vrai et
 testable contre l'API Hyperliquid réelle (`cloid ↔ oid`, accusé perdu,
 `unknownOid`, taxonomie officielle des statuts, plafonds et latences),
-chaque fait d'API classé **documenté** ou **N2**. Gouvernance §1.0bis :
+chaque fait d'API rangé dans une des quatre classes de preuve de §2ter.5
+(documenté suffisant / documenté insuffisant / N2 à mesurer / traité
+adversement). Gouvernance §1.0bis :
 incertitude décisionnelle réduite = *peut-on construire un chemin
 d'exécution fail-closed, compatible avec l'API Hyperliquid réelle, sous un
 budget financé maximal de 250 $ ?* ; métriques primaires protégées =
 **time-to-first-real-risk** (2) et **capital maximal perdable par
 verdict** (5). **Rien d'autre ne change** : stages, gates, kills, seuils,
 budgets (§2–§6), §1.0bis, §5bis et l'amendement champion R1 sont repris à
-l'identique ; §S4.6, §S4.8 et §5 sont alignés sur §2bis par renvoi. R4
+l'identique ; §S4.6, §S4.8 et §5 sont alignés sur §2bis par renvoi. **Aucun
+nouveau statut, événement ni kind de registre** : l'inexécutabilité s'écrit
+avec le `block` existant (§2bis.3). R4
 remplace R3 (sha256 `803924b7…`, commit `857e4cb`) ; **aucun résultat
 n'est invalidé** — aucun candidat n'a traversé le pipeline V2 sous R3.
 **V5.2 (historique), son annexe G.2, la Stratégie Positionnement
 (candidat historique M1-C1), ses règles, son sizing, son absence de stop
 et son hash restent strictement inchangés.** Statut de #407 : §2ter.6.
-Chemins critiques parallèles : §2ter.7. Une interprétation est déclarée
-et soumise à la revue : §2bis.2.2 (l'arrondi aux 500 $ de G.2).
+Chemins critiques parallèles : §2ter.7. **Une règle V2 nouvelle est
+déclarée comme telle** : §2bis.2 (`C_micro`, arrondi au dollar supérieur —
+distincte de `C_min` de G.2, dont l'arrondi aux 500 $ reste intact pour
+V5.2). **Adjudication adverse du 2026-09-03, avant gel** (cinq objections
+Vincent, toutes VALID, corrigées dans la même passe : registre fermé,
+relation `C_micro`/`B0`, borne par le solde, arrondi, niveaux de preuve
+API) — le texte ci-dessous est la version adjugée ; la version soumise
+initialement (sha256 `e556d93a…`, commit `3b73898`) n'a jamais été en
+vigueur.
 
 ---
 
@@ -472,82 +483,151 @@ et §5 y renvoient. Métriques primaires protégées (§1.0bis) : 2 et 5.*
    l'entrée en S4. **`B0 ≤ 250 $`.** C'est la valeur déclarée en
    `capital_engaged_usd` et `capital_max_loss_usd` à la ligne registre
    `stage_enter S4` — donc l'unité de la métrique primaire 5.
-2. **`B0` est une borne par le solde, jamais une garantie de l'exchange.**
-   La perte est bornée parce que rien d'autre que `B0` n'est sur le compte
-   et qu'un compte ne perd pas plus que son solde — pas parce que
-   Hyperliquid promettrait une perte maximale. Aucune règle de la machine
-   ne s'appuie sur une protection de l'exchange non documentée.
+2. **`B0` est une borne interne de capital financé, pas une garantie
+   physique de l'exchange.** Trois niveaux, jamais confondus :
+   - *garanti par la structure du compte* : seul `B0` est déposé, sur un
+     compte qui ne porte rien d'autre — ce que la machine peut perdre sur
+     ce compte est au plus ce qui s'y trouve. C'est une propriété du dépôt,
+     pas de l'exchange ;
+   - *règle interne de pilotage* : le kill à 25 % de `C_micro`, la
+     condition d'exécutabilité (§2bis.3) et le coupe-circuit sont les
+     mécanismes qui visent à arrêter **avant** la liquidation — ils
+     s'exécutent à la cadence de la surveillance, jamais en continu ;
+   - *risque résiduel, assumé et non borné par la machine* : la
+     liquidation documentée (marge de maintenance = moitié de la marge
+     initiale au levier maximal, soit 1,25 % à 16,7 % du notionnel ;
+     tentative de clôture au carnet, puis liquidation de secours par le
+     liquidator vault, après laquelle « le trader se retrouve avec un solde
+     nul » en cross), l'auto-deleveraging (déclenché « si la valeur du
+     compte devient négative », il ferme les positions **adverses** au prix
+     de marque précédent — une position gagnante de la machine peut donc
+     être fermée sans son consentement : incident de tracking, pas perte
+     au-delà de `B0`), et ce que la documentation ne promet pas :
+     insolvabilité ou halt de l'exchange, pont, oracle, compromission de la
+     clé maître. La documentation ne dit **nulle part** qu'un utilisateur
+     ne peut pas perdre plus que son collatéral ; la machine ne l'affirme
+     pas non plus. `B0` est la perte que Vincent a décidé de pouvoir
+     supporter ; le résiduel est nommé, jamais chiffré à zéro.
 3. **Compte maître neuf, dédié, mode standard**, ouvert pour ce seul usage :
    aucune autre activité, aucun transfert entrant ou sortant pendant S4 hors
    le dépôt initial de `B0` et le retrait final après verdict. La clé
-   d'exécution est une clé d'agent, jamais la clé maître (invariant repris) ;
-   le retrait est **refusé** à l'agent (précondition V5.2 §12.1, §S3.6).
+   d'exécution est une clé d'agent, jamais la clé maître (invariant repris).
+   La documentation dit seulement que les API wallets « servent uniquement
+   à signer » : le refus du retrait par l'agent n'est **pas** un fait
+   documenté, c'est une propriété **prouvée par la porte pré-live**
+   (précondition V5.2 §12.1, §S3.6 : retrait tenté, appel exécuté, refus
+   structuré), jamais supposée.
 4. **`B0` n'augmente pas** pendant S4, pour aucune raison — ni pour rendre
    un candidat exécutable, ni après un kill, ni sur incident. Un
    réapprovisionnement est l'entrée en S4 d'un **autre** candidat, avec sa
    propre ligne registre. Deux micro-lives concurrents = 2 × `B0` ≤ 500 $ :
    l'enveloppe §5 est inchangée.
 
-### 2bis.2 `C_micro` — `UNKNOWN` jusqu'à dérivation
+### 2bis.2 `C_micro` — `UNKNOWN` jusqu'à dérivation, par une règle V2 propre
 
-1. **`C_micro` est le capital de dimensionnement** du candidat en S4 : la
-   base du sizing par position et du kill opérationnel. **Il vaut `UNKNOWN`
-   jusqu'à sa re-dérivation mécanique**, au GO, par la règle gelée de V5.2
-   annexe G.2 appliquée au recensement de signaux du candidat — la règle
-   « des 90 % » : le plus petit capital tel que *(a)* ≥ 90 % des signaux du
-   recensement survivent à la règle d'arrondi de taille (le pas `szDecimals`
-   déplace le risque de moins de 10 %), *(b)* chaque position respecte le
-   notionnel minimal d'ordre de Hyperliquid (10 $, documenté §2ter.5),
-   *(c)* `N_max` positions simultanées sont finançables sous le budget de
-   risque brut de 3 %. **Aucune valeur n'est écrite ici** ; « ~1 000 $
-   indicatif » (R3) est retiré sans remplacement.
-2. **Interprétation déclarée, soumise à la revue.** G.2 arrondit `C_min`
-   aux 500 $ supérieurs pour l'échelle V5.2 (`C_min` → 10 k$ → …).
-   `C_micro` est un objet V2, borné par `B0 ≤ 250 $` : reprendre cet
-   arrondi rendrait tout candidat INEXÉCUTABLE par construction, ce qui
-   serait une décision de capital déguisée en convention d'échelle.
-   `C_micro` reprend donc les trois critères *(a)(b)(c)* **au dollar
-   supérieur**, sans l'arrondi aux 500 $. V5.2 et son annexe G.2 ne sont pas
-   modifiées : `C_min` garde sa définition et son arrondi pour son échelle.
-   Si la revue juge cette interprétation invalide, la conséquence est
-   écrite d'avance : tout candidat est INEXÉCUTABLE sous `B0`, et la suite
-   est une décision Vincent (§2bis.3.2), jamais un ajustement silencieux.
-3. **La dérivation est publiée avant le premier ordre** : recensement,
-   courbe de survie des signaux par capital, valeur retenue, `szDecimals`
-   et notionnel minimal lus à la date de dérivation (valeurs courantes, non
-   point-in-time — V5.2 §7), hash du calcul, ligne `MACHINE-FACTS.jsonl`.
-   Elle ne lit aucun outcome : elle dérive du recensement et de la mécanique
-   de sizing, jamais des résultats (G.2, repris tel quel).
-4. **`C_micro ≤ B0` est une condition d'exécutabilité, pas une cible.** Le
-   sizing par position se calcule sur `C_micro` ; ce qui reste de `B0`
-   au-delà de `C_micro` est de la marge, jamais du sizing.
+1. **`C_micro` est le capital de référence du sizing** du candidat en S4 :
+   la base sur laquelle le risque par position `r` (V5.2 §3.1 :
+   `r = tolérance_DD / maxDD_robuste`, `N_max = 3 % / r`, jamais choisi)
+   et le kill opérationnel se calculent. **Il vaut `UNKNOWN` jusqu'à sa
+   re-dérivation mécanique au GO** sur le recensement de signaux du
+   candidat. **Aucune valeur n'est écrite ici** ; « ~1 000 $ indicatif »
+   (R3) est retiré sans remplacement.
+2. **Règle V2 de `C_micro` — règle nouvelle, propre à Machine V2, déclarée
+   comme telle.** Elle n'est pas une interprétation de l'annexe G.2 : G.2
+   définit `C_min`, avec un arrondi aux 500 $ supérieurs, pour l'échelle
+   V5.2 (`C_min` → 10 k$ → …) — et cette définition reste **intacte**.
+   `C_micro` est un objet distinct, qui **reprend par référence** les trois
+   critères de G.2 et **remplace** la convention d'arrondi :
+   - *repris de G.2, sans modification* : *(a)* ≥ 90 % des signaux du
+     recensement survivent à la règle d'arrondi de taille (le pas
+     `szDecimals` déplace le risque de moins de 10 %) ; *(b)* chaque
+     position respecte le notionnel minimal d'ordre de Hyperliquid (10 $,
+     §2ter.5) ; *(c)* `N_max` positions simultanées sont finançables sous le
+     budget de risque brut de 3 % ;
+   - *nouveau, V2* : `C_micro` = le plus petit capital satisfaisant
+     *(a)(b)(c)*, **arrondi au dollar supérieur**. La raison est écrite :
+     sous `B0 ≤ 250 $`, l'arrondi aux 500 $ rendrait tout candidat
+     INEXÉCUTABLE par construction — le reprendre serait une décision de
+     capital déguisée en convention d'échelle ; le remplacer sans le dire
+     serait un changement de constitution déguisé en interprétation.
+3. **La dérivation est publiée avant le premier ordre**, comme artefact
+   hashé au dossier du candidat (`C-MICRO-DERIVATION.json`, au même titre
+   que `STRESS-REPORT.json` et `PARITY-REPORT.json`), référencé par la ligne
+   registre qui suit (`stage_enter S4` ou `block`, §2bis.3) : recensement,
+   courbe de survie des signaux par capital, valeur retenue, `r`, `N_max`,
+   exposition simultanée maximale, levier réglé par instrument, `szDecimals`,
+   notionnel minimal et ratios de marge lus à la date de dérivation (valeurs
+   courantes, non point-in-time — V5.2 §7), hash du calcul. Elle ne lit
+   aucun outcome : elle dérive du recensement et de la mécanique de sizing,
+   jamais des résultats (principe G.2, repris).
+4. **`C_micro` n'est pas borné par `B0` a priori.** Le capital de référence
+   du sizing et le capital financé sont deux objets : le premier fixe la
+   taille des positions, le second ce que la machine peut perdre. Leur
+   relation est la condition d'exécutabilité de §2bis.3, et rien d'autre ;
+   le sizing par position se calcule sur `C_micro`, jamais sur `B0`.
 
-### 2bis.3 INEXÉCUTABLE
+### 2bis.3 Exécutabilité sous `B0`, et le verdict INEXÉCUTABLE
 
-1. Si `C_micro` dérivé **> `B0`**, ou si une position du candidat au sizing
-   `C_micro` viole une contrainte minimale d'ordre (notionnel 10 $, pas
-   `szDecimals`, marge requise au levier du compte), le candidat est
-   **INEXÉCUTABLE sous `B0`**. Ce verdict est une ligne registre (`event:
-   block`, `status: INEXECUTABLE`) et une ligne `MACHINE-FACTS.jsonl`. Il
-   n'est **pas un KILL** — aucune batterie n'a tranché — et n'entre pas dans
-   le taux de kill par stage.
-2. **`B0` n'augmente pas** pour le rendre exécutable (§2bis.1.4). La seule
+1. **Condition d'exécutabilité (structurelle, dérivée — jamais choisie).**
+   Le candidat, au sizing `C_micro`, est exécutable sous `B0` si,
+   cumulativement, à la date de dérivation :
+   - *(i)* **le kill s'exécute avant la liquidation** : l'équité restante à
+     la ligne de kill couvre la marge initiale de l'exposition simultanée
+     maximale et le coût de sa clôture —
+     `B0 − 0,25 × C_micro ≥ IM(E_max) + F(E_max)`, où `E_max` = notionnel
+     brut maximal que la règle peut tenir simultanément (`N_max` positions
+     aux plus grandes tailles du recensement), `IM` = marge initiale
+     documentée (`taille × prix de marque / levier réglé`, levier entier
+     entre 1 et le maximum de l'instrument), `F` = frais taker et slippage
+     pessimiste de la clôture. La marge initiale majore la marge de
+     maintenance documentée (moitié de la marge initiale au levier maximal),
+     donc *(i)* implique que la liquidation n'est pas atteinte à la ligne de
+     kill, et que les entrées de la règle restent ouvrables jusqu'à cette
+     ligne (sinon `perpMarginRejected` fausserait le tracking) ;
+   - *(ii)* chaque position du recensement respecte le notionnel minimal
+     (10 $) et le pas `szDecimals` — les critères *(a)(b)* de §2bis.2 ;
+   - *(iii)* `N_max` positions sont finançables — critère *(c)*.
+
+   **Conséquence dérivée, pas décidée** : `IM + F > 0` impose
+   `0,25 × C_micro < B0`, donc `C_micro < 4 × B0` — le levier implicite
+   `C_micro / B0` est borné par la règle du kill et par la marge, jamais par
+   un plafond posé ici. Le levier réglé par instrument est une entrée de la
+   dérivation, publié, jamais modifié en S4.
+2. **INEXÉCUTABLE.** Si *(i)*, *(ii)* ou *(iii)* ne tient pas, le candidat
+   est **INEXÉCUTABLE sous `B0`**. Ce verdict **n'est ni un statut, ni un
+   stage, ni un kind de fait** : le registre (§4.1, `registry.py`) a un
+   vocabulaire fermé — huit statuts, cinq événements, dont `block` qui n'en
+   change aucun — et `MACHINE-FACTS.jsonl` n'a pas de kind pour lui. Il
+   s'écrit avec le mécanisme existant : **une ligne `event: block`, statut
+   courant conservé** (`SHADOW`, puisque la dérivation a lieu au GO),
+   `note` commençant par `INEXECUTABLE sous B0 :` suivi de la condition
+   violée et des valeurs dérivées, `owner_action: "vincent: …"`, et
+   `C-MICRO-DERIVATION.json` au dossier. Aucun nouveau statut, aucun nouveau
+   kind : étendre le vocabulaire serait une décision de protocole **et** un
+   amendement de harnais, non pris ici. Il n'est **pas un KILL** — aucune
+   batterie n'a tranché — et n'entre pas dans le taux de kill par stage.
+3. **`B0` n'augmente pas** pour le rendre exécutable (§2bis.1.4). La seule
    suite est une décision Vincent hors pipeline : autre candidat, ou
    révision hashée du plafond `B0` — nouvelle version, invariant 10/19.
-3. Un candidat INEXÉCUTABLE ne consomme ni regard ni `M` (il n'est jamais
+4. Un candidat INEXÉCUTABLE ne consomme ni regard ni `M` (il n'est jamais
    entré en S4) ; il reste compté dans « candidats gelés depuis l'origine ».
 
 ### 2bis.4 Le kill opérationnel anticipé
 
-1. **DD > 25 % de `C_micro`** reste le kill S4 (§S4.6, hard stop). Il
-   tombe **avant** que `B0` soit consommé : c'est un seuil d'arrêt, pas la
-   perte maximale. Kill déclenché = flat + BLOCK, ligne registre, retrait du
-   `B0` restant.
-2. **La perte maximale par verdict est `B0`**, atteinte seulement si le kill
-   ne peut pas s'exécuter — incident, liquidation, exchange inaccessible.
-   C'est précisément le cas que §2ter et le coupe-circuit doivent rendre
-   rare, et que `B0 ≤ 250 $` rend supportable.
-3. Les autres kills S4 (tracking `0,10R` médian sur ≥ 30 fills, incident non
+1. **DD > 25 % de `C_micro`** reste le kill S4 (§S4.6, hard stop). Il est
+   conçu pour tomber **avant** que `B0` soit consommé (§2bis.3.1 *(i)*) :
+   c'est un seuil d'arrêt, pas la perte maximale. Kill déclenché = flat +
+   BLOCK, ligne registre, retrait du `B0` restant.
+2. **Le kill est évalué à la cadence de la surveillance, jamais en
+   continu** : entre deux évaluations, un saut de prix peut porter la perte
+   au-delà du seuil, et le dernier mécanisme qui agit alors est la
+   liquidation de l'exchange, pas la machine. Aucune garantie de tick n'est
+   revendiquée ; c'est pourquoi la perte maximale n'est pas 25 %.
+3. **La perte maximale par verdict est `B0`**, atteinte si le kill ne peut
+   pas s'exécuter — saut de prix, incident, liquidation, exchange
+   inaccessible. C'est précisément le cas que §2ter et le coupe-circuit
+   doivent rendre rare, et que `B0 ≤ 250 $` rend supportable.
+4. Les autres kills S4 (tracking `0,10R` médian sur ≥ 30 fills, incident non
    résolu en 72 h) sont inchangés.
 
 ---
@@ -556,14 +636,17 @@ et §5 y renvoient. Métriques primaires protégées (§1.0bis) : 2 et 5.*
 
 *Objet : fixer ce que le futur exécuteur doit rendre vrai — et testable —
 contre l'API Hyperliquid réelle, avant tout testnet. Chaque clause porte sa
-condition testable. Chaque fait d'API est classé **documenté** (figure dans
-la documentation officielle de l'API — `hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api`,
-pages *Info endpoint* et *Exchange endpoint*, lues le 2026-09-03) ou
-**N2** (non documenté : à établir par une mesure publiée sur testnet avant
-tout usage ; jusque-là l'exécuteur suppose son absence). La documentation
-bouge : tout « documenté » se revérifie à la date de la sonde testnet, et
-une divergence est un fait N2 journalisé. Cette section ne construit rien :
-c'est le cahier des charges du mandat de code à venir (§2ter.6).*
+condition testable. Chaque fait d'API est rangé dans une des **quatre
+classes de preuve** de §2ter.5 : **A** documenté et suffisant, **B**
+documenté mais insuffisant pour l'invariant, **C** — dit **N2** — non
+documenté et **mesuré sur testnet** parce que l'exécuteur en dépend,
+**D** traité adversement sans sonde. Source « documenté » : la documentation
+officielle de l'API — `hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api`,
+pages *Info endpoint* et *Exchange endpoint*, et `trading/` pour la marge
+et la liquidation — lue le 2026-09-03. La documentation bouge : tout
+« documenté » se revérifie à la date de la sonde testnet, et une divergence
+est un fait journalisé, reclassé. Cette section ne construit rien : c'est
+le cahier des charges du mandat de code à venir (§2ter.6).*
 
 ### 2ter.1 Les deux identifiants
 
@@ -600,12 +683,17 @@ sert à retrouver l'`oid` quand l'accusé est perdu (§2ter.2.3).
    réponse écrite est relue du journal, jamais de la mémoire.
 4. **`unknownOid` reste INDÉTERMINÉ.** `{"status": "unknownOid"}` est
    **documenté** comme « ordre absent » ; **son sens pour un ordre qu'on
-   vient d'envoyer n'est pas documenté** (latence d'indexation : N2,
-   §2ter.5). L'exécuteur ne le convertit **jamais** en « jamais arrivé » —
+   vient d'envoyer n'est pas documenté** (latence d'indexation :
+   classe C3, §2ter.5). L'exécuteur ne le convertit **jamais** en « jamais arrivé » —
    ni par règle, ni par délai, ni par décision humaine. Le coin reste
-   INDÉTERMINÉ jusqu'à un fait positif : un `oid` retrouvé (`orderStatus`,
-   ou `historicalOrders` dont les lignes portent `cloid` — **documenté**,
-   plafond 2 000), ou un rejet positif (§2ter.4.2). *Testable* : aucun
+   INDÉTERMINÉ jusqu'à un fait positif : un `oid` retrouvé par
+   `orderStatus(cloid)` (requête documentée ; la capacité de retrouver
+   **bout en bout** un ordre par son `cloid` est une propriété à mesurer —
+   §2ter.5, classe C), ou un rejet positif (§2ter.4.2). `historicalOrders`
+   n'est pas un chemin de secours : le champ `cloid` de ses lignes et de la
+   réponse `orderStatus` est montré **nul** dans les exemples officiels, et
+   rien ne documente qu'il soit renseigné pour un ordre placé avec un
+   `cloid` (§2ter.5, classe D). *Testable* : aucun
    événement du vocabulaire du journal ne fait passer un ordre INDÉTERMINÉ à
    « absent » sans lecture d'exchange positive ; le vocabulaire est fermé
    aux deux bouts (#407 P2).
@@ -623,7 +711,8 @@ sert à retrouver l'`oid` quand l'accusé est perdu (§2ter.2.3).
 
 1. **Ordres ouverts.** `openOrders` rend `coin, limitPx, oid, side, sz,
    timestamp` — **documenté** ; **la présence d'un `cloid` dans `openOrders`
-   ou `frontendOpenOrders` n'est pas documentée : N2.** Le contrat que #407
+   ou `frontendOpenOrders` n'est pas documentée** (classe D : jamais
+   supposée). Le contrat que #407
    suppose (rapprochement des ordres ouverts par `cloid`) est donc non
    documenté et sera supersédé : les ordres ouverts se rapprochent par
    **`oid`**, via l'association `cloid ↔ oid` du journal.
@@ -662,7 +751,8 @@ sert à retrouver l'`oid` quand l'accusé est perdu (§2ter.2.3).
 
 | Classe | Statuts officiels | Conséquence pour l'exécuteur |
 |---|---|---|
-| **Vivant** | `open`, `triggered` | ordre en vie ; fills partiels possibles ; rien n'est libéré |
+| **Vivant** | `open` | ordre en vie ; fills partiels possibles ; rien n'est libéré |
+| **Déclenché** (transition) | `triggered` — documenté « Trigger order triggered », **la suite n'est pas documentée** (même `oid` ou ordre enfant, exécution ou repos : classe B, traité en D) | traité adversement, sans sonde : la **protection n'est plus présumée en place** ; fills par `oid` et position lue réconciliés avant toute conclusion ; coin INDÉTERMINÉ jusque-là ; jamais d'annulation ni de remplacement sur la foi de ce seul statut ; re-protection reduce-only seulement après réconciliation montrant une position sans stop vivant |
 | **Exécuté** | `filled` | terminal ; réconcilier fills par `oid` et position avant libération |
 | **Annulé** (fills possibles) | `canceled`, `marginCanceled`, `vaultWithdrawalCanceled`, `openInterestCapCanceled`, `selfTradeCanceled`, `reduceOnlyCanceled`, `siblingFilledCanceled`, `delistedCanceled`, `liquidatedCanceled`, `scheduledCancel` | terminal ; **ne prouve pas zéro fill** — réconciliation fills + position obligatoire ; `liquidatedCanceled` = incident (flat + BLOCK) |
 | **Rejeté** (rejet positif) | `rejected`, `tickRejected`, `minTradeNtlRejected`, `perpMarginRejected`, `reduceOnlyRejected`, `badAloPxRejected`, `iocCancelRejected`, `badTriggerPxRejected`, `marketOrderNoLiquidityRejected`, `positionIncreaseAtOpenInterestCapRejected`, `positionFlipAtOpenInterestCapRejected`, `tooAggressiveAtOpenInterestCapRejected`, `openInterestIncreaseRejected`, `insufficientSpotBalanceRejected`, `oracleRejected`, `perpMaxPositionRejected` | terminal ; absence d'exécution établie, rapprochée aux fills par `oid` (attendu : aucun — un fill trouvé est un désaccord → INDÉTERMINÉ) |
@@ -673,26 +763,25 @@ sert à retrouver l'`oid` quand l'accusé est perdu (§2ter.2.3).
 d'un candidat INEXÉCUTABLE sous `B0` (§2bis.3) : rencontrées en S4, elles
 sont un incident, jamais un aléa.
 
-### 2ter.5 Plafonds, pagination, latence — classés
+### 2ter.5 Niveaux de preuve des faits d'API — quatre classes
 
-| Fait | Classement | Conséquence pour l'exécuteur |
+Un champ documenté ne garantit ni qu'il soit toujours renseigné, ni qu'il
+suffise à l'invariant. Chaque fait est donc rangé dans **une** des quatre
+classes ; seule la classe C ouvre une sonde testnet, parce que seule la
+classe C porte une propriété dont l'exécuteur **dépend**.
+
+| Classe | Définition | Faits |
 |---|---|---|
-| `userFills` : au plus les 2 000 fills les plus récents | documenté | à 2 000 lignes, l'historique **ne prouve l'absence de rien** (#407, conservé) |
-| `userFillsByTime` : ≤ 2 000 par réponse, `startTime` obligatoire, pagination par le dernier `time` rendu, seuls les 10 000 fills les plus récents disponibles | documenté | la réconciliation d'une fenêtre S4 pagine ; une fenêtre qui touche 10 000 fills est un incident journalisé |
-| `historicalOrders` : au plus 2 000 ordres, lignes portant `cloid`, `status`, `statusTimestamp` | documenté | chemin de secours pour retrouver un `oid` par `cloid` ; à son plafond, ne prouve l'absence de rien |
-| réponses à plage temporelle : 500 éléments ou blocs distincts | documenté | toute lecture par plage est paginée, ou refusée |
-| notionnel minimal d'ordre — « Order must have minimum value of $10. » | documenté | contrainte *(b)* de `C_micro` (§2bis.2) |
-| `szDecimals` par instrument (`meta`) | documenté ; valeur courante, non point-in-time (V5.2 §7) | contrainte *(a)* de `C_micro`, lue à la date de dérivation |
-| `openOrders` : plafond et complétude | **N2** | l'absence d'un ordre dans `openOrders` n'établit jamais « jamais arrivé » (§2ter.4.2) |
-| latence d'indexation — délai entre l'accusé et l'apparition dans `openOrders` / `userFills` / `orderStatus` | **N2** | aucun délai n'est encodé comme preuve ; `unknownOid` reste INDÉTERMINÉ quel que soit le temps écoulé |
-| déduplication côté exchange d'un `cloid` renvoyé | **N2** | le renvoi reste fermé par le journal (#407, limite 4, conservée) : jamais deux envois du même `cloid` sans réconciliation |
-| présence de `cloid` dans `openOrders` / `frontendOpenOrders` | **N2** | jamais supposée (§2ter.3.1) |
+| **A — documenté, suffisant** | la documentation l'établit et l'exécuteur peut s'y appuyer tel quel, fail-closed | `cloid` = hex 128 bits optionnel à l'envoi · accusé `status: ok` + `statuses[i]` ∈ {`resting {oid}`, `filled {oid, totalSz, avgPx}`, `error`} · `orderStatus` accepte `oid` u64 **ou** `cloid` hex 16 octets, rend `unknownOid` pour un ordre absent · lignes `userFills` portent `oid` et `tid` · `userFills` ≤ 2 000 fills les plus récents (à 2 000, l'historique ne prouve l'absence de rien — #407, conservé) · `userFillsByTime` ≤ 2 000 par réponse, `startTime` obligatoire, pagination par le dernier `time`, 10 000 fills disponibles (une fenêtre S4 qui les touche est un incident) · réponses à plage : 500 éléments ou blocs · notionnel minimal « Order must have minimum value of $10. » (critère *(b)*) · `szDecimals` par instrument (`meta`, valeur courante non point-in-time — critère *(a)*) · marge initiale `taille × prix de marque / levier`, maintenance = moitié de l'initiale au levier maximal (§2bis.3.1) |
+| **B — documenté, insuffisant pour l'invariant** | le fait existe, mais ne suffit pas à ce que la machine doit établir ; il est **complété** par un fait de classe A ou C, jamais utilisé seul | `openOrders` rend `coin, limitPx, oid, side, sz, timestamp` — sans `cloid` : l'ordre ouvert ne se relie à une intention **que** par l'association `cloid ↔ oid` du journal (§2ter.3.1) · `historicalOrders` ≤ 2 000, avec `status` et `statusTimestamp` — le champ `cloid` y est montré **nul** : jamais un chemin de secours · statut `triggered` — « Trigger order triggered », suite non documentée (§2ter.4.3) · `unknownOid` = « ordre absent », sans sens documenté pour un ordre qu'on vient d'envoyer |
+| **C — N2 à mesurer sur testnet** (l'exécuteur en dépend) | propriété sans laquelle le chemin nominal ne tient pas ; **mesure publiée obligatoire** avant la porte pré-live : commit, run, réseau, compte public, date | **(C1)** `orderStatus(cloid)` retrouve bout en bout un ordre placé avec ce `cloid` — `resting` puis `filled`, puis annulé — et rend un `oid` égal à celui de l'accusé · **(C2)** les fills d'un ordre se rattachent par cet `oid` dans `userFills` et `userFillsByTime`, en partiel comme en total, reduce-only compris · **(C3)** latence d'indexation : délai mesuré entre l'accusé et la première réponse `orderStatus` / `openOrders` / `userFills` non `unknownOid` — décisionnel pour l'**opérabilité** du chemin « accusé perdu » (un `unknownOid` prolongé n'est jamais faux, mais il immobilise le coin ; si le délai rend le chemin inutilisable, c'est la conception qui change, pas la règle) |
+| **D — traité adversement, sans sonde** | l'exécuteur n'en dépend pas parce qu'un traitement fail-closed existe ; une mesure n'aurait aucune valeur décisionnelle | présence de `cloid` dans `openOrders` / `frontendOpenOrders` — jamais supposée (§2ter.3.1) · renseignement du `cloid` dans `orderStatus` / `historicalOrders` — jamais utilisé (§2ter.2.4) · plafond et complétude de `openOrders` — l'absence n'établit jamais « jamais arrivé » (§2ter.4.2) · déduplication côté exchange d'un `cloid` renvoyé — le renvoi reste fermé par le journal (#407, limite 4) · sémantique de `triggered` — protection non présumée, réconciliation obligatoire (§2ter.4.3) · tout statut non classé — `UNKNOWN` |
 
-**Sonde testnet obligatoire** (mandat de code, avant la porte pré-live) :
-chaque ligne N2 reçoit une mesure publiée (commit, run, réseau, compte
-public, date). Une mesure ne promeut jamais un N2 en « documenté » : elle
-devient un fait mesuré, daté, à revérifier, sur lequel le contrat ne
-s'appuie que fail-closed.
+Une mesure de classe C ne promeut jamais un fait en classe A : elle devient
+un fait **mesuré, daté, à revérifier**, sur lequel le contrat ne s'appuie
+que fail-closed. Si C1 ou C2 échoue, le chemin nominal du §2ter.2 n'existe
+pas tel qu'écrit : retour en conception, nouvelle version — jamais un
+contournement dans le code.
 
 ### 2ter.6 Statut de #407 (noyau d'exécution), sans ambiguïté
 
@@ -724,7 +813,7 @@ s'appuie que fail-closed.
 
 | Chemin | Séquence | Ce qui l'arrête |
 |---|---|---|
-| **Exécution** | cette révision (R4) → revue ChatGPT, un seul passage → décision Vincent → mandat de code (transport supersédé, port / `execution.py` modifiés, tests rouges d'abord, invariants #407 maintenus) → preuves hors ligne (suite, campagne de pannes, mutations) → sonde testnet des N2 (§2ter.5) → coupe-circuit, surveillance, porte pré-live → 7 j testnet (V5.2 §12.1) | tout test rouge ; tout N2 non mesuré ; tout fichier #407 modifié hors mandat |
+| **Exécution** | cette révision (R4) → revue ChatGPT, un seul passage → décision Vincent → mandat de code (transport supersédé, port / `execution.py` modifiés, tests rouges d'abord, invariants #407 maintenus) → preuves hors ligne (suite, campagne de pannes, mutations) → sonde testnet de la classe C (§2ter.5) → coupe-circuit, surveillance, porte pré-live → 7 j testnet (V5.2 §12.1) | tout test rouge ; toute propriété de classe C non mesurée ; tout fichier #407 modifié hors mandat |
 | **Candidat** | décision Vincent sur la proposition de remplacement après invalidation (« R4/remplacement » dans le mandat : `docs/machine/R4-DIFF-PROPOSE.md` sur la branche non fusionnée `claude/machine-v2-e0-harness-alignment` — **absente de `main`, non gelée, sans effet** ; son adoption éventuelle serait une révision hashée distincte, postérieure à celle-ci) et correction du collecteur de funding (sur `main`, `research/exp1/m1data.py:89` lit un taux absent comme `0.0` ; aucune correction n'est fusionnée) → nouveau T0 → crash-test → validation technique | **aucun vrai fill sans candidat V2 admissible** : exécutable (§2bis), gelé sous V2, S2 PASS, S3 PASS, GO Vincent |
 
 **Les deux chemins ne se croisent qu'au GO** : un exécuteur prouvé sans
@@ -1003,7 +1092,12 @@ nouvelle hypothèse et à tout nouveau candidat de recherche.**
      Documentaire uniquement, périmètre borné par le mandat à ces trois
      fichiers : `PILOTAGE.md`, la Control Tower et `ETAT.md` ne sont **pas**
      rafraîchis ici (dette déclarée, à porter avec la décision Vincent qui
-     suit la revue). Aucun fichier de #407 touché (§2ter.6).
+     suit la revue). Aucun fichier de #407 touché (§2ter.6). **Adjudication
+     adverse 2026-09-03, avant gel** : cinq objections VALID corrigées
+     (§2bis.1.2, §2bis.2, §2bis.3, §2bis.4, §2ter.2.4, §2ter.4.3, §2ter.5) ;
+     nouveau sha256, ligne `machine-v2-r4-freeze-adjugee` qui remplace
+     `machine-v2-r4-freeze` (jamais en vigueur). Aucune extension du
+     vocabulaire de `registry.py` ni de `facts.py`.
 
 **Différés au mandat d'exécution (Opus, à partir de cette spec — RIEN de ceci
 n'est construit ici) :**
