@@ -174,12 +174,15 @@ def read_order_answer(response, *, verb: str = ORDER) -> dict:
         # d'exchange décrit un ordre qui a EXISTÉ. Ce n'est pas le « jamais
         # arrivé », et deviner lequel des deux faits compte serait choisir
         # au hasard.
-        for shape in ("resting", "filled"):
-            body = status.get(shape)
-            if isinstance(body, dict) and read_oid(body.get("oid")) is not None:
-                return {"outcome": UNKNOWN,
-                        "why": _redact(f"refus portant une identité "
-                                       f"d'exchange : {status!r}")[:300]}
+        #
+        # L'identité se cherche PARTOUT dans l'enregistrement — à sa racine
+        # comme dans ses formes. La chercher à un endroit et pas à l'autre
+        # laisse passer exactement le cas qu'on croyait fermé, et un refus,
+        # lui, LIBÈRE le coin.
+        if _names_an_order(status):
+            return {"outcome": UNKNOWN,
+                    "why": _redact(f"refus portant une identité "
+                                   f"d'exchange : {status!r}")[:300]}
         return {"outcome": REJECTED,
                 "why": _redact(str(status["error"]))[:300]}
 
@@ -229,6 +232,15 @@ def read_order_answer(response, *, verb: str = ORDER) -> dict:
                                    f"{shape.get('totalSz')!r}")[:300]}
         out["filled_qty"] = got
     return out
+
+
+def _names_an_order(status: dict) -> bool:
+    """Le statut porte-t-il une identité d'exchange exploitable, où qu'elle
+    soit ? À la racine de l'enregistrement, ou dans l'une de ses formes."""
+    if read_oid(status.get("oid")) is not None:
+        return True
+    return any(read_oid(body.get("oid")) is not None
+               for body in status.values() if isinstance(body, dict))
 
 
 def read_status_answer(response) -> dict:

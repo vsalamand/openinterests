@@ -334,8 +334,15 @@ MUTATIONS = [
 
     {"property": "L1", "file": T,
      "what": "un refus portant une identité d'exchange reste un refus",
-     "old": """            if isinstance(body, dict) and read_oid(body.get("oid")) is not None:""",
-     "new": """            if False:"""},
+     "old": """        if _names_an_order(status):""",
+     "new": """        if False:"""},
+
+    {"property": "L1", "file": T,
+     "what": "l'identité d'un refus n'est cherchée que dans ses formes",
+     "old": """    if read_oid(status.get("oid")) is not None:
+        return True""",
+     "new": """    if False:
+        return True"""},
 
     {"property": "L1", "file": T,
      "what": "une exécution à l'envoi sans quantité passe quand même",

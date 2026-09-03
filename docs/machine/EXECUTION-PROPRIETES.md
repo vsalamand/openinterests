@@ -64,8 +64,8 @@ l'endroit où elle vit dans le code.
 
 ## 2 · Propriété → scénarios → tests
 
-248 tests (97 de #407, adaptés là où la clé de rapprochement change ;
-151 ajoutés par L1). Aucun ne lit une source, aucun n'assère un commentaire,
+256 tests (97 de #407, adaptés là où la clé de rapprochement change ;
+159 ajoutés par L1). Aucun ne lit une source, aucun n'assère un commentaire,
 aucun ne détourne une fonction interne par son nom. Ce qui est vérifié est un effet :
 des octets sur le disque, des ordres reçus par le transport, une exposition
 rendue, un journal relu.
@@ -233,7 +233,7 @@ jamais une licence de reprendre du code.
 
 ## 4 · La campagne de pannes et de mutations
 
-**54 mutations, 0 survivante** (22 de #407 telles quelles, 1 re-clée du `cloid` vers l'`oid`, 31 ajoutées par L1). Rejouable
+**55 mutations, 0 survivante** (22 de #407 telles quelles, 1 re-clée du `cloid` vers l'`oid`, 32 ajoutées par L1). Rejouable
 en une commande :
 
 ```
@@ -461,6 +461,25 @@ texte trop large sur `mutate_execution.py` avait supprimé **onze**
 mutations de #407 (P4 à P8). Le compte total, comparé à celui de `main`,
 l'a montré ; elles sont restaurées, et le seul écart restant avec #407 est
 la mutation re-clée du `cloid` vers l'`oid`.
+
+### 8.4ter Le dernier constat — l'identité se cherche partout
+
+`statuses:[{"error":"refused","oid":7}]` restait classé REJECTED, donc
+`closed="rejected"` et coin libéré. Le garde ajouté au tour précédent ne
+cherchait l'identité que dans les formes `resting` et `filled`, jamais à la
+RACINE de l'enregistrement. §2ter.4.2 dit « `statuses[i].error` **sans
+`oid`** » — sans dire où le chercher.
+
+Un `oid` exploitable **où qu'il soit** dans le statut rend désormais l'issue
+`UNKNOWN` (`_names_an_order`), et la forme documentée sans identité reste le
+rejet positif qu'elle doit être. Trois tests : le parseur sur les quatre
+places possibles, l'effet dans le journal (`closed` jamais écrit, coin
+fermé à la frontière suivante), et la garantie que le vrai refus continue
+de libérer le coin. Deux mutations : le garde entier, et le seul contrôle
+de la racine.
+
+Une garantie cherchée à un endroit et pas à l'autre — c'est la troisième
+fois dans cette livraison, sous trois formes différentes.
 
 ### 8.5 Une limite que L1 ne ferme pas, et qui appartient à L2
 

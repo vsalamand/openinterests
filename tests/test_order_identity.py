@@ -984,14 +984,64 @@ def test_an_envelope_the_exchange_did_not_call_ok_is_unknown(verb, response):
     assert got["outcome"] == "unknown", (verb, response)
 
 
-def test_a_nested_error_that_also_names_an_identifier_is_ambiguous():
+#: Toutes les places où une identité d'exchange peut accompagner une
+#: erreur. §2ter.4.2 dit « SANS `oid` » — sans dire où le chercher.
+ERROR_WITH_IDENTITY = [
+    {"error": "refused", "oid": 7},
+    {"error": "refused", "resting": {"oid": 7}},
+    {"error": "refused", "filled": {"oid": 7, "totalSz": "1"}},
+    {"error": "refused", "oid": 7, "resting": {"oid": 7}},
+]
+
+
+@pytest.mark.parametrize("status", ERROR_WITH_IDENTITY)
+def test_an_error_that_also_names_an_identifier_is_ambiguous(status):
     """§2ter.4.2 — « `statuses[i].error` SANS `oid` ». Une erreur qui porte
-    quand même une identité d'exchange décrit un ordre qui a existé : ce
-    n'est pas le « jamais arrivé », et deviner lequel des deux faits
-    compte serait choisir au hasard."""
+    quand même une identité d'exchange décrit un ordre qui a EXISTÉ : ce
+    n'est pas le « jamais arrivé », et deviner lequel des deux faits compte
+    serait choisir au hasard.
+
+    L'`oid` se cherche PARTOUT dans l'enregistrement, pas seulement dans les
+    formes `resting` et `filled` : le chercher à un endroit et pas à
+    l'autre laisse passer exactement le cas qu'on croyait fermé.
+    """
     got = HL.read_order_answer({"status": "ok", "response": {"data": {
-        "statuses": [{"error": "…", "resting": {"oid": 7}}]}}})
-    assert got["outcome"] == "unknown"
+        "statuses": [dict(status)]}}})
+    assert got["outcome"] == "unknown", status
+
+
+def test_an_error_naming_no_identifier_stays_the_positive_rejection():
+    """Et la forme documentée, elle, reste un REFUS : c'est le seul
+    « jamais arrivé », et le bloquer ferait perdre des entrées pour rien."""
+    got = HL.read_order_answer({"status": "ok", "response": {"data": {
+        "statuses": [{"error": "Insufficient margin to place order."}]}}})
+    assert got["outcome"] == "rejected"
+
+
+@pytest.mark.parametrize("status", ERROR_WITH_IDENTITY)
+def test_an_error_naming_an_identifier_never_frees_the_coin(tmp_path, status):
+    """L'EFFET, MESURÉ DANS LE JOURNAL. Un refus écrit `closed="rejected"`
+    et libère le coin ; ici l'ordre a une identité d'exchange, donc il a
+    peut-être vécu. Rien n'est écrit sur son sort, et la frontière reste
+    fermée."""
+    class Odd(FakeExchange):
+        def place(self, order):
+            self.placed.append(dict(order))
+            return HL.read_order_answer({"status": "ok", "response": {
+                "data": {"statuses": [dict(status)]}}})
+
+    x = Odd()
+    e = X.Executor(X.Journal(tmp_path / "erreur.jsonl"), x, candidate=CAND)
+    with pytest.raises(X.ExecutionRefusal) as caught:
+        e.open_position(coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
+    assert caught.value.outcome == X.UNKNOWN, status
+    assert not [ln for ln in e.journal.read()
+                if ln["event"] == "closed"], status
+    assert e.exposure()["BTC"] is X.UNDETERMINED, status
+    sent = len(x.placed)
+    with pytest.raises(X.ExecutionRefusal):
+        e.open_position(coin="BTC", side=1, qty=1.0, boundary=BOUNDARY + 14400)
+    assert len(x.placed) == sent, "le coin a été libéré par un refus ambigu"
 
 
 def test_an_envelope_we_cannot_read_never_frees_the_coin(tmp_path):
