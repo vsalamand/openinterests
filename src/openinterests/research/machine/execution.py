@@ -105,7 +105,13 @@ _IN_FLIGHT = (TARGET, SUBMITTED, PARTIAL)
 #: relecture ignorerait disparaîtrait de l'état, et l'état décide d'engager
 #: du capital : il est donc refusé à l'écriture ET à la relecture.
 EVENTS = ("target", "ack", "fill", "closed", "undetermined", "reconciled",
-          "stop")
+          "stop", "block", "unblock", "neutralise")
+
+#: Le genre d'un ordre qui PROTÈGE. Une seule constante, et un seul
+#: prédicat ci-dessous : la couche de sûreté rejetée en avait deux, et le
+#: jour où deux prédicats divergent, un chemin croit protégée une position
+#: que l'autre sait nue.
+STOP = "stop"
 
 #: Les trois issues d'un verbe d'exchange, et rien d'autre. Ce qui n'est pas
 #: reconnu vaut « inconnu » : la lecture prudente est la seule sûre.
@@ -185,6 +191,18 @@ def classify_status(status) -> str:
     if not isinstance(status, str):
         return STATUS_UNCLASSIFIED
     return STATUS_CLASSES.get(status, STATUS_UNCLASSIFIED)
+
+
+def is_a_stop(order) -> bool:
+    """LE SEUL PRÉDICAT « EST-CE UN STOP ? » DU SYSTÈME.
+
+    Il répond sur les deux formes du même objet : l'ordre tel qu'il part
+    vers le transport, et l'ordre tel que la relecture du journal le
+    reconstruit. C'est délibéré — le troisième constat de la couche de
+    sûreté rejetée (#409) était précisément deux prédicats pour cette
+    question, un par chemin.
+    """
+    return isinstance(order, dict) and order.get("kind") == STOP
 
 
 def read_quantity(value) -> "float | None":
@@ -514,6 +532,8 @@ def _derive(lines: list) -> dict:
     net: dict = {}
     murky_coins: set = set()
     protected: set = set()
+    #: Le coupe-circuit. Machine-wide, et il ne se lève que par son verbe.
+    blocked = False
     #: L'ANNUAIRE DU RAPPROCHEMENT : `oid` d'exchange → `cloid` d'intention.
     #: Il ne vient que du journal — jamais de la mémoire, jamais d'une
     #: ressemblance de coin, de taille ou de sens.
@@ -537,6 +557,12 @@ def _derive(lines: list) -> dict:
                 "événement que la relecture ignore disparaît de l'état")
         cloid = line.get("cloid")
 
+        if event in ("block", "unblock"):
+            # Les deux SEULS verbes d'origine opérateur (§2ter.2.5). Ils ne
+            # portent aucun ordre : ils arment et désarment la machine.
+            blocked = event == "block"
+            continue
+
         if event == "undetermined" and not cloid:
             coin = line.get("coin")
             if not coin:
@@ -557,7 +583,8 @@ def _derive(lines: list) -> dict:
                 "reduce_only": bool(line.get("reduce_only")),
                 "kind": line.get("kind"),
                 "phase": TARGET, "filled": 0.0, "oid": None,
-                "closed": None, "undetermined": False}
+                "closed": None, "undetermined": False,
+                "neutralised": False}
             net.setdefault(line.get("coin"), 0.0)
             continue
 
@@ -613,6 +640,11 @@ def _derive(lines: list) -> dict:
             order["undetermined"] = False
         elif event == "stop":
             protected.add(order["coin"])
+        elif event == "neutralise":
+            # §2ter.2.6 (c) : la trace qu'une annulation a été ENVOYÉE.
+            # Elle ne dit rien du sort de l'ordre — aucune réponse à une
+            # annulation ne libère quoi que ce soit.
+            order["neutralised"] = True
 
     # UNE PROTECTION N'EST PRÉSUMÉE EN PLACE QUE TANT QUE SON ORDRE VIT.
     # `triggered` en particulier n'est pas documenté au-delà de « Trigger
@@ -620,8 +652,8 @@ def _derive(lines: list) -> dict:
     # ou repos, nul ne sait. Un stop déclenché, clos ou indéterminé qui
     # continuerait de compter comme protection serait une alerte éteinte.
     protected &= {o["coin"] for o in orders.values()
-                  if o.get("kind") == "stop"
-                  and not o["closed"] and not o["undetermined"]}
+                  if is_a_stop(o) and not o["closed"]
+                  and not o["undetermined"]}
 
     book: dict = {c: v for c, v in net.items() if c}
     for order in orders.values():
@@ -630,7 +662,8 @@ def _derive(lines: list) -> dict:
     for coin in murky_coins:
         book[coin] = UNDETERMINED
     return {"orders": orders, "exposure": book, "by_oid": by_oid,
-            "undetermined_coins": murky_coins, "protected": protected}
+            "undetermined_coins": murky_coins, "protected": protected,
+            "blocked": blocked}
 
 
 def rebuild(lines: list) -> dict:
@@ -682,6 +715,17 @@ class Executor:
 
     def exposure(self) -> dict:
         return _derive(self.journal.read())["exposure"]
+
+    def blocked(self) -> bool:
+        """Le coupe-circuit est-il armé ? Une fonction du journal, comme
+        tout le reste ; une relecture impossible LÈVE, et la couche de
+        sûreté lit ce refus comme « armé »."""
+        return _derive(self.journal.read())["blocked"]
+
+    def protected(self) -> list:
+        """Les coins qu'un stop VIVANT couvre. Un stop clos, indéterminé ou
+        déclenché n'y est plus (§2ter.4.3)."""
+        return sorted(_derive(self.journal.read())["protected"])
 
     def unprotected(self) -> list:
         """Coins dont l'exposition n'est ni nulle ni connue, et qu'aucun
@@ -759,7 +803,7 @@ class Executor:
         explicite. Dimensionner une sortie sur une taille qu'on ne sait pas
         lire, c'est ouvrir une position en croyant en fermer une.
         """
-        reading = self._read_exchange()
+        reading = self.reading()
         net = None
         for row in reading["positions"]:
             if row["coin"] == coin:
@@ -791,9 +835,14 @@ class Executor:
         answer = self.transport.cancel(cloid, order["coin"])
         outcome = _outcome(answer)
         if outcome == ACCEPTED:
-            self.journal.append({"event": "closed", "cloid": cloid,
-                                 "coin": order["coin"], "reason": "cancelled",
-                                 "candidate": self.candidate})
+            # §2ter.2.6 (c) : « la réponse `success` est un ACCUSÉ
+            # d'annulation À RÉCONCILIER ». Elle ne prouve ni annulation,
+            # ni absence, ni fill — une annulation peut suivre une
+            # exécution partielle. #407 écrivait ici `closed: cancelled`,
+            # ce qui sortait l'ordre du vol et LIBÉRAIT son coin sur la
+            # foi d'une réponse qui n'établit rien. Rien n'est donc écrit
+            # sur son sort : il se lit en réconciliation, par `orderStatus`
+            # et par les fills rapprochés par `oid`.
             return {"outcome": ACCEPTED, "cloid": cloid}
         if outcome == REJECTED:
             return {"outcome": REJECTED, "cloid": cloid}
@@ -920,7 +969,7 @@ class Executor:
         qui est indispensable, parce qu'elle tourne précisément quand on ne
         sait plus combien de fois quelque chose a eu lieu.
         """
-        reading = self._read_exchange()
+        reading = self.reading()
         fills = reading["fills"]
         if not isinstance(fills, list):
             # Décision Vincent du 2026-09-02 : « jamais abouti » doit être
@@ -1174,6 +1223,17 @@ class Executor:
     # -- l'envoi, une seule porte ---------------------------------------
     def _send(self, *, cloid, coin, side, qty, boundary, intent,
               reduce_only, kind=None, trigger_px=None) -> dict:
+        # §2ter.2.6 (a) : COUPE-CIRCUIT ARMÉ → AUCUNE INTENTION NON
+        # REDUCE-ONLY NE PART. Le garde vit à l'unique porte d'envoi, avant
+        # que quoi que ce soit soit journalisé : un garde placé plus loin
+        # laisserait une intention derrière lui. Une sortie et une
+        # re-protection restent permises — un garde qui empêche de se
+        # mettre à plat est un piège.
+        if not reduce_only and _derive(self.journal.read())["blocked"]:
+            raise ExecutionRefusal(
+                f"coupe-circuit ARMÉ — aucune exposition nouvelle sur "
+                f"{coin} ; seules une sortie et une protection reduce-only "
+                "restent permises")
         target = {"event": "target", "cloid": cloid, "coin": coin,
                   "side": side, "qty": qty, "boundary": boundary,
                   "intent": intent, "reduce_only": reduce_only,
@@ -1279,10 +1339,20 @@ class Executor:
                 "sous une identité qui en désigne un premier. Une décision "
                 "à une frontière ultérieure créera une nouvelle intention")
 
-    def _read_exchange(self) -> dict:
-        """Une lecture, ou un refus. Ne rien faire est le comportement
-        CORRECT : agir sans savoir est la seule erreur qui coûte du
-        capital."""
+    def reading(self) -> dict:
+        """UNE LECTURE VALIDÉE DE L'EXCHANGE, ou un refus.
+
+        C'est la SEULE fonction qui répond à « cette lecture est-elle
+        exploitable ? ». Tout ce qui conclut sur des positions, des ordres
+        ouverts ou des exécutions passe par ici — la réconciliation, la
+        sortie, la dérive, et la couche de sûreté au-dessus. Deux fonctions
+        pour cette question finiraient par diverger, et le jour où elles
+        divergent, l'une conclut sur une réponse que l'autre aurait
+        refusée.
+
+        Ne rien faire est le comportement CORRECT : agir sans savoir est la
+        seule erreur qui coûte du capital.
+        """
         answer = self.transport.snapshot()
         outcome = _outcome(answer)
         if outcome != ACCEPTED:

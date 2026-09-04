@@ -673,6 +673,33 @@ def test_a_partial_fill_then_a_cancel_is_still_a_real_position(tmp_path, side,
     assert e.exposure()["BTC"] == 0.0, label
 
 
+def test_a_closed_order_keeps_the_quantity_it_executed(tmp_path):
+    """LE SOLDE EXÉCUTÉ SURVIT À LA FERMETURE, quelle qu'en soit la raison.
+
+    Le scénario qui portait cette propriété a disparu du code avec L2 : une
+    annulation acceptée n'écrit plus de sort, donc un ordre clos ne porte
+    plus de fills par ce chemin. La propriété, elle, n'a pas disparu — un
+    `closed` qui déduirait la quantité exécutée rendrait la position
+    invisible aux deux garde-fous à la fois. On l'épingle donc là où elle
+    vit vraiment : dans la RELECTURE du journal.
+    """
+    p = tmp_path / "clos.jsonl"
+    j = X.Journal(p)
+    cid = "0x0000000000000000000000000000beef"
+    j.append({"event": "target", "cloid": cid, "coin": "BTC", "side": 1,
+              "qty": 3.0, "boundary": BOUNDARY, "intent": "open",
+              "reduce_only": False})
+    j.append({"event": "ack", "cloid": cid, "coin": "BTC", "oid": 4242})
+    j.append({"event": "fill", "cloid": cid, "coin": "BTC", "qty": 1.0,
+              "total": 3.0})
+    j.append({"event": "closed", "cloid": cid, "coin": "BTC",
+              "reason": "rejected"})
+
+    lines = X.Journal(p).read()
+    assert X.exposure(lines)["BTC"] == 1.0
+    assert X.rebuild(lines)[cid]["filled"] == 1.0
+
+
 def test_partial_fills_accumulate_until_the_order_is_whole(tmp_path):
     """Trois tiers font un ordre plein, et c'est le journal qui
     l'établit — pas un drapeau que quelqu'un met à jour."""

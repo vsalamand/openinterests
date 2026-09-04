@@ -10,6 +10,12 @@ précédente ([dossier de clôture](CLOTURE-EXECUTEUR-2026-09-02.md), #404
 rejetée). Aucune ligne de code de #404 n'est reprise ; son dossier a servi
 de **catalogue de défauts et de tests adverses**, jamais de base.
 
+**2026-09-04, lot L2 · mise à plat et coupe-circuit.** Deuxième lot du
+mandat MVP 0. Il se pose AU-DESSUS du noyau vérifié, dans
+`machine/safety.py` — un fichier neuf, **aucune ligne de la couche de
+sûreté rejetée (#409) n'est reprise** ; ses trois constats sont des tests.
+Voir le [§9](#9--le-lot-l2--mise-à-plat-et-coupe-circuit-2026-09-04).
+
 **2026-09-03, lot L1 · identité.** Premier lot du mandat de code MVP 0
 (`MACHINE-V2.md` §2quater.6). Le noyau ci-dessous est **modifié**, comme
 §2ter.6.3 l'annonçait : le rapprochement passe du `cloid` à l'`oid`.
@@ -20,27 +26,24 @@ Ce que L1 ajoute est décrit au [§8](#8--le-lot-l1--identité-2026-09-03).
 
 ## Les quatre questions, d'abord
 
-**Qu'est-ce qui vient d'être terminé ?** Le **contrat d'identité des
-ordres**, hors ligne et fail-closed : chaque ordre porte l'identifiant que
-l'exchange lui a donné (`oid`), les ordres ouverts et les exécutions se
-rapprochent par lui, un accusé perdu se rattrape en interrogeant l'exchange
-par l'identifiant d'intention (`cloid`), et la table officielle des statuts
-est fermée — tout statut qu'elle ne connaît pas bloque le coin.
+**Qu'est-ce qui vient d'être terminé ?** La **mise à plat et le
+coupe-circuit**. La machine neutralise AVANT de déclarer plat : elle
+bloque, inventorie depuis son journal, annule chaque ordre potentiellement
+vivant, réconcilie, relit — et ne dit « plat » qu'à quatre conditions
+réunies. Sur toute panne, elle reste armée.
 
-**Qu'est-ce que cela permet — et ne permet pas ?** Permet : construire la
-mise à plat et le coupe-circuit sur une identité qui tient. **Ne permet
-pas** de lancer quoi que ce soit. Absents, et absents exprès : le protocole
-de mise à plat complet, le coupe-circuit, la surveillance, la porte
-pré-live, le runner canary. Aucune preuve ici ne dépend d'un appel réel à
-Hyperliquid.
+**Qu'est-ce que cela permet — et ne permet pas ?** Permet : aborder la
+sonde testnet avec une couche qui ne ment pas sur ce qu'elle tient. **Ne
+permet pas** de lancer quoi que ce soit. Absents, et absents exprès : la
+sonde de classe C, la porte pré-live, le runner canary. Aucune preuve ici
+ne dépend d'un appel réel à Hyperliquid.
 
-**Qu'est-ce qui bloque le premier ordre réel ?** Les trois lots suivants,
-dans l'ordre : la mise à plat et le coupe-circuit (L2), la sonde testnet de
-classe C et la porte pré-live (L3), le runner canary (L4). Puis la
-décision de financement de Vincent.
+**Qu'est-ce qui bloque le premier ordre réel ?** Les deux lots suivants :
+la sonde testnet de classe C et la porte pré-live (L3), puis le runner
+canary (L4). Puis la décision de financement de Vincent.
 
 **Quelle est la prochaine action concrète ?** La revue indépendante de la
-PR L1. Aucun L2 avant son verdict.
+PR L2. Aucun L3 avant son verdict.
 
 ---
 
@@ -64,8 +67,8 @@ l'endroit où elle vit dans le code.
 
 ## 2 · Propriété → scénarios → tests
 
-280 tests (97 de #407, adaptés là où la clé de rapprochement change ;
-183 ajoutés par L1). Aucun ne lit une source, aucun n'assère un commentaire,
+333 tests (97 de #407, adaptés là où la clé de rapprochement change ;
+184 ajoutés par L1, 52 par L2). Aucun ne lit une source, aucun n'assère un commentaire,
 aucun ne détourne une fonction interne par son nom. Ce qui est vérifié est un effet :
 des octets sur le disque, des ordres reçus par le transport, une exposition
 rendue, un journal relu.
@@ -233,7 +236,7 @@ jamais une licence de reprendre du code.
 
 ## 4 · La campagne de pannes et de mutations
 
-**58 mutations, 0 survivante** (22 de #407 telles quelles, 1 re-clée du `cloid` vers l'`oid`, 35 ajoutées par L1). Rejouable
+**75 mutations, 0 survivante** (22 de #407 telles quelles, 1 re-clée du `cloid` vers l'`oid`, 35 ajoutées par L1, 17 par L2). Rejouable
 en une commande :
 
 ```
@@ -542,3 +545,124 @@ ordre bout en bout (classe C1), et le délai d'indexation qui décide de
 l'**opérabilité** du chemin « accusé perdu » (classe C3). `liquidatedCanceled`
 laisse ici le coin indéterminé ; son escalade en mise à plat + BLOCK est
 la règle de L2.
+
+---
+
+## 9 · Le lot L2 · mise à plat et coupe-circuit (2026-09-04)
+
+**Incertitude réduite** : la machine peut-elle **neutraliser avant de
+déclarer plat**, et rester armée sur toute panne ? **Métrique protégée** :
+la **7** — le coût réel d'acceptation, consolidé (§1.0bis).
+
+### 9.1 La question n'est pas « la position est-elle nulle ? »
+
+C'est **« existe-t-il encore une intention non reduce-only capable de créer
+une position ? »**. Le contre-exemple de §2ter.2.6 le montre en cinq temps :
+intention écrite, ordre accepté, accusé perdu, `orderStatus` rend
+`unknownOid`, position lue nulle, sortie reduce-only qui ne fait rien —
+puis l'ordre d'ouverture toujours vivant se remplit. Une position existe
+alors que la machine se croit plate ET bloquée.
+
+D'où l'ordre, et il ne se réarrange pas : **bloquer, inventorier,
+neutraliser, réconcilier, relire**.
+
+| Clause gelée | Ce qui la tient |
+|---|---|
+| *(a)* l'armement précède tout | `Safety.arm` écrit `block` durablement ; le garde vit à l'UNIQUE porte d'envoi (`Executor._send`), avant que rien soit journalisé — armé, aucune intention non reduce-only ne part, sur **tous** les coins |
+| *(b)* inventaire depuis le journal | `Safety.inventory` : toute intention non reduce-only dont l'issue n'est pas **positivement terminale ET réconciliée**. Jamais `openOrders` seul (classe D) |
+| *(c)* neutralisation | `cancelByCloid` sur chacun ; **aucune réponse ne libère l'ordre** — ni le `success`, ni l'erreur documentée qui couvre trois faits contraires, ni l'absence de réponse. Seule la trace « on a essayé » est écrite (`neutralise`) |
+| *(d)* réconcilier APRÈS | la lecture qui conclut vient après les annulations — l'oracle des tests est la SUITE des verbes reçus par le transport |
+| *(e)* sortie dimensionnée par la lecture de *(d)* | `close_position`, dont l'identité porte l'instant du `block` : une intention de sortie par coin et par épisode, jamais renvoyée (P8) |
+| *(f)* quatre conditions | aucun ordre potentiellement vivant, aucun coin indéterminé, lecture exploitable, position relue nulle partout — sinon **INDÉTERMINÉ, BLOCK maintenu**, publié comme tel |
+| *(g)* concurrence | un fill arrivé pendant l'annulation est un fait d'exchange lu en *(d)* ; `scheduleCancel` n'est **jamais** appelé — ni supposé disponible, ni supposé suffisant |
+
+### 9.2 Une modification de #407, nommée avec sa raison
+
+`Executor.cancel_order` n'écrit plus `closed: cancelled` quand l'exchange
+accepte l'annulation. §2ter.2.6 *(c)* dit que ce `success` est **un accusé
+à réconcilier**, qui ne prouve ni annulation, ni absence, ni fill — une
+annulation peut suivre une exécution partielle. En écrivant un sort, #407
+sortait l'ordre du vol et **libérait son coin** sur la foi d'une réponse qui
+n'établit rien. Le sort se lit désormais en réconciliation, par
+`orderStatus` et par les fills rapprochés par `oid`.
+
+P3 reste verte : les trois issues d'une annulation restent observablement
+distinctes, par ce que l'appelant reçoit et par ce que la frontière suivante
+autorise.
+
+Conséquence à connaître : la propriété P7 « un ordre clos garde la quantité
+qu'il a exécutée » n'avait plus de chemin d'exécution — un ordre clos ne
+porte plus de fills, puisque les deux seuls `closed` restants sont des
+rejets positifs. La campagne de mutations l'a vu (la mutation P7 est passée
+survivante). La propriété est vraie et vaut d'être tenue : elle est
+désormais épinglée **dans la relecture du journal**
+(`test_a_closed_order_keeps_the_quantity_it_executed`), là où elle vit.
+
+### 9.3 Le coupe-circuit et la surveillance minimale
+
+- **Absent / illisible / tronqué = armé.** L'état vient du journal ; une
+  relecture impossible vaut « armé ». Un journal vide, lui, se lit et ne
+  dit rien : il n'arme pas — un garde qui ne se lève jamais est un
+  exécuteur définitivement arrêté.
+- **Battement** : un fichier durable à côté du journal, pas dedans. Le
+  vocabulaire du journal est fermé aux deux bouts et porte des faits
+  d'ordres ; y verser un battement par cadence noierait les intentions.
+  Jamais battu, illisible ou plus vieux qu'une cadence : **périmé**.
+- **Protection non positivement établie au-delà d'une cadence → flat +
+  BLOCK.** On sort plutôt que de rester exposé sans stop. Un stop listé
+  parmi les ordres ouverts ne suffit pas : c'est un fait de classe B, et
+  seul `orderStatus` rendant `open` établit qu'il vit.
+
+### 9.4 Les trois constats de #409, en tests
+
+| Constat | Ce qui le tient |
+|---|---|
+| un coin absent des positions LUES → refus, jamais « plat » | `Safety.exposure_of` rend `UNDETERMINED` pour un coin absent ; confronté au livre, c'est le livre qui tranche |
+| un ordre absent de la relecture → protégé par défaut | un ordre vivant qu'on ne sait rattacher à aucune intention ne se neutralise pas (on n'a pas son `cloid`) : le coin reste indéterminé et `flat` est impossible |
+| **un seul prédicat « est un stop »** | `execution.is_a_stop`, dans le noyau, partagé par le transport, la relecture et la sûreté. Il y en avait trois avant ce lot |
+
+### 9.5 Les six frontières, sous panne
+
+`tests/test_flat_frontiers.py` rejoue F1 à F6 (§2quater.2.8) en tuant le
+processus à chaque opération disque. L'invariant est unique et il tient
+pour chacune : au redémarrage la fin illisible est mise de côté, le
+coupe-circuit est armé avant toute action, et `flat` n'est déclaré **que**
+si l'exchange ne montre plus rien et qu'aucune intention non reduce-only ne
+reste potentiellement vivante. Sinon : BLOCK maintenu.
+
+Une garde interdit la campagne à vide : si aucun point de panne n'a laissé
+partir l'ordre, la frontière n'est pas exercée et le test échoue.
+
+### 9.5bis Un défaut trouvé en me relisant, et il était fail-open
+
+La mise à plat relisait l'exchange par un chemin propre — la réponse BRUTE
+du transport — à côté de la validation du noyau. La lecture sur laquelle le
+verdict *(f)* se prononce n'était donc pas validée : une position rangée
+sous un nom qui n'en est pas un et de taille nulle ne déclenchait aucune
+alarme et laissait déclarer « plat ».
+
+C'est la classe de défaut que le gate QA a punie deux fois sur L1 — la même
+vérité tenue sur une surface et pas sur sa jumelle — et je l'avais
+reproduite. Une seule fonction répond désormais à « cette lecture est-elle
+exploitable ? » : `Executor.reading()`, et la réconciliation, la sortie, la
+dérive et la sûreté y passent toutes. Les deux contrôles de type devenus
+redondants dans `safety.py` ont été retirés plutôt que laissés en doublon.
+
+Le test est `test_the_flat_protocol_never_concludes_on_an_unvalidated_reading`,
+et il corrompt **la seule lecture qui décide** — corrompre plus tôt ferait
+refuser la réconciliation, et le test passerait sans mesurer la règle visée.
+
+### 9.6 Ce que L2 ne prouve pas, et la limite reprise comme fait
+
+**Si le processus meurt avec une position ouverte, AUCUN composant ne
+détecte l'expiration.** C'est la limite établie par #409, reprise ici comme
+fait et non comme dette. La garantie n'est pas une surveillance proactive :
+c'est une chaîne — stop posé chez l'exchange, battement périmé,
+coupe-circuit armé, réconciliation au redémarrage. Un fail-safe à la
+reprise. Ces tests éprouvent la reprise, pas une vigilance qui n'existe pas.
+
+Restent hors de portée de toute preuve hors ligne, et ce sont les sondes de
+classe C du lot L3 : que `cancelByCloid` se comporte comme documenté après
+un accusé perdu (C4), que `orderStatus(cloid)` retrouve un ordre bout en
+bout (C1), et le délai d'indexation qui décide de l'**opérabilité** du
+chemin « accusé perdu » (C3). Aucune preuve de ce lot n'en dépend.

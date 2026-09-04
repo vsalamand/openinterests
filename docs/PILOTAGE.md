@@ -81,11 +81,17 @@ jamais abouti » de #407 est retirée** — seul un rejet positif établit la
 non-exécution. Tests rouges d'abord (183 nouveaux), P1–P8 vertes, 58
 mutations 0 survivante, 11 fichiers, aucun appel réel à Hyperliquid
 ([dossier §8](machine/EXECUTION-PROPRIETES.md)). **L2 · mise à plat et
-coupe-circuit est le prochain lot** — protocole §2ter.2.6 *(a)–(g)*,
-coupe-circuit armé par défaut, surveillance minimale, les trois constats de
-#409 en tests rouges, les six frontières F1–F6 rejouées en campagne de
-pannes ; métrique protégée : la 7. L3 (sonde testnet de classe C + porte
-pré-live) et L4 (runner canary) ne commencent pas avant son verdict. Plan de
+coupe-circuit : livré le 2026-09-04, PR ouverte, en attente de revue** —
+protocole §2ter.2.6 *(a)–(g)* (bloquer, inventorier, neutraliser,
+réconcilier, relire), coupe-circuit armé par défaut (absent / illisible /
+tronqué = armé), surveillance minimale (battement, position sans
+protection établie → flat + BLOCK au-delà d'une cadence), les trois
+constats de #409 en tests, les six frontières F1–F6 rejouées en campagne
+de pannes. Tests rouges d'abord (52 nouveaux), P1–P8 et L1 inchangées, 333
+tests verts, 75 mutations 0 survivante, 11 fichiers, aucun appel réel à
+Hyperliquid ([dossier §9](machine/EXECUTION-PROPRIETES.md)). **L3** (sonde
+testnet de classe C + porte pré-live) et **L4** (runner canary) ne
+commencent pas avant son verdict. Plan de
 déploiement VPS soumis à part ; ≤ 12 fichiers par PR, chaque PR passe par
 §1.0bis. Aucun dépôt, aucune clé, aucun ordre avant le GO de Vincent. La migration de la Stratégie Positionnement (S2/S3) et
 l'alignement du harnais (§7.7) relèvent de MVP 3, plus tard.
@@ -130,9 +136,10 @@ regards, il devient le premier champion (micro-live borné).
 
 ## 4 · Prochaine décision, et le livrable qui la permet
 
-**Livraison du lot L2** (mise à plat et coupe-circuit) : c'est le
-prochain livrable qui débloque quelque chose. La revue de L1 est close —
-PASS indépendant, puis gate QA 7/7, merge le 2026-09-03.
+**Revue de la PR L2** (mise à plat et coupe-circuit) : c'est le prochain
+livrable qui débloque quelque chose. Verdict attendu avant toute ouverture
+de L3. La revue de L1 est close — PASS indépendant, puis gate QA 7/7,
+merge le 2026-09-03.
 La revue unique de R5 est faite (2026-09-03 : sept objections, six
 corrigées, deux arbitrages tranchés) — la spec R5 adjugée est en vigueur
 depuis le merge de la PR #411. Puis, à

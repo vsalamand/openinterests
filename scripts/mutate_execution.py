@@ -51,16 +51,20 @@ CARRIED = [
     f"{MODULE}/__init__.py",
     f"{MODULE}/execution.py",
     f"{MODULE}/hl_transport.py",
+    f"{MODULE}/safety.py",
     "tests/__init__.py",
     "tests/crash_harness.py",
     "tests/test_execution_journal.py",
     "tests/test_execution_core.py",
     "tests/test_hl_transport.py",
     "tests/test_order_identity.py",
+    "tests/test_safety.py",
+    "tests/test_flat_frontiers.py",
 ]
 
 E = f"{MODULE}/execution.py"
 T = f"{MODULE}/hl_transport.py"
+F = f"{MODULE}/safety.py"
 
 #: `old` doit apparaître EXACTEMENT UNE FOIS dans le fichier. Une ancre qui
 #: ne s'applique plus est une campagne qui a vieilli sans le dire — c'est
@@ -233,9 +237,14 @@ MUTATIONS = [
     {"property": "L1", "file": E,
      "what": "un stop déclenché compte encore comme protection",
      "old": """    protected &= {o["coin"] for o in orders.values()
-                  if o.get("kind") == "stop"
-                  and not o["closed"] and not o["undetermined"]}""",
+                  if is_a_stop(o) and not o["closed"]
+                  and not o["undetermined"]}""",
      "new": """    protected = set(protected)"""},
+
+    {"property": "L2", "file": E,
+     "what": "le prédicat « est un stop » se dédouble",
+     "old": '    return isinstance(order, dict) and order.get("kind") == STOP',
+     "new": '    return isinstance(order, dict) and order.get("kind") == "stopp"'},
 
     {"property": "L1", "file": T,
      "what": "une ligne de réponse sans `oid` est filtrée en silence",
@@ -443,13 +452,18 @@ MUTATIONS = [
 
     {"property": "P5", "file": E,
      "what": "la sortie se dimensionne sur NOTRE livre, pas sur l'exchange",
-     "old": """        reading = self._read_exchange()
+     "old": """        reading = self.reading()
         net = None
         for row in reading["positions"]:""",
      "new": """        reading = {"positions": [{"coin": coin,
                                   "net": self.exposure().get(coin, 0.0)}]}
         net = None
         for row in reading["positions"]:"""},
+
+    {"property": "L2", "file": F,
+     "what": "la mise à plat relit l'exchange par son propre chemin",
+     "old": """            return self.executor.reading()["positions"]""",
+     "new": """            return self.executor.transport.snapshot().get("positions")"""},
 
     {"property": "P6", "file": E,
      "what": "le signe est repris une seconde fois sur reduce_only",
@@ -487,6 +501,110 @@ MUTATIONS = [
             raise ExecutionRefusal(""",
      "new": """        if False:
             raise ExecutionRefusal("""},
+
+    {"property": "L2", "file": E,
+     "what": "le coupe-circuit armé laisse partir une exposition nouvelle",
+     "old": '        if not reduce_only and _derive(self.journal.read())["blocked"]:',
+     "new": '        if False:'},
+
+    {"property": "L2", "file": E,
+     "what": "le garde du coupe-circuit s'applique aussi au reduce-only",
+     "old": '        if not reduce_only and _derive(self.journal.read())["blocked"]:',
+     "new": '        if _derive(self.journal.read())["blocked"]:'},
+
+    {"property": "L2", "file": E,
+     "what": "`unblock` n'existe plus : le blocage ne se lève jamais",
+     "old": '            blocked = event == "block"',
+     "new": '            blocked = True'},
+
+    {"property": "L2", "file": E,
+     "what": "une annulation acceptée reclôt l'ordre sans réconciliation",
+     "old": """        if outcome == ACCEPTED:""",
+     "new": """        if outcome == ACCEPTED:
+            self.journal.append({"event": "closed", "cloid": cloid,
+                                 "coin": order["coin"], "reason": "cancelled",
+                                 "candidate": self.candidate})"""},
+
+    {"property": "L2", "file": F,
+     "what": "un journal illisible laisse le coupe-circuit désarmé",
+     "old": """        except ExecutionRefusal:
+            return True""",
+     "new": """        except ExecutionRefusal:
+            return False"""},
+
+    {"property": "L2", "file": F,
+     "what": "l'armement ne précède plus la neutralisation",
+     "old": """        self.arm(why)                                             # (a)
+        report = {"armed": True,""",
+     "new": """        report = {"armed": True,"""},
+
+    {"property": "L2", "file": F,
+     "what": "un ordre clos sort de l'inventaire sans être réconcilié",
+     "old": """            if order["phase"] == RECONCILED and not order["undetermined"]:""",
+     "new": """            if order["closed"] or (order["phase"] == RECONCILED
+                                   and not order["undetermined"]):"""},
+
+    {"property": "L2", "file": F,
+     "what": "une intention reduce-only entre dans l'inventaire",
+     "old": """            if order["reduce_only"]:
+                continue                     # ne peut que réduire""",
+     "new": """            if False:
+                continue                     # ne peut que réduire"""},
+
+    {"property": "L2", "file": F,
+     "what": "la lecture qui conclut précède la neutralisation",
+     "old": """        for cloid in report["inventory"]:                         # (c)
+            self._neutralise(cloid)
+
+        reading = self._reconcile()                               # (d)""",
+     "new": """        reading = self._reconcile()                               # (d)
+        for cloid in report["inventory"]:                         # (c)
+            self._neutralise(cloid)"""},
+
+    {"property": "L2", "file": F,
+     "what": "un ordre encore vivant n'empêche plus de déclarer plat",
+     "old": """        if report["still_live"] or report["undetermined_coins"]:
+            return report""",
+     "new": """        if report["undetermined_coins"]:
+            return report"""},
+
+    {"property": "L2", "file": F,
+     "what": "un coin absent de la lecture est lu comme plat",
+     "old": """        for row in rows:
+            if row.get("coin") == coin:
+                return row.get("net")
+        return UNDETERMINED""",
+     "new": """        for row in rows:
+            if row.get("coin") == coin:
+                return row.get("net")
+        return 0.0"""},
+
+    {"property": "L2", "file": F,
+     "what": "une lecture inexploitable n'empêche plus de déclarer plat",
+     "old": """        if positions is None:
+            return report                    # lecture inexploitable""",
+     "new": """        if positions is None:
+            positions = []"""},
+
+    {"property": "L2", "file": F,
+     "what": "une protection est présumée en place sans la relire",
+     "old": """            if seen["category"] == STATUS_LIVE:
+                out.add(order["coin"])""",
+     "new": """            out.add(order["coin"])"""},
+
+    {"property": "L2", "file": F,
+     "what": "un battement absent n'est plus un battement périmé",
+     "old": """        last = self.last_beat()
+        return last is None or (self._now() - last) > self.cadence_s""",
+     "new": """        last = self.last_beat()
+        return last is not None and (self._now() - last) > self.cadence_s"""},
+
+    {"property": "L2", "file": F,
+     "what": "une protection non établie ne déclenche plus la mise à plat",
+     "old": """        if overdue:
+            report["flat_report"] = self.flatten(""",
+     "new": """        if False:
+            report["flat_report"] = self.flatten("""},
 
     {"property": "P8", "file": E,
      "what": "l'identifiant client est tiré au sort à chaque tentative",
