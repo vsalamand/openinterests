@@ -190,31 +190,43 @@ def test_two_networks_never_share_an_identity():
 # L'APPELANT N'A AUCUNE PORTE D'ENTRÉE
 # ============================================================================
 
-#: Les noms par lesquels une conclusion pourrait entrer. La liste est là
-#: pour être lue : ce qu'on interdit, c'est qu'un appelant fournisse ce que
-#: la sonde est censée aller chercher.
-INTERDITS = {"measure", "measures", "evidence", "evidences", "proof",
-             "proofs", "result", "results", "conclusion", "conclusions",
-             "verdict", "verdicts", "status", "statuses", "scenario",
-             "scenarios", "passed", "measured", "fills", "oids"}
+#: LA LISTE BLANCHE — ce que la sonde accepte, écrit en toutes lettres.
+#:
+#: Elle remplace une liste NOIRE de noms (`measure`, `proof`, `verdict`,
+#: `status`, `fills`, `oids`…), et le gate QA a eu raison de la refuser :
+#: un paramètre ajouté demain sous un nom non listé — `outcome`, `payload`,
+#: `snapshot`, `pre_filled`, `answer` — ferait entrer une conclusion fournie
+#: par l'appelant, exactement le canal que ce fichier prétend fermer, et le
+#: test resterait VERT. Une assertion sur du texte ne tient pas une
+#: propriété.
+#:
+#: Ici, tout paramètre absent de la liste est refusé quel que soit son nom,
+#: et l'ajouter oblige à venir l'écrire — donc à le faire relire.
+ADMITTED_PARAMETERS = {"candidate", "network", "account", "run", "now"}
 
 
-def test_no_public_entry_point_accepts_a_measure_or_a_conclusion():
-    """LA FRONTIÈRE DE CONFIANCE, TENUE PAR INTROSPECTION.
+def test_the_constructor_accepts_exactly_what_is_written_and_nothing_else():
+    """LA FRONTIÈRE DE CONFIANCE, TENUE PAR UNE LISTE BLANCHE.
 
     Un validateur de dictionnaires valide ce que l'appelant a bien voulu
     écrire : il vérifie une rédaction, il ne mesure rien. La seule façon de
     fermer ça est qu'il n'existe AUCUN paramètre par lequel une conclusion
-    puisse entrer — ni mesure, ni preuve, ni verdict, ni scénario.
+    puisse entrer — et « aucun » se prouve en énumérant ceux qui restent,
+    pas en devinant les noms qu'une conclusion pourrait prendre.
     """
+    taken = set(inspect.signature(R.Probe.__init__).parameters) - {"self"}
+    assert taken == ADMITTED_PARAMETERS, sorted(taken ^ ADMITTED_PARAMETERS)
+
+
+def test_no_public_method_of_the_probe_takes_anything():
+    """Et pas de porte dérobée après la construction : les méthodes
+    publiques ne prennent RIEN. Un argument, quel que soit son nom, serait
+    un canal par lequel une conclusion entrerait."""
     for name, member in vars(R.Probe).items():
-        if name.startswith("__") or not callable(member):
+        if name.startswith("_") or not callable(member):
             continue
         taken = set(inspect.signature(member).parameters) - {"self"}
-        assert not (taken & INTERDITS), (name, sorted(taken & INTERDITS))
-
-    taken = set(inspect.signature(R.Probe.__init__).parameters) - {"self"}
-    assert not (taken & INTERDITS), sorted(taken & INTERDITS)
+        assert taken == set(), (name, sorted(taken))
 
 
 def test_the_report_takes_nothing_at_all():
@@ -224,15 +236,27 @@ def test_the_report_takes_nothing_at_all():
     assert list(inspect.signature(R.Probe.report).parameters) == ["self"]
 
 
-def test_the_module_offers_no_back_door_either():
-    """Et il n'y a pas de porte dérobée au niveau du module : aucune
-    fonction publique ne prend une conclusion."""
-    for name, member in vars(R).items():
-        if name.startswith("_") or name == "Probe" or not callable(member) \
-                or getattr(member, "__module__", None) != R.__name__:
-            continue
-        taken = set(inspect.signature(member).parameters)
-        assert not (taken & INTERDITS), (name, sorted(taken & INTERDITS))
+#: Les noms publics APPELABLES du module, et ce que chacun accepte. Même
+#: règle : ce qui n'est pas écrit est refusé. `ExecutionRefusal` est une
+#: exception importée du noyau, pas une porte d'entrée — elle figure ici
+#: parce qu'une classe est appelable, et l'écrire vaut mieux que
+#: l'exclure par une règle qui laisserait passer la suivante.
+MODULE_PARAMETERS = {"client_id": {"candidate", "coin", "boundary", "intent"},
+                     "ExecutionRefusal": {"message", "outcome"}}
+
+
+def test_no_public_function_of_the_module_is_a_back_door():
+    """Et il n'y a pas de porte dérobée au niveau du module non plus."""
+    found = {name: set(inspect.signature(member).parameters)
+             for name, member in vars(R).items()
+             if not name.startswith("_") and name != "Probe"
+             and callable(member)
+             and getattr(member, "__module__", None) in (R.__name__,
+                                                         "openinterests."
+                                                         "research.machine."
+                                                         "execution")}
+    assert found == MODULE_PARAMETERS, sorted(set(found) ^
+                                              set(MODULE_PARAMETERS))
 
 
 # ============================================================================

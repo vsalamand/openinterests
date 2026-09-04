@@ -36,6 +36,8 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from openinterests.research.machine import execution as X          # noqa: E402
+from openinterests.research.machine.execution import \
+    read_quantity                                                  # noqa: E402
 from openinterests.research.machine import hl_transport as HL      # noqa: E402
 from openinterests.research.machine import prelive as P            # noqa: E402
 from openinterests.research.machine import wiring as W             # noqa: E402
@@ -900,6 +902,36 @@ def test_the_production_path_reaches_the_sdk_exactly_once():
     assert sdk.calls == [(1.0, ACCOUNT)], (
         "le montant et la destination n'atteignent pas le SDK dans cet ordre")
     assert report["outcome"] == P.TO_QUALIFY
+
+
+def test_the_amount_that_reaches_the_sdk_is_the_one_that_was_checked(
+        monkeypatch):
+    """LE CONSTAT [Q2] DU GATE QA, et il est juste.
+
+    `read_quantity()` validait le montant, puis son résultat était JETÉ :
+    c'est la valeur brute qui repartait dans `float()` au moment de
+    l'appel. Deux chemins vers le même fait — le montant —, un seul
+    contrôlé. Une chaîne à haute précision, un `Decimal`, un flottant écrit
+    en texte peuvent passer le contrôle et arriver au SDK avec une AUTRE
+    valeur. Dans un module qui écrit « un retrait est un mouvement
+    d'argent », c'est le nombre envoyé qui doit être le nombre vérifié.
+
+    HONNÊTETÉ SUR CE QUE CE TEST PROUVE : aucune valeur ADMISE aujourd'hui
+    ne fait diverger les deux chemins — `read_quantity` refuse tout ce qui
+    n'est pas déjà un nombre, y compris `"1.005"` et un `Decimal`, donc
+    `float()` rendait toujours la même chose. Le constat est structurel, pas
+    exploitable en l'état, et il est fermé pour cette raison : la garantie
+    reposait sur le détail interne d'une fonction gelée ailleurs, pas sur ce
+    module. Ce test épingle l'invariant ; il ne rougit pas sur la forme
+    d'avant, et la campagne ne porte donc aucune mutation pour lui.
+    """
+    for raw in (2, 1.5, 10 ** 17 + 1):
+        sdk = FakeSdkSigner()
+        wiring = W.Wiring(network="testnet", account_address=ACCOUNT,
+                          signer=FakeSigner(), withdrawal_amount=raw)
+        monkeypatch.setattr(wiring, "_signing", lambda: sdk)
+        wiring._withdrawal_adapter()()
+        assert sdk.calls == [(read_quantity(raw), ACCOUNT)], raw
 
 
 def test_the_amount_and_the_destination_are_not_interchangeable():

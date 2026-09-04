@@ -53,13 +53,22 @@ class Wiring:
         # ICI — avant qu'aucun adaptateur existe, donc avant tout appel.
         # Un booléen, un zéro, un négatif, un `NaN` ou une chaîne ne
         # dimensionnent aucun retrait.
-        if withdrawal_amount is not None \
-                and read_quantity(withdrawal_amount) is None:
+        checked = None if withdrawal_amount is None \
+            else read_quantity(withdrawal_amount)
+        if withdrawal_amount is not None and checked is None:
             raise ExecutionRefusal(
                 f"montant de retrait inexploitable ({withdrawal_amount!r}) — "
                 "un retrait est un mouvement d'argent, et rien ne part sur "
                 "une valeur qu'on ne sait pas lire")
-        self.withdrawal_amount = withdrawal_amount
+        #: LE MONTANT RETENU EST CELUI QUI A ÉTÉ VÉRIFIÉ, et pas la valeur
+        #: brute. La forme précédente jetait le résultat du contrôle et
+        #: reconvertissait la valeur d'origine au moment de l'appel : deux
+        #: chemins vers le même fait, un seul contrôlé. Aucune valeur
+        #: admise aujourd'hui ne les fait diverger — `read_quantity` refuse
+        #: tout ce qui n'est pas déjà un nombre —, et c'est précisément
+        #: pourquoi il faut le fermer maintenant : la garantie reposait sur
+        #: le détail interne d'une autre fonction, pas sur ce module.
+        self.withdrawal_amount = checked
         self.gate = PreLiveGate(
             withdrawal=withdrawal if withdrawal is not None
             else self._withdrawal_adapter(),
@@ -98,6 +107,6 @@ class Wiring:
 
         def attempt():
             return self._signing().withdraw_from_bridge(
-                float(self.withdrawal_amount), self.account)
+                self.withdrawal_amount, self.account)
 
         return attempt

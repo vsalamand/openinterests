@@ -729,16 +729,15 @@ MUTATIONS = [
 
     {"property": "L3", "file": W,
      "what": "un montant qui n'en est pas un atteint le SDK",
-     "old": """        if withdrawal_amount is not None \\
-                and read_quantity(withdrawal_amount) is None:""",
+     "old": """        if withdrawal_amount is not None and checked is None:""",
      "new": """        if False:"""},
 
     {"property": "L3", "file": W,
      "what": "le montant et la destination sont inversés",
      "old": """            return self._signing().withdraw_from_bridge(
-                float(self.withdrawal_amount), self.account)""",
+                self.withdrawal_amount, self.account)""",
      "new": """            return self._signing().withdraw_from_bridge(
-                self.account, float(self.withdrawal_amount))"""},
+                self.account, self.withdrawal_amount)"""},
 
     {"property": "L3", "file": R,
      "what": "un commit illisible est remplacé par une valeur inventée",
@@ -813,6 +812,27 @@ MUTATIONS = [
         #: exploitable — un rapport ne peut donc revendiquer ni un commit
         #: inexistant, ni un commit différent du code qu'il publie.
         self.commit = commit or _head()"""},
+
+    {"property": "L3", "file": R,
+     "what": "une conclusion revient dans la sonde sous un autre nom",
+     "old": """    def __init__(self, *, candidate, network, account, run=None,
+                 now=time.time):""",
+     "new": """    def __init__(self, *, candidate, network, account, run=None,
+                 payload=None, now=time.time):"""},
+
+    {"property": "L3", "file": R,
+     "what": "une méthode publique de la sonde reprend un argument",
+     "old": """    def plan(self) -> list:""",
+     "new": """    def plan(self, outcome=None) -> list:"""},
+
+    {"property": "L3", "file": R,
+     "what": "une fonction publique de plus apparaît dans le module",
+     "old": """def _departures(tree) -> list:""",
+     "new": """def merge(answer=None):
+    return answer
+
+
+def _departures(tree) -> list:"""},
 
     {"property": "L3", "file": R,
      "what": "un paramètre de mesures revient dans le rapport",

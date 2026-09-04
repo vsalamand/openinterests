@@ -245,9 +245,11 @@ enregistreur posé sur les verbes du transport, est la tranche L3-2.
     `NOT_RUN` sans appeler ;
 16. le SHA publié identifie le **code exécuté** : un arbre qui s'écarte de
     HEAD hors chemins d'écriture déclarés est un refus ;
-17. les interfaces de la porte et du câblage sont fermées par **liste
-    blanche exacte** — un paramètre renommé ne rouvre pas la faille — et
-    les méthodes publiques de la porte n'acceptent aucun argument.
+17. les interfaces de la porte, du câblage **et de la sonde** sont fermées
+    par **listes blanches exactes** — un paramètre renommé ne rouvre pas la
+    faille — et leurs méthodes publiques n'acceptent aucun argument ;
+18. le montant de retrait qui atteint le SDK est **celui qui a été
+    vérifié**, jamais la valeur brute reconvertie.
 
 **Autorité applicable** : contrat de preuve L3 **v1.2 consolidé**
 (`56615c4f…`) **+ l'addendum 1.3**, qui remplace les passages du 1.2 devenus

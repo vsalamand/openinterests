@@ -244,7 +244,7 @@ jamais une licence de reprendre du code.
 
 ## 4 · La campagne de pannes et de mutations
 
-**128 mutations, 0 survivante** (22 de #407 telles quelles, 1 re-clée du `cloid` vers l'`oid`, 35 ajoutées par L1, 19 par L2, 51 par L3 — dont 12 pour les quatre objections de la première revue de L3-1, §10.8, 8 pour les deux constats de la seconde et 2 pour le constat du gate QA, §10.9). Rejouable
+**131 mutations, 0 survivante** (22 de #407 telles quelles, 1 re-clée du `cloid` vers l'`oid`, 35 ajoutées par L1, 19 par L2, 54 par L3 — dont 12 pour les quatre objections de la première revue de L3-1, §10.8, 8 pour les deux constats de la seconde et 5 pour les constats du gate QA, §10.9). Rejouable
 en une commande :
 
 ```
@@ -916,6 +916,29 @@ désormais une **liste blanche exacte** — ce que le constructeur accepte est
 publiques de la porte n'acceptent **aucun** argument. Deux mutations le
 mesurent : une politique qui revient sous un autre nom, dans la porte et
 dans le câblage.
+
+**Et le gate a re-bloqué sur le même défaut, resté sur la SONDE.** Le tour
+suivant a trouvé la liste noire toujours en place dans `test_probe.py` —
+`measure`, `proof`, `verdict`, `status`, `fills`, `oids` — alors que le
+message de commit annonçait le contraire ailleurs : un paramètre appelé
+`outcome`, `payload` ou `answer` aurait fait entrer une conclusion fournie
+par l'appelant, sur le module dont la docstring dit qu'aucun chemin ne le
+permet. Liste blanche là aussi, pour le constructeur, pour les méthodes
+publiques (**aucun** argument) et pour les fonctions publiques du module.
+Trois mutations le mesurent.
+
+**Un constat du gate structurellement juste, mais NON exploitable — et
+fermé quand même.** `[Q2]` : `read_quantity()` validait le montant de
+retrait, puis son résultat était jeté ; c'est la valeur brute qui repartait
+dans `float()` au moment de l'appel. Deux chemins vers le même fait, un seul
+contrôlé. Vérification faite, **aucune valeur admise ne les fait
+diverger** — `read_quantity` refuse tout ce qui n'est pas déjà un nombre,
+donc `"1.005"` et un `Decimal` sont refusés avant, et `float()` d'un `int`
+ou d'un `float` rend exactement la valeur vérifiée. Le défaut est donc dans
+la STRUCTURE, pas dans le comportement : la garantie reposait sur le détail
+interne d'une fonction gelée ailleurs. Le montant retenu est désormais celui
+qui a été vérifié. Aucune mutation ne l'accompagne, et il faut le dire : les
+deux formes sont observationnellement identiques aujourd'hui.
 
 **Et une doublure qui rendait le test insensible.** La doublure de `git`
 répondait la même chose à `rev-parse` et à `git status` : une sortie de
