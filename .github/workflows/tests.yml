@@ -89,7 +89,7 @@ jobs:
         run: |
           set -o pipefail
           PYTEST_RC=0
-          uv run --with pytest --with playwright python -m pytest tests -q -rs 2>&1 | tee /tmp/pytest-out || PYTEST_RC=$?
+          uv run --with pytest --with playwright --with pyyaml python -m pytest tests -q -rs 2>&1 | tee /tmp/pytest-out || PYTEST_RC=$?
           # LE MOTIF EST CELUI DU RAPPORT DE SKIP (`-rs`), PAS LA PHRASE
           # NUE (trouvé 2026-08-23). `grep "no headless chromium"` matchait
           # aussi la LIGNE DU DÉCORATEUR `@pytest.mark.skipif(...,
@@ -104,3 +104,51 @@ jobs:
             exit 1
           fi
           exit "$PYTEST_RC"
+
+  # LE CONTRÔLE QUALITÉ, APPELÉ APRÈS LE VERT — et pas avant.
+  #
+  # C'est le correctif de capacité. Avant lui, le gate se déclenchait sur
+  # le même push que la suite : deux runners démarraient ensemble, et le
+  # second passait 15 à 20 minutes à ATTENDRE le premier. Facturées, pour
+  # rien. `needs: tests` remplace cette attente par une dépendance.
+  #
+  # LA TENTATIVE PRÉCÉDENTE (#417) EST REJETÉE ET LE RESTE : elle
+  # exécutait le script candidat sur le serveur avant le vert. Ici, rien
+  # n'est exécuté sur le serveur tant que `tests` n'a pas réussi — c'est
+  # `needs` qui le garantit, et la défense « check vert sur ce SHA » du
+  # workflow appelé reste en seconde ligne.
+  #
+  # L'APPEL EST LOCAL — `./…`, donc le fichier DU MÊME COMMIT. Une
+  # référence `@main` ferait juger le SHA poussé par le script d'un autre
+  # commit : la première moitié de L3 a fermé exactement ce défaut côté
+  # sonde, et il ne rentre pas par la CI.
+  #
+  # LE FILTRE PORTE LES TROIS CONDITIONS QUI ÉTAIENT CELLES DU
+  # DÉCLENCHEUR, parce qu'un `needs` ne filtre rien :
+  #   - pas de push forcé — un rebase re-touche des chemins de marqueur
+  #     déjà mergés ;
+  #   - pas `main` — le gate juge une livraison, pas l'histoire ;
+  #   - le commit de tête doit AJOUTER ou MODIFIER `deploy/.qa`. C'est
+  #     l'invariant qui fait que le marqueur voyage dans le commit de code
+  #     et que le verdict porte sur le SHA jugé. Un `workflow_dispatch` de
+  #     `tests.yml` n'a pas de `head_commit` : la condition est fausse, et
+  #     le contrôle ne part pas — ce qui est le comportement voulu.
+  #
+  # LES SECRETS SONT TRANSMIS UN PAR UN. `secrets: inherit` donnerait au
+  # workflow appelé TOUT le magasin, y compris ce qu'il n'a aucune raison
+  # de voir. Trois secrets, nommés, et rien d'autre.
+  qa:
+    needs: tests
+    if: >-
+      ${{ !github.event.forced
+      && github.ref != 'refs/heads/main'
+      && (contains(github.event.head_commit.added, 'deploy/.qa')
+      || contains(github.event.head_commit.modified, 'deploy/.qa')) }}
+    permissions:
+      contents: read
+      checks: read
+    uses: ./.github/workflows/qa.yml
+    secrets:
+      VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+      VPS_USER: ${{ secrets.VPS_USER }}
+      VPS_HOST: ${{ secrets.VPS_HOST }}

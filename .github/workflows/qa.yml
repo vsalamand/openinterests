@@ -18,20 +18,40 @@ name: qa
 # LECTURE SEULE malgré son runner dédié : il ne touche ni la prod, ni
 # les journaux, ni une ligne de données. Il lit un diff et rend un
 # verdict.
+# CE FICHIER RESTE UN FICHIER, ET IL DEVIENT APPELABLE.
+#
+# Il reste distinct parce que `deploy/health_check.py` et les tests
+# existants le LISENT : son plafond de temps, le verrou d'arbre sur sa
+# ligne de fetch, la lecture du script hors arbre. Fondre ses étapes
+# ailleurs les rendrait invisibles à ces contrôles.
+#
+# CE QUI CHANGE, ET CE QUE ÇA COÛTAIT. Le gate se déclenchait sur le même
+# push que la suite : les deux runners démarraient ENSEMBLE, et celui-ci
+# passait 15 à 20 minutes à attendre le vert de l'autre — facturées, sans
+# rien produire. Il est désormais APPELÉ par `tests.yml` après que la
+# suite a réussi, sur le même SHA.
+#
+# `workflow_call` EST LE SEUL DÉCLENCHEUR, et les deux retraits sont des
+# décisions, pas un ménage :
+#   - `push` le ferait redémarrer en parallèle de la suite, c'est-à-dire
+#     exactement le gaspillage qu'on retire ;
+#   - `workflow_dispatch` contournerait l'invariant qui exige `deploy/.qa`
+#     DANS le commit jugé : un déclenchement manuel jugerait un SHA que
+#     personne n'a soumis par un marqueur. Le canal manuel a l'air d'un
+#     confort ; c'est une porte à côté de la règle.
+#
+# ET LA CONCURRENCE PART D'ICI. Celle de `tests.yml` couvre le run
+# ENTIER, job appelé compris : un second verrou n'annulerait plus un gate
+# en doublon, il annulerait un maillon d'un run déjà en cours.
 on:
-  workflow_dispatch: {}
-  push:
-    paths: ["deploy/.qa"]
-    branches-ignore: ["main"]
-# Un tir de gate remplacé par un plus récent s'annule (optimisation
-# minutes 2026-08-16) : le verdict qui autorise le merge est celui du
-# SHA de tête — un gate en vol sur un SHA déjà dépassé brûle des
-# minutes pour un verdict que rien ne lira. Le verrou d'arbre du VPS
-# sérialise déjà l'exécution côté serveur ; ceci coupe la file côté
-# runner.
-concurrency:
-  group: qa-${{ github.ref }}
-  cancel-in-progress: true
+  workflow_call:
+    secrets:
+      VPS_SSH_KEY:
+        required: true
+      VPS_USER:
+        required: true
+      VPS_HOST:
+        required: true
 permissions:
   contents: read
   checks: read

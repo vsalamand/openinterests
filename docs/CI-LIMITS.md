@@ -24,6 +24,43 @@ Ce fichier fixe la frontière pour qu'elle ne glisse pas.
 - **que les décisions armées dans le repo sont armées sur le VPS** —
   c'est `deploy/health_check.py`, exécuté sur la machine de production.
 
+## Comment le contrôle qualité est déclenché — et ce que ça ne prouve pas
+
+Depuis le 2026-09-04, le contrôle qualité n'est plus déclenché par un push
+sur `deploy/.qa` : il est **appelé par `tests.yml`** comme workflow
+réutilisable, après que le job `tests` a réussi, sur le **même commit**.
+
+```
+push (le marqueur voyage dans le commit de code)
+  └─ tests            ← la suite complète
+       └─ qa / qa     ← appelé seulement si tests réussit
+```
+
+Ce qui a motivé le changement est une dépense, pas une preuve : les deux
+workflows démarraient ensemble et le contrôle qualité passait 15 à 20
+minutes à **attendre** le vert de la suite, sur un second runner facturé.
+
+**Ce que cet enchaînement prouve** : aucun code candidat n'est exécuté sur
+le serveur avant `tests=success`, parce que le job appelé ne démarre pas
+avant. **Ce qu'il ne prouve pas** : que le verdict soit bon. Le verdict
+reste celui du gate lui-même, lu dans le job `qa / qa` du run `tests.yml`.
+
+**Ce qui n'a pas baissé, et qui est vérifié par `tests/test_ci_topology.py`
+plutôt que par la relecture :** la défense « check `tests` vert sur ce SHA »
+reste dans le workflow appelé — redondante dans le chemin normal, et c'est
+précisément pourquoi elle reste ; le verrou d'arbre du serveur, la lecture
+du script hors arbre et le SHA explicite ne bougent pas ; les permissions
+restent en lecture seule ; les trois secrets sont transmis un par un, jamais
+par héritage ; le déclenchement manuel a été RETIRÉ, parce qu'il jugerait un
+commit que personne n'a soumis par un marqueur.
+
+**Limite nouvelle, à citer telle quelle :** un run `tests` qui n'atteint
+jamais son terme ne produit aucun verdict de qualité — il n'y a plus de
+canal indépendant qui pourrait en produire un. C'est voulu : un verdict sans
+suite verte est ce que ce dépôt refuse depuis le 2026-08-15. Mais cela veut
+dire qu'une suite bloquée bloque tout, et que le diagnostic se fait sur la
+suite, pas sur le gate.
+
 ## Qui répond de quoi
 
 | preuve | instrument | où |
@@ -31,7 +68,7 @@ Ce fichier fixe la frontière pour qu'elle ne glisse pas.
 | le code fait ce que les tests décrivent | `tests.yml` (CI) | runner GitHub, chaque push |
 | les invariants tiennent sur les données live du jour | `deploy/smoke.py` | VPS, 05:30 UTC |
 | le câblage déclaré est le câblage réel | `deploy/health_check.py` | VPS, via `report.yml` quotidien |
-| le diff mérite de merger | gate QA (`analysis/qa.py`) | VPS, chaque livraison |
+| le diff mérite de merger | gate QA (`analysis/qa.py`), appelé par `tests.yml` | VPS, chaque livraison, après `tests` vert |
 
 Un raisonnement qui invoque « la CI est verte » pour l'une des lignes
 2-4 est une erreur de catégorie — le vert cité ne mesure pas la chose
@@ -59,8 +96,8 @@ raisons, chacune vérifiable :
    bretelle (le geste manuel de Vincent, Settings → Branches).
 3. **Le fichier marqueur n'atteste rien.** `deploy/.qa` est le
    DÉCLENCHEUR d'un run de review, jamais la preuve qu'une review est
-   passée : le verdict vit dans le run `qa.yml` (exit 0/1), pas dans le
-   contenu du fichier. Avancer son horodatage à la main ne « valide »
+   passée : le verdict vit dans le job `qa / qa` du run `tests.yml`
+   (exit 0/1), pas dans le contenu du fichier. Avancer son horodatage à la main ne « valide »
    rien — cela demande un run, dont l'exit code décide.
 
 Le risque résiduel réel est opérationnel, pas mécanique : un opérateur
