@@ -1,7 +1,7 @@
 """LE RUNNER DE SONDE DE CLASSE C — ce qu'il planifie, ce qu'il publie.
 
 `MACHINE-V2.md` §2ter.5 (classe C) et §2quater.6 point 4 ; contrat de preuve
-L3 v1.2, tranche **L3-1** (§9.1).
+L3 v1.2 + addendum 1.3, tranche **L3-1** (§9.1).
 
 CE QUI A ÉTÉ RETIRÉ, ET POURQUOI CE N'EST PAS REMPLACÉ
 --------------------------------------------------------

@@ -6,7 +6,8 @@
 
 **2026-09-04.** Troisième lot du mandat de code MVP 0 (`MACHINE-V2.md`
 §2quater.6). Base : `1cd4c7e` (`main`, L2 mergé). Tranche **L3-1** du
-contrat de preuve L3 v1.2 consolidé (§9.1) — la tranche L3-2, qui apporte
+contrat de preuve L3 v1.2 consolidé (§9.1), **corrigé par l'addendum 1.3**
+— la tranche L3-2, qui apporte
 l'enregistreur de transcript, part d'une branche neuve après le merge.
 
 ---
@@ -68,7 +69,8 @@ construit le signataire **une seule fois** et l'injecte au transport comme
 à la porte. `HyperliquidTransport` accepte déjà `signer=` ; la porte accepte
 un **adaptateur de retrait**. Zéro octet de L1/L2 modifié, zéro duplication.
 
-**Et la frontière de confiance, fermée par la tranche L3-1** (contrat §7.2
+**Et la frontière de confiance, fermée par la tranche L3-1** (contrat §7.2,
+tel que remplacé par l'addendum 1.3 §1.1 et §2.1
 et §9.1) : la politique de qualification n'est plus injectable, et la sonde
 n'accepte plus aucune mesure. Un appelant qui peut fournir la signature qui
 fait passer, ou la conclusion d'un scénario, fait prouver au code ce qu'on
@@ -242,7 +244,17 @@ enregistreur posé sur les verbes du transport, est la tranche L3-2.
     change pendant le contrôle rend `UNKNOWN`, un fichier illisible rend
     `NOT_RUN` sans appeler ;
 16. le SHA publié identifie le **code exécuté** : un arbre qui s'écarte de
-    HEAD hors chemins d'écriture déclarés est un refus.
+    HEAD hors chemins d'écriture déclarés est un refus ;
+17. les interfaces de la porte et du câblage sont fermées par **liste
+    blanche exacte** — un paramètre renommé ne rouvre pas la faille — et
+    les méthodes publiques de la porte n'acceptent aucun argument.
+
+**Autorité applicable** : contrat de preuve L3 **v1.2 consolidé**
+(`56615c4f…`) **+ l'addendum 1.3**, qui remplace les passages du 1.2 devenus
+faux (l'objet lié par identité, la politique importée) et enregistre
+l'instantané autoritaire, l'unicité instantané → qualification →
+publication, le contrôle des octets après l'appel, le refus d'un arbre
+écarté de HEAD hors `data/probe/`, et les listes blanches d'interfaces.
 
 ---
 

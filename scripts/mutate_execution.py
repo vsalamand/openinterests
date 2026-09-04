@@ -835,6 +835,18 @@ MUTATIONS = [
      "new": """    def __init__(self, *, withdrawal, account, network, journal_path=None,
                  policy={"version": 1, "entries": ()}):"""},
 
+    {"property": "L3", "file": G,
+     "what": "une politique revient dans la porte sous un autre nom",
+     "old": """    def __init__(self, *, withdrawal, account, network, journal_path=None):""",
+     "new": """    def __init__(self, *, withdrawal, account, network, journal_path=None,
+                 rules={"version": 1, "entries": ()}):"""},
+
+    {"property": "L3", "file": W,
+     "what": "une politique revient dans le câblage sous un autre nom",
+     "old": """    def __init__(self, *, network, account_address=None, signer=None,""",
+     "new": """    def __init__(self, *, network, table=None, account_address=None,
+                 signer=None,"""},
+
     {"property": "L3", "file": W,
      "what": "un paramètre de politique revient dans le câblage",
      "old": """    def __init__(self, *, network, account_address=None, signer=None,""",

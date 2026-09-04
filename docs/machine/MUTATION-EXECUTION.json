@@ -1,15 +1,15 @@
 {
- "generated": "2026-09-04T14:54:24Z",
+ "generated": "2026-09-04T15:47:37Z",
  "measured_on": {
   "execution.py": "15d8cd8c6d6698f8a363e7f6389928faf60740f57627822b0abdb3a09cdb5cd2",
   "hl_transport.py": "4b947ed173d6ba32e8b3c07e3d2baa479dde8be8f7ad23f5574431f5024d1b6e",
   "prelive.py": "5b939cddc89a9b739968d1ef88a54f3d8366833a5a63a36ed2a420c5225b4d6a",
-  "probe.py": "2e15421fb1fdf84912a6de651681768fd27b25ae05dbb186c780d7079eaf2248",
+  "probe.py": "04871ffd6322b2e1719af5863cab52940eb5c2cfde0bd826c5aab42dd378b01f",
   "safety.py": "5cc5268f011aee59a00c3c3ca056984440d7ff8da3244d757d9e5ff0a4d60b73",
   "wiring.py": "8fedecabe62d9e6083447121a485b3405d36189395130c33f9127e08285e6272",
   "withdrawal_policy.py": "eb56e07f60954032878d984cd7e886f836468fdf2ff73adf7f19ad794ce11cfe"
  },
- "base_commit": "d50fdd924089f288060ffe51b8e4f2aa382d9c69",
+ "base_commit": "3d67b4327c61491192bd80e4b5c3dfbfd6a57cf0",
  "suites": [
   "tests/test_execution_journal.py",
   "tests/test_execution_core.py",
@@ -20,8 +20,8 @@
   "tests/test_prelive.py",
   "tests/test_probe.py"
  ],
- "clean_run": "468 passed, 3 deselected in 2.84s",
- "mutations": 126,
+ "clean_run": "471 passed, 3 deselected in 2.81s",
+ "mutations": 128,
  "survivors": 0,
  "results": [
   {
@@ -34,7 +34,7 @@
     "tests/test_execution_journal.py::test_a_crash_during_the_recovery_never_destroys_the_only_valid_copy",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "3 failed, 465 passed, 3 deselected in 2.95s"
+   "result": "3 failed, 468 passed, 3 deselected in 2.91s"
   },
   {
    "property": "P1",
@@ -45,7 +45,7 @@
     "tests/test_execution_journal.py::test_the_torn_line_is_kept_aside_and_not_thrown_away",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "2 failed, 466 passed, 3 deselected in 2.81s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.51s"
   },
   {
    "property": "P1",
@@ -57,7 +57,7 @@
     "tests/test_order_identity.py::test_the_association_is_durable_before_the_next_call_to_the_transport",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "3 failed, 465 passed, 3 deselected in 2.78s"
+   "result": "3 failed, 468 passed, 3 deselected in 2.61s"
   },
   {
    "property": "P1",
@@ -68,7 +68,7 @@
     "tests/test_execution_journal.py::test_the_same_durability_covers_appending_setting_aside_and_replacing",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "2 failed, 466 passed, 3 deselected in 2.86s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.61s"
   },
   {
    "property": "P2",
@@ -80,7 +80,7 @@
     "tests/test_prelive.py::test_a_journal_the_gate_cannot_read_is_never_a_green_gate",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "3 failed, 465 passed, 3 deselected in 2.59s"
+   "result": "3 failed, 468 passed, 3 deselected in 2.43s"
   },
   {
    "property": "P2",
@@ -91,7 +91,7 @@
     "tests/test_execution_journal.py::test_an_event_the_rebuild_does_not_know_is_refused_when_written",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "2 failed, 466 passed, 3 deselected in 2.85s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.83s"
   },
   {
    "property": "P2",
@@ -102,7 +102,7 @@
     "tests/test_execution_journal.py::test_an_order_that_appears_without_an_intention_is_refused",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "2 failed, 466 passed, 3 deselected in 2.82s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.63s"
   },
   {
    "property": "P3",
@@ -114,7 +114,7 @@
     "tests/test_execution_core.py::test_an_answer_the_core_cannot_read_is_unknown_and_never_a_refusal[garbage2]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "3 failed, 465 passed, 3 deselected in 2.84s"
+   "result": "3 failed, 468 passed, 3 deselected in 2.65s"
   },
   {
    "property": "P3",
@@ -127,7 +127,7 @@
     "tests/test_order_identity.py::test_the_three_outcomes_of_a_cancellation_stay_observably_distinct",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "4 failed, 464 passed, 3 deselected in 2.78s"
+   "result": "4 failed, 467 passed, 3 deselected in 2.80s"
   },
   {
    "property": "P4",
@@ -182,7 +182,7 @@
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]",
     "tests/test_safety.py::test_an_order_absent_from_the_rebuild_is_protected_by_default"
    ],
-   "result": "46 failed, 422 passed, 3 deselected in 2.82s"
+   "result": "46 failed, 425 passed, 3 deselected in 2.73s"
   },
   {
    "property": "P4",
@@ -194,7 +194,7 @@
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]",
     "tests/test_safety.py::test_an_order_absent_from_the_rebuild_is_protected_by_default"
    ],
-   "result": "3 failed, 465 passed, 3 deselected in 2.89s"
+   "result": "3 failed, 468 passed, 3 deselected in 2.70s"
   },
   {
    "property": "L1",
@@ -205,7 +205,7 @@
     "tests/test_order_identity.py::test_a_fill_whose_identifier_is_unknown_makes_the_coin_undetermined",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "2 failed, 466 passed, 3 deselected in 2.84s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.69s"
   },
   {
    "property": "L1",
@@ -216,7 +216,7 @@
     "tests/test_order_identity.py::test_an_answer_without_a_readable_identifier_is_not_an_acknowledgement",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "2 failed, 466 passed, 3 deselected in 2.86s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.71s"
   },
   {
    "property": "L1",
@@ -232,7 +232,7 @@
     "tests/test_order_identity.py::test_an_order_status_that_cannot_be_read_is_unknown_and_never_a_refusal[junk8]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "7 failed, 461 passed, 3 deselected in 2.94s"
+   "result": "7 failed, 464 passed, 3 deselected in 2.75s"
   },
   {
    "property": "L1",
@@ -246,7 +246,7 @@
     "tests/test_order_identity.py::test_a_status_the_table_does_not_know_is_unknown_and_blocks_the_coin[queued]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "5 failed, 463 passed, 3 deselected in 2.91s"
+   "result": "5 failed, 466 passed, 3 deselected in 3.02s"
   },
   {
    "property": "L1",
@@ -269,7 +269,7 @@
     "tests/test_safety.py::test_no_cancel_answer_frees_an_order[rejected]",
     "tests/test_safety.py::test_no_cancel_answer_frees_an_order[unknown]"
    ],
-   "result": "14 failed, 454 passed, 3 deselected in 3.00s"
+   "result": "14 failed, 457 passed, 3 deselected in 2.69s"
   },
   {
    "property": "L1",
@@ -280,7 +280,7 @@
     "tests/test_order_identity.py::test_a_liquidation_cancel_leaves_the_coin_undetermined",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "2 failed, 466 passed, 3 deselected in 2.82s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.68s"
   },
   {
    "property": "L1",
@@ -291,7 +291,7 @@
     "tests/test_order_identity.py::test_a_rejection_contradicted_by_a_fill_leaves_the_coin_undetermined",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "2 failed, 466 passed, 3 deselected in 2.85s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.70s"
   },
   {
    "property": "L1",
@@ -302,7 +302,7 @@
     "tests/test_order_identity.py::test_a_second_acknowledgement_that_contradicts_the_first_is_refused",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "2 failed, 466 passed, 3 deselected in 2.93s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.72s"
   },
   {
    "property": "L1",
@@ -322,7 +322,7 @@
     "tests/test_safety.py::test_an_order_the_exchange_still_calls_open_forbids_declaring_flat",
     "tests/test_safety.py::test_flat_is_declared_only_when_the_four_conditions_hold"
    ],
-   "result": "11 failed, 457 passed, 3 deselected in 2.85s"
+   "result": "11 failed, 460 passed, 3 deselected in 2.76s"
   },
   {
    "property": "L1",
@@ -337,7 +337,7 @@
     "tests/test_order_identity.py::test_an_open_row_without_a_readable_identifier_makes_the_reading_unusable[row2]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "6 failed, 462 passed, 3 deselected in 2.79s"
+   "result": "6 failed, 465 passed, 3 deselected in 2.72s"
   },
   {
    "property": "L1",
@@ -361,7 +361,7 @@
     "tests/test_safety.py::test_the_counter_example_of_the_spec_never_ends_in_a_believed_flat",
     "tests/test_safety.py::test_the_reading_that_concludes_comes_after_the_neutralisation"
    ],
-   "result": "15 failed, 453 passed, 3 deselected in 2.87s"
+   "result": "15 failed, 456 passed, 3 deselected in 2.69s"
   },
   {
    "property": "L1",
@@ -384,7 +384,7 @@
     "tests/test_safety.py::test_no_cancel_answer_frees_an_order[unknown]",
     "tests/test_safety.py::test_the_reading_that_concludes_comes_after_the_neutralisation"
    ],
-   "result": "14 failed, 454 passed, 3 deselected in 2.85s"
+   "result": "14 failed, 457 passed, 3 deselected in 2.67s"
   },
   {
    "property": "L1",
@@ -395,7 +395,7 @@
     "tests/test_order_identity.py::test_a_triggered_order_is_never_read_as_a_protection_still_in_place",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "2 failed, 466 passed, 3 deselected in 2.97s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.67s"
   },
   {
    "property": "L2",
@@ -412,7 +412,7 @@
     "tests/test_safety.py::test_one_predicate_decides_what_a_stop_is",
     "tests/test_safety.py::test_the_stop_the_exchange_still_carries_is_re_read_never_presumed"
    ],
-   "result": "8 failed, 460 passed, 3 deselected in 2.83s"
+   "result": "8 failed, 463 passed, 3 deselected in 2.69s"
   },
   {
    "property": "L1",
@@ -431,7 +431,7 @@
     "tests/test_order_identity.py::test_a_row_without_a_readable_identifier_makes_the_whole_reading_unknown[row3-userFills]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "10 failed, 458 passed, 3 deselected in 2.80s"
+   "result": "10 failed, 461 passed, 3 deselected in 2.70s"
   },
   {
    "property": "L1",
@@ -443,7 +443,7 @@
     "tests/test_order_identity.py::test_an_order_answer_without_a_documented_shape_is_not_an_acknowledgement[statuses2]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "3 failed, 465 passed, 3 deselected in 2.78s"
+   "result": "3 failed, 468 passed, 3 deselected in 2.79s"
   },
   {
    "property": "L1",
@@ -465,7 +465,7 @@
     "tests/test_order_identity.py::test_an_unreadable_answer_never_closes_an_order_as_cancelled[statuses6]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "13 failed, 455 passed, 3 deselected in 2.83s"
+   "result": "13 failed, 458 passed, 3 deselected in 2.67s"
   },
   {
    "property": "L1",
@@ -478,7 +478,7 @@
     "tests/test_order_identity.py::test_a_documented_cancel_success_is_an_accepted_outcome",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "4 failed, 464 passed, 3 deselected in 2.84s"
+   "result": "4 failed, 467 passed, 3 deselected in 2.66s"
   },
   {
    "property": "L1",
@@ -493,7 +493,7 @@
     "tests/test_order_identity.py::test_an_order_answer_without_a_documented_shape_is_not_an_acknowledgement[statuses4]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "6 failed, 462 passed, 3 deselected in 2.96s"
+   "result": "6 failed, 465 passed, 3 deselected in 2.70s"
   },
   {
    "property": "L1",
@@ -504,7 +504,7 @@
     "tests/test_order_identity.py::test_an_order_answer_without_a_documented_shape_is_not_an_acknowledgement[statuses6]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "2 failed, 466 passed, 3 deselected in 2.93s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.68s"
   },
   {
    "property": "L1",
@@ -518,7 +518,7 @@
     "tests/test_order_identity.py::test_a_reading_without_a_positions_list_is_never_a_flat_position[state4]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "5 failed, 463 passed, 3 deselected in 2.92s"
+   "result": "5 failed, 466 passed, 3 deselected in 2.66s"
   },
   {
    "property": "L1",
@@ -540,7 +540,7 @@
     "tests/test_order_identity.py::test_a_row_without_a_usable_coin_makes_the_whole_reading_unknown[row2-userFills]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "13 failed, 455 passed, 3 deselected in 2.90s"
+   "result": "13 failed, 458 passed, 3 deselected in 2.67s"
   },
   {
    "property": "L1",
@@ -551,7 +551,7 @@
     "tests/test_order_identity.py::test_the_report_of_a_reconciliation_never_contradicts_the_journal",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "2 failed, 466 passed, 3 deselected in 2.98s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.68s"
   },
   {
    "property": "L1",
@@ -563,7 +563,7 @@
     "tests/test_order_identity.py::test_an_order_status_that_cannot_be_read_is_unknown_and_never_a_refusal[junk8]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "3 failed, 465 passed, 3 deselected in 2.93s"
+   "result": "3 failed, 468 passed, 3 deselected in 2.91s"
   },
   {
    "property": "L1",
@@ -574,7 +574,7 @@
     "tests/test_order_identity.py::test_an_order_status_that_cannot_be_read_is_unknown_and_never_a_refusal[junk4]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "2 failed, 466 passed, 3 deselected in 3.10s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.81s"
   },
   {
    "property": "P4",
@@ -594,7 +594,7 @@
     "tests/test_order_identity.py::test_an_error_that_also_names_an_identifier_is_ambiguous[status3]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "11 failed, 457 passed, 3 deselected in 2.84s"
+   "result": "11 failed, 460 passed, 3 deselected in 2.71s"
   },
   {
    "property": "L1",
@@ -613,7 +613,7 @@
     "tests/test_order_identity.py::test_an_envelope_we_cannot_read_never_frees_the_coin",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "10 failed, 458 passed, 3 deselected in 2.89s"
+   "result": "10 failed, 461 passed, 3 deselected in 2.83s"
   },
   {
    "property": "L1",
@@ -631,7 +631,7 @@
     "tests/test_order_identity.py::test_an_error_that_also_names_an_identifier_is_ambiguous[status3]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "9 failed, 459 passed, 3 deselected in 2.85s"
+   "result": "9 failed, 462 passed, 3 deselected in 2.68s"
   },
   {
    "property": "L1",
@@ -643,7 +643,7 @@
     "tests/test_order_identity.py::test_an_error_that_also_names_an_identifier_is_ambiguous[status0]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "3 failed, 465 passed, 3 deselected in 2.83s"
+   "result": "3 failed, 468 passed, 3 deselected in 2.75s"
   },
   {
    "property": "L1",
@@ -672,7 +672,7 @@
     "tests/test_order_identity.py::test_one_question_gets_one_answer_across_the_transport[value11]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "20 failed, 448 passed, 3 deselected in 2.82s"
+   "result": "20 failed, 451 passed, 3 deselected in 2.69s"
   },
   {
    "property": "L1",
@@ -694,7 +694,7 @@
     "tests/test_order_identity.py::test_a_quantity_that_is_not_one_in_a_reading_row_makes_it_unusable[0.0-userFills]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "13 failed, 455 passed, 3 deselected in 2.87s"
+   "result": "13 failed, 458 passed, 3 deselected in 2.71s"
   },
   {
    "property": "L1",
@@ -706,7 +706,7 @@
     "tests/test_order_identity.py::test_a_size_that_is_a_boolean_is_not_a_size[True]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "3 failed, 465 passed, 3 deselected in 2.89s"
+   "result": "3 failed, 468 passed, 3 deselected in 2.70s"
   },
   {
    "property": "L1",
@@ -725,7 +725,7 @@
     "tests/test_order_identity.py::test_one_question_gets_one_answer_across_the_transport[value11]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "10 failed, 458 passed, 3 deselected in 2.89s"
+   "result": "10 failed, 461 passed, 3 deselected in 2.75s"
   },
   {
    "property": "L1",
@@ -737,7 +737,7 @@
     "tests/test_order_identity.py::test_a_zero_quantity_never_travels_as_far_as_the_reconciliation[userFills]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "3 failed, 465 passed, 3 deselected in 2.84s"
+   "result": "3 failed, 468 passed, 3 deselected in 2.68s"
   },
   {
    "property": "L1",
@@ -769,7 +769,7 @@
     "tests/test_prelive.py::test_an_amount_that_is_not_one_is_refused_before_any_call[nan]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "23 failed, 445 passed, 3 deselected in 2.99s"
+   "result": "23 failed, 448 passed, 3 deselected in 2.72s"
   },
   {
    "property": "L1",
@@ -784,7 +784,7 @@
     "tests/test_prelive.py::test_an_amount_that_is_not_one_is_refused_before_any_call[True]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "6 failed, 462 passed, 3 deselected in 3.39s"
+   "result": "6 failed, 465 passed, 3 deselected in 2.73s"
   },
   {
    "property": "L1",
@@ -798,7 +798,7 @@
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]",
     "tests/test_safety.py::test_the_flat_protocol_never_concludes_on_an_unvalidated_reading"
    ],
-   "result": "5 failed, 463 passed, 3 deselected in 3.63s"
+   "result": "5 failed, 466 passed, 3 deselected in 2.80s"
   },
   {
    "property": "P4",
@@ -817,7 +817,7 @@
     "tests/test_order_identity.py::test_a_size_that_is_a_boolean_is_not_a_size[True]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "10 failed, 458 passed, 3 deselected in 3.40s"
+   "result": "10 failed, 461 passed, 3 deselected in 2.71s"
   },
   {
    "property": "P4",
@@ -831,7 +831,7 @@
     "tests/test_hl_transport.py::test_an_order_row_that_is_not_even_a_record_makes_the_reading_undetermined[une ligne]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "5 failed, 463 passed, 3 deselected in 3.52s"
+   "result": "5 failed, 466 passed, 3 deselected in 2.72s"
   },
   {
    "property": "P4",
@@ -842,7 +842,7 @@
     "tests/test_hl_transport.py::test_a_fill_history_at_its_cap_proves_the_absence_of_nothing",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "2 failed, 466 passed, 3 deselected in 2.98s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.81s"
   },
   {
    "property": "P5",
@@ -853,7 +853,7 @@
     "tests/test_execution_core.py::test_nothing_new_goes_out_on_an_undetermined_coin_with_nothing_in_flight",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "2 failed, 466 passed, 3 deselected in 2.94s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.67s"
   },
   {
    "property": "P5",
@@ -869,7 +869,7 @@
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]",
     "tests/test_safety.py::test_the_exit_is_sized_by_the_reading_that_follows_the_neutralisation"
    ],
-   "result": "7 failed, 461 passed, 3 deselected in 2.84s"
+   "result": "7 failed, 464 passed, 3 deselected in 2.71s"
   },
   {
    "property": "L2",
@@ -880,7 +880,7 @@
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[safety.py]",
     "tests/test_safety.py::test_the_flat_protocol_never_concludes_on_an_unvalidated_reading"
    ],
-   "result": "2 failed, 466 passed, 3 deselected in 2.89s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.69s"
   },
   {
    "property": "P6",
@@ -896,7 +896,7 @@
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]",
     "tests/test_safety.py::test_flat_is_declared_only_when_the_four_conditions_hold"
    ],
-   "result": "7 failed, 461 passed, 3 deselected in 3.01s"
+   "result": "7 failed, 464 passed, 3 deselected in 2.68s"
   },
   {
    "property": "P6",
@@ -908,7 +908,7 @@
     "tests/test_execution_core.py::test_a_protection_reaches_the_transport_facing_the_position[1-long]",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "3 failed, 465 passed, 3 deselected in 2.81s"
+   "result": "3 failed, 468 passed, 3 deselected in 2.85s"
   },
   {
    "property": "P6",
@@ -919,7 +919,7 @@
     "tests/test_hl_transport.py::test_the_order_reaches_the_sdk_with_its_side_size_and_identifier",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[hl_transport.py]"
    ],
-   "result": "2 failed, 466 passed, 3 deselected in 2.89s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.72s"
   },
   {
    "property": "P7",
@@ -930,7 +930,7 @@
     "tests/test_execution_core.py::test_a_closed_order_keeps_the_quantity_it_executed",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "2 failed, 466 passed, 3 deselected in 2.98s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.75s"
   },
   {
    "property": "P8",
@@ -941,7 +941,7 @@
     "tests/test_execution_core.py::test_an_order_the_exchange_positively_rejected_is_never_sent_again",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[execution.py]"
    ],
-   "result": "2 failed, 466 passed, 3 deselected in 2.96s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.74s"
   },
   {
    "property": "L2",
@@ -955,7 +955,7 @@
     "tests/test_safety.py::test_no_opening_reaches_the_transport_before_an_explicit_disarm[absent]",
     "tests/test_safety.py::test_no_opening_reaches_the_transport_before_an_explicit_disarm[vide]"
    ],
-   "result": "5 failed, 463 passed, 3 deselected in 2.95s"
+   "result": "5 failed, 466 passed, 3 deselected in 2.71s"
   },
   {
    "property": "L2",
@@ -968,7 +968,7 @@
     "tests/test_safety.py::test_flat_is_declared_only_when_the_four_conditions_hold",
     "tests/test_safety.py::test_the_exit_is_sized_by_the_reading_that_follows_the_neutralisation"
    ],
-   "result": "4 failed, 464 passed, 3 deselected in 2.81s"
+   "result": "4 failed, 467 passed, 3 deselected in 2.83s"
   },
   {
    "property": "L2",
@@ -1118,7 +1118,7 @@
     "tests/test_safety.py::test_the_reading_that_concludes_comes_after_the_neutralisation",
     "tests/test_safety.py::test_the_stop_the_exchange_still_carries_is_re_read_never_presumed"
    ],
-   "result": "141 failed, 327 passed, 3 deselected in 2.79s"
+   "result": "141 failed, 330 passed, 3 deselected in 2.62s"
   },
   {
    "property": "L2",
@@ -1130,7 +1130,7 @@
     "tests/test_safety.py::test_an_order_rejected_at_send_time_stays_in_the_inventory_until_read",
     "tests/test_safety.py::test_no_operator_verb_can_make_an_order_never_landed"
    ],
-   "result": "3 failed, 465 passed, 3 deselected in 2.85s"
+   "result": "3 failed, 468 passed, 3 deselected in 2.70s"
   },
   {
    "property": "L2",
@@ -1144,7 +1144,7 @@
     "tests/test_safety.py::test_no_opening_reaches_the_transport_before_an_explicit_disarm[absent]",
     "tests/test_safety.py::test_no_opening_reaches_the_transport_before_an_explicit_disarm[vide]"
    ],
-   "result": "5 failed, 463 passed, 3 deselected in 2.96s"
+   "result": "5 failed, 466 passed, 3 deselected in 2.73s"
   },
   {
    "property": "L2",
@@ -1155,7 +1155,7 @@
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[safety.py]",
     "tests/test_safety.py::test_a_live_reduce_only_order_forbids_declaring_flat"
    ],
-   "result": "2 failed, 466 passed, 3 deselected in 2.95s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.68s"
   },
   {
    "property": "L2",
@@ -1169,7 +1169,7 @@
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[safety.py]",
     "tests/test_safety.py::test_a_journal_that_cannot_be_read_leaves_the_breaker_armed"
    ],
-   "result": "5 failed, 463 passed, 3 deselected in 2.91s"
+   "result": "5 failed, 466 passed, 3 deselected in 2.67s"
   },
   {
    "property": "L2",
@@ -1185,7 +1185,7 @@
     "tests/test_safety.py::test_arming_reaches_the_disk_before_anything_else_happens",
     "tests/test_safety.py::test_flat_is_declared_only_when_the_four_conditions_hold"
    ],
-   "result": "7 failed, 461 passed, 3 deselected in 2.84s"
+   "result": "7 failed, 464 passed, 3 deselected in 2.67s"
   },
   {
    "property": "L2",
@@ -1196,7 +1196,7 @@
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[safety.py]",
     "tests/test_safety.py::test_an_order_rejected_at_send_time_stays_in_the_inventory_until_read"
    ],
-   "result": "2 failed, 466 passed, 3 deselected in 2.86s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.72s"
   },
   {
    "property": "L2",
@@ -1207,7 +1207,7 @@
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[safety.py]",
     "tests/test_safety.py::test_a_reduce_only_intention_is_never_in_the_inventory"
    ],
-   "result": "2 failed, 466 passed, 3 deselected in 2.91s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.84s"
   },
   {
    "property": "L2",
@@ -1218,7 +1218,7 @@
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[safety.py]",
     "tests/test_safety.py::test_a_fill_arriving_during_the_neutralisation_is_read_not_ignored"
    ],
-   "result": "2 failed, 466 passed, 3 deselected in 2.97s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.67s"
   },
   {
    "property": "L2",
@@ -1230,7 +1230,7 @@
     "tests/test_safety.py::test_a_live_reduce_only_order_forbids_declaring_flat",
     "tests/test_safety.py::test_an_order_the_exchange_still_calls_open_forbids_declaring_flat"
    ],
-   "result": "3 failed, 465 passed, 3 deselected in 2.86s"
+   "result": "3 failed, 468 passed, 3 deselected in 2.77s"
   },
   {
    "property": "L2",
@@ -1241,7 +1241,7 @@
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[safety.py]",
     "tests/test_safety.py::test_a_coin_absent_from_the_read_positions_is_refused_never_flat"
    ],
-   "result": "2 failed, 466 passed, 3 deselected in 2.81s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.81s"
   },
   {
    "property": "L2",
@@ -1253,7 +1253,7 @@
     "tests/test_safety.py::test_a_reading_that_cannot_be_used_forbids_declaring_flat",
     "tests/test_safety.py::test_the_flat_protocol_never_concludes_on_an_unvalidated_reading"
    ],
-   "result": "3 failed, 465 passed, 3 deselected in 3.01s"
+   "result": "3 failed, 468 passed, 3 deselected in 2.68s"
   },
   {
    "property": "L2",
@@ -1267,7 +1267,7 @@
     "tests/test_safety.py::test_a_stop_the_exchange_does_not_call_open_is_no_protection[triggered]",
     "tests/test_safety.py::test_a_stop_the_exchange_does_not_call_open_is_no_protection[unknownOid]"
    ],
-   "result": "5 failed, 463 passed, 3 deselected in 2.88s"
+   "result": "5 failed, 466 passed, 3 deselected in 2.70s"
   },
   {
    "property": "L2",
@@ -1278,7 +1278,7 @@
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[safety.py]",
     "tests/test_safety.py::test_a_heartbeat_that_cannot_be_read_is_a_stopped_heartbeat"
    ],
-   "result": "2 failed, 466 passed, 3 deselected in 3.03s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.80s"
   },
   {
    "property": "L2",
@@ -1291,7 +1291,7 @@
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[safety.py]",
     "tests/test_safety.py::test_a_position_whose_protection_is_not_established_ends_flat_and_blocked"
    ],
-   "result": "4 failed, 464 passed, 3 deselected in 2.85s"
+   "result": "4 failed, 467 passed, 3 deselected in 2.87s"
   },
   {
    "property": "L3",
@@ -1302,7 +1302,7 @@
     "tests/test_prelive.py::test_a_gate_without_an_adapter_never_passes",
     "tests/test_prelive.py::test_no_amount_declared_means_no_adapter_and_no_call"
    ],
-   "result": "2 failed, 466 passed, 3 deselected in 2.80s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.88s"
   },
   {
    "property": "L3",
@@ -1315,7 +1315,7 @@
     "tests/test_prelive.py::test_a_check_that_could_not_run_is_never_a_refusal[sdk]",
     "tests/test_prelive.py::test_a_missing_key_never_reaches_the_exchange_verb"
    ],
-   "result": "4 failed, 464 passed, 3 deselected in 2.91s"
+   "result": "4 failed, 467 passed, 3 deselected in 2.78s"
   },
   {
    "property": "L3",
@@ -1326,7 +1326,7 @@
     "tests/test_prelive.py::test_a_signer_without_the_verb_is_unknown_and_never_a_refusal",
     "tests/test_prelive.py::test_an_exception_during_the_call_is_unknown_never_a_refusal"
    ],
-   "result": "2 failed, 466 passed, 3 deselected in 2.85s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.83s"
   },
   {
    "property": "L3",
@@ -1341,7 +1341,7 @@
     "tests/test_prelive.py::test_an_answer_that_is_not_a_structured_refusal_is_unknown[answer3]",
     "tests/test_prelive.py::test_an_answer_that_is_not_a_structured_refusal_is_unknown[answer6]"
    ],
-   "result": "6 failed, 462 passed, 3 deselected in 2.94s"
+   "result": "6 failed, 465 passed, 3 deselected in 2.84s"
   },
   {
    "property": "L3",
@@ -1353,7 +1353,7 @@
     "tests/test_prelive.py::test_an_answer_that_is_not_a_structured_refusal_is_unknown[answer8]",
     "tests/test_prelive.py::test_an_envelope_the_exchange_did_not_call_ok_or_err_is_unknown[answer3]"
    ],
-   "result": "3 failed, 465 passed, 3 deselected in 2.88s"
+   "result": "3 failed, 468 passed, 3 deselected in 2.80s"
   },
   {
    "property": "L3",
@@ -1365,7 +1365,7 @@
     "tests/test_prelive.py::test_an_envelope_the_exchange_did_not_call_ok_or_err_is_unknown[answer1]",
     "tests/test_prelive.py::test_an_envelope_the_exchange_did_not_call_ok_or_err_is_unknown[answer2]"
    ],
-   "result": "3 failed, 465 passed, 3 deselected in 2.80s"
+   "result": "3 failed, 468 passed, 3 deselected in 2.92s"
   },
   {
    "property": "L3",
@@ -1375,7 +1375,7 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_a_nested_order_shaped_error_is_not_a_withdrawal_refusal"
    ],
-   "result": "1 failed, 467 passed, 3 deselected in 2.85s"
+   "result": "1 failed, 470 passed, 3 deselected in 2.76s"
   },
   {
    "property": "L3",
@@ -1385,7 +1385,7 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_a_withdrawal_the_exchange_accepts_fails_the_precondition"
    ],
-   "result": "1 failed, 467 passed, 3 deselected in 2.89s"
+   "result": "1 failed, 470 passed, 3 deselected in 2.76s"
   },
   {
    "property": "L3",
@@ -1395,7 +1395,7 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_no_secret_reaches_the_report_or_the_error"
    ],
-   "result": "1 failed, 467 passed, 3 deselected in 2.93s"
+   "result": "1 failed, 470 passed, 3 deselected in 2.78s"
   },
   {
    "property": "L3",
@@ -1405,7 +1405,7 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_a_journal_the_gate_cannot_read_is_never_a_green_gate"
    ],
-   "result": "1 failed, 467 passed, 3 deselected in 2.81s"
+   "result": "1 failed, 470 passed, 3 deselected in 2.72s"
   },
   {
    "property": "L3",
@@ -1415,7 +1415,7 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_a_gate_with_no_journal_can_prove_nothing_about_residual_unknowns"
    ],
-   "result": "1 failed, 467 passed, 3 deselected in 2.86s"
+   "result": "1 failed, 470 passed, 3 deselected in 2.81s"
   },
   {
    "property": "L3",
@@ -1425,7 +1425,7 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_no_amount_declared_means_no_adapter_and_no_call"
    ],
-   "result": "1 failed, 467 passed, 3 deselected in 2.84s"
+   "result": "1 failed, 470 passed, 3 deselected in 2.72s"
   },
   {
    "property": "L3",
@@ -1435,7 +1435,7 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_the_network_is_declared_and_never_defaults"
    ],
-   "result": "1 failed, 467 passed, 3 deselected in 2.82s"
+   "result": "1 failed, 470 passed, 3 deselected in 2.68s"
   },
   {
    "property": "L3",
@@ -1445,7 +1445,7 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_the_public_account_is_the_same_for_the_transport_and_the_gate"
    ],
-   "result": "1 failed, 467 passed, 3 deselected in 2.94s"
+   "result": "1 failed, 470 passed, 3 deselected in 2.67s"
   },
   {
    "property": "L3",
@@ -1462,7 +1462,7 @@
     "tests/test_prelive.py::test_an_amount_that_is_not_one_is_refused_before_any_call[inf]",
     "tests/test_prelive.py::test_an_amount_that_is_not_one_is_refused_before_any_call[nan]"
    ],
-   "result": "8 failed, 460 passed, 3 deselected in 2.86s"
+   "result": "8 failed, 463 passed, 3 deselected in 2.75s"
   },
   {
    "property": "L3",
@@ -1473,7 +1473,7 @@
     "tests/test_prelive.py::test_the_amount_and_the_destination_are_not_interchangeable",
     "tests/test_prelive.py::test_the_production_path_reaches_the_sdk_exactly_once"
    ],
-   "result": "2 failed, 466 passed, 3 deselected in 2.78s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.71s"
   },
   {
    "property": "L3",
@@ -1489,7 +1489,7 @@
     "tests/test_probe.py::test_a_commit_that_is_not_a_sha_is_refused[pas-un-sha]",
     "tests/test_probe.py::test_a_report_without_a_real_commit_refuses_rather_than_inventing_one"
    ],
-   "result": "7 failed, 461 passed, 3 deselected in 2.80s"
+   "result": "7 failed, 464 passed, 3 deselected in 2.85s"
   },
   {
    "property": "L3",
@@ -1502,7 +1502,7 @@
     "tests/test_probe.py::test_a_commit_that_is_not_a_sha_is_refused[gggggggggggggggggggggggggggggggggggggggg]",
     "tests/test_probe.py::test_a_commit_that_is_not_a_sha_is_refused[pas-un-sha]"
    ],
-   "result": "4 failed, 464 passed, 3 deselected in 2.84s"
+   "result": "4 failed, 467 passed, 3 deselected in 2.77s"
   },
   {
    "property": "L3",
@@ -1512,7 +1512,7 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_one_path_answers_who_signs"
    ],
-   "result": "1 failed, 467 passed, 3 deselected in 3.03s"
+   "result": "1 failed, 470 passed, 3 deselected in 2.72s"
   },
   {
    "property": "L3",
@@ -1522,7 +1522,7 @@
    "tests_that_fell": [
     "tests/test_probe.py::test_two_networks_never_share_an_identity"
    ],
-   "result": "1 failed, 467 passed, 3 deselected in 2.79s"
+   "result": "1 failed, 470 passed, 3 deselected in 2.69s"
   },
   {
    "property": "L3",
@@ -1533,7 +1533,7 @@
     "tests/test_probe.py::test_c1a_and_c1c_carry_their_entry_and_their_reduce_only_close",
     "tests/test_probe.py::test_no_identity_is_shared_except_the_one_c3_borrows_from_c1d"
    ],
-   "result": "2 failed, 466 passed, 3 deselected in 2.85s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.72s"
   },
   {
    "property": "L3",
@@ -1543,7 +1543,7 @@
    "tests_that_fell": [
     "tests/test_probe.py::test_c3_measures_the_identity_of_c1d_and_no_other"
    ],
-   "result": "1 failed, 467 passed, 3 deselected in 2.88s"
+   "result": "1 failed, 470 passed, 3 deselected in 2.83s"
   },
   {
    "property": "L3",
@@ -1553,7 +1553,7 @@
    "tests_that_fell": [
     "tests/test_probe.py::test_c1a_and_c1c_carry_their_entry_and_their_reduce_only_close"
    ],
-   "result": "1 failed, 467 passed, 3 deselected in 2.83s"
+   "result": "1 failed, 470 passed, 3 deselected in 2.71s"
   },
   {
    "property": "L3",
@@ -1563,7 +1563,7 @@
    "tests_that_fell": [
     "tests/test_probe.py::test_the_probe_takes_no_commit_it_reads_the_one_it_runs_on"
    ],
-   "result": "1 failed, 467 passed, 3 deselected in 2.80s"
+   "result": "1 failed, 470 passed, 3 deselected in 2.67s"
   },
   {
    "property": "L3",
@@ -1574,7 +1574,7 @@
     "tests/test_probe.py::test_no_public_entry_point_accepts_a_measure_or_a_conclusion",
     "tests/test_probe.py::test_the_report_takes_nothing_at_all"
    ],
-   "result": "2 failed, 466 passed, 3 deselected in 2.79s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.71s"
   },
   {
    "property": "L3",
@@ -1584,7 +1584,7 @@
    "tests_that_fell": [
     "tests/test_probe.py::test_every_scenario_is_unmeasured_and_nothing_passes"
    ],
-   "result": "1 failed, 467 passed, 3 deselected in 2.84s"
+   "result": "1 failed, 470 passed, 3 deselected in 2.71s"
   },
   {
    "property": "L3",
@@ -1594,7 +1594,7 @@
    "tests_that_fell": [
     "tests/test_probe.py::test_every_scenario_is_unmeasured_and_nothing_passes"
    ],
-   "result": "1 failed, 467 passed, 3 deselected in 2.78s"
+   "result": "1 failed, 470 passed, 3 deselected in 2.81s"
   },
   {
    "property": "L3",
@@ -1602,9 +1602,30 @@
    "file": "prelive.py",
    "detected": true,
    "tests_that_fell": [
+    "tests/test_prelive.py::test_a_constructor_accepts_exactly_what_is_written_and_nothing_else[PreLiveGate]",
     "tests/test_prelive.py::test_no_constructor_accepts_a_policy[PreLiveGate]"
    ],
-   "result": "1 failed, 467 passed, 3 deselected in 2.74s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.70s"
+  },
+  {
+   "property": "L3",
+   "mutation": "une politique revient dans la porte sous un autre nom",
+   "file": "prelive.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_prelive.py::test_a_constructor_accepts_exactly_what_is_written_and_nothing_else[PreLiveGate]"
+   ],
+   "result": "1 failed, 470 passed, 3 deselected in 2.74s"
+  },
+  {
+   "property": "L3",
+   "mutation": "une politique revient dans le câblage sous un autre nom",
+   "file": "wiring.py",
+   "detected": true,
+   "tests_that_fell": [
+    "tests/test_prelive.py::test_a_constructor_accepts_exactly_what_is_written_and_nothing_else[Wiring]"
+   ],
+   "result": "1 failed, 470 passed, 3 deselected in 2.79s"
   },
   {
    "property": "L3",
@@ -1612,9 +1633,10 @@
    "file": "wiring.py",
    "detected": true,
    "tests_that_fell": [
+    "tests/test_prelive.py::test_a_constructor_accepts_exactly_what_is_written_and_nothing_else[Wiring]",
     "tests/test_prelive.py::test_no_constructor_accepts_a_policy[Wiring]"
    ],
-   "result": "1 failed, 467 passed, 3 deselected in 2.93s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.73s"
   },
   {
    "property": "L3",
@@ -1625,7 +1647,7 @@
     "tests/test_prelive.py::test_a_reason_that_merely_contains_the_signature_is_not_the_signature[Agent wallet is not permitted to withdraw. Try again.]",
     "tests/test_prelive.py::test_a_reason_that_merely_contains_the_signature_is_not_the_signature[Error: agent wallet is not permitted to withdraw.]"
    ],
-   "result": "2 failed, 466 passed, 3 deselected in 2.80s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.76s"
   },
   {
    "property": "L3",
@@ -1668,7 +1690,7 @@
     "tests/test_prelive.py::test_the_production_path_reaches_the_sdk_exactly_once",
     "tests/test_prelive.py::test_the_qualification_normalises_case_and_spacing_and_nothing_else[Agent wallet is not permitted to withdraw]"
    ],
-   "result": "34 failed, 434 passed, 3 deselected in 2.87s"
+   "result": "34 failed, 437 passed, 3 deselected in 2.74s"
   },
   {
    "property": "L3",
@@ -1692,7 +1714,7 @@
     "tests/test_prelive.py::test_a_page_digest_that_is_not_one_qualifies_nothing[zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz]",
     "tests/test_prelive.py::test_an_entry_without_a_valid_basis_never_qualifies_anything"
    ],
-   "result": "15 failed, 453 passed, 3 deselected in 2.79s"
+   "result": "15 failed, 456 passed, 3 deselected in 2.81s"
   },
   {
    "property": "L3",
@@ -1715,7 +1737,7 @@
     "tests/test_prelive.py::test_a_page_digest_that_is_not_one_qualifies_nothing[pas-une-empreinte]",
     "tests/test_prelive.py::test_a_page_digest_that_is_not_one_qualifies_nothing[zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz]"
    ],
-   "result": "14 failed, 454 passed, 3 deselected in 2.83s"
+   "result": "14 failed, 457 passed, 3 deselected in 2.79s"
   },
   {
    "property": "L3",
@@ -1733,7 +1755,7 @@
     "tests/test_prelive.py::test_a_page_digest_that_is_not_one_qualifies_nothing[pas-une-empreinte]",
     "tests/test_prelive.py::test_a_page_digest_that_is_not_one_qualifies_nothing[zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz]"
    ],
-   "result": "9 failed, 459 passed, 3 deselected in 2.83s"
+   "result": "9 failed, 462 passed, 3 deselected in 2.74s"
   },
   {
    "property": "L3",
@@ -1743,7 +1765,7 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_a_differential_basis_without_its_run_qualifies_nothing[run]"
    ],
-   "result": "1 failed, 467 passed, 3 deselected in 2.94s"
+   "result": "1 failed, 470 passed, 3 deselected in 2.70s"
   },
   {
    "property": "L3",
@@ -1767,7 +1789,7 @@
     "tests/test_prelive.py::test_a_page_digest_that_is_not_one_qualifies_nothing[zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz]",
     "tests/test_prelive.py::test_an_entry_without_a_valid_basis_never_qualifies_anything"
    ],
-   "result": "15 failed, 453 passed, 3 deselected in 2.79s"
+   "result": "15 failed, 456 passed, 3 deselected in 2.83s"
   },
   {
    "property": "L3",
@@ -1777,7 +1799,7 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_a_structured_code_is_compared_when_the_entry_carries_one"
    ],
-   "result": "1 failed, 467 passed, 3 deselected in 2.77s"
+   "result": "1 failed, 470 passed, 3 deselected in 2.71s"
   },
   {
    "property": "L3",
@@ -1788,7 +1810,7 @@
     "tests/test_prelive.py::test_a_policy_file_that_changed_shuts_the_gate",
     "tests/test_prelive.py::test_the_active_policy_is_read_from_the_verified_bytes"
    ],
-   "result": "2 failed, 466 passed, 3 deselected in 2.83s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.71s"
   },
   {
    "property": "L3",
@@ -1799,7 +1821,7 @@
     "tests/test_prelive.py::test_a_verdict_with_no_snapshot_publishes_no_policy",
     "tests/test_prelive.py::test_the_verdict_publishes_the_snapshot_that_qualified"
    ],
-   "result": "2 failed, 466 passed, 3 deselected in 2.78s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.67s"
   },
   {
    "property": "L3",
@@ -1809,7 +1831,7 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_a_policy_that_changes_during_the_control_is_never_green"
    ],
-   "result": "1 failed, 467 passed, 3 deselected in 2.91s"
+   "result": "1 failed, 470 passed, 3 deselected in 2.74s"
   },
   {
    "property": "L3",
@@ -1819,7 +1841,7 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_a_policy_that_changes_during_the_control_is_never_green"
    ],
-   "result": "1 failed, 467 passed, 3 deselected in 2.80s"
+   "result": "1 failed, 470 passed, 3 deselected in 2.81s"
   },
   {
    "property": "L3",
@@ -1830,7 +1852,7 @@
     "tests/test_prelive.py::test_a_policy_file_that_cannot_be_read_is_not_run_and_calls_nothing",
     "tests/test_prelive.py::test_a_verdict_with_no_snapshot_publishes_no_policy"
    ],
-   "result": "2 failed, 466 passed, 3 deselected in 2.78s"
+   "result": "2 failed, 469 passed, 3 deselected in 2.82s"
   },
   {
    "property": "L3",
@@ -1842,7 +1864,7 @@
     "tests/test_probe.py::test_a_tracked_file_that_disappeared_is_a_departure",
     "tests/test_probe.py::test_a_tree_that_no_longer_matches_its_head_publishes_no_commit"
    ],
-   "result": "3 failed, 465 passed, 3 deselected in 2.82s"
+   "result": "3 failed, 468 passed, 3 deselected in 2.90s"
   },
   {
    "property": "L3",
@@ -1855,7 +1877,7 @@
     "tests/test_probe.py::test_a_tree_that_no_longer_matches_its_head_publishes_no_commit",
     "tests/test_probe.py::test_the_written_paths_are_declared_and_narrow"
    ],
-   "result": "4 failed, 464 passed, 3 deselected in 2.86s"
+   "result": "4 failed, 467 passed, 3 deselected in 2.70s"
   },
   {
    "property": "L3",
@@ -1865,7 +1887,7 @@
    "tests_that_fell": [
     "tests/test_probe.py::test_what_a_campaign_writes_is_not_a_departure"
    ],
-   "result": "1 failed, 467 passed, 3 deselected in 2.91s"
+   "result": "1 failed, 470 passed, 3 deselected in 2.76s"
   },
   {
    "property": "L3",
@@ -1875,7 +1897,7 @@
    "tests_that_fell": [
     "tests/test_probe.py::test_a_tree_state_that_cannot_be_read_is_a_refusal"
    ],
-   "result": "1 failed, 467 passed, 3 deselected in 2.76s"
+   "result": "1 failed, 470 passed, 3 deselected in 2.78s"
   },
   {
    "property": "L3",
@@ -1885,7 +1907,7 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_a_policy_changed_only_in_memory_never_reaches_the_gate"
    ],
-   "result": "1 failed, 467 passed, 3 deselected in 2.86s"
+   "result": "1 failed, 470 passed, 3 deselected in 2.72s"
   },
   {
    "property": "L3",
@@ -1895,7 +1917,7 @@
    "tests_that_fell": [
     "tests/test_prelive.py::test_a_policy_module_that_holds_anything_else_yields_no_policy"
    ],
-   "result": "1 failed, 467 passed, 3 deselected in 2.81s"
+   "result": "1 failed, 470 passed, 3 deselected in 2.69s"
   },
   {
    "property": "L3",
@@ -1938,7 +1960,7 @@
     "tests/test_prelive.py::test_the_verdict_publishes_the_version_and_the_digest_it_used",
     "tests/test_probe.py::test_the_frozen_files_are_untouched_byte_for_byte[withdrawal_policy.py]"
    ],
-   "result": "34 failed, 434 passed, 3 deselected in 2.89s"
+   "result": "34 failed, 437 passed, 3 deselected in 2.66s"
   },
   {
    "property": "P8",
@@ -1971,7 +1993,7 @@
     "tests/test_safety.py::test_no_operator_verb_can_make_an_order_never_landed",
     "tests/test_safety.py::test_the_counter_example_of_the_spec_never_ends_in_a_believed_flat"
    ],
-   "result": "24 failed, 444 passed, 3 deselected in 2.87s"
+   "result": "24 failed, 447 passed, 3 deselected in 2.76s"
   }
  ]
 }

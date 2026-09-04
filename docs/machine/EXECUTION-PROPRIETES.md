@@ -244,7 +244,7 @@ jamais une licence de reprendre du code.
 
 ## 4 · La campagne de pannes et de mutations
 
-**126 mutations, 0 survivante** (22 de #407 telles quelles, 1 re-clée du `cloid` vers l'`oid`, 35 ajoutées par L1, 19 par L2, 49 par L3 — dont 12 pour les quatre objections de la première revue de L3-1, §10.8, et 8 pour les deux constats de la seconde, §10.9). Rejouable
+**128 mutations, 0 survivante** (22 de #407 telles quelles, 1 re-clée du `cloid` vers l'`oid`, 35 ajoutées par L1, 19 par L2, 51 par L3 — dont 12 pour les quatre objections de la première revue de L3-1, §10.8, 8 pour les deux constats de la seconde et 2 pour le constat du gate QA, §10.9). Rejouable
 en une commande :
 
 ```
@@ -840,7 +840,8 @@ forme d'ORDRE nichée      →  unknown          passed False
 
 ### 10.6 La tranche L3-1 — la frontière de confiance, fermée
 
-Le contrat de preuve L3 v1.2 (§7 et §9.1) a nommé deux fuites que les
+Le contrat de preuve L3 v1.2 (§7 et §9.1), corrigé depuis par l'addendum
+1.3, a nommé deux fuites que les
 correctifs précédents ne fermaient pas, et il avait raison sur les deux :
 **la sonde acceptait encore des conclusions fournies par l'appelant**, et
 **la politique de qualification restait injectable au runtime**.
@@ -902,6 +903,19 @@ formes sont observationnellement identiques, sauf si le fichier changeait
 PUIS revenait entre deux instructions consécutives. Une mutation qu'aucun
 test ne peut faire rougir est un faux négatif dans la campagne, pas une
 preuve.
+
+**Et le constat [Q5] du gate QA, juste lui aussi.** Les tests
+d'introspection interdisaient une LISTE NOIRE de noms — `policy`,
+`signatures`, `entries`… Un paramètre appelé `rules`, `config`, `overrides`
+ou `table` rouvrait la faille exacte que la revue venait de fermer sans
+faire rougir quoi que ce soit : une assertion sur du texte ne tient pas une
+propriété. Reproduction : une porte mutée avec
+`rules={"version": 1, "entries": ()}` PASSE la liste noire. La garantie est
+désormais une **liste blanche exacte** — ce que le constructeur accepte est
+ÉCRIT, tout le reste est refusé quel que soit le mot choisi, et les méthodes
+publiques de la porte n'acceptent **aucun** argument. Deux mutations le
+mesurent : une politique qui revient sous un autre nom, dans la porte et
+dans le câblage.
 
 **Et une doublure qui rendait le test insensible.** La doublure de `git`
 répondait la même chose à `rev-parse` et à `git status` : une sortie de

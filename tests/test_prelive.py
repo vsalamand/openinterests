@@ -1,6 +1,7 @@
 """LA PORTE PRÉ-LIVE — le retrait tenté, et le refus qui doit être qualifié.
 
-`MACHINE-V2.md` §2quater.2.3 *(c)* ; contrat de preuve L3 v1.2, §7 et
+`MACHINE-V2.md` §2quater.2.3 *(c)* ; contrat de preuve L3 v1.2 + addendum
+1.3, §7 et
 tranche **L3-1** (§9.1). Aucun appel réel : le signataire et l'adaptateur de
 retrait sont injectés.
 
@@ -140,6 +141,46 @@ def test_no_public_method_of_the_gate_accepts_a_policy():
             continue
         taken = set(inspect.signature(member).parameters) - {"self"}
         assert not (taken & INTERDITS), (name, sorted(taken & INTERDITS))
+
+
+#: LA LISTE BLANCHE, qui remplace la liste noire comme garantie. Ce que le
+#: constructeur accepte est ÉCRIT ; tout le reste est refusé, quel que soit
+#: son nom.
+ADMITTED_PARAMETERS = {
+    P.PreLiveGate: {"withdrawal", "account", "network", "journal_path"},
+    W.Wiring: {"network", "account_address", "signer", "http",
+               "i_know_this_is_real", "journal_path", "withdrawal",
+               "withdrawal_amount"},
+}
+
+
+@pytest.mark.parametrize("cls", sorted(ADMITTED_PARAMETERS, key=repr))
+def test_a_constructor_accepts_exactly_what_is_written_and_nothing_else(cls):
+    """LE CONSTAT [Q5] DU GATE QA, et il est juste. Les deux tests
+    ci-dessus n'inspectent que des NOMS : un paramètre appelé `rules`,
+    `config`, `overrides` ou `table` rouvrirait la faille exacte que la
+    revue vient de fermer — une politique injectable au runtime — sans
+    faire rougir une liste noire, puisqu'il n'y figure pas.
+
+    Une assertion sur du texte ne tient pas une propriété. La liste blanche,
+    elle, la tient : tout paramètre qui n'est pas ÉCRIT ici est refusé, quel
+    que soit le mot choisi pour le déguiser, et l'ajouter oblige à venir
+    l'écrire — donc à le faire relire.
+    """
+    taken = set(inspect.signature(cls.__init__).parameters) - {"self"}
+    assert taken == ADMITTED_PARAMETERS[cls], (
+        cls.__name__, sorted(taken ^ ADMITTED_PARAMETERS[cls]))
+
+
+def test_no_public_method_takes_anything_it_could_qualify_with():
+    """Et pas de porte dérobée après la construction : les méthodes
+    publiques de la porte ne prennent RIEN. Un argument, quel que soit son
+    nom, serait une seconde entrée."""
+    for name, member in vars(P.PreLiveGate).items():
+        if name.startswith("_") or not callable(member):
+            continue
+        taken = set(inspect.signature(member).parameters) - {"self"}
+        assert taken == set(), (name, sorted(taken))
 
 
 def test_the_production_policy_is_empty_and_versioned():
