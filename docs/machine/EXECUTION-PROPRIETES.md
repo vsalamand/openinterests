@@ -244,7 +244,7 @@ jamais une licence de reprendre du code.
 
 ## 4 · La campagne de pannes et de mutations
 
-**107 mutations, 0 survivante** (22 de #407 telles quelles, 1 re-clée du `cloid` vers l'`oid`, 35 ajoutées par L1, 19 par L2, 30 par L3). Rejouable
+**118 mutations, 0 survivante** (22 de #407 telles quelles, 1 re-clée du `cloid` vers l'`oid`, 35 ajoutées par L1, 19 par L2, 41 par L3 — dont 12 pour les quatre objections de la revue de L3-1, §10.8). Rejouable
 en une commande :
 
 ```
@@ -797,9 +797,12 @@ rend `None`, pas `[]` : « je n'ai pas regardé » n'est pas « il n'y a rien »
 
 ### 10.4 Le runner de sonde — il planifie et il publie
 
-Séquence de §2ter.5 et rien d'autre (« aucune sonde hors classe C »), une
-identité déterministe par scénario, jamais partagée entre deux réseaux, et
-les cinq champs exigés : commit, run, réseau, compte public, date.
+Séquence de §2ter.5 et rien d'autre (« aucune sonde hors classe C »), des
+identités déterministes qui suivent la SPEC — une par ordre, deux pour les
+scénarios qui ouvrent puis referment en reduce-only, aucune pour une simple
+lecture, et celle de C1d empruntée par C3 —, jamais partagées entre deux
+réseaux, et les cinq champs exigés : commit, run, réseau, compte public,
+date. Le commit est **lu sur l'arbre**, jamais annoncé.
 
 **Hors ligne, aucun scénario ne vaut « pass ».** Un runner qui rendrait un
 résultat sans réponse d'exchange fabriquerait la preuve qu'il est censé
@@ -831,7 +834,7 @@ forme d'ORDRE nichée      →  unknown          passed False
 | Constat | Ce qui le ferme |
 |---|---|
 | **C4a comparait un `oid` à lui-même.** La branche passait `ack_oid` et `status_oid` à la même valeur, avec un défaut à `1` : le contrôle d'identité devenait une tautologie, et un C4a sans aucun `oid` venant de l'exchange passait du seul fait que l'annulation disait `success` | C4a rapproche désormais **deux faits indépendants**, comme C1a–c : l'`oid` rendu par l'accusé et celui que `orderStatus` rend ENSUITE. L'absence de l'un **ou leur divergence** interdit PASS. **C'est exactement le défaut que ce lot prétend fermer**, et je l'avais réintroduit en écrivant vite |
-| **Un commit illisible devenait « inconnu ».** `git rev-parse` sans contrôle de code de retour publiait une traçabilité qui RESSEMBLE à une traçabilité — l'un des cinq champs obligatoires de §2ter.5 | `_head()` REFUSE bruyamment, et il exige un **SHA exploitable** : quarante caractères hexadécimaux, sinon refus. Le passer explicitement est la seule autre façon de le rendre vrai. Conséquence assumée : les doublures de test déclarent leur commit, et la campagne de mutations — qui travaille sur une copie hors du dépôt — n'invente plus rien |
+| **Un commit illisible devenait « inconnu ».** `git rev-parse` sans contrôle de code de retour publiait une traçabilité qui RESSEMBLE à une traçabilité — l'un des cinq champs obligatoires de §2ter.5 | `_head()` REFUSE bruyamment, et il exige un **SHA exploitable** : quarante caractères hexadécimaux, sinon refus. *(Ce correctif laissait une porte ouverte — un commit passé explicitement n'était contrôlé par rien. Elle est fermée en 10.8 : le commit n'est plus un paramètre.)* |
 | **Deux chemins menaient au signataire.** La propriété lisait le cache privé du transport (donc `None` tant que personne n'avait construit) pendant que l'adaptateur le construisait tard | Un seul chemin, et quand il ne peut pas aboutir il le **dit** au lieu de rendre `None` |
 | **L'oracle « l'adaptateur n'a jamais été appelé » était vrai par construction.** Il portait sur une instance créée puis jamais passée à la porte, et la doublure n'incrémentait même pas son compteur — la propriété centrale de la porte n'était vérifiée par **aucune** assertion | L'adaptateur compte, il est celui qu'on injecte, et ce qu'on affirme est ce qui se passe. Un second test tient la vraie frontière sur le chemin de production : **sans clé, aucun signataire n'est construit**, donc le verbe de retrait ne peut pas avoir été atteint |
 
@@ -871,6 +874,18 @@ campagnes antérieures ont pu masquer des mutations de même taille**. Celles
 de L1 et L2 sont majoritairement des `if …:` remplacés par `if False:`, donc
 de tailles différentes, mais la garantie « zéro survivante » d'avant ce
 correctif vaut moins que celle d'après.
+
+### 10.8 Quatre objections de la revue de L3-1 — les quatre étaient justes
+
+Deux portaient sur la politique, deux sur la sonde ; toutes les quatre sur
+la même chose : **une preuve qui n'était pas là où on la lisait**.
+
+| Objection | Reproduction AVANT | Ce qui la ferme | APRÈS |
+|---|---|---|---|
+| **La politique n'était « non injectable » qu'en apparence.** `withdrawal_policy.POLICY` est un dictionnaire, donc mutable : y ajouter une entrée à l'exécution ne touche aucun octet du fichier, l'empreinte reste bonne — elle ne parle que des octets — et la porte passe | `P.POLICY is WP.POLICY` → `True`, entrée ajoutée en mémoire → `policy_digest() == POLICY_SHA256` → `True`, porte → `refused_permission`, `passed=True` | `active_policy()` relit la politique **des octets vérifiés du fichier**, par `ast.literal_eval`, après contrôle de l'empreinte ET de la forme du module (une docstring, une affectation de `POLICY`, rien d'autre — §7.1). Toute déviation rend `None`, et la porte se ferme en `NOT_RUN`. `prelive.py` n'importe plus `POLICY` : l'objet en mémoire n'est plus atteignable depuis la porte | même mise en scène → `to_qualify`, `passed=False` |
+| **L'étiquette `basis` tenait lieu de preuve.** Une entrée réduite à `{"status": "err", "response": …, "basis": "documented"}` — sans référence, sans citation, sans empreinte de page — ouvrait la porte : le mot suffisait | entrée-étiquette → `refused_permission` | `_carries_its_evidence()` : `documented` exige la référence, la citation ET une empreinte de page de 64 hexadécimaux ; `differential` exige le protocole ET le run publié. Sans le run il n'y a pas eu d'exécution, sans le protocole personne ne l'a autorisée. Une entrée sans sa preuve est **ignorée**, fail-closed. Et quand l'entrée porte un code structuré, ce code est comparé lui aussi (§7.3) | entrée-étiquette → `to_qualify` |
+| **C3 se donnait une identité propre**, alors que §5.8 dit que son `cloid` est celui de C1d — et un test protégeait la non-conformité en exigeant que TOUTES les identités diffèrent. C1a et C1c, eux, n'avaient qu'une identité pour deux ordres : sans la clôture reduce-only, l'ensemble que C2 relit ne contient aucun `oid` reduce-only | `plan["C3"] == plan["C1d"]` → `False` | `plan()` publie des `cloids` par **rôle** : C1a et C1c portent `open` **et** `close`, C2 n'en porte **aucun** (c'est une lecture), C3 emprunte exactement ceux de C1d, les autres portent `open`. Le test qui exigeait l'inverse a été réécrit : il vérifie maintenant qu'aucune identité n'est partagée **sauf** celle que C3 emprunte | `plan["C3"]["cloids"] == plan["C1d"]["cloids"]` → `True` |
+| **Un commit annoncé n'était contrôlé par rien.** `Probe(commit="not-a-sha")` publiait `"not-a-sha"` : `_head()` n'était appelé qu'en l'absence de paramètre, donc le rapport pouvait revendiquer un commit inexistant, ou différent du code qu'il publie | `report()["commit"]` → `'not-a-sha'` | **Le commit cesse d'être un paramètre.** Il est LU sur l'arbre où la sonde tourne, et `_head()` refuse tout ce qui n'est pas un SHA exploitable. Conséquence : l'arbre de campagne des mutations est désormais un vrai dépôt local (`git init` + un commit), sans quoi la suite ne pourrait plus y tourner | `Probe(commit=…)` → `TypeError` ; le commit publié est celui de l'arbre |
 
 ### 10.5 Ce que ce lot NE prouve pas
 

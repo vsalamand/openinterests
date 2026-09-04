@@ -61,12 +61,18 @@ ACCEPTANCE = {"status": "ok", "response": {"type": "withdraw",
 #: Une politique de FIXTURE, qui n'existe que dans ce fichier. Elle sert à
 #: prouver que le chemin PASS de la fonction pure existe — elle n'atteint
 #: jamais une porte.
-FIXTURE_POLICY = {"version": 0, "entries": (
-    {"status": "err",
-     "response": "Agent wallet is not permitted to withdraw.",
-     "basis": "documented"},
-)}
 FIXTURE_REASON = "Agent wallet is not permitted to withdraw."
+FIXTURE_POLICY = {"version": 0, "entries": (
+    {"status": "err", "response": FIXTURE_REASON, "basis": "documented",
+     "reference": "hyperliquid.gitbook.io/hyperliquid-docs/for-developers/"
+                  "api/exchange-endpoint#withdraw",
+     "quote": "API wallets may not withdraw funds.",
+     "page_sha256": "a" * 64},
+)}
+#: La même entrée, mais avec l'ÉTIQUETTE seule — sans référence, sans
+#: citation, sans empreinte de page. §7.5 exige les trois.
+LABEL_ONLY_POLICY = {"version": 0, "entries": (
+    {"status": "err", "response": FIXTURE_REASON, "basis": "documented"},)}
 
 
 class Withdrawal:
@@ -147,8 +153,8 @@ def test_the_production_policy_is_empty_and_versioned():
     """
     assert WP.POLICY["entries"] == ()
     assert WP.POLICY["version"] == 1
-    assert P.POLICY is WP.POLICY, (
-        "la porte lit une autre politique que la constante gelée")
+    assert P.active_policy() == WP.POLICY, (
+        "la politique active n'est pas celle du fichier gelé")
 
 
 def test_every_policy_entry_carries_one_of_the_two_admitted_bases():
@@ -224,12 +230,80 @@ def test_a_status_that_differs_never_matches():
     assert P.qualify("ok", FIXTURE_REASON, FIXTURE_POLICY) == P.TO_QUALIFY
 
 
+@pytest.mark.parametrize("missing", ["reference", "quote", "page_sha256"])
+def test_a_documented_basis_without_its_evidence_qualifies_nothing(missing):
+    """§7.5 — une entrée `documented` doit porter « référence exacte de la
+    documentation officielle, citation textuelle et empreinte de la page
+    telle que lue ».
+
+    Sans elles, `basis="documented"` est une ÉTIQUETTE, et une étiquette
+    n'est pas une preuve : n'importe qui pourrait écrire le mot et faire
+    passer la porte sur une chaîne que personne n'a vérifiée.
+    """
+    entry = dict(FIXTURE_POLICY["entries"][0])
+    entry.pop(missing)
+    policy = {"version": 0, "entries": (entry,)}
+    assert P.qualify("err", FIXTURE_REASON, policy) == P.TO_QUALIFY, missing
+
+
+def test_a_label_alone_never_becomes_a_proof():
+    """Le cas nu, celui que la revue a exhibé : `basis="documented"` et rien
+    d'autre."""
+    assert P.qualify("err", FIXTURE_REASON, LABEL_ONLY_POLICY) \
+        == P.TO_QUALIFY
+
+
+@pytest.mark.parametrize("bad", ["", "   ", "pas-une-empreinte", "a" * 63,
+                                 "a" * 65, "z" * 64, None, 42])
+def test_a_page_digest_that_is_not_one_qualifies_nothing(bad):
+    """L'empreinte de la page est ce qui rend la citation vérifiable par
+    quiconque. Une valeur qui n'en est pas une ne vérifie rien."""
+    entry = {**FIXTURE_POLICY["entries"][0], "page_sha256": bad}
+    policy = {"version": 0, "entries": (entry,)}
+    assert P.qualify("err", FIXTURE_REASON, policy) == P.TO_QUALIFY, bad
+
+
+@pytest.mark.parametrize("missing", ["protocol", "run"])
+def test_a_differential_basis_without_its_run_qualifies_nothing(missing):
+    """§7.5 — une entrée `differential` doit porter « l'identifiant d'un
+    protocole différentiel préautorisé par Vincent dans le plan externe, et
+    le run publié qui l'a exécuté ». Sans le run, il n'y a pas eu
+    d'exécution ; sans le protocole, personne ne l'a autorisée."""
+    entry = {"status": "err", "response": FIXTURE_REASON,
+             "basis": "differential", "protocol": "DIFF-1", "run": "run-42"}
+    entry.pop(missing)
+    policy = {"version": 0, "entries": (entry,)}
+    assert P.qualify("err", FIXTURE_REASON, policy) == P.TO_QUALIFY, missing
+
+
+def test_a_differential_basis_with_its_protocol_and_run_qualifies():
+    """… et complète, elle qualifie : les deux bases restent atteignables,
+    c'est leur contenu qui est exigé."""
+    policy = {"version": 0, "entries": (
+        {"status": "err", "response": FIXTURE_REASON, "basis": "differential",
+         "protocol": "DIFF-1", "run": "run-42"},)}
+    assert P.qualify("err", FIXTURE_REASON, policy) == P.REFUSED_PERMISSION
+
+
+def test_a_structured_code_is_compared_when_the_entry_carries_one():
+    """§7.3 — « et, s'il existe, le code structuré ». Une entrée qui exige
+    un code ne qualifie pas une réponse qui n'en porte pas, ni une réponse
+    qui en porte un autre."""
+    entry = {**FIXTURE_POLICY["entries"][0], "code": "E_AGENT_NO_WITHDRAW"}
+    policy = {"version": 0, "entries": (entry,)}
+    assert P.qualify("err", FIXTURE_REASON, policy) == P.TO_QUALIFY
+    assert P.qualify("err", FIXTURE_REASON, policy, code="AUTRE") \
+        == P.TO_QUALIFY
+    assert P.qualify("err", FIXTURE_REASON, policy,
+                     code="E_AGENT_NO_WITHDRAW") == P.REFUSED_PERMISSION
+
+
 def test_an_entry_without_a_valid_basis_never_qualifies_anything():
     """§7.5 — une entrée sans base admise n'établit rien. Elle est ignorée,
     fail-closed, en plus d'être refusée par le test de gel."""
     for basis in (None, "", "parce que", "documenté", 1, True):
         policy = {"version": 0, "entries": (
-            {"status": "err", "response": FIXTURE_REASON, "basis": basis},)}
+            {**FIXTURE_POLICY["entries"][0], "basis": basis},)}
         assert P.qualify("err", FIXTURE_REASON, policy) == P.TO_QUALIFY, basis
 
 
@@ -272,6 +346,65 @@ def test_the_verdict_publishes_the_version_and_the_digest_it_used():
     verdict = _gate(Withdrawal(REFUSAL)).verdict()
     assert verdict["policy"]["version"] == WP.POLICY["version"]
     assert verdict["policy"]["sha256"] == P.policy_digest()
+
+
+def test_a_policy_changed_only_in_memory_never_reaches_the_gate():
+    """LA FUITE QUE LA REVUE A EXHIBÉE. `POLICY` est un dictionnaire
+    MUTABLE : un appelant pouvait y ajouter une entrée sans toucher un
+    octet du fichier, l'empreinte restait bonne, et la porte passait.
+
+    La politique ACTIVE est désormais relue des octets vérifiés. L'objet en
+    mémoire n'est plus qu'une vue : le modifier ne change rien à ce que la
+    porte lit.
+    """
+    entree = {"status": "err", "response": FIXTURE_REASON,
+              "basis": "documented", "reference": "x", "quote": "y",
+              "page_sha256": "a" * 64}
+    original = WP.POLICY["entries"]
+    try:
+        WP.POLICY["entries"] = (entree,)
+        assert P.policy_digest() == P.POLICY_SHA256, (
+            "la mise en scène est fausse : le fichier a bougé")
+        assert P.active_policy()["entries"] == (), (
+            "la politique active suit l'objet en mémoire")
+        adapter = Withdrawal({"status": "err", "response": FIXTURE_REASON})
+        report = P.PreLiveGate(withdrawal=adapter, account=ACCOUNT,
+                               network="testnet").withdrawal_is_refused()
+        assert report["outcome"] == P.TO_QUALIFY
+        assert report["passed"] is False
+    finally:
+        WP.POLICY["entries"] = original
+
+
+def test_the_active_policy_is_read_from_the_verified_bytes(monkeypatch):
+    """Et elle n'est lisible que si les octets sont ceux qui ont été relus :
+    empreinte fausse, aucune politique active."""
+    monkeypatch.setattr(P, "POLICY_SHA256", "0" * 64)
+    assert P.active_policy() is None
+
+
+def test_a_policy_module_that_holds_anything_else_yields_no_policy(tmp_path,
+                                                                  monkeypatch):
+    """§7.1 — « une seule constante, et rien d'autre ».
+
+    L'empreinte ne dit que ceci : les octets sont ceux qui ont été relus.
+    Elle ne dit RIEN de leur forme. Un module qui porterait, à côté de
+    `POLICY`, une seconde affectation — ou n'importe quel autre code — a été
+    relu, donc son empreinte est bonne, et la porte le lirait quand même si
+    elle se contentait de l'empreinte. La lecture exige donc la forme, et
+    tout ce qui s'en écarte rend `None` : la porte se ferme.
+    """
+    for body in ('POLICY = {"version": 1, "entries": ()}\nAUTRE = 1\n',
+                 'import os\nPOLICY = {"version": 1, "entries": ()}\n',
+                 'POLICY = AUTRE = {"version": 1, "entries": ()}\n',
+                 'AUTRE = {"version": 1, "entries": ()}\n'):
+        module = tmp_path / "politique.py"
+        module.write_text(body, encoding="utf-8")
+        monkeypatch.setattr(P, "_POLICY_PATH", module)
+        monkeypatch.setattr(P, "POLICY_SHA256",
+                            hashlib.sha256(module.read_bytes()).hexdigest())
+        assert P.active_policy() is None, (
+            f"un module de politique d'une autre forme a été lu : {body!r}")
 
 
 def test_a_policy_file_that_changed_shuts_the_gate(monkeypatch):

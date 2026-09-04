@@ -116,7 +116,7 @@ n'établit que la clé d'agent est interdite de retrait — la documentation dit
 seulement que les API wallets « servent uniquement à signer ». La remplir au
 jugé ferait passer la porte sur une chaîne que personne n'a documentée.
 
-Trois propriétés la tiennent :
+Quatre propriétés la tiennent :
 
 - elle vit dans `withdrawal_policy.py`, **une seule constante, rien
   d'autre**, dont l'empreinte est épinglée dans `prelive.py` et vérifiée
@@ -124,6 +124,14 @@ Trois propriétés la tiennent :
   l'ouvrir ;
 - **ni la porte ni le câblage n'acceptent de paramètre de politique** — un
   test d'introspection le tient ;
+- **et la politique qui qualifie est RELUE DES OCTETS VÉRIFIÉS**, jamais
+  l'objet importé. Un dictionnaire en mémoire se modifie sans qu'un octet
+  du fichier bouge : l'empreinte restait bonne — elle ne parle que des
+  octets — et une entrée ajoutée à l'exécution ouvrait la porte. La
+  politique active est extraite du FICHIER par `ast.literal_eval`, après
+  vérification de l'empreinte et de la forme du module : rien qui
+  s'exécute, rien qui se calcule, et toute autre forme rend la porte
+  `NOT_RUN` ;
 - la fonction de qualification est **pure** : elle prend une politique en
   argument et rend une **classe de refus**, jamais un verdict de porte.
   C'est ainsi que le chemin PASS reste prouvé sans être atteignable.
@@ -131,7 +139,13 @@ Trois propriétés la tiennent :
 Chaque entrée future porte une **base** fermée à deux valeurs — `documented`
 (référence, citation et empreinte de la page officielle) ou `differential`
 (protocole préautorisé par Vincent, et le run publié qui l'a exécuté). Une
-entrée sans base admise n'établit rien. Tant que la politique est vide,
+entrée sans base admise n'établit rien — **et l'étiquette ne remplace pas
+la preuve** : une entrée `documented` est ignorée tant qu'elle ne porte pas
+sa référence, sa citation et l'empreinte 64 hexadécimaux de la page telle
+qu'elle a été lue ; une entrée `differential` tant qu'elle ne nomme pas son
+protocole ET son run publié. Sans le run, il n'y a pas eu d'exécution ;
+sans le protocole, personne ne l'a autorisée. Quand l'entrée porte un code
+structuré, ce code est comparé lui aussi. Tant que la politique est vide,
 **aucun refus n'ouvre la porte** : le premier résultat testnet est une
 **mesure à qualifier**, et la forme admise sera gelée par une révision
 hashée avant qu'un run puisse passer.
@@ -160,11 +174,24 @@ enregistreur posé sur les verbes du transport, est la tranche L3-2.
 - **Séquence** : C1a, C1b, C1c, C1d, C2, C3, C4a, C4b, C4c, puis la sonde
   de mise à plat. Ordre fixe, parce que C2 se lit sur les ordres de C1 et
   que C4 exige un accusé perdu comme C1d.
-- **Identités** : chaque scénario est un **ordre distinct**, avec son
-  propre `cloid` déterministe (§2ter.5). Deux scénarios ne partagent jamais
-  une identité — ils seraient indiscernables dans les mesures.
+- **Identités** : chaque scénario porte les `cloid` déterministes de ses
+  ordres (§2ter.5), et ils ne sont pas tous de même nature. C1a et C1c
+  ouvrent PUIS referment en reduce-only : deux intentions dans le même
+  scénario, donc deux identités — sans elles, l'ensemble que C2 relit ne
+  contiendrait aucun `oid` reduce-only. C2 est une **lecture** et ne porte
+  aucun ordre. C3 mesure la latence d'indexation **du chemin de C1d et
+  d'aucun autre** (contrat §5.4 et §5.8) : il n'a pas d'identité propre, il EMPRUNTE celle de
+  C1d. Partout ailleurs, deux scénarios ne partagent jamais une identité —
+  ils seraient indiscernables dans les mesures. **Une borne à nommer** :
+  la clôture de C1d est CONDITIONNELLE (contrat de preuve §5.2, « puis clôture si une
+  position existe ») et n'est donc pas pré-attribuée ici — §5.8 fait de
+  l'identité de C1d une identité unique, celle que C3 emprunte. Cette
+  intention-là sera nommée au moment de la mesure, en L3-2.
 - **Publication** : commit, run, réseau, compte public, date — les cinq
-  champs exigés, sur chaque mesure.
+  champs exigés, sur chaque mesure. **Le commit n'est pas annoncé, il est
+  LU** sur l'arbre où la sonde tourne, et un arbre sans tête exploitable
+  est un refus : un rapport ne peut revendiquer ni un commit inexistant,
+  ni un commit différent du code qu'il publie.
 - **Fail-closed** : les dix scénarios valent `non mesuré`, toujours, parce
   qu'aucune tentative n'a été lue. Aucun constructeur ni aucune méthode
   publique n'accepte de mesure, de preuve, de conclusion ou de scénario —
@@ -192,7 +219,17 @@ enregistreur posé sur les verbes du transport, est la tranche L3-2.
 8. les trois empreintes L1/L2 sont contrôlées **octet pour octet** ;
 9. le runner publie les cinq champs et ne fabrique aucun résultat
    d'exchange hors ligne ;
-10. P1–P8, L1 et L2 restent verts ; mutations régénérées, zéro survivante.
+10. P1–P8, L1 et L2 restent verts ; mutations régénérées, zéro survivante ;
+11. la politique qui qualifie est **relue des octets vérifiés** : une
+    entrée ajoutée en mémoire n'atteint jamais la porte ;
+12. une entrée sans sa preuve — citation et empreinte de page pour
+    `documented`, protocole et run publié pour `differential` — est
+    **ignorée** : l'étiquette ne vaut pas la preuve ;
+13. le `cloid` de C3 est **celui de C1d**, C1a et C1c portent leur entrée
+    **et** leur clôture reduce-only, C2 ne porte aucun ordre, et aucune
+    autre identité n'est partagée ;
+14. le commit publié est **lu sur l'arbre**, jamais reçu : un rapport ne
+    peut pas revendiquer un commit inexistant ou différent de son code.
 
 ---
 

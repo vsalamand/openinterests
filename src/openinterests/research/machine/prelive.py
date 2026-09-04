@@ -34,13 +34,17 @@ AUCUNE LIGNE DE CODE DE LA PORTE REJETÉE (#409) N'EST REPRISE.
 """
 from __future__ import annotations
 
+import ast
 import hashlib
 from pathlib import Path
 
 from .execution import ExecutionRefusal, Journal, TransportUnavailable, \
     UNDETERMINED, exposure
 from .hl_transport import _redact
-from .withdrawal_policy import POLICY
+#: `withdrawal_policy` N'EST PAS IMPORTÉ. La politique active se lit des
+#: octets vérifiés du fichier (`active_policy`), jamais d'un objet en
+#: mémoire : un dictionnaire importé se modifie sans changer un octet, et
+#: l'empreinte, elle, ne parle que des octets.
 
 #: Les cinq issues, et rien d'autre. `REFUSED_PERMISSION` est la SEULE qui
 #: passe : c'est la seule qui établit la propriété cherchée — la clé
@@ -50,12 +54,6 @@ TO_QUALIFY = "to_qualify"
 ACCEPTED = "accepted"
 UNKNOWN = "unknown"
 NOT_RUN = "not_run"
-
-#: LA POLITIQUE DE PRODUCTION, LIÉE PAR IDENTITÉ À LA CONSTANTE GELÉE.
-#: Elle n'est pas un paramètre : un appelant qui pourrait fournir la
-#: signature qui fait passer ferait prouver à la porte ce qu'on lui a
-#: donné, pas ce que l'exchange a dit (contrat §7.2).
-POLICY = POLICY
 
 #: L'empreinte du fichier de politique, telle qu'elle a été relue. La porte
 #: la recalcule à chaque contrôle : un octet changé ferme la porte au lieu
@@ -76,13 +74,51 @@ def policy_digest() -> str:
     return hashlib.sha256(_POLICY_PATH.read_bytes()).hexdigest()
 
 
+def active_policy() -> "dict | None":
+    """LA POLITIQUE ACTIVE, RELUE DES OCTETS VÉRIFIÉS — jamais l'objet en
+    mémoire.
+
+    `withdrawal_policy.POLICY` est un dictionnaire, donc MUTABLE : un
+    appelant pouvait y ajouter une entrée sans toucher un octet du fichier.
+    L'empreinte restait bonne — elle ne parle que des octets — et la porte
+    passait. Une politique « non injectable » qu'on peut modifier en
+    mémoire n'est pas non injectable.
+
+    La politique active est donc extraite du FICHIER, après vérification de
+    son empreinte, et par `ast.literal_eval` : rien qui s'exécute, rien qui
+    se calcule. Le module doit ne contenir qu'une docstring et l'affectation
+    de `POLICY` — « une seule constante, et rien d'autre » (§7.1) ; toute
+    autre forme rend `None`, et la porte se ferme.
+    """
+    raw = _POLICY_PATH.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != POLICY_SHA256:
+        return None
+    try:
+        body = ast.parse(raw.decode("utf-8")).body
+    except (SyntaxError, UnicodeDecodeError):
+        return None
+    if body and isinstance(body[0], ast.Expr) \
+            and isinstance(body[0].value, ast.Constant) \
+            and isinstance(body[0].value.value, str):
+        body = body[1:]                    # la docstring du module
+    if len(body) != 1 or not isinstance(body[0], ast.Assign) \
+            or len(body[0].targets) != 1 \
+            or getattr(body[0].targets[0], "id", None) != "POLICY":
+        return None
+    try:
+        found = ast.literal_eval(body[0].value)
+    except (ValueError, SyntaxError):
+        return None
+    return found if isinstance(found, dict) else None
+
+
 def normalise(text) -> str:
     """La normalisation admise par §7.3 : les espaces et la casse, et RIEN
     d'autre. Un caractère en moins n'est pas la même chaîne."""
     return " ".join(str(text).split()).lower()
 
 
-def qualify(status, reason, policy) -> str:
+def qualify(status, reason, policy, code=None) -> str:
     """LA FONCTION PURE — elle rend une CLASSE DE REFUS, jamais un verdict.
 
     Elle prend une politique en argument, ce qui permet d'éprouver le chemin
@@ -92,15 +128,58 @@ def qualify(status, reason, policy) -> str:
     expression. Une raison qui CITE la signature n'est pas la signature — et
     un exchange qui change son libellé autour ferait autrement passer la
     porte sur une phrase qu'il n'a jamais voulu dire.
+
+    ET LE CODE STRUCTURÉ, S'IL EXISTE (§7.3). Une entrée qui en porte un
+    exige qu'il soit égal ; l'enveloppe `err` de l'endpoint de retrait ne
+    porte qu'une chaîne, donc la porte appelle sans code, donc une telle
+    entrée ne qualifie rien tant qu'une lecture n'en fournit pas un. C'est
+    le sens fail-closed : une exigence qu'on ne peut pas satisfaire ne se
+    satisfait pas toute seule.
     """
     for entry in (policy or {}).get("entries", ()):
-        if not isinstance(entry, dict) \
-                or entry.get("basis") not in ADMITTED_BASES:
-            continue                       # sans base admise, rien n'est établi
-        if str(entry.get("status")) == str(status) \
-                and normalise(entry.get("response")) == normalise(reason):
-            return REFUSED_PERMISSION
+        if not isinstance(entry, dict) or not _carries_its_evidence(entry):
+            continue                  # sans sa preuve, rien n'est établi
+        if str(entry.get("status")) != str(status) \
+                or normalise(entry.get("response")) != normalise(reason):
+            continue
+        if "code" in entry and str(entry["code"]) != str(code):
+            continue                  # §7.3 : le code structuré, s'il existe
+        return REFUSED_PERMISSION
     return TO_QUALIFY
+
+
+def _carries_its_evidence(entry) -> bool:
+    """§7.5 — UNE ÉTIQUETTE N'EST PAS UNE PREUVE.
+
+    `basis` nomme la nature de la preuve ; il ne la remplace pas. Une entrée
+    `documented` doit porter la référence exacte, la citation textuelle et
+    l'empreinte de la page telle qu'elle a été lue — c'est ce qui la rend
+    « vérifiable par quiconque ». Une entrée `differential` doit porter
+    l'identifiant du protocole préautorisé et le run publié qui l'a exécuté
+    — sans le run il n'y a pas eu d'exécution, sans le protocole personne ne
+    l'a autorisée.
+
+    Sans elles, n'importe qui pourrait écrire le mot et faire passer la
+    porte sur une chaîne que personne n'a vérifiée.
+    """
+    basis = entry.get("basis")
+    if basis == "documented":
+        return (_text(entry.get("reference")) and _text(entry.get("quote"))
+                and _is_a_sha256(entry.get("page_sha256")))
+    if basis == "differential":
+        return bool(_text(entry.get("protocol")) and _text(entry.get("run")))
+    return False
+
+
+def _text(value) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _is_a_sha256(value) -> bool:
+    """Soixante-quatre caractères hexadécimaux : c'est ce qui rend la
+    citation revérifiable, et rien d'autre ne le fait."""
+    return (isinstance(value, str) and len(value) == 64
+            and all(c in "0123456789abcdef" for c in value.lower()))
 
 
 class PreLiveGate:
@@ -118,6 +197,9 @@ class PreLiveGate:
         #: partager un signataire ne prouve pas qu'un appel a eu lieu, et
         #: un signataire rangé là ne servirait qu'à porter une clé de plus.
         self._withdrawal = withdrawal
+        #: La politique retenue par le dernier contrôle : relue des octets
+        #: vérifiés, jamais fournie.
+        self._active = None
         self.account = account
         self.network = network
         self.journal_path = journal_path
@@ -127,13 +209,15 @@ class PreLiveGate:
     def withdrawal_is_refused(self) -> dict:
         """Tenter le retrait, et ne conclure QUE sur ce que l'exchange a
         répondu."""
-        if policy_digest() != POLICY_SHA256:
+        policy = active_policy()
+        if policy is None:
             # §8.1 : « un octet de la politique modifié → porte NOT_RUN ».
             # Une politique qui n'est plus celle qui a été relue ne qualifie
             # rien, et surtout on ne tente pas un retrait sur cette base.
             return self._out(NOT_RUN,
                              "la politique de retrait n'est plus celle qui a "
                              "été relue — aucun contrôle sur cette base")
+        self._active = policy
         if self._withdrawal is None:
             return self._out(NOT_RUN, "aucun adaptateur de retrait — l'appel "
                                       "n'a pas eu lieu")
@@ -191,7 +275,7 @@ class PreLiveGate:
         if not isinstance(body, str) or not body.strip():
             return self._out(UNKNOWN,
                              f"refus sans raison lisible : {answer!r}")
-        return self._out(qualify(status, body, POLICY), body)
+        return self._out(qualify(status, body, self._active), body)
 
     # ------------------------------------- l'INCONNU, relu DU JOURNAL
 
@@ -216,8 +300,9 @@ class PreLiveGate:
         INCONNU résiduel."""
         withdrawal = self.withdrawal_is_refused()
         residual = self.undetermined()
+        policy = active_policy() or {}
         return {"network": self.network, "account": self.account,
-                "policy": {"version": POLICY.get("version"),
+                "policy": {"version": policy.get("version"),
                            "sha256": policy_digest()},
                 "withdrawal": withdrawal, "undetermined": residual,
                 "green": withdrawal["outcome"] == REFUSED_PERMISSION

@@ -761,10 +761,55 @@ MUTATIONS = [
 
     {"property": "L3", "file": R,
      "what": "deux réseaux partagent les mêmes identités",
-     "old": """                 "cloid": client_id(self.candidate, f"probe:{self.network}",
-                                    index, name)}""",
-     "new": """                 "cloid": client_id(self.candidate, "probe",
-                                    index, name)}"""},
+     "old": """                                      f"probe:{self.network}:{role}",""",
+     "new": """                                      f"probe:{role}","""},
+
+    {"property": "L3", "file": R,
+     "what": "l'ouverture et sa clôture partagent une identité",
+     "old": """                                      f"probe:{self.network}:{role}",""",
+     "new": """                                      f"probe:{self.network}","""},
+
+    {"property": "L3", "file": R,
+     "what": "C3 se donne une identité au lieu d'emprunter celle de C1d",
+     "old": """BORROWS = {"C3": "C1d"}""",
+     "new": """BORROWS = {}"""},
+
+    {"property": "L3", "file": R,
+     "what": "un scénario d'entrée n'emporte plus sa clôture reduce-only",
+     "old": """ROLES = {"C1a": ("open", "close"), "C1b": ("open",),
+         "C1c": ("open", "close"), "C1d": ("open",),""",
+     "new": """ROLES = {"C1a": ("open",), "C1b": ("open",),
+         "C1c": ("open",), "C1d": ("open",),"""},
+
+    # --- objection 4 : le commit redevient une valeur qu'on annonce
+    {"property": "L3", "file": R,
+     "what": "le commit publié redevient une valeur qu'on annonce",
+     "old": """    def __init__(self, *, candidate, network, account, run=None,
+                 now=time.time):
+        self.candidate = candidate
+        self.network = network
+        self.account = account
+        self._now = now
+        #: LE COMMIT N'EST PAS UN PARAMÈTRE. Il était repris tel quel : un
+        #: `not-a-sha` se publiait, et un rapport pouvait annoncer un commit
+        #: qui n'était pas celui du code publié. Il est LU sur l'arbre où la
+        #: sonde tourne, et `_head()` refuse tout ce qui n'est pas un SHA
+        #: exploitable — un rapport ne peut donc revendiquer ni un commit
+        #: inexistant, ni un commit différent du code qu'il publie.
+        self.commit = _head()""",
+     "new": """    def __init__(self, *, candidate, network, account, commit=None,
+                 run=None, now=time.time):
+        self.candidate = candidate
+        self.network = network
+        self.account = account
+        self._now = now
+        #: LE COMMIT N'EST PAS UN PARAMÈTRE. Il était repris tel quel : un
+        #: `not-a-sha` se publiait, et un rapport pouvait annoncer un commit
+        #: qui n'était pas celui du code publié. Il est LU sur l'arbre où la
+        #: sonde tourne, et `_head()` refuse tout ce qui n'est pas un SHA
+        #: exploitable — un rapport ne peut donc revendiquer ni un commit
+        #: inexistant, ni un commit différent du code qu'il publie.
+        self.commit = commit or _head()"""},
 
     {"property": "L3", "file": R,
      "what": "un paramètre de mesures revient dans le rapport",
@@ -785,7 +830,7 @@ MUTATIONS = [
      "what": "un paramètre de politique revient dans la porte",
      "old": """    def __init__(self, *, withdrawal, account, network, journal_path=None):""",
      "new": """    def __init__(self, *, withdrawal, account, network, journal_path=None,
-                 policy=POLICY):"""},
+                 policy={"version": 1, "entries": ()}):"""},
 
     {"property": "L3", "file": W,
      "what": "un paramètre de politique revient dans le câblage",
@@ -795,25 +840,74 @@ MUTATIONS = [
 
     {"property": "L3", "file": G,
      "what": "l'égalité structurelle devient une sous-chaîne",
-     "old": """                and normalise(entry.get("response")) == normalise(reason):""",
-     "new": """                and normalise(entry.get("response")) in normalise(reason):"""},
+     "old": """                or normalise(entry.get("response")) != normalise(reason):""",
+     "new": """                or normalise(entry.get("response")) not in normalise(reason):"""},
 
     {"property": "L3", "file": G,
      "what": "la politique vide rend REFUSED_PERMISSION",
-     "old": """            return REFUSED_PERMISSION
+     "old": """        return REFUSED_PERMISSION
     return TO_QUALIFY""",
-     "new": """            return REFUSED_PERMISSION
+     "new": """        return REFUSED_PERMISSION
     return REFUSED_PERMISSION"""},
 
     {"property": "L3", "file": G,
      "what": "une entrée sans base admise qualifie quand même",
-     "old": """                or entry.get("basis") not in ADMITTED_BASES:""",
-     "new": """                or False:"""},
+     "old": """    basis = entry.get("basis")
+    if basis == "documented":""",
+     "new": """    basis = entry.get("basis")
+    if True:
+        return True
+    if basis == "documented":"""},
+
+    {"property": "L3", "file": G,
+     "what": "l'étiquette `basis` tient lieu de preuve",
+     "old": """    if basis == "documented":
+        return (_text(entry.get("reference")) and _text(entry.get("quote"))
+                and _is_a_sha256(entry.get("page_sha256")))""",
+     "new": """    if basis in ADMITTED_BASES:
+        return True
+    if basis == "documented":
+        return (_text(entry.get("reference")) and _text(entry.get("quote"))
+                and _is_a_sha256(entry.get("page_sha256")))"""},
+
+    {"property": "L3", "file": G,
+     "what": "une citation documentée sans empreinte de page suffit",
+     "old": """                and _is_a_sha256(entry.get("page_sha256")))""",
+     "new": """                and True)"""},
+
+    {"property": "L3", "file": G,
+     "what": "un protocole différentiel sans run publié suffit",
+     "old": """        return bool(_text(entry.get("protocol")) and _text(entry.get("run")))""",
+     "new": """        return bool(_text(entry.get("protocol")))"""},
+
+    {"property": "L3", "file": G,
+     "what": "une entrée sans preuve est retenue quand même",
+     "old": """        if not isinstance(entry, dict) or not _carries_its_evidence(entry):""",
+     "new": """        if not isinstance(entry, dict):"""},
+
+    {"property": "L3", "file": G,
+     "what": "le code structuré de l'entrée n'est plus comparé",
+     "old": """        if "code" in entry and str(entry["code"]) != str(code):""",
+     "new": """        if False:"""},
 
     {"property": "L3", "file": G,
      "what": "la porte ne vérifie plus l'empreinte de la politique",
-     "old": """        if policy_digest() != POLICY_SHA256:""",
-     "new": """        if False:"""},
+     "old": """    if hashlib.sha256(raw).hexdigest() != POLICY_SHA256:
+        return None""",
+     "new": """    if False:
+        return None"""},
+
+    {"property": "L3", "file": G,
+     "what": "la politique en mémoire, modifiable, atteint la porte",
+     "old": """    raw = _POLICY_PATH.read_bytes()""",
+     "new": """    from .withdrawal_policy import POLICY
+    return POLICY
+    raw = _POLICY_PATH.read_bytes()"""},
+
+    {"property": "L3", "file": G,
+     "what": "un module de politique de n'importe quelle forme est accepté",
+     "old": """    if len(body) != 1 or not isinstance(body[0], ast.Assign) \\""",
+     "new": """    if False \\"""},
 
     {"property": "L3", "file": Y,
      "what": "un octet de la politique change sans révision relue",
@@ -852,7 +946,33 @@ def _tree(work: Path) -> Path:
         target = root / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(REPO / relative, target)
+    _make_a_repository(root)
     return root
+
+
+def _make_a_repository(root: Path) -> None:
+    """L'ARBRE DE CAMPAGNE EST UN VRAI DÉPÔT, et il doit l'être.
+
+    La sonde ne prend plus de `commit` en paramètre : elle LIT la tête de
+    l'arbre où elle tourne, et elle refuse si elle n'y trouve pas un SHA
+    exploitable — c'est ce qui empêche un rapport de revendiquer un commit
+    qui n'est pas celui du code publié. Une copie hors dépôt ferait donc
+    échouer toute la suite ici, et la campagne ne mesurerait plus rien de la
+    sonde.
+
+    Un dépôt local, sans distant, sans identité de l'utilisateur : il ne
+    sert qu'à donner une tête à lire.
+    """
+    common = ["-c", "user.name=campagne", "-c", "user.email=campagne@local",
+              "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"]
+    for argv in (["init", "-q"], ["add", "-A"],
+                 ["commit", "-q", "-m", "arbre de campagne"]):
+        done = subprocess.run(["git", *common, *argv], cwd=root,
+                              capture_output=True, text=True)
+        if done.returncode != 0:
+            raise SystemExit(
+                "impossible de faire de l'arbre de campagne un dépôt "
+                f"({' '.join(argv)}) : {done.stderr.strip()}")
 
 
 #: Les deux tests qui jugent la CAMPAGNE elle-même sont écartés des runs de

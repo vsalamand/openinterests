@@ -70,6 +70,28 @@ WHAT = {
             "puis après un redémarrage avec position ouverte",
 }
 
+#: LES IDENTITÉS DE CHAQUE SCÉNARIO, et elles ne sont pas toutes de même
+#: nature (contrat §5.2, §5.3, §5.8) :
+#:
+#:   - C1a et C1c portent DEUX intentions — l'ouverture et sa clôture
+#:     reduce-only. La clôture est « une intention supplémentaire à
+#:     l'intérieur du scénario, jamais un nouveau scénario », et chacune a
+#:     son propre `cloid`. Sans elles, l'ensemble P de C2 ne peut contenir
+#:     aucun `oid` reduce-only ;
+#:   - C2 est une LECTURE sur les `oid` de C1a et C1c : elle ne porte aucun
+#:     ordre, et « un `oid` ne figure que dans un seul scénario » ;
+#:   - C3 est une LATENCE mesurée « sur le `cloid` de C1d UNIQUEMENT » : il
+#:     n'a pas d'identité propre, il EMPRUNTE celle de C1d.
+ROLES = {"C1a": ("open", "close"), "C1b": ("open",),
+         "C1c": ("open", "close"), "C1d": ("open",),
+         "C2": (), "C3": (),
+         "C4a": ("open",), "C4b": ("open",), "C4c": ("open",),
+         "flat": ("open",)}
+
+#: Les scénarios qui n'ont pas d'identité propre parce qu'ils se lisent sur
+#: celle d'un autre.
+BORROWS = {"C3": "C1d"}
+
 #: Le seul état qu'un scénario puisse avoir tant qu'aucune tentative n'a été
 #: lue. Il n'y a pas d'« à peu près mesuré », et il n'y a pas non plus, dans
 #: ce module, de chemin qui mène ailleurs.
@@ -84,13 +106,19 @@ class Probe:
     seuls — rien de ce qu'un appelant fournit ne peut devenir une preuve.
     """
 
-    def __init__(self, *, candidate, network, account, commit=None, run=None,
+    def __init__(self, *, candidate, network, account, run=None,
                  now=time.time):
         self.candidate = candidate
         self.network = network
         self.account = account
         self._now = now
-        self.commit = commit or _head()
+        #: LE COMMIT N'EST PAS UN PARAMÈTRE. Il était repris tel quel : un
+        #: `not-a-sha` se publiait, et un rapport pouvait annoncer un commit
+        #: qui n'était pas celui du code publié. Il est LU sur l'arbre où la
+        #: sonde tourne, et `_head()` refuse tout ce qui n'est pas un SHA
+        #: exploitable — un rapport ne peut donc revendiquer ni un commit
+        #: inexistant, ni un commit différent du code qu'il publie.
+        self.commit = _head()
         self.run = run or f"{network}-{int(now())}"
 
     def plan(self) -> list:
@@ -98,13 +126,21 @@ class Probe:
 
         L'identité dérive du réseau : une mesure de testnet et une mesure de
         mainnet qui partageraient un `cloid` seraient impossibles à
-        distinguer dans le registre.
+        distinguer dans le registre. Elle dérive aussi du RÔLE : l'ouverture
+        et la clôture reduce-only d'un même scénario sont deux ordres, donc
+        deux identités.
+
+        Et C3 n'en a pas : il emprunte celle de C1d, parce qu'il mesure la
+        latence de ce chemin-là et d'aucun autre (§5.4, §5.8).
         """
-        return [{"scenario": name,
-                 "what": WHAT[name],
-                 "cloid": client_id(self.candidate, f"probe:{self.network}",
-                                    index, name)}
-                for index, name in enumerate(SCENARIOS)]
+        own = {name: {role: client_id(self.candidate,
+                                      f"probe:{self.network}:{role}",
+                                      index, name)
+                      for role in ROLES[name]}
+               for index, name in enumerate(SCENARIOS)}
+        return [{"scenario": name, "what": WHAT[name],
+                 "cloids": dict(own[BORROWS.get(name, name)])}
+                for name in SCENARIOS]
 
     def report(self) -> dict:
         """Le rapport publié : les cinq champs, le plan, et dix scénarios

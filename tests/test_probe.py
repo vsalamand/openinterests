@@ -47,10 +47,6 @@ ACCOUNT = "0x00000000000000000000000000000000000000ff"
 CLASS_C = ("C1a", "C1b", "C1c", "C1d", "C2", "C3",
            "C4a", "C4b", "C4c", "flat")
 
-#: Un commit explicite : ces tests portent sur le plan et le rapport, pas
-#: sur la lecture de git. Le runner, lui, REFUSE d'en inventer un.
-COMMIT = "0" * 39 + "1"
-
 MACHINE = Path(__file__).resolve().parents[1] / \
     "src/openinterests/research/machine"
 
@@ -73,7 +69,6 @@ def _probe(**kw):
     kw.setdefault("candidate", CAND)
     kw.setdefault("network", "testnet")
     kw.setdefault("account", ACCOUNT)
-    kw.setdefault("commit", COMMIT)
     return R.Probe(**kw)
 
 
@@ -100,14 +95,47 @@ def test_the_order_of_the_scenarios_is_the_one_the_readings_require():
     assert order.index("C4c") < order.index("flat")
 
 
-def test_every_scenario_is_a_distinct_order_with_its_own_identity():
-    """§2ter.5 — « Chaque scénario est un ORDRE DISTINCT, avec son propre
-    `cloid` ». Deux scénarios sous une même identité seraient
-    indiscernables dans les mesures, et le noyau refuserait le second
-    envoi (P8)."""
-    cloids = [step["cloid"] for step in _probe().plan()]
-    assert len(set(cloids)) == len(cloids)
-    assert all(isinstance(c, str) and c.startswith("0x") for c in cloids)
+def test_c3_measures_the_identity_of_c1d_and_no_other():
+    """§5.4 et §5.8 du contrat — « Le `cloid` de C3 est celui de C1d », et
+    C3 se mesure « sur le `cloid` de C1d UNIQUEMENT ».
+
+    C3 est une LATENCE observée sur le chemin de l'accusé perdu : la
+    mesurer sur un autre ordre ne dit rien du chemin qu'elle est censée
+    rendre opérable. Le test précédent exigeait au contraire que tous les
+    `cloid` soient distincts — il protégeait la non-conformité.
+    """
+    plan = {step["scenario"]: step["cloids"] for step in _probe().plan()}
+    assert plan["C3"] == plan["C1d"] != {}
+
+
+def test_c1a_and_c1c_carry_their_entry_and_their_reduce_only_close():
+    """§5.3 — « la clôture reduce-only est une intention SUPPLÉMENTAIRE à
+    l'intérieur des scénarios C1a et C1c, jamais un nouveau scénario ;
+    chaque ordre d'entrée et de clôture a son propre `cloid` et son propre
+    `oid` ». Sans ces deux identités, l'ensemble P de C2 ne peut pas
+    contenir d'`oid` reduce-only."""
+    plan = {step["scenario"]: step["cloids"] for step in _probe().plan()}
+    for name in ("C1a", "C1c"):
+        assert set(plan[name]) == {"open", "close"}, name
+        assert plan[name]["open"] != plan[name]["close"], name
+
+
+def test_c2_is_a_reading_and_carries_no_order_of_its_own():
+    """§5.3 et §5.8 — C2 est une LECTURE sur les `oid` de C1a et C1c, et
+    « un `oid` ne figure que dans un seul scénario »."""
+    plan = {step["scenario"]: step["cloids"] for step in _probe().plan()}
+    assert plan["C2"] == {}
+
+
+def test_no_identity_is_shared_except_the_one_c3_borrows_from_c1d():
+    """Toutes les autres identités restent distinctes : deux scénarios sous
+    un même `cloid` seraient indiscernables dans les mesures, et le noyau
+    refuserait le second envoi (P8)."""
+    plan = {step["scenario"]: step["cloids"] for step in _probe().plan()}
+    tous = [(name, cloid) for name, ids in plan.items()
+            for cloid in ids.values() if name != "C3"]
+    assert len({c for _n, c in tous}) == len(tous), tous
+    assert all(isinstance(c, str) and c.startswith("0x") for _n, c in tous)
 
 
 def test_the_plan_is_deterministic():
@@ -119,9 +147,11 @@ def test_the_plan_is_deterministic():
 def test_two_networks_never_share_an_identity():
     """Une mesure de testnet et une mesure de mainnet qui partageraient un
     `cloid` seraient impossibles à distinguer dans le registre."""
-    testnet = {s["cloid"] for s in _probe(network="testnet").plan()}
-    mainnet = {s["cloid"] for s in _probe(network="mainnet").plan()}
-    assert testnet.isdisjoint(mainnet)
+    def cloids(network):
+        return {c for s in _probe(network=network).plan()
+                for c in s["cloids"].values()}
+
+    assert cloids("testnet").isdisjoint(cloids("mainnet"))
 
 
 # ============================================================================
@@ -185,7 +215,6 @@ def test_the_report_publishes_the_five_required_fields():
         assert report[field], field
     assert report["network"] == "testnet"
     assert report["account"] == ACCOUNT
-    assert report["commit"] == COMMIT
 
 
 def test_every_scenario_is_unmeasured_and_nothing_passes():
@@ -221,6 +250,26 @@ def test_the_probe_reaches_no_exchange():
 # ============================================================================
 # Le commit publié est un vrai commit, ou c'est un refus
 # ============================================================================
+
+def test_the_probe_takes_no_commit_it_reads_the_one_it_runs_on():
+    """LE CONSTAT 4 DE LA REVUE. Un `commit` explicite était repris tel
+    quel : `not-a-sha` était publié, et les tests annonçaient un commit qui
+    n'était pas celui du code publié.
+
+    La règle retenue est la plus courte qui ferme les deux cas : **le commit
+    n'est pas un paramètre**. Il est LU sur l'arbre où la sonde tourne, et
+    `_head()` refuse tout ce qui n'est pas un SHA exploitable. Un rapport ne
+    peut donc revendiquer ni un commit inexistant, ni un commit différent du
+    code qu'il publie.
+    """
+    assert "commit" not in inspect.signature(R.Probe.__init__).parameters
+
+
+def test_the_published_commit_is_the_head_of_the_tree_it_runs_on():
+    """Et c'est vérifiable : le champ publié est exactement ce que le dépôt
+    rend pour cet arbre."""
+    assert _probe().report()["commit"] == R._head()
+
 
 def test_a_report_without_a_real_commit_refuses_rather_than_inventing_one(
         tmp_path):
