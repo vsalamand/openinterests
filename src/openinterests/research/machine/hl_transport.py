@@ -76,7 +76,7 @@ import os
 import urllib.request
 
 from .execution import (ACCEPTED, REJECTED, UNKNOWN, TransportUnavailable,
-                        read_oid, read_quantity)
+                        is_a_stop, read_oid, read_quantity)
 
 #: Les deux réseaux, nommés. Aucun défaut : voir l'en-tête.
 ENDPOINTS = {
@@ -358,7 +358,7 @@ class HyperliquidTransport:
         signer = self._signing()
         buys = order["side"] > 0
         try:
-            if order.get("kind") == "stop":
+            if is_a_stop(order):
                 trigger = order["trigger_px"]
                 answer = signer.order(
                     order["coin"], buys, order["qty"], trigger,

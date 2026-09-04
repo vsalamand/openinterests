@@ -35,6 +35,8 @@ position.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import sys
 from pathlib import Path
 
@@ -134,10 +136,23 @@ class FakeExchange:
         self.positions, self.fills, self.open_rows = [], [], []
 
 
+def _in_service(journal, transport, candidate=CAND):
+    """Un exécuteur MIS EN SERVICE, explicitement.
+
+    Le coupe-circuit est ARMÉ PAR DÉFAUT : une machine qui n'a jamais rien
+    journalisé n'a jamais rien désarmé non plus. Ces tests-ci portent sur
+    autre chose, alors le désarmement est écrit ici — visible, comme il
+    l'est en production, jamais implicite.
+    """
+    journal.append({"event": "unblock", "why": "mise en service (test)",
+                    "candidate": candidate})
+    return X.Executor(journal, transport, candidate=candidate)
+
+
 @pytest.fixture
 def core(tmp_path):
     x = FakeExchange()
-    e = X.Executor(X.Journal(tmp_path / "orders.jsonl"), x, candidate=CAND)
+    e = _in_service(X.Journal(tmp_path / "orders.jsonl"), x)
     return e, x
 
 
@@ -173,8 +188,8 @@ def test_the_three_outcomes_of_a_verb_have_three_different_consequences(
     signatures = {}
     for outcome in ("accepted", "rejected", "unknown"):
         x = FakeExchange()
-        j = X.Journal(tmp_path / f"{verb}-{outcome}.jsonl")
-        e = X.Executor(j, x, candidate=CAND)
+        e = _in_service(X.Journal(tmp_path / f"{verb}-{outcome}.jsonl"), x)
+        j = e.journal
         cid = X.client_id(CAND, "BTC", BOUNDARY, "open")
 
         if verb == "place":
@@ -271,8 +286,7 @@ def test_the_intention_is_durable_before_the_transport_is_called(tmp_path):
             return real_place(order)
 
         x.place = watched
-        X.Executor(X.Journal(tmp_path / "o.jsonl"), x,
-                   candidate=CAND).open_position(
+        _in_service(X.Journal(tmp_path / "o.jsonl"), x).open_position(
                        coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
 
     assert seen, "le transport n'a jamais été appelé"
@@ -323,7 +337,7 @@ def test_an_answer_the_core_cannot_read_is_unknown_and_never_a_refusal(
             return garbage
 
     x = Odd()
-    e = X.Executor(X.Journal(tmp_path / "odd.jsonl"), x, candidate=CAND)
+    e = _in_service(X.Journal(tmp_path / "odd.jsonl"), x)
     with pytest.raises(X.ExecutionRefusal) as caught:
         e.open_position(coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
     assert caught.value.outcome == X.UNKNOWN, garbage
@@ -519,8 +533,7 @@ def test_open_protect_close_and_reconcile_leaves_no_exposure(tmp_path, side,
     tient » là où il n'y a plus rien.
     """
     x = FakeExchange()
-    e = X.Executor(X.Journal(tmp_path / f"rt-{label}.jsonl"), x,
-                   candidate=CAND)
+    e = _in_service(X.Journal(tmp_path / f"rt-{label}.jsonl"), x)
     _open_and_fill(e, x, side=side, qty=2.0)
     assert e.exposure()["BTC"] == 2.0 * side, label
 
@@ -554,8 +567,7 @@ def test_a_protection_reaches_the_transport_facing_the_position(tmp_path, side,
     laissé au défaut doublerait la position au lieu de la solder.
     """
     x = FakeExchange()
-    e = X.Executor(X.Journal(tmp_path / f"stop-{label}.jsonl"), x,
-                   candidate=CAND)
+    e = _in_service(X.Journal(tmp_path / f"stop-{label}.jsonl"), x)
     _open_and_fill(e, x, side=side, qty=3.0)
     e.protect(coin="BTC", boundary=BOUNDARY, trigger_px=50000.0)
 
@@ -571,7 +583,7 @@ def test_a_protection_the_exchange_refuses_leaves_the_alarm_on(tmp_path):
     """Une protection fantôme est pire qu'aucune : elle éteint l'alerte.
     Un stop refusé ne laisse aucune trace de succès."""
     x = FakeExchange()
-    e = X.Executor(X.Journal(tmp_path / "refus.jsonl"), x, candidate=CAND)
+    e = _in_service(X.Journal(tmp_path / "refus.jsonl"), x)
     _open_and_fill(e, x, side=1, qty=1.0)
     x.place_outcome = "rejected"
     out = e.protect(coin="BTC", boundary=BOUNDARY, trigger_px=50000.0)
@@ -586,7 +598,7 @@ def test_a_stop_from_a_closed_position_does_not_protect_the_next_one(
     valoir pour la position suivante serait la même alerte éteinte, par un
     chemin plus lent."""
     x = FakeExchange()
-    e = X.Executor(X.Journal(tmp_path / "stale.jsonl"), x, candidate=CAND)
+    e = _in_service(X.Journal(tmp_path / "stale.jsonl"), x)
     _open_and_fill(e, x, side=1, qty=1.0)
     stop = e.protect(coin="BTC", boundary=BOUNDARY, trigger_px=50000.0)
     x.place_filled = 1.0
@@ -606,7 +618,7 @@ def test_reconciling_twice_says_the_same_thing(tmp_path):
     """Elle tourne précisément quand on ne sait plus combien de fois
     quelque chose a eu lieu."""
     x = FakeExchange()
-    e = X.Executor(X.Journal(tmp_path / "idem.jsonl"), x, candidate=CAND)
+    e = _in_service(X.Journal(tmp_path / "idem.jsonl"), x)
     _open_and_fill(e, x, side=1, qty=2.0)
     e.reconcile()
     first = repr(e.exposure()), {c: o["phase"] for c, o in e.orders().items()}
@@ -622,7 +634,7 @@ def test_a_book_that_disagrees_with_the_exchange_becomes_undetermined(
     tranche pas en faveur de l'un des deux : il rend le coin indéterminé,
     et le garde de la propriété 5 fait le reste."""
     x = FakeExchange()
-    e = X.Executor(X.Journal(tmp_path / "drift.jsonl"), x, candidate=CAND)
+    e = _in_service(X.Journal(tmp_path / "drift.jsonl"), x)
     cid = _open_and_fill(e, x, side=1, qty=1.0)
     x.positions = [{"coin": "BTC", "net": 5.0}]     # l'exchange en voit cinq
     x.fills = [{"oid": x.oids[cid], "coin": "BTC", "qty": 1.0}]
@@ -644,8 +656,7 @@ def test_a_partial_fill_then_a_cancel_is_still_a_real_position(tmp_path, side,
     « croire plat ce qui ne l'est pas ».
     """
     x = FakeExchange()
-    e = X.Executor(X.Journal(tmp_path / f"part-{label}.jsonl"), x,
-                   candidate=CAND)
+    e = _in_service(X.Journal(tmp_path / f"part-{label}.jsonl"), x)
     cid = X.client_id(CAND, "BTC", BOUNDARY, "open")
     e.open_position(coin="BTC", side=side, qty=3.0, boundary=BOUNDARY)
 
@@ -673,11 +684,38 @@ def test_a_partial_fill_then_a_cancel_is_still_a_real_position(tmp_path, side,
     assert e.exposure()["BTC"] == 0.0, label
 
 
+def test_a_closed_order_keeps_the_quantity_it_executed(tmp_path):
+    """LE SOLDE EXÉCUTÉ SURVIT À LA FERMETURE, quelle qu'en soit la raison.
+
+    Le scénario qui portait cette propriété a disparu du code avec L2 : une
+    annulation acceptée n'écrit plus de sort, donc un ordre clos ne porte
+    plus de fills par ce chemin. La propriété, elle, n'a pas disparu — un
+    `closed` qui déduirait la quantité exécutée rendrait la position
+    invisible aux deux garde-fous à la fois. On l'épingle donc là où elle
+    vit vraiment : dans la RELECTURE du journal.
+    """
+    p = tmp_path / "clos.jsonl"
+    j = X.Journal(p)
+    cid = "0x0000000000000000000000000000beef"
+    j.append({"event": "target", "cloid": cid, "coin": "BTC", "side": 1,
+              "qty": 3.0, "boundary": BOUNDARY, "intent": "open",
+              "reduce_only": False})
+    j.append({"event": "ack", "cloid": cid, "coin": "BTC", "oid": 4242})
+    j.append({"event": "fill", "cloid": cid, "coin": "BTC", "qty": 1.0,
+              "total": 3.0})
+    j.append({"event": "closed", "cloid": cid, "coin": "BTC",
+              "reason": "rejected"})
+
+    lines = X.Journal(p).read()
+    assert X.exposure(lines)["BTC"] == 1.0
+    assert X.rebuild(lines)[cid]["filled"] == 1.0
+
+
 def test_partial_fills_accumulate_until_the_order_is_whole(tmp_path):
     """Trois tiers font un ordre plein, et c'est le journal qui
     l'établit — pas un drapeau que quelqu'un met à jour."""
     x = FakeExchange()
-    e = X.Executor(X.Journal(tmp_path / "acc.jsonl"), x, candidate=CAND)
+    e = _in_service(X.Journal(tmp_path / "acc.jsonl"), x)
     cid = X.client_id(CAND, "BTC", BOUNDARY, "open")
     e.open_position(coin="BTC", side=1, qty=3.0, boundary=BOUNDARY)
     for got in (1.0, 2.0, 3.0):
@@ -803,8 +841,7 @@ def test_no_crash_and_restart_can_make_the_same_order_go_out_twice(tmp_path):
     def act(d):
         x = FakeExchange()
         made[d] = x
-        X.Executor(X.Journal(d / "orders.jsonl"), x,
-                   candidate=CAND).open_position(
+        _in_service(X.Journal(d / "orders.jsonl"), x).open_position(
                        coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
 
     points = every_crash_point(prepare, act)
@@ -812,8 +849,7 @@ def test_no_crash_and_restart_can_make_the_same_order_go_out_twice(tmp_path):
     for n, d, crashed in points:
         sent_before = len(made[d].placed)
         after = FakeExchange()
-        restarted = X.Executor(X.Journal(d / "orders.jsonl"), after,
-                               candidate=CAND)
+        restarted = _in_service(X.Journal(d / "orders.jsonl"), after)
         try:
             restarted.open_position(coin="BTC", side=1, qty=1.0,
                                     boundary=BOUNDARY)
@@ -838,8 +874,8 @@ def test_every_prefix_of_a_session_rebuilds_to_the_state_it_had(tmp_path):
     jusqu'au jour où l'une bouge.
     """
     x = FakeExchange()
-    j = X.Journal(tmp_path / "session.jsonl")
-    e = X.Executor(j, x, candidate=CAND)
+    e = _in_service(X.Journal(tmp_path / "session.jsonl"), x)
+    j = e.journal
     cid = X.client_id(CAND, "BTC", BOUNDARY, "open")
     marks = []
 
@@ -891,6 +927,47 @@ def test_the_mutation_campaign_still_applies_to_this_code():
     assert mutate_execution.check_anchors() == []
 
 
+def test_every_mutated_file_is_a_measured_file(tmp_path):
+    """L'ENSEMBLE MESURÉ EST EXACTEMENT L'ENSEMBLE MUTÉ, sans exception.
+
+    Le test de fraîcheur ci-dessous itère sur les clés PRÉSENTES dans
+    l'artefact : un fichier de production muté mais absent de `measured_on`
+    est donc muet — il peut changer sans que rien ne l'exige, et le
+    « 0 survivante » continue d'être lu comme s'il valait pour lui.
+
+    C'est arrivé : `safety.py` est entré dans la campagne avec le lot L2 et
+    n'est pas entré dans `measured_on`. La liste était écrite à la main.
+    Elle ne l'est plus, et ce test l'interdit — une omission future ne peut
+    plus être silencieuse.
+
+    Le second volet est la preuve que le garde MORD : sur une copie, on
+    touche un fichier mesuré sans régénérer, et la vérification de
+    fraîcheur doit refuser.
+    """
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import mutate_execution
+
+    repo = Path(__file__).resolve().parents[1]
+    artefact = json.loads(
+        (repo / "docs/machine/MUTATION-EXECUTION.json")
+        .read_text(encoding="utf-8"))
+    muted = {Path(m["file"]).name for m in mutate_execution.MUTATIONS}
+    assert set(artefact["measured_on"]) == muted, (
+        "l'ensemble mesuré et l'ensemble muté ont divergé : "
+        f"mesurés {sorted(artefact['measured_on'])}, mutés {sorted(muted)}")
+
+    # … et le garde mord : un fichier mesuré qu'on touche sans régénérer
+    # doit faire échouer la vérification de fraîcheur.
+    for name in sorted(muted):
+        copy = tmp_path / name
+        copy.write_bytes(
+            (repo / "src/openinterests/research/machine" / name).read_bytes()
+            + b"\n# une ligne de plus, et l'artefact ne le sait pas\n")
+        got = hashlib.sha256(copy.read_bytes()).hexdigest()
+        assert got != artefact["measured_on"][name], (
+            f"{name} modifié rend la MÊME empreinte : le garde ne mord pas")
+
+
 def test_the_mutation_artefact_was_measured_on_this_exact_code():
     """UN ARTEFACT MESURÉ SUR AUTRE CHOSE NE DIT RIEN DE CE CODE-CI.
 
@@ -904,12 +981,10 @@ def test_the_mutation_artefact_was_measured_on_this_exact_code():
 
     Ce test ne remplace PAS l'exécution de la campagne — il ne rejoue rien.
     Il empêche seulement qu'un résultat périmé passe pour actuel, et force
-    une régénération explicite après toute modification des deux fichiers
-    mesurés.
+    une régénération explicite après toute modification d'un fichier
+    mesuré. Que l'ensemble mesuré soit bien l'ensemble muté est tenu par
+    `test_every_mutated_file_is_a_measured_file`.
     """
-    import hashlib
-    import json
-
     repo = Path(__file__).resolve().parents[1]
     artefact = json.loads(
         (repo / "docs/machine/MUTATION-EXECUTION.json")

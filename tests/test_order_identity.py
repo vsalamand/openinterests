@@ -118,11 +118,23 @@ class FakeExchange:
         self.positions, self.fills, self.open_rows = [], [], []
 
 
+def _in_service(journal, transport, candidate=CAND):
+    """Un exécuteur MIS EN SERVICE, explicitement.
+
+    Le coupe-circuit est ARMÉ PAR DÉFAUT : une machine qui n'a jamais rien
+    journalisé n'a jamais rien désarmé non plus. Ces tests-ci portent sur
+    autre chose, alors le désarmement est écrit ici — visible, comme il
+    l'est en production, jamais implicite.
+    """
+    journal.append({"event": "unblock", "why": "mise en service (test)",
+                    "candidate": candidate})
+    return X.Executor(journal, transport, candidate=candidate)
+
+
 @pytest.fixture
 def core(tmp_path):
     x = FakeExchange()
-    return X.Executor(X.Journal(tmp_path / "orders.jsonl"), x,
-                      candidate=CAND), x
+    return _in_service(X.Journal(tmp_path / "orders.jsonl"), x), x
 
 
 def _opened(e, x, coin="BTC", side=1, qty=1.0, boundary=BOUNDARY):
@@ -205,7 +217,7 @@ def test_the_association_is_durable_before_the_next_call_to_the_transport(
             return real_place(order)
 
         x.place = watched
-        e = X.Executor(X.Journal(path), x, candidate=CAND)
+        e = _in_service(X.Journal(path), x)
         e.open_position(coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
         e.open_position(coin="ETH", side=1, qty=1.0, boundary=BOUNDARY)
 
@@ -241,8 +253,7 @@ def test_no_crash_can_leave_an_acknowledgement_without_its_identifier(
     def act(d):
         x = FakeExchange()
         made[d] = x
-        X.Executor(X.Journal(d / "orders.jsonl"), x,
-                   candidate=CAND).open_position(
+        _in_service(X.Journal(d / "orders.jsonl"), x).open_position(
                        coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
 
     points = every_crash_point(prepare, act)
@@ -319,13 +330,13 @@ def test_the_association_learned_afterwards_is_read_back_from_the_file(
     cid = X.client_id(CAND, "BTC", BOUNDARY, "open")
     x.place_outcome = "unknown"
     with pytest.raises(X.ExecutionRefusal):
-        X.Executor(X.Journal(path), x, candidate=CAND).open_position(
+        _in_service(X.Journal(path), x).open_position(
             coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
 
     x.says(cid, "open", oid=4242)
-    X.Executor(X.Journal(path), x, candidate=CAND).order_status(cid)
+    _in_service(X.Journal(path), x).order_status(cid)
 
-    after = X.Executor(X.Journal(path), FakeExchange(), candidate=CAND)
+    after = _in_service(X.Journal(path), FakeExchange())
     assert after.orders()[cid]["oid"] == 4242
 
 
@@ -765,8 +776,8 @@ def test_the_three_outcomes_of_a_cancellation_stay_observably_distinct(
     signatures = {}
     for outcome in ("accepted", "rejected", "unknown"):
         x = FakeExchange()
-        j = X.Journal(tmp_path / f"cancel-{outcome}.jsonl")
-        e = X.Executor(j, x, candidate=CAND)
+        e = _in_service(X.Journal(tmp_path / f"cancel-{outcome}.jsonl"), x)
+        j = e.journal
         cid = _opened(e, x)
         x.cancel_outcome = outcome
         try:
@@ -955,7 +966,7 @@ def test_an_unreadable_answer_never_closes_an_order_as_cancelled(tmp_path,
                     "statuses": statuses}}}, verb="cancel")
 
     x = Shapeless()
-    e = X.Executor(X.Journal(tmp_path / "creux.jsonl"), x, candidate=CAND)
+    e = _in_service(X.Journal(tmp_path / "creux.jsonl"), x)
     cid = _opened(e, x)
     with pytest.raises(X.ExecutionRefusal) as caught:
         e.cancel_order(cid)
@@ -1031,7 +1042,7 @@ def test_an_error_naming_an_identifier_never_frees_the_coin(tmp_path, status):
                 "data": {"statuses": [dict(status)]}}})
 
     x = Odd()
-    e = X.Executor(X.Journal(tmp_path / "erreur.jsonl"), x, candidate=CAND)
+    e = _in_service(X.Journal(tmp_path / "erreur.jsonl"), x)
     with pytest.raises(X.ExecutionRefusal) as caught:
         e.open_position(coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
     assert caught.value.outcome == X.UNKNOWN, status
@@ -1054,7 +1065,7 @@ def test_an_envelope_we_cannot_read_never_frees_the_coin(tmp_path):
             return HL.read_order_answer({"status": "wat", "response": {}})
 
     x = Odd()
-    e = X.Executor(X.Journal(tmp_path / "enveloppe.jsonl"), x, candidate=CAND)
+    e = _in_service(X.Journal(tmp_path / "enveloppe.jsonl"), x)
     with pytest.raises(X.ExecutionRefusal) as caught:
         e.open_position(coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
     assert caught.value.outcome == X.UNKNOWN
@@ -1105,8 +1116,8 @@ def test_a_quantity_that_is_not_one_never_reaches_the_journal(tmp_path, qty):
             return {"outcome": "accepted", "oid": OID, "filled_qty": qty}
 
     x = Odd()
-    e = X.Executor(X.Journal(tmp_path / f"qte-{type(qty).__name__}.jsonl"), x,
-                   candidate=CAND)
+    e = _in_service(X.Journal(tmp_path / f"qte-{type(qty).__name__}.jsonl"),
+                    x)
     with pytest.raises(X.ExecutionRefusal) as caught:
         e.open_position(coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
     assert caught.value.outcome == X.UNKNOWN, qty
