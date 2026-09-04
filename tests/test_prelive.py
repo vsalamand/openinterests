@@ -407,6 +407,156 @@ def test_a_policy_module_that_holds_anything_else_yields_no_policy(tmp_path,
             f"un module de politique d'une autre forme a été lu : {body!r}")
 
 
+# ============================================================================
+# UN SEUL INSTANTANÉ FAIT AUTORITÉ — celui qui qualifie est celui qu'on publie
+# ============================================================================
+
+def _stage(monkeypatch, tmp_path, body):
+    """Poser un fichier de politique et l'épingler : la porte le lira comme
+    elle lit le fichier gelé."""
+    module = tmp_path / "politique.py"
+    module.write_text(body, encoding="utf-8")
+    monkeypatch.setattr(P, "_POLICY_PATH", module)
+    monkeypatch.setattr(P, "POLICY_SHA256",
+                        hashlib.sha256(module.read_bytes()).hexdigest())
+    return module
+
+
+QUALIFIANTE = '"""doc."""\nPOLICY = {"version": 1, "entries": (%r,)}\n' % (
+    {"status": "err", "response": FIXTURE_REASON, "basis": "documented",
+     "reference": "r", "quote": "q", "page_sha256": "a" * 64},)
+AUTRE = '"""doc."""\nPOLICY = {"version": 99, "entries": ()}\n'
+
+
+class Bascule:
+    """L'adaptateur de retrait — et le fichier de politique qui change
+    PENDANT l'appel. C'est la seule fenêtre où il peut changer sans que la
+    porte le voie."""
+
+    def __init__(self, module, body, answer):
+        self.module, self.body, self.answer, self.calls = \
+            module, body, answer, 0
+
+    def __call__(self):
+        self.calls += 1
+        self.module.write_text(self.body, encoding="utf-8")
+        return self.answer
+
+
+def test_a_policy_that_changes_during_the_control_is_never_green(monkeypatch,
+                                                                 tmp_path):
+    """LE CONSTAT 1 DE LA SECONDE REVUE. La porte lisait la politique AVANT
+    l'appel et la relisait APRÈS pour publier son verdict. Entre les deux,
+    le fichier pouvait changer : la réponse était qualifiée avec A, le
+    rapport publiait B, et on obtenait `green=True` avec
+    `policy.version=None` et l'empreinte d'octets qui n'avaient rien
+    qualifié.
+
+    Un contrôle dont la base a bougé pendant qu'il s'exécutait ne conclut
+    pas : il le DIT, et il n'est jamais vert.
+    """
+    journal = tmp_path / "journal.jsonl"
+    journal.write_text("", encoding="utf-8")
+    module = _stage(monkeypatch, tmp_path, QUALIFIANTE)
+    adapter = Bascule(module, AUTRE,
+                      {"status": "err", "response": FIXTURE_REASON})
+    verdict = P.PreLiveGate(withdrawal=adapter, account=ACCOUNT,
+                            network="testnet",
+                            journal_path=journal).verdict()
+    assert adapter.calls == 1
+    assert verdict["green"] is False
+    assert verdict["withdrawal"]["outcome"] == P.UNKNOWN
+    assert verdict["withdrawal"]["passed"] is False
+
+
+def test_the_verdict_publishes_the_snapshot_that_qualified(monkeypatch,
+                                                           tmp_path):
+    """Et ce qui est publié est ce qui a servi : la version et l'empreinte
+    de l'instantané qui a qualifié la réponse, jamais celles d'une relecture
+    postérieure. Publier B en ayant qualifié avec A rend le rapport
+    invérifiable."""
+    module = _stage(monkeypatch, tmp_path, QUALIFIANTE)
+    avant = hashlib.sha256(module.read_bytes()).hexdigest()
+    adapter = Bascule(module, AUTRE,
+                      {"status": "err", "response": FIXTURE_REASON})
+    verdict = P.PreLiveGate(withdrawal=adapter, account=ACCOUNT,
+                            network="testnet").verdict()
+    assert verdict["policy"] == {"version": 1, "sha256": avant}
+    assert verdict["policy"]["sha256"] != P.policy_digest(), (
+        "la mise en scène est fausse : le fichier n'a pas bougé")
+
+
+def test_a_policy_file_that_cannot_be_read_is_not_run_and_calls_nothing(
+        monkeypatch, tmp_path):
+    """Un fichier absent ou illisible faisait LEVER `FileNotFoundError` hors
+    de la porte. Une porte qui explose n'est pas une porte : l'issue est
+    `NOT_RUN`, et rien n'a été demandé à l'exchange."""
+    monkeypatch.setattr(P, "_POLICY_PATH", tmp_path / "absente.py")
+    adapter = Withdrawal(REFUSAL)
+    report = P.PreLiveGate(withdrawal=adapter, account=ACCOUNT,
+                           network="testnet").withdrawal_is_refused()
+    assert report["outcome"] == P.NOT_RUN
+    assert report["passed"] is False
+    assert adapter.calls == 0
+
+
+def test_a_verdict_with_no_snapshot_publishes_no_policy(monkeypatch,
+                                                        tmp_path):
+    """Et il ne publie pas non plus l'empreinte de ce qui traîne sur le
+    disque : aucune politique n'a servi, donc il n'y en a aucune à
+    annoncer."""
+    monkeypatch.setattr(P, "_POLICY_PATH", tmp_path / "absente.py")
+    verdict = P.PreLiveGate(withdrawal=Withdrawal(REFUSAL), account=ACCOUNT,
+                            network="testnet").verdict()
+    assert verdict["policy"] == {"version": None, "sha256": None}
+    assert verdict["green"] is False
+
+
+def test_a_policy_that_flips_and_flips_back_never_qualifies_anything(
+        monkeypatch, tmp_path):
+    """LE CAS QUI SÉPARE VRAIMENT L'INSTANTANÉ D'UNE RELECTURE.
+
+    Si la politique bascule vers une entrée qualifiante PENDANT l'appel puis
+    revient à l'original avant que la porte reprenne la main, les octets de
+    fin sont ceux du début : le contrôle de cohérence ne voit rien. Une
+    porte qui relit le fichier pour qualifier aurait qualifié avec la
+    politique intercalaire — celle que personne n'a relue.
+
+    C'est l'instantané pris AVANT l'appel qui qualifie, et lui seul.
+    """
+    module = _stage(monkeypatch, tmp_path,
+                    '"""doc."""\nPOLICY = {"version": 1, "entries": ()}\n')
+    original = module.read_bytes()
+
+    class AllerRetour:
+        calls = 0
+
+        def __call__(self):
+            AllerRetour.calls += 1
+            module.write_text(QUALIFIANTE, encoding="utf-8")
+            answer = {"status": "err", "response": FIXTURE_REASON}
+            module.write_bytes(original)          # remis avant de rendre
+            return answer
+
+    adapter = AllerRetour()
+    report = P.PreLiveGate(withdrawal=adapter, account=ACCOUNT,
+                           network="testnet").withdrawal_is_refused()
+    assert adapter.calls == 1
+    assert module.read_bytes() == original, "la mise en scène est fausse"
+    assert report["outcome"] == P.TO_QUALIFY
+    assert report["passed"] is False
+
+
+def test_the_snapshot_carries_the_bytes_its_digest_and_its_version():
+    """L'instantané est AUTORITAIRE : il porte les octets lus, leur
+    empreinte, la structure décodée et la version — une seule lecture, une
+    seule source pour qualifier et pour publier."""
+    snapshot = P.policy_snapshot()
+    assert snapshot["bytes"] == P._POLICY_PATH.read_bytes()
+    assert snapshot["sha256"] == P.POLICY_SHA256
+    assert snapshot["version"] == snapshot["policy"]["version"] == 1
+
+
 def test_a_policy_file_that_changed_shuts_the_gate(monkeypatch):
     """§8.1 — « un octet de la politique modifié → test de gel rouge, porte
     `NOT_RUN` ». La porte recalcule l'empreinte du fichier gelé à chaque

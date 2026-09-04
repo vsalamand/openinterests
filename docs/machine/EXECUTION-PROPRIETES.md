@@ -244,7 +244,7 @@ jamais une licence de reprendre du code.
 
 ## 4 · La campagne de pannes et de mutations
 
-**118 mutations, 0 survivante** (22 de #407 telles quelles, 1 re-clée du `cloid` vers l'`oid`, 35 ajoutées par L1, 19 par L2, 41 par L3 — dont 12 pour les quatre objections de la revue de L3-1, §10.8). Rejouable
+**126 mutations, 0 survivante** (22 de #407 telles quelles, 1 re-clée du `cloid` vers l'`oid`, 35 ajoutées par L1, 19 par L2, 49 par L3 — dont 12 pour les quatre objections de la première revue de L3-1, §10.8, et 8 pour les deux constats de la seconde, §10.9). Rejouable
 en une commande :
 
 ```
@@ -886,6 +886,28 @@ la même chose : **une preuve qui n'était pas là où on la lisait**.
 | **L'étiquette `basis` tenait lieu de preuve.** Une entrée réduite à `{"status": "err", "response": …, "basis": "documented"}` — sans référence, sans citation, sans empreinte de page — ouvrait la porte : le mot suffisait | entrée-étiquette → `refused_permission` | `_carries_its_evidence()` : `documented` exige la référence, la citation ET une empreinte de page de 64 hexadécimaux ; `differential` exige le protocole ET le run publié. Sans le run il n'y a pas eu d'exécution, sans le protocole personne ne l'a autorisée. Une entrée sans sa preuve est **ignorée**, fail-closed. Et quand l'entrée porte un code structuré, ce code est comparé lui aussi (§7.3) | entrée-étiquette → `to_qualify` |
 | **C3 se donnait une identité propre**, alors que §5.8 dit que son `cloid` est celui de C1d — et un test protégeait la non-conformité en exigeant que TOUTES les identités diffèrent. C1a et C1c, eux, n'avaient qu'une identité pour deux ordres : sans la clôture reduce-only, l'ensemble que C2 relit ne contient aucun `oid` reduce-only | `plan["C3"] == plan["C1d"]` → `False` | `plan()` publie des `cloids` par **rôle** : C1a et C1c portent `open` **et** `close`, C2 n'en porte **aucun** (c'est une lecture), C3 emprunte exactement ceux de C1d, les autres portent `open`. Le test qui exigeait l'inverse a été réécrit : il vérifie maintenant qu'aucune identité n'est partagée **sauf** celle que C3 emprunte | `plan["C3"]["cloids"] == plan["C1d"]["cloids"]` → `True` |
 | **Un commit annoncé n'était contrôlé par rien.** `Probe(commit="not-a-sha")` publiait `"not-a-sha"` : `_head()` n'était appelé qu'en l'absence de paramètre, donc le rapport pouvait revendiquer un commit inexistant, ou différent du code qu'il publie | `report()["commit"]` → `'not-a-sha'` | **Le commit cesse d'être un paramètre.** Il est LU sur l'arbre où la sonde tourne, et `_head()` refuse tout ce qui n'est pas un SHA exploitable. Conséquence : l'arbre de campagne des mutations est désormais un vrai dépôt local (`git init` + un commit), sans quoi la suite ne pourrait plus y tourner | `Probe(commit=…)` → `TypeError` ; le commit publié est celui de l'arbre |
+
+### 10.9 Deux constats de la seconde revue — les deux justes
+
+| Constat | Reproduction AVANT | Ce qui le ferme | APRÈS |
+|---|---|---|---|
+| **Le verdict pouvait publier une autre politique que celle qui avait qualifié.** La porte lisait la politique AVANT l'appel, puis `verdict()` relisait le fichier ET recalculait l'empreinte APRÈS. Entre les deux, le fichier peut changer : la réponse était qualifiée avec A, le rapport publiait B. Et un fichier absent faisait LEVER `FileNotFoundError` hors de la porte, au lieu de rendre `NOT_RUN` sans appeler | `refused_permission`, `policy = {version: None, sha256: <octets jamais utilisés>}`, **`green=True`** ; fichier absent → `FileNotFoundError` | **Un seul instantané autoritaire.** `policy_snapshot()` rend, en UNE lecture, les octets, leur empreinte, la structure décodée et la version ; c'est lui qui qualifie et lui qu'on publie — plus aucune relecture. Après l'appel, `_on_the_same_bytes()` compare les octets à ceux de l'instantané : s'ils ont bougé, l'issue est `UNKNOWN` explicite, jamais verte, parce qu'un contrôle dont la base a changé pendant qu'il s'exécutait ne conclut pas. Fichier absent, illisible ou de forme invalide → `NOT_RUN`, **zéro appel** | même mise en scène → `unknown`, `policy = {version: 1, sha256: <l'instantané>}`, `green=False` ; fichier absent → `not_run`, 0 appel |
+| **Le SHA publié n'identifiait pas le code exécuté.** `_head()` ne lisait que `git rev-parse HEAD` : dans un dépôt où un fichier suivi est modifié sans être committé, HEAD ne bouge pas d'un caractère. Le rapport annonçait donc le commit d'AVANT | même SHA `3f4b8ad8…` avant et après modification d'un fichier suivi | `_head()` refuse dès que l'arbre s'écarte de HEAD — modification, suppression, ou fichier non suivi (`git status --porcelain -uall`, sans quoi un répertoire non suivi est replié en une ligne et un greffon devient indiscernable). Les seuls chemins tolérés sont ceux que la campagne ÉCRIT, déclarés dans `WRITTEN = ("data/probe/",)` : la production normale des transcripts reste possible, et l'étroitesse de la liste est tenue par un test. Un état d'arbre illisible est un refus : « je n'ai pas pu regarder » n'est pas « rien n'a changé » | arbre modifié → `ExecutionRefusal` nommant le fichier ; arbre propre → le SHA |
+
+**Une mutation retirée, avec sa raison.** « La qualification se fait sur une
+politique relue, pas sur l'instantané » ne peut pas être tuée : toute
+relecture rendant une politique différente suppose des octets différents, et
+des octets différents en fin de contrôle rendent déjà `UNKNOWN`. Les deux
+formes sont observationnellement identiques, sauf si le fichier changeait
+PUIS revenait entre deux instructions consécutives. Une mutation qu'aucun
+test ne peut faire rougir est un faux négatif dans la campagne, pas une
+preuve.
+
+**Et une doublure qui rendait le test insensible.** La doublure de `git`
+répondait la même chose à `rev-parse` et à `git status` : une sortie de
+`rev-parse` relue comme un état d'arbre faisait refuser la sonde pour la
+mauvaise raison, et le test ne distinguait plus rien. Elle répond désormais
+PAR VERBE.
 
 ### 10.5 Ce que ce lot NE prouve pas
 

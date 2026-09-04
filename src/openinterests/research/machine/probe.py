@@ -40,6 +40,18 @@ from pathlib import Path
 
 from .execution import ExecutionRefusal, client_id
 
+#: L'arbre sur lequel la sonde tourne. Ce n'est pas un paramètre : le
+#: commit publié est celui du code qui s'exécute, et personne ne le
+#: choisit.
+_TREE = Path(__file__).resolve().parents[4]
+
+#: LES SEULS CHEMINS QU'UNE CAMPAGNE A LE DROIT DE LAISSER DIFFÉRENTS DE
+#: HEAD : ce qu'elle ÉCRIT. Tout le reste — code, tests, documents
+#: normatifs — doit être exactement celui du commit publié. La liste est
+#: écrite, étroite, et son étroitesse est tenue par un test : l'élargir
+#: rouvrirait le constat en entier.
+WRITTEN = ("data/probe/",)
+
 #: Les scénarios, dans l'ordre où ils doivent tourner. C2 se lit sur les
 #: ordres de C1 ; C4 exige un accusé perdu comme C1d ; la sonde de mise à
 #: plat vient après tout le reste, parce qu'elle les rejoue en situation.
@@ -168,20 +180,57 @@ def _head(root=None) -> str:
     publiait alors une traçabilité qui RESSEMBLE à une traçabilité, et
     personne ne l'apprenait avant de relire le fichier ligne à ligne. Un des
     cinq champs obligatoires de §2ter.5 ne se substitue pas.
+
+    ET LIRE HEAD NE SUFFIT PAS. `git rev-parse HEAD` ne dit rien de
+    l'ARBRE : dans un dépôt où un fichier suivi est modifié sans être
+    committé, HEAD ne bouge pas d'un caractère. Le SHA publié n'identifiait
+    donc pas le code exécuté — il identifiait le code d'AVANT, et personne
+    ne pouvait reconstituer celui qui avait tourné. Tout écart par rapport
+    à HEAD est un refus, sauf les chemins que la campagne a le droit
+    d'ÉCRIRE (`WRITTEN`), sans quoi la règle interdirait la production
+    normale des transcripts.
     """
+    tree = str(root or _TREE)
     done = subprocess.run(
-        ["git", "rev-parse", "HEAD"],
-        cwd=str(root or Path(__file__).resolve().parents[4]),
-        capture_output=True, text=True)
+        ["git", "rev-parse", "HEAD"], cwd=tree, capture_output=True, text=True)
     head = done.stdout.strip()
     if done.returncode != 0 or not _is_a_sha(head):
         raise ExecutionRefusal(
             f"impossible de lire un commit exploitable ({head!r} ; "
             f"{done.stderr.strip() or 'aucune erreur rendue'}) — une mesure "
             "sans commit ne se rattache à aucun code, et un « commit » qui "
-            "n'a pas la forme d'un SHA n'en rattache pas davantage ; le "
-            "passer explicitement est la seule autre façon de le rendre vrai")
+            "n'a pas la forme d'un SHA n'en rattache pas davantage")
+    departures = _departures(tree)
+    if departures:
+        raise ExecutionRefusal(
+            f"l'arbre s'écarte de {head} : {', '.join(departures[:10])}"
+            f"{'…' if len(departures) > 10 else ''} — le SHA publié "
+            "n'identifierait pas le code exécuté, et une mesure qu'on ne "
+            "peut pas rattacher à un code exact ne se revérifie pas")
     return head
+
+
+def _departures(tree) -> list:
+    """Les chemins par lesquels l'arbre s'écarte de HEAD, hors sorties
+    autorisées. Vide = le SHA identifie bien ce qui tourne."""
+    # `-uall` : sans lui, git REPLIE un répertoire non suivi en une seule
+    # ligne (`data/`), et un fichier greffé sous un chemin autorisé
+    # deviendrait indiscernable d'un fichier greffé à côté.
+    done = subprocess.run(["git", "status", "--porcelain", "-uall"],
+                          cwd=str(tree), capture_output=True, text=True)
+    if done.returncode != 0:
+        raise ExecutionRefusal(
+            "impossible de savoir si l'arbre correspond à sa tête "
+            f"({done.stderr.strip() or 'aucune erreur rendue'}) — et « je "
+            "n'ai pas pu regarder » n'est pas « rien n'a changé »")
+    found = []
+    for line in done.stdout.splitlines():
+        rest = line[3:].strip()
+        for path in (rest.split(" -> ") if " -> " in rest else [rest]):
+            path = path.strip().strip('"')
+            if path and not path.startswith(WRITTEN):
+                found.append(path)
+    return sorted(set(found))
 
 
 def _is_a_sha(value) -> bool:

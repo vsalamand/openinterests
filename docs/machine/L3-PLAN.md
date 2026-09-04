@@ -124,8 +124,12 @@ Quatre propriétés la tiennent :
   l'ouvrir ;
 - **ni la porte ni le câblage n'acceptent de paramètre de politique** — un
   test d'introspection le tient ;
-- **et la politique qui qualifie est RELUE DES OCTETS VÉRIFIÉS**, jamais
-  l'objet importé. Un dictionnaire en mémoire se modifie sans qu'un octet
+- **et la politique qui qualifie est un INSTANTANÉ AUTORITAIRE**, pris en
+  une seule lecture des octets vérifiés — jamais l'objet importé, jamais
+  une relecture. Il porte les octets, l'empreinte, la structure et la
+  version : c'est lui qui qualifie et lui qu'on publie. Si les octets ont
+  bougé pendant l'appel, l'issue est `UNKNOWN` explicite ; si le fichier
+  est absent ou illisible, c'est `NOT_RUN` et **zéro appel**. Un dictionnaire en mémoire se modifie sans qu'un octet
   du fichier bouge : l'empreinte restait bonne — elle ne parle que des
   octets — et une entrée ajoutée à l'exécution ouvrait la porte. La
   politique active est extraite du FICHIER par `ast.literal_eval`, après
@@ -191,7 +195,11 @@ enregistreur posé sur les verbes du transport, est la tranche L3-2.
   champs exigés, sur chaque mesure. **Le commit n'est pas annoncé, il est
   LU** sur l'arbre où la sonde tourne, et un arbre sans tête exploitable
   est un refus : un rapport ne peut revendiquer ni un commit inexistant,
-  ni un commit différent du code qu'il publie.
+  ni un commit différent du code qu'il publie. **Et lire HEAD ne suffit
+  pas** : dans un arbre modifié sans commit, HEAD ne bouge pas. Tout écart
+  par rapport à HEAD — modification, suppression, fichier non suivi — est
+  un refus, sauf les chemins que la campagne a le droit d'écrire
+  (`data/probe/`, déclarés et tenus étroits par un test).
 - **Fail-closed** : les dix scénarios valent `non mesuré`, toujours, parce
   qu'aucune tentative n'a été lue. Aucun constructeur ni aucune méthode
   publique n'accepte de mesure, de preuve, de conclusion ou de scénario —
@@ -229,7 +237,12 @@ enregistreur posé sur les verbes du transport, est la tranche L3-2.
     **et** leur clôture reduce-only, C2 ne porte aucun ordre, et aucune
     autre identité n'est partagée ;
 14. le commit publié est **lu sur l'arbre**, jamais reçu : un rapport ne
-    peut pas revendiquer un commit inexistant ou différent de son code.
+    peut pas revendiquer un commit inexistant ou différent de son code ;
+15. un **seul instantané** qualifie et est publié ; une politique qui
+    change pendant le contrôle rend `UNKNOWN`, un fichier illisible rend
+    `NOT_RUN` sans appeler ;
+16. le SHA publié identifie le **code exécuté** : un arbre qui s'écarte de
+    HEAD hors chemins d'écriture déclarés est un refus.
 
 ---
 

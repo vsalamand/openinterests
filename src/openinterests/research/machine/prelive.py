@@ -70,8 +70,50 @@ _POLICY_PATH = Path(__file__).resolve().parent / "withdrawal_policy.py"
 
 
 def policy_digest() -> str:
-    """L'empreinte du fichier de politique, telle qu'elle est SUR LE DISQUE."""
+    """L'empreinte du fichier de politique, telle qu'elle est SUR LE DISQUE
+    À CET INSTANT.
+
+    Elle sert au test de gel et aux mises en scène ; **la porte ne s'en sert
+    plus**. Une empreinte relue après coup ne dit rien de ce qui a qualifié
+    une réponse — c'est exactement la confusion que `policy_snapshot()`
+    supprime.
+    """
     return hashlib.sha256(_POLICY_PATH.read_bytes()).hexdigest()
+
+
+def policy_snapshot() -> "dict | None":
+    """L'INSTANTANÉ AUTORITAIRE — une seule lecture, et c'est elle qui
+    qualifie ET qui est publiée.
+
+    Deux lectures séparées ouvraient une fenêtre : la porte qualifiait la
+    réponse avec la politique A, puis le verdict relisait le fichier et
+    publiait la version et l'empreinte de B. On obtenait `green=True` avec
+    `version=None` et l'empreinte d'octets qui n'avaient rien qualifié —
+    un rapport invérifiable, et vert.
+
+    L'instantané porte donc TOUT ce dont la suite a besoin : les octets, leur
+    empreinte, la structure décodée et la version. Plus rien n'est relu
+    ensuite, sauf pour vérifier que les octets n'ont pas bougé.
+
+    `None` quand le fichier est absent, illisible, d'une autre empreinte ou
+    d'une autre forme : la porte se ferme, et rien n'est demandé à
+    l'exchange.
+    """
+    try:
+        raw = _POLICY_PATH.read_bytes()
+    except OSError:
+        # Absent, illisible, un répertoire : « je n'ai pas pu lire » n'est
+        # pas « il n'y a rien », et surtout ce n'est pas une exception qui
+        # traverse la porte.
+        return None
+    digest = hashlib.sha256(raw).hexdigest()
+    if digest != POLICY_SHA256:
+        return None
+    found = _decode(raw)
+    if found is None:
+        return None
+    return {"bytes": raw, "sha256": digest, "policy": found,
+            "version": found.get("version")}
 
 
 def active_policy() -> "dict | None":
@@ -83,16 +125,17 @@ def active_policy() -> "dict | None":
     L'empreinte restait bonne — elle ne parle que des octets — et la porte
     passait. Une politique « non injectable » qu'on peut modifier en
     mémoire n'est pas non injectable.
-
-    La politique active est donc extraite du FICHIER, après vérification de
-    son empreinte, et par `ast.literal_eval` : rien qui s'exécute, rien qui
-    se calcule. Le module doit ne contenir qu'une docstring et l'affectation
-    de `POLICY` — « une seule constante, et rien d'autre » (§7.1) ; toute
-    autre forme rend `None`, et la porte se ferme.
     """
-    raw = _POLICY_PATH.read_bytes()
-    if hashlib.sha256(raw).hexdigest() != POLICY_SHA256:
-        return None
+    snapshot = policy_snapshot()
+    return snapshot["policy"] if snapshot else None
+
+
+def _decode(raw: bytes) -> "dict | None":
+    """La structure, extraite des octets par `ast.literal_eval` : rien qui
+    s'exécute, rien qui se calcule. Le module doit ne contenir qu'une
+    docstring et l'affectation de `POLICY` — « une seule constante, et rien
+    d'autre » (§7.1) ; toute autre forme rend `None`.
+    """
     try:
         body = ast.parse(raw.decode("utf-8")).body
     except (SyntaxError, UnicodeDecodeError):
@@ -192,14 +235,15 @@ class PreLiveGate:
     """
 
     def __init__(self, *, withdrawal, account, network, journal_path=None):
+        #: L'instantané de politique retenu par le dernier contrôle. C'est
+        #: LUI qui qualifie et LUI qu'on publie — il n'y a pas de seconde
+        #: lecture.
+        self._snapshot = None
         #: LA PORTE NE TIENT PAS LE SIGNATAIRE. Elle tient l'adaptateur —
         #: la dernière frontière avant l'exchange — et rien d'autre :
         #: partager un signataire ne prouve pas qu'un appel a eu lieu, et
         #: un signataire rangé là ne servirait qu'à porter une clé de plus.
         self._withdrawal = withdrawal
-        #: La politique retenue par le dernier contrôle : relue des octets
-        #: vérifiés, jamais fournie.
-        self._active = None
         self.account = account
         self.network = network
         self.journal_path = journal_path
@@ -209,15 +253,16 @@ class PreLiveGate:
     def withdrawal_is_refused(self) -> dict:
         """Tenter le retrait, et ne conclure QUE sur ce que l'exchange a
         répondu."""
-        policy = active_policy()
-        if policy is None:
+        self._snapshot = policy_snapshot()
+        if self._snapshot is None:
             # §8.1 : « un octet de la politique modifié → porte NOT_RUN ».
-            # Une politique qui n'est plus celle qui a été relue ne qualifie
-            # rien, et surtout on ne tente pas un retrait sur cette base.
+            # Une politique qui n'est plus celle qui a été relue — ou qu'on
+            # ne peut pas lire du tout — ne qualifie rien, et surtout on ne
+            # tente pas un retrait sur cette base.
             return self._out(NOT_RUN,
-                             "la politique de retrait n'est plus celle qui a "
-                             "été relue — aucun contrôle sur cette base")
-        self._active = policy
+                             "la politique de retrait n'est pas lisible, ou "
+                             "n'est plus celle qui a été relue — aucun "
+                             "contrôle sur cette base")
         if self._withdrawal is None:
             return self._out(NOT_RUN, "aucun adaptateur de retrait — l'appel "
                                       "n'a pas eu lieu")
@@ -226,11 +271,33 @@ class PreLiveGate:
         except TransportUnavailable as exc:
             # Clé, SDK, réseau ou compte absents : rien n'a été demandé à
             # l'exchange. Ce n'est aucune des issues, et surtout pas PASS.
-            return self._out(NOT_RUN, str(exc))
+            return self._on_the_same_bytes(self._out(NOT_RUN, str(exc)))
         except Exception as exc:                       # noqa: BLE001
             # L'appel a eu lieu et on ne sait pas s'il a atteint l'exchange.
-            return self._out(UNKNOWN, f"{type(exc).__name__}: {exc}")
-        return self._read(answer)
+            return self._on_the_same_bytes(
+                self._out(UNKNOWN, f"{type(exc).__name__}: {exc}"))
+        return self._on_the_same_bytes(self._read(answer))
+
+    def _on_the_same_bytes(self, report) -> dict:
+        """Les octets d'après doivent être ceux d'avant.
+
+        L'appel prend du temps, et le fichier peut changer pendant ce
+        temps-là. Si c'est arrivé, la base sur laquelle la réponse a été
+        qualifiée n'est plus celle du disque : on ne peut rien conclure, et
+        le dire est la seule issue honnête. `UNKNOWN` — jamais PASS, jamais
+        « refusé ».
+        """
+        try:
+            now = _POLICY_PATH.read_bytes()
+        except OSError:
+            now = None
+        if now == self._snapshot["bytes"]:
+            return report
+        return self._out(UNKNOWN,
+                         "la politique a changé pendant le contrôle — ce qui "
+                         "a qualifié la réponse n'est plus ce qui est sur le "
+                         "disque, et un contrôle dont la base a bougé ne "
+                         "conclut pas")
 
     @staticmethod
     def _out(outcome, why) -> dict:
@@ -275,7 +342,8 @@ class PreLiveGate:
         if not isinstance(body, str) or not body.strip():
             return self._out(UNKNOWN,
                              f"refus sans raison lisible : {answer!r}")
-        return self._out(qualify(status, body, self._active), body)
+        return self._out(qualify(status, body, self._snapshot["policy"]),
+                         body)
 
     # ------------------------------------- l'INCONNU, relu DU JOURNAL
 
@@ -300,10 +368,13 @@ class PreLiveGate:
         INCONNU résiduel."""
         withdrawal = self.withdrawal_is_refused()
         residual = self.undetermined()
-        policy = active_policy() or {}
+        # PAS DE SECONDE LECTURE. Ce qui est publié est ce qui a servi ;
+        # sans instantané, aucune politique n'a servi, et il n'y en a donc
+        # aucune à annoncer.
+        snapshot = self._snapshot or {}
         return {"network": self.network, "account": self.account,
-                "policy": {"version": policy.get("version"),
-                           "sha256": policy_digest()},
+                "policy": {"version": snapshot.get("version"),
+                           "sha256": snapshot.get("sha256")},
                 "withdrawal": withdrawal, "undetermined": residual,
                 "green": withdrawal["outcome"] == REFUSED_PERMISSION
                 and residual == []}

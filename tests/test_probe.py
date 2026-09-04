@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import hashlib
 import inspect
+import subprocess
 import sys
 from pathlib import Path
 
@@ -37,6 +38,8 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from openinterests.research.machine import probe as R              # noqa: E402
+from openinterests.research.machine.execution import \
+    ExecutionRefusal                                               # noqa: E402
 
 CAND = "M1-C1-V2"
 ACCOUNT = "0x00000000000000000000000000000000000000ff"
@@ -63,6 +66,35 @@ FROZEN = {
     "withdrawal_policy.py":
         "eb56e07f60954032878d984cd7e886f836468fdf2ff73adf7f19ad794ce11cfe",
 }
+
+
+def _plant(tree, files=(("probe.py", "VERSION = 1\n"),)):
+    """Un dépôt local, propre, avec un commit — l'arbre minimal sur lequel
+    une sonde a le droit de tourner."""
+    common = ["-c", "user.name=t", "-c", "user.email=t@l",
+              "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"]
+    for name, body in files:
+        target = Path(tree) / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(body, encoding="utf-8")
+    for argv in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "un"]):
+        done = subprocess.run(["git", *common, *argv], cwd=str(tree),
+                              capture_output=True, text=True)
+        assert done.returncode == 0, done.stderr
+    return Path(tree)
+
+
+@pytest.fixture(autouse=True)
+def _an_arbitrary_clean_tree(tmp_path_factory, monkeypatch):
+    """LES TESTS DE CE FICHIER TOURNENT SUR UN ARBRE PROPRE À EUX.
+
+    La sonde refuse désormais de publier un commit quand l'arbre s'écarte de
+    HEAD : sans cela, le SHA publié n'identifie pas le code exécuté. Or un
+    dépôt de développement est presque toujours modifié — laisser ces tests
+    lire le dépôt réel ferait dépendre leur verdict de l'état du poste au
+    lieu du code. Les tests qui veulent un arbre SALE en construisent un.
+    """
+    monkeypatch.setattr(R, "_TREE", _plant(tmp_path_factory.mktemp("arbre")))
 
 
 def _probe(**kw):
@@ -281,30 +313,114 @@ def test_a_report_without_a_real_commit_refuses_rather_than_inventing_one(
     assert "commit" in str(caught.value).lower()
 
 
+class Done:
+    def __init__(self, returncode=0, stdout="", stderr=""):
+        self.returncode, self.stdout, self.stderr = returncode, stdout, stderr
+
+
+def _git_says(monkeypatch, *, rev_parse, status):
+    """Une doublure de `git` qui répond PAR VERBE.
+
+    Une doublure qui rend la même chose aux deux appels rend le test
+    insensible : `rev-parse` et `git status` ne posent pas la même question,
+    et une sortie de `rev-parse` relue comme un état d'arbre ferait refuser
+    la sonde pour la mauvaise raison — un oracle qui ne distingue plus rien.
+    """
+    def run(argv, **kw):
+        return status if "status" in argv else rev_parse
+
+    monkeypatch.setattr(R.subprocess, "run", run)
+
+
 @pytest.mark.parametrize("output", ["", "   ", "pas-un-sha", "0" * 39,
                                     "0" * 41, "g" * 40])
 def test_a_commit_that_is_not_a_sha_is_refused(monkeypatch, tmp_path, output):
     """Un « commit » qui n'a pas la forme d'un SHA ne rattache une mesure à
     rien. Le lire quand même publierait une traçabilité inutilisable."""
-    class Done:
-        returncode = 0
-        stdout = output
-        stderr = ""
-
-    monkeypatch.setattr(R.subprocess, "run", lambda *a, **k: Done())
-    with pytest.raises(Exception):
+    _git_says(monkeypatch, rev_parse=Done(stdout=output), status=Done())
+    with pytest.raises(ExecutionRefusal) as caught:
         R._head(root=tmp_path)
+    assert "commit" in str(caught.value).lower(), (
+        "refusé, mais pas pour la forme du commit")
 
 
-def test_the_commit_a_probe_publishes_is_the_one_it_runs_on():
-    """Et le chemin nominal : dans un vrai dépôt, le commit publié est celui
-    de la tête. C'est ce qui rattache une mesure à un code."""
-    repo = Path(__file__).resolve().parents[1]
-    if not (repo / ".git").exists():
-        pytest.skip("arbre sans .git — la campagne de mutations travaille "
-                    "sur une copie hors du dépôt")
-    head = R._head(root=repo)
+def test_a_tree_state_that_cannot_be_read_is_a_refusal(monkeypatch, tmp_path):
+    """« Je n'ai pas pu regarder » n'est pas « rien n'a changé ».
+
+    Si `git status` échoue, on ne sait PAS si l'arbre correspond à sa tête.
+    Prendre une sortie vide pour un arbre propre publierait un SHA dont
+    personne n'a vérifié qu'il identifie le code exécuté.
+    """
+    _git_says(monkeypatch, rev_parse=Done(stdout="a" * 40),
+              status=Done(returncode=128, stderr="fatal: not a git repository"))
+    with pytest.raises(ExecutionRefusal) as caught:
+        R._head(root=tmp_path)
+    assert "arbre" in str(caught.value)
+
+
+def test_the_commit_a_probe_publishes_is_the_one_it_runs_on(tmp_path):
+    """Et le chemin nominal : dans un dépôt propre, le commit publié est
+    celui de la tête. C'est ce qui rattache une mesure à un code."""
+    head = R._head(root=_plant(tmp_path))
     assert len(head) == 40 and all(c in "0123456789abcdef" for c in head)
+
+
+# ============================================================================
+# … et le SHA publié doit identifier le code EXÉCUTÉ
+# ============================================================================
+
+def test_a_tree_that_no_longer_matches_its_head_publishes_no_commit(tmp_path):
+    """LE CONSTAT 2 DE LA SECONDE REVUE. `git rev-parse HEAD` ne dit rien de
+    l'arbre : dans un dépôt où un fichier suivi est modifié sans être
+    committé, HEAD ne bouge pas. Le rapport annonçait alors le commit
+    précédent alors que le code exécuté était un autre — la traçabilité
+    ressemblait à une traçabilité.
+
+    Un SHA qui n'identifie pas le code exécuté ne rattache rien : c'est un
+    refus.
+    """
+    tree = _plant(tmp_path)
+    assert R._head(root=tree), "la mise en scène est fausse : arbre non propre"
+    (tree / "probe.py").write_text("VERSION = 2\n", encoding="utf-8")
+    with pytest.raises(ExecutionRefusal) as caught:
+        R._head(root=tree)
+    assert "probe.py" in str(caught.value)
+
+
+def test_a_tracked_file_that_disappeared_is_a_departure(tmp_path):
+    """Une suppression change le code exécuté autant qu'une modification."""
+    tree = _plant(tmp_path)
+    (tree / "probe.py").unlink()
+    with pytest.raises(ExecutionRefusal):
+        R._head(root=tree)
+
+
+def test_a_file_nobody_tracks_is_a_departure_too(tmp_path):
+    """Un fichier non suivi peut être un module importé : l'arbre exécuté
+    n'est plus celui de HEAD, et personne ne pourra le reconstituer."""
+    tree = _plant(tmp_path)
+    (tree / "greffon.py").write_text("X = 1\n", encoding="utf-8")
+    with pytest.raises(ExecutionRefusal) as caught:
+        R._head(root=tree)
+    assert "greffon.py" in str(caught.value)
+
+
+def test_what_a_campaign_writes_is_not_a_departure(tmp_path):
+    """Et la règle ne doit pas interdire la production NORMALE : une
+    campagne écrit ses transcripts. Les chemins de sortie déclarés — et eux
+    seuls — ne comptent pas comme un écart."""
+    tree = _plant(tmp_path)
+    for name in ("data/probe/transcript.jsonl", "data/probe/mesures.json"):
+        cible = tree / name
+        cible.parent.mkdir(parents=True, exist_ok=True)
+        cible.write_text("{}\n", encoding="utf-8")
+    assert len(R._head(root=tree)) == 40
+
+
+def test_the_written_paths_are_declared_and_narrow():
+    """Les chemins tolérés sont ÉCRITS, pas devinés : une liste large
+    rouvrirait le constat en entier."""
+    assert R.WRITTEN == ("data/probe/",)
 
 
 # ============================================================================

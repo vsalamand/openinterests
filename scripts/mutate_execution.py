@@ -641,13 +641,16 @@ MUTATIONS = [
      "what": "un contrôle qui n'a pas pu s'exécuter devient un refus",
      "old": """            # Clé, SDK, réseau ou compte absents : rien n'a été demandé à
             # l'exchange. Ce n'est aucune des issues, et surtout pas PASS.
-            return self._out(NOT_RUN, str(exc))""",
-     "new": """            return self._out(REFUSED, str(exc))"""},
+            return self._on_the_same_bytes(self._out(NOT_RUN, str(exc)))""",
+     "new": """            return self._on_the_same_bytes(
+                self._out(REFUSED_PERMISSION, str(exc)))"""},
 
     {"property": "L3", "file": G,
      "what": "une exception pendant l'appel devient un refus",
-     "old": """            return self._out(UNKNOWN, f"{type(exc).__name__}: {exc}")""",
-     "new": """            return self._out(REFUSED, f"{type(exc).__name__}: {exc}")"""},
+     "old": """            return self._on_the_same_bytes(
+                self._out(UNKNOWN, f"{type(exc).__name__}: {exc}"))""",
+     "new": """            return self._on_the_same_bytes(
+                self._out(REFUSED_PERMISSION, f"{type(exc).__name__}: {exc}"))"""},
 
     {"property": "L3", "file": G,
      "what": "une réponse illisible devient un refus",
@@ -892,17 +895,84 @@ MUTATIONS = [
 
     {"property": "L3", "file": G,
      "what": "la porte ne vérifie plus l'empreinte de la politique",
-     "old": """    if hashlib.sha256(raw).hexdigest() != POLICY_SHA256:
+     "old": """    digest = hashlib.sha256(raw).hexdigest()
+    if digest != POLICY_SHA256:
         return None""",
-     "new": """    if False:
+     "new": """    digest = hashlib.sha256(raw).hexdigest()
+    if False:
         return None"""},
 
     {"property": "L3", "file": G,
+     "what": "le verdict republie une relecture au lieu de l'instantané",
+     "old": """        snapshot = self._snapshot or {}""",
+     "new": """        snapshot = {"version": (active_policy() or {}).get("version"),
+                    "sha256": policy_digest()}"""},
+
+    {"property": "L3", "file": G,
+     "what": "une politique qui bascule pendant l'appel conclut quand même",
+     "old": """        if now == self._snapshot["bytes"]:
+            return report""",
+     "new": """        if True:
+            return report"""},
+
+    {"property": "L3", "file": G,
+     "what": "les octets de fin sont comparés à une relecture, pas à l'instantané",
+     "old": """        if now == self._snapshot["bytes"]:""",
+     "new": """        if now == now:"""},
+
+    {"property": "L3", "file": G,
+     "what": "un fichier de politique illisible traverse la porte en exception",
+     "old": """    try:
+        raw = _POLICY_PATH.read_bytes()
+    except OSError:""",
+     "new": """    try:
+        raw = _POLICY_PATH.read_bytes()
+    except ZeroDivisionError:"""},
+
+    # RETIRÉE, et il faut dire pourquoi : « la qualification se fait sur une
+    # politique relue, pas sur l'instantané » ne peut pas être TUÉE, parce
+    # que `_on_the_same_bytes` la subsume. Toute relecture qui rendrait une
+    # politique DIFFÉRENTE de l'instantané suppose des octets différents ;
+    # or des octets différents à la fin du contrôle rendent déjà `UNKNOWN`.
+    # Les deux formes sont donc observationnellement identiques, sauf si le
+    # fichier changeait puis revenait entre `_read` et le contrôle des
+    # octets — deux instructions consécutives, qu'aucun appelant ne sépare.
+    # Une mutation qu'aucun test ne peut faire rougir est un faux négatif
+    # dans la campagne, pas une preuve. L'instantané reste ce qui qualifie,
+    # parce que c'est ce qui se lit dans le code et ce que le rapport
+    # publie ; ce que la campagne mesure, c'est la garantie qui l'entoure.
+
+    {"property": "L3", "file": R,
+     "what": "un arbre modifié publie quand même le commit de sa tête",
+     "old": """    departures = _departures(tree)
+    if departures:""",
+     "new": """    departures = _departures(tree)
+    if False:"""},
+
+    {"property": "L3", "file": R,
+     "what": "les chemins tolérés avalent tout l'arbre",
+     "old": """WRITTEN = ("data/probe/",)""",
+     "new": """WRITTEN = ("",)"""},
+
+    {"property": "L3", "file": R,
+     "what": "un répertoire non suivi est replié en une seule ligne",
+     "old": """    done = subprocess.run(["git", "status", "--porcelain", "-uall"],""",
+     "new": """    done = subprocess.run(["git", "status", "--porcelain"],"""},
+
+    {"property": "L3", "file": R,
+     "what": "un état d'arbre illisible vaut « rien n'a changé »",
+     "old": """    if done.returncode != 0:
+        raise ExecutionRefusal(
+            "impossible de savoir si l'arbre correspond""",
+     "new": """    if False:
+        raise ExecutionRefusal(
+            "impossible de savoir si l'arbre correspond"""},
+
+    {"property": "L3", "file": G,
      "what": "la politique en mémoire, modifiable, atteint la porte",
-     "old": """    raw = _POLICY_PATH.read_bytes()""",
+     "old": """    return {"bytes": raw, "sha256": digest, "policy": found,""",
      "new": """    from .withdrawal_policy import POLICY
-    return POLICY
-    raw = _POLICY_PATH.read_bytes()"""},
+    return {"bytes": raw, "sha256": digest, "policy": POLICY,"""},
 
     {"property": "L3", "file": G,
      "what": "un module de politique de n'importe quelle forme est accepté",

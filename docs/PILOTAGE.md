@@ -92,7 +92,7 @@ de pannes. Tests rouges d'abord (57 nouveaux), P1–P8 et L1 inchangées, 338
 tests verts, 77 mutations 0 survivante sur les trois fichiers mesurés,
 11 fichiers, aucun appel réel à
 Hyperliquid ([dossier §9](machine/EXECUTION-PROPRIETES.md)). **L3 · sonde testnet et porte pré-live : partie HORS LIGNE
-livrée le 2026-09-04, PR ouverte, revue indépendante n° 2 en attente** —
+livrée le 2026-09-04, PR ouverte, seconde revue indépendante BLOCK, corrigée, revue n° 3 en attente** —
 tranche
 **L3-1** du contrat de preuve L3 v1.2 : porte pré-live (retrait tenté, cinq
 issues, une seule vaut PASS), **politique de retrait vide, gelée et NON
@@ -105,7 +105,15 @@ politique se relit désormais des octets vérifiés (un dictionnaire modifié
 en mémoire n'atteint plus la porte), l'étiquette `basis` ne tient plus
 lieu de preuve, le `cloid` de C3 est celui de C1d et les scénarios
 d'entrée portent leur clôture reduce-only, et le commit publié est LU sur
-l'arbre au lieu d'être annoncé (§10.8 du dossier). 459 tests verts, 118
+l'arbre au lieu d'être annoncé (§10.8 du dossier). La seconde revue a rendu
+BLOCK sur **trois** points, **les trois justes** : le verdict pouvait
+publier une autre politique que celle qui avait qualifié (un seul
+**instantané autoritaire** ferme la fenêtre), le SHA publié n'identifiait
+pas le code exécuté dans un arbre modifié (tout écart à HEAD est un refus,
+hors chemins d'écriture déclarés), et **le contrat normatif n'est pas
+versionné** — il est ancré par une PR documentaire séparée, à relire et
+merger AVANT L3-1, parce que l'ajouter ici ferait un treizième fichier
+(§10.9 du dossier). 471 tests verts, 126
 mutations 0 survivante, 12 fichiers, aucun appel réel
 ([plan](machine/L3-PLAN.md), [dossier §10](machine/EXECUTION-PROPRIETES.md)).
 **Les mesures de classe C exigent l'exchange : le plan d'exécution externe
