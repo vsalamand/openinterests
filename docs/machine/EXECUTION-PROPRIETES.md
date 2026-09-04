@@ -10,6 +10,14 @@ précédente ([dossier de clôture](CLOTURE-EXECUTEUR-2026-09-02.md), #404
 rejetée). Aucune ligne de code de #404 n'est reprise ; son dossier a servi
 de **catalogue de défauts et de tests adverses**, jamais de base.
 
+**2026-09-04, lot L3 · sonde testnet et porte pré-live — partie HORS
+LIGNE.** Troisième lot du mandat MVP 0. Il se pose au-dessus de L1 et L2
+sans en modifier un octet — trois modules neufs (`prelive.py`, `wiring.py`,
+`probe.py`) et un contrôle d'empreintes qui rend le gel vérifiable. Les
+mesures de classe C elles-mêmes exigent l'exchange : elles sont l'objet
+d'une exécution externe, soumise séparément. Le plan est
+[`L3-PLAN.md`](L3-PLAN.md), le dossier le [§10](#10--le-lot-l3--sonde-et-porte-partie-hors-ligne-2026-09-04).
+
 **2026-09-04, lot L2 · mise à plat et coupe-circuit.** Deuxième lot du
 mandat MVP 0. Il se pose AU-DESSUS du noyau vérifié, dans
 `machine/safety.py` — un fichier neuf, **aucune ligne de la couche de
@@ -67,8 +75,8 @@ l'endroit où elle vit dans le code.
 
 ## 2 · Propriété → scénarios → tests
 
-338 tests (97 de #407, adaptés là où la clé de rapprochement change ;
-184 ajoutés par L1, 57 par L2). Aucun ne lit une source, aucun n'assère un commentaire,
+389 tests (97 de #407, adaptés là où la clé de rapprochement change ;
+184 ajoutés par L1, 57 par L2, 51 par L3). Aucun ne lit une source, aucun n'assère un commentaire,
 aucun ne détourne une fonction interne par son nom. Ce qui est vérifié est un effet :
 des octets sur le disque, des ordres reçus par le transport, une exposition
 rendue, un journal relu.
@@ -236,7 +244,7 @@ jamais une licence de reprendre du code.
 
 ## 4 · La campagne de pannes et de mutations
 
-**77 mutations, 0 survivante** (22 de #407 telles quelles, 1 re-clée du `cloid` vers l'`oid`, 35 ajoutées par L1, 19 par L2). Rejouable
+**94 mutations, 0 survivante** (22 de #407 telles quelles, 1 re-clée du `cloid` vers l'`oid`, 35 ajoutées par L1, 19 par L2, 17 par L3). Rejouable
 en une commande :
 
 ```
@@ -714,3 +722,96 @@ classe C du lot L3 : que `cancelByCloid` se comporte comme documenté après
 un accusé perdu (C4), que `orderStatus(cloid)` retrouve un ordre bout en
 bout (C1), et le délai d'indexation qui décide de l'**opérabilité** du
 chemin « accusé perdu » (C3). Aucune preuve de ce lot n'en dépend.
+
+---
+
+## 10 · Le lot L3 · sonde et porte, partie hors ligne (2026-09-04)
+
+**Incertitude réduite** : aucune, et c'est le point — l'incertitude de L3
+est *« l'API réelle se comporte-t-elle comme documenté là où l'exécuteur en
+dépend ? »*, et **aucune preuve hors ligne ne peut y répondre**. Cette
+livraison-ci apporte ce qui se prouve sans exchange : la porte, le runner,
+et leurs propriétés fail-closed. **Métrique protégée** : la 6.
+
+### 10.1 Le gel de L1 et L2, rendu vérifiable
+
+La ligne L3 de §2quater.6 dit « L1 + L2 inchangés (bytes) ». Ce n'est plus
+une intention : `test_the_frozen_core_of_l1_and_l2_is_untouched_byte_for_byte`
+recalcule les trois empreintes à chaque exécution de la suite.
+
+```
+execution.py     15d8cd8c6d6698f8a363e7f6389928faf60740f57627822b0abdb3a09cdb5cd2
+hl_transport.py  4b947ed173d6ba32e8b3c07e3d2baa479dde8be8f7ad23f5574431f5024d1b6e
+safety.py        5cc5268f011aee59a00c3c3ca056984440d7ff8da3244d757d9e5ff0a4d60b73
+```
+
+C'est une garde de conservation : elle est verte avant comme après, et son
+travail est de tomber le jour où quelqu'un touche ces fichiers sans le
+vouloir.
+
+### 10.2 La tension normative, et sa résolution
+
+La porte exige un **retrait tenté par la clé d'agent**. Le transport n'a pas
+ce verbe — et il est gelé. Ajouter le verbe violerait le gel ; le
+réimplémenter ailleurs recréerait la surface jumelle.
+
+Résolution (acceptée en revue) : `wiring.py` est le **seul endroit** où le
+signataire est obtenu, et il l'obtient du transport lui-même —
+`HyperliquidTransport._signing()` est déjà l'unique construction du dépôt,
+avec son import tardif du SDK et son aveu « rien n'a été demandé ». Le
+recopier ferait deux endroits où la clé entre en mémoire.
+
+**Et la condition qui vient de la revue, plus forte que le partage** :
+partager le signataire ne prouve pas que le retrait a été TENTÉ. L'oracle
+est donc l'**adaptateur de retrait** lui-même — la dernière frontière avant
+l'exchange —, dont les tests comptent les appels.
+
+Conséquence tirée pendant la construction : la porte ne tient plus le
+signataire du tout. Elle tient l'adaptateur, et rien d'autre. Un signataire
+rangé là ne servait qu'à porter une clé de plus — la campagne l'a montré en
+laissant survivre une mutation sur un cache qui doublait celui du transport.
+
+### 10.3 La porte pré-live — quatre issues, une seule vaut PASS
+
+| Issue | Quand | Verdict |
+|---|---|---|
+| `REFUSED` | appelé **et** refus structuré | **PASS**, le seul |
+| `ACCEPTED` | appelé, pas de refus | **FAIL** — la clé d'agent peut retirer, la précondition §2bis.3 est fausse |
+| `UNKNOWN` | appelé, réponse vide/illisible, ou l'appel a levé | jamais PASS |
+| `NOT_RUN` | clé, SDK, réseau ou compte absents | jamais PASS |
+
+La leçon de #404 §3.2 est le cœur : *un contrôle qui n'a pas appelé n'est
+pas un contrôle*. Et un **retrait est un mouvement d'argent** : l'adaptateur
+par défaut n'existe que si le montant est déclaré explicitement — sans lui,
+la porte rend « contrôle non exécuté », jamais un appel involontaire.
+
+La porte ne réutilise pas `read_order_answer` : un refus de retrait n'est
+pas un refus d'ordre, les deux verbes n'ont ni le même endpoint ni la même
+forme documentée, et §2ter.4.2 interdit justement à cette fonction de voir
+un refus hors `statuses[i].error`. Le filet anti-secret, lui, est **importé**
+plutôt que recopié.
+
+`UNKNOWN` est reconstruit **depuis le journal**, et l'absence de journal
+rend `None`, pas `[]` : « je n'ai pas regardé » n'est pas « il n'y a rien ».
+
+### 10.4 Le runner de sonde — il planifie et il publie
+
+Séquence de §2ter.5 et rien d'autre (« aucune sonde hors classe C »), une
+identité déterministe par scénario, jamais partagée entre deux réseaux, et
+les cinq champs exigés : commit, run, réseau, compte public, date.
+
+**Hors ligne, aucun scénario ne vaut « pass ».** Un runner qui rendrait un
+résultat sans réponse d'exchange fabriquerait la preuve qu'il est censé
+aller chercher. Il ne porte d'ailleurs aucun transport — un objet qui peut
+appeler l'exchange finit par l'appeler.
+
+### 10.5 Ce que ce lot NE prouve pas
+
+C1a–d, C2, C3, C4a–c et la sonde de mise à plat sur l'exchange. Ce sont les
+mesures elles-mêmes, et elles exigent le testnet. **Le plan d'exécution
+externe est soumis séparément** — commandes, fichiers touchés, clé, compte,
+réseau, ordre des sondes, conditions d'arrêt, retour arrière — pour le
+testnet comme pour le VPS.
+
+Rien n'est installé, lancé, signé ni déposé sans l'autorisation explicite de
+Vincent.

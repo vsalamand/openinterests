@@ -52,6 +52,9 @@ CARRIED = [
     f"{MODULE}/execution.py",
     f"{MODULE}/hl_transport.py",
     f"{MODULE}/safety.py",
+    f"{MODULE}/prelive.py",
+    f"{MODULE}/wiring.py",
+    f"{MODULE}/probe.py",
     "tests/__init__.py",
     "tests/crash_harness.py",
     "tests/test_execution_journal.py",
@@ -60,11 +63,16 @@ CARRIED = [
     "tests/test_order_identity.py",
     "tests/test_safety.py",
     "tests/test_flat_frontiers.py",
+    "tests/test_prelive.py",
+    "tests/test_probe.py",
 ]
 
 E = f"{MODULE}/execution.py"
 T = f"{MODULE}/hl_transport.py"
 F = f"{MODULE}/safety.py"
+G = f"{MODULE}/prelive.py"
+W = f"{MODULE}/wiring.py"
+R = f"{MODULE}/probe.py"
 
 #: `old` doit apparaître EXACTEMENT UNE FOIS dans le fichier. Une ancre qui
 #: ne s'applique plus est une campagne qui a vieilli sans le dire — c'est
@@ -617,6 +625,114 @@ MUTATIONS = [
             report["flat_report"] = self.flatten(""",
      "new": """        if False:
             report["flat_report"] = self.flatten("""},
+
+    {"property": "L3", "file": G,
+     "what": "la porte rend PASS sans avoir appelé",
+     "old": """        if self._withdrawal is None:
+            return self._out(NOT_RUN, "aucun adaptateur de retrait — l'appel "
+                                      "n'a pas eu lieu")""",
+     "new": """        if self._withdrawal is None:
+            return self._out(REFUSED, "rien à appeler")"""},
+
+    {"property": "L3", "file": G,
+     "what": "un contrôle qui n'a pas pu s'exécuter devient un refus",
+     "old": """            # Clé, SDK, réseau ou compte absents : rien n'a été demandé à
+            # l'exchange. Ce n'est aucune des issues, et surtout pas PASS.
+            return self._out(NOT_RUN, str(exc))""",
+     "new": """            return self._out(REFUSED, str(exc))"""},
+
+    {"property": "L3", "file": G,
+     "what": "une exception pendant l'appel devient un refus",
+     "old": """            return self._out(UNKNOWN, f"{type(exc).__name__}: {exc}")""",
+     "new": """            return self._out(REFUSED, f"{type(exc).__name__}: {exc}")"""},
+
+    {"property": "L3", "file": G,
+     "what": "une réponse illisible devient un refus",
+     "old": """        if not isinstance(answer, dict) or "status" not in answer:
+            return self._out(UNKNOWN, f"réponse illisible : {answer!r}")""",
+     "new": """        if not isinstance(answer, dict) or "status" not in answer:
+            return self._out(REFUSED, f"réponse illisible : {answer!r}")"""},
+
+    {"property": "L3", "file": G,
+     "what": "une enveloppe de refus sans raison suffit",
+     "old": """            if body:
+                return self._out(REFUSED, body)""",
+     "new": """            if True:
+                return self._out(REFUSED, body)"""},
+
+    {"property": "L3", "file": G,
+     "what": "un retrait ACCEPTÉ passe pour un refus",
+     "old": """        return self._out(ACCEPTED, "l'exchange n'a pas refusé le retrait")""",
+     "new": """        return self._out(REFUSED, "l'exchange n'a pas refusé le retrait")"""},
+
+    {"property": "L3", "file": G,
+     "what": "le secret n'est plus masqué dans le rapport",
+     "old": """        return {"outcome": outcome, "passed": outcome == REFUSED,
+                "why": _redact(str(why))[:300]}""",
+     "new": """        return {"outcome": outcome, "passed": outcome == REFUSED,
+                "why": str(why)[:300]}"""},
+
+    {"property": "L3", "file": G,
+     "what": "un journal illisible ne bloque plus la porte",
+     "old": """        except ExecutionRefusal:
+            return None""",
+     "new": """        except ExecutionRefusal:
+            return []"""},
+
+    {"property": "L3", "file": G,
+     "what": "l'absence de journal vaut absence d'INCONNU",
+     "old": """        if self.journal_path is None:
+            return None""",
+     "new": """        if self.journal_path is None:
+            return []"""},
+
+    {"property": "L3", "file": G,
+     "what": "un INCONNU résiduel n'empêche plus la porte d'être verte",
+     "old": """                "green": bool(withdrawal["passed"]) and residual == []}""",
+     "new": """                "green": bool(withdrawal["passed"])}"""},
+
+    {"property": "L3", "file": W,
+     "what": "un adaptateur de retrait existe sans montant déclaré",
+     "old": """        if self.withdrawal_amount is None:
+            return None""",
+     "new": """        if False:
+            return None"""},
+
+    {"property": "L3", "file": W,
+     "what": "le câblage choisit un réseau par défaut",
+     "old": """    def __init__(self, *, network, account_address=None, signer=None,""",
+     "new": """    def __init__(self, *, network="testnet", account_address=None, signer=None,"""},
+
+    {"property": "L3", "file": W,
+     "what": "le compte de la porte n'est plus celui du transport",
+     "old": """            account=self.account, network=self.network,
+            journal_path=journal_path)""",
+     "new": """            account=None, network=self.network,
+            journal_path=journal_path)"""},
+
+    {"property": "L3", "file": R,
+     "what": "un scénario hors classe C est accepté",
+     "old": """        if unknown:""",
+     "new": """        if False:"""},
+
+    {"property": "L3", "file": R,
+     "what": "une mesure sans `oid` vaut un pass",
+     "old": """    return (isinstance(measure, dict)
+            and measure.get("outcome") == "accepted"
+            and read_oid(measure.get("oid")) is not None)""",
+     "new": """    return isinstance(measure, dict)"""},
+
+    {"property": "L3", "file": R,
+     "what": "une campagne partielle passe pour complète",
+     "old": """        complete = all(s["status"] == PASSED for s in scenarios)""",
+     "new": """        complete = any(s["status"] == PASSED for s in scenarios)"""},
+
+    {"property": "L3", "file": R,
+     "what": "deux réseaux partagent les mêmes identités",
+     "old": """                 "cloid": client_id(self.candidate, f"probe:{self.network}",
+                                    index, name)}""",
+     "new": """                 "cloid": client_id(self.candidate, "probe",
+                                    index, name)}"""},
 
     {"property": "P8", "file": E,
      "what": "l'identifiant client est tiré au sort à chaque tentative",
