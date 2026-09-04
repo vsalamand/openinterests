@@ -114,7 +114,6 @@ jobs:
         run: |
           set -o pipefail
           OUT="/tmp/qa-verdict-${{ github.run_id }}.txt"
-          echo "OUT=$OUT" >> "$GITHUB_ENV"
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
@@ -127,7 +126,16 @@ jobs:
              test -s $S || { echo "ABORT: run-qa.sh vide"; exit 1; }
              bash $S ${{ github.ref_name }} ${{ github.run_id }} ${{ github.sha }} 2>&1
              RC=$?; rm -f $S; exit $RC' > "$OUT" 2>&1 || GATE_RC=$?
-          echo "GATE_RC=$GATE_RC" >> "$GITHUB_ENV"
+          # LE CODE DE RETOUR NE PASSE PAS PAR L'ENVIRONNEMENT. Mis dans
+          # `$GITHUB_ENV`, il RÉAPPARAÎT dans le bloc `env:` que le runner
+          # imprime au début de CHAQUE étape suivante — donc `GATE_RC: 0`
+          # s'affichait au démarrage de l'attente, treize minutes avant la
+          # publication, et 0 se lit « merge autorisé ». Le check restait
+          # `in_progress` et rien n'était structurellement publié ; mais un
+          # verdict lisible dans le journal AVANT le vert est exactement ce
+          # que cette étape existe pour empêcher. Un fichier, à côté de la
+          # sortie, ne s'imprime nulle part.
+          echo "$GATE_RC" > "$OUT.rc"
           echo "Analyse provisoire terminee sur ${{ github.sha }} : $(wc -l < "$OUT") lignes scellees."
           echo "RIEN N'EST PUBLIE ICI. Sortie et code de retour restent scelles"
           echo "jusqu'au vert du check tests sur CE SHA. Le check qa reste in_progress."
@@ -154,7 +162,9 @@ jobs:
 
       - name: Publish the sealed verdict — reached only after a green tests on this SHA
         run: |
+          OUT="/tmp/qa-verdict-${{ github.run_id }}.txt"
           test -s "$OUT" || { echo "::error::sortie du gate absente — rien a publier"; exit 1; }
+          test -s "$OUT.rc" || { echo "::error::code de retour du gate absent — rien a publier"; exit 1; }
           cat "$OUT"
           echo "=== verdict publie apres vert de tests sur ${{ github.sha }} ==="
-          exit "$GATE_RC"
+          exit "$(cat "$OUT.rc")"
