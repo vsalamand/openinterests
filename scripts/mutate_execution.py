@@ -661,6 +661,8 @@ def _tree(work: Path) -> Path:
 #: ordinaire, où ils jugent le code du dépôt.
 _NOT_IN_CAMPAIGN = (
     "tests/test_execution_core.py::"
+    "test_every_mutated_file_is_a_measured_file",
+    "tests/test_execution_core.py::"
     "test_the_mutation_campaign_still_applies_to_this_code",
     "tests/test_execution_core.py::"
     "test_the_mutation_artefact_was_measured_on_this_exact_code",
@@ -737,10 +739,19 @@ def run() -> dict:
             # SHA-256 COMPLET, PAS UN PRÉFIXE. Le stocker tronqué obligeait
             # à écrire « sha256 » en parlant de 64 bits — une affirmation
             # fausse d'un mot, dans le fichier même qui sert de preuve.
+            # L'ENSEMBLE MESURÉ EST DÉRIVÉ DE L'ENSEMBLE MUTÉ, jamais
+            # écrit à la main. La liste manuelle a déjà dérivé une fois :
+            # `safety.py` est entré dans la campagne avec le lot L2 et
+            # n'est pas entré ici, si bien que le test de fraîcheur —
+            # qui n'itère que sur les clés PRÉSENTES — ne pouvait rien
+            # exiger de ce fichier. Un « 0 survivante » qui ne couvre pas
+            # mécaniquement l'un des fichiers mutés n'est pas une preuve
+            # pour lui. `test_every_mutated_file_is_a_measured_file` rend
+            # désormais l'omission impossible.
             "measured_on": {
                 Path(f).name: hashlib.sha256(
                     (REPO / f).read_bytes()).hexdigest()
-                for f in (E, T)},
+                for f in sorted({m["file"] for m in MUTATIONS})},
             "base_commit": subprocess.run(
                 ["git", "rev-parse", "HEAD"], cwd=REPO,
                 capture_output=True, text=True).stdout.strip(),

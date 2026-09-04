@@ -67,8 +67,8 @@ l'endroit où elle vit dans le code.
 
 ## 2 · Propriété → scénarios → tests
 
-337 tests (97 de #407, adaptés là où la clé de rapprochement change ;
-184 ajoutés par L1, 56 par L2). Aucun ne lit une source, aucun n'assère un commentaire,
+338 tests (97 de #407, adaptés là où la clé de rapprochement change ;
+184 ajoutés par L1, 57 par L2). Aucun ne lit une source, aucun n'assère un commentaire,
 aucun ne détourne une fonction interne par son nom. Ce qui est vérifié est un effet :
 des octets sur le disque, des ordres reçus par le transport, une exposition
 rendue, un journal relu.
@@ -265,14 +265,16 @@ quelque chose** — c'est la raison d'être de l'exercice :
 Les trois tests manquants ont été ajoutés, et la campagne est repassée à
 zéro survivante.
 
-Deux gardes empêchent l'artefact de vieillir en silence, et **aucun des deux
-ne remplace l'exécution de la campagne** :
+**Trois** gardes empêchent l'artefact de vieillir en silence, et **aucun
+des trois ne remplace l'exécution de la campagne** :
 `test_the_mutation_campaign_still_applies_to_this_code` vérifie que chaque
 ancre s'applique encore, et
 `test_the_mutation_artefact_was_measured_on_this_exact_code` recalcule
-l'empreinte des deux fichiers mesurés et exige qu'elle corresponde à
-`measured_on`. Toute modification de `execution.py` ou `hl_transport.py`
-force donc une régénération explicite.
+l'empreinte des fichiers mesurés et exige qu'elle corresponde à
+`measured_on`, et `test_every_mutated_file_is_a_measured_file` exige que
+l'ensemble mesuré soit **exactement** l'ensemble muté. Toute modification
+d'un fichier de production ciblé par la campagne force donc une
+régénération explicite.
 
 ---
 
@@ -671,6 +673,32 @@ sous-ensemble strict de `outstanding`, donc le tester en plus ne faisait
 rougir personne. Une seule condition tient désormais le verdict ; le rapport
 garde les deux listes, parce qu'elles ne disent pas la même chose à
 l'opérateur.
+
+### 9.5quater Un trou d'intégrité de preuve, trouvé par la revue
+
+`measured_on` était une **liste écrite à la main** : `execution.py` et
+`hl_transport.py`. `safety.py` est entré dans la campagne avec ce lot et
+n'est pas entré dans cette liste. Or le test de fraîcheur n'itère que sur
+les clés PRÉSENTES — il ne pouvait donc rien exiger de `safety.py`, et le
+« 77 mutations, 0 survivante sur ce code exact » n'était pas mécaniquement
+établi pour ce fichier. Les deux mutations ajoutées au tour précédent
+portaient précisément sur lui.
+
+Défaut de PREUVE, pas de conception : la campagne mutait bien `safety.py`,
+et ses 0 survivante étaient réels — c'est le lien entre le chiffre et le
+fichier qui manquait.
+
+`measured_on` est désormais **dérivé de l'ensemble muté**
+(`{m["file"] for m in MUTATIONS}`), jamais écrit à la main, et
+`test_every_mutated_file_is_a_measured_file` rend l'omission impossible :
+il exige l'égalité des deux ensembles, et vérifie sur une copie que
+l'empreinte d'un fichier touché diffère bien de celle publiée. Prouvé dans
+une copie du dépôt : avant, 2 tests passent ; après avoir ajouté une ligne
+à `safety.py` sans régénérer, le test de fraîcheur refuse — *« safety.py a
+changé depuis la dernière campagne »*.
+
+C'est la même famille que les deux constats du gate sur L1 : une garantie
+tenue pour deux fichiers et pas pour le troisième.
 
 ### 9.6 Ce que L2 ne prouve pas, et la limite reprise comme fait
 
