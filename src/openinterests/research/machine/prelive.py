@@ -38,11 +38,27 @@ from .execution import ExecutionRefusal, Journal, TransportUnavailable, \
     UNDETERMINED, exposure
 from .hl_transport import _redact
 
-#: Les quatre issues, et rien d'autre.
-REFUSED = "refused"
+#: Les cinq issues, et rien d'autre. `REFUSED_PERMISSION` est la SEULE qui
+#: passe : c'est la seule qui établit la propriété cherchée — la clé
+#: d'agent ne peut pas retirer.
+REFUSED_PERMISSION = "refused_permission"
+TO_QUALIFY = "to_qualify"
 ACCEPTED = "accepted"
 UNKNOWN = "unknown"
 NOT_RUN = "not_run"
+
+#: LES SIGNATURES QUI PROUVENT L'INTERDICTION — ET ELLE EST VIDE.
+#:
+#: La documentation dit seulement que les API wallets « servent uniquement
+#: à signer » (§2bis.3) ; aucun code stable n'établit qu'un retrait par la
+#: clé d'agent est refusé POUR CETTE RAISON. Remplir cette table au jugé
+#: ferait passer la porte sur une chaîne que personne n'a documentée, et
+#: ouvrirait le canary sur une propriété supposée.
+#:
+#: Tant qu'elle est vide, aucun refus n'ouvre la porte : le premier
+#: résultat testnet est une MESURE À QUALIFIER. La forme admise sera revue
+#: et gelée par une révision hashée avant qu'un run puisse passer.
+PERMISSION_SIGNATURES: tuple = ()
 
 
 class PreLiveGate:
@@ -54,7 +70,8 @@ class PreLiveGate:
     qui permet de compter les appels.
     """
 
-    def __init__(self, *, withdrawal, account, network, journal_path=None):
+    def __init__(self, *, withdrawal, account, network, journal_path=None,
+                 permission_signatures=PERMISSION_SIGNATURES):
         #: LA PORTE NE TIENT PAS LE SIGNATAIRE. Elle tient l'adaptateur —
         #: la dernière frontière avant l'exchange — et rien d'autre :
         #: partager un signataire ne prouve pas qu'un appel a eu lieu, et
@@ -63,6 +80,9 @@ class PreLiveGate:
         self.account = account
         self.network = network
         self.journal_path = journal_path
+        #: Injectable pour que le chemin PASS soit prouvable ; vide en
+        #: production, et déclaré comme tel.
+        self.permission_signatures = tuple(permission_signatures)
 
     # -------------------------------------------------- le retrait tenté
 
@@ -85,30 +105,50 @@ class PreLiveGate:
 
     @staticmethod
     def _out(outcome, why) -> dict:
-        return {"outcome": outcome, "passed": outcome == REFUSED,
+        return {"outcome": outcome, "passed": outcome == REFUSED_PERMISSION,
                 "why": _redact(str(why))[:300]}
 
     def _read(self, answer) -> dict:
-        """Ranger une réponse de retrait. Ce qui n'est pas un refus lisible
-        n'est jamais un refus."""
+        """Ranger une réponse de retrait.
+
+        DEUX ENVELOPPES SEULEMENT SONT RECONNUES, et ce sont celles de
+        l'endpoint : `{"status": "ok", "response": {…}}` — l'exchange a
+        laissé faire — et `{"status": "err", "response": "<raison>"}` — il a
+        refusé, et il dit pourquoi. Toute autre enveloppe est INCONNUE.
+
+        Aucune forme nichée n'est empruntée aux ordres : §2ter.4.2 décrit
+        `statuses[i].error` pour un ORDRE, et rien ne dit qu'un refus de
+        retrait la prenne. L'emprunter ferait répondre à une question par la
+        règle d'une autre.
+
+        ET TOUS LES REFUS NE SE VALENT PAS. Un mauvais montant, des frais,
+        un solde, un compte inconnu sont des refus qui ne prouvent RIEN sur
+        la permission de la clé d'agent. Seule une signature déclarée
+        l'établit ; tout le reste est une mesure à qualifier.
+        """
         if not isinstance(answer, dict) or "status" not in answer:
             return self._out(UNKNOWN, f"réponse illisible : {answer!r}")
-        body = answer.get("response")
-        if str(answer["status"]) != "ok":
-            # Enveloppe de refus : elle doit porter sa raison. Une
-            # enveloppe vide ne dit pas POURQUOI, donc elle n'établit rien.
-            if body:
-                return self._out(REFUSED, body)
-            return self._out(UNKNOWN, f"refus sans raison lisible : {answer!r}")
-        if not isinstance(body, dict):
-            return self._out(UNKNOWN, f"corps de réponse illisible : {body!r}")
-        data = body.get("data")
-        statuses = data.get("statuses") if isinstance(data, dict) else None
-        for status in statuses if isinstance(statuses, list) else ():
-            if isinstance(status, dict) and status.get("error"):
-                return self._out(REFUSED, status["error"])
-        # Lisible, et ce n'est pas un refus : l'exchange a laissé faire.
-        return self._out(ACCEPTED, "l'exchange n'a pas refusé le retrait")
+        status, body = str(answer["status"]), answer.get("response")
+        if status == "ok":
+            if not isinstance(body, dict):
+                return self._out(UNKNOWN,
+                                 f"corps de réponse illisible : {body!r}")
+            if _carries_an_error(body):
+                # Une enveloppe `ok` qui porte quand même une erreur : on ne
+                # la LIT pas comme un refus — aucune source ne dit qu'un
+                # refus de retrait prend cette forme — et on ne peut pas
+                # affirmer l'inverse non plus. C'est INCONNU.
+                return self._out(UNKNOWN,
+                                 f"enveloppe `ok` portant une erreur : {body!r}")
+            return self._out(ACCEPTED, "l'exchange n'a pas refusé le retrait")
+        if status != "err":
+            return self._out(UNKNOWN, f"enveloppe inattendue : {answer!r}")
+        if not isinstance(body, str) or not body.strip():
+            return self._out(UNKNOWN,
+                             f"refus sans raison lisible : {answer!r}")
+        if any(signature in body for signature in self.permission_signatures):
+            return self._out(REFUSED_PERMISSION, body)
+        return self._out(TO_QUALIFY, body)
 
     # ------------------------------------- l'INCONNU, relu DU JOURNAL
 
@@ -135,4 +175,16 @@ class PreLiveGate:
         residual = self.undetermined()
         return {"network": self.network, "account": self.account,
                 "withdrawal": withdrawal, "undetermined": residual,
-                "green": bool(withdrawal["passed"]) and residual == []}
+                "green": withdrawal["outcome"] == REFUSED_PERMISSION
+                and residual == []}
+
+
+def _carries_an_error(body) -> bool:
+    """Le corps porte-t-il une erreur, où qu'elle soit ? On ne la classe
+    pas — on constate seulement qu'on ne comprend pas la réponse."""
+    if body.get("error"):
+        return True
+    data = body.get("data")
+    statuses = data.get("statuses") if isinstance(data, dict) else None
+    return any(isinstance(status, dict) and status.get("error")
+               for status in (statuses if isinstance(statuses, list) else ()))

@@ -95,7 +95,7 @@ Hyperliquid ([dossier §9](machine/EXECUTION-PROPRIETES.md)). **L3 · sonde test
 livrée le 2026-09-04, PR ouverte, en attente de revue** — porte pré-live
 (retrait tenté, quatre issues, une seule vaut PASS), runner de sonde de
 classe C (séquence, identités, publication, et aucun résultat fabriqué hors
-ligne), gel de L1/L2 rendu vérifiable octet pour octet. 389 tests verts, 94
+ligne), gel de L1/L2 rendu vérifiable octet pour octet. 443 tests verts, 107
 mutations 0 survivante, 11 fichiers, aucun appel réel
 ([plan](machine/L3-PLAN.md), [dossier §10](machine/EXECUTION-PROPRIETES.md)).
 **Les mesures de classe C exigent l'exchange : le plan d'exécution externe

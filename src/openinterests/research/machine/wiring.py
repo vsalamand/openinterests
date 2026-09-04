@@ -28,8 +28,9 @@ appel involontaire, jamais un « vert par absence ».
 """
 from __future__ import annotations
 
+from .execution import ExecutionRefusal, read_quantity
 from .hl_transport import HyperliquidTransport
-from .prelive import PreLiveGate
+from .prelive import PERMISSION_SIGNATURES, PreLiveGate
 
 
 class Wiring:
@@ -42,18 +43,30 @@ class Wiring:
 
     def __init__(self, *, network, account_address=None, signer=None,
                  withdrawal=None, withdrawal_amount=None, http=None,
-                 i_know_this_is_real=False, journal_path=None):
+                 i_know_this_is_real=False, journal_path=None,
+                 permission_signatures=PERMISSION_SIGNATURES):
         self.transport = HyperliquidTransport(
             network, account_address=account_address, signer=signer,
             i_know_this_is_real=i_know_this_is_real, http=http)
         self.network = self.transport.network
         self.account = self.transport.account_address
+        # UN MONTANT QUI N'EN EST PAS UN NE PART PAS, et il est refusé
+        # ICI — avant qu'aucun adaptateur existe, donc avant tout appel.
+        # Un booléen, un zéro, un négatif, un `NaN` ou une chaîne ne
+        # dimensionnent aucun retrait.
+        if withdrawal_amount is not None \
+                and read_quantity(withdrawal_amount) is None:
+            raise ExecutionRefusal(
+                f"montant de retrait inexploitable ({withdrawal_amount!r}) — "
+                "un retrait est un mouvement d'argent, et rien ne part sur "
+                "une valeur qu'on ne sait pas lire")
         self.withdrawal_amount = withdrawal_amount
         self.gate = PreLiveGate(
             withdrawal=withdrawal if withdrawal is not None
             else self._withdrawal_adapter(),
             account=self.account, network=self.network,
-            journal_path=journal_path)
+            journal_path=journal_path,
+            permission_signatures=permission_signatures)
 
     @property
     def signer(self):

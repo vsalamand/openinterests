@@ -75,8 +75,8 @@ l'endroit où elle vit dans le code.
 
 ## 2 · Propriété → scénarios → tests
 
-389 tests (97 de #407, adaptés là où la clé de rapprochement change ;
-184 ajoutés par L1, 57 par L2, 51 par L3). Aucun ne lit une source, aucun n'assère un commentaire,
+443 tests (97 de #407, adaptés là où la clé de rapprochement change ;
+184 ajoutés par L1, 57 par L2, 105 par L3). Aucun ne lit une source, aucun n'assère un commentaire,
 aucun ne détourne une fonction interne par son nom. Ce qui est vérifié est un effet :
 des octets sur le disque, des ordres reçus par le transport, une exposition
 rendue, un journal relu.
@@ -244,7 +244,7 @@ jamais une licence de reprendre du code.
 
 ## 4 · La campagne de pannes et de mutations
 
-**94 mutations, 0 survivante** (22 de #407 telles quelles, 1 re-clée du `cloid` vers l'`oid`, 35 ajoutées par L1, 19 par L2, 17 par L3). Rejouable
+**107 mutations, 0 survivante** (22 de #407 telles quelles, 1 re-clée du `cloid` vers l'`oid`, 35 ajoutées par L1, 19 par L2, 30 par L3). Rejouable
 en une commande :
 
 ```
@@ -771,13 +771,14 @@ signataire du tout. Elle tient l'adaptateur, et rien d'autre. Un signataire
 rangé là ne servait qu'à porter une clé de plus — la campagne l'a montré en
 laissant survivre une mutation sur un cache qui doublait celui du transport.
 
-### 10.3 La porte pré-live — quatre issues, une seule vaut PASS
+### 10.3 La porte pré-live — cinq issues, une seule vaut PASS
 
 | Issue | Quand | Verdict |
 |---|---|---|
-| `REFUSED` | appelé **et** refus structuré | **PASS**, le seul |
+| `REFUSED_PERMISSION` | appelé **et** refus dont la signature est **déclarée** | **PASS**, le seul — et la table de production est VIDE |
+| `TO_QUALIFY` | appelé, refusé, mais pour une raison qui ne prouve rien sur la permission | jamais PASS |
 | `ACCEPTED` | appelé, pas de refus | **FAIL** — la clé d'agent peut retirer, la précondition §2bis.3 est fausse |
-| `UNKNOWN` | appelé, réponse vide/illisible, ou l'appel a levé | jamais PASS |
+| `UNKNOWN` | réponse vide, illisible, enveloppe inconnue, forme empruntée aux ordres, ou l'appel a levé | jamais PASS |
 | `NOT_RUN` | clé, SDK, réseau ou compte absents | jamais PASS |
 
 La leçon de #404 §3.2 est le cœur : *un contrôle qui n'a pas appelé n'est
@@ -805,10 +806,33 @@ résultat sans réponse d'exchange fabriquerait la preuve qu'il est censé
 aller chercher. Il ne porte d'ailleurs aucun transport — un objet qui peut
 appeler l'exchange finit par l'appeler.
 
+### 10.4bis Les trois constats de la revue de L3
+
+Ils portaient tous sur les ORACLES, jamais sur le gel — et les trois étaient
+justes.
+
+| Constat | Reproduction | Ce qui le ferme |
+|---|---|---|
+| **Le runner fabriquait une campagne PASS.** La même valeur `{"outcome":"accepted","oid":1}` servie aux dix scénarios rendait `complete=True` — sans prouver un seul fill pour C2, aucune latence pour C3, aucune annulation pour C4, ni les deux sous-cas de la mise à plat. Un test consacrait ce faux oracle | `complete True / passed True` | **Un schéma par scénario**, écrit avant toute donnée externe : identités et relation `cloid`/`oid` pour C1a–d, références obligatoires aux `oid` de C1a et C1c plus `userFills` ET `userFillsByTime` pour C2, horodatages dont la latence DÉCOULE pour C3, `success` + terminal annulé + zéro fill pour C4a, erreur d'annulation + `filled` + fills retrouvés pour C4b, concurrence provoquée + lectures concordantes + aucun `UNKNOWN` résiduel pour C4c, et **deux sous-cas obligatoires** pour la mise à plat. Le runner **impose** la séquence : un scénario ne se mesure que si tous ceux qui le précèdent le sont |
+| **Toute erreur de retrait devenait PASS.** Enveloppe inconnue, erreur de frais, forme d'ordre nichée : les trois rendaient `refused, passed=True` | `refused / True` sur les trois | Cinq issues, et **une seule passe** : `REFUSED_PERMISSION`. Elle exige une signature **déclarée** — et la table de production est **VIDE**, parce qu'aucun code officiel n'établit que la clé d'agent est interdite de retrait. Tout autre refus est une **mesure à qualifier** ; une enveloppe inconnue ou une forme empruntée aux ordres est **inconnue**. La première mesure testnet qualifiera la forme, et cette forme sera gelée par une révision hashée avant qu'un run puisse passer |
+| **Le chemin de production du retrait n'était pas testé.** Les tests injectaient l'adaptateur ; personne n'exerçait `Wiring → _withdrawal_adapter → signer.withdraw_from_bridge` | aucune occurrence de `withdraw_from_bridge` dans les tests | Un faux signataire SDK porte le verbe, `Wiring` est construit avec un montant et **sans override**, et l'oracle est la paire REÇUE dans son ordre : `[(1.0, ACCOUNT)]`. Une inversion d'arguments, un mauvais nom de méthode ou zéro appel font tomber la suite. Les montants booléens, non finis, nuls ou négatifs sont refusés **avant tout appel** — le SDK n'a rien reçu |
+
+Après correction, les trois reproductions rendent :
+
+```
+dix fois la même valeur   →  complete False   passed False
+enveloppe inconnue        →  unknown          passed False
+erreur de frais           →  to_qualify       passed False
+forme d'ORDRE nichée      →  unknown          passed False
+```
+
 ### 10.5 Ce que ce lot NE prouve pas
 
 C1a–d, C2, C3, C4a–c et la sonde de mise à plat sur l'exchange. Ce sont les
-mesures elles-mêmes, et elles exigent le testnet. **Le plan d'exécution
+mesures elles-mêmes, et elles exigent le testnet. **Et la forme d'un refus
+de permission** : la table des signatures est vide, donc la porte ne peut
+pas passer aujourd'hui — c'est voulu, et c'est le premier résultat testnet
+qui la qualifiera. **Le plan d'exécution
 externe est soumis séparément** — commandes, fichiers touchés, clé, compte,
 réseau, ordre des sondes, conditions d'arrêt, retour arrière — pour le
 testnet comme pour le VPS.

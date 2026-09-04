@@ -32,7 +32,9 @@ import subprocess
 import time
 from pathlib import Path
 
-from .execution import client_id, read_oid
+from .execution import (STATUS_CANCELLED, STATUS_EXECUTED, STATUS_ABSENT,
+                        STATUS_UNCLASSIFIED, TERMINAL_STATUS,
+                        classify_status, client_id, read_oid)
 
 #: Les scénarios, dans l'ordre où ils doivent tourner. C2 se lit sur les
 #: ordres de C1 ; C4 exige un accusé perdu comme C1d ; la sonde de mise à
@@ -66,6 +68,145 @@ WHAT = {
 #: Les deux seuls états d'un scénario. Il n'y a pas d'« à peu près mesuré ».
 NOT_MEASURED = "non mesuré"
 PASSED = "pass"
+
+#: Les preuves qu'un scénario doit RÉFÉRENCER, en plus de le précéder.
+#: C2 se lit sur les `oid` de C1a et C1c : sans eux, ses fills ne se
+#: rattachent à rien.
+REFERENCES = {"C2": ("C1a", "C1c")}
+
+
+def _num(value):
+    """Un nombre fini, ou `None`. Un booléen n'est pas un nombre."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value) if value == value and abs(value) != float("inf") \
+        else None
+
+
+def _text(value):
+    return value if isinstance(value, str) and value.strip() else None
+
+
+def _rows(value, oids):
+    """Des lignes d'exécution rapprochées par `oid`, et rien d'autre."""
+    if not isinstance(value, list) or not value:
+        return False
+    return all(isinstance(row, dict) and read_oid(row.get("oid")) in oids
+               for row in value)
+
+
+def _flat_case(case, ) -> bool:
+    """Un sous-cas de la sonde de mise à plat : bloqué, `oid` terminaux,
+    position nulle, aucun ordre ouvert. Il en manque un, il n'a pas fini
+    plat."""
+    if not isinstance(case, dict) or case.get("block") is not True:
+        return False
+    oids = case.get("terminal_oids")
+    if not isinstance(oids, list) or not oids \
+            or any(read_oid(o) is None for o in oids):
+        return False
+    position = _num(case.get("position"))
+    return position == 0.0 and case.get("open_orders") == []
+
+
+def _c1(evidence, step, wanted) -> bool:
+    """C1a–c : même identité, même `oid` de l'accusé à `orderStatus`, et le
+    statut attendu."""
+    if not isinstance(evidence, dict) \
+            or evidence.get("cloid") != step["cloid"]:
+        return False
+    ack, seen = read_oid(evidence.get("ack_oid")), \
+        read_oid(evidence.get("status_oid"))
+    return (ack is not None and ack == seen
+            and classify_status(evidence.get("status")) == wanted)
+
+
+def _validate(name, evidence, step, seen) -> bool:
+    """LE SCHÉMA DU SCÉNARIO, et il n'y en a pas deux pareils.
+
+    Une preuve générique — « accepté, voici un `oid` » — ne mesure ni les
+    fills de C2, ni la latence de C3, ni les annulations de C4, ni les deux
+    sous-cas de la mise à plat. Servie aux dix, elle fabriquerait une
+    campagne entière sans rien établir.
+    """
+    if name == "C1a":
+        return _c1(evidence, step, STATUS_EXECUTED)
+    if name == "C1b":
+        return _c1(evidence, step, STATUS_CANCELLED) \
+            and evidence.get("fills") == []
+    if name == "C1c":
+        if not _c1(evidence, step, STATUS_CANCELLED):
+            return False
+        got, total = _num(evidence.get("filled_qty")), \
+            _num(evidence.get("total_qty"))
+        return got is not None and total is not None and 0 < got < total
+    if name == "C1d":
+        if not isinstance(evidence, dict) \
+                or evidence.get("cloid") != step["cloid"] \
+                or evidence.get("ack") != "lost":
+            return False
+        attempts = _num(evidence.get("attempts"))
+        return (read_oid(evidence.get("status_oid")) is not None
+                and classify_status(evidence.get("status"))
+                not in (STATUS_ABSENT, STATUS_UNCLASSIFIED)
+                and attempts is not None and attempts >= 1)
+    if name == "C2":
+        if not isinstance(evidence, dict):
+            return False
+        wanted = [read_oid(seen["C1a"].get("status_oid")),
+                  read_oid(seen["C1c"].get("status_oid"))]
+        oids = evidence.get("oids")
+        if not isinstance(oids, list) \
+                or sorted(read_oid(o) for o in oids
+                          if read_oid(o) is not None) != sorted(wanted):
+            return False
+        return (_rows(evidence.get("user_fills"), set(wanted))
+                and _rows(evidence.get("user_fills_by_time"), set(wanted))
+                and evidence.get("partial") is True
+                and evidence.get("total") is True
+                and evidence.get("reduce_only") is True)
+    if name == "C3":
+        if not isinstance(evidence, dict):
+            return False
+        ack, first = _num(evidence.get("ack_at")), \
+            _num(evidence.get("first_seen_at"))
+        latency = _num(evidence.get("latency_s"))
+        if ack is None or first is None or latency is None:
+            return False
+        # La latence DÉCOULE de ses horodatages ; un nombre qui ne s'y
+        # rattache pas n'est pas une mesure.
+        return first >= ack and latency >= 0 and abs(latency - (first - ack)) \
+            <= 1e-9
+    if name == "C4a":
+        return (_c1({**(evidence or {}), "ack_oid": (evidence or {})
+                     .get("status_oid", 1), "status_oid":
+                     (evidence or {}).get("status_oid", 1)},
+                    step, STATUS_CANCELLED)
+                and evidence.get("cancel") == "success"
+                and evidence.get("fills") == [])
+    if name == "C4b":
+        if not isinstance(evidence, dict) \
+                or evidence.get("cloid") != step["cloid"]:
+            return False
+        oid = read_oid(evidence.get("status_oid"))
+        return (oid is not None and _text(evidence.get("cancel_error"))
+                and classify_status(evidence.get("status")) == STATUS_EXECUTED
+                and _rows(evidence.get("fills"), {oid}))
+    if name == "C4c":
+        if not isinstance(evidence, dict) \
+                or evidence.get("cloid") != step["cloid"]:
+            return False
+        return (evidence.get("concurrent") is True
+                and classify_status(evidence.get("status")) in TERMINAL_STATUS
+                and isinstance(evidence.get("fills"), list)
+                and _num(evidence.get("position")) is not None
+                and evidence.get("concluded_before") is False
+                and evidence.get("residual_unknown") == [])
+    if name == "flat":
+        return (isinstance(evidence, dict)
+                and _flat_case(evidence.get("lost_ack"))
+                and _flat_case(evidence.get("restart")))
+    return False
 
 
 class Probe:
@@ -112,10 +253,19 @@ class Probe:
                 f"scénario hors classe C : {unknown} — « aucune sonde hors "
                 f"classe C » (§2quater.6). Attendus : {list(SCENARIOS)}")
 
-        scenarios = []
-        for step in self.plan():
-            measure = measures.get(step["scenario"])
-            usable = _is_usable(measure)
+        scenarios, seen = [], {}
+        for index, step in enumerate(self.plan()):
+            name = step["scenario"]
+            measure = measures.get(name)
+            # LE RUNNER IMPOSE LA SÉQUENCE, il ne se contente pas de
+            # l'afficher : un scénario ne se mesure que si TOUS ceux qui le
+            # précèdent le sont déjà. Une mesure arrivée hors d'ordre ne se
+            # rattache à rien — et l'ordre est celui dont les lectures ont
+            # besoin, pas une préférence.
+            ready = all(prior in seen for prior in SCENARIOS[:index])
+            usable = ready and _validate(name, measure, step, seen)
+            if usable:
+                seen[name] = measure
             scenarios.append({**step,
                               "status": PASSED if usable else NOT_MEASURED,
                               "evidence": measure if usable else None})
@@ -127,14 +277,6 @@ class Probe:
                 .strftime("%Y-%m-%dT%H:%M:%SZ"),
                 "scenarios": scenarios, "complete": complete,
                 "passed": complete}
-
-
-def _is_usable(measure) -> bool:
-    """Une mesure exploitable : l'exchange a accepté, et il a rendu l'`oid`
-    par lequel tout le reste se rapproche (§2ter.3)."""
-    return (isinstance(measure, dict)
-            and measure.get("outcome") == "accepted"
-            and read_oid(measure.get("oid")) is not None)
 
 
 def _head() -> str:

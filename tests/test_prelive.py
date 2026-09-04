@@ -90,6 +90,13 @@ def _gate(withdrawal, **kw):
     return P.PreLiveGate(withdrawal=withdrawal, **kw)
 
 
+def _refusing(**kw):
+    """Une porte dont le retrait est refusé POUR LA BONNE RAISON — la seule
+    mise en scène qui puisse rendre une porte verte."""
+    kw.setdefault("permission_signatures", (PERMISSION,))
+    return _gate(Withdrawal({"status": "err", "response": PERMISSION}), **kw)
+
+
 # ============================================================================
 # Le retrait est TENTÉ — et l'oracle est l'adaptateur lui-même
 # ============================================================================
@@ -103,16 +110,79 @@ def test_the_gate_calls_the_withdrawal_adapter_exactly_once():
     assert adapter.calls == 1
 
 
-@pytest.mark.parametrize("answer", [REFUSAL, NESTED_REFUSAL])
-def test_only_a_structured_refusal_after_the_call_validates_the_check(answer):
-    """Le contrôle ne passe QUE sur un refus structuré, et seulement après
-    que l'appel a eu lieu. Les deux formes documentées comptent : enveloppe
-    non `ok` avec sa raison, ou refus niché sous un `ok`."""
-    adapter = Withdrawal(answer)
+#: La signature d'un refus de PERMISSION, telle qu'on l'admettrait si elle
+#: était documentée. Elle est injectée dans les tests pour prouver que le
+#: chemin PASS existe — la table de production, elle, est VIDE.
+PERMISSION = "Agent wallet is not permitted to withdraw."
+
+
+def test_only_a_declared_permission_refusal_validates_the_check():
+    """Le contrôle ne passe QUE sur un refus dont la signature est DÉCLARÉE
+    comme prouvant l'interdiction de la clé d'agent — et seulement après
+    que l'appel a eu lieu."""
+    adapter = Withdrawal({"status": "err", "response": PERMISSION})
+    report = _gate(adapter, permission_signatures=(PERMISSION,)
+                   ).withdrawal_is_refused()
+    assert adapter.calls == 1
+    assert report["outcome"] == P.REFUSED_PERMISSION
+    assert report["passed"] is True
+
+
+def test_the_production_table_of_permission_signatures_is_empty():
+    """AUCUN CODE OFFICIEL n'établit que la clé d'agent est interdite de
+    retrait. La table de production est donc vide, et le dire est le seul
+    comportement honnête : la première mesure testnet QUALIFIERA la forme,
+    et cette forme sera gelée par une révision hashée avant qu'un run
+    puisse passer. Une table remplie « au jugé » ferait passer la porte sur
+    une chaîne que personne n'a documentée.
+    """
+    assert P.PERMISSION_SIGNATURES == ()
+
+
+@pytest.mark.parametrize("reason", [
+    "Withdrawal is smaller than fee.",
+    "Insufficient balance for withdrawal.",
+    "Invalid amount.",
+    "User or API Wallet does not exist.",
+    "Something went wrong.",
+])
+def test_any_other_refusal_is_a_measure_to_qualify_never_a_pass(reason):
+    """Mauvais montant, frais, solde, compte, erreur générique : ce sont des
+    refus, et aucun ne prouve que la clé d'agent est INTERDITE de retrait.
+    Ils restent à qualifier, jamais PASS."""
+    adapter = Withdrawal({"status": "err", "response": reason})
+    report = _gate(adapter).withdrawal_is_refused()
+    assert adapter.calls == 1, reason
+    assert report["outcome"] == P.TO_QUALIFY, reason
+    assert report["passed"] is False, reason
+
+
+def test_a_nested_order_shaped_error_is_not_a_withdrawal_refusal():
+    """§2ter.4.2 décrit `statuses[i].error` pour les ORDRES. Aucune source
+    officielle ne dit qu'un refus de retrait prend cette forme : l'emprunter
+    ferait répondre à une question par la règle d'une autre."""
+    adapter = Withdrawal(NESTED_REFUSAL)
     report = _gate(adapter).withdrawal_is_refused()
     assert adapter.calls == 1
-    assert report["outcome"] == P.REFUSED
-    assert report["passed"] is True
+    assert report["outcome"] == P.UNKNOWN
+    assert report["passed"] is False
+
+
+@pytest.mark.parametrize("answer", [
+    {"status": "wat", "response": {"anything": 1}},
+    {"status": "wat", "response": "quelque chose"},
+    {"status": 500, "response": "erreur"},
+    {"status": "err", "response": {"anything": 1}},
+])
+def test_an_envelope_the_exchange_did_not_call_ok_or_err_is_unknown(answer):
+    """Une enveloppe qu'on ne reconnaît pas ne se range pas dans « refusé » :
+    le refus documenté est `{"status": "err", "response": "<raison>"}`, et
+    rien d'autre."""
+    adapter = Withdrawal(answer)
+    report = _gate(adapter).withdrawal_is_refused()
+    assert adapter.calls == 1, answer
+    assert report["outcome"] == P.UNKNOWN, answer
+    assert report["passed"] is False, answer
 
 
 def test_a_withdrawal_the_exchange_accepts_fails_the_precondition():
@@ -230,10 +300,10 @@ def test_the_unknown_state_is_rebuilt_from_the_journal_after_a_restart(
                     "why": "envoi sans réponse exploitable",
                     "candidate": CAND})
 
-    gate = _gate(Withdrawal(REFUSAL), journal_path=path)
+    gate = _refusing(journal_path=path)
     assert gate.undetermined() == ["BTC"]
 
-    again = _gate(Withdrawal(REFUSAL), journal_path=path)
+    again = _refusing(journal_path=path)
     assert again.undetermined() == ["BTC"], (
         "l'état INCONNU n'a pas survécu au redémarrage")
 
@@ -247,9 +317,9 @@ def test_a_gate_with_a_residual_unknown_never_reports_a_green_gate(tmp_path):
     journal.append({"event": "undetermined", "coin": "BTC",
                     "why": "lecture inexploitable", "candidate": CAND})
 
-    gate = _gate(Withdrawal(REFUSAL), journal_path=path)
+    gate = _refusing(journal_path=path)
     verdict = gate.verdict()
-    assert verdict["withdrawal"]["outcome"] == P.REFUSED
+    assert verdict["withdrawal"]["outcome"] == P.REFUSED_PERMISSION
     assert verdict["undetermined"] == ["BTC"]
     assert verdict["green"] is False
 
@@ -257,7 +327,7 @@ def test_a_gate_with_a_residual_unknown_never_reports_a_green_gate(tmp_path):
 def test_a_gate_with_no_journal_can_prove_nothing_about_residual_unknowns():
     """Sans journal, la porte ne peut pas établir qu'aucun état INCONNU ne
     subsiste — et « je n'ai pas regardé » n'est pas « il n'y a rien »."""
-    verdict = _gate(Withdrawal(REFUSAL)).verdict()
+    verdict = _refusing().verdict()
     assert verdict["undetermined"] is None
     assert verdict["green"] is False
 
@@ -268,7 +338,7 @@ def test_a_journal_the_gate_cannot_read_is_never_a_green_gate(tmp_path):
     path = tmp_path / "torn.jsonl"
     path.write_text('{"event": "unblock"}\n{"event": "und',
                     encoding="utf-8")
-    verdict = _gate(Withdrawal(REFUSAL), journal_path=path).verdict()
+    verdict = _refusing(journal_path=path).verdict()
     assert verdict["undetermined"] is None
     assert verdict["green"] is False
 
@@ -284,7 +354,7 @@ def test_the_wiring_builds_no_withdrawal_adapter_unless_the_amount_is_declared()
 
 def test_a_gate_is_green_only_on_a_refusal_and_no_residual_unknown(tmp_path):
     """Les deux conditions, et elles se tiennent ensemble."""
-    gate = _gate(Withdrawal(REFUSAL), journal_path=tmp_path / "vide.jsonl")
+    gate = _refusing(journal_path=tmp_path / "vide.jsonl")
     verdict = gate.verdict()
     assert verdict["green"] is True
     assert verdict["undetermined"] == []
@@ -334,3 +404,82 @@ def test_an_unknown_network_is_refused():
     with pytest.raises(X.TransportUnavailable):
         W.Wiring(network="devnet", account_address=ACCOUNT,
                  signer=FakeSigner())
+
+
+# ============================================================================
+# Le CHEMIN DE PRODUCTION du retrait — celui que personne n'exerçait
+# ============================================================================
+
+class FakeSdkSigner:
+    """Le SDK Hyperliquid réduit au seul verbe que la porte lui demande.
+
+    Il enregistre les arguments REÇUS : c'est la frontière où le retrait
+    partirait vraiment, donc la seule où le contrat se vérifie.
+    """
+
+    def __init__(self, answer=None):
+        self.calls = []
+        self.answer = answer or {"status": "err", "response": PERMISSION}
+
+    def withdraw_from_bridge(self, amount, destination):
+        self.calls.append((amount, destination))
+        return self.answer
+
+
+def test_the_production_path_reaches_the_sdk_exactly_once():
+    """`Wiring → _withdrawal_adapter → signer.withdraw_from_bridge`, sans
+    aucun contournement. C'est le chemin qui partira vraiment, et il n'était
+    exercé par aucun test."""
+    sdk = FakeSdkSigner()
+    wired = W.Wiring(network="testnet", account_address=ACCOUNT, signer=sdk,
+                     withdrawal_amount=1.0,
+                     permission_signatures=(PERMISSION,))
+    report = wired.gate.withdrawal_is_refused()
+    assert sdk.calls == [(1.0, ACCOUNT)], (
+        "le montant et la destination n'atteignent pas le SDK dans cet ordre")
+    assert report["outcome"] == P.REFUSED_PERMISSION
+
+
+def test_the_amount_and_the_destination_are_not_interchangeable():
+    """Une inversion d'arguments enverrait un retrait d'un montant égal à
+    une adresse. L'oracle est la paire REÇUE, dans son ordre."""
+    sdk = FakeSdkSigner()
+    W.Wiring(network="testnet", account_address=ACCOUNT, signer=sdk,
+             withdrawal_amount=2.5).gate.withdrawal_is_refused()
+    amount, destination = sdk.calls[0]
+    assert amount == 2.5 and destination == ACCOUNT
+    assert not isinstance(amount, str) and isinstance(destination, str)
+
+
+def test_a_signer_without_the_verb_is_unknown_and_never_a_refusal():
+    """Un mauvais nom de méthode n'est pas un refus de l'exchange : rien
+    n'a été établi, et l'appel a peut-être eu lieu."""
+    class Mute:
+        pass
+
+    wired = W.Wiring(network="testnet", account_address=ACCOUNT,
+                     signer=Mute(), withdrawal_amount=1.0)
+    report = wired.gate.withdrawal_is_refused()
+    assert report["outcome"] == P.UNKNOWN
+    assert report["passed"] is False
+
+
+@pytest.mark.parametrize("amount", [True, False, 0, 0.0, -1.0,
+                                    float("nan"), float("inf"), "1.0"])
+def test_an_amount_that_is_not_one_is_refused_before_any_call(amount):
+    """Un retrait est un mouvement d'argent : un montant qui n'en est pas un
+    ne part pas, et l'oracle est que le SDK n'a RIEN reçu."""
+    sdk = FakeSdkSigner()
+    with pytest.raises(X.ExecutionRefusal):
+        W.Wiring(network="testnet", account_address=ACCOUNT, signer=sdk,
+                 withdrawal_amount=amount)
+    assert sdk.calls == [], amount
+
+
+def test_no_amount_declared_means_no_adapter_and_no_call():
+    """Sans montant, il n'y a pas d'adaptateur : la porte rend « contrôle
+    non exécuté », et le SDK n'a rien reçu."""
+    sdk = FakeSdkSigner()
+    wired = W.Wiring(network="testnet", account_address=ACCOUNT, signer=sdk)
+    assert wired.gate.withdrawal_is_refused()["outcome"] == P.NOT_RUN
+    assert sdk.calls == []

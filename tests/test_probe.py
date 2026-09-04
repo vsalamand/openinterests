@@ -108,8 +108,51 @@ def test_two_networks_never_share_an_identity():
 
 
 # ============================================================================
-# La publication — cinq champs, et aucun résultat fabriqué
+# La publication — cinq champs, et aucune preuve fabriquée
 # ============================================================================
+
+def _evidence(probe):
+    """Un jeu de preuves COMPLET et cohérent, une par scénario.
+
+    Chacune porte ce que §2ter.5 exige d'elle — pas un « accepté » générique.
+    Les tests qui suivent dégradent UN champ à la fois : c'est la seule
+    manière de montrer que le validateur regarde vraiment ce champ-là.
+    """
+    cloid = {step["scenario"]: step["cloid"] for step in probe.plan()}
+    oid = {name: 7000 + i for i, name in enumerate(CLASS_C)}
+    return {
+        "C1a": {"cloid": cloid["C1a"], "ack_oid": oid["C1a"],
+                "status_oid": oid["C1a"], "status": "filled"},
+        "C1b": {"cloid": cloid["C1b"], "ack_oid": oid["C1b"],
+                "status_oid": oid["C1b"], "status": "canceled", "fills": []},
+        "C1c": {"cloid": cloid["C1c"], "ack_oid": oid["C1c"],
+                "status_oid": oid["C1c"], "status": "canceled",
+                "filled_qty": 1.0, "total_qty": 3.0},
+        "C1d": {"cloid": cloid["C1d"], "ack": "lost",
+                "status_oid": oid["C1d"], "status": "filled", "attempts": 3},
+        "C2": {"oids": [oid["C1a"], oid["C1c"]],
+               "user_fills": [{"oid": oid["C1a"], "qty": 2.0},
+                              {"oid": oid["C1c"], "qty": 1.0}],
+               "user_fills_by_time": [{"oid": oid["C1a"], "qty": 2.0},
+                                      {"oid": oid["C1c"], "qty": 1.0}],
+               "partial": True, "total": True, "reduce_only": True},
+        "C3": {"ack_at": 1000.0, "first_seen_at": 1002.5, "latency_s": 2.5},
+        "C4a": {"cloid": cloid["C4a"], "cancel": "success",
+                "status": "canceled", "fills": []},
+        "C4b": {"cloid": cloid["C4b"], "status_oid": oid["C4b"],
+                "cancel_error": "Order was never placed, already canceled, "
+                                "or filled.",
+                "status": "filled",
+                "fills": [{"oid": oid["C4b"], "qty": 1.0}]},
+        "C4c": {"cloid": cloid["C4c"], "concurrent": True,
+                "status": "filled", "fills": [], "position": 0.0,
+                "concluded_before": False, "residual_unknown": []},
+        "flat": {"lost_ack": {"block": True, "terminal_oids": [oid["flat"]],
+                              "position": 0.0, "open_orders": []},
+                 "restart": {"block": True, "terminal_oids": [oid["flat"]],
+                             "position": 0.0, "open_orders": []}},
+    }
+
 
 def test_the_report_publishes_the_five_required_fields():
     """§2ter.5 — « mesure publiée obligatoire : commit, run, réseau, compte
@@ -131,37 +174,137 @@ def test_offline_no_scenario_claims_a_result():
     assert report["passed"] is False
 
 
-@pytest.mark.parametrize("answer", [None, {}, {"outcome": "unknown"},
-                                    {"outcome": "rejected"}, "ok", []])
-def test_a_scenario_without_a_usable_answer_is_never_a_pass(answer):
-    """Une réponse qu'on ne sait pas lire ne mesure rien. La ranger dans
-    « pass » serait un vert par absence, sur la sonde même qui existe
-    parce qu'on ne sait pas."""
-    report = _probe().report(measures={"C1a": answer})
-    got = next(s for s in report["scenarios"] if s["scenario"] == "C1a")
-    assert got["status"] != R.PASSED, answer
-    assert report["passed"] is False, answer
+def test_one_generic_answer_repeated_never_makes_a_campaign():
+    """LE FAUX ORACLE QUE LA REVUE A TROUVÉ, et qu'un test consacrait.
+
+    La même valeur « acceptée » servie aux dix scénarios ne prouve ni les
+    fills de C2, ni la latence de C3, ni les annulations de C4, ni les deux
+    sous-cas de la mise à plat. Chaque scénario a son schéma, et une preuve
+    qui n'est pas la sienne n'en est pas une.
+    """
+    generic = {"outcome": "accepted", "oid": 1}
+    report = _probe().report(measures={s: dict(generic) for s in CLASS_C})
+    assert {s["status"] for s in report["scenarios"]} == {R.NOT_MEASURED}
+    assert report["complete"] is False
+    assert report["passed"] is False
 
 
-def test_a_measure_is_carried_through_with_the_evidence_it_came_with():
-    """Une mesure retenue porte ce que l'exchange a dit. Un « pass » sans
-    la réponse qui le fonde n'est pas revérifiable."""
-    measure = {"outcome": "accepted", "oid": 4242, "status": "filled"}
-    report = _probe().report(measures={"C1a": measure})
-    got = next(s for s in report["scenarios"] if s["scenario"] == "C1a")
-    assert got["status"] == R.PASSED
-    assert got["evidence"] == measure
-    assert report["complete"] is False, (
-        "un seul scénario mesuré ne fait pas une campagne complète")
+def test_a_full_and_coherent_set_of_evidence_makes_a_campaign():
+    """… et à l'inverse, un jeu complet et cohérent passe. Sans ce test, le
+    validateur pourrait tout refuser et paraître correct."""
+    probe = _probe()
+    report = probe.report(measures=_evidence(probe))
+    assert {s["status"] for s in report["scenarios"]} == {R.PASSED}
+    assert report["complete"] is True and report["passed"] is True
 
 
-def test_a_report_is_complete_only_when_every_scenario_is_measured():
-    """La porte pré-live exige les mesures de classe C **publiées**. Une
-    campagne partielle n'ouvre rien."""
-    measure = {"outcome": "accepted", "oid": 1, "status": "filled"}
-    report = _probe().report(measures={s: dict(measure) for s in CLASS_C})
-    assert report["complete"] is True
-    assert report["passed"] is True
+@pytest.mark.parametrize("scenario,field", [
+    ("C1a", "status_oid"), ("C1a", "status"),
+    ("C1b", "fills"), ("C1b", "status"),
+    ("C1c", "filled_qty"), ("C1c", "status"),
+    ("C1d", "ack"), ("C1d", "status_oid"), ("C1d", "attempts"),
+    ("C2", "user_fills"), ("C2", "user_fills_by_time"), ("C2", "oids"),
+    ("C2", "partial"), ("C2", "total"), ("C2", "reduce_only"),
+    ("C3", "ack_at"), ("C3", "first_seen_at"), ("C3", "latency_s"),
+    ("C4a", "cancel"), ("C4a", "fills"),
+    ("C4b", "cancel_error"), ("C4b", "fills"), ("C4b", "status"),
+    ("C4c", "concurrent"), ("C4c", "residual_unknown"),
+    ("C4c", "concluded_before"),
+    ("flat", "lost_ack"), ("flat", "restart"),
+])
+def test_a_missing_field_leaves_its_scenario_unmeasured(scenario, field):
+    """UN CHAMP À LA FOIS. Un validateur qui ne regarde pas un champ le
+    laisse passer, et personne ne le sait — sauf en le retirant."""
+    probe = _probe()
+    evidence = _evidence(probe)
+    evidence[scenario].pop(field)
+    report = probe.report(measures=evidence)
+    got = next(s for s in report["scenarios"] if s["scenario"] == scenario)
+    assert got["status"] == R.NOT_MEASURED, (scenario, field)
+    assert report["passed"] is False
+
+
+def test_c2_must_reference_the_identities_of_c1a_and_c1c():
+    """§2ter.5 — « pour C1a et C1c, chaque fill porte l'`oid` RETROUVÉ ».
+    Des fills sous d'autres identités ne mesurent pas ce lien."""
+    probe = _probe()
+    evidence = _evidence(probe)
+    evidence["C2"]["oids"] = [999_001, 999_002]
+    report = probe.report(measures=evidence)
+    got = next(s for s in report["scenarios"] if s["scenario"] == "C2")
+    assert got["status"] == R.NOT_MEASURED
+
+
+def test_c3_is_a_latency_not_an_identity():
+    """§2ter.5 — C3 est un DÉLAI MESURÉ. Un `oid` ne mesure aucune
+    latence, et c'est la latence qui décide de l'opérabilité du chemin
+    « accusé perdu »."""
+    probe = _probe()
+    evidence = _evidence(probe)
+    evidence["C3"] = {"outcome": "accepted", "oid": 7004}
+    report = probe.report(measures=evidence)
+    got = next(s for s in report["scenarios"] if s["scenario"] == "C3")
+    assert got["status"] == R.NOT_MEASURED
+
+
+def test_c3_refuses_a_latency_that_contradicts_its_own_timestamps():
+    """Une latence qui ne découle pas de ses propres horodatages n'est pas
+    une mesure, c'est un nombre."""
+    probe = _probe()
+    evidence = _evidence(probe)
+    evidence["C3"]["latency_s"] = 99.0
+    report = probe.report(measures=evidence)
+    got = next(s for s in report["scenarios"] if s["scenario"] == "C3")
+    assert got["status"] == R.NOT_MEASURED
+
+
+def test_the_flat_probe_needs_both_of_its_two_cases():
+    """§2quater.2.3 *(b)* — accusé perdu provoqué **et** redémarrage avec
+    position ouverte. Un seul des deux ne mesure pas l'autre."""
+    for missing in ("lost_ack", "restart"):
+        probe = _probe()
+        evidence = _evidence(probe)
+        evidence["flat"].pop(missing)
+        report = probe.report(measures=evidence)
+        got = next(s for s in report["scenarios"] if s["scenario"] == "flat")
+        assert got["status"] == R.NOT_MEASURED, missing
+
+
+@pytest.mark.parametrize("field,bad", [("block", False), ("position", 1.5),
+                                       ("open_orders", [{"oid": 1}]),
+                                       ("terminal_oids", [])])
+def test_the_flat_probe_refuses_a_case_that_did_not_end_flat(field, bad):
+    """Chaque sous-cas exige le blocage, des `oid` terminaux, une position
+    nulle et aucun ordre ouvert. Il en manque un, il n'a pas fini plat."""
+    probe = _probe()
+    evidence = _evidence(probe)
+    evidence["flat"]["restart"][field] = bad
+    report = probe.report(measures=evidence)
+    got = next(s for s in report["scenarios"] if s["scenario"] == "flat")
+    assert got["status"] == R.NOT_MEASURED, field
+
+
+def test_an_evidence_borrowed_from_another_scenario_is_refused():
+    """Une preuve d'un AUTRE scénario n'est pas une preuve : les identités
+    sont distinctes exprès (§2ter.5)."""
+    probe = _probe()
+    evidence = _evidence(probe)
+    evidence["C1b"] = dict(evidence["C1a"])
+    report = probe.report(measures=evidence)
+    got = next(s for s in report["scenarios"] if s["scenario"] == "C1b")
+    assert got["status"] == R.NOT_MEASURED
+
+
+def test_the_runner_imposes_the_sequence_it_publishes():
+    """§2quater.6 point 4 — afficher une liste ordonnée ne suffit pas. Un
+    scénario ne se mesure QUE si tous ceux dont il dépend le sont déjà :
+    C2 se lit sur les ordres de C1, et une mesure de C2 sans eux ne se
+    rattache à rien."""
+    probe = _probe()
+    evidence = _evidence(probe)
+    alone = {"C2": evidence["C2"], "C3": evidence["C3"]}
+    report = probe.report(measures=alone)
+    assert {s["status"] for s in report["scenarios"]} == {R.NOT_MEASURED}
 
 
 def test_a_measure_for_a_scenario_the_spec_does_not_know_is_refused():

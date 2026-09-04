@@ -82,7 +82,7 @@ safety.py        5cc5268f011aee59a00c3c3ca056984440d7ff8da3244d757d9e5ff0a4d60b7
 
 ---
 
-## 3 · La porte pré-live — quatre issues, et une seule vaut PASS
+## 3 · La porte pré-live — cinq issues, et une seule vaut PASS
 
 La leçon de #404 §3.2 est le cœur du contrôle : *un contrôle qui n'a pas
 appelé n'est pas un contrôle*. La livraison rejetée rapportait « retrait
@@ -91,10 +91,19 @@ aurait été celui qui n'appelle rien.
 
 | Issue | Quand | Verdict |
 |---|---|---|
-| `REFUSED` | l'adaptateur a été appelé **et** l'exchange a rendu un refus **structuré** | **PASS** — et c'est le seul |
+| `REFUSED_PERMISSION` | appelé **et** refus dont la signature est **déclarée** comme prouvant l'interdiction de la clé d'agent | **PASS** — et c'est le seul |
+| `TO_QUALIFY` | appelé, refusé, mais pour une raison qui ne prouve rien sur la permission — montant, frais, solde, compte, message générique | jamais PASS |
 | `ACCEPTED` | l'appel a eu lieu, l'exchange n'a pas refusé | **FAIL** — la clé d'agent peut retirer, la précondition est fausse |
-| `UNKNOWN` | l'appel a eu lieu mais la réponse est vide, illisible, ou l'appel a levé | pas de verdict, jamais PASS |
-| `NOT_RUN` | clé absente, SDK absent, réseau non déclaré, compte absent — l'appel n'a **pas** eu lieu | pas de verdict, jamais PASS |
+| `UNKNOWN` | réponse vide, illisible, enveloppe inconnue, forme empruntée aux ordres, ou l'appel a levé | jamais PASS |
+| `NOT_RUN` | clé absente, SDK absent, réseau non déclaré, compte absent — l'appel n'a **pas** eu lieu | jamais PASS |
+
+**Et la table des signatures est VIDE.** Aucun code officiel n'établit que
+la clé d'agent est interdite de retrait — la documentation dit seulement que
+les API wallets « servent uniquement à signer ». La remplir au jugé ferait
+passer la porte sur une chaîne que personne n'a documentée. Tant qu'elle est
+vide, **aucun refus n'ouvre la porte** : le premier résultat testnet est une
+**mesure à qualifier**, et la forme admise sera revue et gelée par une
+révision hashée avant qu'un run puisse passer.
 
 Un refus de retrait n'est **pas** un refus d'ordre : les deux verbes n'ont
 ni le même endpoint ni la même forme documentée. `read_order_answer`
@@ -129,8 +138,9 @@ fabrique aucun résultat d'exchange.
 ## 5 · Critères d'acceptation hors ligne
 
 1. la porte appelle **exactement une fois** l'adaptateur de retrait injecté ;
-2. seule une réponse structurée de refus **produite après cet appel** vaut
-   le contrôle ;
+2. seul un refus dont la signature est **déclarée**, produit **après cet
+   appel**, vaut le contrôle — et la table est vide, donc rien ne passe
+   aujourd'hui ;
 3. clé absente, SDK absent, réseau absent, exception avant ou pendant
    l'appel, réponse vide ou illisible → `NOT_RUN` ou `UNKNOWN`, **jamais**
    « retrait refusé », **jamais** PASS ;

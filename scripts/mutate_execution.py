@@ -655,10 +655,45 @@ MUTATIONS = [
 
     {"property": "L3", "file": G,
      "what": "une enveloppe de refus sans raison suffit",
-     "old": """            if body:
-                return self._out(REFUSED, body)""",
-     "new": """            if True:
-                return self._out(REFUSED, body)"""},
+     "old": """        if not isinstance(body, str) or not body.strip():""",
+     "new": """        if False:"""},
+
+    {"property": "L3", "file": G,
+     "what": "une enveloppe inconnue vaut un refus de permission",
+     "old": """        if status != "err":
+            return self._out(UNKNOWN, f"enveloppe inattendue : {answer!r}")""",
+     "new": """        if status != "err":
+            return self._out(REFUSED_PERMISSION, f"{answer!r}")"""},
+
+    {"property": "L3", "file": G,
+     "what": "n'importe quel refus vaut un refus de PERMISSION",
+     "old": """        return self._out(TO_QUALIFY, body)""",
+     "new": """        return self._out(REFUSED_PERMISSION, body)"""},
+
+    {"property": "L3", "file": G,
+     "what": "une erreur de FRAIS est admise comme preuve de permission",
+     "old": """PERMISSION_SIGNATURES: tuple = ()""",
+     "new": """PERMISSION_SIGNATURES: tuple = ("smaller than fee",)"""},
+
+    {"property": "L3", "file": G,
+     "what": "une erreur de SOLDE est admise comme preuve de permission",
+     "old": """PERMISSION_SIGNATURES: tuple = ()""",
+     "new": """PERMISSION_SIGNATURES: tuple = ("Insufficient balance",)"""},
+
+    {"property": "L3", "file": G,
+     "what": "une erreur de MONTANT est admise comme preuve de permission",
+     "old": """PERMISSION_SIGNATURES: tuple = ()""",
+     "new": """PERMISSION_SIGNATURES: tuple = ("Invalid amount",)"""},
+
+    {"property": "L3", "file": G,
+     "what": "une erreur de COMPTE est admise comme preuve de permission",
+     "old": """PERMISSION_SIGNATURES: tuple = ()""",
+     "new": """PERMISSION_SIGNATURES: tuple = ("does not exist",)"""},
+
+    {"property": "L3", "file": G,
+     "what": "une enveloppe `ok` portant une erreur passe pour une acceptation",
+     "old": """            if _carries_an_error(body):""",
+     "new": """            if False:"""},
 
     {"property": "L3", "file": G,
      "what": "un retrait ACCEPTÉ passe pour un refus",
@@ -667,10 +702,8 @@ MUTATIONS = [
 
     {"property": "L3", "file": G,
      "what": "le secret n'est plus masqué dans le rapport",
-     "old": """        return {"outcome": outcome, "passed": outcome == REFUSED,
-                "why": _redact(str(why))[:300]}""",
-     "new": """        return {"outcome": outcome, "passed": outcome == REFUSED,
-                "why": str(why)[:300]}"""},
+     "old": """                "why": _redact(str(why))[:300]}""",
+     "new": """                "why": str(why)[:300]}"""},
 
     {"property": "L3", "file": G,
      "what": "un journal illisible ne bloque plus la porte",
@@ -688,8 +721,9 @@ MUTATIONS = [
 
     {"property": "L3", "file": G,
      "what": "un INCONNU résiduel n'empêche plus la porte d'être verte",
-     "old": """                "green": bool(withdrawal["passed"]) and residual == []}""",
-     "new": """                "green": bool(withdrawal["passed"])}"""},
+     "old": """                "green": withdrawal["outcome"] == REFUSED_PERMISSION
+                and residual == []}""",
+     "new": """                "green": withdrawal["outcome"] == REFUSED_PERMISSION}"""},
 
     {"property": "L3", "file": W,
      "what": "un adaptateur de retrait existe sans montant déclaré",
@@ -705,10 +739,21 @@ MUTATIONS = [
 
     {"property": "L3", "file": W,
      "what": "le compte de la porte n'est plus celui du transport",
-     "old": """            account=self.account, network=self.network,
-            journal_path=journal_path)""",
-     "new": """            account=None, network=self.network,
-            journal_path=journal_path)"""},
+     "old": """            account=self.account, network=self.network,""",
+     "new": """            account=None, network=self.network,"""},
+
+    {"property": "L3", "file": W,
+     "what": "un montant qui n'en est pas un atteint le SDK",
+     "old": """        if withdrawal_amount is not None \\
+                and read_quantity(withdrawal_amount) is None:""",
+     "new": """        if False:"""},
+
+    {"property": "L3", "file": W,
+     "what": "le montant et la destination sont inversés",
+     "old": """            return self._signing().withdraw_from_bridge(
+                float(self.withdrawal_amount), self.account)""",
+     "new": """            return self._signing().withdraw_from_bridge(
+                self.account, float(self.withdrawal_amount))"""},
 
     {"property": "L3", "file": R,
      "what": "un scénario hors classe C est accepté",
@@ -716,11 +761,35 @@ MUTATIONS = [
      "new": """        if False:"""},
 
     {"property": "L3", "file": R,
-     "what": "une mesure sans `oid` vaut un pass",
-     "old": """    return (isinstance(measure, dict)
-            and measure.get("outcome") == "accepted"
-            and read_oid(measure.get("oid")) is not None)""",
-     "new": """    return isinstance(measure, dict)"""},
+     "what": "n'importe quelle preuve vaut un pass",
+     "old": """            usable = ready and _validate(name, measure, step, seen)""",
+     "new": """            usable = ready and measure is not None"""},
+
+    {"property": "L3", "file": R,
+     "what": "le runner n'impose plus la séquence, il l'affiche",
+     "old": """            ready = all(prior in seen for prior in SCENARIOS[:index])""",
+     "new": """            ready = True"""},
+
+    {"property": "L3", "file": R,
+     "what": "C2 ne référence plus les identités de C1a et C1c",
+     "old": """        if not isinstance(oids, list) \\
+                or sorted(read_oid(o) for o in oids
+                          if read_oid(o) is not None) != sorted(wanted):""",
+     "new": """        if False:"""},
+
+    {"property": "L3", "file": R,
+     "what": "la latence de C3 n'a plus à découler de ses horodatages",
+     "old": """        return first >= ack and latency >= 0 and abs(latency - (first - ack)) \\
+            <= 1e-9""",
+     "new": """        return first >= ack and latency >= 0"""},
+
+    {"property": "L3", "file": R,
+     "what": "un seul sous-cas suffit à la sonde de mise à plat",
+     "old": """        return (isinstance(evidence, dict)
+                and _flat_case(evidence.get("lost_ack"))
+                and _flat_case(evidence.get("restart")))""",
+     "new": """        return (isinstance(evidence, dict)
+                and _flat_case(evidence.get("lost_ack")))"""},
 
     {"property": "L3", "file": R,
      "what": "une campagne partielle passe pour complète",
