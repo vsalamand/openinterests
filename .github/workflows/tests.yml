@@ -51,6 +51,12 @@ concurrency:
 jobs:
   tests:
     runs-on: ubuntu-latest
+    # LA DÉCISION « CE COMMIT DEMANDE-T-IL LE CONTRÔLE ? » SORT D'ICI.
+    # Elle est calculée sur les objets git, dans le job qui a déjà
+    # l'arbre — pas lue dans la charge utile de l'événement, qui ne
+    # porte pas les listes de fichiers d'un commit.
+    outputs:
+      qa_requested: ${{ steps.marker.outputs.qa_requested }}
     # 30 MINUTES, PARCE QUE 20 SE DECLENCHAIT SUR LE CAS NORMAL.
     # Les deux derniers runs verts de main ont mis 19 min 53 s et 17 min 07 s :
     # la suite vivait a sept secondes du plafond, et le commit suivant — quel
@@ -65,6 +71,14 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          # DEUX, PAS UN. La décision compare le commit de tête à son
+          # PREMIER PARENT. Sans le parent, git présente la tête comme un
+          # commit racine — indiscernable d'un commit greffé — et tout
+          # fichier présent paraîtrait AJOUTÉ. Le script refuse ce cas
+          # plutôt que de deviner ; cette profondeur est ce qui lui évite
+          # d'avoir à refuser.
+          fetch-depth: 2
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -80,6 +94,25 @@ jobs:
           key: playwright-chromium-${{ runner.os }}
       - name: Install chromium — a failure here fails the job
         run: uv run --with playwright playwright install --with-deps chromium
+      # LA SORTIE DU SCRIPT EST VALIDÉE AVANT D'ÊTRE ÉCRITE. Écrire dans
+      # `GITHUB_OUTPUT` ce que le script a bien voulu dire ferait de la
+      # validation une formalité : seules les deux lignes exactes passent,
+      # tout le reste échoue le job. Un script muet, bavard ou modifié ne
+      # décide de rien.
+      - name: Decide whether this commit asks for the quality gate
+        id: marker
+        run: |
+          set -euo pipefail
+          OUT=$(bash scripts/ci/qa_marker.sh)
+          case "$OUT" in
+            qa_requested=true|qa_requested=false) ;;
+            *)
+              echo "::error::sortie inattendue de qa_marker.sh: $OUT"
+              exit 1
+              ;;
+          esac
+          echo "$OUT" >> "$GITHUB_OUTPUT"
+          echo "$OUT"
       - name: Run the suite — render skips are failures
         # Le code de sortie de pytest est capturé EXPLICITEMENT (finding
         # QA [Q1/Q5]) : la première version s'en remettait au `-e` que le
@@ -128,11 +161,17 @@ jobs:
   #   - pas de push forcé — un rebase re-touche des chemins de marqueur
   #     déjà mergés ;
   #   - pas `main` — le gate juge une livraison, pas l'histoire ;
-  #   - le commit de tête doit AJOUTER ou MODIFIER `deploy/.qa`. C'est
-  #     l'invariant qui fait que le marqueur voyage dans le commit de code
-  #     et que le verdict porte sur le SHA jugé. Un `workflow_dispatch` de
-  #     `tests.yml` n'a pas de `head_commit` : la condition est fausse, et
-  #     le contrôle ne part pas — ce qui est le comportement voulu.
+  #   - la décision `qa_requested` du job `tests` doit valoir exactement
+  #     `true`. C'est l'invariant qui fait que le marqueur voyage dans le
+  #     commit de code et que le verdict porte sur le SHA jugé.
+  #
+  # ET C'EST `== 'true'`, JAMAIS `!= 'false'`. Une sortie MANQUANTE veut
+  # dire que la décision n'a pas pu être prise : elle doit empêcher le
+  # contrôle de démarrer, donc empêcher le merge — jamais contourner
+  # l'invariant du marqueur. Le premier round a montré ce que coûte une
+  # condition qu'on croit vraie : le payload `push` de GitHub Actions ne
+  # porte pas les listes de fichiers d'un commit, la condition était
+  # silencieusement fausse, et le contrôle n'a jamais démarré.
   #
   # LES SECRETS SONT TRANSMIS UN PAR UN. `secrets: inherit` donnerait au
   # workflow appelé TOUT le magasin, y compris ce qu'il n'a aucune raison
@@ -142,8 +181,7 @@ jobs:
     if: >-
       ${{ !github.event.forced
       && github.ref != 'refs/heads/main'
-      && (contains(github.event.head_commit.added, 'deploy/.qa')
-      || contains(github.event.head_commit.modified, 'deploy/.qa')) }}
+      && needs.tests.outputs.qa_requested == 'true' }}
     permissions:
       contents: read
       checks: read

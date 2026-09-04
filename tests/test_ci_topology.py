@@ -114,15 +114,81 @@ def test_the_call_is_local_and_carries_no_reference():
 
 
 def test_the_filter_holds_the_three_conditions_that_gate_the_call():
-    """Le garde anti-push-forcé, l'exclusion de `main`, et l'exigence que
-    le commit de tête TOUCHE le marqueur. Les trois, sinon un push sans
-    marqueur ferait tourner un contrôle que personne n'a demandé."""
+    """Le garde anti-push-forcé, l'exclusion de `main`, et la DÉCISION
+    calculée par le job `tests`. Les trois, sinon un push sans marqueur
+    ferait tourner un contrôle que personne n'a demandé."""
     condition = _qa_job()["if"]
     assert "github.event.forced" in condition
     assert "refs/heads/main" in condition
-    assert "deploy/.qa" in condition
-    assert "head_commit.added" in condition
-    assert "head_commit.modified" in condition
+    assert "needs.tests.outputs.qa_requested == 'true'" in condition
+
+
+def test_the_call_requires_a_true_and_never_merely_a_not_false():
+    """`!= 'false'` ferait démarrer le contrôle sur une sortie MANQUANTE —
+    et une sortie manquante veut dire que la décision n'a pas pu être
+    prise. L'absence de décision doit empêcher le contrôle, donc empêcher
+    le merge, jamais contourner l'invariant du marqueur."""
+    condition = _qa_job()["if"]
+    assert "!=" not in condition.replace("github.ref !=", "")
+    assert "'false'" not in condition
+
+
+@pytest.mark.parametrize("dead", ["head_commit.added", "head_commit.removed",
+                                  "head_commit.modified", "event.commits"])
+def test_no_workflow_reads_a_field_the_push_payload_does_not_carry(dead):
+    """LE DÉFAUT QUI A COÛTÉ UN ROUND. Le payload `push` exposé à GitHub
+    Actions NE PORTE PAS `added`, `removed` ni `modified` sur les objets
+    commit : toute condition qui les lit est silencieusement fausse, et le
+    contrôle ne démarre jamais — sur un commit qui touchait pourtant le
+    marqueur."""
+    for name in ("tests.yml", "qa.yml"):
+        for line in _code_lines(name):
+            assert dead not in line, (name, line.strip())
+
+
+def test_the_checkout_fetches_the_parent_the_decision_needs():
+    """La décision compare le commit de tête à son PREMIER PARENT : sans
+    lui, git présente la tête comme un commit racine, et tout fichier
+    présent paraîtrait ajouté. `fetch-depth: 2` est la profondeur exacte
+    que cette comparaison demande."""
+    steps = _load("tests.yml")["jobs"]["tests"]["steps"]
+    checkout = [step for step in steps
+                if str(step.get("uses", "")).startswith("actions/checkout")]
+    assert len(checkout) == 1, checkout
+    assert checkout[0]["with"]["fetch-depth"] == 2
+
+
+def test_the_decision_is_published_as_an_output_of_the_tests_job():
+    """Elle est calculée dans le job qui a déjà l'arbre, et publiée. Le
+    job appelé n'a pas à la recalculer — et surtout pas à la deviner."""
+    job = _load("tests.yml")["jobs"]["tests"]
+    assert job["outputs"] == {
+        "qa_requested": "${{ steps.marker.outputs.qa_requested }}"}
+
+
+def test_the_marker_step_exists_and_runs_the_decision_script():
+    """L'identifiant `marker` est ce que l'output référence : sans lui,
+    l'output serait vide et le contrôle ne démarrerait jamais — en
+    silence, comme la première fois."""
+    steps = _load("tests.yml")["jobs"]["tests"]["steps"]
+    marker = [step for step in steps if step.get("id") == "marker"]
+    assert len(marker) == 1, [step.get("id") for step in steps]
+    assert "scripts/ci/qa_marker.sh" in marker[0]["run"]
+    assert "set -euo pipefail" in marker[0]["run"]
+
+
+def test_the_marker_step_refuses_any_output_it_did_not_expect():
+    """La sortie du script est VALIDÉE avant d'être écrite : seules les
+    deux lignes exactes passent. Écrire dans `GITHUB_OUTPUT` ce que le
+    script a bien voulu dire ferait de la validation une formalité."""
+    steps = _load("tests.yml")["jobs"]["tests"]["steps"]
+    run = [step for step in steps if step.get("id") == "marker"][0]["run"]
+    assert "qa_requested=true" in run and "qa_requested=false" in run
+    assert "GITHUB_OUTPUT" in run
+    ecriture = [ln for ln in run.splitlines() if "GITHUB_OUTPUT" in ln][0]
+    garde = run[:run.index(ecriture)]
+    assert "exit 1" in garde, (
+        "rien ne refuse une sortie inattendue AVANT de l'écrire")
 
 
 @pytest.mark.parametrize("forbidden", ["always(", "failure(", "!cancelled(",

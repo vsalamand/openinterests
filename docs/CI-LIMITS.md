@@ -32,9 +32,35 @@ réutilisable, après que le job `tests` a réussi, sur le **même commit**.
 
 ```
 push (le marqueur voyage dans le commit de code)
-  └─ tests            ← la suite complète
-       └─ qa / qa     ← appelé seulement si tests réussit
+  └─ tests            ← la suite complète, ET la décision « marqueur ? »
+       └─ qa / qa     ← appelé si tests réussit ET qa_requested == 'true'
 ```
+
+**LA DÉCISION EST CALCULÉE, PAS LUE — et ça a coûté un round.** La première
+version la lisait dans la charge utile de l'événement :
+`contains(github.event.head_commit.modified, 'deploy/.qa')`. Or **le payload
+`push` exposé à GitHub Actions ne porte pas `added`, `removed` ni
+`modified`** sur les objets commit. La condition était donc toujours fausse :
+le job appelé a été `skipped` sur un commit qui modifiait pourtant le
+marqueur, et aucun verdict n'a été rendu.
+
+La leçon dépasse le champ manquant. Un filtre `paths:` de déclencheur est
+calculé par GitHub, **côté serveur, sur tout le push** ; une lecture du
+`head_commit` ne l'est pas. Les échanger n'était pas une équivalence — c'est
+la même vérité tenue sur une surface et pas sur sa jumelle.
+
+`scripts/ci/qa_marker.sh` calcule donc la décision sur les **objets git**,
+après le checkout (`fetch-depth: 2`, la profondeur exacte que la comparaison
+au premier parent demande). Sa règle gouvernante : **aucun cas indécidable ne
+devient `false`**. Un `false` est une décision — « ce commit ne demande pas
+de contrôle ». Le rendre quand on ne sait pas — parent absent, objet
+illisible, arbre superficiel — ferait passer une ignorance pour une réponse.
+L'ignorance sort en erreur, stdout vide, et le job échoue.
+
+Côté appelant, la condition est `== 'true'`, **jamais `!= 'false'`** : une
+sortie manquante veut dire que la décision n'a pas pu être prise, et doit
+empêcher le contrôle de démarrer — donc empêcher le merge — au lieu de
+contourner l'invariant du marqueur.
 
 Ce qui a motivé le changement est une dépense, pas une preuve : les deux
 workflows démarraient ensemble et le contrôle qualité passait 15 à 20
