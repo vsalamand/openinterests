@@ -10,6 +10,14 @@ précédente ([dossier de clôture](CLOTURE-EXECUTEUR-2026-09-02.md), #404
 rejetée). Aucune ligne de code de #404 n'est reprise ; son dossier a servi
 de **catalogue de défauts et de tests adverses**, jamais de base.
 
+**2026-09-04, lot L3 · sonde testnet et porte pré-live — partie HORS
+LIGNE.** Troisième lot du mandat MVP 0. Il se pose au-dessus de L1 et L2
+sans en modifier un octet — trois modules neufs (`prelive.py`, `wiring.py`,
+`probe.py`) et un contrôle d'empreintes qui rend le gel vérifiable. Les
+mesures de classe C elles-mêmes exigent l'exchange : elles sont l'objet
+d'une exécution externe, soumise séparément. Le plan est
+[`L3-PLAN.md`](L3-PLAN.md), le dossier le [§10](#10--le-lot-l3--sonde-et-porte-partie-hors-ligne-2026-09-04).
+
 **2026-09-04, lot L2 · mise à plat et coupe-circuit.** Deuxième lot du
 mandat MVP 0. Il se pose AU-DESSUS du noyau vérifié, dans
 `machine/safety.py` — un fichier neuf, **aucune ligne de la couche de
@@ -67,8 +75,8 @@ l'endroit où elle vit dans le code.
 
 ## 2 · Propriété → scénarios → tests
 
-338 tests (97 de #407, adaptés là où la clé de rapprochement change ;
-184 ajoutés par L1, 57 par L2). Aucun ne lit une source, aucun n'assère un commentaire,
+435 tests (97 de #407, adaptés là où la clé de rapprochement change ;
+184 ajoutés par L1, 57 par L2, 97 par L3). Aucun ne lit une source, aucun n'assère un commentaire,
 aucun ne détourne une fonction interne par son nom. Ce qui est vérifié est un effet :
 des octets sur le disque, des ordres reçus par le transport, une exposition
 rendue, un journal relu.
@@ -236,7 +244,7 @@ jamais une licence de reprendre du code.
 
 ## 4 · La campagne de pannes et de mutations
 
-**77 mutations, 0 survivante** (22 de #407 telles quelles, 1 re-clée du `cloid` vers l'`oid`, 35 ajoutées par L1, 19 par L2). Rejouable
+**134 mutations, 0 survivante** (22 de #407 telles quelles, 1 re-clée du `cloid` vers l'`oid`, 35 ajoutées par L1, 19 par L2, 57 par L3 — dont 12 pour les quatre objections de la première revue de L3-1, §10.8, 8 pour les deux constats de la seconde et 8 pour les constats du gate QA, §10.9). Rejouable
 en une commande :
 
 ```
@@ -714,3 +722,267 @@ classe C du lot L3 : que `cancelByCloid` se comporte comme documenté après
 un accusé perdu (C4), que `orderStatus(cloid)` retrouve un ordre bout en
 bout (C1), et le délai d'indexation qui décide de l'**opérabilité** du
 chemin « accusé perdu » (C3). Aucune preuve de ce lot n'en dépend.
+
+---
+
+## 10 · Le lot L3 · sonde et porte, partie hors ligne (2026-09-04)
+
+**Incertitude réduite** : aucune, et c'est le point — l'incertitude de L3
+est *« l'API réelle se comporte-t-elle comme documenté là où l'exécuteur en
+dépend ? »*, et **aucune preuve hors ligne ne peut y répondre**. Cette
+livraison-ci apporte ce qui se prouve sans exchange : la porte, le runner,
+et leurs propriétés fail-closed. **Métrique protégée** : la 6.
+
+### 10.1 Le gel de L1 et L2, rendu vérifiable
+
+La ligne L3 de §2quater.6 dit « L1 + L2 inchangés (bytes) ». Ce n'est plus
+une intention : `test_the_frozen_core_of_l1_and_l2_is_untouched_byte_for_byte`
+recalcule les trois empreintes à chaque exécution de la suite.
+
+```
+execution.py     15d8cd8c6d6698f8a363e7f6389928faf60740f57627822b0abdb3a09cdb5cd2
+hl_transport.py  4b947ed173d6ba32e8b3c07e3d2baa479dde8be8f7ad23f5574431f5024d1b6e
+safety.py        5cc5268f011aee59a00c3c3ca056984440d7ff8da3244d757d9e5ff0a4d60b73
+```
+
+C'est une garde de conservation : elle est verte avant comme après, et son
+travail est de tomber le jour où quelqu'un touche ces fichiers sans le
+vouloir.
+
+### 10.2 La tension normative, et sa résolution
+
+La porte exige un **retrait tenté par la clé d'agent**. Le transport n'a pas
+ce verbe — et il est gelé. Ajouter le verbe violerait le gel ; le
+réimplémenter ailleurs recréerait la surface jumelle.
+
+Résolution (acceptée en revue) : `wiring.py` est le **seul endroit** où le
+signataire est obtenu, et il l'obtient du transport lui-même —
+`HyperliquidTransport._signing()` est déjà l'unique construction du dépôt,
+avec son import tardif du SDK et son aveu « rien n'a été demandé ». Le
+recopier ferait deux endroits où la clé entre en mémoire.
+
+**Et la condition qui vient de la revue, plus forte que le partage** :
+partager le signataire ne prouve pas que le retrait a été TENTÉ. L'oracle
+est donc l'**adaptateur de retrait** lui-même — la dernière frontière avant
+l'exchange —, dont les tests comptent les appels.
+
+Conséquence tirée pendant la construction : la porte ne tient plus le
+signataire du tout. Elle tient l'adaptateur, et rien d'autre. Un signataire
+rangé là ne servait qu'à porter une clé de plus — la campagne l'a montré en
+laissant survivre une mutation sur un cache qui doublait celui du transport.
+
+### 10.3 La porte pré-live — cinq issues, une seule vaut PASS
+
+| Issue | Quand | Verdict |
+|---|---|---|
+| `REFUSED_PERMISSION` | appelé **et** refus dont la signature est **déclarée** | **PASS**, le seul — et la table de production est VIDE |
+| `TO_QUALIFY` | appelé, refusé, mais pour une raison qui ne prouve rien sur la permission | jamais PASS |
+| `ACCEPTED` | appelé, pas de refus | **FAIL** — la clé d'agent peut retirer, la précondition §2bis.3 est fausse |
+| `UNKNOWN` | réponse vide, illisible, enveloppe inconnue, forme empruntée aux ordres, ou l'appel a levé | jamais PASS |
+| `NOT_RUN` | clé, SDK, réseau ou compte absents | jamais PASS |
+
+La leçon de #404 §3.2 est le cœur : *un contrôle qui n'a pas appelé n'est
+pas un contrôle*. Et un **retrait est un mouvement d'argent** : l'adaptateur
+par défaut n'existe que si le montant est déclaré explicitement — sans lui,
+la porte rend « contrôle non exécuté », jamais un appel involontaire.
+
+La porte ne réutilise pas `read_order_answer` : un refus de retrait n'est
+pas un refus d'ordre, les deux verbes n'ont ni le même endpoint ni la même
+forme documentée, et §2ter.4.2 interdit justement à cette fonction de voir
+un refus hors `statuses[i].error`. Le filet anti-secret, lui, est **importé**
+plutôt que recopié.
+
+`UNKNOWN` est reconstruit **depuis le journal**, et l'absence de journal
+rend `None`, pas `[]` : « je n'ai pas regardé » n'est pas « il n'y a rien ».
+
+### 10.4 Le runner de sonde — il planifie et il publie
+
+Séquence de §2ter.5 et rien d'autre (« aucune sonde hors classe C »), des
+identités déterministes qui suivent la SPEC — une par ordre, deux pour les
+scénarios qui ouvrent puis referment en reduce-only, aucune pour une simple
+lecture, et celle de C1d empruntée par C3 —, jamais partagées entre deux
+réseaux, et les cinq champs exigés : commit, run, réseau, compte public,
+date. Le commit est **lu sur l'arbre**, jamais annoncé.
+
+**Hors ligne, aucun scénario ne vaut « pass ».** Un runner qui rendrait un
+résultat sans réponse d'exchange fabriquerait la preuve qu'il est censé
+aller chercher. Il ne porte d'ailleurs aucun transport — un objet qui peut
+appeler l'exchange finit par l'appeler.
+
+### 10.4bis Les trois constats de la revue de L3
+
+Ils portaient tous sur les ORACLES, jamais sur le gel — et les trois étaient
+justes.
+
+| Constat | Reproduction | Ce qui le ferme |
+|---|---|---|
+| **Le runner fabriquait une campagne PASS.** La même valeur `{"outcome":"accepted","oid":1}` servie aux dix scénarios rendait `complete=True` — sans prouver un seul fill pour C2, aucune latence pour C3, aucune annulation pour C4, ni les deux sous-cas de la mise à plat. Un test consacrait ce faux oracle | `complete True / passed True` | **Un schéma par scénario**, écrit avant toute donnée externe : identités et relation `cloid`/`oid` pour C1a–d, références obligatoires aux `oid` de C1a et C1c plus `userFills` ET `userFillsByTime` pour C2, horodatages dont la latence DÉCOULE pour C3, `success` + terminal annulé + zéro fill pour C4a, erreur d'annulation + `filled` + fills retrouvés pour C4b, concurrence provoquée + lectures concordantes + aucun `UNKNOWN` résiduel pour C4c, et **deux sous-cas obligatoires** pour la mise à plat. Le runner **impose** la séquence : un scénario ne se mesure que si tous ceux qui le précèdent le sont |
+| **Toute erreur de retrait devenait PASS.** Enveloppe inconnue, erreur de frais, forme d'ordre nichée : les trois rendaient `refused, passed=True` | `refused / True` sur les trois | Cinq issues, et **une seule passe** : `REFUSED_PERMISSION`. Elle exige une signature **déclarée** — et la table de production est **VIDE**, parce qu'aucun code officiel n'établit que la clé d'agent est interdite de retrait. Tout autre refus est une **mesure à qualifier** ; une enveloppe inconnue ou une forme empruntée aux ordres est **inconnue**. La première mesure testnet qualifiera la forme, et cette forme sera gelée par une révision hashée avant qu'un run puisse passer |
+| **Le chemin de production du retrait n'était pas testé.** Les tests injectaient l'adaptateur ; personne n'exerçait `Wiring → _withdrawal_adapter → signer.withdraw_from_bridge` | aucune occurrence de `withdraw_from_bridge` dans les tests | Un faux signataire SDK porte le verbe, `Wiring` est construit avec un montant et **sans override**, et l'oracle est la paire REÇUE dans son ordre : `[(1.0, ACCOUNT)]`. Une inversion d'arguments, un mauvais nom de méthode ou zéro appel font tomber la suite. Les montants booléens, non finis, nuls ou négatifs sont refusés **avant tout appel** — le SDK n'a rien reçu |
+
+Après correction, les trois reproductions rendent :
+
+```
+dix fois la même valeur   →  complete False   passed False
+enveloppe inconnue        →  unknown          passed False
+erreur de frais           →  to_qualify       passed False
+forme d'ORDRE nichée      →  unknown          passed False
+```
+
+### 10.4ter Le gate QA — quatre constats, dont un raccourci qui était à moi
+
+| Constat | Ce qui le ferme |
+|---|---|
+| **C4a comparait un `oid` à lui-même.** La branche passait `ack_oid` et `status_oid` à la même valeur, avec un défaut à `1` : le contrôle d'identité devenait une tautologie, et un C4a sans aucun `oid` venant de l'exchange passait du seul fait que l'annulation disait `success` | C4a rapproche désormais **deux faits indépendants**, comme C1a–c : l'`oid` rendu par l'accusé et celui que `orderStatus` rend ENSUITE. L'absence de l'un **ou leur divergence** interdit PASS. **C'est exactement le défaut que ce lot prétend fermer**, et je l'avais réintroduit en écrivant vite |
+| **Un commit illisible devenait « inconnu ».** `git rev-parse` sans contrôle de code de retour publiait une traçabilité qui RESSEMBLE à une traçabilité — l'un des cinq champs obligatoires de §2ter.5 | `_head()` REFUSE bruyamment, et il exige un **SHA exploitable** : quarante caractères hexadécimaux, sinon refus. *(Ce correctif laissait une porte ouverte — un commit passé explicitement n'était contrôlé par rien. Elle est fermée en 10.8 : le commit n'est plus un paramètre.)* |
+| **Deux chemins menaient au signataire.** La propriété lisait le cache privé du transport (donc `None` tant que personne n'avait construit) pendant que l'adaptateur le construisait tard | Un seul chemin, et quand il ne peut pas aboutir il le **dit** au lieu de rendre `None` |
+| **L'oracle « l'adaptateur n'a jamais été appelé » était vrai par construction.** Il portait sur une instance créée puis jamais passée à la porte, et la doublure n'incrémentait même pas son compteur — la propriété centrale de la porte n'était vérifiée par **aucune** assertion | L'adaptateur compte, il est celui qu'on injecte, et ce qu'on affirme est ce qui se passe. Un second test tient la vraie frontière sur le chemin de production : **sans clé, aucun signataire n'est construit**, donc le verbe de retrait ne peut pas avoir été atteint |
+
+### 10.6 La tranche L3-1 — la frontière de confiance, fermée
+
+Le contrat de preuve L3 v1.2 (§7 et §9.1), corrigé depuis par l'addendum
+1.3, a nommé deux fuites que les
+correctifs précédents ne fermaient pas, et il avait raison sur les deux :
+**la sonde acceptait encore des conclusions fournies par l'appelant**, et
+**la politique de qualification restait injectable au runtime**.
+
+| Ce qui a changé | Pourquoi |
+|---|---|
+| `probe.py` : la moitié « preuve » est **retirée, pas remplacée**. Le rapport ne prend plus rien et publie dix scénarios `non mesuré` | Un validateur de dictionnaires valide ce que l'appelant a bien voulu écrire : il vérifie une **rédaction**, il ne mesure rien. La seule source qui puisse porter une preuve est un répertoire de tentative écrit par un enregistreur posé sur les verbes du transport — c'est la tranche L3-2 |
+| `withdrawal_policy.py` : **une seule constante**, `{"version": 1, "entries": ()}`, gelée par son empreinte | Une politique dans le code de la porte est une politique qu'on peut changer sans que personne le voie. Ici, la changer casse une empreinte épinglée à deux endroits |
+| `prelive.py` et `wiring.py` : **aucun paramètre de politique**, tenu par introspection ; la porte recalcule l'empreinte du fichier gelé **à chaque contrôle** | Tant qu'un appelant peut fournir la signature qui fait passer, la porte prouve ce qu'on lui a donné. Et un octet changé dans la politique ferme la porte (`NOT_RUN`) au lieu de l'ouvrir |
+| `qualify()` : fonction **pure**, prend une politique, rend une **classe de refus** — jamais un verdict de porte. Égalité de **structure** après normalisation des espaces et de la casse | C'est ainsi que le chemin PASS reste prouvé sans être atteignable. Et une sous-chaîne ferait passer un message qui **cite** la signature : un exchange qui change son libellé autour ouvrirait la porte sur une phrase qu'il n'a jamais voulu dire |
+
+**Conséquence assumée et voulue : la porte ne peut pas passer aujourd'hui.**
+Avec la politique vide, aucune chaîne — y compris la signature de fixture —
+ne rend `refused_permission`. Le premier résultat testnet fournira une
+chaîne à qualifier ; il ne qualifiera rien par lui-même.
+
+### 10.7 Un défaut du HARNAIS, trouvé en poursuivant une survivante
+
+Une mutation — « l'égalité structurelle devient une sous-chaîne » —
+survivait dans la campagne et **tombait quand on la rejouait seule**. La
+cause n'était pas dans le code mesuré : `==` remplacé par `in`, ce sont
+**deux caractères pour deux**, donc un fichier de **même taille**. L'en-tête
+d'un `.pyc` ne date la source qu'à la **seconde** et la valide par
+(mtime, taille) : réécrite dans la même seconde que la mutation précédente,
+la source mutée n'était jamais rechargée. La campagne mesurait son propre
+cache, et elle le faisait **en silence**.
+
+`scripts/mutate_execution.py` lance désormais la suite avec `-B` et
+`PYTHONDONTWRITEBYTECODE=1`. Une conséquence qu'il faut nommer : **les
+campagnes antérieures ont pu masquer des mutations de même taille**. Celles
+de L1 et L2 sont majoritairement des `if …:` remplacés par `if False:`, donc
+de tailles différentes, mais la garantie « zéro survivante » d'avant ce
+correctif vaut moins que celle d'après.
+
+### 10.8 Quatre objections de la revue de L3-1 — les quatre étaient justes
+
+Deux portaient sur la politique, deux sur la sonde ; toutes les quatre sur
+la même chose : **une preuve qui n'était pas là où on la lisait**.
+
+| Objection | Reproduction AVANT | Ce qui la ferme | APRÈS |
+|---|---|---|---|
+| **La politique n'était « non injectable » qu'en apparence.** `withdrawal_policy.POLICY` est un dictionnaire, donc mutable : y ajouter une entrée à l'exécution ne touche aucun octet du fichier, l'empreinte reste bonne — elle ne parle que des octets — et la porte passe | `P.POLICY is WP.POLICY` → `True`, entrée ajoutée en mémoire → `policy_digest() == POLICY_SHA256` → `True`, porte → `refused_permission`, `passed=True` | `active_policy()` relit la politique **des octets vérifiés du fichier**, par `ast.literal_eval`, après contrôle de l'empreinte ET de la forme du module (une docstring, une affectation de `POLICY`, rien d'autre — §7.1). Toute déviation rend `None`, et la porte se ferme en `NOT_RUN`. `prelive.py` n'importe plus `POLICY` : l'objet en mémoire n'est plus atteignable depuis la porte | même mise en scène → `to_qualify`, `passed=False` |
+| **L'étiquette `basis` tenait lieu de preuve.** Une entrée réduite à `{"status": "err", "response": …, "basis": "documented"}` — sans référence, sans citation, sans empreinte de page — ouvrait la porte : le mot suffisait | entrée-étiquette → `refused_permission` | `_carries_its_evidence()` : `documented` exige la référence, la citation ET une empreinte de page de 64 hexadécimaux ; `differential` exige le protocole ET le run publié. Sans le run il n'y a pas eu d'exécution, sans le protocole personne ne l'a autorisée. Une entrée sans sa preuve est **ignorée**, fail-closed. Et quand l'entrée porte un code structuré, ce code est comparé lui aussi (§7.3) | entrée-étiquette → `to_qualify` |
+| **C3 se donnait une identité propre**, alors que §5.8 dit que son `cloid` est celui de C1d — et un test protégeait la non-conformité en exigeant que TOUTES les identités diffèrent. C1a et C1c, eux, n'avaient qu'une identité pour deux ordres : sans la clôture reduce-only, l'ensemble que C2 relit ne contient aucun `oid` reduce-only | `plan["C3"] == plan["C1d"]` → `False` | `plan()` publie des `cloids` par **rôle** : C1a et C1c portent `open` **et** `close`, C2 n'en porte **aucun** (c'est une lecture), C3 emprunte exactement ceux de C1d, les autres portent `open`. Le test qui exigeait l'inverse a été réécrit : il vérifie maintenant qu'aucune identité n'est partagée **sauf** celle que C3 emprunte | `plan["C3"]["cloids"] == plan["C1d"]["cloids"]` → `True` |
+| **Un commit annoncé n'était contrôlé par rien.** `Probe(commit="not-a-sha")` publiait `"not-a-sha"` : `_head()` n'était appelé qu'en l'absence de paramètre, donc le rapport pouvait revendiquer un commit inexistant, ou différent du code qu'il publie | `report()["commit"]` → `'not-a-sha'` | **Le commit cesse d'être un paramètre.** Il est LU sur l'arbre où la sonde tourne, et `_head()` refuse tout ce qui n'est pas un SHA exploitable. Conséquence : l'arbre de campagne des mutations est désormais un vrai dépôt local (`git init` + un commit), sans quoi la suite ne pourrait plus y tourner | `Probe(commit=…)` → `TypeError` ; le commit publié est celui de l'arbre |
+
+### 10.9 Deux constats de la seconde revue — les deux justes
+
+| Constat | Reproduction AVANT | Ce qui le ferme | APRÈS |
+|---|---|---|---|
+| **Le verdict pouvait publier une autre politique que celle qui avait qualifié.** La porte lisait la politique AVANT l'appel, puis `verdict()` relisait le fichier ET recalculait l'empreinte APRÈS. Entre les deux, le fichier peut changer : la réponse était qualifiée avec A, le rapport publiait B. Et un fichier absent faisait LEVER `FileNotFoundError` hors de la porte, au lieu de rendre `NOT_RUN` sans appeler | `refused_permission`, `policy = {version: None, sha256: <octets jamais utilisés>}`, **`green=True`** ; fichier absent → `FileNotFoundError` | **Un seul instantané autoritaire.** `policy_snapshot()` rend, en UNE lecture, les octets, leur empreinte, la structure décodée et la version ; c'est lui qui qualifie et lui qu'on publie — plus aucune relecture. Après l'appel, `_on_the_same_bytes()` compare les octets à ceux de l'instantané : s'ils ont bougé, l'issue est `UNKNOWN` explicite, jamais verte, parce qu'un contrôle dont la base a changé pendant qu'il s'exécutait ne conclut pas. Fichier absent, illisible ou de forme invalide → `NOT_RUN`, **zéro appel** | même mise en scène → `unknown`, `policy = {version: 1, sha256: <l'instantané>}`, `green=False` ; fichier absent → `not_run`, 0 appel |
+| **Le SHA publié n'identifiait pas le code exécuté.** `_head()` ne lisait que `git rev-parse HEAD` : dans un dépôt où un fichier suivi est modifié sans être committé, HEAD ne bouge pas d'un caractère. Le rapport annonçait donc le commit d'AVANT | même SHA `3f4b8ad8…` avant et après modification d'un fichier suivi | `_head()` refuse dès que l'arbre s'écarte de HEAD — modification, suppression, ou fichier non suivi (`git status --porcelain -uall`, sans quoi un répertoire non suivi est replié en une ligne et un greffon devient indiscernable). Les seuls chemins tolérés sont ceux que la campagne ÉCRIT, déclarés dans `WRITTEN = ("data/probe/",)` : la production normale des transcripts reste possible, et l'étroitesse de la liste est tenue par un test. Un état d'arbre illisible est un refus : « je n'ai pas pu regarder » n'est pas « rien n'a changé » | arbre modifié → `ExecutionRefusal` nommant le fichier ; arbre propre → le SHA |
+
+**Une mutation retirée, avec sa raison.** « La qualification se fait sur une
+politique relue, pas sur l'instantané » ne peut pas être tuée : toute
+relecture rendant une politique différente suppose des octets différents, et
+des octets différents en fin de contrôle rendent déjà `UNKNOWN`. Les deux
+formes sont observationnellement identiques, sauf si le fichier changeait
+PUIS revenait entre deux instructions consécutives. Une mutation qu'aucun
+test ne peut faire rougir est un faux négatif dans la campagne, pas une
+preuve.
+
+**Et le constat [Q5] du gate QA, juste lui aussi.** Les tests
+d'introspection interdisaient une LISTE NOIRE de noms — `policy`,
+`signatures`, `entries`… Un paramètre appelé `rules`, `config`, `overrides`
+ou `table` rouvrait la faille exacte que la revue venait de fermer sans
+faire rougir quoi que ce soit : une assertion sur du texte ne tient pas une
+propriété. Reproduction : une porte mutée avec
+`rules={"version": 1, "entries": ()}` PASSE la liste noire. La garantie est
+désormais une **liste blanche exacte** — ce que le constructeur accepte est
+ÉCRIT, tout le reste est refusé quel que soit le mot choisi, et les méthodes
+publiques de la porte n'acceptent **aucun** argument. Deux mutations le
+mesurent : une politique qui revient sous un autre nom, dans la porte et
+dans le câblage.
+
+**Et le gate a re-bloqué sur le même défaut, resté sur la SONDE.** Le tour
+suivant a trouvé la liste noire toujours en place dans `test_probe.py` —
+`measure`, `proof`, `verdict`, `status`, `fills`, `oids` — alors que le
+message de commit annonçait le contraire ailleurs : un paramètre appelé
+`outcome`, `payload` ou `answer` aurait fait entrer une conclusion fournie
+par l'appelant, sur le module dont la docstring dit qu'aucun chemin ne le
+permet. Liste blanche là aussi, pour le constructeur, pour les méthodes
+publiques (**aucun** argument) et pour les fonctions publiques du module.
+Trois mutations le mesurent.
+
+**Et il a re-bloqué une troisième fois, sur un filtre que j'avais écrit.**
+`test_no_public_function_of_the_module_is_a_back_door` ne regardait que les
+appelables venant de `probe` ou de `execution` : un appelable public importé
+de n'importe quel AUTRE module était silencieusement exclu du constat, donc
+absent des deux côtés de l'égalité, donc invisible. Un filtre implicite est
+une liste noire déguisée — la même faute, au niveau au-dessus. Il n'y a plus
+de filtre : **tout** nom public appelable est énuméré avec ce qu'il accepte,
+`Path` compris.
+
+**Trois incohérences de documentation, relevées par le gate et vraies.**
+Le plan annonçait « quatre empreintes » au §2 et « les trois empreintes
+L1/L2 » au critère 8 — deux comptes du même fait. La docstring de la porte
+annonçait « QUATRE ISSUES » alors que le code en produit cinq :
+`TO_QUALIFY` n'y figurait pas, et c'est le cas le plus fréquent des cinq.
+Et `ADMITTED_BASES` était déclarée puis **jamais lue** — les champs exigés
+étaient recodés en dur juste en dessous, si bien que modifier la constante
+ne changeait rien : elle avait l'air d'être la source de vérité sans l'être.
+Les trois sont fermées, et la constante est désormais dérivée de la table
+`EVIDENCE` qui porte, pour chaque base, les champs qu'elle doit produire.
+
+**Un constat du gate structurellement juste, mais NON exploitable — et
+fermé quand même.** `[Q2]` : `read_quantity()` validait le montant de
+retrait, puis son résultat était jeté ; c'est la valeur brute qui repartait
+dans `float()` au moment de l'appel. Deux chemins vers le même fait, un seul
+contrôlé. Vérification faite, **aucune valeur admise ne les fait
+diverger** — `read_quantity` refuse tout ce qui n'est pas déjà un nombre,
+donc `"1.005"` et un `Decimal` sont refusés avant, et `float()` d'un `int`
+ou d'un `float` rend exactement la valeur vérifiée. Le défaut est donc dans
+la STRUCTURE, pas dans le comportement : la garantie reposait sur le détail
+interne d'une fonction gelée ailleurs. Le montant retenu est désormais celui
+qui a été vérifié. Et le gate a eu raison une fois de plus : un
+test qui ne peut pas rougir sans le correctif n'est pas un test. Les deux
+formes DIFFÈRENT bien sur un point observable — la valeur RETENUE : la forme
+d'avant gardait l'objet brut, un `int` restant un `int`, et ne convertissait
+qu'au dernier moment. Le test porte désormais là-dessus, il rougit sans le
+correctif, et une mutation le mesure.
+
+**Et une doublure qui rendait le test insensible.** La doublure de `git`
+répondait la même chose à `rev-parse` et à `git status` : une sortie de
+`rev-parse` relue comme un état d'arbre faisait refuser la sonde pour la
+mauvaise raison, et le test ne distinguait plus rien. Elle répond désormais
+PAR VERBE.
+
+### 10.5 Ce que ce lot NE prouve pas
+
+C1a–d, C2, C3, C4a–c et la sonde de mise à plat sur l'exchange. Ce sont les
+mesures elles-mêmes, et elles exigent le testnet — **et l'enregistreur qui
+les portera n'existe pas encore** : c'est la tranche L3-2.
+
+**Et la forme d'un refus de permission** : la politique est vide, donc la
+porte ne peut pas passer aujourd'hui — c'est voulu, et c'est le premier
+résultat testnet qui fournira une chaîne à qualifier, gelée ensuite par une
+révision relue. **Le plan d'exécution
+externe est soumis séparément** — commandes, fichiers touchés, clé, compte,
+réseau, ordre des sondes, conditions d'arrêt, retour arrière — pour le
+testnet comme pour le VPS.
+
+Rien n'est installé, lancé, signé ni déposé sans l'autorisation explicite de
+Vincent.

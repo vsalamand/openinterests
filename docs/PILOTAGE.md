@@ -81,7 +81,8 @@ jamais abouti » de #407 est retirée** — seul un rejet positif établit la
 non-exécution. Tests rouges d'abord (183 nouveaux), P1–P8 vertes, 58
 mutations 0 survivante, 11 fichiers, aucun appel réel à Hyperliquid
 ([dossier §8](machine/EXECUTION-PROPRIETES.md)). **L2 · mise à plat et
-coupe-circuit : livré le 2026-09-04, PR ouverte, en attente de revue** —
+coupe-circuit : MERGÉ sur `main` le 2026-09-04** (PR #414, merge
+`1cd4c7e`) après trois tours de revue indépendante —
 protocole §2ter.2.6 *(a)–(g)* (bloquer, inventorier, neutraliser,
 réconcilier, relire), coupe-circuit armé par défaut (absent / illisible /
 tronqué = armé), surveillance minimale (battement, position sans
@@ -90,9 +91,42 @@ constats de #409 en tests, les six frontières F1–F6 rejouées en campagne
 de pannes. Tests rouges d'abord (57 nouveaux), P1–P8 et L1 inchangées, 338
 tests verts, 77 mutations 0 survivante sur les trois fichiers mesurés,
 11 fichiers, aucun appel réel à
-Hyperliquid ([dossier §9](machine/EXECUTION-PROPRIETES.md)). **L3** (sonde
-testnet de classe C + porte pré-live) et **L4** (runner canary) ne
-commencent pas avant son verdict. Plan de
+Hyperliquid ([dossier §9](machine/EXECUTION-PROPRIETES.md)). **L3 · sonde testnet et porte pré-live : partie HORS LIGNE
+livrée le 2026-09-04, PR ouverte, seconde revue indépendante BLOCK, corrigée, revue n° 3 en attente** —
+tranche
+**L3-1** du contrat de preuve L3 v1.2 : porte pré-live (retrait tenté, cinq
+issues, une seule vaut PASS), **politique de retrait vide, gelée et NON
+injectable**, runner de sonde qui **n'accepte plus aucune mesure** — la
+moitié « preuve » est retirée, pas remplacée —, et gel rendu vérifiable
+octet pour octet sur **quatre** empreintes. La porte ne peut pas passer
+aujourd'hui : c'est voulu. La première revue a rendu BLOCK sur **quatre**
+objections, **les quatre justes** et toutes fermées en une passe : la
+politique se relit désormais des octets vérifiés (un dictionnaire modifié
+en mémoire n'atteint plus la porte), l'étiquette `basis` ne tient plus
+lieu de preuve, le `cloid` de C3 est celui de C1d et les scénarios
+d'entrée portent leur clôture reduce-only, et le commit publié est LU sur
+l'arbre au lieu d'être annoncé (§10.8 du dossier). La seconde revue a rendu
+BLOCK sur **trois** points, **les trois justes** : le verdict pouvait
+publier une autre politique que celle qui avait qualifié (un seul
+**instantané autoritaire** ferme la fenêtre), le SHA publié n'identifiait
+pas le code exécuté dans un arbre modifié (tout écart à HEAD est un refus,
+hors chemins d'écriture déclarés), et **le contrat normatif n'est pas
+versionné** — il est ancré par une PR documentaire séparée, à relire et
+merger AVANT L3-1, parce que l'ajouter ici ferait un treizième fichier
+(§10.9 du dossier). Le gate QA a bloqué trois fois, et à chaque fois
+sur la même famille : une garantie écrite comme une liste de noms plutôt que
+comme une propriété. Interfaces de la porte, du câblage **et de la sonde**
+tenues par des **listes blanches exactes** ; le filtre par module d'origine
+retiré du dernier test de porte dérobée ; le montant retenu par le câblage
+est celui qui a été vérifié ; et trois incohérences de documentation
+fermées — trois empreintes contre quatre, quatre issues contre cinq, et une
+constante déclarée jamais lue. 476 tests verts,
+134
+mutations 0 survivante, 12 fichiers, aucun appel réel
+([plan](machine/L3-PLAN.md), [dossier §10](machine/EXECUTION-PROPRIETES.md)).
+**Les mesures de classe C exigent l'exchange : le plan d'exécution externe
+est soumis SÉPARÉMENT, et rien n'est lancé sans l'autorisation explicite de
+Vincent.** **L4** (runner canary) ne commence pas avant le verdict de L3. Plan de
 déploiement VPS soumis à part ; ≤ 12 fichiers par PR, chaque PR passe par
 §1.0bis. Aucun dépôt, aucune clé, aucun ordre avant le GO de Vincent. La migration de la Stratégie Positionnement (S2/S3) et
 l'alignement du harnais (§7.7) relèvent de MVP 3, plus tard.
@@ -137,9 +171,10 @@ regards, il devient le premier champion (micro-live borné).
 
 ## 4 · Prochaine décision, et le livrable qui la permet
 
-**Revue de la PR L2** (mise à plat et coupe-circuit) : c'est le prochain
-livrable qui débloque quelque chose. Verdict attendu avant toute ouverture
-de L3. La revue de L1 est close — PASS indépendant, puis gate QA 7/7,
+**Revue de la PR L3 hors ligne**, puis l'**autorisation de Vincent** sur le
+plan d'exécution externe : c'est ce qui débloque les mesures de classe C, et
+rien d'autre ne les débloque. La revue de L2 est close — GO indépendant,
+gate QA 7/7, merge le 2026-09-04. La revue de L1 est close — PASS indépendant, puis gate QA 7/7,
 merge le 2026-09-03.
 La revue unique de R5 est faite (2026-09-03 : sept objections, six
 corrigées, deux arbitrages tranchés) — la spec R5 adjugée est en vigueur

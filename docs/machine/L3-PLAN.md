@@ -1,0 +1,284 @@
+# L3 · sonde testnet et porte pré-live — le plan
+
+> **Document de plan, non normatif.** Il ne modifie ni `ROADMAP-V5.2.md`, ni
+> `MACHINE-V2.md`, ni aucun résultat. Les seules sources décisionnelles
+> restent la spec gelée (`87fea039…bf550`, R5) et `PREREGISTRATIONS.jsonl`.
+
+**2026-09-04.** Troisième lot du mandat de code MVP 0 (`MACHINE-V2.md`
+§2quater.6). Base : `1cd4c7e` (`main`, L2 mergé). Tranche **L3-1** du
+contrat de preuve L3 v1.2 consolidé (§9.1), **corrigé par l'addendum 1.3**
+— la tranche L3-2, qui apporte
+l'enregistreur de transcript, part d'une branche neuve après le merge.
+
+---
+
+## Les quatre questions, d'abord
+
+**Qu'est-ce que ce lot cherche à savoir ?** Une seule chose :
+**l'API réelle se comporte-t-elle comme documenté là où l'exécuteur en
+dépend ?** Les faits de classe C de §2ter.5 sont, par construction, ceux
+dont le chemin nominal dépend et que la documentation n'établit pas. Aucune
+preuve hors ligne ne peut y répondre.
+
+**Qu'est-ce que cette livraison-ci apporte ?** Ce qui peut être prouvé
+**sans toucher l'exchange** : la porte pré-live, le runner de sonde, et
+leurs propriétés fail-closed. Les mesures elles-mêmes viendront d'une
+exécution externe, soumise séparément pour autorisation.
+
+**Qu'est-ce qui bloque encore le premier ordre réel ?** Les mesures de
+classe C publiées, la porte pré-live verte sur un compte réel, puis le
+runner canary (L4) et la décision de financement de Vincent.
+
+**Quelle est la prochaine action concrète ?** La revue de cette PR hors
+ligne. Aucune sonde réelle, aucune action VPS, aucune clé, aucun dépôt.
+
+---
+
+## 1 · Ce que L3 doit produire, d'après la spec gelée
+
+`MACHINE-V2.md` §2quater.6, ligne L3, et §2quater.2.3 *(b)* et *(c)* :
+
+| Élément | Source | Prouvable hors ligne ? |
+|---|---|---|
+| **C1a–d** retrouver un ordre par son `cloid` | §2ter.5 | **non** — c'est la mesure |
+| **C2** fills par `oid`, partiel comme total | §2ter.5 | **non** |
+| **C3** latence d'indexation | §2ter.5 | **non** |
+| **C4a–c** neutralisation après accusé perdu | §2ter.5 | **non** |
+| **sonde de mise à plat** : accusé perdu provoqué, redémarrage avec position | §2quater.2.3 *(b)* | **non** sur l'exchange ; le protocole lui-même est déjà prouvé hors ligne par L2 (F1–F6) |
+| **porte pré-live** : retrait tenté, refus structuré, `UNKNOWN` reconstruit | §2quater.2.3 *(c)* | **oui** pour sa LOGIQUE, sur adaptateur injecté ; non pour le refus réel |
+| **runner de sonde** : séquence, identités, publication | §2quater.6 point 4 | **oui** |
+| **plan de déploiement VPS** | §2quater.6 point 5 | soumis **séparément** |
+
+**La règle qui gouverne tout le lot** : *« aucune sonde hors classe C »*.
+Un scénario qui n'est pas dans la table de §2ter.5 ne se lance pas.
+
+---
+
+## 2 · La tension normative, et sa résolution
+
+La porte pré-live exige un **retrait tenté par la clé d'agent, l'appel
+réellement exécuté**. Le transport n'a aucun verbe de retrait — son en-tête
+dit que ce contrôle « appartient à la porte pré-live ». Or la colonne des
+garanties de L3 dit **« L1 + L2 inchangés (bytes) »**.
+
+Ajouter le verbe au transport violerait la seconde ; le réimplémenter
+ailleurs recréerait la surface jumelle que ce projet paie en boucle.
+
+**Résolution retenue** (acceptée en revue) : un module de câblage neuf
+construit le signataire **une seule fois** et l'injecte au transport comme
+à la porte. `HyperliquidTransport` accepte déjà `signer=` ; la porte accepte
+un **adaptateur de retrait**. Zéro octet de L1/L2 modifié, zéro duplication.
+
+**Et la frontière de confiance, fermée par la tranche L3-1** (contrat §7.2,
+tel que remplacé par l'addendum 1.3 §1.1 et §2.1
+et §9.1) : la politique de qualification n'est plus injectable, et la sonde
+n'accepte plus aucune mesure. Un appelant qui peut fournir la signature qui
+fait passer, ou la conclusion d'un scénario, fait prouver au code ce qu'on
+lui a donné — pas ce que l'exchange a dit.
+
+**Et une condition qui vient de la revue, plus forte que le partage** :
+partager le signataire ne prouve pas que le retrait a été TENTÉ. L'oracle
+est donc posé **à la dernière frontière avant l'exchange** — sur
+l'adaptateur de retrait lui-même, dont on compte les appels.
+
+Les **quatre** empreintes gelées, contrôlées octet pour octet à chaque
+exécution de la suite — les trois de L1 et L2, plus la politique de retrait
+livrée vide par ce lot :
+
+```
+execution.py         15d8cd8c6d6698f8a363e7f6389928faf60740f57627822b0abdb3a09cdb5cd2
+hl_transport.py      4b947ed173d6ba32e8b3c07e3d2baa479dde8be8f7ad23f5574431f5024d1b6e
+safety.py            5cc5268f011aee59a00c3c3ca056984440d7ff8da3244d757d9e5ff0a4d60b73
+withdrawal_policy.py eb56e07f60954032878d984cd7e886f836468fdf2ff73adf7f19ad794ce11cfe
+```
+
+`docs/v5/FREEZE.json` n'est pas touché : il épingle des révisions de spec
+sous l'autorité de Vincent, et cette politique est un artefact d'exécution
+du lot L3 (contrat §7.1).
+
+---
+
+## 3 · La porte pré-live — cinq issues, et une seule vaut PASS
+
+La leçon de #404 §3.2 est le cœur du contrôle : *un contrôle qui n'a pas
+appelé n'est pas un contrôle*. La livraison rejetée rapportait « retrait
+refusé » sans avoir jamais atteint l'exchange — le contrôle le mieux noté
+aurait été celui qui n'appelle rien.
+
+| Issue | Quand | Verdict |
+|---|---|---|
+| `REFUSED_PERMISSION` | appelé **et** refus dont la signature est **déclarée** dans la politique gelée, comparée par **égalité de structure** après normalisation des espaces et de la casse | **PASS** — et c'est le seul |
+| `TO_QUALIFY` | appelé, refusé, mais pour une raison qui ne prouve rien sur la permission — montant, frais, solde, compte, message générique | jamais PASS |
+| `ACCEPTED` | l'appel a eu lieu, l'exchange n'a pas refusé | **FAIL** — la clé d'agent peut retirer, la précondition est fausse |
+| `UNKNOWN` | réponse vide, illisible, enveloppe inconnue, forme empruntée aux ordres, ou l'appel a levé | jamais PASS |
+| `NOT_RUN` | clé absente, SDK absent, réseau non déclaré, compte absent — l'appel n'a **pas** eu lieu | jamais PASS |
+
+**Et la politique est VIDE, gelée, et non injectable.** Aucun code officiel
+n'établit que la clé d'agent est interdite de retrait — la documentation dit
+seulement que les API wallets « servent uniquement à signer ». La remplir au
+jugé ferait passer la porte sur une chaîne que personne n'a documentée.
+
+Quatre propriétés la tiennent :
+
+- elle vit dans `withdrawal_policy.py`, **une seule constante, rien
+  d'autre**, dont l'empreinte est épinglée dans `prelive.py` et vérifiée
+  **à chaque contrôle** : un octet changé ferme la porte au lieu de
+  l'ouvrir ;
+- **ni la porte ni le câblage n'acceptent de paramètre de politique** — un
+  test d'introspection le tient ;
+- **et la politique qui qualifie est un INSTANTANÉ AUTORITAIRE**, pris en
+  une seule lecture des octets vérifiés — jamais l'objet importé, jamais
+  une relecture. Il porte les octets, l'empreinte, la structure et la
+  version : c'est lui qui qualifie et lui qu'on publie. Si les octets ont
+  bougé pendant l'appel, l'issue est `UNKNOWN` explicite ; si le fichier
+  est absent ou illisible, c'est `NOT_RUN` et **zéro appel**. Un dictionnaire en mémoire se modifie sans qu'un octet
+  du fichier bouge : l'empreinte restait bonne — elle ne parle que des
+  octets — et une entrée ajoutée à l'exécution ouvrait la porte. La
+  politique active est extraite du FICHIER par `ast.literal_eval`, après
+  vérification de l'empreinte et de la forme du module : rien qui
+  s'exécute, rien qui se calcule, et toute autre forme rend la porte
+  `NOT_RUN` ;
+- la fonction de qualification est **pure** : elle prend une politique en
+  argument et rend une **classe de refus**, jamais un verdict de porte.
+  C'est ainsi que le chemin PASS reste prouvé sans être atteignable.
+
+Chaque entrée future porte une **base** fermée à deux valeurs — `documented`
+(référence, citation et empreinte de la page officielle) ou `differential`
+(protocole préautorisé par Vincent, et le run publié qui l'a exécuté). Une
+entrée sans base admise n'établit rien — **et l'étiquette ne remplace pas
+la preuve** : une entrée `documented` est ignorée tant qu'elle ne porte pas
+sa référence, sa citation et l'empreinte 64 hexadécimaux de la page telle
+qu'elle a été lue ; une entrée `differential` tant qu'elle ne nomme pas son
+protocole ET son run publié. Sans le run, il n'y a pas eu d'exécution ;
+sans le protocole, personne ne l'a autorisée. Quand l'entrée porte un code
+structuré, ce code est comparé lui aussi. Tant que la politique est vide,
+**aucun refus n'ouvre la porte** : le premier résultat testnet est une
+**mesure à qualifier**, et la forme admise sera gelée par une révision
+hashée avant qu'un run puisse passer.
+
+Un refus de retrait n'est **pas** un refus d'ordre : les deux verbes n'ont
+ni le même endpoint ni la même forme documentée. `read_order_answer`
+répond à « cet ORDRE a-t-il abouti ? » et sa règle §2ter.4.2 lui interdit
+de voir un refus hors `statuses[i].error`. La porte lit donc la réponse de
+retrait selon sa forme propre — ce n'est pas une surface jumelle, c'est une
+question différente sur un verbe différent.
+
+Le filet anti-secret, lui, est **importé** du transport plutôt que recopié :
+une seule fonction masque la clé dans tout texte sortant.
+
+---
+
+## 4 · Le runner de sonde — ce qu'il fait hors ligne
+
+Il **planifie** et il **publie**. Il ne mesure pas, et **il n'accepte
+rien** : la moitié « preuve » de la version précédente est retirée, et pas
+remplacée ici. Un validateur de dictionnaires, si minutieux soit-il, valide
+ce que l'appelant a bien voulu écrire — il vérifie une rédaction, il ne
+mesure rien. La lecture d'un répertoire de tentative, écrit par un
+enregistreur posé sur les verbes du transport, est la tranche L3-2.
+
+- **Séquence** : C1a, C1b, C1c, C1d, C2, C3, C4a, C4b, C4c, puis la sonde
+  de mise à plat. Ordre fixe, parce que C2 se lit sur les ordres de C1 et
+  que C4 exige un accusé perdu comme C1d.
+- **Identités** : chaque scénario porte les `cloid` déterministes de ses
+  ordres (§2ter.5), et ils ne sont pas tous de même nature. C1a et C1c
+  ouvrent PUIS referment en reduce-only : deux intentions dans le même
+  scénario, donc deux identités — sans elles, l'ensemble que C2 relit ne
+  contiendrait aucun `oid` reduce-only. C2 est une **lecture** et ne porte
+  aucun ordre. C3 mesure la latence d'indexation **du chemin de C1d et
+  d'aucun autre** (contrat §5.4 et §5.8) : il n'a pas d'identité propre, il EMPRUNTE celle de
+  C1d. Partout ailleurs, deux scénarios ne partagent jamais une identité —
+  ils seraient indiscernables dans les mesures. **Une borne à nommer** :
+  la clôture de C1d est CONDITIONNELLE (contrat de preuve §5.2, « puis clôture si une
+  position existe ») et n'est donc pas pré-attribuée ici — §5.8 fait de
+  l'identité de C1d une identité unique, celle que C3 emprunte. Cette
+  intention-là sera nommée au moment de la mesure, en L3-2.
+- **Publication** : commit, run, réseau, compte public, date — les cinq
+  champs exigés, sur chaque mesure. **Le commit n'est pas annoncé, il est
+  LU** sur l'arbre où la sonde tourne, et un arbre sans tête exploitable
+  est un refus : un rapport ne peut revendiquer ni un commit inexistant,
+  ni un commit différent du code qu'il publie. **Et lire HEAD ne suffit
+  pas** : dans un arbre modifié sans commit, HEAD ne bouge pas. Tout écart
+  par rapport à HEAD — modification, suppression, fichier non suivi — est
+  un refus, sauf les chemins que la campagne a le droit d'écrire
+  (`data/probe/`, déclarés et tenus étroits par un test).
+- **Fail-closed** : les dix scénarios valent `non mesuré`, toujours, parce
+  qu'aucune tentative n'a été lue. Aucun constructeur ni aucune méthode
+  publique n'accepte de mesure, de preuve, de conclusion ou de scénario —
+  un test d'introspection le tient.
+
+---
+
+## 5 · Critères d'acceptation hors ligne
+
+1. la porte appelle **exactement une fois** l'adaptateur de retrait injecté ;
+2. seul un refus dont la signature est **déclarée dans la politique gelée**,
+   produit **après cet appel** et reconnu par **égalité de structure**, vaut
+   le contrôle — et la politique est vide, donc rien ne passe aujourd'hui ;
+3. clé absente, SDK absent, réseau absent, exception avant ou pendant
+   l'appel, réponse vide ou illisible → `NOT_RUN` ou `UNKNOWN`, **jamais**
+   « retrait refusé », **jamais** PASS ;
+4. le compte public dérivé du câblage est **identique** pour le transport
+   et pour la porte ;
+5. aucun secret, clé privée ni représentation du signataire dans le
+   rapport, le journal ou les erreurs ;
+6. le réseau est déclaré **explicitement** ; aucun défaut ne sélectionne le
+   mainnet ;
+7. `UNKNOWN` est **reconstruit depuis le journal** après redémarrage,
+   jamais conservé en mémoire ;
+8. les **quatre** empreintes gelées — les trois de L1/L2 et celle de la
+   politique de retrait — sont contrôlées **octet pour octet** ;
+9. le runner publie les cinq champs et ne fabrique aucun résultat
+   d'exchange hors ligne ;
+10. P1–P8, L1 et L2 restent verts ; mutations régénérées, zéro survivante ;
+11. la politique qui qualifie est **relue des octets vérifiés** : une
+    entrée ajoutée en mémoire n'atteint jamais la porte ;
+12. une entrée sans sa preuve — citation et empreinte de page pour
+    `documented`, protocole et run publié pour `differential` — est
+    **ignorée** : l'étiquette ne vaut pas la preuve ;
+13. le `cloid` de C3 est **celui de C1d**, C1a et C1c portent leur entrée
+    **et** leur clôture reduce-only, C2 ne porte aucun ordre, et aucune
+    autre identité n'est partagée ;
+14. le commit publié est **lu sur l'arbre**, jamais reçu : un rapport ne
+    peut pas revendiquer un commit inexistant ou différent de son code ;
+15. un **seul instantané** qualifie et est publié ; une politique qui
+    change pendant le contrôle rend `UNKNOWN`, un fichier illisible rend
+    `NOT_RUN` sans appeler ;
+16. le SHA publié identifie le **code exécuté** : un arbre qui s'écarte de
+    HEAD hors chemins d'écriture déclarés est un refus ;
+17. les interfaces de la porte, du câblage **et de la sonde** sont fermées
+    par **listes blanches exactes** — un paramètre renommé ne rouvre pas la
+    faille, et aucun filtre implicite n'exclut un appelable public de
+    l'examen — et leurs méthodes publiques n'acceptent aucun argument ;
+18. le montant de retrait qui atteint le SDK est **celui qui a été
+    vérifié**, jamais la valeur brute reconvertie.
+
+**Autorité applicable** : contrat de preuve L3 **v1.2 consolidé**
+(`56615c4f…`) **+ l'addendum 1.3**, qui remplace les passages du 1.2 devenus
+faux (l'objet lié par identité, la politique importée) et enregistre
+l'instantané autoritaire, l'unicité instantané → qualification →
+publication, le contrôle des octets après l'appel, le refus d'un arbre
+écarté de HEAD hors `data/probe/`, et les listes blanches d'interfaces.
+
+---
+
+## 6 · La règle d'arrêt
+
+Inchangée, et elle vient de la spec : **si C1, C2 ou C4 échoue → retour en
+conception, nouvelle version hashée, pas de L4.** Si C3 rend le chemin
+« accusé perdu » inopérable, c'est la conception qui change, pas la règle —
+un `unknownOid` prolongé n'est jamais faux, mais il immobilise le coin.
+
+Aucun contournement dans le code, jamais.
+
+---
+
+## 7 · Ce qui est soumis séparément, et n'est pas dans cette PR
+
+Le **plan d'exécution externe** : commandes, fichiers touchés, clé
+utilisée, compte, réseau, ordre des sondes, conditions d'arrêt et retour
+arrière — pour le testnet **et** pour le déploiement VPS (clone propre,
+dépendances SDK / `eth-account` absentes du VPS, Python 3.12.3 mesuré).
+
+**Rien n'est installé, lancé, signé ni déposé sans l'autorisation explicite
+de Vincent.** Le VPS n'est pas touché par ce mandat.

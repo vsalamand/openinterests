@@ -1,0 +1,481 @@
+"""LE RUNNER DE SONDE DE CLASSE C — ce qu'il planifie, ce qu'il publie.
+
+`MACHINE-V2.md` §2ter.5 (classe C) et §2quater.6 point 4 ; contrat de preuve
+L3 v1.2 + addendum 1.3, tranche **L3-1** (§9.1).
+
+CE QUI A ÉTÉ RETIRÉ, ET POURQUOI CE N'EST PAS REMPLACÉ
+--------------------------------------------------------
+La version précédente acceptait des MESURES fournies par l'appelant et les
+validait champ par champ. La revue a nommé la frontière de confiance : un
+validateur de dictionnaires, si minutieux soit-il, valide ce que l'appelant
+a bien voulu écrire. Il ne mesure rien — il vérifie une rédaction.
+
+La moitié « preuve » est donc **retirée, pas remplacée** (contrat §9.1). Le
+runner publie ce qu'il sait vraiment : le plan, les identités, les cinq
+champs de traçabilité, et **dix scénarios non mesurés**. La lecture d'un
+répertoire de tentative — la seule source qui puisse porter une preuve —
+est la tranche L3-2, et elle n'est pas ici.
+
+D'où la propriété centrale de ce fichier : **aucun chemin ne permet à un
+appelant de faire dire « pass » à ce runner**. Il n'y a plus de porte
+d'entrée du tout.
+
+ET LA TABLE DE GEL, MAINTENANT À QUATRE EMPREINTES
+---------------------------------------------------
+`execution.py`, `hl_transport.py`, `safety.py` — gelés par L1 et L2 — et
+`withdrawal_policy.py`, gelé par ce lot.
+"""
+from __future__ import annotations
+
+import hashlib
+import inspect
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from openinterests.research.machine import probe as R              # noqa: E402
+from openinterests.research.machine.execution import \
+    ExecutionRefusal                                               # noqa: E402
+
+CAND = "M1-C1-V2"
+ACCOUNT = "0x00000000000000000000000000000000000000ff"
+
+#: Les scénarios de classe C, recopiés de §2ter.5, plus la sonde de mise à
+#: plat de §2quater.2.3 *(b)*. La table est ici pour être comparée à celle
+#: du code : deux copies qui divergent se voient.
+CLASS_C = ("C1a", "C1b", "C1c", "C1d", "C2", "C3",
+           "C4a", "C4b", "C4c", "flat")
+
+MACHINE = Path(__file__).resolve().parents[1] / \
+    "src/openinterests/research/machine"
+
+#: LES QUATRE FICHIERS GELÉS. Les trois de L1 et L2, plus la politique de
+#: retrait livrée vide par ce lot. Les changer est une décision — une
+#: révision hashée, relue — jamais un effet de bord.
+FROZEN = {
+    "execution.py":
+        "15d8cd8c6d6698f8a363e7f6389928faf60740f57627822b0abdb3a09cdb5cd2",
+    "hl_transport.py":
+        "4b947ed173d6ba32e8b3c07e3d2baa479dde8be8f7ad23f5574431f5024d1b6e",
+    "safety.py":
+        "5cc5268f011aee59a00c3c3ca056984440d7ff8da3244d757d9e5ff0a4d60b73",
+    "withdrawal_policy.py":
+        "eb56e07f60954032878d984cd7e886f836468fdf2ff73adf7f19ad794ce11cfe",
+}
+
+
+def _plant(tree, files=(("probe.py", "VERSION = 1\n"),)):
+    """Un dépôt local, propre, avec un commit — l'arbre minimal sur lequel
+    une sonde a le droit de tourner."""
+    common = ["-c", "user.name=t", "-c", "user.email=t@l",
+              "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"]
+    for name, body in files:
+        target = Path(tree) / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(body, encoding="utf-8")
+    for argv in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "un"]):
+        done = subprocess.run(["git", *common, *argv], cwd=str(tree),
+                              capture_output=True, text=True)
+        assert done.returncode == 0, done.stderr
+    return Path(tree)
+
+
+@pytest.fixture(autouse=True)
+def _an_arbitrary_clean_tree(tmp_path_factory, monkeypatch):
+    """LES TESTS DE CE FICHIER TOURNENT SUR UN ARBRE PROPRE À EUX.
+
+    La sonde refuse désormais de publier un commit quand l'arbre s'écarte de
+    HEAD : sans cela, le SHA publié n'identifie pas le code exécuté. Or un
+    dépôt de développement est presque toujours modifié — laisser ces tests
+    lire le dépôt réel ferait dépendre leur verdict de l'état du poste au
+    lieu du code. Les tests qui veulent un arbre SALE en construisent un.
+    """
+    monkeypatch.setattr(R, "_TREE", _plant(tmp_path_factory.mktemp("arbre")))
+
+
+def _probe(**kw):
+    kw.setdefault("candidate", CAND)
+    kw.setdefault("network", "testnet")
+    kw.setdefault("account", ACCOUNT)
+    return R.Probe(**kw)
+
+
+# ============================================================================
+# La séquence — celle de la spec, et rien d'autre
+# ============================================================================
+
+def test_the_plan_covers_every_class_c_scenario_and_nothing_else():
+    """§2quater.6 point 4 — « AUCUNE SONDE HORS CLASSE C ». Un scénario de
+    plus serait une sonde que personne n'a autorisée ; un scénario de moins
+    serait une propriété dont l'exécuteur dépend et qu'on n'aura pas
+    mesurée."""
+    assert tuple(step["scenario"] for step in _probe().plan()) == CLASS_C
+
+
+def test_the_order_of_the_scenarios_is_the_one_the_readings_require():
+    """C2 se lit sur les ordres de C1, et C4 exige un accusé perdu comme
+    C1d. L'ordre n'est pas cosmétique : il est ce qui rend les mesures
+    lisibles les unes par les autres."""
+    order = [step["scenario"] for step in _probe().plan()]
+    assert order.index("C1a") < order.index("C2")
+    assert order.index("C1c") < order.index("C2")
+    assert order.index("C1d") < order.index("C4a")
+    assert order.index("C4c") < order.index("flat")
+
+
+def test_c3_measures_the_identity_of_c1d_and_no_other():
+    """§5.4 et §5.8 du contrat — « Le `cloid` de C3 est celui de C1d », et
+    C3 se mesure « sur le `cloid` de C1d UNIQUEMENT ».
+
+    C3 est une LATENCE observée sur le chemin de l'accusé perdu : la
+    mesurer sur un autre ordre ne dit rien du chemin qu'elle est censée
+    rendre opérable. Le test précédent exigeait au contraire que tous les
+    `cloid` soient distincts — il protégeait la non-conformité.
+    """
+    plan = {step["scenario"]: step["cloids"] for step in _probe().plan()}
+    assert plan["C3"] == plan["C1d"] != {}
+
+
+def test_c1a_and_c1c_carry_their_entry_and_their_reduce_only_close():
+    """§5.3 — « la clôture reduce-only est une intention SUPPLÉMENTAIRE à
+    l'intérieur des scénarios C1a et C1c, jamais un nouveau scénario ;
+    chaque ordre d'entrée et de clôture a son propre `cloid` et son propre
+    `oid` ». Sans ces deux identités, l'ensemble P de C2 ne peut pas
+    contenir d'`oid` reduce-only."""
+    plan = {step["scenario"]: step["cloids"] for step in _probe().plan()}
+    for name in ("C1a", "C1c"):
+        assert set(plan[name]) == {"open", "close"}, name
+        assert plan[name]["open"] != plan[name]["close"], name
+
+
+def test_c2_is_a_reading_and_carries_no_order_of_its_own():
+    """§5.3 et §5.8 — C2 est une LECTURE sur les `oid` de C1a et C1c, et
+    « un `oid` ne figure que dans un seul scénario »."""
+    plan = {step["scenario"]: step["cloids"] for step in _probe().plan()}
+    assert plan["C2"] == {}
+
+
+def test_no_identity_is_shared_except_the_one_c3_borrows_from_c1d():
+    """Toutes les autres identités restent distinctes : deux scénarios sous
+    un même `cloid` seraient indiscernables dans les mesures, et le noyau
+    refuserait le second envoi (P8)."""
+    plan = {step["scenario"]: step["cloids"] for step in _probe().plan()}
+    tous = [(name, cloid) for name, ids in plan.items()
+            for cloid in ids.values() if name != "C3"]
+    assert len({c for _n, c in tous}) == len(tous), tous
+    assert all(isinstance(c, str) and c.startswith("0x") for _n, c in tous)
+
+
+def test_the_plan_is_deterministic():
+    """Un plan tiré au sort ne se rejoue pas, et une mesure qu'on ne peut
+    pas rejouer ne vaut que pour l'exécution qui l'a produite."""
+    assert _probe().plan() == _probe().plan()
+
+
+def test_two_networks_never_share_an_identity():
+    """Une mesure de testnet et une mesure de mainnet qui partageraient un
+    `cloid` seraient impossibles à distinguer dans le registre."""
+    def cloids(network):
+        return {c for s in _probe(network=network).plan()
+                for c in s["cloids"].values()}
+
+    assert cloids("testnet").isdisjoint(cloids("mainnet"))
+
+
+# ============================================================================
+# L'APPELANT N'A AUCUNE PORTE D'ENTRÉE
+# ============================================================================
+
+#: LA LISTE BLANCHE — ce que la sonde accepte, écrit en toutes lettres.
+#:
+#: Elle remplace une liste NOIRE de noms (`measure`, `proof`, `verdict`,
+#: `status`, `fills`, `oids`…), et le gate QA a eu raison de la refuser :
+#: un paramètre ajouté demain sous un nom non listé — `outcome`, `payload`,
+#: `snapshot`, `pre_filled`, `answer` — ferait entrer une conclusion fournie
+#: par l'appelant, exactement le canal que ce fichier prétend fermer, et le
+#: test resterait VERT. Une assertion sur du texte ne tient pas une
+#: propriété.
+#:
+#: Ici, tout paramètre absent de la liste est refusé quel que soit son nom,
+#: et l'ajouter oblige à venir l'écrire — donc à le faire relire.
+ADMITTED_PARAMETERS = {"candidate", "network", "account", "run", "now"}
+
+
+def test_the_constructor_accepts_exactly_what_is_written_and_nothing_else():
+    """LA FRONTIÈRE DE CONFIANCE, TENUE PAR UNE LISTE BLANCHE.
+
+    Un validateur de dictionnaires valide ce que l'appelant a bien voulu
+    écrire : il vérifie une rédaction, il ne mesure rien. La seule façon de
+    fermer ça est qu'il n'existe AUCUN paramètre par lequel une conclusion
+    puisse entrer — et « aucun » se prouve en énumérant ceux qui restent,
+    pas en devinant les noms qu'une conclusion pourrait prendre.
+    """
+    taken = set(inspect.signature(R.Probe.__init__).parameters) - {"self"}
+    assert taken == ADMITTED_PARAMETERS, sorted(taken ^ ADMITTED_PARAMETERS)
+
+
+def test_no_public_method_of_the_probe_takes_anything():
+    """Et pas de porte dérobée après la construction : les méthodes
+    publiques ne prennent RIEN. Un argument, quel que soit son nom, serait
+    un canal par lequel une conclusion entrerait."""
+    for name, member in vars(R.Probe).items():
+        if name.startswith("_") or not callable(member):
+            continue
+        taken = set(inspect.signature(member).parameters) - {"self"}
+        assert taken == set(), (name, sorted(taken))
+
+
+def test_the_report_takes_nothing_at_all():
+    """Le rapport ne se paramètre pas : il publie ce que le runner sait, et
+    le runner ne sait rien de plus qu'un plan tant qu'aucune tentative n'a
+    été lue."""
+    assert list(inspect.signature(R.Probe.report).parameters) == ["self"]
+
+
+#: TOUT CE QUI EST PUBLIC ET APPELABLE DANS LE MODULE, sans exception et
+#: sans filtre.
+#:
+#: La version précédente ne regardait que les appelables DÉFINIS dans
+#: `probe` ou dans `execution` : un appelable public importé d'ailleurs —
+#: `wiring`, `withdrawal_policy`, ou n'importe quoi — était silencieusement
+#: exclu du constat, donc absent des deux côtés de l'égalité, donc invisible.
+#: Le gate QA a eu raison : un filtre implicite est une liste noire
+#: déguisée, et il laissait une porte d'entrée que ce test prétendait
+#: fermer.
+#:
+#: Ici il n'y a plus de filtre du tout. Chaque nom public appelable est
+#: écrit avec ce qu'il accepte, quelle que soit son origine — y compris
+#: `Path`, importé de la bibliothèque standard. Ce qui n'est pas écrit fait
+#: rougir.
+MODULE_CALLABLES = {
+    "Probe": {"candidate", "network", "account", "run", "now"},
+    "client_id": {"candidate", "coin", "boundary", "intent"},
+    "ExecutionRefusal": {"message", "outcome"},
+    "Path": {"args", "kwargs"},
+}
+
+
+def test_no_public_callable_of_the_module_is_a_back_door():
+    """Et il n'y a pas de porte dérobée au niveau du module non plus —
+    aucune, pas seulement celles qui viennent des modules qu'on avait pensé
+    à regarder."""
+    found = {name: set(inspect.signature(member).parameters) - {"self"}
+             for name, member in vars(R).items()
+             if not name.startswith("_") and callable(member)}
+    assert found == MODULE_CALLABLES, sorted(
+        set(found) ^ set(MODULE_CALLABLES)) or [
+            (n, sorted(found[n] ^ MODULE_CALLABLES[n]))
+            for n in found if found[n] != MODULE_CALLABLES[n]]
+
+
+# ============================================================================
+# La publication — cinq champs, et dix scénarios non mesurés
+# ============================================================================
+
+def test_the_report_publishes_the_five_required_fields():
+    """§2ter.5 — « mesure publiée obligatoire : commit, run, réseau, compte
+    public, date ». Une mesure sans ces cinq champs ne se revérifie pas."""
+    report = _probe().report()
+    for field in ("commit", "run", "network", "account", "date"):
+        assert report[field], field
+    assert report["network"] == "testnet"
+    assert report["account"] == ACCOUNT
+
+
+def test_every_scenario_is_unmeasured_and_nothing_passes():
+    """LA PROPRIÉTÉ CENTRALE. Aucune tentative n'a été lue, donc l'exchange
+    n'a rien dit : les dix scénarios valent « non mesuré », et le rapport ne
+    passe pas."""
+    report = _probe().report()
+    assert [s["scenario"] for s in report["scenarios"]] == list(CLASS_C)
+    assert {s["status"] for s in report["scenarios"]} == {R.NOT_MEASURED}
+    assert all(s["status"] != "pass" for s in report["scenarios"]), (
+        "un scénario se déclare passé sans qu'aucune tentative ait été lue")
+    assert report["complete"] is False
+    assert report["passed"] is False
+
+
+def test_two_reports_of_the_same_probe_say_the_same_thing():
+    """Le rapport est une fonction de ce que le runner sait. Rien ne
+    s'accumule d'un appel à l'autre — il n'y a rien à accumuler."""
+    probe = _probe()
+    assert probe.report()["scenarios"] == probe.report()["scenarios"]
+
+
+def test_the_probe_reaches_no_exchange():
+    """Le runner ne parle à personne. C'est ce qui permet de le prouver sans
+    clé, sans réseau et sans argent — et un objet qui peut appeler
+    l'exchange finit par l'appeler."""
+    probe = _probe()
+    probe.plan()
+    probe.report()
+    assert not hasattr(probe, "transport")
+
+
+# ============================================================================
+# Le commit publié est un vrai commit, ou c'est un refus
+# ============================================================================
+
+def test_the_probe_takes_no_commit_it_reads_the_one_it_runs_on():
+    """LE CONSTAT 4 DE LA REVUE. Un `commit` explicite était repris tel
+    quel : `not-a-sha` était publié, et les tests annonçaient un commit qui
+    n'était pas celui du code publié.
+
+    La règle retenue est la plus courte qui ferme les deux cas : **le commit
+    n'est pas un paramètre**. Il est LU sur l'arbre où la sonde tourne, et
+    `_head()` refuse tout ce qui n'est pas un SHA exploitable. Un rapport ne
+    peut donc revendiquer ni un commit inexistant, ni un commit différent du
+    code qu'il publie.
+    """
+    assert "commit" not in inspect.signature(R.Probe.__init__).parameters
+
+
+def test_the_published_commit_is_the_head_of_the_tree_it_runs_on():
+    """Et c'est vérifiable : le champ publié est exactement ce que le dépôt
+    rend pour cet arbre."""
+    assert _probe().report()["commit"] == R._head()
+
+
+def test_a_report_without_a_real_commit_refuses_rather_than_inventing_one(
+        tmp_path):
+    """§2ter.5 — le commit est l'un des cinq champs qui rendent une mesure
+    revérifiable. Hors d'un dépôt git, rendre « inconnu » en silence
+    publierait une traçabilité qui ressemble à une traçabilité."""
+    with pytest.raises(Exception) as caught:
+        R._head(root=tmp_path)
+    assert "commit" in str(caught.value).lower()
+
+
+class Done:
+    def __init__(self, returncode=0, stdout="", stderr=""):
+        self.returncode, self.stdout, self.stderr = returncode, stdout, stderr
+
+
+def _git_says(monkeypatch, *, rev_parse, status):
+    """Une doublure de `git` qui répond PAR VERBE.
+
+    Une doublure qui rend la même chose aux deux appels rend le test
+    insensible : `rev-parse` et `git status` ne posent pas la même question,
+    et une sortie de `rev-parse` relue comme un état d'arbre ferait refuser
+    la sonde pour la mauvaise raison — un oracle qui ne distingue plus rien.
+    """
+    def run(argv, **kw):
+        return status if "status" in argv else rev_parse
+
+    monkeypatch.setattr(R.subprocess, "run", run)
+
+
+@pytest.mark.parametrize("output", ["", "   ", "pas-un-sha", "0" * 39,
+                                    "0" * 41, "g" * 40])
+def test_a_commit_that_is_not_a_sha_is_refused(monkeypatch, tmp_path, output):
+    """Un « commit » qui n'a pas la forme d'un SHA ne rattache une mesure à
+    rien. Le lire quand même publierait une traçabilité inutilisable."""
+    _git_says(monkeypatch, rev_parse=Done(stdout=output), status=Done())
+    with pytest.raises(ExecutionRefusal) as caught:
+        R._head(root=tmp_path)
+    assert "commit" in str(caught.value).lower(), (
+        "refusé, mais pas pour la forme du commit")
+
+
+def test_a_tree_state_that_cannot_be_read_is_a_refusal(monkeypatch, tmp_path):
+    """« Je n'ai pas pu regarder » n'est pas « rien n'a changé ».
+
+    Si `git status` échoue, on ne sait PAS si l'arbre correspond à sa tête.
+    Prendre une sortie vide pour un arbre propre publierait un SHA dont
+    personne n'a vérifié qu'il identifie le code exécuté.
+    """
+    _git_says(monkeypatch, rev_parse=Done(stdout="a" * 40),
+              status=Done(returncode=128, stderr="fatal: not a git repository"))
+    with pytest.raises(ExecutionRefusal) as caught:
+        R._head(root=tmp_path)
+    assert "arbre" in str(caught.value)
+
+
+def test_the_commit_a_probe_publishes_is_the_one_it_runs_on(tmp_path):
+    """Et le chemin nominal : dans un dépôt propre, le commit publié est
+    celui de la tête. C'est ce qui rattache une mesure à un code."""
+    head = R._head(root=_plant(tmp_path))
+    assert len(head) == 40 and all(c in "0123456789abcdef" for c in head)
+
+
+# ============================================================================
+# … et le SHA publié doit identifier le code EXÉCUTÉ
+# ============================================================================
+
+def test_a_tree_that_no_longer_matches_its_head_publishes_no_commit(tmp_path):
+    """LE CONSTAT 2 DE LA SECONDE REVUE. `git rev-parse HEAD` ne dit rien de
+    l'arbre : dans un dépôt où un fichier suivi est modifié sans être
+    committé, HEAD ne bouge pas. Le rapport annonçait alors le commit
+    précédent alors que le code exécuté était un autre — la traçabilité
+    ressemblait à une traçabilité.
+
+    Un SHA qui n'identifie pas le code exécuté ne rattache rien : c'est un
+    refus.
+    """
+    tree = _plant(tmp_path)
+    assert R._head(root=tree), "la mise en scène est fausse : arbre non propre"
+    (tree / "probe.py").write_text("VERSION = 2\n", encoding="utf-8")
+    with pytest.raises(ExecutionRefusal) as caught:
+        R._head(root=tree)
+    assert "probe.py" in str(caught.value)
+
+
+def test_a_tracked_file_that_disappeared_is_a_departure(tmp_path):
+    """Une suppression change le code exécuté autant qu'une modification."""
+    tree = _plant(tmp_path)
+    (tree / "probe.py").unlink()
+    with pytest.raises(ExecutionRefusal):
+        R._head(root=tree)
+
+
+def test_a_file_nobody_tracks_is_a_departure_too(tmp_path):
+    """Un fichier non suivi peut être un module importé : l'arbre exécuté
+    n'est plus celui de HEAD, et personne ne pourra le reconstituer."""
+    tree = _plant(tmp_path)
+    (tree / "greffon.py").write_text("X = 1\n", encoding="utf-8")
+    with pytest.raises(ExecutionRefusal) as caught:
+        R._head(root=tree)
+    assert "greffon.py" in str(caught.value)
+
+
+def test_what_a_campaign_writes_is_not_a_departure(tmp_path):
+    """Et la règle ne doit pas interdire la production NORMALE : une
+    campagne écrit ses transcripts. Les chemins de sortie déclarés — et eux
+    seuls — ne comptent pas comme un écart."""
+    tree = _plant(tmp_path)
+    for name in ("data/probe/transcript.jsonl", "data/probe/mesures.json"):
+        cible = tree / name
+        cible.parent.mkdir(parents=True, exist_ok=True)
+        cible.write_text("{}\n", encoding="utf-8")
+    assert len(R._head(root=tree)) == 40
+
+
+def test_the_written_paths_are_declared_and_narrow():
+    """Les chemins tolérés sont ÉCRITS, pas devinés : une liste large
+    rouvrirait le constat en entier."""
+    assert R.WRITTEN == ("data/probe/",)
+
+
+# ============================================================================
+# La table de gel — quatre empreintes
+# ============================================================================
+
+@pytest.mark.parametrize("name", sorted(FROZEN))
+def test_the_frozen_files_are_untouched_byte_for_byte(name):
+    """« L1 + L2 inchangés (bytes) » (§2quater.6, ligne L3), et la politique
+    de retrait avec eux (contrat §7.1).
+
+    Le contrôle est une empreinte, pas une intention : une modification
+    involontaire de l'un de ces quatre fichiers fait tomber la suite avant
+    d'atteindre la revue. Une entrée VOULUE dans la politique casse cette
+    empreinte — c'est précisément ce qui force la révision hashée relue.
+    """
+    got = hashlib.sha256((MACHINE / name).read_bytes()).hexdigest()
+    assert got == FROZEN[name], (
+        f"{name} a changé ({got} != {FROZEN[name]}) — ces quatre fichiers "
+        "sont gelés octet pour octet ; si le changement est voulu, c'est "
+        "une décision à porter, pas un effet de bord")

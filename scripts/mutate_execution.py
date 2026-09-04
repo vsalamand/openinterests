@@ -32,6 +32,7 @@ import argparse
 import datetime
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -52,6 +53,10 @@ CARRIED = [
     f"{MODULE}/execution.py",
     f"{MODULE}/hl_transport.py",
     f"{MODULE}/safety.py",
+    f"{MODULE}/prelive.py",
+    f"{MODULE}/wiring.py",
+    f"{MODULE}/probe.py",
+    f"{MODULE}/withdrawal_policy.py",
     "tests/__init__.py",
     "tests/crash_harness.py",
     "tests/test_execution_journal.py",
@@ -60,11 +65,17 @@ CARRIED = [
     "tests/test_order_identity.py",
     "tests/test_safety.py",
     "tests/test_flat_frontiers.py",
+    "tests/test_prelive.py",
+    "tests/test_probe.py",
 ]
 
 E = f"{MODULE}/execution.py"
 T = f"{MODULE}/hl_transport.py"
 F = f"{MODULE}/safety.py"
+G = f"{MODULE}/prelive.py"
+W = f"{MODULE}/wiring.py"
+R = f"{MODULE}/probe.py"
+Y = f"{MODULE}/withdrawal_policy.py"
 
 #: `old` doit apparaître EXACTEMENT UNE FOIS dans le fichier. Une ancre qui
 #: ne s'applique plus est une campagne qui a vieilli sans le dire — c'est
@@ -618,6 +629,404 @@ MUTATIONS = [
      "new": """        if False:
             report["flat_report"] = self.flatten("""},
 
+    {"property": "L3", "file": G,
+     "what": "la porte rend PASS sans avoir appelé",
+     "old": """        if self._withdrawal is None:
+            return self._out(NOT_RUN, "aucun adaptateur de retrait — l'appel "
+                                      "n'a pas eu lieu")""",
+     "new": """        if self._withdrawal is None:
+            return self._out(REFUSED, "rien à appeler")"""},
+
+    {"property": "L3", "file": G,
+     "what": "un contrôle qui n'a pas pu s'exécuter devient un refus",
+     "old": """            # Clé, SDK, réseau ou compte absents : rien n'a été demandé à
+            # l'exchange. Ce n'est aucune des issues, et surtout pas PASS.
+            return self._on_the_same_bytes(self._out(NOT_RUN, str(exc)))""",
+     "new": """            return self._on_the_same_bytes(
+                self._out(REFUSED_PERMISSION, str(exc)))"""},
+
+    {"property": "L3", "file": G,
+     "what": "une exception pendant l'appel devient un refus",
+     "old": """            return self._on_the_same_bytes(
+                self._out(UNKNOWN, f"{type(exc).__name__}: {exc}"))""",
+     "new": """            return self._on_the_same_bytes(
+                self._out(REFUSED_PERMISSION, f"{type(exc).__name__}: {exc}"))"""},
+
+    {"property": "L3", "file": G,
+     "what": "une réponse illisible devient un refus",
+     "old": """        if not isinstance(answer, dict) or "status" not in answer:
+            return self._out(UNKNOWN, f"réponse illisible : {answer!r}")""",
+     "new": """        if not isinstance(answer, dict) or "status" not in answer:
+            return self._out(REFUSED, f"réponse illisible : {answer!r}")"""},
+
+    {"property": "L3", "file": G,
+     "what": "une enveloppe de refus sans raison suffit",
+     "old": """        if not isinstance(body, str) or not body.strip():""",
+     "new": """        if False:"""},
+
+    {"property": "L3", "file": G,
+     "what": "une enveloppe inconnue vaut un refus de permission",
+     "old": """        if status != "err":
+            return self._out(UNKNOWN, f"enveloppe inattendue : {answer!r}")""",
+     "new": """        if status != "err":
+            return self._out(REFUSED_PERMISSION, f"{answer!r}")"""},
+
+    {"property": "L3", "file": G,
+     "what": "une enveloppe `ok` portant une erreur passe pour une acceptation",
+     "old": """            if _carries_an_error(body):""",
+     "new": """            if False:"""},
+
+    {"property": "L3", "file": G,
+     "what": "un retrait ACCEPTÉ passe pour un refus",
+     "old": """        return self._out(ACCEPTED, "l'exchange n'a pas refusé le retrait")""",
+     "new": """        return self._out(REFUSED, "l'exchange n'a pas refusé le retrait")"""},
+
+    {"property": "L3", "file": G,
+     "what": "le secret n'est plus masqué dans le rapport",
+     "old": """                "why": _redact(str(why))[:300]}""",
+     "new": """                "why": str(why)[:300]}"""},
+
+    {"property": "L3", "file": G,
+     "what": "un journal illisible ne bloque plus la porte",
+     "old": """        except ExecutionRefusal:
+            return None""",
+     "new": """        except ExecutionRefusal:
+            return []"""},
+
+    {"property": "L3", "file": G,
+     "what": "l'absence de journal vaut absence d'INCONNU",
+     "old": """        if self.journal_path is None:
+            return None""",
+     "new": """        if self.journal_path is None:
+            return []"""},
+
+    # RETIRÉE EN L3-1, et il faut dire pourquoi : « un INCONNU résiduel
+    # n'empêche plus la porte d'être verte » ne peut plus être TUÉE. La
+    # politique de production est vide, donc la porte ne peut jamais rendre
+    # `REFUSED_PERMISSION`, donc `green` est faux quelle que soit la seconde
+    # condition — la branche est inatteignable. Une mutation qu'aucun test
+    # ne peut faire rougir est un faux négatif dans la campagne, pas une
+    # preuve. La condition reste dans le code parce qu'elle est normative
+    # (§2quater.2.3 (c)) ; elle redeviendra mesurable le jour où la
+    # politique portera une entrée, ou avec les relectures de solde de L3-2.
+
+    {"property": "L3", "file": W,
+     "what": "un adaptateur de retrait existe sans montant déclaré",
+     "old": """        if self.withdrawal_amount is None:
+            return None""",
+     "new": """        if False:
+            return None"""},
+
+    {"property": "L3", "file": W,
+     "what": "le câblage choisit un réseau par défaut",
+     "old": """    def __init__(self, *, network, account_address=None, signer=None,""",
+     "new": """    def __init__(self, *, network="testnet", account_address=None, signer=None,"""},
+
+    {"property": "L3", "file": W,
+     "what": "le compte de la porte n'est plus celui du transport",
+     "old": """            account=self.account, network=self.network,""",
+     "new": """            account=None, network=self.network,"""},
+
+    {"property": "L3", "file": W,
+     "what": "un montant qui n'en est pas un atteint le SDK",
+     "old": """        if withdrawal_amount is not None and checked is None:""",
+     "new": """        if False:"""},
+
+    {"property": "L3", "file": W,
+     "what": "le montant retenu est la valeur brute, pas celle qui a été vérifiée",
+     "old": """        self.withdrawal_amount = checked""",
+     "new": """        self.withdrawal_amount = withdrawal_amount"""},
+
+    {"property": "L3", "file": G,
+     "what": "les champs de preuve sont recodés à côté de la constante",
+     "old": """    required = EVIDENCE.get(entry.get("basis"))""",
+     "new": """    required = {"documented": (), "differential": ()}.get(
+        entry.get("basis"))"""},
+
+    {"property": "L3", "file": W,
+     "what": "le montant et la destination sont inversés",
+     "old": """            return self._signing().withdraw_from_bridge(
+                self.withdrawal_amount, self.account)""",
+     "new": """            return self._signing().withdraw_from_bridge(
+                self.account, self.withdrawal_amount)"""},
+
+    {"property": "L3", "file": R,
+     "what": "un commit illisible est remplacé par une valeur inventée",
+     "old": """    if done.returncode != 0 or not _is_a_sha(head):
+        raise ExecutionRefusal(""",
+     "new": """    if False:
+        raise ExecutionRefusal("""},
+
+    {"property": "L3", "file": R,
+     "what": "un « commit » qui n'a pas la forme d'un SHA est accepté",
+     "old": """    return (isinstance(value, str) and len(value) == 40
+            and all(c in "0123456789abcdef" for c in value.lower()))""",
+     "new": """    return isinstance(value, str) and bool(value)"""},
+
+    {"property": "L3", "file": W,
+     "what": "deux chemins mènent au signataire",
+     "old": """        return self._signing()
+
+    def _signing(self):""",
+     "new": """        return self.transport._signer
+
+    def _signing(self):"""},
+
+    {"property": "L3", "file": R,
+     "what": "deux réseaux partagent les mêmes identités",
+     "old": """                                      f"probe:{self.network}:{role}",""",
+     "new": """                                      f"probe:{role}","""},
+
+    {"property": "L3", "file": R,
+     "what": "l'ouverture et sa clôture partagent une identité",
+     "old": """                                      f"probe:{self.network}:{role}",""",
+     "new": """                                      f"probe:{self.network}","""},
+
+    {"property": "L3", "file": R,
+     "what": "C3 se donne une identité au lieu d'emprunter celle de C1d",
+     "old": """BORROWS = {"C3": "C1d"}""",
+     "new": """BORROWS = {}"""},
+
+    {"property": "L3", "file": R,
+     "what": "un scénario d'entrée n'emporte plus sa clôture reduce-only",
+     "old": """ROLES = {"C1a": ("open", "close"), "C1b": ("open",),
+         "C1c": ("open", "close"), "C1d": ("open",),""",
+     "new": """ROLES = {"C1a": ("open",), "C1b": ("open",),
+         "C1c": ("open",), "C1d": ("open",),"""},
+
+    # --- objection 4 : le commit redevient une valeur qu'on annonce
+    {"property": "L3", "file": R,
+     "what": "le commit publié redevient une valeur qu'on annonce",
+     "old": """    def __init__(self, *, candidate, network, account, run=None,
+                 now=time.time):
+        self.candidate = candidate
+        self.network = network
+        self.account = account
+        self._now = now
+        #: LE COMMIT N'EST PAS UN PARAMÈTRE. Il était repris tel quel : un
+        #: `not-a-sha` se publiait, et un rapport pouvait annoncer un commit
+        #: qui n'était pas celui du code publié. Il est LU sur l'arbre où la
+        #: sonde tourne, et `_head()` refuse tout ce qui n'est pas un SHA
+        #: exploitable — un rapport ne peut donc revendiquer ni un commit
+        #: inexistant, ni un commit différent du code qu'il publie.
+        self.commit = _head()""",
+     "new": """    def __init__(self, *, candidate, network, account, commit=None,
+                 run=None, now=time.time):
+        self.candidate = candidate
+        self.network = network
+        self.account = account
+        self._now = now
+        #: LE COMMIT N'EST PAS UN PARAMÈTRE. Il était repris tel quel : un
+        #: `not-a-sha` se publiait, et un rapport pouvait annoncer un commit
+        #: qui n'était pas celui du code publié. Il est LU sur l'arbre où la
+        #: sonde tourne, et `_head()` refuse tout ce qui n'est pas un SHA
+        #: exploitable — un rapport ne peut donc revendiquer ni un commit
+        #: inexistant, ni un commit différent du code qu'il publie.
+        self.commit = commit or _head()"""},
+
+    {"property": "L3", "file": R,
+     "what": "une conclusion revient dans la sonde sous un autre nom",
+     "old": """    def __init__(self, *, candidate, network, account, run=None,
+                 now=time.time):""",
+     "new": """    def __init__(self, *, candidate, network, account, run=None,
+                 payload=None, now=time.time):"""},
+
+    {"property": "L3", "file": R,
+     "what": "une méthode publique de la sonde reprend un argument",
+     "old": """    def plan(self) -> list:""",
+     "new": """    def plan(self, outcome=None) -> list:"""},
+
+    {"property": "L3", "file": R,
+     "what": "une fonction publique de plus apparaît dans le module",
+     "old": """def _departures(tree) -> list:""",
+     "new": """def merge(answer=None):
+    return answer
+
+
+def _departures(tree) -> list:"""},
+
+    {"property": "L3", "file": R,
+     "what": "un paramètre de mesures revient dans le rapport",
+     "old": """    def report(self) -> dict:""",
+     "new": """    def report(self, measures=None) -> dict:"""},
+
+    {"property": "L3", "file": R,
+     "what": "un scénario peut valoir PASS sans tentative lue",
+     "old": "NOT_MEASURED = \"non mesuré\"",
+     "new": "NOT_MEASURED = \"pass\""},
+
+    {"property": "L3", "file": R,
+     "what": "le rapport se déclare complet et passé sans mesure",
+     "old": """                "complete": False, "passed": False}""",
+     "new": """                "complete": True, "passed": True}"""},
+
+    {"property": "L3", "file": G,
+     "what": "un paramètre de politique revient dans la porte",
+     "old": """    def __init__(self, *, withdrawal, account, network, journal_path=None):""",
+     "new": """    def __init__(self, *, withdrawal, account, network, journal_path=None,
+                 policy={"version": 1, "entries": ()}):"""},
+
+    {"property": "L3", "file": G,
+     "what": "une politique revient dans la porte sous un autre nom",
+     "old": """    def __init__(self, *, withdrawal, account, network, journal_path=None):""",
+     "new": """    def __init__(self, *, withdrawal, account, network, journal_path=None,
+                 rules={"version": 1, "entries": ()}):"""},
+
+    {"property": "L3", "file": W,
+     "what": "une politique revient dans le câblage sous un autre nom",
+     "old": """    def __init__(self, *, network, account_address=None, signer=None,""",
+     "new": """    def __init__(self, *, network, table=None, account_address=None,
+                 signer=None,"""},
+
+    {"property": "L3", "file": W,
+     "what": "un paramètre de politique revient dans le câblage",
+     "old": """    def __init__(self, *, network, account_address=None, signer=None,""",
+     "new": """    def __init__(self, *, network, policy=None, account_address=None,
+                 signer=None,"""},
+
+    {"property": "L3", "file": G,
+     "what": "l'égalité structurelle devient une sous-chaîne",
+     "old": """                or normalise(entry.get("response")) != normalise(reason):""",
+     "new": """                or normalise(entry.get("response")) not in normalise(reason):"""},
+
+    {"property": "L3", "file": G,
+     "what": "la politique vide rend REFUSED_PERMISSION",
+     "old": """        return REFUSED_PERMISSION
+    return TO_QUALIFY""",
+     "new": """        return REFUSED_PERMISSION
+    return REFUSED_PERMISSION"""},
+
+    {"property": "L3", "file": G,
+     "what": "une entrée sans base admise qualifie quand même",
+     "old": """    required = EVIDENCE.get(entry.get("basis"))
+    if required is None:
+        return False""",
+     "new": """    required = EVIDENCE.get(entry.get("basis"))
+    if required is None:
+        return True"""},
+
+    {"property": "L3", "file": G,
+     "what": "l'étiquette `basis` tient lieu de preuve",
+     "old": """    return all(_is_a_sha256(entry.get(field)) if field.endswith("_sha256")
+               else _text(entry.get(field)) for field in required)""",
+     "new": """    return True"""},
+
+    {"property": "L3", "file": G,
+     "what": "une citation documentée sans empreinte de page suffit",
+     "old": """EVIDENCE = {"documented": ("reference", "quote", "page_sha256"),""",
+     "new": """EVIDENCE = {"documented": ("reference", "quote"),"""},
+
+    {"property": "L3", "file": G,
+     "what": "un protocole différentiel sans run publié suffit",
+     "old": """            "differential": ("protocol", "run")}""",
+     "new": """            "differential": ("protocol",)}"""},
+
+    {"property": "L3", "file": G,
+     "what": "l'empreinte de page n'est plus contrôlée comme telle",
+     "old": """    return all(_is_a_sha256(entry.get(field)) if field.endswith("_sha256")""",
+     "new": """    return all(_text(entry.get(field)) if field.endswith("_sha256")"""},
+
+    {"property": "L3", "file": G,
+     "what": "une entrée sans preuve est retenue quand même",
+     "old": """        if not isinstance(entry, dict) or not _carries_its_evidence(entry):""",
+     "new": """        if not isinstance(entry, dict):"""},
+
+    {"property": "L3", "file": G,
+     "what": "le code structuré de l'entrée n'est plus comparé",
+     "old": """        if "code" in entry and str(entry["code"]) != str(code):""",
+     "new": """        if False:"""},
+
+    {"property": "L3", "file": G,
+     "what": "la porte ne vérifie plus l'empreinte de la politique",
+     "old": """    digest = hashlib.sha256(raw).hexdigest()
+    if digest != POLICY_SHA256:
+        return None""",
+     "new": """    digest = hashlib.sha256(raw).hexdigest()
+    if False:
+        return None"""},
+
+    {"property": "L3", "file": G,
+     "what": "le verdict republie une relecture au lieu de l'instantané",
+     "old": """        snapshot = self._snapshot or {}""",
+     "new": """        snapshot = {"version": (active_policy() or {}).get("version"),
+                    "sha256": policy_digest()}"""},
+
+    {"property": "L3", "file": G,
+     "what": "une politique qui bascule pendant l'appel conclut quand même",
+     "old": """        if now == self._snapshot["bytes"]:
+            return report""",
+     "new": """        if True:
+            return report"""},
+
+    {"property": "L3", "file": G,
+     "what": "les octets de fin sont comparés à une relecture, pas à l'instantané",
+     "old": """        if now == self._snapshot["bytes"]:""",
+     "new": """        if now == now:"""},
+
+    {"property": "L3", "file": G,
+     "what": "un fichier de politique illisible traverse la porte en exception",
+     "old": """    try:
+        raw = _POLICY_PATH.read_bytes()
+    except OSError:""",
+     "new": """    try:
+        raw = _POLICY_PATH.read_bytes()
+    except ZeroDivisionError:"""},
+
+    # RETIRÉE, et il faut dire pourquoi : « la qualification se fait sur une
+    # politique relue, pas sur l'instantané » ne peut pas être TUÉE, parce
+    # que `_on_the_same_bytes` la subsume. Toute relecture qui rendrait une
+    # politique DIFFÉRENTE de l'instantané suppose des octets différents ;
+    # or des octets différents à la fin du contrôle rendent déjà `UNKNOWN`.
+    # Les deux formes sont donc observationnellement identiques, sauf si le
+    # fichier changeait puis revenait entre `_read` et le contrôle des
+    # octets — deux instructions consécutives, qu'aucun appelant ne sépare.
+    # Une mutation qu'aucun test ne peut faire rougir est un faux négatif
+    # dans la campagne, pas une preuve. L'instantané reste ce qui qualifie,
+    # parce que c'est ce qui se lit dans le code et ce que le rapport
+    # publie ; ce que la campagne mesure, c'est la garantie qui l'entoure.
+
+    {"property": "L3", "file": R,
+     "what": "un arbre modifié publie quand même le commit de sa tête",
+     "old": """    departures = _departures(tree)
+    if departures:""",
+     "new": """    departures = _departures(tree)
+    if False:"""},
+
+    {"property": "L3", "file": R,
+     "what": "les chemins tolérés avalent tout l'arbre",
+     "old": """WRITTEN = ("data/probe/",)""",
+     "new": """WRITTEN = ("",)"""},
+
+    {"property": "L3", "file": R,
+     "what": "un répertoire non suivi est replié en une seule ligne",
+     "old": """    done = subprocess.run(["git", "status", "--porcelain", "-uall"],""",
+     "new": """    done = subprocess.run(["git", "status", "--porcelain"],"""},
+
+    {"property": "L3", "file": R,
+     "what": "un état d'arbre illisible vaut « rien n'a changé »",
+     "old": """    if done.returncode != 0:
+        raise ExecutionRefusal(
+            "impossible de savoir si l'arbre correspond""",
+     "new": """    if False:
+        raise ExecutionRefusal(
+            "impossible de savoir si l'arbre correspond"""},
+
+    {"property": "L3", "file": G,
+     "what": "la politique en mémoire, modifiable, atteint la porte",
+     "old": """    return {"bytes": raw, "sha256": digest, "policy": found,""",
+     "new": """    from .withdrawal_policy import POLICY
+    return {"bytes": raw, "sha256": digest, "policy": POLICY,"""},
+
+    {"property": "L3", "file": G,
+     "what": "un module de politique de n'importe quelle forme est accepté",
+     "old": """    if len(body) != 1 or not isinstance(body[0], ast.Assign) \\""",
+     "new": """    if False \\"""},
+
+    {"property": "L3", "file": Y,
+     "what": "un octet de la politique change sans révision relue",
+     "old": """POLICY = {"version": 1, "entries": ()}""",
+     "new": """POLICY = {"version": 2, "entries": ()}"""},
+
     {"property": "P8", "file": E,
      "what": "l'identifiant client est tiré au sort à chaque tentative",
      "old": '    raw = f"{candidate}|{coin}|{boundary}|{intent}".encode("utf-8")',
@@ -650,7 +1059,33 @@ def _tree(work: Path) -> Path:
         target = root / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(REPO / relative, target)
+    _make_a_repository(root)
     return root
+
+
+def _make_a_repository(root: Path) -> None:
+    """L'ARBRE DE CAMPAGNE EST UN VRAI DÉPÔT, et il doit l'être.
+
+    La sonde ne prend plus de `commit` en paramètre : elle LIT la tête de
+    l'arbre où elle tourne, et elle refuse si elle n'y trouve pas un SHA
+    exploitable — c'est ce qui empêche un rapport de revendiquer un commit
+    qui n'est pas celui du code publié. Une copie hors dépôt ferait donc
+    échouer toute la suite ici, et la campagne ne mesurerait plus rien de la
+    sonde.
+
+    Un dépôt local, sans distant, sans identité de l'utilisateur : il ne
+    sert qu'à donner une tête à lire.
+    """
+    common = ["-c", "user.name=campagne", "-c", "user.email=campagne@local",
+              "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"]
+    for argv in (["init", "-q"], ["add", "-A"],
+                 ["commit", "-q", "-m", "arbre de campagne"]):
+        done = subprocess.run(["git", *common, *argv], cwd=root,
+                              capture_output=True, text=True)
+        if done.returncode != 0:
+            raise SystemExit(
+                "impossible de faire de l'arbre de campagne un dépôt "
+                f"({' '.join(argv)}) : {done.stderr.strip()}")
 
 
 #: Les deux tests qui jugent la CAMPAGNE elle-même sont écartés des runs de
@@ -681,11 +1116,25 @@ def _node_id(line: str) -> str:
 
 
 def _suite(root: Path) -> dict:
+    # `-B` ET LA VARIABLE D'ENVIRONNEMENT : AUCUN BYTECODE ÉCRIT.
+    #
+    # L'en-tête d'un `.pyc` ne date la source qu'À LA SECONDE, et il la
+    # valide par (mtime, taille). Une mutation de MÊME TAILLE — `==`
+    # remplacé par `in`, deux caractères pour deux — réécrite dans la même
+    # seconde que la précédente laisse donc Python recharger le bytecode
+    # PÉRIMÉ : la source mutée n'est jamais lue, la suite passe, et la
+    # mutation est déclarée survivante alors qu'elle n'a jamais tourné.
+    #
+    # Trouvé le 2026-09-04 : « l'égalité structurelle devient une
+    # sous-chaîne » survivait dans la campagne et tombait quand on la
+    # rejouait seule. Une campagne qui mesure le cache au lieu du code ne
+    # mesure rien, et elle le fait EN SILENCE.
     done = subprocess.run(
-        [sys.executable, "-m", "pytest", "tests", "-q", "--tb=no", "-rf",
-         "-p", "no:cacheprovider",
+        [sys.executable, "-B", "-m", "pytest", "tests", "-q", "--tb=no",
+         "-rf", "-p", "no:cacheprovider",
          *[arg for name in _NOT_IN_CAMPAIGN for arg in ("--deselect", name)]],
-        cwd=root, capture_output=True, text=True)
+        cwd=root, capture_output=True, text=True,
+        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
     fallen = sorted({_node_id(line) for line in done.stdout.splitlines()
                      if line.startswith(("FAILED ", "ERROR "))})
     tail = [ln for ln in done.stdout.splitlines()
