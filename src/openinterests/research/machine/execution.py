@@ -532,8 +532,12 @@ def _derive(lines: list) -> dict:
     net: dict = {}
     murky_coins: set = set()
     protected: set = set()
-    #: Le coupe-circuit. Machine-wide, et il ne se lève que par son verbe.
-    blocked = False
+    #: LE COUPE-CIRCUIT, ARMÉ PAR DÉFAUT. C'est le DÉSARMEMENT qui est un
+    #: fait positif : une machine qui n'a jamais rien journalisé n'a jamais
+    #: rien désarmé non plus. L'armement n'a donc rien à écrire au
+    #: démarrage — une ligne à écrire au lancement serait elle-même une
+    #: fenêtre, entre le démarrage du processus et son `fsync`.
+    blocked = True
     #: L'ANNUAIRE DU RAPPROCHEMENT : `oid` d'exchange → `cloid` d'intention.
     #: Il ne vient que du journal — jamais de la mémoire, jamais d'une
     #: ressemblance de coin, de taille ou de sens.

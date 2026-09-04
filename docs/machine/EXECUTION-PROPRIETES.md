@@ -67,8 +67,8 @@ l'endroit où elle vit dans le code.
 
 ## 2 · Propriété → scénarios → tests
 
-333 tests (97 de #407, adaptés là où la clé de rapprochement change ;
-184 ajoutés par L1, 52 par L2). Aucun ne lit une source, aucun n'assère un commentaire,
+337 tests (97 de #407, adaptés là où la clé de rapprochement change ;
+184 ajoutés par L1, 56 par L2). Aucun ne lit une source, aucun n'assère un commentaire,
 aucun ne détourne une fonction interne par son nom. Ce qui est vérifié est un effet :
 des octets sur le disque, des ordres reçus par le transport, une exposition
 rendue, un journal relu.
@@ -236,7 +236,7 @@ jamais une licence de reprendre du code.
 
 ## 4 · La campagne de pannes et de mutations
 
-**75 mutations, 0 survivante** (22 de #407 telles quelles, 1 re-clée du `cloid` vers l'`oid`, 35 ajoutées par L1, 17 par L2). Rejouable
+**77 mutations, 0 survivante** (22 de #407 telles quelles, 1 re-clée du `cloid` vers l'`oid`, 35 ajoutées par L1, 19 par L2). Rejouable
 en une commande :
 
 ```
@@ -600,10 +600,11 @@ désormais épinglée **dans la relecture du journal**
 
 ### 9.3 Le coupe-circuit et la surveillance minimale
 
-- **Absent / illisible / tronqué = armé.** L'état vient du journal ; une
-  relecture impossible vaut « armé ». Un journal vide, lui, se lit et ne
-  dit rien : il n'arme pas — un garde qui ne se lève jamais est un
-  exécuteur définitivement arrêté.
+- **ARMÉ PAR DÉFAUT.** Absent, vide, illisible, tronqué : armé. C'est le
+  **désarmement** qui est un fait positif — une machine qui n'a jamais rien
+  journalisé n'a jamais rien désarmé non plus. L'armement n'a donc rien à
+  écrire au démarrage : une ligne à écrire au lancement serait elle-même
+  une fenêtre, entre le démarrage du processus et son `fsync`.
 - **Battement** : un fichier durable à côté du journal, pas dedans. Le
   vocabulaire du journal est fermé aux deux bouts et porte des faits
   d'ordres ; y verser un battement par cadence noierait les intentions.
@@ -651,6 +652,25 @@ redondants dans `safety.py` ont été retirés plutôt que laissés en doublon.
 Le test est `test_the_flat_protocol_never_concludes_on_an_unvalidated_reading`,
 et il corrompt **la seule lecture qui décide** — corrompre plus tôt ferait
 refuser la réconciliation, et le test passerait sans mesurer la règle visée.
+
+### 9.5ter Les deux constats de la revue de L2
+
+| Constat | Reproduction | Ce qui le ferme |
+|---|---|---|
+| **Le coupe-circuit n'était pas armé par défaut.** Sur un journal absent ou vide, `armed()` rendait `False` et une ouverture atteignait effectivement le transport. Un test encodait ce comportement, en contradiction directe avec la spec gelée | `journal ABSENT → armed = False`, ouverture reçue par le transport | `blocked` vaut **`True`** par défaut dans la relecture ; seul un `unblock` journalisé le lève. Le test contradictoire est **remplacé** par `test_a_machine_that_never_disarmed_is_armed` (+ l'effet : `test_no_opening_reaches_the_transport_before_an_explicit_disarm`). Les doublures des autres suites mettent désormais la machine en service **explicitement** — le geste est visible, comme il l'est en production |
+| **« flat » pouvait être déclaré avec un `oid` reduce-only vivant.** `_verdict` réutilisait l'inventaire de neutralisation — qui ignore légitimement les reduce-only — pour conclure qu'aucune intention n'était en vol | ouverture et sortie terminales, position exchange nulle, stop reduce-only encore `open` et `SUBMITTED` → `flat = True` | Deux questions, deux fonctions : `inventory()` dit ce qu'il faut **neutraliser** ; `outstanding()` contrôle que **chaque `oid` connu, reduce-only compris**, est terminal et réconcilié. Tant qu'il en reste un, l'état est INDÉTERMINÉ et le coupe-circuit armé — on n'invente aucune terminalité |
+
+Conséquence assumée du second : une mise à plat se termine en INDÉTERMINÉ +
+BLOCK tant que l'exchange n'a pas lui-même rendu le stop terminal. C'est le
+sens fermé, et c'est le cas nominal : une sortie reduce-only exécutée fait
+passer le stop en `reduceOnlyCanceled` ou `siblingFilledCanceled`, tous deux
+de la classe *Annulé*, que la passe de surveillance suivante réconcilie.
+
+Et la campagne a encore appris quelque chose : `still_live` est un
+sous-ensemble strict de `outstanding`, donc le tester en plus ne faisait
+rougir personne. Une seule condition tient désormais le verdict ; le rapport
+garde les deux listes, parce qu'elles ne disent pas la même chose à
+l'opérateur.
 
 ### 9.6 Ce que L2 ne prouve pas, et la limite reprise comme fait
 

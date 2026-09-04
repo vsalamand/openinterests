@@ -87,8 +87,8 @@ réconcilier, relire), coupe-circuit armé par défaut (absent / illisible /
 tronqué = armé), surveillance minimale (battement, position sans
 protection établie → flat + BLOCK au-delà d'une cadence), les trois
 constats de #409 en tests, les six frontières F1–F6 rejouées en campagne
-de pannes. Tests rouges d'abord (52 nouveaux), P1–P8 et L1 inchangées, 333
-tests verts, 75 mutations 0 survivante, 11 fichiers, aucun appel réel à
+de pannes. Tests rouges d'abord (56 nouveaux), P1–P8 et L1 inchangées, 337
+tests verts, 77 mutations 0 survivante, 11 fichiers, aucun appel réel à
 Hyperliquid ([dossier §9](machine/EXECUTION-PROPRIETES.md)). **L3** (sonde
 testnet de classe C + porte pré-live) et **L4** (runner canary) ne
 commencent pas avant son verdict. Plan de

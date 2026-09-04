@@ -134,10 +134,23 @@ class FakeExchange:
         self.positions, self.fills, self.open_rows = [], [], []
 
 
+def _in_service(journal, transport, candidate=CAND):
+    """Un exécuteur MIS EN SERVICE, explicitement.
+
+    Le coupe-circuit est ARMÉ PAR DÉFAUT : une machine qui n'a jamais rien
+    journalisé n'a jamais rien désarmé non plus. Ces tests-ci portent sur
+    autre chose, alors le désarmement est écrit ici — visible, comme il
+    l'est en production, jamais implicite.
+    """
+    journal.append({"event": "unblock", "why": "mise en service (test)",
+                    "candidate": candidate})
+    return X.Executor(journal, transport, candidate=candidate)
+
+
 @pytest.fixture
 def core(tmp_path):
     x = FakeExchange()
-    e = X.Executor(X.Journal(tmp_path / "orders.jsonl"), x, candidate=CAND)
+    e = _in_service(X.Journal(tmp_path / "orders.jsonl"), x)
     return e, x
 
 
@@ -173,8 +186,8 @@ def test_the_three_outcomes_of_a_verb_have_three_different_consequences(
     signatures = {}
     for outcome in ("accepted", "rejected", "unknown"):
         x = FakeExchange()
-        j = X.Journal(tmp_path / f"{verb}-{outcome}.jsonl")
-        e = X.Executor(j, x, candidate=CAND)
+        e = _in_service(X.Journal(tmp_path / f"{verb}-{outcome}.jsonl"), x)
+        j = e.journal
         cid = X.client_id(CAND, "BTC", BOUNDARY, "open")
 
         if verb == "place":
@@ -271,8 +284,7 @@ def test_the_intention_is_durable_before_the_transport_is_called(tmp_path):
             return real_place(order)
 
         x.place = watched
-        X.Executor(X.Journal(tmp_path / "o.jsonl"), x,
-                   candidate=CAND).open_position(
+        _in_service(X.Journal(tmp_path / "o.jsonl"), x).open_position(
                        coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
 
     assert seen, "le transport n'a jamais été appelé"
@@ -323,7 +335,7 @@ def test_an_answer_the_core_cannot_read_is_unknown_and_never_a_refusal(
             return garbage
 
     x = Odd()
-    e = X.Executor(X.Journal(tmp_path / "odd.jsonl"), x, candidate=CAND)
+    e = _in_service(X.Journal(tmp_path / "odd.jsonl"), x)
     with pytest.raises(X.ExecutionRefusal) as caught:
         e.open_position(coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
     assert caught.value.outcome == X.UNKNOWN, garbage
@@ -519,8 +531,7 @@ def test_open_protect_close_and_reconcile_leaves_no_exposure(tmp_path, side,
     tient » là où il n'y a plus rien.
     """
     x = FakeExchange()
-    e = X.Executor(X.Journal(tmp_path / f"rt-{label}.jsonl"), x,
-                   candidate=CAND)
+    e = _in_service(X.Journal(tmp_path / f"rt-{label}.jsonl"), x)
     _open_and_fill(e, x, side=side, qty=2.0)
     assert e.exposure()["BTC"] == 2.0 * side, label
 
@@ -554,8 +565,7 @@ def test_a_protection_reaches_the_transport_facing_the_position(tmp_path, side,
     laissé au défaut doublerait la position au lieu de la solder.
     """
     x = FakeExchange()
-    e = X.Executor(X.Journal(tmp_path / f"stop-{label}.jsonl"), x,
-                   candidate=CAND)
+    e = _in_service(X.Journal(tmp_path / f"stop-{label}.jsonl"), x)
     _open_and_fill(e, x, side=side, qty=3.0)
     e.protect(coin="BTC", boundary=BOUNDARY, trigger_px=50000.0)
 
@@ -571,7 +581,7 @@ def test_a_protection_the_exchange_refuses_leaves_the_alarm_on(tmp_path):
     """Une protection fantôme est pire qu'aucune : elle éteint l'alerte.
     Un stop refusé ne laisse aucune trace de succès."""
     x = FakeExchange()
-    e = X.Executor(X.Journal(tmp_path / "refus.jsonl"), x, candidate=CAND)
+    e = _in_service(X.Journal(tmp_path / "refus.jsonl"), x)
     _open_and_fill(e, x, side=1, qty=1.0)
     x.place_outcome = "rejected"
     out = e.protect(coin="BTC", boundary=BOUNDARY, trigger_px=50000.0)
@@ -586,7 +596,7 @@ def test_a_stop_from_a_closed_position_does_not_protect_the_next_one(
     valoir pour la position suivante serait la même alerte éteinte, par un
     chemin plus lent."""
     x = FakeExchange()
-    e = X.Executor(X.Journal(tmp_path / "stale.jsonl"), x, candidate=CAND)
+    e = _in_service(X.Journal(tmp_path / "stale.jsonl"), x)
     _open_and_fill(e, x, side=1, qty=1.0)
     stop = e.protect(coin="BTC", boundary=BOUNDARY, trigger_px=50000.0)
     x.place_filled = 1.0
@@ -606,7 +616,7 @@ def test_reconciling_twice_says_the_same_thing(tmp_path):
     """Elle tourne précisément quand on ne sait plus combien de fois
     quelque chose a eu lieu."""
     x = FakeExchange()
-    e = X.Executor(X.Journal(tmp_path / "idem.jsonl"), x, candidate=CAND)
+    e = _in_service(X.Journal(tmp_path / "idem.jsonl"), x)
     _open_and_fill(e, x, side=1, qty=2.0)
     e.reconcile()
     first = repr(e.exposure()), {c: o["phase"] for c, o in e.orders().items()}
@@ -622,7 +632,7 @@ def test_a_book_that_disagrees_with_the_exchange_becomes_undetermined(
     tranche pas en faveur de l'un des deux : il rend le coin indéterminé,
     et le garde de la propriété 5 fait le reste."""
     x = FakeExchange()
-    e = X.Executor(X.Journal(tmp_path / "drift.jsonl"), x, candidate=CAND)
+    e = _in_service(X.Journal(tmp_path / "drift.jsonl"), x)
     cid = _open_and_fill(e, x, side=1, qty=1.0)
     x.positions = [{"coin": "BTC", "net": 5.0}]     # l'exchange en voit cinq
     x.fills = [{"oid": x.oids[cid], "coin": "BTC", "qty": 1.0}]
@@ -644,8 +654,7 @@ def test_a_partial_fill_then_a_cancel_is_still_a_real_position(tmp_path, side,
     « croire plat ce qui ne l'est pas ».
     """
     x = FakeExchange()
-    e = X.Executor(X.Journal(tmp_path / f"part-{label}.jsonl"), x,
-                   candidate=CAND)
+    e = _in_service(X.Journal(tmp_path / f"part-{label}.jsonl"), x)
     cid = X.client_id(CAND, "BTC", BOUNDARY, "open")
     e.open_position(coin="BTC", side=side, qty=3.0, boundary=BOUNDARY)
 
@@ -704,7 +713,7 @@ def test_partial_fills_accumulate_until_the_order_is_whole(tmp_path):
     """Trois tiers font un ordre plein, et c'est le journal qui
     l'établit — pas un drapeau que quelqu'un met à jour."""
     x = FakeExchange()
-    e = X.Executor(X.Journal(tmp_path / "acc.jsonl"), x, candidate=CAND)
+    e = _in_service(X.Journal(tmp_path / "acc.jsonl"), x)
     cid = X.client_id(CAND, "BTC", BOUNDARY, "open")
     e.open_position(coin="BTC", side=1, qty=3.0, boundary=BOUNDARY)
     for got in (1.0, 2.0, 3.0):
@@ -830,8 +839,7 @@ def test_no_crash_and_restart_can_make_the_same_order_go_out_twice(tmp_path):
     def act(d):
         x = FakeExchange()
         made[d] = x
-        X.Executor(X.Journal(d / "orders.jsonl"), x,
-                   candidate=CAND).open_position(
+        _in_service(X.Journal(d / "orders.jsonl"), x).open_position(
                        coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
 
     points = every_crash_point(prepare, act)
@@ -839,8 +847,7 @@ def test_no_crash_and_restart_can_make_the_same_order_go_out_twice(tmp_path):
     for n, d, crashed in points:
         sent_before = len(made[d].placed)
         after = FakeExchange()
-        restarted = X.Executor(X.Journal(d / "orders.jsonl"), after,
-                               candidate=CAND)
+        restarted = _in_service(X.Journal(d / "orders.jsonl"), after)
         try:
             restarted.open_position(coin="BTC", side=1, qty=1.0,
                                     boundary=BOUNDARY)
@@ -865,8 +872,8 @@ def test_every_prefix_of_a_session_rebuilds_to_the_state_it_had(tmp_path):
     jusqu'au jour où l'une bouge.
     """
     x = FakeExchange()
-    j = X.Journal(tmp_path / "session.jsonl")
-    e = X.Executor(j, x, candidate=CAND)
+    e = _in_service(X.Journal(tmp_path / "session.jsonl"), x)
+    j = e.journal
     cid = X.client_id(CAND, "BTC", BOUNDARY, "open")
     marks = []
 

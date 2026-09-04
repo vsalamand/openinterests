@@ -65,6 +65,16 @@ def _truth(*, net=0.0, filled=None, status=None, cloid=None, oid=7001):
     return x
 
 
+def _in_service(directory, exchange):
+    """Un exécuteur MIS EN SERVICE, explicitement — le coupe-circuit est
+    armé par défaut, et ces frontières-ci portent sur ce qui se passe
+    APRÈS la mise en service."""
+    journal = X.Journal(directory / "orders.jsonl")
+    journal.append({"event": "unblock", "why": "mise en service (test)",
+                    "candidate": CAND})
+    return X.Executor(journal, exchange, candidate=CAND)
+
+
 def _restart(directory, exchange, clock=None):
     return S.Safety(
         X.Executor(X.Journal(directory / "orders.jsonl"), exchange,
@@ -123,7 +133,7 @@ def test_f1_a_fill_before_the_acknowledgement_never_ends_in_a_believed_flat(
         x = FakeExchange()
         x.place_outcome = "unknown"           # la réponse se perd
         made[d] = x
-        e = X.Executor(X.Journal(d / "orders.jsonl"), x, candidate=CAND)
+        e = _in_service(d, x)
         try:
             e.open_position(coin=COIN, side=1, qty=1.0, boundary=BOUNDARY)
         except X.ExecutionRefusal:
@@ -166,7 +176,7 @@ def test_f2_a_crash_before_the_acknowledgement_is_written_stays_undetermined(
         x = FakeExchange()
         x.place_filled = 1.0                  # exécuté dans la réponse même
         made[d] = x
-        e = X.Executor(X.Journal(d / "orders.jsonl"), x, candidate=CAND)
+        e = _in_service(d, x)
         e.open_position(coin=COIN, side=1, qty=1.0, boundary=BOUNDARY)
 
     points = every_crash_point(prepare, act)
@@ -196,7 +206,7 @@ def test_f3_a_position_found_without_a_stop_is_never_presumed_protected(
     d.mkdir()
     x = FakeExchange()
     x.place_filled = 2.0
-    e = X.Executor(X.Journal(d / "orders.jsonl"), x, candidate=CAND)
+    e = _in_service(d, x)
     cloid = e.open_position(coin=COIN, side=1, qty=2.0,
                             boundary=BOUNDARY)["cloid"]
 
@@ -224,7 +234,7 @@ def test_f4_a_stop_without_an_answer_ends_flat_and_blocked_after_a_cadence(
     d.mkdir()
     x = FakeExchange()
     x.place_filled = 2.0
-    e = X.Executor(X.Journal(d / "orders.jsonl"), x, candidate=CAND)
+    e = _in_service(d, x)
     opened = e.open_position(coin=COIN, side=1, qty=2.0,
                              boundary=BOUNDARY)["cloid"]
     x.place_filled = None
@@ -257,7 +267,7 @@ def test_f5_a_stop_the_exchange_refuses_twice_ends_flat_and_blocked(tmp_path):
     d.mkdir()
     x = FakeExchange()
     x.place_filled = 2.0
-    e = X.Executor(X.Journal(d / "orders.jsonl"), x, candidate=CAND)
+    e = _in_service(d, x)
     opened = e.open_position(coin=COIN, side=1, qty=2.0,
                              boundary=BOUNDARY)["cloid"]
     x.place_filled = None
@@ -299,7 +309,7 @@ def test_f6_a_partial_fill_then_a_crash_never_ends_in_a_believed_flat(
         x = FakeExchange()
         x.place_filled = 1.0                  # 1 sur 3
         made[d] = x
-        e = X.Executor(X.Journal(d / "orders.jsonl"), x, candidate=CAND)
+        e = _in_service(d, x)
         e.open_position(coin=COIN, side=1, qty=3.0, boundary=BOUNDARY)
 
     points = every_crash_point(prepare, act)

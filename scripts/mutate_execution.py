@@ -525,6 +525,18 @@ MUTATIONS = [
                                  "coin": order["coin"], "reason": "cancelled",
                                  "candidate": self.candidate})"""},
 
+    {"property": "L2", "file": E,
+     "what": "le coupe-circuit n'est plus armé par défaut",
+     "old": """    blocked = True""",
+     "new": """    blocked = False"""},
+
+    {"property": "L2", "file": F,
+     "what": "le contrôle des `oid` connus omet les reduce-only",
+     "old": """            if not (order["phase"] == RECONCILED and not order["undetermined"]))""",
+     "new": """            if not order["reduce_only"]
+            and not (order["phase"] == RECONCILED
+                     and not order["undetermined"]))"""},
+
     {"property": "L2", "file": F,
      "what": "un journal illisible laisse le coupe-circuit désarmé",
      "old": """        except ExecutionRefusal:
@@ -562,8 +574,8 @@ MUTATIONS = [
             self._neutralise(cloid)"""},
 
     {"property": "L2", "file": F,
-     "what": "un ordre encore vivant n'empêche plus de déclarer plat",
-     "old": """        if report["still_live"] or report["undetermined_coins"]:
+     "what": "un `oid` connu non réconcilié n'empêche plus de déclarer plat",
+     "old": """        if report["outstanding"] or report["undetermined_coins"]:
             return report""",
      "new": """        if report["undetermined_coins"]:
             return report"""},

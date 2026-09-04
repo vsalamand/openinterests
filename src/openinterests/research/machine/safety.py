@@ -94,24 +94,26 @@ class Safety:
         La ligne est durable AVANT que quoi que ce soit d'autre parte. Un
         armement écrit après la première annulation laisserait une fenêtre
         pendant laquelle une intention nouvelle pourrait encore sortir.
+
+        Elle est écrite MÊME SI la machine est déjà armée : la ligne
+        n'établit pas l'état — l'état est armé par défaut — elle date la
+        DÉCISION. C'est elle qui identifie l'épisode de mise à plat, et
+        deux épisodes qui partageraient une date partageraient l'identité
+        de leurs sorties (P8 en refuserait la seconde).
         """
-        if self.armed():
-            return {"armed": True, "already": True}
         record = self.executor.journal.append({
             "event": "block", "why": why,
             "candidate": self.executor.candidate})
-        return {"armed": True, "already": False, "at": record["t"]}
+        return {"armed": True, "at": record["t"]}
 
     def disarm(self, why: str) -> dict:
         """Le coupe-circuit ne se lève QUE par son verbe (§2ter.2.5). Une
         réconciliation qui se passe bien ne le lève pas : elle n'a pas
         d'autorité pour ça."""
-        if not self.armed():
-            return {"armed": False, "already": True}
         self.executor.journal.append({
             "event": "unblock", "why": why,
             "candidate": self.executor.candidate})
-        return {"armed": False, "already": False}
+        return {"armed": False}
 
     # ---------------------------------------------------------- le battement
 
@@ -171,6 +173,25 @@ class Safety:
     def protections(self) -> list:
         """Les coins qu'un stop vivant couvre, selon le journal seul."""
         return self.executor.protected()
+
+    def outstanding(self) -> list:
+        """§2ter.2.6 *(f)* — TOUT `oid` CONNU QUI N'EST PAS TERMINAL ET
+        RÉCONCILIÉ, **reduce-only compris**.
+
+        C'est une question DIFFÉRENTE de celle de l'inventaire, et les
+        confondre a coûté une reproduction : l'inventaire dit ce qu'il faut
+        NEUTRALISER — donc les seules intentions capables de créer une
+        exposition —, tandis que *(f)* exige que chaque `oid` connu soit
+        terminal et réconcilié, et qu'aucune intention ne soit en vol. Un
+        stop reduce-only encore `open` chez l'exchange ne crée aucune
+        exposition, et c'est pourtant une intention en vol.
+
+        On n'invente pas de terminalité : tant qu'un tel ordre subsiste,
+        l'état reste INDÉTERMINÉ et le coupe-circuit armé.
+        """
+        return sorted(
+            cloid for cloid, order in self.executor.orders().items()
+            if not (order["phase"] == RECONCILED and not order["undetermined"]))
 
     def inventory(self) -> list:
         """§2ter.2.6 *(b)* — LES ORDRES POTENTIELLEMENT VIVANTS.
@@ -285,12 +306,22 @@ class Safety:
         « plat ».
         """
         report["still_live"] = self.inventory()
+        report["outstanding"] = self.outstanding()
         book = self.executor.exposure()
         report["undetermined_coins"] = sorted(
             coin for coin, net in book.items() if net is UNDETERMINED)
         report["armed"] = self.armed()
 
-        if report["still_live"] or report["undetermined_coins"]:
+        # UNE SEULE CONDITION, PARCE QU'IL N'Y A QU'UNE VÉRITÉ. `still_live`
+        # est un sous-ensemble strict de `outstanding` — un ordre non
+        # reduce-only potentiellement vivant est, par construction, un `oid`
+        # connu qui n'est ni terminal ni réconcilié. Tester les deux serait
+        # deux expressions pour un seul fait, et la campagne l'a vu : la
+        # mutation qui retirait `still_live` ne faisait rougir personne.
+        # Le rapport, lui, garde les deux listes : elles ne disent pas la
+        # même chose à l'opérateur — l'une nomme ce qu'on a neutralisé,
+        # l'autre ce qui reste à établir.
+        if report["outstanding"] or report["undetermined_coins"]:
             return report
         if positions is None:
             return report                    # lecture inexploitable

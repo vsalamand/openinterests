@@ -144,11 +144,24 @@ class Clock:
         self.t += seconds
 
 
+def _in_service(journal, transport, candidate=CAND):
+    """Un exécuteur MIS EN SERVICE, explicitement.
+
+    Le coupe-circuit est ARMÉ PAR DÉFAUT : une machine qui n'a jamais rien
+    journalisé n'a jamais rien désarmé non plus. Ces tests-ci portent sur
+    autre chose, alors le désarmement est écrit ici — visible, comme il
+    l'est en production, jamais implicite.
+    """
+    journal.append({"event": "unblock", "why": "mise en service (test)",
+                    "candidate": candidate})
+    return X.Executor(journal, transport, candidate=candidate)
+
+
 @pytest.fixture
 def kit(tmp_path):
     x = FakeExchange()
     clock = Clock()
-    e = X.Executor(X.Journal(tmp_path / "orders.jsonl"), x, candidate=CAND)
+    e = _in_service(X.Journal(tmp_path / "orders.jsonl"), x)
     return S.Safety(e, cadence_s=60.0, now=clock), e, x, clock
 
 
@@ -174,17 +187,56 @@ def test_a_journal_that_cannot_be_read_leaves_the_breaker_armed(tmp_path):
     path = tmp_path / "torn.jsonl"
     path.write_text('{"event": "target", "cloid": "0x1"}\n{"event": "bl',
                     encoding="utf-8")
-    guard = S.Safety(X.Executor(X.Journal(path), FakeExchange(),
-                                candidate=CAND))
+    guard = S.Safety(_in_service(X.Journal(path), FakeExchange()))
     assert guard.armed() is True
 
 
-def test_a_journal_with_nothing_in_it_does_not_arm_by_itself(kit):
-    """Un journal vide se LIT, et il ne dit rien : le coupe-circuit n'est
-    pas armé. Confondre « aucune raison de bloquer » avec « je ne sais
-    pas » ferait un exécuteur définitivement arrêté."""
-    guard, _e, _x, _c = kit
-    assert guard.armed() is False
+@pytest.mark.parametrize("state", ["absent", "vide"])
+def test_a_machine_that_never_disarmed_is_armed(tmp_path, state):
+    """COUPE-CIRCUIT ARMÉ PAR DÉFAUT (§2quater.6, lot L2) — et « absent /
+    illisible / tronqué = armé » ne connaît aucune exception.
+
+    REMPLACE `test_a_journal_with_nothing_in_it_does_not_arm_by_itself`,
+    dont l'oracle contredisait la spec gelée : il exigeait qu'un journal
+    vide LAISSE PASSER. Une machine qui n'a jamais rien journalisé n'a
+    jamais rien désarmé non plus ; c'est le désarmement qui est un fait
+    positif, pas l'armement.
+
+    L'armement n'a donc AUCUNE écriture à faire au démarrage : il est
+    l'absence d'un désarmement. Une ligne à écrire au lancement serait
+    elle-même une fenêtre — entre le démarrage du processus et son
+    `fsync`, la machine serait ouverte.
+    """
+    path = tmp_path / f"{state}.jsonl"
+    if state == "vide":
+        path.write_text("", encoding="utf-8")
+    guard = S.Safety(X.Executor(X.Journal(path), FakeExchange(),
+                                candidate=CAND), now=Clock())
+    assert guard.armed() is True, state
+    assert guard.executor.journal.read() == [], (
+        "l'armement par défaut a écrit quelque chose")
+
+
+@pytest.mark.parametrize("state", ["absent", "vide"])
+def test_no_opening_reaches_the_transport_before_an_explicit_disarm(
+        tmp_path, state):
+    """L'EFFET, MESURÉ AU COMPTEUR DU TRANSPORT. Tant qu'aucun désarmement
+    explicite n'a été journalisé, aucune intention non reduce-only ne
+    part — et le désarmement, lui, ouvre la porte."""
+    path = tmp_path / f"{state}.jsonl"
+    if state == "vide":
+        path.write_text("", encoding="utf-8")
+    x = FakeExchange()
+    e = X.Executor(X.Journal(path), x, candidate=CAND)
+    guard = S.Safety(e, now=Clock())
+
+    with pytest.raises(X.ExecutionRefusal):
+        e.open_position(coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
+    assert x.placed == [], state
+
+    guard.disarm(why="mise en service explicite")
+    e.open_position(coin="BTC", side=1, qty=1.0, boundary=BOUNDARY)
+    assert len(x.placed) == 1, state
 
 
 def test_arming_reaches_the_disk_before_anything_else_happens(tmp_path):
@@ -193,7 +245,7 @@ def test_arming_reaches_the_disk_before_anything_else_happens(tmp_path):
     verbe atteint le transport."""
     x = FakeExchange()
     path = tmp_path / "o.jsonl"
-    _opened(X.Executor(X.Journal(path), x, candidate=CAND), x)
+    _opened(_in_service(X.Journal(path), x), x)
 
     seen = []
     real_cancel = x.cancel
@@ -204,7 +256,7 @@ def test_arming_reaches_the_disk_before_anything_else_happens(tmp_path):
             return real_cancel(cloid, coin)
 
         x.cancel = watched
-        e = X.Executor(X.Journal(path), x, candidate=CAND)
+        e = _in_service(X.Journal(path), x)
         S.Safety(e, now=Clock()).flatten(why="test")
 
     assert seen, "aucune neutralisation n'a été tentée"
@@ -555,7 +607,7 @@ def test_a_heartbeat_that_cannot_be_read_is_a_stopped_heartbeat(tmp_path):
     """Absent ou illisible = périmé = armé. Un battement qu'on ne sait pas
     lire ne prouve pas que le processus vivait."""
     x = FakeExchange()
-    e = X.Executor(X.Journal(tmp_path / "o.jsonl"), x, candidate=CAND)
+    e = _in_service(X.Journal(tmp_path / "o.jsonl"), x)
     guard = S.Safety(e, cadence_s=60.0, now=Clock())
     assert guard.stale() is True              # jamais battu
 
@@ -717,6 +769,49 @@ def test_the_flat_protocol_never_concludes_on_an_unvalidated_reading(kit):
     assert report["flat"] is False, (
         "« plat » déclaré sur une lecture que le noyau aurait refusée")
     assert report["state"] == "undetermined"
+
+
+def test_a_live_reduce_only_order_forbids_declaring_flat(kit):
+    """§2ter.2.6 *(f)*, DEUXIÈME ET QUATRIÈME CONDITIONS — « CHAQUE `oid`
+    connu est dans un statut terminal réconcilié avec ses fills », et
+    « aucune intention n'est en vol ».
+
+    L'inventaire de NEUTRALISATION ignore légitimement les reduce-only :
+    ils ne peuvent pas créer d'exposition, et les annuler retirerait le
+    seul ordre qui travaille dans le bon sens. Mais le contrôle exhaustif
+    des `oid` connus, lui, ne les ignore pas — un stop encore `open` chez
+    l'exchange EST une intention en vol.
+
+    L'issue acceptable est INDÉTERMINÉE + BLOCK. On n'invente pas une
+    terminalité qu'aucun fait d'exchange n'établit.
+    """
+    guard, e, x, _c = kit
+    guard.disarm(why="mise en service")
+    cid = _opened(e, x, qty=2.0, filled=2.0)
+    x.says(cid, "filled")
+    x.fills = [{"oid": x.oids[cid], "coin": "BTC", "qty": 2.0}]
+    x.positions = [{"coin": "BTC", "net": 2.0}]
+    e.reconcile()
+
+    stop = e.protect(coin="BTC", boundary=BOUNDARY, trigger_px=50000.0)
+    x.says(stop["cloid"], "open")             # le stop VIT encore
+    x.open_rows = [{"oid": x.oids[stop["cloid"]], "coin": "BTC", "qty": 2.0}]
+
+    x.place_filled = 2.0
+    exit_order = e.close_position(coin="BTC", boundary=BOUNDARY)
+    x.place_filled = None
+    x.says(exit_order["cloid"], "filled")
+    x.fills = x.fills + [{"oid": x.oids[exit_order["cloid"]], "coin": "BTC",
+                          "qty": 2.0}]
+    x.positions = []                          # l'exchange ne porte plus rien
+
+    report = guard.flatten(why="test")
+    assert e.orders()[stop["cloid"]]["phase"] != X.RECONCILED
+    assert report["flat"] is False, (
+        "« plat » déclaré alors qu'un stop reduce-only est encore vivant")
+    assert report["state"] == "undetermined"
+    assert report["armed"] is True
+    assert stop["cloid"] in report["outstanding"]
 
 
 def test_a_reading_that_cannot_be_used_forbids_declaring_flat(kit):
