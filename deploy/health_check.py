@@ -1162,7 +1162,14 @@ X_SETUPS_SINCE = "2026-08-24"
 #: vide est une alerte que personne ne lit (la leçon du contrôle
 #: week-end du scan). On bascule cette constante DANS le même commit que
 #: la migration de `qa`/`probe` vers le runner, jamais avant.
-RUNNER_EXPECTED_SINCE = None
+#:
+#: ARMÉE LE 2026-09-04, dans le commit même qui fait passer le job `qa`
+#: sur `[self-hosted, vps]`. À partir d'ici, si le service du runner
+#: s'arrête, les jobs n'ÉCHOUENT pas — ils font la QUEUE, indéfiniment, et
+#: un verdict qui n'arrive jamais ressemble à un verdict qui tarde. C'est
+#: le mode que cette constante existe pour rendre visible ; la laisser à
+#: `None` un jour de plus livrerait la migration sans son garde-fou.
+RUNNER_EXPECTED_SINCE = "2026-09-04"
 
 def runner_unit(repo=None) -> str:
     """Le nom du service systemd, LU dans `setup-runner.sh` — jamais

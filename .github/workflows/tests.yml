@@ -34,17 +34,26 @@ name: tests
 #   le gate attendrait un vert qui ne peut pas exister ;
 # - un push qui remplace le précédent ANNULE sa suite en vol
 #   (concurrency) : seul le SHA de tête a un juge.
+# LE DÉCLENCHEUR EST UNE LISTE D'INCLUSIONS, ET C'EST LE CŒUR DE
+# L'ÉCONOMIE. La suite ne tire QUE sur un push qui SOUMET quelque chose —
+# c'est-à-dire qui touche `deploy/.qa`. Un push de travail ne fait plus
+# tourner un seul runner.
+#
+# `paths-ignore` disparaît, et pas seulement parce que les deux clés ne
+# peuvent pas coexister : une liste d'EXCLUSIONS laisse passer tout ce
+# qu'on a oublié d'y écrire, une liste d'INCLUSIONS ne laisse passer que
+# ce qu'on a nommé. La première se dégrade en silence à chaque marqueur
+# ajouté ; la seconde échoue bruyamment si on oublie de la mettre à jour.
+#
+# `branches-ignore: [main]` : après un merge, la suite a DÉJÀ tourné sur
+# le SHA jugé. La rejouer paierait une seconde fois un vert qu'on possède.
+#
+# `workflow_dispatch` part avec le reste : un tir manuel produirait un
+# check `tests` sur un SHA que personne n'a soumis par un marqueur.
 on:
   push:
-    paths-ignore:
-      - "deploy/.report"
-      - "deploy/.probe"
-      - "deploy/.trigger"
-      - "deploy/.panel"
-      - "deploy/.preview"
-      - "deploy/.notify"
-      - "deploy/.runner"
-  workflow_dispatch: {}
+    paths: ["deploy/.qa"]
+    branches-ignore: ["main"]
 concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
@@ -70,6 +79,20 @@ jobs:
     # seul ~9 min 30. C'est une dette nommee ici, pas resolue.
     timeout-minutes: 30
     steps:
+      # LES GARDES SONT DES ÉTAPES, PAS DES `if` DE JOB.
+      #
+      # Un job sauté par son `if` rend son check **vert** pour une règle de
+      # protection de branche : « skipped » et « success » sont
+      # indiscernables du côté du merge. Un garde qui fait DISPARAÎTRE le
+      # job laisse donc passer ce qu'il croyait bloquer. Ce qui doit
+      # bloquer, bloque en ÉCHOUANT.
+      - name: Refuse a forced push
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event.forced }}" = "true" ]; then
+            echo "::error::push forcé — un rebase re-touche des marqueurs déjà mergés, et une livraison réécrite n'a pas été soumise"
+            exit 1
+          fi
       - uses: actions/checkout@v4
         with:
           # DEUX, PAS UN. La décision compare le commit de tête à son
@@ -99,13 +122,24 @@ jobs:
       # validation une formalité : seules les deux lignes exactes passent,
       # tout le reste échoue le job. Un script muet, bavard ou modifié ne
       # décide de rien.
+      # DEUX SURFACES DISENT LA MÊME CHOSE, ET ELLES DOIVENT S'ACCORDER.
+      # Le déclencheur ne tire que sur un push touchant le marqueur ;
+      # le script le RECALCULE sur les objets git. Si le calcul dit `false`
+      # alors que le workflow a été déclenché, les deux se contredisent —
+      # et un désaccord entre un filtre serveur et un calcul local est
+      # exactement ce qui a coûté un round. Il échoue ; il ne se range pas
+      # du côté qui arrange.
       - name: Decide whether this commit asks for the quality gate
         id: marker
         run: |
           set -euo pipefail
           OUT=$(bash scripts/ci/qa_marker.sh)
           case "$OUT" in
-            qa_requested=true|qa_requested=false) ;;
+            qa_requested=true) ;;
+            qa_requested=false)
+              echo "::error::le déclencheur a tiré sur deploy/.qa mais la décision calculée dit qa_requested=false — les deux surfaces se contredisent"
+              exit 1
+              ;;
             *)
               echo "::error::sortie inattendue de qa_marker.sh: $OUT"
               exit 1
@@ -161,27 +195,22 @@ jobs:
   #   - pas de push forcé — un rebase re-touche des chemins de marqueur
   #     déjà mergés ;
   #   - pas `main` — le gate juge une livraison, pas l'histoire ;
-  #   - la décision `qa_requested` du job `tests` doit valoir exactement
-  #     `true`. C'est l'invariant qui fait que le marqueur voyage dans le
-  #     commit de code et que le verdict porte sur le SHA jugé.
+  #   - la décision calculée `qa_requested`, qui doit valoir `true` — et
+  #     qui fait ÉCHOUER le job `tests` si elle dit le contraire.
   #
-  # ET C'EST `== 'true'`, JAMAIS `!= 'false'`. Une sortie MANQUANTE veut
-  # dire que la décision n'a pas pu être prise : elle doit empêcher le
-  # contrôle de démarrer, donc empêcher le merge — jamais contourner
-  # l'invariant du marqueur. Le premier round a montré ce que coûte une
-  # condition qu'on croit vraie : le payload `push` de GitHub Actions ne
-  # porte pas les listes de fichiers d'un commit, la condition était
-  # silencieusement fausse, et le contrôle n'a jamais démarré.
+  # CE JOB NE PORTE AUCUN `if`, ET C'EST LA CORRECTION DE FOND. Un job
+  # sauté rend son check VERT pour une règle de protection de branche :
+  # `qa / qa` est un check requis, et un `if` qui l'écarte le rendrait
+  # indiscernable d'un contrôle passé. Les conditions qui vivaient là
+  # vivent désormais en amont, sous la forme qui bloque : le déclencheur
+  # pour le marqueur et pour `main`, une étape qui ÉCHOUE pour le push
+  # forcé.
   #
   # LES SECRETS SONT TRANSMIS UN PAR UN. `secrets: inherit` donnerait au
   # workflow appelé TOUT le magasin, y compris ce qu'il n'a aucune raison
   # de voir. Trois secrets, nommés, et rien d'autre.
   qa:
     needs: tests
-    if: >-
-      ${{ !github.event.forced
-      && github.ref != 'refs/heads/main'
-      && needs.tests.outputs.qa_requested == 'true' }}
     permissions:
       contents: read
       checks: read

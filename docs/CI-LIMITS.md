@@ -31,10 +31,41 @@ sur `deploy/.qa` : il est **appelé par `tests.yml`** comme workflow
 réutilisable, après que le job `tests` a réussi, sur le **même commit**.
 
 ```
-push (le marqueur voyage dans le commit de code)
-  └─ tests            ← la suite complète, ET la décision « marqueur ? »
-       └─ qa / qa     ← appelé si tests réussit ET qa_requested == 'true'
+push touchant deploy/.qa, hors main   ← seul déclencheur
+  └─ tests            runner GitHub — la suite, et la décision recalculée
+       └─ qa / qa     runner AUTO-HÉBERGÉ (vps) — zéro minute GitHub
 ```
+
+**Aucun push de travail ne fait tourner un runner.** Le déclencheur est une
+liste d'INCLUSIONS (`paths: ["deploy/.qa"]`), pas d'exclusions : une liste
+d'exclusions laisse passer tout ce qu'on a oublié d'y écrire. Et
+`branches-ignore: [main]` : après un merge, la suite a déjà tourné sur le
+SHA jugé.
+
+**Aucun check requis n'est rendu vert par un `if` de job.** Un job sauté par
+son filtre rend son check **vert** pour une règle de protection de branche —
+« skipped » et « success » sont indiscernables du côté du merge. Les gardes
+sont donc des ÉTAPES qui ÉCHOUENT : push forcé, et désaccord entre le
+déclencheur et la décision recalculée.
+
+**La frontière du runner auto-hébergé, dite exactement.** Le job `qa`
+exécute le workflow de la branche — GitHub le lit depuis le commit poussé,
+il n'y a pas moyen d'y échapper. Ce qu'il ne fait pas : il **ne checkout ni
+n'exécute les sources Python candidates**. Le risque résiduel n'est pas nul ;
+il est accepté pour une raison nommée — le dépôt est privé et ses écrivains
+sont de confiance. Écrire « aucun code candidat n'est exécuté » serait faux.
+
+**Le matériel SSH ne touche plus `~`.** Sur un runner éphémère, `~/.ssh`
+disparaissait avec la machine ; sur un runner auto-hébergé il PERSISTE. Clé
+et `known_hosts` vivent sous `RUNNER_TEMP`, en 600, effacés par un `trap`
+même en cas d'échec, plus une étape finale de nettoyage. C'est la seule
+`always()` de toute la topologie, et elle ne rend aucun verdict.
+
+**Limite nouvelle : le runner peut FAIRE LA QUEUE au lieu d'échouer.** Si son
+service s'arrête, les jobs ne rougissent pas — ils attendent, et un verdict
+qui n'arrive jamais ressemble à un verdict qui tarde.
+`RUNNER_EXPECTED_SINCE` est armée dans le même commit pour rendre ce mode
+visible ; le `timeout-minutes` du job reste la première ligne.
 
 **LA DÉCISION EST CALCULÉE, PAS LUE — et ça a coûté un round.** La première
 version la lisait dans la charge utile de l'événement :

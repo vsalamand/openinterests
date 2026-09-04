@@ -52,6 +52,14 @@ qa » ne trouvera rien, et ferait conclure à tort qu'il n'a pas tourné.
 
     gh run view <run-id-de-tests> --log | grep "^QA:"
 
+**ET LA SUITE NE TOURNE PLUS QUE SUR UNE LIVRAISON SOUMISE (2026-09-04).**
+Le déclencheur est `paths: ["deploy/.qa"]`, hors `main` : un push de
+travail ne fait tourner aucun runner, et il n'y a plus de run après un
+merge. Corollaire à ne pas oublier : **un push sans marqueur n'est pas
+testé du tout** — pousser pour « voir si ça passe » ne montre plus rien.
+Le contrôle qualité, lui, tourne sur le runner auto-hébergé du serveur :
+zéro minute GitHub.
+
 Ce qui a motivé le changement est une dépense : les deux workflows
 démarraient ensemble et le contrôle passait 15 à 20 minutes à ATTENDRE le
 vert de la suite, sur un second runner facturé. Ce qui n'a pas changé :

@@ -113,24 +113,41 @@ def test_the_call_is_local_and_carries_no_reference():
     assert "@" not in uses
 
 
-def test_the_filter_holds_the_three_conditions_that_gate_the_call():
-    """Le garde anti-push-forcé, l'exclusion de `main`, et la DÉCISION
-    calculée par le job `tests`. Les trois, sinon un push sans marqueur
-    ferait tourner un contrôle que personne n'a demandé."""
-    condition = _qa_job()["if"]
-    assert "github.event.forced" in condition
-    assert "refs/heads/main" in condition
-    assert "needs.tests.outputs.qa_requested == 'true'" in condition
+def test_no_required_check_is_ever_made_green_by_a_job_filter():
+    """LE DÉFAUT QUE CE LOT FERME. Un job sauté par son `if` rend son check
+    **vert** pour une règle de protection de branche : « skipped » et
+    « success » sont indiscernables du côté du merge. Les deux checks
+    requis — `tests` et `qa / qa` — ne doivent donc porter AUCUN `if` de
+    job : ce qui doit bloquer, bloque en ÉCHOUANT."""
+    for job in _load("tests.yml")["jobs"].values():
+        assert "if" not in job, job
 
 
-def test_the_call_requires_a_true_and_never_merely_a_not_false():
-    """`!= 'false'` ferait démarrer le contrôle sur une sortie MANQUANTE —
-    et une sortie manquante veut dire que la décision n'a pas pu être
-    prise. L'absence de décision doit empêcher le contrôle, donc empêcher
-    le merge, jamais contourner l'invariant du marqueur."""
-    condition = _qa_job()["if"]
-    assert "!=" not in condition.replace("github.ref !=", "")
-    assert "'false'" not in condition
+def test_the_forced_push_guard_is_a_step_that_fails(tmp_path):
+    """Le garde anti-push-forcé était un `if` de job. Devenu une ÉTAPE, il
+    rend le job ROUGE au lieu de le faire disparaître — un rebase ne peut
+    plus faire passer une livraison pour jugée."""
+    steps = _load("tests.yml")["jobs"]["tests"]["steps"]
+    guard = [step for step in steps
+             if "github.event.forced" in str(step.get("run", ""))
+             or "github.event.forced" in str(step.get("if", ""))]
+    assert guard, "aucune étape ne refuse un push forcé"
+    run = str(guard[0].get("run", ""))
+    assert "exit 1" in run, "le garde ne fait pas échouer le job"
+
+
+def test_a_marker_that_says_no_on_a_triggered_run_fails_the_job():
+    """Le déclencheur ne tire QUE sur un push touchant le marqueur. Si la
+    décision calculée dit pourtant `false`, les deux surfaces se
+    contredisent — et une contradiction entre le déclencheur et le calcul
+    est exactement ce qui a coûté un round. Elle échoue, elle ne se
+    range pas du côté qui arrange."""
+    steps = _load("tests.yml")["jobs"]["tests"]["steps"]
+    marker = [step for step in steps if step.get("id") == "marker"][0]
+    run = marker["run"]
+    assert "qa_requested=false" in run
+    assert run.count("exit 1") >= 2, (
+        "le désaccord déclencheur/décision ne fait pas échouer le job")
 
 
 @pytest.mark.parametrize("dead", ["head_commit.added", "head_commit.removed",
@@ -191,7 +208,7 @@ def test_the_marker_step_refuses_any_output_it_did_not_expect():
         "rien ne refuse une sortie inattendue AVANT de l'écrire")
 
 
-@pytest.mark.parametrize("forbidden", ["always(", "failure(", "!cancelled(",
+@pytest.mark.parametrize("forbidden", ["failure(", "!cancelled(",
                                        "continue-on-error"])
 def test_nothing_lets_a_failure_through(forbidden):
     """Aucune de ces formes ne doit exister dans les lignes exécutables :
@@ -199,6 +216,19 @@ def test_nothing_lets_a_failure_through(forbidden):
     for name in ("tests.yml", "qa.yml"):
         for line in _code_lines(name):
             assert forbidden not in line, (name, line.strip())
+
+
+def test_the_only_always_in_the_whole_topology_is_the_cleanup():
+    """`always()` est admis UNE fois, et sous condition : l'étape qui
+    efface le matériel SSH. Partout ailleurs il ferait survivre à un échec
+    quelque chose qui doit mourir avec lui — un job entier, ou une étape
+    qui conclut. Le test compte les occurrences pour qu'une seconde ne
+    puisse pas s'ajouter sans se faire voir."""
+    porteuses = [(name, line.strip())
+                 for name in ("tests.yml", "qa.yml")
+                 for line in _code_lines(name) if "always()" in line]
+    assert len(porteuses) == 1, porteuses
+    assert porteuses[0][0] == "qa.yml"
 
 
 # ============================================================================
@@ -291,11 +321,25 @@ def test_the_cancelling_concurrency_lives_in_the_caller_only():
     assert "concurrency" not in _load("qa.yml")
 
 
-def test_the_marker_is_never_ignored_by_the_suite():
-    """`deploy/.qa` dans `paths-ignore` ferait attendre au contrôle un vert
-    qui ne peut pas exister."""
-    ignored = _triggers(_load("tests.yml"))["push"]["paths-ignore"]
-    assert "deploy/.qa" not in ignored
+def test_the_suite_only_runs_on_a_submitted_delivery():
+    """LA CIBLE ÉCONOMIQUE, TENUE PAR LE DÉCLENCHEUR. Un push de travail
+    qui ne soumet rien ne doit faire tourner aucun runner : la suite ne
+    tire QUE sur un push touchant `deploy/.qa`.
+
+    `paths-ignore` disparaît : les deux clés ne peuvent pas coexister, et
+    surtout une liste d'exclusions laisse passer tout ce qu'on a oublié
+    d'y écrire, alors qu'une liste d'inclusions ne laisse passer que ce
+    qu'on a nommé."""
+    push = _triggers(_load("tests.yml"))["push"]
+    assert push["paths"] == ["deploy/.qa"], push
+    assert "paths-ignore" not in push
+
+
+def test_main_triggers_no_run_at_all():
+    """Après un merge, la suite a déjà tourné sur le SHA jugé. La rejouer
+    sur `main` paie une seconde fois un vert qu'on possède déjà."""
+    push = _triggers(_load("tests.yml"))["push"]
+    assert push["branches-ignore"] == ["main"], push
 
 
 def test_the_green_check_defence_survives_as_a_second_line():
@@ -304,6 +348,72 @@ def test_the_green_check_defence_survives_as_a_second_line():
     bien est la seule qui tienne quand le chemin normal change."""
     assert any("Require a green tests check" in line
                for line in _code_lines("qa.yml"))
+
+
+def test_the_quality_job_runs_on_the_self_hosted_runner():
+    """ZÉRO MINUTE GITHUB POUR LE CONTRÔLE. Il tournait sur un runner
+    hébergé pour, essentiellement, ouvrir une session SSH vers la machine
+    qui fait le travail. Il tourne désormais SUR cette machine."""
+    assert _load("qa.yml")["jobs"]["qa"]["runs-on"] == ["self-hosted", "vps"]
+
+
+def test_the_quality_job_checks_out_nothing():
+    """LA FRONTIÈRE, DITE EXACTEMENT. Ce job exécute le workflow de la
+    branche — c'est inévitable, GitHub le lit depuis le commit poussé —
+    mais il ne checkout NI n'exécute les sources Python candidates. Le
+    risque résiduel est accepté parce que le dépôt est privé et ses
+    écrivains de confiance ; il n'est pas nul, et le prétendre serait
+    faux."""
+    for step in _load("qa.yml")["jobs"]["qa"]["steps"]:
+        assert "checkout" not in str(step.get("uses", "")), step
+        assert "git clone" not in str(step.get("run", "")), step
+
+
+def test_the_ssh_material_never_lands_under_the_home_directory():
+    """Sur un runner ÉPHÉMÈRE, `~/.ssh` disparaissait avec la machine. Sur
+    un runner auto-hébergé, il PERSISTE : une clé écrite là reste sur le
+    serveur après le job. Clé et `known_hosts` vivent sous
+    `RUNNER_TEMP`, que le runner nettoie."""
+    code = "\n".join(_code_lines("qa.yml"))
+    assert "~/.ssh" not in code and "$HOME/.ssh" not in code
+    assert "RUNNER_TEMP" in code
+    assert "mktemp" in code
+    assert "chmod 600" in code
+
+
+def test_the_key_is_removed_even_when_the_gate_fails():
+    """Un `trap` dans l'étape, et une étape de nettoyage finale : le
+    secret ne survit ni à un échec, ni à une annulation."""
+    steps = _load("qa.yml")["jobs"]["qa"]["steps"]
+    ssh = [step for step in steps if "ssh " in str(step.get("run", ""))][0]
+    assert "trap " in ssh["run"], "aucun trap de suppression dans l'étape SSH"
+    cleanup = [step for step in steps
+               if str(step.get("if", "")).strip() == "always()"]
+    assert len(cleanup) == 1, "il faut exactement une étape de nettoyage"
+    assert "rm -f" in cleanup[0]["run"]
+
+
+def test_the_only_always_is_the_cleanup_and_it_renders_no_verdict():
+    """L'EXCEPTION EST BORNÉE. `always()` sur un job, ou sur une étape qui
+    peut rendre un verdict, ferait passer un échec pour un résultat. Ici
+    il ne couvre que la suppression d'un fichier."""
+    document = _load("qa.yml")
+    for job in document["jobs"].values():
+        assert "always()" not in str(job.get("if", ""))
+        porteuses = [step for step in job["steps"]
+                     if "always()" in str(step.get("if", ""))]
+        for step in porteuses:
+            run = step["run"]
+            assert "ssh " not in run and "exit" not in run, step
+
+
+def test_only_one_quality_job_at_a_time_on_the_shared_runner():
+    """Le runner auto-hébergé est UNE machine. Deux contrôles simultanés
+    se disputeraient le même arbre — et le verrou distant ne protège que
+    le côté serveur, pas la file du runner."""
+    concurrency = _load("qa.yml")["jobs"]["qa"]["concurrency"]
+    assert concurrency["group"], concurrency
+    assert concurrency.get("cancel-in-progress") in (False, None)
 
 
 def test_the_ssh_step_and_its_tree_lock_are_untouched():
@@ -318,7 +428,12 @@ def test_the_ssh_step_and_its_tree_lock_are_untouched():
     assert "timeout-minutes: 50" in code
 
 
-def test_the_forced_push_guard_survives():
-    """Un rebase re-touche des chemins de marqueur déjà mergés : seuls les
-    vrais pushes de marqueur déclenchent."""
-    assert any("github.event.forced" in line for line in _code_lines("qa.yml"))
+def test_the_forced_push_guard_moved_but_did_not_disappear():
+    """Il vivait dans un `if` de job du contrôle qualité, où il rendait le
+    check VERT en écartant le job. Il vit désormais dans une ÉTAPE de
+    `tests` qui échoue — et il ne doit plus rester d'`if` de job nulle
+    part pour le remplacer en silence."""
+    assert any("github.event.forced" in line
+               for line in _code_lines("tests.yml"))
+    for job in _load("qa.yml")["jobs"].values():
+        assert "if" not in job, job
