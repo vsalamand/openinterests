@@ -225,22 +225,38 @@ def test_an_exception_during_the_call_is_unknown_never_a_refusal():
 @pytest.mark.parametrize("missing", ["clé", "sdk", "compte"])
 def test_a_check_that_could_not_run_is_never_a_refusal(missing):
     """« Le contrôle n'a pas pu s'exécuter » n'est aucune des issues, et
-    surtout pas PASS. L'adaptateur n'a alors JAMAIS été appelé — c'est
-    l'oracle."""
+    surtout pas PASS.
+
+    L'ORACLE ÉTAIT FAUX, et le gate l'a vu : il portait sur un adaptateur
+    créé puis jamais passé à la porte, si bien que `calls == 0` était vrai
+    par construction — et la classe de doublure n'incrémentait même pas son
+    compteur. Ici l'adaptateur COMPTE, il est bien celui qu'on injecte, et
+    ce qu'on affirme est ce qui se passe : il a été ENTRÉ, il a répondu
+    « je n'ai pas pu demander », et la porte ne convertit pas ça en refus.
+    """
     boom = {"clé": X.TransportUnavailable("$HL_AGENT_KEY absent"),
             "sdk": X.TransportUnavailable("SDK absent"),
             "compte": X.TransportUnavailable("adresse de compte absente")}
-    adapter = Withdrawal(REFUSAL, boom=boom[missing])
+    unavailable = Withdrawal(boom=boom[missing])
 
-    class Unavailable(Withdrawal):
-        def __call__(self):
-            raise boom[missing]              # AVANT d'atteindre l'exchange
-
-    unavailable = Unavailable(REFUSAL)
     report = _gate(unavailable).withdrawal_is_refused()
     assert report["outcome"] == P.NOT_RUN, missing
     assert report["passed"] is False, missing
-    assert adapter.calls == 0
+    assert unavailable.calls == 1, missing
+
+
+def test_a_missing_key_never_reaches_the_exchange_verb(monkeypatch):
+    """ET LA VRAIE FRONTIÈRE, sur le chemin de production : sans clé, aucun
+    signataire n'est construit, donc le verbe de retrait ne peut pas avoir
+    été atteint. C'est la propriété que la porte existe pour tenir, et il y
+    a de l'argent derrière."""
+    monkeypatch.delenv(HL.KEY_ENV, raising=False)
+    wired = W.Wiring(network="testnet", account_address=ACCOUNT,
+                     withdrawal_amount=1.0)
+    report = wired.gate.withdrawal_is_refused()
+    assert report["outcome"] == P.NOT_RUN
+    assert wired.transport._signer is None, (
+        "un signataire a été construit alors qu'aucune clé n'existe")
 
 
 def test_a_gate_without_an_adapter_never_passes():
@@ -380,6 +396,22 @@ def test_one_signer_is_built_once_and_shared():
     wired = W.Wiring(network="testnet", account_address=ACCOUNT,
                      signer=signer, withdrawal=Withdrawal(REFUSAL))
     assert wired.signer is signer is wired.transport._signer
+
+
+def test_one_path_answers_who_signs(monkeypatch):
+    """DEUX CHEMINS VERS LE MÊME SIGNATAIRE, et le gate l'a vu : la
+    propriété lisait le cache privé du transport — donc `None` tant que
+    personne n'avait construit — pendant que l'adaptateur, lui, le
+    construisait tard. Un appelant pouvait lire « pas de signataire » alors
+    qu'il en existait un.
+
+    Une seule fonction répond désormais, et quand elle ne peut pas, elle le
+    DIT au lieu de rendre `None`.
+    """
+    monkeypatch.delenv(HL.KEY_ENV, raising=False)
+    wired = W.Wiring(network="testnet", account_address=ACCOUNT)
+    with pytest.raises(X.TransportUnavailable):
+        wired.signer
 
 
 def test_the_network_is_declared_and_never_defaults():

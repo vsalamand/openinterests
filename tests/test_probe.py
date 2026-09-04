@@ -53,10 +53,18 @@ FROZEN = {
 }
 
 
+#: Un commit explicite : ces tests portent sur le plan et le rapport, pas
+#: sur la lecture de git. Le runner, lui, REFUSE d'en inventer un — c'est
+#: `test_a_report_without_a_real_commit_refuses_rather_than_inventing_one`
+#: qui le tient.
+COMMIT = "0" * 39 + "1"
+
+
 def _probe(**kw):
     kw.setdefault("candidate", CAND)
     kw.setdefault("network", "testnet")
     kw.setdefault("account", ACCOUNT)
+    kw.setdefault("commit", COMMIT)
     return R.Probe(**kw)
 
 
@@ -137,7 +145,8 @@ def _evidence(probe):
                                       {"oid": oid["C1c"], "qty": 1.0}],
                "partial": True, "total": True, "reduce_only": True},
         "C3": {"ack_at": 1000.0, "first_seen_at": 1002.5, "latency_s": 2.5},
-        "C4a": {"cloid": cloid["C4a"], "cancel": "success",
+        "C4a": {"cloid": cloid["C4a"], "ack_oid": oid["C4a"],
+                "status_oid": oid["C4a"], "cancel": "success",
                 "status": "canceled", "fills": []},
         "C4b": {"cloid": cloid["C4b"], "status_oid": oid["C4b"],
                 "cancel_error": "Order was never placed, already canceled, "
@@ -206,7 +215,8 @@ def test_a_full_and_coherent_set_of_evidence_makes_a_campaign():
     ("C2", "user_fills"), ("C2", "user_fills_by_time"), ("C2", "oids"),
     ("C2", "partial"), ("C2", "total"), ("C2", "reduce_only"),
     ("C3", "ack_at"), ("C3", "first_seen_at"), ("C3", "latency_s"),
-    ("C4a", "cancel"), ("C4a", "fills"),
+    ("C4a", "cancel"), ("C4a", "fills"), ("C4a", "status_oid"),
+    ("C4a", "ack_oid"),
     ("C4b", "cancel_error"), ("C4b", "fills"), ("C4b", "status"),
     ("C4c", "concurrent"), ("C4c", "residual_unknown"),
     ("C4c", "concluded_before"),
@@ -312,6 +322,73 @@ def test_a_measure_for_a_scenario_the_spec_does_not_know_is_refused():
     n'est pas dans la table est une sonde que personne n'a autorisée."""
     with pytest.raises(ValueError):
         _probe().report(measures={"C9z": {"outcome": "accepted"}})
+
+
+def test_c4a_compares_two_independent_facts():
+    """LE RACCOURCI QUE LE GATE A TROUVÉ, et il était à moi.
+
+    La branche C4a comparait un `oid` à LUI-MÊME, avec un défaut à `1` :
+    le contrôle d'identité devenait une tautologie. Or C4a doit rapprocher
+    DEUX FAITS INDÉPENDANTS — l'`oid` que l'accusé a rendu, et celui que
+    `orderStatus` rend ENSUITE. C'est ce rapprochement qui établit qu'on
+    parle du même ordre après un accusé perdu, et il n'a de valeur que si
+    les deux existent séparément.
+
+    Leur divergence interdit donc PASS, tout autant que leur absence.
+    """
+    probe = _probe()
+    evidence = _evidence(probe)
+    evidence["C4a"]["status_oid"] = evidence["C4a"]["ack_oid"] + 1
+    report = probe.report(measures=evidence)
+    got = next(s for s in report["scenarios"] if s["scenario"] == "C4a")
+    assert got["status"] == R.NOT_MEASURED
+
+
+@pytest.mark.parametrize("field", ["ack_oid", "status_oid"])
+def test_c4a_refuses_an_identity_that_is_not_one(field):
+    """… et une valeur qui n'est pas un `oid` ne rapproche rien non plus."""
+    probe = _probe()
+    evidence = _evidence(probe)
+    evidence["C4a"][field] = "pas un oid"
+    report = probe.report(measures=evidence)
+    got = next(s for s in report["scenarios"] if s["scenario"] == "C4a")
+    assert got["status"] == R.NOT_MEASURED, field
+
+
+def test_a_report_without_a_real_commit_refuses_rather_than_inventing_one(
+        tmp_path):
+    """§2ter.5 — le commit est l'un des cinq champs qui rendent une mesure
+    revérifiable. Hors d'un dépôt git, rendre « inconnu » en silence
+    publierait une traçabilité qui ressemble à une traçabilité."""
+    with pytest.raises(Exception) as caught:
+        R._head(root=tmp_path)
+    assert "commit" in str(caught.value).lower()
+
+
+@pytest.mark.parametrize("output", ["", "   ", "pas-un-sha", "0" * 39,
+                                    "0" * 41, "g" * 40])
+def test_a_commit_that_is_not_a_sha_is_refused(monkeypatch, tmp_path, output):
+    """Un « commit » qui n'a pas la forme d'un SHA ne rattache une mesure à
+    rien. Le lire quand même publierait une traçabilité inutilisable."""
+    class Done:
+        returncode = 0
+        stdout = output
+        stderr = ""
+
+    monkeypatch.setattr(R.subprocess, "run", lambda *a, **k: Done())
+    with pytest.raises(Exception):
+        R._head(root=tmp_path)
+
+
+def test_the_commit_a_probe_publishes_is_the_one_it_runs_on():
+    """Et le chemin nominal : dans un vrai dépôt, le commit publié est celui
+    de la tête. C'est ce qui rattache une mesure à un code."""
+    repo = Path(__file__).resolve().parents[1]
+    if not (repo / ".git").exists():
+        pytest.skip("arbre sans .git — la campagne de mutations travaille "
+                    "sur une copie hors du dépôt")
+    head = R._head(root=repo)
+    assert len(head) == 40 and all(c in "0123456789abcdef" for c in head)
 
 
 def test_the_probe_reaches_no_exchange_while_planning_or_reporting():

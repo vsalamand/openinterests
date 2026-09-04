@@ -32,8 +32,8 @@ import subprocess
 import time
 from pathlib import Path
 
-from .execution import (STATUS_CANCELLED, STATUS_EXECUTED, STATUS_ABSENT,
-                        STATUS_UNCLASSIFIED, TERMINAL_STATUS,
+from .execution import (ExecutionRefusal, STATUS_CANCELLED, STATUS_EXECUTED,
+                        STATUS_ABSENT, STATUS_UNCLASSIFIED, TERMINAL_STATUS,
                         classify_status, client_id, read_oid)
 
 #: Les scénarios, dans l'ordre où ils doivent tourner. C2 se lit sur les
@@ -178,10 +178,14 @@ def _validate(name, evidence, step, seen) -> bool:
         return first >= ack and latency >= 0 and abs(latency - (first - ack)) \
             <= 1e-9
     if name == "C4a":
-        return (_c1({**(evidence or {}), "ack_oid": (evidence or {})
-                     .get("status_oid", 1), "status_oid":
-                     (evidence or {}).get("status_oid", 1)},
-                    step, STATUS_CANCELLED)
+        # DEUX FAITS INDÉPENDANTS, et c'est tout le sujet : l'`oid` que
+        # l'accusé a rendu, et celui que `orderStatus` rend ENSUITE. C'est
+        # leur rapprochement qui établit qu'on parle du même ordre après un
+        # accusé perdu. La version précédente comparait un `oid` à
+        # LUI-MÊME, avec un défaut à 1 : une tautologie, et un C4a sans
+        # aucun `oid` venant de l'exchange passait du seul fait que
+        # l'annulation disait `success`.
+        return (_c1(evidence, step, STATUS_CANCELLED)
                 and evidence.get("cancel") == "success"
                 and evidence.get("fills") == [])
     if name == "C4b":
@@ -223,6 +227,7 @@ class Probe:
         self.account = account
         self._now = now
         self.commit = commit or _head()
+
         self.run = run or f"{network}-{int(now())}"
 
     def plan(self) -> list:
@@ -279,10 +284,31 @@ class Probe:
                 "passed": complete}
 
 
-def _head() -> str:
-    """Le commit sur lequel la sonde tourne. Sans lui, une mesure ne se
-    rattache à aucun code."""
-    done = subprocess.run(["git", "rev-parse", "HEAD"],
-                          cwd=Path(__file__).resolve().parents[4],
-                          capture_output=True, text=True)
-    return done.stdout.strip() or "inconnu"
+def _head(root=None) -> str:
+    """Le commit sur lequel la sonde tourne — ou un REFUS.
+
+    Sans lui, une mesure ne se rattache à aucun code. La version précédente
+    rendait « inconnu » en silence quand `git` échouait : le rapport publiait
+    alors une traçabilité qui RESSEMBLE à une traçabilité, et personne ne
+    l'apprenait avant de relire le fichier ligne à ligne. Un des cinq champs
+    obligatoires de §2ter.5 ne se substitue pas.
+    """
+    done = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=str(root or Path(__file__).resolve().parents[4]),
+        capture_output=True, text=True)
+    head = done.stdout.strip()
+    if done.returncode != 0 or not _is_a_sha(head):
+        raise ExecutionRefusal(
+            f"impossible de lire un commit exploitable ({head!r} ; "
+            f"{done.stderr.strip() or 'aucune erreur rendue'}) — une mesure "
+            "sans commit ne se rattache à aucun code, et un « commit » qui "
+            "n'a pas la forme d'un SHA n'en rattache pas davantage ; le "
+            "passer explicitement est la seule autre façon de le rendre vrai")
+    return head
+
+
+def _is_a_sha(value) -> bool:
+    """Quarante caractères hexadécimaux, et rien d'autre."""
+    return (isinstance(value, str) and len(value) == 40
+            and all(c in "0123456789abcdef" for c in value.lower()))

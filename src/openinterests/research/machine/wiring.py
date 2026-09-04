@@ -70,12 +70,18 @@ class Wiring:
 
     @property
     def signer(self):
-        """Le signataire du transport, et il n'y en a pas d'autre.
+        """Le signataire, par L'UNIQUE chemin qui y mène.
 
-        Une propriété, pas une copie : un second cache serait un second
-        endroit où la clé vit, et deux caches finissent par diverger.
+        La version précédente lisait le cache privé du transport — donc
+        `None` tant que personne n'avait construit — pendant que
+        l'adaptateur, lui, le construisait tard. Deux chemins vers le même
+        fait, et un appelant pouvait lire « pas de signataire » alors qu'il
+        en existait un.
+
+        Un seul chemin désormais, et quand il ne peut pas aboutir il le DIT
+        (`TransportUnavailable`) au lieu de rendre `None`.
         """
-        return self.transport._signer
+        return self._signing()
 
     def _signing(self):
         """Le signataire, construit une seule fois — par le transport, tard,

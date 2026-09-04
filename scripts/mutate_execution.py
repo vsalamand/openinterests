@@ -761,6 +761,34 @@ MUTATIONS = [
      "new": """        if False:"""},
 
     {"property": "L3", "file": R,
+     "what": "C4a compare un `oid` à lui-même (constat QA)",
+     "old": """        return (_c1(evidence, step, STATUS_CANCELLED)""",
+     "new": """        return (classify_status(evidence.get("status"))
+                == STATUS_CANCELLED"""},
+
+    {"property": "L3", "file": R,
+     "what": "un commit illisible est remplacé par une valeur inventée",
+     "old": """    if done.returncode != 0 or not _is_a_sha(head):
+        raise ExecutionRefusal(""",
+     "new": """    if False:
+        raise ExecutionRefusal("""},
+
+    {"property": "L3", "file": R,
+     "what": "un « commit » qui n'a pas la forme d'un SHA est accepté",
+     "old": """    return (isinstance(value, str) and len(value) == 40
+            and all(c in "0123456789abcdef" for c in value.lower()))""",
+     "new": """    return isinstance(value, str) and bool(value)"""},
+
+    {"property": "L3", "file": W,
+     "what": "deux chemins mènent au signataire",
+     "old": """        return self._signing()
+
+    def _signing(self):""",
+     "new": """        return self.transport._signer
+
+    def _signing(self):"""},
+
+    {"property": "L3", "file": R,
      "what": "n'importe quelle preuve vaut un pass",
      "old": """            usable = ready and _validate(name, measure, step, seen)""",
      "new": """            usable = ready and measure is not None"""},

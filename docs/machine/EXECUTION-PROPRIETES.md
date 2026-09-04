@@ -75,8 +75,8 @@ l'endroit où elle vit dans le code.
 
 ## 2 · Propriété → scénarios → tests
 
-443 tests (97 de #407, adaptés là où la clé de rapprochement change ;
-184 ajoutés par L1, 57 par L2, 105 par L3). Aucun ne lit une source, aucun n'assère un commentaire,
+458 tests (97 de #407, adaptés là où la clé de rapprochement change ;
+184 ajoutés par L1, 57 par L2, 120 par L3). Aucun ne lit une source, aucun n'assère un commentaire,
 aucun ne détourne une fonction interne par son nom. Ce qui est vérifié est un effet :
 des octets sur le disque, des ordres reçus par le transport, une exposition
 rendue, un journal relu.
@@ -244,7 +244,7 @@ jamais une licence de reprendre du code.
 
 ## 4 · La campagne de pannes et de mutations
 
-**107 mutations, 0 survivante** (22 de #407 telles quelles, 1 re-clée du `cloid` vers l'`oid`, 35 ajoutées par L1, 19 par L2, 30 par L3). Rejouable
+**111 mutations, 0 survivante** (22 de #407 telles quelles, 1 re-clée du `cloid` vers l'`oid`, 35 ajoutées par L1, 19 par L2, 34 par L3). Rejouable
 en une commande :
 
 ```
@@ -825,6 +825,15 @@ enveloppe inconnue        →  unknown          passed False
 erreur de frais           →  to_qualify       passed False
 forme d'ORDRE nichée      →  unknown          passed False
 ```
+
+### 10.4ter Le gate QA — quatre constats, dont un raccourci qui était à moi
+
+| Constat | Ce qui le ferme |
+|---|---|
+| **C4a comparait un `oid` à lui-même.** La branche passait `ack_oid` et `status_oid` à la même valeur, avec un défaut à `1` : le contrôle d'identité devenait une tautologie, et un C4a sans aucun `oid` venant de l'exchange passait du seul fait que l'annulation disait `success` | C4a rapproche désormais **deux faits indépendants**, comme C1a–c : l'`oid` rendu par l'accusé et celui que `orderStatus` rend ENSUITE. L'absence de l'un **ou leur divergence** interdit PASS. **C'est exactement le défaut que ce lot prétend fermer**, et je l'avais réintroduit en écrivant vite |
+| **Un commit illisible devenait « inconnu ».** `git rev-parse` sans contrôle de code de retour publiait une traçabilité qui RESSEMBLE à une traçabilité — l'un des cinq champs obligatoires de §2ter.5 | `_head()` REFUSE bruyamment, et il exige un **SHA exploitable** : quarante caractères hexadécimaux, sinon refus. Le passer explicitement est la seule autre façon de le rendre vrai. Conséquence assumée : les doublures de test déclarent leur commit, et la campagne de mutations — qui travaille sur une copie hors du dépôt — n'invente plus rien |
+| **Deux chemins menaient au signataire.** La propriété lisait le cache privé du transport (donc `None` tant que personne n'avait construit) pendant que l'adaptateur le construisait tard | Un seul chemin, et quand il ne peut pas aboutir il le **dit** au lieu de rendre `None` |
+| **L'oracle « l'adaptateur n'a jamais été appelé » était vrai par construction.** Il portait sur une instance créée puis jamais passée à la porte, et la doublure n'incrémentait même pas son compteur — la propriété centrale de la porte n'était vérifiée par **aucune** assertion | L'adaptateur compte, il est celui qu'on injecte, et ce qu'on affirme est ce qui se passe. Un second test tient la vraie frontière sur le chemin de production : **sans clé, aucun signataire n'est construit**, donc le verbe de retrait ne peut pas avoir été atteint |
 
 ### 10.5 Ce que ce lot NE prouve pas
 
