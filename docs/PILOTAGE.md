@@ -92,11 +92,14 @@ de pannes. Tests rouges d'abord (57 nouveaux), P1–P8 et L1 inchangées, 338
 tests verts, 77 mutations 0 survivante sur les trois fichiers mesurés,
 11 fichiers, aucun appel réel à
 Hyperliquid ([dossier §9](machine/EXECUTION-PROPRIETES.md)). **L3 · sonde testnet et porte pré-live : partie HORS LIGNE
-livrée le 2026-09-04, PR ouverte, en attente de revue** — porte pré-live
-(retrait tenté, quatre issues, une seule vaut PASS), runner de sonde de
-classe C (séquence, identités, publication, et aucun résultat fabriqué hors
-ligne), gel de L1/L2 rendu vérifiable octet pour octet. 458 tests verts, 111
-mutations 0 survivante, 11 fichiers, aucun appel réel
+livrée le 2026-09-04, PR ouverte, en attente de revue** — tranche
+**L3-1** du contrat de preuve L3 v1.2 : porte pré-live (retrait tenté, cinq
+issues, une seule vaut PASS), **politique de retrait vide, gelée et NON
+injectable**, runner de sonde qui **n'accepte plus aucune mesure** — la
+moitié « preuve » est retirée, pas remplacée —, et gel rendu vérifiable
+octet pour octet sur **quatre** empreintes. La porte ne peut pas passer
+aujourd'hui : c'est voulu. 435 tests verts, 107
+mutations 0 survivante, 12 fichiers, aucun appel réel
 ([plan](machine/L3-PLAN.md), [dossier §10](machine/EXECUTION-PROPRIETES.md)).
 **Les mesures de classe C exigent l'exchange : le plan d'exécution externe
 est soumis SÉPARÉMENT, et rien n'est lancé sans l'autorisation explicite de

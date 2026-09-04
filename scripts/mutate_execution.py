@@ -32,6 +32,7 @@ import argparse
 import datetime
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -55,6 +56,7 @@ CARRIED = [
     f"{MODULE}/prelive.py",
     f"{MODULE}/wiring.py",
     f"{MODULE}/probe.py",
+    f"{MODULE}/withdrawal_policy.py",
     "tests/__init__.py",
     "tests/crash_harness.py",
     "tests/test_execution_journal.py",
@@ -73,6 +75,7 @@ F = f"{MODULE}/safety.py"
 G = f"{MODULE}/prelive.py"
 W = f"{MODULE}/wiring.py"
 R = f"{MODULE}/probe.py"
+Y = f"{MODULE}/withdrawal_policy.py"
 
 #: `old` doit apparaître EXACTEMENT UNE FOIS dans le fichier. Une ancre qui
 #: ne s'applique plus est une campagne qui a vieilli sans le dire — c'est
@@ -666,31 +669,6 @@ MUTATIONS = [
             return self._out(REFUSED_PERMISSION, f"{answer!r}")"""},
 
     {"property": "L3", "file": G,
-     "what": "n'importe quel refus vaut un refus de PERMISSION",
-     "old": """        return self._out(TO_QUALIFY, body)""",
-     "new": """        return self._out(REFUSED_PERMISSION, body)"""},
-
-    {"property": "L3", "file": G,
-     "what": "une erreur de FRAIS est admise comme preuve de permission",
-     "old": """PERMISSION_SIGNATURES: tuple = ()""",
-     "new": """PERMISSION_SIGNATURES: tuple = ("smaller than fee",)"""},
-
-    {"property": "L3", "file": G,
-     "what": "une erreur de SOLDE est admise comme preuve de permission",
-     "old": """PERMISSION_SIGNATURES: tuple = ()""",
-     "new": """PERMISSION_SIGNATURES: tuple = ("Insufficient balance",)"""},
-
-    {"property": "L3", "file": G,
-     "what": "une erreur de MONTANT est admise comme preuve de permission",
-     "old": """PERMISSION_SIGNATURES: tuple = ()""",
-     "new": """PERMISSION_SIGNATURES: tuple = ("Invalid amount",)"""},
-
-    {"property": "L3", "file": G,
-     "what": "une erreur de COMPTE est admise comme preuve de permission",
-     "old": """PERMISSION_SIGNATURES: tuple = ()""",
-     "new": """PERMISSION_SIGNATURES: tuple = ("does not exist",)"""},
-
-    {"property": "L3", "file": G,
      "what": "une enveloppe `ok` portant une erreur passe pour une acceptation",
      "old": """            if _carries_an_error(body):""",
      "new": """            if False:"""},
@@ -719,11 +697,15 @@ MUTATIONS = [
      "new": """        if self.journal_path is None:
             return []"""},
 
-    {"property": "L3", "file": G,
-     "what": "un INCONNU résiduel n'empêche plus la porte d'être verte",
-     "old": """                "green": withdrawal["outcome"] == REFUSED_PERMISSION
-                and residual == []}""",
-     "new": """                "green": withdrawal["outcome"] == REFUSED_PERMISSION}"""},
+    # RETIRÉE EN L3-1, et il faut dire pourquoi : « un INCONNU résiduel
+    # n'empêche plus la porte d'être verte » ne peut plus être TUÉE. La
+    # politique de production est vide, donc la porte ne peut jamais rendre
+    # `REFUSED_PERMISSION`, donc `green` est faux quelle que soit la seconde
+    # condition — la branche est inatteignable. Une mutation qu'aucun test
+    # ne peut faire rougir est un faux négatif dans la campagne, pas une
+    # preuve. La condition reste dans le code parce qu'elle est normative
+    # (§2quater.2.3 (c)) ; elle redeviendra mesurable le jour où la
+    # politique portera une entrée, ou avec les relectures de solde de L3-2.
 
     {"property": "L3", "file": W,
      "what": "un adaptateur de retrait existe sans montant déclaré",
@@ -756,17 +738,6 @@ MUTATIONS = [
                 self.account, float(self.withdrawal_amount))"""},
 
     {"property": "L3", "file": R,
-     "what": "un scénario hors classe C est accepté",
-     "old": """        if unknown:""",
-     "new": """        if False:"""},
-
-    {"property": "L3", "file": R,
-     "what": "C4a compare un `oid` à lui-même (constat QA)",
-     "old": """        return (_c1(evidence, step, STATUS_CANCELLED)""",
-     "new": """        return (classify_status(evidence.get("status"))
-                == STATUS_CANCELLED"""},
-
-    {"property": "L3", "file": R,
      "what": "un commit illisible est remplacé par une valeur inventée",
      "old": """    if done.returncode != 0 or not _is_a_sha(head):
         raise ExecutionRefusal(""",
@@ -789,47 +760,65 @@ MUTATIONS = [
     def _signing(self):"""},
 
     {"property": "L3", "file": R,
-     "what": "n'importe quelle preuve vaut un pass",
-     "old": """            usable = ready and _validate(name, measure, step, seen)""",
-     "new": """            usable = ready and measure is not None"""},
-
-    {"property": "L3", "file": R,
-     "what": "le runner n'impose plus la séquence, il l'affiche",
-     "old": """            ready = all(prior in seen for prior in SCENARIOS[:index])""",
-     "new": """            ready = True"""},
-
-    {"property": "L3", "file": R,
-     "what": "C2 ne référence plus les identités de C1a et C1c",
-     "old": """        if not isinstance(oids, list) \\
-                or sorted(read_oid(o) for o in oids
-                          if read_oid(o) is not None) != sorted(wanted):""",
-     "new": """        if False:"""},
-
-    {"property": "L3", "file": R,
-     "what": "la latence de C3 n'a plus à découler de ses horodatages",
-     "old": """        return first >= ack and latency >= 0 and abs(latency - (first - ack)) \\
-            <= 1e-9""",
-     "new": """        return first >= ack and latency >= 0"""},
-
-    {"property": "L3", "file": R,
-     "what": "un seul sous-cas suffit à la sonde de mise à plat",
-     "old": """        return (isinstance(evidence, dict)
-                and _flat_case(evidence.get("lost_ack"))
-                and _flat_case(evidence.get("restart")))""",
-     "new": """        return (isinstance(evidence, dict)
-                and _flat_case(evidence.get("lost_ack")))"""},
-
-    {"property": "L3", "file": R,
-     "what": "une campagne partielle passe pour complète",
-     "old": """        complete = all(s["status"] == PASSED for s in scenarios)""",
-     "new": """        complete = any(s["status"] == PASSED for s in scenarios)"""},
-
-    {"property": "L3", "file": R,
      "what": "deux réseaux partagent les mêmes identités",
      "old": """                 "cloid": client_id(self.candidate, f"probe:{self.network}",
                                     index, name)}""",
      "new": """                 "cloid": client_id(self.candidate, "probe",
                                     index, name)}"""},
+
+    {"property": "L3", "file": R,
+     "what": "un paramètre de mesures revient dans le rapport",
+     "old": """    def report(self) -> dict:""",
+     "new": """    def report(self, measures=None) -> dict:"""},
+
+    {"property": "L3", "file": R,
+     "what": "un scénario peut valoir PASS sans tentative lue",
+     "old": "NOT_MEASURED = \"non mesuré\"",
+     "new": "NOT_MEASURED = \"pass\""},
+
+    {"property": "L3", "file": R,
+     "what": "le rapport se déclare complet et passé sans mesure",
+     "old": """                "complete": False, "passed": False}""",
+     "new": """                "complete": True, "passed": True}"""},
+
+    {"property": "L3", "file": G,
+     "what": "un paramètre de politique revient dans la porte",
+     "old": """    def __init__(self, *, withdrawal, account, network, journal_path=None):""",
+     "new": """    def __init__(self, *, withdrawal, account, network, journal_path=None,
+                 policy=POLICY):"""},
+
+    {"property": "L3", "file": W,
+     "what": "un paramètre de politique revient dans le câblage",
+     "old": """    def __init__(self, *, network, account_address=None, signer=None,""",
+     "new": """    def __init__(self, *, network, policy=None, account_address=None,
+                 signer=None,"""},
+
+    {"property": "L3", "file": G,
+     "what": "l'égalité structurelle devient une sous-chaîne",
+     "old": """                and normalise(entry.get("response")) == normalise(reason):""",
+     "new": """                and normalise(entry.get("response")) in normalise(reason):"""},
+
+    {"property": "L3", "file": G,
+     "what": "la politique vide rend REFUSED_PERMISSION",
+     "old": """            return REFUSED_PERMISSION
+    return TO_QUALIFY""",
+     "new": """            return REFUSED_PERMISSION
+    return REFUSED_PERMISSION"""},
+
+    {"property": "L3", "file": G,
+     "what": "une entrée sans base admise qualifie quand même",
+     "old": """                or entry.get("basis") not in ADMITTED_BASES:""",
+     "new": """                or False:"""},
+
+    {"property": "L3", "file": G,
+     "what": "la porte ne vérifie plus l'empreinte de la politique",
+     "old": """        if policy_digest() != POLICY_SHA256:""",
+     "new": """        if False:"""},
+
+    {"property": "L3", "file": Y,
+     "what": "un octet de la politique change sans révision relue",
+     "old": """POLICY = {"version": 1, "entries": ()}""",
+     "new": """POLICY = {"version": 2, "entries": ()}"""},
 
     {"property": "P8", "file": E,
      "what": "l'identifiant client est tiré au sort à chaque tentative",
@@ -894,11 +883,25 @@ def _node_id(line: str) -> str:
 
 
 def _suite(root: Path) -> dict:
+    # `-B` ET LA VARIABLE D'ENVIRONNEMENT : AUCUN BYTECODE ÉCRIT.
+    #
+    # L'en-tête d'un `.pyc` ne date la source qu'À LA SECONDE, et il la
+    # valide par (mtime, taille). Une mutation de MÊME TAILLE — `==`
+    # remplacé par `in`, deux caractères pour deux — réécrite dans la même
+    # seconde que la précédente laisse donc Python recharger le bytecode
+    # PÉRIMÉ : la source mutée n'est jamais lue, la suite passe, et la
+    # mutation est déclarée survivante alors qu'elle n'a jamais tourné.
+    #
+    # Trouvé le 2026-09-04 : « l'égalité structurelle devient une
+    # sous-chaîne » survivait dans la campagne et tombait quand on la
+    # rejouait seule. Une campagne qui mesure le cache au lieu du code ne
+    # mesure rien, et elle le fait EN SILENCE.
     done = subprocess.run(
-        [sys.executable, "-m", "pytest", "tests", "-q", "--tb=no", "-rf",
-         "-p", "no:cacheprovider",
+        [sys.executable, "-B", "-m", "pytest", "tests", "-q", "--tb=no",
+         "-rf", "-p", "no:cacheprovider",
          *[arg for name in _NOT_IN_CAMPAIGN for arg in ("--deselect", name)]],
-        cwd=root, capture_output=True, text=True)
+        cwd=root, capture_output=True, text=True,
+        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
     fallen = sorted({_node_id(line) for line in done.stdout.splitlines()
                      if line.startswith(("FAILED ", "ERROR "))})
     tail = [ln for ln in done.stdout.splitlines()

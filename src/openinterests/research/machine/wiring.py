@@ -30,7 +30,7 @@ from __future__ import annotations
 
 from .execution import ExecutionRefusal, read_quantity
 from .hl_transport import HyperliquidTransport
-from .prelive import PERMISSION_SIGNATURES, PreLiveGate
+from .prelive import PreLiveGate
 
 
 class Wiring:
@@ -43,8 +43,7 @@ class Wiring:
 
     def __init__(self, *, network, account_address=None, signer=None,
                  withdrawal=None, withdrawal_amount=None, http=None,
-                 i_know_this_is_real=False, journal_path=None,
-                 permission_signatures=PERMISSION_SIGNATURES):
+                 i_know_this_is_real=False, journal_path=None):
         self.transport = HyperliquidTransport(
             network, account_address=account_address, signer=signer,
             i_know_this_is_real=i_know_this_is_real, http=http)
@@ -65,8 +64,7 @@ class Wiring:
             withdrawal=withdrawal if withdrawal is not None
             else self._withdrawal_adapter(),
             account=self.account, network=self.network,
-            journal_path=journal_path,
-            permission_signatures=permission_signatures)
+            journal_path=journal_path)
 
     @property
     def signer(self):

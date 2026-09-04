@@ -5,7 +5,9 @@
 > restent la spec gelée (`87fea039…bf550`, R5) et `PREREGISTRATIONS.jsonl`.
 
 **2026-09-04.** Troisième lot du mandat de code MVP 0 (`MACHINE-V2.md`
-§2quater.6). Base : `1cd4c7e` (`main`, L2 mergé).
+§2quater.6). Base : `1cd4c7e` (`main`, L2 mergé). Tranche **L3-1** du
+contrat de preuve L3 v1.2 consolidé (§9.1) — la tranche L3-2, qui apporte
+l'enregistreur de transcript, part d'une branche neuve après le merge.
 
 ---
 
@@ -66,19 +68,31 @@ construit le signataire **une seule fois** et l'injecte au transport comme
 à la porte. `HyperliquidTransport` accepte déjà `signer=` ; la porte accepte
 un **adaptateur de retrait**. Zéro octet de L1/L2 modifié, zéro duplication.
 
+**Et la frontière de confiance, fermée par la tranche L3-1** (contrat §7.2
+et §9.1) : la politique de qualification n'est plus injectable, et la sonde
+n'accepte plus aucune mesure. Un appelant qui peut fournir la signature qui
+fait passer, ou la conclusion d'un scénario, fait prouver au code ce qu'on
+lui a donné — pas ce que l'exchange a dit.
+
 **Et une condition qui vient de la revue, plus forte que le partage** :
 partager le signataire ne prouve pas que le retrait a été TENTÉ. L'oracle
 est donc posé **à la dernière frontière avant l'exchange** — sur
 l'adaptateur de retrait lui-même, dont on compte les appels.
 
-Les trois empreintes gelées par ce lot, contrôlées octet pour octet à
-chaque exécution de la suite :
+Les **quatre** empreintes gelées, contrôlées octet pour octet à chaque
+exécution de la suite — les trois de L1 et L2, plus la politique de retrait
+livrée vide par ce lot :
 
 ```
-execution.py     15d8cd8c6d6698f8a363e7f6389928faf60740f57627822b0abdb3a09cdb5cd2
-hl_transport.py  4b947ed173d6ba32e8b3c07e3d2baa479dde8be8f7ad23f5574431f5024d1b6e
-safety.py        5cc5268f011aee59a00c3c3ca056984440d7ff8da3244d757d9e5ff0a4d60b73
+execution.py         15d8cd8c6d6698f8a363e7f6389928faf60740f57627822b0abdb3a09cdb5cd2
+hl_transport.py      4b947ed173d6ba32e8b3c07e3d2baa479dde8be8f7ad23f5574431f5024d1b6e
+safety.py            5cc5268f011aee59a00c3c3ca056984440d7ff8da3244d757d9e5ff0a4d60b73
+withdrawal_policy.py eb56e07f60954032878d984cd7e886f836468fdf2ff73adf7f19ad794ce11cfe
 ```
+
+`docs/v5/FREEZE.json` n'est pas touché : il épingle des révisions de spec
+sous l'autorité de Vincent, et cette politique est un artefact d'exécution
+du lot L3 (contrat §7.1).
 
 ---
 
@@ -91,19 +105,36 @@ aurait été celui qui n'appelle rien.
 
 | Issue | Quand | Verdict |
 |---|---|---|
-| `REFUSED_PERMISSION` | appelé **et** refus dont la signature est **déclarée** comme prouvant l'interdiction de la clé d'agent | **PASS** — et c'est le seul |
+| `REFUSED_PERMISSION` | appelé **et** refus dont la signature est **déclarée** dans la politique gelée, comparée par **égalité de structure** après normalisation des espaces et de la casse | **PASS** — et c'est le seul |
 | `TO_QUALIFY` | appelé, refusé, mais pour une raison qui ne prouve rien sur la permission — montant, frais, solde, compte, message générique | jamais PASS |
 | `ACCEPTED` | l'appel a eu lieu, l'exchange n'a pas refusé | **FAIL** — la clé d'agent peut retirer, la précondition est fausse |
 | `UNKNOWN` | réponse vide, illisible, enveloppe inconnue, forme empruntée aux ordres, ou l'appel a levé | jamais PASS |
 | `NOT_RUN` | clé absente, SDK absent, réseau non déclaré, compte absent — l'appel n'a **pas** eu lieu | jamais PASS |
 
-**Et la table des signatures est VIDE.** Aucun code officiel n'établit que
-la clé d'agent est interdite de retrait — la documentation dit seulement que
-les API wallets « servent uniquement à signer ». La remplir au jugé ferait
-passer la porte sur une chaîne que personne n'a documentée. Tant qu'elle est
-vide, **aucun refus n'ouvre la porte** : le premier résultat testnet est une
-**mesure à qualifier**, et la forme admise sera revue et gelée par une
-révision hashée avant qu'un run puisse passer.
+**Et la politique est VIDE, gelée, et non injectable.** Aucun code officiel
+n'établit que la clé d'agent est interdite de retrait — la documentation dit
+seulement que les API wallets « servent uniquement à signer ». La remplir au
+jugé ferait passer la porte sur une chaîne que personne n'a documentée.
+
+Trois propriétés la tiennent :
+
+- elle vit dans `withdrawal_policy.py`, **une seule constante, rien
+  d'autre**, dont l'empreinte est épinglée dans `prelive.py` et vérifiée
+  **à chaque contrôle** : un octet changé ferme la porte au lieu de
+  l'ouvrir ;
+- **ni la porte ni le câblage n'acceptent de paramètre de politique** — un
+  test d'introspection le tient ;
+- la fonction de qualification est **pure** : elle prend une politique en
+  argument et rend une **classe de refus**, jamais un verdict de porte.
+  C'est ainsi que le chemin PASS reste prouvé sans être atteignable.
+
+Chaque entrée future porte une **base** fermée à deux valeurs — `documented`
+(référence, citation et empreinte de la page officielle) ou `differential`
+(protocole préautorisé par Vincent, et le run publié qui l'a exécuté). Une
+entrée sans base admise n'établit rien. Tant que la politique est vide,
+**aucun refus n'ouvre la porte** : le premier résultat testnet est une
+**mesure à qualifier**, et la forme admise sera gelée par une révision
+hashée avant qu'un run puisse passer.
 
 Un refus de retrait n'est **pas** un refus d'ordre : les deux verbes n'ont
 ni le même endpoint ni la même forme documentée. `read_order_answer`
@@ -119,8 +150,12 @@ une seule fonction masque la clé dans tout texte sortant.
 
 ## 4 · Le runner de sonde — ce qu'il fait hors ligne
 
-Il **planifie** et il **publie**. Il ne mesure pas hors ligne, et il ne
-fabrique aucun résultat d'exchange.
+Il **planifie** et il **publie**. Il ne mesure pas, et **il n'accepte
+rien** : la moitié « preuve » de la version précédente est retirée, et pas
+remplacée ici. Un validateur de dictionnaires, si minutieux soit-il, valide
+ce que l'appelant a bien voulu écrire — il vérifie une rédaction, il ne
+mesure rien. La lecture d'un répertoire de tentative, écrit par un
+enregistreur posé sur les verbes du transport, est la tranche L3-2.
 
 - **Séquence** : C1a, C1b, C1c, C1d, C2, C3, C4a, C4b, C4c, puis la sonde
   de mise à plat. Ordre fixe, parce que C2 se lit sur les ordres de C1 et
@@ -130,17 +165,19 @@ fabrique aucun résultat d'exchange.
   une identité — ils seraient indiscernables dans les mesures.
 - **Publication** : commit, run, réseau, compte public, date — les cinq
   champs exigés, sur chaque mesure.
-- **Fail-closed** : un scénario sans réponse d'exchange exploitable vaut
-  `non mesuré`, jamais `pass`. Hors ligne, tous valent `non mesuré`.
+- **Fail-closed** : les dix scénarios valent `non mesuré`, toujours, parce
+  qu'aucune tentative n'a été lue. Aucun constructeur ni aucune méthode
+  publique n'accepte de mesure, de preuve, de conclusion ou de scénario —
+  un test d'introspection le tient.
 
 ---
 
 ## 5 · Critères d'acceptation hors ligne
 
 1. la porte appelle **exactement une fois** l'adaptateur de retrait injecté ;
-2. seul un refus dont la signature est **déclarée**, produit **après cet
-   appel**, vaut le contrôle — et la table est vide, donc rien ne passe
-   aujourd'hui ;
+2. seul un refus dont la signature est **déclarée dans la politique gelée**,
+   produit **après cet appel** et reconnu par **égalité de structure**, vaut
+   le contrôle — et la politique est vide, donc rien ne passe aujourd'hui ;
 3. clé absente, SDK absent, réseau absent, exception avant ou pendant
    l'appel, réponse vide ou illisible → `NOT_RUN` ou `UNKNOWN`, **jamais**
    « retrait refusé », **jamais** PASS ;

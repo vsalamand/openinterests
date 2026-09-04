@@ -1,27 +1,34 @@
 """LE RUNNER DE SONDE DE CLASSE C — ce qu'il planifie, ce qu'il publie.
 
-`MACHINE-V2.md` §2ter.5 (classe C) et §2quater.6 point 4, lot **L3**.
+`MACHINE-V2.md` §2ter.5 (classe C) et §2quater.6 point 4 ; contrat de preuve
+L3 v1.2, tranche **L3-1** (§9.1).
 
-CE QUE CE FICHIER PROUVE, ET CE QU'IL NE PEUT PAS PROUVER
-----------------------------------------------------------
-Il prouve la SÉQUENCE, les IDENTITÉS, la PUBLICATION et le refus de
-conclure. Il ne prouve aucune mesure : les faits de classe C sont, par
-définition, ceux que la documentation n'établit pas et dont l'exécuteur
-dépend. Seul l'exchange peut y répondre, et c'est une exécution externe
-soumise séparément.
+CE QUI A ÉTÉ RETIRÉ, ET POURQUOI CE N'EST PAS REMPLACÉ
+--------------------------------------------------------
+La version précédente acceptait des MESURES fournies par l'appelant et les
+validait champ par champ. La revue a nommé la frontière de confiance : un
+validateur de dictionnaires, si minutieux soit-il, valide ce que l'appelant
+a bien voulu écrire. Il ne mesure rien — il vérifie une rédaction.
 
-D'où la propriété centrale de ce fichier : **hors ligne, aucun scénario ne
-vaut « pass »**. Un runner qui rendrait un résultat sans réponse d'exchange
-fabriquerait la preuve qu'il est censé aller chercher.
+La moitié « preuve » est donc **retirée, pas remplacée** (contrat §9.1). Le
+runner publie ce qu'il sait vraiment : le plan, les identités, les cinq
+champs de traçabilité, et **dix scénarios non mesurés**. La lecture d'un
+répertoire de tentative — la seule source qui puisse porter une preuve —
+est la tranche L3-2, et elle n'est pas ici.
 
-ET LES TROIS EMPREINTES GELÉES
--------------------------------
-La colonne des garanties de L3 dit « L1 + L2 inchangés (bytes) ». Ce
-fichier le contrôle octet pour octet, à chaque exécution de la suite.
+D'où la propriété centrale de ce fichier : **aucun chemin ne permet à un
+appelant de faire dire « pass » à ce runner**. Il n'y a plus de porte
+d'entrée du tout.
+
+ET LA TABLE DE GEL, MAINTENANT À QUATRE EMPREINTES
+---------------------------------------------------
+`execution.py`, `hl_transport.py`, `safety.py` — gelés par L1 et L2 — et
+`withdrawal_policy.py`, gelé par ce lot.
 """
 from __future__ import annotations
 
 import hashlib
+import inspect
 import sys
 from pathlib import Path
 
@@ -40,9 +47,16 @@ ACCOUNT = "0x00000000000000000000000000000000000000ff"
 CLASS_C = ("C1a", "C1b", "C1c", "C1d", "C2", "C3",
            "C4a", "C4b", "C4c", "flat")
 
-#: Les trois fichiers que L3 ne doit pas toucher d'un octet, et leurs
-#: empreintes au merge de L2 (`1cd4c7e`). Les changer est une décision, pas
-#: un effet de bord — ce test la rend impossible à prendre sans le vouloir.
+#: Un commit explicite : ces tests portent sur le plan et le rapport, pas
+#: sur la lecture de git. Le runner, lui, REFUSE d'en inventer un.
+COMMIT = "0" * 39 + "1"
+
+MACHINE = Path(__file__).resolve().parents[1] / \
+    "src/openinterests/research/machine"
+
+#: LES QUATRE FICHIERS GELÉS. Les trois de L1 et L2, plus la politique de
+#: retrait livrée vide par ce lot. Les changer est une décision — une
+#: révision hashée, relue — jamais un effet de bord.
 FROZEN = {
     "execution.py":
         "15d8cd8c6d6698f8a363e7f6389928faf60740f57627822b0abdb3a09cdb5cd2",
@@ -50,14 +64,9 @@ FROZEN = {
         "4b947ed173d6ba32e8b3c07e3d2baa479dde8be8f7ad23f5574431f5024d1b6e",
     "safety.py":
         "5cc5268f011aee59a00c3c3ca056984440d7ff8da3244d757d9e5ff0a4d60b73",
+    "withdrawal_policy.py":
+        "eb56e07f60954032878d984cd7e886f836468fdf2ff73adf7f19ad794ce11cfe",
 }
-
-
-#: Un commit explicite : ces tests portent sur le plan et le rapport, pas
-#: sur la lecture de git. Le runner, lui, REFUSE d'en inventer un — c'est
-#: `test_a_report_without_a_real_commit_refuses_rather_than_inventing_one`
-#: qui le tient.
-COMMIT = "0" * 39 + "1"
 
 
 def _probe(**kw):
@@ -116,52 +125,57 @@ def test_two_networks_never_share_an_identity():
 
 
 # ============================================================================
-# La publication — cinq champs, et aucune preuve fabriquée
+# L'APPELANT N'A AUCUNE PORTE D'ENTRÉE
 # ============================================================================
 
-def _evidence(probe):
-    """Un jeu de preuves COMPLET et cohérent, une par scénario.
+#: Les noms par lesquels une conclusion pourrait entrer. La liste est là
+#: pour être lue : ce qu'on interdit, c'est qu'un appelant fournisse ce que
+#: la sonde est censée aller chercher.
+INTERDITS = {"measure", "measures", "evidence", "evidences", "proof",
+             "proofs", "result", "results", "conclusion", "conclusions",
+             "verdict", "verdicts", "status", "statuses", "scenario",
+             "scenarios", "passed", "measured", "fills", "oids"}
 
-    Chacune porte ce que §2ter.5 exige d'elle — pas un « accepté » générique.
-    Les tests qui suivent dégradent UN champ à la fois : c'est la seule
-    manière de montrer que le validateur regarde vraiment ce champ-là.
+
+def test_no_public_entry_point_accepts_a_measure_or_a_conclusion():
+    """LA FRONTIÈRE DE CONFIANCE, TENUE PAR INTROSPECTION.
+
+    Un validateur de dictionnaires valide ce que l'appelant a bien voulu
+    écrire : il vérifie une rédaction, il ne mesure rien. La seule façon de
+    fermer ça est qu'il n'existe AUCUN paramètre par lequel une conclusion
+    puisse entrer — ni mesure, ni preuve, ni verdict, ni scénario.
     """
-    cloid = {step["scenario"]: step["cloid"] for step in probe.plan()}
-    oid = {name: 7000 + i for i, name in enumerate(CLASS_C)}
-    return {
-        "C1a": {"cloid": cloid["C1a"], "ack_oid": oid["C1a"],
-                "status_oid": oid["C1a"], "status": "filled"},
-        "C1b": {"cloid": cloid["C1b"], "ack_oid": oid["C1b"],
-                "status_oid": oid["C1b"], "status": "canceled", "fills": []},
-        "C1c": {"cloid": cloid["C1c"], "ack_oid": oid["C1c"],
-                "status_oid": oid["C1c"], "status": "canceled",
-                "filled_qty": 1.0, "total_qty": 3.0},
-        "C1d": {"cloid": cloid["C1d"], "ack": "lost",
-                "status_oid": oid["C1d"], "status": "filled", "attempts": 3},
-        "C2": {"oids": [oid["C1a"], oid["C1c"]],
-               "user_fills": [{"oid": oid["C1a"], "qty": 2.0},
-                              {"oid": oid["C1c"], "qty": 1.0}],
-               "user_fills_by_time": [{"oid": oid["C1a"], "qty": 2.0},
-                                      {"oid": oid["C1c"], "qty": 1.0}],
-               "partial": True, "total": True, "reduce_only": True},
-        "C3": {"ack_at": 1000.0, "first_seen_at": 1002.5, "latency_s": 2.5},
-        "C4a": {"cloid": cloid["C4a"], "ack_oid": oid["C4a"],
-                "status_oid": oid["C4a"], "cancel": "success",
-                "status": "canceled", "fills": []},
-        "C4b": {"cloid": cloid["C4b"], "status_oid": oid["C4b"],
-                "cancel_error": "Order was never placed, already canceled, "
-                                "or filled.",
-                "status": "filled",
-                "fills": [{"oid": oid["C4b"], "qty": 1.0}]},
-        "C4c": {"cloid": cloid["C4c"], "concurrent": True,
-                "status": "filled", "fills": [], "position": 0.0,
-                "concluded_before": False, "residual_unknown": []},
-        "flat": {"lost_ack": {"block": True, "terminal_oids": [oid["flat"]],
-                              "position": 0.0, "open_orders": []},
-                 "restart": {"block": True, "terminal_oids": [oid["flat"]],
-                             "position": 0.0, "open_orders": []}},
-    }
+    for name, member in vars(R.Probe).items():
+        if name.startswith("__") or not callable(member):
+            continue
+        taken = set(inspect.signature(member).parameters) - {"self"}
+        assert not (taken & INTERDITS), (name, sorted(taken & INTERDITS))
 
+    taken = set(inspect.signature(R.Probe.__init__).parameters) - {"self"}
+    assert not (taken & INTERDITS), sorted(taken & INTERDITS)
+
+
+def test_the_report_takes_nothing_at_all():
+    """Le rapport ne se paramètre pas : il publie ce que le runner sait, et
+    le runner ne sait rien de plus qu'un plan tant qu'aucune tentative n'a
+    été lue."""
+    assert list(inspect.signature(R.Probe.report).parameters) == ["self"]
+
+
+def test_the_module_offers_no_back_door_either():
+    """Et il n'y a pas de porte dérobée au niveau du module : aucune
+    fonction publique ne prend une conclusion."""
+    for name, member in vars(R).items():
+        if name.startswith("_") or name == "Probe" or not callable(member) \
+                or getattr(member, "__module__", None) != R.__name__:
+            continue
+        taken = set(inspect.signature(member).parameters)
+        assert not (taken & INTERDITS), (name, sorted(taken & INTERDITS))
+
+
+# ============================================================================
+# La publication — cinq champs, et dix scénarios non mesurés
+# ============================================================================
 
 def test_the_report_publishes_the_five_required_fields():
     """§2ter.5 — « mesure publiée obligatoire : commit, run, réseau, compte
@@ -171,189 +185,42 @@ def test_the_report_publishes_the_five_required_fields():
         assert report[field], field
     assert report["network"] == "testnet"
     assert report["account"] == ACCOUNT
+    assert report["commit"] == COMMIT
 
 
-def test_offline_no_scenario_claims_a_result():
-    """LA PROPRIÉTÉ CENTRALE. Hors ligne, l'exchange n'a rien dit : chaque
-    scénario vaut « non mesuré ». Un runner qui rendrait « pass » sans
-    réponse fabriquerait la preuve qu'il est censé aller chercher."""
+def test_every_scenario_is_unmeasured_and_nothing_passes():
+    """LA PROPRIÉTÉ CENTRALE. Aucune tentative n'a été lue, donc l'exchange
+    n'a rien dit : les dix scénarios valent « non mesuré », et le rapport ne
+    passe pas."""
     report = _probe().report()
+    assert [s["scenario"] for s in report["scenarios"]] == list(CLASS_C)
     assert {s["status"] for s in report["scenarios"]} == {R.NOT_MEASURED}
+    assert all(s["status"] != "pass" for s in report["scenarios"]), (
+        "un scénario se déclare passé sans qu'aucune tentative ait été lue")
     assert report["complete"] is False
     assert report["passed"] is False
 
 
-def test_one_generic_answer_repeated_never_makes_a_campaign():
-    """LE FAUX ORACLE QUE LA REVUE A TROUVÉ, et qu'un test consacrait.
-
-    La même valeur « acceptée » servie aux dix scénarios ne prouve ni les
-    fills de C2, ni la latence de C3, ni les annulations de C4, ni les deux
-    sous-cas de la mise à plat. Chaque scénario a son schéma, et une preuve
-    qui n'est pas la sienne n'en est pas une.
-    """
-    generic = {"outcome": "accepted", "oid": 1}
-    report = _probe().report(measures={s: dict(generic) for s in CLASS_C})
-    assert {s["status"] for s in report["scenarios"]} == {R.NOT_MEASURED}
-    assert report["complete"] is False
-    assert report["passed"] is False
-
-
-def test_a_full_and_coherent_set_of_evidence_makes_a_campaign():
-    """… et à l'inverse, un jeu complet et cohérent passe. Sans ce test, le
-    validateur pourrait tout refuser et paraître correct."""
+def test_two_reports_of_the_same_probe_say_the_same_thing():
+    """Le rapport est une fonction de ce que le runner sait. Rien ne
+    s'accumule d'un appel à l'autre — il n'y a rien à accumuler."""
     probe = _probe()
-    report = probe.report(measures=_evidence(probe))
-    assert {s["status"] for s in report["scenarios"]} == {R.PASSED}
-    assert report["complete"] is True and report["passed"] is True
+    assert probe.report()["scenarios"] == probe.report()["scenarios"]
 
 
-@pytest.mark.parametrize("scenario,field", [
-    ("C1a", "status_oid"), ("C1a", "status"),
-    ("C1b", "fills"), ("C1b", "status"),
-    ("C1c", "filled_qty"), ("C1c", "status"),
-    ("C1d", "ack"), ("C1d", "status_oid"), ("C1d", "attempts"),
-    ("C2", "user_fills"), ("C2", "user_fills_by_time"), ("C2", "oids"),
-    ("C2", "partial"), ("C2", "total"), ("C2", "reduce_only"),
-    ("C3", "ack_at"), ("C3", "first_seen_at"), ("C3", "latency_s"),
-    ("C4a", "cancel"), ("C4a", "fills"), ("C4a", "status_oid"),
-    ("C4a", "ack_oid"),
-    ("C4b", "cancel_error"), ("C4b", "fills"), ("C4b", "status"),
-    ("C4c", "concurrent"), ("C4c", "residual_unknown"),
-    ("C4c", "concluded_before"),
-    ("flat", "lost_ack"), ("flat", "restart"),
-])
-def test_a_missing_field_leaves_its_scenario_unmeasured(scenario, field):
-    """UN CHAMP À LA FOIS. Un validateur qui ne regarde pas un champ le
-    laisse passer, et personne ne le sait — sauf en le retirant."""
+def test_the_probe_reaches_no_exchange():
+    """Le runner ne parle à personne. C'est ce qui permet de le prouver sans
+    clé, sans réseau et sans argent — et un objet qui peut appeler
+    l'exchange finit par l'appeler."""
     probe = _probe()
-    evidence = _evidence(probe)
-    evidence[scenario].pop(field)
-    report = probe.report(measures=evidence)
-    got = next(s for s in report["scenarios"] if s["scenario"] == scenario)
-    assert got["status"] == R.NOT_MEASURED, (scenario, field)
-    assert report["passed"] is False
+    probe.plan()
+    probe.report()
+    assert not hasattr(probe, "transport")
 
 
-def test_c2_must_reference_the_identities_of_c1a_and_c1c():
-    """§2ter.5 — « pour C1a et C1c, chaque fill porte l'`oid` RETROUVÉ ».
-    Des fills sous d'autres identités ne mesurent pas ce lien."""
-    probe = _probe()
-    evidence = _evidence(probe)
-    evidence["C2"]["oids"] = [999_001, 999_002]
-    report = probe.report(measures=evidence)
-    got = next(s for s in report["scenarios"] if s["scenario"] == "C2")
-    assert got["status"] == R.NOT_MEASURED
-
-
-def test_c3_is_a_latency_not_an_identity():
-    """§2ter.5 — C3 est un DÉLAI MESURÉ. Un `oid` ne mesure aucune
-    latence, et c'est la latence qui décide de l'opérabilité du chemin
-    « accusé perdu »."""
-    probe = _probe()
-    evidence = _evidence(probe)
-    evidence["C3"] = {"outcome": "accepted", "oid": 7004}
-    report = probe.report(measures=evidence)
-    got = next(s for s in report["scenarios"] if s["scenario"] == "C3")
-    assert got["status"] == R.NOT_MEASURED
-
-
-def test_c3_refuses_a_latency_that_contradicts_its_own_timestamps():
-    """Une latence qui ne découle pas de ses propres horodatages n'est pas
-    une mesure, c'est un nombre."""
-    probe = _probe()
-    evidence = _evidence(probe)
-    evidence["C3"]["latency_s"] = 99.0
-    report = probe.report(measures=evidence)
-    got = next(s for s in report["scenarios"] if s["scenario"] == "C3")
-    assert got["status"] == R.NOT_MEASURED
-
-
-def test_the_flat_probe_needs_both_of_its_two_cases():
-    """§2quater.2.3 *(b)* — accusé perdu provoqué **et** redémarrage avec
-    position ouverte. Un seul des deux ne mesure pas l'autre."""
-    for missing in ("lost_ack", "restart"):
-        probe = _probe()
-        evidence = _evidence(probe)
-        evidence["flat"].pop(missing)
-        report = probe.report(measures=evidence)
-        got = next(s for s in report["scenarios"] if s["scenario"] == "flat")
-        assert got["status"] == R.NOT_MEASURED, missing
-
-
-@pytest.mark.parametrize("field,bad", [("block", False), ("position", 1.5),
-                                       ("open_orders", [{"oid": 1}]),
-                                       ("terminal_oids", [])])
-def test_the_flat_probe_refuses_a_case_that_did_not_end_flat(field, bad):
-    """Chaque sous-cas exige le blocage, des `oid` terminaux, une position
-    nulle et aucun ordre ouvert. Il en manque un, il n'a pas fini plat."""
-    probe = _probe()
-    evidence = _evidence(probe)
-    evidence["flat"]["restart"][field] = bad
-    report = probe.report(measures=evidence)
-    got = next(s for s in report["scenarios"] if s["scenario"] == "flat")
-    assert got["status"] == R.NOT_MEASURED, field
-
-
-def test_an_evidence_borrowed_from_another_scenario_is_refused():
-    """Une preuve d'un AUTRE scénario n'est pas une preuve : les identités
-    sont distinctes exprès (§2ter.5)."""
-    probe = _probe()
-    evidence = _evidence(probe)
-    evidence["C1b"] = dict(evidence["C1a"])
-    report = probe.report(measures=evidence)
-    got = next(s for s in report["scenarios"] if s["scenario"] == "C1b")
-    assert got["status"] == R.NOT_MEASURED
-
-
-def test_the_runner_imposes_the_sequence_it_publishes():
-    """§2quater.6 point 4 — afficher une liste ordonnée ne suffit pas. Un
-    scénario ne se mesure QUE si tous ceux dont il dépend le sont déjà :
-    C2 se lit sur les ordres de C1, et une mesure de C2 sans eux ne se
-    rattache à rien."""
-    probe = _probe()
-    evidence = _evidence(probe)
-    alone = {"C2": evidence["C2"], "C3": evidence["C3"]}
-    report = probe.report(measures=alone)
-    assert {s["status"] for s in report["scenarios"]} == {R.NOT_MEASURED}
-
-
-def test_a_measure_for_a_scenario_the_spec_does_not_know_is_refused():
-    """« Aucune sonde hors classe C. » Un résultat rangé sous un nom qui
-    n'est pas dans la table est une sonde que personne n'a autorisée."""
-    with pytest.raises(ValueError):
-        _probe().report(measures={"C9z": {"outcome": "accepted"}})
-
-
-def test_c4a_compares_two_independent_facts():
-    """LE RACCOURCI QUE LE GATE A TROUVÉ, et il était à moi.
-
-    La branche C4a comparait un `oid` à LUI-MÊME, avec un défaut à `1` :
-    le contrôle d'identité devenait une tautologie. Or C4a doit rapprocher
-    DEUX FAITS INDÉPENDANTS — l'`oid` que l'accusé a rendu, et celui que
-    `orderStatus` rend ENSUITE. C'est ce rapprochement qui établit qu'on
-    parle du même ordre après un accusé perdu, et il n'a de valeur que si
-    les deux existent séparément.
-
-    Leur divergence interdit donc PASS, tout autant que leur absence.
-    """
-    probe = _probe()
-    evidence = _evidence(probe)
-    evidence["C4a"]["status_oid"] = evidence["C4a"]["ack_oid"] + 1
-    report = probe.report(measures=evidence)
-    got = next(s for s in report["scenarios"] if s["scenario"] == "C4a")
-    assert got["status"] == R.NOT_MEASURED
-
-
-@pytest.mark.parametrize("field", ["ack_oid", "status_oid"])
-def test_c4a_refuses_an_identity_that_is_not_one(field):
-    """… et une valeur qui n'est pas un `oid` ne rapproche rien non plus."""
-    probe = _probe()
-    evidence = _evidence(probe)
-    evidence["C4a"][field] = "pas un oid"
-    report = probe.report(measures=evidence)
-    got = next(s for s in report["scenarios"] if s["scenario"] == "C4a")
-    assert got["status"] == R.NOT_MEASURED, field
-
+# ============================================================================
+# Le commit publié est un vrai commit, ou c'est un refus
+# ============================================================================
 
 def test_a_report_without_a_real_commit_refuses_rather_than_inventing_one(
         tmp_path):
@@ -391,33 +258,22 @@ def test_the_commit_a_probe_publishes_is_the_one_it_runs_on():
     assert len(head) == 40 and all(c in "0123456789abcdef" for c in head)
 
 
-def test_the_probe_reaches_no_exchange_while_planning_or_reporting():
-    """Le runner ne parle à personne hors ligne. C'est ce qui permet de le
-    prouver sans clé, sans réseau et sans argent."""
-    probe = _probe()
-    probe.plan()
-    probe.report()
-    assert not hasattr(probe, "transport"), (
-        "le runner porte un transport : il pourrait appeler l'exchange")
-
-
 # ============================================================================
-# Les trois empreintes gelées de L1 et L2
+# La table de gel — quatre empreintes
 # ============================================================================
 
 @pytest.mark.parametrize("name", sorted(FROZEN))
-def test_the_frozen_core_of_l1_and_l2_is_untouched_byte_for_byte(name):
-    """« L1 + L2 inchangés (bytes) » (§2quater.6, ligne L3).
+def test_the_frozen_files_are_untouched_byte_for_byte(name):
+    """« L1 + L2 inchangés (bytes) » (§2quater.6, ligne L3), et la politique
+    de retrait avec eux (contrat §7.1).
 
-    L3 se pose AU-DESSUS du noyau prouvé : il n'en modifie rien. Le
-    contrôle est une empreinte, pas une intention — une modification
-    involontaire d'un de ces trois fichiers fait tomber la suite avant
-    d'atteindre la revue.
+    Le contrôle est une empreinte, pas une intention : une modification
+    involontaire de l'un de ces quatre fichiers fait tomber la suite avant
+    d'atteindre la revue. Une entrée VOULUE dans la politique casse cette
+    empreinte — c'est précisément ce qui force la révision hashée relue.
     """
-    path = (Path(__file__).resolve().parents[1]
-            / "src/openinterests/research/machine" / name)
-    got = hashlib.sha256(path.read_bytes()).hexdigest()
+    got = hashlib.sha256((MACHINE / name).read_bytes()).hexdigest()
     assert got == FROZEN[name], (
-        f"{name} a changé sous L3 ({got} != {FROZEN[name]}) — L1 et L2 sont "
-        "gelés octet pour octet ; si le changement est voulu, c'est une "
-        "décision à porter, pas un effet de bord")
+        f"{name} a changé ({got} != {FROZEN[name]}) — ces quatre fichiers "
+        "sont gelés octet pour octet ; si le changement est voulu, c'est "
+        "une décision à porter, pas un effet de bord")

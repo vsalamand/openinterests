@@ -75,8 +75,8 @@ l'endroit où elle vit dans le code.
 
 ## 2 · Propriété → scénarios → tests
 
-458 tests (97 de #407, adaptés là où la clé de rapprochement change ;
-184 ajoutés par L1, 57 par L2, 120 par L3). Aucun ne lit une source, aucun n'assère un commentaire,
+435 tests (97 de #407, adaptés là où la clé de rapprochement change ;
+184 ajoutés par L1, 57 par L2, 97 par L3). Aucun ne lit une source, aucun n'assère un commentaire,
 aucun ne détourne une fonction interne par son nom. Ce qui est vérifié est un effet :
 des octets sur le disque, des ordres reçus par le transport, une exposition
 rendue, un journal relu.
@@ -244,7 +244,7 @@ jamais une licence de reprendre du code.
 
 ## 4 · La campagne de pannes et de mutations
 
-**111 mutations, 0 survivante** (22 de #407 telles quelles, 1 re-clée du `cloid` vers l'`oid`, 35 ajoutées par L1, 19 par L2, 34 par L3). Rejouable
+**107 mutations, 0 survivante** (22 de #407 telles quelles, 1 re-clée du `cloid` vers l'`oid`, 35 ajoutées par L1, 19 par L2, 30 par L3). Rejouable
 en une commande :
 
 ```
@@ -835,13 +835,53 @@ forme d'ORDRE nichée      →  unknown          passed False
 | **Deux chemins menaient au signataire.** La propriété lisait le cache privé du transport (donc `None` tant que personne n'avait construit) pendant que l'adaptateur le construisait tard | Un seul chemin, et quand il ne peut pas aboutir il le **dit** au lieu de rendre `None` |
 | **L'oracle « l'adaptateur n'a jamais été appelé » était vrai par construction.** Il portait sur une instance créée puis jamais passée à la porte, et la doublure n'incrémentait même pas son compteur — la propriété centrale de la porte n'était vérifiée par **aucune** assertion | L'adaptateur compte, il est celui qu'on injecte, et ce qu'on affirme est ce qui se passe. Un second test tient la vraie frontière sur le chemin de production : **sans clé, aucun signataire n'est construit**, donc le verbe de retrait ne peut pas avoir été atteint |
 
+### 10.6 La tranche L3-1 — la frontière de confiance, fermée
+
+Le contrat de preuve L3 v1.2 (§7 et §9.1) a nommé deux fuites que les
+correctifs précédents ne fermaient pas, et il avait raison sur les deux :
+**la sonde acceptait encore des conclusions fournies par l'appelant**, et
+**la politique de qualification restait injectable au runtime**.
+
+| Ce qui a changé | Pourquoi |
+|---|---|
+| `probe.py` : la moitié « preuve » est **retirée, pas remplacée**. Le rapport ne prend plus rien et publie dix scénarios `non mesuré` | Un validateur de dictionnaires valide ce que l'appelant a bien voulu écrire : il vérifie une **rédaction**, il ne mesure rien. La seule source qui puisse porter une preuve est un répertoire de tentative écrit par un enregistreur posé sur les verbes du transport — c'est la tranche L3-2 |
+| `withdrawal_policy.py` : **une seule constante**, `{"version": 1, "entries": ()}`, gelée par son empreinte | Une politique dans le code de la porte est une politique qu'on peut changer sans que personne le voie. Ici, la changer casse une empreinte épinglée à deux endroits |
+| `prelive.py` et `wiring.py` : **aucun paramètre de politique**, tenu par introspection ; la porte recalcule l'empreinte du fichier gelé **à chaque contrôle** | Tant qu'un appelant peut fournir la signature qui fait passer, la porte prouve ce qu'on lui a donné. Et un octet changé dans la politique ferme la porte (`NOT_RUN`) au lieu de l'ouvrir |
+| `qualify()` : fonction **pure**, prend une politique, rend une **classe de refus** — jamais un verdict de porte. Égalité de **structure** après normalisation des espaces et de la casse | C'est ainsi que le chemin PASS reste prouvé sans être atteignable. Et une sous-chaîne ferait passer un message qui **cite** la signature : un exchange qui change son libellé autour ouvrirait la porte sur une phrase qu'il n'a jamais voulu dire |
+
+**Conséquence assumée et voulue : la porte ne peut pas passer aujourd'hui.**
+Avec la politique vide, aucune chaîne — y compris la signature de fixture —
+ne rend `refused_permission`. Le premier résultat testnet fournira une
+chaîne à qualifier ; il ne qualifiera rien par lui-même.
+
+### 10.7 Un défaut du HARNAIS, trouvé en poursuivant une survivante
+
+Une mutation — « l'égalité structurelle devient une sous-chaîne » —
+survivait dans la campagne et **tombait quand on la rejouait seule**. La
+cause n'était pas dans le code mesuré : `==` remplacé par `in`, ce sont
+**deux caractères pour deux**, donc un fichier de **même taille**. L'en-tête
+d'un `.pyc` ne date la source qu'à la **seconde** et la valide par
+(mtime, taille) : réécrite dans la même seconde que la mutation précédente,
+la source mutée n'était jamais rechargée. La campagne mesurait son propre
+cache, et elle le faisait **en silence**.
+
+`scripts/mutate_execution.py` lance désormais la suite avec `-B` et
+`PYTHONDONTWRITEBYTECODE=1`. Une conséquence qu'il faut nommer : **les
+campagnes antérieures ont pu masquer des mutations de même taille**. Celles
+de L1 et L2 sont majoritairement des `if …:` remplacés par `if False:`, donc
+de tailles différentes, mais la garantie « zéro survivante » d'avant ce
+correctif vaut moins que celle d'après.
+
 ### 10.5 Ce que ce lot NE prouve pas
 
 C1a–d, C2, C3, C4a–c et la sonde de mise à plat sur l'exchange. Ce sont les
-mesures elles-mêmes, et elles exigent le testnet. **Et la forme d'un refus
-de permission** : la table des signatures est vide, donc la porte ne peut
-pas passer aujourd'hui — c'est voulu, et c'est le premier résultat testnet
-qui la qualifiera. **Le plan d'exécution
+mesures elles-mêmes, et elles exigent le testnet — **et l'enregistreur qui
+les portera n'existe pas encore** : c'est la tranche L3-2.
+
+**Et la forme d'un refus de permission** : la politique est vide, donc la
+porte ne peut pas passer aujourd'hui — c'est voulu, et c'est le premier
+résultat testnet qui fournira une chaîne à qualifier, gelée ensuite par une
+révision relue. **Le plan d'exécution
 externe est soumis séparément** — commandes, fichiers touchés, clé, compte,
 réseau, ordre des sondes, conditions d'arrêt, retour arrière — pour le
 testnet comme pour le VPS.

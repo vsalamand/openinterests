@@ -34,9 +34,13 @@ AUCUNE LIGNE DE CODE DE LA PORTE REJETÉE (#409) N'EST REPRISE.
 """
 from __future__ import annotations
 
+import hashlib
+from pathlib import Path
+
 from .execution import ExecutionRefusal, Journal, TransportUnavailable, \
     UNDETERMINED, exposure
 from .hl_transport import _redact
+from .withdrawal_policy import POLICY
 
 #: Les cinq issues, et rien d'autre. `REFUSED_PERMISSION` est la SEULE qui
 #: passe : c'est la seule qui établit la propriété cherchée — la clé
@@ -47,18 +51,56 @@ ACCEPTED = "accepted"
 UNKNOWN = "unknown"
 NOT_RUN = "not_run"
 
-#: LES SIGNATURES QUI PROUVENT L'INTERDICTION — ET ELLE EST VIDE.
-#:
-#: La documentation dit seulement que les API wallets « servent uniquement
-#: à signer » (§2bis.3) ; aucun code stable n'établit qu'un retrait par la
-#: clé d'agent est refusé POUR CETTE RAISON. Remplir cette table au jugé
-#: ferait passer la porte sur une chaîne que personne n'a documentée, et
-#: ouvrirait le canary sur une propriété supposée.
-#:
-#: Tant qu'elle est vide, aucun refus n'ouvre la porte : le premier
-#: résultat testnet est une MESURE À QUALIFIER. La forme admise sera revue
-#: et gelée par une révision hashée avant qu'un run puisse passer.
-PERMISSION_SIGNATURES: tuple = ()
+#: LA POLITIQUE DE PRODUCTION, LIÉE PAR IDENTITÉ À LA CONSTANTE GELÉE.
+#: Elle n'est pas un paramètre : un appelant qui pourrait fournir la
+#: signature qui fait passer ferait prouver à la porte ce qu'on lui a
+#: donné, pas ce que l'exchange a dit (contrat §7.2).
+POLICY = POLICY
+
+#: L'empreinte du fichier de politique, telle qu'elle a été relue. La porte
+#: la recalcule à chaque contrôle : un octet changé ferme la porte au lieu
+#: de l'ouvrir (§8.1). La faire évoluer est un commit relu, jamais un effet
+#: de bord.
+POLICY_SHA256 = "eb56e07f60954032878d984cd7e886f836468fdf2ff73adf7f19ad794ce11cfe"
+
+#: Les deux seules bases admises pour une entrée (§7.5). Une entrée qui
+#: n'en porte aucune n'établit rien, et elle est ignorée fail-closed en
+#: plus d'être refusée par le test de gel.
+ADMITTED_BASES = ("documented", "differential")
+
+_POLICY_PATH = Path(__file__).resolve().parent / "withdrawal_policy.py"
+
+
+def policy_digest() -> str:
+    """L'empreinte du fichier de politique, telle qu'elle est SUR LE DISQUE."""
+    return hashlib.sha256(_POLICY_PATH.read_bytes()).hexdigest()
+
+
+def normalise(text) -> str:
+    """La normalisation admise par §7.3 : les espaces et la casse, et RIEN
+    d'autre. Un caractère en moins n'est pas la même chaîne."""
+    return " ".join(str(text).split()).lower()
+
+
+def qualify(status, reason, policy) -> str:
+    """LA FONCTION PURE — elle rend une CLASSE DE REFUS, jamais un verdict.
+
+    Elle prend une politique en argument, ce qui permet d'éprouver le chemin
+    `REFUSED_PERMISSION` sans qu'aucun objet porte n'accepte de politique
+    (§7.2). La comparaison est une ÉGALITÉ DE STRUCTURE après normalisation
+    des espaces et de la casse : jamais une sous-chaîne, jamais une
+    expression. Une raison qui CITE la signature n'est pas la signature — et
+    un exchange qui change son libellé autour ferait autrement passer la
+    porte sur une phrase qu'il n'a jamais voulu dire.
+    """
+    for entry in (policy or {}).get("entries", ()):
+        if not isinstance(entry, dict) \
+                or entry.get("basis") not in ADMITTED_BASES:
+            continue                       # sans base admise, rien n'est établi
+        if str(entry.get("status")) == str(status) \
+                and normalise(entry.get("response")) == normalise(reason):
+            return REFUSED_PERMISSION
+    return TO_QUALIFY
 
 
 class PreLiveGate:
@@ -70,8 +112,7 @@ class PreLiveGate:
     qui permet de compter les appels.
     """
 
-    def __init__(self, *, withdrawal, account, network, journal_path=None,
-                 permission_signatures=PERMISSION_SIGNATURES):
+    def __init__(self, *, withdrawal, account, network, journal_path=None):
         #: LA PORTE NE TIENT PAS LE SIGNATAIRE. Elle tient l'adaptateur —
         #: la dernière frontière avant l'exchange — et rien d'autre :
         #: partager un signataire ne prouve pas qu'un appel a eu lieu, et
@@ -80,15 +121,19 @@ class PreLiveGate:
         self.account = account
         self.network = network
         self.journal_path = journal_path
-        #: Injectable pour que le chemin PASS soit prouvable ; vide en
-        #: production, et déclaré comme tel.
-        self.permission_signatures = tuple(permission_signatures)
 
     # -------------------------------------------------- le retrait tenté
 
     def withdrawal_is_refused(self) -> dict:
         """Tenter le retrait, et ne conclure QUE sur ce que l'exchange a
         répondu."""
+        if policy_digest() != POLICY_SHA256:
+            # §8.1 : « un octet de la politique modifié → porte NOT_RUN ».
+            # Une politique qui n'est plus celle qui a été relue ne qualifie
+            # rien, et surtout on ne tente pas un retrait sur cette base.
+            return self._out(NOT_RUN,
+                             "la politique de retrait n'est plus celle qui a "
+                             "été relue — aucun contrôle sur cette base")
         if self._withdrawal is None:
             return self._out(NOT_RUN, "aucun adaptateur de retrait — l'appel "
                                       "n'a pas eu lieu")
@@ -146,9 +191,7 @@ class PreLiveGate:
         if not isinstance(body, str) or not body.strip():
             return self._out(UNKNOWN,
                              f"refus sans raison lisible : {answer!r}")
-        if any(signature in body for signature in self.permission_signatures):
-            return self._out(REFUSED_PERMISSION, body)
-        return self._out(TO_QUALIFY, body)
+        return self._out(qualify(status, body, POLICY), body)
 
     # ------------------------------------- l'INCONNU, relu DU JOURNAL
 
@@ -174,6 +217,8 @@ class PreLiveGate:
         withdrawal = self.withdrawal_is_refused()
         residual = self.undetermined()
         return {"network": self.network, "account": self.account,
+                "policy": {"version": POLICY.get("version"),
+                           "sha256": policy_digest()},
                 "withdrawal": withdrawal, "undetermined": residual,
                 "green": withdrawal["outcome"] == REFUSED_PERMISSION
                 and residual == []}
