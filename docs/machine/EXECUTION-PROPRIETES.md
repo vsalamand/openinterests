@@ -244,7 +244,7 @@ jamais une licence de reprendre du code.
 
 ## 4 · La campagne de pannes et de mutations
 
-**131 mutations, 0 survivante** (22 de #407 telles quelles, 1 re-clée du `cloid` vers l'`oid`, 35 ajoutées par L1, 19 par L2, 54 par L3 — dont 12 pour les quatre objections de la première revue de L3-1, §10.8, 8 pour les deux constats de la seconde et 5 pour les constats du gate QA, §10.9). Rejouable
+**134 mutations, 0 survivante** (22 de #407 telles quelles, 1 re-clée du `cloid` vers l'`oid`, 35 ajoutées par L1, 19 par L2, 57 par L3 — dont 12 pour les quatre objections de la première revue de L3-1, §10.8, 8 pour les deux constats de la seconde et 8 pour les constats du gate QA, §10.9). Rejouable
 en une commande :
 
 ```
@@ -927,6 +927,26 @@ permet. Liste blanche là aussi, pour le constructeur, pour les méthodes
 publiques (**aucun** argument) et pour les fonctions publiques du module.
 Trois mutations le mesurent.
 
+**Et il a re-bloqué une troisième fois, sur un filtre que j'avais écrit.**
+`test_no_public_function_of_the_module_is_a_back_door` ne regardait que les
+appelables venant de `probe` ou de `execution` : un appelable public importé
+de n'importe quel AUTRE module était silencieusement exclu du constat, donc
+absent des deux côtés de l'égalité, donc invisible. Un filtre implicite est
+une liste noire déguisée — la même faute, au niveau au-dessus. Il n'y a plus
+de filtre : **tout** nom public appelable est énuméré avec ce qu'il accepte,
+`Path` compris.
+
+**Trois incohérences de documentation, relevées par le gate et vraies.**
+Le plan annonçait « quatre empreintes » au §2 et « les trois empreintes
+L1/L2 » au critère 8 — deux comptes du même fait. La docstring de la porte
+annonçait « QUATRE ISSUES » alors que le code en produit cinq :
+`TO_QUALIFY` n'y figurait pas, et c'est le cas le plus fréquent des cinq.
+Et `ADMITTED_BASES` était déclarée puis **jamais lue** — les champs exigés
+étaient recodés en dur juste en dessous, si bien que modifier la constante
+ne changeait rien : elle avait l'air d'être la source de vérité sans l'être.
+Les trois sont fermées, et la constante est désormais dérivée de la table
+`EVIDENCE` qui porte, pour chaque base, les champs qu'elle doit produire.
+
 **Un constat du gate structurellement juste, mais NON exploitable — et
 fermé quand même.** `[Q2]` : `read_quantity()` validait le montant de
 retrait, puis son résultat était jeté ; c'est la valeur brute qui repartait
@@ -937,8 +957,12 @@ donc `"1.005"` et un `Decimal` sont refusés avant, et `float()` d'un `int`
 ou d'un `float` rend exactement la valeur vérifiée. Le défaut est donc dans
 la STRUCTURE, pas dans le comportement : la garantie reposait sur le détail
 interne d'une fonction gelée ailleurs. Le montant retenu est désormais celui
-qui a été vérifié. Aucune mutation ne l'accompagne, et il faut le dire : les
-deux formes sont observationnellement identiques aujourd'hui.
+qui a été vérifié. Et le gate a eu raison une fois de plus : un
+test qui ne peut pas rougir sans le correctif n'est pas un test. Les deux
+formes DIFFÈRENT bien sur un point observable — la valeur RETENUE : la forme
+d'avant gardait l'objet brut, un `int` restant un `int`, et ne convertissait
+qu'au dernier moment. Le test porte désormais là-dessus, il rougit sans le
+correctif, et une mutation le mesure.
 
 **Et une doublure qui rendait le test insensible.** La doublure de `git`
 répondait la même chose à `rev-parse` et à `git status` : une sortie de

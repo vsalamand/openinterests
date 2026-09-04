@@ -733,6 +733,17 @@ MUTATIONS = [
      "new": """        if False:"""},
 
     {"property": "L3", "file": W,
+     "what": "le montant retenu est la valeur brute, pas celle qui a été vérifiée",
+     "old": """        self.withdrawal_amount = checked""",
+     "new": """        self.withdrawal_amount = withdrawal_amount"""},
+
+    {"property": "L3", "file": G,
+     "what": "les champs de preuve sont recodés à côté de la constante",
+     "old": """    required = EVIDENCE.get(entry.get("basis"))""",
+     "new": """    required = {"documented": (), "differential": ()}.get(
+        entry.get("basis"))"""},
+
+    {"property": "L3", "file": W,
      "what": "le montant et la destination sont inversés",
      "old": """            return self._signing().withdraw_from_bridge(
                 self.withdrawal_amount, self.account)""",
@@ -887,33 +898,33 @@ def _departures(tree) -> list:"""},
 
     {"property": "L3", "file": G,
      "what": "une entrée sans base admise qualifie quand même",
-     "old": """    basis = entry.get("basis")
-    if basis == "documented":""",
-     "new": """    basis = entry.get("basis")
-    if True:
-        return True
-    if basis == "documented":"""},
+     "old": """    required = EVIDENCE.get(entry.get("basis"))
+    if required is None:
+        return False""",
+     "new": """    required = EVIDENCE.get(entry.get("basis"))
+    if required is None:
+        return True"""},
 
     {"property": "L3", "file": G,
      "what": "l'étiquette `basis` tient lieu de preuve",
-     "old": """    if basis == "documented":
-        return (_text(entry.get("reference")) and _text(entry.get("quote"))
-                and _is_a_sha256(entry.get("page_sha256")))""",
-     "new": """    if basis in ADMITTED_BASES:
-        return True
-    if basis == "documented":
-        return (_text(entry.get("reference")) and _text(entry.get("quote"))
-                and _is_a_sha256(entry.get("page_sha256")))"""},
+     "old": """    return all(_is_a_sha256(entry.get(field)) if field.endswith("_sha256")
+               else _text(entry.get(field)) for field in required)""",
+     "new": """    return True"""},
 
     {"property": "L3", "file": G,
      "what": "une citation documentée sans empreinte de page suffit",
-     "old": """                and _is_a_sha256(entry.get("page_sha256")))""",
-     "new": """                and True)"""},
+     "old": """EVIDENCE = {"documented": ("reference", "quote", "page_sha256"),""",
+     "new": """EVIDENCE = {"documented": ("reference", "quote"),"""},
 
     {"property": "L3", "file": G,
      "what": "un protocole différentiel sans run publié suffit",
-     "old": """        return bool(_text(entry.get("protocol")) and _text(entry.get("run")))""",
-     "new": """        return bool(_text(entry.get("protocol")))"""},
+     "old": """            "differential": ("protocol", "run")}""",
+     "new": """            "differential": ("protocol",)}"""},
+
+    {"property": "L3", "file": G,
+     "what": "l'empreinte de page n'est plus contrôlée comme telle",
+     "old": """    return all(_is_a_sha256(entry.get(field)) if field.endswith("_sha256")""",
+     "new": """    return all(_text(entry.get(field)) if field.endswith("_sha256")"""},
 
     {"property": "L3", "file": G,
      "what": "une entrée sans preuve est retenue quand même",

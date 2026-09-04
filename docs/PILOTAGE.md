@@ -113,13 +113,15 @@ pas le code exécuté dans un arbre modifié (tout écart à HEAD est un refus,
 hors chemins d'écriture déclarés), et **le contrat normatif n'est pas
 versionné** — il est ancré par une PR documentaire séparée, à relire et
 merger AVANT L3-1, parce que l'ajouter ici ferait un treizième fichier
-(§10.9 du dossier). Le gate QA a ajouté trois constats, fermés dans la
-même boucle : les interfaces de la porte, du câblage **et de la sonde** sont
-tenues par des **listes blanches exactes**, plus par des listes noires de
-noms qu'un simple renommage contournait ; et le montant de retrait envoyé au
-SDK est celui qui a été vérifié, pas la valeur brute reconvertie — constat
-structurel, non exploitable en l'état, fermé quand même. 476 tests verts,
-131
+(§10.9 du dossier). Le gate QA a bloqué trois fois, et à chaque fois
+sur la même famille : une garantie écrite comme une liste de noms plutôt que
+comme une propriété. Interfaces de la porte, du câblage **et de la sonde**
+tenues par des **listes blanches exactes** ; le filtre par module d'origine
+retiré du dernier test de porte dérobée ; le montant retenu par le câblage
+est celui qui a été vérifié ; et trois incohérences de documentation
+fermées — trois empreintes contre quatre, quatre issues contre cinq, et une
+constante déclarée jamais lue. 476 tests verts,
+134
 mutations 0 survivante, 12 fichiers, aucun appel réel
 ([plan](machine/L3-PLAN.md), [dossier §10](machine/EXECUTION-PROPRIETES.md)).
 **Les mesures de classe C exigent l'exchange : le plan d'exécution externe

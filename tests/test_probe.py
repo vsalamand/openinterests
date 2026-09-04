@@ -236,27 +236,40 @@ def test_the_report_takes_nothing_at_all():
     assert list(inspect.signature(R.Probe.report).parameters) == ["self"]
 
 
-#: Les noms publics APPELABLES du module, et ce que chacun accepte. Même
-#: règle : ce qui n'est pas écrit est refusé. `ExecutionRefusal` est une
-#: exception importée du noyau, pas une porte d'entrée — elle figure ici
-#: parce qu'une classe est appelable, et l'écrire vaut mieux que
-#: l'exclure par une règle qui laisserait passer la suivante.
-MODULE_PARAMETERS = {"client_id": {"candidate", "coin", "boundary", "intent"},
-                     "ExecutionRefusal": {"message", "outcome"}}
+#: TOUT CE QUI EST PUBLIC ET APPELABLE DANS LE MODULE, sans exception et
+#: sans filtre.
+#:
+#: La version précédente ne regardait que les appelables DÉFINIS dans
+#: `probe` ou dans `execution` : un appelable public importé d'ailleurs —
+#: `wiring`, `withdrawal_policy`, ou n'importe quoi — était silencieusement
+#: exclu du constat, donc absent des deux côtés de l'égalité, donc invisible.
+#: Le gate QA a eu raison : un filtre implicite est une liste noire
+#: déguisée, et il laissait une porte d'entrée que ce test prétendait
+#: fermer.
+#:
+#: Ici il n'y a plus de filtre du tout. Chaque nom public appelable est
+#: écrit avec ce qu'il accepte, quelle que soit son origine — y compris
+#: `Path`, importé de la bibliothèque standard. Ce qui n'est pas écrit fait
+#: rougir.
+MODULE_CALLABLES = {
+    "Probe": {"candidate", "network", "account", "run", "now"},
+    "client_id": {"candidate", "coin", "boundary", "intent"},
+    "ExecutionRefusal": {"message", "outcome"},
+    "Path": {"args", "kwargs"},
+}
 
 
-def test_no_public_function_of_the_module_is_a_back_door():
-    """Et il n'y a pas de porte dérobée au niveau du module non plus."""
-    found = {name: set(inspect.signature(member).parameters)
+def test_no_public_callable_of_the_module_is_a_back_door():
+    """Et il n'y a pas de porte dérobée au niveau du module non plus —
+    aucune, pas seulement celles qui viennent des modules qu'on avait pensé
+    à regarder."""
+    found = {name: set(inspect.signature(member).parameters) - {"self"}
              for name, member in vars(R).items()
-             if not name.startswith("_") and name != "Probe"
-             and callable(member)
-             and getattr(member, "__module__", None) in (R.__name__,
-                                                         "openinterests."
-                                                         "research.machine."
-                                                         "execution")}
-    assert found == MODULE_PARAMETERS, sorted(set(found) ^
-                                              set(MODULE_PARAMETERS))
+             if not name.startswith("_") and callable(member)}
+    assert found == MODULE_CALLABLES, sorted(
+        set(found) ^ set(MODULE_CALLABLES)) or [
+            (n, sorted(found[n] ^ MODULE_CALLABLES[n]))
+            for n in found if found[n] != MODULE_CALLABLES[n]]
 
 
 # ============================================================================

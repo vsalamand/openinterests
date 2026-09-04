@@ -226,7 +226,8 @@ enregistreur posé sur les verbes du transport, est la tranche L3-2.
    mainnet ;
 7. `UNKNOWN` est **reconstruit depuis le journal** après redémarrage,
    jamais conservé en mémoire ;
-8. les trois empreintes L1/L2 sont contrôlées **octet pour octet** ;
+8. les **quatre** empreintes gelées — les trois de L1/L2 et celle de la
+   politique de retrait — sont contrôlées **octet pour octet** ;
 9. le runner publie les cinq champs et ne fabrique aucun résultat
    d'exchange hors ligne ;
 10. P1–P8, L1 et L2 restent verts ; mutations régénérées, zéro survivante ;
@@ -247,7 +248,8 @@ enregistreur posé sur les verbes du transport, est la tranche L3-2.
     HEAD hors chemins d'écriture déclarés est un refus ;
 17. les interfaces de la porte, du câblage **et de la sonde** sont fermées
     par **listes blanches exactes** — un paramètre renommé ne rouvre pas la
-    faille — et leurs méthodes publiques n'acceptent aucun argument ;
+    faille, et aucun filtre implicite n'exclut un appelable public de
+    l'examen — et leurs méthodes publiques n'acceptent aucun argument ;
 18. le montant de retrait qui atteint le SDK est **celui qui a été
     vérifié**, jamais la valeur brute reconvertie.
 

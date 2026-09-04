@@ -916,22 +916,30 @@ def test_the_amount_that_reaches_the_sdk_is_the_one_that_was_checked(
     valeur. Dans un module qui écrit « un retrait est un mouvement
     d'argent », c'est le nombre envoyé qui doit être le nombre vérifié.
 
-    HONNÊTETÉ SUR CE QUE CE TEST PROUVE : aucune valeur ADMISE aujourd'hui
-    ne fait diverger les deux chemins — `read_quantity` refuse tout ce qui
-    n'est pas déjà un nombre, y compris `"1.005"` et un `Decimal`, donc
-    `float()` rendait toujours la même chose. Le constat est structurel, pas
-    exploitable en l'état, et il est fermé pour cette raison : la garantie
-    reposait sur le détail interne d'une fonction gelée ailleurs, pas sur ce
-    module. Ce test épingle l'invariant ; il ne rougit pas sur la forme
-    d'avant, et la campagne ne porte donc aucune mutation pour lui.
+    CE QUE CE TEST PEUT ET NE PEUT PAS FAIRE ROUGIR — le gate QA a eu
+    raison d'exiger la distinction. Aucune valeur ADMISE ne fait diverger
+    les deux chemins EN VALEUR : `read_quantity` refuse tout ce qui n'est
+    pas déjà un nombre, donc `"1.005"` et un `Decimal` sont refusés avant, et
+    `float()` d'un `int` rend le même nombre. Mais la valeur RETENUE, elle,
+    diffère : la forme d'avant gardait l'objet brut — un `int` reste un
+    `int` — et ne le convertissait qu'au dernier moment. Le test porte donc
+    sur ce qui distingue vraiment les deux formes : ce que le câblage
+    RETIENT est le résultat du contrôle, un flottant, pas l'objet reçu.
+    Retirer le correctif le fait rougir, et une mutation le mesure.
     """
     for raw in (2, 1.5, 10 ** 17 + 1):
         sdk = FakeSdkSigner()
         wiring = W.Wiring(network="testnet", account_address=ACCOUNT,
                           signer=FakeSigner(), withdrawal_amount=raw)
+        checked = read_quantity(raw)
+        assert wiring.withdrawal_amount == checked, raw
+        assert type(wiring.withdrawal_amount) is type(checked), (
+            f"{raw!r} : le câblage retient l'objet brut "
+            f"({type(wiring.withdrawal_amount).__name__}) au lieu de la "
+            f"valeur vérifiée ({type(checked).__name__})")
         monkeypatch.setattr(wiring, "_signing", lambda: sdk)
         wiring._withdrawal_adapter()()
-        assert sdk.calls == [(read_quantity(raw), ACCOUNT)], raw
+        assert sdk.calls == [(checked, ACCOUNT)], raw
 
 
 def test_the_amount_and_the_destination_are_not_interchangeable():

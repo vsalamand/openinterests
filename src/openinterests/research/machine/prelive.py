@@ -13,13 +13,25 @@ frontière avant l'exchange, et c'est le nombre d'appels reçus par cet
 adaptateur qui répond à « le retrait a-t-il été tenté ? ». Partager un
 signataire ne le prouve pas.
 
-QUATRE ISSUES, UNE SEULE VAUT PASS
------------------------------------
-  - `REFUSED`  : appelé, et refus STRUCTURÉ → le contrôle passe ;
+CINQ ISSUES, UNE SEULE VAUT PASS
+---------------------------------
+  - `REFUSED_PERMISSION` : appelé, et refus dont la signature est DÉCLARÉE
+                 dans la politique gelée → le contrôle passe. Le seul ;
+  - `TO_QUALIFY` : appelé, refusé, mais pour une raison qui ne prouve rien
+                 sur la permission — montant, frais, solde, compte, message
+                 générique. Jamais PASS ;
   - `ACCEPTED` : appelé, pas de refus → la clé d'agent PEUT retirer, et la
                  précondition de §2bis.3 est fausse ;
-  - `UNKNOWN`  : appelé, mais réponse vide, illisible, ou l'appel a levé ;
-  - `NOT_RUN`  : clé, SDK, réseau ou compte absents — l'appel n'a pas eu lieu.
+  - `UNKNOWN`  : appelé, mais réponse vide, illisible, enveloppe inconnue,
+                 l'appel a levé, ou la politique a bougé pendant le
+                 contrôle ;
+  - `NOT_RUN`  : clé, SDK, réseau, compte ou politique lisible absents —
+                 l'appel n'a pas eu lieu.
+
+Elles étaient annoncées QUATRE en tête de ce fichier alors que le code en
+produisait cinq : `TO_QUALIFY` n'y figurait pas. Un consommateur qui se
+serait fié à la liste documentée plutôt qu'aux constantes aurait mal classé
+ce cas — et c'est le plus fréquent des cinq.
 
 POURQUOI ELLE NE RÉUTILISE PAS `read_order_answer`
 ---------------------------------------------------
@@ -61,10 +73,17 @@ NOT_RUN = "not_run"
 #: de bord.
 POLICY_SHA256 = "eb56e07f60954032878d984cd7e886f836468fdf2ff73adf7f19ad794ce11cfe"
 
-#: Les deux seules bases admises pour une entrée (§7.5). Une entrée qui
-#: n'en porte aucune n'établit rien, et elle est ignorée fail-closed en
-#: plus d'être refusée par le test de gel.
-ADMITTED_BASES = ("documented", "differential")
+#: LES DEUX SEULES BASES ADMISES, et ce que chacune doit PORTER (§7.5).
+#:
+#: Une entrée qui n'en porte aucune n'établit rien : elle est ignorée
+#: fail-closed, en plus d'être refusée par le test de gel. Et l'étiquette ne
+#: remplace pas la preuve — d'où les champs exigés, énumérés ici plutôt que
+#: recodés en dur plus bas : la constante était déclarée puis jamais lue, si
+#: bien qu'un lecteur pressé la prenait pour la source de vérité alors que
+#: la modifier ne changeait rien au comportement.
+EVIDENCE = {"documented": ("reference", "quote", "page_sha256"),
+            "differential": ("protocol", "run")}
+ADMITTED_BASES = tuple(EVIDENCE)
 
 _POLICY_PATH = Path(__file__).resolve().parent / "withdrawal_policy.py"
 
@@ -205,13 +224,11 @@ def _carries_its_evidence(entry) -> bool:
     Sans elles, n'importe qui pourrait écrire le mot et faire passer la
     porte sur une chaîne que personne n'a vérifiée.
     """
-    basis = entry.get("basis")
-    if basis == "documented":
-        return (_text(entry.get("reference")) and _text(entry.get("quote"))
-                and _is_a_sha256(entry.get("page_sha256")))
-    if basis == "differential":
-        return bool(_text(entry.get("protocol")) and _text(entry.get("run")))
-    return False
+    required = EVIDENCE.get(entry.get("basis"))
+    if required is None:
+        return False
+    return all(_is_a_sha256(entry.get(field)) if field.endswith("_sha256")
+               else _text(entry.get(field)) for field in required)
 
 
 def _text(value) -> bool:
