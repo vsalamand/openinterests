@@ -34,23 +34,51 @@ name: tests
 #   le gate attendrait un vert qui ne peut pas exister ;
 # - un push qui remplace le précédent ANNULE sa suite en vol
 #   (concurrency) : seul le SHA de tête a un juge.
+# LE DÉCLENCHEUR EST UNE LISTE D'INCLUSIONS, ET C'EST LE CŒUR DE
+# L'ÉCONOMIE. La suite ne tire QUE sur un push qui SOUMET quelque chose —
+# c'est-à-dire qui touche `deploy/.qa`. Un push de travail ne fait plus
+# tourner un seul runner.
+#
+# `paths-ignore` disparaît, et pas seulement parce que les deux clés ne
+# peuvent pas coexister : une liste d'EXCLUSIONS laisse passer tout ce
+# qu'on a oublié d'y écrire, une liste d'INCLUSIONS ne laisse passer que
+# ce qu'on a nommé. La première se dégrade en silence à chaque marqueur
+# ajouté ; la seconde échoue bruyamment si on oublie de la mettre à jour.
+#
+# `branches-ignore: [main]` : après un merge, la suite a DÉJÀ tourné sur
+# le SHA jugé. La rejouer paierait une seconde fois un vert qu'on possède.
+#
+# `workflow_dispatch` part avec le reste : un tir manuel produirait un
+# check `tests` sur un SHA que personne n'a soumis par un marqueur.
 on:
   push:
-    paths-ignore:
-      - "deploy/.report"
-      - "deploy/.probe"
-      - "deploy/.trigger"
-      - "deploy/.panel"
-      - "deploy/.preview"
-      - "deploy/.notify"
-      - "deploy/.runner"
-  workflow_dispatch: {}
+    paths: ["deploy/.qa"]
+    branches-ignore: ["main"]
+# UNE POLITIQUE DÉCLARÉE, PARCE QUE L'ABSENCE N'EN EST PAS UNE. Sans ce
+# bloc, le jeton reçoit ce que le RÉGLAGE DU DÉPÔT accorde par défaut :
+# aujourd'hui la lecture, demain ce que quelqu'un aura changé dans une page
+# de paramètres, sans qu'un seul fichier de ce dépôt ne bouge. La propriété
+# « aucune écriture » vivait donc ailleurs que dans le code qui la
+# revendique.
+#
+# La suite ne pousse rien, ne commente rien, ne publie rien : elle lit le
+# dépôt, et c'est tout. Le job appelé déclare les siennes de son côté —
+# `contents: read` pour lire, `checks: read` pour interroger le check
+# `tests` sur ce SHA.
+permissions:
+  contents: read
 concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   tests:
     runs-on: ubuntu-latest
+    # LA DÉCISION « CE COMMIT DEMANDE-T-IL LE CONTRÔLE ? » SORT D'ICI.
+    # Elle est calculée sur les objets git, dans le job qui a déjà
+    # l'arbre — pas lue dans la charge utile de l'événement, qui ne
+    # porte pas les listes de fichiers d'un commit.
+    outputs:
+      qa_requested: ${{ steps.marker.outputs.qa_requested }}
     # 30 MINUTES, PARCE QUE 20 SE DECLENCHAIT SUR LE CAS NORMAL.
     # Les deux derniers runs verts de main ont mis 19 min 53 s et 17 min 07 s :
     # la suite vivait a sept secondes du plafond, et le commit suivant — quel
@@ -64,7 +92,61 @@ jobs:
     # seul ~9 min 30. C'est une dette nommee ici, pas resolue.
     timeout-minutes: 30
     steps:
+      # LES GARDES SONT DES ÉTAPES, PAS DES `if` DE JOB.
+      #
+      # Un job sauté par son `if` rend son check **vert** pour une règle de
+      # protection de branche : « skipped » et « success » sont
+      # indiscernables du côté du merge. Un garde qui fait DISPARAÎTRE le
+      # job laisse donc passer ce qu'il croyait bloquer. Ce qui doit
+      # bloquer, bloque en ÉCHOUANT.
+      - name: Refuse a forced push
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event.forced }}" = "true" ]; then
+            echo "::error::push forcé — un rebase re-touche des marqueurs déjà mergés, et une livraison réécrite n'a pas été soumise"
+            exit 1
+          fi
       - uses: actions/checkout@v4
+        with:
+          # DEUX, PAS UN. La décision compare le commit de tête à son
+          # PREMIER PARENT. Sans le parent, git présente la tête comme un
+          # commit racine — indiscernable d'un commit greffé — et tout
+          # fichier présent paraîtrait AJOUTÉ. Le script refuse ce cas
+          # plutôt que de deviner ; cette profondeur est ce qui lui évite
+          # d'avoir à refuser.
+          fetch-depth: 2
+      # ELLE PASSE ICI, JUSTE APRÈS LE CHECKOUT, ET AVANT TOUTE
+      # INSTALLATION. Elle ne dépend que du dépôt checkouté ; la placer
+      # derrière `setup-python`, `uv`, le cache et Chromium faisait payer
+      # plusieurs minutes d'installation avant de refuser un marqueur
+      # incohérent. Un refus qui coûte le prix d'un succès n'est pas un
+      # refus rapide.
+      #
+      # DEUX SURFACES DISENT LA MÊME CHOSE, ET ELLES DOIVENT S'ACCORDER.
+      # Le déclencheur ne tire que sur un push touchant le marqueur ;
+      # le script le RECALCULE sur les objets git. Si le calcul dit `false`
+      # alors que le workflow a été déclenché, les deux se contredisent —
+      # et un désaccord entre un filtre serveur et un calcul local est
+      # exactement ce qui a coûté un round. Il échoue ; il ne se range pas
+      # du côté qui arrange.
+      - name: Decide whether this commit asks for the quality gate
+        id: marker
+        run: |
+          set -euo pipefail
+          OUT=$(bash scripts/ci/qa_marker.sh)
+          case "$OUT" in
+            qa_requested=true) ;;
+            qa_requested=false)
+              echo "::error::le déclencheur a tiré sur deploy/.qa mais la décision calculée dit qa_requested=false — les deux surfaces se contredisent"
+              exit 1
+              ;;
+            *)
+              echo "::error::sortie inattendue de qa_marker.sh: $OUT"
+              exit 1
+              ;;
+          esac
+          echo "$OUT" >> "$GITHUB_OUTPUT"
+          echo "$OUT"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -80,6 +162,11 @@ jobs:
           key: playwright-chromium-${{ runner.os }}
       - name: Install chromium — a failure here fails the job
         run: uv run --with playwright playwright install --with-deps chromium
+      # LA SORTIE DU SCRIPT EST VALIDÉE AVANT D'ÊTRE ÉCRITE. Écrire dans
+      # `GITHUB_OUTPUT` ce que le script a bien voulu dire ferait de la
+      # validation une formalité : seules les deux lignes exactes passent,
+      # tout le reste échoue le job. Un script muet, bavard ou modifié ne
+      # décide de rien.
       - name: Run the suite — render skips are failures
         # Le code de sortie de pytest est capturé EXPLICITEMENT (finding
         # QA [Q1/Q5]) : la première version s'en remettait au `-e` que le
@@ -89,7 +176,7 @@ jobs:
         run: |
           set -o pipefail
           PYTEST_RC=0
-          uv run --with pytest --with playwright python -m pytest tests -q -rs 2>&1 | tee /tmp/pytest-out || PYTEST_RC=$?
+          uv run --with pytest --with playwright --with pyyaml python -m pytest tests -q -rs 2>&1 | tee /tmp/pytest-out || PYTEST_RC=$?
           # LE MOTIF EST CELUI DU RAPPORT DE SKIP (`-rs`), PAS LA PHRASE
           # NUE (trouvé 2026-08-23). `grep "no headless chromium"` matchait
           # aussi la LIGNE DU DÉCORATEUR `@pytest.mark.skipif(...,
@@ -104,3 +191,51 @@ jobs:
             exit 1
           fi
           exit "$PYTEST_RC"
+
+  # LE CONTRÔLE QUALITÉ, APPELÉ APRÈS LE VERT — et pas avant.
+  #
+  # C'est le correctif de capacité. Avant lui, le gate se déclenchait sur
+  # le même push que la suite : deux runners démarraient ensemble, et le
+  # second passait 15 à 20 minutes à ATTENDRE le premier. Facturées, pour
+  # rien. `needs: tests` remplace cette attente par une dépendance.
+  #
+  # LA TENTATIVE PRÉCÉDENTE (#417) EST REJETÉE ET LE RESTE : elle
+  # exécutait le script candidat sur le serveur avant le vert. Ici, rien
+  # n'est exécuté sur le serveur tant que `tests` n'a pas réussi — c'est
+  # `needs` qui le garantit, et la défense « check vert sur ce SHA » du
+  # workflow appelé reste en seconde ligne.
+  #
+  # L'APPEL EST LOCAL — `./…`, donc le fichier DU MÊME COMMIT. Une
+  # référence `@main` ferait juger le SHA poussé par le script d'un autre
+  # commit : la première moitié de L3 a fermé exactement ce défaut côté
+  # sonde, et il ne rentre pas par la CI.
+  #
+  # LE FILTRE PORTE LES TROIS CONDITIONS QUI ÉTAIENT CELLES DU
+  # DÉCLENCHEUR, parce qu'un `needs` ne filtre rien :
+  #   - pas de push forcé — un rebase re-touche des chemins de marqueur
+  #     déjà mergés ;
+  #   - pas `main` — le gate juge une livraison, pas l'histoire ;
+  #   - la décision calculée `qa_requested`, qui doit valoir `true` — et
+  #     qui fait ÉCHOUER le job `tests` si elle dit le contraire.
+  #
+  # CE JOB NE PORTE AUCUN `if`, ET C'EST LA CORRECTION DE FOND. Un job
+  # sauté rend son check VERT pour une règle de protection de branche :
+  # `qa / qa` est un check requis, et un `if` qui l'écarte le rendrait
+  # indiscernable d'un contrôle passé. Les conditions qui vivaient là
+  # vivent désormais en amont, sous la forme qui bloque : le déclencheur
+  # pour le marqueur et pour `main`, une étape qui ÉCHOUE pour le push
+  # forcé.
+  #
+  # LES SECRETS SONT TRANSMIS UN PAR UN. `secrets: inherit` donnerait au
+  # workflow appelé TOUT le magasin, y compris ce qu'il n'a aucune raison
+  # de voir. Trois secrets, nommés, et rien d'autre.
+  qa:
+    needs: tests
+    permissions:
+      contents: read
+      checks: read
+    uses: ./.github/workflows/qa.yml
+    secrets:
+      VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+      VPS_USER: ${{ secrets.VPS_USER }}
+      VPS_HOST: ${{ secrets.VPS_HOST }}

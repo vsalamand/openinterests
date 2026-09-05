@@ -40,8 +40,32 @@ cto, qui est piloté avec sonnet, pas fable. Et il doit faire un gate
 complet. Rien ne merge sans passage qa."*
 
     # depuis le container : écrire l'heure UTC dans deploy/.qa,
-    # commit, push -> qa.yml SSH le VPS (seul porteur de la clé).
+    # commit, push -> tests.yml lance la suite, puis APPELLE qa.yml,
+    # qui SSH le VPS (seul porteur de la clé).
     # En local avec une clé : python3 analysis/qa.py --base origin/main
+
+**OÙ SE LIT LE VERDICT (2026-09-04).** Le contrôle qualité n'a plus de run
+à lui : il est APPELÉ par `tests.yml` après le vert de la suite, sur le
+même commit. Le verdict se lit donc dans le job **`qa / qa` du run
+`tests.yml`**, plus dans un run `qa` séparé — chercher « le dernier run
+qa » ne trouvera rien, et ferait conclure à tort qu'il n'a pas tourné.
+
+    gh run view <run-id-de-tests> --log | grep "^QA:"
+
+**ET LA SUITE NE TOURNE PLUS QUE SUR UNE LIVRAISON SOUMISE (2026-09-04).**
+Le déclencheur est `paths: ["deploy/.qa"]`, hors `main` : un push de
+travail ne fait tourner aucun runner, et il n'y a plus de run après un
+merge. Corollaire à ne pas oublier : **un push sans marqueur n'est pas
+testé du tout** — pousser pour « voir si ça passe » ne montre plus rien.
+Le contrôle qualité, lui, tourne sur le runner auto-hébergé du serveur :
+zéro minute GitHub.
+
+Ce qui a motivé le changement est une dépense : les deux workflows
+démarraient ensemble et le contrôle passait 15 à 20 minutes à ATTENDRE le
+vert de la suite, sur un second runner facturé. Ce qui n'a pas changé :
+rien ne merge sans PASS, et le marqueur voyage toujours dans le commit de
+code — sans `deploy/.qa` ajouté ou modifié dans le commit de tête, le job
+appelé ne démarre pas du tout.
 
 **LE MARQUEUR `.qa` VOYAGE DANS LE COMMIT DE CODE, JAMAIS SEUL**
 (2026-08-23, Vincent, à 90 % du quota Actions pour la deuxième fois du
@@ -61,8 +85,10 @@ n'y a pas de code nouveau, il n'y a rien à juger.
 
 **UN `--amend` SUIVI D'UN PUSH FORCÉ SAUTE LE GATE, EN SILENCE**
 (2026-08-23, vécu sur cette même livraison). `qa.yml` porte
-`if: ${{ !github.event.forced }}` — un garde correct, sans lequel le
-force-push de rebase re-déclencherait tous les canaux de marqueur. Mais
+`if: ${{ !github.event.forced }}` — porté depuis le 2026-09-04 par le job
+APPELANT de `tests.yml` en plus du workflow appelé — est un garde correct,
+sans lequel le force-push de rebase re-déclencherait tous les canaux de
+marqueur. Mais
 il ne distingue pas un rebase d'un `--amend` qui corrige le commit :
 dans les deux cas le job est `skipped`, **et un run `skipped` ressemble
 à un run terminé** dans la liste des workflows. La livraison se retrouve
@@ -172,6 +198,10 @@ progress.
 4. **PR to main** (mcp github create_pull_request), body = what/why/tests.
 5. **Self-merge** (merge_pull_request, method merge) — the user authorized
    this loop; do not wait for review.
+   **EXCEPTION EN COURS (2026-09-04) : aucun auto-merge.** Les livraisons
+   de la machine v2 passent par une revue indépendante et un arbitrage de
+   Vincent avant merge ; la livraison qui change la topologie de la CI
+   ne se merge pas elle-même non plus. Livrer, rapporter, attendre.
 6. **Rebase**: `git fetch origin main && git checkout -B <branch> origin/main
    && git push --force-with-lease -u origin <branch>`.
 7. **Validate on the VPS when the change affects the daily run** — write the

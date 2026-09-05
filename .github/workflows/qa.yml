@@ -18,29 +18,72 @@ name: qa
 # LECTURE SEULE malgré son runner dédié : il ne touche ni la prod, ni
 # les journaux, ni une ligne de données. Il lit un diff et rend un
 # verdict.
+# CE FICHIER RESTE UN FICHIER, ET IL DEVIENT APPELABLE.
+#
+# Il reste distinct parce que `deploy/health_check.py` et les tests
+# existants le LISENT : son plafond de temps, le verrou d'arbre sur sa
+# ligne de fetch, la lecture du script hors arbre. Fondre ses étapes
+# ailleurs les rendrait invisibles à ces contrôles.
+#
+# CE QUI CHANGE, ET CE QUE ÇA COÛTAIT. Le gate se déclenchait sur le même
+# push que la suite : les deux runners démarraient ENSEMBLE, et celui-ci
+# passait 15 à 20 minutes à attendre le vert de l'autre — facturées, sans
+# rien produire. Il est désormais APPELÉ par `tests.yml` après que la
+# suite a réussi, sur le même SHA.
+#
+# `workflow_call` EST LE SEUL DÉCLENCHEUR, et les deux retraits sont des
+# décisions, pas un ménage :
+#   - `push` le ferait redémarrer en parallèle de la suite, c'est-à-dire
+#     exactement le gaspillage qu'on retire ;
+#   - `workflow_dispatch` contournerait l'invariant qui exige `deploy/.qa`
+#     DANS le commit jugé : un déclenchement manuel jugerait un SHA que
+#     personne n'a soumis par un marqueur. Le canal manuel a l'air d'un
+#     confort ; c'est une porte à côté de la règle.
+#
+# ET LA CONCURRENCE PART D'ICI. Celle de `tests.yml` couvre le run
+# ENTIER, job appelé compris : un second verrou n'annulerait plus un gate
+# en doublon, il annulerait un maillon d'un run déjà en cours.
 on:
-  workflow_dispatch: {}
-  push:
-    paths: ["deploy/.qa"]
-    branches-ignore: ["main"]
-# Un tir de gate remplacé par un plus récent s'annule (optimisation
-# minutes 2026-08-16) : le verdict qui autorise le merge est celui du
-# SHA de tête — un gate en vol sur un SHA déjà dépassé brûle des
-# minutes pour un verdict que rien ne lira. Le verrou d'arbre du VPS
-# sérialise déjà l'exécution côté serveur ; ceci coupe la file côté
-# runner.
-concurrency:
-  group: qa-${{ github.ref }}
-  cancel-in-progress: true
+  workflow_call:
+    secrets:
+      VPS_SSH_KEY:
+        required: true
+      VPS_USER:
+        required: true
+      VPS_HOST:
+        required: true
 permissions:
   contents: read
   checks: read
 jobs:
   qa:
-    # A rebase force-push re-touches marker paths already merged to
-    # main — skip those, only genuine marker pushes (and dispatch) fire.
-    if: ${{ !github.event.forced }}
-    runs-on: ubuntu-latest
+    # ZÉRO MINUTE GITHUB. Ce job tournait sur un runner hébergé pour,
+    # essentiellement, ouvrir une session SSH vers la machine qui fait le
+    # travail. Il tourne désormais SUR cette machine.
+    #
+    # LA FRONTIÈRE, DITE EXACTEMENT — et pas plus favorablement qu'elle
+    # n'est. Ce runner EXÉCUTE le workflow de la branche : GitHub lit ce
+    # fichier depuis le commit poussé, il n'y a pas moyen d'y échapper. Ce
+    # qu'il ne fait pas : il ne CHECKOUT pas et n'EXÉCUTE pas les sources
+    # Python candidates. Le risque résiduel n'est pas nul, et il est
+    # accepté pour une raison nommée : le dépôt est privé et ses écrivains
+    # sont de confiance. Écrire « aucun code candidat n'est exécuté »
+    # serait faux.
+    #
+    # AUCUN `if` DE JOB. `qa / qa` est un check requis, et un job sauté
+    # rend son check VERT pour une règle de protection de branche :
+    # « skipped » et « success » sont indiscernables du côté du merge. Le
+    # garde anti-push-forcé vit en amont, dans une étape qui ÉCHOUE.
+    runs-on: [self-hosted, vps]
+    # UNE MACHINE, UN CONTRÔLE À LA FOIS. Deux revues simultanées se
+    # disputeraient le même arbre ; le verrou distant ne sérialise que le
+    # côté serveur, pas la file du runner. Et `cancel-in-progress` reste
+    # FAUX : annuler un contrôle en cours le laisserait sans verdict, et
+    # un verdict manquant sur un check requis bloque — ce qui est correct,
+    # mais coûte une livraison pour rien.
+    concurrency:
+      group: qa-vps
+      cancel-in-progress: false
     # Doit couvrir l'attente du check `tests` (32 min) PLUS le travail
     # propre du gate. Un gate qui expire pendant qu'il attend legitimement
     # rend le meme verdict qu'un gate qui a juge et refuse — et ce n'est pas
@@ -108,12 +151,21 @@ jobs:
       # un commit plus récent, jamais soumis par un push sur le marqueur
       # (constat [Q4]). `github.sha` est LE commit qui a déclenché ce run :
       # le script lu et le code jugé viennent maintenant du même.
+      # LE MATÉRIEL SSH NE TOUCHE PLUS `~`. Sur un runner éphémère, `~/.ssh`
+      # disparaissait avec la machine ; sur un runner auto-hébergé, il
+      # PERSISTE — une clé écrite là resterait sur le serveur après le job,
+      # lisible par tout ce qui tourne ensuite. Clé et `known_hosts` vivent
+      # sous `RUNNER_TEMP`, que le runner nettoie, en 600, et un `trap` les
+      # efface même si l'étape échoue ou si le job est annulé.
       - name: SSH to the VPS and run the QA gate
         run: |
-          mkdir -p ~/.ssh && chmod 700 ~/.ssh
-          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-          ssh -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=20 -i ~/.ssh/id_ed25519 \
+          set -euo pipefail
+          KEY=$(mktemp "${RUNNER_TEMP}/oi-qa-key.XXXXXX")
+          KNOWN="${RUNNER_TEMP}/oi-qa-known_hosts"
+          trap 'rm -f "$KEY" "$KNOWN"' EXIT INT TERM
+          chmod 600 "$KEY"
+          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > "$KEY"
+          ssh -o StrictHostKeyChecking=accept-new -o "UserKnownHostsFile=$KNOWN" -o ServerAliveInterval=30 -o ServerAliveCountMax=20 -i "$KEY" \
             "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
             'cd ~/openinterests || exit 1
              S=/tmp/oi-run-qa-${{ github.run_id }}.sh
@@ -121,3 +173,10 @@ jobs:
              test -s $S || { echo "ABORT: run-qa.sh vide"; exit 1; }
              bash $S ${{ github.ref_name }} ${{ github.run_id }} ${{ github.sha }} 2>&1
              RC=$?; rm -f $S; exit $RC'
+      # LE NETTOYAGE TOURNE TOUJOURS, et il ne rend AUCUN verdict. C'est la
+      # seule exception `always()` de ce fichier : elle ne couvre qu'une
+      # suppression de fichier. Un `always()` sur un job, ou sur une étape
+      # qui peut conclure, ferait passer un échec pour un résultat.
+      - name: Remove the SSH material whatever happened
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/oi-qa-key."* "${RUNNER_TEMP}/oi-qa-known_hosts"

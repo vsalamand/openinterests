@@ -1,0 +1,503 @@
+"""LA TOPOLOGIE DE LA CI — qui déclenche quoi, avec quel jeton, sur quel SHA.
+
+Un round de livraison coûtait 47 à 54 minutes de runner facturées, dont 15 à
+20 pendant lesquelles le contrôle qualité ATTENDAIT la suite de tests sur un
+SECOND runner, sans rien produire. Deux runners facturés pour un seul
+travail, parce que les deux workflows démarraient ensemble sur le même push.
+
+La forme retenue : `tests` vert **puis** appel local du contrôle qualité
+comme workflow réutilisable, sur le même SHA. La tentative précédente (#417)
+est REJETÉE et le reste : elle exécutait le script candidat sur le serveur
+avant le vert.
+
+CE QUE CES TESTS TIENNENT, ET POURQUOI ILS SONT STATIQUES
+----------------------------------------------------------
+Une topologie de CI ne se vérifie pas en la lançant : chaque essai coûte le
+round qu'on cherche justement à économiser, et un essai qui passe ne prouve
+rien du chemin qu'il n'a pas emprunté. Ces tests lisent les deux fichiers et
+tiennent les invariants qu'aucune économie n'a le droit de baisser.
+
+UN PIÈGE DE LECTURE, NOMMÉ ICI PARCE QU'IL EST SILENCIEUX
+-----------------------------------------------------------
+En YAML 1.1, `on` est un BOOLÉEN. PyYAML rend donc la clé `on:` d'un
+workflow sous la forme `True`, pas `"on"`. Un test qui ferait
+`document["on"]` lèverait `KeyError` — ou pire, un test qui ferait
+`document.get("on", {})` lirait un dictionnaire VIDE et déclarerait vert un
+workflow dont les déclencheurs sont quelconques.
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+REPO = Path(__file__).resolve().parents[1]
+WF = REPO / ".github" / "workflows"
+
+#: Les trois secrets du contrôle qualité, et EXACTEMENT ceux-là. Un secret
+#: de plus transmis est un secret de plus exposé à un workflow appelé.
+SECRETS = ("VPS_SSH_KEY", "VPS_USER", "VPS_HOST")
+
+#: L'appel doit être LOCAL : `./…` désigne le fichier du MÊME commit. Une
+#: référence `@main` ferait juger le SHA poussé par le script d'un autre
+#: commit — exactement le défaut que la première moitié de L3 a fermé côté
+#: sonde.
+LOCAL_CALL = "./.github/workflows/qa.yml"
+
+
+def _load(name) -> dict:
+    return yaml.safe_load((WF / name).read_text(encoding="utf-8"))
+
+
+def _triggers(document) -> dict:
+    """Les déclencheurs, quelle que soit la façon dont YAML a lu `on`.
+
+    `on` est un booléen en YAML 1.1 : la clé rendue est `True`. Chercher
+    `"on"` rendrait `None` en silence, et un test qui lit `None` déclare
+    vert ce qu'il n'a pas regardé.
+    """
+    for key in (True, "on", "On", "ON"):
+        if key in document:
+            return document[key] or {}
+    raise AssertionError(f"aucune clé de déclencheurs dans {sorted(document)}")
+
+
+def _code_lines(name) -> list:
+    """Les lignes EXÉCUTABLES : les commentaires ne tiennent rien.
+
+    Constat déjà payé sur ce dépôt : un `flock` retiré du code mais cité
+    dans un commentaire faisait passer un garde au vert.
+    """
+    return [ln for ln in (WF / name).read_text(encoding="utf-8").splitlines()
+            if not ln.lstrip().startswith("#")]
+
+
+def _qa_job() -> dict:
+    """Le job de `tests.yml` qui appelle le contrôle qualité."""
+    jobs = _load("tests.yml")["jobs"]
+    called = [job for job in jobs.values() if "uses" in job]
+    assert len(called) == 1, f"{len(called)} jobs appelants, il en faut un"
+    return called[0]
+
+
+# ============================================================================
+# La lecture de `on` — le piège d'abord, sinon tout le reste ment
+# ============================================================================
+
+def test_the_triggers_are_read_even_though_yaml_calls_on_a_boolean():
+    """Si ce test tombe, TOUS les autres deviennent des tautologies : ils
+    liraient un dictionnaire vide et le trouveraient conforme."""
+    for name in ("tests.yml", "qa.yml"):
+        triggers = _triggers(_load(name))
+        assert triggers, f"{name} : déclencheurs lus vides"
+
+
+# ============================================================================
+# L'ENCHAÎNEMENT — le contrôle qualité ne démarre qu'après un vert
+# ============================================================================
+
+def test_the_quality_job_waits_for_the_tests_job():
+    """LE GISEMENT. Sans `needs`, les deux runners démarrent ensemble et le
+    second est facturé à attendre le premier."""
+    needs = _qa_job().get("needs")
+    assert needs == "tests" or needs == ["tests"], needs
+
+
+def test_the_call_is_local_and_carries_no_reference():
+    """`./…` désigne le fichier du MÊME commit. `@main` ferait juger le SHA
+    poussé par le script d'un autre commit."""
+    uses = _qa_job()["uses"]
+    assert uses == LOCAL_CALL, uses
+    assert "@" not in uses
+
+
+def test_no_required_check_is_ever_made_green_by_a_job_filter():
+    """LE DÉFAUT QUE CE LOT FERME. Un job sauté par son `if` rend son check
+    **vert** pour une règle de protection de branche : « skipped » et
+    « success » sont indiscernables du côté du merge. Les deux checks
+    requis — `tests` et `qa / qa` — ne doivent donc porter AUCUN `if` de
+    job : ce qui doit bloquer, bloque en ÉCHOUANT."""
+    for job in _load("tests.yml")["jobs"].values():
+        assert "if" not in job, job
+
+
+def test_the_forced_push_guard_is_a_step_that_fails(tmp_path):
+    """Le garde anti-push-forcé était un `if` de job. Devenu une ÉTAPE, il
+    rend le job ROUGE au lieu de le faire disparaître — un rebase ne peut
+    plus faire passer une livraison pour jugée."""
+    steps = _load("tests.yml")["jobs"]["tests"]["steps"]
+    guard = [step for step in steps
+             if "github.event.forced" in str(step.get("run", ""))
+             or "github.event.forced" in str(step.get("if", ""))]
+    assert guard, "aucune étape ne refuse un push forcé"
+    run = str(guard[0].get("run", ""))
+    assert "exit 1" in run, "le garde ne fait pas échouer le job"
+
+
+def test_a_marker_that_says_no_on_a_triggered_run_fails_the_job():
+    """Le déclencheur ne tire QUE sur un push touchant le marqueur. Si la
+    décision calculée dit pourtant `false`, les deux surfaces se
+    contredisent — et une contradiction entre le déclencheur et le calcul
+    est exactement ce qui a coûté un round. Elle échoue, elle ne se
+    range pas du côté qui arrange."""
+    steps = _load("tests.yml")["jobs"]["tests"]["steps"]
+    marker = [step for step in steps if step.get("id") == "marker"][0]
+    run = marker["run"]
+    assert "qa_requested=false" in run
+    assert run.count("exit 1") >= 2, (
+        "le désaccord déclencheur/décision ne fait pas échouer le job")
+
+
+@pytest.mark.parametrize("dead", ["head_commit.added", "head_commit.removed",
+                                  "head_commit.modified", "event.commits"])
+def test_no_workflow_reads_a_field_the_push_payload_does_not_carry(dead):
+    """LE DÉFAUT QUI A COÛTÉ UN ROUND. Le payload `push` exposé à GitHub
+    Actions NE PORTE PAS `added`, `removed` ni `modified` sur les objets
+    commit : toute condition qui les lit est silencieusement fausse, et le
+    contrôle ne démarre jamais — sur un commit qui touchait pourtant le
+    marqueur."""
+    for name in ("tests.yml", "qa.yml"):
+        for line in _code_lines(name):
+            assert dead not in line, (name, line.strip())
+
+
+def test_the_checkout_fetches_the_parent_the_decision_needs():
+    """La décision compare le commit de tête à son PREMIER PARENT : sans
+    lui, git présente la tête comme un commit racine, et tout fichier
+    présent paraîtrait ajouté. `fetch-depth: 2` est la profondeur exacte
+    que cette comparaison demande."""
+    steps = _load("tests.yml")["jobs"]["tests"]["steps"]
+    checkout = [step for step in steps
+                if str(step.get("uses", "")).startswith("actions/checkout")]
+    assert len(checkout) == 1, checkout
+    assert checkout[0]["with"]["fetch-depth"] == 2
+
+
+def test_the_decision_is_published_as_an_output_of_the_tests_job():
+    """Elle est calculée dans le job qui a déjà l'arbre, et publiée. Le
+    job appelé n'a pas à la recalculer — et surtout pas à la deviner."""
+    job = _load("tests.yml")["jobs"]["tests"]
+    assert job["outputs"] == {
+        "qa_requested": "${{ steps.marker.outputs.qa_requested }}"}
+
+
+def test_the_marker_decision_comes_before_any_installation():
+    """REFUSER VITE. La décision arrivait APRÈS `setup-python`, `uv`, le
+    cache et Chromium : un marqueur incohérent faisait payer plusieurs
+    minutes d'installation avant d'échouer. Elle ne dépend que du dépôt
+    checkouté, donc elle passe juste après lui.
+
+    Le test porte sur l'ORDRE, pas sur une ligne : il tombe si la décision
+    repasse derrière une installation, quel que soit le nom qu'on lui
+    donne."""
+    steps = _load("tests.yml")["jobs"]["tests"]["steps"]
+    index = {step.get("id") or str(step.get("uses") or step.get("name")): n
+             for n, step in enumerate(steps)}
+    marker = [n for n, step in enumerate(steps) if step.get("id") == "marker"]
+    assert marker, "aucune étape de décision"
+    installations = [n for n, step in enumerate(steps)
+                     if "setup-python" in str(step.get("uses", ""))
+                     or "cache" in str(step.get("uses", ""))
+                     or "install" in str(step.get("name", "")).lower()
+                     or "pip install" in str(step.get("run", ""))]
+    assert installations, "la mise en scène est fausse : aucune installation"
+    assert marker[0] < min(installations), (
+        f"la décision est en position {marker[0]}, après une installation "
+        f"en {min(installations)}")
+    checkout = [n for n, step in enumerate(steps)
+                if "checkout" in str(step.get("uses", ""))][0]
+    assert marker[0] > checkout, "la décision précède le checkout"
+
+
+def test_the_marker_step_exists_and_runs_the_decision_script():
+    """L'identifiant `marker` est ce que l'output référence : sans lui,
+    l'output serait vide et le contrôle ne démarrerait jamais — en
+    silence, comme la première fois."""
+    steps = _load("tests.yml")["jobs"]["tests"]["steps"]
+    marker = [step for step in steps if step.get("id") == "marker"]
+    assert len(marker) == 1, [step.get("id") for step in steps]
+    assert "scripts/ci/qa_marker.sh" in marker[0]["run"]
+    assert "set -euo pipefail" in marker[0]["run"]
+
+
+def test_the_marker_step_refuses_any_output_it_did_not_expect():
+    """La sortie du script est VALIDÉE avant d'être écrite : seules les
+    deux lignes exactes passent. Écrire dans `GITHUB_OUTPUT` ce que le
+    script a bien voulu dire ferait de la validation une formalité."""
+    steps = _load("tests.yml")["jobs"]["tests"]["steps"]
+    run = [step for step in steps if step.get("id") == "marker"][0]["run"]
+    assert "qa_requested=true" in run and "qa_requested=false" in run
+    assert "GITHUB_OUTPUT" in run
+    ecriture = [ln for ln in run.splitlines() if "GITHUB_OUTPUT" in ln][0]
+    garde = run[:run.index(ecriture)]
+    assert "exit 1" in garde, (
+        "rien ne refuse une sortie inattendue AVANT de l'écrire")
+
+
+@pytest.mark.parametrize("forbidden", ["failure(", "!cancelled(",
+                                       "continue-on-error"])
+def test_nothing_lets_a_failure_through(forbidden):
+    """Aucune de ces formes ne doit exister dans les lignes exécutables :
+    chacune fait tourner — ou réussir — quelque chose après un échec."""
+    for name in ("tests.yml", "qa.yml"):
+        for line in _code_lines(name):
+            assert forbidden not in line, (name, line.strip())
+
+
+def test_the_only_always_in_the_whole_topology_is_the_cleanup():
+    """`always()` est admis UNE fois, et sous condition : l'étape qui
+    efface le matériel SSH. Partout ailleurs il ferait survivre à un échec
+    quelque chose qui doit mourir avec lui — un job entier, ou une étape
+    qui conclut. Le test compte les occurrences pour qu'une seconde ne
+    puisse pas s'ajouter sans se faire voir."""
+    porteuses = [(name, line.strip())
+                 for name in ("tests.yml", "qa.yml")
+                 for line in _code_lines(name) if "always()" in line]
+    assert len(porteuses) == 1, porteuses
+    assert porteuses[0][0] == "qa.yml"
+
+
+# ============================================================================
+# LE CHECK `tests` — un seul producteur, et son nom ne bouge pas
+# ============================================================================
+
+def test_only_one_workflow_defines_a_job_called_tests():
+    """Le contrôle qualité attend un check nommé `tests` sur le SHA. Deux
+    producteurs du même nom rendraient l'attente ambiguë : elle pourrait se
+    satisfaire du vert de l'autre."""
+    producers = [path.name for path in sorted(WF.glob("*.yml"))
+                 if "tests" in (yaml.safe_load(
+                     path.read_text(encoding="utf-8")) or {}).get("jobs", {})]
+    assert producers == ["tests.yml"], producers
+
+
+def test_the_tests_job_carries_no_custom_name():
+    """Un `name:` remplacerait le nom du check, et l'attente chercherait un
+    check qui n'existe plus."""
+    assert "name" not in _load("tests.yml")["jobs"]["tests"]
+
+
+# ============================================================================
+# LE CONTRÔLE QUALITÉ — appelable, et appelable SEULEMENT
+# ============================================================================
+
+def test_the_quality_workflow_is_only_callable():
+    """`workflow_call` est le SEUL déclencheur.
+
+    `push` le ferait redémarrer en parallèle de la suite — le gaspillage
+    qu'on retire. `workflow_dispatch` contournerait l'invariant qui exige
+    `deploy/.qa` DANS le commit jugé : un déclenchement manuel jugerait un
+    SHA que personne n'a soumis.
+    """
+    triggers = _triggers(_load("qa.yml"))
+    assert set(triggers) == {"workflow_call"}, sorted(triggers)
+
+
+def test_no_workflow_gains_a_pull_request_trigger():
+    """Les PRs viennent des branches du même dépôt : l'événement push a
+    déjà testé le SHA. Le double déclencheur payait chaque suite DEUX
+    fois."""
+    for name in ("tests.yml", "qa.yml"):
+        assert "pull_request" not in _triggers(_load(name))
+
+
+def test_the_three_secrets_declared_and_passed_are_exactly_the_same():
+    """Un secret de plus transmis est un secret de plus exposé ; un secret
+    de moins, et l'étape SSH échoue au pire moment."""
+    declared = _triggers(_load("qa.yml"))["workflow_call"]["secrets"]
+    assert tuple(declared) == SECRETS, sorted(declared)
+    for name in SECRETS:
+        assert declared[name]["required"] is True, name
+    passed = _qa_job()["secrets"]
+    assert tuple(passed) == SECRETS, sorted(passed)
+    for name in SECRETS:
+        assert f"secrets.{name}" in passed[name], (name, passed[name])
+
+
+def test_no_workflow_inherits_the_whole_secret_store():
+    """`secrets: inherit` transmettrait TOUT — y compris ce que le contrôle
+    qualité n'a aucune raison de voir."""
+    for name in ("tests.yml", "qa.yml"):
+        for line in _code_lines(name):
+            assert "inherit" not in line, (name, line.strip())
+
+
+# ============================================================================
+# CE QUI NE BAISSE PAS — permissions, concurrence, marqueur, verrou
+# ============================================================================
+
+def test_a_permissions_policy_is_declared_and_not_merely_inherited():
+    """L'ABSENCE N'EST PAS UNE POLITIQUE. Sans bloc `permissions`, le jeton
+    reçoit ce que le RÉGLAGE DU DÉPÔT accorde par défaut — aujourd'hui la
+    lecture, demain ce que quelqu'un aura changé dans une page de
+    paramètres, sans qu'un seul fichier de ce dépôt ne bouge.
+
+    Le test précédent passait quand le bloc était absent : il vérifiait le
+    contenu d'une déclaration au lieu de vérifier qu'elle existe. Il
+    protégeait donc une propriété que personne ne tenait.
+    """
+    for name in ("tests.yml", "qa.yml"):
+        document = _load(name)
+        assert "permissions" in document, (
+            f"{name} : aucune politique de permissions déclarée — le jeton "
+            "reçoit le défaut du dépôt, qui n'est pas dans ce fichier")
+        assert document["permissions"], name
+
+
+def test_no_workflow_is_granted_a_write_scope():
+    """Ni l'un ni l'autre n'écrit quoi que ce soit : ils lisent un diff et
+    rendent un verdict."""
+    for name in ("tests.yml", "qa.yml"):
+        document = _load(name)
+        blocks = [document.get("permissions")] + \
+            [job.get("permissions") for job in document["jobs"].values()]
+        for block in blocks:
+            for scope, level in (block or {}).items():
+                assert level == "read", (name, scope, level)
+
+
+def test_the_tests_job_receives_no_write_at_all():
+    """La suite ne pousse rien, ne commente rien, ne publie rien. Le seul
+    jeton dont elle a besoin est celui qui lit le dépôt."""
+    document = _load("tests.yml")
+    politique = {**(document.get("permissions") or {}),
+                 **(document["jobs"]["tests"].get("permissions") or {})}
+    assert politique, "le job tests n'a aucune politique effective"
+    assert set(politique.values()) == {"read"}, politique
+
+
+def test_the_quality_job_gets_exactly_the_two_reads_it_needs():
+    """`contents: read` pour lire le dépôt, `checks: read` pour interroger
+    le check `tests` sur ce SHA. Rien d'autre : un scope de plus est un
+    scope de plus exposé sur une machine qui persiste."""
+    politique = _load("qa.yml")["permissions"]
+    assert politique == {"contents": "read", "checks": "read"}, politique
+
+
+def test_the_cancelling_concurrency_lives_in_the_caller_only():
+    """Un seul verrou pour tout le run : celui de l'appelant couvre le job
+    appelé. Un second, côté appelé, annulerait un contrôle en cours pour un
+    push qui n'a pas encore de vert."""
+    caller = _load("tests.yml")["concurrency"]
+    assert caller["cancel-in-progress"] is True
+    assert "concurrency" not in _load("qa.yml")
+
+
+def test_the_suite_only_runs_on_a_submitted_delivery():
+    """LA CIBLE ÉCONOMIQUE, TENUE PAR LE DÉCLENCHEUR. Un push de travail
+    qui ne soumet rien ne doit faire tourner aucun runner : la suite ne
+    tire QUE sur un push touchant `deploy/.qa`.
+
+    `paths-ignore` disparaît : les deux clés ne peuvent pas coexister, et
+    surtout une liste d'exclusions laisse passer tout ce qu'on a oublié
+    d'y écrire, alors qu'une liste d'inclusions ne laisse passer que ce
+    qu'on a nommé."""
+    push = _triggers(_load("tests.yml"))["push"]
+    assert push["paths"] == ["deploy/.qa"], push
+    assert "paths-ignore" not in push
+
+
+def test_main_triggers_no_run_at_all():
+    """Après un merge, la suite a déjà tourné sur le SHA jugé. La rejouer
+    sur `main` paie une seconde fois un vert qu'on possède déjà."""
+    push = _triggers(_load("tests.yml"))["push"]
+    assert push["branches-ignore"] == ["main"], push
+
+
+def test_the_green_check_defence_survives_as_a_second_line():
+    """Elle devient redondante dans le chemin normal — `needs` a déjà
+    attendu — et elle RESTE. Une défense qui ne coûte rien quand tout va
+    bien est la seule qui tienne quand le chemin normal change."""
+    assert any("Require a green tests check" in line
+               for line in _code_lines("qa.yml"))
+
+
+def test_the_quality_job_runs_on_the_self_hosted_runner():
+    """ZÉRO MINUTE GITHUB POUR LE CONTRÔLE. Il tournait sur un runner
+    hébergé pour, essentiellement, ouvrir une session SSH vers la machine
+    qui fait le travail. Il tourne désormais SUR cette machine."""
+    assert _load("qa.yml")["jobs"]["qa"]["runs-on"] == ["self-hosted", "vps"]
+
+
+def test_the_quality_job_checks_out_nothing():
+    """LA FRONTIÈRE, DITE EXACTEMENT. Ce job exécute le workflow de la
+    branche — c'est inévitable, GitHub le lit depuis le commit poussé —
+    mais il ne checkout NI n'exécute les sources Python candidates. Le
+    risque résiduel est accepté parce que le dépôt est privé et ses
+    écrivains de confiance ; il n'est pas nul, et le prétendre serait
+    faux."""
+    for step in _load("qa.yml")["jobs"]["qa"]["steps"]:
+        assert "checkout" not in str(step.get("uses", "")), step
+        assert "git clone" not in str(step.get("run", "")), step
+
+
+def test_the_ssh_material_never_lands_under_the_home_directory():
+    """Sur un runner ÉPHÉMÈRE, `~/.ssh` disparaissait avec la machine. Sur
+    un runner auto-hébergé, il PERSISTE : une clé écrite là reste sur le
+    serveur après le job. Clé et `known_hosts` vivent sous
+    `RUNNER_TEMP`, que le runner nettoie."""
+    code = "\n".join(_code_lines("qa.yml"))
+    assert "~/.ssh" not in code and "$HOME/.ssh" not in code
+    assert "RUNNER_TEMP" in code
+    assert "mktemp" in code
+    assert "chmod 600" in code
+
+
+def test_the_key_is_removed_even_when_the_gate_fails():
+    """Un `trap` dans l'étape, et une étape de nettoyage finale : le
+    secret ne survit ni à un échec, ni à une annulation."""
+    steps = _load("qa.yml")["jobs"]["qa"]["steps"]
+    ssh = [step for step in steps if "ssh " in str(step.get("run", ""))][0]
+    assert "trap " in ssh["run"], "aucun trap de suppression dans l'étape SSH"
+    cleanup = [step for step in steps
+               if str(step.get("if", "")).strip() == "always()"]
+    assert len(cleanup) == 1, "il faut exactement une étape de nettoyage"
+    assert "rm -f" in cleanup[0]["run"]
+
+
+def test_the_only_always_is_the_cleanup_and_it_renders_no_verdict():
+    """L'EXCEPTION EST BORNÉE. `always()` sur un job, ou sur une étape qui
+    peut rendre un verdict, ferait passer un échec pour un résultat. Ici
+    il ne couvre que la suppression d'un fichier."""
+    document = _load("qa.yml")
+    for job in document["jobs"].values():
+        assert "always()" not in str(job.get("if", ""))
+        porteuses = [step for step in job["steps"]
+                     if "always()" in str(step.get("if", ""))]
+        for step in porteuses:
+            run = step["run"]
+            assert "ssh " not in run and "exit" not in run, step
+
+
+def test_only_one_quality_job_at_a_time_on_the_shared_runner():
+    """Le runner auto-hébergé est UNE machine. Deux contrôles simultanés
+    se disputeraient le même arbre — et le verrou distant ne protège que
+    le côté serveur, pas la file du runner."""
+    concurrency = _load("qa.yml")["jobs"]["qa"]["concurrency"]
+    assert concurrency["group"], concurrency
+    assert concurrency.get("cancel-in-progress") in (False, None)
+
+
+def test_the_ssh_step_and_its_tree_lock_are_untouched():
+    """Le verrou d'arbre, le SHA explicite et la lecture du script hors
+    arbre sont des constats déjà payés : rien de cette livraison ne les
+    touche."""
+    code = "\n".join(_code_lines("qa.yml"))
+    assert "git show ${{ github.sha }}:deploy/run-qa.sh" in code
+    assert "git checkout" not in code
+    assert "flock -w 900 /tmp/oi-tree.lock" in code
+    assert "oi-run-qa-${{ github.run_id }}.sh" in code
+    assert "timeout-minutes: 50" in code
+
+
+def test_the_forced_push_guard_moved_but_did_not_disappear():
+    """Il vivait dans un `if` de job du contrôle qualité, où il rendait le
+    check VERT en écartant le job. Il vit désormais dans une ÉTAPE de
+    `tests` qui échoue — et il ne doit plus rester d'`if` de job nulle
+    part pour le remplacer en silence."""
+    assert any("github.event.forced" in line
+               for line in _code_lines("tests.yml"))
+    for job in _load("qa.yml")["jobs"].values():
+        assert "if" not in job, job
