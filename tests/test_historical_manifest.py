@@ -281,7 +281,25 @@ def test_every_way_of_writing_a_path_resolves_to_one_identity(ecriture,
     assert attendu.endswith("/docs/PILOTAGE.md")
 
 
-@pytest.mark.parametrize("entree", [None, 3, b"\xff\xfe", "", b""])
+def test_a_file_descriptor_is_not_an_unresolved_path():
+    """UN DESCRIPTEUR N'EST PAS UN CHEMIN. `open()` accepte un entier —
+    rouvrir un descripteur déjà ouvert — et pour l'obtenir il a fallu
+    ouvrir le fichier PAR SON NOM plus tôt : ce nom-là, le hook l'a vu.
+
+    Le ranger dans les irrésolus faisait échouer la session sur une lecture
+    DÉJÀ observée. Mesuré en intégration continue : `['11']`, là où la
+    machine locale ne le produisait pas.
+    """
+    assert HOOK.est_un_descripteur(11)
+    assert HOOK.est_un_descripteur(0)
+    # Les booléens sont des entiers en Python, et `True` n'est pas un
+    # descripteur plausible : il reste un irrésolu.
+    assert not HOOK.est_un_descripteur(True)
+    assert not HOOK.est_un_descripteur("11")
+    assert not HOOK.est_un_descripteur(None)
+
+
+@pytest.mark.parametrize("entree", [None, b"\xff\xfe", "", b""])
 def test_a_path_that_cannot_be_resolved_is_never_silently_no_read(entree):
     """Ce qu'on ne sait pas interpréter n'est pas une observation vide :
     les irrésolus font échouer la session."""

@@ -10,7 +10,7 @@
   "tests/test_e2_adapter.py": "7910fee15f06edad0d80297bc404ffa61497b5a81990c433df62955e3e52b17a"
  },
  "anchors": {
-  "tests/conftest.py": "2a66507a42d4a86d39c7b937c5e147745c69815e0a8d87899a624967bccf1c2b",
+  "tests/conftest.py": "ad81178abeb9e75edd7bbd3c0d989c2632713177cee65566cec11beb2e60ab58",
   "scripts/ci/historical_manifest.py": "db26c1c169486e31aea3fa163b8114583db73fa6fa492257b04d78d6a59b4207"
  },
  "closure": {

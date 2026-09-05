@@ -121,12 +121,32 @@ def normalise(raw) -> "str | None":
         return None
 
 
+def est_un_descripteur(cible) -> bool:
+    """UN DESCRIPTEUR N'EST PAS UN CHEMIN, et ce n'est pas non plus une
+    lecture qu'on aurait manquée.
+
+    `open()` accepte un entier : rouvrir un descripteur déjà ouvert. Pour
+    l'obtenir, il a bien fallu ouvrir le fichier PAR SON NOM plus tôt dans
+    ce processus — et ce nom-là, le hook l'a vu. Ranger l'entier dans les
+    irrésolus faisait donc échouer la session sur une lecture déjà
+    observée, ce qui est arrivé en intégration continue avec `['11']` là où
+    la machine locale ne le produisait pas.
+
+    Les booléens sont des entiers en Python, et `True` n'est pas un
+    descripteur plausible : on les laisse aux irrésolus.
+    """
+    return isinstance(cible, int) and not isinstance(cible, bool)
+
+
 def _watch(event, arguments):                # pragma: no cover - process-wide
     if event not in _WATCHED:
         return
-    resolved = normalise(arguments[0])
+    cible = arguments[0]
+    if est_un_descripteur(cible):
+        return
+    resolved = normalise(cible)
     if resolved is None:
-        _UNRESOLVED.add(repr(arguments[0])[:200])
+        _UNRESOLVED.add(repr(cible)[:200])
     else:
         _TOUCHED.add(resolved)
 
