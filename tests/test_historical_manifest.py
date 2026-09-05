@@ -281,6 +281,31 @@ def test_every_way_of_writing_a_path_resolves_to_one_identity(ecriture,
     assert attendu.endswith("/docs/PILOTAGE.md")
 
 
+def test_a_warm_bytecode_cache_never_hides_a_source_dependency(tmp_path):
+    """CE QUE LE CACHE CACHAIT. Quand le `.pyc` est chaud, Python ouvre le
+    cache et JAMAIS la source : la dépendance devenait invisible, et la
+    carte dépendait de l'état du cache. Mesuré :
+    `scripts/e2_diagnostics.py` absent de la carte écrite ici, observé en
+    intégration continue sur un arbre neuf.
+
+    Le hook traduit donc le cache vers sa source — l'observation ne dépend
+    plus des conditions du run.
+    """
+    module = REPO / "scripts" / "e2_diagnostics.py"
+    assert module.is_file(), "la mise en scène suppose ce module"
+    cache = module.parent / "__pycache__" / "e2_diagnostics.cpython-312.pyc"
+    traduit = HOOK.source_plutot_que_cache(str(cache))
+    assert traduit == str(module), traduit
+    # Et un chemin qui n'est pas un cache traverse sans être touché.
+    assert HOOK.source_plutot_que_cache(str(module)) == str(module)
+
+
+def test_the_map_holds_the_source_a_warm_cache_would_have_hidden():
+    """Et la carte le porte : ce module est une dépendance de la validation
+    historique, cache chaud ou non."""
+    assert "scripts/e2_diagnostics.py" in _manifest()["files"]
+
+
 def test_a_file_descriptor_is_not_an_unresolved_path():
     """UN DESCRIPTEUR N'EST PAS UN CHEMIN. `open()` accepte un entier —
     rouvrir un descripteur déjà ouvert — et pour l'obtenir il a fallu

@@ -138,6 +138,29 @@ def est_un_descripteur(cible) -> bool:
     return isinstance(cible, int) and not isinstance(cible, bool)
 
 
+def source_plutot_que_cache(resolved: str) -> str:
+    """UN `.pyc` N'EST PAS LA DÉPENDANCE — SA SOURCE L'EST.
+
+    Quand le cache d'octets est chaud, Python ouvre le `.pyc` et JAMAIS le
+    `.py` : la source devient invisible au hook. L'observation dépendait
+    donc de l'état du cache — carte locale et carte d'intégration continue
+    divergeaient sur un fichier que l'une avait compilé et l'autre non.
+    Mesuré : `scripts/e2_diagnostics.py`, absent de la carte écrite ici,
+    observé là-bas sur un arbre neuf.
+
+    Traduire le cache vers sa source rend l'observation indépendante des
+    conditions du run, ce qu'une carte de dépendances doit être.
+    """
+    if "__pycache__" not in resolved:
+        return resolved
+    try:
+        import importlib.util
+        source = importlib.util.source_from_cache(resolved)
+    except (ValueError, NotImplementedError):
+        return resolved
+    return source if os.path.isfile(source) else resolved
+
+
 def _watch(event, arguments):                # pragma: no cover - process-wide
     if event not in _WATCHED:
         return
@@ -145,6 +168,8 @@ def _watch(event, arguments):                # pragma: no cover - process-wide
     if est_un_descripteur(cible):
         return
     resolved = normalise(cible)
+    if resolved is not None:
+        resolved = source_plutot_que_cache(resolved)
     if resolved is None:
         _UNRESOLVED.add(repr(cible)[:200])
     else:

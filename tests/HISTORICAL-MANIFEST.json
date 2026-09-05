@@ -10,7 +10,7 @@
   "tests/test_e2_adapter.py": "7910fee15f06edad0d80297bc404ffa61497b5a81990c433df62955e3e52b17a"
  },
  "anchors": {
-  "tests/conftest.py": "ad81178abeb9e75edd7bbd3c0d989c2632713177cee65566cec11beb2e60ab58",
+  "tests/conftest.py": "ccc0a9ed428ce6b62d24f534369b5c1197c18483b8bbcf63738de2ceaccd97a1",
   "scripts/ci/historical_manifest.py": "db26c1c169486e31aea3fa163b8114583db73fa6fa492257b04d78d6a59b4207"
  },
  "closure": {
@@ -57,7 +57,8 @@
   "docs/v5/E2-C2-readout.json": "ecec1f61bafc9b36f2aef6b23cd62206feaa945c7907ddd8d14f737f8f43e5af",
   "docs/v5/FREEZE.json": "9636cb7a0d217f3731b21a6617c6b1445133dfe969332feb753434bfc8a02266",
   "docs/v5/LOOKS.jsonl": "119228e2c784e586ea672323de6b74120cffaf2d47abab02c8ca14b0a13fa1fb",
-  "docs/v5/M1-TRIALS.jsonl": "19052f4accc7b9359c4978560c19ed4bcd3b34ace338a6f47d9516c05885761f"
+  "docs/v5/M1-TRIALS.jsonl": "19052f4accc7b9359c4978560c19ed4bcd3b34ace338a6f47d9516c05885761f",
+  "scripts/e2_diagnostics.py": "93b747f333ea52b2d5c3b1376d5d58d61bcc942e43e5a034c5cbad388edd40cb"
  },
  "dirs": {
   "docs/machine/e2": "219cb5fe73720e30bca472e98efa96a81c23ebdce8c9c0f354421ab2e0246fd1",
