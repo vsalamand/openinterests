@@ -282,21 +282,82 @@ def test_a_head_pointing_at_nothing_refuses_to_decide(tmp_path):
     _refuses(repo)
 
 
-def test_the_marker_path_is_fixed_and_cannot_be_swapped(tmp_path,
-                                                        monkeypatch):
-    """Le chemin est ÉCRIT dans le script : ni variable d'environnement ni
-    paramètre ne le remplace. Un chemin injectable ferait juger le gate sur
-    un fichier que personne n'a déclaré."""
-    body = SCRIPT.read_text(encoding="utf-8")
-    assert "QA_MARKER" not in body
-    assert '"$1"' not in body and "${1" not in body
-    repo = _fresh(tmp_path)
+#: Les noms qu'un appelant pourrait raisonnablement essayer pour déplacer
+#: la décision sur un autre fichier. La liste n'a pas à être exhaustive :
+#: le script ne lit AUCUNE variable, et c'est ce que ces essais mesurent.
+INJECTIONS = ("QA_MARKER", "MARKER", "QA_MARKER_PATH", "MARKER_PATH",
+              "QA_FILE", "GATE_MARKER", "OI_QA_MARKER")
+
+
+def _decide_with(repo, argv=(), extra=None):
+    env = {"PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
+           "HOME": str(repo)}
+    env.update(extra or {})
+    return subprocess.run(["bash", str(SCRIPT), *argv], cwd=str(repo),
+                          capture_output=True, text=True, env=env)
+
+
+def _repo_touching(tmp_path, name, relative):
+    """Un dépôt dont le dernier commit touche `relative`, et rien d'autre."""
+    repo = _fresh(tmp_path, name)
     _write(repo, "lisez.md", "rien\n")
     _commit(repo)
-    _write(repo, "deploy/.autre", "x\n")
-    _commit(repo, "un autre marqueur")
-    done = subprocess.run(["bash", str(SCRIPT), "deploy/.autre"],
-                          cwd=str(repo), capture_output=True, text=True,
-                          env={"PATH": "/usr/bin:/bin:/usr/local/bin",
-                               "QA_MARKER": "deploy/.autre"})
-    assert done.stdout == "qa_requested=false\n", repr(done.stdout)
+    _write(repo, relative, "2026-09-05T00:00:00Z\n")
+    _commit(repo, f"touche {relative}")
+    return repo
+
+
+@pytest.mark.parametrize("variable", INJECTIONS)
+def test_no_environment_variable_moves_the_decision_onto_another_file(
+        tmp_path, variable):
+    """LE CHEMIN EST AUTORITAIRE, ET C'EST UN EFFET QU'ON MESURE.
+
+    Les deux assertions précédentes lisaient le TEXTE du script — « le mot
+    `QA_MARKER` n'y figure pas », « `$1` n'y figure pas ». Une assertion
+    sur du texte ne tient pas une propriété : il suffisait de lire la
+    variable sous un autre nom pour la contourner sans faire rougir quoi
+    que ce soit. C'est exactement le défaut que le contrôle qualité a
+    nommé deux fois sur cette livraison.
+
+    Ici, le dernier commit touche `deploy/.autre` et RIEN d'autre. Si une
+    variable pouvait déplacer la décision, le script dirait `true`.
+    """
+    repo = _repo_touching(tmp_path, f"env-{variable}", "deploy/.autre")
+    done = _decide_with(repo, extra={variable: "deploy/.autre"})
+    assert done.returncode == 0, done.stderr
+    assert done.stdout == "qa_requested=false\n", (variable, done.stdout)
+
+
+@pytest.mark.parametrize("variable", INJECTIONS)
+def test_no_environment_variable_hides_a_real_marker_change(tmp_path,
+                                                            variable):
+    """Et l'inverse, qui est le vrai danger : détourner la décision AILLEURS
+    pour qu'un marqueur réellement modifié passe inaperçu. Le contrôle
+    serait sauté sur une livraison qui le demandait."""
+    repo = _repo_touching(tmp_path, f"cache-{variable}", MARKER)
+    done = _decide_with(repo, extra={variable: "deploy/.autre"})
+    assert done.returncode == 0, done.stderr
+    assert done.stdout == "qa_requested=true\n", (variable, done.stdout)
+
+
+def test_no_positional_argument_moves_the_decision(tmp_path):
+    """Un paramètre positionnel non plus : le script ne prend aucun
+    argument, et lui en donner un ne change pas ce qu'il regarde."""
+    ailleurs = _repo_touching(tmp_path, "arg-ailleurs", "deploy/.autre")
+    assert _decide_with(ailleurs, argv=("deploy/.autre",)).stdout \
+        == "qa_requested=false\n"
+    vrai = _repo_touching(tmp_path, "arg-vrai", MARKER)
+    assert _decide_with(vrai, argv=("deploy/.autre",)).stdout \
+        == "qa_requested=true\n"
+
+
+def test_every_injection_attempt_leaves_the_two_answers_intact(tmp_path):
+    """Et l'ensemble des tentatives réunies ne change rien : le script rend
+    les mêmes deux réponses que sans elles."""
+    toutes = {name: "deploy/.autre" for name in INJECTIONS}
+    ailleurs = _repo_touching(tmp_path, "toutes-ailleurs", "deploy/.autre")
+    assert _decide_with(ailleurs, argv=("x", "y"), extra=toutes).stdout \
+        == "qa_requested=false\n"
+    vrai = _repo_touching(tmp_path, "toutes-vrai", MARKER)
+    assert _decide_with(vrai, argv=("x", "y"), extra=toutes).stdout \
+        == "qa_requested=true\n"

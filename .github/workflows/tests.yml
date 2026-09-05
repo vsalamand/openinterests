@@ -54,6 +54,19 @@ on:
   push:
     paths: ["deploy/.qa"]
     branches-ignore: ["main"]
+# UNE POLITIQUE DÉCLARÉE, PARCE QUE L'ABSENCE N'EN EST PAS UNE. Sans ce
+# bloc, le jeton reçoit ce que le RÉGLAGE DU DÉPÔT accorde par défaut :
+# aujourd'hui la lecture, demain ce que quelqu'un aura changé dans une page
+# de paramètres, sans qu'un seul fichier de ce dépôt ne bouge. La propriété
+# « aucune écriture » vivait donc ailleurs que dans le code qui la
+# revendique.
+#
+# La suite ne pousse rien, ne commente rien, ne publie rien : elle lit le
+# dépôt, et c'est tout. Le job appelé déclare les siennes de son côté —
+# `contents: read` pour lire, `checks: read` pour interroger le check
+# `tests` sur ce SHA.
+permissions:
+  contents: read
 concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
@@ -102,26 +115,13 @@ jobs:
           # plutôt que de deviner ; cette profondeur est ce qui lui évite
           # d'avoir à refuser.
           fetch-depth: 2
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Install uv
-        run: pip install uv
-      # Le cache évite de RETÉLÉCHARGER chromium (~150 Mo) à chaque
-      # run ; l'étape d'installation tourne toujours derrière lui, et
-      # son échec reste un échec du job — le cache accélère, il ne
-      # remplace jamais la vérification.
-      - uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-chromium-${{ runner.os }}
-      - name: Install chromium — a failure here fails the job
-        run: uv run --with playwright playwright install --with-deps chromium
-      # LA SORTIE DU SCRIPT EST VALIDÉE AVANT D'ÊTRE ÉCRITE. Écrire dans
-      # `GITHUB_OUTPUT` ce que le script a bien voulu dire ferait de la
-      # validation une formalité : seules les deux lignes exactes passent,
-      # tout le reste échoue le job. Un script muet, bavard ou modifié ne
-      # décide de rien.
+      # ELLE PASSE ICI, JUSTE APRÈS LE CHECKOUT, ET AVANT TOUTE
+      # INSTALLATION. Elle ne dépend que du dépôt checkouté ; la placer
+      # derrière `setup-python`, `uv`, le cache et Chromium faisait payer
+      # plusieurs minutes d'installation avant de refuser un marqueur
+      # incohérent. Un refus qui coûte le prix d'un succès n'est pas un
+      # refus rapide.
+      #
       # DEUX SURFACES DISENT LA MÊME CHOSE, ET ELLES DOIVENT S'ACCORDER.
       # Le déclencheur ne tire que sur un push touchant le marqueur ;
       # le script le RECALCULE sur les objets git. Si le calcul dit `false`
@@ -147,6 +147,26 @@ jobs:
           esac
           echo "$OUT" >> "$GITHUB_OUTPUT"
           echo "$OUT"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install uv
+        run: pip install uv
+      # Le cache évite de RETÉLÉCHARGER chromium (~150 Mo) à chaque
+      # run ; l'étape d'installation tourne toujours derrière lui, et
+      # son échec reste un échec du job — le cache accélère, il ne
+      # remplace jamais la vérification.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}
+      - name: Install chromium — a failure here fails the job
+        run: uv run --with playwright playwright install --with-deps chromium
+      # LA SORTIE DU SCRIPT EST VALIDÉE AVANT D'ÊTRE ÉCRITE. Écrire dans
+      # `GITHUB_OUTPUT` ce que le script a bien voulu dire ferait de la
+      # validation une formalité : seules les deux lignes exactes passent,
+      # tout le reste échoue le job. Un script muet, bavard ou modifié ne
+      # décide de rien.
       - name: Run the suite — render skips are failures
         # Le code de sortie de pytest est capturé EXPLICITEMENT (finding
         # QA [Q1/Q5]) : la première version s'en remettait au `-e` que le

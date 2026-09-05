@@ -183,6 +183,34 @@ def test_the_decision_is_published_as_an_output_of_the_tests_job():
         "qa_requested": "${{ steps.marker.outputs.qa_requested }}"}
 
 
+def test_the_marker_decision_comes_before_any_installation():
+    """REFUSER VITE. La décision arrivait APRÈS `setup-python`, `uv`, le
+    cache et Chromium : un marqueur incohérent faisait payer plusieurs
+    minutes d'installation avant d'échouer. Elle ne dépend que du dépôt
+    checkouté, donc elle passe juste après lui.
+
+    Le test porte sur l'ORDRE, pas sur une ligne : il tombe si la décision
+    repasse derrière une installation, quel que soit le nom qu'on lui
+    donne."""
+    steps = _load("tests.yml")["jobs"]["tests"]["steps"]
+    index = {step.get("id") or str(step.get("uses") or step.get("name")): n
+             for n, step in enumerate(steps)}
+    marker = [n for n, step in enumerate(steps) if step.get("id") == "marker"]
+    assert marker, "aucune étape de décision"
+    installations = [n for n, step in enumerate(steps)
+                     if "setup-python" in str(step.get("uses", ""))
+                     or "cache" in str(step.get("uses", ""))
+                     or "install" in str(step.get("name", "")).lower()
+                     or "pip install" in str(step.get("run", ""))]
+    assert installations, "la mise en scène est fausse : aucune installation"
+    assert marker[0] < min(installations), (
+        f"la décision est en position {marker[0]}, après une installation "
+        f"en {min(installations)}")
+    checkout = [n for n, step in enumerate(steps)
+                if "checkout" in str(step.get("uses", ""))][0]
+    assert marker[0] > checkout, "la décision précède le checkout"
+
+
 def test_the_marker_step_exists_and_runs_the_decision_script():
     """L'identifiant `marker` est ce que l'output référence : sans lui,
     l'output serait vide et le contrôle ne démarrerait jamais — en
@@ -300,6 +328,24 @@ def test_no_workflow_inherits_the_whole_secret_store():
 # CE QUI NE BAISSE PAS — permissions, concurrence, marqueur, verrou
 # ============================================================================
 
+def test_a_permissions_policy_is_declared_and_not_merely_inherited():
+    """L'ABSENCE N'EST PAS UNE POLITIQUE. Sans bloc `permissions`, le jeton
+    reçoit ce que le RÉGLAGE DU DÉPÔT accorde par défaut — aujourd'hui la
+    lecture, demain ce que quelqu'un aura changé dans une page de
+    paramètres, sans qu'un seul fichier de ce dépôt ne bouge.
+
+    Le test précédent passait quand le bloc était absent : il vérifiait le
+    contenu d'une déclaration au lieu de vérifier qu'elle existe. Il
+    protégeait donc une propriété que personne ne tenait.
+    """
+    for name in ("tests.yml", "qa.yml"):
+        document = _load(name)
+        assert "permissions" in document, (
+            f"{name} : aucune politique de permissions déclarée — le jeton "
+            "reçoit le défaut du dépôt, qui n'est pas dans ce fichier")
+        assert document["permissions"], name
+
+
 def test_no_workflow_is_granted_a_write_scope():
     """Ni l'un ni l'autre n'écrit quoi que ce soit : ils lisent un diff et
     rendent un verdict."""
@@ -310,6 +356,24 @@ def test_no_workflow_is_granted_a_write_scope():
         for block in blocks:
             for scope, level in (block or {}).items():
                 assert level == "read", (name, scope, level)
+
+
+def test_the_tests_job_receives_no_write_at_all():
+    """La suite ne pousse rien, ne commente rien, ne publie rien. Le seul
+    jeton dont elle a besoin est celui qui lit le dépôt."""
+    document = _load("tests.yml")
+    politique = {**(document.get("permissions") or {}),
+                 **(document["jobs"]["tests"].get("permissions") or {})}
+    assert politique, "le job tests n'a aucune politique effective"
+    assert set(politique.values()) == {"read"}, politique
+
+
+def test_the_quality_job_gets_exactly_the_two_reads_it_needs():
+    """`contents: read` pour lire le dépôt, `checks: read` pour interroger
+    le check `tests` sur ce SHA. Rien d'autre : un scope de plus est un
+    scope de plus exposé sur une machine qui persiste."""
+    politique = _load("qa.yml")["permissions"]
+    assert politique == {"contents": "read", "checks": "read"}, politique
 
 
 def test_the_cancelling_concurrency_lives_in_the_caller_only():
