@@ -70,7 +70,19 @@ PASS, BLOCK = "PASS", "BLOCK"
 # logique que le plafond de 12 fichiers de ce gate — « un lot qui mélange
 # trop de sujets ne se relit pas ». Les deux bougent quand même : plus de
 # morceaux coûtent plus d'appels, chacun doit pouvoir aboutir.
-MAX_DIFF_CHARS = 24_000
+# ABAISSÉ DE 24 000 À 18 000 LE 2026-09-05, après un second « GATE
+# INDISPONIBLE » : un morceau de 21 869 caractères, dense de SEPT fichiers
+# de logique neuve, a rendu une réponse vide. Il était sous la limite —
+# ce n'est donc pas la limite en caractères qui a lâché, c'est la densité :
+# le raisonnement se paie sur le même budget que la réponse, et sept
+# sujets hétérogènes l'épuisent avant le premier mot.
+#
+# POURQUOI 18 000 ET PAS 12 000. À 12 000, le plus gros fichier de test du
+# lot en cours (15 651 caractères) dépasserait SEUL la limite : on
+# multiplierait les appels sans rendre quoi que ce soit plus lisible, et
+# on tomberait dans le refus ci-dessous à chaque livraison. À 18 000, ce
+# même diff se répartit en trois morceaux de 15 000 à 18 000.
+MAX_DIFF_CHARS = 18_000
 
 #: LE PLAFOND DE TAILLE DE LOT, appliqué par le gate lui-même.
 #:
@@ -399,6 +411,32 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
         out("Découper en plusieurs livraisons est PLUS RAPIDE que de "
             "corriger un diff dont la taille rend la revue infinie.")
         out(f"{VERDICT_LINE} {BLOCK}")
+        return 1
+    # UN MORCEAU QU'ON NE PEUT PAS LIRE NE SE JUGE PAS — ET ON LE DIT
+    # AVANT D'APPELER.
+    #
+    # `split_diff` laisse partir SEUL un fichier plus gros que la limite :
+    # le couper au milieu d'un hunk produirait un contexte illisible. Mais
+    # le laisser partir entier reproduit exactement la panne qu'on vient
+    # de payer — le modèle épuise son budget et rend vide. Le gate bloque
+    # donc ici, en NOMMANT le fichier et sa taille : sans ce nom, on
+    # relance en aveugle sur un diff dont on ne sait pas ce qui coince.
+    #
+    # Le remède n'est pas dans ce fichier : c'est de découper la
+    # livraison. Le dire est le seul service que le gate peut rendre.
+    trop_gros = [c for c in chunks if len(c) > MAX_DIFF_CHARS]
+    if trop_gros:
+        out(f"QA: un fichier dépasse à lui seul {MAX_DIFF_CHARS} "
+            "caractères de diff — il ne peut pas être relu d'un bloc, et "
+            "le modèle rendrait vide avant d'écrire un mot.")
+        for chunk in trop_gros:
+            noms = [ln.split(" b/")[-1].strip() for ln in chunk.splitlines()
+                    if ln.startswith("diff --git ")]
+            out(f"  {', '.join(noms) or '(fichier sans en-tête)'} : "
+                f"{len(chunk)} caractères")
+        out("Découper la livraison est PLUS RAPIDE que de relancer une "
+            "revue qui ne peut pas aboutir.")
+        out(f"QA: {BLOCK}  (0/{len(chunks)} morceaux PASS)")
         return 1
     verdicts, texts = [], []
     for i, chunk in enumerate(chunks, 1):

@@ -177,8 +177,8 @@ def test_a_huge_diff_is_CHUNKED_not_truncated():
     lui-même : une revue amputée rend un verdict sur un artefact partiel
     en ayant l'air d'avoir tout lu. On coupe sur les frontières de
     FICHIER et on relit chaque morceau."""
-    a = "diff --git a/one b/one\n" + "+x\n" * (qa.MAX_DIFF_CHARS // 3)
-    b = "diff --git a/two b/two\n" + "+y\n" * (qa.MAX_DIFF_CHARS // 3)
+    a = "diff --git a/one b/one\n" + "+x\n" * (qa.MAX_DIFF_CHARS // 4)
+    b = "diff --git a/two b/two\n" + "+y\n" * (qa.MAX_DIFF_CHARS // 4)
     chunks = qa.split_diff(a + b)
     assert len(chunks) == 2
     # Aucune ligne perdue, et aucune coupe au milieu d'un fichier.
@@ -195,8 +195,8 @@ def test_a_small_diff_is_a_single_chunk():
 def test_every_chunk_must_pass_for_the_gate_to_pass():
     """Un seul morceau qui bloque bloque la livraison : sinon un défaut
     grave se noie dans le volume du reste."""
-    a = "diff --git a/one b/one\n" + "+x\n" * (qa.MAX_DIFF_CHARS // 3)
-    b = "diff --git a/two b/two\n" + "+y\n" * (qa.MAX_DIFF_CHARS // 3)
+    a = "diff --git a/one b/one\n" + "+x\n" * (qa.MAX_DIFF_CHARS // 4)
+    b = "diff --git a/two b/two\n" + "+y\n" * (qa.MAX_DIFF_CHARS // 4)
     seen = []
 
     def call(_p, brief):
@@ -246,8 +246,8 @@ def test_a_block_says_WHY_at_the_end_where_people_read(capsys):
     raison n'est pas lisible depuis la FIN du log est un verdict que
     personne n'applique — la question 3 de la grille du gate (« qui lit
     la sortie ») retournée contre le gate lui-même."""
-    a = "diff --git a/one b/one\n" + "+x\n" * (qa.MAX_DIFF_CHARS // 3)
-    b = "diff --git a/two b/two\n" + "+y\n" * (qa.MAX_DIFF_CHARS // 3)
+    a = "diff --git a/one b/one\n" + "+x\n" * (qa.MAX_DIFF_CHARS // 4)
+    b = "diff --git a/two b/two\n" + "+y\n" * (qa.MAX_DIFF_CHARS // 4)
 
     def call(_p, brief):
         return ("VERDICT: PASS" if "+x" in brief
@@ -614,3 +614,126 @@ def test_a_batch_within_the_cap_is_still_reviewed():
     rc = qa.run_qa(diff=diff, call=lambda p, b: f"{qa.VERDICT_LINE} {qa.PASS}",
                    out=lines.append)
     assert rc == 0, "\n".join(lines)
+
+
+# ============================================================================
+# LA TAILLE D'UN MORCEAU — un juge qui ne peut pas lire ne juge pas
+# ============================================================================
+#
+# Un morceau de 21 869 caractères, dense de sept fichiers de logique neuve,
+# a rendu une réponse VIDE en production le 2026-09-05 : le raisonnement
+# consomme le MÊME budget de sortie que la réponse, et il l'a épuisé avant
+# d'écrire un mot. Le gate a bloqué — sa doctrine — mais il n'avait rien
+# jugé, et les vingt minutes de suite qui précédaient étaient perdues.
+#
+# La limite descend à 18 000. Ce n'est pas un réglage au doigt mouillé :
+# à 24 000 un morceau dense est déjà tombé ; à 12 000 le plus gros fichier
+# de test du lot en cours dépasserait SEUL la limite, ce qui multiplie les
+# appels sans rendre quoi que ce soit plus lisible.
+
+QA_LIMIT = 18_000
+
+
+def _fake_diff(tailles) -> str:
+    """Un diff dont chaque fichier a une taille choisie."""
+    morceaux = []
+    for nom, taille in tailles:
+        entete = f"diff --git a/{nom} b/{nom}\n--- a/{nom}\n+++ b/{nom}\n"
+        corps = "".join(f"+{'x' * 60}\n"
+                        for _ in range(max(1, (taille - len(entete)) // 62)))
+        morceaux.append(entete + corps)
+    return "".join(morceaux)
+
+
+def test_the_chunk_limit_is_eighteen_thousand():
+    """Écrite, pas devinée : un morceau qu'on ne peut pas lire de près ne
+    rend pas un verdict, il rend une panne."""
+    assert qa.MAX_DIFF_CHARS == QA_LIMIT
+
+
+def test_no_chunk_of_a_representative_delivery_exceeds_the_limit():
+    """Le diff du lot en cours, tel qu'il est : quatre fichiers denses."""
+    body = _fake_diff([("tests.yml", 6_013),
+                       ("scripts/ci/historical_manifest.py", 5_861),
+                       ("tests/test_ci_topology.py", 9_316),
+                       ("tests/test_test_scope.py", 15_651)])
+    for chunk in qa.split_diff(body):
+        assert len(chunk) <= QA_LIMIT, len(chunk)
+
+
+def test_every_file_appears_exactly_once_across_the_chunks():
+    """Un fichier dans deux morceaux serait jugé deux fois ; dans aucun, il
+    passerait sans être lu."""
+    noms = [f"f{n}.py" for n in range(9)]
+    body = _fake_diff([(nom, 4_000) for nom in noms])
+    vus = [ligne.split(" b/")[-1].strip()
+           for chunk in qa.split_diff(body)
+           for ligne in chunk.splitlines() if ligne.startswith("diff --git ")]
+    assert sorted(vus) == sorted(noms), vus
+    assert len(vus) == len(set(vus))
+
+
+def test_nothing_is_lost_or_duplicated_and_the_order_holds():
+    """Recoller les morceaux doit rendre le diff, à l'octet près et dans
+    l'ordre : une revue qui lit autre chose que ce qui est livré ne juge
+    pas la livraison."""
+    body = _fake_diff([("a.py", 7_000), ("b.py", 7_000), ("c.py", 7_000),
+                       ("d.py", 2_000)])
+    assert "".join(qa.split_diff(body)) == body
+
+
+def test_a_single_file_larger_than_the_limit_blocks_before_any_model_call():
+    """LE CAS QUE LA DÉCOUPE NE PEUT PAS RÉSOUDRE. Couper un fichier au
+    milieu d'un hunk produirait un contexte illisible ; le laisser partir
+    entier reproduirait la panne — c'est exactement ce qui a rendu une
+    réponse vide. Le gate refuse AVANT d'appeler le modèle, en nommant le
+    fichier et sa taille : sans ce nom, on relance en aveugle."""
+    appels, dit = [], []
+    body = _fake_diff([("tests/enorme.py", 25_000)])
+    code = qa.run_qa(call=lambda p, b: appels.append(p) or "VERDICT: PASS",
+                     diff=body, out=dit.append)
+    sortie = "\n".join(dit)
+    assert code == 1, sortie
+    assert appels == [], "le modèle a été appelé sur un morceau illisible"
+    assert "tests/enorme.py" in sortie
+    assert str(qa.MAX_DIFF_CHARS) in sortie
+    assert f"QA: {qa.BLOCK}" in sortie
+
+
+def test_an_empty_answer_is_still_a_block():
+    """Inchangé, et il faut le revérifier après avoir touché la découpe :
+    une panne n'est pas un verdict."""
+    dit = []
+    code = qa.run_qa(call=lambda _p, _b: qa.EMPTY_ANSWER,
+                     diff=_fake_diff([("a.py", 500)]), out=dit.append)
+    assert code == 1
+    assert f"QA: {qa.BLOCK}" in "\n".join(dit)
+
+
+def test_one_blocking_chunk_blocks_the_whole_verdict():
+    """Un morceau qui bloque bloque tout : le verdict global n'est pas une
+    majorité."""
+    reponses = iter(["VERDICT: PASS", "VERDICT: BLOCK", "VERDICT: PASS"])
+    dit = []
+    body = _fake_diff([("a.py", 12_000), ("b.py", 12_000), ("c.py", 12_000)])
+    code = qa.run_qa(call=lambda _p, _b: next(reponses), diff=body,
+                     out=dit.append)
+    assert code == 1
+    assert f"QA: {qa.BLOCK}" in "\n".join(dit)
+
+
+def test_the_verdict_passes_only_when_every_chunk_passed():
+    dit = []
+    body = _fake_diff([("a.py", 12_000), ("b.py", 12_000), ("c.py", 12_000)])
+    code = qa.run_qa(call=lambda _p, _b: "rien\nVERDICT: PASS", diff=body,
+                     out=dit.append)
+    assert code == 0, "\n".join(dit)
+    assert f"QA: {qa.PASS}" in "\n".join(dit)
+
+
+def test_the_output_budget_and_the_single_model_do_not_move():
+    """Deux remèdes existaient ; on choisit celui qui rend le morceau
+    relisible, pas celui qui achète la place d'écrire un avis sur ce qu'on
+    n'a pas pu lire. Et toujours un seul modèle, sans repli."""
+    assert qa.QA_MAX_TOKENS == 24_000
+    assert qa.QA_MODEL == "claude-sonnet-5"
