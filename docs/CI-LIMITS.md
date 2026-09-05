@@ -118,6 +118,71 @@ suite verte est ce que ce dépôt refuse depuis le 2026-08-15. Mais cela veut
 dire qu'une suite bloquée bloque tout, et que le diagnostic se fait sur la
 suite, pas sur le gate.
 
+## La carte des dépendances historiques — observée, pas déduite
+
+Le job de tests met une vingtaine de minutes, dont l'essentiel dans **une**
+validation historique : `tests/test_e2_adapter.py` rejoue l'archive
+committée `data/hl/` à travers le moteur de recherche. Économiser cette
+validation quand une livraison ne la touche pas suppose de savoir
+exactement ce dont elle dépend. `tests/HISTORICAL-MANIFEST.json` est cette
+carte.
+
+**Rien ici n'active de chemin rapide.** Le routage `normal`/`full` n'existe
+pas encore : `.github/workflows/tests.yml` est **identique octet pour
+octet** à celui de `main`, la suite complète tourne comme avant, et aucun
+décideur ne lit cette carte. L'activation est reportée à la livraison
+suivante, après relecture de la carte.
+
+| ensemble | ce que c'est | angle mort qu'il ferme |
+|---|---|---|
+| `historical` | le module de la validation | — |
+| `closure` | les modules de production **réellement chargés**, lus dans `sys.modules` en fin de session | l'AST ne voit ni les imports dynamiques ni les `__init__.py` de paquet : il annonçait 11 fichiers, la session en charge **13** |
+| `files` | **tous** les fichiers du dépôt réellement ouverts, avec leur SHA-256 — 24 | deux filtres successifs mentaient : d'abord un simple préfixe `data/hl/` présenté comme une preuve, puis un filtre `data/` qui laissait dehors les **23** autres fichiers ouverts (rapports `docs/machine/e2/`, registres, lectures `docs/v5/`) |
+| `dirs` | les répertoires **énumérés**, empreints par leur **composition** — 6 | `docs/machine/e2/` est parcouru par un `glob("*INVALID*.json")` dont le résultat EST le sujet de l'assertion : ajouter ou retirer un fichier là change ce que la validation observe, sans qu'aucun contenu n'ait bougé. Une empreinte de contenu ne peut pas voir ça |
+| `anchors` | le hook d'audit et son générateur | sans eux, on affaiblit l'observation sans qu'une empreinte ne bouge |
+
+**Une limite, nommée plutôt qu'ignorée.** L'observation commence quand
+`tests/conftest.py` est importé : ce que pytest lit AVANT — `pyproject.toml`,
+sa propre configuration — est hors de portée du hook et n'entre pas dans la
+carte. Le couvrir demanderait d'armer le hook avant pytest.
+
+**Conséquence à connaître pour la suite.** Six répertoires sont énumérés,
+dont `tests` et quatre paquets de `src/` : y **ajouter** un fichier change
+l'empreinte de composition et périmera la carte. Quand un décideur s'en
+servira, ces livraisons paieront la suite complète. Les fichiers qu'une
+liste blanche pourrait un jour porter — marqueur et documents — ne vivent
+dans aucun de ces répertoires.
+
+**Le manifeste est produit dans le processus qui fait le travail.** Un hook
+d'audit Python, armé *seulement* par une variable d'environnement — jamais
+par une inspection des marqueurs, qui dépendrait de l'ordre de collecte —,
+capte **trois** événements : `open`, `os.listdir` et `os.scandir`. `open`
+seul manquait tout ce qui passe par un parcours de répertoire.
+
+Chaque chemin observé est **normalisé** avant toute comparaison : l'événement
+rend le chemin tel que l'appelant l'a écrit, relatif ici, absolu là. Un
+chemin qu'on ne sait pas résoudre ne devient jamais silencieusement
+« aucune lecture » : il fait échouer la session.
+
+**La collecte historique est ciblée sur les modules déclarés.**
+`pytest tests -m historical` collecte toute la suite avant de désélectionner,
+donc importe tout : `sys.modules` contenait alors **103** modules de
+production — la clôture du *processus*, pas celle de la validation.
+
+**Régénérer coûte une validation historique complète**
+(`scripts/ci/historical_manifest.py --write`). C'est ce que « observé » veut
+dire : on ne peut pas lire dans un fichier ce qu'un processus chargera. La
+régénération est déterministe — deux passes rendent le même fichier à
+l'octet près.
+
+**La définition d'« historique », écrite pour qu'elle ne dérive pas.** Est
+historique un module qui rejoue **l'archive committée** (`data/hl/`) à
+travers le moteur de recherche, et dont le coût est donc réellement payé en
+intégration continue. `tests/test_m1_adapter.py` lit une archive
+d'exploration absente du dépôt (`data/binance/`) : ses deux contrôles de
+parité **sautent** partout où l'archive manque, et le fichier entier coûte
+4,4 s. Il reste dans la suite normale.
+
 ## Qui répond de quoi
 
 | preuve | instrument | où |

@@ -21,4 +21,11 @@ markers = [
     # LICENCE of the S2 driver, and a licence that only runs when someone
     # remembers to ask for it is not a licence.
     "slow: reads the real archive and runs the engine (tens of seconds)",
+    # LA VALIDATION HISTORIQUE — l'archive réelle rejouée par le moteur de
+    # recherche. Elle pèse à elle seule l'essentiel des vingt minutes du
+    # job de tests. Elle n'est JAMAIS sautée par défaut : `pytest tests`
+    # la collecte comme le reste. Ce sont les deux invocations de la CI qui
+    # la séparent — `-m "not historical"` puis `-m historical` —, et leur
+    # somme est exactement la population de référence.
+    "historical: replays the committed archive through the research engine",
 ]
