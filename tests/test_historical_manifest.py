@@ -46,19 +46,6 @@ _spec.loader.exec_module(HOOK)
 #: COMPOSITION d'un répertoire, pas sur un contenu.
 SECTIONS = ("historical", "anchors", "closure", "files")
 
-#: L'EMPREINTE DE `.github/workflows/tests.yml` SUR LA BASE `08f6707`,
-#: vérifiée identique au fichier de la branche. Elle protège l'état
-#: ANTÉRIEUR à 1b-B : cette livraison installe une carte et n'active aucun
-#: routage.
-#:
-#: Quand 1b-B modifiera volontairement le workflow, cette preuve devra être
-#: REMPLACÉE dans le même commit par les tests comportementaux du routage
-#: `normal`/`full` — jamais actualisée en silence. Une constante qu'on
-#: rafraîchit sans rien prouver d'autre est un garde qu'on désarme.
-TESTS_YML_SUR_MAIN = (
-    "43bc1e36f609c9780e321066820aea5370cbd4dbdb5513772f0daaa7f751d7a7")
-
-
 def _manifest() -> dict:
     return json.loads(MANIFEST.read_text(encoding="utf-8"))
 
@@ -186,7 +173,9 @@ def test_the_composition_of_an_enumerated_directory_is_fingerprinted():
     for relative, digest in manifest["dirs"].items():
         path = REPO / relative
         assert path.is_dir(), relative
-        noms = "\n".join(sorted(__import__("os").listdir(path)))
+        bruit = set(manifest["dir_noise"])
+        noms = "\n".join(sorted(n for n in __import__("os").listdir(path)
+                                if n not in bruit))
         attendu = hashlib.sha256(noms.encode("utf-8")).hexdigest()
         assert digest == attendu, relative
 
@@ -214,27 +203,31 @@ def test_adding_a_file_to_an_enumerated_directory_changes_the_map(tmp_path):
         "un fichier de plus ne change pas l'empreinte de composition")
 
 
-def test_the_manifest_declares_no_operational_fast_path():
-    """CETTE LIVRAISON N'ACTIVE RIEN. La liste blanche est DÉCLARÉE — le
-    hook s'en sert pour refuser une session historique qui lirait un
-    fichier autorisé — mais aucun décideur ne la consomme : il n'existe pas
-    encore, `tests.yml` n'a pas bougé, et la suite complète tourne comme
-    avant."""
-    assert not (REPO / "scripts" / "ci" / "test_scope.sh").exists()
-    # L'AUTORITÉ EST L'IDENTITÉ DES OCTETS, sans dépendre d'une référence
-    # git. La première version comparait à `origin/main`, que la CI ne
-    # possède pas — checkout en `fetch-depth: 2` : `git diff` rendait 128
-    # (référence absente), pas 1 (différent). Un test qui dépend de ce que
-    # l'environnement a fetché mesure l'environnement, pas le code.
-    workflow = REPO / ".github" / "workflows" / "tests.yml"
-    assert hashlib.sha256(workflow.read_bytes()).hexdigest() == \
-        TESTS_YML_SUR_MAIN, (
-            "tests.yml a bougé — cette livraison ne doit toucher aucun "
-            "câblage")
-    texte = workflow.read_text(encoding="utf-8")
-    assert "not historical" not in texte         # auxiliaire, pas autoritatif
-    assert "test_scope" not in texte
-    assert "OI_HISTORICAL_AUDIT" not in texte
+def test_the_routing_is_now_wired_and_the_transient_pin_is_gone():
+    """L'EMPREINTE TRANSITOIRE A ÉTÉ REMPLACÉE, PAS ACTUALISÉE.
+
+    1b-A épinglait le SHA-256 de `tests.yml` pour prouver qu'aucun routage
+    n'existait encore. Cette constante portait sa propre règle de
+    succession : quand le routage arriverait, la preuve devrait être
+    REMPLACÉE dans le même commit par des tests comportementaux — jamais
+    rafraîchie en silence, parce qu'une constante qu'on met à jour sans
+    rien prouver d'autre est un garde qu'on désarme en le laissant vert.
+
+    Voici le remplacement : le décideur existe, le workflow l'appelle, et
+    ce que le routage FAIT est éprouvé par
+    `tests/test_ci_topology.py` — invocations, sélection, codes de sortie —
+    et par `tests/test_test_scope.py` pour la décision elle-même.
+    """
+    assert (REPO / "scripts" / "ci" / "test_scope.sh").is_file()
+    # La DÉFINITION, pas le texte : chercher la chaîne dans la source
+    # trouvait cette ligne-ci, et le test se contredisait lui-même.
+    assert "TESTS_YML_SUR_MAIN" not in globals(), (
+        "l'empreinte transitoire est encore définie : elle devait être "
+        "remplacée par les tests comportementaux, pas conservée")
+    workflow = (REPO / ".github" / "workflows" / "tests.yml").read_text(
+        encoding="utf-8")
+    assert "test_scope.sh" in workflow
+    assert 'not historical' in workflow and "-m historical" in workflow
 
 
 def test_the_declared_whitelist_is_disjoint_from_every_observed_dependency():
@@ -244,7 +237,11 @@ def test_the_declared_whitelist_is_disjoint_from_every_observed_dependency():
     manifest = _manifest()
     blanche = set(manifest["whitelist"])
     assert blanche, "liste vide — la disjonction ne dirait rien"
-    for section in SECTIONS:
+    # `dirs` COMPRIS : un fichier autorisé qui vivrait dans un répertoire
+    # énuméré changerait sa composition en changeant, donc la validation
+    # historique le verrait — l'autoriser reviendrait à économiser sur un
+    # changement qu'elle observe.
+    for section in SECTIONS + ("dirs",):
         assert blanche.isdisjoint(set(manifest[section])), section
     for relative in blanche:
         path = REPO / relative

@@ -53,6 +53,18 @@ MANIFEST = REPO / "tests" / "HISTORICAL-MANIFEST.json"
 #: manifeste ne dicte pas la sienne.
 VERSION = 2
 
+#: LES NOMS QU'UNE COMPOSITION DE RÉPERTOIRE IGNORE.
+#:
+#: `os.listdir` rend aussi les caches. Un `__pycache__` créé par un import
+#: changerait l'empreinte de composition sans qu'aucune dépendance n'ait
+#: bougé : la carte serait périmée selon que la suite a tourné ou non, et
+#: le chemin rapide deviendrait inatteignable. Fail-closed pour du bruit
+#: n'est pas de la prudence, c'est un garde qui ne discrimine plus rien.
+#:
+#: La liste vit ICI et voyage dans le manifeste : le hook qui l'écrit et le
+#: décideur qui la relit lisent la même — deux surfaces, une vérité.
+DIR_NOISE = ("__pycache__", ".pytest_cache", ".git")
+
 HISTORICAL = ("tests/test_e2_adapter.py",)
 
 #: LA DÉFINITION, ÉCRITE. Est « historique » un module qui rejoue
@@ -129,7 +141,8 @@ def build() -> dict:
     """
     return {"version": VERSION,
             "whitelist": list(WHITELIST),
-            "historical": list(HISTORICAL)}
+            "historical": list(HISTORICAL),
+            "dir_noise": list(DIR_NOISE)}
 
 
 def main() -> int:

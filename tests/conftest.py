@@ -51,7 +51,8 @@ def _declarations() -> dict:
     spec.loader.exec_module(module)
     return {"version": module.VERSION,
             "whitelist": list(module.WHITELIST),
-            "historical": list(module.HISTORICAL)}
+            "historical": list(module.HISTORICAL),
+            "dir_noise": list(module.DIR_NOISE)}
 
 
 def _ecarts(fresh: dict, stored: dict) -> dict:
@@ -214,7 +215,7 @@ def observed_files(touched=None, deja=()) -> dict:
     return dict(sorted(found.items()))
 
 
-def observed_dirs(touched=None) -> dict:
+def observed_dirs(touched=None, bruit=()) -> dict:
     """LES RÉPERTOIRES ÉNUMÉRÉS, et l'empreinte de LEUR COMPOSITION.
 
     `docs/machine/e2/` est parcouru par `glob("*INVALID*.json")`, et le
@@ -235,7 +236,12 @@ def observed_dirs(touched=None) -> dict:
         if not path.is_dir():
             continue
         try:
-            noms = "\n".join(sorted(os.listdir(path)))
+            # LES CACHES NE SONT PAS UNE DÉPENDANCE. Un `__pycache__` créé
+            # par un import changerait l'empreinte sans qu'aucune
+            # dépendance n'ait bougé : la carte serait périmée selon que la
+            # suite a tourné ou non, et le chemin rapide inatteignable.
+            noms = "\n".join(sorted(n for n in os.listdir(path)
+                                    if n not in set(bruit)))
         except OSError:
             continue
         found[relative] = hashlib.sha256(noms.encode("utf-8")).hexdigest()
@@ -254,8 +260,9 @@ def observed_manifest(static: dict) -> dict:
             "historical": historical,
             "anchors": anchors,
             "closure": closure,
+            "dir_noise": list(static["dir_noise"]),
             "files": observed_files(deja=deja),
-            "dirs": observed_dirs()}
+            "dirs": observed_dirs(bruit=static["dir_noise"])}
 
 
 def pytest_sessionfinish(session, exitstatus):
