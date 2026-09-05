@@ -118,6 +118,56 @@ suite verte est ce que ce dépôt refuse depuis le 2026-08-15. Mais cela veut
 dire qu'une suite bloquée bloque tout, et que le diagnostic se fait sur la
 suite, pas sur le gate.
 
+## Deux invocations, et la validation historique exécutée UNE fois
+
+Depuis le 2026-09-05, le job de tests décide d'abord **quelle suite cette
+livraison paie**, puis l'exécute :
+
+```
+scope=normal   pytest -m "not historical"                     (une invocation)
+scope=full     pytest -m "not historical"  PUIS  pytest -m historical
+```
+
+`pytest tests` suivi de `pytest -m historical` exécuterait la validation
+historique **deux fois** — la première l'inclut déjà. La séparation est donc
+`not historical` puis `historical`, dans deux processus, et leur somme est
+**exactement** la population de référence : sans perte et sans doublon, ce
+que des tests vérifient nommément, par comparaison des identifiants de test
+et non par comptage.
+
+**La décision est fail-closed, et le sens compte.** La seule réponse qui
+économise est `normal`, et elle exige que TOUT soit connu : chaque chemin du
+diff dans la liste blanche, chaque statut une simple modification, chaque
+empreinte du manifeste conforme. Renommage, suppression, diff vide, base de
+fusion introuvable, erreur git, manifeste périmé, chemin inconnu →
+**`full`**. `TEST_SCOPE_FORCE=full` peut demander plus ; **aucun
+interrupteur ne force `normal`** — un interrupteur qui économise est un
+interrupteur qui, un jour, économisera la mauvaise fois.
+
+**La liste blanche ne préautorise aucun fichier absent.** Elle ne contient
+que des fichiers qui existent, jamais un répertoire ni un motif. Un fichier à
+venir n'y figure pas : une liste fermée n'accorde pas aujourd'hui une
+permission à un contenu que personne n'a lu, et sa création rend `full`.
+
+**Le manifeste `tests/HISTORICAL-MANIFEST.json`** porte les trois ensembles
+et leurs empreintes : les modules historiques, la **fermeture transitive** de
+leurs imports du projet, et les préfixes de données qu'ils lisent. La liste
+blanche est disjointe des trois — si un fichier autorisé était lu par la
+validation historique, le modifier sauterait précisément le contrôle qui en
+dépend.
+
+**Le manifeste est vérifié dans le processus qui a fait le travail.** Un hook
+d'audit Python, armé *seulement* pour l'invocation historique par une
+variable d'environnement — jamais par une inspection des marqueurs, qui
+dépendrait de l'ordre de collecte —, observe ce que ce processus ouvre
+réellement et refuse la session s'il a lu un fichier de la liste blanche, ou
+si une empreinte a bougé.
+
+**Ce que cette séparation n'accélère pas.** Elle ne réduit d'aucune seconde
+le coût de la validation historique elle-même, et rien n'a été retiré, sauté
+ni allégé pour faire baisser un chiffre. Une livraison qui touche le code
+paie exactement ce qu'elle payait avant.
+
 ## Qui répond de quoi
 
 | preuve | instrument | où |

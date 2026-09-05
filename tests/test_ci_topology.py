@@ -167,48 +167,129 @@ def test_the_checkout_fetches_the_parent_the_decision_needs():
     """La décision compare le commit de tête à son PREMIER PARENT : sans
     lui, git présente la tête comme un commit racine, et tout fichier
     présent paraîtrait ajouté. `fetch-depth: 2` est la profondeur exacte
-    que cette comparaison demande."""
+    que la comparaison à la base de fusion demande — une branche de
+    plusieurs commits se juge ENTIÈRE, pas sur son dernier commit."""
     steps = _load("tests.yml")["jobs"]["tests"]["steps"]
     checkout = [step for step in steps
                 if str(step.get("uses", "")).startswith("actions/checkout")]
     assert len(checkout) == 1, checkout
-    assert checkout[0]["with"]["fetch-depth"] == 2
+    assert checkout[0]["with"]["fetch-depth"] == 0, (
+        "la décision de périmètre compare à la base de fusion avec main : "
+        "une branche de plusieurs commits doit être jugée entière")
 
 
-def test_the_decision_is_published_as_an_output_of_the_tests_job():
-    """Elle est calculée dans le job qui a déjà l'arbre, et publiée. Le
-    job appelé n'a pas à la recalculer — et surtout pas à la deviner."""
-    job = _load("tests.yml")["jobs"]["tests"]
-    assert job["outputs"] == {
-        "qa_requested": "${{ steps.marker.outputs.qa_requested }}"}
+def test_the_tests_job_publishes_no_dead_output():
+    """LA PREMIÈRE DETTE DU LOT PRÉCÉDENT. `qa_requested` était publié en
+    sortie du job et consommé NULLE PART depuis que le job appelé n'a plus
+    de `if` : le code de sortie de l'étape est l'unique autorité. Une
+    sortie que personne ne lit est une seconde surface qui peut diverger de
+    la vérité qu'elle prétend porter — la classe de défaut que ce dépôt
+    paie en boucle."""
+    assert "outputs" not in _load("tests.yml")["jobs"]["tests"]
+    for line in _code_lines("tests.yml"):
+        assert not ("qa_requested" in line and "GITHUB_OUTPUT" in line), line
 
 
-def test_the_marker_decision_comes_before_any_installation():
-    """REFUSER VITE. La décision arrivait APRÈS `setup-python`, `uv`, le
-    cache et Chromium : un marqueur incohérent faisait payer plusieurs
-    minutes d'installation avant d'échouer. Elle ne dépend que du dépôt
-    checkouté, donc elle passe juste après lui.
+def test_the_marker_decision_is_immediately_after_the_checkout():
+    """LA SECONDE DETTE DU LOT PRÉCÉDENT. Le test d'avant cherchait des
+    NOMS d'étapes contenant « install », « cache », « setup-python » — une
+    liste de motifs, donc la même faute d'un cran plus bas : une
+    installation nommée autrement ne l'aurait pas fait rougir.
 
-    Le test porte sur l'ORDRE, pas sur une ligne : il tombe si la décision
-    repasse derrière une installation, quel que soit le nom qu'on lui
-    donne."""
+    L'invariant exact ne demande aucune liste : la décision est l'étape qui
+    SUIT IMMÉDIATEMENT le checkout. Rien ne peut se glisser entre les deux
+    sans le faire tomber, quel que soit son nom."""
     steps = _load("tests.yml")["jobs"]["tests"]["steps"]
-    index = {step.get("id") or str(step.get("uses") or step.get("name")): n
-             for n, step in enumerate(steps)}
-    marker = [n for n, step in enumerate(steps) if step.get("id") == "marker"]
-    assert marker, "aucune étape de décision"
-    installations = [n for n, step in enumerate(steps)
-                     if "setup-python" in str(step.get("uses", ""))
-                     or "cache" in str(step.get("uses", ""))
-                     or "install" in str(step.get("name", "")).lower()
-                     or "pip install" in str(step.get("run", ""))]
-    assert installations, "la mise en scène est fausse : aucune installation"
-    assert marker[0] < min(installations), (
-        f"la décision est en position {marker[0]}, après une installation "
-        f"en {min(installations)}")
     checkout = [n for n, step in enumerate(steps)
-                if "checkout" in str(step.get("uses", ""))][0]
-    assert marker[0] > checkout, "la décision précède le checkout"
+                if "checkout" in str(step.get("uses", ""))]
+    marker = [n for n, step in enumerate(steps) if step.get("id") == "marker"]
+    assert len(checkout) == 1 and len(marker) == 1, (checkout, marker)
+    assert marker[0] == checkout[0] + 1, (
+        f"la décision est en position {marker[0]}, le checkout en "
+        f"{checkout[0]} — une étape s'est glissée entre les deux")
+
+
+# ============================================================================
+# LES DEUX INVOCATIONS — et la validation historique exécutée UNE fois
+# ============================================================================
+
+def _suite_step() -> dict:
+    steps = _load("tests.yml")["jobs"]["tests"]["steps"]
+    running = [step for step in steps
+               if "pytest" in str(step.get("run", ""))]
+    assert len(running) == 1, [step.get("name") for step in running]
+    return running[0]
+
+
+def test_the_scope_decision_has_its_own_step_before_the_suite():
+    """Elle est calculée, publiée dans le journal, et elle précède la
+    suite : décider après avoir payé n'économise rien."""
+    steps = _load("tests.yml")["jobs"]["tests"]["steps"]
+    scope = [n for n, step in enumerate(steps)
+             if "test_scope.sh" in str(step.get("run", ""))]
+    suite = [n for n, step in enumerate(steps)
+             if "pytest" in str(step.get("run", ""))]
+    assert scope and suite and scope[0] < suite[0], (scope, suite)
+
+
+def test_the_scope_step_refuses_any_answer_it_did_not_expect():
+    """`scope=normal` ou `scope=full`, et rien d'autre. Une sortie
+    inattendue fait rougir le job — elle ne se range pas du côté qui
+    arrange."""
+    steps = _load("tests.yml")["jobs"]["tests"]["steps"]
+    scope = [step for step in steps
+             if "test_scope.sh" in str(step.get("run", ""))][0]["run"]
+    assert "scope=normal" in scope and "scope=full" in scope
+    assert "exit 1" in scope
+
+
+def test_the_normal_suite_never_runs_the_historical_validation():
+    """L'invocation normale porte `-m "not historical"`. Sans elle, le mode
+    normal paierait exactement ce qu'il prétend économiser."""
+    run = _suite_step()["run"]
+    assert 'not historical' in run
+
+
+def test_the_historical_validation_runs_exactly_once_and_isolated():
+    """LE PIÈGE NOMMÉ. `pytest tests` suivi de `pytest -m historical`
+    exécuterait la validation historique DEUX fois — la première l'inclut
+    déjà. Le mode complet est donc `-m "not historical"` PUIS
+    `-m historical`, dans deux processus, et la somme est exactement la
+    population de référence."""
+    run = _suite_step()["run"]
+    assert "-m historical" in run or "-m 'historical'" in run
+    lignes = [ln for ln in run.splitlines() if "-m pytest" in ln]
+    assert len(lignes) == 2, [ln.strip() for ln in lignes]
+    for ligne in lignes:
+        assert "not historical" in ligne or "-m historical" in ligne, (
+            f"une invocation pytest sans sélection : {ligne.strip()}")
+
+
+def test_both_exit_codes_stay_blocking():
+    """Deux invocations, deux codes de sortie, et aucun des deux ne se
+    perd : `set -o pipefail` et une capture explicite — jamais un `|| true`,
+    jamais un `;` qui avale le premier."""
+    run = _suite_step()["run"]
+    executables = [ln for ln in run.splitlines()
+                   if not ln.lstrip().startswith("#")]
+    assert "set -o pipefail" in run
+    for ligne in executables:
+        assert "|| true" not in ligne, ligne
+    assert any("PYTEST_RC" in ln and "exit" in ln for ln in executables), (
+        "le code de sortie de la suite ne remonte nulle part")
+    assert any("HIST_RC" in ln for ln in executables), (
+        "le code de sortie de la validation historique se perd")
+
+
+def test_the_audit_hook_is_armed_only_for_the_historical_invocation():
+    """Le hook d'audit observe le processus historique. L'armer pour la
+    suite normale la ferait payer une instrumentation dont elle n'a pas
+    besoin, et rendrait le verdict dépendant de l'ordre d'exécution."""
+    run = _suite_step()["run"]
+    lignes = [ln for ln in run.splitlines() if "OI_HISTORICAL_AUDIT" in ln]
+    assert lignes, "le hook n'est armé nulle part"
+    for ligne in lignes:
+        assert "historical" in ligne and "not historical" not in ligne, ligne
 
 
 def test_the_marker_step_exists_and_runs_the_decision_script():
@@ -229,11 +310,10 @@ def test_the_marker_step_refuses_any_output_it_did_not_expect():
     steps = _load("tests.yml")["jobs"]["tests"]["steps"]
     run = [step for step in steps if step.get("id") == "marker"][0]["run"]
     assert "qa_requested=true" in run and "qa_requested=false" in run
-    assert "GITHUB_OUTPUT" in run
-    ecriture = [ln for ln in run.splitlines() if "GITHUB_OUTPUT" in ln][0]
-    garde = run[:run.index(ecriture)]
-    assert "exit 1" in garde, (
-        "rien ne refuse une sortie inattendue AVANT de l'écrire")
+    assert run.count("exit 1") >= 2, (
+        "rien ne refuse une sortie inattendue")
+    assert "GITHUB_OUTPUT" not in run, (
+        "la décision ne se publie plus : le code de sortie est l'autorité")
 
 
 @pytest.mark.parametrize("forbidden", ["failure(", "!cancelled(",

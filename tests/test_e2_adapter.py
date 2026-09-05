@@ -19,6 +19,18 @@ from pathlib import Path
 
 import pytest
 
+#: TOUTE CE MODULE EST LA VALIDATION HISTORIQUE. Il rejoue l'archive réelle
+#: `data/hl/` à travers le moteur de recherche, et il pèse à lui seul
+#: l'essentiel des vingt minutes du job de tests.
+#:
+#: Le marqueur ne le SAUTE pas : `pytest tests` le collecte comme avant. Il
+#: le rend SÉPARABLE, pour que la CI puisse l'exécuter dans son propre
+#: processus — une fois, et une seule. Le manifeste
+#: `tests/HISTORICAL-MANIFEST.json` nomme ce module et la fermeture
+#: transitive de ses imports ; un test vérifie que les deux surfaces
+#: s'accordent.
+pytestmark = pytest.mark.historical
+
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 

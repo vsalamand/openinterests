@@ -1,0 +1,28 @@
+{
+ "version": 1,
+ "whitelist": [
+  "deploy/.qa",
+  "docs/CI-LIMITS.md",
+  "docs/PILOTAGE.md",
+  ".claude/skills/ship/SKILL.md"
+ ],
+ "reads": [
+  "data/hl/"
+ ],
+ "historical": {
+  "tests/test_e2_adapter.py": "7910fee15f06edad0d80297bc404ffa61497b5a81990c433df62955e3e52b17a"
+ },
+ "closure": {
+  "src/openinterests/research/exp1/__init__.py": "e3ce3db68271855c7635963941764dbef57c5669020c3a3013896633188e715e",
+  "src/openinterests/research/exp1/data.py": "cef4e11c738ef75c71c40c31d87a8a57e56d47a565654e6a7b0efc3b9247c17a",
+  "src/openinterests/research/exp1/engine.py": "4f636002ca9bc28eafc96c5fd188f47df54c8814f3c2c9e957ece9deb0b6aaf7",
+  "src/openinterests/research/exp1/exp2.py": "2b72d66e7ef4b29476e593fe779b8feb17576ba21222d94dbac98a55058a58e1",
+  "src/openinterests/research/exp1/run.py": "6ec3f684ec59836f637fdf96581fd9b7e991ff33d3c2c6031ea2fa8d42076739",
+  "src/openinterests/research/exp1/signals.py": "08b86aff8b1fd26c8fd236213935ff47257c326cc6dfbc9ed9b63504db017710",
+  "src/openinterests/research/exp1/stats.py": "5af7c9e9e924d067c1648addd32a7b9a2f86f56b7bdeb22a8463f163ebc9cda4",
+  "src/openinterests/research/exp1/universe.py": "5701da4069a2963f30f9c4f3405bf32e7e251882c16017c4c42ce21fdd2874eb",
+  "src/openinterests/research/machine/__init__.py": "8f793fd74f9292ace2e0a793f7c45b4dbd9afbd3f1b814b5f46bb5e10a2ba68e",
+  "src/openinterests/research/machine/exp1_adapter.py": "feb5f6bca5362d7f6ad5f22542d0771eb85de9d4c64186cde6ad4d3cc5442f05",
+  "src/openinterests/research/machine/stress.py": "4cbd9cd424eb5d552a5c7761853ffeea0564bc2fd29846f99857289e09b66c5e"
+ }
+}
