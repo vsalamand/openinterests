@@ -46,6 +46,18 @@ _spec.loader.exec_module(HOOK)
 #: COMPOSITION d'un répertoire, pas sur un contenu.
 SECTIONS = ("historical", "anchors", "closure", "files")
 
+#: L'EMPREINTE DE `.github/workflows/tests.yml` SUR LA BASE `08f6707`,
+#: vérifiée identique au fichier de la branche. Elle protège l'état
+#: ANTÉRIEUR à 1b-B : cette livraison installe une carte et n'active aucun
+#: routage.
+#:
+#: Quand 1b-B modifiera volontairement le workflow, cette preuve devra être
+#: REMPLACÉE dans le même commit par les tests comportementaux du routage
+#: `normal`/`full` — jamais actualisée en silence. Une constante qu'on
+#: rafraîchit sans rien prouver d'autre est un garde qu'on désarme.
+TESTS_YML_SUR_MAIN = (
+    "43bc1e36f609c9780e321066820aea5370cbd4dbdb5513772f0daaa7f751d7a7")
+
 
 def _manifest() -> dict:
     return json.loads(MANIFEST.read_text(encoding="utf-8"))
@@ -109,11 +121,9 @@ def test_no_declared_prefix_is_presented_as_a_proof():
 
 
 def test_the_map_holds_every_repository_file_touched_not_only_the_archive():
-    """LE SECOND FILTRE QUI MENTAIT. Le filtre `data/` laissait dehors les
-    23 autres fichiers du dépôt que la validation ouvre — rapports
-    `docs/machine/e2/`, registres, lectures `docs/v5/`. Les modifier ne
-    périmait rien, et une carte partielle autorise à économiser sur le
-    reste."""
+    """LE SECOND FILTRE QUI MENTAIT. `data/` laissait dehors les 23 autres
+    fichiers que la validation ouvre : les modifier ne périmait rien, et
+    une carte partielle autorise à économiser sur le reste."""
     fichiers = set(_manifest()["files"])
     assert {f for f in fichiers if f.startswith("data/hl/")}, "archive absente"
     for attendu in ("docs/PREREGISTRATIONS.jsonl",
@@ -126,17 +136,11 @@ def test_the_map_holds_every_repository_file_touched_not_only_the_archive():
 
 
 def test_what_the_hook_cannot_see_is_named_rather_than_ignored():
-    """UNE LIMITE, ÉCRITE. L'observation commence quand `conftest.py` est
-    importé. Tout ce que pytest lit AVANT — `pyproject.toml`, sa propre
-    configuration — est hors de portée du hook, et n'apparaît donc pas
-    dans la carte.
-
-    Ce n'est pas un trou qu'on cache : c'est une frontière qu'on nomme.
-    Un `pyproject.toml` modifié ne périme pas la carte, et il faudra s'en
-    souvenir le jour où un décideur s'appuiera dessus. La couvrir
-    demanderait d'armer le hook avant pytest, ce qui n'est pas dans le
-    périmètre de cette livraison.
-    """
+    """UNE LIMITE, ÉCRITE. L'observation commence à l'import de
+    `conftest.py` : ce que pytest lit AVANT — `pyproject.toml`, sa
+    configuration — est hors de portée du hook. Ce n'est pas un trou qu'on
+    cache, c'est une frontière qu'on nomme ; la couvrir demanderait d'armer
+    le hook avant pytest."""
     assert "pyproject.toml" not in _manifest()["files"]
     source = (REPO / "tests" / "conftest.py").read_text(encoding="utf-8")
     assert "sys.addaudithook" in source
@@ -193,8 +197,7 @@ def test_the_composition_of_an_enumerated_directory_is_fingerprinted():
 
 def test_adding_a_file_to_an_enumerated_directory_changes_the_map(tmp_path):
     """LE TEST DISCRIMINANT. Un fichier de plus change l'empreinte de
-    composition, donc périme la carte. Sans ça, on économiserait sur un
-    changement que la validation historique voit."""
+    composition, donc périme la carte."""
     faux = tmp_path / "un-repertoire"
     faux.mkdir()
     (faux / "a.json").write_text("{}", encoding="utf-8")
@@ -221,23 +224,21 @@ def test_the_manifest_declares_no_operational_fast_path():
     fichier autorisé — mais aucun décideur ne la consomme : il n'existe pas
     encore, `tests.yml` n'a pas bougé, et la suite complète tourne comme
     avant."""
-    import subprocess
     assert not (REPO / "scripts" / "ci" / "test_scope.sh").exists()
-    # L'AUTORITÉ EST L'IDENTITÉ DU FICHIER, pas une recherche de chaînes.
-    # Chercher `not historical` ou `test_scope` dans le workflow ne prouve
-    # que l'absence de ce qu'on a pensé à nommer ; comparer le fichier à
-    # celui de `main` prouve qu'il n'a pas bougé DU TOUT.
-    done = subprocess.run(
-        ["git", "diff", "--quiet", "origin/main", "--",
-         ".github/workflows/tests.yml"], cwd=str(REPO))
-    assert done.returncode == 0, (
-        "tests.yml diffère de main — cette livraison ne doit toucher aucun "
-        "câblage")
-    workflow = (REPO / ".github" / "workflows" / "tests.yml").read_text(
-        encoding="utf-8")
-    assert "not historical" not in workflow      # auxiliaire, pas autoritatif
-    assert "test_scope" not in workflow
-    assert "OI_HISTORICAL_AUDIT" not in workflow
+    # L'AUTORITÉ EST L'IDENTITÉ DES OCTETS, sans dépendre d'une référence
+    # git. La première version comparait à `origin/main`, que la CI ne
+    # possède pas — checkout en `fetch-depth: 2` : `git diff` rendait 128
+    # (référence absente), pas 1 (différent). Un test qui dépend de ce que
+    # l'environnement a fetché mesure l'environnement, pas le code.
+    workflow = REPO / ".github" / "workflows" / "tests.yml"
+    assert hashlib.sha256(workflow.read_bytes()).hexdigest() == \
+        TESTS_YML_SUR_MAIN, (
+            "tests.yml a bougé — cette livraison ne doit toucher aucun "
+            "câblage")
+    texte = workflow.read_text(encoding="utf-8")
+    assert "not historical" not in texte         # auxiliaire, pas autoritatif
+    assert "test_scope" not in texte
+    assert "OI_HISTORICAL_AUDIT" not in texte
 
 
 def test_the_declared_whitelist_is_disjoint_from_every_observed_dependency():
