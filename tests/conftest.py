@@ -30,6 +30,51 @@ MANIFEST = REPO / "tests" / "HISTORICAL-MANIFEST.json"
 #: qu'aucune empreinte ne bouge.
 ANCHORS = ("tests/conftest.py", "scripts/ci/historical_manifest.py")
 
+
+def _declarations() -> dict:
+    """LES DÉCLARATIONS FONT AUTORITÉ, ET ELLES VIVENT DANS LE GÉNÉRATEUR.
+
+    Version, liste blanche et modules historiques étaient repris de
+    l'ANCIEN manifeste au moment de le régénérer : changer `WHITELIST` dans
+    le générateur et lancer `--write` réécrivait l'ancienne liste. Le
+    manifeste était l'autorité de sa propre régénération, et une carte qui
+    se recopie elle-même ne se corrige jamais.
+
+    Le générateur est chargé PAR SON CHEMIN, comme les tests le font : il
+    n'est pas un module importable, et un `import` dépendrait du répertoire
+    de lancement.
+    """
+    import importlib.util
+    chemin = REPO / "scripts" / "ci" / "historical_manifest.py"
+    spec = importlib.util.spec_from_file_location("oi_declarations", chemin)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return {"version": module.VERSION,
+            "whitelist": list(module.WHITELIST),
+            "historical": list(module.HISTORICAL)}
+
+
+def _ecarts(fresh: dict, stored: dict) -> dict:
+    """CE QUI A CHANGÉ, ENTRÉE PAR ENTRÉE.
+
+    La version précédente ne rendait qu'une différence symétrique des
+    NOMS : quand seule une empreinte bougeait — même ensemble de fichiers,
+    contenu changé —, le message affichait des listes vides et ne disait
+    rien de ce qui avait réellement bougé. C'est le cas le plus fréquent, et
+    c'était celui qu'on ne voyait pas.
+    """
+    detail = {}
+    for section in ("historical", "anchors", "closure", "files", "dirs"):
+        avant, apres = stored.get(section, {}), fresh.get(section, {})
+        ajoutes = sorted(set(apres) - set(avant))
+        retires = sorted(set(avant) - set(apres))
+        bouges = sorted(r for r in set(avant) & set(apres)
+                        if avant[r] != apres[r])
+        if ajoutes or retires or bouges:
+            detail[section] = {"ajoutés": ajoutes, "retirés": retires,
+                               "empreinte changée": bouges}
+    return detail
+
 #: LE HOOK D'AUDIT NE S'ARME QUE POUR L'INVOCATION HISTORIQUE DÉDIÉE.
 #:
 #: Gouverné par une VARIABLE D'ENVIRONNEMENT, pas par une inspection des
@@ -148,11 +193,15 @@ def observed_files(touched=None, deja=()) -> dict:
 
     La seconde a corrigé ça mais a gardé le filtre `data/`, et c'était
     encore une carte qui décrit ce qu'on croyait au lieu de ce qui est :
-    la validation historique ouvre **vingt-trois** autres fichiers du
-    dépôt — les rapports de `docs/machine/e2/`, les registres
-    `PREREGISTRATIONS.jsonl`, `MACHINE-FACTS.jsonl`, `REGISTRY.jsonl`, les
-    lectures de `docs/v5/`, `pyproject.toml`. Les modifier ne périmait
-    rien.
+    la validation historique ouvre **vingt** autres fichiers du dépôt — les
+    rapports de `docs/machine/e2/`, les registres `PREREGISTRATIONS.jsonl`,
+    `MACHINE-FACTS.jsonl`, `REGISTRY.jsonl`, les lectures de `docs/v5/`.
+    Les modifier ne périmait rien.
+
+    `pyproject.toml` N'EN FAIT PAS PARTIE, et c'est une limite, pas un
+    oubli : pytest le lit AVANT que ce fichier soit importé, donc avant que
+    le hook existe. Le citer parmi les fichiers observés serait décrire ce
+    qu'on aimerait voir.
     """
     found = {}
     for resolved in sorted(_TOUCHED if touched is None else touched):
@@ -217,39 +266,46 @@ def pytest_sessionfinish(session, exitstatus):
     processus a réellement chargé et ouvert, et on le confronte — octet
     pour octet — à la carte sur laquelle la décision de périmètre s'appuie.
     """
-    if not ARMED or exitstatus != 0:
+    # RIEN NE S'ÉCRIT AVANT QUE TOUT SOIT VALIDÉ, et l'ordre EST la
+    # propriété. La version précédente écrivait le manifeste puis RETOURNAIT
+    # avant le contrôle de liste blanche : régénérer ne pouvait donc jamais
+    # révéler qu'une dépendance interdite avait été touchée — au moment
+    # précis où cette dérive est la plus probable, puisqu'on régénère parce
+    # que quelque chose a bougé. Un contrôle qui n'a pas appelé n'est pas un
+    # contrôle, et il était sauté par le chemin qui compte.
+    if not ARMED:
+        return
+    if exitstatus != 0:
+        # Session rouge : on ne publie pas une carte tirée d'un run qui a
+        # échoué, et on ne touche pas à la précédente.
         return
     if _UNRESOLVED:
         raise pytest.UsageError(
             "des chemins observés n'ont pas pu être résolus : "
             f"{sorted(_UNRESOLVED)[:5]} — une observation qu'on ne sait pas "
             "interpréter n'est pas une observation vide")
-    # LA CARTE EST CONSTRUITE AVANT DE LIRE LE MANIFESTE : le lire est
-    # lui-même une ouverture, et une carte qui se contient elle-même ne
-    # converge jamais.
-    stored = json.loads(MANIFEST.read_text(encoding="utf-8"))
-    fresh = observed_manifest(stored)
-    if WRITING:
-        MANIFEST.write_text(json.dumps(fresh, indent=1, ensure_ascii=False)
-                            + "\n", encoding="utf-8")
-        return
-    if fresh != stored:
-        ecarts = {clef: sorted(set(fresh.get(clef, {}))
-                               ^ set(stored.get(clef, {})))
-                  for clef in ("closure", "files", "dirs", "anchors",
-                               "historical")}
-        raise pytest.UsageError(
-            "le manifeste ne décrit pas ce que cette session a observé — "
-            f"écarts d'ensemble : {ecarts} (des empreintes peuvent aussi "
-            "avoir bougé) ; régénérer avec "
-            "`scripts/ci/historical_manifest.py --write` et relire")
-    blanche = {normalise(str(REPO / r)) for r in stored["whitelist"]}
+    # LES DÉCLARATIONS VIENNENT DU GÉNÉRATEUR, jamais du manifeste qu'on
+    # s'apprête à remplacer.
+    fresh = observed_manifest(_declarations())
+    blanche = {normalise(str(REPO / r)) for r in fresh["whitelist"]}
     touchee = sorted(blanche.intersection(_TOUCHED))
     if touchee:
         raise pytest.UsageError(
             "la validation historique a TOUCHÉ un fichier de la liste "
             f"blanche : {touchee} — le modifier permettrait d'économiser le "
-            "contrôle qui en dépend")
+            "contrôle qui en dépend. Aucun manifeste n'est écrit : publier "
+            "une carte qui enregistre cette dérive la rendrait invisible")
+    if WRITING:
+        MANIFEST.write_text(json.dumps(fresh, indent=1, ensure_ascii=False)
+                            + "\n", encoding="utf-8")
+        return
+    stored = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    if fresh != stored:
+        raise pytest.UsageError(
+            "le manifeste ne décrit pas ce que cette session a observé — "
+            f"écarts : {_ecarts(fresh, stored)} ; régénérer avec "
+            "`scripts/ci/historical_manifest.py --write` et relire")
+
 
 
 @pytest.fixture(autouse=True)

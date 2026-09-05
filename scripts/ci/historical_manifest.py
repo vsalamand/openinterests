@@ -5,16 +5,21 @@ elle sait EXACTEMENT ce dont cette validation dépend. Ce fichier calcule
 cette carte, et la carte est vérifiable : chaque entrée porte l'empreinte
 du fichier au moment où elle a été écrite.
 
-TROIS ENSEMBLES, ET LEUR DISJONCTION EST LA PROPRIÉTÉ
--------------------------------------------------------
+CINQ ENSEMBLES, ET LEUR DISJONCTION AVEC LA LISTE BLANCHE EST LA PROPRIÉTÉ
+---------------------------------------------------------------------------
   - `historical` : les modules de test marqués `historical` ;
-  - `closure`    : la fermeture TRANSITIVE de leurs imports du projet — un
-                   module importé indirectement compte autant que celui
-                   qu'on nomme ;
-  - `reads`      : les préfixes de chemins de données qu'ils lisent.
+  - `anchors`    : le hook d'audit et ce générateur — sans eux, on
+                   affaiblit l'observation sans qu'une empreinte ne bouge ;
+  - `closure`    : les modules de production RÉELLEMENT CHARGÉS, lus dans
+                   `sys.modules` ; un AST ne voit ni les imports dynamiques
+                   ni les `__init__.py` de paquet ;
+  - `files`      : tous les fichiers du dépôt réellement ouverts, avec leur
+                   empreinte. Un PRÉFIXE déclaré ne dit pas quels fichiers
+                   ont été lus, et ne bouge pas quand leur contenu change ;
+  - `dirs`       : les répertoires ÉNUMÉRÉS, empreints par leur COMPOSITION.
 
-La liste blanche doit être disjointe des trois. Si un fichier autorisé
-était lu par la validation historique, le modifier sauterait précisément le
+La liste blanche doit être disjointe des cinq. Si un fichier autorisé était
+touché par la validation historique, le modifier sauterait précisément le
 contrôle qui en dépend — et l'économie se paierait en preuve.
 
 POURQUOI UNE EMPREINTE ET PAS UNE DATE
@@ -44,6 +49,10 @@ MANIFEST = REPO / "tests" / "HISTORICAL-MANIFEST.json"
 #: Les modules de test qui rejouent l'archive réelle et le moteur. Écrits
 #: ici, et marqués `historical` dans leur propre fichier : deux surfaces,
 #: et un test vérifie qu'elles s'accordent.
+#: La version du format. Elle vit ICI, avec les autres déclarations : le
+#: manifeste ne dicte pas la sienne.
+VERSION = 2
+
 HISTORICAL = ("tests/test_e2_adapter.py",)
 
 #: LA DÉFINITION, ÉCRITE. Est « historique » un module qui rejoue
@@ -92,7 +101,7 @@ def _run_historical(write: bool) -> int:
     # détail : `pytest tests -m historical` COLLECTE toute la suite avant
     # de désélectionner, donc importe tout, donc `sys.modules` contient à
     # la fin 103 modules de production — la clôture du PROCESSUS, pas celle
-    # de la validation historique. Mesuré : 103 contre 30.
+    # de la validation historique. Mesuré : 103 contre 13.
     #
     # Cibler les modules déclarés est sûr parce qu'une autre preuve le
     # tient : un test compare NOMMÉMENT les tests désélectionnés par
@@ -110,9 +119,15 @@ def _digest(path: Path) -> str:
 
 
 def build() -> dict:
-    """Les seules parties DÉCLARÉES. Le reste — clôture, données, ancres —
-    est OBSERVÉ par la session historique et écrit par le hook d'audit."""
-    return {"version": 2,
+    """LES SEULES PARTIES DÉCLARÉES, et elles font AUTORITÉ.
+
+    Le reste est OBSERVÉ par la session et écrit par le hook. Ces trois
+    champs étaient repris de l'ANCIEN manifeste au moment de le régénérer :
+    changer `WHITELIST` ici et lancer `--write` réécrivait l'ancienne liste.
+    Le manifeste était l'autorité de sa propre régénération — une carte qui
+    se recopie elle-même ne se corrige jamais.
+    """
+    return {"version": VERSION,
             "whitelist": list(WHITELIST),
             "historical": list(HISTORICAL)}
 

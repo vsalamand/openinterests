@@ -10,8 +10,8 @@
   "tests/test_e2_adapter.py": "7910fee15f06edad0d80297bc404ffa61497b5a81990c433df62955e3e52b17a"
  },
  "anchors": {
-  "tests/conftest.py": "e2e8925915aabe2922a2295cd13daf37ea1f2ca0b2c3b809c4bed6f9783e2602",
-  "scripts/ci/historical_manifest.py": "06f7512591ff44b93a9ad245a5bf1ca5f7680986e2912709de7ed1d7ff9c7878"
+  "tests/conftest.py": "955ca5e9e7e3eb15e8b37f9ca93ec5a3f78ea0421f8224815d04d1b442565c1a",
+  "scripts/ci/historical_manifest.py": "538a2aacde5145c07b3d47314b12cd1d5b54d153754b7a25678049b1385cf508"
  },
  "closure": {
   "src/openinterests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -60,6 +60,6 @@
   "src/openinterests/research": "81a1687567cfeb4f460b48a83bbeb6e6c493e5f68999ec46c9e5004faad1082f",
   "src/openinterests/research/exp1": "9770326348cc5ca2f6f4d35a9f29fd4d440a7e23611b0d181f68068464dd4eb2",
   "src/openinterests/research/machine": "65a6e3235b4e91ae0937e3670d79dec288ddb92f7811653d4078c61e57bc4dc2",
-  "tests": "6d08250f5c4bc3e1947b9bfb84c1756880b49dc2d1cc675d909c4e318c390c66"
+  "tests": "6c07cc4a86c14c2aff58ee05626734de137a52f69d9da52e6d1a160de28bd3da"
  }
 }

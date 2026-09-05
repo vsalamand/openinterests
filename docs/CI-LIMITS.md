@@ -137,7 +137,7 @@ suivante, après relecture de la carte.
 |---|---|---|
 | `historical` | le module de la validation | — |
 | `closure` | les modules de production **réellement chargés**, lus dans `sys.modules` en fin de session | l'AST ne voit ni les imports dynamiques ni les `__init__.py` de paquet : il annonçait 11 fichiers, la session en charge **13** |
-| `files` | **tous** les fichiers du dépôt réellement ouverts, avec leur SHA-256 — 24 | deux filtres successifs mentaient : d'abord un simple préfixe `data/hl/` présenté comme une preuve, puis un filtre `data/` qui laissait dehors les **23** autres fichiers ouverts (rapports `docs/machine/e2/`, registres, lectures `docs/v5/`) |
+| `files` | **tous** les fichiers du dépôt réellement ouverts, avec leur SHA-256 — 24 | deux filtres successifs mentaient : d'abord un simple préfixe `data/hl/` présenté comme une preuve, puis un filtre `data/` qui laissait dehors les **20** autres fichiers ouverts (rapports `docs/machine/e2/`, registres, lectures `docs/v5/`) |
 | `dirs` | les répertoires **énumérés**, empreints par leur **composition** — 6 | `docs/machine/e2/` est parcouru par un `glob("*INVALID*.json")` dont le résultat EST le sujet de l'assertion : ajouter ou retirer un fichier là change ce que la validation observe, sans qu'aucun contenu n'ait bougé. Une empreinte de contenu ne peut pas voir ça |
 | `anchors` | le hook d'audit et son générateur | sans eux, on affaiblit l'observation sans qu'une empreinte ne bouge |
 

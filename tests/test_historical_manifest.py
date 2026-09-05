@@ -1,19 +1,19 @@
 """LA CARTE DES DÉPENDANCES HISTORIQUES — observée, jamais déduite.
 
-`tests/test_e2_adapter.py` rejoue l'archive committée `data/hl/` à travers
-le moteur de recherche, et pèse l'essentiel des vingt minutes du job de
-tests. Économiser cette validation quand une livraison ne la touche pas
+`tests/test_e2_adapter.py` rejoue l'archive committée à travers le moteur
+et pèse l'essentiel des vingt minutes du job. Économiser cette validation
 suppose de savoir EXACTEMENT ce dont elle dépend. Cette livraison construit
-et valide cette carte ; elle n'active AUCUN chemin rapide, et la suite
-complète tourne comme avant. Le raisonnement complet est dans
+la carte et n'active AUCUN chemin rapide ; le raisonnement complet est dans
 `docs/CI-LIMITS.md`.
 
 Trois versions se sont trompées dans le même sens — décrire ce qu'on
-croyait plutôt que ce qui est : une fermeture d'imports dérivée de l'AST
-(11 fichiers vus, 13 chargés), puis un préfixe `data/hl/` présenté comme
-une preuve, puis un filtre `data/` qui laissait dehors les 23 autres
-fichiers ouverts. On ne peut pas lire dans un fichier ce qu'un processus
-chargera : la carte est produite PAR la session, par un hook d'audit.
+croyait plutôt que ce qui est : une clôture dérivée de l'AST (11 vus, 13
+chargés), un préfixe `data/hl/` présenté comme une preuve, puis un filtre
+`data/` qui laissait dehors les 20 autres fichiers ouverts. On ne peut pas
+lire dans un fichier ce qu'un processus chargera.
+
+Ce que le hook a le droit d'ÉCRIRE est l'autre question, et elle a son
+fichier : `tests/test_historical_manifest_writes.py`.
 """
 from __future__ import annotations
 
@@ -121,9 +121,9 @@ def test_no_declared_prefix_is_presented_as_a_proof():
 
 
 def test_the_map_holds_every_repository_file_touched_not_only_the_archive():
-    """LE SECOND FILTRE QUI MENTAIT. `data/` laissait dehors les 23 autres
-    fichiers que la validation ouvre : les modifier ne périmait rien, et
-    une carte partielle autorise à économiser sur le reste."""
+    """LE SECOND FILTRE QUI MENTAIT. `data/` laissait dehors les 20 autres
+    fichiers ouverts : une carte partielle autorise à économiser sur le
+    reste."""
     fichiers = set(_manifest()["files"])
     assert {f for f in fichiers if f.startswith("data/hl/")}, "archive absente"
     for attendu in ("docs/PREREGISTRATIONS.jsonl",
@@ -137,10 +137,8 @@ def test_the_map_holds_every_repository_file_touched_not_only_the_archive():
 
 def test_what_the_hook_cannot_see_is_named_rather_than_ignored():
     """UNE LIMITE, ÉCRITE. L'observation commence à l'import de
-    `conftest.py` : ce que pytest lit AVANT — `pyproject.toml`, sa
-    configuration — est hors de portée du hook. Ce n'est pas un trou qu'on
-    cache, c'est une frontière qu'on nomme ; la couvrir demanderait d'armer
-    le hook avant pytest."""
+    `conftest.py` : ce que pytest lit AVANT est hors de portée. Une
+    frontière qu'on nomme, pas un trou qu'on cache."""
     assert "pyproject.toml" not in _manifest()["files"]
     source = (REPO / "tests" / "conftest.py").read_text(encoding="utf-8")
     assert "sys.addaudithook" in source
@@ -172,10 +170,8 @@ def test_the_noise_of_git_and_caches_never_enters_the_map():
 
 def test_an_enumeration_really_takes_part_in_the_historical_verdict():
     """LE CONSTAT QUI A ROUVERT CETTE CARTE. Le `glob("*INVALID*.json")`
-    sur `docs/machine/e2/` EST le sujet de l'assertion : chaque run
-    invalidé conservé, index sans trou. Ajouter un fichier là change ce
-    que la validation observe sans qu'aucun contenu n'ait bougé — une
-    empreinte de contenu ne peut pas voir ça."""
+    EST le sujet de l'assertion : ajouter un fichier là change ce que la
+    validation observe sans qu'aucun contenu n'ait bougé."""
     source = (REPO / "tests" / "test_e2_adapter.py").read_text(
         encoding="utf-8")
     assert 'glob("*INVALID*.json")' in source
