@@ -156,7 +156,8 @@ def test_matrix_write_publishes_the_current_declarations(plateau,
     monkeypatch.setattr(
         HOOK, "_declarations",
         lambda: {"version": 2, "whitelist": declarees,
-                 "historical": list(_manifest()["historical"])})
+                 "historical": list(_manifest()["historical"]),
+                 "dir_noise": list(_manifest()["dir_noise"])})
     _finish()
     ecrite = json.loads(plateau.read_text(encoding="utf-8"))["whitelist"]
     assert ecrite == declarees, ecrite
@@ -221,4 +222,4 @@ def test_matrix_write_bootstraps_only_after_validation(tmp_path, monkeypatch):
     assert absent.exists()
     assert set(json.loads(absent.read_text(encoding="utf-8"))) == {
         "version", "whitelist", "historical", "anchors", "closure",
-        "files", "dirs"}
+        "dir_noise", "files", "dirs"}

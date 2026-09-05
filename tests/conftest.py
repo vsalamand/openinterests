@@ -51,7 +51,8 @@ def _declarations() -> dict:
     spec.loader.exec_module(module)
     return {"version": module.VERSION,
             "whitelist": list(module.WHITELIST),
-            "historical": list(module.HISTORICAL)}
+            "historical": list(module.HISTORICAL),
+            "dir_noise": list(module.DIR_NOISE)}
 
 
 def _ecarts(fresh: dict, stored: dict) -> dict:
@@ -120,12 +121,57 @@ def normalise(raw) -> "str | None":
         return None
 
 
+def est_un_descripteur(cible) -> bool:
+    """UN DESCRIPTEUR N'EST PAS UN CHEMIN, et ce n'est pas non plus une
+    lecture qu'on aurait manquée.
+
+    `open()` accepte un entier : rouvrir un descripteur déjà ouvert. Pour
+    l'obtenir, il a bien fallu ouvrir le fichier PAR SON NOM plus tôt dans
+    ce processus — et ce nom-là, le hook l'a vu. Ranger l'entier dans les
+    irrésolus faisait donc échouer la session sur une lecture déjà
+    observée, ce qui est arrivé en intégration continue avec `['11']` là où
+    la machine locale ne le produisait pas.
+
+    Les booléens sont des entiers en Python, et `True` n'est pas un
+    descripteur plausible : on les laisse aux irrésolus.
+    """
+    return isinstance(cible, int) and not isinstance(cible, bool)
+
+
+def source_plutot_que_cache(resolved: str) -> str:
+    """UN `.pyc` N'EST PAS LA DÉPENDANCE — SA SOURCE L'EST.
+
+    Quand le cache d'octets est chaud, Python ouvre le `.pyc` et JAMAIS le
+    `.py` : la source devient invisible au hook. L'observation dépendait
+    donc de l'état du cache — carte locale et carte d'intégration continue
+    divergeaient sur un fichier que l'une avait compilé et l'autre non.
+    Mesuré : `scripts/e2_diagnostics.py`, absent de la carte écrite ici,
+    observé là-bas sur un arbre neuf.
+
+    Traduire le cache vers sa source rend l'observation indépendante des
+    conditions du run, ce qu'une carte de dépendances doit être.
+    """
+    if "__pycache__" not in resolved:
+        return resolved
+    try:
+        import importlib.util
+        source = importlib.util.source_from_cache(resolved)
+    except (ValueError, NotImplementedError):
+        return resolved
+    return source if os.path.isfile(source) else resolved
+
+
 def _watch(event, arguments):                # pragma: no cover - process-wide
     if event not in _WATCHED:
         return
-    resolved = normalise(arguments[0])
+    cible = arguments[0]
+    if est_un_descripteur(cible):
+        return
+    resolved = normalise(cible)
+    if resolved is not None:
+        resolved = source_plutot_que_cache(resolved)
     if resolved is None:
-        _UNRESOLVED.add(repr(arguments[0])[:200])
+        _UNRESOLVED.add(repr(cible)[:200])
     else:
         _TOUCHED.add(resolved)
 
@@ -214,7 +260,7 @@ def observed_files(touched=None, deja=()) -> dict:
     return dict(sorted(found.items()))
 
 
-def observed_dirs(touched=None) -> dict:
+def observed_dirs(touched=None, bruit=()) -> dict:
     """LES RÉPERTOIRES ÉNUMÉRÉS, et l'empreinte de LEUR COMPOSITION.
 
     `docs/machine/e2/` est parcouru par `glob("*INVALID*.json")`, et le
@@ -235,7 +281,12 @@ def observed_dirs(touched=None) -> dict:
         if not path.is_dir():
             continue
         try:
-            noms = "\n".join(sorted(os.listdir(path)))
+            # LES CACHES NE SONT PAS UNE DÉPENDANCE. Un `__pycache__` créé
+            # par un import changerait l'empreinte sans qu'aucune
+            # dépendance n'ait bougé : la carte serait périmée selon que la
+            # suite a tourné ou non, et le chemin rapide inatteignable.
+            noms = "\n".join(sorted(n for n in os.listdir(path)
+                                    if n not in set(bruit)))
         except OSError:
             continue
         found[relative] = hashlib.sha256(noms.encode("utf-8")).hexdigest()
@@ -254,8 +305,9 @@ def observed_manifest(static: dict) -> dict:
             "historical": historical,
             "anchors": anchors,
             "closure": closure,
+            "dir_noise": list(static["dir_noise"]),
             "files": observed_files(deja=deja),
-            "dirs": observed_dirs()}
+            "dirs": observed_dirs(bruit=static["dir_noise"])}
 
 
 def pytest_sessionfinish(session, exitstatus):

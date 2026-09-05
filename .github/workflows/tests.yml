@@ -73,12 +73,6 @@ concurrency:
 jobs:
   tests:
     runs-on: ubuntu-latest
-    # LA DÉCISION « CE COMMIT DEMANDE-T-IL LE CONTRÔLE ? » SORT D'ICI.
-    # Elle est calculée sur les objets git, dans le job qui a déjà
-    # l'arbre — pas lue dans la charge utile de l'événement, qui ne
-    # porte pas les listes de fichiers d'un commit.
-    outputs:
-      qa_requested: ${{ steps.marker.outputs.qa_requested }}
     # 30 MINUTES, PARCE QUE 20 SE DECLENCHAIT SUR LE CAS NORMAL.
     # Les deux derniers runs verts de main ont mis 19 min 53 s et 17 min 07 s :
     # la suite vivait a sept secondes du plafond, et le commit suivant — quel
@@ -108,13 +102,21 @@ jobs:
           fi
       - uses: actions/checkout@v4
         with:
-          # DEUX, PAS UN. La décision compare le commit de tête à son
-          # PREMIER PARENT. Sans le parent, git présente la tête comme un
-          # commit racine — indiscernable d'un commit greffé — et tout
-          # fichier présent paraîtrait AJOUTÉ. Le script refuse ce cas
-          # plutôt que de deviner ; cette profondeur est ce qui lui évite
-          # d'avoir à refuser.
-          fetch-depth: 2
+          # L'HISTOIRE COMPLÈTE, ET POUR DEUX RAISONS DISTINCTES.
+          #
+          # La décision du marqueur compare le commit de tête à son PREMIER
+          # PARENT : sans lui, git présente la tête comme un commit racine,
+          # indiscernable d'un commit greffé, et tout fichier présent
+          # paraîtrait AJOUTÉ. Deux commits y suffisaient.
+          #
+          # La décision de PÉRIMÈTRE, elle, compare à la base de fusion
+          # avec `main` : une branche de plusieurs commits doit être jugée
+          # ENTIÈRE, pas sur son dernier commit. Comparer au parent
+          # laisserait passer un commit antérieur qui touche le moteur.
+          # Sans l'histoire, cette base n'existe pas — et le script rend
+          # alors `full`, ce qui serait correct mais paierait la suite
+          # complète à chaque livraison.
+          fetch-depth: 0
       # ELLE PASSE ICI, JUSTE APRÈS LE CHECKOUT, ET AVANT TOUTE
       # INSTALLATION. Elle ne dépend que du dépôt checkouté ; la placer
       # derrière `setup-python`, `uv`, le cache et Chromium faisait payer
@@ -145,7 +147,11 @@ jobs:
               exit 1
               ;;
           esac
-          echo "$OUT" >> "$GITHUB_OUTPUT"
+          # AUCUNE SORTIE PUBLIÉE. `qa_requested` sortait de ce job et
+          # n'était consommé NULLE PART depuis que le job appelé n'a plus
+          # de `if` : le code de sortie de cette étape est l'unique
+          # autorité. Une sortie que personne ne lit est une seconde
+          # surface qui peut diverger de la vérité qu'elle porte.
           echo "$OUT"
       - uses: actions/setup-python@v5
         with:
@@ -167,6 +173,26 @@ jobs:
       # validation une formalité : seules les deux lignes exactes passent,
       # tout le reste échoue le job. Un script muet, bavard ou modifié ne
       # décide de rien.
+      # QUELLE SUITE CE COMMIT DOIT-IL PAYER ?
+      #
+      # Décider APRÈS avoir payé n'économise rien : cette étape précède les
+      # installations coûteuses comme la suite elle-même. Sa réponse est
+      # publiée dans le journal, parce qu'un rapport de run doit pouvoir la
+      # citer sans relire un script.
+      - name: Decide which suite this delivery pays for
+        id: scope
+        run: |
+          set -euo pipefail
+          OUT=$(bash scripts/ci/test_scope.sh)
+          case "$OUT" in
+            scope=normal|scope=full) ;;
+            *)
+              echo "::error::sortie inattendue de test_scope.sh: $OUT"
+              exit 1
+              ;;
+          esac
+          echo "$OUT" >> "$GITHUB_ENV"
+          echo "$OUT"
       - name: Run the suite — render skips are failures
         # Le code de sortie de pytest est capturé EXPLICITEMENT (finding
         # QA [Q1/Q5]) : la première version s'en remettait au `-e` que le
@@ -175,8 +201,36 @@ jobs:
         # ne dépendent d'une option de shell par défaut.
         run: |
           set -o pipefail
+          # DEUX INVOCATIONS, ET LA VALIDATION HISTORIQUE EXÉCUTÉE UNE FOIS.
+          #
+          # `pytest tests` PUIS `pytest -m historical` l'exécuterait DEUX
+          # fois : la première l'inclut déjà. La séparation est donc
+          # `-m "not historical"` puis `-m historical`, dans deux processus,
+          # et leur somme est exactement la population de référence — sans
+          # perte et sans doublon, ce que des tests vérifient nommément.
+          #
+          # LES DEUX CODES DE SORTIE RESTENT BLOQUANTS. Ni `|| true`, ni un
+          # `;` qui avale le premier : chacun est capturé, et le job échoue
+          # si l'un des deux est non nul.
           PYTEST_RC=0
-          uv run --with pytest --with playwright --with pyyaml python -m pytest tests -q -rs 2>&1 | tee /tmp/pytest-out || PYTEST_RC=$?
+          uv run --with pytest --with playwright --with pyyaml python -m pytest tests -q -rs -m "not historical" 2>&1 | tee /tmp/pytest-out || PYTEST_RC=$?
+          if [ "$scope" = "full" ]; then
+            # LE PROCESSUS HISTORIQUE EST ISOLÉ, et c'est lui qui porte le
+            # hook d'audit : il observe ce que la validation lit réellement
+            # et le confronte au manifeste. L'armer pour la suite normale
+            # la ferait payer une instrumentation dont elle n'a pas besoin.
+            HIST_RC=0
+            # LA COLLECTE EST CIBLÉE SUR LES MODULES DÉCLARÉS. `pytest
+            # tests -m historical` collecte TOUTE la suite avant de
+            # désélectionner : `sys.modules` contiendrait alors la clôture
+            # du PROCESSUS (103 modules mesurés) et non celle de la
+            # validation (13). Un test compare nommément les tests
+            # désélectionnés à l'ensemble déclaré : cibler est sûr.
+            HIST_TARGETS=$(python3 -c 'import json;print(" ".join(json.load(open("tests/HISTORICAL-MANIFEST.json"))["historical"]))')
+            OI_HISTORICAL_AUDIT=1 uv run --with pytest --with playwright --with pyyaml python -m pytest $HIST_TARGETS -q -rs -m historical 2>&1 | tee /tmp/pytest-historical || HIST_RC=$?
+            cat /tmp/pytest-historical >> /tmp/pytest-out
+            if [ "$PYTEST_RC" = "0" ]; then PYTEST_RC="$HIST_RC"; fi
+          fi
           # LE MOTIF EST CELUI DU RAPPORT DE SKIP (`-rs`), PAS LA PHRASE
           # NUE (trouvé 2026-08-23). `grep "no headless chromium"` matchait
           # aussi la LIGNE DU DÉCORATEUR `@pytest.mark.skipif(...,

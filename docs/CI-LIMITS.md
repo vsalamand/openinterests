@@ -118,6 +118,89 @@ suite verte est ce que ce dépôt refuse depuis le 2026-08-15. Mais cela veut
 dire qu'une suite bloquée bloque tout, et que le diagnostic se fait sur la
 suite, pas sur le gate.
 
+## Deux invocations, et la validation historique exécutée UNE fois
+
+Depuis le 2026-09-05, le job de tests décide d'abord **quelle suite cette
+livraison paie**, puis l'exécute :
+
+```
+scope=normal   pytest -m "not historical"                     (une invocation)
+scope=full     pytest -m "not historical"  PUIS  pytest -m historical
+```
+
+`pytest tests` suivi de `pytest -m historical` exécuterait la validation
+historique **deux fois** — la première l'inclut déjà. La séparation est donc
+`not historical` puis `historical`, dans deux processus, et leur somme est
+**exactement** la population de référence : sans perte et sans doublon, ce
+que des tests vérifient nommément, par comparaison des identifiants de test
+et non par comptage.
+
+**La décision est fail-closed, et le sens compte.** La seule réponse qui
+économise est `normal`, et elle exige que TOUT soit connu : chaque chemin du
+diff dans la liste blanche, chaque statut une simple modification, chaque
+empreinte du manifeste conforme. Renommage, suppression, diff vide, base de
+fusion introuvable, erreur git, manifeste périmé, chemin inconnu →
+**`full`**. `TEST_SCOPE_FORCE=full` peut demander plus ; **aucun
+interrupteur ne force `normal`** — un interrupteur qui économise est un
+interrupteur qui, un jour, économisera la mauvaise fois.
+
+**La liste blanche ne préautorise aucun fichier absent.** Elle ne contient
+que des fichiers qui existent, jamais un répertoire ni un motif. Un fichier à
+venir n'y figure pas : une liste fermée n'accorde pas aujourd'hui une
+permission à un contenu que personne n'a lu, et sa création rend `full`.
+
+**Le manifeste `tests/HISTORICAL-MANIFEST.json` est OBSERVÉ, pas déduit.**
+Il porte quatre ensembles, chacun avec ses empreintes :
+
+| ensemble | ce que c'est | angle mort qu'il ferme |
+|---|---|---|
+| `historical` | les modules de la validation | — |
+| `closure` | les modules de production **réellement chargés**, lus dans `sys.modules` en fin de session | l'AST ne voit pas les imports dynamiques ni les `__init__.py` de paquet : il annonçait 11 fichiers, la session en observe **13** |
+| `data` | les **fichiers** d'archive réellement touchés, avec leur SHA-256 | le manifeste ne portait qu'un préfixe, `data/hl/`, présenté comme une preuve : un préfixe ne bouge pas quand le contenu change |
+| `anchors` | le hook d'audit et son générateur | sans eux, on affaiblit l'observation sans qu'une empreinte ne bouge |
+
+La liste blanche est disjointe des quatre. Si un fichier autorisé était
+touché par la validation historique, le modifier sauterait précisément le
+contrôle qui en dépend.
+
+**Le manifeste est produit et vérifié DANS le processus qui a fait le
+travail.** Un hook d'audit Python, armé *seulement* pour l'invocation
+historique par une variable d'environnement — jamais par une inspection des
+marqueurs, qui dépendrait de l'ordre de collecte —, capte **trois**
+événements : `open`, `os.listdir` et `os.scandir`. `open` seul manquait tout
+ce qui passe par un parcours de répertoire.
+
+Chaque chemin observé est **normalisé** (`realpath` depuis le répertoire
+courant) avant toute comparaison : l'événement rend le chemin tel que
+l'appelant l'a écrit, relatif ici, absolu là, et la liste blanche était
+comparée en absolu — une même lecture échappait au contrôle selon sa forme.
+Un chemin qu'on ne sait pas résoudre ne devient jamais silencieusement
+« aucune lecture » : il fait échouer la session.
+
+**La collecte historique est CIBLÉE sur les modules déclarés.**
+`pytest tests -m historical` collecte toute la suite avant de désélectionner,
+donc importe tout : `sys.modules` contenait alors **103** modules de
+production — la clôture du *processus*, pas celle de la validation. Cibler
+est sûr parce qu'une autre preuve le tient : un test compare nommément les
+tests désélectionnés par `not historical` à l'ensemble déclaré.
+
+**Régénérer le manifeste coûte une validation historique complète**
+(`scripts/ci/historical_manifest.py --write`). C'est ce que « observé » veut
+dire : on ne peut pas lire dans un fichier ce qu'un processus chargera.
+
+**La définition d'« historique », écrite pour qu'elle ne dérive pas.** Est
+historique un module qui rejoue **l'archive committée** (`data/hl/`) à
+travers le moteur de recherche, et dont le coût est donc réellement payé en
+intégration continue. `tests/test_m1_adapter.py` lit une archive
+d'exploration absente du dépôt (`data/binance/`) : ses deux contrôles de
+parité **sautent** partout où l'archive manque, et le fichier entier coûte
+4,4 s. Il reste dans la suite normale.
+
+**Ce que cette séparation n'accélère pas.** Elle ne réduit d'aucune seconde
+le coût de la validation historique elle-même, et rien n'a été retiré, sauté
+ni allégé pour faire baisser un chiffre. Une livraison qui touche le code
+paie exactement ce qu'elle payait avant.
+
 ## La carte des dépendances historiques — observée, pas déduite
 
 Le job de tests met une vingtaine de minutes, dont l'essentiel dans **une**
@@ -125,13 +208,7 @@ validation historique : `tests/test_e2_adapter.py` rejoue l'archive
 committée `data/hl/` à travers le moteur de recherche. Économiser cette
 validation quand une livraison ne la touche pas suppose de savoir
 exactement ce dont elle dépend. `tests/HISTORICAL-MANIFEST.json` est cette
-carte.
-
-**Rien ici n'active de chemin rapide.** Le routage `normal`/`full` n'existe
-pas encore : `.github/workflows/tests.yml` est **identique octet pour
-octet** à celui de `main`, la suite complète tourne comme avant, et aucun
-décideur ne lit cette carte. L'activation est reportée à la livraison
-suivante, après relecture de la carte.
+carte, et le décideur ci-dessus la lit.
 
 | ensemble | ce que c'est | angle mort qu'il ferme |
 |---|---|---|
@@ -146,12 +223,20 @@ suivante, après relecture de la carte.
 sa propre configuration — est hors de portée du hook et n'entre pas dans la
 carte. Le couvrir demanderait d'armer le hook avant pytest.
 
-**Conséquence à connaître pour la suite.** Six répertoires sont énumérés,
-dont `tests` et quatre paquets de `src/` : y **ajouter** un fichier change
-l'empreinte de composition et périmera la carte. Quand un décideur s'en
-servira, ces livraisons paieront la suite complète. Les fichiers qu'une
-liste blanche pourrait un jour porter — marqueur et documents — ne vivent
-dans aucun de ces répertoires.
+**Conséquence, désormais active.** Six répertoires sont énumérés, dont
+`tests` et quatre paquets de `src/` : y **ajouter** un fichier change
+l'empreinte de composition, périme la carte, et fait payer la suite
+complète. Les caches (`__pycache__`, `.pytest_cache`, `.git`) sont exclus
+de cette composition — sans quoi la carte serait périmée selon que la suite
+a tourné ou non, et le chemin rapide inatteignable. La liste de ces noms
+vit dans le générateur et VOYAGE dans le manifeste : le hook qui l'écrit et
+le décideur qui la relit lisent la même.
+
+**`pyproject.toml` est toujours `full`, et ne peut pas être autorisé.** Le
+hook démarre à l'import de `conftest.py` ; pytest lit ce fichier avant. Une
+dépendance qu'on ne sait pas observer ne s'autorise pas : l'inscrire dans
+la liste blanche laisserait modifier la configuration même de la suite sans
+rejouer la validation historique. Un test discriminant l'impose.
 
 **Le manifeste est produit dans le processus qui fait le travail.** Un hook
 d'audit Python, armé *seulement* par une variable d'environnement — jamais

@@ -10,8 +10,8 @@
   "tests/test_e2_adapter.py": "7910fee15f06edad0d80297bc404ffa61497b5a81990c433df62955e3e52b17a"
  },
  "anchors": {
-  "tests/conftest.py": "955ca5e9e7e3eb15e8b37f9ca93ec5a3f78ea0421f8224815d04d1b442565c1a",
-  "scripts/ci/historical_manifest.py": "538a2aacde5145c07b3d47314b12cd1d5b54d153754b7a25678049b1385cf508"
+  "tests/conftest.py": "ccc0a9ed428ce6b62d24f534369b5c1197c18483b8bbcf63738de2ceaccd97a1",
+  "scripts/ci/historical_manifest.py": "db26c1c169486e31aea3fa163b8114583db73fa6fa492257b04d78d6a59b4207"
  },
  "closure": {
   "src/openinterests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -28,6 +28,11 @@
   "src/openinterests/research/machine/exp1_adapter.py": "feb5f6bca5362d7f6ad5f22542d0771eb85de9d4c64186cde6ad4d3cc5442f05",
   "src/openinterests/research/machine/stress.py": "4cbd9cd424eb5d552a5c7761853ffeea0564bc2fd29846f99857289e09b66c5e"
  },
+ "dir_noise": [
+  "__pycache__",
+  ".pytest_cache",
+  ".git"
+ ],
  "files": {
   "data/hl/candles_1d.jsonl.gz": "c247acaa1ecd1490f12496c6c8736f93109ada478ef35566635eb2758c8c67fa",
   "data/hl/candles_4h.jsonl.gz": "3912bbca049702d69a768fc922cc0b416b6af3fe361505e920aba9f476bec828",
@@ -52,14 +57,15 @@
   "docs/v5/E2-C2-readout.json": "ecec1f61bafc9b36f2aef6b23cd62206feaa945c7907ddd8d14f737f8f43e5af",
   "docs/v5/FREEZE.json": "9636cb7a0d217f3731b21a6617c6b1445133dfe969332feb753434bfc8a02266",
   "docs/v5/LOOKS.jsonl": "119228e2c784e586ea672323de6b74120cffaf2d47abab02c8ca14b0a13fa1fb",
-  "docs/v5/M1-TRIALS.jsonl": "19052f4accc7b9359c4978560c19ed4bcd3b34ace338a6f47d9516c05885761f"
+  "docs/v5/M1-TRIALS.jsonl": "19052f4accc7b9359c4978560c19ed4bcd3b34ace338a6f47d9516c05885761f",
+  "scripts/e2_diagnostics.py": "93b747f333ea52b2d5c3b1376d5d58d61bcc942e43e5a034c5cbad388edd40cb"
  },
  "dirs": {
   "docs/machine/e2": "219cb5fe73720e30bca472e98efa96a81c23ebdce8c9c0f354421ab2e0246fd1",
-  "src/openinterests": "831dca360d7980cca92ee83b6340a13bf89f99f11c08022b22278c7620957e09",
-  "src/openinterests/research": "81a1687567cfeb4f460b48a83bbeb6e6c493e5f68999ec46c9e5004faad1082f",
-  "src/openinterests/research/exp1": "9770326348cc5ca2f6f4d35a9f29fd4d440a7e23611b0d181f68068464dd4eb2",
-  "src/openinterests/research/machine": "65a6e3235b4e91ae0937e3670d79dec288ddb92f7811653d4078c61e57bc4dc2",
-  "tests": "6c07cc4a86c14c2aff58ee05626734de137a52f69d9da52e6d1a160de28bd3da"
+  "src/openinterests": "606e2a12032ddfa86d82720bc8fb7a371d91ec1b52a069d97486d5d4bc6ed4c0",
+  "src/openinterests/research": "51bcc80db4af854945512ce1cabdc84cf3a4c9d5d0936f47ccdfa79d4b2a4077",
+  "src/openinterests/research/exp1": "918dc717f4b62eee48348a1e34772f31db83bfd8d77c533618bbb477b90846cc",
+  "src/openinterests/research/machine": "fac0a5c2c4ea5f87a6a261f05a77f25784acab727eaa4ed6f186fdc045edd699",
+  "tests": "a5f7cc1f505cbd77a531e827cecb3933ce0315c360034b13b789534446b34d66"
  }
 }
