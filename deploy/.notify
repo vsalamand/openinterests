@@ -1,27 +1,6 @@
-Revue hebdomadaire OpenInterests — 2026-09-06.
-
-VERDICT MÉCANIQUE (étape 1, report.yml #64) : health_check et smoke étaient ROUGES tous les deux au premier passage (4 FAIL / 13 WARN et 14 FAIL). Diagnostic : 3 des 4 FAIL health_check + les 14 FAIL smoke venaient TOUS de la même cause déjà connue et voulue — le pipeline v4 (market_history, cache scan 5m, dashboard) est derrière la DECOMMISSION GUARD posée le 2026-08-31 (ton go, V5.2 partie 13) et ne bougera plus jamais par construction. Ce n'était pas une panne, mais rien ne le disait au contrôle — corrigé (voir PR ci-dessous). Le 4e FAIL (revue hebdo jamais livrée) est corrigé par ce tir même.
-
-CE QUI A ÉTÉ LIVRÉ — PR #428 (non auto-mergée, exception en cours) :
-- health_check.py : retiré l'invariant périmé sur qa.yml (le garde forced-push a déménagé dans tests.yml pendant le chantier CI de cette semaine) ; ajouté deploy-exp3.yml au garde anti-sonde-oubliée (il en était absent).
-- watchdog.py : les 3 lignes du pipeline décommissionné (market_history, cache scan, dashboard) ne comptent plus rouge pour toujours ; la ligne "runners" reconnaît maintenant la trace du guard lui-même.
-- NOUVEAU : shadow_m1c1_alive() — data/shadow_m1c1.jsonl est, selon PILOTAGE.md, l'UNIQUE preuve admissible du programme de recherche vivant, et RIEN ne le surveillait avant ce tir. Ajouté avec le même mécanisme budget/effet que le reste du fichier.
-- 39 tests verts (nouveaux inclus). QA gate en cours sur le runner auto-hébergé au moment de ce message.
-
-ÉTAT DU CANDIDAT M1-C1 (vérifié en direct, sonde de ce tir) : T_shadow = 2026-09-01T06:56:22Z (concorde avec PILOTAGE.md). 34 cycles, 6 entrées, 5 sorties (1 position ouverte), 0 erreur de fetch, 0 bougie manquante. Rythme ~1,1 signal/jour — le seuil N≥40 arrivera avant les 8 semaines ; c'est bien la borne temporelle (~fin octobre) qui décide, pas N.
-
-COÛT : pas de dépense LLM cette semaine (conforme au design "zéro LLM en production" d'exp1-3) ; data/gen_budget.json ne porte que 3 lignes de mi-août (produit éditorial mort) — aucun suivi de coût VPS/hosting dans ce fichier, à vérifier ailleurs si besoin.
-
-4 CONSTATS POUR ARBITRAGE (audit adversarial à 4 angles, pas corrigés seuls — touchent la mesure ou le protocole) :
-
-1. [BLOQUANT, mesure] scripts/shadow_m1c1.py : le prix d'entrée/sortie n'est JAMAIS le prix d'ouverture de la bougie qui vient de s'ouvrir (documenté comme tel dans le docstring du fichier) — un bug de fenêtre (`endTime` exclut structurellement la bougie courante) fait retomber SYSTÉMATIQUEMENT sur le close de la bougie précédente, pour les 6 entrées ET les 5 sorties déjà journalisées. Aucun test ne couvre ce fichier. Je n'ai pas corrigé : ça changerait la mesure en cours d'expérience gelée — ton arbitrage avant tout correctif.
-
-2. [BLOQUANT, robustesse] même fichier : le journal shadow (l'unique preuve admissible) n'a ni fsync ni écriture atomique, et contrairement à cards/journal.py il plante sur une ligne tronquée au lieu de la sauter — un crash VPS pourrait arrêter la collecte pour de bon, sans repli.
-
-3. [BLOQUANT, cohérence protocole] docs/CAPITAL-RULES.md (règle 1 : verdict + paper-live 4 semaines avant tout capital réel, gate = docs/VALIDATION-intraday.md qui n'existe plus) contredit maintenant PILOTAGE.md R4/R5 (canary/driver ≤50$ explicitement "jamais une preuve", sans verdict ni paper-live). Deux documents de risque vivants, pas d'accord entre eux sur quand/combien de capital peut bouger.
-
-4. [IMPORTANT, protocole] docs/WEEKLY-REVIEW.md §6 (comex checkpoint) pointe vers des sièges (CPO/CDO/CMO/CRO) et des fichiers (docs/VICTORY-CONDITIONS.md, docs/PLAN-FINIR.md) qui n'existent plus depuis le pivot du 2026-08-31 — le protocole de CETTE revue n'a pas suivi le pivot que CLAUDE.md/PILOTAGE.md ont déjà acté.
-
-Constats mineurs non arbitrés (pour mémoire, pas d'action requise) : dérive de granularité OI entre calibration gelée (5 min) et collecte live (1h) dans shadow_m1c1.py [IMPORTANT] ; run.evaluate() journalise sans jamais vérifier de déclaration préalable malgré le docstring qui l'affirme [IMPORTANT] ; docs/BACKLOG.md pas regroomé depuis le 2026-08-17 (avant le pivot) [MINEUR].
-
-Rien décidé seul sur protocole/produit/budget. PR #428 en attente de revue — je continue à la suivre.
+# Canal de notification : ce fichier est lu par notify.yml au SHA qui
+# l'a déclenché et envoyé verbatim sur le bot Telegram AGENT via
+# analysis/send_notify.py. Vide ou uniquement des lignes `#` = aucun
+# envoi. Remis au repos après chaque envoi, même discipline que
+# deploy/.probe. Dernier envoi réel : revue hebdomadaire du 2026-09-06
+# (statut initial + rapport complet, PR #428).
