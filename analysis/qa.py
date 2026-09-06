@@ -194,6 +194,179 @@ QA_PROMPT = (
 )
 
 
+class DiffTooDense(Exception):
+    """Une ligne du diff qu'aucun découpage ne peut faire tenir.
+
+    Elle porte le fichier et le numéro de ligne, parce qu'un refus qui ne
+    nomme pas ce qui coince oblige à relancer en aveugle.
+    """
+
+    def __init__(self, path, line_no, length, budget):
+        super().__init__(f"{path}:{line_no} — {length} caractères sur une "
+                         f"seule ligne, budget {budget}")
+        self.path, self.line_no = path, line_no
+        self.length, self.budget = length, budget
+
+
+def _sections(body: str) -> list:
+    """Le diff découpé aux frontières de FICHIER, avec le numéro de la
+    première ligne de chaque section dans le diff complet.
+
+    Un préambule éventuel reste collé à la première section, exactement
+    comme avant : ce n'est pas le moment de changer ce que le relecteur
+    voit quand rien ne l'oblige.
+    """
+    lines = body.splitlines(keepends=True)
+    sections, cur, first = [], [], 1
+    for n, line in enumerate(lines, 1):
+        if line.startswith("diff --git ") and cur:
+            sections.append((first, "".join(cur)))
+            cur, first = [], n
+        cur.append(line)
+    if cur:
+        sections.append((first, "".join(cur)))
+    return sections
+
+
+def _path_of(section: str) -> str:
+    for line in section.splitlines():
+        if line.startswith("diff --git "):
+            return line.split(" b/")[-1].strip()
+    return "(fichier sans en-tête)"
+
+
+def _blocks_of(first_line: int, section: str) -> list:
+    """La section coupée aux frontières de HUNK, en gardant l'en-tête.
+
+    L'en-tête (`diff --git`, `index`, `---`, `+++`) est un bloc comme les
+    autres : il est du CONTENU du diff, donc il doit apparaître une fois
+    et une seule comme contenu primaire — dans la première partie. Les
+    parties suivantes le rappellent en CONTEXTE, ce qui n'est pas la même
+    chose et se dit.
+    """
+    lines = section.splitlines(keepends=True)
+    debuts = [i for i, one in enumerate(lines) if one.startswith("@@")]
+    tete = debuts[0] if debuts else len(lines)
+    blocks = []
+    if tete:
+        blocks.append((first_line, "".join(lines[:tete])))
+    for k, start in enumerate(debuts):
+        end = debuts[k + 1] if k + 1 < len(debuts) else len(lines)
+        blocks.append((first_line + start, "".join(lines[start:end])))
+    return blocks or [(first_line, section)]
+
+
+def _banner(path, part, total, first_line, last_line, header) -> str:
+    """Ce qu'un morceau doit dire de lui-même pour être relisible.
+
+    Chemin, rang, plage de lignes, et le fait qu'il s'agit d'UNE PARTIE
+    d'un même fichier. Sans ça, un relecteur juge un fragment en croyant
+    juger un fichier — et « il manque la moitié de la fonction » devient
+    un constat au lieu d'un artefact du découpage.
+    """
+    texte = (f"### MORCEAU {part}/{total} DU FICHIER `{path}`\n"
+             f"Ce morceau est UNE PARTIE d'un seul et même fichier, dont le "
+             f"diff dépasse {MAX_DIFF_CHARS} caractères et a donc été "
+             f"découpé pour être relu. Il porte les lignes {first_line} à "
+             f"{last_line} du diff complet ; les {total - 1} autres parties "
+             f"portent le reste du MÊME fichier.\n")
+    if header:
+        texte += ("--- EN-TÊTE DU FICHIER, RAPPELÉ POUR CONTEXTE : il a déjà "
+                  "été relu au morceau 1 et ne fait PAS partie du contenu de "
+                  "celui-ci ---\n" + header +
+                  "--- FIN DU CONTEXTE ; le contenu de ce morceau commence "
+                  "ici ---\n")
+    return texte
+
+
+def _reserve(path: str, header: str) -> int:
+    """Ce que la bannière coûtera, au pire, avant de savoir combien de
+    parties il y aura. Réserver au pire évite de recompter en boucle."""
+    return len(_banner(path, 99, 99, 9_999_999, 9_999_999, header))
+
+
+def _cut_by_lines(path, first_line, text, budget) -> list:
+    """Le dernier recours : couper un hunk aux frontières de LIGNE.
+
+    On ne coupe jamais À L'INTÉRIEUR d'une ligne — une ligne de diff
+    tronquée ne dit plus si elle ajoute ou retire, et un relecteur ne
+    peut pas savoir qu'elle a été coupée. Une ligne qui ne tient pas
+    seule est donc un refus, pas une troncature.
+    """
+    morceaux, cur, debut, n = [], "", first_line, first_line
+    for line in text.splitlines(keepends=True):
+        if len(line) > budget:
+            raise DiffTooDense(path, n, len(line), budget)
+        if cur and len(cur) + len(line) > budget:
+            morceaux.append((debut, n - 1, cur))
+            cur, debut = "", n
+        cur += line
+        n += 1
+    if cur:
+        morceaux.append((debut, n - 1, cur))
+    return morceaux
+
+
+def _split_one_file(first_line: int, section: str, limit: int) -> list:
+    """Un fichier trop gros, découpé À L'INTÉRIEUR de lui-même.
+
+    D'abord aux frontières de hunk, qui sont les coutures naturelles du
+    diff ; puis, si un hunk reste trop grand, aux frontières de ligne.
+    Rien n'est tronqué et rien n'est perdu : la concaténation des
+    contenus primaires rend la section à l'octet près.
+    """
+    path = _path_of(section)
+    blocks = _blocks_of(first_line, section)
+    # L'EN-TÊTE N'EXISTE QUE S'IL Y A DES HUNKS. Sans `@@` — un binaire,
+    # un renommage pur, un JSON rendu d'un bloc — la section entière est
+    # un seul bloc, et la prendre pour un en-tête ferait rappeler tout le
+    # fichier en contexte dans chacune de ses parties.
+    lignes = section.splitlines(keepends=True)
+    premiers = [i for i, one in enumerate(lignes) if one.startswith("@@")]
+    header = "".join(lignes[:premiers[0]]) if premiers else ""
+    reserve = _reserve(path, header)
+    if reserve >= limit // 2:
+        # Un en-tête si gros que le rappeler mangerait la moitié du
+        # budget ne rend pas service : la bannière nomme déjà le fichier.
+        header = ""
+        reserve = _reserve(path, "")
+    budget = limit - reserve
+    if budget <= 0:                      # chemin défensif, pas un chemin réel
+        raise DiffTooDense(path, first_line, len(section), limit)
+
+    plats = []
+    for debut, texte in blocks:
+        if len(texte) > budget:
+            plats.extend(_cut_by_lines(path, debut, texte, budget))
+        else:
+            fin = debut + len(texte.splitlines()) - 1
+            plats.append((debut, fin, texte))
+
+    parts, cur, cur_debut, cur_fin = [], "", None, None
+    for debut, fin, texte in plats:
+        if cur and len(cur) + len(texte) > budget:
+            parts.append((cur_debut, cur_fin, cur))
+            cur, cur_debut = "", None
+        if cur_debut is None:
+            cur_debut = debut
+        cur, cur_fin = cur + texte, fin
+    if cur:
+        parts.append((cur_debut, cur_fin, cur))
+
+    total = len(parts)
+    return [{"path": path, "part": i, "of": total,
+             "first_line": debut, "last_line": fin,
+             "context": _banner(path, i, total, debut, fin,
+                                header if i > 1 else ""),
+             "primary": texte}
+            for i, (debut, fin, texte) in enumerate(parts, 1)]
+
+
+def morceau_text(morceau: dict) -> str:
+    """Ce qui part au relecteur : le contexte, puis le contenu primaire."""
+    return morceau["context"] + morceau["primary"]
+
+
 def split_diff(body: str, limit: int = MAX_DIFF_CHARS) -> list:
     """Découpe le diff en morceaux RELUS, jamais tronqués en silence.
 
@@ -201,34 +374,58 @@ def split_diff(body: str, limit: int = MAX_DIFF_CHARS) -> list:
     LUI-MÊME : une revue amputée rend un verdict sur un artefact partiel
     en ayant l'air d'avoir tout lu — vert par absence. On coupe donc sur
     les frontières de FICHIER (`diff --git`) et on relit chaque morceau.
+
+    ET UN FICHIER TROP GROS EST DÉCOUPÉ À L'INTÉRIEUR DE LUI-MÊME.
+    La version précédente le laissait partir seul, puis `run_qa` refusait
+    de l'envoyer — le gate disait alors « découpez la livraison », un
+    remède qui ne s'applique pas quand la taille vient d'UN fichier
+    irréductible : un module neuf de cinq cents lignes fait 27 000
+    caractères de diff, et aucun découpage de LOT ne le réduit. Le lot
+    était bloqué par la forme de son plus gros fichier, pas par son
+    contenu.
+
+    Le plafond ne bouge pas et aucun chemin n'est exempté : c'est le
+    découpage qui descend d'un cran, aux hunks puis aux lignes.
+
+    Rend une liste de morceaux : `{path, part, of, first_line, last_line,
+    context, primary}`. **La concaténation des `primary`, dans l'ordre,
+    rend le diff d'origine à l'octet près** — c'est la propriété qui
+    garantit qu'aucune ligne n'est perdue, dupliquée ni réordonnée, et un
+    test la vérifie sur chacun des cas mesurés.
     """
+    if not body.strip():
+        return []
+    entier = [{"path": None, "part": 1, "of": 1, "first_line": 1,
+               "last_line": len(body.splitlines()), "context": "",
+               "primary": body}]
     if len(body) <= limit:
-        return [body] if body.strip() else []
-    files, cur = [], []
-    for line in body.splitlines(keepends=True):
-        if line.startswith("diff --git ") and cur:
-            files.append("".join(cur))
-            cur = []
-        cur.append(line)
-    if cur:
-        files.append("".join(cur))
-    chunks, buf = [], ""
-    for f in files:
-        # Un seul fichier plus gros que la limite part seul : le couper
-        # en deux au milieu d'un hunk produirait un contexte illisible.
-        if len(f) > limit:
-            if buf:
-                chunks.append(buf)
-                buf = ""
-            chunks.append(f)
-        elif len(buf) + len(f) > limit:
-            chunks.append(buf)
-            buf = f
+        return entier
+
+    morceaux, buf, buf_debut = [], "", None
+
+    def vider():
+        nonlocal buf, buf_debut
+        if buf:
+            morceaux.append({"path": None, "part": 1, "of": 1,
+                             "first_line": buf_debut,
+                             "last_line": buf_debut
+                             + len(buf.splitlines()) - 1,
+                             "context": "", "primary": buf})
+            buf, buf_debut = "", None
+
+    for first_line, section in _sections(body):
+        if len(section) > limit:
+            vider()
+            morceaux.extend(_split_one_file(first_line, section, limit))
+        elif len(buf) + len(section) > limit:
+            vider()
+            buf, buf_debut = section, first_line
         else:
-            buf += f
-    if buf:
-        chunks.append(buf)
-    return chunks
+            if buf_debut is None:
+                buf_debut = first_line
+            buf += section
+    vider()
+    return morceaux
 
 
 def _cap(text: str, limit: int) -> str:
@@ -391,7 +588,21 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
                                    max_tokens=QA_MAX_TOKENS)
     out(f"# QA — gate de livraison (base {base})\n")
 
-    chunks = split_diff(raw)
+    # UNE LIGNE QU'AUCUN DÉCOUPAGE NE FAIT TENIR EST UN REFUS, ET IL TOMBE
+    # AVANT LE MOINDRE APPEL MODÈLE. On ne tronque pas : une ligne de diff
+    # coupée en son milieu ne dit plus si elle ajoute ou retire, et le
+    # relecteur n'a aucun moyen de savoir qu'elle a été coupée.
+    try:
+        chunks = split_diff(raw)
+    except DiffTooDense as dense:
+        out(f"QA: une ligne seule dépasse ce qu'un morceau peut porter — "
+            f"{dense.path}, ligne {dense.line_no} : {dense.length} "
+            f"caractères pour un budget de {dense.budget}.")
+        out("Aucun découpage ne la fait tenir, et la tronquer ferait juger "
+            "une ligne que personne ne peut relire. Le remède est dans le "
+            "fichier : couper cette ligne.")
+        out(f"{VERDICT_LINE} {BLOCK}")
+        return 1
     # LE LOT EST-IL RELISIBLE ? Au-delà du plafond, le gate ne juge pas
     # le contenu : il refuse la FORME. Un lot qui mélange six sujets
     # coûte un tour de revue par sujet, et chaque correction relance
@@ -412,35 +623,33 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
             "corriger un diff dont la taille rend la revue infinie.")
         out(f"{VERDICT_LINE} {BLOCK}")
         return 1
-    # UN MORCEAU QU'ON NE PEUT PAS LIRE NE SE JUGE PAS — ET ON LE DIT
-    # AVANT D'APPELER.
+    # LE GARDE DE TAILLE RESTE, ET IL EST DÉSORMAIS UN INVARIANT.
     #
-    # `split_diff` laisse partir SEUL un fichier plus gros que la limite :
-    # le couper au milieu d'un hunk produirait un contexte illisible. Mais
-    # le laisser partir entier reproduit exactement la panne qu'on vient
-    # de payer — le modèle épuise son budget et rend vide. Le gate bloque
-    # donc ici, en NOMMANT le fichier et sa taille : sans ce nom, on
-    # relance en aveugle sur un diff dont on ne sait pas ce qui coince.
-    #
-    # Le remède n'est pas dans ce fichier : c'est de découper la
-    # livraison. Le dire est le seul service que le gate peut rendre.
-    trop_gros = [c for c in chunks if len(c) > MAX_DIFF_CHARS]
+    # `split_diff` garantit qu'aucun morceau ne dépasse le plafond ; si
+    # l'un le dépasse quand même, c'est un défaut du découpeur et non une
+    # livraison trop grosse. On bloque alors sans appeler : un gate qui
+    # envoie ce qu'il sait illisible rend un verdict décoratif. Ce garde
+    # n'a plus de raison de tomber — c'est exactement pour ça qu'il reste.
+    trop_gros = [m for m in chunks if len(morceau_text(m)) > MAX_DIFF_CHARS]
     if trop_gros:
-        out(f"QA: un fichier dépasse à lui seul {MAX_DIFF_CHARS} "
-            "caractères de diff — il ne peut pas être relu d'un bloc, et "
-            "le modèle rendrait vide avant d'écrire un mot.")
-        for chunk in trop_gros:
-            noms = [ln.split(" b/")[-1].strip() for ln in chunk.splitlines()
-                    if ln.startswith("diff --git ")]
-            out(f"  {', '.join(noms) or '(fichier sans en-tête)'} : "
-                f"{len(chunk)} caractères")
-        out("Découper la livraison est PLUS RAPIDE que de relancer une "
-            "revue qui ne peut pas aboutir.")
+        out(f"QA: le découpeur a rendu un morceau au-dessus de "
+            f"{MAX_DIFF_CHARS} caractères — c'est un défaut du gate, pas "
+            "de la livraison.")
+        for m in trop_gros:
+            out(f"  {m['path'] or '(plusieurs fichiers)'} morceau "
+                f"{m['part']}/{m['of']} : {len(morceau_text(m))} caractères")
         out(f"QA: {BLOCK}  (0/{len(chunks)} morceaux PASS)")
         return 1
     verdicts, texts = [], []
     for i, chunk in enumerate(chunks, 1):
-        tag = f"\n## Morceau {i}/{len(chunks)}\n"
+        # LE RANG DIT AUSSI DE QUOI IL EST LE RANG. « Morceau 3/8 » sur un
+        # fichier découpé laisse croire à huit fichiers ; le chemin et la
+        # partie i/n du FICHIER sont ce qui permet de lire le constat.
+        situe = (f" — `{chunk['path']}`, partie {chunk['part']}/{chunk['of']}"
+                 f" du fichier, lignes {chunk['first_line']}"
+                 f"–{chunk['last_line']} du diff"
+                 if chunk["path"] else "")
+        tag = f"\n## Morceau {i}/{len(chunks)}{situe}\n"
         out(tag)
         said = []
 
@@ -449,7 +658,8 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
             out(s)
 
         verdicts.append(_review_one(
-            call, f"{intro}\n{tag}\n## Diff (ce morceau)\n\n", chunk, tee))
+            call, f"{intro}\n{tag}\n## Diff (ce morceau)\n\n",
+            morceau_text(chunk), tee))
         texts.append("\n".join(said))
     v = BLOCK if (not verdicts or BLOCK in verdicts) else PASS
     # LE RÉCAPITULATIF, À LA FIN, PARCE QUE C'EST LÀ QU'ON LIT.
