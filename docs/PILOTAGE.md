@@ -202,7 +202,7 @@ minute GitHub.
 | durée murale | **6 min 48 s** | ≤ 12 min — **atteinte** |
 | pytest, suite normale | **5 min 08 s** | ≤ 4 min 30 s — **non atteinte** |
 
-**Ce qui n'était donc PAS acquis** : la vitesse de la suite normale
+**Ce qui n'était donc PAS acquis, et l'est depuis le 2026-09-06** : la vitesse de la suite normale
 elle-même. Le câblage avait donné ce qu'il pouvait — il sépare la
 validation historique du reste, et le mural passe d'une trentaine de
 minutes à moins de sept. Restaient les 2 462 tests eux-mêmes.
@@ -245,7 +245,35 @@ Le temps repris est de l'attente, pas du travail : le processeur ne
 bouge pas. Et la suite **publie désormais son propre profil**
 (`--durations=25` dans les deux invocations) — le premier diagnostic
 s'est fait sur la mauvaise machine, ce qui est la même erreur que juger
-le mauvais SHA. La revue de L2 est close — GO indépendant,
+le mauvais SHA.
+
+### Mesuré en CI, pas déduit
+
+Run `34023773302`, SHA `9ad5e0e`, chemin `full` :
+
+| mesure CI | avant (run `34020836590`) | après | cible |
+|---|---|---|---|
+| pytest, suite normale | 307,66 s (5 min 08 s) | **242,67 s (4 min 02 s)** | ≤ 4 min 30 s — **atteinte** |
+| passés / sautés / désélectionnés | 2 462 / 6 / 70 | **2 464** / 6 / 70 | population inchangée, +2 gardes |
+
+Le gain est plus faible qu'en local (−65 s contre −183 s), et c'est
+attendu : le runner GitHub est aux États-Unis, donc Binance y répondait
+déjà par un refus immédiat. Seul Hyperliquid y servait vraiment des
+données. C'est exactement pourquoi le profil devait être publié par la
+machine qui exécute.
+
+**Le profil CI ne contient plus une seule sortie réseau.** Les
+dix premiers postes sont désormais du travail : deux attentes de verrou
+volontaires (`test_runner_reexec`, 12,0 s et 9,0 s), un adaptateur
+(`test_m1_adapter`, 11,8 s), les rendus Playwright (`test_plan_chart`,
+7,2 + 6,5 + 6,1 s), un tableau de bord (8,5 s), puis la vingtaine de
+scènes de `test_test_scope` à ~2,4 s chacune, qui montent chacune un
+dépôt git réel — le prix, assumé, d'un décideur de périmètre jugé sur
+son comportement et non sur sa source.
+
+La validation historique, elle, n'a jamais touché le réseau et ne gagne
+rien : 846,98 s, dominées par deux preuves adverses de 230 s et 221 s
+dans `tests/test_e2_adapter.py`. Elle reste hors du chemin normal. La revue de L2 est close — GO indépendant,
 gate QA 7/7, merge le 2026-09-04. La revue de L1 est close — PASS indépendant, puis gate QA 7/7,
 merge le 2026-09-03.
 La revue unique de R5 est faite (2026-09-03 : sept objections, six
