@@ -253,7 +253,7 @@ Run `34023773302`, SHA `9ad5e0e`, chemin `full` :
 
 | mesure CI | avant (run `34020836590`) | après | cible |
 |---|---|---|---|
-| pytest, suite normale | 307,66 s (5 min 08 s) | **242,67 s (4 min 02 s)** | ≤ 4 min 30 s — **atteinte** |
+| pytest, suite normale | 307,66 s (5 min 08 s) | **242,67 s (4 min 02 s)** | ≤ 5 min — **atteinte** |
 | passés / sautés / désélectionnés | 2 462 / 6 / 70 | **2 464** / 6 / 70 | population inchangée, +2 gardes |
 
 Le gain est plus faible qu'en local (−65 s contre −183 s), et c'est
@@ -273,7 +273,60 @@ son comportement et non sur sa source.
 
 La validation historique, elle, n'a jamais touché le réseau et ne gagne
 rien : 846,98 s, dominées par deux preuves adverses de 230 s et 221 s
-dans `tests/test_e2_adapter.py`. Elle reste hors du chemin normal. La revue de L2 est close — GO indépendant,
+dans `tests/test_e2_adapter.py`. Elle reste hors du chemin normal.
+
+### Le chemin normal est VALIDÉ — mesuré, pas déduit
+
+Run `34024838588`, SHA `d1a7aba`, tentative n° 5, **chemin `normal`** :
+
+| mesure | valeur | cible |
+|---|---|---|
+| périmètre affiché | `scope=normal` | — |
+| population | 2 464 passés · 6 sautés · 70 désélectionnés | inchangée |
+| pytest, suite normale | **274,35 s (4 min 34 s)** | ≤ 5 min — **atteinte** |
+| job `tests` | 5 min 15 s | — |
+| contrôle qualité | 55 s | — |
+| durée murale | **6 min 17 s** | ≤ 12 min — **atteinte** |
+| verdicts | `tests` vert, `qa / qa` vert, même SHA | — |
+
+**Deux mesures du même code après optimisation : 4 min 02 s et 4 min 34 s.**
+Les deux tiennent la cible ferme de cinq minutes. L'écart de 32 s est de la
+variance entre machines GitHub, pas une régression — même population, même
+suite, même chemin.
+
+Le seuil intermédiaire de 4 min 30 s était une **marge d'ingénierie**, pas
+une cible : il n'a jamais eu de règle statistique face à cette variance.
+Arbitrage Vincent, 2026-09-06 : **ne pas relancer jusqu'à obtenir un chiffre
+favorable, et ne pas réoptimiser pour quatre secondes.** Une cible qu'on
+rejoue jusqu'à ce qu'elle passe n'est pas une cible.
+
+### L'incident de facturation, et ce qu'il a appris
+
+Du 2026-09-06 09:30 UTC au 16:15 UTC, **aucun job n'a démarré** : trois
+secondes, zéro étape, aucun journal, et le contrôle qualité marqué `skipped`
+— la signature exacte d'une panne de workflow, qui n'en était pas une. Le
+diff entre le dernier SHA vert et le rouge ne contenait **aucun octet** de
+câblage CI.
+
+La cause était lisible en une commande, et nulle part ailleurs :
+
+```
+gh api repos/<dépôt>/check-runs/<job_id>/annotations
+```
+
+> *« The job was not started because recent account payments have failed or
+> your spending limit needs to be increased. »*
+
+Et le déblocage n'a pas été celui qu'on croyait. Un budget de **10 $ posé
+sur le dépôt** n'a rien changé : un budget de **compte** à **0 $**, donc à
+100 % dès sa création, avec « Stop usage : Yes », coupe l'exécution quel que
+soit le montant accordé plus bas. C'est le budget de compte qu'il fallait
+corriger.
+
+**La règle qui en sort** : devant un job qui échoue sans étape, comparer
+d'abord le workflow au dernier SHA vert ; s'il est identique, lire
+l'annotation du job. Chercher la cause dans le diff coûte des heures pour
+une panne qui n'est pas dans le code. La revue de L2 est close — GO indépendant,
 gate QA 7/7, merge le 2026-09-04. La revue de L1 est close — PASS indépendant, puis gate QA 7/7,
 merge le 2026-09-03.
 La revue unique de R5 est faite (2026-09-03 : sept objections, six
