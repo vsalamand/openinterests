@@ -7,6 +7,7 @@ the dashboard prints must be actionable.
 from __future__ import annotations
 
 import importlib.util
+import json
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -379,6 +380,45 @@ def test_the_x_setups_flow_warns_after_two_quiet_days(tmp_path):
                  '"card_id": "xs-abc", "card": {}}\n', encoding="utf-8")
     ok, why = hc.x_setups_quiet(later, repo=tmp_path)
     assert ok and "within the last 2 days" in why
+
+
+def test_shadow_m1c1_is_the_sole_evidence_stream_and_now_watched(tmp_path):
+    """Constat de l'audit hebdo du 2026-09-06 : docs/PILOTAGE.md dit que
+    data/shadow_m1c1.jsonl est « l'unique génération de preuve admissible
+    restante » pour tout le programme de recherche vivant — et rien ne le
+    surveillait. Un arrêt silencieux du collecteur (cron tombé, exception
+    non gérée) resterait invisible jusqu'au premier regard, des mois plus
+    tard. Le pire cas d'abord : le journal absent après T_shadow n'est pas
+    « rien à dire »."""
+    now = int(datetime(2026, 9, 6, 18, tzinfo=timezone.utc).timestamp())
+    ok, why = hc.shadow_m1c1_alive(now, repo=tmp_path)
+    assert not ok and "absent" in why
+    (tmp_path / "data").mkdir(exist_ok=True)
+    j = tmp_path / "data" / "shadow_m1c1.jsonl"
+    # Journalisé, mais jamais activé (pas de t_shadow) : toujours un échec,
+    # pas un « pas encore l'heure » silencieux.
+    j.write_text('{"event": "fetch_error", "coin": "BTC", "t": 1, "err": "x"}\n',
+                 encoding="utf-8")
+    ok, why = hc.shadow_m1c1_alive(now, repo=tmp_path)
+    assert not ok and "t_shadow" in why
+    t_shadow_ts = int(datetime(2026, 9, 1, 6, 56, tzinfo=timezone.utc)
+                      .timestamp())
+    stale_ts = int(datetime(2026, 9, 6, 4, tzinfo=timezone.utc).timestamp())
+    j.write_text(
+        json.dumps({"event": "t_shadow", "t": t_shadow_ts}) + "\n"
+        + json.dumps({"event": "cycle", "t": stale_ts, "boundary": stale_ts,
+                      "universe": [], "signals": 0}) + "\n",
+        encoding="utf-8")
+    ok, why = hc.shadow_m1c1_alive(now, repo=tmp_path)
+    assert not ok and "may have stalled" in why
+    fresh_ts = now - 3600
+    j.write_text(
+        json.dumps({"event": "t_shadow", "t": t_shadow_ts}) + "\n"
+        + json.dumps({"event": "cycle", "t": fresh_ts, "boundary": fresh_ts,
+                      "universe": ["BTC"], "signals": 0}) + "\n",
+        encoding="utf-8")
+    ok, why = hc.shadow_m1c1_alive(now, repo=tmp_path)
+    assert ok and "1h ago" in why
 
 
 def test_an_undecidable_scan_window_warns_instead_of_passing_green():

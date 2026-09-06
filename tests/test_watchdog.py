@@ -116,6 +116,32 @@ def test_collect_reads_dated_effects(tmp_path):
     assert [r[0] for r in reds] == ["revue hebdo livrée (deploy/.notify)"]
 
 
+def test_decommissioned_v4_rows_are_retired_not_red(tmp_path):
+    """Constat de l'audit hebdo du 2026-09-06 : la DECOMMISSION GUARD
+    (2026-08-31, V5.2 partie 13) éteint market_history/scan/dashboard pour
+    de bon — les compter rouges serait crier au loup sur un mécanisme mort
+    par décision. La ligne « runners » reste surveillée : sa propre trace
+    datée (que le guard imprime, et que rien ne lisait) prouve que cron +
+    pull + re-exec tournent toujours."""
+    wd = _wd()
+    root = _repo(tmp_path, fresh=False)
+    (root / "deploy").mkdir(parents=True, exist_ok=True)
+    (root / "deploy" / ".decommissioned").write_text("", encoding="utf-8")
+    now = datetime.fromtimestamp(NOW, timezone.utc)
+    stamp = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    (root / "data" / "cron.log").write_text(
+        f"{stamp} decommissioned: run-daily.sh exits (V5.2 partie 13)\n",
+        encoding="utf-8")
+    rows = wd.collect(repo=root, public_dir=tmp_path / "www")
+    by_name = {r[0]: r for r in rows}
+    assert "run quotidien (market_history)" not in by_name
+    assert "scan intraday (cache 5m)" not in by_name
+    assert "dashboard servi (index.html)" not in by_name
+    assert by_name["runners (en-têtes cron.log)"][1] is not None
+    reds, _ = wd.verdict(rows, NOW)
+    assert "runners (en-têtes cron.log)" not in [r[0] for r in reds]
+
+
 def test_main_alerts_on_the_agent_bot_and_writes_its_trace(tmp_path):
     """Un dépôt aux mécanismes morts : l'alerte part sur le bot AGENT
     (jamais le bot BRIEF — il est en shadow), la trace datée s'écrit, et

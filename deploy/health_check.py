@@ -62,10 +62,15 @@ RUNNER_OF = {
     # self-hosted-runner-v1, 2026-08-23) : action de PRODUCTION, son
     # propre canal, jamais la sonde.
     "runner.yml": "deploy/setup-runner.sh",
+    # Le canal de déploiement du shadow M1-C1 + archivage (2026-09-01) —
+    # le SEUL déploiement de la surface ACTIVE, et jusqu'ici absent de ce
+    # garde (constat de l'audit hebdo du 2026-09-06) : une édition de
+    # sonde laissée dessus aurait été invisible.
+    "deploy-exp3.yml": "deploy/setup-exp3.sh",
 }
 MARKER_WORKFLOWS = ["intraday.yml", "run-now.yml", "report.yml", "panel.yml",
                     "envsync.yml", "backup.yml", "probe.yml", "preview.yml",
-                    "web.yml", "hlflow.yml", "qa.yml", "notify.yml",
+                    "web.yml", "hlflow.yml", "notify.yml",
                     "runner.yml"]
 #: journals written at runtime — each must ride DATA_KEEP and be gitignored.
 JOURNALS = ["data/metrics.jsonl", "data/cards.jsonl", "data/shadow_cards.jsonl",
@@ -854,6 +859,17 @@ def static_checks() -> None:
         p = WF / wf
         check(p.exists() and "!github.event.forced" in p.read_text(encoding="utf-8"),
               f"{wf} keeps the forced-push guard")
+    # qa.yml left MARKER_WORKFLOWS 2026-09-06 (CI capacity chantier,
+    # PRs #423-427): it is `workflow_call`-only now, never push-triggered,
+    # so it cannot carry `!github.event.forced` itself — the guard moved
+    # to its caller. tests.yml's own guard is deliberately a STEP, not a
+    # job `if:` (a job an `if:` skips reads as "success" to branch
+    # protection, exactly what a guard must not do) — assert that step
+    # instead of the retired string.
+    tests_yml = (WF / "tests.yml").read_text(encoding="utf-8")
+    check("github.event.forced" in tests_yml and "exit 1" in tests_yml,
+          "tests.yml refuses a forced push as a failing step, covering "
+          "qa.yml (called via workflow_call, itself unable to guard)")
     for sh in RUNNERS:
         text = (REPO / sh).read_text(encoding="utf-8")
         # The assignment sits inside the pull block since 2026-08-07, so it
@@ -1331,6 +1347,50 @@ def prereg_applied(repo=None) -> "tuple[bool, str]":
     return True, f"{len(declared)} candidate(s) déclarée(s), toutes inscrites"
 
 
+#: The collector cron fires every 4h (scripts/shadow_m1c1.py). Two missed
+#: cycles in a row is a real stall, not scheduler jitter.
+SHADOW_M1C1_BUDGET_H = 12
+
+
+def shadow_m1c1_alive(now_ts: int, repo=None) -> "tuple[bool, str]":
+    """(ok, why) — data/shadow_m1c1.jsonl is now, per docs/PILOTAGE.md,
+    "l'unique génération de preuve admissible restante" for the whole live
+    research program (Experiment #3, M1-C1, T_shadow since 2026-09-01).
+
+    NOTHING WATCHED IT until the 2026-09-06 weekly audit found the gap:
+    the legacy v4 pipeline had just gone silent for six days behind its
+    OWN decommission guard, unnoticed until this same review — and the
+    one journal that actually matters now had no equivalent net at all. A
+    stalled collector (cron dropped, an unhandled exception, Binance
+    IP-blocking the VPS) would sit silent until the readout at N>=40
+    trades, months from now, with the gap discovered too late to matter."""
+    root = repo or REPO
+    path = root / "data" / "shadow_m1c1.jsonl"
+    if not path.exists():
+        return False, "data/shadow_m1c1.jsonl absent — the collector has never run"
+    last_cycle, saw_t_shadow = None, False
+    for ln in path.read_text(encoding="utf-8", errors="ignore").splitlines():
+        try:
+            row = json.loads(ln)
+        except ValueError:
+            continue
+        event = row.get("event")
+        if event == "cycle":
+            last_cycle = row.get("t")
+        elif event == "t_shadow":
+            saw_t_shadow = True
+    if not saw_t_shadow:
+        return False, "no t_shadow event journaled — stage C never activated"
+    if last_cycle is None:
+        return False, "no cycle event journaled — the collector never completed a pass"
+    age_h = (now_ts - last_cycle) / 3600
+    if age_h > SHADOW_M1C1_BUDGET_H:
+        return False, (f"last cycle {age_h:.0f}h ago (budget "
+                       f"{SHADOW_M1C1_BUDGET_H}h) — the sole admissible "
+                       "evidence stream may have stalled")
+    return True, f"last cycle {age_h:.0f}h ago"
+
+
 def x_setups_quiet(now_ts: int, repo=None) -> "tuple[bool, str]":
     """WARN si le bras x-setups n'a rien émis depuis 2 jours pleins.
 
@@ -1804,6 +1864,8 @@ def vps_checks(today: str) -> None:
     check(ok, f"the north star is on the page: {why}")
     ok, why = shadow_is_visible()
     check(ok, f"shadow state: {why}")
+    ok, why = shadow_m1c1_alive(_now)
+    check(ok, f"M1-C1 shadow forward (sole admissible evidence stream): {why}")
     # PHASE 0d (roadmap v4) : LE CRITÈRE DE FIN DE PHASE, EXÉCUTABLE —
     # health_check ne peut plus passer au vert si un mécanisme livré n'a
     # produit aucun effet observable au-delà de son budget (48 h par

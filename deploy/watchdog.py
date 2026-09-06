@@ -60,6 +60,15 @@ WATCHDOG_SINCE = "2026-08-29"
 _RUN_HEADER = re.compile(
     r"=== (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z) (?:intraday )?run ===")
 
+#: La ligne que la DECOMMISSION GUARD imprime (run-daily.sh, run-intraday.sh,
+#: 2026-08-31) avant de sortir sans travail produit — sa propre note dit déjà
+#: « the watchdog reads it as the mechanism's observable effect », mais rien
+#: ne la lisait : le format ne matchait pas _RUN_HEADER (pas de literal
+#: `run ===`, secondes incluses). Sans ce second motif, un runner qui
+#: s'auto-neutralise correctement chaque jour lit comme un runner mort.
+_DECOMMISSION_LINE = re.compile(
+    r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z) decommissioned: .* exits")
+
 
 def _ts(iso: str) -> "float | None":
     """Unix ts d'un horodatage maison (YYYY-MM-DDTHH:MMZ) ou date nue."""
@@ -144,24 +153,45 @@ def collect(repo: "Path | None" = None,
     data = root / "data"
     rows = []
 
+    # LE PIPELINE V4 EST DÉCOMMISSIONNÉ (2026-08-31, go de Vincent, V5.2
+    # partie 13) : run-daily.sh/run-intraday.sh sortent avant tout travail
+    # produit dès que `deploy/.decommissioned` existe. market_history, le
+    # cache scan et le dashboard ne bougeront donc plus JAMAIS — les
+    # compter rouges serait crier au loup pour un mécanisme mort par
+    # décision, pas par panne (constat de l'audit hebdo du 2026-09-06).
+    decommissioned = (root / "deploy" / ".decommissioned").exists()
+
     # 1. Le run quotidien — l'archive market_history est écrite par CHAQUE
     # run avant tout garde (série quotidienne irrécupérable) : c'est la
     # preuve que le python du runner a tourné, shadow ou pas.
-    rows.append(("run quotidien (market_history)",
-                 _last_jsonl_ts(data / "market_history.jsonl", field="date"),
-                 DEFAULT_BUDGET_H, "data/market_history.jsonl"))
+    if not decommissioned:
+        rows.append(("run quotidien (market_history)",
+                     _last_jsonl_ts(data / "market_history.jsonl",
+                                    field="date"),
+                     DEFAULT_BUDGET_H, "data/market_history.jsonl"))
 
-    # 2. Les runners eux-mêmes — les en-têtes datés de cron.log.
-    headers = _RUN_HEADER.findall(_tail(data / "cron.log"))
-    rows.append(("runners (en-têtes cron.log)",
-                 _ts(headers[-1]) if headers else None,
+    # 2. Les runners eux-mêmes — les en-têtes datés de cron.log. Reste
+    # surveillé même décommissionné : la ligne DECOMMISSION GUARD est
+    # elle-même l'effet observable qui prouve que cron + pull + re-exec
+    # tournent toujours (voir _DECOMMISSION_LINE).
+    tail = _tail(data / "cron.log")
+    headers = _RUN_HEADER.findall(tail)
+    last = _ts(headers[-1]) if headers else None
+    if decommissioned:
+        decom = _DECOMMISSION_LINE.findall(tail)
+        if decom:
+            decom_ts = _ts(decom[-1])
+            if decom_ts is not None and (last is None or decom_ts > last):
+                last = decom_ts
+    rows.append(("runners (en-têtes cron.log)", last,
                  DEFAULT_BUDGET_H, "data/cron.log"))
 
     # 3. Le scan intraday-2.1 (*/5, fenêtre 07-21 UTC semaine) — 72 h pour
     # couvrir le week-end hors fenêtre sans faux rouge le lundi matin.
-    rows.append(("scan intraday (cache 5m)",
-                 _mtime(data / "scan_5m_BTC.jsonl"),
-                 72, "data/scan_5m_BTC.jsonl"))
+    if not decommissioned:
+        rows.append(("scan intraday (cache 5m)",
+                     _mtime(data / "scan_5m_BTC.jsonl"),
+                     72, "data/scan_5m_BTC.jsonl"))
 
     # 4. Le collecteur hlflow — le défaut du 13 août est « le daemon tourne
     # et n'écrit RIEN » : l'observable est donc les OCTETS (mtime du
@@ -190,9 +220,11 @@ def collect(repo: "Path | None" = None,
                  "2026-08-29"))
 
     # 6. Le dashboard servi — la page que Vincent ouvre, pas le renderer.
-    rows.append(("dashboard servi (index.html)",
-                 _mtime(pub / "index.html"),
-                 DEFAULT_BUDGET_H, str(pub / "index.html")))
+    # Écrit par daily_brief.py, lui-même derrière la DECOMMISSION GUARD.
+    if not decommissioned:
+        rows.append(("dashboard servi (index.html)",
+                     _mtime(pub / "index.html"),
+                     DEFAULT_BUDGET_H, str(pub / "index.html")))
 
     # PAS DE LIGNE X-SETUPS ICI (constat de la revue de code sur la
     # première version) : les lignes `xs-` du journal mesurent le
