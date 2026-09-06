@@ -56,6 +56,7 @@ CARRIED = [
     f"{MODULE}/prelive.py",
     f"{MODULE}/wiring.py",
     f"{MODULE}/probe.py",
+    f"{MODULE}/transcript.py",
     f"{MODULE}/withdrawal_policy.py",
     "tests/__init__.py",
     "tests/crash_harness.py",
@@ -67,6 +68,7 @@ CARRIED = [
     "tests/test_flat_frontiers.py",
     "tests/test_prelive.py",
     "tests/test_probe.py",
+    "tests/test_transcript.py",
 ]
 
 E = f"{MODULE}/execution.py"
@@ -76,6 +78,7 @@ G = f"{MODULE}/prelive.py"
 W = f"{MODULE}/wiring.py"
 R = f"{MODULE}/probe.py"
 Y = f"{MODULE}/withdrawal_policy.py"
+X = f"{MODULE}/transcript.py"
 
 #: `old` doit apparaître EXACTEMENT UNE FOIS dans le fichier. Une ancre qui
 #: ne s'applique plus est une campagne qui a vieilli sans le dire — c'est
@@ -847,8 +850,8 @@ def _departures(tree) -> list:"""},
 
     {"property": "L3", "file": R,
      "what": "un paramètre de mesures revient dans le rapport",
-     "old": """    def report(self) -> dict:""",
-     "new": """    def report(self, measures=None) -> dict:"""},
+     "old": """    def report(self, attempt=None) -> dict:""",
+     "new": """    def report(self, attempt=None, measures=None) -> dict:"""},
 
     {"property": "L3", "file": R,
      "what": "un scénario peut valoir PASS sans tentative lue",
@@ -862,14 +865,18 @@ def _departures(tree) -> list:"""},
 
     {"property": "L3", "file": G,
      "what": "un paramètre de politique revient dans la porte",
-     "old": """    def __init__(self, *, withdrawal, account, network, journal_path=None):""",
+     "old": """    def __init__(self, *, withdrawal, account, network, journal_path=None,
+                 recorder=None, balance=None):""",
      "new": """    def __init__(self, *, withdrawal, account, network, journal_path=None,
+                 recorder=None, balance=None,
                  policy={"version": 1, "entries": ()}):"""},
 
     {"property": "L3", "file": G,
      "what": "une politique revient dans la porte sous un autre nom",
-     "old": """    def __init__(self, *, withdrawal, account, network, journal_path=None):""",
+     "old": """    def __init__(self, *, withdrawal, account, network, journal_path=None,
+                 recorder=None, balance=None):""",
      "new": """    def __init__(self, *, withdrawal, account, network, journal_path=None,
+                 recorder=None, balance=None,
                  rules={"version": 1, "entries": ()}):"""},
 
     {"property": "L3", "file": W,
@@ -1032,12 +1039,184 @@ def _departures(tree) -> list:"""},
      "old": '    raw = f"{candidate}|{coin}|{boundary}|{intent}".encode("utf-8")',
      "new": '    raw = f"{candidate}|{coin}|{boundary}|{intent}|{time.time()}"'
             '.encode("utf-8")'},
+
+    # ======================================================================
+    # L3-2 — L'ENREGISTREUR, LA LECTURE D'UN RÉPERTOIRE, LA RÈGLE 6.2
+    # ======================================================================
+
+    {"property": "L3-2", "file": X,
+     "what": "le schéma n'est plus fermé : un champ hors table passe",
+     "old": "    unknown = sorted(set(line) - admitted)",
+     "new": "    unknown = []"},
+
+    {"property": "L3-2", "file": X,
+     "what": "un booléen est admis ailleurs que sur `reduce_only`",
+     "old": '                if intention and key == "reduce_only":',
+     "new": "                if True:"},
+
+    {"property": "L3-2", "file": X,
+     "what": "un nom de prédicat entre dans une ligne locale",
+     "old": """            if key in FORBIDDEN:
+                return key""",
+     "new": """            if False:
+                return key"""},
+
+    {"property": "L3-2", "file": X,
+     "what": "la chaîne n'est plus nouée à la ligne précédente",
+     "old": """                "prev_sha256": ("genesis" if self._last is None
+                                else digest_of(self._last)),""",
+     "new": '                "prev_sha256": "",'},
+
+    {"property": "L3-2", "file": X,
+     "what": "`seq` ne part plus de zéro",
+     "old": """        self._seq = 0
+        self._last = None
+        self._lines = []""",
+     "new": """        self._seq = 1
+        self._last = None
+        self._lines = []"""},
+
+    {"property": "L3-2", "file": X,
+     "what": "l'incarnation n'est plus tirée : deux processus se confondent",
+     "old": """        self.incarnation = secrets.token_hex(16)
+        self.broken = False
+        self.owed_reread = False""",
+     "new": """        self.incarnation = "0" * 32
+        self.broken = False
+        self.owed_reread = False"""},
+
+    {"property": "L3-2", "file": X,
+     "what": "une écriture impossible est avalée en silence",
+     "old": """            self.broken = True
+            return None
+        self._seq += 1""",
+     "new": """            pass
+        self._seq += 1"""},
+
+    {"property": "L3-2", "file": X,
+     "what": "une réponse sans sa question est acceptée",
+     "old": """        self._require_question(call_seq)
+        return self._write("answer", {"call_seq": call_seq,""",
+     "new": """        return self._write("answer", {"call_seq": call_seq,"""},
+
+    {"property": "L3-2", "file": X,
+     "what": "une réponse conclut du seul fait qu'elle est arrivée",
+     "old": '    return _body_concludes(line.get("body"))',
+     "new": "    return True"},
+
+    {"property": "L3-2", "file": X,
+     "what": "l'empreinte du corps n'est plus confrontée au corps",
+     "old": """    if line.get("body_sha256") != digest_of(line.get("body")):
+        return False""",
+     "new": """    if False:
+        return False"""},
+
+    {"property": "L3-2", "file": X,
+     "what": "une capture hors table est écrite sans refus",
+     "old": '    if kind == "answer" and line["capture"] not in CAPTURES:',
+     "new": '    if False and line["capture"] not in CAPTURES:'},
+
+    {"property": "L3-2", "file": X,
+     "what": "un redémarrage rouvre sans que la dernière ligne conclue",
+     "old": "            and conclusive(lines[-1])}",
+     "new": "            }"},
+
+    {"property": "L3-2", "file": X,
+     "what": "`withdraw` passe parmi les actions réductrices de risque",
+     "old": '        if verb in REDUCING or (verb == "place" and reduce_only):',
+     "new": '        if verb in REDUCING or verb == "withdraw" or (verb == "place" and reduce_only):'},
+
+    {"property": "L3-2", "file": X,
+     "what": "le retrait part avant que sa trace soit écrite",
+     "old": '        asked = self._write("call", {"verb": "withdraw", "arguments": {}})',
+     "new": """        attempt()
+        asked = self._write("call", {"verb": "withdraw", "arguments": {}})"""},
+
+    {"property": "L3-2", "file": X,
+     "what": "le transcript brisé est rouvert en écriture",
+     "old": """            neuf._frozen = True
+            neuf._gate = False""",
+     "new": """            neuf._frozen = False
+            neuf._gate = True"""},
+
+    {"property": "L3-2", "file": R,
+     "what": "n'importe quoi passe pour un répertoire de tentative",
+     "old": "    if not isinstance(attempt, PATHS):",
+     "new": "    if False:"},
+
+    {"property": "L3-2", "file": R,
+     "what": "un répertoire absent se lit comme un répertoire vide",
+     "old": """    if not directory.is_dir():
+        raise ExecutionRefusal(
+            f"répertoire de tentative introuvable : {directory}")""",
+     "new": """    if not directory.is_dir():
+        return {"status": ATTEMPT_NONE, "transcripts": []}"""},
+
+    {"property": "L3-2", "file": R,
+     "what": "une tentative dont la chaîne ne se relit pas est dite valide",
+     "old": """    return {"status": (ATTEMPT_VALID if all(one["chain"] for one in found)
+                       else ATTEMPT_BROKEN),""",
+     "new": '    return {"status": ATTEMPT_VALID,'},
+
+    {"property": "L3-2", "file": G,
+     "what": "la porte ignore le témoin qu'on lui a injecté",
+     "old": """        if self._recorder is not None:
+            return self._on_the_same_bytes(self._traced())""",
+     "new": """        if False:
+            return self._on_the_same_bytes(self._traced())"""},
+
+    {"property": "L3-2", "file": G,
+     "what": "un solde `withdrawable` diminué reste INCONNU",
+     "old": "        if avant is not None and apres is not None and apres < avant:",
+     "new": "        if False:"},
+
+    {"property": "L3-2", "file": G,
+     "what": "un solde `withdrawable` inchangé devient ACCEPTÉ",
+     "old": "        if avant is not None and apres is not None and apres < avant:",
+     "new": "        if True:"},
+
+    {"property": "L3-2", "file": G,
+     "what": "la réponse qu'on n'a pas pu écrire est classée quand même",
+     "old": '            return self._moved(avant, apres, traced["why"])',
+     "new": '            return self._read(traced["body"])'},
+
+    {"property": "L3-2", "file": G,
+     "what": "les lectures de solde ne sont plus enregistrées",
+     "old": '        asked = self._recorder.call("clearinghouseState", {})',
+     "new": "        asked = None"},
+
+    {"property": "L3-2", "file": G,
+     "what": "la relecture du solde après le retrait disparaît",
+     "old": "        apres = self._withdrawable()",
+     "new": "        apres = None"},
 ]
 
 
 def check_anchors(repo: Path = REPO) -> list:
-    """Les ancres qui ne s'appliquent plus. Vide = la campagne est encore
-    branchée sur ce code."""
+    """Ce qui empêche la campagne publiée de parler DE CE CODE. Vide = elle
+    en parle encore.
+
+    Deux défauts, une seule question. Une ancre qui ne s'applique plus est
+    une campagne branchée sur un code disparu. Un résultat dont le résumé
+    annonce des chutes que sa liste ne NOMME PAS est une campagne qui n'a
+    rien su lire. Dans les deux cas le chiffre publié ne dit rien du code —
+    et le second est arrivé pour de bon le 2026-09-06 : `FORCE_COLOR` dans
+    le shell, chaque ligne préfixée d'un code d'échappement, le test de
+    préfixe muet, et « 158 survécue(s) sur 158 » publié sans que rien ne
+    proteste. Un artefact faux est pire qu'un artefact absent : il se cite.
+    """
+    return _unreadable_results(repo) + stale_anchors(repo)
+
+
+def stale_anchors(repo: Path = REPO) -> list:
+    """Les ancres qui ne s'appliquent plus au code d'aujourd'hui.
+
+    SÉPARÉE de la relecture de l'artefact, et c'est le point : la
+    régénération ne doit pas être OTAGE du fichier qu'elle remplace. Un
+    artefact illisible est exactement la raison pour laquelle on relance la
+    campagne ; l'y opposer laisserait le dépôt coincé avec un chiffre faux
+    qu'on ne peut plus corriger.
+    """
     problems = []
     cache: dict = {}
     for n, mutation in enumerate(MUTATIONS, 1):
@@ -1050,6 +1229,32 @@ def check_anchors(repo: Path = REPO) -> list:
                 f"mutation {n} ({mutation['property']} — "
                 f"{mutation['what']}) : ancre trouvée {found} fois dans "
                 f"{path}, il en faut exactement une")
+    return problems
+
+
+def _unreadable_results(repo: Path) -> list:
+    """Les résultats publiés dont le résumé et la liste se contredisent.
+
+    On ne rejoue rien : on relit ce qui a été écrit. Un résultat qui annonce
+    « 3 failed » et ne nomme aucun test tombé n'a pas mesuré une mutation
+    survivante — il a mesuré une sortie qu'il ne savait pas lire.
+    """
+    artefact = repo / "docs/machine/MUTATION-EXECUTION.json"
+    if not artefact.exists():
+        return []
+    try:
+        published = json.loads(artefact.read_text(encoding="utf-8"))
+    except ValueError:
+        return [f"{artefact.name} est illisible"]
+    problems = []
+    for n, result in enumerate(published.get("results", ()), 1):
+        annonce = _announced_falls(result.get("result", ""))
+        nommes = len(result.get("tests_that_fell", ()))
+        if annonce is None or annonce != nommes:
+            problems.append(
+                f"résultat {n} ({result.get('mutation')}) : le résumé "
+                f"annonce {annonce} chute(s), la liste en nomme {nommes} — "
+                f"une campagne qui ne sait pas lire sa sortie ne mesure rien")
     return problems
 
 
@@ -1129,9 +1334,28 @@ def _suite(root: Path) -> dict:
     # sous-chaîne » survivait dans la campagne et tombait quand on la
     # rejouait seule. Une campagne qui mesure le cache au lieu du code ne
     # mesure rien, et elle le fait EN SILENCE.
+    # `--color=no` : LA COULEUR A DÉJÀ TOUT CASSÉ, EN SILENCE.
+    #
+    # Trouvé le 2026-09-06. Le shell portait `FORCE_COLOR=3`, pytest a donc
+    # colorié sa sortie, et chaque ligne a commencé par `\x1b[31m` au lieu de
+    # `FAILED `. Le test de préfixe n'a plus jamais matché : `fallen` est
+    # resté vide POUR TOUTES LES MUTATIONS, la campagne a annoncé « 158
+    # survécue(s) sur 158 » — y compris des mutations L1 et L2 tuées la
+    # veille — et le contrôle « la suite est verte AVANT mutation » est
+    # passé pour la même raison. Un harnais qui mesure la couleur de sa
+    # sortie au lieu de son contenu ne mesure rien, et il le fait sans
+    # rien dire.
+    #
+    # L'ARGUMENT PLUTÔT QUE L'ENVIRONNEMENT : `NO_COLOR` dans `env` aurait
+    # marché aujourd'hui et dépendrait demain de ce que le shell exporte.
+    # `--color=no` est dans l'argv, donc dans le fait.
+    #
+    # `-rfE` PLUTÔT QUE `-rf` : une ERREUR de collecte est une chute, et le
+    # résumé la comptait déjà sans que rien ne la NOMME. Le même trou, un
+    # cran plus loin.
     done = subprocess.run(
         [sys.executable, "-B", "-m", "pytest", "tests", "-q", "--tb=no",
-         "-rf", "-p", "no:cacheprovider",
+         "-rfE", "--color=no", "-p", "no:cacheprovider",
          *[arg for name in _NOT_IN_CAMPAIGN for arg in ("--deselect", name)]],
         cwd=root, capture_output=True, text=True,
         env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
@@ -1139,12 +1363,41 @@ def _suite(root: Path) -> dict:
                      if line.startswith(("FAILED ", "ERROR "))})
     tail = [ln for ln in done.stdout.splitlines()
             if " passed" in ln or " failed" in ln or " error" in ln]
-    return {"fallen": fallen, "summary": (tail[-1].strip() if tail
-                                          else done.stdout[-200:].strip())}
+    summary = tail[-1].strip() if tail else done.stdout[-200:].strip()
+    # ET LE VERDICT EST CONFRONTÉ À LUI-MÊME. Le résumé compte les chutes ;
+    # la liste les nomme. Quand les deux ne disent pas la même chose, la
+    # campagne ne sait pas ce qu'elle a mesuré — et une campagne qui ne
+    # sait pas REFUSE DE CONCLURE, au lieu de déclarer « survécue ».
+    annonce = _announced_falls(summary)
+    if annonce is None or annonce != len(fallen):
+        raise SystemExit(
+            f"VERDICT ILLISIBLE : le résumé annonce {annonce} chute(s) et la "
+            f"liste en nomme {len(fallen)}. Une campagne qui ne sait pas lire "
+            f"sa propre sortie ne mesure rien.\n  résumé : {summary!r}")
+    return {"fallen": fallen, "summary": summary}
+
+
+def _announced_falls(summary: str):
+    """Le nombre de chutes que le résumé de pytest ANNONCE, ou `None`.
+
+    `None` quand on ne sait pas lire — un résumé absent, tronqué ou d'une
+    forme qu'on ne reconnaît pas. Rendre zéro dans ce cas ferait dire « rien
+    n'est tombé » à une phrase qu'on n'a pas comprise, ce qui est exactement
+    le défaut que ce garde ferme.
+    """
+    if not summary or (" passed" not in summary and " failed" not in summary
+                       and " error" not in summary):
+        return None
+    total = 0
+    for mot in ("failed", "error", "errors"):
+        found = re.search(rf"(\d+) {mot}\b", summary)
+        if found:
+            total += int(found.group(1))
+    return total
 
 
 def run() -> dict:
-    problems = check_anchors()
+    problems = stale_anchors()
     if problems:
         raise SystemExit("ANCRES PÉRIMÉES :\n  " + "\n  ".join(problems))
 

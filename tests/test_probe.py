@@ -646,3 +646,26 @@ def test_reading_an_attempt_never_writes_into_it(tmp_path):
     _probe().report(attempt=directory)
     apres = {f.name: f.read_bytes() for f in sorted(directory.iterdir())}
     assert apres == avant
+
+
+# ============================================================================
+# LA RÈGLE D'ARRÊT §9.4, EN UN SEUL TEST
+# ============================================================================
+
+def test_the_offline_stopping_rule_of_this_tranche_holds_end_to_end(tmp_path):
+    """§9.4 — « hors ligne, avec un répertoire de tentative VIDE, les dix
+    scénarios valent non mesuré ET la porte rend `NOT_RUN` ».
+
+    Les deux moitiés sont vérifiées séparément ailleurs ; ici elles sont
+    tenues ENSEMBLE, parce que la règle d'arrêt porte sur les deux à la
+    fois. Une règle d'arrêt dont chaque moitié est prouvée dans un fichier
+    différent n'est vérifiée nulle part en tant que règle.
+    """
+    from openinterests.research.machine import prelive as P
+    vide = tmp_path / "vide"
+    vide.mkdir()
+    report = _probe().report(attempt=vide)
+    assert {s["status"] for s in report["scenarios"]} == {R.NOT_MEASURED}
+    assert report["passed"] is False
+    gate = P.PreLiveGate(withdrawal=None, account=ACCOUNT, network="testnet")
+    assert gate.withdrawal_is_refused()["outcome"] == P.NOT_RUN

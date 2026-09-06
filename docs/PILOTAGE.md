@@ -91,13 +91,12 @@ constats de #409 en tests, les six frontières F1–F6 rejouées en campagne
 de pannes. Tests rouges d'abord (57 nouveaux), P1–P8 et L1 inchangées, 338
 tests verts, 77 mutations 0 survivante sur les trois fichiers mesurés,
 11 fichiers, aucun appel réel à
-Hyperliquid ([dossier §9](machine/EXECUTION-PROPRIETES.md)). **Sonde d'essai et porte de sécurité avant le direct (L3) — première
-moitié MERGÉE sur `main` le 2026-09-04** (PR #415, merge `4b5e73f`), après
-trois revues indépendantes et quatre passages du contrôle qualité, le
-dernier PASS 9/9 sur le commit jugé `6a81a27`. L'autorité normative est
-ancrée séparément (PR #418, merge `42010b9`) : contrat de preuve
-`56615c4f…` plus son addendum `1eb77bc6…`, qui remplace les passages que
-les corrections ont rendus faux. Il s'agit de la
+Hyperliquid ([dossier §9](machine/EXECUTION-PROPRIETES.md)). **Sonde d'essai et porte de sécurité avant le direct — première moitié
+MERGÉE sur `main` le 2026-09-04** (PR #415, merge `4b5e73f`), après trois
+revues indépendantes et quatre passages du contrôle qualité, le dernier
+PASS 9/9. L'autorité normative est ancrée séparément (PR #418, merge
+`42010b9`) : contrat de preuve `56615c4f…` plus l'addendum `1eb77bc6…`, qui
+remplace les passages que les corrections ont rendus faux. Il s'agit de —
 tranche
 **L3-1** du contrat de preuve L3 v1.2 : porte pré-live (retrait tenté, cinq
 issues, une seule vaut PASS), **politique de retrait vide, gelée et NON
@@ -129,36 +128,6 @@ constante déclarée jamais lue. 476 tests verts,
 134
 mutations 0 survivante, 12 fichiers, aucun appel réel
 ([plan](machine/L3-PLAN.md), [dossier §10](machine/EXECUTION-PROPRIETES.md)).
-
-**Seconde moitié (L3-2) — OUVERTE EN LOCAL, aucun envoi.** Branche neuve
-tirée du `main` d'après merge : enregistreur de tentative, rapport de sonde
-qui LIT un répertoire au lieu d'accepter un dictionnaire, et règle de
-retrait 6.2. Douze fichiers, plafond atteint — `docs/PILOTAGE.md` y entre
-comme douzième (arbitrage Vincent 2026-09-04, prévu par le §9.2 du
-contrat) ; **un treizième fichier n'est pas un arbitrage local mais une
-remontée à Vincent**, et aucun fichier n'est retiré pour faire de la place.
-
-**BLOQUANT AVANT TOUT ENVOI : la capacité d'intégration continue.** Un
-round coûte 47 à 54 minutes de runner facturées — dont 15 à 20 pendant
-lesquelles le contrôle qualité ATTEND la suite de tests sur un second
-runner sans rien produire. **Solde mesuré à 292 minutes le 2026-09-04**
-(diagnostic de capacité transmis par Vincent) : c'est un SOLDE, pas une
-constante — il décroît à chaque run et se réinitialise au cycle de
-facturation, donc il se remesure avant d'être invoqué. À cette date, et
-après réserve pour le test de `main` et les sauvegardes quotidiennes, le
-budget sûr était d'environ quatre rounds. Aucun envoi, aucun marqueur, aucun workflow sur la
-seconde moitié tant que le mandat de conception n'est pas rendu. La
-tentative précédente (PR #417) reste **REJETÉE et conservée telle quelle** :
-elle exécutait le script candidat sur le serveur avant le vert. Le correctif
-devra conserver : suite complète inchangée, même commit pour les deux
-contrôles, aucun code candidat sur le serveur avant une suite verte,
-marqueur de déclenchement obligatoire, aucun verdict réutilisé d'un commit
-antérieur, et aucune baisse des contrôles de secrets, du verrou d'arbre ni
-du comportement fail-closed.
-
-**Rien n'est en ligne : aucun réseau d'essai, aucun serveur, aucune clé,
-aucun capital réel.** La seconde moitié est entièrement hors ligne jusqu'à
-son propre verdict.
 **Les mesures de classe C exigent l'exchange : le plan d'exécution externe
 est soumis SÉPARÉMENT, et rien n'est lancé sans l'autorisation explicite de
 Vincent.** **L4** (runner canary) ne commence pas avant le verdict de L3. Plan de
@@ -206,11 +175,9 @@ regards, il devient le premier champion (micro-live borné).
 
 ## 4 · Prochaine décision, et le livrable qui la permet
 
-**Le rétablissement de la facturation GitHub Actions**, qui débloque
-la publication du profil mesuré (PR #426) et, après elle, le premier envoi
-de la seconde moitié de la sonde. Vient ensuite l'**autorisation de
-Vincent** sur le plan d'exécution externe : c'est elle qui débloque les
-mesures qui exigent l'exchange, et rien d'autre.
+**La démonstration du chemin rapide d'intégration continue**, puis
+l'**autorisation de Vincent** sur le plan d'exécution externe : c'est elle
+qui débloque les mesures qui exigent l'exchange, et rien d'autre.
 
 **Le chantier de capacité, mergé les 2026-09-04 et 05.** Le contrôle
 qualité tourne sur le runner auto-hébergé — **zéro minute GitHub** — et

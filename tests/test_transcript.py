@@ -120,6 +120,27 @@ def test_a_line_carrying_the_name_of_a_predicate_is_refused(tmp_path, name):
         recorder.call("orderStatus", {"cloid": "0x01"}, **{name: 1})
 
 
+@pytest.mark.parametrize("name", FORBIDDEN)
+def test_a_predicate_buried_inside_the_arguments_is_refused_too(tmp_path,
+                                                                name):
+    """ET EN PROFONDEUR, ce que le test précédent ne prouvait PAS.
+
+    Trouvé par la campagne de mutation du 2026-09-06 : désarmer la
+    vérification des noms interdits laissait le test ci-dessus VERT, parce
+    que le schéma fermé refusait déjà ces clés — elles arrivaient à la
+    RACINE de la ligne, où toute clé inconnue est refusée. Le test passait
+    pour une raison qui n'était pas la sienne.
+
+    Un prédicat glissé dans `arguments`, lui, ne rencontre aucun schéma
+    fermé : `arguments` est un champ déclaré, et son contenu est libre. Il
+    fait dire au transcript la conclusion qu'on voulait en tirer aussi
+    sûrement qu'à la racine, et c'est cette porte-là que §3.4 ferme.
+    """
+    recorder = _recorder(tmp_path)
+    with pytest.raises(ExecutionRefusal):
+        recorder.call("orderStatus", {"cloid": "0x01", name: 1})
+
+
 def test_a_boolean_outside_reduce_only_is_refused(tmp_path):
     """§3.1 — « aucune valeur booléenne hors `reduce_only` d'une
     intention ». Un booléen est une conclusion déguisée en donnée."""

@@ -260,6 +260,38 @@ l'instantané autoritaire, l'unicité instantané → qualification →
 publication, le contrôle des octets après l'appel, le refus d'un arbre
 écarté de HEAD hors `data/probe/`, et les listes blanches d'interfaces.
 
+### 5bis · Ce que la seconde moitié ajoute (L3-2), hors ligne
+
+La première moitié a RETIRÉ la moitié « preuve » du runner plutôt que de la
+réparer : un validateur de dictionnaires valide ce que l'appelant a bien
+voulu écrire. La seconde moitié ne le remplace pas par un validateur plus
+sévère — elle change de SOURCE. Cinq critères s'ajoutent aux dix-huit :
+
+19. le transcript a un **schéma fermé** : sept `kind`, une provenance par
+    `kind`, aucun champ hors table, aucun booléen hors le `reduce_only`
+    d'une intention, aucun nom de prédicat en entrée — et le refus est
+    STRUCTUREL, pas une liste de mots ;
+20. la chaîne **se relit** : `seq` depuis 0, `prev_sha256` de la ligne
+    précédente, `genesis` pour la première ; l'**incarnation est tirée**,
+    jamais fournie par un appelant ;
+21. règle **§6.2** tenue dans les trois parties : lectures, annulation et
+    sortie reduce-only passent malgré une panne d'écriture ; une ouverture
+    non reduce-only et un retrait **ne partent pas** sans leur ligne `call`
+    écrite durablement ; après la première écriture impossible,
+    l'enregistreur se déclare **brisé** ;
+22. **un redémarrage ne lave rien** — et **une réponse n'est pas une
+    conclusion** : ce qui rouvre la porte est une réponse CONCLUANTE, jamais
+    la présence d'une ligne `answer` ;
+23. le rapport **lit un répertoire de tentative** — un chemin, refusé par
+    liste blanche de types — publie les trois mesures de §4.3 et les
+    incarnations, et **ne fait passer aucun scénario**, quel que soit le
+    contenu lu.
+
+La règle d'arrêt 9.4 du contrat s'applique : campagne de mutation
+régénérée à zéro survivante, dix scénarios non mesurés et porte `NOT_RUN`
+sur un répertoire vide, table de gel à quatre empreintes, verdict du gate
+qualité. **Rien de tout cela n'ouvre le testnet.**
+
 ---
 
 ## 6 · La règle d'arrêt
