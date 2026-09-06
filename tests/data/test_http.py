@@ -63,3 +63,20 @@ def test_post_json_wraps_errors():
     with mock.patch("openinterests.data.http.urllib.request.urlopen", boom):
         with pytest.raises(HttpError):
             post_json("https://x/info", {"a": 1})
+
+
+def test_no_test_in_this_suite_can_reach_the_network():
+    """LE SCEAU EST GLOBAL, et cette garde vit LOIN du scan pour le
+    prouver : si elle ne tenait que dans le fichier qui a payé le
+    problème, elle ne dirait rien de la population.
+
+    L'oracle porte sur le MESSAGE, pas sur le fait qu'une exception
+    sorte. Sans le sceau ce test est rouge ici (l'appel aboutit) ET
+    rouge en CI (le géo-blocage lève une `HTTPError`, qui EST une
+    `OSError`, mais dont le message n'est pas le nôtre). Un test vert
+    pour deux raisons différentes selon la machine ne prouve rien —
+    c'est la classe de défaut que le sceau ferme.
+    """
+    import urllib.request
+    with pytest.raises(OSError, match="network sealed in tests"):
+        urllib.request.urlopen("https://api.binance.com/api/v3/ping")
