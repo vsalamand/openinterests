@@ -206,12 +206,79 @@ regards, il devient le premier champion (micro-live borné).
 
 ## 4 · Prochaine décision, et le livrable qui la permet
 
-**Le mandat de conception sur la capacité d'intégration continue** — il
-débloque le premier envoi de la seconde moitié, et rien d'autre ne le
-débloque. Vient ensuite l'**autorisation de Vincent** sur le plan
-d'exécution externe : c'est elle qui ouvre les mesures qui exigent
-l'exchange. La revue de la première moitié est close — trois revues
-indépendantes, contrôle qualité PASS 9/9, merge le 2026-09-04. La revue de L2 est close — GO indépendant,
+**Le rétablissement de la facturation GitHub Actions**, qui débloque
+la publication du profil mesuré (PR #426) et, après elle, le premier envoi
+de la seconde moitié de la sonde. Vient ensuite l'**autorisation de
+Vincent** sur le plan d'exécution externe : c'est elle qui débloque les
+mesures qui exigent l'exchange, et rien d'autre.
+
+**Le chantier de capacité, mergé les 2026-09-04 et 05.** Le contrôle
+qualité tourne sur le runner auto-hébergé — **zéro minute GitHub** — et
+n'attend plus le vert : son attente est passée de quinze à vingt minutes à
+**une seconde**. La suite ne tourne plus que sur un push qui SOUMET quelque
+chose, et jamais après un merge. Une carte de dépendances **observée**
+(`tests/HISTORICAL-MANIFEST.json`) sépare la validation historique du
+reste : `scope=normal` paie la suite normale seule, `scope=full` paie les
+deux, exactement une fois chacune. Toute ambiguïté — chemin inconnu,
+renommage, suppression, changement de type, manifeste périmé, erreur git —
+donne `full`, et aucune valeur ne force `normal`.
+
+**Le chemin rapide est DÉMONTRÉ** (run `34020836590`, SHA `e301f95`, une
+livraison ne touchant que des fichiers autorisés) : `scope=normal` affiché,
+décision instantanée, **une seule invocation** de pytest, la validation
+historique non payée. 2 462 tests passés, 6 sautés, 70 désélectionnés ;
+contrôle qualité **PASS** en 1 min 01 s sur le runner auto-hébergé, zéro
+minute GitHub.
+
+| mesure | valeur | cible |
+|---|---|---|
+| durée murale | **6 min 48 s** | ≤ 12 min — **atteinte** |
+| pytest, suite normale | **5 min 08 s** | ≤ 4 min 30 s — **non atteinte** |
+
+**Ce qui n'était donc PAS acquis** : la vitesse de la suite normale
+elle-même. Le câblage avait donné ce qu'il pouvait — il sépare la
+validation historique du reste, et le mural passe d'une trentaine de
+minutes à moins de sept. Restaient les 2 462 tests eux-mêmes.
+
+### Le profil a trouvé du réseau, pas du calcul
+
+Le profil local mesure **276 s de mur pour 93 s de processeur** : deux
+tiers du temps passés à ATTENDRE. La suite sortait sur Internet.
+`archive_instrument` (chantier D) importe `binance.fetch_candles` et
+`hyperliquid.fetch_candles` **à l'intérieur de son corps** ; le
+scellement de `tests/test_intraday_scan.py`, écrit par noms
+d'adaptateurs, ne pouvait pas les couvrir. Chaque appel téléchargeait
+45 jours de bougies 5 m pour les deux instruments archivés — **12 960
+lignes écrites par test**, 47 fois. `tests/test_freshness.py`, qui
+reconstruit le même scan sans même ces trois noms, payait pareil.
+
+Ces tests étaient verts ici parce que le réseau répond, et verts en CI
+parce que Binance y est géo-bloqué : **la même vérité tenue pour deux
+raisons différentes sur deux surfaces** — la classe de défaut de ce
+projet, dans le harnais de test cette fois.
+
+Le sceau est posé **en un seul point**, `tests/conftest.py`, sur
+`urllib.request.urlopen` — la sortie unique du dépôt, que
+`data/http.py` résout à l'appel. Fermer la sortie ferme la CLASSE :
+une porte ouverte demain est scellée sans qu'on y pense, et un sceau
+par fichier reproduirait exactement le défaut qu'il corrige. Fail-closed,
+sans échappatoire : un test qui veut des données injecte un seam.
+
+Deux gardes le tiennent, et toutes deux sont rouges sceau retiré, **ici
+comme en CI** (l'oracle porte sur le message, pas sur le fait qu'une
+exception sorte : le géo-blocage lève lui aussi une `OSError`).
+
+| mesure locale | avant | après |
+|---|---|---|
+| mur, suite normale | 276,3 s | **93,1 s** |
+| processeur | 92,7 s | 87,3 s |
+| population | 2 415 passés, 10 échecs d'environnement, 43 sautés | 2 417 passés (+2 gardes), **mêmes** 10 échecs, **mêmes** 43 sautés |
+
+Le temps repris est de l'attente, pas du travail : le processeur ne
+bouge pas. Et la suite **publie désormais son propre profil**
+(`--durations=25` dans les deux invocations) — le premier diagnostic
+s'est fait sur la mauvaise machine, ce qui est la même erreur que juger
+le mauvais SHA. La revue de L2 est close — GO indépendant,
 gate QA 7/7, merge le 2026-09-04. La revue de L1 est close — PASS indépendant, puis gate QA 7/7,
 merge le 2026-09-03.
 La revue unique de R5 est faite (2026-09-03 : sept objections, six

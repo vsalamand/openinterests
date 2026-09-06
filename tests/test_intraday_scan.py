@@ -532,6 +532,27 @@ def test_the_archive_failing_never_breaks_the_lab(tmp_path, monkeypatch):
         oi_fetcher=lambda *a, **k: [],
         archive_fetchers={"SOL": boom, "HYPE": boom}, out=lambda *_: None)
     assert summary["archived"] == 0
+
+
+def test_a_scan_without_an_archive_seam_captures_nothing(tmp_path,
+                                                         monkeypatch):
+    """Sans seam injecté, l'archive doit échouer et n'écrire aucune
+    ligne — jamais capturer un vrai marché au milieu d'une suite. Avant
+    le sceau, ce même appel archivait 12 960 bougies réelles par test.
+    C'est déjà ce que la CI observait ; ce test rend l'observation
+    identique partout, et c'est lui qui GARDE le temps repris."""
+    scan = _scan(tmp_path, monkeypatch)
+    _seed_cascade(tmp_path)
+    _seed_funding(tmp_path, rate=0.0001)
+    summary = scan.scan_once(
+        D + 10 * 3600, cards_path=tmp_path / "cards.jsonl",
+        filtered_path=tmp_path / "filtered.jsonl", send=None,
+        candle_fetcher=lambda *a, **k: [], funding_fetcher=lambda *a, **k: [],
+        oi_fetcher=lambda *a, **k: [], out=lambda *_: None)
+    assert summary.get("archived", 0) == 0
+    for asset, _venue in scan.ARCHIVE_ASSETS:
+        f = tmp_path / f"archive_5m_{asset}.jsonl"
+        assert not (f.exists() and f.read_text(encoding="utf-8").strip())
     assert summary["witness"] > 0     # the lab ran regardless
 
 

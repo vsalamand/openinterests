@@ -24,6 +24,250 @@ Ce fichier fixe la frontière pour qu'elle ne glisse pas.
 - **que les décisions armées dans le repo sont armées sur le VPS** —
   c'est `deploy/health_check.py`, exécuté sur la machine de production.
 
+## Comment le contrôle qualité est déclenché — et ce que ça ne prouve pas
+
+Depuis le 2026-09-04, le contrôle qualité n'est plus déclenché par un push
+sur `deploy/.qa` : il est **appelé par `tests.yml`** comme workflow
+réutilisable, après que le job `tests` a réussi, sur le **même commit**.
+
+```
+push touchant deploy/.qa, hors main   ← seul déclencheur
+  └─ tests            runner GitHub — la suite, et la décision recalculée
+       └─ qa / qa     runner AUTO-HÉBERGÉ (vps) — zéro minute GitHub
+```
+
+**Aucun push de travail ne fait tourner un runner.** Le déclencheur est une
+liste d'INCLUSIONS (`paths: ["deploy/.qa"]`), pas d'exclusions : une liste
+d'exclusions laisse passer tout ce qu'on a oublié d'y écrire. Et
+`branches-ignore: [main]` : après un merge, la suite a déjà tourné sur le
+SHA jugé.
+
+**Aucun check requis n'est rendu vert par un `if` de job.** Un job sauté par
+son filtre rend son check **vert** pour une règle de protection de branche —
+« skipped » et « success » sont indiscernables du côté du merge. Les gardes
+sont donc des ÉTAPES qui ÉCHOUENT : push forcé, et désaccord entre le
+déclencheur et la décision recalculée.
+
+**La frontière du runner auto-hébergé, dite exactement.** Le job `qa`
+exécute le workflow de la branche — GitHub le lit depuis le commit poussé,
+il n'y a pas moyen d'y échapper. Ce qu'il ne fait pas : il **ne checkout ni
+n'exécute les sources Python candidates**. Le risque résiduel n'est pas nul ;
+il est accepté pour une raison nommée — le dépôt est privé et ses écrivains
+sont de confiance. Écrire « aucun code candidat n'est exécuté » serait faux.
+
+**Le matériel SSH ne touche plus `~`.** Sur un runner éphémère, `~/.ssh`
+disparaissait avec la machine ; sur un runner auto-hébergé il PERSISTE. Clé
+et `known_hosts` vivent sous `RUNNER_TEMP`, en 600, effacés par un `trap`
+même en cas d'échec, plus une étape finale de nettoyage. C'est la seule
+`always()` de toute la topologie, et elle ne rend aucun verdict.
+
+**Limite nouvelle : le runner peut FAIRE LA QUEUE au lieu d'échouer.** Si son
+service s'arrête, les jobs ne rougissent pas — ils attendent, et un verdict
+qui n'arrive jamais ressemble à un verdict qui tarde.
+`RUNNER_EXPECTED_SINCE` est armée dans le même commit pour rendre ce mode
+visible ; le `timeout-minutes` du job reste la première ligne.
+
+**LA DÉCISION EST CALCULÉE, PAS LUE — et ça a coûté un round.** La première
+version la lisait dans la charge utile de l'événement :
+`contains(github.event.head_commit.modified, 'deploy/.qa')`. Or **le payload
+`push` exposé à GitHub Actions ne porte pas `added`, `removed` ni
+`modified`** sur les objets commit. La condition était donc toujours fausse :
+le job appelé a été `skipped` sur un commit qui modifiait pourtant le
+marqueur, et aucun verdict n'a été rendu.
+
+La leçon dépasse le champ manquant. Un filtre `paths:` de déclencheur est
+calculé par GitHub, **côté serveur, sur tout le push** ; une lecture du
+`head_commit` ne l'est pas. Les échanger n'était pas une équivalence — c'est
+la même vérité tenue sur une surface et pas sur sa jumelle.
+
+`scripts/ci/qa_marker.sh` calcule donc la décision sur les **objets git**,
+après le checkout (`fetch-depth: 2`, la profondeur exacte que la comparaison
+au premier parent demande). Sa règle gouvernante : **aucun cas indécidable ne
+devient `false`**. Un `false` est une décision — « ce commit ne demande pas
+de contrôle ». Le rendre quand on ne sait pas — parent absent, objet
+illisible, arbre superficiel — ferait passer une ignorance pour une réponse.
+L'ignorance sort en erreur, stdout vide, et le job échoue.
+
+Côté appelant, la condition est `== 'true'`, **jamais `!= 'false'`** : une
+sortie manquante veut dire que la décision n'a pas pu être prise, et doit
+empêcher le contrôle de démarrer — donc empêcher le merge — au lieu de
+contourner l'invariant du marqueur.
+
+Ce qui a motivé le changement est une dépense, pas une preuve : les deux
+workflows démarraient ensemble et le contrôle qualité passait 15 à 20
+minutes à **attendre** le vert de la suite, sur un second runner facturé.
+
+**Ce que cet enchaînement prouve** : aucun code candidat n'est exécuté sur
+le serveur avant `tests=success`, parce que le job appelé ne démarre pas
+avant. **Ce qu'il ne prouve pas** : que le verdict soit bon. Le verdict
+reste celui du gate lui-même, lu dans le job `qa / qa` du run `tests.yml`.
+
+**Ce qui n'a pas baissé, et qui est vérifié par `tests/test_ci_topology.py`
+plutôt que par la relecture :** la défense « check `tests` vert sur ce SHA »
+reste dans le workflow appelé — redondante dans le chemin normal, et c'est
+précisément pourquoi elle reste ; le verrou d'arbre du serveur, la lecture
+du script hors arbre et le SHA explicite ne bougent pas ; les permissions
+restent en lecture seule ; les trois secrets sont transmis un par un, jamais
+par héritage ; le déclenchement manuel a été RETIRÉ, parce qu'il jugerait un
+commit que personne n'a soumis par un marqueur.
+
+**Limite nouvelle, à citer telle quelle :** un run `tests` qui n'atteint
+jamais son terme ne produit aucun verdict de qualité — il n'y a plus de
+canal indépendant qui pourrait en produire un. C'est voulu : un verdict sans
+suite verte est ce que ce dépôt refuse depuis le 2026-08-15. Mais cela veut
+dire qu'une suite bloquée bloque tout, et que le diagnostic se fait sur la
+suite, pas sur le gate.
+
+## Deux invocations, et la validation historique exécutée UNE fois
+
+Depuis le 2026-09-05, le job de tests décide d'abord **quelle suite cette
+livraison paie**, puis l'exécute :
+
+```
+scope=normal   pytest -m "not historical"                     (une invocation)
+scope=full     pytest -m "not historical"  PUIS  pytest -m historical
+```
+
+`pytest tests` suivi de `pytest -m historical` exécuterait la validation
+historique **deux fois** — la première l'inclut déjà. La séparation est donc
+`not historical` puis `historical`, dans deux processus, et leur somme est
+**exactement** la population de référence : sans perte et sans doublon, ce
+que des tests vérifient nommément, par comparaison des identifiants de test
+et non par comptage.
+
+**La décision est fail-closed, et le sens compte.** La seule réponse qui
+économise est `normal`, et elle exige que TOUT soit connu : chaque chemin du
+diff dans la liste blanche, chaque statut une simple modification, chaque
+empreinte du manifeste conforme. Renommage, suppression, diff vide, base de
+fusion introuvable, erreur git, manifeste périmé, chemin inconnu →
+**`full`**. `TEST_SCOPE_FORCE=full` peut demander plus ; **aucun
+interrupteur ne force `normal`** — un interrupteur qui économise est un
+interrupteur qui, un jour, économisera la mauvaise fois.
+
+**La liste blanche ne préautorise aucun fichier absent.** Elle ne contient
+que des fichiers qui existent, jamais un répertoire ni un motif. Un fichier à
+venir n'y figure pas : une liste fermée n'accorde pas aujourd'hui une
+permission à un contenu que personne n'a lu, et sa création rend `full`.
+
+**Le manifeste `tests/HISTORICAL-MANIFEST.json` est OBSERVÉ, pas déduit.**
+Il porte quatre ensembles, chacun avec ses empreintes :
+
+| ensemble | ce que c'est | angle mort qu'il ferme |
+|---|---|---|
+| `historical` | les modules de la validation | — |
+| `closure` | les modules de production **réellement chargés**, lus dans `sys.modules` en fin de session | l'AST ne voit pas les imports dynamiques ni les `__init__.py` de paquet : il annonçait 11 fichiers, la session en observe **13** |
+| `data` | les **fichiers** d'archive réellement touchés, avec leur SHA-256 | le manifeste ne portait qu'un préfixe, `data/hl/`, présenté comme une preuve : un préfixe ne bouge pas quand le contenu change |
+| `anchors` | le hook d'audit et son générateur | sans eux, on affaiblit l'observation sans qu'une empreinte ne bouge |
+
+La liste blanche est disjointe des quatre. Si un fichier autorisé était
+touché par la validation historique, le modifier sauterait précisément le
+contrôle qui en dépend.
+
+**Le manifeste est produit et vérifié DANS le processus qui a fait le
+travail.** Un hook d'audit Python, armé *seulement* pour l'invocation
+historique par une variable d'environnement — jamais par une inspection des
+marqueurs, qui dépendrait de l'ordre de collecte —, capte **trois**
+événements : `open`, `os.listdir` et `os.scandir`. `open` seul manquait tout
+ce qui passe par un parcours de répertoire.
+
+Chaque chemin observé est **normalisé** (`realpath` depuis le répertoire
+courant) avant toute comparaison : l'événement rend le chemin tel que
+l'appelant l'a écrit, relatif ici, absolu là, et la liste blanche était
+comparée en absolu — une même lecture échappait au contrôle selon sa forme.
+Un chemin qu'on ne sait pas résoudre ne devient jamais silencieusement
+« aucune lecture » : il fait échouer la session.
+
+**La collecte historique est CIBLÉE sur les modules déclarés.**
+`pytest tests -m historical` collecte toute la suite avant de désélectionner,
+donc importe tout : `sys.modules` contenait alors **103** modules de
+production — la clôture du *processus*, pas celle de la validation. Cibler
+est sûr parce qu'une autre preuve le tient : un test compare nommément les
+tests désélectionnés par `not historical` à l'ensemble déclaré.
+
+**Régénérer le manifeste coûte une validation historique complète**
+(`scripts/ci/historical_manifest.py --write`). C'est ce que « observé » veut
+dire : on ne peut pas lire dans un fichier ce qu'un processus chargera.
+
+**La définition d'« historique », écrite pour qu'elle ne dérive pas.** Est
+historique un module qui rejoue **l'archive committée** (`data/hl/`) à
+travers le moteur de recherche, et dont le coût est donc réellement payé en
+intégration continue. `tests/test_m1_adapter.py` lit une archive
+d'exploration absente du dépôt (`data/binance/`) : ses deux contrôles de
+parité **sautent** partout où l'archive manque, et le fichier entier coûte
+4,4 s. Il reste dans la suite normale.
+
+**Ce que cette séparation n'accélère pas.** Elle ne réduit d'aucune seconde
+le coût de la validation historique elle-même, et rien n'a été retiré, sauté
+ni allégé pour faire baisser un chiffre. Une livraison qui touche le code
+paie exactement ce qu'elle payait avant.
+
+## La carte des dépendances historiques — observée, pas déduite
+
+Le job de tests met une vingtaine de minutes, dont l'essentiel dans **une**
+validation historique : `tests/test_e2_adapter.py` rejoue l'archive
+committée `data/hl/` à travers le moteur de recherche. Économiser cette
+validation quand une livraison ne la touche pas suppose de savoir
+exactement ce dont elle dépend. `tests/HISTORICAL-MANIFEST.json` est cette
+carte, et le décideur ci-dessus la lit.
+
+| ensemble | ce que c'est | angle mort qu'il ferme |
+|---|---|---|
+| `historical` | le module de la validation | — |
+| `closure` | les modules de production **réellement chargés**, lus dans `sys.modules` en fin de session | l'AST ne voit ni les imports dynamiques ni les `__init__.py` de paquet : il annonçait 11 fichiers, la session en charge **13** |
+| `files` | **tous** les fichiers du dépôt réellement ouverts, avec leur SHA-256 — 24 | deux filtres successifs mentaient : d'abord un simple préfixe `data/hl/` présenté comme une preuve, puis un filtre `data/` qui laissait dehors les **20** autres fichiers ouverts (rapports `docs/machine/e2/`, registres, lectures `docs/v5/`) |
+| `dirs` | les répertoires **énumérés**, empreints par leur **composition** — 6 | `docs/machine/e2/` est parcouru par un `glob("*INVALID*.json")` dont le résultat EST le sujet de l'assertion : ajouter ou retirer un fichier là change ce que la validation observe, sans qu'aucun contenu n'ait bougé. Une empreinte de contenu ne peut pas voir ça |
+| `anchors` | le hook d'audit et son générateur | sans eux, on affaiblit l'observation sans qu'une empreinte ne bouge |
+
+**Une limite, nommée plutôt qu'ignorée.** L'observation commence quand
+`tests/conftest.py` est importé : ce que pytest lit AVANT — `pyproject.toml`,
+sa propre configuration — est hors de portée du hook et n'entre pas dans la
+carte. Le couvrir demanderait d'armer le hook avant pytest.
+
+**Conséquence, désormais active.** Six répertoires sont énumérés, dont
+`tests` et quatre paquets de `src/` : y **ajouter** un fichier change
+l'empreinte de composition, périme la carte, et fait payer la suite
+complète. Les caches (`__pycache__`, `.pytest_cache`, `.git`) sont exclus
+de cette composition — sans quoi la carte serait périmée selon que la suite
+a tourné ou non, et le chemin rapide inatteignable. La liste de ces noms
+vit dans le générateur et VOYAGE dans le manifeste : le hook qui l'écrit et
+le décideur qui la relit lisent la même.
+
+**`pyproject.toml` est toujours `full`, et ne peut pas être autorisé.** Le
+hook démarre à l'import de `conftest.py` ; pytest lit ce fichier avant. Une
+dépendance qu'on ne sait pas observer ne s'autorise pas : l'inscrire dans
+la liste blanche laisserait modifier la configuration même de la suite sans
+rejouer la validation historique. Un test discriminant l'impose.
+
+**Le manifeste est produit dans le processus qui fait le travail.** Un hook
+d'audit Python, armé *seulement* par une variable d'environnement — jamais
+par une inspection des marqueurs, qui dépendrait de l'ordre de collecte —,
+capte **trois** événements : `open`, `os.listdir` et `os.scandir`. `open`
+seul manquait tout ce qui passe par un parcours de répertoire.
+
+Chaque chemin observé est **normalisé** avant toute comparaison : l'événement
+rend le chemin tel que l'appelant l'a écrit, relatif ici, absolu là. Un
+chemin qu'on ne sait pas résoudre ne devient jamais silencieusement
+« aucune lecture » : il fait échouer la session.
+
+**La collecte historique est ciblée sur les modules déclarés.**
+`pytest tests -m historical` collecte toute la suite avant de désélectionner,
+donc importe tout : `sys.modules` contenait alors **103** modules de
+production — la clôture du *processus*, pas celle de la validation.
+
+**Régénérer coûte une validation historique complète**
+(`scripts/ci/historical_manifest.py --write`). C'est ce que « observé » veut
+dire : on ne peut pas lire dans un fichier ce qu'un processus chargera. La
+régénération est déterministe — deux passes rendent le même fichier à
+l'octet près.
+
+**La définition d'« historique », écrite pour qu'elle ne dérive pas.** Est
+historique un module qui rejoue **l'archive committée** (`data/hl/`) à
+travers le moteur de recherche, et dont le coût est donc réellement payé en
+intégration continue. `tests/test_m1_adapter.py` lit une archive
+d'exploration absente du dépôt (`data/binance/`) : ses deux contrôles de
+parité **sautent** partout où l'archive manque, et le fichier entier coûte
+4,4 s. Il reste dans la suite normale.
+
 ## Qui répond de quoi
 
 | preuve | instrument | où |
@@ -31,7 +275,7 @@ Ce fichier fixe la frontière pour qu'elle ne glisse pas.
 | le code fait ce que les tests décrivent | `tests.yml` (CI) | runner GitHub, chaque push |
 | les invariants tiennent sur les données live du jour | `deploy/smoke.py` | VPS, 05:30 UTC |
 | le câblage déclaré est le câblage réel | `deploy/health_check.py` | VPS, via `report.yml` quotidien |
-| le diff mérite de merger | gate QA (`analysis/qa.py`) | VPS, chaque livraison |
+| le diff mérite de merger | gate QA (`analysis/qa.py`), appelé par `tests.yml` | VPS, chaque livraison, après `tests` vert |
 
 Un raisonnement qui invoque « la CI est verte » pour l'une des lignes
 2-4 est une erreur de catégorie — le vert cité ne mesure pas la chose
@@ -59,8 +303,8 @@ raisons, chacune vérifiable :
    bretelle (le geste manuel de Vincent, Settings → Branches).
 3. **Le fichier marqueur n'atteste rien.** `deploy/.qa` est le
    DÉCLENCHEUR d'un run de review, jamais la preuve qu'une review est
-   passée : le verdict vit dans le run `qa.yml` (exit 0/1), pas dans le
-   contenu du fichier. Avancer son horodatage à la main ne « valide »
+   passée : le verdict vit dans le job `qa / qa` du run `tests.yml`
+   (exit 0/1), pas dans le contenu du fichier. Avancer son horodatage à la main ne « valide »
    rien — cela demande un run, dont l'exit code décide.
 
 Le risque résiduel réel est opérationnel, pas mécanique : un opérateur

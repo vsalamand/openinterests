@@ -21,4 +21,17 @@ markers = [
     # LICENCE of the S2 driver, and a licence that only runs when someone
     # remembers to ask for it is not a licence.
     "slow: reads the real archive and runs the engine (tens of seconds)",
+    # LA VALIDATION HISTORIQUE — l'archive committée rejouée par le moteur
+    # de recherche. Elle pèse à elle seule l'essentiel des vingt minutes du
+    # job de tests. Elle n'est JAMAIS sautée par défaut : `pytest tests` la
+    # collecte comme le reste, et la CI exécute AUJOURD'HUI une seule suite
+    # complète.
+    #
+    # Le marqueur ne sépare rien : il rend la validation SÉLECTIONNABLE,
+    # pour que le générateur de la carte de dépendances puisse la faire
+    # tourner seule et observer ce dont elle dépend. Un routage
+    # `not historical` / `historical` viendra dans une livraison suivante,
+    # avec ses propres preuves — l'annoncer ici avant qu'il existe ferait
+    # décrire au fichier un état qui n'est pas le sien.
+    "historical: replays the committed archive through the research engine",
 ]
