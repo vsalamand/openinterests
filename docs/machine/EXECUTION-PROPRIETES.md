@@ -970,6 +970,97 @@ répondait la même chose à `rev-parse` et à `git status` : une sortie de
 mauvaise raison, et le test ne distinguait plus rien. Elle répond désormais
 PAR VERBE.
 
+## 11 · Seconde moitié de la sonde (L3-2) — l'enregistreur, en cours, HORS LIGNE
+
+### 11.1 Les causes de rouge, relevées AVANT toute correction
+
+Vingt-et-un tests qui échouent tous sur `ImportError` ne sont pas
+vingt-et-un tests : c'est un fichier qui manque, constaté vingt-et-une fois.
+Rien n'y prouve qu'un test discrimine le défaut qu'il nomme.
+
+Une **ébauche volontairement fausse** de `transcript.py` a donc été écrite
+d'abord — tous les noms exposés, un comportement plausible et faux — pour
+que chaque famille rougisse sur SON assertion. Les causes relevées :
+
+| Famille | Ce que l'ébauche fait de faux | Cause du rouge |
+|---|---|---|
+| schéma, table des événements | table vide | `assert {} == {'genesis': 'local', …}` |
+| schéma, table des verbes | table vide | `assert () == ('place', …)` |
+| schéma, champ non déclaré | aucun contrôle | `DID NOT RAISE ExecutionRefusal` |
+| schéma, 14 noms de prédicats | aucun contrôle | `DID NOT RAISE ExecutionRefusal` (×14) |
+| schéma, booléen hors `reduce_only` | aucun contrôle | `DID NOT RAISE ExecutionRefusal` |
+| chaîne, première ligne | `seq` part à 1, `prev_sha256` vide | `assert 1 == 0` |
+| chaîne, maillon à maillon | chaîne non nouée | `assert [1, 2, 3] == [0, 1, 2]` |
+| incarnation, non fournie | paramètre accepté | `assert 'incarnation' not in {…, 'incarnation', …}` |
+| incarnation, redémarrage | reprend la même, n'écrit rien | `assert 'call' == 'incarnation'` |
+| §6.2, ouverture non tracée | tout passe | `assert True is False` |
+| §6.2, retrait non tracé | tout passe | `assert True is False` |
+| §6.2, retrait sans ligne `call` | l'appel part quand même | `assert [1] == []` |
+| §6.2, réponse non écrite | issue toujours bonne | `assert 'accepted' == 'unknown'` |
+| §6.2, ordre écriture/appel | appel avant trace | `assert ['appel', 'call'] == ['call', 'appel']` |
+| §6.2, enregistreur brisé | écriture impossible AVALÉE | `assert False is True` |
+| réponse orpheline | acceptée sans sa question | `DID NOT RAISE ExecutionRefusal` |
+| redémarrage, appel sans réponse | rouvre tout | `assert True is False` |
+| redémarrage, `no_answer` | traité comme une réponse | `assert True is False` |
+| redémarrage, brisé lavé | état perdu avec l'incarnation | `assert True is False` |
+| redémarrage, chaîne rompue | rouvre tout | `assert True is False` |
+| redémarrage, relecture due | jamais due | `assert False is True` |
+
+**Aucun rouge ne vient d'un import, d'un nom absent ni d'une exception
+inattendue** : les deux qui le faisaient — un `NotImplementedError` sur le
+redémarrage, une `OSError` qui traversait le retrait — ont été corrigées
+DANS L'ÉBAUCHE, pas dans les tests.
+
+**Et douze tests PASSENT contre l'ébauche fausse. Il faut le dire.** Ce sont
+ceux qui affirment une PERMISSION — les six lectures et l'annulation qui
+passent malgré la panne, la sortie reduce-only, la mise à plat encore
+possible après redémarrage — plus trois lectures de champs que l'ébauche
+écrit correctement. Une ébauche qui autorise tout les satisfait par
+accident : ils protègent contre l'erreur INVERSE, celle d'un enregistreur
+qui bloquerait une action réductrice de risque, et c'est leur jumeau
+« ne part pas » qui discrimine dans l'autre sens. Aucun d'eux ne pourra
+être compté comme preuve de la règle §6.2 à lui seul.
+
+### 11.2 Un redémarrage ne lave rien
+
+C'est la tentation la plus naturelle du lot : un processus qui repart avec
+une incarnation neuve repart avec un enregistreur neuf, donc « non brisé »,
+donc autorisé à rouvrir. **Une panne de traçage deviendrait alors un succès
+certain** — il suffirait de redémarrer pour effacer le témoin.
+
+La règle tenue, et testée en effet :
+
+| Après un redémarrage | Ouverture non reduce-only, retrait | Lectures, annulation, sortie reduce-only |
+|---|---|---|
+| un `call` reste sans réponse | **refusés** | passent (§6.2) |
+| ce `call` a reçu son `answer` | autorisés | passent |
+| ce `call` s'est clos sur `no_answer` | **refusés** — une observation indéterminée ne réconcilie rien | passent |
+| l'enregistreur s'était déclaré brisé | **refusés** | passent |
+| la chaîne ne se relit pas | **refusés** | passent |
+| une réponse de retrait n'a pas pu s'écrire | **refusés**, et la relecture du solde reste DUE | passent |
+
+Ce qui débloque n'est jamais le redémarrage : c'est la réconciliation.
+
+### 11.3 BLOQUANT ENCORE OUVERT — une réponse n'est pas une conclusion
+
+**À tester avant toute livraison de cette seconde moitié.** Les tests de
+redémarrage ci-dessus lèvent le blocage dès qu'un `call` porte un `answer`
+de `seq` supérieur. **Ce n'est pas assez.** Une ligne `answer` atteste
+qu'une réponse est arrivée ; elle n'atteste pas qu'on sait ce qu'elle dit.
+
+Une réponse **illisible, ambiguë, ou qui vaut `UNKNOWN` au sens de la
+taxonomie gelée** ne réconcilie rien : rouvrir les ouvertures sur sa seule
+présence ferait exactement ce que ce lot combat — traiter la forme d'une
+preuve pour la preuve. Le prédicat qui débloque doit être « réponse
+CONCLUANTE selon le contrat, ou réconciliation concluante », jamais
+« présence d'une ligne `answer` ».
+
+Cas à couvrir en tests d'effet : corps vide · enveloppe inconnue · corps
+illisible · `unknownOid` au-delà du budget de sondages · dictionnaire
+d'erreur du SDK · `answer` dont l'empreinte de corps ne correspond pas à la
+capture déclarée. Dans chacun, l'ouverture non reduce-only et le retrait
+restent **refusés**, et les actions réductrices de risque **passent**.
+
 ### 10.5 Ce que ce lot NE prouve pas
 
 C1a–d, C2, C3, C4a–c et la sonde de mise à plat sur l'exchange. Ce sont les
