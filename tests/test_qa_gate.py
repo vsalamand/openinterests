@@ -9,6 +9,9 @@ import importlib.util
 import sys
 from pathlib import Path
 
+
+import pytest
+
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "analysis"))
 
@@ -182,13 +185,17 @@ def test_a_huge_diff_is_CHUNKED_not_truncated():
     chunks = qa.split_diff(a + b)
     assert len(chunks) == 2
     # Aucune ligne perdue, et aucune coupe au milieu d'un fichier.
-    assert "".join(chunks) == a + b
-    assert all(c.startswith("diff --git") for c in chunks)
+    assert "".join(c["primary"] for c in chunks) == a + b
+    assert all(c["primary"].startswith("diff --git") for c in chunks)
+    assert all(c["context"] == "" for c in chunks), (
+        "un fichier qui tient sous le plafond ne se découpe pas, donc il ne "
+        "porte aucune bannière")
 
 
 def test_a_small_diff_is_a_single_chunk():
-    assert qa.split_diff("diff --git a/x b/x\n+1\n") == [
-        "diff --git a/x b/x\n+1\n"]
+    seul = qa.split_diff("diff --git a/x b/x\n+1\n")
+    assert [c["primary"] for c in seul] == ["diff --git a/x b/x\n+1\n"]
+    assert seul[0]["context"] == "" and seul[0]["of"] == 1
     assert qa.split_diff("   ") == []
 
 
@@ -658,7 +665,7 @@ def test_no_chunk_of_a_representative_delivery_exceeds_the_limit():
                        ("tests/test_ci_topology.py", 9_316),
                        ("tests/test_test_scope.py", 15_651)])
     for chunk in qa.split_diff(body):
-        assert len(chunk) <= QA_LIMIT, len(chunk)
+        assert len(qa.morceau_text(chunk)) <= QA_LIMIT, chunk["path"]
 
 
 def test_every_file_appears_exactly_once_across_the_chunks():
@@ -668,7 +675,8 @@ def test_every_file_appears_exactly_once_across_the_chunks():
     body = _fake_diff([(nom, 4_000) for nom in noms])
     vus = [ligne.split(" b/")[-1].strip()
            for chunk in qa.split_diff(body)
-           for ligne in chunk.splitlines() if ligne.startswith("diff --git ")]
+           for ligne in chunk["primary"].splitlines()
+           if ligne.startswith("diff --git ")]
     assert sorted(vus) == sorted(noms), vus
     assert len(vus) == len(set(vus))
 
@@ -679,25 +687,29 @@ def test_nothing_is_lost_or_duplicated_and_the_order_holds():
     pas la livraison."""
     body = _fake_diff([("a.py", 7_000), ("b.py", 7_000), ("c.py", 7_000),
                        ("d.py", 2_000)])
-    assert "".join(qa.split_diff(body)) == body
+    assert "".join(c["primary"] for c in qa.split_diff(body)) == body
 
 
-def test_a_single_file_larger_than_the_limit_blocks_before_any_model_call():
-    """LE CAS QUE LA DÉCOUPE NE PEUT PAS RÉSOUDRE. Couper un fichier au
-    milieu d'un hunk produirait un contexte illisible ; le laisser partir
-    entier reproduirait la panne — c'est exactement ce qui a rendu une
-    réponse vide. Le gate refuse AVANT d'appeler le modèle, en nommant le
-    fichier et sa taille : sans ce nom, on relance en aveugle."""
+def test_a_single_file_larger_than_the_limit_is_split_not_refused():
+    """LA PRÉMISSE A CHANGÉ, ET IL FAUT LE DIRE. La version précédente
+    REFUSAIT un fichier trop gros. Le lot était alors bloqué par la forme de
+    son plus gros fichier, pas par son contenu. Le plafond ne bouge pas ;
+    c'est le découpage qui descend d'un cran."""
     appels, dit = [], []
     body = _fake_diff([("tests/enorme.py", 25_000)])
-    code = qa.run_qa(call=lambda p, b: appels.append(p) or "VERDICT: PASS",
+    code = qa.run_qa(call=lambda p, b: appels.append(b) or "VERDICT: PASS",
                      diff=body, out=dit.append)
     sortie = "\n".join(dit)
-    assert code == 1, sortie
-    assert appels == [], "le modèle a été appelé sur un morceau illisible"
-    assert "tests/enorme.py" in sortie
-    assert str(qa.MAX_DIFF_CHARS) in sortie
-    assert f"QA: {qa.BLOCK}" in sortie
+    assert code == 0, sortie
+    assert len(appels) >= 2, "le fichier n'a pas été découpé"
+    # LA MESURE PORTE SUR LE MORCEAU, pas sur le brief entier : §12 exige
+    # que le `--stat` complet accompagne CHAQUE appel, donc le brief est
+    # légitimement plus gros que le morceau qu'il porte.
+    morceaux = qa.split_diff(body)
+    assert all(len(qa.morceau_text(m)) <= qa.MAX_DIFF_CHARS for m in morceaux)
+    assert len(appels) == len(morceaux)
+    assert sum("### MORCEAU" in b for b in appels) == len(morceaux), (
+        "chaque morceau doit se situer lui-même auprès du relecteur")
 
 
 def test_an_empty_answer_is_still_a_block():
@@ -737,3 +749,296 @@ def test_the_output_budget_and_the_single_model_do_not_move():
     n'a pas pu lire. Et toujours un seul modèle, sans repli."""
     assert qa.QA_MAX_TOKENS == 24_000
     assert qa.QA_MODEL == "claude-sonnet-5"
+
+
+# ============================================================================
+# UN FICHIER TROP GROS SE DÉCOUPE À L'INTÉRIEUR DE LUI-MÊME
+# ============================================================================
+#
+# Le découpeur précédent s'arrêtait aux frontières de FICHIER : un fichier
+# plus gros que le plafond partait seul et `run_qa` refusait de l'envoyer,
+# en conseillant de « découper la livraison ». Le conseil ne s'applique pas
+# quand la taille vient d'UN fichier irréductible. Les plafonds ne bougent
+# pas et aucun chemin n'est exempté : le découpage descend d'un cran, et
+# ces tests tiennent qu'il ne perd rien en descendant.
+
+
+#: L'ANCIEN DÉCOUPEUR, GELÉ ICI COMME ORACLE. Recopié tel qu'il était le
+#: 2026-09-06. Il prouve que le nouveau se comporte À L'IDENTIQUE tant
+#: qu'aucun fichier ne dépasse le plafond : sans lui, « rien n'a changé pour
+#: les livraisons ordinaires » serait une affirmation, pas une mesure.
+def _ancien_split_diff(body: str, limit: int = 18_000) -> list:
+    if len(body) <= limit:
+        return [body] if body.strip() else []
+    files, cur = [], []
+    for line in body.splitlines(keepends=True):
+        if line.startswith("diff --git ") and cur:
+            files.append("".join(cur))
+            cur = []
+        cur.append(line)
+    if cur:
+        files.append("".join(cur))
+    chunks, buf = [], ""
+    for f in files:
+        if len(f) > limit:
+            if buf:
+                chunks.append(buf)
+                buf = ""
+            chunks.append(f)
+        elif len(buf) + len(f) > limit:
+            chunks.append(buf)
+            buf = f
+        else:
+            buf += f
+    if buf:
+        chunks.append(buf)
+    return chunks
+
+
+def _fichier_a_hunks(nom, hunks, lignes_par_hunk=40, largeur=60) -> str:
+    """Un fichier MODIFIÉ, avec de vraies frontières de hunk."""
+    texte = f"diff --git a/{nom} b/{nom}\nindex 1111111..2222222 100644\n" \
+            f"--- a/{nom}\n+++ b/{nom}\n"
+    for h in range(hunks):
+        debut = 1 + h * 200
+        texte += f"@@ -{debut},{lignes_par_hunk} +{debut},{lignes_par_hunk} @@\n"
+        for n in range(lignes_par_hunk):
+            texte += f"+{'z' * largeur}\n"
+    return texte
+
+
+def _taille_visee(nom, cible, hunks=6) -> str:
+    """Un fichier à hunks dont le diff pèse à peu près `cible`."""
+    texte = _fichier_a_hunks(nom, hunks, lignes_par_hunk=1)
+    par_ligne = 62
+    manque = max(0, cible - len(texte))
+    return _fichier_a_hunks(
+        nom, hunks, lignes_par_hunk=max(1, manque // (hunks * par_ligne)))
+
+
+def _primaire(morceaux) -> str:
+    return "".join(m["primary"] for m in morceaux)
+
+
+# -- 1. rien ne change quand tout tient ---------------------------------------
+
+@pytest.mark.parametrize("cas", [
+    [("a.py", 4_000)],
+    [("a.py", 7_000), ("b.py", 7_000), ("c.py", 7_000), ("d.py", 2_000)],
+    [(f"f{n}.py", 4_000) for n in range(9)],
+    [("a.py", 17_900), ("b.py", 200)],
+])
+def test_the_new_splitter_is_the_old_one_when_every_file_fits(cas):
+    """L'ORACLE, ET C'EST LUI QUI PERMET DE MERGER CETTE PR.
+
+    Cette livraison modifie son propre juge. La circularité se neutralise en
+    prouvant que sur un diff dont chaque fichier tient sous le plafond — le
+    cas du diff de cette PR — l'ancien et le nouveau découpeur rendent
+    EXACTEMENT les mêmes morceaux : le juge candidat juge alors comme
+    l'aurait fait le juge en place.
+    """
+    body = _fake_diff(cas)
+    assert [m["primary"] for m in qa.split_diff(body)] == \
+        _ancien_split_diff(body)
+    assert all(m["context"] == "" for m in qa.split_diff(body))
+
+
+# -- 2. les trois tailles réelles du lot bloqué -------------------------------
+
+@pytest.mark.parametrize("nom,cible", [
+    ("src/openinterests/research/machine/transcript.py", 27_000),
+    ("tests/test_transcript.py", 31_000),
+    ("docs/machine/MUTATION-EXECUTION.json", 68_000),
+])
+def test_an_oversized_file_is_split_and_nothing_is_lost(nom, cible):
+    """Les trois fichiers qui bloquaient L3-2, aux tailles mesurées. Chaque
+    morceau tient sous le plafond, la concaténation des contenus primaires
+    rend le diff À L'OCTET PRÈS, et chaque morceau dit de quel fichier et de
+    quelle partie il est."""
+    body = _taille_visee(nom, cible)
+    assert len(body) > qa.MAX_DIFF_CHARS, "le cas ne mesure rien"
+    morceaux = qa.split_diff(body)
+    assert len(morceaux) > 1, "le fichier n'a pas été découpé"
+    assert all(len(qa.morceau_text(m)) <= qa.MAX_DIFF_CHARS for m in morceaux)
+    assert _primaire(morceaux) == body
+    for i, m in enumerate(morceaux, 1):
+        assert m["path"] == nom
+        assert (m["part"], m["of"]) == (i, len(morceaux))
+        assert f"MORCEAU {i}/{len(morceaux)}" in m["context"]
+        assert nom in m["context"]
+        assert f"lignes {m['first_line']} à {m['last_line']}" in m["context"]
+
+
+def test_a_json_of_sixty_eight_thousand_characters_is_not_exempted():
+    """AUCUN CHEMIN N'EST EXEMPTÉ, y compris un artefact GÉNÉRÉ. Exempter
+    `MUTATION-EXECUTION.json` était le raccourci : c'est une sortie de
+    campagne, pas une décision humaine. Mais un chemin exempté est un chemin
+    que personne ne relit, et le jour où quelqu'un y écrit autre chose, rien
+    ne le voit."""
+    nom = "docs/machine/MUTATION-EXECUTION.json"
+    body = _taille_visee(nom, 68_000)
+    morceaux = qa.split_diff(body)
+    assert len(morceaux) >= 4
+    assert all(m["path"] == nom for m in morceaux)
+    assert _primaire(morceaux) == body
+
+
+# -- 3. la coupe préfère les hunks, puis les lignes ---------------------------
+
+def test_the_cut_prefers_hunk_boundaries_when_they_exist():
+    """Les hunks sont les coutures naturelles du diff : couper là garde des
+    morceaux qui se lisent. Couper au milieu quand on n'y est pas obligé
+    ferait payer un contexte perdu pour rien."""
+    body = _fichier_a_hunks("gros.py", hunks=12, lignes_par_hunk=30)
+    assert len(body) > qa.MAX_DIFF_CHARS
+    morceaux = qa.split_diff(body)
+    assert len(morceaux) > 1
+    # Toute partie après la première commence sur une frontière de hunk.
+    for m in morceaux[1:]:
+        assert m["primary"].startswith("@@ "), m["primary"][:60]
+    assert _primaire(morceaux) == body
+
+
+def test_a_single_hunk_too_big_is_cut_at_line_boundaries():
+    """LE RECOURS SUIVANT. Un hunk unique plus gros que le plafond n'a
+    aucune couture interne : on coupe alors aux frontières de LIGNE, jamais
+    à l'intérieur d'une ligne — une ligne de diff tronquée ne dit plus si
+    elle ajoute ou retire."""
+    body = _fichier_a_hunks("un_seul.py", hunks=1, lignes_par_hunk=600)
+    assert len(body) > qa.MAX_DIFF_CHARS
+    morceaux = qa.split_diff(body)
+    assert len(morceaux) > 1
+    assert _primaire(morceaux) == body
+    for m in morceaux:
+        assert m["primary"].endswith("\n"), "coupé au milieu d'une ligne"
+        for ligne in m["primary"].splitlines(keepends=True):
+            assert ligne.endswith("\n")
+
+
+def test_a_single_line_that_cannot_fit_blocks_before_any_model_call():
+    """LE CAS QU'AUCUN DÉCOUPAGE NE RÉSOUT. Une ligne plus longue que ce
+    qu'un morceau peut porter ne se coupe pas : la tronquer ferait juger une
+    ligne que personne ne peut relire. Le gate refuse AVANT d'appeler, en
+    nommant le fichier ET le numéro de ligne — sans eux, on relance en
+    aveugle."""
+    nom = "data/minifie.js"
+    body = (f"diff --git a/{nom} b/{nom}\n--- a/{nom}\n+++ b/{nom}\n"
+            "@@ -1,1 +1,1 @@\n" + "+" + "q" * 40_000 + "\n")
+    with pytest.raises(qa.DiffTooDense) as leve:
+        qa.split_diff(body)
+    assert leve.value.path == nom
+    assert leve.value.line_no == 5
+
+    appels, dit = [], []
+    code = qa.run_qa(call=lambda p, b: appels.append(b) or "VERDICT: PASS",
+                     diff=body, out=dit.append)
+    sortie = "\n".join(dit)
+    assert code == 1, sortie
+    assert appels == [], "le modèle a été appelé sur une ligne illisible"
+    assert nom in sortie and "ligne 5" in sortie
+    assert f"{qa.VERDICT_LINE} {qa.BLOCK}" in sortie
+
+
+# -- 4. rien n'est perdu, dupliqué ni réordonné -------------------------------
+
+@pytest.mark.parametrize("body_fn", [
+    lambda: _taille_visee("a.py", 27_000),
+    lambda: _taille_visee("b.py", 31_000) + _fake_diff([("c.py", 3_000)]),
+    lambda: _fake_diff([("petit.py", 500)]) + _taille_visee("gros.py", 68_000),
+    lambda: _fichier_a_hunks("un_seul.py", hunks=1, lignes_par_hunk=600),
+    lambda: _fake_diff([("x.py", 7_000), ("y.py", 7_000), ("z.py", 7_000)]),
+])
+def test_the_original_diff_is_rebuilt_byte_for_byte(body_fn):
+    """LA PROPRIÉTÉ QUI TIENT TOUTES LES AUTRES. Si la concaténation des
+    contenus PRIMAIRES rend le diff d'origine à l'octet près, alors aucune
+    ligne n'est perdue, aucune n'est dupliquée et l'ordre est intact — les
+    trois d'un coup, sans dépendre de trois assertions qui peuvent se
+    tromper ensemble."""
+    body = body_fn()
+    morceaux = qa.split_diff(body)
+    assert _primaire(morceaux) == body
+
+
+@pytest.mark.parametrize("body_fn", [
+    lambda: _taille_visee("a.py", 27_000),
+    lambda: _fake_diff([("petit.py", 500)]) + _taille_visee("gros.py", 68_000),
+])
+def test_no_line_is_primary_twice_and_the_order_is_the_diffs(body_fn):
+    """ET LA MÊME VÉRITÉ, COMPTÉE LIGNE À LIGNE. Le test précédent la tient
+    par la reconstruction, celui-ci par le dénombrement : si l'un se trompe,
+    l'autre le dit. Les en-têtes RAPPELÉS en contexte ne sont pas comptés —
+    les confondre avec du primaire ferait relire deux fois ce qui n'est
+    écrit qu'une."""
+    body = body_fn()
+    morceaux = qa.split_diff(body)
+    primaires = [ligne for m in morceaux
+                 for ligne in m["primary"].splitlines(keepends=True)]
+    assert primaires == body.splitlines(keepends=True)
+    for m in morceaux[1:]:
+        if m["context"]:
+            assert "RAPPELÉ POUR CONTEXTE" in m["context"] or \
+                "MORCEAU" in m["context"]
+
+
+def test_a_repeated_header_is_context_and_says_so():
+    """§9 — un en-tête rappelé ne doit jamais passer pour du contenu neuf.
+    Sans la mention, un relecteur compte deux fois le même `diff --git` et
+    croit à deux fichiers."""
+    body = _fichier_a_hunks("gros.py", hunks=12, lignes_par_hunk=30)
+    morceaux = qa.split_diff(body)
+    assert len(morceaux) > 1
+    suite = morceaux[1]
+    assert "RAPPELÉ POUR CONTEXTE" in suite["context"]
+    assert "ne fait PAS partie du contenu" in suite["context"]
+    assert "diff --git a/gros.py" in suite["context"]
+    assert "diff --git" not in suite["primary"], (
+        "l'en-tête rappelé s'est glissé dans le contenu primaire")
+
+
+# -- 5. les plafonds ne bougent pas, et un morceau bloquant bloque tout -------
+
+def test_the_two_caps_did_not_move():
+    """Le découpage descend d'un cran ; les plafonds, eux, sont ceux qu'une
+    panne de production a fixés. Les relever pour faire passer une
+    livraison serait déplacer la règle au lieu de faire le travail."""
+    assert qa.MAX_DIFF_CHARS == 18_000
+    assert qa.MAX_FILES == 12
+
+
+def test_one_blocking_part_of_a_split_file_blocks_the_whole_verdict():
+    """§11 — un morceau qui bloque bloque l'ensemble, y compris quand les
+    morceaux sont les PARTIES d'un même fichier. Sinon un défaut grave se
+    noierait dans le volume des autres parties du même fichier."""
+    body = _taille_visee("gros.py", 40_000)
+    vus = []
+
+    def call(_p, brief):
+        vus.append(brief)
+        return ("[Q1] gros.py:1 — rien n'atteste\nVERDICT: BLOCK"
+                if len(vus) == 2 else "VERDICT: PASS")
+
+    dit = []
+    code = qa.run_qa(call=call, diff=body, out=dit.append)
+    assert len(vus) > 2, "le fichier n'a pas été découpé en assez de parties"
+    assert code == 1, "\n".join(dit)
+    assert "POURQUOI ÇA BLOQUE" in "\n".join(dit)
+
+
+def test_the_full_stat_travels_with_every_part(monkeypatch):
+    """§12 — le `--stat` complet accompagne CHAQUE appel, parties comprises.
+
+    L'injection porte sur `diff_of`, pas sur `subprocess` : `diff_of` lie
+    son `run` par défaut À LA DÉFINITION, donc remplacer `qa.subprocess.run`
+    ne l'atteindrait pas — un test qui croit injecter et n'injecte rien
+    passerait pour de mauvaises raisons."""
+    body = _taille_visee("gros.py", 40_000)
+    intro = ("## Intention (messages de commit)\n\nun message\n\n"
+             "## Forme du changement\n\n gros.py | 900 ++++++++\n"
+             " 1 file changed\n")
+    monkeypatch.setattr(qa, "diff_of", lambda *a, **k: (intro, body))
+    briefs = []
+    qa.run_qa(call=lambda p, b: briefs.append(b) or "VERDICT: PASS",
+              out=lambda _s: None)
+    assert len(briefs) > 1, "le fichier n'a pas été découpé en parties"
+    assert all("## Forme du changement" in b for b in briefs)
+    assert all("gros.py | 900" in b for b in briefs)
