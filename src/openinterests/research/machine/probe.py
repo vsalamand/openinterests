@@ -114,7 +114,18 @@ PATHS = (str, Path)
 
 #: Ce qu'on peut dire d'une tentative, et rien de plus. « Valide » ne dit
 #: pas « probante » : il dit que les chaînes se relisent.
-ATTEMPT_NONE, ATTEMPT_VALID, ATTEMPT_BROKEN = "non lue", "valide", "rompue"
+#:
+#: ET « PAS DEMANDÉ » N'EST PAS « RIEN ÉCRIT ». Les deux se ressemblent —
+#: aucun transcript à publier — et ce sont deux faits opposés : dans l'un le
+#: témoin n'était pas branché, dans l'autre il l'était, il a tourné, et il
+#: n'a rien produit. Les confondre rendrait un enregistreur MUET
+#: indistinguable d'un enregistreur ABSENT, et un enregistreur muet est
+#: précisément la panne que ce lot existe pour rendre visible. C'est le
+#: défaut du 13 août — six pannes vertes parce que rien ne parlait.
+ATTEMPT_NONE = "non demandée"     # personne n'a désigné de répertoire
+ATTEMPT_EMPTY = "sans transcript"  # répertoire présent, témoin muet
+ATTEMPT_VALID = "valide"
+ATTEMPT_BROKEN = "rompue"
 
 #: Le seul état qu'un scénario puisse avoir tant qu'aucune tentative n'a été
 #: lue. Il n'y a pas d'« à peu près mesuré », et il n'y a pas non plus, dans
@@ -220,10 +231,15 @@ def _measures(path) -> dict:
 def _read_attempt(attempt) -> dict:
     """Ce qu'un répertoire de tentative dit de lui-même — LU, jamais fourni.
 
-    Un répertoire ABSENT n'est pas un répertoire vide : « je ne peux pas
-    lire » n'est pas « il n'y a rien ». Le premier est un refus, le second
-    est une mesure, et les confondre ferait passer une tentative qu'on n'a
-    pas trouvée pour une tentative qui n'a rien produit.
+    Trois faits qui se ressemblent, et trois réponses différentes. Un
+    répertoire ABSENT est un refus : « je ne peux pas lire » n'est pas « il
+    n'y a rien ». Un répertoire PRÉSENT ET VIDE est une mesure : le témoin
+    était branché et n'a rien écrit. Aucun répertoire DEMANDÉ est une
+    troisième chose encore : personne n'a posé la question.
+
+    Les confondre est la faute qui coûte. Un enregistreur muet remonterait
+    le même état qu'un enregistreur jamais branché — vert par absence, et
+    indistinguable en aval.
     """
     if attempt is None:
         return {"status": ATTEMPT_NONE, "transcripts": []}
@@ -238,7 +254,9 @@ def _read_attempt(attempt) -> dict:
             f"répertoire de tentative introuvable : {directory}")
     found = [_measures(one) for one in sorted(directory.glob("*.jsonl"))]
     if not found:
-        return {"status": ATTEMPT_NONE, "transcripts": []}
+        # Le répertoire EXISTE et ne porte aucun transcript : c'est une
+        # mesure, pas une absence de question.
+        return {"status": ATTEMPT_EMPTY, "transcripts": []}
     return {"status": (ATTEMPT_VALID if all(one["chain"] for one in found)
                        else ATTEMPT_BROKEN),
             "transcripts": found}

@@ -1153,6 +1153,11 @@ def _departures(tree) -> list:"""},
         return {"status": ATTEMPT_NONE, "transcripts": []}"""},
 
     {"property": "L3-2", "file": R,
+     "what": "un témoin muet se confond avec un témoin jamais branché",
+     "old": """        return {"status": ATTEMPT_EMPTY, "transcripts": []}""",
+     "new": """        return {"status": ATTEMPT_NONE, "transcripts": []}"""},
+
+    {"property": "L3-2", "file": R,
      "what": "une tentative dont la chaîne ne se relit pas est dite valide",
      "old": """    return {"status": (ATTEMPT_VALID if all(one["chain"] for one in found)
                        else ATTEMPT_BROKEN),""",

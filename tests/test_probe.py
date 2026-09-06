@@ -569,6 +569,32 @@ def test_an_empty_attempt_directory_leaves_the_ten_scenarios_unmeasured(
     assert {s["status"] for s in report["scenarios"]} == {R.NOT_MEASURED}
     assert report["complete"] is False and report["passed"] is False
     assert report["attempt"]["transcripts"] == []
+    assert report["attempt"]["status"] == R.ATTEMPT_EMPTY
+
+
+def test_a_witness_that_wrote_nothing_is_not_a_witness_nobody_asked_for(
+        tmp_path):
+    """« PAS DEMANDÉ » ET « RIEN ÉCRIT » NE SONT PAS LE MÊME FAIT.
+
+    Un enregistreur branché qui tourne et n'écrit aucun fichier remonterait,
+    sans cette distinction, le même statut qu'un appel où aucun témoin
+    n'était branché du tout : vert par absence, indistinguable en aval.
+    C'est le défaut du 13 août — six pannes vertes parce que rien ne
+    parlait — et le docstring de `_read_attempt` l'annonçait déjà sans que
+    le code le tienne : « un répertoire absent est un refus, un répertoire
+    vide est une MESURE ».
+    """
+    vide = tmp_path / "tourne-mais-muette"
+    vide.mkdir()
+    rien_demande = _probe().report()["attempt"]
+    rien_ecrit = _probe().report(attempt=vide)["attempt"]
+    assert rien_demande["status"] == R.ATTEMPT_NONE
+    assert rien_ecrit["status"] == R.ATTEMPT_EMPTY
+    assert rien_demande["status"] != rien_ecrit["status"]
+    # Et les deux restent NON MESURÉS : distinguer n'est pas conclure.
+    for lu in (_probe().report(), _probe().report(attempt=vide)):
+        assert {s["status"] for s in lu["scenarios"]} == {R.NOT_MEASURED}
+        assert lu["passed"] is False
 
 
 def test_the_report_publishes_the_measures_of_each_transcript_it_read(
