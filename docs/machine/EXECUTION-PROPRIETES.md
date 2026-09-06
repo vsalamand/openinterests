@@ -972,10 +972,19 @@ PAR VERBE.
 
 ## 11 · Seconde moitié de la sonde (L3-2) — l'enregistreur, LIVRÉE HORS LIGNE
 
-Rien n'est envoyé : ni branche poussée, ni marqueur, ni serveur, ni clé,
-ni réseau d'essai. La facturation GitHub Actions est interrompue depuis le
-2026-09-06, et l'envoi attend son rétablissement — le travail, lui, n'a pas
-attendu.
+Ni serveur, ni clé, ni réseau d'essai, ni capital : ce lot construit le
+TÉMOIN et le LECTEUR, il ne mesure rien sur un exchange. La branche, elle,
+EST poussée et le marqueur de gate EST écrit — la facturation GitHub Actions,
+interrompue le 2026-09-06 de 09:30 à 16:15 UTC, est rétablie, et le gate juge
+cette livraison.
+
+La version précédente de ce paragraphe disait « rien n'est envoyé : ni
+branche poussée, ni marqueur » : vrai à l'écriture, faux à la livraison.
+**Le gate l'a vu** — un marqueur avancé contredisait la page qui le décrit,
+et un marqueur ATTESTE un verdict ; il ne se pose pas à côté d'un texte
+affirmant qu'aucun verdict n'est demandé. C'est la classe de défaut de ce
+projet, arrivée dans la documentation : la même vérité tenue sur une surface
+et pas sur sa jumelle.
 
 ### 11.1 Les causes de rouge, relevées AVANT toute correction
 
@@ -1179,26 +1188,31 @@ déclaré dont le contenu est libre — et c'est cette porte-là que §3.4 ferme
 Le test manquant est écrit, il rougit quand la vérification est désarmée, et
 la campagne est régénérée à zéro survivante.
 
-### 11.7 Ce que L3-2 ne prouve toujours pas
+### 11.7 Ce que ni L3-1 ni L3-2 ne prouvent
 
-C1a–d, C2, C3, C4a–c et la sonde de mise à plat sur l'exchange. Aucune
-tentative n'a eu lieu : il n'y a ni réseau d'essai, ni serveur, ni clé, ni
-capital. Ce lot construit le TÉMOIN et le LECTEUR ; les mesures qu'ils
-serviront à porter relèvent du plan d'exécution externe, soumis séparément.
+**La liste unique, pour les deux tranches.** Elle vivait en double — ici et
+en §10.5 — et le gate a refusé la duplication : deux copies du même fait,
+dont une seule serait mise à jour à la tranche suivante, divergent en
+silence. C'est le défaut que ce dossier passe son temps à nommer, arrivé
+dans le dossier lui-même.
 
-### 10.5 Ce que ce lot NE prouve pas
+C1a–d, C2, C3, C4a–c et la sonde de mise à plat **sur l'exchange**. Ce sont
+les mesures elles-mêmes : aucune tentative n'a eu lieu, et il n'y a ni réseau
+d'essai, ni serveur, ni clé, ni capital. L3-1 a livré la porte et le plan ;
+L3-2 livre le témoin et le lecteur. Ce qu'ils serviront à porter relève du
+plan d'exécution externe, **soumis séparément** — commandes, fichiers
+touchés, clé, compte, réseau, ordre des sondes, conditions d'arrêt, retour
+arrière — pour le testnet comme pour le serveur.
 
-C1a–d, C2, C3, C4a–c et la sonde de mise à plat sur l'exchange. Ce sont les
-mesures elles-mêmes, et elles exigent le testnet — **et l'enregistreur qui
-les portera n'existe pas encore** : c'est la tranche L3-2.
-
-**Et la forme d'un refus de permission** : la politique est vide, donc la
-porte ne peut pas passer aujourd'hui — c'est voulu, et c'est le premier
-résultat testnet qui fournira une chaîne à qualifier, gelée ensuite par une
-révision relue. **Le plan d'exécution
-externe est soumis séparément** — commandes, fichiers touchés, clé, compte,
-réseau, ordre des sondes, conditions d'arrêt, retour arrière — pour le
-testnet comme pour le VPS.
+**Et la forme d'un refus de permission** : la politique de retrait est vide,
+donc la porte ne peut pas passer aujourd'hui. C'est voulu ; c'est le premier
+résultat d'essai qui fournira une chaîne à qualifier, gelée ensuite par une
+révision relue.
 
 Rien n'est installé, lancé, signé ni déposé sans l'autorisation explicite de
 Vincent.
+
+### 10.5 Ce que ce lot NE prouve pas
+
+**Voir §11.7**, qui porte cette liste pour les deux tranches. Le numéro reste
+pour qui le cite ; le fait, lui, n'est écrit qu'une fois.
