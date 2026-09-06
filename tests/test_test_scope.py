@@ -321,3 +321,78 @@ def test_no_value_of_the_switch_can_ever_force_the_normal_suite(
 # `tests/test_historical_manifest.py`, livré avec elle. La redire ici
 # ferait deux surfaces pour une vérité, et c'est le défaut que ce lot passe
 # son temps à fermer.
+
+
+# ============================================================================
+# LA PARTITION NE PERD RIEN — et cette preuve avait disparu
+# ============================================================================
+#
+# Elle existait, et je l'ai SUPPRIMÉE en retirant une section voisine qui,
+# elle, était bien un doublon. Le résultat : la CI a livré un `full` dont
+# personne ne vérifiait qu'il couvrait toute la suite, et mon rapport a pu
+# annoncer 2541 tests là où l'arbre committé en portait 2534 sans que rien
+# ne rougisse. Une preuve retirée ne se voit pas — c'est ce qui la rend
+# coûteuse.
+#
+# Séparer une suite en deux invocations est une occasion de PERDRE des
+# tests : un module que ni l'une ni l'autre ne collecte disparaît en
+# silence, et la suite reste verte. Ces tests comparent les populations
+# NOMMÉMENT, jamais par leur nombre — un compte égal peut cacher un échange.
+
+def _collected(*extra, cible=("tests",)) -> set:
+    # `sys.executable`, JAMAIS `python` : le nom dépend du `PATH` de
+    # l'appelant, et un test qui dépend du PATH mesure l'environnement.
+    done = subprocess.run(
+        [sys.executable, "-m", "pytest", *cible, "--collect-only", "-q",
+         "-p", "no:cacheprovider", *extra],
+        cwd=str(REPO), capture_output=True, text=True)
+    assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-2000:]
+    return {ligne.strip() for ligne in done.stdout.splitlines()
+            if "::" in ligne and not ligne.startswith(" ")}
+
+
+@pytest.fixture(scope="module")
+def populations():
+    """Les trois ensembles, mesurés sur L'ARBRE RÉEL — c'est le seul dont
+    la CI répond."""
+    cibles = tuple(_manifest()["historical"])
+    return (_collected(), _collected("-m", "not historical"),
+            _collected("-m", "historical", cible=cibles))
+
+
+def test_the_two_invocations_cover_the_reference_population(populations):
+    """SANS PERTE. Leur union est exactement la suite complète : aucun test
+    ne tombe entre les deux invocations."""
+    reference, normale, historique = populations
+    assert reference, "population de référence vide — la mesure ne dit rien"
+    assert normale | historique == reference, {
+        "perdus": sorted(reference - (normale | historique)),
+        "inventés": sorted((normale | historique) - reference)}
+
+
+def test_no_test_is_executed_twice(populations):
+    """SANS DOUBLON. `pytest tests` puis `pytest -m historical` exécuterait
+    la validation historique DEUX fois — la première l'inclut déjà."""
+    _reference, normale, historique = populations
+    assert normale.isdisjoint(historique), sorted(normale & historique)
+
+
+def test_the_normal_selection_excludes_exactly_the_historical_modules(
+        populations):
+    """Et la frontière est celle du manifeste : les tests écartés du mode
+    normal sont exactement ceux des modules déclarés — ni un de plus, ni un
+    de moins. C'est ce qui rend sûr de CIBLER la collecte historique."""
+    reference, normale, _historique = populations
+    declares = set(_manifest()["historical"])
+    ecartes = {node.split("::")[0] for node in reference - normale}
+    assert ecartes == declares, {"écartés": sorted(ecartes),
+                                 "déclarés": sorted(declares)}
+
+
+def test_the_historical_selection_holds_only_the_declared_modules(
+        populations):
+    """La réciproque : rien d'autre n'est entré dans l'invocation
+    historique."""
+    _reference, _normale, historique = populations
+    assert {node.split("::")[0] for node in historique} \
+        == set(_manifest()["historical"])
