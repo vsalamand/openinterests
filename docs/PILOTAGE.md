@@ -190,11 +190,24 @@ deux, exactement une fois chacune. Toute ambiguïté — chemin inconnu,
 renommage, suppression, changement de type, manifeste périmé, erreur git —
 donne `full`, et aucune valeur ne force `normal`.
 
-**Ce qui n'est PAS encore acquis** : la cible de vitesse. Le dernier run
-complet a mesuré la suite normale à 5 min 07 s et 18 min de mural — au-dessus
-des cibles de 5 et 12 minutes. La démonstration du chemin rapide est le
-prochain livrable, et tant qu'elle n'a pas mesuré, la capacité est
-améliorée mais la vitesse ne l'est pas. La revue de L2 est close — GO indépendant,
+**Le chemin rapide est DÉMONTRÉ** (run `34020836590`, SHA `e301f95`, une
+livraison ne touchant que des fichiers autorisés) : `scope=normal` affiché,
+décision instantanée, **une seule invocation** de pytest, la validation
+historique non payée. 2 462 tests passés, 6 sautés, 70 désélectionnés ;
+contrôle qualité **PASS** en 1 min 01 s sur le runner auto-hébergé, zéro
+minute GitHub.
+
+| mesure | valeur | cible |
+|---|---|---|
+| durée murale | **6 min 48 s** | ≤ 12 min — **atteinte** |
+| pytest, suite normale | **5 min 08 s** | ≤ 5 min — **non atteinte** |
+
+**Ce qui n'est donc PAS acquis** : la vitesse de la suite normale
+elle-même. Le câblage a donné ce qu'il pouvait — il sépare la validation
+historique du reste, et le mural passe d'une trentaine de minutes à moins
+de sept. Les 5 min 08 s restantes sont le coût des 2 462 tests normaux, et
+les réduire est un autre chantier : profiler, puis alléger ce qui pèse
+sans toucher ni la population, ni les assertions, ni les résultats. La revue de L2 est close — GO indépendant,
 gate QA 7/7, merge le 2026-09-04. La revue de L1 est close — PASS indépendant, puis gate QA 7/7,
 merge le 2026-09-03.
 La revue unique de R5 est faite (2026-09-03 : sept objections, six
