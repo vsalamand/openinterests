@@ -91,8 +91,12 @@ constats de #409 en tests, les six frontières F1–F6 rejouées en campagne
 de pannes. Tests rouges d'abord (57 nouveaux), P1–P8 et L1 inchangées, 338
 tests verts, 77 mutations 0 survivante sur les trois fichiers mesurés,
 11 fichiers, aucun appel réel à
-Hyperliquid ([dossier §9](machine/EXECUTION-PROPRIETES.md)). **L3 · sonde testnet et porte pré-live : partie HORS LIGNE
-livrée le 2026-09-04, PR ouverte, seconde revue indépendante BLOCK, corrigée, revue n° 3 en attente** —
+Hyperliquid ([dossier §9](machine/EXECUTION-PROPRIETES.md)). **Sonde d'essai et porte de sécurité avant le direct — première moitié
+MERGÉE sur `main` le 2026-09-04** (PR #415, merge `4b5e73f`), après trois
+revues indépendantes et quatre passages du contrôle qualité, le dernier
+PASS 9/9. L'autorité normative est ancrée séparément (PR #418, merge
+`42010b9`) : contrat de preuve `56615c4f…` plus l'addendum `1eb77bc6…`, qui
+remplace les passages que les corrections ont rendus faux. Il s'agit de —
 tranche
 **L3-1** du contrat de preuve L3 v1.2 : porte pré-live (retrait tenté, cinq
 issues, une seule vaut PASS), **politique de retrait vide, gelée et NON
@@ -171,9 +175,39 @@ regards, il devient le premier champion (micro-live borné).
 
 ## 4 · Prochaine décision, et le livrable qui la permet
 
-**Revue de la PR L3 hors ligne**, puis l'**autorisation de Vincent** sur le
-plan d'exécution externe : c'est ce qui débloque les mesures de classe C, et
-rien d'autre ne les débloque. La revue de L2 est close — GO indépendant,
+**La démonstration du chemin rapide d'intégration continue**, puis
+l'**autorisation de Vincent** sur le plan d'exécution externe : c'est elle
+qui débloque les mesures qui exigent l'exchange, et rien d'autre.
+
+**Le chantier de capacité, mergé les 2026-09-04 et 05.** Le contrôle
+qualité tourne sur le runner auto-hébergé — **zéro minute GitHub** — et
+n'attend plus le vert : son attente est passée de quinze à vingt minutes à
+**une seconde**. La suite ne tourne plus que sur un push qui SOUMET quelque
+chose, et jamais après un merge. Une carte de dépendances **observée**
+(`tests/HISTORICAL-MANIFEST.json`) sépare la validation historique du
+reste : `scope=normal` paie la suite normale seule, `scope=full` paie les
+deux, exactement une fois chacune. Toute ambiguïté — chemin inconnu,
+renommage, suppression, changement de type, manifeste périmé, erreur git —
+donne `full`, et aucune valeur ne force `normal`.
+
+**Le chemin rapide est DÉMONTRÉ** (run `34020836590`, SHA `e301f95`, une
+livraison ne touchant que des fichiers autorisés) : `scope=normal` affiché,
+décision instantanée, **une seule invocation** de pytest, la validation
+historique non payée. 2 462 tests passés, 6 sautés, 70 désélectionnés ;
+contrôle qualité **PASS** en 1 min 01 s sur le runner auto-hébergé, zéro
+minute GitHub.
+
+| mesure | valeur | cible |
+|---|---|---|
+| durée murale | **6 min 48 s** | ≤ 12 min — **atteinte** |
+| pytest, suite normale | **5 min 08 s** | ≤ 5 min — **non atteinte** |
+
+**Ce qui n'est donc PAS acquis** : la vitesse de la suite normale
+elle-même. Le câblage a donné ce qu'il pouvait — il sépare la validation
+historique du reste, et le mural passe d'une trentaine de minutes à moins
+de sept. Les 5 min 08 s restantes sont le coût des 2 462 tests normaux, et
+les réduire est un autre chantier : profiler, puis alléger ce qui pèse
+sans toucher ni la population, ni les assertions, ni les résultats. La revue de L2 est close — GO indépendant,
 gate QA 7/7, merge le 2026-09-04. La revue de L1 est close — PASS indépendant, puis gate QA 7/7,
 merge le 2026-09-03.
 La revue unique de R5 est faite (2026-09-03 : sept objections, six
