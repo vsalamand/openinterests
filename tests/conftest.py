@@ -8,6 +8,10 @@ import `analysis/panel.py` by two different routes (importlib by path, and
 `from analysis import panel`), so they hold two module objects: patching
 one leaves the other writing for real. The redirect goes through the
 environment instead, which every module object reads.
+
+AND NO TEST REACHES THE NETWORK — voir `_the_network_is_sealed`. Même
+raison, un cran plus loin : un garde posé fichier par fichier manque le
+fichier jumeau.
 """
 from __future__ import annotations
 
@@ -16,6 +20,7 @@ import json
 import os
 import pathlib
 import sys
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -358,6 +363,45 @@ def pytest_sessionfinish(session, exitstatus):
             f"écarts : {_ecarts(fresh, stored)} ; régénérer avec "
             "`scripts/ci/historical_manifest.py --write` et relire")
 
+
+
+@pytest.fixture(autouse=True)
+def _the_network_is_sealed(monkeypatch):
+    """AUCUN TEST DE CETTE SUITE NE SORT SUR LE RÉSEAU.
+
+    Le scellement vivait dans `tests/test_intraday_scan.py`, par NOMS
+    d'adaptateurs — et il manquait la porte suivante. `archive_instrument`
+    importe `binance.fetch_candles` et `hyperliquid.fetch_candles` À
+    L'INTÉRIEUR de son corps : aucun des trois noms scellés ne la
+    couvrait. Chaque appel téléchargeait 45 jours de bougies 5 m pour les
+    deux instruments de `ARCHIVE_ASSETS` — 12 960 lignes écrites par
+    test, 47 fois. Et `tests/test_freshness.py`, qui reconstruit le même
+    scan sans même les trois noms, payait la même chose.
+
+    Ces tests étaient verts ICI parce que le réseau répond, et verts en
+    CI parce que Binance y est géo-bloqué : la même vérité tenue pour
+    deux raisons différentes sur deux surfaces. Un sceau par fichier
+    reproduit exactement ce défaut — il faut penser à le recopier sur le
+    jumeau. Celui-ci est posé une fois, pour toute la population.
+
+    `urllib.request.urlopen` est la SORTIE UNIQUE du dépôt :
+    `data/http.py` la résout à l'appel et tout adaptateur passe par lui
+    (`hl_transport.py` et `notify/telegram.py` l'appellent directement,
+    et de la même façon). La sceller ferme la CLASSE au lieu d'allonger
+    une liste de noms : une porte ouverte demain est scellée sans qu'on
+    y pense.
+
+    FAIL-CLOSED, SANS ÉCHAPPATOIRE. Aucun `marker` d'exemption : un test
+    qui a besoin de données doit injecter un seam, comme
+    `archive_fetchers` et `oi_fetcher` existent déjà pour ça. L'erreur
+    levée est une `OSError`, la forme exacte qu'un réseau mort produit —
+    elle traverse `get_json`/`post_json` en `HttpError`, donc les
+    chemins best-effort l'avalent comme ils avalent un blocage réel.
+    """
+    def _no_network(*_a, **_k):
+        raise OSError("network sealed in tests — inject a fetcher seam")
+
+    monkeypatch.setattr(urllib.request, "urlopen", _no_network)
 
 
 @pytest.fixture(autouse=True)

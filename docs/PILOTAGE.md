@@ -200,14 +200,52 @@ minute GitHub.
 | mesure | valeur | cible |
 |---|---|---|
 | durée murale | **6 min 48 s** | ≤ 12 min — **atteinte** |
-| pytest, suite normale | **5 min 08 s** | ≤ 5 min — **non atteinte** |
+| pytest, suite normale | **5 min 08 s** | ≤ 4 min 30 s — **non atteinte** |
 
-**Ce qui n'est donc PAS acquis** : la vitesse de la suite normale
-elle-même. Le câblage a donné ce qu'il pouvait — il sépare la validation
-historique du reste, et le mural passe d'une trentaine de minutes à moins
-de sept. Les 5 min 08 s restantes sont le coût des 2 462 tests normaux, et
-les réduire est un autre chantier : profiler, puis alléger ce qui pèse
-sans toucher ni la population, ni les assertions, ni les résultats. La revue de L2 est close — GO indépendant,
+**Ce qui n'était donc PAS acquis** : la vitesse de la suite normale
+elle-même. Le câblage avait donné ce qu'il pouvait — il sépare la
+validation historique du reste, et le mural passe d'une trentaine de
+minutes à moins de sept. Restaient les 2 462 tests eux-mêmes.
+
+### Le profil a trouvé du réseau, pas du calcul
+
+Le profil local mesure **276 s de mur pour 93 s de processeur** : deux
+tiers du temps passés à ATTENDRE. La suite sortait sur Internet.
+`archive_instrument` (chantier D) importe `binance.fetch_candles` et
+`hyperliquid.fetch_candles` **à l'intérieur de son corps** ; le
+scellement de `tests/test_intraday_scan.py`, écrit par noms
+d'adaptateurs, ne pouvait pas les couvrir. Chaque appel téléchargeait
+45 jours de bougies 5 m pour les deux instruments archivés — **12 960
+lignes écrites par test**, 47 fois. `tests/test_freshness.py`, qui
+reconstruit le même scan sans même ces trois noms, payait pareil.
+
+Ces tests étaient verts ici parce que le réseau répond, et verts en CI
+parce que Binance y est géo-bloqué : **la même vérité tenue pour deux
+raisons différentes sur deux surfaces** — la classe de défaut de ce
+projet, dans le harnais de test cette fois.
+
+Le sceau est posé **en un seul point**, `tests/conftest.py`, sur
+`urllib.request.urlopen` — la sortie unique du dépôt, que
+`data/http.py` résout à l'appel. Fermer la sortie ferme la CLASSE :
+une porte ouverte demain est scellée sans qu'on y pense, et un sceau
+par fichier reproduirait exactement le défaut qu'il corrige. Fail-closed,
+sans échappatoire : un test qui veut des données injecte un seam.
+
+Deux gardes le tiennent, et toutes deux sont rouges sceau retiré, **ici
+comme en CI** (l'oracle porte sur le message, pas sur le fait qu'une
+exception sorte : le géo-blocage lève lui aussi une `OSError`).
+
+| mesure locale | avant | après |
+|---|---|---|
+| mur, suite normale | 276,3 s | **93,1 s** |
+| processeur | 92,7 s | 87,3 s |
+| population | 2 415 passés, 10 échecs d'environnement, 43 sautés | 2 417 passés (+2 gardes), **mêmes** 10 échecs, **mêmes** 43 sautés |
+
+Le temps repris est de l'attente, pas du travail : le processeur ne
+bouge pas. Et la suite **publie désormais son propre profil**
+(`--durations=25` dans les deux invocations) — le premier diagnostic
+s'est fait sur la mauvaise machine, ce qui est la même erreur que juger
+le mauvais SHA. La revue de L2 est close — GO indépendant,
 gate QA 7/7, merge le 2026-09-04. La revue de L1 est close — PASS indépendant, puis gate QA 7/7,
 merge le 2026-09-03.
 La revue unique de R5 est faite (2026-09-03 : sept objections, six
