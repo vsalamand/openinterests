@@ -55,6 +55,16 @@ VERBS = ("place", "cancel", "order_status", "snapshot", "fills_by_time",
 #: la réponse est enregistrée, et c'est l'EXÉCUTEUR qui ne la reçoit pas.
 DELIVERY = ("kept", "discarded")
 
+#: CE QU'UNE LECTURE DE PRIX VAUT COMME RÉFÉRENCE, chaîne fermée.
+#:
+#: Deux faits distincts, et les confondre est ce que le contrôle qualité a
+#: reproché : le prix a été LU — il peut servir tout de suite à réduire le
+#: risque —, et la lecture est PROUVÉE — le transcript porte sa question et
+#: sa réponse, donc un lecteur peut refaire la dérivation. Une lecture non
+#: prouvée reste un prix ; elle ne fonde pas une ouverture.
+REFERENCE_PROVEN = "probante"
+REFERENCE_UNPROVEN = "non probante"
+
 
 class ProbePort:
     """Le port injecté dans l'`Executor` gelé.
@@ -80,29 +90,70 @@ class ProbePort:
 
     # -- le témoignage, en un seul endroit ------------------------------
 
-    def _witnessed(self, verb, arguments, call):
-        """Ligne `call`, PUIS l'appel, PUIS la réponse — dans cet ordre.
+    @property
+    def broken(self) -> bool:
+        """L'ÉTAT BRISÉ, RELU DE L'ENREGISTREUR — jamais tenu ici.
 
-        §6.2 : le témoin ne bloque jamais une réduction du risque. L'appel
-        réel est donc atteint QUOI QUE FASSE l'écriture — échec disque,
-        exception de n'importe quel type, avant ou après. Une lecture
-        bloquée par la panne de son propre journal transformerait une panne
-        de témoin en position inconnue, au moment précis où l'on a besoin
-        de la connaître.
+        Le contrôle qualité a demandé qu'une panne de témoin soit
+        observable. Elle l'est déjà : `Recorder` se déclare `broken` à la
+        première écriture impossible. Ce qui manquait est ce point d'accès,
+        pas un second registre — deux sources du même fait divergent le
+        jour où l'une bouge, et ce jour-là on ne sait plus laquelle croire,
+        au moment précis où l'on a besoin de savoir.
         """
-        demande = None
+        return bool(getattr(self._recorder, "broken", False))
+
+    def _begin(self, verb, arguments, *, adds_risk=False):
+        """La ligne `call`, écrite AVANT l'appel — et la porte de §6.2.
+
+        Ce qui RÉDUIT le risque part quoi qu'il arrive : une lecture ou une
+        annulation bloquée par la panne de son propre journal transformerait
+        une panne de témoin en exposition maintenue, au moment précis où
+        l'on a besoin de la réduire.
+
+        Ce qui AJOUTE du risque — une ouverture non reduce-only, un retrait
+        — ne part PAS sans sa ligne écrite durablement, et la porte est
+        celle que l'enregistreur tient (`may_call`), jamais une seconde que
+        ce port aurait recopiée : une porte recopiée s'ouvre le jour où
+        l'originale se ferme.
+        """
+        if adds_risk and not self._recorder.may_call(verb, reduce_only=False):
+            raise ExecutionRefusal(
+                f"le témoin ne peut plus écrire : `{verb}` ajoute du risque "
+                f"et §6.2 ne le laisse pas partir sans trace")
         try:
             demande = self._recorder.call(verb, arguments)
         except Exception:                       # noqa: BLE001
             demande = None                      # le témoin s'est marqué brisé
+        if adds_risk and demande is None:
+            raise ExecutionRefusal(
+                f"aucune ligne `call` durable pour `{verb}` : un ordre parti "
+                f"sans trace est un ordre dont personne ne peut dire qu'il a "
+                f"été demandé")
+        return demande
+
+    def _conclude(self, demande, answer) -> bool:
+        """La ligne `answer`, et ce qu'elle vaut. `False` = NON PROUVÉ.
+
+        L'appel a eu lieu et sa réponse est rendue — la bloquer ici ne
+        rendrait rien à personne. Mais si la ligne n'est pas écrite, rien
+        n'atteste ce que l'exchange a répondu, et le dire est le seul moyen
+        qu'une issue non prouvée ne passe pas pour un succès.
+        """
+        if demande is None:
+            return False
+        try:
+            ecrite = self._recorder.answer(call_seq=demande["seq"],
+                                           capture="sdk_decoded", body=answer)
+        except Exception:                       # noqa: BLE001
+            ecrite = None                       # brisé, jamais levé vers L1
+        return ecrite is not None
+
+    def _witnessed(self, verb, arguments, call, *, adds_risk=False):
+        """Ligne `call`, PUIS l'appel, PUIS la réponse — dans cet ordre."""
+        demande = self._begin(verb, arguments, adds_risk=adds_risk)
         answer = call()
-        if demande is not None:
-            try:
-                self._recorder.answer(call_seq=demande["seq"],
-                                      capture="sdk_decoded", body=answer)
-            except Exception:                   # noqa: BLE001
-                pass                            # brisé, jamais levé vers L1
-        return demande, answer
+        return demande, answer, self._conclude(demande, answer)
 
     # -- les verbes signés ----------------------------------------------
 
@@ -136,6 +187,18 @@ class ProbePort:
                 f"{order['cloid']} a déjà été émis dans cette tentative : "
                 f"une intention est un `call place` au plus, et le port ne "
                 f"relance pas")
+        # LE SIGNATAIRE EST RÉSOLU AVANT QUE L'IDENTITÉ SOIT CONSOMMÉE.
+        #
+        # Une panne de signataire se produit AVANT que quoi que ce soit
+        # puisse partir, et le transport gelé le dit lui-même : « rien n'a
+        # été demandé à l'exchange, ce n'est pas un refus ». Marquer
+        # l'identité là-dessus condamnerait l'intention pour une panne qui
+        # n'a rien envoyé — et sur la clôture reduce-only, cela
+        # condamnerait la mise à plat elle-même. C'est la SEULE exception
+        # à « le `cloid` reste tenté », et elle s'arrête exactement là où
+        # la certitude s'arrête : après l'envoi, l'issue est inconnue et
+        # l'identité reste tenue.
+        self._transport._signing()
 
         arguments = {"cloid": order["cloid"], "coin": order["coin"],
                      "side": order["side"], "qty": order["qty"],
@@ -144,6 +207,16 @@ class ProbePort:
         envoi = dict(order)
 
         if not intention["reduce_only"]:
+            # LA PORTE DE §6.2 SE DEMANDE EN PREMIER, avant même de lire un
+            # prix. Une ouverture ne part pas sans trace : si l'enregistreur
+            # ne peut plus écrire, la lecture serait faite pour rien, et
+            # refuser plus loin ferait dépendre le refus d'un détail de la
+            # dérivation plutôt que de la règle qui l'interdit.
+            if not self._recorder.may_call("place", reduce_only=False):
+                raise ExecutionRefusal(
+                    f"le témoin ne peut plus écrire : une ouverture ajoute "
+                    f"du risque et §6.2 ne la laisse pas partir sans trace "
+                    f"({order['coin']})")
             # LE PRIX VIENT D'UNE LECTURE, ET D'UNE SEULE. Sans elle, rien
             # ne part : l'intention vaut `NOT_RUN`, zéro appel, et le
             # scénario est non mesuré (§6.1). Un prix inventé ferait partir
@@ -153,6 +226,12 @@ class ProbePort:
                 raise ExecutionRefusal(
                     f"aucun prix de marque lu pour {order['coin']} : "
                     f"l'intention ne part pas")
+            if lu["reference"] != REFERENCE_PROVEN or lu["seq"] is None:
+                raise ExecutionRefusal(
+                    f"référence non probante pour {order['coin']} : sans la "
+                    f"ligne `call` de la lecture, `reference_seq` ne "
+                    f"rattache le prix envoyé à rien, et l'ouverture ne part "
+                    f"pas")
             derive = size_and_price(
                 lu["mark_px"], lu["sz_decimals"], order["side"],
                 R.PASSIVE_FACTOR[order["side"]], R.MIN_NOTIONAL_USD)
@@ -169,8 +248,9 @@ class ProbePort:
                               "reference_seq": lu["seq"]})
 
         self._sent.add(order["cloid"])
-        demande, brut = self._witnessed(
-            "place", arguments, lambda: self._send(envoi, intention))
+        demande, brut, _prouve = self._witnessed(
+            "place", arguments, lambda: self._send(envoi, intention),
+            adds_risk=not intention["reduce_only"])
 
         if intention["delivery"] == "discarded":
             # §5.2 C1d — L'ACCUSÉ EST PERDU POUR L'EXÉCUTEUR, PAS POUR LE
@@ -187,7 +267,7 @@ class ProbePort:
         return brut
 
     def cancel(self, cloid: str, coin: str) -> dict:
-        _demande, brut = self._witnessed(
+        _demande, brut, _prouve = self._witnessed(
             "cancel", {"cloid": cloid, "coin": coin},
             lambda: self._transport.cancel(cloid, coin))
         return brut
@@ -195,7 +275,7 @@ class ProbePort:
     # -- les lectures ----------------------------------------------------
 
     def order_status(self, cloid: str) -> dict:
-        _demande, brut = self._witnessed(
+        _demande, brut, _prouve = self._witnessed(
             "orderStatus", {"cloid": cloid},
             lambda: self._transport.order_status(cloid))
         return brut
@@ -203,7 +283,7 @@ class ProbePort:
     def snapshot(self) -> dict:
         """La lecture d'état. Le transport gelé la fond en un appel ; le
         témoin l'écrit sous le verbe que §3.2 déclare pour elle."""
-        _demande, answer = self._witnessed(
+        _demande, answer, _prouve = self._witnessed(
             "clearinghouseState", {}, self._transport.snapshot)
         return answer
 
@@ -217,7 +297,7 @@ class ProbePort:
         body = {"type": "userFillsByTime",
                 "user": self._transport.account_address,
                 "startTime": start_ms}
-        _demande, answer = self._witnessed(
+        _demande, answer, _prouve = self._witnessed(
             "userFillsByTime", {"startTime": start_ms},
             lambda: self._transport._info(body))
         return {"outcome": ACCEPTED, "fills": answer} \
@@ -240,15 +320,23 @@ class ProbePort:
         dériver de l'un d'eux reviendrait à le renommer.
         """
         body = {"type": "metaAndAssetCtxs"}
-        demande, answer = self._witnessed(
+        demande, answer, prouve = self._witnessed(
             "metaAndAssetCtxs", {"coin": coin},
             lambda: self._transport._info(body))
         lu = _read_mark(answer, coin)
         if lu is None:
             return {"outcome": UNKNOWN,
                     "why": f"aucun prix de marque lu pour {coin}"}
-        return {"outcome": ACCEPTED, "seq": None if demande is None
-                else demande["seq"], **lu}
+        # LE PRIX EST LU ; LA LECTURE EST-ELLE PROUVÉE ? Deux faits, et le
+        # second ne se déduit pas du premier. Sans la question ET sa réponse
+        # au transcript, aucun lecteur ne peut refaire la dérivation : le
+        # prix reste utilisable pour RÉDUIRE le risque tout de suite, et il
+        # ne fonde aucune ouverture. Rendre `seq` quand même ferait pointer
+        # `reference_seq` vers une ligne que personne ne relira.
+        return {"outcome": ACCEPTED,
+                "reference": REFERENCE_PROVEN if prouve
+                else REFERENCE_UNPROVEN,
+                "seq": demande["seq"] if prouve else None, **lu}
 
     # -- l'ordre `resting`, la seule chose que la pile gelée ne sait pas --
 
@@ -262,7 +350,19 @@ class ProbePort:
         que ce port aurait fabriqué.
         """
         if intention["reduce_only"]:
-            return self._transport.place(order)
+            try:
+                return self._transport.place(order)
+            except Exception as exc:            # noqa: BLE001
+                # LA MÊME DOCTRINE QUE LE CHEMIN `resting`, ET C'EST LE
+                # POINT. Le transport gelé classe déjà en « inconnu » ce qui
+                # tombe après l'appel ; ce qu'il laisse passer, c'est ce qui
+                # tombe autour. Laisser cette exception remonter ICI
+                # imposerait à la mise à plat — le chemin le plus critique
+                # qui soit — une doctrine que l'ouverture n'a pas, et
+                # obligerait l'appelant à écrire deux codes pour un fait.
+                return {"outcome": UNKNOWN,
+                        "why": f"{type(exc).__name__} sur la clôture "
+                               f"reduce-only"}
         signataire = self._transport._signing()
         try:
             brut = signataire.order(

@@ -97,8 +97,13 @@ class ExchangeDouble:
             self.position += taille * (1 if ordre["buys"] else -1)
             self._tid += 1
             self._time += 1
+            # L'IDENTITÉ DU CLIENT SURVIT À L'EXÉCUTION. C'est l'exécution
+            # qui vide le carnet ; si elle n'emporte pas le `cloid`, celui-ci
+            # disparaît avec l'ordre, et « cet ordre-là est-il rempli ? » —
+            # la question même de C1a — n'a plus de réponse.
             self.fills.append({"coin": ordre["coin"], "px": self.mark_px,
                                "sz": f"{taille}", "oid": oid,
+                               "cloid": ordre["cloid"],
                                "tid": self._tid, "time": self._time,
                                "hash": f"0x{self._tid:064x}"})
             return
@@ -146,9 +151,13 @@ class ExchangeDouble:
                               "sz": f"{ordre['sz']}"},
                     "status": "open"}}
         for fill in self.fills:
-            if cloid in (fill["oid"],):
+            # PAR `cloid` AUTANT QUE PAR `oid`. L'ordre est parti sous le
+            # `cloid` du plan, le journal le suit par lui : ne matcher que
+            # sur l'`oid` rendrait `unknownOid` au cas nominal de C1a, et le
+            # chemin que B1 existe pour tenir ne serait pas représentable.
+            if cloid in (fill["oid"], fill.get("cloid")):
                 return {"status": "order", "order": {
-                    "order": {"oid": fill["oid"], "cloid": None,
+                    "order": {"oid": fill["oid"], "cloid": fill.get("cloid"),
                               "origSz": fill["sz"], "sz": "0.0"},
                     "status": "filled"}}
         return {"status": "unknownOid"}
@@ -179,8 +188,9 @@ class ExchangeDouble:
         self.position += qty * (1 if buys else -1)
         self._tid += 1
         self.fills.append({"coin": coin, "px": self.mark_px, "sz": f"{qty}",
-                           "oid": self._oid, "tid": self._tid,
-                           "time": self._time, "hash": f"0x{self._tid:064x}"})
+                           "oid": self._oid, "cloid": cloid,
+                           "tid": self._tid, "time": self._time,
+                           "hash": f"0x{self._tid:064x}"})
         return {"status": "ok", "response": {"type": "order", "data": {
             "statuses": [{"filled": {"oid": self._oid, "totalSz": f"{qty}",
                                      "avgPx": self.mark_px}}]}}}

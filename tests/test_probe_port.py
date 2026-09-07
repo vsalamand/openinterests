@@ -616,3 +616,458 @@ def test_every_verb_reaches_the_exchange_and_leaves_a_line(tmp_path):
     assert double.orders and double.cancels
     assert {"metaAndAssetCtxs", "orderStatus", "clearinghouseState",
             "userFillsByTime"} <= set(double.bodies)
+
+
+# ============================================================================
+# LE TÉMOIN BRISÉ — L'ÉTAT AUTORITATIF EST CELUI DE L'ENREGISTREUR
+# ============================================================================
+#
+# Il n'y a pas de second journal, pas de compteur parallèle, pas de drapeau
+# que le port tiendrait pour son compte. `Recorder.broken` et
+# `Recorder.may_call` SONT la source, et le port les relit. Deux sources du
+# même fait divergent le jour où l'une bouge — et ce jour-là on ne sait plus
+# laquelle croire, au moment précis où l'on a besoin de savoir.
+
+
+def _brise(monkeypatch):
+    """Rend TOUTE écriture durable impossible, comme un disque plein.
+
+    C'est le vrai chemin : `Recorder` attrape l'`OSError`, se déclare
+    `broken` pour le reste de son incarnation, et ses écritures rendent
+    `None` sans lever. Simuler cet état en le POSANT à la main testerait un
+    drapeau ; le provoquer teste le mécanisme.
+    """
+    def _plus_de_disque(*_a, **_k):
+        raise OSError("disque plein")
+    monkeypatch.setattr(T, "write_durably", _plus_de_disque)
+
+
+def test_a_reduction_still_runs_exactly_once_when_the_witness_is_broken(
+        tmp_path, monkeypatch):
+    """§6.2 — lecture, annulation et sortie reduce-only passent malgré la
+    rupture. EXACTEMENT UNE FOIS : ni bloquées par la panne du témoin, ni
+    rejouées pour compenser une trace absente."""
+    double, plan, temoin, port, _e, _g, _j = _piece(tmp_path)
+    _brise(monkeypatch)
+
+    port.snapshot()
+    port.order_status("0x1")
+    port.fills_by_time(0)
+    port.cancel(plan[0]["intentions"][0]["cloid"], "ETH")
+
+    assert temoin.broken, "l'enregistreur ne s'est pas déclaré brisé"
+    assert double.bodies.count("clearinghouseState") == 1
+    assert double.bodies.count("orderStatus") == 1
+    assert double.bodies.count("userFillsByTime") == 1
+    assert len(double.cancels) == 1
+
+
+def test_an_opening_never_leaves_without_a_durable_call_line(
+        tmp_path, monkeypatch):
+    """§6.2, l'autre moitié — ce qui AJOUTE du risque ne part pas sans sa
+    ligne `call` écrite durablement. Un ordre parti sans trace est un ordre
+    dont personne ne peut dire qu'il a été demandé."""
+    double, plan, temoin, port, _e, _g, _j = _piece(tmp_path)
+    intention = plan[0]["intentions"][0]
+    _brise(monkeypatch)
+
+    with pytest.raises(ExecutionRefusal) as leve:
+        port.place({"cloid": intention["cloid"], "coin": "ETH", "side": 1,
+                    "qty": 0.01, "reduce_only": False})
+
+    assert "témoin" in str(leve.value).lower()
+    assert double.orders == [], "un ordre est parti sans ligne `call`"
+    assert temoin.broken
+
+
+def test_the_port_asks_the_recorder_its_own_gate_before_an_opening(
+        tmp_path):
+    """La porte de §6.2 EST `may_call`, et c'est l'enregistreur qui la
+    tient. Le port la lui demande au lieu d'en tenir une seconde : une
+    porte recopiée s'ouvre le jour où l'originale se ferme."""
+    double, plan, temoin, port, _e, _g, _j = _piece(tmp_path)
+    demande = []
+
+    def _porte(verb, *, reduce_only=False):
+        demande.append((verb, reduce_only))
+        return False
+
+    temoin.may_call = _porte
+    with pytest.raises(ExecutionRefusal):
+        port.place({"cloid": plan[0]["intentions"][0]["cloid"], "coin": "ETH",
+                    "side": 1, "qty": 0.01, "reduce_only": False})
+
+    assert ("place", False) in demande
+    # ET LA PORTE SE DEMANDE EN PREMIER. Rien n'a touché l'exchange : pas
+    # même la lecture du prix. Refuser plus loin ferait dépendre le refus
+    # d'un détail de la dérivation plutôt que de la règle qui l'interdit,
+    # et une lecture faite pour rien est une lecture qu'on aura à
+    # expliquer.
+    assert double.bodies == [], "l'exchange a été touché malgré la porte"
+    assert double.orders == []
+
+
+def test_a_price_read_without_a_call_line_serves_a_reduction_but_founds_nothing(
+        tmp_path, monkeypatch):
+    """Le prix lu SANS ligne `call` reste utilisable tout de suite pour
+    réduire le risque — le refuser transformerait une panne de témoin en
+    exposition maintenue. Mais il ne FONDE rien : sans ligne, aucun lecteur
+    ne peut refaire la dérivation, donc la référence n'est pas probante."""
+    double, _pl, _t, port, _e, _g, _j = _piece(tmp_path)
+    _brise(monkeypatch)
+
+    lu = port.mark("ETH")
+
+    assert lu["outcome"] == "accepted", "le prix a été refusé au risque"
+    assert lu["mark_px"] > 0 and lu["sz_decimals"] >= 0
+    assert lu["reference"] == PO.REFERENCE_UNPROVEN
+    assert lu["seq"] is None
+    assert "metaAndAssetCtxs" in double.bodies
+
+
+def test_a_reference_without_a_seq_forbids_the_opening(tmp_path):
+    """`reference_seq` absent interdit l'ouverture. C'est la seule jointure
+    entre le prix envoyé et la lecture qui le fonde ; sans elle, la ligne
+    `call place` affirme un prix que rien ne rattache à une lecture."""
+    _d, plan, _t, port, _e, _g, _j = _piece(tmp_path)
+    vraie = port.mark
+
+    def _sans_jointure(coin):
+        lu = dict(vraie(coin))
+        lu.update({"seq": None, "reference": PO.REFERENCE_UNPROVEN})
+        return lu
+
+    port.mark = _sans_jointure
+    with pytest.raises(ExecutionRefusal) as leve:
+        port.place({"cloid": plan[0]["intentions"][0]["cloid"], "coin": "ETH",
+                    "side": 1, "qty": 0.01, "reduce_only": False})
+    assert "référence" in str(leve.value).lower()
+
+
+class TemoinQuiTombeSurLaReponse:
+    """Écrit la ligne `call`, échoue sur `answer`, et le DIT."""
+
+    def __init__(self):
+        self.broken, self._seq = False, 0
+
+    def may_call(self, _verb, *, reduce_only=False):
+        return not self.broken
+
+    def call(self, _verb, _arguments):
+        self._seq += 1
+        return {"seq": self._seq}
+
+    def answer(self, **_k):
+        self.broken = True
+        return None
+
+    def discard(self, *_a):
+        return None
+
+
+def test_a_failed_answer_leaves_the_issue_unproven_and_the_witness_broken(
+        tmp_path):
+    """Une panne sur l'écriture de `answer` ne cache rien et n'invente
+    rien : l'appel a eu lieu, sa réponse est rendue, mais RIEN NE LA
+    PROUVE — et cet état se constate, au lieu de passer pour un succès."""
+    double = ExchangeDouble()
+    transport = Wiring(network="testnet", account_address=COMPTE,
+                       signer=double, http=double).transport
+    temoin = TemoinQuiTombeSurLaReponse()
+    port = PO.ProbePort(transport=transport, recorder=temoin, plan=_plan())
+
+    lu = port.mark("ETH")
+
+    assert double.bodies == ["metaAndAssetCtxs"], "l'appel n'a pas eu lieu"
+    assert lu["outcome"] == "accepted"
+    assert lu["reference"] == PO.REFERENCE_UNPROVEN
+    assert lu["seq"] is None
+    assert temoin.broken and port.broken
+
+
+def test_the_broken_state_is_the_recorders_own_never_a_second_one(
+        tmp_path, monkeypatch):
+    """Le port RELIT l'état de l'enregistreur ; il n'en tient pas un
+    deuxième. La preuve : on bascule l'enregistreur, et le port suit —
+    sans qu'aucun appel ne soit passé entre-temps."""
+    _d, _pl, temoin, port, _e, _g, _j = _piece(tmp_path)
+    assert port.broken is False
+    temoin.broken = True
+    assert port.broken is True
+    temoin.broken = False
+    assert port.broken is False
+
+
+# ============================================================================
+# LA DOCTRINE D'ENVOI — UNE SEULE, POUR LES DEUX CHEMINS
+# ============================================================================
+#
+# Après l'appel, une exception ne distingue plus « rien n'est parti » de
+# « l'ordre est passé et la réponse s'est perdue ». « Inconnu » est le seul
+# verdict tenable, et il l'est des DEUX côtés : une clôture reduce-only qui
+# remonterait son exception imposerait à la mise à plat une doctrine que
+# l'ouverture n'a pas, sur le chemin le plus critique qui soit.
+
+
+class SignataireQuiTombe(ExchangeDouble):
+    """Le réseau lâche APRÈS que l'ordre soit parti — le cas indécidable."""
+
+    def order(self, *a, **k):
+        self.orders.append({"cloid": k.get("cloid")})
+        raise OSError("connexion coupée après l'envoi")
+
+    def market_open(self, *a, **k):
+        self.markets.append({"cloid": k.get("cloid")})
+        raise OSError("connexion coupée après l'envoi")
+
+
+def test_a_network_exception_is_unknown_on_both_paths(tmp_path):
+    """Les deux chemins rendent la MÊME forme d'issue. Un appelant qui
+    devrait attraper une exception ici et lire une issue là ferait deux
+    codes pour un seul fait."""
+    issues = {}
+    for role, borne in (("resting", R.SCENARIOS.index("C1b")),
+                        ("reduce_only", R.SCENARIOS.index("C1a"))):
+        double = SignataireQuiTombe()
+        _d, plan, _t, port, _e, _g, _j = _piece(tmp_path / role, double=double)
+        intentions = {i["role"]: i for i in plan[borne]["intentions"]}
+        intention = (intentions["close"] if role == "reduce_only"
+                     else intentions["open"])
+        issues[role] = port.place(
+            {"cloid": intention["cloid"], "coin": "ETH",
+             "side": intention["side"], "qty": 0.01,
+             "reduce_only": intention["reduce_only"]})
+
+    assert issues["resting"]["outcome"] == "unknown"
+    assert issues["reduce_only"]["outcome"] == "unknown", \
+        "la clôture reduce-only remonte une exception là où l'ouverture " \
+        "rend une issue"
+    assert set(issues["resting"]) == set(issues["reduce_only"])
+
+
+def test_an_unknown_send_never_makes_the_identity_reusable(tmp_path):
+    """Et le `cloid` reste MARQUÉ COMME TENTÉ. Le rejouer supposerait que
+    rien n'est parti — ce que précisément personne ne sait. La règle tient
+    sur les deux chemins."""
+    for role, borne in (("resting", R.SCENARIOS.index("C1b")),
+                        ("reduce_only", R.SCENARIOS.index("C1a"))):
+        double = SignataireQuiTombe()
+        _d, plan, _t, port, _e, _g, _j = _piece(tmp_path / role, double=double)
+        intentions = {i["role"]: i for i in plan[borne]["intentions"]}
+        intention = (intentions["close"] if role == "reduce_only"
+                     else intentions["open"])
+        ordre = {"cloid": intention["cloid"], "coin": "ETH",
+                 "side": intention["side"], "qty": 0.01,
+                 "reduce_only": intention["reduce_only"]}
+        assert port.place(dict(ordre))["outcome"] == "unknown"
+
+        with pytest.raises(ExecutionRefusal) as leve:
+            port.place(dict(ordre))
+        assert "au plus" in str(leve.value), role
+
+
+# ============================================================================
+# LA DOUBLURE — L'IDENTITÉ DU CLIENT SURVIT À L'EXÉCUTION
+# ============================================================================
+
+def test_the_client_identity_survives_the_move_from_resting_to_filled(
+        tmp_path):
+    """Sans ça, le chemin nominal de B1 n'est pas représentable.
+
+    L'ordre part sous le `cloid` DU PLAN ; c'est par ce `cloid` que le
+    journal le suit, et c'est par lui que `orderStatus` doit le retrouver
+    une fois rempli. Si l'exécution efface l'identité du client, la
+    question « cet ordre-là est-il rempli ? » n'a plus de réponse — et
+    c'est exactement la question que C1a existe pour poser.
+    """
+    double = ExchangeDouble(script=["fill"])
+    _d, plan, _t, port, _e, _g, _j = _piece(tmp_path, double=double)
+    intention = plan[R.SCENARIOS.index("C1a")]["intentions"][0]
+
+    accuse = port.place({"cloid": intention["cloid"], "coin": "ETH",
+                         "side": 1, "qty": 0.01, "reduce_only": False})
+    assert accuse["outcome"] == "accepted"
+    oid = accuse["oid"]
+    assert not double.resting, "l'ordre n'a pas été rempli"
+
+    lu = port.order_status(intention["cloid"])
+
+    assert lu["outcome"] == "accepted"
+    assert lu["oid"] == oid, "l'`oid` retrouvé n'est pas celui de l'accusé"
+    assert lu["status"] == "filled"
+
+
+def test_a_fill_carries_the_client_identity_of_the_order_it_emptied():
+    """La correspondance `cloid` ↔ `oid` est TENUE DANS L'EXÉCUTION
+    elle-même, pas seulement dans le carnet : c'est l'exécution qui vide le
+    carnet, et si elle n'emporte pas l'identité, celle-ci disparaît avec
+    l'ordre."""
+    double = ExchangeDouble(script=["fill"])
+    double.order("ETH", True, 0.01, 1000.0, {"limit": {"tif": "Alo"}},
+                 cloid="0xabc")
+    assert double.fills, "aucune exécution"
+    assert double.fills[0]["cloid"] == "0xabc"
+    assert double.fills[0]["oid"] == 101
+
+
+def test_a_failure_before_the_send_never_consumes_the_identity(tmp_path):
+    """LA SEULE EXCEPTION À « LE `cloid` RESTE TENTÉ », et elle est étroite.
+
+    Une panne de SIGNATAIRE se produit AVANT que quoi que ce soit puisse
+    partir : le transport gelé le dit lui-même — « rien n'a été demandé à
+    l'exchange, ce n'est pas un refus ». Consommer l'identité là-dessus
+    condamnerait l'intention pour une panne qui n'a rien envoyé, et sur la
+    clôture reduce-only cela condamnerait la mise à plat elle-même.
+
+    Après l'envoi, l'inverse : l'issue est inconnue et l'identité reste
+    tenue. Les deux règles ne se contredisent pas — elles se séparent
+    exactement là où la certitude s'arrête.
+    """
+    from openinterests.research.machine.hl_transport import (
+        TransportUnavailable)
+
+    for role, borne in (("resting", R.SCENARIOS.index("C1b")),
+                        ("reduce_only", R.SCENARIOS.index("C1a"))):
+        double = ExchangeDouble()
+        _d, plan, _t, port, _e, _g, _j = _piece(tmp_path / role, double=double)
+        intentions = {i["role"]: i for i in plan[borne]["intentions"]}
+        intention = (intentions["close"] if role == "reduce_only"
+                     else intentions["open"])
+        ordre = {"cloid": intention["cloid"], "coin": "ETH",
+                 "side": intention["side"], "qty": 0.01,
+                 "reduce_only": intention["reduce_only"]}
+
+        def _pas_de_signataire():
+            raise TransportUnavailable("rien n'a été demandé à l'exchange")
+
+        port._transport._signing = _pas_de_signataire
+        with pytest.raises(TransportUnavailable):
+            port.place(dict(ordre))
+        assert double.orders == [] and double.markets == [], role
+
+        # LE SIGNATAIRE REVIENT — et l'intention doit encore pouvoir partir.
+        port._transport._signing = lambda: double
+        issue = port.place(dict(ordre))
+        assert issue["outcome"] == "accepted", role
+        assert double.orders or double.markets, role
+
+
+class TemoinQuiTombeJusteAvantLOrdre:
+    """Le prix s'écrit ; la ligne de l'ORDRE, non. Et la porte dit oui.
+
+    Ce n'est pas une contorsion : `may_call` sonde la durabilité, puis les
+    lignes s'écrivent l'une après l'autre — un disque qui se remplit entre
+    la lecture du prix et l'envoi rend exactement cet état. C'est POUR
+    CETTE FENÊTRE que la vérification de la ligne existe en plus de la
+    porte : la référence est probante, la porte est ouverte, et pourtant
+    l'ordre partirait sans qu'aucune ligne ne dise qu'il a été demandé.
+    """
+
+    broken = False
+
+    def __init__(self):
+        self.seq = 0
+
+    def may_call(self, _verb, *, reduce_only=False):
+        return True
+
+    def call(self, verb, _arguments):
+        if verb == "place":
+            return None               # le disque vient de se remplir
+        self.seq += 1
+        return {"seq": self.seq}
+
+    def answer(self, *, call_seq, capture, body):
+        self.seq += 1
+        return {"seq": self.seq}
+
+    def discard(self, *_a):
+        return None
+
+
+def test_an_opening_stops_when_the_line_fails_after_the_gate_said_yes(
+        tmp_path):
+    """La porte n'est pas la preuve. Elle dit qu'on PEUT écrire ; seule la
+    ligne dit qu'on A écrit. Un ordre parti entre les deux serait un ordre
+    dont personne ne peut dire qu'il a été demandé."""
+    double = ExchangeDouble()
+    transport = Wiring(network="testnet", account_address=COMPTE,
+                       signer=double, http=double).transport
+    plan = _plan()
+    temoin = TemoinQuiTombeJusteAvantLOrdre()
+    port = PO.ProbePort(transport=transport, recorder=temoin, plan=plan)
+    intention = plan[0]["intentions"][0]
+
+    with pytest.raises(ExecutionRefusal) as leve:
+        port.place({"cloid": intention["cloid"], "coin": "ETH", "side": 1,
+                    "qty": 0.01, "reduce_only": False})
+
+    assert "ligne `call`" in str(leve.value)
+    assert temoin.seq > 0, "le prix n'a même pas été témoigné : mauvaise " \
+                           "fenêtre, le test ne prouverait pas la ligne"
+    assert double.orders == [], "un ordre est parti sans ligne `call`"
+
+
+class TransportQuiLeve:
+    """Un transport dont `place` LÈVE. Il ne prétend rien d'Hyperliquid :
+    il sert à prouver la doctrine du PORT, indépendamment de ce que le
+    transport gelé attrape déjà pour son compte."""
+
+    def __init__(self, double):
+        self._double = double
+        self.account_address = COMPTE
+
+    def place(self, _order):
+        raise OSError("connexion coupée")
+
+    def cancel(self, *a):
+        return {"outcome": "accepted"}
+
+    def order_status(self, _c):
+        return {"outcome": "accepted"}
+
+    def snapshot(self):
+        return {"outcome": "accepted"}
+
+    def _info(self, body):
+        return self._double(body)
+
+    def _signing(self):
+        return self._double
+
+
+def test_the_reduce_only_close_answers_unknown_rather_than_raising(tmp_path):
+    """LA DOCTRINE DU PORT NE SE DÉLÈGUE PAS.
+
+    Le transport gelé classe déjà en « inconnu » ce qui tombe après
+    l'appel, et tant mieux — mais s'en remettre à lui ferait dépendre la
+    doctrine de la mise à plat d'un détail interne de L1. Le port tient la
+    sienne : ce qui tombe autour de l'envoi reduce-only rend `UNKNOWN`,
+    comme sur le chemin `resting`, et n'oblige personne à écrire deux codes
+    pour un seul fait.
+    """
+    double = ExchangeDouble()
+    plan = _plan()
+    journal = tmp_path / "journal.jsonl"
+    Journal(journal).append({"event": "unblock", "candidate": _label()})
+    temoin = T.Recorder(directory=tmp_path / "t", code_sha256="a" * 40,
+                        plan_sha256="b" * 64, policy_sha256="c" * 64,
+                        network="testnet", account=COMPTE, run="r",
+                        attempt="1")
+    port = PO.ProbePort(transport=TransportQuiLeve(double), recorder=temoin,
+                        plan=plan)
+    intentions = {i["role"]: i for i in
+                  plan[R.SCENARIOS.index("C1a")]["intentions"]}
+    fermeture = intentions["close"]
+
+    issue = port.place({"cloid": fermeture["cloid"], "coin": "ETH",
+                        "side": fermeture["side"], "qty": 0.01,
+                        "reduce_only": True})
+
+    assert issue["outcome"] == "unknown"
+    assert "why" in issue
+    with pytest.raises(ExecutionRefusal) as leve:
+        port.place({"cloid": fermeture["cloid"], "coin": "ETH",
+                    "side": fermeture["side"], "qty": 0.01,
+                    "reduce_only": True})
+    assert "au plus" in str(leve.value)

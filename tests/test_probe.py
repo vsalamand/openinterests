@@ -179,12 +179,78 @@ def test_no_identity_is_shared_except_the_one_c3_borrows_from_c1d():
     assert all(isinstance(c, str) and c.startswith("0x") for _n, c in tous)
 
 
+#: LE RECENSEMENT DU CONTRAT, écrit ici en toutes lettres : par scénario,
+#: les rôles attendus, dans l'ordre. Une boucle sur un plan vide ne
+#: s'exécute pas et son test reste VERT — c'est la panne muette du 13 août
+#: transposée aux tests. On établit donc d'abord ce qu'il DOIT y avoir, et
+#: on boucle ensuite.
+CENSUS = {"C1a": ("open", "close"), "C1b": ("open",),
+          "C1c": ("open", "close"), "C1d": ("open",),
+          "C2": (), "C3": ("open",),
+          "C4a": ("open",), "C4b": ("open",), "C4c": ("open",),
+          "flat": ("open",)}
+
+
+def _census(plan) -> int:
+    """Le nombre d'intentions du plan, APRÈS avoir établi qu'il en a.
+
+    Rend le total pour que l'appelant puisse le rapprocher de ses propres
+    comptes : un test qui aurait vu moins d'intentions qu'il n'y en a
+    passerait aussi silencieusement qu'un test qui n'en a vu aucune.
+    """
+    assert plan, "le plan est vide : toute boucle qui suit serait muette"
+    vu = {step["scenario"]: tuple(i["role"] for i in step["intentions"])
+          for step in plan}
+    assert vu == CENSUS, sorted(set(vu.items()) ^ set(CENSUS.items()))
+    return sum(len(roles) for roles in vu.values())
+
+
+def test_the_plan_carries_the_scenarios_and_the_intentions_the_contract_names():
+    """LE RECENSEMENT, ÉTABLI POSITIVEMENT ET UNE FOIS.
+
+    Dix scénarios, et par scénario le nombre et les rôles que le contrat
+    nomme : C1a et C1c portent leur clôture reduce-only, C2 est une lecture
+    sans ordre, C3 emprunte l'identité de C1d. Sans ce constat, chaque
+    boucle des tests suivants pourrait ne rien parcourir.
+    """
+    assert _census(_probe().plan) == 11
+
+
+def test_each_intention_matches_its_row_field_by_field():
+    """LA STRUCTURE POSITIONNELLE DE LA TABLE, TENUE NOMMÉMENT.
+
+    `INTENTIONS` est une table de TUPLES : rôle, sens, `reduce_only`, règle
+    d'accusé, `tif`. Rien dans un tuple ne dit à quoi sert sa troisième
+    place, et un réordonnancement silencieux ferait passer les tests qui
+    ne regardent qu'un champ à la fois. On confronte donc, champ par champ
+    et par son NOM, chaque intention du plan à la ligne qui l'a produite.
+    """
+    plan = _probe().plan
+    _census(plan)
+    vus = 0
+    for step in plan:
+        lignes = R.INTENTIONS[R.BORROWS.get(step["scenario"],
+                                            step["scenario"])]
+        assert len(step["intentions"]) == len(lignes), step["scenario"]
+        for intention, (role, side, reduce_only, delivery, tif) in zip(
+                step["intentions"], lignes):
+            assert intention["role"] == role
+            assert intention["side"] == side
+            assert intention["reduce_only"] is reduce_only
+            assert intention["delivery"] == delivery
+            assert intention["tif"] == tif
+            vus += 1
+    assert vus == 11, vus
+
+
 def test_a_resting_intention_carries_a_tif_that_can_rest():
     """§1bis de l'addendum — `Ioc` est exclu : un ordre
     immédiat-ou-annulé ne repose JAMAIS, et un scénario dont le prédicat
     exige `resting` ne pourrait pas être vrai. Le plan ne se construit pas
     sur un `tif` hors table."""
-    for step in _probe().plan:
+    plan = _probe().plan
+    _census(plan)
+    for step in plan:
         for intention in step["intentions"]:
             if intention["reduce_only"]:
                 assert intention["tif"] is None, intention
@@ -209,7 +275,9 @@ def test_an_opening_prices_off_the_mark_and_a_close_is_a_reduce_only_market():
     plan seraient des faits de marché inventés hors ligne ; le plan dit
     LAQUELLE des règles s'applique, et la valeur se résout à l'exécution.
     """
-    for step in _probe().plan:
+    plan = _probe().plan
+    _census(plan)
+    for step in plan:
         for intention in step["intentions"]:
             assert intention["quantity_rule"] == R.QUANTITY_RULE
             attendue = (R.PRICE_RULE_CLOSE if intention["reduce_only"]
@@ -224,7 +292,9 @@ def test_an_opening_prices_off_the_mark_and_a_close_is_a_reduce_only_market():
 def test_the_delivery_rule_is_a_closed_string_never_a_boolean():
     """§3.4 — `kept` ou `discarded`, et rien d'autre. Un booléen serait une
     conclusion déguisée en donnée, et la ligne `plan` le refuserait."""
-    valeurs = {i["delivery"] for s in _probe().plan for i in s["intentions"]}
+    plan = _probe().plan
+    _census(plan)
+    valeurs = {i["delivery"] for s in plan for i in s["intentions"]}
     assert valeurs <= {"kept", "discarded"}
     assert "discarded" in valeurs, "aucun accusé perdu : C1d n'a rien à voir"
 

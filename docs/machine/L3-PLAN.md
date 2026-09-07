@@ -355,6 +355,64 @@ l'exchange répond reste soumis à l'autorisation séparée de Vincent.
 Aucune clé, aucun `.env`, aucun appel Hyperliquid, aucun testnet, aucun
 VPS, aucun capital. Aucun test de cette unité n'écrit sous `data/probe/`.
 
+#### Le round correctif — ce que le contrôle qualité a vu et que je n'avais pas vu
+
+Le premier passage de B1 a été **bloqué**, et à juste titre. Trois défauts,
+et deux d'entre eux étaient le même vu par ses deux bouts.
+
+**Le port ne demandait jamais sa porte à l'enregistreur.** `may_call` existe
+depuis L3-2, elle EST la porte de §6.2, et le port l'ignorait. Conséquence
+directe : quand le témoin ne pouvait plus écrire, `mark()` rendait quand
+même une lecture `acceptée`, et l'ouverture partait avec un
+`reference_seq` nul — c'est-à-dire sans la jointure dont le contrat dit
+qu'elle est la seule. Le critère 21 disait déjà « une ouverture non
+reduce-only ne part pas sans sa ligne `call` écrite durablement ». Elle
+partait.
+
+La correction sépare deux faits que je confondais : **le prix est LU**, donc
+utilisable tout de suite pour réduire le risque ; **la lecture est PROUVÉE**,
+donc capable de fonder une ouverture. Une lecture non prouvée reste un prix ;
+elle ne fonde rien. Et l'état brisé n'a pas de second registre : le port
+relit `Recorder.broken`, parce que deux sources du même fait divergent le
+jour où l'une bouge — et ce jour-là on ne sait plus laquelle croire.
+
+**La doublure perdait l'identité du client à l'exécution.** Un ordre qui
+passait de `resting` à `filled` laissait son `cloid` derrière lui, donc
+`orderStatus(cloid)` rendait `unknownOid` au cas nominal de C1a. Le chemin
+que B1 existe pour tenir n'était pas représentable, et aucun test ne s'en
+plaignait. L'exécution emporte désormais le `cloid`, et `orderStatus` le
+retrouve.
+
+**Sur la doctrine d'envoi, l'arbitrage a maintenu le contrat** : une
+intention est un `call place` au plus, une exception après l'envoi ne prouve
+pas que rien n'est parti, et le `cloid` reste tenté. Ce qui change est
+l'alignement : ce qui tombe autour d'une clôture reduce-only rend `UNKNOWN`
+comme sur le chemin `resting`, au lieu de s'en remettre à ce que le
+transport gelé attrape pour son compte. Et une seule exception, étroite, à
+« le `cloid` reste tenté » : une panne de **signataire** se produit avant que
+quoi que ce soit puisse partir — le transport gelé le dit lui-même, « rien
+n'a été demandé à l'exchange » —, donc elle ne consomme pas l'identité. Les
+deux règles se séparent exactement là où la certitude s'arrête.
+
+**Enfin, quatre tests bouclaient sur des intentions sans avoir établi qu'il
+y en avait.** Un plan vide les aurait laissés verts. Le recensement est
+maintenant posé d'abord — dix scénarios, onze intentions, leurs rôles — et
+la structure positionnelle de la table est confrontée champ par champ, par
+son nom : un réordonnancement silencieux des colonnes ne passe plus.
+
+Onze mutations nouvelles couvrent ce round. Quatre d'entre elles ont
+survécu au premier contrôle individuel, et c'est le contrôle qui l'a dit :
+mes tests refusaient au bon endroit pour la mauvaise raison — le refus
+venait de la référence, jamais de la ligne. Les tests visent désormais la
+fenêtre exacte.
+
+**La doublure, elle, n'est pas mutée**, et c'est délibéré : la campagne
+mesure du CODE DE PRODUCTION — « chaque mutation est un défaut qui a déjà
+existé » y désigne un défaut de la machine, pas d'une fixture. La perte de
+l'identité du client est tenue par les deux tests qui l'exercent, et j'ai
+vérifié qu'ils tombent quand l'association disparaît : ce sont eux le
+garde, pas une ligne d'artefact.
+
 ---
 
 ## 6 · La règle d'arrêt

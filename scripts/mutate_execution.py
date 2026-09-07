@@ -1284,9 +1284,11 @@ def _departures(tree) -> list:"""},
     {"property": "L3-PORT", "file": P,
      "what": "l'ordre `resting` redevient un ordre au marché",
      "old": """        if intention["reduce_only"]:
-            return self._transport.place(order)""",
+            try:
+                return self._transport.place(order)""",
      "new": """        if True:
-            return self._transport.place(order)"""},
+            try:
+                return self._transport.place(order)"""},
 
     {"property": "L3-PORT", "file": P,
      "what": "le `tif` envoyé ne repose pas",
@@ -1359,10 +1361,10 @@ def _departures(tree) -> list:"""},
 
     {"property": "L3-PORT", "file": P,
      "what": "un témoin brisé sur la réponse remonte vers L1",
-     "old": """            except Exception:                   # noqa: BLE001
-                pass                            # brisé, jamais levé vers L1""",
-     "new": """            except Exception:                   # noqa: BLE001
-                raise"""},
+     "old": """        except Exception:                       # noqa: BLE001
+            ecrite = None                       # brisé, jamais levé vers L1""",
+     "new": """        except Exception:                       # noqa: BLE001
+            raise"""},
 
     {"property": "L3-PORT", "file": P,
      "what": "la règle d'accusé `discarded` est ignorée",
@@ -1381,10 +1383,10 @@ def _departures(tree) -> list:"""},
 
     {"property": "L3-PORT", "file": P,
      "what": "un verbe devient dormant : il rend une forme sans appeler",
-     "old": """        _demande, answer = self._witnessed(
+     "old": """        _demande, answer, _prouve = self._witnessed(
             "userFillsByTime", {"startTime": start_ms},
             lambda: self._transport._info(body))""",
-     "new": """        _demande, answer = self._witnessed(
+     "new": """        _demande, answer, _prouve = self._witnessed(
             "userFillsByTime", {"startTime": start_ms}, lambda: [])"""},
 
     {"property": "L3-PORT", "file": P,
@@ -1393,6 +1395,71 @@ def _departures(tree) -> list:"""},
          "mark")""",
      "new": """VERBS = ("place", "cancel", "order_status", "snapshot", "fills_by_time",
          "mark", "withdraw")"""},
+
+    # -- le round correctif : ce que le gate qualité a nommé --------------
+
+    {"property": "L3-PORT", "file": P,
+     "what": "une ouverture part alors que la porte §6.2 est fermée",
+     "old": """            if not self._recorder.may_call("place", reduce_only=False):""",
+     "new": """            if False:"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "une ouverture part sans ligne `call` durable",
+     "old": """        if adds_risk and demande is None:""",
+     "new": """        if False:"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "l'ouverture n'est plus déclarée comme ajoutant du risque",
+     "old": """            adds_risk=not intention["reduce_only"])""",
+     "new": """            adds_risk=False)"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "une lecture de prix non prouvée est déclarée probante",
+     "old": """                "reference": REFERENCE_PROVEN if prouve
+                else REFERENCE_UNPROVEN,
+                "seq": demande["seq"] if prouve else None, **lu}""",
+     "new": """                "reference": REFERENCE_PROVEN,
+                "seq": None if demande is None else demande["seq"], **lu}"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "une référence non probante fonde quand même l'ouverture",
+     "old": """            if lu["reference"] != REFERENCE_PROVEN or lu["seq"] is None:""",
+     "new": """            if False:"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "une ligne `answer` non écrite passe pour prouvée",
+     "old": """        return ecrite is not None""",
+     "new": """        return True"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "l'état brisé du témoin n'est plus visible depuis le port",
+     "old": """        return bool(getattr(self._recorder, "broken", False))""",
+     "new": """        return False"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "la clôture reduce-only remonte son exception au lieu d'`UNKNOWN`",
+     "old": """            except Exception as exc:            # noqa: BLE001
+                # LA MÊME DOCTRINE QUE LE CHEMIN `resting`, ET C'EST LE""",
+     "new": """            except Exception as exc:            # noqa: BLE001
+                raise
+                # LA MÊME DOCTRINE QUE LE CHEMIN `resting`, ET C'EST LE"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "une panne de signataire consomme l'identité de l'intention",
+     "old": """        self._transport._signing()""",
+     "new": """        pass"""},
+
+    {"property": "L3-PORT", "file": R,
+     "what": "un scénario perd ses intentions sans que rien ne proteste",
+     "old": """                for role, side, reduce_only, delivery, tif
+                in INTENTIONS[nom])""",
+     "new": """                for role, side, reduce_only, delivery, tif
+                in ())"""},
+
+    {"property": "L3-PORT", "file": R,
+     "what": "deux champs de la table d'intentions sont intervertis",
+     "old": """                    "coin": COIN, "side": side, "role": role,""",
+     "new": """                    "coin": COIN, "side": -side, "role": role,"""},
 
     {"property": "L3-PORT", "file": R,
      "what": "le plan accepte un `tif` qui ne repose jamais",
