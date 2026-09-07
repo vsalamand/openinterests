@@ -132,6 +132,52 @@ cannot judge is decorative.
 - **A finding it raises is fixed in the same loop**, not deferred. The
   gate exists because deferral is how the six survived.
 
+## ON N'ÉCRIT PLUS DE BOUCLE D'ATTENTE À LA MAIN (2026-09-07)
+
+Six attentes de suite ont tourné **une heure chacune sans rien dire**,
+alors que les runs étaient terminés depuis longtemps. La boucle faisait
+`set -- $R` puis testait `$2` — et **zsh ne découpe pas en mots une
+expansion non quotée**, contrairement à bash : `$2` était toujours vide,
+la condition toujours fausse, la boucle allait au bout de ses itérations.
+Le guetteur avait l'apparence complète d'un guetteur qui tourne, et les
+verdicts ont été découverts en sondant à la main, avec quarante minutes
+de retard à chaque fois.
+
+**La procédure est un script, pas une consigne** :
+
+    bash scripts/ci/await_run.sh --sha <sha40> [--workflow tests.yml] \
+                                 [--timeout-seconds 2400] [--repo owner/nom]
+
+Ce qu'il tient, et que six versions écrites à la main n'ont pas tenu :
+
+- le run est **résolu par son SHA exact** — jamais « le dernier terminé » ;
+  s'il n'existe pas encore, il le DIT et sort en 2 ;
+- l'attente est celle de **`gh run watch --exit-status`**, pas un sondage
+  artisanal ; aucun découpage de chaîne, aucune boucle non bornée ;
+- le **délai maximal est explicite** et son expiration **tue le guetteur**
+  avant de sortir en 3 ;
+- ce qui a été attendu est **relu** — `headSha`, `status`, `conclusion` —
+  et un SHA différent de celui attendu est un **refus** (sortie 4), parce
+  qu'un run relancé rendrait un vert qui n'atteste pas la livraison ;
+- l'état de la **PR est lu directement**, pas déduit du run ;
+- le **nettoyage est armé sur EXIT, INT et TERM** : aucun guetteur ne
+  survit à un succès, à un échec ni à une interruption ;
+- le rapport final nomme le run, le SHA, les conclusions et **le nombre de
+  guetteurs encore actifs**.
+
+Codes de sortie : `0` vert · `1` run rouge · `2` run pas encore créé ·
+`3` délai dépassé · `4` SHA relu différent.
+
+Six scènes le prouvent dans `tests/test_await_run.py`, sur un `gh`
+FACTICE posé en tête de PATH — aucun appel réel, aucun jeton : run vert,
+run rouge, mauvais SHA, run absent, délai dépassé, et l'interdiction dans
+le fichier lui-même de `set -- $` et de `while true`. Après chaque scène,
+**zéro guetteur restant** est vérifié.
+
+**Ne jamais conclure d'un guetteur qui n'a rien dit.** Son silence peut
+être un run en cours ou une boucle cassée, et les deux se ressemblent
+exactement — c'est précisément ce qui est arrivé.
+
 ## Architecture decisions go through the CTO seat (2026-08-13)
 
 Vincent, standing: *"Toute décision d'architecture doit dorénavant être
