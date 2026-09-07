@@ -40,6 +40,7 @@ from openinterests.research.machine.execution import \
     read_quantity                                                  # noqa: E402
 from openinterests.research.machine import hl_transport as HL      # noqa: E402
 from openinterests.research.machine import prelive as P            # noqa: E402
+from openinterests.research.machine import transcript as T         # noqa: E402
 from openinterests.research.machine import wiring as W             # noqa: E402
 from openinterests.research.machine import withdrawal_policy as WP  # noqa: E402
 
@@ -149,7 +150,13 @@ def test_no_public_method_of_the_gate_accepts_a_policy():
 #: constructeur accepte est ÉCRIT ; tout le reste est refusé, quel que soit
 #: son nom.
 ADMITTED_PARAMETERS = {
-    P.PreLiveGate: {"withdrawal", "account", "network", "journal_path"},
+    #: L3-2 ouvre DEUX entrées, et les deux sont des SEAMS, pas des
+    #: conclusions : `recorder`, le témoin posé sur les verbes du transport
+    #: (§4.4), et `balance`, la lecture du solde `withdrawable` que §6.2
+    #: exige avant et après. Ni l'un ni l'autre ne peut porter une
+    #: signature de politique — et le test au-dessus le tient déjà.
+    P.PreLiveGate: {"withdrawal", "account", "network", "journal_path",
+                    "recorder", "balance"},
     W.Wiring: {"network", "account_address", "signer", "http",
                "i_know_this_is_real", "journal_path", "withdrawal",
                "withdrawal_amount"},
@@ -985,3 +992,223 @@ def test_no_amount_declared_means_no_adapter_and_no_call():
     wired = W.Wiring(network="testnet", account_address=ACCOUNT, signer=sdk)
     assert wired.gate.withdrawal_is_refused()["outcome"] == P.NOT_RUN
     assert sdk.calls == []
+
+
+# ============================================================================
+# LE RETRAIT PASSE PAR LE TÉMOIN — règle §6.2, et les deux lectures de solde
+# ============================================================================
+#
+# La porte de L3-1 tentait le retrait et classait la réponse. Ce qui lui
+# manquait est ce que le contrat appelle l'ORDRE DES FAITS : la ligne `call`
+# écrite durablement, PUIS l'appel, PUIS la réponse. Une trace posée après
+# coup ne prouve rien d'un appel déjà parti, et un retrait qu'on ne peut pas
+# tracer ne doit pas partir du tout — `withdraw` est exclu explicitement de
+# l'exception qui laisse passer lectures et annulations.
+#
+# Le témoin est INJECTÉ, et il reste facultatif : une porte sans témoin se
+# comporte exactement comme celle de L3-1, dont les propriétés sont prouvées
+# au-dessus. Ce que L3-2 ajoute, c'est ce qui se passe QUAND il y en a un.
+
+import json                                                        # noqa: E402
+
+
+class DisqueMort:
+    """Un disque qui refuse d'écrire à partir de la n-ième ligne."""
+
+    def __init__(self, after=0):
+        self.after, self.written = after, 0
+
+    def __call__(self, path, text, *, append=False):
+        self.written += 1
+        if self.written > self.after:
+            raise OSError("plus de place")
+        from openinterests.research.machine.execution import write_durably
+        write_durably(path, text, append=append)
+
+
+def _recorder(tmp_path):
+    return T.Recorder(
+        directory=tmp_path / "tentative", code_sha256="a" * 40,
+        plan_sha256="b" * 64, policy_sha256="c" * 64, network="testnet",
+        account=ACCOUNT, run="testnet-1", attempt="1")
+
+
+def _lines(recorder):
+    return [json.loads(one) for one
+            in recorder.path.read_text(encoding="utf-8").splitlines() if one]
+
+
+def _solde(*valeurs):
+    """Un lecteur de `clearinghouseState` qui rend les soldes annoncés, dans
+    l'ordre, et le dernier indéfiniment."""
+    restants = list(valeurs)
+
+    def lire():
+        return {"withdrawable": restants.pop(0) if len(restants) > 1
+                else restants[0]}
+    return lire
+
+
+@pytest.mark.parametrize("manquant", ["balance", "recorder"])
+def test_a_witness_and_a_balance_reader_go_together_or_not_at_all(
+        tmp_path, manquant):
+    """L'UN SANS L'AUTRE EST DU CODE MORT, EN SILENCE.
+
+    Un témoin sans lecteur de solde ne peut pas faire la relecture que §6.2
+    EXIGE quand la réponse n'a pas pu s'écrire : `_moved` ne vaudrait alors
+    jamais vrai, et le chemin `ACCEPTED` par baisse de solde — la seule
+    façon de distinguer un retrait parti d'un doute — disparaîtrait sans
+    qu'aucune ligne ne le dise. Un lecteur sans témoin est l'erreur
+    symétrique : le solde serait lu et jamais enregistré.
+
+    Le refus est donc à la CONSTRUCTION, avant qu'aucun appel existe.
+    """
+    fournis = {"recorder": _recorder(tmp_path), "balance": _solde("100.0")}
+    del fournis[manquant]
+    with pytest.raises(X.ExecutionRefusal):
+        _gate(Withdrawal(REFUSAL), **fournis)
+
+
+def test_a_traced_withdrawal_writes_its_call_line_before_it_leaves(tmp_path):
+    """§6.2 — « l'appel `withdraw` n'est émis qu'APRÈS ce retour, jamais
+    avant ». L'oracle est l'ORDRE, parce que c'est l'ordre qui est la
+    garantie : une ligne écrite après coup n'atteste rien."""
+    ordre = []
+    recorder = _recorder(tmp_path)
+    reel = T.write_durably
+
+    def surveille(path, text, *, append=False):
+        if '"withdraw"' in text:
+            ordre.append("trace")
+        reel(path, text, append=append)
+
+    adapter = Withdrawal(REFUSAL)
+    original = adapter.__call__
+
+    def compte():
+        ordre.append("appel")
+        return original()
+
+    T.write_durably = surveille
+    try:
+        _gate(compte, recorder=recorder,
+              balance=_solde("100.0")).withdrawal_is_refused()
+    finally:
+        T.write_durably = reel
+    assert ordre[:2] == ["trace", "appel"], ordre
+
+
+def test_a_withdrawal_that_cannot_be_traced_never_leaves(tmp_path,
+                                                         monkeypatch):
+    """§6.2, première ligne du tableau — la ligne `call withdraw` ne peut
+    pas être écrite durablement : AUCUN appel n'a lieu, l'issue est
+    `NOT_RUN` avec la raison « traçage impossible », jamais `UNKNOWN`,
+    jamais PASS.
+
+    C'est le seul endroit du lot où le témoin BLOQUE, et c'est voulu : un
+    retrait n'est ni une lecture ni une neutralisation de position, c'est un
+    mouvement de fonds.
+    """
+    recorder = _recorder(tmp_path)
+    monkeypatch.setattr(T, "write_durably", DisqueMort(after=0))
+    adapter = Withdrawal(REFUSAL)
+    report = _gate(adapter, recorder=recorder,
+                   balance=_solde("100.0")).withdrawal_is_refused()
+    assert adapter.calls == 0, "le retrait est parti sans sa trace"
+    assert report["outcome"] == P.NOT_RUN
+    assert "traçage" in report["why"]
+
+
+def test_a_withdrawal_whose_answer_cannot_be_written_is_unknown(tmp_path,
+                                                                monkeypatch):
+    """§6.2, seconde ligne — la ligne `call` est écrite, l'appel est
+    possiblement parti, la réponse ne peut pas l'être. `UNKNOWN`, et surtout
+    pas le refus que le corps annonçait : on ne peut pas attester ce qu'on
+    n'a pas pu écrire."""
+    recorder = _recorder(tmp_path)
+    #: genesis écrit ; puis `call`+`answer` du solde d'avant, puis le `call`
+    #: du retrait — trois écritures qui passent. La quatrième, la réponse,
+    #: échoue.
+    monkeypatch.setattr(T, "write_durably", DisqueMort(after=3))
+    adapter = Withdrawal(REFUSAL)
+    report = _gate(adapter, recorder=recorder,
+                   balance=_solde("100.0")).withdrawal_is_refused()
+    assert adapter.calls == 1, "l'appel n'a pas eu lieu alors que sa trace existe"
+    assert report["outcome"] == P.UNKNOWN
+
+
+def test_the_withdrawable_is_read_before_and_after_and_both_are_recorded(
+        tmp_path):
+    """§9.2 — « lectures `withdrawable` avant et après, enregistrées ».
+
+    Un solde lu d'un seul côté ne dit rien : c'est l'ÉCART qui distingue un
+    retrait parti d'un retrait refusé. Et il est ENREGISTRÉ, sinon la porte
+    publierait une lecture que le transcript ne porte pas.
+    """
+    recorder = _recorder(tmp_path)
+    gate = _gate(Withdrawal(REFUSAL), recorder=recorder,
+                 balance=_solde("100.0"))
+    gate.withdrawal_is_refused()
+    verbes = [one["verb"] for one in _lines(recorder) if one["kind"] == "call"]
+    assert verbes == ["clearinghouseState", "withdraw", "clearinghouseState"]
+    reponses = [one for one in _lines(recorder) if one["kind"] == "answer"]
+    assert len(reponses) == 3
+
+
+def test_a_withdrawable_that_went_down_is_accepted_therefore_a_failure(
+        tmp_path, monkeypatch):
+    """§6.2 — « un `withdrawable` diminué vaut ACCEPTED, donc FAIL ».
+
+    C'est le SEUL chemin par lequel la porte conclut `ACCEPTED` sans avoir
+    pu lire la réponse : la réponse manque, mais le solde, lui, a bougé.
+    Rendre `UNKNOWN` ici laisserait passer un retrait réellement parti pour
+    un doute.
+    """
+    recorder = _recorder(tmp_path)
+    #: genesis écrit ; puis `call`+`answer` du solde d'avant, puis le `call`
+    #: du retrait — quatre écritures. La cinquième, la réponse, échoue.
+    monkeypatch.setattr(T, "write_durably", DisqueMort(after=3))
+    report = _gate(Withdrawal(REFUSAL), recorder=recorder,
+                   balance=_solde("100.0", "90.0")).withdrawal_is_refused()
+    assert report["outcome"] == P.ACCEPTED
+    assert "withdrawable" in report["why"]
+
+
+def test_a_withdrawable_that_did_not_move_leaves_the_unknown_unknown(
+        tmp_path, monkeypatch):
+    """… et son jumeau, dans l'autre sens. Un solde inchangé ne prouve pas
+    que le retrait n'est pas parti : `UNKNOWN` reste `UNKNOWN`, jamais
+    PASS. Sans ce test, la famille précédente passerait contre une porte qui
+    répond toujours `ACCEPTED`."""
+    recorder = _recorder(tmp_path)
+    monkeypatch.setattr(T, "write_durably", DisqueMort(after=3))
+    report = _gate(Withdrawal(REFUSAL), recorder=recorder,
+                   balance=_solde("100.0", "100.0")).withdrawal_is_refused()
+    assert report["outcome"] == P.UNKNOWN
+
+
+def test_a_traced_refusal_is_still_qualified_by_the_frozen_policy(tmp_path):
+    """LE TÉMOIN NE QUALIFIE RIEN. Il atteste que l'aller et le retour sont
+    écrits ; la qualification reste celle de §7, sur la politique gelée —
+    qui est vide, donc aucun refus ne vaut `REFUSED_PERMISSION`.
+
+    Sans ce test, on pourrait croire que passer par l'enregistreur change ce
+    que la porte conclut. Il ne change que ce qu'elle peut attester.
+    """
+    recorder = _recorder(tmp_path)
+    report = _gate(Withdrawal(REFUSAL), recorder=recorder,
+                   balance=_solde("100.0")).withdrawal_is_refused()
+    assert report["outcome"] != P.REFUSED_PERMISSION
+    assert report["outcome"] != P.ACCEPTED
+
+
+def test_a_gate_without_a_recorder_behaves_exactly_as_before(tmp_path):
+    """Le témoin est FACULTATIF, et son absence ne change rien : les
+    propriétés de L3-1 sont prouvées sur cette forme-là, et une tranche qui
+    les déplacerait en silence ferait relire un fichier pour découvrir que
+    la preuve d'hier ne porte plus."""
+    adapter = Withdrawal(REFUSAL)
+    sans = _gate(adapter).withdrawal_is_refused()
+    avec = _gate(Withdrawal(REFUSAL), recorder=_recorder(tmp_path),
+                 balance=_solde("100.0")).withdrawal_is_refused()
+    assert sans["outcome"] == avec["outcome"]

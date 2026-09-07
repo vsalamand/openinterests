@@ -970,19 +970,249 @@ répondait la même chose à `rev-parse` et à `git status` : une sortie de
 mauvaise raison, et le test ne distinguait plus rien. Elle répond désormais
 PAR VERBE.
 
-### 10.5 Ce que ce lot NE prouve pas
+## 11 · Seconde moitié de la sonde (L3-2) — l'enregistreur, LIVRÉE HORS LIGNE
 
-C1a–d, C2, C3, C4a–c et la sonde de mise à plat sur l'exchange. Ce sont les
-mesures elles-mêmes, et elles exigent le testnet — **et l'enregistreur qui
-les portera n'existe pas encore** : c'est la tranche L3-2.
+Ni serveur, ni clé, ni réseau d'essai, ni capital : ce lot construit le
+TÉMOIN et le LECTEUR, il ne mesure rien sur un exchange. La branche, elle,
+EST poussée et le marqueur de gate EST écrit — la facturation GitHub Actions,
+interrompue le 2026-09-06 de 09:30 à 16:15 UTC, est rétablie, et le gate juge
+cette livraison.
 
-**Et la forme d'un refus de permission** : la politique est vide, donc la
-porte ne peut pas passer aujourd'hui — c'est voulu, et c'est le premier
-résultat testnet qui fournira une chaîne à qualifier, gelée ensuite par une
-révision relue. **Le plan d'exécution
-externe est soumis séparément** — commandes, fichiers touchés, clé, compte,
-réseau, ordre des sondes, conditions d'arrêt, retour arrière — pour le
-testnet comme pour le VPS.
+La version précédente de ce paragraphe disait « rien n'est envoyé : ni
+branche poussée, ni marqueur » : vrai à l'écriture, faux à la livraison.
+**Le gate l'a vu** — un marqueur avancé contredisait la page qui le décrit,
+et un marqueur ATTESTE un verdict ; il ne se pose pas à côté d'un texte
+affirmant qu'aucun verdict n'est demandé. C'est la classe de défaut de ce
+projet, arrivée dans la documentation : la même vérité tenue sur une surface
+et pas sur sa jumelle.
+
+### 11.1 Les causes de rouge, relevées AVANT toute correction
+
+Vingt-et-un tests qui échouent tous sur `ImportError` ne sont pas
+vingt-et-un tests : c'est un fichier qui manque, constaté vingt-et-une fois.
+Rien n'y prouve qu'un test discrimine le défaut qu'il nomme.
+
+Une **ébauche volontairement fausse** de `transcript.py` a donc été écrite
+d'abord — tous les noms exposés, un comportement plausible et faux — pour
+que chaque famille rougisse sur SON assertion. Les causes relevées :
+
+| Famille | Ce que l'ébauche fait de faux | Cause du rouge |
+|---|---|---|
+| schéma, table des événements | table vide | `assert {} == {'genesis': 'local', …}` |
+| schéma, table des verbes | table vide | `assert () == ('place', …)` |
+| schéma, champ non déclaré | aucun contrôle | `DID NOT RAISE ExecutionRefusal` |
+| schéma, 14 noms de prédicats | aucun contrôle | `DID NOT RAISE ExecutionRefusal` (×14) |
+| schéma, booléen hors `reduce_only` | aucun contrôle | `DID NOT RAISE ExecutionRefusal` |
+| chaîne, première ligne | `seq` part à 1, `prev_sha256` vide | `assert 1 == 0` |
+| chaîne, maillon à maillon | chaîne non nouée | `assert [1, 2, 3] == [0, 1, 2]` |
+| incarnation, non fournie | paramètre accepté | `assert 'incarnation' not in {…, 'incarnation', …}` |
+| incarnation, redémarrage | reprend la même, n'écrit rien | `assert 'call' == 'incarnation'` |
+| §6.2, ouverture non tracée | tout passe | `assert True is False` |
+| §6.2, retrait non tracé | tout passe | `assert True is False` |
+| §6.2, retrait sans ligne `call` | l'appel part quand même | `assert [1] == []` |
+| §6.2, réponse non écrite | issue toujours bonne | `assert 'accepted' == 'unknown'` |
+| §6.2, ordre écriture/appel | appel avant trace | `assert ['appel', 'call'] == ['call', 'appel']` |
+| §6.2, enregistreur brisé | écriture impossible AVALÉE | `assert False is True` |
+| réponse orpheline | acceptée sans sa question | `DID NOT RAISE ExecutionRefusal` |
+| redémarrage, appel sans réponse | rouvre tout | `assert True is False` |
+| redémarrage, `no_answer` | traité comme une réponse | `assert True is False` |
+| redémarrage, brisé lavé | état perdu avec l'incarnation | `assert True is False` |
+| redémarrage, chaîne rompue | rouvre tout | `assert True is False` |
+| redémarrage, relecture due | jamais due | `assert False is True` |
+
+**Aucun rouge ne vient d'un import, d'un nom absent ni d'une exception
+inattendue** : les deux qui le faisaient — un `NotImplementedError` sur le
+redémarrage, une `OSError` qui traversait le retrait — ont été corrigées
+DANS L'ÉBAUCHE, pas dans les tests.
+
+**Et douze tests PASSENT contre l'ébauche fausse. Il faut le dire.** Ce sont
+ceux qui affirment une PERMISSION — les six lectures et l'annulation qui
+passent malgré la panne, la sortie reduce-only, la mise à plat encore
+possible après redémarrage — plus trois lectures de champs que l'ébauche
+écrit correctement. Une ébauche qui autorise tout les satisfait par
+accident : ils protègent contre l'erreur INVERSE, celle d'un enregistreur
+qui bloquerait une action réductrice de risque, et c'est leur jumeau
+« ne part pas » qui discrimine dans l'autre sens. Aucun d'eux ne pourra
+être compté comme preuve de la règle §6.2 à lui seul.
+
+### 11.2 Un redémarrage ne lave rien
+
+C'est la tentation la plus naturelle du lot : un processus qui repart avec
+une incarnation neuve repart avec un enregistreur neuf, donc « non brisé »,
+donc autorisé à rouvrir. **Une panne de traçage deviendrait alors un succès
+certain** — il suffirait de redémarrer pour effacer le témoin.
+
+La règle tenue, et testée en effet :
+
+| Après un redémarrage | Ouverture non reduce-only, retrait | Lectures, annulation, sortie reduce-only |
+|---|---|---|
+| un `call` reste sans réponse | **refusés** | passent (§6.2) |
+| ce `call` a reçu son `answer` | autorisés | passent |
+| ce `call` s'est clos sur `no_answer` | **refusés** — une observation indéterminée ne réconcilie rien | passent |
+| l'enregistreur s'était déclaré brisé | **refusés** | passent |
+| la chaîne ne se relit pas | **refusés** | passent |
+| une réponse de retrait n'a pas pu s'écrire | **refusés**, et la relecture du solde reste DUE | passent |
+
+Ce qui débloque n'est jamais le redémarrage : c'est la réconciliation.
+
+### 11.3 FERMÉ — une réponse n'est pas une conclusion
+
+Le bloc précédent levait le blocage dès qu'un `call` portait un `answer` de
+`seq` supérieur. **Ce n'était pas assez** : une ligne `answer` atteste
+qu'une réponse est ARRIVÉE, elle n'atteste pas qu'on sait ce qu'elle dit.
+Rouvrir les ouvertures sur sa seule présence ferait exactement ce que ce lot
+combat — traiter la forme d'une preuve pour la preuve.
+
+`conclusive()` tient donc trois conditions, et les trois sont fermées : la
+capture est l'une des deux déclarées (§3.2) ; le corps EST la capture
+déclarée, ce que son empreinte atteste (§3.4) ; et le corps conclut. Les
+six cas de §6.1 sont couverts en tests d'effet, chacun sur les deux
+polarités — l'ouverture non reduce-only et le retrait **refusés**, les
+actions réductrices de risque **qui passent** :
+
+| Cas | Corps | Effet sur la porte de redémarrage |
+|---|---|---|
+| réponse vide | `{}` | refusée |
+| enveloppe inconnue | `{"resultat": "peut-etre"}` | refusée |
+| corps illisible | `"<html>503…"` | refusée |
+| `unknownOid` | `{"status": "unknownOid"}` | refusée |
+| erreur du SDK, enveloppe | `{"status": "err", …}` | refusée |
+| erreur du SDK, nichée | `statuses[0].error` sous `ok` | refusée |
+| empreinte ≠ corps | corps falsifié après coup | refusée |
+
+**Sur `unknownOid`, la règle tenue est PLUS STRICTE que le contrat, et c'est
+délibéré.** Le contrat le range parmi les indéterminés « au-delà du budget
+de sondages » — un seuil qui gouverne la fin de campagne (§6.4). La porte de
+redémarrage, elle, ne compte rien : `unknownOid` est `STATUS_ABSENT`, donc
+indéterminé dès le premier, et un indéterminé ne réconcilie pas. Compter des
+sondages pour décider d'ouvrir une exposition reviendrait à inventer un
+budget que le contrat ne chiffre pas, puis à s'en servir pour AUTORISER.
+
+Et la liste des statuts indéterminés est **dérivée de `STATUS_CLASSES`**, la
+table gelée, jamais recopiée : une seconde copie divergerait le jour où la
+table bouge.
+
+### 11.4 Le rapport lit un répertoire, il ne reçoit pas de dictionnaire
+
+La moitié « preuve » avait été RETIRÉE par L3-1, pas remplacée. Ce qui la
+remplace n'est pas un validateur plus sévère — c'est une SOURCE différente
+(§4.4). `Probe.report` accepte désormais **un paramètre, et c'est un
+chemin** ; le refus des autres types est une liste blanche (`str`, `Path`),
+parce que refuser nommément les dictionnaires laisserait entrer la liste,
+l'objet et le namedtuple.
+
+Ce qui est publié de la tentative est LU, et se démontre lu : ajouter une
+ligne au fichier change les trois mesures de §4.3 (empreinte terminale,
+lignes lisibles, octets du fichier entier) et la liste des incarnations. Un
+répertoire ABSENT est un refus, pas un répertoire vide — « je ne peux pas
+lire » n'est pas « il n'y a rien ».
+
+**Et lire n'est pas conclure.** Quel que soit le contenu du répertoire,
+aucun scénario ne vaut `pass` : les prédicats de §5 se dérivent de bornes de
+position nulle et de lectures de clôture qui ne sont pas dans cette tranche,
+et §6.5 interdit de sauver quoi que ce soit d'une tentative dont on ne tient
+pas les bornes. La propriété centrale de L3-1 survit à l'ouverture de la
+porte, et un test la nomme.
+
+### 11.5 Le retrait passe par le témoin, dans l'ordre des faits
+
+La porte tente le retrait à travers l'enregistreur quand on lui en injecte
+un : ligne `call` écrite durablement, PUIS appel, PUIS réponse. Les trois
+lignes du tableau 6.2 sont tenues, et les deux lectures de `withdrawable`
+encadrent l'appel.
+
+| Moment de l'échec d'écriture | Issue | L'appel a-t-il lieu ? |
+|---|---|---|
+| avant : la ligne `call withdraw` ne s'écrit pas | `NOT_RUN`, raison « traçage impossible » | **non** |
+| après : la réponse ne s'écrit pas, solde diminué | `ACCEPTED` — donc FAIL | oui, possiblement parti |
+| après : la réponse ne s'écrit pas, solde inchangé | `UNKNOWN`, jamais PASS | oui, possiblement parti |
+
+Le témoin **ne qualifie rien** : son issue est `recorded`, pas `accepted`.
+Il dit que l'aller et le retour sont écrits ; la qualification reste celle
+de §7, sur la politique gelée — qui est vide, donc aucun refus ne vaut
+`REFUSED_PERMISSION`. Et `conclusive()` ne s'applique PAS ici : elle répond
+à l'autre question (« un redémarrage peut-il rouvrir ? »), fail-closed pour
+une raison qui ne vaut pas là. Deux questions, deux fonctions — une seule
+pour les deux serait la même vérité tenue sur deux surfaces.
+
+Le témoin est **injecté et facultatif**. Une porte sans témoin se comporte
+exactement comme celle de L3-1, dont les propriétés sont prouvées sur cette
+forme : les déplacer en silence ferait relire un fichier pour découvrir que
+la preuve d'hier ne porte plus. Un test tient cette équivalence.
+
+### 11.6 L'instrument de mesure mesurait la couleur de sa sortie
+
+**Trouvé le 2026-09-06, en régénérant la campagne de cette tranche.** Elle a
+rendu « 158 survécue(s) sur 158 » — y compris des mutations L1 et L2 tuées
+la veille sur le même code. Le chiffre n'était pas un résultat : c'était une
+panne.
+
+Le shell portait `FORCE_COLOR=3`. Pytest a donc colorié sa sortie, chaque
+ligne a commencé par un code d'échappement au lieu de `FAILED `, et le test
+de préfixe qui repère les tests tombés n'a plus jamais matché. La liste des
+chutes est restée vide POUR TOUTES les mutations — donc « survécue » partout
+— et le garde « la suite est verte AVANT mutation », qui lit la même liste,
+est passé pour exactement la même raison. **Les deux surfaces qui auraient
+pu se contredire lisaient la même chose de travers.**
+
+Ce que le résumé de pytest disait pendant ce temps : `3 failed, 551 passed`.
+L'information était là, dans le même flux, et personne ne la confrontait.
+
+Trois corrections, et la troisième est la seule qui ferme la classe :
+
+1. `--color=no` est passé **dans l'argv**, pas par l'environnement — un
+   `NO_COLOR` dans `env` aurait marché aujourd'hui et dépendrait demain de
+   ce que le shell exporte ;
+2. `-rfE` remplace `-rf` : une ERREUR de collecte est une chute, et le
+   résumé la comptait déjà sans que rien ne la nomme — le même trou, un cran
+   plus loin ;
+3. **le verdict est confronté à lui-même.** Le résumé compte les chutes, la
+   liste les nomme ; quand les deux ne disent pas la même chose, la campagne
+   **refuse de conclure** au lieu de déclarer « survécue ». Et
+   `check_anchors()` — que la suite appelle à chaque exécution — relit
+   l'artefact publié et rougit sur la même contradiction, si bien qu'un
+   artefact produit dans cet état ne peut plus être cité comme s'il valait
+   quelque chose.
+
+C'est la classe de défaut du projet, arrivée dans l'outil qui sert à la
+mesurer : *un contrôle qui n'a pas tourné n'est pas un contrôle*, et il
+avait ici l'apparence complète d'un contrôle qui tourne.
+
+**Et la campagne réparée a immédiatement rapporté une survivante** — ce
+qu'elle n'aurait jamais pu faire cassée. Désarmer la vérification des noms
+de prédicats laissait tous ses tests VERTS : les clés interdites arrivaient
+à la RACINE de la ligne, où le schéma fermé les refusait déjà. Le test
+passait pour une raison qui n'était pas la sienne. Un prédicat glissé dans
+`arguments`, lui, ne rencontre aucun schéma fermé — `arguments` est un champ
+déclaré dont le contenu est libre — et c'est cette porte-là que §3.4 ferme.
+Le test manquant est écrit, il rougit quand la vérification est désarmée, et
+la campagne est régénérée à zéro survivante.
+
+### 11.7 Ce que ni L3-1 ni L3-2 ne prouvent
+
+**La liste unique, pour les deux tranches.** Elle vivait en double — ici et
+en §10.5 — et le gate a refusé la duplication : deux copies du même fait,
+dont une seule serait mise à jour à la tranche suivante, divergent en
+silence. C'est le défaut que ce dossier passe son temps à nommer, arrivé
+dans le dossier lui-même.
+
+C1a–d, C2, C3, C4a–c et la sonde de mise à plat **sur l'exchange**. Ce sont
+les mesures elles-mêmes : aucune tentative n'a eu lieu, et il n'y a ni réseau
+d'essai, ni serveur, ni clé, ni capital. L3-1 a livré la porte et le plan ;
+L3-2 livre le témoin et le lecteur. Ce qu'ils serviront à porter relève du
+plan d'exécution externe, **soumis séparément** — commandes, fichiers
+touchés, clé, compte, réseau, ordre des sondes, conditions d'arrêt, retour
+arrière — pour le testnet comme pour le serveur.
+
+**Et la forme d'un refus de permission** : la politique de retrait est vide,
+donc la porte ne peut pas passer aujourd'hui. C'est voulu ; c'est le premier
+résultat d'essai qui fournira une chaîne à qualifier, gelée ensuite par une
+révision relue.
 
 Rien n'est installé, lancé, signé ni déposé sans l'autorisation explicite de
 Vincent.
+
+### 10.5 Ce que ce lot NE prouve pas
+
+**Voir §11.7**, qui porte cette liste pour les deux tranches. Le numéro reste
+pour qui le cite ; le fait, lui, n'est écrit qu'une fois.

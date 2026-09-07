@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import hashlib
 import inspect
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -218,22 +219,38 @@ def test_the_constructor_accepts_exactly_what_is_written_and_nothing_else():
     assert taken == ADMITTED_PARAMETERS, sorted(taken ^ ADMITTED_PARAMETERS)
 
 
-def test_no_public_method_of_the_probe_takes_anything():
-    """Et pas de porte dérobée après la construction : les méthodes
-    publiques ne prennent RIEN. Un argument, quel que soit son nom, serait
-    un canal par lequel une conclusion entrerait."""
+#: CE QUE CHAQUE MÉTHODE PUBLIQUE ACCEPTE, écrit en toutes lettres. La
+#: version L3-1 exigeait l'ensemble VIDE partout ; L3-2 ouvre `attempt` sur
+#: `report`, et rien d'autre. L'écrire ici est ce qui oblige à venir le
+#: relire le jour où une seconde porte s'ouvrirait.
+PUBLIC_METHODS = {"plan": set(), "report": {"attempt"}}
+
+
+def test_no_public_method_of_the_probe_takes_anything_unwritten():
+    """Et pas de porte dérobée après la construction : une méthode publique
+    n'accepte que ce qui est écrit ci-dessus. Un argument de plus, quel que
+    soit son nom, serait un canal par lequel une conclusion entrerait."""
     for name, member in vars(R.Probe).items():
         if name.startswith("_") or not callable(member):
             continue
         taken = set(inspect.signature(member).parameters) - {"self"}
-        assert taken == set(), (name, sorted(taken))
+        assert taken == PUBLIC_METHODS[name], (name, sorted(taken))
+    assert set(PUBLIC_METHODS) == {
+        name for name, member in vars(R.Probe).items()
+        if not name.startswith("_") and callable(member)}
 
 
-def test_the_report_takes_nothing_at_all():
-    """Le rapport ne se paramètre pas : il publie ce que le runner sait, et
-    le runner ne sait rien de plus qu'un plan tant qu'aucune tentative n'a
-    été lue."""
-    assert list(inspect.signature(R.Probe.report).parameters) == ["self"]
+def test_the_report_takes_a_directory_and_nothing_else():
+    """L3-2 OUVRE UNE SEULE PORTE, ET C'EST UN CHEMIN.
+
+    Le rapport lit désormais un répertoire de tentative — la seule source
+    qui puisse porter une preuve (§4.4). Un CHEMIN n'est pas une
+    conclusion : ce qui sera publié est lu sur le disque, jamais fourni.
+    La liste blanche s'ouvre donc d'un cran, et d'un seul : tout autre
+    paramètre, quel que soit son nom, reste refusé.
+    """
+    assert list(inspect.signature(R.Probe.report).parameters) == \
+        ["self", "attempt"]
 
 
 #: TOUT CE QUI EST PUBLIC ET APPELABLE DANS LE MODULE, sans exception et
@@ -479,3 +496,232 @@ def test_the_frozen_files_are_untouched_byte_for_byte(name):
         f"{name} a changé ({got} != {FROZEN[name]}) — ces quatre fichiers "
         "sont gelés octet pour octet ; si le changement est voulu, c'est "
         "une décision à porter, pas un effet de bord")
+
+
+# ============================================================================
+# LE RAPPORT LIT UN RÉPERTOIRE DE TENTATIVE — jamais un dictionnaire
+# ============================================================================
+#
+# C'est l'objet de la tranche L3-2 (§9.2, ligne 3). La moitié « preuve »
+# avait été RETIRÉE, pas remplacée, parce qu'un validateur de dictionnaires
+# valide ce que l'appelant a bien voulu écrire. Ce qui la remplace n'est pas
+# un validateur plus sévère : c'est une SOURCE différente — un répertoire de
+# tentative, écrit par l'enregistreur posé sur les verbes du transport.
+#
+# La distinction tient à une chose : un chemin ne porte aucune conclusion.
+# Tout ce que le rapport publie de la tentative est LU, et se démontre lu
+# parce que modifier le fichier change ce qui est publié.
+
+from openinterests.research.machine import transcript as T          # noqa: E402
+
+PLAN_SHA = "b" * 64
+POLICY_SHA = "c" * 64
+
+
+def _attempt(tmp_path, name="tentative"):
+    """Un répertoire de tentative portant un transcript réel et relisible."""
+    directory = tmp_path / name
+    recorder = T.Recorder(
+        directory=directory, code_sha256="a" * 40, plan_sha256=PLAN_SHA,
+        policy_sha256=POLICY_SHA, network="testnet", account=ACCOUNT,
+        run="testnet-1", attempt="1")
+    asked = recorder.call("openOrders", {})
+    recorder.answer(call_seq=asked["seq"], capture="sdk_decoded",
+                    body={"status": "ok"})
+    return directory
+
+
+@pytest.mark.parametrize("fourni", [
+    {"scenarios": [{"scenario": "C1a", "status": "pass"}]},
+    [{"scenario": "C1a", "status": "pass"}],
+    12,
+    object(),
+])
+def test_what_is_not_a_path_is_not_an_attempt(fourni):
+    """« LE RAPPORT LIT UN RÉPERTOIRE DE TENTATIVE, JAMAIS UN DICTIONNAIRE. »
+
+    Le refus porte sur le TYPE et il est une liste blanche : seuls `str` et
+    `Path` passent. Refuser nommément les dictionnaires laisserait entrer la
+    liste, l'objet, le namedtuple — et la conclusion fournie rentrerait par
+    le nom auquel personne n'avait pensé, ce que le gate QA a déjà reproché
+    une fois à ce fichier.
+    """
+    with pytest.raises(ExecutionRefusal):
+        _probe().report(attempt=fourni)
+
+
+def test_an_attempt_directory_that_is_not_there_is_a_refusal(tmp_path):
+    """Un répertoire absent n'est pas un répertoire vide. « Je ne peux pas
+    lire » n'est pas « il n'y a rien » : le premier est un refus, le second
+    est une mesure."""
+    with pytest.raises(ExecutionRefusal):
+        _probe().report(attempt=tmp_path / "jamais-creee")
+
+
+def test_an_empty_attempt_directory_leaves_the_ten_scenarios_unmeasured(
+        tmp_path):
+    """§9.4 — « hors ligne, avec un répertoire de tentative VIDE, les dix
+    scénarios valent non mesuré ». C'est la règle d'arrêt de la tranche,
+    tenue par un test plutôt que par une intention."""
+    vide = tmp_path / "vide"
+    vide.mkdir()
+    report = _probe().report(attempt=vide)
+    assert {s["status"] for s in report["scenarios"]} == {R.NOT_MEASURED}
+    assert report["complete"] is False and report["passed"] is False
+    assert report["attempt"]["transcripts"] == []
+    assert report["attempt"]["status"] == R.ATTEMPT_EMPTY
+
+
+def test_a_witness_that_wrote_nothing_is_not_a_witness_nobody_asked_for(
+        tmp_path):
+    """« PAS DEMANDÉ » ET « RIEN ÉCRIT » NE SONT PAS LE MÊME FAIT.
+
+    Un enregistreur branché qui tourne et n'écrit aucun fichier remonterait,
+    sans cette distinction, le même statut qu'un appel où aucun témoin
+    n'était branché du tout : vert par absence, indistinguable en aval.
+    C'est le défaut du 13 août — six pannes vertes parce que rien ne
+    parlait — et le docstring de `_read_attempt` l'annonçait déjà sans que
+    le code le tienne : « un répertoire absent est un refus, un répertoire
+    vide est une MESURE ».
+    """
+    vide = tmp_path / "tourne-mais-muette"
+    vide.mkdir()
+    rien_demande = _probe().report()["attempt"]
+    rien_ecrit = _probe().report(attempt=vide)["attempt"]
+    assert rien_demande["status"] == R.ATTEMPT_NONE
+    assert rien_ecrit["status"] == R.ATTEMPT_EMPTY
+    assert rien_demande["status"] != rien_ecrit["status"]
+    # Et les deux restent NON MESURÉS : distinguer n'est pas conclure.
+    for lu in (_probe().report(), _probe().report(attempt=vide)):
+        assert {s["status"] for s in lu["scenarios"]} == {R.NOT_MEASURED}
+        assert lu["passed"] is False
+
+
+def test_a_transcript_present_but_empty_is_a_mute_witness(tmp_path):
+    """LE CAS CONCRET DE L'INCIDENT, et le répertoire ne suffisait pas.
+
+    Distinguer « absent » de « muet » au niveau du RÉPERTOIRE laisse passer
+    le cas qui est arrivé : un fichier CRÉÉ, zéro octet écrit. Il entrait
+    dans les mesures et se classait `rompue` — ce qui dit « la chaîne ne se
+    relit pas », pas « rien n'a été écrit ». Une troncature et un silence
+    total ne sont pas le même fait.
+    """
+    muette = tmp_path / "muette"
+    muette.mkdir()
+    (muette / "transcript.jsonl").write_text("", encoding="utf-8")
+    lu = _probe().report(attempt=muette)["attempt"]
+    assert lu["status"] == R.ATTEMPT_EMPTY
+    assert lu["transcripts"][0]["lines"] == 0
+    assert lu["transcripts"][0]["bytes"] == 0
+
+
+def test_a_mute_file_beside_a_written_one_is_not_an_empty_attempt(tmp_path):
+    """… ET LE JUMEAU, qui empêche de tout appeler « muet ». Un transcript
+    vide À CÔTÉ d'un transcript écrit n'est pas un témoin qui n'a rien dit :
+    c'est une anomalie, et elle reste `rompue`. Sans ce test, rendre
+    `ATTEMPT_EMPTY` dès qu'un fichier est vide passerait la famille
+    précédente en cachant une tentative abîmée."""
+    directory = _attempt(tmp_path)
+    (directory / "recovery.jsonl").write_text("", encoding="utf-8")
+    lu = _probe().report(attempt=directory)["attempt"]
+    assert lu["status"] == R.ATTEMPT_BROKEN
+
+
+def test_the_report_publishes_the_measures_of_each_transcript_it_read(
+        tmp_path):
+    """§4.3 — « empreinte terminale, nombre de lignes et taille en octets de
+    chaque transcript de la tentative », plus la liste des incarnations.
+    Sans elles, une copie committée ne se rattache à rien."""
+    directory = _attempt(tmp_path)
+    mesures = _probe().report(attempt=directory)["attempt"]["transcripts"]
+    assert len(mesures) == 1
+    seule = mesures[0]
+    lignes = [json.loads(one) for one
+              in (directory / "transcript.jsonl")
+              .read_text(encoding="utf-8").splitlines() if one]
+    assert seule["lines"] == len(lignes) == 3
+    assert seule["bytes"] == (directory / "transcript.jsonl").stat().st_size
+    assert seule["sha256"] == T.digest_of(lignes[-1])
+    assert seule["incarnations"] == [lignes[0]["incarnation"]]
+    assert seule["chain"] is True
+
+
+def test_the_measures_are_read_from_the_file_and_not_supplied(tmp_path):
+    """LA PREUVE QUE C'EST UNE LECTURE. Une ligne de plus dans le fichier
+    change ce que le rapport publie ; un stock figé dans le code ne
+    bougerait pas. Sans ce test, la famille précédente passerait contre des
+    constantes."""
+    directory = _attempt(tmp_path)
+    avant = _probe().report(attempt=directory)["attempt"]["transcripts"][0]
+    repris = T.Recorder.reopen(directory / "transcript.jsonl")
+    apres = _probe().report(attempt=directory)["attempt"]["transcripts"][0]
+    assert apres["lines"] == avant["lines"] + 1
+    assert apres["bytes"] > avant["bytes"]
+    assert apres["sha256"] != avant["sha256"]
+    assert apres["incarnations"] == [avant["incarnations"][0],
+                                     repris.incarnation]
+
+
+def test_an_attempt_whose_chain_does_not_reread_is_published_as_broken(
+        tmp_path):
+    """§6.2 — « une ligne tronquée en fin de fichier est un FAIT, pas une
+    erreur à corriger ». Le rapport la publie comme telle, et la tentative
+    se lit `rompue` : elle n'est pas cachée, et elle ne devient pas
+    silencieusement une tentative valide."""
+    directory = _attempt(tmp_path)
+    with open(directory / "transcript.jsonl", "a", encoding="utf-8") as fin:
+        fin.write('{"seq": 44, "kind": "call", "prev_sha256": "faux"}\n')
+    report = _probe().report(attempt=directory)
+    assert report["attempt"]["transcripts"][0]["chain"] is False
+    assert report["attempt"]["status"] == "rompue"
+    assert {s["status"] for s in report["scenarios"]} == {R.NOT_MEASURED}
+
+
+def test_no_attempt_directory_can_ever_make_a_scenario_pass(tmp_path):
+    """LA PROPRIÉTÉ DE L3-1, TENUE APRÈS L'OUVERTURE DE LA PORTE.
+
+    Un transcript complet et relisible ne fait toujours passer AUCUN
+    scénario : les prédicats de §5 se dérivent de bornes de position nulle
+    et de lectures de clôture qui ne sont pas dans cette tranche, et §6.5
+    interdit de sauver quoi que ce soit d'une tentative dont on ne tient pas
+    les bornes. Une porte ouverte pour lire ne doit pas devenir une porte
+    par laquelle un `pass` sort.
+    """
+    directory = _attempt(tmp_path)
+    report = _probe().report(attempt=directory)
+    assert all(s["status"] != "pass" for s in report["scenarios"])
+    assert report["passed"] is False and report["complete"] is False
+
+
+def test_reading_an_attempt_never_writes_into_it(tmp_path):
+    """Le lecteur LIT. §6.2 — « le fichier laissé par l'incarnation
+    défaillante n'est jamais rouvert en écriture, ni complété, ni
+    réparé »."""
+    directory = _attempt(tmp_path)
+    avant = {f.name: f.read_bytes() for f in sorted(directory.iterdir())}
+    _probe().report(attempt=directory)
+    apres = {f.name: f.read_bytes() for f in sorted(directory.iterdir())}
+    assert apres == avant
+
+
+# ============================================================================
+# LA RÈGLE D'ARRÊT §9.4, EN UN SEUL TEST
+# ============================================================================
+
+def test_the_offline_stopping_rule_of_this_tranche_holds_end_to_end(tmp_path):
+    """§9.4 — « hors ligne, avec un répertoire de tentative VIDE, les dix
+    scénarios valent non mesuré ET la porte rend `NOT_RUN` ».
+
+    Les deux moitiés sont vérifiées séparément ailleurs ; ici elles sont
+    tenues ENSEMBLE, parce que la règle d'arrêt porte sur les deux à la
+    fois. Une règle d'arrêt dont chaque moitié est prouvée dans un fichier
+    différent n'est vérifiée nulle part en tant que règle.
+    """
+    from openinterests.research.machine import prelive as P
+    vide = tmp_path / "vide"
+    vide.mkdir()
+    report = _probe().report(attempt=vide)
+    assert {s["status"] for s in report["scenarios"]} == {R.NOT_MEASURED}
+    assert report["passed"] is False
+    gate = P.PreLiveGate(withdrawal=None, account=ACCOUNT, network="testnet")
+    assert gate.withdrawal_is_refused()["outcome"] == P.NOT_RUN

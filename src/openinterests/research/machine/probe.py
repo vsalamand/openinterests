@@ -38,6 +38,7 @@ import subprocess
 import time
 from pathlib import Path
 
+from . import transcript
 from .execution import ExecutionRefusal, client_id
 
 #: L'arbre sur lequel la sonde tourne. Ce n'est pas un paramètre : le
@@ -104,6 +105,28 @@ ROLES = {"C1a": ("open", "close"), "C1b": ("open",),
 #: celle d'un autre.
 BORROWS = {"C3": "C1d"}
 
+#: LES DEUX SEULS TYPES QUI DÉSIGNENT UN RÉPERTOIRE DE TENTATIVE. C'est une
+#: liste blanche, et c'est le point : refuser nommément les dictionnaires
+#: laisserait entrer la liste, l'objet, le namedtuple — et la conclusion
+#: fournie rentrerait par le nom auquel personne n'avait pensé. Le gate QA a
+#: déjà reproché une liste noire à ce fichier ; il n'y en a plus.
+PATHS = (str, Path)
+
+#: Ce qu'on peut dire d'une tentative, et rien de plus. « Valide » ne dit
+#: pas « probante » : il dit que les chaînes se relisent.
+#:
+#: ET « PAS DEMANDÉ » N'EST PAS « RIEN ÉCRIT ». Les deux se ressemblent —
+#: aucun transcript à publier — et ce sont deux faits opposés : dans l'un le
+#: témoin n'était pas branché, dans l'autre il l'était, il a tourné, et il
+#: n'a rien produit. Les confondre rendrait un enregistreur MUET
+#: indistinguable d'un enregistreur ABSENT, et un enregistreur muet est
+#: précisément la panne que ce lot existe pour rendre visible. C'est le
+#: défaut du 13 août — six pannes vertes parce que rien ne parlait.
+ATTEMPT_NONE = "non demandée"     # personne n'a désigné de répertoire
+ATTEMPT_EMPTY = "sans transcript"  # répertoire présent, témoin muet
+ATTEMPT_VALID = "valide"
+ATTEMPT_BROKEN = "rompue"
+
 #: Le seul état qu'un scénario puisse avoir tant qu'aucune tentative n'a été
 #: lue. Il n'y a pas d'« à peu près mesuré », et il n'y a pas non plus, dans
 #: ce module, de chemin qui mène ailleurs.
@@ -154,15 +177,26 @@ class Probe:
                  "cloids": dict(own[BORROWS.get(name, name)])}
                 for name in SCENARIOS]
 
-    def report(self) -> dict:
-        """Le rapport publié : les cinq champs, le plan, et dix scénarios
-        non mesurés.
+    def report(self, attempt=None) -> dict:
+        """Le rapport publié : les cinq champs, le plan, la tentative LUE,
+        et dix scénarios non mesurés.
 
-        Il ne prend rien. C'est la forme la plus courte de la garantie : ce
-        qu'un appelant ne peut pas fournir, il ne peut pas le faire passer
-        pour une mesure.
+        Il ne prend qu'un CHEMIN, et c'est toute la garantie. La version
+        précédente acceptait des mesures fournies par l'appelant et les
+        validait champ par champ : un validateur de dictionnaires valide ce
+        que l'appelant a bien voulu écrire, il ne mesure rien. Ce qui le
+        remplace n'est pas un validateur plus sévère, c'est une SOURCE
+        différente — un répertoire écrit par l'enregistreur posé sur les
+        verbes du transport (§4.4).
+
+        Et lire n'est pas conclure : quel que soit ce que la tentative
+        contient, aucun scénario ne vaut `pass` ici. Les prédicats de §5 se
+        dérivent de bornes de position nulle et de lectures de clôture qui
+        ne sont pas dans cette tranche, et §6.5 interdit de sauver quoi que
+        ce soit d'une tentative dont on ne tient pas les bornes.
         """
-        return {"commit": self.commit, "run": self.run,
+        return {"attempt": _read_attempt(attempt),
+                "commit": self.commit, "run": self.run,
                 "network": self.network, "account": self.account,
                 "date": datetime.datetime.fromtimestamp(
                     self._now(), datetime.timezone.utc)
@@ -170,6 +204,70 @@ class Probe:
                 "scenarios": [{**step, "status": NOT_MEASURED}
                               for step in self.plan()],
                 "complete": False, "passed": False}
+
+
+def _measures(path) -> dict:
+    """Les trois mesures de §4.3 pour un transcript, plus ses incarnations.
+
+    « Empreinte terminale de la dernière ligne LISIBLE, nombre de lignes
+    lisibles, taille en octets du fichier ENTIER » — les trois ne comptent
+    pas la même chose, et c'est voulu : une ligne tronquée en fin de fichier
+    est un fait (§6.2), et l'écart entre les octets et les lignes est
+    précisément ce qui le rend visible.
+    """
+    state = transcript.read(path)
+    lines = state["lines"]
+    incarnations = []
+    for line in lines:
+        who = line.get("incarnation")
+        if who and who not in incarnations:
+            incarnations.append(who)
+    return {"name": Path(path).name, "lines": len(lines),
+            "bytes": Path(path).stat().st_size,
+            "sha256": transcript.digest_of(lines[-1]) if lines else "",
+            "incarnations": incarnations, "chain": state["chain"]}
+
+
+def _read_attempt(attempt) -> dict:
+    """Ce qu'un répertoire de tentative dit de lui-même — LU, jamais fourni.
+
+    Trois faits qui se ressemblent, et trois réponses différentes. Un
+    répertoire ABSENT est un refus : « je ne peux pas lire » n'est pas « il
+    n'y a rien ». Un répertoire PRÉSENT ET VIDE est une mesure : le témoin
+    était branché et n'a rien écrit. Aucun répertoire DEMANDÉ est une
+    troisième chose encore : personne n'a posé la question.
+
+    Les confondre est la faute qui coûte. Un enregistreur muet remonterait
+    le même état qu'un enregistreur jamais branché — vert par absence, et
+    indistinguable en aval.
+    """
+    if attempt is None:
+        return {"status": ATTEMPT_NONE, "transcripts": []}
+    if not isinstance(attempt, PATHS):
+        raise ExecutionRefusal(
+            f"un répertoire de tentative se désigne par un chemin, pas par "
+            f"un {type(attempt).__name__} : le rapport LIT une tentative, il "
+            f"n'en reçoit pas la conclusion")
+    directory = Path(attempt)
+    if not directory.is_dir():
+        raise ExecutionRefusal(
+            f"répertoire de tentative introuvable : {directory}")
+    found = [_measures(one) for one in sorted(directory.glob("*.jsonl"))]
+    if not found:
+        # Le répertoire EXISTE et ne porte aucun transcript : c'est une
+        # mesure, pas une absence de question.
+        return {"status": ATTEMPT_EMPTY, "transcripts": []}
+    if all(one["lines"] == 0 for one in found):
+        # LE CAS CONCRET DE L'INCIDENT. Distinguer au niveau du RÉPERTOIRE
+        # ne suffisait pas : un fichier CRÉÉ et resté à zéro octet entrait
+        # dans les mesures et se classait `rompue` — ce qui dit « la chaîne
+        # ne se relit pas », pas « rien n'a été écrit ». Une troncature et
+        # un silence total ne sont pas le même fait, et c'est le second qui
+        # décrit un témoin branché qui n'a rien dit.
+        return {"status": ATTEMPT_EMPTY, "transcripts": found}
+    return {"status": (ATTEMPT_VALID if all(one["chain"] for one in found)
+                       else ATTEMPT_BROKEN),
+            "transcripts": found}
 
 
 def _head(root=None) -> str:
