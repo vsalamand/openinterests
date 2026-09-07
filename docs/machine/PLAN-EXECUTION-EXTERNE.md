@@ -87,15 +87,46 @@ barrière d'outillage, et elle n'a pas été contournée.
 **Si `.env` avait été committé un jour, la clé serait COMPROMISE** et sa
 rotation serait exigée avant tout autre pas. Ce n'est pas le cas ici.
 
-### 3.2 L'identité de la clé — **NON PROUVÉE**
+### 3.2 L'identité de la clé — TROIS VERDICTS, ET AUCUN NE SE MÉLANGE
 
-À établir **localement**, sans jamais imprimer le secret :
+`identity_check` (livré) rend **trois** valeurs, et leur séparation est le
+cœur de cette unité : additionner des preuves n'en fabrique pas une autre,
+et deux ignorances différentes ne se lèvent pas par le même geste.
 
-1. dériver l'adresse publique de la clé (dérivation cryptographique locale,
-   aucun réseau, aucune signature) ;
-2. déterminer si cette adresse est **un agent autorisé sur le réseau
-   d'essai** pour le compte porteur des 999 USDC ;
-3. comparer l'adresse dérivée à celle du **wallet principal**.
+**`LOCAL_IDENTITY_PASS` — les cinq preuves locales tiennent :**
+
+1. les variables obligatoires **existent** (`HL_AGENT_KEY`,
+   `HL_ACCOUNT_ADDRESS`) ;
+2. `HL_AGENT_KEY` est **syntaxiquement exploitable** : 64 caractères
+   hexadécimaux, scalaire de `[1, n−1]` sur secp256k1 ;
+3. `HL_ACCOUNT_ADDRESS` a une **forme exploitable** : 40 caractères
+   hexadécimaux, non nulle — « la variable est remplie » n'est pas « la
+   variable est exploitable » ;
+4. l'**adresse publique** de la clé est dérivée localement, et elle
+   **diffère** de celle du compte, comparaison faite sur la forme
+   normalisée : deux écritures d'une adresse SONT une adresse, et déclarer
+   une séparation sur une casse la déclarerait sur rien ;
+5. **aucune valeur secrète n'est affichée** — ni rapport, ni sortie, ni
+   message de refus, ni trace d'exception.
+
+**`LOCAL_IDENTITY_NOT_RUN` — le contrôle n'a pas pu avoir lieu.** Tant que
+les dépendances épinglées ne sont pas résolues, la vraie dérivation n'a pas
+pu tourner : l'adresse vient d'une doublure, et conclure « identité locale
+validée » dessus serait affirmer une mesure qu'on n'a pas faite. **C'est le
+verdict du dépôt aujourd'hui**, et un test le constate — il tombera le jour
+où les épingles seront posées, pour que « non fait » ne se fige pas en
+vérité permanente.
+
+**`TESTNET_AUTHORIZATION_NOT_RUN` — la question n'a pas été posée.** Que
+l'adresse dérivée soit un agent **autorisé** sur Hyperliquid testnet est un
+fait qui vit chez l'exchange. Aucune combinaison de preuves locales ne
+l'établit, et il n'existe dans le module **aucune valeur** capable de dire
+« autorisé » — un module qui ne PEUT pas l'écrire est plus sûr qu'un module
+qui choisit de ne pas l'écrire.
+
+**Les deux « non faits » ne se confondent pas** : résoudre les épingles ne
+dit rien de l'autorisation, et l'autorisation ne dit rien des épingles. Les
+fondre ferait croire qu'un seul geste suffit.
 
 **BLOCK, et création d'un agent d'essai dédié**, dans deux cas :
 - l'adresse dérivée est celle du wallet principal ;
@@ -141,8 +172,10 @@ il aura un objet.
 # 1. clone propre, au commit exact de L3-2 mergée
 git clone <dépôt> /tmp/l3-run && cd /tmp/l3-run && git checkout ea62d40
 
-# 2. dépendances, dans un environnement ISOLÉ, jamais globalement
-uv venv && uv pip install hyperliquid-python-sdk eth-account
+# 2. dépendances ÉPINGLÉES, dans un environnement ISOLÉ, jamais globalement
+#    Aucune version « latest » : la seule source autorisée est le fichier
+#    d'épingles du dépôt, et le contrôle refuse si l'installé en diverge.
+uv venv && uv pip install --no-deps -r deploy/probe-requirements.txt
 
 # 3. préconditions 3.2 et 3.3, qui ne signent rien et n'appellent personne
 uv run python -m openinterests.research.machine.identity_check
@@ -152,11 +185,14 @@ uv run python -m openinterests.research.machine.probe_run \
     --network testnet --candidate M1-C1-V2
 ```
 
-**Les étapes 3 et 4 n'existent pas encore.** `identity_check` et
-`probe_run` sont le lot suivant : L3-2 livre le témoin et le lecteur, pas
-le pilote. Elles sont nommées ici pour que le plan soit lisible et
-critiquable, **pas pour être lancées** — et leur écriture est elle-même
-soumise à revue.
+**L'étape 3 existe** — `identity_check`, livré par cette unité, prouvé
+hors ligne sur clés factices. **L'étape 4 n'existe pas encore** : le pilote
+de sonde est suspendu, sa conception étant à figer avant implémentation.
+
+Nommer une commande ne l'autorise pas : **rien ne se lance sans une
+autorisation explicite et séparée de Vincent**, et `identity_check` rend
+aujourd'hui `LOCAL_IDENTITY_NOT_RUN` — les épingles ne sont pas
+résolues.
 
 ### 4.2 Fichiers créés ou modifiés, et eux seuls
 

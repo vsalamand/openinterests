@@ -57,7 +57,9 @@ CARRIED = [
     f"{MODULE}/wiring.py",
     f"{MODULE}/probe.py",
     f"{MODULE}/transcript.py",
+    f"{MODULE}/identity_check.py",
     f"{MODULE}/withdrawal_policy.py",
+    "deploy/probe-requirements.txt",
     "tests/__init__.py",
     "tests/crash_harness.py",
     "tests/test_execution_journal.py",
@@ -69,6 +71,7 @@ CARRIED = [
     "tests/test_prelive.py",
     "tests/test_probe.py",
     "tests/test_transcript.py",
+    "tests/test_identity_check.py",
 ]
 
 E = f"{MODULE}/execution.py"
@@ -79,6 +82,7 @@ W = f"{MODULE}/wiring.py"
 R = f"{MODULE}/probe.py"
 Y = f"{MODULE}/withdrawal_policy.py"
 X = f"{MODULE}/transcript.py"
+K = f"{MODULE}/identity_check.py"
 
 #: `old` doit apparaître EXACTEMENT UNE FOIS dans le fichier. Une ancre qui
 #: ne s'applique plus est une campagne qui a vieilli sans le dire — c'est
@@ -1204,6 +1208,67 @@ def _departures(tree) -> list:"""},
      "what": "la relecture du solde après le retrait disparaît",
      "old": "        apres = self._withdrawable()",
      "new": "        apres = None"},
+
+    # ======================================================================
+    # L3-IDENTITÉ — le contrôle local, et les trois verdicts
+    # ======================================================================
+
+    {"property": "L3-IDENTITE", "file": K,
+     "what": "une clé syntaxiquement inexploitable passe",
+     "old": """        if mauvaise:""",
+     "new": """        if False:"""},
+
+    {"property": "L3-IDENTITE", "file": K,
+     "what": "l'ordre de la courbe n'est plus une borne",
+     "old": """    if scalar >= CURVE_ORDER:""",
+     "new": """    if False:"""},
+
+    {"property": "L3-IDENTITE", "file": K,
+     "what": "la forme de l'adresse de compte n'est plus contrôlée",
+     "old": """        if mauvaise_adresse:""",
+     "new": """        if False:"""},
+
+    {"property": "L3-IDENTITE", "file": K,
+     "what": "la comparaison d'adresses redevient sensible à la casse",
+     "old": """    text = str(value or "").strip().lower()""",
+     "new": """    text = str(value or "").strip()"""},
+
+    {"property": "L3-IDENTITE", "file": K,
+     "what": "le message d'une dérivation ratée recopie la valeur",
+     "old": """                why.append(f"la dérivation a échoué "
+                           f"({type(exc).__name__}) — message masqué")""",
+     "new": """                why.append(f"la dérivation a échoué : {exc}")"""},
+
+    {"property": "L3-IDENTITE", "file": K,
+     "what": "le seam de dérivation n'est plus exigé",
+     "old": """    if derive is None:
+        raise ExecutionRefusal(""",
+     "new": """    if False:
+        raise ExecutionRefusal("""},
+
+    {"property": "L3-IDENTITE", "file": K,
+     "what": "des dépendances non résolues laissent conclure `PASS`",
+     "old": """    elif pas_fait:
+        verdict = LOCAL_NOT_RUN""",
+     "new": """    elif False:
+        verdict = LOCAL_NOT_RUN"""},
+
+    {"property": "L3-IDENTITE", "file": K,
+     "what": "l'autorisation testnet se déduit des preuves locales",
+     "old": """            "testnet_authorization": TESTNET_NOT_RUN}""",
+     "new": """            "testnet_authorization": ("TESTNET_AUTHORIZATION_PASS"
+                                      if verdict == LOCAL_PASS
+                                      else TESTNET_NOT_RUN)}"""},
+
+    {"property": "L3-IDENTITE", "file": K,
+     "what": "une dépendance non épinglée est acceptée",
+     "old": """        if "==" not in texte:""",
+     "new": """        if False:"""},
+
+    {"property": "L3-IDENTITE", "file": K,
+     "what": "une version installée divergente est acceptée",
+     "old": """        if presente != attendue:""",
+     "new": """        if False:"""},
 ]
 
 
