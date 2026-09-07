@@ -292,6 +292,69 @@ régénérée à zéro survivante, dix scénarios non mesurés et porte `NOT_RUN
 sur un répertoire vide, table de gel à quatre empreintes, verdict du gate
 qualité. **Rien de tout cela n'ouvre le testnet.**
 
+### 5ter · Ce que l'unité B1 ajoute — le port, et rien qui pilote
+
+**L'incertitude que B1 réduit est décisionnelle, et elle est unique** :
+*les L1 et L2 gelés peuvent-ils être pilotés par un port témoin qui pose un
+ordre `resting` sous les identités du plan, avec une mise à plat L2 qui
+neutralise ces ordres ?* Si la réponse est non, l'arbitrage D2 tombe et la
+règle d'arrêt §6 s'applique — retour en conception.
+
+Elle ne livre **aucun chemin nominal** : ni `probe_pilot.py`, ni `run()`,
+ni verdict de campagne, ni commande externe. Le port est exercé **par ses
+tests**, qui pilotent `Executor` et `Safety` sur une doublure. Six critères
+s'ajoutent aux vingt-trois :
+
+24. **l'ordre `resting` passe par L1**, jamais à côté. Signer hors de L1
+    rendrait l'ordre invisible au journal, donc à l'inventaire de la mise à
+    plat, donc aux faits de §6.4 : « aucune position ne survit à un arrêt »
+    deviendrait faux pour un ordre en carnet. Le port est celui que
+    `Executor` reçoit, le `cloid` envoyé est celui du plan, et le `tif`
+    envoyé est un `tif` qui repose — `Ioc` est refusé à la construction du
+    plan, parce qu'un ordre immédiat-ou-annulé ne repose jamais ;
+25. **la mise à plat de `safety.py` neutralise ces ordres-là.** C'est la
+    seconde moitié de la question, et elle se prouve par effet : un ordre
+    posé par ce chemin disparaît du carnet après `flatten`, la ligne
+    `block` précède les annulations, et rien n'est réécrit dans L2 ;
+26. **le prix vient de `metaAndAssetCtxs`, et de lui seul.** Une réponse
+    porte `szDecimals` et `markPx` **au même instant** ; un appel, une
+    ligne `call`, une ligne `answer` — c'est elle qui les date. `midPx` et
+    `oraclePx` de la même réponse ne dimensionnent rien, `userFillsByTime`
+    non plus : un fill est un prix passé. Sans lecture exploitable,
+    **l'intention ne part pas** — zéro appel signé, scénario non mesuré,
+    et la borne décide ;
+27. **trois valeurs, trois noms, jamais confondus** (§1bis) :
+    `reference_mark_px` valorise et dimensionne, `limit_px` est le prix qui
+    PART, `tif` est le comportement demandé. `reference_seq` est la
+    **seule** jointure entre le prix envoyé et la lecture qui le fonde, et
+    un lecteur refait le calcul depuis la ligne. La quantité est **dérivée**
+    — le plus petit multiple du pas dont le notionnel atteint le minimum —
+    et la constante `0.01` est refusée ;
+28. **une intention est un `call place` au plus.** Le port ne relance pas,
+    quelle que soit la réponse, et il ne s'en remet pas au refus de L1 pour
+    ça. Un `cloid` hors du plan ne part jamais. Aucun booléen n'atteint une
+    ligne locale hors le `reduce_only` d'une intention : le `role` du plan
+    dit la même chose sans en être un ;
+29. **le pilote ne désarme jamais le coupe-circuit**, et la panne du témoin
+    ne bloque aucune réduction du risque (§6.2), des **deux côtés de
+    l'appel** — que l'écriture tombe avant l'appel ou sur la réponse déjà
+    revenue. Ce second cas est arrivé pour de bon : la campagne l'a nommé,
+    parce que le premier témoin brisé du test tombait dès la ligne `call`
+    et n'atteignait jamais la branche `answer`.
+
+**La doublure ne revendique rien.** Elle vit dans `tests/`, expose
+exactement les deux seams que le transport gelé expose déjà — `http(body)`
+et un signataire à quatre méthodes —, et chaque forme qu'elle rend est une
+forme que les lecteurs **gelés** de L1 savent lire. Une forme que L1 ne lit
+pas n'existe pas ici : il n'y a pas de seconde description de l'API. Sa
+table d'événements est fermée, et un nom hors table **lève** au lieu de
+produire une transition inventée. Elle prouve **H** — les lignes, les
+appels, les identités, les transitions — et **jamais T** : ce que
+l'exchange répond reste soumis à l'autorisation séparée de Vincent.
+
+Aucune clé, aucun `.env`, aucun appel Hyperliquid, aucun testnet, aucun
+VPS, aucun capital. Aucun test de cette unité n'écrit sous `data/probe/`.
+
 ---
 
 ## 6 · La règle d'arrêt

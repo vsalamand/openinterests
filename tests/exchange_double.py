@@ -1,0 +1,220 @@
+"""LA DOUBLURE — deux seams, un carnet, une trace. Et aucune revendication.
+
+Contrat de conception `docs/machine/L3-PILOT-CONTRACT-ADDENDUM-1.md` §3.
+
+CE QU'ELLE PROUVE, ET CE QU'ELLE NE PROUVERA JAMAIS
+-----------------------------------------------------
+Elle prouve **H** : que le port, L1 et L2 produisent les lignes, les
+appels, les bornes et les transitions attendus. Elle ne prouve **jamais
+T** — ce que l'exchange répond. Ces deux mots ne se remplacent pas, et
+aucun rapport issu d'elle ne nomme une réponse « mesurée ».
+
+**Elle ne revendique aucune fidélité à Hyperliquid.** Ce n'est pas une
+modestie de façade : chaque forme qu'elle rend est une forme que les
+lecteurs GELÉS de L1 savent lire — `read_order_answer`,
+`read_status_answer`, `_open_rows`, `_positions`, `_fills`. Une forme que
+L1 ne lit pas n'existe pas ici. Il n'y a donc **pas de seconde description
+de l'API** : il y a le code gelé, et une doublure qui ne sait produire que
+ce qu'il accepte.
+
+CE QU'ELLE IMPLÉMENTE
+----------------------
+Les deux seams que le transport gelé expose déjà, et rien d'autre :
+`http(body)` pour les lectures `info`, et un signataire à quatre méthodes.
+Elle tient un carnet par coin — ordres `resting` avec `oid` compteur,
+position, exécutions — et applique, ENTRE deux appels, l'événement que sa
+trace lui dicte. Déterministe : des compteurs pour `oid`, `tid` et le
+temps ; aucune horloge, aucun aléa.
+"""
+from __future__ import annotations
+
+#: LES ÉVÉNEMENTS QU'UNE TRACE PEUT DICTER, table fermée. Un nom hors de
+#: cette liste n'est pas une transition : c'est une propriété de l'exchange
+#: qu'on aurait inventée, et elle appartient à T.
+EVENTS = ("fill", "partial_fill", "cancel_answered_success",
+          "cancel_answered_error", "unknownOid_once", "nothing")
+
+#: Le prix de marque et le pas que la doublure sert. Ce sont des valeurs de
+#: FIXTURE, pas des faits de marché : elles n'affirment rien d'Hyperliquid,
+#: elles donnent au port de quoi dériver une quantité et un prix.
+MARK_PX = "2000.0"
+SZ_DECIMALS = 4
+
+
+class ExchangeDouble:
+    """Le carnet, les deux seams, et une trace par coin."""
+
+    def __init__(self, *, coin="ETH", script=(), mark_px=MARK_PX,
+                 sz_decimals=SZ_DECIMALS, http_raises=None,
+                 unreadable_snapshot=False):
+        self.coin = coin
+        self.mark_px, self.sz_decimals = mark_px, sz_decimals
+        self._script = list(script)
+        self._http_raises = http_raises
+        self._unreadable = unreadable_snapshot
+        #: LE CARNET. `resting` par `oid`, position nette, exécutions.
+        self.resting, self.fills = {}, []
+        self.position = 0.0
+        #: LES COMPTEURS. Aucune horloge : deux exécutions de la même trace
+        #: donnent les mêmes identifiants, donc les mêmes lignes.
+        self._oid, self._tid, self._time = 100, 500, 1_700_000_000_000
+        #: CE QUI A ÉTÉ DEMANDÉ. C'est l'oracle : « qu'est-ce qui est
+        #: parti ? » n'a pas d'autre réponse que ce compteur.
+        self.orders, self.markets, self.cancels, self.withdrawals = \
+            [], [], [], []
+        self.bodies = []
+
+    # -- la trace ---------------------------------------------------------
+
+    def _step(self):
+        """L'événement suivant, ou rien. La trace est CONSOMMÉE : elle ne
+        boucle pas, et une trace épuisée ne fabrique plus rien."""
+        if not self._script:
+            return "nothing"
+        evenement = self._script.pop(0)
+        if evenement not in EVENTS:
+            raise AssertionError(
+                f"événement {evenement!r} hors de la table fermée {EVENTS} — "
+                f"une transition inventée appartient à T, pas à H")
+        return evenement
+
+    def _apply(self, evenement):
+        if evenement == "fill":
+            self._fill_one(1.0)
+        elif evenement == "partial_fill":
+            self._fill_one(0.5)
+        elif evenement in ("cancel_answered_success",
+                           "cancel_answered_error", "unknownOid_once",
+                           "nothing"):
+            self._pending = evenement
+
+    def _fill_one(self, part):
+        for oid, ordre in list(self.resting.items()):
+            taille = ordre["sz"] * part
+            ordre["sz"] -= taille
+            if ordre["sz"] <= 1e-12:
+                del self.resting[oid]
+            self.position += taille * (1 if ordre["buys"] else -1)
+            self._tid += 1
+            self._time += 1
+            self.fills.append({"coin": ordre["coin"], "px": self.mark_px,
+                               "sz": f"{taille}", "oid": oid,
+                               "tid": self._tid, "time": self._time,
+                               "hash": f"0x{self._tid:064x}"})
+            return
+
+    # -- seam 1 : les lectures `info` ------------------------------------
+
+    def __call__(self, body):
+        """`http(body)` — le crochet des lectures du transport gelé."""
+        self.bodies.append(body.get("type"))
+        if self._http_raises is not None:
+            raise self._http_raises
+        kind = body.get("type")
+        if kind == "openOrders":
+            return [{"coin": o["coin"], "oid": oid, "cloid": o["cloid"],
+                     "sz": f"{o['sz']}", "limitPx": o["px"]}
+                    for oid, o in self.resting.items()]
+        if kind == "clearinghouseState":
+            if self._unreadable:
+                return {"assetPositions": "illisible"}
+            return {"assetPositions": [
+                {"position": {"coin": self.coin, "szi": f"{self.position}"}}
+            ] if abs(self.position) > 1e-12 else [],
+                "withdrawable": "999.0"}
+        if kind in ("userFills", "userFillsByTime"):
+            return list(self.fills)
+        if kind == "metaAndAssetCtxs":
+            return [{"universe": [{"name": self.coin,
+                                   "szDecimals": self.sz_decimals}]},
+                    [{"markPx": self.mark_px, "midPx": "1.0",
+                      "oraclePx": "2.0"}]]
+        if kind == "orderStatus":
+            return self._status(body)
+        return {}
+
+    def _status(self, body):
+        if getattr(self, "_pending", None) == "unknownOid_once":
+            self._pending = None
+            return {"status": "unknownOid"}
+        cloid = body.get("oid") or body.get("cloid")
+        for oid, ordre in self.resting.items():
+            if cloid in (ordre["cloid"], oid):
+                return {"status": "order", "order": {
+                    "order": {"oid": oid, "cloid": ordre["cloid"],
+                              "origSz": f"{ordre['orig']}",
+                              "sz": f"{ordre['sz']}"},
+                    "status": "open"}}
+        for fill in self.fills:
+            if cloid in (fill["oid"],):
+                return {"status": "order", "order": {
+                    "order": {"oid": fill["oid"], "cloid": None,
+                              "origSz": fill["sz"], "sz": "0.0"},
+                    "status": "filled"}}
+        return {"status": "unknownOid"}
+
+    # -- seam 2 : le signataire -------------------------------------------
+
+    def order(self, coin, buys, qty, px, kind, cloid=None,
+              reduce_only=False):
+        """Un ordre limite. Rend un accusé `resting {oid}` — la forme que
+        `read_order_answer` lit comme acceptée-`resting`."""
+        self.orders.append({"coin": coin, "buys": buys, "qty": qty,
+                            "px": px, "kind": kind, "cloid": cloid,
+                            "reduce_only": reduce_only})
+        self._oid += 1
+        self.resting[self._oid] = {"coin": coin, "cloid": cloid, "sz": qty,
+                                   "orig": qty, "buys": buys, "px": px}
+        answer = _resting(self._oid)
+        self._apply(self._step())
+        return answer
+
+    def market_open(self, coin, buys, qty, px, slippage, cloid=None,
+                    reduce_only=False):
+        """Un ordre au marché — le chemin gelé, celui de L2. Il s'exécute
+        dans la réponse, forme `filled` que le lecteur gelé sait lire."""
+        self.markets.append({"coin": coin, "cloid": cloid, "qty": qty,
+                             "reduce_only": reduce_only})
+        self._oid += 1
+        self.position += qty * (1 if buys else -1)
+        self._tid += 1
+        self.fills.append({"coin": coin, "px": self.mark_px, "sz": f"{qty}",
+                           "oid": self._oid, "tid": self._tid,
+                           "time": self._time, "hash": f"0x{self._tid:064x}"})
+        return {"status": "ok", "response": {"type": "order", "data": {
+            "statuses": [{"filled": {"oid": self._oid, "totalSz": f"{qty}",
+                                     "avgPx": self.mark_px}}]}}}
+
+    def cancel_by_cloid(self, coin, cloid):
+        self.cancels.append({"coin": coin, "cloid": cloid})
+        if getattr(self, "_pending", None) == "cancel_answered_error":
+            self._pending = None
+            return {"status": "ok", "response": {"type": "cancel", "data": {
+                "statuses": [{"error": "Order was never placed, already "
+                                       "canceled, or filled"}]}}}
+        for oid, ordre in list(self.resting.items()):
+            if ordre["cloid"] == cloid:
+                del self.resting[oid]
+        return {"status": "ok", "response": {"type": "cancel", "data": {
+            "statuses": ["success"]}}}
+
+    def withdraw_from_bridge(self, *_a, **_k):
+        self.withdrawals.append(True)
+        return {"status": "err", "response": "User or API Wallet does not "
+                                             "exist."}
+
+
+def _resting(oid):
+    """L'accusé `resting {oid}` — la seule forme que `read_order_answer`
+    rend comme acceptée-`resting`, par opposition à `filled`."""
+    return {"status": "ok", "response": {"type": "order", "data": {
+        "statuses": [{"resting": {"oid": oid}}]}}}
+
+
+def filled(oid, qty, px):
+    """L'accusé `filled` — utile pour la trace « `filled` là où `resting`
+    était requis », dont le prédicat de scénario est FAUX sans que la
+    campagne s'arrête."""
+    return {"status": "ok", "response": {"type": "order", "data": {
+        "statuses": [{"filled": {"oid": oid, "totalSz": f"{qty}",
+                                 "avgPx": px}}]}}}

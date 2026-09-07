@@ -109,19 +109,27 @@ def _probe(**kw):
 # La séquence — celle de la spec, et rien d'autre
 # ============================================================================
 
+def _identites(step) -> dict:
+    """Les identités d'un scénario, par rôle. Le plan porte désormais des
+    INTENTIONS complètes — `cloid`, coin, sens, règles, `reduce_only`,
+    règle d'accusé — et non plus une table de `cloid` : les tests lisent
+    donc ce que le plan dit, pas ce qu'il disait."""
+    return {i["role"]: i["cloid"] for i in step["intentions"]}
+
+
 def test_the_plan_covers_every_class_c_scenario_and_nothing_else():
     """§2quater.6 point 4 — « AUCUNE SONDE HORS CLASSE C ». Un scénario de
     plus serait une sonde que personne n'a autorisée ; un scénario de moins
     serait une propriété dont l'exécuteur dépend et qu'on n'aura pas
     mesurée."""
-    assert tuple(step["scenario"] for step in _probe().plan()) == CLASS_C
+    assert tuple(step["scenario"] for step in _probe().plan) == CLASS_C
 
 
 def test_the_order_of_the_scenarios_is_the_one_the_readings_require():
     """C2 se lit sur les ordres de C1, et C4 exige un accusé perdu comme
     C1d. L'ordre n'est pas cosmétique : il est ce qui rend les mesures
     lisibles les unes par les autres."""
-    order = [step["scenario"] for step in _probe().plan()]
+    order = [step["scenario"] for step in _probe().plan]
     assert order.index("C1a") < order.index("C2")
     assert order.index("C1c") < order.index("C2")
     assert order.index("C1d") < order.index("C4a")
@@ -137,7 +145,7 @@ def test_c3_measures_the_identity_of_c1d_and_no_other():
     rendre opérable. Le test précédent exigeait au contraire que tous les
     `cloid` soient distincts — il protégeait la non-conformité.
     """
-    plan = {step["scenario"]: step["cloids"] for step in _probe().plan()}
+    plan = {step["scenario"]: _identites(step) for step in _probe().plan}
     assert plan["C3"] == plan["C1d"] != {}
 
 
@@ -147,7 +155,7 @@ def test_c1a_and_c1c_carry_their_entry_and_their_reduce_only_close():
     chaque ordre d'entrée et de clôture a son propre `cloid` et son propre
     `oid` ». Sans ces deux identités, l'ensemble P de C2 ne peut pas
     contenir d'`oid` reduce-only."""
-    plan = {step["scenario"]: step["cloids"] for step in _probe().plan()}
+    plan = {step["scenario"]: _identites(step) for step in _probe().plan}
     for name in ("C1a", "C1c"):
         assert set(plan[name]) == {"open", "close"}, name
         assert plan[name]["open"] != plan[name]["close"], name
@@ -156,7 +164,7 @@ def test_c1a_and_c1c_carry_their_entry_and_their_reduce_only_close():
 def test_c2_is_a_reading_and_carries_no_order_of_its_own():
     """§5.3 et §5.8 — C2 est une LECTURE sur les `oid` de C1a et C1c, et
     « un `oid` ne figure que dans un seul scénario »."""
-    plan = {step["scenario"]: step["cloids"] for step in _probe().plan()}
+    plan = {step["scenario"]: _identites(step) for step in _probe().plan}
     assert plan["C2"] == {}
 
 
@@ -164,25 +172,75 @@ def test_no_identity_is_shared_except_the_one_c3_borrows_from_c1d():
     """Toutes les autres identités restent distinctes : deux scénarios sous
     un même `cloid` seraient indiscernables dans les mesures, et le noyau
     refuserait le second envoi (P8)."""
-    plan = {step["scenario"]: step["cloids"] for step in _probe().plan()}
+    plan = {step["scenario"]: _identites(step) for step in _probe().plan}
     tous = [(name, cloid) for name, ids in plan.items()
             for cloid in ids.values() if name != "C3"]
     assert len({c for _n, c in tous}) == len(tous), tous
     assert all(isinstance(c, str) and c.startswith("0x") for _n, c in tous)
 
 
+def test_a_resting_intention_carries_a_tif_that_can_rest():
+    """§1bis de l'addendum — `Ioc` est exclu : un ordre
+    immédiat-ou-annulé ne repose JAMAIS, et un scénario dont le prédicat
+    exige `resting` ne pourrait pas être vrai. Le plan ne se construit pas
+    sur un `tif` hors table."""
+    for step in _probe().plan:
+        for intention in step["intentions"]:
+            if intention["reduce_only"]:
+                assert intention["tif"] is None, intention
+            else:
+                assert intention["tif"] in R.RESTING_TIF, intention
+
+
+def test_the_plan_refuses_to_build_on_a_tif_that_cannot_rest(monkeypatch):
+    """… et ce n'est pas une convention d'écriture : le plan REFUSE. Une
+    table qu'on peut changer sans que rien ne proteste n'est pas fermée.
+    """
+    faussee = dict(R.INTENTIONS)
+    faussee["C1b"] = (("open", 1, False, "kept", "Ioc"),)
+    monkeypatch.setattr(R, "INTENTIONS", faussee)
+    with pytest.raises(ExecutionRefusal) as leve:
+        _probe()
+    assert "Ioc" in str(leve.value)
+
+
+def test_an_opening_prices_off_the_mark_and_a_close_is_a_reduce_only_market():
+    """LES RÈGLES, PAS LES NOMBRES. Une quantité ou un prix écrits dans le
+    plan seraient des faits de marché inventés hors ligne ; le plan dit
+    LAQUELLE des règles s'applique, et la valeur se résout à l'exécution.
+    """
+    for step in _probe().plan:
+        for intention in step["intentions"]:
+            assert intention["quantity_rule"] == R.QUANTITY_RULE
+            attendue = (R.PRICE_RULE_CLOSE if intention["reduce_only"]
+                        else R.PRICE_RULE_OPEN)
+            assert intention["price_rule"] == attendue, intention
+            for cle, valeur in intention.items():
+                if cle == "reduce_only":
+                    continue
+                assert not isinstance(valeur, bool), (cle, valeur)
+
+
+def test_the_delivery_rule_is_a_closed_string_never_a_boolean():
+    """§3.4 — `kept` ou `discarded`, et rien d'autre. Un booléen serait une
+    conclusion déguisée en donnée, et la ligne `plan` le refuserait."""
+    valeurs = {i["delivery"] for s in _probe().plan for i in s["intentions"]}
+    assert valeurs <= {"kept", "discarded"}
+    assert "discarded" in valeurs, "aucun accusé perdu : C1d n'a rien à voir"
+
+
 def test_the_plan_is_deterministic():
     """Un plan tiré au sort ne se rejoue pas, et une mesure qu'on ne peut
     pas rejouer ne vaut que pour l'exécution qui l'a produite."""
-    assert _probe().plan() == _probe().plan()
+    assert _probe().plan == _probe().plan
 
 
 def test_two_networks_never_share_an_identity():
     """Une mesure de testnet et une mesure de mainnet qui partageraient un
     `cloid` seraient impossibles à distinguer dans le registre."""
     def cloids(network):
-        return {c for s in _probe(network=network).plan()
-                for c in s["cloids"].values()}
+        return {i["cloid"] for s in _probe(network=network).plan
+                for i in s["intentions"]}
 
     assert cloids("testnet").isdisjoint(cloids("mainnet"))
 
@@ -223,7 +281,7 @@ def test_the_constructor_accepts_exactly_what_is_written_and_nothing_else():
 #: version L3-1 exigeait l'ensemble VIDE partout ; L3-2 ouvre `attempt` sur
 #: `report`, et rien d'autre. L'écrire ici est ce qui oblige à venir le
 #: relire le jour où une seconde porte s'ouvrirait.
-PUBLIC_METHODS = {"plan": set(), "report": {"attempt"}}
+PUBLIC_METHODS = {"report": {"attempt"}}
 
 
 def test_no_public_method_of_the_probe_takes_anything_unwritten():
@@ -273,6 +331,11 @@ MODULE_CALLABLES = {
     "client_id": {"candidate", "coin", "boundary", "intent"},
     "ExecutionRefusal": {"message", "outcome"},
     "Path": {"args", "kwargs"},
+    # `MappingProxyType` est la vue en lecture seule qui rend le plan
+    # IMMUABLE. C'est un type de la bibliothèque standard, sans signature
+    # introspectable — il est écrit ici plutôt qu'exclu par un filtre, et
+    # ce fichier a déjà payé une fois pour avoir filtré au lieu d'écrire.
+    "MappingProxyType": None,
 }
 
 
@@ -280,9 +343,17 @@ def test_no_public_callable_of_the_module_is_a_back_door():
     """Et il n'y a pas de porte dérobée au niveau du module non plus —
     aucune, pas seulement celles qui viennent des modules qu'on avait pensé
     à regarder."""
-    found = {name: set(inspect.signature(member).parameters) - {"self"}
-             for name, member in vars(R).items()
-             if not name.startswith("_") and callable(member)}
+    found = {}
+    for name, member in vars(R).items():
+        if name.startswith("_") or not callable(member):
+            continue
+        try:
+            found[name] = set(inspect.signature(member).parameters) - {"self"}
+        except ValueError:
+            # Un type natif sans signature : on l'inscrit quand même, avec
+            # `None`. L'exclure serait le filtre implicite que ce test
+            # existe pour interdire.
+            found[name] = None
     assert found == MODULE_CALLABLES, sorted(
         set(found) ^ set(MODULE_CALLABLES)) or [
             (n, sorted(found[n] ^ MODULE_CALLABLES[n]))
@@ -328,7 +399,7 @@ def test_the_probe_reaches_no_exchange():
     clé, sans réseau et sans argent — et un objet qui peut appeler
     l'exchange finit par l'appeler."""
     probe = _probe()
-    probe.plan()
+    probe.plan
     probe.report()
     assert not hasattr(probe, "transport")
 

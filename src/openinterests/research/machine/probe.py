@@ -34,9 +34,12 @@ l'appeler.
 from __future__ import annotations
 
 import datetime
+import hashlib
+import json
 import subprocess
 import time
 from pathlib import Path
+from types import MappingProxyType
 
 from . import transcript
 from .execution import ExecutionRefusal, client_id
@@ -83,23 +86,72 @@ WHAT = {
             "puis après un redémarrage avec position ouverte",
 }
 
-#: LES IDENTITÉS DE CHAQUE SCÉNARIO, et elles ne sont pas toutes de même
-#: nature (contrat §5.2, §5.3, §5.8) :
+#: L'INSTRUMENT DE LA SONDE, ET IL EST UNIQUE. Une seule monnaie rend la
+#: borne de §5.1 vérifiable d'une lecture : « position nulle sur le coin du
+#: plan ». Deux instruments demanderaient deux bornes par scénario et
+#: doubleraient la surface sans rien mesurer de plus.
+COIN = "ETH"
+
+#: LA TABLE DES INTENTIONS, GELÉE. Ce que la ligne `plan` de §3.2 exige,
+#: par intention : rôle, sens, RÈGLE de quantité, RÈGLE de prix,
+#: `reduce_only`, et la règle d'accusé.
 #:
-#:   - C1a et C1c portent DEUX intentions — l'ouverture et sa clôture
-#:     reduce-only. La clôture est « une intention supplémentaire à
-#:     l'intérieur du scénario, jamais un nouveau scénario », et chacune a
-#:     son propre `cloid`. Sans elles, l'ensemble P de C2 ne peut contenir
-#:     aucun `oid` reduce-only ;
-#:   - C2 est une LECTURE sur les `oid` de C1a et C1c : elle ne porte aucun
-#:     ordre, et « un `oid` ne figure que dans un seul scénario » ;
-#:   - C3 est une LATENCE mesurée « sur le `cloid` de C1d UNIQUEMENT » : il
-#:     n'a pas d'identité propre, il EMPRUNTE celle de C1d.
-ROLES = {"C1a": ("open", "close"), "C1b": ("open",),
-         "C1c": ("open", "close"), "C1d": ("open",),
-         "C2": (), "C3": (),
-         "C4a": ("open",), "C4b": ("open",), "C4c": ("open",),
-         "flat": ("open",)}
+#: DES RÈGLES, PAS DES NOMBRES. Une quantité ou un prix écrits ici seraient
+#: des faits de marché inventés hors ligne ; ce sont les seules valeurs que
+#: cette unité ne peut pas connaître. La règle se résout à l'exécution, sur
+#: ce que l'exchange sert, et le plan dit LAQUELLE — c'est ce qui le rend
+#: relisible sans être un mensonge.
+#:
+#: `delivery` EST UNE CHAÎNE FERMÉE, jamais un booléen (§3.4) : `kept`
+#: l'accusé est rendu à L1, `discarded` il est jeté AU PORT — l'accusé
+#: perdu de C1d et C4a–c, produit sans mentir au transcript.
+INTENTIONS = {
+    "C1a": (("open", 1, False, "kept", "Alo"),
+            ("close", -1, True, "kept", None)),
+    "C1b": (("open", 1, False, "kept", "Alo"),),
+    "C1c": (("open", 1, False, "kept", "Alo"),
+            ("close", -1, True, "kept", None)),
+    "C1d": (("open", 1, False, "discarded", "Alo"),),
+    "C2": (),
+    "C3": (),
+    "C4a": (("open", 1, False, "discarded", "Alo"),),
+    "C4b": (("open", 1, False, "discarded", "Alo"),),
+    "C4c": (("open", 1, False, "discarded", "Alo"),),
+    "flat": (("open", 1, False, "discarded", "Alo"),),
+}
+
+#: Les règles, nommées une fois. Un ordre `resting` est ce que C1a, C1b,
+#: C1c et C4a exigent et que le transport gelé n'envoie pas : le port du
+#: pilote le construit, avec le signataire partagé.
+QUANTITY_RULE = "minimum_notional"
+PRICE_RULE_OPEN = "mark_px_times_factor"
+PRICE_RULE_CLOSE = "reduce_only_market"
+
+#: LE NOTIONNEL MINIMAL, en dollars. Classe A : la quantité est le plus
+#: petit multiple du pas `szDecimals` dont le notionnel au `markPx` LU
+#: atteint ce seuil. Ce n'est pas un fait de marché — c'est une contrainte
+#: documentée de l'exchange, et la quantité, elle, se dérive.
+MIN_NOTIONAL_USD = 10.0
+
+#: LE FACTEUR DE LA RÈGLE PASSIVE, par sens. Il éloigne le prix limite du
+#: prix de marque du côté qui ne traverse pas.
+#:
+#: IL NE GARANTIT RIEN. Aucune règle de dérivation ne prouve qu'un ordre ne
+#: traverse pas le carnet : elle produit un prix conforme aux contraintes
+#: documentées, et ce que l'exchange en fait se lit dans sa réponse, pas
+#: dans le calcul.
+PASSIVE_FACTOR = {1: 0.5, -1: 1.5}
+
+#: LES DEUX `tif` ADMIS POUR UNE INTENTION `resting`. `Ioc` est exclu : un
+#: ordre immédiat-ou-annulé ne repose jamais. Avec `Alo`, un ordre qui
+#: aurait matché peut être annulé ou rejeté ; avec `Gtc`, il peut matcher.
+#: Ni l'un ni l'autre n'établit quoi que ce soit avant la réponse.
+RESTING_TIF = ("Alo", "Gtc")
+
+#: LES RÔLES, DÉRIVÉS DE LA TABLE — jamais recopiés à côté d'elle. Deux
+#: listes du même fait divergent le jour où l'une bouge.
+ROLES = {nom: tuple(role for role, _s, _r, _d, _t in intentions)
+         for nom, intentions in INTENTIONS.items()}
 
 #: Les scénarios qui n'ont pas d'identité propre parce qu'ils se lisent sur
 #: celle d'un autre.
@@ -155,27 +207,88 @@ class Probe:
         #: inexistant, ni un commit différent du code qu'il publie.
         self.commit = _head()
         self.run = run or f"{network}-{int(now())}"
+        #: LE PLAN EST GELÉ ICI, ET NULLE PART AILLEURS.
+        self._plan = self._build_the_plan()
+        self._plan_sha256 = hashlib.sha256(
+            json.dumps([dict(pas, intentions=[dict(i) for i in
+                                              pas["intentions"]])
+                        for pas in self._plan],
+                       sort_keys=True, ensure_ascii=False)
+            .encode("utf-8")).hexdigest()
 
-    def plan(self) -> list:
-        """La séquence, avec une identité par scénario.
+    @property
+    def plan(self) -> tuple:
+        """LE PLAN, CALCULÉ UNE FOIS ET IMMUABLE.
 
-        L'identité dérive du réseau : une mesure de testnet et une mesure de
-        mainnet qui partageraient un `cloid` seraient impossibles à
-        distinguer dans le registre. Elle dérive aussi du RÔLE : l'ouverture
-        et la clôture reduce-only d'un même scénario sont deux ordres, donc
-        deux identités.
+        Il est construit à l'ouverture de la sonde et rendu tel quel : le
+        recalculer donnerait deux objets du même fait, et rien ne
+        garantirait qu'ils coïncident — c'est le défaut que la revue de
+        conception a nommé, et il se ferme en n'ayant plus qu'un objet.
 
-        Et C3 n'en a pas : il emprunte celle de C1d, parce qu'il mesure la
-        latence de ce chemin-là et d'aucun autre (§5.4, §5.8).
+        Les identités suivent la FORMULE DE L1, `client_id`, avec le réseau
+        porté par l'étiquette. C'est la seule façon que les `cloid` du plan
+        soient ceux que le journal écrit : un ordre dont le `cloid` n'est
+        pas celui de L1 est invisible à l'inventaire, donc à la mise à plat,
+        donc aux faits de §6.4.
+
+        Et C3 n'a pas d'identité propre : il EMPRUNTE celle de C1d, parce
+        qu'il mesure la latence de ce chemin-là et d'aucun autre (§5.4).
         """
-        own = {name: {role: client_id(self.candidate,
-                                      f"probe:{self.network}:{role}",
-                                      index, name)
-                      for role in ROLES[name]}
-               for index, name in enumerate(SCENARIOS)}
-        return [{"scenario": name, "what": WHAT[name],
-                 "cloids": dict(own[BORROWS.get(name, name)])}
-                for name in SCENARIOS]
+        return self._plan
+
+    @property
+    def plan_sha256(self) -> str:
+        """L'empreinte du plan. C'est ELLE qui prouve que les consommateurs
+        — préconditions, genesis, lignes `plan`, exécution, rapport —
+        parlent du même objet, et non un commentaire qui l'affirme."""
+        return self._plan_sha256
+
+    @property
+    def label(self) -> str:
+        """L'ÉTIQUETTE, ET C'EST ELLE QUE L1 DOIT PORTER.
+
+        `Executor` dérive lui-même ses `cloid` avec `client_id(candidat,
+        coin, frontière, intention)`. Pour que les identités du plan soient
+        CELLES QUE LE JOURNAL ÉCRIT — condition sans laquelle l'ordre est
+        invisible à l'inventaire de la mise à plat —, le candidat de
+        l'exécuteur doit être cette étiquette, et pas le nom du candidat.
+        Le réseau y est porté : deux réseaux ne partagent aucun `cloid`.
+        """
+        return f"probe:{self.network}:{self.candidate}"
+
+    def _build_the_plan(self) -> tuple:
+        etiquette = self.label
+        propres = {}
+        for index, nom in enumerate(SCENARIOS):
+            propres[nom] = tuple(
+                MappingProxyType({
+                    "cloid": client_id(etiquette, COIN, index, role),
+                    "coin": COIN, "side": side, "role": role,
+                    "quantity_rule": QUANTITY_RULE,
+                    "price_rule": (PRICE_RULE_CLOSE if reduce_only
+                                   else PRICE_RULE_OPEN),
+                    "reduce_only": reduce_only, "delivery": delivery,
+                    "tif": tif})
+                for role, side, reduce_only, delivery, tif
+                in INTENTIONS[nom])
+        etapes = tuple(
+            MappingProxyType({"scenario": nom, "what": WHAT[nom],
+                              "intentions": propres[BORROWS.get(nom, nom)]})
+            for nom in SCENARIOS)
+        # LE `tif` D'UNE INTENTION `resting` EST FERMÉ, et le plan ne se
+        # construit pas s'il ne l'est pas : un ordre immédiat-ou-annulé ne
+        # repose jamais, et laisser passer `Ioc` produirait un scénario
+        # dont le prédicat ne peut pas être vrai.
+        for role, _s, reduce_only, _d, tif in sum(INTENTIONS.values(), ()):
+            if not reduce_only and tif not in RESTING_TIF:
+                raise ExecutionRefusal(
+                    f"`tif` {tif!r} hors de {RESTING_TIF} pour une intention "
+                    f"`resting` : le plan ne se construit pas dessus")
+        if not etapes:
+            raise ExecutionRefusal(
+                "plan vide : une campagne sans scénario rendrait un vert "
+                "produit par absence totale d'activité")
+        return etapes
 
     def report(self, attempt=None) -> dict:
         """Le rapport publié : les cinq champs, le plan, la tentative LUE,
@@ -201,8 +314,9 @@ class Probe:
                 "date": datetime.datetime.fromtimestamp(
                     self._now(), datetime.timezone.utc)
                 .strftime("%Y-%m-%dT%H:%M:%SZ"),
-                "scenarios": [{**step, "status": NOT_MEASURED}
-                              for step in self.plan()],
+                "plan_sha256": self._plan_sha256,
+                "scenarios": [{**dict(step), "status": NOT_MEASURED}
+                              for step in self._plan],
                 "complete": False, "passed": False}
 
 
