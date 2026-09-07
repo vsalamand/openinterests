@@ -1251,8 +1251,20 @@ def _unreadable_results(repo: Path) -> list:
         published = json.loads(artefact.read_text(encoding="utf-8"))
     except ValueError:
         return [f"{artefact.name} est illisible"]
+    return _unreadable(published.get("results", ()))
+
+
+def _unreadable(results) -> list:
+    """Les résultats dont le résumé et la liste se contredisent.
+
+    UNE SEULE FONCTION POUR LES DEUX CHEMINS, et c'est le point. Elle juge
+    aussi bien les résultats qu'on vient de MESURER que ceux qui sont
+    PUBLIÉS : deux implémentations de la même question divergeraient le jour
+    où l'une est corrigée et pas l'autre — le défaut que ce dépôt paie en
+    boucle, et que ce garde existe justement pour attraper.
+    """
     problems = []
-    for n, result in enumerate(published.get("results", ()), 1):
+    for n, result in enumerate(results, 1):
         annonce = _announced_falls(result.get("result", ""))
         nommes = len(result.get("tests_that_fell", ()))
         if annonce is None or annonce != nommes:
@@ -1435,6 +1447,22 @@ def run() -> dict:
                 "result": out["summary"]})
             flag = "vue" if out["fallen"] else "SURVÉCUE"
             print(f"  {mutation['property']}  {flag:9} {mutation['what']}")
+
+    # ET LE VERDICT PRODUIT EST VÉRIFIÉ AVANT D'ÊTRE RENDU.
+    #
+    # Le garde de l'incident du 2026-09-06 — un résumé pytest illisible à
+    # cause de la couleur — s'applique ICI, sur ce qu'on vient de mesurer,
+    # et pas sur l'artefact d'entrée : celui-là est précisément ce qu'on
+    # remplace, et l'y opposer laisserait le dépôt coincé avec un chiffre
+    # faux qu'on ne pourrait plus corriger. Le contrôle porte donc sur la
+    # SORTIE, où il est utile, et `check_anchors()` le refait sur le
+    # fichier publié à chaque exécution de la suite. Même fonction dans les
+    # deux cas.
+    illisibles = _unreadable(results)
+    if illisibles:
+        raise SystemExit(
+            "VERDICT ILLISIBLE dans la campagne qu'on vient de mesurer — "
+            "rien n'est écrit :\n  " + "\n  ".join(illisibles))
 
     survivors = [r for r in results if not r["detected"]]
     return {"generated": datetime.datetime.now(datetime.timezone.utc)
