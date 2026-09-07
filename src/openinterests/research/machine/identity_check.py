@@ -28,6 +28,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from .execution import ExecutionRefusal
+
 #: Les deux verdicts LOCAUX, et ils ne parlent que du local.
 LOCAL_PASS = "LOCAL_IDENTITY_PASS"
 LOCAL_BLOCK = "LOCAL_IDENTITY_BLOCK"
@@ -85,7 +87,32 @@ def _key_is_usable(raw) -> "str | None":
     return None
 
 
-def check(*, env, derive) -> dict:
+def _account_is_usable(raw) -> "str | None":
+    """La raison pour laquelle cette chaîne n'est pas une adresse, ou `None`.
+
+    Le contrôle portait sur la CLÉ seulement : `HL_ACCOUNT_ADDRESS` pouvait
+    valoir n'importe quoi — un mot, une adresse tronquée, un zéro — et rien
+    ne l'arrêtait avant qu'un transcript le publie. Une mesure qui nomme un
+    compte qui n'existe pas ne se revérifie pas, et « la variable est
+    remplie » n'est pas « la variable est exploitable ».
+    """
+    text = str(raw or "").strip()
+    text = text[2:] if text.lower().startswith("0x") else text
+    if not text:
+        return "HL_ACCOUNT_ADDRESS est vide"
+    if len(text) != 40:
+        return (f"HL_ACCOUNT_ADDRESS fait {len(text)} caractères "
+                f"hexadécimaux au lieu de 40")
+    try:
+        valeur = int(text, 16)
+    except ValueError:
+        return "HL_ACCOUNT_ADDRESS n'est pas hexadécimal"
+    if valeur == 0:
+        return "HL_ACCOUNT_ADDRESS vaut zéro, qui ne désigne aucun compte"
+    return None
+
+
+def check(*, env, derive=None) -> dict:
     """Les preuves LOCALES, et rien d'autre.
 
     `derive` est injectée — c'est la frontière. Les tests ne touchent donc
@@ -94,11 +121,27 @@ def check(*, env, derive) -> dict:
     de dériver, sinon une chaîne quelconque atteindrait une bibliothèque de
     cryptographie et son message d'erreur porterait la valeur.
     """
+    # LE SEAM EST EXIGÉ, ET SON ABSENCE SE DIT. Un paramètre obligatoire
+    # aurait rendu une `TypeError` nue ; pire, un défaut valant la VRAIE
+    # dérivation aurait chargé une bibliothèque de cryptographie sur un
+    # chemin où personne ne l'a demandée. Ni l'un ni l'autre : un refus
+    # nommé, avant tout import.
+    if derive is None:
+        raise ExecutionRefusal(
+            "aucun seam de dérivation injecté — ce contrôle ne charge pas de "
+            "bibliothèque de son propre chef ; passer `derive=default_derive` "
+            "pour la vraie dérivation")
+
     why, agent = [], None
     for name in REQUIRED:
         if not str(env.get(name, "") or "").strip():
             why.append(f"{name} est absente ou vide de l'environnement")
     compte = _address(env.get("HL_ACCOUNT_ADDRESS"))
+    if str(env.get("HL_ACCOUNT_ADDRESS", "") or "").strip():
+        mauvaise_adresse = _account_is_usable(env.get("HL_ACCOUNT_ADDRESS"))
+        if mauvaise_adresse:
+            why.append(mauvaise_adresse)
+            compte = ""
 
     if "HL_AGENT_KEY" not in [n for n in REQUIRED
                               if not str(env.get(n, "") or "").strip()]:

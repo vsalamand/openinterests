@@ -1297,6 +1297,35 @@ def _departures(tree) -> list:"""},
      "old": """    return {"ran": True, "proven": position == 0 or position == 0.0,""",
      "new": """    return {"ran": True, "proven": True,"""},
 
+    {"property": "L3-OUTILS", "file": K,
+     "what": "la forme de l'adresse de compte n'est plus contrôlée",
+     "old": """        if mauvaise_adresse:""",
+     "new": """        if False:"""},
+
+    {"property": "L3-OUTILS", "file": K,
+     "what": "le seam de dérivation n'est plus exigé",
+     "old": """    if derive is None:
+        raise ExecutionRefusal(""",
+     "new": """    if False:
+        raise ExecutionRefusal("""},
+
+    {"property": "L3-OUTILS", "file": Q,
+     "what": "un résultat de scénario non interprétable est accepté",
+     "old": """            if not isinstance(resultat, dict):""",
+     "new": """            if False:"""},
+
+    {"property": "L3-OUTILS", "file": Q,
+     "what": "une campagne sans mécanisme de scénario rend quand même RUN",
+     "old": """    if scenario is None:
+        raise ExecutionRefusal(""",
+     "new": """    if False:
+        raise ExecutionRefusal("""},
+
+    {"property": "L3-OUTILS", "file": Q,
+     "what": "un compte placeholder atteint le transcript",
+     "old": """    if not compte or compte in (ZERO_ACCOUNT, f"0x{'0' * 40}"):""",
+     "new": """    if False:"""},
+
     {"property": "L3-OUTILS", "file": Q,
      "what": "la vraie sonde est construite avant les refus lisibles",
      "old": """    squelette = {"verdict": BLOCK, "state": RUNNING, "dry_run": dry_run,""",

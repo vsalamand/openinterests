@@ -89,6 +89,11 @@ def _sonde(network="testnet"):
 
 
 def _run(tmp_path, **kw):
+    #: UN MÉCANISME DE SCÉNARIO PAR DÉFAUT. Le pilote REFUSE désormais de
+    #: tourner sans : une campagne qui n'exerce rien rendrait un vert
+    #: indiscernable d'une campagne complète. Les tests qui veulent une
+    #: séquence particulière passent le leur.
+    kw.setdefault("scenario", lambda nom, **_k: {"ok": True})
     kw.setdefault("probe", _sonde(kw.get("network", "testnet")))
     kw.setdefault("network", "testnet")
     kw.setdefault("candidate", CAND)
@@ -140,8 +145,12 @@ def test_mainnet_is_refused_before_any_signer_exists(tmp_path, reseau):
     construit : un signataire qui existe est un signataire qui peut
     partir."""
     transport = Transport()
-    with pytest.raises(ExecutionRefusal):
+    with pytest.raises(ExecutionRefusal) as leve:
         _run(tmp_path, network=reseau, transport=transport)
+    # LE REFUS NOMME LE RÉSEAU. « Une exception a été levée » laisserait
+    # n'importe quel autre refus tenir sa place, et le test passerait pour
+    # une raison qui n'est pas la sienne.
+    assert "refusé" in str(leve.value) and reseau.lower() in str(leve.value)
     assert transport.appels == []
 
 
@@ -385,7 +394,8 @@ def test_without_an_injected_probe_the_real_one_is_built_and_reads_head(
     with pytest.raises(ExecutionRefusal) as leve:
         PR.run(network="testnet", candidate=CAND, env=_env(), derive=_derive,
                dependencies=_pins(), directory=tmp_path / "t",
-               transport=Transport(), out=lambda *_a: None)
+               transport=Transport(), scenario=lambda n, **_k: {"ok": True},
+               out=lambda *_a: None)
     # LE REFUS DOIT ÊTRE CELUI DE L'ARBRE, pas un autre. La campagne l'a
     # montré : se contenter d'exiger « une exception » laissait le refus du
     # commit fictif prendre la place de celui de HEAD — deux causes, un
@@ -401,8 +411,8 @@ def test_a_placeholder_commit_never_reaches_a_transcript(tmp_path):
     with pytest.raises(ExecutionRefusal) as leve:
         PR.run(network="testnet", candidate=CAND, env=_env(), derive=_derive,
                dependencies=_pins(), directory=tmp_path / "t",
-               transport=transport, probe=PR._bare_probe(CAND, "testnet",
-                                                         "0x0"),
+               transport=transport, scenario=lambda n, **_k: {"ok": True},
+               probe=PR._bare_probe(CAND, "testnet", COMPTE),
                out=lambda *_a: None)
     assert "commit non exploitable" in str(leve.value)
     assert transport.appels == [], "le transport a été touché malgré le refus"
@@ -474,3 +484,180 @@ def test_a_departed_tree_never_hides_the_actionable_refusals(tmp_path,
     assert report["verdict"] == PR.BLOCK
     assert any("HL_AGENT_KEY" in raison for raison in report["why"])
     assert any("épingl" in raison for raison in report["why"])
+
+
+def test_a_campaign_with_no_scenario_mechanism_is_refused(tmp_path):
+    """UNE CAMPAGNE QUI N'EXERCE RIEN NE REND PAS `RUN`.
+
+    Sans mécanisme injecté, la boucle ne touchait aucun transport, ne
+    pouvait jamais lever, et la campagne finissait sur `RUN` avec dix noms
+    « tentés » — indiscernable d'une campagne où les dix scénarios ont
+    réellement tourné. Vert parce que rien n'a été mesuré : le motif des
+    sept défauts du 13 août.
+    """
+    transport = Transport()
+    with pytest.raises(ExecutionRefusal) as leve:
+        PR.run(network="testnet", candidate=CAND, env=_env(), derive=_derive,
+               dependencies=_pins(), directory=tmp_path / "t",
+               transport=transport, probe=_sonde(), out=lambda *_a: None)
+    assert "n'exerce rien" in str(leve.value)
+    assert transport.appels == []
+
+
+@pytest.mark.parametrize("compte", [
+    "0x0", "0x" + "0" * 40, "pas-une-adresse", "0x" + "a" * 39, "0x" + "z" * 40,
+])
+def test_an_account_without_a_usable_form_is_a_readable_block(tmp_path,
+                                                              compte):
+    """§3.3 — « la variable est remplie » n'est pas « la variable est
+    exploitable ».
+
+    Le contrôle portait sur la CLÉ seulement : le compte pouvait valoir un
+    mot, une adresse tronquée ou un zéro, et rien ne l'arrêtait avant qu'un
+    transcript le publie. C'est un BLOCK LISIBLE — pas une exception —
+    parce que c'est une précondition, et qu'un opérateur doit lire ce qu'il
+    doit corriger.
+    """
+    transport = Transport()
+    report = _run(tmp_path, transport=transport,
+                  env=_env(HL_ACCOUNT_ADDRESS=compte))
+    assert report["verdict"] == PR.BLOCK
+    assert any("HL_ACCOUNT_ADDRESS" in raison for raison in report["why"])
+    assert transport.appels == []
+
+
+def test_a_placeholder_account_is_refused_even_if_identity_let_it_pass(
+        tmp_path, monkeypatch):
+    """LA SECONDE LIGNE DE DÉFENSE, et elle doit exister.
+
+    Le contrôle d'identité attrape une adresse malformée en amont. Si un
+    jour il laisse passer un placeholder — parce qu'il a changé, parce
+    qu'on l'a contourné —, le pilote refuse quand même avant d'ouvrir le
+    transcript. Le refus posé sur le commit avait ce symétrique manquant.
+    """
+    def identite_trop_permissive(**_kw):
+        return {"local": I.LOCAL_PASS, "why": [], "agent_address": AGENT,
+                "account_address": "0x0", "distinct": True,
+                "testnet_authorization": I.TESTNET_NOT_RUN}
+
+    monkeypatch.setattr(I, "check", identite_trop_permissive)
+    transport = Transport()
+    with pytest.raises(ExecutionRefusal) as leve:
+        PR.run(network="testnet", candidate=CAND, env=_env(), derive=_derive,
+               dependencies=_pins(), directory=tmp_path / "t",
+               transport=transport, scenario=lambda n, **_k: {"ok": True},
+               probe=_sonde(), out=lambda *_a: None)
+    assert "compte non exploitable" in str(leve.value)
+    assert transport.appels == []
+
+
+def test_the_account_is_checked_before_the_real_probe_is_built(tmp_path,
+                                                               monkeypatch):
+    """§7 — TOUTES les préconditions AVANT la vraie sonde. Ici l'arbre
+    s'écarte de sa tête ET le compte est un placeholder : c'est le compte
+    qui doit être nommé, parce que sa vérification précède la construction
+    qui lit HEAD."""
+    from openinterests.research.machine import probe as R
+
+    def identite_trop_permissive(**_kw):
+        return {"local": I.LOCAL_PASS, "why": [], "agent_address": AGENT,
+                "account_address": "0x0", "distinct": True,
+                "testnet_authorization": I.TESTNET_NOT_RUN}
+
+    def refuse(*_a, **_k):
+        raise ExecutionRefusal("l'arbre s'écarte de sa tête")
+
+    monkeypatch.setattr(I, "check", identite_trop_permissive)
+    monkeypatch.setattr(R, "_head", refuse)
+    with pytest.raises(ExecutionRefusal) as leve:
+        PR.run(network="testnet", candidate=CAND, env=_env(), derive=_derive,
+               dependencies=_pins(), directory=tmp_path / "t",
+               transport=Transport(), scenario=lambda n, **_k: {"ok": True},
+               out=lambda *_a: None)
+    assert "compte non exploitable" in str(leve.value), leve.value
+
+
+# ============================================================================
+# UN `RUN` EXIGE DES RÉSULTATS, PAS DES APPELS QUI NE LÈVENT PAS
+# ============================================================================
+
+@pytest.mark.parametrize("rendu", [None, "ok", 1, [], object()])
+def test_a_scenario_that_returns_nothing_interpretable_blocks(tmp_path,
+                                                              rendu):
+    """§5 — ne rien lever n'est pas avoir mesuré.
+
+    Un mécanisme qui rend `None` — parce qu'il n'est pas écrit, parce qu'il
+    a avalé son erreur — laissait la campagne finir sur `RUN` avec dix noms
+    « tentés », indiscernable d'une campagne complète.
+    """
+    report = _run(tmp_path, transport=Transport(),
+                  scenario=lambda nom, **_k: rendu)
+    assert report["verdict"] == PR.BLOCK
+    assert report["state"] == PR.ARMED
+    assert report["armed_on"] == "C1a"
+    assert report["results"] == {}
+
+
+def test_a_run_verdict_carries_the_results_of_every_scenario(tmp_path):
+    """… et le jumeau : un `RUN` porte un résultat interprétable POUR
+    CHACUN des dix. Sans lui, « aucun résultat » et « dix résultats » se
+    liraient pareil."""
+    report = _run(tmp_path, transport=Transport(),
+                  scenario=lambda nom, **_k: {"ok": True, "scenario": nom})
+    assert report["verdict"] == PR.RUN
+    assert sorted(report["results"]) == sorted(PR.SCENARIOS)
+    assert all(isinstance(v, dict) for v in report["results"].values())
+
+
+# ============================================================================
+# LE VERDICT D'AUTORISATION A UNE SEULE SOURCE
+# ============================================================================
+
+def test_the_testnet_verdict_has_exactly_one_source(tmp_path):
+    """§2 — une seconde définition divergerait le jour où l'une bouge. Le
+    pilote n'en écrit aucune : il IMPORTE celle du contrôle d'identité, et
+    ce test refuse toute chaîne `TESTNET…` née dans `probe_run`."""
+    # LE MOT SEUL NE SUFFIT PAS À DÉSIGNER UN VERDICT : `ALLOWED_NETWORK`
+    # vaut « testnet » et n'est pas une autorisation. Ce qu'on cherche est
+    # une chaîne de la FORME d'un verdict d'autorisation.
+    propres = {v for k, v in vars(PR).items()
+               if isinstance(v, str) and "TESTNET_AUTHORIZATION" in v.upper()}
+    assert propres <= {I.TESTNET_NOT_RUN}, sorted(propres)
+    report = _run(tmp_path, transport=Transport())
+    assert report["identity"]["testnet_authorization"] is I.TESTNET_NOT_RUN
+
+
+# ============================================================================
+# CE QUI ATTEINT LE TRANSCRIPT EST CE QUI A TOURNÉ
+# ============================================================================
+
+def test_the_transcript_genesis_names_the_real_commit_and_account(tmp_path):
+    """§3 — le genesis lie le code, le compte et la tentative. Vérifier que
+    les placeholders sont REFUSÉS ne dit pas que les vraies valeurs sont
+    ÉCRITES : ce sont deux propriétés, et seule la seconde rend une
+    tentative rattachable."""
+    import json
+    directory = tmp_path / "tentative"
+    _run(tmp_path, transport=Transport(), directory=directory)
+    lignes = [json.loads(l) for l
+              in (directory / "transcript.jsonl")
+              .read_text(encoding="utf-8").splitlines() if l]
+    genesis = lignes[0]
+    assert genesis["kind"] == "genesis"
+    assert genesis["code_sha256"] == COMMIT
+    assert genesis["account"] == COMPTE
+    assert genesis["network"] == "testnet"
+    assert genesis["attempt"] == PR.ATTEMPT_ID
+
+
+def test_the_derivation_seam_is_required_and_loads_no_library():
+    """§6 — l'absence du seam échoue EXPLICITEMENT, et sans charger la
+    bibliothèque réelle. Un paramètre obligatoire aurait rendu une
+    `TypeError` nue ; un défaut valant la vraie dérivation aurait importé
+    une bibliothèque de cryptographie là où personne ne l'a demandée."""
+    import sys
+    avant = "eth_account" in sys.modules
+    with pytest.raises(ExecutionRefusal) as leve:
+        I.check(env=_env())
+    assert "seam de dérivation" in str(leve.value)
+    assert ("eth_account" in sys.modules) == avant

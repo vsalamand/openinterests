@@ -58,6 +58,11 @@ ZERO_COMMIT = "0" * 40
 #: traçabilité finit par produire une trace fausse.
 ATTEMPT_ID = "1"
 
+#: Le compte que rien ne désigne. Symétrique de `ZERO_COMMIT` : un rapport
+#: qui nomme `0x0` ne nomme aucun compte, et l'écrire dans un transcript
+#: ferait circuler une tentative rattachée à personne.
+ZERO_ACCOUNT = "0x0"
+
 
 def _bare_probe(candidate, network, account, commit=None, run=None):
     """Une sonde SANS lecture de commit — POUR LE PLAN, ET RIEN D'AUTRE.
@@ -134,7 +139,7 @@ def run(*, network, candidate, env, derive, dependencies, directory,
                  "scenarios": [{**pas, "status": R.NOT_MEASURED}
                                for pas in plan_of(candidate, reseau)],
                  "flat": {"ran": False, "proven": False},
-                 "attempted": [], "armed_on": None,
+                 "attempted": [], "results": {}, "armed_on": None,
                  "attempt_id": ATTEMPT_ID, "attempt_directory": str(directory),
                  "published": None, "why": refus}
     if refus:
@@ -152,13 +157,37 @@ def run(*, network, candidate, env, derive, dependencies, directory,
         raise ExecutionRefusal("aucun transport injecté — ce pilote n'en "
                                "construit pas, c'est la frontière")
 
+    # UNE CAMPAGNE QUI N'EXERCE RIEN NE REND PAS `RUN`.
+    #
+    # Sans mécanisme de scénario, la boucle ne touchait aucun transport, ne
+    # pouvait jamais lever, et la campagne se terminait sur `RUN` avec dix
+    # noms « tentés » — indiscernable d'une campagne où les dix scénarios
+    # ont réellement tourné. Vert parce que rien n'a été mesuré, et rien
+    # dans le rapport ne distinguait « le seam n'existe pas encore » de
+    # « tout est passé ». C'est le motif des sept défauts du 13 août.
+    if scenario is None:
+        raise ExecutionRefusal(
+            "aucun mécanisme de scénario injecté : une campagne qui "
+            "n'exerce rien rendrait un vert indiscernable d'une campagne "
+            "complète — utiliser `dry_run=True` pour n'obtenir que le plan")
+
+    # ET LE COMPTE EST CONTRÔLÉ COMME LE COMMIT. Le refus posé sur
+    # `ZERO_COMMIT` n'avait pas son symétrique : `account_address or "0x0"`
+    # laissait construire la sonde sur un compte placeholder, puis ouvrir
+    # et publier un transcript rattaché à personne.
+    compte = identity["account_address"]
+    if not compte or compte in (ZERO_ACCOUNT, f"0x{'0' * 40}"):
+        raise ExecutionRefusal(
+            f"compte non exploitable pour une tentative : {compte!r} — une "
+            f"mesure qui ne nomme pas le compte qui l'a produite ne se "
+            f"revérifie pas")
+
     # LA VRAIE SONDE, avec sa lecture de HEAD — et seulement maintenant,
     # une fois les refus rendus lisibles. Un repli qui saute la
     # vérification ferait du chemin le plus simple à appeler le seul qui ne
     # garantit rien.
     sonde = probe if probe is not None else R.Probe(
-        candidate=candidate, network=reseau,
-        account=identity["account_address"] or "0x0")
+        candidate=candidate, network=reseau, account=compte)
 
     # AUCUN COMMIT FICTIF N'ATTEINT LE TRANSCRIPT. Le placeholder sert au
     # plan, où rien n'est publié ; l'écrire dans une tentative ferait dire
@@ -201,14 +230,24 @@ def run(*, network, candidate, env, derive, dependencies, directory,
         f"{identity['agent_address']} · {identity['testnet_authorization']}")
     out("borne d'ouverture : lecture de position")
     lire("clearinghouseState")
-    state, joues, arme_sur = RUNNING, [], None
+    state, joues, arme_sur, resultats = RUNNING, [], None, {}
     for pas in sonde.plan():
         nom = pas["scenario"]
         joues.append(nom)
         out(f"scénario {nom}")
         try:
-            if scenario is not None:
-                scenario(nom, recorder=recorder, transport=transport)
+            resultat = scenario(nom, recorder=recorder, transport=transport)
+            # UN `RUN` EXIGE DES RÉSULTATS INTERPRÉTABLES, pas seulement
+            # des appels qui ne lèvent pas. Un mécanisme qui rend `None`
+            # — parce qu'il n'est pas écrit, parce qu'il a avalé son
+            # erreur — laissait la campagne finir sur `RUN` avec dix noms
+            # « tentés ». Ne rien lever n'est pas avoir mesuré.
+            if not isinstance(resultat, dict):
+                raise ExecutionRefusal(
+                    f"le scénario {nom} n'a rendu aucun résultat "
+                    f"interprétable ({type(resultat).__name__}) : ne rien "
+                    f"lever n'est pas avoir mesuré")
+            resultats[nom] = resultat
         except Exception as exc:                # noqa: BLE001
             # §6.1 — toute rupture fait passer en ARMED, et la campagne
             # CESSE d'émettre. Continuer ajouterait des scénarios non
@@ -240,7 +279,8 @@ def run(*, network, candidate, env, derive, dependencies, directory,
             # ne sont pas dans ce lot.
             "scenarios": [{**pas, "status": R.NOT_MEASURED}
                           for pas in sonde.plan()],
-            "attempted": joues, "armed_on": arme_sur, "flat": flat,
+            "attempted": joues, "results": resultats,
+            "armed_on": arme_sur, "flat": flat,
             "attempt_id": ATTEMPT_ID, "attempt_directory": str(directory),
             "published": publie, "why": []}
 
