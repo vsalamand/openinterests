@@ -1,140 +1,3 @@
-{"coverage": 0.6364, "seen": 14, "t": 1787402700, "v": 1.061, "venue_trades": 22}
-{"coverage": 1.0, "seen": 24, "t": 1787403000, "tb": 0.3379, "v": 1.1359, "venue_trades": 24}
-{"coverage": null, "seen": 9, "t": 1787403300, "v": 1.3055, "venue_trades": null}
-{"coverage": 0.2, "seen": 3, "t": 1787449200, "v": 0.008, "venue_trades": 15}
-{"coverage": 1.0, "seen": 11, "t": 1787449500, "tb": 1.3156, "v": 3.5181, "venue_trades": 11}
-{"coverage": 1.0, "seen": 9, "t": 1787449800, "tb": 0.1208, "v": 2.8068, "venue_trades": 9}
-{"coverage": 1.0, "seen": 14, "t": 1787450100, "tb": 0.1378, "v": 8.4451, "venue_trades": 14}
-{"coverage": 0.6774, "seen": 21, "t": 1787470800, "v": 3.8239, "venue_trades": 31}
-{"coverage": 0.3103, "seen": 9, "t": 1787471100, "v": 0.5389, "venue_trades": 29}
-{"coverage": 0.2115, "seen": 11, "t": 1787471700, "v": 1.7507, "venue_trades": 52}
-{"coverage": 1.0, "seen": 28, "t": 1787472000, "tb": 0.4373, "v": 2.9497, "venue_trades": 28}
-{"coverage": 0.1282, "seen": 5, "t": 1787472300, "v": 0.4178, "venue_trades": 39}
-{"coverage": 0.1538, "seen": 4, "t": 1787473200, "v": 1.6996, "venue_trades": 26}
-{"coverage": 1.0, "seen": 71, "t": 1787473500, "tb": 9.4154, "v": 14.6128, "venue_trades": 71}
-{"coverage": 0.8621, "seen": 50, "t": 1787473800, "tb": 6.1779, "v": 9.7482, "venue_trades": 58}
-{"coverage": 0.7419, "seen": 23, "t": 1787474100, "v": 5.879, "venue_trades": 31}
-{"coverage": 1.0, "seen": 35, "t": 1787474400, "tb": 0.2935, "v": 3.5947, "venue_trades": 35}
-{"coverage": 1.0, "seen": 22, "t": 1787474700, "tb": 0.3041, "v": 1.6061, "venue_trades": 22}
-{"coverage": 1.0, "seen": 29, "t": 1787475000, "tb": 2.4333, "v": 6.3769, "venue_trades": 29}
-{"coverage": 0.3448, "seen": 10, "t": 1787475300, "v": 0.1859, "venue_trades": 29}
-{"coverage": 0.8049, "seen": 33, "t": 1787475600, "tb": 1.8118, "v": 3.2961, "venue_trades": 41}
-{"coverage": 1.0, "seen": 16, "t": 1787475900, "tb": 0.6294, "v": 0.6294, "venue_trades": 16}
-{"coverage": 1.0, "seen": 28, "t": 1787476200, "tb": 1.7771, "v": 2.7671, "venue_trades": 28}
-{"coverage": 0.4091, "seen": 9, "t": 1787476500, "v": 1.1847, "venue_trades": 22}
-{"coverage": 0.8421, "seen": 16, "t": 1787476800, "tb": 0.2251, "v": 0.2251, "venue_trades": 19}
-{"coverage": 1.0, "seen": 16, "t": 1787477100, "tb": 0.4149, "v": 0.541, "venue_trades": 16}
-{"coverage": 1.0, "seen": 18, "t": 1787477400, "tb": 0.2931, "v": 0.3116, "venue_trades": 18}
-{"coverage": 0.4667, "seen": 14, "t": 1787477700, "v": 0.2676, "venue_trades": 30}
-{"coverage": 0.5238, "seen": 22, "t": 1787478000, "v": 2.0649, "venue_trades": 42}
-{"coverage": 1.0, "seen": 24, "t": 1787478300, "tb": 0.6044, "v": 0.7705, "venue_trades": 24}
-{"coverage": 1.0, "seen": 36, "t": 1787478600, "tb": 0.813, "v": 3.8969, "venue_trades": 36}
-{"coverage": 0.9167, "seen": 22, "t": 1787478900, "tb": 0.7855, "v": 1.5345, "venue_trades": 24}
-{"coverage": 0.8095, "seen": 34, "t": 1787479200, "tb": 12.6921, "v": 12.7256, "venue_trades": 42}
-{"coverage": 0.8, "seen": 56, "t": 1787480100, "tb": 2.4625, "v": 7.7295, "venue_trades": 70}
-{"coverage": 0.0163, "seen": 2, "t": 1787480400, "v": 0.4366, "venue_trades": 123}
-{"coverage": 0.125, "seen": 5, "t": 1787481000, "v": 0.4996, "venue_trades": 40}
-{"coverage": 0.7647, "seen": 26, "t": 1787481300, "v": 8.0802, "venue_trades": 34}
-{"coverage": 0.3953, "seen": 17, "t": 1787483100, "v": 0.2548, "venue_trades": 43}
-{"coverage": 1.0, "seen": 24, "t": 1787483400, "tb": 0.2731, "v": 2.2464, "venue_trades": 24}
-{"coverage": 1.0, "seen": 27, "t": 1787483700, "tb": 2.3534, "v": 4.3222, "venue_trades": 27}
-{"coverage": 0.4688, "seen": 15, "t": 1787484000, "v": 1.5676, "venue_trades": 32}
-{"coverage": 0.4918, "seen": 30, "t": 1787484600, "v": 12.2836, "venue_trades": 61}
-{"coverage": 0.4375, "seen": 14, "t": 1787484900, "v": 2.2408, "venue_trades": 32}
-{"coverage": 0.3396, "seen": 18, "t": 1787485500, "v": 0.5422, "venue_trades": 53}
-{"coverage": 0.7568, "seen": 28, "t": 1787485800, "v": 12.6625, "venue_trades": 37}
-{"coverage": 0.5, "seen": 25, "t": 1787486100, "v": 0.6996, "venue_trades": 50}
-{"coverage": 0.9583, "seen": 23, "t": 1787486400, "tb": 0.2914, "v": 0.3922, "venue_trades": 24}
-{"coverage": 1.0, "seen": 20, "t": 1787486700, "tb": 0.2761, "v": 0.3309, "venue_trades": 20}
-{"coverage": 0.6957, "seen": 32, "t": 1787490300, "v": 29.71, "venue_trades": 46}
-{"coverage": 0.2609, "seen": 6, "t": 1787490600, "v": 0.2719, "venue_trades": 23}
-{"coverage": 0.3889, "seen": 14, "t": 1787490900, "v": 0.5821, "venue_trades": 36}
-{"coverage": 1.0, "seen": 30, "t": 1787491200, "tb": 1.8506, "v": 2.0406, "venue_trades": 30}
-{"coverage": 1.0, "seen": 32, "t": 1787491500, "tb": 0.6886, "v": 1.8421, "venue_trades": 32}
-{"coverage": 0.3793, "seen": 22, "t": 1787491800, "v": 1.4619, "venue_trades": 58}
-{"coverage": 0.1644, "seen": 36, "t": 1787492100, "v": 3.9254, "venue_trades": 219}
-{"coverage": 0.7639, "seen": 55, "t": 1787492400, "v": 7.7988, "venue_trades": 72}
-{"coverage": 0.1458, "seen": 14, "t": 1787493300, "v": 2.4537, "venue_trades": 96}
-{"coverage": 0.8451, "seen": 60, "t": 1787493600, "tb": 2.5177, "v": 10.4348, "venue_trades": 71}
-{"coverage": 0.4051, "seen": 32, "t": 1787495700, "v": 4.4272, "venue_trades": 79}
-{"coverage": 0.6538, "seen": 51, "t": 1787496000, "v": 8.0946, "venue_trades": 78}
-{"coverage": 0.2442, "seen": 21, "t": 1787496300, "v": 2.491, "venue_trades": 86}
-{"coverage": 0.5152, "seen": 68, "t": 1787496900, "v": 4.0834, "venue_trades": 132}
-{"coverage": 0.4, "seen": 14, "t": 1787499000, "v": 2.4231, "venue_trades": 35}
-{"coverage": 0.3273, "seen": 18, "t": 1787499300, "v": 0.5347, "venue_trades": 55}
-{"coverage": 0.2184, "seen": 19, "t": 1787499600, "v": 7.0829, "venue_trades": 87}
-{"coverage": 0.9355, "seen": 29, "t": 1787499900, "tb": 0.8342, "v": 0.8342, "venue_trades": 31}
-{"coverage": 0.3898, "seen": 23, "t": 1787500200, "v": 1.0885, "venue_trades": 59}
-{"coverage": 0.5, "seen": 20, "t": 1787500500, "v": 0.3621, "venue_trades": 40}
-{"coverage": 0.4103, "seen": 32, "t": 1787500800, "v": 4.8807, "venue_trades": 78}
-{"coverage": 1.0, "seen": 30, "t": 1787501100, "tb": 0.6531, "v": 0.6531, "venue_trades": 30}
-{"coverage": 1.0, "seen": 33, "t": 1787501400, "tb": 0.7571, "v": 1.0803, "venue_trades": 33}
-{"coverage": 0.4167, "seen": 15, "t": 1787501700, "v": 0.3022, "venue_trades": 36}
-{"coverage": 0.5385, "seen": 21, "t": 1787504700, "v": 3.6076, "venue_trades": 39}
-{"coverage": 1.0, "seen": 27, "t": 1787505000, "tb": 1.2366, "v": 2.8267, "venue_trades": 27}
-{"coverage": 0.8077, "seen": 21, "t": 1787505300, "tb": 0.751, "v": 1.9999, "venue_trades": 26}
-{"coverage": 1.0, "seen": 21, "t": 1787505600, "tb": 0.1357, "v": 1.1046, "venue_trades": 21}
-{"coverage": 0.5556, "seen": 10, "t": 1787505900, "v": 0.863, "venue_trades": 18}
-{"coverage": 0.9048, "seen": 19, "t": 1787508300, "tb": 0.6754, "v": 0.6754, "venue_trades": 21}
-{"coverage": 0.5217, "seen": 12, "t": 1787508600, "v": 0.4647, "venue_trades": 23}
-{"coverage": 0.0714, "seen": 2, "t": 1787508900, "v": 0.0726, "venue_trades": 28}
-{"coverage": 1.0, "seen": 25, "t": 1787509200, "tb": 3.1807, "v": 3.1807, "venue_trades": 25}
-{"coverage": 1.0, "seen": 22, "t": 1787509500, "tb": 2.8221, "v": 2.8359, "venue_trades": 22}
-{"coverage": 0.2857, "seen": 8, "t": 1787509800, "v": 0.2736, "venue_trades": 28}
-{"coverage": 0.6522, "seen": 30, "t": 1787510400, "v": 10.6944, "venue_trades": 46}
-{"coverage": 1.0, "seen": 21, "t": 1787510700, "tb": 1.2862, "v": 1.2862, "venue_trades": 21}
-{"coverage": 0.3182, "seen": 7, "t": 1787511000, "v": 0.2269, "venue_trades": 22}
-{"coverage": 0.6667, "seen": 24, "t": 1787513100, "v": 5.621, "venue_trades": 36}
-{"coverage": 0.6047, "seen": 26, "t": 1787513400, "v": 4.8208, "venue_trades": 43}
-{"coverage": 0.3038, "seen": 24, "t": 1787513700, "v": 1.8938, "venue_trades": 79}
-{"coverage": 0.5714, "seen": 44, "t": 1787514000, "v": 4.2957, "venue_trades": 77}
-{"coverage": 0.2051, "seen": 8, "t": 1787514300, "v": 0.2528, "venue_trades": 39}
-{"coverage": 1.0, "seen": 38, "t": 1787514600, "tb": 0.8696, "v": 2.342, "venue_trades": 38}
-{"coverage": 0.4151, "seen": 22, "t": 1787514900, "v": 26.6952, "venue_trades": 53}
-{"coverage": 0.6571, "seen": 23, "t": 1787515200, "v": 0.6018, "venue_trades": 35}
-{"coverage": 0.9048, "seen": 38, "t": 1787515500, "tb": 12.2426, "v": 12.9327, "venue_trades": 42}
-{"coverage": 0.0625, "seen": 3, "t": 1787516700, "v": 0.0852, "venue_trades": 48}
-{"coverage": 1.0, "seen": 47, "t": 1787517000, "tb": 2.5936, "v": 2.6073, "venue_trades": 47}
-{"coverage": 0.8182, "seen": 36, "t": 1787517300, "tb": 14.331, "v": 14.5129, "venue_trades": 44}
-{"coverage": 0.5185, "seen": 42, "t": 1787517900, "v": 18.19, "venue_trades": 81}
-{"coverage": 0.8507, "seen": 57, "t": 1787518200, "tb": 9.9674, "v": 10.1842, "venue_trades": 67}
-{"coverage": 0.5098, "seen": 26, "t": 1787518500, "v": 5.2446, "venue_trades": 51}
-{"coverage": 0.8235, "seen": 42, "t": 1787518800, "tb": 1.7595, "v": 3.5951, "venue_trades": 51}
-{"coverage": 0.9348, "seen": 43, "t": 1787519100, "tb": 2.1704, "v": 2.2952, "venue_trades": 46}
-{"coverage": 0.58, "seen": 29, "t": 1787519400, "v": 1.1888, "venue_trades": 50}
-{"coverage": 0.561, "seen": 46, "t": 1787519700, "v": 8.049, "venue_trades": 82}
-{"coverage": 0.7143, "seen": 35, "t": 1787520000, "v": 1.6497, "venue_trades": 49}
-{"coverage": 0.8, "seen": 52, "t": 1787520300, "tb": 4.1837, "v": 5.8077, "venue_trades": 65}
-{"coverage": 0.3115, "seen": 19, "t": 1787520600, "v": 0.9738, "venue_trades": 61}
-{"coverage": 0.254, "seen": 32, "t": 1787521500, "v": 11.1565, "venue_trades": 126}
-{"coverage": 0.3509, "seen": 20, "t": 1787521800, "v": 3.2934, "venue_trades": 57}
-{"coverage": 0.0137, "seen": 3, "t": 1787523000, "v": 0.0851, "venue_trades": 219}
-{"coverage": 1.0, "seen": 70, "t": 1787523300, "tb": 4.9755, "v": 14.9389, "venue_trades": 70}
-{"coverage": 0.0678, "seen": 4, "t": 1787523600, "v": 0.1048, "venue_trades": 59}
-{"coverage": 0.3333, "seen": 17, "t": 1787523900, "v": 1.996, "venue_trades": 51}
-{"coverage": 1.0, "seen": 89, "t": 1787524200, "tb": 52.8924, "v": 59.2043, "venue_trades": 89}
-{"coverage": 0.1139, "seen": 9, "t": 1787524500, "v": 0.3555, "venue_trades": 79}
-{"coverage": 0.3067, "seen": 23, "t": 1787524800, "v": 1.9681, "venue_trades": 75}
-{"coverage": 0.129, "seen": 8, "t": 1787525100, "v": 0.1755, "venue_trades": 62}
-{"coverage": 0.2203, "seen": 13, "t": 1787525700, "v": 1.8352, "venue_trades": 59}
-{"coverage": 0.0963, "seen": 18, "t": 1787526000, "v": 1.6264, "venue_trades": 187}
-{"coverage": 0.1887, "seen": 20, "t": 1787526600, "v": 0.3387, "venue_trades": 106}
-{"coverage": 0.541, "seen": 33, "t": 1787526900, "v": 3.5269, "venue_trades": 61}
-{"coverage": 0.0233, "seen": 1, "t": 1787527200, "v": 0.0721, "venue_trades": 43}
-{"coverage": 1.0, "seen": 29, "t": 1787527500, "tb": 1.1198, "v": 1.7817, "venue_trades": 29}
-{"coverage": 1.0, "seen": 40, "t": 1787527800, "tb": 0.8075, "v": 5.1193, "venue_trades": 40}
-{"coverage": null, "seen": 22, "t": 1787528100, "v": 2.9381, "venue_trades": null}
-{"coverage": 0.2685, "seen": 40, "t": 1787536200, "v": 4.4927, "venue_trades": 149}
-{"coverage": null, "seen": 53, "t": 1787536500, "v": 4.2733, "venue_trades": null}
-{"coverage": 0.3265, "seen": 32, "t": 1787558400, "v": 2.9815, "venue_trades": 98}
-{"coverage": 0.4409, "seen": 41, "t": 1787559900, "v": 6.3594, "venue_trades": 93}
-{"coverage": 0.493, "seen": 35, "t": 1787560200, "v": 4.4861, "venue_trades": 71}
-{"coverage": 0.1897, "seen": 11, "t": 1787560500, "v": 0.4883, "venue_trades": 58}
-{"coverage": 0.3836, "seen": 28, "t": 1787560800, "v": 1.7422, "venue_trades": 73}
-{"coverage": 0.8571, "seen": 54, "t": 1787561400, "tb": 2.9259, "v": 10.8688, "venue_trades": 63}
-{"coverage": 0.16, "seen": 12, "t": 1787561700, "v": 1.1817, "venue_trades": 75}
-{"coverage": 0.7778, "seen": 49, "t": 1787562300, "v": 6.7814, "venue_trades": 63}
-{"coverage": null, "seen": 45, "t": 1787562600, "v": 3.8074, "venue_trades": null}
 {"coverage": 0.3478, "seen": 24, "t": 1788245400, "v": 6.9797, "venue_trades": 69}
 {"coverage": 0.3667, "seen": 11, "t": 1788245700, "v": 2.9542, "venue_trades": 30}
 {"coverage": null, "seen": 30, "t": 1788252000, "v": 15.7885, "venue_trades": null}
@@ -265,3 +128,96 @@
 {"coverage": 1.0, "seen": 6, "t": 1788599400, "tb": 0.0531, "v": 0.0599, "venue_trades": 6}
 {"coverage": 1.0, "seen": 7, "t": 1788599700, "tb": 0.1014, "v": 0.1868, "venue_trades": 7}
 {"coverage": null, "seen": 8, "t": 1788600000, "v": 0.5962, "venue_trades": null}
+{"coverage": 1.0, "seen": 47, "t": 1788600300, "tb": 23.4158, "v": 24.6326, "venue_trades": 47}
+{"coverage": 0.2647, "seen": 9, "t": 1788605700, "v": 12.2917, "venue_trades": 34}
+{"coverage": 1.0, "seen": 5, "t": 1788606000, "tb": 0.5774, "v": 0.5774, "venue_trades": 5}
+{"coverage": 1.0, "seen": 2, "t": 1788606300, "tb": 0.0444, "v": 0.0444, "venue_trades": 2}
+{"coverage": 1.0, "seen": 13, "t": 1788606600, "tb": 2.4133, "v": 2.4158, "venue_trades": 13}
+{"coverage": 0.0435, "seen": 1, "t": 1788606900, "v": 0.0027, "venue_trades": 23}
+{"coverage": 0.0926, "seen": 5, "t": 1788608400, "v": 0.1456, "venue_trades": 54}
+{"coverage": 1.0, "seen": 5, "t": 1788608700, "tb": 0.4179, "v": 0.4179, "venue_trades": 5}
+{"coverage": null, "seen": 22, "t": 1788609000, "v": 7.7276, "venue_trades": null}
+{"coverage": 0.0588, "seen": 1, "t": 1788621600, "v": 0.0027, "venue_trades": 17}
+{"coverage": 1.0, "seen": 18, "t": 1788621900, "tb": 2.4016, "v": 2.4016, "venue_trades": 18}
+{"coverage": 1.0, "seen": 7, "t": 1788622200, "tb": 0.0897, "v": 0.1066, "venue_trades": 7}
+{"coverage": 1.0, "seen": 5, "t": 1788622500, "tb": 0.501, "v": 0.501, "venue_trades": 5}
+{"coverage": 1.0, "seen": 4, "t": 1788622800, "tb": 0.1452, "v": 0.1452, "venue_trades": 4}
+{"coverage": 0.6667, "seen": 2, "t": 1788623100, "v": 0.0054, "venue_trades": 3}
+{"coverage": 0.4444, "seen": 8, "t": 1788628800, "v": 1.1285, "venue_trades": 18}
+{"coverage": 1.0, "seen": 9, "t": 1788629100, "tb": 0.7014, "v": 0.7184, "venue_trades": 9}
+{"coverage": 1.0, "seen": 6, "t": 1788629400, "tb": 0.1419, "v": 0.1468, "venue_trades": 6}
+{"coverage": 1.0, "seen": 3, "t": 1788629700, "tb": 0.7208, "v": 0.7208, "venue_trades": 3}
+{"coverage": 1.0, "seen": 14, "t": 1788630000, "tb": 0.0079, "v": 0.7485, "venue_trades": 14}
+{"coverage": 1.0, "seen": 47, "t": 1788630300, "tb": 31.2606, "v": 34.3569, "venue_trades": 47}
+{"coverage": 0.5, "seen": 1, "t": 1788639000, "v": 0.0027, "venue_trades": 2}
+{"coverage": 1.0, "seen": 27, "t": 1788639300, "tb": 0.704, "v": 0.7206, "venue_trades": 27}
+{"coverage": 1.0, "seen": 3, "t": 1788639600, "tb": 0.0644, "v": 0.0644, "venue_trades": 3}
+{"coverage": 1.0, "seen": 36, "t": 1788639900, "tb": 1.0333, "v": 1.3543, "venue_trades": 36}
+{"coverage": null, "seen": 59, "t": 1788640200, "v": 12.4994, "venue_trades": null}
+{"coverage": 0.6341, "seen": 26, "t": 1788680100, "v": 9.8788, "venue_trades": 41}
+{"coverage": 0.186, "seen": 8, "t": 1788680400, "v": 1.0952, "venue_trades": 43}
+{"coverage": 0.9091, "seen": 30, "t": 1788681900, "tb": 1.4136, "v": 1.9383, "venue_trades": 33}
+{"coverage": 0.0909, "seen": 2, "t": 1788682200, "v": 0.2527, "venue_trades": 22}
+{"coverage": 0.04, "seen": 2, "t": 1788682800, "v": 0.077, "venue_trades": 50}
+{"coverage": 1.0, "seen": 5, "t": 1788683100, "tb": 0.0181, "v": 0.0688, "venue_trades": 5}
+{"coverage": 1.0, "seen": 22, "t": 1788683400, "tb": 1.7658, "v": 1.7658, "venue_trades": 22}
+{"coverage": 0.5455, "seen": 6, "t": 1788683700, "v": 0.1431, "venue_trades": 11}
+{"coverage": 0.1273, "seen": 7, "t": 1788685800, "v": 3.0184, "venue_trades": 55}
+{"coverage": 1.0, "seen": 13, "t": 1788686100, "tb": 0.1425, "v": 0.54, "venue_trades": 13}
+{"coverage": 1.0, "seen": 7, "t": 1788686400, "tb": 0.1357, "v": 1.4187, "venue_trades": 7}
+{"coverage": null, "seen": 5, "t": 1788686700, "v": 3.2003, "venue_trades": null}
+{"coverage": 0.5714, "seen": 4, "t": 1788710700, "v": 0.8332, "venue_trades": 7}
+{"coverage": 1.0, "seen": 11, "t": 1788711000, "tb": 3.5226, "v": 5.5558, "venue_trades": 11}
+{"coverage": 1.0, "seen": 14, "t": 1788711300, "tb": 0.8574, "v": 2.5761, "venue_trades": 14}
+{"coverage": 0.0784, "seen": 4, "t": 1788711600, "v": 2.0742, "venue_trades": 51}
+{"coverage": 0.5263, "seen": 20, "t": 1788712200, "v": 11.5667, "venue_trades": 38}
+{"coverage": 1.0, "seen": 10, "t": 1788712500, "tb": 0.323, "v": 1.046, "venue_trades": 10}
+{"coverage": 0.6, "seen": 6, "t": 1788713700, "v": 1.3474, "venue_trades": 10}
+{"coverage": 1.0, "seen": 15, "t": 1788714000, "tb": 0.4991, "v": 2.8019, "venue_trades": 15}
+{"coverage": 1.0, "seen": 9, "t": 1788714300, "tb": 0.1476, "v": 0.8902, "venue_trades": 9}
+{"coverage": 0.8333, "seen": 15, "t": 1788714600, "tb": 0.1471, "v": 1.4746, "venue_trades": 18}
+{"coverage": 0.6957, "seen": 16, "t": 1788715500, "v": 3.6243, "venue_trades": 23}
+{"coverage": 1.0, "seen": 14, "t": 1788715800, "tb": 0.297, "v": 4.3509, "venue_trades": 14}
+{"coverage": 1.0, "seen": 8, "t": 1788716100, "tb": 0.0401, "v": 0.1164, "venue_trades": 8}
+{"coverage": 1.0, "seen": 13, "t": 1788716400, "tb": 4.2178, "v": 4.2743, "venue_trades": 13}
+{"coverage": 1.0, "seen": 7, "t": 1788716700, "tb": 0.6777, "v": 0.6777, "venue_trades": 7}
+{"coverage": 1.0, "seen": 3, "t": 1788717000, "tb": 0.0027, "v": 0.43, "venue_trades": 3}
+{"coverage": 1.0, "seen": 24, "t": 1788717300, "tb": 2.4148, "v": 4.8234, "venue_trades": 24}
+{"coverage": 0.1, "seen": 2, "t": 1788717600, "v": 0.0134, "venue_trades": 20}
+{"coverage": 0.5862, "seen": 17, "t": 1788719400, "v": 16.782, "venue_trades": 29}
+{"coverage": 1.0, "seen": 10, "t": 1788719700, "tb": 0.0922, "v": 0.3248, "venue_trades": 10}
+{"coverage": 1.0, "seen": 3, "t": 1788720000, "tb": 0.0582, "v": 0.0638, "venue_trades": 3}
+{"coverage": 1.0, "seen": 12, "t": 1788720300, "tb": 0.9537, "v": 0.9678, "venue_trades": 12}
+{"coverage": 1.0, "seen": 5, "t": 1788720600, "tb": 0.8429, "v": 0.8429, "venue_trades": 5}
+{"coverage": 0.4615, "seen": 12, "t": 1788722400, "v": 8.5754, "venue_trades": 26}
+{"coverage": 1.0, "seen": 12, "t": 1788722700, "tb": 0.4718, "v": 2.1736, "venue_trades": 12}
+{"coverage": 1.0, "seen": 3, "t": 1788723000, "tb": 0.0601, "v": 0.0601, "venue_trades": 3}
+{"coverage": 1.0, "seen": 3, "t": 1788723300, "tb": 0.0432, "v": 0.0432, "venue_trades": 3}
+{"coverage": 1.0, "seen": 32, "t": 1788723900, "tb": 14.2232, "v": 14.4661, "venue_trades": 32}
+{"coverage": 0.6471, "seen": 22, "t": 1788724200, "v": 11.8447, "venue_trades": 34}
+{"coverage": 0.2857, "seen": 4, "t": 1788727200, "v": 0.1166, "venue_trades": 14}
+{"coverage": 1.0, "seen": 21, "t": 1788727500, "tb": 0.636, "v": 1.5565, "venue_trades": 21}
+{"coverage": 1.0, "seen": 8, "t": 1788727800, "tb": 1.9457, "v": 1.9457, "venue_trades": 8}
+{"coverage": 1.0, "seen": 19, "t": 1788728100, "tb": 2.0355, "v": 16.5546, "venue_trades": 19}
+{"coverage": null, "seen": 3, "t": 1788728400, "v": 0.008, "venue_trades": null}
+{"coverage": 0.5147, "seen": 35, "t": 1788760200, "v": 14.6505, "venue_trades": 68}
+{"coverage": 1.0, "seen": 93, "t": 1788760500, "tb": 20.5929, "v": 42.2445, "venue_trades": 93}
+{"coverage": 1.0, "seen": 345, "t": 1788760800, "tb": 33.5858, "v": 205.9648, "venue_trades": 345}
+{"coverage": 1.0, "seen": 178, "t": 1788761100, "tb": 50.5255, "v": 62.3661, "venue_trades": 178}
+{"coverage": 0.0077, "seen": 2, "t": 1788761400, "v": 0.1989, "venue_trades": 261}
+{"coverage": 0.7432, "seen": 55, "t": 1788765000, "v": 17.1502, "venue_trades": 74}
+{"coverage": 1.0, "seen": 26, "t": 1788765300, "tb": 0.2964, "v": 6.2119, "venue_trades": 26}
+{"coverage": 0.9815, "seen": 53, "t": 1788765600, "tb": 16.4781, "v": 34.9686, "venue_trades": 54}
+{"coverage": 0.26, "seen": 26, "t": 1788768900, "v": 10.2077, "venue_trades": 100}
+{"coverage": 0.1304, "seen": 6, "t": 1788769200, "v": 0.4835, "venue_trades": 46}
+{"coverage": 0.5517, "seen": 16, "t": 1788774000, "v": 1.1675, "venue_trades": 29}
+{"coverage": 1.0, "seen": 12, "t": 1788774300, "tb": 1.2382, "v": 2.305, "venue_trades": 12}
+{"coverage": 1.0, "seen": 7, "t": 1788774600, "tb": 0.2062, "v": 0.609, "venue_trades": 7}
+{"coverage": 1.0, "seen": 87, "t": 1788778500, "tb": 16.8298, "v": 49.3961, "venue_trades": 87}
+{"coverage": 0.8261, "seen": 19, "t": 1788778800, "tb": 5.4067, "v": 6.0848, "venue_trades": 23}
+{"coverage": 0.6667, "seen": 18, "t": 1788781800, "v": 2.1245, "venue_trades": 27}
+{"coverage": 1.0, "seen": 12, "t": 1788782100, "tb": 0.1537, "v": 2.2331, "venue_trades": 12}
+{"coverage": 1.0, "seen": 38, "t": 1788782400, "tb": 3.6198, "v": 4.4619, "venue_trades": 38}
+{"coverage": 0.7755, "seen": 38, "t": 1788782700, "v": 13.9652, "venue_trades": 49}
+{"coverage": 0.3373, "seen": 28, "t": 1788786000, "v": 10.7414, "venue_trades": 83}
+{"coverage": 1.0, "seen": 90, "t": 1788786300, "tb": 21.1999, "v": 22.3193, "venue_trades": 90}

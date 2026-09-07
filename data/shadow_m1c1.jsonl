@@ -35,3 +35,19 @@
 {"boundary": 1788566400, "event": "cycle", "signals": 0, "t": 1788566702, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "XMR", "XRP", "ZEC", "kPEPE"]}
 {"boundary": 1788580800, "event": "cycle", "signals": 0, "t": 1788581101, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "XMR", "XRP", "ZEC", "kPEPE"]}
 {"boundary": 1788595200, "event": "cycle", "signals": 0, "t": 1788595501, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "XMR", "XRP", "ZEC", "kPEPE"]}
+{"coin": "ZEC", "entered": 1788350400, "event": "exit", "px": 1013.85, "t": 1788609600}
+{"boundary": 1788609600, "event": "cycle", "signals": 0, "t": 1788609901, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "XMR", "XRP", "ZEC", "kPEPE"]}
+{"boundary": 1788624000, "event": "cycle", "signals": 0, "t": 1788624301, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "XMR", "XRP", "ZEC", "kPEPE"]}
+{"boundary": 1788638400, "event": "cycle", "signals": 0, "t": 1788638702, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "XMR", "XRP", "ZEC", "kPEPE"]}
+{"boundary": 1788652800, "event": "cycle", "signals": 0, "t": 1788653102, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "XMR", "XRP", "ZEC", "kPEPE"]}
+{"boundary": 1788667200, "event": "cycle", "signals": 0, "t": 1788667502, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "XMR", "XRP", "ZEC", "kPEPE"]}
+{"boundary": 1788681600, "event": "cycle", "signals": 0, "t": 1788681901, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "XMR", "XRP", "ZEC", "kPEPE"]}
+{"boundary": 1788696000, "event": "cycle", "signals": 0, "t": 1788696302, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "XMR", "XRP", "ZEC", "kPEPE"]}
+{"boundary": 1788710400, "event": "cycle", "signals": 0, "t": 1788710702, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "XMR", "XRP", "ZEC", "kPEPE"]}
+{"boundary": 1788724800, "event": "cycle", "signals": 0, "t": 1788725101, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "XMR", "XRP", "ZEC", "kPEPE"]}
+{"boundary": 1788739200, "event": "cycle", "signals": 0, "t": 1788739501, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "TRUMP", "XMR", "XRP", "ZEC", "kPEPE"]}
+{"atr_bar": 1788739200, "coin": "TRUMP", "event": "enter", "exit_due": 1789012800, "px": 2.254, "side": 1, "t": 1788753600}
+{"coin": "PUMP", "entered": 1788494400, "event": "exit", "px": 0.004007, "t": 1788753600}
+{"boundary": 1788753600, "event": "cycle", "signals": 1, "t": 1788753901, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "TRUMP", "XMR", "XRP", "ZEC", "kPEPE"]}
+{"boundary": 1788768000, "event": "cycle", "signals": 0, "t": 1788768302, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "TRUMP", "XMR", "XRP", "ZEC", "kPEPE"]}
+{"boundary": 1788782400, "event": "cycle", "signals": 0, "t": 1788782701, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "TRUMP", "XMR", "XRP", "ZEC", "kPEPE"]}
