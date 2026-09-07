@@ -1,0 +1,26 @@
+# DÉPENDANCES DE LA SONDE — ÉPINGLÉES, ET REFUSÉES TANT QU'ELLES NE LE SONT PAS
+#
+# Le plan d'exécution disait `uv pip install hyperliquid-python-sdk
+# eth-account`. Trois mots, et une version « latest » téléchargée AU MOMENT
+# de la sonde : la mesure serait rattachée à un code qu'on ne saurait pas
+# nommer, et deux exécutions du même commit pourraient tourner sur deux
+# bibliothèques différentes. Un rapport qui ne dit pas ce qui a tourné ne se
+# revérifie pas.
+#
+# Ce fichier est la seule source d'installation autorisée :
+#
+#     uv pip install --no-deps -r deploy/probe-requirements.txt
+#
+# LES ÉPINGLES NE SONT PAS ENCORE RÉSOLUES, et c'est un REFUS, pas un
+# oubli. Les résoudre exige un accès réseau, donc une étape autorisée
+# séparément ; tant qu'aucune ligne `nom==version` n'est écrite ici, le
+# contrôle préalable de la sonde BLOQUE. Une dépendance non épinglée ne
+# devient pas acceptable parce qu'on est pressé.
+#
+# Forme attendue, une ligne par paquet, version EXACTE :
+#   hyperliquid-python-sdk==<version résolue>
+#   eth-account==<version résolue>
+#
+# Et la vérification qui l'accompagne (`identity_check --deps`) refuse si
+# ce qui est INSTALLÉ diverge de ce qui est ÉPINGLÉ ici : deux surfaces qui
+# se contredisent valent moins qu'une seule qui refuse.

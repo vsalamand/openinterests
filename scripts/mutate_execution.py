@@ -57,6 +57,8 @@ CARRIED = [
     f"{MODULE}/wiring.py",
     f"{MODULE}/probe.py",
     f"{MODULE}/transcript.py",
+    f"{MODULE}/identity_check.py",
+    f"{MODULE}/probe_run.py",
     f"{MODULE}/withdrawal_policy.py",
     "tests/__init__.py",
     "tests/crash_harness.py",
@@ -69,6 +71,8 @@ CARRIED = [
     "tests/test_prelive.py",
     "tests/test_probe.py",
     "tests/test_transcript.py",
+    "tests/test_identity_check.py",
+    "tests/test_probe_run.py",
 ]
 
 E = f"{MODULE}/execution.py"
@@ -79,6 +83,8 @@ W = f"{MODULE}/wiring.py"
 R = f"{MODULE}/probe.py"
 Y = f"{MODULE}/withdrawal_policy.py"
 X = f"{MODULE}/transcript.py"
+K = f"{MODULE}/identity_check.py"
+Q = f"{MODULE}/probe_run.py"
 
 #: `old` doit apparaître EXACTEMENT UNE FOIS dans le fichier. Une ancre qui
 #: ne s'applique plus est une campagne qui a vieilli sans le dire — c'est
@@ -1204,6 +1210,101 @@ def _departures(tree) -> list:"""},
      "what": "la relecture du solde après le retrait disparaît",
      "old": "        apres = self._withdrawable()",
      "new": "        apres = None"},
+
+    # ======================================================================
+    # L3-OUTILS — le contrôle d'identité et le pilote de sonde
+    # ======================================================================
+
+    {"property": "L3-OUTILS", "file": K,
+     "what": "une clé syntaxiquement inexploitable passe",
+     "old": """        if mauvaise:""",
+     "new": """        if False:"""},
+
+    {"property": "L3-OUTILS", "file": K,
+     "what": "l'ordre de la courbe n'est plus une borne",
+     "old": """    if scalar >= CURVE_ORDER:""",
+     "new": """    if False:"""},
+
+    {"property": "L3-OUTILS", "file": K,
+     "what": "la comparaison d'adresses redevient sensible à la casse",
+     "old": """    text = str(value or "").strip().lower()""",
+     "new": """    text = str(value or "").strip()"""},
+
+    {"property": "L3-OUTILS", "file": K,
+     "what": "le message d'une dérivation ratée recopie la valeur",
+     "old": """                why.append(f"la dérivation a échoué "
+                           f"({type(exc).__name__}) — message masqué")""",
+     "new": """                why.append(f"la dérivation a échoué : {exc}")"""},
+
+    {"property": "L3-OUTILS", "file": K,
+     "what": "l'autorisation testnet se déduit des preuves locales",
+     "old": """            "testnet_authorization": TESTNET_NOT_RUN}""",
+     "new": """            "testnet_authorization": ("TESTNET_AUTHORIZATION_PASS"
+                                      if not why else TESTNET_NOT_RUN)}"""},
+
+    {"property": "L3-OUTILS", "file": K,
+     "what": "une dépendance non épinglée est acceptée",
+     "old": """        if "==" not in texte:""",
+     "new": """        if False:"""},
+
+    {"property": "L3-OUTILS", "file": K,
+     "what": "une version installée divergente est acceptée",
+     "old": """        if presente != attendue:""",
+     "new": """        if False:"""},
+
+    {"property": "L3-OUTILS", "file": Q,
+     "what": "le mainnet n'est plus refusé",
+     "old": """    if nom != ALLOWED_NETWORK:""",
+     "new": """    if False:"""},
+
+    {"property": "L3-OUTILS", "file": Q,
+     "what": "un réseau absent ne refuse plus",
+     "old": """    if not nom:
+        raise ExecutionRefusal(""",
+     "new": """    if False:
+        raise ExecutionRefusal("""},
+
+    {"property": "L3-OUTILS", "file": Q,
+     "what": "les préconditions ne bloquent plus la campagne",
+     "old": """    if refus:
+        for raison in refus:""",
+     "new": """    if False:
+        for raison in refus:"""},
+
+    {"property": "L3-OUTILS", "file": Q,
+     "what": "le mode sec touche le transport avant de rendre",
+     "old": """    if dry_run:
+        out("mode sec : aucun transport n'est appelé")""",
+     "new": """    if dry_run:
+        transport("clearinghouseState")
+        out("mode sec : aucun transport n'est appelé")"""},
+
+    {"property": "L3-OUTILS", "file": Q,
+     "what": "une rupture n'arrête plus la séquence",
+     "old": """            state = ARMED
+            break""",
+     "new": """            state = ARMED"""},
+
+    {"property": "L3-OUTILS", "file": Q,
+     "what": "la mise à plat n'a plus lieu quand la campagne est armée",
+     "old": """    if state == ARMED:
+        flat = _flatten(lire, transport, recorder, out)""",
+     "new": """    if False:
+        flat = _flatten(lire, transport, recorder, out)"""},
+
+    {"property": "L3-OUTILS", "file": Q,
+     "what": "la mise à plat se déclare prouvée sans relire une position nulle",
+     "old": """    return {"ran": True, "proven": position == 0 or position == 0.0,""",
+     "new": """    return {"ran": True, "proven": True,"""},
+
+    {"property": "L3-OUTILS", "file": Q,
+     "what": "un scénario du pilote peut valoir `pass`",
+     "old": """            "scenarios": [{**pas, "status": R.NOT_MEASURED}
+                          for pas in sonde.plan()],
+            "attempted": joues,""",
+     "new": """            "scenarios": [{**pas, "status": "pass"}
+                          for pas in sonde.plan()],
+            "attempted": joues,"""},
 ]
 
 

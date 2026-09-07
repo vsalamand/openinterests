@@ -87,15 +87,39 @@ barrière d'outillage, et elle n'a pas été contournée.
 **Si `.env` avait été committé un jour, la clé serait COMPROMISE** et sa
 rotation serait exigée avant tout autre pas. Ce n'est pas le cas ici.
 
-### 3.2 L'identité de la clé — **NON PROUVÉE**
+### 3.2 L'identité de la clé — DEUX VERDICTS, ET ILS NE SE MÉLANGENT PAS
 
-À établir **localement**, sans jamais imprimer le secret :
+**Une preuve locale et une preuve externe ne sont pas la même preuve**, et
+les additionner ne les transforme pas l'une en l'autre. `identity_check`
+rend donc deux verdicts séparés, et il n'existe dans ce module **aucune
+valeur** capable de dire « agent autorisé » — un module qui ne PEUT pas
+l'écrire est plus sûr qu'un module qui choisit de ne pas l'écrire.
 
-1. dériver l'adresse publique de la clé (dérivation cryptographique locale,
-   aucun réseau, aucune signature) ;
-2. déterminer si cette adresse est **un agent autorisé sur le réseau
-   d'essai** pour le compte porteur des 999 USDC ;
-3. comparer l'adresse dérivée à celle du **wallet principal**.
+**`LOCAL_IDENTITY_PASS` — ce qui se prouve hors ligne, et se prouve
+vraiment :**
+
+1. les variables obligatoires **existent** (`HL_AGENT_KEY`,
+   `HL_ACCOUNT_ADDRESS`) ;
+2. `HL_AGENT_KEY` est **syntaxiquement exploitable** : 64 caractères
+   hexadécimaux, scalaire de `[1, n−1]` sur secp256k1 ;
+3. l'**adresse publique** est dérivée localement — un calcul, aucun réseau,
+   aucune signature ;
+4. cette adresse **diffère** de `HL_ACCOUNT_ADDRESS`, comparaison faite sur
+   la forme normalisée : deux écritures de la même adresse SONT la même
+   adresse, et déclarer une séparation sur une différence de casse serait
+   la déclarer sur rien ;
+5. **aucune valeur secrète n'est affichée** — ni rapport, ni sortie, ni
+   message de refus, ni trace d'exception. La dernière est celle qu'on
+   oublie : une trace voyage dans les journaux et les tickets.
+
+**`TESTNET_AUTHORIZATION_NOT_RUN` — ce qui NE se prouve pas ici.** Que
+l'adresse dérivée soit **un agent autorisé sur Hyperliquid testnet** est un
+fait qui vit chez l'exchange. Aucune combinaison des cinq preuves
+ci-dessus ne l'établit, et le rapport le dit en toutes lettres plutôt que
+de laisser un lecteur pressé conclure.
+
+**La preuve d'autorisation d'essai est une ACTION EXTERNE distincte**,
+après le merge de ce lot et sous une autorisation explicite de Vincent.
 
 **BLOCK, et création d'un agent d'essai dédié**, dans deux cas :
 - l'adresse dérivée est celle du wallet principal ;
@@ -135,14 +159,38 @@ il aura un objet.
 
 ## 4 · Le plan de sonde
 
+### 4.0 LE COMMIT ÉPINGLÉ — `<SHA-OUTILS>`, et pas un autre
+
+Le plan citait `ea62d40`, le merge de L3-2. **Ce commit ne contient ni
+`identity_check` ni `probe_run`** : l'exécution s'y serait cassée sur un
+module absent, après avoir cloné et installé. Un plan qui épingle un commit
+où ses propres commandes n'existent pas n'est pas un plan.
+
+`<SHA-OUTILS>` est un **marqueur autoritaire tant que ce lot n'est pas
+mergé**. Il est remplacé, dans la PR qui suit ce merge, par le SHA exact du
+commit mergé portant **les quatre** : les deux commandes, leurs tests, ce
+plan corrigé, et les dépendances épinglées. Tant qu'il reste un marqueur,
+il n'y a rien à exécuter.
+
+**Et l'exécution vérifie HEAD avant de lire le moindre secret.** L'ordre
+compte : constater après coup qu'on a tourné sur le mauvais code, c'est
+l'avoir déjà lu.
+
+```
+git rev-parse HEAD    # doit valoir <SHA-OUTILS>, sinon on s'arrête ici
+```
+
 ### 4.1 Commandes exactes, dans l'ordre
 
 ```
-# 1. clone propre, au commit exact de L3-2 mergée
-git clone <dépôt> /tmp/l3-run && cd /tmp/l3-run && git checkout ea62d40
+# 1. clone propre, au commit exact du lot OUTILS — voir §4.0
+git clone <dépôt> /tmp/l3-run && cd /tmp/l3-run && git checkout <SHA-OUTILS>
 
-# 2. dépendances, dans un environnement ISOLÉ, jamais globalement
-uv venv && uv pip install hyperliquid-python-sdk eth-account
+# 2. dépendances ÉPINGLÉES, dans un environnement ISOLÉ, jamais globalement
+#    Aucune version « latest » : la seule source autorisée est le fichier
+#    d'épingles du dépôt, et le contrôle préalable REFUSE si ce qui est
+#    installé diverge de ce qui y est écrit.
+uv venv && uv pip install --no-deps -r deploy/probe-requirements.txt
 
 # 3. préconditions 3.2 et 3.3, qui ne signent rien et n'appellent personne
 uv run python -m openinterests.research.machine.identity_check
@@ -152,11 +200,15 @@ uv run python -m openinterests.research.machine.probe_run \
     --network testnet --candidate M1-C1-V2
 ```
 
-**Les étapes 3 et 4 n'existent pas encore.** `identity_check` et
-`probe_run` sont le lot suivant : L3-2 livre le témoin et le lecteur, pas
-le pilote. Elles sont nommées ici pour que le plan soit lisible et
-critiquable, **pas pour être lancées** — et leur écriture est elle-même
-soumise à revue.
+**Les étapes 3 et 4 existent désormais** — `identity_check` et
+`probe_run`, livrés par ce lot, prouvés hors ligne sur doublures. Les
+nommer ne les autorise pas : **rien ne se lance sans une autorisation
+explicite et séparée de Vincent.**
+
+`identity_check` rend `LOCAL_IDENTITY_PASS` ou `LOCAL_IDENTITY_BLOCK`, et
+`TESTNET_AUTHORIZATION_NOT_RUN` dans tous les cas. `probe_run --dry-run`
+n'appelle **aucun** transport : ce n'est pas une intention affichée, c'est
+une propriété qu'une doublure qui compte ses appels vérifie.
 
 ### 4.2 Fichiers créés ou modifiés, et eux seuls
 

@@ -1,0 +1,320 @@
+"""LE PILOTE DE SONDE — la séquence, les arrêts, la mise à plat, la
+publication. Sur DOUBLURES, et rien d'autre.
+
+`MACHINE-V2.md` §2ter.5 ; contrat L3 §6.1, §6.2, §6.5 ; plan d'exécution
+externe §4.
+
+CE QUE CE LOT PROUVE, ET CE QU'IL NE PROUVE PAS
+------------------------------------------------
+Il prouve l'ORCHESTRATION : dans quel ordre les contrôles tombent, ce qui
+arrête tout, ce qui déclenche la mise à plat, ce qui est publié. Il ne
+prouve AUCUN résultat de classe C — ceux-là exigent l'exchange, et le
+mécanisme de chaque scénario est un seam injecté que le lot suivant
+écrira.
+
+AUCUN CONTACT RÉEL
+-------------------
+Toutes les clés sont FACTICES et écrites en clair ici. Aucun test ne lit
+`.env`, aucun n'atteint le réseau, aucun ne signe. Le transport est une
+doublure qui COMPTE ses appels : « le transport a-t-il été touché ? » est
+la seule façon de répondre à « le mode sec est-il vraiment sec ? ».
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from openinterests.research.machine import probe_run as PR      # noqa: E402
+from openinterests.research.machine import identity_check as I  # noqa: E402
+from openinterests.research.machine.execution import \
+    ExecutionRefusal                                            # noqa: E402
+
+FAUSSE_CLE = "1" * 64
+AGENT = "0x00000000000000000000000000000000000000a1"
+COMPTE = "0x00000000000000000000000000000000000000c2"
+CAND = "M1-C1-V2"
+
+
+def _env(**kw):
+    base = {"HL_AGENT_KEY": FAUSSE_CLE, "HL_ACCOUNT_ADDRESS": COMPTE}
+    base.update(kw)
+    return {k: v for k, v in base.items() if v is not None}
+
+
+def _derive(_secret):
+    return AGENT
+
+
+class Transport:
+    """Une doublure qui COMPTE. Ce qu'elle enregistre est l'oracle du mode
+    sec : un transport touché est un transport touché, quelle que soit
+    l'intention affichée."""
+
+    def __init__(self, position=0.0, orders=()):
+        self.appels = []
+        self.position = position
+        self.orders = list(orders)
+
+    def __call__(self, verb, **arguments):
+        self.appels.append(verb)
+        if verb == "clearinghouseState":
+            return {"status": "ok", "withdrawable": "999.0",
+                    "position": self.position}
+        if verb == "openOrders":
+            return {"status": "ok", "orders": list(self.orders)}
+        return {"status": "ok"}
+
+
+def _pins(ok=True):
+    return (lambda *_a, **_k: {"ok": ok, "why": [] if ok else ["non épinglé"],
+                               "pins": {}})
+
+
+def _run(tmp_path, **kw):
+    kw.setdefault("network", "testnet")
+    kw.setdefault("candidate", CAND)
+    kw.setdefault("env", _env())
+    kw.setdefault("derive", _derive)
+    kw.setdefault("dependencies", _pins())
+    kw.setdefault("directory", tmp_path / "tentative")
+    kw.setdefault("out", lambda *_a: None)
+    return PR.run(**kw)
+
+
+# ============================================================================
+# LE MODE SEC NE TOUCHE AUCUN TRANSPORT
+# ============================================================================
+
+def test_a_dry_run_never_touches_the_transport(tmp_path):
+    """« Dry-run ou équivalent ne peut appeler aucun transport. »
+
+    L'oracle n'est pas ce que le mode sec DIT de lui-même : c'est le
+    compteur de la doublure. Un mode sec qui appelle une lecture « juste
+    pour vérifier » n'est pas sec, et c'est exactement ainsi qu'un premier
+    contact non voulu arrive.
+    """
+    transport = Transport()
+    report = _run(tmp_path, transport=transport, dry_run=True)
+    assert transport.appels == []
+    assert report["dry_run"] is True
+    assert report["scenarios"], "le plan doit être rendu même à sec"
+
+
+def test_a_dry_run_still_reports_what_it_would_do(tmp_path):
+    """Un mode sec muet ne sert à rien : il doit publier le plan et l'état
+    des préconditions, sinon on le lance pour ne rien apprendre."""
+    report = _run(tmp_path, transport=Transport(), dry_run=True)
+    assert [s["scenario"] for s in report["scenarios"]][:3] == \
+        ["C1a", "C1b", "C1c"]
+    assert report["identity"]["local"] == I.LOCAL_PASS
+    assert report["identity"]["testnet_authorization"] == I.TESTNET_NOT_RUN
+
+
+# ============================================================================
+# LES REFUS TOMBENT AVANT TOUT CONTACT
+# ============================================================================
+
+@pytest.mark.parametrize("reseau", ["mainnet", "MAINNET", "Mainnet"])
+def test_mainnet_is_refused_before_any_signer_exists(tmp_path, reseau):
+    """« Mainnet refusé AVANT construction d'un signataire. » Le refus
+    porte sur le mot, avant qu'un objet capable de signer ait été
+    construit : un signataire qui existe est un signataire qui peut
+    partir."""
+    transport = Transport()
+    with pytest.raises(ExecutionRefusal):
+        _run(tmp_path, network=reseau, transport=transport)
+    assert transport.appels == []
+
+
+@pytest.mark.parametrize("absent", [None, "", "   "])
+def test_a_network_that_is_not_declared_is_refused(tmp_path, absent):
+    """Aucune bascule implicite : une valeur absente ne choisit rien.
+
+    ET LE REFUS DOIT NOMMER L'ABSENCE. La campagne l'a montré : se
+    contenter d'exiger « une exception » laissait le refus du réseau
+    INCONNU prendre la place de celui du réseau ABSENT — deux causes, un
+    seul constat, et le test passait sans rien distinguer.
+    """
+    with pytest.raises(ExecutionRefusal) as leve:
+        _run(tmp_path, network=absent, transport=Transport())
+    assert "aucun réseau déclaré" in str(leve.value)
+
+
+@pytest.mark.parametrize("manquante", ["HL_AGENT_KEY", "HL_ACCOUNT_ADDRESS"])
+def test_a_missing_variable_blocks_before_any_call(tmp_path, manquante):
+    """Variable absente → BLOCK, et le transport n'est pas touché."""
+    transport = Transport()
+    report = _run(tmp_path, transport=transport,
+                  env=_env(**{manquante: None}))
+    assert report["verdict"] == PR.BLOCK
+    assert transport.appels == []
+
+
+def test_an_agent_identical_to_the_account_blocks_before_any_call(tmp_path):
+    """Agent et compte confondus → BLOCK. La séparation des identités n'est
+    pas une préférence de configuration."""
+    transport = Transport()
+    report = _run(tmp_path, transport=transport, env=_env(
+        HL_ACCOUNT_ADDRESS=AGENT))
+    assert report["verdict"] == PR.BLOCK
+    assert transport.appels == []
+
+
+def test_dependencies_that_are_not_pinned_block_before_any_call(tmp_path):
+    """Aucune version « latest » au moment de la sonde : si les épingles ne
+    sont pas résolues, rien ne part."""
+    transport = Transport()
+    report = _run(tmp_path, transport=transport, dependencies=_pins(ok=False))
+    assert report["verdict"] == PR.BLOCK
+    assert transport.appels == []
+
+
+def test_no_local_result_can_ever_declare_the_testnet_authorization(tmp_path):
+    """LA PROPRIÉTÉ CENTRALE, portée jusqu'au rapport publié. Aucun chemin
+    — vert, bloqué, sec — ne fait dire au pilote que l'agent est
+    autorisé."""
+    for scene in ({"dry_run": True}, {}, {"env": _env(HL_AGENT_KEY="nope")}):
+        report = _run(tmp_path / str(id(scene)), transport=Transport(), **scene)
+        assert report["identity"]["testnet_authorization"] == I.TESTNET_NOT_RUN
+        assert "autoris" not in report["verdict"].lower()
+
+
+# ============================================================================
+# LA SÉQUENCE, ET SON ORDRE
+# ============================================================================
+
+def test_the_sequence_reads_before_and_after_the_scenarios(tmp_path):
+    """§4.3 — lecture d'ouverture, les dix scénarios, lecture de clôture.
+    Les bornes sont ce qui rend un scénario probant, et elles ENCADRENT :
+    une lecture de clôture faite avant la fin ne borne rien."""
+    transport = Transport()
+    joues = []
+    report = _run(tmp_path, transport=transport,
+                  scenario=lambda nom, **_k: joues.append(nom) or {"ok": True})
+    assert report["verdict"] == PR.RUN
+    assert joues == list(PR.SCENARIOS)
+    assert transport.appels[0] == "clearinghouseState"
+    assert "openOrders" in transport.appels[-2:]
+
+
+def test_every_scenario_is_attempted_in_the_planned_order(tmp_path):
+    """L'ordre du plan est celui de `Probe.plan()` — il n'est pas rejoué à
+    la main ici, il est COMPARÉ à lui."""
+    joues = []
+    _run(tmp_path, transport=Transport(),
+         scenario=lambda nom, **_k: joues.append(nom) or {"ok": True})
+    assert joues == [step["scenario"] for step in PR.plan_of(CAND, "testnet")]
+
+
+# ============================================================================
+# LES ARRÊTS, ET LA MISE À PLAT
+# ============================================================================
+
+def test_a_scenario_that_raises_arms_the_campaign_and_stops_the_rest(
+        tmp_path):
+    """§6.1 — toute rupture fait passer en `ARMED`, et la campagne cesse
+    d'émettre. Continuer après une rupture ajouterait des scénarios non
+    probants à une tentative déjà non probante."""
+    joues = []
+
+    def scenario(nom, **_k):
+        joues.append(nom)
+        if nom == "C1c":
+            raise RuntimeError("le transport a rendu l'illisible")
+        return {"ok": True}
+
+    report = _run(tmp_path, transport=Transport(), scenario=scenario)
+    assert report["state"] == PR.ARMED
+    assert joues == ["C1a", "C1b", "C1c"], joues
+    assert report["verdict"] == PR.BLOCK
+
+
+def test_being_armed_runs_the_flat_and_says_it(tmp_path):
+    """§6.2 — `ARMED` déclenche la mise à plat : inventaire, annulations,
+    relecture. Elle passe MÊME quand le témoin ne peut plus écrire, parce
+    que la bloquer transformerait une panne de témoin en exposition
+    maintenue."""
+    transport = Transport(position=3.0, orders=[{"oid": 7}])
+
+    def scenario(nom, **_k):
+        raise RuntimeError("rupture") if nom == "C1a" else {"ok": True}
+
+    report = _run(tmp_path, transport=transport, scenario=scenario)
+    assert report["state"] == PR.ARMED
+    assert report["flat"]["ran"] is True
+    assert "cancel" in transport.appels
+    assert transport.appels.count("clearinghouseState") >= 2
+
+
+def test_a_flat_that_leaves_a_position_is_not_flat_proven(tmp_path):
+    """Une position non nulle après sortie laisse la tentative en `ARMED` —
+    et surtout pas en « mise à plat prouvée ». Déclarer plat ce qu'on n'a
+    pas relu nul est la faute que §6.4 nomme."""
+    transport = Transport(position=5.0)
+    transport_reste = transport
+
+    def scenario(nom, **_k):
+        raise RuntimeError("rupture")
+
+    report = _run(tmp_path, transport=transport_reste, scenario=scenario)
+    assert report["flat"]["proven"] is False
+    assert report["verdict"] == PR.BLOCK
+
+
+def test_a_broken_attempt_proves_no_scenario_even_the_earlier_ones(tmp_path):
+    """§6.5 — « aucun scénario de la tentative rompue ne vaut `pass`, y
+    compris ceux dont toutes les lignes précèdent la rupture ». Un scénario
+    se prouve aussi par ses bornes, et celles-ci sont postérieures."""
+    def scenario(nom, **_k):
+        if nom == "C1d":
+            raise RuntimeError("rupture")
+        return {"ok": True}
+
+    report = _run(tmp_path, transport=Transport(), scenario=scenario)
+    assert all(s["status"] != "pass" for s in report["scenarios"])
+
+
+# ============================================================================
+# LA PUBLICATION
+# ============================================================================
+
+def test_the_run_publishes_a_report_read_from_the_attempt_directory(
+        tmp_path):
+    """Le rapport est LU du répertoire de tentative, pas construit de
+    mémoire : c'est ce que la tranche précédente a établi, et le pilote ne
+    le contourne pas."""
+    report = _run(tmp_path, transport=Transport(),
+                  scenario=lambda nom, **_k: {"ok": True})
+    assert report["published"]["attempt"]["status"]
+    assert report["published"]["network"] == "testnet"
+    assert report["published"]["passed"] is False
+
+
+def test_nothing_published_carries_a_secret(tmp_path):
+    """La surface publiée est celle qui voyage. Une clé qui y figure est
+    une clé perdue."""
+    report = _run(tmp_path, transport=Transport(),
+                  scenario=lambda nom, **_k: {"ok": True})
+    assert FAUSSE_CLE not in str(report)
+    assert FAUSSE_CLE not in "\n".join(PR.report_lines(report))
+
+
+def test_no_secret_reaches_the_transcript(tmp_path):
+    """Ni le transcript : il est copié, committé et relu par des tiers."""
+    directory = tmp_path / "tentative"
+    _run(tmp_path, transport=Transport(), directory=directory,
+         scenario=lambda nom, **_k: {"ok": True})
+    for fichier in directory.glob("*.jsonl"):
+        assert FAUSSE_CLE not in fichier.read_text(encoding="utf-8")
+
+
+def test_what_is_printed_never_carries_a_secret(tmp_path):
+    """Et la sortie, la surface qu'on oublie parce qu'elle défile."""
+    dit = []
+    _run(tmp_path, transport=Transport(), out=dit.append,
+         scenario=lambda nom, **_k: {"ok": True})
+    assert all(FAUSSE_CLE not in str(ligne) for ligne in dit)
