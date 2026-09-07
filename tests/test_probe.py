@@ -597,6 +597,36 @@ def test_a_witness_that_wrote_nothing_is_not_a_witness_nobody_asked_for(
         assert lu["passed"] is False
 
 
+def test_a_transcript_present_but_empty_is_a_mute_witness(tmp_path):
+    """LE CAS CONCRET DE L'INCIDENT, et le répertoire ne suffisait pas.
+
+    Distinguer « absent » de « muet » au niveau du RÉPERTOIRE laisse passer
+    le cas qui est arrivé : un fichier CRÉÉ, zéro octet écrit. Il entrait
+    dans les mesures et se classait `rompue` — ce qui dit « la chaîne ne se
+    relit pas », pas « rien n'a été écrit ». Une troncature et un silence
+    total ne sont pas le même fait.
+    """
+    muette = tmp_path / "muette"
+    muette.mkdir()
+    (muette / "transcript.jsonl").write_text("", encoding="utf-8")
+    lu = _probe().report(attempt=muette)["attempt"]
+    assert lu["status"] == R.ATTEMPT_EMPTY
+    assert lu["transcripts"][0]["lines"] == 0
+    assert lu["transcripts"][0]["bytes"] == 0
+
+
+def test_a_mute_file_beside_a_written_one_is_not_an_empty_attempt(tmp_path):
+    """… ET LE JUMEAU, qui empêche de tout appeler « muet ». Un transcript
+    vide À CÔTÉ d'un transcript écrit n'est pas un témoin qui n'a rien dit :
+    c'est une anomalie, et elle reste `rompue`. Sans ce test, rendre
+    `ATTEMPT_EMPTY` dès qu'un fichier est vide passerait la famille
+    précédente en cachant une tentative abîmée."""
+    directory = _attempt(tmp_path)
+    (directory / "recovery.jsonl").write_text("", encoding="utf-8")
+    lu = _probe().report(attempt=directory)["attempt"]
+    assert lu["status"] == R.ATTEMPT_BROKEN
+
+
 def test_the_report_publishes_the_measures_of_each_transcript_it_read(
         tmp_path):
     """§4.3 — « empreinte terminale, nombre de lignes et taille en octets de

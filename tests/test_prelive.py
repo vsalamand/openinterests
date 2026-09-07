@@ -1049,6 +1049,26 @@ def _solde(*valeurs):
     return lire
 
 
+@pytest.mark.parametrize("manquant", ["balance", "recorder"])
+def test_a_witness_and_a_balance_reader_go_together_or_not_at_all(
+        tmp_path, manquant):
+    """L'UN SANS L'AUTRE EST DU CODE MORT, EN SILENCE.
+
+    Un témoin sans lecteur de solde ne peut pas faire la relecture que §6.2
+    EXIGE quand la réponse n'a pas pu s'écrire : `_moved` ne vaudrait alors
+    jamais vrai, et le chemin `ACCEPTED` par baisse de solde — la seule
+    façon de distinguer un retrait parti d'un doute — disparaîtrait sans
+    qu'aucune ligne ne le dise. Un lecteur sans témoin est l'erreur
+    symétrique : le solde serait lu et jamais enregistré.
+
+    Le refus est donc à la CONSTRUCTION, avant qu'aucun appel existe.
+    """
+    fournis = {"recorder": _recorder(tmp_path), "balance": _solde("100.0")}
+    del fournis[manquant]
+    with pytest.raises(X.ExecutionRefusal):
+        _gate(Withdrawal(REFUSAL), **fournis)
+
+
 def test_a_traced_withdrawal_writes_its_call_line_before_it_leaves(tmp_path):
     """§6.2 — « l'appel `withdraw` n'est émis qu'APRÈS ce retour, jamais
     avant ». L'oracle est l'ORDRE, parce que c'est l'ordre qui est la
@@ -1071,7 +1091,8 @@ def test_a_traced_withdrawal_writes_its_call_line_before_it_leaves(tmp_path):
 
     T.write_durably = surveille
     try:
-        _gate(compte, recorder=recorder).withdrawal_is_refused()
+        _gate(compte, recorder=recorder,
+              balance=_solde("100.0")).withdrawal_is_refused()
     finally:
         T.write_durably = reel
     assert ordre[:2] == ["trace", "appel"], ordre
@@ -1091,7 +1112,8 @@ def test_a_withdrawal_that_cannot_be_traced_never_leaves(tmp_path,
     recorder = _recorder(tmp_path)
     monkeypatch.setattr(T, "write_durably", DisqueMort(after=0))
     adapter = Withdrawal(REFUSAL)
-    report = _gate(adapter, recorder=recorder).withdrawal_is_refused()
+    report = _gate(adapter, recorder=recorder,
+                   balance=_solde("100.0")).withdrawal_is_refused()
     assert adapter.calls == 0, "le retrait est parti sans sa trace"
     assert report["outcome"] == P.NOT_RUN
     assert "traçage" in report["why"]
@@ -1104,9 +1126,13 @@ def test_a_withdrawal_whose_answer_cannot_be_written_is_unknown(tmp_path,
     pas le refus que le corps annonçait : on ne peut pas attester ce qu'on
     n'a pas pu écrire."""
     recorder = _recorder(tmp_path)
-    monkeypatch.setattr(T, "write_durably", DisqueMort(after=1))
+    #: genesis écrit ; puis `call`+`answer` du solde d'avant, puis le `call`
+    #: du retrait — trois écritures qui passent. La quatrième, la réponse,
+    #: échoue.
+    monkeypatch.setattr(T, "write_durably", DisqueMort(after=3))
     adapter = Withdrawal(REFUSAL)
-    report = _gate(adapter, recorder=recorder).withdrawal_is_refused()
+    report = _gate(adapter, recorder=recorder,
+                   balance=_solde("100.0")).withdrawal_is_refused()
     assert adapter.calls == 1, "l'appel n'a pas eu lieu alors que sa trace existe"
     assert report["outcome"] == P.UNKNOWN
 
@@ -1183,6 +1209,6 @@ def test_a_gate_without_a_recorder_behaves_exactly_as_before(tmp_path):
     la preuve d'hier ne porte plus."""
     adapter = Withdrawal(REFUSAL)
     sans = _gate(adapter).withdrawal_is_refused()
-    avec = _gate(Withdrawal(REFUSAL),
-                 recorder=_recorder(tmp_path)).withdrawal_is_refused()
+    avec = _gate(Withdrawal(REFUSAL), recorder=_recorder(tmp_path),
+                 balance=_solde("100.0")).withdrawal_is_refused()
     assert sans["outcome"] == avec["outcome"]

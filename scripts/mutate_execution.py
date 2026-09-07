@@ -1153,6 +1153,16 @@ def _departures(tree) -> list:"""},
         return {"status": ATTEMPT_NONE, "transcripts": []}"""},
 
     {"property": "L3-2", "file": R,
+     "what": "un transcript présent mais vide se fond dans valide ou rompue",
+     "old": """    if all(one["lines"] == 0 for one in found):""",
+     "new": """    if False:"""},
+
+    {"property": "L3-2", "file": G,
+     "what": "le témoin est accepté sans lecteur de solde",
+     "old": """        if (recorder is None) != (balance is None):""",
+     "new": """        if False:"""},
+
+    {"property": "L3-2", "file": R,
      "what": "un témoin muet se confond avec un témoin jamais branché",
      "old": """        return {"status": ATTEMPT_EMPTY, "transcripts": []}""",
      "new": """        return {"status": ATTEMPT_NONE, "transcripts": []}"""},

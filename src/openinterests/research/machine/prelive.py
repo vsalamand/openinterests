@@ -275,6 +275,24 @@ class PreLiveGate:
         #: retrait parti d'un retrait refusé — sans elle, l'INCONNU reste
         #: entier, et il le reste bel et bien.
         self._balance = balance
+        # LES DEUX VONT PAR PAIRE, ET L'UN SANS L'AUTRE EST REFUSÉ ICI.
+        #
+        # Un témoin sans lecteur de solde ne peut pas faire la relecture que
+        # §6.2 EXIGE quand la réponse n'a pas pu s'écrire : `_moved` ne
+        # vaudrait jamais vrai, et le chemin `ACCEPTED` par baisse de solde
+        # — la seule façon de distinguer un retrait PARTI d'un doute —
+        # deviendrait du code mort SANS QUE RIEN NE LE DISE. Un lecteur sans
+        # témoin est l'erreur symétrique : le solde serait lu et jamais
+        # enregistré, donc jamais publiable.
+        #
+        # Dégrader en silence vers un `UNKNOWN` permanent serait la faute
+        # exacte que ce lot combat : une garantie qui disparaît sans qu'une
+        # ligne le signale. Le refus tombe donc AVANT qu'aucun appel existe.
+        if (recorder is None) != (balance is None):
+            raise ExecutionRefusal(
+                "le témoin et la lecture du solde `withdrawable` vont par "
+                "paire : l'un sans l'autre rendrait la règle 6.2 "
+                "inapplicable en silence")
         self.account = account
         self.network = network
         self.journal_path = journal_path

@@ -257,6 +257,14 @@ def _read_attempt(attempt) -> dict:
         # Le répertoire EXISTE et ne porte aucun transcript : c'est une
         # mesure, pas une absence de question.
         return {"status": ATTEMPT_EMPTY, "transcripts": []}
+    if all(one["lines"] == 0 for one in found):
+        # LE CAS CONCRET DE L'INCIDENT. Distinguer au niveau du RÉPERTOIRE
+        # ne suffisait pas : un fichier CRÉÉ et resté à zéro octet entrait
+        # dans les mesures et se classait `rompue` — ce qui dit « la chaîne
+        # ne se relit pas », pas « rien n'a été écrit ». Une troncature et
+        # un silence total ne sont pas le même fait, et c'est le second qui
+        # décrit un témoin branché qui n'a rien dit.
+        return {"status": ATTEMPT_EMPTY, "transcripts": found}
     return {"status": (ATTEMPT_VALID if all(one["chain"] for one in found)
                        else ATTEMPT_BROKEN),
             "transcripts": found}
