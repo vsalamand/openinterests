@@ -74,7 +74,22 @@ def _pins(ok=True):
                                "pins": {}})
 
 
+#: Un commit PLAUSIBLE pour les tests. Pas le placeholder zéro : le pilote
+#: refuse celui-là avant d'écrire, précisément pour qu'un rapport ne puisse
+#: pas nommer un commit qui n'a pas existé.
+COMMIT = "a" * 40
+
+
+def _sonde(network="testnet"):
+    """La sonde INJECTÉE. En production `run()` en construit une vraie, qui
+    LIT HEAD et refuse si l'arbre s'en écarte ; ici on injecte, sinon
+    chaque test exigerait un arbre de travail propre. Ce que le chemin par
+    défaut fait est tenu par ses propres tests, juste en dessous."""
+    return PR._bare_probe(CAND, network, COMMIT, commit=COMMIT)
+
+
 def _run(tmp_path, **kw):
+    kw.setdefault("probe", _sonde(kw.get("network", "testnet")))
     kw.setdefault("network", "testnet")
     kw.setdefault("candidate", CAND)
     kw.setdefault("env", _env())
@@ -308,7 +323,13 @@ def test_no_secret_reaches_the_transcript(tmp_path):
     directory = tmp_path / "tentative"
     _run(tmp_path, transport=Transport(), directory=directory,
          scenario=lambda nom, **_k: {"ok": True})
-    for fichier in directory.glob("*.jsonl"):
+    fichiers = list(directory.glob("*.jsonl"))
+    # SANS CETTE LIGNE, LE TEST PASSAIT EN NE VÉRIFIANT RIEN. Un pilote qui
+    # n'écrit aucun transcript rendrait le glob vide, la boucle ne
+    # tournerait pas, et « aucun secret dans le transcript » serait vrai
+    # par ABSENCE de transcript — le motif vert-par-absence exactement.
+    assert fichiers, "aucun transcript écrit : il n'y a rien à vérifier"
+    for fichier in fichiers:
         assert FAUSSE_CLE not in fichier.read_text(encoding="utf-8")
 
 
@@ -317,4 +338,87 @@ def test_what_is_printed_never_carries_a_secret(tmp_path):
     dit = []
     _run(tmp_path, transport=Transport(), out=dit.append,
          scenario=lambda nom, **_k: {"ok": True})
+    # `all()` sur une liste VIDE vaut True : sans cette ligne, un pilote
+    # devenu muet ferait passer le test sans qu'aucune sortie soit jugée.
+    assert dit, "le pilote n'a rien dit : il n'y a rien à vérifier"
     assert all(FAUSSE_CLE not in str(ligne) for ligne in dit)
+
+
+def test_the_campaign_announces_what_it_runs_on(tmp_path):
+    """UNE CAMPAGNE QUI PARLE SANS SE NOMMER N'APPREND RIEN.
+
+    « Il y a eu de la sortie » ne discrimine pas : la campagne l'a montré,
+    supprimer la ligne d'en-tête laissait le test vert parce que d'autres
+    lignes suivaient. Ce qui compte est qu'elle dise SUR QUOI elle tourne —
+    le run, le réseau, le commit — et que l'autorisation d'essai soit
+    rappelée comme NON FAITE là où un opérateur la lira.
+    """
+    dit = []
+    _run(tmp_path, transport=Transport(), out=dit.append,
+         scenario=lambda nom, **_k: {"ok": True})
+    sortie = "\n".join(str(ligne) for ligne in dit)
+    assert COMMIT in sortie, "la campagne ne dit pas sur quel commit"
+    assert "testnet" in sortie
+    assert I.TESTNET_NOT_RUN in sortie
+    assert COMPTE in sortie and AGENT in sortie
+
+
+# ============================================================================
+# LE CHEMIN PAR DÉFAUT NE DÉGRADE RIEN
+# ============================================================================
+
+def test_without_an_injected_probe_the_real_one_is_built_and_reads_head(
+        tmp_path, monkeypatch):
+    """LE CONSTAT DU GATE, ET IL ÉTAIT GRAVE. Le repli sans `probe=`
+    construisait une sonde qui SAUTE la lecture de HEAD : le chemin le plus
+    simple à appeler était le seul qui ne garantissait rien.
+
+    Ici, `_head` refuse — comme sur un arbre qui s'écarte de sa tête — et le
+    pilote doit refuser AVEC lui, pas contourner.
+    """
+    from openinterests.research.machine import probe as R
+
+    def refuse(*_a, **_k):
+        raise ExecutionRefusal("l'arbre s'écarte de sa tête")
+
+    monkeypatch.setattr(R, "_head", refuse)
+    with pytest.raises(ExecutionRefusal) as leve:
+        PR.run(network="testnet", candidate=CAND, env=_env(), derive=_derive,
+               dependencies=_pins(), directory=tmp_path / "t",
+               transport=Transport(), out=lambda *_a: None)
+    # LE REFUS DOIT ÊTRE CELUI DE L'ARBRE, pas un autre. La campagne l'a
+    # montré : se contenter d'exiger « une exception » laissait le refus du
+    # commit fictif prendre la place de celui de HEAD — deux causes, un
+    # seul constat, et le contournement passait inaperçu.
+    assert "s'écarte de sa tête" in str(leve.value), leve.value
+
+
+def test_a_placeholder_commit_never_reaches_a_transcript(tmp_path):
+    """§4.3 — un rapport qui nomme `0000…0` nomme un commit qui n'a pas
+    existé. Le placeholder sert au PLAN, où rien n'est publié ; l'écrire
+    dans une tentative ferait circuler un vert traçable à rien."""
+    transport = Transport()
+    with pytest.raises(ExecutionRefusal) as leve:
+        PR.run(network="testnet", candidate=CAND, env=_env(), derive=_derive,
+               dependencies=_pins(), directory=tmp_path / "t",
+               transport=transport, probe=PR._bare_probe(CAND, "testnet",
+                                                         "0x0"),
+               out=lambda *_a: None)
+    assert "commit non exploitable" in str(leve.value)
+    assert transport.appels == [], "le transport a été touché malgré le refus"
+
+
+def test_the_report_names_the_scenario_it_armed_on(tmp_path):
+    """§4 — un opérateur qui lit l'artefact publié doit savoir SUR QUOI la
+    campagne s'est armée. Le message partait sur la sortie, qui défile :
+    une sortie n'est pas une trace."""
+    def scenario(nom, **_k):
+        if nom == "C1c":
+            raise RuntimeError("rupture")
+        return {"ok": True}
+
+    report = _run(tmp_path, transport=Transport(), scenario=scenario)
+    assert report["armed_on"] == "C1c"
+    assert report["attempted"] == ["C1a", "C1b", "C1c"]
+    lignes = "\n".join(PR.report_lines(report))
+    assert "C1c" in lignes and "armé sur" in lignes

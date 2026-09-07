@@ -1281,9 +1281,9 @@ def _departures(tree) -> list:"""},
 
     {"property": "L3-OUTILS", "file": Q,
      "what": "une rupture n'arrête plus la séquence",
-     "old": """            state = ARMED
+     "old": """            state, arme_sur = ARMED, nom
             break""",
-     "new": """            state = ARMED"""},
+     "new": """            state, arme_sur = ARMED, nom"""},
 
     {"property": "L3-OUTILS", "file": Q,
      "what": "la mise à plat n'a plus lieu quand la campagne est armée",
@@ -1296,6 +1296,26 @@ def _departures(tree) -> list:"""},
      "what": "la mise à plat se déclare prouvée sans relire une position nulle",
      "old": """    return {"ran": True, "proven": position == 0 or position == 0.0,""",
      "new": """    return {"ran": True, "proven": True,"""},
+
+    {"property": "L3-OUTILS", "file": Q,
+     "what": "le chemin par défaut saute la lecture de HEAD",
+     "old": """    sonde = probe if probe is not None else R.Probe(""",
+     "new": """    sonde = probe if probe is not None else _bare_probe("""},
+
+    {"property": "L3-OUTILS", "file": Q,
+     "what": "un commit fictif atteint le transcript",
+     "old": """    if not R._is_a_sha(sonde.commit) or sonde.commit == ZERO_COMMIT:""",
+     "new": """    if False:"""},
+
+    {"property": "L3-OUTILS", "file": Q,
+     "what": "le rapport ne nomme plus le scénario de rupture",
+     "old": """            state, arme_sur = ARMED, nom""",
+     "new": """            state = ARMED"""},
+
+    {"property": "L3-OUTILS", "file": Q,
+     "what": "la campagne redevient muette sur son chemin nominal",
+     "old": """    out(f"campagne {sonde.run} sur {reseau}, commit {sonde.commit}")""",
+     "new": """    pass"""},
 
     {"property": "L3-OUTILS", "file": Q,
      "what": "un scénario du pilote peut valoir `pass`",

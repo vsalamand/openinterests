@@ -42,18 +42,30 @@ ALLOWED_NETWORK = "testnet"
 
 SCENARIOS = R.SCENARIOS
 
+#: Le commit que `_bare_probe` porte quand personne ne lui en donne. Il ne
+#: doit JAMAIS atteindre un transcript : un rapport qui nomme `0000…0`
+#: nomme un commit qui n'a pas existé.
+ZERO_COMMIT = "0" * 40
 
-def _bare_probe(candidate, network, account, commit="0" * 40, run=None):
-    """Une sonde SANS lecture de commit, pour ce qui n'en a pas besoin.
 
-    `Probe.__init__` lit HEAD et refuse si l'arbre s'en écarte — c'est
-    juste, et c'est ce qui garantit qu'un rapport publié nomme le code qui
-    a tourné. Mais établir le PLAN n'a pas besoin de cette garantie, et la
-    payer obligerait à un arbre propre pour lister dix identités.
+def _bare_probe(candidate, network, account, commit=None, run=None):
+    """Une sonde SANS lecture de commit — POUR LE PLAN, ET RIEN D'AUTRE.
+
+    `Probe.__init__` lit HEAD et refuse si l'arbre s'en écarte : c'est ce
+    qui garantit qu'un rapport publié nomme le code qui a tourné. Établir
+    le PLAN n'a pas besoin de cette garantie, et la payer obligerait à un
+    arbre propre pour lister dix identités.
+
+    ELLE N'EST PLUS LE REPLI DE `run()`, et c'est un correctif du gate.
+    Le chemin le plus simple à appeler était celui qui SAUTAIT la
+    vérification : une campagne réelle pouvait publier un rapport nommant
+    `0000…0`. Rien n'était faux à l'affichage, et tout était muet sur ce
+    qui compte.
 
     Le plan reste celui de `Probe.plan()`, la seule implémentation : on
     n'en écrit pas une seconde qui divergerait.
     """
+    commit = ZERO_COMMIT if commit is None else commit
     sonde = object.__new__(R.Probe)
     sonde.candidate, sonde.network, sonde.account = candidate, network, account
     sonde.commit = commit
@@ -99,14 +111,19 @@ def run(*, network, candidate, env, derive, dependencies, directory,
     identity = I.check(env=env, derive=derive)
     deps = dependencies() if callable(dependencies) else dependencies
     refus = list(identity["why"]) + list(deps["why"])
-    sonde = probe or _bare_probe(candidate, reseau,
-                                 identity["account_address"] or "0x0")
+    # LA VRAIE SONDE PAR DÉFAUT, avec sa lecture de HEAD. Un repli qui
+    # saute la vérification ferait du chemin le plus simple à appeler le
+    # seul qui ne garantit rien.
+    sonde = probe if probe is not None else R.Probe(
+        candidate=candidate, network=reseau,
+        account=identity["account_address"] or "0x0")
     squelette = {"verdict": BLOCK, "state": RUNNING, "dry_run": dry_run,
                  "network": reseau, "identity": identity,
                  "dependencies": deps,
                  "scenarios": [{**pas, "status": R.NOT_MEASURED}
                                for pas in sonde.plan()],
                  "flat": {"ran": False, "proven": False},
+                 "attempted": [], "armed_on": None,
                  "published": None, "why": refus}
     if refus:
         for raison in refus:
@@ -122,6 +139,16 @@ def run(*, network, candidate, env, derive, dependencies, directory,
     if transport is None:
         raise ExecutionRefusal("aucun transport injecté — ce pilote n'en "
                                "construit pas, c'est la frontière")
+
+    # AUCUN COMMIT FICTIF N'ATTEINT LE TRANSCRIPT. Le placeholder sert au
+    # plan, où rien n'est publié ; l'écrire dans une tentative ferait dire
+    # à un rapport qu'une campagne a tourné sur un commit inexistant, et
+    # c'est exactement la traçabilité que ce lot prétend tenir.
+    if not R._is_a_sha(sonde.commit) or sonde.commit == ZERO_COMMIT:
+        raise ExecutionRefusal(
+            f"commit non exploitable pour une tentative : "
+            f"{sonde.commit!r} — un rapport qui ne nomme pas le code qui a "
+            f"tourné ne se revérifie pas")
 
     recorder = T.Recorder(
         directory=directory, code_sha256=sonde.commit,
@@ -142,11 +169,21 @@ def run(*, network, candidate, env, derive, dependencies, directory,
         return corps
 
     # 3 · LA BORNE D'OUVERTURE, puis les dix scénarios dans l'ordre.
+    #
+    # ET LA CAMPAGNE DIT CE QU'ELLE FAIT. Le chemin nominal ne disait rien
+    # du tout : un opérateur regardait passer une campagne muette, et le
+    # test censé prouver qu'aucun secret ne sort sur la sortie ne jugeait
+    # AUCUNE sortie — vrai par absence, la faute que ce lot combat.
+    out(f"campagne {sonde.run} sur {reseau}, commit {sonde.commit}")
+    out(f"compte {identity['account_address']} · agent "
+        f"{identity['agent_address']} · {identity['testnet_authorization']}")
+    out("borne d'ouverture : lecture de position")
     lire("clearinghouseState")
-    state, joues = RUNNING, []
+    state, joues, arme_sur = RUNNING, [], None
     for pas in sonde.plan():
         nom = pas["scenario"]
         joues.append(nom)
+        out(f"scénario {nom}")
         try:
             if scenario is not None:
                 scenario(nom, recorder=recorder, transport=transport)
@@ -155,7 +192,7 @@ def run(*, network, candidate, env, derive, dependencies, directory,
             # CESSE d'émettre. Continuer ajouterait des scénarios non
             # probants à une tentative déjà non probante.
             out(f"rupture sur {nom} ({type(exc).__name__}) — campagne ARMED")
-            state = ARMED
+            state, arme_sur = ARMED, nom
             break
 
     # 4 · LA MISE À PLAT, si et seulement si la campagne est armée.
@@ -166,11 +203,14 @@ def run(*, network, candidate, env, derive, dependencies, directory,
     # 5 · LES BORNES DE CLÔTURE. Elles sont POSTÉRIEURES aux scénarios, et
     #     c'est ce qui les rend probantes — donc aussi ce qui empêche une
     #     tentative rompue de sauver quoi que ce soit (§6.5).
+    out("bornes de clôture : position et ordres ouverts")
     lire("clearinghouseState")
     lire("openOrders")
 
     publie = sonde.report(attempt=directory)
     verdict = RUN if state == RUNNING else BLOCK
+    out(f"verdict {verdict} · état {state} · aucun scénario ne vaut `pass` "
+        f"dans ce lot")
     return {"verdict": verdict, "state": state, "dry_run": False,
             "network": reseau, "identity": identity, "dependencies": deps,
             # AUCUN SCÉNARIO NE VAUT `pass`. Le pilote a joué la séquence ;
@@ -178,7 +218,8 @@ def run(*, network, candidate, env, derive, dependencies, directory,
             # ne sont pas dans ce lot.
             "scenarios": [{**pas, "status": R.NOT_MEASURED}
                           for pas in sonde.plan()],
-            "attempted": joues, "flat": flat, "published": publie, "why": []}
+            "attempted": joues, "armed_on": arme_sur, "flat": flat,
+            "published": publie, "why": []}
 
 
 def _flatten(lire, transport, recorder, out) -> dict:
@@ -205,10 +246,16 @@ def _flatten(lire, transport, recorder, out) -> dict:
 def report_lines(report) -> list:
     """Ce qui se lit d'un coup d'œil. Aucune valeur secrète n'y transite
     parce qu'aucune n'est dans le rapport — pas parce qu'on la filtre."""
-    lignes = [f"verdict     : {report['verdict']}",
-              f"état        : {report['state']}",
-              f"réseau      : {report['network']}",
-              f"mode sec    : {report['dry_run']}",
-              f"mise à plat : {report['flat']}"]
+    # `attempted` ET `armed_on` SONT DANS LE RAPPORT, PAS SEULEMENT SUR LA
+    # SORTIE. Le message de rupture partait sur `print` : un opérateur qui
+    # lit l'artefact publié ne savait pas SUR QUEL scénario la campagne
+    # s'était armée. Une sortie qui défile n'est pas une trace.
+    lignes = [f"verdict      : {report['verdict']}",
+              f"état         : {report['state']}",
+              f"réseau       : {report['network']}",
+              f"mode sec     : {report['dry_run']}",
+              f"scénarios    : {', '.join(report['attempted']) or '—'}",
+              f"armé sur     : {report['armed_on'] or '—'}",
+              f"mise à plat  : {report['flat']}"]
     lignes += I.report_lines(report["identity"])
     return lignes + [f"  refus : {raison}" for raison in report["why"]]
