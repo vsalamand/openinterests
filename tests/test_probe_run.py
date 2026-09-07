@@ -422,3 +422,55 @@ def test_the_report_names_the_scenario_it_armed_on(tmp_path):
     assert report["attempted"] == ["C1a", "C1b", "C1c"]
     lignes = "\n".join(PR.report_lines(report))
     assert "C1c" in lignes and "armé sur" in lignes
+
+
+def test_the_published_attempt_block_carries_the_values_it_claims(tmp_path):
+    """LA VALEUR, PAS SA PRÉSENCE. Vérifier qu'un champ existe laisse passer
+    un champ qui contient n'importe quoi — et une doublure de test qui
+    accepte tout kwarg sans regarder son type rendrait invisible en CI un
+    bug qui casse en production.
+
+    Le mot `attempt` porte deux sens dans ce fichier : l'IDENTIFIANT de la
+    tentative pour l'enregistreur, le CHEMIN du répertoire pour le lecteur.
+    Ce test les tient tous les deux, séparément.
+    """
+    directory = tmp_path / "tentative"
+    report = _run(tmp_path, transport=Transport(), directory=directory,
+                  scenario=lambda nom, **_k: {"ok": True})
+    # Le CHEMIN a bien été relu : le bloc porte les mesures d'un transcript
+    # réellement écrit, pas un dictionnaire vide.
+    bloc = report["published"]["attempt"]
+    assert bloc["status"] == "valide", bloc
+    assert len(bloc["transcripts"]) == 1
+    seul = bloc["transcripts"][0]
+    assert seul["name"] == "transcript.jsonl"
+    assert seul["lines"] > 0 and seul["bytes"] > 0
+    assert seul["chain"] is True
+    # Et l'IDENTIFIANT est publié séparément, sans se confondre avec lui.
+    assert report["attempt_id"] == PR.ATTEMPT_ID
+    assert report["attempt_directory"] == str(directory)
+
+
+def test_a_departed_tree_never_hides_the_actionable_refusals(tmp_path,
+                                                             monkeypatch):
+    """LE CONSTAT DU GATE. Quand l'arbre s'écarte de HEAD **et** qu'une
+    précondition échoue, l'opérateur doit lire la précondition — la
+    variable absente, la dépendance non épinglée — et pas une exception de
+    construction qui ne nomme que le premier problème rencontré.
+
+    Les refus se rendent donc AVANT que la vraie sonde soit construite.
+    """
+    from openinterests.research.machine import probe as R
+
+    def refuse(*_a, **_k):
+        raise ExecutionRefusal("l'arbre s'écarte de sa tête")
+
+    monkeypatch.setattr(R, "_head", refuse)
+    report = PR.run(network="testnet", candidate=CAND,
+                    env=_env(HL_AGENT_KEY=None), derive=_derive,
+                    dependencies=_pins(ok=False),
+                    directory=tmp_path / "t", transport=Transport(),
+                    out=lambda *_a: None)
+    assert report["verdict"] == PR.BLOCK
+    assert any("HL_AGENT_KEY" in raison for raison in report["why"])
+    assert any("épingl" in raison for raison in report["why"])

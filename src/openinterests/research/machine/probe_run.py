@@ -47,6 +47,17 @@ SCENARIOS = R.SCENARIOS
 #: nomme un commit qui n'a pas existé.
 ZERO_COMMIT = "0" * 40
 
+#: L'IDENTIFIANT DE TENTATIVE, ET LE MOT `attempt` EN PORTE DEUX SENS.
+#:
+#: `Recorder(attempt=…)` attend l'IDENTIFIANT de la tentative (§4.2 :
+#: `data/probe/<réseau>/<run>/<tentative>/`). `Probe.report(attempt=…)`
+#: attend le CHEMIN du répertoire à relire. Les deux sont corrects chez eux
+#: et le mot est le même : le nommer ici évite de lire l'un en croyant
+#: l'autre, ce qu'un relecteur du gate a fait — et il a eu raison de le
+#: signaler, parce qu'une collision de vocabulaire sur un champ de
+#: traçabilité finit par produire une trace fausse.
+ATTEMPT_ID = "1"
+
 
 def _bare_probe(candidate, network, account, commit=None, run=None):
     """Une sonde SANS lecture de commit — POUR LE PLAN, ET RIEN D'AUTRE.
@@ -111,19 +122,20 @@ def run(*, network, candidate, env, derive, dependencies, directory,
     identity = I.check(env=env, derive=derive)
     deps = dependencies() if callable(dependencies) else dependencies
     refus = list(identity["why"]) + list(deps["why"])
-    # LA VRAIE SONDE PAR DÉFAUT, avec sa lecture de HEAD. Un repli qui
-    # saute la vérification ferait du chemin le plus simple à appeler le
-    # seul qui ne garantit rien.
-    sonde = probe if probe is not None else R.Probe(
-        candidate=candidate, network=reseau,
-        account=identity["account_address"] or "0x0")
+    # LE PLAN N'A PAS BESOIN DE HEAD, et les refus tombent AVANT la vraie
+    # sonde. Construire `Probe` ici ferait remonter l'exception d'un arbre
+    # qui s'écarte de sa tête À LA PLACE de la liste des refus : un
+    # opérateur perdrait le message actionnable — celui qui nomme la
+    # variable absente ou la dépendance non épinglée — au profit d'une
+    # exception qui ne nomme que le premier problème rencontré.
     squelette = {"verdict": BLOCK, "state": RUNNING, "dry_run": dry_run,
                  "network": reseau, "identity": identity,
                  "dependencies": deps,
                  "scenarios": [{**pas, "status": R.NOT_MEASURED}
-                               for pas in sonde.plan()],
+                               for pas in plan_of(candidate, reseau)],
                  "flat": {"ran": False, "proven": False},
                  "attempted": [], "armed_on": None,
+                 "attempt_id": ATTEMPT_ID, "attempt_directory": str(directory),
                  "published": None, "why": refus}
     if refus:
         for raison in refus:
@@ -140,6 +152,14 @@ def run(*, network, candidate, env, derive, dependencies, directory,
         raise ExecutionRefusal("aucun transport injecté — ce pilote n'en "
                                "construit pas, c'est la frontière")
 
+    # LA VRAIE SONDE, avec sa lecture de HEAD — et seulement maintenant,
+    # une fois les refus rendus lisibles. Un repli qui saute la
+    # vérification ferait du chemin le plus simple à appeler le seul qui ne
+    # garantit rien.
+    sonde = probe if probe is not None else R.Probe(
+        candidate=candidate, network=reseau,
+        account=identity["account_address"] or "0x0")
+
     # AUCUN COMMIT FICTIF N'ATTEINT LE TRANSCRIPT. Le placeholder sert au
     # plan, où rien n'est publié ; l'écrire dans une tentative ferait dire
     # à un rapport qu'une campagne a tourné sur un commit inexistant, et
@@ -155,7 +175,9 @@ def run(*, network, candidate, env, derive, dependencies, directory,
         plan_sha256=T.digest_of(sonde.plan()),
         policy_sha256=T.digest_of("politique gelée, vide"),
         network=reseau, account=identity["account_address"],
-        run=sonde.run, attempt="1")
+        # `attempt` ICI est l'IDENTIFIANT de la tentative ; celui de
+        # `sonde.report(attempt=…)`, plus bas, est le CHEMIN à relire.
+        run=sonde.run, attempt=ATTEMPT_ID)
 
     def lire(verbe):
         """Une lecture, ENREGISTRÉE. §6.2 les laisse passer même quand
@@ -207,7 +229,7 @@ def run(*, network, candidate, env, derive, dependencies, directory,
     lire("clearinghouseState")
     lire("openOrders")
 
-    publie = sonde.report(attempt=directory)
+    publie = sonde.report(attempt=directory)   # `attempt` = le CHEMIN
     verdict = RUN if state == RUNNING else BLOCK
     out(f"verdict {verdict} · état {state} · aucun scénario ne vaut `pass` "
         f"dans ce lot")
@@ -219,6 +241,7 @@ def run(*, network, candidate, env, derive, dependencies, directory,
             "scenarios": [{**pas, "status": R.NOT_MEASURED}
                           for pas in sonde.plan()],
             "attempted": joues, "armed_on": arme_sur, "flat": flat,
+            "attempt_id": ATTEMPT_ID, "attempt_directory": str(directory),
             "published": publie, "why": []}
 
 

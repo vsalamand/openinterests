@@ -1298,6 +1298,20 @@ def _departures(tree) -> list:"""},
      "new": """    return {"ran": True, "proven": True,"""},
 
     {"property": "L3-OUTILS", "file": Q,
+     "what": "la vraie sonde est construite avant les refus lisibles",
+     "old": """    squelette = {"verdict": BLOCK, "state": RUNNING, "dry_run": dry_run,""",
+     "new": """    _sonde_trop_tot = probe if probe is not None else R.Probe(
+        candidate=candidate, network=reseau,
+        account=identity["account_address"] or "0x0")
+    squelette = {"verdict": BLOCK, "state": RUNNING, "dry_run": dry_run,"""},
+
+    {"property": "L3-OUTILS", "file": Q,
+     "what": "le rapport ne publie plus l'identifiant de tentative",
+     "old": """            "attempt_id": ATTEMPT_ID, "attempt_directory": str(directory),
+            "published": publie, "why": []}""",
+     "new": """            "published": publie, "why": []}"""},
+
+    {"property": "L3-OUTILS", "file": Q,
      "what": "le chemin par défaut saute la lecture de HEAD",
      "old": """    sonde = probe if probe is not None else R.Probe(""",
      "new": """    sonde = probe if probe is not None else _bare_probe("""},
