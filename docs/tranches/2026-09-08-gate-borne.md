@@ -1,8 +1,8 @@
 ---
-resultat_executable: le gate juge en six morceaux sémantiques au plus, sans jamais lire un artefact généré
+resultat_executable: rien de non cadré ni de non vérifié n'atteint la CI, et le gate juge en six morceaux au plus sans lire un artefact généré
 source_autoritative: docs/LIVRAISON.md
 lignes_production_estimees: 300
-branches_non_nominales: 7
+branches_non_nominales: 8
 budget_semantique: 6
 ---
 
@@ -32,7 +32,12 @@ groupe le reste par unité sémantique (une unité de production, ses tests
 directs, les documents normatifs strictement liés), et rend au plus six
 morceaux. Le journal dit **ce qui n'a pas été envoyé et qui le vérifie à la
 place**. Chaque constat porte sa classe, BLOCKER ou DETTE ; seul BLOCKER
-rend le check rouge. L'usage Anthropic du run est publié à la fin.
+rend le check rouge.
+
+Et **avant le push**, le même script qui valide le brief refuse un test
+d'effet nommé mais absent, une forme de secret dans le diff, et un nombre
+de morceaux réels supérieur au budget déclaré — comptés par le découpeur
+du gate lui-même.
 
 ## Chemin d'erreur
 
@@ -86,9 +91,9 @@ l'API dans la suite.
 
 **Bloqueur, livré ici** : exclusion et vérification mécanique des
 artefacts, groupement sémantique borné à six, classes BLOCKER/DETTE,
-publication de l'usage Anthropic, suppression du fichier `ship` et
-repointage de ses **trois** lecteurs mécaniques, réduction de
-`PILOTAGE.md` à son rôle d'état courant.
+préflight déterministe avant le push (tests d'effet, secrets, morceaux
+réels), clôture non bloquante, `CLAUDE.md` sans état périmé, suppression
+du fichier `ship` et repointage de ses **trois** lecteurs mécaniques.
 
 **Dette déclarée, à fermer avant le premier checkpoint externe** : porter
 les contrôles de préflight AVANT le push (correspondance chemin → test
@@ -102,24 +107,39 @@ le dit en clair plutôt que de les promettre.
 
 ## Tests d'effet attendus
 
-`tests/test_qa_gate.py`, **14 scènes ajoutées**, 77 vertes en tout. Ce
-qu'elles feraient tomber :
+**Le gate** — `tests/test_qa_gate.py`, 11 scènes ajoutées, 76 en tout :
 
-- envoyer l'artefact au modèle → deux scènes tombent (le contenu du
-  fichier réapparaît dans ce qui est transmis) ;
-- exclure sans nommer qui vérifie → la scène du journal tombe ;
-- exclure un artefact dont le garde a disparu → la scène du registre
-  tombe, et elle vérifie qu'**aucun appel** n'a été payé ;
-- accepter un `detected: false` → la scène de la survivante tombe ;
-- vérifier un artefact que le diff ne touche pas → la scène de l'artefact
-  intact tombe (le gate juge une livraison, pas l'arbre) ;
-- séparer un module de son test → la scène du voyage groupé tombe ;
-- dépasser six morceaux sans refuser → la scène du plafond tombe ;
-- perdre, dupliquer ou réordonner une ligne au groupement → la scène de
-  reconstruction **octet pour octet** tombe ;
-- rendre rouge sur une DETTE seule, ou vert sur un `[BLOCKER]` → deux
-  scènes de sévérité tombent ;
-- inventer une colonne « thinking » → la scène qui l'interdit tombe.
+- `tests/test_qa_gate.py::test_a_generated_artefact_never_reaches_the_model`
+  tombe si l'artefact repart au modèle ;
+- `tests/test_qa_gate.py::test_an_artefact_whose_guard_vanished_is_refused_before_any_call`
+  tombe si on exclut sans garde — et il vérifie qu'**aucun appel** n'a été payé ;
+- `tests/test_qa_gate.py::test_a_surviving_mutation_blocks_before_any_call`
+  tombe si un `detected: false` passe ;
+- `tests/test_qa_gate.py::test_a_unit_travels_with_its_direct_tests`
+  tombe si un module est séparé de son test ;
+- `tests/test_qa_gate.py::test_more_than_six_chunks_is_refused_on_shape_before_any_call`
+  tombe si le plafond ne refuse plus ;
+- `tests/test_qa_gate.py::test_nothing_is_lost_when_the_chunks_are_regrouped`
+  tombe si une ligne est perdue, dupliquée ou réordonnée ;
+- `tests/test_qa_gate.py::test_a_blocker_finding_that_concludes_pass_is_read_as_a_block`
+  tombe si la contradiction passe pour un vert ;
+
+**Le préflight** — `tests/test_tranche_brief.py`, 11 scènes ajoutées, 46 en
+tout, chacune vérifiée en cassant sa propriété :
+
+- `tests/test_tranche_brief.py::test_a_brief_naming_a_test_that_does_not_exist_is_refused` ;
+- `tests/test_tranche_brief.py::test_a_named_test_function_that_is_missing_is_refused` ;
+- `tests/test_tranche_brief.py::test_a_brief_that_names_no_effect_test_at_all_is_refused` ;
+- `tests/test_tranche_brief.py::test_more_real_chunks_than_the_declared_budget_is_refused` ;
+- `tests/test_tranche_brief.py::test_a_private_key_in_the_diff_is_refused` ;
+- `tests/test_tranche_brief.py::test_an_api_key_assignment_is_refused` ;
+- `tests/test_tranche_brief.py::test_a_sha256_in_a_manifest_is_not_a_secret` — le
+  garde doit se TAIRE sur ce dépôt, sinon il sera débranché ;
+- `tests/test_tranche_brief.py::test_the_scan_covers_tests_too` — aucune
+  exemption de répertoire : une vraie clé collée dans un test est une
+  vraie clé dans le dépôt ;
+- `tests/test_tranche_brief.py::test_filling_an_older_briefs_closure_is_not_a_second_result` ;
+- `tests/test_tranche_brief.py::test_two_added_briefs_are_still_two_results`.
 
 ## Règle d'arrêt
 

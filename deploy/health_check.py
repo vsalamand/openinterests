@@ -260,8 +260,7 @@ def static_checks() -> None:
           "the QA gate has its own runner — it squatted the probe, whose "
           "10-minute cap is correct for a diagnostic and an amputation "
           "for a chunked review")
-    # `docs/LIVRAISON.md` a remplacé le Skill `ship` (2026-09-08) : la
-    # propriété assérée ne bouge pas, la surface qui la porte a changé.
+    # `docs/LIVRAISON.md` a remplacé `ship` : la propriété ne bouge pas.
     livraison_md = (REPO / "docs" / "LIVRAISON.md").read_text(
         encoding="utf-8")
     check("analysis/qa.py" in livraison_md,

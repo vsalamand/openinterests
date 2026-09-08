@@ -35,15 +35,6 @@ budget_semantique: <entier ≤ 6, les morceaux QA que la livraison paiera>
 ## Bloqueur MVP contre dette
 ## Tests d'effet attendus
 ## Règle d'arrêt
-
-## Clôture
-
-cycles_ci: (à remplir au merge)
-delai_push_merge:
-constats_tardifs:
-cout_anthropic:
-interventions_vincent:
-blocages_injustifies:
 ```
 
 Chaque section porte du contenu réel : un titre vide est refusé.
@@ -85,36 +76,6 @@ avant d'être écrite** — jamais après :
 - plus de huit branches non nominales ;
 - plus d'un résultat exécutable ;
 - plus de six morceaux QA estimés.
-
-## La clôture, remplie AU MERGE
-
-Six lignes, pas une de plus, et **aucun journal ailleurs** : la mesure vit
-dans le brief qu'elle mesure.
-
-| ligne | ce qu'elle compte | qui la remplit |
-|---|---|---|
-| `cycles_ci` | SHA soumis aux contrôles entre le premier push et le merge | Claude |
-| `delai_push_merge` | durée entre le premier push et le merge | Claude |
-| `constats_tardifs` | constats QA portant sur un chemin **absent** de l'énumération initiale du brief | Claude |
-| `cout_anthropic` | appels et jetons entrée/sortie/cache **tels que l'API les rend** ; `indisponible` sinon | Claude |
-| `interventions_vincent` | messages de Vincent portant une instruction technique entre le premier push et le merge | **Vincent** |
-| `blocages_injustifies` | refus du préflight ou du gate levés **sans modification du code jugé** | **Vincent** |
-
-Les deux dernières demandent un jugement humain : Claude ne les invente
-pas. Ne construire aucune télémétrie pour obtenir `cout_anthropic` — si
-l'API ne le rend pas, écrire `indisponible`.
-
-Après trois livraisons, ces blocs disent si le framework réduit vraiment
-les cycles, s'il doit être conservé, corrigé, ou retiré.
-
-**Dette ouverte, à fermer avec le préflight complet.** Une clôture se
-remplit APRÈS le merge, donc dans une livraison ultérieure — or
-`tranche_brief.py` compte aujourd'hui les briefs ajoutés **et** modifiés :
-remplir la clôture d'un brief déjà mergé ferait refuser cette livraison
-pour « deux résultats exécutables ». Le correctif est d'un mot — ne
-compter que les briefs `A` — et il attend la tranche qui ferme la dette de
-préflight, faute d'un douzième fichier disponible ici. D'ici là, Vincent
-remplit la clôture directement, ou elle ride avec ce correctif.
 
 ## Vérifier
 

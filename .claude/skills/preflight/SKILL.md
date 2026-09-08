@@ -12,19 +12,49 @@ est rattrapé, pas excusé.
 
 Contrat complet : [`docs/LIVRAISON.md`](../../../docs/LIVRAISON.md).
 
-## Ce qui est établi aujourd'hui
+## Lancer
 
+    git add -A                      # le contrôle juge l'INDEX
     python3 scripts/ci/tranche_brief.py
     uv run --with pytest --with playwright --with pyyaml \
         python -m pytest tests -q -rs -m "not historical"
 
-1. **Le brief `tranche` est présent et valide** — `0` cadré, `1` refus
-   (borne ou section nommée), `2` ignorance. Ce même contrôle bloque le
-   job CI.
-2. **La suite locale scopée est verte.** `--with playwright` est exigé :
-   sans lui les tests de rendu sautent, et un correctif dont le seul
-   garde est un test de rendu partirait non vérifié. **Un skip
-   « no headless chromium » est un échec, pas un vert.**
+`0` = la livraison peut être soumise · `1` = refus, la raison nommée sur
+stderr · `2` = ignorance. **Le même script tourne dans la CI**, au début de
+`tests.yml`, avant toute installation : ce Skill accélère, il ne garantit
+pas — un oubli est rattrapé, pas excusé.
+
+## Ce qu'il refuse, avant qu'une minute soit dépensée
+
+1. **brief absent ou invalide** — onze sections non vides, trois plafonds,
+   un seul brief AJOUTÉ (un brief modifié est une correction ou une
+   clôture remplie, jamais un second résultat) ;
+2. **lignes de production réelles > déclarées** — la déclaration est
+   confrontée à ce que git montre ;
+3. **test d'effet nommé mais absent** — fichier ET fonction. Un brief qui
+   promet un test absent promet du vide ;
+4. **forme de secret dans le diff** — clé privée, `sk-ant-…`, affectation
+   d'un `token`/`secret`/`password`. Le scan se tait sur les empreintes
+   sha256, dont ce dépôt est plein : un garde qu'on débranche ne garde
+   rien ;
+5. **morceaux de revue réels > `budget_semantique`** — comptés **par le
+   découpeur du gate lui-même**, jamais par un second qui divergerait ;
+6. **suite locale scopée rouge**. `--with playwright` est exigé : sans
+   lui les tests de rendu sautent, et un skip « no headless chromium »
+   est un échec, pas un vert.
+
+## Ce qu'il ne fait PAS, et c'est délibéré
+
+Aucun analyseur ne prouve ici que toutes les doublures sont **strictes**
+ni qu'aucun test n'est **vacuaire**. Ces propriétés sont **déclarées**
+dans le brief, **démontrées** par leurs tests, et **examinées** par les
+six questions du gate. Les automatiser recréerait la sur-ingénierie que
+ce chantier supprime.
+
+Le contrôle établit que les tests **existent** ; que pytest les **collecte**
+est établi par le job `tests`, sur le même SHA. Le prouver ici exigerait
+pytest avant toute installation — payer l'installation pour décider s'il
+faut la payer.
 
 Aucun test n'est retiré, sauté ni affaibli pour tenir un objectif de
 durée. La population de tests ne diminue jamais.
@@ -67,10 +97,10 @@ le gate QA une fois la suite passée :
   d'un `PASS` est lu comme un blocage ;
 - **coût** — l'usage Anthropic du passage est publié avec le verdict.
 
-**Dette déclarée, à fermer avant le premier checkpoint externe** : porter
-ces contrôles AVANT le push (correspondance chemin → test d'effet, doubles
-stricts, tests non vacuaires, scan de secrets, morceaux réels ≤
-`budget_semantique`, compteur des trois échecs). Ils demandent plus de 300
-lignes de production, donc une tranche à eux : le plafond du cadrage
-l'exige, et le contourner ici contredirait la règle que ce Skill fait
-appliquer.
+La correspondance chemin → test d'effet, le scan de secrets et le
+comptage réel des morceaux, eux, sont passés AVANT le push : ils sont dans
+la liste ci-dessus.
+
+**Dette qui reste** : le compteur des trois échecs n'est pas mécanisé — la
+règle est tenue par celui qui la lit, et la mécaniser demanderait un état
+local que rien d'autre ne justifie.

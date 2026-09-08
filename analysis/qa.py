@@ -110,17 +110,15 @@ MAX_DIFF_CHARS = 18_000
 #: correction relance la revue entière — huit tours le 2026-08-15.
 MAX_FILES = 12
 
-#: LE PLAFOND DE MORCEAUX, appliqué avant le premier appel (mandat
-#: 2026-09-08). Au-delà, le gate ne juge pas le contenu : il refuse la
-#: FORME. Mesuré sur B2 — 25 morceaux, 16 minutes, plusieurs rounds.
+#: LE PLAFOND DE MORCEAUX, appliqué avant le premier appel. Au-delà, le
+#: gate refuse la FORME — mesuré sur B2 : 25 morceaux, 16 minutes.
 MAX_MORCEAUX = 6
 
 #: LES ARTEFACTS GÉNÉRÉS — plus relus par le modèle, vérifiés MÉCANIQUEMENT
 #: par les tests nommés ici. Sur B2, NEUF des 25 morceaux venaient de ce
-#: seul fichier (47 % du volume envoyé) pour neuf verdicts « rien à
-#: conclure de ce fragment ». Une empreinte sha256 dit ce qu'aucune lecture
-#: ne peut dire : l'artefact a-t-il été mesuré sur CE code. L'exclusion
-#: reste CONDITIONNELLE — sans garde, il est pire qu'un artefact relu.
+#: seul fichier (47 % du volume) pour neuf verdicts « rien à conclure de ce
+#: fragment ». Une empreinte sha256 dit ce qu'aucune lecture ne peut dire :
+#: l'artefact a-t-il été mesuré sur CE code. Exclusion CONDITIONNELLE.
 ARTEFACTS_MECANIQUES = {
     "docs/machine/MUTATION-EXECUTION.json": (
         "tests/test_execution_core.py",
@@ -241,12 +239,9 @@ class DiffTooDense(Exception):
 
 def unite_semantique(chemin: str) -> str:
     """L'unité d'une relecture : une production, ses tests directs, les
-    documents normatifs homonymes.
-
-    POURQUOI PAS LA TAILLE : elle sépare `probe_pilot.py` de
-    `test_probe_pilot.py`, puis pose deux fois « ce test tomberait-il ? » à
-    deux lecteurs dont aucun ne voit les deux moitiés — la question 5 de la
-    grille, là où elle n'a pas de réponse.
+    documents homonymes. PAS LA TAILLE, qui sépare `probe_pilot.py` de
+    `test_probe_pilot.py` puis pose deux fois « ce test tomberait-il ? » à
+    deux lecteurs dont aucun ne voit les deux moitiés.
     """
     nom = chemin.rsplit("/", 1)[-1] if chemin else ""
     tige = re.sub(r"\.[A-Za-z0-9]+$", "", nom)
@@ -444,10 +439,9 @@ def split_diff(body: str, limit: int = MAX_DIFF_CHARS) -> list:
 
     def bloc(sections, path=None):
         """Un morceau, et LA LISTE DES SECTIONS QU'IL PORTE : le rangement
-        met dans un même sac des sections non contiguës, donc la
-        concaténation des morceaux ne rend plus le diff dans l'ordre. La
-        propriété qui compte — rien de perdu, dupliqué ni tronqué — se
-        vérifie toujours à l'octet près, sur les sections remises en place.
+        met dans un même sac des sections non contiguës. La propriété qui
+        compte — rien de perdu, dupliqué ni tronqué — se vérifie toujours à
+        l'octet près, sur les sections remises en place.
         """
         texte = "".join(t for _, t in sections)
         return {"path": path, "part": 1, "of": 1,
@@ -517,7 +511,7 @@ def retirer_artefacts(body: str) -> tuple:
     Ils restent dans le `--stat` et le diff git : plus relus, jamais cachés.
     """
     gardes, exclus = [], []
-    for first_line, section in _sections(body):
+    for _first_line, section in _sections(body):
         chemin = _path_of(section)
         if chemin in ARTEFACTS_MECANIQUES:
             exclus.append((chemin, len(section)))
@@ -528,11 +522,9 @@ def retirer_artefacts(body: str) -> tuple:
 
 def problemes_mecaniques(exclus: list, repo: Path) -> list:
     """Ce qui interdit de retirer un artefact de la revue. Vide = on peut.
-
-    DEUX QUESTIONS, UNE BOUCLE. *Qui le vérifie encore ?* — sans garde, il
-    n'est plus confronté à rien et il se cite. *Qu'a-t-il trouvé ?* — une
-    survivante est un défaut qui peut revenir sans qu'un test tombe, et
-    aucun test du dépôt ne le tenait.
+    *Qui le vérifie encore ?* — sans garde, il n'est plus confronté à rien.
+    *Qu'a-t-il trouvé ?* — une survivante est un défaut qui peut revenir
+    sans qu'un test tombe, et aucun test du dépôt ne le tenait.
     """
     problemes = []
     for chemin, _taille in exclus:
@@ -540,58 +532,23 @@ def problemes_mecaniques(exclus: list, repo: Path) -> list:
         try:
             source = (repo / module).read_text(encoding="utf-8")
         except OSError:
-            problemes.append(f"{chemin} : son garde {module} est absent")
             source = ""
-        for nom in noms:
-            if f"def {nom}(" not in source:
-                problemes.append(f"{chemin} : le garde {nom} a disparu de "
-                                 f"{module}")
+            problemes.append(f"{chemin} : son garde {module} est absent")
+        problemes += [f"{chemin} : le garde {nom} a disparu de {module}"
+                      for nom in noms if f"def {nom}(" not in source]
         try:
             publie = json.loads((repo / chemin).read_text(encoding="utf-8"))
         except (OSError, ValueError) as e:
             problemes.append(f"{chemin} illisible ({e}) — un artefact qu'on "
                              "ne relit plus doit au moins se lire")
             continue
-        for nommee in publie.get("survivors") or ():
-            problemes.append(f"{chemin} : SURVIVANTE déclarée — {nommee}")
-        for resultat in publie.get("results") or ():
-            if not resultat.get("detected"):
-                problemes.append(
-                    f"{chemin} : SURVIVANTE (mutation non détectée) — "
-                    f"{resultat.get('property')} / {resultat.get('mutation')}")
+        problemes += [f"{chemin} : SURVIVANTE déclarée — {n}"
+                      for n in publie.get("survivors") or ()]
+        problemes += [
+            f"{chemin} : SURVIVANTE (mutation non détectée) — "
+            f"{r.get('property')} / {r.get('mutation')}"
+            for r in publie.get("results") or () if not r.get("detected")]
     return problemes
-
-
-def usage_du_run(rows: list) -> list:
-    """Les champs d'usage que l'API rend déjà, par modèle puis en total :
-    on lit le compteur que `panel._anthropic_call` remplit, sans rien
-    construire. LES JETONS DE RAISONNEMENT N'ONT PAS DE CHAMP — facturés
-    dans `output_tokens` ; une colonne « thinking » à zéro affirmerait
-    qu'il n'y en a pas eu.
-    """
-    if not rows:
-        return ["COÛTS : aucun appel modèle sur ce passage."]
-    clefs = ("in", "out", "cache_read", "cache_write")
-    par_modele: dict = {}
-    for row in rows:
-        acc = par_modele.setdefault(row.get("model", "?"),
-                                    dict.fromkeys(("appels",) + clefs, 0))
-        acc["appels"] += 1
-        for clef in clefs:
-            acc[clef] += int(row.get(clef, 0) or 0)
-    total = dict.fromkeys(("appels",) + clefs, 0)
-    for acc in par_modele.values():
-        for clef in total:
-            total[clef] += acc[clef]
-
-    def dire(nom, acc):
-        return (f"  {nom} : {acc['appels']} appel(s) · in {acc['in']} · "
-                f"out {acc['out']} · cache lu {acc['cache_read']} · "
-                f"cache écrit {acc['cache_write']}")
-    return (["COÛTS (champs de l'API ; le raisonnement est facturé dans "
-             "`out`, sans champ séparé) :"]
-            + [dire(m, a) for m, a in sorted(par_modele.items())]
-            + [dire("TOTAL DU RUN", total)])
 
 
 def _cap(text: str, limit: int) -> str:
@@ -902,16 +859,6 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
             for line in keep or txt.splitlines():
                 out(line.rstrip())
     out(f"\n---\nQA: {v}  ({verdicts.count(PASS)}/{len(verdicts)} morceaux PASS)")
-    # L'USAGE DU RUN, LÀ OÙ LE VERDICT SE LIT. On VIDE le compteur, sinon
-    # un second passage compterait le premier deux fois.
-    try:
-        from panel import USAGE
-        for ligne in usage_du_run(list(USAGE)):
-            out(ligne)
-        USAGE.clear()
-    except Exception as e:                      # noqa: BLE001
-        out(f"COÛTS : compteur illisible ({type(e).__name__}) — le verdict "
-            "ci-dessus n'en dépend pas.")
     return 0 if v == PASS else 1
 
 

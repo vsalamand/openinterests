@@ -43,6 +43,10 @@ DOSSIER = "docs/tranches"
 #: tombe ici.
 MAX_LIGNES, MAX_BRANCHES, MAX_MORCEAUX = 300, 8, 6
 
+#: La section qui nomme les tests d'effet, et le test que le gabarit nomme.
+EFFETS = "Tests d'effet attendus"
+TEST_EFFET, NOM_EFFET = "tests/test_effet.py", "test_ca_tombe"
+
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@l",
        "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"]
 
@@ -85,9 +89,18 @@ def _brief(**surcharges) -> str:
     }
     entetes.update({k: v for k, v in surcharges.items() if k != "sections"})
     sections = surcharges.get("sections", SECTIONS)
+    effets = surcharges.get("effets", f"{TEST_EFFET}::{NOM_EFFET}")
     tete = "\n".join(f"{k}: {v}" for k, v in entetes.items() if v is not None)
-    corps = "\n\n".join(f"## {s}\n\ndu contenu réel pour {s}." for s in sections)
+    corps = "\n\n".join(
+        f"## {s}\n\n- {effets} — ce qui tomberait." if s == EFFETS
+        else f"## {s}\n\ndu contenu réel pour {s}." for s in sections)
     return f"---\n{tete}\n---\n\n# Tranche\n\n{corps}\n"
+
+
+def _pose_le_test_deffet(repo, nom=None):
+    """Le fichier que le brief NOMME. Le préflight vérifie qu'il existe :
+    un brief qui promet un test absent promet du vide."""
+    _write(repo, TEST_EFFET, f"def {nom or NOM_EFFET}():\n    assert True\n")
 
 
 def _depot(tmp_path, contenu=None, chemin=None, extras=()):
@@ -106,6 +119,7 @@ def _depot(tmp_path, contenu=None, chemin=None, extras=()):
     # branche locale. Le script doit la trouver là où elle vit réellement.
     _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
     _git(repo, "checkout", "-q", "-b", "livraison")
+    _pose_le_test_deffet(repo)
     _write(repo, "src/quelque_chose.py", "def f():\n    return 1\n")
     if contenu is not None:
         _write(repo, chemin or f"{DOSSIER}/2026-09-08-essai.md", contenu)
@@ -193,6 +207,7 @@ def test_a_brief_that_only_exists_on_main_does_not_frame_this_delivery(
     _git(repo, "commit", "-q", "-m", "base")
     _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
     _git(repo, "checkout", "-q", "-b", "livraison")
+    _pose_le_test_deffet(repo)
     _write(repo, "src/quelque_chose.py", "def f():\n    return 1\n")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "livraison")
@@ -212,9 +227,13 @@ def test_a_missing_section_is_refused_by_name(tmp_path, manquante):
 def test_a_section_present_but_empty_is_refused(tmp_path):
     """Un titre sans contenu est la question 5 de la grille QA appliquée au
     cadrage : vert par absence."""
-    corps = "\n\n".join(
-        f"## {s}\n\ndu contenu réel." if s != "Reprise" else f"## {s}\n"
-        for s in SECTIONS)
+    def bloc(nom):
+        if nom == "Reprise":
+            return f"## {nom}\n"
+        if nom == EFFETS:
+            return f"## {nom}\n\n- {TEST_EFFET}::{NOM_EFFET} — ce qui tombe."
+        return f"## {nom}\n\ndu contenu réel."
+    corps = "\n\n".join(bloc(s) for s in SECTIONS)
     texte = _brief().split("---\n\n")[0] + "---\n\n# Tranche\n\n" + corps + "\n"
     _refuse(_depot(tmp_path, texte), "Reprise")
 
@@ -359,6 +378,7 @@ def _depot_avec_code(tmp_path, brief_texte, fichiers):
     _git(repo, "commit", "-q", "-m", "base")
     _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
     _git(repo, "checkout", "-q", "-b", "livraison")
+    _pose_le_test_deffet(repo)
     _write(repo, f"{DOSSIER}/2026-09-08-essai.md", brief_texte)
     for chemin, lignes in fichiers:
         _write(repo, chemin, "".join(f"x = {n}\n" for n in range(lignes)))
@@ -427,6 +447,7 @@ def test_a_staged_but_uncommitted_delivery_is_judged(tmp_path):
     _git(repo, "commit", "-q", "-m", "base")
     _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
     _git(repo, "checkout", "-q", "-b", "livraison")
+    _pose_le_test_deffet(repo)
     _write(repo, f"{DOSSIER}/2026-09-08-essai.md", _brief())
     _write(repo, "src/quelque_chose.py", "def f():\n    return 1\n")
     _git(repo, "add", "-A")          # préparé, PAS committé
@@ -440,3 +461,143 @@ def test_work_left_unstaged_is_not_judged_as_submitted(tmp_path):
                             [("src/petit.py", 5)])
     _write(repo, "src/enorme.py", "".join(f"x = {n}\n" for n in range(500)))
     _valide(repo)
+
+
+# ============================================================================
+# LE PRÉFLIGHT — ce que le script vérifie EN PLUS du cadrage
+# ============================================================================
+#
+# Réduire les cycles est la finalité du chantier, et un cycle se perd APRÈS
+# le push. Ces quatre contrôles sont donc les seuls qui comptent : ils
+# tombent avant qu'une minute soit dépensée.
+#
+# CE QU'ILS NE FONT PAS, ET C'EST DÉLIBÉRÉ. Aucun analyseur statique ne
+# prouve ici que toutes les doublures sont strictes ni qu'aucun test n'est
+# vacuaire. Ces propriétés sont DÉCLARÉES dans le brief, DÉMONTRÉES par
+# leurs tests, et EXAMINÉES par le gate. Les automatiser recréerait la
+# sur-ingénierie que ce chantier supprime.
+
+def test_a_brief_naming_a_test_that_does_not_exist_is_refused(tmp_path):
+    """Un brief qui promet un test absent promet du vide — et c'est la
+    question 5 de la grille QA appliquée au cadrage lui-même."""
+    repo = _depot(tmp_path, _brief(effets="tests/test_fantome.py::test_rien"))
+    _refuse(repo, "tests/test_fantome.py")
+
+
+def test_a_named_test_function_that_is_missing_is_refused(tmp_path):
+    """Le FICHIER existe, la FONCTION non. Ne vérifier que le fichier
+    laisserait passer exactement le cas fréquent : un test renommé."""
+    repo = _depot(tmp_path,
+                  _brief(effets=f"{TEST_EFFET}::test_qui_na_jamais_existe"))
+    _refuse(repo, "test_qui_na_jamais_existe")
+
+
+def test_a_brief_that_names_no_effect_test_at_all_is_refused(tmp_path):
+    """« Tests d'effet attendus » rempli de prose sans un seul chemin de
+    test est un contrôle vert par absence."""
+    repo = _depot(tmp_path, _brief(effets="on verra bien"))
+    _refuse(repo, "aucun test d'effet")
+
+
+def test_a_delivery_within_its_semantic_budget_passes(tmp_path):
+    repo = _depot_avec_code(tmp_path, _brief(budget_semantique="6"),
+                            [("src/a.py", 10)])
+    _valide(repo)
+
+
+def test_more_real_chunks_than_the_declared_budget_is_refused(tmp_path):
+    """Le budget sémantique cessait d'être une déclaration : il est
+    confronté au découpage RÉEL du diff, avec le découpeur du gate — un
+    seul découpeur, jamais deux qui prétendraient mesurer la même chose."""
+    repo = _depot_avec_code(tmp_path, _brief(budget_semantique="1"),
+                            [(f"docs/note{n}.md", 900) for n in range(6)])
+    _refuse(repo, "budget_semantique")
+
+
+# LES FAUSSES CLÉS SONT ASSEMBLÉES À L'EXÉCUTION, et c'est le seul moyen
+# d'avoir les deux : un scan qui couvre AUSSI `tests/`, et des tests qui
+# l'exercent. Écrites en clair, elles feraient refuser cette livraison par
+# son propre scan — et l'exemption de `tests/` qu'on serait tenté d'ajouter
+# ouvrirait la porte à la vraie clé collée dans un test.
+_FAUSSE_PRIVEE = "-----BEGIN OPENSSH PRIVATE" + " KEY-----\nb3BlbnNza\n"
+_FAUSSE_API = ("ANTHROPIC_API" + "_KEY = " + chr(34) + "sk-" + "ant-api03-"
+               + "AAAABBBBCCCCDDDDEEEEFFFF" + chr(34) + "\n")
+
+
+def test_a_private_key_in_the_diff_is_refused(tmp_path):
+    repo = _depot_avec_code(tmp_path, _brief(), [])
+    _write(repo, "deploy/notes.md", _FAUSSE_PRIVEE)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "oups")
+    _refuse(repo, "secret")
+
+
+def test_an_api_key_assignment_is_refused(tmp_path):
+    repo = _depot_avec_code(tmp_path, _brief(), [])
+    _write(repo, "src/conf.py", _FAUSSE_API)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "oups")
+    _refuse(repo, "secret")
+
+
+def test_the_scan_covers_tests_too(tmp_path):
+    """Le scan ne connaît pas d'exemption de répertoire. Une vraie clé
+    collée dans un test est une vraie clé dans le dépôt."""
+    repo = _depot_avec_code(tmp_path, _brief(), [])
+    _write(repo, "tests/test_bidon.py", _FAUSSE_PRIVEE)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "oups")
+    _refuse(repo, "secret")
+
+
+def test_a_sha256_in_a_manifest_is_not_a_secret(tmp_path):
+    """LE SCAN DOIT SE TAIRE SUR CE DÉPÔT. Il est plein d'empreintes
+    sha256 — manifeste historique, artefact de mutation, registre de gel.
+    Un scan qui crie sur chacune serait débranché en une journée, et un
+    garde qu'on débranche ne garde rien."""
+    repo = _depot_avec_code(tmp_path, _brief(), [])
+    _write(repo, "tests/CARTE.json",
+           '{"machine": "%s"}\n' % ("a1b2c3d4" * 8))
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "carte")
+    _valide(repo)
+
+
+# ============================================================================
+# LA CLÔTURE — remplie APRÈS le merge, donc par la livraison suivante
+# ============================================================================
+#
+# « Un seul brief par livraison » comptait les briefs AJOUTÉS **et**
+# MODIFIÉS. Remplir la clôture d'un brief déjà mergé aurait donc fait
+# refuser la livraison suivante pour « deux résultats exécutables » : le
+# mécanisme de mesure aurait bloqué le mécanisme qu'il mesure, dès la
+# deuxième livraison.
+#
+# CE QUI CADRE UNE LIVRAISON EST UN BRIEF AJOUTÉ. Un brief modifié est une
+# correction du cadrage en cours, ou une clôture remplie après coup.
+
+def test_filling_an_older_briefs_closure_is_not_a_second_result(tmp_path):
+    repo = tmp_path / "depot"
+    repo.mkdir(parents=True)
+    _git(repo, "init", "-q")
+    _write(repo, "docs/SOURCE.md", "la spec\n")
+    _pose_le_test_deffet(repo)
+    _write(repo, f"{DOSSIER}/2026-09-01-ancienne.md", _brief())
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "base")
+    _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _git(repo, "checkout", "-q", "-b", "livraison")
+    _write(repo, f"{DOSSIER}/2026-09-01-ancienne.md",
+           _brief() + "\n## Clôture\n\ncycles_ci: 2\n")
+    _write(repo, f"{DOSSIER}/2026-09-08-essai.md", _brief())
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "livraison")
+    _valide(repo)
+
+
+def test_two_added_briefs_are_still_two_results(tmp_path):
+    """La règle qui compte n'a pas bougé : deux CADRAGES restent deux
+    résultats exécutables."""
+    repo = _depot(tmp_path, _brief(),
+                  extras=[(f"{DOSSIER}/2026-09-08-second.md", _brief())])
+    _refuse(repo, "2 briefs")

@@ -95,8 +95,7 @@ depuis le 2026-08-31 ; les workflows restent déclenchables à la main.
 
 | | |
 |---|---|
-| **Python de ce Mac** | 3.9 → **95 échecs legacy pré-existants** (syntaxe `X \| None` au runtime ; la suite est écrite pour le Python du VPS). Les tests exp1 passent en 3.9. **Ne pas « corriger » ces échecs ici** |
-| **GitHub Actions** | Quota épuisé depuis le 25/08, retour attendu le 2026-09-01 |
+| **Python de ce Mac** | 3.9 → **des échecs legacy pré-existants** (syntaxe `X \| None` au runtime ; la suite est écrite pour le Python du VPS). Les tests exp1 passent en 3.9. **Ne pas « corriger » ces échecs ici** — les compter se fait en les lançant, jamais en lisant un nombre écrit ici |
 | **Frais HL** (vérifiés 2026-08-31) | taker **0,045 %** · maker **0,015 %** · funding horaire |
 | **Bougies HL** | `v` = unités de base (vérifié : `v × close ≡ dayNtlVlm`) |
 
