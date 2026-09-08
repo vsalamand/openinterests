@@ -57,6 +57,7 @@ CARRIED = [
     f"{MODULE}/wiring.py",
     f"{MODULE}/probe.py",
     f"{MODULE}/probe_port.py",
+    f"{MODULE}/probe_pilot.py",
     f"{MODULE}/transcript.py",
     f"{MODULE}/identity_check.py",
     f"{MODULE}/withdrawal_policy.py",
@@ -73,6 +74,8 @@ CARRIED = [
     "tests/test_probe.py",
     "tests/exchange_double.py",
     "tests/test_probe_port.py",
+    "tests/test_probe_pilot.py",
+    "scripts/machine/probe_unblock.py",
     "tests/test_transcript.py",
     "tests/test_identity_check.py",
 ]
@@ -87,6 +90,7 @@ Y = f"{MODULE}/withdrawal_policy.py"
 X = f"{MODULE}/transcript.py"
 K = f"{MODULE}/identity_check.py"
 P = f"{MODULE}/probe_port.py"
+B = f"{MODULE}/probe_pilot.py"
 
 #: `old` doit apparaître EXACTEMENT UNE FOIS dans le fichier. Une ancre qui
 #: ne s'applique plus est une campagne qui a vieilli sans le dire — c'est
@@ -1296,11 +1300,27 @@ def _departures(tree) -> list:"""},
      "new": """                order["limit_px"], {"limit": {"tif": "Ioc"}},"""},
 
     {"property": "L3-PORT", "file": P,
-     "what": "un `cloid` hors du plan est envoyé",
-     "old": """        if intention is None:
-            raise ExecutionRefusal(""",
-     "new": """        if False:
-            raise ExecutionRefusal("""},
+     "what": "une ouverture hors du plan est envoyée",
+     "old": """            if not order.get("reduce_only"):
+                raise ExecutionRefusal(""",
+     "new": """            if False:
+                raise ExecutionRefusal("""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "un `reduce_only` devient un laissez-passer sans position",
+     "old": """            self._within_a_fresh_position(order)""",
+     "new": """            pass"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "la sortie non planifiée ne vérifie plus le sens",
+     "old": """        if abs(net) <= 0 or order.get("side", 0) * net >= 0 \\
+                or quantite > abs(net) + 1e-9:""",
+     "new": """        if abs(net) <= 0 or quantite > abs(net) + 1e-9:"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "la sortie que L2 minte est refusée par la liste blanche",
+     "old": """            intention = L2_EXIT""",
+     "new": """            raise ExecutionRefusal("hors plan")"""},
 
     {"property": "L3-PORT", "file": P,
      "what": "une intention est relancée une seconde fois",
@@ -1502,6 +1522,189 @@ def _departures(tree) -> list:"""},
      "what": "une clé non chaîne devient un nom de champ",
      "old": """            if type(key) is not str:""",
      "new": """            if False:"""},
+
+    # -- L3-PILOTE : la campagne autorisée, arrêtée, réarmée (unité B2) ---
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "le mainnet n'est plus refusé avant toute dérivation",
+     "old": """    if probe.network != "testnet":""",
+     "new": """    if False:"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "l'autorisation admet des champs que personne n'a relus",
+     "old": """    if set(document) != set(REQUIRED_AUTHORIZATION):""",
+     "new": """    if not set(REQUIRED_AUTHORIZATION) <= set(document):"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "une autorisation divergente est acceptée",
+     "old": """        if document[nom] != valeur:""",
+     "new": """        if False:"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "une autorisation hors de sa fenêtre reste valable",
+     "old": """    if not debut <= maintenant <= fin:""",
+     "new": """    if False:"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "une tentative déjà existante est rouverte",
+     "old": """    if (Path(attempt_root) / tentative).exists():""",
+     "new": """    if False:"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "le désarmement est cherché n'importe où au lieu du dernier",
+     "old": """    if dernier is None or dernier.get("event") != "unblock":""",
+     "new": """    if False:"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "un désarmement d'une autre campagne est recyclé",
+     "old": """    if (dernier.get("candidate") != probe.label
+            or dernier.get("run") != probe.run):""",
+     "new": """    if False:"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "l'essai à blanc construit quand même le transport",
+     "old": """        if self.dry_run:""",
+     "new": """        if False:"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "une procédure manquante n'arrête plus la campagne",
+     "old": """        if not self.probe.plan or manquantes:""",
+     "new": """        if False:"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "le pilote recalcule un second plan au lieu de recevoir celui de B1",
+     "old": """            for pas in self.probe.plan:
+                self.recorder.plan_line(""",
+     "new": """            for pas in R.Probe._build_the_plan(self.probe):
+                self.recorder.plan_line("""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "un plan écrit d'avance passe pour un résultat",
+     "old": """            or relu["issues"].get(nom, {}).get("calls", 0) == 0
+            or relu["issues"].get(nom, {}).get("outstanding"))""",
+     "new": """            )"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "un appel resté sans retour n'empêche plus de conclure",
+     "old": """            if ligne["seq"] not in repondus:""",
+     "new": """            if False:"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "une question de retrait sans réponse durable conclut quand même",
+     "old": """        if len(reponses) != 1:""",
+     "new": """        if False:"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "la porte de retrait perd son témoin",
+     "old": """            recorder=self.recorder, balance=self._balance)""",
+     "new": """            recorder=None, balance=None)"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "un adaptateur de retrait absent n'arrête plus l'ouverture",
+     "old": """        if self._withdrawal is None:""",
+     "new": """        if False:"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "l'état armé est affirmé au lieu d'être observé",
+     "old": """        return bool(garde.armed())""",
+     "new": """        return True"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "un coupe-circuit non observé laisse conclure `RUN`",
+     "old": """        if securite["armed"] is not True:""",
+     "new": """        if False:"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "une chaîne illisible n'empêche plus de conclure `RUN`",
+     "old": """        if not relu["chain"]:""",
+     "new": """        if False:"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "une mise à plat non établie laisse la campagne conclure",
+     "old": """    if not verdict["flat"]:""",
+     "new": """    if False:"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "le réarmement final n'a plus lieu",
+     "old": """        verdict = self.safety.flatten(""",
+     "new": """        verdict = {"flat": True, "state": "flat",
+                   "inventory": []} or self.safety.flatten("""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "une mise à plat finale non établie laisse conclure `RUN`",
+     "old": """        if securite["flat"] is not True:""",
+     "new": """        if False:"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "une dérive après réconciliation ne bloque plus",
+     "old": """        if issue["drift"]:""",
+     "new": """        if False:"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "un retrait accepté ou douteux ne bloque plus",
+     "old": """        if relu["outcome"] not in EXERCISED_GATE:""",
+     "new": """        if False:"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "la porte de retrait est appelée plus d'une fois",
+     "old": """        self.gate_calls += 1""",
+     "new": """        self.gate_calls += 1
+        prelive.PreLiveGate(
+            withdrawal=self._withdrawal, account=self.probe.account,
+            network=self.probe.network).withdrawal_is_refused()"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "l'index n'est plus relu jusqu'à ce qu'il réponde",
+     "old": """            if lu["category"] not in refusees:
+                return lu, essai""",
+     "new": """            if True:
+                return lu, essai"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "un état non terminal passe pour une résolution",
+     "old": """        return self._until(cloid, NON_TERMINAL,""",
+     "new": """        return self._until(cloid, ("absent",),"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "la classification publiée reste celle de la mémoire",
+     "old": """            resultat["observed"]["category"] = depuis_la_chaine""",
+     "new": """            desaccords.clear()"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "l'ancre de la classification ignore l'identité",
+     "old": """    if question is None or question.get("verb") != "orderStatus" \\
+            or (question.get("arguments") or {}).get("cloid") != cloid:""",
+     "new": """    if False:"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "l'armement de repli est esquivé quand le journal n'existe pas",
+     "old": """            garde = self._guard_on(transport)
+            try:
+                garde.arm("sortie avant ouverture de la tentative")""",
+     "new": """            if not self.journal_path.exists():
+                return {"armed": None, "flat": None, "state": "unknown"}
+            garde = self._guard_on(transport)
+            try:
+                garde.arm("sortie avant ouverture de la tentative")"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "le garde de repli se construit hors de la frontière unique",
+     "old": """            garde = self._guard_on(transport)""",
+     "new": """            return {"armed": True, "flat": None, "state": "not_run"}
+            garde = self._guard_on(transport)"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "une borne épuisée rend l'inconnu au lieu d'arrêter",
+     "old": """                return lu, essai
+        raise _Blocked(""",
+     "new": """                return lu, essai
+        return lu, self.INDEXING_READS_MAX
+        raise _Blocked("""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "un refus d'ouverture qui n'est pas un accusé perdu est avalé",
+     "old": """            if ack_is_lost and getattr(exc, "outcome", None) == "unknown":""",
+     "new": """            if True:"""},
 
     {"property": "L3-PORT", "file": R,
      "what": "le plan accepte un `tif` qui ne repose jamais",

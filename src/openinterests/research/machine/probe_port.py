@@ -39,11 +39,13 @@ l'exchange a répondu.
 from __future__ import annotations
 
 import math
+from types import MappingProxyType
 
 from . import probe as R
-from .execution import (ACCEPTED, UNKNOWN,
+from .execution import (ACCEPTED, UNDETERMINED, UNKNOWN,
                         ExecutionRefusal)
 from .hl_transport import ORDER, read_order_answer
+from .safety import Safety
 
 #: Les quatre verbes du port gelé, plus la lecture que C2 exige et que
 #: personne ne sert (`userFillsByTime`, §3.2). Toute autre méthode publique
@@ -64,6 +66,14 @@ DELIVERY = ("kept", "discarded")
 #: prouvée reste un prix ; elle ne fonde pas une ouverture.
 REFERENCE_PROVEN = "probante"
 REFERENCE_UNPROVEN = "non probante"
+
+
+#: L'INTENTION D'UNE SORTIE MINTÉE PAR L2. Elle n'est pas dans le plan et
+#: ne peut pas y être : son identité porte l'instant du blocage. Elle est
+#: écrite ici, une fois, plutôt que devinée à l'envoi.
+L2_EXIT = MappingProxyType({"role": "close", "price_rule": "reduce_only_market",
+                            "reduce_only": True, "delivery": "kept",
+                            "tif": None})
 
 
 class ProbePort:
@@ -179,9 +189,33 @@ class ProbePort:
         """
         intention = self._by_cloid.get(order.get("cloid"))
         if intention is None:
-            raise ExecutionRefusal(
-                f"{order.get('cloid')!r} n'est dans aucune intention du "
-                f"plan : le port n'envoie que ce que le plan a déclaré")
+            if not order.get("reduce_only"):
+                raise ExecutionRefusal(
+                    f"{order.get('cloid')!r} n'est dans aucune intention du "
+                    f"plan : le port n'envoie aucune OUVERTURE que le plan "
+                    f"n'a pas déclarée")
+            # LA SORTIE QUE L2 MINTE, ET LE PLAN NE PEUT PAS LA DÉCLARER.
+            #
+            # `Safety._exit` dimensionne sur la position relue et donne à
+            # son ordre une identité qui porte l'INSTANT DU BLOCAGE : elle
+            # n'existe pas avant l'épisode qui la crée. La refuser rendait
+            # « aucune position ne survit à un arrêt » FAUSSE dès qu'une
+            # position existait — ce que le pilote a montré, et ce que les
+            # tests de B1 ne montraient pas parce que leur ordre n'avait
+            # jamais rempli.
+            #
+            # Ce n'est pas un trou dans la liste blanche : une sortie
+            # reduce-only RÉDUIT le risque, et §6.2 les laisse toutes
+            # passer. Ce que la liste ferme est une OUVERTURE que personne
+            # n'a spécifiée, et elle la ferme toujours.
+            # ET LA FRONTIÈRE EST RÉELLE, pas un drapeau. Un `reduce_only`
+            # à taille arbitraire suffirait sinon à faire passer n'importe
+            # quel ordre : on relit la position ACTUELLE et on refuse une
+            # sortie que l'exchange ne porte pas. Le DIMENSIONNEMENT reste
+            # à L2, qui le tient déjà depuis sa propre lecture fraîche ;
+            # ce qui est vérifié ici est une BORNE, et rien d'autre.
+            self._within_a_fresh_position(order)
+            intention = L2_EXIT
         if order["cloid"] in self._sent:
             raise ExecutionRefusal(
                 f"{order['cloid']} a déjà été émis dans cette tentative : "
@@ -265,6 +299,50 @@ class ProbePort:
             return {"outcome": UNKNOWN,
                     "why": "accusé jeté au port, règle du plan"}
         return brut
+
+    def _within_a_fresh_position(self, order) -> None:
+        """Une sortie non planifiée ne dépasse pas la position relue.
+
+        La lecture est FRAÎCHE et elle est faite ici : se fier à la taille
+        reçue reviendrait à croire l'appelant sur ce qu'il y a en face, et
+        c'est précisément ce dont on doute quand on se met à plat. Une
+        position illisible refuse la sortie — dimensionner sur une taille
+        qu'on ne sait pas lire, c'est ouvrir une position en croyant en
+        fermer une.
+        """
+        lu = self.snapshot()
+        if lu.get("outcome") != ACCEPTED:
+            raise ExecutionRefusal(
+                "position illisible : une sortie non planifiée ne part pas "
+                "sur une lecture qu'on ne tient pas")
+        # L'EXPOSITION SE LIT PAR L'AUTORITÉ DE L2, pas par une seconde
+        # lecture écrite ici. `exposure_of` rend INDÉTERMINÉ pour un coin
+        # ABSENT de la lecture — lire zéro par défaut serait la manière la
+        # plus discrète de déclarer plat ce qu'on n'a pas regardé.
+        net = Safety.exposure_of(order.get("coin"), lu.get("positions") or [])
+        quantite = order.get("qty")
+        if net is UNDETERMINED or not isinstance(net, (int, float)) \
+                or isinstance(net, bool):
+            raise ExecutionRefusal(
+                f"aucune position lue pour {order.get('coin')!r} — une "
+                f"sortie non planifiée ne part pas sur un coin dont la "
+                f"lecture ne dit rien")
+        if not isinstance(quantite, (int, float)) or isinstance(quantite, bool) \
+                or quantite <= 0:
+            raise ExecutionRefusal(
+                f"sortie non planifiée de quantité {quantite!r} — une taille "
+                f"nulle ou illisible ne réduit rien")
+        # LES QUATRE CONDITIONS, ET LE SENS EN FAIT PARTIE. Un `reduce_only`
+        # du MÊME sens que la position l'AUGMENTE : borner la seule taille
+        # laissait passer un ordre qui ouvre en croyant fermer, et c'est
+        # exactement le laissez-passer que ce contrôle prétend refuser.
+        if abs(net) <= 0 or order.get("side", 0) * net >= 0 \
+                or quantite > abs(net) + 1e-9:
+            raise ExecutionRefusal(
+                f"sortie non planifiée de {quantite!r} en sens "
+                f"{order.get('side')!r} sur {order.get('coin')!r} alors que "
+                f"la position relue vaut {net} — un `reduce_only` n'est pas "
+                f"un laissez-passer")
 
     def cancel(self, cloid: str, coin: str) -> dict:
         _demande, brut, _prouve = self._witnessed(
