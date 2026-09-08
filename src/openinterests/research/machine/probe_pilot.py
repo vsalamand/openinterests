@@ -251,7 +251,7 @@ def _c1a(pilot, step) -> dict:
     ouverture = pilot._intention(step, "open")
     pilot._open(step, ouverture)
     accuse = pilot._acked_oid(ouverture["cloid"])
-    lu = pilot._status(ouverture["cloid"])
+    lu = pilot._status_until_known(ouverture["cloid"])[0]
     pilot._close(step)
     return pilot._classify(
         step, lu["oid"] == accuse and lu["category"] == "executed",
@@ -265,7 +265,7 @@ def _c1b(pilot, step) -> dict:
     pilot._open(step, ouverture)
     accuse = pilot._acked_oid(ouverture["cloid"])
     pilot._cancel(ouverture["cloid"])
-    lu = pilot._status(ouverture["cloid"])
+    lu = pilot._status_until_known(ouverture["cloid"])[0]
     return pilot._classify(
         step, lu["oid"] == accuse and lu["category"] == "cancelled",
         {"oid": lu["oid"], "acked_oid": accuse, "status": lu["status"],
@@ -279,7 +279,7 @@ def _c1c(pilot, step) -> dict:
     pilot._open(step, ouverture)
     accuse = pilot._acked_oid(ouverture["cloid"])
     pilot._cancel(ouverture["cloid"])
-    lu = pilot._status(ouverture["cloid"])
+    lu = pilot._status_until_known(ouverture["cloid"])[0]
     pilot._close(step)
     return pilot._classify(
         step, lu["oid"] == accuse and lu["category"] == "cancelled",
@@ -344,9 +344,9 @@ def _c4a(pilot, step) -> dict:
     puis classe Annulé, zéro exécution."""
     ouverture = pilot._intention(step, "open")
     pilot._open(step, ouverture, ack_is_lost=True)
-    pilot._status(ouverture["cloid"])
+    pilot._status_until_known(ouverture["cloid"])
     pilot._cancel(ouverture["cloid"])
-    lu = pilot._status(ouverture["cloid"])
+    lu = pilot._status_until_known(ouverture["cloid"])[0]
     return pilot._classify(step, lu["category"] == "cancelled",
                            {"status": lu["status"],
                             "category": lu["category"]})
@@ -357,9 +357,9 @@ def _c4b(pilot, step) -> dict:
     documentée, puis `filled` et exécutions par `oid`."""
     ouverture = pilot._intention(step, "open")
     pilot._open(step, ouverture, ack_is_lost=True)
-    pilot._status(ouverture["cloid"])
+    pilot._status_until_known(ouverture["cloid"])
     refuse = pilot._cancel(ouverture["cloid"], refusal_is_a_result=True)
-    lu = pilot._status(ouverture["cloid"])
+    lu = pilot._status_until_known(ouverture["cloid"])[0]
     return pilot._classify(
         step, refuse["outcome"] == "rejected" and lu["category"] == "executed",
         {"cancel": refuse["outcome"], "status": lu["status"],
@@ -376,9 +376,9 @@ def _c4c(pilot, step) -> dict:
     """
     ouverture = pilot._intention(step, "open")
     pilot._open(step, ouverture, ack_is_lost=True)
-    pilot._status(ouverture["cloid"])
+    pilot._status_until_known(ouverture["cloid"])
     pilot._cancel(ouverture["cloid"], refusal_is_a_result=True)
-    lu = pilot._status(ouverture["cloid"])
+    lu = pilot._status_until_known(ouverture["cloid"])[0]
     return pilot._classify(
         step, lu["category"] in ("executed", "cancelled", "rejected_by_exchange"),
         {"status": lu["status"], "category": lu["category"]})
@@ -700,10 +700,16 @@ class Pilot:
 
     def _close(self, step) -> None:
         try:
-            self.executor.close_position(coin=R.COIN,
-                                         boundary=self._boundary(step))
+            issue = self.executor.close_position(
+                coin=R.COIN, boundary=self._boundary(step))
         except ExecutionRefusal as exc:
             raise _Blocked(f"{step['scenario']} : clôture — {exc}")
+        if issue["outcome"] != "accepted":
+            # UNE CLÔTURE REFUSÉE LAISSE LA POSITION. La jeter ferait
+            # continuer la campagne sur une exposition qu'on croyait soldée.
+            raise _Blocked(
+                f"{step['scenario']} : clôture {issue['outcome']} — la "
+                f"position n'a pas été soldée")
 
     #: LE NOMBRE DE LECTURES QU'IL A FALLU pour que l'index réponde, mesuré
     #: sur le chemin de l'accusé perdu. C3 le publie ; il ne le remesure pas
@@ -717,18 +723,29 @@ class Pilot:
     INDEXING_READS_MAX = 8
 
     def _status_until_known(self, cloid):
-        """Relire jusqu'à ce que l'index réponde, ou jusqu'à la borne.
+        """Relire jusqu'à ce que l'index réponde, ou ARRÊTER LA CAMPAGNE.
 
         `unknownOid` n'est jamais faux : il dit que l'exchange ne sait pas
         encore. Le prendre pour un ordre inexistant serait la faute qui
         libère un coin sur un fait qu'on n'a pas lu.
+
+        BORNE ÉPUISÉE = INCONNU, ET L'INCONNU ARRÊTE. Rendre le dernier
+        `absent` à l'appelant laissait chacun libre de l'ignorer — et trois
+        procédures le jetaient. Un ordre dont le sort n'est pas établi après
+        la borne est peut-être vivant ; enchaîner le scénario suivant
+        par-dessus construirait une exposition sur une incertitude. C'est la
+        SEULE porte de statut du pilote, et elle ne rend jamais un état non
+        terminal : la famille se ferme ici, pas chez ses appelants.
         """
         lu = None
         for essai in range(1, self.INDEXING_READS_MAX + 1):
             lu = self._status(cloid)
             if lu["category"] != "absent":
                 return lu, essai
-        return lu, self.INDEXING_READS_MAX
+        raise _Blocked(
+            f"`orderStatus({cloid})` reste `unknownOid` après "
+            f"{self.INDEXING_READS_MAX} relectures — l'ordre est peut-être "
+            f"vivant, et aucun scénario ne s'exécute par-dessus")
 
     def _settle(self, step) -> None:
         """RENDRE LE COIN PROPRE AU SCÉNARIO SUIVANT.

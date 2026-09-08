@@ -1312,9 +1312,10 @@ def _departures(tree) -> list:"""},
      "new": """            pass"""},
 
     {"property": "L3-PORT", "file": P,
-     "what": "la sortie non planifiée n'est plus bornée par la position lue",
-     "old": """        if net <= 0.0 or float(order.get("qty") or 0.0) > net + 1e-9:""",
-     "new": """        if False:"""},
+     "what": "la sortie non planifiée ne vérifie plus le sens",
+     "old": """        if abs(net) <= 0 or order.get("side", 0) * net >= 0 \\
+                or quantite > abs(net) + 1e-9:""",
+     "new": """        if abs(net) <= 0 or quantite > abs(net) + 1e-9:"""},
 
     {"property": "L3-PORT", "file": P,
      "what": "la sortie que L2 minte est refusée par la liste blanche",
@@ -1658,6 +1659,14 @@ def _departures(tree) -> list:"""},
                 return lu, essai""",
      "new": """            if True:
                 return lu, essai"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "une borne épuisée rend l'inconnu au lieu d'arrêter",
+     "old": """                return lu, essai
+        raise _Blocked(""",
+     "new": """                return lu, essai
+        return lu, self.INDEXING_READS_MAX
+        raise _Blocked("""},
 
     {"property": "L3-PILOTE", "file": B,
      "what": "un refus d'ouverture qui n'est pas un accusé perdu est avalé",

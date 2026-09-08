@@ -49,9 +49,16 @@ class ExchangeDouble:
                  unreadable_snapshot=False):
         self.coin = coin
         self.mark_px, self.sz_decimals = mark_px, sz_decimals
-        self._script = ({cle: list(valeurs) for cle, valeurs
-                         in script.items()} if isinstance(script, dict)
-                        else list(script))
+        if isinstance(script, dict):
+            for cle, valeurs in script.items():
+                if not isinstance(valeurs, (list, tuple)):
+                    raise AssertionError(
+                        f"trace mal formée pour {cle!r} : "
+                        f"{type(valeurs).__name__} au lieu d'une liste")
+            self._script = {cle: list(valeurs)
+                            for cle, valeurs in script.items()}
+        else:
+            self._script = list(script)
         self._http_raises = http_raises
         self._unreadable = unreadable_snapshot
         #: LE CARNET. `resting` par `oid`, ANNULÉS par `oid`, position
@@ -89,8 +96,26 @@ class ExchangeDouble:
         chaque ordre sa propre trace : ce qu'un scénario observe ne dépend
         plus de ce qu'un autre a fait avant lui.
         """
-        file = (self._script.get(cloid) if isinstance(self._script, dict)
-                else self._script)
+        if isinstance(self._script, dict):
+            # UN `cloid` QUE LA SCÈNE N'A PAS DÉCLARÉ EST UNE ERREUR, pas
+            # une absence d'activité. Retomber sur « rien ne se passe »
+            # rendait une clé mal orthographiée INDISCERNABLE d'un scénario
+            # qui n'attend rien : la trace était muette, le test vert, et la
+            # mutation survivait sans que rien ne proteste. C'est ce qui est
+            # arrivé quand C3 a écrasé la trace de C1d.
+            if cloid not in self._script:
+                raise AssertionError(
+                    f"aucune trace déclarée pour {cloid!r} — une scène dit "
+                    f"ce que chaque ordre observe, y compris qu'il "
+                    f"n'observe rien (liste vide) ; connus : "
+                    f"{sorted(self._script)}")
+            file = self._script[cloid]
+        else:
+            file = self._script
+        if not isinstance(file, list):
+            raise AssertionError(
+                f"trace mal formée pour {cloid!r} : "
+                f"{type(file).__name__} au lieu d'une liste d'événements")
         if not file:
             return "nothing"
         evenement = file.pop(0)

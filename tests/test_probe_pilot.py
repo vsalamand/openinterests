@@ -1164,21 +1164,39 @@ def test_a_plan_line_alone_is_not_an_issue(tmp_path, monkeypatch):
     assert "sans issue durable" in rapport["why"]
 
 
-def test_an_exit_that_no_fresh_position_backs_never_reaches_the_exchange(
-        tmp_path):
+#: LES QUATRE CONDITIONS D'UNE SORTIE NON PLANIFIÉE, et ce qui tombe quand
+#: l'une manque. La table couvre la MÊME famille — « un `reduce_only` n'est
+#: pas un laissez-passer » — au lieu de quatre tests qui répéteraient le
+#: même montage.
+SORTIES_REFUSEES = [
+    ("aucune position", 0.0, -1, 0.004, "aucune position lue"),
+    ("même sens que la position", 0.005, 1, 0.004, "laissez-passer"),
+    ("plus grande que l'exposition", 0.005, -1, 0.01, "laissez-passer"),
+    ("quantité nulle", 0.005, -1, 0.0, "ne réduit rien"),
+]
+
+
+@pytest.mark.parametrize("cas,position,sens,quantite,motif", SORTIES_REFUSEES)
+def test_an_exit_l2_did_not_size_never_reaches_the_exchange(
+        tmp_path, cas, position, sens, quantite, motif):
     """LA FRONTIÈRE REDUCE-ONLY EST RÉELLE, PAS UN DRAPEAU.
 
-    Une sortie non planifiée est bornée par la position que l'exchange
-    rend MAINTENANT. Le dimensionnement reste à L2, qui le tient depuis sa
-    propre lecture ; ce qui est vérifié au port est qu'aucune taille
-    arbitraire ne passe sous couvert de `reduce_only`.
+    Quatre conditions, et le SENS en fait partie : un `reduce_only` du même
+    sens que la position l'AUGMENTE. Borner la seule taille laissait passer
+    un ordre qui ouvre en croyant fermer — un risque de capital dès que
+    cette unité sera branchée.
+
+    L'exposition est lue par l'autorité de L2, `Safety.exposure_of`, et le
+    DIMENSIONNEMENT reste chez elle : ce qui est vérifié au port est que
+    rien ne passe sous couvert du drapeau.
     """
     from openinterests.research.machine.probe_port import ProbePort
     from openinterests.research.machine import transcript as T
     from openinterests.research.machine.wiring import Wiring
 
-    double = ExchangeDouble()
     sonde = _probe()
+    double = ExchangeDouble(script=_trace(sonde))
+    double.position = position
     transport = Wiring(network="testnet", account_address=ACCOUNT,
                        signer=double, http=double).transport
     temoin = T.Recorder(directory=tmp_path / "t", code_sha256="a" * 40,
@@ -1188,11 +1206,22 @@ def test_an_exit_that_no_fresh_position_backs_never_reaches_the_exchange(
     port = ProbePort(transport=transport, recorder=temoin, plan=sonde.plan)
 
     with pytest.raises(ExecutionRefusal) as leve:
-        port.place({"cloid": "0xsortieinventee", "coin": "ETH", "side": -1,
-                    "qty": 999.0, "reduce_only": True})
+        port.place({"cloid": "0xsortieinventee", "coin": "ETH", "side": sens,
+                    "qty": quantite, "reduce_only": True})
 
-    assert "laissez-passer" in str(leve.value)
+    assert motif in str(leve.value), (cas, str(leve.value))
     assert double.markets == [] and double.orders == []
+
+
+def test_the_exit_l2_actually_sizes_still_goes_through(tmp_path):
+    """… ET CELLE QUE L2 DIMENSIONNE PASSE. Une borne qui refuserait aussi
+    la vraie sortie ferait survivre les positions à un arrêt : c'est le
+    même défaut par l'autre bout."""
+    piece = _campagne(tmp_path)
+    rapport = piece["pilot"].run()
+    assert rapport["safety"]["flat"] is True
+    assert piece["double"].position == 0.0
+    assert piece["double"].markets, "aucune sortie n'est jamais partie"
 
 
 def test_the_observation_of_the_armed_state_reads_and_never_asserts():
@@ -1233,3 +1262,57 @@ def test_a_withdrawal_gate_whose_trace_cannot_be_written_blocks(
     rapport = _campagne(tmp_path)["pilot"].run()
     assert rapport["verdict"] == PL.BLOCK
     assert "aucune trace durable" in rapport["why"]
+
+
+def test_the_double_refuses_a_cloid_no_scene_declared():
+    """« RIEN NE SE PASSE » N'EST ADMIS QUE DÉCLARÉ.
+
+    Avec une trace par `cloid`, une clé absente ou mal orthographiée
+    retombait en silence sur l'absence d'événement — indiscernable d'un
+    scénario qui n'attend rien. C'est exactement ce qui est arrivé quand C3,
+    qui EMPRUNTE le `cloid` de C1d, a écrasé sa trace : l'accusé perdu n'a
+    jamais été joué, et le scénario est passé pour établi sans avoir rien
+    exercé.
+    """
+    double = ExchangeDouble(script={"0xdeclare": ["fill"]})
+    with pytest.raises(AssertionError) as leve:
+        double.order("ETH", True, 0.01, 1000.0, {}, cloid="0xjamaisdeclare")
+    assert "aucune trace déclarée" in str(leve.value)
+
+    # … ET UNE ABSENCE DÉCLARÉE PASSE. Une liste vide dit « cet ordre
+    # n'observe rien », et c'est une scène valable.
+    muet = ExchangeDouble(script={"0xmuet": []})
+    muet.order("ETH", True, 0.01, 1000.0, {}, cloid="0xmuet")
+    assert muet.fills == [] and muet.resting
+
+    with pytest.raises(AssertionError) as leve:
+        ExchangeDouble(script={"0xmalforme": "fill"})
+    assert "mal formée" in str(leve.value)
+
+
+def test_a_status_that_never_resolves_stops_the_campaign(tmp_path,
+                                                         monkeypatch):
+    """AUCUN STATUT CALCULÉ N'EST IGNORÉ, ET LA BORNE ÉPUISÉE ARRÊTE.
+
+    Un ordre dont `orderStatus` reste `unknownOid` après la borne est
+    peut-être VIVANT. Rendre ce dernier `absent` à l'appelant laissait
+    chacun libre de le jeter — et trois procédures le jetaient. Enchaîner
+    le scénario suivant par-dessus construirait une exposition sur une
+    incertitude : la campagne bloque, met à plat, et n'exerce rien de plus.
+    """
+    class IndexQuiNeRepondJamais(ExchangeDouble):
+        """`orderStatus` reste `unknownOid`, indéfiniment."""
+
+        def _status(self, body):
+            return {"status": "unknownOid"}
+
+    piece = _campagne(tmp_path, double=IndexQuiNeRepondJamais(
+        script=_trace(_probe())))
+    rapport = piece["pilot"].run()
+
+    assert rapport["verdict"] == PL.BLOCK
+    assert "unknownOid" in rapport["why"]
+    assert len(rapport["scenarios"]) == 0, \
+        "un scénario a été exercé par-dessus un ordre au sort inconnu"
+    assert piece["pilot"].gate_calls == 0
+    assert rapport["safety"]["armed"] is True

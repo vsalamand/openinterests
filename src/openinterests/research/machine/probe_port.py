@@ -42,9 +42,10 @@ import math
 from types import MappingProxyType
 
 from . import probe as R
-from .execution import (ACCEPTED, UNKNOWN,
+from .execution import (ACCEPTED, UNDETERMINED, UNKNOWN,
                         ExecutionRefusal)
 from .hl_transport import ORDER, read_order_answer
+from .safety import Safety
 
 #: Les quatre verbes du port gelé, plus la lecture que C2 exige et que
 #: personne ne sert (`userFillsByTime`, §3.2). Toute autre méthode publique
@@ -312,17 +313,36 @@ class ProbePort:
         lu = self.snapshot()
         if lu.get("outcome") != ACCEPTED:
             raise ExecutionRefusal(
-                f"position illisible : une sortie non planifiée ne part pas "
-                f"sur une lecture qu'on ne tient pas")
-        net = 0.0
-        for ligne in lu.get("positions") or []:
-            if ligne.get("coin") == order.get("coin"):
-                net = abs(float(ligne.get("net") or 0.0))
-        if net <= 0.0 or float(order.get("qty") or 0.0) > net + 1e-9:
+                "position illisible : une sortie non planifiée ne part pas "
+                "sur une lecture qu'on ne tient pas")
+        # L'EXPOSITION SE LIT PAR L'AUTORITÉ DE L2, pas par une seconde
+        # lecture écrite ici. `exposure_of` rend INDÉTERMINÉ pour un coin
+        # ABSENT de la lecture — lire zéro par défaut serait la manière la
+        # plus discrète de déclarer plat ce qu'on n'a pas regardé.
+        net = Safety.exposure_of(order.get("coin"), lu.get("positions") or [])
+        quantite = order.get("qty")
+        if net is UNDETERMINED or not isinstance(net, (int, float)) \
+                or isinstance(net, bool):
             raise ExecutionRefusal(
-                f"sortie non planifiée de {order.get('qty')!r} sur "
-                f"{order.get('coin')!r} alors que la position relue vaut "
-                f"{net} — un `reduce_only` n'est pas un laissez-passer")
+                f"aucune position lue pour {order.get('coin')!r} — une "
+                f"sortie non planifiée ne part pas sur un coin dont la "
+                f"lecture ne dit rien")
+        if not isinstance(quantite, (int, float)) or isinstance(quantite, bool) \
+                or quantite <= 0:
+            raise ExecutionRefusal(
+                f"sortie non planifiée de quantité {quantite!r} — une taille "
+                f"nulle ou illisible ne réduit rien")
+        # LES QUATRE CONDITIONS, ET LE SENS EN FAIT PARTIE. Un `reduce_only`
+        # du MÊME sens que la position l'AUGMENTE : borner la seule taille
+        # laissait passer un ordre qui ouvre en croyant fermer, et c'est
+        # exactement le laissez-passer que ce contrôle prétend refuser.
+        if abs(net) <= 0 or order.get("side", 0) * net >= 0 \
+                or quantite > abs(net) + 1e-9:
+            raise ExecutionRefusal(
+                f"sortie non planifiée de {quantite!r} en sens "
+                f"{order.get('side')!r} sur {order.get('coin')!r} alors que "
+                f"la position relue vaut {net} — un `reduce_only` n'est pas "
+                f"un laissez-passer")
 
     def cancel(self, cloid: str, coin: str) -> dict:
         _demande, brut, _prouve = self._witnessed(
