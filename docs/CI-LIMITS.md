@@ -312,3 +312,15 @@ qui mergerait SANS avoir lu de PASS. C'est une discipline de processus,
 du même ordre que « la protection de branche est le geste de Vincent »
 — documentée ici pour que la limite soit citable, jamais présentée
 comme un vert automatique.
+
+
+## Rollback du bootstrap des Skills (2026-09-08)
+
+Le rollback retire le bootstrap des Skills sans toucher au code métier, aux
+artefacts de recherche, aux jobs de tests ni au job QA. Il consiste en un
+`git revert` du commit de bootstrap, limité à `.claude/skills/`, au script
+de vérification du brief et au pas CI qui l'appelle. La réforme ultérieure
+du gate est exclue de ce rollback.
+
+La réforme du contrôle qualité du second lot possède donc sa propre
+histoire et n'est pas annulée automatiquement avec le bootstrap des Skills.

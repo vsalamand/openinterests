@@ -1075,19 +1075,15 @@ def test_the_full_stat_travels_with_every_part(monkeypatch):
 #
 # Mesuré sur l'unité B2 (#438) : sur 25 morceaux, NEUF étaient des fragments
 # de `docs/machine/MUTATION-EXECUTION.json` — 153 278 caractères, 47 % du
-# volume envoyé au modèle. Les neuf verdicts rendus disent tous la même
-# chose : « fichier de données généré, je ne peux rien conclure de ce
-# fragment ». Neuf appels payés pour neuf non-réponses.
+# volume envoyé, pour neuf verdicts disant tous « fichier de données généré,
+# rien à conclure de ce fragment ». Neuf appels, neuf non-réponses.
 #
-# CE QUI LES REMPLACE N'EST PAS RIEN : c'est une vérification MÉCANIQUE, et
-# elle est plus forte que la lecture. Un modèle qui lit 1 308 lignes de
-# compteurs ne peut pas dire si l'artefact a été mesuré sur CE code ; une
-# empreinte sha256 le dit, et elle ne se fatigue pas.
+# CE QUI LES REMPLACE EST PLUS FORT QUE LA LECTURE : un modèle qui lit
+# 1 308 lignes de compteurs ne peut pas dire si l'artefact a été mesuré sur
+# CE code ; une empreinte sha256 le dit et ne se fatigue pas.
 #
-# L'EXCLUSION EST DONC CONDITIONNELLE. Un artefact retiré de la revue dont
-# plus personne ne vérifie la fraîcheur est strictement pire qu'un artefact
-# relu : le registre NOMME ses gardes, et le gate refuse d'exclure ce que
-# plus rien ne garde.
+# L'EXCLUSION EST DONC CONDITIONNELLE : le registre NOMME ses gardes, et le
+# gate refuse d'exclure ce que plus rien ne garde.
 
 import json as _json
 import shutil as _shutil
@@ -1262,18 +1258,15 @@ def test_nothing_is_lost_when_the_chunks_are_regrouped(tmp_path):
 # DEUX CLASSES, ET UNE SEULE REND LE CHECK ROUGE
 # ============================================================================
 #
-# Avant : tout constat pouvait justifier un BLOCK, et la consigne « BLOCK
-# uniquement si ça fait perdre des données » vivait dans une phrase du
-# prompt. Un défaut réel mais sans effet sur le capital, les secrets, un
-# ordre indéterminé ou la récupération coûtait alors un round complet.
+# Avant : tout constat pouvait justifier un BLOCK. Un défaut réel mais sans
+# effet sur le capital, les secrets, un ordre indéterminé ou la
+# récupération coûtait un round complet.
 #
-# Après : BLOCKER ou DETTE, et seul BLOCKER bloque. La dette n'est pas
-# effacée — elle est PUBLIÉE, avec le comportement concerné, le test
-# manquant et le checkpoint avant lequel elle doit être fermée.
+# Après : BLOCKER ou DETTE, et seul BLOCKER bloque. La dette est PUBLIÉE —
+# comportement concerné, test manquant, checkpoint de fermeture.
 #
-# EN CAS D'INCERTITUDE, BLOCKER. Un modèle qui écrit « [BLOCKER] » puis
-# conclut PASS s'est contredit : le gate lit la contradiction comme un
-# blocage, jamais comme un feu vert.
+# EN CAS D'INCERTITUDE, BLOCKER : un modèle qui écrit « [BLOCKER] » puis
+# conclut PASS s'est contredit, et le gate lit un blocage.
 
 def test_the_two_classes_and_their_rule_are_in_the_brief():
     assert "BLOCKER" in qa.QA_PROMPT and "DETTE" in qa.QA_PROMPT
@@ -1338,3 +1331,35 @@ def test_the_usage_line_does_not_invent_a_thinking_column():
 
 def test_no_call_at_all_is_said_not_left_blank():
     assert "aucun appel" in "\n".join(qa.usage_du_run([])).lower()
+
+
+def test_the_gate_really_reads_the_meter_and_drains_it(tmp_path):
+    """LA LIGNE DE COÛTS PEUT ÊTRE VERTE PAR ABSENCE.
+
+    `run_qa` publie l'usage dans un `try`, et son `except` écrit « compteur
+    illisible ». Un import cassé rendrait donc une ligne de coûts qui a
+    l'air d'une ligne de coûts, sur tous les passages, sans que rien ne
+    proteste — la classe de défaut que ce gate existe pour fermer, dans le
+    gate. Ce test remplit le vrai compteur et exige les vrais chiffres.
+
+    IL EXIGE AUSSI LA VIDANGE. Les jetons appartiennent au passage qui les
+    a dépensés ; laissés en place, ils seraient recomptés au passage
+    suivant dans le même processus.
+    """
+    sys.path.insert(0, str(REPO / "analysis"))
+    from panel import USAGE
+    USAGE.clear()
+    USAGE.append({"vendor": "text", "model": "claude-sonnet-5",
+                  "in": 4242, "out": 99, "cache_read": 7, "cache_write": 0})
+    diff = "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@\n+x\n"
+    lines = []
+    try:
+        qa.run_qa(diff=diff, repo=tmp_path,
+                  call=lambda p, b: f"{qa.VERDICT_LINE} {qa.PASS}",
+                  out=lines.append)
+    finally:
+        USAGE.clear()
+    texte = "\n".join(lines)
+    assert "claude-sonnet-5" in texte, texte
+    assert "in 4242" in texte and "out 99" in texte, texte
+    assert "compteur illisible" not in texte, texte

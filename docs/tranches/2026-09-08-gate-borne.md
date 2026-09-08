@@ -128,3 +128,15 @@ la tranche s'arrête. Si le plafond de 300 lignes de production est atteint
 avant que les contrôles de préflight décidables soient tous écrits, ils
 partent en dette nommée — la tranche ne se découpe pas en une troisième PR
 sans arbitrage de Vincent.
+
+## Clôture
+
+*Six lignes, remplies au merge. Les deux dernières demandent un jugement
+humain : Vincent les renseigne, Claude ne les invente pas.*
+
+cycles_ci: (à remplir au merge)
+delai_push_merge:
+constats_tardifs:
+cout_anthropic:
+interventions_vincent: (Vincent)
+blocages_injustifies: (Vincent)
