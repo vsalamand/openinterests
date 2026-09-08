@@ -1,9 +1,18 @@
 ---
 name: ship
-description: Ship the current OpenInterests change - tests, commit, PR, self-merge, rebase, optional VPS validation run. Use whenever a code change for this repo is ready to go to production.
+disable-model-invocation: true
+description: SUPPRIME - remplace par docs/LIVRAISON.md et les Skills tranche, preflight, checkpoint. Ne pas utiliser.
 ---
 
-# Ship loop (standing, user-authorized)
+> **CE SKILL N'EST PLUS UNE AUTORITÉ (2026-09-08).** Son contenu vivant est
+> passé dans [`docs/LIVRAISON.md`](../../../docs/LIVRAISON.md) et dans les
+> Skills `tranche`, `preflight` et `checkpoint`. L'invocation automatique
+> est coupée. **Le fichier lui-même est supprimé par la tranche 2** : le
+> laisser ici une livraison de plus évite d'envoyer 272 lignes de pur
+> retrait au modèle du gate, qui n'a rien à en apprendre. Tout ce qui suit
+> est de l'histoire — ne pas s'en servir pour décider.
+
+# Ship loop (époque révolue, conservé une livraison)
 
 One commit per THEME. Never push to main directly; never reuse a merged PR.
 

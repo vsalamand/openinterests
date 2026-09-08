@@ -5,7 +5,7 @@ name: tests
 #
 # La suite complète sur CHAQUE push et chaque PR. Avant ce workflow,
 # 1 420 tests n'avaient aucun exécuteur inconditionnel : la seule
-# invocation était une ligne de prose dans le skill de ship, exécutée
+# invocation était une ligne de prose dans un Skill de livraison, exécutée
 # si l'agent y pensait — et l'agent est précisément l'entité que ces
 # tests vérifient.
 #
@@ -153,6 +153,32 @@ jobs:
           # autorité. Une sortie que personne ne lit est une seconde
           # surface qui peut diverger de la vérité qu'elle porte.
           echo "$OUT"
+      # LE CADRAGE EST UNE CONDITION DE SOUMISSION, PAS UNE INTENTION.
+      #
+      # Il passe ICI, juste après la décision de marqueur et AVANT toute
+      # installation : `setup-python`, `uv`, le cache et Chromium coûtent
+      # plusieurs minutes, et un refus qui coûte le prix d'un succès n'est
+      # pas un refus rapide. C'est le seul endroit où l'économie se joue —
+      # après le push, tout est déjà payé.
+      #
+      # POURQUOI UN SCRIPT ET PAS UNE CONSIGNE. Le Skill `tranche` peut
+      # être chargé automatiquement par le modèle ; cet automatisme dépend
+      # d'une sélection probabiliste sur une conversation dont le contexte
+      # a pu être résumé. L'unité B2 (#438) a coûté 4 396 lignes, 25
+      # morceaux de revue et plusieurs rounds correctifs sans enfreindre
+      # aucune règle : il n'y en avait pas. Ce script est la règle, et il
+      # tourne sans l'agent.
+      #
+      # CE QU'IL REMPLACE : la règle de PROSE « un lot par thème » du Skill
+      # `ship`, en vigueur depuis le 2026-08-07 et enfreinte toute la
+      # journée du 15 août. Le plafond de douze fichiers du gate QA, lui,
+      # NE BOUGE PAS : il est inscrit dans la spécification gelée
+      # (`MACHINE-V2.md` §2quater.6, pré-enregistré sous R5), et une spec
+      # gelée ne se modifie jamais pour faire passer une livraison.
+      - name: Refuse a delivery that was never framed
+        run: |
+          set -euo pipefail
+          python3 scripts/ci/tranche_brief.py
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
