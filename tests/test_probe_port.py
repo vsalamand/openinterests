@@ -1123,3 +1123,47 @@ def test_no_port_answer_carries_a_shape_without_a_json_form(tmp_path):
     for issue in issues:
         texte = json.dumps(issue, sort_keys=True, ensure_ascii=False)
         assert json.loads(texte) == issue, issue
+
+
+# ============================================================================
+# LA SORTIE QUE L2 MINTE — CE QUE LE PILOTE A RÉVÉLÉ
+# ============================================================================
+
+def test_the_exit_l2_mints_is_not_refused_by_the_plan_whitelist(tmp_path):
+    """B1 PROUVAIT LA MISE À PLAT SUR UN ORDRE QUI N'AVAIT JAMAIS REMPLI.
+
+    `Safety._exit` dimensionne sa sortie sur la position relue et lui donne
+    une identité qui porte l'INSTANT DU BLOCAGE : aucun plan ne peut la
+    déclarer d'avance. La liste blanche du port la refusait donc, et « aucune
+    position ne survit à un arrêt » — la garantie même que B1 revendiquait —
+    était fausse dès qu'une position existait.
+
+    Une sortie reduce-only RÉDUIT le risque, et §6.2 les laisse toutes
+    passer. Le port n'a jamais eu à refuser celle-là : il refusait une
+    OUVERTURE que personne n'a spécifiée, ce qui est un autre fait.
+    """
+    double, plan, _t, port, executeur, garde, _j = _piece(tmp_path)
+    intention = plan[R.SCENARIOS.index("C1a")]["intentions"][0]
+    double._script = {intention["cloid"]: ["fill"]}
+    executeur.open_position(coin="ETH", side=intention["side"], qty=0.005,
+                            boundary=R.SCENARIOS.index("C1a"))
+    assert double.position != 0, "la position d'essai n'existe pas"
+
+    verdict = garde.flatten("mise à plat avec une position ouverte")
+
+    assert double.markets, "L2 n'a pas pu sortir : sa sortie a été refusée"
+    assert double.position == 0, "une position a survécu à l'arrêt"
+    assert verdict["flat"] is True and verdict["state"] == "flat"
+
+
+def test_an_opening_outside_the_plan_is_still_refused(tmp_path):
+    """… ET LA LISTE BLANCHE TIENT TOUJOURS POUR CE QU'ELLE VISAIT. Une
+    OUVERTURE hors du plan est un ordre que personne n'a spécifié, et elle
+    ne part pas — relâcher la règle pour les sorties ne la relâche pas pour
+    les entrées."""
+    double, _pl, _t, port, _e, _g, _j = _piece(tmp_path)
+    with pytest.raises(ExecutionRefusal) as leve:
+        port.place({"cloid": "0xdeadbeef", "coin": "ETH", "side": 1,
+                    "qty": 0.01, "reduce_only": False})
+    assert "plan" in str(leve.value)
+    assert double.orders == [] and double.markets == []

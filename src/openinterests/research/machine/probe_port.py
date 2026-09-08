@@ -39,6 +39,7 @@ l'exchange a répondu.
 from __future__ import annotations
 
 import math
+from types import MappingProxyType
 
 from . import probe as R
 from .execution import (ACCEPTED, UNKNOWN,
@@ -64,6 +65,14 @@ DELIVERY = ("kept", "discarded")
 #: prouvée reste un prix ; elle ne fonde pas une ouverture.
 REFERENCE_PROVEN = "probante"
 REFERENCE_UNPROVEN = "non probante"
+
+
+#: L'INTENTION D'UNE SORTIE MINTÉE PAR L2. Elle n'est pas dans le plan et
+#: ne peut pas y être : son identité porte l'instant du blocage. Elle est
+#: écrite ici, une fois, plutôt que devinée à l'envoi.
+L2_EXIT = MappingProxyType({"role": "close", "price_rule": "reduce_only_market",
+                            "reduce_only": True, "delivery": "kept",
+                            "tif": None})
 
 
 class ProbePort:
@@ -179,9 +188,26 @@ class ProbePort:
         """
         intention = self._by_cloid.get(order.get("cloid"))
         if intention is None:
-            raise ExecutionRefusal(
-                f"{order.get('cloid')!r} n'est dans aucune intention du "
-                f"plan : le port n'envoie que ce que le plan a déclaré")
+            if not order.get("reduce_only"):
+                raise ExecutionRefusal(
+                    f"{order.get('cloid')!r} n'est dans aucune intention du "
+                    f"plan : le port n'envoie aucune OUVERTURE que le plan "
+                    f"n'a pas déclarée")
+            # LA SORTIE QUE L2 MINTE, ET LE PLAN NE PEUT PAS LA DÉCLARER.
+            #
+            # `Safety._exit` dimensionne sur la position relue et donne à
+            # son ordre une identité qui porte l'INSTANT DU BLOCAGE : elle
+            # n'existe pas avant l'épisode qui la crée. La refuser rendait
+            # « aucune position ne survit à un arrêt » FAUSSE dès qu'une
+            # position existait — ce que le pilote a montré, et ce que les
+            # tests de B1 ne montraient pas parce que leur ordre n'avait
+            # jamais rempli.
+            #
+            # Ce n'est pas un trou dans la liste blanche : une sortie
+            # reduce-only RÉDUIT le risque, et §6.2 les laisse toutes
+            # passer. Ce que la liste ferme est une OUVERTURE que personne
+            # n'a spécifiée, et elle la ferme toujours.
+            intention = L2_EXIT
         if order["cloid"] in self._sent:
             raise ExecutionRefusal(
                 f"{order['cloid']} a déjà été émis dans cette tentative : "

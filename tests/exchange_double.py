@@ -49,11 +49,21 @@ class ExchangeDouble:
                  unreadable_snapshot=False):
         self.coin = coin
         self.mark_px, self.sz_decimals = mark_px, sz_decimals
-        self._script = list(script)
+        self._script = ({cle: list(valeurs) for cle, valeurs
+                         in script.items()} if isinstance(script, dict)
+                        else list(script))
         self._http_raises = http_raises
         self._unreadable = unreadable_snapshot
-        #: LE CARNET. `resting` par `oid`, position nette, exécutions.
-        self.resting, self.fills = {}, []
+        #: LE CARNET. `resting` par `oid`, ANNULÉS par `oid`, position
+        #: nette, exécutions.
+        #:
+        #: Les annulés sont tenus À PART et gardés : un ordre annulé n'est
+        #: pas un ordre inconnu. Les confondre ferait rendre `unknownOid`
+        #: là où la classe Annulé est justement ce que C1b, C1c et C4a
+        #: existent pour établir — et `unknownOid` veut dire INDÉTERMINÉ,
+        #: donc coin bloqué, donc campagne arrêtée sur une forme que
+        #: l'exchange ne rend pas.
+        self.resting, self.cancelled, self.fills = {}, {}, []
         self.position = 0.0
         #: LES COMPTEURS. Aucune horloge : deux exécutions de la même trace
         #: donnent les mêmes identifiants, donc les mêmes lignes.
@@ -66,30 +76,44 @@ class ExchangeDouble:
 
     # -- la trace ---------------------------------------------------------
 
-    def _step(self):
-        """L'événement suivant, ou rien. La trace est CONSOMMÉE : elle ne
-        boucle pas, et une trace épuisée ne fabrique plus rien."""
-        if not self._script:
+    def _step(self, cloid=None):
+        """L'événement suivant POUR CET ORDRE, ou rien.
+
+        La trace est consommée : elle ne boucle pas, et une trace épuisée
+        ne fabrique plus rien.
+
+        DEUX FORMES, ET LA SECONDE EXISTE POUR UNE RAISON. Une liste est
+        une file globale : simple, mais chaque appel la décale, de sorte
+        qu'ajouter une annulation quelque part change ce que TOUS les
+        ordres suivants observent. Un dictionnaire par `cloid` donne à
+        chaque ordre sa propre trace : ce qu'un scénario observe ne dépend
+        plus de ce qu'un autre a fait avant lui.
+        """
+        file = (self._script.get(cloid) if isinstance(self._script, dict)
+                else self._script)
+        if not file:
             return "nothing"
-        evenement = self._script.pop(0)
+        evenement = file.pop(0)
         if evenement not in EVENTS:
             raise AssertionError(
                 f"événement {evenement!r} hors de la table fermée {EVENTS} — "
                 f"une transition inventée appartient à T, pas à H")
         return evenement
 
-    def _apply(self, evenement):
+    def _apply(self, evenement, cloid=None):
         if evenement == "fill":
-            self._fill_one(1.0)
+            self._fill_one(1.0, cloid)
         elif evenement == "partial_fill":
-            self._fill_one(0.5)
+            self._fill_one(0.5, cloid)
         elif evenement in ("cancel_answered_success",
                            "cancel_answered_error", "unknownOid_once",
                            "nothing"):
             self._pending = evenement
 
-    def _fill_one(self, part):
+    def _fill_one(self, part, cloid=None):
         for oid, ordre in list(self.resting.items()):
+            if cloid is not None and ordre["cloid"] != cloid:
+                continue
             taille = ordre["sz"] * part
             ordre["sz"] -= taille
             if ordre["sz"] <= 1e-12:
@@ -150,6 +174,13 @@ class ExchangeDouble:
                               "origSz": f"{ordre['orig']}",
                               "sz": f"{ordre['sz']}"},
                     "status": "open"}}
+        for oid, ordre in self.cancelled.items():
+            if cloid in (ordre["cloid"], oid):
+                return {"status": "order", "order": {
+                    "order": {"oid": oid, "cloid": ordre["cloid"],
+                              "origSz": f"{ordre['orig']}",
+                              "sz": f"{ordre['sz']}"},
+                    "status": "canceled"}}
         for fill in self.fills:
             # PAR `cloid` AUTANT QUE PAR `oid`. L'ordre est parti sous le
             # `cloid` du plan, le journal le suit par lui : ne matcher que
@@ -175,7 +206,7 @@ class ExchangeDouble:
         self.resting[self._oid] = {"coin": coin, "cloid": cloid, "sz": qty,
                                    "orig": qty, "buys": buys, "px": px}
         answer = _resting(self._oid)
-        self._apply(self._step())
+        self._apply(self._step(cloid), cloid)
         return answer
 
     def market_open(self, coin, buys, qty, px, slippage, cloid=None,
@@ -197,6 +228,11 @@ class ExchangeDouble:
 
     def cancel_by_cloid(self, coin, cloid):
         self.cancels.append({"coin": coin, "cloid": cloid})
+        # UNE ANNULATION FAIT AVANCER LA TRACE, comme un envoi. Un scénario
+        # a besoin de dire « rempli, PUIS l'annulation répond une erreur » :
+        # deux transitions pour un seul ordre, que la trace ne pourrait pas
+        # exprimer si seul l'envoi la consommait.
+        self._apply(self._step(cloid), cloid)
         if getattr(self, "_pending", None) == "cancel_answered_error":
             self._pending = None
             return {"status": "ok", "response": {"type": "cancel", "data": {
@@ -204,7 +240,7 @@ class ExchangeDouble:
                                        "canceled, or filled"}]}}}
         for oid, ordre in list(self.resting.items()):
             if ordre["cloid"] == cloid:
-                del self.resting[oid]
+                self.cancelled[oid] = self.resting.pop(oid)
         return {"status": "ok", "response": {"type": "cancel", "data": {
             "statuses": ["success"]}}}
 

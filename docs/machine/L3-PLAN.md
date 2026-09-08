@@ -455,6 +455,64 @@ Sept mutations nouvelles couvrent cette frontière, dont l'une rejoue
 exactement le défaut livré. Une a survécu au contrôle individuel — la clé
 non chaîne, que rien n'exerçait — et le test manquant a été écrit.
 
+### 5quater · Ce que l'unité B2 ajoute — le pilote, sans l'autorité
+
+**L'incertitude que B2 réduit** : une campagne peut-elle être *autorisée,
+exécutée, arrêtée, réarmée et rapportée hors ligne* sans fabriquer de
+preuve, ni posséder elle-même l'autorité de se désarmer ?
+
+La seconde moitié est la plus importante. Le pilote **ne prononce jamais**
+le désarmement : il CONSTATE qu'un opérateur l'a prononcé, en relisant le
+journal. La commande vit dans `scripts/machine/probe_unblock.py`, que le
+module du pilote n'importe pas et ne peut pas appeler. Une fonction de
+désarmement posée à côté du code qu'elle doit borner n'est pas une borne.
+
+Six critères s'ajoutent aux vingt-neuf :
+
+30. **un plan, une empreinte, partout.** Le pilote reçoit l'unique plan
+    immuable de B1 et n'en calcule aucun second — un compteur de
+    construction le tient, à un sur tous les chemins. La même empreinte
+    figure dans l'autorisation, le `genesis`, l'exécution et le rapport ;
+31. **l'autorisation nomme exactement huit choses** — run, réseau, compte,
+    plan, politique, modules, fenêtre, tentative — et toute divergence vaut
+    `NOT_RUN` avec **zéro transport ouvert**. Le mainnet est refusé avant
+    toute dérivation, tout signataire et tout transport ; le désarmement
+    attendu doit être le **dernier** événement du journal, faute de quoi une
+    campagne close passerait pour autorisée ;
+32. **aucune procédure facultative.** Dix scénarios, dix procédures
+    concrètes, table fermée confrontée au plan avant l'ouverture de la
+    tentative. `RUN` exige que chaque scénario ait été exercé **et retrouvé
+    dans la chaîne durable** : « exercé » sans « enregistré » n'est rien ;
+33. **un résultat négatif poursuit la campagne**, classé, réconcilié, revenu
+    plat. Ce qui l'arrête est l'INCONNU. La distinction est toute la
+    doctrine : on continue sur une mauvaise mesure, jamais sur un doute ;
+34. **la mise à plat est celle de L2, et il n'y en a pas d'autre.** Toutes
+    les annulations sont postérieures à la ligne `block`, et une mise à plat
+    finale non établie interdit `RUN` — quelle que soit la qualité du reste ;
+35. **toute sortie réarme.** Campagne entière, blocage, exception ou
+    interruption repassent par le même chemin, et aucun état terminal ne
+    garde l'autorisation active.
+
+**Ce que B2 a trouvé dans B1.** La mise à plat de L2 **minte** sa sortie :
+son identité porte l'instant du blocage, donc aucun plan ne peut la
+déclarer. La liste blanche du port la refusait — et « aucune position ne
+survit à un arrêt », la garantie que B1 revendiquait, était donc **fausse
+dès qu'une position existait**. Les tests de B1 ne l'avaient pas vu parce
+que leur ordre n'avait jamais rempli. Le port laisse désormais passer une
+sortie reduce-only qu'il n'a pas planifiée — §6.2 les laisse toutes passer —
+et continue de refuser toute OUVERTURE hors plan, qui est un autre fait.
+
+Vingt et une mutations nouvelles couvrent cette unité. Cinq ont survécu au
+contrôle individuel, et c'est lui qui l'a dit : mes tests s'arrêtaient au
+bon verdict pour la mauvaise raison, et l'un d'eux remplaçait la fonction
+même que la mutation visait. Une sixième a révélé un défaut de la doublure —
+C3 EMPRUNTE le `cloid` de C1d, et ma trace laissait C3 écraser celle de
+C1d : l'accusé perdu n'était jamais joué, et la relecture d'index tournait
+à vide en passant pour établie.
+
+Le détail de l'autorisation et des commandes est dans
+[`PROBE-AUTHORIZATION.md`](PROBE-AUTHORIZATION.md).
+
 ---
 
 ## 6 · La règle d'arrêt

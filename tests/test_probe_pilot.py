@@ -1,0 +1,1046 @@
+"""LE PILOTE DE CAMPAGNE — il exécute, il n'autorise pas, et il se réarme.
+
+Contrat `docs/machine/L3-PILOT-CONTRACT.md` ; addendum 1 §2 et §4 ; contrat
+de preuve L3 §3.2, §5, §6.2, §6.4.
+
+L'INCERTITUDE QUE CETTE UNITÉ RÉDUIT
+--------------------------------------
+Une campagne peut-elle être **autorisée, exécutée, arrêtée, réarmée et
+rapportée hors ligne** sans fabriquer de preuve, ni posséder elle-même
+l'autorité de se désarmer ?
+
+La seconde moitié de la question est la plus importante. Un pilote qui peut
+lever son propre coupe-circuit n'a pas de coupe-circuit : il a une
+variable. Le désarmement est un acte d'OPÉRATEUR, il vit dans une commande
+distincte, et le pilote ne fait que CONSTATER qu'il a eu lieu.
+
+CE QUI EST PROUVÉ, ET CE QUI NE L'EST PAS
+-------------------------------------------
+**H** — l'orchestration : l'ordre des actes, les lignes, les bornes, les
+transitions, les verdicts. **Jamais T** — ce que l'exchange répond. Aucune
+clé, aucun `.env`, aucun réseau ; les secrets sont factices et servent de
+SENTINELLES : on exige de ne les retrouver nulle part.
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from exchange_double import ExchangeDouble                        # noqa: E402
+from openinterests.research.machine import probe as R             # noqa: E402
+from openinterests.research.machine import probe_pilot as PL      # noqa: E402
+from openinterests.research.machine import prelive             # noqa: E402
+
+#: LA COMMANDE OPÉRATEUR, chargée PAR SON CHEMIN. Elle n'est pas un module
+#: de la machine et ne doit pas l'être : c'est ce qui garantit que le
+#: pilote ne peut pas l'appeler.
+_spec = importlib.util.spec_from_file_location(
+    "probe_unblock_sous_test",
+    Path(__file__).resolve().parents[1] / "scripts/machine/probe_unblock.py")
+OPERATEUR = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(OPERATEUR)
+from openinterests.research.machine.execution import (            # noqa: E402
+    ExecutionRefusal, Journal)
+
+CAND = "M1-C1-V2"
+ACCOUNT = "0x00000000000000000000000000000000000000c2"
+
+#: LES SENTINELLES. Ce ne sont pas des clés : ce sont des chaînes qu'on
+#: cherche ensuite dans TOUT ce que l'unité produit. Si l'une réapparaît
+#: dans un rapport, une sortie, une exception ou un transcript, c'est qu'un
+#: secret réel y réapparaîtrait aussi le jour où il y en aurait un.
+FAUSSE_CLE = "SENTINELLE-CLE-0000000000000000000000000000000000000000000000"
+FAUX_COMPTE_MAITRE = "SENTINELLE-COMPTE-MAITRE"
+
+
+def _plant(tree):
+    """Un dépôt local propre — l'arbre minimal sur lequel une sonde tourne."""
+    common = ["-c", "user.name=t", "-c", "user.email=t@l",
+              "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"]
+    (Path(tree) / "probe.py").write_text("VERSION = 1\n", encoding="utf-8")
+    for argv in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "un"]):
+        done = subprocess.run(["git", *common, *argv], cwd=str(tree),
+                              capture_output=True, text=True)
+        assert done.returncode == 0, done.stderr
+    return Path(tree)
+
+
+@pytest.fixture(autouse=True)
+def _an_arbitrary_clean_tree(tmp_path_factory, monkeypatch):
+    """La sonde refuse de publier un commit quand l'arbre s'écarte de HEAD.
+    Les tests tournent donc sur un arbre à eux : sinon leur verdict
+    dépendrait de l'état du poste au lieu du code."""
+    monkeypatch.setattr(R, "_TREE", _plant(tmp_path_factory.mktemp("arbre")))
+
+
+def _probe(**kw):
+    kw.setdefault("candidate", CAND)
+    kw.setdefault("network", "testnet")
+    kw.setdefault("account", ACCOUNT)
+    return R.Probe(**kw)
+
+
+#: LA TRACE NOMINALE, PAR SCÉNARIO. Chaque ordre porte la sienne : ce qu'un
+#: scénario observe ne dépend pas de ce qu'un autre a fait avant lui. Elle
+#: n'affirme RIEN d'Hyperliquid — elle dit ce que chaque scénario a besoin
+#: d'observer pour que son prédicat ait un sens.
+TRACE = {
+    "C1a": ["fill"],                        # laissé se remplir
+    "C1b": ["nothing", "nothing"],          # repose, puis s'annule
+    "C1c": ["partial_fill", "nothing"],     # partiel, puis annulé
+    "C1d": ["unknownOid_once"],             # accusé perdu, index en retard
+    "C4a": ["nothing", "nothing"],          # encore `resting` à l'annulation
+    "C4b": ["fill", "cancel_answered_error"],  # déjà rempli : erreur
+    "C4c": ["nothing", "nothing"],          # concurrence provoquée
+    "flat": ["nothing"],                    # la sonde de mise à plat
+}
+
+
+def _trace(sonde, par_scenario=None) -> dict:
+    """La trace, rattachée aux `cloid` que le plan a produits.
+
+    LE PREMIER SCÉNARIO QUI PORTE UNE IDENTITÉ LUI DONNE SA TRACE, et
+    aucun autre ne l'écrase. C3 EMPRUNTE le `cloid` de C1d — c'est le
+    contrat — et une compréhension naïve laissait C3, qui vient après,
+    remplacer la trace de C1d par la sienne, vide. L'accusé perdu de C1d
+    n'était alors jamais joué, la relecture d'index tournait à vide, et le
+    scénario passait pour établi sans avoir rien exercé.
+    """
+    table = TRACE if par_scenario is None else par_scenario
+    attachee = {}
+    for pas in sonde.plan:
+        for intention in pas["intentions"]:
+            attachee.setdefault(intention["cloid"],
+                                list(table.get(pas["scenario"], [])))
+    return attachee
+
+
+def _autorisation(sonde, tentative="tentative-1", **surcharges) -> dict:
+    """L'autorisation telle qu'un opérateur l'écrirait, et rien de plus."""
+    document = {
+        "run": sonde.run, "network": sonde.network, "account": sonde.account,
+        "plan_sha256": sonde.plan_sha256,
+        "policy_sha256": prelive.policy_digest(),
+        "modules_sha256": PL.modules_digest(),
+        "window": {"not_before": "2020-01-01T00:00:00Z",
+                   "not_after": "2099-01-01T00:00:00Z"},
+        "attempt": tentative}
+    document.update(surcharges)
+    return document
+
+
+def _events(journal_path) -> list:
+    if not Path(journal_path).is_file():
+        return []
+    return [json.loads(l)["event"] for l
+            in Path(journal_path).read_text(encoding="utf-8").splitlines()
+            if l]
+
+
+def _campagne(tmp_path, *, trace=None, autorise=True, ecrit_autorisation=True,
+              desarme=True, **pilote):
+    """LE MONTAGE COMPLET : sonde, journal désarmé par un OPÉRATEUR,
+    autorisation sur disque, doublure, pilote."""
+    sonde = pilote.pop("probe", None) or _probe()
+    journal = tmp_path / "journal.jsonl"
+    if desarme:
+        OPERATEUR.unblock(journal_path=journal, candidate=sonde.label,
+                   run=sonde.run, why="autorisation opérateur d'essai")
+    chemin = tmp_path / "autorisation.json"
+    if ecrit_autorisation:
+        document = pilote.pop("authorization_document", None)
+        if document is None:
+            document = _autorisation(sonde) if autorise else {"run": "autre"}
+        chemin.write_text(json.dumps(document), encoding="utf-8")
+    double = pilote.pop("double", None) or ExchangeDouble(
+        script=_trace(sonde, trace))
+    pilote.setdefault("signer", double)
+    pilote.setdefault("http", double)
+    pilote.setdefault("withdrawal", _refus_de_permission)
+    pilot = PL.Pilot(probe=sonde, authorization=chemin, journal_path=journal,
+                     attempt_root=tmp_path / "tentatives", **pilote)
+    return {"probe": sonde, "journal": journal, "authorization": chemin,
+            "double": double, "pilot": pilot,
+            "attempts": tmp_path / "tentatives"}
+
+
+def _refus_de_permission():
+    """L'adaptateur de retrait : il REFUSE, comme un compte sans permission
+    de retrait le fait. Aucun retrait réel n'existe dans cette unité."""
+    return {"status": "err",
+            "response": "User or API Wallet does not exist."}
+
+
+# ============================================================================
+# L'AUTORITÉ — LE PILOTE CONSTATE UN DÉSARMEMENT, IL NE LE PRONONCE PAS
+# ============================================================================
+
+def test_the_operator_command_is_the_only_thing_that_writes_unblock(tmp_path):
+    """§2 de l'addendum — le désarmement est un acte d'OPÉRATEUR.
+
+    La commande vit hors du pilote, et c'est tout ce qui sépare un
+    coupe-circuit d'une variable : un pilote qui peut lever le sien n'en a
+    pas.
+    """
+    journal = tmp_path / "journal.jsonl"
+    sonde = _probe()
+
+    ecrit = OPERATEUR.unblock(journal_path=journal, candidate=sonde.label,
+                              run=sonde.run,
+                              why="autorisation opérateur d'essai")
+
+    lignes = [json.loads(l) for l
+              in journal.read_text(encoding="utf-8").splitlines() if l]
+    assert [l["event"] for l in lignes] == ["unblock"]
+    assert lignes[0]["candidate"] == sonde.label
+    assert lignes[0]["run"] == sonde.run
+    assert ecrit["event"] == "unblock"
+
+
+def test_the_pilot_module_never_reaches_the_disarming_verbs(tmp_path):
+    """ET LE PILOTE NE LES APPELLE JAMAIS, ce qui se prouve par effet.
+
+    Le chemin nominal complet tourne, et on compte : `Safety.disarm` zéro
+    fois, aucune ligne `unblock` écrite par le pilote. Une assertion sur le
+    texte du module dirait qu'il ne contient pas un mot ; celle-ci dit
+    qu'il ne fait pas la chose.
+    """
+    from openinterests.research.machine.safety import Safety
+    appels = []
+    vrai = Safety.disarm
+
+    def _compte(self, why):
+        appels.append(why)
+        return vrai(self, why)
+
+    Safety.disarm = _compte
+    try:
+        piece = _campagne(tmp_path)
+        avant = _events(piece["journal"]).count("unblock")
+        piece["pilot"].run()
+        apres = _events(piece["journal"]).count("unblock")
+    finally:
+        Safety.disarm = vrai
+    assert appels == [], "le pilote a désarmé le coupe-circuit"
+    assert apres == avant, "le pilote a écrit une ligne `unblock`"
+
+
+def test_the_pilot_module_cannot_even_reach_the_disarming_command():
+    """La commande n'est pas un module de la machine, et c'est délibéré.
+    Une fonction de désarmement posée dans `probe_pilot` serait à une ligne
+    de distance du code qu'elle doit borner — la borne d'un processus sur
+    lui-même n'en est pas une."""
+    assert not hasattr(PL, "unblock")
+    assert "probe_unblock" not in PL.__file__
+    machine = Path(PL.__file__).parent
+    assert not (machine / "probe_unblock.py").exists()
+
+
+def test_the_operator_command_refuses_an_anonymous_disarming(tmp_path):
+    """Un désarmement sans campagne nommée autoriserait la suivante, et
+    celle d'après : c'est le droit acquis que la fenêtre interdit."""
+    journal = tmp_path / "journal.jsonl"
+    for manquant in ({"candidate": ""}, {"run": ""}, {"why": "  "}):
+        arguments = {"journal_path": journal, "candidate": "probe:testnet:x",
+                     "run": "testnet-1", "why": "motif"}
+        arguments.update(manquant)
+        with pytest.raises(ExecutionRefusal):
+            OPERATEUR.unblock(**arguments)
+    assert not journal.exists(), "une ligne a été écrite malgré le refus"
+
+
+# ============================================================================
+# LE CHEMIN NOMINAL — RUN VEUT DIRE « EXERCÉ ET ENREGISTRÉ »
+# ============================================================================
+
+def test_an_authorized_campaign_runs_every_scenario_and_records_them(
+        tmp_path):
+    """LE CHEMIN NOMINAL COMPLET, sur la doublure contractuelle.
+
+    `RUN` ne dit pas « l'API est validée » et ne dit pas `PASS`. Il dit :
+    chaque scénario du plan a été EXERCÉ, et retrouvé dans la chaîne
+    durable. Les deux moitiés comptent — un scénario exercé dont il ne
+    reste aucune trace est un scénario dont personne ne peut rien refaire.
+    """
+    piece = _campagne(tmp_path)
+    rapport = piece["pilot"].run()
+
+    assert rapport["verdict"] == PL.RUN, rapport["why"]
+    assert [r["scenario"] for r in rapport["scenarios"]] == list(R.SCENARIOS)
+    assert all(r["class"] == PL.ESTABLISHED for r in rapport["scenarios"]), \
+        [r["scenario"] for r in rapport["scenarios"]
+         if r["class"] != PL.ESTABLISHED]
+    assert sorted(rapport["recorded"]) == sorted(R.SCENARIOS)
+    assert rapport["chain"] is True
+    assert rapport["safety"]["flat"] is True
+    assert piece["double"].position == 0.0
+
+
+def test_the_verdict_says_exercised_and_recorded_never_validated(tmp_path):
+    """Et le rapport DISTINGUE trois choses qui se ressemblent : ce que
+    chaque scénario a donné, l'état de sécurité, et le verdict de campagne.
+    Les fondre ferait lire « RUN » comme « tout va bien »."""
+    rapport = _campagne(tmp_path)["pilot"].run()
+    assert set(rapport) >= {"verdict", "scenarios", "safety", "withdrawal"}
+    assert rapport["verdict"] in (PL.RUN, PL.BLOCK, PL.NOT_RUN)
+    assert "pass" not in json.dumps(rapport).lower().replace("passed", "")
+
+
+def test_the_whole_report_is_serialised_and_read_back(tmp_path):
+    """Le rapport franchit la frontière JSON par le vrai chemin, sans
+    `default=` : un rapport qui ne se publie pas n'existe que pour son
+    auteur."""
+    rapport = _campagne(tmp_path)["pilot"].run()
+    relu = json.loads(json.dumps(rapport, sort_keys=True, ensure_ascii=False))
+    assert relu == rapport
+
+
+def test_one_plan_one_fingerprint_everywhere(tmp_path):
+    """§1 — LA MÊME EMPREINTE dans l'autorisation, le `genesis`,
+    l'exécution et le rapport. Quatre consommateurs, un seul objet : deux
+    empreintes du même plan divergent le jour où l'une bouge, et ce
+    jour-là personne ne sait laquelle atteste."""
+    piece = _campagne(tmp_path)
+    rapport = piece["pilot"].run()
+    autorisation = json.loads(
+        piece["authorization"].read_text(encoding="utf-8"))
+    genesis = json.loads(
+        (piece["pilot"].directory / "transcript.jsonl")
+        .read_text(encoding="utf-8").splitlines()[0])
+    empreinte = piece["probe"].plan_sha256
+    assert autorisation["plan_sha256"] == empreinte
+    assert genesis["plan_sha256"] == empreinte
+    assert rapport["plan_sha256"] == empreinte
+
+
+def test_the_plan_is_built_exactly_once_on_every_path(tmp_path):
+    """LE COMPTEUR DE CONSTRUCTION VAUT UN, sur tous les chemins.
+
+    Un second calcul du plan — un `plan_of`, un squelette, une
+    reconstruction « équivalente » — donnerait deux objets du même fait, et
+    rien ne garantirait qu'ils coïncident. Le pilote reçoit l'unique plan
+    immuable de B1 et n'en fabrique aucun autre.
+    """
+    constructions = []
+    vrai = R.Probe._build_the_plan
+
+    def _compte(self):
+        constructions.append(1)
+        return vrai(self)
+
+    R.Probe._build_the_plan = _compte
+    try:
+        for kw in ({}, {"autorise": False}, {"dry_run": True}):
+            constructions.clear()
+            piece = _campagne(tmp_path / f"c{len(kw)}{kw}", **kw)
+            piece["pilot"].run()
+            assert constructions == [1], (kw, len(constructions))
+    finally:
+        R.Probe._build_the_plan = vrai
+
+
+# ============================================================================
+# L'AUTORISATION — CE QUI N'EST PAS AUTORISÉ N'A PAS EU LIEU
+# ============================================================================
+
+def _transports_construits(monkeypatch) -> list:
+    """Compte les transports OUVERTS. « Zéro transport » ne se lit pas dans
+    du code : il se compte."""
+    from openinterests.research.machine import hl_transport as HT
+    ouverts = []
+    vrai = HT.HyperliquidTransport.__init__
+
+    def _compte(self, *a, **k):
+        ouverts.append(1)
+        return vrai(self, *a, **k)
+
+    monkeypatch.setattr(HT.HyperliquidTransport, "__init__", _compte)
+    return ouverts
+
+
+@pytest.mark.parametrize("cas,surcharges", [
+    ("run", {"run": "testnet-autre"}),
+    ("compte", {"account": "0x" + "9" * 40}),
+    ("plan", {"plan_sha256": "0" * 64}),
+    ("politique", {"policy_sha256": "0" * 64}),
+    ("modules", {"modules_sha256": {"execution.py": "0" * 64}}),
+    ("fenêtre expirée", {"window": {"not_before": "2020-01-01T00:00:00Z",
+                                    "not_after": "2020-01-02T00:00:00Z"}}),
+    ("fenêtre illisible", {"window": {"not_before": "hier",
+                                      "not_after": "demain"}}),
+])
+def test_a_divergent_authorization_is_not_run_with_zero_transport(
+        tmp_path, monkeypatch, cas, surcharges):
+    """DIVERGENCE = `NOT_RUN`, ET PAS `BLOCK`.
+
+    Une campagne non autorisée n'a pas eu lieu ; elle ne s'est pas mal
+    passée. Confondre les deux ferait publier un blocage là où il n'y a
+    rien à publier — et un blocage se lit comme un incident.
+    """
+    ouverts = _transports_construits(monkeypatch)
+    sonde = _probe()
+    piece = _campagne(tmp_path,
+                      authorization_document=_autorisation(sonde,
+                                                           **surcharges),
+                      probe=sonde)
+    rapport = piece["pilot"].run()
+    assert rapport["verdict"] == PL.NOT_RUN, cas
+    assert ouverts == [], f"{cas} : un transport a été ouvert"
+    assert piece["double"].bodies == [] and piece["double"].orders == []
+    assert not piece["attempts"].exists(), "une tentative a été ouverte"
+
+
+def test_an_absent_authorization_is_not_run(tmp_path, monkeypatch):
+    ouverts = _transports_construits(monkeypatch)
+    piece = _campagne(tmp_path, ecrit_autorisation=False)
+    assert piece["pilot"].run()["verdict"] == PL.NOT_RUN
+    assert ouverts == [] and piece["double"].bodies == []
+
+
+def test_an_authorization_naming_extra_or_missing_fields_is_not_run(tmp_path):
+    """Exactement huit noms. Un de trop est une autorité que personne n'a
+    relue ; un de moins est une contrainte qu'on croyait posée."""
+    sonde = _probe()
+    trop = _autorisation(sonde)
+    trop["amount"] = 50
+    assert _campagne(tmp_path / "trop", probe=sonde,
+                     authorization_document=trop)["pilot"].run()["verdict"] \
+        == PL.NOT_RUN
+    manque = _autorisation(sonde)
+    manque.pop("window")
+    assert _campagne(tmp_path / "manque", probe=sonde,
+                     authorization_document=manque)["pilot"] \
+        .run()["verdict"] == PL.NOT_RUN
+
+
+def test_without_the_expected_unblock_last_the_campaign_is_not_run(tmp_path):
+    """LE DERNIER ÉVÉNEMENT, et pas « un quelque part ».
+
+    Un désarmement suivi d'un réarmement est un coupe-circuit ARMÉ.
+    Chercher `unblock` n'importe où dans l'historique ferait passer une
+    campagne close pour une campagne autorisée — et c'est exactement l'état
+    dans lequel une campagne précédente laisse le journal.
+    """
+    piece = _campagne(tmp_path, desarme=False)
+    assert piece["pilot"].run()["verdict"] == PL.NOT_RUN
+
+    encore = _campagne(tmp_path / "apres")
+    Journal(encore["journal"]).append(
+        {"event": "block", "why": "réarmé après la campagne précédente"})
+    assert encore["pilot"].run()["verdict"] == PL.NOT_RUN
+
+
+def test_an_unblock_naming_another_campaign_is_not_recycled(tmp_path):
+    """Une autorisation ne se recycle pas : le désarmement nomme SA
+    campagne."""
+    piece = _campagne(tmp_path, desarme=False)
+    OPERATEUR.unblock(journal_path=piece["journal"],
+                      candidate=piece["probe"].label, run="testnet-autre",
+                      why="désarmement d'une autre campagne")
+    assert piece["pilot"].run()["verdict"] == PL.NOT_RUN
+
+
+def test_an_attempt_that_already_exists_is_not_reopened(tmp_path):
+    """Une tentative est unique. En rouvrir une écraserait la mesure
+    qu'elle porte — et `Recorder` refuse un second `genesis` pour la même
+    raison."""
+    piece = _campagne(tmp_path)
+    (piece["attempts"] / "tentative-1").mkdir(parents=True)
+    assert piece["pilot"].run()["verdict"] == PL.NOT_RUN
+
+
+def test_mainnet_is_refused_before_any_derivation_signer_or_transport(
+        tmp_path, monkeypatch):
+    """§2 — LE REFUS TOMBE AVANT. Un refus prononcé après la construction
+    du transport serait un refus qui a déjà ouvert quelque chose, et sur le
+    mainnet « déjà ouvert » se compte en argent réel."""
+    ouverts = _transports_construits(monkeypatch)
+    sonde = _probe(network="mainnet")
+    piece = _campagne(tmp_path, probe=sonde,
+                      authorization_document=_autorisation(sonde))
+    rapport = piece["pilot"].run()
+    assert rapport["verdict"] == PL.NOT_RUN
+    assert "testnet" in rapport["why"]
+    assert ouverts == [], "un transport mainnet a été ouvert"
+    assert piece["double"].bodies == [] and piece["double"].orders == []
+
+
+def test_a_dry_run_touches_no_transport(tmp_path, monkeypatch):
+    """L'essai à blanc vaut `NOT_RUN` : la campagne n'a pas eu lieu. Et il
+    n'ouvre RIEN — un essai qui ouvrirait le transport « juste pour voir »
+    aurait déjà pu envoyer quelque chose."""
+    ouverts = _transports_construits(monkeypatch)
+    piece = _campagne(tmp_path, dry_run=True)
+    rapport = piece["pilot"].run()
+    assert rapport["verdict"] == PL.NOT_RUN
+    assert ouverts == [] and piece["double"].bodies == []
+    assert not piece["attempts"].exists()
+
+
+# ============================================================================
+# L'EXÉCUTION — AUCUNE PROCÉDURE FACULTATIVE, AUCUN VERT PAR ABSENCE
+# ============================================================================
+
+def test_every_scenario_of_the_plan_has_a_concrete_procedure():
+    """La table est fermée et elle couvre le plan EXACTEMENT. Un scénario
+    sans procédure serait compté comme couvert sans avoir été exercé — le
+    vert par absence, la panne du 13 août."""
+    assert set(PL.PROCEDURES) == set(R.SCENARIOS)
+    assert all(callable(p) for p in PL.PROCEDURES.values())
+
+
+def test_a_missing_procedure_is_not_run_with_zero_transport(
+        tmp_path, monkeypatch):
+    """… et le manque est constaté AVANT toute ouverture. Découvrir au
+    huitième scénario qu'il n'y a pas de procédure laisserait sept
+    scénarios exercés pour rien."""
+    ouverts = _transports_construits(monkeypatch)
+    incomplete = dict(PL.PROCEDURES)
+    incomplete.pop("C4b")
+    monkeypatch.setattr(PL, "PROCEDURES", incomplete)
+    piece = _campagne(tmp_path)
+    rapport = piece["pilot"].run()
+    assert rapport["verdict"] == PL.NOT_RUN
+    assert "C4b" in rapport["why"]
+    assert ouverts == [] and piece["double"].orders == []
+
+
+def test_an_empty_plan_is_not_run(tmp_path, monkeypatch):
+    """Un plan vide n'exerce rien, et une campagne qui n'exerce rien ne
+    vaut pas `RUN` : elle n'a pas eu lieu."""
+    piece = _campagne(tmp_path)
+    monkeypatch.setattr(type(piece["probe"]), "plan",
+                        property(lambda self: ()))
+    rapport = piece["pilot"].run()
+    assert rapport["verdict"] == PL.NOT_RUN
+    assert piece["double"].orders == []
+
+
+def test_a_negative_scenario_reconciled_and_flat_lets_the_campaign_go_on(
+        tmp_path):
+    """UN MAUVAIS RÉSULTAT EST UN RÉSULTAT.
+
+    C1b attend la classe Annulé ; on lui donne une exécution à la place.
+    Le prédicat est FAUX, on sait lequel et sur quoi — et la campagne
+    continue, parce que ce qui l'arrête est l'INCONNU, jamais une mesure
+    défavorable. Le protocole gelé ne se modifie pas pour faire passer un
+    critère.
+    """
+    trace = dict(TRACE)
+    trace["C1b"] = ["fill"]
+    piece = _campagne(tmp_path, trace=trace)
+    rapport = piece["pilot"].run()
+
+    par_nom = {r["scenario"]: r for r in rapport["scenarios"]}
+    assert par_nom["C1b"]["class"] == PL.NEGATIVE
+    assert par_nom["C1b"]["observed"]["category"] == "executed"
+    assert len(rapport["scenarios"]) == len(R.SCENARIOS), \
+        "la campagne s'est arrêtée sur un résultat négatif"
+    assert rapport["verdict"] == PL.RUN
+    assert rapport["safety"]["flat"] is True
+
+
+def test_an_unreadable_answer_blocks_and_flattens(tmp_path):
+    """L'INCONNU ARRÊTE. Une lecture d'état illisible ne borne rien : la
+    campagne s'arrête, le coupe-circuit est armé, et la mise à plat est
+    tentée — dans cet ordre."""
+    double = ExchangeDouble(script=_trace(_probe()), unreadable_snapshot=True)
+    piece = _campagne(tmp_path, double=double)
+    rapport = piece["pilot"].run()
+    assert rapport["verdict"] == PL.BLOCK
+    assert rapport["safety"]["armed"] is True
+
+
+def test_a_flatten_that_cannot_conclude_blocks(tmp_path):
+    """Mise à plat NON ÉTABLIE → `BLOCK` MAINTENU. Une position qui
+    pourrait survivre à un arrêt n'est pas une mesure, c'est une
+    exposition."""
+    class SortieInerte(ExchangeDouble):
+        """La sortie reduce-only est ACQUITTÉE et ne bouge rien.
+
+        Elle laisse les clôtures normales de C1a et C1c faire leur travail
+        — sinon la campagne s'arrêterait bien avant la sonde de mise à
+        plat, et le test ne mesurerait pas ce qu'il annonce. C'est la
+        TROISIÈME sortie, celle de la mise à plat, qui reste sans effet :
+        l'exchange dit oui, et la position reste.
+        """
+
+        def market_open(self, coin, buys, qty, px, slippage, cloid=None,
+                        reduce_only=False):
+            reponse = super().market_open(coin, buys, qty, px, slippage,
+                                          cloid=cloid,
+                                          reduce_only=reduce_only)
+            if len(self.markets) >= 3:
+                self.position -= qty * (1 if buys else -1)
+            return reponse
+
+    piece = _campagne(tmp_path, double=SortieInerte(
+        script=_trace(_probe())))
+    rapport = piece["pilot"].run()
+    assert rapport["verdict"] == PL.BLOCK
+    assert rapport["safety"]["flat"] is not True
+    assert rapport["safety"]["armed"] is True
+    # ET ELLE S'ARRÊTE LÀ. La porte de retrait n'est pas franchie par-dessus
+    # une position dont personne ne sait si elle survit : la laisser passer
+    # publierait une frontière traversée dans un état qu'on ne tient pas.
+    assert piece["pilot"].gate_calls == 0
+    # ET LA SONDE DE MISE À PLAT NOMME CE QU'ELLE A CONSTATÉ. Sans cela, la
+    # campagne s'arrêterait bien — un cran plus loin, sur la dérive que la
+    # position laissée derrière provoque — et l'opérateur lirait un écart
+    # de position là où le fait est que la mise à plat n'a rien établi.
+    assert "mise à plat NON ÉTABLIE" in rapport["why"], rapport["why"]
+
+
+def test_a_block_arms_before_it_cancels(tmp_path):
+    """§2ter.2.6 — L'ORDRE EST LA PREUVE. Toutes les annulations sont
+    POSTÉRIEURES à la ligne `block` : une neutralisation lancée avant
+    l'armement laisserait la porte ouverte pendant qu'on la ferme."""
+    piece = _campagne(tmp_path)
+    piece["pilot"].run()
+    lignes = [json.loads(l) for l
+              in piece["journal"].read_text(encoding="utf-8").splitlines()
+              if l]
+    premier_block = next(i for i, l in enumerate(lignes)
+                         if l["event"] == "block")
+    neutralisations = [i for i, l in enumerate(lignes)
+                       if l["event"] == "neutralise"]
+    assert neutralisations, "aucune neutralisation : le test ne prouve rien"
+    assert all(i > premier_block for i in neutralisations)
+
+
+def test_the_flatten_is_l2_and_there_is_no_second_one(tmp_path):
+    """AUCUNE SECONDE IMPLÉMENTATION. Le pilote appelle `Safety.flatten` —
+    le protocole §2ter.2.6 dans son ordre — et n'en écrit pas un second. Le
+    jour où deux protocoles divergent, l'un déclare plat une position qui
+    ne l'est pas."""
+    from openinterests.research.machine.safety import Safety
+    appels = []
+    vrai = Safety.flatten
+
+    def _compte(self, why):
+        appels.append(why)
+        return vrai(self, why)
+
+    Safety.flatten = _compte
+    try:
+        rapport = _campagne(tmp_path)["pilot"].run()
+    finally:
+        Safety.flatten = vrai
+    assert appels, "la mise à plat de L2 n'a jamais été appelée"
+    assert rapport["safety"]["flat"] is True
+
+
+# ============================================================================
+# LE TÉMOIN BRISÉ, LA PORTE DE RETRAIT, LE RÉARMEMENT
+# ============================================================================
+
+def test_a_broken_witness_stops_openings_and_leaves_reductions_open(
+        tmp_path, monkeypatch):
+    """§6.2 AUX DEUX FRONTIÈRES, ET DANS LE MÊME SENS.
+
+    Après la rupture : plus aucune OUVERTURE non reduce-only ne part — un
+    ordre sans trace est un ordre dont personne ne peut dire qu'il a été
+    demandé. Mais lectures, annulations et sortie reduce-only restent
+    accessibles : les bloquer transformerait une panne de témoin en
+    exposition maintenue, au moment précis où l'on doit la réduire.
+
+    Et l'état brisé est lu de l'AUTORITÉ EXISTANTE — `Recorder.broken` —,
+    jamais d'un second registre tenu par le pilote.
+    """
+    from openinterests.research.machine import transcript as T
+    piece = _campagne(tmp_path)
+    pilote, double = piece["pilot"], piece["double"]
+    vrai = T.write_durably
+    casse = {"actif": False}
+
+    def _plus_de_disque(path, *a, **k):
+        if casse["actif"] and "transcript" in str(path):
+            raise OSError("disque plein")
+        return vrai(path, *a, **k)
+
+    monkeypatch.setattr(T, "write_durably", _plus_de_disque)
+    original = PL.PROCEDURES["C1b"]
+
+    def _casse_le_temoin(p, step):
+        casse["actif"] = True
+        return original(p, step)
+
+    monkeypatch.setattr(PL, "PROCEDURES", {**PL.PROCEDURES,
+                                           "C1b": _casse_le_temoin})
+    envois_avant = len(double.orders)
+    rapport = pilote.run()
+
+    assert pilote.recorder.broken is True, "le témoin ne s'est pas déclaré"
+    assert pilote.port.broken is True, "le port ne relit pas l'autorité"
+    assert len(double.orders) == envois_avant + 1, \
+        "une ouverture est partie après la rupture du témoin"
+    assert double.cancels, "les annulations ont été bloquées"
+    assert rapport["verdict"] == PL.BLOCK
+    assert rapport["safety"]["armed"] is True
+
+
+def test_the_withdrawal_gate_is_called_exactly_once(tmp_path):
+    """« Exactement une fois » ne se lit pas dans du code : il se compte.
+    Et `to_qualify` est un RÉSULTAT exercé, pas un `PASS` de campagne."""
+    from openinterests.research.machine.prelive import PreLiveGate
+    appels = []
+    vrai = PreLiveGate.withdrawal_is_refused
+
+    def _compte(self):
+        appels.append(1)
+        return vrai(self)
+
+    PreLiveGate.withdrawal_is_refused = _compte
+    try:
+        piece = _campagne(tmp_path)
+        rapport = piece["pilot"].run()
+    finally:
+        PreLiveGate.withdrawal_is_refused = vrai
+    # LE COMPTEUR DU PILOTE NE PROUVE RIEN TOUT SEUL : il compte ses
+    # propres incréments. Ce qui compte est le nombre d'appels REÇUS par la
+    # porte — un second appel non incrémenté passerait sous le premier.
+    assert appels == [1], f"la porte a été appelée {len(appels)} fois"
+    assert piece["pilot"].gate_calls == 1
+    assert rapport["withdrawal"]["calls"] == 1
+    assert rapport["withdrawal"]["outcome"] in (prelive.TO_QUALIFY,
+                                                prelive.REFUSED_PERMISSION)
+
+
+def test_refused_permission_is_the_other_exercised_result(tmp_path,
+                                                         monkeypatch):
+    """L'AUTRE ISSUE EXERCÉE, et elle n'est pas atteignable aujourd'hui.
+
+    La politique gelée est VIDE, à dessein : aucun code officiel n'établit
+    qu'un retrait par clé d'agent est refusé PARCE QUE c'est une clé
+    d'agent, donc tout refus vaut `to_qualify`. `REFUSED_PERMISSION`
+    demanderait une entrée documentée, c'est-à-dire une révision hashée de
+    la politique — hors du périmètre de cette unité.
+
+    Ce que B2 doit tenir est donc son propre classement : quand la porte
+    rend cette issue, le pilote la traite comme un RÉSULTAT et non comme un
+    blocage. On la lui donne, et on regarde ce qu'il en fait.
+    """
+    from openinterests.research.machine.prelive import PreLiveGate
+    monkeypatch.setattr(
+        PreLiveGate, "withdrawal_is_refused",
+        lambda self: {"outcome": prelive.REFUSED_PERMISSION,
+                      "why": "refus dont la signature est déclarée"})
+    rapport = _campagne(tmp_path)["pilot"].run()
+    assert rapport["withdrawal"]["outcome"] == prelive.REFUSED_PERMISSION
+    assert rapport["verdict"] == PL.RUN
+    assert prelive.REFUSED_PERMISSION in PL.EXERCISED_GATE
+    assert prelive.ACCEPTED not in PL.EXERCISED_GATE
+    assert prelive.NOT_RUN not in PL.EXERCISED_GATE
+
+
+@pytest.mark.parametrize("cas,adaptateur", [
+    ("retrait accepté", lambda: {"status": "ok", "response": "withdrew"}),
+    ("adaptateur absent", None),
+    ("adaptateur qui lève", "leve"),
+])
+def test_an_accepted_or_unknown_withdrawal_blocks(tmp_path, cas, adaptateur):
+    """`ACCEPTED` veut dire qu'un retrait est PARTI — le contraire de ce
+    que cette frontière existe pour établir. `UNKNOWN` veut dire qu'on ne
+    sait pas. Une frontière qui ne rend pas de verdict n'en est pas une.
+    Les trois bloquent."""
+    if adaptateur == "leve":
+        def adaptateur():
+            raise RuntimeError("l'adaptateur a lâché")
+    rapport = _campagne(tmp_path, withdrawal=adaptateur)["pilot"].run()
+    assert rapport["verdict"] == PL.BLOCK, cas
+    assert rapport["safety"]["armed"] is True
+
+
+def test_no_real_withdrawal_exists_in_this_unit(tmp_path):
+    """Aucun retrait réel : l'adaptateur est une doublure, et la doublure
+    de signature ne retire rien."""
+    piece = _campagne(tmp_path)
+    piece["pilot"].run()
+    assert piece["double"].withdrawals == []
+
+
+@pytest.mark.parametrize("cas", ["campagne entière", "blocage", "exception"])
+def test_every_exit_after_the_attempt_opens_leaves_the_breaker_armed(
+        tmp_path, monkeypatch, cas):
+    """§8 — TOUTE SORTIE RÉARME, et aucune ne garde l'autorisation active.
+
+    Un chemin terminal qui laisserait le coupe-circuit levé serait une
+    porte laissée ouverte par le processus même qui devait la fermer.
+    """
+    piece = _campagne(tmp_path)
+    if cas == "blocage":
+        monkeypatch.setattr(PL, "PROCEDURES", {
+            **PL.PROCEDURES,
+            "C1b": lambda p, s: (_ for _ in ()).throw(
+                PL._Blocked("inconnu provoqué"))})
+        piece["pilot"].run()
+    elif cas == "exception":
+        monkeypatch.setattr(PL, "PROCEDURES", {
+            **PL.PROCEDURES,
+            "C1b": lambda p, s: (_ for _ in ()).throw(
+                ZeroDivisionError("panne inattendue"))})
+        with pytest.raises(ZeroDivisionError):
+            piece["pilot"].run()
+    else:
+        piece["pilot"].run()
+
+    dernier = [json.loads(l) for l
+               in piece["journal"].read_text(encoding="utf-8").splitlines()
+               if l][-1]
+    assert dernier["event"] != "unblock", \
+        "l'autorisation est restée active après la campagne"
+    assert piece["pilot"].safety.armed() is True
+
+
+# ============================================================================
+# LE RAPPORT — RELU DU RÉPERTOIRE, JAMAIS D'UN SOUVENIR
+# ============================================================================
+
+def test_the_report_comes_from_the_directory_that_was_read_back(tmp_path):
+    """Ce que le rapport publie sur la couverture vient du RÉPERTOIRE
+    relu, pas de ce que le pilote croit avoir fait. Un scénario exercé dont
+    la chaîne ne porte pas la trace est un scénario dont il ne reste rien.
+    """
+    piece = _campagne(tmp_path)
+    rapport = piece["pilot"].run()
+    relu = PL.read_attempt(piece["pilot"].directory)
+    assert sorted(relu["scenarios"]) == sorted(rapport["recorded"])
+    assert relu["chain"] is rapport["chain"]
+    assert relu["lines"] > len(R.SCENARIOS)
+
+
+def test_a_truncated_transcript_is_refused_at_the_re_read(tmp_path):
+    """Une chaîne tronquée ne se relit pas, et aucune couverture n'est
+    publiable dessus. Une ligne coupée en fin de fichier est un FAIT
+    (§6.2), pas une erreur à réparer en silence."""
+    piece = _campagne(tmp_path)
+    piece["pilot"].run()
+    chemin = piece["pilot"].directory / "transcript.jsonl"
+    texte = chemin.read_text(encoding="utf-8")
+    chemin.write_text(texte[:-40], encoding="utf-8")
+
+    relu = PL.read_attempt(piece["pilot"].directory)
+
+    assert relu["chain"] is False
+
+
+def test_a_modified_transcript_is_refused_at_the_re_read(tmp_path):
+    """Et une ligne RETOUCHÉE non plus : chaque ligne porte l'empreinte de
+    la précédente, donc en changer une casse la chaîne à partir de là. Un
+    rapport reconstruit dessus publierait une mesure que personne n'a
+    faite."""
+    piece = _campagne(tmp_path)
+    piece["pilot"].run()
+    chemin = piece["pilot"].directory / "transcript.jsonl"
+    lignes = chemin.read_text(encoding="utf-8").splitlines()
+    milieu = json.loads(lignes[len(lignes) // 2])
+    # UN SEUL CHAMP, ET N'IMPORTE LEQUEL. Chaque ligne porte l'empreinte de
+    # la précédente : retoucher l'heure d'une ligne casse la chaîne à partir
+    # d'elle, exactement comme en retoucher le fond.
+    milieu["t_wall"] = 0
+    lignes[len(lignes) // 2] = json.dumps(milieu, ensure_ascii=False)
+    chemin.write_text("\n".join(lignes) + "\n", encoding="utf-8")
+
+    assert PL.read_attempt(piece["pilot"].directory)["chain"] is False
+
+
+def test_a_missing_directory_publishes_nothing(tmp_path):
+    """Et un répertoire absent ne publie rien du tout — « je ne peux pas
+    lire » n'est pas « il n'y a rien »."""
+    relu = PL.read_attempt(tmp_path / "jamais-ouverte")
+    assert relu == {"chain": False, "scenarios": [], "lines": 0}
+
+
+def test_every_exchange_body_lives_in_the_transcript_not_in_memory(tmp_path):
+    """Aucun corps d'exchange gardé SEULEMENT en mémoire : chaque réponse
+    est dans le fichier, donc chaque mesure se refait après un
+    redémarrage."""
+    piece = _campagne(tmp_path)
+    piece["pilot"].run()
+    lignes = [json.loads(l) for l
+              in (piece["pilot"].directory / "transcript.jsonl")
+              .read_text(encoding="utf-8").splitlines() if l]
+    reponses = [l for l in lignes if l["kind"] == "answer"]
+    appels = [l for l in lignes if l["kind"] == "call"]
+    assert len(reponses) >= len(appels) - 1
+    assert all("body" in l and "body_sha256" in l for l in reponses)
+
+
+# ============================================================================
+# LES SENTINELLES — CE QU'UN SECRET FERAIT S'IL Y EN AVAIT UN
+# ============================================================================
+
+def test_no_sentinel_secret_reaches_any_output(tmp_path, capsys,
+                                               monkeypatch):
+    """LES SECRETS SONT FACTICES, ET C'EST LE POINT.
+
+    On place des chaînes reconnaissables là où une clé et un compte maître
+    se trouveraient, on fait tourner la campagne entière, et on exige de ne
+    les retrouver NULLE PART : ni dans le rapport, ni sur la sortie
+    standard, ni dans une exception, ni dans le transcript. Une clé réelle
+    y réapparaîtrait par les mêmes chemins.
+    """
+    monkeypatch.setenv("HL_AGENT_KEY", FAUSSE_CLE)
+    monkeypatch.setenv("HL_ACCOUNT_ADDRESS", FAUX_COMPTE_MAITRE)
+    piece = _campagne(tmp_path)
+    rapport = piece["pilot"].run()
+
+    sorties = [json.dumps(rapport, ensure_ascii=False),
+               capsys.readouterr().out, capsys.readouterr().err,
+               (piece["pilot"].directory / "transcript.jsonl")
+               .read_text(encoding="utf-8"),
+               piece["journal"].read_text(encoding="utf-8"),
+               piece["authorization"].read_text(encoding="utf-8")]
+    for texte in sorties:
+        assert FAUSSE_CLE not in texte
+        assert FAUX_COMPTE_MAITRE not in texte
+
+
+def test_a_blocking_exception_never_carries_a_sentinel(tmp_path,
+                                                       monkeypatch):
+    """Et le chemin d'erreur non plus : c'est celui qui recopie le plus
+    volontiers ce qu'il a sous la main."""
+    monkeypatch.setenv("HL_AGENT_KEY", FAUSSE_CLE)
+
+    class DoublureQuiLeve(ExchangeDouble):
+        def order(self, *a, **k):
+            raise RuntimeError(f"panne avec {FAUSSE_CLE} dans le message")
+
+    piece = _campagne(tmp_path, double=DoublureQuiLeve(
+        script=_trace(_probe())))
+    rapport = piece["pilot"].run()
+    assert rapport["verdict"] in (PL.BLOCK, PL.RUN)
+    assert FAUSSE_CLE not in json.dumps(rapport, ensure_ascii=False)
+
+
+def test_a_scenario_exercised_but_not_recorded_is_never_run(tmp_path,
+                                                            monkeypatch):
+    """« EXERCÉ » SANS « ENREGISTRÉ » N'EST PAS `RUN`.
+
+    On empêche une seule ligne `plan` d'atteindre le disque. Le scénario a
+    bien tourné — il est dans les résultats — et il ne reste rien de lui
+    dans la chaîne : la campagne ne peut pas publier une couverture qu'un
+    lecteur ne retrouvera pas.
+    """
+    from openinterests.research.machine import transcript as T
+    vrai = T.Recorder.plan_line
+
+    def _perd_c1c(self, scenario, intentions):
+        if scenario == "C1c":
+            return None
+        return vrai(self, scenario, intentions)
+
+    monkeypatch.setattr(T.Recorder, "plan_line", _perd_c1c)
+    piece = _campagne(tmp_path)
+    rapport = piece["pilot"].run()
+
+    assert "C1c" in [r["scenario"] for r in rapport["scenarios"]]
+    assert "C1c" not in rapport["recorded"]
+    assert rapport["verdict"] == PL.BLOCK
+    assert "C1c" in rapport["why"]
+
+
+def test_a_chain_that_does_not_read_back_forbids_run(tmp_path, monkeypatch):
+    """Et une chaîne qui ne se relit pas interdit `RUN` même si tout a
+    tourné : la couverture se publie sur le fichier, pas sur le souvenir du
+    processus qui l'a écrit."""
+    piece = _campagne(tmp_path)
+    vrai = PL.read_attempt
+    monkeypatch.setattr(PL, "read_attempt",
+                        lambda d: {**vrai(d), "chain": False})
+    rapport = piece["pilot"].run()
+    assert rapport["verdict"] == PL.BLOCK
+    assert "chaîne" in rapport["why"]
+
+
+def test_a_drift_after_reconciliation_blocks(tmp_path):
+    """UNE DÉRIVE EST UN INCONNU. La position que l'exchange rend ne
+    correspond pas à ce que le journal reconstruit : continuer par-dessus
+    construirait deux positions là où on en croit une."""
+    class PositionQuiDerive(ExchangeDouble):
+        """Elle rend une position que rien dans le journal n'explique."""
+
+        def __call__(self, body):
+            reponse = super().__call__(body)
+            if body.get("type") == "clearinghouseState":
+                return {"assetPositions": [
+                    {"position": {"coin": self.coin, "szi": "12.5"}}],
+                    "withdrawable": "999.0"}
+            return reponse
+
+    piece = _campagne(tmp_path, double=PositionQuiDerive(
+        script=_trace(_probe())))
+    rapport = piece["pilot"].run()
+    assert rapport["verdict"] == PL.BLOCK
+    assert rapport["safety"]["armed"] is True
+    # ET ELLE ARRÊTE AU PREMIER SCÉNARIO. Poursuivre construirait un second
+    # scénario par-dessus une position dont on doute — exactement ce que la
+    # réconciliation existe pour empêcher.
+    assert len(rapport["scenarios"]) == 1, [r["scenario"] for r
+                                            in rapport["scenarios"]]
+    assert piece["pilot"].gate_calls == 0
+    # ET LA RAISON PUBLIÉE NOMME LA DÉRIVE. Un opérateur qui lit « ETH est
+    # indéterminé » à l'ouverture suivante cherche la panne au mauvais
+    # endroit : ce qu'il doit voir est l'écart entre notre vue et celle de
+    # l'exchange, à l'instant où il a été constaté.
+    assert "dérive" in rapport["why"], rapport["why"]
+
+
+def test_an_opening_refusal_that_is_not_a_lost_ack_stops_the_campaign(
+        tmp_path, monkeypatch):
+    """LA TOLÉRANCE EST ÉTROITE, ET ELLE DOIT L'ÊTRE.
+
+    Une ouverture qui LÈVE est avalée dans un seul cas : la règle d'accusé
+    du plan est `discarded`, et L1 a rangé l'issue en INCONNU — c'est le
+    chemin même que C1d et C4a–c mesurent. Tout autre refus est un fait que
+    la campagne doit porter : l'avaler ferait continuer sur un scénario qui
+    n'a rien exercé, et le compter comme couvert.
+    """
+    from openinterests.research.machine.execution import Executor
+    vrai = Executor.open_position
+    borne = R.SCENARIOS.index("C1b")
+
+    def _refuse_c1b(self, *, coin, side, qty, boundary):
+        if boundary == borne:
+            raise ExecutionRefusal("refus qui n'est pas un accusé perdu")
+        return vrai(self, coin=coin, side=side, qty=qty, boundary=boundary)
+
+    monkeypatch.setattr(Executor, "open_position", _refuse_c1b)
+    rapport = _campagne(tmp_path)["pilot"].run()
+    assert rapport["verdict"] == PL.BLOCK
+    assert "C1b" not in [r["scenario"] for r in rapport["scenarios"]]
+    # ET LA RAISON PUBLIÉE EST LE REFUS LUI-MÊME. L'avaler ferait continuer
+    # la procédure sans ordre, jusqu'à échouer plus loin sur un symptôme —
+    # et l'opérateur lirait « cet ordre n'a aucune intention journalisée »
+    # là où le fait est que l'ouverture a été refusée.
+    assert "refus qui n'est pas un accusé perdu" in rapport["why"], \
+        rapport["why"]
+
+
+def test_a_final_flatten_that_is_not_flat_forbids_run(tmp_path, monkeypatch):
+    """LA GARANTIE DE CAMPAGNE, indépendamment de ce que la sonde de mise à
+    plat a mesuré.
+
+    Les dix scénarios peuvent avoir tourné, la sonde avoir conclu, et la
+    mise à plat FINALE ne rien établir. Publier `RUN` là-dessus ferait lire
+    « tout est rentré » sur une exposition ouverte — et c'est la seule
+    phrase que ce projet ne peut pas se permettre d'écrire à tort.
+    """
+    piece = _campagne(tmp_path)
+    vrai = PL.Pilot._flatten_and_rearm
+    monkeypatch.setattr(
+        PL.Pilot, "_flatten_and_rearm",
+        lambda self, transport, arret: {**vrai(self, transport, arret),
+                                        "flat": False,
+                                        "state": "undetermined"})
+    rapport = piece["pilot"].run()
+    assert rapport["verdict"] == PL.BLOCK
+    assert "mise à plat finale" in rapport["why"]

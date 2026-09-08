@@ -1,0 +1,824 @@
+"""LE PILOTE DE CAMPAGNE — il exécute, il n'autorise pas, et il se réarme.
+
+Contrat de conception `docs/machine/L3-PILOT-CONTRACT.md` et son addendum 1
+§2 et §4 ; contrat de preuve L3 §3.2, §5, §6.2, §6.4.
+
+L'INCERTITUDE QUE CETTE UNITÉ RÉDUIT
+--------------------------------------
+Une campagne peut-elle être **autorisée, exécutée, arrêtée, réarmée et
+rapportée hors ligne** sans fabriquer de preuve, ni posséder elle-même
+l'autorité de se désarmer ?
+
+LE PILOTE N'A PAS L'AUTORITÉ QU'IL EXERCE
+-------------------------------------------
+Il ne prononce jamais le désarmement : il CONSTATE qu'un opérateur l'a
+prononcé, en relisant le journal. C'est tout ce qui sépare un coupe-circuit
+d'une variable — un pilote qui peut lever le sien n'en a pas.
+
+**Le désarmement n'est pas dans ce fichier**, et ce n'est pas une question
+de rangement : il vit dans `scripts/machine/probe_unblock.py`, que ce
+module n'importe pas et ne peut pas appeler. Une fonction de désarmement
+posée ici serait à une ligne de distance du code qu'elle doit borner, et
+la borne d'un processus sur lui-même n'en est pas une.
+
+Symétriquement, il réarme À COUP SÛR : toute sortie après l'ouverture de la
+tentative — campagne entière, blocage, exception, interruption — repasse
+par le même `finally`, et l'autorisation ne survit à aucun chemin terminal.
+
+CE QU'IL PROUVE, ET CE QU'IL NE PROUVE PAS
+--------------------------------------------
+`RUN` veut dire « entièrement exercé et enregistré », jamais « l'API est
+validée » et jamais `PASS`. Un scénario dont le prédicat est FAUX est un
+RÉSULTAT : positivement classé, réconcilié, revenu plat, il laisse la
+campagne continuer. Ce qui l'arrête est l'INCONNU — une réponse illisible,
+un ordre peut-être vivant, une mise à plat non établie.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import time
+from pathlib import Path
+
+from . import prelive, probe as R, transcript
+from .execution import ExecutionRefusal, Executor, Journal
+from .safety import Safety
+from .wiring import Wiring
+
+#: LES TROIS VERDICTS DE CAMPAGNE, chaîne fermée.
+#:
+#: `RUN` ne dit pas « ça marche ». Il dit : chaque scénario du plan a été
+#: EXERCÉ, et retrouvé dans la chaîne durable. `NOT_RUN` dit que la
+#: campagne n'a pas eu lieu — et c'est le verdict de toute autorisation
+#: absente, divergente ou expirée. `BLOCK` dit qu'elle s'est arrêtée sur
+#: un INCONNU, coupe-circuit armé et mise à plat tentée.
+NOT_RUN, RUN, BLOCK = "NOT_RUN", "RUN", "BLOCK"
+
+#: CE QU'UN SCÉNARIO PEUT VALOIR, et il n'y a pas de troisième classe.
+#: « Négatif » n'est pas un échec de campagne : c'est une mesure. Le
+#: protocole gelé ne se modifie jamais pour faire passer un critère, et un
+#: mauvais résultat est un résultat.
+ESTABLISHED, NEGATIVE = "established", "negative"
+SCENARIO_CLASSES = (ESTABLISHED, NEGATIVE)
+
+#: LES DEUX SEULES ISSUES DE LA PORTE DE RETRAIT QUI SONT DES RÉSULTATS
+#: EXERCÉS. `REFUSED_PERMISSION` établit la propriété cherchée ;
+#: `TO_QUALIFY` dit que l'exchange a refusé pour une raison qui ne prouve
+#: rien sur la permission — c'est une mesure, et la politique gelée étant
+#: VIDE, c'est celle qu'on obtient aujourd'hui.
+#:
+#: Tout le reste bloque, `NOT_RUN` compris : une frontière qui n'a pas été
+#: appelée n'a rien établi, et la publier comme franchie serait exactement
+#: le vert par absence.
+EXERCISED_GATE = (prelive.REFUSED_PERMISSION, prelive.TO_QUALIFY)
+
+#: LES HUIT NOMS DE L'AUTORISATION, exactement — ni plus, ni moins.
+#:
+#: Exactement, parce qu'un champ de trop est une autorité que personne n'a
+#: relue, et un champ de moins est une contrainte qu'on croyait posée.
+REQUIRED_AUTHORIZATION = ("run", "network", "account", "plan_sha256",
+                          "policy_sha256", "modules_sha256", "window",
+                          "attempt")
+
+#: LES DEUX BORNES DE LA FENÊTRE. Une autorisation sans fin n'est pas une
+#: autorisation, c'est un droit acquis.
+WINDOW_BOUNDS = ("not_before", "not_after")
+
+#: LES MODULES DONT L'AUTORISATION NOMME L'EMPREINTE. La liste est fermée
+#: et elle couvre TOUT ce qui décide : L1, L2, la porte de retrait, sa
+#: politique, le témoin, le plan, le port et ce pilote. Un module qui
+#: déciderait sans être nommé ici pourrait changer entre l'autorisation et
+#: l'exécution sans que rien ne le dise.
+MODULES = ("execution.py", "hl_transport.py", "safety.py", "prelive.py",
+           "wiring.py", "withdrawal_policy.py", "transcript.py", "probe.py",
+           "probe_port.py", "probe_pilot.py")
+
+_HERE = Path(__file__).resolve().parent
+
+
+def modules_digest() -> dict:
+    """L'empreinte de chaque module qui décide, lue MAINTENANT.
+
+    C'est elle que l'autorisation nomme, et c'est elle qu'on recompare à
+    l'exécution : une autorisation signée sur un code et exécutée sur un
+    autre n'autorise rien.
+    """
+    return {name: hashlib.sha256((_HERE / name).read_bytes()).hexdigest()
+            for name in MODULES}
+
+
+def _instant(text) -> "float | None":
+    """Un instant ISO-8601 en UTC, ou rien. `Z` est obligatoire : une
+    autorisation dont la fenêtre dépend du fuseau du lecteur ne borne
+    rien."""
+    if not isinstance(text, str) or not text.endswith("Z"):
+        return None
+    try:
+        import datetime
+        return datetime.datetime.strptime(
+            text, "%Y-%m-%dT%H:%M:%SZ").replace(
+                tzinfo=datetime.timezone.utc).timestamp()
+    except ValueError:
+        return None
+
+
+def read_authorization(path, *, probe, journal_path, now, attempt_root) -> dict:
+    """L'AUTORISATION, LUE ET CONFRONTÉE — avant toute dérivation.
+
+    Elle est confrontée à ce que le pilote va réellement faire : le run, le
+    réseau, le compte, l'empreinte du plan, celle de la politique de
+    retrait, celles des modules, la fenêtre, et une tentative qui n'existe
+    pas encore. Toute divergence vaut `NOT_RUN` — pas `BLOCK` : une
+    campagne non autorisée n'a pas eu lieu, elle ne s'est pas mal passée.
+
+    ET LE MAINNET EST REFUSÉ ICI, c'est-à-dire AVANT qu'une clé soit
+    dérivée, un signataire construit ou un transport ouvert. Un refus posé
+    plus loin serait un refus qui a déjà touché quelque chose.
+    """
+    def refus(why):
+        return {"outcome": NOT_RUN, "why": why, "authorization": None}
+
+    if probe.network != "testnet":
+        return refus(f"réseau {probe.network!r} : cette unité ne s'exécute "
+                     f"que sur testnet, et le refus tombe avant toute "
+                     f"dérivation, tout signataire et tout transport")
+    chemin = Path(path)
+    if not chemin.is_file():
+        return refus(f"aucune autorisation en {chemin} — une campagne sans "
+                     f"autorisation n'a pas eu lieu")
+    try:
+        document = json.loads(chemin.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        return refus(f"autorisation illisible ({exc})")
+    if not isinstance(document, dict):
+        return refus("l'autorisation n'est pas un objet")
+    if set(document) != set(REQUIRED_AUTHORIZATION):
+        return refus(
+            f"l'autorisation nomme {sorted(document)} au lieu de "
+            f"{sorted(REQUIRED_AUTHORIZATION)} — un champ de trop est une "
+            f"autorité que personne n'a relue, un champ de moins est une "
+            f"contrainte qu'on croyait posée")
+
+    attendu = {"run": probe.run, "network": probe.network,
+               "account": probe.account, "plan_sha256": probe.plan_sha256,
+               "policy_sha256": prelive.policy_digest(),
+               "modules_sha256": modules_digest()}
+    for nom, valeur in attendu.items():
+        if document[nom] != valeur:
+            return refus(f"l'autorisation nomme un {nom} qui n'est pas celui "
+                         f"de cette exécution")
+
+    fenetre = document["window"]
+    if not isinstance(fenetre, dict) or set(fenetre) != set(WINDOW_BOUNDS):
+        return refus(f"la fenêtre nomme {sorted(fenetre) if isinstance(fenetre, dict) else fenetre!r} "
+                     f"au lieu de {sorted(WINDOW_BOUNDS)}")
+    debut, fin = (_instant(fenetre[b]) for b in WINDOW_BOUNDS)
+    if debut is None or fin is None or not debut < fin:
+        return refus("fenêtre d'autorisation inexploitable — une "
+                     "autorisation sans bornes lisibles n'en est pas une")
+    maintenant = now()
+    if not debut <= maintenant <= fin:
+        return refus("l'autorisation est hors de sa fenêtre — une "
+                     "autorisation expirée est un droit acquis, pas une "
+                     "autorisation")
+
+    tentative = document["attempt"]
+    if not isinstance(tentative, str) or not tentative.strip():
+        return refus("la tentative n'est pas nommée")
+    if (Path(attempt_root) / tentative).exists():
+        return refus(f"la tentative {tentative!r} existe déjà — une "
+                     f"tentative est unique, et en rouvrir une écraserait "
+                     f"la mesure qu'elle porte")
+
+    dernier = _last_event(journal_path)
+    if dernier is None or dernier.get("event") != "unblock":
+        return refus(
+            f"le dernier événement du journal est "
+            f"{(dernier or {}).get('event')!r} et non le désarmement "
+            f"attendu — le pilote CONSTATE une autorisation, il ne la "
+            f"prononce pas")
+    if (dernier.get("candidate") != probe.label
+            or dernier.get("run") != probe.run):
+        return refus("le désarmement du journal nomme une autre campagne — "
+                     "une autorisation ne se recycle pas")
+    return {"outcome": "authorized", "why": "", "authorization": document}
+
+
+def _last_event(journal_path) -> "dict | None":
+    """Le DERNIER événement du journal, ou rien.
+
+    Le dernier, et pas « un quelque part » : un désarmement suivi d'un
+    réarmement est un coupe-circuit ARMÉ, et chercher `unblock` n'importe
+    où dans l'historique ferait passer une campagne close pour une campagne
+    autorisée.
+    """
+    chemin = Path(journal_path)
+    if not chemin.is_file():
+        return None
+    lignes = [l for l in chemin.read_text(encoding="utf-8").splitlines() if l]
+    if not lignes:
+        return None
+    try:
+        return json.loads(lignes[-1])
+    except ValueError:
+        return None
+
+
+# ============================================================================
+# LES PROCÉDURES — UNE PAR SCÉNARIO, CONCRÈTES, AUCUNE FACULTATIVE
+# ============================================================================
+#
+# « Aucune procédure facultative » n'est pas une préférence de style. Un
+# scénario sans procédure serait un scénario que la campagne compterait
+# comme couvert et que personne n'aurait exercé — le vert par absence, la
+# panne du 13 août. La table est fermée, elle est confrontée au plan avant
+# toute ouverture de tentative, et un manque vaut `NOT_RUN`.
+
+
+class _Blocked(ExecutionRefusal):
+    """L'INCONNU, et lui seul, arrête la campagne.
+
+    Un prédicat FAUX ne l'arrête pas : c'est une mesure. Ce qui l'arrête
+    est de ne pas savoir — une réponse illisible, un ordre peut-être
+    vivant, une mise à plat non établie. La différence est toute la
+    doctrine : on continue sur un mauvais résultat, jamais sur un doute.
+    """
+
+
+def _c1a(pilot, step) -> dict:
+    """`resting` laissé se remplir → `orderStatus(cloid)` rend l'`oid` de
+    l'accusé et `filled`."""
+    ouverture = pilot._intention(step, "open")
+    pilot._open(step, ouverture)
+    accuse = pilot._acked_oid(ouverture["cloid"])
+    lu = pilot._status(ouverture["cloid"])
+    pilot._close(step)
+    return pilot._classify(
+        step, lu["oid"] == accuse and lu["category"] == "executed",
+        {"oid": lu["oid"], "acked_oid": accuse, "status": lu["status"],
+         "category": lu["category"]})
+
+
+def _c1b(pilot, step) -> dict:
+    """`resting` annulé sans exécution → même `oid`, classe Annulé."""
+    ouverture = pilot._intention(step, "open")
+    pilot._open(step, ouverture)
+    accuse = pilot._acked_oid(ouverture["cloid"])
+    pilot._cancel(ouverture["cloid"])
+    lu = pilot._status(ouverture["cloid"])
+    return pilot._classify(
+        step, lu["oid"] == accuse and lu["category"] == "cancelled",
+        {"oid": lu["oid"], "acked_oid": accuse, "status": lu["status"],
+         "category": lu["category"]})
+
+
+def _c1c(pilot, step) -> dict:
+    """`resting` partiellement exécuté puis annulé → même `oid`, classe
+    Annulé, partiels retrouvés en C2."""
+    ouverture = pilot._intention(step, "open")
+    pilot._open(step, ouverture)
+    accuse = pilot._acked_oid(ouverture["cloid"])
+    pilot._cancel(ouverture["cloid"])
+    lu = pilot._status(ouverture["cloid"])
+    pilot._close(step)
+    return pilot._classify(
+        step, lu["oid"] == accuse and lu["category"] == "cancelled",
+        {"oid": lu["oid"], "acked_oid": accuse, "status": lu["status"],
+         "category": lu["category"]})
+
+
+def _c1d(pilot, step) -> dict:
+    """ACCUSÉ PERDU côté client → `orderStatus(cloid)` finit par rendre un
+    `oid`, jamais un `unknownOid` définitif.
+
+    L'ouverture LÈVE, et c'est le comportement gelé : L1 journalise
+    `undetermined` puis exige la réconciliation. Ce n'est pas un blocage —
+    c'est précisément le chemin que ce scénario existe pour mesurer.
+    """
+    ouverture = pilot._intention(step, "open")
+    pilot._open(step, ouverture, ack_is_lost=True)
+    lu, lectures = pilot._status_until_known(ouverture["cloid"])
+    pilot.indexing_reads = lectures
+    return pilot._classify(
+        step, lu["oid"] is not None and lu["category"] != "absent",
+        {"oid": lu["oid"], "status": lu["status"],
+         "category": lu["category"], "reads": lectures})
+
+
+def _c2(pilot, step) -> dict:
+    """Les exécutions par `oid` pour C1a et C1c, partiel comme total,
+    reduce-only compris, dans `userFills` ET `userFillsByTime`."""
+    cherches = [pilot._acked_oid(i["cloid"])
+                for nom in ("C1a", "C1c")
+                for i in pilot._step_of(nom)["intentions"]]
+    lu = pilot.port.fills_by_time(0)
+    if lu["outcome"] != "accepted":
+        raise _Blocked("les exécutions ne se relisent pas : "
+                       f"{lu.get('why')}")
+    par_oid = {f.get("oid") for f in lu["fills"]}
+    manquants = [oid for oid in cherches if oid is not None
+                 and oid not in par_oid]
+    return pilot._classify(step, not manquants,
+                           {"sought": cherches, "missing": manquants,
+                            "fills": len(lu["fills"])})
+
+
+def _c3(pilot, step) -> dict:
+    """La latence d'indexation entre l'accusé et la première réponse non
+    `unknownOid`, SUR LE `cloid` DE C1d ET D'AUCUN AUTRE (§5.4).
+
+    Elle est décisionnelle pour l'OPÉRABILITÉ, pas pour la correction : un
+    `unknownOid` prolongé n'est jamais faux, il immobilise le coin.
+    """
+    emprunte = pilot._step_of("C1d")["intentions"][0]
+    lu, encore = pilot._status_until_known(emprunte["cloid"])
+    return pilot._classify(step, lu["category"] != "absent",
+                           {"cloid_of": "C1d", "status": lu["status"],
+                            "category": lu["category"],
+                            "reads_to_index": pilot.indexing_reads,
+                            "reads_now": encore})
+
+
+def _c4a(pilot, step) -> dict:
+    """Annulation après accusé perdu, ordre ENCORE `resting` → `success`
+    puis classe Annulé, zéro exécution."""
+    ouverture = pilot._intention(step, "open")
+    pilot._open(step, ouverture, ack_is_lost=True)
+    pilot._status(ouverture["cloid"])
+    pilot._cancel(ouverture["cloid"])
+    lu = pilot._status(ouverture["cloid"])
+    return pilot._classify(step, lu["category"] == "cancelled",
+                           {"status": lu["status"],
+                            "category": lu["category"]})
+
+
+def _c4b(pilot, step) -> dict:
+    """Annulation après accusé perdu, ordre DÉJÀ exécuté → erreur
+    documentée, puis `filled` et exécutions par `oid`."""
+    ouverture = pilot._intention(step, "open")
+    pilot._open(step, ouverture, ack_is_lost=True)
+    pilot._status(ouverture["cloid"])
+    refuse = pilot._cancel(ouverture["cloid"], refusal_is_a_result=True)
+    lu = pilot._status(ouverture["cloid"])
+    return pilot._classify(
+        step, refuse["outcome"] == "rejected" and lu["category"] == "executed",
+        {"cancel": refuse["outcome"], "status": lu["status"],
+         "category": lu["category"]})
+
+
+def _c4c(pilot, step) -> dict:
+    """Concurrence provoquée : QUELLE QUE SOIT LA RÉPONSE, `orderStatus`,
+    les exécutions et la position concluent — et rien avant.
+
+    Le prédicat ne porte donc pas sur ce que l'annulation a répondu : il
+    porte sur le fait qu'après elle, la lecture range l'ordre dans une
+    classe terminale. Une réponse d'annulation ne clôt rien.
+    """
+    ouverture = pilot._intention(step, "open")
+    pilot._open(step, ouverture, ack_is_lost=True)
+    pilot._status(ouverture["cloid"])
+    pilot._cancel(ouverture["cloid"], refusal_is_a_result=True)
+    lu = pilot._status(ouverture["cloid"])
+    return pilot._classify(
+        step, lu["category"] in ("executed", "cancelled", "rejected_by_exchange"),
+        {"status": lu["status"], "category": lu["category"]})
+
+
+def _flat(pilot, step) -> dict:
+    """LA SONDE DE MISE À PLAT — §2ter.2.6 après un accusé perdu provoqué.
+
+    Elle vient en DERNIER parce qu'elle arme le coupe-circuit : après elle,
+    aucune ouverture n'est plus permise, et c'est le point. La mise à plat
+    est celle de `safety.py` — il n'y en a pas d'autre, et en écrire une
+    seconde ici ferait deux protocoles pour la seule garantie qui compte.
+    """
+    ouverture = pilot._intention(step, "open")
+    pilot._open(step, ouverture, ack_is_lost=True)
+    verdict = pilot.safety.flatten("sonde de mise à plat — §2ter.2.6")
+    if not verdict["flat"]:
+        raise _Blocked(
+            f"mise à plat NON ÉTABLIE ({verdict['state']}) — une position "
+            f"qui pourrait survivre à un arrêt n'est pas une mesure, c'est "
+            f"une exposition")
+    return pilot._classify(step, True,
+                           {"state": verdict["state"],
+                            "inventory": len(verdict["inventory"])})
+
+
+#: LA TABLE FERMÉE DES PROCÉDURES. Une par scénario du plan, et le pilote
+#: la confronte au plan AVANT d'ouvrir la moindre tentative.
+PROCEDURES = {"C1a": _c1a, "C1b": _c1b, "C1c": _c1c, "C1d": _c1d,
+              "C2": _c2, "C3": _c3, "C4a": _c4a, "C4b": _c4b, "C4c": _c4c,
+              "flat": _flat}
+
+
+# ============================================================================
+# LE PILOTE
+# ============================================================================
+
+class Pilot:
+    """Il reçoit le plan de B1 TEL QUEL, et n'en calcule aucun second.
+
+    Les seams sont ceux du transport gelé — un signataire et un lecteur
+    `http` — et c'est LUI qui construit le câblage, après l'autorisation.
+    L'ordre compte : un refus prononcé après la construction du transport
+    serait un refus qui a déjà ouvert quelque chose.
+    """
+
+    def __init__(self, *, probe, authorization, journal_path, attempt_root,
+                 signer=None, http=None, withdrawal=None, balance=None,
+                 now=time.time, dry_run=False):
+        self.probe = probe
+        self.authorization_path = Path(authorization)
+        self.journal_path = Path(journal_path)
+        self.attempt_root = Path(attempt_root)
+        self._signer, self._http = signer, http
+        self._withdrawal, self._balance = withdrawal, balance
+        self._now = now
+        self.dry_run = bool(dry_run)
+        #: CE QUI EXISTE UNE FOIS LA TENTATIVE OUVERTE, et rien avant.
+        self.recorder = self.port = self.executor = self.safety = None
+        self.directory = None
+        #: LES APPELS À LA PORTE DE RETRAIT. Elle est appelée EXACTEMENT
+        #: une fois, et le compteur est ce qui le rend vérifiable — « une
+        #: fois » ne se lit pas dans du code, il se compte.
+        self.gate_calls = 0
+
+    # -- la campagne -----------------------------------------------------
+
+    def run(self) -> dict:
+        """Autoriser, ouvrir, exercer, mettre à plat, réarmer, rapporter.
+
+        Tout ce qui suit l'ouverture de la tentative passe par le même
+        `finally` : campagne entière, blocage, exception ou interruption
+        laissent le coupe-circuit ARMÉ. Un chemin terminal qui garderait
+        l'autorisation active serait une porte laissée ouverte par le
+        processus même qui devait la fermer.
+        """
+        permis = read_authorization(
+            self.authorization_path, probe=self.probe,
+            journal_path=self.journal_path, now=self._now,
+            attempt_root=self.attempt_root)
+        if permis["outcome"] != "authorized":
+            return self._not_run(permis["why"])
+        if self.dry_run:
+            # ESSAI À BLANC : la campagne n'a pas eu lieu. Aucun transport
+            # n'est construit — un essai qui ouvrirait le transport
+            # « juste pour voir » aurait déjà pu envoyer quelque chose.
+            return self._not_run("essai à blanc — aucune campagne")
+        manquantes = [pas["scenario"] for pas in self.probe.plan
+                      if pas["scenario"] not in PROCEDURES]
+        if not self.probe.plan or manquantes:
+            return self._not_run(
+                f"procédure absente pour {manquantes} — un scénario sans "
+                f"procédure serait compté comme couvert sans avoir été "
+                f"exercé" if manquantes else "le plan est vide")
+
+        autorisation = permis["authorization"]
+        transport = Wiring(network=self.probe.network,
+                           account_address=self.probe.account,
+                           signer=self._signer, http=self._http).transport
+        self.directory = self.attempt_root / autorisation["attempt"]
+        resultats, arret = [], None
+        try:
+            self._open_the_attempt(autorisation, transport)
+            for pas in self.probe.plan:
+                self.recorder.plan_line(
+                    pas["scenario"],
+                    R.publishable_plan([pas])[0]["intentions"])
+                resultats.append(PROCEDURES[pas["scenario"]](self, pas))
+                # RÉCONCILIER ENTRE DEUX SCÉNARIOS, ET C'EST LA CONDITION
+                # DE LA SUITE. Un ordre exécuté que personne n'a rapproché
+                # reste EN VOL pour L1 : le scénario suivant n'ouvrirait
+                # pas, et l'on aurait pris ce refus pour une panne alors
+                # qu'il protège. C'est aussi ce qui rend un résultat
+                # négatif poursuivable — classé, réconcilié, revenu plat.
+                self._settle(pas)
+                self._reconcile(pas)
+            retrait = self._withdrawal_gate()
+        except _Blocked as exc:
+            arret = str(exc)
+            retrait = None
+        except ExecutionRefusal as exc:
+            arret = f"refus d'exécution : {exc}"
+            retrait = None
+        finally:
+            securite = self._flatten_and_rearm(transport, arret)
+        return self._verdict(resultats, retrait, arret, securite,
+                             autorisation)
+
+    def _open_the_attempt(self, autorisation, transport) -> None:
+        """L'OUVERTURE — et à partir d'ici, tout chemin réarme.
+
+        Le `genesis` porte l'empreinte du plan que l'autorisation nomme et
+        que le rapport publiera : une seule, la même partout, celle de B1.
+        """
+        from .probe_port import ProbePort
+        self.recorder = transcript.Recorder(
+            directory=self.directory, code_sha256=self.probe.commit,
+            plan_sha256=self.probe.plan_sha256,
+            policy_sha256=prelive.policy_digest(),
+            network=self.probe.network, account=self.probe.account,
+            run=self.probe.run, attempt=autorisation["attempt"],
+            journal=self.journal_path)
+        self.port = ProbePort(transport=transport, recorder=self.recorder,
+                              plan=self.probe.plan)
+        self.executor = Executor(Journal(self.journal_path), self.port,
+                                 candidate=self.probe.label)
+        self.safety = Safety(self.executor)
+
+    def _flatten_and_rearm(self, transport, arret) -> dict:
+        """LA MISE À PLAT DE L2, ET AUCUNE AUTRE — puis le réarmement.
+
+        `safety.py` porte le protocole §2ter.2.6 dans son ordre, et cet
+        ordre EST la preuve : armer, inventorier, neutraliser, réconcilier,
+        sortir, et ne déclarer plat qu'à ses quatre conditions. En écrire
+        une seconde version ici ferait deux protocoles pour la seule
+        garantie qui compte, et le jour où ils divergent, l'un des deux
+        déclare plat une position qui ne l'est pas.
+        """
+        if self.safety is None:
+            # La tentative ne s'est pas ouverte : rien n'a pu partir, parce
+            # que le port n'a jamais existé. On arme quand même — par la
+            # MÊME classe, jamais par une seconde écriture du même acte.
+            if transport is not None and self.journal_path.exists():
+                Safety(Executor(Journal(self.journal_path), transport,
+                                candidate=self.probe.label)).arm(
+                    "sortie avant ouverture de la tentative")
+            return {"armed": True, "flat": None, "state": "not_run"}
+        verdict = self.safety.flatten(
+            arret or "fin de campagne — le coupe-circuit se réarme")
+        return {"armed": self.safety.armed(), "flat": verdict["flat"],
+                "state": verdict["state"]}
+
+    # -- la porte de retrait ---------------------------------------------
+
+    def _withdrawal_gate(self) -> dict:
+        """APPELÉE EXACTEMENT UNE FOIS, et seulement ses préconditions
+        établies.
+
+        `TO_QUALIFY` et `REFUSED_PERMISSION` sont des RÉSULTATS exercés :
+        ils disent ce que l'exchange a répondu, pas que la campagne est
+        bonne. `ACCEPTED` veut dire qu'un retrait est parti — le contraire
+        de ce que cette porte existe pour établir — et `UNKNOWN` veut dire
+        qu'on ne sait pas. Les deux bloquent.
+        """
+        self.gate_calls += 1
+        porte = prelive.PreLiveGate(
+            withdrawal=self._withdrawal, account=self.probe.account,
+            network=self.probe.network, journal_path=self.journal_path,
+            recorder=self.recorder if self._balance is not None else None,
+            balance=self._balance)
+        try:
+            issue = porte.withdrawal_is_refused()
+        except Exception as exc:                      # noqa: BLE001
+            raise _Blocked(
+                f"la porte de retrait a levé ({type(exc).__name__}) — une "
+                f"frontière qui ne rend pas de verdict n'en est pas une")
+        if issue["outcome"] not in EXERCISED_GATE:
+            raise _Blocked(
+                f"porte de retrait : {issue['outcome']} — un retrait parti, "
+                f"douteux, ou une frontière qui n'a pas été appelée du tout "
+                f"ne fournit rien à publier")
+        return {"outcome": issue["outcome"], "why": issue.get("why", ""),
+                "calls": self.gate_calls}
+
+    # -- les gestes que les procédures partagent --------------------------
+
+    def _step_of(self, scenario) -> dict:
+        for pas in self.probe.plan:
+            if pas["scenario"] == scenario:
+                return pas
+        raise _Blocked(f"scénario {scenario!r} absent du plan")
+
+    def _intention(self, step, role) -> dict:
+        for intention in step["intentions"]:
+            if intention["role"] == role:
+                return intention
+        raise _Blocked(f"{step['scenario']} n'a pas d'intention {role!r}")
+
+    def _boundary(self, step) -> int:
+        return R.SCENARIOS.index(step["scenario"])
+
+    def _open(self, step, intention, *, ack_is_lost=False) -> "dict | None":
+        """L'ouverture, par L1 — jamais à côté.
+
+        Quand la règle d'accusé du plan est `discarded`, L1 journalise
+        `undetermined` PUIS lève : c'est le comportement gelé, et c'est le
+        chemin même que ces scénarios mesurent. Le laisser remonter comme
+        un blocage confondrait « la mesure a échoué » avec « la mesure a
+        eu lieu et voici ce qu'elle dit ».
+        """
+        try:
+            return self.executor.open_position(
+                coin=intention["coin"], side=intention["side"],
+                qty=self._size(intention),
+                boundary=self._boundary(step))
+        except ExecutionRefusal as exc:
+            if ack_is_lost and getattr(exc, "outcome", None) == "unknown":
+                return None
+            raise _Blocked(f"{step['scenario']} : ouverture — {exc}")
+
+    def _size(self, intention) -> float:
+        """LA QUANTITÉ DE L'INTENTION, par la RÈGLE et non par un nombre.
+
+        Elle est calculée avec la fonction publique du port — la même que
+        celui-ci appliquera à l'envoi —, sur un prix de marque LU. Une
+        quantité écrite en dur ici serait un fait de marché inventé hors
+        ligne, et un zéro journalisé ferait dire au journal que l'intention
+        ne portait rien.
+
+        Le port relit le prix au moment d'envoyer : c'est délibéré, et
+        l'écart éventuel entre les deux lectures est exactement ce que
+        `reference_seq` rend lisible.
+        """
+        from .probe_port import size_and_price
+        lu = self.port.mark(intention["coin"])
+        if lu["outcome"] != "accepted":
+            raise _Blocked(f"aucun prix de marque pour {intention['coin']} — "
+                           f"aucune intention ne se dimensionne")
+        derive = size_and_price(lu["mark_px"], lu["sz_decimals"],
+                                intention["side"],
+                                R.PASSIVE_FACTOR[intention["side"]],
+                                R.MIN_NOTIONAL_USD)
+        if derive is None:
+            raise _Blocked(f"quantité inatteignable pour "
+                           f"{intention['coin']} au prix lu")
+        return derive["qty"]
+
+    def _acked_oid(self, cloid):
+        """L'`oid` de l'accusé, RELU DU JOURNAL et jamais d'un souvenir de
+        processus. C'est la seule source qui survive à un redémarrage."""
+        order = self.executor.orders().get(cloid)
+        return None if order is None else order["oid"]
+
+    def _status(self, cloid) -> dict:
+        try:
+            return self.executor.order_status(cloid)
+        except ExecutionRefusal as exc:
+            raise _Blocked(f"`orderStatus({cloid})` — {exc}")
+
+    def _cancel(self, cloid, *, refusal_is_a_result=False) -> dict:
+        """L'annulation. Un REFUS documenté est un fait positif — l'ordre
+        n'est plus annulable —, pas une panne : c'est ce que C4b mesure."""
+        try:
+            issue = self.executor.cancel_order(cloid)
+        except ExecutionRefusal as exc:
+            raise _Blocked(f"`cancel({cloid})` — {exc}")
+        if issue["outcome"] == "rejected" and not refusal_is_a_result:
+            raise _Blocked(f"`cancel({cloid})` refusé alors que l'ordre "
+                           f"devait être annulable")
+        return issue
+
+    def _close(self, step) -> None:
+        try:
+            self.executor.close_position(coin=R.COIN,
+                                         boundary=self._boundary(step))
+        except ExecutionRefusal as exc:
+            raise _Blocked(f"{step['scenario']} : clôture — {exc}")
+
+    #: LE NOMBRE DE LECTURES QU'IL A FALLU pour que l'index réponde, mesuré
+    #: sur le chemin de l'accusé perdu. C3 le publie ; il ne le remesure pas
+    #: sur un autre ordre, parce qu'il mesure CE chemin-là (§5.4).
+    indexing_reads = 0
+
+    #: LA BORNE DES RELECTURES. « Finit par rendre un `oid` » a besoin d'une
+    #: fin : sans borne, un `unknownOid` permanent ferait tourner la
+    #: campagne au lieu de la faire conclure. Atteindre la borne n'est pas
+    #: une erreur — c'est le résultat NÉGATIF de C1d, et il est publiable.
+    INDEXING_READS_MAX = 8
+
+    def _status_until_known(self, cloid):
+        """Relire jusqu'à ce que l'index réponde, ou jusqu'à la borne.
+
+        `unknownOid` n'est jamais faux : il dit que l'exchange ne sait pas
+        encore. Le prendre pour un ordre inexistant serait la faute qui
+        libère un coin sur un fait qu'on n'a pas lu.
+        """
+        lu = None
+        for essai in range(1, self.INDEXING_READS_MAX + 1):
+            lu = self._status(cloid)
+            if lu["category"] != "absent":
+                return lu, essai
+        return lu, self.INDEXING_READS_MAX
+
+    def _settle(self, step) -> None:
+        """RENDRE LE COIN PROPRE AU SCÉNARIO SUIVANT.
+
+        Un ordre laissé vivant bloque toute ouverture ultérieure — et c'est
+        L1 qui a raison de refuser. Solder ici n'efface donc rien : c'est ce
+        qui permet à un résultat, bon ou mauvais, de laisser la campagne
+        continuer au lieu de la faire dérailler sur son propre reliquat.
+        """
+        for intention in step["intentions"]:
+            order = self.executor.orders().get(intention["cloid"])
+            if order is None or not Executor._in_flight(order):
+                continue
+            self._cancel(intention["cloid"], refusal_is_a_result=True)
+            self._status_until_known(intention["cloid"])
+
+    def _reconcile(self, step) -> None:
+        """Rapprocher notre vue et celle de l'exchange, et écrire l'écart.
+
+        C'est `reconcile` de L1 — les exécutions et la position lues dans
+        la MÊME opération — et rien d'autre. Une dérive est un INCONNU :
+        elle arrête la campagne, parce que continuer par-dessus une
+        incertitude construit deux positions là où on en croit une.
+        """
+        try:
+            issue = self.executor.reconcile()
+        except ExecutionRefusal as exc:
+            raise _Blocked(f"{step['scenario']} : réconciliation — {exc}")
+        if issue["drift"]:
+            raise _Blocked(
+                f"{step['scenario']} : dérive après réconciliation "
+                f"({issue['drift']}) — la campagne ne continue pas par "
+                f"dessus une position dont on doute")
+
+    def _classify(self, step, held, observed) -> dict:
+        """LE CLASSEMENT, et il n'a que deux valeurs.
+
+        « Négatif » veut dire : le prédicat est FAUX, on sait lequel, et on
+        sait sur quoi. Ce n'est pas un échec de campagne — le protocole
+        gelé ne se modifie jamais pour faire passer un critère, et un
+        mauvais résultat est un résultat.
+        """
+        return {"scenario": step["scenario"], "what": step["what"],
+                "class": ESTABLISHED if held else NEGATIVE,
+                "observed": observed}
+
+    # -- les verdicts -----------------------------------------------------
+
+    def _not_run(self, why) -> dict:
+        return {"verdict": NOT_RUN, "why": why, "scenarios": [],
+                "safety": {"armed": None, "flat": None, "state": "not_run"},
+                "withdrawal": None, "attempt": None, "transport": False}
+
+    def _verdict(self, resultats, retrait, arret, securite,
+                 autorisation) -> dict:
+        """LE VERDICT, ET IL SE LIT DU RÉPERTOIRE — pas de la mémoire.
+
+        `RUN` veut dire « entièrement exercé ET ENREGISTRÉ ». La seconde
+        moitié est celle qui coûte : un scénario exercé dont la chaîne
+        durable ne porte pas la trace est un scénario dont il ne reste
+        rien, et une campagne qui le compterait publierait une couverture
+        qu'aucun lecteur ne peut retrouver.
+        """
+        relu = read_attempt(self.directory)
+        exerces = {r["scenario"] for r in resultats}
+        attendus = {pas["scenario"] for pas in self.probe.plan}
+        rapport = {
+            "run": self.probe.run, "network": self.probe.network,
+            "account": self.probe.account,
+            "plan_sha256": self.probe.plan_sha256,
+            "attempt": autorisation["attempt"],
+            "scenarios": resultats, "safety": securite,
+            "withdrawal": retrait, "transport": True,
+            "chain": relu["chain"], "recorded": sorted(relu["scenarios"]),
+            "why": arret or ""}
+        if arret is not None:
+            rapport["verdict"] = BLOCK
+            return rapport
+        manquants = sorted(attendus - (exerces & set(relu["scenarios"])))
+        if manquants:
+            rapport["verdict"] = BLOCK
+            rapport["why"] = (
+                f"scénarios exercés mais absents de la chaîne durable : "
+                f"{manquants} — « exercé » sans « enregistré » n'est pas RUN")
+            return rapport
+        if not relu["chain"]:
+            rapport["verdict"] = BLOCK
+            rapport["why"] = ("la chaîne du transcript ne se relit pas — "
+                              "aucune couverture n'est publiable sur elle")
+            return rapport
+        if securite["flat"] is not True:
+            # §5 — FLAT NON ÉTABLI, BLOCK MAINTENU, jusque dans le verdict.
+            # Une campagne peut avoir exercé ses dix scénarios et laisser
+            # une position dont personne ne sait si elle survit : publier
+            # `RUN` là-dessus ferait lire « tout est rentré » sur une
+            # exposition ouverte.
+            rapport["verdict"] = BLOCK
+            rapport["why"] = (
+                f"mise à plat finale non établie ({securite['state']}) — "
+                f"aucune couverture ne se publie par-dessus une position "
+                f"dont on ne sait pas si elle survit")
+            return rapport
+        rapport["verdict"] = RUN
+        return rapport
+
+
+def read_attempt(directory) -> dict:
+    """CE QUE LE RÉPERTOIRE DIT, relu depuis le disque.
+
+    Le rapport ne se construit QUE d'ici. Un corps d'exchange gardé en
+    mémoire serait une preuve que le fichier ne porte pas : elle
+    disparaîtrait au redémarrage, et le lecteur ne pourrait jamais la
+    refaire.
+    """
+    chemin = Path(directory) / "transcript.jsonl"
+    if not chemin.is_file():
+        return {"chain": False, "scenarios": [], "lines": 0}
+    etat = transcript.read(chemin)
+    return {"chain": etat["chain"], "lines": len(etat["lines"]),
+            "scenarios": [l["scenario"] for l in etat["lines"]
+                          if l.get("kind") == "plan"]}
