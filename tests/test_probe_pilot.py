@@ -1552,3 +1552,29 @@ def test_a_classification_anchored_on_another_identity_is_refused():
     assert PL._category_from_chain(lignes, 2, "0xvoisin") == "executed"
     assert PL._category_from_chain(lignes, 2, "0xlenotre") is None
     assert PL._category_from_chain(lignes, 99, "0xvoisin") is None
+
+
+def test_the_fallback_arms_even_when_the_journal_file_does_not_exist_yet(
+        tmp_path, monkeypatch):
+    """ON N'ESQUIVE PAS L'ARMEMENT PARCE QU'ON SUPPOSE QU'IL ÉCHOUERA.
+
+    Le fichier journal disparaît juste avant que l'ouverture de la
+    tentative échoue — c'est-à-dire au moment où l'ouverture rate le plus
+    tôt, donc là où armer importe le plus. Une version précédente rendait
+    `unknown` sans rien tenter dans ce cas : rien n'était faux, tout était
+    muet, et le coupe-circuit restait levé.
+    """
+    from openinterests.research.machine import probe_port as PO
+    piece = _campagne(tmp_path)
+
+    def _ouverture_impossible(**_k):
+        piece["journal"].unlink()
+        raise RuntimeError("le port ne se construit pas")
+
+    monkeypatch.setattr(PO, "ProbePort", _ouverture_impossible)
+    with pytest.raises(RuntimeError):
+        piece["pilot"].run()
+
+    assert piece["journal"].is_file(), "le journal n'a pas été recréé"
+    assert _events(piece["journal"]) == ["block"], _events(piece["journal"])
+    assert piece["double"].orders == [] and piece["double"].markets == []

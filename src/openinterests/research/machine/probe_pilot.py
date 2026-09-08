@@ -586,10 +586,20 @@ class Pilot:
             # qu'il a devant lui : le port quand il existe, le transport
             # sinon. Elle est exercée par un test qui fait réellement
             # échouer l'ouverture.
-            if transport is None or not self.journal_path.exists():
-                return {"armed": None, "flat": None, "state": "unknown"}
+            #
+            # ET ON N'ESQUIVE PAS L'ARMEMENT PARCE QU'ON SUPPOSE QU'IL
+            # ÉCHOUERA. Une version précédente rendait `unknown` sans rien
+            # tenter dès que le fichier journal n'existait pas encore —
+            # c'est-à-dire au moment où l'ouverture rate le plus tôt, donc
+            # là où armer importe le plus. Elle formait un TROISIÈME chemin
+            # qui ne passait pas par la frontière, et le commentaire
+            # affirmait le contraire. On arme ; si l'armement lui-même ne
+            # peut pas aboutir, c'est un fait CONSTATÉ, et il se dit.
             garde = self._guard_on(transport)
-            garde.arm("sortie avant ouverture de la tentative")
+            try:
+                garde.arm("sortie avant ouverture de la tentative")
+            except Exception:                         # noqa: BLE001
+                return {"armed": None, "flat": None, "state": "unknown"}
             return {"armed": _observed(garde), "flat": None,
                     "state": "not_run"}
         verdict = self.safety.flatten(

@@ -1677,6 +1677,17 @@ def _departures(tree) -> list:"""},
      "new": """    if False:"""},
 
     {"property": "L3-PILOTE", "file": B,
+     "what": "l'armement de repli est esquivé quand le journal n'existe pas",
+     "old": """            garde = self._guard_on(transport)
+            try:
+                garde.arm("sortie avant ouverture de la tentative")""",
+     "new": """            if not self.journal_path.exists():
+                return {"armed": None, "flat": None, "state": "unknown"}
+            garde = self._guard_on(transport)
+            try:
+                garde.arm("sortie avant ouverture de la tentative")"""},
+
+    {"property": "L3-PILOTE", "file": B,
      "what": "le garde de repli se construit hors de la frontière unique",
      "old": """            garde = self._guard_on(transport)""",
      "new": """            return {"armed": True, "flat": None, "state": "not_run"}
