@@ -238,8 +238,11 @@ class ExchangeDouble:
                     reduce_only=False):
         """Un ordre au marché — le chemin gelé, celui de L2. Il s'exécute
         dans la réponse, forme `filled` que le lecteur gelé sait lire."""
+        # LE SENS EST CONSIGNÉ, comme le coin et la taille : une sortie du
+        # bon coin et du mauvais sens augmente l'exposition, et un test qui
+        # ne regarde que l'existence de l'ordre ne le verrait pas.
         self.markets.append({"coin": coin, "cloid": cloid, "qty": qty,
-                             "reduce_only": reduce_only})
+                             "buys": buys, "reduce_only": reduce_only})
         self._oid += 1
         self.position += qty * (1 if buys else -1)
         self._tid += 1

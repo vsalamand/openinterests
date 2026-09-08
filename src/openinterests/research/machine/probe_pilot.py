@@ -41,7 +41,8 @@ import time
 from pathlib import Path
 
 from . import prelive, probe as R, transcript
-from .execution import ExecutionRefusal, Executor, Journal
+from .execution import (TERMINAL_STATUS, ExecutionRefusal,
+                        Executor, Journal, classify_status)
 from .safety import Safety
 from .wiring import Wiring
 
@@ -58,6 +59,11 @@ NOT_RUN, RUN, BLOCK = "NOT_RUN", "RUN", "BLOCK"
 #: « Négatif » n'est pas un échec de campagne : c'est une mesure. Le
 #: protocole gelé ne se modifie jamais pour faire passer un critère, et un
 #: mauvais résultat est un résultat.
+#: LES CLASSES QUI NE RÈGLENT RIEN. Un ordre vivant, une suite non
+#: documentée, un statut hors table : trois façons de ne pas savoir, et
+#: aucune n'autorise à continuer.
+NON_TERMINAL = ("absent", "live", "triggered", "unclassified")
+
 ESTABLISHED, NEGATIVE = "established", "negative"
 SCENARIO_CLASSES = (ESTABLISHED, NEGATIVE)
 
@@ -251,7 +257,7 @@ def _c1a(pilot, step) -> dict:
     ouverture = pilot._intention(step, "open")
     pilot._open(step, ouverture)
     accuse = pilot._acked_oid(ouverture["cloid"])
-    lu = pilot._status_until_known(ouverture["cloid"])[0]
+    lu = pilot._status_until_terminal(ouverture["cloid"])[0]
     pilot._close(step)
     return pilot._classify(
         step, lu["oid"] == accuse and lu["category"] == "executed",
@@ -265,7 +271,7 @@ def _c1b(pilot, step) -> dict:
     pilot._open(step, ouverture)
     accuse = pilot._acked_oid(ouverture["cloid"])
     pilot._cancel(ouverture["cloid"])
-    lu = pilot._status_until_known(ouverture["cloid"])[0]
+    lu = pilot._status_until_terminal(ouverture["cloid"])[0]
     return pilot._classify(
         step, lu["oid"] == accuse and lu["category"] == "cancelled",
         {"oid": lu["oid"], "acked_oid": accuse, "status": lu["status"],
@@ -279,7 +285,7 @@ def _c1c(pilot, step) -> dict:
     pilot._open(step, ouverture)
     accuse = pilot._acked_oid(ouverture["cloid"])
     pilot._cancel(ouverture["cloid"])
-    lu = pilot._status_until_known(ouverture["cloid"])[0]
+    lu = pilot._status_until_terminal(ouverture["cloid"])[0]
     pilot._close(step)
     return pilot._classify(
         step, lu["oid"] == accuse and lu["category"] == "cancelled",
@@ -297,7 +303,7 @@ def _c1d(pilot, step) -> dict:
     """
     ouverture = pilot._intention(step, "open")
     pilot._open(step, ouverture, ack_is_lost=True)
-    lu, lectures = pilot._status_until_known(ouverture["cloid"])
+    lu, lectures = pilot._status_until_indexed(ouverture["cloid"])
     pilot.indexing_reads = lectures
     return pilot._classify(
         step, lu["oid"] is not None and lu["category"] != "absent",
@@ -331,7 +337,7 @@ def _c3(pilot, step) -> dict:
     `unknownOid` prolongé n'est jamais faux, il immobilise le coin.
     """
     emprunte = pilot._step_of("C1d")["intentions"][0]
-    lu, encore = pilot._status_until_known(emprunte["cloid"])
+    lu, encore = pilot._status_until_indexed(emprunte["cloid"])
     return pilot._classify(step, lu["category"] != "absent",
                            {"cloid_of": "C1d", "status": lu["status"],
                             "category": lu["category"],
@@ -344,12 +350,16 @@ def _c4a(pilot, step) -> dict:
     puis classe Annulé, zéro exécution."""
     ouverture = pilot._intention(step, "open")
     pilot._open(step, ouverture, ack_is_lost=True)
-    pilot._status_until_known(ouverture["cloid"])
+    # LA PREMIÈRE LECTURE EST CELLE DE L'INDEXATION, et son résultat FAIT
+    # PARTIE DU PRÉDICAT : « ordre ENCORE `resting` ». La jeter reviendrait à
+    # annuler sans savoir ce qu'on annule.
+    avant, _essais = pilot._status_until_indexed(ouverture["cloid"])
     pilot._cancel(ouverture["cloid"])
-    lu = pilot._status_until_known(ouverture["cloid"])[0]
-    return pilot._classify(step, lu["category"] == "cancelled",
-                           {"status": lu["status"],
-                            "category": lu["category"]})
+    lu = pilot._status_until_terminal(ouverture["cloid"])[0]
+    return pilot._classify(
+        step, avant["category"] == "live" and lu["category"] == "cancelled",
+        {"before": avant["category"], "status": lu["status"],
+         "category": lu["category"]})
 
 
 def _c4b(pilot, step) -> dict:
@@ -357,13 +367,16 @@ def _c4b(pilot, step) -> dict:
     documentée, puis `filled` et exécutions par `oid`."""
     ouverture = pilot._intention(step, "open")
     pilot._open(step, ouverture, ack_is_lost=True)
-    pilot._status_until_known(ouverture["cloid"])
+    # « ORDRE DÉJÀ EXÉCUTÉ » se lit AVANT l'annulation, et c'est ce qui rend
+    # l'erreur documentée attendue plutôt que surprenante.
+    avant, _essais = pilot._status_until_indexed(ouverture["cloid"])
     refuse = pilot._cancel(ouverture["cloid"], refusal_is_a_result=True)
-    lu = pilot._status_until_known(ouverture["cloid"])[0]
+    lu = pilot._status_until_terminal(ouverture["cloid"])[0]
     return pilot._classify(
-        step, refuse["outcome"] == "rejected" and lu["category"] == "executed",
-        {"cancel": refuse["outcome"], "status": lu["status"],
-         "category": lu["category"]})
+        step, avant["category"] == "executed"
+        and refuse["outcome"] == "rejected" and lu["category"] == "executed",
+        {"before": avant["category"], "cancel": refuse["outcome"],
+         "status": lu["status"], "category": lu["category"]})
 
 
 def _c4c(pilot, step) -> dict:
@@ -376,12 +389,13 @@ def _c4c(pilot, step) -> dict:
     """
     ouverture = pilot._intention(step, "open")
     pilot._open(step, ouverture, ack_is_lost=True)
-    pilot._status_until_known(ouverture["cloid"])
+    avant, _essais = pilot._status_until_indexed(ouverture["cloid"])
     pilot._cancel(ouverture["cloid"], refusal_is_a_result=True)
-    lu = pilot._status_until_known(ouverture["cloid"])[0]
+    lu = pilot._status_until_terminal(ouverture["cloid"])[0]
     return pilot._classify(
-        step, lu["category"] in ("executed", "cancelled", "rejected_by_exchange"),
-        {"status": lu["status"], "category": lu["category"]})
+        step, lu["category"] in TERMINAL_STATUS,
+        {"before": avant["category"], "status": lu["status"],
+         "category": lu["category"]})
 
 
 def _flat(pilot, step) -> dict:
@@ -540,9 +554,19 @@ class Pilot:
             journal=self.journal_path)
         self.port = ProbePort(transport=transport, recorder=self.recorder,
                               plan=self.probe.plan)
-        self.executor = Executor(Journal(self.journal_path), self.port,
-                                 candidate=self.probe.label)
-        self.safety = Safety(self.executor)
+        self.safety = self._guard_on(self.port)
+        self.executor = self.safety.executor
+
+    def _guard_on(self, cible):
+        """L'UNIQUE FRONTIÈRE DE CONSTRUCTION DU GARDE.
+
+        Les deux chemins — tentative ouverte ou non — passent par elle. Une
+        seconde construction ailleurs serait une seconde façon d'armer, sur
+        le chemin le moins exercé, et le jour où les deux divergent l'une
+        des deux arme autre chose.
+        """
+        return Safety(Executor(Journal(self.journal_path), cible,
+                               candidate=self.probe.label))
 
     def _flatten_and_rearm(self, transport, arret) -> dict:
         """LA MISE À PLAT DE L2, ET AUCUNE AUTRE — puis le réarmement.
@@ -556,12 +580,15 @@ class Pilot:
         """
         if self.safety is None:
             # La tentative ne s'est pas ouverte : rien n'a pu partir, parce
-            # que le port n'a jamais existé. On arme quand même — par la
-            # MÊME classe, jamais par une seconde écriture du même acte.
+            # que le port n'a jamais existé. On arme quand même, et par LA
+            # MÊME frontière — `_guard_on` — de sorte qu'il n'existe pas
+            # deux façons de construire le garde. La seule différence est ce
+            # qu'il a devant lui : le port quand il existe, le transport
+            # sinon. Elle est exercée par un test qui fait réellement
+            # échouer l'ouverture.
             if transport is None or not self.journal_path.exists():
                 return {"armed": None, "flat": None, "state": "unknown"}
-            garde = Safety(Executor(Journal(self.journal_path), transport,
-                                    candidate=self.probe.label))
+            garde = self._guard_on(transport)
             garde.arm("sortie avant ouverture de la tentative")
             return {"armed": _observed(garde), "flat": None,
                     "state": "not_run"}
@@ -593,22 +620,44 @@ class Pilot:
             raise _Blocked(
                 f"la porte de retrait a levé ({type(exc).__name__}) — une "
                 f"frontière qui ne rend pas de verdict n'en est pas une")
-        # AUCUNE ISSUE CALCULÉE NE VIT SEULEMENT EN MÉMOIRE. Le témoin est
-        # branché sur la porte, donc l'appel et sa réponse sont écrits ; on
-        # RELIT le fichier pour l'exiger, au lieu de croire qu'on l'a fait.
-        ecrit = [l for l in _lines_of(self.directory)
-                 if l.get("kind") == "call" and l.get("verb") == "withdraw"]
-        if not ecrit:
+        # LE VERDICT EST RECONSTRUIT DEPUIS LE COUPLE DURABLE, pas rendu
+        # depuis la mémoire — ET IL N'EST JUGÉ QU'UNE FOIS.
+        #
+        # Une seconde garde sur la valeur mémorisée disait la même chose par
+        # un autre chemin : deux vérités pour un fait, et chacune masquait
+        # les défauts de l'autre. C'est le disque qui porte ce que
+        # l'exchange a répondu ; c'est donc lui, et lui seul, qui décide.
+        #
+        # Un `call` seul ne suffit pas : un arrêt entre l'écriture de la
+        # question et celle de la réponse laisserait publier une issue dont
+        # la moitié seulement est sur le disque. Et publier `issue` — la
+        # valeur restée en mémoire — reviendrait à croire le processus sur
+        # ce que le fichier porte. On relit les deux lignes, rattachées à la
+        # MÊME tentative, on rejoue la lecture GELÉE de la porte sur le
+        # corps relu, et c'est ce verdict-là qu'on publie.
+        lignes = _lines_of(self.directory)
+        demandes = [l for l in lignes
+                    if l.get("kind") == "call" and l.get("verb") == "withdraw"]
+        if len(demandes) != 1:
             raise _Blocked(
-                "la porte de retrait n'a laissé aucune trace durable — une "
-                "issue qui n'existe qu'en mémoire disparaît au redémarrage, "
-                "et personne ne peut la refaire")
-        if issue["outcome"] not in EXERCISED_GATE:
+                f"{len(demandes)} question de retrait durable au lieu d'une — "
+                f"une issue qui n'existe qu'en mémoire disparaît au "
+                f"redémarrage, et personne ne peut la refaire")
+        reponses = [l for l in lignes if l.get("kind") == "answer"
+                    and l.get("call_seq") == demandes[0]["seq"]
+                    and l.get("incarnation") == demandes[0]["incarnation"]]
+        if len(reponses) != 1:
             raise _Blocked(
-                f"porte de retrait : {issue['outcome']} — un retrait parti, "
-                f"douteux, ou une frontière qui n'a pas été appelée du tout "
-                f"ne fournit rien à publier")
-        return {"outcome": issue["outcome"], "why": issue.get("why", ""),
+                "la question de retrait n'a pas de réponse durable rattachée "
+                "à la même tentative — une question sans réponse n'établit "
+                "rien sur la permission de la clé")
+        relu = porte._read(reponses[0]["body"])
+        if relu["outcome"] not in EXERCISED_GATE:
+            raise _Blocked(
+                f"la réponse RELUE vaut {relu['outcome']} — ce que le disque "
+                f"porte ne conclut pas, quelle que soit la valeur restée en "
+                f"mémoire")
+        return {"outcome": relu["outcome"], "why": relu.get("why", ""),
                 "calls": self.gate_calls}
 
     # -- les gestes que les procédures partagent --------------------------
@@ -680,11 +729,23 @@ class Pilot:
         order = self.executor.orders().get(cloid)
         return None if order is None else order["oid"]
 
+    #: L'ANCRE DURABLE DE LA DERNIÈRE LECTURE DE STATUT — le `seq` de la
+    #: ligne `answer` que le port vient d'écrire. C'est SUR ELLE que la
+    #: classification se rattache, et non sur « la dernière réponse du
+    #: fichier » : un scénario qui se juge sur un ordre vivant est ensuite
+    #: soldé, et la dernière ligne dirait autre chose que ce qu'il a vu.
+    _last_status_seq = None
+
     def _status(self, cloid) -> dict:
         try:
-            return self.executor.order_status(cloid)
+            lu = self.executor.order_status(cloid)
         except ExecutionRefusal as exc:
             raise _Blocked(f"`orderStatus({cloid})` — {exc}")
+        ecrites = getattr(self.recorder, "_lines", [])
+        derniere = next((l for l in reversed(ecrites)
+                         if l.get("kind") == "answer"), None)
+        self._last_status_seq = None if derniere is None else derniere["seq"]
+        return lu
 
     def _cancel(self, cloid, *, refusal_is_a_result=False) -> dict:
         """L'annulation. Un REFUS documenté est un fait positif — l'ordre
@@ -722,30 +783,51 @@ class Pilot:
     #: une erreur — c'est le résultat NÉGATIF de C1d, et il est publiable.
     INDEXING_READS_MAX = 8
 
-    def _status_until_known(self, cloid):
-        """Relire jusqu'à ce que l'index réponde, ou ARRÊTER LA CAMPAGNE.
+    def _status_until_indexed(self, cloid):
+        """L'INDEX RÉPOND-IL ENCORE `unknownOid` ?
 
-        `unknownOid` n'est jamais faux : il dit que l'exchange ne sait pas
-        encore. Le prendre pour un ordre inexistant serait la faute qui
-        libère un coin sur un fait qu'on n'a pas lu.
+        C'est la question de C1d et de C3, et d'elles seules : la latence
+        d'indexation après un accusé perdu. Ce qu'elle établit est que
+        l'exchange CONNAÎT l'ordre — pas que son sort est réglé. Les deux
+        questions ont deux fonctions parce qu'elles ont deux réponses, et
+        les confondre ferait passer un ordre vivant pour un ordre soldé.
+        """
+        return self._until(cloid, ("absent",),
+                           "reste `unknownOid` — l'exchange ne connaît pas "
+                           "encore cet ordre")
+
+    def _status_until_terminal(self, cloid):
+        """LE SORT DE L'ORDRE EST-IL RÉGLÉ ?
+
+        Terminal veut dire exécuté, annulé ou rejeté — et rien d'autre.
+        `open` est un ordre VIVANT, `triggered` une suite non documentée,
+        et tout statut hors table vaut `unclassified`, c'est-à-dire un fait
+        qu'on n'a pas su lire. Aucun des trois ne règle quoi que ce soit :
+        les rendre comme une résolution laisserait la campagne enchaîner un
+        scénario par-dessus un ordre qui peut encore s'exécuter.
+        """
+        return self._until(cloid, NON_TERMINAL,
+                           "n'est pas dans une classe terminale — l'ordre "
+                           "peut encore vivre")
+
+    def _until(self, cloid, refusees, pourquoi):
+        """Relire jusqu'à sortir des classes refusées, ou ARRÊTER.
 
         BORNE ÉPUISÉE = INCONNU, ET L'INCONNU ARRÊTE. Rendre le dernier
-        `absent` à l'appelant laissait chacun libre de l'ignorer — et trois
-        procédures le jetaient. Un ordre dont le sort n'est pas établi après
-        la borne est peut-être vivant ; enchaîner le scénario suivant
-        par-dessus construirait une exposition sur une incertitude. C'est la
-        SEULE porte de statut du pilote, et elle ne rend jamais un état non
-        terminal : la famille se ferme ici, pas chez ses appelants.
+        état à l'appelant laissait chacun libre de l'ignorer — et trois
+        procédures le jetaient. C'est la SEULE porte de statut du pilote :
+        la famille se ferme ici, pas chez ses appelants.
         """
         lu = None
         for essai in range(1, self.INDEXING_READS_MAX + 1):
             lu = self._status(cloid)
-            if lu["category"] != "absent":
+            if lu["category"] not in refusees:
                 return lu, essai
         raise _Blocked(
-            f"`orderStatus({cloid})` reste `unknownOid` après "
-            f"{self.INDEXING_READS_MAX} relectures — l'ordre est peut-être "
-            f"vivant, et aucun scénario ne s'exécute par-dessus")
+            f"`orderStatus({cloid})` {pourquoi} après "
+            f"{self.INDEXING_READS_MAX} relectures "
+            f"(dernière classe : {(lu or {}).get('category')!r}) — aucun "
+            f"scénario ne s'exécute par-dessus")
 
     def _settle(self, step) -> None:
         """RENDRE LE COIN PROPRE AU SCÉNARIO SUIVANT.
@@ -760,7 +842,14 @@ class Pilot:
             if order is None or not Executor._in_flight(order):
                 continue
             self._cancel(intention["cloid"], refusal_is_a_result=True)
-            self._status_until_known(intention["cloid"])
+            # LE RÉSULTAT N'EST PAS JETÉ : la porte terminale arrête la
+            # campagne si l'ordre peut encore vivre. Continuer laisserait le
+            # scénario suivant s'ouvrir par-dessus.
+            lu, _essais = self._status_until_terminal(intention["cloid"])
+            if lu["category"] not in TERMINAL_STATUS:
+                raise _Blocked(
+                    f"{step['scenario']} : {intention['cloid']} reste "
+                    f"{lu['category']!r} après annulation")
 
     def _reconcile(self, step) -> None:
         """Rapprocher notre vue et celle de l'exchange, et écrire l'écart.
@@ -789,6 +878,13 @@ class Pilot:
         mauvais résultat est un résultat.
         """
         return {"scenario": step["scenario"], "what": step["what"],
+                # L'IDENTITÉ SUR LAQUELLE LE SCÉNARIO S'EST JUGÉ. C'est par
+                # elle que le rapport ira RECHERCHER la preuve dans la
+                # chaîne : sans elle, la classification ne se rattacherait
+                # à rien de relisible.
+                "cloid": (step["intentions"][0]["cloid"]
+                          if step["intentions"] else None),
+                "evidence_seq": self._last_status_seq,
                 "class": ESTABLISHED if held else NEGATIVE,
                 "observed": observed}
 
@@ -810,7 +906,29 @@ class Pilot:
         qu'aucun lecteur ne peut retrouver.
         """
         relu = read_attempt(self.directory)
+        lignes = _lines_of(self.directory)
         exerces = {r["scenario"] for r in resultats}
+        # LA CLASSIFICATION PUBLIÉE VIENT DE LA CHAÎNE, PAS DE LA MÉMOIRE.
+        #
+        # La mémoire a piloté le processus ; elle ne constitue pas la
+        # preuve. Pour chaque scénario qui s'est jugé sur une classe de
+        # statut, on retrouve la DERNIÈRE réponse `orderStatus` de son
+        # identité dans le transcript relu, on la repasse par le lecteur
+        # GELÉ, et c'est cette classe-là qu'on publie. Un désaccord entre
+        # ce que le processus croit et ce que le fichier porte n'est pas
+        # une nuance : c'est un rapport qui atteste autre chose que ce
+        # qu'un lecteur relira.
+        desaccords = []
+        for resultat in resultats:
+            memoire = (resultat["observed"] or {}).get("category")
+            if memoire is None:
+                continue
+            depuis_la_chaine = _category_from_chain(
+                lignes, resultat.get("evidence_seq"), resultat.get("cloid"))
+            if depuis_la_chaine != memoire:
+                desaccords.append((resultat["scenario"], memoire,
+                                   depuis_la_chaine))
+            resultat["observed"]["category"] = depuis_la_chaine
         attendus = {pas["scenario"] for pas in self.probe.plan}
         rapport = {
             "run": self.probe.run, "network": self.probe.network,
@@ -840,6 +958,16 @@ class Pilot:
                 f"scénarios sans issue durable et relue : {sans_issue} — "
                 f"un plan écrit d'avance déclare une intention, il n'atteste "
                 f"aucun résultat")
+            return rapport
+        if desaccords:
+            # APRÈS la trace ouverte, et c'est l'ordre juste : une question
+            # sans réponse est un fait plus primitif qu'un désaccord de
+            # classement, et c'est souvent la même cause. Nommer le
+            # désaccord d'abord ferait chercher au mauvais endroit.
+            rapport["verdict"] = BLOCK
+            rapport["why"] = (
+                f"la chaîne relue ne dit pas ce que le processus croit "
+                f"{desaccords} — c'est le fichier qu'un lecteur relira")
             return rapport
         if not relu["chain"]:
             rapport["verdict"] = BLOCK
@@ -890,6 +1018,33 @@ def _lines_of(directory) -> list:
     if not chemin.is_file():
         return []
     return transcript.read(chemin)["lines"]
+
+
+def _category_from_chain(lignes, seq, cloid) -> "str | None":
+    """La classe de statut relue SUR LA LIGNE QUI A SERVI, ou rien.
+
+    Le corps écrit au transcript est la lecture DÉJÀ DÉCODÉE par le
+    transport gelé — c'est la frontière de capture `sdk_decoded` —, et sa
+    classe se dérive par `classify_status`, la table gelée. Aucune seconde
+    table n'est écrite ici : deux classements du même statut divergeraient
+    le jour où l'un bouge.
+    """
+    ligne = next((l for l in lignes
+                  if l.get("kind") == "answer" and l.get("seq") == seq), None)
+    if ligne is None:
+        return None
+    # ET L'IDENTITÉ EST VÉRIFIÉE : la réponse doit répondre à une question
+    # posée SUR CE `cloid`. Une ligne rattachée à une autre identité
+    # classerait le scénario sur l'ordre d'un voisin.
+    question = next((l for l in lignes if l.get("kind") == "call"
+                     and l.get("seq") == ligne.get("call_seq")), None)
+    if question is None or question.get("verb") != "orderStatus" \
+            or (question.get("arguments") or {}).get("cloid") != cloid:
+        return None
+    corps = ligne["body"]
+    if not isinstance(corps, dict) or corps.get("outcome") != "accepted":
+        return None
+    return classify_status(corps.get("status"))
 
 
 def read_attempt(directory) -> dict:

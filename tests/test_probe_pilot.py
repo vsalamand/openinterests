@@ -225,10 +225,15 @@ def test_the_pilot_module_never_reaches_the_disarming_verbs(tmp_path):
     try:
         piece = _campagne(tmp_path)
         avant = _events(piece["journal"]).count("unblock")
-        piece["pilot"].run()
+        rapport = piece["pilot"].run()
         apres = _events(piece["journal"]).count("unblock")
     finally:
         Safety.disarm = vrai
+    # SUR UNE CAMPAGNE QUI A VRAIMENT TOURNÉ. Un blocage précoce laisserait
+    # ce test vert sans que le chemin nominal ait jamais été parcouru : il
+    # dirait « le pilote n'a pas désarmé » d'un pilote qui n'a rien fait.
+    assert rapport["verdict"] == PL.RUN, rapport["why"]
+    assert len(rapport["scenarios"]) == len(R.SCENARIOS)
     assert appels == [], "le pilote a désarmé le coupe-circuit"
     assert apres == avant, "le pilote a écrit une ligne `unblock`"
 
@@ -934,21 +939,66 @@ def test_no_sentinel_secret_reaches_any_output(tmp_path, capsys,
         assert FAUX_COMPTE_MAITRE not in texte
 
 
-def test_a_blocking_exception_never_carries_a_sentinel(tmp_path,
+def test_a_blocking_exception_never_carries_a_sentinel(tmp_path, capsys,
                                                        monkeypatch):
-    """Et le chemin d'erreur non plus : c'est celui qui recopie le plus
-    volontiers ce qu'il a sous la main."""
+    """LE CHEMIN D'ERREUR EST CELUI QUI RECOPIE LE PLUS VOLONTIERS.
+
+    On injecte une sentinelle là où une exception peut la reprendre — dans
+    l'environnement ET dans le message que la doublure lève — puis on fait
+    tourner la campagne jusqu'au blocage, et l'on exige de ne la retrouver
+    sur AUCUNE des six surfaces : sortie standard, sortie d'erreur,
+    transcript, journal, rapport, autorisation.
+
+    UNE SEULE CAPTURE. `readouterr()` vide le tampon : deux appels sur la
+    même ligne laisseraient l'une des deux sorties non vérifiée.
+
+    Rien ici ne lit le `.env` du dépôt. Les valeurs sont posées dans
+    l'environnement du test, et elles ne servent qu'à être cherchées
+    ensuite — jamais affichées, jamais recopiées.
+    """
     monkeypatch.setenv("HL_AGENT_KEY", FAUSSE_CLE)
+    monkeypatch.setenv("HL_ACCOUNT_ADDRESS", FAUX_COMPTE_MAITRE)
 
-    class DoublureQuiLeve(ExchangeDouble):
+    class DoublureQuiLeveAvecLaSentinelle(ExchangeDouble):
+        """Elle lève un message qui PORTE la sentinelle — le pire cas."""
+
         def order(self, *a, **k):
-            raise RuntimeError(f"panne avec {FAUSSE_CLE} dans le message")
+            raise RuntimeError(f"panne : {FAUSSE_CLE} / {FAUX_COMPTE_MAITRE}")
 
-    piece = _campagne(tmp_path, double=DoublureQuiLeve(
+    piece = _campagne(tmp_path, double=DoublureQuiLeveAvecLaSentinelle(
         script=_trace(_probe())))
     rapport = piece["pilot"].run()
-    assert rapport["verdict"] in (PL.BLOCK, PL.RUN)
-    assert FAUSSE_CLE not in json.dumps(rapport, ensure_ascii=False)
+    assert rapport["verdict"] == PL.BLOCK, "le chemin d'erreur n'a pas servi"
+
+    capture = capsys.readouterr()
+    transcript = (piece["pilot"].directory / "transcript.jsonl")
+    surfaces = {
+        "stdout": capture.out,
+        "stderr": capture.err,
+        "transcript": transcript.read_text(encoding="utf-8")
+        if transcript.is_file() else "",
+        "journal": piece["journal"].read_text(encoding="utf-8"),
+        "rapport": json.dumps(rapport, ensure_ascii=False),
+        "autorisation": piece["authorization"].read_text(encoding="utf-8"),
+    }
+    for nom, texte in surfaces.items():
+        assert FAUSSE_CLE not in texte, nom
+        assert FAUX_COMPTE_MAITRE not in texte, nom
+    assert surfaces["rapport"] and surfaces["journal"], \
+        "aucune surface n'a été produite : le test ne prouverait rien"
+
+
+def test_no_test_of_this_unit_reads_the_repositorys_env():
+    """Le `.env` du dépôt porte une clé. Rien ici ne le lit, ne l'ouvre ni
+    ne le nomme : les valeurs des tests sont posées dans l'environnement du
+    test, et elles y restent."""
+    interdit = "/".join((".", "env")).replace("./", ".")
+    source = Path(__file__).read_text(encoding="utf-8")
+    executable = "\n".join(
+        ligne for ligne in source.splitlines()
+        if not ligne.lstrip().startswith("#"))
+    assert interdit not in executable.replace("`.env`", "")
+
 
 
 def test_a_scenario_exercised_but_not_recorded_is_never_run(tmp_path,
@@ -1170,8 +1220,9 @@ def test_a_plan_line_alone_is_not_an_issue(tmp_path, monkeypatch):
 #: même montage.
 SORTIES_REFUSEES = [
     ("aucune position", 0.0, -1, 0.004, "aucune position lue"),
-    ("même sens que la position", 0.005, 1, 0.004, "laissez-passer"),
-    ("plus grande que l'exposition", 0.005, -1, 0.01, "laissez-passer"),
+    ("même sens que la position", 0.005, 1, 0.004, "en sens 1"),
+    ("plus grande que l'exposition", 0.005, -1, 0.01, "sortie non planifiée "
+     "de 0.01"),
     ("quantité nulle", 0.005, -1, 0.0, "ne réduit rien"),
 ]
 
@@ -1221,7 +1272,19 @@ def test_the_exit_l2_actually_sizes_still_goes_through(tmp_path):
     rapport = piece["pilot"].run()
     assert rapport["safety"]["flat"] is True
     assert piece["double"].position == 0.0
-    assert piece["double"].markets, "aucune sortie n'est jamais partie"
+    sorties = [m for m in piece["double"].markets if m["reduce_only"]]
+    assert sorties, "aucune sortie reduce-only n'est jamais partie"
+    # COIN, SENS ET QUANTITÉ, pas « un ordre existe ». Une sortie du bon
+    # coin mais du mauvais sens augmenterait l'exposition, et une sortie
+    # trop grande en ouvrirait une en face.
+    for sortie in sorties:
+        assert sortie["coin"] == R.COIN, sortie
+        assert sortie["qty"] > 0, sortie
+        assert sortie["reduce_only"] is True, sortie
+        # LA POSITION EST LONGUE TOUT DU LONG : toute sortie qui réduit
+        # VEND. Une sortie acheteuse aurait le bon coin, la bonne taille,
+        # le bon drapeau — et augmenterait l'exposition.
+        assert sortie["buys"] is False, sortie
 
 
 def test_the_observation_of_the_armed_state_reads_and_never_asserts():
@@ -1261,7 +1324,7 @@ def test_a_withdrawal_gate_whose_trace_cannot_be_written_blocks(
     monkeypatch.setattr(T, "write_durably", _le_disque_refuse_le_retrait)
     rapport = _campagne(tmp_path)["pilot"].run()
     assert rapport["verdict"] == PL.BLOCK
-    assert "aucune trace durable" in rapport["why"]
+    assert "question de retrait durable" in rapport["why"]
 
 
 def test_the_double_refuses_a_cloid_no_scene_declared():
@@ -1311,8 +1374,181 @@ def test_a_status_that_never_resolves_stops_the_campaign(tmp_path,
     rapport = piece["pilot"].run()
 
     assert rapport["verdict"] == PL.BLOCK
-    assert "unknownOid" in rapport["why"]
+    assert "relectures" in rapport["why"] and "absent" in rapport["why"]
     assert len(rapport["scenarios"]) == 0, \
         "un scénario a été exercé par-dessus un ordre au sort inconnu"
     assert piece["pilot"].gate_calls == 0
     assert rapport["safety"]["armed"] is True
+
+
+def test_the_withdrawal_verdict_is_rebuilt_from_disk_never_from_memory(
+        tmp_path, monkeypatch):
+    """CE QUE LE DISQUE PORTE TRANCHE, PAS CE QUE LE PROCESSUS CROIT.
+
+    On fait écrire au témoin un corps de réponse DIFFÉRENT de celui que la
+    porte a lu : en mémoire l'issue est exercée, sur le disque elle dit
+    qu'un retrait est parti. Publier la valeur mémorisée ferait attester
+    par un fichier qui dit le contraire — et c'est le fichier que le
+    lecteur relira, pas notre souvenir.
+    """
+    from openinterests.research.machine import transcript as T
+    vrai = T.Recorder._write
+
+    def _ecrit_autre_chose(self, kind, own):
+        if kind == "answer" and _repond_a_un_retrait(self, own):
+            # LE DISQUE DIT « le retrait est passé », la mémoire dit
+            # l'inverse. La chaîne reste valide : c'est bien la même ligne
+            # qui est écrite et relue, seul son corps diffère de ce que la
+            # porte a lu.
+            corps = {"status": "ok", "response": {"type": "withdraw"}}
+            own = dict(own, body=corps, body_sha256=T.digest_of(corps))
+        return vrai(self, kind, own)
+
+    monkeypatch.setattr(T.Recorder, "_write", _ecrit_autre_chose)
+    rapport = _campagne(tmp_path)["pilot"].run()
+
+    assert rapport["verdict"] == PL.BLOCK
+    assert "RELUE" in rapport["why"]
+
+
+def test_a_withdrawal_question_without_its_answer_concludes_nothing(
+        tmp_path, monkeypatch):
+    """UN `call` SEUL N'ÉTABLIT RIEN. Un arrêt entre la question et la
+    réponse laisserait publier une issue dont la moitié seulement est sur
+    le disque — et la moitié qui manque est justement celle où l'exchange
+    parle."""
+    from openinterests.research.machine import transcript as T
+    vrai = T.write_durably
+
+    def _la_reponse_n_atteint_pas_le_disque(path, text, *a, **k):
+        # L'ENREGISTREUR CROIT AVOIR ÉCRIT — il rend sa ligne, la porte
+        # conclut, et le disque ne porte que la question. C'est la fenêtre
+        # exacte que la relecture existe pour fermer.
+        if '"withdraw"' not in text and "User or API Wallet" in text \
+                and "transcript" in str(path):
+            return None
+        return vrai(path, text, *a, **k)
+
+    monkeypatch.setattr(T, "write_durably",
+                        _la_reponse_n_atteint_pas_le_disque)
+    rapport = _campagne(tmp_path)["pilot"].run()
+
+    assert rapport["verdict"] == PL.BLOCK
+    assert "réponse durable rattachée" in rapport["why"]
+
+
+def _repond_a_un_retrait(recorder, own) -> bool:
+    """Cette réponse répond-elle à la question `withdraw` ?"""
+    return any(l.get("seq") == own.get("call_seq")
+               and l.get("verb") == "withdraw" for l in recorder._lines)
+
+
+@pytest.mark.parametrize("statut,classe", [
+    ("open", "live"),
+    ("triggered", "triggered"),
+    ("uneClasseQueLExchangeAInventee", "unclassified"),
+])
+def test_a_non_terminal_status_never_counts_as_a_resolution(
+        tmp_path, statut, classe):
+    """UN ORDRE VIVANT, UNE SUITE NON DOCUMENTÉE, UN STATUT HORS TABLE.
+
+    Trois façons de ne pas savoir, et aucune ne règle le sort d'un ordre.
+    Les rendre comme une résolution laisserait la campagne enchaîner un
+    scénario par-dessus un ordre qui peut encore s'exécuter — et c'est du
+    capital le jour où le port est branché.
+    """
+    class StatutQuiNeRegleRien(ExchangeDouble):
+        def _status(self, body):
+            reponse = super()._status(body)
+            if reponse.get("status") == "order":
+                reponse["order"]["status"] = statut
+            return reponse
+
+    piece = _campagne(tmp_path, double=StatutQuiNeRegleRien(
+        script=_trace(_probe())))
+    rapport = piece["pilot"].run()
+
+    assert rapport["verdict"] == PL.BLOCK, (statut, rapport["why"])
+    assert "classe terminale" in rapport["why"], statut
+    assert classe in rapport["why"], statut
+    assert piece["pilot"].gate_calls == 0
+    assert rapport["safety"]["armed"] is True
+
+
+def test_the_fallback_guard_is_exercised_when_the_attempt_cannot_open(
+        tmp_path, monkeypatch):
+    """LA BRANCHE DE REPLI, RÉELLEMENT EXERCÉE.
+
+    On fait échouer l'ouverture de la tentative après le désarmement de
+    l'opérateur. Rien n'a pu partir — le port n'a jamais existé — mais le
+    coupe-circuit ne doit pas rester levé : c'est l'état durable qu'on
+    vérifie, dans le journal, et non un raisonnement sur le code.
+    """
+    from openinterests.research.machine import probe_port as PO
+    piece = _campagne(tmp_path)
+
+    def _ouverture_impossible(**_k):
+        raise RuntimeError("le port ne se construit pas")
+
+    monkeypatch.setattr(PO, "ProbePort", _ouverture_impossible)
+    with pytest.raises(RuntimeError):
+        piece["pilot"].run()
+
+    evenements = _events(piece["journal"])
+    assert evenements[-1] == "block", evenements
+    assert piece["double"].orders == [] and piece["double"].markets == []
+    assert piece["pilot"].safety is None, "le repli n'a pas été exercé"
+
+
+def test_the_published_classification_is_rebuilt_from_the_chain(tmp_path,
+                                                                monkeypatch):
+    """LA MÉMOIRE PILOTE, LE FICHIER PROUVE.
+
+    On fait écrire au témoin un corps de réponse différent de celui que le
+    processus a lu : en mémoire le scénario est établi, sur le disque la
+    classe dit autre chose. Publier la valeur mémorisée ferait attester par
+    un fichier qui la contredit — et c'est le fichier qu'un lecteur relira.
+    """
+    from openinterests.research.machine import transcript as T
+    vrai = T.Recorder._write
+    borne = {"actif": False}
+
+    def _ecrit_une_autre_classe(self, kind, own):
+        if kind == "answer" and borne["actif"] \
+                and isinstance(own.get("body"), dict) \
+                and own["body"].get("status") == "filled":
+            corps = dict(own["body"], status="canceled")
+            own = dict(own, body=corps, body_sha256=T.digest_of(corps))
+        return vrai(self, kind, own)
+
+    original = PL.PROCEDURES["C1a"]
+
+    def _pendant_c1a(p, step):
+        borne["actif"] = True
+        try:
+            return original(p, step)
+        finally:
+            borne["actif"] = False
+
+    monkeypatch.setattr(T.Recorder, "_write", _ecrit_une_autre_classe)
+    monkeypatch.setattr(PL, "PROCEDURES", {**PL.PROCEDURES,
+                                           "C1a": _pendant_c1a})
+    rapport = _campagne(tmp_path)["pilot"].run()
+
+    assert rapport["verdict"] == PL.BLOCK
+    assert "ne dit pas ce que le processus croit" in rapport["why"]
+    assert "C1a" in rapport["why"]
+
+
+def test_a_classification_anchored_on_another_identity_is_refused():
+    """ET L'ANCRE EST VÉRIFIÉE PAR L'IDENTITÉ. Une réponse rattachée à la
+    question d'un autre ordre classerait le scénario sur le voisin."""
+    lignes = [
+        {"kind": "call", "seq": 1, "verb": "orderStatus",
+         "arguments": {"cloid": "0xvoisin"}},
+        {"kind": "answer", "seq": 2, "call_seq": 1,
+         "body": {"outcome": "accepted", "status": "filled", "oid": 7}},
+    ]
+    assert PL._category_from_chain(lignes, 2, "0xvoisin") == "executed"
+    assert PL._category_from_chain(lignes, 2, "0xlenotre") is None
+    assert PL._category_from_chain(lignes, 99, "0xvoisin") is None

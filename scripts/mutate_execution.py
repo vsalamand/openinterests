@@ -1590,8 +1590,8 @@ def _departures(tree) -> list:"""},
      "new": """            if False:"""},
 
     {"property": "L3-PILOTE", "file": B,
-     "what": "l'issue de la porte de retrait n'a plus à être écrite",
-     "old": """        if not ecrit:""",
+     "what": "une question de retrait sans réponse durable conclut quand même",
+     "old": """        if len(reponses) != 1:""",
      "new": """        if False:"""},
 
     {"property": "L3-PILOTE", "file": B,
@@ -1642,7 +1642,7 @@ def _departures(tree) -> list:"""},
 
     {"property": "L3-PILOTE", "file": B,
      "what": "un retrait accepté ou douteux ne bloque plus",
-     "old": """        if issue["outcome"] not in EXERCISED_GATE:""",
+     "old": """        if relu["outcome"] not in EXERCISED_GATE:""",
      "new": """        if False:"""},
 
     {"property": "L3-PILOTE", "file": B,
@@ -1655,10 +1655,32 @@ def _departures(tree) -> list:"""},
 
     {"property": "L3-PILOTE", "file": B,
      "what": "l'index n'est plus relu jusqu'à ce qu'il réponde",
-     "old": """            if lu["category"] != "absent":
+     "old": """            if lu["category"] not in refusees:
                 return lu, essai""",
      "new": """            if True:
                 return lu, essai"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "un état non terminal passe pour une résolution",
+     "old": """        return self._until(cloid, NON_TERMINAL,""",
+     "new": """        return self._until(cloid, ("absent",),"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "la classification publiée reste celle de la mémoire",
+     "old": """            resultat["observed"]["category"] = depuis_la_chaine""",
+     "new": """            desaccords.clear()"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "l'ancre de la classification ignore l'identité",
+     "old": """    if question is None or question.get("verb") != "orderStatus" \\
+            or (question.get("arguments") or {}).get("cloid") != cloid:""",
+     "new": """    if False:"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "le garde de repli se construit hors de la frontière unique",
+     "old": """            garde = self._guard_on(transport)""",
+     "new": """            return {"armed": True, "flat": None, "state": "not_run"}
+            garde = self._guard_on(transport)"""},
 
     {"property": "L3-PILOTE", "file": B,
      "what": "une borne épuisée rend l'inconnu au lieu d'arrêter",
