@@ -481,8 +481,11 @@ Six critères s'ajoutent aux vingt-neuf :
     campagne close passerait pour autorisée ;
 32. **aucune procédure facultative.** Dix scénarios, dix procédures
     concrètes, table fermée confrontée au plan avant l'ouverture de la
-    tentative. `RUN` exige que chaque scénario ait été exercé **et retrouvé
-    dans la chaîne durable** : « exercé » sans « enregistré » n'est rien ;
+    tentative. `RUN` exige, par scénario prévu, une **issue durable et
+    relue** : des appels, et chacun relié PAR SON IDENTITÉ à une `answer`,
+    un `no_answer` ou un `discard`. Une ligne `plan` ne suffit pas — elle
+    est écrite AVANT que le scénario tourne, donc elle déclare une
+    intention et n'atteste aucun résultat ;
 33. **un résultat négatif poursuit la campagne**, classé, réconcilié, revenu
     plat. Ce qui l'arrête est l'INCONNU. La distinction est toute la
     doctrine : on continue sur une mauvaise mesure, jamais sur un doute ;
@@ -492,6 +495,19 @@ Six critères s'ajoutent aux vingt-neuf :
 35. **toute sortie réarme.** Campagne entière, blocage, exception ou
     interruption repassent par le même chemin, et aucun état terminal ne
     garde l'autorisation active.
+
+**Le round correctif.** Le contrôle qualité a nommé cinq défauts, tous
+exacts. L'issue de la porte de retrait était calculée et publiée sans
+qu'aucune trace n'atteigne le disque — le témoin n'était branché que si un
+lecteur de solde était injecté, ce qui n'arrivait jamais ; il est désormais
+dérivé du transport, et son absence vaut `NOT_RUN` **avant** l'ouverture.
+L'état armé était affirmé en dur dans une branche et observé dans l'autre :
+il est maintenant lu, et « non lu » vaut INCONNU, décision conservatrice
+`BLOCK`. La couverture se comptait sur les lignes `plan`, écrites d'avance :
+elle se compte sur la correspondance appel ↔ retour. Enfin la frontière
+reduce-only du port est bornée par la position relue au moment de l'envoi —
+un drapeau `reduce_only` avec une taille arbitraire ne suffit plus, et le
+dimensionnement reste à L2, qui le tient depuis sa propre lecture fraîche.
 
 **Ce que B2 a trouvé dans B1.** La mise à plat de L2 **minte** sa sortie :
 son identité porte l'instant du blocage, donc aucun plan ne peut la

@@ -1307,6 +1307,16 @@ def _departures(tree) -> list:"""},
                 raise ExecutionRefusal("""},
 
     {"property": "L3-PORT", "file": P,
+     "what": "un `reduce_only` devient un laissez-passer sans position",
+     "old": """            self._within_a_fresh_position(order)""",
+     "new": """            pass"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "la sortie non planifiée n'est plus bornée par la position lue",
+     "old": """        if net <= 0.0 or float(order.get("qty") or 0.0) > net + 1e-9:""",
+     "new": """        if False:"""},
+
+    {"property": "L3-PORT", "file": P,
      "what": "la sortie que L2 minte est refusée par la liste blanche",
      "old": """            intention = L2_EXIT""",
      "new": """            raise ExecutionRefusal("hors plan")"""},
@@ -1568,9 +1578,40 @@ def _departures(tree) -> list:"""},
                 self.recorder.plan_line("""},
 
     {"property": "L3-PILOTE", "file": B,
-     "what": "un scénario non enregistré compte quand même pour `RUN`",
-     "old": """        manquants = sorted(attendus - (exerces & set(relu["scenarios"])))""",
-     "new": """        manquants = sorted(attendus - exerces)"""},
+     "what": "un plan écrit d'avance passe pour un résultat",
+     "old": """            or relu["issues"].get(nom, {}).get("calls", 0) == 0
+            or relu["issues"].get(nom, {}).get("outstanding"))""",
+     "new": """            )"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "un appel resté sans retour n'empêche plus de conclure",
+     "old": """            if ligne["seq"] not in repondus:""",
+     "new": """            if False:"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "l'issue de la porte de retrait n'a plus à être écrite",
+     "old": """        if not ecrit:""",
+     "new": """        if False:"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "la porte de retrait perd son témoin",
+     "old": """            recorder=self.recorder, balance=self._balance)""",
+     "new": """            recorder=None, balance=None)"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "un adaptateur de retrait absent n'arrête plus l'ouverture",
+     "old": """        if self._withdrawal is None:""",
+     "new": """        if False:"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "l'état armé est affirmé au lieu d'être observé",
+     "old": """        return bool(garde.armed())""",
+     "new": """        return True"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "un coupe-circuit non observé laisse conclure `RUN`",
+     "old": """        if securite["armed"] is not True:""",
+     "new": """        if False:"""},
 
     {"property": "L3-PILOTE", "file": B,
      "what": "une chaîne illisible n'empêche plus de conclure `RUN`",

@@ -207,6 +207,13 @@ class ProbePort:
             # reduce-only RÉDUIT le risque, et §6.2 les laisse toutes
             # passer. Ce que la liste ferme est une OUVERTURE que personne
             # n'a spécifiée, et elle la ferme toujours.
+            # ET LA FRONTIÈRE EST RÉELLE, pas un drapeau. Un `reduce_only`
+            # à taille arbitraire suffirait sinon à faire passer n'importe
+            # quel ordre : on relit la position ACTUELLE et on refuse une
+            # sortie que l'exchange ne porte pas. Le DIMENSIONNEMENT reste
+            # à L2, qui le tient déjà depuis sa propre lecture fraîche ;
+            # ce qui est vérifié ici est une BORNE, et rien d'autre.
+            self._within_a_fresh_position(order)
             intention = L2_EXIT
         if order["cloid"] in self._sent:
             raise ExecutionRefusal(
@@ -291,6 +298,31 @@ class ProbePort:
             return {"outcome": UNKNOWN,
                     "why": "accusé jeté au port, règle du plan"}
         return brut
+
+    def _within_a_fresh_position(self, order) -> None:
+        """Une sortie non planifiée ne dépasse pas la position relue.
+
+        La lecture est FRAÎCHE et elle est faite ici : se fier à la taille
+        reçue reviendrait à croire l'appelant sur ce qu'il y a en face, et
+        c'est précisément ce dont on doute quand on se met à plat. Une
+        position illisible refuse la sortie — dimensionner sur une taille
+        qu'on ne sait pas lire, c'est ouvrir une position en croyant en
+        fermer une.
+        """
+        lu = self.snapshot()
+        if lu.get("outcome") != ACCEPTED:
+            raise ExecutionRefusal(
+                f"position illisible : une sortie non planifiée ne part pas "
+                f"sur une lecture qu'on ne tient pas")
+        net = 0.0
+        for ligne in lu.get("positions") or []:
+            if ligne.get("coin") == order.get("coin"):
+                net = abs(float(ligne.get("net") or 0.0))
+        if net <= 0.0 or float(order.get("qty") or 0.0) > net + 1e-9:
+            raise ExecutionRefusal(
+                f"sortie non planifiée de {order.get('qty')!r} sur "
+                f"{order.get('coin')!r} alors que la position relue vaut "
+                f"{net} — un `reduce_only` n'est pas un laissez-passer")
 
     def cancel(self, cloid: str, coin: str) -> dict:
         _demande, brut, _prouve = self._witnessed(

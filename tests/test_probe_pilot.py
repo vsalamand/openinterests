@@ -729,10 +729,13 @@ def test_refused_permission_is_the_other_exercised_result(tmp_path,
     blocage. On la lui donne, et on regarde ce qu'il en fait.
     """
     from openinterests.research.machine.prelive import PreLiveGate
+    # ON REMPLACE LA LECTURE DE LA RÉPONSE, PAS L'APPEL. Remplacer l'appel
+    # supprimerait la trace, et le pilote refuserait — à juste titre : une
+    # issue sans trace durable n'atteste rien.
     monkeypatch.setattr(
-        PreLiveGate, "withdrawal_is_refused",
-        lambda self: {"outcome": prelive.REFUSED_PERMISSION,
-                      "why": "refus dont la signature est déclarée"})
+        PreLiveGate, "_read",
+        lambda self, answer: {"outcome": prelive.REFUSED_PERMISSION,
+                              "why": "refus dont la signature est déclarée"})
     rapport = _campagne(tmp_path)["pilot"].run()
     assert rapport["withdrawal"]["outcome"] == prelive.REFUSED_PERMISSION
     assert rapport["verdict"] == PL.RUN
@@ -743,20 +746,35 @@ def test_refused_permission_is_the_other_exercised_result(tmp_path,
 
 @pytest.mark.parametrize("cas,adaptateur", [
     ("retrait accepté", lambda: {"status": "ok", "response": "withdrew"}),
-    ("adaptateur absent", None),
     ("adaptateur qui lève", "leve"),
 ])
 def test_an_accepted_or_unknown_withdrawal_blocks(tmp_path, cas, adaptateur):
     """`ACCEPTED` veut dire qu'un retrait est PARTI — le contraire de ce
     que cette frontière existe pour établir. `UNKNOWN` veut dire qu'on ne
-    sait pas. Une frontière qui ne rend pas de verdict n'en est pas une.
-    Les trois bloquent."""
+    sait pas. Une frontière qui ne rend pas de verdict n'en est pas une."""
     if adaptateur == "leve":
         def adaptateur():
             raise RuntimeError("l'adaptateur a lâché")
     rapport = _campagne(tmp_path, withdrawal=adaptateur)["pilot"].run()
     assert rapport["verdict"] == PL.BLOCK, cas
     assert rapport["safety"]["armed"] is True
+
+
+def test_a_missing_withdrawal_adapter_is_refused_before_the_campaign_opens(
+        tmp_path, monkeypatch):
+    """UNE DÉPENDANCE INDISPENSABLE QUI MANQUE SE DIT AVANT.
+
+    Sans adaptateur, la porte de retrait ne peut rien établir. Ouvrir
+    quand même publierait neuf scénarios et un trou — et le trou se lirait
+    comme une frontière franchie. La campagne ne s'ouvre pas.
+    """
+    ouverts = _transports_construits(monkeypatch)
+    piece = _campagne(tmp_path, withdrawal=None)
+    rapport = piece["pilot"].run()
+    assert rapport["verdict"] == PL.NOT_RUN
+    assert "adaptateur de retrait" in rapport["why"]
+    assert ouverts == [] and piece["double"].orders == []
+    assert not piece["attempts"].exists()
 
 
 def test_no_real_withdrawal_exists_in_this_unit(tmp_path):
@@ -856,7 +874,8 @@ def test_a_missing_directory_publishes_nothing(tmp_path):
     """Et un répertoire absent ne publie rien du tout — « je ne peux pas
     lire » n'est pas « il n'y a rien »."""
     relu = PL.read_attempt(tmp_path / "jamais-ouverte")
-    assert relu == {"chain": False, "scenarios": [], "lines": 0}
+    assert relu == {"chain": False, "scenarios": [], "issues": {},
+                    "lines": 0}
 
 
 def test_every_exchange_body_lives_in_the_transcript_not_in_memory(tmp_path):
@@ -870,8 +889,14 @@ def test_every_exchange_body_lives_in_the_transcript_not_in_memory(tmp_path):
               .read_text(encoding="utf-8").splitlines() if l]
     reponses = [l for l in lignes if l["kind"] == "answer"]
     appels = [l for l in lignes if l["kind"] == "call"]
-    assert len(reponses) >= len(appels) - 1
     assert all("body" in l and "body_sha256" in l for l in reponses)
+    # CHAQUE APPEL EST RELIÉ PAR SON IDENTITÉ, et aucune tolérance ne
+    # repose sur un nombre de lignes : une inégalité large laisserait
+    # passer un appel orphelin sans jamais dire lequel.
+    rendus = {l["call_seq"] for l in lignes
+              if l["kind"] in ("answer", "no_answer", "discard")}
+    orphelins = [l["seq"] for l in appels if l["seq"] not in rendus]
+    assert orphelins == [], orphelins
 
 
 # ============================================================================
@@ -893,8 +918,13 @@ def test_no_sentinel_secret_reaches_any_output(tmp_path, capsys,
     piece = _campagne(tmp_path)
     rapport = piece["pilot"].run()
 
+    # UNE SEULE CAPTURE. `readouterr()` VIDE le tampon : appelé deux fois
+    # sur la même ligne, le second ne trouve plus rien, et l'assertion sur
+    # `stderr` portait en réalité sur une chaîne vide. Une clé fuitée sur
+    # `stderr` serait passée sous ce test.
+    capture = capsys.readouterr()
     sorties = [json.dumps(rapport, ensure_ascii=False),
-               capsys.readouterr().out, capsys.readouterr().err,
+               capture.out, capture.err,
                (piece["pilot"].directory / "transcript.jsonl")
                .read_text(encoding="utf-8"),
                piece["journal"].read_text(encoding="utf-8"),
@@ -1044,3 +1074,162 @@ def test_a_final_flatten_that_is_not_flat_forbids_run(tmp_path, monkeypatch):
     rapport = piece["pilot"].run()
     assert rapport["verdict"] == PL.BLOCK
     assert "mise à plat finale" in rapport["why"]
+
+
+# ============================================================================
+# LE ROUND CORRECTIF — CE QUE LE CONTRÔLE QUALITÉ A NOMMÉ
+# ============================================================================
+
+def test_the_withdrawal_gate_leaves_its_call_and_its_answer_on_disk(tmp_path):
+    """AUCUNE ISSUE CALCULÉE NE VIT SEULEMENT EN MÉMOIRE.
+
+    La porte est la dernière frontière avant l'exchange. Publier son issue
+    sans que le fichier la porte reviendrait à l'affirmer : elle
+    disparaîtrait au redémarrage, et personne ne pourrait la refaire.
+    """
+    piece = _campagne(tmp_path)
+    rapport = piece["pilot"].run()
+    lignes = [json.loads(l) for l
+              in (piece["pilot"].directory / "transcript.jsonl")
+              .read_text(encoding="utf-8").splitlines() if l]
+    appels = [l for l in lignes
+              if l["kind"] == "call" and l["verb"] == "withdraw"]
+    assert len(appels) == 1, "l'appel de retrait n'est pas sur le disque"
+    rendus = {l["call_seq"] for l in lignes
+              if l["kind"] in ("answer", "no_answer")}
+    assert appels[0]["seq"] in rendus, "sa réponse n'est pas sur le disque"
+    assert rapport["withdrawal"]["outcome"] in PL.EXERCISED_GATE
+
+
+def test_an_armed_state_that_was_not_observed_is_never_published_as_true(
+        tmp_path, monkeypatch):
+    """UN ÉTAT QU'ON N'A PAS LU N'EST PAS UN FAIT.
+
+    Non observé, il vaut INCONNU — et la décision opérationnelle sur un
+    inconnu est conservatrice : la campagne bloque. Publier `armed: true`
+    sans avoir regardé ferait d'une hypothèse un fait, sur le seul état
+    dont personne ne doit jamais douter.
+    """
+    piece = _campagne(tmp_path)
+    # L'ÉTAT N'EST PAS LISIBLE. On remplace l'OBSERVATION, pas l'acte
+    # d'armer : remplacer l'acte ferait tomber la mise à plat elle-même, et
+    # le test mesurerait autre chose.
+    monkeypatch.setattr(PL, "_observed", lambda garde: None)
+    rapport = piece["pilot"].run()
+    assert rapport["safety"]["armed"] is None
+    assert rapport["verdict"] == PL.BLOCK
+    assert "non observé" in rapport["why"]
+
+
+def test_a_plan_line_alone_is_not_an_issue(tmp_path, monkeypatch):
+    """UN PLAN ÉCRIT D'AVANCE DÉCLARE UNE INTENTION.
+
+    Il est écrit AVANT que le scénario tourne ; compter la couverture
+    dessus revenait à vérifier qu'on avait prévu ce qu'on avait prévu. Ce
+    qui atteste une issue est la correspondance : chaque `call` relié par
+    son identité à un retour.
+    """
+    from openinterests.research.machine import transcript as T
+    vrai = T.Recorder.answer
+    borne = {"actif": False}
+
+    def _perd_la_reponse(self, *, call_seq, capture, body):
+        # ON NE PERD QUE LA RÉPONSE D'UNE LECTURE DE STATUT. Perdre celle
+        # du prix de marque ferait refuser l'ouverture — un autre défaut,
+        # et le test ne mesurerait plus la correspondance.
+        verbe = next((l.get("verb") for l in self._lines
+                      if l.get("seq") == call_seq), None)
+        if borne["actif"] and verbe == "orderStatus":
+            return None
+        return vrai(self, call_seq=call_seq, capture=capture, body=body)
+
+    original = PL.PROCEDURES["C1c"]
+
+    def _perd_pendant_c1c(p, step):
+        borne["actif"] = True
+        try:
+            return original(p, step)
+        finally:
+            borne["actif"] = False
+
+    monkeypatch.setattr(T.Recorder, "answer", _perd_la_reponse)
+    monkeypatch.setattr(PL, "PROCEDURES", {**PL.PROCEDURES,
+                                           "C1c": _perd_pendant_c1c})
+    piece = _campagne(tmp_path)
+    rapport = piece["pilot"].run()
+
+    assert "C1c" in rapport["recorded"], "la ligne `plan` est bien là"
+    assert rapport["issues"]["C1c"]["outstanding"], "aucune trace ouverte"
+    assert rapport["verdict"] == PL.BLOCK
+    assert "sans issue durable" in rapport["why"]
+
+
+def test_an_exit_that_no_fresh_position_backs_never_reaches_the_exchange(
+        tmp_path):
+    """LA FRONTIÈRE REDUCE-ONLY EST RÉELLE, PAS UN DRAPEAU.
+
+    Une sortie non planifiée est bornée par la position que l'exchange
+    rend MAINTENANT. Le dimensionnement reste à L2, qui le tient depuis sa
+    propre lecture ; ce qui est vérifié au port est qu'aucune taille
+    arbitraire ne passe sous couvert de `reduce_only`.
+    """
+    from openinterests.research.machine.probe_port import ProbePort
+    from openinterests.research.machine import transcript as T
+    from openinterests.research.machine.wiring import Wiring
+
+    double = ExchangeDouble()
+    sonde = _probe()
+    transport = Wiring(network="testnet", account_address=ACCOUNT,
+                       signer=double, http=double).transport
+    temoin = T.Recorder(directory=tmp_path / "t", code_sha256="a" * 40,
+                        plan_sha256="b" * 64, policy_sha256="c" * 64,
+                        network="testnet", account=ACCOUNT, run="r",
+                        attempt="1")
+    port = ProbePort(transport=transport, recorder=temoin, plan=sonde.plan)
+
+    with pytest.raises(ExecutionRefusal) as leve:
+        port.place({"cloid": "0xsortieinventee", "coin": "ETH", "side": -1,
+                    "qty": 999.0, "reduce_only": True})
+
+    assert "laissez-passer" in str(leve.value)
+    assert double.markets == [] and double.orders == []
+
+
+def test_the_observation_of_the_armed_state_reads_and_never_asserts():
+    """`_observed` LIT, et rend `None` quand elle ne peut pas.
+
+    C'est la fonction qui sépare un fait d'une hypothèse : la faire rendre
+    `True` sans regarder replacerait l'affirmation exactement là où le
+    contrôle qualité l'avait trouvée.
+    """
+    class GardeQuiRepond:
+        def armed(self):
+            return False
+
+    class GardeIllisible:
+        def armed(self):
+            raise OSError("journal illisible")
+
+    assert PL._observed(GardeQuiRepond()) is False
+    assert PL._observed(GardeIllisible()) is None
+
+
+def test_a_withdrawal_gate_whose_trace_cannot_be_written_blocks(
+        tmp_path, monkeypatch):
+    """L'ISSUE EST ÉCRITE, PUIS RELUE. Écrire sans relire reviendrait à
+    croire qu'on a écrit ; c'est la relecture qui l'établit, et son absence
+    arrête la campagne au lieu de publier une frontière qu'on n'a pas."""
+    from openinterests.research.machine import transcript as T
+    vrai = T.write_durably
+
+    def _le_disque_refuse_le_retrait(path, text, *a, **k):
+        # LA LIGNE DU RETRAIT N'ATTEINT PAS LE DISQUE. Tout le reste passe :
+        # ce qu'on mesure est la relecture, pas une panne générale.
+        if '"withdraw"' in text and "transcript" in str(path):
+            return None
+        return vrai(path, text, *a, **k)
+
+    monkeypatch.setattr(T, "write_durably", _le_disque_refuse_le_retrait)
+    rapport = _campagne(tmp_path)["pilot"].run()
+    assert rapport["verdict"] == PL.BLOCK
+    assert "aucune trace durable" in rapport["why"]

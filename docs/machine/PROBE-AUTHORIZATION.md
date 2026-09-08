@@ -113,8 +113,10 @@ l'état dans lequel une campagne précédente laisse le journal.
 5. Il met à plat par `safety.py`, et **réarme**. Toute sortie — campagne
    entière, blocage, exception, interruption — passe par le même chemin :
    aucun état terminal ne garde l'autorisation active.
-6. Il relit le répertoire et publie. `RUN` veut dire **« entièrement exercé
-   et enregistré »**, jamais « l'API est validée » et jamais `PASS`.
+6. Il relit le répertoire et publie. `RUN` exige, par scénario prévu, une
+   **issue durable et relue** — des appels, chacun relié par son identité à
+   une réponse ou à une absence de réponse explicite. Il ne veut jamais dire
+   « l'API est validée », et jamais `PASS`.
 
 Un scénario dont le prédicat est **faux** est un **résultat** : classé,
 réconcilié, revenu plat, il laisse la campagne continuer. Ce qui l'arrête

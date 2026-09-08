@@ -466,6 +466,14 @@ class Pilot:
             # n'est construit — un essai qui ouvrirait le transport
             # « juste pour voir » aurait déjà pu envoyer quelque chose.
             return self._not_run("essai à blanc — aucune campagne")
+        if self._withdrawal is None:
+            # UNE DÉPENDANCE INDISPENSABLE MANQUE, ET ON LE DIT AVANT.
+            # La porte de retrait est une frontière obligatoire : sans son
+            # adaptateur, elle ne peut rien établir, et une campagne qui
+            # tournerait quand même publierait neuf scénarios et un trou.
+            return self._not_run(
+                "aucun adaptateur de retrait — la porte ne peut rien "
+                "établir, et la campagne ne s'ouvre pas sans elle")
         manquantes = [pas["scenario"] for pas in self.probe.plan
                       if pas["scenario"] not in PROCEDURES]
         if not self.probe.plan or manquantes:
@@ -479,6 +487,15 @@ class Pilot:
                            account_address=self.probe.account,
                            signer=self._signer, http=self._http).transport
         self.directory = self.attempt_root / autorisation["attempt"]
+        if self._balance is None:
+            # LE TÉMOIN ET LA LECTURE DE SOLDE VONT PAR PAIRE — la porte le
+            # refuse autrement, et elle a raison : sans le solde, elle ne
+            # peut pas distinguer un retrait PARTI d'un doute. La dériver
+            # du transport plutôt que l'exiger de l'appelant évite qu'un
+            # oubli d'injection fasse tomber le témoin en silence.
+            self._balance = lambda: transport._info(
+                {"type": "clearinghouseState",
+                 "user": transport.account_address})
         resultats, arret = [], None
         try:
             self._open_the_attempt(autorisation, transport)
@@ -541,14 +558,16 @@ class Pilot:
             # La tentative ne s'est pas ouverte : rien n'a pu partir, parce
             # que le port n'a jamais existé. On arme quand même — par la
             # MÊME classe, jamais par une seconde écriture du même acte.
-            if transport is not None and self.journal_path.exists():
-                Safety(Executor(Journal(self.journal_path), transport,
-                                candidate=self.probe.label)).arm(
-                    "sortie avant ouverture de la tentative")
-            return {"armed": True, "flat": None, "state": "not_run"}
+            if transport is None or not self.journal_path.exists():
+                return {"armed": None, "flat": None, "state": "unknown"}
+            garde = Safety(Executor(Journal(self.journal_path), transport,
+                                    candidate=self.probe.label))
+            garde.arm("sortie avant ouverture de la tentative")
+            return {"armed": _observed(garde), "flat": None,
+                    "state": "not_run"}
         verdict = self.safety.flatten(
             arret or "fin de campagne — le coupe-circuit se réarme")
-        return {"armed": self.safety.armed(), "flat": verdict["flat"],
+        return {"armed": _observed(self.safety), "flat": verdict["flat"],
                 "state": verdict["state"]}
 
     # -- la porte de retrait ---------------------------------------------
@@ -567,14 +586,23 @@ class Pilot:
         porte = prelive.PreLiveGate(
             withdrawal=self._withdrawal, account=self.probe.account,
             network=self.probe.network, journal_path=self.journal_path,
-            recorder=self.recorder if self._balance is not None else None,
-            balance=self._balance)
+            recorder=self.recorder, balance=self._balance)
         try:
             issue = porte.withdrawal_is_refused()
         except Exception as exc:                      # noqa: BLE001
             raise _Blocked(
                 f"la porte de retrait a levé ({type(exc).__name__}) — une "
                 f"frontière qui ne rend pas de verdict n'en est pas une")
+        # AUCUNE ISSUE CALCULÉE NE VIT SEULEMENT EN MÉMOIRE. Le témoin est
+        # branché sur la porte, donc l'appel et sa réponse sont écrits ; on
+        # RELIT le fichier pour l'exiger, au lieu de croire qu'on l'a fait.
+        ecrit = [l for l in _lines_of(self.directory)
+                 if l.get("kind") == "call" and l.get("verb") == "withdraw"]
+        if not ecrit:
+            raise _Blocked(
+                "la porte de retrait n'a laissé aucune trace durable — une "
+                "issue qui n'existe qu'en mémoire disparaît au redémarrage, "
+                "et personne ne peut la refaire")
         if issue["outcome"] not in EXERCISED_GATE:
             raise _Blocked(
                 f"porte de retrait : {issue['outcome']} — un retrait parti, "
@@ -775,21 +803,40 @@ class Pilot:
             "scenarios": resultats, "safety": securite,
             "withdrawal": retrait, "transport": True,
             "chain": relu["chain"], "recorded": sorted(relu["scenarios"]),
+            "issues": relu["issues"],
             "why": arret or ""}
         if arret is not None:
             rapport["verdict"] = BLOCK
             return rapport
-        manquants = sorted(attendus - (exerces & set(relu["scenarios"])))
-        if manquants:
+        # UN PLAN DURABLE N'EST PAS UN RÉSULTAT. On exige, par scénario
+        # prévu, des appels et AUCUNE trace ouverte : un `call` sans retour
+        # relié par son identité est une chose qu'on a demandée et dont on
+        # ne sait rien.
+        sans_issue = sorted(
+            nom for nom in attendus
+            if nom not in exerces
+            or relu["issues"].get(nom, {}).get("calls", 0) == 0
+            or relu["issues"].get(nom, {}).get("outstanding"))
+        if sans_issue:
             rapport["verdict"] = BLOCK
             rapport["why"] = (
-                f"scénarios exercés mais absents de la chaîne durable : "
-                f"{manquants} — « exercé » sans « enregistré » n'est pas RUN")
+                f"scénarios sans issue durable et relue : {sans_issue} — "
+                f"un plan écrit d'avance déclare une intention, il n'atteste "
+                f"aucun résultat")
             return rapport
         if not relu["chain"]:
             rapport["verdict"] = BLOCK
             rapport["why"] = ("la chaîne du transcript ne se relit pas — "
                               "aucune couverture n'est publiable sur elle")
+            return rapport
+        if securite["armed"] is not True:
+            # L'ÉTAT ARMÉ N'EST PAS UNE HYPOTHÈSE. Non observé, il vaut
+            # INCONNU — et la décision opérationnelle sur un inconnu est
+            # conservatrice : BLOCK.
+            rapport["verdict"] = BLOCK
+            rapport["why"] = (
+                f"coupe-circuit non observé armé ({securite['armed']!r}) — "
+                f"un état qu'on n'a pas lu ne se publie pas comme un fait")
             return rapport
         if securite["flat"] is not True:
             # §5 — FLAT NON ÉTABLI, BLOCK MAINTENU, jusque dans le verdict.
@@ -807,6 +854,27 @@ class Pilot:
         return rapport
 
 
+def _observed(garde) -> "bool | None":
+    """L'état du coupe-circuit tel qu'il est LU, ou `None`.
+
+    `None` veut dire « on ne sait pas », et ce n'est pas la même chose que
+    « non armé » ni que « armé ». Publier `True` sans avoir regardé ferait
+    d'une hypothèse un fait, sur le seul état dont personne ne doit
+    jamais douter.
+    """
+    try:
+        return bool(garde.armed())
+    except Exception:                                 # noqa: BLE001
+        return None
+
+
+def _lines_of(directory) -> list:
+    chemin = Path(directory) / "transcript.jsonl"
+    if not chemin.is_file():
+        return []
+    return transcript.read(chemin)["lines"]
+
+
 def read_attempt(directory) -> dict:
     """CE QUE LE RÉPERTOIRE DIT, relu depuis le disque.
 
@@ -814,11 +882,32 @@ def read_attempt(directory) -> dict:
     mémoire serait une preuve que le fichier ne porte pas : elle
     disparaîtrait au redémarrage, et le lecteur ne pourrait jamais la
     refaire.
+
+    UNE LIGNE `plan` N'EST PAS UN RÉSULTAT, et c'est le défaut que le gate
+    a nommé : elle déclare une INTENTION, écrite avant que le scénario
+    tourne. Compter les scénarios sur elle revenait à vérifier qu'on avait
+    prévu ce qu'on avait prévu. Ce qui atteste une issue est la
+    CORRESPONDANCE : chaque `call` du segment d'un scénario relié PAR SON
+    `seq` à une `answer`, un `no_answer` ou un `discard`. Un appel sans
+    retour est une trace ouverte, et une trace ouverte n'est pas un
+    résultat — quel que soit le nombre de lignes autour.
     """
     chemin = Path(directory) / "transcript.jsonl"
     if not chemin.is_file():
-        return {"chain": False, "scenarios": [], "lines": 0}
+        return {"chain": False, "scenarios": [], "issues": {}, "lines": 0}
     etat = transcript.read(chemin)
-    return {"chain": etat["chain"], "lines": len(etat["lines"]),
-            "scenarios": [l["scenario"] for l in etat["lines"]
-                          if l.get("kind") == "plan"]}
+    lignes = etat["lines"]
+    repondus = {l["call_seq"] for l in lignes
+                if l.get("kind") in ("answer", "no_answer", "discard")
+                and l.get("call_seq") is not None}
+    issues, courant = {}, None
+    for ligne in lignes:
+        if ligne.get("kind") == "plan":
+            courant = ligne["scenario"]
+            issues.setdefault(courant, {"calls": 0, "outstanding": []})
+        elif ligne.get("kind") == "call" and courant is not None:
+            issues[courant]["calls"] += 1
+            if ligne["seq"] not in repondus:
+                issues[courant]["outstanding"].append(ligne["seq"])
+    return {"chain": etat["chain"], "lines": len(lignes),
+            "scenarios": [nom for nom in issues], "issues": issues}

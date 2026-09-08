@@ -1165,5 +1165,9 @@ def test_an_opening_outside_the_plan_is_still_refused(tmp_path):
     with pytest.raises(ExecutionRefusal) as leve:
         port.place({"cloid": "0xdeadbeef", "coin": "ETH", "side": 1,
                     "qty": 0.01, "reduce_only": False})
-    assert "plan" in str(leve.value)
+    # ET LE REFUS NOMME LE PLAN. Sans cela, une ouverture hors plan tomberait
+    # plus loin, sur la borne de position d'une SORTIE — un refus juste pour
+    # une raison fausse, et l'ouverture redeviendrait permise le jour où une
+    # position existe.
+    assert "OUVERTURE" in str(leve.value) and "plan" in str(leve.value)
     assert double.orders == [] and double.markets == []
