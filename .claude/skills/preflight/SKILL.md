@@ -55,10 +55,22 @@ Le verdict se lit dans le job **`qa / qa` du run `tests.yml`** :
 
 Aucun auto-merge. Livrer, rapporter, attendre l'arbitrage.
 
-## Dette déclarée — fermée par la tranche 2
+## Ce que le gate tient APRÈS le push, et pas avant
 
-Le préflight complet (correspondance chemin → test d'effet, doubles
-stricts, tests non vacuaires, scan de secrets, artefacts générés vérifiés
-mécaniquement, morceaux QA réels ≤ `budget_semantique`) arrive avec la
-réforme du gate. Aujourd'hui ces propriétés sont tenues par le gate QA
-après le push, pas avant.
+Depuis la réforme du 2026-09-08, ces propriétés sont vérifiées, mais par
+le gate QA une fois la suite passée :
+
+- **artefacts générés** — jamais relus par un modèle, vérifiés
+  mécaniquement (empreintes, gardes nommés, **zéro survivante**) ;
+- **morceaux de revue ≤ 6** — au-delà, refus sur la forme, aucun appel ;
+- **sévérité** — seul un BLOCKER rend le check rouge ; un `[BLOCKER]` suivi
+  d'un `PASS` est lu comme un blocage ;
+- **coût** — l'usage Anthropic du passage est publié avec le verdict.
+
+**Dette déclarée, à fermer avant le premier checkpoint externe** : porter
+ces contrôles AVANT le push (correspondance chemin → test d'effet, doubles
+stricts, tests non vacuaires, scan de secrets, morceaux réels ≤
+`budget_semantique`, compteur des trois échecs). Ils demandent plus de 300
+lignes de production, donc une tranche à eux : le plafond du cadrage
+l'exige, et le contourner ici contredirait la règle que ce Skill fait
+appliquer.

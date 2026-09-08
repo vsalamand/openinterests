@@ -681,13 +681,28 @@ def test_every_file_appears_exactly_once_across_the_chunks():
     assert len(vus) == len(set(vus))
 
 
-def test_nothing_is_lost_or_duplicated_and_the_order_holds():
-    """Recoller les morceaux doit rendre le diff, à l'octet près et dans
-    l'ordre : une revue qui lit autre chose que ce qui est livré ne juge
-    pas la livraison."""
+def test_nothing_is_lost_or_duplicated_and_the_sections_keep_their_order():
+    """Recoller les morceaux doit rendre le diff À L'OCTET PRÈS.
+
+    LE NOM DE CE TEST A CHANGÉ AVEC LA PRÉMISSE, ET LA FORCE N'A PAS BOUGÉ.
+    Le découpage sémantique RÉORDONNE délibérément : un module voyage avec
+    son test, et deux petites unités se rangent dans le même sac. La
+    concaténation des morceaux dans l'ordre où ils sont envoyés ne rend donc
+    plus le diff — c'est voulu, et ce serait le cacher que de garder une
+    assertion qui ne mesure plus rien.
+
+    Ce qui ne bouge pas : aucune ligne perdue, dupliquée ni tronquée. On le
+    vérifie sur les SECTIONS que chaque morceau déclare porter, remises à
+    leur place. Une revue qui lirait autre chose que ce qui est livré ne
+    jugerait pas la livraison, et ce test le dirait toujours.
+    """
     body = _fake_diff([("a.py", 7_000), ("b.py", 7_000), ("c.py", 7_000),
                        ("d.py", 2_000)])
-    assert "".join(c["primary"] for c in qa.split_diff(body)) == body
+    morceaux = qa.split_diff(body)
+    sections = sorted(s for m in morceaux for s in m["sections"])
+    assert "".join(texte for _, texte in sections) == body
+    assert len(sections) == len(set(debut for debut, _ in sections)), \
+        "une section apparaît deux fois"
 
 
 def test_a_single_file_larger_than_the_limit_is_split_not_refused():
@@ -828,19 +843,29 @@ def _primaire(morceaux) -> str:
     [(f"f{n}.py", 4_000) for n in range(9)],
     [("a.py", 17_900), ("b.py", 200)],
 ])
-def test_the_new_splitter_is_the_old_one_when_every_file_fits(cas):
+def test_the_new_splitter_shows_the_model_exactly_what_the_old_one_showed(
+        cas):
     """L'ORACLE, ET C'EST LUI QUI PERMET DE MERGER CETTE PR.
 
     Cette livraison modifie son propre juge. La circularité se neutralise en
-    prouvant que sur un diff dont chaque fichier tient sous le plafond — le
-    cas du diff de cette PR — l'ancien et le nouveau découpeur rendent
-    EXACTEMENT les mêmes morceaux : le juge candidat juge alors comme
-    l'aurait fait le juge en place.
+    prouvant que le juge candidat montre au modèle EXACTEMENT les mêmes
+    octets que le juge en place — le même diff, aux mêmes frontières de
+    fichier, sans une ligne de plus ni de moins.
+
+    CE QUI A CHANGÉ DEPUIS LA VERSION PRÉCÉDENTE DE CET ORACLE : il exigeait
+    la même LISTE de morceaux. Le découpage sémantique regroupe autrement
+    par construction, donc cette égalité-là ne peut plus tenir et la
+    conserver reviendrait à interdire la réforme au nom d'un test qui
+    mesurait l'implémentation, pas la propriété. L'égalité des octets
+    montrés, elle, tient — et c'est elle qui neutralise la circularité.
     """
     body = _fake_diff(cas)
-    assert [m["primary"] for m in qa.split_diff(body)] == \
-        _ancien_split_diff(body)
-    assert all(m["context"] == "" for m in qa.split_diff(body))
+    morceaux = qa.split_diff(body)
+    montre = "".join(texte for _, texte in
+                     sorted(s for m in morceaux for s in m["sections"]))
+    assert montre == "".join(_ancien_split_diff(body)) == body
+    assert all(m["context"] == "" for m in morceaux)
+    assert all(len(qa.morceau_text(m)) <= qa.MAX_DIFF_CHARS for m in morceaux)
 
 
 # -- 2. les trois tailles réelles du lot bloqué -------------------------------
@@ -1042,3 +1067,274 @@ def test_the_full_stat_travels_with_every_part(monkeypatch):
     assert len(briefs) > 1, "le fichier n'a pas été découpé en parties"
     assert all("## Forme du changement" in b for b in briefs)
     assert all("gros.py | 900" in b for b in briefs)
+
+
+# ============================================================================
+# LES ARTEFACTS GÉNÉRÉS NE SONT PLUS RELUS PAR UN MODÈLE
+# ============================================================================
+#
+# Mesuré sur l'unité B2 (#438) : sur 25 morceaux, NEUF étaient des fragments
+# de `docs/machine/MUTATION-EXECUTION.json` — 153 278 caractères, 47 % du
+# volume envoyé au modèle. Les neuf verdicts rendus disent tous la même
+# chose : « fichier de données généré, je ne peux rien conclure de ce
+# fragment ». Neuf appels payés pour neuf non-réponses.
+#
+# CE QUI LES REMPLACE N'EST PAS RIEN : c'est une vérification MÉCANIQUE, et
+# elle est plus forte que la lecture. Un modèle qui lit 1 308 lignes de
+# compteurs ne peut pas dire si l'artefact a été mesuré sur CE code ; une
+# empreinte sha256 le dit, et elle ne se fatigue pas.
+#
+# L'EXCLUSION EST DONC CONDITIONNELLE. Un artefact retiré de la revue dont
+# plus personne ne vérifie la fraîcheur est strictement pire qu'un artefact
+# relu : le registre NOMME ses gardes, et le gate refuse d'exclure ce que
+# plus rien ne garde.
+
+import json as _json
+import shutil as _shutil
+
+
+def _depot_artefact(tmp_path, *, gardes=True, survivante=False):
+    """Un arbre minimal portant l'artefact et le fichier de test qui le
+    garde. Ni doublure ni monkeypatch : le gate lit de vrais fichiers."""
+    (tmp_path / "docs" / "machine").mkdir(parents=True)
+    (tmp_path / "tests").mkdir()
+    artefact = {
+        "generated": "2026-09-08T00:00:00Z",
+        "measured_on": {"execution.py": "0" * 64},
+        "survivors": [],
+        "results": [{"property": "P", "detected": not survivante,
+                     "tests_that_fell": ["t"], "result": "1 failed"}],
+    }
+    (tmp_path / "docs/machine/MUTATION-EXECUTION.json").write_text(
+        _json.dumps(artefact), encoding="utf-8")
+    corps = "\n".join(f"def {nom}(): pass"
+                      for nom in qa.ARTEFACTS_MECANIQUES[
+                          "docs/machine/MUTATION-EXECUTION.json"][1])
+    (tmp_path / "tests/test_execution_core.py").write_text(
+        corps if gardes else "def test_autre_chose(): pass\n",
+        encoding="utf-8")
+    return tmp_path
+
+
+def _diff_avec_artefact(taille=40_000):
+    corps = "".join(f'+  "ligne {i}": {i},\n' for i in range(taille // 20))
+    return (
+        "diff --git a/src/openinterests/research/machine/probe.py "
+        "b/src/openinterests/research/machine/probe.py\n"
+        "--- a/src/openinterests/research/machine/probe.py\n"
+        "+++ b/src/openinterests/research/machine/probe.py\n@@\n"
+        "+def sonde():\n+    return 1\n"
+        "diff --git a/docs/machine/MUTATION-EXECUTION.json "
+        "b/docs/machine/MUTATION-EXECUTION.json\n"
+        "--- a/docs/machine/MUTATION-EXECUTION.json\n"
+        "+++ b/docs/machine/MUTATION-EXECUTION.json\n@@\n" + corps)
+
+
+def test_a_generated_artefact_never_reaches_the_model(tmp_path):
+    repo = _depot_artefact(tmp_path)
+    vus, lines = [], []
+    rc = qa.run_qa(diff=_diff_avec_artefact(), repo=repo,
+                   call=lambda p, b: vus.append(b) or f"{qa.VERDICT_LINE} {qa.PASS}",
+                   out=lines.append)
+    assert rc == 0, "\n".join(lines)
+    envoye = "\n".join(vus)
+    assert "MUTATION-EXECUTION" not in envoye, \
+        "l'artefact généré est parti au modèle"
+    assert '"ligne 100"' not in envoye
+    assert "probe.py" in envoye, "le code réel n'est plus relu"
+
+
+def test_what_was_not_sent_is_named_with_who_checks_it_instead(tmp_path):
+    """Une exclusion muette est indiscernable d'un oubli. Le journal dit ce
+    qui n'a pas été envoyé ET qui le vérifie à la place — sinon personne ne
+    peut contester le silence."""
+    repo = _depot_artefact(tmp_path)
+    lines = []
+    qa.run_qa(diff=_diff_avec_artefact(), repo=repo,
+              call=lambda p, b: f"{qa.VERDICT_LINE} {qa.PASS}",
+              out=lines.append)
+    texte = "\n".join(lines)
+    assert "docs/machine/MUTATION-EXECUTION.json" in texte
+    assert "test_the_mutation_artefact_was_measured_on_this_exact_code" in texte
+
+
+def test_an_artefact_whose_guard_vanished_is_refused_before_any_call(tmp_path):
+    repo = _depot_artefact(tmp_path, gardes=False)
+    calls, lines = [], []
+    rc = qa.run_qa(diff=_diff_avec_artefact(), repo=repo,
+                   call=lambda p, b: calls.append(b) or "PASS",
+                   out=lines.append)
+    texte = "\n".join(lines)
+    assert rc == 1, texte
+    assert qa.BLOCK in texte
+    assert "test_the_mutation_artefact_was_measured_on_this_exact_code" in texte
+    assert calls == [], "le gate a payé un modèle sur un artefact non gardé"
+
+
+def test_a_surviving_mutation_blocks_before_any_call(tmp_path):
+    """« 0 survivante » est la seule lecture qui vaut. Une survivante est un
+    défaut qui peut revenir sans qu'un test tombe — un BLOCKER, et il tombe
+    avant le premier appel parce qu'aucune relecture ne le rattrape."""
+    repo = _depot_artefact(tmp_path, survivante=True)
+    calls, lines = [], []
+    rc = qa.run_qa(diff=_diff_avec_artefact(), repo=repo,
+                   call=lambda p, b: calls.append(b) or "PASS",
+                   out=lines.append)
+    texte = "\n".join(lines)
+    assert rc == 1, texte
+    assert "survivante" in texte.lower()
+    assert calls == []
+
+
+def test_an_untouched_artefact_is_not_checked(tmp_path):
+    """Le gate juge une LIVRAISON. Un artefact que le diff ne touche pas
+    n'est pas son affaire : l'exiger ferait bloquer toute livraison
+    étrangère à la campagne sur un fichier qu'elle n'a pas écrit."""
+    repo = _depot_artefact(tmp_path, gardes=False, survivante=True)
+    diff = ("diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@\n+x\n")
+    lines = []
+    rc = qa.run_qa(diff=diff, repo=repo,
+                   call=lambda p, b: f"{qa.VERDICT_LINE} {qa.PASS}",
+                   out=lines.append)
+    assert rc == 0, "\n".join(lines)
+
+
+# ============================================================================
+# LE DÉCOUPAGE DEVIENT SÉMANTIQUE — une unité, ses tests, ses documents
+# ============================================================================
+
+def test_a_unit_travels_with_its_direct_tests(tmp_path):
+    """Juger `probe_pilot.py` dans un morceau et `test_probe_pilot.py` dans
+    un autre, c'est demander deux fois « ce test tomberait-il ? » à deux
+    lecteurs dont aucun ne voit les deux moitiés. La question 5 de la
+    grille EXIGE de voir le code et son test ensemble."""
+    diff = "".join(
+        f"diff --git a/{p} b/{p}\n--- a/{p}\n+++ b/{p}\n@@\n+ligne\n"
+        for p in ("src/openinterests/research/machine/probe_pilot.py",
+                  "tests/test_probe_pilot.py",
+                  "src/openinterests/research/machine/safety.py",
+                  "tests/test_safety.py"))
+    vus = []
+    qa.run_qa(diff=diff, repo=tmp_path,
+              call=lambda p, b: vus.append(b) or f"{qa.VERDICT_LINE} {qa.PASS}",
+              out=lambda s: None)
+    ensemble = next(b for b in vus if "probe_pilot.py" in b)
+    assert "test_probe_pilot.py" in ensemble
+
+
+def test_more_than_six_chunks_is_refused_on_shape_before_any_call(tmp_path):
+    """Le plafond du mandat : six morceaux par passage. Au-delà, le gate ne
+    juge pas le contenu — il refuse la FORME, et il le fait sans payer un
+    seul appel. C'est la seule place où l'économie se joue encore."""
+    diff = "".join(
+        f"diff --git a/u{i}/m{i}.py b/u{i}/m{i}.py\n--- a/u{i}/m{i}.py\n"
+        f"+++ b/u{i}/m{i}.py\n@@\n" + "".join(f"+{'x' * 60}\n" for _ in range(300))
+        for i in range(9))
+    calls, lines = [], []
+    rc = qa.run_qa(diff=diff, repo=tmp_path,
+                   call=lambda p, b: calls.append(b) or "PASS",
+                   out=lines.append)
+    texte = "\n".join(lines)
+    assert rc == 1, texte
+    assert "morceaux" in texte and str(qa.MAX_MORCEAUX) in texte
+    assert calls == [], "le gate a payé un modèle sur un lot irrelisible"
+
+
+def test_nothing_is_lost_when_the_chunks_are_regrouped(tmp_path):
+    """LE GROUPEMENT RÉORDONNE ; IL NE PERD RIEN.
+
+    L'ancienne propriété — « la concaténation des morceaux rend le diff à
+    l'octet près » — supposait l'ordre de git. Le groupement sémantique le
+    change délibérément. La propriété qui compte ne change pas : aucune
+    ligne perdue, dupliquée ni tronquée. On la vérifie en remettant les
+    sections dans l'ordre du diff avant de comparer.
+    """
+    diff = "".join(
+        f"diff --git a/{p} b/{p}\n--- a/{p}\n+++ b/{p}\n@@\n+ligne de {p}\n"
+        for p in ("src/a.py", "tests/test_a.py", "src/b.py", "docs/c.md"))
+    morceaux = qa.split_diff(diff)
+    remis = "".join(m["primary"] for m in
+                    sorted(morceaux, key=lambda m: m["first_line"]))
+    assert remis == diff
+
+
+# ============================================================================
+# DEUX CLASSES, ET UNE SEULE REND LE CHECK ROUGE
+# ============================================================================
+#
+# Avant : tout constat pouvait justifier un BLOCK, et la consigne « BLOCK
+# uniquement si ça fait perdre des données » vivait dans une phrase du
+# prompt. Un défaut réel mais sans effet sur le capital, les secrets, un
+# ordre indéterminé ou la récupération coûtait alors un round complet.
+#
+# Après : BLOCKER ou DETTE, et seul BLOCKER bloque. La dette n'est pas
+# effacée — elle est PUBLIÉE, avec le comportement concerné, le test
+# manquant et le checkpoint avant lequel elle doit être fermée.
+#
+# EN CAS D'INCERTITUDE, BLOCKER. Un modèle qui écrit « [BLOCKER] » puis
+# conclut PASS s'est contredit : le gate lit la contradiction comme un
+# blocage, jamais comme un feu vert.
+
+def test_the_two_classes_and_their_rule_are_in_the_brief():
+    assert "BLOCKER" in qa.QA_PROMPT and "DETTE" in qa.QA_PROMPT
+    for mot in ("capital", "secret", "récupération", "gelée"):
+        assert mot in qa.QA_PROMPT, mot
+    assert "incertitude" in qa.QA_PROMPT.lower()
+
+
+def test_a_debt_only_finding_does_not_turn_the_check_red(tmp_path):
+    reponse = ("[DETTE] a.py:12 — le journal ne dit pas quel compte a servi\n"
+               "  comportement : la trace publiée · test manquant : aucun\n"
+               "  checkpoint : avant le premier fill réel\n"
+               "→ ajouter le compte à la ligne de trace\n"
+               f"{qa.VERDICT_LINE} {qa.PASS}")
+    diff = "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@\n+x\n"
+    lines = []
+    rc = qa.run_qa(diff=diff, repo=tmp_path, call=lambda p, b: reponse,
+                   out=lines.append)
+    assert rc == 0, "\n".join(lines)
+
+
+def test_a_blocker_finding_that_concludes_pass_is_read_as_a_block(tmp_path):
+    """La contradiction est le cas dangereux : le constat dit « capital »,
+    la dernière ligne dit « passe ». Un gate qui suit la dernière ligne
+    laisse partir exactement ce qu'il existe pour retenir."""
+    reponse = ("[BLOCKER] a.py:12 — l'ordre est envoyé avant que l'intention "
+               "soit durable\n→ inverser\n"
+               f"{qa.VERDICT_LINE} {qa.PASS}")
+    diff = "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@\n+x\n"
+    lines = []
+    rc = qa.run_qa(diff=diff, repo=tmp_path, call=lambda p, b: reponse,
+                   out=lines.append)
+    texte = "\n".join(lines)
+    assert rc == 1, texte
+    assert "contradiction" in texte.lower()
+
+
+# ============================================================================
+# L'USAGE DU RUN, PUBLIÉ — sans nouvelle architecture
+# ============================================================================
+
+def test_the_run_publishes_the_usage_fields_the_api_returns():
+    lignes = "\n".join(qa.usage_du_run([
+        {"model": "claude-sonnet-5", "in": 100, "out": 20,
+         "cache_read": 7, "cache_write": 3},
+        {"model": "claude-sonnet-5", "in": 50, "out": 10},
+    ]))
+    assert "claude-sonnet-5" in lignes
+    assert "2 appel(s)" in lignes and "in 150" in lignes and "out 30" in lignes
+    assert "cache lu 7" in lignes and "cache écrit 3" in lignes
+    assert "TOTAL DU RUN" in lignes
+
+
+def test_the_usage_line_does_not_invent_a_thinking_column():
+    """L'API facture le raisonnement DANS `output_tokens` et ne rend aucun
+    champ séparé. Publier une colonne « thinking » à zéro affirmerait qu'il
+    n'y en a pas eu — un chiffre faux est pire qu'un champ absent."""
+    lignes = "\n".join(qa.usage_du_run([{"model": "m", "in": 1, "out": 1}]))
+    assert "thinking 0" not in lignes
+    assert "raisonnement" in lignes
+
+
+def test_no_call_at_all_is_said_not_left_blank():
+    assert "aucun appel" in "\n".join(qa.usage_du_run([])).lower()

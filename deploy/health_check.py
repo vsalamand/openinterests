@@ -250,8 +250,6 @@ def static_checks() -> None:
     check("return BLOCK" in qa,
           "the QA gate fails CLOSED — an unreadable verdict must never "
           "become an authorisation to merge")
-    ship_md = (REPO / ".claude" / "skills" / "ship" / "SKILL.md").read_text(
-        encoding="utf-8")
     for name in ("run-qa.sh", "restart-hlflow.sh"):
         sh = (REPO / "deploy" / name).read_text(encoding="utf-8")
         check("/tmp/oi-tree.lock" in sh and "flock -w" in sh,
@@ -262,9 +260,13 @@ def static_checks() -> None:
           "the QA gate has its own runner — it squatted the probe, whose "
           "10-minute cap is correct for a diagnostic and an amputation "
           "for a chunked review")
-    check("analysis/qa.py" in ship_md,
-          "the ship loop runs the QA gate — a gate nobody invokes is the "
-          "R-10 class, a check wired to no decision")
+    # `docs/LIVRAISON.md` a remplacé le Skill `ship` (2026-09-08) : la
+    # propriété assérée ne bouge pas, la surface qui la porte a changé.
+    livraison_md = (REPO / "docs" / "LIVRAISON.md").read_text(
+        encoding="utf-8")
+    check("analysis/qa.py" in livraison_md,
+          "the delivery contract runs the QA gate — a gate nobody invokes "
+          "is the R-10 class, a check wired to no decision")
     consult = (REPO / "analysis" / "consult.py").read_text(encoding="utf-8")
     check("CTO (intégrité d'ingénierie" in consult,
           "the comex lens carries a CTO seat — an architecture decision "
@@ -279,10 +281,9 @@ def static_checks() -> None:
     check("EVERY ARCHITECTURE DECISION GOES THROUGH THE CTO SEAT"
           in claude_md,
           "the standing rule is recorded where the agent reads it")
-    ship = (REPO / ".claude" / "skills" / "ship" / "SKILL.md")
-    check(ship.exists() and "CTO seat" in ship.read_text(encoding="utf-8"),
-          "the ship loop carries the CTO step — governance written only "
-          "as prose does not execute, which is the R-10 class")
+    check("Aucun auto-merge" in livraison_md,
+          "the delivery contract forbids self-merge — governance written "
+          "only as prose does not execute, which is the R-10 class")
     # Chantier D: archive-only instruments. Their caches are gitignored
     # like every other runtime journal — an un-ignored data file is a
     # reset-wipe hazard waiting for a careless `git add`.

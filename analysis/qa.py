@@ -37,6 +37,7 @@ incident, pour qu'on puisse la contester avec des faits.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import subprocess
@@ -109,6 +110,25 @@ MAX_DIFF_CHARS = 18_000
 #: correction relance la revue entière — huit tours le 2026-08-15.
 MAX_FILES = 12
 
+#: LE PLAFOND DE MORCEAUX, appliqué avant le premier appel (mandat
+#: 2026-09-08). Au-delà, le gate ne juge pas le contenu : il refuse la
+#: FORME. Mesuré sur B2 — 25 morceaux, 16 minutes, plusieurs rounds.
+MAX_MORCEAUX = 6
+
+#: LES ARTEFACTS GÉNÉRÉS — plus relus par le modèle, vérifiés MÉCANIQUEMENT
+#: par les tests nommés ici. Sur B2, NEUF des 25 morceaux venaient de ce
+#: seul fichier (47 % du volume envoyé) pour neuf verdicts « rien à
+#: conclure de ce fragment ». Une empreinte sha256 dit ce qu'aucune lecture
+#: ne peut dire : l'artefact a-t-il été mesuré sur CE code. L'exclusion
+#: reste CONDITIONNELLE — sans garde, il est pire qu'un artefact relu.
+ARTEFACTS_MECANIQUES = {
+    "docs/machine/MUTATION-EXECUTION.json": (
+        "tests/test_execution_core.py",
+        ("test_the_mutation_artefact_was_measured_on_this_exact_code",
+         "test_every_mutated_file_is_a_measured_file"),
+    ),
+}
+
 #: Ce que `_anthropic_call` rend quand TOUS les modèles répondent vide.
 #: Ce n'est pas un verdict, c'est une panne — et le premier passage sur
 #: le diff corrigé est tombé exactement dessus : le raisonnement consomme
@@ -173,9 +193,20 @@ QA_PROMPT = (
     "le correctif ?\n"
     "6. SURFACES JUMELLES. Le même fait est-il affiché ou codé à deux "
     "endroits, dont un seul est modifié ici ?\n\n"
+    "DEUX CLASSES, ET UNE SEULE BLOQUE.\n"
+    "- **BLOCKER** : capital, secret, faux verdict, ordre ou position "
+    "indéterminé, récupération impossible, violation de la spécification "
+    "gelée. Rien d'autre.\n"
+    "- **DETTE** : défaut réel dont tu ne peux pas montrer l'effet sur un "
+    "de ces invariants. Elle ne bloque JAMAIS — elle se publie, avec le "
+    "comportement concerné, le test qui manque (ou la raison qu'aucun ne "
+    "peut exister) et le checkpoint avant lequel elle doit être fermée.\n"
+    "- **En cas d'incertitude : BLOCKER.** Un défaut que tu hésites à "
+    "classer est un défaut que personne n'a compris.\n\n"
     "FORME DE LA RÉPONSE, impérative :\n"
-    "- une ligne par constat : `[Qn] fichier:ligne — le défaut, en une "
-    "phrase` puis `→ ce qu'il faut faire`.\n"
+    "- une ligne par constat : `[BLOCKER]` ou `[DETTE]`, puis "
+    "`[Qn] fichier:ligne — le défaut, en une phrase`, puis "
+    "`→ ce qu'il faut faire`.\n"
     "- ne signale QUE ce que tu peux montrer dans le diff. Pas de conseil "
     "général, pas de style, pas de « il serait bien de ». Un constat que "
     "tu ne peux pas rattacher à une ligne n'est pas un constat.\n"
@@ -185,11 +216,11 @@ QA_PROMPT = (
     "- termine OBLIGATOIREMENT par une dernière ligne, seule, exactement "
     "sous cette forme :\n"
     f"  `{VERDICT_LINE} {PASS}` ou `{VERDICT_LINE} {BLOCK}`\n"
-    f"- `{BLOCK}` uniquement si au moins un constat ferait PERDRE DES "
-    "DONNÉES, casserait la production, ou laisserait un défaut invisible "
-    f"(vert alors qu'il est cassé). Tout le reste est `{PASS}` avec les "
-    "constats listés — le gate protège la production, il ne fait pas la "
-    "police du goût.\n"
+    f"- `{BLOCK}` si et seulement si au moins un constat est un "
+    f"**BLOCKER**. Une réponse qui contient un `[BLOCKER]` et conclut "
+    f"`{PASS}` est une contradiction, et le gate la lit comme un blocage. "
+    f"Tout le reste est `{PASS}` avec les DETTES listées — le gate protège "
+    "la production, il ne fait pas la police du goût.\n"
     "Réponds en FRANÇAIS."
 )
 
@@ -206,6 +237,21 @@ class DiffTooDense(Exception):
                          f"seule ligne, budget {budget}")
         self.path, self.line_no = path, line_no
         self.length, self.budget = length, budget
+
+
+def unite_semantique(chemin: str) -> str:
+    """L'unité d'une relecture : une production, ses tests directs, les
+    documents normatifs homonymes.
+
+    POURQUOI PAS LA TAILLE : elle sépare `probe_pilot.py` de
+    `test_probe_pilot.py`, puis pose deux fois « ce test tomberait-il ? » à
+    deux lecteurs dont aucun ne voit les deux moitiés — la question 5 de la
+    grille, là où elle n'a pas de réponse.
+    """
+    nom = chemin.rsplit("/", 1)[-1] if chemin else ""
+    tige = re.sub(r"\.[A-Za-z0-9]+$", "", nom)
+    tige = re.sub(r"^test_", "", tige)
+    return (tige or chemin or "").lower()
 
 
 def _sections(body: str) -> list:
@@ -395,37 +441,157 @@ def split_diff(body: str, limit: int = MAX_DIFF_CHARS) -> list:
     """
     if not body.strip():
         return []
-    entier = [{"path": None, "part": 1, "of": 1, "first_line": 1,
-               "last_line": len(body.splitlines()), "context": "",
-               "primary": body}]
-    if len(body) <= limit:
-        return entier
 
-    morceaux, buf, buf_debut = [], "", None
+    def bloc(sections, path=None):
+        """Un morceau, et LA LISTE DES SECTIONS QU'IL PORTE : le rangement
+        met dans un même sac des sections non contiguës, donc la
+        concaténation des morceaux ne rend plus le diff dans l'ordre. La
+        propriété qui compte — rien de perdu, dupliqué ni tronqué — se
+        vérifie toujours à l'octet près, sur les sections remises en place.
+        """
+        texte = "".join(t for _, t in sections)
+        return {"path": path, "part": 1, "of": 1,
+                "first_line": sections[0][0],
+                "last_line": sections[0][0] + len(texte.splitlines()) - 1,
+                "context": "", "primary": texte, "sections": list(sections)}
 
-    def vider():
-        nonlocal buf, buf_debut
-        if buf:
-            morceaux.append({"path": None, "part": 1, "of": 1,
-                             "first_line": buf_debut,
-                             "last_line": buf_debut
-                             + len(buf.splitlines()) - 1,
-                             "context": "", "primary": buf})
-            buf, buf_debut = "", None
-
+    # 1. LES GROUPES. Une unité, ses tests, ses documents homonymes.
+    groupes: dict = {}
     for first_line, section in _sections(body):
-        if len(section) > limit:
-            vider()
-            morceaux.extend(_split_one_file(first_line, section, limit))
-        elif len(buf) + len(section) > limit:
-            vider()
-            buf, buf_debut = section, first_line
-        else:
-            if buf_debut is None:
-                buf_debut = first_line
-            buf += section
-    vider()
+        groupes.setdefault(unite_semantique(_path_of(section)),
+                           []).append((first_line, section))
+
+    # 2. CHAQUE GROUPE REND SES MORCEAUX ; un fichier seul trop gros
+    #    descend aux hunks puis aux lignes, le plafond ne bouge pas.
+    atomiques, gros = [], []
+    for membres in groupes.values():
+        membres.sort()
+        texte = "".join(sec for _, sec in membres)
+        if len(texte) <= limit:
+            atomiques.append(membres)
+            continue
+        # UN GROUPE QUI NE TIENT PAS A PERDU SON ATOMICITÉ : ses fichiers
+        # qui tiennent rejoignent le POOL COMMUN.
+        for first_line, section in membres:
+            if len(section) > limit:
+                for part in _split_one_file(first_line, section, limit):
+                    part["sections"] = [(part["first_line"],
+                                         part["primary"])]
+                    gros.append(part)
+            else:
+                atomiques.append([(first_line, section)])
+
+    # 3. LES PETITS GROUPES SE RANGENT ENSEMBLE — sans quoi le groupement
+    #    AUGMENTE les appels sur une petite livraison (tranche 1 : sept
+    #    morceaux sans rangement, cinq avec). Aucun groupe n'est coupé.
+    morceaux = gros + _ranger(atomiques, limit, bloc)
+    morceaux.sort(key=lambda m: m["first_line"])
     return morceaux
+
+
+def _ranger(groupes: list, limit: int, bloc) -> list:
+    """Premier ajustement décroissant, aucun bloc coupé — l'ordre de git
+    laissait des sacs à moitié vides (la tranche 1 y perdait un morceau
+    sur quinze caractères).
+    """
+    def poids(groupe):
+        return sum(len(t) for _, t in groupe)
+
+    sacs: list = []
+    for groupe in sorted(groupes, key=lambda g: -poids(g)):
+        for sac in sacs:
+            if poids(sac) + poids(groupe) <= limit:
+                sac.extend(groupe)
+                break
+        else:
+            sacs.append(list(groupe))
+    rendus = []
+    for sac in sacs:
+        sac.sort()
+        rendus.append(bloc(sac))
+    return rendus
+
+
+def retirer_artefacts(body: str) -> tuple:
+    """Le diff SANS les artefacts du registre, et ce qui en a été retiré.
+    Ils restent dans le `--stat` et le diff git : plus relus, jamais cachés.
+    """
+    gardes, exclus = [], []
+    for first_line, section in _sections(body):
+        chemin = _path_of(section)
+        if chemin in ARTEFACTS_MECANIQUES:
+            exclus.append((chemin, len(section)))
+        else:
+            gardes.append(section)
+    return "".join(gardes), exclus
+
+
+def problemes_mecaniques(exclus: list, repo: Path) -> list:
+    """Ce qui interdit de retirer un artefact de la revue. Vide = on peut.
+
+    DEUX QUESTIONS, UNE BOUCLE. *Qui le vérifie encore ?* — sans garde, il
+    n'est plus confronté à rien et il se cite. *Qu'a-t-il trouvé ?* — une
+    survivante est un défaut qui peut revenir sans qu'un test tombe, et
+    aucun test du dépôt ne le tenait.
+    """
+    problemes = []
+    for chemin, _taille in exclus:
+        module, noms = ARTEFACTS_MECANIQUES[chemin]
+        try:
+            source = (repo / module).read_text(encoding="utf-8")
+        except OSError:
+            problemes.append(f"{chemin} : son garde {module} est absent")
+            source = ""
+        for nom in noms:
+            if f"def {nom}(" not in source:
+                problemes.append(f"{chemin} : le garde {nom} a disparu de "
+                                 f"{module}")
+        try:
+            publie = json.loads((repo / chemin).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            problemes.append(f"{chemin} illisible ({e}) — un artefact qu'on "
+                             "ne relit plus doit au moins se lire")
+            continue
+        for nommee in publie.get("survivors") or ():
+            problemes.append(f"{chemin} : SURVIVANTE déclarée — {nommee}")
+        for resultat in publie.get("results") or ():
+            if not resultat.get("detected"):
+                problemes.append(
+                    f"{chemin} : SURVIVANTE (mutation non détectée) — "
+                    f"{resultat.get('property')} / {resultat.get('mutation')}")
+    return problemes
+
+
+def usage_du_run(rows: list) -> list:
+    """Les champs d'usage que l'API rend déjà, par modèle puis en total :
+    on lit le compteur que `panel._anthropic_call` remplit, sans rien
+    construire. LES JETONS DE RAISONNEMENT N'ONT PAS DE CHAMP — facturés
+    dans `output_tokens` ; une colonne « thinking » à zéro affirmerait
+    qu'il n'y en a pas eu.
+    """
+    if not rows:
+        return ["COÛTS : aucun appel modèle sur ce passage."]
+    clefs = ("in", "out", "cache_read", "cache_write")
+    par_modele: dict = {}
+    for row in rows:
+        acc = par_modele.setdefault(row.get("model", "?"),
+                                    dict.fromkeys(("appels",) + clefs, 0))
+        acc["appels"] += 1
+        for clef in clefs:
+            acc[clef] += int(row.get(clef, 0) or 0)
+    total = dict.fromkeys(("appels",) + clefs, 0)
+    for acc in par_modele.values():
+        for clef in total:
+            total[clef] += acc[clef]
+
+    def dire(nom, acc):
+        return (f"  {nom} : {acc['appels']} appel(s) · in {acc['in']} · "
+                f"out {acc['out']} · cache lu {acc['cache_read']} · "
+                f"cache écrit {acc['cache_write']}")
+    return (["COÛTS (champs de l'API ; le raisonnement est facturé dans "
+             "`out`, sans champ séparé) :"]
+            + [dire(m, a) for m, a in sorted(par_modele.items())]
+            + [dire("TOTAL DU RUN", total)])
 
 
 def _cap(text: str, limit: int) -> str:
@@ -533,6 +699,14 @@ def _review_one(call, header: str, chunk: str, out) -> str:
             "augmenter QA_MAX_TOKENS.")
         return BLOCK
     out(text)
+    # UN `[BLOCKER]` SUIVI D'UN `PASS` EST UNE CONTRADICTION, PAS UN VERT :
+    # le constat nomme le capital, la dernière ligne laisse passer. La
+    # doctrine du gate est déjà « en cas de doute, bloquer ».
+    if "[BLOCKER]" in text.upper() and verdict_of(text) == PASS:
+        out("\n!! CONTRADICTION : un constat est classé [BLOCKER] et la "
+            f"conclusion dit {PASS}. Le gate lit un blocage — en cas "
+            "d'incertitude de classification, BLOCKER.")
+        return BLOCK
     # QUEL MODÈLE A RÉPONDU. `_anthropic_call` bascule en silence, et ce
     # projet a déjà payé un mois de Fable facturé au tarif Opus par un
     # repli muet. Vincent a tranché « Sonnet, pas Fable » : un repli doit
@@ -547,13 +721,13 @@ def _review_one(call, header: str, chunk: str, out) -> str:
 
 def run_qa(base: str = "origin/main", env: "dict | None" = None,
            call=None, out=print, diff: "str | None" = None,
-           head: str = "HEAD") -> int:
+           head: str = "HEAD", repo: Path = REPO) -> int:
     """0 quand le diff passe le gate, 1 quand il est bloqué."""
     try:
         # `diff` (les tests, un diff déjà en main) est du diff BRUT : il
         # n'a pas d'intro à retrouver.
         intro, raw = ("", diff) if diff is not None \
-            else diff_of(base, head=head)
+            else diff_of(base, repo=repo, head=head)
     except GitFailed as e:
         # Fail CLOSED, comme pour l'API : un outillage qui ne répond pas
         # ne peut pas autoriser un merge.
@@ -588,12 +762,37 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
                                    max_tokens=QA_MAX_TOKENS)
     out(f"# QA — gate de livraison (base {base})\n")
 
+    # LES ARTEFACTS GÉNÉRÉS SORTENT DE LA REVUE, PAS EN SILENCE : ce qui
+    # n'est pas envoyé est NOMMÉ avec qui le vérifie, et l'exclusion tombe
+    # si ce quelqu'un a disparu.
+    relu, exclus = retirer_artefacts(raw)
+    if exclus:
+        problemes = problemes_mecaniques(exclus, repo)
+        if problemes:
+            out("QA: un artefact généré est retiré de la revue, mais ce qui "
+                "devait le vérifier ne le vérifie plus :")
+            for probleme in problemes:
+                out(f"  [BLOCKER] {probleme}")
+            out(f"{VERDICT_LINE} {BLOCK}")
+            return 1
+        out("## Non envoyé au modèle — vérifié mécaniquement\n")
+        for chemin, taille in exclus:
+            module, noms = ARTEFACTS_MECANIQUES[chemin]
+            out(f"- `{chemin}` ({taille} caractères) — vérifié par "
+                f"{module} : {', '.join(noms)} ; survivantes : aucune.")
+        out("")
+    if not relu.strip():
+        out("QA: la livraison ne contient que des artefacts générés, tous "
+            "vérifiés mécaniquement — rien à relire.")
+        out(f"{VERDICT_LINE} {PASS}")
+        return 0
+
     # UNE LIGNE QU'AUCUN DÉCOUPAGE NE FAIT TENIR EST UN REFUS, ET IL TOMBE
     # AVANT LE MOINDRE APPEL MODÈLE. On ne tronque pas : une ligne de diff
     # coupée en son milieu ne dit plus si elle ajoute ou retire, et le
     # relecteur n'a aucun moyen de savoir qu'elle a été coupée.
     try:
-        chunks = split_diff(raw)
+        chunks = split_diff(relu)
     except DiffTooDense as dense:
         out(f"QA: une ligne seule dépasse ce qu'un morceau peut porter — "
             f"{dense.path}, ligne {dense.line_no} : {dense.length} "
@@ -639,6 +838,17 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
             out(f"  {m['path'] or '(plusieurs fichiers)'} morceau "
                 f"{m['part']}/{m['of']} : {len(morceau_text(m))} caractères")
         out(f"QA: {BLOCK}  (0/{len(chunks)} morceaux PASS)")
+        return 1
+    # LE PLAFOND DE MORCEAUX TOMBE AVANT LE PREMIER APPEL. Le plafond de
+    # fichiers refuse un lot qui mélange trop de SUJETS, celui-ci un lot
+    # qui coûte trop de RELECTURES — B2 en payait 25, pour seize minutes.
+    if len(chunks) > MAX_MORCEAUX:
+        out(f"QA: {len(chunks)} morceaux de revue — au-delà du plafond de "
+            f"{MAX_MORCEAUX}. Le lot coûte plus de relectures qu'un passage "
+            "n'en porte.")
+        out("Découper en plusieurs livraisons est PLUS RAPIDE que de "
+            "corriger un diff dont la revue coûte un round par morceau.")
+        out(f"{VERDICT_LINE} {BLOCK}")
         return 1
     verdicts, texts = [], []
     for i, chunk in enumerate(chunks, 1):
@@ -692,6 +902,16 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
             for line in keep or txt.splitlines():
                 out(line.rstrip())
     out(f"\n---\nQA: {v}  ({verdicts.count(PASS)}/{len(verdicts)} morceaux PASS)")
+    # L'USAGE DU RUN, LÀ OÙ LE VERDICT SE LIT. On VIDE le compteur, sinon
+    # un second passage compterait le premier deux fois.
+    try:
+        from panel import USAGE
+        for ligne in usage_du_run(list(USAGE)):
+            out(ligne)
+        USAGE.clear()
+    except Exception as e:                      # noqa: BLE001
+        out(f"COÛTS : compteur illisible ({type(e).__name__}) — le verdict "
+            "ci-dessus n'en dépend pas.")
     return 0 if v == PASS else 1
 
 

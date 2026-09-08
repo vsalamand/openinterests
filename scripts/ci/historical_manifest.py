@@ -90,7 +90,10 @@ WHITELIST = (
     "deploy/.qa",
     "docs/CI-LIMITS.md",
     "docs/PILOTAGE.md",
-    ".claude/skills/ship/SKILL.md",
+    "docs/LIVRAISON.md",
+    ".claude/skills/tranche/SKILL.md",
+    ".claude/skills/preflight/SKILL.md",
+    ".claude/skills/checkpoint/SKILL.md",
 )
 
 
