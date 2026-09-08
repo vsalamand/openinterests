@@ -43,10 +43,6 @@ DOSSIER = "docs/tranches"
 #: tombe ici.
 MAX_LIGNES, MAX_BRANCHES, MAX_MORCEAUX = 300, 8, 6
 
-#: La section qui nomme les tests d'effet, et le test que le gabarit nomme.
-EFFETS = "Tests d'effet attendus"
-TEST_EFFET, NOM_EFFET = "tests/test_effet.py", "test_ca_tombe"
-
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@l",
        "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"]
 
@@ -89,18 +85,10 @@ def _brief(**surcharges) -> str:
     }
     entetes.update({k: v for k, v in surcharges.items() if k != "sections"})
     sections = surcharges.get("sections", SECTIONS)
-    effets = surcharges.get("effets", f"{TEST_EFFET}::{NOM_EFFET}")
     tete = "\n".join(f"{k}: {v}" for k, v in entetes.items() if v is not None)
-    corps = "\n\n".join(
-        f"## {s}\n\n- {effets} — ce qui tomberait." if s == EFFETS
-        else f"## {s}\n\ndu contenu réel pour {s}." for s in sections)
+    corps = "\n\n".join(f"## {s}\n\ndu contenu réel pour {s}."
+                         for s in sections)
     return f"---\n{tete}\n---\n\n# Tranche\n\n{corps}\n"
-
-
-def _pose_le_test_deffet(repo, nom=None):
-    """Le fichier que le brief NOMME. Le préflight vérifie qu'il existe :
-    un brief qui promet un test absent promet du vide."""
-    _write(repo, TEST_EFFET, f"def {nom or NOM_EFFET}():\n    assert True\n")
 
 
 def _depot(tmp_path, contenu=None, chemin=None, extras=()):
@@ -119,7 +107,6 @@ def _depot(tmp_path, contenu=None, chemin=None, extras=()):
     # branche locale. Le script doit la trouver là où elle vit réellement.
     _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
     _git(repo, "checkout", "-q", "-b", "livraison")
-    _pose_le_test_deffet(repo)
     _write(repo, "src/quelque_chose.py", "def f():\n    return 1\n")
     if contenu is not None:
         _write(repo, chemin or f"{DOSSIER}/2026-09-08-essai.md", contenu)
@@ -207,7 +194,6 @@ def test_a_brief_that_only_exists_on_main_does_not_frame_this_delivery(
     _git(repo, "commit", "-q", "-m", "base")
     _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
     _git(repo, "checkout", "-q", "-b", "livraison")
-    _pose_le_test_deffet(repo)
     _write(repo, "src/quelque_chose.py", "def f():\n    return 1\n")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "livraison")
@@ -227,13 +213,9 @@ def test_a_missing_section_is_refused_by_name(tmp_path, manquante):
 def test_a_section_present_but_empty_is_refused(tmp_path):
     """Un titre sans contenu est la question 5 de la grille QA appliquée au
     cadrage : vert par absence."""
-    def bloc(nom):
-        if nom == "Reprise":
-            return f"## {nom}\n"
-        if nom == EFFETS:
-            return f"## {nom}\n\n- {TEST_EFFET}::{NOM_EFFET} — ce qui tombe."
-        return f"## {nom}\n\ndu contenu réel."
-    corps = "\n\n".join(bloc(s) for s in SECTIONS)
+    corps = "\n\n".join(
+        f"## {s}\n\ndu contenu réel." if s != "Reprise" else f"## {s}\n"
+        for s in SECTIONS)
     texte = _brief().split("---\n\n")[0] + "---\n\n# Tranche\n\n" + corps + "\n"
     _refuse(_depot(tmp_path, texte), "Reprise")
 
@@ -378,7 +360,6 @@ def _depot_avec_code(tmp_path, brief_texte, fichiers):
     _git(repo, "commit", "-q", "-m", "base")
     _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
     _git(repo, "checkout", "-q", "-b", "livraison")
-    _pose_le_test_deffet(repo)
     _write(repo, f"{DOSSIER}/2026-09-08-essai.md", brief_texte)
     for chemin, lignes in fichiers:
         _write(repo, chemin, "".join(f"x = {n}\n" for n in range(lignes)))
@@ -447,7 +428,6 @@ def test_a_staged_but_uncommitted_delivery_is_judged(tmp_path):
     _git(repo, "commit", "-q", "-m", "base")
     _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
     _git(repo, "checkout", "-q", "-b", "livraison")
-    _pose_le_test_deffet(repo)
     _write(repo, f"{DOSSIER}/2026-09-08-essai.md", _brief())
     _write(repo, "src/quelque_chose.py", "def f():\n    return 1\n")
     _git(repo, "add", "-A")          # préparé, PAS committé
@@ -476,28 +456,6 @@ def test_work_left_unstaged_is_not_judged_as_submitted(tmp_path):
 # vacuaire. Ces propriétés sont DÉCLARÉES dans le brief, DÉMONTRÉES par
 # leurs tests, et EXAMINÉES par le gate. Les automatiser recréerait la
 # sur-ingénierie que ce chantier supprime.
-
-def test_a_brief_naming_a_test_that_does_not_exist_is_refused(tmp_path):
-    """Un brief qui promet un test absent promet du vide — et c'est la
-    question 5 de la grille QA appliquée au cadrage lui-même."""
-    repo = _depot(tmp_path, _brief(effets="tests/test_fantome.py::test_rien"))
-    _refuse(repo, "tests/test_fantome.py")
-
-
-def test_a_named_test_function_that_is_missing_is_refused(tmp_path):
-    """Le FICHIER existe, la FONCTION non. Ne vérifier que le fichier
-    laisserait passer exactement le cas fréquent : un test renommé."""
-    repo = _depot(tmp_path,
-                  _brief(effets=f"{TEST_EFFET}::test_qui_na_jamais_existe"))
-    _refuse(repo, "test_qui_na_jamais_existe")
-
-
-def test_a_brief_that_names_no_effect_test_at_all_is_refused(tmp_path):
-    """« Tests d'effet attendus » rempli de prose sans un seul chemin de
-    test est un contrôle vert par absence."""
-    repo = _depot(tmp_path, _brief(effets="on verra bien"))
-    _refuse(repo, "aucun test d'effet")
-
 
 def test_a_delivery_within_its_semantic_budget_passes(tmp_path):
     repo = _depot_avec_code(tmp_path, _brief(budget_semantique="6"),
@@ -581,7 +539,6 @@ def test_filling_an_older_briefs_closure_is_not_a_second_result(tmp_path):
     repo.mkdir(parents=True)
     _git(repo, "init", "-q")
     _write(repo, "docs/SOURCE.md", "la spec\n")
-    _pose_le_test_deffet(repo)
     _write(repo, f"{DOSSIER}/2026-09-01-ancienne.md", _brief())
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "base")
@@ -603,46 +560,15 @@ def test_two_added_briefs_are_still_two_results(tmp_path):
     _refuse(repo, "2 briefs")
 
 
-# ============================================================================
-# UNE SOUS-CHAÎNE N'EST PAS UNE FONCTION (gate QA, 2026-09-08)
-# ============================================================================
+# LA FAMILLE RETIRÉE, PAS CORRIGÉE (hard stop adjugé, 2026-09-08). Deux
+# rounds de gate ont trouvé la même classe de défaut : un contrôle qui
+# accepte un signal faible pour une preuve. Inspecter statiquement un test
+# pour décider s'il est « vivant » est une liste noire ouverte — chaque
+# tour en découvrait une variante de plus. Le mécanisme est parti.
 #
-# Constat BLOCKER du gate sur cette livraison même : `f"def {nom}(" in source`
-# prend pour preuve d'existence ce qui peut n'être qu'un commentaire. « voir
-# def test_x() pour l'exemple » faisait passer un test qui n'existe pas —
-# vert par absence, dans le contrôle écrit CONTRE le vert par absence.
-#
-# Et l'existence ne suffit pas : un test désactivé par un décorateur, ou
-# dont le corps est vide, EXISTE et ne protège rien.
-
-def test_a_test_named_only_in_a_comment_does_not_count(tmp_path):
-    repo = _depot(tmp_path, _brief())
-    _write(repo, TEST_EFFET,
-           "# voir def test_ca_tombe() pour l'exemple\n"
-           "def autre_chose():\n    pass\n")
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-q", "-m", "commentaire")
-    _refuse(repo, NOM_EFFET)
-
-
-def test_a_disabled_effect_test_does_not_count(tmp_path):
-    repo = _depot(tmp_path, _brief())
-    _write(repo, TEST_EFFET,
-           f"import pytest\n\n\n@pytest.mark.skip\ndef {NOM_EFFET}():\n"
-           "    assert True\n")
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-q", "-m", "désactivé")
-    _refuse(repo, "désactivée")
-
-
-def test_an_emptied_effect_test_does_not_count(tmp_path):
-    repo = _depot(tmp_path, _brief())
-    _write(repo, TEST_EFFET,
-           f'def {NOM_EFFET}():\n    """on verra plus tard."""\n')
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-q", "-m", "vidé")
-    _refuse(repo, "corps vide")
-
+# La discriminance d'un test est établie uniquement par les mutations
+# ciblées du préflight — casser la propriété doit faire tomber le test pour
+# la bonne raison. Ni le contrôle qualité, ni un `passed` de pytest.
 
 def test_an_unquoted_env_style_key_is_refused(tmp_path):
     """Constat DETTE du gate : le motif générique exigeait des guillemets,

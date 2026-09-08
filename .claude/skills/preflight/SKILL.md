@@ -31,30 +31,28 @@ pas — un oubli est rattrapé, pas excusé.
    clôture remplie, jamais un second résultat) ;
 2. **lignes de production réelles > déclarées** — la déclaration est
    confrontée à ce que git montre ;
-3. **test d'effet nommé mais absent** — fichier ET fonction. Un brief qui
-   promet un test absent promet du vide ;
-4. **forme de secret dans le diff** — clé privée, `sk-ant-…`, affectation
+3. **forme de secret dans le diff** — clé privée, `sk-ant-…`, affectation
    d'un `token`/`secret`/`password`. Le scan se tait sur les empreintes
    sha256, dont ce dépôt est plein : un garde qu'on débranche ne garde
    rien ;
-5. **morceaux de revue réels > `budget_semantique`** — comptés **par le
+4. **morceaux de revue réels > `budget_semantique`** — comptés **par le
    découpeur du gate lui-même**, jamais par un second qui divergerait ;
-6. **suite locale scopée rouge**. `--with playwright` est exigé : sans
+5. **suite locale scopée rouge**. `--with playwright` est exigé : sans
    lui les tests de rendu sautent, et un skip « no headless chromium »
    est un échec, pas un vert.
 
 ## Ce qu'il ne fait PAS, et c'est délibéré
 
-Aucun analyseur ne prouve ici que toutes les doublures sont **strictes**
-ni qu'aucun test n'est **vacuaire**. Ces propriétés sont **déclarées**
-dans le brief, **démontrées** par leurs tests, et **examinées** par les
-six questions du gate. Les automatiser recréerait la sur-ingénierie que
-ce chantier supprime.
+La discriminance d'un test est établie uniquement par les mutations
+ciblées du préflight — casser la propriété doit faire tomber le test
+pour la bonne raison. Elle n'est établie ni par le contrôle qualité ni
+par le statut `passed` de pytest.
 
-Le contrôle établit que les tests **existent** ; que pytest les **collecte**
-est établi par le job `tests`, sur le même SHA. Le prouver ici exigerait
-pytest avant toute installation — payer l'installation pour décider s'il
-faut la payer.
+Aucun analyseur ne prouve ici que les doublures sont strictes, qu'un test
+n'est pas vacuaire, ni qu'une fonction de test est « vivante ». Deux tours
+de gate ont montré que cette inspection statique est une liste noire
+ouverte : chaque tour en découvrait une variante de plus. Le mécanisme a
+été **retiré, pas corrigé**.
 
 Aucun test n'est retiré, sauté ni affaibli pour tenir un objectif de
 durée. La population de tests ne diminue jamais.
@@ -97,9 +95,8 @@ le gate QA une fois la suite passée :
   d'un `PASS` est lu comme un blocage ;
 - **coût** — l'usage Anthropic du passage est publié avec le verdict.
 
-La correspondance chemin → test d'effet, le scan de secrets et le
-comptage réel des morceaux, eux, sont passés AVANT le push : ils sont dans
-la liste ci-dessus.
+Le scan de secrets et le comptage réel des morceaux, eux, sont passés
+AVANT le push : ils sont dans la liste ci-dessus.
 
 **Dette qui reste** : le compteur des trois échecs n'est pas mécanisé — la
 règle est tenue par celui qui la lit, et la mécaniser demanderait un état

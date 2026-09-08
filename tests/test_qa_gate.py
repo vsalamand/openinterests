@@ -1064,29 +1064,12 @@ import json as _json
 import shutil as _shutil
 
 
-def _depot_artefact(tmp_path, *, gardes=True, survivante=False):
-    """Un arbre minimal portant l'artefact et le fichier de test qui le
-    garde. Ni doublure ni monkeypatch : le gate lit de vrais fichiers."""
+def _depot_artefact(tmp_path):
+    """Un arbre portant l'artefact. Le gate ne l'ouvre pas : la doublure
+    n'a donc rien à contenir de particulier."""
     (tmp_path / "docs" / "machine").mkdir(parents=True)
-    (tmp_path / "tests").mkdir()
-    artefact = {
-        "generated": "2026-09-08T00:00:00Z",
-        "measured_on": {"execution.py": "0" * 64},
-        "survivors": [],
-        "results": [{"property": "P", "detected": not survivante,
-                     "tests_that_fell": ["t"], "result": "1 failed"}],
-    }
     (tmp_path / "docs/machine/MUTATION-EXECUTION.json").write_text(
-        _json.dumps(artefact), encoding="utf-8")
-    # UN GARDE QUI PROTÈGE VRAIMENT : ni décoré, ni vide. La doublure du
-    # dépôt doit ressembler à ce qu'elle double, sinon elle prouve autre
-    # chose que ce qu'on croit.
-    corps = "\n".join(f"def {nom}():\n    assert True\n"
-                      for nom in qa.ARTEFACTS_MECANIQUES[
-                          "docs/machine/MUTATION-EXECUTION.json"][1])
-    (tmp_path / "tests/test_execution_core.py").write_text(
-        corps if gardes else "def test_autre_chose(): pass\n",
-        encoding="utf-8")
+        _json.dumps({"generated": "2026-09-08T00:00:00Z"}), encoding="utf-8")
     return tmp_path
 
 
@@ -1118,56 +1101,38 @@ def test_a_generated_artefact_never_reaches_the_model(tmp_path):
     assert "probe.py" in envoye, "le code réel n'est plus relu"
 
 
-def test_what_was_not_sent_is_named_with_who_checks_it_instead(tmp_path):
-    """Une exclusion muette est indiscernable d'un oubli. Le journal dit ce
-    qui n'a pas été envoyé ET qui le vérifie à la place — sinon personne ne
-    peut contester le silence."""
+def test_the_summary_is_closed_to_five_fields(tmp_path):
+    """CINQ CHAMPS, PAS UN DE PLUS — chemin, statut git, taille, empreinte
+    du fragment retiré, et la mention que la suite l'a vérifié sur ce SHA.
+
+    Le gate n'ouvre pas l'artefact, n'en lit aucune clé et n'en compte
+    aucune survivante : tout calcul de validité appartient à la suite, qui
+    a tourné verte sur ce SHA avant que ce job démarre. Un gate qui
+    interprète un artefact rend un avis sur ce qu'il n'a pas mesuré.
+    """
     repo = _depot_artefact(tmp_path)
     lines = []
     qa.run_qa(diff=_diff_avec_artefact(), repo=repo,
               call=lambda p, b: f"{qa.VERDICT_LINE} {qa.PASS}",
               out=lines.append)
-    texte = "\n".join(lines)
-    assert "docs/machine/MUTATION-EXECUTION.json" in texte
-    assert "test_the_mutation_artefact_was_measured_on_this_exact_code" in texte
+    resume = [l for l in lines if "MUTATION-EXECUTION" in l]
+    assert len(resume) == 1, lines
+    ligne = resume[0]
+    for champ in ("docs/machine/MUTATION-EXECUTION.json", "modifié",
+                  "caractères", "sha256", "vérifié par la suite"):
+        assert champ in ligne, (champ, ligne)
+    assert "survivante" not in ligne.lower(), ligne
+    assert "garde" not in ligne.lower(), ligne
 
 
-def test_an_artefact_whose_guard_vanished_is_refused_before_any_call(tmp_path):
-    repo = _depot_artefact(tmp_path, gardes=False)
-    calls, lines = [], []
-    rc = qa.run_qa(diff=_diff_avec_artefact(), repo=repo,
-                   call=lambda p, b: calls.append(b) or "PASS",
-                   out=lines.append)
-    texte = "\n".join(lines)
-    assert rc == 1, texte
-    assert qa.BLOCK in texte
-    assert "test_the_mutation_artefact_was_measured_on_this_exact_code" in texte
-    assert calls == [], "le gate a payé un modèle sur un artefact non gardé"
-
-
-def test_a_surviving_mutation_blocks_before_any_call(tmp_path):
-    """« 0 survivante » est la seule lecture qui vaut. Une survivante est un
-    défaut qui peut revenir sans qu'un test tombe — un BLOCKER, et il tombe
-    avant le premier appel parce qu'aucune relecture ne le rattrape."""
-    repo = _depot_artefact(tmp_path, survivante=True)
-    calls, lines = [], []
-    rc = qa.run_qa(diff=_diff_avec_artefact(), repo=repo,
-                   call=lambda p, b: calls.append(b) or "PASS",
-                   out=lines.append)
-    texte = "\n".join(lines)
-    assert rc == 1, texte
-    assert "survivante" in texte.lower()
-    assert calls == []
-
-
-def test_an_untouched_artefact_is_not_checked(tmp_path):
-    """Le gate juge une LIVRAISON. Un artefact que le diff ne touche pas
-    n'est pas son affaire : l'exiger ferait bloquer toute livraison
-    étrangère à la campagne sur un fichier qu'elle n'a pas écrit."""
-    repo = _depot_artefact(tmp_path, gardes=False, survivante=True)
-    diff = ("diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@\n+x\n")
+def test_the_gate_never_opens_the_artefact_it_excludes(tmp_path):
+    """Le fichier peut être illisible : le gate ne le lit pas, donc il ne
+    tombe pas — et il ne prétend rien à son sujet."""
+    repo = _depot_artefact(tmp_path)
+    (repo / "docs/machine/MUTATION-EXECUTION.json").write_text(
+        "{ ceci n'est pas du JSON", encoding="utf-8")
     lines = []
-    rc = qa.run_qa(diff=diff, repo=repo,
+    rc = qa.run_qa(diff=_diff_avec_artefact(), repo=repo,
                    call=lambda p, b: f"{qa.VERDICT_LINE} {qa.PASS}",
                    out=lines.append)
     assert rc == 0, "\n".join(lines)
@@ -1225,36 +1190,3 @@ def test_a_blocker_finding_that_concludes_pass_is_read_as_a_block(tmp_path):
     texte = "\n".join(lines)
     assert rc == 1, texte
     assert "contradiction" in texte.lower()
-
-
-def test_a_guard_named_only_in_a_comment_does_not_guard(tmp_path):
-    """Même constat, même famille, sur l'autre surface : le registre des
-    artefacts prenait `def nom(` dans le texte pour la preuve qu'un garde
-    existe. Un commentaire suffisait à autoriser l'exclusion."""
-    repo = _depot_artefact(tmp_path)
-    noms = qa.ARTEFACTS_MECANIQUES[
-        "docs/machine/MUTATION-EXECUTION.json"][1]
-    (repo / "tests/test_execution_core.py").write_text(
-        "\n".join(f"# voir def {nom}() plus bas" for nom in noms),
-        encoding="utf-8")
-    calls, lines = [], []
-    rc = qa.run_qa(diff=_diff_avec_artefact(), repo=repo,
-                   call=lambda p, b: calls.append(b) or "PASS",
-                   out=lines.append)
-    assert rc == 1, "\n".join(lines)
-    assert calls == []
-
-
-def test_a_disabled_guard_does_not_guard(tmp_path):
-    repo = _depot_artefact(tmp_path)
-    noms = qa.ARTEFACTS_MECANIQUES[
-        "docs/machine/MUTATION-EXECUTION.json"][1]
-    (repo / "tests/test_execution_core.py").write_text(
-        "import pytest\n" + "\n".join(
-            f"@pytest.mark.skip\ndef {nom}():\n    assert True\n"
-            for nom in noms), encoding="utf-8")
-    lines = []
-    rc = qa.run_qa(diff=_diff_avec_artefact(), repo=repo,
-                   call=lambda p, b: "PASS", out=lines.append)
-    assert rc == 1, "\n".join(lines)
-    assert "désactivée" in "\n".join(lines)

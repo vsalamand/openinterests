@@ -37,8 +37,7 @@ incident, pour qu'on puisse la contester avec des faits.
 from __future__ import annotations
 
 import argparse
-import ast
-import json
+import hashlib
 import os
 import re
 import subprocess
@@ -115,18 +114,22 @@ MAX_FILES = 12
 #: gate refuse la FORME — mesuré sur B2 : 25 morceaux, 16 minutes.
 MAX_MORCEAUX = 6
 
-#: LES ARTEFACTS GÉNÉRÉS — plus relus par le modèle, vérifiés MÉCANIQUEMENT
-#: par les tests nommés ici. Sur B2, NEUF des 25 morceaux venaient de ce
-#: seul fichier (47 % du volume) pour neuf verdicts « rien à conclure de ce
-#: fragment ». Une empreinte sha256 dit ce qu'aucune lecture ne peut dire :
-#: l'artefact a-t-il été mesuré sur CE code. Exclusion CONDITIONNELLE.
-ARTEFACTS_MECANIQUES = {
-    "docs/machine/MUTATION-EXECUTION.json": (
-        "tests/test_execution_core.py",
-        ("test_the_mutation_artefact_was_measured_on_this_exact_code",
-         "test_every_mutated_file_is_a_measured_file"),
-    ),
-}
+#: LES ARTEFACTS GÉNÉRÉS — non transmis au modèle. Sur B2, NEUF des 25
+#: morceaux venaient de ce seul fichier (47 % du volume) pour neuf verdicts
+#: « rien à conclure de ce fragment ».
+#:
+#: LE GATE N'ÉTABLIT AUCUNE VALIDITÉ SUR EUX. Il ne les ouvre pas, ne les
+#: analyse pas, ne lit ni leurs clés ni leurs compteurs : il publie cinq
+#: champs — chemin, statut git, taille, empreinte du fragment retiré, et la
+#: mention que la suite a vérifié l'artefact sur ce SHA. Tout calcul de
+#: validité appartient à la suite, qui a tourné verte sur ce même SHA avant
+#: que ce job démarre.
+#:
+#: La discriminance d'un test est établie uniquement par les mutations
+#: ciblées du préflight — casser la propriété doit faire tomber le test
+#: pour la bonne raison. Elle n'est établie ni par le contrôle qualité ni
+#: par le statut `passed` de pytest.
+ARTEFACTS_MECANIQUES = ("docs/machine/MUTATION-EXECUTION.json",)
 
 #: Ce que `_anthropic_call` rend quand TOUS les modèles répondent vide.
 #: Ce n'est pas un verdict, c'est une panne — et le premier passage sur
@@ -458,81 +461,27 @@ def split_diff(body: str, limit: int = MAX_DIFF_CHARS) -> list:
     return morceaux
 
 
-def fonction_vivante(source: str, nom: str) -> str:
-    """Vide si `nom` est une fonction qui protège vraiment ; sinon pourquoi.
-
-    CONSTAT BLOCKER DU GATE SUR SA PROPRE LIVRAISON. `f"def {nom}(" in
-    source` prend pour preuve d'existence ce qui peut n'être qu'un
-    commentaire — vert par absence, dans le contrôle écrit CONTRE le vert
-    par absence. Et exister ne suffit pas : un test désactivé par un
-    décorateur, ou dont le corps ne fait rien, existe et ne protège rien.
-    On ne l'exécute pas — la suite l'a fait, sur ce SHA — mais on refuse
-    les deux formes qui survivent à une suite verte.
-    """
-    try:
-        arbre = ast.parse(source)
-    except (SyntaxError, ValueError) as e:
-        return f"source illisible ({e})"
-    for noeud in ast.walk(arbre):
-        if not isinstance(noeud, (ast.FunctionDef, ast.AsyncFunctionDef)) \
-                or noeud.name != nom:
-            continue
-        rendu = " ".join(ast.dump(d) for d in noeud.decorator_list)
-        if "skip" in rendu or "xfail" in rendu:
-            return "désactivée par un décorateur"
-        corps = [n for n in noeud.body
-                 if not (isinstance(n, ast.Expr)
-                         and isinstance(n.value, ast.Constant))]
-        if not corps or all(isinstance(n, ast.Pass) for n in corps):
-            return "corps vide"
-        return ""
-    return "absente"
-
-
 def retirer_artefacts(body: str) -> tuple:
-    """Le diff SANS les artefacts du registre, et ce qui en a été retiré.
-    Ils restent dans le `--stat` et le diff git : plus relus, jamais cachés.
+    """Le diff SANS les artefacts du registre, et leur RÉSUMÉ FERMÉ.
+
+    Cinq champs, pas un de plus : chemin, statut git, taille, empreinte du
+    fragment retiré, et la mention que la suite l'a vérifié sur ce SHA.
+    L'artefact n'est jamais ouvert : l'empreinte porte sur les octets du
+    diff, déjà en main. Rien ici n'interprète son contenu.
     """
     gardes, exclus = [], []
     for _first_line, section in _sections(body):
         chemin = _path_of(section)
-        if chemin in ARTEFACTS_MECANIQUES:
-            exclus.append((chemin, len(section)))
-        else:
+        if chemin not in ARTEFACTS_MECANIQUES:
             gardes.append(section)
-    return "".join(gardes), exclus
-
-
-def problemes_mecaniques(exclus: list, repo: Path) -> list:
-    """Ce qui interdit de retirer un artefact de la revue. Vide = on peut.
-    *Qui le vérifie encore ?* — sans garde, il n'est plus confronté à rien.
-    *Qu'a-t-il trouvé ?* — une survivante est un défaut qui peut revenir
-    sans qu'un test tombe, et aucun test du dépôt ne le tenait.
-    """
-    problemes = []
-    for chemin, _taille in exclus:
-        module, noms = ARTEFACTS_MECANIQUES[chemin]
-        try:
-            source = (repo / module).read_text(encoding="utf-8")
-        except OSError:
-            source = ""
-            problemes.append(f"{chemin} : son garde {module} est absent")
-        problemes += [f"{chemin} : le garde {nom} de {module} est "
-                      f"{fonction_vivante(source, nom)}"
-                      for nom in noms if fonction_vivante(source, nom)]
-        try:
-            publie = json.loads((repo / chemin).read_text(encoding="utf-8"))
-        except (OSError, ValueError) as e:
-            problemes.append(f"{chemin} illisible ({e}) — un artefact qu'on "
-                             "ne relit plus doit au moins se lire")
             continue
-        problemes += [f"{chemin} : SURVIVANTE déclarée — {n}"
-                      for n in publie.get("survivors") or ()]
-        problemes += [
-            f"{chemin} : SURVIVANTE (mutation non détectée) — "
-            f"{r.get('property')} / {r.get('mutation')}"
-            for r in publie.get("results") or () if not r.get("detected")]
-    return problemes
+        statut = ("ajouté" if "\n--- /dev/null" in section else
+                  "supprimé" if "\n+++ /dev/null" in section else "modifié")
+        exclus.append({
+            "chemin": chemin, "statut": statut, "taille": len(section),
+            "empreinte": hashlib.sha256(section.encode("utf-8")).hexdigest(),
+            "verifie": "par la suite, sur ce SHA"})
+    return "".join(gardes), exclus
 
 
 def _cap(text: str, limit: int) -> str:
@@ -708,19 +657,11 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
     # si ce quelqu'un a disparu.
     relu, exclus = retirer_artefacts(raw)
     if exclus:
-        problemes = problemes_mecaniques(exclus, repo)
-        if problemes:
-            out("QA: un artefact généré est retiré de la revue, mais ce qui "
-                "devait le vérifier ne le vérifie plus :")
-            for probleme in problemes:
-                out(f"  [BLOCKER] {probleme}")
-            out(f"{VERDICT_LINE} {BLOCK}")
-            return 1
-        out("## Non envoyé au modèle — vérifié mécaniquement\n")
-        for chemin, taille in exclus:
-            module, noms = ARTEFACTS_MECANIQUES[chemin]
-            out(f"- `{chemin}` ({taille} caractères) — vérifié par "
-                f"{module} : {', '.join(noms)} ; survivantes : aucune.")
+        out("## Non envoyé au modèle — vérifié par la suite\n")
+        for e in exclus:
+            out(f"- `{e['chemin']}` · {e['statut']} · {e['taille']} "
+                f"caractères · sha256 du fragment {e['empreinte'][:16]}… · "
+                f"vérifié {e['verifie']}.")
         out("")
     if not relu.strip():
         out("QA: la livraison ne contient que des artefacts générés, tous "

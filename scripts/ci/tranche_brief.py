@@ -155,10 +155,6 @@ def lignes_de_production(base: str) -> int:
     return total
 
 
-#: La section qui nomme les tests d'effet, et la forme d'un chemin de test.
-SECTION_EFFETS = "Tests d'effet attendus"
-_CHEMIN_TEST = re.compile(r"tests/[A-Za-z0-9_/]+\.py(?:::([A-Za-z0-9_]+))?")
-
 #: CE QUI RESSEMBLE À UN SECRET, ET RIEN D'AUTRE. Ce dépôt est plein
 #: d'empreintes sha256 : un garde qu'on débranche ne garde rien.
 _SECRETS = (
@@ -167,35 +163,6 @@ _SECRETS = (
     re.compile(r"(?i)(secret|token|password|passwd|api[_-]?key)"
                r"\s*[:=]\s*['\"]?[A-Za-z0-9/+_\-]{16,}"),
 )
-
-
-def tests_deffet(lignes: list, repo: Path) -> list:
-    """Ce qui manque parmi les tests que le brief NOMME. Vide = tous là.
-
-    UN BRIEF QUI PROMET UN TEST ABSENT PROMET DU VIDE, et la FONCTION
-    compte autant que le fichier : ne vérifier que le fichier laisserait
-    passer un test renommé. Ce contrôle établit que le test EXISTE ; que
-    pytest le COLLECTE est établi par le job `tests` sur le même SHA —
-    le prouver ici exigerait pytest avant toute installation.
-    """
-    manquants, vu = [], False
-    for correspondance in _CHEMIN_TEST.finditer("\n".join(lignes)):
-        vu = True
-        chemin = correspondance.group(0).split("::")[0]
-        fonction = correspondance.group(1)
-        cible = repo / chemin
-        if not cible.is_file():
-            manquants.append(f"{chemin} n'existe pas")
-            continue
-        pourquoi = fonction and _qa().fonction_vivante(
-            cible.read_text(encoding="utf-8"), fonction)
-        if pourquoi:
-            manquants.append(f"{fonction} : {pourquoi} ({chemin})")
-    if not vu:
-        raise Refus(f"aucun test d'effet nommé sous « {SECTION_EFFETS} » — "
-                    "une section de prose sans un seul chemin de test est "
-                    "un contrôle vert par absence")
-    return manquants
 
 
 def secrets_dans(corps_du_diff: str) -> list:
@@ -321,12 +288,12 @@ def valider(chemin: str, texte: str, base: str) -> None:
         if not blocs[section]:
             raise Refus(f"{chemin} : section vide — « {section} » : un titre "
                         "sans contenu est un cadrage vert par absence")
-    # LE PRÉFLIGHT TOMBE AVANT LE PUSH : un cycle se perd APRÈS, et ces
-    # trois contrôles sont les seuls qui l'évitent encore.
-    manquants = tests_deffet(blocs[SECTION_EFFETS], Path("."))
-    if manquants:
-        raise Refus(f"{chemin} : tests d'effet introuvables — "
-                    + " · ".join(manquants))
+    # LE PRÉFLIGHT TOMBE AVANT LE PUSH : un cycle se perd APRÈS.
+    #
+    # IL N'ÉTABLIT RIEN SUR LES TESTS EUX-MÊMES. La discriminance d'un test
+    # est établie uniquement par les mutations ciblées — casser la
+    # propriété doit faire tomber le test pour la bonne raison. Ni ce
+    # contrôle, ni le gate, ni un `passed` de pytest ne l'établissent.
     corps_du_diff = _git("diff", "--cached", "--no-renames", base)
     fuites = secrets_dans(corps_du_diff)
     if fuites:

@@ -39,23 +39,18 @@ du gate lui-même.
 
 ## Chemin d'erreur
 
-Huit actions correctives distinctes, et toutes bloquent :
+Six actions correctives distinctes, et toutes bloquent :
 
-1. **régénérer l'artefact** — son garde a disparu du fichier de tests ;
-2. **tuer une survivante** — un `detected: false` publié ;
-3. **découper la livraison** — plus de six morceaux après groupement ;
-4. **corriger un BLOCKER** — le verdict du modèle ;
-5. **réparer le gate** — verdict illisible, réponse vide, API morte ;
-6. **alléger le lot** — plus de douze fichiers, ou une ligne qu'aucun
-   découpage ne fait tenir ;
-7. **reclasser** — un `[BLOCKER]` suivi d'un `PASS` est une contradiction,
-   lue comme un blocage ;
-8. **écrire le test pour de vrai** — un garde ou un test d'effet qui
-   n'existe que dans un commentaire, qu'un décorateur désactive, ou dont
-   le corps ne fait rien.
+1. **écrire un brief**, **n'en garder qu'un**, **corriger l'en-tête**,
+   **remplir un champ ou une section** — le cadrage ;
+2. **découper la tranche** — lignes de production réelles > déclarées ;
+3. **retirer un secret** du diff ;
+4. **découper encore** — morceaux réels > `budget_semantique` ;
+5. **corriger un BLOCKER** — le verdict du modèle ;
+6. **réparer le gate** — verdict illisible, réponse vide, API morte, plus
+   de six morceaux, plus de douze fichiers, ligne indécoupable.
 
-Les quatre premières tombent **avant le premier appel modèle** : c'est le
-seul endroit où l'économie se joue encore.
+Les quatre premières tombent **avant le premier appel modèle**.
 
 ## Interruption
 
@@ -90,8 +85,9 @@ l'API dans la suite.
 
 ## Bloqueur MVP contre dette
 
-**Bloqueur, livré ici** : exclusion et vérification mécanique des
-artefacts, plafond de six morceaux, classes BLOCKER/DETTE,
+**Bloqueur, livré ici** : exclusion des artefacts du contenu envoyé au
+modèle et résumé fermé à cinq champs, plafond de six morceaux, classes
+BLOCKER/DETTE,
 préflight déterministe avant le push (tests d'effet, secrets, morceaux
 réels), clôture non bloquante, `CLAUDE.md` sans état périmé, suppression
 du fichier `ship` et repointage de ses **trois** lecteurs mécaniques.
@@ -108,43 +104,26 @@ le dit en clair plutôt que de les promettre.
 
 ## Tests d'effet attendus
 
-**Le gate** — `tests/test_qa_gate.py`, 11 scènes ajoutées :
+**Le gate** — `tests/test_qa_gate.py` : l'artefact ne repart pas au modèle ;
+le résumé se limite aux **cinq champs** et ne nomme ni survivante ni garde ;
+un artefact illisible ne fait pas tomber le gate, qui ne l'ouvre pas ; plus
+de six morceaux refuse sur la forme sans payer un appel ; une DETTE seule ne
+rougit pas, un `[BLOCKER]` concluant `PASS` bloque.
 
-- `tests/test_qa_gate.py::test_a_generated_artefact_never_reaches_the_model`
-  tombe si l'artefact repart au modèle ;
-- `tests/test_qa_gate.py::test_an_artefact_whose_guard_vanished_is_refused_before_any_call`
-  tombe si on exclut sans garde — et il vérifie qu'**aucun appel** n'a été payé ;
-- `tests/test_qa_gate.py::test_a_surviving_mutation_blocks_before_any_call`
-  tombe si un `detected: false` passe ;
-- `tests/test_qa_gate.py::test_more_than_six_chunks_is_refused_on_shape_before_any_call`
-  tombe si le plafond ne refuse plus ;
-- `tests/test_qa_gate.py::test_a_guard_named_only_in_a_comment_does_not_guard`
-  tombe si un commentaire tient lieu de garde ;
-- `tests/test_qa_gate.py::test_a_disabled_guard_does_not_guard`
-  tombe si un garde `@pytest.mark.skip` autorise l'exclusion ;
-- `tests/test_qa_gate.py::test_a_blocker_finding_that_concludes_pass_is_read_as_a_block`
-  tombe si la contradiction passe pour un vert ;
+**Le préflight** — `tests/test_tranche_brief.py` : brief absent, deux briefs
+ajoutés, section vide, plafond dépassé, lignes réelles > déclarées, clé
+privée et forme `.env` refusées, sha256 de manifeste ignoré, scan couvrant
+aussi `tests/`, clôture d'un brief déjà mergé acceptée, morceaux réels >
+budget refusés.
 
-**Le préflight** — `tests/test_tranche_brief.py`, 15 scènes ajoutées,
-chacune vérifiée en cassant sa propriété :
+Chaque propriété conservée a été vérifiée **en la cassant** : la mutation
+fait tomber la scène, et pour la bonne raison.
 
-- `tests/test_tranche_brief.py::test_a_brief_naming_a_test_that_does_not_exist_is_refused` ;
-- `tests/test_tranche_brief.py::test_a_named_test_function_that_is_missing_is_refused` ;
-- `tests/test_tranche_brief.py::test_a_brief_that_names_no_effect_test_at_all_is_refused` ;
-- `tests/test_tranche_brief.py::test_more_real_chunks_than_the_declared_budget_is_refused` ;
-- `tests/test_tranche_brief.py::test_a_private_key_in_the_diff_is_refused` ;
-- `tests/test_tranche_brief.py::test_an_api_key_assignment_is_refused` ;
-- `tests/test_tranche_brief.py::test_a_sha256_in_a_manifest_is_not_a_secret` — le
-  garde doit se TAIRE sur ce dépôt, sinon il sera débranché ;
-- `tests/test_tranche_brief.py::test_the_scan_covers_tests_too` — aucune
-  exemption de répertoire : une vraie clé collée dans un test est une
-  vraie clé dans le dépôt ;
-- `tests/test_tranche_brief.py::test_filling_an_older_briefs_closure_is_not_a_second_result` ;
-- `tests/test_tranche_brief.py::test_two_added_briefs_are_still_two_results` ;
-- `tests/test_tranche_brief.py::test_a_test_named_only_in_a_comment_does_not_count` ;
-- `tests/test_tranche_brief.py::test_a_disabled_effect_test_does_not_count` ;
-- `tests/test_tranche_brief.py::test_an_emptied_effect_test_does_not_count` ;
-- `tests/test_tranche_brief.py::test_an_unquoted_env_style_key_is_refused`.
+**Ce qu'aucun de ces tests ne prétend établir** : qu'un test est vivant,
+pertinent ou discriminant. La discriminance d'un test est établie
+uniquement par les mutations ciblées du préflight — casser la propriété
+doit faire tomber le test pour la bonne raison. Elle n'est établie ni par
+le contrôle qualité ni par le statut `passed` de pytest.
 
 ## Règle d'arrêt
 
@@ -165,3 +144,20 @@ constats_tardifs:
 cout_anthropic:
 interventions_vincent: (Vincent)
 blocages_injustifies: (Vincent)
+
+## Dettes enregistrées par ce hard stop
+
+1. **La phrase d'autorité manque dans `docs/CI-LIMITS.md`.** Elle est dans
+   la docstring du gate et dans le Skill `preflight` ; le troisième
+   emplacement demandé aurait été un **treizième fichier** sous un plafond
+   gelé de douze. Texte exact à porter :
+   « La discriminance d'un test est établie uniquement par les mutations
+   ciblées du préflight — casser la propriété doit faire tomber le test
+   pour la bonne raison. Elle n'est établie ni par le contrôle qualité ni
+   par le statut `passed` de pytest. »
+2. **Aucun test du dépôt n'exige zéro survivante.** La campagne le publie,
+   les empreintes disent sur quoi elle a porté, rien ne relit ce qu'elle a
+   trouvé. Le gate ne le fera pas — tout calcul de validité appartient à la
+   suite —, donc l'assertion manque dans `tests/test_execution_core.py`.
+   Comportement concerné : un `detected: false` publié passerait inaperçu.
+   À fermer avant le premier checkpoint externe.
