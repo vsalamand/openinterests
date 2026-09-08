@@ -38,6 +38,7 @@ import hashlib
 import json
 import subprocess
 import time
+from collections.abc import Mapping
 from pathlib import Path
 from types import MappingProxyType
 
@@ -185,6 +186,77 @@ ATTEMPT_BROKEN = "rompue"
 NOT_MEASURED = "non mesuré"
 
 
+#: LES TYPES QUI ONT UNE FORME JSON, exactement — jamais par sous-classe.
+#:
+#: `isinstance` laisserait passer ce qui HÉRITE d'un type natif : un `Enum`
+#: de chaînes, un `IntEnum`, un `bool` là où un entier est attendu. Ce qui
+#: sort de la frontière serait alors une valeur dont le lecteur relit le
+#: TYPE PARENT, sans savoir qu'il a perdu ce qui la distinguait.
+_JSON_SCALARS = (str, int, float, bool, type(None))
+
+
+def _publishable(value, where):
+    """Une valeur projetée en JSON natif — ou un REFUS qui la nomme.
+
+    ELLE REFUSE PLUTÔT QU'ELLE NE CONVERTIT, et c'est le point. Chaque
+    forme sans JSON a une conversion « évidente » et fausse : `str(Path)`
+    publie l'arborescence d'une machine, `list(set)` publie un ordre que
+    personne ne tient, `NaN` traverse `json.dumps` en `NaN` que la plupart
+    des lecteurs refusent. Convertir en silence, c'est publier une chose
+    pour une autre — et l'apprendre chez le lecteur, qui n'a plus le
+    contexte.
+
+    Les deux formes qu'elle projette sont celles que le plan porte à
+    dessein : `MappingProxyType`, qui rend le plan interne immuable, et le
+    tuple, qui l'empêche de s'allonger. Aucune des deux n'a de forme JSON,
+    et les garder DEDANS pendant qu'on les projette DEHORS est exactement
+    ce que cette fonction sépare.
+    """
+    if isinstance(value, Mapping):
+        projete = {}
+        for key, sub in value.items():
+            if type(key) is not str:
+                raise ExecutionRefusal(
+                    f"{where} : clé {key!r} de type "
+                    f"{type(key).__name__} — un objet JSON n'a que des clés "
+                    f"chaînes")
+            projete[key] = _publishable(sub, f"{where}.{key}")
+        return projete
+    if isinstance(value, (list, tuple)):
+        return [_publishable(sub, f"{where}[{index}]")
+                for index, sub in enumerate(value)]
+    if type(value) is float:
+        if value != value or value in (float("inf"), float("-inf")):
+            raise ExecutionRefusal(
+                f"{where} : flottant non fini ({value!r}) — `json.dumps` le "
+                f"laisse passer sous un nom que la norme ne connaît pas")
+        return value
+    if type(value) in _JSON_SCALARS:
+        return value
+    raise ExecutionRefusal(
+        f"{where} : {type(value).__name__} sans forme JSON native — la "
+        f"frontière de publication ne convertit pas, elle refuse")
+
+
+def publishable_plan(plan) -> list:
+    """LA PROJECTION CANONIQUE DU PLAN. Il n'y en a qu'une, et tous la
+    partagent : l'empreinte `plan_sha256`, le rapport, et toute ligne de
+    transcript ou d'artefact qui publierait ce plan.
+
+    Deux encodages du même fait divergent le jour où l'un bouge. C'est
+    arrivé ici : le plan est devenu immuable, la conversion a été écrite
+    pour l'empreinte, et le rapport ne l'a pas eue — il publiait des
+    `mappingproxy` que `json.dumps` refuse. Le rapport ne tombait pas à sa
+    construction ; il tombait à sa PUBLICATION, c'est-à-dire chez son
+    lecteur.
+
+    Ce qu'elle rend est neuf à chaque appel : le plan interne reste gelé,
+    et ce que le lecteur modifie n'est jamais l'objet que l'empreinte
+    atteste.
+    """
+    return _publishable(plan, "plan")
+
+
 class Probe:
     """Le plan des sondes et le rapport de leur état.
 
@@ -210,9 +282,7 @@ class Probe:
         #: LE PLAN EST GELÉ ICI, ET NULLE PART AILLEURS.
         self._plan = self._build_the_plan()
         self._plan_sha256 = hashlib.sha256(
-            json.dumps([dict(pas, intentions=[dict(i) for i in
-                                              pas["intentions"]])
-                        for pas in self._plan],
+            json.dumps(publishable_plan(self._plan),
                        sort_keys=True, ensure_ascii=False)
             .encode("utf-8")).hexdigest()
 
@@ -315,8 +385,12 @@ class Probe:
                     self._now(), datetime.timezone.utc)
                 .strftime("%Y-%m-%dT%H:%M:%SZ"),
                 "plan_sha256": self._plan_sha256,
-                "scenarios": [{**dict(step), "status": NOT_MEASURED}
-                              for step in self._plan],
+                # LA MÊME PROJECTION QUE L'EMPREINTE, et c'est tout le
+                # correctif : un `dict(step)` de surface laissait les
+                # intentions en `mappingproxy`, donc le rapport ne pouvait
+                # pas être publié — alors qu'il n'existe que pour ça.
+                "scenarios": [{**step, "status": NOT_MEASURED}
+                              for step in publishable_plan(self._plan)],
                 "complete": False, "passed": False}
 
 

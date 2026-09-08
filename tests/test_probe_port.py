@@ -1071,3 +1071,55 @@ def test_the_reduce_only_close_answers_unknown_rather_than_raising(tmp_path):
                     "side": fermeture["side"], "qty": 0.01,
                     "reduce_only": True})
     assert "au plus" in str(leve.value)
+
+
+# ============================================================================
+# LA FRONTIÈRE DE PUBLICATION, CÔTÉ PORT
+# ============================================================================
+#
+# Le transcript est un fichier JSON par lignes. Tout ce que le port y écrit
+# franchit donc la même frontière que le rapport, et pour la même raison :
+# un tuple propriétaire, un `Path`, un `set` ou un `NaN` glissé dans les
+# arguments d'un `call` ne tombe pas ici — il tombe à la relecture, chez
+# quelqu'un qui n'a plus le contexte.
+
+def test_every_line_the_port_writes_crosses_the_json_frontier_unchanged(
+        tmp_path):
+    """LES SIX VERBES, ET CHAQUE LIGNE RELUE À L'IDENTIQUE.
+
+    `json.dumps` sans `default=`, puis `json.loads`, puis égalité : c'est
+    le seul contrôle qui distingue « sérialisable » de « sérialisable en
+    perdant quelque chose ». Un tuple qui revient en liste passerait un
+    test de sérialisation et casserait une comparaison en aval.
+    """
+    double, plan, temoin, port, _e, _g, _j = _piece(tmp_path)
+    intention = plan[0]["intentions"][0]
+    port.mark("ETH")
+    port.place({"cloid": intention["cloid"], "coin": "ETH", "side": 1,
+                "qty": 0.01, "reduce_only": False})
+    port.order_status(intention["cloid"])
+    port.snapshot()
+    port.fills_by_time(0)
+    port.cancel(intention["cloid"], "ETH")
+
+    lignes = _lines(temoin)
+    assert len(lignes) >= 12, "les six verbes n'ont pas tous témoigné"
+    for ligne in lignes:
+        texte = json.dumps(ligne, sort_keys=True, ensure_ascii=False)
+        assert json.loads(texte) == ligne, ligne.get("kind")
+
+
+def test_no_port_answer_carries_a_shape_without_a_json_form(tmp_path):
+    """ET LES ISSUES RENDUES À L1 AUSSI. Elles finissent dans le journal
+    d'exécution et dans les rapports ; une forme sans JSON y ferait tomber
+    la publication au lieu de tomber ici."""
+    double, plan, _t, port, _e, _g, _j = _piece(tmp_path)
+    intention = plan[0]["intentions"][0]
+    issues = [port.mark("ETH"),
+              port.place({"cloid": intention["cloid"], "coin": "ETH",
+                          "side": 1, "qty": 0.01, "reduce_only": False}),
+              port.order_status(intention["cloid"]), port.snapshot(),
+              port.fills_by_time(0), port.cancel(intention["cloid"], "ETH")]
+    for issue in issues:
+        texte = json.dumps(issue, sort_keys=True, ensure_ascii=False)
+        assert json.loads(texte) == issue, issue

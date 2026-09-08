@@ -1461,6 +1461,48 @@ def _departures(tree) -> list:"""},
      "old": """                    "coin": COIN, "side": side, "role": role,""",
      "new": """                    "coin": COIN, "side": -side, "role": role,"""},
 
+    # -- la frontière de publication : ce qui en sort est du JSON ---------
+
+    {"property": "L3-PORT", "file": R,
+     "what": "le rapport publie le plan interne au lieu de sa projection",
+     "old": """                "scenarios": [{**step, "status": NOT_MEASURED}
+                              for step in publishable_plan(self._plan)],""",
+     "new": """                "scenarios": [{**step, "status": NOT_MEASURED}
+                              for step in self._plan],"""},
+
+    {"property": "L3-PORT", "file": R,
+     "what": "l'empreinte et le rapport repartent sur deux encodages",
+     "old": """            json.dumps(publishable_plan(self._plan),""",
+     "new": """            json.dumps(publishable_plan(self._plan)[:-1],"""},
+
+    {"property": "L3-PORT", "file": R,
+     "what": "la projection convertit au lieu de refuser",
+     "old": """    raise ExecutionRefusal(
+        f"{where} : {type(value).__name__} sans forme JSON native — la "
+        f"frontière de publication ne convertit pas, elle refuse")""",
+     "new": """    return str(value)"""},
+
+    {"property": "L3-PORT", "file": R,
+     "what": "un flottant non fini franchit la frontière",
+     "old": """        if value != value or value in (float("inf"), float("-inf")):""",
+     "new": """        if False:"""},
+
+    {"property": "L3-PORT", "file": R,
+     "what": "la reconnaissance des scalaires se fait par sous-classe",
+     "old": """    if type(value) in _JSON_SCALARS:""",
+     "new": """    if isinstance(value, _JSON_SCALARS):"""},
+
+    {"property": "L3-PORT", "file": R,
+     "what": "la projection rend les objets internes au lieu de copies",
+     "old": """        return [_publishable(sub, f"{where}[{index}]")
+                for index, sub in enumerate(value)]""",
+     "new": """        return list(value)"""},
+
+    {"property": "L3-PORT", "file": R,
+     "what": "une clé non chaîne devient un nom de champ",
+     "old": """            if type(key) is not str:""",
+     "new": """            if False:"""},
+
     {"property": "L3-PORT", "file": R,
      "what": "le plan accepte un `tif` qui ne repose jamais",
      "old": """            if not reduce_only and tif not in RESTING_TIF:""",

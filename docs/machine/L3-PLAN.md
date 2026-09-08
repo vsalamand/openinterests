@@ -413,6 +413,48 @@ l'identité du client est tenue par les deux tests qui l'exercent, et j'ai
 vérifié qu'ils tombent quand l'association disparaît : ce sont eux le
 garde, pas une ligne d'artefact.
 
+#### La frontière de publication — un rapport n'existe que pour être publié
+
+Le second passage du contrôle qualité a bloqué sur un défaut que B1 avait
+introduit et qu'aucun test ne voyait : **`report()` rendait un objet que
+`json.dumps` refuse**. Le plan est devenu immuable dans cette unité — des
+`MappingProxyType` dans des tuples —, la conversion a été écrite pour
+`plan_sha256`, et le rapport ne l'a pas eue. Le même fait — « le plan est
+publiable » — encodé à deux endroits, corrigé à un seul.
+
+Le rapport ne tombait pas à sa construction. Il tombait à sa PUBLICATION,
+c'est-à-dire chez son lecteur, qui n'a plus le contexte. Et il ne tombait
+dans aucun test parce qu'aucun test ne le sérialisait — alors que la
+sérialisation est la seule chose pour laquelle il existe.
+
+**La correction ferme la frontière, pas l'occurrence.** Une projection
+canonique unique, `publishable_plan`, que partagent l'empreinte et le
+rapport, et que partagera toute ligne de transcript ou d'artefact qui
+publiera ce plan. Elle ne rend que des types JSON natifs, récursivement,
+reconnus par leur type EXACT et non par héritage — une chaîne d'énumération
+franchirait la frontière sous le nom de son type parent, en perdant ce qui
+la distinguait. Elle rend des objets neufs à chaque appel, de sorte que le
+plan interne reste gelé et que ce qu'un lecteur modifie n'est jamais
+l'objet que l'empreinte atteste. L'empreinte, elle, **n'a pas bougé** : la
+projection encode exactement ce que l'ancien calcul encodait.
+
+**Et elle REFUSE au lieu de convertir.** C'est le point le moins évident et
+le plus important. Chaque forme sans JSON a une conversion plausible et
+fausse : `str(Path)` publie l'arborescence d'une machine, `list(set)` publie
+un ordre que personne ne tient, `NaN` traverse `json.dumps` sous un nom que
+la norme ne connaît pas, et une clé entière `1` devient un champ nommé
+`"1"` sans que rien ne proteste — un aller-retour qui ne referme pas est
+une publication qui ment sur son contenu.
+
+Les autres sorties publiques de l'unité ont été balayées dans la même
+passe : les six verbes du port ont été exercés, et chaque ligne écrite
+comme chaque issue rendue à L1 traverse `json.dumps` sans `default=` puis
+revient identique. Elles passaient déjà ; elles sont désormais tenues.
+
+Sept mutations nouvelles couvrent cette frontière, dont l'une rejoue
+exactement le défaut livré. Une a survécu au contrôle individuel — la clé
+non chaîne, que rien n'exerçait — et le test manquant a été écrit.
+
 ---
 
 ## 6 · La règle d'arrêt
