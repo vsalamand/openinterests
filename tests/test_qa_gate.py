@@ -681,28 +681,13 @@ def test_every_file_appears_exactly_once_across_the_chunks():
     assert len(vus) == len(set(vus))
 
 
-def test_nothing_is_lost_or_duplicated_and_the_sections_keep_their_order():
-    """Recoller les morceaux doit rendre le diff À L'OCTET PRÈS.
-
-    LE NOM DE CE TEST A CHANGÉ AVEC LA PRÉMISSE, ET LA FORCE N'A PAS BOUGÉ.
-    Le découpage sémantique RÉORDONNE délibérément : un module voyage avec
-    son test, et deux petites unités se rangent dans le même sac. La
-    concaténation des morceaux dans l'ordre où ils sont envoyés ne rend donc
-    plus le diff — c'est voulu, et ce serait le cacher que de garder une
-    assertion qui ne mesure plus rien.
-
-    Ce qui ne bouge pas : aucune ligne perdue, dupliquée ni tronquée. On le
-    vérifie sur les SECTIONS que chaque morceau déclare porter, remises à
-    leur place. Une revue qui lirait autre chose que ce qui est livré ne
-    jugerait pas la livraison, et ce test le dirait toujours.
-    """
+def test_nothing_is_lost_or_duplicated_and_the_order_holds():
+    """Recoller les morceaux doit rendre le diff, à l'octet près et dans
+    l'ordre : une revue qui lit autre chose que ce qui est livré ne juge
+    pas la livraison."""
     body = _fake_diff([("a.py", 7_000), ("b.py", 7_000), ("c.py", 7_000),
                        ("d.py", 2_000)])
-    morceaux = qa.split_diff(body)
-    sections = sorted(s for m in morceaux for s in m["sections"])
-    assert "".join(texte for _, texte in sections) == body
-    assert len(sections) == len(set(debut for debut, _ in sections)), \
-        "une section apparaît deux fois"
+    assert "".join(c["primary"] for c in qa.split_diff(body)) == body
 
 
 def test_a_single_file_larger_than_the_limit_is_split_not_refused():
@@ -843,29 +828,19 @@ def _primaire(morceaux) -> str:
     [(f"f{n}.py", 4_000) for n in range(9)],
     [("a.py", 17_900), ("b.py", 200)],
 ])
-def test_the_new_splitter_shows_the_model_exactly_what_the_old_one_showed(
-        cas):
+def test_the_new_splitter_is_the_old_one_when_every_file_fits(cas):
     """L'ORACLE, ET C'EST LUI QUI PERMET DE MERGER CETTE PR.
 
     Cette livraison modifie son propre juge. La circularité se neutralise en
-    prouvant que le juge candidat montre au modèle EXACTEMENT les mêmes
-    octets que le juge en place — le même diff, aux mêmes frontières de
-    fichier, sans une ligne de plus ni de moins.
-
-    CE QUI A CHANGÉ DEPUIS LA VERSION PRÉCÉDENTE DE CET ORACLE : il exigeait
-    la même LISTE de morceaux. Le découpage sémantique regroupe autrement
-    par construction, donc cette égalité-là ne peut plus tenir et la
-    conserver reviendrait à interdire la réforme au nom d'un test qui
-    mesurait l'implémentation, pas la propriété. L'égalité des octets
-    montrés, elle, tient — et c'est elle qui neutralise la circularité.
+    prouvant que sur un diff dont chaque fichier tient sous le plafond — le
+    cas du diff de cette PR — l'ancien et le nouveau découpeur rendent
+    EXACTEMENT les mêmes morceaux : le juge candidat juge alors comme
+    l'aurait fait le juge en place.
     """
     body = _fake_diff(cas)
-    morceaux = qa.split_diff(body)
-    montre = "".join(texte for _, texte in
-                     sorted(s for m in morceaux for s in m["sections"]))
-    assert montre == "".join(_ancien_split_diff(body)) == body
-    assert all(m["context"] == "" for m in morceaux)
-    assert all(len(qa.morceau_text(m)) <= qa.MAX_DIFF_CHARS for m in morceaux)
+    assert [m["primary"] for m in qa.split_diff(body)] == \
+        _ancien_split_diff(body)
+    assert all(m["context"] == "" for m in qa.split_diff(body))
 
 
 # -- 2. les trois tailles réelles du lot bloqué -------------------------------
@@ -1103,7 +1078,10 @@ def _depot_artefact(tmp_path, *, gardes=True, survivante=False):
     }
     (tmp_path / "docs/machine/MUTATION-EXECUTION.json").write_text(
         _json.dumps(artefact), encoding="utf-8")
-    corps = "\n".join(f"def {nom}(): pass"
+    # UN GARDE QUI PROTÈGE VRAIMENT : ni décoré, ni vide. La doublure du
+    # dépôt doit ressembler à ce qu'elle double, sinon elle prouve autre
+    # chose que ce qu'on croit.
+    corps = "\n".join(f"def {nom}():\n    assert True\n"
                       for nom in qa.ARTEFACTS_MECANIQUES[
                           "docs/machine/MUTATION-EXECUTION.json"][1])
     (tmp_path / "tests/test_execution_core.py").write_text(
@@ -1195,29 +1173,6 @@ def test_an_untouched_artefact_is_not_checked(tmp_path):
     assert rc == 0, "\n".join(lines)
 
 
-# ============================================================================
-# LE DÉCOUPAGE DEVIENT SÉMANTIQUE — une unité, ses tests, ses documents
-# ============================================================================
-
-def test_a_unit_travels_with_its_direct_tests(tmp_path):
-    """Juger `probe_pilot.py` dans un morceau et `test_probe_pilot.py` dans
-    un autre, c'est demander deux fois « ce test tomberait-il ? » à deux
-    lecteurs dont aucun ne voit les deux moitiés. La question 5 de la
-    grille EXIGE de voir le code et son test ensemble."""
-    diff = "".join(
-        f"diff --git a/{p} b/{p}\n--- a/{p}\n+++ b/{p}\n@@\n+ligne\n"
-        for p in ("src/openinterests/research/machine/probe_pilot.py",
-                  "tests/test_probe_pilot.py",
-                  "src/openinterests/research/machine/safety.py",
-                  "tests/test_safety.py"))
-    vus = []
-    qa.run_qa(diff=diff, repo=tmp_path,
-              call=lambda p, b: vus.append(b) or f"{qa.VERDICT_LINE} {qa.PASS}",
-              out=lambda s: None)
-    ensemble = next(b for b in vus if "probe_pilot.py" in b)
-    assert "test_probe_pilot.py" in ensemble
-
-
 def test_more_than_six_chunks_is_refused_on_shape_before_any_call(tmp_path):
     """Le plafond du mandat : six morceaux par passage. Au-delà, le gate ne
     juge pas le contenu — il refuse la FORME, et il le fait sans payer un
@@ -1235,38 +1190,6 @@ def test_more_than_six_chunks_is_refused_on_shape_before_any_call(tmp_path):
     assert "morceaux" in texte and str(qa.MAX_MORCEAUX) in texte
     assert calls == [], "le gate a payé un modèle sur un lot irrelisible"
 
-
-def test_nothing_is_lost_when_the_chunks_are_regrouped(tmp_path):
-    """LE GROUPEMENT RÉORDONNE ; IL NE PERD RIEN.
-
-    L'ancienne propriété — « la concaténation des morceaux rend le diff à
-    l'octet près » — supposait l'ordre de git. Le groupement sémantique le
-    change délibérément. La propriété qui compte ne change pas : aucune
-    ligne perdue, dupliquée ni tronquée. On la vérifie en remettant les
-    sections dans l'ordre du diff avant de comparer.
-    """
-    diff = "".join(
-        f"diff --git a/{p} b/{p}\n--- a/{p}\n+++ b/{p}\n@@\n+ligne de {p}\n"
-        for p in ("src/a.py", "tests/test_a.py", "src/b.py", "docs/c.md"))
-    morceaux = qa.split_diff(diff)
-    remis = "".join(m["primary"] for m in
-                    sorted(morceaux, key=lambda m: m["first_line"]))
-    assert remis == diff
-
-
-# ============================================================================
-# DEUX CLASSES, ET UNE SEULE REND LE CHECK ROUGE
-# ============================================================================
-#
-# Avant : tout constat pouvait justifier un BLOCK. Un défaut réel mais sans
-# effet sur le capital, les secrets, un ordre indéterminé ou la
-# récupération coûtait un round complet.
-#
-# Après : BLOCKER ou DETTE, et seul BLOCKER bloque. La dette est PUBLIÉE —
-# comportement concerné, test manquant, checkpoint de fermeture.
-#
-# EN CAS D'INCERTITUDE, BLOCKER : un modèle qui écrit « [BLOCKER] » puis
-# conclut PASS s'est contredit, et le gate lit un blocage.
 
 def test_the_two_classes_and_their_rule_are_in_the_brief():
     assert "BLOCKER" in qa.QA_PROMPT and "DETTE" in qa.QA_PROMPT
@@ -1302,3 +1225,36 @@ def test_a_blocker_finding_that_concludes_pass_is_read_as_a_block(tmp_path):
     texte = "\n".join(lines)
     assert rc == 1, texte
     assert "contradiction" in texte.lower()
+
+
+def test_a_guard_named_only_in_a_comment_does_not_guard(tmp_path):
+    """Même constat, même famille, sur l'autre surface : le registre des
+    artefacts prenait `def nom(` dans le texte pour la preuve qu'un garde
+    existe. Un commentaire suffisait à autoriser l'exclusion."""
+    repo = _depot_artefact(tmp_path)
+    noms = qa.ARTEFACTS_MECANIQUES[
+        "docs/machine/MUTATION-EXECUTION.json"][1]
+    (repo / "tests/test_execution_core.py").write_text(
+        "\n".join(f"# voir def {nom}() plus bas" for nom in noms),
+        encoding="utf-8")
+    calls, lines = [], []
+    rc = qa.run_qa(diff=_diff_avec_artefact(), repo=repo,
+                   call=lambda p, b: calls.append(b) or "PASS",
+                   out=lines.append)
+    assert rc == 1, "\n".join(lines)
+    assert calls == []
+
+
+def test_a_disabled_guard_does_not_guard(tmp_path):
+    repo = _depot_artefact(tmp_path)
+    noms = qa.ARTEFACTS_MECANIQUES[
+        "docs/machine/MUTATION-EXECUTION.json"][1]
+    (repo / "tests/test_execution_core.py").write_text(
+        "import pytest\n" + "\n".join(
+            f"@pytest.mark.skip\ndef {nom}():\n    assert True\n"
+            for nom in noms), encoding="utf-8")
+    lines = []
+    rc = qa.run_qa(diff=_diff_avec_artefact(), repo=repo,
+                   call=lambda p, b: "PASS", out=lines.append)
+    assert rc == 1, "\n".join(lines)
+    assert "désactivée" in "\n".join(lines)

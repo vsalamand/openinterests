@@ -37,6 +37,7 @@ incident, pour qu'on puisse la contester avec des faits.
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import os
 import re
@@ -237,18 +238,6 @@ class DiffTooDense(Exception):
         self.length, self.budget = length, budget
 
 
-def unite_semantique(chemin: str) -> str:
-    """L'unité d'une relecture : une production, ses tests directs, les
-    documents homonymes. PAS LA TAILLE, qui sépare `probe_pilot.py` de
-    `test_probe_pilot.py` puis pose deux fois « ce test tomberait-il ? » à
-    deux lecteurs dont aucun ne voit les deux moitiés.
-    """
-    nom = chemin.rsplit("/", 1)[-1] if chemin else ""
-    tige = re.sub(r"\.[A-Za-z0-9]+$", "", nom)
-    tige = re.sub(r"^test_", "", tige)
-    return (tige or chemin or "").lower()
-
-
 def _sections(body: str) -> list:
     """Le diff découpé aux frontières de FICHIER, avec le numéro de la
     première ligne de chaque section dans le diff complet.
@@ -436,74 +425,68 @@ def split_diff(body: str, limit: int = MAX_DIFF_CHARS) -> list:
     """
     if not body.strip():
         return []
+    entier = [{"path": None, "part": 1, "of": 1, "first_line": 1,
+               "last_line": len(body.splitlines()), "context": "",
+               "primary": body}]
+    if len(body) <= limit:
+        return entier
 
-    def bloc(sections, path=None):
-        """Un morceau, et LA LISTE DES SECTIONS QU'IL PORTE : le rangement
-        met dans un même sac des sections non contiguës. La propriété qui
-        compte — rien de perdu, dupliqué ni tronqué — se vérifie toujours à
-        l'octet près, sur les sections remises en place.
-        """
-        texte = "".join(t for _, t in sections)
-        return {"path": path, "part": 1, "of": 1,
-                "first_line": sections[0][0],
-                "last_line": sections[0][0] + len(texte.splitlines()) - 1,
-                "context": "", "primary": texte, "sections": list(sections)}
+    morceaux, buf, buf_debut = [], "", None
 
-    # 1. LES GROUPES. Une unité, ses tests, ses documents homonymes.
-    groupes: dict = {}
+    def vider():
+        nonlocal buf, buf_debut
+        if buf:
+            morceaux.append({"path": None, "part": 1, "of": 1,
+                             "first_line": buf_debut,
+                             "last_line": buf_debut
+                             + len(buf.splitlines()) - 1,
+                             "context": "", "primary": buf})
+            buf, buf_debut = "", None
+
     for first_line, section in _sections(body):
-        groupes.setdefault(unite_semantique(_path_of(section)),
-                           []).append((first_line, section))
-
-    # 2. CHAQUE GROUPE REND SES MORCEAUX ; un fichier seul trop gros
-    #    descend aux hunks puis aux lignes, le plafond ne bouge pas.
-    atomiques, gros = [], []
-    for membres in groupes.values():
-        membres.sort()
-        texte = "".join(sec for _, sec in membres)
-        if len(texte) <= limit:
-            atomiques.append(membres)
-            continue
-        # UN GROUPE QUI NE TIENT PAS A PERDU SON ATOMICITÉ : ses fichiers
-        # qui tiennent rejoignent le POOL COMMUN.
-        for first_line, section in membres:
-            if len(section) > limit:
-                for part in _split_one_file(first_line, section, limit):
-                    part["sections"] = [(part["first_line"],
-                                         part["primary"])]
-                    gros.append(part)
-            else:
-                atomiques.append([(first_line, section)])
-
-    # 3. LES PETITS GROUPES SE RANGENT ENSEMBLE — sans quoi le groupement
-    #    AUGMENTE les appels sur une petite livraison (tranche 1 : sept
-    #    morceaux sans rangement, cinq avec). Aucun groupe n'est coupé.
-    morceaux = gros + _ranger(atomiques, limit, bloc)
-    morceaux.sort(key=lambda m: m["first_line"])
+        if len(section) > limit:
+            vider()
+            morceaux.extend(_split_one_file(first_line, section, limit))
+        elif len(buf) + len(section) > limit:
+            vider()
+            buf, buf_debut = section, first_line
+        else:
+            if buf_debut is None:
+                buf_debut = first_line
+            buf += section
+    vider()
     return morceaux
 
 
-def _ranger(groupes: list, limit: int, bloc) -> list:
-    """Premier ajustement décroissant, aucun bloc coupé — l'ordre de git
-    laissait des sacs à moitié vides (la tranche 1 y perdait un morceau
-    sur quinze caractères).
-    """
-    def poids(groupe):
-        return sum(len(t) for _, t in groupe)
+def fonction_vivante(source: str, nom: str) -> str:
+    """Vide si `nom` est une fonction qui protège vraiment ; sinon pourquoi.
 
-    sacs: list = []
-    for groupe in sorted(groupes, key=lambda g: -poids(g)):
-        for sac in sacs:
-            if poids(sac) + poids(groupe) <= limit:
-                sac.extend(groupe)
-                break
-        else:
-            sacs.append(list(groupe))
-    rendus = []
-    for sac in sacs:
-        sac.sort()
-        rendus.append(bloc(sac))
-    return rendus
+    CONSTAT BLOCKER DU GATE SUR SA PROPRE LIVRAISON. `f"def {nom}(" in
+    source` prend pour preuve d'existence ce qui peut n'être qu'un
+    commentaire — vert par absence, dans le contrôle écrit CONTRE le vert
+    par absence. Et exister ne suffit pas : un test désactivé par un
+    décorateur, ou dont le corps ne fait rien, existe et ne protège rien.
+    On ne l'exécute pas — la suite l'a fait, sur ce SHA — mais on refuse
+    les deux formes qui survivent à une suite verte.
+    """
+    try:
+        arbre = ast.parse(source)
+    except (SyntaxError, ValueError) as e:
+        return f"source illisible ({e})"
+    for noeud in ast.walk(arbre):
+        if not isinstance(noeud, (ast.FunctionDef, ast.AsyncFunctionDef)) \
+                or noeud.name != nom:
+            continue
+        rendu = " ".join(ast.dump(d) for d in noeud.decorator_list)
+        if "skip" in rendu or "xfail" in rendu:
+            return "désactivée par un décorateur"
+        corps = [n for n in noeud.body
+                 if not (isinstance(n, ast.Expr)
+                         and isinstance(n.value, ast.Constant))]
+        if not corps or all(isinstance(n, ast.Pass) for n in corps):
+            return "corps vide"
+        return ""
+    return "absente"
 
 
 def retirer_artefacts(body: str) -> tuple:
@@ -534,8 +517,9 @@ def problemes_mecaniques(exclus: list, repo: Path) -> list:
         except OSError:
             source = ""
             problemes.append(f"{chemin} : son garde {module} est absent")
-        problemes += [f"{chemin} : le garde {nom} a disparu de {module}"
-                      for nom in noms if f"def {nom}(" not in source]
+        problemes += [f"{chemin} : le garde {nom} de {module} est "
+                      f"{fonction_vivante(source, nom)}"
+                      for nom in noms if fonction_vivante(source, nom)]
         try:
             publie = json.loads((repo / chemin).read_text(encoding="utf-8"))
         except (OSError, ValueError) as e:

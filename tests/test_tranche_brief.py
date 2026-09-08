@@ -601,3 +601,55 @@ def test_two_added_briefs_are_still_two_results(tmp_path):
     repo = _depot(tmp_path, _brief(),
                   extras=[(f"{DOSSIER}/2026-09-08-second.md", _brief())])
     _refuse(repo, "2 briefs")
+
+
+# ============================================================================
+# UNE SOUS-CHAÎNE N'EST PAS UNE FONCTION (gate QA, 2026-09-08)
+# ============================================================================
+#
+# Constat BLOCKER du gate sur cette livraison même : `f"def {nom}(" in source`
+# prend pour preuve d'existence ce qui peut n'être qu'un commentaire. « voir
+# def test_x() pour l'exemple » faisait passer un test qui n'existe pas —
+# vert par absence, dans le contrôle écrit CONTRE le vert par absence.
+#
+# Et l'existence ne suffit pas : un test désactivé par un décorateur, ou
+# dont le corps est vide, EXISTE et ne protège rien.
+
+def test_a_test_named_only_in_a_comment_does_not_count(tmp_path):
+    repo = _depot(tmp_path, _brief())
+    _write(repo, TEST_EFFET,
+           "# voir def test_ca_tombe() pour l'exemple\n"
+           "def autre_chose():\n    pass\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "commentaire")
+    _refuse(repo, NOM_EFFET)
+
+
+def test_a_disabled_effect_test_does_not_count(tmp_path):
+    repo = _depot(tmp_path, _brief())
+    _write(repo, TEST_EFFET,
+           f"import pytest\n\n\n@pytest.mark.skip\ndef {NOM_EFFET}():\n"
+           "    assert True\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "désactivé")
+    _refuse(repo, "désactivée")
+
+
+def test_an_emptied_effect_test_does_not_count(tmp_path):
+    repo = _depot(tmp_path, _brief())
+    _write(repo, TEST_EFFET,
+           f'def {NOM_EFFET}():\n    """on verra plus tard."""\n')
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "vidé")
+    _refuse(repo, "corps vide")
+
+
+def test_an_unquoted_env_style_key_is_refused(tmp_path):
+    """Constat DETTE du gate : le motif générique exigeait des guillemets,
+    donc la forme `.env` — `API_KEY=sk-live-xxxx` — passait."""
+    repo = _depot_avec_code(tmp_path, _brief(), [])
+    _write(repo, "deploy/env.example",
+           "API" + "_KEY=" + "AAAABBBBCCCCDDDDEEEEFFFF\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "oups")
+    _refuse(repo, "secret")

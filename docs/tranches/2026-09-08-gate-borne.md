@@ -27,10 +27,8 @@ invariants n'est touché par un changement de découpage.
 
 ## Chemin nominal
 
-`analysis/qa.py` retire du découpage les artefacts d'un **registre nommé**,
-groupe le reste par unité sémantique (une unité de production, ses tests
-directs, les documents normatifs strictement liés), et rend au plus six
-morceaux. Le journal dit **ce qui n'a pas été envoyé et qui le vérifie à la
+`analysis/qa.py` retire du découpage les artefacts d'un **registre nommé**
+et rend au plus six morceaux — au-delà, refus sur la forme. Le journal dit **ce qui n'a pas été envoyé et qui le vérifie à la
 place**. Chaque constat porte sa classe, BLOCKER ou DETTE ; seul BLOCKER
 rend le check rouge.
 
@@ -41,7 +39,7 @@ du gate lui-même.
 
 ## Chemin d'erreur
 
-Sept actions correctives distinctes, et toutes bloquent :
+Huit actions correctives distinctes, et toutes bloquent :
 
 1. **régénérer l'artefact** — son garde a disparu du fichier de tests ;
 2. **tuer une survivante** — un `detected: false` publié ;
@@ -51,7 +49,10 @@ Sept actions correctives distinctes, et toutes bloquent :
 6. **alléger le lot** — plus de douze fichiers, ou une ligne qu'aucun
    découpage ne fait tenir ;
 7. **reclasser** — un `[BLOCKER]` suivi d'un `PASS` est une contradiction,
-   lue comme un blocage.
+   lue comme un blocage ;
+8. **écrire le test pour de vrai** — un garde ou un test d'effet qui
+   n'existe que dans un commentaire, qu'un décorateur désactive, ou dont
+   le corps ne fait rien.
 
 Les quatre premières tombent **avant le premier appel modèle** : c'est le
 seul endroit où l'économie se joue encore.
@@ -90,7 +91,7 @@ l'API dans la suite.
 ## Bloqueur MVP contre dette
 
 **Bloqueur, livré ici** : exclusion et vérification mécanique des
-artefacts, groupement sémantique borné à six, classes BLOCKER/DETTE,
+artefacts, plafond de six morceaux, classes BLOCKER/DETTE,
 préflight déterministe avant le push (tests d'effet, secrets, morceaux
 réels), clôture non bloquante, `CLAUDE.md` sans état périmé, suppression
 du fichier `ship` et repointage de ses **trois** lecteurs mécaniques.
@@ -107,7 +108,7 @@ le dit en clair plutôt que de les promettre.
 
 ## Tests d'effet attendus
 
-**Le gate** — `tests/test_qa_gate.py`, 11 scènes ajoutées, 76 en tout :
+**Le gate** — `tests/test_qa_gate.py`, 11 scènes ajoutées :
 
 - `tests/test_qa_gate.py::test_a_generated_artefact_never_reaches_the_model`
   tombe si l'artefact repart au modèle ;
@@ -115,17 +116,17 @@ le dit en clair plutôt que de les promettre.
   tombe si on exclut sans garde — et il vérifie qu'**aucun appel** n'a été payé ;
 - `tests/test_qa_gate.py::test_a_surviving_mutation_blocks_before_any_call`
   tombe si un `detected: false` passe ;
-- `tests/test_qa_gate.py::test_a_unit_travels_with_its_direct_tests`
-  tombe si un module est séparé de son test ;
 - `tests/test_qa_gate.py::test_more_than_six_chunks_is_refused_on_shape_before_any_call`
   tombe si le plafond ne refuse plus ;
-- `tests/test_qa_gate.py::test_nothing_is_lost_when_the_chunks_are_regrouped`
-  tombe si une ligne est perdue, dupliquée ou réordonnée ;
+- `tests/test_qa_gate.py::test_a_guard_named_only_in_a_comment_does_not_guard`
+  tombe si un commentaire tient lieu de garde ;
+- `tests/test_qa_gate.py::test_a_disabled_guard_does_not_guard`
+  tombe si un garde `@pytest.mark.skip` autorise l'exclusion ;
 - `tests/test_qa_gate.py::test_a_blocker_finding_that_concludes_pass_is_read_as_a_block`
   tombe si la contradiction passe pour un vert ;
 
-**Le préflight** — `tests/test_tranche_brief.py`, 11 scènes ajoutées, 46 en
-tout, chacune vérifiée en cassant sa propriété :
+**Le préflight** — `tests/test_tranche_brief.py`, 15 scènes ajoutées,
+chacune vérifiée en cassant sa propriété :
 
 - `tests/test_tranche_brief.py::test_a_brief_naming_a_test_that_does_not_exist_is_refused` ;
 - `tests/test_tranche_brief.py::test_a_named_test_function_that_is_missing_is_refused` ;
@@ -139,7 +140,11 @@ tout, chacune vérifiée en cassant sa propriété :
   exemption de répertoire : une vraie clé collée dans un test est une
   vraie clé dans le dépôt ;
 - `tests/test_tranche_brief.py::test_filling_an_older_briefs_closure_is_not_a_second_result` ;
-- `tests/test_tranche_brief.py::test_two_added_briefs_are_still_two_results`.
+- `tests/test_tranche_brief.py::test_two_added_briefs_are_still_two_results` ;
+- `tests/test_tranche_brief.py::test_a_test_named_only_in_a_comment_does_not_count` ;
+- `tests/test_tranche_brief.py::test_a_disabled_effect_test_does_not_count` ;
+- `tests/test_tranche_brief.py::test_an_emptied_effect_test_does_not_count` ;
+- `tests/test_tranche_brief.py::test_an_unquoted_env_style_key_is_refused`.
 
 ## Règle d'arrêt
 

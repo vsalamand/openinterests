@@ -165,7 +165,7 @@ _SECRETS = (
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
     re.compile(r"sk-ant-[A-Za-z0-9_\-]{12,}"),
     re.compile(r"(?i)(secret|token|password|passwd|api[_-]?key)"
-               r"\s*[:=]\s*['\"][A-Za-z0-9/+_\-]{16,}"),
+               r"\s*[:=]\s*['\"]?[A-Za-z0-9/+_\-]{16,}"),
 )
 
 
@@ -186,9 +186,11 @@ def tests_deffet(lignes: list, repo: Path) -> list:
         cible = repo / chemin
         if not cible.is_file():
             manquants.append(f"{chemin} n'existe pas")
-        elif fonction and f"def {fonction}(" not in cible.read_text(
-                encoding="utf-8"):
-            manquants.append(f"{fonction} absent de {chemin}")
+            continue
+        pourquoi = fonction and _qa().fonction_vivante(
+            cible.read_text(encoding="utf-8"), fonction)
+        if pourquoi:
+            manquants.append(f"{fonction} : {pourquoi} ({chemin})")
     if not vu:
         raise Refus(f"aucun test d'effet nommé sous « {SECTION_EFFETS} » — "
                     "une section de prose sans un seul chemin de test est "
@@ -206,9 +208,17 @@ def secrets_dans(corps_du_diff: str) -> list:
 def morceaux_reels(corps_du_diff: str) -> int:
     """Les morceaux que le gate paierait, comptés PAR LE GATE : un second
     découpeur divergerait le jour où l'un des deux bouge."""
+    qa = _qa()
+    return len(qa.split_diff(qa.retirer_artefacts(corps_du_diff)[0]))
+
+
+def _qa():
+    """LE GATE EST LA SEULE IMPLÉMENTATION. Découpage des morceaux comme
+    lecture d'une fonction de garde : le préflight l'importe au lieu d'en
+    écrire une seconde qui divergerait."""
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "analysis"))
     import qa                                          # noqa: E402
-    return len(qa.split_diff(qa.retirer_artefacts(corps_du_diff)[0]))
+    return qa
 
 
 def _entete(texte: str) -> dict:
