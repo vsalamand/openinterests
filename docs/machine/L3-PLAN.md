@@ -292,6 +292,169 @@ régénérée à zéro survivante, dix scénarios non mesurés et porte `NOT_RUN
 sur un répertoire vide, table de gel à quatre empreintes, verdict du gate
 qualité. **Rien de tout cela n'ouvre le testnet.**
 
+### 5ter · Ce que l'unité B1 ajoute — le port, et rien qui pilote
+
+**L'incertitude que B1 réduit est décisionnelle, et elle est unique** :
+*les L1 et L2 gelés peuvent-ils être pilotés par un port témoin qui pose un
+ordre `resting` sous les identités du plan, avec une mise à plat L2 qui
+neutralise ces ordres ?* Si la réponse est non, l'arbitrage D2 tombe et la
+règle d'arrêt §6 s'applique — retour en conception.
+
+Elle ne livre **aucun chemin nominal** : ni `probe_pilot.py`, ni `run()`,
+ni verdict de campagne, ni commande externe. Le port est exercé **par ses
+tests**, qui pilotent `Executor` et `Safety` sur une doublure. Six critères
+s'ajoutent aux vingt-trois :
+
+24. **l'ordre `resting` passe par L1**, jamais à côté. Signer hors de L1
+    rendrait l'ordre invisible au journal, donc à l'inventaire de la mise à
+    plat, donc aux faits de §6.4 : « aucune position ne survit à un arrêt »
+    deviendrait faux pour un ordre en carnet. Le port est celui que
+    `Executor` reçoit, le `cloid` envoyé est celui du plan, et le `tif`
+    envoyé est un `tif` qui repose — `Ioc` est refusé à la construction du
+    plan, parce qu'un ordre immédiat-ou-annulé ne repose jamais ;
+25. **la mise à plat de `safety.py` neutralise ces ordres-là.** C'est la
+    seconde moitié de la question, et elle se prouve par effet : un ordre
+    posé par ce chemin disparaît du carnet après `flatten`, la ligne
+    `block` précède les annulations, et rien n'est réécrit dans L2 ;
+26. **le prix vient de `metaAndAssetCtxs`, et de lui seul.** Une réponse
+    porte `szDecimals` et `markPx` **au même instant** ; un appel, une
+    ligne `call`, une ligne `answer` — c'est elle qui les date. `midPx` et
+    `oraclePx` de la même réponse ne dimensionnent rien, `userFillsByTime`
+    non plus : un fill est un prix passé. Sans lecture exploitable,
+    **l'intention ne part pas** — zéro appel signé, scénario non mesuré,
+    et la borne décide ;
+27. **trois valeurs, trois noms, jamais confondus** (§1bis) :
+    `reference_mark_px` valorise et dimensionne, `limit_px` est le prix qui
+    PART, `tif` est le comportement demandé. `reference_seq` est la
+    **seule** jointure entre le prix envoyé et la lecture qui le fonde, et
+    un lecteur refait le calcul depuis la ligne. La quantité est **dérivée**
+    — le plus petit multiple du pas dont le notionnel atteint le minimum —
+    et la constante `0.01` est refusée ;
+28. **une intention est un `call place` au plus.** Le port ne relance pas,
+    quelle que soit la réponse, et il ne s'en remet pas au refus de L1 pour
+    ça. Un `cloid` hors du plan ne part jamais. Aucun booléen n'atteint une
+    ligne locale hors le `reduce_only` d'une intention : le `role` du plan
+    dit la même chose sans en être un ;
+29. **le pilote ne désarme jamais le coupe-circuit**, et la panne du témoin
+    ne bloque aucune réduction du risque (§6.2), des **deux côtés de
+    l'appel** — que l'écriture tombe avant l'appel ou sur la réponse déjà
+    revenue. Ce second cas est arrivé pour de bon : la campagne l'a nommé,
+    parce que le premier témoin brisé du test tombait dès la ligne `call`
+    et n'atteignait jamais la branche `answer`.
+
+**La doublure ne revendique rien.** Elle vit dans `tests/`, expose
+exactement les deux seams que le transport gelé expose déjà — `http(body)`
+et un signataire à quatre méthodes —, et chaque forme qu'elle rend est une
+forme que les lecteurs **gelés** de L1 savent lire. Une forme que L1 ne lit
+pas n'existe pas ici : il n'y a pas de seconde description de l'API. Sa
+table d'événements est fermée, et un nom hors table **lève** au lieu de
+produire une transition inventée. Elle prouve **H** — les lignes, les
+appels, les identités, les transitions — et **jamais T** : ce que
+l'exchange répond reste soumis à l'autorisation séparée de Vincent.
+
+Aucune clé, aucun `.env`, aucun appel Hyperliquid, aucun testnet, aucun
+VPS, aucun capital. Aucun test de cette unité n'écrit sous `data/probe/`.
+
+#### Le round correctif — ce que le contrôle qualité a vu et que je n'avais pas vu
+
+Le premier passage de B1 a été **bloqué**, et à juste titre. Trois défauts,
+et deux d'entre eux étaient le même vu par ses deux bouts.
+
+**Le port ne demandait jamais sa porte à l'enregistreur.** `may_call` existe
+depuis L3-2, elle EST la porte de §6.2, et le port l'ignorait. Conséquence
+directe : quand le témoin ne pouvait plus écrire, `mark()` rendait quand
+même une lecture `acceptée`, et l'ouverture partait avec un
+`reference_seq` nul — c'est-à-dire sans la jointure dont le contrat dit
+qu'elle est la seule. Le critère 21 disait déjà « une ouverture non
+reduce-only ne part pas sans sa ligne `call` écrite durablement ». Elle
+partait.
+
+La correction sépare deux faits que je confondais : **le prix est LU**, donc
+utilisable tout de suite pour réduire le risque ; **la lecture est PROUVÉE**,
+donc capable de fonder une ouverture. Une lecture non prouvée reste un prix ;
+elle ne fonde rien. Et l'état brisé n'a pas de second registre : le port
+relit `Recorder.broken`, parce que deux sources du même fait divergent le
+jour où l'une bouge — et ce jour-là on ne sait plus laquelle croire.
+
+**La doublure perdait l'identité du client à l'exécution.** Un ordre qui
+passait de `resting` à `filled` laissait son `cloid` derrière lui, donc
+`orderStatus(cloid)` rendait `unknownOid` au cas nominal de C1a. Le chemin
+que B1 existe pour tenir n'était pas représentable, et aucun test ne s'en
+plaignait. L'exécution emporte désormais le `cloid`, et `orderStatus` le
+retrouve.
+
+**Sur la doctrine d'envoi, l'arbitrage a maintenu le contrat** : une
+intention est un `call place` au plus, une exception après l'envoi ne prouve
+pas que rien n'est parti, et le `cloid` reste tenté. Ce qui change est
+l'alignement : ce qui tombe autour d'une clôture reduce-only rend `UNKNOWN`
+comme sur le chemin `resting`, au lieu de s'en remettre à ce que le
+transport gelé attrape pour son compte. Et une seule exception, étroite, à
+« le `cloid` reste tenté » : une panne de **signataire** se produit avant que
+quoi que ce soit puisse partir — le transport gelé le dit lui-même, « rien
+n'a été demandé à l'exchange » —, donc elle ne consomme pas l'identité. Les
+deux règles se séparent exactement là où la certitude s'arrête.
+
+**Enfin, quatre tests bouclaient sur des intentions sans avoir établi qu'il
+y en avait.** Un plan vide les aurait laissés verts. Le recensement est
+maintenant posé d'abord — dix scénarios, onze intentions, leurs rôles — et
+la structure positionnelle de la table est confrontée champ par champ, par
+son nom : un réordonnancement silencieux des colonnes ne passe plus.
+
+Onze mutations nouvelles couvrent ce round. Quatre d'entre elles ont
+survécu au premier contrôle individuel, et c'est le contrôle qui l'a dit :
+mes tests refusaient au bon endroit pour la mauvaise raison — le refus
+venait de la référence, jamais de la ligne. Les tests visent désormais la
+fenêtre exacte.
+
+**La doublure, elle, n'est pas mutée**, et c'est délibéré : la campagne
+mesure du CODE DE PRODUCTION — « chaque mutation est un défaut qui a déjà
+existé » y désigne un défaut de la machine, pas d'une fixture. La perte de
+l'identité du client est tenue par les deux tests qui l'exercent, et j'ai
+vérifié qu'ils tombent quand l'association disparaît : ce sont eux le
+garde, pas une ligne d'artefact.
+
+#### La frontière de publication — un rapport n'existe que pour être publié
+
+Le second passage du contrôle qualité a bloqué sur un défaut que B1 avait
+introduit et qu'aucun test ne voyait : **`report()` rendait un objet que
+`json.dumps` refuse**. Le plan est devenu immuable dans cette unité — des
+`MappingProxyType` dans des tuples —, la conversion a été écrite pour
+`plan_sha256`, et le rapport ne l'a pas eue. Le même fait — « le plan est
+publiable » — encodé à deux endroits, corrigé à un seul.
+
+Le rapport ne tombait pas à sa construction. Il tombait à sa PUBLICATION,
+c'est-à-dire chez son lecteur, qui n'a plus le contexte. Et il ne tombait
+dans aucun test parce qu'aucun test ne le sérialisait — alors que la
+sérialisation est la seule chose pour laquelle il existe.
+
+**La correction ferme la frontière, pas l'occurrence.** Une projection
+canonique unique, `publishable_plan`, que partagent l'empreinte et le
+rapport, et que partagera toute ligne de transcript ou d'artefact qui
+publiera ce plan. Elle ne rend que des types JSON natifs, récursivement,
+reconnus par leur type EXACT et non par héritage — une chaîne d'énumération
+franchirait la frontière sous le nom de son type parent, en perdant ce qui
+la distinguait. Elle rend des objets neufs à chaque appel, de sorte que le
+plan interne reste gelé et que ce qu'un lecteur modifie n'est jamais
+l'objet que l'empreinte atteste. L'empreinte, elle, **n'a pas bougé** : la
+projection encode exactement ce que l'ancien calcul encodait.
+
+**Et elle REFUSE au lieu de convertir.** C'est le point le moins évident et
+le plus important. Chaque forme sans JSON a une conversion plausible et
+fausse : `str(Path)` publie l'arborescence d'une machine, `list(set)` publie
+un ordre que personne ne tient, `NaN` traverse `json.dumps` sous un nom que
+la norme ne connaît pas, et une clé entière `1` devient un champ nommé
+`"1"` sans que rien ne proteste — un aller-retour qui ne referme pas est
+une publication qui ment sur son contenu.
+
+Les autres sorties publiques de l'unité ont été balayées dans la même
+passe : les six verbes du port ont été exercés, et chaque ligne écrite
+comme chaque issue rendue à L1 traverse `json.dumps` sans `default=` puis
+revient identique. Elles passaient déjà ; elles sont désormais tenues.
+
+Sept mutations nouvelles couvrent cette frontière, dont l'une rejoue
+exactement le défaut livré. Une a survécu au contrôle individuel — la clé
+non chaîne, que rien n'exerçait — et le test manquant a été écrit.
+
 ---
 
 ## 6 · La règle d'arrêt

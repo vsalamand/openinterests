@@ -51,10 +51,21 @@ KINDS = {"genesis": "local", "incarnation": "local", "plan": "local",
          "call": "local", "discard": "local",
          "answer": "exchange", "no_answer": "exchange"}
 
-#: Les huit verbes admis (§3.2). Un verbe hors table est un appel que
-#: personne n'a spécifié, donc un appel qu'on ne sait pas lire.
+#: LES NEUF VERBES ADMIS (§3.2, tel que l'addendum 1.4 le fixe). Un verbe
+#: hors table est un appel que personne n'a spécifié, donc un appel qu'on ne
+#: sait pas lire.
+#:
+#: `metaAndAssetCtxs` est entré parce que la table de huit rendait la spec
+#: INEXÉCUTABLE : elle exige un prix de marque LU pour dimensionner une
+#: intention, et aucun des huit ne rend un prix — la lecture validée du
+#: noyau jette `px`, et `clearinghouseState` ne porte un prix d'entrée que
+#: s'il existe déjà une position, ce que la borne §5.1 interdit. Un pilote
+#: qui pose un ordre ne pouvait donc pas témoigner le prix dont il se sert.
+#: La table reste FERMÉE : neuf, et un dixième exigerait un addendum de
+#: plus.
 VERBS = ("place", "cancel", "orderStatus", "openOrders",
-         "clearinghouseState", "userFills", "userFillsByTime", "withdraw")
+         "clearinghouseState", "userFills", "userFillsByTime",
+         "metaAndAssetCtxs", "withdraw")
 
 #: Les deux frontières de capture admises (§3.2, limite 2.3).
 CAPTURES = ("sdk_decoded", "http_bytes")

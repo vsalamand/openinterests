@@ -56,6 +56,7 @@ CARRIED = [
     f"{MODULE}/prelive.py",
     f"{MODULE}/wiring.py",
     f"{MODULE}/probe.py",
+    f"{MODULE}/probe_port.py",
     f"{MODULE}/transcript.py",
     f"{MODULE}/identity_check.py",
     f"{MODULE}/withdrawal_policy.py",
@@ -70,6 +71,8 @@ CARRIED = [
     "tests/test_flat_frontiers.py",
     "tests/test_prelive.py",
     "tests/test_probe.py",
+    "tests/exchange_double.py",
+    "tests/test_probe_port.py",
     "tests/test_transcript.py",
     "tests/test_identity_check.py",
 ]
@@ -83,6 +86,7 @@ R = f"{MODULE}/probe.py"
 Y = f"{MODULE}/withdrawal_policy.py"
 X = f"{MODULE}/transcript.py"
 K = f"{MODULE}/identity_check.py"
+P = f"{MODULE}/probe_port.py"
 
 #: `old` doit apparaître EXACTEMENT UNE FOIS dans le fichier. Une ancre qui
 #: ne s'applique plus est une campagne qui a vieilli sans le dire — c'est
@@ -781,13 +785,13 @@ MUTATIONS = [
 
     {"property": "L3", "file": R,
      "what": "deux réseaux partagent les mêmes identités",
-     "old": """                                      f"probe:{self.network}:{role}",""",
-     "new": """                                      f"probe:{role}","""},
+     "old": '        return f"probe:{self.network}:{self.candidate}"',
+     "new": '        return f"probe:{self.candidate}"'},
 
     {"property": "L3", "file": R,
      "what": "l'ouverture et sa clôture partagent une identité",
-     "old": """                                      f"probe:{self.network}:{role}",""",
-     "new": """                                      f"probe:{self.network}","""},
+     "old": """                    "cloid": client_id(etiquette, COIN, index, role),""",
+     "new": """                    "cloid": client_id(etiquette, COIN, index, "open"),"""},
 
     {"property": "L3", "file": R,
      "what": "C3 se donne une identité au lieu d'emprunter celle de C1d",
@@ -796,10 +800,9 @@ MUTATIONS = [
 
     {"property": "L3", "file": R,
      "what": "un scénario d'entrée n'emporte plus sa clôture reduce-only",
-     "old": """ROLES = {"C1a": ("open", "close"), "C1b": ("open",),
-         "C1c": ("open", "close"), "C1d": ("open",),""",
-     "new": """ROLES = {"C1a": ("open",), "C1b": ("open",),
-         "C1c": ("open",), "C1d": ("open",),"""},
+     "old": """    "C1a": (("open", 1, False, "kept", "Alo"),
+            ("close", -1, True, "kept", None)),""",
+     "new": """    "C1a": (("open", 1, False, "kept", "Alo"),),"""},
 
     # --- objection 4 : le commit redevient une valeur qu'on annonce
     {"property": "L3", "file": R,
@@ -840,8 +843,8 @@ MUTATIONS = [
 
     {"property": "L3", "file": R,
      "what": "une méthode publique de la sonde reprend un argument",
-     "old": """    def plan(self) -> list:""",
-     "new": """    def plan(self, outcome=None) -> list:"""},
+     "old": """    def report(self, attempt=None) -> dict:""",
+     "new": """    def report(self, attempt=None, outcome=None) -> dict:"""},
 
     {"property": "L3", "file": R,
      "what": "une fonction publique de plus apparaît dans le module",
@@ -1269,6 +1272,241 @@ def _departures(tree) -> list:"""},
      "what": "une version installée divergente est acceptée",
      "old": """        if presente != attendue:""",
      "new": """        if False:"""},
+
+    # -- L3-PORT : le port témoin qui pilote L1 et L2 (unité B1) ----------
+    #
+    # La question que B1 réduit est décisionnelle : les L1 et L2 gelés
+    # peuvent-ils être pilotés par un port témoin qui pose un ordre
+    # `resting` sous les identités du plan ? Chaque défaut ci-dessous
+    # rendrait la réponse fausse SANS que la suite change de couleur, si
+    # elle n'était pas écrite pour le voir.
+
+    {"property": "L3-PORT", "file": P,
+     "what": "l'ordre `resting` redevient un ordre au marché",
+     "old": """        if intention["reduce_only"]:
+            try:
+                return self._transport.place(order)""",
+     "new": """        if True:
+            try:
+                return self._transport.place(order)"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "le `tif` envoyé ne repose pas",
+     "old": """                order["limit_px"], {"limit": {"tif": intention["tif"]}},""",
+     "new": """                order["limit_px"], {"limit": {"tif": "Ioc"}},"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "un `cloid` hors du plan est envoyé",
+     "old": """        if intention is None:
+            raise ExecutionRefusal(""",
+     "new": """        if False:
+            raise ExecutionRefusal("""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "une intention est relancée une seconde fois",
+     "old": """        if order["cloid"] in self._sent:""",
+     "new": """        if False:"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "l'ordre part sans qu'aucun prix de marque ait été lu",
+     "old": """            if lu["outcome"] != ACCEPTED:""",
+     "new": """            if False:"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "le prix de marque est dérivé du `midPx`",
+     "old": """        pas, prix = ligne.get("szDecimals"), contexts[index].get("markPx")""",
+     "new": """        pas, prix = ligne.get("szDecimals"), contexts[index].get("midPx")"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "une réponse sans l'instrument rend un prix par défaut",
+     "old": """        return {"mark_px": prix, "sz_decimals": pas}
+    return None""",
+     "new": """        return {"mark_px": prix, "sz_decimals": pas}
+    return {"mark_px": 1.0, "sz_decimals": 4}"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "le facteur passif n'éloigne plus le prix limite du prix lu",
+     "old": """    limit = _round_price(mark_px * factor, sz_decimals)""",
+     "new": """    limit = _round_price(mark_px, sz_decimals)"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "la quantité redevient la constante refusée",
+     "old": """    qty = round(multiples * pas, sz_decimals)""",
+     "new": """    qty = 0.01"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "la jointure entre le prix envoyé et sa lecture disparaît",
+     "old": """                              "reference_seq": lu["seq"]})""",
+     "new": """                              "reference_seq": None})"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "le `tif` ne figure plus dans la ligne `call place`",
+     "old": """            arguments.update({"qty": derive["qty"],
+                              "limit_px": derive["limit_px"],
+                              "tif": intention["tif"],""",
+     "new": """            arguments.update({"qty": derive["qty"],
+                              "limit_px": derive["limit_px"],"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "le `role` du plan redevient le booléen `reduce_only`",
+     "old": """                     "role": intention["role"],""",
+     "new": """                     "reduce_only": intention["reduce_only"],"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "un témoin brisé bloque l'appel qu'il devait témoigner",
+     "old": """        except Exception:                       # noqa: BLE001
+            demande = None                      # le témoin s'est marqué brisé""",
+     "new": """        except Exception:                       # noqa: BLE001
+            raise"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "un témoin brisé sur la réponse remonte vers L1",
+     "old": """        except Exception:                       # noqa: BLE001
+            ecrite = None                       # brisé, jamais levé vers L1""",
+     "new": """        except Exception:                       # noqa: BLE001
+            raise"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "la règle d'accusé `discarded` est ignorée",
+     "old": """        if intention["delivery"] == "discarded":""",
+     "new": """        if False:"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "l'accusé jeté ne laisse plus de trace au témoin",
+     "old": """                    self._recorder.discard(demande["seq"])""",
+     "new": """                    pass"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "le prix de marque est témoigné sous un autre verbe",
+     "old": """            "metaAndAssetCtxs", {"coin": coin},""",
+     "new": """            "clearinghouseState", {"coin": coin},"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "un verbe devient dormant : il rend une forme sans appeler",
+     "old": """        _demande, answer, _prouve = self._witnessed(
+            "userFillsByTime", {"startTime": start_ms},
+            lambda: self._transport._info(body))""",
+     "new": """        _demande, answer, _prouve = self._witnessed(
+            "userFillsByTime", {"startTime": start_ms}, lambda: [])"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "la table de verbes annonce une capacité qui n'existe pas",
+     "old": """VERBS = ("place", "cancel", "order_status", "snapshot", "fills_by_time",
+         "mark")""",
+     "new": """VERBS = ("place", "cancel", "order_status", "snapshot", "fills_by_time",
+         "mark", "withdraw")"""},
+
+    # -- le round correctif : ce que le gate qualité a nommé --------------
+
+    {"property": "L3-PORT", "file": P,
+     "what": "une ouverture part alors que la porte §6.2 est fermée",
+     "old": """            if not self._recorder.may_call("place", reduce_only=False):""",
+     "new": """            if False:"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "une ouverture part sans ligne `call` durable",
+     "old": """        if adds_risk and demande is None:""",
+     "new": """        if False:"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "l'ouverture n'est plus déclarée comme ajoutant du risque",
+     "old": """            adds_risk=not intention["reduce_only"])""",
+     "new": """            adds_risk=False)"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "une lecture de prix non prouvée est déclarée probante",
+     "old": """                "reference": REFERENCE_PROVEN if prouve
+                else REFERENCE_UNPROVEN,
+                "seq": demande["seq"] if prouve else None, **lu}""",
+     "new": """                "reference": REFERENCE_PROVEN,
+                "seq": None if demande is None else demande["seq"], **lu}"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "une référence non probante fonde quand même l'ouverture",
+     "old": """            if lu["reference"] != REFERENCE_PROVEN or lu["seq"] is None:""",
+     "new": """            if False:"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "une ligne `answer` non écrite passe pour prouvée",
+     "old": """        return ecrite is not None""",
+     "new": """        return True"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "l'état brisé du témoin n'est plus visible depuis le port",
+     "old": """        return bool(getattr(self._recorder, "broken", False))""",
+     "new": """        return False"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "la clôture reduce-only remonte son exception au lieu d'`UNKNOWN`",
+     "old": """            except Exception as exc:            # noqa: BLE001
+                # LA MÊME DOCTRINE QUE LE CHEMIN `resting`, ET C'EST LE""",
+     "new": """            except Exception as exc:            # noqa: BLE001
+                raise
+                # LA MÊME DOCTRINE QUE LE CHEMIN `resting`, ET C'EST LE"""},
+
+    {"property": "L3-PORT", "file": P,
+     "what": "une panne de signataire consomme l'identité de l'intention",
+     "old": """        self._transport._signing()""",
+     "new": """        pass"""},
+
+    {"property": "L3-PORT", "file": R,
+     "what": "un scénario perd ses intentions sans que rien ne proteste",
+     "old": """                for role, side, reduce_only, delivery, tif
+                in INTENTIONS[nom])""",
+     "new": """                for role, side, reduce_only, delivery, tif
+                in ())"""},
+
+    {"property": "L3-PORT", "file": R,
+     "what": "deux champs de la table d'intentions sont intervertis",
+     "old": """                    "coin": COIN, "side": side, "role": role,""",
+     "new": """                    "coin": COIN, "side": -side, "role": role,"""},
+
+    # -- la frontière de publication : ce qui en sort est du JSON ---------
+
+    {"property": "L3-PORT", "file": R,
+     "what": "le rapport publie le plan interne au lieu de sa projection",
+     "old": """                "scenarios": [{**step, "status": NOT_MEASURED}
+                              for step in publishable_plan(self._plan)],""",
+     "new": """                "scenarios": [{**step, "status": NOT_MEASURED}
+                              for step in self._plan],"""},
+
+    {"property": "L3-PORT", "file": R,
+     "what": "l'empreinte et le rapport repartent sur deux encodages",
+     "old": """            json.dumps(publishable_plan(self._plan),""",
+     "new": """            json.dumps(publishable_plan(self._plan)[:-1],"""},
+
+    {"property": "L3-PORT", "file": R,
+     "what": "la projection convertit au lieu de refuser",
+     "old": """    raise ExecutionRefusal(
+        f"{where} : {type(value).__name__} sans forme JSON native — la "
+        f"frontière de publication ne convertit pas, elle refuse")""",
+     "new": """    return str(value)"""},
+
+    {"property": "L3-PORT", "file": R,
+     "what": "un flottant non fini franchit la frontière",
+     "old": """        if value != value or value in (float("inf"), float("-inf")):""",
+     "new": """        if False:"""},
+
+    {"property": "L3-PORT", "file": R,
+     "what": "la reconnaissance des scalaires se fait par sous-classe",
+     "old": """    if type(value) in _JSON_SCALARS:""",
+     "new": """    if isinstance(value, _JSON_SCALARS):"""},
+
+    {"property": "L3-PORT", "file": R,
+     "what": "la projection rend les objets internes au lieu de copies",
+     "old": """        return [_publishable(sub, f"{where}[{index}]")
+                for index, sub in enumerate(value)]""",
+     "new": """        return list(value)"""},
+
+    {"property": "L3-PORT", "file": R,
+     "what": "une clé non chaîne devient un nom de champ",
+     "old": """            if type(key) is not str:""",
+     "new": """            if False:"""},
+
+    {"property": "L3-PORT", "file": R,
+     "what": "le plan accepte un `tif` qui ne repose jamais",
+     "old": """            if not reduce_only and tif not in RESTING_TIF:""",
+     "new": """            if False:"""},
 ]
 
 

@@ -109,19 +109,27 @@ def _probe(**kw):
 # La séquence — celle de la spec, et rien d'autre
 # ============================================================================
 
+def _identites(step) -> dict:
+    """Les identités d'un scénario, par rôle. Le plan porte désormais des
+    INTENTIONS complètes — `cloid`, coin, sens, règles, `reduce_only`,
+    règle d'accusé — et non plus une table de `cloid` : les tests lisent
+    donc ce que le plan dit, pas ce qu'il disait."""
+    return {i["role"]: i["cloid"] for i in step["intentions"]}
+
+
 def test_the_plan_covers_every_class_c_scenario_and_nothing_else():
     """§2quater.6 point 4 — « AUCUNE SONDE HORS CLASSE C ». Un scénario de
     plus serait une sonde que personne n'a autorisée ; un scénario de moins
     serait une propriété dont l'exécuteur dépend et qu'on n'aura pas
     mesurée."""
-    assert tuple(step["scenario"] for step in _probe().plan()) == CLASS_C
+    assert tuple(step["scenario"] for step in _probe().plan) == CLASS_C
 
 
 def test_the_order_of_the_scenarios_is_the_one_the_readings_require():
     """C2 se lit sur les ordres de C1, et C4 exige un accusé perdu comme
     C1d. L'ordre n'est pas cosmétique : il est ce qui rend les mesures
     lisibles les unes par les autres."""
-    order = [step["scenario"] for step in _probe().plan()]
+    order = [step["scenario"] for step in _probe().plan]
     assert order.index("C1a") < order.index("C2")
     assert order.index("C1c") < order.index("C2")
     assert order.index("C1d") < order.index("C4a")
@@ -137,7 +145,7 @@ def test_c3_measures_the_identity_of_c1d_and_no_other():
     rendre opérable. Le test précédent exigeait au contraire que tous les
     `cloid` soient distincts — il protégeait la non-conformité.
     """
-    plan = {step["scenario"]: step["cloids"] for step in _probe().plan()}
+    plan = {step["scenario"]: _identites(step) for step in _probe().plan}
     assert plan["C3"] == plan["C1d"] != {}
 
 
@@ -147,7 +155,7 @@ def test_c1a_and_c1c_carry_their_entry_and_their_reduce_only_close():
     chaque ordre d'entrée et de clôture a son propre `cloid` et son propre
     `oid` ». Sans ces deux identités, l'ensemble P de C2 ne peut pas
     contenir d'`oid` reduce-only."""
-    plan = {step["scenario"]: step["cloids"] for step in _probe().plan()}
+    plan = {step["scenario"]: _identites(step) for step in _probe().plan}
     for name in ("C1a", "C1c"):
         assert set(plan[name]) == {"open", "close"}, name
         assert plan[name]["open"] != plan[name]["close"], name
@@ -156,7 +164,7 @@ def test_c1a_and_c1c_carry_their_entry_and_their_reduce_only_close():
 def test_c2_is_a_reading_and_carries_no_order_of_its_own():
     """§5.3 et §5.8 — C2 est une LECTURE sur les `oid` de C1a et C1c, et
     « un `oid` ne figure que dans un seul scénario »."""
-    plan = {step["scenario"]: step["cloids"] for step in _probe().plan()}
+    plan = {step["scenario"]: _identites(step) for step in _probe().plan}
     assert plan["C2"] == {}
 
 
@@ -164,25 +172,145 @@ def test_no_identity_is_shared_except_the_one_c3_borrows_from_c1d():
     """Toutes les autres identités restent distinctes : deux scénarios sous
     un même `cloid` seraient indiscernables dans les mesures, et le noyau
     refuserait le second envoi (P8)."""
-    plan = {step["scenario"]: step["cloids"] for step in _probe().plan()}
+    plan = {step["scenario"]: _identites(step) for step in _probe().plan}
     tous = [(name, cloid) for name, ids in plan.items()
             for cloid in ids.values() if name != "C3"]
     assert len({c for _n, c in tous}) == len(tous), tous
     assert all(isinstance(c, str) and c.startswith("0x") for _n, c in tous)
 
 
+#: LE RECENSEMENT DU CONTRAT, écrit ici en toutes lettres : par scénario,
+#: les rôles attendus, dans l'ordre. Une boucle sur un plan vide ne
+#: s'exécute pas et son test reste VERT — c'est la panne muette du 13 août
+#: transposée aux tests. On établit donc d'abord ce qu'il DOIT y avoir, et
+#: on boucle ensuite.
+CENSUS = {"C1a": ("open", "close"), "C1b": ("open",),
+          "C1c": ("open", "close"), "C1d": ("open",),
+          "C2": (), "C3": ("open",),
+          "C4a": ("open",), "C4b": ("open",), "C4c": ("open",),
+          "flat": ("open",)}
+
+
+def _census(plan) -> int:
+    """Le nombre d'intentions du plan, APRÈS avoir établi qu'il en a.
+
+    Rend le total pour que l'appelant puisse le rapprocher de ses propres
+    comptes : un test qui aurait vu moins d'intentions qu'il n'y en a
+    passerait aussi silencieusement qu'un test qui n'en a vu aucune.
+    """
+    assert plan, "le plan est vide : toute boucle qui suit serait muette"
+    vu = {step["scenario"]: tuple(i["role"] for i in step["intentions"])
+          for step in plan}
+    assert vu == CENSUS, sorted(set(vu.items()) ^ set(CENSUS.items()))
+    return sum(len(roles) for roles in vu.values())
+
+
+def test_the_plan_carries_the_scenarios_and_the_intentions_the_contract_names():
+    """LE RECENSEMENT, ÉTABLI POSITIVEMENT ET UNE FOIS.
+
+    Dix scénarios, et par scénario le nombre et les rôles que le contrat
+    nomme : C1a et C1c portent leur clôture reduce-only, C2 est une lecture
+    sans ordre, C3 emprunte l'identité de C1d. Sans ce constat, chaque
+    boucle des tests suivants pourrait ne rien parcourir.
+    """
+    assert _census(_probe().plan) == 11
+
+
+def test_each_intention_matches_its_row_field_by_field():
+    """LA STRUCTURE POSITIONNELLE DE LA TABLE, TENUE NOMMÉMENT.
+
+    `INTENTIONS` est une table de TUPLES : rôle, sens, `reduce_only`, règle
+    d'accusé, `tif`. Rien dans un tuple ne dit à quoi sert sa troisième
+    place, et un réordonnancement silencieux ferait passer les tests qui
+    ne regardent qu'un champ à la fois. On confronte donc, champ par champ
+    et par son NOM, chaque intention du plan à la ligne qui l'a produite.
+    """
+    plan = _probe().plan
+    _census(plan)
+    vus = 0
+    for step in plan:
+        lignes = R.INTENTIONS[R.BORROWS.get(step["scenario"],
+                                            step["scenario"])]
+        assert len(step["intentions"]) == len(lignes), step["scenario"]
+        for intention, (role, side, reduce_only, delivery, tif) in zip(
+                step["intentions"], lignes):
+            assert intention["role"] == role
+            assert intention["side"] == side
+            assert intention["reduce_only"] is reduce_only
+            assert intention["delivery"] == delivery
+            assert intention["tif"] == tif
+            vus += 1
+    assert vus == 11, vus
+
+
+def test_a_resting_intention_carries_a_tif_that_can_rest():
+    """§1bis de l'addendum — `Ioc` est exclu : un ordre
+    immédiat-ou-annulé ne repose JAMAIS, et un scénario dont le prédicat
+    exige `resting` ne pourrait pas être vrai. Le plan ne se construit pas
+    sur un `tif` hors table."""
+    plan = _probe().plan
+    _census(plan)
+    for step in plan:
+        for intention in step["intentions"]:
+            if intention["reduce_only"]:
+                assert intention["tif"] is None, intention
+            else:
+                assert intention["tif"] in R.RESTING_TIF, intention
+
+
+def test_the_plan_refuses_to_build_on_a_tif_that_cannot_rest(monkeypatch):
+    """… et ce n'est pas une convention d'écriture : le plan REFUSE. Une
+    table qu'on peut changer sans que rien ne proteste n'est pas fermée.
+    """
+    faussee = dict(R.INTENTIONS)
+    faussee["C1b"] = (("open", 1, False, "kept", "Ioc"),)
+    monkeypatch.setattr(R, "INTENTIONS", faussee)
+    with pytest.raises(ExecutionRefusal) as leve:
+        _probe()
+    assert "Ioc" in str(leve.value)
+
+
+def test_an_opening_prices_off_the_mark_and_a_close_is_a_reduce_only_market():
+    """LES RÈGLES, PAS LES NOMBRES. Une quantité ou un prix écrits dans le
+    plan seraient des faits de marché inventés hors ligne ; le plan dit
+    LAQUELLE des règles s'applique, et la valeur se résout à l'exécution.
+    """
+    plan = _probe().plan
+    _census(plan)
+    for step in plan:
+        for intention in step["intentions"]:
+            assert intention["quantity_rule"] == R.QUANTITY_RULE
+            attendue = (R.PRICE_RULE_CLOSE if intention["reduce_only"]
+                        else R.PRICE_RULE_OPEN)
+            assert intention["price_rule"] == attendue, intention
+            for cle, valeur in intention.items():
+                if cle == "reduce_only":
+                    continue
+                assert not isinstance(valeur, bool), (cle, valeur)
+
+
+def test_the_delivery_rule_is_a_closed_string_never_a_boolean():
+    """§3.4 — `kept` ou `discarded`, et rien d'autre. Un booléen serait une
+    conclusion déguisée en donnée, et la ligne `plan` le refuserait."""
+    plan = _probe().plan
+    _census(plan)
+    valeurs = {i["delivery"] for s in plan for i in s["intentions"]}
+    assert valeurs <= {"kept", "discarded"}
+    assert "discarded" in valeurs, "aucun accusé perdu : C1d n'a rien à voir"
+
+
 def test_the_plan_is_deterministic():
     """Un plan tiré au sort ne se rejoue pas, et une mesure qu'on ne peut
     pas rejouer ne vaut que pour l'exécution qui l'a produite."""
-    assert _probe().plan() == _probe().plan()
+    assert _probe().plan == _probe().plan
 
 
 def test_two_networks_never_share_an_identity():
     """Une mesure de testnet et une mesure de mainnet qui partageraient un
     `cloid` seraient impossibles à distinguer dans le registre."""
     def cloids(network):
-        return {c for s in _probe(network=network).plan()
-                for c in s["cloids"].values()}
+        return {i["cloid"] for s in _probe(network=network).plan
+                for i in s["intentions"]}
 
     assert cloids("testnet").isdisjoint(cloids("mainnet"))
 
@@ -223,7 +351,7 @@ def test_the_constructor_accepts_exactly_what_is_written_and_nothing_else():
 #: version L3-1 exigeait l'ensemble VIDE partout ; L3-2 ouvre `attempt` sur
 #: `report`, et rien d'autre. L'écrire ici est ce qui oblige à venir le
 #: relire le jour où une seconde porte s'ouvrirait.
-PUBLIC_METHODS = {"plan": set(), "report": {"attempt"}}
+PUBLIC_METHODS = {"report": {"attempt"}}
 
 
 def test_no_public_method_of_the_probe_takes_anything_unwritten():
@@ -273,6 +401,20 @@ MODULE_CALLABLES = {
     "client_id": {"candidate", "coin", "boundary", "intent"},
     "ExecutionRefusal": {"message", "outcome"},
     "Path": {"args", "kwargs"},
+    # `MappingProxyType` est la vue en lecture seule qui rend le plan
+    # IMMUABLE. C'est un type de la bibliothèque standard, sans signature
+    # introspectable — il est écrit ici plutôt qu'exclu par un filtre, et
+    # ce fichier a déjà payé une fois pour avoir filtré au lieu d'écrire.
+    "MappingProxyType": None,
+    # `Mapping` est la classe abstraite par laquelle la projection reconnaît
+    # un objet JSON : `dict` ET `MappingProxyType`, sans les énumérer. Elle
+    # est importée, donc publique, donc écrite ici.
+    "Mapping": set(),
+    # LA FRONTIÈRE DE PUBLICATION. Ce n'est pas une porte d'entrée : elle
+    # ne prend qu'un plan et ne rend qu'une projection — rien de ce qu'un
+    # appelant fournit ne peut devenir une preuve, et elle refuse tout ce
+    # qui n'a pas de forme JSON au lieu de le convertir.
+    "publishable_plan": {"plan"},
 }
 
 
@@ -280,9 +422,17 @@ def test_no_public_callable_of_the_module_is_a_back_door():
     """Et il n'y a pas de porte dérobée au niveau du module non plus —
     aucune, pas seulement celles qui viennent des modules qu'on avait pensé
     à regarder."""
-    found = {name: set(inspect.signature(member).parameters) - {"self"}
-             for name, member in vars(R).items()
-             if not name.startswith("_") and callable(member)}
+    found = {}
+    for name, member in vars(R).items():
+        if name.startswith("_") or not callable(member):
+            continue
+        try:
+            found[name] = set(inspect.signature(member).parameters) - {"self"}
+        except ValueError:
+            # Un type natif sans signature : on l'inscrit quand même, avec
+            # `None`. L'exclure serait le filtre implicite que ce test
+            # existe pour interdire.
+            found[name] = None
     assert found == MODULE_CALLABLES, sorted(
         set(found) ^ set(MODULE_CALLABLES)) or [
             (n, sorted(found[n] ^ MODULE_CALLABLES[n]))
@@ -328,7 +478,7 @@ def test_the_probe_reaches_no_exchange():
     clé, sans réseau et sans argent — et un objet qui peut appeler
     l'exchange finit par l'appeler."""
     probe = _probe()
-    probe.plan()
+    probe.plan
     probe.report()
     assert not hasattr(probe, "transport")
 
@@ -725,3 +875,171 @@ def test_the_offline_stopping_rule_of_this_tranche_holds_end_to_end(tmp_path):
     assert report["passed"] is False
     gate = P.PreLiveGate(withdrawal=None, account=ACCOUNT, network="testnet")
     assert gate.withdrawal_is_refused()["outcome"] == P.NOT_RUN
+
+
+# ============================================================================
+# LA FRONTIÈRE DE PUBLICATION — CE QUI EN SORT EST DU JSON, OU RIEN
+# ============================================================================
+#
+# Un rapport n'existe que pour être PUBLIÉ. Tant qu'il vit en mémoire, ses
+# types n'ont pas d'importance ; à la seconde où il franchit la frontière
+# JSON, un `mappingproxy`, un `Path`, un `set` ou un `NaN` le font tomber —
+# et il tombe chez le lecteur, pas ici. C'est exactement ce qui est arrivé :
+# le plan est devenu immuable, `plan_sha256` a été converti, `report()` ne
+# l'a pas été. Le même fait écrit à deux endroits, corrigé à un seul.
+
+NATIVES = (str, int, float, bool, type(None))
+
+
+def _every_node(value, path="rapport"):
+    """Chaque nœud de la structure, avec le chemin qui y mène.
+
+    Le chemin n'est pas cosmétique : « un mappingproxy quelque part » se
+    cherche à la main, `rapport.scenarios[0].intentions[1]` se corrige.
+    """
+    yield path, value
+    if isinstance(value, dict):
+        for key, sub in value.items():
+            yield from _every_node(sub, f"{path}.{key}")
+    elif isinstance(value, list):
+        for index, sub in enumerate(value):
+            yield from _every_node(sub, f"{path}[{index}]")
+
+
+def _the_frontier_holds(value, quoi="la valeur"):
+    """Refuse tout ce qui n'a pas de forme JSON, en NOMMANT l'endroit."""
+    for path, node in _every_node(value, quoi):
+        assert type(node) in (dict, list) or type(node) in NATIVES, (
+            f"{path} est un {type(node).__name__} : sans forme JSON native")
+        if isinstance(node, dict):
+            for key in node:
+                assert type(key) is str, f"{path} : clé {key!r} non chaîne"
+        if type(node) is float:
+            assert node == node and node not in (
+                float("inf"), float("-inf")), f"{path} : flottant non fini"
+
+
+def test_the_report_survives_the_json_path_that_actually_publishes_it():
+    """LA PREUVE DE PUBLICATION, faite par le vrai chemin.
+
+    Pas de `default=` permissif : un convertisseur de secours ferait passer
+    le rapport en transformant silencieusement ce qui n'a pas de forme, et
+    la question posée ici est justement de savoir si le rapport EN A UNE.
+    """
+    sonde = _probe()
+    rapport = sonde.report()
+
+    texte = json.dumps(rapport, sort_keys=True, ensure_ascii=False)
+    relu = json.loads(texte)
+
+    publie = [pas["intentions"] for pas in relu["scenarios"]]
+    canonique = [pas["intentions"] for pas in R.publishable_plan(sonde.plan)]
+    assert publie == canonique, "le plan publié n'est pas la projection"
+    assert relu["plan_sha256"] == sonde.plan_sha256
+
+
+def test_the_published_plan_hashes_back_to_the_announced_fingerprint():
+    """… et l'empreinte se REFAIT depuis ce qui a été publié.
+
+    Sans ça, `plan_sha256` attesterait un objet que personne ne reçoit : le
+    lecteur tiendrait un plan et une empreinte qui ne parlent pas du même
+    objet, et il n'aurait aucun moyen de s'en apercevoir.
+    """
+    sonde = _probe()
+    relu = json.loads(json.dumps(sonde.report(), sort_keys=True,
+                                 ensure_ascii=False))
+    plan = [{cle: valeur for cle, valeur in pas.items() if cle != "status"}
+            for pas in relu["scenarios"]]
+    refait = hashlib.sha256(
+        json.dumps(plan, sort_keys=True, ensure_ascii=False)
+        .encode("utf-8")).hexdigest()
+    assert refait == sonde.plan_sha256
+
+
+def test_the_whole_report_carries_only_native_json_types():
+    """Récursivement, et jusqu'aux feuilles. Un seul nœud sans forme suffit
+    à faire tomber la publication entière — la frontière ne se tient pas
+    « en général »."""
+    _the_frontier_holds(_probe().report(), "rapport")
+
+
+def test_the_canonical_projection_is_the_only_one_there_is():
+    """UNE PROJECTION, DEUX CONSOMMATEURS. `plan_sha256` et `report()`
+    publient le MÊME objet — deux encodages du même fait divergent le jour
+    où l'un bouge, et c'est précisément ce qui vient d'arriver."""
+    sonde = _probe()
+    canonique = R.publishable_plan(sonde.plan)
+    _the_frontier_holds(canonique, "projection")
+    empreinte = hashlib.sha256(
+        json.dumps(canonique, sort_keys=True, ensure_ascii=False)
+        .encode("utf-8")).hexdigest()
+    assert empreinte == sonde.plan_sha256
+    for publie, projete in zip(sonde.report()["scenarios"], canonique):
+        assert {c: v for c, v in publie.items() if c != "status"} == projete
+
+
+def test_the_published_plan_is_a_copy_and_the_internal_one_stays_frozen():
+    """LE PLAN INTERNE RESTE IMMUABLE, et ce qui sort est une COPIE.
+
+    Rendre l'objet interne le ferait modifier par son lecteur : le plan
+    changerait sans que `plan_sha256` bouge, et l'empreinte attesterait
+    alors un objet qui n'existe plus.
+    """
+    sonde = _probe()
+    avant = sonde.plan_sha256
+    rapport = sonde.report()
+
+    rapport["scenarios"][0]["intentions"][0]["cloid"] = "0xsaboté"
+    rapport["scenarios"][0]["intentions"].append({"role": "intrus"})
+    rapport["scenarios"].append({"scenario": "intrus"})
+
+    assert sonde.plan[0]["intentions"][0]["cloid"] != "0xsaboté"
+    assert len(sonde.plan[0]["intentions"]) == len(
+        R.INTENTIONS[R.SCENARIOS[0]])
+    assert sonde.plan_sha256 == avant
+    encore = sonde.report()
+    assert encore["scenarios"][0]["intentions"][0]["cloid"] != "0xsaboté"
+    assert len(encore["scenarios"]) == len(R.SCENARIOS)
+
+
+def test_the_projection_refuses_what_has_no_json_form():
+    """ET ELLE REFUSE PLUTÔT QUE DE CONVERTIR.
+
+    Un `Path`, un `set`, des octets, un `NaN` : chacun a une conversion
+    « évidente » et fausse. `str(Path)` publie une arborescence de machine ;
+    `list(set)` publie un ordre que personne ne tient ; `NaN` traverse
+    `json.dumps` en `NaN`, que la plupart des lecteurs refusent. Convertir
+    en silence, c'est publier une chose pour une autre.
+    """
+    import enum
+    from pathlib import Path as Chemin
+
+    class Etiquette(str, enum.Enum):
+        """Une valeur qui EST une chaîne et n'en est pas une.
+
+        `isinstance(Etiquette.ROLE, str)` est vrai, et c'est le piège :
+        elle franchirait la frontière sous le nom de son type parent, en
+        perdant en route ce qui la distinguait. La reconnaissance par type
+        EXACT est ce qui l'arrête.
+        """
+
+        ROLE = "open"
+
+    for valeur in (Chemin("/tmp/x"), {1, 2}, b"octets", float("nan"),
+                   float("inf"), Etiquette.ROLE, object()):
+        with pytest.raises(ExecutionRefusal):
+            R.publishable_plan([{"scenario": "C1a", "what": "x",
+                                 "intentions": [{"role": valeur}]}])
+
+
+def test_the_projection_refuses_a_field_name_that_is_not_a_name():
+    """UNE CLÉ NON CHAÎNE EST LE CAS SOURNOIS, parce que `json.dumps` LA
+    LAISSE PASSER : il convertit `1` en `"1"` sans rien dire. Le lecteur
+    reçoit alors un champ dont le nom n'a jamais été un nom, et la
+    relecture ne rend pas ce qui avait été écrit — un aller-retour qui ne
+    referme pas est une publication qui ment sur son contenu."""
+    for clef in (1, True, None, (1, 2)):
+        with pytest.raises(ExecutionRefusal) as leve:
+            R.publishable_plan([{"scenario": "C1a", "what": "x",
+                                 "intentions": [{clef: "open"}]}])
+        assert "chaînes" in str(leve.value), clef

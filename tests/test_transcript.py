@@ -48,9 +48,13 @@ KINDS = {"genesis": "local", "incarnation": "local", "plan": "local",
          "call": "local", "discard": "local",
          "answer": "exchange", "no_answer": "exchange"}
 
-#: Les huit verbes admis (§3.2). Un verbe hors table n'est pas un appel.
+#: LES NEUF VERBES ADMIS — §3.2 tel que l'addendum 1.4 le fixe. La table est
+#: ici pour être comparée à celle du code : deux copies qui divergent se
+#: voient. `metaAndAssetCtxs` y est parce que la table de huit rendait la
+#: spec inexécutable — aucun des huit ne rend un prix de marque.
 VERBS = ("place", "cancel", "orderStatus", "openOrders",
-         "clearinghouseState", "userFills", "userFillsByTime", "withdraw")
+         "clearinghouseState", "userFills", "userFillsByTime",
+         "metaAndAssetCtxs", "withdraw")
 
 #: Les noms de prédicats et de classes interdits en entrée (§3.4). Écrire
 #: un prédicat, c'est le DÉCLARER au lieu de le dériver.
