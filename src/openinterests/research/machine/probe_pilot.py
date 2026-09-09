@@ -95,9 +95,22 @@ WINDOW_BOUNDS = ("not_before", "not_after")
 #: politique, le témoin, le plan, le port et ce pilote. Un module qui
 #: déciderait sans être nommé ici pourrait changer entre l'autorisation et
 #: l'exécution sans que rien ne le dise.
+#: Les modules DÉCISIONNELS, et l'ensemble est la fermeture transitive des
+#: imports depuis `probe_run.py` — le point d'entrée qui décide du verbe,
+#: de l'ordre des contrôles et de ce qui part. Un module que le runner
+#: atteint sans que la table le nomme pourrait changer d'octets sous une
+#: autorisation inchangée : l'autorisation ne nommerait pas le code exécuté.
+#:
+#: CETTE TABLE ET `CARRIED` DE `scripts/mutate_execution.py` SE MODIFIENT
+#: ENSEMBLE. `modules_digest()` lit sur disque chaque nom d'ici ; la
+#: campagne de mutations tourne dans un arbre isolé qui ne porte que les
+#: fichiers de là-bas. Nommer ici ce que l'arbre ne copie pas fait lever
+#: `FileNotFoundError` et met les 75 tests du pilote par terre — mesuré le
+#: 2026-09-09. Un test tient le couplage dans les deux sens.
 MODULES = ("execution.py", "hl_transport.py", "safety.py", "prelive.py",
            "wiring.py", "withdrawal_policy.py", "transcript.py", "probe.py",
-           "probe_port.py", "probe_pilot.py")
+           "probe_port.py", "probe_pilot.py", "probe_run.py",
+           "identity_check.py", "recovery.py", "flat_proven.py")
 
 _HERE = Path(__file__).resolve().parent
 

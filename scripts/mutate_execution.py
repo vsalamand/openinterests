@@ -61,6 +61,12 @@ CARRIED = [
     f"{MODULE}/transcript.py",
     f"{MODULE}/identity_check.py",
     f"{MODULE}/withdrawal_policy.py",
+    # LA FERMETURE DÉCISIONNELLE DU RUNNER. `MODULES` les nomme, donc
+    # `modules_digest()` les lit : sans eux ici, l'arbre de campagne
+    # lèverait `FileNotFoundError` et la campagne ne mesurerait rien.
+    f"{MODULE}/recovery.py",
+    f"{MODULE}/flat_proven.py",
+    f"{MODULE}/probe_run.py",
     "deploy/probe-requirements.txt",
     "tests/__init__.py",
     "tests/crash_harness.py",

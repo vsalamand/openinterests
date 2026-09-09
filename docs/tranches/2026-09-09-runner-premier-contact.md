@@ -13,43 +13,43 @@ budget_semantique: 6
 l'unité C. Cette livraison est **hors ligne** : elle n'ouvre ni le testnet
 ni l'accès aux secrets.*
 
-## Ce que cette PR ne contient PAS, et pourquoi
+## La couverture `MODULES`, et le couplage qu'elle impose
 
-**La couverture `MODULES` n'est pas livrée.** Elle était au mandat ; elle
-est **impossible dans ce périmètre**, et la raison est mesurée, pas
-supposée.
+**Ce que le runner atteint, l'autorisation le nomme.** `MODULES` vaut
+désormais **quatorze** modules : la fermeture transitive des imports depuis
+`probe_run.py` — treize — plus `withdrawal_policy.py`. Le test l'exige par
+**égalité exacte dans les deux sens**, et il CALCULE la fermeture au lieu de
+recopier une liste qui deviendrait fausse au premier import ajouté.
 
-`modules_digest()` lit sur disque **chaque** fichier nommé par `MODULES`.
-La campagne de mutations, elle, ne tourne pas dans le dépôt : elle
-construit un arbre **isolé** ne portant que les fichiers de `CARRIED`
-(`scripts/mutate_execution.py`). Nommer dans l'une ce que l'autre ne copie
-pas fait lever `FileNotFoundError`, met les **75 tests du pilote** par
-terre, et la campagne refuse alors de mesurer quoi que ce soit — « une
-campagne sur un rouge ne mesure rien ». Vérifié le 2026-09-09 dans les deux
-sens : sans les trois lignes, `fallen` contient les 75 tests ; avec elles,
-**751 passed, 0 fallen**.
+**Pourquoi c'était bloquant, et non une dette.** Sans ces quatre entrées —
+`probe_run.py`, `identity_check.py`, `recovery.py`, `flat_proven.py` — une
+modification de l'un d'eux restait **invisible pour l'autorisation** : le
+runner pouvait être autorisé et atteindre le transport avec un code dont
+aucune empreinte n'avait bougé aux yeux de la porte. Qu'aucun GO externe ne
+soit rendu n'y change rien : c'est une règle humaine future, pas une
+protection du code. Une autorisation qui ne nomme pas ce qu'elle autorise
+autorise tout.
 
-Les deux surfaces se modifient donc **ensemble**, et `CARRIED` est hors
-des onze fichiers. Plutôt que de livrer une table qui casse la campagne, ou
-de bricoler `modules_digest()` pour tolérer un fichier absent — ce qui
-affaiblirait un contrôle dont l'objet est précisément qu'un module nommé
-existe — `probe_pilot.py` **reste inchangé**.
+**Le couplage `MODULES` ↔ `CARRIED`, livré et tenu.** `modules_digest()`
+lit sur disque chaque fichier que la table nomme ; la campagne de mutations
+ne tourne pas dans le dépôt mais dans un **arbre isolé** ne portant que les
+fichiers de `CARRIED` (`scripts/mutate_execution.py`). Nommer dans l'une ce
+que l'autre ne copie pas fait lever `FileNotFoundError` et met les 75 tests
+du pilote par terre — mesuré : sans les trois chemins, 75 tombés ; avec eux,
+**751 passed, 0 fallen** dans l'arbre isolé réel. `CARRIED` reçoit donc
+exactement les trois absents — `recovery.py`, `flat_proven.py`,
+`probe_run.py` ; `identity_check.py` y figurait déjà. Un test interdit
+qu'une entrée de `MODULES` ne soit pas portée par `CARRIED` : **les deux
+surfaces se modifient ensemble, jamais l'une sans l'autre.**
 
-**Conséquence heureuse et vérifiée** : son empreinte ne bouge pas, donc
-`docs/machine/MUTATION-EXECUTION.json` **n'est pas périmé** et sort de
-cette PR. Le conflit qui avait motivé le découpage en deux PR n'existe plus
-sous cette forme.
-
-**Dette D7, déclarée et chiffrée** : `MODULES` ne nomme pas les quatre
-modules que le runner atteint — `probe_run.py`, `recovery.py`,
-`flat_proven.py`, `identity_check.py`. Une autorisation ne les nomme donc
-pas, et leurs octets peuvent bouger sans que la porte se ferme. **Impact
-aujourd'hui : nul** — aucune campagne ne peut partir sans un GO externe qui
-n'est pas rendu. *Fermeture* : `MODULES` **et** `CARRIED` dans la même
-livraison, quand `scripts/mutate_execution.py` entre dans un périmètre.
-Deux tests tiennent la dette : l'un interdit qu'une entrée de `MODULES` ne
-soit pas portée par `CARRIED`, l'autre **calcule** la fermeture à couvrir,
-pour que la dette porte un chiffre et non une intention.
+**Pourquoi `replay.py` et `appendonly.py` en sont exclus.** Aucun verbe du
+runner ne les atteint : le rejeu de §6.5 ouvre un successeur sur décision
+d'opérateur, et le runner n'expose délibérément aucun verbe `replay`
+(dette D5, fermée à L4 avec l'autorisation par tentative). `appendonly.py`
+n'est importé que par `replay.py`. Les nommer épinglerait des octets
+qu'aucune décision autorisée n'atteint, et ferait périmer l'autorisation au
+premier commit qui les touche. Ils entreront quand D5 se fermera — avec
+`CARRIED`, dans la même livraison.
 
 ## Deux surfaces sont PROVISOIREMENT FAUSSES, et c'est déclaré
 
@@ -237,6 +237,7 @@ sera fixé dans le GO externe, et l'inventer ici en ferait un fait du dépôt.
 |---|---|
 | l'ordre fail-closed des contrôles | une autorisation divergente passe parce que l'identité a été vue d'abord |
 | zéro transport en essai à blanc | `dry-run` construit un transport — la doublure compte un appel |
+| la couverture `MODULES` | un module atteint par le runner n'est pas nommé, ou un module surnuméraire l'est |
 | le couplage `MODULES` ↔ `CARRIED` | une entrée nommée n'est pas portée par l'arbre de campagne |
 | la mise à plat inconditionnelle | une tentative rompue après un fill ne neutralise rien |
 | la reprise d'un journal tronqué | une queue illisible fait lever au lieu d'être isolée et publiée |
@@ -258,11 +259,13 @@ STOP et retour à Vincent, **sans contournement**, dans chacun de ces cas :
 - **une mutation survivante** ;
 - **une régression de L1, L2, B ou C.**
 
-**Neuf fichiers.** `tests/HISTORICAL-MANIFEST.json` est régénéré parce que
-les compositions de `research/machine` et de `tests` changent — un
-manifeste connu comme périmé ne doit jamais atteindre la CI.
-`docs/machine/MUTATION-EXECUTION.json` et `probe_pilot.py` sont **sortis**
-du périmètre : voir la section d'ouverture.
+**Douze fichiers**, dont deux artefacts que la modification du code rend
+mécaniquement périmés : `tests/HISTORICAL-MANIFEST.json` (les compositions
+de `research/machine` et de `tests` changent) et
+`docs/machine/MUTATION-EXECUTION.json` (il épingle les octets de
+`probe_pilot.py`, dont `MODULES` fait partie). Ni l'un ni l'autre ne doit
+atteindre la CI dans un état connu comme périmé — c'est le défaut que ce
+dépôt épingle nommément.
 
 Les propriétés d'épingles vivent dans `tests/test_identity_check.py`, avec
 la fonction qu'elles jugent : ce sont des propriétés de

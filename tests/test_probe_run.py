@@ -242,12 +242,21 @@ def test_modules_and_the_mutation_tree_stay_consistent():
         f"modifient ENSEMBLE, jamais l'une sans l'autre")
 
 
-def test_the_decisional_closure_of_the_runner_is_known_and_measured():
-    """CE QUE LA COUVERTURE DEVRA NOMMER, calculé et non deviné.
+def test_modules_covers_the_whole_decisional_closure(): 
+    """LA PROPRIÉTÉ FINALE — la fermeture décisionnelle moins `MODULES` est
+    VIDE.
 
-    La fermeture transitive des imports depuis `probe_run.py` est ce que
-    `MODULES` devra couvrir quand D7 se fermera. La calculer ici la rend
-    vérifiable maintenant : la dette porte un chiffre, pas une intention.
+    Ce que le runner atteint, l'autorisation le nomme. Sans cela, une
+    modification de `probe_run.py`, `identity_check.py`, `recovery.py` ou
+    `flat_proven.py` resterait **invisible pour l'autorisation** : le
+    runner pourrait être autorisé et atteindre le transport avec un code
+    dont aucune empreinte n'a bougé aux yeux de la porte. Qu'aucun GO
+    externe ne soit rendu n'y change rien — c'est une règle humaine
+    future, pas une protection du code.
+
+    La fermeture est CALCULÉE ici, jamais recopiée : une liste écrite à la
+    main deviendrait fausse au premier import ajouté, et le jour où elle
+    le deviendrait, personne ne le saurait.
     """
     dossier = Path(PL.__file__).resolve().parent
 
@@ -269,13 +278,22 @@ def test_the_decisional_closure_of_the_runner_is_known_and_measured():
         ferme.add(courant)
         pile += list(importe(courant))
 
-    # CE QUE `MODULES` NE NOMME PAS ENCORE — la dette D7 tient en ces
-    # quatre noms. `identity_check.py` est déjà porté par l'arbre de
-    # campagne : lui seul pourrait entrer sans toucher `CARRIED`. Les trois
-    # autres exigent les deux surfaces ensemble.
-    assert sorted(ferme - set(PL.MODULES)) == [
-        "flat_proven.py", "identity_check.py", "probe_run.py",
-        "recovery.py"]
+    # ÉGALITÉ EXACTE, DANS LES DEUX SENS. Une simple inclusion laisserait
+    # la table grossir sans raison : nommer un module qu'aucun verbe
+    # n'atteint épingle des octets qui ne décident rien, et fait périmer
+    # l'autorisation au premier commit qui les touche. `withdrawal_policy`
+    # est la seule entrée hors fermeture, et elle est justifiée : elle est
+    # GELÉE, épinglée octet pour octet à côté des trois fichiers L1/L2, et
+    # la porte de retrait la relit — un contrat de refus qu'on ne nommerait
+    # pas pourrait être vidé sans que rien ne bouge.
+    attendu = ferme | {"withdrawal_policy.py"}
+
+    assert set(PL.MODULES) == attendu, (
+        f"non nommés par `MODULES` : {sorted(attendu - set(PL.MODULES))} — "
+        f"leur contenu peut bouger sans que l'autorisation s'en aperçoive ; "
+        f"surnuméraires : {sorted(set(PL.MODULES) - attendu)} — la table "
+        f"épingle des octets qu'aucun verbe n'atteint")
+    assert len(PL.MODULES) == len(set(PL.MODULES)) == 14
 
 
 # ============================================================================
