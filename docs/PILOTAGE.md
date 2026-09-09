@@ -96,7 +96,16 @@ MERGÉE sur `main` le 2026-09-04** (PR #415, merge `4b5e73f`), après trois
 revues indépendantes et quatre passages du contrôle qualité, le dernier
 PASS 9/9. L'autorité normative est ancrée séparément (PR #418, merge
 `42010b9`) : contrat de preuve `56615c4f…` plus l'addendum `1eb77bc6…`, qui
-remplace les passages que les corrections ont rendus faux. Il s'agit de —
+remplace les passages que les corrections ont rendus faux. **Addendum 1.5
+(`a7849983…`, 2026-09-09)** : il définit l'« identité engagée de la
+tentative rompue » — une intention à la fois inscrite dans une ligne `plan`
+et partie par une ligne `call place`, toutes deux lisibles et antérieures à
+la rupture — et borne à ces identités-là la condition de statut terminal du
+§6.4. Sans cette définition, une tentative interrompue avant la fin de son
+plan ne pouvait jamais redevenir sûre, et le rejeu du §6.5 restait
+inatteignable. Adjudication de Fable, ratifiée par Vincent ; l'inventaire
+L2 et la couverture globale du §6.4 sont inchangés, et aucun résultat §6.4
+n'existait encore. Il s'agit de —
 tranche
 **L3-1** du contrat de preuve L3 v1.2 : porte pré-live (retrait tenté, cinq
 issues, une seule vaut PASS), **politique de retrait vide, gelée et NON
