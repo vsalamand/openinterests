@@ -168,6 +168,22 @@ campagne. La fixture de C1 est déclarée **non-oracle** pour ce lecteur — ell
 ne produit aucune ligne `plan` — et les tentatives rompues viennent du vrai
 `Pilot.run` interrompu. **C2, le rejeu (§6.5), reste à livrer.**
 
+**Le rejeu déterministe — unité C, dernier morceau (C2), 2026-09-09 :
+L'UNITÉ C EST TERMINÉE.** La boucle « rupture → reprise → verdict → rejeu »
+est fermée. Une tentative rompue et prouvée plate ouvre une tentative
+successeur entièrement neuve : identifiant strictement incrémenté dans le
+même run, incarnation tirée, **identités d'ordres neuves** — `client_id`
+étant déterministe, rejouer le même plan rendrait les mêmes `cloid`, que L1
+refuse ; la tentative est donc portée par l'étiquette dont ils dérivent.
+Rien de la tentative rompue n'entre dans le successeur : elle est publiée
+avec le statut `rompue`, conservée telle quelle, et comptée au registre du
+run. Le verdict est **relu par le lecteur de C1b**, jamais fourni par
+l'appelant — la signature ne l'admet pas. Le rejeu **ouvre** la tentative
+et ne l'exécute pas : une autorisation qu'un programme s'accorde lui-même
+n'en est plus une (dette D5, fermée à L4). 185 lignes, sept branches, neuf
+mutations sans survivante. **Prochaine étape : revue pré-testnet de l'unité
+C entière.** Aucun appel externe avant elle.
+
 **Les mesures de classe C exigent l'exchange : le plan d'exécution externe
 est soumis SÉPARÉMENT, et rien n'est lancé sans l'autorisation explicite de
 Vincent.** **L4** (runner canary) ne commence pas avant le verdict de L3. Plan de
