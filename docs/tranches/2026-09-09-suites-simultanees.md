@@ -1,8 +1,8 @@
 ---
-resultat_executable: la suite normale et la validation historique sont payées simultanément dans le même job
+resultat_executable: la simultanéité des deux suites est mesurée puis abandonnée, et le séquentiel publie ses durées
 source_autoritative: docs/LIVRAISON.md
-lignes_production_estimees: 90
-branches_non_nominales: 5
+lignes_production_estimees: 20
+branches_non_nominales: 3
 budget_semantique: 3
 ---
 
@@ -29,64 +29,59 @@ et les deux codes de sortie restent bloquants.
 
 ## Chemin nominal
 
-Le job `tests`, en mode `full`, lance **deux processus** : la suite normale
-et la validation historique, chacun dans son interpréteur. `pytest-xdist`
-n'est pas utilisé, aucune matrice n'est ajoutée, aucun runner de plus n'est
-loué, et la validation historique n'est pas parallélisée en interne — les
-tests patchent un module partagé, et l'isolation vient du **processus**.
-`OI_HISTORICAL_AUDIT` n'est posé que sur le processus historique.
+**La règle d'arrêt de cette tranche s'est déclenchée, et c'est le
+résultat.** La simultanéité a été implémentée, mesurée sur GitHub, et
+abandonnée : la validation historique simultanée coûte **18 min 18 s**,
+très au-dessus du seuil de 14 min 30 que le mandat fixait comme condition.
 
-Les journaux sont écrits séparément puis restitués dans un ordre
-**déterministe** : la normale, puis l'historique. Les deux codes de sortie
-sont lus, et **chacun bloque**.
+| | séquentiel | simultané (run `34324146595`, SHA `813d9c3`) |
+|---|---|---|
+| suite normale | ~4 min 38 s | **7 min 00 s** |
+| validation historique | ~11 min | **18 min 18 s** |
+| job `tests` | 16 min 31 s | **18 min 59 s** |
+
+Les deux processus se disputent les deux cœurs du runner GitHub : la
+simultanéité ne déplace pas le coût, elle l'**augmente**. Le chemin
+séquentiel est donc restauré, sans rouvrir de conception.
+
+Ce qui reste : les deux suites publient désormais **leurs durées
+respectives** dans le journal du job. C'est ce qui a permis de mesurer, et
+c'est ce qui rendra comparable toute tentative future — un chiffre qu'on
+ne publie pas ne se compare jamais.
 
 ## Chemin d'erreur
 
-Cinq actions correctives distinctes :
+Trois actions correctives distinctes, inchangées :
 
-1. **corriger le test fautif** — l'ensemble observé par le manifeste a
-   changé entre le début et la fin des deux processus. Une écriture
-   persistante dans cet ensemble invalide la carte qui décide du
-   périmètre : tout écart bloque, et le test qui écrit se corrige **avant**
-   que la simultanéité soit activée ;
-2. **corriger la suite normale** — code de sortie non nul ;
-3. **corriger la validation historique** — code de sortie non nul ;
-4. **revenir au séquentiel** — la validation historique simultanée dépasse
-   **14 min 30** sur GitHub. Abandon de la simultanéité dans cette même
-   livraison, sans rouvrir une phase de conception ;
-5. **réparer l'environnement** — manifeste illisible, cible historique
+1. **corriger la suite normale** — code de sortie non nul ;
+2. **corriger la validation historique** — code de sortie non nul ;
+3. **réparer l'environnement** — manifeste illisible, cible historique
    absente, chromium manquant.
 
-Un skip « no headless chromium » reste un échec, comme aujourd'hui.
+Un skip « no headless chromium » reste un échec.
 
 ## Interruption
 
-Le job attend explicitement ses deux processus avant de conclure. Interrompu
-avant, aucun code de sortie n'est lu et le job échoue : l'absence de
-verdict n'est jamais un vert. Aucun état n'est laissé dans l'arbre — c'est
-exactement ce que l'empreinte de fin vérifie.
+Inchangée : une seule suite à la fois, chaque code de sortie capturé
+explicitement. L'absence de verdict n'est jamais un vert.
 
 ## Reprise
 
-Relancer le job rejoue les deux suites du même SHA, sans mémoire entre deux
-passages et sans cache. Le coût d'une reprise est celui de la plus longue
-des deux suites, pas de leur somme.
+Inchangée : relancer le job rejoue les deux suites du même SHA, sans
+mémoire entre deux passages.
 
 ## Surfaces jumelles
 
-- **l'ensemble observé par le manifeste et l'arbre réel** — c'est
-  précisément le fait que l'empreinte avant/après confronte ;
 - **le périmètre décidé (`scope`) et les suites réellement lancées** — un
-  seul endroit décide, et la simultanéité ne s'applique qu'au mode `full` ;
+  seul endroit décide ;
 - **les deux codes de sortie et le verdict du job** — deux faits, un seul
-  résultat : perdre l'un des deux rendrait vert un job à moitié rouge.
+  résultat : perdre l'un rendrait vert un job à moitié rouge. Les scènes
+  qui le tiennent sont conservées telles quelles.
 
 ## Doubles nécessaires
 
-Aucune doublure pour la mesure : les deux suites sont les vraies. Les tests
-du contrôle d'empreinte montent de **vrais arbres** en `tmp_path` et lisent
-de vrais fichiers ; ce qui est vérifié est le comportement observable —
-code de sortie et sortie standard.
+Aucune doublure ajoutée. Les scènes de topologie déjà présentes, sur un
+`uv` factice, sont conservées dans leur forme d'origine.
 
 ## Bloqueur MVP contre dette
 
@@ -99,38 +94,21 @@ propre livraison, et tout cache historique, explicitement exclu.
 
 ## Tests d'effet attendus
 
-- `tests/test_observed_state.py::test_an_untouched_tree_gives_the_same_fingerprint` ;
-- `tests/test_observed_state.py::test_a_written_observed_file_changes_the_fingerprint` ;
-- `tests/test_observed_state.py::test_a_new_file_in_an_observed_directory_changes_it` ;
-- `tests/test_observed_state.py::test_an_unreadable_manifest_is_an_ignorance_not_a_pass` ;
-- `tests/test_observed_state.py::test_bytecode_noise_does_not_move_the_fingerprint` —
-  un garde qui crie à chaque run est débranché ;
-- `tests/test_ci_topology.py::test_the_full_scope_runs_both_suites_simultaneously` —
-  la concurrence est **mesurée**, pas lue : la doublure marque son début et
-  sa fin, et le second début doit tomber avant la première fin ;
-- `tests/test_ci_topology.py::test_a_changed_observed_set_fails_the_job` ;
-- `tests/test_ci_topology.py::test_an_unreadable_observed_set_fails_the_job` ;
-- `tests/test_ci_topology.py::test_the_short_path_pays_no_fingerprint_and_no_second_process` ;
-- les scènes déjà là et conservées : deux codes de sortie bloquants, hook
-  d'audit armé seulement sur l'historique, validation historique exécutée
-  **exactement une fois**, ni `xdist` ni matrice.
+Les scènes existantes de `tests/test_ci_topology.py` sont **conservées
+inchangées** : deux codes de sortie bloquants, hook d'audit armé seulement
+sur l'historique, validation historique exécutée exactement une fois, ni
+`xdist` ni matrice, aucun `|| true`. Elles couvrent le chemin restauré.
 
-## Ce que la mesure locale ne peut PAS dire
-
-L'audit historique observe ce que le PROCESSUS touche, et cet ensemble
-dépend de l'interpréteur : en 3.9 sur ce Mac, `scripts/e2_diagnostics.py`
-n'est jamais atteint, et l'audit rend un écart — à froid comme à chaud, en
-séquentiel comme en simultané. Ce n'est donc pas un signal sur la
-simultanéité. La CI, en 3.12, reste l'autorité, comme pour toute la suite.
-Ce qui a été mesuré ici et qui vaut : la suite normale laisse l'ensemble
-observé **octet pour octet identique** (`8fc1bd2b…` avant et après).
+Aucune scène n'est retirée, aucune n'est affaiblie : la simultanéité et son
+garde d'empreinte disparaissent **avec** leurs scènes, qui n'avaient pas
+d'autre objet.
 
 ## Règle d'arrêt
 
-Si la validation historique simultanée dépasse 14 min 30 sur GitHub, la
-simultanéité est abandonnée **dans cette livraison** et le séquentiel
-revient. Si un test de la suite normale écrit réellement dans l'ensemble
-observé, il est corrigé avant activation — pas contourné.
+**Elle s'est déclenchée.** 18 min 18 s contre un seuil de 14 min 30 : la
+simultanéité est abandonnée dans cette livraison, le séquentiel revient, et
+aucune nouvelle phase de conception n'est ouverte. Un résultat économique
+défavorable est un résultat — jamais une raison de déplacer le seuil.
 
 ## Clôture
 

@@ -259,13 +259,7 @@ def test_the_historical_validation_runs_exactly_once_and_isolated():
     run = _suite_step()["run"]
     assert "-m historical" in run or "-m 'historical'" in run
     lignes = [ln for ln in run.splitlines() if "-m pytest" in ln]
-    # LE WORKFLOW PORTE DEUX BRANCHES — chemin court, chemin complet — donc
-    # deux invocations normales exclusives l'une de l'autre. Ce qui doit
-    # rester UNIQUE est la validation historique : la compter, et non les
-    # compter toutes, est la grandeur de la règle.
-    historiques = [ln for ln in lignes
-                   if "-m historical" in ln and "not historical" not in ln]
-    assert len(historiques) == 1, [ln.strip() for ln in historiques]
+    assert len(lignes) == 2, [ln.strip() for ln in lignes]
     for ligne in lignes:
         assert "not historical" in ligne or "-m historical" in ligne, (
             f"une invocation pytest sans sélection : {ligne.strip()}")
@@ -604,8 +598,7 @@ import subprocess
 import tempfile
 
 
-def _harness(tmp_path, *, scope_output, rc_normal=0, rc_hist=0,
-             empreintes=("meme", "meme"), empreinte_rc=0):
+def _harness(tmp_path, *, scope_output, rc_normal=0, rc_hist=0):
     """Un plateau où le décideur et `uv` sont des doublures.
 
     Le décideur rend ce qu'on lui dit de rendre ; `uv` enregistre ses
@@ -627,49 +620,22 @@ def _harness(tmp_path, *, scope_output, rc_normal=0, rc_hist=0,
     faux = root / "bin"
     faux.mkdir()
     journal = root / "invocations.txt"
-    # LA DOUBLURE MARQUE SON DÉBUT ET SA FIN. Sans les deux, on ne peut
-    # affirmer que la concurrence que le journal SUGGÈRE a réellement eu
-    # lieu : deux lancements séquentiels laissent les mêmes lignes.
     (faux / "uv").write_text(
         "#!/usr/bin/env bash\n"
         f'printf "%s\\n" "$*" >> {journal}\n'
-        'case "$*" in *"-m pytest"*) sleep 0.4;; esac\n'
-        f'printf "FIN %s\\n" "$*" >> {journal}\n'
         f'case "$*" in *"not historical"*) exit {rc_normal};; '
-        f'*"-m pytest"*) exit {rc_hist};; *) exit 0;; esac\n',
-        encoding="utf-8")
+        f'*) exit {rc_hist};; esac\n', encoding="utf-8")
     (faux / "uv").chmod(0o755)
-    # L'EMPREINTE DE L'ENSEMBLE OBSERVÉ, DOUBLÉE. Le vrai script est
-    # éprouvé par `tests/test_observed_state.py` ; ici on veut choisir ce
-    # qu'il rend AVANT et APRÈS, pour prouver que l'étape bloque sur un
-    # écart — la propriété que la simultanéité rend nécessaire.
-    (root / "empreintes.txt").write_text(
-        "\n".join(empreintes) + "\n", encoding="utf-8")
-    (root / "scripts" / "ci" / "observed_state.py").write_text(
-        "import pathlib, sys\n"
-        f"rc = {empreinte_rc}\n"
-        "if rc:\n    sys.exit(rc)\n"
-        f"p = pathlib.Path({str(root / 'empreintes.txt')!r})\n"
-        "lignes = p.read_text().split()\n"
-        "print(lignes[0])\n"
-        "p.write_text('\\n'.join(lignes[1:] or lignes) + '\\n')\n",
-        encoding="utf-8")
     return root, journal, faux
 
 
-_BRUT: list = []
-
-
 def _run_step(step_name, tmp_path, *, scope="full", scope_output=None,
-              rc_normal=0, rc_hist=0, env=None,
-              empreintes=("meme", "meme"), empreinte_rc=0):
+              rc_normal=0, rc_hist=0, env=None):
     steps = _load("tests.yml")["jobs"]["tests"]["steps"]
     body = [s for s in steps
             if (s.get("id") == step_name or s.get("name") == step_name)][0]["run"]
     root, journal, faux = _harness(tmp_path, scope_output=scope_output or "",
-                                   rc_normal=rc_normal, rc_hist=rc_hist,
-                                   empreintes=empreintes,
-                                   empreinte_rc=empreinte_rc)
+                                   rc_normal=rc_normal, rc_hist=rc_hist)
     script = root / "etape.sh"
     script.write_text(body, encoding="utf-8")
     environment = {"PATH": f"{faux}:/usr/bin:/bin:/usr/local:/usr/local/bin",
@@ -679,14 +645,8 @@ def _run_step(step_name, tmp_path, *, scope="full", scope_output=None,
     environment.update(env or {})
     done = subprocess.run(["bash", str(script)], cwd=str(root),
                           capture_output=True, text=True, env=environment)
-    # `-m pytest`, PAS « pytest » : le chauffage de l'environnement porte
-    # `--with pytest` sans être une invocation de suite, et le compter
-    # ferait mesurer une préparation pour une exécution.
-    brut = journal.read_text(encoding="utf-8").splitlines() \
+    invocations = journal.read_text(encoding="utf-8").splitlines() \
         if journal.exists() else []
-    invocations = [ln for ln in brut
-                   if "-m pytest" in ln and not ln.startswith("FIN ")]
-    _BRUT[:] = brut
     return done, invocations, root
 
 
@@ -733,58 +693,13 @@ def test_the_normal_scope_runs_one_invocation_and_never_the_historical(
     assert "not historical" in invocations[0]
 
 
-def test_the_full_scope_runs_both_suites_simultaneously(tmp_path):
-    """LE NOM A CHANGÉ AVEC LA PRÉMISSE. Les deux suites sont lancées en
-    même temps, dans deux processus : leur ORDRE d'apparition au journal
-    n'est plus une propriété, et l'exiger mesurerait l'ordonnanceur.
-
-    Ce qui reste, et qui est le fond : exactement deux invocations, l'une
-    portant `not historical`, l'autre `-m historical`, jamais les deux.
-    """
+def test_the_full_scope_runs_the_normal_then_the_historical(tmp_path):
     done, invocations, _root = _run_step(SUITE, tmp_path, scope="full")
-    assert done.returncode == 0, (done.stdout, done.stderr)
+    assert done.returncode == 0, done.stderr
     assert len(invocations) == 2, invocations
-    normales = [i for i in invocations if "not historical" in i]
-    historiques = [i for i in invocations
-                   if "-m historical" in i and "not historical" not in i]
-    assert len(normales) == 1 and len(historiques) == 1, invocations
-    # LA CONCURRENCE EST MESURÉE, PAS LUE. Compter les `&` dans le texte
-    # du workflow prouverait qu'on a écrit un `&`, jamais que les deux
-    # suites se sont recouvertes : la doublure marque son début et sa fin,
-    # et le second DÉBUT doit tomber avant la première FIN.
-    debuts = [i for i, ln in enumerate(_BRUT)
-              if "-m pytest" in ln and not ln.startswith("FIN ")]
-    fins = [i for i, ln in enumerate(_BRUT) if ln.startswith("FIN ")
-            and "-m pytest" in ln]
-    assert len(debuts) == 2 and len(fins) == 2, _BRUT
-    assert debuts[1] < fins[0], (
-        "les deux suites se sont succédé au lieu de se recouvrir", _BRUT)
-
-
-def test_a_changed_observed_set_fails_the_job(tmp_path):
-    """LA PROPRIÉTÉ QUE LA SIMULTANÉITÉ REND NÉCESSAIRE. Si un processus
-    écrit dans ce que la carte observe pendant que l'autre le lit, la carte
-    cesse de décrire l'arbre — et la décision de périmètre du run SUIVANT
-    serait prise sur une carte fausse, sans que rien ne le dise."""
-    done, _inv, _root = _run_step(SUITE, tmp_path, scope="full",
-                                  empreintes=("avant", "apres"))
-    assert done.returncode != 0, (done.stdout, done.stderr)
-    assert "ensemble observé" in done.stdout + done.stderr
-
-
-def test_an_unreadable_observed_set_fails_the_job(tmp_path):
-    """Une empreinte qu'on n'a pas su calculer n'est pas « rien n'a
-    bougé » : deux ignorances égales se compareraient égales."""
-    done, _inv, _root = _run_step(SUITE, tmp_path, scope="full",
-                                  empreinte_rc=2)
-    assert done.returncode != 0, (done.stdout, done.stderr)
-
-
-def test_the_short_path_pays_no_fingerprint_and_no_second_process(tmp_path):
-    """Le chemin court ne change pas : une seule suite, rien à surveiller."""
-    done, invocations, _root = _run_step(SUITE, tmp_path, scope="normal")
-    assert done.returncode == 0, (done.stdout, done.stderr)
-    assert len(invocations) == 1, invocations
+    assert "not historical" in invocations[0]
+    assert "-m historical" in invocations[1]
+    assert "not historical" not in invocations[1]
 
 
 @pytest.mark.parametrize("rc_normal,rc_hist,attendu", [
