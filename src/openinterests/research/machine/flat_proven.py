@@ -10,10 +10,10 @@ rupture en `ARMED`, et une reprise qui conclurait elle-même relirait les
 lignes qu'elle vient d'écrire. Seul ce lecteur peut en sortir.
 
 IL EST PUR, ET FERMÉ PAR DÉFAUT. Aucun appel, aucune écriture, aucune
-mémoire entre deux appels : deux lectures des mêmes octets rendent le même
-verdict, donc un tiers peut le refaire sans rejouer la campagne. `ARMED`
-est le départ ; il faut TOUTES les conditions pour en sortir, et chaque
-refus NOMME ce qui manque. `UNKNOWN` n'est jamais `FLAT`.
+mémoire entre deux appels : deux lectures des mêmes octets s'accordent,
+donc un tiers peut refaire le verdict sans rejouer la campagne. `ARMED` est
+le départ ; il faut TOUTES les conditions pour en sortir, et chaque refus
+NOMME ce qui manque. `UNKNOWN` n'est jamais `FLAT`.
 """
 from __future__ import annotations
 
@@ -26,17 +26,16 @@ from .execution import (TERMINAL_STATUS, ExecutionRefusal, Journal,
                         classify_status, read_oid)
 
 #: §6.1 — repris de `recovery`, jamais redéclarés : deux tables d'états
-#: divergeraient le jour où l'une bouge.
+#: divergeraient.
 ARMED, FLAT_PROVEN = recovery.ARMED, recovery.FLAT_PROVEN
 BLOCK_TERMINAL = recovery.BLOCK_TERMINAL
 
-#: §6.3 *(3)* — les cinq catégories de lectures de clôture. Une catégorie
-#: absente rend le transcript incomplet, et §6.4 ne conclut pas dessus.
+#: §6.3 *(3)* — les cinq catégories de clôture. Une catégorie absente rend
+#: le transcript incomplet, et §6.4 ne conclut pas dessus.
 CLOSING = ("orderStatus", "clearinghouseState", "openOrders", "userFills",
            "userFillsByTime")
 
-#: §5.6 — la borne de désynchronisation par défaut, en millisecondes,
-#: quand aucune n'est mesurée ni publiée.
+#: §5.6 — la désynchronisation par défaut (ms), aucune n'étant mesurée.
 DELTA_MS = 24 * 3600 * 1000
 
 
@@ -47,15 +46,13 @@ def engaged_identities(directory) -> set:
     une ligne `plan` déclare le `cloid`, ET une ligne `call place` le porte.
     Sans `call place`, l'identité est « jamais engagée » — aucune exposition
     créée, et en exiger la preuve de mort rendrait toute tentative
-    interrompue non probante à jamais.
-    """
+    interrompue non probante à jamais."""
     return _engaged(_broken_lines(directory))[0]
 
 
 def _broken_lines(directory) -> list:
-    """Les lignes du transcript brisé qui forment une chaîne. Une
-    troncature laisse un préfixe lisible : ce préfixe EST la chaîne valide,
-    et c'est de lui que se lisent les identités."""
+    """Les lignes du transcript brisé qui chaînent : une troncature laisse
+    un préfixe lisible, et ce préfixe EST la chaîne valide."""
     chemin = Path(directory) / "transcript.jsonl"
     if not chemin.is_file():
         return []
@@ -66,11 +63,9 @@ def _broken_lines(directory) -> list:
 def _engaged(lignes) -> tuple:
     """Les identités engagées, et la raison d'incohérence s'il y en a une.
 
-    Un `call place` sans ligne `plan` ANTÉRIEURE qui le déclare rend le
+    Un `call place` sans ligne `plan` ANTÉRIEURE le déclarant rend le
     transcript incohérent (addendum 1.5, §2) : le pilote écrit son `plan`
-    avant d'appeler, donc une telle trace est corrompue ou falsifiée, et on
-    ne conclut pas dessus.
-    """
+    avant d'appeler, donc une telle trace est corrompue ou falsifiée."""
     declarees, engagees = set(), set()
     for ligne in lignes:
         if ligne.get("kind") == "plan":
@@ -87,9 +82,8 @@ def _engaged(lignes) -> tuple:
 
 
 class _Prefix:
-    """Le journal TEL QUE LA PANNE L'A LAISSÉ, en lecture seule — pour que
-    l'inventaire se calcule par la fonction L2 GELÉE sur le préfixe lié,
-    sans seconde définition de « potentiellement vivant » ici."""
+    """Le journal TEL QUE LA PANNE L'A LAISSÉ — pour que l'inventaire se
+    calcule par la fonction L2 GELÉE sur le préfixe lié."""
 
     def __init__(self, path, lines):
         self.path, self._lines = Path(path), list(lines)
@@ -211,16 +205,15 @@ def _establishes(ligne) -> bool:
 
     Vérifié : capture déclarée, corps conforme à son empreinte (§3.4 —
     sinon un corps réécrit après coup passerait), fait exploitable. Une
-    liste vide EST une lecture : « aucun ordre ouvert » est un fait.
-    """
+    liste vide EST une lecture : « aucun ordre ouvert » est un fait."""
     if ligne.get("capture") not in transcript.CAPTURES:
         return False
     corps = ligne.get("body")
     if ligne.get("body_sha256") != transcript.digest_of(corps):
         return False
-    if isinstance(corps, list):
-        return True
-    return isinstance(corps, dict) and corps.get("outcome") == "accepted"
+    return (isinstance(corps, list)
+            or (isinstance(corps, dict)
+                and corps.get("outcome") == "accepted"))
 
 
 def _answers(lignes, appels, verbe, borne) -> list:
@@ -252,10 +245,8 @@ def _positions_flat(lignes, appels, borne, coins) -> "str | None":
     """Position nulle sur chaque coin du plan, et ce qu'il faut sinon.
 
     La DERNIÈRE lecture décide : le contrat admet qu'une position relue non
-    nulle ait été soldée. Mais la sortie reduce-only doit être ENREGISTRÉE
-    entre les deux lectures — une position qui disparaît sans qu'aucun
-    ordre ne soit parti n'a pas été soldée, elle a été perdue de vue.
-    """
+    nulle ait été soldée, mais la sortie doit être ÉTABLIE entre les deux
+    lectures — sinon elle n'a pas été soldée, elle a été perdue de vue."""
     vues = _answers(lignes, appels, "clearinghouseState", borne)
     dernier = vues[-1]["body"]
     if not isinstance(dernier, dict) or dernier.get("outcome") != "accepted":
@@ -269,19 +260,28 @@ def _positions_flat(lignes, appels, borne, coins) -> "str | None":
         p for p in premier.get("positions") or []
         if isinstance(p, dict) and p.get("coin") in coins]
     if avait and not any(
-            l.get("kind") == "call" and l.get("verb") == "place"
-            and (l.get("arguments") or {}).get("reduce_only")
-            for l in lignes if vues[0]["seq"] < l["seq"] < vues[-1]["seq"]):
+            _establishes(l) and _is_reduce_only(appels.get(l.get("call_seq")))
+            for l in lignes
+            if l.get("kind") == "answer"
+            and vues[0]["seq"] < l["seq"] < vues[-1]["seq"]):
         return ("une position relue non nulle a disparu sans sortie "
-                "reduce-only enregistrée")
+                "reduce-only ÉTABLIE entre les deux lectures")
     return None
 
 
+def _is_reduce_only(question) -> bool:
+    """EFFET, PAS INVOCATION : chercher la seule ligne `call` laisserait
+    passer une sortie reduce-only REJETÉE — le sort de la position resterait
+    inconnu, et le lecteur conclurait sur une exposition peut-être vivante.
+    Partout ailleurs ici, une conclusion exige une `answer` établissante."""
+    return bool(question and question.get("verb") == "place"
+                and (question.get("arguments") or {}).get("reduce_only"))
+
+
 def _orphans(lignes, appels, borne, oids, genesis) -> "str | None":
-    """§5.6 — un fill dans la fenêtre dont l'`oid` n'est attribué à aucune
-    identité interdit PASS à la campagne entière. La fenêtre est
-    `[T0 − Δ, T1 + Δ]` sur l'horodatage exchange. Hors fenêtre, un fill est
-    historique : compté, jamais assimilé, jamais bloquant."""
+    """§5.6 — un fill de la fenêtre `[T0 − Δ, T1 + Δ]` dont l'`oid` n'est
+    attribué à aucune identité interdit PASS à la campagne entière. Hors
+    fenêtre : historique, compté, jamais assimilé, jamais bloquant."""
     t0 = genesis.get("t_wall", 0) * 1000 - DELTA_MS
     t1 = lignes[-1].get("t_wall", 0) * 1000 + DELTA_MS
     for verbe in ("userFills", "userFillsByTime"):

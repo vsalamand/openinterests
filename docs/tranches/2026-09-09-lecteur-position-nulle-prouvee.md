@@ -83,7 +83,9 @@ construit aucun transport. Elle relit, dans cet ordre :
     fenêtre du run** laisse `ARMED` ;
 12. **toute réduction exécutée est suivie d'une relecture établissant une
     position nulle**. Une position qui disparaît sans qu'aucun ordre ne
-    soit parti n'a pas été soldée : elle a été perdue de vue.
+    soit parti n'a pas été soldée : elle a été perdue de vue. **EFFET, PAS
+    INVOCATION** : la sortie doit porter une `answer` établissante et être
+    reduce-only — un ordre rejeté, ou un ordre d'ouverture, ne solde rien.
 
 Les douze conditions tenues, le verdict est **position nulle prouvée**.
 
@@ -242,6 +244,8 @@ retirant des octets d'un répertoire réellement produit par `Pilot.run` :
 | aucune identité du plan ouverte | un `oid` du plan encore dans `openOrders` passe |
 | l'attribution §5.6 | un fill orphelin dans la fenêtre prouve |
 | la réduction suivie d'une relecture nulle | une position qui disparaît sans ordre parti prouve |
+| l'**effet** de la sortie, pas son invocation | une sortie reduce-only REJETÉE par l'exchange fait prouver |
+| la sortie doit être **reduce-only** | un `place` d'ouverture accepté solde une position |
 | `BLOCK_TERMINAL` à la borne | la borne épuisée rend encore `ARMED` |
 
 Le chemin nominal est exercé de bout en bout par une campagne réelle

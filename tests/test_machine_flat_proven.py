@@ -173,10 +173,17 @@ def _rechain(lignes):
     s'arrêterait sur « la chaîne ne se relit pas » et le test n'exercerait
     pas la branche qu'il annonce viser.
     """
+    # LES RÉFÉRENCES SUIVENT LA RENUMÉROTATION. Une `answer` pointe sa
+    # question par `call_seq` : insérer une ligne sans remapper casserait
+    # toutes les correspondances suivantes, et le lecteur refuserait pour
+    # une raison qui n'est pas celle que le test vise.
+    mapping = {ligne.get("seq"): index for index, ligne in enumerate(lignes)}
     out = []
     for index, ligne in enumerate(lignes):
         neuf = dict(ligne)
         neuf["seq"] = index
+        if neuf.get("call_seq") is not None:
+            neuf["call_seq"] = mapping.get(neuf["call_seq"], neuf["call_seq"])
         if neuf.get("kind") == "answer":
             # L'EMPREINTE DU CORPS SUIT LE CORPS. Sans ce recalcul, une
             # ligne modifiée serait rejetée pour empreinte fausse — une
@@ -623,3 +630,88 @@ def test_a_body_rewritten_after_the_fact_proves_nothing(repris):
     _rewrite(chemin, chaine)
 
     assert _verdict(repris)["state"] != FP.FLAT_PROVEN
+
+
+def _with_reduction(repris, *, accepted, reduce_only=True):
+    """Une position relue non nulle qui DISPARAÎT, avec une sortie
+    reduce-only entre les deux lectures — acceptée ou rejetée.
+
+    C'est le seul montage qui sépare l'EFFET de l'INVOCATION : les deux
+    variantes portent le même `call place` reduce-only, et ne diffèrent que
+    par ce que l'exchange a répondu.
+    """
+    chemin = Path(repris["directory"]) / REC.RECOVERY_TRANSCRIPT
+    lignes = T.read(chemin)["lines"]
+    appels = {l["seq"]: l for l in lignes if l.get("kind") == "call"}
+    coin = repris["probe"].plan[0]["intentions"][0]["coin"]
+    etats = [l for l in lignes if l.get("kind") == "answer"
+             and (appels.get(l.get("call_seq")) or {}).get("verb")
+             == "clearinghouseState"]
+    modele = next(l for l in lignes if l.get("kind") == "call")
+    premier = etats[0]["seq"]
+    arguments = {"cloid": "0x" + "e" * 32, "coin": coin}
+    if reduce_only:
+        arguments["reduce_only"] = True
+    sortie = dict(modele, seq=-1, kind="call", verb="place",
+                  arguments=arguments)
+    accuse = dict(etats[0], seq=-2, kind="answer", call_seq=-1,
+                  body=({"outcome": "accepted", "oid": 4242} if accepted
+                        else {"outcome": "rejected", "why": "marge"}))
+    out = []
+    for ligne in lignes:
+        if ligne["seq"] == premier:
+            out.append(dict(ligne, body=dict(
+                ligne["body"], positions=[{"coin": coin, "net": 1.0}])))
+            out.extend([sortie, accuse])
+        else:
+            out.append(ligne)
+    _rewrite(chemin, _rechain(out))
+
+
+def test_a_rejected_reduce_only_exit_proves_nothing(repris):
+    """EFFET, PAS INVOCATION — le défaut que le gate a nommé.
+
+    Une sortie reduce-only REJETÉE par l'exchange satisfait une recherche
+    d'appel, mais le sort de la position reste inconnu. Conclure dessus
+    rouvrirait le trading sur une exposition résiduelle non détectée —
+    silencieusement vert, ce que ce lecteur existe précisément pour
+    empêcher. Partout ailleurs ici, une conclusion exige une `answer`
+    établissante ; cette condition ne fait pas exception.
+    """
+    _with_reduction(repris, accepted=False)
+
+    rendu = _verdict(repris)
+
+    assert rendu["state"] != FP.FLAT_PROVEN
+    assert "reduce-only" in (rendu.get("why") or "").lower()
+
+
+def test_an_accepted_reduce_only_exit_closes_the_position(repris):
+    """LA CONTREPARTIE, sans quoi la condition serait inatteignable.
+
+    Mêmes lignes, même `call place` reduce-only : seule la réponse de
+    l'exchange change. Acceptée, la position relue non nulle est soldée, et
+    la relecture nulle qui suit établit la platitude. Un test qui ne
+    montrerait que le refus laisserait passer un garde qui refuse TOUJOURS.
+    """
+    _with_reduction(repris, accepted=True)
+
+    assert _verdict(repris)["state"] == FP.FLAT_PROVEN, \
+        _verdict(repris).get("why")
+
+
+def test_an_accepted_ordinary_order_does_not_close_a_position(repris):
+    """SEULE UNE SORTIE REDUCE-ONLY SOLDE.
+
+    Un `place` ordinaire accepté entre les deux lectures est un ordre
+    d'OUVERTURE : il n'a pas soldé la position relue non nulle, il en a
+    peut-être créé une autre. Le confondre avec une sortie ferait disparaître
+    une exposition d'un trait de plume — et ce test est ce qui empêche le
+    garde de se relâcher en « un ordre quelconque est parti ».
+    """
+    _with_reduction(repris, accepted=True, reduce_only=False)
+
+    rendu = _verdict(repris)
+
+    assert rendu["state"] != FP.FLAT_PROVEN
+    assert "reduce-only" in (rendu.get("why") or "").lower()
