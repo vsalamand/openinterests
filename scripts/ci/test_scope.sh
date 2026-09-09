@@ -18,6 +18,11 @@
 # interrupteur qui, un jour, économisera la mauvaise fois.
 set -euo pipefail
 
+# LE CHEMIN EST RELATIF, ET C'EST CE QUI REND LA COMPARAISON POSSIBLE.
+# `git diff --name-status` rend des chemins relatifs à la racine du dépôt ;
+# une constante absolue ne matcherait jamais, et le garde qui refuse les
+# livraisons touchant la carte ne se déclencherait jamais — en silence.
+# Gardé par `test_a_delivery_touching_only_the_manifest_pays_the_full_suite`.
 MANIFEST='tests/HISTORICAL-MANIFEST.json'
 
 full() {
@@ -123,6 +128,11 @@ while IFS=$'\t' read -r status path _rest; do
     # livraison, il redevient cohérent avec un arbre qui a changé : la
     # vérification d'empreintes passerait, et un fichier observé aurait
     # bougé sans que rien ne le dise.
+    # `$MANIFEST` est RELATIF (voir sa définition en tête), comme les
+    # chemins que `git diff --name-status` produit : la comparaison de
+    # chaînes est donc exacte. Deux scènes le tiennent —
+    # `test_a_delivery_touching_only_the_manifest_pays_the_full_suite` et
+    # `test_a_regenerated_manifest_pays_the_full_suite`.
     if [ "$path" = "$MANIFEST" ]; then
         full "le manifeste lui-même est touché — la carte ne se juge pas"
     fi

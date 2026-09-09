@@ -133,10 +133,19 @@ mesurent désormais l'**ajout** dans un répertoire énuméré, qui est la
 grandeur juste. Une scène qui mesurait une liste ne mesure pas moins
 qu'avant — elle mesure la bonne chose.
 
-**Le cas que les empreintes ne peuvent pas attraper** — une scène neuve :
-le manifeste **régénéré** dans la même livraison qu'un fichier observé.
-Les empreintes passent ; sans le garde de la carte, ce cas rendrait
-`normal` précisément quand la validation est due.
+**Le cas que les empreintes ne peuvent pas attraper** — deux scènes
+neuves. Le manifeste **régénéré** dans la même livraison qu'un fichier
+observé : les empreintes passent, et sans le garde de la carte ce cas
+rendrait `normal` précisément quand la validation est due. Et un diff qui
+ne porte **que la carte**, qui isole ce garde et rien d'autre.
+
+**La façon silencieuse de casser ce garde, nommée et mesurée** (constat du
+gate, premier passage) : `MANIFEST` est une constante **relative**, comme
+les chemins que `git diff --name-status` produit. Une constante absolue ne
+matcherait jamais et le garde ne se déclencherait plus, sans bruit. La
+définition porte désormais cette raison dans le diff — elle était une ligne
+inchangée, donc invisible au relecteur — et la mutation « chemin absolu »
+fait tomber **sept scènes**.
 
 Chaque garde survivant a été vérifié **en le cassant** : permettre une
 suppression fait tomber une scène, permettre une livraison qui touche la

@@ -518,3 +518,32 @@ def test_a_regenerated_manifest_pays_the_full_suite(tmp_path):
         encoding="utf-8")
     _git(repo, "commit", "-qam", "la clôture bouge et la carte suit")
     _says(repo, "full")
+
+
+def test_a_delivery_touching_only_the_manifest_pays_the_full_suite(tmp_path):
+    """LA SCÈNE QUI ISOLE LE GARDE, ET RIEN D'AUTRE.
+
+    Le diff ne porte QUE la carte. Rien d'autre n'a bougé, donc toutes les
+    empreintes concordent encore et la vérification du manifeste PASSE :
+    seule la comparaison `$path = $MANIFEST` peut refuser ici.
+
+    Elle isole aussi une façon silencieuse de casser ce garde : `$MANIFEST`
+    est une constante RELATIVE, et `git diff --name-status` rend des
+    chemins relatifs. Une constante absolue ne matcherait jamais, et le
+    garde ne se déclencherait plus — sans qu'aucune scène ne tombe si
+    aucune ne l'isole.
+    """
+    repo = _stage(tmp_path)
+    carte = Path(repo) / "tests" / "HISTORICAL-MANIFEST.json"
+    # Réécrite avec une autre indentation : le CONTENU décrit est le même,
+    # les octets non. Le décideur n'a pas à savoir ce qui a changé dans la
+    # carte — il refuse qu'elle bouge du tout.
+    contenu = json.loads(carte.read_text(encoding="utf-8"))
+    carte.write_text(json.dumps(contenu, indent=2, ensure_ascii=False) + "\n",
+                     encoding="utf-8")
+    _git(repo, "commit", "-qam", "la carte seule bouge")
+    statuts = _git(repo, "diff", "--no-renames", "--name-status",
+                   "HEAD~1", "HEAD").splitlines()
+    assert len(statuts) == 1 and "HISTORICAL-MANIFEST.json" in statuts[0], (
+        "la scène ne produit pas un diff limité à la carte", statuts)
+    _says(repo, "full")
