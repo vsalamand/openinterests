@@ -1042,3 +1042,160 @@ def test_the_full_stat_travels_with_every_part(monkeypatch):
     assert len(briefs) > 1, "le fichier n'a pas été découpé en parties"
     assert all("## Forme du changement" in b for b in briefs)
     assert all("gros.py | 900" in b for b in briefs)
+
+
+# ============================================================================
+# LE GATE ATTEND TROIS FOIS MOINS — et juge exactement la même chose
+# ============================================================================
+#
+# Mesuré sur les trois passages précédents : 8 min 19 s, 10 min 21 s et
+# 9 min 16 s pour cinq à six morceaux, soit ~100 secondes par morceau
+# passées à ATTENDRE. Le séquentiel n'était pas une nécessité, seulement la
+# forme de la boucle.
+#
+# CE QUI NE BOUGE PAS, ET QUE CES SCÈNES TIENNENT : les morceaux, le
+# modèle, les prompts, les budgets, le nombre d'appels, l'ordre de
+# restitution et le verdict de chaque morceau. Le parallélisme est un
+# changement d'ORDONNANCEMENT, pas de jugement — et un ordonnancement qui
+# change le jugement est exactement le défaut qu'on ne verrait pas.
+
+import re
+import threading
+import time as _time
+
+
+class _Modele:
+    """Une doublure STRICTE du modèle.
+
+    Elle compte les appels, mesure la concurrence RÉELLE sous verrou, et
+    rend ce que le scénario a déclaré pour ce morceau. Un appel qu'aucun
+    scénario n'attend fait échouer le test au lieu de rendre un PASS
+    plausible : une doublure permissive prouverait que le code s'exécute,
+    jamais qu'il fait ce qu'on croit.
+    """
+
+    def __init__(self, reponses=None, pause=0.0):
+        self.reponses = reponses or {}
+        self.pause = pause
+        self.briefs = []
+        self.en_vol = 0
+        self.pic = 0
+        self._verrou = threading.Lock()
+
+    def __call__(self, prompt, brief):
+        with self._verrou:
+            self.briefs.append(brief)
+            self.en_vol += 1
+            self.pic = max(self.pic, self.en_vol)
+        try:
+            rang = _rang_du_brief(brief)
+            _time.sleep(self.reponses.get(rang, {}).get("pause", self.pause))
+            issue = self.reponses.get(rang, {})
+            if "leve" in issue:
+                raise issue["leve"]
+            return issue.get("texte", f"{qa.VERDICT_LINE} {qa.PASS}")
+        finally:
+            with self._verrou:
+                self.en_vol -= 1
+
+
+def _rang_du_brief(brief: str) -> int:
+    """Le rang du morceau, lu dans l'en-tête que le gate compose lui-même."""
+    trouve = re.search(r"## Morceau (\d+)/", brief)
+    assert trouve, f"morceau non identifiable dans le brief : {brief[:120]!r}"
+    return int(trouve.group(1))
+
+
+def _diff_de(n: int) -> str:
+    """Un diff de `n` fichiers, un morceau par fichier."""
+    return _fake_diff([(f"u{i}/m{i}.py", 17_000) for i in range(n)])
+
+
+def test_at_most_three_calls_are_in_flight_at_once():
+    """Trois appels au plus, sur un seul job VPS. Au-delà, on achète du
+    parallélisme avec une charge que ce serveur n'a pas."""
+    modele = _Modele(pause=0.05)
+    lines = []
+    rc = qa.run_qa(diff=_diff_de(6), call=modele, out=lines.append)
+    assert rc == 0, "\n".join(lines)
+    assert modele.pic <= qa.QA_PARALLELE, modele.pic
+    assert modele.pic > 1, "aucun parallélisme mesuré — la scène ne dit rien"
+
+
+def test_every_chunk_is_called_exactly_once():
+    """Un appel par morceau : ni un morceau perdu, ni un morceau payé deux
+    fois. C'est la surface jumelle du coût — ce qui est soumis et ce qui
+    est facturé sont le même fait."""
+    modele = _Modele()
+    lines = []
+    qa.run_qa(diff=_diff_de(5), call=modele, out=lines.append)
+    rangs = sorted(_rang_du_brief(b) for b in modele.briefs)
+    assert rangs == [1, 2, 3, 4, 5], rangs
+
+
+def test_answers_finishing_out_of_order_are_read_in_order():
+    """LE PREMIER MORCEAU RÉPOND EN DERNIER. Sans buffer ordonné, le
+    journal, les constats et le récapitulatif sortiraient dans l'ordre
+    d'ARRIVÉE — un ordre que personne ne peut relire, et qui change à
+    chaque passage sur le même diff."""
+    modele = _Modele(reponses={
+        1: {"pause": 0.30, "texte": f"vu 1\n{qa.VERDICT_LINE} {qa.PASS}"},
+        2: {"pause": 0.15, "texte": f"vu 2\n{qa.VERDICT_LINE} {qa.PASS}"},
+        3: {"pause": 0.00, "texte": f"vu 3\n{qa.VERDICT_LINE} {qa.PASS}"},
+    })
+    lines = []
+    rc = qa.run_qa(diff=_diff_de(3), call=modele, out=lines.append)
+    texte = "\n".join(str(x) for x in lines)
+    assert rc == 0, texte
+    assert texte.index("vu 1") < texte.index("vu 2") < texte.index("vu 3")
+    rangs = [int(m) for m in re.findall(r"## Morceau (\d+)/", texte)]
+    assert rangs == [1, 2, 3], rangs
+
+
+def test_a_call_that_raises_blocks_only_its_chunk_and_the_run():
+    """Une panne d'appel n'est PAS un verdict sur le code — et elle bloque
+    quand même. Les autres morceaux restent jugés : perdre les trois
+    autres verdicts parce qu'un appel est tombé ferait payer un passage
+    entier pour une panne de réseau."""
+    modele = _Modele(reponses={2: {"leve": RuntimeError("réseau coupé")}})
+    lines = []
+    rc = qa.run_qa(diff=_diff_de(4), call=modele, out=lines.append)
+    texte = "\n".join(str(x) for x in lines)
+    assert rc == 1, texte
+    # LA CAUSE EST NOMMÉE, pas seulement le blocage. Sans cette exigence,
+    # rendre une chaîne vide au lieu de l'exception passerait la scène :
+    # les deux chemins impriment « GATE INDISPONIBLE », et l'opérateur
+    # chercherait un budget de sortie là où le réseau avait coupé.
+    assert "RuntimeError" in texte, texte
+    assert "réseau coupé" in texte, texte
+    assert "réponse VIDE" not in texte, texte
+    assert len(modele.briefs) == 4, modele.briefs
+    assert texte.count(f"{qa.VERDICT_LINE} {qa.PASS}") >= 3
+
+
+def test_an_empty_answer_blocks_its_chunk_in_parallel():
+    """Le raisonnement peut consommer tout le budget de sortie avant le
+    premier mot. En parallèle comme en séquentiel : vide = BLOCK."""
+    modele = _Modele(reponses={3: {"texte": "   "}})
+    lines = []
+    rc = qa.run_qa(diff=_diff_de(4), call=modele, out=lines.append)
+    texte = "\n".join(str(x) for x in lines)
+    assert rc == 1, texte
+    assert "réponse VIDE" in texte
+
+
+def test_one_blocking_verdict_survives_the_parallel_return():
+    """Un seul morceau bloquant bloque la livraison, quel que soit son rang
+    et quel que soit l'ordre d'arrivée des réponses. Un verdict bloquant
+    perdu au passage du buffer serait un faux vert — la seule erreur que ce
+    rôle ne peut pas commettre."""
+    for rang in (1, 3, 5):
+        modele = _Modele(reponses={
+            rang: {"pause": 0.20,
+                   "texte": f"[Q1] défaut\n{qa.VERDICT_LINE} {qa.BLOCK}"}})
+        lines = []
+        rc = qa.run_qa(diff=_diff_de(5), call=modele, out=lines.append)
+        texte = "\n".join(str(x) for x in lines)
+        assert rc == 1, (rang, texte)
+        assert f"QA: {qa.BLOCK}" in texte, rang
+        assert f"4/5 morceaux PASS" in texte, (rang, texte[-300:])
