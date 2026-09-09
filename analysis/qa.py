@@ -41,7 +41,7 @@ import os
 import re
 import subprocess
 import sys
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -138,12 +138,6 @@ QA_MAX_TOKENS = 24_000
 #: les prompts, les budgets, le nombre d'appels, les jetons, l'ordre de
 #: restitution et le verdict de chaque morceau.
 QA_PARALLELE = 3
-
-#: L'attente maximale d'UN appel. Large : elle ne doit jamais se déclencher
-#: sur un appel sain — un cap qui coupe le cas normal n'est pas un
-#: garde-fou. Son expiration lève, et une levée est déjà un BLOCK sur ce
-#: morceau : aucune taxonomie de plus, aucun repli, aucun second appel.
-QA_ATTENTE_S = 900
 
 #: LE SEUL modèle du gate. Un tuple d'un élément, pas une liste avec un
 #: repli : la politique modèle du 2026-08-13 dit « Sonnet, pas Fable »,
@@ -532,7 +526,7 @@ def verdict_of(text: str) -> str:
 
 
 def appels_paralleles(call, briefs: list, largeur: int = QA_PARALLELE,
-                      attente: float = QA_ATTENTE_S) -> list:
+                      out=lambda _s: None) -> list:
     """Un appel par brief, `largeur` au plus en vol, RENDUS DANS L'ORDRE.
 
     L'ordre est la propriété qui compte. Sans buffer ordonné, le journal,
@@ -544,15 +538,32 @@ def appels_paralleles(call, briefs: list, largeur: int = QA_PARALLELE,
     verdict, mais elle ne doit pas non plus emporter les verdicts des
     autres morceaux. Le lecteur en fait un BLOCK, comme avant.
 
-    Le pool vit dans un `with` : à la sortie, normale ou par exception,
-    aucun fil ne survit.
+    AUCUN CAP D'ATTENTE ICI, ET C'EST DÉLIBÉRÉ. Une première version en
+    posait un sur la lecture du futur — il ne bornait que cette lecture,
+    jamais le fil : `shutdown(wait=True)` à la sortie du `with` attend de
+    toute façon que tous les fils soumis se terminent, et un fil Python ne
+    s'interrompt pas. Le cap annonçait donc une borne qu'il ne tenait pas,
+    ce qui est pire que pas de cap : un run bloqué aurait paru borné.
+    **Le seul délai réel est celui du client HTTP**, et son expiration
+    lève — donc elle emprunte le chemin de l'exception, BLOCK sur ce
+    morceau. Au-delà, la borne est le `timeout-minutes` du job, exactement
+    comme en séquentiel. Un test relit ce fichier pour s'en assurer, donc
+    les deux noms interdits n'y apparaissent pas, pas même ici.
+
+    LA PROGRESSION SE VOIT PENDANT L'ATTENTE. Sans `out`, plus aucune ligne
+    ne sortirait tant que le lot entier n'a pas fini : un run bloqué
+    deviendrait indiscernable d'un run normal pour qui suit le journal.
     """
     with ThreadPoolExecutor(max_workers=largeur) as pool:
         futurs = [pool.submit(call, QA_PROMPT, brief) for brief in briefs]
+        rangs = {futur: i for i, futur in enumerate(futurs, 1)}
+        for fini in as_completed(futurs):
+            out(f"… réponse reçue pour le morceau {rangs[fini]}"
+                f"/{len(futurs)}")
         rendus = []
         for futur in futurs:
             try:
-                rendus.append(futur.result(timeout=attente))
+                rendus.append(futur.result())
             except Exception as e:                    # noqa: BLE001
                 rendus.append(e)
     return rendus
@@ -705,7 +716,7 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
         briefs.append(f"{intro}\n{tag}\n## Diff (ce morceau)\n\n"
                       + morceau_text(chunk))
 
-    reponses = appels_paralleles(call, briefs)
+    reponses = appels_paralleles(call, briefs, out=out)
     verdicts, texts = [], []
     for tag, reponse in zip(tags, reponses):
         out(tag)

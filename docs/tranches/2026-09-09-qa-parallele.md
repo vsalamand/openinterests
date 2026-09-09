@@ -39,9 +39,13 @@ Six actions correctives distinctes, inchangées sauf la quatrième :
 1. **écrire ou corriger le brief** ;
 2. **découper la livraison** — plafonds du cadrage ;
 3. **alléger le lot** — plus de douze fichiers, ligne indécoupable ;
-4. **relancer le gate** — un appel qui lève, qui expire, ou qui rend
-   vide : ce morceau est **BLOCK**, les autres sont jugés quand même, et
-   un seul morceau bloquant bloque la livraison entière ;
+4. **relancer le gate** — un appel qui lève, qui expire côté client, ou
+   qui rend vide : ce morceau est **BLOCK**, les autres sont jugés quand
+   même, et un seul morceau bloquant bloque la livraison entière. **Aucun
+   cap d'attente n'est posé ici** : un cap sur la lecture d'un futur ne
+   borne pas le fil, et `shutdown(wait=True)` attend de toute façon —
+   annoncer une borne qu'on ne tient pas est pire que ne pas en poser. Le
+   seul délai réel est celui du client, et il lève ;
 5. **corriger un BLOCKER** — le verdict du modèle ;
 6. **réparer l'environnement** — git muet, clé absente.
 
@@ -51,7 +55,10 @@ il n'achète pas un autre juge.
 ## Interruption
 
 Le pool est ouvert dans un `with` : à la sortie — normale ou par
-exception — aucun fil ne survit. Le verdict n'existe qu'à la dernière
+exception — le gate attend ses fils, comme le ferait le séquentiel. Un
+fil Python ne s'interrompt pas ; c'est pourquoi aucun cap d'attente n'est
+promis ici, et pourquoi la progression est publiée à chaque réponse reçue :
+un run bloqué doit se voir, pas ressembler à un run normal. Le verdict n'existe qu'à la dernière
 ligne ; interrompu avant, le gate ne rend rien, et l'absence de verdict
 est lue comme un blocage, comme aujourd'hui.
 
@@ -99,8 +106,14 @@ Six scènes, chacune vérifiée en cassant sa propriété :
 - `tests/test_qa_gate.py::test_an_empty_answer_blocks_its_chunk_in_parallel` ;
 - `tests/test_qa_gate.py::test_one_blocking_verdict_survives_the_parallel_return`.
 
+Et trois de plus, après le premier passage du gate :
+
+- `tests/test_qa_gate.py::test_progress_is_visible_before_the_first_verdict_is_read` ;
+- `tests/test_qa_gate.py::test_a_client_timeout_blocks_its_chunk_like_any_other_failure` ;
+- `tests/test_qa_gate.py::test_no_unenforceable_wait_cap_is_promised`.
+
 Aucune campagne générale de mutations : seulement les mutations ciblées de
-ces six propriétés.
+ces propriétés.
 
 ## Règle d'arrêt
 

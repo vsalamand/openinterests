@@ -1199,3 +1199,50 @@ def test_one_blocking_verdict_survives_the_parallel_return():
         assert rc == 1, (rang, texte)
         assert f"QA: {qa.BLOCK}" in texte, rang
         assert f"4/5 morceaux PASS" in texte, (rang, texte[-300:])
+
+
+def test_progress_is_visible_before_the_first_verdict_is_read():
+    """UN RUN BLOQUÉ NE DOIT PAS RESSEMBLER À UN RUN NORMAL.
+
+    Constat [Q3] du gate sur cette livraison. En séquentiel, chaque
+    « Morceau i/n » sortait AVANT son attente réseau ; en parallèle, la
+    lecture ordonnée ne commence qu'une fois le lot fini, et le journal
+    restait muet pendant tout ce temps. Un opérateur qui suit le log en
+    direct ne voyait plus aucune progression.
+
+    La progression est donc émise à mesure que les réponses ARRIVENT —
+    dans l'ordre d'arrivée, qui est le seul ordre que la progression peut
+    avoir — avant la restitution ordonnée des verdicts.
+    """
+    modele = _Modele(reponses={1: {"pause": 0.25}, 2: {"pause": 0.10},
+                               3: {"pause": 0.0}})
+    lines = []
+    qa.run_qa(diff=_diff_de(3), call=modele, out=lines.append)
+    texte = "\n".join(str(x) for x in lines)
+    assert texte.count("réponse reçue pour le morceau") == 3, texte
+    assert texte.index("réponse reçue") < texte.index("## Morceau 1/3"), texte
+    # La progression ne perturbe pas la restitution : les sections restent
+    # dans l'ordre du diff.
+    rangs = [int(m) for m in re.findall(r"## Morceau (\d+)/", texte)]
+    assert rangs == [1, 2, 3], rangs
+
+
+def test_a_client_timeout_blocks_its_chunk_like_any_other_failure():
+    """LE SEUL DÉLAI RÉEL EST CELUI DU CLIENT. Ce code ne pose aucun cap
+    d'attente : un cap sur `future.result()` ne borne que la lecture, pas
+    le fil, et `shutdown(wait=True)` attend de toute façon. Quand le client
+    expire, il LÈVE — et une levée est déjà un BLOCK sur son morceau."""
+    modele = _Modele(reponses={2: {"leve": TimeoutError("délai client")}})
+    lines = []
+    rc = qa.run_qa(diff=_diff_de(3), call=modele, out=lines.append)
+    texte = "\n".join(str(x) for x in lines)
+    assert rc == 1, texte
+    assert "TimeoutError" in texte and "délai client" in texte, texte
+
+
+def test_no_unenforceable_wait_cap_is_promised():
+    """Un cap qui annonce une borne qu'il ne tient pas est pire que pas de
+    cap : un run bloqué paraîtrait borné. Le module ne doit plus en porter."""
+    source = (REPO / "analysis" / "qa.py").read_text(encoding="utf-8")
+    assert "QA_ATTENTE" not in source
+    assert "result(timeout=" not in source
