@@ -247,7 +247,9 @@ jobs:
           # coûtent rien et rendent le prochain diagnostic citable depuis
           # le journal du run, sans nouvelle ronde.
           PYTEST_RC=0
+          DEBUT=$(date +%s)
           uv run --with pytest --with playwright --with pyyaml python -m pytest tests -q -rs --durations=25 -m "not historical" 2>&1 | tee /tmp/pytest-out || PYTEST_RC=$?
+          NORMALE_FIN=$(date +%s)
           if [ "$scope" = "full" ]; then
             # LE PROCESSUS HISTORIQUE EST ISOLÉ, et c'est lui qui porte le
             # hook d'audit : il observe ce que la validation lit réellement
@@ -263,6 +265,13 @@ jobs:
             HIST_TARGETS=$(python3 -c 'import json;print(" ".join(json.load(open("tests/HISTORICAL-MANIFEST.json"))["historical"]))')
             OI_HISTORICAL_AUDIT=1 uv run --with pytest --with playwright --with pyyaml python -m pytest $HIST_TARGETS -q -rs --durations=25 -m historical 2>&1 | tee /tmp/pytest-historical || HIST_RC=$?
             cat /tmp/pytest-historical >> /tmp/pytest-out
+            HISTORIQUE_FIN=$(date +%s)
+            # LES DEUX DURÉES, PUBLIÉES. C'est ce qui a permis de mesurer
+            # que la simultanéité coûtait PLUS que la succession (18 min 18
+            # contre 11 min pour la validation historique, sur deux cœurs
+            # que les deux processus se disputaient). Un chiffre qu'on ne
+            # publie pas ne se compare jamais.
+            echo "durees: normale=$((NORMALE_FIN - DEBUT))s historique=$((HISTORIQUE_FIN - NORMALE_FIN))s mur=$((HISTORIQUE_FIN - DEBUT))s"
             if [ "$PYTEST_RC" = "0" ]; then PYTEST_RC="$HIST_RC"; fi
           fi
           # LE MOTIF EST CELUI DU RAPPORT DE SKIP (`-rs`), PAS LA PHRASE
