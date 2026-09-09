@@ -128,6 +128,22 @@ constante déclarée jamais lue. 476 tests verts,
 134
 mutations 0 survivante, 12 fichiers, aucun appel réel
 ([plan](machine/L3-PLAN.md), [dossier §10](machine/EXECUTION-PROPRIETES.md)).
+**La reprise d'une tentative rompue — unité C, premier morceau (C1),
+2026-09-09.** Le pilote de campagne (B2) laissait un trou nommé : une
+tentative de sonde tuée en vol ne laissait rien à relire, donc ne pouvait
+jamais rien conclure. L'unité C le ferme, et elle est **découpée en trois**
+après GO WITH CONDITIONS de la revue adverse — le périmètre initial pesait
+430 lignes pour un plafond de 300, et le cadrage a été refait avant
+d'écrire davantage. **C1, livré** : les trois mesures du transcript brisé,
+l'ancrage du journal lu avant tout appel, le transcript de récupération et
+ses six champs, l'inventaire par la fonction gelée, la mise à plat par L2,
+les cinq lectures de clôture. 293 lignes, sept branches non nominales, dix
+mutations sans survivante. **C1b** (le lecteur qui établit la position
+nulle prouvée) et **C2** (le rejeu) restent à livrer : jusque-là une
+tentative rompue reste **armée**, ce qui est l'état sûr — la reprise ne
+conclut jamais elle-même, et un test le tient. Trois dettes déclarées, non
+bloquantes pour le testnet, chacune avec son point de fermeture.
+
 **Les mesures de classe C exigent l'exchange : le plan d'exécution externe
 est soumis SÉPARÉMENT, et rien n'est lancé sans l'autorisation explicite de
 Vincent.** **L4** (runner canary) ne commence pas avant le verdict de L3. Plan de
