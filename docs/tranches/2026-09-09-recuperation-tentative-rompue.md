@@ -2,7 +2,7 @@
 resultat_executable: une tentative rompue est reprise par une incarnation neuve, qui ouvre son transcript de récupération et l'enregistre
 source_autoritative: docs/v5/review-loop/DOSSIER-003/L3-PROOF-CONTRACT-1.2-CONSOLIDATED.md
 lignes_production_estimees: 293
-branches_non_nominales: 5
+branches_non_nominales: 7
 budget_semantique: 4
 ---
 
@@ -70,7 +70,8 @@ répertoire de la tentative rompue, le journal L1 et le transport.
 
 ## Chemin d'erreur
 
-Cinq actions correctives distinctes, et aucune n'ouvre quoi que ce soit :
+Cinq des sept actions correctives distinctes, et aucune n'ouvre quoi que
+ce soit :
 
 1. **rien à récupérer** — répertoire absent, ou aucun `transcript.jsonl`.
    `NOT_RUN`, raison nommée. *Corriger le chemin.*
@@ -89,6 +90,15 @@ Cinq actions correctives distinctes, et aucune n'ouvre quoi que ce soit :
 
 `UNKNOWN` n'est jamais `FLAT`. Aucun de ces cinq chemins n'ouvre le
 transcript de récupération, et aucun n'émet un appel.
+
+**Le compte de l'en-tête est SEPT** : ces cinq chemins d'erreur, plus
+l'interruption et la reprise décrites ci-dessous. Chacune des deux est une
+action corrective distincte pour celui qui la reçoit — « le processus est
+mort pendant la reprise, Vincent décide » n'est pas « relancer sur ce
+répertoire ne fait rien, lire ce qui est déjà écrit ». Les compter dans le
+plafond est ce qui empêche de les traiter comme des sections de prose : ce
+sont des chemins, ils coûtent, et ils sont bornés comme les autres. Aucun
+n'a été fusionné ni retiré du code pour faire baisser ce nombre.
 
 ## Interruption
 
@@ -163,22 +173,72 @@ Aucun double neuf. Les trois moyens existants suffisent, et ils sont stricts :
 mesures ; l'immuabilité du transcript brisé ; les six champs du genesis ;
 l'ancrage du journal lu avant tout appel et une seule fois ; l'inventaire
 par la fonction gelée ; la mise à plat par L2 et par elle seule ; les cinq
-lectures de clôture ; les cinq branches fermées par défaut ; le refus de
+lectures de clôture ; les sept branches fermées par défaut ; le refus de
 conclure soi-même.
 
-**Dette post-MVP 0, déclarée, non comblée** :
+**Trois dettes déclarées, aucune bloquante, chacune avec son checkpoint.**
 
-- *la récupération d'une récupération rompue.* §6.3 ne la décrit pas. Le
-  comportement tenu ici est le refus, donc `ARMED` — fermé, jamais vert par
-  absence. Fermeture : décision de Vincent avant le premier checkpoint
-  externe ; c'est une question de contrat, pas de code.
+**D1 — la récupération d'une récupération rompue.** §6.3 ne la décrit pas.
 
-**Ni dette ni bloqueur — les morceaux suivants du découpage.** §6.4, le
-lecteur de `FLAT_PROVEN`, et §6.5, le rejeu, sont des tranches à part
-entière avec leur brief. `scripts/ci/tranche_brief.py` refuse deux briefs
-dans une livraison, et chacune porte un second résultat exécutable. Les
-nommer « dette » les ferait disparaître ; tant qu'ils ne sont pas livrés,
-une tentative rompue reste `ARMED`, ce qui est l'état sûr.
+- *fait* : une seconde récupération sur le même répertoire est refusée
+  (branche 3) ; l'état reste `ARMED` ; aucune conclusion n'est fabriquée.
+- *comportement accepté* : c'est le comportement sûr, pas un contournement
+  — fermé, jamais vert par absence.
+- *fermeture* : **à fermer avant le GO de financement du Micro-live. Non
+  bloquante pour le testnet.**
+
+**D2 — le schéma étendu par un état de module.**
+
+- *fait* : `RecoveryRecorder` étend temporairement `transcript.OWN["genesis"]`
+  pendant **une seule écriture**, puis le restaure dans un `finally`.
+- *impact actuel* : **aucun**. Le modèle d'exécution ne construit aucun
+  `Recorder` concurrent dans cette fenêtre — la sonde est un processus, une
+  incarnation, un témoin.
+- *comportement sûr* : la table est restaurée, **y compris sur exception**.
+- *fermeture* : à la prochaine ouverture de `transcript.py`, la validation
+  reçoit sa table depuis l'instance et le gestionnaire temporaire disparaît.
+  Ce fichier n'appartient pas à cette session ; l'y toucher ici aurait été
+  un addendum en vol.
+- *test existant* : `test_the_closed_schema_is_restored_after_the_recovery_genesis`
+  — la table retrouve exactement sa forme initiale. La mutation qui retire
+  la restauration est tuée par ce test, par son assertion.
+- *ne bloque ni C1 ni le testnet.*
+
+**D3 — deux lectures de clôture passent par des appels privés.**
+
+- *fait* : `openOrders` et `userFills` passent par `port._witnessed` et
+  `transport._info`, afin de conserver **l'unique frontière de témoignage**.
+  Une seconde frontière écrite ici laisserait partir un appel sans trace le
+  jour où la première se ferme ; c'est le compromis retenu, et il est
+  délibéré.
+- *impact* : un renommage futur de l'un des deux **casserait la
+  récupération de manière fermée** — elle lèverait, elle ne rendrait pas une
+  reprise silencieusement amputée. Aucun `try`/`except` n'entoure les
+  lectures de clôture dans C1, précisément pour que ce soit vrai.
+- *fermeture* : lors de la prochaine ouverture de `probe_port.py`, exposer
+  `open_orders` et `user_fills` par son interface publique.
+  **`probe_port.py` n'est pas modifié dans C1.**
+- *test manquant, nommé* :
+  `test_the_two_public_closing_reads_cross_the_same_witness_boundary` — les
+  deux lectures publiques traversent la même frontière de témoignage et
+  produisent les mêmes lignes que les autres lectures.
+- *ne bloque ni C1 ni le testnet.*
+
+**Ni dette ni bloqueur — les morceaux suivants du découpage.** Le
+découpage définitif est **C1, C1b, puis C2** : cette tranche, le lecteur de
+§6.4, puis le rejeu de §6.5. `scripts/ci/tranche_brief.py` refuse deux
+briefs dans une livraison, et chacune porte un second résultat exécutable.
+Les nommer « dette » les ferait disparaître ; tant qu'ils ne sont pas
+livrés, une tentative rompue reste `ARMED`, ce qui est l'état sûr.
+
+**Ce que le brief de C1b devra exiger explicitement** — écrit ici pour que
+la condition ne se perde pas entre deux tranches :
+
+1. les **cinq catégories** de lectures de clôture présentes ;
+2. **chaque lecture conclusive** ;
+3. toute lecture **absente, interrompue ou non conclusive** laisse `ARMED` ;
+4. **aucun transcript de récupération incomplet ne peut produire
+   `FLAT_PROVEN`**.
 
 ## Tests d'effet attendus
 
