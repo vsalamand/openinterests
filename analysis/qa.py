@@ -41,6 +41,7 @@ import os
 import re
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -123,6 +124,20 @@ EMPTY_ANSWER = "(empty response from all models)"
 #: le modèle rendre VIDE sur un morceau dense — ce qui bloque à juste
 #: titre, mais sans avoir rien jugé.
 QA_MAX_TOKENS = 24_000
+
+#: TROIS APPELS AU PLUS EN VOL, DANS LE MÊME PROCESSUS.
+#:
+#: Mesuré sur les trois derniers passages : 8 min 19 s, 10 min 21 s et
+#: 9 min 16 s pour cinq à six morceaux — ~100 s par morceau, entièrement
+#: passées à ATTENDRE. Le séquentiel n'était pas une nécessité, seulement
+#: la forme de la boucle.
+#:
+#: TROIS, ET PAS PLUS : un seul job tourne sur le VPS, et acheter du
+#: parallélisme avec une charge que ce serveur n'a pas déplacerait le coût
+#: au lieu de le supprimer. Ce qui ne bouge pas : les morceaux, le modèle,
+#: les prompts, les budgets, le nombre d'appels, les jetons, l'ordre de
+#: restitution et le verdict de chaque morceau.
+QA_PARALLELE = 3
 
 #: LE SEUL modèle du gate. Un tuple d'un élément, pas une liste avec un
 #: repli : la politique modèle du 2026-08-13 dit « Sonnet, pas Fable »,
@@ -510,8 +525,52 @@ def verdict_of(text: str) -> str:
     return BLOCK
 
 
-def _review_one(call, header: str, chunk: str, out) -> str:
-    """Le verdict d'UN morceau. BLOCK sur toute anomalie de l'outil.
+def appels_paralleles(call, briefs: list, largeur: int = QA_PARALLELE,
+                      out=lambda _s: None) -> list:
+    """Un appel par brief, `largeur` au plus en vol, RENDUS DANS L'ORDRE.
+
+    L'ordre est la propriété qui compte. Sans buffer ordonné, le journal,
+    les constats et le récapitulatif sortiraient dans l'ordre d'ARRIVÉE —
+    un ordre que personne ne peut relire et qui change à chaque passage sur
+    le même diff.
+
+    Ce qui lève est RENDU, pas propagé : une panne d'appel n'est pas un
+    verdict, mais elle ne doit pas non plus emporter les verdicts des
+    autres morceaux. Le lecteur en fait un BLOCK, comme avant.
+
+    AUCUN CAP D'ATTENTE ICI, ET C'EST DÉLIBÉRÉ. Une première version en
+    posait un sur la lecture du futur — il ne bornait que cette lecture,
+    jamais le fil : `shutdown(wait=True)` à la sortie du `with` attend de
+    toute façon que tous les fils soumis se terminent, et un fil Python ne
+    s'interrompt pas. Le cap annonçait donc une borne qu'il ne tenait pas,
+    ce qui est pire que pas de cap : un run bloqué aurait paru borné.
+    **Le seul délai réel est celui du client HTTP**, et son expiration
+    lève — donc elle emprunte le chemin de l'exception, BLOCK sur ce
+    morceau. Au-delà, la borne est le `timeout-minutes` du job, exactement
+    comme en séquentiel. Un test relit ce fichier pour s'en assurer, donc
+    les deux noms interdits n'y apparaissent pas, pas même ici.
+
+    LA PROGRESSION SE VOIT PENDANT L'ATTENTE. Sans `out`, plus aucune ligne
+    ne sortirait tant que le lot entier n'a pas fini : un run bloqué
+    deviendrait indiscernable d'un run normal pour qui suit le journal.
+    """
+    with ThreadPoolExecutor(max_workers=largeur) as pool:
+        futurs = [pool.submit(call, QA_PROMPT, brief) for brief in briefs]
+        rangs = {futur: i for i, futur in enumerate(futurs, 1)}
+        for fini in as_completed(futurs):
+            out(f"… réponse reçue pour le morceau {rangs[fini]}"
+                f"/{len(futurs)}")
+        rendus = []
+        for futur in futurs:
+            try:
+                rendus.append(futur.result())
+            except Exception as e:                    # noqa: BLE001
+                rendus.append(e)
+    return rendus
+
+
+def _lire_reponse(reponse, out) -> str:
+    """Le verdict d'UN morceau, lu sur ce que l'appel a rendu.
 
     LA DISTINCTION QUI MANQUAIT. Le premier passage sur le diff corrigé
     a rendu `BLOCK` alors qu'aucun modèle n'avait rien dit : le
@@ -520,12 +579,11 @@ def _review_one(call, header: str, chunk: str, out) -> str:
     Les deux cas bloquent — c'est la bonne politique — mais ils ne
     veulent pas dire la même chose et doivent se lire différemment.
     """
-    try:
-        text = (call(QA_PROMPT, header + chunk) or "").strip()
-    except Exception as e:                      # noqa: BLE001
-        out(f"!! GATE INDISPONIBLE ({type(e).__name__}: {e}) — ce n'est "
-            "PAS un verdict sur le code.")
+    if isinstance(reponse, BaseException):
+        out(f"!! GATE INDISPONIBLE ({type(reponse).__name__}: {reponse}) — "
+            "ce n'est PAS un verdict sur le code.")
         return BLOCK
+    text = (reponse or "").strip()
     if not text or EMPTY_ANSWER in text:
         out("!! GATE INDISPONIBLE : réponse VIDE de tous les modèles — ce "
             "n'est PAS un verdict sur le code. Le raisonnement a consommé "
@@ -640,7 +698,11 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
                 f"{m['part']}/{m['of']} : {len(morceau_text(m))} caractères")
         out(f"QA: {BLOCK}  (0/{len(chunks)} morceaux PASS)")
         return 1
-    verdicts, texts = [], []
+    # LES EN-TÊTES D'ABORD, LES APPELS ENSUITE, LA LECTURE EN DERNIER.
+    # Composer les briefs avant de partir garantit que le parallélisme ne
+    # change RIEN à ce qui est envoyé : mêmes morceaux, même prompt, même
+    # budget, même rang affiché.
+    tags, briefs = [], []
     for i, chunk in enumerate(chunks, 1):
         # LE RANG DIT AUSSI DE QUOI IL EST LE RANG. « Morceau 3/8 » sur un
         # fichier découpé laisse croire à huit fichiers ; le chemin et la
@@ -650,6 +712,13 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
                  f"–{chunk['last_line']} du diff"
                  if chunk["path"] else "")
         tag = f"\n## Morceau {i}/{len(chunks)}{situe}\n"
+        tags.append(tag)
+        briefs.append(f"{intro}\n{tag}\n## Diff (ce morceau)\n\n"
+                      + morceau_text(chunk))
+
+    reponses = appels_paralleles(call, briefs, out=out)
+    verdicts, texts = [], []
+    for tag, reponse in zip(tags, reponses):
         out(tag)
         said = []
 
@@ -657,9 +726,7 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
             _said.append(str(s))
             out(s)
 
-        verdicts.append(_review_one(
-            call, f"{intro}\n{tag}\n## Diff (ce morceau)\n\n",
-            morceau_text(chunk), tee))
+        verdicts.append(_lire_reponse(reponse, tee))
         texts.append("\n".join(said))
     v = BLOCK if (not verdicts or BLOCK in verdicts) else PASS
     # LE RÉCAPITULATIF, À LA FIN, PARCE QUE C'EST LÀ QU'ON LIT.
