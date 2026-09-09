@@ -223,57 +223,72 @@ jobs:
         # Le code de sortie de pytest est capturé EXPLICITEMENT (finding
         # QA [Q1/Q5]) : la première version s'en remettait au `-e` que le
         # runner injecte dans le shell — vrai aujourd'hui, hérité et
-        # implicite demain. Ici, ni le verdict pytest ni le verdict skip
-        # ne dépendent d'une option de shell par défaut.
+        # implicite demain.
         run: |
           set -o pipefail
-          # DEUX INVOCATIONS, ET LA VALIDATION HISTORIQUE EXÉCUTÉE UNE FOIS.
-          #
-          # `pytest tests` PUIS `pytest -m historical` l'exécuterait DEUX
-          # fois : la première l'inclut déjà. La séparation est donc
-          # `-m "not historical"` puis `-m historical`, dans deux processus,
-          # et leur somme est exactement la population de référence — sans
-          # perte et sans doublon, ce que des tests vérifient nommément.
-          #
-          # LES DEUX CODES DE SORTIE RESTENT BLOQUANTS. Ni `|| true`, ni un
-          # `;` qui avale le premier : chacun est capturé, et le job échoue
-          # si l'un des deux est non nul.
-          #
-          # `--durations` : LA SUITE PUBLIE SON PROPRE PROFIL. Le premier
-          # travail d'optimisation s'est fait sur un profil MESURÉ ICI, en
-          # local, où Binance répond — alors que le runner GitHub est aux
-          # États-Unis et géo-bloqué. Profiler la mauvaise machine, c'est
-          # la même erreur que juger le mauvais SHA. Vingt-cinq lignes ne
-          # coûtent rien et rendent le prochain diagnostic citable depuis
-          # le journal du run, sans nouvelle ronde.
           PYTEST_RC=0
-          uv run --with pytest --with playwright --with pyyaml python -m pytest tests -q -rs --durations=25 -m "not historical" 2>&1 | tee /tmp/pytest-out || PYTEST_RC=$?
-          if [ "$scope" = "full" ]; then
-            # LE PROCESSUS HISTORIQUE EST ISOLÉ, et c'est lui qui porte le
-            # hook d'audit : il observe ce que la validation lit réellement
-            # et le confronte au manifeste. L'armer pour la suite normale
-            # la ferait payer une instrumentation dont elle n'a pas besoin.
-            HIST_RC=0
-            # LA COLLECTE EST CIBLÉE SUR LES MODULES DÉCLARÉS. `pytest
-            # tests -m historical` collecte TOUTE la suite avant de
-            # désélectionner : `sys.modules` contiendrait alors la clôture
-            # du PROCESSUS (103 modules mesurés) et non celle de la
-            # validation (13). Un test compare nommément les tests
-            # désélectionnés à l'ensemble déclaré : cibler est sûr.
+          if [ "$scope" != "full" ]; then
+            # LE CHEMIN COURT NE CHANGE PAS. Une seule suite, une seule
+            # invocation : rien à faire tourner en même temps.
+            uv run --with pytest --with playwright --with pyyaml python -m pytest tests -q -rs --durations=25 -m "not historical" 2>&1 | tee /tmp/pytest-out || PYTEST_RC=$?
+          else
+            # LES DEUX SUITES PAIENT EN MÊME TEMPS, DANS DEUX PROCESSUS.
+            #
+            # DEUX PROCESSUS, ET C'EST LA RAISON D'ÊTRE DU DÉCOUPAGE : les
+            # tests patchent un module partagé, donc l'isolation vient de
+            # l'INTERPRÉTEUR. Ni `pytest-xdist`, ni matrice, ni runner de
+            # plus : un seul job, deux processus, zéro minute GitHub
+            # supplémentaire. Le hook d'audit n'est armé que sur le second
+            # processus — l'armer sur la normale lui ferait payer une
+            # instrumentation dont elle n'a pas besoin, et polluerait ce
+            # qu'il observe. (Le nom de la variable n'est pas écrit dans ce
+            # commentaire : un test exige que chaque ligne qui la porte
+            # soit bien l'invocation historique.)
             HIST_TARGETS=$(python3 -c 'import json;print(" ".join(json.load(open("tests/HISTORICAL-MANIFEST.json"))["historical"]))')
-            OI_HISTORICAL_AUDIT=1 uv run --with pytest --with playwright --with pyyaml python -m pytest $HIST_TARGETS -q -rs --durations=25 -m historical 2>&1 | tee /tmp/pytest-historical || HIST_RC=$?
-            cat /tmp/pytest-historical >> /tmp/pytest-out
+            # L'EMPREINTE DE L'ENSEMBLE OBSERVÉ, AVANT. Si un processus
+            # écrit dans ce que la carte observe pendant que l'autre le
+            # lit, la carte cesse de décrire l'arbre qu'elle prétend
+            # décrire — et la décision de périmètre du run SUIVANT serait
+            # prise sur une carte fausse, sans que rien ne le dise.
+            AVANT=$(python3 scripts/ci/observed_state.py) || { echo "::error::empreinte de l'ensemble observé illisible AVANT les suites"; exit 1; }
+            # L'ENVIRONNEMENT EST CHAUFFÉ AVANT LE FORK. Deux `uv run`
+            # simultanés résoudraient le même environnement en même temps ;
+            # une seconde ici évite une course sur le cache d'uv.
+            uv run --with pytest --with playwright --with pyyaml python -c "pass"
+            ( uv run --with pytest --with playwright --with pyyaml python -m pytest tests -q -rs --durations=25 -m "not historical" > /tmp/pytest-out 2>&1; echo $? > /tmp/rc-normale ) &
+            NORMALE=$!
+            ( OI_HISTORICAL_AUDIT=1 uv run --with pytest --with playwright --with pyyaml python -m pytest $HIST_TARGETS -q -rs --durations=25 -m historical > /tmp/pytest-historique 2>&1; echo $? > /tmp/rc-historique ) &
+            HISTORIQUE=$!
+            DEBUT=$(date +%s)
+            wait "$NORMALE"
+            NORMALE_FIN=$(date +%s)
+            wait "$HISTORIQUE"
+            HISTORIQUE_FIN=$(date +%s)
+            # LES JOURNAUX DANS UN ORDRE DÉTERMINISTE, jamais dans l'ordre
+            # d'arrivée : deux runs du même SHA doivent se lire pareil.
+            echo "===== suite normale ($((NORMALE_FIN - DEBUT)) s) ====="
+            cat /tmp/pytest-out
+            echo "===== validation historique ($((HISTORIQUE_FIN - DEBUT)) s) ====="
+            cat /tmp/pytest-historique
+            echo "durees: normale=$((NORMALE_FIN - DEBUT))s historique=$((HISTORIQUE_FIN - DEBUT))s mur=$((HISTORIQUE_FIN - DEBUT))s"
+            cat /tmp/pytest-historique >> /tmp/pytest-out
+            # L'EMPREINTE APRÈS. Tout écart bloque.
+            APRES=$(python3 scripts/ci/observed_state.py) || { echo "::error::empreinte de l'ensemble observé illisible APRÈS les suites"; exit 1; }
+            if [ "$AVANT" != "$APRES" ]; then
+              echo "::error::l'ensemble observé par le manifeste a changé pendant les deux suites ($AVANT -> $APRES) — un test y écrit, et la carte ne décrit plus l'arbre"
+              exit 1
+            fi
+            # DEUX CODES DE SORTIE, TOUS DEUX BLOQUANTS. Un fichier de code
+            # absent est un processus tué : c'est un échec, jamais un zéro
+            # par défaut.
+            PYTEST_RC=$(cat /tmp/rc-normale 2>/dev/null || echo 1)
+            HIST_RC=$(cat /tmp/rc-historique 2>/dev/null || echo 1)
             if [ "$PYTEST_RC" = "0" ]; then PYTEST_RC="$HIST_RC"; fi
           fi
           # LE MOTIF EST CELUI DU RAPPORT DE SKIP (`-rs`), PAS LA PHRASE
           # NUE (trouvé 2026-08-23). `grep "no headless chromium"` matchait
-          # aussi la LIGNE DU DÉCORATEUR `@pytest.mark.skipif(...,
-          # reason="no headless chromium")` que pytest recopie dans la
-          # trace d'un test de rendu qui ÉCHOUE. Résultat : un vrai échec
-          # d'assertion était rapporté comme « chromium manquant », et le
-          # `exit 1` du garde masquait le code de sortie de pytest. Un
-          # garde qui accuse la mauvaise cause coûte le temps qu'on met à
-          # le croire — la classe de défaut de ce projet, dans le garde.
+          # aussi la LIGNE DU DÉCORATEUR que pytest recopie dans la trace
+          # d'un test de rendu qui ÉCHOUE.
           if grep -qE "^SKIPPED .*: no headless chromium" /tmp/pytest-out; then
             echo "::error::des tests de rendu ont été SKIPPÉS faute de chromium — en CI c'est un échec (classe V-57)"
             exit 1
