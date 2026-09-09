@@ -1,0 +1,269 @@
+---
+resultat_executable: la sonde s'exécute et se récupère par un runner à quatre verbes, sans qu'aucune logique de L1, L2, B ou C ne soit réécrite
+source_autoritative: docs/machine/PLAN-EXECUTION-EXTERNE.md
+lignes_production_estimees: 280
+branches_non_nominales: 8
+budget_semantique: 6
+---
+
+# Tranche — le runner de premier contact
+
+*Mandat Vincent 2026-09-09, après ratification du verdict Fable
+« SUFFISANT POUR MANDAT OPUS HORS LIGNE » comme revue pré-testnet de
+l'unité C. Cette livraison est **hors ligne** : elle n'ouvre ni le testnet
+ni l'accès aux secrets.*
+
+## Ce que cette PR ne contient PAS, et pourquoi
+
+**La couverture `MODULES` n'est pas livrée.** Elle était au mandat ; elle
+est **impossible dans ce périmètre**, et la raison est mesurée, pas
+supposée.
+
+`modules_digest()` lit sur disque **chaque** fichier nommé par `MODULES`.
+La campagne de mutations, elle, ne tourne pas dans le dépôt : elle
+construit un arbre **isolé** ne portant que les fichiers de `CARRIED`
+(`scripts/mutate_execution.py`). Nommer dans l'une ce que l'autre ne copie
+pas fait lever `FileNotFoundError`, met les **75 tests du pilote** par
+terre, et la campagne refuse alors de mesurer quoi que ce soit — « une
+campagne sur un rouge ne mesure rien ». Vérifié le 2026-09-09 dans les deux
+sens : sans les trois lignes, `fallen` contient les 75 tests ; avec elles,
+**751 passed, 0 fallen**.
+
+Les deux surfaces se modifient donc **ensemble**, et `CARRIED` est hors
+des onze fichiers. Plutôt que de livrer une table qui casse la campagne, ou
+de bricoler `modules_digest()` pour tolérer un fichier absent — ce qui
+affaiblirait un contrôle dont l'objet est précisément qu'un module nommé
+existe — `probe_pilot.py` **reste inchangé**.
+
+**Conséquence heureuse et vérifiée** : son empreinte ne bouge pas, donc
+`docs/machine/MUTATION-EXECUTION.json` **n'est pas périmé** et sort de
+cette PR. Le conflit qui avait motivé le découpage en deux PR n'existe plus
+sous cette forme.
+
+**Dette D7, déclarée et chiffrée** : `MODULES` ne nomme pas les quatre
+modules que le runner atteint — `probe_run.py`, `recovery.py`,
+`flat_proven.py`, `identity_check.py`. Une autorisation ne les nomme donc
+pas, et leurs octets peuvent bouger sans que la porte se ferme. **Impact
+aujourd'hui : nul** — aucune campagne ne peut partir sans un GO externe qui
+n'est pas rendu. *Fermeture* : `MODULES` **et** `CARRIED` dans la même
+livraison, quand `scripts/mutate_execution.py` entre dans un périmètre.
+Deux tests tiennent la dette : l'un interdit qu'une entrée de `MODULES` ne
+soit pas portée par `CARRIED`, l'autre **calcule** la fermeture à couvrir,
+pour que la dette porte un chiffre et non une intention.
+
+## Deux surfaces sont PROVISOIREMENT FAUSSES, et c'est déclaré
+
+Le conflit de périmètre — modifier `probe_pilot.py` périme l'artefact de
+mutations, dont la régénération est un douzième fichier de 224 Ko — a été
+adjugé en **deux PR successives**. Cette PR-ci est la **A** : le code, ses
+tests, les épingles, le manifeste et l'artefact. La **B** portera les trois
+documents dont les modifications sont **déjà écrites et conservées**.
+
+Jusqu'à la PR B, deux documents du dépôt sont **faux, sciemment** :
+
+1. **`docs/machine/PLAN-EXECUTION-EXTERNE.md` annonce encore que
+   `probe_run` n'existe pas** — « l'étape 4 n'existe pas encore ». Elle
+   existe depuis cette PR. Le plan ne décrit donc ni les quatre verbes, ni
+   la séparation du chemin nominal et du chemin d'incident, ni la
+   précondition des vingt-quatre heures sans fill.
+2. **`docs/machine/PROBE-AUTHORIZATION.md` ne reflète pas la nouvelle
+   couverture `MODULES`.** L'exemple d'autorisation y nomme dix modules ;
+   la table en compte désormais vingt-deux, le runner compris.
+
+**Aucune des deux n'autorise quoi que ce soit dans cet intervalle** :
+aucune campagne ne peut être lancée sans un GO externe de Vincent, qui
+n'est pas rendu. Le risque est donc documentaire, pas opérationnel — mais
+un document faux qui ne se sait pas faux est pire qu'un document absent,
+et c'est pourquoi il est écrit ici.
+
+## Incertitude décisionnelle réduite
+
+*La sonde est-elle exécutable ?* Le plan externe nomme depuis longtemps
+l'étape 4 — `python -m …probe_run --network testnet` — et dit lui-même :
+**« l'étape 4 n'existe pas encore »**. L'étape 3, `identity_check`, n'est
+pas davantage lançable : le module n'a pas de point d'entrée. Toute la
+chaîne L1 → L2 → B → C est construite et prouvée hors ligne, et **rien ne
+sait la lancer**. Sans ce runner, l'autorisation externe porterait sur des
+commandes qui n'existent pas.
+
+Un `probe_run.py` a existé et a été **rejeté** (contrat du pilote, F1, F2,
+F3, F7, F8 — cinq BLOCKER). Il réimplémentait ce qu'il aurait dû appeler :
+sa propre mise à plat, ses propres scénarios injectables, un `dry_run`
+rendant `RUN`, une sonde injectée portant la preuve d'identité du code. Ce
+runner-ci **n'implémente aucune logique** : il compose ce qui est déjà
+prouvé.
+
+## Métrique primaire
+
+Métrique 2, *time-to-first-real-risk*. Protégés et immobiles : capital,
+secrets, ordres indéterminés, mise à plat, récupération. Ce runner est le
+dernier objet manquant entre une chaîne prouvée hors ligne et une
+autorisation externe qui puisse nommer des commandes réelles.
+
+## Chemin nominal
+
+Quatre verbes, et l'ordre entre eux est le contrat :
+
+1. **`identity`** — contrôle **local**, aucun appel réseau : la clé et le
+   compte sont-ils exploitables, les épingles résolues, l'installé
+   conforme ? Il ne signe rien et n'appelle personne.
+2. **`dry-run`** — épingles, identité et **autorisation confrontées**,
+   **sans construire aucun transport**. F7 est la raison de ce verbe : un
+   mode sec qui rendrait le verdict d'une campagne complète serait un
+   mensonge, et un mode sec qui ouvrirait le transport « juste pour voir »
+   aurait déjà pu envoyer quelque chose.
+3. **`run`** — la campagne complète, sous réseau, run, compte, autorisation
+   et montant **explicitement fournis**. Aucun défaut implicite : ce qui
+   n'est pas nommé n'est pas supposé.
+4. **`recover`** — **voie d'incident uniquement**, après une tentative
+   rompue. Jamais une cinquième étape automatique du chemin nominal : une
+   reprise qui s'enchaînerait seule ferait d'une rupture un incident
+   invisible.
+
+`recover` confronte d'abord le `genesis` rompu au plan, au run, au compte,
+au réseau, au commit et aux modules autorisés — **avant tout appel**. Il
+répare ensuite une queue de journal tronquée par `quarantine_torn_tail`,
+gelée, et **publie ce qui a été isolé**. Il rend un verdict **relu des
+fichiers**, avec `probes_left=0`, y compris lorsqu'une lecture de clôture
+échoue. **Il ne propose aucun verbe `replay`** : ouvrir un successeur est
+une décision d'opérateur, pas une suite automatique.
+
+Le runner **compose**, il ne calcule pas : `identity_check` pour l'identité
+et les épingles, `Pilot` pour la campagne, `recovery` pour la reprise,
+`flat_proven` pour le verdict. Aucune ligne de L1, L2, B ou C n'est
+réécrite.
+
+## Chemin d'erreur
+
+Six des huit actions correctives distinctes ; aucune n'ouvre de transport
+ni n'émet d'appel :
+
+1. **commande invalide** — verbe inconnu, argument obligatoire absent.
+   Sortie non nulle, usage nommé. *Corriger la commande.*
+2. **identité ou épingles refusées** — clé ou compte inexploitables,
+   fermeture transitive non épinglée, installé divergent de l'épinglé.
+   `LOCAL_IDENTITY_BLOCK`. *Corriger l'environnement, jamais le contrôle.*
+3. **autorisation absente ou divergente** — elle ne nomme pas ce commit,
+   ces modules, ce run, ce compte, ce réseau. `NOT_RUN`, **sans transport**.
+   *Corriger l'autorisation.*
+4. **genesis divergent** en `recover` — la tentative rompue n'est pas celle
+   que l'autorisation décrit, ou le code a bougé. Refus **avant tout
+   appel**. *Reprendre la bonne tentative, au bon commit.*
+5. **queue de journal tronquée** — réparée par `quarantine_torn_tail`, et
+   **ce qui a été isolé est publié**. *Lire la fin isolée : elle décrit un
+   ordre peut-être parti.*
+6. **non probant** — le verdict relu n'est pas la position nulle prouvée,
+   y compris parce qu'une lecture de clôture a échoué. `BLOCK_TERMINAL`
+   (`probes_left=0`). *Vincent décide.*
+
+**Aucun secret ne sort, sur aucune voie.** Les sorties comme les exceptions
+sont filtrées : une trace qui imprime une clé la publie dans un journal de
+CI, et un secret publié ne se dé-publie pas.
+
+**Le compte de l'en-tête est HUIT** : ces six, plus l'interruption et la
+reprise.
+
+## Interruption
+
+Le runner meurt en cours. `identity` et `dry-run` n'écrivent rien : il n'y
+a rien à nettoyer. `run` délègue à `Pilot`, dont le `finally` réarme le
+coupe-circuit sur tout chemin terminal — c'est B2, inchangé. `recover`
+délègue à `recovery`, qui ne rouvre jamais un transcript brisé et refuse
+une seconde récupération. **Une interruption laisse donc toujours l'état
+armé, jamais une réussite implicite.**
+
+## Reprise
+
+Relancer `identity` ou `dry-run` est sans effet de bord et rend le même
+verdict. Relancer `run` sur une tentative déjà ouverte est refusé par le
+`Recorder` — un second genesis ne s'écrit pas. Relancer `recover` est
+refusé par la branche de C1. La reprise **d'une campagne** passe par le
+rejeu de C2, sur décision d'opérateur, et **le runner ne l'expose pas**.
+
+## Surfaces jumelles
+
+- **la mise à plat** — `Safety.flatten`, gelée. F2 est né de sa
+  réimplémentation ; aucune seconde version n'existe ici.
+- **les scénarios** — `PROCEDURES` de `Pilot`. F3 est né de leur
+  injection ; le runner n'en injecte aucun.
+- **la preuve d'identité du code** — la sonde est **construite** par le
+  runner, jamais reçue. F8 est né du contraire : un paramètre qui fournit
+  ce que le rapport publie comme preuve est une porte, pas un seam.
+- **l'identité et les épingles** — `identity_check`, appelé.
+- **le verdict** — `flat_proven.verdict`, appelé, jamais court-circuité.
+- **la liste des modules décisionnels** — `MODULES` de `probe_pilot`, une
+  seule table, et un test exige qu'elle **couvre tout import décisionnel**.
+
+## Doubles nécessaires
+
+Aucun double neuf. `tests/exchange_double.py` et `tests/crash_harness.py`
+servent comme dans C1/C1b/C2, et `check_dependencies` reçoit sa fonction
+`installed` en argument — c'est le seam déjà prévu, qui permet d'exercer
+« installé diverge de l'épinglé » **sans installer les trente paquets**.
+
+Les épingles elles-mêmes sont **résolues une fois**, hors ligne ensuite :
+la fermeture transitive de `hyperliquid-python-sdk` et `eth-account` est
+compilée par `uv` pour **Python 3.12**, la version que la CI nomme, et
+écrite dans `deploy/probe-requirements.txt`. C'est le seul accès réseau de
+ce mandat, et il est autorisé pour cela seulement.
+
+## Bloqueur MVP contre dette
+
+**Bloqueur, tenu ici** : les quatre verbes ; l'ordre fail-closed des
+contrôles ; zéro transport en essai à blanc ; la couverture de `MODULES` ;
+la mise à plat **inconditionnelle** de `recovery` ; la reprise d'un journal
+à queue tronquée ; le refus du genesis divergent avant tout appel ; la
+fermeture transitive entièrement épinglée ; l'installé confronté à
+l'épinglé ; l'absence de secret sur toute sortie et toute exception.
+
+**Le correctif de `recovery.py`, et pourquoi il est bloquant.** La mise à
+plat n'était exécutée que si l'inventaire n'était pas vide. Or l'inventaire
+liste les **ordres potentiellement vivants**, pas les **positions** : un
+ordre exécuté en sort — il est positivement terminal — tout en laissant une
+position ouverte. Une tentative rompue après un fill ne mettait donc rien à
+plat, et le lecteur de C1b aurait relu une position résiduelle sans qu'aucune
+neutralisation n'ait été tentée. `Safety.flatten` arme, inventorie,
+neutralise, réconcilie, sort et ne déclare plat qu'à ses quatre conditions :
+l'appeler sur un inventaire vide ne coûte que des lectures, et ne pas
+l'appeler coûte l'exposition.
+
+**Dette D6, déclarée** : le montant exact du retrait n'est pas écrit. Il
+sera fixé dans le GO externe, et l'inventer ici en ferait un fait du dépôt.
+*Fermeture* : au GO externe. **D1 à D5 restent inchangées.**
+
+## Tests d'effet attendus
+
+| Le comportement retiré | Le test qui tombe |
+|---|---|
+| l'ordre fail-closed des contrôles | une autorisation divergente passe parce que l'identité a été vue d'abord |
+| zéro transport en essai à blanc | `dry-run` construit un transport — la doublure compte un appel |
+| le couplage `MODULES` ↔ `CARRIED` | une entrée nommée n'est pas portée par l'arbre de campagne |
+| la mise à plat inconditionnelle | une tentative rompue après un fill ne neutralise rien |
+| la reprise d'un journal tronqué | une queue illisible fait lever au lieu d'être isolée et publiée |
+| le refus du genesis divergent | `recover` appelle sur une tentative qui n'est pas la sienne |
+| la fermeture transitive épinglée | une dépendance sans `==` passe le contrôle |
+| l'installé confronté à l'épinglé | une version installée différente passe |
+| l'absence de secret | une clé apparaît dans une sortie ou une exception |
+| `probes_left=0` en `recover` | un verdict non probant rend `ARMED` au lieu de `BLOCK_TERMINAL` |
+| l'absence de verbe `replay` | le runner expose un rejeu automatique |
+
+## Règle d'arrêt
+
+STOP et retour à Vincent, **sans contournement**, dans chacun de ces cas :
+
+- **dépassement d'un plafond** — douze fichiers, 300 lignes de production,
+  huit branches, six appels sémantiques ;
+- **une propriété exigeant un fichier hors périmètre** ;
+- **second blocage de la même famille** ;
+- **une mutation survivante** ;
+- **une régression de L1, L2, B ou C.**
+
+**Neuf fichiers.** `tests/HISTORICAL-MANIFEST.json` est régénéré parce que
+les compositions de `research/machine` et de `tests` changent — un
+manifeste connu comme périmé ne doit jamais atteindre la CI.
+`docs/machine/MUTATION-EXECUTION.json` et `probe_pilot.py` sont **sortis**
+du périmètre : voir la section d'ouverture.
+
+Les propriétés d'épingles vivent dans `tests/test_identity_check.py`, avec
+la fonction qu'elles jugent : ce sont des propriétés de
+`check_dependencies`, pas du runner qui la consomme.

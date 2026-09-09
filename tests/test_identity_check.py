@@ -420,3 +420,51 @@ def test_a_missing_pins_file_is_a_refusal_not_an_exception(tmp_path):
                                    installed=lambda _n: None)
     assert verdict["ok"] is False
     assert any("introuvable" in raison for raison in verdict["why"])
+
+
+# ============================================================================
+# LES ÉPINGLES LIVRÉES — fermeture transitive, et installé == épinglé
+#
+# Résolues le 2026-09-09 par `uv pip compile --python-version 3.12` sur
+# `hyperliquid-python-sdk` et `eth-account`, au titre du seul accès réseau
+# autorisé par ce mandat. Ce qui suit ne rejoue pas la résolution : il
+# vérifie ce que le dépôt PORTE.
+# ============================================================================
+
+def test_identity_refuses_when_the_pins_are_not_resolved(tmp_path, capsys):
+    """Une dépendance sans `==` n'est pas épinglée, et une fermeture
+    incomplète laisserait entrer une bibliothèque que personne ne nomme."""
+    faux = tmp_path / "pins.txt"
+    faux.write_text("hyperliquid-python-sdk\n", encoding="utf-8")
+
+    rapport = I.check_dependencies(path=faux, installed=lambda n: None)
+
+    assert not rapport["ok"]
+    assert any("non épinglée" in w for w in rapport["why"])
+
+
+def test_the_shipped_closure_is_fully_pinned():
+    """LA FERMETURE TRANSITIVE ENTIÈRE est épinglée, dépendances de
+    dépendances comprises. `--no-deps` est la moitié du verrou : sans la
+    fermeture écrite, l'installateur résoudrait lui-même ce qui manque."""
+    rapport = I.check_dependencies(installed=lambda n: None)
+
+    assert rapport["pins"], "aucune épingle livrée"
+    assert not any("non épinglée" in w for w in rapport["why"])
+    for nom in ("hyperliquid-python-sdk", "eth-account", "eth-utils",
+                "pydantic", "requests"):
+        assert nom in rapport["pins"], f"{nom} absent de la fermeture"
+
+
+def test_installed_must_equal_pinned():
+    """Deux surfaces qui se contredisent valent moins qu'une seule qui
+    refuse : une version installée qui diverge de l'épingle BLOQUE."""
+    pins = I.check_dependencies(installed=lambda n: None)["pins"]
+    juste = I.check_dependencies(installed=lambda n: pins.get(n))
+    faux = I.check_dependencies(
+        installed=lambda n: "0.0.0-divergente" if n == "eth-account"
+        else pins.get(n))
+
+    assert juste["ok"], juste["why"]
+    assert not faux["ok"]
+    assert any("eth-account" in w for w in faux["why"])
