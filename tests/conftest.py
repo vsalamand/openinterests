@@ -33,7 +33,13 @@ MANIFEST = REPO / "tests" / "HISTORICAL-MANIFEST.json"
 #: tout sauf l'outil qui le produit et celui qui l'observe laisse un angle
 #: mort exactement là où il compte : on pourrait affaiblir le hook sans
 #: qu'aucune empreinte ne bouge.
-ANCHORS = ("tests/conftest.py", "scripts/ci/historical_manifest.py")
+ANCHORS = ("tests/conftest.py", "scripts/ci/historical_manifest.py",
+           # PYTEST LIT `pyproject.toml` AVANT QUE CE HOOK DÉMARRE :
+           # il ne peut donc jamais entrer dans la carte par
+           # observation. L'épingler est la seule façon qu'un
+           # changement de configuration de la suite rejoue la
+           # validation historique.
+           "pyproject.toml")
 
 
 def _declarations() -> dict:

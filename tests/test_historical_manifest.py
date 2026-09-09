@@ -86,12 +86,19 @@ def test_the_historical_module_is_the_one_the_marker_names():
                                       "déclarés": sorted(declares)}
 
 
-def test_the_anchors_are_the_hook_and_its_generator():
-    """Sans eux, on affaiblit l'observation sans qu'une empreinte ne
-    bouge."""
+def test_the_anchors_are_the_hook_its_generator_and_the_suite_config():
+    """Sans eux, on affaiblit l'observation sans qu'une empreinte ne bouge.
+
+    `pyproject.toml` LES REJOINT (2026-09-09). Il ne pouvait pas entrer par
+    observation — pytest le lit AVANT que le hook démarre —, et depuis que
+    le périmètre se décide sur l'ensemble observé, ce qui n'y figure pas
+    est économisable. Sans cette ancre, changer la configuration même de la
+    suite rendrait `normal`.
+    """
     assert set(_manifest()["anchors"]) == set(HOOK.ANCHORS)
     assert set(HOOK.ANCHORS) == {"tests/conftest.py",
-                                 "scripts/ci/historical_manifest.py"}
+                                 "scripts/ci/historical_manifest.py",
+                                 "pyproject.toml"}
 
 
 def test_the_observed_closure_holds_production_modules_only():

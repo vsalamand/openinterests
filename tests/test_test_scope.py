@@ -27,12 +27,22 @@ MANIFEST = REPO / "tests" / "HISTORICAL-MANIFEST.json"
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@l",
        "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"]
 
-#: Des fichiers qui n'existent PAS sur `main` et n'ont donc rien à faire
-#: dans la liste blanche. Les deux premiers sont ceux de la seconde moitié
-#: de la sonde, dont la création doit rendre `full`.
-FUTURS = ("src/openinterests/research/machine/transcript.py",
-          "tests/test_transcript.py",
-          "src/openinterests/research/machine/inexistant.py")
+#: Des fichiers qui n'existent PAS, dans des répertoires ÉNUMÉRÉS par le
+#: manifeste. Les y créer change la composition que la validation
+#: historique observe, sans qu'aucun contenu n'ait bougé : `full`.
+#:
+#: LES DEUX PREMIERS ONT CHANGÉ AVEC LA RÈGLE. Ils désignaient
+#: `transcript.py` et son test — des fichiers qui EXISTENT depuis, et que
+#: la validation historique ne touche jamais. Sous la liste blanche, les
+#: modifier payait la suite complète parce qu'ils n'étaient pas dans une
+#: liste de quatre entrées ; sous l'ensemble observé, les modifier rend
+#: `normal`, et c'est exactement le gain visé. Ce qui doit rester `full`
+#: est l'AJOUT dans un répertoire énuméré — c'est ce que ces trois scènes
+#: mesurent désormais, et une scène qui mesurait une liste ne mesure pas
+#: moins qu'avant : elle mesure la bonne grandeur.
+FUTURS = ("src/openinterests/research/machine/inexistant.py",
+          "tests/test_inexistant.py",
+          "src/openinterests/research/exp1/inexistant.py")
 
 
 def _git(repo, *argv):
@@ -131,14 +141,20 @@ def test_a_diff_entirely_inside_the_whitelist_runs_the_normal_suite(tmp_path):
 # AVANT l'assertion principale, plutôt que de la satisfaire par accident.
 
 def _hors_liste(repo):
+    """Un document ET un ajout dans un répertoire énuméré : la décision est
+    une conjonction, et le second suffit à la faire tomber."""
     _write(repo, _manifest()["whitelist"][0], "modifié\n")
     _write(repo, "src/openinterests/quelque_chose.py", "X = 1\n")
     _git(repo, "add", "-A")
-    _git(repo, "commit", "-qm", "un document et du code")
+    _git(repo, "commit", "-qm", "un document et un ajout observé")
 
 
 def _futur(chemin):
     def scene(repo):
+        # LA SCÈNE VÉRIFIE SA PROPRE MISE EN SCÈNE : si le fichier existait
+        # déjà, ce serait une MODIFICATION, et le test mesurerait autre
+        # chose que ce qu'il annonce.
+        assert not (Path(repo) / chemin).exists(), chemin
         assert chemin not in _manifest()["whitelist"], chemin
         _write(repo, chemin, "à venir\n")
         _git(repo, "add", "-A")
@@ -213,10 +229,10 @@ def _empreinte(section):
 
 
 POURQUOI_FULL = (
-    ("un-fichier-hors-liste", _hors_liste, "la décision est une conjonction"),
-    ("futur-transcript", _futur(FUTURS[0]), "aucune permission d'avance"),
-    ("futur-test-transcript", _futur(FUTURS[1]), "idem, côté test"),
-    ("futur-quelconque", _futur(FUTURS[2]), "n'importe quel fichier neuf"),
+    ("un-ajout-observe", _hors_liste, "la décision est une conjonction"),
+    ("ajout-dans-machine", _futur(FUTURS[0]), "la composition change"),
+    ("ajout-dans-tests", _futur(FUTURS[1]), "idem, côté tests"),
+    ("ajout-dans-exp1", _futur(FUTURS[2]), "idem, côté moteur"),
     ("renommage", _renommage, "la destination n'a jamais été jugée"),
     ("suppression", _suppression, "retiré sans que la liste le sache"),
     ("changement-de-type", _changement_de_type,
@@ -248,14 +264,15 @@ def test_pyproject_is_never_authorised_and_always_pays_the_full_suite(
     """LE CRITÈRE HÉRITÉ DE 1b-A, ET IL EST STRUCTUREL.
 
     Le hook d'observation démarre à l'import de `conftest.py` : pytest lit
-    `pyproject.toml` AVANT, donc le fichier n'entre jamais dans la carte.
-    Une dépendance qu'on ne sait pas observer ne peut pas être autorisée —
-    l'inscrire dans la liste blanche laisserait modifier la configuration
-    même de la suite sans que la validation historique soit rejouée.
+    `pyproject.toml` AVANT, donc le fichier n'entre jamais dans la carte
+    par observation. Une dépendance qu'on ne sait pas observer doit être
+    ÉPINGLÉE — sans quoi, depuis que le périmètre se décide sur l'ensemble
+    observé, modifier la configuration même de la suite rendrait `normal`.
 
-    Deux preuves, parce qu'une seule ne suffirait pas : il n'y est pas, et
-    le modifier rend `full`.
+    Trois preuves : il est ancré, il n'est pas dans la liste blanche, et le
+    modifier rend `full` — même quand on demande explicitement `normal`.
     """
+    assert "pyproject.toml" in _manifest()["anchors"]
     assert "pyproject.toml" not in _manifest()["whitelist"]
     repo = _stage(tmp_path)
     _write(repo, "pyproject.toml", "[tool.pytest.ini_options]\n")
@@ -276,6 +293,84 @@ def test_an_enumerated_directory_that_gained_a_file_pays_the_full_suite(
     _git(repo, "add", "-A")
     _git(repo, "commit", "-qm", "un fichier de plus dans un répertoire lu")
     _says(repo, "full")
+
+
+# ============================================================================
+# CE QUE L'INVERSION ÉCONOMISE — et qui payait la suite complète hier
+# ============================================================================
+#
+# Sous la liste blanche, seuls QUATRE chemins nommés à la main pouvaient
+# rendre `normal` : tout le reste — une doc, un script, un fichier de CI,
+# un test sans rapport — payait onze minutes de validation historique.
+# Sous l'ensemble observé, ce qui n'est pas observé ne paie pas.
+#
+# LE GAIN EST BORNÉ, ET IL FAUT LE DIRE : ce routage accélère les
+# livraisons documentaires, celles de CI, et les modifications qui
+# n'ajoutent aucun fichier sous un répertoire énuméré. Il n'accélère PAS
+# l'unité C, dont le répertoire est énuméré et les fichiers observés.
+
+def test_a_document_outside_every_observed_set_runs_the_normal_suite(tmp_path):
+    repo = _stage(tmp_path)
+    _write(repo, "docs/UNE-NOTE.md", "du texte\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "une note")
+    _says(repo, "normal")
+
+
+def test_modifying_a_ci_script_the_history_never_reads_runs_the_normal_suite(
+        tmp_path):
+    """`scripts/ci/await_run.sh` n'est ni une ancre, ni dans la clôture, ni
+    dans un répertoire énuméré. La validation historique ne peut pas en
+    dépendre — la faire payer était le prix d'une liste trop courte."""
+    cible = "scripts/ci/await_run.sh"
+    manifeste = _manifest()
+    for section in ("historical", "anchors", "closure", "files"):
+        assert cible not in manifeste[section], (section, cible)
+    repo = _stage(tmp_path)
+    _write(repo, cible, "#!/usr/bin/env bash\necho modifie\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "un script de CI")
+    _says(repo, "normal")
+
+
+def test_modifying_a_test_the_history_never_loads_runs_the_normal_suite(
+        tmp_path):
+    """Un test qui n'est ni le module historique, ni une ancre, ni dans la
+    clôture : le modifier ne peut rien changer à ce que la validation
+    historique fait. Une MODIFICATION ne change aucune composition."""
+    cible = "tests/test_qa_gate.py"
+    manifeste = _manifest()
+    for section in ("historical", "anchors", "closure", "files"):
+        assert cible not in manifeste[section], (section, cible)
+    repo = _stage(tmp_path)
+    _write(repo, cible, "def test_rien():\n    assert True\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "un test sans rapport")
+    _says(repo, "normal")
+
+
+def test_an_addition_outside_every_enumerated_directory_stays_normal(tmp_path):
+    """Un fichier NEUF hors des répertoires énumérés ne change aucune
+    composition observée. C'est le seul ajout économisable."""
+    repo = _stage(tmp_path)
+    _write(repo, "docs/tranches/2099-01-01-essai.md", "---\n---\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "un brief de plus")
+    _says(repo, "normal")
+
+
+def test_the_whitelist_is_no_longer_what_decides(tmp_path):
+    """LA SURFACE JUMELLE, NOMMÉE. La liste blanche reste dans le
+    manifeste, et le test qui prouve sa disjonction la garde ; mais elle
+    n'est plus l'autorité de la décision. Le prouver : un chemin qui n'y
+    est pas rend quand même `normal`."""
+    cible = "docs/UNE-NOTE.md"
+    assert cible not in _manifest()["whitelist"]
+    repo = _stage(tmp_path)
+    _write(repo, cible, "du texte\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "hors liste, et pourtant économisable")
+    _says(repo, "normal")
 
 
 # ============================================================================
@@ -396,3 +491,30 @@ def test_the_historical_selection_holds_only_the_declared_modules(
     _reference, _normale, historique = populations
     assert {node.split("::")[0] for node in historique} \
         == set(_manifest()["historical"])
+
+
+def test_a_regenerated_manifest_pays_the_full_suite(tmp_path):
+    """LE CAS QUE LES EMPREINTES NE PEUVENT PAS ATTRAPER.
+
+    Régénéré dans la même livraison, le manifeste redevient cohérent avec
+    un arbre qui a changé : la vérification d'empreintes PASSE, et un
+    fichier observé a pourtant bougé. Sans le garde qui refuse toute
+    livraison touchant la carte elle-même, ce cas rendrait `normal` — une
+    validation historique économisée précisément quand elle est due.
+    """
+    repo = _stage(tmp_path)
+    cible = list(_manifest()["closure"])[0]
+    chemin = Path(repo) / cible
+    chemin.write_bytes(chemin.read_bytes() + b"\n# un octet de plus\n")
+    # La carte est régénérée pour rester cohérente : sans cela, ce serait
+    # la scène « manifeste périmé », qui mesure autre chose.
+    carte = json.loads(
+        (Path(repo) / "tests" / "HISTORICAL-MANIFEST.json").read_text(
+            encoding="utf-8"))
+    carte["closure"][cible] = hashlib.sha256(
+        chemin.read_bytes()).hexdigest()
+    (Path(repo) / "tests" / "HISTORICAL-MANIFEST.json").write_text(
+        json.dumps(carte, indent=1, ensure_ascii=False) + "\n",
+        encoding="utf-8")
+    _git(repo, "commit", "-qam", "la clôture bouge et la carte suit")
+    _says(repo, "full")

@@ -10,8 +10,9 @@
   "tests/test_e2_adapter.py": "7910fee15f06edad0d80297bc404ffa61497b5a81990c433df62955e3e52b17a"
  },
  "anchors": {
-  "tests/conftest.py": "90f04ac87cea171711455830ec0c5d639688f73c6aacd0a47e6794b312f54e0d",
-  "scripts/ci/historical_manifest.py": "db26c1c169486e31aea3fa163b8114583db73fa6fa492257b04d78d6a59b4207"
+  "tests/conftest.py": "5720c58c6a144820a0a54aebae9c3bcdfad136f5c29ba69387bd30b6478c0bac",
+  "scripts/ci/historical_manifest.py": "db26c1c169486e31aea3fa163b8114583db73fa6fa492257b04d78d6a59b4207",
+  "pyproject.toml": "4aa4bba176b7e1da2bc1cec8b5376cdac945836dd6f169bd86f6222a2ff0d01f"
  },
  "closure": {
   "src/openinterests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",

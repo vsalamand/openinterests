@@ -85,19 +85,47 @@ DIFF=$(git diff --no-renames --name-status "$BASE" HEAD 2>/dev/null) \
     || full "diff impossible"
 [ -n "$DIFF" ] || full "diff vide — rien à juger, donc rien de connu"
 
-BLANCHE=$(python3 -c 'import json,sys;print("\n".join(json.load(open(sys.argv[1],encoding="utf-8"))["whitelist"]))' "$MANIFEST")
-
+# L'INVERSION TIENT EN UN RETRAIT, ET C'EST LA MESURE QUI LE DIT.
+#
+# La règle était : « tout chemin du diff doit figurer dans une liste
+# blanche de quatre entrées ». Tout le reste — une doc, un script de CI, un
+# test sans rapport — payait onze minutes de validation historique.
+#
+# La règle devient : « aucun chemin du diff ne doit toucher ce que la
+# validation historique observe ». Et cette condition-là était DÉJÀ tenue,
+# au-dessus, par la vérification du manifeste : modifier un fichier de la
+# clôture, d'une ancre ou de `files` fait diverger son empreinte ; ajouter
+# ou retirer un fichier dans un répertoire énuméré fait diverger sa
+# composition. Dans les deux cas, la carte ne décrit plus l'arbre et le
+# décideur rend `full`.
+#
+# Écrire ici une seconde vérification de l'ensemble observé aurait produit
+# du code qui RESSEMBLE à un garde sans en être un : mesuré par mutation,
+# le retirer ne faisait tomber aucune scène. Il ne reste donc que ce qui
+# décide vraiment — et chaque ligne ci-dessous fait tomber un test quand on
+# la retire.
+#
+# `pyproject.toml` devient une ancre (`tests/conftest.py`) : pytest le lit
+# AVANT que le hook d'observation démarre, donc il ne peut jamais entrer
+# dans la carte par observation, et sans épinglage un changement de la
+# configuration même de la suite rendrait `normal`.
 while IFS=$'\t' read -r status path _rest; do
     [ -n "$status" ] || continue
-    # SEULE UNE MODIFICATION PEUT ÊTRE ÉCONOMISÉE. Une addition porte un
-    # contenu que personne n'a lu, une suppression retire un fichier que la
-    # liste croit encore là, un changement de type n'est pas une édition.
+    # SEULS UNE MODIFICATION ET UN AJOUT SONT ÉCONOMISABLES. Une
+    # suppression retire un fichier que la carte croit encore là, un
+    # renommage crée un nom que personne n'a jugé, un changement de type
+    # n'est pas une édition : aucun n'est décidable sans supposer.
     case "$status" in
-        M) ;;
-        *) full "statut $status sur $path — seule une modification peut être économisée" ;;
+        M|A) ;;
+        *) full "statut $status sur $path — seuls M et A sont économisables" ;;
     esac
-    printf '%s\n' "$BLANCHE" | grep -Fxq -- "$path" \
-        || full "$path n'est pas dans la liste blanche"
+    # LE MANIFESTE NE SE JUGE PAS LUI-MÊME. Régénéré dans la même
+    # livraison, il redevient cohérent avec un arbre qui a changé : la
+    # vérification d'empreintes passerait, et un fichier observé aurait
+    # bougé sans que rien ne le dise.
+    if [ "$path" = "$MANIFEST" ]; then
+        full "le manifeste lui-même est touché — la carte ne se juge pas"
+    fi
 done <<< "$DIFF"
 
 printf 'scope=normal\n'
