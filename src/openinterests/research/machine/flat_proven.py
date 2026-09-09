@@ -1,0 +1,297 @@
+"""LE LECTEUR DE POSITION NULLE PROUVÉE — §6.4, et il ne lit que des octets.
+
+Contrat de preuve L3 v1.2 consolidé **§6.4** et **§5.6**, borné par
+l'**addendum 1.5** (`a7849983…`) qui définit l'identité engagée. Unité C,
+deuxième morceau ; brief
+`docs/tranches/2026-09-09-lecteur-position-nulle-prouvee.md`.
+
+`recovery.recover` rend `ARMED` en toutes circonstances : §6.1 met toute
+rupture en `ARMED`, et une reprise qui conclurait elle-même relirait les
+lignes qu'elle vient d'écrire. Seul ce lecteur peut en sortir.
+
+IL EST PUR, ET FERMÉ PAR DÉFAUT. Aucun appel, aucune écriture, aucune
+mémoire entre deux appels : deux lectures des mêmes octets rendent le même
+verdict, donc un tiers peut le refaire sans rejouer la campagne. `ARMED`
+est le départ ; il faut TOUTES les conditions pour en sortir, et chaque
+refus NOMME ce qui manque. `UNKNOWN` n'est jamais `FLAT`.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+
+from . import recovery, transcript
+from .execution import (TERMINAL_STATUS, ExecutionRefusal, Journal,
+                        classify_status, read_oid)
+
+#: §6.1 — repris de `recovery`, jamais redéclarés : deux tables d'états
+#: divergeraient le jour où l'une bouge.
+ARMED, FLAT_PROVEN = recovery.ARMED, recovery.FLAT_PROVEN
+BLOCK_TERMINAL = recovery.BLOCK_TERMINAL
+
+#: §6.3 *(3)* — les cinq catégories de lectures de clôture. Une catégorie
+#: absente rend le transcript incomplet, et §6.4 ne conclut pas dessus.
+CLOSING = ("orderStatus", "clearinghouseState", "openOrders", "userFills",
+           "userFillsByTime")
+
+#: §5.6 — la borne de désynchronisation par défaut, en millisecondes,
+#: quand aucune n'est mesurée ni publiée.
+DELTA_MS = 24 * 3600 * 1000
+
+
+def engaged_identities(directory) -> set:
+    """Les identités ENGAGÉES de la tentative rompue (addendum 1.5, §1).
+
+    Deux conditions CUMULATIVES sur la chaîne valide du transcript brisé :
+    une ligne `plan` déclare le `cloid`, ET une ligne `call place` le porte.
+    Sans `call place`, l'identité est « jamais engagée » — aucune exposition
+    créée, et en exiger la preuve de mort rendrait toute tentative
+    interrompue non probante à jamais.
+    """
+    return _engaged(_broken_lines(directory))[0]
+
+
+def _broken_lines(directory) -> list:
+    """Les lignes du transcript brisé qui forment une chaîne. Une
+    troncature laisse un préfixe lisible : ce préfixe EST la chaîne valide,
+    et c'est de lui que se lisent les identités."""
+    chemin = Path(directory) / "transcript.jsonl"
+    if not chemin.is_file():
+        return []
+    lignes = transcript.read(chemin)["lines"]
+    return lignes if transcript._chain_holds(lignes) else []
+
+
+def _engaged(lignes) -> tuple:
+    """Les identités engagées, et la raison d'incohérence s'il y en a une.
+
+    Un `call place` sans ligne `plan` ANTÉRIEURE qui le déclare rend le
+    transcript incohérent (addendum 1.5, §2) : le pilote écrit son `plan`
+    avant d'appeler, donc une telle trace est corrompue ou falsifiée, et on
+    ne conclut pas dessus.
+    """
+    declarees, engagees = set(), set()
+    for ligne in lignes:
+        if ligne.get("kind") == "plan":
+            declarees |= {i.get("cloid")
+                          for i in ligne.get("intentions") or []}
+        elif ligne.get("kind") == "call" and ligne.get("verb") == "place":
+            cloid = (ligne.get("arguments") or {}).get("cloid")
+            if cloid not in declarees:
+                return set(), (
+                    f"transcript incohérent : `call place` sur {cloid} sans "
+                    f"ligne `plan` antérieure qui le déclare")
+            engagees.add(cloid)
+    return engagees, None
+
+
+class _Prefix:
+    """Le journal TEL QUE LA PANNE L'A LAISSÉ, en lecture seule — pour que
+    l'inventaire se calcule par la fonction L2 GELÉE sur le préfixe lié,
+    sans seconde définition de « potentiellement vivant » ici."""
+
+    def __init__(self, path, lines):
+        self.path, self._lines = Path(path), list(lines)
+
+    def read(self) -> list:
+        return list(self._lines)
+
+
+def verdict(*, directory, journal_path, plan, probes_left=0,
+            candidate="recovery") -> dict:
+    """§6.4 — position nulle prouvée, ou ce qui manque pour l'établir."""
+    def ouvert(pourquoi):
+        return {"state": ARMED if probes_left > 0 else BLOCK_TERMINAL,
+                "why": pourquoi}
+
+    directory = Path(directory)
+    chemin = directory / recovery.RECOVERY_TRANSCRIPT
+    if not chemin.is_file():
+        return ouvert(f"aucun transcript de récupération en {chemin}")
+    etat = transcript.read(chemin)
+    if not etat["chain"]:
+        return ouvert("la chaîne du transcript de récupération ne se relit "
+                      "pas — la reprise a rompu à son tour")
+    lignes, genesis = etat["lines"], etat["lines"][0]
+
+    engagees, incoherent = _engaged(_broken_lines(directory))
+    if incoherent:
+        return ouvert(incoherent)
+
+    # (1) L'ANCRAGE — sans lui le verdict jugerait peut-être le journal
+    # qu'a écrit la reprise elle-même.
+    try:
+        brut = Path(journal_path).read_bytes()
+        prefixe = brut[:genesis.get("journal_len_at_open", 0)]
+        if hashlib.sha256(prefixe).hexdigest() != genesis.get(
+                "journal_sha_at_open"):
+            return ouvert("ancrage incohérent : le préfixe du journal ne "
+                          "retrouve pas `journal_sha_at_open`")
+        au_gel = [json.loads(l) for l in prefixe.decode("utf-8").splitlines()
+                  if l.strip()]
+        entier = Journal(journal_path).read()
+    except (OSError, ExecutionRefusal, UnicodeDecodeError, ValueError) as exc:
+        return ouvert(f"journal illisible : {exc}")
+
+    # (2) LE JOURNAL LIÉ — l'inventaire L2 reste l'autorité pour la
+    # neutralisation, et l'addendum 1.5 ne le borne pas.
+    if not any(l.get("event") == "block" for l in entier):
+        return ouvert("aucune ligne `block` au journal lié")
+    neutralises = {l.get("cloid") for l in entier
+                   if l.get("event") == "neutralise"}
+    manque = [c for c in recovery._inventory(
+        _Prefix(journal_path, au_gel), plan, candidate)
+        if c not in neutralises]
+    if manque:
+        return ouvert(f"aucune ligne `neutralise` pour {sorted(manque)}")
+
+    # (3) LES LECTURES QUI PROUVENT SONT POSTÉRIEURES à la dernière
+    # neutralisation : une lecture antérieure décrit l'exchange d'avant.
+    appels = {l["seq"]: l for l in lignes if l.get("kind") == "call"}
+    borne = max((l["seq"] for l in lignes
+                 if _verb_of(l, appels) == "cancel"), default=-1)
+    for verbe in CLOSING:
+        # LA DERNIÈRE LECTURE DÉCIDE, établissante ou non : se rabattre sur
+        # une antérieure écarterait l'observation la plus récente parce
+        # qu'elle déplaît, et prouverait sur une vue périmée.
+        vues = [l for l in lignes
+                if l.get("kind") in ("answer", "no_answer")
+                and l["seq"] > borne and _verb_of(l, appels) == verbe]
+        if not vues or not _establishes(vues[-1]):
+            return ouvert(f"lecture de clôture absente ou non conclusive "
+                          f"après la neutralisation : {verbe}")
+
+    # (4) PAR IDENTITÉ ENGAGÉE — et uniquement pour celles-ci (addendum
+    # 1.5). Un `unknownOid` sur une identité jamais engagée est attendu.
+    oids = set()
+    for cloid in sorted(engagees):
+        oid = _terminal_oid(lignes, appels, cloid, borne)
+        if oid is None:
+            return ouvert(f"aucun statut terminal portant un `oid` relu "
+                          f"pour l'identité engagée {cloid}")
+        oids.add(oid)
+
+    manquant = _positions_flat(
+        lignes, appels, borne,
+        {i["coin"] for step in plan for i in step["intentions"]})
+    if manquant is not None:
+        return ouvert(manquant)
+
+    ouverts = _answers(lignes, appels, "openOrders", borne)[-1]["body"]
+    restants = sorted(o for o in (read_oid(r.get("oid")) for r in ouverts
+                                  if isinstance(r, dict)) if o in oids)
+    if restants:
+        return ouvert(f"des ordres du plan sont encore ouverts : {restants}")
+
+    orphelin = _orphans(lignes, appels, borne, oids, genesis)
+    if orphelin is not None:
+        return ouvert(orphelin)
+    return {"state": FLAT_PROVEN, "why": None}
+
+
+def _verb_of(line, appels) -> "str | None":
+    """Le verbe d'une ligne : le sien, ou celui de sa question."""
+    if line.get("kind") == "call":
+        return line.get("verb")
+    if line.get("kind") in ("answer", "no_answer"):
+        return (appels.get(line.get("call_seq")) or {}).get("verb")
+    return None
+
+
+def _establishes(ligne) -> bool:
+    """Cette lecture ÉTABLIT-ELLE quelque chose ?
+
+    Ce n'est PAS `transcript.conclusive` — le défaut qui a failli passer.
+    `conclusive` juge si un ACCUSÉ autorise à rouvrir une exposition et
+    exige l'enveloppe SDK `status: "ok"` ; une lecture normalisée par les
+    lecteurs gelés ne la porte pas (`orderStatus` rend `{outcome, status,
+    oid}`, `openOrders` une liste). L'y soumettre déclarerait TOUTE lecture
+    de clôture non concluante, et rien ne pourrait jamais prouver.
+
+    Vérifié : capture déclarée, corps conforme à son empreinte (§3.4 —
+    sinon un corps réécrit après coup passerait), fait exploitable. Une
+    liste vide EST une lecture : « aucun ordre ouvert » est un fait.
+    """
+    if ligne.get("capture") not in transcript.CAPTURES:
+        return False
+    corps = ligne.get("body")
+    if ligne.get("body_sha256") != transcript.digest_of(corps):
+        return False
+    if isinstance(corps, list):
+        return True
+    return isinstance(corps, dict) and corps.get("outcome") == "accepted"
+
+
+def _answers(lignes, appels, verbe, borne) -> list:
+    """Les réponses ÉTABLISSANTES à ce verbe, après la borne."""
+    return [l for l in lignes
+            if l.get("kind") == "answer" and l["seq"] > borne
+            and _verb_of(l, appels) == verbe and _establishes(l)]
+
+
+def _terminal_oid(lignes, appels, cloid, borne) -> "int | None":
+    """Une `answer orderStatus` de classe terminale PORTANT un `oid`.
+    `unknownOid` rend `oid` nul et se classe absent : « ordre absent »
+    n'est pas « ordre qui n'a jamais existé »."""
+    for ligne in _answers(lignes, appels, "orderStatus", borne):
+        question = appels.get(ligne.get("call_seq")) or {}
+        if (question.get("arguments") or {}).get("cloid") != cloid:
+            continue
+        corps = ligne.get("body")
+        if not isinstance(corps, dict) or corps.get("outcome") != "accepted":
+            continue
+        oid = read_oid(corps.get("oid"))
+        if oid is not None and classify_status(
+                corps.get("status")) in TERMINAL_STATUS:
+            return oid
+    return None
+
+
+def _positions_flat(lignes, appels, borne, coins) -> "str | None":
+    """Position nulle sur chaque coin du plan, et ce qu'il faut sinon.
+
+    La DERNIÈRE lecture décide : le contrat admet qu'une position relue non
+    nulle ait été soldée. Mais la sortie reduce-only doit être ENREGISTRÉE
+    entre les deux lectures — une position qui disparaît sans qu'aucun
+    ordre ne soit parti n'a pas été soldée, elle a été perdue de vue.
+    """
+    vues = _answers(lignes, appels, "clearinghouseState", borne)
+    dernier = vues[-1]["body"]
+    if not isinstance(dernier, dict) or dernier.get("outcome") != "accepted":
+        return "la lecture d'état de clôture n'établit rien"
+    encore = [p for p in dernier.get("positions") or []
+              if isinstance(p, dict) and p.get("coin") in coins]
+    if encore:
+        return f"position non nulle relue à la clôture : {encore}"
+    premier = vues[0]["body"]
+    avait = isinstance(premier, dict) and [
+        p for p in premier.get("positions") or []
+        if isinstance(p, dict) and p.get("coin") in coins]
+    if avait and not any(
+            l.get("kind") == "call" and l.get("verb") == "place"
+            and (l.get("arguments") or {}).get("reduce_only")
+            for l in lignes if vues[0]["seq"] < l["seq"] < vues[-1]["seq"]):
+        return ("une position relue non nulle a disparu sans sortie "
+                "reduce-only enregistrée")
+    return None
+
+
+def _orphans(lignes, appels, borne, oids, genesis) -> "str | None":
+    """§5.6 — un fill dans la fenêtre dont l'`oid` n'est attribué à aucune
+    identité interdit PASS à la campagne entière. La fenêtre est
+    `[T0 − Δ, T1 + Δ]` sur l'horodatage exchange. Hors fenêtre, un fill est
+    historique : compté, jamais assimilé, jamais bloquant."""
+    t0 = genesis.get("t_wall", 0) * 1000 - DELTA_MS
+    t1 = lignes[-1].get("t_wall", 0) * 1000 + DELTA_MS
+    for verbe in ("userFills", "userFillsByTime"):
+        for ligne in _answers(lignes, appels, verbe, borne):
+            for fill in ligne.get("body") or []:
+                quand = fill.get("time") if isinstance(fill, dict) else None
+                if not isinstance(quand, (int, float)) or not t0 <= quand <= t1:
+                    continue                      # hors fenêtre : historique
+                if read_oid(fill.get("oid")) not in oids:
+                    return (f"fill orphelin dans la fenêtre du run : `oid` "
+                            f"{fill.get('oid')} attribué à aucune identité "
+                            f"(§5.6)")
+    return None

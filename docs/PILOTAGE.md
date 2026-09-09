@@ -153,6 +153,21 @@ tentative rompue reste **armée**, ce qui est l'état sûr — la reprise ne
 conclut jamais elle-même, et un test le tient. Trois dettes déclarées, non
 bloquantes pour le testnet, chacune avec son point de fermeture.
 
+**Le lecteur de position nulle prouvée — unité C, deuxième morceau (C1b),
+2026-09-09.** C1 écrivait la trace de reprise sans jamais conclure ; ce
+lecteur la relit et rend le verdict du §6.4. Il est **pur** — aucun appel,
+aucune écriture, aucune mémoire entre deux appels : deux lectures des mêmes
+octets s'accordent, donc un tiers peut refaire le verdict sans rejouer la
+campagne. Douze conditions, `ARMED` par défaut, `BLOCK_TERMINAL` à la borne
+épuisée, et chaque refus nomme ce qui manque. 297 lignes, sept branches non
+nominales, **quatorze mutations sans survivante**. Deux gardes n'étaient
+tenus par aucun test avant qu'elles ne le révèlent : la postériorité des
+lectures à la dernière neutralisation, et l'empreinte du corps (§3.4), sans
+laquelle un transcript réécrit après coup aurait pu faire prouver la
+campagne. La fixture de C1 est déclarée **non-oracle** pour ce lecteur — elle
+ne produit aucune ligne `plan` — et les tentatives rompues viennent du vrai
+`Pilot.run` interrompu. **C2, le rejeu (§6.5), reste à livrer.**
+
 **Les mesures de classe C exigent l'exchange : le plan d'exécution externe
 est soumis SÉPARÉMENT, et rien n'est lancé sans l'autorisation explicite de
 Vincent.** **L4** (runner canary) ne commence pas avant le verdict de L3. Plan de

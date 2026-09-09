@@ -1,0 +1,625 @@
+"""LE LECTEUR DE POSITION NULLE PROUVÉE — §6.4, sur des octets réels.
+
+Contrat de preuve L3 v1.2 consolidé §6.4 et §5.6, **addendum 1.5**
+(`a7849983e4eeae658e2ff4cdab3f92d6eec748733cc4886d12723b5e067f60d0`) ;
+brief `docs/tranches/2026-09-09-lecteur-position-nulle-prouvee.md`.
+
+L'INCERTITUDE QUE CETTE UNITÉ RÉDUIT
+--------------------------------------
+**Ce que la reprise a écrit permet-il de conclure ?** C1 rend `ARMED` en
+toutes circonstances ; seul ce lecteur peut en sortir. Sans lui, aucune
+tentative rompue ne redevient sûre et le rejeu de C2 n'a pas d'entrée.
+
+LA FIXTURE DE C1 EST NON-ORACLE POUR CE LECTEUR
+------------------------------------------------
+Elle pilote `Executor.open_position` directement : son transcript brisé ne
+porte **aucune ligne `plan`** — mesuré. Or la ligne `plan` est la moitié de
+la définition d'identité engagée. Une fixture qui ne peut pas produire le
+fait que le lecteur doit lire ne peut pas l'attester.
+
+Les tentatives rompues d'ici viennent donc du **vrai `Pilot.run`**, monté
+comme `tests/test_probe_pilot.py` le monte — autorisation sur disque,
+doublure stricte, arbre git planté — et interrompu par `crash_harness`. Le
+budget de panne se **cherche** : un nombre écrit en dur deviendrait faux à
+la première écriture qui s'ajoute.
+
+CE QUI EST PROUVÉ, ET CE QUI NE L'EST PAS
+-------------------------------------------
+**H** — ce que le lecteur conclut d'octets donnés. **Jamais T**. Le lecteur
+n'appelle rien : aucune clé, aucun réseau, aucun transport.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import test_probe_pilot as PP                                     # noqa: E402
+from crash_harness import crash_after                             # noqa: E402
+from openinterests.research.machine import flat_proven as FP      # noqa: E402
+from openinterests.research.machine import probe as R             # noqa: E402
+from openinterests.research.machine import recovery as REC        # noqa: E402
+from openinterests.research.machine import transcript as T        # noqa: E402
+from openinterests.research.machine.wiring import Wiring          # noqa: E402
+
+
+# ============================================================================
+# LA FIXTURE — une campagne réelle, interrompue, puis reprise
+# ============================================================================
+
+@pytest.fixture(autouse=True)
+def _an_arbitrary_clean_tree(tmp_path_factory, monkeypatch):
+    """La sonde refuse de publier un commit quand l'arbre s'écarte de HEAD.
+    Les tests tournent donc sur un arbre à eux — sinon leur verdict
+    dépendrait de l'état du poste au lieu du code. Même garde, même
+    plantation que `test_probe_pilot.py` : une seconde façon de planter un
+    arbre divergerait le jour où l'une bouge."""
+    monkeypatch.setattr(R, "_TREE",
+                        PP._plant(tmp_path_factory.mktemp("arbre")))
+
+def _crashed_campaign(tmp_root, *, landed=True):
+    """Une campagne RÉELLE tuée en vol, transcript portant `plan` ET
+    `call place`. Le budget se cherche : un nombre en dur deviendrait faux
+    à la première écriture qui s'ajoute.
+
+    `landed` choisit LE MOMENT DE LA MORT, et c'est une distinction
+    normative, pas un détail de montage. La ligne `call` s'écrit AVANT
+    l'appel : mourir entre les deux laisse une identité **engagée dont
+    l'ordre n'est jamais parti**, que l'exchange rend `unknownOid` — §6.4
+    la bloque, et c'est voulu. Mourir après laisse un ordre réellement au
+    carnet, que la mise à plat annule et dont le statut devient terminal.
+    Seul le second cas peut prouver ; le premier doit refuser.
+    """
+    for budget in range(4, 160):
+        tmp = Path(tempfile.mkdtemp(dir=str(tmp_root)))
+        piece = PP._campagne(tmp)
+        try:
+            with crash_after(budget, tmp):
+                piece["pilot"].run()
+        except BaseException:                             # noqa: BLE001
+            pass                                          # le processus meurt
+        directory = piece["attempts"] / "tentative-1"
+        chemin = directory / "transcript.jsonl"
+        if not chemin.is_file():
+            continue
+        etat = T.read(chemin)
+        plans = [l for l in etat["lines"] if l.get("kind") == "plan"]
+        places = [l for l in etat["lines"]
+                  if l.get("kind") == "call" and l.get("verb") == "place"]
+        if not (plans and places
+                and REC.broken_measures(directory)["broken"]):
+            continue
+        if bool(piece["double"].resting) is not landed:
+            continue
+        piece["directory"] = directory
+        return piece
+    raise AssertionError(
+        f"aucun budget ne produit une tentative rompue portant `plan` ET "
+        f"`call place` avec landed={landed} — le harnais ne vise plus "
+        f"l'instant qu'il annonce viser")
+
+
+def _recover(piece):
+    piece["recovered"] = REC.recover(
+        directory=piece["directory"], journal_path=piece["journal"],
+        transport=Wiring(network=piece["probe"].network,
+                         account_address=piece["probe"].account,
+                         signer=piece["double"],
+                         http=piece["double"]).transport,
+        plan=piece["probe"].plan, candidate=piece["probe"].label)
+    return piece
+
+
+#: LA CONSTRUCTION EST COÛTEUSE — une campagne complète par budget essayé,
+#: et le budget se cherche. On la fait UNE fois par forme, et chaque test
+#: reçoit une COPIE FRAÎCHE : les tests mutent les octets qu'ils lisent, et
+#: deux tests qui partageraient le même répertoire se pollueraient.
+_CONSTRUITES: dict = {}
+
+
+def _source(tmp_path_factory, landed):
+    if landed not in _CONSTRUITES:
+        racine = tmp_path_factory.mktemp(f"source-{int(landed)}")
+        _CONSTRUITES[landed] = _recover(
+            _crashed_campaign(racine, landed=landed))
+    return _CONSTRUITES[landed]
+
+
+def _fresh(source, tmp_path):
+    """Une copie du répertoire de tentative et de son journal."""
+    directory = tmp_path / "tentative"
+    shutil.copytree(source["directory"], directory)
+    journal = tmp_path / "journal.jsonl"
+    shutil.copy2(source["journal"], journal)
+    return {**source, "directory": directory, "journal": journal}
+
+
+@pytest.fixture
+def repris(tmp_path_factory, tmp_path):
+    """La campagne rompue APRÈS que l'ordre a atteint le carnet, PUIS la
+    reprise de C1. C'est l'entrée nominale du lecteur."""
+    return _fresh(_source(tmp_path_factory, True), tmp_path)
+
+
+def _verdict(piece, **kw):
+    kw.setdefault("probes_left", 1)
+    return FP.verdict(directory=piece["directory"],
+                      journal_path=piece["journal"],
+                      plan=piece["probe"].plan, **kw)
+
+
+def _recovery_lines(piece):
+    return T.read(Path(piece["directory"]) / REC.RECOVERY_TRANSCRIPT)["lines"]
+
+
+def _rewrite(path, lignes):
+    """Réécrit un fichier de lignes JSON, chaîne NON recalculée."""
+    Path(path).write_text("".join(json.dumps(l, ensure_ascii=False) + "\n"
+                                  for l in lignes), encoding="utf-8")
+
+
+def _rechain(lignes):
+    """Recalcule `seq` et `prev_sha256` pour que la chaîne se relise.
+
+    Sert aux cas d'INCOHÉRENCE SÉMANTIQUE : sans ce recalcul, le lecteur
+    s'arrêterait sur « la chaîne ne se relit pas » et le test n'exercerait
+    pas la branche qu'il annonce viser.
+    """
+    out = []
+    for index, ligne in enumerate(lignes):
+        neuf = dict(ligne)
+        neuf["seq"] = index
+        if neuf.get("kind") == "answer":
+            # L'EMPREINTE DU CORPS SUIT LE CORPS. Sans ce recalcul, une
+            # ligne modifiée serait rejetée pour empreinte fausse — une
+            # raison légitime, mais pas celle que le test annonce viser.
+            neuf["body_sha256"] = T.digest_of(neuf.get("body"))
+        neuf["prev_sha256"] = ("genesis" if index == 0
+                               else T.digest_of(out[index - 1]))
+        out.append(neuf)
+    return out
+
+
+# ============================================================================
+# LA FIXTURE EST CE QUE LE BRIEF EXIGE — huit éléments de preuve
+# ============================================================================
+
+def test_the_fixture_carries_the_eight_required_facts(repris):
+    """La preuve que la fixture peut attester ce que le lecteur doit lire.
+    Sans ce test, un montage appauvri rendrait tous les autres verts sans
+    qu'aucun n'ait exercé la définition de l'addendum 1.5."""
+    brise = T.read(Path(repris["directory"]) / "transcript.jsonl")["lines"]
+    plans = [l for l in brise if l.get("kind") == "plan"]
+    places = [l for l in brise
+              if l.get("kind") == "call" and l.get("verb") == "place"]
+
+    assert plans, "1. aucune ligne `plan` réelle"
+    assert places, "2. aucune ligne `call place` durable"
+    assert Path(repris["journal"]).is_file(), "3. aucun journal L1"
+    assert not T.read(Path(repris["directory"])
+                      / "transcript.jsonl")["settled"], \
+        "4. le point d'interruption n'a rien rompu"
+    engagees = FP.engaged_identities(Path(repris["directory"]))
+    assert len(engagees) >= 1, "5. aucune identité engagée"
+    du_plan = {i["cloid"] for p in repris["probe"].plan
+               for i in p["intentions"]}
+    assert du_plan - engagees, "6. aucune identité du plan jamais engagée"
+    assert repris["recovered"]["state"] == REC.ARMED
+
+
+def test_the_c1_fixture_is_not_an_oracle_for_this_reader(tmp_path):
+    """LE FAIT QUI JUSTIFIE TOUT LE MONTAGE. La fixture de C1 pilote
+    l'exécuteur directement : son transcript ne porte aucune ligne `plan`,
+    donc aucune identité ne peut y être engagée, donc elle ne peut ni
+    prouver ni infirmer quoi que ce soit du §6.4."""
+    import test_machine_recovery as C1
+    _double, _plan, directory, _journal = C1._broken_attempt(tmp_path)
+
+    brise = T.read(directory / "transcript.jsonl")["lines"]
+
+    assert not [l for l in brise if l.get("kind") == "plan"]
+    assert FP.engaged_identities(directory) == set(), \
+        "la fixture de C1 produirait une identité engagée — le montage " \
+        "réel de C1b ne serait alors plus nécessaire, et ce test doit le dire"
+
+
+# ============================================================================
+# §6.4 — LE CHEMIN NOMINAL, ET LE VERDICT VIENT DES FICHIERS
+# ============================================================================
+
+def test_a_complete_recovery_reads_as_flat_proven(repris):
+    """LE CHEMIN NOMINAL, de bout en bout : campagne réelle interrompue,
+    reprise, puis lecture. Le verdict est celui d'un lecteur relancé sur le
+    répertoire, jamais celui que la reprise a rendu."""
+    assert _verdict(repris)["state"] == FP.FLAT_PROVEN, \
+        _verdict(repris).get("why")
+
+
+def test_the_verdict_falls_with_the_file_it_reads(repris):
+    """LA PREUVE QUE LE VERDICT VIENT DU DISQUE. Un verdict qui survivrait
+    à la disparition du transcript venait de la mémoire, et disparaîtrait
+    au redémarrage suivant sans que personne le sache."""
+    assert _verdict(repris)["state"] == FP.FLAT_PROVEN
+
+    (Path(repris["directory"]) / REC.RECOVERY_TRANSCRIPT).unlink()
+
+    assert _verdict(repris)["state"] != FP.FLAT_PROVEN
+
+
+def test_two_readings_of_the_same_bytes_agree(repris):
+    """Le lecteur n'a aucune mémoire entre deux appels : c'est ce qui rend
+    le verdict rejouable par un tiers sans rejouer la campagne."""
+    assert _verdict(repris) == _verdict(repris)
+
+
+def test_the_reader_never_calls_anything(repris):
+    """Il est PUR. La doublure est l'oracle : son compteur d'appels ne
+    bouge pas d'un cran pendant une lecture."""
+    avant = len(repris["double"].bodies), len(repris["double"].orders)
+
+    _verdict(repris)
+
+    assert (len(repris["double"].bodies),
+            len(repris["double"].orders)) == avant
+
+
+# ============================================================================
+# ADDENDUM 1.5 — L'IDENTITÉ ENGAGÉE, ET SES DEUX CONDITIONS CUMULATIVES
+# ============================================================================
+
+def test_a_never_engaged_identity_does_not_block(repris):
+    """§6.4 borné par l'addendum 1.5 : un `unknownOid` sur une identité du
+    plan JAMAIS ENGAGÉE est attendu, enregistré, NON BLOQUANT.
+
+    C'est la clause qui rend `FLAT_PROVEN` atteignable : neuf des dix
+    identités du plan n'ont jamais été envoyées et répondent `unknownOid`.
+    """
+    lignes = _recovery_lines(repris)
+    appels = {l["seq"]: l for l in lignes if l.get("kind") == "call"}
+    inconnus = [l for l in lignes if l.get("kind") == "answer"
+                and (appels.get(l.get("call_seq")) or {}).get("verb")
+                == "orderStatus"
+                and isinstance(l.get("body"), dict)
+                and l["body"].get("status") == "unknownOid"]
+
+    assert inconnus, "aucune identité jamais engagée n'a été interrogée"
+    assert _verdict(repris)["state"] == FP.FLAT_PROVEN, \
+        "les `unknownOid` attendus bloquent — l'addendum 1.5 n'est pas tenu"
+
+
+def test_an_identity_needs_both_a_plan_line_and_a_place_call(repris):
+    """Les deux conditions sont CUMULATIVES, et aucune ne se déduit de
+    l'autre. On retire la ligne `plan` du transcript brisé, en rechaînant :
+    l'identité cesse d'être engagée."""
+    chemin = Path(repris["directory"]) / "transcript.jsonl"
+    lignes = T.read(chemin)["lines"]
+    assert FP.engaged_identities(Path(repris["directory"]))
+
+    sans_plan = _rechain([l for l in lignes if l.get("kind") != "plan"])
+    _rewrite(chemin, sans_plan)
+
+    assert FP.engaged_identities(Path(repris["directory"])) == set(), \
+        "une identité reste engagée sans sa ligne `plan`"
+
+
+def test_a_place_call_without_its_plan_line_leaves_armed(repris):
+    """§ addendum 1.5 — une ligne `call place` sans ligne `plan` antérieure
+    correspondante rend le transcript INCOHÉRENT.
+
+    Une trace pareille ne peut pas naître d'un système sain : le pilote
+    écrit son `plan` avant d'appeler. On la fabrique donc, chaîne
+    recalculée, pour exercer le refus lui-même — un lecteur qui l'accepte
+    conclurait sur une trace corrompue ou falsifiée.
+    """
+    chemin = Path(repris["directory"]) / "transcript.jsonl"
+    lignes = T.read(chemin)["lines"]
+    _rewrite(chemin, _rechain([l for l in lignes if l.get("kind") != "plan"]))
+
+    rendu = _verdict(repris)
+
+    assert rendu["state"] != FP.FLAT_PROVEN
+    assert "incohérent" in (rendu.get("why") or "").lower()
+
+
+# ============================================================================
+# §6.4 — CHAQUE CONDITION, RETIRÉE, FAIT TOMBER LE VERDICT
+# ============================================================================
+
+def test_a_block_line_missing_from_the_journal_proves_nothing(repris):
+    """Sans `block`, le coupe-circuit n'a jamais été armé, et la mise à
+    plat qui suit n'a pas eu lieu sous protection."""
+    lignes = [json.loads(l) for l
+              in Path(repris["journal"]).read_text(encoding="utf-8")
+              .splitlines() if l]
+    _rewrite(repris["journal"], [l for l in lignes if l["event"] != "block"])
+
+    assert _verdict(repris)["state"] != FP.FLAT_PROVEN
+
+
+def test_a_missing_neutralise_for_an_inventoried_cloid_proves_nothing(
+        repris):
+    """L'inventaire L2 reste l'AUTORITÉ pour la neutralisation, et
+    l'addendum 1.5 ne le borne pas."""
+    lignes = [json.loads(l) for l
+              in Path(repris["journal"]).read_text(encoding="utf-8")
+              .splitlines() if l]
+    assert [l for l in lignes if l["event"] == "neutralise"], \
+        "le montage ne neutralise rien — le test ne prouve rien"
+    _rewrite(repris["journal"],
+             [l for l in lignes if l["event"] != "neutralise"])
+
+    assert _verdict(repris)["state"] != FP.FLAT_PROVEN
+
+
+def test_a_broken_anchor_proves_nothing(repris):
+    """Le préfixe du journal doit retrouver `journal_sha_at_open`. Sans
+    cela le verdict porterait sur un journal qu'il ne peut pas rattacher —
+    peut-être celui qu'a écrit la reprise elle-même."""
+    brut = Path(repris["journal"]).read_bytes()
+    Path(repris["journal"]).write_bytes(b'{"event": "bruit"}\n' + brut)
+
+    rendu = _verdict(repris)
+
+    assert rendu["state"] != FP.FLAT_PROVEN
+    assert "ancr" in (rendu.get("why") or "").lower()
+
+
+def test_a_closing_read_before_the_last_neutralisation_proves_nothing(
+        repris):
+    """« Ces trois lectures POSTÉRIEURES, en `seq`, à la dernière
+    neutralisation enregistrée » : une lecture antérieure décrit l'exchange
+    d'AVANT l'annulation."""
+    chemin = Path(repris["directory"]) / REC.RECOVERY_TRANSCRIPT
+    lignes = T.read(chemin)["lines"]
+    appels = {l["seq"]: l for l in lignes if l.get("kind") == "call"}
+    dernier = max(l["seq"] for l in lignes
+                  if (appels.get(l.get("call_seq")) or l).get("verb")
+                  == "cancel")
+    _rewrite(chemin, [l for l in lignes if l["seq"] <= dernier])
+
+    assert _verdict(repris)["state"] != FP.FLAT_PROVEN
+
+
+def test_a_missing_closing_read_category_proves_nothing(repris):
+    """Les cinq catégories, PRÉSENTES. La troncature se fait en fin de
+    fichier : retirer une ligne au milieu casserait la chaîne et
+    exercerait la mauvaise branche."""
+    chemin = Path(repris["directory"]) / REC.RECOVERY_TRANSCRIPT
+    lignes = T.read(chemin)["lines"]
+    appels = {l["seq"]: l for l in lignes if l.get("kind") == "call"}
+    premier = min(l["seq"] for l in lignes if l.get("kind") == "call"
+                  and l["verb"] == "userFillsByTime")
+    _rewrite(chemin, [l for l in lignes if l["seq"] < premier])
+
+    rendu = _verdict(repris)
+    assert rendu["state"] != FP.FLAT_PROVEN
+    assert "userFillsByTime" in (rendu.get("why") or "")
+    assert appels
+
+
+def test_a_non_conclusive_closing_read_proves_nothing(repris):
+    """Une lecture PRÉSENTE mais qui n'établit rien ne vaut pas une
+    lecture. On remplace le corps de la lecture d'état par une enveloppe
+    inconnue, en rechaînant."""
+    chemin = Path(repris["directory"]) / REC.RECOVERY_TRANSCRIPT
+    lignes = T.read(chemin)["lines"]
+    appels = {l["seq"]: l for l in lignes if l.get("kind") == "call"}
+    cible = max(l["seq"] for l in lignes if l.get("kind") == "answer"
+                and (appels.get(l.get("call_seq")) or {}).get("verb")
+                == "clearinghouseState")
+    modifiees = []
+    for ligne in lignes:
+        if ligne["seq"] == cible:
+            ligne = dict(ligne, body={"outcome": "unknown", "why": "brouillé"})
+        modifiees.append(ligne)
+    _rewrite(chemin, _rechain(modifiees))
+
+    assert _verdict(repris)["state"] != FP.FLAT_PROVEN
+
+
+def test_a_residual_position_on_a_plan_coin_proves_nothing(repris):
+    """La couverture globale du §6.4 : la position se lit de l'exchange,
+    pas des identités déclarées."""
+    chemin = Path(repris["directory"]) / REC.RECOVERY_TRANSCRIPT
+    lignes = T.read(chemin)["lines"]
+    appels = {l["seq"]: l for l in lignes if l.get("kind") == "call"}
+    coin = repris["probe"].plan[0]["intentions"][0]["coin"]
+    cible = max(l["seq"] for l in lignes if l.get("kind") == "answer"
+                and (appels.get(l.get("call_seq")) or {}).get("verb")
+                == "clearinghouseState")
+    modifiees = [dict(l, body=dict(l["body"],
+                                   positions=[{"coin": coin, "net": 1.0}]))
+                 if l["seq"] == cible else l for l in lignes]
+    _rewrite(chemin, _rechain(modifiees))
+
+    assert _verdict(repris)["state"] != FP.FLAT_PROVEN
+
+
+def test_a_plan_order_still_open_proves_nothing(repris):
+    """`openOrders` sans aucune identité du plan. Un ordre encore au
+    carnet est une exposition que rien n'a fermée."""
+    chemin = Path(repris["directory"]) / REC.RECOVERY_TRANSCRIPT
+    lignes = T.read(chemin)["lines"]
+    appels = {l["seq"]: l for l in lignes if l.get("kind") == "call"}
+    oids = [l["body"]["oid"] for l in lignes if l.get("kind") == "answer"
+            and (appels.get(l.get("call_seq")) or {}).get("verb")
+            == "orderStatus" and isinstance(l.get("body"), dict)
+            and l["body"].get("oid") is not None]
+    assert oids, "aucune identité engagée n'a d'`oid` — rien à rouvrir"
+    cible = max(l["seq"] for l in lignes if l.get("kind") == "answer"
+                and (appels.get(l.get("call_seq")) or {}).get("verb")
+                == "openOrders")
+    modifiees = [dict(l, body=[{"oid": oids[0], "coin": "ETH", "sz": "1.0"}])
+                 if l["seq"] == cible else l for l in lignes]
+    _rewrite(chemin, _rechain(modifiees))
+
+    assert _verdict(repris)["state"] != FP.FLAT_PROVEN
+
+
+def test_an_orphan_fill_in_the_window_proves_nothing(repris):
+    """§5.6 — attribution appliquée aux `userFills` du transcript de
+    récupération. Un fill dans la fenêtre dont l'`oid` n'est attribué à
+    aucune identité interdit PASS à la campagne entière."""
+    chemin = Path(repris["directory"]) / REC.RECOVERY_TRANSCRIPT
+    lignes = T.read(chemin)["lines"]
+    appels = {l["seq"]: l for l in lignes if l.get("kind") == "call"}
+    cible = max(l["seq"] for l in lignes if l.get("kind") == "answer"
+                and (appels.get(l.get("call_seq")) or {}).get("verb")
+                == "userFills")
+    orphelin = {"oid": 999999, "tid": 7, "coin": "ETH", "sz": "1.0",
+                "time": int(lignes[0]["t_wall"] * 1000)}
+    modifiees = [dict(l, body=[orphelin]) if l["seq"] == cible else l
+                 for l in lignes]
+    _rewrite(chemin, _rechain(modifiees))
+
+    rendu = _verdict(repris)
+    assert rendu["state"] != FP.FLAT_PROVEN
+    assert "orphelin" in (rendu.get("why") or "").lower()
+
+
+def test_a_reduction_without_a_null_re_read_proves_nothing(repris):
+    """Une position relue non nulle puis disparue SANS qu'aucune sortie
+    reduce-only ne soit enregistrée n'a pas été soldée : elle a été perdue
+    de vue. C'est le cas d'une réduction partie sans ligne `call` durable,
+    témoin brisé."""
+    chemin = Path(repris["directory"]) / REC.RECOVERY_TRANSCRIPT
+    lignes = T.read(chemin)["lines"]
+    appels = {l["seq"]: l for l in lignes if l.get("kind") == "call"}
+    coin = repris["probe"].plan[0]["intentions"][0]["coin"]
+    etats = sorted(l["seq"] for l in lignes if l.get("kind") == "answer"
+                   and (appels.get(l.get("call_seq")) or {}).get("verb")
+                   == "clearinghouseState")
+    assert len(etats) >= 2, "une seule lecture d'état — rien à comparer"
+    modifiees = [dict(l, body=dict(l["body"],
+                                   positions=[{"coin": coin, "net": 1.0}]))
+                 if l["seq"] == etats[0] else l for l in lignes]
+    _rewrite(chemin, _rechain(modifiees))
+
+    rendu = _verdict(repris)
+    assert rendu["state"] != FP.FLAT_PROVEN
+    assert "reduce-only" in (rendu.get("why") or "").lower()
+
+
+# ============================================================================
+# LA BORNE — ARMED tant qu'il reste des sondages, BLOCK_TERMINAL après
+# ============================================================================
+
+def test_the_budget_separates_armed_from_block_terminal(repris):
+    """§6.4 — « au terme du budget de sondages, c'est `BLOCK_TERMINAL`, et
+    Vincent décide ». Le même défaut, deux verdicts selon la borne."""
+    (Path(repris["directory"]) / REC.RECOVERY_TRANSCRIPT).unlink()
+
+    assert _verdict(repris, probes_left=1)["state"] == FP.ARMED
+    assert _verdict(repris, probes_left=0)["state"] == FP.BLOCK_TERMINAL
+
+
+def test_no_recovery_transcript_reads_as_armed(tmp_path):
+    """Rien à lire n'est pas une preuve d'absence de risque."""
+    rendu = FP.verdict(directory=tmp_path / "vide",
+                       journal_path=tmp_path / "j.jsonl", plan=[],
+                       probes_left=1)
+    assert rendu["state"] == FP.ARMED
+    assert rendu["state"] != FP.FLAT_PROVEN
+
+
+def test_every_refusal_names_what_is_missing(repris):
+    """Un verdict qui ne dit pas ce qui manque oblige à relire tout le
+    répertoire à la main."""
+    (Path(repris["directory"]) / REC.RECOVERY_TRANSCRIPT).unlink()
+    rendu = _verdict(repris)
+    assert rendu["why"] and len(rendu["why"]) > 10
+    assert hashlib and R                       # imports tenus par l'usage
+
+
+def test_an_engaged_identity_that_never_left_still_blocks(
+        tmp_path_factory, tmp_path):
+    """LA DISTINCTION QUE L'ADDENDUM 1.5 NE RELÂCHE PAS.
+
+    La ligne `call` s'écrit AVANT l'appel. Mourir entre les deux laisse une
+    identité **engagée** — elle a sa ligne `plan` et sa ligne `call place`
+    — dont l'ordre n'a peut-être jamais atteint l'exchange : `unknownOid`,
+    donc INDÉTERMINÉ. §6.4 la bloque, et l'addendum 1.5 ne l'exempte pas :
+    il n'exempte que les identités **jamais engagées**. Confondre les deux
+    ferait prouver la platitude sur un ordre dont personne ne sait le sort.
+    """
+    piece = _fresh(_source(tmp_path_factory, False), tmp_path)
+    engagees = FP.engaged_identities(piece["directory"])
+    assert engagees, "aucune identité engagée — le test ne prouve rien"
+    assert not piece["double"].resting, "un ordre a atteint le carnet"
+
+    rendu = _verdict(piece)
+
+    assert rendu["state"] != FP.FLAT_PROVEN
+    assert "engagée" in (rendu.get("why") or "")
+
+
+def test_closing_reads_older_than_the_last_neutralisation_prove_nothing(
+        repris):
+    """LA BORNE DE POSTÉRIORITÉ, tenue directement.
+
+    Le test qui tronque après le dernier `cancel` ne la tient pas : il
+    tombe d'abord sur « catégorie absente ». Ici les cinq catégories sont
+    TOUTES présentes et établissantes — on ajoute simplement une
+    neutralisation APRÈS elles. Toutes deviennent antérieures à la borne,
+    donc aucune ne prouve : elles décrivent l'exchange d'avant la dernière
+    annulation, et prouver la platitude avec une vue périmée est
+    exactement ce que §6.4 interdit.
+    """
+    chemin = Path(repris["directory"]) / REC.RECOVERY_TRANSCRIPT
+    lignes = T.read(chemin)["lines"]
+    cloid = sorted(FP.engaged_identities(Path(repris["directory"])))[0]
+    modele = next(l for l in lignes if l.get("kind") == "call"
+                  and l["verb"] == "cancel")
+    reponse = next(l for l in lignes if l.get("kind") == "answer"
+                   and l.get("call_seq") == modele["seq"])
+    tardif = dict(modele, arguments={"cloid": cloid, "coin": "ETH"})
+    _rewrite(chemin, _rechain(lignes + [tardif, dict(reponse)]))
+
+    rendu = _verdict(repris)
+
+    assert rendu["state"] != FP.FLAT_PROVEN
+    assert "neutralisation" in (rendu.get("why") or "")
+
+
+def test_a_body_rewritten_after_the_fact_proves_nothing(repris):
+    """§3.4 — LE CORPS EST CELUI DONT L'EMPREINTE EST ÉCRITE.
+
+    On réécrit une lecture d'état SANS recalculer `body_sha256` : c'est la
+    forme exacte d'un transcript falsifié après coup, ou corrompu. Sans ce
+    garde, n'importe qui pourrait transformer une position résiduelle en
+    position nulle et faire prouver la campagne.
+    """
+    chemin = Path(repris["directory"]) / REC.RECOVERY_TRANSCRIPT
+    lignes = T.read(chemin)["lines"]
+    appels = {l["seq"]: l for l in lignes if l.get("kind") == "call"}
+    cible = max(l["seq"] for l in lignes if l.get("kind") == "answer"
+                and (appels.get(l.get("call_seq")) or {}).get("verb")
+                == "clearinghouseState")
+    coin = repris["probe"].plan[0]["intentions"][0]["coin"]
+    falsifiees = []
+    for ligne in lignes:
+        if ligne["seq"] == cible:
+            # L'EMPREINTE EST CELLE D'UN CORPS QUI PORTAIT UNE POSITION ;
+            # le corps écrit, lui, n'en porte plus. Sans le garde §3.4, la
+            # position résiduelle disparaît et la campagne prouve.
+            porte = dict(ligne["body"], positions=[{"coin": coin, "net": 1.0}])
+            ligne = dict(ligne, body=dict(ligne["body"], positions=[]),
+                         body_sha256=T.digest_of(porte))
+        falsifiees.append(ligne)
+    chaine = []
+    for index, ligne in enumerate(falsifiees):
+        neuf = dict(ligne, seq=index,
+                    prev_sha256=("genesis" if index == 0
+                                 else T.digest_of(chaine[index - 1])))
+        chaine.append(neuf)
+    _rewrite(chemin, chaine)
+
+    assert _verdict(repris)["state"] != FP.FLAT_PROVEN
