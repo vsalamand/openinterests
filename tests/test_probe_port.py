@@ -1171,3 +1171,57 @@ def test_an_opening_outside_the_plan_is_still_refused(tmp_path):
     # position existe.
     assert "OUVERTURE" in str(leve.value) and "plan" in str(leve.value)
     assert double.orders == [] and double.markets == []
+
+
+# ============================================================================
+# LA RÈGLE DE QUANTITÉ — LE MINIMUM TENU AUX DEUX PRIX
+# ============================================================================
+
+@pytest.mark.parametrize("side", (1, -1))
+def test_the_quantity_reaches_the_minimum_at_both_prices(side):
+    """LE DÉFAUT D'ORIGINE, ET SA SYMÉTRIE.
+
+    La règle dimensionnait au seul prix de MARQUE puis envoyait l'ordre à
+    `PASSIVE_FACTOR × ce prix`. Côté achat le facteur vaut 0,5 : l'ordre
+    soumis valait CINQ dollars pour un minimum de dix, et il aurait été
+    rejeté à l'entrée sans que rien, hors ligne, ne le dise.
+
+    Dimensionner au seul prix LIMITE aurait le défaut inverse. Côté vente
+    le facteur vaut 1,5 : la quantité dérivée d'un prix plus haut ouvre une
+    POSITION dont le notionnel au prix de marque passe SOUS le minimum, et
+    la clôture reduce-only partirait sur cette position sous-dimensionnée.
+
+    Le `min` des deux prix ferme les deux sens. Ce test tombe si l'un ou
+    l'autre est rétabli seul — d'où les deux sens en paramètre, et les deux
+    assertions plutôt qu'une.
+    """
+    mark = 2000.0
+    derive = PO.size_and_price(mark, 4, side, R.PASSIVE_FACTOR[side],
+                               R.MIN_NOTIONAL_USD)
+
+    assert derive is not None
+    assert derive["qty"] * derive["limit_px"] >= R.MIN_NOTIONAL_USD - 1e-9, \
+        "l'ordre ENVOYÉ est sous le minimum de l'exchange"
+    assert derive["qty"] * mark >= R.MIN_NOTIONAL_USD - 1e-9, \
+        "la POSITION ouverte serait sous le minimum de l'exchange"
+
+
+@pytest.mark.parametrize("facteur", (0.5, 1.5))
+def test_the_reference_price_is_the_smaller_of_the_two(facteur):
+    """ET C'EST BIEN LE `min` QUI DÉCIDE, PAS UN DES DEUX PRIX.
+
+    La quantité rendue est exactement celle que le plus petit des deux
+    prix impose. Un test qui ne vérifierait que « ≥ 10 des deux côtés »
+    passerait aussi sur une quantité inutilement grosse : ici on exige la
+    PLUS PETITE qui satisfasse la contrainte, ce qui borne l'exposition.
+    """
+    import math
+    mark, pas = 2000.0, 10.0 ** -4
+    derive = PO.size_and_price(mark, 4, 1, facteur, R.MIN_NOTIONAL_USD)
+    reference = min(mark, derive["limit_px"])
+    attendue = round(math.ceil(R.MIN_NOTIONAL_USD / reference / pas - 1e-9)
+                     * pas, 4)
+
+    assert derive["qty"] == attendue, (derive, reference)
+    assert (derive["qty"] - pas) * reference < R.MIN_NOTIONAL_USD, \
+        "un pas de moins suffirait : la quantité n'est pas la plus petite"

@@ -496,8 +496,8 @@ def size_and_price(mark_px: float, sz_decimals: int, side: int,
     LES DEUX RÈGLES DOCUMENTÉES, appliquées telles qu'elles sont écrites :
 
       - une taille est un multiple du pas `szDecimals` ; la quantité est le
-        plus petit multiple dont le notionnel au prix de marque atteint le
-        minimum ;
+        plus petit multiple dont le notionnel atteint le minimum AU PLUS
+        PETIT des deux prix — celui de marque et celui qu'on envoie ;
       - un prix a au plus cinq chiffres significatifs et au plus
         `6 − szDecimals` décimales pour un perp, un entier étant toujours
         admis.
@@ -506,14 +506,21 @@ def size_and_price(mark_px: float, sz_decimals: int, side: int,
     l'intention ne part pas. Une contrainte qu'on ne peut pas satisfaire ne
     se satisfait pas toute seule.
     """
-    pas = 10.0 ** (-sz_decimals)
-    besoin = min_notional / mark_px
-    multiples = math.ceil(besoin / pas - 1e-9)
-    qty = round(multiples * pas, sz_decimals)
-    if qty <= 0 or qty * mark_px < min_notional - 1e-9:
-        return None
     limit = _round_price(mark_px * factor, sz_decimals)
     if limit is None or limit <= 0:
+        return None
+    # LE PRIX DE RÉFÉRENCE EST LE PLUS PETIT DES DEUX, ET C'EST TOUT LE
+    # CORRECTIF. Au seul prix de marque, un ordre placé à la MOITIÉ de ce
+    # prix part à la moitié du minimum et se fait rejeter à l'entrée ; au
+    # seul prix limite, un ordre placé AU-DESSUS ouvre une POSITION sous
+    # le minimum, et la clôture reduce-only part sur elle. Le `min` ferme
+    # les deux sens sans avoir à savoir lequel s'applique.
+    reference = min(mark_px, limit)
+    pas = 10.0 ** (-sz_decimals)
+    besoin = min_notional / reference
+    multiples = math.ceil(besoin / pas - 1e-9)
+    qty = round(multiples * pas, sz_decimals)
+    if qty <= 0 or qty * reference < min_notional - 1e-9:
         return None
     return {"qty": qty, "limit_px": limit}
 
