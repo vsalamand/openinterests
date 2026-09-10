@@ -168,31 +168,111 @@ il aura un objet.
 
 ### 4.1 Commandes exactes, dans l'ordre
 
+**Quatre niveaux, et ils ne se confondent pas.** Une vérification locale
+d'identité n'est pas une autorisation ; une autorisation conforme n'est pas
+une répétition ; une répétition sans ordre n'est pas une campagne. Chacun
+répond à une question différente, et aucun ne vaut pour le suivant.
+
+| niveau | ce qu'il établit | ce qu'il n'établit pas |
+|---|---|---|
+| **identité locale** | la clé et le compte sont exploitables, les épingles résolues, l'installé conforme | rien de l'exchange — aucun appel n'est émis |
+| **autorisation conforme** | le document nomme ce commit, ces modules, ce run, ce compte, ce réseau | que la campagne réussira |
+| **répétition sans ordre** | tous les contrôles passent et **aucun transport n'est construit** | qu'un ordre partirait, ni ce que l'exchange répondrait |
+| **campagne exécutée** | ce que l'exchange a répondu, ligne à ligne, dans le transcript | rien tant qu'elle n'a pas tourné |
+
+#### Chemin NOMINAL
+
 ```
-# 1. clone propre, au commit exact de L3-2 mergée
-git clone <dépôt> /tmp/l3-run && cd /tmp/l3-run && git checkout ea62d40
+# 1. clone propre, au commit exact autorisé
+git clone <dépôt> /tmp/l3-run && cd /tmp/l3-run && git checkout <sha40>
 
-# 2. dépendances ÉPINGLÉES, dans un environnement ISOLÉ, jamais globalement
-#    Aucune version « latest » : la seule source autorisée est le fichier
-#    d'épingles du dépôt, et le contrôle refuse si l'installé en diverge.
-uv venv && uv pip install --no-deps -r deploy/probe-requirements.txt
+# 2. dépendances ÉPINGLÉES, environnement ISOLÉ. La fermeture transitive
+#    est écrite EN ENTIER dans le fichier d'épingles ; `--no-deps` interdit
+#    d'en résoudre une de plus. Python 3.12, la version pour laquelle la
+#    fermeture a été compilée.
+uv venv --python 3.12
+uv pip install --no-deps -r deploy/probe-requirements.txt
 
-# 3. préconditions 3.2 et 3.3, qui ne signent rien et n'appellent personne
-uv run python -m openinterests.research.machine.identity_check
+# 3. IDENTITÉ LOCALE — ne signe rien, n'appelle personne.
+#    Sort 0 sur le seul LOCAL_IDENTITY_PASS ; 1 sur NOT_RUN, sur BLOCK et
+#    sur toute exception. TESTNET_AUTHORIZATION_NOT_RUN est imprimé comme
+#    information : le contrôle testnet n'a pas tourné, et cela ne
+#    transforme pas un PASS local en échec.
+uv run python -m openinterests.research.machine.probe_run identity
 
-# 4. la campagne, réseau DÉCLARÉ, secrets lus de l'environnement
-uv run python -m openinterests.research.machine.probe_run \
-    --network testnet --candidate M1-C1-V2
+# 4. RÉPÉTITION SANS ORDRE — épingles, identité et autorisation
+#    confrontées. AUCUN transport n'est construit. Sort 0 si et seulement
+#    si le verdict est NOT_RUN ET authorized=true ; une autorisation
+#    divergente rend le même verdict avec authorized=false, donc 1.
+uv run python -m openinterests.research.machine.probe_run dry-run \
+    --network <réseau> --candidate <candidat> --account <compte> \
+    --run <run> --authorization <chemin> --journal <chemin> \
+    --attempt-root <chemin>
+
+# 5. DÉSARMEMENT — acte d'OPÉRATEUR, jamais du programme. Le coupe-circuit
+#    est armé par défaut et aucun code ne se l'accorde.
+
+# 6. CAMPAGNE. Réseau, run, compte, autorisation et MONTANT explicitement
+#    fournis : aucun de ces arguments n'a de défaut. Sort 0 si et seulement
+#    si le verdict est RUN.
+uv run python -m openinterests.research.machine.probe_run run \
+    --network <réseau> --candidate <candidat> --account <compte> \
+    --run <run> --authorization <chemin> --journal <chemin> \
+    --attempt-root <chemin> --withdraw-amount <montant du GO>
 ```
 
-**L'étape 3 existe** — `identity_check`, livré par cette unité, prouvé
-hors ligne sur clés factices. **L'étape 4 n'existe pas encore** : le pilote
-de sonde est suspendu, sa conception étant à figer avant implémentation.
+#### Chemin d'INCIDENT — `recover`, et seulement après une rupture
 
-Nommer une commande ne l'autorise pas : **rien ne se lance sans une
-autorisation explicite et séparée de Vincent**, et `identity_check` rend
-aujourd'hui `LOCAL_IDENTITY_NOT_RUN` — les épingles ne sont pas
-résolues.
+```
+uv run python -m openinterests.research.machine.probe_run recover \
+    --network <réseau> --candidate <candidat> --account <compte> \
+    --run <run> --directory <répertoire de la tentative rompue> \
+    --journal <chemin>
+```
+
+Il n'est **jamais** une étape automatique du chemin nominal : une reprise
+qui s'enchaînerait seule ferait d'une rupture un incident invisible.
+L'ordre est fail-closed — le `genesis` rompu est confronté au plan, au run,
+au compte, au réseau et au commit **avant tout appel** ; une queue de
+journal tronquée est isolée et **ce qui a été isolé est publié** ; puis le
+verdict, **relu des fichiers**, avec un budget de sondages épuisé. Sort 0
+sur la seule position nulle prouvée ; un verdict non probant y vaut
+`BLOCK_TERMINAL`, et Vincent décide.
+
+**Le runner n'expose aucun verbe `replay`** : ouvrir une tentative
+successeur (§6.5) reste une décision d'opérateur.
+
+#### Codes de sortie, et il n'y en a pas de troisième
+
+`0` sur le seul succès du verbe ; `1` sinon. Tout refus sort sur **stderr**,
+préfixé `REFUS:`. Aucun secret n'apparaît sur aucune voie — sortie, erreur,
+ou texte d'exception.
+
+#### Ce qu'une campagne terminée publie
+
+Dans le répertoire de tentative : `transcript.jsonl`, `report.json`,
+`verdict.json`, et une **copie du journal L1** tronquée au préfixe que le
+transcript a ancré — sur `journal_len` octets, son empreinte est le dernier
+`journal_sha` publié. Un rapport qui ne vivrait que dans un terminal
+disparaîtrait avec lui.
+
+#### Le montant de retrait
+
+Il **n'est pas écrit ici**, et ce n'est pas un oubli : il sera fixé dans le
+GO externe. L'inventer dans le dépôt en ferait un fait que personne n'a
+décidé. La commande l'exige explicitement, sans défaut, et une valeur que
+la règle gelée ne sait pas lire — zéro, négative, `nan`, `inf` — refuse
+avant qu'aucun câblage ne soit construit.
+
+#### Précondition — aucun fill pendant les vingt-quatre heures précédentes
+
+Le compte d'acceptation doit être **vierge de toute exécution pendant les
+`Δ` qui précèdent le run**, `Δ = 24 h` tant qu'aucune borne de
+désynchronisation n'est mesurée. Raison : §5.6 attribue les fills dans
+`[T0 − Δ, T1 + Δ]`, et un fill antérieur y entre. N'étant attribuable à
+aucune intention du plan, il est **orphelin**, et un orphelin **interdit
+PASS à la campagne entière**. C'est une condition du plan externe, pas du
+code : aucun programme ne peut l'établir à la place de l'opérateur.
 
 ### 4.2 Fichiers créés ou modifiés, et eux seuls
 
