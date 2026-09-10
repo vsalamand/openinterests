@@ -717,3 +717,375 @@ def test_both_exit_codes_really_govern_the_verdict(tmp_path, rc_normal,
         assert done.returncode != 0, (rc_normal, rc_hist, done.stdout)
     else:
         assert done.returncode == 0, (done.stdout, done.stderr)
+
+
+# ============================================================================
+# LE NAVIGATEUR — celui de l'image, aucun dépôt tiers, et PUBLIÉ
+# ============================================================================
+#
+# CE QUE CE LOT (CI-D1) A FERMÉ. La préparation des 37 tests de rendu passait
+# par `playwright install --with-deps chromium` : un téléchargement de ~150 Mo
+# ET un `apt-get` vers des dépôts tiers — hors de notre contrôle, et première
+# cause de panne de ce job. C'est cette panne que le lot supprime.
+#
+# CE QUI EST ÉTABLI, ET CE QUI NE L'EST PAS. `_find_chromium`
+# (src/openinterests/renderers/plan_chart.py) interroge `OI_CHROMIUM`, puis
+# `shutil.which` sur `chromium`, `chromium-browser`, `google-chrome`,
+# `chrome`, et SEULEMENT ensuite `~/.cache/ms-playwright` : l'ORDRE est
+# établi, et l'image ubuntu-24.04 est documentée pour poser
+# `/usr/bin/chromium`. Que le binaire téléchargé n'ait jamais servi, ou que
+# le navigateur lancé après ce lot soit le même qu'avant, en sont des
+# INFÉRENCES — aucun run ne les a mesurées. Le prochain run établira le
+# chemin et les versions réellement utilisés.
+#
+# CE QUE CES TESTS TIENNENT, ET POURQUOI CERTAINS EXÉCUTENT. Interdire une
+# sous-chaîne (`apt`, `--with-deps`, `ubuntu-latest`) se lit dans le fichier
+# et suffit. Mais « le navigateur publié est celui qui est réellement lancé »
+# est une propriété de COMPORTEMENT : les deux étapes sont donc extraites du
+# workflow et EXÉCUTÉES, avec un PATH de doublure et un Playwright de
+# doublure. Une preuve qui se contenterait de lire le texte accepterait un
+# job qui publie un chemin et en lance un autre — la classe de défaut que ce
+# dépôt paie en boucle.
+
+import json
+import re
+import shutil
+
+#: La version de Playwright que la PRODUCTION exécute. Le test ne la recopie
+#: pas : il la LIT ici, pour qu'un pin de CI qui s'écarterait du VPS rougisse.
+PROD_REQUIREMENTS = REPO / "deploy" / "requirements.txt"
+
+#: `bash` par son chemin absolu : les étapes s'exécutent avec un PATH réduit
+#: à la doublure, et la résolution du programme lancé ne doit pas en dépendre.
+BASH = shutil.which("bash") or "/bin/bash"
+
+#: Toute commande qui irait chercher un paquet dans un dépôt système.
+APT = re.compile(r"\b(apt|apt-get|aptitude|add-apt-repository|dpkg)\b")
+
+
+def _production_playwright_version() -> str:
+    for line in PROD_REQUIREMENTS.read_text(encoding="utf-8").splitlines():
+        if line.strip().startswith("playwright=="):
+            return line.strip().split("==", 1)[1]
+    raise AssertionError("la production ne déclare plus de version de Playwright")
+
+
+def _browser_step() -> dict:
+    """L'étape par son EFFET : celle qui publie le navigateur retenu.
+
+    La chercher par son NOM ferait passer un renommage pour une disparition,
+    et — pire — laisserait vert un workflow où plus rien ne publie.
+    """
+    steps = _load("tests.yml")["jobs"]["tests"]["steps"]
+    hits = [step for step in steps
+            if "OI_CHROMIUM" in str(step.get("run", ""))
+            and "GITHUB_ENV" in str(step.get("run", ""))]
+    assert len(hits) == 1, (
+        "aucune étape — ou plusieurs — ne publie le navigateur retenu : "
+        f"{[step.get('name') for step in steps]}")
+    return hits[0]
+
+
+def _proof_step() -> dict:
+    """L'étape qui LANCE le navigateur publié, elle aussi par son effet."""
+    steps = _load("tests.yml")["jobs"]["tests"]["steps"]
+    hits = [step for step in steps
+            if "executable_path" in str(step.get("run", ""))]
+    assert len(hits) == 1, (
+        "aucune étape ne lance le navigateur publié avant la suite")
+    return hits[0]
+
+
+def _proof_script() -> str:
+    """Le python embarqué dans l'étape de preuve, extrait de son heredoc."""
+    found = re.search(r"<<'PROOF'\n(.*?)\nPROOF\n", _proof_step()["run"], re.S)
+    assert found, "le script de preuve n'est plus un heredoc `PROOF`"
+    return found.group(1)
+
+
+def _step_index(step) -> int:
+    return _load("tests.yml")["jobs"]["tests"]["steps"].index(step)
+
+
+def _run_browser_step(tmp_path, *, browsers=(), version="Chromium 152.0.7977.0"):
+    """L'étape de résolution, exécutée avec un PATH qui ne contient QUE les
+    navigateurs qu'on lui donne — donc identique sur ce Mac et sur le runner.
+    """
+    root = Path(tmp_path)
+    binaries = root / "bin"
+    binaries.mkdir()
+    for name in browsers:
+        exe = binaries / name
+        # Le shebang porte un chemin ABSOLU : le PATH de l'étape est réduit
+        # à ce répertoire, et `/usr/bin/env bash` n'y trouverait rien.
+        exe.write_text(f'#!{BASH}\necho "{version} ({name})"\n',
+                       encoding="utf-8")
+        exe.chmod(0o755)
+    script = root / "etape.sh"
+    script.write_text(_browser_step()["run"], encoding="utf-8")
+    github_env = root / "github_env"
+    github_env.write_text("", encoding="utf-8")
+    done = subprocess.run(
+        [BASH, str(script)], cwd=str(root), capture_output=True, text=True,
+        env={"PATH": str(binaries), "HOME": str(root),
+             "GITHUB_ENV": str(github_env)})
+    return done, github_env.read_text(encoding="utf-8"), binaries
+
+
+#: Un Playwright de doublure : il n'ouvre rien, il ENREGISTRE avec quel
+#: exécutable on lui a demandé de lancer, et rend une version reconnaissable.
+STUB_PLAYWRIGHT = """
+import json
+import os
+from contextlib import contextmanager
+
+
+class _Browser:
+    version = "Doublure/152.0.7977.0"
+
+    def close(self):
+        pass
+
+
+class _Chromium:
+    def launch(self, **kwargs):
+        with open(os.environ["JOURNAL_LANCEMENT"], "w") as sortie:
+            json.dump(kwargs, sortie)
+        return _Browser()
+
+
+class _Play:
+    chromium = _Chromium()
+
+
+@contextmanager
+def sync_playwright():
+    yield _Play()
+"""
+
+STUB_METADATA = ("Metadata-Version: 2.1\n"
+                 "Name: playwright\n"
+                 "Version: {version}\n")
+
+
+def _run_proof_script(tmp_path, *, declared, on_path=()):
+    """Le script de preuve, exécuté contre un Playwright de doublure.
+
+    Ce qui est éprouvé ici n'est PAS que Chromium s'ouvre — aucune machine
+    locale ne peut en répondre — mais que le chemin PUBLIÉ est exactement
+    celui qui est passé à `launch`, et que les trois versions atterrissent
+    dans le journal.
+    """
+    root = Path(tmp_path)
+    stub = root / "doublures"
+    (stub / "playwright").mkdir(parents=True)
+    (stub / "playwright" / "__init__.py").write_text("", encoding="utf-8")
+    (stub / "playwright" / "sync_api.py").write_text(STUB_PLAYWRIGHT,
+                                                     encoding="utf-8")
+    version = _production_playwright_version()
+    dist = stub / f"playwright-{version}.dist-info"
+    dist.mkdir()
+    (dist / "METADATA").write_text(STUB_METADATA.format(version=version),
+                                   encoding="utf-8")
+    binaries = root / "bin"
+    binaries.mkdir()
+    for name in on_path:
+        exe = binaries / name
+        exe.write_text(f"#!{BASH}\n", encoding="utf-8")
+        exe.chmod(0o755)
+    script = root / "preuve.py"
+    script.write_text(_proof_script(), encoding="utf-8")
+    journal = root / "lancement.json"
+    done = subprocess.run(
+        [sys.executable, str(script)], cwd=str(root), capture_output=True,
+        text=True,
+        env={"PATH": str(binaries), "HOME": str(root),
+             "OI_CHROMIUM": declared,
+             "JOURNAL_LANCEMENT": str(journal),
+             "PYTHONPATH": os.pathsep.join([str(stub), str(REPO / "src")])})
+    lance = (json.loads(journal.read_text(encoding="utf-8"))
+             if journal.exists() else None)
+    return done, lance
+
+
+# --- ce que le job n'a plus le droit de faire --------------------------------
+
+def test_the_job_names_its_image_instead_of_asking_for_the_latest():
+    """`ubuntu-latest` est un ALIAS que GitHub rebascule d'une LTS à la
+    suivante à la date qu'il choisit : nommer `ubuntu-24.04` retire CE
+    saut-là. L'étiquette fixe la version d'Ubuntu, pas le CONTENU de
+    l'image — son navigateur et ses versions bougent avec les
+    reconstructions. C'est pourquoi le job résout, vérifie et publie au lieu
+    de supposer."""
+    assert _load("tests.yml")["jobs"]["tests"]["runs-on"] == "ubuntu-24.04"
+    for line in _code_lines("tests.yml"):
+        assert "ubuntu-latest" not in line, line.strip()
+
+
+def test_the_browser_preparation_never_asks_for_system_dependencies():
+    """`--with-deps` installait par apt des paquets que le `.deb` de Google
+    Chrome a déjà tirés sur cette image. Il ne revient pas."""
+    for line in _code_lines("tests.yml"):
+        assert "--with-deps" not in line, line.strip()
+
+
+def test_no_step_reaches_for_a_third_party_package_repository():
+    """LE CŒUR DU LOT. Aucune commande de paquets système dans ce job : un
+    dépôt tiers indisponible faisait tomber une suite qui n'en dépend pas."""
+    for line in _code_lines("tests.yml"):
+        assert not APT.search(line), line.strip()
+
+
+def test_nothing_downloads_a_browser_the_renderer_would_not_launch():
+    """`playwright install` téléchargeait ~150 Mo dans `~/.cache/ms-playwright`
+    — un répertoire que `_find_chromium` ne consulte QU'APRÈS le PATH. Le
+    job ne prépare qu'un seul navigateur : celui qu'il résout, vérifie et
+    publie."""
+    for line in _code_lines("tests.yml"):
+        assert "playwright install" not in line, line.strip()
+        assert "ms-playwright" not in line, line.strip()
+
+
+def test_every_playwright_the_job_installs_is_pinned_to_production():
+    """ÉPINGLÉ, ET ÉPINGLÉ À LA PRODUCTION. La version n'est pas recopiée
+    dans ce test : elle est LUE dans `deploy/requirements.txt`. Un pin de CI
+    qui s'écarterait du VPS ferait juger le code par un pilote que la
+    production n'exécute pas."""
+    attendu = f"playwright=={_production_playwright_version()}"
+    specs = re.findall(r"--with\s+(playwright\S*)",
+                       "\n".join(_code_lines("tests.yml")))
+    assert specs, "le job n'installe plus Playwright du tout"
+    for spec in specs:
+        assert spec == attendu, (spec, attendu)
+
+
+def test_no_render_test_is_deselected_or_allowed_to_be_skipped():
+    """CE LOT NE TOUCHE PAS À LA POPULATION. Aucune sélection ne retire un
+    test de la suite, et le garde anti-V-57 — un skip de rendu est un
+    ÉCHEC — reste câblé."""
+    run = _suite_step()["run"]
+    for ligne in [ln for ln in run.splitlines() if "-m pytest" in ln]:
+        for interdit in (" -k ", "--deselect", "--ignore"):
+            assert interdit not in ligne, ligne.strip()
+    assert "no headless chromium" in run, (
+        "le garde qui fait d'un skip de rendu un échec a disparu")
+
+
+def test_the_render_population_this_lot_must_not_move_is_still_thirty_seven():
+    """37, le nombre payé en production (classe V-57). Ce lot change la
+    PRÉPARATION du navigateur, jamais le nombre de tests qui en dépendent."""
+    source = (REPO / "tests" / "test_plan_chart.py").read_text(encoding="utf-8")
+    assert source.count('reason="no headless chromium"') == 37
+
+
+# --- le navigateur retenu : publié, et publié AVANT d'être utilisé -----------
+
+def test_the_job_publishes_the_browser_it_will_use():
+    """Sans cette étape, le navigateur réellement lancé n'est écrit nulle
+    part : un run vert ne dirait pas contre quoi les 37 tests ont rendu."""
+    assert _browser_step() is not None
+
+
+def test_the_browser_is_settled_and_proven_before_the_suite_that_needs_it():
+    """Un refus qui coûte le prix d'un succès n'est pas un refus rapide : la
+    résolution et la preuve précèdent la suite, pas l'inverse."""
+    suite = _step_index(_suite_step())
+    assert _step_index(_browser_step()) < _step_index(_proof_step()) < suite
+
+
+def test_the_step_resolves_the_browser_by_the_same_rule_as_the_renderer():
+    """LES DEUX SURFACES SONT LE MÊME MÉCANISME. `_find_chromium` interroge
+    `shutil.which` sur quatre noms dans un ordre ; l'étape interroge
+    `command -v` sur les mêmes noms dans le même ordre. Le test le vérifie
+    en donnant à l'étape un PATH que Python interroge ensuite lui-même."""
+    for browsers in (("chromium",), ("chromium-browser",), ("google-chrome",),
+                     ("chrome",), ("chromium", "google-chrome")):
+        with tempfile.TemporaryDirectory() as tmp:
+            done, published, binaries = _run_browser_step(tmp, browsers=browsers)
+            assert done.returncode == 0, done.stderr
+            attendu = next(
+                chemin for chemin in
+                (shutil.which(nom, path=str(binaries))
+                 for nom in ("chromium", "chromium-browser", "google-chrome",
+                             "chrome"))
+                if chemin)
+            assert published.strip() == f"OI_CHROMIUM={attendu}", (
+                browsers, published)
+
+
+def test_the_published_browser_carries_its_path_and_its_version_to_the_log():
+    """Un run doit pouvoir être CITÉ sans relire un script : le chemin exact
+    et la version du binaire atterrissent dans le journal."""
+    with tempfile.TemporaryDirectory() as tmp:
+        done, published, binaries = _run_browser_step(
+            tmp, browsers=("chromium",), version="Chromium 152.0.7977.0")
+        assert done.returncode == 0, done.stderr
+        assert str(binaries / "chromium") in done.stdout, done.stdout
+        assert "152.0.7977.0" in done.stdout, done.stdout
+        assert "OI_CHROMIUM=" in published
+
+
+def test_an_image_without_a_browser_fails_the_job_instead_of_skipping():
+    """LA RÈGLE NON NÉGOCIABLE DE CE WORKFLOW. Une absence de navigateur ne
+    doit jamais se traduire par 37 tests qui passent parce qu'ils n'ont pas
+    tourné. Elle rougit ici, en deux secondes, et elle NOMME la classe."""
+    with tempfile.TemporaryDirectory() as tmp:
+        done, published, _bin = _run_browser_step(tmp, browsers=())
+        assert done.returncode == 1, done.stdout + done.stderr
+        assert "::error::" in done.stdout, done.stdout
+        assert "V-57" in done.stdout, done.stdout
+        assert published.strip() == "", published
+
+
+# --- la preuve : ce qui est publié est ce qui est LANCÉ ----------------------
+
+def test_the_proof_launches_exactly_the_browser_the_job_published():
+    """L'INVARIANT QUE TOUT LE LOT SERT. Publier un chemin et en lancer un
+    autre serait la même faute qu'un garde qui accuse la mauvaise cause : le
+    journal deviendrait une fiction. Ici, l'argument reçu par `launch` est
+    lu, et il doit être le chemin publié."""
+    with tempfile.TemporaryDirectory() as tmp:
+        navigateur = Path(tmp) / "navigateur-de-l-image"
+        navigateur.write_text("", encoding="utf-8")
+        done, lance = _run_proof_script(tmp, declared=str(navigateur))
+        assert done.returncode == 0, done.stdout + done.stderr
+        assert lance is not None, "rien n'a été lancé"
+        assert lance["executable_path"] == str(navigateur), lance
+
+
+def test_the_proof_publishes_the_path_the_browser_version_and_playwright():
+    """Les trois faits demandés au journal, et aucun recopié d'un fichier :
+    le chemin vient de la résolution, la version du navigateur vient de
+    Playwright, la version de Playwright de son propre paquet."""
+    with tempfile.TemporaryDirectory() as tmp:
+        navigateur = Path(tmp) / "navigateur-de-l-image"
+        navigateur.write_text("", encoding="utf-8")
+        done, _lance = _run_proof_script(tmp, declared=str(navigateur))
+        assert done.returncode == 0, done.stdout + done.stderr
+        assert str(navigateur) in done.stdout, done.stdout
+        assert "Doublure/152.0.7977.0" in done.stdout, done.stdout
+        assert _production_playwright_version() in done.stdout, done.stdout
+
+
+def test_a_published_path_the_renderer_does_not_resolve_fails_the_job():
+    """DEUX SURFACES QUI DIVERGENT, REFUSÉES. Si le chemin publié n'existe
+    pas, `_find_chromium` l'ignore et répond autre chose : le job doit
+    rougir plutôt que laisser la suite tourner contre un binaire que
+    personne n'a nommé."""
+    with tempfile.TemporaryDirectory() as tmp:
+        done, lance = _run_proof_script(
+            tmp, declared=str(Path(tmp) / "n-existe-pas"),
+            on_path=("chromium",))
+        assert done.returncode == 1, done.stdout + done.stderr
+        assert "::error::" in done.stdout, done.stdout
+        assert lance is None, "un navigateur a été lancé malgré la divergence"
+
+
+def test_a_job_that_published_nothing_never_reaches_the_suite():
+    """Si l'étape de résolution disparaissait, la preuve ne trouverait aucun
+    chemin publié — et elle refuse, au lieu de laisser `_find_chromium` se
+    débrouiller en silence."""
+    with tempfile.TemporaryDirectory() as tmp:
+        done, lance = _run_proof_script(tmp, declared="", on_path=("chromium",))
+        assert done.returncode == 1, done.stdout + done.stderr
+        assert lance is None
