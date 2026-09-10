@@ -10,8 +10,9 @@ name: tests
 # tests vérifient.
 #
 # DEUX RÈGLES NON NÉGOCIABLES ICI :
-# - l'installation de chromium ÉCHOUE LE JOB si elle échoue (jamais
-#   `|| true`) ;
+# - l'absence de navigateur ÉCHOUE LE JOB (jamais `|| true`). Depuis le
+#   lot CI-D1, il n'est plus téléchargé : il est pris sur l'image, et
+#   l'étape qui le résout ROUGIT si elle n'en trouve aucun ;
 # - un skip « no headless chromium » est un ÉCHEC : 37 tests de rendu
 #   qui passent par absence sont la classe V-57, déjà payée en
 #   production.
@@ -72,7 +73,20 @@ concurrency:
   cancel-in-progress: true
 jobs:
   tests:
-    runs-on: ubuntu-latest
+    # L'IMAGE EST NOMMÉE, PAS DEMANDÉE « LA DERNIÈRE ».
+    #
+    # `ubuntu-latest` est un ALIAS que GitHub rebascule d'une version LTS à
+    # la suivante, à une date qu'il choisit : le job changerait de noyau de
+    # paquets, de navigateur système et de chemins sans qu'une ligne de ce
+    # dépôt ait bougé. Nommer `ubuntu-24.04` retire CE saut-là.
+    #
+    # CE QUE L'ÉTIQUETTE NE PROMET PAS, ET QU'IL NE FAUT PAS LUI PRÊTER :
+    # elle fixe la version d'Ubuntu, pas le CONTENU de l'image. GitHub la
+    # reconstruit régulièrement — le navigateur qu'elle porte, sa version et
+    # ses chemins peuvent changer d'une semaine à l'autre. C'est pourquoi ce
+    # job ne SUPPOSE rien de l'image : il résout, il vérifie, il publie, et
+    # il échoue s'il ne trouve pas.
+    runs-on: ubuntu-24.04
     # 30 MINUTES, PARCE QUE 20 SE DECLENCHAIT SUR LE CAS NORMAL.
     # Les deux derniers runs verts de main ont mis 19 min 53 s et 17 min 07 s :
     # la suite vivait a sept secondes du plafond, et le commit suivant — quel
@@ -119,8 +133,8 @@ jobs:
           fetch-depth: 0
       # ELLE PASSE ICI, JUSTE APRÈS LE CHECKOUT, ET AVANT TOUTE
       # INSTALLATION. Elle ne dépend que du dépôt checkouté ; la placer
-      # derrière `setup-python`, `uv`, le cache et Chromium faisait payer
-      # plusieurs minutes d'installation avant de refuser un marqueur
+      # derrière `setup-python`, `uv` et la préparation du navigateur faisait
+      # payer plusieurs minutes d'installation avant de refuser un marqueur
       # incohérent. Un refus qui coûte le prix d'un succès n'est pas un
       # refus rapide.
       #
@@ -184,16 +198,103 @@ jobs:
           python-version: "3.12"
       - name: Install uv
         run: pip install uv
-      # Le cache évite de RETÉLÉCHARGER chromium (~150 Mo) à chaque
-      # run ; l'étape d'installation tourne toujours derrière lui, et
-      # son échec reste un échec du job — le cache accélère, il ne
-      # remplace jamais la vérification.
-      - uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-chromium-${{ runner.os }}
-      - name: Install chromium — a failure here fails the job
-        run: uv run --with playwright playwright install --with-deps chromium
+      # LE NAVIGATEUR N'EST PLUS TÉLÉCHARGÉ : IL EST PRIS SUR L'IMAGE.
+      #
+      # CE QUI EST ÉTABLI — l'ORDRE DE RÉSOLUTION. `_find_chromium`
+      # (src/openinterests/renderers/plan_chart.py) consulte `OI_CHROMIUM`,
+      # puis `which` sur `chromium`, `chromium-browser`, `google-chrome`,
+      # `chrome`, et SEULEMENT ensuite `~/.cache/ms-playwright`. Le cache de
+      # Playwright est donc le DERNIER recours, jamais le premier.
+      #
+      # CE QUI EST DOCUMENTÉ — l'image ubuntu-24.04 installe
+      # `/usr/bin/chromium` et `/usr/bin/chromium-browser` (liens vers
+      # `/usr/local/share/chromium/chrome-linux/chrome`) ainsi que
+      # `/usr/bin/google-chrome` : script `install-google-chrome.sh` du dépôt
+      # actions/runner-images, qui exécute au build
+      # `invoke_tests "Browsers" "Chromium"`.
+      #
+      # CE QUI RESTE UNE INFÉRENCE, ET QUI N'EST PAS AFFIRMÉ ICI : que le
+      # binaire téléchargé par `playwright install` n'ait jamais servi, ou
+      # que le navigateur lancé après ce lot soit le même qu'avant. Les deux
+      # se DÉDUISENT de ce qui précède ; aucun run ne les a mesurés. Le
+      # prochain run établira le chemin et les versions réellement utilisés
+      # — c'est précisément ce que les deux étapes ci-dessous publient.
+      #
+      # `--with-deps` PART AVEC LE TÉLÉCHARGEMENT, ET AVEC LUI TOUT APT. Il
+      # installait depuis des dépôts tiers — hors de notre contrôle, et
+      # première cause de panne de ce job — les paquets que Chromium réclame
+      # (libnss3, libgbm1, libasound2, libcups2, polices Liberation), que le
+      # `.deb` de Google Chrome présent sur l'image déclare lui aussi en
+      # dépendances. C'est CETTE panne que le lot supprime.
+      #
+      # CE QUI REMPLACE L'INSTALLATION N'EST PAS RIEN : c'est une
+      # VÉRIFICATION QUI ÉCHOUE. Une absence de navigateur ne doit jamais se
+      # traduire par 37 tests de rendu SKIPPÉS (classe V-57, déjà payée) ;
+      # elle rend le job ROUGE ici, en deux secondes, avant la suite.
+      - name: Point the renderer at the browser this image already ships
+        run: |
+          set -euo pipefail
+          # LA RÈGLE, PAS SA TRANSCRIPTION. `_find_chromium` interroge
+          # `shutil.which` sur ces quatre noms, dans cet ordre ; `command -v`
+          # est le même mécanisme sur le même PATH. Recopier ici les chemins
+          # absolus de l'image aurait créé une seconde surface, libre de
+          # s'écarter de la première sans que rien ne rougisse.
+          EXE=""
+          for name in chromium chromium-browser google-chrome chrome; do
+            EXE=$(command -v "$name" || true)
+            if [ -n "$EXE" ]; then break; fi
+          done
+          if [ -z "$EXE" ]; then
+            echo "::error::aucun navigateur système sur cette image — les 37 tests de rendu seraient skippés faute de chromium, et un skip de rendu est un ÉCHEC (classe V-57)"
+            exit 1
+          fi
+          # DÉCLARÉ, PAS DEVINÉ. `OI_CHROMIUM` est le premier candidat de
+          # `_find_chromium` : la suite ne dépend plus de l'ordre du PATH.
+          echo "OI_CHROMIUM=$EXE" >> "$GITHUB_ENV"
+          echo "navigateur retenu : $EXE"
+          "$EXE" --version
+      # LA PREUVE, PAS L'ANNONCE. L'étape précédente a écrit un chemin ;
+      # celle-ci demande au MOTEUR DE RENDU ce qu'il résout, exige que les
+      # deux coïncident, puis LANCE réellement le binaire par Playwright et
+      # publie ce que Playwright dit de sa version. Trois faits au journal —
+      # chemin, version du navigateur, version de Playwright — dont aucun
+      # n'est recopié d'un fichier : ils sont mesurés sur ce qui tourne.
+      #
+      # Elle vaut aussi vérification que le PILOTE seul suffit : le paquet
+      # pip embarque le driver, et `executable_path` court-circuite le
+      # registre des navigateurs téléchargés. Si cette hypothèse était
+      # fausse, elle tombe ICI, en quelques secondes, et non après vingt
+      # minutes de suite.
+      - name: Prove the resolved browser launches, and publish the three versions
+        run: |
+          set -euo pipefail
+          cat > /tmp/browser_proof.py <<'PROOF'
+          import importlib.metadata as metadata
+          import os
+          import sys
+
+          from openinterests.renderers.plan_chart import _find_chromium
+
+          declared = os.environ.get("OI_CHROMIUM", "")
+          resolved = _find_chromium()
+          if not resolved or resolved != declared:
+              print(f"::error::le moteur de rendu resout {resolved!r} alors "
+                    f"que le job a publie {declared!r} — deux surfaces qui "
+                    f"divergent")
+              sys.exit(1)
+
+          from playwright.sync_api import sync_playwright
+
+          with sync_playwright() as play:
+              browser = play.chromium.launch(
+                  executable_path=resolved,
+                  args=["--no-sandbox", "--disable-gpu"])
+              print(f"navigateur execute : {resolved}")
+              print(f"version navigateur : {browser.version}")
+              browser.close()
+          print(f"version playwright : {metadata.version('playwright')}")
+          PROOF
+          PYTHONPATH=src uv run --with playwright==1.62.0 python /tmp/browser_proof.py
       # LA SORTIE DU SCRIPT EST VALIDÉE AVANT D'ÊTRE ÉCRITE. Écrire dans
       # `GITHUB_OUTPUT` ce que le script a bien voulu dire ferait de la
       # validation une formalité : seules les deux lignes exactes passent,
@@ -248,7 +349,7 @@ jobs:
           # le journal du run, sans nouvelle ronde.
           PYTEST_RC=0
           DEBUT=$(date +%s)
-          uv run --with pytest --with playwright --with pyyaml python -m pytest tests -q -rs --durations=25 -m "not historical" 2>&1 | tee /tmp/pytest-out || PYTEST_RC=$?
+          uv run --with pytest --with playwright==1.62.0 --with pyyaml python -m pytest tests -q -rs --durations=25 -m "not historical" 2>&1 | tee /tmp/pytest-out || PYTEST_RC=$?
           NORMALE_FIN=$(date +%s)
           if [ "$scope" = "full" ]; then
             # LE PROCESSUS HISTORIQUE EST ISOLÉ, et c'est lui qui porte le
@@ -263,7 +364,7 @@ jobs:
             # validation (13). Un test compare nommément les tests
             # désélectionnés à l'ensemble déclaré : cibler est sûr.
             HIST_TARGETS=$(python3 -c 'import json;print(" ".join(json.load(open("tests/HISTORICAL-MANIFEST.json"))["historical"]))')
-            OI_HISTORICAL_AUDIT=1 uv run --with pytest --with playwright --with pyyaml python -m pytest $HIST_TARGETS -q -rs --durations=25 -m historical 2>&1 | tee /tmp/pytest-historical || HIST_RC=$?
+            OI_HISTORICAL_AUDIT=1 uv run --with pytest --with playwright==1.62.0 --with pyyaml python -m pytest $HIST_TARGETS -q -rs --durations=25 -m historical 2>&1 | tee /tmp/pytest-historical || HIST_RC=$?
             cat /tmp/pytest-historical >> /tmp/pytest-out
             HISTORIQUE_FIN=$(date +%s)
             # LES DEUX DURÉES, PUBLIÉES. C'est ce qui a permis de mesurer

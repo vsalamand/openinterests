@@ -268,6 +268,92 @@ d'exploration absente du dépôt (`data/binance/`) : ses deux contrôles de
 parité **sautent** partout où l'archive manque, et le fichier entier coûte
 4,4 s. Il reste dans la suite normale.
 
+## Le navigateur des 37 tests de rendu — et ce qu'il ne prouve pas
+
+Depuis le lot **CI-D1**, la suite ne télécharge plus de navigateur et
+n'exécute plus aucune commande `apt` : elle prend **le navigateur que
+l'image `ubuntu-24.04` porte déjà**. Ce que le lot supprime est nommément la
+**panne APT** de cette préparation — `--with-deps` installait depuis des
+dépôts tiers, hors de notre contrôle, les paquets que Chromium réclame
+(`libnss3`, `libgbm1`, `libasound2`, `libcups2`, polices Liberation), que le
+`.deb` de Google Chrome présent sur l'image déclare lui aussi en dépendances.
+
+**Ce qui est établi.** `_find_chromium`
+(`src/openinterests/renderers/plan_chart.py`) interroge, dans cet ordre :
+`OI_CHROMIUM`, puis `shutil.which` sur `chromium`, `chromium-browser`,
+`google-chrome`, `chrome`, et **seulement ensuite**
+`~/.cache/ms-playwright`. Le cache de Playwright est donc le **dernier**
+recours, jamais le premier.
+
+**Ce qui est documenté.** L'image installe `/usr/bin/chromium` et
+`/usr/bin/chromium-browser` (liens vers
+`/usr/local/share/chromium/chrome-linux/chrome`) ainsi que
+`/usr/bin/google-chrome` — script `install-google-chrome.sh` du dépôt
+`actions/runner-images`.
+
+**Ce qui reste une inférence, et n'est pas affirmé ici.** Que le binaire
+téléchargé par `playwright install` n'ait jamais servi, ou que le navigateur
+lancé après ce lot soit le même qu'avant : les deux se *déduisent* de ce qui
+précède, aucun run ne les a mesurés. Le prochain run établira le chemin et
+les versions réellement utilisés.
+
+### Ce que le vert n'atteste toujours pas, de ce côté
+
+- **que la production rende avec le même navigateur.** Le VPS installe
+  Playwright *et* son chromium (`deploy/vps-setup.sh`), et `_find_chromium`
+  y répond selon ce que cette machine porte. La CI répond du rendu **sur
+  l'image du runner**, jamais de celui du VPS ;
+- **que l'image continue de porter un navigateur.** `ubuntu-24.04` fixe la
+  version d'Ubuntu, **pas le contenu de l'image** : GitHub la reconstruit,
+  et le navigateur qu'elle porte, sa version et ses chemins peuvent changer.
+  L'étiquette retire seulement le saut d'une LTS à la suivante que
+  `ubuntu-latest` imposait. Le jour où le navigateur disparaîtrait, le job
+  **échoue** — il ne saute pas : 37 tests de rendu qui passent par absence
+  sont la classe V-57 ;
+- **que le rendu soit identique d'une version de navigateur à l'autre.**
+  L'image met à jour son Chrome/Chromium à son rythme ; les tests de rendu
+  mesurent des pixels et des extents de texte. Un écart de rendu est un
+  échec de test, pas un faux vert — mais il n'est pas prévisible ici ;
+- **que Chromium soit découplé du moteur.** D1 ne fait pas cela ; c'est
+  l'objet distinct de **D2**.
+
+### Ce que le job publie, et pourquoi
+
+Trois faits atterrissent dans le journal du run, **mesurés et non recopiés** :
+le chemin exact de l'exécutable, la version du navigateur (celle que
+Playwright rapporte du binaire qu'il vient de lancer) et la version de
+Playwright. Une étape dédiée exige que le chemin **publié** soit exactement
+celui que `_find_chromium` **résout**, et que ce soit lui qui soit passé à
+`launch` : un job qui publierait un chemin et en lancerait un autre ferait
+du journal une fiction. `tests/test_ci_topology.py` exécute ces deux étapes
+avec un PATH de doublure et un Playwright de doublure — la propriété est de
+comportement, une lecture de sous-chaîne ne la tiendrait pas.
+
+Playwright est épinglé à la version que la **production** déclare
+(`deploy/requirements.txt`). Le test ne recopie pas ce numéro : il le lit
+là-bas, pour qu'un pin de CI qui s'écarterait du VPS rougisse.
+
+### Revenir en arrière
+
+Le lot CI-D1 ne touche que trois fichiers, et **aucun code métier** :
+`.github/workflows/tests.yml`, `tests/test_ci_topology.py`, ce fichier.
+Aucun test du moteur ni du renderer n'est modifié ; la population de la
+suite est inchangée.
+
+```bash
+# le lot est un commit unique : l'annuler suffit
+git revert --no-edit <SHA du lot CI-D1>
+```
+
+**Et rien d'autre.** Restaurer ces trois fichiers depuis une base antérieure
+(`git checkout <ancien SHA> -- …`) écraserait tout changement qui leur serait
+arrivé entre-temps : le revert n'annule que ce que CE lot a écrit.
+
+Effet de ce retour : le job réinstalle chromium par `playwright install
+--with-deps` et repasse sur `ubuntu-latest`. Rien d'autre ne bouge — ni le
+nom du check `tests`, ni l'enchaînement `needs: tests` → `qa / qa`, ni le
+décideur de périmètre, ni la règle de protection de branche.
+
 ## Qui répond de quoi
 
 | preuve | instrument | où |
