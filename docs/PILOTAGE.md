@@ -15,7 +15,7 @@ protégée, recherche séparée, validation sur données admissibles, promotion
 pré-enregistrée. Jamais de réoptimisation automatique du champion sur ses
 propres données ; jamais de recherche « jusqu'au premier résultat positif ».
 
-## 2 · Position actuelle (2026-09-03)
+## 2 · Position actuelle (2026-09-10)
 
 **Phase : Experiment #3 (M1, pression de positionnement) — étage C ACTIF**
 depuis `T_shadow = 2026-09-01 06:56 UTC` (candidat M1-C1 gelé à
@@ -66,6 +66,37 @@ même jour** — le plafond de 50 $ et les bornes quatre semaines / vingt
 ordres. Catalogue (MVP 2) et recherche/sélection (MVP 3 = §2–§6, tels
 quels) différés. La Stratégie Positionnement sort du chemin critique du
 premier fill ; elle continue intacte sous son protocole.
+**R6 gelée (2026-09-10, décision produit Vincent — approbation humaine
+des intentions augmentant le risque).** Un ajout normatif, **§2quinquies** :
+avant chaque action qui augmente le risque, Vincent examine une **fiche
+d'intention** hashée et l'approuve ou la refuse, depuis son iPhone par un
+bot Telegram dédié ; décision binaire, consommable une fois, liée à une
+courte fenêtre ; silence, erreur ou expiration = aucun ordre ; aucune
+approbation pour une action qui réduit le risque ; tout est conservé dans
+deux registres à un écrivain chacun, la décision n'étant consommable
+qu'une fois **publiée après `fsync`**. Le canary entre désormais par un
+ordre limite IOC au prix absolu de la fiche, rendu représentable avant
+hash, jamais par le `market_open` du transport gelé ; un port propre au
+runner pose `expiresAfter` côté exchange. Quatre verdicts pour un run
+d'acceptation, **NON OUVERT** ajouté ; chaque critère classé selon le
+chemin exercé, verdict à deux champs ; un run financé sans ordre garde
+son capital et ses coûts de transfert dans la métrique 7. Sept passes de
+revue indépendante sur des objets hashés, toutes les objections VALID et
+fermées sur le mécanisme, verdict final GO pour ratification ; **Vincent
+a tranché A1 à A6 et ratifié N1 à N9 le même jour** (`docs/v5/review-loop/DOSSIER-004/`).
+Les trois limites de confiance A6 — affichage sous jeton compromis,
+téléphone déverrouillé, VPS compromis — sont acceptées pour le MVP sous
+compte dédié et `B_acc ≤ 50 $`, ce plafond restant le capital financé,
+jamais une garantie de perte totale, sans augmentation future de capital.
+§2 à §6, §2bis, §2ter, §5bis, V5.2, G.2, la Stratégie Positionnement, L1,
+L2 et L3 sont inchangés ; les mesures T de classe C prises sous R5
+restent valides. **Gel** : sha256 dans `docs/v5/FREEZE.json`, ligne
+`machine-v2-r6-freeze` dans `PREREGISTRATIONS.jsonl`, ancres du manifeste
+régénérées. Le mandat de code correspondant — L4a-1 registre et fiche,
+L4a-2 récepteur Telegram, L4a-3 port et câblage, puis L4b runner canary —
+**n'est pas ouvert** : aucune transmission à Opus sans décision de
+Vincent.
+
 **Mandat de code MVP 0 (`MACHINE-V2.md` §2quater.6), séquence L1 → L4.**
 **L1 · identité : MERGÉ sur `main` le 2026-09-03** (PR #412, merge
 `38f5b04`) après trois tours de revue indépendante (six constats, tous
@@ -258,9 +289,12 @@ regards, il devient le premier champion (micro-live borné).
 
 ## 4 · Prochaine décision, et le livrable qui la permet
 
-**La démonstration du chemin rapide d'intégration continue**, puis
-l'**autorisation de Vincent** sur le plan d'exécution externe : c'est elle
-qui débloque les mesures qui exigent l'exchange, et rien d'autre.
+**Deux décisions de Vincent, indépendantes l'une de l'autre** : l'**autorisation
+du plan d'exécution externe** L3, qui débloque les mesures exigeant
+l'exchange ; et l'**ouverture du mandat de code L4a** sous R6 gelée
+(§2quater.6, lots L4a-1 à L4b), premier chantier de l'approbation humaine,
+dont les preuves de code sont dues après le gel et non avant. Ni l'une ni
+l'autre n'est prise par ce document.
 
 **Le chantier de capacité, mergé les 2026-09-04 et 05.** Le contrôle
 qualité tourne sur le runner auto-hébergé — **zéro minute GitHub** — et
@@ -434,8 +468,10 @@ de la PR #411 sont **tranchés le 2026-09-03** — (1) plafond normatif
 `B_acc ≤ 50 $`, dérivation au-dessus = INEXÉCUTABLE sous plafond ; (2)
 bornes terminales de MVP 1 : 4 semaines live, ≤ 20 ordres non reduce-only,
 capital déposé une seule fois ; PASS / NON TERMINÉ / FAIL arrête le run,
-mise à plat complète, aucune relance sans décision explicite. Aucun
-arbitrage en attente. Ensuite : le GO
+mise à plat complète, aucune relance sans décision explicite. **R6,
+2026-09-10** : A1 à A6 tranchés, N1 à N9 ratifiés, aucun arbitrage en
+attente ; prochains actes de Vincent = autorisation du plan externe L3 et
+ouverture du mandat L4a. Ensuite : le GO
 canary (dépôt ≤ 50 $, après porte pré-live verte), puis le GO driver live
 (MVP 1) ; le GO micro-live M1-C1 (`B0 ≤ 250 $`) seulement si son gate le
 propose, sur un compte distinct.
