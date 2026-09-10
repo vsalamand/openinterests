@@ -46,7 +46,7 @@ class ExchangeDouble:
 
     def __init__(self, *, coin="ETH", script=(), mark_px=MARK_PX,
                  sz_decimals=SZ_DECIMALS, http_raises=None,
-                 unreadable_snapshot=False):
+                 unreadable_snapshot=False, unmatched=()):
         self.coin = coin
         self.mark_px, self.sz_decimals = mark_px, sz_decimals
         if isinstance(script, dict):
@@ -61,6 +61,10 @@ class ExchangeDouble:
             self._script = list(script)
         self._http_raises = http_raises
         self._unreadable = unreadable_snapshot
+        #: LES `cloid` DONT L'ORDRE TRAVERSANT NE TROUVE PERSONNE. C'est
+        #: la réponse que l'exchange rend quand le carnet est vide en
+        #: face : une RÉPONSE, pas une panne, et la scène la déclare.
+        self._unmatched = set(unmatched)
         #: LE CARNET. `resting` par `oid`, ANNULÉS par `oid`, position
         #: nette, exécutions.
         #:
@@ -222,15 +226,40 @@ class ExchangeDouble:
 
     def order(self, coin, buys, qty, px, kind, cloid=None,
               reduce_only=False):
-        """Un ordre limite. Rend un accusé `resting {oid}` — la forme que
-        `read_order_answer` lit comme acceptée-`resting`."""
+        """Un ordre limite.
+
+        `Alo` et `Gtc` REPOSENT — accusé `resting {oid}`. `Ioc` NE REPOSE
+        JAMAIS : il s'exécute dans la réponse, ou il revient non apparié.
+        Rendre `resting` sur un `Ioc` prouverait H sur une forme que
+        l'exchange ne produit pas, et tout ce qui s'appuierait dessus
+        serait vérifié contre une fiction.
+        """
         self.orders.append({"coin": coin, "buys": buys, "qty": qty,
                             "px": px, "kind": kind, "cloid": cloid,
                             "reduce_only": reduce_only})
+        if (kind or {}).get("limit", {}).get("tif") == "Ioc":
+            return self._immediate_or_cancel(coin, buys, qty, cloid)
         self._oid += 1
         self.resting[self._oid] = {"coin": coin, "cloid": cloid, "sz": qty,
                                    "orig": qty, "buys": buys, "px": px}
         answer = _resting(self._oid)
+        self._apply(self._step(cloid), cloid)
+        return answer
+
+    def _immediate_or_cancel(self, coin, buys, qty, cloid):
+        """Un `Ioc` : rempli dans la réponse, ou non apparié."""
+        if cloid in self._unmatched:
+            return {"status": "ok", "response": {"type": "order", "data": {
+                "statuses": [{"error": "Order could not immediately match "
+                                       "against any resting orders."}]}}}
+        self._oid, self._tid, self._time = \
+            self._oid + 1, self._tid + 1, self._time + 1
+        self.position += qty * (1 if buys else -1)
+        self.fills.append({"coin": coin, "px": self.mark_px, "sz": f"{qty}",
+                           "oid": self._oid, "cloid": cloid,
+                           "tid": self._tid, "time": self._time,
+                           "hash": f"0x{self._tid:064x}"})
+        answer = filled(self._oid, qty, self.mark_px)
         self._apply(self._step(cloid), cloid)
         return answer
 
