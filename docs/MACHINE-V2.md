@@ -1,4 +1,4 @@
-# OpenInterests Machine V2 — architecture opérationnelle · GELÉE (R5)
+# OpenInterests Machine V2 — architecture opérationnelle · GELÉE (R6)
 
 2026-09-01. Mandat Vincent 2026-09-01. Chaîne de revue ChatGPT, entièrement
 pré-outcome : **R0 → GO WITH CONDITIONS** (3 conditions : correction
@@ -137,6 +137,65 @@ sizing, son absence de stop, son hash, son protocole et son shadow restent
 strictement inchangés.** Aucun fichier de #407 n'est touché ; le mandat de
 code MVP 0 (§2quater.6) est celui que §2ter.6.4 annonçait.
 
+**R6 (2026-09-10, gelée le même jour ; décision
+produit de Vincent : validation humaine des intentions avant toute
+augmentation du risque ; mandat de conception, aucun code).** Un ajout
+normatif, **§2quinquies Approbation humaine des intentions augmentant le
+risque**, et les alignements qu'il impose dans §2quater, nommés un à un.
+Doctrine : avant chaque action qui augmente le risque, Vincent examine
+une fiche d'intention et l'approuve ou la refuse, décision binaire ;
+toute modification est une intention nouvelle ; silence, erreur ou
+expiration = aucun ordre ; autorisation consommable une seule fois, liée
+exactement à l'intention et à une courte fenêtre ; aucune approbation
+pour une action qui réduit le risque ; tout est conservé. Ce que R6
+change dans §2quater, et rien d'autre : §2quater.2.2 (entrée du canary en
+ordre limite IOC au prix absolu de la fiche, règle du stop déclarée par
+le plan, plafond de propositions, comptage des intentions consommées) ;
+§2quater.2.4 (le GO reste l'acte de financement ; l'entrée reçoit son
+approbation propre ; champs du GO suivant) ; §2quater.2.5 et §2quater.4
+(capital conservé entre deux runs d'acceptation) ; §2quater.2.7 (quatrième
+verdict **NON OUVERT**, classification de chaque critère en quatre
+classes, priorité des verdicts, preuve du rejet sans `oid`) ;
+§2quater.3.2 (approbation obligatoire, aucun commutateur) ; §2quater.3.5
+(intervention définie, approbateur scripté hors live) ; §2quater.3.7 D6 ;
+§2quater.5 et §2quater.6 (lots L4a, mesures de classe C ajoutées à la
+répétition générale L4) ; §1.0bis métrique 7 (coûts de transfert, capital
+conservé compté une fois) ; §2ter.7 par renvoi. **Ajouts normatifs
+numérotés, tous ratifiés par Vincent le 2026-09-10 dans leur formulation présente** : N1 statut NON
+OUVERT ; N2 conservation du capital ; N3 GO suivant à dépôt nul ; N4
+métrique 7 ; N5 comptage des consommations ; N6 seconde intention après
+non-envoi prouvé (option a, ratifiée : admise uniquement après un non-envoi positivement prouvé, avec nouvelle approbation, jamais après un état indéterminé, sans dépasser les budgets) ; N7 preuve absente → NON
+TERMINÉ ; N8 correspondance kills → verdicts ; N9 verdict à deux champs
+et priorité. **Arbitrages tranchés par Vincent le 2026-09-10, tous dans le
+sens recommandé** : A1 bot Telegram dédié ; A2 GO de financement et
+approbation de l'entrée comme deux actes séparés ; A3 stop du canary à
+2 % du prix exécuté, dimensionné sur la position relue ; A4 validité dix
+minutes et trois propositions maximum par run ; A5 double appui
+Approuver puis Confirmer ; A6-1, A6-2, A6-3 — affichage trompeur sous
+jeton compromis, téléphone déverrouillé volé, VPS compromis — **acceptés
+pour le MVP sous compte dédié et plafond `B_acc ≤ 50 $`**, ce plafond
+restant le capital financé et jamais une garantie de perte totale, sans
+autoriser une augmentation future de capital. Chaque valeur ou option
+porte la mention de sa ratification dans le texte. **Corrections de cohérence apportées à la revue du projet du 2026-09-10, sans arbitrage** : prix représentable et portée du notionnel selon le sens (§2quinquies.2–3) ; doctrine, tests et règle d'arrêt de la publication alignés sur la garantie choisie (§2quinquies.1, 5.2, §2quater.6 L4a-1, L4a-2) ; NON OUVERT ne réécrit aucune classe de critère (§2quater.2.7) ; secours humain de sûreté distingué des actions automatiques, jamais retardé, toujours compté (§2quinquies.7, §2quater.3.5, D6). **Corrections de cohérence du second tour de revue du projet, 2026-09-10, sans arbitrage** : fins locales d'intention toutes conservées, avec leur écrivain, leur représentation et leur preuve (§2quinquies.4, 5.1) ; issue d'exchange et issue locale jamais confondues ; classification de C5 à C8 selon le chemin exercé et verdict sans renvoi pour un run sans exécution à preuve requise manquante (§2quater.2.7) ; quantité demandée, quantité exécutée et notionnel réalisé distingués, plancher d'une vente rapporté à la quantité exécutée seulement (§2quinquies.2–3). **Précision rédactionnelle du troisième tour, sans changement de garantie** : dans la table des fins locales, la raison `restart` est distinguée de la raison `fenêtre` — la reprise expire toute intention non consommée sans affirmer que sa fenêtre est close, la preuve étant la ligne `block` de reprise du journal L1 (§2quinquies.4). **Rien d'autre ne change** : §2 à §6,
+§2bis, §2ter.1–2ter.6, §5bis, l'amendement champion R1, V5.2, G.2, la
+Stratégie Positionnement, son protocole et son shadow sont repris à
+l'identique ; aucun fichier de L1, L2 ou L3 n'est touché, et les mesures
+T de classe C prises sous R5 restent valides parce que §2ter.5 et
+§2quater.2.3 n'ont pas bougé d'un octet. R6 remplace R5 (sha256 `87fea039…`, commit `29c86b6`) ; **aucun
+résultat n'est invalidé** — aucun candidat n'a traversé le pipeline V2
+sous R5. **Gelée** : sha256 dans `docs/v5/FREEZE.json`, ligne
+`machine-v2-r6-freeze` dans `PREREGISTRATIONS.jsonl`. **Chaîne de revue
+indépendante**, transmise par Vincent, sept passes sur des objets
+hashés, aucun n'ayant été en vigueur : dossier initial (sha256
+`0401f7f9…`) GO WITH CONDITIONS sur l'orientation, BLOCK sur le gel ;
+addendum 1 (`04f64067…`) ; addendum 2 (`f32249a7…`) ; projet 1
+(`9c9dfa23…`) GO WITH CONDITIONS pour la rédaction consolidée ; projet 2
+(`148acf18…`) ; projet 3 (`e8db79d0…`) GO WITH CONDITIONS pour la
+ratification, note de conception documentaire 4/5 sans revendication de
+preuve d'implémentation ; projet 4 (`96e48984…`) GO pour ratification,
+suivi des décisions de Vincent ci-dessus. Les preuves de code L4 restent
+dues après ce gel, sous un mandat distinct.
+
 ---
 
 ## 1 · Architecture cible
@@ -184,7 +243,7 @@ pré-enregistrements, journal de fills réels) — jamais déclarées.
 | 4 | **R improvement velocity** | variation de (1) entre deux readouts machine consécutifs, rapportée au temps écoulé ; `UNKNOWN` avant deux readouts | readouts machine |
 | 5 | **Capital maximal perdable par verdict** | somme des `capital_max_loss_usd` déclarés à l'entrée de chaque palier S4/S5 du candidat, à la date de son verdict | `REGISTRY.jsonl` |
 | 6 | **Time-to-first-real-fill (machine)** *(R5)* | adoption de Machine V2 (commit `1fe00b3`, 2026-09-01) → **premier fill réel de la machine, toute exposition confondue** — le fill d'entrée du canary l'arrête. C'est l'horloge que R5 raccourcit | journal d'acceptation, journal de fills réels |
-| 7 | **Coût réel d'acceptation, et bilan réel de la machine** *(R5)* | par run d'acceptation (canary, driver) et cumulé : capital déposé, frais et funding payés, P&L net réalisé en dollars, perte maximale subie, durée d'exposition. Consolidé dans le **bilan réel de la machine** = Σ sur tous les comptes réels (acceptation, S4, S5) du capital déposé, des frais et du P&L net en dollars. **Aucune perte, aucun frais, aucun capital réellement exposé n'en disparaît** — la non-preuve stratégique (§2quater.1.2) n'est pas une non-comptabilité | journal d'acceptation + soldes datés (`accountValue` avant / après chaque run) ; `REGISTRY.jsonl` pour `B0` |
+| 7 | **Coût réel d'acceptation, et bilan réel de la machine** *(R5)* | par run d'acceptation (canary, driver) et cumulé : capital déposé, frais et funding payés, P&L net réalisé en dollars, perte maximale subie, durée d'exposition, **coûts de transfert** de dépôt et de retrait constatés sur les soldes datés, jamais présumés nuls *(R6, N1–N4)* ; un capital **conservé** d'un run au suivant sur le même compte d'acceptation (§2quater.4) est compté une fois, attribué au run qui l'a déposé, sa durée d'exposition courant du dépôt au retrait *(R6, N4, ratifié 2026-09-10)*. Consolidé dans le **bilan réel de la machine** = Σ sur tous les comptes réels (acceptation, S4, S5) du capital déposé, des frais et du P&L net en dollars. **Aucune perte, aucun frais, aucun capital réellement exposé n'en disparaît** — la non-preuve stratégique (§2quater.1.2) n'est pas une non-comptabilité | journal d'acceptation + soldes datés (`accountValue` avant / après chaque run) ; `REGISTRY.jsonl` pour `B0` |
 
 **Séparation, dérivée de la North Star.** La métrique 1 est en unités de
 `R` sur les fills de **candidats** : le canary et le driver n'ont pas de
@@ -974,7 +1033,7 @@ conception, nouvelle version — jamais un contournement dans le code.
 
 | Chemin | Séquence | Ce qui l'arrête |
 |---|---|---|
-| **Exécution** | R4 → revue → décision Vincent (rendue : R5, roadmap MVP) → mandat de code MVP 0 (§2quater.6 : transport supersédé, port / `execution.py` modifiés, tests rouges d'abord, invariants #407 maintenus, coupe-circuit, surveillance, porte pré-live) → preuves hors ligne (suite, campagne de pannes, mutations) → sonde testnet de la classe C (§2ter.5) et sonde de mise à plat → porte pré-live → **canary réel (MVP 0, §2quater.2)** → driver (MVP 1, §2quater.3 : paper, testnet ≥ 7 j, live). Les 7 j testnet et 14 j de parité de V5.2 §12.1 / §S3.6 restent une précondition **du candidat**, pas du canary (§2quater.2.3) | tout test rouge ; toute propriété de classe C non mesurée ; tout fichier #407 modifié hors mandat ; tout dépôt sans GO Vincent ; tout état INDÉTERMINÉ résiduel au terme du canary |
+| **Exécution** | R4 → revue → décision Vincent (rendue : R5, roadmap MVP) → mandat de code MVP 0 (§2quater.6 : transport supersédé, port / `execution.py` modifiés, tests rouges d'abord, invariants #407 maintenus, coupe-circuit, surveillance, porte pré-live) → preuves hors ligne (suite, campagne de pannes, mutations) → sonde testnet de la classe C (§2ter.5) et sonde de mise à plat → porte pré-live → approbation de l'entrée (§2quinquies) → **canary réel (MVP 0, §2quater.2)** → driver (MVP 1, §2quater.3 : paper, testnet ≥ 7 j, live). Les 7 j testnet et 14 j de parité de V5.2 §12.1 / §S3.6 restent une précondition **du candidat**, pas du canary (§2quater.2.3) | tout test rouge ; toute propriété de classe C non mesurée ; tout fichier #407 modifié hors mandat ; tout dépôt sans GO Vincent ; tout état INDÉTERMINÉ résiduel au terme du canary |
 | **Candidat** | décision Vincent sur la proposition de remplacement après invalidation (« R4/remplacement » dans le mandat : `docs/machine/R4-DIFF-PROPOSE.md` sur la branche non fusionnée `claude/machine-v2-e0-harness-alignment` — **absente de `main`, non gelée, sans effet** ; son adoption éventuelle serait une révision hashée distincte, postérieure à celle-ci) et correction du collecteur de funding (sur `main`, `research/exp1/m1data.py:89` lit un taux absent comme `0.0` ; aucune correction n'est fusionnée) → nouveau T0 → crash-test → validation technique. **Hors chemin critique du premier vrai fill depuis R5** (§2quater.5 : MVP 3) | **aucun vrai fill de candidat sans candidat V2 admissible** : exécutable (§2bis), gelé sous V2, S2 PASS, S3 PASS, GO Vincent. Les seules expositions réelles hors candidat sont les expositions d'acceptation de §2quater — canary et driver, sous leur contrat propre, jamais une preuve |
 
 **Les deux chemins ne se croisent qu'au GO d'un candidat** : un candidat
@@ -1094,8 +1153,8 @@ ensuite réussi.
    mesuré 0,06 bp le 2026-08-31 ; instancié dans le plan) ; **un** ordre
    d'ouverture au **notionnel minimal praticable** = le plus petit multiple
    du pas `szDecimals` dont le notionnel au prix de marque lu est ≥ 10 $
-   (§2ter.5, classe A) ; une protection reduce-only (stop) posée dès
-   l'accusé d'ouverture ; une sortie reduce-only dimensionnée sur la
+   (§2ter.5, classe A), **envoyé comme ordre limite IOC au prix absolu de la fiche d'intention approuvée**, rendu représentable par la règle officielle de précision avant affichage et hash (§2quinquies.2 ; R6) — jamais par le chemin `market_open` du transport gelé, dont le prix se forme hors du journal, à partir du mid lu par le SDK ; une protection reduce-only (stop) posée dès
+   l'accusé d'ouverture, **à la règle de déclenchement déclarée par le plan** (R6 ; arbitrage A3, ratifié 2026-09-10 : la règle 2 % du prix exécuté de §2quater.3.2, dimensionné sur la position relue) ; une sortie reduce-only dimensionnée sur la
    position relue ; puis le protocole complet de mise à plat §2ter.2.6
    *(a)–(g)* exécuté **comme étape terminale, même à inventaire vide**.
    **Sens : LONG uniquement**, levier réglé `L = 1`
@@ -1103,10 +1162,10 @@ ensuite réussi.
    la perte d'une position **même non protégée** est bornée par son
    notionnel (prix → 0), ce qu'aucun short ne garantit — c'est ce qui
    rend la fenêtre non protégée de §2quater.2.8 bornée par construction.
-   `E_max` = un ordre au notionnel minimal. **Au plus deux intentions d'ouverture par
-   run**, la seconde seulement si la première est positivement établie de
-   classe *Rejeté* (§2ter.4.2) et réconciliée ; tout autre état = arrêt,
-   flat + BLOCK (§2ter.2.6).
+   `E_max` = un ordre au notionnel minimal. **Au plus deux intentions d'ouverture *consommées* par
+   run** (§2quinquies.4 ; R6, N5, ratifié 2026-09-10), la seconde seulement si la première est positivement établie de
+   classe *Rejeté* (§2ter.4.2) et réconciliée — ou, **sous N6-a, ratifié 2026-09-10**, consommée et non envoyée avec la preuve de §2quinquies.5.4, avec une nouvelle approbation ; **jamais après un INDÉTERMINÉ** ; tout autre état = arrêt,
+   flat + BLOCK (§2ter.2.6). Le nombre de **propositions** par run est plafonné par le plan (arbitrage A4, ratifié 2026-09-10 : trois).
 3. **Attentes supprimées, preuves conservées.** Les 14 jours de parité,
    les ≥ 5 signaux, les 7 jours propres après fix et les 7 jours de testnet
    sans intervention (§S3.6, V5.2 §12.1) protègent une **stratégie** : ils
@@ -1139,11 +1198,7 @@ ensuite réussi.
    cet ordre : *(i)* `CANARY-PLAN.json` — instrument, taille, `B_canary`,
    réseau, compte, kills, séquence — hashé, publié, pré-enregistré
    (`exploratory: true`, `fixed_by` = commit du plan) **avant tout dépôt** ;
-   *(ii)* un **GO Vincent** explicite : un fichier d'autorisation portant le
-   hash du plan et le montant à déposer, journalisé ; l'exécuteur **refuse**
-   d'envoyer si le hash autorisé ≠ hash du plan. **Le financement réel est
-   interdit avant ce GO.** Aucun dépôt, aucune clé, aucun ordre sous R5
-   même.
+   *(ii)* un **GO Vincent** explicite, **acte de financement et d'ouverture du run** : un fichier d'autorisation mergé sur `main`, portant le hash du plan, le montant à déposer (`deposit_amount`), une fenêtre `not_before` / `not_after` en UTC couvrant le dépôt, la porte rejouée et la première proposition, et, pour un run qui suit un run `NON OUVERT` sur le même compte, `deposit_amount = 0`, le solde attendu `expected_balance` égal au dernier `accountValue` lu et daté, et l'identifiant du run précédent (R6, N3, ratifié 2026-09-10) ; l'exécuteur **refuse** d'envoyer si le hash autorisé ≠ hash du plan, et le C3 du run compare la lecture au solde attendu, tout écart inexpliqué valant FAIL avant tout ordre. **Le financement réel est interdit avant ce GO.** *(iii)* **l'approbation de l'entrée**, acte distinct, par la fiche d'intention de §2quinquies (R6 ; arbitrage A2, ratifié 2026-09-10 : deux actes, jamais fusionnés — le GO précède le dépôt, la fiche suit la porte rejouée et porte des valeurs datées de l'instant). Aucun dépôt, aucune clé, aucun ordre sous R6 même.
 5. **Capital.** `B_canary` = le capital déposé sur le compte d'acceptation,
    engagé et entièrement perdable, **≤ 50 $ — plafond normatif de
    §2quater.4** ; dérivé mécaniquement dans le plan, jamais choisi : `B_canary ≥ notionnel_min ×
@@ -1160,7 +1215,7 @@ ensuite réussi.
    dans la métrique 7 toujours. Mêmes
    trois niveaux qu'en §2bis.1.2 — structure du dépôt / règle interne de
    pilotage / résiduel non borné — et aucune garantie absolue. Retrait après
-   verdict, ou conservation sur le même compte pour le driver (§2quater.4).
+   verdict, ou conservation sur le même compte pour le driver **ou pour un run suivant du canary** (§2quater.4 ; R6, N2, ratifié 2026-09-10).
 6. **Kills propres, évalués à la cadence de la surveillance** — chaque
    « flat + BLOCK » ci-dessous est le protocole §2ter.2.6 entier
    (§2quater.0) : position ou ordre hors plan (coin ≠ instrument, taille >
@@ -1174,12 +1229,68 @@ ensuite réussi.
    ordonner flat + BLOCK (§2ter.2.6), jamais créer un fait d'exchange
    (§2ter.2.5). Coupe-circuit armé → aucune intention non reduce-only ne
    part (§2ter.2.6 *(a)*).
-7. **Critères d'acceptation terminaux et verdict.** Trois verdicts, et
-   seulement trois : **PASS** ssi C1–C14 sont tous établis ; **FAIL** si
-   un critère est positivement contredit (fill orphelin, ordre hors plan
-   au transport, écart comptable inexpliqué, action hors plan) ; **NON
-   TERMINÉ** si un état `UNKNOWN` / INDÉTERMINÉ subsiste (BLOCK maintenu,
-   escalade Vincent). Jamais « PASS avec réserve ». Publiés dans
+7. **Critères d'acceptation terminaux et verdict.** Quatre verdicts, et
+   seulement quatre (R6 : le quatrième, **NON OUVERT**, est N1,
+   ratifié 2026-09-10 ; le reste précise R5 sans le contredire, N7–N9,
+   ratifiés le même jour). **Chaque critère C1–C14 est d'abord classé**, un à un,
+   dans exactement une des quatre classes : **établi** ; **contredit**
+   (un fait positif le nie : fill orphelin, ordre hors plan au transport,
+   écart comptable inexpliqué, action hors plan, protection non établie
+   au-delà d'une cadence, aller-retour non clos à 24 h) ; **inconnu** (un
+   état `UNKNOWN` / INDÉTERMINÉ empêche de le classer) ; **non établi**
+   (preuve absente sans contradiction ni inconnu : critère non exercé,
+   rapport non produit, run arrêté avant). Une preuve absente n'est
+   jamais requalifiée en contradiction, ni l'inverse. Puis le verdict, par
+   **priorité** : *(1)* un critère **inconnu** → **NON TERMINÉ**, BLOCK
+   maintenu, escalade Vincent ; *(2)* sinon, un critère **contredit** →
+   **FAIL** ; *(3)* sinon, un critère **requis** est **non établi** →
+   **NON TERMINÉ** (N7 : preuve absente, BLOCK maintenu au terme comme
+   tout run, sans escalade obligatoire) — **requis** = C1 à C14 si une
+   exécution a eu lieu ; sans exécution, C1, C2, C3, C9, C11, C12, C13,
+   C14, plus chacun de C4, C5 et C10 **s'il a été exercé** ; *(4)* sinon,
+   une exécution a eu lieu et tout est établi → **PASS** ; *(5)* sinon —
+   aucune exécution, aucun inconnu, aucune contradiction, tous les requis
+   établis — → **NON OUVERT** (N1). Ainsi le cas « zéro fill, aucun
+   inconnu ni contradiction, une preuve requise manquante » rend NON
+   TERMINÉ par *(3)*, sans renvoi. **Le verdict ne réécrit jamais une
+   classe** : chaque critère garde celle que le chemin effectivement
+   exercé lui donne — C9 est établi par ses deux lectures, C13 par
+   l'absence d'inconnu, C14 par le rapport publié, C4 par un `target`
+   durable précédant l'appel même si l'ordre a été rejeté, **C5 par une
+   association `cloid ↔ oid` durable si un accusé avec `oid` a été reçu,
+   même réconcilié à zéro fill**, C10 par une comptabilité rapprochée à
+   zéro fill, la partie protocole de C8 par la mise à plat terminale
+   exécutée même à inventaire vide (§2quater.2.2). Un critère dont le
+   chemin n'a pas été parcouru — sans fill : C6, C7, la neutralisation
+   d'un ordre vivant de C8, et C5 si aucun accusé avec `oid` n'existe —
+   est marqué **non exercé**, sous-classe de « non établi » qui ne
+   disqualifie pas un run sans exécution ; aucun critère n'est regroupé
+   par avance. **Le verdict a deux champs** (N9) : le
+   verdict lui-même, et la liste des constats — chaque contradiction,
+   chaque inconnu, chaque preuve absente, avec son critère — de sorte
+   qu'un fait ne disparaît jamais derrière le verdict : un run NON TERMINÉ
+   qui porte une contradiction ne devient jamais PASS, et devient FAIL si
+   l'inconnu se résout par un fait d'exchange. **Kills** (N8) : chaque
+   kill de §2quater.2.6 est un fait classé — position ou ordre hors plan,
+   protection non établie, aller-retour non clos : **contredit** ;
+   `unknownOid` ou `UNKNOWN` persistant : **inconnu**. **Aucune exécution**
+   se prouve, jamais par vacuité : *(a)* chaque intention consommée est,
+   soit non envoyée avec la preuve de §2quinquies.5.4, soit rejetée
+   positivement à l'envoi — `statuses[i].error` **sans `oid`**, §2ter.4.2
+   *(i)*, journalisée `closed rejected` **sans `oid`** ; il n'existe alors
+   aucun `oid` à rapprocher, et aucun n'est inventé —, soit accusée avec
+   `oid` et réconciliée à zéro fill par cet `oid` ; *(b)* les deux lectures
+   finales de C9 sont **exploitables** (§2ter.3.4 : une ligne sans `oid`
+   ou sans coin rend la lecture inutilisable, donc inconnue), montrent une
+   position nulle et **aucun fill d'`oid` inconnu du journal** (§2ter.3.3 :
+   un tel fill rendrait le coin INDÉTERMINÉ, donc la classe inconnu) ;
+   *(c)* aucun critère inconnu. Un run NON OUVERT publie son rapport avec
+   **la classe réelle de chacun des quatorze critères**, en distinguant
+   les critères requis pour ce verdict, les critères exercés et établis
+   par ailleurs, et les critères non exercés, les intentions proposées,
+   décidées, consommées,
+   non envoyées prouvées, rejetées, et la métrique 7 renseignée, coûts de
+   transfert compris. Jamais « PASS avec réserve ». Publiés dans
    `CANARY-REPORT.json` hashé (journal d'acceptation joint), chaque
    critère avec son **niveau de preuve** (§2quater.0) : **M** est ce que le
    canary observe ; les H et T sont ses préalables (point 3), rappelés ici
@@ -1206,7 +1317,7 @@ ensuite réussi.
    §7.2.8 : jamais dans l'arbre des crons, tête prouvée non déplacée), avec
    un journal hors de l'arbre git (chemin obligatoire, #407). Un canary
    FAIL ou NON TERMINÉ se rejoue sous un **nouveau plan hashé** et un nouveau
-   GO — jamais en retouchant le plan en cours.
+   GO — jamais en retouchant le plan en cours. Un canary **NON OUVERT** se rejoue sous un **nouveau GO** ; le même plan hashé reste admis, le capital conservé est constaté, aucun budget d'un run ne se reporte sur le suivant, et aucune consommation n'est effacée du rapport (R6, N1, N3).
 
 8. **Frontières d'exposition, et la fenêtre non protégée — reconnue, bornée,
    jamais revendiquée.** Aucune primitive documentée de l'exchange
@@ -1263,7 +1374,7 @@ ensuite réussi.
 | sortie / retournement | croisement opposé → mise à plat reduce-only de la position relue, réconciliation, **puis** entrée opposée à la décision suivante — un retournement est deux ordres réconciliés, jamais un ordre net |
 | protection | stop reduce-only à déclenchement sur le prix de marque, à `prix d'entrée × (1 − 2 %)` pour un LONG, `× (1 + 2 %)` pour un SHORT, posé dès l'accusé d'entrée, **jamais déplacé** ; remplacement d'un stop : poser, obtenir l'accusé accepté, puis annuler l'ancien (#409, constat conservé comme règle) ; stop déclenché → flat jusqu'au **prochain croisement**, dans n'importe quel sens |
 | données manquantes | fenêtre de 200 bougies closes non contiguë, dernière bougie close absente, lecture illisible ou horloge de bougie incohérente → **aucune décision**, position et stop conservés, ligne `UNKNOWN` journalisée — jamais FLAT ; > 3 décisions consécutives sans donnée = incident |
-| approbation humaine | commutateur journalisé à chaque décision. ON → une **entrée** attend une approbation Vincent journalisée, caduque à la décision suivante ; sorties, stops et mises à plat **n'attendent jamais**. OFF → automatique. **Défaut ON au premier live** |
+| approbation humaine | **obligatoire, sans commutateur** (R6, §2quinquies) : toute intention augmentant le risque — entrée, ré-entrée après stop, seconde jambe d'un retournement — est une **fiche** proposée, décidée et consommée selon §2quinquies ; en `live`, l'approbateur est Vincent seul, par Telegram ; en `paper` et `testnet`, une politique scriptée pré-enregistrée `policy:<hash>` est admise, jamais en `live` (refus structurel, testé comme l'injection synthétique) ; validité d'une fiche ≤ l'instant de la décision suivante et ≤ `W` de `DRIVER.json` ; sorties, stops, mises à plat et première jambe d'un retournement **n'attendent jamais** (§2quinquies.6) |
 | injection synthétique | signal injecté autorisé **hors ligne et sur testnet seulement** ; refus structurel sur mainnet (testé) ; chaque signal injecté marqué comme tel dans le journal et exclu du tracking |
 | identité | `strategy_id = driver-ema-v1`, `version = 1`, hash = sha256 de `DRIVER.json` (ces paramètres, instanciés), pré-enregistré (`exploratory: true`) **avant le premier run paper** ; toute modification = `driver-ema-v2`, nouveau hash, journal du v1 clos — aucune stratégie mutable en production |
 
@@ -1298,7 +1409,7 @@ ensuite réussi.
      retournement — obtenu par injection ; données manquantes exercées ;
    - **testnet → live** : **≥ 7 jours sans intervention** (V5.2 §12.1,
      conservé : c'est la preuve de fonctionnement non surveillé, qui réduit
-     le risque du live) avec **≥ 10 cycles complets** (injectés admis) dont
+     le risque du live ; **intervention** au sens de §2quinquies.7 — R6 : toute action opérateur autre qu'approuver ou refuser une fiche, tout ordre manuel, tout `unblock` hors le GO du run ; les actions de sûreté **automatiques** n'en sont jamais ; un **secours humain** de sûreté, jamais retardé, **compte** comme intervention) ; **approbateur** : la politique scriptée admise pour le volume de cycles, **plus** le chemin humain exercé par Vincent sur testnet — au moins trois approbations, un refus, un silence, un clic tardif, un double clic (§2quinquies.7) avec **≥ 10 cycles complets** (injectés admis) dont
      ≥ 2 non injectés, ≥ 1 retournement et ≥ 1 sortie par stop ; **≥ 1
      redémarrage avec position ouverte** (exposition et protection
      retrouvées — c'est ici que cette propriété se prouve, pas sur mainnet) ;
@@ -1337,7 +1448,7 @@ ensuite réussi.
 | D3 | performance agrégée publiée **comme diagnostic du système**, avec la mention « aucune interprétation » — jamais un résultat, jamais comparée à un candidat |
 | D4 | journal réconcilié avec Hyperliquid : chaque fill de `userFills` du compte attribué à une intention par `oid`, **zéro orphelin**, zéro désaccord |
 | D5 | redémarrage avec position ouverte : **T obligatoire** (point 5) ; en live, non provoqué — s'il survient, exposition et protection retrouvées depuis le journal sans ordre nouveau, sinon le critère est porté par T |
-| D6 | zéro action hors gate (toute action manuelle = incident journalisé) |
+| D6 | zéro action hors gate ; **approuver ou refuser une fiche d'intention (§2quinquies) est une action de gate** ; toute autre action manuelle = incident journalisé, **un secours humain de sûreté compris** — jamais retardé, toujours compté (R6, §2quinquies.7) |
 | D7 | mise à plat terminale §2ter.2.6 et état final prouvé comme C9 ; retrait ou conservation du solde déclaré |
 | D8 | rapport hashé, `DATA-EPOCHS.md` porte la fenêtre du driver, `PILOTAGE.md` rafraîchi, métrique 7 renseignée ; aucune ligne dans `REGISTRY.jsonl`, `LOOKS.jsonl`, `MACHINE-FACTS.jsonl` |
 
@@ -1360,7 +1471,7 @@ dérivation de §2quater.2.5 qui rend un montant > plafond rend le run
 pipeline. `B_acc` est **jamais augmenté** : un réapprovisionnement est un
 nouveau run, avec sa propre ligne pré-enregistrée et son propre GO, sous le
 même plafond. Aucun transfert pendant un run hors le dépôt initial et le
-retrait final. Enveloppe §5 : `B_acc + Σ B0 ≤ 500 $`. Mêmes trois niveaux
+retrait final. **Entre deux runs d'acceptation sur le même compte**, le solde est **conservé** sans transfert ; le run suivant le constate à son C3 contre le solde attendu déclaré par son GO, et la métrique 7 le compte une fois (R6, N2, N3, ratifiés 2026-09-10). Enveloppe §5 : `B_acc + Σ B0 ≤ 500 $`. Mêmes trois niveaux
 que §2bis.1.2 ; aucune affirmation qu'un utilisateur ne peut pas perdre plus
 que son collatéral.
 
@@ -1368,7 +1479,7 @@ que son collatéral.
 
 | MVP | Objet | Entrée | Sortie | Gouvernance |
 |---|---|---|---|---|
-| **0 — canary** | un aller-retour réel prouvé (§2quater.2) | mandat de code §2quater.6, sonde testnet, porte pré-live, GO Vincent | C1–C14 PASS | aucune stratégie |
+| **0 — canary** | un aller-retour réel prouvé (§2quater.2) | mandat de code §2quater.6, sonde testnet, porte pré-live, GO Vincent, approbation de l'entrée (§2quinquies) | C1–C14 PASS ; sinon NON OUVERT / NON TERMINÉ / FAIL, toujours terminal (§2quater.2.7) | aucune stratégie |
 | **1 — bot minimal** | `driver-ema-v1` en paper, testnet, live (§2quater.3) | canary PASS | PASS (D1–D8) / NON TERMINÉ (horizon 4 sem. ou 20 ordres) / FAIL — toujours terminal (§2quater.3.6) | identifiant, version, règles figées, hash, attribution univoque — **et rien de plus** |
 | **2 — catalogue et orchestration** | plusieurs stratégies et instruments, activation paper/live configurable, allocation, comparaison, instances centralisées | MVP 1 PASS | *à définir par une révision hashée ultérieure* | différé |
 | **3 — recherche et apprentissage** | génération et sélection de candidats, stress, champion/challenger, apprentissage, optimisation, anti-leakage / overfit / contamination | fonctionnement réel de MVP 0–2 | — | **c'est §2–§6, §2bis, §5bis, tels quels** : différés, non modifiés |
@@ -1404,7 +1515,10 @@ est-il implémentable fail-closed, hors ligne, sans casser P1–P8 ? ».
 | **L1 · identité** | supersession du port et du transport : rapprochement par `oid`, `orderStatus(cloid)`, association `cloid ↔ oid` journalisée, taxonomie §2ter.4 fermée (`UNKNOWN` par défaut), `cancelByCloid` aux trois issues — point 1 ci-dessous | le contrat §2ter.2–2ter.4 tient-il hors ligne, fail-closed ? | 6 | tests rouges d'abord clause par clause, puis verts ; campagne de pannes P1/P8 étendue à l'`ack` et au stop ; mutations régénérées, 0 survivante | **P1–P8 toutes vertes à l'identique**, ou remplaçant nommé avec sa raison | toute P1–P8 non verte, toute mutation survivante, tout fichier #407 modifié hors périmètre → pas de L2 |
 | **L2 · mise à plat et coupe-circuit** | protocole §2ter.2.6 *(a)–(g)* ; coupe-circuit armé par défaut ; surveillance minimale (heartbeat, position sans stop) ; les trois constats de #409 en tests rouges — point 2 | la machine peut-elle neutraliser avant de déclarer plat, et rester armée sur toute panne ? | 7 | les six frontières F1–F6 (§2quater.2.8) rejouées en campagne de pannes : chacune finit en réconcilié ou en BLOCK, jamais en « plat » présumé ; absent / illisible / tronqué = armé | P1–P8 + L1 | toute frontière sans issue BLOCK/réconcilié, tout « plat » sans *(f)* → pas de L3 |
 | **L3 · sonde testnet et porte** | classe C (C1a–d, C2, C3, C4a–c), sonde de mise à plat (accusé perdu provoqué, redémarrage avec position), porte pré-live (retrait tenté, refus structuré, `UNKNOWN` reconstruit) — points 3–4 ; plan de déploiement VPS soumis à part — point 5 | l'API réelle se comporte-t-elle comme documenté là où l'exécuteur en dépend ? | 6 | mesures publiées (commit, run, réseau, compte public, date) ; C1, C2, C4 passent ; C3 opérable ; porte verte | L1 + L2 inchangés (bytes) | C1, C2 ou C4 échoue → retour en conception, nouvelle version hashée, pas de L4 ; C3 inopérable → conception |
-| **L4 · runner canary** | `CANARY-PLAN.json` hashé, mécanisme de GO par hash, journal d'acceptation hors arbre, `CANARY-REPORT.json` C1–C14, métriques 6–7 — point 3 ci-dessous | le run est-il exécutable et rapportable de bout en bout sans opérateur ? | 6, 7 | **répétition générale sur testnet** produisant un rapport C1–C14 complet (niveau T) ; refus prouvé sur hash divergent | L1–L3 inchangés | rapport incomplet ou un `UNKNOWN` résiduel → pas de demande de GO |
+| **L4a-1 · registre d'intentions et fiche** *(R6)* | `intentions.jsonl` et `decisions.jsonl`, un écrivain chacun, chaînés, hors arbre ; fiche à champs fermés et hash canonique ; machine d'état §2quinquies.4 ; ancrage du journal L1 à la consommation | une intention peut-elle être proposée, décidée, publiée, consommée une fois et jamais envoyée autrement, hors ligne ? | 7 | campagne de pannes à chaque écriture : aucun `target` sans `consommée` durable, aucune `consommée` sans `approuvée` **et** `publiée` ; deux processus, une seule consommation ; aucune proposition n'efface une intention `consommée` sans `issue` ; chaque fin locale — expirée, invalidée, non envoyée — relue et dérivable des seuls fichiers ; `fsync` préalable à la publication bloqué ou levant chez le récepteur → aucune consommation ; `fsync` de la ligne `publiée` elle-même bloqué après ligne visible → consommation admise, la décision étant durable | L1–L3 inchangés (bytes) | toute mutation survivante, tout `target` sans consommation durable → pas de L4a-2 |
+| **L4a-2 · récepteur Telegram** *(R6)* | service systemd utilisateur en long polling, six conditions de §2quinquies.8, ligne `publiée` après `fsync` et synchronisation du répertoire, même procédure à la reprise ; aucun import de L1, L2, du runner ni du SDK | un clic authentifié peut-il devenir une décision durable, et rien d'autre ? | 7 | chaque condition altérée une à une → zéro ligne ; double clic, clic tardif, message ancien, identité inconnue ; reprise avec décision non publiée et `fsync` en échec → aucune publication | L1–L3 inchangés | toute écriture hors des trois événements `approuvée`, `refusée`, `publiée`, tout import interdit → pas de L4a-3 |
+| **L4a-3 · port L4 et câblage** *(R6)* | port propre au runner : ordre limite IOC au prix absolu de la fiche par le signataire partagé, `expires_after = not_after` posé avant l'appel signé et remis à `None` dans un `finally`, aucun refus de fenêtre dans le port ; reduce-only par le chemin gelé | le prix approuvé est-il le prix envoyé, et l'expiration jamais laissée posée ? | 6, 7 | prix envoyé = prix de la fiche sur la doublure ; `expires_after is None` sur tout chemin, annulations et sorties comprises ; aucun `threading` / `asyncio` / `concurrent` dans le runner, le port et le récepteur | L1–L3 inchangés (bytes) | tout écart de prix, toute expiration résiduelle → pas de L4b |
+| **L4b · runner canary** | `CANARY-PLAN.json` hashé, GO par hash (§2quater.2.4), journal d'acceptation hors arbre, `CANARY-REPORT.json` C1–C14 à quatre verdicts, métriques 6–7 — point 3 ci-dessous | le run est-il exécutable et rapportable de bout en bout **sans opérateur après l'autorisation** — l'attente d'approbation est un état, pas une intervention (R6) ? | 6, 7 | **répétition générale sur testnet** produisant un rapport C1–C14 complet (niveau T) avec un refus, une expiration, un clic tardif, un hash divergent et une approbation ; refus prouvé sur hash divergent ; **deux mesures de classe C ajoutées ici, pas à L3** (R6) : forme de la réponse à une action rejetée pour `expiresAfter` périmé, forme de la réponse à un IOC sans contrepartie | L1–L3 et L4a inchangés | rapport incomplet ou un `UNKNOWN` résiduel → pas de demande de GO |
 | **GO** | décision Vincent : plan pré-enregistré, montant ≤ plafond | — | — | dépôt, canary mainnet (M), rapport | — | FAIL / NON TERMINÉ → nouveau plan hashé, nouveau GO |
 
 1. **Supersession du transport et du port** (§2ter.6) : rapprochement des
@@ -1453,6 +1567,352 @@ est-il implémentable fail-closed, hors ligne, sans casser P1–P8 ? ».
 **Le verdict du mandat** : la porte pré-live verte et les mesures de
 classe C publiées ouvrent la **décision de financement** de Vincent (GO
 canary, montant). Rien d'autre ne l'ouvre.
+
+---
+
+## 2quinquies · Approbation humaine des intentions augmentant le risque (R6 — normatif)
+
+*Objet : conditionner toute action qui augmente le risque à une décision
+humaine binaire, consommable une seule fois, liée exactement à une
+intention et à une courte fenêtre — sans affaiblir le fail-closed, sans
+retarder une action qui réduit le risque, sans toucher un octet de L1, L2
+ou L3. Décision produit de Vincent (2026-09-10). Cette section instancie
+la doctrine pour le canary (§2quater.2) et le driver (§2quater.3) ;
+l'instanciation pour un micro-live S4 relève de MVP 3 et n'est pas écrite
+ici. Métriques protégées (§1.0bis) : 7 ; la 6 est surveillée, un lot de
+délai déclaré. Convention : « flat + BLOCK » = §2ter.2.6 entier
+(§2quater.0). Les arbitrages A1 à A6 et les ajouts N1 à N9 ont été tranchés par
+Vincent le 2026-09-10, après verdict indépendant GO pour ratification.*
+
+### 2quinquies.1 Doctrine, testable
+
+1. **Aucune intention non reduce-only ne part sans une fiche proposée,
+   approuvée, publiée et consommée**, dans cet ordre. `proposée`, la
+   décision et `consommée` sont **durables** avant l'étape suivante ;
+   `publiée` est la **preuve** de la durabilité de la décision, non une
+   étape à rendre durable elle-même (§2quinquies.5.2). *Testable* : sous
+   panne injectée à chaque écriture, aucun `target` non reduce-only
+   n'apparaît dans le journal L1 sans ligne `consommée` durable qui le
+   précède, et aucune `consommée` sans `approuvée` et `publiée` lisibles.
+2. **Décision binaire** : approuver ou refuser. Aucune modification
+   discrétionnaire : tout champ changé rend un autre hash, donc une autre
+   intention, et invalide la précédente.
+3. **Silence, erreur ou expiration = aucun ordre.** Registre absent,
+   illisible, tronqué, hash divergent, fenêtre close, identité inconnue,
+   publication absente : chacun rend « aucun ordre » **tant que la
+   consommation n'a pas eu lieu**. Après `target`, le sort de l'ordre est
+   celui de L1 et l'expiration ne s'applique plus (§2quinquies.5.4) : ce
+   chemin est prévu, pas exclu. *Testable* : chaque condition altérée une
+   à une **avant consommation** → zéro `target`.
+4. **Une consommation par intention**, jamais rejouée, y compris après un
+   redémarrage.
+5. **Aucune approbation pour une action qui réduit le risque**
+   (§2quinquies.6), et **aucune approbation ne résout un inconnu** : un
+   état `UNKNOWN` / INDÉTERMINÉ ne se lève que par un fait d'exchange
+   (§2ter.2.5, inchangé).
+6. **Tout est conservé** : propositions, décisions, publications,
+   expirations, consommations, issues, dans des registres append-only
+   hors de l'arbre git, comme le journal L1.
+
+### 2quinquies.2 La fiche d'intention
+
+Un objet JSON à champs fermés — liste blanche exacte, tout champ hors
+liste est un refus — et hash canonique sha256 hors champ `hash`. Le champ
+« perte maximale » **n'existe pas** dans le schéma.
+
+| Champ | Canary | Driver |
+|---|---|---|
+| réseau, compte | `mainnet` explicite ou `testnet` ; adresse publique | idem |
+| actif, sens | BTC, LONG seul | BTC, LONG ou SHORT |
+| type d'ordre, prix | **ordre limite IOC au prix absolu** = prix de marque lu et daté à la proposition × (1 + 0,5 %) à l'achat, × (1 − 0,5 %) à la vente, **rendu représentable avant affichage et hash** par la règle officielle de précision — au plus cinq chiffres significatifs, au plus `6 − szDecimals` décimales, un entier toujours admis (classe A, lue le 2026-09-10) — **arrondi vers le bas à l'achat, vers le haut à la vente**, de sorte que le prix envoyé reste dans la borne ; règle déterministe, appliquée une fois à la proposition, jamais modifiée après approbation ; ce prix représentable est celui de la fiche, du hash et de l'ordre | idem, règle d'entrée de §2quater.3.2, rendue représentable de la même façon |
+| validité | `not_before`, `not_after` en UTC `Z` ; durée `W` fixée par le plan (A4, ratifié 2026-09-10 : dix minutes) | idem ; `not_after` ≤ instant de la décision suivante |
+| taille | **quantité demandée**, exacte, du plan — la seule borne que le type d'ordre tient dans les deux sens : la **quantité exécutée** lui est inférieure ou égale, un IOC pouvant se remplir en partie (P7). **Notionnel à remplissage complet** = quantité demandée × prix limite, daté, **estimation affichée**. Ce que la limite borne est le **prix unitaire** : à l'achat, prix moyen ≤ limite, donc **notionnel réalisé ≤ quantité demandée × limite**, plafond tenu même en remplissage partiel ; à la vente, prix moyen ≥ limite, donc **notionnel réalisé ≥ quantité exécutée × limite** — plancher **à quantité exécutée donnée** seulement, jamais rapporté à la quantité demandée. Le notionnel réalisé est Σ (prix × taille) des fills par `oid` | notionnel minimal praticable, quantité demandée exacte ; mêmes portées selon le sens |
+| risque jusqu'au stop | \|prix limite − stop\| × quantité demandée + frais estimés : **estimation à remplissage complet et au prix limite**, avec la mention « au déclenchement, prix de fill non garanti » ; le stop réel se dimensionne sur la **position relue** (P7), donc sur la quantité exécutée ; pour une vente, une exécution meilleure que la limite rend le risque par unité proportionnellement plus grand | idem |
+| capital financé exposé | `B_canary` déposé, ≤ 50 $ | `B_acc`, ≤ 50 $ |
+| risque résiduel non borné | LONG à L = 1 : borné par le notionnel, hors résiduel exchange (§2bis.1.2) | SHORT : `NON BORNÉ` ; LONG : comme le canary |
+| stop | règle déclarée par le plan (A3, ratifié 2026-09-10 : 2 % du prix exécuté, dimensionné sur la position relue) | prix d'entrée × 0,98 ou × 1,02, dimensionné sur la position relue |
+| objectif | `AUCUN OBJECTIF FIXE` | `AUCUN OBJECTIF FIXE` ; sortie au croisement opposé |
+| rendement / risque attendu | `NON DÉFINI` | `NON DÉFINI` |
+| frais, financement | 2 × taker au barème daté ; funding au taux lu, daté ; durée < 24 h | idem ; durée `NON DÉFINIE`, funding donné par heure, jamais en total |
+| exposition totale après exécution | **estimation** = notionnel à remplissage complet ; la valeur réelle est le notionnel réalisé, ≤ l'estimation à l'achat, et à la vente ≥ quantité exécutée × limite sans autre borne que la quantité demandée et le marché ; aucune autre position sur le compte, vérifié par lecture datée à la proposition | idem |
+| raison | étape du plan | croisement : `d_{t−1}`, `d_t`, horodatages des bougies closes |
+| identifiant, hash, `cloid` | `canary-<run>` + séquence ; hash ; `cloid` dérivé de l'identifiant par `client_id` | `driver-ema-v1` + run + séquence ; idem |
+
+Le `cloid` de l'ordre dérive de l'identifiant d'intention : un `target`
+dans L1 sans ligne `consommée` correspondante est un incident détectable,
+et le `cloid` reste dérivable sans le journal pour `orderStatus(cloid)`.
+
+### 2quinquies.3 Ce que l'approbation lie
+
+Réseau ; adresse publique du compte ; `strategy_id`, version, hash du plan
+ou de `DRIVER.json` ; instrument ; sens ; type d'ordre ; prix limite
+absolu représentable ; **quantité demandée** exacte — la seule borne de
+taille tenue dans les deux sens — et notionnel à remplissage complet,
+daté, dont la portée est celle de §2quinquies.2 : plafond du notionnel
+réalisé à l'achat, plancher à quantité exécutée donnée à la vente,
+jamais un plafond du notionnel réalisé d'une vente ; règle du stop ;
+identifiant d'intention ; hash d'intention ; nonce de la décision ;
+`not_before`, `not_after` ; `attempts_max = 1` ; mode ; origine de
+l'approbateur, `telegram:<id>` ou `policy:<hash>` ; identifiant Telegram
+admis. Le digest des modules reste lié au GO de run (§2quater.2.4), pas à
+chaque approbation. Le canal qui porte la fiche n'a **aucune autorité** :
+seuls les registres en ont.
+
+### 2quinquies.4 Machine d'état, unicité, budgets
+
+`proposée → en_attente → approuvée | refusée | expirée | invalidée →
+publiée → consommée → issue`.
+
+- **Unicité** : une seule intention non terminale par `(strategy_id,
+  coin)` ; une nouvelle proposition invalide la précédente.
+- **Décision** écrite par le récepteur seul (§2quinquies.8) ;
+  **publication** par le récepteur seul, après durabilité (§2quinquies.5) ;
+  **consommation** et **issue** par le runner seul.
+- **Consommation** : le runner relit la ligne `proposée`, recalcule le
+  hash, exige `approuvée` **et** `publiée` concordantes, vérifie
+  `not_before ≤ now ≤ not_after`, position nulle et aucun `cloid` du run
+  parmi les ordres ouverts, puis écrit `consommée` durablement avec
+  l'**ancrage du journal L1** — nombre de lignes et empreinte du préfixe à
+  cet instant — puis fait le **dernier contrôle local** de fenêtre et
+  appelle `Executor.open_position`. Hors fenêtre à ce dernier contrôle :
+  aucun appel L1, aucun `target`, et le runner écrit l'**issue locale**
+  `non_envoyée`, raison « fenêtre close », avec les quatre conditions de
+  §2quinquies.5.4 ; **la consommation n'est pas effacée et compte dans le
+  budget du run** (N5).
+- **Envoi** : `target` durable, puis le port propre au runner pose
+  `expires_after = not_after` sur le signataire partagé, envoie l'ordre
+  limite IOC au prix de la fiche, remet `expires_after` à `None` dans un
+  `finally`, rend `read_order_answer`. Le port **ne refuse jamais pour une
+  raison de fenêtre** : un refus après `target` orphelinerait une
+  intention que L2 ne peut pas réconcilier (§2quinquies.5.4).
+- **Issue** : le runner écrit la fin de l'intention consommée, de deux
+  natures et jamais confondues : une **issue d'exchange**, recopie de
+  l'état L1 du `cloid` — `ack`, `closed rejected`, `undetermined` — ou
+  une **issue locale** — `non_envoyée`, avec la raison et les quatre
+  conditions de §2quinquies.5.4 chacune notée tenue, ou `indéterminée`
+  quand l'une d'elles ne tient pas. Une issue locale n'est jamais
+  assimilée à un refus d'exchange.
+- **Fins locales, toutes conservées.** Chaque transition a son écrivain,
+  sa représentation durable ou sa dérivation reproductible, et sa preuve :
+
+| Transition | Écrivain | Représentation | Preuve |
+|---|---|---|---|
+| `proposée` | runner | ligne dans `intentions.jsonl`, chaînée | chaîne intacte |
+| `approuvée` / `refusée` | récepteur | ligne dans `decisions.jsonl`, chaînée | ligne `publiée` (§2quinquies.5.2) |
+| `expirée`, raison `fenêtre` — avant décision, ou approuvée non consommée | dérivée | `proposée` sans `consommée`, et `not_after` dépassé ; le runner écrit une ligne `expirée` (raison `fenêtre`) qui **constate** le fait, ne le crée pas | dérivation reproductible par tout lecteur des deux fichiers, sur les seuls horodatages des lignes |
+| `expirée`, raison `restart` — non consommée à un redémarrage | dérivée | `proposée` sans `consommée` à l'instant du redémarrage, **que `not_after` soit dépassé ou non** : la règle de reprise expire immédiatement toute intention non consommée ; le runner écrit `expirée` (raison `restart`) en référençant la ligne `block` « reprise après arrêt » que `Safety.recover` écrit dans le journal L1 au redémarrage | dérivation reproductible : une intention `proposée` avant cette ligne `block` et sans `consommée` avant elle est expirée par la reprise ; la fenêtre n'est pas affirmée close, elle est rendue sans objet |
+| `invalidée` | runner | ligne `invalidée` (raison : nouvelle proposition sur la même clé), écrite **avant** la nouvelle `proposée` ; admise seulement pour `proposée` ou `approuvée` non consommée | test : une proposition sur une clé portant une intention `consommée` sans `issue` est **refusée**, la consommation reste, la garde L1 « ordre en vol sur ce coin » refuse en défense en profondeur |
+| `consommée` | runner | ligne avec l'ancrage du journal L1 | campagne de pannes : aucun `target` sans elle |
+| `issue` d'exchange | runner | ligne recopiant L1 | égalité avec le journal L1 |
+| `issue` locale `non_envoyée` | runner | ligne avec raison et les quatre conditions notées | les quatre conditions de §2quinquies.5.4, chacune vérifiable sur les fichiers |
+| `issue` locale `indéterminée` | runner | ligne avec la condition qui ne tient pas | l'état INDÉTERMINÉ de L1/L2, BLOCK maintenu |
+
+  Une intention `consommée` sans `issue` est **en vol** et non terminale ;
+  rien ne l'efface, rien ne la remplace. Une ligne `expirée` ou
+  `invalidée` écrite pour une intention `consommée` est un défaut de
+  fichier : le lecteur le déclare incohérent, aucune consommation ne suit.
+- **Budgets** : « au plus deux intentions d'ouverture par run »
+  (§2quater.2.2) compte les intentions **consommées** ; le plafond de
+  propositions par run est un paramètre du plan ; aucun budget ne se
+  réinitialise dans un run, aucun ne se reporte sur le suivant.
+- **Reprise** : `en_attente` et `approuvée` non consommées → `expirée
+  (restart)`, jamais envoyées plus tard ; `consommée` → §2quinquies.5.4.
+
+### 2quinquies.5 Registres, durabilité, publication, modèle de panne
+
+1. **Deux fichiers, un écrivain chacun**, hors de l'arbre git :
+   `intentions.jsonl` (runner : `proposée`, `invalidée`, `expirée`,
+   `consommée`, `issue`) et
+   `decisions.jsonl` (récepteur : `approuvée`, `refusée`, `publiée`).
+   Chaque fichier a sa chaîne `seq` / `prev_sha256` / `sha`, tenue par son
+   seul écrivain, qui prend un **verrou exclusif** sur son fichier pour la
+   durée du processus ; une seconde instance ne démarre pas. L'autre
+   processus n'ouvre le fichier qu'en lecture. Aucun marqueur : la ligne
+   durable est l'unique fait. Toute écriture passe par `write_durably`
+   de L1.
+2. **Publication, seule preuve de durabilité pour un lecteur.** Après
+   `flush`, une ligne est lisible par un autre processus avant d'être
+   durable ; le verrou ne publie rien. Le récepteur écrit donc, pour
+   chaque décision, une ligne `publiée` (identifiant, nonce, empreinte de
+   la ligne de décision) par **une seule procédure de publication, la
+   même au chemin nominal et à la reprise** : *(a)* `fsync` du fichier
+   `decisions.jsonl` par son propre descripteur ; *(b)* synchronisation
+   du répertoire ; *(c)* `write_durably` de la ligne `publiée`. Voir
+   `publiée` implique que *(a)* et *(b)* ont rendu la main, donc que la
+   décision est durable ; que `publiée` soit elle-même durable est sans
+   effet sur la sûreté. Un `fsync` qui lève empêche *(c)* ; un `fsync`
+   suspendu la retarde ; le runner attend, et l'intention expire. **À la
+   reprise du récepteur**, une décision relue sans `publiée` — visible
+   depuis le cache après un `fsync` interrompu ou en échec, système
+   resté debout — n'est **jamais** republiée sur simple relecture : elle
+   passe par la même procédure *(a)–(c)*, création du fichier comprise,
+   et seulement si elle est encore dans sa fenêtre ; sinon elle expire.
+   Le récepteur ne réécrit jamais une décision. **Deux synchronisations
+   à ne pas confondre** : celles qui **précèdent** la publication, *(a)* et
+   *(b)*, portent la garantie ; celle de la ligne `publiée` elle-même,
+   dans *(c)*, n'en porte aucune. *Testable, deux processus* : `fsync`
+   **préalable** *(a)* ou *(b)* bloqué ou levant → `approuvée` visible,
+   aucune `publiée`, aucune `consommée`, aucun `target` ; `fsync` **de la
+   ligne `publiée`** bloqué ou levant **après** que cette ligne est visible
+   et complète → consommation **admise**, parce que la décision est
+   durable — c'est la garantie choisie ; le récepteur se déclare alors
+   brisé et n'écrit plus, ce qui n'affecte aucune consommation ; arrêt du
+   récepteur après une décision visible non durable, redémarrage, `fsync`
+   de reprise levant → aucune publication ; `publiée` d'empreinte
+   discordante → aucune consommation. En défense en profondeur, déclarée
+   et non exigée, le runner peut `fsync`er son propre descripteur de
+   lecture avant de consommer : propriété du système d'exploitation cible,
+   établie par un test d'effet sur cette machine, jamais substituée à la
+   ligne `publiée`.
+3. **Modèle de panne, et la portée de ce qui est prouvé.** Les propriétés
+   « ligne tronquée ⇒ écriture jamais rendue ⇒ étape suivante jamais
+   commencée » et « aucun `target` sans `consommée` durable » valent sous
+   le **modèle fail-stop** — processus ou système arrêté net, stockage
+   honorant `fsync` — et s'établissent par la campagne de pannes de #407
+   P1 étendue à chaque écriture des registres. Elles **ne valent pas**
+   hors de ce modèle : corruption après coup, système de fichiers perdant
+   ou réordonnant des données `fsync`ées, édition manuelle, restauration.
+   Le lecteur ne distingue pas les deux modèles ; hors du premier, toute
+   fin tronquée ou chaîne rompue est **INDÉTERMINÉE** et suit le point 4.
+4. **Preuve de non-envoi, et sa négation.** Pour une intention
+   `consommée`, « aucun envoi » n'est établi que si **les quatre**
+   tiennent : le journal L1 existe au chemin déclaré et se lit
+   entièrement sans refus ; aucune fin tronquée (`quarantine_torn_tail`
+   rend `None`) ; le journal prolonge l'ancrage de la ligne `consommée` —
+   même empreinte de préfixe sur le même nombre de lignes ; aucune ligne
+   `target` ne porte le `cloid` de l'intention. Sinon **INDÉTERMINÉ** :
+   coupe-circuit armé, `orderStatus(cloid)` sur le `cloid` dérivable,
+   `unknownOid` jamais converti (§2ter.2.4), BLOCK maintenu, escalade
+   Vincent qui peut ordonner flat + BLOCK et rien d'autre. Un `target`
+   sans accusé est la frontière F1 de §2quater.2.8 : réconcilié par `oid`
+   si l'exchange rend un statut, sinon INDÉTERMINÉ jusqu'au budget de
+   sondage, puis BLOCK terminal tranché par Vincent — **jamais « jamais
+   arrivé »**. Une action rejetée par l'exchange pour `expiresAfter`
+   périmé rend une enveloppe dont la forme n'est pas documentée : `UNKNOWN`
+   dans L1 jusqu'à la mesure de classe C de §2quater.6 L4b.
+
+### 2quinquies.6 Exemption par propriété, jamais par verbe
+
+Une action est exemptée d'approbation si, et seulement si, elle **ne peut
+ni augmenter l'exposition ni retirer une protection établie**. Par
+construction : une sortie reduce-only dimensionnée sur la position relue ;
+la pose d'un stop reduce-only sur une position sans stop vivant ; le
+remplacement d'un stop dans l'ordre gelé « poser, accusé accepté, puis
+annuler l'ancien » ; la neutralisation d'un ordre non reduce-only ; le
+protocole §2ter.2.6 entier ; la récupération au redémarrage
+(`Safety.recover`) ; la première jambe d'un retournement. L'annulation
+d'un stop vivant hors des deux cas prévus **augmente le risque** : elle
+n'est ni approuvable ni exemptée, elle **n'existe pas** dans le runner.
+*Testable* : liste blanche exacte des méthodes de `Safety` et
+d'`Executor` que le runner appelle ; aucune annulation reçue par le
+signataire pour un `cloid` de stop sans accusé accepté d'un stop
+remplaçant, hors ligne `block` antérieure ; le prédicat `is_a_stop` du
+noyau est le seul qui décide.
+
+### 2quinquies.7 Intervention, approbateur, testnet
+
+**Intervention** : toute action opérateur autre qu'approuver ou refuser
+une fiche ; tout ordre manuel ; tout `unblock` hors le GO du run. Deux
+sortes d'actions de sûreté, à ne pas confondre : les **actions de sûreté
+automatiques** — stop posé par la machine, `Safety.watch`, flat + BLOCK
+déclenché par un kill, `Safety.recover` — ne sont **jamais** des
+interventions ; un **secours humain de sûreté** — flat + BLOCK ordonné par
+Vincent (§2ter.2.5), désarmement, mise à plat lancée à la main — **n'est
+jamais retardé ni soumis à approbation**, et **compte** : c'est une
+intervention pour le gate « 7 jours » et un incident journalisé pour D6.
+Une période qui a exigé un secours humain n'est pas déclarée autonome. Le
+gate « 7 jours sans intervention » de §2quater.3.5 se lit avec cette
+définition. **Approbateur** : en `live`,
+Vincent seul, origine `telegram:<id>` ; en `paper` et `testnet`, une
+**politique scriptée pré-enregistrée** `policy:<hash>` est admise —
+approuve, refuse et laisse expirer selon une règle déterministe — et
+Vincent exerce en plus le chemin humain : au moins trois approbations, un
+refus, un silence, un clic tardif, un double clic. `policy` en `live` est
+un **refus structurel**, testé comme l'injection synthétique sur mainnet.
+
+### 2quinquies.8 Frontière de confiance : le récepteur Telegram
+
+1. **Ce qui existe** : l'envoi (`notify/telegram.py`), utilisé depuis le
+   VPS et depuis GitHub Actions ; deux bots dont les jetons transitent par
+   les secrets GitHub (`envsync.yml`). **Aucun code ne reçoit.**
+2. **Le récepteur** : processus systemd utilisateur sur le VPS, sur le
+   modèle de `deploy/hlflow.service`, en long polling `getUpdates`, sans
+   port ouvert ni webhook, indépendant de GitHub Actions. Il ne connaît
+   que `decisions.jsonl`, la lecture d'`intentions.jsonl` et le jeton du
+   bot. Il n'importe ni L1, ni L2, ni le runner, ni le SDK, ni `wiring`.
+3. **Un clic est accepté si, et seulement si, dans cet ordre** : *(i)*
+   `callback_query.from.id` est l'unique identifiant Telegram admis, fixé
+   dans la configuration hashée du run et repris dans l'ensemble lié du
+   GO ; *(ii)* `message.chat.id` est le chat privé attendu ; *(iii)* la
+   `callback_data` porte le nonce d'une intention dont la ligne `proposée`
+   existe et dont aucune ligne terminale n'existe ; *(iv)* le `message_id`
+   est celui enregistré à la proposition ; *(v)* `not_before ≤ now ≤
+   not_after` ; *(vi)* pour une approbation, le second appui « Confirmer »
+   est arrivé sur le même nonce et le même `from.id` (A5, ratifié 2026-09-10).
+   Alors seulement : ligne de décision durable, publication
+   (§2quinquies.5.2), `answerCallbackQuery`, édition du message. Tout
+   échec → réponse explicative, **aucune ligne**.
+4. **Parcours** : notification → fiche complète dans le message, réseau et
+   compte en première ligne, expiration en seconde → boutons `Approuver` /
+   `Refuser` → confirmation par édition du message → statut réel de
+   l'ordre après l'issue L1 → clôture avec P&L net et frais lus. Aucune
+   page web : aucun besoin essentiel ne sort de Telegram.
+5. **Clics tardifs, doublons, messages anciens, indisponibilités** :
+   chacun rend une réponse et aucune ligne ; Telegram, récepteur ou runner
+   indisponible → expiration → aucun ordre.
+6. **Limites de confiance, chacune acceptée nommément par Vincent le
+   2026-09-10 pour le MVP (A6-1, A6-2, A6-3), sous compte dédié et
+   plafond `B_acc ≤ 50 $` — ce plafond restant le capital financé, jamais
+   une garantie de perte totale, sans autoriser une augmentation future de
+   capital** :
+   *(A6-1)* un jeton de bot détenu ailleurs permet `editMessageText`,
+   donc une fiche affichée altérée ; un consentement peut être obtenu
+   sous un affichage trompeur ; l'effet technique est borné à une
+   intention conforme au plan — ce qui **ne protège pas le
+   consentement** ; atténuation sans nouveau système d'authentification :
+   à l'appui « Confirmer », une alerte `answerCallbackQuery` dont le texte
+   vient du registre, seconde lecture d'origine différente, pas une
+   preuve ; le bot dédié (A1, ratifié 2026-09-10) réduit l'exposition du jeton
+   sans rendre le scénario impossible ; *(A6-2)* un téléphone déverrouillé
+   volé approuve comme Vincent ; *(A6-3)* un VPS compromis contourne
+   l'approbation comme il contourne le coupe-circuit. Un retrait ultérieur de
+   l'acceptation A6-1 imposerait une mesure hors Telegram, à concevoir alors.
+
+### 2quinquies.9 Mesure
+
+Trois registres append-only, distincts, `exploratory: true`, sans ligne
+dans `REGISTRY.jsonl`, `LOOKS.jsonl` ni `MACHINE-FACTS.jsonl`, hors
+métrique 1 : **A** intentions proposées, transitions, origine, latence,
+heure du jour ; **B** résultat **modélisé** de chaque intention de A,
+quelle que soit sa décision — `B0` à l'instant de la décision du driver,
+`B1` à l'instant de la consommation sur la marque lue et journalisée —
+au modèle `pessimistic` de V5.2 partie 8, jamais réalisé, jamais
+additionné à C ; **C** trades exécutés, fills, frais, funding, P&L net,
+`R_réalisé`, par `oid`. `B1 − B0` = délai de décision ; `C − B1` =
+exécution ; `C − B0` = écart total ; composante non datée = `NON
+DÉFINI`. Pour le canary, B est `NON DÉFINI` par construction. Schéma fixé
+dans `DRIVER.json` hashé avant le premier paper ; diagnostic MVP 1,
+**jamais un préalable au premier fill**. **Clause** : la comparaison
+entre propositions et approbations mesure une **politique conjointe
+stratégie + humain**, confondue par la disponibilité de Vincent, par ce
+qu'il voit du marché et par la latence ; elle ne constitue pas une preuve
+causale d'amélioration de l'edge ; **aucun edge n'est établi ni
+revendiqué** pour le driver (§2quater.1.2) ; les performances des
+intentions approuvées et refusées ne démontrent pas causalement la valeur
+du filtre humain, dans un sens ni dans l'autre ; ces diagnostics ne
+servent ni à garder ni à retirer l'approbation humaine — toute
+revendication de ce type serait une hypothèse V2 ordinaire, sous MVP 3.
+
+### 2quinquies.10 Ce que R6 ne change pas
+
+§2 à §6, §2bis, §2ter.1–2ter.6, §5bis, §2quater.1, §2quater.2.3,
+§2quater.2.6, §2quater.2.8, les invariants, `ROADMAP-V5.2`, son annexe
+G.2, la Stratégie Positionnement, son protocole et son shadow. Aucun
+fichier de L1, L2 ou L3 ; le port du runner est un module neuf, sur le
+précédent de l'unité B1. Le plafond `B_acc ≤ 50 $`, la fenêtre non
+protégée reconnue entre le fill et l'accusé du stop, « `UNKNOWN` n'est
+jamais `FLAT` », et l'interdiction pour un humain de créer un fait
+d'exchange sont repris tels quels.
 
 ---
 
