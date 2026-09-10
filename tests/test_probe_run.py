@@ -295,7 +295,7 @@ def test_a_real_run_reaches_RUN_through_a_single_wiring(tmp_path,
     `verdict` (KeyError), et n'a jamais transmis l'adaptateur de retrait —
     donc `NOT_RUN` systématique. Rien de tout cela n'était exercé.
 
-    Ici la campagne tourne réellement sur la doublure : dix scénarios,
+    Ici la campagne tourne réellement sur la doublure : quatre scénarios,
     un seul câblage construit APRÈS l'autorisation, le retrait tenté
     exactement une fois, et le code 0 seulement sur `RUN`.
     """
@@ -311,15 +311,15 @@ def test_a_real_run_reaches_RUN_through_a_single_wiring(tmp_path,
         f"retrait tenté {len(piece['double'].withdrawals)} fois, attendu 1"
 
 
-def test_the_ten_scenarios_are_walked_and_read_back(tmp_path, monkeypatch):
-    """Les dix scénarios du plan sont parcourus ET relus du disque : une
+def test_every_scenario_is_walked_and_read_back(tmp_path, monkeypatch):
+    """Les quatre scénarios du plan sont parcourus ET relus du disque : une
     ligne `plan` déclare une intention, elle n'atteste pas un passage."""
     piece, _appels, code = _run_reel(tmp_path, monkeypatch)
     assert code == 0
 
     tentative = next(p for p in piece["attempts"].iterdir() if p.is_dir())
     relu = PL.read_attempt(tentative)
-    assert len(relu["scenarios"]) == 10, relu["scenarios"]
+    assert len(relu["scenarios"]) == len(R.SCENARIOS), relu["scenarios"]
     assert relu["chain"], "la chaîne du transcript ne se relit pas"
 
 
@@ -429,7 +429,7 @@ def test_a_finished_run_publishes_the_four_files(tmp_path, monkeypatch):
     verdict = json.loads((tentative / "verdict.json").read_text("utf-8"))
     assert rapport["verdict"] == "RUN"
     assert verdict["verdict"] == rapport["verdict"]
-    assert len(rapport["scenarios"]) == 10
+    assert len(rapport["scenarios"]) == len(R.SCENARIOS)
 
 
 def test_the_journal_copy_matches_the_anchor_the_transcript_published(

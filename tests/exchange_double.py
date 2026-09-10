@@ -84,6 +84,11 @@ class ExchangeDouble:
         self.orders, self.markets, self.cancels, self.withdrawals = \
             [], [], [], []
         self.bodies = []
+        #: LA CHRONOLOGIE, TOUS VERBES CONFONDUS. Les compteurs par verbe
+        #: disent COMBIEN ; ils ne disent pas DANS QUEL ORDRE. Une
+        #: propriété comme « aucune observation entre l'envoi et son
+        #: annulation » ne se lit que sur une suite unique.
+        self.calls = []
 
     # -- la trace ---------------------------------------------------------
 
@@ -166,6 +171,8 @@ class ExchangeDouble:
     def __call__(self, body):
         """`http(body)` — le crochet des lectures du transport gelé."""
         self.bodies.append(body.get("type"))
+        self.calls.append((body.get("type"),
+                           body.get("cloid") or body.get("oid")))
         if self._http_raises is not None:
             raise self._http_raises
         kind = body.get("type")
@@ -237,6 +244,7 @@ class ExchangeDouble:
         self.orders.append({"coin": coin, "buys": buys, "qty": qty,
                             "px": px, "kind": kind, "cloid": cloid,
                             "reduce_only": reduce_only})
+        self.calls.append(("order", cloid))
         if (kind or {}).get("limit", {}).get("tif") == "Ioc":
             return self._immediate_or_cancel(coin, buys, qty, cloid)
         self._oid += 1
@@ -272,6 +280,7 @@ class ExchangeDouble:
         # ne regarde que l'existence de l'ordre ne le verrait pas.
         self.markets.append({"coin": coin, "cloid": cloid, "qty": qty,
                              "buys": buys, "reduce_only": reduce_only})
+        self.calls.append(("market", cloid))
         self._oid += 1
         self.position += qty * (1 if buys else -1)
         self._tid += 1
@@ -285,6 +294,7 @@ class ExchangeDouble:
 
     def cancel_by_cloid(self, coin, cloid):
         self.cancels.append({"coin": coin, "cloid": cloid})
+        self.calls.append(("cancel", cloid))
         # UNE ANNULATION FAIT AVANCER LA TRACE, comme un envoi. Un scénario
         # a besoin de dire « rempli, PUIS l'annulation répond une erreur » :
         # deux transitions pour un seul ordre, que la trace ne pourrait pas

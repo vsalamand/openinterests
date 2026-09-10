@@ -521,12 +521,12 @@ def test_the_closed_table_of_events_is_what_it_says():
 
 def test_a_discarded_delivery_hides_the_ack_from_l1_not_from_the_witness(
         tmp_path):
-    """§5.2 C1d — l'accusé est perdu POUR L'EXÉCUTEUR, et le transcript sait
+    """§5.2 accusé perdu — l'accusé est perdu POUR L'EXÉCUTEUR, et le transcript sait
     ce que l'exchange a répondu. Un port qui « perdrait » l'accusé en ne
     l'écrivant pas mentirait au témoin ; celui-ci l'écrit, puis écrit
     `discard`, et rend `UNKNOWN`."""
     double, plan, temoin, _p, executeur, _g, journal = _piece(tmp_path)
-    borne = R.SCENARIOS.index("C1d")
+    borne = R.SCENARIOS.index("repos-accuse-perdu")
     intention = plan[borne]["intentions"][0]
     assert intention["delivery"] == "discarded"
 
@@ -556,7 +556,7 @@ def test_a_kept_delivery_gives_the_ack_to_l1(tmp_path):
     l'accusé. Sinon « l'accusé est jeté » se confondrait avec « le port ne
     sait pas rendre d'accusé »."""
     _d, plan, temoin, _p, executeur, _g, journal = _piece(tmp_path)
-    borne = R.SCENARIOS.index("C1b")
+    borne = R.SCENARIOS.index("repos-annule")
     intention = plan[borne]["intentions"][0]
     assert intention["delivery"] == "kept"
     resultat = executeur.open_position(coin=intention["coin"],
@@ -827,8 +827,8 @@ def test_a_network_exception_is_unknown_on_both_paths(tmp_path):
     devrait attraper une exception ici et lire une issue là ferait deux
     codes pour un seul fait."""
     issues = {}
-    for role, borne in (("resting", R.SCENARIOS.index("C1b")),
-                        ("reduce_only", R.SCENARIOS.index("C1a"))):
+    for role, borne in (("resting", R.SCENARIOS.index("repos-annule")),
+                        ("reduce_only", R.SCENARIOS.index("remplissage-clos"))):
         double = SignataireQuiTombe()
         _d, plan, _t, port, _e, _g, _j = _piece(tmp_path / role, double=double)
         intentions = {i["role"]: i for i in plan[borne]["intentions"]}
@@ -850,8 +850,8 @@ def test_an_unknown_send_never_makes_the_identity_reusable(tmp_path):
     """Et le `cloid` reste MARQUÉ COMME TENTÉ. Le rejouer supposerait que
     rien n'est parti — ce que précisément personne ne sait. La règle tient
     sur les deux chemins."""
-    for role, borne in (("resting", R.SCENARIOS.index("C1b")),
-                        ("reduce_only", R.SCENARIOS.index("C1a"))):
+    for role, borne in (("resting", R.SCENARIOS.index("repos-annule")),
+                        ("reduce_only", R.SCENARIOS.index("remplissage-clos"))):
         double = SignataireQuiTombe()
         _d, plan, _t, port, _e, _g, _j = _piece(tmp_path / role, double=double)
         intentions = {i["role"]: i for i in plan[borne]["intentions"]}
@@ -879,11 +879,11 @@ def test_the_client_identity_survives_the_move_from_resting_to_filled(
     journal le suit, et c'est par lui que `orderStatus` doit le retrouver
     une fois rempli. Si l'exécution efface l'identité du client, la
     question « cet ordre-là est-il rempli ? » n'a plus de réponse — et
-    c'est exactement la question que C1a existe pour poser.
+    c'est exactement la question que le chemin de remplissage existe pour poser.
     """
     double = ExchangeDouble(script=["fill"])
     _d, plan, _t, port, _e, _g, _j = _piece(tmp_path, double=double)
-    intention = plan[R.SCENARIOS.index("C1a")]["intentions"][0]
+    intention = plan[R.SCENARIOS.index("remplissage-clos")]["intentions"][0]
 
     accuse = port.place({"cloid": intention["cloid"], "coin": "ETH",
                          "side": 1, "qty": 0.01, "reduce_only": False})
@@ -927,8 +927,8 @@ def test_a_failure_before_the_send_never_consumes_the_identity(tmp_path):
     from openinterests.research.machine.hl_transport import (
         TransportUnavailable)
 
-    for role, borne in (("resting", R.SCENARIOS.index("C1b")),
-                        ("reduce_only", R.SCENARIOS.index("C1a"))):
+    for role, borne in (("resting", R.SCENARIOS.index("repos-annule")),
+                        ("reduce_only", R.SCENARIOS.index("remplissage-clos"))):
         double = ExchangeDouble()
         _d, plan, _t, port, _e, _g, _j = _piece(tmp_path / role, double=double)
         intentions = {i["role"]: i for i in plan[borne]["intentions"]}
@@ -1058,7 +1058,7 @@ def test_the_reduce_only_close_answers_unknown_rather_than_raising(tmp_path):
     port = PO.ProbePort(transport=TransportQuiLeve(double), recorder=temoin,
                         plan=plan)
     intentions = {i["role"]: i for i in
-                  plan[R.SCENARIOS.index("C1a")]["intentions"]}
+                  plan[R.SCENARIOS.index("remplissage-clos")]["intentions"]}
     fermeture = intentions["close"]
 
     issue = port.place({"cloid": fermeture["cloid"], "coin": "ETH",
@@ -1144,10 +1144,10 @@ def test_the_exit_l2_mints_is_not_refused_by_the_plan_whitelist(tmp_path):
     OUVERTURE que personne n'a spécifiée, ce qui est un autre fait.
     """
     double, plan, _t, port, executeur, garde, _j = _piece(tmp_path)
-    intention = plan[R.SCENARIOS.index("C1a")]["intentions"][0]
+    intention = plan[R.SCENARIOS.index("remplissage-clos")]["intentions"][0]
     double._script = {intention["cloid"]: ["fill"]}
     executeur.open_position(coin="ETH", side=intention["side"], qty=0.005,
-                            boundary=R.SCENARIOS.index("C1a"))
+                            boundary=R.SCENARIOS.index("remplissage-clos"))
     assert double.position != 0, "la position d'essai n'existe pas"
 
     verdict = garde.flatten("mise à plat avec une position ouverte")
