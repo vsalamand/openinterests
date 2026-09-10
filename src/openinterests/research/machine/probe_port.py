@@ -266,9 +266,21 @@ class ProbePort:
                     f"ligne `call` de la lecture, `reference_seq` ne "
                     f"rattache le prix envoyé à rien, et l'ouverture ne part "
                     f"pas")
+            # LE FACTEUR SE LIT SUR LE `tif`, ET LA TABLE DÉCIDE. Un
+            # ordre qui REPOSE s'éloigne du prix de marque ; un `Ioc` ne
+            # repose jamais et doit viser le carnet, sinon il revient
+            # annulé sans avoir rien pu apparier. Le port ne choisit pas :
+            # il lit.
+            facteurs = R.FACTOR_BY_TIF.get(intention["tif"])
+            if facteurs is None:
+                raise ExecutionRefusal(
+                    f"`tif` {intention['tif']!r} sans facteur de prix "
+                    f"déclaré : l'intention ne part pas, parce qu'un prix "
+                    f"choisi au hasard serait un ordre qu'on ne peut pas "
+                    f"recalculer")
             derive = size_and_price(
                 lu["mark_px"], lu["sz_decimals"], order["side"],
-                R.PASSIVE_FACTOR[order["side"]], R.MIN_NOTIONAL_USD)
+                facteurs[order["side"]], R.MIN_NOTIONAL_USD)
             if derive is None:
                 raise ExecutionRefusal(
                     f"arrondi impossible ou quantité sous le notionnel "

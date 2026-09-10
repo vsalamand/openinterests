@@ -143,6 +143,21 @@ MIN_NOTIONAL_USD = 10.0
 #: dans le calcul.
 PASSIVE_FACTOR = {1: 0.5, -1: 1.5}
 
+#: LE FACTEUR TRAVERSANT — l'exact inverse du passif, et il ne garantit
+#: RIEN. Un `Ioc` sans contrepartie à 2 % du prix de marque revient
+#: annulé : c'est une réponse de l'exchange, pas une panne, et aucune
+#: règle de dérivation ne la remplace.
+CROSSING_FACTOR = {1: 1.02, -1: 0.98}
+
+#: QUEL FACTEUR POUR QUEL `tif`, À UN SEUL ENDROIT.
+#:
+#: Le port n'a pas à savoir lequel des deux s'applique : il lit la table.
+#: Une condition écrite dans le port dupliquerait ce fait, et le jour où un
+#: `tif` s'ajoute, l'un des deux endroits l'ignorerait. La table RENVOIE
+#: aux deux dictionnaires ; elle n'en recopie aucune valeur.
+FACTOR_BY_TIF = {"Alo": PASSIVE_FACTOR, "Gtc": PASSIVE_FACTOR,
+                 "Ioc": CROSSING_FACTOR}
+
 #: LES DEUX `tif` ADMIS POUR UNE INTENTION `resting`. `Ioc` est exclu : un
 #: ordre immédiat-ou-annulé ne repose jamais. Avec `Alo`, un ordre qui
 #: aurait matché peut être annulé ou rejeté ; avec `Gtc`, il peut matcher.

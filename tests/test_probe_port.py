@@ -27,6 +27,7 @@ import ast
 import json
 import sys
 from pathlib import Path
+from types import MappingProxyType
 
 import pytest
 
@@ -1225,3 +1226,122 @@ def test_the_reference_price_is_the_smaller_of_the_two(facteur):
     assert derive["qty"] == attendue, (derive, reference)
     assert (derive["qty"] - pas) * reference < R.MIN_NOTIONAL_USD, \
         "un pas de moins suffirait : la quantité n'est pas la plus petite"
+
+
+# ============================================================================
+# LA PRIMITIVE `Ioc` DU PORT — DEUX POSTURES DE PRIX, UNE SEULE TABLE
+# ============================================================================
+
+def _plan_traversant(tif="Ioc"):
+    """Un plan d'une intention traversante, écrit À LA MAIN.
+
+    Il n'est PAS construit par `Probe` : le constructeur de plan refuse
+    encore tout `tif` qui ne repose pas, et c'est voulu — tant qu'aucun
+    scénario ne déclare d'ordre traversant, le plan reste fermé. Le port,
+    lui, reçoit son plan ; c'est ce qu'on exerce ici.
+    """
+    intention = MappingProxyType({
+        "cloid": "0x" + "1c" * 16, "coin": "ETH", "side": 1, "role": "open",
+        "quantity_rule": R.QUANTITY_RULE, "price_rule": R.PRICE_RULE_OPEN,
+        "reduce_only": False, "delivery": "kept", "tif": tif})
+    return (MappingProxyType({"scenario": "traversant", "what": "essai",
+                              "intentions": (intention,)}),)
+
+
+@pytest.mark.parametrize("side", (1, -1))
+def test_a_crossing_order_aims_at_the_book_and_a_resting_one_away(side):
+    """LES DEUX POSTURES VONT EN SENS CONTRAIRES, PAR SENS D'ORDRE.
+
+    Un achat qui repose se place SOUS le prix de marque, un achat qui
+    traverse AU-DESSUS ; pour une vente, l'inverse. Un facteur traversant
+    du mauvais côté produirait un `Ioc` incapable d'apparier quoi que ce
+    soit — un ordre qui revient annulé à tout coup, donc une mesure qui ne
+    mesure rien.
+    """
+    mark = 2000.0
+    repos = PO.size_and_price(mark, 4, side, R.PASSIVE_FACTOR[side],
+                              R.MIN_NOTIONAL_USD)["limit_px"]
+    traversant = PO.size_and_price(mark, 4, side, R.CROSSING_FACTOR[side],
+                                   R.MIN_NOTIONAL_USD)["limit_px"]
+
+    if side > 0:
+        assert repos < mark < traversant
+    else:
+        assert traversant < mark < repos
+
+
+def test_the_price_factor_is_read_from_the_tif_and_never_guessed(tmp_path):
+    """LE PORT LIT LA TABLE, IL NE CHOISIT PAS.
+
+    L'ordre part sous le `tif` du plan ET sous le facteur que ce `tif`
+    commande. Ce test tombe si le port revient au facteur passif pour
+    tout : le prix limite repasserait SOUS le prix de marque, et l'`Ioc`
+    ne pourrait plus rien apparier.
+    """
+    double = ExchangeDouble()
+    plan = _plan_traversant()
+    intention = plan[0]["intentions"][0]
+    _d, _p, _t, port, _e, _g, _j = _piece(tmp_path, double=double, plan=plan)
+
+    issue = port.place({"cloid": intention["cloid"], "coin": "ETH",
+                        "side": 1, "qty": 0.01, "reduce_only": False})
+
+    assert issue["outcome"] == "accepted"
+    envoye = double.orders[0]
+    assert envoye["kind"]["limit"]["tif"] == "Ioc"
+    assert float(envoye["px"]) > float(double.mark_px), \
+        "l'ordre traversant a été prixé du côté qui ne traverse pas"
+    # ET IL NE REPOSE PAS. Un `Ioc` au carnet serait une forme que
+    # l'exchange ne rend jamais, et tout ce qui s'y appuierait serait faux.
+    assert not double.resting, "l'`Ioc` a été posé au carnet"
+    assert double.position != 0, "l'`Ioc` ne s'est pas exécuté"
+
+
+def test_an_unmatched_crossing_order_answers_instead_of_resting(tmp_path):
+    """PERSONNE EN FACE EST UNE RÉPONSE, PAS UNE PANNE.
+
+    Le carnet vide en face rend une erreur documentée : rien n'est vivant,
+    rien n'est ouvert. Le port la relaie telle quelle — il ne la convertit
+    ni en accusé, ni en inconnu.
+    """
+    plan = _plan_traversant()
+    cloid = plan[0]["intentions"][0]["cloid"]
+    double = ExchangeDouble(unmatched={cloid})
+    _d, _p, _t, port, _e, _g, _j = _piece(tmp_path, double=double, plan=plan)
+
+    issue = port.place({"cloid": cloid, "coin": "ETH", "side": 1,
+                        "qty": 0.01, "reduce_only": False})
+
+    assert len(double.orders) == 1, "aucun ordre n'est parti : le refus " \
+        "vient d'ailleurs et le test ne prouve pas ce qu'il annonce"
+    assert issue["outcome"] == "rejected", issue
+    assert not double.resting and double.position == 0, \
+        "un ordre non apparié a quand même laissé quelque chose derrière"
+
+
+def test_a_tif_without_a_declared_factor_refuses_by_name(tmp_path):
+    """UN `tif` SANS FACTEUR NE PART PAS.
+
+    Retomber sur le facteur passif enverrait un ordre à un prix que
+    personne n'a déclaré, et qu'aucun relecteur ne pourrait recalculer
+    depuis les lignes. Le refus nomme le `tif`.
+    """
+    plan = _plan_traversant(tif="Fok")
+    cloid = plan[0]["intentions"][0]["cloid"]
+    _d, _p, _t, port, _e, _g, _j = _piece(tmp_path, plan=plan)
+
+    with pytest.raises(ExecutionRefusal) as leve:
+        port.place({"cloid": cloid, "coin": "ETH", "side": 1,
+                    "qty": 0.01, "reduce_only": False})
+
+    assert "Fok" in str(leve.value)
+
+
+def test_the_factor_table_carries_no_second_copy_of_a_factor():
+    """UNE SEULE SOURCE PAR POSTURE. `FACTOR_BY_TIF` RENVOIE aux deux
+    dictionnaires ; elle n'en recopie aucune valeur. Le test tombe si l'un
+    d'eux est dupliqué — deux copies divergent le jour où l'une bouge."""
+    assert R.FACTOR_BY_TIF["Alo"] is R.PASSIVE_FACTOR
+    assert R.FACTOR_BY_TIF["Gtc"] is R.PASSIVE_FACTOR
+    assert R.FACTOR_BY_TIF["Ioc"] is R.CROSSING_FACTOR
+    assert set(R.FACTOR_BY_TIF) == set(R.RESTING_TIF) | {"Ioc"}
