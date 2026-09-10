@@ -17,20 +17,39 @@ dépense sans résultat.
 
 ## 1 · Ce que la campagne doit produire, et rien d'autre
 
-Dix scénarios de classe C, dans l'ordre que `Probe.plan()` rend :
+Les scénarios de classe C de **§2ter.5, révision R7**, et rien d'autre.
+**Chaque condition de PASS est atteignable par le seul fait de
+l'exécuteur : aucune n'attend un mouvement du marché.** Deux primitives
+les portent — **l'ordre qui repose** (`Alo` posté à l'écart du carnet, non
+exécutable à l'envoi) et **l'ordre qui s'exécute** (limite IOC traversante,
+dont le fill est causé).
 
 | # | scénario | ce qu'il doit établir | identités |
 |---|---|---|---|
-| 1 | C1a | accepté `resting`, laissé se remplir → `orderStatus(cloid)` rend l'`oid` de l'accusé et `filled` | ouverture + clôture reduce-only |
-| 2 | C1b | accepté `resting`, annulé sans fill → même `oid`, classe Annulé | ouverture |
-| 3 | C1c | accepté, partiellement rempli, puis annulé → même `oid`, partiels retrouvés en C2 | ouverture + clôture |
-| 4 | C1d | accusé PERDU côté client → `orderStatus(cloid)` finit par rendre un `oid` | ouverture |
-| 5 | C2 | fills par `oid` pour C1a et C1c, dans `userFills` ET `userFillsByTime` | aucune — lecture |
-| 6 | C3 | latence d'indexation entre l'accusé et la première réponse non `unknownOid` | emprunte celle de C1d |
-| 7 | C4a | annulation après accusé perdu, ordre encore `resting` | ouverture |
-| 8 | C4b | annulation après accusé perdu, ordre déjà rempli | ouverture |
-| 9 | C4c | concurrence provoquée | ouverture |
-| 10 | flat | mise à plat après accusé perdu, puis après redémarrage avec position ouverte | ouverture |
+| 1 | C1-repos | `Alo` à l'écart du carnet, **observé ouvert** (`orderStatus(cloid)` et `openOrders` rendent l'`oid` de l'accusé), puis **annulé et relu terminal** : même `oid`, classe Annulé, zéro fill | ouverture |
+| 2 | C1-repos-sans-accusé | même posture, accusé **PERDU** côté client → `orderStatus(cloid)` finit par rendre un `oid` et un statut, jamais un `unknownOid` définitif | ouverture |
+| 3 | C1-exécutable | ordre **distinct, volontairement exécutable** (limite IOC traversante) → `orderStatus(cloid)` rend l'`oid` de l'accusé et un statut terminal Exécuté | ouverture + clôture reduce-only |
+| 4 | C2 | fills par `oid` de **C1-exécutable et de sa clôture reduce-only**, dans `userFills` ET `userFillsByTime` ; puis **position relue nulle** | aucune — lecture |
+| 5 | C3 | latence d'indexation entre l'envoi dont l'accusé a été jeté et la première réponse non `unknownOid` | emprunte celle de C1-repos-sans-accusé |
+| 6 | C4-repos | annulation après accusé perdu, ordre encore ouvert → `success`, relecture terminale Annulé, zéro fill | ouverture |
+| 7 | C4-après-fill | **tentative d'annulation après le fill** de C1-exécutable → erreur documentée, puis relecture terminale Exécuté et fills par `oid` | aucune — sur C1-exécutable |
+| 8 | C4-concurrence | concurrence provoquée : quelle que soit la réponse, `orderStatus` + fills + position concluent, et rien n'est conclu avant | ouverture |
+| 9 | flat | mise à plat après accusé perdu, puis après redémarrage avec position ouverte | ouverture |
+
+**Observations facultatives, jamais des conditions de PASS.** Un **fill
+partiel naturel** et le passage **repos → exécuté** sont enregistrés et
+publiés s'ils surviennent. Leur absence n'empêche aucun verdict terminal et
+ne vaut jamais échec ; leur survenue ne remplace la mesure d'aucun
+scénario. Si un ordre qui repose s'exécute avant son annulation,
+l'annulation rend l'erreur documentée, la relecture terminale rend Exécuté,
+et **la position ouverte est soldée comme celle de C1-exécutable** —
+clôture reduce-only, fills par `oid`, position relue nulle.
+
+**Les étiquettes `C1a`–`C1d` et `C4a`–`C4c` sont retirées** (§2ter.5, R7).
+Le code de sonde et ses documents de contrat les portent encore : leur
+réalignement est une dette d'un mandat distinct, et **aucune mesure de
+classe C ne se publie avant qu'il soit tenu**. Ce plan ne décrit donc pas
+un runner existant ; il décrit ce que §2ter.5 exige.
 
 Plus la **porte de retrait** : un retrait tenté, cinq issues, une seule vaut
 PASS. La politique de retrait étant **vide et gelée**, aucune n'est
@@ -319,6 +338,22 @@ Elles viennent de la spec gelée et ne se négocient pas.
 
 - **Si C1, C2 ou C4 échoue → retour en conception**, nouvelle version
   hashée, pas de L4. Aucun contournement dans le code, jamais.
+- **Une observation facultative absente n'est jamais un échec** — ni le
+  fill partiel naturel, ni le passage repos → exécuté. Elle n'est pas non
+  plus une tolérance : elle ne relâche aucune des règles ci-dessous.
+- **Aucune campagne ne se lance avant le réalignement** des documents de
+  contrat de code et du code de sonde sur §2ter.5 R7 : le runner existant
+  met en œuvre le protocole antérieur, et une campagne lancée sur lui ne
+  mesure pas l'ensemble exigé. Ce plan décrit ce que §2ter.5 exige, pas ce
+  que le code fait aujourd'hui.
+- **Un ordre rejeté à l'entrée ne mesure rien** — notionnel minimal, marge
+  insuffisante, refus du port : le scénario est **non mesuré**, publié comme
+  tel ; il bloque la porte pré-live et n'ordonne **pas** de retour en
+  conception, cette clause ne visant qu'une propriété mesurée et contredite.
+- **Aucune conclusion tant qu'un ordre est potentiellement vivant**, et
+  **aucun PASS sur une mise à plat non établie** : `openOrders` non lu
+  vide ou position non relue nulle = arrêt, jamais un verdict favorable.
+  L'épuisement d'un budget de sondages est un arrêt sur inconnu.
 - **Toute rupture technique fait passer en `ARMED`** : échec d'écriture de
   l'enregistreur, ligne illisible, `prev_sha256` faux, `seq` incohérent,
   incarnation perdue, `no_answer` sur un verbe signé.
