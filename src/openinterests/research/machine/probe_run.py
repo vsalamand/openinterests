@@ -1,63 +1,41 @@
-"""LE RUNNER DE PREMIER CONTACT — quatre verbes, et rien de réimplémenté.
+"""LE RUNNER DE PREMIER CONTACT — quatre verbes sur la chaîne L1→L2→B→C.
 
 Plan externe `docs/machine/PLAN-EXECUTION-EXTERNE.md` §4.1 ; brief
-`docs/tranches/2026-09-09-runner-premier-contact.md`. Mandat Vincent
-2026-09-09, **hors ligne** : ce module n'ouvre ni le testnet ni l'accès aux
-secrets, et rien ne se lance sans une autorisation séparée de Vincent.
+`docs/tranches/2026-09-09-runner-premier-contact.md`. **Hors ligne** : rien
+ne se lance sans une autorisation séparée de Vincent.
 
-POURQUOI CE MODULE EXISTE
---------------------------
-Le plan nomme l'étape 4 depuis des semaines et dit lui-même : « l'étape 4
-n'existe pas encore ». Toute la chaîne L1 → L2 → B → C est construite et
-prouvée hors ligne, et **rien ne sait la lancer**.
-
-CE QU'IL NE REFAIT PAS — les cinq BLOCKER du runner rejeté
-------------------------------------------------------------
-F1 le pilote ne consultait pas le témoin · F2 il écrivait une SECONDE mise
-à plat · F3 ses scénarios étaient injectables · F7 son `dry_run` rendait
-`RUN` · F8 sa sonde était injectée avec la preuve d'identité du code. Ici :
-la mise à plat est `Safety`, les scénarios sont `PROCEDURES` de `Pilot`, le
-mode sec ne construit aucun transport, et **la sonde est construite, jamais
-reçue**. Le runner compose ; il ne calcule pas.
-
-AUCUN SECRET NE SORT
----------------------
-Toute sortie et toute exception passent par `_safe`. Une trace qui imprime
-une clé la publie dans un journal de CI, et un secret publié ne se
-dé-publie pas.
+Il COMPOSE ce qui existe et ne calcule rien. Invariant : toute sortie et
+toute exception passent par `_safe` — un secret publié ne se dé-publie pas.
 """
 from __future__ import annotations
 
+import json
 import os
 import sys
 from pathlib import Path
 
-from . import flat_proven, identity_check, probe, recovery
-from .execution import ExecutionRefusal, Journal
+from . import flat_proven, identity_check, probe, recovery, transcript
+from .execution import ExecutionRefusal, Journal, write_durably
 from .probe_pilot import Pilot, modules_digest
-from .wiring import Wiring
 
-#: Les quatre verbes, et il n'y en a pas de cinquième. `replay` n'en est
-#: PAS un : ouvrir un successeur (§6.5) est une décision d'opérateur, et en
-#: faire une commande en ferait un réflexe.
+#: Quatre, et pas de cinquième : ouvrir un successeur (§6.5) reste une
+#: décision d'opérateur.
 VERBS = ("identity", "dry-run", "run", "recover")
 
-#: §6.4 — la voie d'incident ne sonde pas, elle CONSTATE. Un verdict non
-#: probant y vaut `BLOCK_TERMINAL`, jamais `ARMED` : un incident qui se
-#: refermerait sur « on verra » n'est pas un incident traité.
+#: §6.4 — la voie d'incident constate : un verdict non probant y vaut
+#: `BLOCK_TERMINAL`, jamais `ARMED`.
 PROBES_LEFT = 0
 
-#: Ce que le runner ne doit jamais laisser sortir, quelle que soit la voie.
+#: Les verdicts du pilote, nommés pour être comparés.
+NOT_RUN, RUN = "NOT_RUN", "RUN"
+
+#: Ce qui ne sort jamais.
 _SECRETS = ("HL_AGENT_KEY", "HL_PRIVATE_KEY", "HL_SECRET")
 
 
 def _safe(text) -> str:
-    """Le texte, moins toute valeur de secret présente dans l'environnement.
-
-    On masque la VALEUR, pas le nom : un message qui dit « HL_AGENT_KEY
-    manque » est utile, un message qui dit sa valeur est une fuite. Les
-    fragments comptent aussi — une clé tronquée reste une clé partielle.
-    """
+    """Le texte, moins la VALEUR de tout secret de l'environnement — le
+    nom reste lisible, les fragments sont masqués aussi."""
     sortie = str(text)
     for nom in _SECRETS:
         valeur = os.environ.get(nom) or ""
@@ -79,8 +57,8 @@ def _fail(why) -> int:
 
 
 def _argument(argv, name, *, required=True) -> "str | None":
-    """Un argument nommé, ou un refus. Aucun défaut implicite : ce qui n'est
-    pas nommé n'est pas supposé — surtout pas un réseau ou un montant."""
+    """La valeur d'un argument nommé, ou un refus. Aucun défaut
+    implicite : ce qui n'est pas nommé n'est pas supposé."""
     if name in argv:
         index = argv.index(name)
         if index + 1 < len(argv):
@@ -91,81 +69,101 @@ def _argument(argv, name, *, required=True) -> "str | None":
 
 
 def _probe_of(argv):
-    """LA SONDE EST CONSTRUITE ICI, JAMAIS REÇUE (F8).
-
-    Un paramètre qui fournirait ce que le rapport publie comme preuve
-    d'identité du code n'est pas un seam de test, c'est une porte : il
-    suffirait de passer un `commit` de forme correcte pour publier une
-    mesure rattachée à un code qui n'a pas tourné.
-    """
+    """La sonde, CONSTRUITE ICI et jamais reçue : un paramètre qui
+    fournirait la preuve d'identité du code serait une porte."""
     return probe.Probe(candidate=_argument(argv, "--candidate"),
                        network=_argument(argv, "--network"),
-                       account=_argument(argv, "--account"))
+                       account=_argument(argv, "--account"),
+                       run=_argument(argv, "--run"))
 
 
-def _identity(argv) -> int:
-    """Verbe 1 — contrôle LOCAL, aucun appel réseau.
-
-    Le seam de dérivation est EXIGÉ par `identity_check` : il ne charge pas
-    de bibliothèque de son propre chef. `default_derive` est la vraie
-    dérivation — un calcul LOCAL, sans réseau ni signature — et `check`
-    refuse avant de l'appeler sur une valeur non validée. Ce verbe ne signe
-    rien, n'ouvre aucun transport et n'appelle personne.
-    """
-    rapport = identity_check.check(env=dict(os.environ),
-                                   derive=identity_check.default_derive)
-    _say(*identity_check.report_lines(rapport))
-    depend = identity_check.check_dependencies()
-    _say(*[f"deps: {w}" for w in depend["why"]] or ["deps: épingles tenues"])
-    return 0 if rapport.get("outcome") == identity_check.LOCAL_PASS \
-        and depend["ok"] else 1
-
-
-def _pilot(argv, sonde, *, dry_run):
-    """Le pilote de B2, câblé — et RIEN d'autre n'exécute la campagne."""
+def _pilot(argv, sonde, *, dry_run, withdrawal_amount=None):
+    """Le pilote de B2, par arguments PUBLICS seulement : le câblage est
+    construit par lui, dans l'ordre qui interdit un transport avant
+    l'autorisation."""
     return Pilot(probe=sonde, authorization=_argument(argv, "--authorization"),
                  journal_path=_argument(argv, "--journal"),
                  attempt_root=_argument(argv, "--attempt-root"),
-                 dry_run=dry_run)
+                 withdrawal_amount=withdrawal_amount, dry_run=dry_run)
+
+
+def _identity(argv) -> int:
+    """Verbe 1 — contrôle LOCAL, aucun appel réseau. Rend 0 sur le seul
+    `LOCAL_IDENTITY_PASS` ; le verdict testnet est imprimé sans peser."""
+    rapport = identity_check.check(env=dict(os.environ),
+                                   derive=identity_check.default_derive)
+    _say(*identity_check.report_lines(rapport))
+    return 0 if rapport.get("local") == identity_check.LOCAL_PASS else 1
 
 
 def _dry_run(argv) -> int:
     """Verbe 2 — épingles, identité et autorisation confrontées, SANS
-    construire aucun transport (F7).
-
-    `Pilot.dry_run` refuse avant la construction du câblage : « un essai qui
-    ouvrirait le transport juste pour voir aurait déjà pu envoyer quelque
-    chose ». Le verdict rendu n'est jamais celui d'une campagne.
-    """
+    aucun câblage. Deux champs décident, jamais le texte de `why` : un
+    refus et un essai sec rendent le même `verdict`."""
     rapport = _pilot(argv, _probe_of(argv), dry_run=True).run()
-    _say(f"outcome={rapport['outcome']}", f"why={rapport.get('why')}")
-    return 0 if rapport["outcome"] != "authorized" else 1
+    _say(f"verdict={rapport['verdict']}", f"why={rapport.get('why')}",
+         f"authorized={rapport.get('authorized')}")
+    return 0 if (rapport["verdict"] == NOT_RUN
+                 and rapport.get("authorized") is True) else 1
 
 
 def _run(argv) -> int:
-    """Verbe 3 — la campagne, réseau, run, compte, autorisation et montant
-    EXPLICITEMENT fournis. Le montant n'a pas de défaut : l'inventer en
-    ferait un fait du dépôt (dette D6, fixée au GO externe)."""
-    sonde = _probe_of(argv)
-    montant = _argument(argv, "--withdraw-amount")
-    transport = Wiring(network=sonde.network, account_address=sonde.account,
-                       withdraw_amount=montant).transport
-    pilote = _pilot(argv, sonde, dry_run=False)
-    pilote._http = pilote._signer = transport
+    """Verbe 3 — la campagne, puis la publication. Le montant n'a pas de
+    défaut : l'inventer en ferait un fait du dépôt (dette D6)."""
+    pilote = _pilot(argv, _probe_of(argv), dry_run=False,
+                    withdrawal_amount=_amount(argv))
     rapport = pilote.run()
-    _say(f"outcome={rapport['outcome']}", f"why={rapport.get('why')}")
-    return 0 if rapport["outcome"] == "RUN" else 1
+    _say(f"verdict={rapport['verdict']}", f"why={rapport.get('why')}",
+         f"attempt={rapport.get('attempt')}", f"directory={pilote.directory}")
+    if pilote.directory is not None:
+        _publish(pilote.directory, rapport, _argument(argv, "--journal"))
+    return 0 if rapport["verdict"] == RUN else 1
+
+
+def _amount(argv) -> float:
+    """Le montant, lu de `argv` et rendu NUMÉRIQUE — `Wiring` n'accepte
+    que des nombres et juge ensuite ; ici, la seule conversion d'entrée."""
+    brut = _argument(argv, "--withdraw-amount")
+    try:
+        return float(brut)
+    except (TypeError, ValueError):
+        raise ExecutionRefusal(
+            f"--withdraw-amount inexploitable : {brut!r} — rien ne part sur "
+            f"une valeur qu'on ne sait pas lire") from None
+
+
+def _publish(directory, rapport, journal_path) -> None:
+    """Les quatre fichiers qu'un run terminé laisse, par la primitive
+    durable du noyau.
+
+    Invariant : la copie du journal est celle que le transcript a ANCRÉE —
+    tronquée à `journal_len`, son empreinte est le dernier `journal_sha`
+    publié, jamais le fichier tel qu'il est maintenant.
+    """
+    directory = Path(directory)
+    write_durably(directory / "report.json",
+                  json.dumps(rapport, ensure_ascii=False, indent=1,
+                             sort_keys=True, default=str) + "\n")
+    write_durably(directory / "verdict.json",
+                  json.dumps({"verdict": rapport.get("verdict"),
+                              "why": rapport.get("why"),
+                              "attempt": rapport.get("attempt")},
+                             ensure_ascii=False, indent=1,
+                             sort_keys=True, default=str) + "\n")
+    chemin, ancre = directory / "transcript.jsonl", 0
+    if chemin.is_file():
+        lignes = transcript.read(chemin)["lines"]
+        ancre = lignes[-1].get("journal_len", 0) if lignes else 0
+    brut = Path(journal_path).read_bytes() \
+        if Path(journal_path).is_file() else b""
+    write_durably(directory / "journal.jsonl",
+                  brut[:ancre].decode("utf-8", "replace"))
 
 
 def _recover(argv) -> int:
-    """Verbe 4 — VOIE D'INCIDENT, et jamais une étape du chemin nominal.
-
-    L'ordre est fail-closed et il est le contrat : le `genesis` rompu est
-    confronté à ce que l'autorisation décrit AVANT tout appel ; la queue de
-    journal tronquée est isolée et PUBLIÉE ; la reprise et le verdict
-    suivent. Un verdict relu des fichiers est rendu même quand une lecture
-    de clôture échoue — c'est justement là qu'il compte.
-    """
+    """Verbe 4 — VOIE D'INCIDENT, jamais une étape du chemin nominal.
+    Ordre fail-closed : genesis confronté AVANT tout appel, queue tronquée
+    isolée et publiée, puis verdict relu des fichiers."""
     sonde = _probe_of(argv)
     directory = Path(_argument(argv, "--directory"))
     journal = Path(_argument(argv, "--journal"))
@@ -176,15 +174,11 @@ def _recover(argv) -> int:
 
     isole = Journal(journal).quarantine_torn_tail()
     if isole:
-        # ELLE DÉCRIT UN ORDRE PEUT-ÊTRE PARTI. La taire ferait croire le
-        # coin libre et autoriserait un second envoi.
         _say(f"journal: fin illisible isolée -> {isole}")
 
-    double = Wiring(network=sonde.network,
-                    account_address=sonde.account).transport
     rendu = recovery.recover(directory=directory, journal_path=journal,
-                             transport=double, plan=sonde.plan,
-                             candidate=sonde.label)
+                             transport=_transport_of(sonde),
+                             plan=sonde.plan, candidate=sonde.label)
     _say(f"recover: {rendu['state']} · {rendu.get('why')}")
     verdict = flat_proven.verdict(directory=directory, journal_path=journal,
                                   plan=sonde.plan, probes_left=PROBES_LEFT)
@@ -193,13 +187,8 @@ def _recover(argv) -> int:
 
 
 def _diverges(directory, sonde) -> "str | None":
-    """Le `genesis` rompu décrit-il CETTE tentative, sous CE code ?
-
-    Une reprise lancée sur la mauvaise tentative, ou au mauvais commit,
-    publierait une mesure rattachée à un code qui n'a pas tourné. Le
-    contrôle porte sur le run, le compte, le réseau, le commit et les
-    modules autorisés — et il précède le premier appel.
-    """
+    """Le `genesis` rompu décrit-il CETTE tentative, sous CE code ? Rend
+    les écarts, ou `None`. Précède le premier appel."""
     mesures = recovery.broken_measures(directory)
     genesis = mesures.get("genesis")
     if genesis is None:
@@ -211,6 +200,14 @@ def _diverges(directory, sonde) -> "str | None":
               for clef, valeur in attendu.items()
               if genesis.get(clef) != valeur]
     return " ; ".join(ecarts) if ecarts else None
+
+
+def _transport_of(sonde):
+    """Le transport de la reprise, par le câblage du pilote — la même
+    frontière que la campagne, sans montant : une reprise ne retire rien."""
+    from .probe_pilot import Wiring as _Cablage
+    return _Cablage(network=sonde.network,
+                    account_address=sonde.account).transport
 
 
 VERB_TABLE = {"identity": _identity, "dry-run": _dry_run, "run": _run,
@@ -232,8 +229,7 @@ def main(argv=None) -> int:
     except ExecutionRefusal as exc:
         return _fail(exc)
     except Exception as exc:                                  # noqa: BLE001
-        # MÊME UNE EXCEPTION INATTENDUE PASSE PAR LE FILTRE : une trace
-        # nue imprimerait l'environnement du processus, secrets compris.
+        # Même une exception inattendue passe par le filtre.
         return _fail(f"{type(exc).__name__}: {_safe(exc)}")
 
 

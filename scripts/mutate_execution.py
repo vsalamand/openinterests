@@ -1607,7 +1607,7 @@ def _departures(tree) -> list:"""},
 
     {"property": "L3-PILOTE", "file": B,
      "what": "un adaptateur de retrait absent n'arrête plus l'ouverture",
-     "old": """        if self._withdrawal is None:""",
+     "old": """        if self._withdrawal is None and self._withdrawal_amount is None:""",
      "new": """        if False:"""},
 
     {"property": "L3-PILOTE", "file": B,

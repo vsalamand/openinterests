@@ -1,7 +1,7 @@
 ---
 resultat_executable: la sonde s'exécute et se récupère par un runner à quatre verbes, sans qu'aucune logique de L1, L2, B ou C ne soit réécrite
 source_autoritative: docs/machine/PLAN-EXECUTION-EXTERNE.md
-lignes_production_estimees: 280
+lignes_production_estimees: 293
 branches_non_nominales: 8
 budget_semantique: 6
 ---
@@ -12,6 +12,112 @@ budget_semantique: 6
 « SUFFISANT POUR MANDAT OPUS HORS LIGNE » comme revue pré-testnet de
 l'unité C. Cette livraison est **hors ligne** : elle n'ouvre ni le testnet
 ni l'accès aux secrets.*
+
+## Le chiffre, et son histoire
+
+**280** estimées au cadrage initial. Le mandat correctif a élargi le
+périmètre — quatre verbes au lieu d'un squelette, publication H-6,
+filtrage des secrets sur toutes les voies, conversion du montant à la
+frontière, transport de la voie d'incident — et la mesure est montée à
+**363**.
+
+Le retour sous le plafond a été obtenu **uniquement par retrait de prose
+dupliquée** : histoire des défauts corrigés, justifications déjà écrites
+dans ce brief, répétitions de propriétés que les tests tiennent déjà.
+**Aucune instruction exécutable n'a été modifiée pour atteindre le
+plafond** — le comportement est celui que les 34 tests et la boîte noire
+ont validé avant la coupe comme après.
+
+**Mesure autoritative : 293**, rendue par `scripts/ci/tranche_brief.py` sur
+l'**index**, périmètre scellé. Le plafond de 300 n'est pas approché par
+exception.
+
+**Le périmètre a bougé une fois** : `tests/test_identity_check.py` en sort
+— remis à l'état de `main`, les trois tests d'épingles vivant désormais
+dans `tests/test_probe_run.py`, avec le verbe qui les consomme — et
+`src/openinterests/research/machine/wiring.py` y entre, l'adaptateur de
+retrait devant être exposé publiquement et construit une seule fois.
+
+## Cinq BLOCKER, et ce qu'ils apprennent
+
+Un premier jet a été **rejeté sur cinq défauts reproduits sur les octets** :
+`withdraw_amount` passé à un câblage qui attend `withdrawal_amount` ;
+`outcome` lu là où le pilote rend `verdict` ; `outcome` lu là où
+`identity_check` rend `local` ; `--run` inerte, donc une autorisation qui
+ne pouvait **jamais** correspondre à l'exécution ; et l'adaptateur de
+retrait construit puis jamais transmis, donc `NOT_RUN` systématique.
+
+**La cause commune n'est pas l'inattention, c'est l'absence de test.**
+Aucun test n'exerçait le verbe `run`, et les tests `dry-run` étaient
+VACANTS : ils passaient sur `code is not None` — vrai pour toute valeur —
+ou sur une sortie vide. Ils constataient qu'aucun transport n'était
+construit, ce qui reste vrai quand la fonction lève avant d'y arriver.
+
+**Une campagne de mutations ne dit rien d'un chemin que personne
+n'appelle.** Les mutations ciblées portaient sur `recover`, `identity` et
+les gardes ; aucune ne traversait `run`. Le chiffre « aucune survivante »
+était exact et ne couvrait pas la moitié du runner. C'est pourquoi les
+tests de composition appellent désormais `main()` — jamais un helper — et
+affirment le **code de sortie** et les **fichiers**, jamais la présence
+d'un appel.
+
+## Le schéma des résultats, et il est fermé
+
+| verbe | ce qui est publié | code 0 si et seulement si |
+|---|---|---|
+| `identity` | les lignes de `report_lines` | `local == LOCAL_IDENTITY_PASS` |
+| `dry-run` | `verdict`, `why`, `authorized` | `verdict == NOT_RUN` **et** `authorized is True` |
+| `run` | `verdict`, `why`, `attempt`, `directory` | `verdict == RUN` |
+| `recover` | l'isolé, l'état de reprise, le verdict | `FLAT_PROVEN` |
+
+Tout refus sort sur stderr, préfixé `REFUS:`, avec le code 1. **Aucun
+troisième code.** `TESTNET_AUTHORIZATION_NOT_RUN` est imprimé comme
+information : le contrôle testnet n'a pas tourné, ce qui est normal hors
+ligne, et le compter comme un échec rendrait le verbe inutilisable là où
+il sert.
+
+**`authorized` existe pour une raison précise** : un refus d'autorisation
+et un essai à blanc rendent le **même** `verdict`. Sans ce champ, un
+appelant ne pouvait les distinguer qu'en lisant le TEXTE de `why` —
+c'est-à-dire en pariant sur une phrase. Le runner ne décide jamais sur
+`why`, et ne relit jamais l'autorisation de son côté.
+
+## Le câblage — un seul, public, et le retrait le traverse
+
+Le runner **ne construit aucun `Wiring`** et **n'affecte aucun attribut
+privé du pilote** : deux tests lisent la source pour l'interdire. Écrire
+dans les entrailles d'un objet contourne son ordre de construction — ici
+précisément celui qui interdit un transport avant l'autorisation.
+
+`Pilot` reçoit `withdrawal_amount` par argument public, garde son ordre
+— autorisation, retour dry-run éventuel, **puis une seule** construction de
+`Wiring` — et cette construction reçoit le montant. `wiring.py` expose
+désormais `self.withdrawal`, **construit une fois** : il était fabriqué
+DANS l'appel à la porte, donc invisible et reconstructible, et un appelant
+qui en voulait un obtenait un SECOND objet. Deux adaptateurs pour un seul
+retrait, c'est deux chemins vers un mouvement d'argent. La porte du câblage
+et le chemin de retrait du pilote utilisent le même.
+
+**Un garde mort retiré.** En dédoublant la vérification de l'adaptateur,
+j'avais créé une branche inatteignable — on n'y arrive qu'avec un montant
+valide, dont `Wiring` dérive toujours une frontière. La campagne l'a
+signalé en survivant : elle mutait la branche morte pendant que le vrai
+garde rattrapait. Une branche défensive qui ne peut pas s'exécuter ne
+protège rien mais fait croire qu'elle protège. Garde unique, et l'ancre de
+mutation alignée sur sa forme réelle.
+
+## La publication — H-6
+
+Un run terminé laisse `transcript.jsonl`, `report.json`, `verdict.json` et
+une copie du journal, tous écrits par la primitive durable du noyau. Un
+rapport qui ne vivrait que dans la sortie d'un terminal disparaîtrait avec
+lui : la mesure serait invérifiable le lendemain.
+
+**La copie du journal est celle que le transcript a ANCRÉE**, pas le
+journal tel qu'il est maintenant : sur `journal_len` octets, son empreinte
+est exactement le dernier `journal_sha` publié. Copier le fichier entier
+ferait porter la preuve sur des octets que la campagne n'a jamais vus. Le
+test relit les quatre fichiers depuis le disque et recalcule l'empreinte.
 
 ## La couverture `MODULES`, et le couplage qu'elle impose
 

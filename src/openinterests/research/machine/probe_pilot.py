@@ -95,18 +95,12 @@ WINDOW_BOUNDS = ("not_before", "not_after")
 #: politique, le témoin, le plan, le port et ce pilote. Un module qui
 #: déciderait sans être nommé ici pourrait changer entre l'autorisation et
 #: l'exécution sans que rien ne le dise.
-#: Les modules DÉCISIONNELS, et l'ensemble est la fermeture transitive des
-#: imports depuis `probe_run.py` — le point d'entrée qui décide du verbe,
-#: de l'ordre des contrôles et de ce qui part. Un module que le runner
-#: atteint sans que la table le nomme pourrait changer d'octets sous une
-#: autorisation inchangée : l'autorisation ne nommerait pas le code exécuté.
+#: LES MODULES DÉCISIONNELS : fermeture transitive des imports depuis
+#: `probe_run.py`, plus la politique gelée. Un module atteint sans être
+#: nommé changerait d'octets sous une autorisation inchangée.
 #:
-#: CETTE TABLE ET `CARRIED` DE `scripts/mutate_execution.py` SE MODIFIENT
-#: ENSEMBLE. `modules_digest()` lit sur disque chaque nom d'ici ; la
-#: campagne de mutations tourne dans un arbre isolé qui ne porte que les
-#: fichiers de là-bas. Nommer ici ce que l'arbre ne copie pas fait lever
-#: `FileNotFoundError` et met les 75 tests du pilote par terre — mesuré le
-#: 2026-09-09. Un test tient le couplage dans les deux sens.
+#: Cette table et `CARRIED` (`scripts/mutate_execution.py`) se modifient
+#: ENSEMBLE — un test tient le couplage.
 MODULES = ("execution.py", "hl_transport.py", "safety.py", "prelive.py",
            "wiring.py", "withdrawal_policy.py", "transcript.py", "probe.py",
            "probe_port.py", "probe_pilot.py", "probe_run.py",
@@ -454,13 +448,15 @@ class Pilot:
 
     def __init__(self, *, probe, authorization, journal_path, attempt_root,
                  signer=None, http=None, withdrawal=None, balance=None,
-                 now=time.time, dry_run=False):
+                 withdrawal_amount=None, now=time.time, dry_run=False):
         self.probe = probe
         self.authorization_path = Path(authorization)
         self.journal_path = Path(journal_path)
         self.attempt_root = Path(attempt_root)
         self._signer, self._http = signer, http
         self._withdrawal, self._balance = withdrawal, balance
+        #: Le montant voyage jusqu'au câblage, seul juge de sa validité.
+        self._withdrawal_amount = withdrawal_amount
         self._now = now
         self.dry_run = bool(dry_run)
         #: CE QUI EXISTE UNE FOIS LA TENTATIVE OUVERTE, et rien avant.
@@ -492,8 +488,11 @@ class Pilot:
             # ESSAI À BLANC : la campagne n'a pas eu lieu. Aucun transport
             # n'est construit — un essai qui ouvrirait le transport
             # « juste pour voir » aurait déjà pu envoyer quelque chose.
-            return self._not_run("essai à blanc — aucune campagne")
-        if self._withdrawal is None:
+            # SEUL CHEMIN QUI DIT L'AUTORISATION CONFORME : `authorized`
+            # sur un `NOT_RUN` vaut « l'essai sec a tout passé ».
+            return self._not_run("essai à blanc — aucune campagne",
+                                 authorized=True)
+        if self._withdrawal is None and self._withdrawal_amount is None:
             # UNE DÉPENDANCE INDISPENSABLE MANQUE, ET ON LE DIT AVANT.
             # La porte de retrait est une frontière obligatoire : sans son
             # adaptateur, elle ne peut rien établir, et une campagne qui
@@ -510,9 +509,18 @@ class Pilot:
                 f"exercé" if manquantes else "le plan est vide")
 
         autorisation = permis["authorization"]
-        transport = Wiring(network=self.probe.network,
-                           account_address=self.probe.account,
-                           signer=self._signer, http=self._http).transport
+        # LE CÂBLAGE UNIQUE, après l'autorisation. Le montant y entre,
+        # l'adaptateur en sort : deux constructions feraient deux
+        # frontières de retrait, dont une que la porte n'a pas vue.
+        cablage = Wiring(network=self.probe.network,
+                         account_address=self.probe.account,
+                         signer=self._signer, http=self._http,
+                         withdrawal=self._withdrawal,
+                         withdrawal_amount=self._withdrawal_amount)
+        transport = cablage.transport
+        #: UN SEUL ADAPTATEUR : porte et chemin de retrait partagent le
+        #: même objet. Un garde ici serait inatteignable.
+        self._withdrawal = cablage.withdrawal
         self.directory = self.attempt_root / autorisation["attempt"]
         if self._balance is None:
             # LE TÉMOIN ET LA LECTURE DE SOLDE VONT PAR PAIRE — la porte le
@@ -913,10 +921,13 @@ class Pilot:
 
     # -- les verdicts -----------------------------------------------------
 
-    def _not_run(self, why) -> dict:
+    def _not_run(self, why, *, authorized=False) -> dict:
+        """Un non-run. `authorized` est FAUX PAR DÉFAUT : un refus et un
+        essai sec rendent le même `verdict`."""
         return {"verdict": NOT_RUN, "why": why, "scenarios": [],
                 "safety": {"armed": None, "flat": None, "state": "not_run"},
-                "withdrawal": None, "attempt": None, "transport": False}
+                "withdrawal": None, "attempt": None, "transport": False,
+                "authorized": bool(authorized)}
 
     def _verdict(self, resultats, retrait, arret, securite,
                  autorisation) -> dict:

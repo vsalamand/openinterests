@@ -69,9 +69,12 @@ class Wiring:
         #: pourquoi il faut le fermer maintenant : la garantie reposait sur
         #: le détail interne d'une autre fonction, pas sur ce module.
         self.withdrawal_amount = checked
+        #: L'ADAPTATEUR, CONSTRUIT UNE SEULE FOIS ET PUBLIC : c'est lui
+        #: que la porte reçoit et lui que le pilote utilise.
+        self.withdrawal = (withdrawal if withdrawal is not None
+                           else self._withdrawal_adapter())
         self.gate = PreLiveGate(
-            withdrawal=withdrawal if withdrawal is not None
-            else self._withdrawal_adapter(),
+            withdrawal=self.withdrawal,
             account=self.account, network=self.network,
             journal_path=journal_path)
 
