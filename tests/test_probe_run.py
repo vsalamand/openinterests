@@ -173,17 +173,28 @@ def test_identity_does_not_call_check_dependencies_separately(monkeypatch):
     assert PRUN.main(["identity"]) == 0
 
 
-def test_identity_builds_no_transport(monkeypatch, capsys):
-    """Contrôle LOCAL : aucun câblage n'est construit."""
-    def jamais(**k):
-        raise AssertionError("un transport a été construit par `identity`")
+def test_a_passing_identity_builds_nothing_and_refuses_nothing(
+        monkeypatch, capsys):
+    """Contrôle LOCAL : sur un PASS, code 0, aucun refus, AUCUN câblage.
 
-    monkeypatch.setattr(PL, "Wiring", jamais)
+    L'oracle n'est pas une exception — `main()` l'avalerait et rendrait 1,
+    ce qui ressemblerait à un succès du test alors que le câblage aurait
+    bien été construit. On COMPTE les constructions.
+    """
+    appels = _cable(monkeypatch, ExchangeDouble())
+    monkeypatch.setattr(IC, "check", lambda **k: {
+        "local": IC.LOCAL_PASS, "testnet": IC.TESTNET_NOT_RUN, "why": []})
+    monkeypatch.setattr(IC, "report_lines", lambda r: ["identité: PASS"])
     monkeypatch.setenv("HL_AGENT_KEY", FAUSSE_CLE)
     monkeypatch.setenv("HL_ACCOUNT_ADDRESS", FAUX_COMPTE)
 
-    PRUN.main(["identity"])
-    assert capsys.readouterr().out
+    code = PRUN.main(["identity"])
+
+    sortie = capsys.readouterr()
+    assert code == 0
+    assert appels == [], "`identity` a construit un câblage"
+    assert "REFUS" not in (sortie.out + sortie.err)
+    assert "PASS" in sortie.out
 
 
 # ============================================================================
@@ -323,22 +334,79 @@ def test_without_the_amount_the_run_refuses_and_the_double_is_untouched(
     assert piece["double"].orders == [] and piece["double"].withdrawals == []
 
 
-def test_the_runner_never_assigns_a_private_attribute_of_the_pilot():
-    """L'ancien runner faisait `pilote._http = pilote._signer = transport`.
-    Écrire dans les entrailles d'un objet contourne son ordre de
-    construction — ici précisément celui qui interdit un transport avant
-    l'autorisation. Aucune affectation privée, et la source le prouve."""
-    source = Path(PRUN.__file__).read_text(encoding="utf-8")
-    fautes = re.findall(r"\w+\._[a-z_]+\s*=(?!=)", source)
-    assert not fautes, f"affectation d'attribut privé : {fautes}"
+def test_the_pilot_seams_are_still_none_when_run_starts(tmp_path,
+                                                        monkeypatch):
+    """LE PILOTE RÉELLEMENT CONSTRUIT, inspecté à l'instant où `run()` part.
+
+    L'ancien runner faisait `pilote._http = pilote._signer = transport`, ce
+    qui contourne l'ordre de construction — celui-là même qui interdit un
+    transport avant l'autorisation. On capture l'instance et on lit ses
+    seams : aucune inspection de source, aucune expression régulière.
+    """
+    piece = _montage(tmp_path)
+    _cable(monkeypatch, piece["double"])
+    vus = []
+    vrai = PRUN.Pilot
+
+    class Espion(vrai):
+        def run(self):
+            vus.append((self._signer, self._http))
+            return super().run()
+
+    monkeypatch.setattr(PRUN, "Pilot", Espion)
+
+    assert PRUN.main(_args(piece, "run", "--withdraw-amount", "12.5")) == 0
+
+    assert vus, "le pilote n'a pas été construit par le runner"
+    for signataire, lecteur in vus:
+        assert signataire is None and lecteur is None, \
+            "un seam du pilote a été renseigné avant `run()`"
 
 
-def test_the_runner_never_builds_a_wiring_itself():
-    """Le câblage est construit par le PILOTE, une seule fois, après
-    l'autorisation. Un runner qui en construirait un aurait deux chemins
-    vers le même fait, et l'un des deux ignorerait l'ordre."""
-    source = Path(PRUN.__file__).read_text(encoding="utf-8")
-    assert "Wiring(" not in source
+def test_exactly_one_wiring_per_verb_and_after_the_authorization(
+        tmp_path, monkeypatch):
+    """COMBIEN DE CÂBLAGES, ET QUAND — mesuré, pas lu dans la source.
+
+    `run` en construit UN, et seulement après une autorisation conforme :
+    une autorisation divergente n'en construit aucun. La voie d'incident en
+    construit un aussi — c'est son transport de lecture — et un seul.
+    """
+    piece = _montage(tmp_path)
+    appels = _cable(monkeypatch, piece["double"])
+
+    divergent = _args(piece, "run", "--withdraw-amount", "12.5")
+    divergent[divergent.index("--run") + 1] = "un-autre-run"
+    assert PRUN.main(divergent) == 1
+    assert appels == [], "un câblage a été construit avant l'autorisation"
+
+    assert PRUN.main(_args(piece, "run", "--withdraw-amount", "12.5")) == 0
+    assert len(appels) == 1, f"{len(appels)} câblages pour une campagne"
+
+    appels.clear()
+    directory = _tentative_fabriquee(piece, run=piece["probe"].run)
+    PRUN.main(_recover_argv(piece, directory))
+    assert len(appels) == 1, f"{len(appels)} câblages pour une reprise"
+
+
+@pytest.mark.parametrize("montant", ["0", "-1", "nan", "inf"])
+def test_an_unusable_amount_refuses_before_anything_happens(
+        tmp_path, monkeypatch, montant):
+    """UN RETRAIT EST UN MOUVEMENT D'ARGENT : zéro, négatif, `nan` et `inf`
+    ne dimensionnent rien.
+
+    La règle n'est pas réécrite ici — `read_quantity`, gelée, est la seule
+    politique de quantité du dépôt. Ce qui est vérifié est l'EFFET : code
+    1, aucun câblage, aucune tentative sur le disque, doublure intacte.
+    """
+    piece = _montage(tmp_path)
+    appels = _cable(monkeypatch, piece["double"])
+
+    code = PRUN.main(_args(piece, "run", "--withdraw-amount", montant))
+
+    assert code == 1
+    assert appels == [], "un câblage a été construit sur un montant refusé"
+    assert not piece["attempts"].exists(), "une tentative a été ouverte"
+    assert piece["double"].orders == [] and piece["double"].withdrawals == []
 
 
 # ============================================================================

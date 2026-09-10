@@ -448,6 +448,8 @@ def test_the_flatten_is_l2_and_its_calls_land_in_the_recovery_transcript(
 
     assert double.cancels, "L2 n'a annulé aucun ordre"
     assert not double.resting, "un ordre est resté au carnet"
+    assert double.position == 0.0, \
+        f"position résiduelle après la reprise : {double.position}"
     evenements = [l["event"] for l in _lines(journal)]
     assert "block" in evenements and "neutralise" in evenements
     verbes = [l.get("verb") for l in _recovery_lines(directory)
@@ -564,3 +566,12 @@ def test_the_flatten_runs_even_when_the_inventory_is_empty(tmp_path):
     assert "block" in evenements, \
         "aucune mise à plat sur inventaire vide : le coupe-circuit n'a même " \
         "pas été armé alors qu'une position était ouverte"
+    # ET L'EFFET, pas seulement sa trace : la position est soldée, et la
+    # sortie reduce-only a bien été ENREGISTRÉE. Sans ces deux-là, une
+    # régression de `flatten()` qui ne fermerait plus rien resterait verte.
+    assert double.position == 0.0, \
+        f"position résiduelle après la reprise : {double.position}"
+    # LA SORTIE DE L2 EST UN ORDRE AU MARCHÉ, dimensionné par la position
+    # relue : la doublure l'enregistre donc dans `markets`, pas `orders`.
+    sorties = [o for o in double.markets if o.get("reduce_only")]
+    assert sorties, "aucune sortie reduce-only enregistrée"

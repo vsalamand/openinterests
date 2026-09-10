@@ -84,10 +84,17 @@ c'est-à-dire en pariant sur une phrase. Le runner ne décide jamais sur
 
 ## Le câblage — un seul, public, et le retrait le traverse
 
-Le runner **ne construit aucun `Wiring`** et **n'affecte aucun attribut
-privé du pilote** : deux tests lisent la source pour l'interdire. Écrire
-dans les entrailles d'un objet contourne son ordre de construction — ici
-précisément celui qui interdit un transport avant l'autorisation.
+Le runner **ne construit pas le câblage de la campagne** — c'est le pilote
+qui le fait, une seule fois, après l'autorisation — et **n'affecte aucun
+seam privé du pilote**. Il construit en revanche le câblage de la **voie
+d'incident** : `recover` a besoin d'un transport pour relire l'exchange.
+
+Ces deux propriétés sont tenues par des **preuves d'effet**, non par une
+inspection de source : on compte les constructions (aucune sur une
+autorisation divergente, exactement une pour la campagne, exactement une
+pour la reprise) et on capture l'instance de `Pilot` réellement construite
+pour lire ses seams à l'instant où `run()` part. Une inspection textuelle
+se contournerait par un `setattr` ou un alias d'import.
 
 `Pilot` reçoit `withdrawal_amount` par argument public, garde son ordre
 — autorisation, retour dry-run éventuel, **puis une seule** construction de
@@ -343,6 +350,7 @@ sera fixé dans le GO externe, et l'inventer ici en ferait un fait du dépôt.
 |---|---|
 | l'ordre fail-closed des contrôles | une autorisation divergente passe parce que l'identité a été vue d'abord |
 | zéro transport en essai à blanc | `dry-run` construit un transport — la doublure compte un appel |
+| le montant borné | `0`, `-1`, `nan` ou `inf` ouvre une tentative |
 | la couverture `MODULES` | un module atteint par le runner n'est pas nommé, ou un module surnuméraire l'est |
 | le couplage `MODULES` ↔ `CARRIED` | une entrée nommée n'est pas portée par l'arbre de campagne |
 | la mise à plat inconditionnelle | une tentative rompue après un fill ne neutralise rien |

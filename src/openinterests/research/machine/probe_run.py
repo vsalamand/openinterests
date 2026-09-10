@@ -15,7 +15,8 @@ import sys
 from pathlib import Path
 
 from . import flat_proven, identity_check, probe, recovery, transcript
-from .execution import ExecutionRefusal, Journal, write_durably
+from .execution import (ExecutionRefusal, Journal, read_quantity,
+                        write_durably)
 from .probe_pilot import Pilot, modules_digest
 
 #: Quatre, et pas de cinquième : ouvrir un successeur (§6.5) reste une
@@ -57,8 +58,8 @@ def _fail(why) -> int:
 
 
 def _argument(argv, name, *, required=True) -> "str | None":
-    """La valeur d'un argument nommé, ou un refus. Aucun défaut
-    implicite : ce qui n'est pas nommé n'est pas supposé."""
+    """La valeur d'un argument nommé, ou un refus : aucun défaut
+    implicite."""
     if name in argv:
         index = argv.index(name)
         if index + 1 < len(argv):
@@ -78,9 +79,8 @@ def _probe_of(argv):
 
 
 def _pilot(argv, sonde, *, dry_run, withdrawal_amount=None):
-    """Le pilote de B2, par arguments PUBLICS seulement : le câblage est
-    construit par lui, dans l'ordre qui interdit un transport avant
-    l'autorisation."""
+    """Le pilote de B2, par arguments PUBLICS : le câblage est construit
+    par lui, après l'autorisation."""
     return Pilot(probe=sonde, authorization=_argument(argv, "--authorization"),
                  journal_path=_argument(argv, "--journal"),
                  attempt_root=_argument(argv, "--attempt-root"),
@@ -98,8 +98,7 @@ def _identity(argv) -> int:
 
 def _dry_run(argv) -> int:
     """Verbe 2 — épingles, identité et autorisation confrontées, SANS
-    aucun câblage. Deux champs décident, jamais le texte de `why` : un
-    refus et un essai sec rendent le même `verdict`."""
+    câblage. Deux champs décident, jamais le texte de `why`."""
     rapport = _pilot(argv, _probe_of(argv), dry_run=True).run()
     _say(f"verdict={rapport['verdict']}", f"why={rapport.get('why')}",
          f"authorized={rapport.get('authorized')}")
@@ -121,24 +120,25 @@ def _run(argv) -> int:
 
 
 def _amount(argv) -> float:
-    """Le montant, lu de `argv` et rendu NUMÉRIQUE — `Wiring` n'accepte
-    que des nombres et juge ensuite ; ici, la seule conversion d'entrée."""
+    """Le montant, lu de `argv` et validé par `read_quantity`, seule
+    politique de quantité du dépôt : aucune comparaison n'est écrite ici."""
     brut = _argument(argv, "--withdraw-amount")
     try:
-        return float(brut)
+        montant = read_quantity(float(brut))
     except (TypeError, ValueError):
+        montant = None
+    if montant is None:
         raise ExecutionRefusal(
             f"--withdraw-amount inexploitable : {brut!r} — rien ne part sur "
-            f"une valeur qu'on ne sait pas lire") from None
+            f"une valeur qu'on ne sait pas lire")
+    return montant
 
 
 def _publish(directory, rapport, journal_path) -> None:
-    """Les quatre fichiers qu'un run terminé laisse, par la primitive
-    durable du noyau.
+    """Les quatre fichiers qu'un run laisse, par la primitive durable.
 
     Invariant : la copie du journal est celle que le transcript a ANCRÉE —
-    tronquée à `journal_len`, son empreinte est le dernier `journal_sha`
-    publié, jamais le fichier tel qu'il est maintenant.
+    tronquée à `journal_len`, son empreinte est le dernier `journal_sha`.
     """
     directory = Path(directory)
     write_durably(directory / "report.json",
