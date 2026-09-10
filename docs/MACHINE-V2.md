@@ -1,4 +1,4 @@
-# OpenInterests Machine V2 — architecture opérationnelle · GELÉE (R6)
+# OpenInterests Machine V2 — architecture opérationnelle · GELÉE (R7)
 
 2026-09-01. Mandat Vincent 2026-09-01. Chaîne de revue ChatGPT, entièrement
 pré-outcome : **R0 → GO WITH CONDITIONS** (3 conditions : correction
@@ -195,6 +195,105 @@ ratification, note de conception documentaire 4/5 sans revendication de
 preuve d'implémentation ; projet 4 (`96e48984…`) GO pour ratification,
 suivi des décisions de Vincent ci-dessus. Les preuves de code L4 restent
 dues après ce gel, sous un mandat distinct.
+
+**R7 (2026-09-10, gelée le même jour ; mandat documentaire étroit de
+Vincent, aucun code).** Un seul objet : **rendre atteignables, par le seul
+fait de l'exécuteur, les conditions de PASS de la classe C de §2ter.5**.
+Trois d'entre elles attendaient un fait extérieur que personne ne peut
+provoquer — un ordre posté à l'écart du carnet et *laissé se remplir
+entièrement*, un *fill partiel naturel*, et les fills lus sur ces deux-là.
+Un ordre `Alo` posté à l'écart ne peut pas s'exécuter à l'envoi, et ne
+s'exécutera ensuite que **si le marché vient à lui** — ce que l'exécuteur
+ne peut ni provoquer ni garantir dans la fenêtre d'un run : le prédicat ne
+pouvait pas être rendu vrai, et la lecture de fills qui s'y adossait
+tombait avec lui. **Cette impossibilité a été établie sur le texte et la
+posture de prix seuls, avant toute campagne et avant toute donnée
+externe** ; elle ne rapporte aucun résultat d'essai.
+
+**Ce que R7 remplace, et rien d'autre.** La classe C de §2ter.5 énonce
+désormais **deux primitives**, toutes deux exécutables à volonté :
+*(1)* **l'ordre qui repose** — posté `Alo` à l'écart du carnet,
+**observé ouvert**, puis **annulé et relu terminal** (même `oid`, statut
+de la classe *Annulé*, zéro fill) ; *(2)* **l'ordre distinct
+volontairement exécutable** — limite IOC traversant le carnet, dont le
+fill est **causé et non attendu**, **fill relu**, **tentative
+d'annulation après le fill** (réponse d'erreur documentée, puis relecture
+terminale), **fills retrouvés par `oid`** dans `userFills` et
+`userFillsByTime`, **clôture reduce-only** et **position relue nulle**.
+**Le chemin de l'accusé perdu sur l'ordre qui repose est conservé
+intégralement** : accusé jeté côté client après envoi, `orderStatus(cloid)`
+finissant par rendre un `oid` et un statut — jamais un `unknownOid`
+définitif —, puis neutralisation par `cancelByCloid`. **Le fill partiel
+naturel et le passage repos → exécuté deviennent des observations
+facultatives** : enregistrées et publiées si elles surviennent, jamais une
+condition de PASS, jamais un motif de non-terminaison.
+
+**Ce que R7 ne relâche pas, et le redit.** L'arrêt sur inconnu,
+l'interdiction de conclure tant qu'un ordre est **potentiellement vivant**,
+et le refus de tout PASS sur une **mise à plat non établie**. Une
+observation facultative ne crée aucune tolérance ailleurs ; l'épuisement
+d'un budget de sondages reste un arrêt sur inconnu, jamais un PASS. Un
+ordre **rejeté à l'entrée** ne mesure rien : le scénario est **non mesuré**,
+ce qui **bloque la porte** sans ordonner de retour en conception — cette
+clause ne vise qu'une propriété mesurée et contredite.
+
+**Les règles d'approbation humaine de R6 sont conservées intégralement** :
+§2quinquies en entier, les alignements qu'il impose dans §2quater, la
+métrique 7 de §1.0bis, N1–N9 et A1–A6 — **aucune règle, aucun seuil, aucun
+budget, aucun verdict, aucune machine d'état ne bouge**. La seule écriture
+à l'intérieur de §2quinquies est un **renvoi de trois lignes** en
+§2quinquies.10, rappelant que cette sous-section énonce ce que **R6** ne
+changeait pas ; il ne modifie aucune garantie et n'en ajoute aucune. R7
+n'ouvre aucune intention, aucun mandat de code, aucun lot L4.
+
+**Alignements imposés, nommés un à un** : §2ter.5 (cellule de classe C et
+paragraphes de clôture) ; §2quater.2 point *(b)* et §2quater.6 point 4,
+qui énuméraient les scénarios par leurs anciennes étiquettes ; le critère
+C5 de §2quater.2.7, qui nommait le chemin d'accusé perdu ; §2quinquies.10,
+qui reçoit le renvoi disant qu'il énonce ce que **R6** ne changeait pas ;
+et, hors de ce fichier, `docs/machine/PLAN-EXECUTION-EXTERNE.md` §1 et
+§4.6.
+
+**Étiquettes retirées, dette déclarée.** Les anciens noms `C1a`–`C1d` et
+`C4a`–`C4c` sont **retirés** plutôt que redéfinis : un nom réutilisé pour
+un scénario différent se relit faux en silence. Les documents de contrat
+de code les portent encore — `docs/machine/L3-PLAN.md`,
+`L3-PILOT-CONTRACT.md`, son addendum 1, `EXECUTION-PROPRIETES.md`,
+`MUTATION-EXECUTION.json`, `docs/v5/review-loop/DOSSIER-003/L3-PROOF-CONTRACT-*` :
+ils décrivent le protocole **antérieur à R7** et **ne valent plus
+énumération de l'ensemble à mesurer**, qui est celui de §2ter.5 seul. Leur
+réalignement, et celui du code de sonde qu'ils contractent, est une
+**dette d'un mandat distinct** ; **aucune mesure de classe C ne se publie
+sous R7 avant qu'il soit tenu**. Rien de cela n'est fait ici : R7 ne
+touche aucun fichier de L1, L2 ou L3, aucun test, aucune ligne de code.
+
+**Aucun résultat n'est invalidé, et aucune mesure ne l'est non plus,
+parce que l'ensemble des mesures de classe C publiées est vide** :
+`data/probe/` n'existe pas dans l'arbre, aucun rapport de campagne n'y
+figure, aucun réseau d'essai n'a été contacté. La phrase de R6 sur la
+validité des mesures T prises sous R5 portait déjà sur cet ensemble vide.
+C'est la raison d'être du calendrier : la révision intervient **avant
+toute campagne et avant toute donnée externe**, donc l'invariant 10/19
+s'applique **sans perte**. **Rien d'autre ne change** : §2 à §6, §2bis,
+§2ter.1–2ter.4, §2ter.6, §2ter.7, §5bis, §2quater hors les trois renvois
+nommés, §2quinquies, V5.2, G.2, la Stratégie Positionnement, son protocole
+et son shadow sont repris à l'identique. R7 remplace R6 (sha256
+`abdb33b4…`, commit `56181a7`) ; **aucun candidat n'a traversé le pipeline
+V2 sous R6**. **Gelée** : sha256 dans `docs/v5/FREEZE.json`, ligne
+`machine-v2-r7-freeze` dans `PREREGISTRATIONS.jsonl`.
+
+**Une seule inscription au registre, portée ici.** La ligne
+`machine-v2-r7-freeze` est **l'unique pré-enregistrement de cette révision
+du protocole de sonde testnet**. Elle nomme les deux primitives, les
+critères de chacune, et le caractère **facultatif** des observations de
+fill partiel naturel et de passage repos → exécuté. La PR d'implémentation
+qui réalignera les documents de contrat de code et le code de sonde
+**n'ouvre pas une seconde inscription pour la même décision** : elle
+s'exécute sous celle-ci. Le registre ne porte, à ce stade, **aucune
+empreinte de code** — aucune n'existe, et une inscription n'anticipe jamais
+un objet que personne n'a lu. **Aucun dossier de
+revue n'est versé** : le mandat l'exclut ; la revue adverse de cette
+révision est rendue à Vincent avec la PR.
 
 ---
 
@@ -991,7 +1090,7 @@ classe C porte une propriété dont l'exécuteur **dépend**.
 |---|---|---|
 | **A — documenté, suffisant** | la documentation l'établit et l'exécuteur peut s'y appuyer tel quel, fail-closed | `cloid` = hex 128 bits optionnel à l'envoi · accusé `status: ok` + `statuses[i]` ∈ {`resting {oid}`, `filled {oid, totalSz, avgPx}`, `error`} · `orderStatus` accepte `oid` u64 **ou** `cloid` hex 16 octets, rend `unknownOid` pour un ordre absent · lignes `userFills` portent `oid` et `tid` · `userFills` ≤ 2 000 fills les plus récents (à 2 000, l'historique ne prouve l'absence de rien — #407, conservé) · `userFillsByTime` ≤ 2 000 par réponse, `startTime` obligatoire, pagination par le dernier `time`, 10 000 fills disponibles (une fenêtre S4 qui les touche est un incident) · réponses à plage : 500 éléments ou blocs · notionnel minimal « Order must have minimum value of $10. » (critère *(b)*) · `szDecimals` par instrument (`meta`, valeur courante non point-in-time — critère *(a)*) · marge initiale `taille × prix de marque / levier`, maintenance = moitié de l'initiale au levier maximal (§2bis.3.1) |
 | **B — documenté, insuffisant pour l'invariant** | le fait existe, mais ne suffit pas à ce que la machine doit établir ; il est **complété** par un fait de classe A ou C, jamais utilisé seul | `openOrders` rend `coin, limitPx, oid, side, sz, timestamp` — sans `cloid` : l'ordre ouvert ne se relie à une intention **que** par l'association `cloid ↔ oid` du journal (§2ter.3.1) · `historicalOrders` ≤ 2 000, avec `status` et `statusTimestamp` — le champ `cloid` y est montré **nul** : jamais un chemin de secours · statut `triggered` — « Trigger order triggered », suite non documentée (§2ter.4.3) · `unknownOid` = « ordre absent », sans sens documenté pour un ordre qu'on vient d'envoyer · réponse d'erreur de `cancelByCloid` « Order was never placed, already canceled, or filled. » — trois faits contraires sous une chaîne : jamais une preuve (§2ter.2.6 *(c)*) · `scheduleCancel` (dead man's switch) — action documentée avec ses limites, disponibilité et suffisance pour ce compte non établies (§2ter.2.6 *(g)*) |
-| **C — N2 à mesurer sur testnet** (l'exécuteur en dépend) | propriété sans laquelle le chemin nominal ne tient pas ; **mesure publiée obligatoire** avant la porte pré-live : commit, run, réseau, compte public, date. Chaque scénario est un **ordre distinct**, avec son propre `cloid` | **(C1) retrouver par `cloid`**, quatre ordres distincts : *C1a* accepté `resting`, laissé se remplir totalement → `orderStatus(cloid)` rend l'`oid` de l'accusé et `filled` ; *C1b* accepté `resting`, annulé sans fill → même `oid`, statut de la classe *Annulé* ; *C1c* accepté, partiellement rempli, puis annulé → même `oid`, classe *Annulé*, fills partiels retrouvés en C2 ; *C1d* accusé **perdu** (réponse jetée côté client après envoi) → `orderStatus(cloid)` finit par rendre un `oid` et un statut, jamais un `unknownOid` définitif · **(C2) fills par `oid`** : pour C1a et C1c, chaque fill de `userFills` et `userFillsByTime` porte l'`oid` retrouvé, en partiel comme en total, reduce-only compris · **(C3) latence d'indexation** : délai mesuré entre l'accusé et la première réponse `orderStatus` / `openOrders` / `userFills` non `unknownOid` — décisionnel pour l'**opérabilité** du chemin « accusé perdu » (un `unknownOid` prolongé n'est jamais faux, mais il immobilise le coin ; si le délai rend le chemin inutilisable, c'est la conception qui change, pas la règle) · **(C4) neutralisation après accusé perdu** (§2ter.2.6) : ordre accepté, accusé jeté, `cancelByCloid` envoyé — *C4a* sur un ordre encore `resting` : `success`, puis `orderStatus` classe *Annulé*, zéro fill ; *C4b* sur un ordre déjà rempli : réponse d'erreur documentée, puis `orderStatus` `filled` et fills par `oid` ; *C4c* concurrence provoquée (ordre au toucher du marché, annulation envoyée au même instant) : quelle que soit la réponse, `orderStatus` + fills + position concluent, et l'exécuteur ne conclut rien avant |
+| **C — N2 à mesurer sur testnet** (l'exécuteur en dépend) | propriété sans laquelle le chemin nominal ne tient pas ; **mesure publiée obligatoire** avant la porte pré-live : commit, run, réseau, compte public, date. Chaque scénario est un **ordre distinct**, avec son propre `cloid`. **R7 : chaque condition de PASS est atteignable par le seul fait de l'exécuteur — aucune n'attend un mouvement du marché.** Deux primitives portent tout : **l'ordre qui repose** (`Alo` à l'écart du carnet, non exécutable à l'envoi) et **l'ordre qui s'exécute** (limite IOC traversante, fill causé). **L'issue est toujours lue, jamais supposée** | **(C1) retrouver par `cloid`**, trois ordres distincts : *C1-repos* — posté `Alo` à l'écart du carnet, **observé ouvert** (`orderStatus(cloid)` et `openOrders` rendent l'`oid` de l'accusé), puis **annulé et relu terminal** : même `oid`, statut de la classe *Annulé*, zéro fill ; *C1-repos-sans-accusé* — même posture, accusé **perdu** (réponse jetée côté client après envoi) → `orderStatus(cloid)` finit par rendre un `oid` et un statut, jamais un `unknownOid` définitif ; *C1-exécutable* — ordre **distinct, volontairement exécutable** (limite IOC traversant le carnet au prix envoyé) → `orderStatus(cloid)` rend l'`oid` de l'accusé et un statut terminal de la classe *Exécuté* · **(C2) fills par `oid`** : sur *C1-exécutable* **et sur sa clôture reduce-only**, chaque fill de `userFills` et `userFillsByTime` porte l'`oid` retrouvé, reduce-only compris ; la clôture est suivie d'une **position relue nulle** par `clearinghouseState` · **(C3) latence d'indexation** : délai mesuré sur *C1-repos-sans-accusé*, entre l'envoi dont l'accusé a été jeté et la première réponse `orderStatus` / `openOrders` / `userFills` non `unknownOid` — décisionnel pour l'**opérabilité** du chemin « accusé perdu » (un `unknownOid` prolongé n'est jamais faux, mais il immobilise le coin ; si le délai rend le chemin inutilisable, c'est la conception qui change, pas la règle) · **(C4) neutralisation après accusé perdu** (§2ter.2.6) : *C4-repos* — `cancelByCloid` sur l'ordre encore ouvert de *C1-repos-sans-accusé* : `success`, puis relecture terminale *Annulé*, zéro fill ; *C4-après-fill* — **tentative d'annulation après le fill** de *C1-exécutable* : réponse d'erreur documentée, puis `orderStatus` terminal *Exécuté* et fills retrouvés par `oid` ; *C4-concurrence* — concurrence provoquée (annulation envoyée au même instant que l'ordre traversant) : quelle que soit la réponse, `orderStatus` + fills + position concluent, et l'exécuteur ne conclut rien avant |
 | **D — traité adversement, sans sonde** | l'exécuteur n'en dépend pas parce qu'un traitement fail-closed existe ; une mesure n'aurait aucune valeur décisionnelle | présence de `cloid` dans `openOrders` / `frontendOpenOrders` — jamais supposée (§2ter.3.1) · renseignement du `cloid` dans `orderStatus` / `historicalOrders` — jamais utilisé (§2ter.2.4) · plafond et complétude de `openOrders` — l'absence n'établit jamais « jamais arrivé » (§2ter.4.2) · déduplication côté exchange d'un `cloid` renvoyé — le renvoi reste fermé par le journal (#407, limite 4) · sémantique de `triggered` — protection non présumée, réconciliation obligatoire (§2ter.4.3) · disponibilité et suffisance de `scheduleCancel` — jamais supposées, effet lu comme un fait d'exchange (§2ter.2.6 *(g)*) · tout statut non classé — `UNKNOWN` |
 
 Une mesure de classe C ne promeut jamais un fait en classe A : elle devient
@@ -999,6 +1098,60 @@ un fait **mesuré, daté, à revérifier**, sur lequel le contrat ne s'appuie
 que fail-closed. Si C1, C2 ou C4 échoue, le chemin nominal du §2ter.2 (ou
 la neutralisation de §2ter.2.6) n'existe pas tel qu'écrit : retour en
 conception, nouvelle version — jamais un contournement dans le code.
+
+**Les deux primitives, et pourquoi elles remplacent l'attente (R7).** Une
+condition de PASS qui attend un fait de marché n'est pas une mesure : c'est
+un pari sur la fenêtre du run. *C1-repos* établit l'identité et la
+terminaison **sans qu'aucun fill soit nécessaire** ; *C1-exécutable*
+établit le fill, sa lecture, l'annulation tardive, le rattachement des
+fills par `oid` et le retour à plat **en causant l'exécution** au lieu de
+l'espérer. Ensemble elles couvrent ce dont l'exécuteur dépend, et chacune
+est déclenchable à volonté par le seul envoi d'un ordre.
+
+**L'issue est lue, jamais supposée (R7).** Un ordre qui repose **peut**
+s'exécuter avant son annulation si le marché vient à lui. Ce n'est pas un
+échec de scénario : l'annulation rend alors la réponse d'erreur documentée,
+la relecture terminale rend la classe *Exécuté*, l'observation facultative
+« repos → exécuté » est enregistrée, et **la position ainsi ouverte est
+soldée comme celle de *C1-exécutable*** — clôture reduce-only enregistrée,
+fills rattachés par `oid`, position relue nulle. Aucun chemin ne laisse une
+position derrière lui.
+
+**Observations facultatives (R7).** Le **fill partiel naturel** et le
+passage **repos → exécuté** sont enregistrés et publiés **s'ils
+surviennent**, jamais exigés : ils ne sont la condition de PASS d'aucun
+scénario, leur absence n'empêche aucun verdict terminal et n'a jamais
+valeur d'échec, et leur survenue ne remplace la mesure d'aucun autre
+scénario. **Aucune campagne n'attend le marché.**
+
+**Ce que la reclassification ne relâche pas (R7).** Une observation
+facultative ne crée aucune tolérance ailleurs. Tout statut non classé reste
+`UNKNOWN` ; un `unknownOid` persistant immobilise toujours le coin et
+déclenche la mise à plat de §2ter.2.6 ; un ordre **potentiellement vivant**
+interdit toujours toute conclusion et toute clôture de run ; une mise à
+plat **non établie** — `openOrders` non lu vide, position non relue nulle —
+n'est **jamais** un PASS. L'épuisement d'un budget de sondages est un arrêt
+sur inconnu, jamais un verdict favorable.
+
+**Mesure absente et mesure fausse (R7).** Un ordre **rejeté à l'entrée** —
+notionnel minimal, marge insuffisante, refus du port — ne produit **aucune
+mesure** : le scénario est **non mesuré**, journalisé et publié comme tel.
+Ce n'est pas une propriété d'exchange trouvée fausse, et la clause de
+retour en conception ci-dessus **ne s'y applique pas** : elle ne vise
+qu'une propriété **mesurée et contredite**. Un non-mesuré n'est pas
+davantage un PASS : la porte pré-live exige la mesure publiée, donc un
+scénario non mesuré **bloque la porte** au lieu d'ordonner une nouvelle
+version. *C1-exécutable* portant à lui seul C2, *C4-après-fill* et la
+clôture reduce-only, son rejet à l'entrée laisse ces trois-là **non
+mesurés** — un fait à corriger du côté du compte ou de la taille, jamais
+du côté de la conception.
+
+**Étiquettes (R7).** Les noms `C1a`–`C1d` et `C4a`–`C4c` sont retirés, non
+redéfinis. Les documents de contrat de code qui les portent encore
+décrivent le protocole antérieur à R7 et n'énumèrent plus l'ensemble à
+mesurer : cet ensemble est celui de cette section, et d'elle seule. Leur
+réalignement est une dette d'un mandat distinct, et **aucune mesure de
+classe C ne se publie avant qu'il soit tenu**.
 
 ### 2ter.6 Statut de #407 (noyau d'exécution), sans ambiguïté
 
@@ -1177,8 +1330,9 @@ ensuite réussi.
      clause (§2ter.2–2ter.5), P1–P8 de #407 maintenues ou remplaçant nommé
      avec sa raison, campagne de pannes et de mutations régénérée
      (`measured_on`) ;
-   - *(b)* **mesures de classe C publiées sur testnet** — C1a–d, C2, C3,
-     C4a–c (§2ter.5) — plus la **sonde de mise à plat** : §2ter.2.6 exécuté
+   - *(b)* **mesures de classe C publiées sur testnet** — C1 (les trois
+     ordres de §2ter.5 : celui qui repose, celui qui repose sans accusé,
+     celui qui s'exécute), C2, C3, C4 (§2ter.5, R7) — plus la **sonde de mise à plat** : §2ter.2.6 exécuté
      après un accusé perdu provoqué, et après un redémarrage du processus
      avec position ouverte ; chaque mesure avec commit, run, réseau, compte
      public, date. Si C1, C2 ou C4 échoue : retour en conception, jamais
@@ -1302,10 +1456,10 @@ ensuite réussi.
 | C2 | réseau mainnet déclaré explicitement ; hash du GO = hash du plan | H (refus testé sur hash divergent) + M | ligne de journal |
 | C3 | dépôt lu sur l'exchange = `B_canary` déclaré, avant le premier ordre | M | `clearinghouseState` daté |
 | C4 | intention durable (`cloid` déterministe, `fsync`) **avant** l'appel réseau | H (P1/P8, campagne de pannes) + M (ordre du journal) | journal : intention précède l'`ack` |
-| C5 | accusé → association `cloid ↔ oid` durable avant tout autre envoi | M (chemin nominal) ; le chemin accusé perdu est T (C1d) | journal `ack{cloid, oid}` |
+| C5 | accusé → association `cloid ↔ oid` durable avant tout autre envoi | M (chemin nominal) ; le chemin accusé perdu est T (*C1-repos-sans-accusé*, §2ter.5) | journal `ack{cloid, oid}` |
 | C6 | protection reduce-only acceptée (`oid`) dans la cadence de surveillance qui suit le fill d'entrée — la fenêtre antérieure est **reconnue non protégée** (point 8), jamais revendiquée | M | journal + `openOrders` par `oid` |
 | C7 | fermeture reduce-only : fills rattachés par `oid`, taille = position relue | M | `userFills` par `oid`, position relue |
-| C8 | mise à plat §2ter.2.6 exécutée en terminal : `block` → inventaire depuis le journal → `cancelByCloid` de tout non-terminal (**le stop, réellement vivant, réellement annulé**) → réconciliation (`orderStatus`, fills par `oid`, position relue) → flat déclaré seulement sous *(f)* | M (neutralisation d'un ordre vivant après accusé reçu) ; après accusé perdu = T (C4a–c) | journal, chaque étape horodatée |
+| C8 | mise à plat §2ter.2.6 exécutée en terminal : `block` → inventaire depuis le journal → `cancelByCloid` de tout non-terminal (**le stop, réellement vivant, réellement annulé**) → réconciliation (`orderStatus`, fills par `oid`, position relue) → flat déclaré seulement sous *(f)* | M (neutralisation d'un ordre vivant après accusé reçu) ; après accusé perdu = T (C4, §2ter.5) | journal, chaque étape horodatée |
 | C9 | **état final prouvé** : deux lectures indépendantes séparées d'au moins la latence C3 mesurée — position nulle, `openOrders` vide, chaque `oid` du journal terminal et réconcilié, aucune intention en vol | M | les deux lectures au rapport |
 | C10 | **comptabilité** : chaque fill avec prix, taille, frais (`fee` de `userFills`) ; P&L net = Σ fills − frais − funding ; rapproché à la variation d'`accountValue` avant/après — écart inexpliqué = FAIL ; alimente la métrique 7 | M | tableau de fills + soldes datés |
 | C11 | coupe-circuit **armé au démarrage** (première ligne du journal), désarmé une fois par le GO, réarmé au terme | H (absent / illisible / tronqué = armé) + M | journal |
@@ -1514,7 +1668,7 @@ est-il implémentable fail-closed, hors ligne, sans casser P1–P8 ? ».
 |---|---|---|---|---|---|---|
 | **L1 · identité** | supersession du port et du transport : rapprochement par `oid`, `orderStatus(cloid)`, association `cloid ↔ oid` journalisée, taxonomie §2ter.4 fermée (`UNKNOWN` par défaut), `cancelByCloid` aux trois issues — point 1 ci-dessous | le contrat §2ter.2–2ter.4 tient-il hors ligne, fail-closed ? | 6 | tests rouges d'abord clause par clause, puis verts ; campagne de pannes P1/P8 étendue à l'`ack` et au stop ; mutations régénérées, 0 survivante | **P1–P8 toutes vertes à l'identique**, ou remplaçant nommé avec sa raison | toute P1–P8 non verte, toute mutation survivante, tout fichier #407 modifié hors périmètre → pas de L2 |
 | **L2 · mise à plat et coupe-circuit** | protocole §2ter.2.6 *(a)–(g)* ; coupe-circuit armé par défaut ; surveillance minimale (heartbeat, position sans stop) ; les trois constats de #409 en tests rouges — point 2 | la machine peut-elle neutraliser avant de déclarer plat, et rester armée sur toute panne ? | 7 | les six frontières F1–F6 (§2quater.2.8) rejouées en campagne de pannes : chacune finit en réconcilié ou en BLOCK, jamais en « plat » présumé ; absent / illisible / tronqué = armé | P1–P8 + L1 | toute frontière sans issue BLOCK/réconcilié, tout « plat » sans *(f)* → pas de L3 |
-| **L3 · sonde testnet et porte** | classe C (C1a–d, C2, C3, C4a–c), sonde de mise à plat (accusé perdu provoqué, redémarrage avec position), porte pré-live (retrait tenté, refus structuré, `UNKNOWN` reconstruit) — points 3–4 ; plan de déploiement VPS soumis à part — point 5 | l'API réelle se comporte-t-elle comme documenté là où l'exécuteur en dépend ? | 6 | mesures publiées (commit, run, réseau, compte public, date) ; C1, C2, C4 passent ; C3 opérable ; porte verte | L1 + L2 inchangés (bytes) | C1, C2 ou C4 échoue → retour en conception, nouvelle version hashée, pas de L4 ; C3 inopérable → conception |
+| **L3 · sonde testnet et porte** | classe C (C1, C2, C3, C4 — §2ter.5, R7), sonde de mise à plat (accusé perdu provoqué, redémarrage avec position), porte pré-live (retrait tenté, refus structuré, `UNKNOWN` reconstruit) — points 3–4 ; plan de déploiement VPS soumis à part — point 5 | l'API réelle se comporte-t-elle comme documenté là où l'exécuteur en dépend ? | 6 | mesures publiées (commit, run, réseau, compte public, date) ; C1, C2, C4 passent ; C3 opérable ; porte verte | L1 + L2 inchangés (bytes) | C1, C2 ou C4 échoue → retour en conception, nouvelle version hashée, pas de L4 ; C3 inopérable → conception |
 | **L4a-1 · registre d'intentions et fiche** *(R6)* | `intentions.jsonl` et `decisions.jsonl`, un écrivain chacun, chaînés, hors arbre ; fiche à champs fermés et hash canonique ; machine d'état §2quinquies.4 ; ancrage du journal L1 à la consommation | une intention peut-elle être proposée, décidée, publiée, consommée une fois et jamais envoyée autrement, hors ligne ? | 7 | campagne de pannes à chaque écriture : aucun `target` sans `consommée` durable, aucune `consommée` sans `approuvée` **et** `publiée` ; deux processus, une seule consommation ; aucune proposition n'efface une intention `consommée` sans `issue` ; chaque fin locale — expirée, invalidée, non envoyée — relue et dérivable des seuls fichiers ; `fsync` préalable à la publication bloqué ou levant chez le récepteur → aucune consommation ; `fsync` de la ligne `publiée` elle-même bloqué après ligne visible → consommation admise, la décision étant durable | L1–L3 inchangés (bytes) | toute mutation survivante, tout `target` sans consommation durable → pas de L4a-2 |
 | **L4a-2 · récepteur Telegram** *(R6)* | service systemd utilisateur en long polling, six conditions de §2quinquies.8, ligne `publiée` après `fsync` et synchronisation du répertoire, même procédure à la reprise ; aucun import de L1, L2, du runner ni du SDK | un clic authentifié peut-il devenir une décision durable, et rien d'autre ? | 7 | chaque condition altérée une à une → zéro ligne ; double clic, clic tardif, message ancien, identité inconnue ; reprise avec décision non publiée et `fsync` en échec → aucune publication | L1–L3 inchangés | toute écriture hors des trois événements `approuvée`, `refusée`, `publiée`, tout import interdit → pas de L4a-3 |
 | **L4a-3 · port L4 et câblage** *(R6)* | port propre au runner : ordre limite IOC au prix absolu de la fiche par le signataire partagé, `expires_after = not_after` posé avant l'appel signé et remis à `None` dans un `finally`, aucun refus de fenêtre dans le port ; reduce-only par le chemin gelé | le prix approuvé est-il le prix envoyé, et l'expiration jamais laissée posée ? | 6, 7 | prix envoyé = prix de la fiche sur la doublure ; `expires_after is None` sur tout chemin, annulations et sorties comprises ; aucun `threading` / `asyncio` / `concurrent` dans le runner, le port et le récepteur | L1–L3 inchangés (bytes) | tout écart de prix, toute expiration résiduelle → pas de L4b |
@@ -1551,7 +1705,7 @@ est-il implémentable fail-closed, hors ligne, sans casser P1–P8 ? ».
    journal d'acceptation hors de l'arbre git (chemin obligatoire),
    `strategy_id`, séquence §2quater.2.2, kills §2quater.2.6,
    `CANARY-REPORT.json` avec C1–C14.
-4. **Sonde testnet** : classe C (C1a–d, C2, C3, C4a–c) et sonde de mise à
+4. **Sonde testnet** : classe C (C1, C2, C3, C4 — §2ter.5, R7) et sonde de mise à
    plat (accusé perdu provoqué, redémarrage avec position ouverte) ;
    mesures publiées (commit, run, réseau, compte public, date). Aucune
    sonde hors classe C.
@@ -1904,6 +2058,9 @@ servent ni à garder ni à retirer l'approbation humaine — toute
 revendication de ce type serait une hypothèse V2 ordinaire, sous MVP 3.
 
 ### 2quinquies.10 Ce que R6 ne change pas
+
+*Énoncé de **R6** sur R6, conservé tel quel. R7 révise §2ter.5 — voir le
+bloc R7 du préambule ; §2quinquies n'est pas touché.*
 
 §2 à §6, §2bis, §2ter.1–2ter.6, §5bis, §2quater.1, §2quater.2.3,
 §2quater.2.6, §2quater.2.8, les invariants, `ROADMAP-V5.2`, son annexe
