@@ -5,9 +5,25 @@ wrapper `scripts/review_loop.sh` n'a pas été utilisé ; ce fichier tient
 lieu de `REVIEW-CODEX.md`. Les objets revus sont identifiés par leur
 sha256 dans `BRIEF-AS-REVIEWED.md`.*
 
+**Statut de lecture, à ne pas perdre de vue.** Ce fichier est la
+**transcription brute** des messages du reviewer, passe par passe, y compris
+les objections marquées BLOCKER telles qu'elles ont été formulées. **Toutes
+ont été adjugées VALID et fermées dans l'objet de la passe suivante** ; les
+numéros de lignes cités par le reviewer désignent des brouillons hors dépôt,
+jamais le texte gelé. L'adjudication objection par objection, avec la
+section du texte gelé qui la ferme, est dans `INSTRUCTION.md` ; le verdict
+final de la passe 7 est **GO pour ratification**, sans constat ouvert.
+Aucune ligne ci-dessous ne décrit un défaut subsistant dans
+`docs/MACHINE-V2.md` R6.*
+
 ---
 
 ## Passe 1 — dossier `0401f7f9…`
+
+**Suite donnée** : chaque objection de cette passe a été adjugée VALID
+et fermée dans le dossier suivant `APPROBATION-INTENTIONS-REVUE-2-ADDENDUM-1.md` (sha256 `04f64067…`) ; adjudication détaillée dans
+`INSTRUCTION.md`, passe 1 ; fermeture constatée par le reviewer à la
+passe 2.
 
 Revue consolidée : GO sur l'orientation, BLOCK sur le gel de ce contrat.
 Aucun changement à L3 ni message à Opus. Quatre constats à adjuger
@@ -100,6 +116,11 @@ n'autorise ni connexion au bot, ni lecture de secrets, ni changement VPS.
 
 ## Passe 2 — addendum 1 `04f64067…`
 
+**Suite donnée** : chaque objection de cette passe a été adjugée VALID
+et fermée dans l'addendum 2 (sha256 `f32249a7…`) ; adjudication détaillée dans
+`INSTRUCTION.md`, passe 2 ; fermeture constatée par le reviewer à la
+passe 3.
+
 Les corrections progressent dans le bon sens. Deux points restent
 BLOCKER avant gel ; merci de les adjuger ensemble dans un addendum court,
 sans reprendre intégralement le dossier.
@@ -148,6 +169,11 @@ transmission à Opus ou acte externe. L3 reste inchangé.
 
 ## Passe 3 — addendum 2 `f32249a7…`
 
+**Suite donnée** : chaque objection de cette passe a été adjugée VALID
+et fermée dans le projet de texte R6 n° 1 (sha256 `9c9dfa23…`) ; adjudication détaillée dans
+`INSTRUCTION.md`, passe 3 ; fermeture constatée par le reviewer à la
+passe 4.
+
 GO WITH CONDITIONS pour la rédaction consolidée de R6 ; aucun GO de gel.
 Ne produis pas un troisième addendum autonome : adjuge les points
 suivants dans le retour accompagnant le texte R6 déjà prévu.
@@ -195,6 +221,11 @@ Opus ou acte externe. L3 inchangé.
 ---
 
 ## Passe 4 — projet 1 `9c9dfa23…`
+
+**Suite donnée** : chaque objection de cette passe a été adjugée VALID
+et fermée dans le projet n° 2 (sha256 `148acf18…`) ; adjudication détaillée dans
+`INSTRUCTION.md`, passe 4 ; fermeture constatée par le reviewer à la
+passe 5.
 
 Ancrage : main distant vérifié à 0ca3a8d ; R5 reste gelée au hash
 87fea039…bf550. Les trois empreintes correspondent. Le diff reconstruit
@@ -255,6 +286,11 @@ ou acte externe. L3 inchangé. Note le plan sur 5.
 
 ## Passe 5 — projet 2 `148acf18…`
 
+**Suite donnée** : chaque objection de cette passe a été adjugée VALID
+et fermée dans le projet n° 3 (sha256 `e8db79d0…`) ; adjudication détaillée dans
+`INSTRUCTION.md`, passe 5 ; fermeture constatée par le reviewer à la
+passe 6.
+
 Ancrage : main distant vérifié à 6261b76d5d04c80d0f12307d44fb3d0f082c24ba ;
 R5 reste gelée au hash 87fea039…bf550. Les trois empreintes
 correspondent. Le diff reconstruit exactement le projet : 435 ajouts, 28
@@ -310,6 +346,11 @@ inchangé.
 
 ## Passe 6 — projet 3 `e8db79d0…`
 
+**Suite donnée** : chaque objection de cette passe a été adjugée VALID
+et fermée dans le projet n° 4 (sha256 `96e48984…`) ; adjudication détaillée dans
+`INSTRUCTION.md`, passe 6 ; fermeture constatée par le reviewer à la
+passe 7.
+
 Verdict indépendant : GO WITH CONDITIONS pour passer à la ratification.
 Note de conception documentaire : 4/5, sans revendication de preuve
 d'implémentation. Objet relu : sha256 e8db79d0…, base R5 à 6261b76. Le
@@ -335,6 +376,10 @@ Opus ou d'action externe. R5 reste en vigueur ; L3 reste inchangé.
 ---
 
 ## Passe 7 — projet 4 `96e48984…`
+
+**Suite donnée** : aucun constat ; les décisions de Vincent qui suivent
+sont reprises dans le texte gelé, `INSTRUCTION.md` passe 7 et
+`PILOTAGE.md`.
 
 Verdict indépendant final : GO pour ratification de R6. Objet vérifié :
 MACHINE-V2-R6-PROJET.md sha256 96e48984… ; R6-PROJET.diff sha256
