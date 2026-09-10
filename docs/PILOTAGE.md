@@ -184,6 +184,33 @@ n'en est plus une (dette D5, fermée à L4). 185 lignes, sept branches, neuf
 mutations sans survivante. **Prochaine étape : revue pré-testnet de l'unité
 C entière.** Aucun appel externe avant elle.
 
+**Le runner de premier contact — mergé le 2026-09-10 (`0ca3a8d`).** Le plan
+externe nommait l'étape 4 depuis des semaines en disant lui-même qu'elle
+n'existait pas : toute la chaîne était prouvée, et rien ne savait la
+lancer. Quatre verbes désormais, et ils ne se confondent pas — **identité**
+locale (aucun appel), **essai à blanc** (tous les contrôles, aucun
+transport construit), **campagne**, et **reprise** en voie d'incident
+seulement. Le runner compose ; il ne calcule pas. Codes de sortie fermés :
+`0` sur le seul succès du verbe, `1` sinon, tout refus sur stderr. Une
+campagne terminée publie transcript, rapport, verdict et une copie du
+journal tronquée au préfixe que le transcript a ancré.
+
+La **fermeture transitive** des dépendances est résolue et épinglée en
+entier (30 paquets, Python 3.12), et `MODULES` porte la fermeture
+décisionnelle complète — **quatorze modules**, le runner compris : une
+autorisation qui ne nomme pas le code exécuté n'autorise rien. Un correctif
+bloquant de la reprise l'accompagne : la mise à plat n'était exécutée que
+sur inventaire non vide, or l'inventaire liste les ordres potentiellement
+vivants et non les positions — un ordre exécuté en sort tout en laissant
+une position ouverte. Elle est désormais inconditionnelle.
+
+**Ce qui n'est PAS établi.** Tout ce qui précède est prouvé contre une
+doublure stricte : cela établit l'orchestration, **jamais** ce
+qu'Hyperliquid répondrait. Aucun résultat hors ligne n'est une preuve
+d'exchange. **Aucune clé n'a été lue, aucun testnet contacté, aucun capital
+engagé** — et rien de tout cela ne peut l'être avant le GO externe de
+Vincent, qui fixera aussi le montant de retrait, absent du dépôt à dessein.
+
 **Les mesures de classe C exigent l'exchange : le plan d'exécution externe
 est soumis SÉPARÉMENT, et rien n'est lancé sans l'autorisation explicite de
 Vincent.** **L4** (runner canary) ne commence pas avant le verdict de L3. Plan de

@@ -7,8 +7,12 @@ de Vincent, et rien de ce qui suit ne touche un réseau.
 
 ## Les quatre questions
 
-**Où en est-on ?** Le pilote de campagne existe et tourne hors ligne, sur
-une doublure. Il n'a jamais parlé à un exchange.
+**Où en est-on ?** Le pilote de campagne et son runner existent et tournent
+hors ligne, sur une doublure. **Ils n'ont jamais parlé à un exchange.** Tout
+ce qui est prouvé à ce jour l'est contre une doublure stricte : cela établit
+l'orchestration — les lignes écrites, les appels émis, les transitions —
+et **jamais** ce qu'Hyperliquid répondrait. Aucun résultat hors ligne n'est
+une preuve d'exchange.
 
 **Pourquoi cet objet ?** Parce qu'une campagne qui décide elle-même qu'elle
 a le droit de tourner n'a pas d'autorisation, elle a une variable. Et parce
@@ -39,15 +43,19 @@ eu lieu, elle ne s'est pas mal passée.
   "policy_sha256": "<empreinte de la politique de retrait gelée>",
   "modules_sha256": {
     "execution.py": "<sha256>",
+    "flat_proven.py": "<sha256>",
     "hl_transport.py": "<sha256>",
-    "safety.py": "<sha256>",
+    "identity_check.py": "<sha256>",
     "prelive.py": "<sha256>",
-    "wiring.py": "<sha256>",
-    "withdrawal_policy.py": "<sha256>",
-    "transcript.py": "<sha256>",
     "probe.py": "<sha256>",
+    "probe_pilot.py": "<sha256>",
     "probe_port.py": "<sha256>",
-    "probe_pilot.py": "<sha256>"
+    "probe_run.py": "<sha256>",
+    "recovery.py": "<sha256>",
+    "safety.py": "<sha256>",
+    "transcript.py": "<sha256>",
+    "wiring.py": "<sha256>",
+    "withdrawal_policy.py": "<sha256>"
   },
   "window": {
     "not_before": "2026-09-08T18:00:00Z",
