@@ -1,4 +1,4 @@
-# DÉPENDANCES DE LA SONDE — ÉPINGLÉES, ET REFUSÉES TANT QU'ELLES NE LE SONT PAS
+# DÉPENDANCES DE LA SONDE — ÉPINGLÉES, FERMETURE TRANSITIVE COMPLÈTE
 #
 # Le plan d'exécution disait `uv pip install hyperliquid-python-sdk
 # eth-account`. Trois mots, et une version « latest » téléchargée AU MOMENT
@@ -11,16 +11,57 @@
 #
 #     uv pip install --no-deps -r deploy/probe-requirements.txt
 #
-# LES ÉPINGLES NE SONT PAS ENCORE RÉSOLUES, et c'est un REFUS, pas un
-# oubli. Les résoudre exige un accès réseau, donc une étape autorisée
-# séparément ; tant qu'aucune ligne `nom==version` n'est écrite ici, le
-# contrôle préalable de la sonde BLOQUE. Une dépendance non épinglée ne
-# devient pas acceptable parce qu'on est pressé.
+# `--no-deps` EST LA MOITIÉ DU VERROU. Sans lui, l'installateur résoudrait
+# lui-même ce qui manque, et une dépendance transitive non nommée ici
+# entrerait sans qu'aucune ligne ne le dise. C'est pourquoi la fermeture est
+# ÉCRITE EN ENTIER ci-dessous, dépendances de dépendances comprises : ce
+# fichier n'est pas une liste de souhaits, c'est l'environnement exact.
 #
-# Forme attendue, une ligne par paquet, version EXACTE :
-#   hyperliquid-python-sdk==<version résolue>
-#   eth-account==<version résolue>
+# RÉSOLUTION — le seul accès réseau du mandat du 2026-09-09, autorisé pour
+# cela seulement :
 #
-# Et la vérification qui l'accompagne (`identity_check --deps`) refuse si
-# ce qui est INSTALLÉ diverge de ce qui est ÉPINGLÉ ici : deux surfaces qui
-# se contredisent valent moins qu'une seule qui refuse.
+#     uv pip compile --python-version 3.12 (hyperliquid-python-sdk,
+#                                           eth-account)
+#
+# **Python 3.12**, nommé explicitement : c'est la version que la CI installe
+# (`.github/workflows/tests.yml`). Une fermeture résolue pour une autre
+# version ne décrit pas le même environnement — les dépendances
+# conditionnelles ne sont pas les mêmes — et l'épingler sans le dire
+# laisserait croire à une reproductibilité qui n'existe pas.
+#
+# Le contrôle qui l'accompagne (verbe `identity` du runner) refuse si ce qui
+# est INSTALLÉ diverge de ce qui est ÉPINGLÉ ici : deux surfaces qui se
+# contredisent valent moins qu'une seule qui refuse.
+#
+# 30 paquets, la fermeture entière.
+
+annotated-types==0.8.0
+bitarray==3.11.0
+certifi==2026.7.22
+charset-normalizer==3.5.1
+ckzg==2.1.8
+cytoolz==1.1.0
+eth-abi==6.0.0
+eth-account==0.13.7
+eth-hash==0.8.0
+eth-keyfile==0.8.1
+eth-keys==0.8.0
+eth-rlp==3.0.0
+eth-typing==6.0.0
+eth-utils==5.3.1
+hexbytes==2.0.0
+hyperliquid-python-sdk==0.24.0
+idna==3.19
+msgpack==1.2.2
+parsimonious==0.10.0
+pycryptodome==3.23.0
+pydantic==2.13.5
+pydantic-core==2.46.5
+regex==2026.9.3
+requests==2.34.2
+rlp==5.0.0
+toolz==1.1.0
+typing-extensions==4.16.0
+typing-inspection==0.4.4
+urllib3==2.7.0
+websocket-client==1.9.2

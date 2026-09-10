@@ -448,6 +448,8 @@ def test_the_flatten_is_l2_and_its_calls_land_in_the_recovery_transcript(
 
     assert double.cancels, "L2 n'a annulé aucun ordre"
     assert not double.resting, "un ordre est resté au carnet"
+    assert double.position == 0.0, \
+        f"position résiduelle après la reprise : {double.position}"
     evenements = [l["event"] for l in _lines(journal)]
     assert "block" in evenements and "neutralise" in evenements
     verbes = [l.get("verb") for l in _recovery_lines(directory)
@@ -521,3 +523,55 @@ def test_the_recovery_transcript_is_a_distinct_file_of_the_same_directory(
     ecrit = Path(rendu["transcript"])
     assert ecrit.parent == Path(directory)
     assert ecrit.name != "transcript.jsonl" and ecrit.is_file()
+
+
+def test_the_flatten_runs_even_when_the_inventory_is_empty(tmp_path):
+    """LA MISE À PLAT EST INCONDITIONNELLE, et l'inventaire vide est
+    précisément le cas qui l'exigeait.
+
+    L'inventaire de §2ter.2.6 *(b)* liste les ORDRES potentiellement
+    vivants, pas les POSITIONS : un ordre EXÉCUTÉ en sort — il est
+    positivement terminal et réconcilié — tout en laissant une position
+    ouverte. Une tentative rompue après un fill présentait donc un
+    inventaire vide, et la reprise ne neutralisait rien : le lecteur de
+    §6.4 relisait ensuite une position résiduelle qu'aucune sortie n'avait
+    même tentée.
+
+    Appeler L2 sur un inventaire vide ne coûte que des lectures ; ne pas
+    l'appeler coûte l'exposition. Ce test tombe si le garde revient.
+    """
+    double, plan = ExchangeDouble(), _plan()
+    journal = tmp_path / "journal.jsonl"
+    Journal(journal).append({"event": "unblock", "candidate": _label()})
+    directory = tmp_path / "attempt-1"
+    temoin = T.Recorder(directory=directory, code_sha256="a" * 40,
+                        plan_sha256="b" * 64, policy_sha256="c" * 64,
+                        network="testnet", account=COMPTE, run="testnet-1",
+                        attempt="1", journal=journal)
+    temoin.call("openOrders", {})          # une question, aucune réponse
+    assert REC.broken_measures(directory)["broken"]
+
+    # L'INVENTAIRE EST VIDE PAR CONSTRUCTION : le journal ne porte aucun
+    # ordre. C'est le cas d'un ordre déjà exécuté — positivement terminal,
+    # donc hors inventaire — qui laisse pourtant une position ouverte.
+    garde = Safety(Executor(Journal(journal), _transport(double),
+                            candidate=_label()))
+    assert garde.inventory() == [], "le montage laisse un ordre à inventorier"
+    double.position = 1.0                  # la position que rien ne solde
+
+    REC.recover(directory=directory, journal_path=journal,
+                transport=_transport(double), plan=plan, candidate=_label())
+
+    evenements = [l["event"] for l in _lines(journal)]
+    assert "block" in evenements, \
+        "aucune mise à plat sur inventaire vide : le coupe-circuit n'a même " \
+        "pas été armé alors qu'une position était ouverte"
+    # ET L'EFFET, pas seulement sa trace : la position est soldée, et la
+    # sortie reduce-only a bien été ENREGISTRÉE. Sans ces deux-là, une
+    # régression de `flatten()` qui ne fermerait plus rien resterait verte.
+    assert double.position == 0.0, \
+        f"position résiduelle après la reprise : {double.position}"
+    # LA SORTIE DE L2 EST UN ORDRE AU MARCHÉ, dimensionné par la position
+    # relue : la doublure l'enregistre donc dans `markets`, pas `orders`.
+    sorties = [o for o in double.markets if o.get("reduce_only")]
+    assert sorties, "aucune sortie reduce-only enregistrée"

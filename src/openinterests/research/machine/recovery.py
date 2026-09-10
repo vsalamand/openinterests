@@ -280,12 +280,17 @@ def recover(*, directory, journal_path, transport, plan, candidate) -> dict:
 
     port = ProbePort(transport=transport, recorder=temoin, plan=plan)
     inventaire = _inventory(journal, plan, candidate)
-    if inventaire:
-        # §6.3 (2) — l'incarnation défaillante n'a pas terminé : L2 le fait,
-        # et le transcript de récupération enregistre chaque appel.
-        Safety(Executor(Journal(journal_path), port,
-                        candidate=candidate)).flatten(
-            "reprise après rupture — la mise à plat n'a pas abouti")
+    # §6.3 (2) — LA MISE À PLAT EST INCONDITIONNELLE, et l'inventaire vide
+    # est précisément le cas qui l'exigeait. L'inventaire liste les ORDRES
+    # potentiellement vivants, pas les POSITIONS : un ordre exécuté en sort,
+    # étant positivement terminal, tout en laissant une position ouverte.
+    # Ne pas appeler L2 sur un inventaire vide, c'était ne rien neutraliser
+    # après un fill — et le lecteur de §6.4 relisait ensuite une position
+    # résiduelle qu'aucune sortie n'avait tentée. L'appeler ne coûte que
+    # des lectures ; ne pas l'appeler coûte l'exposition.
+    Safety(Executor(Journal(journal_path), port,
+                    candidate=candidate)).flatten(
+        "reprise après rupture — mise à plat inconditionnelle")
     _closing_reads(port, transport, plan)
     return {"state": ARMED, "recovered": True, "why": None,
             "inventory": inventaire, "transcript": str(temoin.path)}
