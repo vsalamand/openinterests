@@ -65,32 +65,21 @@ WRITTEN = ("data/probe/",)
 SCENARIOS = ("repos-annule", "repos-accuse-perdu", "remplissage-clos",
              "concurrence", "flat")
 
-#: Ce que chaque scénario doit établir : de la PROSE sans prédicat, dont
-#: `EXPECTS` a repris la charge.
+#: Ce que chaque scénario doit établir : de la PROSE sans prédicat, qui
+#: NOMME sa correspondance §2ter.5 au lieu de la recopier — le texte gelé
+#: la porte déjà, et deux rédactions du même fait divergent.
 WHAT = {
-    "repos-annule": "C1-repos : `Alo` à l'écart du carnet, observé ouvert, "
-                    "annulé, relu terminal — même `oid`, classe Annulé, "
-                    "zéro exécution",
-    "repos-accuse-perdu": "C1-repos-sans-accusé, C3 et C4-repos : accusé "
-                          "PERDU, `orderStatus(cloid)` finit par rendre un "
-                          "`oid`, latence publiée, puis annulation et "
-                          "relecture terminale, zéro exécution",
-    "remplissage-clos": "C1-exécutable, C2 et C4-après-fill : `Ioc` "
-                        "exécuté, annulation tentée APRÈS le fill, fills "
-                        "retrouvés par `oid`, position relue nulle",
-    "concurrence": "C4-concurrence : `place` traversant puis `cancel` sans "
-                   "aucune barrière d'observation entre les deux ; la "
-                   "réponse du `cancel` ne conclut rien",
-    "flat": "sonde de mise à plat : §2ter.2.6 après un accusé perdu provoqué",
+    "repos-annule": "C1-repos",
+    "repos-accuse-perdu": "C1-repos-sans-accusé, C3 et C4-repos",
+    "remplissage-clos": "C1-exécutable, C2 et C4-après-fill",
+    "concurrence": "C4-concurrence",
+    "flat": "sonde de mise à plat §2ter.2.6",
 }
 
-#: LA CLASSE TERMINALE ATTENDUE, EN DONNÉE. Vérifier « aucun scénario
-#: n'attend le remplissage d'un ordre qui repose » sur la prose de `WHAT`
-#: revenait à écrire une expression régulière : un libellé neuf passait.
-#:
-#: `concurrence` n'en déclare AUCUNE : §2ter.5 dit « quelle que soit la
-#: réponse ». Exiger une classe précise inventerait une conception que le
-#: gel ne porte pas ; qu'elle soit TERMINALE se lit sans la nommer.
+#: LA CLASSE TERMINALE ATTENDUE, EN DONNÉE. La vérifier sur la prose de
+#: `WHAT` revenait à écrire une expression régulière : un libellé neuf
+#: passait. `concurrence` n'en déclare AUCUNE — §2ter.5 dit « quelle que
+#: soit la réponse », et qu'elle soit TERMINALE se lit sans la nommer.
 EXPECTS = {"repos-annule": "cancelled", "repos-accuse-perdu": "cancelled",
            "remplissage-clos": "executed", "concurrence": None,
            "flat": "flat"}
@@ -171,9 +160,8 @@ RESTING_TIF = ("Alo", "Gtc")
 ROLES = {nom: tuple(role for role, _s, _r, _d, _t in intentions)
          for nom, intentions in INTENTIONS.items()}
 
-#: PLUS AUCUN EMPRUNT D'IDENTITÉ : la latence d'indexation est publiée par
-#: le chemin qui la produit, sur son propre `cloid`. La table reste, vide —
-#: un emprunt futur y passerait au lieu de passer à côté.
+#: PLUS AUCUN EMPRUNT D'IDENTITÉ : la latence est publiée par le chemin
+#: qui la produit. La table reste, vide — un emprunt futur y passerait.
 BORROWS = {}
 
 #: LES DEUX SEULS TYPES QUI DÉSIGNENT UN RÉPERTOIRE DE TENTATIVE. C'est une
@@ -365,8 +353,7 @@ class Probe:
             for nom in SCENARIOS)
         # LE `tif` EST FERMÉ PAR CE QUE LE PORT SAIT PRIXER. La liste
         # précédente n'admettait que les `tif` qui REPOSENT : elle fermait
-        # le seul chemin capable de produire une exécution. C'est la table
-        # même que le port consulte — une seconde ici divergerait.
+        # le seul chemin capable de produire une exécution.
         for role, _s, reduce_only, _d, tif in sum(INTENTIONS.values(), ()):
             if not reduce_only and tif not in FACTOR_BY_TIF:
                 raise ExecutionRefusal(

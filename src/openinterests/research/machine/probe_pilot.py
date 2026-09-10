@@ -264,8 +264,7 @@ class _Unmatched(ExecutionRefusal):
     parce que l'action de l'opérateur l'est."""
 
 
-#: LES MARQUEURS DES DEUX REJETS D'ENTRÉE À SÉPARER — sous-chaînes de
-#: messages d'exchange, fragiles et assumées : seul signal disponible.
+#: LES DEUX REJETS D'ENTRÉE À SÉPARER — sous-chaînes fragiles, assumées.
 UNMATCHED_MARKERS = ("could not immediately match",
                      "immediately match", "no resting orders")
 UNDERFUNDED_MARKERS = ("insufficient margin", "insufficient balance")
@@ -276,8 +275,7 @@ def _chemin_de_repos(pilot, step, *, ack_is_lost) -> dict:
 
     `Alo` qui repose, `open` observé, annulé, classe terminale, zéro
     exécution. Seule l'issue de l'accusé les sépare ; deux procédures en
-    feraient deux copies dont l'une dériverait. Accusé perdu, l'ouverture
-    LÈVE (gelé) et la latence se publie sur SON `cloid`."""
+    feraient deux copies dont l'une dériverait."""
     ouverture = pilot._intention(step, "open")
     pilot._open(step, ouverture, ack_is_lost=ack_is_lost)
     accuse = pilot._acked_oid(ouverture["cloid"])
@@ -342,27 +340,29 @@ def _concurrence(pilot, step) -> dict:
 
     « Au même instant » est opérationnel, pas temporel (adjudication du
     2026-09-10, consignée au brief) : ni lecture, ni attente, ni `sleep`
-    entre le `place` et le `cancel` — aucun thread, aucune concurrence
-    réelle. L'accusé est jeté ; la réponse du `cancel` est ENREGISTRÉE et
-    ne conclut rien (« quelle que soit la réponse »). Ce qui conclut, ce
-    sont les relectures bornées qui suivent les deux appels.
+    entre le `place` et le `cancel`, aucun thread. L'accusé est jeté ; la
+    réponse du `cancel` est ENREGISTRÉE et ne conclut rien. Ce qui conclut,
+    ce sont les relectures bornées qui suivent.
     """
     ouverture = pilot._intention(step, "open")
     pilot._open(step, ouverture, ack_is_lost=True)
-    # RIEN ICI. Une lecture, une attente ou un `sleep` inséré entre ces
-    # deux lignes détruirait la propriété : un test le vérifie sur l'ordre
-    # exact des appels, et non sur la présence de ces deux-là.
+    # RIEN ICI : une lecture, une attente ou un `sleep` entre ces deux
+    # lignes détruirait la propriété, et un test le lit sur l'ORDRE.
     reponse = pilot._cancel(ouverture["cloid"], refusal_is_a_result=True)
     lu = pilot._status_until_terminal(ouverture["cloid"])[0]
-    # LES TROIS LECTURES QUI CONCLUENT, SANS EXIGENCE DE PLATITUDE :
-    # l'adjudication dit « position INDÉTERMINÉE produit BLOCK », pas
-    # « non nulle ». La sonde de mise à plat, qui suit, la solde.
-    position = pilot._position_now()
+    # LES DEUX LECTURES ARRÊTENT SI ELLES NE SONT PAS EXPLOITABLES, sans
+    # entrer dans le booléen : `position is not None` y serait vacant.
+    position, fills = pilot._position_now(), pilot._fills_of(lu["oid"])
+    # `executed` SANS EXÉCUTION RETROUVÉE N'EST PAS UNE MESURE : l'absence
+    # après la borne rend le scénario FAUX. Un terminal NON exécuté conclut
+    # avec zéro exécution — en exiger une partout inventerait R7.
+    coherent, lectures = (pilot._fills_until(lu["oid"])
+                          if lu["category"] == "executed" else (True, 0))
     return pilot._classify(
-        step, lu["category"] in TERMINAL_STATUS,
+        step, lu["category"] in TERMINAL_STATUS and coherent,
         {"cancel": reponse["outcome"], "status": lu["status"],
-         "category": lu["category"], "fills": pilot._fills_of(lu["oid"]),
-         "position": position})
+         "category": lu["category"], "fills": fills,
+         "fills_reads": lectures, "position": position})
 
 
 def _flat(pilot, step) -> dict:
@@ -823,10 +823,9 @@ class Pilot:
     def _wait(self, lire, accepte):
         """L'ATTENTE BORNÉE, ET IL N'Y EN A QU'UNE.
 
-        Rend `(dernière lecture, numéro de la lecture qui a accepté)`, et
+        Rend `(dernière lecture, numéro de celle qui a accepté)`, et
         `None` si la borne s'épuise : l'appelant décide si c'est un arrêt
-        ou un résultat négatif — les deux existent. Le délai précède la
-        relecture et ne suit jamais la dernière.
+        ou un résultat négatif. Le délai précède la relecture.
         """
         vu = None
         for essai in range(1, self.READS_MAX + 1):
@@ -884,8 +883,7 @@ class Pilot:
         return lu, essai
 
     def _fills_of(self, oid) -> int:
-        """COMBIEN D'EXÉCUTIONS PORTE CET `oid` — une lecture, pas une
-        attente : zéro est un fait, pas un défaut de patience."""
+        """COMBIEN D'EXÉCUTIONS PORTE CET `oid` — une lecture, pas une attente."""
         if oid is None:
             return 0
         lu = self.port.fills_by_time(0)
@@ -895,10 +893,9 @@ class Pilot:
         return sum(1 for f in lu["fills"] if f.get("oid") == oid)
 
     def _fills_until(self, oid):
-        """LES EXÉCUTIONS SONT-ELLES INDEXÉES ? L'épuisement N'ARRÊTE PAS :
-        l'exchange a le droit de différer son index, et un fill non publié
-        n'est pas un ordre au sort inconnu. Résultat négatif, publié avec
-        le nombre de lectures."""
+        """LES EXÉCUTIONS SONT-ELLES INDEXÉES ? L'épuisement N'ARRÊTE
+        PAS : l'exchange a le droit de différer son index. Résultat
+        négatif, publié avec le nombre de lectures."""
         if oid is None:
             return False, 0
         trouve, essai = self._wait(lambda: self._fills_of(oid) > 0, bool)

@@ -1877,3 +1877,121 @@ def test_the_cancel_answer_decides_nothing_in_either_ordering(
     assert vu["observed"]["cancel"] == attendu, vu
     assert vu["class"] == PL.ESTABLISHED, vu
     assert vu["observed"]["category"] in PL.TERMINAL_STATUS, vu
+
+
+# ============================================================================
+# LES DEUX LECTURES QUI CONCLUENT C4-CONCURRENCE — ET LEURS GARDES
+# ============================================================================
+
+def _pendant_la_concurrence(monkeypatch, effet):
+    """Déclencher `effet` au moment précis où `concurrence` s'exécute.
+
+    Rendre la lecture inexploitable POUR TOUTE la campagne bloquerait bien
+    avant — sur un scénario antérieur — et le test dirait « ça bloque »
+    d'un garde qu'il n'a jamais atteint. C'est la différence entre un test
+    discriminant et un test qui se croit vert.
+    """
+    original = PL.PROCEDURES["concurrence"]
+
+    def _arme(pilot, step):
+        effet(True)
+        try:
+            return original(pilot, step)
+        finally:
+            effet(False)          # les scénarios suivants lisent normalement
+
+    monkeypatch.setattr(PL, "PROCEDURES",
+                        {**PL.PROCEDURES, "concurrence": _arme})
+
+
+def test_an_unreadable_position_blocks_the_concurrency_scenario(
+        tmp_path, monkeypatch):
+    """« POSITION INDÉTERMINÉE PRODUIT BLOCK » — et c'est prouvé, pas
+    seulement écrit.
+
+    La position n'entre pas dans le prédicat booléen : son garde est la
+    LEVÉE de `_position_now`. Un garde que rien n'exerce est vacant, et la
+    revue avait raison de l'exiger. Ce test tombe si la levée disparaît.
+    """
+    double = ExchangeDouble(script=_trace(_probe()))
+    _pendant_la_concurrence(
+        monkeypatch, lambda arme: setattr(double, "_unreadable", arme))
+    piece = _campagne(tmp_path, double=double)
+
+    rapport = piece["pilot"].run()
+
+    assert rapport["verdict"] == PL.BLOCK
+    assert "position indéterminée" in rapport["why"], rapport["why"]
+    # ET LA CAMPAGNE EST ALLÉE JUSQUE-LÀ. Sans ce constat, un blocage
+    # antérieur rendrait le test vert sans avoir atteint le garde.
+    par_nom = {r["scenario"] for r in rapport["scenarios"]}
+    assert "remplissage-clos" in par_nom, par_nom
+
+
+def test_an_unreadable_fills_answer_blocks_the_concurrency_scenario(
+        tmp_path, monkeypatch):
+    """LE MÊME GARDE, SUR L'AUTRE LECTURE. Une réponse d'exécutions
+    illisible est un inconnu : elle arrête. Aucun test existant ne
+    l'exerçait — celui de l'état illisible bloque sur la position, bien
+    avant, et ne discrimine donc pas ce garde-ci."""
+    class FillsIllisibles(ExchangeDouble):
+        casse = False
+
+        def __call__(self, body):
+            # SEUL `userFillsByTime` EST CASSÉ. Le transport gelé fond la
+            # position et `userFills` dans UNE lecture : casser celle-là
+            # rendrait la position indéterminée, et le test bloquerait sur
+            # l'autre garde en croyant tenir celui-ci.
+            if self.casse and body.get("type") == "userFillsByTime":
+                self.bodies.append(body.get("type"))
+                return {"erreur": "réponse hors forme"}
+            return super().__call__(body)
+
+    double = FillsIllisibles(script=_trace(_probe()))
+    _pendant_la_concurrence(
+        monkeypatch, lambda arme: setattr(double, "casse", arme))
+    piece = _campagne(tmp_path, double=double)
+
+    rapport = piece["pilot"].run()
+
+    assert rapport["verdict"] == PL.BLOCK
+    assert "ne se relisent pas" in rapport["why"], rapport["why"]
+
+
+def test_executed_without_a_retrievable_fill_is_never_established(
+        tmp_path, monkeypatch):
+    """`executed` SANS EXÉCUTION RETROUVÉE N'EST PAS UNE MESURE.
+
+    L'index des exécutions reste vide alors que `orderStatus` range l'ordre
+    dans la classe *Exécuté*. Après l'attente bornée, le scénario est FAUX
+    — jamais établi — et la campagne CONTINUE : l'exchange a le droit de
+    différer son index, ce n'est pas un inconnu.
+
+    Un terminal NON exécuté, lui, conclut avec zéro exécution : c'est le
+    cas des deux chemins de repos, et rien ici ne leur impose un fill.
+    """
+    class IndexVide(ExchangeDouble):
+        vide = False
+
+        def __call__(self, body):
+            if self.vide and body.get("type") == "userFillsByTime":
+                self.bodies.append(body.get("type"))
+                return []
+            return super().__call__(body)
+
+    double = IndexVide(script=_trace(_probe()))
+    _pendant_la_concurrence(monkeypatch,
+                            lambda arme: setattr(double, "vide", arme))
+    piece = _campagne(tmp_path, double=double)
+
+    rapport = piece["pilot"].run()
+
+    par_nom = {r["scenario"]: r for r in rapport["scenarios"]}
+    vu = par_nom["concurrence"]
+    assert vu["observed"]["category"] == "executed", vu
+    assert vu["class"] == PL.NEGATIVE, vu
+    assert vu["observed"]["fills_reads"] == PL.Pilot.READS_MAX, vu
+    # LA CAMPAGNE CONTINUE : un index en retard n'est pas un inconnu.
+    assert len(rapport["scenarios"]) == len(R.SCENARIOS)
+    # ET LES CHEMINS DE REPOS CONCLUENT SANS FILL, comme R7 le permet.
+    assert par_nom["repos-annule"]["class"] == PL.ESTABLISHED

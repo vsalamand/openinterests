@@ -1075,9 +1075,9 @@ def test_the_plan_digest_is_pinned_to_the_registered_value():
     """
     attendu = {
         "testnet":
-            "217d651dfea61cbdc6acd5bd95d01d5b4bffd0b0e6b79eb7536d2a8f3af3cd72",
+            "b554ff6655a95e2124c1f403b42a6b71a93bd7ae3459ae9703221162deec910b",
         "mainnet":
-            "14db15c53480a059ea30495369c5b88ecde091b872e53553e9c1c194eedf950b",
+            "6515fbf65237facc5c960ce560a98056825f510e378b2a65afe88d8f3c743ad4",
     }
     for reseau, empreinte in attendu.items():
         sonde = R.Probe(candidate="M1-C1-V2", network=reseau,

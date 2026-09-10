@@ -1711,20 +1711,35 @@ def _departures(tree) -> list:"""},
      "new": """            if True:"""},
 
     {"property": "L3-PILOTE", "file": B,
+     "what": "une position illisible ne bloque plus la concurrence",
+     "old": """            raise _Blocked(f"position indéterminée : {lu.get('why')}")""",
+     "new": """            return 0.0"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "des exécutions illisibles ne bloquent plus",
+     "old": """        if lu["outcome"] != "accepted":
+            raise _Blocked(f"les exécutions ne se relisent pas : "
+                           f"{lu.get('why')}")
+        return sum(1 for f in lu["fills"] if f.get("oid") == oid)""",
+     "new": """        return 0"""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "`executed` sans exécution retrouvée passe pour établi",
+     "old": """    coherent, lectures = (pilot._fills_until(lu["oid"])
+                          if lu["category"] == "executed" else (True, 0))""",
+     "new": """    coherent, lectures = True, 0"""},
+
+    {"property": "L3-PILOTE", "file": B,
      "what": "une observation s'intercale entre l'envoi et son annulation",
-     "old": """    pilot._open(step, ouverture, ack_is_lost=True)
-    # RIEN ICI.""",
-     "new": """    pilot._open(step, ouverture, ack_is_lost=True)
-    pilot._status(ouverture["cloid"])
-    # RIEN ICI."""},
+     "old": """    # RIEN ICI :""",
+     "new": """    pilot._status(ouverture["cloid"])
+    # RIEN ICI :"""},
 
     {"property": "L3-PILOTE", "file": B,
      "what": "la réponse du cancel remonte dans le prédicat de concurrence",
-     "old": """        step, lu["category"] in TERMINAL_STATUS,
-        {"cancel": reponse["outcome"],""",
-     "new": """        step, lu["category"] in TERMINAL_STATUS
-        and reponse["outcome"] == "accepted",
-        {"cancel": reponse["outcome"],"""},
+     "old": """        step, lu["category"] in TERMINAL_STATUS and coherent,""",
+     "new": """        step, lu["category"] in TERMINAL_STATUS and coherent
+        and reponse["outcome"] == "accepted","""},
 
     {"property": "L3-PORT", "file": R,
      "what": "le plan accepte un `tif` que le port ne sait pas prixer",

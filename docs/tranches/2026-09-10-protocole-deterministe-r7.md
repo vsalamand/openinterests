@@ -176,7 +176,19 @@ mutations neuves.
    champ `net`, le seul que le lecteur gelé publie.
 8. **Le plafond d'appels est tenu** — le chemin nominal compte au plus 120
    appels sur la doublure.
-9. **Le plan est gelé sur ses empreintes** — `plan_sha256` épinglé pour les
+9. **Une position illisible arrête `concurrence`** — la position n'entre
+   pas dans le booléen ; son garde est la LEVÉE de `_position_now`, et le
+   test l'atteint **pendant** ce scénario, pas avant. Tombe si la levée
+   disparaît.
+10. **Des exécutions illisibles arrêtent aussi** — garde distinct : le
+   transport gelé fond position et `userFills` en UNE lecture, donc seul
+   `userFillsByTime` est cassé, sinon le test bloquerait sur l'autre garde
+   en croyant tenir celui-ci.
+11. **`executed` sans exécution retrouvée n'est jamais ÉTABLI** — après
+   l'attente bornée, le scénario est FAUX et la campagne CONTINUE. Un
+   terminal NON exécuté conclut avec zéro exécution, et rien ne lui impose
+   un fill.
+12. **Le plan est gelé sur ses empreintes** — `plan_sha256` épinglé pour les
    deux réseaux ; tombe à toute dérive, dans les deux sens.
 
 ## Règle d'arrêt
