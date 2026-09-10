@@ -48,8 +48,8 @@ ACCOUNT = "0x00000000000000000000000000000000000000ff"
 #: Les scénarios de classe C, recopiés de §2ter.5, plus la sonde de mise à
 #: plat de §2quater.2.3 *(b)*. La table est ici pour être comparée à celle
 #: du code : deux copies qui divergent se voient.
-CLASS_C = ("C1a", "C1b", "C1c", "C1d", "C2", "C3",
-           "C4a", "C4b", "C4c", "flat")
+CLASS_C = ("repos-annule", "repos-accuse-perdu", "remplissage-clos",
+           "concurrence", "flat")
 
 MACHINE = Path(__file__).resolve().parents[1] / \
     "src/openinterests/research/machine"
@@ -126,57 +126,68 @@ def test_the_plan_covers_every_class_c_scenario_and_nothing_else():
 
 
 def test_the_order_of_the_scenarios_is_the_one_the_readings_require():
-    """C2 se lit sur les ordres de C1, et C4 exige un accusé perdu comme
-    C1d. L'ordre n'est pas cosmétique : il est ce qui rend les mesures
-    lisibles les unes par les autres."""
+    """L'ORDRE N'EST PAS COSMÉTIQUE. Les deux chemins de repos viennent
+    avant le chemin de remplissage — ils n'ouvrent aucune position, donc
+    ils ne peuvent pas gêner celui qui en ouvre une. Et la sonde de mise à
+    plat vient EN DERNIER, parce qu'elle arme le coupe-circuit : après
+    elle, plus aucune ouverture n'est permise."""
     order = [step["scenario"] for step in _probe().plan]
-    assert order.index("C1a") < order.index("C2")
-    assert order.index("C1c") < order.index("C2")
-    assert order.index("C1d") < order.index("C4a")
-    assert order.index("C4c") < order.index("flat")
+    assert order.index("repos-annule") < order.index("remplissage-clos")
+    assert order.index("repos-accuse-perdu") < order.index("remplissage-clos")
+    assert order[-1] == "flat"
 
 
-def test_c3_measures_the_identity_of_c1d_and_no_other():
-    """§5.4 et §5.8 du contrat — « Le `cloid` de C3 est celui de C1d », et
-    C3 se mesure « sur le `cloid` de C1d UNIQUEMENT ».
+def test_no_scenario_borrows_the_identity_of_another():
+    """PLUS AUCUN EMPRUNT, et la table qui l'autorisait est VIDE.
 
-    C3 est une LATENCE observée sur le chemin de l'accusé perdu : la
-    mesurer sur un autre ordre ne dit rien du chemin qu'elle est censée
-    rendre opérable. Le test précédent exigeait au contraire que tous les
-    `cloid` soient distincts — il protégeait la non-conformité.
+    C3 se mesurait sur le `cloid` de C1d : la latence d'indexation est
+    désormais publiée par le chemin de repos qui la produit, sur sa propre
+    identité. Un emprunt qui reviendrait sans passer par `BORROWS`
+    rendrait deux scénarios indiscernables dans les mesures, et le noyau
+    refuserait le second envoi (P8).
     """
-    plan = {step["scenario"]: _identites(step) for step in _probe().plan}
-    assert plan["C3"] == plan["C1d"] != {}
-
-
-def test_c1a_and_c1c_carry_their_entry_and_their_reduce_only_close():
-    """§5.3 — « la clôture reduce-only est une intention SUPPLÉMENTAIRE à
-    l'intérieur des scénarios C1a et C1c, jamais un nouveau scénario ;
-    chaque ordre d'entrée et de clôture a son propre `cloid` et son propre
-    `oid` ». Sans ces deux identités, l'ensemble P de C2 ne peut pas
-    contenir d'`oid` reduce-only."""
-    plan = {step["scenario"]: _identites(step) for step in _probe().plan}
-    for name in ("C1a", "C1c"):
-        assert set(plan[name]) == {"open", "close"}, name
-        assert plan[name]["open"] != plan[name]["close"], name
-
-
-def test_c2_is_a_reading_and_carries_no_order_of_its_own():
-    """§5.3 et §5.8 — C2 est une LECTURE sur les `oid` de C1a et C1c, et
-    « un `oid` ne figure que dans un seul scénario »."""
-    plan = {step["scenario"]: _identites(step) for step in _probe().plan}
-    assert plan["C2"] == {}
-
-
-def test_no_identity_is_shared_except_the_one_c3_borrows_from_c1d():
-    """Toutes les autres identités restent distinctes : deux scénarios sous
-    un même `cloid` seraient indiscernables dans les mesures, et le noyau
-    refuserait le second envoi (P8)."""
+    assert R.BORROWS == {}
     plan = {step["scenario"]: _identites(step) for step in _probe().plan}
     tous = [(name, cloid) for name, ids in plan.items()
-            for cloid in ids.values() if name != "C3"]
+            for cloid in ids.values()]
     assert len({c for _n, c in tous}) == len(tous), tous
     assert all(isinstance(c, str) and c.startswith("0x") for _n, c in tous)
+
+
+def test_the_filled_path_carries_its_entry_and_its_reduce_only_close():
+    """§5.3 — « la clôture reduce-only est une intention SUPPLÉMENTAIRE à
+    l'intérieur du scénario, jamais un nouveau scénario ; chaque ordre
+    d'entrée et de clôture a son propre `cloid` et son propre `oid` »."""
+    plan = {step["scenario"]: _identites(step) for step in _probe().plan}
+    fil = plan["remplissage-clos"]
+    assert set(fil) == {"open", "close"}
+    assert fil["open"] != fil["close"]
+
+
+def test_no_scenario_expects_a_fill_from_an_order_that_rests():
+    """LE DÉFAUT D'ORIGINE, FERMÉ SUR LA DONNÉE ET NON SUR LA PROSE.
+
+    `C1a` exigeait qu'un achat placé à la moitié du marché « se remplisse »
+    et `C1c` qu'il se remplisse à moitié : deux prédicats qui ne pouvaient
+    pas devenir vrais. Le vérifier sur `WHAT` reviendrait à écrire une
+    expression régulière, et un scénario revenu sous un autre libellé
+    passerait. On le vérifie donc sur `EXPECTS` et sur la POSTURE — deux
+    valeurs, pas deux phrases.
+    """
+    plan = _probe().plan
+    _census(plan)
+    vus = 0
+    for step in plan:
+        if R.EXPECTS[step["scenario"]] != "executed":
+            continue
+        for intention in step["intentions"]:
+            if intention["reduce_only"]:
+                continue
+            assert intention["tif"] not in R.RESTING_TIF, intention
+            assert R.FACTOR_BY_TIF[intention["tif"]] is R.CROSSING_FACTOR, \
+                intention
+            vus += 1
+    assert vus == 1, "aucune intention traversante : le test ne prouve rien"
 
 
 #: LE RECENSEMENT DU CONTRAT, écrit ici en toutes lettres : par scénario,
@@ -184,10 +195,8 @@ def test_no_identity_is_shared_except_the_one_c3_borrows_from_c1d():
 #: s'exécute pas et son test reste VERT — c'est la panne muette du 13 août
 #: transposée aux tests. On établit donc d'abord ce qu'il DOIT y avoir, et
 #: on boucle ensuite.
-CENSUS = {"C1a": ("open", "close"), "C1b": ("open",),
-          "C1c": ("open", "close"), "C1d": ("open",),
-          "C2": (), "C3": ("open",),
-          "C4a": ("open",), "C4b": ("open",), "C4c": ("open",),
+CENSUS = {"repos-annule": ("open",), "repos-accuse-perdu": ("open",),
+          "remplissage-clos": ("open", "close"), "concurrence": ("open",),
           "flat": ("open",)}
 
 
@@ -208,19 +217,19 @@ def _census(plan) -> int:
 def test_the_plan_carries_the_scenarios_and_the_intentions_the_contract_names():
     """LE RECENSEMENT, ÉTABLI POSITIVEMENT ET UNE FOIS.
 
-    Dix scénarios, et par scénario le nombre et les rôles que le contrat
-    nomme : C1a et C1c portent leur clôture reduce-only, C2 est une lecture
-    sans ordre, C3 emprunte l'identité de C1d. Sans ce constat, chaque
-    boucle des tests suivants pourrait ne rien parcourir.
+    Cinq scénarios, et par scénario le nombre et les rôles attendus : le
+    chemin de remplissage porte sa clôture reduce-only, les quatre autres
+    une seule ouverture. Sans ce constat, chaque boucle des tests suivants
+    pourrait ne rien parcourir.
     """
-    assert _census(_probe().plan) == 11
+    assert _census(_probe().plan) == 6
 
 
 def test_each_intention_matches_its_row_field_by_field():
     """LA STRUCTURE POSITIONNELLE DE LA TABLE, TENUE NOMMÉMENT.
 
-    `INTENTIONS` est une table de TUPLES : rôle, sens, `reduce_only`, règle
-    d'accusé, `tif`. Rien dans un tuple ne dit à quoi sert sa troisième
+    `INTENTIONS` est une table de TUPLES : rôle, sens, `reduce_only`,
+    règle d'accusé, `tif`. Rien dans un tuple ne dit à quoi sert sa troisième
     place, et un réordonnancement silencieux ferait passer les tests qui
     ne regardent qu'un champ à la fois. On confronte donc, champ par champ
     et par son NOM, chaque intention du plan à la ligne qui l'a produite.
@@ -240,34 +249,39 @@ def test_each_intention_matches_its_row_field_by_field():
             assert intention["delivery"] == delivery
             assert intention["tif"] == tif
             vus += 1
-    assert vus == 11, vus
+    assert vus == 6, vus
 
 
-def test_a_resting_intention_carries_a_tif_that_can_rest():
-    """§1bis de l'addendum — `Ioc` est exclu : un ordre
-    immédiat-ou-annulé ne repose JAMAIS, et un scénario dont le prédicat
-    exige `resting` ne pourrait pas être vrai. Le plan ne se construit pas
-    sur un `tif` hors table."""
+def test_each_opening_carries_a_tif_the_port_knows_how_to_price():
+    """UN `tif` QUE LE PORT NE SAIT PAS PRIXER NE PART PAS.
+
+    La garde précédente n'admettait que les `tif` qui REPOSENT : elle
+    fermait le seul chemin capable de produire une exécution. La table
+    consultée est désormais celle-là même que le port lit pour choisir son
+    facteur — une seconde liste divergerait le jour où l'une bouge.
+    """
     plan = _probe().plan
     _census(plan)
+    tifs = set()
     for step in plan:
         for intention in step["intentions"]:
             if intention["reduce_only"]:
                 assert intention["tif"] is None, intention
-            else:
-                assert intention["tif"] in R.RESTING_TIF, intention
+                continue
+            assert intention["tif"] in R.FACTOR_BY_TIF, intention
+            tifs.add(intention["tif"])
+    assert tifs == {"Alo", "Ioc"}, tifs
 
 
-def test_the_plan_refuses_to_build_on_a_tif_that_cannot_rest(monkeypatch):
+def test_the_plan_refuses_a_tif_the_port_cannot_price(monkeypatch):
     """… et ce n'est pas une convention d'écriture : le plan REFUSE. Une
-    table qu'on peut changer sans que rien ne proteste n'est pas fermée.
-    """
+    table qu'on peut changer sans que rien ne proteste n'est pas fermée."""
     faussee = dict(R.INTENTIONS)
-    faussee["C1b"] = (("open", 1, False, "kept", "Ioc"),)
+    faussee["repos-annule"] = (("open", 1, False, "kept", "Fok"),)
     monkeypatch.setattr(R, "INTENTIONS", faussee)
     with pytest.raises(ExecutionRefusal) as leve:
         _probe()
-    assert "Ioc" in str(leve.value)
+    assert "Fok" in str(leve.value)
 
 
 def test_an_opening_prices_off_the_mark_and_a_close_is_a_reduce_only_market():
@@ -296,7 +310,8 @@ def test_the_delivery_rule_is_a_closed_string_never_a_boolean():
     _census(plan)
     valeurs = {i["delivery"] for s in plan for i in s["intentions"]}
     assert valeurs <= {"kept", "discarded"}
-    assert "discarded" in valeurs, "aucun accusé perdu : C1d n'a rien à voir"
+    assert "discarded" in valeurs, \
+        "aucun accusé perdu : le chemin qui le mesure a disparu"
 
 
 def test_the_plan_is_deterministic():
@@ -1043,3 +1058,28 @@ def test_the_projection_refuses_a_field_name_that_is_not_a_name():
             R.publishable_plan([{"scenario": "C1a", "what": "x",
                                  "intentions": [{clef: "open"}]}])
         assert "chaînes" in str(leve.value), clef
+
+
+def test_the_plan_digest_is_pinned_to_the_registered_value():
+    """LE PLAN EST GELÉ SUR SON EMPREINTE, ET C'EST CELLE QU'ON A
+    PRÉ-ENREGISTRÉE.
+
+    « Elle diffère de celle d'avant » aurait passé pour n'importe quelle
+    dérive future, y compris une régression : ce test-là serait vert dès
+    le premier commit et muet ensuite. Une empreinte ÉPINGLÉE tombe dans
+    les deux sens, et c'est elle que porte la ligne de
+    `docs/PREREGISTRATIONS.jsonl`. R7 porte l'inscription UNIQUE de cette
+    révision et interdit d'en ouvrir une seconde pour la même décision :
+    cette livraison s'exécute sous elle, et c'est ici que l'empreinte du
+    plan qu'elle décrit est tenue.
+    """
+    attendu = {
+        "testnet":
+            "217d651dfea61cbdc6acd5bd95d01d5b4bffd0b0e6b79eb7536d2a8f3af3cd72",
+        "mainnet":
+            "14db15c53480a059ea30495369c5b88ecde091b872e53553e9c1c194eedf950b",
+    }
+    for reseau, empreinte in attendu.items():
+        sonde = R.Probe(candidate="M1-C1-V2", network=reseau,
+                        account=ACCOUNT, run="r")
+        assert sonde.plan_sha256 == empreinte, reseau

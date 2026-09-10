@@ -57,35 +57,43 @@ _TREE = Path(__file__).resolve().parents[4]
 #: rouvrirait le constat en entier.
 WRITTEN = ("data/probe/",)
 
-#: Les scénarios, dans l'ordre où ils doivent tourner. C2 se lit sur les
-#: ordres de C1 ; C4 exige un accusé perdu comme C1d ; la sonde de mise à
-#: plat vient après tout le reste, parce qu'elle les rejoue en situation.
-SCENARIOS = ("C1a", "C1b", "C1c", "C1d", "C2", "C3",
-             "C4a", "C4b", "C4c", "flat")
+#: LES SCÉNARIOS, DANS L'ORDRE, TRANSPOSÉS DE §2ter.5 (R7). Deux
+#: primitives portent tout — l'ordre qui REPOSE et l'ordre qui S'EXÉCUTE —
+#: et chaque condition de PASS est atteignable par le seul fait de
+#: l'exécuteur. Le plan R6 en portait dix, dont quatre attendaient le
+#: marché.
+SCENARIOS = ("repos-annule", "repos-accuse-perdu", "remplissage-clos",
+             "concurrence", "flat")
 
-#: Ce que chaque scénario doit établir, recopié de §2ter.5 et §2quater.2.3.
-#: C'est le cahier des charges de la tentative, pas un résultat.
+#: Ce que chaque scénario doit établir : de la PROSE sans prédicat, dont
+#: `EXPECTS` a repris la charge.
 WHAT = {
-    "C1a": "accepté `resting`, laissé se remplir → `orderStatus(cloid)` rend "
-           "l'`oid` de l'accusé et `filled`",
-    "C1b": "accepté `resting`, annulé sans fill → même `oid`, classe Annulé",
-    "C1c": "accepté, partiellement rempli, puis annulé → même `oid`, classe "
-           "Annulé, partiels retrouvés en C2",
-    "C1d": "accusé PERDU (réponse jetée côté client) → `orderStatus(cloid)` "
-           "finit par rendre un `oid`, jamais un `unknownOid` définitif",
-    "C2": "fills par `oid` pour C1a et C1c, partiel comme total, reduce-only "
-          "compris, dans `userFills` ET `userFillsByTime`",
-    "C3": "latence d'indexation entre l'accusé et la première réponse non "
-          "`unknownOid` — décisionnelle pour l'OPÉRABILITÉ",
-    "C4a": "annulation après accusé perdu, ordre encore `resting` : `success` "
-           "puis classe Annulé, zéro fill",
-    "C4b": "annulation après accusé perdu, ordre déjà rempli : erreur "
-           "documentée, puis `filled` et fills par `oid`",
-    "C4c": "concurrence provoquée : quelle que soit la réponse, "
-           "`orderStatus` + fills + position concluent, et rien avant",
-    "flat": "sonde de mise à plat : §2ter.2.6 après un accusé perdu provoqué, "
-            "puis après un redémarrage avec position ouverte",
+    "repos-annule": "C1-repos : `Alo` à l'écart du carnet, observé ouvert, "
+                    "annulé, relu terminal — même `oid`, classe Annulé, "
+                    "zéro exécution",
+    "repos-accuse-perdu": "C1-repos-sans-accusé, C3 et C4-repos : accusé "
+                          "PERDU, `orderStatus(cloid)` finit par rendre un "
+                          "`oid`, latence publiée, puis annulation et "
+                          "relecture terminale, zéro exécution",
+    "remplissage-clos": "C1-exécutable, C2 et C4-après-fill : `Ioc` "
+                        "exécuté, annulation tentée APRÈS le fill, fills "
+                        "retrouvés par `oid`, position relue nulle",
+    "concurrence": "C4-concurrence : `place` traversant puis `cancel` sans "
+                   "aucune barrière d'observation entre les deux ; la "
+                   "réponse du `cancel` ne conclut rien",
+    "flat": "sonde de mise à plat : §2ter.2.6 après un accusé perdu provoqué",
 }
+
+#: LA CLASSE TERMINALE ATTENDUE, EN DONNÉE. Vérifier « aucun scénario
+#: n'attend le remplissage d'un ordre qui repose » sur la prose de `WHAT`
+#: revenait à écrire une expression régulière : un libellé neuf passait.
+#:
+#: `concurrence` n'en déclare AUCUNE : §2ter.5 dit « quelle que soit la
+#: réponse ». Exiger une classe précise inventerait une conception que le
+#: gel ne porte pas ; qu'elle soit TERMINALE se lit sans la nommer.
+EXPECTS = {"repos-annule": "cancelled", "repos-accuse-perdu": "cancelled",
+           "remplissage-clos": "executed", "concurrence": None,
+           "flat": "flat"}
 
 #: L'INSTRUMENT DE LA SONDE, ET IL EST UNIQUE. Une seule monnaie rend la
 #: borne de §5.1 vérifiable d'une lecture : « position nulle sur le coin du
@@ -107,17 +115,11 @@ COIN = "ETH"
 #: l'accusé est rendu à L1, `discarded` il est jeté AU PORT — l'accusé
 #: perdu de C1d et C4a–c, produit sans mentir au transcript.
 INTENTIONS = {
-    "C1a": (("open", 1, False, "kept", "Alo"),
-            ("close", -1, True, "kept", None)),
-    "C1b": (("open", 1, False, "kept", "Alo"),),
-    "C1c": (("open", 1, False, "kept", "Alo"),
-            ("close", -1, True, "kept", None)),
-    "C1d": (("open", 1, False, "discarded", "Alo"),),
-    "C2": (),
-    "C3": (),
-    "C4a": (("open", 1, False, "discarded", "Alo"),),
-    "C4b": (("open", 1, False, "discarded", "Alo"),),
-    "C4c": (("open", 1, False, "discarded", "Alo"),),
+    "repos-annule": (("open", 1, False, "kept", "Alo"),),
+    "repos-accuse-perdu": (("open", 1, False, "discarded", "Alo"),),
+    "remplissage-clos": (("open", 1, False, "kept", "Ioc"),
+                         ("close", -1, True, "kept", None)),
+    "concurrence": (("open", 1, False, "discarded", "Ioc"),),
     "flat": (("open", 1, False, "discarded", "Alo"),),
 }
 
@@ -169,9 +171,10 @@ RESTING_TIF = ("Alo", "Gtc")
 ROLES = {nom: tuple(role for role, _s, _r, _d, _t in intentions)
          for nom, intentions in INTENTIONS.items()}
 
-#: Les scénarios qui n'ont pas d'identité propre parce qu'ils se lisent sur
-#: celle d'un autre.
-BORROWS = {"C3": "C1d"}
+#: PLUS AUCUN EMPRUNT D'IDENTITÉ : la latence d'indexation est publiée par
+#: le chemin qui la produit, sur son propre `cloid`. La table reste, vide —
+#: un emprunt futur y passerait au lieu de passer à côté.
+BORROWS = {}
 
 #: LES DEUX SEULS TYPES QUI DÉSIGNENT UN RÉPERTOIRE DE TENTATIVE. C'est une
 #: liste blanche, et c'est le point : refuser nommément les dictionnaires
@@ -360,15 +363,16 @@ class Probe:
             MappingProxyType({"scenario": nom, "what": WHAT[nom],
                               "intentions": propres[BORROWS.get(nom, nom)]})
             for nom in SCENARIOS)
-        # LE `tif` D'UNE INTENTION `resting` EST FERMÉ, et le plan ne se
-        # construit pas s'il ne l'est pas : un ordre immédiat-ou-annulé ne
-        # repose jamais, et laisser passer `Ioc` produirait un scénario
-        # dont le prédicat ne peut pas être vrai.
+        # LE `tif` EST FERMÉ PAR CE QUE LE PORT SAIT PRIXER. La liste
+        # précédente n'admettait que les `tif` qui REPOSENT : elle fermait
+        # le seul chemin capable de produire une exécution. C'est la table
+        # même que le port consulte — une seconde ici divergerait.
         for role, _s, reduce_only, _d, tif in sum(INTENTIONS.values(), ()):
-            if not reduce_only and tif not in RESTING_TIF:
+            if not reduce_only and tif not in FACTOR_BY_TIF:
                 raise ExecutionRefusal(
-                    f"`tif` {tif!r} hors de {RESTING_TIF} pour une intention "
-                    f"`resting` : le plan ne se construit pas dessus")
+                    f"`tif` {tif!r} sans facteur de prix déclaré : le plan "
+                    f"ne se construit pas sur un ordre que le port ne sait "
+                    f"pas prixer")
         if not etapes:
             raise ExecutionRefusal(
                 "plan vide : une campagne sans scénario rendrait un vert "
@@ -377,7 +381,7 @@ class Probe:
 
     def report(self, attempt=None) -> dict:
         """Le rapport publié : les cinq champs, le plan, la tentative LUE,
-        et dix scénarios non mesurés.
+        et cinq scénarios non mesurés.
 
         Il ne prend qu'un CHEMIN, et c'est toute la garantie. La version
         précédente acceptait des mesures fournies par l'appelant et les

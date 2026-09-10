@@ -93,13 +93,17 @@ def _probe(**kw):
 #: n'affirme RIEN d'Hyperliquid — elle dit ce que chaque scénario a besoin
 #: d'observer pour que son prédicat ait un sens.
 TRACE = {
-    "C1a": ["fill"],                        # laissé se remplir
-    "C1b": ["nothing", "nothing"],          # repose, puis s'annule
-    "C1c": ["partial_fill", "nothing"],     # partiel, puis annulé
-    "C1d": ["unknownOid_once"],             # accusé perdu, index en retard
-    "C4a": ["nothing", "nothing"],          # encore `resting` à l'annulation
-    "C4b": ["fill", "cancel_answered_error"],  # déjà rempli : erreur
-    "C4c": ["nothing", "nothing"],          # concurrence provoquée
+    # repose, `open` observé, puis s'annule
+    "repos-annule": ["nothing", "nothing"],
+    # accusé perdu, index en retard d'une lecture, puis annulé
+    "repos-accuse-perdu": ["unknownOid_once", "nothing"],
+    # l'`Ioc` s'exécute DANS la réponse ; l'annulation qui suit arrive
+    # après l'exécution et l'exchange la refuse — c'est la mesure
+    "remplissage-clos": ["nothing", "cancel_answered_error"],
+    # C4-concurrence : l'`Ioc` s'exécute dans la réponse, et l'annulation
+    # qui suit — sans aucune observation entre les deux — arrive après le
+    # fill : l'exchange la refuse. Sa réponse ne conclut rien.
+    "concurrence": ["nothing", "cancel_answered_error"],
     "flat": ["nothing"],                    # la sonde de mise à plat
 }
 
@@ -108,11 +112,10 @@ def _trace(sonde, par_scenario=None) -> dict:
     """La trace, rattachée aux `cloid` que le plan a produits.
 
     LE PREMIER SCÉNARIO QUI PORTE UNE IDENTITÉ LUI DONNE SA TRACE, et
-    aucun autre ne l'écrase. C3 EMPRUNTE le `cloid` de C1d — c'est le
-    contrat — et une compréhension naïve laissait C3, qui vient après,
-    remplacer la trace de C1d par la sienne, vide. L'accusé perdu de C1d
-    n'était alors jamais joué, la relecture d'index tournait à vide, et le
-    scénario passait pour établi sans avoir rien exercé.
+    aucun autre ne l'écrase. Plus aucun scénario n'emprunte l'identité
+    d'un autre — `BORROWS` est vide —, mais la règle reste : le jour où un
+    emprunt reviendrait, la trace de l'emprunteur écraserait celle du
+    prêteur, et ce que le prêteur devait exercer ne le serait plus.
     """
     table = TRACE if par_scenario is None else par_scenario
     attachee = {}
@@ -148,7 +151,15 @@ def _events(journal_path) -> list:
 def _campagne(tmp_path, *, trace=None, autorise=True, ecrit_autorisation=True,
               desarme=True, **pilote):
     """LE MONTAGE COMPLET : sonde, journal désarmé par un OPÉRATEUR,
-    autorisation sur disque, doublure, pilote."""
+    autorisation sur disque, doublure, pilote.
+
+    LA TEMPORISATION EST NEUTRALISÉE ICI, et nulle part ailleurs : une
+    attente bornée qui dort vraiment ferait durer chaque scénario douze
+    secondes. Ce qui est neutralisé, c'est le SOMMEIL — pas l'attente : les
+    lectures et leur borne restent celles de la production, et la VALEUR du
+    délai est vérifiée par un test dédié.
+    """
+    pilote.setdefault("pause", lambda _s: None)
     sonde = pilote.pop("probe", None) or _probe()
     journal = tmp_path / "journal.jsonl"
     if desarme:
@@ -509,12 +520,12 @@ def test_a_missing_procedure_is_not_run_with_zero_transport(
     scénarios exercés pour rien."""
     ouverts = _transports_construits(monkeypatch)
     incomplete = dict(PL.PROCEDURES)
-    incomplete.pop("C4b")
+    incomplete.pop("remplissage-clos")
     monkeypatch.setattr(PL, "PROCEDURES", incomplete)
     piece = _campagne(tmp_path)
     rapport = piece["pilot"].run()
     assert rapport["verdict"] == PL.NOT_RUN
-    assert "C4b" in rapport["why"]
+    assert "remplissage-clos" in rapport["why"]
     assert ouverts == [] and piece["double"].orders == []
 
 
@@ -540,13 +551,13 @@ def test_a_negative_scenario_reconciled_and_flat_lets_the_campaign_go_on(
     critère.
     """
     trace = dict(TRACE)
-    trace["C1b"] = ["fill"]
+    trace["repos-annule"] = ["fill"]
     piece = _campagne(tmp_path, trace=trace)
     rapport = piece["pilot"].run()
 
     par_nom = {r["scenario"]: r for r in rapport["scenarios"]}
-    assert par_nom["C1b"]["class"] == PL.NEGATIVE
-    assert par_nom["C1b"]["observed"]["category"] == "executed"
+    assert par_nom["repos-annule"]["class"] == PL.NEGATIVE
+    assert par_nom["repos-annule"]["observed"]["category"] == "executed"
     assert len(rapport["scenarios"]) == len(R.SCENARIOS), \
         "la campagne s'est arrêtée sur un résultat négatif"
     assert rapport["verdict"] == PL.RUN
@@ -571,10 +582,10 @@ def test_a_flatten_that_cannot_conclude_blocks(tmp_path):
     class SortieInerte(ExchangeDouble):
         """La sortie reduce-only est ACQUITTÉE et ne bouge rien.
 
-        Elle laisse les clôtures normales de C1a et C1c faire leur travail
-        — sinon la campagne s'arrêterait bien avant la sonde de mise à
-        plat, et le test ne mesurerait pas ce qu'il annonce. C'est la
-        TROISIÈME sortie, celle de la mise à plat, qui reste sans effet :
+        Elle laisse la clôture normale du chemin de remplissage faire son
+        travail — sinon la campagne s'arrêterait bien avant la sonde de
+        mise à plat, et le test ne mesurerait pas ce qu'il annonce. C'est
+        la SECONDE sortie, celle de la mise à plat, qui reste sans effet :
         l'exchange dit oui, et la position reste.
         """
 
@@ -583,12 +594,16 @@ def test_a_flatten_that_cannot_conclude_blocks(tmp_path):
             reponse = super().market_open(coin, buys, qty, px, slippage,
                                           cloid=cloid,
                                           reduce_only=reduce_only)
-            if len(self.markets) >= 3:
+            if len(self.markets) >= 2:
                 self.position -= qty * (1 if buys else -1)
             return reponse
 
+    # LA SONDE DE MISE À PLAT DOIT AVOIR QUELQUE CHOSE À METTRE À PLAT.
+    # Sans position ouverte, `flatten` n'a rien à neutraliser et conclut
+    # « plat » : le test serait vert sans avoir exercé le chemin qu'il
+    # annonce. L'ordre de la sonde est donc rempli par la scène.
     piece = _campagne(tmp_path, double=SortieInerte(
-        script=_trace(_probe())))
+        script=_trace(_probe(), {**TRACE, "flat": ["fill"]})))
     rapport = piece["pilot"].run()
     assert rapport["verdict"] == PL.BLOCK
     assert rapport["safety"]["flat"] is not True
@@ -672,14 +687,19 @@ def test_a_broken_witness_stops_openings_and_leaves_reductions_open(
         return vrai(path, *a, **k)
 
     monkeypatch.setattr(T, "write_durably", _plus_de_disque)
-    original = PL.PROCEDURES["C1b"]
+    # LA RUPTURE ARRIVE AU DEUXIÈME SCÉNARIO, jamais au premier : il faut
+    # qu'une ouverture soit DÉJÀ partie pour que « plus aucune ouverture ne
+    # part après » ait un avant et un après. Casser au premier rendrait le
+    # test vert sur une campagne qui n'a rien envoyé du tout.
+    original = PL.PROCEDURES["repos-accuse-perdu"]
 
     def _casse_le_temoin(p, step):
         casse["actif"] = True
         return original(p, step)
 
-    monkeypatch.setattr(PL, "PROCEDURES", {**PL.PROCEDURES,
-                                           "C1b": _casse_le_temoin})
+    monkeypatch.setattr(PL, "PROCEDURES",
+                        {**PL.PROCEDURES,
+                         "repos-accuse-perdu": _casse_le_temoin})
     envois_avant = len(double.orders)
     rapport = pilote.run()
 
@@ -802,13 +822,13 @@ def test_every_exit_after_the_attempt_opens_leaves_the_breaker_armed(
     if cas == "blocage":
         monkeypatch.setattr(PL, "PROCEDURES", {
             **PL.PROCEDURES,
-            "C1b": lambda p, s: (_ for _ in ()).throw(
+            "repos-annule": lambda p, s: (_ for _ in ()).throw(
                 PL._Blocked("inconnu provoqué"))})
         piece["pilot"].run()
     elif cas == "exception":
         monkeypatch.setattr(PL, "PROCEDURES", {
             **PL.PROCEDURES,
-            "C1b": lambda p, s: (_ for _ in ()).throw(
+            "repos-annule": lambda p, s: (_ for _ in ()).throw(
                 ZeroDivisionError("panne inattendue"))})
         with pytest.raises(ZeroDivisionError):
             piece["pilot"].run()
@@ -1014,7 +1034,7 @@ def test_a_scenario_exercised_but_not_recorded_is_never_run(tmp_path,
     vrai = T.Recorder.plan_line
 
     def _perd_c1c(self, scenario, intentions):
-        if scenario == "C1c":
+        if scenario == "remplissage-clos":
             return None
         return vrai(self, scenario, intentions)
 
@@ -1022,10 +1042,10 @@ def test_a_scenario_exercised_but_not_recorded_is_never_run(tmp_path,
     piece = _campagne(tmp_path)
     rapport = piece["pilot"].run()
 
-    assert "C1c" in [r["scenario"] for r in rapport["scenarios"]]
-    assert "C1c" not in rapport["recorded"]
+    assert "remplissage-clos" in [r["scenario"] for r in rapport["scenarios"]]
+    assert "remplissage-clos" not in rapport["recorded"]
     assert rapport["verdict"] == PL.BLOCK
-    assert "C1c" in rapport["why"]
+    assert "remplissage-clos" in rapport["why"]
 
 
 def test_a_chain_that_does_not_read_back_forbids_run(tmp_path, monkeypatch):
@@ -1086,7 +1106,7 @@ def test_an_opening_refusal_that_is_not_a_lost_ack_stops_the_campaign(
     """
     from openinterests.research.machine.execution import Executor
     vrai = Executor.open_position
-    borne = R.SCENARIOS.index("C1b")
+    borne = R.SCENARIOS.index("repos-annule")
 
     def _refuse_c1b(self, *, coin, side, qty, boundary):
         if boundary == borne:
@@ -1096,7 +1116,7 @@ def test_an_opening_refusal_that_is_not_a_lost_ack_stops_the_campaign(
     monkeypatch.setattr(Executor, "open_position", _refuse_c1b)
     rapport = _campagne(tmp_path)["pilot"].run()
     assert rapport["verdict"] == PL.BLOCK
-    assert "C1b" not in [r["scenario"] for r in rapport["scenarios"]]
+    assert "repos-annule" not in [r["scenario"] for r in rapport["scenarios"]]
     # ET LA RAISON PUBLIÉE EST LE REFUS LUI-MÊME. L'avaler ferait continuer
     # la procédure sans ordre, jusqu'à échouer plus loin sur un symptôme —
     # et l'opérateur lirait « cet ordre n'a aucune intention journalisée »
@@ -1193,9 +1213,9 @@ def test_a_plan_line_alone_is_not_an_issue(tmp_path, monkeypatch):
             return None
         return vrai(self, call_seq=call_seq, capture=capture, body=body)
 
-    original = PL.PROCEDURES["C1c"]
+    original = PL.PROCEDURES["remplissage-clos"]
 
-    def _perd_pendant_c1c(p, step):
+    def _perd_pendant_remplissage(p, step):
         borne["actif"] = True
         try:
             return original(p, step)
@@ -1204,12 +1224,12 @@ def test_a_plan_line_alone_is_not_an_issue(tmp_path, monkeypatch):
 
     monkeypatch.setattr(T.Recorder, "answer", _perd_la_reponse)
     monkeypatch.setattr(PL, "PROCEDURES", {**PL.PROCEDURES,
-                                           "C1c": _perd_pendant_c1c})
+                                           "remplissage-clos": _perd_pendant_remplissage})
     piece = _campagne(tmp_path)
     rapport = piece["pilot"].run()
 
-    assert "C1c" in rapport["recorded"], "la ligne `plan` est bien là"
-    assert rapport["issues"]["C1c"]["outstanding"], "aucune trace ouverte"
+    assert "remplissage-clos" in rapport["recorded"], "la ligne `plan` est bien là"
+    assert rapport["issues"]["remplissage-clos"]["outstanding"], "aucune trace ouverte"
     assert rapport["verdict"] == PL.BLOCK
     assert "sans issue durable" in rapport["why"]
 
@@ -1521,9 +1541,9 @@ def test_the_published_classification_is_rebuilt_from_the_chain(tmp_path,
             own = dict(own, body=corps, body_sha256=T.digest_of(corps))
         return vrai(self, kind, own)
 
-    original = PL.PROCEDURES["C1a"]
+    original = PL.PROCEDURES["remplissage-clos"]
 
-    def _pendant_c1a(p, step):
+    def _pendant_remplissage(p, step):
         borne["actif"] = True
         try:
             return original(p, step)
@@ -1532,12 +1552,12 @@ def test_the_published_classification_is_rebuilt_from_the_chain(tmp_path,
 
     monkeypatch.setattr(T.Recorder, "_write", _ecrit_une_autre_classe)
     monkeypatch.setattr(PL, "PROCEDURES", {**PL.PROCEDURES,
-                                           "C1a": _pendant_c1a})
+                                           "remplissage-clos": _pendant_remplissage})
     rapport = _campagne(tmp_path)["pilot"].run()
 
     assert rapport["verdict"] == PL.BLOCK
     assert "ne dit pas ce que le processus croit" in rapport["why"]
-    assert "C1a" in rapport["why"]
+    assert "remplissage-clos" in rapport["why"]
 
 
 def test_a_classification_anchored_on_another_identity_is_refused():
@@ -1578,3 +1598,282 @@ def test_the_fallback_arms_even_when_the_journal_file_does_not_exist_yet(
     assert piece["journal"].is_file(), "le journal n'a pas été recréé"
     assert _events(piece["journal"]) == ["block"], _events(piece["journal"])
     assert piece["double"].orders == [] and piece["double"].markets == []
+
+
+# ============================================================================
+# L'ATTENTE BORNÉE — ELLE ATTEND VRAIMENT, ET ELLE S'ARRÊTE VRAIMENT
+# ============================================================================
+
+#: LE PLAFOND D'APPELS DÉCLARÉ DANS LE BRIEF. Il est ici pour être TENU :
+#: une borne qu'aucun test ne compte est une intention, pas une borne.
+#:
+#: 120 pour un chemin nominal MESURÉ à 102 sur la doublure, cinq scénarios
+#: compris. La marge n'est pas décorative : chaque attente bornée peut
+#: coûter jusqu'à six lectures là où le nominal en consomme une ou deux, et
+#: un exchange lent dépense cette marge sans rien changer au protocole.
+PLAFOND_APPELS = 120
+
+
+def test_the_bounded_wait_pauses_between_reads_with_the_declared_delay(
+        tmp_path):
+    """LA TEMPORISATION EST RÉELLE, ET SA VALEUR EST CELLE QU'ON ANNONCE.
+
+    L'attente précédente relisait huit fois D'AFFILÉE : huit questions
+    posées au même instant, une borne atteinte avant que l'exchange ait pu
+    changer d'état. Compter les appels sans lire leur VALEUR laisserait
+    passer un `sleep(0)` — qui rendrait la rafale sous un autre nom.
+
+    Et le délai ne suit jamais la dernière lecture : attendre après avoir
+    conclu n'allonge que la campagne.
+    """
+    delais = []
+    pilote = _campagne(tmp_path, pause=delais.append)["pilot"]
+    etats = iter(["absent", "absent", "live"])
+    lectures = []
+
+    def _lire():
+        vu = {"category": next(etats)}
+        lectures.append(vu)
+        return vu
+
+    lu, essai = pilote._wait(_lire, lambda vu: vu["category"] == "live")
+
+    assert essai == 3 and len(lectures) == 3
+    assert lu["category"] == "live"
+    assert delais == [PL.Pilot.WAIT_DELAY_S] * 2, delais
+    assert PL.Pilot.WAIT_DELAY_S == 2.0, "le délai annoncé a bougé"
+
+
+def test_the_bounded_wait_never_turns_exhaustion_into_a_pass(tmp_path):
+    """BORNE ÉPUISÉE = INCONNU, ET L'INCONNU N'EST JAMAIS UN PASS.
+
+    Sur un état qui n'évolue jamais : exactement `READS_MAX` lectures, un
+    second membre `None` — jamais un numéro d'essai qui ferait croire
+    qu'une lecture a accepté —, et la porte de statut ARRÊTE la campagne.
+    """
+    delais = []
+    pilote = _campagne(tmp_path, pause=delais.append)["pilot"]
+    lectures = []
+
+    def _immobile():
+        lectures.append(1)
+        return {"category": "absent"}
+
+    lu, essai = pilote._wait(_immobile, lambda vu: vu["category"] != "absent")
+
+    assert essai is None, "l'épuisement s'est fait passer pour une réussite"
+    assert lu["category"] == "absent"
+    assert len(lectures) == PL.Pilot.READS_MAX == 6
+    assert len(delais) == PL.Pilot.READS_MAX - 1
+
+    pilote._status = lambda cloid: {"category": "absent"}
+    with pytest.raises(PL._Blocked) as leve:
+        pilote._status_until_indexed("0xabc")
+    assert "relectures" in str(leve.value)
+
+
+def test_the_nominal_campaign_stays_under_the_declared_call_ceiling(tmp_path):
+    """LE PLAFOND D'APPELS EST COMPTÉ, PAS ESTIMÉ.
+
+    La table du brief était devinée : elle oubliait que chaque ouverture
+    coûte DEUX lectures de prix — le pilote dimensionne, puis le port
+    relit avant d'envoyer —, que la mise à plat lit les ordres ouverts et
+    que la porte de retrait lit le solde. Un chiffre que rien ne compte
+    dérive dès la première lecture ajoutée.
+    """
+    piece = _campagne(tmp_path)
+    rapport = piece["pilot"].run()
+    assert rapport["verdict"] == PL.RUN, rapport["why"]
+    double = piece["double"]
+    appels = (len(double.bodies) + len(double.orders) + len(double.markets)
+              + len(double.cancels) + len(double.withdrawals))
+    assert appels <= PLAFOND_APPELS, (
+        f"{appels} appels pour le chemin nominal, plafond {PLAFOND_APPELS} — "
+        f"réviser la borne du brief avant de la dépasser")
+    assert appels > 0, "aucun appel : la campagne n'a rien exercé"
+
+
+def test_a_position_that_survives_the_close_stops_the_campaign(tmp_path):
+    """« UNKNOWN N'EST JAMAIS FLAT », ET UNE POSITION QUI RESTE ARRÊTE.
+
+    L'attente de position nulle lit le champ `net` — le seul que le
+    lecteur gelé de L2 publie. Une première écriture interrogeait `qty`,
+    un champ qui n'existe pas : `positions` avait beau porter une position
+    ouverte, l'attente concluait « plat » du premier coup. Ce test tombe
+    si ce champ est repris, parce qu'alors la campagne ne s'arrêterait
+    plus sur une exposition survivante.
+    """
+    class SortieSansEffet(ExchangeDouble):
+        """La clôture reduce-only est acquittée et ne réduit rien."""
+
+        def market_open(self, coin, buys, qty, px, slippage, cloid=None,
+                        reduce_only=False):
+            reponse = super().market_open(coin, buys, qty, px, slippage,
+                                          cloid=cloid,
+                                          reduce_only=reduce_only)
+            self.position -= qty * (1 if buys else -1)
+            return reponse
+
+    piece = _campagne(tmp_path, double=SortieSansEffet(
+        script=_trace(_probe())))
+    rapport = piece["pilot"].run()
+
+    assert rapport["verdict"] == PL.BLOCK
+    assert "non nulle" in rapport["why"], rapport["why"]
+
+
+# ============================================================================
+# TROIS REJETS D'ENTRÉE, TROIS ACTIONS D'OPÉRATEUR
+# ============================================================================
+
+def test_an_unmatched_crossing_order_is_a_result_never_a_stop(tmp_path):
+    """L'`Ioc` N'A TROUVÉ PERSONNE — ET C'EST UNE RÉPONSE, PAS UN DOUTE.
+
+    Rien n'est vivant, rien n'est ouvert, l'exchange a parlé : le scénario
+    est FAUX et la campagne continue. Le fondre dans « ouverture refusée »
+    enverrait l'opérateur relire le code alors qu'il n'a qu'un carnet vide
+    à constater — et arrêter la campagne perdrait les scénarios de repos,
+    qui n'ont rien à voir avec la liquidité.
+    """
+    sonde = _probe()
+    traversant = sonde.plan[
+        R.SCENARIOS.index("remplissage-clos")]["intentions"][0]["cloid"]
+    piece = _campagne(tmp_path, probe=sonde, double=ExchangeDouble(
+        script=_trace(sonde), unmatched={traversant}))
+    rapport = piece["pilot"].run()
+
+    assert rapport["verdict"] == PL.RUN, rapport["why"]
+    par_nom = {r["scenario"]: r for r in rapport["scenarios"]}
+    assert par_nom["remplissage-clos"]["class"] == PL.NEGATIVE
+    assert "contrepartie" in par_nom["remplissage-clos"]["observed"][
+        "unmatched"]
+    # LES AUTRES CHEMINS ONT TOURNÉ. C'est ce qui distingue un résultat
+    # d'un arrêt : sans cela, le test dirait « la campagne n'a pas planté »
+    # d'une campagne qui n'aurait rien mesuré.
+    assert par_nom["repos-annule"]["class"] == PL.ESTABLISHED
+    assert par_nom["flat"]["class"] == PL.ESTABLISHED
+
+
+def test_an_insufficient_margin_rejection_tells_the_operator_to_fund(
+        tmp_path):
+    """LA MARGE INSUFFISANTE SE DIT, ET ELLE ARRÊTE.
+
+    Elle n'est ni un défaut du code ni un carnet vide : c'est un compte
+    qui n'est pas financé, et l'action est de le financer. Confondue avec
+    les deux autres, elle enverrait chercher une correction là où il n'y a
+    rien à corriger.
+    """
+    class SansMarge(ExchangeDouble):
+        def order(self, coin, buys, qty, px, kind, cloid=None,
+                  reduce_only=False):
+            self.orders.append({"coin": coin, "cloid": cloid})
+            return {"status": "ok", "response": {"type": "order", "data": {
+                "statuses": [{"error": "Insufficient margin to place "
+                                       "order."}]}}}
+
+    piece = _campagne(tmp_path, double=SansMarge(script=_trace(_probe())))
+    rapport = piece["pilot"].run()
+
+    assert rapport["verdict"] == PL.BLOCK
+    assert "MARGE INSUFFISANTE" in rapport["why"], rapport["why"]
+    assert "financer" in rapport["why"]
+
+
+# ============================================================================
+# C4-CONCURRENCE — AUCUNE BARRIÈRE D'OBSERVATION ENTRE LES DEUX APPELS
+# ============================================================================
+
+def _fenetre(double, cloid):
+    """Ce qui s'est passé ENTRE l'envoi de `cloid` et son annulation."""
+    suite = [v for v, c in double.calls if c == cloid]
+    assert "order" in suite and "cancel" in suite, suite
+    debut = next(i for i, (v, c) in enumerate(double.calls)
+                 if (v, c) == ("order", cloid))
+    fin = next(i for i, (v, c) in enumerate(double.calls)
+               if (v, c) == ("cancel", cloid) and i > debut)
+    return double.calls[debut + 1:fin]
+
+
+def test_nothing_is_observed_between_the_place_and_the_cancel(tmp_path):
+    """« AU MÊME INSTANT » EST OPÉRATIONNEL, PAS TEMPOREL.
+
+    Le pilote est séquentiel et le restera : aucun thread, aucun `asyncio`,
+    aucune capacité de concurrence nouvelle. Ce que §2ter.5 exige n'est pas
+    la simultanéité de deux appels — c'est qu'AUCUNE BARRIÈRE
+    D'OBSERVATION ne s'intercale entre eux : ni `orderStatus`, ni fills, ni
+    position, ni attente, ni `sleep`.
+
+    Le test le lit sur la CHRONOLOGIE de la doublure, pas sur des
+    compteurs : compter les appels dirait combien, jamais dans quel ordre.
+    Il tombe dès qu'une lecture est insérée entre les deux lignes — c'est
+    exactement ce que la seconde moitié du test provoque.
+    """
+    piece = _campagne(tmp_path)
+    sonde = piece["probe"] if "probe" in piece else _probe()
+    cloid = sonde.plan[R.SCENARIOS.index("concurrence")]["intentions"][0][
+        "cloid"]
+    rapport = piece["pilot"].run()
+
+    assert rapport["verdict"] == PL.RUN, rapport["why"]
+    assert _fenetre(piece["double"], cloid) == [], \
+        "une observation s'est intercalée entre l'envoi et son annulation"
+
+
+def test_an_observation_slipped_between_the_two_calls_is_caught(
+        tmp_path, monkeypatch):
+    """LE GARDE-FOU DU TEST PRÉCÉDENT.
+
+    Un test qui n'échoue jamais ne protège rien. On insère ici la lecture
+    que la procédure s'interdit, et la fenêtre cesse d'être vide : sans
+    cette moitié, « rien entre les deux » pourrait être vrai par accident
+    — par exemple si la procédure n'envoyait jamais d'annulation.
+    """
+    original = PL.PROCEDURES["concurrence"]
+
+    def _avec_une_lecture(pilot, step):
+        vrai = pilot._cancel
+
+        def _observe_avant(cloid, **kw):
+            pilot._status(cloid)          # LA barrière interdite
+            return vrai(cloid, **kw)
+
+        pilot._cancel = _observe_avant
+        try:
+            return original(pilot, step)
+        finally:
+            pilot._cancel = vrai
+
+    monkeypatch.setattr(PL, "PROCEDURES",
+                        {**PL.PROCEDURES, "concurrence": _avec_une_lecture})
+    piece = _campagne(tmp_path)
+    cloid = _probe().plan[R.SCENARIOS.index("concurrence")]["intentions"][0][
+        "cloid"]
+    piece["pilot"].run()
+
+    assert _fenetre(piece["double"], cloid) != [], \
+        "la lecture insérée n'a pas été vue : le test précédent ne prouve rien"
+
+
+@pytest.mark.parametrize("scene,attendu", [
+    (["nothing", "cancel_answered_error"], "rejected"),
+    (["nothing", "cancel_answered_success"], "accepted"),
+])
+def test_the_cancel_answer_decides_nothing_in_either_ordering(
+        tmp_path, scene, attendu):
+    """LES DEUX ORDONNANCEMENTS POSSIBLES CÔTÉ EXCHANGE.
+
+    L'annulation peut arriver après le fill — erreur documentée — ou être
+    acquittée. §2ter.5 dit « quelle que soit la réponse » : dans les deux
+    cas ce sont `orderStatus`, les fills et la position qui concluent, et
+    le scénario est ÉTABLI de la même façon. Le test tombe si la réponse
+    du `cancel` remonte dans le prédicat.
+    """
+    piece = _campagne(tmp_path,
+                      trace={**TRACE, "concurrence": list(scene)})
+    rapport = piece["pilot"].run()
+
+    par_nom = {r["scenario"]: r for r in rapport["scenarios"]}
+    vu = par_nom["concurrence"]
+    assert vu["observed"]["cancel"] == attendu, vu
+    assert vu["class"] == PL.ESTABLISHED, vu
+    assert vu["observed"]["category"] in PL.TERMINAL_STATUS, vu

@@ -804,15 +804,14 @@ MUTATIONS = [
      "new": """                    "cloid": client_id(etiquette, COIN, index, "open"),"""},
 
     {"property": "L3", "file": R,
-     "what": "C3 se donne une identité au lieu d'emprunter celle de C1d",
-     "old": """BORROWS = {"C3": "C1d"}""",
-     "new": """BORROWS = {}"""},
+     "what": "un scénario réemprunte l'identité d'un autre",
+     "old": """BORROWS = {}""",
+     "new": """BORROWS = {"flat": "repos-annule"}"""},
 
     {"property": "L3", "file": R,
      "what": "un scénario d'entrée n'emporte plus sa clôture reduce-only",
-     "old": """    "C1a": (("open", 1, False, "kept", "Alo"),
-            ("close", -1, True, "kept", None)),""",
-     "new": """    "C1a": (("open", 1, False, "kept", "Alo"),),"""},
+     "old": """                         ("close", -1, True, "kept", None)),""",
+     "new": """                         ),"""},
 
     # --- objection 4 : le commit redevient une valeur qu'on annonce
     {"property": "L3", "file": R,
@@ -1661,10 +1660,8 @@ def _departures(tree) -> list:"""},
 
     {"property": "L3-PILOTE", "file": B,
      "what": "l'index n'est plus relu jusqu'à ce qu'il réponde",
-     "old": """            if lu["category"] not in refusees:
-                return lu, essai""",
-     "new": """            if True:
-                return lu, essai"""},
+     "old": """                               lambda vu: vu["category"] not in refusees)""",
+     "new": """                               lambda vu: True)"""},
 
     {"property": "L3-PILOTE", "file": B,
      "what": "un état non terminal passe pour une résolution",
@@ -1701,20 +1698,37 @@ def _departures(tree) -> list:"""},
 
     {"property": "L3-PILOTE", "file": B,
      "what": "une borne épuisée rend l'inconnu au lieu d'arrêter",
-     "old": """                return lu, essai
-        raise _Blocked(""",
-     "new": """                return lu, essai
-        return lu, self.INDEXING_READS_MAX
-        raise _Blocked("""},
+     "old": """        lu, essai = self._wait(lambda: self._status(cloid),
+                               lambda vu: vu["category"] not in refusees)
+        if essai is None:""",
+     "new": """        lu, essai = self._wait(lambda: self._status(cloid),
+                               lambda vu: vu["category"] not in refusees)
+        if False:"""},
 
     {"property": "L3-PILOTE", "file": B,
      "what": "un refus d'ouverture qui n'est pas un accusé perdu est avalé",
      "old": """            if ack_is_lost and getattr(exc, "outcome", None) == "unknown":""",
      "new": """            if True:"""},
 
+    {"property": "L3-PILOTE", "file": B,
+     "what": "une observation s'intercale entre l'envoi et son annulation",
+     "old": """    pilot._open(step, ouverture, ack_is_lost=True)
+    # RIEN ICI.""",
+     "new": """    pilot._open(step, ouverture, ack_is_lost=True)
+    pilot._status(ouverture["cloid"])
+    # RIEN ICI."""},
+
+    {"property": "L3-PILOTE", "file": B,
+     "what": "la réponse du cancel remonte dans le prédicat de concurrence",
+     "old": """        step, lu["category"] in TERMINAL_STATUS,
+        {"cancel": reponse["outcome"],""",
+     "new": """        step, lu["category"] in TERMINAL_STATUS
+        and reponse["outcome"] == "accepted",
+        {"cancel": reponse["outcome"],"""},
+
     {"property": "L3-PORT", "file": R,
-     "what": "le plan accepte un `tif` qui ne repose jamais",
-     "old": """            if not reduce_only and tif not in RESTING_TIF:""",
+     "what": "le plan accepte un `tif` que le port ne sait pas prixer",
+     "old": """            if not reduce_only and tif not in FACTOR_BY_TIF:""",
      "new": """            if False:"""},
 ]
 
