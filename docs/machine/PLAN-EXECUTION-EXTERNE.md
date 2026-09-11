@@ -181,6 +181,69 @@ campagne tourne dans un clone jetable, sur une machine de développement.
 Le déploiement serveur est un plan distinct, soumis séparément le jour où
 il aura un objet.
 
+### 3.6 Le mode du compte — **LU, jamais supposé**
+
+*Ajouté le 2026-09-11. La §3.5 ci-dessus est inchangée : son numéro n'est
+pas recyclé.*
+
+Le mode d'un compte décide de ce que ses lectures de solde veulent dire.
+Sur un compte **unifié**, `clearinghouseState` rend `accountValue = 0` et
+`withdrawable = 0` alors que le collatéral existe en spot : la porte de
+retrait tourne sans pouvoir rien retenir, parce que la condition
+nécessaire de §7.4 — « un solde `withdrawable` supérieur au montant » —
+devient insatisfiable.
+
+**Précondition d'exécution, donc, et non une mesure.** Avant toute
+campagne :
+
+| ce qui est lu | corps `info` | valeur exigée |
+|---|---|---|
+| mode du compte maître | `userAbstraction` | la chaîne **`disabled`** |
+| rattachement de l'agent | `userRole` de l'adresse dérivée | `role = agent` et `data.user` = compte maître **normalisé** |
+
+**`disabled` est une observation datée**, pas une supposition : lue le
+2026-09-11T07:36:24Z sur le compte d'essai, après sa bascule manuelle du
+mode unifié vers le mode standard. Le même appel rendait `unifiedAccount`
+la veille.
+
+**Deux moments, deux issues.** Une prélecture publique a lieu **avant** la
+ligne `genesis` : elle n'est pas témoignée, elle n'est **jamais publiée**
+comme une mesure, et son seul effet admis est un refus — `NOT_RUN`, sans
+répertoire de tentative ni fichier. Après `genesis`, les mêmes valeurs sont
+**relues par le témoin** : c'est cette relecture, et elle seule, qui a
+valeur de preuve. `userAbstraction` est relu deux fois de plus, juste avant
+la première lecture de solde de la porte de retrait et juste après. Toute
+divergence, toute réponse manquante, tout couple non écrit vaut **BLOCK**
+— jamais `PASS`.
+
+**Ce que `userRole` n'établit pas** : il établit un rattachement, jamais
+les permissions effectives de retrait. Le `TESTNET_AUTHORIZATION_NOT_RUN`
+du contrôle local reste exact.
+
+Contrat applicable : **addendum 1.6** au contrat de preuve L3, qui porte la
+table des onze verbes.
+
+### 3.7 L'enveloppe et le solde de retrait — **DEUX seuils, jamais fondus**
+
+*Ajouté le 2026-09-11.*
+
+- **Enveloppe opérationnelle** : de quoi faire tourner la campagne. Le
+  protocole mergé engage **80,99 $** de notionnel cumulé au prix observé,
+  plus **3 USDC** de réserve pour le retrait d'essai — soit un plancher de
+  **83,99 USDC** disponibles. **La cible est 100 USDC**, et c'est une
+  **cible**, pas une condition.
+- **Solde de retrait** : `withdrawable` doit être suffisant pour les
+  **2 USDC** d'essai et leur frais documenté, **selon la règle existante**
+  de §7.4. Sa définition ne change pas.
+
+`withdrawable ≥ 100` n'est **pas** une condition normative et ne le devient
+pas.
+
+**La fenêtre de 24 heures** de §6.4 porte **exclusivement sur les fills**.
+Ni un changement de mode, ni un transfert ne la redémarrent : avant le run,
+on vérifie simplement qu'aucun fill n'existe dans les vingt-quatre heures
+précédentes.
+
 ---
 
 ## 4 · Le plan de sonde
