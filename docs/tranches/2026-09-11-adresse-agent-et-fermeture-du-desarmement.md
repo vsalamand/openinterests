@@ -146,14 +146,27 @@ facultatifs : ils seraient sautés là où la dépendance manque et le job
 resterait vert — exactement la forme de test vacant qui a laissé passer
 l'incident. Une dépendance absente doit les faire **échouer**.
 
-Ils portent le marqueur **`sdk_contract`**, et c'est le **harnais** qui les
-désélectionne, nommément, quand il doit : l'arbre de mutation tourne
-délibérément sans le SDK, parce qu'`identity_check` doit y rendre
-`LOCAL_IDENTITY_NOT_RUN`. La CI les exécute dans une **étape dédiée**, avec
-l'environnement exact de `deploy/probe-requirements.txt` — **source unique
-des versions, jamais recopiées dans le workflow** — et le job devient rouge
-si les deux ne sont pas **collectés, exécutés et passés** : un « 0 passed »,
-un « deselected » ou une ligne de skip y sont des erreurs nommées.
+Ils portent le marqueur **`sdk_contract`**, qui les tient hors de la suite
+normale et hors de l'arbre de mutation — celui-ci tourne délibérément sans
+le SDK, parce qu'`identity_check` doit y rendre `LOCAL_IDENTITY_NOT_RUN`.
+
+La CI, elle, les exécute dans une **étape dédiée** avec l'environnement
+exact de `deploy/probe-requirements.txt` — **source unique des versions,
+jamais recopiées dans le workflow** — et elle les **nomme par leurs deux
+node IDs** au lieu de filtrer `tests` par le marqueur. La raison est un
+échec mesuré (run `34602084278`) : `pytest tests -m sdk_contract` **collecte
+tout l'arbre avant de désélectionner**, et dans un environnement qui ne
+porte que le SDK, le premier module de test important une dépendance
+absente interrompt la collecte — ici un `import yaml`. Le contrat n'était
+alors pas vérifié du tout. Deux identités closes se citent ; elles ne se
+découvrent pas.
+
+Le job devient rouge si les deux ne sont pas **exécutés et passés**, et le
+**code de sortie de pytest** le dit seul : `0` les deux passent, `4` un node
+ID n'existe plus, `5` rien n'a été collecté. S'y ajoute le refus de toute
+ligne `SKIPPED` — la forme qu'aurait prise le retour d'un `importorskip`.
+Aucun compte de lignes désélectionnées ne sert d'oracle : avec deux node
+IDs il n'y en a pas.
 
 ## Bloqueur MVP contre dette
 
