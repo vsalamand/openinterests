@@ -53,6 +53,24 @@ from openinterests.research.machine.execution import (            # noqa: E402
 CAND = "M1-C1-V2"
 ACCOUNT = "0x00000000000000000000000000000000000000c2"
 
+#: L'ADRESSE PUBLIQUE DE L'AGENT, telle que le signataire l'exposerait.
+AGENT = "0x00000000000000000000000000000000000000a9"
+
+#: LA SCÈNE DE COMPTE, DÉCLARÉE — mode standard, agent rattaché au compte
+#: de la sonde. La doublure échoue si une scène l'omet : c'est exactement
+#: la propriété que la précondition protège, et la fixture ne s'accorde pas
+#: ce que le code refuse à l'exchange.
+SCENE_DE_COMPTE = {"modes": ("disabled",), "address": AGENT,
+                   "agent_role": {"role": "agent",
+                                  "data": {"user": ACCOUNT}}}
+
+
+def _scene(**surcharges) -> dict:
+    """La scène de compte, plus ce que l'appelant en change. Ce qu'il dit
+    l'emporte ; ce qu'il tait est DÉCLARÉ quand même, jamais deviné."""
+    return {**SCENE_DE_COMPTE, **surcharges}
+
+
 #: LES SENTINELLES. Ce ne sont pas des clés : ce sont des chaînes qu'on
 #: cherche ensuite dans TOUT ce que l'unité produit. Si l'une réapparaît
 #: dans un rapport, une sortie, une exception ou un transcript, c'est qu'un
@@ -172,7 +190,7 @@ def _campagne(tmp_path, *, trace=None, autorise=True, ecrit_autorisation=True,
             document = _autorisation(sonde) if autorise else {"run": "autre"}
         chemin.write_text(json.dumps(document), encoding="utf-8")
     double = pilote.pop("double", None) or ExchangeDouble(
-        script=_trace(sonde, trace))
+        script=_trace(sonde, trace), **SCENE_DE_COMPTE)
     pilote.setdefault("signer", double)
     pilote.setdefault("http", double)
     pilote.setdefault("withdrawal", _refus_de_permission)
@@ -568,7 +586,8 @@ def test_an_unreadable_answer_blocks_and_flattens(tmp_path):
     """L'INCONNU ARRÊTE. Une lecture d'état illisible ne borne rien : la
     campagne s'arrête, le coupe-circuit est armé, et la mise à plat est
     tentée — dans cet ordre."""
-    double = ExchangeDouble(script=_trace(_probe()), unreadable_snapshot=True)
+    double = ExchangeDouble(**_scene(script=_trace(_probe()),
+                                     unreadable_snapshot=True))
     piece = _campagne(tmp_path, double=double)
     rapport = piece["pilot"].run()
     assert rapport["verdict"] == PL.BLOCK
@@ -602,8 +621,8 @@ def test_a_flatten_that_cannot_conclude_blocks(tmp_path):
     # Sans position ouverte, `flatten` n'a rien à neutraliser et conclut
     # « plat » : le test serait vert sans avoir exercé le chemin qu'il
     # annonce. L'ordre de la sonde est donc rempli par la scène.
-    piece = _campagne(tmp_path, double=SortieInerte(
-        script=_trace(_probe(), {**TRACE, "flat": ["fill"]})))
+    piece = _campagne(tmp_path, double=SortieInerte(**_scene(
+        script=_trace(_probe(), {**TRACE, "flat": ["fill"]}))))
     rapport = piece["pilot"].run()
     assert rapport["verdict"] == PL.BLOCK
     assert rapport["safety"]["flat"] is not True
@@ -985,8 +1004,7 @@ def test_a_blocking_exception_never_carries_a_sentinel(tmp_path, capsys,
         def order(self, *a, **k):
             raise RuntimeError(f"panne : {FAUSSE_CLE} / {FAUX_COMPTE_MAITRE}")
 
-    piece = _campagne(tmp_path, double=DoublureQuiLeveAvecLaSentinelle(
-        script=_trace(_probe())))
+    piece = _campagne(tmp_path, double=DoublureQuiLeveAvecLaSentinelle(**_scene(script=_trace(_probe()))))
     rapport = piece["pilot"].run()
     assert rapport["verdict"] == PL.BLOCK, "le chemin d'erreur n'a pas servi"
 
@@ -1076,8 +1094,7 @@ def test_a_drift_after_reconciliation_blocks(tmp_path):
                     "withdrawable": "999.0"}
             return reponse
 
-    piece = _campagne(tmp_path, double=PositionQuiDerive(
-        script=_trace(_probe())))
+    piece = _campagne(tmp_path, double=PositionQuiDerive(**_scene(script=_trace(_probe()))))
     rapport = piece["pilot"].run()
     assert rapport["verdict"] == PL.BLOCK
     assert rapport["safety"]["armed"] is True
@@ -1266,7 +1283,7 @@ def test_an_exit_l2_did_not_size_never_reaches_the_exchange(
     from openinterests.research.machine.wiring import Wiring
 
     sonde = _probe()
-    double = ExchangeDouble(script=_trace(sonde))
+    double = ExchangeDouble(**_scene(script=_trace(sonde)))
     double.position = position
     transport = Wiring(network="testnet", account_address=ACCOUNT,
                        signer=double, http=double).transport
@@ -1357,19 +1374,19 @@ def test_the_double_refuses_a_cloid_no_scene_declared():
     jamais été joué, et le scénario est passé pour établi sans avoir rien
     exercé.
     """
-    double = ExchangeDouble(script={"0xdeclare": ["fill"]})
+    double = ExchangeDouble(**_scene(script={"0xdeclare": ["fill"]}))
     with pytest.raises(AssertionError) as leve:
         double.order("ETH", True, 0.01, 1000.0, {}, cloid="0xjamaisdeclare")
     assert "aucune trace déclarée" in str(leve.value)
 
     # … ET UNE ABSENCE DÉCLARÉE PASSE. Une liste vide dit « cet ordre
     # n'observe rien », et c'est une scène valable.
-    muet = ExchangeDouble(script={"0xmuet": []})
+    muet = ExchangeDouble(**_scene(script={"0xmuet": []}))
     muet.order("ETH", True, 0.01, 1000.0, {}, cloid="0xmuet")
     assert muet.fills == [] and muet.resting
 
     with pytest.raises(AssertionError) as leve:
-        ExchangeDouble(script={"0xmalforme": "fill"})
+        ExchangeDouble(**_scene(script={"0xmalforme": "fill"}))
     assert "mal formée" in str(leve.value)
 
 
@@ -1389,8 +1406,7 @@ def test_a_status_that_never_resolves_stops_the_campaign(tmp_path,
         def _status(self, body):
             return {"status": "unknownOid"}
 
-    piece = _campagne(tmp_path, double=IndexQuiNeRepondJamais(
-        script=_trace(_probe())))
+    piece = _campagne(tmp_path, double=IndexQuiNeRepondJamais(**_scene(script=_trace(_probe()))))
     rapport = piece["pilot"].run()
 
     assert rapport["verdict"] == PL.BLOCK
@@ -1484,8 +1500,7 @@ def test_a_non_terminal_status_never_counts_as_a_resolution(
                 reponse["order"]["status"] = statut
             return reponse
 
-    piece = _campagne(tmp_path, double=StatutQuiNeRegleRien(
-        script=_trace(_probe())))
+    piece = _campagne(tmp_path, double=StatutQuiNeRegleRien(**_scene(script=_trace(_probe()))))
     rapport = piece["pilot"].run()
 
     assert rapport["verdict"] == PL.BLOCK, (statut, rapport["why"])
@@ -1714,8 +1729,7 @@ def test_a_position_that_survives_the_close_stops_the_campaign(tmp_path):
             self.position -= qty * (1 if buys else -1)
             return reponse
 
-    piece = _campagne(tmp_path, double=SortieSansEffet(
-        script=_trace(_probe())))
+    piece = _campagne(tmp_path, double=SortieSansEffet(**_scene(script=_trace(_probe()))))
     rapport = piece["pilot"].run()
 
     assert rapport["verdict"] == PL.BLOCK
@@ -1739,7 +1753,7 @@ def test_an_unmatched_crossing_order_is_a_result_never_a_stop(tmp_path):
     traversant = sonde.plan[
         R.SCENARIOS.index("remplissage-clos")]["intentions"][0]["cloid"]
     piece = _campagne(tmp_path, probe=sonde, double=ExchangeDouble(
-        script=_trace(sonde), unmatched={traversant}))
+        **_scene(script=_trace(sonde), unmatched={traversant})))
     rapport = piece["pilot"].run()
 
     assert rapport["verdict"] == PL.RUN, rapport["why"]
@@ -1771,7 +1785,7 @@ def test_an_insufficient_margin_rejection_tells_the_operator_to_fund(
                 "statuses": [{"error": "Insufficient margin to place "
                                        "order."}]}}}
 
-    piece = _campagne(tmp_path, double=SansMarge(script=_trace(_probe())))
+    piece = _campagne(tmp_path, double=SansMarge(**_scene(script=_trace(_probe()))))
     rapport = piece["pilot"].run()
 
     assert rapport["verdict"] == PL.BLOCK
@@ -1913,7 +1927,7 @@ def test_an_unreadable_position_blocks_the_concurrency_scenario(
     LEVÉE de `_position_now`. Un garde que rien n'exerce est vacant, et la
     revue avait raison de l'exiger. Ce test tombe si la levée disparaît.
     """
-    double = ExchangeDouble(script=_trace(_probe()))
+    double = ExchangeDouble(**_scene(script=_trace(_probe())))
     _pendant_la_concurrence(
         monkeypatch, lambda arme: setattr(double, "_unreadable", arme))
     piece = _campagne(tmp_path, double=double)
@@ -1947,7 +1961,7 @@ def test_an_unreadable_fills_answer_blocks_the_concurrency_scenario(
                 return {"erreur": "réponse hors forme"}
             return super().__call__(body)
 
-    double = FillsIllisibles(script=_trace(_probe()))
+    double = FillsIllisibles(**_scene(script=_trace(_probe())))
     _pendant_la_concurrence(
         monkeypatch, lambda arme: setattr(double, "casse", arme))
     piece = _campagne(tmp_path, double=double)
@@ -1979,7 +1993,7 @@ def test_executed_without_a_retrievable_fill_is_never_established(
                 return []
             return super().__call__(body)
 
-    double = IndexVide(script=_trace(_probe()))
+    double = IndexVide(**_scene(script=_trace(_probe())))
     _pendant_la_concurrence(monkeypatch,
                             lambda arme: setattr(double, "vide", arme))
     piece = _campagne(tmp_path, double=double)
@@ -1995,3 +2009,160 @@ def test_executed_without_a_retrievable_fill_is_never_established(
     assert len(rapport["scenarios"]) == len(R.SCENARIOS)
     # ET LES CHEMINS DE REPOS CONCLUENT SANS FILL, comme R7 le permet.
     assert par_nom["repos-annule"]["class"] == PL.ESTABLISHED
+
+
+# ============================================================================
+# LA PRÉCONDITION DE MODE — ADDENDUM 1.6
+# ============================================================================
+#
+# LES LECTURES DE MODE SONT CONSOMMÉES DANS CET ORDRE : la prélecture non
+# témoignée (1), la relecture témoignée d'après genèse (2), celle d'avant la
+# porte de retrait (3), celle de sa clôture (4). Une suite `modes` place donc
+# la divergence exactement où le test l'annonce.
+
+def test_a_mode_other_than_the_admitted_one_refuses_before_anything(tmp_path):
+    """UN COMPTE UNIFIÉ NE S'OUVRE PAS, et rien n'est écrit.
+
+    Sur ce mode, `withdrawable` vaut zéro alors que le collatéral existe :
+    la porte de §6.2 tournerait sans pouvoir rien retenir. Le refus tombe
+    AVANT la tentative — aucun répertoire, aucun fichier, aucun appel — et
+    c'est ce que la seconde moitié du test vérifie.
+    """
+    piece = _campagne(tmp_path, double=ExchangeDouble(
+        **_scene(script=_trace(_probe()), modes=("unifiedAccount",))))
+    rapport = piece["pilot"].run()
+
+    assert rapport["verdict"] == PL.NOT_RUN
+    assert "unifiedAccount" in rapport["why"], rapport["why"]
+    assert "disabled" in rapport["why"], "la valeur attendue n'est pas dite"
+    assert piece["pilot"].directory is None, "une tentative a été ouverte"
+    assert not piece["attempts"].exists(), "un répertoire a été écrit"
+    assert piece["double"].orders == [], "un ordre est parti malgré le refus"
+
+
+def test_an_unreadable_mode_refuses_and_is_not_the_same_branch(tmp_path):
+    """NE PAS SAVOIR N'EST PAS SAVOIR QUE C'EST BON.
+
+    Une réponse hors forme n'est pas un mode. Elle refuse — et par un
+    chemin distinct du mauvais mode, parce que l'action de l'opérateur
+    diffère : recommencer la lecture, pas changer le compte.
+    """
+    class ModeHorsForme(ExchangeDouble):
+        def __call__(self, body):
+            if body.get("type") == "userAbstraction":
+                self.bodies.append("userAbstraction")
+                return {"pas": "une chaîne"}
+            return super().__call__(body)
+
+    piece = _campagne(tmp_path, double=ModeHorsForme(**_scene(script=_trace(_probe()))))
+    rapport = piece["pilot"].run()
+
+    assert rapport["verdict"] == PL.NOT_RUN
+    assert "forme inattendue" in rapport["why"], rapport["why"]
+    assert piece["pilot"].directory is None
+
+
+def test_an_agent_attached_elsewhere_refuses_and_case_does_not_matter(
+        tmp_path):
+    """LE RATTACHEMENT SE COMPARE SUR DES ADRESSES NORMALISÉES.
+
+    Deux écritures de la même adresse SONT la même adresse : une casse
+    différente reste reconnue. Une AUTRE adresse, elle, refuse. Sans la
+    normalisation, le premier cas passerait pour un agent non rattaché.
+    """
+    autre = "0x" + "11" * 20
+    piece = _campagne(tmp_path, double=ExchangeDouble(**_scene(
+        script=_trace(_probe()),
+        agent_role={"role": "agent", "data": {"user": autre}})))
+    rapport = piece["pilot"].run()
+    assert rapport["verdict"] == PL.NOT_RUN
+    assert "agent rattaché" in rapport["why"], rapport["why"]
+    assert piece["pilot"].directory is None
+
+    # LA MÊME ADRESSE, ÉCRITE AUTREMENT, RESTE LA MÊME.
+    piece = _campagne(tmp_path / "casse", double=ExchangeDouble(**_scene(
+        script=_trace(_probe()),
+        agent_role={"role": "agent", "data": {"user": ACCOUNT.upper()}})))
+    assert piece["pilot"].run()["verdict"] == PL.RUN
+
+
+@pytest.mark.parametrize("suite,quand", [
+    (("disabled", "disabled", "unifiedAccount"), "avant la porte"),
+    (("disabled", "disabled", "disabled", "unifiedAccount"), "à la clôture"),
+])
+def test_a_mode_that_moves_under_the_gate_blocks(tmp_path, suite, quand):
+    """UN COMPTE QUI CHANGE SOUS LA PORTE N'EST PLUS CELUI QU'ON MESURE.
+
+    Deux relectures, deux branches : supprimer celle d'avant la porte et
+    supprimer celle de la clôture ne sont pas la même faute, donc pas le
+    même test. Après l'ouverture, l'issue est BLOCK — jamais PASS.
+    """
+    piece = _campagne(tmp_path, double=ExchangeDouble(
+        **_scene(script=_trace(_probe()), modes=suite)))
+    rapport = piece["pilot"].run()
+
+    assert rapport["verdict"] == PL.BLOCK, quand
+    assert "unifiedAccount" in rapport["why"], rapport["why"]
+    assert rapport["safety"]["armed"] is True, "le coupe-circuit n'est pas armé"
+
+
+def test_the_report_publishes_only_what_the_transcript_carries(tmp_path):
+    """LE RAPPORT NE CONNAÎT PAS CES VALEURS — IL LES RELIT.
+
+    Une valeur d'exchange qui deviendrait un fait local déclaré depuis la
+    mémoire serait invérifiable. On altère donc la mémoire du pilote APRÈS
+    la campagne : le rapport continue de publier ce que le transcript
+    porte, et les `seq` qu'il cite désignent des lignes qui existent.
+    """
+    piece = _campagne(tmp_path)
+    pilote = piece["pilot"]
+    rapport = pilote.run()
+    assert rapport["verdict"] == PL.RUN, rapport["why"]
+
+    # L'ADRESSE DU COMPTE RESTE UNE CHAÎNE, ET ELLE RESTE CELLE DE LA
+    # SONDE. Une seconde clé `account` l'avait écrasée : le rapport
+    # annonçait un dictionnaire de lectures là où un lecteur attend une
+    # adresse, et personne ne l'aurait vu avant de relire un rapport réel.
+    assert rapport["account"] == piece["probe"].account
+    assert isinstance(rapport["account"], str)
+    compte = rapport["account_checks"]
+    assert set(compte) == {"modes", "roles"}, sorted(compte)
+    assert len(compte["modes"]) == 3, "les trois relectures ne sont pas là"
+    assert {m["value"] for m in compte["modes"]} == {"disabled"}
+    assert compte["roles"] and compte["roles"][0]["role"] == "agent"
+
+    # LES `seq` DÉSIGNENT DE VRAIES LIGNES, et rien d'autre.
+    seqs = {l.get("seq") for l in PL._lines_of(pilote.directory)}
+    for vu in compte["modes"] + compte["roles"]:
+        assert vu["seq"] in seqs, vu
+
+    # ET LA MÉMOIRE NE PEUT PLUS RIEN CHANGER : la prélecture est
+    # saccagée, le rapport reconstruit du disque ne bouge pas.
+    pilote._preread = {"mode": "SACCAGÉ", "of": "0xdead", "why": ""}
+    encore = pilote._verdict([], rapport["withdrawal"], None,
+                             rapport["safety"], _autorisation(piece["probe"]))
+    assert encore["account_checks"] == compte, \
+        "une valeur est remontée de la mémoire"
+    assert encore["account"] == piece["probe"].account, \
+        "l'adresse du compte a été écrasée par les lectures"
+
+
+@pytest.mark.parametrize("rendu", ["agent", ["agent"], {"data": "pas un dict"}])
+def test_a_malformed_role_refuses_without_dereferencing_it(tmp_path, rendu):
+    """UNE CHAÎNE, UNE LISTE, UN DICTIONNAIRE MAL FORMÉ : aucun n'est un rôle.
+
+    Et le message de refus ne déréférence QUE ce qui est un dictionnaire.
+    Une première écriture appelait `.get()` sur la valeur lue pour DIRE le
+    rôle : sur une chaîne, elle levait une `AttributeError` nue — au moment
+    précis où l'on essaie d'expliquer un refus, et donc là où l'on a le
+    moins de chances de comprendre ce qui s'est passé.
+    """
+    piece = _campagne(tmp_path, double=ExchangeDouble(
+        **_scene(script=_trace(_probe()), agent_role=rendu)))
+
+    rapport = piece["pilot"].run()
+
+    assert rapport["verdict"] == PL.NOT_RUN
+    assert "agent" in rapport["why"], rapport["why"]
+    assert piece["pilot"].directory is None, "une tentative a été ouverte"
+    assert not piece["attempts"].exists(), "un fichier a été écrit"

@@ -51,7 +51,7 @@ from .safety import Safety
 #: personne ne sert (`userFillsByTime`, §3.2). Toute autre méthode publique
 #: sur ce port est un défaut, et un test l'énumère.
 VERBS = ("place", "cancel", "order_status", "snapshot", "fills_by_time",
-         "mark")
+         "mark", "account_mode", "agent_role")
 
 #: Les deux règles d'accusé, chaîne fermée (§3.4). `discarded` ne ment pas :
 #: la réponse est enregistrée, et c'est l'EXÉCUTEUR qui ne la reçoit pas.
@@ -395,6 +395,36 @@ class ProbePort:
             else {"outcome": UNKNOWN, "why": "réponse de fills illisible"}
 
     # -- LE PRIX DE MARQUE, SEULE SOURCE ---------------------------------
+
+    def account_mode(self, user: str) -> dict:
+        """`userAbstraction` — le mode du compte, LU (addendum 1.6).
+
+        Par le crochet `http` du transport gelé, donc avec son couple
+        `call`/`answer` durable. Une réponse qui n'est pas une chaîne n'est
+        pas un mode : `UNKNOWN`, jamais une valeur devinée."""
+        _demande, answer, _prouve = self._witnessed(
+            "userAbstraction", {"user": user},
+            lambda: self._transport._info({"type": "userAbstraction",
+                                           "user": user}))
+        return {"outcome": ACCEPTED, "mode": answer} \
+            if isinstance(answer, str) \
+            else {"outcome": UNKNOWN, "why": "mode de forme inattendue"}
+
+    def agent_role(self, user: str) -> dict:
+        """`userRole` — le rôle d'une adresse et le compte auquel elle est
+        rattachée. Elle établit un RATTACHEMENT, jamais les permissions
+        effectives de retrait : `TESTNET_AUTHORIZATION_NOT_RUN` reste
+        exact, et aucune lecture publique ne le remplace."""
+        _demande, answer, _prouve = self._witnessed(
+            "userRole", {"user": user},
+            lambda: self._transport._info({"type": "userRole",
+                                           "user": user}))
+        if not isinstance(answer, dict):
+            return {"outcome": UNKNOWN, "why": "rôle de forme inattendue"}
+        data = answer.get("data")
+        return {"outcome": ACCEPTED, "role": answer.get("role"),
+                "of": (data or {}).get("user")
+                if isinstance(data, dict) else None}
 
     def mark(self, coin: str) -> dict:
         """`metaAndAssetCtxs` — le prix de marque ET le pas, au même instant.
