@@ -40,13 +40,25 @@ EVENTS = ("fill", "partial_fill", "cancel_answered_success",
 MARK_PX = "2000.0"
 SZ_DECIMALS = 4
 
+#: LE MODE STANDARD ET UNE ADRESSE D'AGENT, à DÉCLARER par la scène.
+#:
+#: Ces deux constantes existent pour être passées, jamais pour être
+#: servies par défaut : `modes=None` et `agent_role=None` font ÉCHOUER la
+#: doublure. Un mode rendu implicitement serait un mode deviné, et
+#: fabriquer `data.user` depuis le compte qu'on vient d'interroger ferait
+#: dire à la scène ce que le code voulait entendre — la classe exacte de
+#: défaut que la précondition existe pour fermer.
+MODE_STANDARD = "disabled"
+AGENT_ADDRESS = "0x" + "a9" * 20
+
 
 class ExchangeDouble:
     """Le carnet, les deux seams, et une trace par coin."""
 
     def __init__(self, *, coin="ETH", script=(), mark_px=MARK_PX,
                  sz_decimals=SZ_DECIMALS, http_raises=None,
-                 unreadable_snapshot=False, unmatched=()):
+                 unreadable_snapshot=False, unmatched=(),
+                 modes=None, agent_role=None, address=None):
         self.coin = coin
         self.mark_px, self.sz_decimals = mark_px, sz_decimals
         if isinstance(script, dict):
@@ -65,6 +77,26 @@ class ExchangeDouble:
         #: la réponse que l'exchange rend quand le carnet est vide en
         #: face : une RÉPONSE, pas une panne, et la scène la déclare.
         self._unmatched = set(unmatched)
+        #: LE MODE RENDU PAR `userAbstraction`, LECTURE PAR LECTURE.
+        #:
+        #: Une SUITE, pas une valeur : la propriété à exercer est qu'un
+        #: mode peut CHANGER entre deux relectures, et une valeur unique
+        #: rendrait ce chemin inatteignable. La dernière valeur persiste
+        #: quand la suite est épuisée.
+        #:
+        #: `None` n'est pas « le mode par défaut » : c'est une scène qui
+        #: n'a rien déclaré, et le double ÉCHOUE plutôt que de servir une
+        #: valeur plausible — un mode deviné serait exactement le défaut
+        #: que la précondition existe pour fermer.
+        self._modes = None if modes is None else list(modes)
+        #: CE QUE `userRole` REND. Même règle : non déclaré, le double
+        #: échoue.
+        self._agent_role = agent_role
+        #: L'ADRESSE PUBLIQUE DU SIGNATAIRE. Le vrai compte local de la
+        #: bibliothèque l'expose sous ce nom ; sans elle, le rattachement de
+        #: l'agent ne peut pas être lu, et le refuser est le comportement
+        #: attendu — un contrôle sauté en silence n'est pas un contrôle.
+        self.address = AGENT_ADDRESS if address is None else address
         #: LE CARNET. `resting` par `oid`, ANNULÉS par `oid`, position
         #: nette, exécutions.
         #:
@@ -196,6 +228,22 @@ class ExchangeDouble:
                       "oraclePx": "2.0"}]]
         if kind == "orderStatus":
             return self._status(body)
+        if kind == "userAbstraction":
+            if self._modes is None:
+                raise AssertionError(
+                    "aucun mode déclaré pour cette scène — `modes=(...)` dit "
+                    "ce que `userAbstraction` rend, lecture par lecture ; un "
+                    "mode servi par défaut n'est pas un mode lu")
+            return self._modes.pop(0) if len(self._modes) > 1 \
+                else self._modes[0]
+        if kind == "userRole":
+            if self._agent_role is None:
+                raise AssertionError(
+                    "aucun rôle déclaré pour cette scène — `agent_role={...}`"
+                    " dit ce que `userRole` rend ; le fabriquer depuis le "
+                    "compte déjà interrogé ferait dire à la scène ce que le "
+                    "code voulait entendre")
+            return self._agent_role
         return {}
 
     def _status(self, body):

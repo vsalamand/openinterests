@@ -41,6 +41,7 @@ import time
 from pathlib import Path
 
 from . import prelive, probe as R, transcript
+from .identity_check import _address
 from .execution import (TERMINAL_STATUS, ExecutionRefusal,
                         Executor, Journal, classify_status)
 from .safety import Safety
@@ -215,6 +216,87 @@ def read_authorization(path, *, probe, journal_path, now, attempt_root) -> dict:
         return refus("le désarmement du journal nomme une autre campagne — "
                      "une autorisation ne se recycle pas")
     return {"outcome": "authorized", "why": "", "authorization": document}
+
+
+#: LE MODE DE COMPTE ADMIS — addendum 1.6 §5, constante FERMÉE, et elle
+#: vit ici parce que c'est ici qu'on la consomme. La porte de retrait ne
+#: l'emploie pas : l'y ranger ferait d'un module un propriétaire de ce
+#: qu'il n'utilise pas.
+#:
+#: Basis : une observation, pas une supposition. Le compte d'essai
+#: `0x2e50af…6ba7`, basculé manuellement du mode unifié vers le standard,
+#: rend la chaîne `"disabled"` au 2026-09-11T07:36:24Z ; le même appel
+#: rendait `"unifiedAccount"` la veille. Aucune autre valeur n'est admise :
+#: un mode deviné décide de ce que `withdrawable` veut dire.
+ACCOUNT_MODE = "disabled"
+
+
+def _same_address(gauche, droite) -> bool:
+    """Deux écritures de la même adresse SONT la même adresse. La règle
+    est IMPORTÉE de `identity_check` — UNE seule normalisation : deux
+    divergeraient, et la divergence se lirait comme un agent non
+    rattaché."""
+    return bool(gauche) and bool(droite) \
+        and _address(gauche) == _address(droite)
+
+
+def _preread_account(transport, compte, agent) -> dict:
+    """LA PRÉLECTURE, AVANT `genesis` — un CONTRÔLE, jamais une mesure.
+
+    Non témoignée par construction : l'enregistreur n'existe pas encore.
+    Addendum 1.6 §3 — jamais publiée, citée par aucun `seq`, son unique
+    effet admis est un REFUS. Quand elle passe, elle n'établit RIEN.
+    Rend `{"mode", "role", "of", "why"}` ; `why` non vide = refus."""
+    try:
+        mode = transport._info({"type": "userAbstraction", "user": compte})
+        role = transport._info({"type": "userRole", "user": agent})
+    except Exception as exc:                        # noqa: BLE001
+        return {"why": f"mode illisible avant ouverture "
+                       f"({type(exc).__name__}) — ne pas savoir dans quel "
+                       f"mode on est n'est pas savoir qu'il est bon"}
+    if not isinstance(mode, str):
+        return {"why": f"mode de forme inattendue ({type(mode).__name__})"}
+    if mode != ACCOUNT_MODE:
+        return {"why": f"mode de compte {mode!r} — attendu "
+                       f"{ACCOUNT_MODE!r} ; sur un autre mode, "
+                       f"`withdrawable` ne veut pas dire ce que la porte "
+                       f"croit"}
+    # UNE CHAÎNE, UNE LISTE, UN DICTIONNAIRE MAL FORMÉ : aucun n'est un
+    # rôle. Et le message ne déréférence QUE ce qui est un dictionnaire —
+    # `.get()` sur une chaîne lèverait une `AttributeError` nue, au moment
+    # précis où l'on essaie d'expliquer un refus.
+    if not isinstance(role, dict):
+        return {"why": f"rôle de forme inattendue ({type(role).__name__}) — "
+                       f"le rattachement de l'agent ne se lit pas"}
+    data = role.get("data")
+    rattache = data.get("user") if isinstance(data, dict) else None
+    if role.get("role") != "agent" or not _same_address(rattache, compte):
+        return {"why": f"l'adresse dérivée n'est pas un agent rattaché à "
+                       f"{compte} (rôle lu : {role.get('role')!r})"}
+    return {"mode": mode, "role": role.get("role"), "of": rattache, "why": ""}
+
+
+def _read_chain(lignes, verbe) -> list:
+    """Les `(seq, corps)` des réponses ÉTABLISSANTES à ce verbe, RELUES.
+
+    Appariement par `call_seq` ET par incarnation — une réponse d'une autre
+    incarnation répond à une autre question. Capture déclarée, corps
+    conforme à son empreinte (§3.4). **Jamais `transcript.conclusive`**,
+    qui juge les accusés et déclarerait toute lecture non concluante."""
+    appels = {(l.get("seq"), l.get("incarnation")) for l in lignes
+              if l.get("kind") == "call" and l.get("verb") == verbe}
+    vus = []
+    for ligne in lignes:
+        if ligne.get("kind") != "answer":
+            continue
+        if (ligne.get("call_seq"), ligne.get("incarnation")) not in appels:
+            continue
+        if ligne.get("capture") not in transcript.CAPTURES:
+            continue
+        if ligne.get("body_sha256") != transcript.digest_of(ligne.get("body")):
+            continue
+        vus.append((ligne.get("seq"), ligne.get("body")))
+    return vus
 
 
 def _last_event(journal_path) -> "dict | None":
@@ -487,6 +569,19 @@ class Pilot:
         #: UN SEUL ADAPTATEUR : porte et chemin de retrait partagent le
         #: même objet. Un garde ici serait inatteignable.
         self._withdrawal = cablage.withdrawal
+        # LA PRÉLECTURE, APRÈS LE TRANSPORT ET AVANT LE TÉMOIN : elle
+        # refuse sans créer de répertoire ni écrire un fichier.
+        signataire = getattr(transport, "_signing", lambda: None)()
+        adresse_agent = getattr(signataire, "address", None)
+        if adresse_agent is None:
+            return self._not_run(
+                "l'adresse de l'agent n'est pas exposée par le signataire — "
+                "le rattachement ne peut pas être lu, et un contrôle sauté "
+                "en silence n'est pas un contrôle")
+        self._preread = _preread_account(transport, self.probe.account,
+                                         adresse_agent)
+        if self._preread["why"]:
+            return self._not_run(self._preread["why"])
         self.directory = self.attempt_root / autorisation["attempt"]
         if self._balance is None:
             # LE TÉMOIN ET LA LECTURE DE SOLDE VONT PAR PAIRE — la porte le
@@ -500,6 +595,9 @@ class Pilot:
         resultats, arret = [], None
         try:
             self._open_the_attempt(autorisation, transport)
+            # APRÈS `genesis`, AVANT TOUT SCÉNARIO — la PREMIÈRE preuve
+            # (§4) : la prélecture n'était qu'un garde-fou.
+            self._witness_account(adresse_agent)
             for pas in self.probe.plan:
                 self.recorder.plan_line(
                     pas["scenario"],
@@ -513,7 +611,11 @@ class Pilot:
                 # négatif poursuivable — classé, réconcilié, revenu plat.
                 self._settle(pas)
                 self._reconcile(pas)
+            # JUSTE AVANT LA PORTE, ET JUSTE APRÈS. Un mode qui bouge
+            # sous la porte est un compte qui n'est plus celui qu'on mesure.
+            self._witness_mode("avant la porte de retrait")
             retrait = self._withdrawal_gate()
+            self._witness_mode("à la clôture de la porte de retrait")
         except _Blocked as exc:
             arret = str(exc)
             retrait = None
@@ -658,6 +760,39 @@ class Pilot:
                 "calls": self.gate_calls}
 
     # -- les gestes que les procédures partagent --------------------------
+
+    #: CE QUE LA PRÉLECTURE A VU. Jamais publié : addendum 1.6 §3. Il ne
+    #: sert qu'à la comparaison avec la relecture témoignée.
+    _preread = None
+
+    def _witness_mode(self, quand) -> None:
+        """Relire le mode PAR LE TÉMOIN, ou arrêter."""
+        lu = self.port.account_mode(self.probe.account)
+        if lu["outcome"] != "accepted":
+            raise _Blocked(f"mode illisible {quand} : {lu.get('why')}")
+        if lu["mode"] != ACCOUNT_MODE:
+            raise _Blocked(
+                f"mode de compte {lu['mode']!r} {quand} — attendu "
+                f"{ACCOUNT_MODE!r} ; la campagne ne conclut pas sur "
+                f"un compte qui a changé sous elle")
+
+    def _witness_account(self, adresse_agent) -> None:
+        """La relecture témoignée des DEUX valeurs, et leur comparaison à
+        la prélecture. Une divergence vaut BLOCK (addendum 1.6 §6)."""
+        self._witness_mode("après genèse")
+        role = self.port.agent_role(adresse_agent)
+        if role["outcome"] != "accepted":
+            raise _Blocked(f"rôle illisible après genèse : {role.get('why')}")
+        if role["role"] != "agent" \
+                or not _same_address(role["of"], self.probe.account):
+            raise _Blocked(
+                f"l'adresse dérivée n'est pas un agent rattaché à "
+                f"{self.probe.account} (rôle relu : {role['role']!r})")
+        avant = self._preread or {}
+        if not _same_address(avant.get("of"), role["of"]):
+            raise _Blocked(
+                "le rattachement relu diverge de celui contrôlé avant "
+                "l'ouverture — le compte n'est plus celui qu'on a contrôlé")
 
     def _step_of(self, scenario) -> dict:
         for pas in self.probe.plan:
@@ -1042,6 +1177,18 @@ class Pilot:
             "withdrawal": retrait, "transport": True,
             "chain": relu["chain"], "recorded": sorted(relu["scenarios"]),
             "issues": relu["issues"],
+            # LE MODE PUBLIÉ VIENT DU DISQUE, ET DE LUI SEUL. La
+            # prélecture n'y est pas : non témoignée, donc pas une mesure
+            # (§3). Une valeur d'exchange devenue fait local déclaré depuis
+            # la mémoire serait invérifiable.
+            "account_checks": {
+                "modes": [{"seq": seq, "value": corps}
+                          for seq, corps in
+                          _read_chain(lignes, "userAbstraction")],
+                "roles": [{"seq": seq, "role": (corps or {}).get("role"),
+                           "of": ((corps or {}).get("data") or {}).get("user")}
+                          for seq, corps in _read_chain(lignes, "userRole")
+                          if isinstance(corps, dict)]},
             "why": arret or ""}
         if arret is not None:
             rapport["verdict"] = BLOCK

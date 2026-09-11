@@ -1416,10 +1416,8 @@ def _departures(tree) -> list:"""},
 
     {"property": "L3-PORT", "file": P,
      "what": "la table de verbes annonce une capacité qui n'existe pas",
-     "old": """VERBS = ("place", "cancel", "order_status", "snapshot", "fills_by_time",
-         "mark")""",
-     "new": """VERBS = ("place", "cancel", "order_status", "snapshot", "fills_by_time",
-         "mark", "withdraw")"""},
+     "old": """         "mark", "account_mode", "agent_role")""",
+     "new": """         "mark", "account_mode", "agent_role", "withdraw")"""},
 
     # -- le round correctif : ce que le gate qualité a nommé --------------
 
@@ -1709,6 +1707,34 @@ def _departures(tree) -> list:"""},
      "what": "un refus d'ouverture qui n'est pas un accusé perdu est avalé",
      "old": """            if ack_is_lost and getattr(exc, "outcome", None) == "unknown":""",
      "new": """            if True:"""},
+
+    {"property": "L3-MODE", "file": B,
+     "what": "un mode de compte autre que l'admis n'arrête plus",
+     "old": """    if mode != ACCOUNT_MODE:""",
+     "new": """    if False:"""},
+
+    {"property": "L3-MODE", "file": B,
+     "what": "un agent rattaché à un autre compte passe",
+     "old": """    if role.get("role") != "agent" or not _same_address(rattache, compte):""",
+     "new": """    if False:"""},
+
+    {"property": "L3-MODE", "file": B,
+     "what": "le mode n'est plus relu avant la porte de retrait",
+     "old": """            self._witness_mode("avant la porte de retrait")""",
+     "new": """            pass"""},
+
+    {"property": "L3-MODE", "file": B,
+     "what": "le mode n'est plus relu à la clôture de la porte",
+     "old": """            self._witness_mode("à la clôture de la porte de retrait")""",
+     "new": """            pass"""},
+
+    {"property": "L3-MODE", "file": B,
+     "what": "le mode publié redevient celui de la mémoire",
+     "old": """                "modes": [{"seq": seq, "value": corps}
+                          for seq, corps in
+                          _read_chain(lignes, "userAbstraction")],""",
+     "new": """                "modes": [{"seq": 0,
+                           "value": (self._preread or {}).get("mode")}],"""},
 
     {"property": "L3-PILOTE", "file": B,
      "what": "une position illisible ne bloque plus la concurrence",

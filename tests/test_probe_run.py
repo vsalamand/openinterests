@@ -76,7 +76,13 @@ def _montage(tmp_path, **kw):
     document.update(kw.pop("autorisation", {}))
     chemin = tmp_path / "autorisation.json"
     chemin.write_text(json.dumps(document), encoding="utf-8")
-    double = ExchangeDouble(script=PP._trace(sonde, None))
+    # LA SCÈNE DE COMPTE EST DÉCLARÉE, comme partout ailleurs : la
+    # doublure échoue si une scène qui traverse `run` l'omet, et le
+    # rattachement de l'agent se dit sur LE compte de cette sonde — pas sur
+    # celui d'une autre suite.
+    double = ExchangeDouble(**PP._scene(
+        script=PP._trace(sonde, None),
+        agent_role={"role": "agent", "data": {"user": sonde.account}}))
     return {"probe": sonde, "journal": journal, "authorization": chemin,
             "double": double, "attempts": tmp_path / "tentatives"}
 
@@ -181,7 +187,7 @@ def test_a_passing_identity_builds_nothing_and_refuses_nothing(
     ce qui ressemblerait à un succès du test alors que le câblage aurait
     bien été construit. On COMPTE les constructions.
     """
-    appels = _cable(monkeypatch, ExchangeDouble())
+    appels = _cable(monkeypatch, ExchangeDouble(**PP._scene()))
     monkeypatch.setattr(IC, "check", lambda **k: {
         "local": IC.LOCAL_PASS, "testnet": IC.TESTNET_NOT_RUN, "why": []})
     monkeypatch.setattr(IC, "report_lines", lambda r: ["identité: PASS"])

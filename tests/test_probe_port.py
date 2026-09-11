@@ -593,7 +593,10 @@ def test_every_verb_reaches_the_exchange_and_leaves_a_line(tmp_path):
     mesuré ce que personne n'a appelé. Chacun est donc appelé ici, et on
     exige les deux effets : l'appel EST arrivé, et le témoin l'a écrit.
     """
-    double, plan, temoin, port, _e, _g, _j = _piece(tmp_path)
+    double, plan, temoin, port, _e, _g, _j = _piece(
+        tmp_path, double=ExchangeDouble(
+            modes=("disabled",),
+            agent_role={"role": "agent", "data": {"user": COMPTE}}))
     intention = plan[0]["intentions"][0]
     appels = {
         "mark": lambda: port.mark("ETH"),
@@ -604,6 +607,8 @@ def test_every_verb_reaches_the_exchange_and_leaves_a_line(tmp_path):
         "snapshot": port.snapshot,
         "fills_by_time": lambda: port.fills_by_time(0),
         "cancel": lambda: port.cancel(intention["cloid"], "ETH"),
+        "account_mode": lambda: port.account_mode(COMPTE),
+        "agent_role": lambda: port.agent_role(COMPTE),
     }
     assert set(appels) == set(PO.VERBS), "un verbe n'est pas exercé ici"
 

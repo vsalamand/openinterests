@@ -65,7 +65,11 @@ KINDS = {"genesis": "local", "incarnation": "local", "plan": "local",
 #: plus.
 VERBS = ("place", "cancel", "orderStatus", "openOrders",
          "clearinghouseState", "userFills", "userFillsByTime",
-         "metaAndAssetCtxs", "withdraw")
+         "metaAndAssetCtxs", "withdraw",
+         # ADDENDUM 1.6 — deux lectures PUBLIQUES, table fermée à onze.
+         # Sur un compte unifié, `withdrawable` vaut zéro alors que le
+         # collatéral existe : la condition de §7.4 devient insatisfiable.
+         "userAbstraction", "userRole")
 
 #: Les deux frontières de capture admises (§3.2, limite 2.3).
 CAPTURES = ("sdk_decoded", "http_bytes")
@@ -75,7 +79,11 @@ CAPTURES = ("sdk_decoded", "http_bytes")
 #: pour s'exécuter. Les bloquer transformerait une panne de TÉMOIN en
 #: exposition maintenue.
 REDUCING = ("cancel", "orderStatus", "openOrders", "clearinghouseState",
-            "userFills", "userFillsByTime")
+            "userFills", "userFillsByTime",
+            # ADDENDUM 1.6 §2.1 — aucun risque ajouté, donc elles passent
+            # malgré la rupture : les bloquer ferait d'une panne de témoin
+            # un refus de savoir dans quel mode on est.
+            "userAbstraction", "userRole")
 
 #: §3.4 — les noms de prédicats et de classes interdits EN ENTRÉE. Écrire
 #: un prédicat, c'est le DÉCLARER au lieu de le dériver.

@@ -48,13 +48,16 @@ KINDS = {"genesis": "local", "incarnation": "local", "plan": "local",
          "call": "local", "discard": "local",
          "answer": "exchange", "no_answer": "exchange"}
 
-#: LES NEUF VERBES ADMIS — §3.2 tel que l'addendum 1.4 le fixe. La table est
-#: ici pour être comparée à celle du code : deux copies qui divergent se
+#: LES ONZE VERBES ADMIS — §3.2, tel que l'addendum 1.4 le fixait et que
+#: l'addendum 1.6 l'élargit d'exactement deux entrées. La table est ici
+#: pour être comparée à celle du code : deux copies qui divergent se
 #: voient. `metaAndAssetCtxs` y est parce que la table de huit rendait la
-#: spec inexécutable — aucun des huit ne rend un prix de marque.
+#: spec inexécutable — aucun des huit ne rend un prix de marque ;
+#: `userAbstraction` et `userRole` parce que le mode d'un compte décide de
+#: ce que ses lectures de solde veulent dire.
 VERBS = ("place", "cancel", "orderStatus", "openOrders",
          "clearinghouseState", "userFills", "userFillsByTime",
-         "metaAndAssetCtxs", "withdraw")
+         "metaAndAssetCtxs", "withdraw", "userAbstraction", "userRole")
 
 #: Les noms de prédicats et de classes interdits en entrée (§3.4). Écrire
 #: un prédicat, c'est le DÉCLARER au lieu de le dériver.
@@ -98,11 +101,28 @@ def test_the_seven_kinds_and_their_provenance_are_the_ones_of_the_table():
     assert T.KINDS == KINDS
 
 
-def test_the_verbs_are_the_eight_of_the_table():
+def test_the_verbs_are_the_eleven_of_the_table():
     """§3.2 — le verbe d'un appel est FERMÉ. Un verbe hors table est un
     appel que personne n'a spécifié, donc un appel qu'on ne sait pas
     lire."""
     assert T.VERBS == VERBS
+    assert len(T.VERBS) == 11, "la table n'est plus fermée à onze"
+
+
+def test_the_two_public_readings_pass_despite_a_broken_witness():
+    """ADDENDUM 1.6 §2.1 — classées comme les autres lectures publiques.
+
+    Elles n'ouvrent aucune exposition : elles rejoignent l'ensemble de §6.2
+    qui passe malgré la rupture. Les en exclure transformerait une panne de
+    témoin en refus de savoir dans quel mode on se trouve. Et elles ne sont
+    PAS signées : un `no_answer` sur l'une d'elles n'est pas une rupture.
+    """
+    from openinterests.research.machine import recovery as REC
+    assert "userAbstraction" in T.REDUCING and "userRole" in T.REDUCING
+    assert "userAbstraction" not in REC.SIGNED, \
+        "une lecture de mode comptée comme verbe signé ferait passer son " \
+        "absence de réponse pour une rupture"
+    assert "userRole" not in REC.SIGNED
 
 
 def test_a_line_with_a_field_nobody_declared_is_refused(tmp_path):
