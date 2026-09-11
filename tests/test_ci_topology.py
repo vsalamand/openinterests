@@ -259,9 +259,15 @@ def test_the_historical_validation_runs_exactly_once_and_isolated():
     run = _suite_step()["run"]
     assert "-m historical" in run or "-m 'historical'" in run
     lignes = [ln for ln in run.splitlines() if "-m pytest" in ln]
-    assert len(lignes) == 2, [ln.strip() for ln in lignes]
+    # TROIS INVOCATIONS, ET CHACUNE PORTE SA SÉLECTION. La troisième est le
+    # CONTRAT DE FORME DU SDK : il ne peut pas voyager avec la suite
+    # normale, qui tourne SANS le SDK épinglé pour qu'`identity_check` y
+    # rende `LOCAL_IDENTITY_NOT_RUN`. Une invocation sans sélection ferait
+    # payer deux fois la même population, ou ne rien exécuter du tout.
+    assert len(lignes) == 3, [ln.strip() for ln in lignes]
     for ligne in lignes:
-        assert "not historical" in ligne or "-m historical" in ligne, (
+        assert ("not historical" in ligne or "-m historical" in ligne
+                or "::test_" in ligne), (
             f"une invocation pytest sans sélection : {ligne.strip()}")
 
 
@@ -684,22 +690,90 @@ def test_any_other_answer_fails_the_job_before_pytest(tmp_path, sortie):
 
 SUITE = "Run the suite — render skips are failures"
 
+# LES DEUX IDENTITÉS, CLOSES. Elles sont citées, jamais découvertes : une
+# règle de découverte pour deux tests connus serait une seconde vérité de
+# plus à tenir.
+SDK_NODE_IDS = (
+    "tests/test_probe_pilot.py::"
+    "test_the_agent_address_comes_from_the_real_sdk_wallet",
+    "tests/test_probe_pilot.py::"
+    "test_the_account_address_is_never_taken_for_the_agent",
+)
+
+
+def test_the_sdk_contract_step_names_its_two_tests_and_collects_nothing_else():
+    """LE DÉFAUT QUE CE CORRECTIF FERME (run 34602084278).
+
+    `pytest tests -m sdk_contract` COLLECTE tout l'arbre avant de
+    désélectionner. L'environnement de cette étape ne porte QUE le SDK
+    épinglé : la collecte s'est interrompue sur un `import yaml`, pytest a
+    rendu `2`, et le contrat de forme n'a pas été vérifié du tout.
+
+    Citer les deux node IDs ferme la divergence entre ce que le marqueur
+    désigne et ce que la commande collecte. Ce test tombe si la collecte
+    large revient.
+    """
+    run = _suite_step()["run"]
+    invocation = [ln for ln in run.splitlines()
+                  if "-m pytest" in ln and "::test_" in ln]
+    assert len(invocation) == 1, [ln.strip() for ln in invocation]
+    ligne = invocation[0]
+    for node_id in SDK_NODE_IDS:
+        assert node_id in ligne, ligne.strip()
+    assert "probe-requirements.txt" in run, (
+        "le contrat de forme ne tourne plus dans l'environnement épinglé")
+    executables = [ln for ln in run.splitlines()
+                   if not ln.lstrip().startswith("#")]
+    for ligne in executables:
+        assert "-m sdk_contract" not in ligne, (
+            f"la collecte large est revenue : {ligne.strip()}")
+
+
+def test_the_sdk_contract_step_refuses_a_skip_and_never_counts_deselections():
+    """LE CODE DE SORTIE ET LE RAPPORT DE SKIP, RIEN D'AUTRE.
+
+    Un `deselected` n'est plus un oracle : avec deux node IDs il n'y en a
+    pas, et en compter un serait revenir à juger la commande sur ce qu'elle
+    ne fait plus. Reste ce qui prouve : `rc == 0`, et aucune ligne
+    `SKIPPED` — la forme qu'aurait prise le retour d'un `importorskip`.
+    """
+    run = _suite_step()["run"]
+    executables = [ln for ln in run.splitlines()
+                   if not ln.lstrip().startswith("#")]
+    assert any('SDK_RC" -ne 0' in ln for ln in executables), (
+        "le code de sortie du contrat de forme ne remonte nulle part")
+    gardes = [ln for ln in executables if "/tmp/pytest-sdk" in ln
+              and ln.lstrip().startswith("if grep")]
+    assert len(gardes) == 1, [ln.strip() for ln in gardes]
+    assert "^SKIPPED " in gardes[0], gardes[0].strip()
+    assert "deselected" not in gardes[0], gardes[0].strip()
+
 
 def test_the_normal_scope_runs_one_invocation_and_never_the_historical(
         tmp_path):
     done, invocations, _root = _run_step(SUITE, tmp_path, scope="normal")
     assert done.returncode == 0, done.stderr
-    assert len(invocations) == 1, invocations
+    # DEUX : la suite normale, puis le contrat de forme du SDK dans son
+    # environnement épinglé. La validation historique, elle, n'est pas là.
+    assert len(invocations) == 2, invocations
     assert "not historical" in invocations[0]
+    for node_id in SDK_NODE_IDS:
+        assert node_id in invocations[1], invocations
+    assert "historical" not in invocations[1], invocations
 
 
 def test_the_full_scope_runs_the_normal_then_the_historical(tmp_path):
     done, invocations, _root = _run_step(SUITE, tmp_path, scope="full")
     assert done.returncode == 0, done.stderr
-    assert len(invocations) == 2, invocations
+    assert len(invocations) == 3, invocations
     assert "not historical" in invocations[0]
-    assert "-m historical" in invocations[1]
-    assert "not historical" not in invocations[1]
+    for node_id in SDK_NODE_IDS:
+        assert node_id in invocations[1], invocations
+    # LA VALIDATION HISTORIQUE EST LA TROISIÈME, et elle reste isolée dans
+    # son propre processus : le contrat de forme s'est intercalé entre les
+    # deux, il ne s'y est pas mélangé.
+    assert "-m historical" in invocations[2]
+    assert "not historical" not in invocations[2]
 
 
 @pytest.mark.parametrize("rc_normal,rc_hist,attendu", [

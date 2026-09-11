@@ -34,4 +34,15 @@ markers = [
     # avec ses propres preuves — l'annoncer ici avant qu'il existe ferait
     # décrire au fichier un état qui n'est pas le sien.
     "historical: replays the committed archive through the research engine",
+    # LE CONTRAT DE FORME DU SDK — deux tests qui construisent le VRAI
+    # `hyperliquid.exchange.Exchange`, hors réseau, pour établir d'où vient
+    # l'adresse de l'agent. Leurs imports sont OBLIGATOIRES : une
+    # dépendance absente les fait échouer, jamais sauter.
+    #
+    # Le marqueur existe pour que le harnais de mutation — qui tourne
+    # DÉLIBÉRÉMENT sans le SDK, parce que `identity_check` doit y rendre
+    # `LOCAL_IDENTITY_NOT_RUN` — les désélectionne NOMMÉMENT. Une exclusion
+    # qui reposerait sur l'absence opportuniste d'une dépendance serait la
+    # même faute qu'un `importorskip`.
+    "sdk_contract: builds the real pinned SDK object, offline, to pin its shape",
 ]

@@ -60,7 +60,7 @@ AGENT = "0x00000000000000000000000000000000000000a9"
 #: de la sonde. La doublure échoue si une scène l'omet : c'est exactement
 #: la propriété que la précondition protège, et la fixture ne s'accorde pas
 #: ce que le code refuse à l'exchange.
-SCENE_DE_COMPTE = {"modes": ("disabled",), "address": AGENT,
+SCENE_DE_COMPTE = {"modes": ("disabled",), "agent_wallet": AGENT,
                    "agent_role": {"role": "agent",
                                   "data": {"user": ACCOUNT}}}
 
@@ -2166,3 +2166,171 @@ def test_a_malformed_role_refuses_without_dereferencing_it(tmp_path, rendu):
     assert "agent" in rapport["why"], rapport["why"]
     assert piece["pilot"].directory is None, "une tentative a été ouverte"
     assert not piece["attempts"].exists(), "un fichier a été écrit"
+
+
+# ============================================================================
+# L'ADRESSE DE L'AGENT, ET LA FERMETURE DU DÉSARMEMENT
+# ============================================================================
+
+def _exchange_reel(compte):
+    """LE VRAI OBJET DU SDK, construit HORS RÉSEAU.
+
+    La clé est JETABLE et ne désigne aucun compte réel ; le constructeur
+    d'`Exchange` ne parle à personne. Une doublure ne prouve jamais la
+    forme de l'objet qu'elle double — c'est précisément ce qui a laissé
+    passer le défaut que cette tranche corrige.
+
+    LES IMPORTS SONT OBLIGATOIRES. Un `importorskip` rendrait ces tests
+    facultatifs : ils seraient SAUTÉS là où la dépendance manque, et le
+    job resterait vert — exactement la forme de test vacant qui a laissé
+    passer l'incident. Une dépendance absente doit les faire ÉCHOUER.
+    Leur exclusion, quand elle est légitime, vient du harnais qui les
+    désélectionne par leur marqueur, jamais d'un import qui abdique.
+    """
+    from eth_account import Account
+    from hyperliquid.exchange import Exchange
+    return Exchange(Account.from_key("0x" + "11" * 32),
+                    "https://api.hyperliquid-testnet.xyz",
+                    account_address=compte)
+
+
+@pytest.mark.sdk_contract
+def test_the_agent_address_comes_from_the_real_sdk_wallet():
+    """LA FORME RÉELLE, ET PAS CELLE QU'ON AURAIT SOUHAITÉE.
+
+    `getattr(Exchange, "address")` vaut `None` : c'est ce qui a fait rendre
+    `NOT_RUN` à la campagne du 2026-09-11. L'adresse de l'agent est celle
+    du WALLET. Ce test tombe si l'on y revient.
+    """
+    from openinterests.research.machine.wiring import Wiring
+    compte = "0x" + "c2" * 20
+    ex = _exchange_reel(compte)
+    cablage = Wiring(network="testnet", account_address=compte, signer=ex,
+                     http=lambda body: {})
+
+    assert getattr(ex, "address", None) is None, \
+        "le SDK expose désormais `address` : ce test ne prouve plus rien"
+    assert cablage.agent_address() == ex.wallet.address
+
+
+@pytest.mark.sdk_contract
+def test_the_account_address_is_never_taken_for_the_agent():
+    """`account_address` EST LE COMPTE MAÎTRE, pas l'agent.
+
+    Les confondre ferait comparer le compte à lui-même, et le contrôle de
+    rattachement passerait TOUJOURS — un garde qui ne garde rien.
+    """
+    from openinterests.research.machine.wiring import Wiring
+    compte = "0x" + "c2" * 20
+    ex = _exchange_reel(compte)
+    cablage = Wiring(network="testnet", account_address=compte, signer=ex,
+                     http=lambda body: {})
+
+    assert cablage.agent_address() != ex.account_address
+    assert cablage.agent_address() != compte
+
+
+@pytest.mark.parametrize("signataire,pourquoi", [
+    (object(), "aucun `wallet`"),
+    (type("SansAdresse", (), {"wallet": object()})(), "`wallet` sans adresse"),
+])
+def test_a_signer_without_the_shape_yields_no_address(signataire, pourquoi):
+    """UNE ADRESSE ABSENTE NE SE REMPLACE PAS PAR UNE VALEUR PLAUSIBLE.
+
+    Deux branches distinctes : la forme manque, ou elle est là et le fait
+    n'y est pas. Le câblage rend `None` ; c'est l'appelant qui refuse.
+    """
+    from openinterests.research.machine.wiring import Wiring
+    cablage = Wiring(network="testnet", account_address="0x" + "c2" * 20,
+                     signer=signataire, http=lambda body: {})
+
+    assert cablage.agent_address() is None, pourquoi
+
+
+def test_the_double_has_no_direct_address_attribute():
+    """AUCUN RACCOURCI ARTIFICIEL. La doublure porte un `wallet`, comme
+    l'objet réel — pas un `address` direct qui ferait passer un test là où
+    la production échoue. Ce test tombe si le raccourci réapparaît."""
+    double = ExchangeDouble(**_scene())
+    assert not hasattr(double, "address"), \
+        "la doublure a repris une forme que l'exchange ne rend pas"
+    assert double.wallet.address == AGENT
+
+
+def test_a_refused_preread_after_the_disarm_rearms(tmp_path):
+    """LE DÉSARMEMENT SE REFERME, MÊME QUAND RIEN N'A ÉTÉ OUVERT.
+
+    La campagne du 2026-09-11 a rendu `NOT_RUN` avant toute ouverture et a
+    laissé le journal désarmé : une autorisation vivante derrière un refus.
+    Ici le refus réarme AVANT de rendre la main, et la seconde invocation
+    est refusée d'elle-même — sans nouveau désarmement, rien ne repart.
+    """
+    piece = _campagne(tmp_path, double=ExchangeDouble(
+        **_scene(script=_trace(_probe()), modes=("unifiedAccount",))))
+
+    rapport = piece["pilot"].run()
+
+    assert rapport["verdict"] == PL.NOT_RUN
+    assert piece["pilot"].directory is None
+    assert not piece["attempts"].exists(), "un répertoire a été écrit"
+    assert piece["double"].orders == [] and piece["double"].markets == []
+    assert _events(piece["journal"])[-1] == "block", _events(piece["journal"])
+
+    # SECONDE INVOCATION : le coupe-circuit est armé, et c'est LUI qui
+    # refuse — pas la prélecture, qui n'est même plus atteinte.
+    encore = _campagne(tmp_path, desarme=False, double=ExchangeDouble(
+        **_scene(script=_trace(_probe()))))["pilot"].run()
+    assert encore["verdict"] == PL.NOT_RUN
+    assert "désarmement" in encore["why"], encore["why"]
+
+
+def test_a_signer_that_raises_after_the_disarm_also_rearms(tmp_path):
+    """CE QUI LÈVE REFERME AUSSI.
+
+    Dériver le signataire peut rendre `TransportUnavailable` — rien n'a été
+    demandé à l'exchange, mais le désarmement, lui, a été accepté. Une
+    exception qui traverse sans réarmer laisserait exactement l'état que
+    cette tranche corrige. Branche distincte du refus de prélecture :
+    l'une rend, l'autre lève.
+    """
+    from openinterests.research.machine.hl_transport import TransportUnavailable
+
+    class _WalletQuiLeve:
+        """Le portefeuille n'est pas là, et le DIRE lève — comme le vrai
+        transport quand la clé manque : rien n'a été demandé à l'exchange."""
+
+        def __getattr__(self, nom):
+            raise TransportUnavailable("aucune clé — rien n'a été demandé")
+
+    piece = _campagne(tmp_path, double=ExchangeDouble(
+        **_scene(script=_trace(_probe()))))
+    piece["double"].wallet = _WalletQuiLeve()
+
+    with pytest.raises(TransportUnavailable):
+        piece["pilot"].run()
+
+    assert piece["pilot"].directory is None
+    assert not piece["attempts"].exists()
+    assert piece["double"].orders == [] and piece["double"].bodies == []
+    assert _events(piece["journal"])[-1] == "block", _events(piece["journal"])
+
+
+def test_the_dry_run_does_not_consume_the_disarm(tmp_path):
+    """L'ENCHAÎNEMENT DOCUMENTÉ TIENT : désarmement, répétition, campagne.
+
+    Un essai à blanc qui réarmerait rendrait la campagne suivante
+    impossible sans un second désarmement — il transformerait une
+    répétition en consommation. Après lui, le dernier événement reste
+    `unblock` ; après le run réel, il devient `block`.
+    """
+    piece = _campagne(tmp_path, dry_run=True)
+    sec = piece["pilot"].run()
+
+    assert sec["verdict"] == PL.NOT_RUN and sec["authorized"] is True
+    assert _events(piece["journal"])[-1] == "unblock", \
+        "l'essai à blanc a consommé le désarmement"
+
+    reel = _campagne(tmp_path, desarme=False)["pilot"].run()
+    assert reel["verdict"] in (PL.RUN, PL.BLOCK, PL.NOT_RUN)
+    assert _events(piece["journal"])[-1] == "block", \
+        "le chemin réel n'a pas refermé le désarmement"

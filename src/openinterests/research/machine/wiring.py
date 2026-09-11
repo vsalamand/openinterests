@@ -98,6 +98,27 @@ class Wiring:
         et jamais ici."""
         return self.transport._signing()
 
+    def agent_address(self):
+        """L'ADRESSE DE L'AGENT, DÉRIVÉE DE LA FORME RÉELLE DU SIGNATAIRE.
+
+        Le signataire du SDK est `hyperliquid.exchange.Exchange`. Établi
+        hors réseau sur l'objet réel : il n'a **pas** d'attribut `address`
+        — un `getattr(signataire, "address")` rend `None` — mais il porte
+        `wallet`, le compte local, dont `address` EST celle de l'agent.
+
+        `account_address` N'EST PAS cette adresse : c'est le compte maître
+        POUR LEQUEL on signe. Les confondre ferait comparer le compte à
+        lui-même, et le contrôle de rattachement passerait toujours — un
+        garde qui ne garde rien.
+
+        Rend `None` quand la forme n'est pas là. Une adresse absente ne se
+        remplace pas par une valeur plausible : c'est à l'appelant de
+        refuser, et il refuse nommément.
+        """
+        portefeuille = getattr(self._signing(), "wallet", None)
+        adresse = getattr(portefeuille, "address", None)
+        return adresse if isinstance(adresse, str) and adresse else None
+
     def _withdrawal_adapter(self):
         """LA DERNIÈRE FRONTIÈRE AVANT L'EXCHANGE, ou rien.
 

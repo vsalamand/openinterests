@@ -349,7 +349,56 @@ jobs:
           # le journal du run, sans nouvelle ronde.
           PYTEST_RC=0
           DEBUT=$(date +%s)
-          uv run --with pytest --with playwright==1.62.0 --with pyyaml python -m pytest tests -q -rs --durations=25 -m "not historical" 2>&1 | tee /tmp/pytest-out || PYTEST_RC=$?
+          uv run --with pytest --with playwright==1.62.0 --with pyyaml python -m pytest tests -q -rs --durations=25 -m "not historical and not sdk_contract" 2>&1 | tee /tmp/pytest-out || PYTEST_RC=$?
+          # LE CONTRAT DE FORME DU SDK, DANS SON ENVIRONNEMENT EXACT.
+          #
+          # Ces deux tests construisent le VRAI `hyperliquid.exchange.
+          # Exchange`, hors réseau, pour établir d'où vient l'adresse de
+          # l'agent. Ils ont coûté une campagne testnet : le code lisait
+          # `address` sur un objet qui n'en a pas, et la doublure le
+          # masquait. Leurs imports sont OBLIGATOIRES — une dépendance
+          # absente les fait ÉCHOUER, jamais sauter.
+          #
+          # LES VERSIONS NE SONT PAS RECOPIÉES ICI. `deploy/probe-
+          # requirements.txt` est la source unique de la fermeture
+          # transitive ; l'épingler une seconde fois dans ce fichier
+          # créerait deux vérités qui divergeraient.
+          #
+          # Ils ne peuvent pas tourner dans la suite normale : celle-ci
+          # s'exécute SANS le SDK, parce qu'`identity_check` doit y rendre
+          # `LOCAL_IDENTITY_NOT_RUN`. D'où la désélection ci-dessus et
+          # cette étape séparée — jamais un `importorskip`.
+          #
+          # LES DEUX TESTS SONT NOMMÉS, PAS FILTRÉS. `pytest tests -m
+          # sdk_contract` COLLECTE tout l'arbre avant de désélectionner :
+          # dans cet environnement volontairement minimal, le premier
+          # module de test important une dépendance absente interrompt la
+          # collecte. C'est arrivé sur un `import yaml`, et le contrat n'a
+          # alors pas été vérifié DU TOUT. Deux identités closes se
+          # citent ; elles ne se découvrent pas, et rien d'autre n'est
+          # collecté.
+          SDK_RC=0
+          uv run --with pytest --with-requirements deploy/probe-requirements.txt \
+            python -m pytest tests/test_probe_pilot.py::test_the_agent_address_comes_from_the_real_sdk_wallet tests/test_probe_pilot.py::test_the_account_address_is_never_taken_for_the_agent -q -rs 2>&1 | tee /tmp/pytest-sdk || SDK_RC=$?
+          cat /tmp/pytest-sdk >> /tmp/pytest-out
+          # EXÉCUTÉS ET PASSÉS — et le code de sortie de pytest le dit,
+          # sans qu'aucun compte de lignes ne serve d'oracle. `0` : les
+          # deux node IDs ont été trouvés et sont passés. `4` : un node ID
+          # n'existe plus — un renommage ou une suppression rend rouge.
+          # `5` : rien n'a été collecté. Tout autre code : un échec. Aucun
+          # ne se confond avec « c'est vert ».
+          if [ "$SDK_RC" -ne 0 ]; then
+            echo "::error::contrat de forme du SDK non vérifié (pytest rc=$SDK_RC) — un contrat non vérifié n'est pas un contrat"
+            PYTEST_RC=1
+          fi
+          # ET AUCUN SAUTÉ. Un `skip` ici serait le retour de l'
+          # `importorskip` qui a laissé passer l'incident : un test
+          # facultatif sur un job vert. `-rs` le rapporte en clair, et
+          # c'est cette ligne-là qu'on refuse.
+          if grep -qE "^SKIPPED " /tmp/pytest-sdk; then
+            echo "::error::un test du contrat de forme du SDK a été SAUTÉ — un test facultatif n'est pas une preuve"
+            PYTEST_RC=1
+          fi
           NORMALE_FIN=$(date +%s)
           if [ "$scope" = "full" ]; then
             # LE PROCESSUS HISTORIQUE EST ISOLÉ, et c'est lui qui porte le
