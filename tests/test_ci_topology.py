@@ -258,7 +258,7 @@ def test_the_historical_validation_runs_exactly_once_and_isolated():
     population de référence."""
     run = _suite_step()["run"]
     assert "-m historical" in run or "-m 'historical'" in run
-    lignes = [ln for ln in run.splitlines() if "-m pytest" in ln]
+    lignes = [ln for ln in _logical_lines(run) if "-m pytest" in ln]
     # TROIS INVOCATIONS, ET CHACUNE PORTE SA SÉLECTION. La troisième est le
     # CONTRAT DE FORME DU SDK : il ne peut pas voyager avec la suite
     # normale, qui tourne SANS le SDK épinglé pour qu'`identity_check` y
@@ -690,6 +690,26 @@ def test_any_other_answer_fails_the_job_before_pytest(tmp_path, sortie):
 
 SUITE = "Run the suite — render skips are failures"
 
+
+def _logical_lines(run):
+    """Les lignes LOGIQUES du script, continuations `\\` recollées.
+
+    Une invocation qui nomme quatorze node IDs ne tient pas sur une ligne,
+    et découper le script sur `\n` la ferait paraître vide de sélection.
+    On juge la commande, pas sa mise en page.
+    """
+    lignes, courante = [], ""
+    for brute in run.splitlines():
+        texte = brute.rstrip()
+        if texte.endswith("\\"):
+            courante += texte[:-1] + " "
+            continue
+        lignes.append(courante + texte)
+        courante = ""
+    if courante:
+        lignes.append(courante)
+    return lignes
+
 # LES DEUX IDENTITÉS, CLOSES. Elles sont citées, jamais découvertes : une
 # règle de découverte pour deux tests connus serait une seconde vérité de
 # plus à tenir.
@@ -699,6 +719,13 @@ SDK_NODE_IDS = (
     "tests/test_probe_pilot.py::"
     "test_the_account_address_is_never_taken_for_the_agent",
 )
+
+#: LE FICHIER DE LA FRONTIÈRE SIGNÉE. Ses tests construisent le vrai
+#: `Exchange` et traversent la sérialisation réelle : ils ne peuvent pas
+#: tourner dans la suite normale, qui s'exécute sans le SDK. Chacun est
+#: NOMMÉ dans l'étape — une sélection par fichier rouvrirait la porte que
+#: le run 34602084278 a montrée.
+SDK_CONTRACT_FILE = "tests/test_wiring_sdk_contract.py"
 
 
 def test_the_sdk_contract_step_names_its_two_tests_and_collects_nothing_else():
@@ -714,7 +741,7 @@ def test_the_sdk_contract_step_names_its_two_tests_and_collects_nothing_else():
     large revient.
     """
     run = _suite_step()["run"]
-    invocation = [ln for ln in run.splitlines()
+    invocation = [ln for ln in _logical_lines(run)
                   if "-m pytest" in ln and "::test_" in ln]
     assert len(invocation) == 1, [ln.strip() for ln in invocation]
     ligne = invocation[0]
@@ -727,6 +754,29 @@ def test_the_sdk_contract_step_names_its_two_tests_and_collects_nothing_else():
     for ligne in executables:
         assert "-m sdk_contract" not in ligne, (
             f"la collecte large est revenue : {ligne.strip()}")
+
+
+def test_every_frontier_contract_test_is_named_in_the_ci_step():
+    """AUCUN TEST DU CONTRAT NE RESTE HORS DE L'ÉTAPE.
+
+    Nommer les identités ferme la collecte large, mais ouvre une autre
+    porte : un test AJOUTÉ au fichier et oublié dans le workflow ne
+    tournerait nulle part, et le job resterait vert. Ce contrôle compare
+    les deux listes, et c'est lui qui rend la citation sûre.
+    """
+    run = _suite_step()["run"]
+    invocation = [ln for ln in _logical_lines(run)
+                  if "-m pytest" in ln and "::test_" in ln]
+    assert len(invocation) == 1, [ln.strip() for ln in invocation]
+    source = (Path(__file__).resolve().parents[1]
+              / SDK_CONTRACT_FILE).read_text(encoding="utf-8")
+    noms = re.findall(r"^def (test_[a-z_0-9]+)", source, re.M)
+    assert noms, f"{SDK_CONTRACT_FILE} ne porte plus aucun test"
+    absents = [nom for nom in noms
+               if f"{SDK_CONTRACT_FILE}::{nom}" not in invocation[0]]
+    assert absents == [], (
+        f"ces tests du contrat ne sont nommés nulle part dans l'étape : "
+        f"{absents}")
 
 
 def test_the_sdk_contract_step_refuses_a_skip_and_never_counts_deselections():

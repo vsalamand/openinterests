@@ -84,6 +84,13 @@ CARRIED = [
     "scripts/machine/probe_unblock.py",
     "tests/test_transcript.py",
     "tests/test_identity_check.py",
+    # LA FRONTIÈRE SIGNÉE, TENUE SANS LE SDK. L'arbre de campagne tourne
+    # délibérément sans la bibliothèque épinglée ; ce fichier pose le seam
+    # de l'import tardif et prouve les conversions par une doublure qui a
+    # la SÉVÉRITÉ du SDK. Son jumeau `test_wiring_sdk_contract.py` tient
+    # la même propriété sur l'objet réel — il n'est pas porté ici, il n'y
+    # aurait pas de SDK pour l'exécuter.
+    "tests/test_wiring_frontier.py",
 ]
 
 E = f"{MODULE}/execution.py"
@@ -730,6 +737,103 @@ MUTATIONS = [
     # preuve. La condition reste dans le code parce qu'elle est normative
     # (§2quater.2.3 (c)) ; elle redeviendra mesurable le jour où la
     # politique portera une entrée, ou avec les relectures de solde de L3-2.
+
+    # ------------------------------------------------------------------
+    # LA FRONTIÈRE `Cloid` — une mutation par famille d'appel.
+    #
+    # Chacune reproduit le défaut qui a tué `testnet-2026-09-11-02` :
+    # une chaîne là où le SDK exige un objet, et un `reduce_only` que
+    # `market_open` n'accepte pas. Sans son test nommé, chacune survit.
+    # ------------------------------------------------------------------
+
+    {"property": "L3", "file": W,
+     "what": "le `cloid` d'un ordre repart en chaîne vers le SDK",
+     "old": """            reduce_only=reduce_only, cloid=_cloid(cloid), builder=builder)""",
+     "new": """            reduce_only=reduce_only, cloid=cloid, builder=builder)"""},
+
+    {"property": "L3", "file": W,
+     "what": "le `cloid` d'une ouverture au marché repart en chaîne",
+     "old": """                name, is_buy, sz, px, slippage, cloid=_cloid(cloid),
+                builder=builder)""",
+     "new": """                name, is_buy, sz, px, slippage, cloid=cloid,
+                builder=builder)"""},
+
+    {"property": "L3", "file": W,
+     "what": "le `cloid` d'une mise à plat repart en chaîne",
+     "old": """            name, is_buy, sz, agressif, {"limit": {"tif": "Ioc"}},
+            reduce_only=True, cloid=_cloid(cloid), builder=builder)""",
+     "new": """            name, is_buy, sz, agressif, {"limit": {"tif": "Ioc"}},
+            reduce_only=True, cloid=cloid, builder=builder)"""},
+
+    {"property": "L3", "file": W,
+     "what": "le `cloid` d'une annulation repart en chaîne",
+     "old": """        return self._signataire.cancel_by_cloid(name, _cloid(cloid))""",
+     "new": """        return self._signataire.cancel_by_cloid(name, cloid)"""},
+
+    {"property": "L3", "file": W,
+     "what": "une mise à plat part comme une ouverture — l'exposition double",
+     "old": """            reduce_only=True, cloid=_cloid(cloid), builder=builder)""",
+     "new": """            reduce_only=False, cloid=_cloid(cloid), builder=builder)"""},
+
+    {"property": "L3", "file": W,
+     "what": "le sens d'une mise à plat est inversé",
+     "old": """        agressif = signataire._slippage_price(name, is_buy, slippage, px)
+        return signataire.order(
+            name, is_buy, sz, agressif,""",
+     "new": """        agressif = signataire._slippage_price(name, is_buy, slippage, px)
+        return signataire.order(
+            name, not is_buy, sz, agressif,"""},
+
+    {"property": "L3", "file": W,
+     "what": "le prix agressif d'une mise à plat ignore le `px` fourni",
+     "old": """        agressif = signataire._slippage_price(name, is_buy, slippage, px)""",
+     "new": """        agressif = signataire._slippage_price(name, is_buy, slippage, None)"""},
+
+    {"property": "L3", "file": W,
+     "what": "le glissement par défaut est recopié au lieu d'être lu",
+     "old": """            slippage = signataire.DEFAULT_SLIPPAGE""",
+     "new": """            slippage = 0.01"""},
+
+    {"property": "L3", "file": W,
+     "what": "une ouverture au marché transmet le `reduce_only` que le SDK refuse",
+     "old": """        if not reduce_only:
+            return signataire.market_open(""",
+     "new": """        if True:
+            return signataire.market_open("""},
+
+    {"property": "L3", "file": W,
+     "what": "le chemin de production n'est plus enveloppé",
+     "old": """        self._signer = _CloidSigner(super()._signing())
+        return self._signer""",
+     "new": """        self._signer = super()._signing()
+        return self._signer"""},
+
+    {"property": "L3", "file": W,
+     "what": "un signataire injecté est enveloppé quand même",
+     "old": """        if self._signer is not None:
+            return super()._signing()""",
+     "new": """        if False:
+            return super()._signing()"""},
+
+    {"property": "L3", "file": W,
+     "what": "la quantité d'une mise à plat est réécrite",
+     "old": """            name, is_buy, sz, agressif, {"limit": {"tif": "Ioc"}},""",
+     "new": """            name, is_buy, sz * 2, agressif, {"limit": {"tif": "Ioc"}},"""},
+
+    {"property": "L3", "file": W,
+     "what": "la mise à plat délègue le sens à `market_close`",
+     "old": """        agressif = signataire._slippage_price(name, is_buy, slippage, px)
+        return signataire.order(""",
+     "new": """        signataire.market_close(name, sz, px, slippage, cloid=_cloid(cloid))
+        agressif = signataire._slippage_price(name, is_buy, slippage, px)
+        return signataire.order("""},
+
+    {"property": "L3", "file": W,
+     "what": "la conversion accepte ce qui n'est pas une chaîne",
+     "old": """    if not isinstance(valeur, str):
+        return valeur""",
+     "new": """    if True:
+        return valeur"""},
 
     {"property": "L3", "file": W,
      "what": "un adaptateur de retrait existe sans montant déclaré",
