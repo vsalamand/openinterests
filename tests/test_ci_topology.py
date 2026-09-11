@@ -259,9 +259,15 @@ def test_the_historical_validation_runs_exactly_once_and_isolated():
     run = _suite_step()["run"]
     assert "-m historical" in run or "-m 'historical'" in run
     lignes = [ln for ln in run.splitlines() if "-m pytest" in ln]
-    assert len(lignes) == 2, [ln.strip() for ln in lignes]
+    # TROIS INVOCATIONS, ET CHACUNE PORTE SA SÉLECTION. La troisième est le
+    # CONTRAT DE FORME DU SDK : il ne peut pas voyager avec la suite
+    # normale, qui tourne SANS le SDK épinglé pour qu'`identity_check` y
+    # rende `LOCAL_IDENTITY_NOT_RUN`. Une invocation sans sélection ferait
+    # payer deux fois la même population, ou ne rien exécuter du tout.
+    assert len(lignes) == 3, [ln.strip() for ln in lignes]
     for ligne in lignes:
-        assert "not historical" in ligne or "-m historical" in ligne, (
+        assert ("not historical" in ligne or "-m historical" in ligne
+                or "-m sdk_contract" in ligne), (
             f"une invocation pytest sans sélection : {ligne.strip()}")
 
 
@@ -689,17 +695,25 @@ def test_the_normal_scope_runs_one_invocation_and_never_the_historical(
         tmp_path):
     done, invocations, _root = _run_step(SUITE, tmp_path, scope="normal")
     assert done.returncode == 0, done.stderr
-    assert len(invocations) == 1, invocations
+    # DEUX : la suite normale, puis le contrat de forme du SDK dans son
+    # environnement épinglé. La validation historique, elle, n'est pas là.
+    assert len(invocations) == 2, invocations
     assert "not historical" in invocations[0]
+    assert "-m sdk_contract" in invocations[1], invocations
+    assert "historical" not in invocations[1], invocations
 
 
 def test_the_full_scope_runs_the_normal_then_the_historical(tmp_path):
     done, invocations, _root = _run_step(SUITE, tmp_path, scope="full")
     assert done.returncode == 0, done.stderr
-    assert len(invocations) == 2, invocations
+    assert len(invocations) == 3, invocations
     assert "not historical" in invocations[0]
-    assert "-m historical" in invocations[1]
-    assert "not historical" not in invocations[1]
+    assert "-m sdk_contract" in invocations[1], invocations
+    # LA VALIDATION HISTORIQUE EST LA TROISIÈME, et elle reste isolée dans
+    # son propre processus : le contrat de forme s'est intercalé entre les
+    # deux, il ne s'y est pas mélangé.
+    assert "-m historical" in invocations[2]
+    assert "not historical" not in invocations[2]
 
 
 @pytest.mark.parametrize("rc_normal,rc_hist,attendu", [

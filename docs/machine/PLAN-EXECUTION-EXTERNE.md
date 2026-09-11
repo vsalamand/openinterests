@@ -244,6 +244,37 @@ Ni un changement de mode, ni un transfert ne la redémarrent : avant le run,
 on vérifie simplement qu'aucun fill n'existe dans les vingt-quatre heures
 précédentes.
 
+### 3.8 Le répertoire de lancement — **neutre, et vérifié**
+
+*Ajouté le 2026-09-11, après un incident réel.*
+
+Un fichier local qui porte le nom d'un module de la bibliothèque standard
+le **masque** : Python met le répertoire de lancement en tête de
+`sys.path`. Un `queue.py` traînant dans le répertoire de travail a ainsi
+fait échouer le runner sur `AttributeError: module 'queue' has no attribute
+'LifoQueue'`, levée depuis `requests` — une erreur qui ne nomme ni le
+fichier fautif, ni la cause.
+
+**C'est une précondition d'environnement, pas un contrôle du code.** Le
+runner n'est pas modifié : un détecteur général d'environnement y serait
+une autre unité, et l'y placer l'élargirait sans le rendre plus sûr.
+
+Avant de lancer le runner, depuis le répertoire d'où il sera lancé :
+
+```
+# 1. aucun fichier ne doit porter le nom d'un module standard
+ls *.py
+
+# 2. et l'origine du module est VÉRIFIÉE, pas supposée
+python -c "import queue, pathlib; \
+    print(queue.__file__); \
+    assert 'lib/python' in queue.__file__, \
+        'un module local masque la bibliotheque standard'"
+```
+
+La campagne tourne dans un **clone jetable** (§3.5) ; le répertoire de
+lancement doit l'être aussi — il ne contient que ce que le run écrit.
+
 ---
 
 ## 4 · Le plan de sonde

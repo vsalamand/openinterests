@@ -52,13 +52,20 @@ MODE_STANDARD = "disabled"
 AGENT_ADDRESS = "0x" + "a9" * 20
 
 
+class _Portefeuille:
+    """Le compte local du signataire : une adresse, et rien d'autre."""
+
+    def __init__(self, address):
+        self.address = address
+
+
 class ExchangeDouble:
     """Le carnet, les deux seams, et une trace par coin."""
 
     def __init__(self, *, coin="ETH", script=(), mark_px=MARK_PX,
                  sz_decimals=SZ_DECIMALS, http_raises=None,
                  unreadable_snapshot=False, unmatched=(),
-                 modes=None, agent_role=None, address=None):
+                 modes=None, agent_role=None, agent_wallet=None):
         self.coin = coin
         self.mark_px, self.sz_decimals = mark_px, sz_decimals
         if isinstance(script, dict):
@@ -96,7 +103,15 @@ class ExchangeDouble:
         #: bibliothèque l'expose sous ce nom ; sans elle, le rattachement de
         #: l'agent ne peut pas être lu, et le refuser est le comportement
         #: attendu — un contrôle sauté en silence n'est pas un contrôle.
-        self.address = AGENT_ADDRESS if address is None else address
+        #: LE PORTEFEUILLE, COMME L'OBJET RÉEL LE PORTE. Le signataire du
+        #: SDK — `hyperliquid.exchange.Exchange` — n'a PAS d'attribut
+        #: `address` : il a `wallet`, dont `address` est celle de l'agent.
+        #: La doublure en avait un, direct, et les tests prouvaient donc la
+        #: propriété sur une forme que l'exchange ne rend jamais. Il n'y en
+        #: a plus : aucun raccourci artificiel ne doit faire passer un test
+        #: là où la production échouerait.
+        self.wallet = _Portefeuille(
+            AGENT_ADDRESS if agent_wallet is None else agent_wallet)
         #: LE CARNET. `resting` par `oid`, ANNULÉS par `oid`, position
         #: nette, exécutions.
         #:

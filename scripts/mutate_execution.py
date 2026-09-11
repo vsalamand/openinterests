@@ -1566,8 +1566,10 @@ def _departures(tree) -> list:"""},
 
     {"property": "L3-PILOTE", "file": B,
      "what": "l'essai à blanc construit quand même le transport",
-     "old": """        if self.dry_run:""",
-     "new": """        if False:"""},
+     "old": """        if self.dry_run:
+            # ESSAI À BLANC""",
+     "new": """        if False:
+            # ESSAI À BLANC"""},
 
     {"property": "L3-PILOTE", "file": B,
      "what": "une procédure manquante n'arrête plus la campagne",
@@ -1707,6 +1709,29 @@ def _departures(tree) -> list:"""},
      "what": "un refus d'ouverture qui n'est pas un accusé perdu est avalé",
      "old": """            if ack_is_lost and getattr(exc, "outcome", None) == "unknown":""",
      "new": """            if True:"""},
+
+    {"property": "L3-MODE", "file": "src/openinterests/research/machine/wiring.py",
+     "what": "l'adresse de l'agent redevient un attribut que l'objet n'a pas",
+     "old": """        portefeuille = getattr(self._signing(), "wallet", None)
+        adresse = getattr(portefeuille, "address", None)""",
+     "new": """        adresse = getattr(self._signing(), "address", None)"""},
+
+    {"property": "L3-MODE", "file": "src/openinterests/research/machine/wiring.py",
+     "what": "le compte maître est pris pour l'adresse de l'agent",
+     "old": """        portefeuille = getattr(self._signing(), "wallet", None)""",
+     "new": """        portefeuille = self"""},
+
+    {"property": "L3-MODE", "file": B,
+     "what": "un refus de prélecture ne referme plus le désarmement",
+     "old": """        self._rearm(why)
+        return self._not_run(why)""",
+     "new": """        return self._not_run(why)"""},
+
+    {"property": "L3-MODE", "file": B,
+     "what": "une exception avant ouverture ne referme plus le désarmement",
+     "old": """            self._rearm("exception avant l'ouverture de la tentative")
+            raise""",
+     "new": """            raise"""},
 
     {"property": "L3-MODE", "file": B,
      "what": "un mode de compte autre que l'admis n'arrête plus",
@@ -1950,6 +1975,14 @@ def _suite(root: Path) -> dict:
     done = subprocess.run(
         [sys.executable, "-B", "-m", "pytest", "tests", "-q", "--tb=no",
          "-rfE", "--color=no", "-p", "no:cacheprovider",
+         # L'EXCLUSION VIENT DU HARNAIS, NOMMÉMENT — jamais de l'absence
+         # opportuniste d'une dépendance. L'arbre de campagne tourne
+         # DÉLIBÉRÉMENT sans le SDK épinglé, parce qu'`identity_check` doit
+         # y rendre `LOCAL_IDENTITY_NOT_RUN` ; les deux tests de contrat de
+         # forme, eux, l'exigent. Les désélectionner ICI les laisse
+         # OBLIGATOIRES partout ailleurs : un `importorskip` les aurait
+         # rendus facultatifs, y compris là où ils doivent mordre.
+         "-m", "not sdk_contract",
          *[arg for name in _NOT_IN_CAMPAIGN for arg in ("--deselect", name)]],
         cwd=root, capture_output=True, text=True,
         env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})

@@ -571,17 +571,27 @@ class Pilot:
         self._withdrawal = cablage.withdrawal
         # LA PRÉLECTURE, APRÈS LE TRANSPORT ET AVANT LE TÉMOIN : elle
         # refuse sans créer de répertoire ni écrire un fichier.
-        signataire = getattr(transport, "_signing", lambda: None)()
-        adresse_agent = getattr(signataire, "address", None)
-        if adresse_agent is None:
-            return self._not_run(
-                "l'adresse de l'agent n'est pas exposée par le signataire — "
-                "le rattachement ne peut pas être lu, et un contrôle sauté "
-                "en silence n'est pas un contrôle")
-        self._preread = _preread_account(transport, self.probe.account,
-                                         adresse_agent)
+        # LE CÂBLAGE REND L'ADRESSE, ET LUI SEUL. La fouiller ici ferait
+        # deux endroits qui dérivent le même fait — et c'est ainsi qu'on a
+        # lu `address` sur un objet qui n'en a pas.
+        #
+        # LE RÉARMEMENT COUVRE AUSSI CE QUI LÈVE. Dériver le signataire
+        # peut rendre `TransportUnavailable` : rien n'a été demandé à
+        # l'exchange, mais le désarmement, lui, a été accepté.
+        try:
+            adresse_agent = cablage.agent_address()
+            if adresse_agent is None:
+                return self._not_run_armed(
+                    "l'adresse de l'agent ne se dérive pas du signataire — "
+                    "le rattachement ne peut pas être lu, et un contrôle "
+                    "sauté en silence n'est pas un contrôle")
+            self._preread = _preread_account(transport, self.probe.account,
+                                             adresse_agent)
+        except Exception:                               # noqa: BLE001
+            self._rearm("exception avant l'ouverture de la tentative")
+            raise
         if self._preread["why"]:
-            return self._not_run(self._preread["why"])
+            return self._not_run_armed(self._preread["why"])
         self.directory = self.attempt_root / autorisation["attempt"]
         if self._balance is None:
             # LE TÉMOIN ET LA LECTURE DE SOLDE VONT PAR PAIRE — la porte le
@@ -793,6 +803,29 @@ class Pilot:
             raise _Blocked(
                 "le rattachement relu diverge de celui contrôlé avant "
                 "l'ouverture — le compte n'est plus celui qu'on a contrôlé")
+
+    def _rearm(self, why) -> None:
+        """RÉARMER PAR LA PRIMITIVE EXISTANTE.
+
+        Elle n'est appelée que depuis le chemin réel : l'essai à blanc rend
+        la main bien avant, par son retour anticipé. Un garde `dry_run` ici
+        serait une branche que le produit n'exécute jamais — une campagne
+        de mutations l'a montrée en survivant à son retrait, et un garde
+        qu'aucun test ne peut tuer ne protège rien.
+
+        Le transport est `None` : armer ne demande rien à l'exchange, et
+        lui en donner un ouvrirait une capacité dont cet acte n'a pas
+        besoin.
+        """
+        Safety(Executor(Journal(self.journal_path), None,
+                        candidate=self.probe.label)).arm(why)
+
+    def _not_run_armed(self, why) -> dict:
+        """Un `NOT_RUN` du chemin réel REFERME le désarmement avant de
+        rendre la main. Une sortie qui laisserait le journal désarmé
+        laisserait une autorisation vivante derrière elle."""
+        self._rearm(why)
+        return self._not_run(why)
 
     def _step_of(self, scenario) -> dict:
         for pas in self.probe.plan:

@@ -349,7 +349,45 @@ jobs:
           # le journal du run, sans nouvelle ronde.
           PYTEST_RC=0
           DEBUT=$(date +%s)
-          uv run --with pytest --with playwright==1.62.0 --with pyyaml python -m pytest tests -q -rs --durations=25 -m "not historical" 2>&1 | tee /tmp/pytest-out || PYTEST_RC=$?
+          uv run --with pytest --with playwright==1.62.0 --with pyyaml python -m pytest tests -q -rs --durations=25 -m "not historical and not sdk_contract" 2>&1 | tee /tmp/pytest-out || PYTEST_RC=$?
+          # LE CONTRAT DE FORME DU SDK, DANS SON ENVIRONNEMENT EXACT.
+          #
+          # Ces deux tests construisent le VRAI `hyperliquid.exchange.
+          # Exchange`, hors réseau, pour établir d'où vient l'adresse de
+          # l'agent. Ils ont coûté une campagne testnet : le code lisait
+          # `address` sur un objet qui n'en a pas, et la doublure le
+          # masquait. Leurs imports sont OBLIGATOIRES — une dépendance
+          # absente les fait ÉCHOUER, jamais sauter.
+          #
+          # LES VERSIONS NE SONT PAS RECOPIÉES ICI. `deploy/probe-
+          # requirements.txt` est la source unique de la fermeture
+          # transitive ; l'épingler une seconde fois dans ce fichier
+          # créerait deux vérités qui divergeraient.
+          #
+          # Ils ne peuvent pas tourner dans la suite normale : celle-ci
+          # s'exécute SANS le SDK, parce qu'`identity_check` doit y rendre
+          # `LOCAL_IDENTITY_NOT_RUN`. D'où la désélection ci-dessus et
+          # cette étape séparée — jamais un `importorskip`.
+          SDK_RC=0
+          uv run --with pytest --with-requirements deploy/probe-requirements.txt \
+            python -m pytest tests -q -rs -m sdk_contract 2>&1 | tee /tmp/pytest-sdk || SDK_RC=$?
+          cat /tmp/pytest-sdk >> /tmp/pytest-out
+          # COLLECTÉS, EXÉCUTÉS, PASSÉS — et le code de sortie de pytest
+          # dit les trois. `0` : tout ce qui a été collecté est passé.
+          # `5` : RIEN n'a été collecté, donc le contrat n'a pas été
+          # vérifié. Tout autre code : un échec. Les trois rendent le job
+          # rouge, et aucun ne se confond avec « c'est vert ».
+          if [ "$SDK_RC" -ne 0 ]; then
+            echo "::error::contrat de forme du SDK non vérifié (pytest rc=$SDK_RC) — un contrat non vérifié n'est pas un contrat"
+            PYTEST_RC=1
+          fi
+          # ET AUCUN SAUTÉ. Un `skip` ici serait le retour de l'
+          # `importorskip` qui a laissé passer l'incident : un test
+          # facultatif sur un job vert.
+          if grep -qiE "^[0-9]+ (skipped|deselected)|s{1,} *\[" /tmp/pytest-sdk; then
+            echo "::error::un test sdk_contract a été sauté ou désélectionné"
+            PYTEST_RC=1
+          fi
           NORMALE_FIN=$(date +%s)
           if [ "$scope" = "full" ]; then
             # LE PROCESSUS HISTORIQUE EST ISOLÉ, et c'est lui qui porte le
