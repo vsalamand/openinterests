@@ -273,3 +273,23 @@
 {"coverage": 0.85, "seen": 85, "t": 1789030800, "tb": 3.4885, "v": 9.6865, "venue_trades": 100}
 {"coverage": 0.337, "seen": 31, "t": 1789032900, "v": 1.6598, "venue_trades": 92}
 {"coverage": null, "seen": 28, "t": 1789033200, "v": 2.299, "venue_trades": null}
+{"coverage": 0.4685, "seen": 119, "t": 1789041000, "v": 32.3939, "venue_trades": 254}
+{"coverage": 0.3721, "seen": 80, "t": 1789042200, "v": 49.2338, "venue_trades": 215}
+{"coverage": 0.7337, "seen": 124, "t": 1789042500, "v": 17.1821, "venue_trades": 169}
+{"coverage": 0.9841, "seen": 248, "t": 1789042800, "tb": 4.5314, "v": 37.4278, "venue_trades": 252}
+{"coverage": 0.8691, "seen": 166, "t": 1789043100, "tb": 25.546, "v": 27.2022, "venue_trades": 191}
+{"coverage": 0.0912, "seen": 56, "t": 1789049700, "v": 2.8515, "venue_trades": 614}
+{"coverage": 0.161, "seen": 38, "t": 1789053900, "v": 2.5045, "venue_trades": 236}
+{"coverage": 0.9451, "seen": 86, "t": 1789056900, "tb": 4.2829, "v": 10.458, "venue_trades": 91}
+{"coverage": 0.7183, "seen": 153, "t": 1789059600, "v": 59.6828, "venue_trades": 213}
+{"coverage": 0.0896, "seen": 6, "t": 1789063800, "v": 0.8386, "venue_trades": 67}
+{"coverage": 1.0, "seen": 41, "t": 1789064100, "tb": 1.8767, "v": 2.2071, "venue_trades": 41}
+{"coverage": 0.0256, "seen": 1, "t": 1789064400, "v": 0.002, "venue_trades": 39}
+{"coverage": 0.7131, "seen": 174, "t": 1789069500, "v": 3.9983, "venue_trades": 244}
+{"coverage": null, "seen": 131, "t": 1789069800, "v": 14.2132, "venue_trades": null}
+{"coverage": 0.8, "seen": 36, "t": 1789078200, "tb": 0.6531, "v": 4.3046, "venue_trades": 45}
+{"coverage": 1.0, "seen": 83, "t": 1789078500, "tb": 53.6749, "v": 55.1965, "venue_trades": 83}
+{"coverage": null, "seen": 25, "t": 1789078800, "v": 12.4361, "venue_trades": null}
+{"coverage": 0.0507, "seen": 18, "t": 1789114800, "v": 7.2799, "venue_trades": 355}
+{"coverage": 0.4904, "seen": 51, "t": 1789115100, "v": 6.9808, "venue_trades": 104}
+{"coverage": 0.1368, "seen": 29, "t": 1789120800, "v": 6.4824, "venue_trades": 212}
