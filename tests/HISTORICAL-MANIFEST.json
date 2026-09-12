@@ -65,7 +65,7 @@
   "src/openinterests": "606e2a12032ddfa86d82720bc8fb7a371d91ec1b52a069d97486d5d4bc6ed4c0",
   "src/openinterests/research": "51bcc80db4af854945512ce1cabdc84cf3a4c9d5d0936f47ccdfa79d4b2a4077",
   "src/openinterests/research/exp1": "918dc717f4b62eee48348a1e34772f31db83bfd8d77c533618bbb477b90846cc",
-  "src/openinterests/research/machine": "3d78f4f040b164acdb280ecce9633ea9f12bc7eacc4c683e0c3f31f4113f3922",
-  "tests": "fb343df881c3d2abe676c57f0e2e7ef79584bda63156306d61392abe40839a74"
+  "src/openinterests/research/machine": "eac0e734aa123c7b4bf7c0f71a3d908d6e458fa1e654e8bf72a5daa32fb0bd91",
+  "tests": "d6cf2434286eac13ca7e9d991aaac91b2f429b8a79c7222ef1a736e0bef4a6b7"
  }
 }

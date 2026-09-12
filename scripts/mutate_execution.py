@@ -88,9 +88,23 @@ CARRIED = [
     # délibérément sans la bibliothèque épinglée ; ce fichier pose le seam
     # de l'import tardif et prouve les conversions par une doublure qui a
     # la SÉVÉRITÉ du SDK. Son jumeau `test_wiring_sdk_contract.py` tient
-    # la même propriété sur l'objet réel — il n'est pas porté ici, il n'y
-    # aurait pas de SDK pour l'exécuter.
+    # la même propriété sur l'objet réel : il est porté juste en dessous
+    # pour être LU, et ses tests restent désélectionnés faute de SDK.
     "tests/test_wiring_frontier.py",
+    # ET SON JUMEAU, PORTÉ POUR ÊTRE LU, PAS POUR ÊTRE EXÉCUTÉ. Deux
+    # gardes de `test_wiring_frontier.py` LISENT ce fichier — ils exigent
+    # que ses imports du SDK restent dans les tests et qu'aucun
+    # `importorskip` n'y apparaisse. Sans lui dans l'arbre de campagne,
+    # ces deux gardes tombent, et la campagne refuse de mesurer sur un
+    # rouge. Ses propres tests, eux, restent désélectionnés par
+    # `-m "not sdk_contract"` : l'arbre n'a pas le SDK.
+    "tests/test_wiring_sdk_contract.py",
+    # LA COUCHE L4, morceau T1a. Elle n'importe rien de L1–L3 et n'a
+    # aucune E/S : ses propriétés se tuent par des cas de valeur, donc
+    # sans harnais, donc dans cet arbre.
+    f"{MODULE}/l4/__init__.py",
+    f"{MODULE}/l4/intention.py",
+    "tests/test_l4_intention.py",
 ]
 
 E = f"{MODULE}/execution.py"
@@ -98,6 +112,7 @@ T = f"{MODULE}/hl_transport.py"
 F = f"{MODULE}/safety.py"
 G = f"{MODULE}/prelive.py"
 W = f"{MODULE}/wiring.py"
+N = f"{MODULE}/l4/intention.py"
 R = f"{MODULE}/probe.py"
 Y = f"{MODULE}/withdrawal_policy.py"
 X = f"{MODULE}/transcript.py"
@@ -737,6 +752,93 @@ MUTATIONS = [
     # preuve. La condition reste dans le code parce qu'elle est normative
     # (§2quater.2.3 (c)) ; elle redeviendra mesurable le jour où la
     # politique portera une entrée, ou avec les relectures de solde de L3-2.
+
+    # ------------------------------------------------------------------
+    # LA FICHE D'INTENTION (L4a-1 T1a) — une mutation par propriété.
+    #
+    # Aucune n'a besoin d'un double : la fiche est une fonction de valeurs
+    # vers des valeurs, et chaque propriété se tue par un cas de valeur.
+    # ------------------------------------------------------------------
+
+    {"property": "L4", "file": N,
+     "what": "la liste blanche accepte un champ de trop",
+     "old": """    for nom in sorted(vus - attendus):
+        refus.append(f"champ hors liste blanche : {nom!r}")""",
+     "new": """    for nom in sorted(()):
+        refus.append(f"champ hors liste blanche : {nom!r}")"""},
+
+    {"property": "L4", "file": N,
+     "what": "un champ absent de la fiche passe",
+     "old": """    for nom in sorted(attendus - vus):
+        refus.append(f"champ absent de la fiche : {nom!r}")""",
+     "new": """    for nom in sorted(()):
+        refus.append(f"champ absent de la fiche : {nom!r}")"""},
+
+    {"property": "L4", "file": N,
+     "what": "« perte maximale » entre dans le schéma",
+     "old": """    "side", "stop_rule", "unbounded_residual",""",
+     "new": """    "side", "stop_rule", "unbounded_residual", "max_loss","""},
+
+    {"property": "L4", "file": N,
+     "what": "l'arrondi du prix change de sens",
+     "old": """                       rounding=ROUND_FLOOR if achat else ROUND_CEILING)""",
+     "new": """                       rounding=ROUND_CEILING if achat else ROUND_FLOOR)"""},
+
+    {"property": "L4", "file": N,
+     "what": "l'arrondi du prix devient « au plus proche »",
+     "old": """    px = brut.quantize(Decimal(1).scaleb(-decimales),
+                       rounding=ROUND_FLOOR if achat else ROUND_CEILING)""",
+     "new": """    px = brut.quantize(Decimal(1).scaleb(-decimales))"""},
+
+    {"property": "L4", "file": N,
+     "what": "les deux contraintes de précision ne se composent plus",
+     "old": """    decimales = min(max(SIGNIFICANT - entiers, 0), DECIMAL_BUDGET - sz_decimals)""",
+     "new": """    decimales = max(max(SIGNIFICANT - entiers, 0), DECIMAL_BUDGET - sz_decimals)"""},
+
+    {"property": "L4", "file": N,
+     "what": "un entier cesse d'être admis",
+     "old": """    entiers = len(str(int(brut))) if brut >= ONE else 0""",
+     "new": """    entiers = 0"""},
+
+    {"property": "L4", "file": N,
+     "what": "l'écart de proposition disparaît",
+     "old": """SPREAD = Decimal("0.005")""",
+     "new": """SPREAD = Decimal("0")"""},
+
+    {"property": "L4", "file": N,
+     "what": "un prix de marque non exploitable devient un prix",
+     "old": """    if not math.isfinite(mark_px) or mark_px <= 0:
+        return None""",
+     "new": """    if False:
+        return None"""},
+
+    {"property": "L4", "file": N,
+     "what": "un `szDecimals` hors bornes est accepté",
+     "old": """    if not 0 <= sz_decimals <= DECIMAL_BUDGET:
+        return None""",
+     "new": """    if False:
+        return None"""},
+
+    {"property": "L4", "file": N,
+     "what": "le hash cesse d'exclure le champ `hash`",
+     "old": """    corps = {k: v for k, v in fiche.items() if k != "hash"}""",
+     "new": """    corps = dict(fiche)"""},
+
+    {"property": "L4", "file": N,
+     "what": "le scellage modifie la fiche qu'on lui donne",
+     "old": """    scellee = dict(fiche)
+    scellee["hash"] = canonical_hash(scellee)""",
+     "new": """    scellee = fiche
+    scellee["hash"] = canonical_hash(scellee)"""},
+
+    {"property": "L4", "file": N,
+     "what": "une fiche non conforme est scellée quand même",
+     "old": """    refus = validate(fiche)
+    if refus:
+        raise ValueError("; ".join(refus))""",
+     "new": """    refus = validate(fiche)
+    if False:
+        raise ValueError("; ".join(refus))"""},
 
     # ------------------------------------------------------------------
     # LA FRONTIÈRE `Cloid` — une mutation par famille d'appel.
@@ -1981,6 +2083,24 @@ def _unreadable(results) -> list:
     return problems
 
 
+def canonical(chemin: str) -> str:
+    """LE NOM D'UN FICHIER MUTÉ DANS L'ARTEFACT : son chemin RELATIF à
+    `machine/`.
+
+    `execution.py` reste `execution.py` ; `l4/intention.py` garde son
+    sous-répertoire. Le basename seul ne suffit pas — il a fait résoudre
+    `l4/intention.py` en `machine/intention.py`, qui n'existe pas — et il
+    ferait pire le jour où deux sous-paquets porteraient le même nom de
+    fichier : deux fichiers, une clé, et l'un des deux muet.
+
+    Un fichier muté hors de `machine/` garde son chemin de dépôt : on ne
+    le renomme pas pour le faire entrer dans une convention qui ne le
+    concerne pas.
+    """
+    prefixe = MODULE + "/"
+    return chemin[len(prefixe):] if chemin.startswith(prefixe) else chemin
+
+
 def _tree(work: Path) -> Path:
     root = work / "arbre"
     for relative in CARRIED:
@@ -2029,6 +2149,15 @@ _NOT_IN_CAMPAIGN = (
     "test_the_mutation_campaign_still_applies_to_this_code",
     "tests/test_execution_core.py::"
     "test_the_mutation_artefact_was_measured_on_this_exact_code",
+    # ET LES TROIS QUI JUGENT LE CONTRAT D'IDENTIFICATION : ils importent
+    # `scripts/mutate_execution.py`, que l'arbre de campagne ne porte pas.
+    # Leur place est la suite ordinaire, où ils jugent le harnais du dépôt.
+    "tests/test_execution_core.py::"
+    "test_a_mutated_file_is_named_by_its_path_under_machine",
+    "tests/test_execution_core.py::"
+    "test_two_files_sharing_a_basename_never_share_a_key",
+    "tests/test_execution_core.py::"
+    "test_every_canonical_key_resolves_to_a_file_that_exists",
 )
 
 
@@ -2152,7 +2281,7 @@ def run() -> dict:
             results.append({
                 "property": mutation["property"],
                 "mutation": mutation["what"],
-                "file": Path(mutation["file"]).name,
+                "file": canonical(mutation["file"]),
                 "detected": bool(out["fallen"]),
                 # LA LISTE ENTIÈRE. La tronquer faisait annoncer « 13
                 # failed » à côté de six tests nommés : un dossier de preuve
@@ -2198,7 +2327,7 @@ def run() -> dict:
             # pour lui. `test_every_mutated_file_is_a_measured_file` rend
             # désormais l'omission impossible.
             "measured_on": {
-                Path(f).name: hashlib.sha256(
+                canonical(f): hashlib.sha256(
                     (REPO / f).read_bytes()).hexdigest()
                 for f in sorted({m["file"] for m in MUTATIONS})},
             "base_commit": subprocess.run(

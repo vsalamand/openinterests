@@ -951,7 +951,8 @@ def test_every_mutated_file_is_a_measured_file(tmp_path):
     artefact = json.loads(
         (repo / "docs/machine/MUTATION-EXECUTION.json")
         .read_text(encoding="utf-8"))
-    muted = {Path(m["file"]).name for m in mutate_execution.MUTATIONS}
+    muted = {mutate_execution.canonical(m["file"])
+             for m in mutate_execution.MUTATIONS}
     assert set(artefact["measured_on"]) == muted, (
         "l'ensemble mesuré et l'ensemble muté ont divergé : "
         f"mesurés {sorted(artefact['measured_on'])}, mutés {sorted(muted)}")
@@ -960,6 +961,7 @@ def test_every_mutated_file_is_a_measured_file(tmp_path):
     # doit faire échouer la vérification de fraîcheur.
     for name in sorted(muted):
         copy = tmp_path / name
+        copy.parent.mkdir(parents=True, exist_ok=True)   # `l4/intention.py`
         copy.write_bytes(
             (repo / "src/openinterests/research/machine" / name).read_bytes()
             + b"\n# une ligne de plus, et l'artefact ne le sait pas\n")
@@ -997,3 +999,57 @@ def test_the_mutation_artefact_was_measured_on_this_exact_code():
         assert got == want, (
             f"{name} a changé depuis la dernière campagne ({got} != {want}) — "
             "relancer `python scripts/mutate_execution.py`")
+
+
+def test_a_mutated_file_is_named_by_its_path_under_machine():
+    """LE CONTRAT D'IDENTIFICATION DES FICHIERS MUTÉS.
+
+    Le basename seul a fait résoudre `l4/intention.py` en
+    `machine/intention.py`, qui n'existe pas : l'artefact devenait
+    illisible dès qu'un module quittait le répertoire plat. Le chemin
+    relatif à `machine/` garde le sous-répertoire, et `execution.py` ne
+    bouge pas.
+    """
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import mutate_execution
+
+    assert mutate_execution.canonical(
+        "src/openinterests/research/machine/execution.py") == "execution.py"
+    assert mutate_execution.canonical(
+        "src/openinterests/research/machine/l4/intention.py") \
+        == "l4/intention.py"
+    # Un fichier hors de `machine/` garde son chemin de dépôt : on ne le
+    # renomme pas pour le faire entrer dans une convention étrangère.
+    assert mutate_execution.canonical("scripts/machine/probe_unblock.py") \
+        == "scripts/machine/probe_unblock.py"
+
+
+def test_two_files_sharing_a_basename_never_share_a_key():
+    """LE DÉFAUT QUE LE BASENAME PORTAIT EN GERME.
+
+    Deux sous-paquets peuvent porter le même nom de fichier. Sous le
+    basename, ils partageaient une clé : deux fichiers mesurés, une seule
+    empreinte, et l'un des deux muet dans un « 0 survivante ».
+    """
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import mutate_execution
+
+    machine = "src/openinterests/research/machine"
+    cles = {mutate_execution.canonical(f"{machine}/{p}")
+            for p in ("intention.py", "l4/intention.py", "l5/intention.py")}
+    assert len(cles) == 3, cles
+
+
+def test_every_canonical_key_resolves_to_a_file_that_exists():
+    """LA PROPRIÉTÉ QUI A CASSÉ, tenue directement : chaque clé de
+    l'ensemble muté désigne un fichier réel, sous-répertoires compris."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import mutate_execution
+
+    repo = Path(__file__).resolve().parents[1]
+    machine = repo / "src/openinterests/research/machine"
+    for mutation in mutate_execution.MUTATIONS:
+        nom = mutate_execution.canonical(mutation["file"])
+        chemin = machine / nom if not nom.startswith("scripts/") \
+            else repo / nom
+        assert chemin.is_file(), f"{nom} ne désigne aucun fichier"
