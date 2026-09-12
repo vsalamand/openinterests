@@ -86,3 +86,12 @@
 {"boundary": 1789099200, "event": "cycle", "signals": 1, "t": 1789099501, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "XMR", "XRP", "ZEC", "kPEPE"]}
 {"boundary": 1789113600, "event": "cycle", "signals": 0, "t": 1789113901, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "TRUMP", "XMR", "XRP", "ZEC", "kPEPE"]}
 {"boundary": 1789128000, "event": "cycle", "signals": 0, "t": 1789128301, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "TRUMP", "XMR", "XRP", "ZEC", "kPEPE"]}
+{"atr_bar": 1789128000, "coin": "LINK", "event": "enter", "exit_due": 1789401600, "px": 11.702, "side": 1, "t": 1789142400}
+{"atr_bar": 1789128000, "coin": "LIT", "event": "enter", "exit_due": 1789401600, "px": 4.6862, "side": 1, "t": 1789142400}
+{"boundary": 1789142400, "event": "cycle", "signals": 2, "t": 1789142702, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "XMR", "XRP", "ZEC", "kPEPE"]}
+{"atr_bar": 1789142400, "coin": "SUI", "event": "enter", "exit_due": 1789416000, "px": 0.7264, "side": 1, "t": 1789156800}
+{"boundary": 1789156800, "event": "cycle", "signals": 1, "t": 1789157102, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "XMR", "XRP", "ZEC", "kPEPE"]}
+{"atr_bar": 1789156800, "coin": "NEAR", "event": "enter", "exit_due": 1789430400, "px": 2.364, "side": 1, "t": 1789171200}
+{"boundary": 1789171200, "event": "cycle", "signals": 1, "t": 1789171501, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "XMR", "XRP", "ZEC", "kPEPE"]}
+{"boundary": 1789185600, "event": "cycle", "signals": 0, "t": 1789185902, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "XMR", "XRP", "ZEC", "kPEPE"]}
+{"boundary": 1789200000, "event": "cycle", "signals": 0, "t": 1789200301, "universe": ["BTC", "DOGE", "ENA", "ETH", "FARTCOIN", "HYPE", "LINK", "LIT", "NEAR", "PUMP", "SOL", "SUI", "TAO", "TRUMP", "XMR", "XRP", "ZEC", "kPEPE"]}
