@@ -201,6 +201,12 @@ retrait, `orderStatus`.
 9. **Topologie par AST** — aucun code de production hors `wiring.py` ne
    construit `HyperliquidTransport`. Tombe si un consommateur nouveau
    court-circuite la frontière.
+10. **Aucun test du contrat n'échappe à l'étape CI** — et la comparaison
+    est une ÉGALITÉ de node id, pas une inclusion de sous-chaîne. Le garde
+    écrit pour fermer le vert muet en rouvrait un : `test_x` oublié dans
+    l'étape passait pour nommé dès que `test_x_twice` y figurait. Un test
+    de régression exerce la MÊME comparaison — recopier la logique au lieu
+    de l'appeler l'aurait rendu vacant — et tombe si l'inclusion revient.
 
 ## Règle d'arrêt
 

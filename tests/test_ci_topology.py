@@ -756,15 +756,12 @@ def test_the_sdk_contract_step_names_its_two_tests_and_collects_nothing_else():
             f"la collecte large est revenue : {ligne.strip()}")
 
 
-def test_every_frontier_contract_test_is_named_in_the_ci_step():
-    """AUCUN TEST DU CONTRAT NE RESTE HORS DE L'ÉTAPE.
+def _named_contract_tests(run):
+    """Les tests du fichier de contrat, et les node IDs que l'étape CITE.
 
-    Nommer les identités ferme la collecte large, mais ouvre une autre
-    porte : un test AJOUTÉ au fichier et oublié dans le workflow ne
-    tournerait nulle part, et le job resterait vert. Ce contrôle compare
-    les deux listes, et c'est lui qui rend la citation sûre.
+    Les identités citées sont les TOKENS de la commande logique — ce que
+    le shell passera à pytest —, jamais un morceau de texte trouvé dedans.
     """
-    run = _suite_step()["run"]
     invocation = [ln for ln in _logical_lines(run)
                   if "-m pytest" in ln and "::test_" in ln]
     assert len(invocation) == 1, [ln.strip() for ln in invocation]
@@ -772,11 +769,50 @@ def test_every_frontier_contract_test_is_named_in_the_ci_step():
               / SDK_CONTRACT_FILE).read_text(encoding="utf-8")
     noms = re.findall(r"^def (test_[a-z_0-9]+)", source, re.M)
     assert noms, f"{SDK_CONTRACT_FILE} ne porte plus aucun test"
-    absents = [nom for nom in noms
-               if f"{SDK_CONTRACT_FILE}::{nom}" not in invocation[0]]
+    return noms, set(invocation[0].split())
+
+
+def _absent_from(noms, cites):
+    """Les tests que l'étape NE cite pas — par égalité de node id.
+
+    Une inclusion de sous-chaîne déclarerait `test_x` cité parce que
+    `test_x_twice` l'est. C'est la SEULE comparaison du contrôle, et les
+    deux tests ci-dessous passent par elle : réécrite en `in`, la
+    régression tombe.
+    """
+    return [nom for nom in noms
+            if f"{SDK_CONTRACT_FILE}::{nom}" not in cites]
+
+
+def test_every_frontier_contract_test_is_named_in_the_ci_step():
+    """AUCUN TEST DU CONTRAT NE RESTE HORS DE L'ÉTAPE.
+
+    Nommer les identités ferme la collecte large, mais ouvre une autre
+    porte : un test AJOUTÉ au fichier et oublié dans le workflow ne
+    tournerait nulle part, et le job resterait vert. Ce contrôle compare
+    les deux listes, et c'est lui qui rend la citation sûre.
+
+    LA COMPARAISON EST UNE ÉGALITÉ, PAS UNE INCLUSION. Une recherche de
+    sous-chaîne déclarerait `test_x` nommé parce que `test_x_twice` l'est :
+    le garde écrit pour fermer le vert muet en rouvrirait un.
+    """
+    noms, cites = _named_contract_tests(_suite_step()["run"])
+    absents = _absent_from(noms, cites)
     assert absents == [], (
         f"ces tests du contrat ne sont nommés nulle part dans l'étape : "
         f"{absents}")
+
+
+def test_a_forgotten_test_whose_name_prefixes_another_is_still_refused():
+    """LE TEST DISCRIMINANT DU GARDE LUI-MÊME.
+
+    `test_x` oublié dans l'étape et `test_x_twice` présent : l'inclusion de
+    sous-chaîne concluait « nommé », et le test oublié n'aurait tourné
+    nulle part sans que rien ne le signale. L'égalité de token refuse.
+    """
+    absents = _absent_from(["test_x", "test_x_twice"],
+                           {f"{SDK_CONTRACT_FILE}::test_x_twice"})
+    assert absents == ["test_x"]
 
 
 def test_the_sdk_contract_step_refuses_a_skip_and_never_counts_deselections():
