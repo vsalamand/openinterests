@@ -32,6 +32,125 @@ from .execution import ExecutionRefusal, read_quantity
 from .hl_transport import HyperliquidTransport
 from .prelive import PreLiveGate
 
+#: LES TROIS APPELS DU SDK QUI EXIGENT UN `Cloid`, et eux seuls. Le reste
+#: de l'objet — `wallet`, `account_address`, `withdraw_from_bridge`,
+#: `info`, `post` — est délégué sans transformation.
+CONVERTED = ("order", "market_open", "cancel_by_cloid")
+
+
+def _cloid(valeur):
+    """La chaîne du domaine devient l'objet que le SDK exige.
+
+    `hyperliquid-python-sdk` type ses paramètres `cloid: Optional[Cloid]`
+    et appelle `.to_raw()` PENDANT la sérialisation. La campagne
+    `testnet-2026-09-11-02` est morte là : `'str' object has no attribute
+    'to_raw'`, avant signature et avant envoi.
+
+    L'IMPORT EST TARDIF, et il est ici et nulle part ailleurs : un
+    signataire injecté sans SDK ne doit pas le faire charger. Ce qui n'est
+    pas une chaîne passe tel quel — un `Cloid` déjà construit, ou `None`
+    que le SDK admet.
+    """
+    if not isinstance(valeur, str):
+        return valeur
+    from hyperliquid.utils.types import Cloid
+    return Cloid.from_str(valeur)
+
+
+class _CloidSigner:
+    """LE SIGNATAIRE, À LA DERNIÈRE FRONTIÈRE AVANT LA SÉRIALISATION.
+
+    Il ne signe pas, ne construit rien, ne lit aucune clé : il enveloppe
+    l'objet du SDK et convertit le `cloid` des trois appels qui l'exigent.
+    Le domaine, le transcript et l'endpoint public `orderStatus` continuent
+    de parler en chaîne hexadécimale — c'est leur identité, et elle ne
+    change pas parce qu'une bibliothèque a un type.
+    """
+
+    def __init__(self, signataire):
+        self._signataire = signataire
+
+    def __getattr__(self, nom):
+        """Tout ce qui n'est pas converti est l'objet lui-même."""
+        return getattr(self._signataire, nom)
+
+    def order(self, name, is_buy, sz, limit_px, order_type,
+              reduce_only=False, cloid=None, builder=None):
+        return self._signataire.order(
+            name, is_buy, sz, limit_px, order_type,
+            reduce_only=reduce_only, cloid=_cloid(cloid), builder=builder)
+
+    def market_open(self, name, is_buy, sz, px=None, slippage=None,
+                    cloid=None, builder=None, reduce_only=False):
+        """LE VERBE QUE LE SDK N'A PAS, TRADUIT SANS CHANGER DE SENS.
+
+        `Exchange.market_open` n'accepte AUCUN `reduce_only` — l'appeler
+        avec lève `TypeError`, avant signature et avant envoi, comme le
+        `cloid` chaîne. Le transport gelé, lui, en passe un, et il a
+        raison : *« les omettre ferait partir une fermeture comme une
+        ouverture en sens inverse, qui double l'exposition au lieu de la
+        solder »*.
+
+        **Une fermeture n'appelle pas `market_close`.** Celui-ci RELIT la
+        position et choisit lui-même le sens : ce serait une seconde
+        lecture, et l'autorité du sens quitterait le noyau. Ce qui part est
+        le message que `market_open` aurait produit — même coin, même sens,
+        même quantité, même prix agressif, même `Ioc` — à la seule
+        différence que le transport gelé exige déjà : `reduce_only=True`.
+
+        LE PRIX AGRESSIF VIENT DU CALCUL DU SDK, pas d'une copie. Le
+        recalculer ici ferait deux formules du même prix, et c'est la
+        surface jumelle que ce dépôt paie en boucle.
+        """
+        signataire = self._signataire
+        #: LE GLISSEMENT PAR DÉFAUT EST CELUI DU SDK, lu SUR LUI : un
+        #: nombre recopié ici divergerait le jour où il change.
+        if slippage is None:
+            slippage = signataire.DEFAULT_SLIPPAGE
+        if not reduce_only:
+            return signataire.market_open(
+                name, is_buy, sz, px, slippage, cloid=_cloid(cloid),
+                builder=builder)
+        agressif = signataire._slippage_price(name, is_buy, slippage, px)
+        return signataire.order(
+            name, is_buy, sz, agressif, {"limit": {"tif": "Ioc"}},
+            reduce_only=True, cloid=_cloid(cloid), builder=builder)
+
+    def cancel_by_cloid(self, name, cloid):
+        return self._signataire.cancel_by_cloid(name, _cloid(cloid))
+
+
+class _SignedTransport(HyperliquidTransport):
+    """LE TRANSPORT GELÉ, PLUS UNE SEULE RESPONSABILITÉ.
+
+    `hl_transport.py` est gelé octet pour octet, et trois des quatre appels
+    signés du produit y vivent. Les quatre passent par `_signing()` : c'est
+    donc `_signing()` qu'on spécialise, et rien d'autre.
+
+    La méthode GELÉE garde tout ce qui compte : elle lit la clé, importe le
+    SDK tardivement, construit le vrai `Exchange` et lève
+    `TransportUnavailable` quand elle ne peut pas. Cette surcharge n'ajoute
+    ni lecture de clé, ni construction, ni refus.
+    """
+
+    def _signing(self):
+        """Rend l'enveloppe, et toujours la même.
+
+        UN SIGNATAIRE INJECTÉ N'EST PAS ENVELOPPÉ. Les tests qui en passent
+        un tournent sans le SDK, et l'envelopper le ferait charger. Le
+        chemin de production, lui, n'injecte rien : il traverse donc
+        obligatoirement l'adaptateur.
+
+        IDEMPOTENT PAR LE CACHE DU TRANSPORT. Après le premier appel, le
+        cache PORTE l'enveloppe : la branche d'injection la rend telle
+        quelle. Aucun ordre d'appel ne compte, et aucun appelant n'a à
+        remplacer quoi que ce soit.
+        """
+        if self._signer is not None:
+            return super()._signing()
+        self._signer = _CloidSigner(super()._signing())
+        return self._signer
+
 
 class Wiring:
     """Le point unique où le signataire, le compte et le réseau sont fixés.
@@ -44,7 +163,7 @@ class Wiring:
     def __init__(self, *, network, account_address=None, signer=None,
                  withdrawal=None, withdrawal_amount=None, http=None,
                  i_know_this_is_real=False, journal_path=None):
-        self.transport = HyperliquidTransport(
+        self.transport = _SignedTransport(
             network, account_address=account_address, signer=signer,
             i_know_this_is_real=i_know_this_is_real, http=http)
         self.network = self.transport.network

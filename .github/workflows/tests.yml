@@ -379,7 +379,22 @@ jobs:
           # collecté.
           SDK_RC=0
           uv run --with pytest --with-requirements deploy/probe-requirements.txt \
-            python -m pytest tests/test_probe_pilot.py::test_the_agent_address_comes_from_the_real_sdk_wallet tests/test_probe_pilot.py::test_the_account_address_is_never_taken_for_the_agent -q -rs 2>&1 | tee /tmp/pytest-sdk || SDK_RC=$?
+            python -m pytest \
+              tests/test_probe_pilot.py::test_the_agent_address_comes_from_the_real_sdk_wallet \
+              tests/test_probe_pilot.py::test_the_account_address_is_never_taken_for_the_agent \
+              tests/test_wiring_sdk_contract.py::test_a_real_limit_order_carries_the_original_cloid_string \
+              tests/test_wiring_sdk_contract.py::test_a_real_stop_order_carries_the_original_cloid_string \
+              tests/test_wiring_sdk_contract.py::test_a_real_cancel_carries_the_original_cloid_string \
+              tests/test_wiring_sdk_contract.py::test_a_real_market_open_that_opens_is_an_ioc_without_reduce_only \
+              tests/test_wiring_sdk_contract.py::test_a_real_market_open_that_flattens_keeps_side_size_and_reduce_only \
+              tests/test_wiring_sdk_contract.py::test_the_real_translation_never_reads_the_account_nor_market_closes \
+              tests/test_wiring_sdk_contract.py::test_a_real_explicit_price_is_respected \
+              tests/test_wiring_sdk_contract.py::test_without_a_price_the_real_sdk_slippage_rule_is_used \
+              tests/test_wiring_sdk_contract.py::test_the_default_slippage_is_the_one_the_real_sdk_declares \
+              tests/test_wiring_sdk_contract.py::test_a_real_withdrawal_is_delegated_without_transformation \
+              tests/test_wiring_sdk_contract.py::test_a_raw_string_cloid_still_dies_on_the_real_sdk \
+              tests/test_wiring_sdk_contract.py::test_the_cloid_class_is_the_one_the_sdk_ships \
+              -q -rs 2>&1 | tee /tmp/pytest-sdk || SDK_RC=$?
           cat /tmp/pytest-sdk >> /tmp/pytest-out
           # EXÉCUTÉS ET PASSÉS — et le code de sortie de pytest le dit,
           # sans qu'aucun compte de lignes ne serve d'oracle. `0` : les

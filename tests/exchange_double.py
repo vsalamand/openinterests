@@ -394,3 +394,87 @@ def filled(oid, qty, px):
     return {"status": "ok", "response": {"type": "order", "data": {
         "statuses": [{"filled": {"oid": oid, "totalSz": f"{qty}",
                                  "avgPx": px}}]}}}
+
+
+# ============================================================================
+# LA FORME DU SDK, SANS SA PERMISSIVITÉ
+# ============================================================================
+#
+# La doublure ci-dessus accepte une chaîne en `cloid` et un `reduce_only`
+# sur `market_open`. C'est précisément ce qui a masqué DEUX défauts, dont
+# l'un a coûté la campagne `testnet-2026-09-11-02` :
+#
+#     AttributeError: 'str' object has no attribute 'to_raw'
+#     TypeError: Exchange.market_open() got an unexpected keyword
+#               argument 'reduce_only'
+#
+# Elle reste telle quelle : les tests de L1 et L2 l'injectent DIRECTEMENT
+# dans le transport, sans passer par la frontière du câblage, et ils
+# mesurent la sémantique du port, pas le contrat de la bibliothèque.
+#
+# Celle-ci est l'autre moitié : elle refuse ce que le SDK refuse. Elle
+# n'est PAS une seconde description de l'API — les tests marqués
+# `sdk_contract` tiennent la même propriété sur l'objet RÉEL, et c'est eux
+# qui la rendent honnête.
+
+
+class SdkShapedSigner:
+    """Un signataire qui a la FORME du SDK épinglé, et sa sévérité.
+
+    `cloid.to_raw()` lève `AttributeError` sur une chaîne, exactement comme
+    la sérialisation réelle ; `market_open` n'a AUCUN `reduce_only`, donc
+    le lui passer lève `TypeError`. `market_close` et `user_state` sont des
+    pièges : la traduction d'une mise à plat ne doit ni relire la position,
+    ni déléguer le choix du sens.
+    """
+
+    #: Le défaut du SDK, lu sur lui-même par la frontière.
+    DEFAULT_SLIPPAGE = 0.05
+
+    def __init__(self, mid=2541.6, sz_decimals=4):
+        self.wire = []
+        self.mid = mid
+        self.sz_decimals = sz_decimals
+
+    # -- les trois verbes qui exigent un `Cloid` --------------------------
+    def order(self, name, is_buy, sz, limit_px, order_type,
+              reduce_only=False, cloid=None, builder=None):
+        self.wire.append({"verb": "order", "coin": name, "buys": is_buy,
+                          "sz": sz, "px": limit_px, "type": order_type,
+                          "r": reduce_only, "c": cloid.to_raw()})
+        return {"status": "ok"}
+
+    def market_open(self, name, is_buy, sz, px=None,
+                    slippage=DEFAULT_SLIPPAGE, cloid=None, builder=None):
+        """LA SIGNATURE DU SDK, SANS `reduce_only` — c'est tout l'intérêt."""
+        return self.order(name, is_buy, sz,
+                          self._slippage_price(name, is_buy, slippage, px),
+                          {"limit": {"tif": "Ioc"}}, reduce_only=False,
+                          cloid=cloid, builder=builder)
+
+    def cancel_by_cloid(self, name, cloid):
+        self.wire.append({"verb": "cancel", "coin": name,
+                          "c": cloid.to_raw()})
+        return {"status": "ok"}
+
+    # -- ce qui est délégué sans transformation ---------------------------
+    def withdraw_from_bridge(self, amount, destination):
+        self.wire.append({"verb": "withdraw", "amount": amount,
+                          "destination": destination})
+        return {"status": "ok"}
+
+    # -- le calcul du prix agressif, celui du SDK -------------------------
+    def _slippage_price(self, name, is_buy, slippage, px=None):
+        px = self.mid if not px else px
+        px *= (1 + slippage) if is_buy else (1 - slippage)
+        return round(float(f"{px:.5g}"), 6 - self.sz_decimals)
+
+    # -- les deux pièges ---------------------------------------------------
+    def market_close(self, *_a, **_k):
+        raise AssertionError(
+            "`market_close` relit la position et choisit le sens : le "
+            "noyau perdrait l'autorité sur les deux")
+
+    def user_state(self, *_a, **_k):
+        raise AssertionError(
+            "une traduction de forme ne relit pas le compte")
