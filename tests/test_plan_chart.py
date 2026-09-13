@@ -12,6 +12,18 @@ from openinterests.read import load_read
 from openinterests.renderers.plan_chart import (
     plan_chart_html, plan_caption, screenshot_html, _find_chromium)
 
+
+def needs_browser(test):
+    """A render test: it launches a real headless browser (CI-D2).
+
+    ONE decorator carries both the `render` marker and the skip, so the two
+    can never drift apart. The marker lets a recognised engine delivery
+    DESELECT these tests; everywhere else they run, and CI turns any skip
+    into a failure (class V-57)."""
+    return pytest.mark.render(pytest.mark.skipif(
+        _find_chromium() is None, reason="no headless chromium")(test))
+
+
 FIX = Path(__file__).resolve().parent / "fixtures"
 REPO = Path(__file__).resolve().parent.parent
 
@@ -135,7 +147,7 @@ def _busy_state():
     return state
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_no_two_chart_labels_overlap(tmp_path):
     """The reader's standing complaint, finally under test: labels piled on
     each other. Three independent placement systems each de-collided only
@@ -175,7 +187,7 @@ def _assert_no_two_labels_overlap(html):
             assert not overlap, (a["t"], b["t"])
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_screenshot_produces_a_png(tmp_path):
     pytest.importorskip("playwright")
     html = plan_chart_html(_fixture_state_with_candles(), _fixture_read())
@@ -289,7 +301,7 @@ def test_a_state_without_a_profile_draws_none():
     assert _chart_data(plan_chart_html(state, _fixture_read()))["vp"] is None
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_every_position_shows_profit_above_and_risk_below_its_entry(tmp_path):
     """The area IS the semantics: a box on the profit side of the entry is
     profit, whichever way the trade points. Measured, because that is the
@@ -396,7 +408,7 @@ def _label_boxes(html: str):
     return out, plot, tag_y
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_no_label_runs_over_the_price_scale(tmp_path):
     """`right:6px` positions against the WIDGET, which includes the price
     scale — that is how "les étiquettes de droite masquent l'échelle de
@@ -417,7 +429,7 @@ def test_no_label_runs_over_the_price_scale(tmp_path):
             assert b["right"] <= plot + 1, (b, plot)
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_context_reads_down_one_column_on_the_left(tmp_path):
     """"Étiquettes réparties sans cohérence, lecture en zigzag." The rule
     is visible now instead of inferred: the left holds the market (the
@@ -431,7 +443,7 @@ def test_context_reads_down_one_column_on_the_left(tmp_path):
     assert {round(b["x"]) for b in ctx} == {6}
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_no_context_label_is_printed_away_from_its_own_line(tmp_path):
     """The round-3 review found "SL short 63,700" printed against the
     63,300 line. Not cosmetic: a reader who trusts the picture puts the
@@ -447,7 +459,7 @@ def test_no_context_label_is_printed_away_from_its_own_line(tmp_path):
             assert y is not None and abs((b["y"] + b["h"] / 2) - y) <= 22, b
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_no_plan_label_is_printed_away_from_the_price_it_names(tmp_path):
     """The same rule as the context one, on the plan side, where it
     decides more: the number a reader puts their stop at. Measured
@@ -469,7 +481,7 @@ def test_no_plan_label_is_printed_away_from_the_price_it_names(tmp_path):
                                                   l["priceY"])
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_structure_appears_named_or_not_at_all(tmp_path):
     """A context label that yields its row takes its LINE with it. An
     unnamed dotted line is not context, it is clutter: "le label AVWAP
@@ -530,7 +542,7 @@ def test_no_line_paints_a_chip_on_the_price_scale():
     assert "axisLabelVisible: !!" not in html
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_the_poc_outranks_the_rest_of_the_context_for_a_row(tmp_path):
     """When two context labels want the same row one of them yields — and
     the first time, an AVWAP fifty dollars away pushed out the POC. A
@@ -546,7 +558,7 @@ def test_the_poc_outranks_the_rest_of_the_context_for_a_row(tmp_path):
     assert not any(t.startswith("AVWAP") for t in texts), texts
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_the_value_area_edge_is_named_when_price_sits_on_it(tmp_path):
     """V-87 — "VAH non étiqueté alors que le standard est POC+VAH+VAL",
     three rounds, two voices independently on the last one. The cause was a
@@ -581,7 +593,7 @@ def _assert_the_badge_row_keeps_its_gutter(state, book, must_occur=True):
     return on_row
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_no_plan_label_crowds_the_price_badge_on_its_own_row(tmp_path):
     """The most repeated shape of round 15 — five occurrences in one round,
     filed by every voice since 2026-08-05: `LONG 64,900` against the badge
@@ -630,7 +642,7 @@ def test_no_plan_label_crowds_the_price_badge_on_its_own_row(tmp_path):
         assert b["right"] <= plot - 24, (b["t"], b["right"], plot)
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_a_waiting_order_draws_a_line_or_draws_nothing(tmp_path):
     """"Tiret gris orphelin après chaque pastille" / "points parasites « . »
     isolés après les deux pastilles WAITING" — two voices, one round, both
@@ -663,7 +675,7 @@ def test_a_waiting_order_draws_a_line_or_draws_nothing(tmp_path):
         assert abs(pill["cy"] - mine[0]["y0"]) < 1, (pill, mine[0])
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_a_box_fill_carries_its_colour_and_not_only_its_border(tmp_path):
     """"Remplissage des boîtes rouges quasi invisible sur fond sombre
     mobile, seul le contour dashed les délimite" — three voices, round 15,
@@ -695,7 +707,7 @@ def test_a_box_fill_carries_its_colour_and_not_only_its_border(tmp_path):
     assert min(wait) >= 0.17, wait
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_the_value_area_survives_until_both_its_edges_yield(tmp_path):
     """VAH and VAL name ONE region. Attaching it to each label deleted the
     whole shading the moment either one lost its row, leaving the other
@@ -738,7 +750,7 @@ def test_a_branch_under_the_minimum_is_flagged_on_the_picture_too():
     assert "observation only" in cap        # and the caption agrees
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_an_entry_line_never_wears_the_stop_colour(tmp_path):
     """Round-5 review: "ligne d'entrée SHORT rouge, identique au code
     stop — en 2 secondes on peut lire 63,700 comme un stop". Green and
@@ -792,7 +804,7 @@ def test_a_filled_position_shows_what_it_is_doing():
     assert d["positions"][1]["pnl"] == ""          # nothing is carried yet
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_a_positions_own_labels_never_crowd_its_entry(tmp_path):
     """Round-5, ETH chart: "ligne SHORT, VAH, bas de la boîte rouge et
     l'étiquette s'empilent sur ~10 px". A position's stop can sit a few
@@ -850,7 +862,7 @@ def test_the_header_says_what_its_timestamp_is_the_time_of():
     assert "as of " in head(book) and "plan of" not in head(book)
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_the_footer_stays_one_line(tmp_path):
     """The footer carries the rule that decides whether a wick counts, in a
     36px band above the time axis. An extra clause wrapped it to two lines
@@ -873,7 +885,7 @@ def test_the_footer_stays_one_line(tmp_path):
     assert h <= 36, h
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_a_waiting_order_is_drawn_as_the_legend_says(tmp_path):
     """The footer legend says "dashed = order waiting", and something on
     the picture must actually be dashed — the fade that softened the entry
@@ -900,7 +912,7 @@ def test_a_waiting_order_is_drawn_as_the_legend_says(tmp_path):
     assert len(L["boxes"]) == 4, L["boxes"]
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_the_risk_box_reads_without_swallowing_the_live_price(tmp_path):
     """Two closed findings pull against each other, and this one MEASURES
     the trade instead of asserting a constant back to itself.
@@ -976,7 +988,7 @@ def test_the_risk_box_reads_without_swallowing_the_live_price(tmp_path):
     # recorded.
     assert probe["best"] >= 60, probe
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_the_book_chart_draws_what_it_can_read_and_counts_the_rest(tmp_path):
     """Measured, not guessed: the plan space holds three position boxes
     at a phone's width, and from the fourth the entry pills spill into
@@ -1012,7 +1024,7 @@ def test_the_book_chart_draws_what_it_can_read_and_counts_the_rest(tmp_path):
     assert "not drawn" not in small.split("<footer>")[1].split("</footer>")[0]
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_the_ratio_is_not_the_smallest_text_on_the_chart(tmp_path):
     """V-86, the most repeated finding of round 16: six filings, both
     voices, all four charts — "ratios trop fins/petits sur mobile
@@ -1035,7 +1047,7 @@ def test_the_ratio_is_not_the_smallest_text_on_the_chart(tmp_path):
         assert r["size"] >= min(p["size"] for p in prices), (r, prices)
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_two_cards_close_in_price_keep_their_boxes_apart(tmp_path):
     """V-89, both voices, both books: "boîtes WAITING trop serrées /
     superposées quand deux cartes sont proches". When two cards sit close
@@ -1065,7 +1077,7 @@ def test_two_cards_close_in_price_keep_their_boxes_apart(tmp_path):
     assert min(b["y0"] for b in right) < max(b["y1"] for b in left)
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_no_stub_survives_beside_an_entry_pill(tmp_path):
     """"Tiret gris orphelin après la pastille", round 16, in its new form:
     there is no pending line any more, but the entry is still drawn — it
@@ -1090,7 +1102,7 @@ def test_no_stub_survives_beside_an_entry_pill(tmp_path):
         assert stub <= 0 or stub >= 14, (pill["text"], stub)
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_the_book_chart_never_drops_what_is_carried(tmp_path):
     """The cap keeps the nearest three, and "nearest" alone would drop a
     position that filled far from spot in favour of three waiting orders
@@ -1112,7 +1124,7 @@ def test_the_book_chart_never_drops_what_is_carried(tmp_path):
     assert len(pills) == 3, pills
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_an_entry_pill_fits_its_cell_at_six_figures(tmp_path):
     """BTC crossed 100k and the pill's escape hatch was dead: `short_txt`
     has been the SAME STRING as `entry_txt` since the pill became
@@ -1142,7 +1154,7 @@ def test_an_entry_pill_fits_its_cell_at_six_figures(tmp_path):
         assert pill["text"].startswith(("IN ", "WAITING ")), pill
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_no_label_is_truncated_by_its_own_box(tmp_path):
     """Round 7, filed GRAVE: "0.3R · under the 2…" and "1.5R · under the
     2…" — my own text from an hour earlier, clipped by the cell it sits
@@ -1171,7 +1183,7 @@ def test_no_label_is_truncated_by_its_own_box(tmp_path):
             assert l["x"] + l["w"] <= l["cellX"] + l["cellW"] + 1, (n, l)
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_every_ratio_is_printed_once_and_on_its_target(tmp_path):
     """Round 7: "ratio 0.3R du long illisible face à une boîte de stop
     disproportionnée" — a branch whose profit box is too short to hold the
@@ -1197,7 +1209,7 @@ def test_every_ratio_is_printed_once_and_on_its_target(tmp_path):
         assert mine[0]["text"] not in tgt[0]["text"]
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_a_price_carried_by_two_roles_wears_one_colour(tmp_path):
     """V-85, Vincent's arbitration (2026-08-08) on a real conflict between
     two closed rows. "Every box names its own risk edge" cannot yield —
@@ -1223,7 +1235,7 @@ def test_a_price_carried_by_two_roles_wears_one_colour(tmp_path):
     assert solo and all(l["color"] != "#d8d4cc" for l in solo), solo
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_a_target_near_the_frame_does_not_stack_its_ratio_on_its_price(tmp_path):
     """The ratio insets from the BOX EDGE so its padding is exact — but a
     target inside the frame and thirty pixels from it still has its LABEL
@@ -1245,7 +1257,7 @@ def test_a_target_near_the_frame_does_not_stack_its_ratio_on_its_price(tmp_path)
             assert not overlap, (a["text"], b["text"])
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_a_roomy_ratio_sits_inside_its_profit_box(tmp_path):
     """"Libellé 2.6R détaché de sa boîte, près du bord bas de l'écran"
     (round 10). Placed unconditionally on the far side of the target, the
@@ -1266,7 +1278,7 @@ def test_a_roomy_ratio_sits_inside_its_profit_box(tmp_path):
         assert lo <= l["cy"] <= hi, (l["text"], l["cy"], lo, hi)
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_a_two_card_book_keeps_the_full_entry_pill(tmp_path):
     """The short form exists for a pill that would run over the price
     scale. Measured against the CELL instead of the space actually left,
@@ -1293,7 +1305,7 @@ def test_a_two_card_book_keeps_the_full_entry_pill(tmp_path):
     assert other.startswith("WAITING SHORT") and "63,000" in other
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_a_three_card_book_still_says_which_are_open(tmp_path):
     """V-68 was filed on a THREE-card book — a filled long reading
     `LONG 64,900` let a reviewer infer a waiting order from the price and
@@ -1327,7 +1339,7 @@ def test_a_three_card_book_still_says_which_are_open(tmp_path):
         assert b["x"] >= lo - 1 and b["x"] + b["w"] <= lo + cell + 1, b
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_a_sub_minimum_ratio_is_not_red_inside_a_green_box(tmp_path):
     """Round 11: "label rouge « 0.3R · below 2R » placé dans la boîte
     verte du long, couleur contradictoire" — caused by moving the ratio
@@ -1340,7 +1352,7 @@ def test_a_sub_minimum_ratio_is_not_red_inside_a_green_box(tmp_path):
     assert warn[0]["color"] == "#e0a458", warn[0]     # amber, not loss red
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_a_clipped_box_does_not_pretend_its_edge_is_the_target(tmp_path):
     """Round 12: "boîte +15.8R tronquée : cible 57,759 hors cadre, le bas
     de boîte se lit comme la cible". A leg that runs off the frame is
@@ -1396,7 +1408,7 @@ def test_the_header_carries_the_timeframe_and_the_axis_precision():
         assert "." not in px, head
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_a_losing_position_is_not_coloured_like_a_winning_one(tmp_path):
     """V-40/V-54, filed twice: `-0.6R` printed inside a GREEN label is a
     contradiction the eye resolves the wrong way. Closed twice with prose
@@ -1432,7 +1444,7 @@ def test_the_footer_explains_a_dash_only_when_one_is_drawn():
     assert "red = to the stop" in foot(held)  # what a box means always stays
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_a_waiting_order_alone_in_the_book_sits_on_its_own_level(tmp_path):
     """The pill used to be pushed to the LEFT of the plan space when the
     book held one card — floating over the candles, naming nothing, and
@@ -1456,7 +1468,7 @@ def test_a_waiting_order_alone_in_the_book_sits_on_its_own_level(tmp_path):
     assert pill[0]["x"] >= L["planX"] - 1, (pill[0], L["planX"])
 
 
-@pytest.mark.skipif(_find_chromium() is None, reason="no headless chromium")
+@needs_browser
 def test_every_box_names_its_own_risk_edge(tmp_path):
     """The V-09 merge rule was right about a pile-up at ONE anchor and
     wrong about this: on a range plan the long's stop IS the short's
