@@ -16,7 +16,7 @@ from openinterests.research.machine import execution
 from openinterests.research.machine.execution import ExecutionRefusal
 from openinterests.research.machine.l4 import publication as P
 from openinterests.research.machine.l4 import registry as R
-from tests.l4_fs_double import LEVE, SUSPEND, FsyncDouble
+from tests.l4_fs_double import LEVE, PASSE, SUSPEND, FsyncDouble
 
 PROCESSUS = Path(__file__).resolve().parent / "l4_publisher_process.py"
 QUAND = "2026-09-13T08:00:00Z"
@@ -271,91 +271,6 @@ def test_outside_its_window_nothing_is_written(tmp_path):
         publieur.close()
 
 
-def test_resume_republishes_through_the_same_procedure(tmp_path, monkeypatch):
-    """LA REPRISE NE REPUBLIE JAMAIS SUR SIMPLE RELECTURE : elle repasse
-    par `publish`, donc par *(a)–(c)*."""
-    publieur = _publieur(tmp_path)
-    decision = _decide(publieur)
-    monkeypatch.setattr(R, "write_durably",
-                        lambda *a, **k: (_ for _ in ()).throw(OSError("x")))
-    publieur.publish(decision)
-    monkeypatch.undo()
-    assert _publiees(publieur.path) == []
-
-    # Le brisé a GARDÉ son verrou : un processus neuf est la seule suite.
-    # On le relâche ici explicitement — c'est ce qu'un vrai redémarrage
-    # fait en mourant, et rien d'autre ne le rend.
-    publieur._writer.close()
-    repris = _publieur(tmp_path)
-    try:
-        rendus = repris.resume([decision])
-        assert [r["resultat"] for r in rendus] == [P.PUBLIEE]
-        assert len(_publiees(repris.path)) == 1
-    finally:
-        repris.close()
-
-
-def test_resume_does_not_republish_an_already_published_decision(tmp_path):
-    publieur = _publieur(tmp_path)
-    try:
-        decision = _decide(publieur)
-        publieur.publish(decision)
-        assert publieur.resume([decision]) == []
-        assert len(_publiees(publieur.path)) == 1
-    finally:
-        publieur.close()
-
-
-def test_resume_outside_the_window_writes_no_line(tmp_path):
-    publieur = _publieur(tmp_path)
-    decision = _decide(publieur)
-    publieur.close()
-    tardif = _publieur(tmp_path, quand="2026-09-14T00:00:01Z")
-    try:
-        avant = tardif.path.read_text(encoding="utf-8")
-        rendus = tardif.resume([decision])
-        assert [r["resultat"] for r in rendus] == [P.ABSENTE]
-        assert "expirée" in rendus[0]["why"]
-        assert tardif.path.read_text(encoding="utf-8") == avant
-    finally:
-        tardif.close()
-
-
-def test_resume_on_an_undetermined_journal_repairs_nothing(tmp_path):
-    publieur = _publieur(tmp_path)
-    decision = _decide(publieur)
-    publieur.close()
-    publieur.path.write_text(
-        publieur.path.read_text(encoding="utf-8") + "pas du json\n",
-        encoding="utf-8")
-    tardif = _publieur(tmp_path)
-    try:
-        with pytest.raises(ExecutionRefusal, match="aucune réparation"):
-            tardif.resume([decision])
-    finally:
-        tardif.close()
-
-
-# ============================================================================
-# CE QUE L'ÉCRIVAIN N'EXPOSE PAS
-# ============================================================================
-
-def test_the_writer_has_no_public_direct_write_path(tmp_path):
-    """UN APPELANT QUI POURRAIT `append` LUI-MÊME écrirait une décision
-    sans jamais la publier, et un lecteur la prendrait pour durable sur sa
-    seule visibilité."""
-    publieur = _publieur(tmp_path)
-    try:
-        publics = [n for n in dir(publieur) if not n.startswith("_")]
-        assert "append" not in publics
-        assert not [n for n in publics
-                    if isinstance(getattr(publieur, n, None), R.Writer)]
-        assert set(publics) >= {"decide", "publish", "resume", "close",
-                                "broken", "path"}
-    finally:
-        publieur.close()
-
-
 def test_the_l1_primitives_are_imported_never_recopied():
     """Deux primitives, un seul endroit chacune. `sync_directory` porte une
     raison que personne ne doit réécrire."""
@@ -439,5 +354,171 @@ def test_closing_that_descriptor_does_not_release_the_lock(tmp_path):
                                  / "l4_second_writer.py"), str(publieur.path)],
             capture_output=True, text=True, timeout=30)
         assert second.returncode == 3, second.stderr
+    finally:
+        publieur.close()
+
+
+# ============================================================================
+# LE CONTRAT CONSOLIDÉ — ce que `publish` exige, et ce qui brise l'écrivain
+# ============================================================================
+
+@pytest.mark.parametrize("absent", P.PUBLIABLE)
+def test_publishing_without_a_mandatory_field_is_refused_before_any_sync(
+        tmp_path, absent, monkeypatch):
+    """LE DÉFAUT QUE LE GARDE DE `decide` NE COUVRAIT PAS.
+
+    `sha` naît de l'écriture de la décision, donc APRÈS `decide` : il
+    n'était nulle part exigé, et `publish` mourait sur un `KeyError` nu —
+    exactement ce que ce garde existe pour éviter, un champ plus loin.
+
+    Le refus tombe AVANT *(a)* : aucune synchronisation n'est tentée, et
+    l'écrivain n'est pas brisé, parce que rien n'a échoué.
+    """
+    publieur = _publieur(tmp_path)
+    try:
+        decision = _decide(publieur)
+        tronquee = {k: v for k, v in decision.items() if k != absent}
+        appels = FsyncDouble(PASSE)
+        monkeypatch.setattr(execution.os, "fsync", appels)
+        avant = publieur.path.read_text(encoding="utf-8")
+        with pytest.raises(ExecutionRefusal) as leve:
+            publieur.publish(tronquee)
+        monkeypatch.undo()
+        assert absent in str(leve.value)
+        assert appels.appels == 0, "une synchronisation a été tentée"
+        assert publieur.path.read_text(encoding="utf-8") == avant
+        assert _publiees(publieur.path) == []
+        assert publieur.broken is None, "rien n'a échoué : rien n'est brisé"
+    finally:
+        publieur.close()
+
+
+class _DecisionPiegee(dict):
+    """Une décision qui lève au moment où la ligne se construit.
+
+    Elle passe tous les contrôles — les champs sont là — puis casse APRÈS
+    *(a)* et *(b)*. C'est le seul moyen d'exercer la construction elle-même.
+    """
+
+    def __init__(self, source, sur):
+        super().__init__(source)
+        self._sur = sur
+
+    def __getitem__(self, cle):
+        if cle == self._sur:
+            raise RuntimeError(f"lecture de {cle!r} impossible")
+        return super().__getitem__(cle)
+
+
+def test_a_raise_while_building_the_line_goes_through_the_same_contract(
+        tmp_path):
+    """HORS DE LA CAPTURE, L'ÉCRIVAIN SE CROYAIT SAIN.
+
+    La construction de la ligne était entre les deux `try` : une levée n'y
+    passait pas par la relecture, `_brise` n'était jamais posé, et une
+    publication venait pourtant d'échouer. Elle est maintenant DANS la
+    capture, et suit le même contrat que l'écriture.
+    """
+    publieur = _publieur(tmp_path)
+    try:
+        decision = _decide(publieur)
+        piegee = _DecisionPiegee(decision, "nonce")
+        rendu = publieur.publish(piegee)
+        assert rendu["resultat"] == P.ABSENTE
+        assert publieur.broken, "l'écrivain se croit sain"
+        assert "publication levée" in publieur.broken
+        assert _publiees(publieur.path) == []
+    finally:
+        publieur._writer.close()
+
+
+def test_a_failed_decision_write_breaks_the_writer_and_propagates(tmp_path,
+                                                                  monkeypatch):
+    """MÊME RESSOURCE, MÊME DISCIPLINE.
+
+    `decide` écrit dans le même journal avec la même primitive : une panne
+    y laisse le même risque de fin déchirée. L'erreur remonte — rien ne
+    continue derrière elle — ET l'écrivain s'arrête.
+    """
+    publieur = _publieur(tmp_path)
+    try:
+        monkeypatch.setattr(R, "write_durably",
+                            lambda *a, **k: (_ for _ in ()).throw(
+                                OSError("disque plein")))
+        with pytest.raises(OSError, match="disque plein"):
+            publieur.decide(DECISION)
+        monkeypatch.undo()
+        assert publieur.broken, "l'écrivain se croit sain"
+        assert "écriture de la décision" in publieur.broken
+        with pytest.raises(ExecutionRefusal, match="écrivain brisé"):
+            publieur.decide(DECISION)
+    finally:
+        publieur._writer.close()
+
+
+def test_the_two_contracts_are_nested_not_duplicated(tmp_path):
+    """UN SEUL CONTRÔLE, DEUX PORTÉES. `PUBLIABLE` contient `DECISION` :
+    deux listes indépendantes divergeraient le jour où l'une changerait."""
+    assert set(P.DECISION) < set(P.PUBLIABLE)
+    assert set(P.PUBLIABLE) - set(P.DECISION) == {"sha"}
+
+
+def test_a_decision_absent_from_the_journal_is_not_published(tmp_path,
+                                                             monkeypatch):
+    """PUBLIER CE QUE LE JOURNAL NE PORTE PAS lierait la ligne `publiée` à
+    un acte que personne ne peut relire. Le refus précède *(a)* : on ne
+    synchronise pas pour une décision qui n'existe pas."""
+    publieur = _publieur(tmp_path)
+    try:
+        decision = _decide(publieur)
+        inventee = {**decision, "sha": "f" * 64}
+        appels = FsyncDouble(PASSE)
+        monkeypatch.setattr(execution.os, "fsync", appels)
+        with pytest.raises(ExecutionRefusal, match="absente du journal"):
+            publieur.publish(inventee)
+        monkeypatch.undo()
+        assert appels.appels == 0, "une synchronisation a été tentée"
+        assert _publiees(publieur.path) == []
+        assert publieur.broken is None
+    finally:
+        publieur.close()
+
+
+def test_a_journal_that_is_not_intact_is_not_published_either(tmp_path,
+                                                              monkeypatch):
+    """Et si le journal ne se lit plus, on ne publie pas non plus : la
+    ligne se rattacherait à une chaîne qu'aucun lecteur ne peut suivre."""
+    publieur = _publieur(tmp_path)
+    try:
+        decision = _decide(publieur)
+        publieur.path.write_text(
+            publieur.path.read_text(encoding="utf-8") + "pas du json\n",
+            encoding="utf-8")
+        appels = FsyncDouble(PASSE)
+        monkeypatch.setattr(execution.os, "fsync", appels)
+        with pytest.raises(ExecutionRefusal, match="avant publication"):
+            publieur.publish(decision)
+        monkeypatch.undo()
+        assert appels.appels == 0
+    finally:
+        publieur._writer.close()
+
+
+# ============================================================================
+# CE QUE L'ÉCRIVAIN N'EXPOSE PAS
+# ============================================================================
+
+def test_the_writer_has_no_public_direct_write_path(tmp_path):
+    """UN APPELANT QUI POURRAIT `append` LUI-MÊME écrirait une décision
+    sans jamais la publier, et un lecteur la prendrait pour durable sur sa
+    seule visibilité."""
+    publieur = _publieur(tmp_path)
+    try:
+        publics = [n for n in dir(publieur) if not n.startswith("_")]
+        assert "append" not in publics
+        assert not [n for n in publics
+                    if isinstance(getattr(publieur, n, None), R.Writer)]
+        assert set(publics) >= {"decide", "publish", "close",
+                                "broken", "path"}
     finally:
         publieur.close()

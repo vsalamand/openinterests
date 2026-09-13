@@ -811,8 +811,8 @@ MUTATIONS = [
 
     {"property": "L4", "file": Q,
      "what": "le nonce de la publication est régénéré",
-     "old": """                 "nonce": decision["nonce"], "decision_sha256": decision["sha"]}""",
-     "new": """                 "nonce": "autre", "decision_sha256": decision["sha"]}"""},
+     "old": """                     "nonce": decision["nonce"],""",
+     "new": """                     "nonce": "autre","""},
 
     {"property": "L4", "file": Q,
      "what": "l'écrivain brisé écrit encore",
@@ -834,25 +834,34 @@ MUTATIONS = [
      "new": """        if False:"""},
 
     {"property": "L4", "file": Q,
-     "what": "hors fenêtre, la reprise publie quand même",
-     "old": """            if not _dans_la_fenetre(decision, self._now()):""",
-     "new": """            if False:"""},
+     "what": "publish accepte une décision sans `sha`",
+     "old": """        manquants = _manquants(decision, PUBLIABLE)""",
+     "new": """        manquants = _manquants(decision, DECISION)"""},
 
     {"property": "L4", "file": Q,
-     "what": "la reprise republie une décision déjà publiée",
-     "old": """            if (decision["intention_id"], decision["nonce"]) in publiees:""",
-     "new": """            if False:"""},
+     "what": "une levée pendant la construction échappe au contrat",
+     "old": """        except Exception as exc:                # noqa: BLE001""",
+     "new": """        except OSError as exc:                  # noqa: BLE001"""},
 
     {"property": "L4", "file": Q,
-     "what": "la reprise répare un journal indéterminé au lieu de refuser",
-     "old": """        if etat["verdict"] == registry.INDETERMINE:
-            raise ExecutionRefusal(""",
-     "new": """        if False:
-            raise ExecutionRefusal("""},
+     "what": "une décision absente du journal est publiée quand même",
+     "old": """        if not any(l.get("sha") == decision["sha"]""",
+     "new": """        if False and any(l.get("sha") == decision["sha"]"""},
+
+    {"property": "L4", "file": Q,
+     "what": "un journal non intact est publié quand même",
+     "old": '        if etat["verdict"] != registry.INTACT:',
+     "new": "        if False:"},
+
+    {"property": "L4", "file": Q,
+     "what": "une panne d'écriture de décision ne brise plus l'écrivain",
+     "old": ('            self._brise = f"écriture de la décision '
+             'levée ({exc})"'),
+     "new": "            pass"},
 
     {"property": "L4", "file": Q,
      "what": "une décision sans fenêtre est publiable",
-     "old": """        manquants = [c for c in DECISION if c not in decision]""",
+     "old": """        manquants = _manquants(decision, DECISION)""",
      "new": """        manquants = []"""},
 
     # ------------------------------------------------------------------

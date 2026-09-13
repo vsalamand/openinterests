@@ -1,7 +1,7 @@
 ---
-resultat_executable: Une décision n'est lisible comme durable que par sa ligne `publiée`, et l'échec de durabilité de cette ligne arrête l'écrivain sans invalider la décision.
+resultat_executable: Une décision n'est publiée que si le journal la porte intacte, une seule ligne prouve sa durabilité, et tout échec arrête l'écrivain sans lui rendre son verrou.
 source_autoritative: docs/MACHINE-V2.md
-lignes_production_estimees: 284
+lignes_production_estimees: 298
 branches_non_nominales: 6
 budget_semantique: 4
 ---
@@ -46,6 +46,14 @@ constatés (`_constate`), la **reprise par la même procédure** (`resume`),
 et le **refus de toute écriture après rupture** appliqué aussi à la
 décision. Résultat exécutable identique, fichiers de la liste, plafond de
 300 tenu.
+
+**Puis 284, puis mesuré 298 après la coupe.** Le correctif du contrat
+(constats QA Q1, Q2, Q5, Q6) et l'**appariement décision ↔ journal**
+portaient le paquet à 337, au-dessus du plafond. Vincent a refusé de le
+relever. La coupe annoncée sort donc `resume` — 22 lignes de code, 4 tests,
+3 mutations — vers la **livraison B**, et A garde toutes les garanties de
+la publication initiale, appariement compris. Les répétitions documentaires
+ont été retirées ; aucune explication utile ne l'a été.
 
 **Puis mesuré 284.** Troisième chiffre, deux causes, toutes deux venues de
 la revue : le **descripteur propre au publieur** (`_fsync_du_fichier`, qui
@@ -130,11 +138,11 @@ l'identique. Un nonce régénéré ferait deux identités d'un même acte.
    *(a)* : la garantie porte sur les deux.
 4. **`fsync` de `publiée` *(c)* qui lève après visibilité** — publication
    VALABLE, écrivain BRISÉ. Deux conséquences, deux tests.
-5. **Reprise avec une décision non publiée** — elle **repasse par la même
-   procédure *(a)–(c)***, création du fichier comprise. La **fenêtre est
-   celle de la décision**, et le temps est **injecté** : hors fenêtre,
-   **aucune ligne** n'est écrite, la décision expire. **Le récepteur ne
-   réécrit jamais une décision.**
+5. **La décision n'est pas au journal, ou le journal n'est pas intact** —
+   refus **avant *(a)*** : publier ce que le journal ne porte pas lierait
+   la ligne `publiée` à un acte que personne ne peut relire. Aucune
+   synchronisation n'est tentée, et l'écrivain n'est pas brisé : rien n'a
+   échoué.
 6. **`publiée` d'empreinte discordante** — sans effet : elle ne vaut pas
    publication, et aucune consommation ne suit.
 
@@ -191,7 +199,22 @@ l'échec de *(c)* ; le refus de republier sur simple relecture.
 **Ce qui ne bouge pas** : **L1–L3 inchangés octet pour octet** ; T1a et
 T1b-i ne sont pas retouchés, seulement importés.
 
+## La limitation d'A, nommée
+
+**Aucun mécanisme de reprise n'est disponible avant B.** Si le processus
+meurt entre *(a)* et *(c)*, la décision **reste enregistrée au journal,
+chaînée et relisible** — elle n'est pas perdue. Ce qui manque est sa ligne
+`publiée` : elle est donc **non consommable**, et le restera jusqu'à ce
+que `resume` existe (livraison B) ou qu'un opérateur la reprenne par une
+nouvelle décision.
+
+Dire « perdue » serait faux et dangereux : un opérateur qui le croirait
+pourrait décider une seconde fois du même acte, et le journal porterait
+deux décisions pour une intention.
+
 **Dette nommée, checkpoint de fermeture :**
+- *La reprise est la livraison B*, et elle seule : `resume`, ses quatre
+  tests et ses trois mutations. A ne la porte pas, et le dit.
 - *Rien ne consomme encore une décision publiée.* La machine d'état,
   l'unicité et l'ancrage L1 sont **T2**. Une décision durable et publiée
   n'autorise toujours aucun ordre : la dette est inerte, pas ouverte.
@@ -212,8 +235,9 @@ T1b-i ne sont pas retouchés, seulement importés.
 5. **… ET l'écrivain se déclare brisé** — toute écriture ultérieure de
    cette instance est refusée. **Test séparé du 4** : le 4 passerait encore
    si l'écrivain continuait, et c'est précisément ce qu'on refuse.
-6. **La reprise ne republie jamais sur simple relecture** — elle repasse
-   par *(a)–(c)*, ou la décision expire.
+6. **Une décision absente du journal, ou un journal non intact, ne sont
+   pas publiés** — refus avant *(a)*, compteur de `fsync` à zéro, journal
+   inchangé, écrivain non brisé.
 7. **`publiée` d'empreinte discordante ne vaut pas publication.**
 8. **Un lecteur d'un autre processus ne voit « durable » que par
    `publiée`** — deux processus réels.
@@ -228,6 +252,9 @@ T1b-i ne sont pas retouchés, seulement importés.
     toujours refusé, et toute écriture de l'instance brisée aussi.
 12. **Hors fenêtre, aucune ligne** — temps injecté, journal inchangé
     octet pour octet.
+12bis. **Une levée PENDANT la construction de la ligne passe par le même
+    contrat** — `_brise` posé, état relu. Hors de la capture, l'écrivain
+    se croyait sain alors qu'une publication venait d'échouer.
 13. **Le nonce de `publiée` est celui de la décision.**
 14. **Chaque champ obligatoire absent est refusé SÉPARÉMENT** — refus
     **nommé**, tombant **avant la première écriture** : le journal ne bouge
