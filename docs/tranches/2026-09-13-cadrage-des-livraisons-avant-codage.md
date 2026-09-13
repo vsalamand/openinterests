@@ -152,6 +152,49 @@ doivent dire la même chose, ou vérifient qu'un fait n'est dit qu'une fois.
 Un test de contenu — « le fichier contient la phrase X » — casserait à la
 première reformulation légitime sans rien attester.
 
+## Un défaut que le changement de procédure a rendu permanent
+
+Le contrat prescrit désormais `gh run watch`. Or
+`tests/test_await_run.py` comptait ses guetteurs restants avec
+`pgrep -f "gh run watch"` — **sans identifiant de run**, donc sur toute la
+machine. Un `gh run watch` légitime lancé à côté, exactement ce que le
+contrat demande de faire pour attendre une livraison, faisait tomber
+**cinq scènes d'un coup**, sur un tout autre sujet que ce qu'elles
+mesurent.
+
+Ce n'est pas une coïncidence : sans cette correction, le défaut se
+déclencherait à chaque préflight local mené pendant une attente de CI.
+
+**Correction** : le motif porte l'identifiant du run de la scène. Ce que
+le test doit prouver est qu'aucun guetteur **qu'il a lui-même fait
+naître** ne survit ; un guetteur d'un autre run n'est pas son sujet.
+
+**Preuve directe, pas par raisonnement** : les six scènes passent
+**pendant qu'un `gh run watch` réel tourne** — la condition précise qui en
+cassait cinq. Coût : zéro ligne de production, `tests/` n'entrant pas dans
+le compte.
+
+**Dette nommée, non corrigée ici.** `scripts/ci/await_run.sh:120` porte la
+même ligne et rend le même compte global dans son rapport final. Elle
+n'est pas touchée : le script **n'est plus la procédure**, cette ligne est
+un rapport et non un verdict, et la corriger ferait passer au-dessus de
+zéro une livraison déclarée à zéro ligne de production. **Checkpoint de
+fermeture** : le retrait du script, quand plus rien ne l'invoque.
+
+## Le manifeste historique
+
+`tests/HISTORICAL-MANIFEST.json` porte l'empreinte de la composition de
+`tests/`. Ajouter `tests/test_livraison_autorite.py` la change ;
+`test_scope.sh` bascule alors en `full` en disant « manifeste périmé » —
+il échoue fermé, c'est correct — et **vingt-six scènes qui vérifient la
+RAISON de la décision tombent**. Une seule cause, vingt-sept chutes.
+
+Seule l'empreinte concernée est patchée ; le manifeste n'est jamais
+régénéré ici, ce qui perdrait des ancrages. À l'intégration de `main`, la
+ligne était en conflit et **aucun des deux côtés n'était juste** : l'arbre
+fusionné porte les deux fichiers de test neufs. Elle a été recalculée sur
+l'arbre réel, pas choisie.
+
 ## Règle d'arrêt
 
 Si l'absorption exigeait de modifier un plafond, de créer une règle
@@ -163,7 +206,7 @@ nécessaire.
 
 | grandeur | estimé | mesuré | marge sous le plafond |
 |---|---|---|---|
-| `lignes_production_estimees` | 0 | **0** | 300 sur 300 |
+| `lignes_production_estimees` | 0 | **0**, confirmé sur le diff final | 300 sur 300 |
 | `branches_non_nominales` | 1 | **1** | 7 sur 8 |
 | `budget_semantique` | 2 | à relever à la clôture | 4 sur 6 |
 
