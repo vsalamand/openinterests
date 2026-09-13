@@ -53,7 +53,9 @@ def test_a_reviewer_that_dies_blocks_instead_of_passing(capsys):
         raise RuntimeError("api down")
 
     rc = qa.run_qa(call=boom, diff="+ du code", out=print)
-    assert rc == 1
+    # 2 ET NON 1 : une panne n'est pas un BLOCK sur le code, et elle n'est
+    # toujours pas verte (sorties distinguées, 2026-09-13).
+    assert rc == 2
     assert "GATE INDISPONIBLE" in capsys.readouterr().out
 
 
@@ -158,10 +160,11 @@ def test_a_git_failure_blocks_instead_of_reading_as_an_empty_diff(capsys):
 
     rc = qa.run_qa(base="nope", call=lambda _p, _b: "VERDICT: PASS",
                    diff=None, out=print)
-    # Sans le correctif : rc == 0 (diff vide -> PASS).
-    assert rc == 1
+    # Sans le correctif : rc == 0 (diff vide -> PASS). Et ce n'est pas un
+    # BLOCK sur le code : rien n'a été jugé, donc 2.
+    assert rc == 2
     said = capsys.readouterr().out
-    assert "BLOQUE" in said and "git" in said
+    assert "QA: INCOMPLET" in said and "git" in said
 
 
 def test_git_failure_is_distinguished_from_a_genuinely_empty_diff():
@@ -225,7 +228,7 @@ def test_an_empty_answer_is_named_a_TOOLING_failure_not_a_verdict(capsys):
     rc = qa.run_qa(call=lambda _p, _b: qa.EMPTY_ANSWER,
                    diff="+ x", out=print)
     said = capsys.readouterr().out
-    assert rc == 1                                  # ça bloque, c'est juste
+    assert rc == 2                    # non vert, et pas un BLOCK sur le code
     assert "GATE INDISPONIBLE" in said              # mais ça se DIT
     assert "VIDE" in said
 
@@ -525,8 +528,8 @@ def test_the_fetch_retries_the_transient_that_killed_a_round():
                      if not ln.lstrip().startswith("#"))
     assert "_fetch()" in code and "_fetch main" in code
     assert "-ge 3" in code, "le rejeu doit être BORNÉ"
-    # et un échec définitif sort toujours en erreur
-    assert 'echo "fetch main failed"; exit 1' in code
+    # et un échec définitif sort toujours en erreur — 2, rien n'a été jugé
+    assert 'echo "fetch main failed"; exit 2' in code
 
 
 def test_the_gate_never_falls_back_to_a_more_expensive_model():
@@ -561,8 +564,8 @@ def test_a_model_failure_blocks_instead_of_buying_another_one():
     rc = qa.run_qa(diff="--- a/x\n+++ b/x\n@@\n+ligne\n", call=dead,
                    out=lines.append)
     text = "\n".join(lines)
-    assert rc == 1, text
-    assert qa.BLOCK in text
+    assert rc == 2, text
+    assert qa.PANNE_API in text
     assert len(calls) == 1, "le gate a réessayé avec un autre modèle"
 
 
@@ -718,8 +721,8 @@ def test_an_empty_answer_is_still_a_block():
     dit = []
     code = qa.run_qa(call=lambda _p, _b: qa.EMPTY_ANSWER,
                      diff=_fake_diff([("a.py", 500)]), out=dit.append)
-    assert code == 1
-    assert f"QA: {qa.BLOCK}" in "\n".join(dit)
+    assert code == 2
+    assert "QA: INCOMPLET" in "\n".join(dit)
 
 
 def test_one_blocking_chunk_blocks_the_whole_verdict():
@@ -981,11 +984,11 @@ def test_a_namesake_elsewhere_is_still_submitted(homonyme):
 
 def test_a_diff_made_only_of_the_artefact_is_not_a_silent_pass():
     """Tout retirer ne laisse rien à juger — et rien de jugé n'est pas un
-    feu vert. Le gate bloque sans appeler, comme sur zéro verdict."""
+    feu vert. Le gate sort sans appeler : jugement incomplet, 2."""
     appels = []
     code = qa.run_qa(call=lambda p, b: appels.append(b) or "VERDICT: PASS",
                      diff=_genere(), out=lambda _s: None)
-    assert code == 1 and appels == []
+    assert code == 2 and appels == []
 
 
 # -- 3. la coupe préfère les hunks, puis les lignes ---------------------------
@@ -1266,7 +1269,7 @@ def test_a_call_that_raises_blocks_only_its_chunk_and_the_run():
     lines = []
     rc = qa.run_qa(diff=_diff_de(4), call=modele, out=lines.append)
     texte = "\n".join(str(x) for x in lines)
-    assert rc == 1, texte
+    assert rc == 2, texte
     # LA CAUSE EST NOMMÉE, pas seulement le blocage. Sans cette exigence,
     # rendre une chaîne vide au lieu de l'exception passerait la scène :
     # les deux chemins impriment « GATE INDISPONIBLE », et l'opérateur
@@ -1285,7 +1288,7 @@ def test_an_empty_answer_blocks_its_chunk_in_parallel():
     lines = []
     rc = qa.run_qa(diff=_diff_de(4), call=modele, out=lines.append)
     texte = "\n".join(str(x) for x in lines)
-    assert rc == 1, texte
+    assert rc == 2, texte
     assert "réponse VIDE" in texte
 
 
@@ -1341,7 +1344,7 @@ def test_a_client_timeout_blocks_its_chunk_like_any_other_failure():
     lines = []
     rc = qa.run_qa(diff=_diff_de(3), call=modele, out=lines.append)
     texte = "\n".join(str(x) for x in lines)
-    assert rc == 1, texte
+    assert rc == 2, texte
     assert "TimeoutError" in texte and "délai client" in texte, texte
 
 
@@ -1351,3 +1354,326 @@ def test_no_unenforceable_wait_cap_is_promised():
     source = (REPO / "analysis" / "qa.py").read_text(encoding="utf-8")
     assert "QA_ATTENTE" not in source
     assert "result(timeout=" not in source
+
+
+# ============================================================================
+# CINQ ISSUES PAR MORCEAU, TROIS SORTIES — et le marqueur hors du modèle
+# ============================================================================
+#
+# Deux BLOCK réels n'étaient pas des verdicts (#460, #461) : sur le morceau
+# `deploy/.qa`, le relecteur a écrit qu'il attendait les autres morceaux et
+# n'a rendu AUCUNE ligne `VERDICT:`. Le gate comptait ce silence comme un
+# BLOCK sur le code. Le journal et le code de sortie distinguent désormais ce
+# qui a été jugé de ce qui ne l'a pas été : 0 tout PASS valide, 1 un BLOCK
+# valide, 2 un jugement incomplet. Aucune redemande automatique.
+
+import itertools
+import os
+import subprocess
+
+MARQUEUR = "deploy/.qa"
+TEMOIN_MARQUEUR = "HORODATAGE-DE-SOUMISSION"
+
+#: Les deux abstentions RÉELLES, recopiées des journaux QA des runs
+#: 34707578480 (PR #460) et 34743412195 (PR #461), tentative 1.
+ABSTENTIONS_REELLES = (
+    "[claude-sonnet-5]\nAucun constat pour ce morceau : `deploy/.qa` n'est "
+    "qu'un horodatage, sans effet observable à vérifier. J'attends la suite "
+    "des morceaux avant de rendre un verdict global.",
+    "[claude-sonnet-5]\nCe morceau (deploy/.qa) ne contient qu'une mise à "
+    "jour de timestamp de métadonnées QA. Aucun constat à en tirer isolément "
+    "— j'attends les morceaux 2/12 à 12/12 avant de rendre un verdict sur "
+    "l'ensemble du diff.",
+)
+
+
+def _marqueur() -> str:
+    return _section(MARQUEUR, lignes=1, temoin=TEMOIN_MARQUEUR)
+
+
+# --- le marqueur : retiré du corps, et lui seul -------------------------------
+
+def test_the_withheld_contents_are_exactly_the_artefact_and_the_marker():
+    """UN TUPLE, DEUX CHEMINS EXACTS. Aucun motif, aucun répertoire."""
+    assert qa.CONTENUS_RETIRES == (GENERE, MARQUEUR)
+
+
+def test_the_submission_marker_is_withheld_from_the_model_only(monkeypatch):
+    """Un horodatage n'a rien à juger, et le relecteur l'a dit deux fois en
+    s'abstenant. Son contenu ne part plus ; son chemin reste dans la forme
+    et le retrait est dit, sans quoi le relecteur verrait un fichier annoncé
+    et absent."""
+    body = _section("src/a.py") + _marqueur() + _section("tests/test_a.py")
+    intro = ("## Intention (messages de commit)\n\nun message\n\n"
+             "## Forme du changement\n\n"
+             f" src/a.py | 3 +++\n {MARQUEUR} | 2 +-\n"
+             " tests/test_a.py | 3 +++\n 3 files changed\n")
+    monkeypatch.setattr(qa, "diff_of", lambda *a, **k: (intro, body))
+    briefs = []
+    code = qa.run_qa(call=lambda p, b: briefs.append(b) or "VERDICT: PASS",
+                     out=lambda _s: None)
+    assert code == 0 and len(briefs) == 1
+    assert all(TEMOIN_MARQUEUR not in b for b in briefs)
+    assert all(f"diff --git a/{MARQUEUR}" not in b for b in briefs)
+    for b in briefs:
+        forme = b.split("## Forme du changement", 1)[1]
+        assert f"{MARQUEUR} | 2" in forme
+        assert f"`{MARQUEUR}`" in b and "retiré" in b
+
+
+def test_everything_but_the_withheld_contents_is_submitted_byte_for_byte(
+        monkeypatch):
+    avant = _taille_visee("src/gros.py", 27_000)
+    apres = _section("tests/test_gros.py", lignes=40)
+    recu = []
+    vrai = qa.split_diff
+    monkeypatch.setattr(qa, "split_diff",
+                        lambda corps, *a, **k: recu.append(corps)
+                        or vrai(corps, *a, **k))
+    qa.run_qa(call=lambda p, b: "VERDICT: PASS",
+              diff=avant + _marqueur() + apres + _genere(),
+              out=lambda _s: None)
+    assert recu == [avant + apres]
+
+
+def test_the_withheld_marker_still_counts_against_the_file_cap():
+    autres = [_section(f"src/f{n}.py") for n in range(qa.MAX_FILES)]
+    appels, dit = [], []
+    code = qa.run_qa(call=lambda p, b: appels.append(b) or "VERDICT: PASS",
+                     diff="".join(autres) + _marqueur(), out=dit.append)
+    assert code == 1 and appels == []
+    assert f"{qa.MAX_FILES + 1} fichiers" in "\n".join(dit)
+    code = qa.run_qa(call=lambda p, b: appels.append(b) or "VERDICT: PASS",
+                     diff="".join(autres[1:]) + _marqueur(),
+                     out=lambda _s: None)
+    assert code == 0 and appels
+
+
+@pytest.mark.parametrize("voisin", ["deploy/.qa.bak", "x/deploy/.qa",
+                                    "deploy/.qa2", "deploy/.probe",
+                                    "deploy/qa"])
+def test_no_other_path_is_withheld(voisin):
+    briefs = []
+    qa.run_qa(call=lambda p, b: briefs.append(b) or "VERDICT: PASS",
+              diff=_section(voisin, temoin=TEMOIN_MARQUEUR),
+              out=lambda _s: None)
+    assert briefs and all(TEMOIN_MARQUEUR in b for b in briefs)
+    assert all("retiré" not in b for b in briefs)
+
+
+def test_a_diff_made_only_of_the_marker_is_incomplete_not_a_pass():
+    appels, dit = [], []
+    code = qa.run_qa(call=lambda p, b: appels.append(b) or "VERDICT: PASS",
+                     diff=_marqueur(), out=dit.append)
+    assert code == 2 and appels == []
+    assert "QA: INCOMPLET" in "\n".join(dit)
+
+
+# --- les cinq classes ---------------------------------------------------------
+
+@pytest.mark.parametrize("texte", ABSTENTIONS_REELLES + (
+    "rien à signaler, tout est propre.",
+    "Je terminerai par `VERDICT: PASS` ou `VERDICT: BLOCK`."))
+def test_an_answer_without_a_verdict_line_is_an_abstention(texte):
+    assert qa.classer(texte) == qa.ABSTENTION
+    assert qa.verdict_of(texte) == qa.BLOCK
+
+
+@pytest.mark.parametrize("texte,attendu", [
+    ("rien\nVERDICT: PASS", "PASS_VALIDE"),
+    ("**VERDICT: PASS**", "PASS_VALIDE"),
+    ("verdict: pass", "PASS_VALIDE"),
+    ("VERDICT: PASS (aucun constat)", "PASS_VALIDE"),
+    ("VERDICT: PASS.", "PASS_VALIDE"),
+    ("[Q1] a.py:1 — défaut\nVERDICT: BLOCK", "BLOCK_VALIDE"),
+    ("`VERDICT: BLOCK`", "BLOCK_VALIDE"),
+    ("VERDICT: BLOCK (un constat)", "BLOCK_VALIDE"),
+    ("VERDICT: PASSABLE", "MAL_FORME"),
+    ("VERDICT: PASS SOUS RÉSERVE", "MAL_FORME"),
+    ("VERDICT: PASS ou BLOCK selon toi", "MAL_FORME"),
+    ("VERDICT:", "MAL_FORME"),
+    ("VERDICT: BLOCK sauf si", "MAL_FORME"),
+    ("VERDICT : PASS", "MAL_FORME"),
+])
+def test_each_verdict_line_is_classified(texte, attendu):
+    assert qa.classer(texte) == getattr(qa, attendu)
+    assert (qa.verdict_of(texte) == qa.PASS) == (attendu == "PASS_VALIDE")
+
+
+@pytest.mark.parametrize("reponse", [
+    RuntimeError("529 overloaded"), TimeoutError("délai client"), "", "   ",
+    None, qa.EMPTY_ANSWER], ids=["exception", "timeout", "vide", "blanc",
+                                 "none", "vide-de-tous-les-modeles"])
+def test_no_answer_at_all_is_an_api_failure(reponse):
+    assert qa.classer(reponse) == qa.PANNE_API
+
+
+# --- les sorties : aucun PASS sans verdict valide pour chaque morceau --------
+
+ISSUES = {
+    "PASS_VALIDE": {"texte": f"rien\n{qa.VERDICT_LINE} {qa.PASS}"},
+    "BLOCK_VALIDE": {"texte": "[Q1] x.py:1 — défaut\n→ corriger\n"
+                              f"{qa.VERDICT_LINE} {qa.BLOCK}"},
+    "ABSTENTION": {"texte": ABSTENTIONS_REELLES[0]},
+    "MAL_FORME": {"texte": f"constat\n{qa.VERDICT_LINE} PASS SOUS RÉSERVE"},
+    "PANNE_API": {"leve": RuntimeError("529 overloaded")},
+}
+
+CORPS_TROIS = _diff_de(3)
+
+
+@pytest.mark.parametrize("issues", list(itertools.product(ISSUES, repeat=3)),
+                         ids="-".join)
+def test_no_pass_without_a_valid_verdict_for_every_chunk(issues):
+    """LES 125 COMBINAISONS. 0 si et seulement si les trois morceaux ont
+    rendu un PASS valide ; 1 dès qu'un BLOCK valide existe ; 2 sinon. Et
+    chaque morceau porte sa classe au journal."""
+    modele = _Modele(reponses={i: ISSUES[nom]
+                               for i, nom in enumerate(issues, 1)})
+    lines = []
+    rc = qa.run_qa(diff=CORPS_TROIS, call=modele, out=lines.append)
+    texte = "\n".join(str(x) for x in lines)
+    classes = [getattr(qa, nom) for nom in issues]
+    incomplet = any(c in qa.INCOMPLETS for c in classes)
+    resume = [ln for ln in texte.splitlines() if ln.startswith("QA: ")][-1]
+    if all(nom == "PASS_VALIDE" for nom in issues):
+        assert rc == 0 and resume.startswith("QA: PASS "), texte[-400:]
+    elif "BLOCK_VALIDE" in issues:
+        assert rc == 1, texte[-400:]
+        attendu = "QA: BLOCK + INCOMPLET " if incomplet else "QA: BLOCK "
+        assert resume.startswith(attendu), resume
+    else:
+        assert rc == 2 and resume.startswith("QA: INCOMPLET "), resume
+    for i, classe in enumerate(classes, 1):
+        assert f"→ morceau {i}/3 : {classe}" in texte, (i, classe)
+
+
+def test_a_block_and_an_incomplete_judgement_are_both_reported():
+    modele = _Modele(reponses={1: ISSUES["BLOCK_VALIDE"],
+                               2: ISSUES["ABSTENTION"],
+                               3: ISSUES["PASS_VALIDE"]})
+    lines = []
+    rc = qa.run_qa(diff=CORPS_TROIS, call=modele, out=lines.append)
+    texte = "\n".join(str(x) for x in lines)
+    assert rc == 1, texte
+    bloque = texte[texte.index("=== POURQUOI ÇA BLOQUE ==="):]
+    assert "[Q1] x.py:1" in bloque
+    incomplet = texte[texte.index("=== POURQUOI LE JUGEMENT EST INCOMPLET ==="):]
+    assert f"morceau 2/3 : {qa.ABSTENTION}" in incomplet
+    resume = [ln for ln in texte.splitlines() if ln.startswith("QA: ")][-1]
+    assert resume == ("QA: BLOCK + INCOMPLET  (1/3 morceaux PASS · 1 BLOCK · "
+                      "1 abstention)"), resume
+
+
+def test_an_abstention_is_named_and_is_not_a_verdict_on_the_code():
+    lines = []
+    rc = qa.run_qa(diff="+ x", call=lambda _p, _b: ABSTENTIONS_REELLES[1],
+                   out=lines.append)
+    texte = "\n".join(str(x) for x in lines)
+    assert rc == 2, texte
+    assert "!! ABSTENTION" in texte
+    assert "POURQUOI ÇA BLOQUE" not in texte
+    assert texte.splitlines()[-1] == \
+        "QA: INCOMPLET  (0/1 morceaux PASS · 1 abstention)"
+
+
+def test_a_malformed_verdict_names_the_line_it_could_not_read():
+    lines = []
+    rc = qa.run_qa(diff="+ x",
+                   call=lambda _p, _b: "constat\nVERDICT: PASS SOUS RÉSERVE",
+                   out=lines.append)
+    texte = "\n".join(str(x) for x in lines)
+    assert rc == 2, texte
+    assert "!! VERDICT MAL FORMÉ" in texte and "PASS SOUS RÉSERVE" in texte
+    assert texte.splitlines()[-1] == \
+        "QA: INCOMPLET  (0/1 morceaux PASS · 1 verdict mal formé)"
+
+
+def test_a_splitter_defect_is_incomplete_not_a_block(monkeypatch):
+    geant = {"path": None, "part": 1, "of": 1, "first_line": 1,
+             "last_line": 1, "context": "",
+             "primary": "x" * (qa.MAX_DIFF_CHARS + 1)}
+    monkeypatch.setattr(qa, "split_diff", lambda corps, *a, **k: [geant])
+    appels, dit = [], []
+    code = qa.run_qa(diff="+ x", call=lambda p, b: appels.append(b),
+                     out=dit.append)
+    assert code == 2 and appels == []
+    assert "QA: INCOMPLET" in "\n".join(dit)
+
+
+def test_a_gate_that_crashes_is_incomplete_not_a_block(monkeypatch, capsys):
+    """Une trace Python sort 1, qui se lirait comme un BLOCK sur le code."""
+    def plante(*_a, **_k):
+        raise RuntimeError("défaut du gate")
+
+    monkeypatch.setattr(qa, "run_qa", plante)
+    assert qa.main(["--base", "origin/main"]) == 2
+    sortie = capsys.readouterr().out
+    assert "QA: INCOMPLET" in sortie and "défaut du gate" in sortie
+
+
+# --- run-qa.sh : chaque sortie propagée et nommée -----------------------------
+
+def _depot_pour_run_qa(tmp_path, interpreteur: str):
+    """Un dépôt réel avec une branche soumise, un interpréteur de doublure,
+    et une doublure de `flock` — absent de ce Mac — pour que la scène tourne
+    ici comme sur le runner."""
+    def git(*a, cwd):
+        return subprocess.run(["git", *a], cwd=str(cwd), capture_output=True,
+                              text=True, check=True)
+
+    remote = tmp_path / "remote.git"
+    subprocess.run(["git", "init", "--quiet", "--bare", str(remote)],
+                   check=True)
+    src = tmp_path / "src"
+    src.mkdir()
+    git("init", "--quiet", "-b", "main", cwd=src)
+    git("config", "user.email", "t@t", cwd=src)
+    git("config", "user.name", "t", cwd=src)
+    (src / "analysis").mkdir()
+    (src / "analysis" / "qa.py").write_text("# DIRECTEUR QA\n",
+                                            encoding="utf-8")
+    git("add", "-A", cwd=src)
+    git("commit", "--quiet", "-m", "base", cwd=src)
+    git("remote", "add", "origin", str(remote), cwd=src)
+    git("push", "--quiet", "origin", "main", cwd=src)
+    git("checkout", "--quiet", "-b", "feature", cwd=src)
+    (src / "v.txt").write_text("soumis\n", encoding="utf-8")
+    git("add", "-A", cwd=src)
+    git("commit", "--quiet", "-m", "soumis", cwd=src)
+    git("push", "--quiet", "origin", "feature", cwd=src)
+    git("checkout", "--quiet", "main", cwd=src)
+    venv = src / ".venv" / "bin"
+    venv.mkdir(parents=True)
+    (venv / "python").write_text(interpreteur, encoding="utf-8")
+    os.chmod(venv / "python", 0o755)
+    (src / ".env").write_text("X=1\n", encoding="utf-8")
+    doublures = tmp_path / "doublures"
+    doublures.mkdir()
+    (doublures / "flock").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    os.chmod(doublures / "flock", 0o755)
+    env = {**os.environ, "OI_HOME": str(src), "TREE_LOCK_WAIT_S": "30",
+           "PATH": f"{doublures}:{os.environ.get('PATH', '')}"}
+    return src, env
+
+
+@pytest.mark.parametrize("rc,sens", [(0, "PASS"), (1, "BLOCK"),
+                                     (2, "INCOMPLET"),
+                                     (3, "sortie inattendue")])
+def test_run_qa_propagates_each_exit_code_and_names_it(tmp_path, rc, sens):
+    src, env = _depot_pour_run_qa(tmp_path, f"#!/bin/sh\nexit {rc}\n")
+    r = subprocess.run(["bash", str(REPO / "deploy" / "run-qa.sh"), "feature",
+                        f"pytest-rc{rc}-{os.getpid()}"],
+                       capture_output=True, text=True, env=env, cwd=str(src))
+    assert r.returncode == rc, r.stdout + r.stderr
+    assert f"=== exit code du gate : {rc} ({sens}" in r.stdout, r.stdout
+
+
+def test_a_run_that_never_reaches_the_gate_is_incomplete(tmp_path):
+    """Un ABORT avant le gate n'a rien jugé : 2, jamais le 1 d'un BLOCK."""
+    src, env = _depot_pour_run_qa(tmp_path, "#!/bin/sh\nexit 0\n")
+    r = subprocess.run(["bash", str(REPO / "deploy" / "run-qa.sh"), "feature",
+                        f"pytest-abort-{os.getpid()}", "0" * 40],
+                       capture_output=True, text=True, env=env, cwd=str(src))
+    assert r.returncode == 2, r.stdout + r.stderr
+    assert "ABORT" in r.stdout and "exit code du gate" not in r.stdout
