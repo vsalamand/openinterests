@@ -604,12 +604,13 @@ import subprocess
 import tempfile
 
 
-def _harness(tmp_path, *, scope_output, rc_normal=0, rc_hist=0):
-    """Un plateau où le décideur et `uv` sont des doublures.
+def _harness(tmp_path, *, scope_output, rc_normal=0, rc_hist=0, uv_output=""):
+    """Un plateau où les deux décideurs et `uv` sont des doublures.
 
-    Le décideur rend ce qu'on lui dit de rendre ; `uv` enregistre ses
-    arguments et sort avec le code qu'on choisit. Le reste est le vrai
-    script du workflow, extrait du fichier.
+    Les décideurs rendent ce qu'on leur dit de rendre ; `uv` enregistre ses
+    arguments, imprime pour la suite normale la sortie qu'on lui donne, et
+    sort avec le code qu'on choisit. Le reste est le vrai script du
+    workflow, extrait du fichier.
     """
     root = Path(tmp_path)
     (root / "scripts" / "ci").mkdir(parents=True)
@@ -621,27 +622,32 @@ def _harness(tmp_path, *, scope_output, rc_normal=0, rc_hist=0):
     # dans le script ferait passer un `\n` pour deux caractères, et le test
     # mesurerait son propre échappement au lieu du garde.
     (root / "sortie.txt").write_text(scope_output, encoding="utf-8")
-    (root / "scripts" / "ci" / "test_scope.sh").write_text(
-        f"#!/usr/bin/env bash\ncat {root / 'sortie.txt'}\n", encoding="utf-8")
+    for decideur in ("test_scope.sh", "render_scope.sh"):
+        (root / "scripts" / "ci" / decideur).write_text(
+            f"#!/usr/bin/env bash\ncat {root / 'sortie.txt'}\n",
+            encoding="utf-8")
+    (root / "uv-sortie.txt").write_text(uv_output, encoding="utf-8")
     faux = root / "bin"
     faux.mkdir()
     journal = root / "invocations.txt"
     (faux / "uv").write_text(
         "#!/usr/bin/env bash\n"
         f'printf "%s\\n" "$*" >> {journal}\n'
-        f'case "$*" in *"not historical"*) exit {rc_normal};; '
+        f'case "$*" in *"not historical"*) cat {root / "uv-sortie.txt"}; '
+        f'exit {rc_normal};; '
         f'*) exit {rc_hist};; esac\n', encoding="utf-8")
     (faux / "uv").chmod(0o755)
     return root, journal, faux
 
 
 def _run_step(step_name, tmp_path, *, scope="full", scope_output=None,
-              rc_normal=0, rc_hist=0, env=None):
+              rc_normal=0, rc_hist=0, env=None, uv_output=""):
     steps = _load("tests.yml")["jobs"]["tests"]["steps"]
     body = [s for s in steps
             if (s.get("id") == step_name or s.get("name") == step_name)][0]["run"]
     root, journal, faux = _harness(tmp_path, scope_output=scope_output or "",
-                                   rc_normal=rc_normal, rc_hist=rc_hist)
+                                   rc_normal=rc_normal, rc_hist=rc_hist,
+                                   uv_output=uv_output)
     script = root / "etape.sh"
     script.write_text(body, encoding="utf-8")
     environment = {"PATH": f"{faux}:/usr/bin:/bin:/usr/local:/usr/local/bin",
@@ -967,9 +973,13 @@ def _step_index(step) -> int:
     return _load("tests.yml")["jobs"]["tests"]["steps"].index(step)
 
 
-def _run_browser_step(tmp_path, *, browsers=(), version="Chromium 152.0.7977.0"):
+def _run_browser_step(tmp_path, *, browsers=(), version="Chromium 152.0.7977.0",
+                      env=None):
     """L'étape de résolution, exécutée avec un PATH qui ne contient QUE les
     navigateurs qu'on lui donne — donc identique sur ce Mac et sur le runner.
+
+    Chaque faux navigateur laisse une trace quand il est EXÉCUTÉ : « aucun
+    navigateur lancé » se lit sur cette trace, pas sur la sortie du script.
     """
     root = Path(tmp_path)
     binaries = root / "bin"
@@ -978,17 +988,19 @@ def _run_browser_step(tmp_path, *, browsers=(), version="Chromium 152.0.7977.0")
         exe = binaries / name
         # Le shebang porte un chemin ABSOLU : le PATH de l'étape est réduit
         # à ce répertoire, et `/usr/bin/env bash` n'y trouverait rien.
-        exe.write_text(f'#!{BASH}\necho "{version} ({name})"\n',
-                       encoding="utf-8")
+        exe.write_text(f'#!{BASH}\necho "{name}" >> "{root / "executions.txt"}"\n'
+                       f'echo "{version} ({name})"\n', encoding="utf-8")
         exe.chmod(0o755)
     script = root / "etape.sh"
     script.write_text(_browser_step()["run"], encoding="utf-8")
     github_env = root / "github_env"
     github_env.write_text("", encoding="utf-8")
+    environment = {"PATH": str(binaries), "HOME": str(root),
+                   "GITHUB_ENV": str(github_env)}
+    environment.update(env or {})
     done = subprocess.run(
         [BASH, str(script)], cwd=str(root), capture_output=True, text=True,
-        env={"PATH": str(binaries), "HOME": str(root),
-             "GITHUB_ENV": str(github_env)})
+        env=environment)
     return done, github_env.read_text(encoding="utf-8"), binaries
 
 
@@ -1112,30 +1124,26 @@ def test_every_playwright_the_job_installs_is_pinned_to_production():
     qui s'écarterait du VPS ferait juger le code par un pilote que la
     production n'exécute pas."""
     attendu = f"playwright=={_production_playwright_version()}"
-    specs = re.findall(r"--with\s+(playwright\S*)",
+    # Le guillemet fermant n'appartient pas au pin : depuis CI-D2, la suite
+    # normale porte Playwright dans une variable, vide sur le chemin moteur.
+    specs = re.findall(r"--with\s+(playwright[^\s\"']*)",
                        "\n".join(_code_lines("tests.yml")))
     assert specs, "le job n'installe plus Playwright du tout"
     for spec in specs:
         assert spec == attendu, (spec, attendu)
 
 
-def test_no_render_test_is_deselected_or_allowed_to_be_skipped():
-    """CE LOT NE TOUCHE PAS À LA POPULATION. Aucune sélection ne retire un
-    test de la suite, et le garde anti-V-57 — un skip de rendu est un
-    ÉCHEC — reste câblé."""
+def test_no_render_test_is_removed_by_anything_but_the_render_marker():
+    """La seule désélection de tests de rendu est le marqueur `render`, sur
+    le chemin moteur (CI-D2) — jamais un `-k`, un `--deselect` ou un
+    `--ignore`, qui retireraient une population qu'aucun test ne recompte.
+    Le garde anti-V-57 — un skip de rendu est un ÉCHEC — reste câblé."""
     run = _suite_step()["run"]
     for ligne in [ln for ln in run.splitlines() if "-m pytest" in ln]:
         for interdit in (" -k ", "--deselect", "--ignore"):
             assert interdit not in ligne, ligne.strip()
     assert "no headless chromium" in run, (
         "le garde qui fait d'un skip de rendu un échec a disparu")
-
-
-def test_the_render_population_this_lot_must_not_move_is_still_thirty_seven():
-    """37, le nombre payé en production (classe V-57). Ce lot change la
-    PRÉPARATION du navigateur, jamais le nombre de tests qui en dépendent."""
-    source = (REPO / "tests" / "test_plan_chart.py").read_text(encoding="utf-8")
-    assert source.count('reason="no headless chromium"') == 37
 
 
 # --- le navigateur retenu : publié, et publié AVANT d'être utilisé -----------
@@ -1249,3 +1257,636 @@ def test_a_job_that_published_nothing_never_reaches_the_suite():
         done, lance = _run_proof_script(tmp, declared="", on_path=("chromium",))
         assert done.returncode == 1, done.stdout + done.stderr
         assert lance is None
+
+
+# ============================================================================
+# LA CAPACITÉ DE RENDU — le navigateur requis seulement quand le rendu l'est
+# ============================================================================
+#
+# CE QUE CE LOT (CI-D2) FERME. Chaque livraison résolvait, lançait et exigeait
+# le navigateur de l'image, même quand elle ne touchait que le moteur : une
+# panne de ce navigateur bloquait le chemin critique pour une capacité qu'il
+# n'utilise pas. Une décision fail-closed dit désormais si le rendu est
+# requis ; la SEULE réponse qui retire le navigateur exige que chaque chemin
+# du diff soit un chemin moteur reconnu.
+#
+# CE QUI NE BOUGE PAS. Le décideur de périmètre historique, son manifeste et
+# l'invocation historique ; le check `tests` ; l'enchaînement vers `qa / qa`.
+# Et dès que le rendu est requis, tout le comportement du lot CI-D1.
+
+import ast
+
+RENDER_SCOPE = REPO / "scripts" / "ci" / "render_scope.sh"
+
+#: La porte que les deux étapes du navigateur ouvrent en premier. Toute
+#: valeur autre que `not_required` — absente comprise — laisse passer.
+GATE = 'if [ "${render:-}" = "not_required" ]; then'
+
+
+def _render_step() -> dict:
+    """L'étape de décision, par son EFFET : celle qui appelle le script."""
+    steps = _load("tests.yml")["jobs"]["tests"]["steps"]
+    hits = [step for step in steps
+            if "render_scope.sh" in str(step.get("run", ""))]
+    assert len(hits) == 1, [step.get("name") for step in steps]
+    return hits[0]
+
+
+def _selection(invocation: str) -> str:
+    """La sélection `-m` que la suite normale a RÉELLEMENT passée à pytest."""
+    assert " -m " in invocation, invocation
+    return invocation.rsplit(" -m ", 1)[1]
+
+
+# --- la décision, placée avant tout ce qu'elle épargne ------------------------
+
+def test_the_render_decision_precedes_every_installation_and_the_browser():
+    """Décider après avoir préparé le navigateur n'isolerait rien : la
+    décision précède `setup-python`, `uv`, la résolution et la preuve."""
+    steps = _load("tests.yml")["jobs"]["tests"]["steps"]
+    decision = _step_index(_render_step())
+    installations = [n for n, step in enumerate(steps)
+                     if ("uses" in step and "checkout" not in str(step["uses"]))
+                     or "pip install" in str(step.get("run", ""))]
+    assert installations and decision < min(installations), (
+        decision, installations)
+    assert (decision < _step_index(_browser_step())
+            < _step_index(_proof_step()) < _step_index(_suite_step()))
+
+
+@pytest.mark.parametrize("sortie", ["render=required\n",
+                                    "render=not_required\n"])
+def test_an_exact_render_answer_is_accepted_and_published(tmp_path, sortie):
+    done, _inv, root = _run_step("render", tmp_path, scope_output=sortie)
+    assert done.returncode == 0, done.stderr
+    assert (root / "github_env").read_text(encoding="utf-8") == sortie
+
+
+@pytest.mark.parametrize("sortie", [
+    "", "render=peut-être\n", "render=not_required et un mot\n",
+    "not_required\n", "render=not_required\nrender=required\n",
+    "scope=normal\n"],
+    ids=["vide", "inconnue", "bavarde", "sans-préfixe", "double",
+         "autre-décideur"])
+def test_any_other_render_answer_fails_the_job_and_publishes_nothing(
+        tmp_path, sortie):
+    done, _inv, root = _run_step("render", tmp_path, scope_output=sortie)
+    assert done.returncode != 0, (done.stdout, done.stderr)
+    publie = root / "github_env"
+    assert not publie.exists() or "render=" not in publie.read_text(
+        encoding="utf-8")
+
+
+# --- le navigateur : ni résolu ni lancé sur le chemin moteur ------------------
+
+def test_an_engine_delivery_neither_resolves_nor_launches_a_browser(tmp_path):
+    """Un navigateur EST sur le PATH : l'étape ne le cherche pas, ne le
+    lance pas, et ne publie rien."""
+    done, published, _bin = _run_browser_step(
+        tmp_path, browsers=("chromium",), env={"render": "not_required"})
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert published.strip() == "", published
+    assert not (Path(tmp_path) / "executions.txt").exists(), "un navigateur a été lancé"
+    assert "render=not_required" in done.stdout, done.stdout
+
+
+@pytest.mark.parametrize("valeur", [None, "", "required", "not-required",
+                                    "NOT_REQUIRED", " not_required"])
+def test_any_other_render_value_still_demands_the_browser(tmp_path, valeur):
+    """FAIL-CLOSED. Une décision absente, vide ou mal écrite n'est pas une
+    livraison moteur : sans navigateur, le job rougit comme sous CI-D1."""
+    env = {} if valeur is None else {"render": valeur}
+    done, published, _bin = _run_browser_step(tmp_path, browsers=(), env=env)
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "V-57" in done.stdout, done.stdout
+    assert published.strip() == "", published
+
+
+def test_an_engine_delivery_never_reaches_the_browser_proof(tmp_path):
+    """L'étape de preuve n'appelle pas `uv` : aucune roue Playwright, aucun
+    lancement."""
+    root = Path(tmp_path)
+    faux = root / "bin"
+    faux.mkdir()
+    journal = root / "uv.txt"
+    (faux / "uv").write_text(f'#!{BASH}\necho appel >> "{journal}"\n',
+                             encoding="utf-8")
+    (faux / "uv").chmod(0o755)
+    script = root / "preuve.sh"
+    script.write_text(_proof_step()["run"], encoding="utf-8")
+    done = subprocess.run(
+        [BASH, str(script)], cwd=str(root), capture_output=True, text=True,
+        env={"PATH": f"{faux}:/usr/bin:/bin", "HOME": str(root),
+             "render": "not_required"})
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert not journal.exists(), "la preuve a invoqué uv sur le chemin moteur"
+    assert "render=not_required" in done.stdout, done.stdout
+
+
+def test_both_browser_steps_open_on_the_same_gate_before_anything_else():
+    """UNE porte, écrite à l'identique, en tête des deux étapes : deux
+    conditions rédigées différemment finiraient par ne plus dire la même
+    chose."""
+    for step in (_browser_step(), _proof_step()):
+        executables = [ln.strip() for ln in step["run"].splitlines()
+                       if ln.strip() and not ln.strip().startswith("#")]
+        assert executables[:2] == ["set -euo pipefail", GATE], executables[:3]
+
+
+# --- la suite : la sélection réellement passée à pytest -----------------------
+
+def test_an_engine_delivery_runs_the_suite_without_playwright_or_render_tests(
+        tmp_path):
+    done, invocations, _root = _run_step(SUITE, tmp_path, scope="normal",
+                                         env={"render": "not_required"})
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert (_selection(invocations[0])
+            == "not historical and not sdk_contract and not render")
+    assert "playwright" not in invocations[0], invocations[0]
+
+
+@pytest.mark.parametrize("valeur", [None, "", "required", "peut-être"])
+def test_any_other_render_value_runs_the_render_tests_with_playwright(
+        tmp_path, valeur):
+    env = {} if valeur is None else {"render": valeur}
+    done, invocations, _root = _run_step(SUITE, tmp_path, scope="normal",
+                                         env=env)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert _selection(invocations[0]) == "not historical and not sdk_contract"
+    assert (f"--with playwright=={_production_playwright_version()}"
+            in invocations[0]), invocations[0]
+
+
+def test_the_render_decision_never_touches_the_historical_invocation(tmp_path):
+    """Les deux décisions sont indépendantes : le contrat de forme du SDK et
+    la validation historique reçoivent la même commande sur les deux chemins."""
+    _d1, moteur, _r1 = _run_step(SUITE, tmp_path / "moteur", scope="full",
+                                 env={"render": "not_required"})
+    _d2, rendu, _r2 = _run_step(SUITE, tmp_path / "rendu", scope="full",
+                                env={"render": "required"})
+    assert len(moteur) == len(rendu) == 3, (moteur, rendu)
+    assert moteur[1:] == rendu[1:]
+
+
+@pytest.mark.parametrize("render,ligne,attendu", [
+    ("not_required", "SKIPPED [1] tests/test_neuf.py:3: could not import "
+     "'playwright': No module named 'playwright'", "rouge"),
+    ("required", "SKIPPED [37] tests/test_plan_chart.py:140: "
+     "no headless chromium", "rouge"),
+    ("required", "SKIPPED [1] tests/test_plan_chart.py:900: une autre raison",
+     "rouge"),
+    (None, "SKIPPED [1] tests/test_plan_chart.py:900: une autre raison",
+     "rouge"),
+    ("required", "SKIPPED [1] tests/data/test_fetch_live.py:13: live "
+     "network fetch, opt-in", "vert"),
+    ("not_required", "SKIPPED [1] tests/data/test_fetch_live.py:13: live "
+     "network fetch, opt-in", "vert")],
+    ids=["moteur-playwright-absent", "requis-chromium", "requis-autre-skip",
+         "absent-autre-skip", "requis-skip-sans-rapport",
+         "moteur-skip-sans-rapport"])
+def test_a_render_test_that_did_not_run_is_never_green(tmp_path, render,
+                                                      ligne, attendu):
+    """Désélectionné n'est pas sauté. Un test de rendu SAUTÉ — navigateur ou
+    Playwright absent, ou n'importe quel skip du fichier de rendu quand le
+    rendu est requis — rend le job rouge, pytest eût-il rendu 0."""
+    env = {} if render is None else {"render": render}
+    done, _inv, _root = _run_step(SUITE, tmp_path, scope="normal", env=env,
+                                  uv_output=ligne + "\n")
+    if attendu == "rouge":
+        assert done.returncode != 0, done.stdout
+        assert "::error::" in done.stdout, done.stdout
+    else:
+        assert done.returncode == 0, done.stdout + done.stderr
+
+
+# --- la population : collectée, sans Playwright, et partitionnée exactement ---
+
+#: Un greffon pytest qui RECENSE la collecte avant et après désélection, et
+#: fait ÉCHOUER tout import de Playwright — l'état exact du chemin moteur.
+RECENSEMENT = '''
+import json
+import os
+import sys
+
+import pytest
+
+
+class _SansPlaywright:
+    def find_spec(self, name, path=None, target=None):
+        if name == "playwright" or name.startswith("playwright."):
+            raise ModuleNotFoundError(f"No module named {name!r} (doublure)")
+        return None
+
+
+sys.meta_path.insert(0, _SansPlaywright())
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_collection_modifyitems(session, config, items):
+    config._recensement = [{
+        "id": item.nodeid,
+        "fonction": getattr(item, "originalname", item.name),
+        "render": item.get_closest_marker("render") is not None,
+        "chromium": "no headless chromium" in [
+            m.kwargs.get("reason") for m in item.iter_markers("skipif")],
+        "historical": item.get_closest_marker("historical") is not None,
+        "sdk_contract": item.get_closest_marker("sdk_contract") is not None,
+    } for item in items]
+
+
+def pytest_collection_finish(session):
+    with open(os.environ["RECENSEMENT"], "w", encoding="utf-8") as sortie:
+        json.dump({"tous": session.config._recensement,
+                   "retenus": [item.nodeid for item in session.items]}, sortie)
+'''
+
+
+def _recenser(dossier, selection):
+    dossier.mkdir(parents=True)
+    (dossier / "recensement_rendu.py").write_text(RECENSEMENT, encoding="utf-8")
+    sortie = dossier / "recensement.json"
+    env = dict(os.environ)
+    env.pop("OI_HISTORICAL_AUDIT", None)
+    env["PYTHONPATH"] = os.pathsep.join(
+        [str(dossier)] + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else []))
+    env["RECENSEMENT"] = str(sortie)
+    done = subprocess.run(
+        [sys.executable, "-m", "pytest", "tests", "--collect-only", "-q",
+         "-p", "recensement_rendu", "-p", "no:cacheprovider",
+         "-m", selection],
+        cwd=str(REPO), capture_output=True, text=True, env=env)
+    donnees = (json.loads(sortie.read_text(encoding="utf-8"))
+               if sortie.exists() else None)
+    return done, donnees
+
+
+@pytest.fixture(scope="module")
+def recensements(tmp_path_factory):
+    """Les deux sélections que le workflow passe RÉELLEMENT, chacune
+    collectée sur tout l'arbre. Aucune expression n'est recopiée ici."""
+    base = tmp_path_factory.mktemp("recensement")
+    resultats = {}
+    for render in ("not_required", "required"):
+        _done, invocations, _root = _run_step(
+            SUITE, base / f"etape-{render}", scope="normal",
+            env={"render": render})
+        selection = _selection(invocations[0])
+        resultats[render] = (selection,
+                             *_recenser(base / f"collecte-{render}", selection))
+    return resultats
+
+
+def test_the_whole_tree_collects_without_playwright(recensements):
+    for render, (selection, done, donnees) in recensements.items():
+        assert done.returncode == 0, (render, selection, done.stdout[-3000:],
+                                      done.stderr[-3000:])
+        assert donnees is not None, (render, done.stdout[-3000:])
+
+
+def test_the_render_marker_and_the_browser_skip_are_one_population(
+        recensements):
+    """LES DEUX SURFACES JUMELLES. Un test qui saute faute de navigateur sans
+    porter `render` tournerait sur le chemin moteur ; un test `render` sans ce
+    skip ne serait pas un test de navigateur."""
+    _sel, _done, donnees = recensements["required"]
+    rendu = {r["id"] for r in donnees["tous"] if r["render"]}
+    navigateur = {r["id"] for r in donnees["tous"] if r["chromium"]}
+    assert rendu, "aucun test de rendu collecté"
+    assert rendu == navigateur, sorted(rendu ^ navigateur)
+
+
+def test_the_two_selections_partition_the_reference_population_exactly(
+        recensements):
+    """La référence est la suite normale d'avant CI-D2. Rendu requis : elle
+    entière. Chemin moteur : elle, moins EXACTEMENT les tests de rendu."""
+    _s1, _d1, requis = recensements["required"]
+    _s2, _d2, moteur = recensements["not_required"]
+    assert requis["tous"] == moteur["tous"]
+    tous = requis["tous"]
+    reference = {r["id"] for r in tous
+                 if not r["historical"] and not r["sdk_contract"]}
+    rendu = {r["id"] for r in tous if r["render"]}
+    assert len(set(requis["retenus"])) == len(requis["retenus"])
+    assert set(requis["retenus"]) == reference
+    assert rendu <= reference
+    assert set(moteur["retenus"]) == reference - rendu
+
+
+# --- la clôture du renderer ne contient aucun chemin moteur -------------------
+
+def _cloture_statique(fichiers):
+    """Les modules du dépôt que ces fichiers importent, transitivement, y
+    compris les imports écrits DANS une fonction — un import paresseux du
+    renderer est un import."""
+    racines = (REPO / "src", REPO / "tests")
+
+    def resoudre(module):
+        for racine in racines:
+            base = racine.joinpath(*module.split("."))
+            if (base / "__init__.py").is_file():
+                return base / "__init__.py"
+            if base.with_suffix(".py").is_file():
+                return base.with_suffix(".py")
+        return None
+
+    vus, pile = set(), [REPO / f for f in fichiers]
+    while pile:
+        chemin = pile.pop()
+        relatif = str(chemin.relative_to(REPO))
+        if relatif in vus:
+            continue
+        vus.add(relatif)
+        paquet = (".".join(chemin.with_suffix("").relative_to(REPO / "src").parts)
+                  if relatif.startswith("src/") else "")
+        for noeud in ast.walk(ast.parse(chemin.read_text(encoding="utf-8"))):
+            noms = []
+            if isinstance(noeud, ast.Import):
+                noms = [alias.name for alias in noeud.names]
+            elif isinstance(noeud, ast.ImportFrom):
+                parties = paquet.split(".") if noeud.level else []
+                if noeud.level and chemin.name != "__init__.py":
+                    parties = parties[:-1]
+                if noeud.level > 1:
+                    parties = parties[:len(parties) - (noeud.level - 1)]
+                module = ".".join(parties + ([noeud.module] if noeud.module else []))
+                noms = [module] + [f"{module}.{a.name}" for a in noeud.names]
+            for nom in noms:
+                morceaux = nom.split(".")
+                for n in range(1, len(morceaux) + 1):
+                    cible = resoudre(".".join(morceaux[:n]))
+                    if cible and str(cible.relative_to(REPO)) not in vus:
+                        pile.append(cible)
+    return vus
+
+
+def _tests_de_rendu(recensements):
+    _sel, _done, donnees = recensements["required"]
+    rendu = [r for r in donnees["tous"] if r["render"]]
+    return ({r["id"].split("::")[0] for r in rendu},
+            {r["fonction"] for r in rendu})
+
+
+def test_no_dynamic_import_escapes_the_render_closure(recensements):
+    """La clôture statique n'est une clôture que s'il n'y a pas d'import
+    dynamique. Dans le fichier de rendu, seuls les tests NON `render` sont
+    exemptés : c'est là que vit le chargement de `scripts/daily_brief.py`."""
+    fichiers, fonctions = _tests_de_rendu(recensements)
+    interdits = {"importlib", "__import__", "import_module", "exec_module",
+                 "spec_from_file_location"}
+    suspects = []
+    for relatif in sorted(_cloture_statique(fichiers)):
+        arbre = ast.parse((REPO / relatif).read_text(encoding="utf-8"))
+        noeuds = [arbre]
+        if relatif in fichiers:
+            noeuds = [n for n in arbre.body
+                      if not isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+                      or n.name in fonctions or not n.name.startswith("test")]
+        for noeud in noeuds:
+            for sous in ast.walk(noeud):
+                nom = (sous.id if isinstance(sous, ast.Name)
+                       else sous.attr if isinstance(sous, ast.Attribute)
+                       else sous.name.split(".")[0] if isinstance(sous, ast.alias)
+                       else None)
+                if nom in interdits:
+                    suspects.append((relatif, getattr(sous, "lineno", None), nom))
+    assert suspects == [], suspects
+
+
+GIT_RENDU = ["git", "-c", "user.name=t", "-c", "user.email=t@l",
+             "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"]
+
+
+def _git_rendu(repo, *argv):
+    done = subprocess.run([*GIT_RENDU, *argv], cwd=str(repo),
+                          capture_output=True, text=True)
+    assert done.returncode == 0, (argv, done.stderr)
+    return done.stdout
+
+
+def _ecrire(repo, fichiers):
+    for relatif, contenu in fichiers.items():
+        cible = Path(repo) / relatif
+        cible.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(contenu, bytes):
+            cible.write_bytes(contenu)
+        else:
+            cible.write_text(contenu, encoding="utf-8")
+
+
+def _depot_rendu(tmp_path, fichiers):
+    """Un vrai dépôt git, le VRAI script, une base publiée comme origin/main."""
+    repo = Path(tmp_path) / "depot"
+    repo.mkdir(parents=True)
+    _git_rendu(repo, "init", "-q")
+    _ecrire(repo, {"scripts/ci/render_scope.sh": RENDER_SCOPE.read_bytes(),
+                   **fichiers})
+    _git_rendu(repo, "add", "-A")
+    _git_rendu(repo, "commit", "-qm", "base")
+    _git_rendu(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    return repo
+
+
+def _livrer(repo, fichiers, message="livraison"):
+    _ecrire(repo, fichiers)
+    _git_rendu(repo, "add", "-A")
+    _git_rendu(repo, "commit", "-qm", message)
+
+
+def _decider_rendu(repo, extra=None):
+    env = {"PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
+           "HOME": str(repo), "GIT_CEILING_DIRECTORIES": str(Path(repo).parent)}
+    env.update(extra or {})
+    return subprocess.run(["bash", str(RENDER_SCOPE)], cwd=str(repo),
+                          capture_output=True, text=True, env=env)
+
+
+def _rend(repo, attendu, raison=None, extra=None):
+    """La réponse, exactement une ligne ; et quand on la connaît, la RAISON —
+    sans elle, une scène requise pour une autre cause passerait pour la
+    preuve de son garde."""
+    done = _decider_rendu(repo, extra)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout == f"render={attendu}\n", (done.stdout, done.stderr)
+    if raison is not None:
+        assert raison in done.stderr, (raison, done.stderr)
+
+
+#: Une base qui porte, AVANT la livraison, chaque fichier qu'une scène
+#: modifie — une modification n'existe que sur un fichier présent.
+BASE_RENDU = {
+    "deploy/.qa": "1\n",
+    "deploy/requirements.txt": "playwright==1.62.0\n",
+    "docs/machine/MUTATION-EXECUTION.json": "{}\n",
+    "scripts/mutate_execution.py": "x = 1\n",
+    "scripts/daily_brief.py": "x = 1\n",
+    "analysis/qa.py": "x = 1\n",
+    "pyproject.toml": "[project]\n",
+    ".github/workflows/tests.yml": "name: tests\n",
+    "src/openinterests/__init__.py": "",
+    "src/openinterests/read.py": "x = 1\n",
+    "src/openinterests/renderers/plan_chart.py": "x = 1\n",
+    "src/openinterests/research/machine/probe.py": "x = 1\n",
+    "tests/HISTORICAL-MANIFEST.json": "{}\n",
+    "tests/conftest.py": "x = 1\n",
+    "tests/test_probe.py": "def test_x():\n    pass\n",
+    "tests/fixtures/state.json": "{}\n",
+    "exemplars/a.read.json": "{}\n",
+}
+
+#: Une livraison moteur calquée sur une livraison RÉELLE (#461, journal L4a-1).
+LIVRAISON_MOTEUR = {
+    "deploy/.qa": "2\n",
+    "docs/tranches/2026-09-12-journal.md": "brief\n",
+    "docs/machine/MUTATION-EXECUTION.json": '{"a": 1}\n',
+    "scripts/mutate_execution.py": "x = 2\n",
+    "src/openinterests/research/machine/l4/registry.py": "x = 1\n",
+    "tests/HISTORICAL-MANIFEST.json": '{"a": 1}\n',
+    "tests/l4_second_writer.py": "import os\n",
+    "tests/test_l4_registry.py": "def test_y():\n    pass\n",
+    "tests/test_probe.py": "def test_x():\n    assert True\n",
+}
+
+
+def test_a_recognised_engine_delivery_needs_no_browser(tmp_path):
+    repo = _depot_rendu(tmp_path, BASE_RENDU)
+    _livrer(repo, LIVRAISON_MOTEUR)
+    _rend(repo, "not_required")
+
+
+@pytest.mark.parametrize("chemin,contenu", [
+    ("src/openinterests/renderers/plan_chart.py", "x = 2\n"),
+    ("src/openinterests/read.py", "x = 2\n"),
+    ("src/openinterests/__init__.py", "# un octet\n"),
+    ("tests/fixtures/state.json", '{"a": 1}\n'),
+    ("exemplars/b.read.json", "{}\n"),
+    ("pyproject.toml", "[project]\nname = 'x'\n"),
+    ("uv.lock", "version = 1\n"),
+    ("deploy/requirements.txt", "playwright==1.63.0\n"),
+    (".github/workflows/tests.yml", "name: tests2\n"),
+    ("scripts/ci/render_scope.sh", None),
+    ("tests/conftest.py", "x = 2\n"),
+    ("tests/__init__.py", ""),
+    ("tests/test_nouveau_rendu.py", "from openinterests.renderers import plan_chart\n"),
+    ("tests/test_navigateur.py", "import playwright\n"),
+    ("tests/test_chrome.py", "# needs Chromium\n"),
+    ("tests/notify/test_x.py", "def test_z():\n    pass\n"),
+    ("scripts/daily_brief.py", "x = 2\n"),
+    ("analysis/qa.py", "x = 2\n"),
+    ("README.md", "readme\n"),
+    ("src/openinterests/research_bis/x.py", "x = 1\n"),
+    ("docsx/a.md", "a\n"),
+], ids=lambda valeur: valeur if isinstance(valeur, str) and "/" in valeur
+    or valeur in ("pyproject.toml", "uv.lock", "README.md") else "")
+def test_anything_the_renderer_or_its_dependencies_see_needs_the_browser(
+        tmp_path, chemin, contenu):
+    """Le renderer, ses dépendances partagées, le décideur lui-même, un test
+    qui cite le navigateur, un chemin inconnu, et deux pièges de préfixe :
+    UN seul de ces chemins suffit à rendre le rendu requis."""
+    repo = _depot_rendu(tmp_path, BASE_RENDU)
+    if contenu is None:
+        contenu = RENDER_SCOPE.read_text(encoding="utf-8") + "\n# un octet\n"
+    _livrer(repo, {**LIVRAISON_MOTEUR, chemin: contenu})
+    _rend(repo, "required", raison=chemin)
+
+
+def test_a_long_test_module_citing_the_browser_early_still_needs_it(tmp_path):
+    """LE DÉFAUT QUE CE TEST ÉPINGLE, trouvé le 2026-09-13 par le test de
+    clôture sur `tests/test_plan_chart.py`. `printf … | grep -q` sous
+    `pipefail` : grep sort au premier motif, printf reçoit SIGPIPE, le tube
+    rend 141, et le `if` conclut « ne cite rien ». Fail-open sur tout module
+    plus long qu'un tampon de tube — donc sur le fichier de rendu lui-même."""
+    corps = "import playwright\n" + "# remplissage\n" * 20000
+    repo = _depot_rendu(tmp_path, BASE_RENDU)
+    _livrer(repo, {**LIVRAISON_MOTEUR, "tests/test_long_rendu.py": corps})
+    _rend(repo, "required", raison="tests/test_long_rendu.py")
+
+
+def test_an_older_renderer_commit_on_the_branch_still_needs_the_browser(tmp_path):
+    """La branche est jugée ENTIÈRE : un dernier commit moteur ne blanchit
+    pas un commit renderer antérieur."""
+    repo = _depot_rendu(tmp_path, BASE_RENDU)
+    _livrer(repo, {"src/openinterests/renderers/plan_chart.py": "x = 3\n"}, "rendu")
+    _livrer(repo, LIVRAISON_MOTEUR)
+    _rend(repo, "required", raison="plan_chart.py")
+
+
+def test_a_deleted_engine_file_is_an_unknown_impact(tmp_path):
+    repo = _depot_rendu(tmp_path, BASE_RENDU)
+    _git_rendu(repo, "rm", "-q", "scripts/mutate_execution.py")
+    _git_rendu(repo, "commit", "-qm", "suppression")
+    _rend(repo, "required", raison="statut D")
+
+
+def test_a_renamed_engine_file_is_an_unknown_impact(tmp_path):
+    repo = _depot_rendu(tmp_path, BASE_RENDU)
+    _git_rendu(repo, "mv", "docs/machine/MUTATION-EXECUTION.json",
+               "docs/machine/MUTATION.json")
+    _git_rendu(repo, "commit", "-qm", "renommage")
+    _rend(repo, "required", raison="statut D")
+
+
+def test_a_path_git_has_to_quote_is_an_unknown_impact(tmp_path):
+    repo = _depot_rendu(tmp_path, BASE_RENDU)
+    _livrer(repo, {"docs/résumé.md": "x\n"})
+    _rend(repo, "required", raison="cité")
+
+
+def test_an_empty_diff_is_an_unknown_impact(tmp_path):
+    repo = _depot_rendu(tmp_path, BASE_RENDU)
+    _rend(repo, "required", raison="diff vide")
+
+
+def test_a_branch_without_a_base_is_an_unknown_impact(tmp_path):
+    repo = _depot_rendu(tmp_path, BASE_RENDU)
+    _livrer(repo, LIVRAISON_MOTEUR)
+    _git_rendu(repo, "update-ref", "-d", "refs/remotes/origin/main")
+    _rend(repo, "required", raison="aucune base")
+
+
+def test_outside_a_repository_is_an_unknown_impact(tmp_path):
+    ailleurs = Path(tmp_path) / "ailleurs"
+    ailleurs.mkdir()
+    _rend(ailleurs, "required", raison="pas de dépôt")
+
+
+def test_the_force_can_only_ask_for_more(tmp_path):
+    """`RENDER_FORCE=required` réarme le navigateur sans revert ; aucune
+    valeur ne le retire."""
+    repo = _depot_rendu(tmp_path / "moteur", BASE_RENDU)
+    _livrer(repo, LIVRAISON_MOTEUR)
+    _rend(repo, "required", raison="demandé", extra={"RENDER_FORCE": "required"})
+    repo = _depot_rendu(tmp_path / "rendu", BASE_RENDU)
+    _livrer(repo, {"src/openinterests/renderers/plan_chart.py": "x = 2\n"})
+    _rend(repo, "required", extra={"RENDER_FORCE": "not_required"})
+
+
+def test_no_file_the_render_tests_load_or_read_is_recognised_as_engine(
+        recensements, tmp_path):
+    """LA LISTE MOTEUR N'EST PAS RECOPIÉE : chaque fichier de la clôture est
+    modifié SEUL, et le vrai script doit le juger requis. Élargir un préfixe
+    moteur sur le renderer fait tomber ce test.
+
+    Les modules viennent de la clôture statique ; le collecteur charge
+    `tests/__init__.py` et `tests/conftest.py` sans qu'aucun import ne les
+    nomme ; les trois racines de données sont celles que les tests de rendu
+    ont OUVERTES contre un vrai navigateur (observé le 2026-09-13)."""
+    fichiers, _fonctions = _tests_de_rendu(recensements)
+    cloture = _cloture_statique(fichiers) | {"tests/__init__.py",
+                                              "tests/conftest.py"}
+    for racine in ("src/openinterests/renderers/vendor", "tests/fixtures",
+                   "exemplars"):
+        premiers = sorted(p for p in (REPO / racine).rglob("*") if p.is_file())
+        assert premiers, racine
+        cloture.add(str(premiers[0].relative_to(REPO)))
+    repo = _depot_rendu(tmp_path, {r: (REPO / r).read_bytes() for r in cloture})
+    base = _git_rendu(repo, "rev-parse", "HEAD").strip()
+    juges_moteur = []
+    for relatif in sorted(cloture):
+        cible = repo / relatif
+        cible.write_bytes(cible.read_bytes() + b"\n")
+        _git_rendu(repo, "commit", "-qam", relatif)
+        done = _decider_rendu(repo)
+        if done.stdout != "render=required\n":
+            juges_moteur.append((relatif, done.stdout, done.stderr))
+        _git_rendu(repo, "reset", "-q", "--hard", base)
+    assert juges_moteur == []
