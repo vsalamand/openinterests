@@ -11,10 +11,31 @@ name: vps-inventory
 # v2 emprunte le canal SSH déjà établi (mêmes secrets que runner.yml et
 # run-now.yml) pour interroger le VPS SOUS SON PROPRE UTILISATEUR.
 #
+# v3 (mandat Vincent 2026-09-13) — LES SORTIES SONT BORNÉES. La v2 publiait
+# trois sorties arbitraires dans le log du job : `tail -60` sur cron.log,
+# `systemctl status` (qui imprime ExecStart ET l'environnement de l'unité)
+# et `crontab -l` brut (lignes de commande entières : variables, chemins de
+# verrous, redirections). Aucune n'était un secret par intention, et c'est
+# le problème — leur contenu n'est pas décidé par ce fichier. Le masquage
+# Actions ne couvre que les valeurs de secrets ENREGISTRÉES : il ne rend pas
+# sûre une sortie arbitraire, il masque celles qu'on lui a déclarées.
+# Désormais chaque section n'émet que des champs nommés ici :
+#   tâches   → cadence (5 champs cron) + chemin du script
+#   services → nom d'unité + état
+#   données  → par collecte : nombre de fichiers, volume, date d'écriture
+# v3 ajoute aussi les collectes du produit actuel (shadow_m1c1, archive HL),
+# absentes du filtre v2 qui ne voyait que hlflow/hlpos/hlwal.
+#
+# CE QUI N'EST PAS MESURÉ, ET NE DOIT PAS ÊTRE DÉDUIT : le coût par
+# processus. `df` dit l'occupation disque, rien d'autre ; `uptime` est retiré
+# parce qu'une charge moyenne invite précisément à cette déduction fausse.
+# Les consommateurs externes d'une collecte ne sont pas observables d'ici.
+#
 # workflow_dispatch UNIQUEMENT : aucun déclencheur automatique.
 # Toutes les commandes sont des lectures — rien n'est arrêté, désactivé,
-# désinstallé, purgé ni modifié. L'arrêt d'un cron est une décision de
-# Vincent, prise ailleurs, avec docs/BRIQUES.md sous les yeux.
+# désinstallé, purgé, synchronisé ni modifié, et aucune source du dépôt
+# n'est exécutée. L'arrêt d'un cron est une décision de Vincent, prise
+# ailleurs, avec docs/BRIQUES.md sous les yeux.
 on:
   workflow_dispatch: {}
 jobs:
@@ -35,38 +56,71 @@ jobs:
             -i ~/.ssh/id_ed25519 \
             "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" bash -s <<'REMOTE'
           set +e
-          echo "=== IDENTITE ==="
-          echo "user=$(whoami) host=$(hostname) home=$HOME"
-          uptime; echo "disque:"; df -h / | tail -1
-
-          echo; echo "=== CRONTAB DE CET UTILISATEUR ==="
-          crontab -l 2>/dev/null || echo "(aucun)"
-
-          echo; echo "=== UNITES SYSTEMD --user (c'est la que vit hlflow) ==="
-          systemctl --user list-units --type=service --all --no-pager 2>/dev/null || echo "(pas de gestionnaire user)"
-          echo "--- etat detaille hlflow ---"
-          systemctl --user status hlflow.service --no-pager 2>/dev/null | head -15 || echo "(hlflow.service absent du scope user)"
-
-          echo; echo "=== UNITES SYSTEMD SYSTEME (projet) ==="
-          systemctl list-units --type=service --all --no-pager 2>/dev/null \
-            | grep -iE "hlflow|openinterest|runner|actions" || echo "(aucune)"
-
-          echo; echo "=== TIMERS ==="
-          systemctl list-timers --all --no-pager 2>/dev/null | head -25
-
-          echo; echo "=== DEPOT ==="
+          set -o pipefail
           D="$HOME/openinterests"
+
+          echo "=== IDENTITE ==="
+          echo "user=$(whoami) home=$HOME"
+          echo "occupation disque (PAS un cout par processus) :"
+          df -h / | tail -1
+
+          echo; echo "=== 1. TACHES INSTALLEES (cadence + script) ==="
+          crontab -l 2>/dev/null | grep -vE '^[[:space:]]*(#|$)' | while read -r l; do
+            cad=$(printf '%s\n' "$l" | awk '{print $1,$2,$3,$4,$5}')
+            scr=$(printf '%s\n' "$l" \
+              | grep -oE '(deploy|scripts)/[A-Za-z0-9_.-]+\.(py|sh)' | head -1)
+            printf '%-18s %s\n' "$cad" "${scr:-(script non identifie)}"
+          done || echo "(aucune tache)"
+
+          echo; echo "=== 2. ETAT DES SERVICES (unite + etat) ==="
+          systemctl --user list-units --type=service --all --no-legend --no-pager 2>/dev/null \
+            | awk '{printf "%-34s %s\n", $1, $3}' || echo "(pas de gestionnaire user)"
+          echo "hlflow.service(user) = $(systemctl --user is-active hlflow.service 2>/dev/null || echo inconnu)"
+          echo "--- unites systeme du projet ---"
+          systemctl list-units --type=service --all --no-legend --no-pager 2>/dev/null \
+            | awk '{printf "%-34s %s\n", $1, $3}' \
+            | grep -iE "hlflow|openinterest|runner|actions" || echo "(aucune)"
+          echo "--- timers (unite + declenche) ---"
+          systemctl list-timers --all --no-legend --no-pager 2>/dev/null \
+            | awk 'NF>=2 {printf "%-34s %s\n", $(NF-1), $NF}' | head -20
+
+          echo; echo "=== 3. FRAICHEUR ET VOLUME PAR COLLECTE ==="
+          printf '%-22s %8s %10s  %s\n' COLLECTE FICHIERS VOLUME "DERNIERE ECRITURE"
+          for p in hlflow_5m hlwal hlpos scan_5m archive_5m market_history \
+                   cards filtered_cards shadow_cards metrics \
+                   shadow_m1c1 shadow_oi_binance; do
+            set -- "$D/data/$p"*
+            if [ -e "$1" ]; then
+              n=$#
+              v=$(du -ch "$@" 2>/dev/null | tail -1 | cut -f1)
+              last=$(ls -t "$@" 2>/dev/null | head -1)
+              t=$(stat -c '%y' "$last" 2>/dev/null | cut -d. -f1)
+              printf '%-22s %8s %10s  %s\n' "$p" "$n" "${v:-?}" "${t:-?}"
+            else
+              printf '%-22s %8s %10s  %s\n' "$p" 0 "-" "JAMAIS ECRIT"
+            fi
+          done
+          if [ -d "$D/data/hl" ]; then
+            n=$(find "$D/data/hl" -type f 2>/dev/null | wc -l)
+            v=$(du -sh "$D/data/hl" 2>/dev/null | cut -f1)
+            t=$(find "$D/data/hl" -type f -printf '%TY-%Tm-%Td %TH:%TM:%TS\n' 2>/dev/null | sort | tail -1 | cut -d. -f1)
+            printf '%-22s %8s %10s  %s\n' "hl/ (archive)" "$n" "${v:-?}" "${t:-?}"
+          else
+            printf '%-22s %8s %10s  %s\n' "hl/ (archive)" 0 "-" "ABSENT"
+          fi
+          tot=$(du -sh "$D/data" 2>/dev/null | cut -f1)
+          echo "total data/ = ${tot:-ABSENT}"
+          if [ -f "$D/data/cron.log" ]; then
+            echo "cron.log : $(stat -c '%s octets, ecrit %y' "$D/data/cron.log" | cut -d. -f1)"
+          else
+            echo "cron.log : ABSENT"
+          fi
+
+          echo; echo "=== 4. DEPOT (tete + proprete) ==="
           if [ -d "$D/.git" ]; then
-            echo "== $D =="
-            git -C "$D" log --oneline -3 2>/dev/null
-            git -C "$D" status --short 2>/dev/null | head -20
+            git -C "$D" log --oneline -1 2>/dev/null
+            echo "fichiers modifies ou non suivis : $(git -C "$D" status --porcelain 2>/dev/null | wc -l)"
           else
             echo "(pas de depot dans $HOME)"
           fi
-
-          echo; echo "=== JOURNAL CRON (60 dernieres lignes) ==="
-          tail -60 "$D/data/cron.log" 2>/dev/null || echo "(aucun journal)"
-
-          echo; echo "=== FRAICHEUR DES COLLECTES (lecture seule) ==="
-          ls -la "$D/data/" 2>/dev/null | grep -E "hlflow|hlpos|hlwal" | head -10 || echo "(aucun fichier de collecte)"
           REMOTE
