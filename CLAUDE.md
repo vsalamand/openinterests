@@ -115,3 +115,35 @@ affirmation  →  observable  →  preuve  →  horodatage
 - Une position par `(coin, hypothèse)`.
 - **`UNKNOWN` n'est jamais `FLAT`.**
 - La clé d'exécution n'est jamais la clé maître.
+
+---
+
+## 6. Livrer — l'autorité, et quand déclencher les Skills
+
+> **[`docs/LIVRAISON.md`](docs/LIVRAISON.md) est la source autoritative du
+> système de livraison** : les cinq principes de cadrage, les plafonds de
+> découpage, la mécanique CI, ce qui bloque. Le Skill `ship` est supprimé
+> (2026-09-13), ses règles encore applicables absorbées là-bas — **une
+> seule autorité, pas deux.**
+
+**Avant toute livraison non triviale — tout ce qui n'est pas une correction
+d'une ligne — lire ce contrat et cadrer AVANT d'écrire du code.** Le chemin
+ne se raccourcit pas :
+
+```
+cadrage de tranche → implémentation → préflight → UN push → QA bornée → merge ou arrêt franc
+```
+
+| Skill | Se déclenche | Invocation |
+|---|---|---|
+| `tranche` | avant la première ligne d'une unité neuve | automatique autorisée |
+| `preflight` | avant de préparer un push | automatique autorisée |
+| `checkpoint` | une mesure externe **déjà autorisée** par Vincent | **manuelle seulement**, après GO explicite |
+
+Les Skills portent les étapes, `docs/LIVRAISON.md` porte les règles. Un Skill
+peut être oublié : aucune garantie ne repose sur son invocation —
+`scripts/ci/tranche_brief.py` tourne dans la CI, avant toute installation, et
+fait échouer le job.
+
+**Aucun auto-merge** : livrer, rapporter, attendre l'arbitrage. **Aucun
+testnet, aucune clé, aucun capital sans un GO explicite de Vincent.**

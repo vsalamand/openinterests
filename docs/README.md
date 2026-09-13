@@ -27,6 +27,8 @@ Trois états, et un seul compte pour décider :
 | **`EXPERIMENT-2-PROPOSAL.md`** 🔒 | **Le protocole en cours.** Gelé, pré-enregistré | [`ETAT.md`](ETAT.md) pour savoir où on en est dedans |
 | **`EXPERIMENT-3-M1-PROTOCOL.md`** 🔒 | **Le protocole en cours — Experiment #3 (M1, pression de positionnement).** Gelé et pré-enregistré (`3f2b510`) : l'étage E (exploration tracée) peut commencer | Deux étages : exploration sur fenêtres brûlées, puis confirmation gelée en forward uniquement |
 | **`v5/`** | Les sorties de la machine : verdicts, regards, recensements, gel | Voir ci-dessous |
+| **`LIVRAISON.md`** | **Le contrat de livraison** : les cinq principes de cadrage, les plafonds de découpage, la mécanique CI, ce qui bloque. Seule autorité depuis le retrait du Skill `ship` | À lire avant toute livraison non triviale ; `CLAUDE.md` §6 dit quand déclencher les Skills |
+| **`PILOTAGE.md`** | **Le point unique** « où / pourquoi / ensuite / qui », rafraîchi à chaque changement de phase | Ouvre chaque conversation et chaque décision importante |
 | `CI-LIMITS.md` | Ce que la CI ne prouve jamais. Explicitement **gardé** par V5.2 partie 13 | 3 ko, à lire une fois |
 | `CHATGPT-HANDOFF.md` | État compact du repo pour le reviewer adversarial externe. Outil de travail, **pas** une spec | Régénéré à chaque checkpoint |
 | **`BRIQUES.md`** | **Le registre du patrimoine technique.** Fait foi sur ce qui se conserve : 11 briques réutilisables, leurs limites connues, leurs tests | À consulter **avant** toute reconstruction, tout achat, toute suppression |

@@ -2,9 +2,15 @@
 
 *Mandat Vincent 2026-09-08. Ce fichier est la source autoritative du
 système de livraison : ce que la CI exige, ce que les Skills exécutent, ce
-qui bloque. Il REMPLACE le Skill `ship`, dont l'invocation automatique est
-coupée le même jour et dont le fichier est supprimé par la tranche 2 —
-une seule autorité, pas deux.*
+qui bloque. Il REMPLACE le Skill `ship`, dont l'invocation automatique a
+été coupée le même jour et dont le fichier est SUPPRIMÉ le 2026-09-13,
+ses règles encore applicables absorbées ici — une seule autorité, pas
+deux.*
+
+**Où va quoi.** Ce fichier porte les RÈGLES. `CLAUDE.md` y renvoie et dit
+quand déclencher les Skills. Les Skills portent les ÉTAPES pratiques et
+pointent ici sans recopier une règle : une règle écrite à deux endroits
+diverge le jour où l'un des deux change.
 
 ## Le chemin, et rien d'autre
 
@@ -20,6 +26,37 @@ cadrage de tranche → implémentation → préflight → UN push → QA bornée
   pas un troisième round.
 - **Aucun addendum de contrat pendant une unité.** Si la spec manque,
   l'unité s'arrête ; elle ne se re-négocie pas en vol.
+
+## Cadrer avant de coder — cinq principes
+
+*Mandat Vincent 2026-09-12. Ils ne créent AUCUN seuil neuf : les plafonds
+ci-dessous restent les seules bornes mécaniques. Ce qu'ils exigent est une
+publication, pas une permission.*
+
+1. **Estimer le paquet COMPLET, pas le morceau qu'on s'apprête à écrire.**
+   Un chantier annoncé en trois livraisons s'estime en trois livraisons.
+   Estimer la première seule fait découvrir le plafond au milieu de la
+   deuxième, quand découper ne coûte plus une minute mais un round.
+
+2. **Publier la marge, et justifier une marge faible.** L'estimation
+   s'écrit avec ses incertitudes ET avec ce qui reste sous le plafond. Une
+   marge étroite n'interdit rien : elle s'explique. Aucun seuil de marge
+   n'existe — c'est la publication qui est obligatoire, pas un chiffre.
+
+3. **Les contrats et les preuves s'écrivent AVANT la validation coûteuse.**
+   Une campagne de mutations, une suite complète, un run CI se paient une
+   fois. Les lancer sur des contrats non arrêtés, c'est les repayer.
+
+4. **Découper depuis la base réelle, jamais depuis un delta.** Une unité se
+   mesure depuis `origin/main`. « Vingt et une lignes de plus sur une
+   branche non mergée » n'est pas une livraison indépendante : c'est la
+   même livraison, plus grosse.
+
+5. **Un code ne voyage jamais seul.** `L4a-1`, `T1b-ii`, `R7` nomment des
+   objets pour celui qui les a écrits. Tout code porte, à sa première
+   occurrence dans un texte, le nom compréhensible de ce qu'il désigne —
+   « T2, contrôle de l'accord et de son utilisation unique ». Le code
+   abrège ; il ne désigne pas.
 
 ## Les plafonds du découpage
 
@@ -61,16 +98,25 @@ Le gate lui-même est `analysis/qa.py`. En local, avec une clé :
 `python3 analysis/qa.py --base origin/main`.
 
 **On n'écrit plus de boucle d'attente à la main.** Six versions écrites à
-la main ont tourné une heure chacune sans rien dire (`set -- $R` ne
-découpe pas sous zsh). La procédure est un script :
+la main ont tourné une heure chacune sans rien dire — `set -- $R` ne
+découpe pas une expansion non quotée sous zsh, donc la condition était
+toujours fausse. L'attente est celle de `gh`, jamais un sondage
+artisanal :
 
-    bash scripts/ci/await_run.sh --sha <sha40> [--workflow tests.yml] \
-                                 [--timeout-seconds 2400]
+    gh run watch <run-id-de-tests> --exit-status
 
-Codes : `0` vert · `1` rouge · `2` run pas encore créé · `3` délai
-dépassé · `4` SHA relu différent. **Ne jamais conclure d'un guetteur qui
-n'a rien dit** : son silence peut être un run en cours ou une boucle
-cassée, et les deux se ressemblent exactement.
+**`scripts/ci/await_run.sh` n'est plus la procédure** (constat Vincent,
+2026-09-13) : il a rendu un ÉCHEC sur un run encore actif. Un faux rouge
+coûte plus cher qu'une attente lente, parce qu'il fait corriger du code
+qui n'a rien. Le script reste dans l'arbre avec ses tests ; il ne sert
+plus à conclure.
+
+**Un guetteur ne clôt rien à lui seul.** Avant tout rapport, relire l'état
+RÉEL : le `headSha` du run, son `status`, sa `conclusion`, et l'état de la
+PR lu directement. Un run relancé rendrait un vert qui n'atteste pas la
+livraison. Et **ne jamais conclure d'un guetteur qui n'a rien dit** : son
+silence peut être un run en cours ou une boucle cassée, et les deux se
+ressemblent exactement.
 
 **Relancer ne repaie jamais la suite** (mandat Vincent 2026-09-13). SHA
 inchangé, job `tests` vert, job `qa / qa` échoué → relancer UNIQUEMENT les
@@ -111,6 +157,63 @@ classification, BLOCKER.** Une dette se publie avec le comportement
 concerné, le test manquant (ou la raison qu'aucun test n'existe), et le
 checkpoint avant lequel elle doit être fermée.
 
+## Le gate échoue FERMÉ — et il ne relit pas le code
+
+**Trois issues, pas deux.** `analysis/qa.py` sort `0` PASS, `1` BLOCK et
+`2` INCOMPLET — au moins un morceau n'a pas été jugé. Une abstention, un
+verdict mal formé, une réponse vide, une API morte : aucun n'est un feu
+vert. **Un gate qui passe quand il ne peut pas juger est décoratif.** Un
+INCOMPLET se rejoue UNE fois sur le même SHA ; s'il persiste, il se
+rapporte — il ne se contourne pas.
+
+**Ce n'est pas `/code-review` une deuxième fois.** `/code-review` lit le
+code ; le gate pose une seule question — *la preuve que ça marche est-elle
+réelle, ou seulement affirmée ?* Le 2026-08-13, la relecture de code seule
+aurait attrapé UN défaut sur sept ; les six autres étaient verts : 1192
+tests passants, `health_check` à zéro, le cron qui tirait toutes les cinq
+minutes. Rien n'était faux ; tout était muet.
+
+**`/code-review` reste un OUTIL, pas une étape obligatoire** (précision
+Vincent 2026-09-13). Il n'y a pas de revue systématique de plus : le seul
+passage obligatoire avant merge est le gate. Savoir que l'outil répond à
+une question que le gate ne pose pas suffit ; l'invoquer se décide au cas
+par cas, sur un diff qu'on n'arrive pas à se relire.
+
+**Un constat se corrige dans la même boucle** plutôt que dans une PR de
+suite — le report est exactement la façon dont les six ont survécu.
+**Sous réserve des STOP et des budgets déjà posés** : deux rounds maximum,
+les plafonds de découpage, un arrêt franc au second blocage de la même
+famille. Un constat qui ne tient pas dans ce qui reste ne se force pas
+dans la boucle : il se nomme comme dette, avec son checkpoint de
+fermeture, ou il rouvre le cadrage.
+
+## Le même fait tenu à deux endroits
+
+C'est la classe de défaut que ce dépôt paie en boucle — la note retirée de
+la boîte de décision et laissée sur le graphique, l'exclusion ajoutée au
+`health_check` et oubliée dans le runner. Le brief de tranche porte une
+section **Surfaces jumelles** pour cela, et `docs/SURFACES.md` recense les
+endroits où un même fait est rendu : le balayer dès qu'un fait affiché
+change.
+
+**Écrire un test de COHÉRENCE, pas un test de contenu.** « La légende dit
+la même chose que la boîte de décision » tient ; « la légende contient X »
+casse à chaque changement légitime sans rien attester.
+
+## Ce qui accompagne la livraison
+
+- **Toute affirmation en forme de calendrier se vérifie avec `date -u`**
+  avant d'être écrite. « Le prochain est lundi » écrit un jeudi a été une
+  simple inattention, et elle a été publiée.
+- **`CLAUDE.md` se met à jour dans le MÊME commit — quand, et seulement
+  quand, la livraison change réellement** une décision, une convention ou
+  l'état vivant. La mémoire projet s'entretient en livrant, pas sur
+  demande. Ce n'est PAS une retouche obligatoire à chaque PR : une
+  livraison qui ne change aucune de ces trois choses ne touche pas
+  `CLAUDE.md`, et un diff documentaire ajouté pour honorer la règle est le
+  défaut, pas la règle.
+- **Le rapport commence par le résultat**, en français, le détail ensuite.
+
 ## Ce que la CI n'atteste jamais
 
 Tout tourne sur doublures — `docs/CI-LIMITS.md`. Aucun code candidat ne
@@ -120,12 +223,14 @@ Vincent : c'est l'objet du Skill `checkpoint`, et de lui seul.
 
 ## Les trois Skills
 
-| Skill | Quand | Invocation |
-|---|---|---|
-| `tranche` | avant d'écrire une ligne d'une unité neuve | automatique autorisée ; l'absence est rattrapée par le contrôle CI |
-| `preflight` | avant de préparer un push | automatique autorisée ; la garantie est le contrôle déterministe, pas l'invocation |
-| `checkpoint` | une mesure externe déjà autorisée | **manuelle seulement**, après GO de Vincent |
+`tranche`, `preflight` et `checkpoint` portent les ÉTAPES de ce contrat,
+et rien de plus : une règle recopiée dans un Skill diverge le jour où
+l'une des deux copies change.
 
-Un Skill peut être oublié : c'est pourquoi aucune de ces garanties ne
-repose sur son invocation. `scripts/ci/tranche_brief.py` tourne dans la
+**Leur déclenchement — quand chacun s'invoque, et lequel ne s'invoque
+jamais tout seul — est dans [`CLAUDE.md`](../CLAUDE.md)**, lu à chaque
+session. Ce fichier-ci ne le redit pas.
+
+Un Skill peut être oublié : c'est pourquoi aucune garantie de ce contrat
+ne repose sur son invocation. `scripts/ci/tranche_brief.py` tourne dans la
 CI, avant toute installation, et fait ÉCHOUER le job.

@@ -17,9 +17,9 @@ Contrat complet : [`docs/LIVRAISON.md`](../../../docs/LIVRAISON.md).
 ---
 resultat_executable: <UNE phrase, un seul résultat>
 source_autoritative: <chemin d'un fichier qui existe>
-lignes_production_estimees: <entier ≤ 300>
-branches_non_nominales: <entier ≤ 8>
-budget_semantique: <entier ≤ 6, les morceaux QA que la livraison paiera>
+lignes_production_estimees: <entier — plafond dans docs/LIVRAISON.md>
+branches_non_nominales: <entier — idem>
+budget_semantique: <entier — les morceaux QA que la livraison paiera>
 ---
 
 # Tranche — <titre>
@@ -69,13 +69,27 @@ Chaque section porte du contenu réel : un titre vide est refusé.
 
 ## Découper, obligatoirement
 
-Dès qu'une de ces quatre bornes est franchie, la tranche se **découpe
-avant d'être écrite** — jamais après :
+Dès qu'un plafond de `docs/LIVRAISON.md` est franchi, ou dès qu'il y a
+**plus d'un résultat exécutable**, la tranche se **découpe avant d'être
+écrite** — jamais après. Les valeurs sont dans le contrat et dans
+`scripts/ci/tranche_brief.py`, qui refuse le brief : les redire ici en
+ferait une troisième copie à maintenir.
 
-- plus de 300 lignes de production estimées ;
-- plus de huit branches non nominales ;
-- plus d'un résultat exécutable ;
-- plus de six morceaux QA estimés.
+## Estimer, et publier la marge
+
+Quand la tranche appartient à un chantier de plusieurs livraisons, estimer
+le **paquet complet** avant d'écrire la première : découvrir un plafond au
+milieu de la deuxième coûte un round, pas une minute.
+
+Écrire dans le brief, en toutes lettres : l'estimation, ses incertitudes,
+et **ce qui reste sous chaque plafond**. Une marge faible se justifie ;
+elle ne s'interdit pas. Aucun seuil de marge n'existe — c'est la
+publication qui est obligatoire.
+
+Si la mesure réelle dépasse l'estimation, **garder les DEUX chiffres et la
+raison de l'écart** dans le brief. Ne jamais retirer un test, une mutation
+ou une explication pour faire baisser le compteur : c'est précisément ce
+que les deux chiffres rendent visible.
 
 ## Vérifier
 
