@@ -111,6 +111,13 @@ CARRIED = [
     f"{MODULE}/l4/registry.py",
     "tests/test_l4_registry.py",
     "tests/l4_second_writer.py",
+    # LA PUBLICATION (T1b-ii), son double strict de `fsync` et son second
+    # processus : le `fsync` suspendu après visibilité ne se montre qu'à
+    # deux processus, donc le point d'entrée doit être dans l'arbre.
+    f"{MODULE}/l4/publication.py",
+    "tests/test_l4_publication.py",
+    "tests/l4_fs_double.py",
+    "tests/l4_publisher_process.py",
 ]
 
 E = f"{MODULE}/execution.py"
@@ -120,6 +127,7 @@ G = f"{MODULE}/prelive.py"
 W = f"{MODULE}/wiring.py"
 N = f"{MODULE}/l4/intention.py"
 J = f"{MODULE}/l4/registry.py"
+Q = f"{MODULE}/l4/publication.py"
 R = f"{MODULE}/probe.py"
 Y = f"{MODULE}/withdrawal_policy.py"
 X = f"{MODULE}/transcript.py"
@@ -759,6 +767,93 @@ MUTATIONS = [
     # preuve. La condition reste dans le code parce qu'elle est normative
     # (§2quater.2.3 (c)) ; elle redeviendra mesurable le jour où la
     # politique portera une entrée, ou avec les relectures de solde de L3-2.
+
+    # ------------------------------------------------------------------
+    # LA PUBLICATION (L4a-1 T1b-ii) — une mutation par propriété.
+    # ------------------------------------------------------------------
+
+    {"property": "L4", "file": Q,
+     "what": "la synchronisation du fichier précédant la publication disparaît",
+     "old": """            self._fsync_du_fichier()""",
+     "new": """            pass"""},
+
+    {"property": "L4", "file": Q,
+     "what": "la publication emprunte le descripteur de l'écrivain",
+     "old": """        fd = os.open(self.path, os.O_RDONLY)""",
+     "new": """        fd = self._writer._fd"""},
+
+    {"property": "L4", "file": Q,
+     "what": "la synchronisation du répertoire disparaît",
+     "old": """            sync_directory(self.path.parent)""",
+     "new": """            pass"""},
+
+    {"property": "L4", "file": Q,
+     "what": "une synchronisation préalable en échec publie quand même",
+     "old": ('        except OSError as exc:\n'
+             '            self._brise = f"synchronisation préalable en '
+             'échec ({exc})"'),
+     "new": ('        except OSError as exc:\n'
+             '            self._brise = None')},
+
+    {"property": "L4", "file": Q,
+     "what": "la validité de la publication est déduite de l'exception",
+     "old": """            self._brise = f"publication levée ({exc})"
+            return self._constate(decision, exc)""",
+     "new": """            self._brise = f"publication levée ({exc})"
+            return {"resultat": ABSENTE, "line": None, "why": str(exc)}"""},
+
+    {"property": "L4", "file": Q,
+     "what": "un journal indéterminé passe pour une publication établie",
+     "old": """        if etat["verdict"] == registry.INDETERMINE:
+            return {"resultat": INDETERMINEE, "line": None,""",
+     "new": """        if False:
+            return {"resultat": INDETERMINEE, "line": None,"""},
+
+    {"property": "L4", "file": Q,
+     "what": "le nonce de la publication est régénéré",
+     "old": """                 "nonce": decision["nonce"], "decision_sha256": decision["sha"]}""",
+     "new": """                 "nonce": "autre", "decision_sha256": decision["sha"]}"""},
+
+    {"property": "L4", "file": Q,
+     "what": "l'écrivain brisé écrit encore",
+     "old": """        if self._brise is not None:
+            raise ExecutionRefusal(""",
+     "new": """        if False:
+            raise ExecutionRefusal("""},
+
+    {"property": "L4", "file": Q,
+     "what": "l'écrivain brisé rend son verrou",
+     "old": """        if self._brise is None:
+            self._writer.close()""",
+     "new": """        if True:
+            self._writer.close()"""},
+
+    {"property": "L4", "file": Q,
+     "what": "la fenêtre de la décision n'est plus regardée",
+     "old": """        if not _dans_la_fenetre(decision, maintenant):""",
+     "new": """        if False:"""},
+
+    {"property": "L4", "file": Q,
+     "what": "hors fenêtre, la reprise publie quand même",
+     "old": """            if not _dans_la_fenetre(decision, self._now()):""",
+     "new": """            if False:"""},
+
+    {"property": "L4", "file": Q,
+     "what": "la reprise republie une décision déjà publiée",
+     "old": """            if (decision["intention_id"], decision["nonce"]) in publiees:""",
+     "new": """            if False:"""},
+
+    {"property": "L4", "file": Q,
+     "what": "la reprise répare un journal indéterminé au lieu de refuser",
+     "old": """        if etat["verdict"] == registry.INDETERMINE:
+            raise ExecutionRefusal(""",
+     "new": """        if False:
+            raise ExecutionRefusal("""},
+
+    {"property": "L4", "file": Q,
+     "what": "une décision sans fenêtre est publiable",
+     "old": """        manquants = [c for c in DECISION if c not in decision]""",
+     "new": """        manquants = []"""},
 
     # ------------------------------------------------------------------
     # LE JOURNAL SÉCURISÉ (L4a-1 T1b-i) — une mutation par propriété.
