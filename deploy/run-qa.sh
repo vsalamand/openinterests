@@ -22,9 +22,15 @@
 # n'y a plus rien à « rendre » — donc plus rien à affirmer sans preuve.
 set -uo pipefail
 
+# TROIS SORTIES, ET AUCUNE N'EST RÉÉCRITE (2026-09-13). 0 : chaque morceau a
+# rendu un PASS valide. 1 : un BLOCK valide — corriger le code. 2 : le
+# jugement est incomplet — rien n'a été jugé ici, ou un morceau ne l'a pas
+# été. Tout ABORT avant le gate sort donc 2 : il n'a rien jugé, et un 1 se
+# lirait comme un BLOCK sur le code.
+
 # PAS `dirname $0` : ce script s'exécute depuis /tmp (le workflow l'en
 # extrait par `git show`, justement pour ne pas écrire dans l'arbre).
-cd "${OI_HOME:-$HOME/openinterests}" || exit 1
+cd "${OI_HOME:-$HOME/openinterests}" || exit 2
 
 # LA REF EST UN ARGUMENT : le marqueur tire sur le push qui le touche,
 # et ce push atterrit sur la BRANCHE. Un script qui code `main` en dur
@@ -78,7 +84,7 @@ trap cleanup EXIT
 # bloquerait les autres canaux sans rien protéger.
 exec 8>/tmp/oi-tree.lock
 flock -w "${TREE_LOCK_WAIT_S:-900}" 8 \
-  || { echo "ABORT: l'arbre est occupé depuis plus de 15 min"; exit 1; }
+  || { echo "ABORT: l'arbre est occupé depuis plus de 15 min"; exit 2; }
 
 # LE FETCH REJOUE, PARCE QUE `cannot lock ref` EST TRANSITOIRE.
 #
@@ -100,17 +106,17 @@ _fetch() {
   done
   return 0
 }
-_fetch main || { echo "fetch main failed"; exit 1; }
+_fetch main || { echo "fetch main failed"; exit 2; }
 _fetch "$REF" \
-  || { echo "ABORT: la branche $REF n'existe plus (mergée ?)"; exit 1; }
+  || { echo "ABORT: la branche $REF n'existe plus (mergée ?)"; exit 2; }
 HEAD_SHA="${WANT_SHA:-$(git rev-parse FETCH_HEAD)}"
-[ -n "$HEAD_SHA" ] || exit 1
+[ -n "$HEAD_SHA" ] || exit 2
 git cat-file -e "$HEAD_SHA^{commit}" 2>/dev/null \
-  || { echo "ABORT: commit $HEAD_SHA absent après le fetch de $REF"; exit 1; }
+  || { echo "ABORT: commit $HEAD_SHA absent après le fetch de $REF"; exit 2; }
 
 git worktree remove --force "$WT" 2>/dev/null   # reliquat d'un run tué
 git worktree add --quiet --detach "$WT" "$HEAD_SHA" \
-  || { echo "ABORT: worktree impossible"; exit 1; }
+  || { echo "ABORT: worktree impossible"; exit 2; }
 
 exec 8>&-        # verrou relâché : plus une écriture dans .git ici
 
@@ -119,7 +125,7 @@ exec 8>&-        # verrou relâché : plus une écriture dans .git ici
 # artefact est pire qu'une revue qui échoue, parce que sa sortie
 # ressemble à une réponse.
 grep -q "DIRECTEUR QA" "$WT/analysis/qa.py" \
-  || { echo "ABORT: analysis/qa.py absent de $REF"; exit 1; }
+  || { echo "ABORT: analysis/qa.py absent de $REF"; exit 2; }
 
 echo "=== base $(git rev-parse --short origin/main) / head $(git rev-parse --short "$HEAD_SHA") (worktree) ==="
 set -a; . ./.env; set +a
@@ -128,5 +134,13 @@ set -a; . ./.env; set +a
 PYTHONPATH="$WT/src" ./.venv/bin/python "$WT/analysis/qa.py" \
     --base origin/main --head "$HEAD_SHA"
 RC=$?
-echo "=== exit code du gate : $RC (0 = merge autorise, 1 = bloque) ==="
+# LE CODE EST PROPAGÉ TEL QUEL, ET SON SENS EST DIT. Un code inconnu n'est
+# pas ramené à 1 ou à 2 : il reste lui-même, non vert, et nommé.
+case "$RC" in
+  0) SENS="PASS — chaque morceau a rendu un PASS valide, merge autorisé" ;;
+  1) SENS="BLOCK — au moins un morceau jugé bloquant" ;;
+  2) SENS="INCOMPLET — un morceau au moins n'a pas été jugé, rien ne passe" ;;
+  *) SENS="sortie inattendue — rien ne passe" ;;
+esac
+echo "=== exit code du gate : $RC ($SENS) ==="
 exit "$RC"
