@@ -56,6 +56,7 @@ jobs:
             -i ~/.ssh/id_ed25519 \
             "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" bash -s <<'REMOTE'
           set +e
+          set -o pipefail
           D="$HOME/openinterests"
 
           echo "=== IDENTITE ==="
@@ -89,21 +90,31 @@ jobs:
                    cards filtered_cards shadow_cards metrics \
                    shadow_m1c1 shadow_oi_binance; do
             set -- "$D/data/$p"*
-            [ -e "$1" ] || continue
-            n=$#
-            v=$(du -ch "$@" 2>/dev/null | tail -1 | cut -f1)
-            last=$(ls -t "$@" 2>/dev/null | head -1)
-            t=$(stat -c '%y' "$last" 2>/dev/null | cut -d. -f1)
-            printf '%-22s %8s %10s  %s\n' "$p" "$n" "${v:-?}" "${t:-?}"
+            if [ -e "$1" ]; then
+              n=$#
+              v=$(du -ch "$@" 2>/dev/null | tail -1 | cut -f1)
+              last=$(ls -t "$@" 2>/dev/null | head -1)
+              t=$(stat -c '%y' "$last" 2>/dev/null | cut -d. -f1)
+              printf '%-22s %8s %10s  %s\n' "$p" "$n" "${v:-?}" "${t:-?}"
+            else
+              printf '%-22s %8s %10s  %s\n' "$p" 0 "-" "JAMAIS ECRIT"
+            fi
           done
           if [ -d "$D/data/hl" ]; then
             n=$(find "$D/data/hl" -type f 2>/dev/null | wc -l)
             v=$(du -sh "$D/data/hl" 2>/dev/null | cut -f1)
             t=$(find "$D/data/hl" -type f -printf '%TY-%Tm-%Td %TH:%TM:%TS\n' 2>/dev/null | sort | tail -1 | cut -d. -f1)
             printf '%-22s %8s %10s  %s\n' "hl/ (archive)" "$n" "${v:-?}" "${t:-?}"
+          else
+            printf '%-22s %8s %10s  %s\n' "hl/ (archive)" 0 "-" "ABSENT"
           fi
-          echo "total data/ = $(du -sh "$D/data" 2>/dev/null | cut -f1)"
-          echo "cron.log : $(stat -c '%s octets, ecrit %y' "$D/data/cron.log" 2>/dev/null | cut -d. -f1 || echo absent)"
+          tot=$(du -sh "$D/data" 2>/dev/null | cut -f1)
+          echo "total data/ = ${tot:-ABSENT}"
+          if [ -f "$D/data/cron.log" ]; then
+            echo "cron.log : $(stat -c '%s octets, ecrit %y' "$D/data/cron.log" | cut -d. -f1)"
+          else
+            echo "cron.log : ABSENT"
+          fi
 
           echo; echo "=== 4. DEPOT (tete + proprete) ==="
           if [ -d "$D/.git" ]; then
