@@ -59,6 +59,14 @@ def test_a_published_decision_carries_the_decision_nonce(tmp_path):
         assert rendu["resultat"] == P.PUBLIEE
         assert rendu["line"]["nonce"] == DECISION["nonce"]
         assert rendu["line"]["decision_sha256"] == decision["sha"]
+        #: DEUX SURFACES, DEUX PREUVES. La valeur rendue et la ligne
+        #: ÉCRITE sont deux faits : n'en vérifier qu'un laisserait une
+        #: ligne divergente passer pour conforme.
+        assert R.read(publieur.path)["verdict"] == R.INTACT
+        ecrite = _publiees(publieur.path)[-1]
+        assert ecrite["intention_id"] == decision["intention_id"]
+        assert ecrite["nonce"] == DECISION["nonce"]
+        assert ecrite["decision_sha256"] == decision["sha"]
     finally:
         publieur.close()
 
@@ -168,19 +176,26 @@ def test_a_raise_on_a_torn_journal_is_undetermined_and_not_repaired(
     publieur = _publieur(tmp_path)
     decision = _decide(publieur)
 
+    FRAGMENT = '{"event": "publ'
+    dechire = {}
+
     def casse_et_dechire(*_a, **_k):
-        publieur.path.write_text(
-            publieur.path.read_text(encoding="utf-8") + '{"event": "publ',
-            encoding="utf-8")
+        #: LES OCTETS ATTENDUS SONT MÉMORISÉS AVANT LA LEVÉE. Les relire
+        #: après `publish` les comparerait à eux-mêmes : l'assertion serait
+        #: vraie quoi qu'il arrive, et une réparation silencieuse passerait.
+        dechire["octets"] = (publieur.path.read_text(encoding="utf-8")
+                             + FRAGMENT)
+        publieur.path.write_text(dechire["octets"], encoding="utf-8")
         raise OSError("coupure")
 
     monkeypatch.setattr(R, "write_durably", casse_et_dechire)
     rendu = publieur.publish(decision)
-    avant = publieur.path.read_text(encoding="utf-8")
     monkeypatch.undo()
     assert rendu["resultat"] == P.INDETERMINEE
     assert "publication non établie" in rendu["why"]
-    assert publieur.path.read_text(encoding="utf-8") == avant
+    apres = publieur.path.read_text(encoding="utf-8")
+    assert apres == dechire["octets"], "le journal a été réparé ou tronqué"
+    assert apres.endswith(FRAGMENT), "le fragment déchiré a disparu"
 
 
 # ============================================================================

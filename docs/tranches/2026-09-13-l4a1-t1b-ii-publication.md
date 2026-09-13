@@ -1,7 +1,7 @@
 ---
 resultat_executable: Une décision n'est publiée que si le journal la porte intacte, une seule ligne prouve sa durabilité, et tout échec arrête l'écrivain sans lui rendre son verrou.
 source_autoritative: docs/MACHINE-V2.md
-lignes_production_estimees: 298
+lignes_production_estimees: 299
 branches_non_nominales: 6
 budget_semantique: 4
 ---
@@ -54,6 +54,22 @@ relever. La coupe annoncée sort donc `resume` — 22 lignes de code, 4 tests,
 3 mutations — vers la **livraison B**, et A garde toutes les garanties de
 la publication initiale, appariement compris. Les répétitions documentaires
 ont été retirées ; aucune explication utile ne l'a été.
+
+**Puis 298 → 307 → mesuré 299, sans exception et sans toucher au gate.**
+
+Un constat QA fondé a exigé une mutation de plus — « la relecture répare
+le journal déchiré au lieu de le constater » — parce que le test de la
+déchirure comparait le fichier à LUI-MÊME après `publish` : il était vrai
+quoi qu'il arrive, et aucune mutation n'exerçait la réparation. Cette
+entrée coûte neuf lignes et portait le total à 307.
+
+Elles ont été rendues par **deux corrections documentaires** dans
+`publication.py` : la docstring de `Publisher` disait « la seule voie qui y
+écrit » — trompeur, puisque `decide` et `publish` y écrivent toutes deux —
+et le commentaire de `PUBLIABLE` racontait l'historique du défaut, que ce
+brief porte déjà. **Aucune ligne exécutable, aucun garde, aucune mutation
+n'a été retirée** : `publication.py` garde le comportement mesuré par la
+campagne.
 
 **Puis mesuré 284.** Troisième chiffre, deux causes, toutes deux venues de
 la revue : le **descripteur propre au publieur** (`_fsync_du_fichier`, qui
@@ -252,6 +268,13 @@ deux décisions pour une intention.
     toujours refusé, et toute écriture de l'instance brisée aussi.
 12. **Hors fenêtre, aucune ligne** — temps injecté, journal inchangé
     octet pour octet.
+11bis. **La déchirure injectée pendant l'écriture est conservée EXACTEMENT**
+    — ses octets sont mémorisés AVANT la levée, et comparés après
+    `publish` à cette valeur explicite, fragment compris. Les relire après
+    coup les comparerait à eux-mêmes.
+11ter. **La ligne `publiée` est relue SUR LE DISQUE** — intention, nonce et
+    empreinte de décision. La valeur rendue et la ligne écrite sont deux
+    faits ; n'en vérifier qu'un laisserait une ligne divergente passer.
 12bis. **Une levée PENDANT la construction de la ligne passe par le même
     contrat** — `_brise` posé, état relu. Hors de la capture, l'écrivain
     se croyait sain alors qu'une publication venait d'échouer.

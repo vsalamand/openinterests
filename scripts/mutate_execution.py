@@ -803,6 +803,15 @@ MUTATIONS = [
             return {"resultat": ABSENTE, "line": None, "why": str(exc)}"""},
 
     {"property": "L4", "file": Q,
+     "what": "la relecture répare le journal déchiré au lieu de le constater",
+     "old": """        etat = registry.read(self.path)
+        if etat["verdict"] == registry.INDETERMINE:""",
+     "new": """        brut = self.path.read_text(encoding="utf-8")
+        self.path.write_text(brut[:brut.rindex("\n") + 1], encoding="utf-8")
+        etat = registry.read(self.path)
+        if etat["verdict"] == registry.INDETERMINE:"""},
+
+    {"property": "L4", "file": Q,
      "what": "un journal indéterminé passe pour une publication établie",
      "old": """        if etat["verdict"] == registry.INDETERMINE:
             return {"resultat": INDETERMINEE, "line": None,""",

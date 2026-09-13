@@ -27,10 +27,7 @@ RESULTATS = (PUBLIEE, ABSENTE, INDETERMINEE)
 #: Les champs qu'une décision doit porter pour être DÉCIDÉE.
 DECISION = ("intention_id", "nonce", "not_before", "not_after")
 
-#: … et ceux qu'elle doit porter pour être PUBLIÉE. `sha` s'ajoute : il
-#: naît de l'écriture de la décision, donc après `decide`, et `publish` le
-#: lit. Le garde de `decide` ne le couvrait pas, et la publication mourait
-#: un champ plus loin sur le `KeyError` que ce garde existe pour éviter.
+#: `sha` naît de l'écriture dans `decide()` et est requis par `publish()`.
 PUBLIABLE = DECISION + ("sha",)
 
 
@@ -47,13 +44,8 @@ def _dans_la_fenetre(decision, maintenant) -> bool:
 
 
 class Publisher:
-    """L'écrivain de `decisions.jsonl`, et la seule voie qui y écrit.
-
-    L'ÉCRIVAIN EST DÉTENU, SANS VOIE PUBLIQUE D'ÉCRITURE DIRECTE. Aucun
-    attribut ne l'expose : un appelant qui pourrait `append` lui-même
-    écrirait une décision sans jamais la publier, et un lecteur la
-    prendrait pour durable sur sa seule visibilité.
-    """
+    """Écrivain de `decisions.jsonl`, sans voie publique d'écriture directe.
+    Une décision visible ne vaut pas publication durable."""
 
     def __init__(self, path, *, now):
         self._writer = registry.Writer(path)
