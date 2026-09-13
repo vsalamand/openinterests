@@ -105,6 +105,12 @@ CARRIED = [
     f"{MODULE}/l4/__init__.py",
     f"{MODULE}/l4/intention.py",
     "tests/test_l4_intention.py",
+    # LE JOURNAL SÉCURISÉ (T1b-i) et son SECOND PROCESSUS : le verrou ne
+    # se prouve qu'avec deux processus réels, donc le point d'entrée que
+    # les tests lancent doit être dans l'arbre.
+    f"{MODULE}/l4/registry.py",
+    "tests/test_l4_registry.py",
+    "tests/l4_second_writer.py",
 ]
 
 E = f"{MODULE}/execution.py"
@@ -113,6 +119,7 @@ F = f"{MODULE}/safety.py"
 G = f"{MODULE}/prelive.py"
 W = f"{MODULE}/wiring.py"
 N = f"{MODULE}/l4/intention.py"
+J = f"{MODULE}/l4/registry.py"
 R = f"{MODULE}/probe.py"
 Y = f"{MODULE}/withdrawal_policy.py"
 X = f"{MODULE}/transcript.py"
@@ -752,6 +759,88 @@ MUTATIONS = [
     # preuve. La condition reste dans le code parce qu'elle est normative
     # (§2quater.2.3 (c)) ; elle redeviendra mesurable le jour où la
     # politique portera une entrée, ou avec les relectures de solde de L3-2.
+
+    # ------------------------------------------------------------------
+    # LE JOURNAL SÉCURISÉ (L4a-1 T1b-i) — une mutation par propriété.
+    # ------------------------------------------------------------------
+
+    {"property": "L4", "file": J,
+     "what": "le verrou attend son tour au lieu de refuser",
+     "old": """            fcntl.flock(self._fd, fcntl.LOCK_EX | fcntl.LOCK_NB)""",
+     "new": """            fcntl.flock(self._fd, fcntl.LOCK_EX)"""},
+
+    {"property": "L4", "file": J,
+     "what": "le verrou est rendu aussitôt après avoir été pris",
+     "old": """        except OSError as exc:
+            os.close(self._fd)""",
+     "new": """        except OSError as exc:
+            pass
+        if True:
+            os.close(self._fd)"""},
+
+    {"property": "L4", "file": J,
+     "what": "le chemin est jugé sur son texte, pas sur l'inode",
+     "old": """    return Path(os.path.realpath(str(path)))""",
+     "new": """    return Path(str(path))"""},
+
+    {"property": "L4", "file": J,
+     "what": "un worktree cesse d'être un arbre git",
+     "old": """        if (parent / ".git").exists():""",
+     "new": """        if (parent / ".git").is_dir():"""},
+
+    {"property": "L4", "file": J,
+     "what": "un registre sous un arbre git est accepté",
+     "old": """        if inside_a_git_tree(chemin):""",
+     "new": """        if False:"""},
+
+    {"property": "L4", "file": J,
+     "what": "l'ajout remplace le journal au lieu de le prolonger",
+     "old": """                      append=True)""",
+     "new": """                      append=False)"""},
+
+    {"property": "L4", "file": J,
+     "what": "la ligne ne se noue plus à la précédente",
+     "old": """        precedent = etat["lines"][-1]["sha"] if etat["lines"] else GENESIS""",
+     "new": """        precedent = GENESIS"""},
+
+    {"property": "L4", "file": J,
+     "what": "une empreinte fausse passe pour intacte",
+     "old": """        if ligne["sha"] != _sha(ligne):""",
+     "new": """        if False:"""},
+
+    {"property": "L4", "file": J,
+     "what": "un maillon qui ne rattache pas passe pour intact",
+     "old": """        if ligne["seq"] != numero or ligne["prev_sha256"] != precedent:""",
+     "new": """        if False:"""},
+
+    {"property": "L4", "file": J,
+     "what": "une fin tronquée est avalée au lieu d'être indéterminée",
+     "old": """        if not texte.endswith("\\n"):""",
+     "new": """        if False:"""},
+
+    {"property": "L4", "file": J,
+     "what": "un fichier absent devient un journal vide",
+     "old": """    if not chemin.is_file():
+        return {"verdict": ABSENT, "lines": (), "why": f"aucun fichier en {chemin}"}""",
+     "new": """    if not chemin.is_file():
+        return {"verdict": INTACT, "lines": (), "why": ""}"""},
+
+    {"property": "L4", "file": J,
+     "what": "un écrivain fermé écrit encore",
+     "old": """        if self._fd is None:
+            raise ExecutionRefusal(""",
+     "new": """        if False:
+            raise ExecutionRefusal("""},
+
+    {"property": "L4", "file": J,
+     "what": "on ajoute à une chaîne qu'on ne sait pas lire",
+     "old": """        if etat["verdict"] != INTACT:""",
+     "new": """        if False:"""},
+
+    {"property": "L4", "file": J,
+     "what": "le hash de ligne cesse d'exclure `sha`",
+     "old": """    corps = {k: v for k, v in ligne.items() if k != "sha"}""",
+     "new": """    corps = dict(ligne)"""},
 
     # ------------------------------------------------------------------
     # LA FICHE D'INTENTION (L4a-1 T1a) — une mutation par propriété.
