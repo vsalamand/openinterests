@@ -54,6 +54,22 @@ REPO = Path(__file__).resolve().parent.parent
 VERDICT_LINE = "VERDICT:"
 PASS, BLOCK = "PASS", "BLOCK"
 
+#: CE QU'UN MORCEAU A RENDU — cinq issues, et deux seulement sont des
+#: verdicts (2026-09-13). Deux BLOCK réels (#460, #461) n'en étaient pas :
+#: le relecteur avait écrit qu'il attendait les autres morceaux, sans ligne
+#: `VERDICT`. Les trois issues non jugées ne sont pas vertes, et elles ne
+#: sont pas un BLOCK sur le code non plus : elles n'appellent pas la même
+#: action.
+PASS_VALIDE, BLOCK_VALIDE = "PASS valide", "BLOCK valide"
+ABSTENTION = "abstention"          # une réponse, sans ligne VERDICT
+MAL_FORME = "verdict mal formé"    # une ligne VERDICT, ni PASS ni BLOCK exact
+PANNE_API = "panne API"            # aucune réponse : exception ou vide
+INCOMPLETS = (ABSTENTION, MAL_FORME, PANNE_API)
+
+#: Les trois sorties : chaque morceau PASS valide, au moins un BLOCK valide,
+#: un jugement incomplet. 1 et 2 ne sont jamais verts.
+SORTIE_PASS, SORTIE_BLOCK, SORTIE_INCOMPLET = 0, 1, 2
+
 #: Au-delà, le diff est tronqué — À VOIX HAUTE. Une revue silencieusement
 #: amputée rend un verdict sur un artefact partiel en ayant l'air d'avoir
 #: tout lu. (Et un diff énorme est ce qui a fait tomber Sonnet en repli
@@ -120,6 +136,20 @@ MAX_FILES = 12
 #: (`tests/test_execution_core.py`). Retiré du CORPS seulement : son chemin
 #: reste dans la forme du changement et il compte dans `MAX_FILES`.
 ARTEFACT_GENERE = "docs/machine/MUTATION-EXECUTION.json"
+
+#: LE MARQUEUR DE SOUMISSION, RETIRÉ PAR LE MÊME MÉCANISME (2026-09-13). Un
+#: horodatage n'a rien à juger, et le relecteur l'a dit deux fois en
+#: s'abstenant — ce que le gate comptait comme un BLOCK.
+MARQUEUR_QA = "deploy/.qa"
+
+#: LES SEULS CONTENUS QUI NE PARTENT PAS AU MODÈLE : deux chemins exacts, un
+#: seul mécanisme d'en-tête. Leur chemin reste dans la forme du changement
+#: et compte dans `MAX_FILES`.
+CONTENUS_RETIRES = (ARTEFACT_GENERE, MARQUEUR_QA)
+RAISONS_DU_RETRAIT = {
+    ARTEFACT_GENERE: "artefact généré, vérifié mécaniquement par la suite",
+    MARQUEUR_QA: "marqueur de soumission, un horodatage sans rien à juger",
+}
 
 #: Ce que `_anthropic_call` rend quand TOUS les modèles répondent vide.
 #: Ce n'est pas un verdict, c'est une panne — et le premier passage sur
@@ -254,18 +284,25 @@ def _sections(body: str) -> list:
     return sections
 
 
-def sans_artefact_genere(body: str) -> tuple:
-    """Le corps soumis au modèle, et s'il a fallu en retirer l'artefact.
+def sans_contenus_retires(body: str) -> tuple:
+    """Le corps soumis au modèle, et les chemins dont le contenu en est retiré.
 
-    Seule la section dont l'en-tête nomme `ARTEFACT_GENERE` des DEUX côtés
-    part ; les autres sont rendues à l'octet près, dans leur ordre. Un
-    en-tête qui ne correspond pas exactement — renommage, préambule collé,
-    homonyme — laisse la section au modèle : dans le doute, on montre.
+    Seule une section dont l'en-tête nomme EXACTEMENT l'un des
+    `CONTENUS_RETIRES` des DEUX côtés part ; les autres sont rendues à
+    l'octet près, dans leur ordre. Un en-tête qui ne correspond pas
+    exactement — renommage, préambule collé, homonyme — laisse la section
+    au modèle : dans le doute, on montre.
     """
-    entete = f"diff --git a/{ARTEFACT_GENERE} b/{ARTEFACT_GENERE}\n"
-    gardees = [s for _first, s in _sections(body) if not s.startswith(entete)]
-    corps = "".join(gardees)
-    return corps, corps != body
+    entetes = {f"diff --git a/{p} b/{p}\n": p for p in CONTENUS_RETIRES}
+    gardees, retires = [], []
+    for _first, section in _sections(body):
+        chemin = next((p for e, p in entetes.items()
+                       if section.startswith(e)), None)
+        if chemin is None:
+            gardees.append(section)
+        else:
+            retires.append(chemin)
+    return "".join(gardees), retires
 
 
 def _path_of(section: str) -> str:
@@ -518,36 +555,55 @@ def diff_of(base: str = "origin/main", repo: Path = REPO,
     return intro, body
 
 
-def verdict_of(text: str) -> str:
-    """PASS/BLOCK lu dans la réponse — et BLOCK par défaut.
+def _derniere_ligne_verdict(text: str) -> "str | None":
+    """La dernière ligne qui se présente comme un verdict, décorations ôtées.
 
-    UNE RÉPONSE QU'ON NE COMPREND PAS N'EST PAS UN FEU VERT. Le contraire
-    (défaut à PASS) transforme chaque panne du modèle, chaque troncature
-    et chaque réponse vide en autorisation de merger, ce qui est
-    exactement la classe de défaut que ce rôle existe pour fermer.
-
-    UNE LIGNE QUI CONTIENT LES DEUX VERDICTS N'EN REND AUCUN. Le
-    parseur remontait depuis la fin ; si le modèle CITAIT la consigne
-    (« termine par `VERDICT: PASS` ou `VERDICT: BLOCK` ») au lieu de
-    juger, il tombait sur cette ligne, lisait « PASS` ou `VERDICT:
-    BLOCK » et rendait PASS sur `startswith`. Fail-open exactement sur
-    le cas où le modèle n'a PAS jugé — constat [Q5] du gate sur sa
-    propre livraison.
+    LA DERNIÈRE : une réponse qui CITE la consigne avant de juger est la
+    forme la plus banale. « Se présente comme un verdict » veut dire
+    commencer par le mot VERDICT — `VERDICT : PASS` en est une, mal formée.
     """
     for line in reversed((text or "").splitlines()):
         s = line.strip().lstrip("`*_ ").rstrip("`*_ ")
-        if not s.upper().startswith(VERDICT_LINE):
-            continue
-        tail = s.upper().split(VERDICT_LINE, 1)[1].strip()
-        if BLOCK in tail:
-            return BLOCK          # y compris quand PASS y est aussi
-        # ET PASS EST UN TOKEN, PAS UN PRÉFIXE. `startswith` rendait vert
-        # sur « VERDICT: PASSABLE » et « VERDICT: PASS SOUS RÉSERVE » —
-        # un verdict conditionnel n'est pas un feu vert. On tolère une
-        # parenthèse (« PASS (aucun constat) ») et rien d'autre.
-        bare = re.sub(r"\([^)]*\)", " ", tail)
-        return PASS if re.sub(r"[^A-Z]", "", bare) == PASS else BLOCK
-    return BLOCK
+        if re.match(r"VERDICT\b", s.upper()):
+            return s
+    return None
+
+
+def classer(reponse) -> str:
+    """L'issue d'UN morceau, parmi cinq — et PASS seulement sur un verdict
+    EXACT.
+
+    UNE RÉPONSE QU'ON NE COMPREND PAS N'EST PAS UN FEU VERT. UNE LIGNE QUI
+    CONTIENT LES DEUX VERDICTS N'EN REND AUCUN : si le modèle CITAIT la
+    consigne au lieu de juger, un parseur par `startswith` lisait PASS —
+    fail-open exactement sur le cas où le modèle n'a pas jugé (constat [Q5]
+    du gate sur sa propre livraison). ET PASS EST UN JETON, PAS UN PRÉFIXE :
+    « PASSABLE » ou « PASS SOUS RÉSERVE » ne sont pas des feux verts. On
+    tolère une parenthèse (« PASS (aucun constat) ») et rien d'autre.
+    """
+    if isinstance(reponse, BaseException):
+        return PANNE_API
+    text = (reponse or "").strip()
+    if not text or EMPTY_ANSWER in text:
+        return PANNE_API
+    ligne = _derniere_ligne_verdict(text)
+    if ligne is None:
+        return ABSTENTION
+    if not ligne.upper().startswith(VERDICT_LINE):
+        return MAL_FORME
+    tail = ligne.upper().split(VERDICT_LINE, 1)[1]
+    jeton = re.sub(r"[^A-Z]", "", re.sub(r"\([^)]*\)", " ", tail))
+    return {PASS: PASS_VALIDE, BLOCK: BLOCK_VALIDE}.get(jeton, MAL_FORME)
+
+
+def verdict_of(text: str) -> str:
+    """PASS/BLOCK lu dans la réponse — et BLOCK par défaut.
+
+    UNE SEULE LECTURE, CELLE DE `classer` : PASS si et seulement si la
+    réponse est un PASS valide. BLOCK valide, abstention, verdict mal formé
+    et panne ne sont jamais un feu vert.
+    """
+    return PASS if classer(text) == PASS_VALIDE else BLOCK
 
 
 def appels_paralleles(call, briefs: list, largeur: int = QA_PARALLELE,
@@ -595,26 +651,28 @@ def appels_paralleles(call, briefs: list, largeur: int = QA_PARALLELE,
 
 
 def _lire_reponse(reponse, out) -> str:
-    """Le verdict d'UN morceau, lu sur ce que l'appel a rendu.
+    """L'issue d'UN morceau, lue sur ce que l'appel a rendu — et DITE.
 
     LA DISTINCTION QUI MANQUAIT. Le premier passage sur le diff corrigé
     a rendu `BLOCK` alors qu'aucun modèle n'avait rien dit : le
     raisonnement avait mangé tout le budget de sortie. Un opérateur
     lisant ce BLOCK aurait « corrigé » du code que personne n'a jugé.
-    Les deux cas bloquent — c'est la bonne politique — mais ils ne
-    veulent pas dire la même chose et doivent se lire différemment.
+    Depuis le 2026-09-13, la distinction va jusqu'au code de sortie : une
+    panne, une abstention ou une ligne illisible ne sont pas vertes, et ne
+    sont pas un BLOCK sur le code.
     """
+    classe = classer(reponse)
     if isinstance(reponse, BaseException):
         out(f"!! GATE INDISPONIBLE ({type(reponse).__name__}: {reponse}) — "
             "ce n'est PAS un verdict sur le code.")
-        return BLOCK
+        return classe
     text = (reponse or "").strip()
-    if not text or EMPTY_ANSWER in text:
+    if classe == PANNE_API:
         out("!! GATE INDISPONIBLE : réponse VIDE de tous les modèles — ce "
             "n'est PAS un verdict sur le code. Le raisonnement a consommé "
             "tout le budget de sortie ; réduire MAX_DIFF_CHARS ou "
             "augmenter QA_MAX_TOKENS.")
-        return BLOCK
+        return classe
     out(text)
     # QUEL MODÈLE A RÉPONDU. `_anthropic_call` bascule en silence, et ce
     # projet a déjà payé un mois de Fable facturé au tarif Opus par un
@@ -625,13 +683,87 @@ def _lire_reponse(reponse, out) -> str:
     if first.startswith("[") and "sonnet" not in first.lower():
         out(f"\n!! REPLI MODÈLE : {first} a répondu, pas Sonnet. "
             "Coût 3-5x, et la décision « Sonnet, pas Fable » est contournée.")
-    return verdict_of(text)
+    if classe == ABSTENTION:
+        out(f"!! ABSTENTION : aucune ligne `{VERDICT_LINE}` — le relecteur "
+            "n'a pas jugé ce morceau. Ce n'est PAS un verdict sur le code.")
+    elif classe == MAL_FORME:
+        out(f"!! VERDICT MAL FORMÉ : « {_derniere_ligne_verdict(text)} » — "
+            f"ni `{VERDICT_LINE} {PASS}` ni `{VERDICT_LINE} {BLOCK}`. Ce "
+            "n'est PAS un verdict sur le code.")
+    return classe
+
+
+#: Ce qui, dans le texte d'un morceau non jugé, dit POURQUOI.
+_PREUVES_INCOMPLETES = ("!! ABSTENTION", "!! VERDICT MAL FORMÉ",
+                        "!! GATE INDISPONIBLE")
+
+
+def _conclure(classes: list, texts: list, out) -> int:
+    """Les récapitulatifs, la ligne `QA:` et la sortie.
+
+    UN BLOCK ET UN JUGEMENT INCOMPLET SE RAPPORTENT TOUS LES DEUX : le
+    premier demande de corriger du code, le second de rejouer un gate qui
+    n'a pas jugé. Taire l'un parce que l'autre suffit à ne pas passer ferait
+    perdre une action. La sortie est 1 dès qu'un BLOCK valide existe.
+    """
+    n = len(classes)
+    blocks = [i for i, c in enumerate(classes, 1) if c == BLOCK_VALIDE]
+    incomplets = [i for i, c in enumerate(classes, 1) if c in INCOMPLETS]
+    # LE RÉCAPITULATIF, À LA FIN, PARCE QUE C'EST LÀ QU'ON LIT.
+    # Deux passages de suite ont rendu BLOCK avec le morceau fautif
+    # enterré au milieu de milliers de lignes : j'ai corrigé ce que je
+    # voyais et relancé sans savoir ce qui bloquait. Un verdict dont la
+    # raison n'est pas lisible depuis la fin du log est un verdict que
+    # personne n'applique — la classe « qui lit la sortie », question 3
+    # de sa propre grille, retournée contre le gate.
+    if blocks:
+        out("\n=== POURQUOI ÇA BLOQUE ===")
+        for i in blocks:
+            out(f"\n--- morceau {i}/{n} ---")
+            # LE CONSTAT ENTIER, pas ses premières lignes : un constat qui
+            # court sur deux phrases était COUPÉ EN PLEIN MILIEU.
+            keep, seen_finding = [], False
+            for line in texts[i - 1].splitlines():
+                s = line.strip()
+                if s.startswith("[Q") or s.startswith("!!"):
+                    seen_finding = True
+                if seen_finding:
+                    keep.append(line.rstrip())
+            for line in keep or texts[i - 1].splitlines():
+                out(line.rstrip())
+    if incomplets or not classes:
+        out("\n=== POURQUOI LE JUGEMENT EST INCOMPLET ===")
+        if not classes:
+            out("aucun morceau n'a été soumis au relecteur : rien n'est jugé.")
+        for i in incomplets:
+            out(f"- morceau {i}/{n} : {classes[i - 1]}")
+            for line in texts[i - 1].splitlines():
+                if line.strip().startswith(_PREUVES_INCOMPLETES):
+                    out(f"  {line.strip()}")
+    detail = [f"{classes.count(PASS_VALIDE)}/{n} morceaux PASS"]
+    for classe, nom in ((BLOCK_VALIDE, BLOCK), (ABSTENTION, ABSTENTION),
+                        (MAL_FORME, MAL_FORME), (PANNE_API, PANNE_API)):
+        if classes.count(classe):
+            detail.append(f"{classes.count(classe)} {nom}")
+    if not classes:
+        detail.append("aucun morceau soumis")
+    if blocks:
+        etat = f"{BLOCK} + INCOMPLET" if incomplets else BLOCK
+        sortie = SORTIE_BLOCK
+    elif incomplets or not classes:
+        etat, sortie = "INCOMPLET", SORTIE_INCOMPLET
+    else:
+        etat, sortie = PASS, SORTIE_PASS
+    out(f"\n---\nQA: {etat}  ({' · '.join(detail)})")
+    return sortie
 
 
 def run_qa(base: str = "origin/main", env: "dict | None" = None,
            call=None, out=print, diff: "str | None" = None,
            head: str = "HEAD") -> int:
-    """0 quand le diff passe le gate, 1 quand il est bloqué."""
+    """0 quand chaque morceau a rendu un PASS valide, 1 quand un BLOCK
+    valide existe (ou que le gate refuse la forme du lot), 2 quand le
+    jugement est incomplet."""
     try:
         # `diff` (les tests, un diff déjà en main) est du diff BRUT : il
         # n'a pas d'intro à retrouver.
@@ -639,10 +771,11 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
             else diff_of(base, head=head)
     except GitFailed as e:
         # Fail CLOSED, comme pour l'API : un outillage qui ne répond pas
-        # ne peut pas autoriser un merge.
-        out(f"QA: git n'a pas pu produire le diff ({e}) — le gate BLOQUE.")
-        out(f"{VERDICT_LINE} {BLOCK}")
-        return 1
+        # ne peut pas autoriser un merge. Et ce n'est pas un BLOCK sur le
+        # code : rien n'a été jugé.
+        out(f"QA: INCOMPLET — git n'a pas pu produire le diff ({e}) ; rien "
+            "n'est jugé, et rien ne passe.")
+        return SORTIE_INCOMPLET
     # LE VIDE SE LIT SUR LA SORTIE BRUTE DE `git diff`, jamais sur la
     # prose assemblée : c'est le seul endroit qu'un message de commit ne
     # peut pas contrefaire.
@@ -675,13 +808,13 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
     # AVANT LE MOINDRE APPEL MODÈLE. On ne tronque pas : une ligne de diff
     # coupée en son milieu ne dit plus si elle ajoute ou retire, et le
     # relecteur n'a aucun moyen de savoir qu'elle a été coupée.
-    soumis, retire = sans_artefact_genere(raw)
-    if retire:
+    soumis, retires = sans_contenus_retires(raw)
+    for chemin in retires:
         # LE RETRAIT EST DIT AU RELECTEUR : sans cette phrase, il verrait
         # dans la forme un fichier annoncé et absent du diff.
-        intro += (f"\n\nLe contenu de `{ARTEFACT_GENERE}` est retiré de ce "
-                  "diff : artefact généré, vérifié mécaniquement par la "
-                  "suite. Son chemin reste dans la forme ci-dessus.")
+        intro += (f"\n\nLe contenu de `{chemin}` est retiré de ce diff : "
+                  f"{RAISONS_DU_RETRAIT[chemin]}. Son chemin reste dans la "
+                  "forme ci-dessus.")
     try:
         chunks = split_diff(soumis)
     except DiffTooDense as dense:
@@ -728,8 +861,9 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
         for m in trop_gros:
             out(f"  {m['path'] or '(plusieurs fichiers)'} morceau "
                 f"{m['part']}/{m['of']} : {len(morceau_text(m))} caractères")
-        out(f"QA: {BLOCK}  (0/{len(chunks)} morceaux PASS)")
-        return 1
+        out(f"QA: INCOMPLET  (0/{len(chunks)} morceaux PASS · défaut du "
+            "découpeur)")
+        return SORTIE_INCOMPLET
     # LES EN-TÊTES D'ABORD, LES APPELS ENSUITE, LA LECTURE EN DERNIER.
     # Composer les briefs avant de partir garantit que le parallélisme ne
     # change RIEN à ce qui est envoyé : mêmes morceaux, même prompt, même
@@ -749,8 +883,8 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
                       + morceau_text(chunk))
 
     reponses = appels_paralleles(call, briefs, out=out)
-    verdicts, texts = [], []
-    for tag, reponse in zip(tags, reponses):
+    classes, texts = [], []
+    for i, (tag, reponse) in enumerate(zip(tags, reponses), 1):
         out(tag)
         said = []
 
@@ -758,40 +892,13 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
             _said.append(str(s))
             out(s)
 
-        verdicts.append(_lire_reponse(reponse, tee))
+        classe = _lire_reponse(reponse, tee)
+        # LA CLASSE DE CHAQUE MORCEAU, AU JOURNAL : un BLOCK sur le code et
+        # un morceau que personne n'a jugé ne se lisent plus pareil.
+        tee(f"→ morceau {i}/{len(chunks)} : {classe}")
+        classes.append(classe)
         texts.append("\n".join(said))
-    v = BLOCK if (not verdicts or BLOCK in verdicts) else PASS
-    # LE RÉCAPITULATIF, À LA FIN, PARCE QUE C'EST LÀ QU'ON LIT.
-    # Deux passages de suite ont rendu BLOCK avec le morceau fautif
-    # enterré au milieu de milliers de lignes : j'ai corrigé ce que je
-    # voyais et relancé sans savoir ce qui bloquait. Un verdict dont la
-    # raison n'est pas lisible depuis la fin du log est un verdict que
-    # personne n'applique — la classe « qui lit la sortie », question 3
-    # de sa propre grille, retournée contre le gate.
-    if v == BLOCK:
-        out("\n=== POURQUOI ÇA BLOQUE ===")
-        for i, (vd, txt) in enumerate(zip(verdicts, texts), 1):
-            if vd != BLOCK:
-                continue
-            out(f"\n--- morceau {i}/{len(chunks)} ---")
-            # LE CONSTAT ENTIER, pas ses premières lignes. La version
-            # précédente ne gardait que les lignes commençant par `[Q`,
-            # `→` ou `!!`, donc un constat qui court sur deux phrases
-            # était COUPÉ EN PLEIN MILIEU — le gate l'a signalé sur son
-            # propre récapitulatif. Un instrument construit pour rendre
-            # un blocage lisible qui le rend lisible à moitié est pire
-            # qu'absent : on croit avoir tout lu.
-            keep, seen_finding = [], False
-            for line in txt.splitlines():
-                s = line.strip()
-                if s.startswith("[Q") or s.startswith("!!"):
-                    seen_finding = True
-                if seen_finding:
-                    keep.append(line.rstrip())
-            for line in keep or txt.splitlines():
-                out(line.rstrip())
-    out(f"\n---\nQA: {v}  ({verdicts.count(PASS)}/{len(verdicts)} morceaux PASS)")
-    return 0 if v == PASS else 1
+    return _conclure(classes, texts, out)
 
 
 def main(argv=None) -> int:
@@ -803,7 +910,14 @@ def main(argv=None) -> int:
                          "the gate on FETCH_HEAD because the API key "
                          "lives only there)")
     args = ap.parse_args(argv)
-    return run_qa(args.base, dict(os.environ), head=args.head)
+    # UNE TRACE PYTHON SORT 1, et 1 veut dire « un BLOCK sur le code ». Un
+    # gate qui plante n'a rien jugé : 2, et la cause est dite.
+    try:
+        return run_qa(args.base, dict(os.environ), head=args.head)
+    except Exception as e:                                # noqa: BLE001
+        print(f"QA: INCOMPLET — le gate a levé {type(e).__name__}: {e} ; "
+              "rien n'est jugé, et rien ne passe.")
+        return SORTIE_INCOMPLET
 
 
 if __name__ == "__main__":

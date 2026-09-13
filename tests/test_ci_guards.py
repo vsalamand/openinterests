@@ -58,6 +58,31 @@ def _fires(pattern: str, text: str) -> bool:
     return out.returncode == 0
 
 
+#: Ce que pytest -rs imprime quand un test de rendu réclame un Playwright
+#: ABSENT — le chemin moteur de CI-D2 tourne sans lui (`importorskip`).
+PLAYWRIGHT_SKIP = (
+    "SKIPPED [2] tests/test_plan_chart.py:145: could not import "
+    "'playwright': No module named 'playwright'\n"
+)
+
+#: Un skip sans rapport avec le navigateur, qui doit rester permis.
+UNRELATED_SKIP = (
+    "SKIPPED [1] tests/data/test_fetch_live.py:13: live network fetch, opt-in\n"
+)
+
+
+def test_the_guard_fires_when_playwright_itself_is_missing():
+    """CI-D2. Le chemin moteur ne porte pas Playwright : un test qui le
+    réclame sans marqueur `render` sauterait par `importorskip`, sous une
+    autre phrase que « no headless chromium ». Même classe V-57."""
+    assert _fires(_guard_pattern(), PLAYWRIGHT_SKIP)
+
+
+def test_the_guard_stays_silent_on_a_skip_that_has_nothing_to_do_with_rendering():
+    """Élargir le motif ne doit pas faire rougir un skip légitime."""
+    assert not _fires(_guard_pattern(), UNRELATED_SKIP)
+
+
 def test_the_guard_fires_on_a_real_chromium_skip():
     """Le cas qu'il DOIT attraper : des tests de rendu sautés faute de
     chromium en CI, c'est la classe V-57 — 37 tests verts par absence."""

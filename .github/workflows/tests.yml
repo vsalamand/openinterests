@@ -10,12 +10,13 @@ name: tests
 # tests vérifient.
 #
 # DEUX RÈGLES NON NÉGOCIABLES ICI :
-# - l'absence de navigateur ÉCHOUE LE JOB (jamais `|| true`). Depuis le
-#   lot CI-D1, il n'est plus téléchargé : il est pris sur l'image, et
-#   l'étape qui le résout ROUGIT si elle n'en trouve aucun ;
-# - un skip « no headless chromium » est un ÉCHEC : 37 tests de rendu
-#   qui passent par absence sont la classe V-57, déjà payée en
-#   production.
+# - dès que le rendu est requis, l'absence de navigateur ÉCHOUE LE JOB
+#   (jamais `|| true`). Depuis le lot CI-D1, il n'est plus téléchargé : il
+#   est pris sur l'image, et l'étape qui le résout ROUGIT si elle n'en
+#   trouve aucun. Depuis CI-D2, seule une livraison moteur RECONNUE s'en
+#   passe — les tests de rendu y sont désélectionnés, jamais sautés ;
+# - un test de rendu SAUTÉ est un ÉCHEC : des tests de rendu qui passent
+#   par absence sont la classe V-57, déjà payée en production.
 #
 # CE QUE CE VERT NE PROUVE PAS : tout tourne sur doublures. La liste de
 # ce que la CI n'atteste jamais est docs/CI-LIMITS.md — seul le smoke
@@ -193,6 +194,33 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/ci/tranche_brief.py
+      # CETTE LIVRAISON A-T-ELLE BESOIN DU NAVIGATEUR ? (CI-D2)
+      #
+      # Décidé ICI, avant `setup-python`, `uv` et toute préparation du
+      # navigateur : une décision prise après avoir préparé Chromium
+      # n'isolerait rien. La seule réponse qui le retire est
+      # `render=not_required`, rendue quand chaque chemin du diff est un
+      # chemin moteur reconnu ; toute ignorance rend `render=required`.
+      #
+      # DEUX DÉCISIONS INDÉPENDANTES. `scope` dit si la validation
+      # historique est payée ; `render` dit si le navigateur est préparé et
+      # si les tests de rendu tournent. Aucune ne lit l'autre.
+      #
+      # La sortie est validée avant d'être publiée, comme celle du périmètre.
+      - name: Decide whether this delivery needs the browser
+        id: render
+        run: |
+          set -euo pipefail
+          OUT=$(bash scripts/ci/render_scope.sh)
+          case "$OUT" in
+            render=required|render=not_required) ;;
+            *)
+              echo "::error::sortie inattendue de render_scope.sh: $OUT"
+              exit 1
+              ;;
+          esac
+          echo "$OUT" >> "$GITHUB_ENV"
+          echo "$OUT"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -234,6 +262,12 @@ jobs:
       - name: Point the renderer at the browser this image already ships
         run: |
           set -euo pipefail
+          if [ "${render:-}" = "not_required" ]; then
+            # LIVRAISON MOTEUR RECONNUE (CI-D2) : aucun navigateur cherché,
+            # aucun lancé. Toute autre valeur, absente comprise, passe.
+            echo "render=not_required : livraison moteur reconnue, aucun navigateur résolu ni lancé"
+            exit 0
+          fi
           # LA RÈGLE, PAS SA TRANSCRIPTION. `_find_chromium` interroge
           # `shutil.which` sur ces quatre noms, dans cet ordre ; `command -v`
           # est le même mécanisme sur le même PATH. Recopier ici les chemins
@@ -268,6 +302,10 @@ jobs:
       - name: Prove the resolved browser launches, and publish the three versions
         run: |
           set -euo pipefail
+          if [ "${render:-}" = "not_required" ]; then
+            echo "render=not_required : aucune preuve de lancement, aucun Playwright installé"
+            exit 0
+          fi
           cat > /tmp/browser_proof.py <<'PROOF'
           import importlib.metadata as metadata
           import os
@@ -347,9 +385,22 @@ jobs:
           # la même erreur que juger le mauvais SHA. Vingt-cinq lignes ne
           # coûtent rien et rendent le prochain diagnostic citable depuis
           # le journal du run, sans nouvelle ronde.
+          #
+          # LE RENDU, DÉCIDÉ EN AMONT (CI-D2). Sur une livraison moteur
+          # reconnue, la suite normale tourne SANS Playwright et désélectionne
+          # les tests `render` : désélectionnés, pas sautés. Toute autre
+          # valeur, absente comprise, garde la sélection d'avant CI-D2.
+          # L'invocation historique et le contrat du SDK ne lisent pas cette
+          # décision.
+          AVEC_RENDU="--with playwright==1.62.0"
+          SANS_RENDU=""
+          if [ "${render:-}" = "not_required" ]; then
+            AVEC_RENDU=""
+            SANS_RENDU=" and not render"
+          fi
           PYTEST_RC=0
           DEBUT=$(date +%s)
-          uv run --with pytest --with playwright==1.62.0 --with pyyaml python -m pytest tests -q -rs --durations=25 -m "not historical and not sdk_contract" 2>&1 | tee /tmp/pytest-out || PYTEST_RC=$?
+          uv run --with pytest $AVEC_RENDU --with pyyaml python -m pytest tests -q -rs --durations=25 -m "not historical and not sdk_contract$SANS_RENDU" 2>&1 | tee /tmp/pytest-out || PYTEST_RC=$?
           # LE CONTRAT DE FORME DU SDK, DANS SON ENVIRONNEMENT EXACT.
           #
           # Ces deux tests construisent le VRAI `hyperliquid.exchange.
@@ -448,8 +499,18 @@ jobs:
           # `exit 1` du garde masquait le code de sortie de pytest. Un
           # garde qui accuse la mauvaise cause coûte le temps qu'on met à
           # le croire — la classe de défaut de ce projet, dans le garde.
-          if grep -qE "^SKIPPED .*: no headless chromium" /tmp/pytest-out; then
-            echo "::error::des tests de rendu ont été SKIPPÉS faute de chromium — en CI c'est un échec (classe V-57)"
+          #
+          # ÉLARGI PAR CI-D2 À PLAYWRIGHT. Le chemin moteur tourne sans lui :
+          # un test qui le réclame sans porter `render` sauterait par
+          # `importorskip`, sous une autre phrase. Même classe, même échec.
+          if grep -qE "^SKIPPED .*(no headless chromium|playwright)" /tmp/pytest-out; then
+            echo "::error::des tests de rendu ont été SKIPPÉS faute de navigateur ou de Playwright — c'est un échec (classe V-57)"
+            exit 1
+          fi
+          # RENDU REQUIS : AUCUN SKIP DANS LE FICHIER DE RENDU, quelle qu'en
+          # soit la raison. Un test de rendu non exécuté n'est pas un vert.
+          if [ "${render:-}" != "not_required" ] && grep -qE "^SKIPPED \[[0-9]+\] tests/test_plan_chart\.py:" /tmp/pytest-out; then
+            echo "::error::rendu requis, et un test de tests/test_plan_chart.py a été SKIPPÉ — un test de rendu non exécuté n'est pas un vert (classe V-57)"
             exit 1
           fi
           exit "$PYTEST_RC"

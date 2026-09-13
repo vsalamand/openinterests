@@ -308,7 +308,7 @@ d'exploration absente du dépôt (`data/binance/`) : ses deux contrôles de
 parité **sautent** partout où l'archive manque, et le fichier entier coûte
 4,4 s. Il reste dans la suite normale.
 
-## Le navigateur des 37 tests de rendu — et ce qu'il ne prouve pas
+## Le navigateur des tests de rendu — et ce qu'il ne prouve pas
 
 Depuis le lot **CI-D1**, la suite ne télécharge plus de navigateur et
 n'exécute plus aucune commande `apt` : elle prend **le navigateur que
@@ -347,15 +347,15 @@ les versions réellement utilisés.
   version d'Ubuntu, **pas le contenu de l'image** : GitHub la reconstruit,
   et le navigateur qu'elle porte, sa version et ses chemins peuvent changer.
   L'étiquette retire seulement le saut d'une LTS à la suivante que
-  `ubuntu-latest` imposait. Le jour où le navigateur disparaîtrait, le job
-  **échoue** — il ne saute pas : 37 tests de rendu qui passent par absence
-  sont la classe V-57 ;
+  `ubuntu-latest` imposait. Le jour où le navigateur disparaîtrait, tout job
+  qui requiert le rendu **échoue** — il ne saute pas : des tests de rendu qui
+  passent par absence sont la classe V-57 ;
 - **que le rendu soit identique d'une version de navigateur à l'autre.**
   L'image met à jour son Chrome/Chromium à son rythme ; les tests de rendu
   mesurent des pixels et des extents de texte. Un écart de rendu est un
   échec de test, pas un faux vert — mais il n'est pas prévisible ici ;
-- **que Chromium soit découplé du moteur.** D1 ne fait pas cela ; c'est
-  l'objet distinct de **D2**.
+- **que Chromium soit découplé du moteur.** D1 ne fait pas cela : c'est
+  l'objet de CI-D2, section suivante.
 
 ### Ce que le job publie, et pourquoi
 
@@ -393,6 +393,94 @@ Effet de ce retour : le job réinstalle chromium par `playwright install
 --with-deps` et repasse sur `ubuntu-latest`. Rien d'autre ne bouge — ni le
 nom du check `tests`, ni l'enchaînement `needs: tests` → `qa / qa`, ni le
 décideur de périmètre, ni la règle de protection de branche.
+
+## Le navigateur n'est requis que si le rendu l'est (CI-D2)
+
+Depuis **CI-D2**, une livraison qui ne touche que le moteur ne résout, ne
+lance et n'installe aucun navigateur, et **désélectionne** les tests de
+rendu. Toute autre livraison garde le comportement de CI-D1 en entier. Le but
+est l'isolation : une panne du navigateur de l'image ne bloque plus une
+livraison moteur. Aucun gain de minutes n'est revendiqué.
+
+**Deux décisions indépendantes.** `scope` (`scripts/ci/test_scope.sh`) dit si
+la validation historique est payée ; `render` (`scripts/ci/render_scope.sh`)
+dit si le navigateur est préparé et si les tests de rendu tournent. Aucune ne
+lit l'autre ; l'invocation historique et le contrat de forme du SDK reçoivent
+la même commande sur les deux chemins.
+
+**La décision est prise avant toute installation**, juste après le cadrage,
+et elle est fail-closed. `render=not_required` exige que **chaque** chemin du
+diff de la branche entière, ajouté ou modifié, soit un chemin moteur reconnu :
+
+- `src/openinterests/research/…` et `docs/…` ;
+- exactement `deploy/.qa`, `scripts/mutate_execution.py`,
+  `tests/HISTORICAL-MANIFEST.json` ;
+- un module `tests/<nom>.py` de premier niveau, hors `conftest.py` et
+  `__init__.py`, qui ne cite ni `renderers`, ni `playwright`, ni `chromium`.
+
+Tout le reste rend `render=required` : le renderer et ce qu'il importe
+(`read.py`, `cards/`, `pointer_index.py`, le paquet racine), ses données
+(`exemplars/`, `tests/fixtures/`, le JS vendu), les dépendances partagées
+(`pyproject.toml`, `uv.lock`, `deploy/requirements.txt`, le workflow, le
+script lui-même), un chemin inconnu, une suppression, un renommage, un nom
+cité par git, un diff vide ou illisible. `RENDER_FORCE=required` ne peut que
+demander plus.
+
+**Pourquoi ces chemins-là.** Les tests de rendu, exécutés contre un vrai
+navigateur le 2026-09-13, ont chargé douze modules de production et ouvert
+trois fichiers de données : aucun n'est un chemin moteur. Rejouées par le
+script, les huit livraisons moteur parmi les douze dernières mergées rendent
+`not_required` ; les quatre qui touchaient le workflow, le gate ou le routage
+rendent `required`.
+
+**Désélectionné n'est pas sauté.** Les tests de rendu portent le marqueur
+`render`, posé avec le skip « no headless chromium » par un **seul**
+décorateur (`needs_browser`, `tests/test_plan_chart.py`). Sur le chemin
+moteur, la suite normale tourne sans Playwright avec `-m "… and not render"`.
+Partout, un skip qui cite le navigateur ou Playwright est un échec ; quand le
+rendu est requis, **tout** skip de `tests/test_plan_chart.py` en est un.
+
+### Ce que `tests/test_ci_topology.py` recontrôle à chaque run
+
+- la **population** : tout l'arbre est collecté avec un Playwright qui ÉCHOUE
+  à l'import, sous les deux sélections que le workflow passe réellement ;
+  marqueur `render` = skip navigateur, chemin requis = suite normale de
+  référence, chemin moteur = référence moins exactement les tests de rendu.
+  Aucun nombre n'est recopié ;
+- la **clôture** : chaque module importé par les tests de rendu (imports
+  imbriqués compris), le collecteur et un fichier de chaque racine de
+  données sont modifiés seuls, et le vrai script doit rendre `required` ;
+  aucun import dynamique n'est permis dans cette clôture ;
+- le **câblage** : les étapes sont exécutées avec des doublures — aucun
+  navigateur lancé ni `uv` appelé sur le chemin moteur ; toute valeur de
+  `render` autre que `not_required`, absente comprise, garde D1.
+
+### Ce que CI-D2 n'atteste pas
+
+- **les lectures de données futures.** Les fichiers ouverts par les tests de
+  rendu ont été observés une fois, localement ; en CI, seule la clôture
+  d'imports est recontrôlée. Un test de rendu qui se mettrait à lire sous
+  `docs/` ne serait pas vu par ce contrôle ;
+- **l'effet d'un module de test moteur sur la session.** Un module qui
+  altérerait un état global à l'import ne casserait les tests de rendu qu'à
+  la prochaine livraison qui les exécute ;
+- **l'environnement historique.** L'invocation historique garde sa roue
+  Playwright à l'identique, sur les deux chemins : c'est une roue, jamais un
+  navigateur, et la changer toucherait une validation observée.
+
+### Revenir en arrière
+
+```bash
+# le lot est un commit unique : l'annuler suffit
+git revert --no-edit <SHA du lot CI-D2>
+```
+
+**Ou réarmer le navigateur sans revert** : poser `env: RENDER_FORCE: required`
+sur l'étape « Decide whether this delivery needs the browser ». Chaque
+livraison repasse alors par le comportement de CI-D1. Le marqueur `render`
+est inerte sans la sélection `-m` : aucun test n'est perdu dans les deux
+cas, et ni le check `tests`, ni `qa / qa`, ni le routage historique ne
+bougent.
 
 ## Qui répond de quoi
 
