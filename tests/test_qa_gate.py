@@ -869,18 +869,123 @@ def test_an_oversized_file_is_split_and_nothing_is_lost(nom, cible):
         assert f"lignes {m['first_line']} à {m['last_line']}" in m["context"]
 
 
-def test_a_json_of_sixty_eight_thousand_characters_is_not_exempted():
-    """AUCUN CHEMIN N'EST EXEMPTÉ, y compris un artefact GÉNÉRÉ. Exempter
-    `MUTATION-EXECUTION.json` était le raccourci : c'est une sortie de
-    campagne, pas une décision humaine. Mais un chemin exempté est un chemin
-    que personne ne relit, et le jour où quelqu'un y écrit autre chose, rien
-    ne le voit."""
-    nom = "docs/machine/MUTATION-EXECUTION.json"
-    body = _taille_visee(nom, 68_000)
-    morceaux = qa.split_diff(body)
-    assert len(morceaux) >= 4
-    assert all(m["path"] == nom for m in morceaux)
-    assert _primaire(morceaux) == body
+GENERE = "docs/machine/MUTATION-EXECUTION.json"
+TEMOIN_GENERE = "SORTIE-DE-CAMPAGNE-GENEREE"
+
+
+def _section(nom, lignes=3, temoin="") -> str:
+    """Un fichier de diff dont chaque ligne ajoutée porte `temoin`."""
+    return (f"diff --git a/{nom} b/{nom}\n--- a/{nom}\n+++ b/{nom}\n"
+            f"@@ -1,{lignes} +1,{lignes} @@\n"
+            + "".join(f"+{temoin}{nom}:{n}\n" for n in range(lignes)))
+
+
+def _genere(cible=68_000) -> str:
+    """L'artefact généré à sa taille mesurée, chaque ligne marquée."""
+    return _section(GENERE, lignes=cible // 60, temoin=TEMOIN_GENERE)
+
+
+def test_the_generated_mutation_artefact_is_withheld_from_the_model_only(
+        monkeypatch):
+    """LA RÈGLE A CHANGÉ LE 2026-09-13 (mandat Vincent), ET CE TEST EN EST
+    LA SUCCESSION, PAS LA SUPPRESSION.
+
+    Il s'appelait `..._is_not_exempted` et prouvait qu'AUCUN chemin n'était
+    exempté, artefact généré compris : « un chemin exempté est un chemin que
+    personne ne relit ». Ce qui a changé : ce contenu a un relecteur
+    MÉCANIQUE, et c'est lui qui juge — la suite vérifie que l'artefact a été
+    mesuré sur ce code exact et que l'ensemble mesuré est l'ensemble muté
+    (`tests/test_execution_core.py::
+    test_the_mutation_artefact_was_measured_on_this_exact_code` et
+    `::test_every_mutated_file_is_a_measured_file`). Soixante-huit mille
+    caractères de sortie de campagne coûtaient quatre morceaux de modèle
+    pour relire ce qu'un programme vérifie déjà.
+
+    Ce qui ne change pas : le changement reste VISIBLE. Son chemin reste
+    dans la forme du changement de chaque appel, et le retrait y est dit en
+    clair — sans quoi le relecteur verrait un fichier annoncé et absent.
+    Le découpeur, lui, n'exempte toujours rien : la scène à 68 000
+    caractères de `test_an_oversized_file_is_split_and_nothing_is_lost`
+    reste la sienne.
+    """
+    body = _section("src/a.py") + _genere() + _section("tests/test_a.py")
+    intro = ("## Intention (messages de commit)\n\nun message\n\n"
+             "## Forme du changement\n\n"
+             f" src/a.py | 3 +++\n {GENERE} | 1133 +++\n"
+             " tests/test_a.py | 3 +++\n 3 files changed\n")
+    monkeypatch.setattr(qa, "diff_of", lambda *a, **k: (intro, body))
+    briefs = []
+    code = qa.run_qa(call=lambda p, b: briefs.append(b) or "VERDICT: PASS",
+                     out=lambda _s: None)
+    assert code == 0
+    assert len(briefs) == 1, "le contenu retiré coûte encore des morceaux"
+    assert all(TEMOIN_GENERE not in b for b in briefs)
+    assert all(f"diff --git a/{GENERE}" not in b for b in briefs)
+    for b in briefs:
+        forme = b.split("## Forme du changement", 1)[1]
+        assert f"{GENERE} | 1133" in forme
+        assert f"`{GENERE}`" in b and "retiré" in b, (
+            "le retrait n'est pas dit au relecteur")
+
+
+def test_every_other_file_is_submitted_byte_for_byte(monkeypatch):
+    """CE QUI PART AU DÉCOUPEUR est le diff d'origine moins EXACTEMENT le
+    bloc de l'artefact — ni un octet de moins ailleurs, ni un réordonnement.
+    Le découpeur rend ce qu'il reçoit à l'octet près (prouvé plus haut) :
+    les deux ensemble tiennent la propriété de bout en bout."""
+    avant = _taille_visee("src/gros.py", 27_000)
+    apres = _section("tests/test_gros.py", lignes=40)
+    recu = []
+    vrai = qa.split_diff
+    monkeypatch.setattr(qa, "split_diff",
+                        lambda corps, *a, **k: recu.append(corps)
+                        or vrai(corps, *a, **k))
+    qa.run_qa(call=lambda p, b: "VERDICT: PASS",
+              diff=avant + _genere() + apres, out=lambda _s: None)
+    assert recu == [avant + apres]
+
+
+def test_the_withheld_artefact_still_counts_against_the_file_cap():
+    """Retiré du corps, il reste un fichier du lot : douze autres plus lui
+    font treize, et le plafond refuse avant tout appel. À onze autres, le
+    lot en compte douze et passe au modèle."""
+    autres = [_section(f"src/f{n}.py") for n in range(qa.MAX_FILES)]
+    appels, dit = [], []
+    code = qa.run_qa(call=lambda p, b: appels.append(b) or "VERDICT: PASS",
+                     diff="".join(autres) + _genere(), out=dit.append)
+    assert code == 1 and appels == []
+    assert f"{qa.MAX_FILES + 1} fichiers" in "\n".join(dit)
+
+    code = qa.run_qa(call=lambda p, b: appels.append(b) or "VERDICT: PASS",
+                     diff="".join(autres[1:]) + _genere(),
+                     out=lambda _s: None)
+    assert code == 0 and appels
+
+
+@pytest.mark.parametrize("homonyme", [
+    "docs/MUTATION-EXECUTION.json",
+    "x/docs/machine/MUTATION-EXECUTION.json",
+    "docs/machine/MUTATION-EXECUTION.json.bak",
+])
+def test_a_namesake_elsewhere_is_still_submitted(homonyme):
+    """UN CHEMIN, PAS UN MOTIF. Le retrait porte sur l'identité exacte de
+    l'artefact : un fichier du même nom ailleurs est un contenu que personne
+    n'a vérifié mécaniquement, et il part au modèle en entier."""
+    briefs = []
+    qa.run_qa(call=lambda p, b: briefs.append(b) or "VERDICT: PASS",
+              diff=_section(homonyme, temoin=TEMOIN_GENERE),
+              out=lambda _s: None)
+    assert briefs and all(TEMOIN_GENERE in b for b in briefs)
+    assert all("retiré" not in b for b in briefs)
+
+
+def test_a_diff_made_only_of_the_artefact_is_not_a_silent_pass():
+    """Tout retirer ne laisse rien à juger — et rien de jugé n'est pas un
+    feu vert. Le gate bloque sans appeler, comme sur zéro verdict."""
+    appels = []
+    code = qa.run_qa(call=lambda p, b: appels.append(b) or "VERDICT: PASS",
+                     diff=_genere(), out=lambda _s: None)
+    assert code == 1 and appels == []
 
 
 # -- 3. la coupe préfère les hunks, puis les lignes ---------------------------
