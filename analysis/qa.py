@@ -110,6 +110,17 @@ MAX_DIFF_CHARS = 18_000
 #: correction relance la revue entière — huit tours le 2026-08-15.
 MAX_FILES = 12
 
+#: L'ARTEFACT GÉNÉRÉ DONT LE CONTENU NE PART PAS AU MODÈLE (mandat Vincent,
+#: 2026-09-13). UN CHEMIN, PAS UN MOTIF NI UNE LISTE : un homonyme ailleurs
+#: part en entier.
+#:
+#: Soixante-huit mille caractères de sortie de campagne coûtaient quatre
+#: morceaux pour relire ce que la suite vérifie déjà mécaniquement —
+#: mesuré sur ce code exact, ensemble mesuré égal à l'ensemble muté
+#: (`tests/test_execution_core.py`). Retiré du CORPS seulement : son chemin
+#: reste dans la forme du changement et il compte dans `MAX_FILES`.
+ARTEFACT_GENERE = "docs/machine/MUTATION-EXECUTION.json"
+
 #: Ce que `_anthropic_call` rend quand TOUS les modèles répondent vide.
 #: Ce n'est pas un verdict, c'est une panne — et le premier passage sur
 #: le diff corrigé est tombé exactement dessus : le raisonnement consomme
@@ -241,6 +252,20 @@ def _sections(body: str) -> list:
     if cur:
         sections.append((first, "".join(cur)))
     return sections
+
+
+def sans_artefact_genere(body: str) -> tuple:
+    """Le corps soumis au modèle, et s'il a fallu en retirer l'artefact.
+
+    Seule la section dont l'en-tête nomme `ARTEFACT_GENERE` des DEUX côtés
+    part ; les autres sont rendues à l'octet près, dans leur ordre. Un
+    en-tête qui ne correspond pas exactement — renommage, préambule collé,
+    homonyme — laisse la section au modèle : dans le doute, on montre.
+    """
+    entete = f"diff --git a/{ARTEFACT_GENERE} b/{ARTEFACT_GENERE}\n"
+    gardees = [s for _first, s in _sections(body) if not s.startswith(entete)]
+    corps = "".join(gardees)
+    return corps, corps != body
 
 
 def _path_of(section: str) -> str:
@@ -650,8 +675,15 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
     # AVANT LE MOINDRE APPEL MODÈLE. On ne tronque pas : une ligne de diff
     # coupée en son milieu ne dit plus si elle ajoute ou retire, et le
     # relecteur n'a aucun moyen de savoir qu'elle a été coupée.
+    soumis, retire = sans_artefact_genere(raw)
+    if retire:
+        # LE RETRAIT EST DIT AU RELECTEUR : sans cette phrase, il verrait
+        # dans la forme un fichier annoncé et absent du diff.
+        intro += (f"\n\nLe contenu de `{ARTEFACT_GENERE}` est retiré de ce "
+                  "diff : artefact généré, vérifié mécaniquement par la "
+                  "suite. Son chemin reste dans la forme ci-dessus.")
     try:
-        chunks = split_diff(raw)
+        chunks = split_diff(soumis)
     except DiffTooDense as dense:
         out(f"QA: une ligne seule dépasse ce qu'un morceau peut porter — "
             f"{dense.path}, ligne {dense.line_no} : {dense.length} "
