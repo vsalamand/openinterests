@@ -230,23 +230,85 @@ def test_the_routing_is_now_wired_and_the_transient_pin_is_gone():
     assert 'not historical' in workflow and "-m historical" in workflow
 
 
-def test_the_declared_whitelist_is_disjoint_from_every_observed_dependency():
-    """L'INVARIANT QUE LA CARTE EXISTE POUR TENIR. Si un fichier autorisé
-    était touché par la validation historique, le modifier permettrait
-    demain d'économiser précisément le contrôle qui en dépend."""
+#: LES ONZE, EN TOUTES LETTRES (mandat Vincent 2026-09-13). Le générateur
+#: les déclare, le manifeste les porte, le décideur les relit ; cette copie
+#: est la troisième surface, et c'est voulu : un chemin qui quitterait
+#: l'ensemble dans les deux premières à la fois rendrait `normal` sans
+#: qu'aucune empreinte ne bouge. Ici, il fait rougir.
+ONZE = (
+    "pyproject.toml",
+    "uv.lock",
+    ".github/workflows/tests.yml",
+    "tests/conftest.py",
+    "scripts/ci/historical_manifest.py",
+    "scripts/ci/test_scope.sh",
+    "tests/HISTORICAL-MANIFEST.json",
+    "tests/test_test_scope.py",
+    "tests/test_historical_manifest.py",
+    "tests/test_historical_manifest_writes.py",
+    "tests/test_ci_topology.py",
+)
+
+
+def test_the_always_full_set_is_exactly_the_eleven_mandated_paths():
+    """Ni un de plus, ni un de moins, et le même des deux côtés. Des
+    CHEMINS, jamais un répertoire ni un motif : l'appartenance se compare
+    à la ligne exacte du diff."""
     manifest = _manifest()
-    blanche = set(manifest["whitelist"])
-    assert blanche, "liste vide — la disjonction ne dirait rien"
-    # `dirs` COMPRIS : un fichier autorisé qui vivrait dans un répertoire
-    # énuméré changerait sa composition en changeant, donc la validation
-    # historique le verrait — l'autoriser reviendrait à économiser sur un
-    # changement qu'elle observe.
-    for section in SECTIONS + ("dirs",):
-        assert blanche.isdisjoint(set(manifest[section])), section
-    for relative in blanche:
-        path = REPO / relative
-        assert path.is_file(), relative
+    assert tuple(manifest["always_full"]) == ONZE
+    assert tuple(HOOK._declarations()["always_full"]) == ONZE
+    for relative in ONZE:
         assert not relative.endswith("/") and "*" not in relative, relative
+
+
+def test_an_always_full_path_need_not_exist():
+    """`uv.lock` n'existe pas sur `main` (`1caee80`). L'appartenance porte
+    sur le chemin : c'est son AJOUT qui changerait la résolution des
+    dépendances de la suite, et un ensemble qui exigerait l'existence
+    l'aurait retiré — ou aurait rendu la carte illisible, donc `full`
+    partout."""
+    assert "uv.lock" in _manifest()["always_full"]
+
+
+def test_the_discovery_roots_are_the_two_sys_path_entries_the_map_cannot_see():
+    """La racine du dépôt (`python -m` y met le répertoire courant, et le
+    hook la range dans le bruit) et `src` (`pythonpath`, lu avant
+    l'armement du hook). `tests` n'en fait pas partie : il est ÉNUMÉRÉ, donc
+    tenu par sa composition."""
+    manifest = _manifest()
+    assert manifest["discovery_roots"] == [".", "src"]
+    assert HOOK._declarations()["discovery_roots"] == [".", "src"]
+    assert "src" not in manifest["dirs"] and "." not in manifest["dirs"]
+    assert "tests" in manifest["dirs"]
+    source = (REPO / "pyproject.toml").read_text(encoding="utf-8")
+    assert 'pythonpath = ["src"]' in source
+
+
+#: CE QUE LA RELECTURE UNIQUE A TROUVÉ, sur la clôture de `main` `1caee80`
+#: (mandat 2026-09-13). Une relecture ciblée des tests d'existence du
+#: module historique, des treize modules de la clôture et du script qu'il
+#: charge — PAS un analyseur, et PAS une preuve d'exhaustivité : une
+#: livraison qui ajoute un test d'existence à la clôture modifie un fichier
+#: observé, paie `full`, et doit refaire cette relecture.
+EXISTENCES_TENUES = (
+    # (fichier testé, qui le teste, section qui le tient)
+    ("data/hl/funding.jsonl.gz", "exp1/data.py load_funding", "files"),
+    ("data/hl/meta.json", "exp1/run.py META, exp1/exp2.py", "files"),
+    ("docs/v5/LOOKS.jsonl", "exp1/run.py, exp1/exp2.py", "files"),
+    ("docs/machine/e2", "glob INVALID + e2_diagnostics -INVALID-{n}", "dirs"),
+)
+
+
+@pytest.mark.parametrize("chemin,qui,section", EXISTENCES_TENUES,
+                         ids=[c for c, _q, _s in EXISTENCES_TENUES])
+def test_every_existence_check_of_the_closure_targets_a_held_path(
+        chemin, qui, section):
+    """Un test d'existence sur un chemin ABSENT serait invisible à la
+    carte : `exists()` ne lève aucun événement d'audit, et une ouverture
+    ratée n'a pas d'empreinte. Chaque chemin trouvé EXISTE et est tenu —
+    par son contenu, ou par la composition du répertoire parcouru."""
+    assert chemin in _manifest()[section], (chemin, qui, section)
+    assert (REPO / chemin).exists(), (chemin, qui)
 
 
 # ============================================================================

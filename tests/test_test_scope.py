@@ -6,9 +6,13 @@ seule réponse qui ÉCONOMISE est `normal`, et elle exige que TOUT soit
 connu. Se tromper vers `full` coûte des minutes ; se tromper vers `normal`
 laisse passer du code que personne n'a validé.
 
-La liste blanche ne préautorise AUCUN fichier absent : une liste fermée
-n'accorde pas aujourd'hui une permission à un contenu que personne n'a lu.
-Le raisonnement complet est dans `docs/CI-LIMITS.md`.
+LE COMPLÉMENT, PAS UNE LISTE BLANCHE (mandat Vincent 2026-09-13). Ce qui
+s'économise est tout ce que la carte observée ne tient pas : une addition
+ou une modification hors des empreintes, hors des onze chemins toujours
+complets, et qui ne change pas la composition d'une racine de découverte.
+La liste blanche de quatre fichiers faisait payer la suite complète à
+chaque brief ajouté sous `docs/tranches/` — c'est-à-dire à chaque
+livraison. Le raisonnement complet est dans `docs/CI-LIMITS.md`.
 """
 from __future__ import annotations
 
@@ -27,12 +31,15 @@ MANIFEST = REPO / "tests" / "HISTORICAL-MANIFEST.json"
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@l",
        "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"]
 
-#: Des fichiers qui n'existent PAS sur `main` et n'ont donc rien à faire
-#: dans la liste blanche. Les deux premiers sont ceux de la seconde moitié
-#: de la sonde, dont la création doit rendre `full`.
-FUTURS = ("src/openinterests/research/machine/transcript.py",
-          "tests/test_transcript.py",
-          "src/openinterests/research/machine/inexistant.py")
+#: Des fichiers qui EXISTENT et que la validation historique N'OBSERVE PAS.
+#: Les modifier est précisément ce que le complément doit économiser.
+NON_OBSERVES = ("docs/PILOTAGE.md", "docs/CI-LIMITS.md", "README.md")
+
+#: Un module de production RÉEL, dans un répertoire empreint, que la
+#: validation historique ne charge pas. Le modifier ne change ni une
+#: empreinte de contenu ni une composition : c'est le cas qui distingue
+#: « répertoire empreint » de « tout ce qui est dessous ».
+HORS_CLOTURE = "src/openinterests/research/machine/transcript.py"
 
 
 def _git(repo, *argv):
@@ -52,9 +59,23 @@ def _write(repo, relative, body="x\n"):
     target.write_text(body, encoding="utf-8")
 
 
+def _touch(repo, relative):
+    """Un octet de plus si le fichier existe, sa création sinon. Ajouter
+    plutôt que remplacer : `test_scope.sh` est lui-même exécuté depuis la
+    scène, et le remplacer par du texte le rendrait muet. Un JSON ne prend
+    qu'un saut de ligne : un commentaire le rendrait illisible, et c'est le
+    garde du manifeste qui refuserait à la place de celui qu'on vise."""
+    target = Path(repo) / relative
+    if target.is_file():
+        octets = b"\n" if target.suffix == ".json" else b"\n# un octet de plus\n"
+        target.write_bytes(target.read_bytes() + octets)
+    else:
+        _write(repo, relative)
+
+
 def _stage(tmp_path, name="depot"):
-    """Un dépôt avec le manifeste, la liste blanche et la clôture
-    historique RÉELS — copiés du dépôt, jamais réinventés."""
+    """Un dépôt avec le manifeste, les chemins toujours complets et la
+    clôture historique RÉELS — copiés du dépôt, jamais réinventés."""
     repo = tmp_path / name
     repo.mkdir(parents=True)
     _git(repo, "init", "-q")
@@ -65,7 +86,10 @@ def _stage(tmp_path, name="depot"):
     (repo / "scripts" / "ci").mkdir(parents=True, exist_ok=True)
     (repo / "scripts" / "ci" / "test_scope.sh").write_text(
         SCOPE.read_text(encoding="utf-8"), encoding="utf-8")
-    for relative in list(manifest["whitelist"]) \
+    # `uv.lock` est dans l'ensemble sans exister sur `main` : on ne recopie
+    # que ce qui existe, et son AJOUT est une scène à part entière.
+    presents = [r for r in manifest["always_full"] if (REPO / r).is_file()]
+    for relative in presents + list(NON_OBSERVES) \
             + list(manifest["historical"]) + list(manifest["anchors"]) \
             + list(manifest["closure"]) + list(manifest["files"]):
         source = REPO / relative
@@ -98,72 +122,89 @@ def _decide(repo, extra=None):
                           env=env)
 
 
-def _says(repo, expected, extra=None):
+def _says(repo, expected, extra=None, raison=None):
+    """La décision, et quand on la connaît, LA RAISON. Sans elle, une scène
+    qui rend `full` pour une autre cause que celle qu'elle vise — une carte
+    périmée par accident — passerait pour la preuve de son garde."""
     done = _decide(repo, extra)
     assert done.returncode == 0, done.stderr
     assert done.stdout == f"scope={expected}\n", (done.stdout, done.stderr)
+    if raison is not None:
+        assert raison in done.stderr, (raison, done.stderr)
+
+
+def _commit(repo, message):
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", message)
 
 
 # ============================================================================
-# LE SEUL CHEMIN QUI ÉCONOMISE
+# CE QUI S'ÉCONOMISE — le complément de la carte
 # ============================================================================
 
-def test_a_diff_entirely_inside_the_whitelist_runs_the_normal_suite(tmp_path):
-    """La seule réponse qui économise, et elle exige que TOUT soit connu."""
+def test_a_framing_brief_added_alone_runs_the_normal_suite(tmp_path):
+    """LA PREUVE DU MANDAT. Chaque livraison ajoute un brief sous
+    `docs/tranches/` ; avec la liste blanche, ce seul ajout payait la
+    validation historique."""
     repo = _stage(tmp_path)
-    for relative in _manifest()["whitelist"]:
-        _write(repo, relative, "modifié\n")
-    _git(repo, "commit", "-qam", "documents")
+    _write(repo, "docs/tranches/2026-09-13-un-brief.md", "---\n")
+    _commit(repo, "un brief")
+    _says(repo, "normal")
+
+
+def test_additions_and_edits_outside_the_map_run_the_normal_suite(tmp_path):
+    """Des documents modifiés, un brief ajouté, un module de production
+    modifié HORS de la clôture observée : rien de ce que la validation
+    historique lit n'a bougé."""
+    assert HORS_CLOTURE not in _manifest()["closure"], HORS_CLOTURE
+    repo = _stage(tmp_path)
+    assert (repo / HORS_CLOTURE).is_file(), "la scène ne modifie rien"
+    for relative in NON_OBSERVES + (HORS_CLOTURE,):
+        _touch(repo, relative)
+    _write(repo, "docs/tranches/2026-09-13-un-brief.md", "---\n")
+    _commit(repo, "documents, un brief, un module hors clôture")
     _says(repo, "normal")
 
 
 # ============================================================================
-# TOUTE AMBIGUÏTÉ REND `full` — quinze visages d'une seule propriété
+# TOUTE AMBIGUÏTÉ REND `full` — les visages d'une seule propriété
 # ============================================================================
 #
-# Ces scènes partagent RÉELLEMENT le même oracle : `scope=full`. Les
-# regrouper n'est pas les diluer — c'est dire que la propriété est une, et
-# que se tromper vers `full` coûte des minutes quand se tromper vers
-# `normal` laisse passer du code que personne n'a validé.
-#
-# Chaque scène porte sa raison EN CLAIR à côté d'elle, et vérifie sa propre
-# mise en scène : une scène qui ne produit pas ce qu'elle annonce échoue
-# AVANT l'assertion principale, plutôt que de la satisfaire par accident.
+# Ces scènes partagent RÉELLEMENT le même oracle : `scope=full`. Chacune
+# porte sa raison EN CLAIR, et le fragment attendu sur stderr quand un seul
+# garde peut refuser : une scène qui ne produit pas ce qu'elle annonce
+# échoue, plutôt que de satisfaire l'assertion par accident.
 
-def _hors_liste(repo):
-    _write(repo, _manifest()["whitelist"][0], "modifié\n")
-    _write(repo, "src/openinterests/quelque_chose.py", "X = 1\n")
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-qm", "un document et du code")
-
-
-def _futur(chemin):
+def _toujours(chemin):
     def scene(repo):
-        assert chemin not in _manifest()["whitelist"], chemin
+        _touch(repo, chemin)
+        _commit(repo, f"{chemin} bouge")
+    return scene
+
+
+def _ajout(chemin):
+    def scene(repo):
+        assert not (Path(repo) / chemin).exists(), chemin
         _write(repo, chemin, "à venir\n")
-        _git(repo, "add", "-A")
-        _git(repo, "commit", "-qm", "un fichier neuf")
+        _commit(repo, f"{chemin} apparaît")
     return scene
 
 
 def _renommage(repo):
-    liste = _manifest()["whitelist"]
-    _git(repo, "mv", liste[0], liste[0] + ".renomme")
+    _git(repo, "mv", NON_OBSERVES[0], NON_OBSERVES[0] + ".renomme")
     _git(repo, "commit", "-qm", "renommage")
 
 
 def _suppression(repo):
-    _git(repo, "rm", "-q", _manifest()["whitelist"][0])
+    _git(repo, "rm", "-q", NON_OBSERVES[2])
     _git(repo, "commit", "-qm", "suppression")
 
 
 def _changement_de_type(repo):
-    liste = _manifest()["whitelist"]
-    cible = Path(repo) / liste[1]
+    cible = Path(repo) / NON_OBSERVES[0]
     cible.unlink()
-    cible.symlink_to(Path(liste[2]).name)
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-qm", "changement de type")
+    cible.symlink_to(Path(NON_OBSERVES[1]).name)
+    _commit(repo, "changement de type")
     statut = _git(repo, "diff", "--no-renames", "--name-status",
                   "HEAD~1", "HEAD").split()[0]
     assert statut == "T", f"la scène ne produit pas un typechange : {statut}"
@@ -173,8 +214,8 @@ def _changement_de_type(repo):
 
 
 def _base_absente(repo):
-    _write(repo, _manifest()["whitelist"][0], "modifié\n")
-    _git(repo, "commit", "-qam", "un document")
+    _touch(repo, NON_OBSERVES[0])
+    _commit(repo, "un document")
     _git(repo, "update-ref", "-d", "refs/remotes/origin/main")
 
 
@@ -212,70 +253,121 @@ def _empreinte(section):
     return scene
 
 
+PERIME = "manifeste illisible ou périmé"
+RACINE = "racine de découverte"
+
 POURQUOI_FULL = (
-    ("un-fichier-hors-liste", _hors_liste, "la décision est une conjonction"),
-    ("futur-transcript", _futur(FUTURS[0]), "aucune permission d'avance"),
-    ("futur-test-transcript", _futur(FUTURS[1]), "idem, côté test"),
-    ("futur-quelconque", _futur(FUTURS[2]), "n'importe quel fichier neuf"),
-    ("renommage", _renommage, "la destination n'a jamais été jugée"),
-    ("suppression", _suppression, "retiré sans que la liste le sache"),
-    ("changement-de-type", _changement_de_type,
+    ("renommage", _renommage, "statut D",
+     "la destination n'a jamais été jugée, l'origine a disparu"),
+    ("suppression", _suppression, "statut D",
+     "retiré : une absence peut être ce qu'on lit"),
+    ("changement-de-type", _changement_de_type, "statut T",
      "ISOLE LE GARDE DE STATUT : seul lui peut refuser ici"),
-    ("diff-vide", lambda repo: None, "ne rien voir n'est pas un constat"),
-    ("base-de-fusion-absente", _base_absente, "sans base, pas de décision"),
-    ("hors-depot", _hors_depot, "hors dépôt, la même règle"),
-    ("manifeste-perime", _manifeste_perime, "carte périmée qui se croit juste"),
-    ("manifeste-incomplet", _manifeste_incomplet, "territoire disparu"),
-    ("manifeste-illisible", _manifeste_illisible, "illisible ≠ inchangé"),
-    ("empreinte-files", _empreinte("files"), "un préfixe ne l'aurait pas vu"),
-    ("empreinte-anchors", _empreinte("anchors"), "hook ou générateur affaibli"),
-    ("empreinte-closure", _empreinte("closure"), "un module réellement chargé"),
-    ("empreinte-historical", _empreinte("historical"), "le module lui-même"),
+    ("diff-vide", lambda repo: None, "diff vide",
+     "ne rien voir n'est pas un constat"),
+    ("base-de-fusion-absente", _base_absente, "aucune base",
+     "sans base, pas de décision"),
+    ("hors-depot", _hors_depot, None, "hors dépôt, la même règle"),
+    ("manifeste-perime", _manifeste_perime, PERIME,
+     "carte périmée qui se croit juste"),
+    ("manifeste-incomplet", _manifeste_incomplet, PERIME,
+     "territoire disparu"),
+    ("manifeste-illisible", _manifeste_illisible, PERIME,
+     "illisible ≠ inchangé"),
+    ("empreinte-files", _empreinte("files"), PERIME,
+     "un préfixe ne l'aurait pas vu"),
+    ("empreinte-anchors", _empreinte("anchors"), PERIME,
+     "hook ou générateur affaibli"),
+    ("empreinte-closure", _empreinte("closure"), PERIME,
+     "un module réellement chargé"),
+    ("empreinte-historical", _empreinte("historical"), PERIME,
+     "le module lui-même"),
+    # LES RÉPERTOIRES EMPREINTS restent tenus par leur composition.
+    ("ajout-dans-un-paquet-de-la-cloture",
+     _ajout("src/openinterests/research/machine/inexistant.py"), PERIME,
+     "un module de plus où la session énumère"),
+    ("ajout-dans-tests", _ajout("tests/test_inexistant.py"), PERIME,
+     "un module de test de plus où la session énumère"),
+    ("ajout-dans-docs-machine-e2",
+     _ajout("docs/machine/e2/STRESS-REPORT-H9-INVALID-1.json"), PERIME,
+     "le glob des runs invalidés en verrait un de plus"),
+    # LES RACINES DE DÉCOUVERTE : ce que la carte ne peut pas voir. Une
+    # entrée NEUVE directement à la racine du dépôt (`python -m` y met le
+    # répertoire courant) ou sous `src` (`pythonpath`) change ce que la
+    # session découvre — configuration de pytest, module homonyme d'une
+    # dépendance — sans qu'aucune empreinte ne bouge.
+    ("racine-conftest", _ajout("conftest.py"), RACINE,
+     "pytest chargerait ce conftest pour la session historique"),
+    ("racine-pytest-ini", _ajout("pytest.ini"), RACINE,
+     "pytest.ini l'emporte sur pyproject.toml"),
+    ("racine-sitecustomize", _ajout("sitecustomize.py"), RACINE,
+     "importé au démarrage de l'interpréteur"),
+    ("racine-paquet-homonyme", _ajout("numpy/__init__.py"), RACINE,
+     "un paquet neuf, pas seulement un fichier, masquerait une dépendance"),
+    ("src-module-homonyme", _ajout("src/numpy.py"), RACINE,
+     "pythonpath place src avant les dépendances installées"),
+    ("src-paquet-homonyme", _ajout("src/yaml/__init__.py"), RACINE,
+     "idem, sous forme de paquet"),
+    ("chemin-cite-par-git", _ajout("docs/tranches/brief-é.md"),
+     "cité par git",
+     "un chemin entre guillemets ne se compare pas à ce qu'il nomme"),
 )
 
 
-@pytest.mark.parametrize("scene,pourquoi",
-                         [(s, p) for _i, s, p in POURQUOI_FULL],
-                         ids=[i for i, _s, _p in POURQUOI_FULL])
-def test_every_ambiguity_pays_the_full_suite(tmp_path, scene, pourquoi):
+@pytest.mark.parametrize("scene,raison,pourquoi",
+                         [(s, r, p) for _i, s, r, p in POURQUOI_FULL],
+                         ids=[i for i, _s, _r, _p in POURQUOI_FULL])
+def test_every_ambiguity_pays_the_full_suite(tmp_path, scene, raison,
+                                             pourquoi):
     """La propriété est UNE : le moindre doute rend `full`."""
     repo = _stage(tmp_path)
-    _says(scene(repo) or repo, "full")
+    _says(scene(repo) or repo, "full", raison=raison)
 
 
-def test_pyproject_is_never_authorised_and_always_pays_the_full_suite(
-        tmp_path):
+#: Les chemins que la carte n'empreint pas : pour eux, SEUL le garde des
+#: chemins toujours complets peut refuser, et la raison le dit. Les deux
+#: ancres, elles, sont tenues deux fois — par leur empreinte d'abord.
+def _empreint(chemin) -> bool:
+    manifest = _manifest()
+    return any(chemin in manifest[s]
+               for s in ("historical", "anchors", "closure", "files"))
+
+
+@pytest.mark.parametrize("chemin", _manifest()["always_full"])
+def test_every_always_full_path_pays_the_full_suite(tmp_path, chemin):
+    """Modifié, ou ajouté s'il n'existe pas (`uv.lock`) : `full`, et pour
+    les chemins non empreints, parce qu'ils sont toujours complets."""
+    repo = _stage(tmp_path)
+    _toujours(chemin)(repo)
+    _says(repo, "full",
+          raison=PERIME if _empreint(chemin) else "toujours complet")
+
+
+def test_pyproject_is_always_full_even_against_the_switch(tmp_path):
     """LE CRITÈRE HÉRITÉ DE 1b-A, ET IL EST STRUCTUREL.
 
     Le hook d'observation démarre à l'import de `conftest.py` : pytest lit
     `pyproject.toml` AVANT, donc le fichier n'entre jamais dans la carte.
-    Une dépendance qu'on ne sait pas observer ne peut pas être autorisée —
-    l'inscrire dans la liste blanche laisserait modifier la configuration
-    même de la suite sans que la validation historique soit rejouée.
-
-    Deux preuves, parce qu'une seule ne suffirait pas : il n'y est pas, et
-    le modifier rend `full`.
+    Une dépendance qu'on ne sait pas observer n'est jamais dans le
+    complément — le complément est fait de ce qu'on SAIT ne pas lire.
     """
-    assert "pyproject.toml" not in _manifest()["whitelist"]
+    assert "pyproject.toml" in _manifest()["always_full"]
+    assert "pyproject.toml" not in _manifest()["files"]
     repo = _stage(tmp_path)
-    _write(repo, "pyproject.toml", "[tool.pytest.ini_options]\n")
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-qm", "la configuration de la suite bouge")
-    _says(repo, "full")
+    _toujours("pyproject.toml")(repo)
+    _says(repo, "full", raison="toujours complet")
     _says(repo, "full", extra={"TEST_SCOPE_FORCE": "normal"})
 
 
-def test_an_enumerated_directory_that_gained_a_file_pays_the_full_suite(
-        tmp_path):
-    """La composition d'un répertoire énuméré est une dépendance : un
-    fichier de plus dans `docs/machine/e2/` change ce que la validation
-    historique observe, sans qu'aucun contenu n'ait bougé."""
+def test_an_edit_at_a_discovery_root_is_not_an_addition(tmp_path):
+    """LA RÈGLE DES RACINES NE S'ÉLARGIT PAS. Ce qu'une racine fait
+    découvrir dépend de sa COMPOSITION : modifier `README.md` n'y ajoute
+    rien, et ne doit rien coûter. Une règle « tout ce qui est à la racine »
+    ferait payer la suite complète pour une faute de frappe."""
     repo = _stage(tmp_path)
-    cible = list(_manifest()["dirs"])[0]
-    _write(repo, f"{cible}/UN-FICHIER-DE-PLUS.json", "{}\n")
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-qm", "un fichier de plus dans un répertoire lu")
-    _says(repo, "full")
+    _touch(repo, "README.md")
+    _commit(repo, "README")
+    _says(repo, "normal")
 
 
 # ============================================================================
@@ -285,9 +377,9 @@ def test_an_enumerated_directory_that_gained_a_file_pays_the_full_suite(
 def test_the_force_switch_can_only_ask_for_more(tmp_path):
     """`TEST_SCOPE_FORCE=full` force la suite complète."""
     repo = _stage(tmp_path)
-    for relative in _manifest()["whitelist"]:
-        _write(repo, relative, "modifié\n")
-    _git(repo, "commit", "-qam", "documents")
+    for relative in NON_OBSERVES:
+        _touch(repo, relative)
+    _commit(repo, "documents")
     _says(repo, "normal")
     _says(repo, "full", extra={"TEST_SCOPE_FORCE": "full"})
     _says(repo, "normal", extra={"TEST_SCOPE_FORCE": "normal"})
@@ -297,9 +389,10 @@ def test_the_force_switch_can_only_ask_for_more(tmp_path):
 #: appelant pourrait poser pour l'éviter. Le test précédent n'essayait
 #: `normal` que sur un diff DÉJÀ `normal` — un no-op. Le cas qui compte est
 #: l'inverse. Mesuré : une mutation honorant `normal` survivait aux 23 tests.
-FORCE_SCENES = (("hors-liste", _hors_liste),
+FORCE_SCENES = (("toujours-complet", _toujours(".github/workflows/tests.yml")),
                 ("manifeste-perime", _manifeste_perime),
-                ("renommage", _renommage))
+                ("renommage", _renommage),
+                ("racine-de-decouverte", _ajout("conftest.py")))
 FORCE_VALEURS = ("normal", "NORMAL", "1")
 
 
@@ -316,8 +409,8 @@ def test_no_value_of_the_switch_can_ever_force_the_normal_suite(
     _says(repo, "full")
     _says(repo, "full", extra={"TEST_SCOPE_FORCE": valeur})
 
-# LA CARTE ELLE-MÊME — empreintes, existence des entrées, disjonction avec
-# les cinq ensembles observés — est prouvée par
+# LA CARTE ELLE-MÊME — empreintes, existence des entrées, les onze chemins
+# écrits en toutes lettres — est prouvée par
 # `tests/test_historical_manifest.py`, livré avec elle. La redire ici
 # ferait deux surfaces pour une vérité, et c'est le défaut que ce lot passe
 # son temps à fermer.

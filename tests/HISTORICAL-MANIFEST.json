@@ -1,17 +1,28 @@
 {
- "version": 2,
- "whitelist": [
-  "deploy/.qa",
-  "docs/CI-LIMITS.md",
-  "docs/PILOTAGE.md",
-  ".claude/skills/ship/SKILL.md"
+ "version": 3,
+ "always_full": [
+  "pyproject.toml",
+  "uv.lock",
+  ".github/workflows/tests.yml",
+  "tests/conftest.py",
+  "scripts/ci/historical_manifest.py",
+  "scripts/ci/test_scope.sh",
+  "tests/HISTORICAL-MANIFEST.json",
+  "tests/test_test_scope.py",
+  "tests/test_historical_manifest.py",
+  "tests/test_historical_manifest_writes.py",
+  "tests/test_ci_topology.py"
+ ],
+ "discovery_roots": [
+  ".",
+  "src"
  ],
  "historical": {
   "tests/test_e2_adapter.py": "7910fee15f06edad0d80297bc404ffa61497b5a81990c433df62955e3e52b17a"
  },
  "anchors": {
-  "tests/conftest.py": "90f04ac87cea171711455830ec0c5d639688f73c6aacd0a47e6794b312f54e0d",
-  "scripts/ci/historical_manifest.py": "db26c1c169486e31aea3fa163b8114583db73fa6fa492257b04d78d6a59b4207"
+  "tests/conftest.py": "86060cc07e8dc053defed8a4fc2e18ca1b575e52dee68c416e2462bc48fc1b0e",
+  "scripts/ci/historical_manifest.py": "c2ae96ec9c30cf1791aecc6df17dd6ee0f2ab3bea82afd44ab1c37e0070680e7"
  },
  "closure": {
   "src/openinterests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",

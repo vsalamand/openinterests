@@ -99,7 +99,7 @@ def _finish(exitstatus=0):
 
 
 def test_matrix_check_with_a_fresh_map_passes(plateau):
-    """check + manifeste frais + liste blanche disjointe → PASS."""
+    """check + manifeste frais → PASS."""
     avant = _digest(plateau)
     _finish()
     assert _digest(plateau) == avant
@@ -152,34 +152,38 @@ def test_matrix_write_publishes_the_current_declarations(plateau,
     en réécrivait quatre — l'ancien manifeste était l'autorité de sa propre
     régénération."""
     monkeypatch.setattr(HOOK, "WRITING", True)
-    declarees = HOOK._declarations()["whitelist"] + ["README.md"]
+    actuelles = HOOK._declarations()
+    toujours = actuelles["always_full"] + ["README.md"]
+    racines = actuelles["discovery_roots"] + ["docs"]
     monkeypatch.setattr(
         HOOK, "_declarations",
-        lambda: {"version": 2, "whitelist": declarees,
-                 "historical": list(_manifest()["historical"]),
-                 "dir_noise": list(_manifest()["dir_noise"])})
+        lambda: {**actuelles, "always_full": toujours,
+                 "discovery_roots": racines})
     _finish()
-    ecrite = json.loads(plateau.read_text(encoding="utf-8"))["whitelist"]
-    assert ecrite == declarees, ecrite
+    ecrite = json.loads(plateau.read_text(encoding="utf-8"))
+    assert ecrite["always_full"] == toujours, ecrite["always_full"]
+    assert ecrite["discovery_roots"] == racines, ecrite["discovery_roots"]
 
 
-def test_matrix_write_refuses_when_a_whitelisted_file_was_touched(plateau,
-                                                                  monkeypatch):
-    """write + liste blanche touchée → BLOCK, et AUCUN octet du manifeste
-    précédent n'est modifié.
+def test_matrix_write_publishes_even_when_an_always_full_path_was_touched(
+        plateau, monkeypatch):
+    """write + chemin toujours complet touché → PUBLIÉ.
 
-    C'était le trou : l'écriture rendait la main avant ce contrôle, donc
-    régénérer ne pouvait jamais révéler la dérive — au moment précis où
-    elle est la plus probable."""
+    Le refus « liste blanche touchée » gardait la disjonction entre ce qui
+    ÉCONOMISE et ce que la session lit. Depuis le complément (mandat
+    2026-09-13), ce qui économise est défini comme ce que la carte ne tient
+    pas : la disjonction vaut par construction. Les chemins toujours
+    complets, eux, NE s'économisent jamais — `tests/conftest.py`, qui en
+    fait partie, est lu à chaque session. Refuser sur eux rendrait la carte
+    impossible à écrire."""
     monkeypatch.setattr(HOOK, "WRITING", True)
-    interdit = _manifest()["whitelist"][0]
+    toujours = _manifest()["always_full"]
+    assert "tests/conftest.py" in toujours
     monkeypatch.setattr(HOOK, "_TOUCHED",
-                        {HOOK.normalise(str(REPO / interdit))})
-    avant = _digest(plateau)
-    with pytest.raises(pytest.UsageError) as leve:
-        _finish()
-    assert interdit in str(leve.value)
-    assert _digest(plateau) == avant
+                        {HOOK.normalise(str(REPO / r)) for r in toujours})
+    _finish()
+    assert json.loads(plateau.read_text(encoding="utf-8"))["always_full"] \
+        == toujours
 
 
 def test_matrix_write_refuses_on_an_unresolved_path(plateau, monkeypatch):
@@ -209,17 +213,15 @@ def test_matrix_write_bootstraps_only_after_validation(tmp_path, monkeypatch):
     monkeypatch.setattr(HOOK, "MANIFEST", absent)
     monkeypatch.setattr(HOOK, "ARMED", True)
     monkeypatch.setattr(HOOK, "WRITING", True)
-    monkeypatch.setattr(HOOK, "_UNRESOLVED", set())
-    interdit = _manifest()["whitelist"][0]
-    monkeypatch.setattr(HOOK, "_TOUCHED",
-                        {HOOK.normalise(str(REPO / interdit))})
+    monkeypatch.setattr(HOOK, "_TOUCHED", set())
+    monkeypatch.setattr(HOOK, "_UNRESOLVED", {"<un objet illisible>"})
     with pytest.raises(pytest.UsageError):
         _finish()
     assert not absent.exists(), (
         "une carte a été publiée alors que la validation refusait")
-    monkeypatch.setattr(HOOK, "_TOUCHED", set())
+    monkeypatch.setattr(HOOK, "_UNRESOLVED", set())
     _finish()
     assert absent.exists()
     assert set(json.loads(absent.read_text(encoding="utf-8"))) == {
-        "version", "whitelist", "historical", "anchors", "closure",
-        "dir_noise", "files", "dirs"}
+        "version", "always_full", "discovery_roots", "historical", "anchors",
+        "closure", "dir_noise", "files", "dirs"}
