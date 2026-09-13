@@ -111,6 +111,11 @@ CARRIED = [
     f"{MODULE}/l4/registry.py",
     "tests/test_l4_registry.py",
     "tests/l4_second_writer.py",
+    # LE SOCLE DE VALIDATION : des fonctions de valeurs vers des valeurs,
+    # sans journal ni horloge — leurs propriétés se tuent par des cas de
+    # valeur, donc sans harnais, donc dans cet arbre.
+    f"{MODULE}/l4/decision.py",
+    "tests/test_l4_decision.py",
 ]
 
 E = f"{MODULE}/execution.py"
@@ -120,6 +125,7 @@ G = f"{MODULE}/prelive.py"
 W = f"{MODULE}/wiring.py"
 N = f"{MODULE}/l4/intention.py"
 J = f"{MODULE}/l4/registry.py"
+V = f"{MODULE}/l4/decision.py"
 R = f"{MODULE}/probe.py"
 Y = f"{MODULE}/withdrawal_policy.py"
 X = f"{MODULE}/transcript.py"
@@ -759,6 +765,61 @@ MUTATIONS = [
     # preuve. La condition reste dans le code parce qu'elle est normative
     # (§2quater.2.3 (c)) ; elle redeviendra mesurable le jour où la
     # politique portera une entrée, ou avec les relectures de solde de L3-2.
+
+    # ------------------------------------------------------------------
+    # LE SOCLE DE VALIDATION — une mutation par propriété.
+    # ------------------------------------------------------------------
+
+    {"property": "L4", "file": V,
+     "what": "un champ obligatoire absent ne se voit plus",
+     "old": """    return [c for c in champs if c not in decision]""",
+     "new": """    return []"""},
+
+    {"property": "L4", "file": V,
+     "what": "seul le premier champ absent est rendu",
+     "old": """    return [c for c in champs if c not in decision]""",
+     "new": """    return [c for c in champs if c not in decision][:1]"""},
+
+    {"property": "L4", "file": V,
+     "what": "ce qui n'est pas un objet passe pour complet",
+     "old": """    if not isinstance(decision, dict):
+        return list(champs)""",
+     "new": """    if False:
+        return list(champs)"""},
+
+    {"property": "L4", "file": V,
+     "what": "`sha` n'est plus exigé pour publier",
+     "old": """PUBLIABLE = DECISION + ("sha",)""",
+     "new": """PUBLIABLE = DECISION"""},
+
+    {"property": "L4", "file": V,
+     "what": "publier cesse d'exiger un champ que décider exige",
+     "old": """PUBLIABLE = DECISION + ("sha",)""",
+     "new": """PUBLIABLE = DECISION[:-1] + ("sha",)"""},
+
+    {"property": "L4", "file": V,
+     "what": "la borne basse de la fenêtre devient exclue",
+     "old": """        return decision["not_before"] <= maintenant <= decision["not_after"]""",
+     "new": """        return decision["not_before"] < maintenant <= decision["not_after"]"""},
+
+    {"property": "L4", "file": V,
+     "what": "la borne haute de la fenêtre devient exclue",
+     "old": """        return decision["not_before"] <= maintenant <= decision["not_after"]""",
+     "new": """        return decision["not_before"] <= maintenant < decision["not_after"]"""},
+
+    {"property": "L4", "file": V,
+     "what": "une fenêtre sans borne est réputée ouverte",
+     "old": """    if manquants(decision, ("not_before", "not_after")):
+        return False""",
+     "new": """    if False:
+        return False"""},
+
+    {"property": "L4", "file": V,
+     "what": "des bornes incomparables rendent un verdict inventé",
+     "old": """    except TypeError:
+        return False""",
+     "new": """    except TypeError:
+        return True"""},
 
     # ------------------------------------------------------------------
     # LE JOURNAL SÉCURISÉ (L4a-1 T1b-i) — une mutation par propriété.
