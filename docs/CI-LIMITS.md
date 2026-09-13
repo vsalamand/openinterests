@@ -136,18 +136,56 @@ que des tests vérifient nommément, par comparaison des identifiants de test
 et non par comptage.
 
 **La décision est fail-closed, et le sens compte.** La seule réponse qui
-économise est `normal`, et elle exige que TOUT soit connu : chaque chemin du
-diff dans la liste blanche, chaque statut une simple modification, chaque
-empreinte du manifeste conforme. Renommage, suppression, diff vide, base de
-fusion introuvable, erreur git, manifeste périmé, chemin inconnu →
+économise est `normal`. **Depuis le 2026-09-13 (mandat Vincent), elle
+économise le COMPLÉMENT de la carte observée**, et non plus une liste
+blanche de quatre fichiers — liste qui faisait payer la suite complète à
+chaque brief ajouté sous `docs/tranches/`, donc à chaque livraison. Il faut
+que TOUT soit connu : chaque empreinte du manifeste conforme (un fichier
+observé qui bouge, une addition dans un répertoire énuméré, et la carte est
+périmée), chaque statut une modification ou une addition, aucun chemin parmi
+les onze toujours complets, aucune addition qui change la composition d'une
+racine de découverte. Suppression, renommage (`--no-renames` le rend en
+suppression plus addition), changement de type, chemin cité par git, diff
+vide, base de fusion introuvable, erreur git, manifeste périmé →
 **`full`**. `TEST_SCOPE_FORCE=full` peut demander plus ; **aucun
 interrupteur ne force `normal`** — un interrupteur qui économise est un
 interrupteur qui, un jour, économisera la mauvaise fois.
 
-**La liste blanche ne préautorise aucun fichier absent.** Elle ne contient
-que des fichiers qui existent, jamais un répertoire ni un motif. Un fichier à
-venir n'y figure pas : une liste fermée n'accorde pas aujourd'hui une
-permission à un contenu que personne n'a lu, et sa création rend `full`.
+**Les onze chemins toujours complets** — ce que la carte ne peut pas
+observer, ce qui la produit, et ce qui la prouve : `pyproject.toml`,
+`uv.lock`, `.github/workflows/tests.yml`, `tests/conftest.py`,
+`scripts/ci/historical_manifest.py`, `scripts/ci/test_scope.sh`,
+`tests/HISTORICAL-MANIFEST.json`, `tests/test_test_scope.py`,
+`tests/test_historical_manifest.py`,
+`tests/test_historical_manifest_writes.py`, `tests/test_ci_topology.py`.
+Des chemins, jamais un répertoire ni un motif, et **pas forcément des
+fichiers présents** : `uv.lock` n'existe pas sur `main`, et c'est son
+AJOUT qui changerait la résolution des dépendances de la suite. Déclarés
+dans le générateur, ils voyagent dans le manifeste ; un test les épingle en
+toutes lettres.
+
+**Les racines de découverte — ce que la carte ne voit pas.** Une entrée
+NEUVE directement à la racine du dépôt (`python -m` y place le répertoire
+courant, et le hook range cette racine dans le bruit) ou sous `src`
+(`pythonpath`, énuméré avant l'armement du hook) change ce que la session
+historique découvre sans qu'aucune empreinte ne bouge : un `conftest.py`,
+un `pytest.ini` qui l'emporte sur `pyproject.toml`, un `sitecustomize.py`,
+un module ou un paquet homonyme d'une dépendance. Une addition dont
+l'entrée sous `.` ou `src` n'existe pas à la base rend donc `full`. Une
+MODIFICATION à la racine (`README.md`) ne change aucune composition et
+reste économisable. `tests/` n'est pas une racine de découverte : il est
+énuméré, donc tenu par sa composition.
+
+**Les tests d'existence de la clôture, relus une fois.** `exists()` ne
+lève aucun événement d'audit, et une ouverture ratée n'a pas d'empreinte :
+un test d'existence visant un fichier ABSENT serait invisible à la carte,
+et sa création deviendrait économisable. Une relecture ciblée de la clôture
+de `main` `1caee80` — pas un analyseur, et pas une preuve d'exhaustivité —
+n'en a trouvé aucun : `data/hl/funding.jsonl.gz`, `data/hl/meta.json` et
+`docs/v5/LOOKS.jsonl` existent et sont empreints ; le `glob` et la marche
+`-INVALID-{n}` visent `docs/machine/e2`, énuméré. Un test les épingle. Une
+livraison qui ajoute un test d'existence à la clôture modifie un fichier
+observé, paie `full`, et refait cette relecture.
 
 **Le manifeste `tests/HISTORICAL-MANIFEST.json` est OBSERVÉ, pas déduit.**
 Il porte quatre ensembles, chacun avec ses empreintes :
@@ -159,9 +197,10 @@ Il porte quatre ensembles, chacun avec ses empreintes :
 | `data` | les **fichiers** d'archive réellement touchés, avec leur SHA-256 | le manifeste ne portait qu'un préfixe, `data/hl/`, présenté comme une preuve : un préfixe ne bouge pas quand le contenu change |
 | `anchors` | le hook d'audit et son générateur | sans eux, on affaiblit l'observation sans qu'une empreinte ne bouge |
 
-La liste blanche est disjointe des quatre. Si un fichier autorisé était
-touché par la validation historique, le modifier sauterait précisément le
-contrôle qui en dépend.
+Le complément est disjoint des quatre par construction : ce qui s'économise
+est DÉFINI comme ce qu'ils ne tiennent pas. C'est pourquoi le refus « liste
+blanche touchée » du hook a disparu avec la liste — il gardait une
+disjonction qui ne peut plus être rompue.
 
 **Le manifeste est produit et vérifié DANS le processus qui a fait le
 travail.** Un hook d'audit Python, armé *seulement* pour l'invocation
@@ -232,11 +271,12 @@ a tourné ou non, et le chemin rapide inatteignable. La liste de ces noms
 vit dans le générateur et VOYAGE dans le manifeste : le hook qui l'écrit et
 le décideur qui la relit lisent la même.
 
-**`pyproject.toml` est toujours `full`, et ne peut pas être autorisé.** Le
-hook démarre à l'import de `conftest.py` ; pytest lit ce fichier avant. Une
-dépendance qu'on ne sait pas observer ne s'autorise pas : l'inscrire dans
-la liste blanche laisserait modifier la configuration même de la suite sans
-rejouer la validation historique. Un test discriminant l'impose.
+**`pyproject.toml` est toujours `full`.** Le hook démarre à l'import de
+`conftest.py` ; pytest lit ce fichier avant. Une dépendance qu'on ne sait
+pas observer n'appartient jamais au complément — le complément est fait de
+ce qu'on SAIT ne pas lire. C'est la raison de l'ensemble des onze chemins
+toujours complets, dont il est le premier. Un test discriminant l'impose,
+même contre `TEST_SCOPE_FORCE=normal`.
 
 **Le manifeste est produit dans le processus qui fait le travail.** Un hook
 d'audit Python, armé *seulement* par une variable d'environnement — jamais

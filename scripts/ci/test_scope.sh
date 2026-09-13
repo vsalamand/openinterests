@@ -3,15 +3,19 @@
 #
 # Le job de tests met une vingtaine de minutes, dont l'essentiel dans UNE
 # validation historique qui rejoue l'archive réelle et le moteur. Une
-# livraison qui ne touche qu'un document paie aujourd'hui exactement le même
-# prix qu'une livraison qui touche ce moteur.
+# livraison qui ne touche pas ce dont elle dépend ne doit pas la payer.
 #
 # LA DÉCISION EST FAIL-CLOSED, ET LE SENS COMPTE. La seule réponse qui
-# ÉCONOMISE est `normal`, et elle exige que TOUT soit connu : chaque chemin
-# du diff dans la liste blanche, chaque statut une simple modification,
-# chaque empreinte du manifeste conforme. Le moindre doute rend `full`. Se
-# tromper vers `full` coûte des minutes ; se tromper vers `normal` laisse
-# passer du code que personne n'a validé.
+# ÉCONOMISE est `normal`, et elle exige que TOUT soit connu. Se tromper vers
+# `full` coûte des minutes ; se tromper vers `normal` laisse passer du code
+# que personne n'a validé.
+#
+# CE QUI S'ÉCONOMISE EST LE COMPLÉMENT DE LA CARTE (mandat Vincent
+# 2026-09-13). Une liste blanche de quatre fichiers faisait payer la suite
+# complète à chaque brief ajouté sous `docs/tranches/` — donc à chaque
+# livraison. `normal` exige désormais : une carte conforme, des additions
+# et des modifications seulement, aucun des onze chemins toujours complets,
+# et aucune addition qui change la composition d'une racine de découverte.
 #
 # IL N'EXISTE AUCUN INTERRUPTEUR QUI FORCE `normal`. `TEST_SCOPE_FORCE=full`
 # ne peut demander QUE plus. Un interrupteur qui économise est un
@@ -35,16 +39,18 @@ git rev-parse --git-dir >/dev/null 2>&1 || full "pas de dépôt git lisible"
 
 # LE MANIFESTE EST-IL ENCORE LA CARTE DE CET ARBRE ?
 #
-# Une carte périmée qui se croit à jour est pire que pas de carte. Quatre
-# ensembles portent une empreinte, et chacun ferme un angle mort :
+# Une carte périmée qui se croit à jour est pire que pas de carte. C'est ce
+# contrôle qui TIENT le complément : un fichier observé qui bouge périme son
+# empreinte, une addition dans un répertoire énuméré périme sa composition.
+# Quatre ensembles portent une empreinte de contenu :
 #   - `historical` : les modules de la validation ;
 #   - `closure`    : les modules de production RÉELLEMENT CHARGÉS pendant
 #                    la session historique — observés, pas déduits d'un AST
 #                    qui ne voit pas les imports dynamiques ;
-#   - `data`       : les FICHIERS d'archive réellement touchés, avec leur
-#                    empreinte. Le manifeste ne portait qu'un préfixe,
-#                    `data/hl/`, présenté comme une preuve : un préfixe ne
-#                    bouge pas quand le contenu change ;
+#   - `files`      : les fichiers du dépôt réellement ouverts. Le manifeste
+#                    ne portait qu'un préfixe, `data/hl/`, présenté comme
+#                    une preuve : un préfixe ne bouge pas quand le contenu
+#                    change ;
 #   - `anchors`    : le hook d'audit et ce générateur eux-mêmes, sans quoi
 #                    on pourrait affaiblir l'observation sans qu'aucune
 #                    empreinte ne bouge.
@@ -69,35 +75,75 @@ for relative, digest in manifest["dirs"].items():
                             if n not in bruit))
     if hashlib.sha256(noms.encode("utf-8")).hexdigest() != digest:
         raise SystemExit(1)
-for relative in manifest["whitelist"]:
-    if not os.path.isfile(relative) or relative.endswith("/"):
+# LES DÉCLARATIONS, par leur FORME. Des chemins exacts, jamais un
+# répertoire ni un motif — mais PAS forcément présents : `uv.lock` n'existe
+# pas sur `main`, et c'est son ajout qui compte. Une déclaration vide ne
+# tiendrait rien : illisible.
+for key in ("always_full", "discovery_roots"):
+    entries = manifest[key]
+    if not isinstance(entries, list) or not entries:
         raise SystemExit(1)
+    for entry in entries:
+        if not isinstance(entry, str) or not entry or "\n" in entry \
+                or entry.endswith("/") or "*" in entry:
+            raise SystemExit(1)
 PY
 
 BASE=$(git merge-base refs/remotes/origin/main HEAD 2>/dev/null) \
     || full "aucune base de comparaison avec origin/main"
 
 # `--no-renames` : un renommage doit ressortir comme une suppression PLUS
-# une addition, deux statuts qui rendent `full`. Le laisser se replier en
-# `R100` ferait passer pour un déplacement anodin un fichier qui n'a jamais
-# été jugé sous son nouveau nom.
+# une addition. Le laisser se replier en `R100` ferait passer pour un
+# déplacement anodin un fichier qui a disparu sous son ancien nom.
 DIFF=$(git diff --no-renames --name-status "$BASE" HEAD 2>/dev/null) \
     || full "diff impossible"
 [ -n "$DIFF" ] || full "diff vide — rien à juger, donc rien de connu"
 
-BLANCHE=$(python3 -c 'import json,sys;print("\n".join(json.load(open(sys.argv[1],encoding="utf-8"))["whitelist"]))' "$MANIFEST")
+TOUJOURS=$(python3 -c 'import json,sys;print("\n".join(json.load(open(sys.argv[1],encoding="utf-8"))["always_full"]))' "$MANIFEST") \
+    || full "chemins toujours complets illisibles"
+RACINES=$(python3 -c 'import json,sys;print("\n".join(json.load(open(sys.argv[1],encoding="utf-8"))["discovery_roots"]))' "$MANIFEST") \
+    || full "racines de découverte illisibles"
 
 while IFS=$'\t' read -r status path _rest; do
     [ -n "$status" ] || continue
-    # SEULE UNE MODIFICATION PEUT ÊTRE ÉCONOMISÉE. Une addition porte un
-    # contenu que personne n'a lu, une suppression retire un fichier que la
-    # liste croit encore là, un changement de type n'est pas une édition.
-    case "$status" in
-        M) ;;
-        *) full "statut $status sur $path — seule une modification peut être économisée" ;;
+    # UN CHEMIN CITÉ NE SE COMPARE PAS À CE QU'IL NOMME. git met entre
+    # guillemets, avec des échappements, tout nom qui porte un caractère non
+    # ASCII, une tabulation ou un guillemet. La liste blanche échouait fermée
+    # sur ce cas ; le complément échouerait OUVERT — un nom cité ne tomberait
+    # jamais sur une racine ni sur un chemin toujours complet.
+    case "$path" in
+        \"*) full "chemin cité par git : $path — il ne se compare pas à ce qu'il nomme" ;;
     esac
-    printf '%s\n' "$BLANCHE" | grep -Fxq -- "$path" \
-        || full "$path n'est pas dans la liste blanche"
+    # UNE MODIFICATION OU UNE ADDITION. Une suppression retire ce que la
+    # validation lisait peut-être par son absence même, un changement de
+    # type n'est pas une édition, et tout autre statut est inconnu.
+    case "$status" in
+        M|A) ;;
+        *) full "statut $status sur $path — seules une modification ou une addition peuvent être économisées" ;;
+    esac
+    if printf '%s\n' "$TOUJOURS" | grep -Fxq -- "$path"; then
+        full "$path est toujours complet"
+    fi
+    # UNE ADDITION QUI CHANGE LA COMPOSITION D'UNE RACINE DE DÉCOUVERTE.
+    # L'entrée directement sous la racine doit déjà exister à la base : un
+    # `conftest.py` neuf à la racine, un paquet `numpy/` neuf, un
+    # `src/yaml/` neuf changent ce que la session découvre ; un brief sous
+    # `docs/`, qui existe, non.
+    if [ "$status" = "A" ]; then
+        while IFS= read -r racine; do
+            if [ "$racine" = "." ]; then
+                entree=${path%%/*}
+            else
+                case "$path" in
+                    "$racine"/*) reste=${path#"$racine"/}
+                                 entree="$racine/${reste%%/*}" ;;
+                    *) continue ;;
+                esac
+            fi
+            git cat-file -e "$BASE:$entree" 2>/dev/null \
+                || full "$path change la composition de la racine de découverte « $racine »"
+        done <<< "$RACINES"
+    fi
 done <<< "$DIFF"
 
 printf 'scope=normal\n'

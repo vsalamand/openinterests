@@ -39,9 +39,9 @@ ANCHORS = ("tests/conftest.py", "scripts/ci/historical_manifest.py")
 def _declarations() -> dict:
     """LES DÉCLARATIONS FONT AUTORITÉ, ET ELLES VIVENT DANS LE GÉNÉRATEUR.
 
-    Version, liste blanche et modules historiques étaient repris de
-    l'ANCIEN manifeste au moment de le régénérer : changer `WHITELIST` dans
-    le générateur et lancer `--write` réécrivait l'ancienne liste. Le
+    Version, déclarations et modules historiques étaient repris de
+    l'ANCIEN manifeste au moment de le régénérer : changer une déclaration
+    dans le générateur et lancer `--write` réécrivait l'ancienne. Le
     manifeste était l'autorité de sa propre régénération, et une carte qui
     se recopie elle-même ne se corrige jamais.
 
@@ -55,7 +55,8 @@ def _declarations() -> dict:
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return {"version": module.VERSION,
-            "whitelist": list(module.WHITELIST),
+            "always_full": list(module.ALWAYS_FULL),
+            "discovery_roots": list(module.DISCOVERY_ROOTS),
             "historical": list(module.HISTORICAL),
             "dir_noise": list(module.DIR_NOISE)}
 
@@ -108,10 +109,10 @@ def normalise(raw) -> "str | None":
     """L'IDENTITÉ D'UN FICHIER, ET UNE SEULE.
 
     L'événement d'audit rend le chemin TEL QUE L'APPELANT L'A ÉCRIT :
-    relatif ici, absolu là, parfois un descripteur. La liste blanche, elle,
-    était comparée en absolu. Une même lecture échappait donc au contrôle
-    selon la façon dont elle était écrite — deux identités pour un seul
-    fichier, la classe de défaut que ce dépôt paie en boucle.
+    relatif ici, absolu là, parfois un descripteur. La liste blanche d'alors,
+    elle, était comparée en absolu. Une même lecture échappait donc au
+    contrôle selon la façon dont elle était écrite — deux identités pour un
+    seul fichier, la classe de défaut que ce dépôt paie en boucle.
     """
     if isinstance(raw, bytes):
         try:
@@ -306,7 +307,8 @@ def observed_manifest(static: dict) -> dict:
     closure = observed_closure()
     deja = set(historical) | set(anchors) | set(closure)
     return {"version": static["version"],
-            "whitelist": list(static["whitelist"]),
+            "always_full": list(static["always_full"]),
+            "discovery_roots": list(static["discovery_roots"]),
             "historical": historical,
             "anchors": anchors,
             "closure": closure,
@@ -324,12 +326,17 @@ def pytest_sessionfinish(session, exitstatus):
     pour octet — à la carte sur laquelle la décision de périmètre s'appuie.
     """
     # RIEN NE S'ÉCRIT AVANT QUE TOUT SOIT VALIDÉ, et l'ordre EST la
-    # propriété. La version précédente écrivait le manifeste puis RETOURNAIT
-    # avant le contrôle de liste blanche : régénérer ne pouvait donc jamais
-    # révéler qu'une dépendance interdite avait été touchée — au moment
-    # précis où cette dérive est la plus probable, puisqu'on régénère parce
-    # que quelque chose a bougé. Un contrôle qui n'a pas appelé n'est pas un
-    # contrôle, et il était sauté par le chemin qui compte.
+    # propriété. Une version antérieure écrivait le manifeste puis RETOURNAIT
+    # avant ses contrôles : régénérer ne pouvait donc jamais révéler une
+    # dérive — au moment précis où elle est la plus probable, puisqu'on
+    # régénère parce que quelque chose a bougé.
+    #
+    # LE REFUS « LISTE BLANCHE TOUCHÉE » A DISPARU AVEC LA LISTE (mandat
+    # 2026-09-13). Il gardait la disjonction entre ce qui économise et ce
+    # que la session lit ; ce qui économise est désormais DÉFINI comme le
+    # complément de cette carte, et la disjonction ne peut plus être rompue.
+    # Les chemins toujours complets, eux, sont lus — `tests/conftest.py` à
+    # chaque session — et ne s'économisent jamais.
     if not ARMED:
         return
     if exitstatus != 0:
@@ -344,14 +351,6 @@ def pytest_sessionfinish(session, exitstatus):
     # LES DÉCLARATIONS VIENNENT DU GÉNÉRATEUR, jamais du manifeste qu'on
     # s'apprête à remplacer.
     fresh = observed_manifest(_declarations())
-    blanche = {normalise(str(REPO / r)) for r in fresh["whitelist"]}
-    touchee = sorted(blanche.intersection(_TOUCHED))
-    if touchee:
-        raise pytest.UsageError(
-            "la validation historique a TOUCHÉ un fichier de la liste "
-            f"blanche : {touchee} — le modifier permettrait d'économiser le "
-            "contrôle qui en dépend. Aucun manifeste n'est écrit : publier "
-            "une carte qui enregistre cette dérive la rendrait invisible")
     if WRITING:
         MANIFEST.write_text(json.dumps(fresh, indent=1, ensure_ascii=False)
                             + "\n", encoding="utf-8")

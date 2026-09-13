@@ -5,8 +5,8 @@ elle sait EXACTEMENT ce dont cette validation dépend. Ce fichier calcule
 cette carte, et la carte est vérifiable : chaque entrée porte l'empreinte
 du fichier au moment où elle a été écrite.
 
-CINQ ENSEMBLES, ET LEUR DISJONCTION AVEC LA LISTE BLANCHE EST LA PROPRIÉTÉ
----------------------------------------------------------------------------
+CINQ ENSEMBLES OBSERVÉS, ET CE QUI S'ÉCONOMISE EST LEUR COMPLÉMENT
+------------------------------------------------------------------
   - `historical` : les modules de test marqués `historical` ;
   - `anchors`    : le hook d'audit et ce générateur — sans eux, on
                    affaiblit l'observation sans qu'une empreinte ne bouge ;
@@ -18,9 +18,10 @@ CINQ ENSEMBLES, ET LEUR DISJONCTION AVEC LA LISTE BLANCHE EST LA PROPRIÉTÉ
                    ont été lus, et ne bouge pas quand leur contenu change ;
   - `dirs`       : les répertoires ÉNUMÉRÉS, empreints par leur COMPOSITION.
 
-La liste blanche doit être disjointe des cinq. Si un fichier autorisé était
-touché par la validation historique, le modifier sauterait précisément le
-contrôle qui en dépend — et l'économie se paierait en preuve.
+Ce qui s'économise est défini comme ce que les cinq ne tiennent pas (mandat
+Vincent 2026-09-13) — sauf deux déclarations, écrites ici parce qu'aucune
+observation ne peut les produire : les chemins TOUJOURS COMPLETS et les
+RACINES DE DÉCOUVERTE.
 
 POURQUOI UNE EMPREINTE ET PAS UNE DATE
 ----------------------------------------
@@ -51,7 +52,7 @@ MANIFEST = REPO / "tests" / "HISTORICAL-MANIFEST.json"
 #: et un test vérifie qu'elles s'accordent.
 #: La version du format. Elle vit ICI, avec les autres déclarations : le
 #: manifeste ne dicte pas la sienne.
-VERSION = 2
+VERSION = 3
 
 #: LES NOMS QU'UNE COMPOSITION DE RÉPERTOIRE IGNORE.
 #:
@@ -78,20 +79,38 @@ HISTORICAL = ("tests/test_e2_adapter.py",)
 #: tests qui ne tournent jamais ici. Il reste donc dans la suite normale,
 #: et cette phrase est là pour que le choix ne diverge pas en silence.
 
-#: LA LISTE BLANCHE — les fichiers dont la modification SEULE permet de ne
-#: pas payer la validation historique.
+#: LES CHEMINS TOUJOURS COMPLETS — ce que la carte ne peut pas observer, ce
+#: qui la produit, et ce qui la prouve (mandat Vincent 2026-09-13, onze
+#: chemins, épinglés en toutes lettres par un test).
 #:
-#: Elle ne contient que des fichiers qui EXISTENT, jamais un répertoire, et
-#: jamais un fichier à venir : une liste fermée n'accorde pas aujourd'hui
-#: une permission à un contenu que personne n'a lu. Tout le reste — code,
-#: tests, workflows, scripts — rend `full`, y compris la livraison qui
-#: écrit ces lignes.
-WHITELIST = (
-    "deploy/.qa",
-    "docs/CI-LIMITS.md",
-    "docs/PILOTAGE.md",
-    ".claude/skills/ship/SKILL.md",
+#: Des CHEMINS, pas des fichiers présents : `uv.lock` n'existe pas sur
+#: `main`, et c'est son AJOUT qui changerait la résolution des dépendances
+#: de la suite. Jamais un répertoire ni un motif : l'appartenance se compare
+#: à la ligne exacte du diff.
+ALWAYS_FULL = (
+    "pyproject.toml",
+    "uv.lock",
+    ".github/workflows/tests.yml",
+    "tests/conftest.py",
+    "scripts/ci/historical_manifest.py",
+    "scripts/ci/test_scope.sh",
+    "tests/HISTORICAL-MANIFEST.json",
+    "tests/test_test_scope.py",
+    "tests/test_historical_manifest.py",
+    "tests/test_historical_manifest_writes.py",
+    "tests/test_ci_topology.py",
 )
+
+#: LES RACINES DE DÉCOUVERTE — les entrées de `sys.path` de la session
+#: historique dont la COMPOSITION échappe à la carte.
+#:
+#: La racine du dépôt : `python -m` y place le répertoire courant, et le
+#: hook range cette racine dans le bruit. `src` : `pythonpath`, énuméré
+#: avant que le hook ne soit armé. Une entrée NEUVE sous l'une d'elles — un
+#: `conftest.py`, un `pytest.ini`, un module homonyme d'une dépendance —
+#: change ce que la session découvre sans qu'aucune empreinte ne bouge.
+#: `tests` n'en est pas : il est énuméré, donc tenu par sa composition.
+DISCOVERY_ROOTS = (".", "src")
 
 
 def _run_historical(write: bool) -> int:
@@ -133,14 +152,15 @@ def _digest(path: Path) -> str:
 def build() -> dict:
     """LES SEULES PARTIES DÉCLARÉES, et elles font AUTORITÉ.
 
-    Le reste est OBSERVÉ par la session et écrit par le hook. Ces trois
-    champs étaient repris de l'ANCIEN manifeste au moment de le régénérer :
-    changer `WHITELIST` ici et lancer `--write` réécrivait l'ancienne liste.
-    Le manifeste était l'autorité de sa propre régénération — une carte qui
-    se recopie elle-même ne se corrige jamais.
+    Le reste est OBSERVÉ par la session et écrit par le hook. Ces champs
+    étaient repris de l'ANCIEN manifeste au moment de le régénérer : changer
+    la liste d'alors ici et lancer `--write` réécrivait l'ancienne. Le
+    manifeste était l'autorité de sa propre régénération — une carte qui se
+    recopie elle-même ne se corrige jamais.
     """
     return {"version": VERSION,
-            "whitelist": list(WHITELIST),
+            "always_full": list(ALWAYS_FULL),
+            "discovery_roots": list(DISCOVERY_ROOTS),
             "historical": list(HISTORICAL),
             "dir_noise": list(DIR_NOISE)}
 
