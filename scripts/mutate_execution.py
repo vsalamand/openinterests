@@ -115,7 +115,10 @@ CARRIED = [
     # sans journal ni horloge — leurs propriétés se tuent par des cas de
     # valeur, donc sans harnais, donc dans cet arbre.
     f"{MODULE}/l4/decision.py",
+    f"{MODULE}/l4/recording.py",
     "tests/test_l4_decision.py",
+    "tests/test_l4_recording.py",
+    "tests/l4_second_writer.py",
 ]
 
 E = f"{MODULE}/execution.py"
@@ -126,6 +129,7 @@ W = f"{MODULE}/wiring.py"
 N = f"{MODULE}/l4/intention.py"
 J = f"{MODULE}/l4/registry.py"
 V = f"{MODULE}/l4/decision.py"
+S = f"{MODULE}/l4/recording.py"
 R = f"{MODULE}/probe.py"
 Y = f"{MODULE}/withdrawal_policy.py"
 X = f"{MODULE}/transcript.py"
@@ -2152,6 +2156,45 @@ def _departures(tree) -> list:"""},
      "what": "le plan accepte un `tif` que le port ne sait pas prixer",
      "old": """            if not reduce_only and tif not in FACTOR_BY_TIF:""",
      "new": """            if False:"""},
+
+    # ------------------------------------------------------------------
+    # L'ÉCRIVAIN QUI S'ARRÊTE — reprises de la branche
+    # `l4a1-t1b-ii-publication`, relues une à une sur le code livré ici.
+    # ------------------------------------------------------------------
+    {"property": "L4", "file": S,
+     "what": "l'écrivain brisé écrit encore",
+     "old": """        if self._brise is not None:
+            raise ExecutionRefusal(""",
+     "new": """        if False:
+            raise ExecutionRefusal("""},
+
+    {"property": "L4", "file": S,
+     "what": "l'écrivain brisé rend son verrou",
+     "old": """        if self._brise is None:
+            self._writer.close()""",
+     "new": """        if True:
+            self._writer.close()"""},
+
+    {"property": "L4", "file": S,
+     "what": "une panne d'écriture ne brise plus l'écrivain",
+     "old": ('            self._brise = f"écriture de la décision '
+             'levée ({exc})"'),
+     "new": "            pass"},
+
+    {"property": "L4", "file": S,
+     "what": "le contrat des champs est contrôlé APRÈS l'écriture",
+     "old": """        absents = manquants(decision, DECISION)
+        if absents:""",
+     "new": """        absents = []
+        if absents:"""},
+
+    #: LE PRÉFIXE EST CONSERVÉ, ET C'EST LE POINT. Le changer ferait
+    #: tomber le test qui n'exige QUE le refus — la mutation passerait
+    #: pour tuée sans que rien n'ait vérifié que le champ est NOMMÉ.
+    {"property": "L4", "file": S,
+     "what": "le refus refuse sans nommer le champ absent",
+     "old": """                f"décision sans {absents} — une décision""",
+     "new": """                f"décision sans un champ obligatoire — une décision"""},
 ]
 
 

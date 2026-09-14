@@ -70,10 +70,20 @@ invoquer `/code-review` se décide au cas par cas.
 
 Aucun auto-merge. Livrer, rapporter, attendre l'arbitrage.
 
-## Dette déclarée — fermée par la tranche 2
+## Ce que le préflight ne regarde pas
 
-Le préflight complet (correspondance chemin → test d'effet, doubles
-stricts, tests non vacuaires, scan de secrets, artefacts générés vérifiés
-mécaniquement, morceaux QA réels ≤ `budget_semantique`) arrive avec la
-réforme du gate. Aujourd'hui ces propriétés sont tenues par le gate QA
-après le push, pas avant.
+Il vérifie deux choses : le brief est cadré, et la suite locale est verte.
+**Rien d'autre n'est contrôlé avant le push.**
+
+Ne sont tenus par AUCUN contrôle automatique à cette étape : qu'un chemin
+de production ait bien un test d'effet en face ; qu'un double soit strict ;
+qu'un test ne soit pas vacuaire ; qu'aucun secret ne traîne ; qu'un
+artefact généré soit à jour. Ils relèvent de celui qui écrit, et le gate
+QA en juge une partie APRÈS le push — sur la preuve, pas sur une liste.
+
+Le nombre réel de morceaux QA ne se vérifie pas non plus ici : **c'est le
+gate qui le produit**, en découpant le diff. `budget_semantique` est donc
+une estimation qu'on relit à la clôture, jamais un contrôle préalable.
+
+Aucune réforme n'est promise pour fermer cet écart : le savoir est ce qui
+évite de lire un préflight vert comme une garantie qu'il ne donne pas.
