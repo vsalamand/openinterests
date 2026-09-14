@@ -160,7 +160,7 @@ de l'accord et de son utilisation unique. Non démarré.
 | une décision absente du journal n'est pas publiée | `test_a_decision_absent_from_the_journal_is_not_published` |
 | un journal non intact n'est pas publié | `test_a_journal_that_is_not_intact_is_not_published` |
 | hors fenêtre, rien n'est écrit | `test_outside_its_window_nothing_is_written` |
-| *(a)* passe par le descripteur du publieur | `test_the_publisher_syncs_through_its_own_descriptor` |
+| *(a)* ouvre SON PROPRE descripteur | `test_the_preliminary_file_sync_opens_its_own_descriptor` |
 | fermer ce descripteur ne rend pas le verrou | `test_closing_that_descriptor_does_not_release_the_lock` |
 | une synchronisation préalable en échec ne publie rien | `test_a_failing_preliminary_sync_publishes_nothing` |
 | **une panne de *(c)* n'affirme ni l'absence ni l'invalidité** | `test_a_raise_in_the_final_write_claims_neither_absence_nor_invalidity` |
@@ -169,6 +169,36 @@ de l'accord et de son utilisation unique. Non démarré.
 
 **Le contrôle** : `test_a_conforming_publication_writes_exactly_one_line` —
 sans lui, un refus posé trop large passerait toutes les scènes ci-dessus.
+
+## Le gate a bloqué, et la portée a été comparée
+
+`qa / qa` a rendu **BLOCK** sur `50fd4b6c` : `test_the_publisher_syncs_through_its_own_descriptor` promettait qu'AUCUNE
+synchronisation de `publish` n'emprunte le descripteur de l'écrivain, et
+n'inspectait que le PREMIER appel.
+
+**Le constat est valide en substance — l'assertion était plus étroite que
+sa promesse — mais sa correction ne l'aurait pas fermé.** Deux mesures :
+
+1. **La portée du contrat est *(a)*, pas `publish`.** `_fsync_du_fichier`
+   dit « LE FICHIER, PAR SON PROPRE DESCRIPTEUR » ; *(c)* passe par
+   l'écrivain et `write_durably`, « la seule primitive d'écriture durable
+   du module », qui ouvre le sien. Étendre la règle à *(c)* viserait une
+   phase qu'elle ne concerne pas. Mon docstring, lui, promettait trop
+   large — c'est cela, le défaut.
+2. **Comparer des NUMÉROS de descripteur ne prouve rien.** Mesuré : les
+   trois `fsync` utilisent `fd=4`, l'écrivain tient `fd=3` ; `vus[:1]` et
+   `vus` en entier passent tous les deux, parce qu'un numéro est recyclé
+   dès qu'un descripteur est fermé.
+
+**Et le test ne gardait pas ce qu'il prétendait.** La mutation « la
+publication emprunte le descripteur de l'écrivain » mourait par DÉGÂT
+COLLATÉRAL — `os.close` refermait celui de l'écrivain et cassait l'ajout
+suivant — attrapée par le test du chemin nominal, pas par celui du
+descripteur.
+
+La scène dit maintenant sa phase, appelle *(a)* seule, et vérifie la
+CONSÉQUENCE que rien ne contourne : refermer ce que *(a)* a ouvert laisse
+l'écrivain capable d'écrire. La mutation meurt désormais **par ce test**.
 
 ## Règle d'arrêt
 

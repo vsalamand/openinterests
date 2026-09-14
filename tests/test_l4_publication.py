@@ -280,21 +280,42 @@ def test_a_decision_alone_is_not_durable_for_a_reader(tmp_path):
         publieur.close()
 
 
-def test_the_publisher_syncs_through_its_own_descriptor(tmp_path,
-                                                        monkeypatch):
-    """Emprunter le descripteur de l'écrivain ferait dépendre la
-    publication d'un attribut privé d'un autre objet."""
+def test_the_preliminary_file_sync_opens_its_own_descriptor(tmp_path,
+                                                            monkeypatch):
+    """*(a)* SEULEMENT — ET LA PHASE EST DITE.
+
+    La règle du descripteur propre porte sur la SYNCHRONISATION PRÉALABLE.
+    *(c)* passe par l'écrivain et `write_durably`, « la seule primitive
+    d'écriture durable du module », qui ouvre le sien : lui appliquer cette
+    règle l'étendrait à une phase qu'elle ne vise pas.
+
+    Une version précédente promettait « la publication » et ne regardait
+    que le PREMIER `fsync` — plus large que ce qu'elle vérifiait. Et elle
+    comparait des NUMÉROS de descripteur, qui sont recyclés dès qu'un
+    descripteur est fermé : une égalité de numéro ne dit rien.
+
+    Ce qui est vérifié ici est la CONSÉQUENCE, que rien ne contourne :
+    *(a)* n'emprunte pas le descripteur de l'écrivain, donc le refermer
+    laisse l'écrivain intact — et l'écrivain peut encore écrire. Emprunter
+    puis fermer le briserait.
+    """
     publieur = _publieur(tmp_path)
     try:
-        identite = _enregistrer(publieur)
-        vus = []
-        vrai = execution.os.fsync
+        _enregistrer(publieur)
+        vus, vrai = [], execution.os.fsync
         monkeypatch.setattr(execution.os, "fsync",
                             lambda fd: (vus.append(fd), vrai(fd))[1])
-        publieur.publish(identite)
+        publieur._fsync_du_fichier()
         monkeypatch.undo()
-        assert publieur._writer._fd not in vus[:1], \
-            "la publication a emprunté le descripteur de l'écrivain"
+
+        assert len(vus) == 1, "(a) ne synchronise qu'une chose : le fichier"
+        assert vus[0] != publieur._writer._fd, \
+            "(a) a emprunté le descripteur de l'écrivain"
+        #: LA CONSÉQUENCE, ET C'EST ELLE QUI TIENT : `_fsync_du_fichier`
+        #: REFERME ce qu'il a ouvert. Si c'était celui de l'écrivain,
+        #: l'écrivain serait mort ici.
+        publieur.decide({**REFERENCE, "intention_id": "canary-2"})
+        assert publieur.broken is None
     finally:
         publieur.close()
 
