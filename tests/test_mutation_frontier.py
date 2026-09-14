@@ -504,3 +504,194 @@ def test_the_entry_point_arms_the_teardown(tmp_path, monkeypatch):
         assert S.getsignal(S.SIGTERM) is M._demonter_proprement
     finally:
         S.signal(S.SIGTERM, avant)
+
+
+# ============================================================================
+# LA PUBLICATION EST UN REMPLACEMENT, JAMAIS UNE ÉCRITURE EN PLACE
+#
+# `write_text` sur le chemin officiel tronque d'abord et écrit ensuite : une
+# coupure au milieu laisse un JSON incomplet, qui se lit comme « campagne
+# illisible » alors que la mesure, elle, avait abouti. On perdrait une preuve
+# qui existait.
+# ============================================================================
+
+def test_publishing_replaces_the_file_it_does_not_write_into_it(tmp_path):
+    """L'INODE CHANGE — c'est ce qui distingue un remplacement d'une
+    écriture en place, et rien ne peut le contourner.
+
+    Une première version de cette scène espionnait `os.open` sur le chemin
+    officiel. Elle était VACUAIRE : `Path.write_text` passe par le `open`
+    intégré, pas par `os.open` — elle aurait laissé passer exactement ce
+    qu'elle prétendait interdire. Vérifié en le faisant.
+    """
+    cible = tmp_path / "officiel.json"
+    cible.write_text("ancien\n", encoding="utf-8")
+    avant = cible.stat().st_ino
+    M.publier({"x": 1}, cible)
+    assert cible.stat().st_ino != avant, "écriture EN PLACE, pas remplacement"
+    assert json.loads(cible.read_text(encoding="utf-8")) == {"x": 1}
+
+
+def test_a_write_that_fails_midway_leaves_the_former_artefact_whole(
+        tmp_path, monkeypatch):
+    """L'ANCIEN FICHIER SURVIT ENTIER, et rien ne traîne."""
+    cible = tmp_path / "officiel.json"
+    avant = b'{"mutations": 313, "survivors": 0}\n'
+    cible.write_bytes(avant)
+
+    class _EcritureQuiCasse:
+        """Double STRICT : il écrit un morceau, PUIS il lève. Une panne qui
+        n'écrirait rien ne prouverait pas qu'un fichier à moitié écrit ne
+        remplace jamais l'ancien."""
+
+        def __init__(self, vrai):
+            self.vrai = vrai
+
+        def __call__(self, *a, **k):
+            flux = self.vrai(*a, **k)
+            ecrire = flux.write
+
+            def _write(data):
+                ecrire(data[:20])
+                raise OSError("disque plein")
+
+            flux.write = _write
+            return flux
+
+    monkeypatch.setattr(os, "fdopen", _EcritureQuiCasse(os.fdopen))
+    with pytest.raises(OSError, match="disque plein"):
+        M.publier({"x": 1}, cible)
+    monkeypatch.undo()
+    assert cible.read_bytes() == avant, "l'ancien artefact a été abîmé"
+    restes = [p.name for p in tmp_path.iterdir() if p.name != "officiel.json"]
+    assert restes == [], f"un temporaire a survécu : {restes}"
+
+
+# ============================================================================
+# UN ESSAI NE PUBLIE JAMAIS L'OFFICIEL
+# ============================================================================
+
+def _campagne(monkeypatch, tmp_path, argv, *, appels=10**9):
+    monkeypatch.setattr(M, "ARTEFACT", tmp_path / "officiel.json")
+    monkeypatch.setattr(M, "DIAGNOSTIC", tmp_path / "diagnostic.json")
+    monkeypatch.setattr(M, "_suite", _SuiteQuiExpire(a_lappel=appels))
+    monkeypatch.setattr(sys, "argv", ["mutate_execution.py", *argv])
+    return M.main()
+
+
+def test_a_sample_refuses_to_write_the_official_artefact(tmp_path,
+                                                         monkeypatch,
+                                                         capsys):
+    """LE REFUS EST AVANT LA MESURE. Le découvrir après une heure de
+    campagne serait une heure perdue."""
+    code = _campagne(monkeypatch, tmp_path, ["--sample", "3"])
+    assert code == 2
+    assert "REFUS" in capsys.readouterr().err
+    assert not (tmp_path / "officiel.json").exists()
+
+
+def test_a_named_output_leaves_the_official_artefact_untouched(tmp_path,
+                                                               monkeypatch):
+    officiel = tmp_path / "officiel.json"
+    avant = b'{"intact": true}\n'
+    officiel.write_bytes(avant)
+    essai = tmp_path / "essai.json"
+    assert _campagne(monkeypatch, tmp_path,
+                     ["--sample", "3", "--out", str(essai)]) == 0
+    assert officiel.read_bytes() == avant
+    assert json.loads(essai.read_text(encoding="utf-8"))["mutations"] == 3
+
+
+def test_a_sample_keeps_the_catalogue_order(tmp_path, monkeypatch):
+    """LES PREMIÈRES, DANS L'ORDRE. Un tirage au hasard rendrait deux
+    essais incomparables — et c'est la comparaison qui est l'objet."""
+    essai = tmp_path / "essai.json"
+    _campagne(monkeypatch, tmp_path, ["--sample", "4", "--out", str(essai)])
+    ecrit = json.loads(essai.read_text(encoding="utf-8"))["results"]
+    attendu = [m["what"] for m in M.MUTATIONS[:4]]
+    assert [r["mutation"] for r in ecrit] == attendu
+
+
+def test_a_sample_says_it_is_a_sample(tmp_path, monkeypatch):
+    """Sans cette métadonnée, un échantillon se lit comme une campagne
+    complète qui aurait perdu des mutations."""
+    essai = tmp_path / "essai.json"
+    _campagne(monkeypatch, tmp_path, ["--sample", "3", "--out", str(essai)])
+    ecrit = json.loads(essai.read_text(encoding="utf-8"))
+    assert ecrit["echantillon"] == 3
+    assert ecrit["mode"] == "séquentiel"
+
+
+def test_a_full_campaign_still_publishes_the_official_artefact(tmp_path,
+                                                               monkeypatch):
+    """LE CONTRÔLE. Sans lui, un refus d'écrire posé trop large passerait
+    toutes les scènes ci-dessus."""
+    assert _campagne(monkeypatch, tmp_path, []) == 0
+    ecrit = json.loads((tmp_path / "officiel.json").read_text(
+        encoding="utf-8"))
+    assert ecrit["mutations"] == len(M.MUTATIONS)
+    assert ecrit["echantillon"] is None
+
+
+# ============================================================================
+# L'ENVIRONNEMENT ENREGISTRÉ — UNE LISTE FERMÉE
+# ============================================================================
+
+def test_the_recorded_environment_is_a_closed_whitelist(monkeypatch):
+    """TOUT CHAMP HORS LISTE SERAIT UN CHAMP QUE PERSONNE N'A VOULU.
+    Un balayage de `os.environ` emporterait des jetons et des chemins."""
+    monkeypatch.setenv("UN_SECRET_QUI_TRAINE", "ne-doit-pas-sortir")
+    e = M.environnement()
+    assert set(e) == {"python", "pytest", "greffons", "variables",
+                      "variables_presentes"}
+    assert set(e["variables"]) == set(M.ENV_VALEUR)
+    assert "UN_SECRET_QUI_TRAINE" not in json.dumps(e, ensure_ascii=False)
+
+
+def test_path_bearing_variables_record_presence_only(monkeypatch):
+    """`PYTHONPATH` et `PYTEST_ADDOPTS` portent des chemins et des
+    arguments arbitraires : leur CONTENU n'est pas décidé par ce fichier."""
+    monkeypatch.setenv("PYTHONPATH", "/home/quelquun/prive")
+    monkeypatch.setenv("PYTEST_ADDOPTS", "-p secret_plugin")
+    e = M.environnement()
+    assert e["variables_presentes"] == ["PYTEST_ADDOPTS", "PYTHONPATH"]
+    dit = json.dumps(e, ensure_ascii=False)
+    assert "/home/quelquun/prive" not in dit
+    assert "secret_plugin" not in dit
+
+
+def test_the_environment_records_what_changes_a_measure(monkeypatch):
+    """`FORCE_COLOR` a déjà fait annoncer « 158 survécues sur 158 » en
+    coloriant la sortie que le harnais analysait."""
+    monkeypatch.setenv("FORCE_COLOR", "3")
+    assert M.environnement()["variables"]["FORCE_COLOR"] == "3"
+
+
+# ============================================================================
+# LE SUIVI — OBSERVÉ CONTRE ESTIMÉ
+# ============================================================================
+
+def test_no_estimate_is_shown_before_five_measures():
+    """Une estimation tirée de deux mesures n'en est pas une, et
+    l'afficher inviterait à s'y fier."""
+    depart = time.monotonic() - 10
+    for faites in range(1, M.ASSEZ_POUR_ESTIMER):
+        ligne = M._suivi(faites, 100, depart)
+        assert "reste ?" in ligne
+        assert "estimé" not in ligne
+
+
+def test_the_estimate_follows_observed_throughput():
+    """LE DÉBIT GLOBAL, PAS LA DURÉE TYPIQUE. La médiane efface les
+    mutations longues — une campagne en porte une à 161 s pour une médiane
+    à 11,5 s, soit 4 % du total à elle seule."""
+    depart = time.monotonic() - 100          # 10 faites en 100 s -> 10 s/pièce
+    ligne = M._suivi(10, 30, depart)
+    assert "10/30" in ligne and "écoulé 1m40" in ligne
+    assert "reste ~3m20 estimé" in ligne, ligne
+
+
+def test_the_progress_line_separates_what_is_measured_from_what_is_guessed():
+    ligne = M._suivi(10, 30, time.monotonic() - 100)
+    assert "écoulé" in ligne and "~" in ligne and "estimé" in ligne
+    assert M._suivi(30, 30, time.monotonic() - 100).endswith("terminé]")
