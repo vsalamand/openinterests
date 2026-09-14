@@ -169,7 +169,7 @@ def test_the_refusal_names_the_mutation_and_what_was_measured(tmp_path,
         M.run()
     message = str(leve.value)
     assert M.MUTATIONS[_mutation_numero(2)]["what"] in message
-    assert "aucune conclusion sur les suivantes" in message
+    assert "rien ne conclut sur les autres" in message
 
 
 def test_an_indeterminate_campaign_writes_no_results_at_all(tmp_path,
@@ -218,7 +218,8 @@ def test_the_mutated_file_is_restored_even_on_expiry(tmp_path, monkeypatch):
     monkeypatch.setattr(M, "_suite", _SuiteQuiExpire(a_lappel=3))
     with pytest.raises(M.CampagneIndeterminee):
         M.run()
-    root = Path(tmp_path) / "arbre"
+    #: UN ARBRE PAR TRAVAILLEUR : le premier est `t0/arbre`.
+    root = Path(tmp_path) / "t0" / "arbre"
     expiree = M.MUTATIONS[_mutation_numero(3)]
     for mutation in M.MUTATIONS[:_mutation_numero(3) + 1]:
         relative = mutation["file"]
@@ -310,7 +311,14 @@ def test_each_result_carries_its_duration(tmp_path, monkeypatch):
     monkeypatch.setattr(M, "_suite", _SuiteQuiExpire(a_lappel=10**9))
     rapport = M.run()
     assert all(r["secondes"] == 0.1 for r in rapport["results"])
-    assert rapport["secondes"] == round(0.1 * len(M.MUTATIONS), 1)
+    #: LA SOMME DU TRAVAIL, et elle porte son nom. `secondes` est le temps
+    #: ÉCOULÉ : les deux coïncident en séquentiel et seulement là — à six
+    #: travailleurs, la somme vaut six fois le travail accompli pendant le
+    #: même temps. Publier l'une sous le nom de l'autre ferait lire le gain
+    #: à l'envers, et c'est arrivé au checkpoint des vingt.
+    assert rapport["secondes_de_travail"] == round(0.1 * len(M.MUTATIONS), 1)
+    assert rapport["secondes"] < rapport["secondes_de_travail"], \
+        "le temps écoulé ne peut pas dépasser la somme des mesures ici"
 
 
 def test_a_campaign_that_completes_still_writes_the_artefact(tmp_path,

@@ -31,14 +31,17 @@ from __future__ import annotations
 import argparse
 import datetime
 import hashlib
+import itertools
 import json
 import os
+import queue
 import re
 import shutil
 import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -2724,7 +2727,8 @@ def normaliser(rapport: dict) -> dict:
             garde["result"] = DUREE_DANS_RESUME.sub("", garde["result"])
         resultats.append(garde)
     fixe = {k: v for k, v in rapport.items()
-            if k not in ("results", "secondes", "generated")}
+            if k not in ("results", "secondes",
+                         "secondes_de_travail", "generated")}
     if isinstance(fixe.get("clean_run"), str):
         fixe["clean_run"] = DUREE_DANS_RESUME.sub("", fixe["clean_run"])
     fixe["results"] = resultats
@@ -2813,84 +2817,175 @@ def _suivi(faites: int, total: int, depart: float, actifs: int = 0) -> str:
     return "[" + " · ".join(morceaux) + "]"
 
 
-def run(timeout: float = DELAI_SUITE, echantillon: int = 0) -> dict:
+#: LE PLAFOND DE TRAVAILLEURS — SIX, arbitré le 2026-09-14. Huit est
+#: explicitement exclu : le débit mesuré ici plafonne bien avant le nombre
+#: de cœurs, et un plafond qui se discute à chaque lancement n'en est pas un.
+TRAVAILLEURS_MAX = 6
+
+
+def _mesurer(mutation: dict, root: Path, timeout: float) -> dict:
+    """UNE mutation, dans SON arbre : appliquer, mesurer, restaurer.
+
+    Extrait de la boucle pour être appelé par un travailleur comme par le
+    chemin à un seul travailleur — LE MÊME CODE. Une seconde
+    implémentation « simple » pour le séquentiel divergerait, et c'est
+    précisément la divergence que la comparaison cherche à exclure.
+    """
+    path = root / mutation["file"]
+    original = path.read_text(encoding="utf-8")
+    path.write_text(original.replace(mutation["old"], mutation["new"], 1),
+                    encoding="utf-8")
+    try:
+        out = _suite(root, timeout=timeout)
+    except CampagneIndeterminee as exc:
+        #: ON S'ARRÊTE, ET ON NE RANGE RIEN. Cette mutation n'entre dans
+        #: `results` ni comme tuée ni comme survivante : on ne sait pas.
+        #: Passer à la suivante publierait un « 0 survivante » dont une
+        #: ligne n'a jamais été mesurée.
+        raise CampagneIndeterminee(
+            f"campagne arrêtée sur « {mutation['what']} » "
+            f"({canonical(mutation['file'])}) — {exc}. Elle n'est ni tuée "
+            f"ni survivante : INDÉTERMINÉE, et rien ne conclut sur les "
+            f"autres") from exc
+    finally:
+        #: LA RESTAURATION D'ABORD, ET ELLE EST VÉRIFIÉE. Une mutation
+        #: laissée en place contaminerait TOUTES les suivantes de cet
+        #: arbre — elles tomberaient toutes, et le « 0 survivante » obtenu
+        #: ainsi ne prouverait rien.
+        path.write_text(original, encoding="utf-8")
+        if path.read_text(encoding="utf-8") != original:
+            raise SystemExit(
+                f"RESTAURATION REFUSÉE : {mutation['file']} n'est pas revenu "
+                f"à l'identique après « {mutation['what']} ». L'arbre de "
+                f"campagne est corrompu — rien n'est écrit, le jeter et "
+                f"relancer")
+    return {
+        "property": mutation["property"],
+        "mutation": mutation["what"],
+        "file": canonical(mutation["file"]),
+        "detected": bool(out["fallen"]),
+        # LA LISTE ENTIÈRE. La tronquer faisait annoncer « 13 failed » à
+        # côté de six tests nommés : un dossier de preuve qui ne nomme pas
+        # ce qui a détecté la mutation.
+        "tests_that_fell": out["fallen"],
+        "result": out["summary"],
+        #: LA DURÉE, MESURÉE. Une campagne qui ralentit doit pouvoir le
+        #: dire avec des chiffres, pas avec une impression.
+        "secondes": out["secondes"]}
+
+
+def _repartir(au_programme: list, racines: list, timeout: float,
+              depart: float) -> list:
+    """Les mutations tirées d'une FILE PARTAGÉE par les travailleurs.
+
+    UNE FILE, PAS UN DÉCOUPAGE A PRIORI. Les durées vont de 9,7 s à
+    161,2 s : le lot qui hériterait de la plus longue fixerait seul la
+    durée totale, et cinq travailleurs attendraient le sixième. La file
+    répartit selon la disponibilité, donc selon le coût réel.
+
+    Rend les résultats DANS L'ORDRE DU CATALOGUE, jamais dans l'ordre
+    d'achèvement : l'artefact d'une campagne à six doit être indiscernable
+    de celui d'une campagne à un, aux durées près.
+
+    UN TRAVAILLEUR QUI MEURT ARRÊTE TOUS LES AUTRES. Un rapport amputé des
+    mutations d'un travailleur mort serait un faux « 0 survivante ».
+    """
+    a_faire = queue.Queue()
+    for rang, mutation in enumerate(au_programme):
+        a_faire.put((rang, mutation))
+    resultats = [None] * len(au_programme)
+    premiere_panne = []
+    arret = threading.Event()
+    faits = itertools.count(1)
+    verrou = threading.Lock()
+
+    def travailleur(root: Path) -> None:
+        while not arret.is_set():
+            try:
+                rang, mutation = a_faire.get_nowait()
+            except queue.Empty:
+                return
+            try:
+                resultat = _mesurer(mutation, root, timeout)
+            except BaseException as exc:          # noqa: BLE001
+                #: TOUT ARRÊTER, ET GARDER LA PREMIÈRE CAUSE. Les suivantes
+                #: seraient des conséquences de l'arrêt, pas des
+                #: diagnostics.
+                with verrou:
+                    premiere_panne.append(exc)
+                arret.set()
+                return
+            resultats[rang] = resultat
+            with verrou:
+                n = next(faits)
+                print(f"  {mutation['property']}  "
+                      f"{'vue' if resultat['detected'] else 'SURVÉCUE':9} "
+                      f"{_suivi(n, len(au_programme), depart, len(racines))}  "
+                      f"{mutation['what']}")
+
+    fils = [threading.Thread(target=travailleur, args=(r,), daemon=True)
+            for r in racines]
+    for f in fils:
+        f.start()
+    for f in fils:
+        f.join()
+    if premiere_panne:
+        raise premiere_panne[0]
+    manquants = [au_programme[i]["what"]
+                 for i, r in enumerate(resultats) if r is None]
+    if manquants:
+        #: CEINTURE ET BRETELLES. Si une mutation n'a pas de résultat sans
+        #: qu'aucune panne n'ait été signalée, on ne publie pas : on ne sait
+        #: pas ce qui s'est passé, et c'est exactement le cas où un « 0
+        #: survivante » mentirait.
+        raise CampagneIndeterminee(
+            f"{len(manquants)} mutation(s) sans résultat et aucune panne "
+            f"signalée — la première est « {manquants[0]} ». Rien n'est "
+            f"publié")
+    return resultats
+
+
+def run(timeout: float = DELAI_SUITE, echantillon: int = 0,
+        travailleurs: int = 1) -> dict:
     problems = stale_anchors()
     if problems:
         raise SystemExit("ANCRES PÉRIMÉES :\n  " + "\n  ".join(problems))
+    if not 1 <= travailleurs <= TRAVAILLEURS_MAX:
+        raise SystemExit(
+            f"travailleurs = {travailleurs} : le plafond est "
+            f"{TRAVAILLEURS_MAX}, et le plancher 1")
 
     with tempfile.TemporaryDirectory() as tmp:
-        root = _tree(Path(tmp))
-        try:
-            clean = _suite(root, timeout=timeout)
-        except CampagneIndeterminee as exc:
-            #: LE SOCLE, PAS UNE MUTATION. Dire « la mutation n'est ni tuée
-            #: ni survivante » ici serait faux d'un mot dans le fichier même
-            #: qui sert de diagnostic : aucune mutation n'a été appliquée.
-            raise CampagneIndeterminee(
-                f"la suite de RÉFÉRENCE n'a pas pu être mesurée — {exc}. "
-                f"Aucune mutation n'a été appliquée : la campagne n'a rien "
-                f"commencé") from exc
-        if clean["fallen"]:
-            raise SystemExit(
-                "la suite n'est pas verte AVANT mutation — une campagne sur "
-                f"un rouge ne mesure rien : {clean['fallen']}")
+        racines = [_tree(Path(tmp) / f"t{n}") for n in range(travailleurs)]
+        #: LE SOCLE EST VÉRIFIÉ PAR ARBRE. Un arbre qui ne serait pas vert
+        #: invaliderait tout ce que son travailleur mesure, et rien ne le
+        #: dirait : ses mutations tomberaient toutes, et elles passeraient
+        #: pour détectées.
+        clean = None
+        for numero, root in enumerate(racines):
+            try:
+                clean = _suite(root, timeout=timeout)
+            except CampagneIndeterminee as exc:
+                #: LE SOCLE, PAS UNE MUTATION. Dire « la mutation n'est ni
+                #: tuée ni survivante » ici serait faux d'un mot dans le
+                #: fichier même qui sert de diagnostic : aucune mutation
+                #: n'a été appliquée.
+                raise CampagneIndeterminee(
+                    f"la suite de RÉFÉRENCE n'a pas pu être mesurée sur "
+                    f"l'arbre {numero} — {exc}. Aucune mutation n'a été "
+                    f"appliquée : la campagne n'a rien commencé") from exc
+            if clean["fallen"]:
+                raise SystemExit(
+                    f"l'arbre {numero} n'est pas vert AVANT mutation — une "
+                    f"campagne sur un rouge ne mesure rien : "
+                    f"{clean['fallen']}")
 
         #: L'ÉCHANTILLON GARDE L'ORDRE DU CATALOGUE, et prend les
         #: PREMIÈRES : un tirage au hasard rendrait deux essais
         #: incomparables, et c'est la comparaison qui est l'objet.
         au_programme = MUTATIONS[:echantillon] if echantillon else MUTATIONS
-        results = []
         depart = time.monotonic()
-        for mutation in au_programme:
-            path = root / mutation["file"]
-            original = path.read_text(encoding="utf-8")
-            path.write_text(original.replace(mutation["old"],
-                                             mutation["new"], 1),
-                            encoding="utf-8")
-            try:
-                out = _suite(root, timeout=timeout)
-            except CampagneIndeterminee as exc:
-                #: ON S'ARRÊTE, ET ON NE RANGE RIEN. Cette mutation n'entre
-                #: dans `results` ni comme tuée ni comme survivante : on ne
-                #: sait pas. Passer à la suivante publierait un « 0
-                #: survivante » dont une ligne n'a jamais été mesurée.
-                raise CampagneIndeterminee(
-                    f"campagne arrêtée sur « {mutation['what']} » "
-                    f"({canonical(mutation['file'])}) — {exc}. "
-                    f"Elle n'est ni tuée ni survivante : INDÉTERMINÉE. "
-                    f"{len(results)} mutation(s) mesurée(s) avant elle, "
-                    f"aucune conclusion sur les suivantes") from exc
-            finally:
-                #: LA RESTAURATION D'ABORD, ET ELLE EST VÉRIFIÉE. Une
-                #: mutation laissée en place contaminerait TOUTES les
-                #: suivantes — elles tomberaient toutes, et le « 0
-                #: survivante » obtenu ainsi ne prouverait rien.
-                path.write_text(original, encoding="utf-8")
-                if path.read_text(encoding="utf-8") != original:
-                    raise SystemExit(
-                        f"RESTAURATION REFUSÉE : {mutation['file']} n'est pas "
-                        f"revenu à l'identique après « {mutation['what']} ». "
-                        f"L'arbre de campagne est corrompu — rien n'est "
-                        f"écrit, le jeter et relancer")
-            results.append({
-                "property": mutation["property"],
-                "mutation": mutation["what"],
-                "file": canonical(mutation["file"]),
-                "detected": bool(out["fallen"]),
-                # LA LISTE ENTIÈRE. La tronquer faisait annoncer « 13
-                # failed » à côté de six tests nommés : un dossier de preuve
-                # qui ne nomme pas ce qui a détecté la mutation.
-                "tests_that_fell": out["fallen"],
-                "result": out["summary"],
-                #: LA DURÉE, MESURÉE. Une campagne qui ralentit doit
-                #: pouvoir le dire avec des chiffres, pas avec une
-                #: impression : j'ai déjà cru trois heures qu'une campagne
-                #: tournait alors que sa sortie était seulement tamponnée.
-                "secondes": out["secondes"]})
-            flag = "vue" if out["fallen"] else "SURVÉCUE"
-            print(f"  {mutation['property']}  {flag:9} "
-                  f"{_suivi(len(results), len(au_programme), depart)}  "
-                  f"{mutation['what']}")
+        results = _repartir(au_programme, racines, timeout, depart)
 
     # ET LE VERDICT PRODUIT EST VÉRIFIÉ AVANT D'ÊTRE RENDU.
     #
@@ -2940,12 +3035,28 @@ def run(timeout: float = DELAI_SUITE, echantillon: int = 0) -> dict:
             #: rapports se comparent sans qu'on sache ce qui les
             #: distingue — et un échantillon se lirait comme une
             #: campagne complète qui aurait perdu des mutations.
-            "mode": "séquentiel",
+            "mode": "séquentiel" if travailleurs == 1
+                    else f"{travailleurs} travailleurs",
+            "travailleurs": travailleurs,
             "echantillon": echantillon or None,
             "environnement": environnement(),
             "mutations": len(results),
             "survivors": len(survivors),
-            "secondes": round(sum(r["secondes"] for r in results), 1),
+            #: LA DURÉE DE LA CAMPAGNE, À L'HORLOGE MURALE — pas la
+            #: somme des durées par mutation.
+            #:
+            #: Les deux coïncident en séquentiel, et SEULEMENT là. À six
+            #: travailleurs, la somme vaut six fois le travail accompli
+            #: pendant le même temps : publier cette somme sous le nom
+            #: `secondes` ferait annoncer 405 s pour une campagne qui a
+            #: duré 77 s, et le « gain » se lirait à l'envers. Trouvé au
+            #: checkpoint des vingt, sur cette livraison même.
+            #:
+            #: `secondes` garde donc son sens d'origine — le temps écoulé —
+            #: et la somme du travail est publiée à part, sous son nom.
+            "secondes": round(time.monotonic() - depart, 1),
+            "secondes_de_travail": round(
+                sum(r["secondes"] for r in results), 1),
             "results": results}
 
 
@@ -2984,6 +3095,10 @@ def main() -> int:
                         help="ne mesurer que les N PREMIÈRES mutations du "
                              "catalogue, dans l'ordre. Un essai, jamais "
                              "une campagne : il ne publie pas l'officiel")
+    parser.add_argument("--workers", type=int, default=1, metavar="N",
+                        help=f"mesurer sur N arbres isolés (1 à "
+                             f"{TRAVAILLEURS_MAX}). Le verdict ne change "
+                             f"pas : seules les durées changent")
     parser.add_argument("--out", type=Path, default=None, metavar="CHEMIN",
                         help="écrire le rapport LÀ plutôt que dans "
                              "l'artefact officiel")
@@ -3011,7 +3126,9 @@ def main() -> int:
     destination = args.out or ARTEFACT
 
     try:
-        report = run(timeout=args.timeout_seconds, echantillon=args.sample)
+        report = run(timeout=args.timeout_seconds,
+                     echantillon=args.sample,
+                     travailleurs=args.workers)
     except CampagneIndeterminee as exc:
         #: L'ARTEFACT OFFICIEL N'EST PAS TOUCHÉ, ET SON FORMAT NON PLUS.
         #:
@@ -3035,9 +3152,12 @@ def main() -> int:
     publier(report, destination)
     quoi = (f"mutations (ÉCHANTILLON de {len(MUTATIONS)})" if args.sample
             else "mutations")
+    travail = report.get("secondes_de_travail", report["secondes"])
+    detail = (f" ({travail} s de travail sur {report['travailleurs']} "
+              f"travailleurs)" if report.get("travailleurs", 1) > 1 else "")
     print(f"\n{report['mutations']} {quoi}, "
-          f"{report['survivors']} survécue(s) en {report['secondes']} s "
-          f"— {destination}")
+          f"{report['survivors']} survécue(s) en {report['secondes']} s"
+          f"{detail} — {destination}")
     return 1 if report["survivors"] else 0
 
 
