@@ -35,14 +35,25 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 MODULE = "src/openinterests/research/machine"
 ARTEFACT = REPO / "docs/machine/MUTATION-EXECUTION.json"
+
+#: LE DIAGNOSTIC D'UNE CAMPAGNE INDÉTERMINÉE — temporaire, distinct, et lu
+#: par personne. Il ne remplace jamais l'artefact officiel et ne prétend
+#: pas en avoir le format.
+#:
+#: HORS DU DÉPÔT, délibérément : sous `docs/`, un `git add -A` distrait
+#: l'aurait committé, et un fragment de campagne versionné finirait par
+#: être lu comme une mesure.
+DIAGNOSTIC = Path(tempfile.gettempdir()) / "campagne-indeterminee.json"
 
 #: Les fichiers copiés dans l'arbre temporaire. La campagne ne touche
 #: JAMAIS l'arbre de travail : elle mute une copie.
@@ -2365,7 +2376,194 @@ def _node_id(line: str) -> str:
     return re.sub(r"^(?:FAILED|ERROR) ", "", line).split(" - ", 1)[0].strip()
 
 
-def _suite(root: Path) -> dict:
+#: LE DÉLAI MAXIMAL D'UNE SUITE, en secondes. La suite portée tourne en
+#: ~15 s ; vingt fois plus laisse passer une machine chargée sans laisser
+#: une campagne pendre toute la nuit. Une campagne a déjà semblé tourner
+#: trois heures sans que rien ne dise ce qu'elle faisait.
+DELAI_SUITE = 300
+
+#: Le temps laissé à un groupe pour mourir sur `SIGTERM` avant `SIGKILL`.
+GRACE = 5.0
+
+#: Le délai d'UNE observation du système. Court : `ps` répond en
+#: millisecondes, et une observation qui pend ferait pendre l'arrêt dont
+#: elle est censée rendre compte.
+OBSERVATION = 10.0
+
+#: « Je n'ai pas pu compter » — ni zéro, ni un nombre de survivants.
+INDENOMBRABLE = -1
+
+
+class CampagneIndeterminee(Exception):
+    """LA MESURE N'A PAS ABOUTI — ce n'est PAS un verdict sur le code.
+
+    Ni tuée, ni survivante : indéterminée. Ranger une expiration d'un côté
+    ou de l'autre fabriquerait une détection, et c'est la classe de défaut
+    que ce harnais a déjà payée deux fois — la couleur du terminal, puis le
+    `.pyc` périmé. Les deux mesuraient autre chose que le code, en silence.
+    """
+
+
+class ObservationImpossible(Exception):
+    """ON N'A PAS PU REGARDER — ce n'est pas « il n'y a personne ».
+
+    Une observation qui échoue rend une sortie vide, et une sortie vide se
+    lit comme « aucun survivant » si on ne distingue pas les deux. C'est
+    la classe de défaut que ce harnais a déjà payée deux fois — la couleur
+    du terminal, puis le `.pyc` périmé — et elle rentrerait ici par le
+    contrôle même qui est censé la fermer.
+    """
+
+
+def _membres_vivants(groupe: int) -> list:
+    """Les pid du groupe qui sont VIVANTS — un zombie n'en est pas un.
+
+    `os.killpg(groupe, 0)` NE SUFFIT PAS : macOS répond `EPERM`, et non
+    `ESRCH`, pour un groupe qui ne contient plus que des zombies. « Je
+    n'ai pas le droit » se confondrait avec « il reste quelqu'un », et la
+    campagne refuserait de continuer à cause d'un processus déjà mort.
+
+    `ps -A` puis filtrage sur le `pgid` : `ps -g` ne désigne pas la même
+    chose sous macOS et sous Linux, et la CI tourne sous Linux.
+
+    LÈVE si l'observation échoue. Le code de sortie est VÉRIFIÉ et l'appel
+    est BORNÉ : un `ps` absent, en échec ou bloqué ferait autrement
+    confirmer « zéro survivant » sans avoir rien regardé.
+    """
+    try:
+        done = subprocess.run(["ps", "-A", "-o", "pid=,pgid=,stat="],
+                              capture_output=True, text=True,
+                              timeout=OBSERVATION)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ObservationImpossible(f"`ps` n'a pas répondu ({exc})") from exc
+    if done.returncode != 0:
+        raise ObservationImpossible(
+            f"`ps` a rendu {done.returncode} — "
+            f"{(done.stderr or '').strip()[:120]!r}")
+    vivants, lignes = [], done.stdout.splitlines()
+    if not lignes:
+        #: `ps -A` VOIT TOUJOURS AU MOINS CE PROCESSUS-CI. Une sortie vide
+        #: avec un code 0 n'est donc pas « aucun processus » : c'est une
+        #: observation qu'on ne sait pas lire.
+        raise ObservationImpossible("`ps` a rendu une sortie vide")
+    for ligne in lignes:
+        morceaux = ligne.split()
+        if len(morceaux) < 3:
+            continue
+        pid, pgid, etat = morceaux[0], morceaux[1], morceaux[2]
+        if pgid.isdigit() and int(pgid) == groupe and not etat.startswith("Z"):
+            vivants.append(int(pid))
+    return vivants
+
+
+def _arreter_le_groupe(process, grace: float = GRACE) -> int:
+    """Arrête la SESSION ENTIÈRE et rend le nombre de survivants VIVANTS.
+
+    `subprocess.run(timeout=)` ne tue que l'enfant DIRECT. La suite portée
+    lance des sous-processus — `git`, un second écrivain, un `gh` factice —
+    qui survivraient à leur parent et continueraient de tenir des verrous
+    et des fichiers. D'où la session propre à l'appel, et `killpg`.
+
+    Le processus appelant n'est PAS dans ce groupe : il l'a créé pour
+    l'enfant. Le signal ne peut donc pas revenir sur la campagne.
+
+    Une observation impossible rend `-1` : NI zéro NI un compte. L'appelant
+    doit s'arrêter, pas conclure.
+    """
+    try:
+        groupe = os.getpgid(process.pid)
+    except ProcessLookupError:
+        return 0                             # déjà mort et déjà moissonné
+    for signal_, attente in ((signal.SIGTERM, grace), (signal.SIGKILL, 1.0)):
+        try:
+            os.killpg(groupe, signal_)
+        except (ProcessLookupError, PermissionError):
+            pass          # le groupe a disparu, ou n'a plus que des zombies
+        fin = time.monotonic() + attente
+        while time.monotonic() < fin:
+            try:
+                if not _membres_vivants(groupe):
+                    return 0
+            except ObservationImpossible:
+                return INDENOMBRABLE
+            time.sleep(0.05)
+    try:
+        return len(_membres_vivants(groupe))
+    except ObservationImpossible:
+        return INDENOMBRABLE
+
+
+def _borne(argv, *, cwd, env, timeout: float = DELAI_SUITE):
+    """Lance `argv` DANS SA PROPRE SESSION, avec un délai maximal.
+
+    Rend `(sortie, secondes)`. Lève `CampagneIndeterminee` si le délai est
+    dépassé, ou si l'arrêt n'a pas pu être constaté.
+
+    LE NETTOYAGE EST EN `finally`, PAS DANS LE SEUL CAS DU DÉLAI.
+    `start_new_session=True` sort l'enfant du groupe de premier plan du
+    terminal : le `SIGINT` d'un Ctrl-C ne l'atteint plus. Avant cette
+    session, l'enfant mourait avec la campagne ; la session seule
+    transformerait donc un nettoyage automatique en FUITE GARANTIE — un
+    `pytest` et ses descendants survivant à la campagne, tenant encore
+    l'arbre et ses verrous. Un `KeyboardInterrupt`, un `SIGTERM` ou
+    n'importe quelle levée passent donc par ici.
+    """
+    debut = time.monotonic()
+    process = subprocess.Popen(
+        argv, cwd=cwd, env=env, text=True, start_new_session=True,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    fini = False
+    try:
+        sortie, _ = process.communicate(timeout=timeout)
+        fini = True
+        return sortie, time.monotonic() - debut
+    except subprocess.TimeoutExpired:
+        restants = _arreter_le_groupe(process)
+        fini = True
+        _moissonner(process)
+        ecoule = time.monotonic() - debut
+        if restants == INDENOMBRABLE:
+            raise CampagneIndeterminee(
+                f"délai de {timeout} s dépassé, ET l'état du groupe n'a pas "
+                f"pu être observé — on ne sait donc pas s'il reste quelque "
+                f"chose. Vérifier à la main avant toute relance : une "
+                f"observation impossible n'est pas « aucun survivant »")
+        if restants:
+            raise CampagneIndeterminee(
+                f"délai de {timeout} s dépassé, ET {restants} processus du "
+                f"groupe ont survécu au SIGKILL — tuer le groupe à la main "
+                f"avant toute relance : une campagne lancée pendant qu'un "
+                f"processus de la précédente tient encore un fichier mesure "
+                f"deux choses")
+        raise CampagneIndeterminee(
+            f"délai de {timeout} s dépassé après {ecoule:.1f} s — groupe "
+            f"arrêté, aucun survivant")
+    finally:
+        if not fini:
+            #: CTRL-C, SIGTERM, OU TOUTE AUTRE LEVÉE. On ne rend pas la
+            #: main en laissant un groupe vivant derrière soi.
+            _arreter_le_groupe(process)
+            _moissonner(process)
+
+
+def _moissonner(process, grace: float = GRACE) -> None:
+    """Draine le tube et moissonne NOTRE enfant.
+
+    Le laisser zombie le ferait compter comme membre du groupe par tout ce
+    qui interroge le système. Et drainer évite que `communicate` pende à
+    son tour sur un descendant qui aurait gardé le tube ouvert — le délai
+    aurait alors servi à remplacer une attente par une autre.
+    """
+    try:
+        process.communicate(timeout=grace)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+    except ValueError:
+        process.wait()          # tubes déjà fermés par un premier drainage
+
+
+def _suite(root: Path, timeout: float = DELAI_SUITE) -> dict:
     # `-B` ET LA VARIABLE D'ENVIRONNEMENT : AUCUN BYTECODE ÉCRIT.
     #
     # L'en-tête d'un `.pyc` ne date la source qu'À LA SECONDE, et il la
@@ -2398,7 +2596,7 @@ def _suite(root: Path) -> dict:
     # `-rfE` PLUTÔT QUE `-rf` : une ERREUR de collecte est une chute, et le
     # résumé la comptait déjà sans que rien ne la NOMME. Le même trou, un
     # cran plus loin.
-    done = subprocess.run(
+    sortie, secondes = _borne(
         [sys.executable, "-B", "-m", "pytest", "tests", "-q", "--tb=no",
          "-rfE", "--color=no", "-p", "no:cacheprovider",
          # L'EXCLUSION VIENT DU HARNAIS, NOMMÉMENT — jamais de l'absence
@@ -2410,13 +2608,13 @@ def _suite(root: Path) -> dict:
          # rendus facultatifs, y compris là où ils doivent mordre.
          "-m", "not sdk_contract",
          *[arg for name in _NOT_IN_CAMPAIGN for arg in ("--deselect", name)]],
-        cwd=root, capture_output=True, text=True,
+        cwd=root, timeout=timeout,
         env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
-    fallen = sorted({_node_id(line) for line in done.stdout.splitlines()
+    fallen = sorted({_node_id(line) for line in sortie.splitlines()
                      if line.startswith(("FAILED ", "ERROR "))})
-    tail = [ln for ln in done.stdout.splitlines()
+    tail = [ln for ln in sortie.splitlines()
             if " passed" in ln or " failed" in ln or " error" in ln]
-    summary = tail[-1].strip() if tail else done.stdout[-200:].strip()
+    summary = tail[-1].strip() if tail else sortie[-200:].strip()
     # ET LE VERDICT EST CONFRONTÉ À LUI-MÊME. Le résumé compte les chutes ;
     # la liste les nomme. Quand les deux ne disent pas la même chose, la
     # campagne ne sait pas ce qu'elle a mesuré — et une campagne qui ne
@@ -2427,7 +2625,7 @@ def _suite(root: Path) -> dict:
             f"VERDICT ILLISIBLE : le résumé annonce {annonce} chute(s) et la "
             f"liste en nomme {len(fallen)}. Une campagne qui ne sait pas lire "
             f"sa propre sortie ne mesure rien.\n  résumé : {summary!r}")
-    return {"fallen": fallen, "summary": summary}
+    return {"fallen": fallen, "summary": summary, "secondes": round(secondes, 1)}
 
 
 def _announced_falls(summary: str):
@@ -2449,14 +2647,23 @@ def _announced_falls(summary: str):
     return total
 
 
-def run() -> dict:
+def run(timeout: float = DELAI_SUITE) -> dict:
     problems = stale_anchors()
     if problems:
         raise SystemExit("ANCRES PÉRIMÉES :\n  " + "\n  ".join(problems))
 
     with tempfile.TemporaryDirectory() as tmp:
         root = _tree(Path(tmp))
-        clean = _suite(root)
+        try:
+            clean = _suite(root, timeout=timeout)
+        except CampagneIndeterminee as exc:
+            #: LE SOCLE, PAS UNE MUTATION. Dire « la mutation n'est ni tuée
+            #: ni survivante » ici serait faux d'un mot dans le fichier même
+            #: qui sert de diagnostic : aucune mutation n'a été appliquée.
+            raise CampagneIndeterminee(
+                f"la suite de RÉFÉRENCE n'a pas pu être mesurée — {exc}. "
+                f"Aucune mutation n'a été appliquée : la campagne n'a rien "
+                f"commencé") from exc
         if clean["fallen"]:
             raise SystemExit(
                 "la suite n'est pas verte AVANT mutation — une campagne sur "
@@ -2469,8 +2676,31 @@ def run() -> dict:
             path.write_text(original.replace(mutation["old"],
                                              mutation["new"], 1),
                             encoding="utf-8")
-            out = _suite(root)
-            path.write_text(original, encoding="utf-8")
+            try:
+                out = _suite(root, timeout=timeout)
+            except CampagneIndeterminee as exc:
+                #: ON S'ARRÊTE, ET ON NE RANGE RIEN. Cette mutation n'entre
+                #: dans `results` ni comme tuée ni comme survivante : on ne
+                #: sait pas. Passer à la suivante publierait un « 0
+                #: survivante » dont une ligne n'a jamais été mesurée.
+                raise CampagneIndeterminee(
+                    f"campagne arrêtée sur « {mutation['what']} » "
+                    f"({canonical(mutation['file'])}) — {exc}. "
+                    f"Elle n'est ni tuée ni survivante : INDÉTERMINÉE. "
+                    f"{len(results)} mutation(s) mesurée(s) avant elle, "
+                    f"aucune conclusion sur les suivantes") from exc
+            finally:
+                #: LA RESTAURATION D'ABORD, ET ELLE EST VÉRIFIÉE. Une
+                #: mutation laissée en place contaminerait TOUTES les
+                #: suivantes — elles tomberaient toutes, et le « 0
+                #: survivante » obtenu ainsi ne prouverait rien.
+                path.write_text(original, encoding="utf-8")
+                if path.read_text(encoding="utf-8") != original:
+                    raise SystemExit(
+                        f"RESTAURATION REFUSÉE : {mutation['file']} n'est pas "
+                        f"revenu à l'identique après « {mutation['what']} ». "
+                        f"L'arbre de campagne est corrompu — rien n'est "
+                        f"écrit, le jeter et relancer")
             results.append({
                 "property": mutation["property"],
                 "mutation": mutation["what"],
@@ -2480,7 +2710,12 @@ def run() -> dict:
                 # failed » à côté de six tests nommés : un dossier de preuve
                 # qui ne nomme pas ce qui a détecté la mutation.
                 "tests_that_fell": out["fallen"],
-                "result": out["summary"]})
+                "result": out["summary"],
+                #: LA DURÉE, MESURÉE. Une campagne qui ralentit doit
+                #: pouvoir le dire avec des chiffres, pas avec une
+                #: impression : j'ai déjà cru trois heures qu'une campagne
+                #: tournait alors que sa sortie était seulement tamponnée.
+                "secondes": out["secondes"]})
             flag = "vue" if out["fallen"] else "SURVÉCUE"
             print(f"  {mutation['property']}  {flag:9} {mutation['what']}")
 
@@ -2530,13 +2765,41 @@ def run() -> dict:
             "clean_run": clean["summary"],
             "mutations": len(results),
             "survivors": len(survivors),
+            "secondes": round(sum(r["secondes"] for r in results), 1),
             "results": results}
 
 
+def _demonter_proprement(numero, _cadre):
+    """UN `SIGTERM` DOIT DÉROULER LES `finally`, pas tuer sur place.
+
+    Le gestionnaire par défaut de Python termine le processus sans
+    dépiler : les `finally` qui arrêtent le groupe et restaurent le
+    fichier muté ne tourneraient jamais, et la campagne laisserait
+    derrière elle un `pytest` vivant sur un arbre muté. `KeyboardInterrupt`
+    déroule déjà ; `SIGTERM` doit faire pareil.
+    """
+    raise KeyboardInterrupt(f"signal {numero} reçu — démontage")
+
+
+def _armer_le_demontage() -> None:
+    """Posé par `main()`, et par tout ce qui lance une suite bornée.
+
+    Une fonction à part, et pas deux lignes dans `main()` : une garantie
+    qu'on ne peut pas armer depuis un test est une garantie qu'on ne peut
+    pas éprouver.
+    """
+    signal.signal(signal.SIGTERM, _demonter_proprement)
+
+
 def main() -> int:
+    _armer_le_demontage()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true",
                         help="vérifie seulement que les ancres s'appliquent")
+    parser.add_argument("--timeout-seconds", type=float, default=DELAI_SUITE,
+                        help="délai maximal d'UNE suite (défaut : "
+                             f"{DELAI_SUITE} s). Le dépasser rend la "
+                             "campagne INDÉTERMINÉE, jamais un verdict")
     args = parser.parse_args()
 
     if args.check:
@@ -2545,12 +2808,34 @@ def main() -> int:
             print(line)
         return 1 if problems else 0
 
-    report = run()
+    try:
+        report = run(timeout=args.timeout_seconds)
+    except CampagneIndeterminee as exc:
+        #: L'ARTEFACT OFFICIEL N'EST PAS TOUCHÉ, ET SON FORMAT NON PLUS.
+        #:
+        #: Le schéma publié décrit des campagnes COMPLÈTES : y glisser un
+        #: état partiel ferait lire « campagne » à un fragment, et les
+        #: tests de fraîcheur — qui n'itèrent que sur les clés présentes —
+        #: ne pourraient plus rien exiger. Le diagnostic va donc dans une
+        #: sortie TEMPORAIRE, sur un chemin distinct, que rien ne lit.
+        DIAGNOSTIC.parent.mkdir(parents=True, exist_ok=True)
+        DIAGNOSTIC.write_text(json.dumps(
+            {"campagne": "INDÉTERMINÉE", "pourquoi": str(exc),
+             "quand": datetime.datetime.now(datetime.timezone.utc)
+             .strftime("%Y-%m-%dT%H:%M:%SZ"),
+             "artefact_officiel": "intact — non remplacé"},
+            ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        print(f"\nCAMPAGNE INDÉTERMINÉE — {exc}", file=sys.stderr)
+        print(f"diagnostic : {DIAGNOSTIC}", file=sys.stderr)
+        print(f"artefact officiel INTACT : {ARTEFACT}", file=sys.stderr)
+        return 2
+
     ARTEFACT.parent.mkdir(parents=True, exist_ok=True)
     ARTEFACT.write_text(json.dumps(report, ensure_ascii=False, indent=1)
                         + "\n", encoding="utf-8")
     print(f"\n{report['mutations']} mutations, "
-          f"{report['survivors']} survécue(s) — {ARTEFACT}")
+          f"{report['survivors']} survécue(s) en {report['secondes']} s "
+          f"— {ARTEFACT}")
     return 1 if report["survivors"] else 0
 
 
