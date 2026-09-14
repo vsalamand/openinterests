@@ -130,8 +130,11 @@ CARRIED = [
     # valeur, donc sans harnais, donc dans cet arbre.
     f"{MODULE}/l4/decision.py",
     f"{MODULE}/l4/recording.py",
+    f"{MODULE}/l4/publication.py",
     "tests/test_l4_decision.py",
     "tests/test_l4_recording.py",
+    "tests/test_l4_publication.py",
+    "tests/l4_fs_double.py",
     "tests/l4_second_writer.py",
 ]
 
@@ -144,6 +147,7 @@ N = f"{MODULE}/l4/intention.py"
 J = f"{MODULE}/l4/registry.py"
 V = f"{MODULE}/l4/decision.py"
 S = f"{MODULE}/l4/recording.py"
+Q = f"{MODULE}/l4/publication.py"
 R = f"{MODULE}/probe.py"
 Y = f"{MODULE}/withdrawal_policy.py"
 X = f"{MODULE}/transcript.py"
@@ -2219,6 +2223,113 @@ def _departures(tree) -> list:"""},
      "what": "l'essai à blanc ne rend plus la main avant la campagne",
      "old": """        if self.dry_run:""",
      "new": """        if False:"""},
+
+    # ------------------------------------------------------------------
+    # PUBLIER EXACTEMENT LA DÉCISION ENREGISTRÉE (L4b-1). Dix reprises de
+    # la branche `l4a1-t1b-ii-publication`, relues une par une sur le
+    # `publish()` RÉÉCRIT — leurs ancres ont changé, leurs preuves aussi.
+    # Trois neuves portent sur la relecture fidèle elle-même.
+    # ------------------------------------------------------------------
+
+    #: LES DEUX REPRODUCTIONS DE #467, remises en mutation : ce qui a été
+    #: prouvé cassé doit rester tué, pas seulement corrigé.
+    {"property": "L4", "file": Q,
+     "what": "le nonce publié revient de l'appelant",
+     "old": """                     "nonce": enregistree["nonce"],""",
+     "new": """                     "nonce": identite.get("nonce",
+                                            enregistree["nonce"]),"""},
+
+    {"property": "L4", "file": Q,
+     "what": "la fenêtre jugée revient de l'appelant",
+     "old": """        if not dans_la_fenetre(enregistree, maintenant):""",
+     "new": """        if not dans_la_fenetre({**enregistree, **identite},
+                               maintenant):"""},
+
+    {"property": "L4", "file": Q,
+     "what": "la ligne relue n'est plus contrôlée avant la synchronisation",
+     "old": """        absents = manquants(enregistree, DECISION)""",
+     "new": """        absents = []"""},
+
+    {"property": "L4", "file": Q,
+     "what": "la synchronisation du fichier précédant la publication disparaît",
+     "old": """            self._fsync_du_fichier()""",
+     "new": """            pass"""},
+
+    {"property": "L4", "file": Q,
+     "what": "la publication emprunte le descripteur de l'écrivain",
+     "old": """        fd = os.open(self.path, os.O_RDONLY)""",
+     "new": """        fd = self._writer._fd"""},
+
+    {"property": "L4", "file": Q,
+     "what": "la synchronisation du répertoire disparaît",
+     "old": """            sync_directory(self.path.parent)""",
+     "new": """            pass"""},
+
+    {"property": "L4", "file": Q,
+     "what": "une synchronisation préalable en échec publie quand même",
+     "old": """            self._brise = f"synchronisation préalable en échec ({exc})"
+            raise ExecutionRefusal(""",
+     "new": """            self._brise = None
+            raise ExecutionRefusal("""},
+
+    {"property": "L4", "file": Q,
+     "what": "publish accepte une identité sans `sha`",
+     "old": """IDENTITE = ("intention_id", "sha")""",
+     "new": """IDENTITE = ("intention_id",)"""},
+
+    {"property": "L4", "file": Q,
+     "what": "une décision absente du journal est publiée quand même",
+     "old": "        for ligne in reversed(etat[\"lines\"]):",
+     "new": "        return dict(identite) or [ligne for ligne in"},
+
+    {"property": "L4", "file": Q,
+     "what": "un journal non intact est publié quand même",
+     "old": """        if etat["verdict"] != registry.INTACT:""",
+     "new": """        if False:"""},
+
+    #: LE HASH LIE LES VALEURS DE LA LIGNE, PAS CELLES DE L'APPEL.
+    #:
+    #: L'appelant fournit `intention_id` ET `sha` séparément ; rien ne les
+    #: lie sauf cette comparaison. Contre-exemple rejoué le 2026-09-14 :
+    #: une décision A enregistrée sous H, puis
+    #: `publish({"intention_id": "B", "sha": H})` — refusé aujourd'hui,
+    #: mais SANS cette comparaison la décision A est publiée alors que
+    #: l'appelant demande B.
+    {"property": "L4", "file": Q,
+     "what": "le rattachement ne compare plus l'identifiant d'intention",
+     "old": ('                    and ligne.get("intention_id") == '
+             'identite["intention_id"]):'),
+     "new": "                    and True):"},
+
+    #: DEUX MUTATIONS RETIRÉES ICI, ET IL FAUT DIRE POURQUOI.
+    #:
+    #: « l'identité publiée revient de l'appelant » et « une ligne déjà
+    #: publiée est prise pour la décision » ont SURVÉCU au contrôle ciblé,
+    #: et elles sont ÉQUIVALENTES — aucun test ne peut les faire rougir,
+    #: parce qu'aucun comportement ne les distingue.
+    #:
+    #: ATTENTION AU MOTIF, une première version était FAUSSE. Ce n'est pas
+    #: « le hash détermine l'identifiant » : le hash lie les valeurs de la
+    #: LIGNE, pas les deux valeurs que l'appelant fournit — voir la
+    #: mutation ci-dessus, qui le prouve.
+    #:
+    #: Le vrai motif est que la COMPARAISON, elle, garantit l'égalité au
+    #: moment où la ligne est écrite : une fois `_enregistree` passée,
+    #: `enregistree["intention_id"]` et `identite["intention_id"]` sont
+    #: égaux par construction. Et une ligne `publiée` porte sa propre
+    #: empreinte, donc le rattachement sur `sha` l'exclut déjà.
+    #:
+    #: Une mutation qu'aucun test ne peut faire rougir est un FAUX NÉGATIF
+    #: dans la campagne, pas une preuve. Même raisonnement que la mutation
+    #: retirée en L3-1 plus haut dans cette table.
+
+    #: LA SÛRETÉ QUI N'EST PAS REPORTÉE SUR B2 : une panne de (c) ne prouve
+    #: pas l'absence. La ranger parmi les refus ferait conclure à l'absence
+    #: et détruirait une décision que le disque a reçue.
+    {"property": "L4", "file": Q,
+     "what": "une panne de publication est rangée parmi les refus",
+     "old": """            raise PublicationIndeterminee(""",
+     "new": """            raise ExecutionRefusal("""},
 ]
 
 
