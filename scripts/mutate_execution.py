@@ -2647,7 +2647,129 @@ def _announced_falls(summary: str):
     return total
 
 
-def run(timeout: float = DELAI_SUITE) -> dict:
+#: LES VARIABLES D'ENVIRONNEMENT ENREGISTRÉES — LISTE BLANCHE FERMÉE.
+#:
+#: Rien d'autre n'entre. Chacune est là parce qu'elle peut changer ce que la
+#: campagne mesure ou ce qu'elle en lit : `FORCE_COLOR` a déjà fait annoncer
+#: « 158 survécues sur 158 » en coloriant la sortie que le harnais analysait.
+ENV_VALEUR = ("PYTHONDONTWRITEBYTECODE", "PYTHONHASHSEED", "NO_COLOR",
+              "FORCE_COLOR", "TZ", "LANG", "LC_ALL")
+
+#: … et celles-ci portent des chemins ou des arguments arbitraires. Leur
+#: CONTENU n'est pas décidé par ce fichier : on n'enregistre que leur
+#: présence. Le même raisonnement que l'inventaire VPS v3.
+ENV_PRESENCE = ("PYTHONPATH", "PYTEST_ADDOPTS")
+
+def environnement() -> dict:
+    """Ce qui, hors du dépôt, peut changer la mesure — et rien d'autre.
+
+    Une liste blanche fermée : ajouter une variable se fait ICI, en la
+    nommant, jamais par un balayage qui emporterait ce qu'on n'a pas voulu.
+    """
+    import importlib.metadata as meta                      # noqa: PLC0415
+    import pytest                                          # noqa: PLC0415
+    #: LES GREFFONS QUE PYTEST CHARGE TOUT SEUL. Ce sont les points
+    #: d'entrée `pytest11` : c'est par là qu'un greffon installé change le
+    #: comportement de la suite sans qu'aucune commande ne le mentionne.
+    greffons = set()
+    for point in meta.entry_points(group="pytest11"):
+        try:
+            greffons.add(f"{point.name}=={meta.version(point.dist.name)}")
+        except Exception:                              # noqa: BLE001
+            greffons.add(point.name)
+    return {
+        "python": sys.version.split()[0],
+        "pytest": pytest.__version__,
+        "greffons": sorted(greffons),
+        "variables": {n: os.environ.get(n) for n in ENV_VALEUR},
+        "variables_presentes": sorted(n for n in ENV_PRESENCE
+                                      if n in os.environ),
+    }
+
+
+def publier(rapport: dict, destination: Path) -> None:
+    """UN REMPLACEMENT, JAMAIS UNE ÉCRITURE EN PLACE.
+
+    `write_text` sur le chemin officiel tronque d'abord et écrit ensuite :
+    une coupure au milieu laisse un JSON incomplet, qui se lit comme
+    « campagne illisible » alors que la mesure, elle, avait abouti — on
+    perdrait une preuve qui existait.
+
+    Le temporaire est voisin du fichier (même système de fichiers, sinon
+    `os.replace` ne serait pas atomique), il est `fsync`é avant d'être mis
+    en place, et il est retiré si quoi que ce soit échoue.
+    """
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    fd, provisoire = tempfile.mkstemp(dir=str(destination.parent),
+                                      prefix=".campagne-", suffix=".json")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as sortie:
+            sortie.write(json.dumps(rapport, ensure_ascii=False, indent=1)
+                         + "\n")
+            sortie.flush()
+            os.fsync(sortie.fileno())
+        os.replace(provisoire, destination)
+    except BaseException:
+        #: RIEN N'EST PUBLIÉ, ET RIEN NE TRAÎNE. L'ancien fichier est
+        #: intact : `os.replace` n'a pas eu lieu.
+        try:
+            os.unlink(provisoire)
+        except OSError:
+            pass
+        raise
+    #: ET L'ENTRÉE DE RÉPERTOIRE EST RENDUE DURABLE. Sans elle, le
+    #: remplacement peut être visible et ne pas avoir atteint le disque.
+    #: Fait ici, à la main : le harnais ne dépend d'aucun module du
+    #: produit, pour pouvoir juger un produit cassé.
+    repertoire = os.open(str(destination.parent), os.O_RDONLY)
+    try:
+        os.fsync(repertoire)
+    finally:
+        os.close(repertoire)
+
+
+#: SOUS CE NOMBRE DE MESURES, AUCUNE ESTIMATION N'EST AFFICHÉE. Une
+#: estimation tirée de deux mesures n'en est pas une, et l'afficher quand
+#: même inviterait à s'y fier.
+ASSEZ_POUR_ESTIMER = 5
+
+
+def _duree_lisible(secondes: float) -> str:
+    minutes, reste = divmod(int(secondes), 60)
+    return f"{minutes}m{reste:02d}" if minutes else f"{reste}s"
+
+
+def _suivi(faites: int, total: int, depart: float, actifs: int = 0) -> str:
+    """Le suivi, sur la ligne de la mutation — aucune interface de plus.
+
+    OBSERVÉ ET ESTIMÉ SE DISTINGUENT PAR LES MOTS, pas par une convention
+    à retenir : `47/313` et « écoulé » sont mesurés ; « reste ~… estimé »
+    porte son tilde et son mot.
+
+    L'ESTIMATION SUIT LE DÉBIT GLOBAL OBSERVÉ, pas la durée typique d'une
+    mutation. La médiane décrit le coût typique et EFFACE les longues :
+    une campagne porte une mutation à 161 s pour une médiane à 11,5 s, soit
+    4 % du total à elle seule. Le débit les absorbe sans avoir à les
+    décrire — et c'est la seule forme qui restera juste quand plusieurs
+    travailleurs mesureront en même temps.
+    """
+    ecoule = time.monotonic() - depart
+    morceaux = [f"{faites}/{total}"]
+    if actifs:
+        morceaux.append(f"{actifs} actifs")
+    morceaux.append(f"écoulé {_duree_lisible(ecoule)}")
+    if faites >= total:
+        morceaux.append("terminé")
+    elif faites >= ASSEZ_POUR_ESTIMER and ecoule > 0:
+        debit = faites / ecoule
+        morceaux.append(
+            f"reste ~{_duree_lisible((total - faites) / debit)} estimé")
+    else:
+        morceaux.append("reste ?")
+    return "[" + " · ".join(morceaux) + "]"
+
+
+def run(timeout: float = DELAI_SUITE, echantillon: int = 0) -> dict:
     problems = stale_anchors()
     if problems:
         raise SystemExit("ANCRES PÉRIMÉES :\n  " + "\n  ".join(problems))
@@ -2669,8 +2791,13 @@ def run(timeout: float = DELAI_SUITE) -> dict:
                 "la suite n'est pas verte AVANT mutation — une campagne sur "
                 f"un rouge ne mesure rien : {clean['fallen']}")
 
+        #: L'ÉCHANTILLON GARDE L'ORDRE DU CATALOGUE, et prend les
+        #: PREMIÈRES : un tirage au hasard rendrait deux essais
+        #: incomparables, et c'est la comparaison qui est l'objet.
+        au_programme = MUTATIONS[:echantillon] if echantillon else MUTATIONS
         results = []
-        for mutation in MUTATIONS:
+        depart = time.monotonic()
+        for mutation in au_programme:
             path = root / mutation["file"]
             original = path.read_text(encoding="utf-8")
             path.write_text(original.replace(mutation["old"],
@@ -2717,7 +2844,9 @@ def run(timeout: float = DELAI_SUITE) -> dict:
                 #: tournait alors que sa sortie était seulement tamponnée.
                 "secondes": out["secondes"]})
             flag = "vue" if out["fallen"] else "SURVÉCUE"
-            print(f"  {mutation['property']}  {flag:9} {mutation['what']}")
+            print(f"  {mutation['property']}  {flag:9} "
+                  f"{_suivi(len(results), len(au_programme), depart)}  "
+                  f"{mutation['what']}")
 
     # ET LE VERDICT PRODUIT EST VÉRIFIÉ AVANT D'ÊTRE RENDU.
     #
@@ -2757,12 +2886,19 @@ def run(timeout: float = DELAI_SUITE) -> dict:
             "measured_on": {
                 canonical(f): hashlib.sha256(
                     (REPO / f).read_bytes()).hexdigest()
-                for f in sorted({m["file"] for m in MUTATIONS})},
+                for f in sorted({m["file"] for m in au_programme})},
             "base_commit": subprocess.run(
                 ["git", "rev-parse", "HEAD"], cwd=REPO,
                 capture_output=True, text=True).stdout.strip(),
             "suites": [c for c in CARRIED if c.startswith("tests/test_")],
             "clean_run": clean["summary"],
+            #: CE QUI A PRODUIT CE RAPPORT. Sans ces champs, deux
+            #: rapports se comparent sans qu'on sache ce qui les
+            #: distingue — et un échantillon se lirait comme une
+            #: campagne complète qui aurait perdu des mutations.
+            "mode": "séquentiel",
+            "echantillon": echantillon or None,
+            "environnement": environnement(),
             "mutations": len(results),
             "survivors": len(survivors),
             "secondes": round(sum(r["secondes"] for r in results), 1),
@@ -2800,7 +2936,16 @@ def main() -> int:
                         help="délai maximal d'UNE suite (défaut : "
                              f"{DELAI_SUITE} s). Le dépasser rend la "
                              "campagne INDÉTERMINÉE, jamais un verdict")
+    parser.add_argument("--sample", type=int, default=0, metavar="N",
+                        help="ne mesurer que les N PREMIÈRES mutations du "
+                             "catalogue, dans l'ordre. Un essai, jamais "
+                             "une campagne : il ne publie pas l'officiel")
+    parser.add_argument("--out", type=Path, default=None, metavar="CHEMIN",
+                        help="écrire le rapport LÀ plutôt que dans "
+                             "l'artefact officiel")
     args = parser.parse_args()
+    if args.sample < 0:
+        parser.error("--sample ne prend pas un nombre négatif")
 
     if args.check:
         problems = check_anchors()
@@ -2808,8 +2953,21 @@ def main() -> int:
             print(line)
         return 1 if problems else 0
 
+    #: UN ESSAI NE PUBLIE JAMAIS L'OFFICIEL, ET IL LE DIT.
+    #:
+    #: Un échantillon n'est pas une campagne : publier ses vingt lignes à
+    #: la place de trois cent treize détruirait la seule mesure complète
+    #: qu'on possède, et le fichier ne dirait pas qu'il a rétréci. Le refus
+    #: est ici, avant la mesure, pas après — découvrir qu'on ne peut pas
+    #: publier après une heure de campagne serait une heure perdue.
+    if args.sample and args.out is None:
+        print("REFUS : --sample est un ESSAI, il ne publie pas l'artefact "
+              "officiel. Nommer une sortie avec --out.", file=sys.stderr)
+        return 2
+    destination = args.out or ARTEFACT
+
     try:
-        report = run(timeout=args.timeout_seconds)
+        report = run(timeout=args.timeout_seconds, echantillon=args.sample)
     except CampagneIndeterminee as exc:
         #: L'ARTEFACT OFFICIEL N'EST PAS TOUCHÉ, ET SON FORMAT NON PLUS.
         #:
@@ -2830,12 +2988,12 @@ def main() -> int:
         print(f"artefact officiel INTACT : {ARTEFACT}", file=sys.stderr)
         return 2
 
-    ARTEFACT.parent.mkdir(parents=True, exist_ok=True)
-    ARTEFACT.write_text(json.dumps(report, ensure_ascii=False, indent=1)
-                        + "\n", encoding="utf-8")
-    print(f"\n{report['mutations']} mutations, "
+    publier(report, destination)
+    quoi = (f"mutations (ÉCHANTILLON de {len(MUTATIONS)})" if args.sample
+            else "mutations")
+    print(f"\n{report['mutations']} {quoi}, "
           f"{report['survivors']} survécue(s) en {report['secondes']} s "
-          f"— {ARTEFACT}")
+          f"— {destination}")
     return 1 if report["survivors"] else 0
 
 
