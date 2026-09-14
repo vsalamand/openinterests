@@ -129,17 +129,25 @@ un SHA qui l'a déjà gagnée. Ce comportement n'a pas été provoqué pour êtr
 démontré ; il se vérifie à sa prochaine occurrence naturelle, dans le run
 qui doit montrer `tests` non relancé.
 
-**La clôture se remplit au merge, avec les coûts RÉELS.** La section
-`## Clôture` du brief porte, en plus de ses lignes existantes :
-`minutes_hebergees` — la somme des durées des jobs sur runner GitHub de
-chaque run de la livraison (`gh run view <id> --json jobs`), relances
-comprises ; le gate tourne sur le VPS et n'en consomme pas —, et
-`appels_modele` — le nombre d'appels au modèle réellement faits par le
-gate, lu dans son journal (`QA:` … `morceaux`), relances comprises. Un
-chiffre estimé n'est pas une clôture. Les mises à jour du manifeste
-historique paient `full` : leurs minutes ne s'inscrivent jamais comme une
-économie, et deux gains rétrospectifs ne s'additionnent pas sans vérifier
-qu'ils ne comptent pas les mêmes runs.
+**Les coûts RÉELS se déposent dans le COMMENTAIRE DE CLÔTURE DE LA PR**,
+après le merge : `minutes_hebergees` — la somme des durées des jobs sur
+runner GitHub, relances comprises ; le gate tourne sur le VPS et n'en
+consomme pas — et `appels_modele` — le nombre de morceaux réellement
+soumis au modèle du gate, lu dans son journal (`QA:` … `morceaux`), avec
+le chiffre déclaré au brief à côté. Un chiffre estimé n'est pas une
+clôture.
+
+**Et surtout pas dans le brief déjà mergé** (constaté le 2026-09-14 en
+essayant). `scripts/ci/tranche_brief.py` compte un brief MODIFIÉ comme un
+brief de la livraison en cours : éditer une clôture passée fait refuser la
+livraison SUIVANTE — « 3 briefs dans cette livraison ». La section
+`## Clôture` du brief pointe donc vers le commentaire de sa PR, et ne
+porte aucun chiffre. Aucun fichier de suivi ne s'ajoute non plus : la PR
+est déjà l'endroit où la livraison est identifiée par son SHA.
+
+Les mises à jour du manifeste historique paient `full` : leurs minutes ne
+s'inscrivent jamais comme une économie, et deux gains rétrospectifs ne
+s'additionnent pas sans vérifier qu'ils ne comptent pas les mêmes runs.
 
 **Aucun auto-merge** (exception en cours depuis le 2026-09-04). Livrer,
 rapporter, attendre l'arbitrage.
