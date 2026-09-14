@@ -2206,6 +2206,16 @@ def _departures(tree) -> list:"""},
      "what": "le refus refuse sans nommer le champ absent",
      "old": """                f"décision sans {absents} — une décision""",
      "new": """                f"décision sans un champ obligatoire — une décision"""},
+
+    #: LA PREUVE QUE LE TEST MORD ENCORE. La correction du montage a
+    #: supprimé une course contre l'horloge ; elle ne doit pas avoir
+    #: supprimé ce que le test garde. Si l'essai à blanc cessait de rendre
+    #: la main avant la campagne, il consommerait le désarmement — et
+    #: `test_the_dry_run_does_not_consume_the_disarm` doit tomber.
+    {"property": "L3", "file": B,
+     "what": "l'essai à blanc ne rend plus la main avant la campagne",
+     "old": """        if self.dry_run:""",
+     "new": """        if False:"""},
 ]
 
 
@@ -2660,6 +2670,13 @@ ENV_VALEUR = ("PYTHONDONTWRITEBYTECODE", "PYTHONHASHSEED", "NO_COLOR",
 #: présence. Le même raisonnement que l'inventaire VPS v3.
 ENV_PRESENCE = ("PYTHONPATH", "PYTEST_ADDOPTS")
 
+#: Les champs qui VARIENT d'une exécution à l'autre sans que rien n'ait
+#: changé. Mesuré : trois suites identiques rendent `…in 16.84s`,
+#: `…in 16.84s`, `…in 16.78s`. Les comparer ferait diverger deux campagnes
+#: rigoureusement identiques.
+DUREE_DANS_RESUME = re.compile(r" in [\d.]+s$")
+
+
 def environnement() -> dict:
     """Ce qui, hors du dépôt, peut changer la mesure — et rien d'autre.
 
@@ -2685,6 +2702,33 @@ def environnement() -> dict:
         "variables_presentes": sorted(n for n in ENV_PRESENCE
                                       if n in os.environ),
     }
+
+
+def normaliser(rapport: dict) -> dict:
+    """Le rapport SANS ce qui varie d'une exécution à l'autre.
+
+    On retire les durées — celle du champ `result`, celle du champ
+    `secondes` — et l'horodatage. On garde TOUT ce qui décide : la
+    propriété, le fichier, la mutation, la détection, les tests tombés, et
+    l'ORDRE du catalogue.
+
+    UNE SEULE DÉFINITION, dans le harnais, importée par la comparaison.
+    L'écrire aussi dans le test prouverait la normalisation du test.
+    """
+    if not isinstance(rapport, dict) or "results" not in rapport:
+        raise ValueError("rapport illisible : aucun champ `results`")
+    resultats = []
+    for r in rapport["results"]:
+        garde = {k: v for k, v in r.items() if k != "secondes"}
+        if isinstance(garde.get("result"), str):
+            garde["result"] = DUREE_DANS_RESUME.sub("", garde["result"])
+        resultats.append(garde)
+    fixe = {k: v for k, v in rapport.items()
+            if k not in ("results", "secondes", "generated")}
+    if isinstance(fixe.get("clean_run"), str):
+        fixe["clean_run"] = DUREE_DANS_RESUME.sub("", fixe["clean_run"])
+    fixe["results"] = resultats
+    return fixe
 
 
 def publier(rapport: dict, destination: Path) -> None:

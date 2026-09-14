@@ -2330,7 +2330,54 @@ def test_the_dry_run_does_not_consume_the_disarm(tmp_path):
     assert _events(piece["journal"])[-1] == "unblock", \
         "l'essai à blanc a consommé le désarmement"
 
-    reel = _campagne(tmp_path, desarme=False)["pilot"].run()
+    #: UNE SEULE CAMPAGNE, ET SON IDENTITÉ EST PARTAGÉE EXPLICITEMENT.
+    #:
+    #: Sans ce partage, chaque `_campagne` fabriquait sa propre sonde, et
+    #: `Probe.run` vaut `f"{network}-{int(now())}"` (`probe.py:287`) : deux
+    #: appels séparés par une frontière de SECONDE portaient deux identités.
+    #: Le désarmement enregistré sous la première ne nommait alors plus la
+    #: seconde, et le produit refusait — CORRECTEMENT : « une autorisation
+    #: ne se recycle pas ». Le montage courait contre l'horloge, environ
+    #: trois fois sur cent, et ce qu'il mesurait n'était pas ce qu'il
+    #: prétendait mesurer.
+    #:
+    #: Rien n'est exclu ni toléré : la garantie « un désarmement d'une
+    #: autre campagne n'est pas recyclé » reste tenue, ailleurs et
+    #: entièrement, par `test_an_unblock_naming_another_campaign_is_not_
+    #: recycled`.
+    reel = _campagne(tmp_path, desarme=False,
+                     probe=piece["probe"])["pilot"].run()
+    assert reel["verdict"] in (PL.RUN, PL.BLOCK, PL.NOT_RUN)
+    assert _events(piece["journal"])[-1] == "block", \
+        "le chemin réel n'a pas refermé le désarmement"
+
+
+def test_the_dry_run_and_the_real_one_are_one_campaign_across_a_second(
+        tmp_path):
+    """LA FRONTIÈRE DE SECONDE EST IMPOSÉE, PAS ATTENDUE.
+
+    Attendre qu'elle tombe au hasard, c'est ce que faisait l'ancien
+    montage — et il tombait trois fois sur cent sans qu'on sache pourquoi.
+    Ici l'horloge est FOURNIE et saute délibérément d'une seconde entre les
+    deux sondes : la scène joue à tous les coups le cas qui cassait.
+
+    Ce qu'elle établit : l'identité partagée tient le franchissement, et
+    deux identités construites de part et d'autre en produiraient bien deux
+    — donc la cause diagnostiquée est la bonne, pas une supposition.
+    """
+    instants = iter([1_000_000_000.4, 1_000_001_001.6])
+    avant = _probe(now=lambda: next(instants))
+    apres = _probe(now=lambda: next(instants))
+    assert avant.run != apres.run, \
+        "le franchissement n'a pas été imposé : la scène serait vide"
+
+    piece = _campagne(tmp_path, dry_run=True, probe=avant)
+    assert piece["pilot"].run()["authorized"] is True
+    assert _events(piece["journal"])[-1] == "unblock"
+
+    #: LA MÊME SONDE, donc la même campagne — l'horloge a bougé, l'identité
+    #: non.
+    reel = _campagne(tmp_path, desarme=False, probe=avant)["pilot"].run()
     assert reel["verdict"] in (PL.RUN, PL.BLOCK, PL.NOT_RUN)
     assert _events(piece["journal"])[-1] == "block", \
         "le chemin réel n'a pas refermé le désarmement"
