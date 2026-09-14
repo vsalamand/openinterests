@@ -39,19 +39,34 @@ refus n'a pas un défaut de code : il a un défaut de périmètre.
 
     git add <code> deploy/.qa && git commit && git push
 
-Un commit, un push. Le marqueur voyage avec le code, jamais seul ; un
-push sans marqueur n'est pas testé du tout. Toute réécriture d'histoire
-(`--amend`, force-push, `checkout -B`) **saute le gate en silence** : un
-run `skipped` ressemble à un run terminé. Relire la conclusion, et pour
-rejuger, pousser un commit porteur — jamais un commit vide.
+**Un commit, un push** — pourquoi le marqueur ne voyage jamais seul, et
+pourquoi toute réécriture d'histoire coûte un gate : `docs/LIVRAISON.md`.
 
-Attendre avec `bash scripts/ci/await_run.sh --sha <sha40>` — **jamais une
-boucle écrite à la main** : six versions manuscrites ont tourné une heure
-chacune sans rien dire. Ne jamais conclure d'un guetteur muet.
+Attendre le run, par son identifiant, sans boucle écrite à la main :
 
-Le verdict se lit dans le job **`qa / qa` du run `tests.yml`** :
+    gh run watch <run-id-de-tests> --exit-status
+
+`scripts/ci/await_run.sh` n'est plus la procédure : il a rendu un échec sur
+un run encore actif.
+
+Lire le verdict — dans le job `qa / qa` du run `tests.yml`, jamais dans un
+run `qa` séparé :
 
     gh run view <run-id-de-tests> --log | grep "^QA:"
+
+Relire l'état RÉEL avant de rapporter quoi que ce soit :
+
+    gh run view <run-id-de-tests> --json headSha,status,conclusion
+    gh pr view <n> --json mergeable,mergeStateStatus,statusCheckRollup
+
+Un SHA différent de celui attendu est un refus, pas un vert.
+
+## Un outil disponible, et aucune étape de plus
+
+`/code-review` lit le code ; le gate demande si la preuve est réelle.
+Ce sont deux questions différentes — mais **le seul passage obligatoire
+avant merge reste le gate**. Aucune revue systématique ne s'ajoute ici :
+invoquer `/code-review` se décide au cas par cas.
 
 Aucun auto-merge. Livrer, rapporter, attendre l'arbitrage.
 

@@ -82,8 +82,25 @@ def _lancer(tmp_path, *, timeout=60, sha=VRAI, **scene):
         capture_output=True, text=True, env=env, timeout=180)
 
 
-def _guetteurs_restants() -> int:
-    done = subprocess.run(["pgrep", "-f", "gh run watch"],
+#: L'identifiant que le `gh` factice rend à `run list`. Toutes les scènes
+#: attendent donc CE run, et aucun autre.
+RUN = "4242"
+
+
+def _guetteurs_restants(run: str = RUN) -> int:
+    """Les guetteurs DE CETTE SCÈNE encore vivants.
+
+    LE MOTIF PORTE L'IDENTIFIANT DU RUN, et c'est nécessaire.
+    `pgrep -f "gh run watch"` compte toute la machine : un `gh run watch`
+    légitime lancé à côté — attendre la CI d'une livraison, ce que le
+    contrat prescrit désormais — faisait tomber les cinq scènes d'un coup,
+    sans qu'aucune ne concerne ce qu'elle mesure.
+
+    Un guetteur d'un autre run n'est pas le sujet de ce test : ce qu'il
+    doit prouver est qu'AUCUN guetteur qu'il a lui-même fait naître ne
+    survit à un succès, à un échec ni à une interruption.
+    """
+    done = subprocess.run(["pgrep", "-f", f"gh run watch {run}"],
                           capture_output=True, text=True)
     return len([l for l in done.stdout.splitlines() if l.strip()])
 
