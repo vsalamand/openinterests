@@ -362,6 +362,7 @@ def test_run_qa_really_leaves_the_production_tree_untouched(tmp_path):
     (src / "analysis").mkdir()
     (src / "analysis" / "qa.py").write_text(
         "# DIRECTEUR QA\nprint('gate a tourné')\n", encoding="utf-8")
+    _cadrage_double(src, tmp_path / "journal.txt")
     (src / "marker.txt").write_text("main\n", encoding="utf-8")
     git("add", "-A", cwd=src)
     git("commit", "--quiet", "-m", "base", cwd=src)
@@ -474,6 +475,7 @@ def test_the_gate_judges_the_commit_that_fired_it(tmp_path):
     git("config", "user.name", "t", cwd=src)
     (src / "analysis").mkdir()
     (src / "analysis" / "qa.py").write_text("# DIRECTEUR QA\n", encoding="utf-8")
+    _cadrage_double(src, tmp_path / "journal.txt")
     (src / "v.txt").write_text("v1\n", encoding="utf-8")
     git("add", "-A", cwd=src)
     git("commit", "--quiet", "-m", "base", cwd=src)
@@ -1614,7 +1616,22 @@ def test_a_gate_that_crashes_is_incomplete_not_a_block(monkeypatch, capsys):
 
 # --- run-qa.sh : chaque sortie propagée et nommée -----------------------------
 
-def _depot_pour_run_qa(tmp_path, interpreteur: str):
+def _cadrage_double(src, journal, rc: int = 0):
+    """Une doublure STRICTE du contrôle de cadrage partagé, posée dans le
+    dépôt jouet à l'endroit exact où `run-qa.sh` l'appelle
+    (`scripts/ci/tranche_brief.py`). Elle note OÙ elle a tourné, dans le
+    journal commun aux doublures, et rend le code qu'on lui impose. Le vrai
+    contrôle est prouvé par `tests/test_tranche_brief.py` ; ces scènes
+    prouvent son APPEL, sa place et la propagation de son refus."""
+    chemin = src / "scripts" / "ci" / "tranche_brief.py"
+    chemin.parent.mkdir(parents=True, exist_ok=True)
+    chemin.write_text(
+        "import os, sys\n"
+        f"open({str(journal)!r}, 'a').write('cadrage ' + os.getcwd() + '\\n')\n"
+        f"sys.exit({rc})\n", encoding="utf-8")
+
+
+def _depot_pour_run_qa(tmp_path, interpreteur: str, cadrage_rc: int = 0):
     """Un dépôt réel avec une branche soumise, un interpréteur de doublure,
     et une doublure de `flock` — absent de ce Mac — pour que la scène tourne
     ici comme sur le runner."""
@@ -1633,6 +1650,7 @@ def _depot_pour_run_qa(tmp_path, interpreteur: str):
     (src / "analysis").mkdir()
     (src / "analysis" / "qa.py").write_text("# DIRECTEUR QA\n",
                                             encoding="utf-8")
+    _cadrage_double(src, tmp_path / "journal.txt", cadrage_rc)
     git("add", "-A", cwd=src)
     git("commit", "--quiet", "-m", "base", cwd=src)
     git("remote", "add", "origin", str(remote), cwd=src)
@@ -1677,3 +1695,63 @@ def test_a_run_that_never_reaches_the_gate_is_incomplete(tmp_path):
                        capture_output=True, text=True, env=env, cwd=str(src))
     assert r.returncode == 2, r.stdout + r.stderr
     assert "ABORT" in r.stdout and "exit code du gate" not in r.stdout
+
+
+# -- le cadrage partagé AVANT le modèle (2026-09-15) ---------------------------
+
+def test_a_framing_refusal_on_the_vps_never_reaches_the_gate(tmp_path):
+    """LE CADRAGE AVANT LE MODÈLE, MESURÉ À L'EXÉCUTION. Treize fichiers
+    pour douze n'ont été refusés qu'au gate, après une suite complète
+    (« Consommer un accord une seule fois », #478, 2026-09-15). `run-qa.sh`
+    lance désormais le contrôle partagé avant `.env` et le gate : un refus
+    sort avec son propre code, et le gate — ici un interpréteur qui note
+    son passage — ne tourne pas."""
+    journal = tmp_path / "journal.txt"
+    src, env = _depot_pour_run_qa(
+        tmp_path, f"#!/bin/sh\necho gate >> {journal}\nexit 0\n",
+        cadrage_rc=1)
+    r = subprocess.run(["bash", str(REPO / "deploy" / "run-qa.sh"), "feature",
+                        f"pytest-cadrage-{os.getpid()}"],
+                       capture_output=True, text=True, env=env, cwd=str(src))
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "cadrage non conforme (code 1)" in r.stdout, r.stdout
+    assert "exit code du gate" not in r.stdout, r.stdout
+    lignes = journal.read_text(encoding="utf-8").splitlines()
+    assert [ligne.split()[0] for ligne in lignes] == ["cadrage"], lignes
+
+
+def test_the_framing_runs_in_the_judged_worktree_before_the_gate(tmp_path):
+    """Le MÊME contrôle, sur la tête jugée : il tourne DANS le worktree
+    détaché de la revue — un arbre scellé par construction — et avant le
+    gate, jamais après."""
+    journal = tmp_path / "journal.txt"
+    src, env = _depot_pour_run_qa(
+        tmp_path, f"#!/bin/sh\necho gate >> {journal}\nexit 0\n")
+    tag = f"pytest-ordre-{os.getpid()}"
+    r = subprocess.run(["bash", str(REPO / "deploy" / "run-qa.sh"), "feature",
+                        tag],
+                       capture_output=True, text=True, env=env, cwd=str(src))
+    assert r.returncode == 0, r.stdout + r.stderr
+    lignes = journal.read_text(encoding="utf-8").splitlines()
+    assert [ligne.split()[0] for ligne in lignes] == ["cadrage", "gate"], lignes
+    assert f"/oi-qa-wt-{tag}" in lignes[0], lignes[0]
+
+
+def test_the_file_count_is_one_function_shared_with_the_framing_control():
+    """UN SEUL COMPTE DE FICHIERS. La fonction extraite rend exactement le
+    nombre que `run_qa` refuse, marqueur et artefact retirés compris ; et le
+    contrôle de cadrage partagé l'APPELLE au lieu d'en tenir une copie —
+    deux codes qui comptent finissent par être deux plafonds."""
+    autres = [_section(f"src/f{n}.py") for n in range(qa.MAX_FILES - 1)]
+    diff = "".join(autres) + _genere() + _marqueur()
+    assert qa.fichiers_du_diff(diff) == qa.MAX_FILES + 1
+    dit = []
+    code = qa.run_qa(call=lambda _p, _b: pytest.fail("appel modèle"),
+                     diff=diff, out=dit.append)
+    assert code == 1
+    assert f"{qa.MAX_FILES + 1} fichiers" in "\n".join(dit)
+    controle = (REPO / "scripts" / "ci" / "tranche_brief.py").read_text(
+        encoding="utf-8")
+    assert "gate.fichiers_du_diff(" in controle
+    assert "gate.MAX_FILES" in controle
+    assert "MAX_FILES =" not in controle

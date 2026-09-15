@@ -444,6 +444,24 @@ def morceau_text(morceau: dict) -> str:
     return morceau["context"] + morceau["primary"]
 
 
+def fichiers_du_diff(raw: str) -> int:
+    """Le nombre de fichiers d'un lot, compté UNE fois pour tout le dépôt.
+
+    Sur les DÉBUTS de ligne `diff --git `, jamais sur les occurrences dans le
+    contenu : `qa.py` porte ce littéral, et le compter s'attribuait des
+    fichiers fantômes. Sur le diff BRUT : un contenu retiré au modèle reste
+    un fichier du lot.
+
+    LA MÊME FONCTION JUGE EN LOCAL, DANS LE JOB `tests` ET ICI.
+    `scripts/ci/tranche_brief.py` l'appelle avant tout test long, tout push
+    et tout appel modèle : un plafond compté par deux codes finit par être
+    deux plafonds, et c'est précisément ce qui a laissé passer treize
+    fichiers pour douze jusqu'après une suite complète (#478, 2026-09-15).
+    """
+    return sum(1 for line in raw.splitlines()
+               if line.startswith("diff --git "))
+
+
 def split_diff(body: str, limit: int = MAX_DIFF_CHARS) -> list:
     """Découpe le diff en morceaux RELUS, jamais tronqués en silence.
 
@@ -837,8 +855,7 @@ def run_qa(base: str = "origin/main", env: "dict | None" = None,
     # propre code source. Il bloquait du bon côté ; il mesurait quand
     # même la mauvaise grandeur, ce qui est la classe d'erreur que ce
     # projet paie en boucle.
-    n_files = sum(1 for line in raw.splitlines()
-                  if line.startswith("diff --git "))
+    n_files = fichiers_du_diff(raw)
     if n_files > MAX_FILES:
         out(f"QA: {n_files} fichiers modifiés — au-delà du plafond de "
             f"{MAX_FILES}. Le lot mélange trop de sujets pour être relu.")

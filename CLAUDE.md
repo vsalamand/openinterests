@@ -145,9 +145,11 @@ cadrage de tranche → implémentation → préflight → UN push → QA bornée
 | `checkpoint` | une mesure externe **déjà autorisée** par Vincent | **manuelle seulement**, après GO explicite |
 
 Les Skills portent les étapes, `docs/LIVRAISON.md` porte les règles. Un Skill
-peut être oublié : aucune garantie ne repose sur son invocation —
-`scripts/ci/tranche_brief.py` tourne dans la CI, avant toute installation, et
-fait échouer le job.
+peut être oublié : aucune garantie ne repose sur son invocation — le contrôle
+de cadrage `scripts/ci/tranche_brief.py` juge le contenu **scellé** et fait
+échouer le job, dans la CI avant toute installation et sur le VPS avant tout
+appel au modèle. Ordre obligatoire : [`docs/LIVRAISON.md`](docs/LIVRAISON.md),
+« Sceller, contrôler, puis seulement payer ».
 
 **Aucun auto-merge** : livrer, rapporter, attendre l'arbitrage. **Aucun
 testnet, aucune clé, aucun capital sans un GO explicite de Vincent.**

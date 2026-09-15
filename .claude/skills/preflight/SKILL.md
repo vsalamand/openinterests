@@ -14,13 +14,16 @@ Contrat complet : [`docs/LIVRAISON.md`](../../../docs/LIVRAISON.md).
 
 ## Ce qui est établi aujourd'hui
 
+    git add <tout ce qui part, deploy/.qa compris>
     python3 scripts/ci/tranche_brief.py
     uv run --with pytest --with playwright --with pyyaml \
         python -m pytest tests -q -rs -m "not historical"
 
-1. **Le brief `tranche` est présent et valide** — `0` cadré, `1` refus
-   (borne ou section nommée), `2` ignorance. Ce même contrôle bloque le
-   job CI.
+1. **Le contenu est scellé, puis cadré** — `0` cadré, `1` refus (brief,
+   lignes, fichiers ou morceaux, nommés), `2` ignorance, dont une
+   livraison non scellée. Ordre et règle : `docs/LIVRAISON.md`, « Sceller,
+   contrôler, puis seulement payer ». Ce même contrôle bloque le job CI et
+   précède le modèle du gate.
 2. **La suite locale scopée est verte.** `--with playwright` est exigé :
    sans lui les tests de rendu sautent, et un correctif dont le seul
    garde est un test de rendu partirait non vérifié. **Un skip
@@ -37,7 +40,10 @@ refus n'a pas un défaut de code : il a un défaut de périmètre.
 
 ## Puis, et seulement puis
 
-    git add <code> deploy/.qa && git commit && git push
+    git commit && git push
+
+Le contenu est déjà indexé et contrôlé : un fichier ajouté ou modifié
+après le contrôle se rescelle et se recontrôle avant le commit.
 
 **Un commit, un push** — pourquoi le marqueur ne voyage jamais seul, et
 pourquoi toute réécriture d'histoire coûte un gate : `docs/LIVRAISON.md`.
@@ -72,8 +78,8 @@ Aucun auto-merge. Livrer, rapporter, attendre l'arbitrage.
 
 ## Ce que le préflight ne regarde pas
 
-Il vérifie deux choses : le brief est cadré, et la suite locale est verte.
-**Rien d'autre n'est contrôlé avant le push.**
+Il vérifie deux choses : le cadrage du contenu scellé — brief, lignes,
+fichiers, morceaux — et la suite locale.
 
 Ne sont tenus par AUCUN contrôle automatique à cette étape : qu'un chemin
 de production ait bien un test d'effet en face ; qu'un double soit strict ;
@@ -81,9 +87,6 @@ qu'un test ne soit pas vacuaire ; qu'aucun secret ne traîne ; qu'un
 artefact généré soit à jour. Ils relèvent de celui qui écrit, et le gate
 QA en juge une partie APRÈS le push — sur la preuve, pas sur une liste.
 
-Le nombre réel de morceaux QA ne se vérifie pas non plus ici : **c'est le
-gate qui le produit**, en découpant le diff. `budget_semantique` est donc
-une estimation qu'on relit à la clôture, jamais un contrôle préalable.
-
-Aucune réforme n'est promise pour fermer cet écart : le savoir est ce qui
-évite de lire un préflight vert comme une garantie qu'il ne donne pas.
+Le nombre de morceaux QA, lui, est désormais mesuré avant le push, par le
+découpeur du gate sur le diff exact : `budget_semantique` n'est plus une
+estimation qu'on relit seulement à la clôture.
