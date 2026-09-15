@@ -137,6 +137,7 @@ CARRIED = [
     f"{MODULE}/l4/lifecycle.py",
     f"{MODULE}/l4/expiry.py",
     f"{MODULE}/l4/local_issue.py",
+    f"{MODULE}/l4/approval_click.py",
     "tests/test_l4_decision.py",
     "tests/test_l4_recording.py",
     "tests/test_l4_publication.py",
@@ -146,6 +147,7 @@ CARRIED = [
     "tests/test_l4_expiry.py",
     "tests/test_l4_restart_expiry.py",
     "tests/test_l4_local_issue.py",
+    "tests/test_l4_approval_click.py",
     "tests/l4_second_consumer.py",
     "tests/l4_verrou.py",
     "tests/l4_fs_double.py",
@@ -168,6 +170,7 @@ D = f"{MODULE}/l4/proposal.py"
 H = f"{MODULE}/l4/lifecycle.py"
 I = f"{MODULE}/l4/expiry.py"
 Z = f"{MODULE}/l4/local_issue.py"
+A = f"{MODULE}/l4/approval_click.py"
 R = f"{MODULE}/probe.py"
 Y = f"{MODULE}/withdrawal_policy.py"
 X = f"{MODULE}/transcript.py"
@@ -2540,6 +2543,76 @@ def _departures(tree) -> list:"""},
      "what": "une écriture d'issue levée ne brise pas l'écrivain",
      "old": '            self._brise = f"écriture de l\'issue levée ({exc})"',
      "new": '            pass'},
+
+    {"property": "L4", "file": A,
+     "what": "une identité non admise est acceptée",
+     "old": "            and auteur[\"id\"] == admis[\"from_id\"]):",
+     "new": "            or True):"},
+
+    {"property": "L4", "file": A,
+     "what": "une identité booléenne passe pour un entier",
+     "old": "    return isinstance(valeur, int) and not isinstance(valeur, bool)",
+     "new": "    return isinstance(valeur, int)"},
+
+    {"property": "L4", "file": A,
+     "what": "un appui d'un autre chat est accepté",
+     "old": "            and chat[\"id\"] == admis[\"chat_id\"]):",
+     "new": "            or True):"},
+
+    {"property": "L4", "file": A,
+     "what": "un registre illisible laisse décider",
+     "old": "        if not isinstance(etat, dict) or etat.get(\"verdict\") != registry.INTACT:",
+     "new": "        if not isinstance(etat, dict):"},
+
+    {"property": "L4", "file": A,
+     "what": "un geste inconnu est pris pour un geste",
+     "old": "    if geste not in GESTES or not nonce:",
+     "new": "    if not nonce:"},
+
+    {"property": "L4", "file": A,
+     "what": "un nonce inconnu désigne une intention",
+     "old": "    if len(propositions) != 1:",
+     "new": "    if len(propositions) > 1:"},
+
+    {"property": "L4", "file": A,
+     "what": "une intention terminée reste à décider",
+     "old": "    if fin_locale(intentions, ident)[\"fin\"] != VIVANTE or any(",
+     "new": "    if False or any("},
+
+    {"property": "L4", "file": A,
+     "what": "une intention déjà décidée se décide encore",
+     "old": "            l.get(\"intention_id\") == ident and l.get(\"event\") in (\"approuvée\", \"refusée\")",
+     "new": "            False"},
+
+    {"property": "L4", "file": A,
+     "what": "un message ancien est accepté",
+     "old": "            and message.get(\"message_id\") == proposition[\"message_id\"]):",
+     "new": "            or True):"},
+
+    {"property": "L4", "file": A,
+     "what": "une proposition sans message enregistré s'approuve",
+     "old": "    if not (_entier(proposition.get(\"message_id\"))",
+     "new": "    if not (True"},
+
+    {"property": "L4", "file": A,
+     "what": "un appui hors fenêtre est accepté",
+     "old": "    if not dans_la_fenetre(proposition, maintenant):",
+     "new": "    if False:"},
+
+    {"property": "L4", "file": A,
+     "what": "une confirmation sans premier appui approuve",
+     "old": "    if (nonce, auteur[\"id\"]) not in premiers_appuis:",
+     "new": "    if False:"},
+
+    {"property": "L4", "file": A,
+     "what": "un premier appui « Approuver » est une décision",
+     "old": "        return {**accorde, \"verdict\": CONFIRMATION_DEMANDEE,",
+     "new": "        return {**accorde, \"verdict\": DECISION_APPROUVEE,"},
+
+    {"property": "L4", "file": A,
+     "what": "un refus est enregistré comme approbation",
+     "old": "        return {**accorde, \"verdict\": DECISION_REFUSEE, \"reponse\": \"Refus enregistré.\"}",
+     "new": "        return {**accorde, \"verdict\": DECISION_APPROUVEE, \"reponse\": \"Refus enregistré.\"}"},
 
     # ------------------------------------------------------------------
     # L'EXPIRATION AU REDÉMARRAGE.
