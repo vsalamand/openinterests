@@ -115,6 +115,10 @@ affirmation  →  observable  →  preuve  →  horodatage
 - Une position par `(coin, hypothèse)`.
 - **`UNKNOWN` n'est jamais `FLAT`.**
 - La clé d'exécution n'est jamais la clé maître.
+- **Aucun code sans son nom**, dans tout le projet et dans chaque session de
+  travail — y compris les étiquettes inventées en cours de route (« A »,
+  « B ») : règle et portée dans [`docs/LIVRAISON.md`](docs/LIVRAISON.md),
+  principe 5.
 
 ---
 
